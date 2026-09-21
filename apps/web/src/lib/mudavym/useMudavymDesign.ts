@@ -6,13 +6,8 @@
  * 1. `localStorage["mudavym.design.<page>"]` — per-browser dev override so a
  *    designer can flip one page on this machine only. `"1" | "true" | "on"`
  *    forces the new design, `"0" | "false" | "off"` forces legacy. Anything
- *    else (or absence) falls through. Wins even over `ALWAYS_ON_PAGES` below
- *    — a browser override always has the final word.
- * 2. `ALWAYS_ON_PAGES` (added with `settings`, 2026-09-19 — this list
- *    predates it and did not name this fork) — a page this set names resolves
- *    to the new design for every house, in code, with no flag read at all.
- *    See `ALWAYS_ON_PAGES`'s own doc below for why.
- * 3. The per-restaurant feature flag `mudavym_design_<page>` via the existing
+ *    else (or absence) falls through.
+ * 2. The per-restaurant feature flag `mudavym_design_<page>` via the existing
  *    flag API (`settingsApi.checkFeatureFlag` → POST
  *    `/settings/feature-flags/check`). The gateway's registry
  *    (apps/api-gateway/src/settings/feature-flag-registry.ts) returns
@@ -21,7 +16,7 @@
  *    adding it to ACTIVE_FEATURE_FLAGS with a `readBy` pointing at their
  *    PageGate call site. Registering the switch in Settings is the page
  *    team's job, not this hook's.
- * 4. Default: `false` — legacy renders while the check is in flight or when
+ * 3. Default: `false` — legacy renders while the check is in flight or when
  *    no restaurant is active. The gate must never flash the new design at
  *    someone who is not meant to see it.
  */
@@ -128,6 +123,14 @@ export function clearMudavymDesignCache(): void {
  * `settings, cellar, recommendations and the receiving desk` for their sketch
  * review — settings cleared that review 2026-09-17 [ADR 0160, "109 — settings
  * · A, the interview, with two grafts"] and joins the set here).
+ *
+ * Precedence (added with `settings`, 2026-09-19 — the module doc's numbered
+ * list above predates it and does not name this fork): a page named here
+ * resolves to the new design for every house, in code, with no flag read at
+ * all — checked after the `localStorage` override (module doc step 1) and
+ * before the per-restaurant feature flag (module doc step 2). The override
+ * still wins even over this set — a browser override always has the final
+ * word, on this page or any other.
  *
  * `legacy` stays mounted in `PageGate`'s tree, byte for byte, until the
  * founder approves the deletion manifest — this only changes which branch of

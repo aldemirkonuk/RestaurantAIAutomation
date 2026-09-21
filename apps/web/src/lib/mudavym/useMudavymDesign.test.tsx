@@ -100,14 +100,14 @@ describe('useMudavymDesign precedence', () => {
  * caught a real regression here either.
  *
  * Mutation results (self-verified, each applied alone then reverted):
- *  - deleting `if (alwaysOn) return true;` (useMudavymDesign.ts:184) — FAILS
+ *  - deleting `if (alwaysOn) return true;` (useMudavymDesign.ts:192) — FAILS
  *    "settings resolves true with no restaurant known" and "…never spends a
  *    request even once a restaurant is known" (both assert `result.current
  *    === true`).
- *  - deleting the effect's `if (alwaysOn) return;` (useMudavymDesign.ts:161)
+ *  - deleting the effect's `if (alwaysOn) return;` (useMudavymDesign.ts:169)
  *    — FAILS "…never spends a request even once a restaurant is known"
  *    (`checkFlag` gets called).
- *  - removing `'settings'` from `ALWAYS_ON_PAGES` (useMudavymDesign.ts:140)
+ *  - removing `'settings'` from `ALWAYS_ON_PAGES` (useMudavymDesign.ts:148)
  *    — FAILS both of the above, plus "a localStorage override still wins
  *    over an always-on page" no longer exercises the fork it names (the page
  *    is no longer always-on to override), making the intent of that test
