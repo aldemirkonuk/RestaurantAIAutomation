@@ -102,4 +102,20 @@ describe('the tour card', () => {
     expect(scroll).toHaveBeenCalled();
     raf.mockRestore();
   });
+
+  it('"Try it" on a ringed group puts focus on the group, never on the page', async () => {
+    document.body.innerHTML = '<div id="start-order"><span>Figures</span></div>';
+    const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+      cb(0);
+      return 0;
+    });
+    (HTMLElement.prototype as any).scrollIntoView = vi.fn();
+    await start();
+    const p = popoverDom();
+    cfg!.onPopoverRender(p, { driver: { getActiveIndex: () => 0, destroy } });
+    (p.footerButtons.firstElementChild as HTMLButtonElement).click();
+    expect(document.activeElement?.id).toBe('start-order');
+    expect(document.activeElement).not.toBe(document.body);
+    raf.mockRestore();
+  });
 });

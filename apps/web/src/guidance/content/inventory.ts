@@ -19,7 +19,7 @@ export const inventoryTour: TourDefinition = {
         'How many wines and bottles the house holds right now.',
     },
     {
-      element: '[data-tour="inventory-low-stock"]',
+      element: '[data-tour="inventory-below-par"]',
       title: 'Find what is running low',
       description:
         'Tap Below par to show only the wines under their par, so you can order before service.',

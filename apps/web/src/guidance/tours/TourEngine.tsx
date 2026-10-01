@@ -135,6 +135,11 @@ export function useTourEngine(handlers: {
                   return
                 }
                 target.scrollIntoView({ block: 'center', behavior: reduceMotion ? 'auto' : 'smooth' })
+                // A ring may sit on a group, not one control; give the group a
+                // focus stop so focus lands on the ringed thing, not the page.
+                if (!target.hasAttribute('tabindex') && target.tabIndex < 0) {
+                  target.setAttribute('tabindex', '-1')
+                }
                 target.focus({ preventScroll: true })
               })
             })
