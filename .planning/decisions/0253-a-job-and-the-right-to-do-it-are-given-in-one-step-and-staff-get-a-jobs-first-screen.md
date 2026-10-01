@@ -1,6 +1,6 @@
 # 0253 — A job and the right to do it are given in one step, and staff get a jobs-first screen
 
-- **Status:** Locked in part, 2026-10-01: the direction, and where staff work. The rights list, how long a job's right lasts, order limits, late jobs, and what staff see outside their jobs stay open (see Open). Research is in progress.
+- **Status:** Locked in part, 2026-10-01: the direction, and where staff work. The rights list, how long a job's right lasts, order limits, late jobs, and what staff see outside their jobs stay open (see Open). Research is in progress. **[2026-10-01, later: four more answered — staff acts closed until given, phone money closed to staff, late jobs go to the person then the giver, and a job's right is the giver's choice of permanent or for this job, with a jobs-or-labels section on /team still to research. See "Answered 2026-10-01 (round 2)".]**
 - **Date:** 2026-10-01
 - **Decider:** Aldemir (founder).
   - Voice note, 2026-10-01: *"also add a part where managers and owners can authrize tasks to their needed personnel"*.
@@ -46,13 +46,57 @@ Measured on `fix/closed-stays-closed` (base `059169a59`), 2026-10-01:
 
 Nothing is built yet.
 
+## Answered 2026-10-01 (round 2)
+
+Asked by `AskUserQuestion` after the people research; his words verbatim.
+
+- **Acts staff do today** (receive at the door, count stock, create orders): *"Closed until given"*. He was told this takes them from every staff member on the day rights ship until someone grants them back, as zone setup did (ADR 0238), and that the recommendation was to leave them open. Consequence for the build: rights cannot ship without a way to grant these on the same day (a preset or a one-step "give everyone who did this last month" is a design question, not decided here).
+- **Money on the phone for staff:** *"Close it to staff (Recommended)"*. `GET /mobile/feed` stops serving order amounts, approve cards and revenue to staff; a staff member with a money right sees what that right needs. This is a fix in its own right and need not wait for jobs.
+- **Late jobs:** *"Person, then giver (Recommended)"*. A reminder before due; the giver is told once when late; the area lead only if the giver is away; the job is never locked.
+- **How long a job's right lasts:** *"the job might be both so make it select, permanent and for this maybe we can in /team add a jobs or labels section where we can identify those people? with that each job could have the potential to add to this person to this job, with a dropdown right? research industry,, use case, test cases find the most plausible smooth route for this"*. Read as: (a) the giver picks **permanent** or **for this job** when granting; (b) `/team` gains a **jobs or labels** section that marks which people do which kind of work; (c) giving a job offers a **dropdown** of people, drawn from those labels. When a "for this job" right ends is not settled by this answer; research on (a)–(c) is owed before it is put back to him.
+
+## Answered 2026-10-01 (round 5)
+
+- **Staff and other rooms:** *"Only what rights open (Recommended)"*. Staff see their jobs, plus any room one of their rights needs; everything else is hidden and the server refuses it.
+- **Order limits:** *"Yes, any amount"* — against the recommendation. **It collides with a locked rule:** money and send authority is issued by an owner only (ADR 0175 D10, his words 2026-09-21: *"only an owner issues, any owner revokes"*; ADR 0112 F12 ruling 2). The question asked about a manager setting a staff member's limit, which that rule does not allow; the question carried a wrong premise. Put back to him: does "any amount" mean managers may now issue money rights (superseding the owner-only rule), or that an owner may set any limit?
+- **Order limits, re-asked (round 6):** *"managers can give only if the owner accpeted to give access for those actions"*. An owner may let a manager issue money or send rights for named actions; without that, only owners issue. This amends ADR 0175 D10 (bracketed 2026-10-01). Read with round 5's *"Yes, any amount"*, the amount such a manager may grant is not settled; it is designed with the packages.
+- **Access packages** (from ADR 0252 round 5): *"come up with pacakgaes to give options, like full access, one low, one more lower"* — to be designed with the jobs-or-labels research.
+
+**Third finding — jobs or labels on /team (Workflow `wf_a21c173e-781`, 2026-10-01: 4 finders, 3 candidate routes, 3 adversarial lenses, 1 judge; all nine verdicts WEAKENED, none killed; code read at the branch base, no tests run; findings `p4-scratch/takeover/houses-scratch/research-jobs-labels.md`).** Recommended route, put back to the founder (not decided here):
+- **/team gets a Jobs section**, one row per kind of work that needs a right (Receive deliveries, Count stock, Place orders, Set up zones). Being listed on a row is the right "from now on", per person and house. No separate label list, no template.
+- **A job carries its own right on its own object while it is open** — worked out from the open job, never stored. A receive job covers one vendor's truck on one day (an order is one wine), a count job a zone and the zones inside it, an order job a vendor. The right ends when the job is done, cancelled, moved, loses its object, or the person leaves; **never at the due time** (late is a notice, not a lock). Ending a job never touches a permanent right.
+- **The dropdown has two groups**, "Does this" and "Everyone else" (each with why). A listed person gets one Give button; anyone else gets **For this job** and **From now on**, neither preselected.
+- **Receive is the door count only**; invoice prices stay with owners, managers and grantees (ADR 0175 D9–D10).
+- **Place orders closes only after two money holes are fixed**: `PATCH procurement/orders/:id` lets any member approve an order and set its price (re-read on `origin/main` `4bd11a00e`; filed in `.planning/tech-debt.d/2026-10-01-fix-closed-stays-closed.md`), and the create-order merge can overwrite approved orders.
+- Four questions from it go to the founder: what being listed means, an offline act from someone never given the right, how day one switches on, and who acts at a shared door tablet.
+
+## Answered 2026-10-01 (round 7) — the jobs-and-labels research's four questions, verbatim
+
+- **What being listed means:** *"Listed means allowed (Recommended)"*. /team's Jobs section has one row per kind of work (Receive deliveries, Count stock, Place orders, Set up zones); being listed is the right from now on, per person and house; no separate label list, no template. A job carries its own right on its object while open, ending when the job ends, never at the due time. The give sheet's dropdown groups "Does this" and "Everyone else"; for someone not listed it offers **For this job** and **From now on**, neither preselected. (This settles Open 2 and the founder's round-2 "make it select, permanent and for this".)
+- **An offline act from someone never given the right:** *"Keep until given (Recommended)"*. The server refuses; the phone keeps it as "not sent" naming who can give the work; once given, it goes through by itself (ADR 0241 rule (a)). A job moved away within the last day is booked and its giver told.
+- **Day one:** *"Each house answers first (Recommended)"*. Each house's owners or managers answer an unticked "who did this last month" list, person by person or with one deliberate "give all listed"; a house closes only once it has answered.
+- **The shared door tablet:** *"Tap name, enter PIN (Recommended)"*. Each person taps their name and a 4-digit PIN and acts as themselves; the tablet returns to the list when idle. Receiving closes only once this is built.
+
+Still to confirm from the research (§8.2, its proposals): Receive is the door count only; Place orders stays open until the two money holes are fixed; a receive job covers one vendor's truck for a day; a job may name a backup; only the giver, an owner or a manager may move or cancel a job.
+
+## Answered 2026-10-01 (round 8) — access packages for managers, verbatim
+
+Asked for in ADR 0252 round 5 (*"come up with pacakgaes to give options, like full access, one low, one more lower"*); proposed and confirmed:
+- **The three packages:** *"Yes, as drawn (Recommended)"*.
+  - **Full:** "All houses" with profit and pay (owners' wages still hidden, ADR 0215 item 24); may give money and send rights (the owner's allowance of round 6); every job.
+  - **Standard:** "All houses" with sales, goals and decisions, no profit or pay; gives receive, count, order and zone rights, not money.
+  - **Light:** their own house only; runs jobs and gives receive, count and zone rights there; no money, no pay, no "All houses". A manager with no package gets Light.
+- **Adjusting one person:** *"Yes, shown as adjusted (Recommended)"*. A package fills in the rights once; single rights can then be added or removed, and /team shows "Standard, adjusted".
+- **Changing a package later:** *"No, you're asked (Recommended)"*. Managers keep what they were given; the owner sees who is on the old version and applies the new one per person.
+- **Staff:** *"Jobs list only (Recommended)"*. Packages are for managers; staff rights come from the Jobs rows and from jobs.
+
 ## Open — the founder's to decide (sketch 125 forks 9–12, 14)
 
 1. **The rights list.** The seven drawn in the sketch, more, or fewer.
-2. **"Just for this job".** Does such a right end when the job is done, at a time, or at whichever comes first?
-3. **Order limits.** Can a manager set a staff member's limit above their own?
-4. **Late jobs.** Who is told when a job is late?
-5. **Staff and other rooms.** Do staff see rooms outside their jobs?
+2. ~~**"Just for this job".** Does such a right end when the job is done, at a time, or at whichever comes first?~~ Answered (rounds 2 and 7): the giver selects; a job's right ends with the job, never at the due time.
+3. **Order limits.** Can a manager set a staff member's limit above their own? Answered (round 6): managers issue money rights only where an owner allowed them; the amount goes with the packages.
+4. **Late jobs.** ~~Who is told when a job is late?~~ Answered (round 2).
+5. ~~**Staff and other rooms.** Do staff see rooms outside their jobs?~~ Answered (round 5).
 
 Research on these runs as parallel agents, not a Workflow fan-out. The first finished one (access and delegation products, 2026-10-01; scratchpad `ext-C-jit-capability-ui.md`) found:
 
@@ -86,3 +130,8 @@ Research on these runs as parallel agents, not a Workflow fan-out. The first fin
 | Date | Reviewer | Outcome |
 |---|---|---|
 | 2026-10-01 | Aldemir (founder, voice note + `AskUserQuestion`) + Claude (Opus 5.5; branch `fix/closed-stays-closed`, uncommitted at this row) | Created — direction and staff surface locked; forks 9–12 and 14 open; nothing built |
+| 2026-10-01 | Aldemir (founder, `AskUserQuestion`, round 2) + Claude (Opus 5.5, taking over on a second account; branch `fix/closed-stays-closed` on top of `cc06e8b86`) | Answered — staff acts closed until given, phone money closed to staff, late jobs to person then giver; job right = permanent or for this job, with a /team jobs-or-labels section to research |
+| 2026-10-01 | Aldemir (founder, `AskUserQuestion`, round 5) + Claude (Opus 5.5) | Answered staff rooms; order-limit answer collides with ADR 0175 D10, re-asked; packages asked |
+| 2026-10-01 | Aldemir (founder, `AskUserQuestion`, round 6) + Claude (Opus 5.5) | Order limits: owner-allowed manager grants; ADR 0175 bracketed |
+| 2026-10-01 | Aldemir (founder, `AskUserQuestion`, round 7) + Claude (Opus 5.5) | Jobs-and-labels research folded; its four questions answered (all recommended); PATCH approval hole filed |
+| 2026-10-01 | Aldemir (founder, `AskUserQuestion`, round 8) + Claude (Opus 5.5) | Manager packages Full / Standard / Light confirmed; copy-once, adjustable, never live; staff use the Jobs list |

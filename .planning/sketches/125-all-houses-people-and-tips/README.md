@@ -89,29 +89,32 @@ the record.
 
 1. **Direction.** ~~A, B or C, or A with B one tap away.~~ **Answered 2026-10-01:** A with B one tap away — *"even from this question i can say A with B one tap away is great"*, with research asked on every fork *"and more"*.
 2. **Who sees it.** ~~Owners of 2+ houses only; or managers too, without money; or a new group role.~~ **Answered 2026-10-01:** owners of 2+ houses (*"Owners of 2+ houses (Recommended)"*).
-3. **Which houses are "all".** Every house owned; the whole organisation; or saved sets.
-4. **What "profit" means.** Till sales − goods delivered − hours worked. No real P&L exists today:
+3. **Which houses are "all".** ~~Every house owned; the whole organisation; or saved sets.~~ **Answered 2026-10-01:** *"All you own; changes list houses (Recommended)"* (ADR 0252).
+4. **What "profit" means.** **Answered 2026-10-01:** *"Sales first, profit later (Recommended)"* (ADR 0252). Till sales − goods delivered − hours worked. No real P&L exists today:
    revenue is a bottle-price proxy (`analytics.service.ts:431`), labour is a typed `?labor=`, and POS
    revenue is null without a till. A house without a till is named and left out.
-5. **An unread house.** Hold the total back, or show it marked partial.
-6. **Two currencies.** One total at the month's average rate (Fathom's method), or a total per
+5. **An unread house.** ~~Hold the total back, or show it marked partial.~~ **Answered 2026-10-01:** *"Show it, from N of M (Recommended)"* (ADR 0252).
+6. **Two currencies.** **Answered 2026-10-01:** per currency at the owner's rate, chosen from a popover on the currency sign — no extra combined line (ADR 0252, verbatim there). One total at the month's average rate (Fathom's method), or a total per
    currency. Currency and time zone may be NULL per house today.
-7. **Group goals.** Each house on its own, rolling up (R365), or one target on the total; and whether a
+7. **Group goals.** **Answered 2026-10-01:** *"Each house its own, linked (Recommended)"* (ADR 0252). Each house on its own, rolling up (R365), or one target on the total; and whether a
    house can change its own. `analytics_goals` is per house and has no profit, cost or labour metric
    (`goals.service.ts:74`).
-8. **Group decisions, per kind.** Applies outright; applies but a manager may keep their own; or each
+8. **Group decisions, per kind.** **Answered 2026-10-01:** *"Copy once, show drift (Recommended)"* (ADR 0252). Applies outright; applies but a manager may keep their own; or each
    manager accepts. Toast's versions-per-location model is the closest reference.
 
 ### People
 
 9. **The rights list.** The seven drawn, more, or fewer.
-10. **"Just for this job".** Does such a right end when the job is done?
+10. **"Just for this job".** ~~Does such a right end when the job is done?~~ **Answered 2026-10-01, with a new ask:** *"the job might be both so make it select, permanent and for this maybe we can in /team add a jobs or labels section where we can identify those people? with that each job could have the potential to add to this person to this job, with a dropdown right? research industry,, use case, test cases find the most plausible smooth route for this"* — the grant is a choice of permanent or for this job; /team gets a jobs-or-labels section; a job picks its person from a dropdown. Research done; answered round 7: listed means allowed, a job's right ends with the job, never at due (ADR 0253).
 11. **Order limits.** Can a manager set a staff limit above their own?
-12. **Late jobs.** Who is told when a job is late?
+12. **Late jobs.** ~~Who is told when a job is late?~~ **Answered 2026-10-01:** *"Person, then giver (Recommended)"* — reminder before due, the giver told once when late, the area lead only if the giver is away; never locked.
 13. **Where staff work.** ~~Phone app and web, or phone only.~~ **Answered 2026-10-01:** phone app and web (*"Phone app and web (Recommended)"*).
-14. **Staff and other rooms.** Do staff see rooms outside their jobs?
-15. **Managers and profit.** Do managers see profit?
-16. **"All houses" for managers.** Does a manager of two houses get "All houses"?
+14. **Staff and other rooms.** ~~Do staff see rooms outside their jobs?~~ **Answered 2026-10-01:** *"Only what rights open (Recommended)"* (ADR 0253).
+15. **Managers and profit.** ~~Do managers see profit?~~ **Answered 2026-10-01:** *"Only with pay access"* (ADR 0252).
+16. **"All houses" for managers.** ~~Does a manager of two houses get "All houses"?~~ **Answered 2026-10-01:** yes, with profit if authorized, and access packages (ADR 0252, verbatim there).
+
+21. **Acts staff do today** (receive, count, create orders). **Answered 2026-10-01:** *"Closed until given"* — against the recommendation; every staff member loses them on the day rights ship until someone grants them (ADR 0253).
+22. **Money on the phone for staff.** **Answered 2026-10-01:** *"Close it to staff (Recommended)"* (ADR 0253).
 
 ### Tips
 
