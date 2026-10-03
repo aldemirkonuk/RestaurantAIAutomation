@@ -1,0 +1,1496 @@
+{
+  "experiment": "EXP-M1b",
+  "target": "I-1",
+  "version": "1",
+  "runs": 1000,
+  "seed": 20261002,
+  "data": {
+    "sim_card": "tuzlu_sim_v1",
+    "redeal_card": "tuzlu_redeal_m1b_v1",
+    "manifest_sha256": "64c97ac897ea864cefd3628b80fea815682b3be0fd4f6e910cb25264f691ed35"
+  },
+  "gate": "insight-generator.service.ts 'Basket affinity.': >= 10 transactions, pairAssociations(minCount 3, maxPairs 3), first pair with lift > 1.3 and p < 0.1; ported in basket_gate.py, parity with the TS in tests/fixtures/basket_gate_golden.json",
+  "candidate_fixes": {
+    "bh_q": 0.1,
+    "min_support": 0.01,
+    "holdout": "even days -> odd days"
+  },
+  "realised_feed": {
+    "emit": {
+      "shipped": true,
+      "support": true,
+      "holdout": true,
+      "bh": true
+    },
+    "pair": [
+      "Fords Gin (50ml)",
+      "Kayra Buzbağ Rezerv (bottle)",
+      3,
+      19.019
+    ],
+    "n_tx": 5579,
+    "tested": 8959,
+    "qualifying": 539
+  },
+  "cells": {
+    "dealt/Q92": {
+      "n_tx_mean": 5579.0,
+      "tested_pairs_mean": 8923.7,
+      "qualifying_pairs_mean": 557.4,
+      "gates": {
+        "shipped": {
+          "runs_emitting": 1000,
+          "p_emit": 1.0,
+          "wilson95": [
+            0.9962,
+            1.0
+          ]
+        },
+        "bh": {
+          "runs_emitting": 1000,
+          "p_emit": 1.0,
+          "wilson95": [
+            0.9962,
+            1.0
+          ]
+        },
+        "support": {
+          "runs_emitting": 678,
+          "p_emit": 0.678,
+          "wilson95": [
+            0.6484,
+            0.7062
+          ]
+        },
+        "holdout": {
+          "runs_emitting": 536,
+          "p_emit": 0.536,
+          "wilson95": [
+            0.505,
+            0.5667
+          ]
+        }
+      },
+      "bh_emissions_mean": 51.388,
+      "p_validity": [
+        {
+          "expected_both": "0-3",
+          "tested": 1192575,
+          "frac_p_lt_0.10": 0.2953,
+          "frac_p_lt_0.10_lift_gt_1": 0.2953,
+          "frac_p_lt_0.10_lift_lt_1": 0.0
+        },
+        {
+          "expected_both": "3-10",
+          "tested": 2916018,
+          "frac_p_lt_0.10": 0.0637,
+          "frac_p_lt_0.10_lift_gt_1": 0.0473,
+          "frac_p_lt_0.10_lift_lt_1": 0.0164
+        },
+        {
+          "expected_both": "10-30",
+          "tested": 2447966,
+          "frac_p_lt_0.10": 0.1169,
+          "frac_p_lt_0.10_lift_gt_1": 0.0257,
+          "frac_p_lt_0.10_lift_lt_1": 0.0912
+        },
+        {
+          "expected_both": "30+",
+          "tested": 2367109,
+          "frac_p_lt_0.10": 0.2007,
+          "frac_p_lt_0.10_lift_gt_1": 0.01,
+          "frac_p_lt_0.10_lift_lt_1": 0.1907
+        }
+      ],
+      "p_validity_one_size": {
+        "modal_size": 10,
+        "by_expected": [
+          {
+            "expected_both": "0-3",
+            "tested": 801414,
+            "frac_p_lt_0.10": 0.2986,
+            "frac_p_lt_0.10_lift_gt_1": 0.2986,
+            "frac_p_lt_0.10_lift_lt_1": 0.0
+          },
+          {
+            "expected_both": "3-10",
+            "tested": 2301735,
+            "frac_p_lt_0.10": 0.0611,
+            "frac_p_lt_0.10_lift_gt_1": 0.0405,
+            "frac_p_lt_0.10_lift_lt_1": 0.0206
+          },
+          {
+            "expected_both": "10-30",
+            "tested": 1789606,
+            "frac_p_lt_0.10": 0.12,
+            "frac_p_lt_0.10_lift_gt_1": 0.0204,
+            "frac_p_lt_0.10_lift_lt_1": 0.0996
+          },
+          {
+            "expected_both": "30+",
+            "tested": 883329,
+            "frac_p_lt_0.10": 0.1788,
+            "frac_p_lt_0.10_lift_gt_1": 0.0101,
+            "frac_p_lt_0.10_lift_lt_1": 0.1687
+          }
+        ]
+      },
+      "shipped_pair_count_quantiles": [
+        3.0,
+        4.0,
+        9.0
+      ],
+      "shipped_wine_share": 0.666,
+      "top_pairs": {
+        "shipped": [
+          [
+            "Izgara Uskumru",
+            "Paşaeli 6N Old Vines Karasakız (glass)",
+            115
+          ],
+          [
+            "Ayva Highball",
+            "Paşaeli 6N Old Vines Karasakız (glass)",
+            90
+          ],
+          [
+            "Hünkar Beğendi",
+            "Paşaeli 6N Old Vines Karasakız (glass)",
+            80
+          ],
+          [
+            "Ayva Highball",
+            "Izgara Uskumru",
+            53
+          ],
+          [
+            "Hünkar Beğendi",
+            "Izgara Uskumru",
+            48
+          ],
+          [
+            "Ayva Tatlısı",
+            "Paşaeli 6N Old Vines Karasakız (glass)",
+            47
+          ],
+          [
+            "Kekikli Mantar",
+            "Paşaeli 6N Old Vines Karasakız (glass)",
+            30
+          ],
+          [
+            "Ayva Highball",
+            "Hünkar Beğendi",
+            28
+          ]
+        ],
+        "support": [
+          [
+            "Hefeweissbier (draft 500ml)",
+            "Reality Czeck (draft 400ml)",
+            7
+          ],
+          [
+            "Efes Pilsen (draft 400ml)",
+            "Şalgam",
+            7
+          ],
+          [
+            "Lion's Milk Spritz",
+            "Roka & İncir",
+            6
+          ],
+          [
+            "Beylerbeyi Göbek (single 50ml)",
+            "Zeytinyağlı Yaprak Sarma",
+            6
+          ],
+          [
+            "Adana Kebap",
+            "Yeni Rakı Âlâ (single 50ml)",
+            5
+          ],
+          [
+            "Izgara Ahtapot",
+            "Mastiha Sour",
+            5
+          ],
+          [
+            "Kaşarlı Pide",
+            "Kuzu Pirzola",
+            5
+          ],
+          [
+            "Izgara Levrek",
+            "Kuzu Şiş",
+            4
+          ]
+        ],
+        "holdout": [
+          [
+            "Ayva Highball",
+            "Izgara Uskumru",
+            57
+          ],
+          [
+            "Ayva Highball",
+            "Hünkar Beğendi",
+            52
+          ],
+          [
+            "Hünkar Beğendi",
+            "Paşaeli 6N Old Vines Karasakız (glass)",
+            42
+          ],
+          [
+            "Hünkar Beğendi",
+            "Izgara Uskumru",
+            42
+          ],
+          [
+            "Kekikli Mantar",
+            "Paşaeli 6N Old Vines Karasakız (glass)",
+            34
+          ],
+          [
+            "Ayva Tatlısı",
+            "Paşaeli 6N Old Vines Karasakız (glass)",
+            30
+          ],
+          [
+            "Ayva Tatlısı",
+            "Izgara Uskumru",
+            29
+          ],
+          [
+            "Ayva Highball",
+            "Paşaeli 6N Old Vines Karasakız (glass)",
+            26
+          ]
+        ]
+      }
+    },
+    "dealt/M30": {
+      "n_tx_mean": 1705.0,
+      "tested_pairs_mean": 4980.0,
+      "qualifying_pairs_mean": 346.9,
+      "gates": {
+        "shipped": {
+          "runs_emitting": 1000,
+          "p_emit": 1.0,
+          "wilson95": [
+            0.9962,
+            1.0
+          ]
+        },
+        "bh": {
+          "runs_emitting": 1000,
+          "p_emit": 1.0,
+          "wilson95": [
+            0.9962,
+            1.0
+          ]
+        },
+        "support": {
+          "runs_emitting": 1000,
+          "p_emit": 1.0,
+          "wilson95": [
+            0.9962,
+            1.0
+          ]
+        },
+        "holdout": {
+          "runs_emitting": 68,
+          "p_emit": 0.068,
+          "wilson95": [
+            0.054,
+            0.0853
+          ]
+        }
+      },
+      "bh_emissions_mean": 21.226,
+      "p_validity": [
+        {
+          "expected_both": "0-3",
+          "tested": 710533,
+          "frac_p_lt_0.10": 0.3051,
+          "frac_p_lt_0.10_lift_gt_1": 0.3051,
+          "frac_p_lt_0.10_lift_lt_1": 0.0
+        },
+        {
+          "expected_both": "3-10",
+          "tested": 2073030,
+          "frac_p_lt_0.10": 0.0634,
+          "frac_p_lt_0.10_lift_gt_1": 0.0446,
+          "frac_p_lt_0.10_lift_lt_1": 0.0189
+        },
+        {
+          "expected_both": "10-30",
+          "tested": 1547896,
+          "frac_p_lt_0.10": 0.1165,
+          "frac_p_lt_0.10_lift_gt_1": 0.0243,
+          "frac_p_lt_0.10_lift_lt_1": 0.0922
+        },
+        {
+          "expected_both": "30+",
+          "tested": 648561,
+          "frac_p_lt_0.10": 0.1653,
+          "frac_p_lt_0.10_lift_gt_1": 0.0123,
+          "frac_p_lt_0.10_lift_lt_1": 0.153
+        }
+      ],
+      "p_validity_one_size": {
+        "modal_size": 10,
+        "by_expected": [
+          {
+            "expected_both": "0-3",
+            "tested": 570768,
+            "frac_p_lt_0.10": 0.2753,
+            "frac_p_lt_0.10_lift_gt_1": 0.2753,
+            "frac_p_lt_0.10_lift_lt_1": 0.0
+          },
+          {
+            "expected_both": "3-10",
+            "tested": 1555347,
+            "frac_p_lt_0.10": 0.0618,
+            "frac_p_lt_0.10_lift_gt_1": 0.0414,
+            "frac_p_lt_0.10_lift_lt_1": 0.0204
+          },
+          {
+            "expected_both": "10-30",
+            "tested": 756523,
+            "frac_p_lt_0.10": 0.1186,
+            "frac_p_lt_0.10_lift_gt_1": 0.0224,
+            "frac_p_lt_0.10_lift_lt_1": 0.0962
+          },
+          {
+            "expected_both": "30+",
+            "tested": 73732,
+            "frac_p_lt_0.10": 0.1489,
+            "frac_p_lt_0.10_lift_gt_1": 0.0134,
+            "frac_p_lt_0.10_lift_lt_1": 0.1354
+          }
+        ]
+      },
+      "shipped_pair_count_quantiles": [
+        3.0,
+        3.0,
+        3.0
+      ],
+      "shipped_wine_share": 0.677,
+      "top_pairs": {
+        "shipped": [
+          [
+            "Beylerbeyi Göbek 70cl bottle",
+            "Château d'Esclans Whispering Angel (glass)",
+            4
+          ],
+          [
+            "Kavaklıdere Lâl Rosé (bottle)",
+            "Uludağ Gazoz (Turkish lemon soda)",
+            4
+          ],
+          [
+            "Acqua Panna Still Natural Mineral Water",
+            "Nino Franco Rustico, Valdobbiadene Prosecco Superiore (bottle)",
+            3
+          ],
+          [
+            "Ouzo of Plomari (50ml)",
+            "Pliny the Elder",
+            3
+          ],
+          [
+            "Fernet-Branca (50ml)",
+            "Rittenhouse Rye (Bottled in Bond) (50ml)",
+            3
+          ],
+          [
+            "Aperol Spritz",
+            "Nino Franco Rustico, Valdobbiadene Prosecco Superiore (bottle)",
+            3
+          ],
+          [
+            "Belvedere Vodka (50ml)",
+            "Tito's Handmade Vodka (50ml)",
+            3
+          ],
+          [
+            "Copain Wines Tous Ensemble Pinot Noir (bottle)",
+            "Kavaklıdere Lâl Rosé (glass)",
+            3
+          ]
+        ],
+        "support": [
+          [
+            "Karides Güveç",
+            "Yeni Rakı Âlâ (single 50ml)",
+            6
+          ],
+          [
+            "Château Musar Musar Jeune Rouge (glass)",
+            "Çerkez Tavuğu",
+            6
+          ],
+          [
+            "Fırın Sütlaç",
+            "Hefeweissbier (draft 500ml)",
+            6
+          ],
+          [
+            "Kavaklıdere Yakut (glass)",
+            "Nino Franco Rustico, Valdobbiadene Prosecco Superiore (glass)",
+            6
+          ],
+          [
+            "Copain Wines Tous Ensemble Pinot Noir (glass)",
+            "Tavuk Şiş",
+            5
+          ],
+          [
+            "Hellim & Şeftali",
+            "Şalgam",
+            5
+          ],
+          [
+            "Kuzu Şiş",
+            "Yeni Rakı Âlâ (single 50ml)",
+            5
+          ],
+          [
+            "Efe Rakı Green (Yaş Üzüm, fresh grape) (single 50ml)",
+            "Efes Pilsen (draft 400ml)",
+            5
+          ]
+        ],
+        "holdout": [
+          [
+            "Kayra Vintage Narince (glass)",
+            "Suntory Whisky Toki (50ml)",
+            2
+          ],
+          [
+            "Paşaeli Seahorse Çalkarası Rosé (glass)",
+            "Rittenhouse Rye (Bottled in Bond) (50ml)",
+            1
+          ],
+          [
+            "Nino Franco Rustico, Valdobbiadene Prosecco Superiore (glass)",
+            "Suntory Whisky Toki (50ml)",
+            1
+          ],
+          [
+            "Château Musar Château Musar Rouge (bottle)",
+            "Reality Czeck (draft 400ml)",
+            1
+          ],
+          [
+            "Kulüp Rakı (single 50ml)",
+            "Yeni Rakı 70cl bottle",
+            1
+          ],
+          [
+            "Paşaeli 6N Old Vines Karasakız (bottle)",
+            "İçli Köfte",
+            1
+          ],
+          [
+            "Buffalo Trace Bourbon (50ml)",
+            "Kavaklıdere Yakut (bottle)",
+            1
+          ],
+          [
+            "Château d'Esclans Whispering Angel (glass)",
+            "Rittenhouse Rye (Bottled in Bond) (50ml)",
+            1
+          ]
+        ]
+      }
+    },
+    "dealt/CAP1000": {
+      "n_tx_mean": 1000.0,
+      "tested_pairs_mean": 3716.9,
+      "qualifying_pairs_mean": 281.3,
+      "gates": {
+        "shipped": {
+          "runs_emitting": 1000,
+          "p_emit": 1.0,
+          "wilson95": [
+            0.9962,
+            1.0
+          ]
+        },
+        "bh": {
+          "runs_emitting": 999,
+          "p_emit": 0.999,
+          "wilson95": [
+            0.9944,
+            0.9998
+          ]
+        },
+        "support": {
+          "runs_emitting": 1000,
+          "p_emit": 1.0,
+          "wilson95": [
+            0.9962,
+            1.0
+          ]
+        },
+        "holdout": {
+          "runs_emitting": 78,
+          "p_emit": 0.078,
+          "wilson95": [
+            0.0629,
+            0.0963
+          ]
+        }
+      },
+      "bh_emissions_mean": 14.546,
+      "p_validity": [
+        {
+          "expected_both": "0-3",
+          "tested": 619974,
+          "frac_p_lt_0.10": 0.2853,
+          "frac_p_lt_0.10_lift_gt_1": 0.2853,
+          "frac_p_lt_0.10_lift_lt_1": 0.0
+        },
+        {
+          "expected_both": "3-10",
+          "tested": 1790881,
+          "frac_p_lt_0.10": 0.0634,
+          "frac_p_lt_0.10_lift_gt_1": 0.0442,
+          "frac_p_lt_0.10_lift_lt_1": 0.0192
+        },
+        {
+          "expected_both": "10-30",
+          "tested": 1075914,
+          "frac_p_lt_0.10": 0.1167,
+          "frac_p_lt_0.10_lift_gt_1": 0.0242,
+          "frac_p_lt_0.10_lift_lt_1": 0.0925
+        },
+        {
+          "expected_both": "30+",
+          "tested": 230082,
+          "frac_p_lt_0.10": 0.1572,
+          "frac_p_lt_0.10_lift_gt_1": 0.0133,
+          "frac_p_lt_0.10_lift_lt_1": 0.1439
+        }
+      ],
+      "p_validity_one_size": {
+        "modal_size": 10,
+        "by_expected": [
+          {
+            "expected_both": "0-3",
+            "tested": 505933,
+            "frac_p_lt_0.10": 0.2781,
+            "frac_p_lt_0.10_lift_gt_1": 0.2781,
+            "frac_p_lt_0.10_lift_lt_1": 0.0
+          },
+          {
+            "expected_both": "3-10",
+            "tested": 1214879,
+            "frac_p_lt_0.10": 0.0625,
+            "frac_p_lt_0.10_lift_gt_1": 0.0422,
+            "frac_p_lt_0.10_lift_lt_1": 0.0203
+          },
+          {
+            "expected_both": "10-30",
+            "tested": 369099,
+            "frac_p_lt_0.10": 0.1163,
+            "frac_p_lt_0.10_lift_gt_1": 0.024,
+            "frac_p_lt_0.10_lift_lt_1": 0.0924
+          },
+          {
+            "expected_both": "30+",
+            "tested": 6668,
+            "frac_p_lt_0.10": 0.138,
+            "frac_p_lt_0.10_lift_gt_1": 0.016,
+            "frac_p_lt_0.10_lift_lt_1": 0.1219
+          }
+        ]
+      },
+      "shipped_pair_count_quantiles": [
+        3.0,
+        3.0,
+        4.0
+      ],
+      "shipped_wine_share": 0.491,
+      "top_pairs": {
+        "shipped": [
+          [
+            "Domaine Skouras Moscofilero (bottle)",
+            "Çılbır",
+            4
+          ],
+          [
+            "Kızılay Maden Suyu (sparkling mineral water)",
+            "Leitz Eins Zwei Zero Sparkling Riesling (NA), glass",
+            4
+          ],
+          [
+            "Beylerbeyi Göbek 70cl bottle",
+            "Château d'Esclans Whispering Angel (glass)",
+            4
+          ],
+          [
+            "LIOCO Sonoma County Chardonnay (glass)",
+            "St. George Terroir Gin (Alameda) (50ml)",
+            3
+          ],
+          [
+            "Château d'Esclans Whispering Angel (bottle)",
+            "Kahvaltı Tabağı",
+            3
+          ],
+          [
+            "Garden Gimlet (NA)",
+            "Kavaklıdere Yakut (bottle)",
+            3
+          ],
+          [
+            "Bulgur Pilavı",
+            "Yeni Rakı 100cl bottle",
+            3
+          ],
+          [
+            "Kavaklıdere Yakut (bottle)",
+            "Vinkara Yaşasın Brut (glass)",
+            3
+          ]
+        ],
+        "support": [
+          [
+            "Kahvaltı Tabağı",
+            "Menemen",
+            10
+          ],
+          [
+            "Lion's Milk Spritz",
+            "Sumac Margarita",
+            6
+          ],
+          [
+            "LIOCO Sonoma County Chardonnay (glass)",
+            "Lahmacun",
+            5
+          ],
+          [
+            "Kavaklıdere Lâl Rosé (glass)",
+            "İmam Bayıldı",
+            5
+          ],
+          [
+            "Izgara Levrek",
+            "Nar Mule",
+            5
+          ],
+          [
+            "Menemen",
+            "Çılbır",
+            5
+          ],
+          [
+            "Nar Mule",
+            "Roka & İncir",
+            5
+          ],
+          [
+            "Izgara Levrek",
+            "Kayra Buzbağ Rezerv (glass)",
+            5
+          ]
+        ],
+        "holdout": [
+          [
+            "Beefeater London Dry Gin (50ml)",
+            "Menemen",
+            2
+          ],
+          [
+            "Mythos",
+            "Pliny the Elder",
+            1
+          ],
+          [
+            "Kayra Buzbağ Rezerv (glass)",
+            "Pale Ale",
+            1
+          ],
+          [
+            "Beefeater London Dry Gin (50ml)",
+            "Köfte Dürüm",
+            1
+          ],
+          [
+            "Efes Pilsen",
+            "Kavaklıdere Yakut (bottle)",
+            1
+          ],
+          [
+            "Nar Mule",
+            "Tito's Handmade Vodka (50ml)",
+            1
+          ],
+          [
+            "Skinos Mastiha Spirit (50ml)",
+            "Vinkara Kalecik Karası (glass)",
+            1
+          ],
+          [
+            "Belvedere Vodka (50ml)",
+            "Kavaklıdere Lâl Rosé (glass)",
+            1
+          ]
+        ]
+      }
+    },
+    "pooled/Q92": {
+      "n_tx_mean": 5579.0,
+      "tested_pairs_mean": 8881.0,
+      "qualifying_pairs_mean": 519.7,
+      "gates": {
+        "shipped": {
+          "runs_emitting": 1000,
+          "p_emit": 1.0,
+          "wilson95": [
+            0.9962,
+            1.0
+          ]
+        },
+        "bh": {
+          "runs_emitting": 1000,
+          "p_emit": 1.0,
+          "wilson95": [
+            0.9962,
+            1.0
+          ]
+        },
+        "support": {
+          "runs_emitting": 642,
+          "p_emit": 0.642,
+          "wilson95": [
+            0.6118,
+            0.6711
+          ]
+        },
+        "holdout": {
+          "runs_emitting": 82,
+          "p_emit": 0.082,
+          "wilson95": [
+            0.0666,
+            0.1006
+          ]
+        }
+      },
+      "bh_emissions_mean": 26.035,
+      "p_validity": [
+        {
+          "expected_both": "0-3",
+          "tested": 1153564,
+          "frac_p_lt_0.10": 0.2822,
+          "frac_p_lt_0.10_lift_gt_1": 0.2822,
+          "frac_p_lt_0.10_lift_lt_1": 0.0
+        },
+        {
+          "expected_both": "3-10",
+          "tested": 2924662,
+          "frac_p_lt_0.10": 0.061,
+          "frac_p_lt_0.10_lift_gt_1": 0.0451,
+          "frac_p_lt_0.10_lift_lt_1": 0.0159
+        },
+        {
+          "expected_both": "10-30",
+          "tested": 2452696,
+          "frac_p_lt_0.10": 0.1115,
+          "frac_p_lt_0.10_lift_gt_1": 0.0238,
+          "frac_p_lt_0.10_lift_lt_1": 0.0877
+        },
+        {
+          "expected_both": "30+",
+          "tested": 2350117,
+          "frac_p_lt_0.10": 0.1969,
+          "frac_p_lt_0.10_lift_gt_1": 0.0096,
+          "frac_p_lt_0.10_lift_lt_1": 0.1872
+        }
+      ],
+      "p_validity_one_size": {
+        "modal_size": 10,
+        "by_expected": [
+          {
+            "expected_both": "0-3",
+            "tested": 819344,
+            "frac_p_lt_0.10": 0.2948,
+            "frac_p_lt_0.10_lift_gt_1": 0.2948,
+            "frac_p_lt_0.10_lift_lt_1": 0.0
+          },
+          {
+            "expected_both": "3-10",
+            "tested": 2363341,
+            "frac_p_lt_0.10": 0.06,
+            "frac_p_lt_0.10_lift_gt_1": 0.0401,
+            "frac_p_lt_0.10_lift_lt_1": 0.0199
+          },
+          {
+            "expected_both": "10-30",
+            "tested": 1799037,
+            "frac_p_lt_0.10": 0.1195,
+            "frac_p_lt_0.10_lift_gt_1": 0.0203,
+            "frac_p_lt_0.10_lift_lt_1": 0.0992
+          },
+          {
+            "expected_both": "30+",
+            "tested": 873260,
+            "frac_p_lt_0.10": 0.1785,
+            "frac_p_lt_0.10_lift_gt_1": 0.0097,
+            "frac_p_lt_0.10_lift_lt_1": 0.1688
+          }
+        ]
+      },
+      "shipped_pair_count_quantiles": [
+        3.0,
+        3.0,
+        4.0
+      ],
+      "shipped_wine_share": 0.766,
+      "top_pairs": {
+        "shipped": [
+          [
+            "Kavaklıdere Lâl Rosé (bottle)",
+            "Yeni Rakı 100cl bottle",
+            9
+          ],
+          [
+            "Kavaklıdere Lâl Rosé (bottle)",
+            "Tekirdağ Rakısı Altın Seri (Gold Series) 70cl bottle",
+            8
+          ],
+          [
+            "Tekirdağ Rakısı Altın Seri (Gold Series) 70cl bottle",
+            "Yeni Rakı 100cl bottle",
+            7
+          ],
+          [
+            "Kir-Yianni Ramnista (bottle)",
+            "Pancar Salatası",
+            4
+          ],
+          [
+            "Athletic Brewing Co. Run Wild IPA (non-alcoholic)",
+            "Vinkara Narince (bottle)",
+            3
+          ],
+          [
+            "Kekikli Mantar",
+            "Kulüp Rakı 70cl bottle",
+            3
+          ],
+          [
+            "Fernet-Branca (50ml)",
+            "Scribe Winery Estate Rosé of Pinot Noir (bottle)",
+            3
+          ],
+          [
+            "Ayva Tatlısı",
+            "Suvla Sur (bottle)",
+            3
+          ]
+        ],
+        "support": [
+          [
+            "Acqua Panna Still Natural Mineral Water",
+            "Fırın Sütlaç",
+            6
+          ],
+          [
+            "Aperol Spritz",
+            "Kavaklıdere Çankaya (glass)",
+            5
+          ],
+          [
+            "Kuzu Şiş",
+            "Tereyağlı Pilav",
+            5
+          ],
+          [
+            "Fırın Sütlaç",
+            "Kuzu Pirzola",
+            5
+          ],
+          [
+            "Fava",
+            "Meyhane Martini",
+            4
+          ],
+          [
+            "Kahvaltı Tabağı",
+            "Çoban Salatası",
+            4
+          ],
+          [
+            "S.Pellegrino Sparkling Natural Mineral Water",
+            "Tereyağlı Pilav",
+            4
+          ],
+          [
+            "Lahmacun",
+            "Vinkara Kalecik Karası (glass)",
+            4
+          ]
+        ],
+        "holdout": [
+          [
+            "Pheasant's Tears Rkatsiteli (qvevri) (glass)",
+            "Tekirdağ Rakısı Altın Seri (Gold Series) 100cl bottle",
+            2
+          ],
+          [
+            "Efe Rakı Black (single 50ml)",
+            "Vinkara Yaşasın Brut (bottle)",
+            1
+          ],
+          [
+            "Pale Ale",
+            "Teliani Valley Mukuzani (bottle)",
+            1
+          ],
+          [
+            "Ayva Highball",
+            "Rittenhouse Rye (Bottled in Bond) (50ml)",
+            1
+          ],
+          [
+            "Suvla Sur (bottle)",
+            "Thymiopoulos Vineyards Jeunes Vignes de Xinomavro (glass)",
+            1
+          ],
+          [
+            "Kulüp Rakı 100cl bottle",
+            "Sumac Margarita",
+            1
+          ],
+          [
+            "Kızılay Maden Suyu (sparkling mineral water)",
+            "Pheasant's Tears Rkatsiteli (qvevri) (bottle)",
+            1
+          ],
+          [
+            "KSA (Kölsch-style)",
+            "Sarı Zeybek 70cl bottle",
+            1
+          ]
+        ]
+      }
+    },
+    "pooled/M30": {
+      "n_tx_mean": 1705.0,
+      "tested_pairs_mean": 5185.9,
+      "qualifying_pairs_mean": 369.3,
+      "gates": {
+        "shipped": {
+          "runs_emitting": 1000,
+          "p_emit": 1.0,
+          "wilson95": [
+            0.9962,
+            1.0
+          ]
+        },
+        "bh": {
+          "runs_emitting": 1000,
+          "p_emit": 1.0,
+          "wilson95": [
+            0.9962,
+            1.0
+          ]
+        },
+        "support": {
+          "runs_emitting": 1000,
+          "p_emit": 1.0,
+          "wilson95": [
+            0.9962,
+            1.0
+          ]
+        },
+        "holdout": {
+          "runs_emitting": 74,
+          "p_emit": 0.074,
+          "wilson95": [
+            0.0594,
+            0.0919
+          ]
+        }
+      },
+      "bh_emissions_mean": 20.475,
+      "p_validity": [
+        {
+          "expected_both": "0-3",
+          "tested": 789252,
+          "frac_p_lt_0.10": 0.2967,
+          "frac_p_lt_0.10_lift_gt_1": 0.2967,
+          "frac_p_lt_0.10_lift_lt_1": 0.0
+        },
+        {
+          "expected_both": "3-10",
+          "tested": 2228475,
+          "frac_p_lt_0.10": 0.0624,
+          "frac_p_lt_0.10_lift_gt_1": 0.044,
+          "frac_p_lt_0.10_lift_lt_1": 0.0184
+        },
+        {
+          "expected_both": "10-30",
+          "tested": 1558350,
+          "frac_p_lt_0.10": 0.1137,
+          "frac_p_lt_0.10_lift_gt_1": 0.0237,
+          "frac_p_lt_0.10_lift_lt_1": 0.09
+        },
+        {
+          "expected_both": "30+",
+          "tested": 609800,
+          "frac_p_lt_0.10": 0.1629,
+          "frac_p_lt_0.10_lift_gt_1": 0.0121,
+          "frac_p_lt_0.10_lift_lt_1": 0.1508
+        }
+      ],
+      "p_validity_one_size": {
+        "modal_size": 10,
+        "by_expected": [
+          {
+            "expected_both": "0-3",
+            "tested": 616494,
+            "frac_p_lt_0.10": 0.2809,
+            "frac_p_lt_0.10_lift_gt_1": 0.2809,
+            "frac_p_lt_0.10_lift_lt_1": 0.0
+          },
+          {
+            "expected_both": "3-10",
+            "tested": 1603536,
+            "frac_p_lt_0.10": 0.0614,
+            "frac_p_lt_0.10_lift_gt_1": 0.0415,
+            "frac_p_lt_0.10_lift_lt_1": 0.0199
+          },
+          {
+            "expected_both": "10-30",
+            "tested": 723509,
+            "frac_p_lt_0.10": 0.1168,
+            "frac_p_lt_0.10_lift_gt_1": 0.0222,
+            "frac_p_lt_0.10_lift_lt_1": 0.0946
+          },
+          {
+            "expected_both": "30+",
+            "tested": 66586,
+            "frac_p_lt_0.10": 0.1468,
+            "frac_p_lt_0.10_lift_gt_1": 0.0145,
+            "frac_p_lt_0.10_lift_lt_1": 0.1323
+          }
+        ]
+      },
+      "shipped_pair_count_quantiles": [
+        3.0,
+        3.0,
+        3.0
+      ],
+      "shipped_wine_share": 0.617,
+      "top_pairs": {
+        "shipped": [
+          [
+            "Ayva Tatlısı",
+            "Metaxa 7 Stars (50ml)",
+            3
+          ],
+          [
+            "Sucuklu Yumurta",
+            "Vinkara Kalecik Karası (bottle)",
+            3
+          ],
+          [
+            "Corvus Karga Red (bottle)",
+            "Efe Rakı Green (Yaş Üzüm, fresh grape) (single 50ml)",
+            3
+          ],
+          [
+            "Sarı Zeybek 70cl bottle",
+            "Tekirdağ Rakısı Altın Seri (Gold Series) (single 50ml)",
+            3
+          ],
+          [
+            "Kavaklıdere Yakut (bottle)",
+            "St. George Terroir Gin (Alameda) (50ml)",
+            3
+          ],
+          [
+            "Fernet-Branca (50ml)",
+            "Kavaklıdere Yakut (bottle)",
+            3
+          ],
+          [
+            "Copain Wines Tous Ensemble Pinot Noir (glass)",
+            "Tekirdağ Rakısı Altın Seri (Gold Series) 70cl bottle",
+            3
+          ],
+          [
+            "Buffalo Trace Bourbon (50ml)",
+            "Paşaeli 6N Old Vines Karasakız (glass)",
+            3
+          ]
+        ],
+        "support": [
+          [
+            "Kayra Buzbağ Rezerv (glass)",
+            "Lahmacun",
+            5
+          ],
+          [
+            "Nar Mule",
+            "Roka & İncir",
+            4
+          ],
+          [
+            "Ayran",
+            "Tavuk Şiş",
+            4
+          ],
+          [
+            "Kavun & Beyaz Peynir",
+            "Kızılay Maden Suyu (sparkling mineral water)",
+            4
+          ],
+          [
+            "Kuzu Şiş",
+            "Meyhane Martini",
+            4
+          ],
+          [
+            "Ayran",
+            "Türk Kahvesi (Turkish coffee)",
+            4
+          ],
+          [
+            "Kavun & Beyaz Peynir",
+            "Sucuklu Yumurta",
+            4
+          ],
+          [
+            "Kayseri Mantı",
+            "Menemen",
+            4
+          ]
+        ],
+        "holdout": [
+          [
+            "Aperol Spritz",
+            "Copain Wines Tous Ensemble Pinot Noir (bottle)",
+            1
+          ],
+          [
+            "Amaro Montenegro (50ml)",
+            "Vinkara Kalecik Karası (glass)",
+            1
+          ],
+          [
+            "Garden Gimlet (NA)",
+            "Tito's Handmade Vodka (50ml)",
+            1
+          ],
+          [
+            "Copain Wines Tous Ensemble Pinot Noir (glass)",
+            "Kavaklıdere Çankaya (bottle)",
+            1
+          ],
+          [
+            "Monkey Shoulder Blended Malt Scotch (50ml)",
+            "Smoke & Nar",
+            1
+          ],
+          [
+            "Ktima Gerovassiliou Malagousia (glass)",
+            "Metaxa 7 Stars (50ml)",
+            1
+          ],
+          [
+            "Hefeweissbier (draft 500ml)",
+            "Suvla Sur (bottle)",
+            1
+          ],
+          [
+            "Jameson Irish Whiskey (50ml)",
+            "Vişne Şerbet Fizz",
+            1
+          ]
+        ]
+      }
+    },
+    "pooled/CAP1000": {
+      "n_tx_mean": 1000.0,
+      "tested_pairs_mean": 3822.0,
+      "qualifying_pairs_mean": 307.3,
+      "gates": {
+        "shipped": {
+          "runs_emitting": 1000,
+          "p_emit": 1.0,
+          "wilson95": [
+            0.9962,
+            1.0
+          ]
+        },
+        "bh": {
+          "runs_emitting": 999,
+          "p_emit": 0.999,
+          "wilson95": [
+            0.9944,
+            0.9998
+          ]
+        },
+        "support": {
+          "runs_emitting": 1000,
+          "p_emit": 1.0,
+          "wilson95": [
+            0.9962,
+            1.0
+          ]
+        },
+        "holdout": {
+          "runs_emitting": 81,
+          "p_emit": 0.081,
+          "wilson95": [
+            0.0656,
+            0.0996
+          ]
+        }
+      },
+      "bh_emissions_mean": 17.445,
+      "p_validity": [
+        {
+          "expected_both": "0-3",
+          "tested": 686881,
+          "frac_p_lt_0.10": 0.2915,
+          "frac_p_lt_0.10_lift_gt_1": 0.2915,
+          "frac_p_lt_0.10_lift_lt_1": 0.0
+        },
+        {
+          "expected_both": "3-10",
+          "tested": 1880324,
+          "frac_p_lt_0.10": 0.0629,
+          "frac_p_lt_0.10_lift_gt_1": 0.0441,
+          "frac_p_lt_0.10_lift_lt_1": 0.0187
+        },
+        {
+          "expected_both": "10-30",
+          "tested": 1045740,
+          "frac_p_lt_0.10": 0.1148,
+          "frac_p_lt_0.10_lift_gt_1": 0.0237,
+          "frac_p_lt_0.10_lift_lt_1": 0.0911
+        },
+        {
+          "expected_both": "30+",
+          "tested": 209015,
+          "frac_p_lt_0.10": 0.1557,
+          "frac_p_lt_0.10_lift_gt_1": 0.0128,
+          "frac_p_lt_0.10_lift_lt_1": 0.1429
+        }
+      ],
+      "p_validity_one_size": {
+        "modal_size": 10,
+        "by_expected": [
+          {
+            "expected_both": "0-3",
+            "tested": 540369,
+            "frac_p_lt_0.10": 0.2818,
+            "frac_p_lt_0.10_lift_gt_1": 0.2818,
+            "frac_p_lt_0.10_lift_lt_1": 0.0
+          },
+          {
+            "expected_both": "3-10",
+            "tested": 1201460,
+            "frac_p_lt_0.10": 0.0619,
+            "frac_p_lt_0.10_lift_gt_1": 0.0424,
+            "frac_p_lt_0.10_lift_lt_1": 0.0195
+          },
+          {
+            "expected_both": "10-30",
+            "tested": 338079,
+            "frac_p_lt_0.10": 0.1145,
+            "frac_p_lt_0.10_lift_gt_1": 0.0236,
+            "frac_p_lt_0.10_lift_lt_1": 0.0909
+          },
+          {
+            "expected_both": "30+",
+            "tested": 6000,
+            "frac_p_lt_0.10": 0.1318,
+            "frac_p_lt_0.10_lift_gt_1": 0.0132,
+            "frac_p_lt_0.10_lift_lt_1": 0.1187
+          }
+        ]
+      },
+      "shipped_pair_count_quantiles": [
+        3.0,
+        3.0,
+        4.0
+      ],
+      "shipped_wine_share": 0.517,
+      "top_pairs": {
+        "shipped": [
+          [
+            "Ayva Highball",
+            "Domaine Skouras Moscofilero (glass)",
+            3
+          ],
+          [
+            "Thymiopoulos Vineyards Jeunes Vignes de Xinomavro (bottle)",
+            "Vişne Negroni",
+            3
+          ],
+          [
+            "Pancar Salatası",
+            "Siete Leguas Blanco Tequila (50ml)",
+            3
+          ],
+          [
+            "Château Musar Musar Jeune Rouge (glass)",
+            "Fever-Tree Indian Tonic Water",
+            3
+          ],
+          [
+            "St. George Terroir Gin (Alameda) (50ml)",
+            "Uludağ Gazoz (Turkish lemon soda)",
+            3
+          ],
+          [
+            "Fever-Tree Ginger Beer",
+            "Kavaklıdere Lâl Rosé (glass)",
+            3
+          ],
+          [
+            "Fever-Tree Ginger Beer",
+            "Kızılay Maden Suyu (sparkling mineral water)",
+            3
+          ],
+          [
+            "Ayva Tatlısı",
+            "Coca-Cola (Mexico, cane sugar)",
+            3
+          ]
+        ],
+        "support": [
+          [
+            "Arnavut Ciğeri",
+            "Vinkara Kalecik Karası (glass)",
+            5
+          ],
+          [
+            "Ayran",
+            "Sumac Margarita",
+            5
+          ],
+          [
+            "KSA (Kölsch-style)",
+            "Kavaklıdere Yakut (glass)",
+            4
+          ],
+          [
+            "Kuzu Pirzola",
+            "İmam Bayıldı",
+            4
+          ],
+          [
+            "Acqua Panna Still Natural Mineral Water",
+            "Sumac Margarita",
+            4
+          ],
+          [
+            "Bulgur Pilavı",
+            "Smyrna Fig Old Fashioned",
+            4
+          ],
+          [
+            "Nino Franco Rustico, Valdobbiadene Prosecco Superiore (glass)",
+            "Sumaklı Patates",
+            4
+          ],
+          [
+            "Efe Rakı Green (Yaş Üzüm, fresh grape) (single 50ml)",
+            "Yeni Rakı (single 50ml)",
+            4
+          ]
+        ],
+        "holdout": [
+          [
+            "Fernet-Branca (50ml)",
+            "Sucuklu Yumurta",
+            2
+          ],
+          [
+            "Hünkar Beğendi",
+            "Smoke & Nar",
+            1
+          ],
+          [
+            "Bomonti Filtresiz (unfiltered)",
+            "Pheasant's Tears Rkatsiteli (qvevri) (glass)",
+            1
+          ],
+          [
+            "Ouzo of Plomari (50ml)",
+            "İmam Bayıldı",
+            1
+          ],
+          [
+            "Almaza Pilsener",
+            "Kılıç Şiş",
+            1
+          ],
+          [
+            "Kayseri Mantı",
+            "Tekirdağ Rakısı Altın Seri (Gold Series) 70cl bottle",
+            1
+          ],
+          [
+            "Sarı Zeybek (single 50ml)",
+            "Vinkara Yaşasın Brut (glass)",
+            1
+          ],
+          [
+            "Pierre Ferrand 1840 Original Formula Cognac (50ml)",
+            "Smyrna Fig Old Fashioned",
+            1
+          ]
+        ]
+      }
+    }
+  },
+  "per_run_emits": {
+    "dealt/Q92/shipped": "1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111",
+    "dealt/Q92/bh": "1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111",
+    "dealt/Q92/support": "1001011011110011011111110100110101001111101001011010011011011111010101110010101100111111110111011111100111011111011111111100101111111010011111001111111111101011111011011110101001011001011111101111111111111111011110111110101001001111111111101111110010001110011011110000111110010010111111010111001101111110010101101011011100111001011111101011111001001011110011111111100101011011111110011110111111100111111001110001111111110111111111111111100111100111011010010111000100001110010110111011011011110111011101010101111101101110101001011100110111101000011111111111111100110110000111110110100111111111001110010001111000101010110111111111111101011101010110110111011111101101110101000011011001100101101011111111111100111111101001011011011111101110101011001011010110000111001011011110100110010111111111011111101010101011011001111001100100111110101001100101011111011110011111011010111100101110010000111101010111011111010011111101111111001001111111101111101101111100111010101110010101110011111011010111101111110010",
+    "dealt/Q92/holdout": "0001100011000111001111010111111001010101110011111001101011001110011101001100100101110100001100111010111101001111111101010000000011011101110111000101111100110100111000110000110111010101101100010100110100000010011111110111101010001010010101111011111001000001111110010010101100010100011011010001100010010010111111000101011011011110110001110011100110001011101001110111011000101101100110101010101101111011001110111100101111111101000101001111000100110000001111111000000100111100010101110100110011110101110100010111001111101011000000001110101101101111001100000001011101010111101010100111011111111101010110010000100110010001111111001111011010100000001110100100101010100100101110011110001011100011011100111011110010010101010010010011101011010101101010010000110011110001001010100011011100011000001111000011010011100011111100111111010100000000101001000010011111111101011100111110000011011101011100111100101110010010011110010011111010101110011010010111100010101001100010000111110101000111111000010001101110100010",
+    "dealt/M30/shipped": "1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111",
+    "dealt/M30/bh": "1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111",
+    "dealt/M30/support": "1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111",
+    "dealt/M30/holdout": "0000000000000100000000000011100000000000000000110000000000000000000000000000000000000000000000000000000000001000000000000010000000000010000000000000000000000010100000000000000000000000000000000000000000000000000000000000010000000000000100000000000000000010000000000000000100001000000000000000000000000000010000001001000000001000000000101000010000000000000000000000000000000001000000000010000000000000100000000000001000000000000111000000010000000000110000000000000000000010000000000000000000000000000000000100000001100000000000000000000000100000000000000000000000000000000000001010001010000000000000000000000000000000000000000000000000001010000000000000000000000000000000010001000000000000000000001000100000000000000000000000000000000000000000000000001000001000000000000000100110000010000000000001010000000000000000000000000000000000100000000000001000000110000000000000000000000001000000000000000100000000000000000000000000000000000000000000011000000000000000000000000000000010010000000010000000100000",
+    "dealt/CAP1000/shipped": "1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111",
+    "dealt/CAP1000/bh": "1111111111111111111111111111111111111111111111111110111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111",
+    "dealt/CAP1000/support": "1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111",
+    "dealt/CAP1000/holdout": "0000000000000010100000000000001000000000000000000100011000000000010000010000100000000000010000000000000000000000000101000000000000000010000000000001000001000001000000000000000000000100000100000000000100000000000000010000100000000000000000000000100000000000000000000001100100000000000000000000001000000000000000000001000000000000010000000000000000000000000000000000000000000001000000000000000001100000000000000100001001000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010000000000000000000011000000000001000000000000100001000000000000100000000000000000000000000000000000000000000000000000000100000000000001000000000000100000000000000001000001000000100000000000010000010000001100000000100001000000000100000001000000000101000000001000100000100000001000000000000100000000000000001100000000000000000000000010001000001001001100000000000000000000000000000000000001000000001000000000000000000001000100000000001000001000000010000000000000000000000000100000",
+    "pooled/Q92/shipped": "1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111",
+    "pooled/Q92/bh": "1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111",
+    "pooled/Q92/support": "0111110111111011111111101010011011111011101011111010111000101100111111111111010110111011110110110111111100101011110110101101111110101010001111111010011011111111100101111001110111000111011110111110110010101101001101011110111110111011101100110110111011111101111101100101111100010011011110111010100110111001111111011011011110100111100101010100011110000101110110101111111101000011000110010101000010101111110011010011001011111100001011011011110101111101101111001000101011011111110001100011100100110100011111011010011101011011101011001001111010110011111101011111111110111111101111110010011101101011101011010010101111110101010000001101010010100111010111110111010111101101111111100101110011111100111011101111100001011100011011110010011101111011100110011111101010011111001101111001010111010111111011111001110110000110110101010101110011101110111100111111101110101101101111101101111101100000010000000000101111010111010001011100111000101011110010001101101110101101011100111101001101101110010111100111101100111111",
+    "pooled/Q92/holdout": "0000000000000001000000000000100000010000000000000001010000000011001000000000000010000000000000000001000000000000000000000000010010000000000000000000000000000000000000000000001000000100000110000000000000000000000000000000001010000000010000011001000000100000000000000000000000001001000000000001000100000100100000000000000000001000000000000000010000000000000000000000000000010000001000010000000000000010000000000000000000000000010101000000100000000010000000000000000000000000000000000001100100001010000000000000000000000000001100000000001000000100000100100000000011000000000000000000000000100000000000000000000010000000000000000100000000000010000001000000000000000000000000000000100100011000000000000000000010100010000010000101000000000000000000000000000000000000000000000000000100000011000000000000000000000000000000000001000000100000000000000000000010100000000000000000000000000000000000001001000000010000000000000000000000000000000000000000000000000000000000000000100000011000000001000000000000000000",
+    "pooled/M30/shipped": "1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111",
+    "pooled/M30/bh": "1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111",
+    "pooled/M30/support": "1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111",
+    "pooled/M30/holdout": "0001000000000000000100000000000000000000000000000000000010000000000000010000000010000000000000000000000000000000000000000000000000000000000000001100000000000000000000000000000000000010000010000000010000000000000000000000000000000000000000000000010000100010000000010000000001011000000000000000100000010001000000010000000000000100000001000000000010000001000100000010000110000000000000000000000000000000000100000000000000000000010000000000000000001100000000000000100000000001101000000000000001000000100010000000000001001000100000000100000000000000000000000000000011000000000000000000010100000000000000000000000000000000000000000000100000000000000000000000000010000000000000010000000000000000000000000001000000000000100000000000000010000000000000000000000000100000000000001000000000000010000000000000000000000000000001000000000000000100000000001000010001000000000000000100000000100000000000000000001000010001000010000010000000000000000000000000000010000000000000000000000000000100010000000101000000000000",
+    "pooled/CAP1000/shipped": "1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111",
+    "pooled/CAP1000/bh": "1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111011111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111",
+    "pooled/CAP1000/support": "1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111",
+    "pooled/CAP1000/holdout": "0001000000000100000010000000000000000010000000010000000000000000000000000000000000000000001001000001010000100000000000000000000000000000000000001000000000010000000000000000000000000000000000000000000010000000000000000011000000000000000000000000000000100000000000000000000000000001000000000010000000000000000000000000000100000110000100000100000010000101000000000000000000000100000000000000000000001000000000000000000000000010010000010000000000000000000000100000000000000000001000001010000000000010000000000000000000000000001010000000000000010000000000000000000000100000100001000000010000000000000001100000001010001001010000000000000000000000000010000100000010000100000000000000001000000000000000000000000000000100000000000100000100000000000000100000000000000000000000001000000100000100000010010000000100010000001000000000000000001000000000000000100100000100000000000100000001000000000000000000000000000000000000000000000001010001000000000000000010000000000000000010010000000000000000000000000000001100"
+  },
+  "decision": {
+    "cell": "dealt/Q92/shipped",
+    "wilson_lb": 0.9962,
+    "threshold": 0.05,
+    "file_od_candidate": true
+  },
+  "caveats": [
+    "CAP1000 assumes the production API max_rows is 1000 and unordered rows come in feed order; neither is verified.",
+    "Q92 uses all 92 days; the live query reads the last 90.",
+    "The sim's day-to-day menu changes (autumn dishes, a September cocktail) are kept in 'dealt'; 'pooled' removes them."
+  ]
+}

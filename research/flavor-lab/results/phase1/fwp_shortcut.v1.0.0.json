@@ -1,0 +1,87 @@
+{
+  "experiment": "EXP-0003",
+  "version": "1.0.0",
+  "seed": 20261002,
+  "dataset": "sommbench_fwp",
+  "n_rows": 1000,
+  "positive_rate": 0.5,
+  "recipe_purity": {
+    "groups": 482,
+    "all_yes": 209,
+    "all_no": 273,
+    "mixed": 0,
+    "rows_in_mixed": 0,
+    "multi_row_groups": 325
+  },
+  "wine_purity": {
+    "groups": 461,
+    "all_yes": 111,
+    "all_no": 348,
+    "mixed": 2,
+    "rows_in_mixed": 22,
+    "multi_row_groups": 120
+  },
+  "graph": {
+    "n_components": 190,
+    "largest_rows": 442,
+    "largest_positive": 437,
+    "rest_rows": 558,
+    "rest_positive": 63
+  },
+  "shortcuts": [
+    {
+      "name": "recipe text only",
+      "sees": "recipe",
+      "auc": 0.91,
+      "auc_ci95": [
+        0.881,
+        0.937
+      ],
+      "mcc": 0.629,
+      "mcc_ci95": [
+        0.535,
+        0.714
+      ]
+    },
+    {
+      "name": "wine name only",
+      "sees": "wine",
+      "auc": 0.703,
+      "auc_ci95": [
+        0.67,
+        0.736
+      ],
+      "mcc": 0.2,
+      "mcc_ci95": [
+        0.144,
+        0.253
+      ]
+    },
+    {
+      "name": "recipe text < 20 chars -> yes",
+      "sees": "recipe length",
+      "mcc": 0.465,
+      "mcc_ci95": [
+        0.372,
+        0.547
+      ]
+    },
+    {
+      "name": "recipe text < 25 chars -> yes",
+      "sees": "recipe length",
+      "mcc": 0.432,
+      "mcc_ci95": [
+        0.345,
+        0.514
+      ]
+    }
+  ],
+  "best_llm": {
+    "model": "gemini-2.5-flash",
+    "mcc": 0.39,
+    "tpr": 0.59,
+    "tnr": 0.79,
+    "source": "Brach et al. 2026, arXiv:2603.12117, Table 4 (cited, not measured)"
+  },
+  "reading": "A model that never reads the wine beats every LLM in the paper. With no recipe carrying both labels, a wine x dish effect cannot be separated from a dish effect, so FWP is not used as a pairing yardstick (ADR 0263 ruling 10)."
+}

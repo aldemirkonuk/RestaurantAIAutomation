@@ -1,0 +1,4014 @@
+{
+ "counts": {
+  "dev": 293,
+  "test": 707
+ },
+ "groups": 822,
+ "method": "StratifiedGroupKFold(10, shuffle) by producer_key; folds 0-2 dev, 3-9 test; strata = type | F1/F2 band | F3 present | F4 present",
+ "rows": {
+  "https://www.alko.fi/en/products/005611/Tarapac-Santa-Cecilia-Merlot-2020/": {
+   "group": "urmeneta merlot",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/006006/Lindemans-Bin-65-Chardonnay-2020/": {
+   "group": "lindeman s",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/006645/Vi-a-Albali-Reserva-2015/": {
+   "group": "vina albali",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/006691/El-Coto-Crianza-2017/": {
+   "group": "el coto",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/006903/Pasqua-Merlot-Trevenezie-2020/": {
+   "group": "pasqua merlot",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/007045/Raimat-Castell-Chardonnay-Organic-2020/": {
+   "group": "raimat castell",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/007065/Marqu-s-de-C-ceres-Satinela-2020/": {
+   "group": "marques de",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/007131/R-my-Pannier-Ros-d-Anjou-2020/": {
+   "group": "remy pannier",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/007142/Torres-Digno-Cabernet-Sauvignon-Ros-2020/": {
+   "group": "torres digno",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/007221/Le-Cardinal-Cristal/": {
+   "group": "le cardinal",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/007291/Hunawihr-Riesling-Lieu-Dit-Muehlforst-2019/": {
+   "group": "hunawihr riesling",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/007352/Black-Tower-Hedgerow-Organic-2020/": {
+   "group": "black tower",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/007651/K-nigsmosel-Riesling-2019/": {
+   "group": "konigsmosel riesling",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/007681/Joseph-Mellot-Pouilly-Fum-La-Forge-2018/": {
+   "group": "joseph mellot",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/007742/Pearly-Bay-Dry-White/": {
+   "group": "pearly bay",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/007922/Lenz-Moser-Prestige-Trockenbeerenauslese-2017/": {
+   "group": "lenz moser",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/007934/Black-Tower-Rivaner-2019/": {
+   "group": "black tower",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/007973/Laroche-Chablis-L-2019/": {
+   "group": "laroche chablis",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/008003/Gato-Negro-Sauvignon-Blanc-2020/": {
+   "group": "gato negro",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/008106/Frontera-Chardonnay-2020/": {
+   "group": "frontera chardonnay",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/008121/Andr-Stentz-Riesling-2016/": {
+   "group": "andre stentz",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/008175/Carlo-Rossi-California-Ros-/": {
+   "group": "carlo rossi",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/008226/Verduzzo-delle-Venezie-2020/": {
+   "group": "verduzzo delle",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/008323/Botter-Pinot-Bianco-2020/": {
+   "group": "botter pinot",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/008433/Mezzacorona-Gew-rztraminer-2020/": {
+   "group": "mezzacorona gewurztraminer",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/008512/Freixenet-Vintage-Reserva-Cava-Brut-Nature-2018/": {
+   "group": "freixenet vintage",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/008601/Veuve-Clicquot-Champagne-Brut/": {
+   "group": "veuve clicquot",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/008603/Veuve-Clicquot-Magnum-Champagne-Brut/": {
+   "group": "veuve clicquot",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/008616/Taittinger-Prestige-Ros-Champagne-Brut/": {
+   "group": "taittinger prestige",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/008621/Laurent-Perrier-La-Cuv-e-Champagne-Brut/": {
+   "group": "laurent perrier",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/008715/Bollinger-Special-Cuv-e-Champagne-Brut/": {
+   "group": "bollinger special",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/008911/Codorn-u-Cl-sico-Cava-Sec-Organic/": {
+   "group": "codorniu clasico",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/008966/Freixenet-Carta-Nevada-Cava-Medium-Dry/": {
+   "group": "freixenet carta",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/400005/Santa-Helena-Syrah-2023-wine-pouch/": {
+   "group": "santa helena",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/400093/Condado-de-Oriza-Crianza-2022/": {
+   "group": "condado de",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/400114/Wattle-Ridge-Winemakers-Blend-2023-bag-in-box/": {
+   "group": "wattle ridge",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/400179/Ceretto-Barolo-Brunate-2021/": {
+   "group": "ceretto barolo",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/400188/Querciabella-Chianti-Classico-Gran-Selezione-2019/": {
+   "group": "querciabella chianti",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/400307/Allumea-Nero-d-Avola-Organic-2023/": {
+   "group": "allumea nero",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/401627/McGuigan-Moscato-Rose-2022/": {
+   "group": "mcguigan moscato",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/401667/Antonin-Rodet-Pinot-Noir-2019/": {
+   "group": "antonin rodet",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/402127/Arthur-Metz-Pinot-Noir-Ros-/": {
+   "group": "arthur metz",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/402307/Bird-s-Tree-Rose-2020/": {
+   "group": "bird s",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/403367/Ch-teau-Puy-De-Guirande-2021/": {
+   "group": "chateau puy",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/404097/Marques-de-Riscal-Reserva-2016/": {
+   "group": "marques de",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/405547/Camille-Giroud-Chambertin-Grand-Cru-2020/": {
+   "group": "camille giroud",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/406367/Domaine-Franck-Chavy-R-gni-2021/": {
+   "group": "domaine franck",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/406537/Vinhas-do-Ocidente-2023/": {
+   "group": "vinhas do",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/406867/Corte-Rugolin-Amarone-Crosara-de-le-Strie-2018/": {
+   "group": "corte rugolin",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/407017/Ch-teau-Ksara-Sunset-Ros-2018/": {
+   "group": "chateau ksara",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/407607/Mas-Combar-la-Ode-Aux-Ignorants-2019/": {
+   "group": "mas combarela",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/408767/Marques-de-Arienzo-Gran-Reserva-2009/": {
+   "group": "marques de",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/408977/Avignonesi-Rosso-di-Montepulciano-2017/": {
+   "group": "avignonesi rosso",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/410548/Hummingbird-Organic-Tempranillo-Ros-2020-carton-package/": {
+   "group": "hummingbird organic",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/410707/Baffo-Rosso-Chianti-2019/": {
+   "group": "baffo rosso",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/410948/Pirkko-Shiraz-2019-carton-package/": {
+   "group": "pirkko shiraz",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/411327/Juliette-Avril-Ch-teauneuf-du-Pape-2018/": {
+   "group": "juliette avril",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/411488/U-by-Undurraga-Cabernet-Sauvignon-Merlot-Syrah-2020-bag-in-box/": {
+   "group": "u by",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/411927/Au-Bon-Climat-Santa-Barbara-County-Pinot-Noir-2022/": {
+   "group": "au bon",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/412697/Beringer-Zinfandel-Ros-2019/": {
+   "group": "beringer zinfandel",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/413777/Corte-Federei-Appassite-Merlot-2021/": {
+   "group": "corte federei",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/415037/Haraszthy-Pinot-Noir-2017/": {
+   "group": "haraszthy pinot",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/416637/Jean-Marie-Reverdy-La-Villaudi-re-Sancerre-Ros-2021/": {
+   "group": "jean marie",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/417957/Domaine-A.-Berthet-Rayne-Cairanne-Vieilles-Vignes-2021/": {
+   "group": "domaine a",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/418047/Ren-Couly-Chinon-Ros-2022/": {
+   "group": "rene couly",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/418327/La-Petite-Gargotte-Cinsault-Rose-2020/": {
+   "group": "la petite",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/418367/Rose-di-Bacco-Lambrusco-Rosato-Amabile/": {
+   "group": "rose di",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/418457/Zensa-Rosso-Organico-2020/": {
+   "group": "zensa rosso",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/419677/That-s-Neiss-Pinot-Noir-Ros-Trocken-2020/": {
+   "group": "that s",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/420397/Villa-Wolf-Pinot-Noir-Ros-2020/": {
+   "group": "villa wolf",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/422357/Neleman-Organic-Bobal-2018/": {
+   "group": "neleman organic",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/422494/Monte-dos-Amigos-2020/": {
+   "group": "monte dos",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/424698/Asio-Otus-Rosato-2021-plastic-bottle/": {
+   "group": "asio otus",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/428147/Santiago-1541-Syrah-Cabernet-Malbec-2019/": {
+   "group": "santiago 1541",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/428737/Armigero-Valpolicella-Ripasso-2018/": {
+   "group": "armigero valpolicella",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/428887/Million-Suns-Grenache-2021/": {
+   "group": "million suns",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/429906/Sancrispino-Bio-Rosato-carton-package/": {
+   "group": "sancrispino bio",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/431377/Saint-Clair-Vicar-s-Choice-Sauvignon-Blanc-Ros-Bright-Light-2020/": {
+   "group": "saint clair",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/433027/Vistamar-Single-Estate-Cabernet-Sauvignon-2021/": {
+   "group": "vistamar single",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/433417/Bouchard-P-re-et-Fils-Aloxe-Corton-2019/": {
+   "group": "bouchard pere",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/433507/Logan-Weemala-Pinot-Noir-2023/": {
+   "group": "logan weemala",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/434507/57-Rocas-Cabernet-Sauvignon-2020/": {
+   "group": "57 rocas",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/434727/Cotarella-Ogr-Syrah-2016/": {
+   "group": "cotarella ogra",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/435177/Ch-teau-Saint-Maur-l-Excellence-Cru-Class-2020/": {
+   "group": "chateau saint",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/435667/Crudo-Negroamaro-Rosato-Organic-2020/": {
+   "group": "crudo rosato",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/435867/Shiraz-by-Bodega-La-Encina-2020/": {
+   "group": "shiraz by",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/436157/Stadlmann-St-Laurent-Ros-2020/": {
+   "group": "stadlmann st",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/436197/Toro-de-Piedra-Gran-Reserva-Carignan-2019/": {
+   "group": "toro de",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/436317/Barton-Guestier-Ros-2020/": {
+   "group": "barton guestier",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/436367/Ch-teau-Malvat-2016/": {
+   "group": "chateau malvat",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/436518/Escape-Shiraz-Cabernet-Sauvignon-2020-plastic-bottle/": {
+   "group": "escape shiraz",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/439077/Margnat-Generation-2019/": {
+   "group": "margnat generation",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/439508/Pop-Up-Season-Cabernet-Sauvignon-Syrah-Ros-2020-plastic-bottle/": {
+   "group": "pop up",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/439997/Fontanafredda-Monforte-d-Alba-Barolo-2019/": {
+   "group": "fontanafredda monforte",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/440207/Elephant-Hill-Le-Phant-Rouge-2021/": {
+   "group": "elephant hill",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/445174/Fritz-Walter-Pinot-Noir-Ros-2020/": {
+   "group": "fritz walter",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/445307/Fontanafredda-Ebbio-Langhe-Nebbiolo-2019/": {
+   "group": "fontanafredda ebbio",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/445487/Montes-Alpha-Cabernet-Sauvignon-2017/": {
+   "group": "montes alpha",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/447858/Smooth-Escape-Riverland-Shiraz-Cabernet-Sauvignon-2022-plastic-bottle/": {
+   "group": "smooth escape",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/448197/La-Braccesca-Achelo-2022/": {
+   "group": "la braccesca",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/449137/KWV-Classic-Collection-Shiraz-2022/": {
+   "group": "kwv classic",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/449288/Ch-teau-S-gue-Longue-Monnier-2014/": {
+   "group": "chateau segue",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/449684/Guerrieri-Rizzardi-3-Cru-Amarone-Classico-2016/": {
+   "group": "guerrieri rizzardi",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/449867/Jacob-s-Creek-Grenache-Shiraz-2024/": {
+   "group": "jacob s",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/450468/Katse-Ros-2020-bag-in-box/": {
+   "group": "katse rose",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/450684/Cune-Rosado/": {
+   "group": "cune rosado",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/452227/Julius-Ros-Cuv-e-Organic-2020/": {
+   "group": "julius rose",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/452587/Masseria-Setteporte-Nerello-Mascalese-2021/": {
+   "group": "masseria setteporte",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/453716/Pop-Up-Season-Organic-Ros-2021-carton-package/": {
+   "group": "pop up",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/453777/Riunite-Il-Fojonco-Lambrusco/": {
+   "group": "riunite il",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/453977/Quinta-das-Setencostas-2022/": {
+   "group": "quinta das",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/454407/Montresor-Amarone-della-Valpolicella-2018/": {
+   "group": "montresor amarone",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/454697/Kleinood-Blaauwklippenpad-Tamboerskloof-Katharien-Ros-2019/": {
+   "group": "kleinood blaauwklippenpad",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/455217/Greystone-Pinot-Noir-Rose-2021/": {
+   "group": "greystone pinot",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/455607/Penfolds-Kalimna-Bin-28-Shiraz-2018/": {
+   "group": "penfolds bin",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/456224/Tommasi-Fiorato-Recioto-della-Valpolicella-2017/": {
+   "group": "tommasi fiorato",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/459627/Kilikanoon-Attunga-1865-Clare-Valley-Shiraz-2009/": {
+   "group": "kilikanoon attunga",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/460267/E.-Guigal-C-tes-du-Rh-ne-2018/": {
+   "group": "e guigal",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/460987/Sebastian-Erbeldinger-Pinot-Noir-XXX-Bechtheimer-Heiligkreuz-2020/": {
+   "group": "sebastian erbeldinger",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/461777/Pietra-Susumaniello-2019/": {
+   "group": "pietra susumaniello",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/462547/Gorgo-Bardolino-Chiaretto-Biologico-2020/": {
+   "group": "gorgo bardolino",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/462827/Ch-teau-Bianca-Pinot-Noir-2018/": {
+   "group": "chateau bianca",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/463397/Sangre-de-Toro-Reserva-Organic-2016/": {
+   "group": "sangre de",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/463597/Yalumba-Hand-Picked-Shiraz-Viognier-2015/": {
+   "group": "yalumba hand",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/463677/Ricossa-Piemonte-Nebbiolo-Rosato-2021/": {
+   "group": "ricossa piemonte",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/464827/Flor-de-Morca-Garnacha-2023/": {
+   "group": "flor de",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/464897/Kaiken-Estate-Malbec-Ros-2020/": {
+   "group": "kaiken estate",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/464907/Deltetto-Suas-Rosato-2020/": {
+   "group": "deltetto suasi",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/465137/Cascavel-Monts-Vertiges-2020/": {
+   "group": "cascavel monts",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/466267/Little-Yering-Pinot-Noir-2016/": {
+   "group": "little yering",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/466277/Mrs.-Wigley-Ros-2020/": {
+   "group": "mrs wigley",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/466327/Matua-Marlborough-Pinot-Noir-2022/": {
+   "group": "matua marlborough",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/466507/D-Arenberg-The-Stump-Jump-GSM-2017/": {
+   "group": "d arenberg",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/469207/Adobe-Reserva-Ros-2020/": {
+   "group": "adobe reserva",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/470377/Mommessin-Morgon-C-te-du-Py-2023/": {
+   "group": "mommessin morgon",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/471028/Org-De-Rac-Syrah-2024-carton-package/": {
+   "group": "org de",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/471277/Avignonesi-Desiderio-2020/": {
+   "group": "avignonesi desiderio",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/471627/Casasmith-Vino-Ros-2018/": {
+   "group": "casasmith vino",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/472417/Txomin-Etxaniz-Txakoli-Rose-2018/": {
+   "group": "txomin etxaniz",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/472457/Berta-Cabernet-Sauvignon-Ros-2019/": {
+   "group": "berta cabernet",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/475808/Gassier-Coteaux-d-Aix-en-Provence-Organic-2020-bag-in-box/": {
+   "group": "gassier coteaux",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/477677/Alpha-Estate-Rose-Single-Vineyard-Hedgehog-2019/": {
+   "group": "alpha estate",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/477747/Ch-teau-Margaux-2021/": {
+   "group": "chateau margaux",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/478137/Cuma-Malbec-Organic-2024/": {
+   "group": "cuma malbec",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/478667/Reyes-De-Aragon-Premium-2022/": {
+   "group": "reyes de",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/478757/Alessandro-Rivetto-Langhe-Nebbiolo-2023/": {
+   "group": "alessandro rivetto",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/479268/Inception-Deep-Layered-Red-2023-bag-in-box/": {
+   "group": "inception deep",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/479547/Nymphea-Amyntaion-Ros-2023/": {
+   "group": "nymphea amyntaion",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/479637/Vi-a-los-Valles-Reserva-2013/": {
+   "group": "vina los",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/480047/Calvet-d-Anjou-Ros-2018/": {
+   "group": "calvet d",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/480397/Roubine-La-Vie-en-Rose-2020/": {
+   "group": "roubine la",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/480427/Fernand-Engel-Pinot-Noir-Ros-2020/": {
+   "group": "fernand engel",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/480848/Icono-Selecci-n-Especial-bag-in-box/": {
+   "group": "icono seleccion",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/481007/Barton-Guestier-Tourmaline-C-tes-de-Provence-2021/": {
+   "group": "barton guestier",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/482817/HdV-Ygnacia-Hyde-Vineyard-Pinot-Noir-2020/": {
+   "group": "hdv ygnacia",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/483257/Bonpas-C-tes-du-Rh-ne-Ros-2020/": {
+   "group": "bonpas cotes",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/484107/Matsu-El-Picaro-2020/": {
+   "group": "matsu el",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/484797/Obsession-Red-2017/": {
+   "group": "obsession red",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/486078/Filarino-Sangiovese-Ros-2020-bag-in-box/": {
+   "group": "filarino sangiovese",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/487637/Ch-teau-d-Aqueria-Tavel-Ros-2020/": {
+   "group": "chateau d",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/488397/Ortega-Ezquerro-Vino-De-Tudelilla-Crianza-2019/": {
+   "group": "ortega ezquerro",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/489147/Barefoot-Zinfandel/": {
+   "group": "barefoot zinfandel",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/489537/Ch-teau-Grange-Neuve-2020/": {
+   "group": "chateau grange",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/489937/Chateau-d-Esclans-Whispering-Angel-2020/": {
+   "group": "whispering angel",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/490137/Le-D-me-2015/": {
+   "group": "le dome",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/490447/Ch-teau-Ksara-Reserve-du-Couvent-2018/": {
+   "group": "chateau ksara",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/490728/Woodie-Ros-2020-carton-package/": {
+   "group": "woodie rose",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/491647/Ch-teau-Haut-Brion-2014/": {
+   "group": "chateau haut",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/491807/Quinta-de-la-Rosa-Dourosa-2017/": {
+   "group": "quinta de",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/491867/Avondale-Jonty-s-Ducks-Pekin-Red-2015/": {
+   "group": "avondale jonty",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/494617/Esprit-Gassier-2020/": {
+   "group": "esprit gassier",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/495337/Costalarbol-2016/": {
+   "group": "costalarbol",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/495394/Monte-dos-Amigos-Ros-2020/": {
+   "group": "monte dos",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/495437/Jam-Shed-Shiraz-2019/": {
+   "group": "jam shed",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/496547/Fogt-What-the-Fogt-2020/": {
+   "group": "what the",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/497867/Il-Chiosso-Nebbiolo-2011/": {
+   "group": "il chiosso",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/498117/Roca-de-les-Dotze-Noray-2006/": {
+   "group": "roca de",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/498667/Se-or-o-de-Sarr-a-Vi-edo-N-5-Garnacha-Vi-as-Viejas-2020/": {
+   "group": "senorio de",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/499467/Carrascal-Syrah-2019/": {
+   "group": "carrascal syrah",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/499608/Quinta-da-Espiga-Reserva-2019-plastic-bottle/": {
+   "group": "quinta da",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/499737/Redoma-Ros-2018/": {
+   "group": "redoma rose",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/500953/Le-Contesse-Prosecco-Brut-Organic/": {
+   "group": "le contesse",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/501287/Ress-Cava-Brut-Nature/": {
+   "group": "resso cava",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/501427/Saint-Clair-Pioneer-Block-Sawcut-Chardonnay-2019/": {
+   "group": "saint clair",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/502837/Estrella-de-Murviedro-Frizzante/": {
+   "group": "estrella de",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/502997/Waka-Sauvignon-Blanc-2019/": {
+   "group": "waka sauvignon",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/503797/Gustave-Roch-Champagne-Brut/": {
+   "group": "gustave roche",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/507317/Willm-Cr-mant-d-Alsace-Organic-Brut/": {
+   "group": "willm cremant",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/508357/Abbotts-Delaunay-Viognier-Sauvignon-Blanc-2023/": {
+   "group": "abbotts delaunay",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/509417/Quinta-de-Ventozelo-Viosinho-2018/": {
+   "group": "quinta de",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/509837/Giesen-Chardonnay-2018/": {
+   "group": "giesen chardonnay",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/509977/Jean-Baptiste-Adam-Les-Natures-Cr-mant-d-Alsace-Brut/": {
+   "group": "jean baptiste",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/510097/Marenco-Asti-Dolce/": {
+   "group": "marenco asti",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/511007/Bubble-Attraction-Rose-Cava-Extra-Seco/": {
+   "group": "bubble attraction",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/511207/Pinot-Grigio-St.-Magdalena-2020/": {
+   "group": "pinot grigio",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/511897/Nicolas-Feuillatte-R-serve-Exclusive-Ros-Champagne-Brut/": {
+   "group": "nicolas feuillatte",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/512747/SAAM-Chenin-Blanc/": {
+   "group": "saam chenin",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/514937/Gustave-Lorentz-Sylvaner-R-serve-2019/": {
+   "group": "gustave lorentz",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/515357/Cygnus-Albireo-Organic-Cava-Brut/": {
+   "group": "cygnus albireo",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/516847/Yalumba-Eden-Valley-Viognier-2018/": {
+   "group": "yalumba eden",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/516904/Codorn-u-Clasico-Ros-Cava-Seco/": {
+   "group": "codorniu clasico",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/518047/Maison-du-Vin-Chardonnay-2022/": {
+   "group": "maison du",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/519056/Puklus-Pinc-szet-Tokaji-Asz-5-Puttonyos-2013/": {
+   "group": "puklus pinceszet",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/520547/Greywacke-Sauvignon-Blanc-2017/": {
+   "group": "greywacke sauvignon",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/520977/Pongr-cz-M-thode-Cap-Classique-Ros-Brut/": {
+   "group": "pongracz methode",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/521447/Arthur-Metz-Riesling-Grand-Cru-Altenberg-de-Bergbieten-2018/": {
+   "group": "arthur metz",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/522467/Albert-Bichot-Bourgogne-Vieilles-Vignes-de-Chardonnay-2018/": {
+   "group": "albert bichot",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/522898/Zafaria-Winemakers-Blend-Chenin-Blanc-2020-carton-package/": {
+   "group": "zafaria winemakers",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/524057/Barone-Pizzini-Animante-L.A.-Franciacorta-Dosaggio-Zero/": {
+   "group": "barone pizzini",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/524667/Blitz-Riesling-2020/": {
+   "group": "blitz riesling",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/524907/Alta-Alella-Tallarol-2019/": {
+   "group": "alta alella",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/524947/Bassermann-Jordan-Riesling-Brut-2013/": {
+   "group": "bassermann jordan",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/525957/Domaine-de-Galuval-La-Vall-e-Cairanne-Blanc-2019/": {
+   "group": "domaine de",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/526094/Deutz-Ros-Champagne-Brut/": {
+   "group": "deutz rose",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/526177/Amour-de-Deutz-Champagne-Brut-2010/": {
+   "group": "amour de",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/526687/Hauller-Muscat-2019/": {
+   "group": "hauller muscat",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/526747/Jos-Pariente-Varietal-Verdejo-2018/": {
+   "group": "jose pariente",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/527117/Cuv-e-Antoinette-Cr-mant-de-Luxembourg-Ros-Extra-Dry/": {
+   "group": "cuvee antoinette",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/527198/Cerro-Blanco-carton-package/": {
+   "group": "cerro blanco",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/527347/Schweinhardt-Riesling-Kabinett-Langenlonsheimer-L-hrer-Berg-2018/": {
+   "group": "schweinhardt riesling",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/527977/Umani-Ronchi-Vellodoro-Pecorino-2020/": {
+   "group": "umani ronchi",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/528017/Castellblanc-Rosado-Cava-Medium-Dry/": {
+   "group": "castellblanc rosado",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/528167/Roland-Champion-Grand-Cru-Blanc-De-Blancs-Champagne-Brut-2013/": {
+   "group": "roland champion",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/528307/Steininger-Cabernet-Sauvignon-Ros-Sekt-Brut-2019/": {
+   "group": "steininger cabernet",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/528786/Patricius-Tokaj-Asz-5-Puttonyos-2016/": {
+   "group": "patricius tokaj",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/530147/Floralba-Prosecco-Ros-Brut-2021/": {
+   "group": "floralba prosecco",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/530278/Greener-Planet-Marsanne-Chardonnay-2020-plastic-bottle/": {
+   "group": "greener planet",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/531257/Freixenet-Elyssia-Gran-Cuv-e-Cava-Brut/": {
+   "group": "freixenet elyssia",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/532137/Fritz-Wa-mer-Schlossberg-Staufen-Chardonnay-2018/": {
+   "group": "fritz wamer",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/533257/Krug-Grande-Cuv-e-169-me-dition-Champagne-Brut/": {
+   "group": "krug grande",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/533377/Mionetto-Prosecco-Brut/": {
+   "group": "mionetto prosecco",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/533387/Schuster-Roter-Veltliner-Vom-L-ss-2018/": {
+   "group": "schuster roter",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/534007/Bruno-Verret-M-tisse-Cr-mant-de-Bourgogne-Vieilli-en-f-t-de-ch-ne-Brut/": {
+   "group": "bruno verret",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/534457/Harrow-Hope-Ros-Brut/": {
+   "group": "harrow hope",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/535187/Wente-Riva-Ranch-Chardonnay-2019/": {
+   "group": "wente riva",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/535478/Tausendh-gel-Dry-Riesling-2020-bag-in-box/": {
+   "group": "tausendhugel dry",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/536247/Veuve-Clicquot-Rich-Champagne-Doux/": {
+   "group": "veuve clicquot",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/536277/Nicolas-Feuillatte-Collection-Vintage-Blanc-de-Blancs-Champagne-Brut-2012/": {
+   "group": "nicolas feuillatte",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/536747/Segura-Viudas-Lavit-Cava-Brut-Nature/": {
+   "group": "segura viudas",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/537087/Verrocchio-Prosecco-Brut/": {
+   "group": "verrocchio prosecco",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/537517/Andr-Clouet-Grande-R-serve-Blanc-de-Noirs-Champagne-Brut/": {
+   "group": "andre clouet",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/537527/Frankland-Estate-Riesling-2019/": {
+   "group": "frankland estate",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/538407/Deep-Roots-Riesling-2020/": {
+   "group": "deep roots",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/538677/Campo-Viejo-Reserva-Cava-Brut/": {
+   "group": "campo viejo",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/538714/Zonin-Prosecco-Brut/": {
+   "group": "zonin prosecco",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/539947/Spy-Valley-Riesling-2016/": {
+   "group": "spy valley",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/540777/Gramona-Imperial-Corpinnat-Brut-2018/": {
+   "group": "gramona imperial",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/540904/Drappier-Ros-de-Saign-e-Champagne-Brut/": {
+   "group": "drappier rose",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/541453/Codorn-u-Ecologica-Cava-Brut/": {
+   "group": "codorniu organic",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/541597/Jamek-Jochinger-Riesling-Federspiel-2019/": {
+   "group": "jamek jochinger",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/542937/1-1-3-Organic-Ros-Cava-Extra-Dry/": {
+   "group": "1 1",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/543288/Shine-Bright-2020-carton-package/": {
+   "group": "shine bright",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/544647/Lombard-Villedommange-1er-Cru-Lieu-dit-Les-Ribauds-Champagne-Extra-Brut/": {
+   "group": "lombard villedommange",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/544947/Araldica-Brachetto-d-Acqui-Dolce/": {
+   "group": "araldica brachetto",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/545154/Fernand-Engel-Cr-mant-d-Alsace-Chardonnay-Brut/": {
+   "group": "fernand engel",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/545617/Bickel-Stumpf-Von-den-Bergen-Silvaner-Trocken-2021/": {
+   "group": "bickel stumpf",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/546477/Ch-teau-Carsin-Cuv-e-du-Chat-Blanc-2018/": {
+   "group": "chateau carsin",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/546604/Loimer-Muskateller-Trockenbeerenauslese-2015/": {
+   "group": "loimer muskateller",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/547607/Logan-Weemala-Riesling-2020/": {
+   "group": "logan weemala",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/548117/Edna-Valley-Central-Coast-Chardonnay-2018/": {
+   "group": "edna valley",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/548517/Billecart-Salmon-R-serve-Champagne-Brut/": {
+   "group": "billecart salmon",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/549557/Plan-B-Sauvignon-Blanc-2018/": {
+   "group": "plan b",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/549896/Ermacora-Picolit-2016/": {
+   "group": "ermacora picolit",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/550147/Villa-Maria-Single-Vineyard-Taylors-Pass-Sauvignon-Blanc-2020/": {
+   "group": "villa maria",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/551037/Herencia-Alt-s-Garnatxa-Blanca-2018/": {
+   "group": "herencia altes",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/551167/Hannes-Reeh-Rohstoff-Chardonnay-2017/": {
+   "group": "hannes reeh",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/552377/Braunewell-Pinot-Rose-Brut-2019/": {
+   "group": "braunewell cremant",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/552587/Steininger-Reserve-Ried-Loisium-Gr-ner-Veltliner-2018/": {
+   "group": "steininger reserve",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/553874/Nederburg-Private-Bin-Edelkeur-Chenin-Blanc-Noble-Late-Harvest-2012/": {
+   "group": "nederburg private",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/554027/Joseph-Perrier-Cuv-e-Royale-Vintage-Champagne-Brut-2008/": {
+   "group": "joseph perrier",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/554127/Graf-von-Sch-nborn-Riesling-Trocken-2020/": {
+   "group": "graf von",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/554297/Prinz-Von-Hessen-Riesling-Feinherb-2019/": {
+   "group": "prinz von",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/555297/Roger-Champault-Sancerre-les-Pierris-2020/": {
+   "group": "roger champault",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/555367/Albert-Bichot-Domaine-Long-Depaquit-Chablis-Grand-Cru-Moutonne-Monopole-2020/": {
+   "group": "albert bichot",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/556197/Lanson-Green-Label-Bio-Organic-Champagne-Brut/": {
+   "group": "lanson green",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/556247/Cloudy-Bay-Sauvignon-Blanc-2020/": {
+   "group": "cloudy bay",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/556408/Cape-Original-Fruity-Tropical-2020-carton-package/": {
+   "group": "cape original",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/556647/Joseph-Drouhin-Puligny-Montrachet-2018/": {
+   "group": "joseph drouhin",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/557247/Willm-Cr-mant-d-Alsace-Ros-Brut/": {
+   "group": "willm cremant",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/558948/Two-Oceans-Sauvignon-Blanc-2020-bag-in-box/": {
+   "group": "two oceans",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/559677/Louis-Latour-Puligny-Montrachet-1er-Cru-Hameau-de-Blagny-2016/": {
+   "group": "louis latour",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/559917/Waimea-Sauvignon-Blanc-2020/": {
+   "group": "waimea sauvignon",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/560327/Jean-Biecher-Riesling-R-serve-Organic-2021/": {
+   "group": "jean biecher",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/561194/Gran-Feudo-Moscatel-2015/": {
+   "group": "gran feudo",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/561964/Ch-teau-d-Arche-2015/": {
+   "group": "chateau d",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/562037/Leth-Duett-Riesling-Veltliner-2020/": {
+   "group": "leth duett",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/562397/Baud-l-Etoile-2018/": {
+   "group": "baud l",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/562817/Alta-Alella-Mirgin-Cava-Reserva-Brut-Nature-Ros-2019/": {
+   "group": "alta alella",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/563217/Philipp-Kuhn-Gew-rztraminer-Tradition-2019/": {
+   "group": "philipp kuhn",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/563357/Crooked-Mick-Chardonnay-2020/": {
+   "group": "crooked mick",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/564257/Besserat-de-Bellefon-Mill-sime-Champagne-Brut-2008/": {
+   "group": "besserat de",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/564324/NES-Passito-di-Pantelleria-2015/": {
+   "group": "nes passito",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/564657/Le-Marchesine-Artio-Ros-Millesimato-Franciacorta-Brut-2018/": {
+   "group": "le marchesine",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/564737/Charles-Heidsieck-R-serve-Champagne-Brut/": {
+   "group": "charles heidsieck",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/564804/Dreissigacker-Riesling-2019/": {
+   "group": "dreissigacker riesling",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/565717/Pommery-Royal-Champagne-Brut/": {
+   "group": "pommery royal",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/565877/Hiruzta-Txakolina-2020/": {
+   "group": "hiruzta txakolina",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/566117/Pago-de-Tharsys-Mill-sime-Ros-Reserva-Cava-Brut-2017/": {
+   "group": "pago de",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/566347/Cantina-Tramin-Selida-Gew-rztraminer-2019/": {
+   "group": "cantina tramin",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/566687/Retsina-Lafazanis/": {
+   "group": "retsina lafazanis",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/567047/Mumm-RSRV-Cuv-e-Lalou-Champagne-Brut-2008/": {
+   "group": "mumm rsrv",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/567487/Joseph-Drouhin-Meursault-2018/": {
+   "group": "joseph drouhin",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/567684/Kracher-Noble-Reserve-Trockenbeerenauslese/": {
+   "group": "kracher noble",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/567927/Pazo-de-Villarei-Albari-o-2020/": {
+   "group": "pazo de",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/567977/JSC-Tsinandali-2015/": {
+   "group": "jsc tsinandali",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/568127/The-Doctors-Sauvignon-Blanc-2019/": {
+   "group": "the doctors",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/569227/Mud-House-Sauvignon-Blanc-2020/": {
+   "group": "mud house",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/570448/Valcatrina-Branco-2020-plastic-bottle/": {
+   "group": "valcatrina branco",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/570577/Gosset-Champagne-Extra-Brut/": {
+   "group": "gosset champagne",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/570698/Chill-Out-Chenin-Blanc-South-Africa-2020-wine-pouch/": {
+   "group": "chill out",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/571097/Monte-Rossa-Sansev-Franciacorta-Sat-n-Brut/": {
+   "group": "monte rossa",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/571237/Santa-Julia-Organic-Viognier-2020/": {
+   "group": "santa julia",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/571257/Trimbach-Pinot-Gris-R-serve-2017/": {
+   "group": "trimbach pinot",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/571637/Umano-Rkatsiteli-Qvevri-Amber-Dry-2020/": {
+   "group": "umano rkatsiteli",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/571937/Wolfberger-Muscat-2019/": {
+   "group": "wolfberger muscat",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/572287/Wohlmuth-S-dsteiermark-Sauvignon-Blanc-2020/": {
+   "group": "wohlmuth sudsteiermark",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/572378/Laurent-Perrier-Mill-sim-Magnum-Champagne-Brut-2008/": {
+   "group": "laurent perrier",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/573527/Dopff-Irion-Cuv-e-Ren-Dopff-Muscat-2019/": {
+   "group": "dopff irion",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/574237/Migliarina-Chardonnay-2019/": {
+   "group": "migliarina chardonnay",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/574767/El-Tiempo-Semiseco/": {
+   "group": "el tiempo",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/574934/Feiler-Artinger-Beerenauslese-2018/": {
+   "group": "feiler artinger",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/576137/Soligo-Prosecco-Treviso-Brut/": {
+   "group": "soligo prosecco",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/576948/Devil-s-Rock-Riesling-2020-bag-in-box/": {
+   "group": "devil s",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/577837/Pratsch-Gr-ner-Veltliner-2020/": {
+   "group": "pratsch gruner",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/578457/Louis-Roederer-Collection-242-Champagne-Brut/": {
+   "group": "louis roederer",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/578657/Pol-Roger-Rich-Champagne-Demi-Sec/": {
+   "group": "pol roger",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/578964/Louis-Latour-Bourgogne-Chardonnay-2019/": {
+   "group": "louis latour",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/579007/Cantina-di-Custoza-Pinot-Grigio-2020/": {
+   "group": "cantina di",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/579577/Johannishof-Charta-Riesling-2018/": {
+   "group": "johannishof charta",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/579917/Pfaff-Cr-mant-d-Alsace-Blanc-de-Blancs-Brut/": {
+   "group": "pfaff cremant",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/580039/Gato-Negro-Sauvignon-Blanc-carton-package/": {
+   "group": "gato negro",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/580267/Joseph-Perrier-Organic-Cuv-e-Royale-Champagne-Extra-Brut/": {
+   "group": "joseph perrier",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/580847/El-Tiempo-Blanco/": {
+   "group": "el tiempo",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/581577/Pino-Pino-Vino-Frizzante-Pinot-Noir/": {
+   "group": "pino pino",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/581667/Stony-Cape-Chenin-Blanc-2020/": {
+   "group": "stony cape",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/581677/Bruno-Paillard-Nec-Plus-Ultra-Champagne-Extra-Brut-2008/": {
+   "group": "bruno paillard",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/582497/McGuigan-Black-Label-Moscato-2020/": {
+   "group": "mcguigan black",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/582788/Taittinger-R-serve-Magnum-Champagne-Brut/": {
+   "group": "taittinger reserve",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/582907/Gebr.-Ludwig-Weisser-Burgunder-Trocken-2020/": {
+   "group": "gebr ludwig",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/584807/Muga-Blanco-2016/": {
+   "group": "muga blanco",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/584904/Henri-Bourgeois-Sancerre-Les-Baronnes-Blanc-2020/": {
+   "group": "henri bourgeois",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/585324/Fratelli-Berlucchi-25-Franciacorta-Brut/": {
+   "group": "fratelli berlucchi",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/585757/Rosemount-GTR-2020/": {
+   "group": "rosemount gtr",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/586067/Jackson-Estate-Stich-Sauvignon-Blanc-2019/": {
+   "group": "jackson estate",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/586477/Casas-del-Bosque-Reserva-Sauvignon-Blanc-2021/": {
+   "group": "casas del",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/586534/Papet-del-Mas-Cava-Brut/": {
+   "group": "papet del",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/586717/La-Chablisienne-Chablis-Le-Finage-2020/": {
+   "group": "la chablisienne",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/587217/Corvezzo-Organic-Prosecco-Ros-Extra-Dry-2020/": {
+   "group": "corvezzo organic",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/588166/Gustave-Lorentz-Riesling-Grand-Cru-Altenberg-de-Bergheim-S-lection-de-Grains-Nobles-2015/": {
+   "group": "gustave lorentz",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/588544/Haltinger-Gutedel-Beerenauslese-2018/": {
+   "group": "haltinger gutedel",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/588837/Plan-B-Riesling-2020/": {
+   "group": "plan b",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/588954/Espor-o-Monte-Velho-Branco-2021/": {
+   "group": "esporao monte",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/589397/Cannonball-Sauvignon-Blanc-2018/": {
+   "group": "cannonball sauvignon",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/589407/Dom-P-rignon-Champagne-Brut-2010/": {
+   "group": "dom perignon",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/590357/Pierre-Gimonnet-Special-Club-Grands-Terroirs-de-Chardonnay-Champagne-Brut-2014/": {
+   "group": "pierre gimonnet",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/590547/Alta-Alella-Mirgin-Reserva-Cava-Brut-Nature-2017/": {
+   "group": "alta alella",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/591364/Pere-Ventura-Tresor-Reserva-Cava-Brut/": {
+   "group": "pere ventura",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/591507/Drappier-Clarevallis-Champagne-Extra-Brut/": {
+   "group": "drappier clarevallis",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/591644/TreRose-Vin-Santo-di-Montepulciano-2015/": {
+   "group": "trerose vin",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/591957/Frey-Katharinenhof-Silvaner-Riesling-2021/": {
+   "group": "frey katharinenhof",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/593467/Craggy-Range-Te-Muna-Road-Vineyard-Sauvignon-Blanc-2020/": {
+   "group": "craggy range",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/594677/Leyda-Garuma-Sauvignon-Blanc-2021/": {
+   "group": "leyda garuma",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/594897/Kiebel-Cuvee-Blanc-2020/": {
+   "group": "kiebel cuvee",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/596087/Pizzolato-Valdobbiadene-Prosecco-Superiore-Biologico-Brut-2020/": {
+   "group": "pizzolato valdobbiadene",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/596117/Nomin-Renard-Special-Club-Champagne-Brut-2013/": {
+   "group": "nomine renard",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/596144/Winzerverein-Deidesheim-Grainh-bel-Riesling-Auslese-2015/": {
+   "group": "winzerverein deidesheim",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/597217/Val-d-Oca-Millesimato-Prosecco-Extra-Dry-2020/": {
+   "group": "val d",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/597967/De-Sousa-Grand-Cru-Blanc-de-Blancs-Champagne-Brut/": {
+   "group": "de sousa",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/598597/Dr.-Pauly-Bergweiler-Wehlener-Sonnenuhr-Riesling-Auslese-2012/": {
+   "group": "dr pauly",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/599634/Rabl-Gr-ner-Veltliner-2020/": {
+   "group": "rabl gruner",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/599637/Joly-Prestige-Blanc-de-Noir-Mill-sime-Lieu-dit-les-Joines-Champagne-Brut-2014/": {
+   "group": "joly prestige",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/900025/Baron-M-Jardin-d-amour-2020/": {
+   "group": "baron m",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/900168/Minuty-M-Ros-Magnum-2020/": {
+   "group": "minuty m",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/900181/Fleurie-2020/": {
+   "group": "fleurie",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/900306/Santa-Sofia-Recioto-della-Valpolicella-Classico-2015/": {
+   "group": "santa sofia",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/900327/Dr-Thanisch-Riesling-2020/": {
+   "group": "dr thanisch",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/900365/Nivarius-Valdesabril-Viura-2019/": {
+   "group": "nivarius valdesabril",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/900455/Ch-teau-Soudars-2007/": {
+   "group": "chateau soudars",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/900478/Ch-teau-du-Moulin-Noir-Montagne-Saint-Emilion-2012/": {
+   "group": "chateau du",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/900571/White-Tropez-2021/": {
+   "group": "white tropez",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/900614/Terre-Di-Faiano-Rosso-Puglia-Organic-2023-bag-in-box/": {
+   "group": "terre di",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/900729/Christian-Tschida-Felsen-II-2023/": {
+   "group": "christian tschida",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/900742/Terredora-di-Paolo-CampoRe-Taurasi-Riserva-2009/": {
+   "group": "terredora di",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/900763/Castell-d-Encus-Quest-2018/": {
+   "group": "castell d",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/900815/La-Rioja-Alta-Vi-a-Ardanza-Reserva-2015/": {
+   "group": "la rioja",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/900834/Piccini-Prosecco-Ros-Extra-Dry-2019/": {
+   "group": "piccini prosecco",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/900916/Senses-Bodega-Thieriot-Vineyard-West-Sonoma-Coast-Pinot-Noir-2021/": {
+   "group": "senses bodega",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/900936/San-Miguel-de-la-Vega-Crianza-2020/": {
+   "group": "san miguel",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/901021/Ver-Sacrum-Garnacha-2022/": {
+   "group": "ver sacrum",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/901098/Billecart-Salmon-Ros-Champagne-Brut-Magnum/": {
+   "group": "billecart salmon",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/901127/Domaine-Rolet-Cr-mant-du-Jura-Blanc-Brut/": {
+   "group": "domaine rolet",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/901156/Manousakis-Nostos-Assyrtiko-2019/": {
+   "group": "manousakis nostos",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/901331/Alta-Alella-Aus-Pet-Nat-2021/": {
+   "group": "alta alella",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/901337/Laurent-Perrier-Grand-Si-cle-Champagne-Brut/": {
+   "group": "laurent perrier",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/901366/Laherte-Freres-Champagne-Extra-Brut/": {
+   "group": "laherte freres",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/901445/Chill-Out-Malbec-2024-bag-in-box/": {
+   "group": "chill out",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/901577/Ch-teau-de-Maligny-Chablis-1er-Cru-L-Homme-Mort-2018/": {
+   "group": "chateau de",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/901626/Askaneli-Saperavi-2024/": {
+   "group": "askaneli saperavi",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/901638/Enate-Uno-Chardonnay-2012/": {
+   "group": "enate uno",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/901668/Zensa-Ros-Organico-2020/": {
+   "group": "zensa rose",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/901733/Quinta-do-Pego-475-Anniversary-Edition-2019/": {
+   "group": "quinta do",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/901765/Fleurs-de-Prairie-Ros-2021/": {
+   "group": "fleurs de",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/901830/Juliette-Avril-Cairanne-2022/": {
+   "group": "juliette avril",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/901898/Apulanta-KuohAri-Cava-Brut/": {
+   "group": "apulanta kuohari",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/901947/Gassier-Coteaux-d-Aix-en-Provence-Organic-2020/": {
+   "group": "gassier coteaux",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/901984/Poggio-le-Volpi-Roma-Edizione-Limitata-2016/": {
+   "group": "poggio le",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/902122/Baumann-Zirgel-Vendanges-Tardives-Pinot-Gris-2018/": {
+   "group": "baumann zirgel",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/902148/Ch-teau-Clarke-Baron-Edmond-de-Rothschild-2009/": {
+   "group": "chateau clarke",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/902293/Sartori-Prosecco-Brut/": {
+   "group": "sartori prosecco",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/902494/Ch-teau-Tr-biac-Blanc-2019/": {
+   "group": "chateau trebiac",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/902541/2U-Duas-Uvas-Rose-2020-wine-pouch/": {
+   "group": "2u duas",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/902667/Mo-t-Chandon-Grand-Vintage-Champagne-Brut-2013/": {
+   "group": "moet chandon",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/902765/Patrocinio-Sancho-Garc-s-Crianza-2017/": {
+   "group": "patrocinio sancho",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/902791/Le-Bullet-Champagne-Brut/": {
+   "group": "le bullet",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/902801/Ernst-Triebaumer-Rust-Gruner-Veltliner-2021/": {
+   "group": "ernst triebaumer",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/902923/Dourakis-Kudos-Muscat-of-Spinas-2021/": {
+   "group": "dourakis kudos",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/902944/Tenuta-Iuzzolini-Lumare/": {
+   "group": "tenuta iuzzolini",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/903053/Hewitson-Madame-M-2021/": {
+   "group": "hewitson madame",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/903187/Jean-Marie-Reverdy-Sauvignon-Blanc-La-Villaudi-re-2020/": {
+   "group": "jean marie",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/903233/Dumangin-L-Extra-Premier-Cru-Champagne-Brut/": {
+   "group": "dumangin l",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/903288/Tommasi-Pinot-Grigio-2020-bag-in-box/": {
+   "group": "tommasi pinot",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/903337/Barth-Riesling-Trocken-2018/": {
+   "group": "barth riesling",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/903375/Frescobaldi-Al-e-Ros-2020/": {
+   "group": "frescobaldi alie",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/903617/Ch-teau-Gassier-946-Ros-2021/": {
+   "group": "chateau gassier",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/903636/Sichel-Sauternes-2020/": {
+   "group": "sichel sauternes",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/903648/Michel-Laval-Champagne-Tradition-Brut/": {
+   "group": "michel laval",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/903707/Cantina-Zaccagnini-Il-Bianco-di-Ciccio-2019/": {
+   "group": "cantina zaccagnini",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/903727/Deutz-Blanc-de-Blancs-Champagne-Brut-2016/": {
+   "group": "deutz blanc",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/903778/Ultimate-Provence-Ros-2020/": {
+   "group": "ultimate provence",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/903898/Mumm-Cordon-Rouge-Magnum-Champagne-Brut/": {
+   "group": "mumm cordon",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/904241/Himmel-Riesling-Feinherb-2021/": {
+   "group": "himmel riesling",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/904387/Taittinger-Nocturne-Champagne-Sec/": {
+   "group": "taittinger nocturne",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/904727/LAB-Reserva-Touriga-Nacional-Cabernet-Sauvignon-Syrah-2018/": {
+   "group": "lab reserva",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/904777/Zin-Zupreme-Zinfandel-2019/": {
+   "group": "zin zupreme",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/904805/Ruggeri-Prosecco-Ros-Brut-2020/": {
+   "group": "ruggeri prosecco",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/904827/Les-Brugueres-Blanc-2018/": {
+   "group": "les brugueres",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/904992/Palmer-Co-Ros-Solera-Champagne-Brut-Magnum/": {
+   "group": "palmer co",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/905201/Villa-Cavallo-2014-bag-in-box/": {
+   "group": "casa cavallo",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/905344/Mauro-Veglio-Cascina-Nuova-2019/": {
+   "group": "mauro veglio",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/905604/Rene-Collet-Anthime-Extreme-Champagne-Brut-2013/": {
+   "group": "domaine collet",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/905657/Zonin-Ripasso-Valpolicella-Superiore-2018/": {
+   "group": "zonin ripasso",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/905687/Kendall-Jackson-Vintner-s-Reserve-Chardonnay-2019/": {
+   "group": "kendall jackson",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/905723/Gaston-Chiquet-Special-Club-Champagne-Brut-2013/": {
+   "group": "gaston chiquet",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/905737/Barefoot-Pinot-Grigio/": {
+   "group": "barefoot pinot",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/905742/Ch-teau-Beaumont-2020/": {
+   "group": "chateau beaumont",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/905787/Armand-de-Brignac-Gold-Champagne-Brut/": {
+   "group": "armand de",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/905904/Le-Petit-Gasco-n-Blanc-2019/": {
+   "group": "le petit",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/905947/Los-Molinos-Air-n-Verdejo/": {
+   "group": "los molinos",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/906126/Ademan-Valdecarretas-Seleccion-Especial-2017/": {
+   "group": "ademan valdecarretas",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/906378/Tenute-Rossetti-Chianti-2018/": {
+   "group": "tenute rossetti",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/906466/Sancrispino-Catarratto-Inzolia-Organic-carton-package/": {
+   "group": "sancrispino catarratto",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/906483/Eschenhof-Holzer-Invaders-Orange-2020/": {
+   "group": "eschenhof holzer",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/906495/Villa-Valentina-Il-Classico-Bianco-Organic-2019/": {
+   "group": "villa valentina",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/906677/Gnarly-Head-Viognier-2019/": {
+   "group": "gnarly head",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/906886/Astobiza-Rose-2019/": {
+   "group": "astobiza rose",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/907111/Rene-Collet-Silex-Craie-Chardonnay-Champagne-Extra-Brut/": {
+   "group": "domaine collet",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/907118/Filipa-Pato-3b-Rose-Extra-Bruto-2018/": {
+   "group": "filipa pato",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/907173/Petra-Unger-Ried-Steinleithen-Riesling-2020/": {
+   "group": "petra unger",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/907462/Hampton-Water-Ros-2019/": {
+   "group": "hampton water",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/907583/Substance-Ch-Chardonnay-2019/": {
+   "group": "substance ch",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/907647/Vilmart-Cie-Coeur-de-Cuv-e-Premier-Cru-Champagne-Brut-2011/": {
+   "group": "vilmart cie",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/907677/Perrier-Jou-t-Champagne-Brut/": {
+   "group": "perrier jouet",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/907711/Hubert-Lay-Silvaner-Trocken-S-2018/": {
+   "group": "hubert lay",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/907805/Lebenshilfe-D-rkheimer-Feuerberg-Riesling-Halbtrocken-2018/": {
+   "group": "lebenshilfe durkheimer",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/908078/Mionetto-Prosecco-Magnum-Brut/": {
+   "group": "mionetto treviso",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/908086/Domini-Veneti-Pruviniano-Ripasso-Classico-Superiore-2018/": {
+   "group": "domini veneti",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/908088/Periquita-Reserva-2019/": {
+   "group": "periquita reserva",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/908157/Drappier-Quattuor-Blanc-de-Quatre-Blancs-Champagne-Brut/": {
+   "group": "drappier quattuor",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/908244/Villa-Valentina-Organic-Rosato-2020/": {
+   "group": "viva valentina",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/908366/Gonet-Sulcova-Cuv-e-Sakura-Champagne-Extra-Brut/": {
+   "group": "gonet sulcova",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/908408/Alice-Bardot-Cuv-e-Grande-Reserve-Champagne-Brut/": {
+   "group": "alice bardot",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/908517/Mo-t-Chandon-Ice-Imperial-Champagne-Demi-Sec/": {
+   "group": "moet chandon",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/908772/Fleurs-de-Prairie-Ros-2018/": {
+   "group": "fleurs de",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/908948/Dourakis-Impromptu-Mandilari-2019/": {
+   "group": "dourakis impromptu",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/909087/LYV-Ros-/": {
+   "group": "lyv rose",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/909171/Joseph-Faiveley-Pinot-Noir-2019/": {
+   "group": "joseph faiveley",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/909385/Planeta-Rose-2021/": {
+   "group": "planeta rose",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/909518/Thi-not-x-Penfolds-Ros-Champagne-Brut/": {
+   "group": "thienot x",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/909525/Baron-de-Ley-Rosado-de-L-grima-2021/": {
+   "group": "baron de",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/909547/Clos-Saint-Materne-Pinot-Gris-2018/": {
+   "group": "saint materne",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/909577/G-rard-Bertrand-Naturae-Organic-Chardonnay-2020/": {
+   "group": "gerard bertrand",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/909854/Palmer-Co-Ros-Solera-Champagne-Brut/": {
+   "group": "palmer co",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/910095/Minuty-Prestige-Ros-2020/": {
+   "group": "minuty prestige",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/910151/Bonnet-Grande-R-serve-Champagne-Brut/": {
+   "group": "ferdinand bonnet",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/910235/Murviedro-Pasi-n-White-Organic-2020/": {
+   "group": "murviedro pasion",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/910302/Paolo-Cali-Manene-2019/": {
+   "group": "paolo cali",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/910337/Gosset-Grand-Ros-Champagne-Brut/": {
+   "group": "gosset grand",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/910517/Seppi-Landmann-Biologique-Riesling-2018/": {
+   "group": "seppi landmann",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/910746/Perelada-Stars-Touch-of-Rose-Cava-Brut-2018/": {
+   "group": "perelada stars",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/910805/Nederburg-Cabernet-Sauvignon-2019/": {
+   "group": "nederburg cabernet",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/910847/Wente-Riva-Ranch-Pinot-Noir-2018/": {
+   "group": "wente riva",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/910897/Matteo-Correggia-Barbera-d-Alba-2017/": {
+   "group": "matteo correggia",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/911088/Villa-Valentina-Pinot-Grigio-Organic-2019/": {
+   "group": "viva valentina",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/911131/Bergh-Riesling-Organic-2020/": {
+   "group": "bergh riesling",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/911263/Riffel-Scheurebe-Sauvignon-Blanc-Trocken-2020/": {
+   "group": "riffel scheurebe",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/911331/Baumann-Zirgel-S-lection-Grains-Nobles-Pinot-Gris-2016/": {
+   "group": "baumann zirgel",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/911712/Faustino-VII-Rosado/": {
+   "group": "faustino vii",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/911742/Tarani-Gamay-Ros-2020/": {
+   "group": "tarani gamay",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/911763/Ruppertsberger-Riesling-Auslese-2020/": {
+   "group": "ruppertsberger riesling",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/911807/Vol-d-Anima-de-Raimat-Blanco-Organic-2019/": {
+   "group": "vol d",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/911814/Gut-Hermannsberg-Just-Riesling-2020/": {
+   "group": "gut hermannsberg",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/911864/Miniloma-Prosecco-Ros-Extra-Dry-by-Huono-iti-2020/": {
+   "group": "miniloma prosecco",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/912172/Tenuta-Ferrante-Nic-2021/": {
+   "group": "tenuta ferrante",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/912175/La-Roncaia-Picolit-2017/": {
+   "group": "la roncaia",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/912197/Impromptu-Ros-2020/": {
+   "group": "impromptu rose",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/912354/Pfaffl-Rose-Hasen-2021/": {
+   "group": "pfaffl rose",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/912367/Mo-t-Chandon-Nectar-Imp-rial-Champagne-Demi-Sec/": {
+   "group": "moet chandon",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/912576/Louis-Roederer-Ros-Champagne-Brut-2014/": {
+   "group": "louis roederer",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/912677/Fleuron-1er-Cru-Blanc-de-Blancs-Champagne-Brut-2015/": {
+   "group": "pierre gimonnet",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/912838/Sukula-Barbera-d-Alba-Meriame-2022/": {
+   "group": "sukula barbera",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/912894/Vignali-Roccamena-Pinot-Nero-2019/": {
+   "group": "vignali roccamena",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/912927/Henriot-Blanc-de-Blancs-Champagne-Brut/": {
+   "group": "henriot blanc",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/912984/Mouton-Cadet-R-serve-Sauternes-2018/": {
+   "group": "mouton cadet",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/912987/Ruffino-Riserva-Ducale-2017/": {
+   "group": "ruffino riserva",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/912988/Domaines-Ott-Clos-Mireille-Blanc-2021/": {
+   "group": "domaines ott",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/913012/Villa-Loren-Valpolicella-Ripasso-2020/": {
+   "group": "villa loren",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/913167/Billecart-Salmon-Sous-Bois-Champagne-Brut/": {
+   "group": "billecart salmon",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/913387/Flying-Solo-Rose-2020/": {
+   "group": "flying solo",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/913483/Valfaccenda-Roero-Arneis/": {
+   "group": "valfaccenda roero",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/913512/Joseph-Drouhin-Vosne-Roman-e-2019/": {
+   "group": "joseph drouhin",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/913582/Philipponnat-Royale-R-serve-Ros-Champagne-Brut-2016/": {
+   "group": "philipponnat royale",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/913726/Pascal-Doquet-Anthocyanes-Premier-Cru-Ros-Champagne-Extra-Brut/": {
+   "group": "pascal doquet",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/913757/50-Riesling-Trocken-2020/": {
+   "group": "50 riesling",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/913884/Vilmart-Cie-Blanc-de-Blancs-Les-Blanches-Voies-Champagne-Extra-Brut-2011/": {
+   "group": "vilmart cie",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/913963/Cortecchia-Tombola-2017/": {
+   "group": "cortecchia tombola",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/914076/Nadal-Salvatge-Ros-Brut-2018/": {
+   "group": "nadal salvatge",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/914151/Ausonia-Apollo-Cerasuolo-d-Abruzzo-2019/": {
+   "group": "ausonia apollo",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/914184/Calvet-R-serve-du-Ciron-Sauternes-2018/": {
+   "group": "calvet reserve",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/914278/R-al-Martin-Cuv-e-C-sar-Brezillou-Ros-2019/": {
+   "group": "real martin",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/914467/LAB-Reserva-Arinto-Chardonnay-2020/": {
+   "group": "lab reserva",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/914468/Chill-Out-Shiraz-Ros-2019-bag-in-box/": {
+   "group": "chill out",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/914477/Vilarnau-Organic-Cava-Brut-Reserva/": {
+   "group": "vilarnau organic",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/914633/Camillo-Donati-Il-Mio-Sauvignon-2022/": {
+   "group": "camillo donati",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/914697/Esp-ritu-de-Chile-Reserva-Chardonnay-2019/": {
+   "group": "espiritu de",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/914803/Fink-Kotzian-Ried-Hintern-Dorf-Gr-ner-Veltliner-2019/": {
+   "group": "fink kotzian",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/914838/Billy-Bang-2019/": {
+   "group": "billy bang",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/914844/Murviedro-Sericis-Bobal-Magnum-2016/": {
+   "group": "murviedro sericis",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/914847/Louis-Jadot-Chablis-2020/": {
+   "group": "louis jadot",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/914995/Artadi-La-Poza-de-Ballesteros-2020/": {
+   "group": "artadi la",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/915154/Ruppertsberger-Imperial-Cuv-e-Organic-2019/": {
+   "group": "ruppertsberger imperial",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/915242/Pommery-Grand-Cru-Royal-Millesime-Champagne-Brut-2008/": {
+   "group": "pommery grand",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/915328/Jean-Loron-Terra-Occitana-Cinsault-Rose-2020/": {
+   "group": "jean loron",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/915554/Dreissigacker-Bechtheimer-Organic-Riesling-2018/": {
+   "group": "dreissigacker bechtheimer",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/915627/Bestheim-Pinot-Gris-Grand-Cru-Zinnkoepfle-2015/": {
+   "group": "bestheim pinot",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/915721/Puolustuslaitos-Valkoviini-2020/": {
+   "group": "puolustuslaitos valkoviinia",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/915791/Black-Tower-Rose-2020-wine-pouch/": {
+   "group": "black tower",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/915833/Arid-2018/": {
+   "group": "arid",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/915841/Torre-Mora-Scalunera-Rosato-2020/": {
+   "group": "torre mora",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/915866/Pizzolato-Organic-Pinot-Grigio-Extra-Brut-2020/": {
+   "group": "pizzolato organic",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/916281/Pascal-Bouchard-Chablis-Premier-Cru-Fourchaume-Bio-2019/": {
+   "group": "pascal bouchard",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/916305/Planeta-Chardonnay-2020/": {
+   "group": "planeta chardonnay",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/916314/Veuve-Ambal-Grande-Cuv-e-Cr-mant-de-Bourgogne-Brut/": {
+   "group": "veuve ambal",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/916457/Gratiot-Pilli-re-Mill-sime-Champagne-Brut-2013/": {
+   "group": "gratiot pilliere",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/916977/Par-s-Balt-Cosmic-2019/": {
+   "group": "pares balta",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/916987/Arthur-Metz-Cr-mant-d-Alsace-Brut-Mill-sim-2017/": {
+   "group": "arthur metz",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/917033/Felton-Road-Macmuir-Pinot-Noir-2022/": {
+   "group": "felton road",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/917087/Pasqua-11-Minutes-Ros-2020/": {
+   "group": "pasqua 11",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/917097/Gustave-Lorentz-Grand-Cru-Kanzlerberg-Riesling-2016/": {
+   "group": "gustave lorentz",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/917163/Andr-Jacquart-Mesnil-Exp-rience-Grand-Cru-Blanc-de-Blanc-Champagne-Extra-Brut/": {
+   "group": "andre jacquart",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/917243/Vilmart-Cie-Emotion-Champagne-Ros-Brut-2012/": {
+   "group": "vilmart cie",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/917397/Bestheim-Grand-Prestige-Cr-mant-d-Alsace-Brut-2014/": {
+   "group": "bestheim grand",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/917717/Veuve-Clicquot-Vintage-Champagne-Brut-2008/": {
+   "group": "veuve clicquot",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/917803/Serge-Mathieu-Tradition-Blanc-de-Noirs-Champagne-Brut/": {
+   "group": "serge mathieu",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/918002/Spanier-Gillot-Kalkglimmer-Grauer-Burgunder-Organic-2019/": {
+   "group": "spanier gillot",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/918166/Azueira-AZ-Rose-2018/": {
+   "group": "azueira az",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/918406/In-Me-Rosato-2020/": {
+   "group": "in me",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/918422/Carpineto-Originale/": {
+   "group": "carpineto originale",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/918702/Chivite-Las-Fincas-Rosado-2020/": {
+   "group": "chivite las",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/918817/Pannonhalmi-Hemina-2019/": {
+   "group": "pannonhalmi hemina",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/919098/Wolfberger-Cr-mant-d-Alsace-Magnum-Brut/": {
+   "group": "wolfberger cremant",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/919127/Freixenet-Ice-Cuv-e-Especial-Cava-Semi-Seco/": {
+   "group": "freixenet ice",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/919217/Beck-Ink-2019/": {
+   "group": "beck ink",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/919348/Karam-Thouraya-Cabernet-Sauvignon-2013/": {
+   "group": "karam thouraya",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/919355/Rimapere-Plot-101-Sauvignon-Blanc-2020/": {
+   "group": "rimapere plot",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/919535/The-Lady-Pinot-Grigio-2019/": {
+   "group": "the lady",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/919797/Jeeper-Grande-R-serve-Blanc-de-Blancs-Champagne-Brut/": {
+   "group": "jeeper grande",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/920027/Veuve-Clicquot-Ros-Champagne-Brut/": {
+   "group": "veuve clicquot",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/920226/G-rard-Bertrand-Domaine-de-l-Aigle-Pinot-Noir-2018/": {
+   "group": "gerard bertrand",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/920406/Henri-Bourgeois-Sancerre-Les-Baronnes-Ros-2020/": {
+   "group": "henri bourgeois",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/920537/Pieropan-Calvarino-2019/": {
+   "group": "pieropan calvarino",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/920581/Manz-Dona-F-tima-Jampal-2018/": {
+   "group": "manz dona",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/920723/Apotheke-Riesling-Auslese-2021/": {
+   "group": "apotheke riesling",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/920855/Gut-Hermannsberg-7-Terroirs-Riesling-Trocken-2020/": {
+   "group": "gut hermannsberg",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/920934/Legras-Haas-Grand-Cru-Blanc-de-Blanc-Sillons-Champagne-2013/": {
+   "group": "legras haas",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/920946/Remelluri-Reserva-2015/": {
+   "group": "remelluri reserva",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/921122/Ch-teau-Tr-biac-Graves-Rouge-2018/": {
+   "group": "chateau trebiac",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/921237/Vollereaux-Cuv-e-Marguerite-Mill-sime-Champagne-Brut-2008/": {
+   "group": "vollereaux cuvee",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/921255/Filippo-Manetti-Gea-Bianco/": {
+   "group": "filippo manetti",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/921257/Jean-Marie-Reverdy-Sancerre-La-Villaudi-re-2020/": {
+   "group": "jean marie",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/921326/Bajel-Pirata-Monastrell-2020/": {
+   "group": "bajel pirata",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/921458/Prunotto-Barbaresco-2018/": {
+   "group": "prunotto barbaresco",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/921555/Minuty-M-Ros-2020/": {
+   "group": "minuty m",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/921637/X-Berg-Pinot-Noir-Ros-2020/": {
+   "group": "x berg",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/921715/Can-R-fols-dels-Caus-Petit-Caus-Ros-2018/": {
+   "group": "can rafols",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/921867/Domdechant-Werner-Hochheimer-Kirchenst-ck-Riesling-Trocken-Erste-Lage-2017/": {
+   "group": "domdechant werner",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/921926/Royal-Tokaji-Late-Harvest-2018/": {
+   "group": "royal tokaji",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/921934/E.-Guigal-C-tes-du-Rh-ne-Ros-2018/": {
+   "group": "e guigal",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/922016/Dreissigacker-Vintages-Riesling/": {
+   "group": "dreissigacker vintages",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/922052/Cuv-e-Celeste-Cr-mant-de-Loire-Blanc-de-Blancs-Brut/": {
+   "group": "cuvee celeste",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/922147/Alberto-Nani-Organic-Prosecco-Extra-Dry/": {
+   "group": "alberto nani",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/922307/Vve-Fourny-Fils-Blanc-de-Blancs-Champagne-Brut-Nature/": {
+   "group": "vve fourny",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/922342/Klados-The-Great-Hawk-2021/": {
+   "group": "klados the",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/922403/Freixenet-Italian-Ros-2019/": {
+   "group": "freixenet italian",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/922523/Bestheim-Cr-mant-Ros-Brut/": {
+   "group": "bestheim cremant",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/922738/La-Chouette-de-Champillon-Champagne-Brut/": {
+   "group": "la chouette",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/922744/Fiorissimo-Prosecco-Ros-Extra-Dry-2019/": {
+   "group": "fiorissimo prosecco",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/922763/Domaine-Nowack-Assemblage-S.-A.-Champagne-Extra-Brut/": {
+   "group": "domaine nowack",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/922887/Par-s-Balt-Honeymoon-2020/": {
+   "group": "pares balta",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/922914/Nittnaus-Trockenbeerenauslese-Exquisit-2021/": {
+   "group": "nittnaus trockenbeerenauslese",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/923081/Monbazillac-Cuv-e-du-Chateau-2007/": {
+   "group": "monbazillac cuvee",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/923114/Nittnaus-Beerenauslese-Ros-Exquisit-2018/": {
+   "group": "nittnaus beerenauslese",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/923231/Juli-Navin-s-Organic-Ros-Cava-Extra-Dry/": {
+   "group": "julia navines",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/923251/LAB-Best-In-Show-White-2021-bag-in-box/": {
+   "group": "lab best",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/923678/Mezzacorona-Maso-di-Mezzo-Riesling-x-Sylvaner-2021/": {
+   "group": "mezzacorona maso",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/923788/Piper-Heidsieck-Essentiel-Champagne-Extra-Brut/": {
+   "group": "piper heidsieck",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/924022/Tokaj-H-tsz-l-Dry-Furmint-2018/": {
+   "group": "tokaj hetszolo",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/924067/Beefsteak-Club-Malbec-2019/": {
+   "group": "beefsteak club",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/924183/Leyda-Reserva-Pinot-Noir-2019/": {
+   "group": "leyda reserva",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/924207/Yellow-Tail-Chardonnay-2019/": {
+   "group": "yellow tail",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/924276/Fuoco-e-Fiamme-Amarone-2021/": {
+   "group": "fuoco e",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/924423/Stag-rd-Urban-R-Riesling-2019/": {
+   "group": "stagard urban",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/924487/Gran-Appasso-Collezione-Old-Vines-Primitivo-2019/": {
+   "group": "gran appasso",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/924553/Weingut-Wolf-1-Liter-Ros-2018/": {
+   "group": "weingut wolf",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/924594/Krug-Grande-Cuv-e-Champagne-Brut/": {
+   "group": "krug grande",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/924617/Chateau-Ste-Michelle-Cabernet-Sauvignon-2018/": {
+   "group": "chateau ste",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/924702/Hans-Baer-Merlot-Ros-/": {
+   "group": "hans baer",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/924837/Palmer-Co-Blanc-de-Blancs-Champagne-Brut/": {
+   "group": "palmer co",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/924844/Soligo-Millesimato-Prosecco-Ros-Brut-2020/": {
+   "group": "soligo millesimato",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/924852/J-de-Villebois-Sancerre-Silex-2022/": {
+   "group": "j de",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/924935/Ch-teau-Minuty-Rose-et-Or-2022/": {
+   "group": "chateau minuty",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/925027/Pol-Roger-Pure-Champagne-Extra-Brut/": {
+   "group": "pol roger",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/925178/Celler-9-Medol-Cartoixa-2017/": {
+   "group": "celler 9",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/925183/Maschio-Millesimato-Prosecco-Ros-Extra-Dry-2019/": {
+   "group": "maschio millesimato",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/925245/Etz-Chardonnay-Ried-Bleckenweg-2017/": {
+   "group": "etz chardonnay",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/925254/Heinrich-Naked-White-2020/": {
+   "group": "heinrich naked",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/925441/Angelo-Negro-Cescu-Dolcetto-d-Alba-2019/": {
+   "group": "angelo negro",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/925537/Palmer-Co-Grands-Terroirs-Champagne-Brut-2015/": {
+   "group": "palmer co",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/925807/Andr-Clouet-Un-Jour-de-1911-Champagne-Brut/": {
+   "group": "andre clouet",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/925926/Triennes-Viognier-Sainte-Fleur-2019/": {
+   "group": "triennes viognier",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/926011/Briza-del-Mar-Selecci-Cava-Brut-Ros-2021/": {
+   "group": "briza del",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/926167/Juv-y-Camps-Gran-Reserva-Cava-Brut-Nature-2016/": {
+   "group": "juve y",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/926387/Ricossa-Barbera-Appassimento-2019/": {
+   "group": "ricossa barbera",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/926486/St.-Stephan-s-Crown-Tokaji-Asz-5-Puttonyos-2013/": {
+   "group": "st stephan",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/926508/Palmer-Co-Blanc-de-Noirs-Champagne-Brut-Magnum/": {
+   "group": "palmer co",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/926588/Andr-Clouet-Grande-Reserve-Champagne-Brut-Jeroboam/": {
+   "group": "andre clouet",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/926693/Bruno-Giacosa-Nebbiolo-d-Alba-Vigna-Valmaggiore-2021/": {
+   "group": "bruno giacosa",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/926703/Laherte-Freres-Blanc-de-Blancs-Champagne-Brut-Nature/": {
+   "group": "laherte freres",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/926762/Guerrieri-Rizzardi-Recioto-di-Soave-Classico-2018/": {
+   "group": "guerrieri rizzardi",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/926767/Leth-Zweigelt-Ros-2020/": {
+   "group": "leth zweigelt",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/926906/Salvatore-Marino-Turi-Rosato-2021/": {
+   "group": "salvatore marino",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/927003/Bree-White-Riesling-2020/": {
+   "group": "bree white",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/927086/9-Lives-Apasionado-Red-Blend-2021/": {
+   "group": "9 lives",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/927198/Ruppertsberger-Imperial-Ros-2020/": {
+   "group": "ruppertsberger imperial",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/927277/Lanson-Le-Ros-Champagne-Brut/": {
+   "group": "lanson le",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/927424/Spier-Seaward-Pinotage-2017/": {
+   "group": "spier seaward",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/927426/Pico-Maccario-Lavignone-Barbera-d-Asti-2021/": {
+   "group": "pico maccario",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/927428/Casta-o-Monastrell-Ecologico-Ros-/": {
+   "group": "castano monastrell",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/927474/G-rard-Bertrand-C-te-des-Roses-2020/": {
+   "group": "gerard bertrand",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/927505/Ch-teau-Marg-i-Ros-2021/": {
+   "group": "chateau margui",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/927506/LAB-Fresh-Fruity-Branco-White-2019-bag-in-box/": {
+   "group": "lab fresh",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/927861/Wolfberger-Cr-mant-d-Alsace-Ros-Brut/": {
+   "group": "wolfberger cremant",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/928197/Mayu-Rose-2020/": {
+   "group": "mayu rose",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/928238/Palmer-Co-R-serve-Jeroboam-Champagne-Brut/": {
+   "group": "palmer co",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/928286/Kings-of-Prohibition-Shiraz/": {
+   "group": "kings of",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/928747/Beaumont-des-Cray-res-Grande-R-serve-Champagne-Brut/": {
+   "group": "beaumont des",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/929064/Steininger-Riesling-2019/": {
+   "group": "steininger riesling",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/929128/Jaume-Serra-Bouquet-Ros-Cava-Brut/": {
+   "group": "jaume serra",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/929302/E.-Guigal-Tavel-2019/": {
+   "group": "e guigal",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/929434/Kein-Name-Zweigelt-Ros-Trocken/": {
+   "group": "kein name",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/929555/Hur-Fr-res-M-moire-Champagne-Extra-Brut/": {
+   "group": "hure freres",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/929613/Pierre-Mignon-Grand-Cru-Blanc-de-Blancs-Champagne-Brut/": {
+   "group": "pierre mignon",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/929661/Guy-Charlemagne-Grand-Cru-Blanc-De-Blancs-Champagne-Brut/": {
+   "group": "guy charlemagne",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/929924/Gut-Hermannsberg-Riesling-Kupfergrube-GG-2015/": {
+   "group": "gut hermannsberg",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/929932/Tormaresca-Calafuria-2020/": {
+   "group": "tormaresca calafuria",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/930141/Paxton-Now-Organic-Shiraz-2020/": {
+   "group": "paxton now",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/930207/Naveran-Cava-Vintage-Brut-2018/": {
+   "group": "naveran cava",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/930247/Casa-Gheller-Prosecco-Brut/": {
+   "group": "casa gheller",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/930251/Le-Vaglie-Verdicchio-dei-Castelli-di-Jesi-Classico-2021/": {
+   "group": "le vaglie",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/930358/Laherte-Freres-Rose-De-Meunier-Champagne-Extra-Brut/": {
+   "group": "laherte freres",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/930361/Villa-dei-Pini-Basilicata-Rosato-2021/": {
+   "group": "villa dei",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/930367/Condado-de-Haza-Crianza-2016/": {
+   "group": "condado de",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/930506/Pommery-Royal-Champagne-Brut-Magnum/": {
+   "group": "pommery royal",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/930541/K-The-Deal-Magnum-2017/": {
+   "group": "k the",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/930693/Anna-de-Codorn-u-Blanc-de-Blancs-Cava-Brut/": {
+   "group": "anna de",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/930775/Clos-des-Papes-Chateauneuf-du-Pape-Blanc-Magnum-2020/": {
+   "group": "clos des",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/930793/Laurent-Lequart-Blanche-d-And-syne-Champagne-Extra-Brut/": {
+   "group": "laurent lequart",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/930856/Podere-Ruggeri-Corsini-Rosin-Rosato-2019/": {
+   "group": "podere ruggeri",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/930857/Bulgarini-Lugana-2019/": {
+   "group": "bulgarini lugana",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/930876/Klados-Pink-Blackbird-2021/": {
+   "group": "klados pink",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/930913/Clos-Alkio-Caminito-a-Motel-Tinto-2021/": {
+   "group": "clos alkio",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/930947/Perlage-Canah-Prosecco-Brut/": {
+   "group": "perlage canah",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/930997/Antiche-Terre-Ripasso-Mezzo-Monte-Organic-2019/": {
+   "group": "antiche terre",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/931003/Loriot-Pagel-Ros-Champagne-Brut/": {
+   "group": "loriot pagel",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/931051/Battenfeld-Spanier-Riesling-Trocken-2020-bag-in-box/": {
+   "group": "battenfeld spanier",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/931287/Marqu-s-de-C-ceres-Gran-Reserva-2018/": {
+   "group": "marques de",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/931338/Chiara-Ziliani-Conte-di-Provaglio-Franciacorta-Sat-n-Brut/": {
+   "group": "chiara ziliani",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/931364/Leclerc-Briant-Reserve-Champagne-Brut/": {
+   "group": "leclerc briant",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/931378/J-r-my-Arnaud-Chablis-Premier-Cru-Vau-de-Vey-2018/": {
+   "group": "jeremy arnaud",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/931568/Tokaji-Oremus-Late-Harvest-2017/": {
+   "group": "tokaji oremus",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/931585/Ridgeview-Blanc-de-Blancs-Brut-2014/": {
+   "group": "ridgeview blanc",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/931594/Nadal-Hainaut-Cuv-e-Marie-Chardonnay-2020/": {
+   "group": "nadal hainaut",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/931705/Golser-Wein-Beerenauslese/": {
+   "group": "golser wein",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/931747/Villa-Huesgen-Riesling-By-The-Glass-2020/": {
+   "group": "villa huesgen",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/931766/Le-Contesse-Prosecco-Organic-Brut-Magnum/": {
+   "group": "le contesse",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/931847/Von-Buhl-Bone-Dry-Riesling-2020/": {
+   "group": "von buhl",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/932038/Chamlija-Albari-o-Narince-2019/": {
+   "group": "chamlija albarino",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/932073/Montresor-Amarone-della-Valpolicella-2020/": {
+   "group": "montresor amarone",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/932082/Dignitat-Organic-Cava-Brut/": {
+   "group": "dignitat organic",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/932283/Maset-L-avi-Pau-Gran-Reserva-Cava-Brut-Nature-2014/": {
+   "group": "maset l",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/932421/Antinori-Solaia-2021/": {
+   "group": "antinori solaia",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/932731/Little-Yering-Chardonnay-2017/": {
+   "group": "little yering",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/932988/2U-Duas-Uvas-Premium-2017/": {
+   "group": "2u duas",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/933022/Reserva-Particular-de-Recaredo-Corpinnat-Brut-Nature-2009/": {
+   "group": "reserva particular",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/933061/Ste-Michelle-Eroica-Riesling-2017/": {
+   "group": "ste michelle",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/933147/Bestheim-Cr-mant-d-Alsace-Brut-Premium/": {
+   "group": "bestheim cremant",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/933335/Gonet-Sulcova-Rose-Champagne-Sec/": {
+   "group": "gonet sulcova",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/933346/Prantner-K-kfrankos-2021/": {
+   "group": "prantner kekfrankos",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/933532/Lindeman-s-BIN-65-Chardonnay/": {
+   "group": "lindeman s",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/933587/Aroma-de-Coraz-n-Tinto-2021/": {
+   "group": "aroma de",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/933595/Chateau-Maucoil-Privilege-Chateuneuf-du-Pape-2016/": {
+   "group": "chateau maucoil",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/933644/Most-Wanted-Zinfandel-2021/": {
+   "group": "most wanted",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/933957/Monte-Del-Fr-Bardolino-2021/": {
+   "group": "monte del",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/934281/Giuseppe-Campagnola-Amarone-della-Valpolicella-Classico-2017/": {
+   "group": "giuseppe campagnola",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/934415/Grasso-Baldovino-Rosato-2020/": {
+   "group": "grasso baldovino",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/934687/Weingut-Winter-Riesling-Trocken-2020/": {
+   "group": "weingut winter",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/934757/Laroche-Ros-La-Chevali-re/": {
+   "group": "laroche rose",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/934808/Pazo-de-San-Mauro-2018/": {
+   "group": "pazo de",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/934872/Moulin-de-Gassac-Picpoul-de-Pinet-2020/": {
+   "group": "moulin de",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/934975/Il-Palagio-Casino-delle-Vie-2017/": {
+   "group": "il palagio",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/935104/Collet-Esprit-Couture-Champagne-Brut/": {
+   "group": "collet esprit",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/935227/Le-Serre-Nuove-dell-Ornellaia-2018/": {
+   "group": "le serre",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/935307/Battenfeld-Spanier-Eisquell-Riesling-Trocken-2020/": {
+   "group": "battenfeld spanier",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/935342/Georg-Mosbacher-Riesling-Trocken-2020/": {
+   "group": "georg mosbacher",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/935384/Epicuro-Primitivo-di-Manduria-2019/": {
+   "group": "epicuro primitivo",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/935406/Cellier-des-Dauphins-R-serve-Intense-C-tes-du-Rh-ne-Villages-2022/": {
+   "group": "cellier des",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/935476/Mehling-Ruppertsberger-Riesling-2019/": {
+   "group": "mehling ruppertsberger",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/935507/Nino-Negri-Ca-Brione-2019/": {
+   "group": "nino negri",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/935577/Domaine-Houchart-Ros-2020/": {
+   "group": "domaine houchart",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/935638/Leclerc-Briant-Abyss-Mill-sime-Champagne-Brut-Zero-2014/": {
+   "group": "leclerc briant",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/935675/Tellier-Vignes-de-Pierry-Premier-Cru-Champagne-Extra-Brut-2016/": {
+   "group": "tellier vignes",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/935693/Ployez-Jacquemart-Champagne-Dosage-Zero-2013/": {
+   "group": "ployez jacquemart",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/935847/Kaiken-Ultra-Malbec-2018/": {
+   "group": "kaiken ultra",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/935936/Artazuri-Ros-Garnacha-2020/": {
+   "group": "artazuri rose",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/936027/-ster-One-1-2022/": {
+   "group": "aster one",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/936084/Arthur-Metz-Cr-mant-d-Alsace-1904-Brut/": {
+   "group": "arthur metz",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/936113/Rene-Collet-Champagne-Nord-Sud-Brut/": {
+   "group": "domaine collet",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/936357/Gratiot-Pilli-re-Blanc-de-Blancs-Champagne-Brut-2012/": {
+   "group": "gratiot pilliere",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/936438/Terre-Nere-Etna-Rosso-Santo-Spirito-2018/": {
+   "group": "terre nere",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/936458/Bollinger-Sp-cial-Cuv-e-Magnum-Champagne-Brut/": {
+   "group": "bollinger special",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/937041/Campo-Maccione-Morellino-di-Scansano-2018/": {
+   "group": "campo maccione",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/937136/Rene-Collet-Anthime-Heritage-Champagne-Extra-Brut/": {
+   "group": "domaine collet",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/937181/Moshi-Moshi-Organic-Sparkling-Ros-Extra-Dry/": {
+   "group": "moshi moshi",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/937246/Zensa-Nero-d-Avola-Organico-2021/": {
+   "group": "zensa nero",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/937353/Palmer-Co-Grands-Terroirs-Champagne-Brut-Magnum-2012/": {
+   "group": "palmer co",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/937738/Laurent-Perrier-Cuv-e-Ros-Champagne-Brut-Metal-Jacket/": {
+   "group": "laurent perrier",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/937884/Chateau-de-La-Mulonniere-a-la-faveur-de-l-Automne-Coteaux-du-Layon-Beaulieu-2015/": {
+   "group": "chateau de",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/937914/Gitton-P-re-Fils-Sancerre-Blanc-Les-Herses-Silex-2016/": {
+   "group": "gitton pere",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/938167/G-rard-Bertrand-Cote-des-Roses-2020/": {
+   "group": "gerard bertrand",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/938177/Cousi-o-Macul-Chardonnay-2019/": {
+   "group": "cousino macul",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/938296/Raimat-Vol-d-Anima-Ros-Organic/": {
+   "group": "raimat vol",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/938338/Amyntas-1959-Syrah-Merlot-2022/": {
+   "group": "amyntas syrah",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/938353/Dourakis-Monoceros-Vilana-2021/": {
+   "group": "dourakis monoceros",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/938356/Vilarnau-Cava-Org-nico-Brut-Reserva/": {
+   "group": "vilarnau cava",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/938361/Gonet-Sulcova-Grand-Cru-Mill-sime-Champagne-Brut-2010/": {
+   "group": "gonet sulcova",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/938387/Rioja-Bord-n-Crianza-2017/": {
+   "group": "rioja bordon",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/938668/Pizzolato-Il-Barbarossa-Malanotte-2018/": {
+   "group": "pizzolato il",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/938683/That-s-Neiss-Tinto-R-serve-2018/": {
+   "group": "that s",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/938698/Azul-y-Garanza-Arena-2018/": {
+   "group": "azul y",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/939018/Domaine-la-Boutiniere-Tradition-Blanc-Chateauneuf-du-Pape-2020/": {
+   "group": "domaine la",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/939037/Th-rle-Riesling-Feinherb-2019/": {
+   "group": "thorle riesling",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/939236/Piedras-de-San-Pedro-Loculto-Seleccion-2022/": {
+   "group": "piedras de",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/939677/Mas-Pere-Cava-Semi-Sec/": {
+   "group": "mas pere",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/939717/Avgvstvs-Rosat-Viticultura-Ecol-gica-2017/": {
+   "group": "avgvstvs rosat",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/939872/Luz-n-Colecci-n-Blanco-2021/": {
+   "group": "luzon coleccion",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/939903/Albert-Bichot-Coteaux-Bourguignons-2018/": {
+   "group": "albert bichot",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/940004/Manousakis-Nostos-Pink-2021/": {
+   "group": "manousakis nostos",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/940144/Le-Contesse-Prosecco-Ros-Brut-2020/": {
+   "group": "le contesse",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/940154/Pfl-ger-Me-Sushi-2020/": {
+   "group": "pfluger me",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/940157/Pierre-Gimonnet-Cuv-e-Cuis-1er-Cru-Blanc-de-Blancs-Champagne-Brut/": {
+   "group": "pierre gimonnet",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/940163/2u-Duas-Uvas-Rose-2019/": {
+   "group": "2u duas",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/940197/Pipoli-Rosato-Basilicata-2018/": {
+   "group": "pipoli rosato",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/940237/Pol-Roger-Cuv-e-Sir-Winston-Churchill-Champagne-Brut-2012/": {
+   "group": "pol roger",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/940253/Gaudium-Vinum-Galos-Pinot-Noir-Reserve-Organic-2016/": {
+   "group": "gaudium vinum",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/940307/Llopart-Carm-Rosat-2017/": {
+   "group": "llopart carmi",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/940452/Diablo-Dark-Red-2020/": {
+   "group": "diablo dark",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/940554/Nittnaus-Beerenauslese-Exquisit-2018/": {
+   "group": "nittnaus beerenauslese",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/940606/Caves-d-Esclans-Rock-Angel-C-tes-de-Provence-Ros-2021/": {
+   "group": "caves d",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/940718/Pol-Roger-Champagne-Brut-R-serve/": {
+   "group": "pol roger",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/940906/Arthur-Metz-Cr-mant-d-Alsace-Riesling-Brut/": {
+   "group": "arthur metz",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/940957/Mud-House-Sauvignon-Blanc-Ros-2020/": {
+   "group": "mud house",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/940977/Santiago-Ruiz-O-Rosal-2019/": {
+   "group": "santiago ruiz",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/941017/Francois-Mikulski-Bourgogne-Chardonnay-2019/": {
+   "group": "francois mikulski",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/941141/Arnaldo-Rivera-Undicicomuni-Barolo-2018/": {
+   "group": "arnaldo rivera",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/941142/Bonnet-Ponson-Ros-Champagne-Extra-Brut/": {
+   "group": "bonnet ponson",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/941244/Domaine-des-Bosquets-Gigondas-Le-Lieu-Dit-2022/": {
+   "group": "domaine des",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/941277/Mirabeau-en-Provence-Classic-Ros-2020/": {
+   "group": "mirabeau en",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/941625/Bernard-Robert-R-serve-Champagne-Brut/": {
+   "group": "bernard robert",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/941823/Astobiza-Txakoli-2019/": {
+   "group": "astobiza txakoli",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/941927/Sassoregale-Sangiovese-2018/": {
+   "group": "sassoregale sangiovese",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/942142/G.H.-Martel-Co-Champagne-Ros-Brut/": {
+   "group": "g h",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/942201/Billecart-Salmon-Cuv-e-Nicolas-Francois-Champagne-Brut-2008/": {
+   "group": "billecart salmon",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/942206/Domaine-Les-Chenevi-res-M-con-Blanc-Villages-Chardonnay-2018/": {
+   "group": "domaine les",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/942247/Pouilly-Fum-La-Demoiselle-de-Bourgeois-2017/": {
+   "group": "henri bourgeois",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/942267/Casa-di-Malia-Organic-Prosecco-Frizzante/": {
+   "group": "casa di",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/942366/Damilano-Lecinquevigne-Barolo-2015/": {
+   "group": "damilano lecinquevigne",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/942546/Waris-Larmandier-Particules-Crayeuses-Champagne-Extra-Brut/": {
+   "group": "waris larmandier",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/942665/Codorn-u-Rosado-Cava-Brut/": {
+   "group": "codorniu rosado",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/942716/Vollereaux-R-serve-Champagne-Brut/": {
+   "group": "vollereaux reserve",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/942792/Mad-Sweet-by-Tokaj-Late-Harvest-2018/": {
+   "group": "mad sweet",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/942817/Gustave-Lorentz-Evidence-Pinot-Blanc-Biologique-2018/": {
+   "group": "gustave lorentz",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/942834/Noble-House-Beerenauslese-2016/": {
+   "group": "noble house",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/942907/Marion-Bosser-Premier-Cru-Champagne-Extra-Brut/": {
+   "group": "marion bosser",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/942931/Dr-py-Gr-ner-Veltliner-2020/": {
+   "group": "drapy gruner",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/942991/Wieninger-Wiener-Gemischter-Satz-2019/": {
+   "group": "wieninger wiener",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/943292/Montaudon-Blanc-de-Noirs-Champagne-Brut/": {
+   "group": "montaudon blanc",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/943322/Barone-Montalto-Passivento-Rosso-2022/": {
+   "group": "barone montalto",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/943427/Xavier-Ch-teauneuf-du-Pape-2017/": {
+   "group": "xavier chateauneuf",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/943437/Zaccagnini-Cerasuolo-d-Abruzzo-Ros-2019/": {
+   "group": "zaccagnini cerasuolo",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/943663/Allram-Gr-ner-Veltliner-Strass-2020/": {
+   "group": "allram gruner",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/943805/Paul-Blanck-Pinot-Gris-Altenbourg-Vendages-Tardives-2015/": {
+   "group": "paul blanck",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/943888/Villa-Conchi-Magnum-Cava-Brut/": {
+   "group": "villa conchi",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/944038/Ch-teau-de-Jau-C-tes-du-Roussillon-Ros-2019/": {
+   "group": "chateau de",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/944054/Nederburg-The-Winemasters-Noble-Late-Harvest-2019/": {
+   "group": "nederburg the",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/944368/Fallet-Dart-Cuv-e-de-R-serve-Champagne-Demi-Sec/": {
+   "group": "fallet dart",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/944666/Ernst-Triebaumer-Rust-Beerenauslese-2015/": {
+   "group": "ernst triebaumer",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/944764/Ch-teau-de-Plaisance-Ronceray-2022/": {
+   "group": "chateau de",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/944852/Keya-Bardolino-Chiaretto-Classico-2020/": {
+   "group": "keya bardolino",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/944891/Rosie-Ros-2020-carton-package/": {
+   "group": "rosie rose",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/944922/Nicolas-Feuillatte-Palmes-d-Or-Ros-Champagne-Brut-2006/": {
+   "group": "nicolas feuillatte",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/944932/Sogatia-Chianti-Riserva-2018/": {
+   "group": "sogatia chianti",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/944956/Voria-Rosato-2020/": {
+   "group": "voria rosato",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/944977/Louis-Jadot-Couvent-des-Jacobins-Chardonnay-2019/": {
+   "group": "louis jadot",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/945092/Ch-teau-d-Yquem-2005/": {
+   "group": "chateau d",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/945117/Piqueras-Organic-Wild-Fermented-Verdejo-2020/": {
+   "group": "piqueras organic",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/945134/Matthias-Gaul-Sauna-Ros-2021/": {
+   "group": "matthias gaul",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/945337/Spanier-Gillot-Riesling-Kalkglimmer-2020/": {
+   "group": "battenfeld spanier",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/945378/Chateau-Marsyas-BQ-A-de-Marsyas-Rouge-2016/": {
+   "group": "chateau marsyas",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/945484/Nittnaus-Eiswein-Exquisit-2019/": {
+   "group": "nittnaus eiswein",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/945544/Monte-Del-Fr-Monastero-Passito-Bianco-2014/": {
+   "group": "monte del",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/945907/Par-s-Balt-Pink-Cava-Brut/": {
+   "group": "pares balta",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/945991/Ferraton-C-tes-du-Rh-ne-Villages-2017/": {
+   "group": "ferraton cotes",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/946045/Josep-Foraster-Petita-Julieta-Rosat-Trepat-2021/": {
+   "group": "josep foraster",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/946237/William-Fevre-Petit-Chablis-2017/": {
+   "group": "william fevre",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/946238/E.-Guigal-Condrieu-La-Doriane-2018/": {
+   "group": "e guigal",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/946257/Bernard-Massard-Mill-sim-Cr-mant-de-Luxembourg-Brut-2016/": {
+   "group": "bernard massard",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/946368/Jean-Loron-Pouilly-Fuiss-1er-Cru-Au-Vignerais-2020/": {
+   "group": "jean loron",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/946642/Turasan-Narince-2019/": {
+   "group": "turasan narince",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/946843/Piqueras-Gran-Marius-Verdejo-Barrica-2019/": {
+   "group": "piqueras gran",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/947015/Besserat-de-Bellefon-Grand-Cru-Blanc-de-Noirs-Champagne-Brut/": {
+   "group": "besserat de",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/947077/Zeltinger-Sonnenuhr-Sp-tlese-Riesling-2016/": {
+   "group": "zeltinger sonnenuhr",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/947164/Palmer-Co-Grands-Terroirs-Champagne-Brut-Magnum-2003/": {
+   "group": "palmer co",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/947174/Domaine-Tropez-Sublime-Ros-2021/": {
+   "group": "domaine tropez",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/947407/Altenberg-de-Wolxheim-Riesling-Grand-Cru-2018/": {
+   "group": "altenberg de",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/947438/Kylie-Minogue-Rose-2021/": {
+   "group": "kylie minogue",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/947626/Baumann-Zirgel-Riesling-Streng-2019/": {
+   "group": "baumann zirgel",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/947643/Pezat-Blanc-2019/": {
+   "group": "pezat blanc",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/947718/Schmitges-Riesling-Feinherb-2020/": {
+   "group": "schmitges riesling",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/947728/Henriet-Bazin-Grand-Cru-Ros-Champagne-Brut/": {
+   "group": "henriet bazin",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/948123/Seifried-Nelson-Sweet-Agnes-Riesling-2016/": {
+   "group": "seifried nelson",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/948348/Legras-Haas-Grand-Cru-Blanc-de-Blanc-Millesime-Champagne-Brut-2012/": {
+   "group": "legras haas",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/948355/Alexandre-Penet-Grand-Cru-Champagne-Brut-Nature/": {
+   "group": "alexandre penet",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/948463/Lacryma-Christi-Del-Vesuvio-Rosato/": {
+   "group": "lacryma christi",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/948477/Nikolaihof-Riesling-2017/": {
+   "group": "nikolaihof riesling",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/948637/Portada-Winemaker-s-Selection-White-2020/": {
+   "group": "portada winemaker",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/948857/Yellow-Tail-Sauvignon-Blanc-2019/": {
+   "group": "yellow tail",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/948908/G.H.-Martel-Co-Prestige-Magnum-Champagne-Brut/": {
+   "group": "g h",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/948914/Villa-Maria-Reserve-Noble-Riesling-2016/": {
+   "group": "villa maria",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/948977/Piper-Heidsieck-Champagne-Brut/": {
+   "group": "piper heidsieck",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/949094/Louis-Roederer-Blanc-de-Blancs-Champagne-Brut-2014/": {
+   "group": "louis roederer",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/949108/Vi-a-Maipo-Ros-2020-bag-in-box/": {
+   "group": "vina maipo",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/949124/Ch-teau-Roumieu-2017/": {
+   "group": "chateau roumieu",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/949202/Ota-Sevcik-Riesling-2019/": {
+   "group": "ota sevcik",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/949226/Gillardi-Langhe-Harys-2016/": {
+   "group": "gillardi langhe",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/949303/Contratto-For-England-Blanc-de-Noir-Pas-Dos-2015/": {
+   "group": "contratto for",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/949327/Monbazillac-Cuv-e-du-Ch-teau-2012/": {
+   "group": "monbazillac cuvee",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/949495/Pearly-Bay-Dry-White-carton-package/": {
+   "group": "pearly bay",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/949604/La-Granja-360-Cava-Brut/": {
+   "group": "la granja",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/949643/Villa-Sparina-Gavi-2021/": {
+   "group": "villa sparina",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/949927/Vi-a-Albali-Verdejo-Organic-2020/": {
+   "group": "vina albali",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/950116/Michel-Gonet-Les-3-Terroirs-Blanc-de-Blanc-Champagne-Extra-Brut-2016/": {
+   "group": "michel gonet",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/950145/Fritz-Haag-Brauneberger-Juffer-Sp-tlese-Riesling-2016/": {
+   "group": "fritz haag",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/950207/Verus-Riesling-2019/": {
+   "group": "verus riesling",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/950556/Lebenshilfe-Riesling-Trocken-2018/": {
+   "group": "lebenshilfe riesling",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/950561/Jolie-Terre-de-Providence-Ros-2020/": {
+   "group": "jolie terre",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/950778/Laurent-Perrier-Magnum-Champagne-Brut/": {
+   "group": "laurent perrier",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/950821/La-Casa-di-Roberta-Valpolicella-Ripasso-Organic-2019/": {
+   "group": "la casa",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/951063/Matsu-La-Jefa-2018/": {
+   "group": "matsu la",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/951171/Zonin-1821-Prosecco-Ros-Brut-2020/": {
+   "group": "zonin prosecco",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/951173/LAB-Rose-2020-bag-in-box/": {
+   "group": "lab rose",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/951186/Alcesti-Heila-Bianco-2019/": {
+   "group": "alcesti heila",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/951457/Contino-Reserva-2015/": {
+   "group": "contino reserva",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/951464/Robert-Mondavi-Private-Selection-Bourbon-Barrel-Aged-Cabernet-Sauvignon-2021/": {
+   "group": "robert mondavi",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/951597/Boizel-Grand-Vintage-Champagne-Brut-2009/": {
+   "group": "boizel grand",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/951684/Alexandre-Bonnet-Ros-des-Riceys-La-For-t-2018/": {
+   "group": "alexandre bonnet",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/951695/La-Spinetta-Il-Ros-di-Casanova-2020/": {
+   "group": "la spinetta",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/951725/Pato-Wouters-DNMC-Bical-Arinto-2019/": {
+   "group": "pato wouters",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/951924/Torbreck-Old-Vines-GSM-2017/": {
+   "group": "torbreck old",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/951955/Dourakis-Euphoria-2021/": {
+   "group": "dourakis euphoria",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/952152/Cortes-de-Cima-Chamine-Vinho-Tinto-2018/": {
+   "group": "cortes de",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/952387/Dangin-Fays-Champagne-Brut/": {
+   "group": "dangin fays",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/952477/Nik-Weis-Selection-Urban-Riesling-2020/": {
+   "group": "nik weis",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/952536/Piedemonte-Moscatel-2018/": {
+   "group": "piedemonte moscatel",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/952556/Domaine-d-Henri-Chablis-Saint-Pierre-2019/": {
+   "group": "domaine d",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/952927/Brumont-Ch-teau-Bouscass-2015/": {
+   "group": "brumont chateau",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/952983/Mehling-Leinh-hle-2019/": {
+   "group": "mehling leinhohle",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/953018/Palmer-Co-R-serve-Magnum-Champagne-Brut/": {
+   "group": "palmer co",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/953073/Loimer-Ried-Loiserberg-Gr-ner-Veltliner-2016/": {
+   "group": "loimer ried",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/953186/Clemens-Busch-P-nderich-Riesling-2017/": {
+   "group": "clemens busch",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/953217/I-Castei-Valpolicella-Ripasso-Classico-Superiore-2017/": {
+   "group": "i castei",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/953382/-lvaro-Palacios-Les-Aubaguetes-2019/": {
+   "group": "alvaro palacios",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/953557/Brumont-La-Gascogne-2018/": {
+   "group": "brumont la",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/953613/Paul-Blanck-Gewurztraminer-Furstentum-Grand-Cru-Vieilles-Vignes-2015/": {
+   "group": "paul blanck",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/953627/Villa-Loren-Prosecco-Extra-Dry/": {
+   "group": "villa loren",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/953628/Canti-Prosecco-Ros-Millesimato-Extra-Dry-2020/": {
+   "group": "canti prosecco",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/953808/Torii-Mor-Rose-Pinot-Noir-2018/": {
+   "group": "torii mor",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/953826/Luzon-Dulce-Sauvignon-Blanc/": {
+   "group": "luzon dulce",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/953841/Moshi-Moshi-Organic-Sparkling-Extra-Dry/": {
+   "group": "moshi moshi",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/953846/Beatrice-Et-Pascal-Lambert-Chinon-Les-Perruches-2016/": {
+   "group": "beatrice et",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/953873/Chateau-Rossignol-2018/": {
+   "group": "chateau rossignol",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/953877/Cono-Sur-Organic-Cabernet-Sauvignon-Carmenere-Syrah-2022/": {
+   "group": "cono sur",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/953905/Trenz-Grauburgunder-21-2021/": {
+   "group": "trenz grauburgunder",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/953948/Valpolicella-Ripasso-Superiore-Ca-Vendri-Magnum-2017/": {
+   "group": "valpolicella ripasso",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/954107/Anciano-35-Year-Old-Vines-Garnacha-2018/": {
+   "group": "anciano 35",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/954132/Chamlija-Nevi-Sahsina-Munhasir-Sui-Generis-2017/": {
+   "group": "chamlija nevi",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/954262/Delouvin-Nowack-Fauve-Champagne-Brut-Nature-2014/": {
+   "group": "delouvin nowack",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/954277/Chateau-Musar-2014/": {
+   "group": "chateau musar",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/954348/Bouvet-Blanc-de-Blancs-Vintage-Cr-mant-de-Loire-Brut-2019/": {
+   "group": "bouvet blanc",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/954397/Antech-motion-Cr-mant-de-Limoux-Brut-2020/": {
+   "group": "antech emotion",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/954406/Bread-Butter-Chardonnay-2020/": {
+   "group": "bread butter",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/954457/Piper-Heidsieck-Cuv-e-Sublime-Champagne-Demi-Sec/": {
+   "group": "piper heidsieck",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/954564/Ridgeview-Fitzrovia-Ros-Brut/": {
+   "group": "ridgeview fitzrovia",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/954585/Moshi-Moshi-Organic-Red/": {
+   "group": "moshi moshi",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/954667/Bollinger-Ros-Champagne-Brut/": {
+   "group": "bollinger rose",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/954762/Patricius-Tokaj-Katinka-Noble-Late-Harvest-2021/": {
+   "group": "patricius tokaj",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/954935/Torres-Digno-Riesling-Ros-2020/": {
+   "group": "torres digno",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/955222/Henkell-Trocken/": {
+   "group": "henkell trocken",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/955244/San-Felice-Perolla-Vermentino-2019/": {
+   "group": "san felice",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/955376/Bernard-Massard-Cr-mant-de-Luxemburg-Cuv-e-1921-Brut/": {
+   "group": "bernard massard",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/955465/Nadal-Hainaut-3-Sources-Ros-de-Syrah-2021/": {
+   "group": "nadal hainaut",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/955575/Jean-Loron-Rift-69-Sans-Sulfit-s-Ajoutes-Rose-2021/": {
+   "group": "jean loron",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/955674/Ernst-Triebaumer-Rust-Ros-2021/": {
+   "group": "ernst triebaumer",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/955705/Allram-Gr-ner-Veltliner-Eiswein-2020/": {
+   "group": "allram gruner",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/955876/Suertes-del-Marqu-s-7-Fuentes-2017/": {
+   "group": "suertes del",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/955918/Tenute-del-Cabreo-La-Pietra-2018/": {
+   "group": "tenute del",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/955973/Calvet-Murmure-de-Rose-2020/": {
+   "group": "calvet murmure",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/955977/Pierre-Paillard-Les-Parcelles-Grand-Cru-Champagne-Extra-Brut/": {
+   "group": "pierre paillard",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/956043/Joseph-Scharsch-Cr-mant-d-Alsace-Brut-2019/": {
+   "group": "joseph scharsch",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/956055/Santom-Prosecco-Ros-Brut-2020/": {
+   "group": "santome prosecco",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/956116/Campagnola-Pinot-Grigio-delle-Venezie-Organic-2020/": {
+   "group": "campagnola pinot",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/956224/Jackson-Estate-Watercourse-Cabernet-Merlot-2016/": {
+   "group": "jackson estate",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/956337/Villa-Valentina-Organic-Pinot-Grigio-2019/": {
+   "group": "viva valentina",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/956342/Aranle-n-S-lo-Cava-Org-nico-Brut/": {
+   "group": "aranleon solo",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/956375/Ultimate-Provence-Ros-Magnum-2020/": {
+   "group": "ultimate provence",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/956376/Pr-ximo-by-Marques-de-Riscal-2016/": {
+   "group": "proximo by",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/956457/La-Chouette-de-Champillon-Premier-Cru-Ros-Champagne-Brut/": {
+   "group": "la chouette",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/956585/Beefsteak-Club-The-Mini-Malbec-2019/": {
+   "group": "beefsteak club",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/956663/Lyrarakis-Liastos-2017/": {
+   "group": "lyrarakis liastos",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/956715/Palmer-Co-Nectar-R-serve-Champagne-Demi-Sec/": {
+   "group": "palmer co",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/956776/Arnaud-Margaine-Premier-Cru-Champagne-Brut/": {
+   "group": "arnaud margaine",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/956894/Klados-White-Diva-2021/": {
+   "group": "klados white",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/956997/Zenato-Ros-San-Benedetto-2020/": {
+   "group": "zenato rose",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/957078/Casa-Emma-Rosa-Organic-2020/": {
+   "group": "casa emma",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/957087/Le-Petit-Balthazar-Cinsault-Ros-2020/": {
+   "group": "le petit",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/957093/Br-ndlmayer-Gr-ner-Veltliner-Hauswein-2019/": {
+   "group": "brundlmayer gruner",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/957097/Museum-Reserva-2015/": {
+   "group": "museum reserva",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/957111/Tosti-Millesimato-Prosecco-Rose-Brut-2019/": {
+   "group": "tosti millesimato",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/957258/Tropez-Ros-2021/": {
+   "group": "domaine tropez",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/957607/Cono-Sur-Organic-Sauvignon-Blanc-2020/": {
+   "group": "cono sur",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/957731/Tommasi-Chiaretto-Granara-Rose-2020/": {
+   "group": "tommasi chiaretto",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/957756/Artemis-Karamolegos-Terra-Nera-Ros-2020/": {
+   "group": "artemis karamolegos",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/957802/Apothic-Red-2021-carton-package/": {
+   "group": "apothic red",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/957872/Tenuta-La-Fuga-Brunello-di-Montalcino-2016/": {
+   "group": "tenuta la",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/957906/Tokaj-Hetsz-l-Asz-6-Puttonyos-Nagysz-l-D-l-1er-Cru-2017/": {
+   "group": "tokaj hetszolo",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/957911/Legras-Haas-Rose-Champagne-Brut/": {
+   "group": "legras haas",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/957922/Anselmann-Edesheimer-Rosengarten-Riesling-Sp-tlese-Trocken-2020/": {
+   "group": "anselmann edesheimer",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/957925/Chateau-Ste-Michelle-Chardonnay-2018/": {
+   "group": "chateau ste",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/957968/Luz-n-Colecci-n-Rosado-2021/": {
+   "group": "luzon coleccion",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/957988/Sangre-de-Toro-Organic-2019-bag-in-box/": {
+   "group": "sangre de",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/958023/Raimat-Cava-Brut-Nature/": {
+   "group": "raimat cava",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/958066/Reto-o-Organic-Cava-Brut/": {
+   "group": "retono organic",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/958094/Philippe-Pacalet-Corton-Charlemagne-Grand-Cru-2017/": {
+   "group": "philippe pacalet",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/958413/Rene-Collet-Anthime-Sensation-Champagne-Rose-Extra-Brut-2015/": {
+   "group": "domaine collet",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/958607/Pol-Roger-Blanc-de-Blancs-2013/": {
+   "group": "pol roger",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/958725/Dumangin-Premium-Ros-de-Saign-e-Champagne-Extra-Brut-2010/": {
+   "group": "dumangin premium",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/958771/Fattoria-San-Lorenzo-La-Gattara-2016/": {
+   "group": "fattoria san",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/959071/Vilarnau-Organic-Rose-Cava-Brut/": {
+   "group": "vilarnau organic",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/959177/Mumm-Le-Mill-sim-Champagne-Brut-2013/": {
+   "group": "mumm le",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/959247/Nicolas-Feuillatte-Palmes-d-Or-Champagne-Brut-2006/": {
+   "group": "nicolas feuillatte",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/959301/Terre-Nere-Etna-Rosato-2018/": {
+   "group": "terre nere",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/959362/Altozano-Tempranillo-Syrah-Rose-2019/": {
+   "group": "altozano tempranillo",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/959403/Chateau-L-oube-Ros-2019/": {
+   "group": "chateau leoube",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/959433/Mur-Orchid-es-Sauvages-Gewurztraminer-2020/": {
+   "group": "mure orchidees",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/959447/Jean-Vesselle-Oeil-de-Perdrix-Champagne-Brut/": {
+   "group": "jean vesselle",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/959617/Bernard-Massard-Premium-Dry/": {
+   "group": "bernard massard",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/959645/Rabl-Zweigelt-Ros-2020/": {
+   "group": "rabl zweigelt",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/959683/Masi-Mazzano-Amarone-della-Valpolicella-Classico-2011/": {
+   "group": "masi mazzano",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/959738/Il-Mio-Sauvignon-Frizzante-2020/": {
+   "group": "il mio",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/959802/Fink-Kotzian-Mojo/": {
+   "group": "fink kotzian",
+   "partition": "test"
+  },
+  "https://www.alko.fi/en/products/959833/De-Sousa-Cuv-e-3A-Grand-Cru-Champagne-Extra-Brut/": {
+   "group": "de sousa",
+   "partition": "dev"
+  },
+  "https://www.alko.fi/en/products/959915/Villa-Crespia-Mill-Franciacorta-Brut-2014/": {
+   "group": "villa crespia",
+   "partition": "test"
+  }
+ },
+ "seed": 20261002,
+ "sha256": "d381532e03136e68a8b2e7a372985b5442e065fb1d61399f48c01bcff75063f9",
+ "source_sha256": "557811f53f9a9dccc6896381c00c7b803fa12f737da7d24ad7db9ce09fe2822c",
+ "split_id": "wfc_producer_v1"
+}

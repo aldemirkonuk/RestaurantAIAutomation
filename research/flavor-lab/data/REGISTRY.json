@@ -1,0 +1,156 @@
+{
+  "datasets": [
+    {
+      "dataset_id": "menu_corpus_enriched",
+      "title": "Menu-corpus wine lines with LLM-guessed structure and aromas",
+      "origin": "synthetic",
+      "generator": "llm",
+      "source": "datasets/menu_corpus/enriched/enriched.json (scripts/enrich_wines.py, claude-haiku-4-5; 144 rows in-session)",
+      "licence": "internal; menu lines are from 26 published restaurant menus",
+      "licence_class": "internal",
+      "version": "git:e25ebf537",
+      "n_records": 4499,
+      "sha256": "700117296c605a4d74c8f9417aafe8f6b3c6b98c6147785415436b10bbf09eb5",
+      "seed": null,
+      "parents": [],
+      "notes": "Identity fields are real menu observations (LLM-extracted); every sensory field is an LLM guess from the menu line alone. Map: docs/WINE_MODULE_MAP.md.",
+      "validation": null
+    },
+    {
+      "dataset_id": "sommbench_fwp",
+      "title": "SommBench FWP: yes/no food-wine pairing verdicts, 1,000 wine x recipe rows",
+      "origin": "real",
+      "generator": "published_table",
+      "source": "huggingface.co/datasets/sommify/sommbench @ 6681131052c3b392b77f2b71bf71bc925589bb1a; Brach et al. 2026, arXiv:2603.12117",
+      "licence": "CC BY-NC 4.0",
+      "licence_class": "non_commercial",
+      "version": "hf:6681131052c3",
+      "n_records": 1000,
+      "sha256": null,
+      "seed": null,
+      "parents": [],
+      "notes": "Labels built 'in close collaboration with a professional sommelier' (paper section 1); the paper's future work asks for a multi-sommelier panel, so agreement is unmeasured. Every recipe carries one label across all its wines, so it cannot measure wine x dish interaction: results/phase1/fwp_shortcut.v1.0.0.json. Eval-only (ADR 0263 ruling 11).",
+      "validation": null
+    },
+    {
+      "dataset_id": "sommbench_wfc",
+      "title": "SommBench WFC: 1,000 retail wines with stated sugar, ABV and sweetness/acidity/body bands",
+      "origin": "real",
+      "generator": "published_table",
+      "source": "huggingface.co/datasets/sommify/sommbench @ 6681131052c3b392b77f2b71bf71bc925589bb1a; rows link to alko.fi product pages",
+      "licence": "CC BY-NC 4.0 (Alko's own terms for the underlying pages unverified)",
+      "licence_class": "non_commercial",
+      "version": "hf:6681131052c3",
+      "n_records": 1000,
+      "sha256": null,
+      "seed": null,
+      "parents": [],
+      "notes": "M1's frozen external test set (docs/evidence/design/LAB-PROGRAM.md section 10). Opened during design for column and label counts only (declared there, section 2.4). Eval-only.",
+      "validation": null
+    },
+    {
+      "dataset_id": "tuzlu_redeal_m1b_v1",
+      "title": "SIM-1 re-dealt 1000 times for EXP-M1b",
+      "origin": "synthetic",
+      "generator": "simulator",
+      "source": "python -m flavorlab m1b (flavorlab/sim1.py deal)",
+      "licence": "internal",
+      "licence_class": "internal",
+      "version": "m1b-v1",
+      "n_records": 1000,
+      "sha256": null,
+      "seed": 20261002,
+      "parents": [
+        "tuzlu_sim_v1"
+      ],
+      "notes": "Re-deal r shuffles day d with random.Random(f'm1b-20261002-{r}-' + d); the pooled null shuffles all lines first with random.Random(f'm1b-20261002-{r}-pooled'). Item counts per day unchanged.",
+      "validation": null
+    },
+    {
+      "dataset_id": "tuzlu_sim_v1",
+      "title": "Tuzlu Rüzgar owner-quarter sim: gen.py and its inputs (SIM-1)",
+      "origin": "synthetic",
+      "generator": "simulator",
+      "source": "Copied 2026-10-02 from the ephemeral scratch of the owner-quarter sim session (05c659bb): run/gen.py, venue/quarter-ledger.json, venue/menu-beverage.json, venue/menu-food.json, run/w01-pars-count.json -> data/sim/tuzlu_v1/ (sha256 of each original in manifest.json)",
+      "licence": "internal (written by a Mudavym session)",
+      "licence_class": "internal",
+      "version": "tuzlu_v1",
+      "n_records": 5579,
+      "sha256": "64c97ac897ea864cefd3628b80fea815682b3be0fd4f6e910cb25264f691ed35",
+      "seed": 20260701,
+      "parents": [],
+      "notes": "Fictional venue. gen.py deals each day's lines to checks after one shuffle (random.Random('tr-' + date)), so items are never chosen together: taste-blind. Ledger seed 20260701. I-1 only (instrument test); never a taste claim.",
+      "validation": null
+    },
+    {
+      "dataset_id": "uci_wine_quality",
+      "title": "Wine Quality (Cortez et al. 2009): vinho verde physicochemistry + sensory quality score",
+      "origin": "real",
+      "generator": "panel",
+      "source": "UCI ML Repository, doi:10.24432/C56S3T; Cortez et al., Decision Support Systems 47(4) 2009",
+      "licence": "CC BY 4.0 (cite UCI; Kaggle mirrors carry ODbL and are not used)",
+      "licence_class": "open",
+      "version": "uci-2009",
+      "n_records": 6497,
+      "sha256": null,
+      "seed": null,
+      "parents": [],
+      "notes": "quality = median of >= 3 expert evaluations on 0-10 (observed 3-9); 11 lab measurements per wine; one region (Minho, Portugal), one style. Exact duplicate rows exist (240 red and 937 white beyond the first copy, measured 2026-10-02) and must not straddle a split. Map: docs/evidence/phase0/G-external-wine-beverage-data.md:88.",
+      "validation": null
+    },
+    {
+      "dataset_id": "wfc_eu_band_still_v1",
+      "title": "SommBench WFC still wines: EU 2019/33 Annex III Part B band from stated sugar",
+      "origin": "derived",
+      "generator": "transformation",
+      "source": "python -m flavorlab m0-wfc (flavorlab/wfc.py thresholds, checked against Regulation (EU) 2019/33 Annex III as adopted, legislation.gov.uk/eur/2019/33/annex/III/adopted, 2026-10-02)",
+      "licence": "inherits CC BY-NC 4.0 from sommbench_wfc",
+      "licence_class": "non_commercial",
+      "version": "labels-v1",
+      "n_records": 675,
+      "sha256": "5d0e2322fe399db1de136cd3f701fcf9d499abbf109d278897c8eafe02a5fe63",
+      "seed": null,
+      "parents": [
+        "sommbench_wfc"
+      ],
+      "notes": "Strict limits (dry <= 4, medium dry <= 12, medium sweet <= 45, sweet above); the acidity extensions cannot apply because WFC has no total acidity. Scoring merges medium sweet with sweet. Dessert/fortified excluded. Eval-only (ADR 0263 ruling 11).",
+      "validation": "results/m0/wfc_label_validation.v1.json"
+    },
+    {
+      "dataset_id": "wfc_eu_dosage_sparkling_v1",
+      "title": "SommBench WFC sparkling wines: EU 2019/33 Annex III Part A dosage, brut or drier vs sweeter",
+      "origin": "derived",
+      "generator": "transformation",
+      "source": "python -m flavorlab m0-wfc (flavorlab/wfc.py thresholds, checked against Regulation (EU) 2019/33 Annex III as adopted, legislation.gov.uk/eur/2019/33/annex/III/adopted, 2026-10-02)",
+      "licence": "inherits CC BY-NC 4.0 from sommbench_wfc",
+      "licence_class": "non_commercial",
+      "version": "labels-v1",
+      "n_records": 270,
+      "sha256": "a0ce9a732b1126a9e34635c5ab0f15627777b33eed1bcc5f70c9542c1acfad46",
+      "seed": null,
+      "parents": [
+        "sommbench_wfc"
+      ],
+      "notes": "brut_or_drier = sugar < 12 g/l (brut nature, extra brut, brut); sweeter = extra dry and above. Eval-only (ADR 0263 ruling 11).",
+      "validation": "results/m0/wfc_label_validation.v1.json"
+    },
+    {
+      "dataset_id": "wine_vectors_menu_corpus",
+      "title": "Flavor-space vectors for menu-corpus wines",
+      "origin": "synthetic",
+      "generator": "llm",
+      "source": "python -m flavorlab adapt-wine-corpus (adapter 1.0.0, schema 1.0.0)",
+      "licence": "internal",
+      "licence_class": "internal",
+      "version": "adapter-1.0.0+schema-1.0.0+git:e25ebf537",
+      "n_records": 2097,
+      "sha256": "e8c022ae957ab7fedb3e973bb9a6802d8ce3c3985d43c4559943d22807442e13",
+      "seed": null,
+      "parents": [
+        "menu_corpus_enriched"
+      ],
+      "notes": "Weak labels only: never use as ground truth for evaluation.",
+      "validation": null
+    }
+  ]
+}

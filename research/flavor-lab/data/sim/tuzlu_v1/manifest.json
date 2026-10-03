@@ -1,0 +1,36 @@
+{
+ "source": "Tuzlu Rüzgar owner-quarter sim, scratch of session 05c659bb (ephemeral)",
+ "copied": "2026-10-02",
+ "files": {
+  "gen.py": {
+   "original": "run/gen.py",
+   "sha256_original": "12a4b0b7527d8b1b9712e2d762cc07722bad4d9deb061d63c069600efdcccfe0",
+   "bytes_original": 15061
+  },
+  "quarter-ledger.json.gz": {
+   "original": "venue/quarter-ledger.json",
+   "sha256_original": "896857ee16feff1bde5502ab8d758cc91dd06edca7389755a222be06f0309980",
+   "bytes_original": 1992832
+  },
+  "menu-beverage.json.gz": {
+   "original": "venue/menu-beverage.json",
+   "sha256_original": "dc95c6e7b32a4b0e8ea6609e069c2877be567d1130dccb9a90d37558b0d2ba3e",
+   "bytes_original": 108683
+  },
+  "menu-food.json.gz": {
+   "original": "venue/menu-food.json",
+   "sha256_original": "b2801f40ec85323c302b55c7e9f0463e141aabf00969032a292a26648ff1e225",
+   "bytes_original": 29728
+  },
+  "w01-pars-count.json.gz": {
+   "original": "run/w01-pars-count.json",
+   "sha256_original": "eb37c82233da5651986bc9ac41b35282749fcca2477a0675b2c0509ee0c602d9",
+   "bytes_original": 19855
+  }
+ },
+ "realised_feed": {
+  "checks": 5579,
+  "sha256_checks_items": "6b88c594dad0793a3372a430959e28f6447d5ee40d6b96260d2924a8bfb600bf",
+  "how": "sha256 over json.dumps([externalCheckId, [[name, qty], ...]]) per check, files in date order"
+ }
+}

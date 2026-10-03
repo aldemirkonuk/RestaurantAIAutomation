@@ -1,0 +1,1355 @@
+{
+ "experiment": "EXP-0002",
+ "version": "1.0.0",
+ "seed": 20261002,
+ "dataset": "uci_wine_quality",
+ "origin": "real",
+ "colours": [
+  {
+   "colour": "red",
+   "n": 1599,
+   "n_groups": 1359,
+   "n_dev": 1271,
+   "n_holdout": 328,
+   "good_rate_holdout": 0.1524,
+   "runs": [
+    {
+     "features": "all_11_chemistry",
+     "task": "quality",
+     "model": "baseline",
+     "cv5_dev": {
+      "mae": 0.6617,
+      "spearman": 0.0,
+      "exact_after_rounding": 0.3958
+     },
+     "holdout": {
+      "mae": {
+       "value": 0.6433,
+       "ci95": [
+        0.5823,
+        0.7073
+       ]
+      },
+      "spearman": {
+       "value": 0.0,
+       "ci95": [
+        0.0,
+        0.0
+       ]
+      },
+      "exact_after_rounding": {
+       "value": 0.4116,
+       "ci95": [
+        0.3598,
+        0.4635
+       ]
+      }
+     }
+    },
+    {
+     "features": "all_11_chemistry",
+     "task": "quality",
+     "model": "linear",
+     "cv5_dev": {
+      "mae": 0.5081,
+      "spearman": 0.5836,
+      "exact_after_rounding": 0.5909
+     },
+     "holdout": {
+      "mae": {
+       "value": 0.5027,
+       "ci95": [
+        0.4621,
+        0.5466
+       ]
+      },
+      "spearman": {
+       "value": 0.6152,
+       "ci95": [
+        0.5439,
+        0.6818
+       ]
+      },
+      "exact_after_rounding": {
+       "value": 0.5884,
+       "ci95": [
+        0.5335,
+        0.6402
+       ]
+      }
+     }
+    },
+    {
+     "features": "all_11_chemistry",
+     "task": "quality",
+     "model": "gbm",
+     "cv5_dev": {
+      "mae": 0.506,
+      "spearman": 0.5766,
+      "exact_after_rounding": 0.5869
+     },
+     "holdout": {
+      "mae": {
+       "value": 0.5094,
+       "ci95": [
+        0.4697,
+        0.5546
+       ]
+      },
+      "spearman": {
+       "value": 0.6008,
+       "ci95": [
+        0.5272,
+        0.6658
+       ]
+      },
+      "exact_after_rounding": {
+       "value": 0.5732,
+       "ci95": [
+        0.5213,
+        0.622
+       ]
+      }
+     }
+    },
+    {
+     "features": "all_11_chemistry",
+     "task": "good>=7",
+     "model": "baseline",
+     "cv5_dev": {
+      "brier": 0.1142,
+      "ece": 0.0,
+      "roc_auc": 0.4776,
+      "precision_at_k": 0.1497
+     },
+     "holdout": {
+      "brier": {
+       "value": 0.1296,
+       "ci95": [
+        0.1049,
+        0.1589
+       ]
+      },
+      "ece": {
+       "value": 0.021,
+       "ci95": [
+        0.0003,
+        0.0607
+       ]
+      },
+      "roc_auc": {
+       "value": 0.5,
+       "ci95": [
+        0.5,
+        0.5
+       ]
+      },
+      "precision_at_k": {
+       "value": 0.32,
+       "ci95": [
+        0.0612,
+        0.2549
+       ]
+      }
+     }
+    },
+    {
+     "features": "all_11_chemistry",
+     "task": "good>=7",
+     "model": "linear",
+     "cv5_dev": {
+      "brier": 0.087,
+      "ece": 0.0208,
+      "roc_auc": 0.8684,
+      "precision_at_k": 0.497
+     },
+     "holdout": {
+      "brier": {
+       "value": 0.0888,
+       "ci95": [
+        0.0697,
+        0.1103
+       ]
+      },
+      "ece": {
+       "value": 0.0464,
+       "ci95": [
+        0.0383,
+        0.089
+       ]
+      },
+      "roc_auc": {
+       "value": 0.8784,
+       "ci95": [
+        0.8259,
+        0.9216
+       ]
+      },
+      "precision_at_k": {
+       "value": 0.52,
+       "ci95": [
+        0.4048,
+        0.65
+       ]
+      }
+     },
+     "reliability_holdout": [
+      {
+       "bin": 0,
+       "n": 210,
+       "mean_pred": 0.0305,
+       "observed": 0.0333
+      },
+      {
+       "bin": 1,
+       "n": 32,
+       "mean_pred": 0.1451,
+       "observed": 0.0938
+      },
+      {
+       "bin": 2,
+       "n": 23,
+       "mean_pred": 0.2503,
+       "observed": 0.3913
+      },
+      {
+       "bin": 3,
+       "n": 18,
+       "mean_pred": 0.3564,
+       "observed": 0.3333
+      },
+      {
+       "bin": 4,
+       "n": 18,
+       "mean_pred": 0.4554,
+       "observed": 0.2222
+      },
+      {
+       "bin": 5,
+       "n": 9,
+       "mean_pred": 0.5383,
+       "observed": 0.5556
+      },
+      {
+       "bin": 6,
+       "n": 10,
+       "mean_pred": 0.6243,
+       "observed": 1.0
+      },
+      {
+       "bin": 7,
+       "n": 6,
+       "mean_pred": 0.742,
+       "observed": 0.8333
+      },
+      {
+       "bin": 8,
+       "n": 2,
+       "mean_pred": 0.8385,
+       "observed": 0.5
+      }
+     ]
+    },
+    {
+     "features": "all_11_chemistry",
+     "task": "good>=7",
+     "model": "gbm",
+     "cv5_dev": {
+      "brier": 0.0975,
+      "ece": 0.0769,
+      "roc_auc": 0.8626,
+      "precision_at_k": 0.521
+     },
+     "holdout": {
+      "brier": {
+       "value": 0.1093,
+       "ci95": [
+        0.0828,
+        0.143
+       ]
+      },
+      "ece": {
+       "value": 0.108,
+       "ci95": [
+        0.0809,
+        0.1463
+       ]
+      },
+      "roc_auc": {
+       "value": 0.8613,
+       "ci95": [
+        0.8084,
+        0.8997
+       ]
+      },
+      "precision_at_k": {
+       "value": 0.52,
+       "ci95": [
+        0.3673,
+        0.6222
+       ]
+      }
+     },
+     "reliability_holdout": [
+      {
+       "bin": 0,
+       "n": 258,
+       "mean_pred": 0.0079,
+       "observed": 0.0891
+      },
+      {
+       "bin": 1,
+       "n": 18,
+       "mean_pred": 0.1377,
+       "observed": 0.0556
+      },
+      {
+       "bin": 2,
+       "n": 4,
+       "mean_pred": 0.2457,
+       "observed": 0.0
+      },
+      {
+       "bin": 3,
+       "n": 2,
+       "mean_pred": 0.3314,
+       "observed": 0.5
+      },
+      {
+       "bin": 4,
+       "n": 7,
+       "mean_pred": 0.4429,
+       "observed": 0.2857
+      },
+      {
+       "bin": 5,
+       "n": 5,
+       "mean_pred": 0.5617,
+       "observed": 0.2
+      },
+      {
+       "bin": 6,
+       "n": 6,
+       "mean_pred": 0.6525,
+       "observed": 0.3333
+      },
+      {
+       "bin": 7,
+       "n": 5,
+       "mean_pred": 0.7597,
+       "observed": 0.6
+      },
+      {
+       "bin": 8,
+       "n": 6,
+       "mean_pred": 0.856,
+       "observed": 1.0
+      },
+      {
+       "bin": 9,
+       "n": 17,
+       "mean_pred": 0.9505,
+       "observed": 0.6471
+      }
+     ]
+    },
+    {
+     "features": "flavor_space_4",
+     "task": "quality",
+     "model": "linear",
+     "cv5_dev": {
+      "mae": 0.5524,
+      "spearman": 0.4948,
+      "exact_after_rounding": 0.557
+     },
+     "holdout": {
+      "mae": {
+       "value": 0.56,
+       "ci95": [
+        0.5159,
+        0.6084
+       ]
+      },
+      "spearman": {
+       "value": 0.5234,
+       "ci95": [
+        0.4372,
+        0.6015
+       ]
+      },
+      "exact_after_rounding": {
+       "value": 0.5518,
+       "ci95": [
+        0.497,
+        0.6067
+       ]
+      }
+     }
+    },
+    {
+     "features": "flavor_space_4",
+     "task": "quality",
+     "model": "gbm",
+     "cv5_dev": {
+      "mae": 0.564,
+      "spearman": 0.4464,
+      "exact_after_rounding": 0.5342
+     },
+     "holdout": {
+      "mae": {
+       "value": 0.564,
+       "ci95": [
+        0.5183,
+        0.6144
+       ]
+      },
+      "spearman": {
+       "value": 0.463,
+       "ci95": [
+        0.3706,
+        0.5503
+       ]
+      },
+      "exact_after_rounding": {
+       "value": 0.5457,
+       "ci95": [
+        0.4938,
+        0.5976
+       ]
+      }
+     }
+    },
+    {
+     "features": "flavor_space_4",
+     "task": "good>=7",
+     "model": "linear",
+     "cv5_dev": {
+      "brier": 0.0953,
+      "ece": 0.0316,
+      "roc_auc": 0.8383,
+      "precision_at_k": 0.4311
+     },
+     "holdout": {
+      "brier": {
+       "value": 0.103,
+       "ci95": [
+        0.0814,
+        0.1272
+       ]
+      },
+      "ece": {
+       "value": 0.0395,
+       "ci95": [
+        0.0297,
+        0.0826
+       ]
+      },
+      "roc_auc": {
+       "value": 0.843,
+       "ci95": [
+        0.7828,
+        0.8912
+       ]
+      },
+      "precision_at_k": {
+       "value": 0.54,
+       "ci95": [
+        0.3958,
+        0.64
+       ]
+      }
+     },
+     "reliability_holdout": [
+      {
+       "bin": 0,
+       "n": 195,
+       "mean_pred": 0.0437,
+       "observed": 0.0359
+      },
+      {
+       "bin": 1,
+       "n": 66,
+       "mean_pred": 0.136,
+       "observed": 0.1818
+      },
+      {
+       "bin": 2,
+       "n": 23,
+       "mean_pred": 0.2609,
+       "observed": 0.2609
+      },
+      {
+       "bin": 3,
+       "n": 15,
+       "mean_pred": 0.3434,
+       "observed": 0.6
+      },
+      {
+       "bin": 4,
+       "n": 15,
+       "mean_pred": 0.4566,
+       "observed": 0.6
+      },
+      {
+       "bin": 5,
+       "n": 4,
+       "mean_pred": 0.5575,
+       "observed": 0.5
+      },
+      {
+       "bin": 6,
+       "n": 5,
+       "mean_pred": 0.6371,
+       "observed": 0.6
+      },
+      {
+       "bin": 7,
+       "n": 2,
+       "mean_pred": 0.7328,
+       "observed": 0.5
+      },
+      {
+       "bin": 8,
+       "n": 3,
+       "mean_pred": 0.8409,
+       "observed": 0.3333
+      }
+     ]
+    },
+    {
+     "features": "flavor_space_4",
+     "task": "good>=7",
+     "model": "gbm",
+     "cv5_dev": {
+      "brier": 0.1108,
+      "ece": 0.0894,
+      "roc_auc": 0.8156,
+      "precision_at_k": 0.4311
+     },
+     "holdout": {
+      "brier": {
+       "value": 0.1236,
+       "ci95": [
+        0.0983,
+        0.1541
+       ]
+      },
+      "ece": {
+       "value": 0.0983,
+       "ci95": [
+        0.0715,
+        0.139
+       ]
+      },
+      "roc_auc": {
+       "value": 0.7967,
+       "ci95": [
+        0.7256,
+        0.8514
+       ]
+      },
+      "precision_at_k": {
+       "value": 0.4,
+       "ci95": [
+        0.2745,
+        0.5192
+       ]
+      }
+     },
+     "reliability_holdout": [
+      {
+       "bin": 0,
+       "n": 236,
+       "mean_pred": 0.0156,
+       "observed": 0.072
+      },
+      {
+       "bin": 1,
+       "n": 33,
+       "mean_pred": 0.1483,
+       "observed": 0.303
+      },
+      {
+       "bin": 2,
+       "n": 14,
+       "mean_pred": 0.2442,
+       "observed": 0.2857
+      },
+      {
+       "bin": 3,
+       "n": 13,
+       "mean_pred": 0.3442,
+       "observed": 0.2308
+      },
+      {
+       "bin": 4,
+       "n": 10,
+       "mean_pred": 0.4416,
+       "observed": 0.8
+      },
+      {
+       "bin": 5,
+       "n": 6,
+       "mean_pred": 0.5536,
+       "observed": 0.3333
+      },
+      {
+       "bin": 6,
+       "n": 4,
+       "mean_pred": 0.6683,
+       "observed": 0.5
+      },
+      {
+       "bin": 7,
+       "n": 4,
+       "mean_pred": 0.752,
+       "observed": 0.25
+      },
+      {
+       "bin": 8,
+       "n": 3,
+       "mean_pred": 0.8517,
+       "observed": 0.3333
+      },
+      {
+       "bin": 9,
+       "n": 5,
+       "mean_pred": 0.9268,
+       "observed": 0.4
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "colour": "white",
+   "n": 4898,
+   "n_groups": 3961,
+   "n_dev": 3920,
+   "n_holdout": 978,
+   "good_rate_holdout": 0.1902,
+   "runs": [
+    {
+     "features": "all_11_chemistry",
+     "task": "quality",
+     "model": "baseline",
+     "cv5_dev": {
+      "mae": 0.6446,
+      "spearman": 0.0,
+      "exact_after_rounding": 0.4393
+     },
+     "holdout": {
+      "mae": {
+       "value": 0.5736,
+       "ci95": [
+        0.5378,
+        0.6094
+       ]
+      },
+      "spearman": {
+       "value": 0.0,
+       "ci95": [
+        0.0,
+        0.0
+       ]
+      },
+      "exact_after_rounding": {
+       "value": 0.4867,
+       "ci95": [
+        0.4591,
+        0.5154
+       ]
+      }
+     }
+    },
+    {
+     "features": "all_11_chemistry",
+     "task": "quality",
+     "model": "linear",
+     "cv5_dev": {
+      "mae": 0.5938,
+      "spearman": 0.5438,
+      "exact_after_rounding": 0.5115
+     },
+     "holdout": {
+      "mae": {
+       "value": 0.5609,
+       "ci95": [
+        0.5356,
+        0.5891
+       ]
+      },
+      "spearman": {
+       "value": 0.5327,
+       "ci95": [
+        0.4903,
+        0.5739
+       ]
+      },
+      "exact_after_rounding": {
+       "value": 0.5174,
+       "ci95": [
+        0.4857,
+        0.547
+       ]
+      }
+     }
+    },
+    {
+     "features": "all_11_chemistry",
+     "task": "quality",
+     "model": "gbm",
+     "cv5_dev": {
+      "mae": 0.563,
+      "spearman": 0.6104,
+      "exact_after_rounding": 0.5383
+     },
+     "holdout": {
+      "mae": {
+       "value": 0.5261,
+       "ci95": [
+        0.4997,
+        0.554
+       ]
+      },
+      "spearman": {
+       "value": 0.5881,
+       "ci95": [
+        0.5456,
+        0.6304
+       ]
+      },
+      "exact_after_rounding": {
+       "value": 0.5746,
+       "ci95": [
+        0.5429,
+        0.6043
+       ]
+      }
+     }
+    },
+    {
+     "features": "all_11_chemistry",
+     "task": "good>=7",
+     "model": "baseline",
+     "cv5_dev": {
+      "brier": 0.1733,
+      "ece": 0.0,
+      "roc_auc": 0.4859,
+      "precision_at_k": 0.2117
+     },
+     "holdout": {
+      "brier": {
+       "value": 0.1551,
+       "ci95": [
+        0.1432,
+        0.1693
+       ]
+      },
+      "ece": {
+       "value": 0.0328,
+       "ci95": [
+        0.0072,
+        0.0542
+       ]
+      },
+      "roc_auc": {
+       "value": 0.5,
+       "ci95": [
+        0.5,
+        0.5
+       ]
+      },
+      "precision_at_k": {
+       "value": 0.2366,
+       "ci95": [
+        0.1333,
+        0.245
+       ]
+      }
+     }
+    },
+    {
+     "features": "all_11_chemistry",
+     "task": "good>=7",
+     "model": "linear",
+     "cv5_dev": {
+      "brier": 0.1405,
+      "ece": 0.0166,
+      "roc_auc": 0.7842,
+      "precision_at_k": 0.5137
+     },
+     "holdout": {
+      "brier": {
+       "value": 0.1245,
+       "ci95": [
+        0.1141,
+        0.1361
+       ]
+      },
+      "ece": {
+       "value": 0.0464,
+       "ci95": [
+        0.0343,
+        0.0709
+       ]
+      },
+      "roc_auc": {
+       "value": 0.8087,
+       "ci95": [
+        0.7755,
+        0.8411
+       ]
+      },
+      "precision_at_k": {
+       "value": 0.457,
+       "ci95": [
+        0.3895,
+        0.5316
+       ]
+      }
+     },
+     "reliability_holdout": [
+      {
+       "bin": 0,
+       "n": 336,
+       "mean_pred": 0.0542,
+       "observed": 0.0357
+      },
+      {
+       "bin": 1,
+       "n": 202,
+       "mean_pred": 0.1454,
+       "observed": 0.0792
+      },
+      {
+       "bin": 2,
+       "n": 142,
+       "mean_pred": 0.2507,
+       "observed": 0.2183
+      },
+      {
+       "bin": 3,
+       "n": 124,
+       "mean_pred": 0.3434,
+       "observed": 0.379
+      },
+      {
+       "bin": 4,
+       "n": 71,
+       "mean_pred": 0.4534,
+       "observed": 0.3662
+      },
+      {
+       "bin": 5,
+       "n": 56,
+       "mean_pred": 0.5409,
+       "observed": 0.3929
+      },
+      {
+       "bin": 6,
+       "n": 36,
+       "mean_pred": 0.6509,
+       "observed": 0.6667
+      },
+      {
+       "bin": 7,
+       "n": 6,
+       "mean_pred": 0.7285,
+       "observed": 0.8333
+      },
+      {
+       "bin": 8,
+       "n": 5,
+       "mean_pred": 0.8256,
+       "observed": 0.6
+      }
+     ]
+    },
+    {
+     "features": "all_11_chemistry",
+     "task": "good>=7",
+     "model": "gbm",
+     "cv5_dev": {
+      "brier": 0.1349,
+      "ece": 0.0613,
+      "roc_auc": 0.8307,
+      "precision_at_k": 0.5538
+     },
+     "holdout": {
+      "brier": {
+       "value": 0.116,
+       "ci95": [
+        0.103,
+        0.1298
+       ]
+      },
+      "ece": {
+       "value": 0.0429,
+       "ci95": [
+        0.0347,
+        0.0686
+       ]
+      },
+      "roc_auc": {
+       "value": 0.8475,
+       "ci95": [
+        0.8203,
+        0.8736
+       ]
+      },
+      "precision_at_k": {
+       "value": 0.5645,
+       "ci95": [
+        0.5028,
+        0.6237
+       ]
+      }
+     },
+     "reliability_holdout": [
+      {
+       "bin": 0,
+       "n": 549,
+       "mean_pred": 0.0259,
+       "observed": 0.0528
+      },
+      {
+       "bin": 1,
+       "n": 106,
+       "mean_pred": 0.1485,
+       "observed": 0.1698
+      },
+      {
+       "bin": 2,
+       "n": 70,
+       "mean_pred": 0.2423,
+       "observed": 0.1429
+      },
+      {
+       "bin": 3,
+       "n": 55,
+       "mean_pred": 0.3432,
+       "observed": 0.3636
+      },
+      {
+       "bin": 4,
+       "n": 48,
+       "mean_pred": 0.4607,
+       "observed": 0.4167
+      },
+      {
+       "bin": 5,
+       "n": 46,
+       "mean_pred": 0.5564,
+       "observed": 0.5435
+      },
+      {
+       "bin": 6,
+       "n": 43,
+       "mean_pred": 0.6475,
+       "observed": 0.6279
+      },
+      {
+       "bin": 7,
+       "n": 26,
+       "mean_pred": 0.7505,
+       "observed": 0.5385
+      },
+      {
+       "bin": 8,
+       "n": 22,
+       "mean_pred": 0.8451,
+       "observed": 0.6818
+      },
+      {
+       "bin": 9,
+       "n": 13,
+       "mean_pred": 0.9324,
+       "observed": 0.6154
+      }
+     ]
+    },
+    {
+     "features": "flavor_space_4",
+     "task": "quality",
+     "model": "linear",
+     "cv5_dev": {
+      "mae": 0.6315,
+      "spearman": 0.4555,
+      "exact_after_rounding": 0.4827
+     },
+     "holdout": {
+      "mae": {
+       "value": 0.5777,
+       "ci95": [
+        0.5521,
+        0.6061
+       ]
+      },
+      "spearman": {
+       "value": 0.4786,
+       "ci95": [
+        0.432,
+        0.5234
+       ]
+      },
+      "exact_after_rounding": {
+       "value": 0.5072,
+       "ci95": [
+        0.4744,
+        0.5368
+       ]
+      }
+     }
+    },
+    {
+     "features": "flavor_space_4",
+     "task": "quality",
+     "model": "gbm",
+     "cv5_dev": {
+      "mae": 0.6272,
+      "spearman": 0.4739,
+      "exact_after_rounding": 0.4916
+     },
+     "holdout": {
+      "mae": {
+       "value": 0.5909,
+       "ci95": [
+        0.5623,
+        0.6189
+       ]
+      },
+      "spearman": {
+       "value": 0.4796,
+       "ci95": [
+        0.429,
+        0.524
+       ]
+      },
+      "exact_after_rounding": {
+       "value": 0.5072,
+       "ci95": [
+        0.4755,
+        0.5378
+       ]
+      }
+     }
+    },
+    {
+     "features": "flavor_space_4",
+     "task": "good>=7",
+     "model": "linear",
+     "cv5_dev": {
+      "brier": 0.1453,
+      "ece": 0.0173,
+      "roc_auc": 0.751,
+      "precision_at_k": 0.492
+     },
+     "holdout": {
+      "brier": {
+       "value": 0.1272,
+       "ci95": [
+        0.1167,
+        0.1396
+       ]
+      },
+      "ece": {
+       "value": 0.0369,
+       "ci95": [
+        0.0333,
+        0.0654
+       ]
+      },
+      "roc_auc": {
+       "value": 0.7935,
+       "ci95": [
+        0.7563,
+        0.8276
+       ]
+      },
+      "precision_at_k": {
+       "value": 0.4839,
+       "ci95": [
+        0.4134,
+        0.5348
+       ]
+      }
+     },
+     "reliability_holdout": [
+      {
+       "bin": 0,
+       "n": 285,
+       "mean_pred": 0.0746,
+       "observed": 0.0456
+      },
+      {
+       "bin": 1,
+       "n": 252,
+       "mean_pred": 0.145,
+       "observed": 0.0714
+      },
+      {
+       "bin": 2,
+       "n": 194,
+       "mean_pred": 0.2459,
+       "observed": 0.2423
+      },
+      {
+       "bin": 3,
+       "n": 98,
+       "mean_pred": 0.3481,
+       "observed": 0.3265
+      },
+      {
+       "bin": 4,
+       "n": 48,
+       "mean_pred": 0.4518,
+       "observed": 0.4167
+      },
+      {
+       "bin": 5,
+       "n": 68,
+       "mean_pred": 0.5522,
+       "observed": 0.5588
+      },
+      {
+       "bin": 6,
+       "n": 24,
+       "mean_pred": 0.6419,
+       "observed": 0.5
+      },
+      {
+       "bin": 7,
+       "n": 8,
+       "mean_pred": 0.7291,
+       "observed": 0.75
+      },
+      {
+       "bin": 8,
+       "n": 1,
+       "mean_pred": 0.8046,
+       "observed": 0.0
+      }
+     ]
+    },
+    {
+     "features": "flavor_space_4",
+     "task": "good>=7",
+     "model": "gbm",
+     "cv5_dev": {
+      "brier": 0.1457,
+      "ece": 0.0581,
+      "roc_auc": 0.7895,
+      "precision_at_k": 0.5011
+     },
+     "holdout": {
+      "brier": {
+       "value": 0.1312,
+       "ci95": [
+        0.1179,
+        0.1457
+       ]
+      },
+      "ece": {
+       "value": 0.0524,
+       "ci95": [
+        0.0371,
+        0.0771
+       ]
+      },
+      "roc_auc": {
+       "value": 0.7952,
+       "ci95": [
+        0.7577,
+        0.829
+       ]
+      },
+      "precision_at_k": {
+       "value": 0.4946,
+       "ci95": [
+        0.4356,
+        0.5616
+       ]
+      }
+     },
+     "reliability_holdout": [
+      {
+       "bin": 0,
+       "n": 459,
+       "mean_pred": 0.0247,
+       "observed": 0.0458
+      },
+      {
+       "bin": 1,
+       "n": 134,
+       "mean_pred": 0.1415,
+       "observed": 0.1791
+      },
+      {
+       "bin": 2,
+       "n": 106,
+       "mean_pred": 0.2508,
+       "observed": 0.1792
+      },
+      {
+       "bin": 3,
+       "n": 66,
+       "mean_pred": 0.3443,
+       "observed": 0.2879
+      },
+      {
+       "bin": 4,
+       "n": 64,
+       "mean_pred": 0.4382,
+       "observed": 0.3906
+      },
+      {
+       "bin": 5,
+       "n": 51,
+       "mean_pred": 0.5433,
+       "observed": 0.4902
+      },
+      {
+       "bin": 6,
+       "n": 39,
+       "mean_pred": 0.6461,
+       "observed": 0.5641
+      },
+      {
+       "bin": 7,
+       "n": 30,
+       "mean_pred": 0.7446,
+       "observed": 0.5333
+      },
+      {
+       "bin": 8,
+       "n": 22,
+       "mean_pred": 0.8432,
+       "observed": 0.5909
+      },
+      {
+       "bin": 9,
+       "n": 7,
+       "mean_pred": 0.9185,
+       "observed": 0.2857
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "transfer": [
+  {
+   "train": "red",
+   "test": "white holdout",
+   "model": "linear",
+   "holdout": {
+    "mae": {
+     "value": 0.5823,
+     "ci95": [
+      0.5547,
+      0.6123
+     ]
+    },
+    "spearman": {
+     "value": 0.475,
+     "ci95": [
+      0.428,
+      0.5186
+     ]
+    },
+    "exact_after_rounding": {
+     "value": 0.5153,
+     "ci95": [
+      0.4836,
+      0.545
+     ]
+    }
+   }
+  },
+  {
+   "train": "red",
+   "test": "white holdout",
+   "model": "gbm",
+   "holdout": {
+    "mae": {
+     "value": 0.6443,
+     "ci95": [
+      0.6134,
+      0.6767
+     ]
+    },
+    "spearman": {
+     "value": 0.3805,
+     "ci95": [
+      0.3295,
+      0.4307
+     ]
+    },
+    "exact_after_rounding": {
+     "value": 0.456,
+     "ci95": [
+      0.4264,
+      0.4857
+     ]
+    }
+   }
+  },
+  {
+   "train": "white",
+   "test": "red holdout",
+   "model": "linear",
+   "holdout": {
+    "mae": {
+     "value": 0.7827,
+     "ci95": [
+      0.7279,
+      0.8393
+     ]
+    },
+    "spearman": {
+     "value": 0.5827,
+     "ci95": [
+      0.5076,
+      0.6562
+     ]
+    },
+    "exact_after_rounding": {
+     "value": 0.3811,
+     "ci95": [
+      0.3292,
+      0.4299
+     ]
+    }
+   }
+  },
+  {
+   "train": "white",
+   "test": "red holdout",
+   "model": "gbm",
+   "holdout": {
+    "mae": {
+     "value": 1.0603,
+     "ci95": [
+      0.9893,
+      1.1295
+     ]
+    },
+    "spearman": {
+     "value": 0.4688,
+     "ci95": [
+      0.3782,
+      0.5509
+     ]
+    },
+    "exact_after_rounding": {
+     "value": 0.2256,
+     "ci95": [
+      0.1768,
+      0.2744
+     ]
+    }
+   }
+  }
+ ]
+}

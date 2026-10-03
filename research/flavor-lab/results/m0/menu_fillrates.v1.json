@@ -1,0 +1,18 @@
+{
+  "entries": 4822,
+  "fill": {
+    "producer": 0.9905,
+    "region": 0.8011,
+    "vintage": 0.6607,
+    "grape_variety": 0.2536,
+    "abv": 0.0044
+  },
+  "joint": {
+    "region=0,grape=0": 0.1985,
+    "region=0,grape=1": 0.0004,
+    "region=1,grape=0": 0.5479,
+    "region=1,grape=1": 0.2532
+  },
+  "menus": 26,
+  "source": "datasets/menu_corpus/extracted (LLM read of 26 printed lists)"
+}

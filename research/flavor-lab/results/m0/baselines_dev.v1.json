@@ -1,0 +1,1193 @@
+{
+  "split": "wfc_producer_v1",
+  "split_sha256": "d381532e03136e68a8b2e7a372985b5442e065fb1d61399f48c01bcff75063f9",
+  "mask": "wfc_cmenu_mask_v1",
+  "mask_sha256": "4b1d00d5b9adbad451cf9df2d603d0e4ced7b7b5fce6f072a5788dadcd5e93b8",
+  "partition": "dev",
+  "seed": 20261002,
+  "note": "Out-of-fold within dev (GroupKFold 5 by producer). 'best' is selected on the same out-of-fold predictions, so it is optimistic for the baseline, which is the conservative direction for P8.",
+  "fields": {
+    "f2": {
+      "C-full": {
+        "field": "f2",
+        "n_dev": 90,
+        "classes": {
+          "brut_or_drier": 68,
+          "sweeter": 22
+        },
+        "variants": [
+          {
+            "rung": "L0",
+            "rule": "argmax",
+            "alpha": null,
+            "balanced_accuracy": 0.5,
+            "ci95": [
+              0.5,
+              0.5
+            ]
+          },
+          {
+            "rung": "L0t",
+            "rule": "argmax",
+            "alpha": null,
+            "balanced_accuracy": 0.5,
+            "ci95": [
+              0.5,
+              0.5
+            ]
+          },
+          {
+            "rung": "L0t",
+            "rule": "balanced",
+            "alpha": null,
+            "balanced_accuracy": 0.5,
+            "ci95": [
+              0.5,
+              0.5
+            ]
+          },
+          {
+            "rung": "L1",
+            "rule": "argmax",
+            "alpha": 1,
+            "balanced_accuracy": 0.516,
+            "ci95": [
+              0.465,
+              0.573
+            ]
+          },
+          {
+            "rung": "L1",
+            "rule": "argmax",
+            "alpha": 3,
+            "balanced_accuracy": 0.485,
+            "ci95": [
+              0.463,
+              0.5
+            ]
+          },
+          {
+            "rung": "L1",
+            "rule": "argmax",
+            "alpha": 10,
+            "balanced_accuracy": 0.5,
+            "ci95": [
+              0.5,
+              0.5
+            ]
+          },
+          {
+            "rung": "L1",
+            "rule": "argmax",
+            "alpha": 30,
+            "balanced_accuracy": 0.5,
+            "ci95": [
+              0.5,
+              0.5
+            ]
+          },
+          {
+            "rung": "L1",
+            "rule": "balanced",
+            "alpha": 1,
+            "balanced_accuracy": 0.551,
+            "ci95": [
+              0.44,
+              0.66
+            ]
+          },
+          {
+            "rung": "L1",
+            "rule": "balanced",
+            "alpha": 3,
+            "balanced_accuracy": 0.551,
+            "ci95": [
+              0.44,
+              0.66
+            ]
+          },
+          {
+            "rung": "L1",
+            "rule": "balanced",
+            "alpha": 10,
+            "balanced_accuracy": 0.551,
+            "ci95": [
+              0.44,
+              0.66
+            ]
+          },
+          {
+            "rung": "L1",
+            "rule": "balanced",
+            "alpha": 30,
+            "balanced_accuracy": 0.566,
+            "ci95": [
+              0.458,
+              0.674
+            ]
+          }
+        ],
+        "best": {
+          "rung": "L1",
+          "rule": "balanced",
+          "alpha": 30,
+          "balanced_accuracy": 0.566,
+          "ci95": [
+            0.458,
+            0.674
+          ]
+        }
+      },
+      "C-menu": {
+        "field": "f2",
+        "n_dev": 90,
+        "classes": {
+          "brut_or_drier": 68,
+          "sweeter": 22
+        },
+        "variants": [
+          {
+            "rung": "L0",
+            "rule": "argmax",
+            "alpha": null,
+            "balanced_accuracy": 0.5,
+            "ci95": [
+              0.5,
+              0.5
+            ]
+          },
+          {
+            "rung": "L0t",
+            "rule": "argmax",
+            "alpha": null,
+            "balanced_accuracy": 0.5,
+            "ci95": [
+              0.5,
+              0.5
+            ]
+          },
+          {
+            "rung": "L0t",
+            "rule": "balanced",
+            "alpha": null,
+            "balanced_accuracy": 0.5,
+            "ci95": [
+              0.5,
+              0.5
+            ]
+          },
+          {
+            "rung": "L1",
+            "rule": "argmax",
+            "alpha": 1,
+            "balanced_accuracy": 0.5,
+            "ci95": [
+              0.5,
+              0.5
+            ]
+          },
+          {
+            "rung": "L1",
+            "rule": "argmax",
+            "alpha": 3,
+            "balanced_accuracy": 0.5,
+            "ci95": [
+              0.5,
+              0.5
+            ]
+          },
+          {
+            "rung": "L1",
+            "rule": "argmax",
+            "alpha": 10,
+            "balanced_accuracy": 0.5,
+            "ci95": [
+              0.5,
+              0.5
+            ]
+          },
+          {
+            "rung": "L1",
+            "rule": "argmax",
+            "alpha": 30,
+            "balanced_accuracy": 0.5,
+            "ci95": [
+              0.5,
+              0.5
+            ]
+          },
+          {
+            "rung": "L1",
+            "rule": "balanced",
+            "alpha": 1,
+            "balanced_accuracy": 0.536,
+            "ci95": [
+              0.474,
+              0.589
+            ]
+          },
+          {
+            "rung": "L1",
+            "rule": "balanced",
+            "alpha": 3,
+            "balanced_accuracy": 0.536,
+            "ci95": [
+              0.474,
+              0.589
+            ]
+          },
+          {
+            "rung": "L1",
+            "rule": "balanced",
+            "alpha": 10,
+            "balanced_accuracy": 0.536,
+            "ci95": [
+              0.474,
+              0.589
+            ]
+          },
+          {
+            "rung": "L1",
+            "rule": "balanced",
+            "alpha": 30,
+            "balanced_accuracy": 0.551,
+            "ci95": [
+              0.519,
+              0.592
+            ]
+          }
+        ],
+        "best": {
+          "rung": "L1",
+          "rule": "balanced",
+          "alpha": 30,
+          "balanced_accuracy": 0.551,
+          "ci95": [
+            0.519,
+            0.592
+          ]
+        }
+      },
+      "C-title": {
+        "field": "f2",
+        "n_dev": 90,
+        "classes": {
+          "brut_or_drier": 68,
+          "sweeter": 22
+        },
+        "variants": [
+          {
+            "rung": "L0",
+            "rule": "argmax",
+            "alpha": null,
+            "balanced_accuracy": 0.5,
+            "ci95": [
+              0.5,
+              0.5
+            ]
+          },
+          {
+            "rung": "L0t",
+            "rule": "argmax",
+            "alpha": null,
+            "balanced_accuracy": 0.5,
+            "ci95": [
+              0.5,
+              0.5
+            ]
+          },
+          {
+            "rung": "L0t",
+            "rule": "balanced",
+            "alpha": null,
+            "balanced_accuracy": 0.5,
+            "ci95": [
+              0.5,
+              0.5
+            ]
+          },
+          {
+            "rung": "L1",
+            "rule": "argmax",
+            "alpha": 1,
+            "balanced_accuracy": 0.5,
+            "ci95": [
+              0.5,
+              0.5
+            ]
+          },
+          {
+            "rung": "L1",
+            "rule": "argmax",
+            "alpha": 3,
+            "balanced_accuracy": 0.5,
+            "ci95": [
+              0.5,
+              0.5
+            ]
+          },
+          {
+            "rung": "L1",
+            "rule": "argmax",
+            "alpha": 10,
+            "balanced_accuracy": 0.5,
+            "ci95": [
+              0.5,
+              0.5
+            ]
+          },
+          {
+            "rung": "L1",
+            "rule": "argmax",
+            "alpha": 30,
+            "balanced_accuracy": 0.5,
+            "ci95": [
+              0.5,
+              0.5
+            ]
+          },
+          {
+            "rung": "L1",
+            "rule": "balanced",
+            "alpha": 1,
+            "balanced_accuracy": 0.5,
+            "ci95": [
+              0.5,
+              0.5
+            ]
+          },
+          {
+            "rung": "L1",
+            "rule": "balanced",
+            "alpha": 3,
+            "balanced_accuracy": 0.5,
+            "ci95": [
+              0.5,
+              0.5
+            ]
+          },
+          {
+            "rung": "L1",
+            "rule": "balanced",
+            "alpha": 10,
+            "balanced_accuracy": 0.5,
+            "ci95": [
+              0.5,
+              0.5
+            ]
+          },
+          {
+            "rung": "L1",
+            "rule": "balanced",
+            "alpha": 30,
+            "balanced_accuracy": 0.5,
+            "ci95": [
+              0.5,
+              0.5
+            ]
+          }
+        ],
+        "best": {
+          "rung": "L0",
+          "rule": "argmax",
+          "alpha": null,
+          "balanced_accuracy": 0.5,
+          "ci95": [
+            0.5,
+            0.5
+          ]
+        }
+      }
+    },
+    "f3": {
+      "C-full": {
+        "field": "f3",
+        "n_dev": 208,
+        "classes": {
+          "acidic": 133,
+          "low/medium": 60,
+          "very acidic": 15
+        },
+        "variants": [
+          {
+            "rung": "L0",
+            "rule": "argmax",
+            "alpha": null,
+            "balanced_accuracy": 0.333,
+            "ci95": [
+              0.333,
+              0.333
+            ]
+          },
+          {
+            "rung": "L0t",
+            "rule": "argmax",
+            "alpha": null,
+            "balanced_accuracy": 0.344,
+            "ci95": [
+              0.318,
+              0.375
+            ]
+          },
+          {
+            "rung": "L0t",
+            "rule": "balanced",
+            "alpha": null,
+            "balanced_accuracy": 0.305,
+            "ci95": [
+              0.218,
+              0.411
+            ]
+          },
+          {
+            "rung": "L1",
+            "rule": "argmax",
+            "alpha": 1,
+            "balanced_accuracy": 0.398,
+            "ci95": [
+              0.354,
+              0.446
+            ]
+          },
+          {
+            "rung": "L1",
+            "rule": "argmax",
+            "alpha": 3,
+            "balanced_accuracy": 0.401,
+            "ci95": [
+              0.357,
+              0.448
+            ]
+          },
+          {
+            "rung": "L1",
+            "rule": "argmax",
+            "alpha": 10,
+            "balanced_accuracy": 0.342,
+            "ci95": [
+              0.314,
+              0.375
+            ]
+          },
+          {
+            "rung": "L1",
+            "rule": "argmax",
+            "alpha": 30,
+            "balanced_accuracy": 0.348,
+            "ci95": [
+              0.318,
+              0.382
+            ]
+          },
+          {
+            "rung": "L1",
+            "rule": "balanced",
+            "alpha": 1,
+            "balanced_accuracy": 0.404,
+            "ci95": [
+              0.316,
+              0.499
+            ]
+          },
+          {
+            "rung": "L1",
+            "rule": "balanced",
+            "alpha": 3,
+            "balanced_accuracy": 0.429,
+            "ci95": [
+              0.341,
+              0.523
+            ]
+          },
+          {
+            "rung": "L1",
+            "rule": "balanced",
+            "alpha": 10,
+            "balanced_accuracy": 0.408,
+            "ci95": [
+              0.32,
+              0.506
+            ]
+          },
+          {
+            "rung": "L1",
+            "rule": "balanced",
+            "alpha": 30,
+            "balanced_accuracy": 0.37,
+            "ci95": [
+              0.28,
+              0.466
+            ]
+          }
+        ],
+        "best": {
+          "rung": "L1",
+          "rule": "balanced",
+          "alpha": 3,
+          "balanced_accuracy": 0.429,
+          "ci95": [
+            0.341,
+            0.523
+          ]
+        }
+      },
+      "C-menu": {
+        "field": "f3",
+        "n_dev": 208,
+        "classes": {
+          "acidic": 133,
+          "low/medium": 60,
+          "very acidic": 15
+        },
+        "variants": [
+          {
+            "rung": "L0",
+            "rule": "argmax",
+            "alpha": null,
+            "balanced_accuracy": 0.333,
+            "ci95": [
+              0.333,
+              0.333
+            ]
+          },
+          {
+            "rung": "L0t",
+            "rule": "argmax",
+            "alpha": null,
+            "balanced_accuracy": 0.344,
+            "ci95": [
+              0.318,
+              0.375
+            ]
+          },
+          {
+            "rung": "L0t",
+            "rule": "balanced",
+            "alpha": null,
+            "balanced_accuracy": 0.305,
+            "ci95": [
+              0.218,
+              0.411
+            ]
+          },
+          {
+            "rung": "L1",
+            "rule": "argmax",
+            "alpha": 1,
+            "balanced_accuracy": 0.342,
+            "ci95": [
+              0.314,
+              0.372
+            ]
+          },
+          {
+            "rung": "L1",
+            "rule": "argmax",
+            "alpha": 3,
+            "balanced_accuracy": 0.342,
+            "ci95": [
+              0.314,
+              0.372
+            ]
+          },
+          {
+            "rung": "L1",
+            "rule": "argmax",
+            "alpha": 10,
+            "balanced_accuracy": 0.342,
+            "ci95": [
+              0.314,
+              0.372
+            ]
+          },
+          {
+            "rung": "L1",
+            "rule": "argmax",
+            "alpha": 30,
+            "balanced_accuracy": 0.342,
+            "ci95": [
+              0.315,
+              0.373
+            ]
+          },
+          {
+            "rung": "L1",
+            "rule": "balanced",
+            "alpha": 1,
+            "balanced_accuracy": 0.31,
+            "ci95": [
+              0.223,
+              0.421
+            ]
+          },
+          {
+            "rung": "L1",
+            "rule": "balanced",
+            "alpha": 3,
+            "balanced_accuracy": 0.318,
+            "ci95": [
+              0.231,
+              0.426
+            ]
+          },
+          {
+            "rung": "L1",
+            "rule": "balanced",
+            "alpha": 10,
+            "balanced_accuracy": 0.316,
+            "ci95": [
+              0.228,
+              0.423
+            ]
+          },
+          {
+            "rung": "L1",
+            "rule": "balanced",
+            "alpha": 30,
+            "balanced_accuracy": 0.303,
+            "ci95": [
+              0.215,
+              0.409
+            ]
+          }
+        ],
+        "best": {
+          "rung": "L0t",
+          "rule": "argmax",
+          "alpha": null,
+          "balanced_accuracy": 0.344,
+          "ci95": [
+            0.318,
+            0.375
+          ]
+        }
+      },
+      "C-title": {
+        "field": "f3",
+        "n_dev": 208,
+        "classes": {
+          "acidic": 133,
+          "low/medium": 60,
+          "very acidic": 15
+        },
+        "variants": [
+          {
+            "rung": "L0",
+            "rule": "argmax",
+            "alpha": null,
+            "balanced_accuracy": 0.333,
+            "ci95": [
+              0.333,
+              0.333
+            ]
+          },
+          {
+            "rung": "L0t",
+            "rule": "argmax",
+            "alpha": null,
+            "balanced_accuracy": 0.344,
+            "ci95": [
+              0.318,
+              0.375
+            ]
+          },
+          {
+            "rung": "L0t",
+            "rule": "balanced",
+            "alpha": null,
+            "balanced_accuracy": 0.305,
+            "ci95": [
+              0.218,
+              0.411
+            ]
+          },
+          {
+            "rung": "L1",
+            "rule": "argmax",
+            "alpha": 1,
+            "balanced_accuracy": 0.344,
+            "ci95": [
+              0.318,
+              0.375
+            ]
+          },
+          {
+            "rung": "L1",
+            "rule": "argmax",
+            "alpha": 3,
+            "balanced_accuracy": 0.344,
+            "ci95": [
+              0.318,
+              0.375
+            ]
+          },
+          {
+            "rung": "L1",
+            "rule": "argmax",
+            "alpha": 10,
+            "balanced_accuracy": 0.344,
+            "ci95": [
+              0.318,
+              0.375
+            ]
+          },
+          {
+            "rung": "L1",
+            "rule": "argmax",
+            "alpha": 30,
+            "balanced_accuracy": 0.344,
+            "ci95": [
+              0.318,
+              0.375
+            ]
+          },
+          {
+            "rung": "L1",
+            "rule": "balanced",
+            "alpha": 1,
+            "balanced_accuracy": 0.305,
+            "ci95": [
+              0.218,
+              0.411
+            ]
+          },
+          {
+            "rung": "L1",
+            "rule": "balanced",
+            "alpha": 3,
+            "balanced_accuracy": 0.305,
+            "ci95": [
+              0.218,
+              0.411
+            ]
+          },
+          {
+            "rung": "L1",
+            "rule": "balanced",
+            "alpha": 10,
+            "balanced_accuracy": 0.305,
+            "ci95": [
+              0.218,
+              0.411
+            ]
+          },
+          {
+            "rung": "L1",
+            "rule": "balanced",
+            "alpha": 30,
+            "balanced_accuracy": 0.305,
+            "ci95": [
+              0.218,
+              0.411
+            ]
+          }
+        ],
+        "best": {
+          "rung": "L0t",
+          "rule": "argmax",
+          "alpha": null,
+          "balanced_accuracy": 0.344,
+          "ci95": [
+            0.318,
+            0.375
+          ]
+        }
+      }
+    },
+    "f4": {
+      "C-full": {
+        "field": "f4",
+        "n_dev": 116,
+        "classes": {
+          "medium": 38,
+          "full": 58,
+          "light": 20
+        },
+        "variants": [
+          {
+            "rung": "L0",
+            "rule": "argmax",
+            "alpha": null,
+            "balanced_accuracy": 0.333,
+            "ci95": [
+              0.333,
+              0.333
+            ]
+          },
+          {
+            "rung": "L0t",
+            "rule": "argmax",
+            "alpha": null,
+            "balanced_accuracy": 0.588,
+            "ci95": [
+              0.524,
+              0.639
+            ]
+          },
+          {
+            "rung": "L0t",
+            "rule": "balanced",
+            "alpha": null,
+            "balanced_accuracy": 0.581,
+            "ci95": [
+              0.502,
+              0.663
+            ]
+          },
+          {
+            "rung": "L1",
+            "rule": "argmax",
+            "alpha": 1,
+            "balanced_accuracy": 0.546,
+            "ci95": [
+              0.467,
+              0.613
+            ]
+          },
+          {
+            "rung": "L1",
+            "rule": "argmax",
+            "alpha": 3,
+            "balanced_accuracy": 0.546,
+            "ci95": [
+              0.467,
+              0.613
+            ]
+          },
+          {
+            "rung": "L1",
+            "rule": "argmax",
+            "alpha": 10,
+            "balanced_accuracy": 0.56,
+            "ci95": [
+              0.49,
+              0.621
+            ]
+          },
+          {
+            "rung": "L1",
+            "rule": "argmax",
+            "alpha": 30,
+            "balanced_accuracy": 0.571,
+            "ci95": [
+              0.505,
+              0.629
+            ]
+          },
+          {
+            "rung": "L1",
+            "rule": "balanced",
+            "alpha": 1,
+            "balanced_accuracy": 0.581,
+            "ci95": [
+              0.495,
+              0.662
+            ]
+          },
+          {
+            "rung": "L1",
+            "rule": "balanced",
+            "alpha": 3,
+            "balanced_accuracy": 0.592,
+            "ci95": [
+              0.509,
+              0.669
+            ]
+          },
+          {
+            "rung": "L1",
+            "rule": "balanced",
+            "alpha": 10,
+            "balanced_accuracy": 0.592,
+            "ci95": [
+              0.509,
+              0.669
+            ]
+          },
+          {
+            "rung": "L1",
+            "rule": "balanced",
+            "alpha": 30,
+            "balanced_accuracy": 0.583,
+            "ci95": [
+              0.506,
+              0.657
+            ]
+          }
+        ],
+        "best": {
+          "rung": "L1",
+          "rule": "balanced",
+          "alpha": 3,
+          "balanced_accuracy": 0.592,
+          "ci95": [
+            0.509,
+            0.669
+          ]
+        }
+      },
+      "C-menu": {
+        "field": "f4",
+        "n_dev": 116,
+        "classes": {
+          "medium": 38,
+          "full": 58,
+          "light": 20
+        },
+        "variants": [
+          {
+            "rung": "L0",
+            "rule": "argmax",
+            "alpha": null,
+            "balanced_accuracy": 0.333,
+            "ci95": [
+              0.333,
+              0.333
+            ]
+          },
+          {
+            "rung": "L0t",
+            "rule": "argmax",
+            "alpha": null,
+            "balanced_accuracy": 0.588,
+            "ci95": [
+              0.524,
+              0.639
+            ]
+          },
+          {
+            "rung": "L0t",
+            "rule": "balanced",
+            "alpha": null,
+            "balanced_accuracy": 0.581,
+            "ci95": [
+              0.502,
+              0.663
+            ]
+          },
+          {
+            "rung": "L1",
+            "rule": "argmax",
+            "alpha": 1,
+            "balanced_accuracy": 0.591,
+            "ci95": [
+              0.523,
+              0.648
+            ]
+          },
+          {
+            "rung": "L1",
+            "rule": "argmax",
+            "alpha": 3,
+            "balanced_accuracy": 0.591,
+            "ci95": [
+              0.523,
+              0.648
+            ]
+          },
+          {
+            "rung": "L1",
+            "rule": "argmax",
+            "alpha": 10,
+            "balanced_accuracy": 0.594,
+            "ci95": [
+              0.531,
+              0.644
+            ]
+          },
+          {
+            "rung": "L1",
+            "rule": "argmax",
+            "alpha": 30,
+            "balanced_accuracy": 0.588,
+            "ci95": [
+              0.524,
+              0.639
+            ]
+          },
+          {
+            "rung": "L1",
+            "rule": "balanced",
+            "alpha": 1,
+            "balanced_accuracy": 0.569,
+            "ci95": [
+              0.492,
+              0.644
+            ]
+          },
+          {
+            "rung": "L1",
+            "rule": "balanced",
+            "alpha": 3,
+            "balanced_accuracy": 0.563,
+            "ci95": [
+              0.485,
+              0.635
+            ]
+          },
+          {
+            "rung": "L1",
+            "rule": "balanced",
+            "alpha": 10,
+            "balanced_accuracy": 0.563,
+            "ci95": [
+              0.485,
+              0.635
+            ]
+          },
+          {
+            "rung": "L1",
+            "rule": "balanced",
+            "alpha": 30,
+            "balanced_accuracy": 0.563,
+            "ci95": [
+              0.485,
+              0.635
+            ]
+          }
+        ],
+        "best": {
+          "rung": "L1",
+          "rule": "argmax",
+          "alpha": 10,
+          "balanced_accuracy": 0.594,
+          "ci95": [
+            0.531,
+            0.644
+          ]
+        }
+      },
+      "C-title": {
+        "field": "f4",
+        "n_dev": 116,
+        "classes": {
+          "medium": 38,
+          "full": 58,
+          "light": 20
+        },
+        "variants": [
+          {
+            "rung": "L0",
+            "rule": "argmax",
+            "alpha": null,
+            "balanced_accuracy": 0.333,
+            "ci95": [
+              0.333,
+              0.333
+            ]
+          },
+          {
+            "rung": "L0t",
+            "rule": "argmax",
+            "alpha": null,
+            "balanced_accuracy": 0.588,
+            "ci95": [
+              0.524,
+              0.639
+            ]
+          },
+          {
+            "rung": "L0t",
+            "rule": "balanced",
+            "alpha": null,
+            "balanced_accuracy": 0.581,
+            "ci95": [
+              0.502,
+              0.663
+            ]
+          },
+          {
+            "rung": "L1",
+            "rule": "argmax",
+            "alpha": 1,
+            "balanced_accuracy": 0.588,
+            "ci95": [
+              0.524,
+              0.639
+            ]
+          },
+          {
+            "rung": "L1",
+            "rule": "argmax",
+            "alpha": 3,
+            "balanced_accuracy": 0.588,
+            "ci95": [
+              0.524,
+              0.639
+            ]
+          },
+          {
+            "rung": "L1",
+            "rule": "argmax",
+            "alpha": 10,
+            "balanced_accuracy": 0.588,
+            "ci95": [
+              0.524,
+              0.639
+            ]
+          },
+          {
+            "rung": "L1",
+            "rule": "argmax",
+            "alpha": 30,
+            "balanced_accuracy": 0.588,
+            "ci95": [
+              0.524,
+              0.639
+            ]
+          },
+          {
+            "rung": "L1",
+            "rule": "balanced",
+            "alpha": 1,
+            "balanced_accuracy": 0.581,
+            "ci95": [
+              0.502,
+              0.663
+            ]
+          },
+          {
+            "rung": "L1",
+            "rule": "balanced",
+            "alpha": 3,
+            "balanced_accuracy": 0.581,
+            "ci95": [
+              0.502,
+              0.663
+            ]
+          },
+          {
+            "rung": "L1",
+            "rule": "balanced",
+            "alpha": 10,
+            "balanced_accuracy": 0.581,
+            "ci95": [
+              0.502,
+              0.663
+            ]
+          },
+          {
+            "rung": "L1",
+            "rule": "balanced",
+            "alpha": 30,
+            "balanced_accuracy": 0.581,
+            "ci95": [
+              0.502,
+              0.663
+            ]
+          }
+        ],
+        "best": {
+          "rung": "L0t",
+          "rule": "argmax",
+          "alpha": null,
+          "balanced_accuracy": 0.588,
+          "ci95": [
+            0.524,
+            0.639
+          ]
+        }
+      }
+    }
+  }
+}

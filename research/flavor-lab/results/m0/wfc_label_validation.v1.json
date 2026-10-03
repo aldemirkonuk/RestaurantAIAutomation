@@ -1,0 +1,69 @@
+{
+  "split": "wfc_producer_v1",
+  "partition": "dev",
+  "label_version": "1",
+  "f1": {
+    "n_dev_still": 189,
+    "n_with_alko_band": 107,
+    "exact_agreement_4band": 0.776,
+    "agreement_scored_classes": 0.785,
+    "crosstab_eu_vs_alko": {
+      "dry": {
+        "dry": 72,
+        "medium dry": 0,
+        "medium sweet": 0,
+        "sweet": 0
+      },
+      "medium dry": {
+        "dry": 18,
+        "medium dry": 5,
+        "medium sweet": 0,
+        "sweet": 0
+      },
+      "medium sweet": {
+        "dry": 0,
+        "medium dry": 5,
+        "medium sweet": 5,
+        "sweet": 1
+      },
+      "sweet": {
+        "dry": 0,
+        "medium dry": 0,
+        "medium sweet": 0,
+        "sweet": 1
+      }
+    },
+    "disagreements_by_sugar_gl": {
+      "5.0": 7,
+      "6.0": 2,
+      "7.0": 5,
+      "9.0": 3,
+      "10.0": 1,
+      "13.0": 2,
+      "16.0": 1,
+      "19.0": 1,
+      "20.0": 1,
+      "30.0": 1
+    }
+  },
+  "f2": {
+    "n_dev_sparkling": 90,
+    "n_with_alko_band": 90,
+    "agreement_declared_map": 0.833,
+    "crosstab_eu_vs_alko": {
+      "brut_or_drier": {
+        "dry": 68,
+        "medium dry": 0,
+        "medium sweet": 0,
+        "sweet": 0
+      },
+      "sweeter": {
+        "dry": 15,
+        "medium dry": 1,
+        "medium sweet": 4,
+        "sweet": 2
+      }
+    }
+  },
+  "reading": "Agreement measures how Alko's band relates to the EU strict limits on the same stated sugar. It is not a pass mark: the EU band is the label; Alko's band is the check."
+}

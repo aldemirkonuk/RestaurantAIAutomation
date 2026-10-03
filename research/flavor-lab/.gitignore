@@ -1,0 +1,7 @@
+# Raw downloads and processed datasets are rebuilt from commands; their sha256
+# lives in data/REGISTRY.json, which IS committed.
+data/raw/
+data/processed/
+__pycache__/
+.pytest_cache/
+site/build/
