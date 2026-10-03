@@ -50,7 +50,6 @@ import {
   text,
   type Confidence,
   type DecidedBy,
-  type HandlingFacts,
   type Knowledge,
   type RegisterId,
 } from './cellar-format';
@@ -125,10 +124,13 @@ type WireWine = Wine & {
   /**
    * ADR 0160 sec110 Owed #4/#11 — "the wine's own detail". Mirrors the
    * gateway's `mapWine` `structure` block (`wines.service.ts`), flat exactly
-   * as the wire sends it; `toWineStructure` below reshapes the four handling
-   * fields into `WineStructureVM.handling` for the page's own use. Present
-   * only when the row carried at least one of the six source columns — same
-   * undefined-vs-null discipline as `provenance`.
+   * as the wire sends it. Present only when the row carried at least one of
+   * the source columns — same undefined-vs-null discipline as `provenance`.
+   *
+   * Typed but deliberately NOT mapped onto `BottleVM` (ADR 0270): every one of
+   * these cells is the enrichment model's legacy profile, which ADR 0163 Q8
+   * stops showing until P8 redoes it from real sources. Leaving it off the
+   * view-model means no part of this page can render it by accident.
    */
   structure?: {
     body?: string | null;
@@ -169,42 +171,6 @@ export interface CellarRow {
   analyticsReadable: boolean;
 }
 
-/**
- * "The wine's own detail" — ADR 0160 sec110 Owed #4/#11, sketch 121's
- * `.band`. Body/acidity/tannin/sweetness plus typical aromas, and the four
- * serving-handling facts nested under `handling` (`HandlingFacts`,
- * `cellar-format.ts`) because sketch 121 draws them as one whole-or-nothing
- * sentence, never as four independent facts.
- */
-export interface WineStructureVM {
-  body: string | null;
-  acidity: string | null;
-  tannins: string | null;
-  sweetness: string | null;
-  primaryAromas: string[];
-  handling: HandlingFacts;
-}
-
-/** `w.structure` reshaped for the page: `null` only when the wire carried none of the six columns. */
-function toWineStructure(s: WireWine['structure']): WineStructureVM | null {
-  if (!s) return null;
-  return {
-    body: text(s.body),
-    acidity: text(s.acidity),
-    tannins: text(s.tannins),
-    sweetness: text(s.sweetness),
-    primaryAromas: Array.isArray(s.primaryAromas)
-      ? s.primaryAromas.filter((a): a is string => typeof a === 'string' && a.trim() !== '')
-      : [],
-    handling: {
-      servingTempCelsius: num(s.servingTempCelsius),
-      glassType: text(s.glassType),
-      decantingRecommended: typeof s.decantingRecommended === 'boolean' ? s.decantingRecommended : null,
-      agingPotentialYears: num(s.agingPotentialYears),
-    },
-  };
-}
-
 export interface BottleVM {
   id: string;
   name: string;
@@ -220,7 +186,9 @@ export interface BottleVM {
   /** `retail_price_avg` — null on every row today; never substituted. */
   marketPrice: number | null;
   bottleSizeMl: number | null;
-  description: string | null;
+  // No `description`: the gateway fills it from `producer_story`, seed prose
+  // with no named source. A producer story is attributive (stated, sourced or
+  // absent, ADR 0163:884-889), so ADR 0270 keeps it off the view-model.
   tastingNotes: string | null;
   pairingNotes: string | null;
   imageUrl: string | null;
@@ -233,11 +201,10 @@ export interface BottleVM {
    * and a mapper that forgot to say so must not read the same.
    */
   beverageKind: string | null;
-  /** ADR 0160 sec110 Owed #4/#11 — "the wine's own detail". Null when the wire carried none of it. */
-  structure: WineStructureVM | null;
 }
 
-function toBottle(w: WireWine, inv: Map<string, CellarRow>): BottleVM {
+/** One library row as the page holds it. Exported for its test (ADR 0270: the wire's legacy profile and its unsourced producer prose never reach `BottleVM`). */
+export function toBottle(w: WireWine, inv: Map<string, CellarRow>): BottleVM {
   return {
     id: w.id,
     name: text(w.displayName) ?? text(w.name) ?? 'Untitled bottle',
@@ -251,7 +218,6 @@ function toBottle(w: WireWine, inv: Map<string, CellarRow>): BottleVM {
     listPrice: refPrice(w.price),
     marketPrice: num(w.retailPriceAvg),
     bottleSizeMl: num(w.bottleSizeMl),
-    description: text(w.description),
     tastingNotes: text(w.tastingNotes),
     pairingNotes: text(w.pairingNotes),
     imageUrl: text(w.imageUrl),
@@ -259,7 +225,6 @@ function toBottle(w: WireWine, inv: Map<string, CellarRow>): BottleVM {
     observedAt: text(w.provenance?.observedAt),
     cellar: inv.get(w.id) ?? null,
     beverageKind: text(w.beverageKind),
-    structure: toWineStructure(w.structure),
   };
 }
 

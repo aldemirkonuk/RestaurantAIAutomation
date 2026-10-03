@@ -1,13 +1,15 @@
 /**
  * The reading stand — the cellar book held open at one bottle.
  *
- * Everything the library actually knows lives here, including the enrichment
- * the legacy page received on the wire and threw away (`description`,
- * `tastingNotes`, `pairingNotes` — services/api/types.ts:325-327, unmapped in
- * lib/wine-library.ts). Each set of notes carries the gateway's own provenance
- * mark, so a *recalled* fact and a *reasoned* one are never printed as the same
- * kind of sentence: 76% of this library is `inferred` (wines.service.ts:37-44)
- * and the book says so.
+ * Everything the library actually knows lives here — except its legacy taste
+ * profile, which the enrichment model wrote, and its unsourced producer prose
+ * (`description`, filled from `producer_story`); ADR 0270 keeps both off this
+ * page. That includes the enrichment the legacy page received on the wire and
+ * threw away (`tastingNotes`, `pairingNotes` — services/api/types.ts:325-327,
+ * unmapped in lib/wine-library.ts). Each set of notes carries the gateway's own
+ * provenance mark, so a *recalled* fact and a *reasoned* one are never printed
+ * as the same kind of sentence: 76% of this library is `inferred`
+ * (wines.service.ts:37-44) and the book says so.
  *
  * Two actions, both real, and the page is honest about which is available:
  *
@@ -32,22 +34,10 @@ import { useCreateInventoryItem } from '../../../hooks/queries/useInventoryQueri
 import { useRecommendedProviders } from '../../../hooks/queries/useProviderQueries';
 import { queryKeys } from '../../../lib/query-keys';
 import type { Provider } from '../../../services/api/providers';
-import {
-  EM,
-  acidityTicks,
-  bodyTicks,
-  composedTastingSentence,
-  handlingSentence,
-  knowledgeLabel,
-  knowledgeNote,
-  money,
-  tanninTicks,
-  volume,
-  year,
-} from './cellar-format';
+import { EM, knowledgeLabel, knowledgeNote, money, volume, year } from './cellar-format';
 import OrderCeremony from './OrderCeremony';
 import PriceLockNote from './PriceLockNote';
-import { useCellarSettings, type BottleVM, type WineStructureVM } from './useCellarNextData';
+import { useCellarSettings, type BottleVM } from './useCellarNextData';
 
 function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -59,120 +49,49 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 }
 
 function Notes({ bottle }: { bottle: BottleVM }) {
+  // No "The producer" block: `producer_story` is seed prose with no named
+  // source, and a producer story is stated, sourced or absent (ADR 0163:884-889,
+  // ADR 0270).
   const blocks = [
-    { id: 'description', label: 'The producer', body: bottle.description },
     { id: 'tasting', label: 'Tasting', body: bottle.tastingNotes },
     { id: 'pairing', label: 'Pairing', body: bottle.pairingNotes },
   ].filter((b) => b.body);
 
-  // ADR 0160 sec110 Owed #11 — "the wine sentence": composed from the
-  // structured profile when the library holds no free-text note at all.
-  // Only reached when `blocks` is empty, so a real written note is never
-  // displaced by a composed one.
-  const composed =
-    blocks.length === 0 && bottle.structure
-      ? composedTastingSentence(bottle.structure.body, bottle.structure.acidity, bottle.structure.sweetness)
-      : null;
-
-  const aromas = bottle.structure?.primaryAromas ?? [];
-
-  if (blocks.length === 0 && !composed) {
+  // ADR 0270: no composed "wine sentence" and no typical aromas. Both were
+  // drawn from the enrichment model's legacy profile (ADR 0160 sec110 Owed
+  // #11 built the sentence from body, acidity and sweetness), which ADR 0163
+  // Q8 stops showing until P8 redoes it from real sources.
+  if (blocks.length === 0) {
     return (
-      <>
-        <p className="cl-said cl-dim">
-          The library holds no notes for this bottle — nothing has been written down, and nothing has
-          been invented to fill the space.
-        </p>
-        {aromas.length > 0 ? (
-          <p className="cl-said" style={{ marginTop: 8 }} data-testid="bottle-leaf-aromas">
-            <span className="cl-dim">Typical aromas: </span>
-            {aromas.join(' · ')}
-          </p>
-        ) : null}
-      </>
+      <p className="cl-said cl-dim">
+        The library holds no notes for this bottle — nothing has been written down, and nothing has
+        been invented to fill the space.
+      </p>
     );
   }
 
   return (
     <>
       <p style={{ margin: '0 0 8px' }}>
-        <span className="cl-chip" data-seal={bottle.knowledge === 'known' ? 'true' : 'false'}>
+        {/* Unsealed: elsewhere on this page the seal means approved, and
+            `recalled` is the model's own say-so (ADR 0270). */}
+        <span className="cl-chip" data-seal="false">
           {knowledgeLabel(bottle.knowledge)}
         </span>{' '}
         <span className="cl-dim" style={{ fontSize: 11.5 }}>
-          {composed
-            ? 'Composed from this wine’s recorded structure (body, acidity, sweetness) — not a tasting.'
-            : knowledgeNote(bottle.knowledge)}
+          {knowledgeNote(bottle.knowledge)}
         </span>
       </p>
-      {composed ? (
-        <p className="cl-serif" style={{ margin: '0 0 10px', fontSize: 14, lineHeight: 1.55, color: 'var(--ink-2)' }}>
-          {composed}
-        </p>
-      ) : (
-        blocks.map((b) => (
-          <div key={b.id} style={{ marginBottom: 10 }}>
-            <p className="cl-sec" style={{ margin: '0 0 2px' }}>
-              {b.label}
-            </p>
-            <p className="cl-serif" style={{ margin: 0, fontSize: 14, lineHeight: 1.55, color: 'var(--ink-2)' }}>
-              {b.body}
-            </p>
-          </div>
-        ))
-      )}
-      {aromas.length > 0 ? (
-        <p className="cl-said" data-testid="bottle-leaf-aromas">
-          <span className="cl-dim">Typical aromas: </span>
-          {aromas.join(' · ')}
-        </p>
-      ) : null}
-    </>
-  );
-}
-
-/** One row of "the wine's own detail" — a word, and a 5-tick bar when the
- * word is on this page's known scale (`structureTicks`, `cellar-format.ts`).
- * `null` ticks draws the word alone: a real word this house's library uses
- * but that this page cannot rank is stated, never guessed into a position. */
-function StructureFact({ label, word, ticks }: { label: string; word: string | null; ticks: number | null }) {
-  return (
-    <div>
-      <dt>{label}</dt>
-      <dd>
-        {word ?? EM}
-        {word && ticks !== null ? (
-          <span className="cl-ticks" aria-label={`${ticks} of 5`}>
-            {[1, 2, 3, 4, 5].map((i) => (
-              <i key={i} data-on={i <= ticks ? 'true' : 'false'} />
-            ))}
-          </span>
-        ) : null}
-      </dd>
-    </div>
-  );
-}
-
-function WineStructureSection({ structure }: { structure: WineStructureVM | null }) {
-  if (!structure) {
-    return (
-      <p className="cl-said cl-dim" data-testid="wine-structure-none">
-        Not recorded for this bottle — the library holds no body, acidity, tannin or sweetness
-        reading here.
-      </p>
-    );
-  }
-  return (
-    <>
-      <dl className="cl-facts" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))' }}>
-        <StructureFact label="Body" word={structure.body} ticks={bodyTicks(structure.body)} />
-        <StructureFact label="Acidity" word={structure.acidity} ticks={acidityTicks(structure.acidity)} />
-        <StructureFact label="Tannin" word={structure.tannins} ticks={tanninTicks(structure.tannins)} />
-        <Fact label="Sweetness">{structure.sweetness ?? EM}</Fact>
-      </dl>
-      <p className="cl-said" style={{ marginTop: 10 }} data-testid="wine-structure-handling">
-        {handlingSentence(structure.handling) ?? 'How to serve it is not recorded.'}
-      </p>
+      {blocks.map((b) => (
+        <div key={b.id} style={{ marginBottom: 10 }}>
+          <p className="cl-sec" style={{ margin: '0 0 2px' }}>
+            {b.label}
+          </p>
+          <p className="cl-serif" style={{ margin: 0, fontSize: 14, lineHeight: 1.55, color: 'var(--ink-2)' }}>
+            {b.body}
+          </p>
+        </div>
+      ))}
     </>
   );
 }
@@ -308,31 +227,12 @@ export default function BottleLeaf({
           <Notes bottle={bottle} />
         </section>
 
-        {/* ADR 0160 sec110 Owed #4/#11 — the founder's own words: "it came
-            from this area, this vintage, formats, the taste notes ... the
-            machine learning side, the details, the features of those wines
-            ... it's only going to be for wines." Drawn now: he asked for a
-            new drawing before this was built, and got one (sketch 121,
-            `.band`/`.struct`), then answered its questions 2026-09-18 —
-            "show, labelled honestly". Region/vintage/format are already on
-            this leaf above (Style/Vintage/Origin/Format); this section is
-            body, acidity, tannin and sweetness (`wine_structure`, a word and
-            a 5-tick bar where the word is on a known scale) and the serving
-            handling sentence (temperature/glass/decanting/ageing), which
-            sketch 121 draws whole or not at all — see `handlingSentence`,
-            `cellar-format.ts`. `ml_derived_features` is not drawn: it is
-            null on every stocked wine this build could read (0 of 95,
-            `cellar-121/integration-sota-first.sql`), so a section for it
-            would be empty on every bottle in the building today — the
-            founder's own rule for exactly this ("if the value is not shown
-            there ... don't even include them"). A features pipeline, and the
-            foundations document mapping the library to every endpoint and
-            insight type, are a separate, already-scoped piece of work
-            (`docs/wine-ml-foundations`) — see this build's report. */}
-        <section data-testid="wine-structure">
-          <h3 className="cl-sec">The wine's own detail</h3>
-          <WineStructureSection structure={bottle.structure} />
-        </section>
+        {/* "The wine's own detail" (ADR 0160 sec110 Owed #4, sketch 121) is
+            not drawn: ADR 0270. Body, acidity, tannin, sweetness, the typical
+            aromas and the serving line were all the enrichment model's legacy
+            profile, and ADR 0163 Q8 stops showing them until P8 redoes them
+            from real sources. Nothing stands in their place — a dash would
+            read "not recorded", and the value is recorded, only withheld. */}
 
         <section>
           <h3 className="cl-sec">In this house</h3>

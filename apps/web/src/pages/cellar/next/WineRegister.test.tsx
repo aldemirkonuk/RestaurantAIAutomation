@@ -65,7 +65,6 @@ function bottle(over: Partial<BottleVM> = {}): BottleVM {
     listPrice: 62,
     marketPrice: null,
     bottleSizeMl: 750,
-    description: null,
     tastingNotes: null,
     pairingNotes: null,
     imageUrl: null,
@@ -73,7 +72,6 @@ function bottle(over: Partial<BottleVM> = {}): BottleVM {
     observedAt: null,
     cellar: null,
     beverageKind: 'wine',
-    structure: null,
     ...over,
   };
 }

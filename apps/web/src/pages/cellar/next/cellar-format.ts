@@ -99,7 +99,10 @@ export function knowledgeLabel(k: Knowledge | null): string {
 }
 
 export function knowledgeNote(k: Knowledge | null): string {
-  if (k === 'known') return 'These notes are recorded facts about this bottle.';
+  // ADR 0270: `known` is the enrichment model saying it recognises the bottling
+  // (scripts/enrich_wines.py), never a check against a label or a source.
+  if (k === 'known')
+    return 'These notes were recalled for this producer and this wine — not checked against a label or a source, and not a tasting of this bottle.';
   if (k === 'inferred')
     return 'These notes were reasoned from the grape and the region — a typical profile, not a tasting of this bottle.';
   if (k === 'unknown') return 'Enrichment ran and recorded nothing for this bottle.';
@@ -107,6 +110,15 @@ export function knowledgeNote(k: Knowledge | null): string {
 }
 
 /* ── "the wine's own detail" — ADR 0160 sec110 Owed #4/#11, sketch 121 ──── */
+
+/*
+ * Not drawn while ADR 0270 holds. The staff bottle leaf stopped showing the
+ * legacy profile (body, acidity, tannin, sweetness, aromas and the serving
+ * line): every one of those cells was written by the enrichment model, and
+ * ADR 0163 Q8 says to stop showing them and redo them from real sources (P8).
+ * The tick scales and the whole-or-nothing serving sentence below are
+ * sketch 121's drawing, kept for that redo; nothing renders them today.
+ */
 
 /**
  * Production's own vocabulary for each structure word, read low to high
@@ -183,29 +195,6 @@ export function handlingSentence(f: HandlingFacts): string | null {
     f.decantingRecommended ? 'decant' : 'no decanting',
     `ageing potential ${years} ${years === 1 ? 'year' : 'years'}`,
   ].join(' · ');
-}
-
-/**
- * "What the library knows"'s composed fallback sentence — ADR 0160 sec110
- * Owed #11, the founder's own words: *"either compose it from the profile or
- * ... extract ... from the master data set."* Used only when the library
- * holds no free-text note for this bottle (`Notes`, `BottleLeaf.tsx`) but
- * does hold a structured profile — composed from body, acidity and
- * sweetness TOGETHER, never from two of the three: a sentence built from an
- * incomplete profile would read as more certain than the profile actually
- * is. Deliberately plain rather than literary (sketch 121's own mockup
- * sentence, "A full, firm red with fresh acidity and dark fruit," is example
- * prose for the drawing, not a template this function reproduces) — every
- * word in it names a real field, so the sentence is checkable against the
- * row it came from.
- */
-export function composedTastingSentence(
-  body: string | null,
-  acidity: string | null,
-  sweetness: string | null,
-): string | null {
-  if (!body || !acidity || !sweetness) return null;
-  return `A ${body}-bodied wine with ${acidity} acidity and a ${sweetness} character.`;
 }
 
 /* ── the registers ─────────────────────────────────────────────────────── */

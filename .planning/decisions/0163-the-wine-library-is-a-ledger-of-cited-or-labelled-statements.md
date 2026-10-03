@@ -1748,6 +1748,10 @@ blocks.] The 44 copied rows and the 1,443 templated 08-16 profiles are
 **not repaired in place**: all 3,346 legacy profiles retire from display (Q8) and are
 re-derived through P8; nothing is deleted, and nothing a page shows today is lost,
 because `mapWine` sends no profile (`wine-intelligence-foundations.md:187-193`).
+**[corrected 2026-10-03: stale from PR #434 (`92ea9cecc`, 2026-09-22). From then on
+`mapWine` sent a `structure` block, and the staff bottle leaf drew it as "The wine's own
+detail" until [ADR 0270](0270-the-staff-bottle-page-stops-showing-the-legacy-taste-profile.md) took it off. Staff do lose that detail until P8.
+The wire still carries the block.]**
 
 ### 11. Hosts and credits
 
@@ -2845,7 +2849,9 @@ Decision. What is still open, including the new Q13–Q18, is listed at the end 
   trade API or the LWIN integration API (decide after the pilot)?
 - **Q8 Legacy profiles.** **[ANSWERED: *"Stop showing, redo them"* (§7, §10).]** Confirm that the 3,346 legacy profiles retire from display
   and are re-derived for $47–160 (Cost), rather than shown labelled "legacy". Nothing is
-  deleted; nothing shown today is lost.
+  deleted; nothing shown today is lost. **[corrected 2026-10-03: from PR #434 to
+  [ADR 0270](0270-the-staff-bottle-page-stops-showing-the-legacy-taste-profile.md) the staff bottle leaf did show the legacy profile, so staff
+  lose it under Q8 until P8. See the correction in §10.]**
 - **Q9 Two amendments to locked ADRs.** **[ANSWERED: *"Confirm that boundary"*.
   The relay says this amends ADR 0020 and ADR 0130 as proposed (§1, §2). Both take
   effect when this ADR locks. Neither ADR's file is edited here.]** (a) ADR 0020 narrowed for descriptive traits

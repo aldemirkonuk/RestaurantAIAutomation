@@ -14,8 +14,8 @@ import {
   EM,
   acidityTicks,
   bodyTicks,
-  composedTastingSentence,
   handlingSentence,
+  knowledgeNote,
   matchNote,
   quoteSource,
   shortDate,
@@ -173,16 +173,17 @@ describe('handlingSentence', () => {
   });
 });
 
-describe('composedTastingSentence', () => {
-  it('composes from body, acidity and sweetness together', () => {
-    expect(composedTastingSentence('full', 'high', 'dry')).toBe(
-      'A full-bodied wine with high acidity and a dry character.',
+/**
+ * ADR 0270. `known` is the enrichment model saying it recognises the bottling
+ * (scripts/enrich_wines.py), so the note must never call its output a recorded
+ * fact. The old sentence was "These notes are recorded facts about this bottle."
+ */
+describe('knowledgeNote', () => {
+  it('says a recalled note was not checked — never that it is a recorded fact', () => {
+    const note = knowledgeNote('known');
+    expect(note).toBe(
+      'These notes were recalled for this producer and this wine — not checked against a label or a source, and not a tasting of this bottle.',
     );
-  });
-
-  it('is whole or not at all — two of three is not enough to compose a sentence', () => {
-    expect(composedTastingSentence(null, 'high', 'dry')).toBeNull();
-    expect(composedTastingSentence('full', null, 'dry')).toBeNull();
-    expect(composedTastingSentence('full', 'high', null)).toBeNull();
+    expect(note).not.toMatch(/recorded fact/);
   });
 });

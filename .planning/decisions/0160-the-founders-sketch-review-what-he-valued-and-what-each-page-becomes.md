@@ -393,6 +393,12 @@ not the page for now — kept in mind, not built.
       2026-09-18: profiles on about 3,350 library wines; `data_enrichment->>'knowledge'`
       is inferred on 2,773 (a model's typical profile for the grape and region), known
       on 432 (a model's recollection, not checked), and review_status approved on 3.
+      **[superseded in part 2026-10-03 by [ADR 0270](0270-the-staff-bottle-page-stops-showing-the-legacy-taste-profile.md): for the staff bottle
+      leaf the founder ruled that ADR 0163 Q8 binds. The whole legacy profile (body,
+      acidity, tannin, sweetness, aromas, the serving line) is no longer shown, nothing
+      stands in its place. This bullet, the wine sentence below, and the taste half of
+      Owed #4 above are withdrawn until P8 redoes the profile from real sources; the
+      leaf still shows Owed #4's area, vintage and format.]**
     - *Machine-learning features:* his words — *"the master wine library data set has
       already a lot of value and features we could use ... taste notes, vintage,
       country, etc. And if the value is not shown there ... let's just say analytics
