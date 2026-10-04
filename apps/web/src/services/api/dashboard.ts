@@ -265,12 +265,15 @@ export interface CalendarMonthDay {
  *    delivered `procurement_orders` — vendor SPEND, never sales; `bottles_sold`
  *    counts bottles DELIVERED by vendors, for the same reason.
  *  - `net_sales` / `monthly_net_sales` are the register's takings: the sum of
- *    `pos_checks.subtotal` (before tax and surcharge), voided checks left
+ *    `pos_checks.subtotal` (before tax and surcharge where the POS adapter
+ *    sends it so; Square maps net_amounts.total_money), voided checks left
  *    out. Only an owner or manager gets them; for anyone else
  *    `sales_withheld` is true and they are null.
  *  - Every day is the HOUSE's day, in `timezone`. With no zone set,
  *    `zone_unset` is true and every day figure is null — never a UTC guess.
- *  - Null is "not known", never zero. A connected register's quiet day is 0.
+ *  - Null is "not known", never zero. A quiet day between the register's
+ *    first and latest check is 0; a day before the first or after the latest
+ *    (today too, until its first check lands) is null.
  * The optional fields are optional because a gateway older than ADR 0290
  * does not send them. See `apps/api-gateway/src/dashboard/dashboard.service.ts`
  * `getCalendarRevenue`.
