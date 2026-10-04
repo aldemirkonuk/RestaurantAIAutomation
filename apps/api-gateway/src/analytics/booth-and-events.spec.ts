@@ -131,6 +131,44 @@ function serviceChecks(channel?: "table" | null) {
   });
 }
 
+/**
+ * 240 table-service checks a ranking can read. ADR 0272 prints a #1 only for
+ * groups of 30+ checks whose leader is apart from the runner-up and, after
+ * Bonferroni, from the rest, and a server's lead must survive the
+ * table-adjusted fit. Every server works every table equally (eight passes of
+ * the 5 x 6 crossing); Priya's checks run $40 above the others and table 3's
+ * $40 above the other tables, over a deterministic +/-$10 spread. So the
+ * booth-free data names Priya and table 3, and the invariant below compares
+ * two printed rankings, never two empty ones.
+ */
+function rankedServiceChecks() {
+  return Array.from({ length: 240 }, (_, i) => {
+    const server = SERVERS[i % 5];
+    const table = TABLES[Math.floor(i / 5) % 6];
+    const opened = NOW - (1 + (i % 30)) * DAY - (i % 4) * 3600000;
+    const total =
+      150 +
+      (server === "Priya" ? 40 : 0) +
+      (table.id === "t3" ? 40 : 0) +
+      (((i * 37) % 21) - 10);
+    return {
+      id: `r${i}`,
+      table_id: table.id,
+      server_name: server,
+      server_external_id: null,
+      opened_at: iso(opened),
+      closed_at: iso(opened + (60 + (i % 5) * 15) * 60000),
+      covers: 2 + (i % 3),
+      total,
+      tip: Math.round(total * (0.11 + (i % 4) * 0.01) * 100) / 100,
+      items: [
+        { name: `Dish ${i % 6}`, qty: 1, price: 40, is_wine: false },
+        { name: `Wine ${i % 4}`, qty: 1, price: 60, is_wine: i % 3 !== 0 },
+      ],
+    };
+  });
+}
+
 /** Tuzlu's booth and event checks (gen.py:188-194), as the POS now names them. */
 function boothChecks(boothTable: string | null = "tb") {
   const day = (d: string, h: number) =>
@@ -504,15 +542,22 @@ describe("InsightGeneratorService — booth and event checks are not service (AD
   });
 
   it("the server and table rankings are what they are without the booth", async () => {
-    // Kerem's booth takings would put him first; the booth checks on table 1
-    // would put table 1 first.
+    // Counted as service, Kerem's booth takings would lift his mean past
+    // Priya's and the booth checks rung on table 1 would lift table 1 past
+    // table 3, each on two outliers the leader test cannot separate, so
+    // both #1s would change or vanish.
     const withBooth = await insights([
-      ...serviceChecks(),
+      ...rankedServiceChecks(),
       ...boothChecks("t1"),
     ]);
-    const without = await insights(serviceChecks());
-    expect(without.out.some((i) => i.candidateKey === WAITER)).toBe(true);
-    expect(without.out.some((i) => i.candidateKey === TABLE)).toBe(true);
+    const without = await insights(rankedServiceChecks());
+    // The booth-free data must print both #1s (ADR 0272), or the equality
+    // below would hold between two empty lists and pin nothing.
+    const entityOf = (key: string) =>
+      (without.out.find((i) => i.candidateKey === key) as any)?.evidence
+        ?.entity;
+    expect(entityOf(WAITER)).toBe("Priya");
+    expect(entityOf(TABLE)).toBe("Table 3");
     expect(shape(withBooth.out)).toEqual(shape(without.out));
   });
 

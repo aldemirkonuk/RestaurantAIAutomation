@@ -180,8 +180,18 @@ export const BASKET_MIN_LIFT = 1.3;
  *       test corrected over every pair; a tied stockout #1 is withheld and no
  *       longer carries a hard-coded z of 2. A version-3 row may hold any of
  *       those sentences, so it is recomputed, not served.
+ *   5 — lane rec's (ADR 0291, PR #607); its own history line lands with it.
+ *   6 — lane cap's (ADR 0292); its own history line lands with it.
+ *   7 — 2026-10-04 (ADR 0302): a booth or event check (`channel =
+ *       'booth_event'`) leaves the server and table peer rankings, the
+ *       table-adjusted fit, the table correlation and drivers, and hot
+ *       tables; it stays in the basket. A row below 7 may rank a server or a
+ *       table on booth takings, so it is refused and recomputed. Numbered
+ *       after rec (5) and cap (6), both open when this was written. If a
+ *       higher number is on main when any of the three merges, that one
+ *       takes the next free number at merge; no number is ever reused.
  */
-export const INSIGHT_GENERATOR_VERSION = 4;
+export const INSIGHT_GENERATOR_VERSION = 7;
 
 /**
  * InsightGeneratorService — executes the insight candidate space.
