@@ -1,6 +1,7 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { DatabaseService } from "../../database/database.service";
 import * as E from "../engine";
+import { isBoothOrEvent } from "../booth-and-events";
 import {
   INSIGHT_CANDIDATES,
   availableCandidates,
@@ -628,7 +629,7 @@ export class InsightGeneratorService {
         client
           .from("pos_checks")
           .select(
-            "id, source, table_id, server_name, server_external_id, opened_at, closed_at, covers, total, tip, items",
+            "id, source, table_id, server_name, server_external_id, opened_at, closed_at, covers, total, tip, items, channel",
           )
           .eq("restaurant_id", restaurantId)
           // Voided checks are not revenue — see pos_checks.voided.
@@ -1115,6 +1116,9 @@ export class InsightGeneratorService {
         .map((it) => (it?.name ? String(it.name) : null))
         .filter(Boolean) as string[];
       if (itemNames.length >= 2) transactions.push(itemNames);
+      // ADR 0302: a booth or event check stays in sales and the basket, and
+      // leaves every table and server figure below.
+      if (isBoothOrEvent(c)) continue;
 
       if (c.table_id) {
         const t = byTable.get(c.table_id) || {
@@ -1349,7 +1353,9 @@ export class InsightGeneratorService {
 
     // Hot tables — live surge detection on OPEN checks (no closed_at).
     const now = Date.now();
-    const open = checks.filter((c: any) => !c.closed_at && c.opened_at);
+    const open = checks.filter(
+      (c: any) => !c.closed_at && c.opened_at && !isBoothOrEvent(c),
+    );
     for (const c of open) {
       const t: any = c.table_id ? tableById.get(c.table_id) : null;
       const minutes = Math.max(
@@ -1362,7 +1368,11 @@ export class InsightGeneratorService {
       const hist = checks
         .filter(
           (h: any) =>
-            h.table_id === c.table_id && h.closed_at && h.opened_at && h.total,
+            h.table_id === c.table_id &&
+            h.closed_at &&
+            h.opened_at &&
+            h.total &&
+            !isBoothOrEvent(h),
         )
         .map((h: any) => {
           const mins = Math.max(

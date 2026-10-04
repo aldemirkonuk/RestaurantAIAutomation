@@ -529,7 +529,7 @@ export function DataTable({ table }: { table: TableSpec }) {
         </thead>
         <tbody>
           {table.rows.map((r) => (
-            <tr key={r.key}>
+            <tr key={r.key} data-apart={r.apart || undefined}>
               {r.cells.map((cell, i) => (
                 <td
                   key={table.cols[i]?.key ?? i}

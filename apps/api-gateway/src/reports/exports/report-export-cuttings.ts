@@ -564,13 +564,78 @@ function writeLedger(payload: unknown): ExportDoc {
   });
 }
 
+/* ───────────────────────────── booth and event checks, their own row ─── */
+
+/**
+ * ADR 0302 (AW24): a check the POS rang up as a booth or event is its own row,
+ * "Booth & events", in the room and who served it, and still counts in
+ * takings. `rp-registers-house.tsx` boothRowOf / boothNote, word for word.
+ */
+const BOOTH_AND_EVENTS = "Booth & events";
+const BOOTH_BASIS =
+  "Booth and event checks count in takings, and in no server or table figure.";
+const noBooth =
+  "the register returned no figure for the booth and event checks";
+
+interface BoothRow {
+  checks: number;
+  revenue: number | null;
+  avgCheck: number | null;
+  wineAttach: number | null;
+  tip: number | null;
+}
+
+/**
+ * undefined: the gateway predates the row, so its booth checks are inside the
+ * figures and nothing is said about them; null: none in the window.
+ */
+function boothRowOf(s: Record<string, unknown>): BoothRow | null | undefined {
+  if (!("boothAndEvents" in s)) return undefined;
+  const b = s.boothAndEvents == null ? null : obj(s.boothAndEvents);
+  const checks = b ? (num(b.checks) ?? 0) : 0;
+  if (!b || checks <= 0) return null;
+  return {
+    checks,
+    revenue: num(b.revenue),
+    avgCheck: num(b.avgCheck),
+    wineAttach: num(b.wineAttachRate),
+    tip: num(b.tipPct),
+  };
+}
+
+/** The note under a register that carries the row; `placed` when it is drawn. */
+function boothNote(
+  b: BoothRow,
+  whose: "table" | "server",
+  placed: boolean,
+): string {
+  const one = b.checks === 1;
+  const lead = one
+    ? "1 booth or event check"
+    : `${b.checks} booth and event checks`;
+  return placed
+    ? `${lead} ${one ? "has its" : "have their"} own row, "${BOOTH_AND_EVENTS}", at the foot of the table. ${one ? "It counts" : "They count"} in takings but in no ${whose} figure.`
+    : `${lead} in the window ${one ? "counts" : "count"} in takings but in no ${whose} figure.`;
+}
+
+/** "the N other checks": the window's checks less the booth row's. */
+const otherChecks = (
+  s: Record<string, unknown>,
+  b: BoothRow,
+): number | null => {
+  const n = num(s.checksInWindow);
+  return n === null ? null : Math.max(0, n - b.checks);
+};
+
 /* ──────────────────────────────────────────────────────── 8. the room ─── */
 
 function writeSeats(payload: unknown): ExportDoc {
   const s = obj(payload);
   const sinceDays = num(s.sinceDays) ?? 90;
+  const booth = boothRowOf(s);
   const basis = sentences(
     `Non-voided pos_checks attributed to a table over the last ${sinceDays} days.`,
+    booth !== undefined ? BOOTH_BASIS : null,
     str(s.dataStatus) ? `Feed: ${str(s.dataStatus)}.` : null,
   );
   const tables = arr(s.tables).map((t) => ({
@@ -585,26 +650,32 @@ function writeSeats(payload: unknown): ExportDoc {
   if (tables.length === 0)
     return doc({
       say: "No table is mapped for this restaurant yet, so no check can be attributed to a seat. The room has to be drawn before it can be read.",
+      notes: [booth ? boothNote(booth, "table", false) : ""],
       basis,
     });
   const served = tables.filter((t) => t.checks > 0);
   const noCheck = "no check attributed to this table";
   const mapped = `${nounCount(tables.length, "table is", "tables are")} mapped`;
   const empty = emptyWindowLine(s, sinceDays);
-  const n = num(s.checksInWindow);
+  const n = booth ? otherChecks(s, booth) : num(s.checksInWindow);
+  const other = booth ? "other " : "";
   const none =
     n === 1
-      ? `the one check in the last ${sinceDays} days was not`
-      : `not one of the ${nounCount(n ?? 0, "check", "checks")} in the last ${sinceDays} days was`;
+      ? `the one ${other}check in the last ${sinceDays} days was not`
+      : `not one of the ${nounCount(n ?? 0, `${other}check`, `${other}checks`)} in the last ${sinceDays} days was`;
+  const unserved =
+    served.length > 0
+      ? null
+      : empty
+        ? `${mapped}. ${empty}`
+        : n !== null && n > 0
+          ? `${mapped}, and ${none} attributed to any of them — an absent attribution, not an empty room.`
+          : booth && n === 0
+            ? `${mapped}, and the window's only checks are booth and event checks, which no table takes.`
+            : `${mapped}, and no check in the last ${sinceDays} days was attributed to any of them. This register does not say whether the window held any check, so an empty window and checks that name no table cannot be told apart here.`;
   return doc({
-    say:
-      served.length > 0
-        ? null
-        : empty
-          ? `${mapped}. ${empty}`
-          : n !== null && n > 0
-            ? `${mapped}, and ${none} attributed to any of them — an absent attribution, not an empty room.`
-            : `${mapped}, and no check in the last ${sinceDays} days was attributed to any of them. This register does not say whether the window held any check, so an empty window and checks that name no table cannot be told apart here.`,
+    // With a booth row the table is drawn, and the sentence is a note.
+    say: booth ? null : unserved,
     figures: [
       f("Tables in the room", tables.length, "count"),
       f("Tables that took a check", served.length, "count"),
@@ -622,17 +693,34 @@ function writeSeats(payload: unknown): ExportDoc {
           { label: "Average check", unit: "money" },
           { label: "Wine attach", unit: "ratio" },
         ],
-        rows: tables.map((t) => [
-          t.label,
-          t.zone,
-          figure(t.seats, "seats not recorded for this table"),
-          t.checks,
-          figure(t.revenue, noCheck),
-          figure(t.avgCheck, noCheck),
-          figure(t.wineAttach, noCheck),
-        ]),
+        rows: [
+          ...tables.map((t) => [
+            t.label,
+            t.zone,
+            figure(t.seats, "seats not recorded for this table"),
+            t.checks,
+            figure(t.revenue, noCheck),
+            figure(t.avgCheck, noCheck),
+            figure(t.wineAttach, noCheck),
+          ]),
+          // Zone and seats are not a booth's: blank, not withheld.
+          ...(booth
+            ? [
+                [
+                  BOOTH_AND_EVENTS,
+                  null,
+                  null,
+                  booth.checks,
+                  figure(booth.revenue, noBooth),
+                  figure(booth.avgCheck, noBooth),
+                  figure(booth.wineAttach, noBooth),
+                ],
+              ]
+            : []),
+        ],
       },
     ],
+    notes: booth ? [unserved ?? "", boothNote(booth, "table", true)] : [],
     basis,
   });
 }
@@ -643,8 +731,10 @@ function writeService(payload: unknown): ExportDoc {
   const s = obj(payload);
   const sinceDays = num(s.sinceDays) ?? 90;
   const adj = s.adjusted == null ? null : obj(s.adjusted);
+  const booth = boothRowOf(s);
   const basis = sentences(
     `Non-voided pos_checks grouped by server name over the last ${sinceDays} days.`,
+    booth !== undefined ? BOOTH_BASIS : null,
     str(s.dataStatus) ? `Feed: ${str(s.dataStatus)}.` : null,
     adj ? adj.method : null,
   );
@@ -660,21 +750,28 @@ function writeService(payload: unknown): ExportDoc {
     f("Servers with a check", waiters.length, "count"),
     f("Table-adjusted fit (R²)", figure(adj ? adj.r2 : null, "Needs 10 checks across at least two tables before a server can be separated from their section"), "ratio"),
   ];
+  let unserved: string | null = null;
   if (waiters.length === 0) {
-    const n = num(s.checksInWindow);
+    const n = booth ? otherChecks(s, booth) : num(s.checksInWindow);
+    const other = booth ? "other " : "";
     const none =
       n === 1
-        ? `The one check in the last ${sinceDays} days carries no`
-        : `None of the ${nounCount(n ?? 0, "check", "checks")} in the last ${sinceDays} days carries a`;
-    return doc({
-      say:
-        emptyWindowLine(s, sinceDays) ??
-        (n !== null && n > 0
-          ? `${none} server name, so nothing can be attributed to anyone. That is an absent field on the POS feed, not a shift nobody worked.`
-          : `No check in the last ${sinceDays} days names a server. This register does not say whether the window held any check, so an empty window and checks that carry no server name cannot be told apart here.`),
-      figures,
-      basis,
-    });
+        ? `The one ${other}check in the last ${sinceDays} days carries no`
+        : `None of the ${nounCount(n ?? 0, `${other}check`, `${other}checks`)} in the last ${sinceDays} days carries a`;
+    unserved =
+      emptyWindowLine(s, sinceDays) ??
+      (n !== null && n > 0
+        ? `${none} server name, so nothing can be attributed to anyone. That is an absent field on the POS feed, not a shift nobody worked.`
+        : booth && n === 0
+          ? "The window's only checks are booth and event checks, which no server row takes."
+          : `No check in the last ${sinceDays} days names a server. This register does not say whether the window held any check, so an empty window and checks that carry no server name cannot be told apart here.`);
+    // With a booth row the table is drawn, and the sentence is a note.
+    if (!booth)
+      return doc({
+        say: unserved,
+        figures,
+        basis,
+      });
   }
   const none = "the register returned no figure for this server";
   return doc({
@@ -690,18 +787,37 @@ function writeService(payload: unknown): ExportDoc {
           { label: "Wine attach", unit: "ratio" },
           { label: "Tip", unit: "ratio" },
         ],
-        rows: waiters.map((w) => [
-          w.name,
-          figure(w.checks, none),
-          figure(w.revenue, none),
-          figure(w.avgCheck, none),
-          figure(w.wineAttach, none),
-          figure(w.tip, "no tip recorded on this server's checks"),
-        ]),
+        rows: [
+          ...waiters.map((w) => [
+            w.name,
+            figure(w.checks, none),
+            figure(w.revenue, none),
+            figure(w.avgCheck, none),
+            figure(w.wineAttach, none),
+            figure(w.tip, "no tip recorded on this server's checks"),
+          ]),
+          ...(booth
+            ? [
+                [
+                  BOOTH_AND_EVENTS,
+                  booth.checks,
+                  figure(booth.revenue, noBooth),
+                  figure(booth.avgCheck, noBooth),
+                  figure(booth.wineAttach, noBooth),
+                  figure(
+                    booth.tip,
+                    "no tip recorded on the booth and event checks",
+                  ),
+                ],
+              ]
+            : []),
+        ],
       },
     ],
     notes: [
+      unserved ?? "",
       "A server's raw average is partly the section they were given. The adjusted fit is the engine's attempt to remove it; where it is withheld, the raw figures are all there is.",
+      booth ? boothNote(booth, "server", true) : "",
     ],
     basis,
   });

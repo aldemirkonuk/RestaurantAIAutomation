@@ -94,7 +94,8 @@ export interface MatrixSeries {
 
 export interface TableSpec {
   cols: Array<{ key: string; label: string; numeric?: boolean }>;
-  rows: Array<{ key: string; cells: string[] }>;
+  /** `apart`: a row that is not one of the others (ADR 0302's "Booth & events"), ruled off above. */
+  rows: Array<{ key: string; cells: string[]; apart?: boolean }>;
   /** Printed under the table when it shows only part of a longer register. */
   more?: string;
 }

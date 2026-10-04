@@ -342,6 +342,11 @@
 .rp-table td[data-unknown='true'] {
   color: var(--ink-4);
 }
+/* A row that is not one of the others (ADR 0302, "Booth & events"): ruled
+   off from the servers or tables above it, never ranked among them. */
+.rp-table tr[data-apart='true'] td {
+  border-top: 1px solid var(--ink-4);
+}
 
 /* The double rule — "the account is ruled off" (059 / 057 Ledger). */
 .rp-rule {

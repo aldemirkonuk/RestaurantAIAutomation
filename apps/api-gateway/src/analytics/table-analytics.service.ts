@@ -5,6 +5,7 @@ import {
 } from "@nestjs/common";
 import { DatabaseService } from "../database/database.service";
 import * as E from "./engine";
+import { boothAndEventsRow, isBoothOrEvent } from "./booth-and-events";
 
 /**
  * TableAnalyticsService — floor-geometry & staff analytics over pos_checks.
@@ -112,7 +113,7 @@ export class TableAnalyticsService {
       .getClient()
       .from("pos_checks")
       .select(
-        "id, table_id, server_name, server_external_id, opened_at, closed_at, covers, total, tip, items",
+        "id, table_id, server_name, server_external_id, opened_at, closed_at, covers, total, tip, items, channel",
       )
       .eq("restaurant_id", restaurantId)
       // A voided check is not revenue. Its stock is reversed at ingest, but its
@@ -224,6 +225,7 @@ export class TableAnalyticsService {
     >();
     for (const c of checks) {
       if (!c.table_id) continue;
+      if (isBoothOrEvent(c)) continue; // ADR 0302: its own row, not a table's
       const a = agg.get(c.table_id) || {
         revenue: 0,
         checks: 0,
@@ -387,6 +389,7 @@ export class TableAnalyticsService {
       ),
       correlations,
       drivers,
+      boothAndEvents: boothAndEventsRow(checks),
       ...(await this.feedStatus(restaurantId, sinceDays, checks)),
       generatedAt: new Date().toISOString(),
     };
@@ -416,6 +419,9 @@ export class TableAnalyticsService {
     };
 
     for (const c of checks) {
+      // ADR 0302: a booth or event check is its own row, not a server's
+      // service, so it leaves the peer ranking and the table-adjusted fit too.
+      if (isBoothOrEvent(c)) continue;
       const server = c.server_name || c.server_external_id;
       if (!server) continue;
       const a = byWaiter.get(server) || {
@@ -489,6 +495,7 @@ export class TableAnalyticsService {
         (a: any, b: any) => (b.revenue ?? 0) - (a.revenue ?? 0),
       ),
       adjusted,
+      boothAndEvents: boothAndEventsRow(checks),
       ...(await this.feedStatus(restaurantId, sinceDays, checks)),
       generatedAt: new Date().toISOString(),
     };
@@ -542,6 +549,7 @@ export class TableAnalyticsService {
     const closedPace = new Map<string, number[]>();
     for (const h of checks) {
       if (!h.table_id || !h.closed_at || !h.opened_at || !h.total) continue;
+      if (isBoothOrEvent(h)) continue; // ADR 0302: not a table's pace
       const mins = Math.max(
         10,
         (new Date(h.closed_at).getTime() - new Date(h.opened_at).getTime()) /
@@ -555,6 +563,7 @@ export class TableAnalyticsService {
     const hot: any[] = [];
     for (const c of checks) {
       if (c.closed_at || !c.opened_at) continue; // only open checks
+      if (isBoothOrEvent(c)) continue; // ADR 0302: a booth is not a table
       const minutes = (now - new Date(c.opened_at).getTime()) / 60000;
       if (minutes < 5 || minutes > 240) continue;
       const pace = (c.total || 0) / minutes;

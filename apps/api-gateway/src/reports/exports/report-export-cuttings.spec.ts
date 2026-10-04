@@ -314,3 +314,115 @@ describe("an empty POS window is not an absent field (A-040)", () => {
     expect(EXPORT_CUTTINGS.service.write(PAYLOADS.service, { days: null }).say).toBeNull();
   });
 });
+
+/**
+ * ADR 0302 (AW24). A check the POS rang up as a booth or event leaves every
+ * server's and table's figures and is written once, as its own row, "Booth &
+ * events", at the foot of the room and who served it. It still counts in
+ * takings. A payload from a gateway that predates the row (no key) is written
+ * exactly as before.
+ */
+describe("booth and event checks keep their own row (ADR 0302)", () => {
+  // The street-fair booth on Tuzlu Rüzgar: two checks, no wine, a zero tip.
+  const booth = {
+    label: "Booth & events",
+    checks: 2,
+    revenue: 7709.52,
+    covers: 0,
+    avgCheck: 3854.76,
+    wineAttachRate: 0,
+    tipPct: 0,
+    revenuePerCover: null,
+  };
+  const BASIS = "Booth and event checks count in takings, and in no server or table figure.";
+  const write = (id: "seats" | "service", extra: Record<string, unknown>) =>
+    EXPORT_CUTTINGS[id].write({ ...(PAYLOADS[id] as Record<string, unknown>), ...extra }, { days: null });
+  const lastRow = (d: ExportDoc) => d.tables[0].rows[d.tables[0].rows.length - 1];
+
+  it("a payload without the key is written as before: no row, no sentence", () => {
+    for (const id of ["seats", "service"] as const) {
+      const d = EXPORT_CUTTINGS[id].write(PAYLOADS[id], { days: null });
+      expect(JSON.stringify(d)).not.toMatch(/[Bb]ooth/);
+    }
+  });
+
+  it("who served it: the row sits under the servers, on the servers' columns", () => {
+    const d = write("service", { boothAndEvents: booth });
+    expect(d.say).toBeNull();
+    expect(d.tables[0].rows).toHaveLength(2);
+    expect(d.tables[0].rows[0][0]).toBe("Ayşe");
+    expect(lastRow(d)).toEqual(["Booth & events", 2, 7709.52, 3854.76, 0, 0]);
+    expect(d.notes).toContain(
+      '2 booth and event checks have their own row, "Booth & events", at the foot of the table. They count in takings but in no server figure.',
+    );
+    expect(d.basis).toContain(BASIS);
+    // Not a server: the count of servers is unchanged.
+    expect(d.figures.find((x) => x.label === "Servers with a check")!.value).toBe(1);
+  });
+
+  it("the room: the row sits under the tables, zone and seats blank, not withheld", () => {
+    const d = write("seats", { boothAndEvents: { ...booth, checks: 1, avgCheck: 7709.52 } });
+    expect(d.say).toBeNull();
+    expect(lastRow(d)).toEqual(["Booth & events", null, null, 1, 7709.52, 7709.52, 0]);
+    expect(d.notes).toContain(
+      '1 booth or event check has its own row, "Booth & events", at the foot of the table. It counts in takings but in no table figure.',
+    );
+    expect(d.basis).toContain(BASIS);
+    expect(d.figures.find((x) => x.label === "Tables in the room")!.value).toBe(2);
+    expect(countWithheld(d)).toBe(countWithheld(EXPORT_CUTTINGS.seats.write(PAYLOADS.seats, { days: null })));
+  });
+
+  it("a figure the register did not return is withheld on the row, not written as 0", () => {
+    const d = write("service", { boothAndEvents: { ...booth, tipPct: null } });
+    const row = lastRow(d);
+    expect(row[0]).toBe("Booth & events");
+    expect(isWithheld(row[5])).toBe(true);
+    expect(row[2]).toBe(7709.52);
+  });
+
+  it("a window holding only booth checks draws the row, and says why no server has one", () => {
+    const d = write("service", { waiters: [], checksInWindow: 2, boothAndEvents: booth });
+    expect(d.say).toBeNull();
+    expect(d.tables[0].rows).toEqual([["Booth & events", 2, 7709.52, 3854.76, 0, 0]]);
+    expect(d.notes).toContain("The window's only checks are booth and event checks, which no server row takes.");
+    const room = write("seats", {
+      tables: [{ tableId: "t1", label: "T1", zone: null, seats: 4, checks: 0, revenue: 0, covers: 0, avgCheck: null, wineAttachRate: null }],
+      checksInWindow: 2,
+      boothAndEvents: booth,
+    });
+    expect(room.say).toBeNull();
+    expect(room.notes).toContain(
+      "1 table is mapped, and the window's only checks are booth and event checks, which no table takes.",
+    );
+  });
+
+  it("the other checks are counted without the booth's", () => {
+    const d = write("service", { waiters: [], checksInWindow: 9, boothAndEvents: booth });
+    expect(d.notes[0]).toBe(
+      "None of the 7 other checks in the last 90 days carries a server name, so nothing can be attributed to anyone. That is an absent field on the POS feed, not a shift nobody worked.",
+    );
+    const room = write("seats", {
+      tables: [{ tableId: "t1", label: "T1", zone: null, seats: 4, checks: 0, revenue: 0, covers: 0, avgCheck: null, wineAttachRate: null }],
+      checksInWindow: 3,
+      boothAndEvents: booth,
+    });
+    expect(room.notes[0]).toBe(
+      "1 table is mapped, and the one other check in the last 90 days was not attributed to any of them — an absent attribution, not an empty room.",
+    );
+  });
+
+  it("no table mapped: the room still says so, and names the booth checks it cannot seat", () => {
+    const d = write("seats", { tables: [], boothAndEvents: booth });
+    expect(d.say).toContain("No table is mapped for this restaurant yet");
+    expect(d.notes).toEqual(["2 booth and event checks in the window count in takings but in no table figure."]);
+  });
+
+  it("a new gateway with no booth check in the window: the basis says the rule, no row", () => {
+    for (const id of ["seats", "service"] as const) {
+      const d = write(id, { boothAndEvents: null });
+      expect(d.basis).toContain(BASIS);
+      expect(JSON.stringify(d.tables)).not.toContain("Booth & events");
+      expect(d.notes.join(" ")).not.toMatch(/booth/i);
+    }
+  });
+});

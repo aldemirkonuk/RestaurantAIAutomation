@@ -302,10 +302,69 @@ export function emptyWindowLine(w: PosWindow): string | null {
     : 'No POS check has reached Mudavym for this house yet (voided checks are not counted), so there is nothing to attribute.';
 }
 
+/* ───────────────────────────── booth and event checks, their own row ─── */
+
+/**
+ * ADR 0302 (AW24, founder, 2026-10-04: "Own row, POS field"). A check the POS
+ * rang up as a booth or event (`pos_checks.channel = 'booth_event'`) leaves
+ * every server's and table's figures and is read once, apart, as "Booth &
+ * events"; it still counts in takings. The gateway sends it as
+ * `boothAndEvents` (`analytics/booth-and-events.ts`), folded on the server
+ * rows' own basis. The export writes the same row and the same sentences
+ * (`report-export-cuttings.ts` boothRowOf / boothNote).
+ *
+ * The row is never a bar or a point: set against the servers or the tables it
+ * would be ranked as one of them, which is the comparison the ruling removed.
+ */
+export interface BoothAndEvents {
+  checks: number;
+  revenue: number | null;
+  avgCheck: number | null;
+  wineAttachRate: number | null;
+  tipPct: number | null;
+}
+
+const BOOTH_AND_EVENTS = 'Booth & events';
+const BOOTH_BASIS = 'Booth and event checks count in takings, and in no server or table figure.';
+
+/**
+ * undefined: the gateway predates the row (its booth checks are still inside
+ * the figures, and nothing is said about them); null: none in the window.
+ */
+function boothRowOf(d: Record<string, unknown>): BoothAndEvents | null | undefined {
+  if (!('boothAndEvents' in d)) return undefined;
+  const b = d.boothAndEvents == null ? null : obj(d.boothAndEvents);
+  const checks = b ? (num(b.checks) ?? 0) : 0;
+  if (!b || checks <= 0) return null;
+  return {
+    checks,
+    revenue: num(b.revenue),
+    avgCheck: num(b.avgCheck),
+    wineAttachRate: num(b.wineAttachRate),
+    tipPct: num(b.tipPct),
+  };
+}
+
+/** The note under a register that carries the row; `placed` when it is drawn. */
+function boothNote(b: BoothAndEvents, whose: 'table' | 'server', placed: boolean): string {
+  const one = b.checks === 1;
+  const lead = one ? '1 booth or event check' : `${b.checks} booth and event checks`;
+  return placed
+    ? `${lead} ${one ? 'has its' : 'have their'} own row, "${BOOTH_AND_EVENTS}", at the foot of the table. ${one ? 'It counts' : 'They count'} in takings but in no ${whose} figure.`
+    : `${lead} in the window ${one ? 'counts' : 'count'} in takings but in no ${whose} figure.`;
+}
+
+/** The window's checks less the booth row's: the ones a server or table could take. */
+function otherChecks(w: PosWindow, b: BoothAndEvents): number | null {
+  return w.checksInWindow === null ? null : Math.max(0, w.checksInWindow - b.checks);
+}
+
 /* ──────────────────────────────────────────────────────── 8. the room ─── */
 
 export interface SeatsRegister extends PosWindow {
   dataStatus: string;
+  /** ADR 0302. Absent from an older gateway; null when the window held none. */
+  boothAndEvents?: BoothAndEvents | null;
   tables: Array<{
     tableId: string;
     label: string;
@@ -332,9 +391,11 @@ const seats = analysis<SeatsRegister>({
     'The scatter puts seats against average check, which is the question this register exists for. No line, area or heat map: tables are not a sequence and the endpoint returns no per-day grain.',
   select: (raw) => {
     const d = obj(raw);
+    const booth = boothRowOf(d);
     return {
       ...posWindowOf(d),
       dataStatus: str(d.dataStatus),
+      ...(booth === undefined ? {} : { boothAndEvents: booth }),
       tables: arr(d.tables).map((t) => ({
         tableId: str(t.tableId),
         label: str(t.label),
@@ -351,15 +412,17 @@ const seats = analysis<SeatsRegister>({
     };
   },
   view: (s) => {
+    const booth = s.boothAndEvents;
     const basis = [
       `Non-voided pos_checks attributed to a table over the last ${s.sinceDays} days.`,
+      booth !== undefined ? BOOTH_BASIS : null,
       s.dataStatus ? `Feed: ${s.dataStatus}.` : null,
     ];
     if (s.tables.length === 0)
       return {
         say: 'No table is mapped for this restaurant yet, so no check can be attributed to a seat. The room has to be drawn before it can be read.',
         figures: [],
-        notes: [],
+        notes: booth ? [boothNote(booth, 'table', false)] : [],
         basis,
       };
     const served = s.tables.filter((t) => t.checks > 0);
@@ -372,22 +435,59 @@ const seats = analysis<SeatsRegister>({
         note: 'No check has been attributed to any table',
       },
     ];
+    const boothRows = booth
+      ? [
+          {
+            key: 'booth-and-events',
+            apart: true,
+            cells: [
+              BOOTH_AND_EVENTS,
+              figure(booth.checks),
+              money(booth.revenue, 'table'),
+              money(booth.avgCheck, 'table'),
+              ratioPct(booth.wineAttachRate),
+            ],
+          },
+        ]
+      : [];
+    let unserved: string | null = null;
     if (served.length === 0) {
       const mapped = `${countOf(s.tables.length, 'table is', 'tables are')} mapped`;
       const empty = emptyWindowLine(s);
-      const n = s.checksInWindow;
+      const n = booth ? otherChecks(s, booth) : s.checksInWindow;
+      const other = booth ? 'other ' : '';
       const none =
         n === 1
-          ? `the one check in the last ${s.sinceDays} days was not`
-          : `not one of the ${countOf(n, 'check', 'checks')} in the last ${s.sinceDays} days was`;
+          ? `the one ${other}check in the last ${s.sinceDays} days was not`
+          : `not one of the ${countOf(n, `${other}check`, `${other}checks`)} in the last ${s.sinceDays} days was`;
+      unserved = empty
+        ? `${mapped}. ${empty}`
+        : n !== null && n > 0
+          ? `${mapped}, and ${none} attributed to any of them — that is an absent attribution, not an empty room.`
+          : booth && n === 0
+            ? `${mapped}, and the window's only checks are booth and event checks, which no table takes.`
+            : `${mapped}, and no check in the last ${s.sinceDays} days was attributed to any of them. This register does not say whether the window held any check, so an empty window and checks that name no table cannot be told apart here.`;
+      // With a booth row there is a row to draw, and the sentence is a note.
+      if (!booth)
+        return {
+          say: unserved,
+          figures,
+          notes: [],
+          basis,
+        };
       return {
-        say: empty
-          ? `${mapped}. ${empty}`
-          : n !== null && n > 0
-            ? `${mapped}, and ${none} attributed to any of them — that is an absent attribution, not an empty room.`
-            : `${mapped}, and no check in the last ${s.sinceDays} days was attributed to any of them. This register does not say whether the window held any check, so an empty window and checks that name no table cannot be told apart here.`,
+        table: {
+          cols: [
+            { key: 't', label: 'Table' },
+            { key: 'c', label: 'Checks', numeric: true },
+            { key: 'r', label: 'Taken', numeric: true },
+            { key: 'a', label: 'Avg check', numeric: true },
+            { key: 'w', label: 'Wine attach', numeric: true },
+          ],
+          rows: boothRows,
+        },
         figures,
-        notes: [],
+        notes: [unserved, boothNote(booth, 'table', true)],
         basis,
       };
     }
@@ -425,24 +525,29 @@ const seats = analysis<SeatsRegister>({
           { key: 'a', label: 'Avg check', numeric: true },
           { key: 'w', label: 'Wine attach', numeric: true },
         ],
-        rows: s.tables.slice(0, 40).map((t) => ({
-          key: t.tableId,
-          cells: [
-            t.label,
-            figure(t.checks),
-            money(t.revenue, 'table'),
-            money(t.avgCheck, 'table'),
-            ratioPct(t.wineAttachRate),
-          ],
-        })),
+        rows: [
+          ...s.tables.slice(0, 40).map((t) => ({
+            key: t.tableId,
+            cells: [
+              t.label,
+              figure(t.checks),
+              money(t.revenue, 'table'),
+              money(t.avgCheck, 'table'),
+              ratioPct(t.wineAttachRate),
+            ],
+          })),
+          ...boothRows,
+        ],
       },
       figures,
-      notes:
-        s.tables.length > served.length
+      notes: [
+        ...(s.tables.length > served.length
           ? [
               `${countOf(s.tables.length - served.length, 'mapped table', 'mapped tables')} took no check in the window, and is drawn at no height rather than left off the chart.`,
             ]
-          : [],
+          : []),
+        ...(booth ? [boothNote(booth, 'table', true)] : []),
+      ],
       basis,
     };
   },
@@ -452,6 +557,8 @@ const seats = analysis<SeatsRegister>({
 
 export interface ServiceRegister extends PosWindow {
   dataStatus: string;
+  /** ADR 0302. Absent from an older gateway; null when the window held none. */
+  boothAndEvents?: BoothAndEvents | null;
   adjusted: { method?: string; r2?: number | null } | null;
   waiters: Array<{
     name: string;
@@ -476,9 +583,11 @@ const service = analysis<ServiceRegister>({
   select: (raw) => {
     const d = obj(raw);
     const adj = d.adjusted ? obj(d.adjusted) : null;
+    const booth = boothRowOf(d);
     return {
       ...posWindowOf(d),
       dataStatus: str(d.dataStatus),
+      ...(booth === undefined ? {} : { boothAndEvents: booth }),
       adjusted: adj ? { method: str(adj.method), r2: num(adj.r2) } : null,
       waiters: arr(d.waiters).map((w) => ({
         name: str(w.name),
@@ -492,8 +601,10 @@ const service = analysis<ServiceRegister>({
     };
   },
   view: (s) => {
+    const booth = s.boothAndEvents;
     const basis = [
       `Non-voided pos_checks grouped by server name over the last ${s.sinceDays} days.`,
+      booth !== undefined ? BOOTH_BASIS : null,
       s.dataStatus ? `Feed: ${s.dataStatus}.` : null,
       s.adjusted?.method ?? null,
     ];
@@ -505,20 +616,54 @@ const service = analysis<ServiceRegister>({
         note: 'Needs 10 checks across at least two tables before a server can be separated from their section',
       },
     ];
+    const cols = [
+      { key: 'n', label: 'Server' },
+      { key: 'c', label: 'Checks', numeric: true },
+      { key: 'a', label: 'Avg check', numeric: true },
+      { key: 'w', label: 'Wine attach', numeric: true },
+      { key: 't', label: 'Tip', numeric: true },
+    ];
+    const boothRows = booth
+      ? [
+          {
+            key: 'booth-and-events',
+            apart: true,
+            cells: [
+              BOOTH_AND_EVENTS,
+              figure(booth.checks),
+              money(booth.avgCheck, 'table'),
+              ratioPct(booth.wineAttachRate),
+              ratioPct(booth.tipPct),
+            ],
+          },
+        ]
+      : [];
     if (s.waiters.length === 0) {
-      const n = s.checksInWindow;
+      const n = booth ? otherChecks(s, booth) : s.checksInWindow;
+      const other = booth ? 'other ' : '';
       const none =
         n === 1
-          ? `The one check in the last ${s.sinceDays} days carries no`
-          : `None of the ${countOf(n, 'check', 'checks')} in the last ${s.sinceDays} days carries a`;
+          ? `The one ${other}check in the last ${s.sinceDays} days carries no`
+          : `None of the ${countOf(n, `${other}check`, `${other}checks`)} in the last ${s.sinceDays} days carries a`;
+      const unserved =
+        emptyWindowLine(s) ??
+        (n !== null && n > 0
+          ? `${none} server name, so nothing can be attributed to anyone. That is an absent field on the POS feed, not a shift nobody worked.`
+          : booth && n === 0
+            ? "The window's only checks are booth and event checks, which no server row takes."
+            : `No check in the last ${s.sinceDays} days names a server. This register does not say whether the window held any check, so an empty window and checks that carry no server name cannot be told apart here.`);
+      // With a booth row there is a row to draw, and the sentence is a note.
+      if (!booth)
+        return {
+          say: unserved,
+          figures,
+          notes: [],
+          basis,
+        };
       return {
-        say:
-          emptyWindowLine(s) ??
-          (n !== null && n > 0
-            ? `${none} server name, so nothing can be attributed to anyone. That is an absent field on the POS feed, not a shift nobody worked.`
-            : `No check in the last ${s.sinceDays} days names a server. This register does not say whether the window held any check, so an empty window and checks that carry no server name cannot be told apart here.`),
+        table: { cols, rows: boothRows },
         figures,
-        notes: [],
+        notes: [unserved, boothNote(booth, 'server', true)],
         basis,
       };
     }
@@ -535,27 +680,25 @@ const service = analysis<ServiceRegister>({
         format: (v) => money(v, 'compact'),
       },
       table: {
-        cols: [
-          { key: 'n', label: 'Server' },
-          { key: 'c', label: 'Checks', numeric: true },
-          { key: 'a', label: 'Avg check', numeric: true },
-          { key: 'w', label: 'Wine attach', numeric: true },
-          { key: 't', label: 'Tip', numeric: true },
+        cols,
+        rows: [
+          ...s.waiters.slice(0, 40).map((w) => ({
+            key: w.name,
+            cells: [
+              w.name,
+              figure(w.checks),
+              money(w.avgCheck, 'table'),
+              ratioPct(w.wineAttachRate),
+              ratioPct(w.tipPct),
+            ],
+          })),
+          ...boothRows,
         ],
-        rows: s.waiters.slice(0, 40).map((w) => ({
-          key: w.name,
-          cells: [
-            w.name,
-            figure(w.checks),
-            money(w.avgCheck, 'table'),
-            ratioPct(w.wineAttachRate),
-            ratioPct(w.tipPct),
-          ],
-        })),
       },
       figures,
       notes: [
         'A server’s raw average is partly the section they were given. The adjusted fit above is the engine’s attempt to remove it; where it reads an em dash, the raw ranking is all there is.',
+        ...(booth ? [boothNote(booth, 'server', true)] : []),
       ],
       basis,
     };

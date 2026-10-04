@@ -52,6 +52,25 @@ A check names its channel, and a booth or event check is its own row in staff an
 
 What carried it: the founder's ruling settles *that* booth checks are their own row and *that* the POS names them. The method keeps the vocabulary closed, so the CHECK, the reader and the row all agree on two values, and it moves every guess (a table called BOOTH, an order type called "Street Fair") to the owner's later mapping.
 
+### As built (PR-2, readers and the row)
+
+Every skip is one added line, so a later change of money basis in the same loops (lane netsales) merges around it. Cites are at the PR-2 commit:
+
+- `apps/api-gateway/src/analytics/booth-and-events.ts`: `isBoothOrEvent` (exact `channel === 'booth_event'`) and `boothAndEventsRow`, folded as a server row is.
+- `table-analytics.service.ts`: `loadChecks` selects `channel` (:116). The table loop skips a booth check (:228), and so does the server loop (:424). Both registers return `boothAndEvents` (:392, :498). The hot-table pace history skips it (:552), and so does the open list (:566). The basket is unchanged.
+- `insights/insight-generator.service.ts`: the select carries `channel` (:632). The check loop pushes the basket transaction, then skips a booth check before any table or server accumulation (:1121). That one skip removes the check from the peer rankings, the table-adjusted fit and everything fed by `byTable` and `byWaiter`. The hot-table open list filters it out (:1357), and so does the pace history (:1375).
+- `reports/exports/report-export-cuttings.ts` `writeSeats` / `writeService` and `apps/web/src/pages/reports/next/rp-registers-house.tsx` "The room" / "Who served it" share their wording.
+  - A present key adds the basis sentence *"Booth and event checks count in takings, and in no server or table figure."*.
+  - A row is appended at the foot of the table, with a note naming it. On the page the row is marked `apart` (`rp-view.ts`, `rp-plot.tsx` `data-apart`, one rule in `reports-next.css`) and is never a bar or a point.
+  - A window whose only checks are booth checks draws the row. Its empty-state sentence becomes a note that counts only the other checks.
+  - A missing key renders as before.
+- Claims: `claims.d/feat-booth-and-event-checks-own-row.jsonl` has 3 rows, each mutation-tested.
+
+Deviations from the lane plan, all method-level:
+- An open booth check no longer counts in hot tables' `openChecks`.
+- A table the house mapped and named "BOOTH" still lists, with 0 checks. Hiding it would be a guess from a name.
+- The no-table-mapped sentence stays, and a note counts the booth checks.
+
 ## Rejected alternatives (method)
 
 - **Match `tableRef` 'BOOTH' or 'EVENT'.** A guess from a name the house chose; it would credit a real table someone named "Event" and miss a booth rung on table 7.
@@ -76,3 +95,4 @@ What carried it: the founder's ruling settles *that* booth checks are their own 
 | 2026-10-04 | Aldemir | Ruled: *"Own row, POS field (Recommended)"* |
 | 2026-10-04 | Aldemir | Fork AW24-b: *"Wait, then owner maps (Recommended)"* |
 | 2026-10-04 | Claude (lane booth, PR-1) | Built method 1-5: the column, the vocabulary, the import tally, Clover's order type out of the table slot, the skew-safe write. Gateway specs fail before and pass after; SQL test on local Postgres passes on the fix build and fails on the control |
+| 2026-10-04 | Claude (lane booth, PR-2) | Built method 6. Measured against the readers at HEAD. `booth-and-events.spec.ts` fails 8 of 14: every reader case. The 4 cases of the new helper, the basket case and the no-channel pin pass both ways. The export spec fails 7 of its 8 new cases, and the web test `rp-booth-and-events.test.tsx` fails 6 of 7. In each, the case left passing is the no-key regression pin. The invariant tests require every server and table figure with booth checks present to deep-equal the figures without them. |
