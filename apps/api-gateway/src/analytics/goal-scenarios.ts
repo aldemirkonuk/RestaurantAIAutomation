@@ -56,14 +56,17 @@
  *
  * A measured note that matters for three of those: `/analytics/financial/:rid`
  * ALREADY computes `cogsRatio`, `primeCostRatio`, `inventoryTurnover` and
- * `daysInventoryOutstanding` (analytics.service.ts:444-467). They are not
- * offerable as goals for two separate reasons, and both are stated on the rows
- * below: the goals module has no key for them, AND `primeCostRatio` is called
- * with `labor` defaulting to `0` (analytics.service.ts:396) with no caller in
- * the repo passing it (grepped 2026-09-04: only `?labor=` on
- * analytics.controller.ts:141, unused by web and mobile), so today's "prime
- * cost" is a COGS ratio wearing a prime-cost name. A scenario promising a
- * prime-cost goal on top of that would be the fabrication ADR 0020 forbids.
+ * `daysInventoryOutstanding` (AnalyticsService.getFinancialSummary). They are
+ * not offerable as goals for two separate reasons, and both are stated on the
+ * rows below: the goals module has no key for them, AND `primeCostRatio` is
+ * called with `labor` defaulting to `0` with no caller in the web or mobile
+ * app passing it (grepped 2026-09-04: only `?labor=` on the financial route of
+ * analytics.controller.ts, and since then the MCP financial tool's `labor`
+ * argument, which says so when it is absent), so today's "prime cost" is a
+ * COGS ratio wearing a prime-cost name. A scenario promising a prime-cost
+ * goal on top of that would be the fabrication ADR 0020 forbids. Since ADR
+ * 0298 the cost and sales those ratios divide are the till's: the cost of the
+ * stock items the POS sold, over the POS sales of those items.
  *
  * PARITY
  * ------
@@ -357,7 +360,7 @@ export const GOAL_SCENARIOS: readonly GoalScenario[] = Object.freeze([
       "Keep cost of goods plus labour under a share of sales — the one number that decides whether the month made money.",
     metricKey: null,
     needsMetric:
-      "prime_cost_pct = (cost of goods sold + total labour) ÷ sales. `/analytics/financial/:rid` computes `primeCostRatio` (analytics.service.ts:464-467) but with `labor` defaulting to 0 and no caller in this repo supplying it, so today's figure is a COGS ratio under a prime-cost name. Two things are needed: a labour feed, and a `prime_cost_pct` entry in SUPPORTED_METRICS.",
+      "prime_cost_pct = (cost of goods sold + total labour) ÷ sales. `/analytics/financial/:rid` computes `primeCostRatio` (AnalyticsService.getFinancialSummary) but with `labor` defaulting to 0 and no caller in this repo supplying it, so today's figure is a COGS ratio under a prime-cost name. Two things are needed: a labour feed, and a `prime_cost_pct` entry in SUPPORTED_METRICS.",
     direction: "at_most",
     period: "month",
     range: {
@@ -381,7 +384,7 @@ export const GOAL_SCENARIOS: readonly GoalScenario[] = Object.freeze([
     question: "Keep what the food costs under a share of what it sells for.",
     metricKey: null,
     needsMetric:
-      "food_cost_pct = cost of goods sold ÷ sales. `/analytics/financial/:rid` computes `cogsRatio`, but over a sell-price valuation of purchased stock rather than POS revenue (analytics.service.ts:432-437), so it is not yet the operator's food-cost ratio. It needs a POS-revenue denominator and a SUPPORTED_METRICS entry.",
+      "food_cost_pct = cost of goods sold ÷ sales. `/analytics/financial/:rid` computes `cogsRatio` as the recorded cost of the stock items the POS sold over the POS sales of those items (ADR 0298), so it covers what the cellar stocks (drinks), not food: a dish carries no recipe cost and its sales are left out of both sides. It needs recipe costing for food lines and a SUPPORTED_METRICS entry.",
     direction: "at_most",
     period: "month",
     range: {
