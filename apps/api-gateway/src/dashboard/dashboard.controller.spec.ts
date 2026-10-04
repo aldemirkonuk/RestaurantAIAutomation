@@ -64,6 +64,9 @@ describe("DashboardController", () => {
         todayProcurementSpend: 1250.5,
         weekProcurementSpend: 8750.0,
         monthProcurementSpend: 35000.0,
+        todayPartDeliveredOrders: 0,
+        weekPartDeliveredOrders: 1,
+        monthPartDeliveredOrders: 2,
       };
 
       mockDashboardService.getStats.mockResolvedValue(expectedResponse);

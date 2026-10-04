@@ -654,6 +654,14 @@ export interface DashboardStats {
   todayProcurementSpend?: number;
   weekProcurementSpend?: number;
   monthProcurementSpend?: number;
+  /**
+   * F5 (ADR 0290): the spend above counts settled deliveries only. These count
+   * the orders in the same window that arrived part-delivered and are not in
+   * it yet. Absent from gateways that predate them: then nothing is said.
+   */
+  todayPartDeliveredOrders?: number;
+  weekPartDeliveredOrders?: number;
+  monthPartDeliveredOrders?: number;
 }
 
 /** Vendor spend summary returned by `GET /dashboard/summary/:id`. */

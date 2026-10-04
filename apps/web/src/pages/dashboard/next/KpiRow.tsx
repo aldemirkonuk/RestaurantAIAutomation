@@ -7,6 +7,12 @@
  * Labels are honest about what the gateway actually returns: the money
  * figures are procurement SPEND (paid to vendors), never "revenue" — the
  * endpoint misnomer is documented in services/api/dashboard.ts.
+ *
+ * F5 (ADR 0290, the founder's "Keep out, say so"): the spend counts settled
+ * deliveries only — a part-delivered order's money columns still describe
+ * the whole purchase order, so it stays out until it settles. The tiles say
+ * "settled deliveries", and when the window holds part-delivered orders the
+ * sub-line names how many are not counted yet, instead of hiding them.
  */
 
 import { Link } from 'react-router-dom';
@@ -61,6 +67,12 @@ export interface KpiRowProps {
   lowStockCount: number | null | undefined;
 }
 
+/** The founder's F5 sub-line, or the tile's plain sub when nothing is left out. */
+export function partDeliveredSub(count: number | null, otherwise: string): string {
+  if (count == null || count <= 0) return otherwise;
+  return `${formatNumber(count)} part-delivered ${count === 1 ? 'order' : 'orders'} not counted yet`;
+}
+
 export function KpiRow({ stats, pendingCount, lowStockCount }: KpiRowProps) {
   const loading = stats === undefined;
   const s = stats ?? null;
@@ -85,6 +97,9 @@ export function KpiRow({ stats, pendingCount, lowStockCount }: KpiRowProps) {
         ? legacy.todaySales
         : null
     : null;
+  // Older gateways do not send these; then nothing is said about them.
+  const todayPart = s && typeof s.todayPartDeliveredOrders === 'number' ? s.todayPartDeliveredOrders : null;
+  const monthPart = s && typeof s.monthPartDeliveredOrders === 'number' ? s.monthPartDeliveredOrders : null;
 
   return (
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5" data-tour="dashboard-kpis">
@@ -115,18 +130,18 @@ export function KpiRow({ stats, pendingCount, lowStockCount }: KpiRowProps) {
         accent
       />
       <KpiTile
-        label="Paid to vendors · today"
+        label="Settled deliveries · today"
         value={todaySpend}
         format={(n) => formatMoney(n, 'compact')}
-        sub="delivered purchase orders"
+        sub={partDeliveredSub(todayPart, 'paid to vendors')}
         to="/orders"
         loading={loading}
       />
       <KpiTile
-        label="Paid to vendors · month"
+        label="Settled deliveries · month"
         value={monthSpend}
         format={(n) => formatMoney(n, 'compact')}
-        sub="procurement, not sales"
+        sub={partDeliveredSub(monthPart, 'paid to vendors, not sales')}
         to="/reports"
         loading={loading}
       />

@@ -201,3 +201,93 @@ describe("DashboardService — procurement spend is not revenue", () => {
     expect(spendDay).not.toHaveProperty("revenue");
   });
 });
+
+/**
+ * F5 (ADR 0290), the founder's pick verbatim: "Keep out, say so
+ * (Recommended)". A PARTIALLY_RECEIVED order stays out of the spend tiles —
+ * its money columns still describe the whole purchase order — and the stats
+ * count it, in the spend's own windows, so the tile can say it is not
+ * counted yet instead of hiding it.
+ */
+describe("DashboardService.getStats — part-delivered orders are named, not summed", () => {
+  const order = (
+    status: ProcurementOrderStatus,
+    created_at: string,
+    total_cost = 100,
+  ) => ({
+    id: `${status}-${created_at}`,
+    status,
+    total_cost,
+    final_price: null,
+    created_at,
+  });
+
+  async function statsOver(orders: any[]) {
+    const db = {
+      getRestaurantInventory: jest.fn(),
+      getLowStockItems: jest.fn(),
+      getProcurementOrders: jest.fn(),
+      getClient: jest.fn(() => makeClient({ procurement_orders: orders })),
+    };
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [DashboardService, { provide: DatabaseService, useValue: db }],
+    }).compile();
+    return (await module.get(DashboardService).getStats("r1")) as any;
+  }
+
+  beforeEach(() => {
+    jest.useFakeTimers().setSystemTime(new Date("2026-08-15T12:00:00Z"));
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it("keeps a part-delivered order out of the spend and counts it in each window", async () => {
+    const stats = await statsOver([
+      order(ProcurementOrderStatus.DELIVERED, "2026-08-15T09:00:00Z", 500),
+      order(
+        ProcurementOrderStatus.PARTIALLY_RECEIVED,
+        "2026-08-15T10:00:00Z",
+        9000,
+      ),
+      order(
+        ProcurementOrderStatus.PARTIALLY_RECEIVED,
+        "2026-08-11T10:00:00Z",
+        7000,
+      ),
+      order(
+        ProcurementOrderStatus.PARTIALLY_RECEIVED,
+        "2026-07-25T10:00:00Z",
+        3000,
+      ),
+      // Older than the 30-day window: in no window, same as the spend.
+      order(
+        ProcurementOrderStatus.PARTIALLY_RECEIVED,
+        "2026-06-01T10:00:00Z",
+        1000,
+      ),
+    ]);
+
+    expect(stats.todayProcurementSpend).toBe(500);
+    expect(stats.weekProcurementSpend).toBe(500);
+    expect(stats.monthProcurementSpend).toBe(500);
+    expect(stats.todayPartDeliveredOrders).toBe(1);
+    expect(stats.weekPartDeliveredOrders).toBe(2);
+    expect(stats.monthPartDeliveredOrders).toBe(3);
+  });
+
+  it("counts only arrived-but-unsettled orders: settled and not-yet-arrived ones are not part-delivered", async () => {
+    const stats = await statsOver([
+      order(ProcurementOrderStatus.DELIVERED, "2026-08-15T09:00:00Z"),
+      order(ProcurementOrderStatus.COMPLETED, "2026-08-15T09:00:00Z"),
+      order(ProcurementOrderStatus.IN_TRANSIT, "2026-08-15T09:00:00Z"),
+      order(ProcurementOrderStatus.APPROVAL_NEEDED, "2026-08-15T09:00:00Z"),
+      order(ProcurementOrderStatus.CANCELLED, "2026-08-15T09:00:00Z"),
+    ]);
+
+    expect(stats.todayProcurementSpend).toBe(200);
+    expect(stats.todayPartDeliveredOrders).toBe(0);
+    expect(stats.weekPartDeliveredOrders).toBe(0);
+    expect(stats.monthPartDeliveredOrders).toBe(0);
+  });
+});

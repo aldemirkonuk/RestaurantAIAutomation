@@ -16,6 +16,7 @@ import {
   ServiceErrorDto,
 } from "./dto/dashboard-summary.dto";
 import {
+  ORDER_ARRIVED_STATUSES,
   ORDER_AWAITING_APPROVAL_STATUSES,
   ORDER_OPEN_WITH_VENDOR_STATUSES,
   ORDER_OUTSTANDING_STATUSES,
@@ -925,6 +926,22 @@ export class DashboardService {
         hasStatus(o.status, ORDER_SPEND_STATUSES),
       );
 
+      // F5 (ADR 0290, the founder's "Keep out, say so"): a part-delivered
+      // order has arrived but its money columns still describe the whole
+      // purchase order, so the spend above keeps it out (order-status.ts,
+      // ORDER_SPEND_STATUSES). The tiles say so: these count the orders that
+      // arrived but are not settled — ORDER_ARRIVED_STATUSES minus the spend
+      // statuses — in the very windows the spend is summed over, so each
+      // sub-line describes its own tile. The windows themselves are #579's
+      // (W2); when they move, these move with them.
+      const partDeliveredOrders = orders.filter(
+        (o) =>
+          hasStatus(o.status, ORDER_ARRIVED_STATUSES) &&
+          !hasStatus(o.status, ORDER_SPEND_STATUSES),
+      );
+      const countSince = (items: any[], since: string) =>
+        items.filter((o) => o.created_at && o.created_at >= since).length;
+
       return {
         totalWines,
         totalBottles,
@@ -935,6 +952,9 @@ export class DashboardService {
         todayProcurementSpend: spendSince(deliveredOrders, todayStr),
         weekProcurementSpend: spendSince(deliveredOrders, weekAgo),
         monthProcurementSpend: spendSince(deliveredOrders, monthAgo),
+        todayPartDeliveredOrders: countSince(partDeliveredOrders, todayStr),
+        weekPartDeliveredOrders: countSince(partDeliveredOrders, weekAgo),
+        monthPartDeliveredOrders: countSince(partDeliveredOrders, monthAgo),
       };
     } catch (error) {
       this.logger.error(`Stats fetch failed: ${error.message}`);

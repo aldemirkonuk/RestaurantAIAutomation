@@ -190,6 +190,27 @@ export class DashboardStatsDto {
 
   @ApiProperty({ description: "Vendor spend on orders delivered in the last 30 days" })
   monthProcurementSpend: number;
+
+  // F5 (ADR 0290): the spend above counts settled deliveries only. These say
+  // how many orders in the same window arrived part-delivered and are not in
+  // it yet, so the tile can say what it leaves out.
+  @ApiProperty({
+    description:
+      "Part-delivered orders (arrived, not settled) in today's spend window; not in todayProcurementSpend yet",
+  })
+  todayPartDeliveredOrders: number;
+
+  @ApiProperty({
+    description:
+      "Part-delivered orders (arrived, not settled) in the 7-day spend window; not in weekProcurementSpend yet",
+  })
+  weekPartDeliveredOrders: number;
+
+  @ApiProperty({
+    description:
+      "Part-delivered orders (arrived, not settled) in the 30-day spend window; not in monthProcurementSpend yet",
+  })
+  monthPartDeliveredOrders: number;
 }
 
 // ============================================================================

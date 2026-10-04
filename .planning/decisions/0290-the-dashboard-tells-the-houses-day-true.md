@@ -21,7 +21,7 @@ Underneath all three, days were cut on the UTC prefix of a timestamp (`startsWit
 - **DASH-G2** (founder, R1b /dashboard walk-through; recorded so far only in #579's draft ADR 0257 and in memory): *"Follow rule, follow-up PR (Recommended)"* — no zone reads as unknown, never UTC, built as its own PR, sketched first. The rule it follows is the founder's 2026-09-03 call written into `supabase/migrations/20260903170000_a_default_is_not_an_answer.sql:4` — *"an unset value reads as unknown"* — which cleared `restaurants.timezone`'s old `America/Los_Angeles` default. (The lane plan cited ADR 0207 for "null is not stated"; that phrase is not in 0207. The citation is corrected to the migration and ADR 0016.)
 - **AW17, sales basis** (founder, 2026-10-04 ~00:15Z): *"Net sales (Recommended)"* — the subtotal before tax and surcharge, as /team uses it, labelled "net".
 - **F2, the cell** (founder, 2026-10-04 ~02:10Z): *"Sales in the cell (Recommended)"* — the cell headlines net sales; vendor spend goes to the header line and the day detail.
-- **F5, the spend tiles** (same ask): *"Keep out, say so (Recommended)"* — tiles labelled "settled deliveries" plus "N part-delivered orders not counted yet". Built, but not in this PR: this PR is at the 15-file ceiling, so F5 is the stacked branch `fix/dashboard-tiles-say-settled-deliveries` (PR-1b, based on this branch), which amends this ADR with its build calls. This narrows F4 (a) below: the label and the sub-line are no longer left with #579.
+- **F5, the spend tiles** (same ask): *"Keep out, say so (Recommended)"* — tiles labelled "settled deliveries" plus "N part-delivered orders not counted yet". Built, but not in this PR: this PR is at the 15-file ceiling, so F5 is the stacked branch `fix/dashboard-tiles-say-settled-deliveries` (PR-1b, based on this branch), which amends this ADR with its build calls (Decision 9). This narrows F4 (a) below: the label and the sub-line are no longer left with #579.
 - Every other plan fork (F1, F3, F4) proceeds on its plan's recommendation (the founder, same ask: forks not put to him proceed on the recommendation).
 
 ## Decision
@@ -37,6 +37,8 @@ The dashboard month is filed on the house's own days, reads every row it needs o
 7. **Vendor spend is unchanged in method:** `ORDER_SPEND_STATUSES` (`order-status.ts:69-72`, DELIVERED and COMPLETED, its docblock's "understating is the safer error"), `total_cost` else `final_price`, `bottles_total` else `quantity` — now filed on the house's day and stated `null` with no zone.
 8. **The cell (F2).** With net sales shown, each cell headlines the day's net sales and is shaded by them; the "N orders" delivery mark stays; the header reads "net sales $X · paid to vendors $Y · N bottles in"; DayDetail shows Net sales and Checks beside Paid to vendors. Withheld or no register: the cell carries vendor spend as before, labelled so. "Today" and "future" are the house's (`today` in the payload); the browser date is used only by a gateway older than this ADR. The footer no longer says every figure is procurement.
 
+9. **The spend tiles (F5, built on PR-1b).** `getStats` keeps `ORDER_SPEND_STATUSES` for the spend and adds `todayPartDeliveredOrders`, `weekPartDeliveredOrders` and `monthPartDeliveredOrders`: orders in `ORDER_ARRIVED_STATUSES` but not in the spend statuses (today that is `PARTIALLY_RECEIVED`), counted in the spend's own windows so each sub-line speaks for its own tile. KpiRow's two money tiles read "Settled deliveries · today" and "Settled deliveries · month"; when the window holds part-delivered orders the sub-line is "N part-delivered orders not counted yet" ("1 part-delivered order not counted yet" in the singular). Two calls the ruling left open, made here: with none left out, the sub-line keeps the money meaning the old label carried ("paid to vendors" today, "paid to vendors, not sales" for the month), because the new label no longer says it; and a gateway that does not send the counts gets that plain sub-line, never a claimed zero. The windows are still the `created_at` trailing UTC windows; #579's W2 moves the spend and these counts together. DayDetail's "Paid to vendors" day figure is not a tile and is unchanged.
+
 The payload change is additive: `daily[].net_sales`, `daily[].checks`, `monthly_net_sales`, `monthly_checks`, `timezone`, `zone_unset`, `today`, `pos_connected`, `sales_withheld`. The frozen route and its legacy keys stay; legacy figures become `null` where unknown instead of `0`.
 
 ## Options considered (rejected)
@@ -48,6 +50,8 @@ The payload change is additive: `daily[].net_sales`, `daily[].checks`, `monthly_
 5. **Sum the known subtotals on a day with a missing one** (as recorded-days sums what it has). Prints a partial figure as the day's net sales. Rejected for "unknown taints the day"; the cost is that a Clover house, whose adapter writes `subtotal: null` (`pos-hub/pos-adapters.ts:159`), reads "—" until its adapter states a subtotal — which is the true answer.
 6. **Cap events at 5 plus a count.** Needs an "N more" UI that paging makes unnecessary.
 7. **Show sales to staff, or a figure-less line.** The ROLE_POLICY table already says staff do not see `sales`; reading `pos_checks` for them at all would put the figure on the wire.
+8. **Count part-delivered orders at full order value** (F5 (b)). Overstates the spend by whatever is still on backorder; the founder picked (a).
+9. **Count only the received lines** (F5 (c)). Needs money per receipt line, which is a bigger lane.
 
 ## Consequences
 
@@ -72,3 +76,4 @@ The payload change is additive: `daily[].net_sales`, `daily[].checks`, `monthly_
 |---|---|---|
 | 2026-10-03 | — | Created with PR-1 (`fix/dashboard-tells-the-day-true`) |
 | 2026-10-04 | lane settle pass | §4 widened: the first-check probe runs every time and days before the register began are unknown, not zero (re-verify finding). F5 placed on the stacked PR-1b. Merged origin/main `e2cbe426a` (#592, #599, #600, #601). |
+| 2026-10-04 | PR-1b (`fix/dashboard-tiles-say-settled-deliveries`) | F5 built: Decision 9 (the part-delivered counts, the "settled deliveries" labels and sub-line, the zero and absent-count copy), rejected options 8-9. |
