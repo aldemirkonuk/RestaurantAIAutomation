@@ -46,7 +46,7 @@ M = [
     ("s1", "block not matched", "    if problems:\n        raise S1RunError", "    if False:\n        raise S1RunError"),
     ("s1", "contenders unchecked", "    if unknown:\n", "    if False:\n"),
     ("s1", "test output rewritten", "for q in (predictions_out, record_path) if q.exists()]", "for q in () if q.exists()]"),
-    ("s1", "refusal leaves csv", "        predictions_out.unlink(missing_ok=True)", "        pass"),
+    ("s1", "csv written before attestation", "        staged = Path(tmp) / predictions_out.name\n", "        staged = predictions_out\n"),
     ("s1", "record not stored", '    record_path.write_text(json.dumps(record, indent=2) + "\\n")\n', ""),
     ("rerun", "numbers not compared", "if k not in a or k not in b or not _same(a[k], b[k], check.tol)", "if k not in a or k not in b"),
     ("rerun", "empty check passes", "    if not a:\n", "    if False:\n"),

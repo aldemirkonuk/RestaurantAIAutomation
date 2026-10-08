@@ -25,6 +25,8 @@ pre-registration is committed with a valid block. Nothing in this module opens a
 from __future__ import annotations
 
 import json
+import shutil
+import tempfile
 from pathlib import Path
 
 import numpy as np
@@ -208,18 +210,18 @@ def run_test(prereg: Path, *, predictions_out: Path = TEST_PREDICTIONS, decision
         raise S1RunError("; ".join(problems))
     preds, shas = test_predictions(ALPHA_FROZEN)
     preds = preds[[Y_COL, CLUSTER_COL, block["baseline"], *block["contenders"]]]  # only what the block declares
-    predictions_out.parent.mkdir(parents=True, exist_ok=True)
-    preds.to_csv(predictions_out, index=False)
-    splits = LAB_ROOT / "splits"
-    reread = lambda _y, _frame: decide(block, pd.read_csv(predictions_out, float_precision="round_trip"))
-    try:
+    # The CSV is staged outside the lab: written inside it, it would make the tree dirty before attestation.
+    with tempfile.TemporaryDirectory(prefix="flavorlab-s1-") as tmp:
+        staged = Path(tmp) / predictions_out.name
+        preds.to_csv(staged, index=False)
+        splits = LAB_ROOT / "splits"
+        reread = lambda _y, _frame: decide(block, pd.read_csv(staged, float_precision="round_trip"))
         out = evaluate(target=TARGET, label_card=LABEL_CARD, feature_cards=[], y_true=preds[Y_COL], y_pred=preds,
                        metric=reread, split_id=m0.SPLIT_ID, split_sha256=shas["split_sha256"], partition="test",
                        prereg=prereg, seed=m0.SEED,
                        input_files=[splits / f"{m0.SPLIT_ID}.json", splits / f"{m0.MASK_ID}.json"])
-    except Exception:
-        predictions_out.unlink(missing_ok=True)  # a refused run leaves nothing that would block the real one
-        raise
+        predictions_out.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(staged, predictions_out)
     record = decide_files(prereg, predictions_out)
     if {k: v for k, v in record.items() if not k.endswith("_sha256")} != out["value"]:
         raise S1RunError("the decision on the re-read CSV differs from the one evaluate() logged")

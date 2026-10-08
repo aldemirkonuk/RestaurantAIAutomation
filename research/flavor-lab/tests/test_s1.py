@@ -79,8 +79,12 @@ def test_run_test_stores_a_record_the_checker_re_verifies_and_never_rewrites_it(
                           "L1g": y + rng.normal(size=120) / 3, "L1r": y / 7 + rng.normal(size=120) / 9,
                           "L1gr": y})
     monkeypatch.setattr(s1, "test_predictions", lambda *_: (frame, {"split_sha256": "0" * 64}))
-    monkeypatch.setattr(s1, "evaluate", lambda **kw: {"value": kw["metric"](kw["y_true"], kw["y_pred"])})
     prereg, csv, dec = _s1_prereg(tmp_path), tmp_path / "p.csv", tmp_path / "dec"
+
+    def fake_evaluate(**kw):  # attestation runs inside evaluate: nothing may be in the lab yet
+        assert not csv.exists() and not dec.exists()
+        return {"value": kw["metric"](kw["y_true"], kw["y_pred"])}
+    monkeypatch.setattr(s1, "evaluate", fake_evaluate)
     out = s1.run_test(prereg, predictions_out=csv, decisions_dir=dec)
     assert list(pd.read_csv(csv).columns) == ["y_true", "cluster", "L0t", "L1g", "L1r"]  # L1gr was not declared
     assert verify_record(dec / "EXP-S1.json", prereg, csv) == [] and out["value"]["verdict"] in ("pass", "fail")
