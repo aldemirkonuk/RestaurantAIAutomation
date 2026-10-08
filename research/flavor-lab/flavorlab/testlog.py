@@ -8,7 +8,9 @@ results/TEST_LOG.jsonl is append-only. Three kinds of line:
   says `adaptive=True`, and then the line (and every number from it) carries
   "reused test, adaptive".
 
-`new_prereg` writes the template below; `check_prereg` is what `open_test` runs.
+`new_prereg` writes the template below; `check_prereg` is what `open_test` runs. Besides the
+prose sections it requires one machine-readable ```prereg block (flavorlab/prereg.py, harness
+Phase C) whose split sha, target and split id match the run; flavorlab/decide.py runs its rule.
 """
 
 from __future__ import annotations
@@ -21,6 +23,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable
 
+from .prereg import block_problems
 from .provenance import LAB_ROOT
 
 LOG_PATH = LAB_ROOT / "results" / "TEST_LOG.jsonl"
@@ -38,6 +41,14 @@ _HINTS = {
     "Analysis code": "module path and version that will produce the numbers",
 }
 _PLACEHOLDER = re.compile(r"TODO|<fill>", re.I)
+_BLOCK_SKELETON = '''```prereg
+{"prereg_id": "<fill>", "target": "<fill>", "split_id": "<fill>", "split_sha256": "<fill>",
+ "partition": "test", "label_card": "<fill>", "inputs": "<fill>", "primary_metric": "<fill>",
+ "baseline": "<fill>", "contenders": ["<fill>"],
+ "decision": {"rule": "paired_cluster_bootstrap", "n_boot": 10000, "seed": 0, "alpha": 0.05,
+              "multiplicity": "holm", "margin": 0.0},
+ "analysis_code": {"module": "<fill>", "function": "<fill>"}}
+```'''
 
 
 class TestLogError(RuntimeError):
@@ -51,12 +62,13 @@ def new_prereg(prereg_id: str, title: str, prereg_dir: Path = PREREG_DIR) -> Pat
     body = [f"# {prereg_id}: {title}", ""]
     for s in PREREG_SECTIONS:
         body += [f"## {s}", "", f"<fill> {_HINTS.get(s, '')}".rstrip(), ""]
+    body += [_BLOCK_SKELETON, ""]
     prereg_dir.mkdir(parents=True, exist_ok=True)
     path.write_text("\n".join(body))
     return path
 
 
-def check_prereg(text: str, split_sha256: str) -> list[str]:
+def check_prereg(text: str, split_sha256: str, *, target: str | None = None, split_id: str | None = None) -> list[str]:
     problems = []
     parts = re.split(r"^## +(.+?)\s*$", text, flags=re.M)
     sections = {parts[i].strip(): parts[i + 1].strip() for i in range(1, len(parts) - 1, 2)}
@@ -67,6 +79,7 @@ def check_prereg(text: str, split_sha256: str) -> list[str]:
             problems.append(f"section not filled: {s}")
     if split_sha256 not in text:
         problems.append(f"does not name the split sha256 {split_sha256[:12]}")
+    problems += block_problems(text, split_sha256=split_sha256, target=target, split_id=split_id)
     return problems
 
 
@@ -112,7 +125,7 @@ def open_test(target: str, split_id: str, split_sha256: str, prereg: Path, *, ad
     if not prereg.exists():
         raise TestLogError(f"{prereg}: no pre-registration")
     text = prereg.read_text()
-    problems = check_prereg(text, split_sha256)
+    problems = check_prereg(text, split_sha256, target=target, split_id=split_id)
     if problems:
         raise TestLogError(f"{prereg}: " + "; ".join(problems))
     commit = committed_at(prereg)

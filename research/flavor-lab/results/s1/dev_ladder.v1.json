@@ -1,0 +1,99 @@
+{
+  "experiment": "EXP-S1",
+  "partition": "dev",
+  "split": "wfc_producer_v1",
+  "split_sha256": "d381532e03136e68a8b2e7a372985b5442e065fb1d61399f48c01bcff75063f9",
+  "mask_sha256": "4b1d00d5b9adbad451cf9df2d603d0e4ced7b7b5fce6f072a5788dadcd5e93b8",
+  "mask": "wfc_cmenu_mask_v1",
+  "n_dev": 293,
+  "n_dev_groups": 247,
+  "n_test_groups": 575,
+  "target": "log1p(stated sugar g/l); Spearman is rank-only, so the log changes no Spearman value",
+  "alpha_grid_oof_spearman": {
+    "1": {
+      "L1g": 0.562,
+      "L1r": 0.6053
+    },
+    "3": {
+      "L1g": 0.559,
+      "L1r": 0.6045
+    },
+    "10": {
+      "L1g": 0.5485,
+      "L1r": 0.5843
+    },
+    "30": {
+      "L1g": 0.5325,
+      "L1r": 0.5471
+    }
+  },
+  "alpha_frozen": {
+    "L1g": 1,
+    "L1r": 1
+  },
+  "oof_spearman": {
+    "L0t": 0.5116,
+    "L1g": 0.562,
+    "L1r": 0.6053,
+    "L1gr": 0.6177
+  },
+  "dev_decision": {
+    "prereg_id": "EXP-S1",
+    "primary_metric": "spearman",
+    "baseline": {
+      "id": "L0t",
+      "point": 0.511591
+    },
+    "contenders": {
+      "L1g": {
+        "point": 0.562024,
+        "skill": 0.050433,
+        "p_one_sided": 0.001998,
+        "lower_bound_bonferroni": 0.015403,
+        "verdict": "pass"
+      },
+      "L1r": {
+        "point": 0.605286,
+        "skill": 0.093695,
+        "p_one_sided": 0.000999,
+        "lower_bound_bonferroni": 0.042972,
+        "verdict": "pass"
+      },
+      "L1gr": {
+        "point": 0.617663,
+        "skill": 0.106072,
+        "p_one_sided": 0.000999,
+        "lower_bound_bonferroni": 0.042257,
+        "verdict": "pass"
+      }
+    },
+    "verdict": "pass",
+    "n_rows": 293,
+    "n_clusters": 247,
+    "n_boot": 1000,
+    "degenerate_draws": 0,
+    "rule": "paired_cluster_bootstrap",
+    "alpha": 0.05,
+    "margin": 0.0
+  },
+  "power": {
+    "method": "100 test-sized producer resamples of dev out-of-fold predictions (with replacement), each judged by the same rule, n_boot 1000",
+    "sims": 100,
+    "pass_rate": {
+      "0.05": {
+        "L1g": 1.0,
+        "L1r": 1.0,
+        "L1gr": 1.0,
+        "any": 1.0
+      },
+      "0.1": {
+        "L1g": 1.0,
+        "L1r": 1.0,
+        "L1gr": 1.0,
+        "any": 1.0
+      }
+    },
+    "caveat": "dev alphas were chosen on these same rows, so this power is optimistic"
+  },
+  "note": "Dev only. The dev decision is descriptive: dev rows chose the alphas, so it is not a test."
+}

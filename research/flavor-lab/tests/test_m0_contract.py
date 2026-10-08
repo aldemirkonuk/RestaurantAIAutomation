@@ -265,10 +265,24 @@ def test_refreeze_reproduces_and_an_edit_is_caught(tmp_path):
 SHA = "ab" * 32
 
 
-def _prereg(tmp_path, fill=True):
-    p = new_prereg("PR-T", "toy", prereg_dir=tmp_path)
+def valid_block(target="F1", split_id="s", sha=SHA, **over) -> dict:
+    block = {"prereg_id": f"PR-{target}", "target": target, "split_id": split_id, "split_sha256": sha,
+             "partition": "test", "label_card": "band", "inputs": "C-menu", "primary_metric": "spearman",
+             "baseline": "L0t", "contenders": ["L1"],
+             "decision": {"rule": "paired_cluster_bootstrap", "n_boot": 1000, "seed": 7, "alpha": 0.05,
+                          "multiplicity": "holm", "margin": 0.0},
+             "analysis_code": {"module": "flavorlab.toy", "function": "run"}}
+    block.update(over)
+    return block
+
+
+def _prereg(tmp_path, fill=True, target="F1", block=None):
+    p = new_prereg(f"PR-{target}", "toy", prereg_dir=tmp_path)
     if fill:
-        p.write_text(p.read_text().replace("<fill>", "done") + f"\nsplit sha256 {SHA}\n")
+        prose, _, _ = p.read_text().partition("```prereg")
+        block = valid_block(target) if block is None else block
+        p.write_text(prose.replace("<fill>", "done") + f"split sha256 {SHA}\n\n```prereg\n"
+                     + json.dumps(block, indent=1) + "\n```\n")
     return p
 
 
@@ -292,7 +306,8 @@ def test_test_opens_once_then_only_as_adaptive(tmp_path):
     with pytest.raises(TestLogError, match="was opened"):
         open_test("F1", "s", SHA, p, log_path=log, committed_at=lambda _: "c0ffee")
     assert open_test("F1", "s", SHA, p, adaptive=True, log_path=log, committed_at=lambda _: "c0ffee")["flag"] == REUSED
-    assert open_test("F2", "s", SHA, p, log_path=log, committed_at=lambda _: "c0ffee")["flag"] is None
+    p2 = _prereg(tmp_path, target="F2")
+    assert open_test("F2", "s", SHA, p2, log_path=log, committed_at=lambda _: "c0ffee")["flag"] is None
 
 
 # --- the origin guard --------------------------------------------------------------------

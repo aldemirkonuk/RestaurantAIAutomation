@@ -8,6 +8,7 @@ Commands
   exp-fwp-shortcut    EXP-0003: can SommBench FWP measure pairing at all? (results/phase1/)
   m0-wfc              WFC derived labels + cards, frozen producer split + C-menu mask, dev validation report
   m0-baselines        dev-only baseline ladder (L0/L0t/L1) per field and input condition
+  s1-dev              EXP-S1 on dev only: alphas, out-of-fold Spearman, power by simulation (results/s1/)
   prereg-new <id>     write a pre-registration skeleton to docs/prereg/<id>.md
   gate-golden         run the TS basket gate under Node on fixed fixtures -> tests/fixtures/ (parity)
   m1b                 EXP-M1b: the live basket gate on 1,000 taste-blind re-deals of SIM-1 (instrument test I-1)
@@ -16,6 +17,11 @@ Commands
                       before the request, and the payload within N MB before it is cached; nothing caps the
                       bytes in transit). P0-1's pre-registered cell: --lat 44.83 --lon -0.69
   build-site          research page -> site/build/index.html
+  rerun [--only ID]   re-run the reproduction list in a scratch copy and compare with HEAD (exit 0/1/2;
+                      --fast skips EXP-M1b)
+  decide <prereg> <predictions.csv> [--record R] [--write]
+                      run the pre-registration's decision rule; --record re-checks a stored decision,
+                      --write stores it at results/decisions/<prereg_id>.json
 """
 
 from __future__ import annotations
@@ -159,6 +165,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("m0-wfc")
     sub.add_parser("m0-baselines")
     sub.add_parser("m0-alko")
+    sub.add_parser("s1-dev")
     pr = sub.add_parser("prereg-new")
     pr.add_argument("prereg_id")
     pr.add_argument("--title", required=True)
@@ -177,6 +184,14 @@ def main(argv: list[str] | None = None) -> int:
                       help="download when the size estimate is within --approved-mb; a larger payload is not cached")
     e5.add_argument("--approved-mb", type=float, help="the founder's approved size in MB: positive and finite")
     sub.add_parser("build-site")
+    rr = sub.add_parser("rerun")
+    rr.add_argument("--only", action="append", default=[])
+    rr.add_argument("--fast", action="store_true")
+    dc = sub.add_parser("decide")
+    dc.add_argument("prereg", type=Path)
+    dc.add_argument("predictions", type=Path)
+    dc.add_argument("--record", type=Path)
+    dc.add_argument("--write", action="store_true")
     args = p.parse_args(argv)
     if args.cmd == "adapt-wine-corpus":
         print(json.dumps(adapt_wine_corpus(args.out), indent=2))
@@ -206,6 +221,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "m0-alko":
         from . import alko_pricelist
         print(json.dumps(alko_pricelist.run(), indent=2))
+        return 0
+    if args.cmd == "s1-dev":
+        from . import s1
+        print(json.dumps(s1.dev(), indent=2))
         return 0
     if args.cmd == "prereg-new":
         from .testlog import new_prereg
@@ -238,6 +257,26 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "build-site":
         from .site import build
         print(build(CORPUS).relative_to(LAB_ROOT))
+        return 0
+    if args.cmd == "rerun":
+        from .rerun import rerun
+        code, report = rerun(tuple(args.only), include_slow=not args.fast)
+        print("\n".join(report))
+        return code
+    if args.cmd == "decide":
+        from .decide import decide_files, verify_record
+        if args.record:
+            problems = verify_record(args.record, args.prereg, args.predictions)
+            print("\n".join(problems) or "decision record matches the rule")
+            return 1 if problems else 0
+        out = decide_files(args.prereg, args.predictions)
+        if args.write:
+            dest = LAB_ROOT / "results" / "decisions" / f"{out['prereg_id']}.json"
+            if dest.exists():
+                p.error(f"{dest.relative_to(LAB_ROOT)} exists; a decision is never rewritten")
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_text(json.dumps(out, indent=2) + "\n")
+        print(json.dumps(out, indent=2))
         return 0
     if args.cmd == "check-registry":
         problems = check_registry()

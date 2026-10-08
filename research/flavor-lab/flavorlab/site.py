@@ -13,18 +13,12 @@ from pathlib import Path
 
 from .adapters.wine_library import WINE_ADAPTER_VERSION
 from .provenance import LAB_ROOT, load_registry
+from .rerun import repro_text
 from .space import AROMA_FAMILIES, SCALAR_DIMS, FlavorVector
 
 SITE = LAB_ROOT / "site"
 EXAMPLES = ("menu_corpus:69", "menu_corpus:155", "menu_corpus:0")  # known red, known sparkling, unknown
-REPRO = """cd research/flavor-lab
-python -m flavorlab adapt-wine-corpus      # EXP-0001
-python -m flavorlab exp-uci-quality        # EXP-0002
-python -m flavorlab exp-fwp-shortcut       # EXP-0003
-python -m flavorlab m0-alko                # EXP-0005 (F1 with Alko's acidity)
-OMP_NUM_THREADS=1 python -m flavorlab m1b --runs 1000   # EXP-M1b (synthetic)
-python -m flavorlab build-site             # this page
-pytest -q"""
+REPRO = repro_text()  # one list: flavorlab/rerun.py re-runs exactly what the page prints
 
 
 def _examples(processed: Path, corpus: Path) -> list[dict]:
