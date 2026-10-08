@@ -73,6 +73,8 @@ REPRO: tuple[Repro, ...] = (
           needs=(f"{LAB_REL}/data/raw/alko_pricelist_wayback", f"{LAB_REL}/data/raw/sommbench_wfc")),
     Repro("EXP-M1b", ("m1b", "--runs", "1000"), (Check("results/m1b/basket_gate_null.v1.json"),),
           needs=(f"{LAB_REL}/data/sim",), env={"OMP_NUM_THREADS": "1"}, slow=True),
+    Repro("EXP-S1-dev", ("s1-dev",), (Check("results/s1/dev_ladder.v1.json"),),
+          needs=(f"{LAB_REL}/data/raw/sommbench_wfc",), env={"OMP_NUM_THREADS": "1"}, slow=True),
 )
 
 

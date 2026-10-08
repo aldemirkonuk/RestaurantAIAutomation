@@ -32,7 +32,7 @@ import pandas as pd
 from sklearn.model_selection import GroupKFold
 
 from . import m0, wfc
-from .decide import CLUSTER_COL, Y_COL, decide, holm
+from .decide import CLUSTER_COL, Y_COL, decide, decide_files, holm
 from .evaluation import evaluate
 from .prereg import parse_block
 from .provenance import LAB_ROOT
@@ -189,16 +189,40 @@ def block_matches_run(block: dict) -> list[str]:
     return out
 
 
-def run_test(prereg: Path) -> dict:
-    """Open the S1 test once, through evaluate(): attestation, the committed block, then the block's rule."""
+TEST_PREDICTIONS = LAB_ROOT / "results" / "s1" / "test_predictions.v1.csv"
+DECISIONS = LAB_ROOT / "results" / "decisions"
+
+
+def run_test(prereg: Path, *, predictions_out: Path = TEST_PREDICTIONS, decisions_dir: Path = DECISIONS) -> dict:
+    """Open the S1 test once, through evaluate(): attestation, the committed block, then the block's rule.
+
+    The predictions are written to a CSV and re-read, and the rule runs on the re-read frame, so the stored
+    decision record (with both files' sha256) is exactly what `python -m flavorlab decide ... --record`
+    re-checks. Nothing is written over: an existing output refuses the run before anything opens.
+    """
     block = parse_block(prereg.read_text())
     problems = block_matches_run(block)
+    record_path = decisions_dir / f"{block.get('prereg_id')}.json"
+    problems += [f"{q} exists; a test output is never rewritten" for q in (predictions_out, record_path) if q.exists()]
     if problems:
         raise S1RunError("; ".join(problems))
     preds, shas = test_predictions(ALPHA_FROZEN)
     preds = preds[[Y_COL, CLUSTER_COL, block["baseline"], *block["contenders"]]]  # only what the block declares
+    predictions_out.parent.mkdir(parents=True, exist_ok=True)
+    preds.to_csv(predictions_out, index=False)
     splits = LAB_ROOT / "splits"
-    return evaluate(target=TARGET, label_card=LABEL_CARD, feature_cards=[], y_true=preds[Y_COL], y_pred=preds,
-                    metric=lambda _y, frame_: decide(block, frame_), split_id=m0.SPLIT_ID,
-                    split_sha256=shas["split_sha256"], partition="test", prereg=prereg, seed=m0.SEED,
-                    input_files=[splits / f"{m0.SPLIT_ID}.json", splits / f"{m0.MASK_ID}.json"])
+    reread = lambda _y, _frame: decide(block, pd.read_csv(predictions_out, float_precision="round_trip"))
+    try:
+        out = evaluate(target=TARGET, label_card=LABEL_CARD, feature_cards=[], y_true=preds[Y_COL], y_pred=preds,
+                       metric=reread, split_id=m0.SPLIT_ID, split_sha256=shas["split_sha256"], partition="test",
+                       prereg=prereg, seed=m0.SEED,
+                       input_files=[splits / f"{m0.SPLIT_ID}.json", splits / f"{m0.MASK_ID}.json"])
+    except Exception:
+        predictions_out.unlink(missing_ok=True)  # a refused run leaves nothing that would block the real one
+        raise
+    record = decide_files(prereg, predictions_out)
+    if {k: v for k, v in record.items() if not k.endswith("_sha256")} != out["value"]:
+        raise S1RunError("the decision on the re-read CSV differs from the one evaluate() logged")
+    decisions_dir.mkdir(parents=True, exist_ok=True)
+    record_path.write_text(json.dumps(record, indent=2) + "\n")
+    return out

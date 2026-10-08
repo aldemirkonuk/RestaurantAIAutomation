@@ -142,7 +142,7 @@ def _sha(path: Path) -> str:
 def decide_files(prereg: Path, predictions: Path) -> dict:
     """Run the block's rule on a predictions CSV; the record names both files' sha256."""
     block = parse_block(prereg.read_text())
-    out = decide(block, pd.read_csv(predictions))
+    out = decide(block, pd.read_csv(predictions, float_precision="round_trip"))
     return {**out, "prereg_sha256": _sha(prereg), "predictions_sha256": _sha(predictions)}
 
 

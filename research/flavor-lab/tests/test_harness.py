@@ -149,7 +149,7 @@ def test_a_dev_run_from_a_dirty_tree_is_kept_but_says_so(lab):
 
 def test_every_reproduction_is_a_real_command_and_the_page_prints_this_list():
     parser_cmds = {"adapt-wine-corpus", "exp-uci-quality", "exp-fwp-shortcut", "m0-wfc", "m0-baselines", "m0-alko",
-                   "m1b"}
+                   "m1b", "s1-dev"}
     assert {r.argv[0] for r in REPRO} <= parser_cmds
     assert all(f'"{r.argv[0]}"' in open(cli.__file__).read() for r in REPRO)
     assert len({r.rid for r in REPRO}) == len(REPRO) and all(r.checks for r in REPRO)

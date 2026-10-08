@@ -55,3 +55,47 @@ def test_run_test_refuses_a_block_that_does_not_match_before_reading_any_test_ro
     monkeypatch.setattr(s1, "test_predictions", lambda *_: pytest.fail("a test row was read"))
     with pytest.raises(s1.S1RunError, match="inputs"):
         s1.run_test(prereg)
+
+
+def _s1_prereg(tmp_path, **over):
+    import json
+    from flavorlab import m0
+    block = {"prereg_id": "EXP-S1", "target": s1.TARGET, "split_id": m0.SPLIT_ID, "split_sha256": "0" * 64,
+             "partition": "test", "label_card": s1.LABEL_CARD, "inputs": "C-menu", "primary_metric": "spearman",
+             "baseline": "L0t", "contenders": ["L1g", "L1r"],
+             "decision": {"rule": "paired_cluster_bootstrap", "n_boot": 1000, "seed": 1, "alpha": 0.05,
+                          "multiplicity": "holm", "margin": 0.0},
+             "analysis_code": {"module": "flavorlab.s1", "function": "run_test"}, **over}
+    prereg = tmp_path / "p.md"
+    prereg.write_text("```prereg\n" + json.dumps(block) + "\n```\n")
+    return prereg
+
+
+def test_run_test_stores_a_record_the_checker_re_verifies_and_never_rewrites_it(tmp_path, monkeypatch):
+    from flavorlab.decide import verify_record
+    rng = np.random.default_rng(0)
+    y = rng.normal(size=120)
+    frame = pd.DataFrame({"y_true": y, "cluster": np.repeat(np.arange(40), 3), "L0t": np.round(y + rng.normal(size=120), 1),
+                          "L1g": y + rng.normal(size=120) / 3, "L1r": y / 7 + rng.normal(size=120) / 9,
+                          "L1gr": y})
+    monkeypatch.setattr(s1, "test_predictions", lambda *_: (frame, {"split_sha256": "0" * 64}))
+    monkeypatch.setattr(s1, "evaluate", lambda **kw: {"value": kw["metric"](kw["y_true"], kw["y_pred"])})
+    prereg, csv, dec = _s1_prereg(tmp_path), tmp_path / "p.csv", tmp_path / "dec"
+    out = s1.run_test(prereg, predictions_out=csv, decisions_dir=dec)
+    assert list(pd.read_csv(csv).columns) == ["y_true", "cluster", "L0t", "L1g", "L1r"]  # L1gr was not declared
+    assert verify_record(dec / "EXP-S1.json", prereg, csv) == [] and out["value"]["verdict"] in ("pass", "fail")
+    with pytest.raises(s1.S1RunError, match="never rewritten"):
+        s1.run_test(prereg, predictions_out=csv, decisions_dir=dec)
+
+
+def test_a_refused_open_leaves_no_predictions_file_behind(tmp_path, monkeypatch):
+    frame = pd.DataFrame({"y_true": [1.0, 2.0], "cluster": [1, 2], "L0t": [1.0, 2.0], "L1g": [1.0, 2.0], "L1r": [2.0, 1.0]})
+    monkeypatch.setattr(s1, "test_predictions", lambda *_: (frame, {"split_sha256": "0" * 64}))
+
+    def refuse(**_):
+        raise RuntimeError("dirty tree")
+    monkeypatch.setattr(s1, "evaluate", refuse)
+    csv = tmp_path / "p.csv"
+    with pytest.raises(RuntimeError):
+        s1.run_test(_s1_prereg(tmp_path), predictions_out=csv, decisions_dir=tmp_path / "dec")
+    assert not csv.exists()
