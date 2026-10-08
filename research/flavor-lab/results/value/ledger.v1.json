@@ -1,0 +1,258 @@
+{
+ "version": 1,
+ "origin": "derived",
+ "source": "docs/evidence/value/VALUE-PROGRAM.md (§3, §4, §8, §9)",
+ "updated": "2026-10-03",
+ "note": "A summary of the judged record for the results page. The record is VALUE-PROGRAM.md; each row cites the line it summarises. No production data was read.",
+ "tier1": 0,
+ "rows": [
+  {
+   "id": "H14",
+   "idea": "Weather-pipeline check on the Bordeaux price table (P0-1)",
+   "round": 1,
+   "status": "gate",
+   "why": "A known-answer check that the lab's weather-feature code reproduces a published price table's features. It claims no edge. The founder chose to run its known-answer part now (ADR 0263 ruling 27). That check has not run: its runner is not built yet, and its pre-registration and each data fetch wait on the founder's yes.",
+   "cite": "docs/evidence/value/VALUE-PROGRAM.md:173"
+  },
+  {
+   "id": "H01",
+   "idea": "Recalled sweetness against a simple lookup (P1-1)",
+   "round": 1,
+   "status": "parked",
+   "why": "No decision would read it while the founder's ruling stands that the staff page stops showing the recalled band (ADR 0163 Q8).",
+   "cite": "docs/evidence/value/VALUE-PROGRAM.md:258"
+  },
+  {
+   "id": "H11",
+   "idea": "Weather as a prior when a vintage is swapped at the door (P1-2)",
+   "round": 1,
+   "status": "parked",
+   "why": "On assumed costs and an assumed prior skill (rho 0.30), a prior is modelled at about $0.02 per swap for a $15 wholesale bottle in a case of 12 ($3.82 for a $50 bottle, same case); by LAB-PROGRAM.md:60 no real house stocks a wine.",
+   "cite": "docs/evidence/value/VALUE-PROGRAM.md:296"
+  },
+  {
+   "id": "H12",
+   "idea": "Piedmont rain against critic ratings (P0-3)",
+   "round": 1,
+   "status": "parked",
+   "why": "Nothing would use the answer, and no rain gauge is in hand.",
+   "cite": "docs/evidence/value/VALUE-PROGRAM.md:229"
+  },
+  {
+   "id": "H03",
+   "idea": "First-quarter volume of a new spirit",
+   "round": 1,
+   "status": "parked",
+   "why": "Iowa's product list (1029) is a one-day snapshot, so joining it leaks which items survived.",
+   "cite": "docs/evidence/value/VALUE-PROGRAM.md:361"
+  },
+  {
+   "id": "H05",
+   "idea": "Wine share at a new venue",
+   "round": 1,
+   "status": "parked",
+   "why": "Its gate passed only against a weak baseline; against a fair one it falls under the bar, and there is no Texas house.",
+   "cite": "docs/evidence/value/VALUE-PROGRAM.md:365"
+  },
+  {
+   "id": "H06",
+   "idea": "Rating a wine nobody has rated yet",
+   "round": 1,
+   "status": "parked",
+   "why": "Every test wine already had a public rating, so a lookup beats any prediction.",
+   "cite": "docs/evidence/value/VALUE-PROGRAM.md:370"
+  },
+  {
+   "id": "H09",
+   "idea": "Next-quarter price moves at the Pennsylvania monopoly",
+   "round": 1,
+   "status": "parked",
+   "why": "Pennsylvania only, and no Pennsylvania house exists.",
+   "cite": "docs/evidence/value/VALUE-PROGRAM.md:373"
+  },
+  {
+   "id": "H22",
+   "idea": "Which items to count next: a ranked list against the flat 21-day rule",
+   "round": 2,
+   "status": "parked",
+   "why": "Parked, not killed. The stock-count table reached main on 2 Sep 2026, so a 26-week gate cannot pass before 3 Mar 2027; in the adversary's synthetic model the value at a median house is about $6-12 per house-month, below the judge's bar of $50, which rests on an assumed, unverified $1,200 cost.",
+   "cite": "docs/evidence/value/VALUE-PROGRAM.md:1024"
+  },
+  {
+   "id": "H02",
+   "idea": "A bottle's identity sets its price (merged into P1-3)",
+   "round": 1,
+   "status": "killed",
+   "why": "The repricing it fed is closed arithmetic that already ships, and its label is the price being judged.",
+   "cite": "docs/evidence/value/VALUE-PROGRAM.md:384"
+  },
+  {
+   "id": "H04",
+   "idea": "A cost-indexed markup curve (merged into P1-3)",
+   "round": 1,
+   "status": "killed",
+   "why": "The repricing it fed is closed arithmetic that already ships, and its label is the price being judged.",
+   "cite": "docs/evidence/value/VALUE-PROGRAM.md:386"
+  },
+  {
+   "id": "H07",
+   "idea": "Substituting a discontinued spirit",
+   "round": 1,
+   "status": "killed",
+   "why": "An attacker assumed, without measuring, about 30 events after filters, too few to tell +5 points from 0; and replacement item numbers leak the answer.",
+   "cite": "docs/evidence/value/VALUE-PROGRAM.md:389"
+  },
+  {
+   "id": "H08",
+   "idea": "Weather adds to monthly receipts",
+   "round": 1,
+   "status": "killed",
+   "why": "A fitted model against an unfitted baseline; the weather share found was about 0%.",
+   "cite": "docs/evidence/value/VALUE-PROGRAM.md:390"
+  },
+  {
+   "id": "H10",
+   "idea": "Monthly sales at the Norwegian monopoly",
+   "round": 1,
+   "status": "killed",
+   "why": "No Norwegian house, and venues there buy through importers.",
+   "cite": "docs/evidence/value/VALUE-PROGRAM.md:392"
+  },
+  {
+   "id": "H13",
+   "idea": "A price residual predicts delisting",
+   "round": 1,
+   "status": "killed",
+   "why": "Delisting is the retailer's policy act, and the terms allow private use only.",
+   "cite": "docs/evidence/value/VALUE-PROGRAM.md:395"
+  },
+  {
+   "id": "H15",
+   "idea": "Weather predicts harvest dates (P0-2)",
+   "round": 1,
+   "status": "killed",
+   "why": "Nothing uses it, and in a synthetic model its test passed a broken series in 0.39-0.68 of runs against 0.45-0.83 for a working one.",
+   "cite": "docs/evidence/value/VALUE-PROGRAM.md:397"
+  },
+  {
+   "id": "H16",
+   "idea": "Critic points add value",
+   "round": 1,
+   "status": "killed",
+   "why": "Judge noise exceeds the label's own spread, and the data needs a third party's consent.",
+   "cite": "docs/evidence/value/VALUE-PROGRAM.md:398"
+  },
+  {
+   "id": "H17",
+   "idea": "A soft-day brief for tonight",
+   "round": 2,
+   "status": "killed",
+   "why": "Check noise hides the day's signal; in the adversary's synthetic model the brief is worth $0 per fire at 7 or 20 checks a day.",
+   "cite": "docs/evidence/value/VALUE-PROGRAM.md:1107"
+  },
+  {
+   "id": "H18",
+   "idea": "How often the alert cards fire by chance",
+   "round": 2,
+   "status": "killed",
+   "why": "No lab consumer. Its findings are listed as product hand-offs (§9.5), not yet in the product's registers when recorded.",
+   "cite": "docs/evidence/value/VALUE-PROGRAM.md:1120"
+  },
+  {
+   "id": "H19",
+   "idea": "Weather forecasts for covers, as issued",
+   "round": 2,
+   "status": "killed",
+   "why": "No staffing consumer yet: the covers forecast (ADR 0111 slice 9) is unbuilt and time-gated, and production held checks from only 26 days when last recorded.",
+   "cite": "docs/evidence/value/VALUE-PROGRAM.md:1127"
+  },
+  {
+   "id": "H20",
+   "idea": "A calibrated chance of stocking out",
+   "round": 2,
+   "status": "killed",
+   "why": "A one-line correction takes the gain, and a locked decision owns the method.",
+   "cite": "docs/evidence/value/VALUE-PROGRAM.md:1133"
+  },
+  {
+   "id": "H21",
+   "idea": "A modelled par quantity",
+   "round": 2,
+   "status": "killed",
+   "why": "A locked decision reserves the rule, and a free usage rule ties the model.",
+   "cite": "docs/evidence/value/VALUE-PROGRAM.md:1144"
+  },
+  {
+   "id": "H23",
+   "idea": "Measured vendor lead time",
+   "round": 2,
+   "status": "killed",
+   "why": "The literal 7 days is already forbidden; production held 2 orders when last recorded, none dated.",
+   "cite": "docs/evidence/value/VALUE-PROGRAM.md:1151"
+  },
+  {
+   "id": "H24",
+   "idea": "Buy now, before a price reverts",
+   "round": 2,
+   "status": "killed",
+   "why": "The price-sighting table held 0 rows when last recorded, and in a synthetic test the primary passes on pure noise.",
+   "cite": "docs/evidence/value/VALUE-PROGRAM.md:1162"
+  },
+  {
+   "id": "H25",
+   "idea": "Gating the commodity alert on the egg backtest",
+   "round": 2,
+   "status": "killed",
+   "why": "It attacks the wrong gate, already ruled; the adversary puts the value of the gate that was actually ruled, the spend floor, at no more than $16 a year.",
+   "cite": "docs/evidence/value/VALUE-PROGRAM.md:1168"
+  },
+  {
+   "id": "H26",
+   "idea": "Predicting what arrives at the door",
+   "round": 2,
+   "status": "killed",
+   "why": "The shipped rule already does it, and in the adversary's synthetic run power at one house is 0.01-0.52.",
+   "cite": "docs/evidence/value/VALUE-PROGRAM.md:1174"
+  },
+  {
+   "id": "H27",
+   "idea": "Prepping by-the-glass bottles from the guest mix",
+   "round": 2,
+   "status": "killed",
+   "why": "The guest-count column does not exist, and against a free baseline the adversary's synthetic power is 0.01-0.47.",
+   "cite": "docs/evidence/value/VALUE-PROGRAM.md:1181"
+  },
+  {
+   "id": "PERISH",
+   "idea": "Shelf-life ordering for perishables",
+   "round": 2,
+   "status": "dropped",
+   "why": "Nothing records waste, and food lines are not depleted.",
+   "cite": "docs/evidence/value/VALUE-PROGRAM.md:1190"
+  },
+  {
+   "id": "VOID-WATCH",
+   "idea": "Void-rate anomalies",
+   "round": 2,
+   "status": "dropped",
+   "why": "A void is not a loss, and no confirmed-loss label exists.",
+   "cite": "docs/evidence/value/VALUE-PROGRAM.md:1194"
+  },
+  {
+   "id": "BREW-TASTE",
+   "idea": "Beer and spirits taste attributes",
+   "round": 2,
+   "status": "dropped",
+   "why": "No decision reads a beer or spirit taste attribute yet.",
+   "cite": "docs/evidence/value/VALUE-PROGRAM.md:1198"
+  },
+  {
+   "id": "CA-POSTED-AHEAD",
+   "idea": "California beer price postings",
+   "round": 2,
+   "status": "dropped",
+   "why": "The filing date is read but never stored, and the obvious use needs a new decision.",
+   "cite": "docs/evidence/value/VALUE-PROGRAM.md:1201"
+  }
+ ]
+}

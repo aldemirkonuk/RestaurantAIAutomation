@@ -1,0 +1,7 @@
+SYNTHETIC. $ stockout margin per house-month at w=1, K=50, p_d=0.7, 80 houses per row; saving vs uniform (sd)
+a=0.2 loss=0.15 unmapped=0.0 :: uniform= 1174  val:   +17 ( 51)  eb:  +110 ( 67)  ebm:  +119 ( 68)  unmapped_first:    +5 ( 26)
+a=0.5 loss=0.15 unmapped=0.0 :: uniform= 1136  val:   +10 ( 35)  eb:   +53 ( 43)  ebm:   +55 ( 44)  unmapped_first:    -2 ( 23)
+a=2.0 loss=0.15 unmapped=0.0 :: uniform= 1130  val:   +10 ( 35)  eb:   -17 ( 47)  ebm:    +1 ( 41)  unmapped_first:    -3 ( 16)
+a=0.5 loss=0.40 unmapped=0.0 :: uniform= 1358  val:   +36 ( 79)  eb:  +170 ( 94)  ebm:  +191 ( 97)  unmapped_first:    +4 ( 48)
+a=2.0 loss=0.15 unmapped=0.3 :: uniform= 2406  val:  +191 (291)  eb: +1081 (482)  ebm: +1116 (482)  unmapped_first:  +918 (474)
+a=0.5 loss=0.15 unmapped=0.3 :: uniform= 2492  val:  +240 (357)  eb: +1203 (525)  ebm: +1240 (539)  unmapped_first:  +995 (506)

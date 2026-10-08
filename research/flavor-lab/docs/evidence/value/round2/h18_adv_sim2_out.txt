@@ -1,0 +1,9 @@
+SYNTHETIC. scenario | N | mean lead-1 RMSE gain | P(Holm sig) | P(A4)
+strong sig.10 a=.05 no annual | 365 | 0.0338 | 0.167 | 0.167
+strong sig.10 a=.05 no annual | 730 | 0.0377 | 0.742 | 0.625
+lit-like sig.10 a=.05 no annual | 365 | 0.0018 | 0.008 | 0.008
+lit-like sig.10 a=.05 no annual | 730 | 0.0071 | 0.067 | 0.000
+lit-like sig.15 a=.05 no annual | 365 | -0.0059 | 0.000 | 0.000
+lit-like sig.15 a=.05 no annual | 730 | -0.0009 | 0.000 | 0.000
+null wx + annual A=.15 a=.02 sig.10 | 365 | -0.0055 | 0.008 | 0.008
+null wx + annual A=.15 a=.02 sig.10 | 730 | -0.0037 | 0.000 | 0.000

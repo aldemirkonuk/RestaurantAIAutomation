@@ -1,0 +1,8 @@
+(a) candidate sketch gross: $3.00/house-month; holding $0.075/bottle-week
+    recall 0.5 precision 0.25: 2.0 pads/month, pad holding $1.80/month, net $+1.20
+    recall 0.5 precision 0.1: 5.0 pads/month, pad holding $4.50/month, net $-1.50
+    recall 0.3 precision 0.3: 1.0 pads/month, pad holding $0.90/month, net $+2.10
+(b) P(stockout|short) 0.2, margin $30.0/btl, 3 btl lost, substitution 0.7: perfect info $5.40/month, model over A2 $1.08/month, per delivery $0.054
+(b) P(stockout|short) 0.5, margin $30.0/btl, 6 btl lost, substitution 0.5: perfect info $45.00/month, model over A2 $9.00/month, per delivery $0.450
+(b) P(stockout|short) 0.1, margin $20.0/btl, 2 btl lost, substitution 0.8: perfect info $0.80/month, model over A2 $0.16/month, per delivery $0.008
+(c) ceiling, 2 houses x 12 months at the candidate's gross: $72/year

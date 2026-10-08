@@ -1,0 +1,31 @@
+SYNTHETIC. power (one-sided 0.05, no minimum effect) | vs same-learner | vs free trailing share | median per-line log-loss gain vs same-learner
+beta=0.00 days=  90 lines/day=  5 -> same-learner 0.07 | free 0.37 | gain -0.00507 nats/line
+beta=0.00 days= 365 lines/day= 20 -> same-learner 0.01 | free 0.98 | gain -0.00020 nats/line
+beta=0.00 days= 730 lines/day= 20 -> same-learner 0.05 | free 1.00 | gain -0.00009 nats/line
+beta=0.00 days= 365 lines/day= 60 -> same-learner 0.03 | free 0.98 | gain -0.00006 nats/line
+beta=0.05 days=  90 lines/day=  5 -> same-learner 0.09 | free 0.35 | gain -0.00413 nats/line
+beta=0.05 days= 365 lines/day= 20 -> same-learner 0.07 | free 0.99 | gain 0.00002 nats/line
+beta=0.05 days= 730 lines/day= 20 -> same-learner 0.10 | free 1.00 | gain 0.00009 nats/line
+beta=0.05 days= 365 lines/day= 60 -> same-learner 0.20 | free 0.98 | gain 0.00017 nats/line
+beta=0.10 days=  90 lines/day=  5 -> same-learner 0.07 | free 0.32 | gain -0.00371 nats/line
+beta=0.10 days= 365 lines/day= 20 -> same-learner 0.21 | free 0.98 | gain 0.00078 nats/line
+beta=0.10 days= 730 lines/day= 20 -> same-learner 0.31 | free 1.00 | gain 0.00069 nats/line
+beta=0.10 days= 365 lines/day= 60 -> same-learner 0.47 | free 0.99 | gain 0.00094 nats/line
+beta=0.20 days=  90 lines/day=  5 -> same-learner 0.15 | free 0.38 | gain -0.00192 nats/line
+beta=0.20 days= 365 lines/day= 20 -> same-learner 0.54 | free 0.99 | gain 0.00371 nats/line
+beta=0.20 days= 730 lines/day= 20 -> same-learner 0.76 | free 1.00 | gain 0.00399 nats/line
+beta=0.20 days= 365 lines/day= 60 -> same-learner 0.86 | free 1.00 | gain 0.00380 nats/line
+
+SYNTHETIC newsvendor VoI per guest event (normal demand, optimal stock at critical ratio)
+cu=18.00 co= 0.10 CR=0.9945 sigma=  2 bottles: expected cost $  0.57; a model cutting sigma 25% saves $ 0.14/event
+cu=18.00 co= 0.10 CR=0.9945 sigma=  4 bottles: expected cost $  1.14; a model cutting sigma 25% saves $ 0.29/event
+cu=18.00 co= 0.10 CR=0.9945 sigma=  8 bottles: expected cost $  2.29; a model cutting sigma 25% saves $ 0.57/event
+cu=18.00 co= 1.00 CR=0.9474 sigma=  2 bottles: expected cost $  4.08; a model cutting sigma 25% saves $ 1.02/event
+cu=18.00 co= 1.00 CR=0.9474 sigma=  4 bottles: expected cost $  8.16; a model cutting sigma 25% saves $ 2.04/event
+cu=18.00 co= 1.00 CR=0.9474 sigma=  8 bottles: expected cost $ 16.33; a model cutting sigma 25% saves $ 4.08/event
+cu= 5.00 co= 0.10 CR=0.9804 sigma=  2 bottles: expected cost $  0.49; a model cutting sigma 25% saves $ 0.12/event
+cu= 5.00 co= 0.10 CR=0.9804 sigma=  4 bottles: expected cost $  0.97; a model cutting sigma 25% saves $ 0.24/event
+cu= 5.00 co= 0.10 CR=0.9804 sigma=  8 bottles: expected cost $  1.94; a model cutting sigma 25% saves $ 0.49/event
+cu=18.00 co=15.00 CR=0.5455 sigma=  2 bottles: expected cost $ 26.16; a model cutting sigma 25% saves $ 6.54/event
+cu=18.00 co=15.00 CR=0.5455 sigma=  4 bottles: expected cost $ 52.32; a model cutting sigma 25% saves $13.08/event
+cu=18.00 co=15.00 CR=0.5455 sigma=  8 bottles: expected cost $104.64; a model cutting sigma 25% saves $26.16/event

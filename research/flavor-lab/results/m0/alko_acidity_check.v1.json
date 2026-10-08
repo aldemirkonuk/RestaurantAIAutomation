@@ -1,0 +1,73 @@
+{
+ "card": "alko_pricelist_wayback_v1",
+ "split": "wfc_producer_v1",
+ "partition": "dev",
+ "snapshots": [
+  "20211219215146",
+  "20221001133854"
+ ],
+ "n_dev_still": 189,
+ "match": {
+  "none": 28,
+  "number only (other vintage)": 36,
+  "number+vintage": 125
+ },
+ "acidity_on_match": 125,
+ "one_class_on_match": 122,
+ "sugar_consistent_with_acidity": 85,
+ "arm_without_v2": {
+  "n_labelled": 176,
+  "classes": {
+   "dry": 153,
+   "medium dry": 14,
+   "sweet+": 9
+  }
+ },
+ "arm_with": {
+  "n_labelled": 181,
+  "classes": {
+   "dry": 155,
+   "medium dry": 17,
+   "sweet+": 9
+  },
+  "overridden": 83,
+  "changed_from_v2": 1,
+  "changed": {
+   "dry -> medium dry": 1
+  },
+  "added_where_v2_excluded": 5,
+  "added_classes": {
+   "dry": 3,
+   "medium dry": 2
+  }
+ },
+ "sensitivity_any_sugar": {
+  "with_vs_v2": {
+   "n": 114,
+   "agree": 110
+  },
+  "two_class_windows": {
+   "n": 10,
+   "agree": 8
+  },
+  "singletons": {
+   "n": 104,
+   "agree": 102
+  },
+  "where_v2_excluded": {
+   "dry": 5,
+   "medium dry": 3
+  }
+ },
+ "alko_band_inside_its_own_part_b_set_in_windows": {
+  "any_sugar": {
+   "n": 13,
+   "inside": 11
+  },
+  "sugar_consistent": {
+   "n": 6,
+   "inside": 5
+  }
+ },
+ "reading": "Dev rows only. 'with' is v2 with Part B's class substituted where the price list matches product number and vintage, states acidity and WFC's sugar, and the rounding interval (sugar +/-0.5, acidity +/-0.05, nearest rounding assumed) allows one scored class; 'sensitivity_any_sugar' drops the sugar check. Hapot g/l is read as total acidity as tartaric [inferred, ALKO-MEASUREMENT.md:30]. Snapshots are 2021-12 and 2022-10; later vintages cannot match."
+}

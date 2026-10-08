@@ -111,7 +111,7 @@ dated 2026-09-18), cited as `WIF:line`.
 
 ### Why this order
 
-1. **#1 Substitution.** It is the only taste decision the founder has named in his own
+1. **#1 Substitution.** It is the only taste decision the founder has named in their own
    words. It protects revenue directly: an empty list slot means lost sales tonight. It
    happens on surfaces that already exist (`stockout_imminent`, vendor substitution
    offers, receiving). Its real-world observable (acceptance, then the substitute's

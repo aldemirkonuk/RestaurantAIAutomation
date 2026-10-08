@@ -1,0 +1,6 @@
+SYNTHETIC. sig_day=0.20 day-shock SD; checks/day sets size and Poisson noise; avg check $60
+cpd  Rbar$/day  fire-rate  S$(rho0)  S$(rho.2) | EVPI$/fire theta .1/.3/.5 | EVPI$/house-month (26 days) theta .3
+   7       449   0.471       -1.4       9.0  |   0.00 /  0.00 /  0.00   |     0.0
+  20      1283   0.433       -1.6      32.4  |   0.00 /  0.00 /  1.91   |     0.0
+  40      2565   0.414        0.3      82.8  |   0.00 /  3.71 /  3.69   |    40.0
+  80      5131   0.397       -8.6     164.9  |   2.02 /  4.66 /  5.26   |    48.0

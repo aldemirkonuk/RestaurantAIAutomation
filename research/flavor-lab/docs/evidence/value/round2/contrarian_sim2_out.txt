@@ -1,0 +1,36 @@
+== 5. staff_spread: P(top server avg check > mean of server avgs by 15%), no true effect ==
+servers=2: n=3: 0.51  n=10: 0.25  n=30: 0.05  n=100: 0.00
+servers=3: n=3: 0.78  n=10: 0.49  n=30: 0.14  n=100: 0.00
+servers=5: n=3: 0.96  n=10: 0.76  n=30: 0.33  n=100: 0.02
+servers=8: n=3: 1.00  n=10: 0.92  n=30: 0.54  n=100: 0.05
+
+== 6. plowhorse_repricing (>=2 plowhorses), velocity and margin independent ==
+N=4: P(fire)=0.17
+N=6: P(fire)=0.49
+N=8: P(fire)=0.76
+N=12: P(fire)=0.96
+N=20: P(fire)=1.00
+N=40: P(fire)=1.00
+
+== 7. soft-day break-even persistence rho* = c/(theta*d*R*m) ==
+R=$800/day theta=0.3: rho*=0.298
+R=$800/day theta=0.5: rho*=0.179
+R=$1500/day theta=0.3: rho*=0.159
+R=$1500/day theta=0.5: rho*=0.095
+R=$3000/day theta=0.3: rho*=0.079
+R=$3000/day theta=0.5: rho*=0.048
+R=$6000/day theta=0.3: rho*=0.040
+R=$6000/day theta=0.5: rho*=0.024
+
+   n needed so the one-sided 95% upper bound at r_hat=0 sits below rho*: n > 3 + (1.645/atanh(rho*))^2
+rho*=0.05: n>1084
+rho*=0.08: n>424
+rho*=0.1: n>272
+rho*=0.12: n>189
+rho*=0.16: n>107
+rho*=0.24: n>48
+
+   EVPI per house-month, two-point prior P(rho=0)=P(rho=rho1)=0.5, fires/month f
+R=1500 f=10: benefit|rho1=9.45 cost=7.5 EV(act)=-2.78 EVPI/fire=0.97 EVPI/month=$10
+R=3000 f=10: benefit|rho1=18.90 cost=7.5 EV(act)=1.95 EVPI/fire=3.75 EVPI/month=$38
+R=1500 f=13: benefit|rho1=9.45 cost=7.5 EV(act)=-2.78 EVPI/fire=0.97 EVPI/month=$13

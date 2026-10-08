@@ -219,6 +219,9 @@ th.n { text-align: right; }
 .pill { font-family: var(--mono); font-size: 0.7rem; letter-spacing: 0.06em; text-transform: uppercase; padding: 3px 9px; border-radius: 999px; white-space: nowrap; border: 1px solid var(--rule); color: var(--ink-3); }
 .pill.done { background: var(--seal); color: var(--paper-0); border-color: var(--seal); }
 .pill.now { color: var(--seal); border-color: var(--seal); }
+.pill.killed { text-decoration: line-through; }
+.vtab td:first-child { white-space: nowrap; }
+.vtab td.why { color: var(--ink-2); min-width: 16rem; }
 
 .limits { padding-left: 1.1rem; margin: 0; display: grid; gap: 8px; color: var(--ink-2); max-width: 74ch; }
 pre { font-family: var(--mono); font-size: 0.82rem; background: var(--paper-1); border: 1px solid var(--rule); border-radius: 8px; padding: 14px 16px; overflow-x: auto; margin: 0; color: var(--ink-1); line-height: 1.55; }
@@ -269,7 +272,7 @@ footer { border-top: 1px solid var(--rule); padding-top: 24px; display: grid; ga
     <div class="section-head">
       <div class="eyebrow">What we predict</div>
       <h2 id="h-space">One flavor space for every drink and dish</h2>
-      <p class="prose">Every item becomes the same shape: nine taste dimensions on a 0 to 1 scale and eleven aroma families. Each value carries a confidence. A blank means <em>unknown</em>, which is different from zero: wine has known zero fat, but nobody has measured its umami.</p>
+      <p class="prose">Every item becomes the same shape: eleven taste dimensions on a 0 to 1 scale and eleven aroma families (schema 1.1.0). Each value carries a confidence and a short reason for what it holds. A blank means <em>unknown</em>, which is different from zero. The wine library has no field for fat, salt, umami, pungency or bitterness, so for wine those are blank, never zero.</p>
     </div>
     <div class="dims" id="dims"></div>
     <div style="display:grid;gap:8px">
@@ -312,6 +315,23 @@ footer { border-top: 1px solid var(--rule); padding-top: 24px; display: grid; ga
     </div>
   </section>
 
+  <section aria-labelledby="h-f1">
+    <div class="section-head">
+      <div class="eyebrow">First test target (dev rows only) · EXP-0005</div>
+      <h2 id="h-f1">A wine's legal sweetness term, read from its lab sugar</h2>
+      <p class="prose">The first question a model must answer is whether a still wine is dry, medium dry, or sweeter. The answer comes from the wine's stated sugar, read through the EU's legal thresholds (Reg. 1308/2013), so no tasting note decides it. Those thresholds also depend on acidity, which the main source does not state. Where the sugar alone allows two terms, the main version takes the retailer's printed band. A second version also uses the retailer's own measured acidity, from an archived price list. Both are scored on the development rows only; the test rows stay sealed until a preregistration is committed.</p>
+    </div>
+    <div class="twocol">
+      <div class="facts" id="f1-facts"></div>
+      <div style="display:grid;gap:10px;min-width:0">
+        <div class="label">Best simple guess a model has to beat (balanced accuracy, 95% range)</div>
+        <div class="scroll"><table id="f1-table"></table></div>
+        <p style="font-size:0.82rem;color:var(--ink-3)">Menu is what a real wine list prints (the primary condition); full is every field; title is name and colour only. Each guess is picked on the same rows it is scored on, which flatters the bar a model must clear. Always guessing the commonest term scores 33.3%.</p>
+      </div>
+    </div>
+    <p class="reading" id="f1-reading"></p>
+  </section>
+
   <section aria-labelledby="h-exp3">
     <div class="section-head">
       <div class="eyebrow">A test that cannot test · EXP-0003</div>
@@ -329,6 +349,40 @@ footer { border-top: 1px solid var(--rule); padding-top: 24px; display: grid; ga
     <p class="reading">So the lab does not use FWP to score pairing. Wine-and-dish pairing will be scored only on data where the same dish meets wines it suits and wines it does not.</p>
   </section>
 
+  <section aria-labelledby="h-m1b">
+    <div class="section-head">
+      <div class="eyebrow">Instrument tests (synthetic) · EXP-M1b</div>
+      <h2 id="h-m1b">The live pairing rule finds a pairing even when none exists</h2>
+      <p class="prose">Mudavym's insight engine names a "basket affinity" when two items sell together more than chance. To test the rule itself, the lab took a simulated restaurant quarter and re-dealt its items at random, so no pair truly sells together, then ran the shipped rule on each re-deal. A sound rule should almost never name a pair. This uses simulated sales only, so it measures the rule, never taste.</p>
+    </div>
+    <div class="twocol">
+      <div class="facts" id="m1b-facts"></div>
+      <div style="display:grid;gap:10px;min-width:0">
+        <div class="label">How often each rule names a pair on data with no pairing (95% range)</div>
+        <div class="scroll"><table id="m1b-table"></table></div>
+        <p style="font-size:0.82rem;color:var(--ink-3)">Dealt keeps the simulator's day-to-day menu changes; pooled removes them. Q92 is a full quarter, M30 a month, CAP1000 the first 1,000 rows (an unverified guess at the production row cap). A rule fit to ship should stay under 5%.</p>
+      </div>
+    </div>
+    <p class="reading" id="m1b-reading"></p>
+  </section>
+
+  <section aria-labelledby="h-value">
+    <div class="section-head">
+      <div class="eyebrow">Value track (two rounds) · VALUE-PROGRAM.md</div>
+      <h2 id="h-value">Money beyond taste: no idea is ready to act on yet</h2>
+      <p class="prose">Beside taste, the lab hunted for an edge a house could earn from in price, vintage, weather, stock and sales. Adversaries attacked each numbered idea and a judge ruled on both sides; the ideas dropped at merge were never attacked. In round 2 the judge's bar was explicit: an idea is decision-bearing only with someone who would use the answer, a label in hand and a value larger than the cost of acting, all at once.</p>
+    </div>
+    <div class="twocol">
+      <div class="facts" id="value-facts"></div>
+      <div style="display:grid;gap:10px;min-width:0">
+        <div class="label">What each status means</div>
+        <ul class="limits" id="value-key"></ul>
+      </div>
+    </div>
+    <div class="scroll"><table id="value-table" class="vtab"></table></div>
+    <p class="reading" id="value-reading"></p>
+  </section>
+
   <section aria-labelledby="h-rules">
     <div class="section-head">
       <div class="eyebrow">How we keep it honest</div>
@@ -340,7 +394,7 @@ footer { border-top: 1px solid var(--rule); padding-top: 24px; display: grid; ga
       <li><b>No grading your own homework</b><span>No model is scored on data that it, or the model that labelled it, learned from.</span></li>
       <li><b>One locked holdout</b><span>Drawn once with a recorded seed, scored once, always against a no-model baseline and with a range.</span></li>
       <li><b>Licences travel with the model</b><span>Every source is allowed in the lab. Data with a non-commercial licence may test a model, never train one that ships.</span></li>
-      <li><b>Unknown is never zero</b><span>A missing value has confidence zero. When the model said it did not know a wine, the lab keeps none of its guesses.</span></li>
+      <li><b>Unknown is never zero</b><span>A missing value has confidence zero and a recorded reason. When the model said it did not know a wine, the lab keeps none of its guesses.</span></li>
     </ol>
     <div class="twocol">
       <div style="display:grid;gap:10px">
@@ -391,7 +445,10 @@ footer { border-top: 1px solid var(--rule); padding-top: 24px; display: grid; ga
       <li>Confidences on Mudavym's own profiles are priors chosen by the lab. Nothing has calibrated them.</li>
       <li>No public data set yet tests wine-and-dish pairing: the one built for it gives each dish the same answer for every wine (EXP-0003).</li>
       <li>The next audit scores Mudavym's planned wine-trait model on Alko's wines, whose pages are public, so a model may partly remember them. Its claims will be scoped to those wines.</li>
-      <li>No production data was read. Every Mudavym number here comes from the repository's menu corpus.</li>
+      <li>The M1b result is about a measuring rule on simulated sales. It says nothing about taste, and nothing yet about the real restaurant, whose data was not read.</li>
+      <li>The sweetness bar is measured on development rows only. Nothing about a model's accuracy is known until the sealed test rows are opened, once, under a committed preregistration.</li>
+      <li>The value track's kills rest partly on value and power figures from synthetic simulations. Round 2's judge re-ran only its own two scripts; the adversaries' simulations were read from file, not re-run. No count gate has been read: the v1 export preflight cannot count the stock-count table, so that gate needs a v2 preflight, and a gate reads only houses the founder has attested as real by id. The hunt was not exhaustive: five decisions on round 2's map drew no candidate or no attack, the maps themselves were never attacked, round 2 tried weather only against covers, not against drink mix or inventory, and its non-wine beverage demand drew only BREW-TASTE, which was dropped at merge.</li>
+      <li>No production data was read. Every Mudavym number here comes from the repository's menu corpus or the simulator.</li>
     </ul>
   </section>
 
@@ -449,17 +506,21 @@ const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<
 })();
 
 /* dimensions */
-const DIMS = [
-  ["acidity", "Acidity", "5 steps, low 0.1 to high 0.9"],
-  ["sweetness", "Sweetness", "EU 2019/33 sugar bands: dry 0.05, sweet 0.75"],
-  ["bitterness_tannin", "Bitterness / tannin", "none 0, high 0.9"],
-  ["fat", "Fat", "wine: known zero"],
-  ["salt", "Salt", "wine: known zero"],
-  ["umami", "Umami", "wine: unknown, never guessed"],
-  ["body", "Body", "light 0.1 to full 0.9"],
-  ["intensity", "Intensity", "delicate 0.2 to pronounced 0.85"],
-  ["heat_spice", "Heat / spice", "from alcohol: (ABV − 9) ÷ 7, 12.5% = 0.5"],
-];
+const DIM_TEXT = {
+  acidity: ["Acidity", "5 steps, low 0.1 to high 0.9"],
+  sweetness: ["Sweetness", "EU 2019/33 sugar bands: dry 0.05, sweet 0.75"],
+  bitterness: ["Bitterness", "wine: not assessed"],
+  astringency: ["Astringency", "the model's tannin word: none 0, high 0.9"],
+  fat: ["Fat", "wine: not assessed"],
+  salt: ["Salt", "wine: not assessed"],
+  umami: ["Umami", "wine: not assessed"],
+  body: ["Body", "light 0.1 to full 0.9"],
+  intensity: ["Intensity", "delicate 0.2 to pronounced 0.85"],
+  alcohol_warmth: ["Alcohol", "the model's % ABV ÷ 100: 13.5% is 0.135"],
+  pungency: ["Pungency", "chilli-type heat; wine: not assessed"],
+};
+// The list comes from the schema (DATA.dims); a dim with no text still shows, by its own name.
+const DIMS = DATA.dims.map((k) => [k, ...(DIM_TEXT[k] || [k, ""])]);
 $("dims").append(...DIMS.map(([, n, s]) => el("div", { class: "dim" }, `<b>${n}</b><span>${s}</span>`)));
 const FAM = { fruit_red: "red fruit", fruit_black: "black fruit", fruit_citrus: "citrus", fruit_tropical: "tropical", fruit_stone: "stone fruit", floral: "floral", herbal: "herbal", spice: "spice", earthy: "earthy", oak_toast: "oak / toast", savory: "savory",
   fruit_orchard: "orchard fruit", autolytic: "yeast / brioche", dried_fruit_honey: "dried fruit / honey", nutty_oxidative: "nutty / oxidative", dairy: "dairy" };
@@ -467,6 +528,7 @@ const PROPOSED = ["fruit_orchard", "autolytic", "dried_fruit_honey", "nutty_oxid
 $("families").append(...Object.keys(FAM).map((f) => el("span", { class: "chip" + (PROPOSED.includes(f) ? " proposed" : "") }, FAM[f])));
 
 /* specimens */
+const WHY = { not_assessed: "not assessed", generator_unknown: "model did not know", not_extracted: "model gave none", unmapped: "unreadable" };
 (() => {
   const tabs = $("specimen-tabs"), panel = $("specimen");
   const names = DATA.examples.map((x) => `${x.menu_line.producer ?? ""} ${x.menu_line.name ?? ""}`.trim());
@@ -485,15 +547,16 @@ $("families").append(...Object.keys(FAM).map((f) => el("span", { class: "chip" +
       <div><dt>alcohol</dt><dd>${l.alcohol_pct ? esc(l.alcohol_pct) + "%" : "—"}</dd></div>
       <div><dt>aromas</dt><dd>${esc(words([...(l.primary_aromas || []), ...(l.secondary_aromas || []), ...(l.tertiary_aromas || [])]))}</dd></div></dl>`));
     src.append(el("div", { class: "verdict" + (unknown ? " warn" : "") }, unknown
-      ? "The model said it did not know this wine, so the lab keeps none of its guesses. Only the physical facts (no fat, no salt) remain."
-      : `The model said it knew this wine, so each value gets a prior confidence of ${fmt(x.conf.body)}. Alcohol gets less (${fmt(x.conf.heat_spice)}) because the model's ABV figures sit on half-percent steps.`));
+      ? "The model said it did not know this wine, so the lab keeps none of its guesses. Every dimension is blank: six because the model did not know, five because the wine module never holds them."
+      : `The model ${l.knowledge === "known" ? "said it knew" : "inferred"} this wine, so each value gets a prior confidence of ${fmt(x.conf.body)}. Alcohol gets less (${fmt(x.conf.alcohol_warmth)}) because the model's ABV figures sit on half-percent steps.`));
     const sat = el("div", { class: "sat" });
     sat.append(el("div", { class: "sat-head" }, `<span>Dimension</span><span class="ends"><span>0</span><span>0.5</span><span>1</span></span><span class="conf">conf.</span>`));
     for (const [k, n] of DIMS) {
-      const v = x.values[k], c = x.conf[k];
+      const v = x.values[k], c = x.conf[k], why = WHY[(x.basis[k] || "").replace("unknown:", "")] || "unknown";
+      const shown = v === null ? why : (k === "alcohol_warmth" ? `${fmt(v * 100, 1)}% ABV` : fmt(v)) + " · " + fmt(c, 1);
       const ticks = [0, 0.25, 0.5, 0.75, 1].map((t) => `<span class="tick" style="left:${t * 100}%"></span>`).join("");
       const mark = v === null ? `<span class="unknown" title="unknown"></span>` : `<span class="dot" style="left:${v * 100}%;opacity:${0.35 + 0.65 * c}" title="${fmt(v)}"></span>`;
-      sat.append(el("div", { class: "sat-row" }, `<span class="name">${n}</span><span class="scale" role="img" aria-label="${n}: ${v === null ? "unknown" : fmt(v)}">${ticks}${mark}</span><span class="conf">${v === null ? "unknown" : fmt(v) + " · " + fmt(c, 1)}</span>`));
+      sat.append(el("div", { class: "sat-row" }, `<span class="name">${n}</span><span class="scale" role="img" aria-label="${n}: ${v === null ? why : fmt(v)}">${ticks}${mark}</span><span class="conf">${shown}</span>`));
     }
     const ar = el("div", { class: "aromas" });
     const fams = Object.entries(x.aromas).filter(([, w]) => w > 0).sort((a, b) => b[1] - a[1]);
@@ -631,8 +694,86 @@ $("families").append(...Object.keys(FAM).map((f) => el("span", { class: "chip" +
     "Trusting the model's wine type, which files lagers as sparkling and tequila as fortified",
     "Keeping guesses for a wine the model said it did not know",
     "Letting the same wine sit on both sides of the locked holdout",
+    "Writing a zero for a taste the source has no field for",
+    "Reading a vector built under an older schema without rebuilding it",
+    "Letting one vector carry a different origin from its dataset card",
+    "Opening the locked test set a second time",
   ];
   $("guards").append(...G.map((g) => el("div", { class: "guard" }, `<span>${g}</span>`)));
+})();
+
+/* EXP-M1b */
+(() => {
+  const m = DATA.m1b, d = m.cells["dealt/Q92"], pct = (p) => `${(100 * p).toFixed(p >= 0.995 || p < 0.1 ? 1 : 0)}%`;
+  $("m1b-facts").append(
+    el("div", { class: "fact" }, `<b class="num">${int(d.gates.shipped.p * m.runs)} / ${int(m.runs)}</b><span>random re-deals of a ${int(d.n_tx)}-check quarter where the shipped rule still named a pair</span>`),
+    el("div", { class: "fact" }, `<b class="num">${pct(d.rare_p)}</b><span>of rare pairs (fewer than 3 expected together) pass its p &lt; 0.1 test, against 10% for a valid test. The rule only tests pairs once they reach 3 sales together, so rare pairs are chosen on the outcome.</span>`));
+  const G = [["shipped", "as shipped"], ["bh", "+ false-discovery control"], ["support", "+ 1% minimum share"], ["holdout", "+ confirm on other days"]];
+  const t = $("m1b-table");
+  t.innerHTML = `<thead><tr><th>Data</th>${G.map(([, n]) => `<th class="n">${n}</th>`).join("")}</tr></thead>`;
+  const tb = el("tbody");
+  for (const [k, c] of Object.entries(m.cells)) {
+    tb.append(el("tr", {}, `<td><span class="mono">${esc(k)}</span></td>` + G.map(([g]) => {
+      const x = c.gates[g];
+      return `<td class="n">${pct(x.p)}<br><span class="ci">${pct(x.ci[0])}–${pct(x.ci[1])}</span></td>`;
+    }).join("")));
+  }
+  t.append(tb);
+  $("m1b-reading").textContent = `The shipped rule's lower bound is ${pct(m.decision.wilson_lb)}, far above the 5% bar set before the run, so the decision rule says to file an open decision for the product. None of the three candidate fixes gets under 5% in any cell. Seed ${m.seed}, ${int(m.runs)} runs per cell. Not yet checked: the production row cap, and whether the rule fires on the real restaurant's sales.`;
+})();
+
+/* value track */
+(() => {
+  const v = DATA.value, rows = v.rows, n = (s) => rows.filter((r) => r.status === s).length;
+  const hyp = rows.filter((r) => /^H\d+$/.test(r.id)), rounds = [...new Set(hyp.map((r) => r.round))];
+  const gate = rows.find((r) => r.status === "gate");
+  $("value-facts").append(
+    el("div", { class: "fact" }, `<b class="num">${int(hyp.length)}</b><span>numbered ideas attacked over ${int(rounds.length)} rounds, plus ${int(n("dropped"))} dropped at merge</span>`),
+    el("div", { class: "fact" }, `<b class="num">${int(v.tier1)}</b><span>are decision-bearing, so the false-discovery family is empty and its 10% rate binds nothing</span>`),
+    el("div", { class: "fact" }, `<b class="num">${int(n("killed"))}</b><span>killed by an objection that held</span>`),
+    el("div", { class: "fact" }, `<b class="num">${int(n("parked"))}</b><span>parked, not killed: the row names what stands in the way</span>`),
+    el("div", { class: "fact" }, `<b class="num">${int(n("gate"))}</b><span>calibration gate (${esc(gate.id)}): a known-answer check of the lab's weather-feature code, which claims no edge</span>`));
+  const K = { gate: ["now", "gate", "a check of the lab's own instruments; the founder chose to run its known-answer part now, once its runner is built and its pre-registration and each data fetch get a yes"],
+              parked: ["", "parked", "not decision-bearing now (no one to use it, no label in hand, or too little value), but not killed; the row says which"],
+              killed: ["killed", "killed", "an objection held under the judge; for round 2's kills the record allows no revival, only a new idea with its own trigger"],
+              dropped: ["", "dropped", "dropped when round 2 merged its ideas: its own finder found no decision and no label"] };
+  $("value-key").append(...Object.entries(K).map(([, [c, l, d]]) => el("li", {}, `<span class="pill ${c}">${l}</span> ${d}`)));
+  const order = Object.keys(K), t = $("value-table");
+  t.innerHTML = `<thead><tr><th>Idea</th><th>Status</th><th>Why it stands there</th><th>Record</th></tr></thead>`;
+  const tb = el("tbody");
+  for (const r of [...rows].sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status))) {
+    const [c, l] = K[r.status];
+    tb.append(el("tr", {}, `<td><span class="mono">${esc(r.id)}</span> · round ${int(r.round)}<br><span style="white-space:normal">${esc(r.idea)}</span></td><td><span class="pill ${c}">${l}</span></td><td class="why">${esc(r.why)}</td><td><span class="mono">line ${esc(r.cite.split(":").pop())}</span></td>`));
+  }
+  t.append(tb);
+  const h22 = rows.find((r) => r.id === "H22");
+  $("value-reading").textContent = `In round 2 three reasons recur. By the lab's own record no real house stocks a wine, which houses count as real is for the founder to attest by id, and production row counts are still unread. Where a decision exists, it often already ships or a locked decision owns its method, so a model would only re-derive a closed rule. Elsewhere, knowing the answer is worth less than acting on it costs at a modelled median house. Round 1's ideas also fell on leakage, weak or unfitted baselines, licence terms and a third party's consent, as the rows show. ${h22.id}, which items to count next, is round 2's one idea parked rather than killed. No idea reached a preregistered test in either round. Round 2's value and power figures are arithmetic or synthetic simulations, and most of round 1's figures are workflow agents' leads, not measurements of record. The record column gives the line of VALUE-PROGRAM.md each row summarises, and a test re-reads every one.`;
+})();
+
+/* F1 */
+(() => {
+  const f = DATA.f1, w = f.with, pct = (p) => `${(100 * p).toFixed(1)}%`;
+  const added = Object.entries(w.added_classes).map(([k, n]) => `${n} ${k}`).join(", ");
+  const moved = Object.entries(w.changed).map(([k, n]) => `${n} moves from ${k.replace(" -> ", " to ")}`).join(", ");
+  $("f1-facts").append(
+    el("div", { class: "fact" }, `<b class="num">${int(f.counts.dev)} / ${int(f.counts.dev + f.counts.test)}</b><span>wines in the development part, split by producer; the other ${int(f.counts.test)} are sealed</span>`),
+    el("div", { class: "fact" }, `<b class="num">${int(f.base.v2["C-menu"].n)} of ${int(f.n_dev_still)}</b><span>still dev wines get a term from sugar alone; ${int(f.n_excluded)} are left out because two terms fit and the printed band does not settle it</span>`),
+    el("div", { class: "fact" }, `<b class="num">${int(w.added_where_v2_excluded + w.changed_from_v2)}</b><span>rows differ once acidity is used: ${int(w.added_where_v2_excluded)} left out before gain a term (${esc(added)}), and ${esc(moved)}</span>`),
+    el("div", { class: "fact" }, `<b class="num">${int(f.match["number+vintage"])} of ${int(f.n_dev_still)}</b><span>still dev wines match the archived price list on product and vintage; ${int(f.match["number only (other vintage)"])} match only another vintage, ${int(f.match.none)} not at all</span>`));
+  const A = [["v2", "sugar only"], ["with", "+ measured acidity"]], C = [["C-menu", "menu"], ["C-full", "full"], ["C-title", "title"]];
+  const t = $("f1-table");
+  t.innerHTML = `<thead><tr><th>Shown to the guess</th>${A.map(([, n]) => `<th class="n">${n}</th>`).join("")}</tr></thead>`;
+  const tb = el("tbody");
+  for (const [c, n] of C) {
+    tb.append(el("tr", {}, `<td>${n}</td>` + A.map(([a]) => {
+      const x = f.base[a][c];
+      return `<td class="n">${pct(x.ba)}<br><span class="ci">${pct(x.ci[0])}–${pct(x.ci[1])} · ${int(x.n)} rows</span></td>`;
+    }).join("")));
+  }
+  t.append(tb);
+  const v = f.base.v2["C-menu"], x = f.base.with["C-menu"];
+  const overlap = x.ci[0] <= v.ci[1] && v.ci[0] <= x.ci[1];
+  $("f1-reading").textContent = `With acidity the bar on menu data is ${pct(x.ba)}, against ${pct(v.ba)} from sugar alone. The medium-dry class has only ${int(x.classes["medium dry"])} rows against ${int(x.classes.dry)} dry, and balanced accuracy weighs each class equally, so a few rows move it; the two ranges ${overlap ? "overlap" : "do not overlap"}. The sugar-only version is tested first and the acidity version only if the first passes, so two looks do not raise the false-alarm rate. Not yet checked: whether the second test has enough rows to detect a real effect. The price list (Wayback snapshots ${f.snapshots.join(" and ")}) carries no licence grant, so it is used for evaluation only.`;
 })();
 
 /* EXP-0003 */
@@ -663,9 +804,9 @@ $("families").append(...Object.keys(FAM).map((f) => el("span", { class: "chip" +
 (() => {
   const P = [
     [0, "done", "Map the wine module and build the adapter", "Every library field mapped to the flavor space, with its origin. 2,097 menu wines read in. EXP-0001."],
-    [1, "now", "Wine: notes to vector, quality on real data", "Chemistry against expert scores done (EXP-0002). Next (M1): score the wine-trait model Mudavym plans to run (ADR 0163) on 1,000 Alko wines whose sugar and style bands are stated, against colour and grape lookups."],
+    [1, "now", "Wine: notes to vector, quality on real data", `Chemistry against expert scores done (EXP-0002). Next (M1): score the wine-trait model Mudavym plans to run (ADR 0163) on 1,000 Alko wines whose sugar and style bands are stated, against colour and grape lookups. The first target and the bar it must clear are built on the development rows (above); the test rows are still sealed. Beside it, the value track has attacked ${int(DATA.value.rows.filter((r) => /^H\d+$/.test(r.id)).length)} ideas; none is decision-bearing yet (above).`],
     [2, "later", "Food features", "Dish taste from USDA composition, aroma compounds (FlavorDB2) and cooking methods, checked against a Dutch trained-panel taste table of 627 foods."],
-    [3, "now", "Simulation, for testing instruments only", "A simulator tests whether a measuring rule works where the true answer is known. First (M1b): how often the live pairing rule on the menu insert fires on data with no real pairing in it. Its data is always labelled synthetic."],
+    [3, "now", "Simulation, for testing instruments only", "A simulator tests whether a measuring rule works where the true answer is known. M1b done: the live pairing rule fired on all 1,000 simulated quarters that had no real pairing in them (above). Its data is always labelled synthetic."],
     [4, "later", "Learning ladder", "Rules, then linear, then boosted trees; a neural model only if those leave a measured gap. Each step tested by removing one input at a time."],
     [5, "later", "Reality check", "Against real labels only: the gap from public data to a house's list, calibration, error per dimension, and the cases where it fails. Nothing reaches a page without a sommelier's check."],
   ];

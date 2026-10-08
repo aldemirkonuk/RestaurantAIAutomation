@@ -1,0 +1,297 @@
+{
+  "split": "wfc_producer_v1",
+  "partition": "dev",
+  "label_version": "2",
+  "card": "wfc_eu_term_still_v2",
+  "rule": "admissible set from stated integer sugar (nearest rounding, total acidity >= 3.5 g/l, Reg. (EU) 1308/2013 Annex VII Part II 1(d)); a singleton is the label; a two-class set takes Alko's band if it lies in the set; otherwise excluded",
+  "n_dev_still": 189,
+  "basis_by_type": {
+    "alko": {
+      "red": 1,
+      "rose": 6,
+      "white": 9
+    },
+    "excluded_unidentified": {
+      "red": 13,
+      "rose": 0,
+      "white": 0
+    },
+    "sugar": {
+      "red": 71,
+      "rose": 39,
+      "white": 47
+    },
+    "sugar_override": {
+      "red": 0,
+      "rose": 1,
+      "white": 2
+    }
+  },
+  "classes_kept": {
+    "dry": 153,
+    "medium dry": 14,
+    "sweet+": 9
+  },
+  "n_excluded": 13,
+  "classes_kept_by_type": {
+    "dry": {
+      "red": 64,
+      "rose": 41,
+      "white": 48
+    },
+    "medium dry": {
+      "red": 5,
+      "rose": 5,
+      "white": 4
+    },
+    "sweet+": {
+      "red": 3,
+      "rose": 0,
+      "white": 6
+    }
+  },
+  "window_rows_white_rose": [
+    {
+      "title": "Barefoot Pinot Grigio",
+      "sugar_gl": 8.0,
+      "alko_dryness": "medium dry",
+      "alko_acidity": "medium acidic",
+      "f1_admissible": "dry|medium dry",
+      "f1": "medium dry",
+      "f1_basis": "alko"
+    },
+    {
+      "title": "Crudo Rosato Nerello Mascalese Organic 2023",
+      "sugar_gl": 9.0,
+      "alko_dryness": "medium dry",
+      "alko_acidity": "acidic",
+      "f1_admissible": "dry|medium dry",
+      "f1": "medium dry",
+      "f1_basis": "alko"
+    },
+    {
+      "title": "What the Fogt Secco Rosé 2023",
+      "sugar_gl": 9.0,
+      "alko_dryness": "medium dry",
+      "alko_acidity": "acidic",
+      "f1_admissible": "dry|medium dry",
+      "f1": "medium dry",
+      "f1_basis": "alko"
+    },
+    {
+      "title": "Philipp Kuhn Gewürztraminer Tradition 2023",
+      "sugar_gl": 9.0,
+      "alko_dryness": "dry",
+      "alko_acidity": "acidic",
+      "f1_admissible": "dry|medium dry",
+      "f1": "dry",
+      "f1_basis": "alko"
+    },
+    {
+      "title": "Piqueras Gran Marius Verdejo Barrica 2023",
+      "sugar_gl": 9.0,
+      "alko_dryness": "dry",
+      "alko_acidity": "acidic",
+      "f1_admissible": "dry|medium dry",
+      "f1": "dry",
+      "f1_basis": "alko"
+    },
+    {
+      "title": "Zeltinger Sonnenuhr Spätlese Riesling 2020",
+      "sugar_gl": 9.0,
+      "alko_dryness": "dry",
+      "alko_acidity": "acidic",
+      "f1_admissible": "dry|medium dry",
+      "f1": "dry",
+      "f1_basis": "alko"
+    },
+    {
+      "title": "LAB Rosé 2024 bag-in-box",
+      "sugar_gl": 9.0,
+      "alko_dryness": "medium dry",
+      "alko_acidity": "medium acidic",
+      "f1_admissible": "dry|medium dry",
+      "f1": "medium dry",
+      "f1_basis": "alko"
+    },
+    {
+      "title": "Tenuta Iuzzolini Lumare",
+      "sugar_gl": 10.0,
+      "alko_dryness": "dry",
+      "alko_acidity": "acidic",
+      "f1_admissible": "medium dry",
+      "f1": "medium dry",
+      "f1_basis": "sugar_override"
+    },
+    {
+      "title": "LAB Fresh & Fruity Branco White 2024 bag-in-box",
+      "sugar_gl": 10.0,
+      "alko_dryness": "medium dry",
+      "alko_acidity": "acidic",
+      "f1_admissible": "medium dry",
+      "f1": "medium dry",
+      "f1_basis": "sugar"
+    },
+    {
+      "title": "Himmel Riesling Feinherb 2022",
+      "sugar_gl": 13.0,
+      "alko_dryness": "medium dry",
+      "alko_acidity": "very acidic",
+      "f1_admissible": "medium dry",
+      "f1": "medium dry",
+      "f1_basis": "sugar"
+    },
+    {
+      "title": "Hans Baer Merlot Rosé",
+      "sugar_gl": 13.0,
+      "alko_dryness": "medium dry",
+      "alko_acidity": "acidic",
+      "f1_admissible": "medium dry",
+      "f1": "medium dry",
+      "f1_basis": "sugar"
+    },
+    {
+      "title": "El Tiempo Semiseco",
+      "sugar_gl": 16.0,
+      "alko_dryness": "medium dry",
+      "alko_acidity": "medium acidic",
+      "f1_admissible": "medium dry|sweet+",
+      "f1": "medium dry",
+      "f1_basis": "alko"
+    },
+    {
+      "title": "Dr Thanisch Riesling 2023",
+      "sugar_gl": 19.0,
+      "alko_dryness": "medium dry",
+      "alko_acidity": "acidic",
+      "f1_admissible": "sweet+",
+      "f1": "sweet+",
+      "f1_basis": "sugar_override"
+    },
+    {
+      "title": "Muré Orchidées Sauvages Gewurztraminer 2022",
+      "sugar_gl": 20.0,
+      "alko_dryness": "medium dry",
+      "alko_acidity": "acidic",
+      "f1_admissible": "sweet+",
+      "f1": "sweet+",
+      "f1_basis": "sugar_override"
+    }
+  ],
+  "competing_fit": {
+    "white_rose": {
+      "n_with_alko_band": 104,
+      "admissible_set_nearest_floor_3.5": 101,
+      "strict_v1": 81,
+      "best_single_ta_part_b": {
+        "fit": 97,
+        "ta_gl_ranges": [
+          [
+            5.0,
+            20.0
+          ]
+        ],
+        "grid": "0-20 g/l, 0.05 steps, stated sugar as exact. A range ending at 20.0 ends at the grid cap, not at a fitted edge; TA above 20 is not searched"
+      },
+      "best_two_cut_sugar_rule": {
+        "fit": 100,
+        "n_tied": 1,
+        "first": [
+          7,
+          20
+        ],
+        "last": [
+          7,
+          20
+        ],
+        "rule": "dry if sugar <= c1, medium dry if <= c2, sweet+ above; integer cuts 0-60"
+      }
+    },
+    "all_still": {
+      "n_with_alko_band": 107,
+      "admissible_set_nearest_floor_3.5": 104,
+      "strict_v1": 84,
+      "best_single_ta_part_b": {
+        "fit": 99,
+        "ta_gl_ranges": [
+          [
+            5.0,
+            20.0
+          ]
+        ],
+        "grid": "0-20 g/l, 0.05 steps, stated sugar as exact. A range ending at 20.0 ends at the grid cap, not at a fitted edge; TA above 20 is not searched"
+      },
+      "best_two_cut_sugar_rule": {
+        "fit": 102,
+        "n_tied": 1,
+        "first": [
+          7,
+          20
+        ],
+        "last": [
+          7,
+          20
+        ],
+        "rule": "dry if sugar <= c1, medium dry if <= c2, sweet+ above; integer cuts 0-60"
+      }
+    }
+  },
+  "strict_v1_vs_v2": {
+    "dry": {
+      "(excluded)": 0,
+      "dry": 135,
+      "medium dry": 0,
+      "sweet+": 0
+    },
+    "medium dry": {
+      "(excluded)": 12,
+      "dry": 18,
+      "medium dry": 9,
+      "sweet+": 0
+    },
+    "sweet+": {
+      "(excluded)": 1,
+      "dry": 0,
+      "medium dry": 5,
+      "sweet+": 9
+    }
+  },
+  "count_tables": {
+    "v2": {
+      "(excluded)": 13,
+      "dry": 153,
+      "medium dry": 14,
+      "sweet+": 9
+    },
+    "sugar_identified_only": {
+      "(excluded)": 29,
+      "dry": 143,
+      "medium dry": 9,
+      "sweet+": 8
+    },
+    "no_floor": {
+      "(excluded)": 17,
+      "dry": 151,
+      "medium dry": 12,
+      "sweet+": 9
+    },
+    "truncation_rounding": {
+      "(excluded)": 16,
+      "dry": 152,
+      "medium dry": 12,
+      "sweet+": 9
+    },
+    "alko_kept_on_conflict": {
+      "(excluded)": 13,
+      "dry": 154,
+      "medium dry": 15,
+      "sweet+": 7
+    },
+    "alko_only_white_rose": {
+      "dry": 90,
+      "medium dry": 10,
+      "sweet+": 4
+    }
+  },
+  "reading": "Counts, crosstabs and fits on dev rows only. The test partition's class and basis counts are unknown until test open and are computed once by the frozen script."
+}

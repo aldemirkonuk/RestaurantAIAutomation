@@ -17,7 +17,7 @@ founder says so, with the reason.
 | Source | What is real in it | Licence → class | Use | State |
 |---|---|---|---|---|
 | UCI Wine Quality (Cortez 2009) | median of ≥3 expert scores + 11 lab measurements, 6,497 vinho verde wines | CC BY 4.0 → open | Phase 1 quality; EXP-0002 | **fetched** |
-| SommBench WFC | 1,000 Alko retail wines: stated sugar g/l and ABV, plus sweetness/acidity/body bands | CC BY-NC 4.0 → non_commercial (Alko's own terms unverified) | M1's frozen test set for ADR 0163's P8 | **fetched** |
+| SommBench WFC | 1,000 Alko retail wines: stated sugar g/l and ABV, plus sweetness/acidity/body bands | CC BY-NC 4.0 → non_commercial. [Updated 2026-10-03: Alko's terms (4.2.2026) allow only private viewing, browsing and printing, forbid commercial use of text and images, and grant no licence (`docs/evidence/design/ALKO-MEASUREMENT.md`), so SommBench's grant may not cover Alko's content. Eval-only stands (ruling 11).] | M1's frozen test set for ADR 0163's P8. How Alko measures: sugar and acidity are lab analyses per vintage; the still-wine sweetness word is the EU sugar-and-acidity rule by Alko's own definition; reds carry no word; sparkling bands are house sugar cuts | **fetched** |
 | SommBench FWP | yes/no pairing labels on 1,000 wine×recipe rows, built with one professional sommelier | CC BY-NC 4.0 → non_commercial | **not a pairing yardstick.** All 482 recipes carry one label each, and the recipe text alone scores MCC 0.63, above every LLM (EXP-0003). Kept only as that finding | **fetched** |
 | Villière et al. 2018 (Zenodo 1213610) | trained panel, 16 French reds × 33 descriptors + GC-MS | CC BY 4.0 → open | sensory-dimension ground truth for wine (small) | next |
 | Dutch SVT taste DB (Wageningen) | trained panel, 627 foods × sweet/sour/bitter/umami/salt/fat | CC BY-SA 4.0 → share_alike | food taste-intensity ground truth | next |
@@ -29,6 +29,7 @@ founder says so, with the reason.
 | Whisky Classified (86 malts × 12) | hand-coded from tasting books | re-upload CC0, book-derived → unknown | spirits extension | later |
 | BeerAdvocate / RateBeer (McAuley 2012) | consumer aspect ratings | none stated; sites asked SNAP to remove → no_grant | beer extension | held: owners asked for removal |
 | Vivino scrapes | consumer ratings | Vivino ToS §6 bans scraping | — | held: ToS |
+| Alko price list (`alkon-hinnasto-tekstitiedostona.xlsx`, with `Hapot g/l` acidity) | lab acidity and sugar per product and vintage | Alko terms: private use only, no licence; robots.txt disallows ClaudeBot and anthropic-ai site-wide → no_grant | F1-LABEL-DECISION option 5, a dev-only check of Alko's window calls | **held**: no current file (404 since July 2025; last Wayback copies 2021-12 and 2022-10, about 1.65 MB), and the terms and robots.txt bar fetching. Asking Alko is the founder's call (2026-10-03) [2026-10-03, later: **in use, dev-only, eval-only.** The founder said "use with it and without it" and approved both copies. They were fetched from the Wayback Machine, never alko.fi, into the gitignored `data/raw/alko_pricelist_wayback/` (1,685,037 and 1,680,342 B, sha-pinned). Card `alko_pricelist_wayback_v1`; ADR 0263 ruling 23; `flavorlab/alko_pricelist.py`] |
 
 ## Composition and aroma priors (features, not labels)
 

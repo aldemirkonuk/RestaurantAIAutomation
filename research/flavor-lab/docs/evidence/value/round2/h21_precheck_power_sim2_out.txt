@@ -1,0 +1,9 @@
+SYNTHETIC. EB x margin vs margin-only top third, 13 dev + 13 test weeks, 200 houses per row
+K=50 a=inf loss=0.15 lag=False :: precheck pass=0.00  stat=-0.010  power=0.00  P(precheck pass AND test pass)=0.00
+K=50 a=0.2 loss=0.15 lag=False :: precheck pass=1.00  stat=+0.410  power=0.94  P(precheck pass AND test pass)=0.94
+K=50 a=0.5 loss=0.15 lag=False :: precheck pass=0.97  stat=+0.263  power=0.84  P(precheck pass AND test pass)=0.82
+K=50 a=2.0 loss=0.15 lag=False :: precheck pass=0.03  stat=+0.069  power=0.20  P(precheck pass AND test pass)=0.01
+K=50 a=0.5 loss=0.40 lag=False :: precheck pass=0.99  stat=+0.293  power=0.98  P(precheck pass AND test pass)=0.97
+K=50 a=inf loss=0.00 lag=True  :: precheck pass=0.20  stat=+0.059  power=0.17  P(precheck pass AND test pass)=0.02
+K=50 a=0.5 loss=0.15 lag=True  :: precheck pass=0.03  stat=+0.095  power=0.40  P(precheck pass AND test pass)=0.03
+K=20 a=0.5 loss=0.15 lag=False :: precheck pass=0.84  stat=+0.282  power=0.38  P(precheck pass AND test pass)=0.34

@@ -1,0 +1,4 @@
+cpd   7 Rbar $   448/day rho_true 0.5: S=$  17.8 per fire | break-even theta .3 $35.7, theta .5 $21.4
+cpd   7 Rbar $   453/day rho_true 0.9: S=$  28.1 per fire | break-even theta .3 $35.7, theta .5 $21.4
+cpd  20 Rbar $  1281/day rho_true 0.5: S=$  76.0 per fire | break-even theta .3 $35.7, theta .5 $21.4
+cpd  20 Rbar $  1283/day rho_true 0.9: S=$ 128.3 per fire | break-even theta .3 $35.7, theta .5 $21.4

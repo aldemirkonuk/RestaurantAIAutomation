@@ -1,0 +1,4 @@
+theta .3: rho*=0.046 days=1806 years=4.9
+theta .5: rho*=0.028 days=5026 years=13.8
+cand 0.095: rho*=0.095 days=426 years=1.2
+cand 0.048: rho*=0.048 days=1668 years=4.6

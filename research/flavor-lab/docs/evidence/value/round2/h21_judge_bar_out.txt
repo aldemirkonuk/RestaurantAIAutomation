@@ -1,0 +1,6 @@
+SYNTHETIC. K=50, p_d=0.7, 13 burn + 26 scored weeks, 200 houses per cell, w=1
+a=0.2 loss=0.15 :: saving/house-month=+106.8 (sd  68.1) | found/count uni=0.278 ebm=0.360 gain/count=+0.082 (sd 0.049) | counts/month=69.3 | v_b=$18.8/extra bottle found
+a=0.5 loss=0.15 :: saving/house-month= +53.1 (sd  41.6) | found/count uni=0.311 ebm=0.342 gain/count=+0.031 (sd 0.025) | counts/month=69.3 | v_b=$25.1/extra bottle found
+a=2.0 loss=0.15 :: saving/house-month=  -4.3 (sd  36.9) | found/count uni=0.344 ebm=0.334 gain/count=-0.010 (sd 0.017) | counts/month=69.3 | v_b=$nan/extra bottle found
+a=0.5 loss=0.40 :: saving/house-month=+172.5 (sd  89.7) | found/count uni=0.692 ebm=0.827 gain/count=+0.135 (sd 0.065) | counts/month=69.3 | v_b=$18.4/extra bottle found
+a=0.2 loss=0.40 :: saving/house-month=+255.0 (sd 117.1) | found/count uni=0.532 ebm=0.789 gain/count=+0.258 (sd 0.109) | counts/month=69.3 | v_b=$14.3/extra bottle found

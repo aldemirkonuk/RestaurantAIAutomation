@@ -1,0 +1,22 @@
+rho*   n(a=.05)  n(Holm .025)
+0.298       32       44
+0.240       48       67
+0.179       86      120
+0.160      107      150
+0.120      189      267
+0.095      301      426
+day 44 after 2026-08-24 -> 2026-10-07
+day 76 after 2026-08-24 -> 2026-11-08
+day 120 after 2026-08-24 -> 2026-12-22
+day 148 after 2026-08-24 -> 2027-01-19
+day 208 after 2026-08-24 -> 2027-03-20
+
+void spike, 4-week window, p0=0.02, doubling
+checks/day=7: lam0=3.9 threshold=8 alpha=0.047 power=0.52
+checks/day=30: lam0=16.8 threshold=25 alpha=0.036 power=0.95
+checks/day=100: lam0=56.0 threshold=70 alpha=0.039 power=1.00
+
+switchback fire-days per arm, one-sided .05, 80%: 2*(1.645+0.842)^2*s^2/d^2
+sigma=0.2 lift=0.1: 49 per arm
+sigma=0.2 lift=0.05: 198 per arm
+sigma=0.25 lift=0.1: 77 per arm

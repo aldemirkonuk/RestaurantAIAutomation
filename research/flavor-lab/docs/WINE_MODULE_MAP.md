@@ -30,19 +30,33 @@ Recorded production coverage (2026-09-18, `.planning/07-reference/wine-intellige
 those 13 are a copied template. About 1,443 live profiles came from a 2026-08-16 load
 whose generator no git ref holds (ADR 0163 `:139-141`, Proposed).
 
-## How it maps to the flavor space (adapter `flavorlab/adapters/wine_library.py` v1.0.0)
+## How it maps to the flavor space (adapter `flavorlab/adapters/wine_library.py` v2.0.0, schema 1.1.0)
 
-| Dimension | Source field | Scale | Note |
-|---|---|---|---|
-| acidity | `acidity` | 5-bin midpoints 0.1..0.9; WSET medium−/+ = 0.3/0.7 | skewed high: the LLM never says "low" |
-| sweetness | `sweetness` | EU 2019/33 bands: bone-dry 0, dry .05, off-dry .2, medium-sweet .45, sweet .75, luscious .95 | 78% "dry": almost no variance; no residual sugar anywhere |
-| bitterness_tannin | `tannins` (or `tannin`) | none 0, low .2 … high .9; seed soft .3, firm .7, grippy .75 | astringency only; phenolic bitterness in whites unrepresented |
-| fat, salt | — | 0.0, conf 0.9 | physical fact: wine holds no fat, negligible sodium |
-| umami | — | None, conf 0 | nothing measures it |
-| body | `body` | 5-bin midpoints | best-spread LLM axis |
-| intensity | `flavor_intensity` | delicate .2, moderate .5, pronounced .85 | 3 levels, coarse |
-| heat_spice | `alcohol_pct`, else `alcohol_level` | (ABV−9)/7 clipped; spirits saturate | LLM ABV sits on 0.5% steps: a prior |
-| aromas | 4 tiers, weights 1 / .6 / .4 / .5 | longest-phrase lexicon (`flavorlab/lexicon.py`), normalised so top family = 1 | presence, not intensity |
+Every cell carries a value, a confidence and a basis (`val:<method>@<n>` or
+`unknown:<reason>`; ADR 0263 rulings 17-19, PROP-003). A wine the model said it did not
+know gets `unknown:generator_unknown` on all eleven cells.
+
+| Dimension | Source field | Scale | Basis | Note |
+|---|---|---|---|---|
+| acidity | `acidity` | 5-bin midpoints 0.1..0.9; WSET medium−/+ = 0.3/0.7 | `val:wine.acidity_ordinal@1` | skewed high: the LLM never says "low" |
+| sweetness | `sweetness` | EU 2019/33 bands: bone-dry 0, dry .05, off-dry .2, medium-sweet .45, sweet .75, luscious .95 | `val:wine.sweetness_ordinal@1` | 78% "dry": almost no variance; no residual sugar anywhere |
+| astringency | `tannins` | none 0, low .2 … high .9; seed soft .3, firm .7, grippy .75 | `val:wine.tannin_ordinal@1` | the tannin claim, all colours (ruling 19); the raw word is kept in `extras.tannin_claim` |
+| bitterness | — | None, conf 0 | `unknown:not_assessed` | independent of tannin; phenolic bitterness has no source field (ruling 17) |
+| fat, salt, umami, pungency | — | None, conf 0 | `unknown:not_assessed` | never 0.0: the lab writes no zero it cannot source (ruling 17) |
+| body | `body` | 5-bin midpoints | `val:wine.body_ordinal@1` | best-spread LLM axis |
+| intensity | `flavor_intensity` | delicate .2, moderate .5, pronounced .85 | `val:wine.intensity_ordinal@1` | 3 levels, coarse |
+| alcohol_warmth | `alcohol_pct`, else `alcohol_level` | ABV / 100 (`space.alcohol_warmth_from_abv`, ruling 18) | `val:abv_vfrac@1` (conf ×0.6), `val:wine.alcohol_level_vfrac@1` (conf ×0.4) | a stimulus scale, not a percept; LLM ABV sits on 0.5% steps; wine spans ~0.011 SD, so a distance must normalise it |
+| aromas | 4 tiers, weights 1 / .6 / .4 / .5 | longest-phrase lexicon (`flavorlab/lexicon.py`), normalised so top family = 1 | — | presence, not intensity |
+
+A null field gives `unknown:not_extracted`; a word outside the table gives
+`unknown:unmapped`. v1.0.0 (schema 1.0.0: `bitterness_tannin`, `heat_spice` = (ABV−9)/7,
+fat and salt 0.0 at conf 0.9) is preserved byte-exact at `bf111eab2` as
+`wine_vectors_menu_corpus`; the 2.0.0 card is `wine_vectors_menu_corpus.v2.0.0`.
+
+2.0.0 run (2026-10-03): 2,097 wines; 2,019 valued on acidity, sweetness, astringency,
+body and intensity; alcohol_warmth from `alcohol_pct` 2,018, from `alcohol_level` 1;
+`not_assessed` 2,019 on each of the five blank dims; `generator_unknown` 78 on every dim
+(`data/processed/wine_vectors_menu_corpus.v2.0.0.report.json`, `basis_by_dim`).
 
 Confidence is an **uncalibrated prior**: known 0.5, inferred 0.3, unknown 0 (all guesses
 dropped), template 0.05. Phase 5 calibrates it against real data.

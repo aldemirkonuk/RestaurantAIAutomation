@@ -1,0 +1,9 @@
+SYNTHETIC. One house. Brier gain of covariate model over EB vendor rate; power = P(one-sided 95% LB > 0)
+months D V p0 beta gamma | power  mean_gain  median_shorts_test  median_shorts_total
+    12  20 3 0.05 0.0 0.0 | 0.01  -0.00417  6  13
+    12  20 3 0.05 0.5 0.3 | 0.03  -0.00253  7  14
+    12  20 3 0.05 1.0 0.5 | 0.12  +0.00382  10  19
+     6  20 3 0.05 1.0 0.5 | 0.03  -0.00416  5  10
+    24  20 3 0.05 1.0 0.5 | 0.33  +0.00576  20  39
+    12  20 3 0.15 1.0 0.5 | 0.52  +0.02052  24  49
+    12  60 5 0.05 1.0 0.5 | 0.43  +0.00590  30  60

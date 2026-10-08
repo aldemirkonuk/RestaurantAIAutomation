@@ -1,0 +1,13 @@
+=== H3 count priority, $ of margin lost to stockouts (synthetic, K=50, 26 scored weeks) ===
+loss mean=0.15/item/wk shape a=0.2: stockout margin $/mo at w=1  uniform=  1183  persistence=  1164  EB-ranked=  1085  saved EB-vs-uniform=   97 (sd across houses   56)
+loss mean=0.15/item/wk shape a=0.5: stockout margin $/mo at w=1  uniform=  1193  persistence=  1203  EB-ranked=  1162  saved EB-vs-uniform=   31 (sd across houses   48)
+loss mean=0.15/item/wk shape a=2.0: stockout margin $/mo at w=1  uniform=  1175  persistence=  1217  EB-ranked=  1218  saved EB-vs-uniform=  -43 (sd across houses   45)
+loss mean=0.40/item/wk shape a=0.2: stockout margin $/mo at w=1  uniform=  1371  persistence=  1344  EB-ranked=  1099  saved EB-vs-uniform=  273 (sd across houses  149)
+loss mean=0.40/item/wk shape a=0.5: stockout margin $/mo at w=1  uniform=  1399  persistence=  1506  EB-ranked=  1277  saved EB-vs-uniform=  123 (sd across houses  114)
+loss mean=0.40/item/wk shape a=2.0: stockout margin $/mo at w=1  uniform=  1371  persistence=  1661  EB-ranked=  1450  saved EB-vs-uniform=  -79 (sd across houses  107)
+
+=== H1 power vs the DEFAULT par 6 (strawman check), week units, 2-wk blocks ===
+K=20 dev=8w test=8w  gain=+0.49  power=0.00
+K=20 dev=13w test=13w  gain=+0.53  power=0.95
+K=50 dev=8w test=8w  gain=+0.55  power=0.00
+K=50 dev=13w test=13w  gain=+0.54  power=1.00

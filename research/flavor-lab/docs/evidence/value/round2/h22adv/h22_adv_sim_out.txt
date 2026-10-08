@@ -1,0 +1,37 @@
+== S1: who wins with scheduled deliveries (synthetic) ==
+twice-weekly Tue/Fri, orders any day     MAE vs recorded: 7d=4.23 promise/schedule=0.49 trailing-median=1.13 median+promise-bias=0.49
+weekly Thu, orders any day               MAE vs recorded: 7d=2.67 promise/schedule=0.50 trailing-median=1.86 median+promise-bias=0.50
+daily Mon-Sat, orders any day            MAE vs recorded: 7d=5.38 promise/schedule=0.48 trailing-median=0.64 median+promise-bias=0.48
+weekly Thu, house orders Mon only        MAE vs recorded: 7d=3.48 promise/schedule=0.52 trailing-median=0.52 median+promise-bias=0.52
+
+== S2: null calibration of a vendor-cluster test (synthetic) ==
+V= 3 vendors: false-positive rate at nominal 0.05 -> cluster bootstrap 0.175; sign-flip 0.000 (min attainable sign-flip p = 0.125)
+V= 4 vendors: false-positive rate at nominal 0.05 -> cluster bootstrap 0.119; sign-flip 0.000 (min attainable sign-flip p = 0.062)
+V= 5 vendors: false-positive rate at nominal 0.05 -> cluster bootstrap 0.115; sign-flip 0.035 (min attainable sign-flip p = 0.031)
+V= 8 vendors: false-positive rate at nominal 0.05 -> cluster bootstrap 0.082; sign-flip 0.041 (min attainable sign-flip p = 0.004)
+V=12 vendors: false-positive rate at nominal 0.05 -> cluster bootstrap 0.079; sign-flip 0.060 (min attainable sign-flip p = 0.000)
+
+== S3: power of the pre-registered pass (synthetic) ==
+V=3 n/vendor=16 (scored  8) true gain 0.5d: pass rate 0.11
+V=3 n/vendor=16 (scored  8) true gain 1.0d: pass rate 0.49
+V=3 n/vendor=16 (scored  8) true gain 1.5d: pass rate 0.89
+V=3 n/vendor=30 (scored 22) true gain 0.5d: pass rate 0.06
+V=3 n/vendor=30 (scored 22) true gain 1.0d: pass rate 0.48
+V=3 n/vendor=30 (scored 22) true gain 1.5d: pass rate 0.92
+V=3 n/vendor=60 (scored 52) true gain 0.5d: pass rate 0.05
+V=3 n/vendor=60 (scored 52) true gain 1.0d: pass rate 0.51
+V=3 n/vendor=60 (scored 52) true gain 1.5d: pass rate 0.95
+V=5 n/vendor=16 (scored  8) true gain 0.5d: pass rate 0.06
+V=5 n/vendor=16 (scored  8) true gain 1.0d: pass rate 0.50
+V=5 n/vendor=16 (scored  8) true gain 1.5d: pass rate 0.94
+V=5 n/vendor=30 (scored 22) true gain 0.5d: pass rate 0.03
+V=5 n/vendor=30 (scored 22) true gain 1.0d: pass rate 0.48
+V=5 n/vendor=30 (scored 22) true gain 1.5d: pass rate 0.98
+V=5 n/vendor=60 (scored 52) true gain 0.5d: pass rate 0.02
+V=5 n/vendor=60 (scored 52) true gain 1.0d: pass rate 0.51
+V=5 n/vendor=60 (scored 52) true gain 1.5d: pass rate 0.98
+
+== S4: back-recorded zero-lead rows and entry lag move the label (synthetic) ==
+back-recorded share 0.0: median recorded lead 3.0d (true 2.0d); mean recorded 2.75 vs true 2.45
+back-recorded share 0.2: median recorded lead 2.0d (true 2.0d); mean recorded 2.22 vs true 2.46
+back-recorded share 0.5: median recorded lead 1.0d (true 2.0d); mean recorded 1.42 vs true 2.49

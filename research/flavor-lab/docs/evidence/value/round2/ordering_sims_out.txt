@@ -1,0 +1,58 @@
+=== H1 VOI: budget-neutral par reallocation (synthetic) ===
+K=50 items; weekly mean ~LN(median 2, sd_log .9); daily NB size ~LN(median .6);
+cost ~LN(median $15, .5); margin = 2x cost; weekly review, 3-day lead -> 10-day protection;
+budget = the house rule's own capital; shortage units per house per 4.33 weeks.
+rule=default6 T_dev= 8w  short/mo house= 295.6  oracle=  97.5  nb= 114.7  emp= 122.5  | margin$/mo saved at w=1: oracle=   5456 nb=   4966 emp=   4718  (x w for walk-away share)
+rule=default6 T_dev=13w  short/mo house= 277.9  oracle=  92.8  nb= 105.5  emp= 110.7  | margin$/mo saved at w=1: oracle=   5144 nb=   4748 emp=   4598  (x w for walk-away share)
+rule=default6 T_dev=26w  short/mo house= 280.0  oracle=  93.5  nb=  97.8  emp= 100.3  | margin$/mo saved at w=1: oracle=   5363 nb=   5305 emp=   5222  (x w for walk-away share)
+rule=1.5      T_dev= 8w  short/mo house= 184.1  oracle= 143.9  nb= 161.9  emp= 169.7  | margin$/mo saved at w=1: oracle=   -185 nb=   -683 emp=   -960  (x w for walk-away share)
+rule=1.5      T_dev=13w  short/mo house= 171.3  oracle= 136.1  nb= 147.8  emp= 151.6  | margin$/mo saved at w=1: oracle=   -652 nb=   -916 emp=  -1075  (x w for walk-away share)
+rule=1.5      T_dev=26w  short/mo house= 177.7  oracle= 148.8  nb= 154.3  emp= 155.7  | margin$/mo saved at w=1: oracle=   -661 nb=   -797 emp=   -839  (x w for walk-away share)
+rule=2.0      T_dev= 8w  short/mo house= 108.0  oracle=  76.2  nb=  94.5  emp= 103.2  | margin$/mo saved at w=1: oracle=    279 nb=   -234 emp=   -509  (x w for walk-away share)
+rule=2.0      T_dev=13w  short/mo house=  91.9  oracle=  71.9  nb=  82.9  emp=  88.5  | margin$/mo saved at w=1: oracle=     -7 nb=   -348 emp=   -573  (x w for walk-away share)
+rule=2.0      T_dev=26w  short/mo house=  92.0  oracle=  73.4  nb=  79.7  emp=  81.8  | margin$/mo saved at w=1: oracle=   -148 nb=   -286 emp=   -385  (x w for walk-away share)
+
+=== H1 power: one house, paired by item, one-sided sign-flip test at .05 ===
+statistic: sum over items of (shortage_baseline - shortage_nb) on test weeks; baseline = best free
+baseline on dev (house rule or empirical greedy, frozen); min effect = 10% of baseline shortage units
+K=20 dev= 8w test= 8w  mean rel. gain vs house1.5=+0.12 power=0.03 | vs empirical greedy (A3) gain=+0.07 power=0.03
+K=20 dev=13w test=13w  mean rel. gain vs house1.5=+0.11 power=0.05 | vs empirical greedy (A3) gain=+0.03 power=0.00
+K=20 dev=26w test=26w  mean rel. gain vs house1.5=+0.11 power=0.02 | vs empirical greedy (A3) gain=+0.01 power=0.00
+K=50 dev= 8w test= 8w  mean rel. gain vs house1.5=+0.11 power=0.17 | vs empirical greedy (A3) gain=+0.05 power=0.12
+K=50 dev=13w test=13w  mean rel. gain vs house1.5=+0.13 power=0.12 | vs empirical greedy (A3) gain=+0.03 power=0.03
+K=50 dev=26w test=26w  mean rel. gain vs house1.5=+0.13 power=0.17 | vs empirical greedy (A3) gain=+0.02 power=0.00
+
+=== H2: shipped normal P(stockout in 7d) vs true NB, intermittent items (synthetic) ===
+90-day history; alert fires at P>0.4 (recommendations.service.ts:313)
+mu/wk size onhand  P(event)  meanP_norm meanP_nb  Brier_norm Brier_nb  fire_norm fire_nb  hit|fire  miss|nofire
+   0.5  0.3   1     0.362     0.242     0.347     0.264     0.245     0.14     0.32     0.36     0.36
+   0.5  0.3   2     0.111     0.043     0.106     0.106     0.102     0.00     0.00     nan     0.11
+   0.5  0.3   4     0.006     0.001     0.010     0.006     0.006     0.00     0.00     nan     0.01
+   0.5  1.0   1     0.386     0.236     0.371     0.279     0.254     0.11     0.46     0.37     0.39
+   0.5  1.0   2     0.102     0.034     0.101     0.098     0.095     0.00     0.00     nan     0.10
+   0.5  1.0   4     0.004     0.000     0.005     0.004     0.004     0.00     0.00     nan     0.00
+   1.0  0.3   1     0.559     0.478     0.544     0.268     0.258     0.78     0.91     0.56     0.56
+   1.0  0.3   2     0.261     0.199     0.257     0.212     0.203     0.05     0.08     0.24     0.26
+   1.0  0.3   4     0.040     0.017     0.051     0.040     0.039     0.00     0.00     nan     0.04
+   1.0  1.0   1     0.604     0.483     0.593     0.268     0.251     0.79     0.97     0.60     0.60
+   1.0  1.0   2     0.268     0.175     0.263     0.217     0.207     0.02     0.07     0.23     0.27
+   1.0  1.0   4     0.025     0.007     0.033     0.025     0.025     0.00     0.00     nan     0.03
+   2.0  0.3   1     0.753     0.684     0.739     0.196     0.191     1.00     1.00     0.75     0.87
+   2.0  0.3   2     0.508     0.475     0.488     0.264     0.259     0.76     0.81     0.50     0.52
+   2.0  0.3   4     0.192     0.152     0.186     0.165     0.159     0.02     0.01     0.22     0.19
+   2.0  1.0   1     0.828     0.724     0.815     0.159     0.147     1.00     1.00     0.83     0.00
+   2.0  1.0   2     0.563     0.484     0.547     0.267     0.259     0.77     0.90     0.56     0.57
+   2.0  1.0   4     0.166     0.113     0.167     0.147     0.144     0.00     0.00     0.14     0.17
+   5.0  0.3   1     0.928     0.838     0.916     0.076     0.068     1.00     1.00     0.93     nan
+   5.0  0.3   2     0.825     0.766     0.796     0.150     0.148     1.00     1.00     0.82     nan
+   5.0  0.3   4     0.590     0.581     0.551     0.253     0.254     0.94     0.92     0.59     0.61
+   5.0  1.0   1     0.978     0.913     0.974     0.026     0.022     1.00     1.00     0.98     nan
+   5.0  1.0   2     0.911     0.844     0.902     0.088     0.083     1.00     1.00     0.91     nan
+   5.0  1.0   4     0.653     0.622     0.647     0.237     0.236     0.98     0.99     0.66     0.51
+
+=== H3: count priority under a fixed count budget (synthetic) ===
+K=50; budget = K/3 counts per week (= the 21-day uniform rule); book-driven weekly order-up-to
+S = ceil(2 x weekly mean); unrecorded loss ~ Poisson(lambda_i)/week, lambda_i ~ Gamma(shape a, mean .15)
+shape a=0.2  stockout units/mo: uniform= 36.7 persistence= 36.5  EB-ranked= 33.7
+shape a=0.5  stockout units/mo: uniform= 34.0 persistence= 34.3  EB-ranked= 32.9
+shape a=2.0  stockout units/mo: uniform= 34.3 persistence= 34.9  EB-ranked= 35.5

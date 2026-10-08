@@ -1,0 +1,7 @@
+=== Power (synthetic), one house, one-sided sign-flip on 2-week blocks of weekly-scored deltas, alpha .05, k=1.5 ===
+K=20 dev=26 test=12w (6 blocks): nb vs ruleAll: 0.07 nb vs norm90: 0.28 nb vs emp: 0.13
+K=20 dev=26 test=26w (13 blocks): nb vs ruleAll: 0.03 nb vs norm90: 0.67 nb vs emp: 0.12
+K=20 dev=26 test=52w (26 blocks): nb vs ruleAll: 0.13 nb vs norm90: 0.90 nb vs emp: 0.15
+K=50 dev=26 test=12w (6 blocks): nb vs ruleAll: 0.10 nb vs norm90: 0.42 nb vs emp: 0.12
+K=50 dev=26 test=26w (13 blocks): nb vs ruleAll: 0.08 nb vs norm90: 0.82 nb vs emp: 0.12
+K=50 dev=26 test=52w (26 blocks): nb vs ruleAll: 0.12 nb vs norm90: 0.98 nb vs emp: 0.18

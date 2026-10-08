@@ -1,0 +1,7 @@
+median real house: decisions/month = 0 -> VoI = $0.00
+NB vs shipped (simB, 4 policies)              $+0.82 .. $+8.68 per house-month
+NB vs continuity-corrected normal (simB)      $-5.70 .. $+1.58 per house-month
+finder's oracle upper bound (h2_power)        $+14.49 .. $+22.05 per house-month
+calendar arm 6/2/0.1/18: $1.80 per house-month (x0 at a house stocking none)
+calendar arm 8/3/0.15/18: $5.40 per house-month (x0 at a house stocking none)
+calendar arm 10/5/0.2/50: $41.67 per house-month (x0 at a house stocking none)

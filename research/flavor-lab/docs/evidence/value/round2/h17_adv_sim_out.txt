@@ -1,0 +1,59 @@
+== A. staff_spread false-fire rate, identical true means, per-check CV 0.6, 90-day pool ==
+servers=3:
+   cpd=5 full(n/server=150): 0.001
+   cpd=5 cap1000(n/server=150): 0.001
+   cpd=10 full(n/server=300): 0.000
+   cpd=10 cap1000(n/server=300): 0.000
+   cpd=30 full(n/server=900): 0.000
+   cpd=30 cap1000(n/server=333): 0.000
+   cpd=80 full(n/server=2400): 0.000
+   cpd=80 cap1000(n/server=333): 0.000
+servers=5:
+   cpd=5 full(n/server=90): 0.035
+   cpd=5 cap1000(n/server=90): 0.028
+   cpd=10 full(n/server=180): 0.001
+   cpd=10 cap1000(n/server=180): 0.002
+   cpd=30 full(n/server=540): 0.000
+   cpd=30 cap1000(n/server=200): 0.000
+   cpd=80 full(n/server=1440): 0.000
+   cpd=80 cap1000(n/server=200): 0.000
+servers=8:
+   cpd=5 full(n/server=56): 0.213
+   cpd=5 cap1000(n/server=56): 0.211
+   cpd=10 full(n/server=112): 0.035
+   cpd=10 cap1000(n/server=112): 0.031
+   cpd=30 full(n/server=337): 0.000
+   cpd=30 cap1000(n/server=125): 0.019
+   cpd=80 full(n/server=900): 0.000
+   cpd=80 cap1000(n/server=125): 0.019
+
+== B. staff_spread with NO skill difference, servers split by shift only ==
+lunch $45 / dinner $85: P(fire) = 1.000  (true trainable effect: none)
+lunch $60 / dinner $75: P(fire) = 0.088  (true trainable effect: none)
+lunch $70 / dinner $75: P(fire) = 0.001  (true trainable effect: none)
+
+== C. soft day: Monte Carlo vs closed-form approximation, k same-weekday history ==
+sigma=0.10 k= 3: MC=0.246 closed-form=0.244
+sigma=0.10 k=12: MC=0.222 closed-form=0.225
+sigma=0.15 k= 3: MC=0.332 closed-form=0.331
+sigma=0.15 k=12: MC=0.318 closed-form=0.320
+sigma=0.25 k= 3: MC=0.416 closed-form=0.414
+sigma=0.25 k=12: MC=0.417 closed-form=0.417
+sigma=0.40 k= 3: MC=0.474 closed-form=0.473
+sigma=0.40 k=12: MC=0.488 closed-form=0.490
+   candidate's fix resid < -1.645*sigma (5% false fire), power on a -20% day:
+   sigma=0.10: power=0.69   shipped rule power=0.91
+   sigma=0.15: power=0.41   shipped rule power=0.81
+   sigma=0.25: power=0.22   shipped rule power=0.70
+   sigma=0.40: power=0.13   shipped rule power=0.63
+
+== D. weekly slide: rolling daily evaluation, distinct fire episodes per 30 days ==
+sigma=0.15: fire-days/30=2.8  episodes/30=1.36
+sigma=0.25: fire-days/30=6.6  episodes/30=2.44
+sigma=0.40: fire-days/30=9.4  episodes/30=2.95
+
+== E. plowhorse (>=2 in the fast/low-margin quadrant), MC vs exact, independence ==
+N=6: MC=0.500 exact=0.500
+N=8: MC=0.754 exact=0.757
+N=12: MC=0.961 exact=0.960
+N=20: MC=0.999 exact=0.999

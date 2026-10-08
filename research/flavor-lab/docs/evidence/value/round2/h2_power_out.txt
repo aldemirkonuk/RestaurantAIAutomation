@@ -1,0 +1,4 @@
+decision cost $  mean diff per decision=+0.727 sd=4.758  decisions for 80% power (one-sided .05, iid)=265
+Brier            mean diff per decision=+0.004 sd=0.068  decisions for 80% power (one-sided .05, iid)=1,642
+share of situations where either fires: 0.33; event rate there: 0.63
+NB here uses the TRUE dispersion (an optimistic challenger); a fitted one gains less.

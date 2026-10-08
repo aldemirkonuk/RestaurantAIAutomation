@@ -1,0 +1,1398 @@
+[
+ {
+  "group": "identity",
+  "found": {
+   "routes": [
+    {
+     "id": "R1",
+     "name": "Grape and region rules (the baseline ladder)",
+     "what_it_predicts": "Structure bands (still sweetness, sparkling dosage, acidity, body; tannin where labelled) from type, grape, region, and the printed EU sweetness terms in the title. The lab already has it as L0/L0t/L1/L-title [R research/flavor-lab/flavorlab/baselines.py:1-23].",
+     "sources": [
+      {
+       "name": "SommBench WFC (Alko wines, already fetched)",
+       "url": "https://huggingface.co/datasets/sommify/sommbench",
+       "coverage": "1,000 Alko retail wines; 8 languages [W https://arxiv.org/html/2603.12117]; frozen producer-grouped split wfc_producer_v1 [R research/flavor-lab/results/m0/baselines_dev.v2.json]",
+       "licence": "The lab records CC BY-NC 4.0 -> non_commercial, eval-only, and Alko's upstream terms grant no licence [R research/flavor-lab/docs/DATA_SOURCES.md:20]. The 'CC BY 4.0' on the arXiv page is the paper's licence, not the dataset's [W https://arxiv.org/html/2603.12117]",
+       "objective_or_panel": "Mixed. Sugar g/l is real:stated (a label-stated number). Dryness, acidity and body bands are real:expert, retailer panel judgments [R research/flavor-lab/docs/evidence/design/LAB-PROGRAM.md:119]",
+       "access_cost": "already in hand"
+      },
+      {
+       "name": "Nordic monopoly taste clocks (Systembolaget, Vinmonopolet)",
+       "url": "https://github.com/AlexGustafsson/systembolaget-api-data",
+       "coverage": "thousands of wines and beers; Systembolaget fields include taste clocks for bitterness, body, fruit acid and sweetness [W search snippet only, not read]",
+       "licence": "terms not read; held until the founder reads the ML clauses (ruling 12) [R research/flavor-lab/docs/DATA_SOURCES.md:25]",
+       "objective_or_panel": "retailer expert panel",
+       "access_cost": "founder keystroke (key + terms)"
+      }
+     ],
+     "evidence_it_works": "Measured in the lab, out-of-fold on dev only, with the best variant chosen on those same folds (so the figures are optimistic): F1 sweetness: L-title 0.539 balanced accuracy [0.375,0.678] under C-full, against 0.333 for L0. F3 acidity: L1 0.429 [0.341,0.523] against 0.344 for L0t. F4 body: L1 0.592 but L0t 0.588 under C-title. F2 dosage: L1 0.566 [R research/flavor-lab/results/m0/baselines_dev.v2.json]. So the grape lookup adds little over a type-only guess on body, and some on acidity and sweetness. Published work: one search snippet says grape variety is the strongest factor separating wines on sensory profile, ahead of vintage [U, the paper returned 403 and was not read]. A Stanford CS224N report says expert notes predict variety at 70.6% versus 30.5% for bag-of-words [U, search snippet only], which runs the other way (note to variety) and is weak support.",
+     "baseline_to_beat": "This route is the baseline. Its own floor is L0t, the majority within wine type. Among WFC's 714 non-red non-dessert wines, a constant 'dry' scores 0.888 accuracy [R research/flavor-lab/docs/evidence/design/LAB-PROGRAM.md:193].",
+     "falsifiable_test": "Open the frozen wfc_producer_v1 test split once. Pre-register per field: metric = balanced accuracy, skill = paired producer-cluster bootstrap difference of L1 (alpha and decision rule fixed from dev) minus L0t. Kill condition: CI lower bound <= 0 on F3 and F4 means 'grape adds nothing over type' for that field. Second test, on a fresh holdout: the same frozen ladder on a Systembolaget sample (once its terms are cleared) with WFC SKUs excluded, to measure transfer across retailers.",
+     "leakage_and_circularity_risks": "(1) The retailer's panel may assign bands from the same grape and region heuristics, so L1 could be learning the retailer's rule rather than taste. This is circular and cannot be separated without a trained-panel set such as Villiere 2018 [R DATA_SOURCES.md:22]. (2) Mapping tables were written by someone who had seen the label marginals; this is declared in [R LAB-PROGRAM.md:157]. (3) WFC has 0 Turkish wines, so the lookup is uncovered for Okuzgozu, Bogazkere and the other Turkish grapes [R LAB-PROGRAM.md:248]. (4) 'best' is chosen on the same out-of-fold predictions [R baselines_dev.v2.json note].",
+     "founder_keystrokes_needed": "None for WFC. The Nordic clocks need the founder to read their terms and register a key (ruling 12).",
+     "verdict": "strong",
+     "why": "It is the yardstick every route must beat. It is cheap and already built, and it gives honest, modest skill (about 0.43-0.59 balanced accuracy on dev). Its weakness is that the answer key may encode the same rule."
+    },
+    {
+     "id": "R2",
+     "name": "A language model's memory of a named wine (P8 / LLM enrichment)",
+     "what_it_predicts": "Sweetness, dosage, acidity and body (plus aromas) from the wine's name, producer and vintage, recalled by an LLM. The lab already stores LLM output with a self-reported 'knowledge' tag of known/inferred/unknown, mapped to confidence 0.5/0.3/0.0 [R research/flavor-lab/flavorlab/adapters/wine_library.py:55]. The menu corpus it comes from is origin synthetic and never an evaluation target [R research/flavor-lab/docs/DATA_SOURCES.md:48].",
+     "sources": [
+      {
+       "name": "SommBench WFC (as the answer key)",
+       "url": "https://arxiv.org/html/2603.12117",
+       "coverage": "1,000 wines",
+       "licence": "CC BY-NC 4.0 (lab record) [R DATA_SOURCES.md:20]",
+       "objective_or_panel": "sugar stated; bands are panel",
+       "access_cost": "in hand"
+      },
+      {
+       "name": "Elephants Never Forget / tabmemcheck (memorisation tests)",
+       "url": "https://arxiv.org/abs/2404.06209",
+       "coverage": "method, not data",
+       "licence": "not read [U]",
+       "objective_or_panel": "n/a",
+       "access_cost": "pip package [U]"
+      },
+      {
+       "name": "OenoBench (wine knowledge MCQ)",
+       "url": "https://arxiv.org/abs/2608.20106",
+       "coverage": "3,266 MCQs built from 38,104 facts (INAO, TTB, OIV, journals, Wikipedia) [W https://arxiv.org/abs/2608.20106]",
+       "licence": "CC-BY-SA-4.0 [W https://arxiv.org/abs/2608.20106]",
+       "objective_or_panel": "facts, not sensory; it does not test taste [W same]",
+       "access_cost": "free"
+      }
+     ],
+     "evidence_it_works": "Weak. On SommBench WFC, overall feature completion peaks at 0.65 (gemini-2.5-flash). Per attribute, as read through a fetch summary: dryness 0.63 (gpt-5), body 0.26, acidity 0.18, sugar 0.21 [W https://arxiv.org/html/2603.12117, Tables 1 and 11-12; per-field numbers not checked against the table itself]. The paper gives no non-LLM baseline and no contamination analysis [W same]. Those body and acidity figures sit below the lab's L0t dev figures, though the metrics differ (exact match against balanced accuracy), so the two are not comparable as they stand. On OenoBench, models score 53-84% on factual recall, and there is a recall ceiling of about +33pp on closed-book items [W https://arxiv.org/abs/2608.20106]. A study of chemistry against language found no significant link between UCI chemistry and Wine Enthusiast vocabulary (CCA 0.205, p about 0.5), on wines that were not paired [W https://pmc.ncbi.nlm.nih.gov/articles/PMC13440585/]. LLMs memorise popular tabular datasets verbatim and score better on them [W https://arxiv.org/abs/2404.06209].",
+     "baseline_to_beat": "R1 best dev-selected rung per field (L-title on F1, L1-balanced on F2/F3, L0t/L1 on F4), on the same cells, by paired cluster bootstrap [R LAB-PROGRAM.md:188-193].",
+     "falsifiable_test": "EXP-M1a as already pre-registered [R .planning/decisions/0263...md ruling 10; LAB-PROGRAM.md §10.6]: P8 under C-menu masking against the R1 best rung on the frozen WFC test, with balanced accuracy and a skill CI lower bound > 0. Add a contamination-free holdout. SommBench went public in March 2026 on HF [W https://huggingface.co/datasets/sommify/sommbench search result; date from arXiv id 2603, U], which is before a June 2026 training cutoff, so WFC may be in the training data. Second test: score P8 on wines first released after the model's cutoff (for example 2025-2026 vintages carrying an EU e-label sugar figure, see new routes), with the same metric. Kill condition: on post-cutoff wines, P8 minus the R1 CI includes 0. Also run the lab's memorisation probe (Alko product number and sugar recall; above 5% or 20% the numbers are flagged 'memorised') [R LAB-PROGRAM.md:533-536], plus tabmemcheck row and feature completion on WFC.",
+     "leakage_and_circularity_risks": "(1) The benchmark may be in the training data, as above. Alko pages are public and stable [R LAB-PROGRAM.md:412]. (2) The model may be repeating the retailer's or critics' notes. That is opinion re-encoded, which ruling 29 says is not the basis [R 0263 ruling 29]. (3) The self-reported 'knowledge' tag is the model grading itself, and nothing validates it as calibration. (4) LLM outputs must never become labels: the guard bars synthetic:llm lineage [R LAB-PROGRAM.md:168, 455]. (5) Grape-only reasoning inside the LLM makes it R1 in disguise. The test must show skill over R1, not over L0.",
+     "founder_keystrokes_needed": "An API key is already in use for enrichment [U]. A per-run spend yes if the probe needs new calls.",
+     "verdict": "weak",
+     "why": "The only published sensory-field numbers are poor, and nothing has been shown to beat a grape lookup. The obvious answer key is likely contaminated. It stays a candidate only if it beats R1 on post-cutoff wines."
+    },
+    {
+     "id": "R3",
+     "name": "Reading the bottle label to identify the exact wine and join it to other data",
+     "what_it_predicts": "Nothing about taste directly. It is an identity layer: producer, cuvee, vintage, appellation, grape, ABV and legal sweetness term, and on EU wines since the e-label rules, energy kcal per 100 ml on the physical label plus sugars per 100 ml on the label or the e-label. It feeds R1 (better grape/region inputs, L-title terms) and joins to measured or stated data (LWIN, monopoly sugar g/l, e-label sugar).",
+     "sources": [
+      {
+       "name": "LWIN (Liv-ex Wine Identification Number)",
+       "url": "https://liv-ex.com/lwin-creative-commons-licence/",
+       "coverage": "over 200,000 wines and spirits; region, colour, classification [W https://www.liv-ex.com/lwin/]",
+       "licence": "CC BY 4.0, commercial use allowed with attribution [W https://liv-ex.com/lwin-creative-commons-licence/]",
+       "objective_or_panel": "identity metadata only (no taste)",
+       "access_cost": "free; whether the download needs a form was not checked [U]"
+      },
+      {
+       "name": "Open Food Facts (barcode join)",
+       "url": "https://world.openfoodfacts.org/data",
+       "coverage": "wine product count not measured (category page returned 503) [U]",
+       "licence": "database ODbL (share-alike on the database), contents DbCL, images CC BY-SA [W https://world.openfoodfacts.org/data]",
+       "objective_or_panel": "crowd-entered label transcriptions (stated, not measured)",
+       "access_cost": "free; dumps about 0.9 GB csv.gz (a download needs a per-file yes) [W same]"
+      },
+      {
+       "name": "TTB Public COLA Registry (US label approvals with images)",
+       "url": "https://www.ttb.gov/public-information/news/using-cola-registry-search-certificates",
+       "coverage": "label images for e-filed COLAs since June 2003 and most paper COLAs since 1999 [W same]; 2.9M+ approvals per a reseller [W search snippet colacloud.us, not read]",
+       "licence": "US government; reuse terms not stated on the page [W same]; no bulk download mentioned [W same]",
+       "objective_or_panel": "regulatory label copy (stated)",
+       "access_cost": "free web search; bulk only via a third-party paid licence [U]"
+      },
+      {
+       "name": "WineSensed-derived one-shot label retrieval benchmark",
+       "url": "https://arxiv.org/abs/2609.33359",
+       "coverage": "1,000 classes, 1 enrolment photo each, 4,295 real queries [W same]",
+       "licence": "stated CC BY 4.0 [W same], but it derives from WineSensed (CC BY-NC-ND + Vivino ToS), which the lab holds [R DATA_SOURCES.md:26], so the inherited terms are unresolved [U]",
+       "objective_or_panel": "identity only",
+       "access_cost": "free"
+      },
+      {
+       "name": "Large wine label retrieval set (Ruixun)",
+       "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC9575874/",
+       "coverage": "547,857 images, 17,328 main brands, 260,579 sub-brands [W same]",
+       "licence": "not stated; figshare returned 403 [U]",
+       "objective_or_panel": "identity only",
+       "access_cost": "unknown"
+      }
+     ],
+     "evidence_it_works": "For identification, yes. Frozen SigLIP 2-B reaches 94.7% top-1 on one-shot label retrieval, against 34.1% for DINO [W https://arxiv.org/abs/2609.33359]. CNN+SURF retrieval reaches 93.51% main-brand and 84.03% sub-brand [W https://pmc.ncbi.nlm.nih.gov/articles/PMC9575874/]. A vendor-run VLM benchmark on 200 labels reports vintage 98.7%, producer 96.4%, appellation 94.2%, grape 93.8%; it was run by FastCork on its own product, the data is not public, and Old World labels were harder (Gemini 80.4% against 90.8% New World) [W https://fastcork.com/wine-image-recognition-api-benchmark]. For taste: no paper found showing that label reading itself improves taste prediction. Its value is only as good as the data it joins to.",
+     "baseline_to_beat": "R1 run on menu text alone (C-menu condition). Label reading must raise R1's (or R2's) balanced accuracy over the C-menu inputs, or raise the join hit rate to measured data.",
+     "falsifiable_test": "(a) Identity: photograph N house bottles with hand-verified identity. Pre-register field exact-match for producer/cuvee/vintage >= 0.90 Wilson LB, and an LWIN join hit rate. (b) Value: on WFC dev, add the label-printable fields (full EU sweetness term, ABV) that C-menu masks. Pre-register: F1 balanced accuracy of L-title with full-label fields minus L-title under C-menu > 0 (dev shows C-full 0.539 against C-menu 0.465 [R baselines_dev.v2.json]). That gap is what a label read could recover, and the test confirms it on the frozen test split. (c) E-label sugar: for EU 2024+ wines that also carry an independent sugar g/l (monopoly, held), pre-register |e-label sugar x10 minus monopoly g/l| <= 2 g/L for >= 80% of wines.",
+     "leakage_and_circularity_risks": "(1) A VLM that 'reads' a label may hallucinate from memory. Score on photos of obscure or new labels, and record OCR text separately from inferred fields. (2) Joining by normalised title risks wrong-cuvee matches: the loose producer join found ~158 candidates, mostly different cuvees [R LAB-PROGRAM.md:537-540], and the EAN join is unverified [R LAB-PROGRAM.md:397]. (3) Printed sweetness terms are legal thresholds on sugar, so L-title predicting EU bands derived from sugar is partly definitional [R LAB-PROGRAM.md:452]. (4) Nutrition values may be calculated from typical values, not measured [W https://www.winesign.io/en/eu_regulation_2021_2117.html]. (5) ODbL share-alike and CC BY-SA images bind anything built from them.",
+     "founder_keystrokes_needed": "A per-file yes for any LWIN or OFF dump (ruling 24). A ruling on whether ODbL share-alike is acceptable for product data. Staff photographing bottles for the identity holdout. Possibly an LWIN download form [U].",
+     "verdict": "promising",
+     "why": "Identification is a solved problem at about 95% (independent, research-grade), and the LWIN licence is clean CC BY 4.0. But the route predicts no taste on its own; it is the join key that lets measured sources (stated sugar, e-label nutrition) attach to a house's bottles."
+    }
+   ],
+   "new_routes_spotted": [
+    "EU e-label nutrition: wines under Reg. (EU) 2021/2117 must declare energy per 100 ml on the label and sugars/carbohydrates per 100 ml on the label or a QR e-label page. Since e-label pages may not track visitors [W https://www.winesign.io/en/eu_regulation_2021_2117.html], this gives a stated, sometimes calculated, sugar figure for 2024+ EU wines. Sources conflict on the start date: 8 Dec 2023 [W scantrust search snippet] against the 2024 harvest [W winesign]. The founder should rule whether 'calculated' counts as measured.",
+    "Energy + ABV inversion: kcal per 100 ml minus about 7 kcal/g ethanol leaves sugar and other carbohydrate. If a label prints only energy and ABV, residual sugar is roughly recoverable (1 kcal/100 ml is about 2.5 g/L sugar) [U, arithmetic from remembered energy factors]. Test it against stated sugar.",
+    "Legal quality-tier terms as measured thresholds: German/Austrian Pradikat levels (Kabinett, Spatlese, Auslese) carry legal minimum must weights, and German AP-Nummer lots pass an official analysis [U, remembered]. This extends L-title beyond the sweetness terms already in Annex III.",
+    "LWIN as the lab's canonical identity key (CC BY 4.0) [W https://liv-ex.com/lwin-creative-commons-licence/]. It would replace normalised-title joins and shrink R3 risk (2).",
+    "TTB COLA label images as a US identity and ABV corpus (US government, reuse terms unstated) [W https://www.ttb.gov/public-information/news/using-cola-registry-search-certificates]. It also covers beer and spirits, which ruling 29 adds.",
+    "tabmemcheck-style memorisation audit as a standing guard on every LLM route [W https://arxiv.org/abs/2404.06209].",
+    "Post-cutoff holdout as a general rule: any route touching an LLM is scored only on wines released after the model's training cutoff.",
+    "Leakage lesson for the weather and vintage route: a Pinot Noir study reports weather-to-sensory R = 0.98 on 9 vintages, but its split was random rather than held out by vintage [W https://pmc.ncbi.nlm.nih.gov/articles/PMC7374325/]. The lab's weather route must hold out by vintage."
+   ],
+   "not_checked": "These were not read or verified. SommBench per-field accuracies (Tables 11-12) came through a fetch summary and were not checked against the table itself. OenoBench: the PDF would not decode, so only the abstract was read. The PeerJ article and the figshare licence for the 548k label set returned 403. The Spanish minority-varieties sensory paper returned 403, so the claim that grape variety is the strongest factor is search-snippet only. The Open Food Facts wine category count was not measured (503). The fields in LWIN's download, and whether it needs registration, were not checked. TTB COLA reuse terms and its wine fields were not checked; the COLA Cloud 2.9M figure is a snippet. Systembolaget API terms and its EAN field are snippet only, and the lab already holds them. Not resolved: whether the WineSensed-derived retrieval benchmark's CC BY 4.0 is valid given WineSensed's NC-ND terms; the e-label start date (2023 vs 2024 harvest); Pradikat and AP-Nummer details (remembered, not read); kcal factors (remembered). SommBench's public date is inferred from the arXiv id. The lab's dev baseline figures are optimistic because the best variant was chosen on the same folds. No test split was opened, and nothing was downloaded or written."
+  },
+  "attack": {
+   "attacks": [
+    {
+     "route_id": "R1",
+     "claim_attacked": "Verdict 'strong': grape and region rules give honest, modest skill (about 0.43-0.59 balanced accuracy)",
+     "objection": "The skill the finder quotes comes from C-full inputs. Under C-menu, the inputs a restaurant actually has when it decides, grape adds nothing measurable on F3 or F4, and on F1 its gain over the type-only floor is inside the noise. The F1 gain also partly comes from the definition, and it rests on 7 title hits among 9 sweet+ rows.",
+     "holds": true,
+     "evidence": "Under C-menu and C-title, the best F3 rung is L0t argmax at 0.344 [0.318,0.375]. The grape rung is not selected at all [R research/flavor-lab/results/m0/baselines_dev.v2.json fields.f3.C-menu.best]. F4 under C-menu: L1 0.594 [0.531,0.644] against L0t 0.588 [0.524,0.639] [R same, f4]. F1 under C-menu: L-title 0.465 [0.337,0.565] against L0t-balanced 0.415 [0.302,0.52], so the CIs overlap almost entirely [R same, f1]. F1 dev has n=176, with classes dry 153, medium dry 14, sweet+ 9, and n_title_hits=7 [R same]. F2 under C-title falls back to L0 at 0.5 [R same]. The F1 label wfc_eu_term_still_v2 is computed from stated sugar through EU term thresholds [R research/flavor-lab/docs/evidence/design/F1-LABEL-DECISION.md:19,61]. So when L-title reads EU sweetness terms, it is reading the label's own definition [R LAB-PROGRAM.md:452 as cited by finder; mapping-author leakage declared at LAB-PROGRAM.md:157,682]. The 0.888 constant-dry figure is confirmed [R LAB-PROGRAM.md:193], and so is 0 Turkish wines [R LAB-PROGRAM.md:248]. On the Nordic clock source: the URL is a third-party GitHub scrape (AlexGustafsson). A mirror's licence cannot grant Systembolaget's terms, and the clocks are retailer panel judgments. Ruling 29 asks for measured data over opinion, so the clocks are not measured data either [R DATA_SOURCES.md:25; U for repo licence, not read].",
+     "revised_verdict": "promising"
+    },
+    {
+     "route_id": "R2",
+     "claim_attacked": "Falsifiable test: scoring P8 on post-cutoff wines (2025-2026 vintages with EU e-label sugar) removes contamination",
+     "objection": "Cutting off by vintage does not cut off by wine. A 2025 vintage of a known cuvee shares its producer, name and house style with earlier vintages the model has seen, and sweetness, dosage and body vary little from vintage to vintage within a cuvee. The post-cutoff set therefore still tests memory of the cuvee. The holdout must be cuvees with no pre-cutoff web presence. A second problem: e-labels give sugar only, so they can test F1 and F2 but give no answer key for acidity or body bands (F3/F4). A third: e-label values may be calculated from average values rather than analysed, so a typical value for a cuvee could match a memorised one without either being measured. The headline SommBench per-field numbers (body 0.26, acidity 0.18) are still unverified fetch summaries, and they use a different metric. The 'knowledge' self-tag is the model grading itself, and the lab's own code notes that no gold set backs it.",
+     "holds": true,
+     "evidence": "KNOWLEDGE_CONF = {known 0.5, inferred 0.3, unknown 0.0}, with the code comment 'because no gold set backs either' [R research/flavor-lab/flavorlab/adapters/wine_library.py:54-55]. HF confirms that SommBench is CC BY-NC 4.0, published Mar 12 (arXiv 2603), with Alko URLs as its source [W https://huggingface.co/datasets/sommify/sommbench]. That release is before a June 2026 cutoff [U]. The e-label must carry carbohydrates and sugars per 100 ml, and values may be 'calculated based on known or actual average values' [W https://www.winesign.io/en/eu_regulation_2021_2117.html]. The lab already guards against using LLM output as labels and has a memorisation probe [R LAB-PROGRAM.md:599]. That the vintage effect on sweetness is small within a cuvee is [U].",
+     "revised_verdict": "weak"
+    },
+    {
+     "route_id": "R3",
+     "claim_attacked": "Identification is a solved problem at about 95% (independent, research-grade); LWIN is a clean join key that lets measured data attach to a house's bottles",
+     "objection": "(1) The 94.7% is closed-set retrieval over 1,000 classes, each with an enrolment photo. A house's bottles are not enrolled, and LWIN's 200k records have no photos, so open-world identification of an arbitrary bottle to an LWIN is untested. (2) The comparison is not like for like: DINO is ViT-S/16 and SigLIP 2 is B. (3) The benchmark's 'CC BY 4.0' is the arXiv paper licence, which is the same mistake the finder flagged for SommBench. The data comes from WineSensed, which the lab holds under NC-ND and Vivino terms, and the founder asked not to touch Vivino. (4) LWIN holds no taste or sugar fields, so whatever the join gains depends on measured sources that are held (Nordic monopolies) or narrow (EU e-labels only from the 2024 harvest, and possibly calculated). (5) Coverage: the target house is a Turkish meyhane. Turkish domestic wines fall outside EU Reg. 2021/2117 unless sold in the EU. Neither LWIN's coverage of Turkish wines nor that of any sugar source was checked. Aged wines on a list predate e-labels entirely. (6) Test (b) recovers the C-full against C-menu gap on F1: 0.539 [0.375,0.678] against 0.465 [0.337,0.565]. That gap is driven by 7 title hits, and its CIs overlap heavily, so a frozen test of similar size is unlikely to show skill > 0.",
+     "holds": true,
+     "evidence": "Title 'When Does Geometric View Synthesis Help Wine Label Retrieval? A Public One-Shot Benchmark...', 'derived' from WineSensed, 1,000 classes, one enrolment photo per class. DINO ViT-S/16 scores 34.1%, SigLIP 2-B scores 94.7%, and the only licence shown is the paper's CC BY 4.0 [W https://arxiv.org/abs/2609.33359]. WineSensed is held under CC BY-NC-ND and Vivino ToS [R research/flavor-lab/docs/DATA_SOURCES.md:26]. The LWIN licence is CC BY 4.0 with commercial use allowed, but the page names no fields and says nothing about taste or sugar [W https://liv-ex.com/lwin-creative-commons-licence/]. E-labels start with the 2024 harvest (8 Dec 2023 for sparkling) and may use calculated values [W https://www.winesign.io/en/eu_regulation_2021_2117.html]. The F1 C-full and C-menu figures and n_title_hits=7 come from [R results/m0/baselines_dev.v2.json]. That Turkey is outside the EU regulation is [U].",
+     "revised_verdict": "weak"
+    },
+    {
+     "route_id": "NEW-elabel-sugar",
+     "claim_attacked": "EU e-label nutrition gives a stated sugar figure usable as measured ground truth for 2024+ EU wines",
+     "objection": "Values may be calculated from average values rather than analysed, so the figure may be a typical value for the cuvee, which makes it opinion-adjacent. If EU nutrition rounding guidance applies, sugars below 0.5 g/100 ml may be declared as '<0.5 g' or '0 g'. That bucket (<5 g/L) contains the 4 g/L dry/medium-dry boundary, so the source cannot separate the very class split that matters most for still wines. Coverage leaves out pre-2024 vintages and non-EU (Turkish) wines. The proposed check in (c) needs monopoly sugar, which is held.",
+     "holds": true,
+     "evidence": "Calculated values are permitted, and the regulation starts at the 2024 harvest [W https://www.winesign.io/en/eu_regulation_2021_2117.html]. The page gives no rounding rule. The '<0.5 g' rounding is remembered from EU guidance on Reg. 1169/2011 [U]. Monopoly clocks and sugar are held under ruling 12 [R DATA_SOURCES.md:25].",
+     "revised_verdict": "weak"
+    },
+    {
+     "route_id": "NEW-energy-ABV-inversion",
+     "claim_attacked": "Residual sugar is roughly recoverable from kcal/100 ml minus ethanol energy",
+     "objection": "The arithmetic does not survive the error budget. Legal ABV tolerance of about +/-0.5% vol equals about 3.9 g/L ethanol, or about 2.8 kcal/100 ml, or about 7 g/L of sugar-equivalent error. Whole-kcal rounding adds about 2.5 g/L, and glycerol and organic acids also carry energy. The total error is larger than the 4 g/L and 12 g/L boundaries. There is also a circularity problem: if a producer calculated energy from ABV and an assumed typical sugar, inverting it just returns the assumption.",
+     "holds": true,
+     "evidence": "Arithmetic: 0.5% vol x 10 ml/L x 0.789 g/ml = 3.95 g/L ethanol, x 7 kcal/g = 27.6 kcal/L = 2.76 kcal/100 ml, / 4 kcal/g = 6.9 g/L [U, the energy factors and ABV tolerance are remembered]. Calculated energy values are allowed [W https://www.winesign.io/en/eu_regulation_2021_2117.html].",
+     "revised_verdict": "blocked"
+    },
+    {
+     "route_id": "NEW-pradikat-terms",
+     "claim_attacked": "Kabinett, Spatlese and Auslese act as measured thresholds that extend L-title",
+     "objection": "Pradikat minimum must weights measure ripeness at harvest, not residual sugar. A Spatlese can be fermented trocken, so the term does not fix sweetness bands. It would predict ripeness or body loosely at best, and the label would need a separate trocken/halbtrocken term to say anything about sweetness, which L-title already reads.",
+     "holds": true,
+     "evidence": "[U, remembered German wine law; not read]. L-title already uses printed sweetness terms [R research/flavor-lab/flavorlab/baselines.py:1-23 as cited].",
+     "revised_verdict": "weak"
+    }
+   ],
+   "not_checked": "These were not read or verified:\n- **SommBench per-field accuracies:** Tables 11-12 were not opened, so the numbers remain the finder's fetch summary.\n- **OenoBench and tabmemcheck:** neither was opened.\n- **LWIN:** its download fields, its coverage of Turkish wines, and whether registration is needed.\n- **Systembolaget data:** the licence of the GitHub scrape repo, and Systembolaget's own API terms.\n- **TTB COLA:** its reuse terms.\n- **Open Food Facts:** its wine count.\n- **FastCork:** its benchmark page.\n- **Ruixun 548k label set:** its licence.\n- **EU nutrition rounding:** the '<0.5 g' rule.\n- **Energy inversion:** the ABV tolerance and kcal factors behind the arithmetic.\n- **Pradikat law:** remembered, not read.\n- **Turkey and Reg. 2021/2117:** that Turkey falls outside it.\n- **Vintage effect within a cuvee:** the claim that sweetness and body vary little between vintages of the same cuvee.\n\nMethod limits:\n- LAB-PROGRAM.md:452 was quoted through grep. P-ground-truth-first.md was listed but not grepped.\n- No test split was opened, nothing was downloaded, and no file was written. All dev figures are optimistic because the best variant was selected on the same folds."
+  }
+ },
+ {
+  "group": "land",
+  "found": {
+   "routes": [
+    {
+     "id": "R4a",
+     "name": "Appellation geometry (the polygon a wine's region names)",
+     "sources": [
+      {
+       "name": "EU wine PDO geospatial inventory (Candiago et al. 2022, Scientific Data)",
+       "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC9276794/",
+       "coverage": "1,177 wine PDOs in 21 European countries, cut-off 2021-11-04; boundaries plus authorised cultivars, maximum yields, irrigation rules [W https://pmc.ncbi.nlm.nih.gov/articles/PMC9276794/]",
+       "licence": "The article is CC BY 4.0 [W PMC9276794]. The figshare collection page returned 403, so I could not read the data files' own licence [U]",
+       "access_cost": "free, no sign-up; one geopackage plus a CSV on figshare (sizes not read) [U]",
+       "objective_or_panel": "regulatory text georeferenced to municipal polygons (EuroRegionalMap) [W PMC9276794]. Not a taste measurement"
+      },
+      {
+       "name": "UC Davis AVA Project",
+       "url": "https://github.com/UCDavisLibrary/ava",
+       "coverage": "US American Viticultural Areas as GeoJSON, per AVA and per state [W github.com/UCDavisLibrary/ava]",
+       "licence": "CC0-1.0 [W github.com/UCDavisLibrary/ava]",
+       "access_cost": "free, public GitHub",
+       "objective_or_panel": "legal boundaries digitised from federal AVA rules. Not a taste measurement"
+      }
+     ],
+     "evidence_it_works": "No paper I read uses the polygon itself to predict taste. It is plumbing: the place where weather, soil and elevation are read. Wood et al. 2023 extracted ERA5-Land per Bordeaux AOC for exactly this purpose [W https://pmc.ncbi.nlm.nih.gov/articles/PMC10638477/].",
+     "baseline_to_beat": "None of its own. It feeds R4b-R4d, and those must beat route 1 (grape × region lookup; the lab expects ρ 0.4-0.6 for body and tannin [R research/flavor-lab/docs/evidence/design/P-ground-truth-first.md:415]).",
+     "falsifiable_test": "Join test, not a taste test. Before any terroir run, pre-register a match rate: at least 90% of a held-out 200-row sample of menu-line regions resolves to exactly one PDO or AVA polygon, checked against a hand key. Below 90%, R4b-R4d run only on the rows that resolve, and the report says how many that is.",
+     "leakage_and_circularity_risks": "EU boundaries are municipal-scale, so a PDO polygon includes non-vineyard land [W PMC9276794]. Averaging weather or soil over the whole polygon dilutes the vineyard signal. Many menu wines name a broad region (e.g. 'Bordeaux') rather than a cru, so the polygon is too large to say anything about one site.",
+     "founder_keystrokes_needed": "None for access. Ruling 24's per-file yes is still needed before each file is downloaded.",
+     "verdict": "strong",
+     "why": "Strong as infrastructure: open, documented and the right shape. It predicts nothing alone, and the verdict covers only its use as the join key for R4b-R4d."
+    },
+    {
+     "id": "R4b",
+     "name": "Soil (ISRIC SoilGrids 250 m)",
+     "sources": [
+      {
+       "name": "SoilGrids 2.0 (Poggio et al. 2021)",
+       "url": "https://soil.copernicus.org/articles/7/217/2021/",
+       "coverage": "global, 250 m cells, six depths from 0-5 cm to 100-200 cm; pH, clay, sand, SOC, coarse fragments and more [W soil.copernicus.org/articles/7/217/2021/]",
+       "licence": "CC BY 4.0 [W soil.copernicus.org/articles/7/217/2021/; W https://isric.org/explore/soilgrids]",
+       "access_cost": "free; the ISRIC page says the REST API is currently unavailable and points to other access routes [W isric.org/explore/soilgrids]",
+       "objective_or_panel": "machine-learning predictions from soil profiles, not measurements at the vineyard. Spatial cross-validation MEC: pH 0.58, clay 0.54, sand 0.60, SOC 0.60, coarse fragments 0.31 [W soil.copernicus.org/articles/7/217/2021/]"
+      }
+     ],
+     "evidence_it_works": "Within one site, soil matters. Saint-Émilion, three plots less than 1 km apart, 1996-2003: soil type explained 35% of variance in berry sugar, 39% in vine water status, 14% in anthocyanins, but only 4-5% in tartaric and malic acid [W https://ives-openscience.eu/wp-content/uploads/2023/03/Hierarchy_Role_Climate_vanLeeuwen.pdf pp.436]. Its peer-reviewed version (van Leeuwen et al. 2004, AJEV 55:207) says climate and soil effects exceeded cultivar [W https://www.ajevonline.org/content/55/3/207]. A three-vintage Mendoza Malbec study reports tasters separated shallow-soil from deep-soil wines in one vineyard (search snippet only; the page failed TLS) [U oeno-one.eu/article/view/9460]. All of these contrast soils inside one vineyard at metre scale. None tests a 250 m modelled grid against taste.",
+     "baseline_to_beat": "Route 1 grape × region lookup, and then R4d (vintage weather). Soil must add something on top of both.",
+     "falsifiable_test": "Hold out by producer (GroupKFold, all vintages of a producer in one fold). On any answer key that carries appellation, add polygon-mean SoilGrids clay, coarse fragments and pH (0-60 cm) to the grape × region baseline. Pre-registered pass: Spearman ρ gain of at least 0.05 on acidity or body, with a bootstrap 95% CI excluding 0. Expected: fail. It is worth running only as a cheap kill.",
+     "leakage_and_circularity_risks": "Region already encodes soil, because appellations are drawn around soils, so any gain may be region re-encoded. A 250 m model averaged over a municipal polygon cannot see the plot-scale contrasts the literature measures (the three Saint-Émilion plots sit within about 1 km [W ives pdf p.434]). The coarse-fragments MEC of 0.31 is the weakest property, and it is the one viticulture cares about most (drainage). Producer site is unknown for a menu wine.",
+     "founder_keystrokes_needed": "None for access (CC BY, no account). Per-file yes on download (ruling 24).",
+     "verdict": "weak",
+     "why": "The published soil effects are plot-scale contrasts inside one vineyard. The usable input is a modelled 250 m grid averaged over an appellation, which is mostly region again. There is no evidence this reaches taste once region is known."
+    },
+    {
+     "id": "R4c",
+     "name": "Elevation (Copernicus DEM GLO-30)",
+     "sources": [
+      {
+       "name": "Copernicus DEM GLO-30",
+       "url": "https://docs.sentinel-hub.com/api/latest/static/files/data/dem/resources/license/License-COPDEM-30.pdf",
+       "coverage": "global 30 m DEM; the licence search summary says Armenia and Azerbaijan are excluded from the free tier (not confirmed in the text I read) [U]",
+       "licence": "Grants reproduction, distribution, communication to the public, and adaptation/combination, worldwide and without time limit, 'free of charge' (Art. 3-5); an attribution notice is required [W License-COPDEM-30.pdf]",
+       "access_cost": "free; also mirrored on the AWS open data registry [U registry.opendata.aws/copernicus-dem]",
+       "objective_or_panel": "instrument-measured (radar interferometry DEM). Not a taste measurement"
+      }
+     ],
+     "evidence_it_works": "I found no paper where elevation predicts panel taste once grape and region are known. Elevation acts through temperature, and ERA5 measures temperature directly. Rotundone (pepper) work ties the compound to bunch-zone temperature, not elevation as such [W https://pmc.ncbi.nlm.nih.gov/articles/PMC4503395/].",
+     "baseline_to_beat": "R4d (vintage weather). Elevation must add something after temperature is in the model; otherwise it is redundant.",
+     "falsifiable_test": "Same producer-grouped holdout as R4b. Add polygon-median elevation and its interquartile range after the R4d ERA5 features. Pre-register: ρ gain of at least 0.03 on acidity, CI excluding 0. Expected: fail, because ERA5 temperature absorbs it.",
+     "leakage_and_circularity_risks": "Appellation polygons span wide elevation ranges, so a polygon median does not locate the vineyard. Elevation is collinear with temperature and with region. The DEM measures the surface (canopy and buildings), not bare ground [U].",
+     "founder_keystrokes_needed": "None for access. Per-file yes on download (ruling 24).",
+     "verdict": "weak",
+     "why": "Its only plausible path to taste is temperature, which R4d measures directly. At appellation scale it cannot place the vineyard."
+    },
+    {
+     "id": "R4d",
+     "name": "Vintage weather (ERA5 via CDS, GHCN stations, growing degree days, harvest rain)",
+     "sources": [
+      {
+       "name": "ERA5 hourly single-level time series (CDS)",
+       "url": "https://cds.climate.copernicus.eu",
+       "coverage": "1940 to present; the lab's chosen product is reanalysis-era5-single-levels-timeseries, with the full entry as fallback [R .planning/decisions/0263-the-flavor-lab-lives-in-the-repo-labels-every-dataset-and-never-calls-a-guess-real.md:156-161]",
+       "licence": "Copernicus data CC BY 4.0 since 2025-07-02, as recorded by the lab [R 0263…md:134]. I did not re-read the CDS terms in this pass [U]",
+       "access_cost": "CDS account and terms acceptance (the founder chose this in ruling 26) [R 0263…md:133,156]",
+       "objective_or_panel": "reanalysis: a model constrained by instrument observations. ERA5 grid about 0.25°; ERA5-Land 0.1° [W PMC10638477 for 0.1°]"
+      },
+      {
+       "name": "GHCN-Daily (NOAA NCEI)",
+       "url": "https://www.ncei.noaa.gov/access/metadata/landing-page/bin/iso?id=gov.noaa.ncdc%3AC00861",
+       "coverage": "global land stations; already in hand per the lab [R 0263…md:132]",
+       "licence": "The NCEI page carries a no-warranty disclaimer and says stations were 'not managed to meet the desired standards for climate monitoring' and the data are not homogenised. It states no non-US restriction [W ncei landing page]. A search snippet claims non-US data may not be re-exported commercially [U]; the founder should treat that as open until read",
+       "access_cost": "free",
+       "objective_or_panel": "instrument-measured station observations"
+      }
+     ],
+     "evidence_it_works": "What vintage weather moves, by evidence:\n(1) Must acidity, within one site. Saint-Émilion 1996-2003: vintage explained 66% of variance in total acidity, 62% in pH, 60% in malic acid and 52% in anthocyanins, but only 13% in sugar (cultivar 37%, soil 35%). The authors put the vintage effect mainly down to summer water balance, more than temperature [W ives pdf pp.436-437].\n(2) One aroma compound with a sensory threshold. Rotundone (pepper), one Shiraz block, 15 vintages, measured by GC-MS: veraison-to-harvest degree-hours above 25 °C gave R² 0.61, Tmin R² 0.58; the detection threshold is 18 ng/L [W https://pmc.ncbi.nlm.nih.gov/articles/PMC4503395/].\n(3) Commercial wines across regions. Australian Pinot noir, n = 102 from 10 regions, two vintages: vintage had a greater effect on aroma compounds than region [W https://ives-openscience.eu/wp-content/uploads/2023/03/Kerslake-et-al_ITC2020_Invited.pdf]. Australian Shiraz (Wine Australia CSU1602): climate indices 'played a large role in separating the wines', but the authors cannot separate climate from pick ripeness and winemaking [W https://www.wineaustralia.com/getmedia/1866adfe-b7c1-4563-ba10-67046d8a1872/CSU-1602-Final-Report.pdf].\n(4) Against: sugar at scale. California crush Brix 1980-2008 by district × variety: 1 °F of growing-season heat index adds only about 0.03-0.04 °Brix in the same year. Warming did not substantially explain the rise; varietal mix, location and unexplained trends (human picking choices) did [W https://vinecon.ucdavis.edu/sites/g/files/dgvnsk15031/files/inline-files/cwe1001.pdf pp.150-156].\n(5) Overfit warning. Nine Macedon Pinot vintages, weather to 19-descriptor panel (12 panellists): R = 0.98, but on a random 70/15/15 split with n = 9 vintages, and the authors call it site- and variety-specific [W https://pmc.ncbi.nlm.nih.gov/articles/PMC7374325/].\nI found no study giving the incremental variance of vintage weather over grape + region on panel-scored body or tannin across many producers.",
+     "baseline_to_beat": "Two baselines. (a) Route 1 grape × region lookup. (b) For vintage effects, the stronger one: the mean of the same identity (producer + wine) across its other vintages, plus a linear year trend. The trend absorbs climate change and style drift, which Alston et al. show dominate Brix.",
+     "falsifiable_test": "T4d-1, measured and public: USDA NASS Grape Crush Report Brix by district × variety × year. Features: ERA5 GDD Apr-Oct, rain in the 30 days before typical harvest, veraison-to-harvest Tmax. Holdout is time-forward: train up to 2018, test 2019-2024, and also leave-one-district-out. Baseline: district × variety mean + linear trend. Pre-registered pass: RMSE reduction of at least 10% with a bootstrap 95% CI excluding 0. Given Alston, a fail is a live outcome.\nT4d-2: ISVV reference-plot harvest TA, malic acid and pH by variety and vintage, about 2010-2024. Leave-one-vintage-out; baseline: variety mean. Pass: Spearman ρ of at least 0.6 between predicted and measured malic acid.\nT4d-3, panel taste: blocked. No vintage-keyed panel answer key is in hand. WFC has no vintage [R research/flavor-lab/docs/evidence/design/ALKO-MEASUREMENT.md:39-43], and the lab already records that per-vintage sensory truth is 'Not possible' [R research/flavor-lab/docs/evidence/design/P-ground-truth-first.md:201].",
+     "leakage_and_circularity_risks": "Year trend confounding: climate warming and style change (later picking) move together, so weather can take credit for human choices [W cwe1001.pdf]. Grid mismatch: a 0.25° cell, or a polygon average, is not the bunch zone; rotundone varies even within a bunch [U search snippet]. GHCN is not homogenised [W ncei]. Calendar windows versus phenology: a fixed Sept-Oct window misaligns early and late varieties. Small n: per-site series have 8-15 vintages, so any random split leaks vintage (the Macedon R = 0.98). Bars must be set before outcomes; P0-1 was re-registered for exactly this reason [R 0263…md:155]. The model's-memory route already knows vintage reputations, so an LLM baseline leaks vintage quality.",
+     "founder_keystrokes_needed": "CDS sign-up and terms acceptance (already chosen in ruling 26, still the founder's keystrokes). Per-file yes for each crush-report or ISVV PDF (ruling 24). A reuse-permission email to ISVV if its tables are to be stored (no licence statement found in the 2023 report) [W bordeauxraisins.fr ISVV_Vintage_report.pdf, no © line found by grep].",
+     "verdict": "promising",
+     "why": "There is real evidence that vintage weather drives measured acidity, pH, anthocyanins and some aroma compounds within a site, and vintage beat region on aroma compounds in commercial Pinot. Across producers, though, human picking choices swamp the weather signal on sugar. For the panel taste the lab actually predicts (body, tannin), there is no vintage-keyed answer key, so that half is blocked. Promising for measured chemistry only."
+    },
+    {
+     "id": "R5",
+     "name": "Vintage reports and vintage charts from regional bodies",
+     "sources": [
+      {
+       "name": "ISVV (Bordeaux University) annual vintage report",
+       "url": "https://www.bordeauxraisins.fr/images/millesimes/2023/ISVV_Vintage_report.pdf",
+       "coverage": "Bordeaux, one report per vintage (2017-2024 found [W search listing]); the 2023 report tabulates rainfall and temperature by month, and berry sugar g/L, TA g/L H2SO4, malic acid g/L, pH and anthocyanins mg/L for Merlot and Cabernet Sauvignon reference plots, compared with prior vintages [W ISVV 2023 report, text lines with Tables I-IV]",
+       "licence": "No licence or © statement found in the 2023 text [W]; treat as all rights reserved until asked [U]",
+       "access_cost": "free PDF",
+       "objective_or_panel": "Mixed. The weather and reference-plot berry chemistry are instrument-measured; the prose quality verdict is expert judgment"
+      },
+      {
+       "name": "Wine Australia National Vintage Report",
+       "url": "https://www.wineaustralia.com/market-insights/national-vintage-report",
+       "coverage": "crush tonnes and price by region and variety from a levy-payer survey [W search summary only; page not fetched]",
+       "licence": "not read [U]",
+       "access_cost": "free",
+       "objective_or_panel": "survey of volume and price; no chemistry found [U]"
+      },
+      {
+       "name": "Vintage charts (critics' and trade vintage scores)",
+       "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC10638477/",
+       "coverage": "Bordeaux regional scores 1950-2020 compiled from several sources and online charts [W PMC10638477]",
+       "licence": "mostly proprietary (the lab already notes 'Vintage charts are proprietary' [R research/flavor-lab/docs/evidence/design/P-simulation-first.md:119])",
+       "access_cost": "varies",
+       "objective_or_panel": "panel/critic quality judgments, not taste dimensions"
+      }
+     ],
+     "evidence_it_works": "Vintage charts track weather, but as quality, not style. Wood et al. 2023: ERA5-Land monthly weather explained R² 0.61 of regional Bordeaux vintage scores, 0.35 at AOC level and 0.29 in a continuous-time model. The authors note they cannot separate winemaking improvement from climate [W https://pmc.ncbi.nlm.nih.gov/articles/PMC10638477/]. Vivino ratings correlate r 0.40 with critics, against r 0.55-0.63 critic to critic, and both respond to the same weather [W https://www.cambridge.org/core/journals/journal-of-wine-economics/article/crowdsourcing-the-assessment-of-wine-quality-vivino-ratings-professional-critics-and-the-weather/FE61BAFB8D167CD960BB260777189231]. No paper I read links a chart score to body, tannin or acidity.",
+     "baseline_to_beat": "For quality: R4d weather alone (chart scores are partly a restatement of the weather). For taste: route 1. The ISVV measured tables serve as an answer key for R4d, not as a predictor.",
+     "falsifiable_test": "Use ISVV as an answer key (T4d-2 above), not as a predictor. For the chart itself, pre-register: chart score adds at least 0.05 ρ over R4d weather features in predicting ISVV measured malic acid and anthocyanins, leave-one-vintage-out. Expected: fail, because the chart is a lossy summary of the same weather.",
+     "leakage_and_circularity_risks": "Charts are written by critics who know the weather and each other's verdicts (critic agreement on vintages is high), so chart against critic points is circular. Charts score quality and price relevance, not style dimensions. Licence: proprietary charts cannot be stored. ISVV reference plots are a few Bordeaux plots, not the wines on a menu.",
+     "founder_keystrokes_needed": "Permission email to ISVV before storing its tables; per-file yes for each report PDF (ruling 24). None for reading.",
+     "verdict": "weak",
+     "why": "The charts are critic quality judgments, partly circular with the weather and the critics, and proprietary. The useful part is the ISVV measured berry chemistry, which belongs to R4d as a small answer key for Bordeaux only."
+    }
+   ],
+   "new_routes_spotted": [
+    "USDA NASS California Grape Crush Report Brix by district × variety × year: a public, instrument-measured vintage answer key for R4d (tested by Alston et al. 2011 for 1980-2008). A Zenodo CC BY 4.0 compilation exists but has state-level Brix only [W https://zenodo.org/records/22863897]. NASS terms not read [U].",
+    "AWRI/Affinity Labs analytical database: 85,448 Australian wines across 1984-2021 vintages with alcohol, glucose+fructose, TA and pH [W https://www.awri.com.au/files/attachment/s2329-australian-trends-titratable-acidity-ph/]. Proprietary; ask AWRI for aggregated vintage × state × variety tables. It would be the largest measured vintage-keyed chemistry key found.",
+    "LCBO lab-tested alcohol: 129,123 samples, used by Alston et al. [W cwe1001.pdf]. Measured; access would need an LCBO data request.",
+    "Compound-specific weather rules: rotundone/pepper in Shiraz versus degree-hours above 25 °C (R² 0.61) [W PMC4503395], and methoxypyrazine/green character versus cool, shaded seasons [U]. Narrow, mechanistic and threshold-bound, so possibly more predictive than whole-profile terroir.",
+    "Phenology-aligned weather windows: compute GDD to veraison per variety and read weather veraison-to-harvest instead of in calendar months. van Leeuwen found vintage explained 88% of veraison-date variance [W ives pdf p.435].",
+    "Join R4d with route 6 (tech sheets): a sheet's stated pick date and harvest Brix separate human ripeness choices from weather, the confound Alston et al. identify.",
+    "Historical grape-harvest-date series as a ripeness proxy per region and year [U]."
+   ],
+   "not_checked": "How much land and vintage explain once grape and region are known: I found no published study that measures the extra variance of land or vintage over grape + region on panel-scored taste across many commercial producers. Every number reported here is either from one site (Saint-Émilion, Mount Langi Ghiran, Macedon), from measured grape composition or chemistry rather than taste, or from quality scores.\n\nSources I could not read, and what is tagged as a result:\n- van Leeuwen et al. 2004 AJEV full text: paywalled. I read the companion Saint-Émilion proceedings paper with the same design instead.\n- Fischer et al. 1999 Riesling (origin vs vintage vs estate): ScienceDirect returned 403.\n- Pearson et al. 2020 Shiraz and the iScience/ScienceDirect versions: 403. I read the PMC copy of Wood 2023 instead.\n- OENO One pages (Malbec soil depth, Burgundy climate vs vintage rankings): TLS certificate errors. Tagged [U] from search snippets.\n- The EU PDO data files' licence on figshare: 403. Only the article's CC BY 4.0 was read.\n\nTerms not read:\n- USDA NASS Crush Report terms.\n- Wine Australia vintage report page and terms.\n- Current CDS terms (I relied on the lab's ADR 0263:134 record).\n- The GHCN non-US re-export clause, which appeared only in a search snippet.\n\nNot done:\n- ERA5 versus station bias at vineyard scale.\n- Jones & Davis 2000.\n- Ashenfelter's Bordeaux equation.\n- Remote sensing (Sentinel-2 vigour).\n\nNothing was downloaded. The PDFs quoted were WebFetch's own cached page bodies, which I read in place."
+  },
+  "attack": {
+   "attacks": [
+    {
+     "route_id": "R4a",
+     "claim_attacked": "verdict strong: open, documented, right shape as the join key",
+     "objection": "Three problems. (1) Coverage of the actual house. The live house is a meyhane whose list carries Turkish grapes (Öküzgözü, Boğazkere, Kalecik Karası, Narince, Emir), and the lab already flags them as uncovered [R research/flavor-lab/docs/evidence/design/LAB-PROGRAM.md:248, :413]. Turkey is in neither the EU PDO inventory (21 EU-area countries [W https://pmc.ncbi.nlm.nih.gov/articles/PMC9276794/]) nor the US AVA set. So for the rows that matter most, the join key resolves to nothing, and a 90% match-rate test run on a mixed menu sample would mostly measure how many imports the list carries. (2) Licence of the data files. The article is CC BY 4.0, but the boundaries were cut from EuroRegionalMap (© EuroGeographics 2022) [W PMC9276794]. The figshare file licence was not read, and neither the finder nor I read whether the base map's terms carry over to derived polygons [U]. 'Open' is not established for the geopackage. (3) Precision. Some polygons were drawn by hand from satellite imagery where the text gave no municipalities [W PMC9276794], so polygon quality varies with whoever interpreted it. It is still the right plumbing for EU/US imports. But it cannot be 'strong' while it does not cover the house's own wines and its file licence is unread.",
+     "holds": true,
+     "evidence": "[W https://pmc.ncbi.nlm.nih.gov/articles/PMC9276794/] municipal EuroRegionalMap base © EuroGeographics, manual polygons where docs lack municipalities; [R research/flavor-lab/docs/evidence/design/LAB-PROGRAM.md:248] Turkish grapes flagged uncovered; figshare collection exists at https://springernature.figshare.com/collections/.../5877659/1 (licence not read) [U]",
+     "revised_verdict": "promising"
+    },
+    {
+     "route_id": "R4b",
+     "claim_attacked": "verdict weak; soil might add rho >= 0.05 over grape x region",
+     "objection": "I agree, and it is weaker than stated. The cited soil effects are plot contrasts within about 1 km at one Saint-Émilion site, and on must chemistry, not panel taste [W ives van Leeuwen pdf, as quoted by finder; not re-read by me, U]. They also show soil explains only 4-5% of acid variance, the dimension the lab says identity carries weakly [R research/flavor-lab/docs/evidence/design/P-ground-truth-first.md:415]. Any gain over region is very likely region re-encoded, because appellations are drawn partly on soils. No answer key carries appellation and taste for Turkish wines. The SoilGrids REST API is reported unavailable [W isric, per finder]. The pre-registered kill test is cheap and fine, but it is a kill test, not a route.",
+     "holds": true,
+     "evidence": "[R P-ground-truth-first.md:415] body/tannin baseline rho 0.4-0.6, acidity driven by climate/vintage; finder's [W] van Leeuwen figures not independently re-read [U]",
+     "revised_verdict": "weak"
+    },
+    {
+     "route_id": "R4c",
+     "claim_attacked": "verdict weak; elevation redundant with ERA5 temperature",
+     "objection": "This holds. Polygon-median elevation cannot place the vineyard, and its only path to taste is temperature. One caveat against the finder's own reasoning: a 0.25° ERA5 point cell (about 25 km) smooths out exactly the elevation-driven temperature contrast a 30 m DEM could restore through lapse-rate downscaling. So elevation's real role would be correcting ERA5, not a separate feature. That still needs a known vineyard location, which menu lines lack. The licence (free, attribution) reads fine per the finder; I did not re-read it [U].",
+     "holds": true,
+     "evidence": "[R .planning/decisions/0263-...md] ruling 26: CDS point series at 0.25 deg from the nearest grid point; no paper found that links elevation to panel taste given grape+region (finder, not contradicted)",
+     "revised_verdict": "weak"
+    },
+    {
+     "route_id": "R4d",
+     "claim_attacked": "verdict promising for measured chemistry; T4d-1 NASS Brix test; T4d-3 panel taste blocked",
+     "objection": "(1) The supporting evidence is weaker than cited. The rotundone R² 0.61 (and Tmin 0.58) is in-sample on 15 vintages of one block with no holdout [W https://pmc.ncbi.nlm.nih.gov/articles/PMC4503395/]. The Wood et al. R² 0.61 is for critic quality scores, not any taste dimension, and the authors say climate and winemaker improvement cannot be separated [W https://pmc.ncbi.nlm.nih.gov/articles/PMC10638477/]. (2) T4d-1 tests the wrong target. Crush-report Brix is weighted-average sugar at delivery by district and variety [W NASS search listing; U for the exact field definition]. It is set by picking contracts, which is the confound Alston names. And it maps to alcohol, which the product already reads from the label, so passing it adds nothing a guest sees. (3) The 'blocked' claim on vintage-keyed measured truth is partly wrong. The lab already holds the Alko price-list Wayback copies, which carry lab acidity and sugar per product and vintage, dev-only and eval-only [R research/flavor-lab/docs/DATA_SOURCES.md:32]. That makes a cheaper and more relevant kill test: does ERA5 vintage weather predict measured acidity (Hapot g/l) beyond grape x region, across producers? The finder missed it. Its limit: only two snapshots (2021-12, 2022-10) [R DATA_SOURCES.md:32], so there is little within-identity vintage contrast. (4) Coverage. Menu lines often omit the vintage [U], and the house's Turkish wines have no measured key at all. Across producers there is still no evidence of gain over grape+region on any panel dimension. On the default-refute rule, 'promising' does not survive for the product. It survives only as a research question about acidity.",
+     "holds": true,
+     "evidence": "[W PMC4503395] 15 vintages, one block, in-sample R2 0.61; [W PMC10638477] critic scores only, winemaker/climate inseparable; [R research/flavor-lab/docs/DATA_SOURCES.md:32] Alko per-vintage lab acidity held dev-only; [R research/flavor-lab/docs/evidence/design/P-ground-truth-first.md:201] per-vintage sensory truth 'Not possible'",
+     "revised_verdict": "weak"
+    },
+    {
+     "route_id": "R5",
+     "claim_attacked": "verdict weak: charts are circular, proprietary; ISVV useful as answer key",
+     "objection": "This should be blocked, not weak. Ruling 29 (round 14) makes measured data, not opinion, the basis [R .planning/decisions/0263-...md:220, :278]. Vintage charts are critic opinion. Wood et al. confirm the scores are critic and en-primeur tasting scores, with no taste dimension modelled [W PMC10638477]. The charts are proprietary [R research/flavor-lab/docs/evidence/design/P-simulation-first.md:119, per finder]. As a predictor of style, a chart is a lossy summary of the same weather R4d reads, so it cannot add independent signal. The one useful item, ISVV measured berry chemistry, has no licence found and covers a few Bordeaux reference plots. It belongs to R4d as a permission-gated answer key, not to this route. Wine Australia's report was not even fetched [U].",
+     "holds": true,
+     "evidence": "[R 0263...md:220] ruling 29 locked 2026-10-05; [W PMC10638477] critic/en-primeur scores, quality only; ISVV licence absent per finder [U, not re-read]",
+     "revised_verdict": "blocked"
+    }
+   ],
+   "not_checked": "Not re-read by me:\n- the van Leeuwen / ISVV Saint-Émilion PDF figures;\n- the Kerslake Pinot paper;\n- the Macedon PMC7374325 paper;\n- the ISVV 2023 report's licence;\n- the Copernicus DEM licence text;\n- the SoilGrids page.\nThe finder's tags for these stand unverified by this pass [U].\n\nNot read at all:\n- the figshare file licence and the EuroGeographics derived-data terms. Only the article's CC BY 4.0 and the © EuroGeographics base attribution were read, at PMC9276794.\n- NASS terms. My claim that crush reports are public domain comes from a search summary [U].\n\nOne automatic save happened. WebFetch on cwe1001.pdf (Alston et al.) saved a 473.7 KB binary to /Users/aldemirkonuk/.claude/projects/-Users-aldemirkonuk-Projects-restaurant-ai-automation/fce0db18-3e9b-4036-b58b-67a238d50d85/tool-results/webfetch-1791212188798-43j45z.pdf. I did not request the save, and I did not open the file. So the Alston Brix figures (0.03-0.04 °Brix per °F; varietal mix as the driver) remain the finder's claim, not mine [U]. The founder may want that file deleted, since the hard rule bars file downloads.\n\nAlso not checked:\n- whether the Alko price-list Wayback copies carry region or appellation and vintage columns usable for the R4d acidity test [U];\n- how often menu lines in the house's menu corpus state a vintage [U]."
+  }
+ },
+ {
+  "group": "winery",
+  "found": {
+   "routes": [
+    {
+     "id": "R6",
+     "name": "Winery technical sheets (pH, TA, RS, ABV, oak regime)",
+     "sources": [
+      {
+       "name": "Producer web tech pages/PDFs, e.g. Ridge Vineyards",
+       "url": "https://www.ridgewine.com/wines/2023-lytton-springs/",
+       "licence": "No licence grant seen; page carries only a copyright notice '(c) 2026 Ridge Vineyards' [W https://www.ridgewine.com/wines/2023-lytton-springs/]. Ridge's Policies page not read [U]. Whether bare numbers (pH, TA) are copyrightable is a legal question I did not check [U].",
+       "objective_or_panel": "Producer-reported instrument values (pH 3.66, TA 7.39 g/L, 14.4% ABV, 19% new American oak, full MLF on the 2023 Lytton Springs) [W ridgewine.com 2023 Lytton Springs]. RS is not listed on that sheet [W same]. The values come from the producer's own lab, are not independently checked, and appear next to a winemaker tasting note (opinion).",
+       "coverage": "Ridge publishes per-vintage PDFs for many wines (2019-2023 Geyserville, Monte Bello, Pagani, Three Valleys) [W search results ridgewine.com/wp-content/uploads]. How common this is by price tier, country and Turkey was NOT measured. My recall is that it skews to premium and New World [U]. A Turkish search turned up no Kavaklidere tech sheet [W search 'Kavaklidere teknik ...', 0 hits].",
+       "access_cost": "Free to read; fetching each file needs the founder's per-file yes (ruling 24)"
+      },
+      {
+       "name": "Importer/distributor tech-sheet libraries, e.g. Skurnik",
+       "url": "https://www.skurnik.com/terms-of-use/",
+       "licence": "Personal, non-commercial licence only. The terms forbid 'data mining, robots or similar data gathering', downloading beyond page caching, and derivative works [W https://www.skurnik.com/terms-of-use/]. Scraping is barred.",
+       "objective_or_panel": "Producer-reported. The Domaine Ciringa page links a tech sheet per wine, and its prose carries winemaking facts (12-36 h skin contact, a year on full lees in oak) [W https://www.skurnik.com/producer/domiane-ciringa/]",
+       "coverage": "Per importer portfolio; not counted [U]",
+       "access_cost": "Free to view; reuse needs permission"
+      },
+      {
+       "name": "Mudavym's own suppliers' sheets, asked for directly (new sub-route)",
+       "licence": "Would be whatever the supplier grants in writing; none exists yet [U]",
+       "objective_or_panel": "producer-reported instrument values",
+       "coverage": "Only the stocked wines, which is the distribution the product actually serves [R P-product-first.md:142 already targets 150 stocked/corpus wines via tech sheets]",
+       "access_cost": "Founder/staff emails"
+      }
+     ],
+     "evidence_it_works": "Measured RS, TA and pH do predict a panel's perceived sweetness and dryness. On 76 NY ciders with an 11-judge QDA panel, a PLS on RS+TA+pH+absorbances reached R2 0.857, and on all chemistry 0.909. The rule-based NYCA scale disagreed with the panel on 20 samples [W https://pmc.ncbi.nlm.nih.gov/articles/PMC10252411/, CC BY 4.0]. Both pH and TA drive sourness, and neither alone suffices (Amerine, Roessler & Ough 1965) [W https://www.ajevonline.org/content/16/1/29]. In model wines, sugar drives perceived viscosity and density most, ethanol moderately, glycerol nominally [U search snippet only, researchgate 227954293]. No paper found that tests scraped commercial tech sheets against a panel at catalogue scale [W search, 0 hits].",
+     "baseline_to_beat": "Route 1 grape x type/region lookup: the lab's prior for T-W1 acidity is rho 0.35-0.55 and the lookup is rho 0.4-0.6 [R P-ground-truth-first.md:415]. For dryness on non-red, non-dessert WFC wines, a constant 'dry' scores 0.888 [R LAB-PROGRAM.md:193].",
+     "falsifiable_test": "Pre-register before any sheet is collected. (1) Measurement validity: for WFC test-split wines where a same-vintage producer sheet with RS exists, compare it with Alko's lab sugar. Metric: MAE g/L and the share within +/-1 g/L; kill if under 70% agree [threshold proposed, U]. (2) Taste lift: on Vinmonopolet panel-set wines (not importer-set) with a sheet stating TA and pH, predict the friskhet clock by ridge on TA+pH+ABV against the grape x region lookup. Primary metric: Spearman rho on a producer-grouped holdout opened once. Pass needs Delta rho >= 0.10 with a paired cluster-bootstrap 95% CI excluding 0. Sheets found for fewer than 100 holdout wines = no test (report as blocked).",
+     "leakage_and_circularity_risks": "(a) Alko's still-wine sweetness word IS the EU Part B rule applied to Alko's own sugar and acidity [R docs/evidence/design/ALKO-MEASUREMENT.md:11-13,31]. Tech-sheet RS/TA pushed through Part B and scored against Alko bands therefore tests agreement between labs, not taste. (b) Vintage mismatch: a sheet for vintage N against a monopoly figure for N+1 (the Alko join already lost 36 of 189 dev rows to an other-vintage match) [R results/m0/alko_acidity_check.v1.json]. (c) Selection bias: producers who publish sheets are not a random sample [U]. (d) Monopoly tasters or importers may read the sheet when setting clocks; Vinmonopolet importers set clocks outside the core range [R P-ground-truth-first.md:56]. (e) The tasting note on the same page is opinion, so it must never enter the features.",
+     "verdict": "promising",
+     "why": "These are the only per-bottle measured chemistry for wines the restaurant actually stocks, and published work shows RS/TA/pH carry sweetness and sourness signal. But coverage is unmeasured and probably thin outside premium producers [U]. Scraping importer libraries is barred by terms [W skurnik ToS]. The clean path is asking suppliers for sheets, which is slow and small.",
+     "what_it_predicts": "sweetness, acidity, alcohol heat; body weakly via ABV/RS; oak aroma via the barrel regime",
+     "founder_keystrokes_needed": "Per-file download yes (ruling 24). Emails to Mudavym's distributors/producers asking for sheets with a reuse grant. A licence read (or counsel) on reusing facts from producer pages. Vinmonopolet API key registration (ruling 12, [R docs/DATA_SOURCES.md:25]) for the taste-lift test."
+    },
+    {
+     "id": "R7",
+     "name": "Winemaking choices as features (oak, malolactic, skin contact, carbonic, lees)",
+     "sources": [
+      {
+       "name": "Same producer/importer sheets as R6",
+       "url": "https://www.ridgewine.com/wines/2023-lytton-springs/",
+       "licence": "as R6",
+       "objective_or_panel": "Producer-declared process facts (e.g. 'full malolactic', new-oak %, months in barrel) [W ridgewine 2023 Lytton Springs]. These are declarations, not measurements.",
+       "coverage": "as R6, unmeasured"
+      },
+      {
+       "name": "EU PDO/PGI product specifications (eAmbrosia register) - legally binding ageing/oak/sugar rules per appellation",
+       "url": "https://ec.europa.eu/agriculture/eambrosia/geographical-indications-register/",
+       "licence": "Commission website content is CC BY 4.0 under the 2011 reuse Decision, excluding third-party works, trade marks and names [W https://commission.europa.eu/legal-notice_en]. Whether product-specification files count as third-party works (they are filed by producer groups) is unchecked [U].",
+       "objective_or_panel": "Regulatory rule (a floor or ceiling on the process), not a measurement of the bottle",
+       "coverage": "Register covers agri-food, wine and spirit GIs [U, search snippet]. The page fetch returned no content, so counts are unverified"
+      },
+      {
+       "name": "Controlled winemaking trials (sensory literature)",
+       "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7555073/",
+       "licence": "CC BY 4.0 [W PMC7555073]",
+       "objective_or_panel": "trained-panel judgments on experimentally varied wines",
+       "coverage": "single-wine trials, a handful of treatments each"
+      }
+     ],
+     "evidence_it_works": "Effects are well shown inside single-wine trials. Chenin blanc (20 trained panellists): tank and old-barrel wines drew fruit descriptors, new barrels and staves drew oak descriptors, and the separation grew from 4 to 9 months [W https://pmc.ncbi.nlm.nih.gov/articles/PMC7555073/]. Further effects are reported from search snippets I did not open [U]: MLF in barrel vs tank gives more nutty and less citrus/floral (Chardonnay, Food Chem 2019, pubmed 30583397); oak contact raises perceived sweetness in dry wines (Marchal 2013, AJGWR); skin contact raises bitterness and astringency (Riesling/Gewurztraminer, Food Qual Pref 2014); carbonic maceration gives lighter body and softer tannin. The one carbonic paper I read reports only a quality score (86.8 points, 15 tasters), not trait intensities [W https://pmc.ncbi.nlm.nih.gov/articles/PMC6749505/]. No study found shows that declared process flags predict panel traits ACROSS commercial wines from different producers.",
+     "baseline_to_beat": "Route 1 lookup plus the R6 chemistry: the question is whether process flags add anything once grape, region and measured chemistry are known",
+     "falsifiable_test": "Oak flag -> an oak/cask clock. Systembolaget exposes tasteClockCasque [U, search snippet of a GitHub mirror] and Vinmonopolet has a spirits 'fat' clock only [R P-ground-truth-first.md:56]. A wine oak target therefore needs Systembolaget data, which is blocked (see R8). Fallback, pre-registered: on Vinmonopolet panel-set reds with a sheet, test whether 'months in new oak' and 'carbonic yes/no' add to the garvestoffer (tannin) clock beyond grape x region + ABV. Metric: Spearman on a producer-grouped holdout. Pass needs Delta rho >= 0.05 with CI excluding 0 [threshold proposed, U].",
+     "leakage_and_circularity_risks": "(a) Process words on the sheet often appear in the same marketing text that tasters, importers and LLMs read, so a clock may be written from the declaration rather than tasted [U]. (b) Collinearity with route 1: Rioja crianza implies oak, Beaujolais implies carbonic, so a flag can be a region proxy that adds nothing. (c) Declared and actual process differ (staves vs barrels, partial MLF) [U]. (d) Effect sizes come from same-base-wine trials and may not transfer across producers.",
+     "verdict": "weak",
+     "why": "The causal effects are real in controlled trials, but as catalogue features they are self-declared, sparse (the same scarce sheets as R6) and confounded with region. There is also no accessible panel oak label for wine to test against. Most useful as a structured feature for aroma axes, and for PDO rules as cheap priors.",
+     "what_it_predicts": "oak/vanilla aroma, tannin and body (extraction), fruit vs nutty aroma, bitterness (skin contact)",
+     "founder_keystrokes_needed": "Same as R6. To use eAmbrosia specification files: a per-file yes, plus a counsel read on the third-party exception [U]."
+    },
+    {
+     "id": "R8",
+     "name": "Lab chemistry and published datasets (Alko, other monopolies, UCI, trial datasets)",
+     "sources": [
+      {
+       "name": "Alko price list (Wayback 2021-12 / 2022-10), Hapot g/l + Sokeri g/l",
+       "url": "https://web.archive.org/",
+       "licence": "Alko terms: private use only, no licence; dev-only, eval-only in the lab [R docs/DATA_SOURCES.md:32]",
+       "objective_or_panel": "Lab analysis per vintage (supplier certificate or Alko's accredited ACL lab) [R docs/evidence/design/ALKO-MEASUREMENT.md:8-10,29-30]",
+       "coverage": "Already in the lab; on WFC dev still wines, 125 of 189 matched on number+vintage [R results/m0/alko_acidity_check.v1.json]",
+       "access_cost": "done"
+      },
+      {
+       "name": "UCI Wine Quality (Cortez 2009)",
+       "url": "https://archive.ics.uci.edu/dataset/186/wine+quality",
+       "licence": "CC BY 4.0 [W archive.ics.uci.edu/dataset/186]",
+       "objective_or_panel": "11 instrument measurements; the target is a quality score from >=3 assessors (panel). Grape, brand and price were withheld [W same page]",
+       "coverage": "vinho verde only; 1,599 red in the lab's run [R results/phase1/uci_quality.v1.0.0.json]",
+       "access_cost": "fetched"
+      },
+      {
+       "name": "SAQ reducing-sugar figure",
+       "url": "https://marketing.saq-b2b.com/SAQ_B2B/Gestion_Qualite/Taux_sucres_disponible_SAQ_com_FR.pdf",
+       "licence": "SAQ site terms not read [U]",
+       "objective_or_panel": "Instrument value: SAQ's own lab analyses reducing sugars and shows the value of the last lot analysed. It is not done on every product (e.g. French grands crus are skipped) [W SAQ B2B capsule, filed 14 May 2015, read via pdftotext]. ISO 17025 accreditation in 2001 [U, blog snippet].",
+       "coverage": "Most SAQ wines; how many were not measured is unknown [U]"
+      },
+      {
+       "name": "Systembolaget sugar",
+       "url": "https://www.systembolaget.se/vin/vad-innehaller-vin/socker-i-vin/",
+       "licence": "Official product data are no longer shared via the open API; store data only [U, search snippet of api-portal; the page failed DNS]. The GitHub mirror states no licence, only that use must not go against Systembolaget's mission [W https://github.com/AlexGustafsson/systembolaget-api-data].",
+       "objective_or_panel": "Instrument: residual sugar is measured in Systembolaget's own certified lab for all wine in the regular range, not for temporary or order items. The minimum shown is 0.3 g/100 ml [W systembolaget.se socker-i-vin]",
+       "coverage": "regular range only [W same]"
+      },
+      {
+       "name": "Vinmonopolet sugar (and acid, unverified)",
+       "url": "https://www.vinmonopolet.no/fag/artikler/sukker-og-kalorier-i-vin",
+       "licence": "API terms not read; key needed (ruling 12) [R docs/DATA_SOURCES.md:25]",
+       "objective_or_panel": "Sugar is shown on the shelf label and in the web shop [W vinmonopolet.no sukker-og-kalorier]. That acid g/l is shown, and who measures it, are unverified [U]",
+       "coverage": "full catalogue [U]"
+      },
+      {
+       "name": "LCBO sugar g/L + sweetness descriptor",
+       "licence": "not read [U]",
+       "objective_or_panel": "Claimed to be lab-tested sugar, with a descriptor from an in-house sensory algorithm [U, search snippets only; luvwine.ca fetch failed on TLS]",
+       "coverage": "unknown [U]"
+      },
+      {
+       "name": "Italian red astringency set (110 mono-varietal reds, 52 parameters)",
+       "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC10651451/",
+       "licence": "CC BY [W PMC10651451]",
+       "objective_or_panel": "The target is the Saliva Precipitation Index, an instrument proxy for astringency, not a panel; the test set R2 is 0.630 [W same]",
+       "coverage": "110 wines, 11 grapes"
+      },
+      {
+       "name": "Villiere 2018 Zenodo 1213610; NY cider 76; Schreurs beer 250",
+       "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC6468180/",
+       "licence": "CC BY 4.0 (Villiere, cider) [R docs/DATA_SOURCES.md; W PMC10252411]",
+       "objective_or_panel": "Instrument chemistry together with trained panels",
+       "coverage": "16 / 76 / 250 items"
+      },
+      {
+       "name": "OIV",
+       "url": "https://www.oiv.int/standards/compendium-of-international-methods-of-wine-and-must-analysis",
+       "licence": "n/a",
+       "objective_or_panel": "Methods compendium only; no per-wine dataset found [U, search results only]",
+       "coverage": "none"
+      }
+     ],
+     "evidence_it_works": "Sweetness: the cider PLS on RS+TA+pH reaches R2 0.857 against a QDA panel [W PMC10252411]. Acidity: pH and TA both matter [W ajevonline 16/1/29]. Astringency: a 19-variable chemistry PLS reaches R2 0.63 against SPI [W PMC10651451]. MCP tannin correlates 0.693 with panel astringency [U, search snippet of LWT 2021]. The lab's own UCI run (chemistry -> panel quality, red, linear model) gives a holdout Spearman of 0.615, CI 0.544-0.682, against a constant baseline [R results/phase1/uci_quality.v1.0.0.json]. This is quality, not a taste trait. Beer: Schreurs finds panel attributes poorly predicted even from 226 chemicals (R2 about 0.22) [R LAB-PROGRAM.md:293].",
+     "baseline_to_beat": "Route 1 grape x type/region lookup (rho 0.4-0.6 prior [R P-ground-truth-first.md:415]); for dryness, the constant 'dry' at 0.888 [R LAB-PROGRAM.md:193]",
+     "falsifiable_test": "Sweetness/acidity lift from measured chemistry over identity. On Vinmonopolet panel-set wines (assigner flag recovered per SKU, [R P-ground-truth-first.md:120]), use features (a) grape x region lookup, (b) the lookup plus Vinmonopolet sugar g/l (plus acid g/l if present). Targets: the sodme and friskhet clocks. Split: producer-grouped, frozen, opened once; primary metric Spearman. Pass needs Delta rho >= 0.10 for sodme with a paired cluster-bootstrap CI excluding 0. Predicted outcome, pre-stated: sweetness passes easily, acidity is marginal. If sodme lift is under 0.05, the chemistry route is dead for sweetness. A cross-lab check comes before it: for wines sold at both Alko and SAQ, compare sugar figures (Spearman, MAE) to put a floor on measurement noise.",
+     "leakage_and_circularity_risks": "(a) Monopoly bands and clocks may be computed from their own lab sugar/acid. Alko's still band is the EU rule [R ALKO-MEASUREMENT.md:11-13], and Vinmonopolet reportedly lowers sweetness clocks for high acid [U snippet]. A 'prediction' can then be the rule recovered. Mitigation: report rule-replication separately from taste, and prefer panel targets the retailer says are tasted. (b) The same wine across retailers and vintages must be grouped. (c) UCI has no grape or region, so route 1 cannot be run on it at all. Chemistry beating a lookup is untestable there, and it predicts quality, not traits. (d) Floors: low-sugar values are censored (Systembolaget <0.3 g/100 ml; Vinmonopolet '<3' [U]). (e) Lab chemistry from published trials is tiny (16-110 wines) and suits axis checks only [R P-ground-truth-first.md:224].",
+     "verdict": "strong",
+     "why": "This is the only route whose inputs are instrument-measured and independently produced at catalogue scale: Alko, SAQ and Systembolaget all run their own labs [R ALKO-MEASUREMENT; W SAQ capsule; W systembolaget.se]. It strongly predicts sweetness and partly acidity. It is weak for body and tannin, because no catalogue publishes tannin or glycerol. Strong for sweetness and acidity only; licences confine most of it to eval-only.",
+     "what_it_predicts": "sweetness (strong), sourness/acidity (moderate), alcohol heat; astringency only where tannin assays exist (trial datasets)",
+     "founder_keystrokes_needed": "Vinmonopolet API registration and ML-clause read (ruling 12). A decision on whether to ask SAQ/LCBO for data or terms. Systembolaget: the official product API is reportedly closed [U], so the only path is a mirror of unclear licence, which is the founder's call. A per-file yes for every fetch (ruling 24)."
+    }
+   ],
+   "new_routes_spotted": [
+    "SAQ 'pastilles de goût': a fourth monopoly taste label, more than 1,000 wines in 8 taste-profile classes, regular range only [U, search snippet]. Same kind of label as the Nordic clocks, from Quebec, next to SAQ lab sugar.",
+    "LCBO sweetness descriptor, said to combine lab sugar with a sensory-calibrated algorithm [U, search snippets; source fetch failed].",
+    "EU PDO/PGI product specifications (eAmbrosia): legally binding minimums for oak ageing, residual sugar and yields per appellation, as cheap structured priors under route 1. Site content is CC BY 4.0, excluding third-party works [W commission.europa.eu/legal-notice_en].",
+    "Mudavym's own supplier tech sheets under a written reuse grant: the only licence-clean route to stocked-wine chemistry (R6 sub-route).",
+    "In-restaurant measurement: a pH meter, a TA titration kit and a refractometer/densitometer on opened stocked bottles. Mudavym would hold its own instrument values on exactly the wines it sells. Needs founder approval of the procedure and kit (cost not checked) [U].",
+    "Cross-monopoly lab agreement (Alko vs SAQ vs Systembolaget sugar on the same SKU) as a measurement-noise ceiling before any taste claim.",
+    "Turkish Food Codex wine communiqué (2008/67) sugar/acidity terms, for reading Turkish labels' dry/semi terms as a rule-derived label [U, link seen in search, not read: tarimorman.gov.tr sarap_teblig.pdf].",
+    "Competition lab analyses (e.g. mineral profiles from international competitions, OIV 2024 poster) [U, search snippet]: probably authentication-only, weak for taste."
+   ],
+   "not_checked": "Not read or not verified: the Ridge site policies; SAQ, LCBO and Vinmonopolet API terms; Systembolaget's api-portal change notice (DNS failed, so 'product data withdrawn' rests on a search snippet); Marchal 2013 (403), the MLF Chardonnay abstract (cookie wall) and the LWT astringency paper (403), all cited from snippets only; the eAmbrosia register contents and counts (the fetch returned an empty page); whether Vinmonopolet shows acid g/l; LCBO's lab method. Not done at all: tech-sheet coverage by price tier and country, including Turkey (no measurement, only one failed Turkish search); the copyright status of bare numeric facts in producer PDFs (no legal reading); Danish, Icelandic, Faroese or other monopolies; Wine Australia/AWRI datasets; the Schreurs xlsx contents; any test run. No file was downloaded and nothing was written; one SAQ PDF auto-saved by WebFetch to the session tool-results folder was read with pdftotext. Thresholds in the falsifiable tests (70% agreement, Delta rho 0.10/0.05) are my proposals, not lab decisions."
+  },
+  "attack": {
+   "attacks": [
+    {
+     "route_id": "R8",
+     "claim_attacked": "verdict strong: 'strongly predicts sweetness and partly acidity' from independently produced, catalogue-scale instrument data",
+     "objection": "The headline evidence is weaker than presented. The cider R2 values (0.857/0.909) are calibration-set fits, not holdout. They are on cider, not wine, and the baseline they beat is the NYCA chemistry rule, not a grape/region identity lookup. The lab's UCI figure is quality, not a trait, on a set with no grape or region, so it cannot speak to beating route 1.",
+     "holds": true,
+     "evidence": "Model R2 is reported with RMSEC (calibration), 76 commercial ciders from 22 cideries, 11 trained QDA judges, and no separate test-set R2 [W https://pmc.ncbi.nlm.nih.gov/articles/PMC10252411/]. The finder concedes UCI has no grape or region [R P-ground-truth-first.md:224 context; finder text].",
+     "revised_verdict": "promising"
+    },
+    {
+     "route_id": "R8",
+     "claim_attacked": "falsifiable test: add Vinmonopolet sugar (plus acid g/l if present) to predict sodme and friskhet",
+     "objection": "The acidity half has no input. Vinmonopolet's sugar page mentions sugar on the shelf label only and says nothing about acid g/l or who measures sugar. The only catalogue acid figure in hand is Alko's archived 2021-22 list: private use only, eval-only, with nothing newer to download. The sodme clock also covers non-reds only. There, a constant 'dry' already scores 0.888 on WFC, so sugar can only add signal in the thin sweet tail. Even there it needs a stratified within-type metric, or the lift is trivial.",
+     "holds": true,
+     "evidence": "Vinmonopolet sugar page: no acid g/l, no measurer named [W https://www.vinmonopolet.no/fag/artikler/sukker-og-kalorier-i-vin]. Sweetness is shown only for white and sparkling; red wines are 'usually dry' [W search snippet of vinmonopolet.no/fag/artikler/hva-betyr-klokkene-pa-hyllelappen, page not opened]. Alko: private-use terms, no file today, last xlsx from 2022 [R docs/evidence/design/ALKO-MEASUREMENT.md:14-20]. Constant 'dry' 0.888 [R LAB-PROGRAM.md:193].",
+     "revised_verdict": "promising"
+    },
+    {
+     "route_id": "R8",
+     "claim_attacked": "leakage (a): monopoly clocks may be computed from the monopoly's own lab sugar",
+     "objection": "This objection partly fails, which is a point in R8's favour. Systembolaget says its sweetness clock does not show sugar content but how sweet the wine tastes. Vinmonopolet says panels of competent tasters set the core-range clocks. The clock target is therefore claimed to be sensory, separate from the lab figure. Alko's still-wine band, by contrast, IS the EU sugar+TA rule, so any Alko-band target stays rule-replication.",
+     "holds": false,
+     "evidence": "'Den visar inte sockerhalten - utan hur sött vinet upplevs' [W https://www.systembolaget.se/vin/vad-innehaller-vin/socker-i-vin/]. Panel-set core range, importer-set for the rest [R P-ground-truth-first.md:116]. Alko band = Part B rule [R ALKO-MEASUREMENT.md:11-13].",
+     "revised_verdict": "promising"
+    },
+    {
+     "route_id": "R8",
+     "claim_attacked": "coverage: 'catalogue scale' instrument data for the wines the product serves",
+     "objection": "Catalogue scale is not restaurant coverage. A monopoly's sugar only helps a stocked wine if that exact SKU and vintage is in that monopoly's range. Systembolaget measures the regular range only. Coverage of Mudavym's actual list, including Turkish wines, was never measured. The Alko join already lost 64 of 189 dev rows (28 with no match, 36 matching another vintage) on Alko's own WFC wines. At product time, a lookup-plus-sugar model therefore only works on the overlap, which is unknown and likely small [U]. Systembolaget official product data is reportedly withdrawn [U], and the SAQ and LCBO terms are unread.",
+     "holds": true,
+     "evidence": "match none 28, other-vintage 36, number+vintage 125 of 189 [R results/m0/alko_acidity_check.v1.json]. Regular range only [W systembolaget.se socker-i-vin]. Turkish overlap: no measurement exists [U].",
+     "revised_verdict": "promising"
+    },
+    {
+     "route_id": "R6",
+     "claim_attacked": "falsifiable test (1): producer-sheet RS vs Alko lab sugar as a measurement-validity check",
+     "objection": "The test is circular. Alko's published sugar may itself be the supplier's lab certificate, and the lab's own record says it is unknown whose number Alko publishes. High agreement could just be the producer's figure agreeing with itself, and would not validate the sheet. It also only works for wines in Alko's 2021-22 archive at the same vintage.",
+     "holds": true,
+     "evidence": "Sugar comes 'from a supplier's lab certificate ... or from Alko's accredited lab'; confidence 'low on whose number is published (supplier vs ACL)' [R docs/evidence/design/ALKO-MEASUREMENT.md:8-10,29].",
+     "revised_verdict": "weak"
+    },
+    {
+     "route_id": "R6",
+     "claim_attacked": "verdict promising: per-bottle chemistry for wines restaurants stock, testable on >=100 Vinmonopolet panel-set holdout wines",
+     "objection": "The coverage behind the taste-lift test is unmeasured. It needs at least 100 producer-grouped holdout wines that are both panel-set at Vinmonopolet and covered by a same-vintage producer sheet giving TA and pH. One premium Californian example shows sheets exist, not that they reach that count. The sheet in hand gives no RS, so sweetness, the strongest axis, may be missing on many sheets. The scalable fallback (importer libraries) is barred by terms. The lab's product plan already routes sheet RS/TA through the EU 2019/33 bands. That makes sheet 'sweetness' a rule output, not a taste measurement, so the route predicts the rule, not perception.",
+     "holds": true,
+     "evidence": "Ridge 2023 Lytton Springs: pH 3.66, TA 7.39 g/L, 14.4%, 19% new oak, full MLF, RS not given, only a '(c) 2026 Ridge Vineyards' notice [W https://www.ridgewine.com/wines/2023-lytton-springs/]. Skurnik grants a personal, non-commercial licence and bars data mining, downloading and derivative works [W https://www.skurnik.com/terms-of-use/]. Plan to map sheets through EU bands, target 150 wines, 'page copyright n/a for facts' asserted without a legal read [R docs/evidence/design/P-product-first.md:142]. EU database right on a producer's sheet collection was not checked [U].",
+     "revised_verdict": "weak"
+    },
+    {
+     "route_id": "R6",
+     "claim_attacked": "sub-route: Mudavym's own suppliers' sheets under a written grant",
+     "objection": "This sub-route survives on licence, since it is the only clean grant path, but not on evaluation. Stocked wines will mostly lack a monopoly panel clock, so there is no independent taste target to show lift over grape+region. It can fill ADR 0163 'sourced' chemistry cells. It cannot prove taste prediction.",
+     "holds": true,
+     "evidence": "Stocked in-distribution test today: 3 studio verdicts against a target of >=62 per axis [R docs/evidence/design/P-product-first.md:141].",
+     "revised_verdict": "weak"
+    },
+    {
+     "route_id": "R7",
+     "claim_attacked": "evidence_it_works: Chenin trial shows new barrels and staves drew oak descriptors and 'the separation grew from 4 to 9 months'",
+     "objection": "This overstates a single-wine trial. At 9 months the staves clustered with tank and old barrel, apart from new barrels, so the stave/oak grouping did not hold over time. 'Separation grew' is not what the summary shows. It is also one base wine from one vineyard and vintage, so it says nothing about across-producer transfer, which the finder concedes. The other effects (MLF, Marchal oak sweetness, skin contact, carbonic) are snippet-only.",
+     "holds": true,
+     "evidence": "One 2014 Chenin blanc base, 20 trained panellists. At 9 months 'TC, BC and the stave treatments' cluster distinctly from new barrel [W https://pmc.ncbi.nlm.nih.gov/articles/PMC7555073/].",
+     "revised_verdict": "weak"
+    },
+    {
+     "route_id": "R7",
+     "claim_attacked": "falsifiable test: oak and carbonic flags add >=0.05 rho to the garvestoffer clock beyond grape x region + ABV",
+     "objection": "This test is probably blocked, not just weak. It inherits R6's unmeasured sheet coverage and narrows it further to panel-set reds with process declarations. The finder admits no accessible wine oak clock exists. Flags are collinear with appellation (crianza, Beaujolais), and declarations sit in the same marketing text importers may read when they set clocks, so a lift could be leakage. Until a coverage count shows enough wines, the route has no runnable test.",
+     "holds": true,
+     "evidence": "Spirits-only 'fat' clock at Vinmonopolet [R P-ground-truth-first.md:116]. Importer-set clocks outside the core range [R same line]. No coverage count exists [finder not_checked].",
+     "revised_verdict": "weak"
+    }
+   ],
+   "not_checked": "Not opened: the Vinmonopolet 'hva betyr klokkene' page itself (search snippet only, so 'reds have no sweetness clock' is from a snippet), PMC6749505 (carbonic), PMC10651451 (astringency), the SAQ capsule PDF and SAQ/LCBO terms, the eAmbrosia register and the Commission legal notice, the Systembolaget API change notice, and Ridge's policies page. Not done: any count of tech-sheet coverage or of Turkish wines in the Nordic, SAQ or LCBO catalogues; any legal reading on copyright or EU database right in numeric facts; any test run. The R7 attack on 'separation grew' rests on a model summary of the PMC7555073 text, not a full read of its PCA figures. No files were written or downloaded."
+  }
+ },
+ {
+  "group": "answer_keys",
+  "found": {
+   "routes": [
+    {
+     "id": "9a",
+     "name": "Systembolaget taste clocks (smakklockor), 1-12",
+     "sources": [
+      {
+       "name": "Systembolaget characteristic tasting (karaktärsprovning)",
+       "url": "https://omsystembolaget.se/salja-med-ansvar/ansvar-for-produkterna/inkopsprocess",
+       "licence": "Not read: the API-portal terms page (api-portal.systembolaget.se/terms-of-use) would not resolve (DNS failure). A search snippet says that from 1 November product information stopped being shared through the open API and only store data stays [U, year not seen]. The clocks are a registered trademark that Systembolaget has enforced against a mead producer [W https://www.finewines.se/threads/systembolaget-slass-foer-sina-smakklockor.3341/].",
+       "objective_or_panel": "Expert panel. A tasting panel describes each product with facts, smell and taste text and clocks after the blind purchase tasting, so it is NOT blind [W omsystembolaget.se/.../inkopsprocess]. Two named tasters taste about 6,000 drinks a year against reference drinks [W https://www.omsystembolaget.se/jobba-hos-oss/vi-som-jobbar-har/lasta-av-miljoner/].",
+       "coverage": "Every product launched to shelves: wine, beer, cider, spirits, mixed drinks [W lasta-av-miljoner]. Catalogue count UNVERIFIED [U]."
+      },
+      {
+       "name": "AlexGustafsson/systembolaget-api-data (third-party mirror)",
+       "url": "https://github.com/AlexGustafsson/systembolaget-api-data",
+       "licence": "No licence visible on the README page I read. It only asks that use not go against Systembolaget's mission [W github]. So: no grant.",
+       "objective_or_panel": "Same panel clocks, mirrored",
+       "coverage": "Product and store data including taste clocks. Whether it is still updated in 2025-26 is unknown [W github, U]."
+      }
+     ],
+     "what_it_predicts": "Answer key for body, sweetness, fruit acid and roughness (tannin) in wine, bitterness in beer, smokiness in spirits [R P-ground-truth-first.md:57].",
+     "evidence_it_works": "No validation of the clocks against instruments or other panels was found. Two calibrated tasters is a very small panel; nothing published gives their test-retest. The lab already logged 'assigner UNVERIFIED' [R P-ground-truth-first.md:122]; this pass resolves it: an in-house two-person team [W lasta-av-miljoner].",
+     "baseline_to_beat": "Route 1 (grape + region + colour lookup). For sweetness on still wine, also the EU sugar+acidity band where sugar is known [R ALKO-MEASUREMENT.md:31].",
+     "falsifiable_test": "Join SKUs to Alko by EAN (join key UNVERIFIED [R P-ground-truth-first.md:223]). Pre-register: Spearman between the Systembolaget sweetness clock and Alko measured sugar g/l is >= 0.7 on dry-to-sweet still wines. Also pre-register that a model beats the route-1 lookup on clock MAE by >= 0.5 clock points, with a bootstrap CI excluding 0, on a whole-producer holdout opened once.",
+     "leakage_and_circularity_risks": "Tasters know the label (non-blind), so clocks may encode grape and region stereotypes, and route 1 then wins by construction. The same wine across monopolies must sit in one partition. Clocks may be revised between vintages.",
+     "founder_keystrokes_needed": "Create an API-portal account and accept the terms (the founder's own keystrokes), or email Systembolaget for a research-data permission. The mirror carries no licence, so do not use it without that.",
+     "verdict": "blocked",
+     "why": "A real expert-panel label, but official product data appears to be withdrawn from the open API [U], the mirror has no licence [W], and the clock graphic is enforced as a trademark [W]. Usable only after written permission, and then as eval or train on a non-blind two-taster label."
+    },
+    {
+     "id": "9b",
+     "name": "Vinmonopolet taste clocks (smaksklokker), 1-12",
+     "sources": [
+      {
+       "name": "Vinmonopolet API developer portal",
+       "url": "https://api.vinmonopolet.no/terms-of-service",
+       "licence": "NOT READ. The page only links a PDF ('API Vinmonopolet - Terms of service 2024-09-01'). I did not open the PDF. A registered subscription key is required [W https://api.vinmonopolet.no/blog/authorization-management via search snippet, U]. Some APIs are limited to the goods owner's own products [U, search snippet].",
+       "objective_or_panel": "Mixed. For the core range, 'panels of several competent tasters' set the clocks; importers set them for the other ranges [R P-ground-truth-first.md:115-117, page read in an earlier session]. The 'hva-betyr-klokkene' URL now returns 404 [W].",
+       "coverage": "Full catalogue, count UNVERIFIED [R P-ground-truth-first.md:56]"
+      }
+     ],
+     "what_it_predicts": "Wine fullness, freshness, tannin and sweetness; beer bitterness; spirits smoke, fruit, spice and cask [R P-ground-truth-first.md:56].",
+     "evidence_it_works": "No published validation found. The panel-versus-importer split matters: importer-set clocks are supplier self-report, not a panel.",
+     "baseline_to_beat": "Route 1 lookup; the EU band for sweetness.",
+     "falsifiable_test": "Only on the panel-set subset, which needs a per-SKU flag (UNVERIFIED that the API exposes it [R P-ground-truth-first.md:510]). Pre-register a Spearman lift over the route-1 lookup of >= 0.05 per clock, CI excluding 0, on a producer-held-out 30% test opened once. Side test: agreement between panel-set and importer-set clocks on wines that Systembolaget also clocks.",
+     "leakage_and_circularity_risks": "Importer clocks are marketing-adjacent. The panel is probably non-blind [U]. Cross-catalogue duplicates.",
+     "founder_keystrokes_needed": "Register a developer account, take a subscription key and accept the ToS: the founder's step (already fork F4 [R LAB-PROGRAM.md:425]). Read the ToS PDF for ML and commercial clauses first.",
+     "verdict": "promising",
+     "why": "The largest panel-labelled source still reachable through an official, keyed API. Licence is unread, and the panel flag is unknown."
+    },
+    {
+     "id": "9c",
+     "name": "SAQ pastilles de goût (Quebec)",
+     "sources": [
+      {
+       "name": "SAQ pastilles page",
+       "url": "https://www.saq.com/content/SAQ/fr/conseils-et-accords/alcool/pastilles-de-gout.html",
+       "licence": "SAQ legal page: commercial use or resale of data from the site is 'strictly forbidden', and data is for individual use and may not be reproduced or distributed [W https://www.saq.com/en/legal-aspects].",
+       "objective_or_panel": "Committee judgment. A 2012 critic's blog says 3-4 SAQ employees assign the pastilles, officially by unanimity but with serious internal disagreements, and some wines change pastille [W https://clubdgv.blogspot.com/2012/11/editorial-12-ces-pastilles-de-gout-qui.html]. SAQ's own pages I read do not describe the method [W saq.com connaissez-vous-bien-vos-pastilles].",
+       "coverage": "Wine has 9 pastilles (e.g. Fruité et léger, Aromatique et charnu, Délicat et léger, Fruité et extra-doux); there are also 5 for fine spirits, gin and rum sets [W saq.com pastilles-de-gout]. Only regular-listed wines and ciders get one, and private imports cannot [U, search snippet of SAQ standards guide]."
+      }
+     ],
+     "what_it_predicts": "A categorical style cluster that mixes aroma family with body, sweetness and tannin. It is not a per-trait intensity.",
+     "evidence_it_works": "None found. It was designed as a consumer-marketing system by an agency (Sid Lee, 2009) [U, search snippet].",
+     "baseline_to_beat": "Route 1 lookup (grape + region likely determines most pastilles).",
+     "falsifiable_test": "Only if permission is granted: predict pastille from identity alone. Pre-register macro-F1 lift >= 0.05 over a grape+region+colour majority-class lookup on a producer holdout. Prediction: no lift, because the committee likely assigns by style stereotype.",
+     "leakage_and_circularity_risks": "Non-blind committee, marketing purpose, labels confounded with grape; the categories are coarse and mixed-axis.",
+     "founder_keystrokes_needed": "Written authorization from SAQ (demandes@saq.com per the legal page [W]).",
+     "verdict": "blocked",
+     "why": "The terms forbid commercial use of the data, there is no API, and the label is a small, non-blind committee's style cluster rather than a trait measurement."
+    },
+    {
+     "id": "9d",
+     "name": "LCBO sweetness descriptor (XD/D/M/MS/S) plus lab sugar g/L (Ontario)",
+     "sources": [
+      {
+       "name": "LCBO product data (lcbo.com, Coveo search field lcbo_sugar_gm_per_ltr)",
+       "url": "https://dev.to/sakurai_ts_745cc85d7d4294/a-government-liquor-board-lab-tests-every-bottle-it-sells-almost-nobody-uses-the-data-1j4d",
+       "licence": "LCBO T&C: use only for 'personal, non-commercial' purposes; automated extraction for commercial purposes, including screen and database scraping, is prohibited; no derivative works without prior written consent [W https://www.lcbo.com/content/lcbo/en/corporate-pages/terms-and-conditions.html].",
+       "objective_or_panel": "Sugar g/L is instrument-measured by the LCBO lab [W dev.to, a third-party claim]. The descriptor is a hybrid: LCBO 'does in-depth sensory analysis and testing' plus an in-house algorithm, based on perceived sweetness, not strictly on g/L [W https://www.nataliemaclean.com/blog/wine-sweetness-wine-sugar-code/]. A body, acidity and tannin taste profile exists per a search snippet [U].",
+       "coverage": "About 30,000 SKUs [W dev.to, third-party]. Descriptors began on LCBO table wines in 2012, then were extended to Vintages [W https://metroactive.org/wordpress/2012/04/26/lcbo-introduces-new-sweetness-descriptors-for-wine/]."
+      }
+     ],
+     "what_it_predicts": "Measured residual sugar. Perceived sweetness band, calibrated by sensory panel against chemistry.",
+     "evidence_it_works": "No published validation of the descriptor algorithm was found. Its value is that it pairs a measured g/L with a perceived band on the same SKU, which is exactly ruling 29's open edge.",
+     "baseline_to_beat": "Route 1 lookup for sugar; for the band, the EU sugar+TA rule applied to the same g/L.",
+     "falsifiable_test": "With written consent only. On a producer holdout, pre-register: (a) the identity model's Spearman on log1p(g/L) beats the route-1 per-type median by >= 0.05 [R P-ground-truth-first.md:414 gives the expected range]; (b) the LCBO perceived band is predicted better by g/L+TA than by g/L alone (kappa lift >= 0.05), which measures how far perception departs from the instrument.",
+     "leakage_and_circularity_risks": "Vintage drift: the g/L is for one batch. The algorithm may be partly g/L-driven, making (b) circular; this must be checked before reading it as perception.",
+     "founder_keystrokes_needed": "Request written consent from LCBO for research or commercial use. Scraping is forbidden.",
+     "verdict": "blocked",
+     "why": "Scientifically the best monopoly signal found this pass (instrument sugar plus a perceived band at scale), but the terms explicitly bar commercial extraction and derivative works."
+    },
+    {
+     "id": "10",
+     "name": "Critics' and shops' tasting notes turned into trait scores (study only, never the basis)",
+     "sources": [
+      {
+       "name": "Wine Enthusiast reviews (as used in Croijmans et al. 2020, Natural Language Engineering)",
+       "url": "https://www.cambridge.org/core/journals/natural-language-engineering/article/uncovering-the-language-of-wine-experts/9BF0A599B49230297FD6DBA01F07C0DD",
+       "licence": "Kaggle copy CC BY-NC-SA, upstream all rights reserved [R LAB-PROGRAM.md:125]",
+       "objective_or_panel": "Individual critics, non-blind or unknown, one taster per wine",
+       "coverage": "73,329 reviews from 13 authors in that study [W cambridge NLE]; about 130k in the Kaggle set [R P-ground-truth-first.md:58]"
+      },
+      {
+       "name": "RateBeer review text vs trained panel (Schreurs et al. 2024)",
+       "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC10966102/",
+       "licence": "CC BY 4.0 [R LAB-PROGRAM.md:128]",
+       "objective_or_panel": "Crowd text, checked against a 16-member trained panel",
+       "coverage": "250 beers, 180k reviews [R P-ground-truth-first.md:125]"
+      }
+     ],
+     "what_it_predicts": "Acidity, body, tannin and sweetness words parsed into ordinal levels; aroma families.",
+     "evidence_it_works": "Review text predicts colour (F 91.5%) and grape (F 84.9% vs a 14% baseline), but origin only marginally (61.5% vs 56.0%) [W cambridge NLE]. That shows notes encode identity, not that they measure intensity. RateBeer text-mined attributes correlate with the trained panel best on easy attributes: bitterness, sweetness, alcohol, malt [W PMC10966102]. Wine experts are more consistent than novices in odour and flavour words, but the advantage is small and domain-specific [W https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0155845]. Critic quality scores reproduce poorly: 8-55% of variance is reproducible across studies, per Ashton's review as summarized [W http://winegourd.blogspot.com/2018/10/repeatability-of-wine-quality-scores.html]. About 10% of judges replicated within a medal [U: search snippet; the Hodgson PDF was not read].",
+     "baseline_to_beat": "Route 1 lookup. The parse must beat 'what the grape usually tastes like', since the notes predict grape at 85% F.",
+     "falsifiable_test": "Parse WE notes for wines that also carry Vinmonopolet panel-set clocks (join UNVERIFIED). Pre-register: the parsed acidity/body/tannin level has Spearman with the panel clock at least 0.05 higher than the route-1 lookup's, CI excluding 0, held out by taster and by winery. Expected: no lift.",
+     "leakage_and_circularity_risks": "Severe circularity: critics know the grape, write its stereotype, and route 1 encodes the same stereotype. Taster house style needs a taster holdout. The labels come from a parser (needs its own validation). Missing-not-at-random: only reviewed wines are covered. Licence is NC and upstream all-rights-reserved.",
+     "founder_keystrokes_needed": "None for study. Any training use is excluded by ruling 29 and the licence.",
+     "verdict": "weak",
+     "why": "Published evidence shows the notes carry identity, and carry intensity only for easy attributes. Reliability of critics is low, licences are NC, and ruling 29 bars it as a basis. Keep it as a lexicon and stereotype probe only."
+    },
+    {
+     "id": "11",
+     "name": "Restaurants' own staff tastings via an in-app slider",
+     "sources": [
+      {
+       "name": "Mudavym house staff (to be built; no data exists)",
+       "licence": "First-party, but staff are people: consent and the person-leak rule apply [U]",
+       "objective_or_panel": "Semi-trained panel per house",
+       "coverage": "Only bottles the house opens. A house stocks about 173 wines, 13 with traits today [R P-ground-truth-first.md:438]."
+      },
+      {
+       "name": "Trained vs expert panel ICCs on 12 reds (Foods 2019)",
+       "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC6352104/",
+       "licence": "Open-access article (licence not checked)",
+       "objective_or_panel": "Panel reliability evidence",
+       "coverage": "13 trained and 10 winemakers, 12 reds"
+      }
+     ],
+     "what_it_predicts": "Answer key for THIS bottle and vintage as served: tannin, body, acidity, sweetness. It is the only route that tastes the actual bottle.",
+     "evidence_it_works": "Attribute-dependent. Astringency is reliable: ICC agreement 0.733 trained and 0.799 expert, and tracks tannin with r2 0.89-0.93 in varietal presentation. Within a narrow set of reds, sweet, sour and bitter ICCs were only -0.06 to 0.30 [W PMC6352104]. Consumers can match trained panels on simple attributes (Worch et al. 2010, Food Qual Pref 21:309-318) [U: abstract via search snippet only; page 403]. RATA with semi-trained assessors shows moderate within-assessor but very good panel-level reproducibility [U: search snippet]. Systembolaget calibrates against reference drinks [W lasta-av-miljoner], which is a design to copy.",
+     "baseline_to_beat": "Route 1 lookup, and the model's own prediction made before the bottle is opened.",
+     "falsifiable_test": "Pilot in one house. Two or more staff each rate M >= 30 bottles blind (label hidden), with about 20% repeat pours and two anchor wines. Pre-register: (1) ICC(2,k) >= 0.6 for tannin and body; if it is below 0.4, the slider is not an answer key. (2) On bottles whose prediction was frozen before opening, the model beats the route-1 lookup by Spearman >= 0.1 against staff means. The test set is opened once.",
+     "leakage_and_circularity_risks": "If staff see the label, they rate the grape stereotype, and route 1 wins by construction. The app showing a predicted value before the slider is anchoring leakage, so the prediction must be hidden until after rating. Small n per house. Scales differ between houses, and range restriction (a house's list may be narrow) deflates the ICC.",
+     "founder_keystrokes_needed": "A product decision and ADR to build the slider (a fork for the founder), plus staff consent wording. No external sign-ups.",
+     "verdict": "promising",
+     "why": "It is the only bottle-level, licence-clean answer key. The literature says it can work for astringency and body but will be noise for sweetness and acidity within dry wines unless the panel is blinded, anchored and replicated."
+    },
+    {
+     "id": "29-edge",
+     "name": "Open edge of ruling 29: which answer keys are instruments, trained panels, experts or crowds, and how reliable each is",
+     "sources": [
+      {
+       "name": "Alko lab sugar and acidity",
+       "licence": "Alko terms: private viewing only [R DATA_SOURCES.md:20]",
+       "objective_or_panel": "Instrument (lab analysis); the sweetness word follows the EU sugar+TA rule [R ALKO-MEASUREMENT.md:29-31]"
+      },
+      {
+       "name": "NY cider dryness model (perceived dryness from chemistry)",
+       "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC10252411/",
+       "licence": "Open-access article (licence not checked)",
+       "objective_or_panel": "Trained panel (11 judges, QDA), modelled from instruments",
+       "coverage": "76 ciders"
+      },
+      {
+       "name": "Schreurs 2024 beer panel",
+       "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC10966102/",
+       "licence": "CC BY 4.0 [R LAB-PROGRAM.md:128]",
+       "objective_or_panel": "Trained panel (16 members, 50 attributes, 7-point scale) plus crowd (RateBeer)"
+      },
+      {
+       "name": "Ashton 2012 judge reliability and consensus",
+       "url": "https://www.cambridge.org/core/journals/journal-of-wine-economics/article/abs/reliability-and-consensus-of-experienced-wine-judges-expertise-within-and-between/B7BAFAB594A095C6EEE1D01C4EEA958E",
+       "licence": "Abstract only",
+       "objective_or_panel": "Expert quality scores"
+      }
+     ],
+     "what_it_predicts": "A taxonomy for tagging every answer key's origin.",
+     "evidence_it_works": "Instruments: sugar g/l, TA, pH, ABV, tannin, IBU [R ALKO-MEASUREMENT.md:29-30]. Rule-computed from instruments: EU band [R ALKO-MEASUREMENT.md:31]; NY cider PLS model of perceived dryness, R2 0.857 on residual sugar, pH, TA and A280/A320, validated on 37 held-out ciders [W PMC10252411]. Trained panels: Schreurs found no significant session difference in 95% of repeated samples [W PMC10966102]; astringency ICC 0.73-0.83, other in-mouth tastes 0.1-0.56 in experts [W PMC6352104]. Experts on quality: both reliability and consensus are 'substantially lower' than in six other expert fields [W Ashton abstract]; publications show 'moderately high' consensus across 853 wines [W https://www.cambridge.org/core/journals/journal-of-wine-economics/article/an-analysis-of-wine-critic-consensus-a-study-of-washington-and-california-wines/172E67AE725920CB75474A77D2871542]. Crowds: agree with panels on easy attributes only [W PMC10966102]. Conclusion: reliability depends on the attribute and on the range of the test set. Tannin and wide-range sweetness are measurable; within-dry sweetness, sourness and quality are near noise. Report a per-attribute noise ceiling and never claim accuracy above it.",
+     "baseline_to_beat": "n/a",
+     "falsifiable_test": "For every answer key, pre-register its noise ceiling (ICC or test-retest from its own replicates or the literature). Any model score above the ceiling fails the claim check as leakage.",
+     "leakage_and_circularity_risks": "A rule-computed 'perceived' label (EU band, possibly LCBO) is a function of instruments, so predicting it from the same chemistry is circular.",
+     "founder_keystrokes_needed": "None",
+     "verdict": "strong",
+     "why": "The literature gives a clear per-attribute reliability picture, enough to tag every key by origin and to cap claims at the panel's own noise floor."
+    }
+   ],
+   "new_routes_spotted": [
+    "Psychophysics rules computed on measured chemistry as the 'perceived' key: the EU sugar+TA band, the IRF Riesling scale (sugar:acid ratio plus pH; method from a search snippet only [U]), and NY cider-style PLS dryness models (R2 0.857, [W PMC10252411]).",
+    "Tannin chemistry as an astringency proxy: perceived astringency tracked tannin with r2 0.89-0.93 [W PMC6352104]. Where tech sheets report tannin, this is near-instrument.",
+    "Ask the monopolies (LCBO, SAQ, Systembolaget, Vinmonopolet) for a written research-data agreement instead of scraping: one founder email each.",
+    "Systembolaget's own aroma text against its clocks, as an internal-consistency probe of the panel (needs the data permission).",
+    "Replicate-pour designs from wine competitions (Hodgson-style triplicates) built into the staff slider, to measure each house's own noise floor.",
+    "Vinmonopolet importer-set clocks as a 'winery self-report' route, comparable to winery tech sheets (route 6).",
+    "LCBO perceived band vs lab g/L on the same SKU: a direct measurement of how far perception departs from the instrument (only with consent)."
+   ],
+   "not_checked": "These points are not verified, plus two process deviations:\n1. **Licence documents not read.** The Vinmonopolet ToS is a PDF that I did not open. The Systembolaget API terms page would not resolve (DNS), so the claim that product data was withdrawn from the open API rests only on a search snippet [U].\n2. **SAQ method.** The committee size and the 'only regular-listed products' rule come from a 2012 critic's blog and a search snippet, not from SAQ. SAQ's own pages do not describe the method.\n3. **LCBO.** Its sugar lab-testing claim comes from a third-party dev.to post. The body/acidity/tannin taste-profile fields are from a snippet only [U].\n4. **Papers read only as snippets.** Worch 2010 (page returned 403) and the RATA reproducibility work. Hodgson 2008: WebFetch could not parse the PDF.\n5. **Process deviation 1.** That Hodgson fetch auto-saved the binary PDF to /Users/aldemirkonuk/.claude/projects/-Users-aldemirkonuk-Projects-restaurant-ai-automation/fce0db18-3e9b-4036-b58b-67a238d50d85/tool-results/webfetch-1791212252797-5km51s.pdf. I did not intend this or open it, and it may be deleted.\n6. **Process deviation 2.** All [W] numbers were extracted through WebFetch's small summarising model, not read verbatim. Re-check the ICC table in PMC6352104 and the PMC10966102 R² figures against the source.\n7. **Possible Schreurs misquote in the lab record.** P-ground-truth-first.md:127 says R² is 'up to 0.75 for consumer appreciation'. My read of PMC10966102 gives 0.67-0.69 for consumer appreciation, with 0.75 as the ceiling for individual sensory features, against 0.09 for panel appreciation. This needs a re-read before it is cited again.\n8. **Join and coverage.** The EAN join across monopolies, catalogue counts, and whether any API exposes the panel-vs-importer flag are all still unverified.\n9. **Out of scope.** No licence was checked for the open-access articles. Routes other than 9, 10 and 11 were not researched in this pass."
+  },
+  "attack": {
+   "attacks": [
+    {
+     "route_id": "9a",
+     "claim_attacked": "Blocked only pending written permission; 'usable only after written permission'",
+     "objection": "Calling it 'blocked pending permission' is too generous. Systembolaget closed product data to the open API on 1 November 2020, and it gave a reason: its product information was being used by commercial actors to drive alcohol sales, against Swedish alcohol policy. Mudavym is a commercial platform that helps restaurants sell drinks, which is exactly the use it named. A research-data request is very unlikely to succeed, and asking would cost the founder an email with almost no expected return. The label also stays non-blind (the panel knows the label), and two tasters give no published test-retest, so even with access it is at best a check against stereotypes. The finder's '[U, year not seen]' on the closure date is now resolved.",
+     "holds": true,
+     "evidence": "Closure date and stated reason: [W https://www.ehandel.se/systembolagets-nya-slag-mot-konkurrenterna-gar-emot] (1 Nov 2020, quoted reason 'Produktinformation används av kommersiella aktörer för att driva försäljning av alkohol'). Lab record still lists GT-W4 as 'eval, and train if terms clear' [R P-ground-truth-first.md:57], which is now stale.",
+     "revised_verdict": "blocked"
+    },
+    {
+     "route_id": "9b",
+     "claim_attacked": "Promising: the largest panel-labelled source reachable through an official keyed API",
+     "objection": "Four problems. (1) The ToS is still unread. It is a PDF dated 2024-09-01 [W https://api.vinmonopolet.no/terms-of-service], and I did not fetch it because the no-download rule applies, so 'promising' rests on an unread licence. Vinmonopolet is a state alcohol monopoly with the same harm-reduction mission as Systembolaget, so the commercial-use risk that killed 9a applies by analogy [U]. (2) Nobody has shown that the official API exposes the clocks at all. The third-party sites that show them may read the web pages, and the one issue I read does not name its source [W github.com/FELM-AS/northofwine-website/issues/21]. (3) Coverage is per axis, not full: the third axis is tannin for red wine and sweetness for every other type [W same issue]. So reds have no sweetness clock and whites no tannin clock, which halves the sample for each trait. (4) No per-SKU flag separating panel clocks from importer clocks has been found [R P-ground-truth-first.md:510], so the 'panel-only subset' test cannot yet be built. Without the flag the label is panel-or-supplier, which is weaker than claimed.",
+     "holds": true,
+     "evidence": "[W https://api.vinmonopolet.no/terms-of-service] (PDF link only); [W https://github.com/FELM-AS/northofwine-website/issues/21] (third axis is tannin for Rødvin, sweetness otherwise; no source named); [R P-ground-truth-first.md:121] (without the flag, labels drop to real:expert-or-supplier); [R DATA_SOURCES.md:25] (terms not read, held).",
+     "revised_verdict": "weak"
+    },
+    {
+     "route_id": "9c",
+     "claim_attacked": "Blocked",
+     "objection": "Agree, and it is weaker than blocked-pending-permission. The label is a coarse, mixed-axis style cluster designed for marketing, so it cannot serve as a trait answer key even if permission came. The committee-method evidence is a 2012 blog plus a snippet [U].",
+     "holds": true,
+     "evidence": "[W https://www.saq.com/en/legal-aspects] quoted by the finder (commercial use forbidden). I did not re-read it this pass.",
+     "revised_verdict": "blocked"
+    },
+    {
+     "route_id": "9d",
+     "claim_attacked": "Blocked; scientifically the best monopoly signal",
+     "objection": "The terms are confirmed verbatim, so 'blocked' holds. But 'best signal' rests only on a third-party dev.to post for the lab-measured sugar and 30k SKUs. The algorithm behind the descriptor is unpublished, so test (b) may be circular. And the terms give no process for requesting consent, so the founder's step has no defined path.",
+     "holds": true,
+     "evidence": "[W https://www.lcbo.com/content/lcbo/en/corporate-pages/terms-and-conditions.html]: 'only permitted to use an LCBO Website for your own personal, non-commercial purpose'; scraping for commercial purposes prohibited; no derivative works 'without the prior written consent of LCBO'; no request mechanism given.",
+     "revised_verdict": "blocked"
+    },
+    {
+     "route_id": "10",
+     "claim_attacked": "Evidence figures and 'non-blind or unknown' critics",
+     "objection": "The figures are misquoted, and the blinding is misdescribed in a way that matters. In my read of the Croijmans NLE paper, colour scores F 84.4% (baseline 65.8%) and grape F 79.3% (baseline 14.0%), not 91.5% and 84.9%. The origin figure, 61.5% against 56.0%, matches. Wine Enthusiast says all Buying Guide tastings are blind, in peer-group flights of 5-8. So the leakage is not that critics see the label. It is subtler: flights are grouped by peer group (likely by variety or region [U]), so the taster still knows the grape. The stereotype-circularity argument stands, but it should be stated that way. The 'weak' verdict holds as a study-only route.",
+     "holds": true,
+     "evidence": "[W https://www.cambridge.org/core/journals/natural-language-engineering/article/uncovering-the-language-of-wine-experts/9BF0A599B49230297FD6DBA01F07C0DD] (84.4/65.8, 79.3/14.0, 61.5/56.0; 73,329 reviews, 13 authors; 'All tastings reported in the Buying Guide are performed blind'). Both reads went through WebFetch's summariser, so one of us may be quoting a different table [U].",
+     "revised_verdict": "weak"
+    },
+    {
+     "route_id": "11",
+     "claim_attacked": "Literature says staff sliders work for astringency and body",
+     "objection": "Part of this does not survive. PMC6352104 measured astringent, sweet, sour, bitter and burning; no body ICC was reported in what I read, so 'works for body' has no support from this paper. The astringency ICCs (0.733 trained, 0.799 expert) came from blind tasting of 12 deliberately chosen wines, 4 each of Cabernet Sauvignon, Pinotage and Shiraz, selected to cover a range of astringency. That is a best case. Unblinded restaurant staff rating whatever the house opens will do worse, and range restriction will deflate the ICC further. The tannin r² is 0.86 trained and 0.93 expert, not 0.89-0.93. Whether staff can be blinded to a bottle they are serving is an operational fork nobody has tested. Coverage is about 173 wines per house [R P-ground-truth-first.md:438], so n is small. The route stays licence-clean and is the only bottle-level key. Keep 'promising' for tannin only; body, sweetness and acidity are unsupported.",
+     "holds": true,
+     "evidence": "[W https://pmc.ncbi.nlm.nih.gov/articles/PMC6352104/]: trained ICC(agreement) astringent 0.733, sweet 0.105, sour -0.055, bitter 0.116; expert astringent 0.799, sweet 0.201, sour 0.279, bitter 0.302, burning 0.558; r² 0.93 expert / 0.86 trained (varietal); blind Latin-square design; CC BY.",
+     "revised_verdict": "promising"
+    },
+    {
+     "route_id": "29-edge",
+     "claim_attacked": "Strong: literature gives a clear per-attribute reliability picture; NY cider model 'validated on 37 held-out ciders'",
+     "objection": "The taxonomy idea survives, but 'strong' overstates how solid its footing is. (1) The cider model's validation is described as cross-validation with randomisation; I could not confirm a 37-cider held-out set [W PMC10252411]. Its R² is 0.857 on n=76, which is small. (2) The noise-ceiling numbers come from one 12-wine, 3-grape South African study, so they cannot be generalised as 'the' per-attribute ceiling. Each ceiling needs its own test range. (3) The rule 'a score above the ceiling counts as leakage' is right, but the ceiling depends on the test set's range, so it must be re-measured on the lab's own split rather than taken from the literature. (4) The Schreurs misquote is confirmed. The lab record says R² 'up to 0.75 for consumer appreciation' [R P-ground-truth-first.md:127, :418], but the paper gives 0.67 for consumer appreciation against 0.09 for the panel. 0.75 is the best value over individual sensory features. Both lines need correcting.",
+     "holds": true,
+     "evidence": "[W https://pmc.ncbi.nlm.nih.gov/articles/PMC10966102/]: 'R2 value of 0.67 compared to R2 value of 0.09'; 'up to 0.75 depending on the predicted sensory feature'; blind panel (black glasses). [W https://pmc.ncbi.nlm.nih.gov/articles/PMC10252411/]: R2 0.857, predictors residual sugar, TA, A280, A320, pH; 76 ciders; cross-validation; blind; CC BY.",
+     "revised_verdict": "promising"
+    }
+   ],
+   "not_checked": "1. I did not read the Vinmonopolet ToS PDF (2024-09-01), to respect the no-download rule; its ML and commercial clauses are still unknown. 2. I did not check whether the official Vinmonopolet API (as opposed to its web pages) returns clocks or a panel/importer flag. 3. I did not re-read the SAQ legal page, the Systembolaget trademark thread, the Ashton abstracts, or the Worch/Hodgson papers. 4. All [W] figures came through WebFetch's summariser, not verbatim reads; the Croijmans discrepancy could be a different table. 5. I did not verify whether Wine Enthusiast peer-group flights are grouped by variety. 6. No figures were measured against the repo's data. 7. No files were written."
+  }
+ },
+ {
+  "group": "behaviour",
+  "found": {
+   "routes": [
+    {
+     "id": "12",
+     "name": "Wine-list neighbours (sommelier-built restaurant lists: co-listing, section placement, printed descriptions)",
+     "what_it_predicts": "Relative style (light-to-bold position, crisp/rich section) of a wine from the section a sommelier put it in and the wines listed next to it; at best an ordinal body/weight label, not g/L or a panel intensity.",
+     "sources": [
+      {
+       "name": "Lab menu corpus GT-L1 (datasets/menu_corpus/extracted)",
+       "url": "local: /Users/aldemirkonuk/Projects/worktrees/wine-inventory-6051ef/datasets/menu_corpus/extracted",
+       "coverage": "26 lists, 4,822 entries [R research/flavor-lab/docs/evidence/design/LAB-PROGRAM.md:127]; red 1,877, white 961, sparkling 290, plus spirits/beer/sake lines [R measured this session over extracted/*.json]. Fields kept: name, producer, category, price, region, vintage, grape (grape on 1,223 of 4,822) [R same measurement]. The extraction kept NO section header, NO list position and NO printed description, so the corpus as built cannot carry this route.",
+       "licence": "Recorded as 'internal (scraped menus; terms per source)' [R LAB-PROGRAM.md:127]; per-restaurant terms were not read by me. Menus are published commercial documents, so copyright belongs to each restaurant [U].",
+       "objective_or_panel": "real:stated. It is one sommelier's judgment per list, not an instrument and not a panel."
+      },
+      {
+       "name": "Source PDFs behind GT-L1 (gitignored, main checkout)",
+       "url": "local: /Users/aldemirkonuk/Projects/restaurant-ai-automation/datasets/annotation_inbox/pdfs (55 files; gitignored by .gitignore:107)",
+       "coverage": "Only a few lists group wines by style. A pdftotext count of style-header lines found 8 (Theodora), 6 (Roka, mostly cocktail lines), 3 (Kinzie), 1 each for Anchovy Bar, Obelix and AVEC, and 0 for the other 20 [R measured this session]. Lines with tasting words: Kinzie 111, LYRA 68, Roka 38, Theodora 16, both Avli lists 16 each, others 0-11 [R measured]. Theodora prints full style sections, e.g. a white section headed 'Elegant and Rich' with a two-line style blurb [R pdftotext Theodora line ~1001]. Most lists are ordered by grape and region.",
+       "licence": "Same as above; not read per source.",
+       "objective_or_panel": "real:stated (sommelier opinion)"
+      },
+      {
+       "name": "Staub and Siegrist 2022, 'Rethinking the wine list' (IJWBR 34(3):447)",
+       "url": "https://www.emerald.com/ijwbr/article/34/3/447/160647/Rethinking-the-wine-list-restaurant-customers",
+       "coverage": "Two Swiss online studies, N=577 and N=276 [W url]",
+       "licence": "Paywalled article; abstract read only",
+       "objective_or_panel": "Consumer choice study. It does NOT check style groups against sensory measurement [W url]."
+      }
+     ],
+     "evidence_it_works": "I found no paper showing that co-listing or section placement predicts measured or panel taste. The closest evidence is indirect. Wine experts agree with each other more than novices when describing wine flavour (Croijmans and Majid 2016, PLOS ONE, n=20 wine experts, 22 coffee experts, 21 novices; CC BY) [W https://journals.plos.org/plosone/article?id=10.1371%2Fjournal.pone.0155845], which suggests a sommelier's section labels are not random. Style-grouped lists exist and consumers prefer them, but nobody has validated them against sensory data [W Emerald url]. Embedding methods such as item2vec learn item-item relations from co-occurrence [W https://arxiv.org/pdf/1603.04259, search snippet only], but co-occurrence on a list mostly means 'same section', not 'same taste'.",
+     "baseline_to_beat": "Route 1 (grape + region rules). This baseline is unusually hard to beat here, because 20 of 26 lists are themselves ordered by grape/region, so list neighbours largely re-encode route 1.",
+     "falsifiable_test": "Pre-register before opening any answer key. (1) Re-extract section header + ordinal position from only the style-sectioned lists (Theodora, Kinzie, LYRA, plus any found later). Extracting from local PDFs needs no download. (2) Freeze the join of those wines to a non-menu answer key (GT-W2 Vinmonopolet or GT-W3 Systembolaget body/fullness clocks), and report the join count first. If it is below 50 wines, the verdict is 'cannot test' and the route stops. (3) Metric: partial Spearman between section ordinal (light to bold) and clock body, controlling for the route-1 rule prediction. Holdout: leave-one-list-out. Pass only if the pooled partial rho is at least 0.10, its 95% bootstrap CI excludes 0, and the result holds on at least 2 of the held-out lists. Second arm: 5-nearest-co-listed-neighbour body vs route-1 body on the same joined wines, with MAE compared by a paired bootstrap and a grape-region-stratified permutation null.",
+     "leakage_and_circularity_risks": "(a) Circular with route 1: the sommelier probably sorts by the same grape/region priors the baseline encodes, so a raw correlation proves nothing. Only the residual over route 1 counts. (b) The answer-key wines and the menu wines barely overlap (US lists vs Nordic monopolies), so the join may be tiny and biased toward famous producers. (c) LLM-1 enriched.json is synthetic and must never be the answer key [R DATA_SOURCES.md:48]. (d) Printed descriptions may be copied from importer or critic notes, which is opinion laundering and conflicts with ruling 29's 'not the basis' [R .planning/decisions/0263-...md:220-226]. (e) Price confounds section placement: bold reds cost more.",
+     "founder_keystrokes_needed": "None to run the test on local PDFs. Licence: decide whether scraped-menu text may feed a published result. Per-source terms are unread, and that is a founder call.",
+     "verdict": "weak",
+     "why": "The menu corpus is real but mostly encodes grape/region order, so it re-encodes route 1. The style-sectioned subset is about 3-6 lists, and its answer-key join is unmeasured. Treat it as a cheap feature probe with a hard 'cannot test' stop, not a route to taste truth."
+    },
+    {
+     "id": "13",
+     "name": "Guest behaviour (reorders, swaps, out-of-stock substitution)",
+     "what_it_predicts": "Which wines guests treat as substitutes. If substitutes are taste-close, a substitution graph orders wines by taste similarity.",
+     "sources": [
+      {
+       "name": "Mudavym sales_events (POS)",
+       "url": "local schema: /Users/aldemirkonuk/Projects/worktrees/wine-inventory-6051ef/supabase/migrations/20260805000000_baseline_from_production.sql:5259",
+       "coverage": "Per-line POS events with inventory_id, quantity, price, pos_check_id, timestamp, server and stock_before/stock_after [R baseline:5259-5280]. There is NO guest identifier, so cross-visit reorders cannot be seen. Only same-check repeats and out-of-stock windows (stock_after=0) are visible. Real-house count: ruling 28 says count gates read only ids attested real, and the attested list does not exist yet [R 0263:206-208]. One real tenant per memory [U].",
+       "licence": "First-party operational data, internal.",
+       "objective_or_panel": "real:behavioural (choice, not taste)"
+      },
+      {
+       "name": "Product2Vec complements/exchangeability (Chen, Liu, Proserpio, Troncoso, Xiong 2020)",
+       "url": "https://arxiv.org/abs/2005.10402",
+       "coverage": "Shopping-basket embeddings [W url]",
+       "licence": "arXiv",
+       "objective_or_panel": "Method only"
+      },
+      {
+       "name": "Complements and substitutes from sales data (EPJ Data Science 2021)",
+       "url": "https://link.springer.com/article/10.1140/epjds/s13688-021-00297-4",
+       "coverage": "Method only; the claim that substitutes rarely co-occur in baskets comes from a search snippet [W search snippet, page not read]",
+       "licence": "unread",
+       "objective_or_panel": "Method only"
+      },
+      {
+       "name": "McAuley and Leskovec 2013 (BeerAdvocate/RateBeer)",
+       "url": "https://cseweb.ucsd.edu/~jmcauley/pdfs/www13.pdf",
+       "coverage": "Beer reviews with aspect ratings, including palate and taste [W search snippet; PDF not read]",
+       "licence": "unread",
+       "objective_or_panel": "crowd. Ruling 29 says such data may be studied but not used as the basis."
+      }
+     ],
+     "evidence_it_works": "I found no paper showing that purchase substitution predicts measured or panel wine taste. The basket literature separates complements from substitutes [W arxiv 2005.10402 abstract], but the page I read showed no validation that exchangeable items share attributes. One snippet reported that consumers' repurchase choices tracked their pre-tasting online choices more than their post-tasting liking [W search snippet attributed to a Frontiers 2013 paper, not opened]. If that holds, choice data measures marketing and price more than taste, which is evidence against this route [U until read].",
+     "baseline_to_beat": "Route 1 (grape + region rules), and a price-band + category null. Price is the likelier driver of swaps.",
+     "falsifiable_test": "This test can only run after the F12 attested-real list exists and covers at least 90 real house-days. (1) Natural experiment: find windows where wine X is 86'd (stock_after=0) and record what sells in the same category and price band during the next N services, compared with X's normal share. (2) Answer key: measured body or acidity from an external key (GT-W2/W3 clocks, or lab chemistry where it exists), joined and frozen before outcomes are looked at. (3) Metric: mean |Δbody| between X and its excess-share substitute, against a null drawn from same-category, same-price-band wines on the list. Pass if the substitute is closer than the null at one-sided p<0.05 on at least 30 stock-out events, AND beats a route-1 'nearest by grape/region' pick. Holdout: events in the latest 25% of dates are scored once.",
+     "leakage_and_circularity_risks": "(a) Staff steer the swap. Server and sommelier recommendations apply route-1 grape/region rules, so substitution can re-encode the baseline (server_id is present, so stratify by it). (b) The list design constrains choice: only listed wines can be chosen. (c) Price and position effects. (d) The simulator (SIM-1) is taste-blind and synthetic, so it is never evidence [R LAB-PROGRAM.md table, SIM-1 row]. (e) Using Tuzlu sim houses breaks ruling 28. (f) Small n: one house gives few stock-out events.",
+     "founder_keystrokes_needed": "Attest house ids as real/sim/fixture (ruling 28 F12) after preflight.txt. Any production read needs his explicit go-ahead (this pass made none).",
+     "verdict": "blocked",
+     "why": "No attested real house exists yet, and there is no guest id, so reorders are invisible. Even unblocked, choice mostly reflects price and staff steering rather than taste, with no published validation. A substitution graph might later help OD-164 'equal quality' substitution more than taste prediction."
+    },
+    {
+     "id": "V",
+     "name": "Founder's video idea: sommeliers explaining a set of wines (study the method)",
+     "what_it_predicts": "Nothing directly. It teaches the method. CMS deductive tasting runs from observed structure to grape/region/vintage, which is the inverse of the lab's task (identity to structure). The 'classic markers' a sommelier recites are a hand-written route-1 rule table.",
+     "sources": [
+      {
+       "name": "YouTube Terms of Service (effective 15 Dec 2023)",
+       "url": "https://www.youtube.com/static?template=terms",
+       "coverage": "All YouTube videos",
+       "licence": "Prohibits access, download or other use 'except as expressly authorized by the Service' or with YouTube's prior written permission, and bans automated means such as scrapers except public search engines [W url]",
+       "objective_or_panel": "n/a"
+      },
+      {
+       "name": "YouTube Data API captions.download",
+       "url": "https://developers.google.com/youtube/v3/docs/captions/download",
+       "coverage": "Caption tracks",
+       "licence": "Requires OAuth and 'permission to edit the video', at 200 quota units per call. Third parties get 403 [W url]. Transcripts of other people's videos are therefore not obtainable through the official API.",
+       "objective_or_panel": "n/a"
+      },
+      {
+       "name": "Real examples: GuildSomm 'Into the Glass' (Jackson Rohrbaugh MS blind-tasting neutral whites); 'Master Sommeliers Compete in Blind Wine Tasting'; Jancis Robinson's 1995 BBC Wine Course (10 episodes) on her YouTube channel; Jancis Robinson 'Mission Blind Tasting'",
+       "url": "https://www.youtube.com/watch?v=jdAuXuTPurE ; https://www.jancisrobinson.com/articles/complete-wine-course-now-on-youtube",
+       "coverage": "Known only from search-result snippets. The jancisrobinson.com page returned 403, and the GuildSomm policies page did not show its terms text [W search snippets only]",
+       "licence": "Not read. GuildSomm content is largely member-only [W guildsomm policies page, terms text not shown] [U]",
+       "objective_or_panel": "real:expert, a single taster's spoken judgment"
+      },
+      {
+       "name": "Written forms of the same method: CMS Deductive Tasting Grid (CMS Europe, Dec 2016) and WSET Systematic Approach to Tasting",
+       "url": "https://courtofmastersommeliers.org/other/deductive-tasting-grid/ ; https://www.wsetglobal.com/knowledge-centre/wset-systematic-approach-to-tasting-sat",
+       "coverage": "Attribute schema (sweetness, acid, tannin, alcohol, body on ordinal scales) [U for the exact scales; not read in these pages]",
+       "licence": "WSET says the SAT 'may only be reproduced with the written permission of the WSET', usually free [W wsetglobal url]. The CMS page states no reuse terms [W courtofmastersommeliers url].",
+       "objective_or_panel": "Schema, not data"
+      }
+     ],
+     "evidence_it_works": "I found no paper using sommelier video transcripts to predict taste. The nearest is SommBench, which is already in the lab as GT-P1 and is 'not a yardstick' [R LAB-PROGRAM.md GT-P1 row]. That expert wine vocabulary is more consistent than novices' [W PLOS ONE url] supports using the grid's attribute schema as a label vocabulary, not videos as data.",
+     "baseline_to_beat": "Route 1. The video content is largely route 1 spoken aloud.",
+     "falsifiable_test": "Only a method study is admissible: a human watches and hand-extracts no copyrighted text. Test: from the published CMS/WSET schema, write the grape+region 'classic marker' table as a frozen route-1 variant (R1-somm). Compare it with the lab's existing route-1 rules on the same held-out answer key (GT-W2/W3 clocks, test split). Metric: MAE on body/acidity ordinals. Pre-registered pass: R1-somm beats R1 by at least 0.1 ordinal step, paired bootstrap 95% CI excluding 0. If it fails, the method knowledge is already in the baseline.",
+     "leakage_and_circularity_risks": "A blind-tasting video reveals the identity at the end. Its structural calls are one taster's judgment, often filmed after rehearsal, so it is panel-of-one opinion, which ruling 29 puts below measurement. Using transcripts as an answer key would be both ToS-blocked and opinion-based. An LLM summarising videos would make the data synthetic:llm, never real.",
+     "founder_keystrokes_needed": "To use any video text: written permission from the channel owner (and YouTube's for automated access). Alternatively, commission and record his own sommelier session with a signed consent and licence, which merges into route 11 (staff tastings). For the WSET SAT: email WSET for reproduction permission (usually free) [W wsetglobal url].",
+     "verdict": "blocked",
+     "why": "YouTube's terms forbid scraping, and the captions API only serves videos you can edit, so third-party transcripts cannot be used as a corpus. Watching for the method is fine, but the method it teaches is the identity-to-structure rule table route 1 already is. The legal, useful form is the written CMS/WSET schema, plus self-recorded staff tastings."
+    }
+   ],
+   "new_routes_spotted": [
+    "Progressive-list section label as a weak ordinal style label: re-extract section header + position from local PDFs, a cheap upgrade to GT-L1. The current extraction discarded both.",
+    "Out-of-stock natural experiment (stock_before/stock_after in sales_events): the identifiable form of route 13. Also feeds OD-164 'equal quality' substitution.",
+    "Self-recorded, consented sommelier flights at a real house: a legal version of the video idea that merges into route 11, with the house owning the licence.",
+    "CMS grid / WSET SAT as the label schema for every panel route (one shared ordinal vocabulary). WSET permission needed to reproduce it.",
+    "Menu-printed food pairings (wine next to dish) as a pairing signal for later food work. Opinion, not taste truth.",
+    "Retail shelf-talker 'if you like X try Y' pairs: same substitution logic as route 13, but third-party opinion."
+   ],
+   "not_checked": "Not read: per-restaurant terms for the 26 menus; the GuildSomm Terms of Use text (its policies page did not show it); the Jancis Robinson YouTube page (403); the Frontiers 2013 repurchase paper and the EPJ Data Science substitutes paper (snippets only); the full Product2Vec paper (abstract only); the McAuley and Leskovec PDF; the exact CMS/WSET scale levels. Not measured: the join count between style-sectioned menu wines and the GT-W2/W3 clocks. That count decides whether route 12 can be tested at all. Production sales_events was not queried, by rule, and the number of real houses is unverified (memory says one tenant [U]). Incident: a WebFetch of the CMS 2024 exam-format PDF (mastersommeliers.org) auto-saved the binary to /Users/aldemirkonuk/.claude/projects/-Users-aldemirkonuk-Projects-restaurant-ai-automation/fce0db18-3e9b-4036-b58b-67a238d50d85/tool-results/webfetch-1791212184169-jsmbrb.pdf. I did not request the save or open the file, and the founder may want it deleted under the no-download rule. No repo file was written."
+  },
+  "attack": {
+   "attacks": [
+    {
+     "route_id": "12",
+     "claim_attacked": "The extraction kept NO list position, so the corpus as built cannot carry this route",
+     "objection": "Position is not lost. Each extracted file is an ordered JSON array under 'wines', so ordinal position survives as array index. For Theodora, a style word also leaks into the 'category' field. The finder's 'needs re-extraction' premise is overstated: position, and partly section, is already readable.",
+     "holds": false,
+     "evidence": "Theodora_Wine_List_December2025_02_18_2026.json is a dict with keys menu/pages/wine_count/seconds/wines and 337 ordered wines. Its category values include 'light red' (4), 'Dark Orange' and 'Sparkling White' [R datasets/menu_corpus/extracted, measured this session]. The full field census over 4,822 entries has no section or description field, which confirms that part of the claim [R same measurement]. That array order matches the PDF order is [U]: not checked against the PDFs.",
+     "revised_verdict": "weak"
+    },
+    {
+     "route_id": "12",
+     "claim_attacked": "Experts agree more than novices (Croijmans and Majid 2016), so a sommelier's section labels are not random",
+     "objection": "The paper says less than this. It covered 5 red wines only, and it was about free-text smell and flavour descriptions, not body or weight placement. Its own finding is that the expert advantage shrank when all responses were analysed, not only the first. It does not support 'section placement tracks measured style'.",
+     "holds": true,
+     "evidence": "[W https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0155845]: 63 participants; 5 red wines, 5 coffees, 10 odours, 8 tastes. Experts agreed more on first responses, but 'this advantage diminished when researchers analyzed all responses'. CC BY.",
+     "revised_verdict": "weak"
+    },
+    {
+     "route_id": "12",
+     "claim_attacked": "Falsifiable test: join style-sectioned menu wines to the GT-W2 Vinmonopolet / GT-W3 Systembolaget clocks",
+     "objection": "The answer key is not in hand and may be inadmissible. (1) Access to both GT-W2 and GT-W3 is recorded as unverified, and GT-W3 is a third-party mirror of an undocumented API. (2) GT-W2 clocks are 'importer-set otherwise' outside the core range. An importer setting a clock from grape and region would make the route-1 residual pure noise by construction: leakage into the baseline, not just a confound. (3) Ruling 29 names shops' tasting notes as study-only, not the basis, so a shop-assigned clock as the sole answer key is at best borderline. (4) Coverage: the style-sectioned lists are a Chicago Greek list (LYRA: Nemea, Kefallonia) and a Czech/Moravian natural-orange list (Theodora). These are small producers that Nordic monopoly catalogues are unlikely to carry. A join under 50 wines, so 'cannot test', is the likely outcome [U, join not measured]. The route therefore has no admissible answer key today.",
+     "holds": true,
+     "evidence": "[R research/flavor-lab/docs/evidence/design/LAB-PROGRAM.md:120-121]: GT-W2 'panel for core range, importer-set otherwise', access unverified; GT-W3 'assigner unverified; third-party mirror of an undocumented API'. [R .planning/decisions/0263-...md:225]: 'Vivino and critics' or shops' tasting notes may be studied, but the research is not to be based on that'. LYRA and Theodora regions [R extracted JSON, first entries, measured]. No Vinmonopolet or Systembolaget data file was found under datasets/ [R ls of datasets/, this session; grep incomplete because of a zsh glob error].",
+     "revised_verdict": "blocked"
+    },
+    {
+     "route_id": "12",
+     "claim_attacked": "Licence: scraped menus may feed a result",
+     "objection": "The lab's own record says 'terms per source', and no per-source terms have been read. Printed descriptions on a list are the restaurant's copyrighted text and are often copied from importers, which is opinion laundering. Using position and section only, as derived facts and not text, is the defensible form. Even that is unconfirmed for publication.",
+     "holds": true,
+     "evidence": "[R LAB-PROGRAM.md:127] 'internal (scraped menus; terms per source)'. Per-source terms unread [U].",
+     "revised_verdict": "blocked"
+    },
+    {
+     "route_id": "13",
+     "claim_attacked": "There is NO guest identifier, so cross-visit reorders cannot be seen",
+     "objection": "This is overstated. sales_events has pos_raw_data jsonb and pos_order_id, and a raw POS payload (Toast or Square checks) can carry customer or guest objects. The absence of a guest id is unproven until pos_raw_data is inspected. This does not rescue the route.",
+     "holds": false,
+     "evidence": "[R supabase/migrations/20260805000000_baseline_from_production.sql:5259-5285]: columns include pos_order_id, pos_check_id, pos_raw_data jsonb, stock_before, stock_after, server_id, wine_id. There is no named guest column. What pos_raw_data contains is [U]: production was not queried, by rule.",
+     "revised_verdict": "blocked"
+    },
+    {
+     "route_id": "13",
+     "claim_attacked": "An out-of-stock natural experiment via stock_after=0 identifies substitutes",
+     "objection": "stock_after is the platform's own book count, not a physical 86. In a house where the book drifts from the shelf, 'stock_after=0' marks inventory error, and real 86s happen while the book shows stock. A guest's choice measures price and the server's steer, and the server steers by grape and region, so the signal re-encodes route 1. The answer key is the same unavailable, possibly inadmissible GT-W2/W3 clock as in route 12. Thirty stock-out events of the same category and price band in one house, with an attested-real gate that does not exist yet, makes it unrunnable.",
+     "holds": true,
+     "evidence": "[R .planning/decisions/0263-...md:206-208] (ruling 28): count gates read only ids attested real, and the list does not exist yet. [R LAB-PROGRAM.md:120-121]: answer-key access unverified. Book-versus-shelf drift is [U].",
+     "revised_verdict": "blocked"
+    },
+    {
+     "route_id": "V",
+     "claim_attacked": "Third-party transcripts are not obtainable through the official YouTube API",
+     "objection": "Attempted refutation failed. The documentation confirms it.",
+     "holds": true,
+     "evidence": "[W https://developers.google.com/youtube/v3/docs/captions/download]: 'This method requires the user to have permission to edit the video'; quota cost 200 units; scopes youtube.force-ssl or youtubepartner.",
+     "revised_verdict": "blocked"
+    },
+    {
+     "route_id": "V",
+     "claim_attacked": "Test: an R1-somm 'classic marker' table from CMS/WSET beating route-1 rules on the GT-W2/W3 clocks",
+     "objection": "The test is circular and has no admissible key. The CMS/WSET marker tables are the textbook grape-and-region priors, the same knowledge an importer or shop taster uses to set a clock without tasting (GT-W2 is importer-set outside the core range). Any win by R1-somm could reflect a shared prior, not taste truth. The exact SAT scales were not read, and WSET bars reproduction without written permission, so the table cannot even be frozen into the repo without that permission. The useful residue, self-recorded staff flights, is route 11 and not a separate route.",
+     "holds": true,
+     "evidence": "[R LAB-PROGRAM.md:120] 'importer-set otherwise'. WSET permission requirement as cited by the finder [W wsetglobal url, not re-read by me]. CMS/WSET scale levels [U].",
+     "revised_verdict": "blocked"
+    }
+   ],
+   "not_checked": "Not re-read: the YouTube ToS page, the WSET SAT page, the Staub and Siegrist abstract, the Product2Vec abstract, or the EPJ and Frontiers papers; finder citations to these were left standing unverified. I did not check whether the JSON array order matches PDF order, and did not count the join between menu wines and Vinmonopolet/Systembolaget catalogues (no local catalogue was found; the dataset search was incomplete because of a zsh glob error). pos_raw_data contents are unknown, since production was not queried. Per-restaurant menu terms are unread. I did not open DATA_SOURCES.md or P-ground-truth-first.md beyond a grep of DATA_SOURCES.md:48. The finder reported a CMS exam-format PDF that a WebFetch auto-saved to the session tool-results directory; it remains for the founder to decide whether to delete it, and I did not touch it. No files were written."
+  }
+ },
+ {
+  "group": "chemistry_beyond",
+  "found": {
+   "routes": [
+    {
+     "id": "14a",
+     "name": "Wine aroma compounds per grape and process (rotundone, methoxypyrazines, thiols, esters) as a predictor of aroma families",
+     "sources": [
+      {
+       "name": "FlavorDB2 (CoSyLab)",
+       "url": "https://cosylab.iiitd.edu.in/flavordb2/",
+       "licence": "CC BY-NC-SA 3.0, non-commercial [R research/flavor-lab/docs/evidence/phase0/H-external-food-pairing-data.md:222]",
+       "coverage": "25,595 molecules, 2,254 linked to 936 ingredients [R H-external-food-pairing-data.md:221]; presence only, no concentrations, no per-food thresholds [R H:226-227]",
+       "objective_or_panel": "Literature-compiled presence plus text descriptors; not instrument values on a given wine [R H:223,226]",
+       "access_cost": "free; no bulk export found [R H:224]"
+      },
+      {
+       "name": "FooDB",
+       "url": "https://foodb.ca",
+       "licence": "CC BY-NC 4.0 [R H:234]",
+       "coverage": ">28,000 chemicals in >1,000 foods [R H:240]; many rows expected/predicted not quantified [U, R H:241]",
+       "objective_or_panel": "Mixed: compiled literature plus some measured metabolome data [R H:240]",
+       "access_cost": "free; site 403 behind Cloudflare to WebFetch [R H:233]"
+      },
+      {
+       "name": "Flavornet (Acree & Arn, Cornell)",
+       "url": "https://www.flavornet.org",
+       "licence": "not read: site is a frameset and info page 404'd this pass [W https://www.flavornet.org/info.html]; licence UNVERIFIED [U]",
+       "coverage": "GC-olfactometry-detected odorants with descriptors and Kovats indices [W search result https://flavornet.org/d_kovats_ov101.html]; count UNVERIFIED [U]",
+       "objective_or_panel": "GCO: instrument separation plus human sniffer descriptor",
+       "access_cost": "free web pages"
+      },
+      {
+       "name": "Le Quéré/Zenodo 16 French reds (8 Pinot Noir Burgundy, 8 Cabernet Franc Loire), Data in Brief",
+       "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC6468180/",
+       "licence": "CC BY 4.0, data on Zenodo doi:10.5281/zenodo.1213610 [W https://pmc.ncbi.nlm.nih.gov/articles/PMC6468180/]",
+       "coverage": "16 wines, 45 quantified VOCs, 33 descriptors by 16 trained panelists, GC-O by 8 judges [W same]",
+       "objective_or_panel": "Instrument concentrations (HS-SPME-GC-MS) plus trained-panel descriptive scores",
+       "access_cost": "free; per-file yes needed (ruling 24)"
+      },
+      {
+       "name": "A-TEEM grape-to-wine Cabernet Sauvignon study (Foods 12:757)",
+       "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC9955574/",
+       "licence": "CC BY; data 'in the article and supplementary material' [W https://pmc.ncbi.nlm.nih.gov/articles/PMC9955574/]",
+       "coverage": "74 grape homogenates, 3 vintages, 8 South Australian regions, one variety; 9-11 panelists [W same]",
+       "objective_or_panel": "Spectroscopy (instrument) inputs, trained-panel targets",
+       "access_cost": "free"
+      },
+      {
+       "name": "Lund et al. NZ Sauvignon blanc (AJEV 63:62)",
+       "url": "https://www.ajevonline.org/content/63/1/62.full",
+       "licence": "journal copyright; not open data [U]",
+       "coverage": "79 wines, 20 volatiles, 16 descriptors, NZ vs USA/ZA/CL/AU/FR [W https://www.ajevonline.org/content/63/1/62.full]",
+       "objective_or_panel": "Instrument plus trained panel",
+       "access_cost": "read-only paper"
+      }
+     ],
+     "evidence_it_works": "Compound-to-panel links are real inside single studies: Marlborough 3MH/3MHA significantly higher than other regions and tied to tropical/passion-fruit descriptors, with some wines >5000 ng/L 3MH [W https://www.ajevonline.org/content/63/1/62.full]; rotundone threshold 16 ng/L red wine [W search snippet citing Wood 2008, U] and IBMP ~2 ng/L with typical 0.5-50 ng/L [W search snippet, U]. Spectral A-TEEM predicted 5/22 attributes R2>0.7 on a random 85:15 test (pepper flavour 0.836, but fruit sweetness 0.06) [W PMC9955574]. Key limit: a 2020 Pinot study had n=9 wines (one vineyard) yet reported R=0.98 [W https://pmc.ncbi.nlm.nih.gov/articles/PMC7374325/], i.e. headline numbers in this literature are mostly tiny-n, single-site. Perceiver heterogeneity is large: ~40% of 109 participants were anosmic to rotundone at 2000 ng/L, and only 8 of 34 consistent responders preferred spiked wine [W https://pmc.ncbi.nlm.nih.gov/articles/PMC7551619/]. No paper found that maps a menu-level identity (grape, region) through public compound tables to panel aroma and beats a grape lookup.",
+     "baseline_to_beat": "Route 1 grape+region rules. Structural problem: for a menu wine the compound vector is itself looked up from grape (and maybe region), so it is a re-encoding of route 1, not new information, unless an extra input (vintage weather, clone, a lab analysis) moves the compound estimate.",
+     "falsifiable_test": "Pre-register: on a held-out set of wines with trained-panel aroma scores (Zenodo 1213610 is too small at 16; needs a pooled set or the Nordic clocks' aroma fields if any), compare Spearman per aroma family between (a) grape-mean of the training panel scores and (b) a grape->compound-prior->OAV->family model. Holdout = leave-one-grape-out is meaningless for (a), so use leave-one-producer-out within grape. Metric: mean per-family Spearman, paired bootstrap 95% CI on (b)-(a); pass only if CI lower bound >0. Prediction: no lift (CI spans 0).",
+     "leakage_and_circularity_risks": "(1) Circular: compound priors per grape are compiled from studies of typical varietal wines, i.e. the same typicity the grape baseline encodes. (2) FlavorDB descriptors are text from Fenaroli/Flavornet, the same vocabulary as tasting notes, so 'pepper' -> rotundone -> 'pepper' is a label echo. (3) Replicate leakage: A-TEEM split was 378/66 samples from 74 homogenates with only spectroscopy duplicates kept together [W PMC9955574]; whether panel replicates crossed the split is UNVERIFIED [U]. (4) Presence-only data has no dose, but aroma depends on dose vs threshold. (5) Anosmia means a 'peppery' label is wrong for a large fraction of guests regardless of chemistry. (6) NC licences (FlavorDB, FooDB) contaminate any product model [R research/flavor-lab/docs/evidence/design/P-simulation-first.md:467].",
+     "verdict": "weak",
+     "why": "Good for explanation (why a Syrah reads peppery, why Marlborough reads tropical) and as a feature for a vintage-weather route, but from menu inputs it can only restate grape+region; open measured compound-plus-panel data is tiny (16 wines) and the big compound databases are presence-only and non-commercial.",
+     "what_it_predicts": "Aroma families (green/pepper/tropical/fruity-ester) and their likely intensity given grape and process",
+     "founder_keystrokes_needed": "Decide whether NC-licensed FlavorDB/FooDB may be used for internal research only (features, never product); per-file yes for Zenodo 1213610 (ruling 24)."
+    },
+    {
+     "id": "14b",
+     "name": "Shared aroma compounds as the wine-to-food pairing bridge",
+     "sources": [
+      {
+       "name": "Ahn et al. 2011 flavour network (Sci Rep 1:196)",
+       "url": "https://zenodo.org/records/11449658",
+       "licence": "data CC BY 4.0, article CC BY-NC-SA 3.0 [R H-external-food-pairing-data.md:247]",
+       "coverage": "56,498 recipes, 381 ingredients, 1,021 compounds from Fenaroli [R H:249-250]",
+       "objective_or_panel": "Compounds literature-compiled; pairing signal is recipe co-occurrence (cultural behaviour), not taste [R H:253-254]",
+       "access_cost": "free, 829.6 kB"
+      },
+      {
+       "name": "FlavorGraph (Park 2021)",
+       "url": "https://github.com/lamypark/FlavorGraph",
+       "licence": "code Apache-2.0, data inherits Recipe1M research-only + FlavorDB NC [R H:261-262]",
+       "coverage": "embedding over Recipe1M+FlavorDB",
+       "objective_or_panel": "model-derived",
+       "access_cost": "free"
+      }
+     ],
+     "evidence_it_works": "Against: Spence 2020 review calls the compound-sharing food-pairing hypothesis 'now-discredited' [R H-external-food-pairing-data.md:398]; Ahn found East Asian cuisines avoid shared compounds, so co-use is cultural not universal [R H:251]. A Sherry pairing paper (Beverages 12:106) reportedly finds odour-potency of shared molecules matters more than counts [W search snippet only, page 403, U]. No study found that shared compounds predict trained-panel or consumer wine-dish pairing ratings with a holdout.",
+     "baseline_to_beat": "Basic-taste pairing rules (acid vs fat, tannin vs protein/fat, sweet wine >= sweet dish, salt vs bitterness) on SVT-style food tastes, plus grape+region route 1 for the wine side.",
+     "falsifiable_test": "Pre-register on any held-out set of rated wine-dish pairs (none open found; would need Studio gold or a commissioned panel): Spearman of compound-overlap score vs pairing rating, compared with the basic-taste rule score; pass only if the overlap model adds positive partial correlation with bootstrap CI excluding 0 after controlling for the taste-rule score.",
+     "leakage_and_circularity_risks": "Recipe co-use is scraped UGC and encodes cuisine, not taste; descriptor overlap echoes text; the lab has no rated pairing holdout, so any result would be validated on co-use, which is not the target.",
+     "verdict": "blocked",
+     "why": "No measured pairing-rating holdout exists in open data, the core hypothesis is disputed in the literature, and Ahn validates co-use only; this route cannot be tested honestly yet.",
+     "what_it_predicts": "Which wine aroma families harmonise with which dish ingredients",
+     "founder_keystrokes_needed": "None now; a pairing-rating gold set needs the F4/F5 labeller decision already open in the lab."
+    },
+    {
+     "id": "15a",
+     "name": "Beer taste from label facts (BJCP/BA style, IBU, SRM/EBC, ABV) and measured chemistry",
+     "sources": [
+      {
+       "name": "Schreurs et al. 2024 Nat Commun 15:2368, Zenodo 10653704",
+       "url": "https://zenodo.org/records/10653704",
+       "licence": "CC BY 4.0 [W https://zenodo.org/records/10653704]; RateBeer scores restricted, author permission needed [W https://pmc.ncbi.nlm.nih.gov/articles/PMC10966102/]",
+       "coverage": "250 beers, 22 styles, >200 chemical properties, trained panel, 180k reviews [W PMC10966102]; xlsx 5.3 MB stated to include panel scores and chemistry [W zenodo 10653704], resolving the lab's open question at P-ground-truth-first.md:514 pending a look inside",
+       "objective_or_panel": "Chemistry instrument-measured; targets trained panel and consumer",
+       "access_cost": "free; per-file yes"
+      },
+      {
+       "name": "BJCP 2021 Style Guidelines",
+       "url": "https://www.bjcp.org/faq/i-want-to-use-your-style-guidelines-can-i/",
+       "licence": "Copyright BJCP; naming/numbering, style parameters and overall impression 'can be used for other purposes', full text may not be reposted; apps must carry the copyright notice [W https://www.bjcp.org/faq/i-want-to-use-your-style-guidelines-can-i/]",
+       "coverage": "style ranges for IBU, SRM, OG/FG, ABV per style; 121 styles [R research/flavor-lab/docs/evidence/phase0/C-beverages.md:119]",
+       "objective_or_panel": "Committee-defined ranges (expert convention), not measurements of a given beer",
+       "access_cost": "free"
+      },
+      {
+       "name": "Brewers Association Beer Style Guidelines 2024-2026",
+       "url": "https://www.brewersassociation.org/edu/brewers-association-beer-style-guidelines/",
+       "licence": "Permission required for apps/databases or revenue-adjacent use; text may not be altered [W search snippet of 2024 PDF, U]; the web page itself showed no terms [W that URL]",
+       "coverage": "style ranges",
+       "objective_or_panel": "Expert convention",
+       "access_cost": "permission request"
+      },
+      {
+       "name": "Nordic monopoly beer fields (Alko EBU/EBC, Vinmonopolet bitterhet clock)",
+       "url": "see lab GT-W2/GT-W3",
+       "licence": "UNVERIFIED [R research/flavor-lab/docs/evidence/design/P-ground-truth-first.md:55-56]",
+       "coverage": "thousands of SKUs [U]",
+       "objective_or_panel": "EBU/EBC stated measurements; clocks are panel/importer set",
+       "access_cost": "key registration (ruling 12)"
+      }
+     ],
+     "evidence_it_works": "Schreurs: chemistry predicts trained-panel attributes at overall R2 0.21 (up to 0.75 for single traits), best for bitterness, sweetness, alcohol, malt; poor for trained-only aromas (esters, coriander, diacetyl); consumer appreciation R2 0.67; adding style to chemistry did not help (0.66 vs 0.67); split 175/75 stratified by style [W PMC10966102]. IBU vs perception: in 6 beers x 50 consumers IBU correlated r=-0.91 with bitterness liking (liking, not intensity) [W https://pmc.ncbi.nlm.nih.gov/articles/PMC11167190/]; a brewing-science source says IBU is non-linear with perceived bitterness when residual extract and ethanol are high [W search snippet only, U].",
+     "baseline_to_beat": "Style-mean lookup (BJCP style midpoint for IBU/SRM/ABV, or training-set panel mean per style). This is the route-1 analogue; the lab already expects style rho 0.6-0.8 for bitterness [R P-ground-truth-first.md:418].",
+     "falsifiable_test": "On Schreurs xlsx: predict each panel attribute for held-out beers from (a) style mean, (b) style + stated ABV + IBU-if-measured, (c) full chemistry. Holdout = group by brewery (not the paper's random style-stratified split), 5 folds, seed frozen. Metric: per-attribute Spearman, paired bootstrap CI of (b)-(a); pre-register that (b) beats (a) on bitterness and sweetness only. Falsified if CI includes 0 for bitterness.",
+     "leakage_and_circularity_risks": "Paper split was style-stratified random, so the same brewery or near-identical beers can sit on both sides [U]; the CC BY pickled RateBeer model was trained on restricted RateBeer data, so using it launders a restricted source; BJCP ranges are not measurements of a SKU, and ABV/IBU on a menu are attributive under the drink-table rule (never model-written) [R research/flavor-lab/docs/evidence/design/LAB-PROGRAM.md:293]; beer style is filled on 0 of 57 Mudavym rows [R LAB-PROGRAM.md:293], so in-distribution inputs are missing; Belgian 250-beer set is out of distribution for Antalya [R P-ground-truth-first.md:483].",
+     "verdict": "promising",
+     "why": "The one route here with an open, CC BY, instrument-plus-panel dataset and published holdout numbers; bitterness and sweetness are the predictable traits, and stated label facts (style, ABV, IBU) are measured or near-measured inputs. Aroma traits stay weak.",
+     "what_it_predicts": "Bitterness, sweetness, body/alcohol warmth, malt intensity; not fine aroma",
+     "founder_keystrokes_needed": "Per-file yes for the Schreurs xlsx; email BJCP communication director with screenshots before seeding style parameters into product (R90 already asks this) [R C-beverages.md:119]; BA permission if its ranges are used; RateBeer scores only with author permission (recommend not)."
+    },
+    {
+     "id": "15b",
+     "name": "Spirits taste from age, cask, mash bill, region",
+     "sources": [
+      {
+       "name": "Wishart Whisky Classified",
+       "url": "see lab G S1",
+       "licence": "CC0 by a Kaggle re-uploader, owner terms UNVERIFIED; derived by hand from 10 tasting books [R research/flavor-lab/docs/evidence/phase0/G-external-wine-beverage-data.md:70]",
+       "coverage": "86 malts x 12 dims [R G:70]",
+       "objective_or_panel": "Expert opinion coded from notes (not measured)",
+       "access_cost": "free"
+      },
+      {
+       "name": "Fraunhofer whisky odour prediction (Commun Chem 2024)",
+       "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC11659623/",
+       "licence": "article CC BY 4.0; code OSF kyu9r; data on request [W PMC11659623]",
+       "coverage": "16 whiskies (9 Scotch, 7 American), 11 panelists, RATA top-5 of 17 attributes, LOO CV [W same]",
+       "objective_or_panel": "GC-MS instrument inputs, panel targets",
+       "access_cost": "email data request"
+      },
+      {
+       "name": "Lahne et al. 2019 J Food Sci 84:629 bourbon vs rye",
+       "url": "https://ift.onlinelibrary.wiley.com/doi/abs/10.1111/1750-3841.14468",
+       "licence": "journal copyright; page 403 [W attempted]",
+       "coverage": "24 whiskeys [W search snippet, U]",
+       "objective_or_panel": "Trained descriptive panel",
+       "access_cost": "paper only"
+      },
+      {
+       "name": "TTB Public COLA Registry",
+       "url": "https://catalog.data.gov/dataset/ttb-public-cola-registry-search-and-download-extract-data-about-colas-that-meet-specified-",
+       "licence": "CC0 1.0 [W that data.gov page]",
+       "coverage": "approved US labels with images since ~1999-2003 [W search snippet, U]",
+       "objective_or_panel": "Regulatory label facts (age statement, ABV, class/type), not taste",
+       "access_cost": "free CSV export of search results"
+      }
+     ],
+     "evidence_it_works": "Mixed and partly against the founder's inputs: Lahne 2019 reports no attribute predicted by mash bill (bourbon vs rye), while producer and age at bottling did differ [W search snippet of abstract, U - abstract page 403]. A follow-up with controlled mashbills found 18 of 35 attributes differed by mash bill and aging time [W search snippet for Phetxumphou 2020, U]. Fraunhofer CNN F1 0.71 / MCC 0.68 vs single-panelist F1 0.35 / MCC 0.15 on n=16 LOO [W PMC11659623] - n is tiny. Wishart peated/smoky is a strong prior but 'peated' is the label itself [R LAB-PROGRAM.md:295-297].",
+     "baseline_to_beat": "Category + region mean (Islay vs Speyside vs bourbon), i.e. route 1 for spirits; plus producer identity, which Lahne suggests carries more than mash bill.",
+     "falsifiable_test": "On Wishart 86 (only open option): leave-one-distillery-out, predict 12 dims from region alone vs region + stated age + cask type (from labels/COLA where findable). Metric: mean per-dim Spearman, bootstrap CI of the difference; pre-registered prediction: no lift beyond region for most dims; non-gating because n<100 [R LAB-PROGRAM.md:650].",
+     "leakage_and_circularity_risks": "Wishart and Lapointe-Legendre share Michael Jackson's notes so agreement is no ceiling [R LAB-PROGRAM.md:297]; Wishart is distillery-level, but age/cask vary per bottling so the target does not even have the bottling resolution the inputs need; 'peated' as a feature is label leakage; Fraunhofer n=16 LOO overfit risk; COLA labels are marketing claims (e.g. cask finish) not process logs.",
+     "verdict": "weak",
+     "why": "No open dataset pairs measured spirit chemistry or bottling-level process with panel scores at useful n; the open target (Wishart) is book-opinion at distillery level, and the best panel evidence says mash bill category does not show up in perception.",
+     "what_it_predicts": "Smoke, sweetness/vanilla, fruit, spice, body",
+     "founder_keystrokes_needed": "Email Fraunhofer (andreas.grasskamp@ivv.fraunhofer.de per the paper) only if he wants the 16-whisky set; Nordic spirit clocks via the existing ruling-12 key."
+    }
+   ],
+   "not_checked": "Flavornet licence (frameset pages, info page 404). FooDB status field and wine-specific rows (Cloudflare 403, per lab record). OENO One rotundone review (TLS certificate error) and its variety/vintage ranges. The Wood 2008 rotundone threshold, the IBMP numbers and the IBU non-linearity claim come from search snippets, not pages I opened. I could not open the Lahne 2019 abstract (403). Two PDFs (the Lahne author copy and the Uark pairing PDF) came back as binary, and the fetch tool saved them automatically to the session tool-results folder. I did not read them, but under the no-downloads rule you should know they exist. The Nature full text was behind a login redirect, so the Schreurs numbers come from the PMC copy. I did not open the Schreurs xlsx, so whether it holds per-beer panel scores rests only on the Zenodo description. Brewers Association terms come from a PDF search snippet. The web page showed none. The Sherry pairing paper (MDPI) returned 403. I did not search Untappd, sake or cider. I did not check whether the A-TEEM supplementary data holds per-sample panel scores. Of the Nordic monopoly terms, I re-read none; I relied on the lab record.",
+   "new_routes_spotted": [
+    "Perceiver-heterogeneity route: predict the share of guests who will perceive a trait (rotundone anosmia ~40% in 109 people [W PMC7551619]), so the product says 'peppery to some' instead of a single intensity",
+    "Tiny open chemistry-plus-panel eval sets (Zenodo 1213610, 16 French reds, CC BY; A-TEEM Cabernet supplementary, CC BY) as sanity checks for any chemistry-based route, never as training sets",
+    "TTB COLA registry (CC0) as a source of stated label facts for spirits, beer and wine (age, ABV, class/type, appellation) to fill the drink-table 'stated' cells, not taste",
+    "Producer-as-predictor for spirits: Lahne reports producer and age beat mash bill, so a producer-house-style lookup may beat a process-feature model",
+    "Schreurs cross-kind check: test whether the beer taste axes that chemistry predicts well (bitterness, sweetness, alcohol) are the same ones the Nordic clocks encode, to choose which beer axes to publish",
+    "Vintage-weather x compound crossover: methoxypyrazines fall with ripening, sun and temperature [W search snippet, U], so weather may move a grape-level compound prior, which is the only way route 14 could add information over route 1"
+   ]
+  },
+  "attack": {
+   "attacks": [
+    {
+     "route_id": "14a",
+     "claim_attacked": "Spectral A-TEEM predicted 5/22 attributes R2>0.7 on a random 85:15 test (pepper flavour 0.836)",
+     "objection": "The headline number is inflated by replicate leakage, and it was cherry-picked. 444 samples came from only 74 homogenates. The split was random and kept only spectroscopy duplicates together, so other extracts or replicates of the same homogenate, which share the same wine's panel score, can sit on both sides. Pepper AROMA was only 0.483; the 0.836 is pepper FLAVOUR. The inputs are also lab spectra of grape homogenate, which a restaurant menu never has.",
+     "holds": true,
+     "evidence": "'split randomly into Train (378 samples) and Test (66 samples) ... with spectroscopy duplicates kept together'; 74 homogenates in triplicate; pepper aroma R2 = 0.483, pepper flavour 0.836; spectra from grape homogenate, targets on finished wines [W https://pmc.ncbi.nlm.nih.gov/articles/PMC9955574/]. That panel replicates crossed the split is an inference from 444/74 ≈ 6 samples per homogenate [U].",
+     "revised_verdict": "weak"
+    },
+    {
+     "route_id": "14a",
+     "claim_attacked": "Compound-to-panel links are real (Lund NZ Sauvignon blanc: Marlborough 3MH/3MHA high, tropical descriptors)",
+     "objection": "Lund's finding is a REGION effect: Marlborough wines are high in thiols. A grape+region lookup captures it with no chemistry at all, so the study supports the route-1 baseline rather than lift over it. The page also states no held-out or cross-validated test of its classification. Separately, the 16-wine Zenodo set is misattributed: the record's authors are Villière et al., not Le Quéré.",
+     "holds": true,
+     "evidence": "Wines >5000 ng/L 3MH and >500 ng/L 3MHA were Marlborough; CVA, classification-tree and PLS methods were used, with no held-out evaluation stated; commercial wines US$6-20; © 2012 ASEV [W https://www.ajevonline.org/content/63/1/62.full]. Zenodo 1213610 authors: Villière, Symoneaux, ... Guérin; CC BY 4.0; 8 Pinot Noir + 8 Cabernet Franc [W https://zenodo.org/records/1213610]; the lab records it as Villière et al. 2018 [R research/flavor-lab/docs/DATA_SOURCES.md:22]",
+     "revised_verdict": "weak"
+    },
+    {
+     "route_id": "14a",
+     "claim_attacked": "Perceiver heterogeneity: ~40% of 109 anosmic to rotundone at 2000 ng/L; 8 of 34 consistent responders preferred spiked wine",
+     "objection": "Checked, and the numbers hold. They cut against the route: even a correct compound prediction mislabels 'peppery' for about 40% of guests, so intensity from chemistry has a hard ceiling for any guest-facing use.",
+     "holds": false,
+     "evidence": "22 of 56 orthonasal and 23 of 54 retronasal participants were anosmic; 34 of 86 were consistent responders, of whom 8 preferred the spiked wine [W https://pmc.ncbi.nlm.nih.gov/articles/PMC7551619/]",
+     "revised_verdict": "weak"
+    },
+    {
+     "route_id": "14a",
+     "claim_attacked": "FlavorDB/FooDB as compound priors",
+     "objection": "These sources only record whether a compound is present, they are non-commercial, and their descriptors are text compiled from Fenaroli and Flavornet. So pepper -> rotundone -> pepper is a label echo. The lab's own record already lists both as NC contamination for product models.",
+     "holds": true,
+     "evidence": "FlavorDB: CC BY-NC-SA 3.0, presence/absence only, text descriptors [R research/flavor-lab/docs/evidence/phase0/H-external-food-pairing-data.md:222-227]; NC list [R research/flavor-lab/docs/evidence/design/P-simulation-first.md:467 (R4 row)]",
+     "revised_verdict": "weak"
+    },
+    {
+     "route_id": "14b",
+     "claim_attacked": "No study found that shared compounds predict trained-panel or consumer wine-dish pairing ratings",
+     "objection": "Overstated. The lab's own record already lists a consumer experiment in which shared aroma raised harmony, and raised liking in one of two experiments (Eschevins 2018). It also lists a 15-principle expert elicitation. Neither has a holdout, and shared PERCEIVED aroma is not database compound overlap, so the verdict survives. But the finder skipped the lab record it was told to grep.",
+     "holds": true,
+     "evidence": "Eschevins et al., Food Qual Pref 65:18 (2018), 'Shared aroma raised harmony, and liking in one of two experiments' (findings marked P in the record) [R research/flavor-lab/docs/evidence/phase0/H-external-food-pairing-data.md:396-398]; Spence 2020 calls the idea 'now-discredited' [R same:398]; Ahn validates co-use only [R same:253-255]",
+     "revised_verdict": "blocked"
+    },
+    {
+     "route_id": "15a",
+     "claim_attacked": "Schreurs: chemistry predicts trained-panel attributes at overall R2 0.21 (up to 0.75 for single traits)",
+     "objection": "Mis-cited, and the lab already corrected this exact error. The 0.75 is for consumer (RateBeer) features; trained-panel appreciation is 0.09. The cited 'style did not help (0.66 vs 0.67)' result is for the consumer RateBeer model. It shows only that chemistry already contains style. It says nothing about whether style + ABV + IBU beats a style mean on panel bitterness.",
+     "holds": true,
+     "evidence": "'R2 values up to 0.75 depending on the predicted sensory feature' for RateBeer; trained panel 'R2 value of 0.09' for overall appreciation; 'R2 = 0.66 with style information vs R2 = 0.67' [W https://pmc.ncbi.nlm.nih.gov/articles/PMC10966102/]; lab correction [R research/flavor-lab/docs/evidence/design/LAB-PROGRAM.md:610] and [R research/flavor-lab/docs/evidence/design/P-ground-truth-first.md:124-127]",
+     "revised_verdict": "weak"
+    },
+    {
+     "route_id": "15a",
+     "claim_attacked": "Zenodo xlsx 'stated to include panel scores and chemistry', resolving P-ground-truth-first.md:514",
+     "objection": "Not resolved. The Zenodo description says the xlsx holds 'raw data underlying every figure'. That does not promise a per-beer x 50-attribute panel table: figure sources are often aggregates, PCA scores or SHAP values. The open question stays open until someone looks inside the file. The record also includes pickled models trained on restricted RateBeer data, which would launder that source.",
+     "holds": true,
+     "evidence": "12 files; 'Supplemental Files and Figure source files.xlsx' = 'raw data underlying every figure'; two .pkl models incl. 'all RateBeer scores'; CC BY 4.0 [W https://zenodo.org/records/10653704]; RateBeer scores 'under restricted access ... property of RateBeer (ZX Ventures, USA)' [W https://pmc.ncbi.nlm.nih.gov/articles/PMC10966102/]",
+     "revised_verdict": "weak"
+    },
+    {
+     "route_id": "15a",
+     "claim_attacked": "Brewery-grouped 5-fold holdout and stated label facts as measured inputs",
+     "objection": "Three problems: (1) The paper gives no brewery count, so a brewery-grouped split may not be feasible or may leave folds tiny [U]. (2) All 250 beers are Belgian commercial beers, so the set holds none of the lagers an Antalya list carries. (3) Beer style is filled on 0 of 57 Mudavym rows, and style/ABV/IBU are never model-written, so in deployment the inputs are missing. The lab already pre-registers 'no lift over style' and plans to ship the style lookup. That means this route collapses into the route-1 analogue.",
+     "holds": true,
+     "evidence": "'250 commercial Belgian beers'; brewery count not stated [W https://pmc.ncbi.nlm.nih.gov/articles/PMC10966102/]; 0 of 57 rows, research only [R research/flavor-lab/docs/evidence/design/LAB-PROGRAM.md:293]; style lookup expected rho 0.6-0.8, +0.0-0.1 lift [R research/flavor-lab/docs/evidence/design/P-ground-truth-first.md:418]; Belgian set out of distribution [R research/flavor-lab/docs/evidence/design/P-simulation-first.md R3 row]",
+     "revised_verdict": "weak"
+    },
+    {
+     "route_id": "15a",
+     "claim_attacked": "BJCP style parameters usable for product",
+     "objection": "Partly holds. Style parameters and the overall impression may be used for other purposes. But an app must display the BJCP copyright/permission notice, use only the current guidelines, and contact the Communication Director with screenshots. Format adaptations must be free. Product use is therefore gated, and the gate is a keystroke.",
+     "holds": false,
+     "evidence": "Permission terms [W https://www.bjcp.org/faq/i-want-to-use-your-style-guidelines-can-i/]",
+     "revised_verdict": "weak"
+    },
+    {
+     "route_id": "15b",
+     "claim_attacked": "Fraunhofer CNN F1 0.71 / MCC 0.68 vs single-panelist F1 0.35 as evidence it works",
+     "objection": "The comparison baseline is one panelist against the same panel's consensus. It is not a category or region lookup, so it says nothing about beating route 1. With n=16 split 9 Scotch / 7 American, a category-mean top-5 predictor could plausibly match it [U]. LOO at n=16 is far below the lab's 100-unit gating rule. The data is available only on request.",
+     "holds": true,
+     "evidence": "16 whiskies, 11 assessors, LOO, top-5 by summed RATA, the same panel supplies targets and the 'Subject X' baseline, code on OSF and data by email [W https://pmc.ncbi.nlm.nih.gov/articles/PMC11659623/]; >=100 rule [R research/flavor-lab/docs/evidence/design/LAB-PROGRAM.md:201]",
+     "revised_verdict": "weak"
+    },
+    {
+     "route_id": "15b",
+     "claim_attacked": "Lahne 2019: mash bill predicts no attribute; producer and age differ",
+     "objection": "Verified via the search abstract and the title ('Are Not Discriminated by Sensory Descriptive Analysis'). That undermines mash bill as an input. The Wishart target has two flaws: it is distillery-level book opinion, and its CC0 licence comes from a re-uploader, not the owner. So no open target exists at bottling resolution. The Phetxumphou '18 of 35' counter-claim stays unverified, because the page returned 403.",
+     "holds": true,
+     "evidence": "24 whiskeys (15 bourbon, 9 rye), 11 judges; differences by producer and age at bottling, not by mash bill [W search result summary, https://ift.onlinelibrary.wiley.com/doi/abs/10.1111/1750-3841.14468, abstract page itself not opened, U]; Wishart CC0 via re-uploader, derived by hand from 10 books [R research/flavor-lab/docs/evidence/phase0/G-external-wine-beverage-data.md:70]; Phetxumphou page 403 [W attempted https://onlinelibrary.wiley.com/doi/full/10.1002/jib.596]",
+     "revised_verdict": "weak"
+    }
+   ],
+   "not_checked": "I did not open the Schreurs xlsx, so whether it holds per-beer panel scores is still unknown. I did not establish the Schreurs brewery count. Whether the A-TEEM panel replicates actually crossed the split is inferred from 444 samples over 74 homogenates, not stated in the paper. I did not open the Lahne abstract page (403); its findings come from the search engine's summary. Phetxumphou 2020 is unverified (403). I did not check the Flavornet licence or the FooDB status. I did not read the Eschevins 2018 full text; the lab record marks its findings as P. Nothing tested whether a category-mean baseline matches the Fraunhofer CNN; that claim is reasoning only. I did not check the BA terms or the TTB COLA licence. I re-read no Nordic monopoly terms. I wrote no files and downloaded nothing."
+  }
+ }
+]

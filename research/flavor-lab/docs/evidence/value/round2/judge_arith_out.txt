@@ -1,0 +1,14 @@
+H17 soft-day null fire rate P(day < 0.92 x mean of k same-weekday days), lognormal sd s:
+  s=0.15 k= 4: 0.334
+  s=0.15 k=12: 0.322
+  s=0.25 k= 4: 0.426
+  s=0.25 k=12: 0.421
+  s=0.40 k= 4: 0.497
+  s=0.40 k=12: 0.497
+Plowhorse/puzzle P(X>=2) of top-margin half among top-volume half, independent ranks:
+  N=8: 0.757
+  N=12: 0.960
+H16 break-even shortfall c/(theta*m): 35.7 21.4
+H16 signal share var_day/(var_day+CV_check^2), sd 0.2, 7 checks/day, CV^2 1.25/7: 0.183
+H21 bar m = 250/(69.3*v_b): {14.3: 0.252, 18.4: 0.196, 18.8: 0.192, 25.1: 0.144}
+H21 earliest 26-week gate: 2027-03-03

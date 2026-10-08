@@ -1,0 +1,23 @@
+== 1. soft-day fire rate under iid lognormal noise (no persistence) ==
+sigma=0.10  k=3: 0.245  k=6: 0.233  k=12: 0.224
+sigma=0.15  k=3: 0.330  k=6: 0.324  k=12: 0.319
+sigma=0.25  k=3: 0.416  k=6: 0.415  k=12: 0.415
+sigma=0.40  k=3: 0.472  k=6: 0.485  k=12: 0.487
+
+== 2. anomaly_day false flags per 14-day scan, no anomaly planted ==
+flat          sigma=0.15: P(>=1 flag) all-days=0.119  same-weekday=0.467
+flat          sigma=0.25: P(>=1 flag) all-days=0.196  same-weekday=0.518
+mild          sigma=0.15: P(>=1 flag) all-days=0.150  same-weekday=0.486
+mild          sigma=0.25: P(>=1 flag) all-days=0.261  same-weekday=0.509
+dinner-house  sigma=0.15: P(>=1 flag) all-days=0.095  same-weekday=0.477
+dinner-house  sigma=0.25: P(>=1 flag) all-days=0.277  same-weekday=0.511
+
+== 3. Fisher-z MDE r, 80% power, one-sided ==
+a=.05 n=30: 0.445  n=45: 0.366  n=60: 0.318  n=90: 0.260  n=154: 0.200  n=180: 0.185  n=365: 0.130
+Holm a=.0167 n=30: 0.516  n=45: 0.429  n=60: 0.374  n=90: 0.308  n=154: 0.237  n=180: 0.220  n=365: 0.155
+
+== 4. simulated power, lag-1 persistence of same-weekday residuals ==
+rho=0.0: n=45: 0.03  n=60: 0.04  n=90: 0.04  n=180: 0.04
+rho=0.1: n=45: 0.12  n=60: 0.14  n=90: 0.19  n=180: 0.35
+rho=0.2: n=45: 0.29  n=60: 0.39  n=90: 0.54  n=180: 0.82
+rho=0.3: n=45: 0.54  n=60: 0.69  n=90: 0.86  n=180: 0.99

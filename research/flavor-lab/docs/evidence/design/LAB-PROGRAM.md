@@ -449,7 +449,7 @@ Deferred, not asked now: display of any beer or whisky estimate under the drink-
 | Card | Origin | Licence | Use |
 |---|---|---|---|
 | `sommbench_wfc_v1` (1,000 rows; sha256 at M0) | labels: sugar g/l `real:stated` via SommBench parse; Alko dryness/acidity/body `real:expert` via parse | `non_commercial` (CC BY-NC 4.0); Alko terms: verify | Test labels + identity inputs |
-| `wfc_eu_band_still_v1` | `derived:threshold-from:sommbench_wfc_v1.sugar` (EU 2019/33 Annex III Part B, strict thresholds ≤4 / ≤12 / ≤45 / >45 g/l; the acidity-conditional extensions are not applied because total acidity is absent) | inherits NC | F1 label. Validation report: exact agreement with Alko dryness on dev (and on test at open) |
+| `wfc_eu_band_still_v1` | `derived:threshold-from:sommbench_wfc_v1.sugar` (EU 2019/33 Annex III Part B, strict thresholds ≤4 / ≤12 / ≤45 / >45 g/l; the acidity-conditional extensions are not applied because total acidity is absent) | inherits NC | F1 label. Validation report: exact agreement with Alko dryness on dev (and on test at open) [Superseded 2026-10-03 as the F1 label by `wfc_eu_term_still_v2` (ADR 0263 ruling 22, `F1-LABEL-DECISION.md`); v1 stays as a descriptive, and its file and sha do not change] |
 | `wfc_eu_dosage_sparkling_v1` | `derived:threshold-from:…sugar` (Annex III Part A terms → ≤brut vs sweeter) | inherits NC | F2 label, same validation |
 | `menu_corpus_fillrates_v1` | `real:stated` | internal | C-menu mask rates |
 | `p8_runs_wfc_v1`, `haiku_legacy_runs_wfc_v1` | `synthetic:llm` (model id, prompt hash, run id, temperature per row) | internal | **Predictions only**; the guard bars them as labels |
@@ -464,7 +464,7 @@ Class counts are from the full set, measured during design (declared in §2.4):
 
 | Field | Rows | Scored classes (counts) |
 |---|---|---|
-| F1 still sweetness band | 675 non-dessert still | dry 482 / medium dry 146 / medium sweet+sweet 47 |
+| F1 still sweetness band | 675 non-dessert still | dry 482 / medium dry 146 / medium sweet+sweet 47 [strict v1 counts; under v2 (ruling 22) the full-set counts stay unknown until test open, when the frozen script computes them once] |
 | F2 sparkling dosage | 270 | ≤brut 217 / sweeter 53 |
 | F3 acidity (Alko) | ≈767 non-red labelled | slightly+medium acidic ≈190 / acidic 528 / very acidic 49 |
 | F4 body (Alko) | 339 labelled (231 reds) | light 61 / medium 131 / full 147 |

@@ -1,0 +1,5 @@
+candidate frame (phi ERS 0.16-0.53, H=3, CONDITIONAL on the move happening): per-house-month range -4.13 .. +28.97 USD  (n=24)
+plan 5e frame (phi~1, H=3, conditional): per-house-month range +3.33 .. +57.17 USD  (n=12)
+shelf-life-feasible frame (phi~1, H=1 month, conditional): per-house-month range -0.56 .. +8.42 USD  (n=12)
+median-ish house 400/mo, phi~1, H=1: per-house-month range +0.22 .. +5.17 USD  (n=4)
+spend-floor gate VoI ceiling: 2 fires/yr x 8 USD = 16 USD/yr = 1.33 USD per below-floor item per month; 0 today (dark run reaches nobody)

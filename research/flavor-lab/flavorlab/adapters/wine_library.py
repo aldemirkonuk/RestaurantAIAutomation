@@ -15,6 +15,12 @@ Ordinal scales are bin midpoints (a 5-level scale maps to 0.1/0.3/0.5/0.7/0.9)
 so an ordinal level never claims an extreme it does not state. Sweetness is
 anchored to the EU 2019/33 sugar bands instead, on a compressed scale, because
 most wine sits in the first band.
+
+Adapter 2.0.0 emits schema 1.1.0 (ADR 0263 rulings 17-19,
+docs/evidence/design/ABSENT-DIMS-RECHECK.md §3.4): every cell carries a basis;
+fat, salt, umami, pungency and bitterness are unknown:not_assessed, because the
+wine module holds no field for them; astringency is the tannin claim alone;
+alcohol_warmth is ABV / 100.
 """
 
 from __future__ import annotations
@@ -23,9 +29,9 @@ import re
 from typing import Mapping
 
 from ..lexicon import AROMA_LEXICON_VERSION, score_aromas
-from ..space import SCALAR_DIMS, FlavorVector
+from ..space import SCALAR_DIMS, FlavorVector, alcohol_warmth_from_abv, unknown
 
-WINE_ADAPTER_VERSION = "1.0.0"
+WINE_ADAPTER_VERSION = "2.0.0"
 
 WINE_TYPES = frozenset({"red", "white", "rose", "rosé", "sparkling", "orange", "dessert", "fortified", "sweet"})
 
@@ -49,25 +55,45 @@ ALCOHOL_LEVEL = {"low": 10.5, "medium-low": 11.75, "medium": 12.75, "medium-high
 KNOWLEDGE_CONF = {"known": 0.5, "inferred": 0.3, "unknown": 0.0, None: 0.15}
 TEMPLATE_CONF = 0.05
 
+# Dims the wine module has no input field for (ruling 17). Never written as 0.0.
+NOT_ASSESSED = ("bitterness", "fat", "salt", "umami", "pungency")
+# The generator's ABV sits on 0.5% steps (map A §3): a prior, weaker than its ordinals.
+# A percentage goes through the shared transform (one method name across kinds);
+# a level first reads the wine-calibrated ALCOHOL_LEVEL table, hence `wine.`.
+ABV_CONF = {"alcohol_pct": 0.6, "alcohol_level": 0.4}
+ABV_BASIS = {"alcohol_pct": "val:abv_vfrac@1", "alcohol_level": "val:wine.alcohol_level_vfrac@1"}
 
-def _lvl(table: Mapping[str, float], raw: object) -> float | None:
-    if raw is None:
-        return None
-    key = str(raw).strip().lower().replace("_", "-").replace(" ", "-")
-    return table.get(key)
+
+def _key(raw: object) -> str:
+    return str(raw).strip().lower().replace("_", "-").replace(" ", "-")
 
 
-def abv_to_heat(abv: float | None) -> float | None:
-    """Alcohol burn on 0..1: 9% -> 0, 12.5% -> 0.5, 16%+ -> 1 (spirits saturate)."""
-    if abv is None:
-        return None
-    try:
-        a = float(abv)
-    except (TypeError, ValueError):
-        return None
-    if a <= 0:
-        return None
-    return round(min(1.0, max(0.0, (a - 9.0) / 7.0)), 4)
+def _absent(raw: object) -> bool:
+    return raw is None or (isinstance(raw, str) and not raw.strip())
+
+
+def _ordinal(table: Mapping[str, float], raw: object, method: str, base: float) -> tuple[float | None, float, str]:
+    """One ordinal cell: (value, conf, basis), with not_extracted ahead of unmapped."""
+    if _absent(raw):
+        return None, 0.0, unknown("not_extracted")
+    v = table.get(_key(raw))
+    if v is None:
+        return None, 0.0, unknown("unmapped")
+    return v, base, f"val:wine.{method}@1"
+
+
+def _alcohol(structure: Mapping, base: float) -> tuple[float | None, float, str, float | None, str | None]:
+    """(value, conf, basis, abv used, which field). A stated percentage wins over a stated level."""
+    if not _absent(structure.get("alcohol_pct")):
+        field, abv = "alcohol_pct", structure["alcohol_pct"]
+    elif not _absent(structure.get("alcohol_level")):
+        field, abv = "alcohol_level", ALCOHOL_LEVEL.get(_key(structure["alcohol_level"]))
+    else:
+        return None, 0.0, unknown("not_extracted"), None, None
+    w = alcohol_warmth_from_abv(abv)
+    if w is None:
+        return None, 0.0, unknown("unmapped"), None, field
+    return w, round(base * ABV_CONF[field], 4), ABV_BASIS[field], float(abv), field
 
 
 def _normalise(record: Mapping) -> tuple[dict, dict, dict, dict]:
@@ -129,40 +155,27 @@ def to_flavor_vector(record: Mapping, item_id: str, dataset_id: str) -> FlavorVe
     templated = source.startswith("wineops_basic") or source == "template"
     base_conf = TEMPLATE_CONF if templated else KNOWLEDGE_CONF.get(meta.get("knowledge"), KNOWLEDGE_CONF[None])
 
-    abv = structure.get("alcohol_pct")
-    abv_basis = "alcohol_pct"
-    if abv is None and structure.get("alcohol_level") is not None:
-        abv = ALCOHOL_LEVEL.get(str(structure["alcohol_level"]).lower())
-        abv_basis = "alcohol_level"
-
-    values: dict[str, float | None] = {
-        "acidity": _lvl(ACIDITY, structure.get("acidity")),
-        "sweetness": _lvl(SWEETNESS, structure.get("sweetness")),
-        "bitterness_tannin": _lvl(TANNIN, structure.get("tannins")),
-        # Physical fact, not a guess: wine carries no fat and negligible sodium.
-        "fat": 0.0,
-        "salt": 0.0,
-        # Nothing in the wine module measures umami; unknown, not zero.
-        "umami": None,
-        "body": _lvl(BODY, structure.get("body")),
-        "intensity": _lvl(INTENSITY, sensory.get("flavor_intensity")),
-        "heat_spice": abv_to_heat(abv),
+    cells: dict[str, tuple[float | None, float, str]] = {
+        "acidity": _ordinal(ACIDITY, structure.get("acidity"), "acidity_ordinal", base_conf),
+        "sweetness": _ordinal(SWEETNESS, structure.get("sweetness"), "sweetness_ordinal", base_conf),
+        # The tannin component only; "none" is the source's asserted zero (ruling 19).
+        "astringency": _ordinal(TANNIN, structure.get("tannins"), "tannin_ordinal", base_conf),
+        "body": _ordinal(BODY, structure.get("body"), "body_ordinal", base_conf),
+        "intensity": _ordinal(INTENSITY, sensory.get("flavor_intensity"), "intensity_ordinal", base_conf),
     }
-    conf: dict[str, float] = {}
-    for d in SCALAR_DIMS:
-        if values[d] is None:
-            conf[d] = 0.0
-        elif d in ("fat", "salt"):
-            conf[d] = 0.9
-        elif d == "heat_spice":
-            # An LLM's ABV sits on 0.5% steps (map A §3): a prior, weaker than its ordinals.
-            conf[d] = round(base_conf * (0.6 if abv_basis == "alcohol_pct" else 0.4), 4)
-        else:
-            conf[d] = base_conf
+    for d in NOT_ASSESSED:
+        cells[d] = (None, 0.0, unknown("not_assessed"))
+    warmth, warmth_conf, warmth_basis, abv, abv_field = _alcohol(structure, base_conf)
+    cells["alcohol_warmth"] = (warmth, warmth_conf, warmth_basis)
+    tannin_claim = None if _absent(structure.get("tannins")) else str(structure["tannins"])
     if base_conf == 0.0:
         # The generator said it did not know this wine: keep nothing it guessed.
-        values = {d: (values[d] if d in ("fat", "salt") else None) for d in SCALAR_DIMS}
-        conf = {d: (conf[d] if d in ("fat", "salt") else 0.0) for d in SCALAR_DIMS}
+        # not_assessed outranks generator_unknown, so the five blank dims keep it.
+        cells = {d: c if d in NOT_ASSESSED else (None, 0.0, unknown("generator_unknown")) for d, c in cells.items()}
+        abv = abv_field = tannin_claim = None
+    values = {d: cells[d][0] for d in SCALAR_DIMS}
+    conf = {d: cells[d][1] for d in SCALAR_DIMS}
+    basis = {d: cells[d][2] for d in SCALAR_DIMS}
 
     aroma = score_aromas(sensory)
     any_aroma = aroma.matched > 0
@@ -174,6 +187,7 @@ def to_flavor_vector(record: Mapping, item_id: str, dataset_id: str) -> FlavorVe
         item_kind="wine",
         values=values,
         conf=conf,
+        basis=basis,
         aromas=aromas,
         aroma_conf=aroma_conf,
         provenance={
@@ -188,7 +202,9 @@ def to_flavor_vector(record: Mapping, item_id: str, dataset_id: str) -> FlavorVe
             "identity": {k: v for k, v in ident.items() if v not in (None, "")},
             "aroma_proposed": aroma.proposed if base_conf > 0 else {},
             "aroma_unmatched": sorted(aroma.unmatched),
-            "abv_basis": abv_basis if abv is not None else None,
+            "abv": abv,
+            "abv_basis": abv_field if abv is not None else None,
+            "tannin_claim": tannin_claim,
             "in_session": bool(meta.get("in_session")),
         },
     )

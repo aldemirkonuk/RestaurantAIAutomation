@@ -1,0 +1,18 @@
+PART 1/2 (synthetic): mean lag-1 rho_hat over reps; n_days=400
+rho_true sig_day checks/day | local-day rho | UTC-date rho (arm A as written)
+  0.0     0.10       7     |   +0.000       |   +0.009
+  0.0     0.10      40     |   +0.003       |   +0.065
+  0.0     0.10     150     |   -0.001       |   +0.164
+  0.0     0.20       7     |   +0.004       |   +0.046
+  0.0     0.20      40     |   -0.002       |   +0.171
+  0.0     0.20     150     |   -0.001       |   +0.298
+  0.2     0.10       7     |   +0.010       |   +0.017
+  0.2     0.10      40     |   +0.048       |   +0.088
+  0.2     0.10     150     |   +0.106       |   +0.234
+  0.2     0.20       7     |   +0.040       |   +0.070
+  0.2     0.20      40     |   +0.107       |   +0.244
+  0.2     0.20     150     |   +0.162       |   +0.409
+
+PART 3 (synthetic): corr(card signal, tonight's local dinner residual); sig_day 0.2, 40 checks/day
+  rho_true 0.0: card@15:00 PDT +0.001 | card after UTC midnight +0.204 | local D-1 (arm B) +0.002
+  rho_true 0.2: card@15:00 PDT +0.051 | card after UTC midnight +0.272 | local D-1 (arm B) +0.097

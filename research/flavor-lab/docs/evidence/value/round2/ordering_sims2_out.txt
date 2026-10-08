@@ -1,0 +1,33 @@
+=== H1 VOI, margin-weighted greedy (synthetic; $ of margin exposed to stockout per house-month at w=1) ===
+rule=default6 dev= 8w  exposed$/mo house=  10400  saved: oracle=  6243 nb=  5597 emp=  5212  nb-vs-emp=  385  capital diff nb-house=$-2
+rule=default6 dev=13w  exposed$/mo house=   9506  saved: oracle=  5596 nb=  5201 emp=  5031  nb-vs-emp=  170  capital diff nb-house=$-2
+rule=default6 dev=26w  exposed$/mo house=   9999  saved: oracle=  6132 nb=  5934 emp=  5863  nb-vs-emp=   71  capital diff nb-house=$-2
+rule=1.5      dev= 8w  exposed$/mo house=   6082  saved: oracle=   559 nb=   -30 emp=  -249  nb-vs-emp=  219  capital diff nb-house=$-2
+rule=1.5      dev=13w  exposed$/mo house=   6091  saved: oracle=   412 nb=    11 emp=  -128  nb-vs-emp=  139  capital diff nb-house=$-2
+rule=1.5      dev=26w  exposed$/mo house=   5897  saved: oracle=   204 nb=     9 emp=   -40  nb-vs-emp=   49  capital diff nb-house=$-2
+rule=2.0      dev= 8w  exposed$/mo house=   3826  saved: oracle=   696 nb=    44 emp=  -222  nb-vs-emp=  266  capital diff nb-house=$-2
+rule=2.0      dev=13w  exposed$/mo house=   3245  saved: oracle=   424 nb=    41 emp=  -102  nb-vs-emp=  144  capital diff nb-house=$-2
+rule=2.0      dev=26w  exposed$/mo house=   3217  saved: oracle=   249 nb=     6 emp=   -24  nb-vs-emp=   30  capital diff nb-house=$-2
+
+=== H1 power at one house: unit = week (portfolio), 2-week blocks, one-sided sign-flip .05 ===
+K=20 dev= 8w test= 8w  gain vs house1.5=-0.00 power=0.00 | vs empirical greedy (A3) gain=+0.04 power=0.00
+K=20 dev=13w test=13w  gain vs house1.5=-0.00 power=0.04 | vs empirical greedy (A3) gain=+0.02 power=0.24
+K=20 dev=26w test=26w  gain vs house1.5=-0.00 power=0.12 | vs empirical greedy (A3) gain=+0.01 power=0.29
+K=20 dev=26w test=52w  gain vs house1.5=-0.00 power=0.10 | vs empirical greedy (A3) gain=+0.01 power=0.40
+K=50 dev= 8w test= 8w  gain vs house1.5=-0.00 power=0.00 | vs empirical greedy (A3) gain=+0.04 power=0.00
+K=50 dev=13w test=13w  gain vs house1.5=-0.00 power=0.10 | vs empirical greedy (A3) gain=+0.02 power=0.23
+K=50 dev=26w test=26w  gain vs house1.5=+0.00 power=0.12 | vs empirical greedy (A3) gain=+0.01 power=0.30
+K=50 dev=26w test=52w  gain vs house1.5=+0.00 power=0.23 | vs empirical greedy (A3) gain=+0.01 power=0.38
+
+=== H2 decision cost per item-decision ($), c_miss=$18, c_fa=$5 (decisions-map EST) ===
+cost threshold c_fa/(c_fa+c_miss) = 0.217 vs shipped 0.4
+mu=0.5/wk size=0.3  oh1: n.4= 6.00 nb.4= 5.27 n*= 4.67 nb*= 3.55  oh2: n.4= 1.80 nb.4= 1.80 n*= 1.86 nb*= 1.92  oh4: n.4= 0.08 nb.4= 0.08 n*= 0.08 nb*= 0.08
+mu=0.5/wk size=1.0  oh1: n.4= 6.69 nb.4= 5.20 n*= 5.02 nb*= 3.57  oh2: n.4= 1.76 nb.4= 1.76 n*= 1.78 nb*= 1.86  oh4: n.4= 0.05 nb.4= 0.05 n*= 0.05 nb*= 0.05
+mu=1.0/wk size=0.3  oh1: n.4= 4.14 nb.4= 2.88 n*= 2.51 nb*= 2.27  oh2: n.4= 4.71 nb.4= 4.74 n*= 4.28 nb*= 4.22  oh4: n.4= 0.90 nb.4= 0.90 n*= 0.90 nb*= 0.91
+mu=1.0/wk size=1.0  oh1: n.4= 3.99 nb.4= 2.27 n*= 2.20 nb*= 1.95  oh2: n.4= 4.69 nb.4= 4.65 n*= 4.40 nb*= 4.17  oh4: n.4= 0.53 nb.4= 0.53 n*= 0.53 nb*= 0.53
+mu=2.0/wk size=0.3  oh1: n.4= 1.24 nb.4= 1.21 n*= 1.20 nb*= 1.20  oh2: n.4= 4.06 nb.4= 3.72 n*= 2.59 nb*= 2.49  oh4: n.4= 3.35 nb.4= 3.34 n*= 3.51 nb*= 3.60
+mu=2.0/wk size=1.0  oh1: n.4= 0.91 nb.4= 0.91 n*= 0.91 nb*= 0.91  oh2: n.4= 3.95 nb.4= 2.96 n*= 2.35 nb*= 2.24  oh4: n.4= 2.79 nb.4= 2.78 n*= 2.97 nb*= 3.17
+mu=5.0/wk size=0.3  oh1: n.4= 0.37 nb.4= 0.37 n*= 0.37 nb*= 0.37  oh2: n.4= 0.92 nb.4= 0.92 n*= 0.92 nb*= 0.92  oh4: n.4= 2.67 nb.4= 2.85 n*= 2.19 nb*= 2.19
+mu=5.0/wk size=1.0  oh1: n.4= 0.11 nb.4= 0.11 n*= 0.11 nb*= 0.11  oh2: n.4= 0.43 nb.4= 0.43 n*= 0.43 nb*= 0.43  oh4: n.4= 1.94 nb.4= 1.84 n*= 1.74 nb*= 1.74
+
+=== H3 at higher unrecorded loss (mean .4 units/item/week) ===

@@ -1,6 +1,22 @@
 {
   "datasets": [
     {
+      "dataset_id": "alko_pricelist_wayback_v1",
+      "title": "Alko price list (two Wayback copies): lab sugar and acidity per product and vintage",
+      "origin": "real",
+      "generator": "lab_measurement",
+      "source": "web.archive.org/web/{20211219215146,20221001133854}/https://www.alko.fi/INTERSHOP/static/WFS/Alko-OnlineShop-Site/-/Alko-OnlineShop/fi_FI/Alkon%20Hinnasto%20Tekstitiedostona/alkon-hinnasto-tekstitiedostona.xlsx (downloaded 2026-10-03 at the founder's word)",
+      "licence": "Alko terms: private use only, no licence granted; alko.fi robots.txt disallows ClaudeBot (the copies came from the Wayback Machine)",
+      "licence_class": "no_grant",
+      "version": "wayback:20211219215146+20221001133854",
+      "n_records": 23169,
+      "sha256": null,
+      "seed": null,
+      "parents": [],
+      "notes": "Eval-only, dev-only until the frozen script opens test (ADR 0263 ruling 23). Two files, so no single sha: alkon-hinnasto-20211219215146.xlsx e9c8d3a4a904b1d6de20ec8a4b7557a91459423b7bb0b37c28c4223ad1067383 (11,618 rows, 7,812 with acidity); alkon-hinnasto-20221001133854.xlsx c936130445329c9c9ce832666321cf488e1d057e0ea06297036661b18804a7cc (11,551 rows, 7,744 with acidity); both pinned in flavorlab/alko_pricelist.py SNAPSHOTS and checked on every load. Raw files live in the gitignored data/raw/alko_pricelist_wayback/ and are never committed. Sugar is published whole (1 of 16,083 values has a fraction), acidity to 0.1 g/l; Hapot g/l is read as total acidity as tartaric [inferred]. Method: docs/evidence/design/ALKO-MEASUREMENT.md.",
+      "validation": null
+    },
+    {
       "dataset_id": "menu_corpus_enriched",
       "title": "Menu-corpus wine lines with LLM-guessed structure and aromas",
       "origin": "synthetic",
@@ -8,7 +24,7 @@
       "source": "datasets/menu_corpus/enriched/enriched.json (scripts/enrich_wines.py, claude-haiku-4-5; 144 rows in-session)",
       "licence": "internal; menu lines are from 26 published restaurant menus",
       "licence_class": "internal",
-      "version": "git:e25ebf537",
+      "version": "git:bf111eab2+dirty",
       "n_records": 4499,
       "sha256": "700117296c605a4d74c8f9417aafe8f6b3c6b98c6147785415436b10bbf09eb5",
       "seed": null,
@@ -135,6 +151,24 @@
       "validation": "results/m0/wfc_label_validation.v1.json"
     },
     {
+      "dataset_id": "wfc_eu_term_still_v2",
+      "title": "SommBench WFC still wines: EU 2019/33 Annex III Part B term, set-identified from stated sugar and resolved by Alko's band",
+      "origin": "derived",
+      "generator": "transformation",
+      "source": "python -m flavorlab m0-wfc (flavorlab/wfc.py thresholds, checked against Regulation (EU) 2019/33 Annex III as adopted, legislation.gov.uk/eur/2019/33/annex/III/adopted, 2026-10-02; acidity floor from Regulation (EU) 1308/2013 Annex VII Part II 1(d); docs/evidence/design/F1-LABEL-DECISION.md, 2026-10-03)",
+      "licence": "inherits CC BY-NC 4.0 from sommbench_wfc",
+      "licence_class": "non_commercial",
+      "version": "labels-v2",
+      "n_records": 675,
+      "sha256": "434c89c3d61b1d2754a4c97f2f764d05097ea93229e6202255322fe694fc4147",
+      "seed": null,
+      "parents": [
+        "sommbench_wfc"
+      ],
+      "notes": "Lineage: derived:threshold-from sommbench_wfc.sugar + real:expert sommbench_wfc.alko_dryness. Admissible set from stated integer sugar under nearest rounding and the total-acidity floor of 3.5 g/l (Regulation (EU) 1308/2013 Annex VII Part II 1(d)): <=5 {D}, 6-9 {D,MD}, 10-13 {MD}, 14-18 {MD,S+}, >=19 {S+}. A singleton is the label (basis sugar, or sugar_override when Alko disagrees); a two-class set takes Alko's band if it lies in the set (basis alko); otherwise f1 is blank (excluded_unidentified, excluded_alko_outside). Every still non-dessert row is listed, so n_records is structural. Classes: dry, medium dry, sweet+ (medium sweet and sweet merged). Eval-only (ADR 0263 ruling 11).",
+      "validation": "results/m0/wfc_label_validation.v2.json"
+    },
+    {
       "dataset_id": "wine_vectors_menu_corpus",
       "title": "Flavor-space vectors for menu-corpus wines",
       "origin": "synthetic",
@@ -149,7 +183,25 @@
       "parents": [
         "menu_corpus_enriched"
       ],
-      "notes": "Weak labels only: never use as ground truth for evaluation.",
+      "notes": "Weak labels only: never use as ground truth for evaluation. [built from the tree committed as bf111eab2; e25ebf537 predates the lab commit; reproduced byte-identical 2026-10-03, ABSENT-DIMS-RECHECK §1.4]",
+      "validation": null
+    },
+    {
+      "dataset_id": "wine_vectors_menu_corpus.v2.0.0",
+      "title": "Flavor-space vectors for menu-corpus wines",
+      "origin": "synthetic",
+      "generator": "llm",
+      "source": "python -m flavorlab adapt-wine-corpus (adapter 2.0.0, schema 1.1.0)",
+      "licence": "internal",
+      "licence_class": "internal",
+      "version": "adapter-2.0.0+schema-1.1.0+git:bf111eab2+dirty",
+      "n_records": 2097,
+      "sha256": "b06723ff6b5e9944ddc229af725b43385b13efbbf5f2d2f60418a530eb25ccd5",
+      "seed": null,
+      "parents": [
+        "menu_corpus_enriched"
+      ],
+      "notes": "Weak labels only: never use as ground truth for evaluation. Each cell's basis says why it holds what it holds (PROP-003); unknown cells are None, never 0.0.",
       "validation": null
     }
   ]

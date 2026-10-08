@@ -1,0 +1,10 @@
+spend $10,000/mo dL=5.0d excess $  1,667 carry $ 25.00/mo  [vs 7d constant, true L=2 (strawman; ADR 0051/0116 bug fix)]
+spend $10,000/mo dL=1.0d excess $    333 carry $  5.00/mo  [vs best baseline, at the pre-registered minimum effect]
+spend $10,000/mo dL=0.5d excess $    167 carry $  2.50/mo  [vs best baseline, at the 'keep the promise' line]
+spend $20,000/mo dL=5.0d excess $  3,333 carry $ 50.00/mo  [vs 7d constant, true L=2 (strawman; ADR 0051/0116 bug fix)]
+spend $20,000/mo dL=1.0d excess $    667 carry $ 10.00/mo  [vs best baseline, at the pre-registered minimum effect]
+spend $20,000/mo dL=0.5d excess $    333 carry $  5.00/mo  [vs best baseline, at the 'keep the promise' line]
+spend $30,000/mo dL=5.0d excess $  5,000 carry $ 75.00/mo  [vs 7d constant, true L=2 (strawman; ADR 0051/0116 bug fix)]
+spend $30,000/mo dL=1.0d excess $  1,000 carry $ 15.00/mo  [vs best baseline, at the pre-registered minimum effect]
+spend $30,000/mo dL=0.5d excess $    500 carry $  7.50/mo  [vs best baseline, at the 'keep the promise' line]
+real houses today: 0 wine SKUs -> 0 getInventoryScience rows -> VoI $0

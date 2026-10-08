@@ -1,0 +1,23 @@
+SMULT=3.0 SADD=2.0 EXCL0=False
+SYNTHETIC. One wine-stocking house, 40 SKUs, rule as shipped (top item, P>0.4, one card per UTC day).
+cols: test days | gain $/decision (mean over houses) | decision days/week | power @.05 | power @Holm .0167 | share of shipped alerts naming an item ALREADY at 0
+-- ship -> nb at threshold 0.400
+   T= 182  gain=$+0.176  dec/wk=5.18  power=0.07  holm=0.04  at-zero=0.36
+   T= 365  gain=$+0.187  dec/wk=5.22  power=0.18  holm=0.05  at-zero=0.37
+   T= 730  gain=$+0.205  dec/wk=5.21  power=0.30  holm=0.12  at-zero=0.37
+-- cc -> nb at threshold 0.400
+   T= 182  gain=$-0.170  dec/wk=5.77  power=0.11  holm=0.05  at-zero=0.31
+   T= 365  gain=$-0.169  dec/wk=5.81  power=0.04  holm=0.03  at-zero=0.32
+   T= 730  gain=$-0.135  dec/wk=5.79  power=0.04  holm=0.01  at-zero=0.31
+-- ship -> cc at threshold 0.400
+   T= 182  gain=$+0.312  dec/wk=5.77  power=0.14  holm=0.04  at-zero=0.36
+   T= 365  gain=$+0.319  dec/wk=5.81  power=0.23  holm=0.10  at-zero=0.37
+   T= 730  gain=$+0.312  dec/wk=5.79  power=0.39  holm=0.18  at-zero=0.37
+-- ship -> nb at threshold 0.217
+   T= 182  gain=$-0.016  dec/wk=6.54  power=0.01  holm=0.00  at-zero=0.28
+   T= 365  gain=$+0.004  dec/wk=6.55  power=0.04  holm=0.03  at-zero=0.29
+   T= 730  gain=$-0.022  dec/wk=6.56  power=0.03  holm=0.01  at-zero=0.29
+-- cc -> nb at threshold 0.217
+   T= 182  gain=$+0.023  dec/wk=6.71  power=0.10  holm=0.03  at-zero=0.27
+   T= 365  gain=$+0.039  dec/wk=6.71  power=0.26  holm=0.12  at-zero=0.28
+   T= 730  gain=$+0.041  dec/wk=6.71  power=0.27  holm=0.17  at-zero=0.27

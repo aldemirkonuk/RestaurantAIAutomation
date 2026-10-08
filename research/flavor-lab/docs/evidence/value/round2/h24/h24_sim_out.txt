@@ -1,0 +1,34 @@
+A. candidate z arithmetic (independent episodes, binomial)
+   p=0.544: n=12 0.79  n=18 0.97  n=25 1.14  n=76 (all fires) 2.00
+   p=0.6: n=12 0.81  n=18 0.99  n=25 1.16  n=76 (all fires) 2.03
+   p=0.658: n=12 0.83  n=18 1.02  n=25 1.20  n=76 (all fires) 2.10
+
+null: random walk, no information: sims=1500
+   mean fires 70.9, mean benchmark hit 0.546
+   episodes: quiet-window(14d) 70.9 | consecutive-run 19.9 | within-3m 14.7
+   mean lift +0.000; SD of lift 0.0761 vs binomial 0.0591; design effect 1.65; effective N 42.8
+   naive one-sided z>1.645 false-positive rate under the null: 0.100
+   null 95th percentile of lift: +0.122; observed product lift +0.114 -> z_cluster 1.50
+
+momentum phi=0.3: sims=1500
+   mean fires 71.6, mean benchmark hit 0.536
+   episodes: quiet-window(14d) 71.6 | consecutive-run 15.9 | within-3m 13.2
+   mean lift +0.052; SD of lift 0.0797 vs binomial 0.0589; design effect 1.83; effective N 39.2
+   power vs null-calibrated 95% critical value (+0.122): 0.19
+
+momentum phi=0.5: sims=1500
+   mean fires 72.3, mean benchmark hit 0.529
+   episodes: quiet-window(14d) 72.3 | consecutive-run 13.5 | within-3m 11.9
+   mean lift +0.115; SD of lift 0.0793 vs binomial 0.0587; design effect 1.82; effective N 39.6
+   power vs null-calibrated 95% critical value (+0.122): 0.47
+
+E. egg series, day grain: rate = 2/365; 40 observations, floor 36, K = 12
+   moves available at the floor: 24; quantile 1-rate = 0.9945 -> position 22.87 of 23 (i.e. at the sample max)
+   expected fires in 4 post-floor observations if calibrated: 0.022
+   if exchangeable: P(fire) per obs ~ 1/25 = 0.040; over 4 obs ~ 0.15
+   (5-day rolling average => consecutive daily moves are strongly correlated; exchangeability overstates independence)
+
+F. years to F out-of-sample fires at a budget (no clustering; clustering only lengthens this)
+   budget 1/yr: F=30 -> 30.0 y ; F=60 -> 60.0 y (plus the 36-obs floor)
+   budget 2/yr: F=30 -> 15.0 y ; F=60 -> 30.0 y (plus the 36-obs floor)
+   budget 4/yr: F=30 -> 7.5 y ; F=60 -> 15.0 y (plus the 36-obs floor)

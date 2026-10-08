@@ -1,0 +1,31 @@
+SYNTHETIC. K=40000 situations, cm=$18 cf=$5, threshold 0.40
+Expected cost per situation (all situations) and per-decision gain vs shipped, scored where either fires:
+  shipped normal P(D>oh)       cost/situation=$2.535  gain/decision=$+0.000 (n80 iid=inf)  Brier=0.1444
+  normal + continuity corr.    cost/situation=$2.063  gain/decision=$+1.200 (n80 iid=177)  Brier=0.1418
+  Poisson (A3)                 cost/situation=$2.220  gain/decision=$+0.930 (n80 iid=202)  Brier=0.1411
+  empirical 7d freq (A2b)      cost/situation=$2.291  gain/decision=$+0.726 (n80 iid=357)  Brier=0.1416
+  NB fitted, pooled            cost/situation=$2.274  gain/decision=$+0.810 (n80 iid=216)  Brier=0.1388
+  NB TRUE dispersion           cost/situation=$2.276  gain/decision=$+0.804 (n80 iid=226)  Brier=0.1386
+Gain per decision of each challenger vs the CONTINUITY-CORRECTED normal (the free one-line fix):
+  Poisson (A3)                 gain/decision=$-0.398 sd=4.18 n80 iid=inf
+  empirical 7d freq (A2b)      gain/decision=$-0.578 sd=4.83 n80 iid=inf
+  NB fitted, pooled            gain/decision=$-0.538 sd=4.82 n80 iid=inf
+  NB TRUE dispersion           gain/decision=$-0.541 sd=4.83 n80 iid=inf
+Cost-optimal threshold cf/(cf+cm) = 0.217
+  shipped normal P(D>oh)       cost/situation at 0.4=$2.535  at 0.217=$2.087
+  normal + continuity corr.    cost/situation at 0.4=$2.063  at 0.217=$1.914
+  NB fitted, pooled            cost/situation at 0.4=$2.274  at 0.217=$1.942
+Paired per-situation cost difference (baseline - challenger), mean and se, all situations:
+  thr=0.400 shipped normal P(D>oh)       -> NB fitted, pooled    +0.260 (se 0.014)
+  thr=0.400 shipped normal P(D>oh)       -> NB TRUE dispersion   +0.259 (se 0.014)
+  thr=0.400 shipped normal P(D>oh)       -> Poisson (A3)         +0.315 (se 0.016)
+  thr=0.400 normal + continuity corr.    -> NB fitted, pooled    -0.212 (se 0.015)
+  thr=0.400 normal + continuity corr.    -> NB TRUE dispersion   -0.213 (se 0.015)
+  thr=0.400 normal + continuity corr.    -> Poisson (A3)         -0.157 (se 0.013)
+  thr=0.217 shipped normal P(D>oh)       -> NB fitted, pooled    +0.145 (se 0.015)
+  thr=0.217 shipped normal P(D>oh)       -> NB TRUE dispersion   +0.142 (se 0.014)
+  thr=0.217 shipped normal P(D>oh)       -> Poisson (A3)         +0.143 (se 0.014)
+  thr=0.217 normal + continuity corr.    -> NB fitted, pooled    -0.029 (se 0.010)
+  thr=0.217 normal + continuity corr.    -> NB TRUE dispersion   -0.031 (se 0.010)
+  thr=0.217 normal + continuity corr.    -> Poisson (A3)         -0.031 (se 0.011)
+slow-mover cell n=1929: event rate 0.370; mean P shipped 0.238, cc 0.469, NB fitted 0.361, Poisson 0.379

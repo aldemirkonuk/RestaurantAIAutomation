@@ -1,0 +1,15 @@
+SYNTHETIC. scenario | N | mean lead-1 RMSE gain | P(lead-1 Holm-significant) | P(A4 alpha: sig AND gain>=3%)
+planted null sig.10 | 365 | -0.0099 | 0.000 | 0.000
+planted null sig.10 | 730 | -0.0063 | 0.000 | 0.000
+null wx + annual A=.08, HW a=.05, sig.10 | 365 | -0.0109 | 0.000 | 0.000
+null wx + annual A=.08, HW a=.05, sig.10 | 730 | -0.0071 | 0.000 | 0.000
+lit-like sig.20 | 365 | -0.0090 | 0.000 | 0.000
+lit-like sig.20 | 730 | -0.0042 | 0.000 | 0.000
+lit-like sig.10 | 365 | -0.0024 | 0.000 | 0.000
+lit-like sig.10 | 730 | 0.0026 | 0.000 | 0.000
+strong sig.20 | 365 | -0.0029 | 0.000 | 0.000
+strong sig.20 | 730 | 0.0011 | 0.000 | 0.000
+strong sig.10 | 365 | 0.0150 | 0.033 | 0.033
+strong sig.10 | 730 | 0.0192 | 0.340 | 0.133
+strong sig.10 + annual A=.08 a=.05 | 365 | 0.0333 | 0.200 | 0.193
+strong sig.10 + annual A=.08 a=.05 | 730 | 0.0375 | 0.813 | 0.693

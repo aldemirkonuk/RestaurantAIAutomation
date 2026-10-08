@@ -1,0 +1,7 @@
+SYNTHETIC. 30 lines, weekly buys, 26 weeks (6 months), one house.
+promo-revert, no noise                               lift@2%= 2.36pp nflags=184.3 ids=24.9 P(lift>=3pp)=0.15 | lift@10%=10.17pp nflags=13.1 ids= 7.9
+NULL: no promo, noise 3%                             lift@2%= 4.92pp nflags=440.2 ids=30.0 P(lift>=3pp)=1.00 | lift@10%= 8.25pp nflags=13.8 ids= 8.9
+NULL: no promo, noise 1.5%                           lift@2%= 2.16pp nflags=312.2 ids=30.0 P(lift>=3pp)=0.00 | lift@10%= 2.20pp nflags= 1.7 ids= 0.8
+NULL: no promo, no noise                             lift@2%= 0.00pp nflags=164.0 ids=20.2 P(lift>=3pp)=0.00 | lift@10%=-0.08pp nflags= 1.0 ids= 0.4
+promo-revert + MNAR                                  lift@2%= 2.77pp nflags=132.0 ids=23.1 P(lift>=3pp)=0.35 | lift@10%=10.29pp nflags= 8.9 ids= 6.0
+promo-revert, same-purchase receipt kept in label    lift@2%= 2.19pp nflags=196.0 ids=26.3 P(lift>=3pp)=0.10 | lift@10%= 9.33pp nflags=14.0 ids= 8.6
