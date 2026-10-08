@@ -1,0 +1,41 @@
+{
+  "prereg_id": "EXP-S1",
+  "primary_metric": "spearman",
+  "baseline": {
+    "id": "L0t",
+    "point": 0.560497
+  },
+  "contenders": {
+    "L1g": {
+      "point": 0.570835,
+      "skill": 0.010338,
+      "p_one_sided": 0.191981,
+      "lower_bound_bonferroni": -0.014753,
+      "verdict": "fail"
+    },
+    "L1r": {
+      "point": 0.641401,
+      "skill": 0.080904,
+      "p_one_sided": 0.0001,
+      "lower_bound_bonferroni": 0.043948,
+      "verdict": "pass"
+    },
+    "L1gr": {
+      "point": 0.621894,
+      "skill": 0.061398,
+      "p_one_sided": 0.0014,
+      "lower_bound_bonferroni": 0.017247,
+      "verdict": "pass"
+    }
+  },
+  "verdict": "pass",
+  "n_rows": 707,
+  "n_clusters": 575,
+  "n_boot": 10000,
+  "degenerate_draws": 0,
+  "rule": "paired_cluster_bootstrap",
+  "alpha": 0.05,
+  "margin": 0.0,
+  "prereg_sha256": "de20bb540e03125723e97e14f36890980787e1f51a92d5504f030982284713dd",
+  "predictions_sha256": "f9058e4ddbee47e394e847a06908a2c335223b38c5ad406c221b25cbeed94277"
+}
