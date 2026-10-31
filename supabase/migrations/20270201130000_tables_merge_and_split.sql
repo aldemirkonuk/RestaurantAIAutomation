@@ -1,0 +1,309 @@
+-- Tables merge and split.
+--
+-- PR4 of the Floor Checker port into Mudavym (ADR 0345; the plan is
+-- .planning/08-softwares/floor-checker.md §2 PR4). Three new tables, every row
+-- scoped to a house (restaurant_id), none readable or writable by a client key:
+--
+--   floor_table_merges            a merge of tables into one party (checker
+--                                 0003, 0006, 0014), split once, never unsplit
+--   floor_table_merge_members     which table, with which of its seatings, is in
+--                                 a merge (checker 0003, 0004)
+--   floor_table_merge_caretakers  co-caretakers of a big party (checker 0016,
+--                                 which kept them as ids in a jsonb meta)
+--
+-- and, on PR3's floor_seatings, one generated column (is_open) and two unique
+-- keys the members point at. Additive only; migrations auto-apply to
+-- production on merge.
+--
+-- The version is provisional: it is renumbered past main's newest at merge.
+-- Cite this file by its slug.
+--
+-- The checker's model, kept (checker 0003_table_merges.sql:3-8;
+-- app/merge-actions.ts:186, :476): every member table keeps its OWN seating,
+-- so per-table history survives a split and PR3's one open seating per table
+-- (floor_seatings_one_open_per_table) holds through a merge. An empty table
+-- that joins gets a seating of its own that inherits the seated party's clock
+-- (joined_empty). No column names a "primary" seating: the group's clock is
+-- derived (non-joined-empty first, then earliest seated_at; checker
+-- lib/floor-merge.ts:184, lib/data.ts:337-358), which is floor-core's (PR2).
+--
+-- What is not carried over, and why:
+--   * is_manager(), current_restaurant_id(), can_merge_split_for_tables(),
+--     can_create_table_merge() (checker 0006) and the SECURITY DEFINER helpers
+--     0015 added to escape 0006's policy recursion. Mudavym's gateway reads and
+--     writes with service_role; who may merge or split is the gateway's check
+--     (plan PR8: merge acts take @Roles("owner","manager","staff") plus a
+--     server-side check that the caller holds or covers the table).
+--   * Every RLS policy. RLS is on and there is none, so a role without BYPASSRLS
+--     reads nothing and writes nothing, and no policy exists to recurse (the
+--     0015 bug: "infinite recursion detected in policy for relation
+--     table_merge_members").
+--   * The supabase_realtime publication (checker 0003): the gateway socket
+--     replaces it (plan PR8).
+--   * The split trigger as a trigger (checker 0006:13-31). It becomes a
+--     referential action: floor_table_merges.active is generated from split_at,
+--     and the members' foreign key carries it ON UPDATE CASCADE, so setting
+--     split_at deactivates every member in the same statement. Unlike a
+--     trigger, a member insert racing a split is serialised by the foreign
+--     key's own row locks, and the invariant "a member is active exactly when
+--     its merge is not split" holds by construction.
+--
+-- Rules every table here follows (PR3's, 20270201120000_a_floor_has_sections_
+-- seatings_visits_and_assignments.sql:23-36):
+--   * restaurant_id NOT NULL; every cross-table key carries it, so a row in one
+--     house naming another house's merge, table or seating is refused.
+--   * Actor FKs go to public.users(user_id), never auth.users, ON DELETE SET
+--     NULL (ADR 0242:18, the "Delete account" row).
+--   * RLS on, REVOKE ALL from public, anon and authenticated, explicit grants to
+--     service_role. No policy (see above).
+
+-- ---------------------------------------------------------------------------
+-- 1. floor_seatings: keys a merge member points at.
+-- ---------------------------------------------------------------------------
+-- is_open is the seating's "not left" (paid is still open, ADR 0347 D7: only
+-- Leave ends a seating), the same predicate as floor_seatings_one_open_per_table.
+-- Stored so a unique key and a foreign key can carry it.
+ALTER TABLE public.floor_seatings
+  ADD COLUMN is_open boolean GENERATED ALWAYS AS (state <> 'left') STORED;
+
+-- id is the primary key, so neither key can hold a duplicate.
+ALTER TABLE public.floor_seatings
+  ADD CONSTRAINT floor_seatings_id_table_restaurant_key
+  UNIQUE (id, table_id, restaurant_id);
+ALTER TABLE public.floor_seatings
+  ADD CONSTRAINT floor_seatings_id_table_restaurant_open_key
+  UNIQUE (id, table_id, restaurant_id, is_open);
+
+COMMENT ON COLUMN public.floor_seatings.is_open IS
+  'state <> ''left'', generated. A floor_table_merge_members row that is active points at (id, table_id, restaurant_id, true), so an active merge''s seating cannot leave until the merge is split (20270201130000_tables_merge_and_split).';
+
+-- ---------------------------------------------------------------------------
+-- 2. floor_table_merges
+-- ---------------------------------------------------------------------------
+CREATE TABLE public.floor_table_merges (
+  id                uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+  restaurant_id     uuid        NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
+  created_by        uuid        REFERENCES public.users(user_id) ON DELETE SET NULL,
+  created_at        timestamptz NOT NULL DEFAULT now(),
+  split_at          timestamptz,
+  -- Null on a split nobody tapped, or after the person's account was deleted.
+  split_by          uuid        REFERENCES public.users(user_id) ON DELETE SET NULL,
+  -- How the united table is drawn (checker 0014): null until set, cleared when
+  -- split (by the trigger below).
+  merge_orientation text,
+  -- Not split. The members' foreign key carries it ON UPDATE CASCADE (§3).
+  active            boolean     GENERATED ALWAYS AS (split_at IS NULL) STORED,
+  updated_at        timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT floor_table_merges_orientation_known CHECK (
+    merge_orientation IS NULL OR merge_orientation IN ('horizontal', 'vertical', 'diagonal')
+  ),
+  CONSTRAINT floor_table_merges_split_has_no_orientation
+    CHECK (split_at IS NULL OR merge_orientation IS NULL),
+  CONSTRAINT floor_table_merges_splitter_has_a_time
+    CHECK (split_by IS NULL OR split_at IS NOT NULL),
+  CONSTRAINT floor_table_merges_split_after_created
+    CHECK (split_at IS NULL OR split_at >= created_at),
+  CONSTRAINT floor_table_merges_id_restaurant_key UNIQUE (id, restaurant_id),
+  CONSTRAINT floor_table_merges_id_restaurant_active_key UNIQUE (id, restaurant_id, active)
+);
+
+-- Read paths (plan PR7, PR8, PR13): a house's active merges (checker
+-- table_merges_active_idx), and a house's merges by time.
+CREATE INDEX floor_table_merges_active_by_house
+  ON public.floor_table_merges (restaurant_id) WHERE split_at IS NULL;
+CREATE INDEX floor_table_merges_by_house_time
+  ON public.floor_table_merges (restaurant_id, created_at);
+
+-- A split is final: re-merging the same tables is a new merge (checker
+-- app/merge-actions.ts:486-497 only ever writes split_at where it is null).
+-- Splitting clears the orientation (checker 0014's comment, "cleared when
+-- split"); the checker's leave path forgot to (app/actions.ts:304-308), so the
+-- database does it rather than refuse that split.
+CREATE OR REPLACE FUNCTION public.floor_table_merges_split_is_final()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+BEGIN
+  IF OLD.split_at IS NOT NULL THEN
+    IF NEW.split_at IS DISTINCT FROM OLD.split_at THEN
+      RAISE EXCEPTION 'floor_table_merges: merge % was split at %; a split is final, so merge the tables again instead', OLD.id, OLD.split_at
+        USING errcode = 'restrict_violation';
+    END IF;
+  ELSIF NEW.split_at IS NOT NULL THEN
+    NEW.merge_orientation := NULL;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+COMMENT ON FUNCTION public.floor_table_merges_split_is_final() IS
+  'Refuses changing or clearing floor_table_merges.split_at once set (restrict_violation): a split is final, and re-merging is a new merge. Clears merge_orientation as a merge is split. ADR 0345; checker 0006 and 0014.';
+
+CREATE TRIGGER floor_table_merges_split_final
+  BEFORE UPDATE OF split_at ON public.floor_table_merges
+  FOR EACH ROW EXECUTE FUNCTION public.floor_table_merges_split_is_final();
+
+CREATE TRIGGER floor_table_merges_updated_at
+  BEFORE UPDATE ON public.floor_table_merges
+  FOR EACH ROW EXECUTE FUNCTION public.update_updated_at_column();
+
+ALTER TABLE public.floor_table_merges ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.floor_table_merges FROM public, anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.floor_table_merges TO service_role;
+
+COMMENT ON TABLE public.floor_table_merges IS
+  'Tables merged into one party (ADR 0345: the checker''s table_merges become a floor table, 0345:175; plan PR4). Active while split_at is null; a split is final and clears merge_orientation (horizontal | vertical | diagonal, checker 0014). Members in floor_table_merge_members, co-caretakers in floor_table_merge_caretakers; the primary caretaker is each member seating''s waiter_id and the tables'' assignments (checker 0016). Who may merge or split is the gateway''s check (plan PR8). RLS on, no policy: service_role only.';
+
+-- ---------------------------------------------------------------------------
+-- 3. floor_table_merge_members
+-- ---------------------------------------------------------------------------
+CREATE TABLE public.floor_table_merge_members (
+  merge_id      uuid        NOT NULL,
+  restaurant_id uuid        NOT NULL,
+  table_id      uuid        NOT NULL,
+  seating_id    uuid        NOT NULL,
+  -- The table was empty at merge time and got a seating that inherited the
+  -- seated party's clock (checker 0003:26-29, D-04). On a split the gateway
+  -- leaves these seatings, so the table returns to empty; the others stay
+  -- seated (checker app/merge-actions.ts:475-528).
+  joined_empty  boolean     NOT NULL DEFAULT false,
+  -- In the merge now. Not set by hand: it must equal the merge's active, so a
+  -- split flips it through the foreign key below (checker 0004, 0006).
+  active        boolean     NOT NULL DEFAULT true,
+  -- true while active, null after, so the seating_stays_open key below binds
+  -- an active member only (a null column skips a MATCH SIMPLE foreign key).
+  seating_held  boolean     GENERATED ALWAYS AS (CASE WHEN active THEN true END) STORED,
+  created_at    timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT floor_table_merge_members_pkey PRIMARY KEY (merge_id, table_id),
+  -- Same house as the merge, and active exactly when the merge is: setting
+  -- split_at recomputes floor_table_merges.active, and this key cascades it.
+  CONSTRAINT floor_table_merge_members_merge_same_house_and_state
+    FOREIGN KEY (merge_id, restaurant_id, active)
+    REFERENCES public.floor_table_merges (id, restaurant_id, active)
+    ON UPDATE CASCADE ON DELETE CASCADE,
+  -- The seating is this table's, in this house, for every member, history
+  -- included (the seating's own key puts the table in the house, PR3). A
+  -- seating in a merge cannot move to another table. Deleting a seating takes
+  -- its memberships with it: PR3 cascades a house's seatings when the house is
+  -- deleted, and a NO ACTION key here would refuse that delete.
+  CONSTRAINT floor_table_merge_members_seating_is_the_tables
+    FOREIGN KEY (seating_id, table_id, restaurant_id)
+    REFERENCES public.floor_seatings (id, table_id, restaurant_id) ON DELETE CASCADE,
+  -- An active member's seating is open: one cannot join a merge after it left,
+  -- and cannot leave while the merge stands. The gateway splits first, then
+  -- leaves (the checker's leave closes every member seating and auto-splits,
+  -- app/actions.ts:298-320). Paid is open, so a merged party can be marked Paid.
+  -- CASCADE on delete as the key above: both name the seating, and the order
+  -- the two fire in is not one to depend on.
+  CONSTRAINT floor_table_merge_members_seating_stays_open
+    FOREIGN KEY (seating_id, table_id, restaurant_id, seating_held)
+    REFERENCES public.floor_seatings (id, table_id, restaurant_id, is_open) ON DELETE CASCADE
+);
+
+-- A table is in at most one active merge (checker 0004).
+CREATE UNIQUE INDEX floor_table_merge_members_one_active_per_table
+  ON public.floor_table_merge_members (table_id) WHERE active;
+
+-- The seating keys' referencing side (a seating leaving or deleted looks its
+-- members up), and a table's merge history (plan PR13).
+CREATE INDEX floor_table_merge_members_by_seating
+  ON public.floor_table_merge_members (seating_id);
+CREATE INDEX floor_table_merge_members_by_table
+  ON public.floor_table_merge_members (restaurant_id, table_id);
+
+ALTER TABLE public.floor_table_merge_members ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.floor_table_merge_members FROM public, anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.floor_table_merge_members TO service_role;
+
+COMMENT ON TABLE public.floor_table_merge_members IS
+  'A table in a merge, with its own seating (checker 0003: each table keeps its seating, so PR3''s one open seating per table holds through a merge). active equals the merge''s, cascaded on split (checker 0006''s trigger, as a foreign key); a table is in one active merge at most (checker 0004). An active member''s seating is open, so the gateway splits before it leaves. joined_empty marks a seating made at merge time, which the gateway leaves on split. RLS on, no policy: service_role only, so 0015''s policy recursion has nothing to recurse in.';
+
+-- ---------------------------------------------------------------------------
+-- 4. floor_table_merge_caretakers (checker 0016, relational)
+-- ---------------------------------------------------------------------------
+-- The checker kept these as table_merges.meta.additional_waiter_ids, a jsonb
+-- array (0016:5-9). Ids in jsonb escape the actor rule above: deleting an
+-- account would leave its id behind (ADR 0242:18). A row per person, deleted
+-- with the account, keeps the rule.
+CREATE TABLE public.floor_table_merge_caretakers (
+  merge_id      uuid        NOT NULL,
+  restaurant_id uuid        NOT NULL,
+  user_id       uuid        NOT NULL,
+  added_by      uuid        REFERENCES public.users(user_id) ON DELETE SET NULL,
+  created_at    timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT floor_table_merge_caretakers_pkey PRIMARY KEY (merge_id, user_id),
+  CONSTRAINT floor_table_merge_caretakers_merge_same_house
+    FOREIGN KEY (merge_id, restaurant_id)
+    REFERENCES public.floor_table_merges (id, restaurant_id) ON DELETE CASCADE,
+  -- The row is the person; it goes with the account.
+  CONSTRAINT floor_table_merge_caretakers_user_id_fkey
+    FOREIGN KEY (user_id) REFERENCES public.users(user_id) ON DELETE CASCADE
+);
+
+CREATE INDEX floor_table_merge_caretakers_by_user
+  ON public.floor_table_merge_caretakers (user_id);
+
+ALTER TABLE public.floor_table_merge_caretakers ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.floor_table_merge_caretakers FROM public, anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.floor_table_merge_caretakers TO service_role;
+
+COMMENT ON TABLE public.floor_table_merge_caretakers IS
+  'Co-caretakers of a merged party, besides the primary on the member seatings and assignments (checker 0016''s meta.additional_waiter_ids, a row per person so an account deletion removes the person, ADR 0242:18). RLS on, no policy: service_role only.';
+
+-- ---------------------------------------------------------------------------
+-- 5. Self-check: the end state this migration promises.
+-- ---------------------------------------------------------------------------
+DO $$
+DECLARE
+  t text;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['floor_table_merges', 'floor_table_merge_members', 'floor_table_merge_caretakers']
+  LOOP
+    IF NOT (SELECT c.relrowsecurity FROM pg_class c
+             WHERE c.oid = ('public.' || t)::regclass) THEN
+      RAISE EXCEPTION '% has row level security off', t;
+    END IF;
+    IF has_table_privilege('anon', 'public.' || t, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')
+       OR has_table_privilege('authenticated', 'public.' || t, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER') THEN
+      RAISE EXCEPTION '% grants a privilege to anon or authenticated', t;
+    END IF;
+    IF EXISTS (SELECT 1 FROM pg_policy p WHERE p.polrelid = ('public.' || t)::regclass) THEN
+      RAISE EXCEPTION '% has an RLS policy; service_role bypasses RLS and no client role may read it', t;
+    END IF;
+  END LOOP;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint c
+     WHERE c.conrelid = 'public.floor_table_merge_members'::regclass
+       AND c.conname = 'floor_table_merge_members_merge_same_house_and_state'
+       AND c.contype = 'f' AND c.confupdtype = 'c' AND c.confdeltype = 'c'
+       AND c.confrelid = 'public.floor_table_merges'::regclass
+  ) THEN
+    RAISE EXCEPTION 'floor_table_merge_members does not cascade its merge''s active (split deactivates nothing)';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint c
+     WHERE c.conrelid = 'public.floor_table_merge_members'::regclass
+       AND c.conname = 'floor_table_merge_members_seating_stays_open'
+       AND c.contype = 'f' AND c.confrelid = 'public.floor_seatings'::regclass
+  ) THEN
+    RAISE EXCEPTION 'floor_table_merge_members has no seating_stays_open key';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_trigger
+     WHERE tgrelid = 'public.floor_table_merges'::regclass
+       AND tgname = 'floor_table_merges_split_final'
+       AND NOT tgisinternal AND tgenabled = 'O'
+  ) THEN
+    RAISE EXCEPTION 'floor_table_merges has no enabled split-is-final trigger';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_index i
+     WHERE i.indexrelid = 'public.floor_table_merge_members_one_active_per_table'::regclass
+       AND i.indisunique AND i.indpred IS NOT NULL
+  ) THEN
+    RAISE EXCEPTION 'floor_table_merge_members_one_active_per_table is not a partial unique index';
+  END IF;
+END
+$$;

@@ -1,0 +1,613 @@
+-- PR4 of the Floor Checker port (ADR 0345; plan floor-checker.md §2 PR4).
+-- Migration tables_merge_and_split adds floor_table_merges,
+-- floor_table_merge_members and floor_table_merge_caretakers, and
+-- floor_seatings.is_open with two keys. This file proves:
+--
+--   T1  RLS is on, no policy exists, anon/authenticated hold no privilege on any
+--       of the three and each is refused at the table; service_role may write.
+--   T2  an auth.users id that is not a public.users.user_id is refused on every
+--       actor and caretaker column, and no merge foreign key reaches auth.users.
+--   T3  merge (as service_role): a seated table and an empty one, each with its
+--       own seating; one open seating per table holds through the merge; a
+--       table is in one active merge; an active member's seating is open, so it
+--       may be marked Paid but not left; orientation is one of three.
+--   T4  split (as service_role): one UPDATE of split_at deactivates every member
+--       and clears the orientation; the seatings may then leave; a split is
+--       final; a split merge takes no active member.
+--   T5  re-merge: the same tables merge again as a new merge; the old merge
+--       keeps its inactive members; a left seating cannot rejoin; a split
+--       merge's history may be written inactive; leave on a merged table is
+--       split, then leave.
+--   T6  the recursion case (checker 0015): no policy exists to recurse; a role
+--       subject to RLS, granted every privilege, gets the default deny and
+--       never "infinite recursion detected in policy"; service_role runs the
+--       0006-shaped self-read.
+--   T7  same-house: a member, caretaker or seating key naming another house's
+--       merge, table or seating is refused, history rows included.
+--   T8  deleting an account keeps the merge with the person nulled and drops
+--       them from the co-caretakers.
+--   T9  deleting a seating takes its memberships with it, deleting a merge
+--       takes its members, and a house with merges and no visits can still be
+--       deleted.
+--
+-- Self-asserting: every block raises on a failure (assert -> P0004, or the
+-- error itself), so `psql -v ON_ERROR_STOP=1 -f` stops at the first one. Run
+-- it on a database built from supabase/migrations. It must FAIL on a build
+-- without that migration (T1: the tables do not exist) and PASS with it. One
+-- transaction, rolled back: it leaves nothing behind.
+
+begin;
+
+create temp table fm_fx (k text primary key, v uuid not null);
+insert into fm_fx (k, v) values
+  ('house_a',  'f4000000-0000-4000-8000-00000000000a'),
+  ('house_b',  'f4000000-0000-4000-8000-00000000000b'),
+  ('house_c',  'f4000000-0000-4000-8000-00000000000c'),
+  ('a1',       'f5000000-0000-4000-8000-0000000000a1'),
+  ('a2',       'f5000000-0000-4000-8000-0000000000a2'),
+  ('gone',     'f5000000-0000-4000-8000-0000000000a9'),
+  ('b1',       'f5000000-0000-4000-8000-0000000000b1'),
+  ('c1',       'f5000000-0000-4000-8000-0000000000c1'),
+  ('auth_only','f5000000-0000-4000-8000-0000000000ff'),
+  ('t_a1',     'f6000000-0000-4000-8000-0000000000a1'),
+  ('t_a2',     'f6000000-0000-4000-8000-0000000000a2'),
+  ('t_a3',     'f6000000-0000-4000-8000-0000000000a3'),
+  ('t_a4',     'f6000000-0000-4000-8000-0000000000a4'),
+  ('t_b1',     'f6000000-0000-4000-8000-0000000000b1'),
+  ('t_c1',     'f6000000-0000-4000-8000-0000000000c1'),
+  ('t_c2',     'f6000000-0000-4000-8000-0000000000c2');
+
+create function pg_temp.fm(key text) returns uuid language sql stable
+  as $$ select v from pg_temp.fm_fx where k = key $$;
+
+-- Runs one statement; returns 'ok', or its SQLSTATE and constraint name.
+-- A refused statement is rolled back with its subtransaction.
+create function pg_temp.fm_try(q text) returns text language plpgsql as $$
+declare
+  st text;
+  cn text;
+begin
+  execute q;
+  return 'ok';
+exception when others then
+  get stacked diagnostics st = returned_sqlstate, cn = constraint_name;
+  return st || coalesce(':' || nullif(cn, ''), '');
+end $$;
+
+-- T3-T5 run as service_role, the gateway's role (ADR 0345, plan PR4).
+-- (GRANT does not resolve the pg_temp alias: name the session's temp schema.)
+do $$
+begin
+  execute format('grant usage on schema %I to service_role', pg_my_temp_schema()::regnamespace::text);
+end $$;
+grant select on pg_temp.fm_fx to service_role;
+
+insert into public.restaurants (id, name, slug) values
+  (pg_temp.fm('house_a'), 'Floor PR4 house A', 'floor-pr4-test-house-a'),
+  (pg_temp.fm('house_b'), 'Floor PR4 house B', 'floor-pr4-test-house-b'),
+  (pg_temp.fm('house_c'), 'Floor PR4 house C', 'floor-pr4-test-house-c');
+
+insert into public.users (user_id, email, name, restaurant_id, role) values
+  (pg_temp.fm('a1'),   'floor-pr4-a1@x.test',   'Floor A1',   pg_temp.fm('house_a'), 'staff'),
+  (pg_temp.fm('a2'),   'floor-pr4-a2@x.test',   'Floor A2',   pg_temp.fm('house_a'), 'staff'),
+  (pg_temp.fm('gone'), 'floor-pr4-gone@x.test', 'Floor Gone', pg_temp.fm('house_a'), 'staff'),
+  (pg_temp.fm('b1'),   'floor-pr4-b1@x.test',   'Floor B1',   pg_temp.fm('house_b'), 'staff'),
+  (pg_temp.fm('c1'),   'floor-pr4-c1@x.test',   'Floor C1',   pg_temp.fm('house_c'), 'manager');
+
+-- A real auth.users row whose id is no public.users.user_id.
+insert into auth.users (id, email) values (pg_temp.fm('auth_only'), 'floor-pr4-auth-only@x.test');
+
+insert into public.restaurant_tables (id, restaurant_id, label, seats) values
+  (pg_temp.fm('t_a1'), pg_temp.fm('house_a'), 'PR4-A1', 4),
+  (pg_temp.fm('t_a2'), pg_temp.fm('house_a'), 'PR4-A2', 4),
+  (pg_temp.fm('t_a3'), pg_temp.fm('house_a'), 'PR4-A3', 2),
+  (pg_temp.fm('t_a4'), pg_temp.fm('house_a'), 'PR4-A4', 2),
+  (pg_temp.fm('t_b1'), pg_temp.fm('house_b'), 'PR4-B1', 4),
+  (pg_temp.fm('t_c1'), pg_temp.fm('house_c'), 'PR4-C1', 4),
+  (pg_temp.fm('t_c2'), pg_temp.fm('house_c'), 'PR4-C2', 4);
+
+-- T1 RLS on, no policy, no client privilege; each client role refused.
+do $$
+declare
+  t text;
+  r text;
+  st text;
+  msg text;
+begin
+  foreach t in array array['floor_table_merges', 'floor_table_merge_members', 'floor_table_merge_caretakers'] loop
+    assert (select c.relrowsecurity from pg_class c where c.oid = ('public.' || t)::regclass),
+      format('T1 FAIL %s has row level security off', t);
+    assert not exists (select 1 from pg_policy p where p.polrelid = ('public.' || t)::regclass),
+      format('T1 FAIL %s carries an RLS policy', t);
+    -- One privilege per call: a list is true when any one is held.
+    foreach r in array array['SELECT', 'INSERT', 'UPDATE', 'DELETE'] loop
+      assert has_table_privilege('service_role', 'public.' || t, r),
+        format('T1 FAIL service_role lacks %s on %s', r, t);
+    end loop;
+    foreach r in array array['anon', 'authenticated'] loop
+      assert not has_table_privilege(r, 'public.' || t,
+                                     'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER'),
+        format('T1 FAIL %s holds a privilege on %s', r, t);
+      st := 'ok';
+      msg := '';
+      begin
+        execute format('set local role %I', r);
+        execute format('select 1 from public.%I limit 1', t);
+      exception when others then
+        get stacked diagnostics st = returned_sqlstate, msg = message_text;
+      end;
+      reset role;
+      assert st = '42501' and strpos(msg, t) > 0,
+        format('T1 FAIL %s reading %s was not refused for the table: %s %s', r, t, st, msg);
+    end loop;
+  end loop;
+end $$;
+
+-- T2 actor and caretaker FKs go to public.users.
+do $$
+declare
+  r text;
+  m uuid;
+  h uuid := pg_temp.fm('house_a');
+  ao uuid := pg_temp.fm('auth_only');
+begin
+  assert not exists (
+    select 1 from pg_constraint c
+     where c.contype = 'f' and c.confrelid = 'auth.users'::regclass
+       and c.conrelid in ('public.floor_table_merges'::regclass,
+                          'public.floor_table_merge_members'::regclass,
+                          'public.floor_table_merge_caretakers'::regclass)),
+    'T2 FAIL a merge foreign key points at auth.users';
+
+  r := pg_temp.fm_try(format(
+    'insert into public.floor_table_merges (restaurant_id, created_by) values (%L, %L)', h, ao));
+  assert r = '23503:floor_table_merges_created_by_fkey', format('T2 FAIL created_by took an auth.users id: %s', r);
+  r := pg_temp.fm_try(format(
+    'insert into public.floor_table_merges (restaurant_id, split_at, split_by) values (%L, now(), %L)', h, ao));
+  assert r = '23503:floor_table_merges_split_by_fkey', format('T2 FAIL split_by took an auth.users id: %s', r);
+
+  -- The same merge by a public.users id is accepted.
+  insert into public.floor_table_merges (restaurant_id, created_by)
+  values (h, pg_temp.fm('a1')) returning id into m;
+
+  r := pg_temp.fm_try(format(
+    'insert into public.floor_table_merge_caretakers (merge_id, restaurant_id, user_id) values (%L, %L, %L)', m, h, ao));
+  assert r = '23503:floor_table_merge_caretakers_user_id_fkey', format('T2 FAIL a caretaker was an auth.users id: %s', r);
+  r := pg_temp.fm_try(format(
+    'insert into public.floor_table_merge_caretakers (merge_id, restaurant_id, user_id, added_by) values (%L, %L, %L, %L)',
+    m, h, pg_temp.fm('a2'), ao));
+  assert r = '23503:floor_table_merge_caretakers_added_by_fkey', format('T2 FAIL added_by took an auth.users id: %s', r);
+  r := pg_temp.fm_try(format(
+    'insert into public.floor_table_merge_caretakers (merge_id, restaurant_id, user_id, added_by) values (%L, %L, %L, %L)',
+    m, h, pg_temp.fm('a2'), pg_temp.fm('a1')));
+  assert r = 'ok', format('T2 FAIL a public.users caretaker was refused: %s', r);
+
+  r := pg_temp.fm_try(format('delete from public.floor_table_merges where id = %L', m));
+  assert r = 'ok', format('T2 FAIL a merge with a caretaker could not be deleted: %s', r);
+  assert not exists (select 1 from public.floor_table_merge_caretakers where merge_id = m),
+    'T2 FAIL deleting a merge left its caretakers';
+end $$;
+
+-- T3 merge, as service_role. Table A1 is seated; A2 is empty and joins with a
+-- seating of its own that inherits A1's clock (checker D-04).
+do $$
+declare
+  r text;
+  h uuid := pg_temp.fm('house_a');
+  a1 uuid := pg_temp.fm('a1');
+  t1 uuid := pg_temp.fm('t_a1');
+  t2 uuid := pg_temp.fm('t_a2');
+  t3 uuid := pg_temp.fm('t_a3');
+  t4 uuid := pg_temp.fm('t_a4');
+  s1 uuid;
+  s2 uuid;
+  s3 uuid;
+  s4 uuid;
+  m uuid;
+  m2 uuid;
+  t0 timestamptz := now() - interval '40 minutes';
+  ins_member text := 'insert into public.floor_table_merge_members (merge_id, restaurant_id, table_id, seating_id, joined_empty, active) values (%L, %L, %L, %L, %L, %L)';
+begin
+  execute 'set local role service_role';
+
+  insert into public.floor_seatings (restaurant_id, table_id, waiter_id, seated_by, seated_at, party_size)
+  values (h, t1, a1, a1, t0, 6) returning id into s1;
+  insert into public.floor_seatings (restaurant_id, table_id, waiter_id, seated_by, seated_at, party_size)
+  values (h, t2, a1, a1, t0, 6) returning id into s2;
+  insert into public.floor_table_merges (restaurant_id, created_by, merge_orientation)
+  values (h, a1, 'horizontal') returning id into m;
+  insert into public.floor_table_merge_members (merge_id, restaurant_id, table_id, seating_id, joined_empty)
+  values (m, h, t1, s1, false), (m, h, t2, s2, true);
+
+  assert (select count(*) from public.floor_table_merge_members where merge_id = m and active) = 2,
+    'T3 FAIL the merge does not hold two active members';
+  assert (select active from public.floor_table_merges where id = m),
+    'T3 FAIL a new merge is not active';
+
+  -- One open seating per table holds through the merge: each member table
+  -- carries its own, and a second party on either is refused.
+  r := pg_temp.fm_try(format(
+    'insert into public.floor_seatings (restaurant_id, table_id, seated_by) values (%L, %L, %L)', h, t2, a1));
+  assert r = '23505:floor_seatings_one_open_per_table', format('T3 FAIL a second party sat at a merged table: %s', r);
+
+  -- A table is in one active merge; a merge names a table once.
+  insert into public.floor_seatings (restaurant_id, table_id, seated_by) values (h, t3, a1) returning id into s3;
+  insert into public.floor_table_merges (restaurant_id, created_by) values (h, a1) returning id into m2;
+  r := pg_temp.fm_try(format(ins_member, m2, h, t1, s1, false, true));
+  assert r = '23505:floor_table_merge_members_one_active_per_table', format('T3 FAIL a table joined two active merges: %s', r);
+  r := pg_temp.fm_try(format(ins_member, m, h, t1, s1, false, true));
+  assert r = '23505:floor_table_merge_members_pkey', format('T3 FAIL a merge named a table twice: %s', r);
+
+  -- active is the merge's, not the writer's: an inactive member of an active
+  -- merge, and a member switched off by hand, are refused.
+  r := pg_temp.fm_try(format(ins_member, m, h, t3, s3, false, false));
+  assert r = '23503:floor_table_merge_members_merge_same_house_and_state', format('T3 FAIL an inactive member joined an active merge: %s', r);
+  r := pg_temp.fm_try(format(
+    'update public.floor_table_merge_members set active = false where merge_id = %L and table_id = %L', m, t2));
+  assert r = '23503:floor_table_merge_members_merge_same_house_and_state', format('T3 FAIL a member left an active merge by hand: %s', r);
+
+  -- An active member's seating is open: a seating that left cannot join.
+  insert into public.floor_seatings (restaurant_id, table_id, seated_by, state, left_at)
+  values (h, t4, a1, 'left', now()) returning id into s4;
+  r := pg_temp.fm_try(format(ins_member, m2, h, t4, s4, false, true));
+  assert r = '23503:floor_table_merge_members_seating_stays_open', format('T3 FAIL a left seating joined a merge: %s', r);
+  -- A merged party may be marked Paid (still open, ADR 0347 D7)...
+  r := pg_temp.fm_try(format(
+    'update public.floor_seatings set state = %L, paid_at = now(), paid_by = %L where id = %L', 'paid', a1, s1));
+  assert r = 'ok', format('T3 FAIL a merged seating could not be marked Paid: %s', r);
+  -- ...but not left, nor deleted, while the merge stands: split first.
+  r := pg_temp.fm_try(format(
+    'update public.floor_seatings set state = %L, left_at = now(), left_by = %L where id = %L', 'left', a1, s1));
+  assert r = '23503:floor_table_merge_members_seating_stays_open', format('T3 FAIL a merged seating left before the split: %s', r);
+  r := pg_temp.fm_try(format('update public.floor_seatings set table_id = %L where id = %L', t3, s2));
+  assert r like '23503:floor_table_merge_members_seating_%' or r = '23505:floor_seatings_one_open_per_table',
+    format('T3 FAIL a merged seating moved to another table: %s', r);
+
+  -- Orientation (checker 0014): one of three, or none.
+  r := pg_temp.fm_try(format('update public.floor_table_merges set merge_orientation = %L where id = %L', 'sideways', m));
+  assert r = '23514:floor_table_merges_orientation_known', format('T3 FAIL orientation sideways was accepted: %s', r);
+  r := pg_temp.fm_try(format('update public.floor_table_merges set merge_orientation = %L where id = %L', 'vertical', m));
+  assert r = 'ok', format('T3 FAIL an active merge could not turn vertical: %s', r);
+
+  delete from public.floor_table_merges where id = m2;
+  update public.floor_seatings set state = 'left', left_at = now() where id = s3;
+  reset role;
+end $$;
+
+-- T4 split, as service_role. One UPDATE of split_at.
+do $$
+declare
+  r text;
+  n integer;
+  h uuid := pg_temp.fm('house_a');
+  a1 uuid := pg_temp.fm('a1');
+  a2 uuid := pg_temp.fm('a2');
+  t1 uuid := pg_temp.fm('t_a1');
+  t2 uuid := pg_temp.fm('t_a2');
+  t3 uuid := pg_temp.fm('t_a3');
+  m uuid;
+  s2 uuid;
+  mg public.floor_table_merges;
+begin
+  execute 'set local role service_role';
+  select merge_id into m from public.floor_table_merge_members where table_id = t1 and active;
+  select seating_id into s2 from public.floor_table_merge_members where merge_id = m and table_id = t2;
+  assert m is not null and s2 is not null, 'T4 FAIL the T3 merge is missing';
+
+  -- The split itself: no orientation named, members not touched by hand.
+  r := pg_temp.fm_try(format(
+    'update public.floor_table_merges set split_at = now(), split_by = %L where id = %L', a2, m));
+  assert r = 'ok', format('T4 FAIL the split was refused: %s', r);
+  select * into mg from public.floor_table_merges where id = m;
+  assert not mg.active and mg.merge_orientation is null and mg.split_by = a2,
+    format('T4 FAIL the split merge reads active %s orientation %s', mg.active, mg.merge_orientation);
+  assert not exists (select 1 from public.floor_table_merge_members where merge_id = m and active),
+    'T4 FAIL a member stayed active after the split';
+  assert (select count(*) from public.floor_table_merge_members where merge_id = m) = 2,
+    'T4 FAIL the split lost its members'' history';
+  -- The checker's belt-and-braces deactivate after a split is a no-op.
+  update public.floor_table_merge_members set active = false where merge_id = m and active;
+  get diagnostics n = row_count;
+  assert n = 0, 'T4 FAIL a deactivate after the split found active members';
+
+  -- The seatings are free again: the joined-empty one leaves (the gateway's
+  -- D-04 reverse), the seated party stays, and the emptied table can be seated.
+  r := pg_temp.fm_try(format(
+    'update public.floor_seatings set state = %L, left_at = now(), left_by = %L where id = %L', 'left', a1, s2));
+  assert r = 'ok', format('T4 FAIL the joined-empty seating could not leave after the split: %s', r);
+  assert (select state from public.floor_seatings s
+            join public.floor_table_merge_members mm on mm.seating_id = s.id
+           where mm.merge_id = m and mm.table_id = t1) = 'paid',
+    'T4 FAIL the seated party did not stay at its table through the split';
+  r := pg_temp.fm_try(format(
+    'insert into public.floor_seatings (restaurant_id, table_id, seated_by) values (%L, %L, %L)', h, t2, a1));
+  assert r = 'ok', format('T4 FAIL the emptied table could not be seated after the split: %s', r);
+  update public.floor_seatings set state = 'left', left_at = now() where table_id = t2 and state <> 'left';
+
+  -- A split is final.
+  r := pg_temp.fm_try(format('update public.floor_table_merges set split_at = null, split_by = null where id = %L', m));
+  assert r = '23001', format('T4 FAIL a split merge was unsplit: %s', r);
+  r := pg_temp.fm_try(format('update public.floor_table_merges set split_at = split_at + interval ''1 minute'' where id = %L', m));
+  assert r = '23001', format('T4 FAIL a split time was rewritten: %s', r);
+  r := pg_temp.fm_try(format('update public.floor_table_merges set merge_orientation = %L where id = %L', 'diagonal', m));
+  assert r = '23514:floor_table_merges_split_has_no_orientation', format('T4 FAIL a split merge took an orientation: %s', r);
+  r := pg_temp.fm_try(format(
+    'update public.floor_table_merge_members set active = true where merge_id = %L and table_id = %L', m, t1));
+  assert r = '23503:floor_table_merge_members_merge_same_house_and_state', format('T4 FAIL a split merge''s member was switched back on: %s', r);
+  r := pg_temp.fm_try(format(
+    'insert into public.floor_table_merge_members (merge_id, restaurant_id, table_id, seating_id) select %L, %L, %L, id from public.floor_seatings where table_id = %L and state <> %L',
+    m, h, t3, t1, 'left'));
+  assert r like '23503:floor_table_merge_members_%', format('T4 FAIL a split merge took an active member: %s', r);
+
+  -- Who implies when, and a split follows its merge.
+  r := pg_temp.fm_try(format('insert into public.floor_table_merges (restaurant_id, split_by) values (%L, %L)', h, a1));
+  assert r = '23514:floor_table_merges_splitter_has_a_time', format('T4 FAIL split_by without split_at: %s', r);
+  r := pg_temp.fm_try(format(
+    'insert into public.floor_table_merges (restaurant_id, created_at, split_at) values (%L, now(), now() - interval ''1 minute'')', h));
+  assert r = '23514:floor_table_merges_split_after_created', format('T4 FAIL a merge was split before it was made: %s', r);
+  reset role;
+end $$;
+
+-- T5 re-merge: the same two tables, a new merge. The party at A1 is still
+-- there (paid); A2 joins empty again with a new seating.
+do $$
+declare
+  r text;
+  h uuid := pg_temp.fm('house_a');
+  a1 uuid := pg_temp.fm('a1');
+  t1 uuid := pg_temp.fm('t_a1');
+  t2 uuid := pg_temp.fm('t_a2');
+  m_old uuid;
+  m_new uuid;
+  s1 uuid;
+  s2_old uuid;
+  s2_new uuid;
+begin
+  execute 'set local role service_role';
+  select mm.merge_id, mm.seating_id into m_old, s1
+    from public.floor_table_merge_members mm where mm.table_id = t1;
+  select seating_id into s2_old from public.floor_table_merge_members where merge_id = m_old and table_id = t2;
+
+  insert into public.floor_table_merges (restaurant_id, created_by) values (h, a1) returning id into m_new;
+  -- A seating that left cannot rejoin.
+  r := pg_temp.fm_try(format(
+    'insert into public.floor_table_merge_members (merge_id, restaurant_id, table_id, seating_id, joined_empty) values (%L, %L, %L, %L, true)',
+    m_new, h, t2, s2_old));
+  assert r = '23503:floor_table_merge_members_seating_stays_open', format('T5 FAIL a left seating rejoined: %s', r);
+
+  insert into public.floor_seatings (restaurant_id, table_id, waiter_id, seated_by)
+  values (h, t2, a1, a1) returning id into s2_new;
+  r := pg_temp.fm_try(format(
+    'insert into public.floor_table_merge_members (merge_id, restaurant_id, table_id, seating_id, joined_empty) values (%L, %L, %L, %L, false), (%L, %L, %L, %L, true)',
+    m_new, h, t1, s1, m_new, h, t2, s2_new));
+  assert r = 'ok', format('T5 FAIL the tables could not merge again after a split: %s', r);
+
+  assert (select count(*) from public.floor_table_merge_members where table_id = t1) = 2
+     and (select count(*) from public.floor_table_merge_members where table_id = t1 and active) = 1
+     and (select merge_id from public.floor_table_merge_members where table_id = t1 and active) = m_new,
+    'T5 FAIL A1 does not hold one old inactive and one new active membership';
+  assert not exists (select 1 from public.floor_table_merge_members where merge_id = m_old and active),
+    'T5 FAIL the re-merge switched the old merge back on';
+
+  -- A split merge's history may be written inactive (an import).
+  r := pg_temp.fm_try(format(
+    'insert into public.floor_table_merge_members (merge_id, restaurant_id, table_id, seating_id, active) values (%L, %L, %L, %L, false)',
+    m_old, h, pg_temp.fm('t_a3'),
+    (select id from public.floor_seatings where table_id = pg_temp.fm('t_a3') limit 1)));
+  assert r = 'ok', format('T5 FAIL an inactive member of a split merge was refused: %s', r);
+
+  -- Leave on a merged table: split, then leave (the checker's leave, in order).
+  update public.floor_table_merges set split_at = now(), split_by = a1 where id = m_new;
+  update public.floor_seatings set state = 'left', left_at = now(), left_by = a1 where id in (s1, s2_new);
+  assert not exists (select 1 from public.floor_seatings where table_id in (t1, t2) and is_open),
+    'T5 FAIL a table kept an open seating after split and leave';
+  reset role;
+end $$;
+
+-- T6 the recursion case (checker 0015). 0006 wrote member policies that read
+-- the members table; Postgres re-applied RLS inside them and refused every
+-- write with 42P17. Here: no policy at all; a role subject to RLS, holding
+-- every privilege, reads nothing and writes nothing without recursing.
+do $$
+declare
+  r text;
+  n integer;
+  st text;
+  msg text;
+  h uuid := pg_temp.fm('house_a');
+  t4 uuid := pg_temp.fm('t_a4');
+  m uuid;
+  s uuid;
+begin
+  assert not exists (
+    select 1 from pg_policy p
+     where p.polrelid in ('public.floor_table_merges'::regclass,
+                          'public.floor_table_merge_members'::regclass,
+                          'public.floor_table_merge_caretakers'::regclass)),
+    'T6 FAIL a merge table carries a policy that could recurse';
+  assert not exists (
+    select 1 from pg_proc p
+     where p.pronamespace = 'public'::regnamespace
+       and p.proname in ('is_manager', 'current_restaurant_id', 'can_merge_split_for_tables',
+                         'can_create_table_merge', 'merge_member_table_ids',
+                         'can_write_merge_member', 'can_mutate_table_merge')),
+    'T6 FAIL a checker authorisation helper was carried over';
+
+  select merge_id into m from public.floor_table_merge_members where table_id = pg_temp.fm('t_a1') limit 1;
+  select id into s from public.floor_seatings where table_id = t4 limit 1;
+
+  create role fm_pr4_rls_probe nologin noinherit;
+  grant usage on schema public to fm_pr4_rls_probe;
+  grant select, insert, update, delete on public.floor_table_merges,
+    public.floor_table_merge_members, public.floor_table_merge_caretakers to fm_pr4_rls_probe;
+
+  st := 'ok';
+  msg := '';
+  begin
+    set local role fm_pr4_rls_probe;
+    -- 0006's shape: a member read that reads the members of its own merge.
+    select count(*) into n from public.floor_table_merge_members mm
+     where mm.table_id = any (select x.table_id from public.floor_table_merge_members x
+                               where x.merge_id = mm.merge_id);
+    assert n = 0, format('T6 FAIL a role without a policy read %s member rows', n);
+    select count(*) into n from public.floor_table_merges;
+    assert n = 0, format('T6 FAIL a role without a policy read %s merges', n);
+    update public.floor_table_merges set split_at = now() where id = m;
+    get diagnostics n = row_count;
+    assert n = 0, 'T6 FAIL a role without a policy split a merge';
+    update public.floor_table_merge_members set joined_empty = not joined_empty where merge_id = m;
+    get diagnostics n = row_count;
+    assert n = 0, 'T6 FAIL a role without a policy changed a member';
+    delete from public.floor_table_merge_members where merge_id = m;
+    get diagnostics n = row_count;
+    assert n = 0, 'T6 FAIL a role without a policy deleted a member';
+    insert into public.floor_table_merge_members (merge_id, restaurant_id, table_id, seating_id, active)
+    values (m, h, t4, s, false);
+  exception when others then
+    get stacked diagnostics st = returned_sqlstate, msg = message_text;
+  end;
+  reset role;
+  assert st = '42501' and strpos(msg, 'row-level security') > 0,
+    format('T6 FAIL a member write under RLS was not the default deny: %s %s', st, msg);
+
+  -- service_role, the gateway's role, runs the same self-read and sees rows.
+  execute 'set local role service_role';
+  select count(*) into n from public.floor_table_merge_members mm
+   where mm.table_id = any (select x.table_id from public.floor_table_merge_members x
+                             where x.merge_id = mm.merge_id);
+  reset role;
+  assert n >= 4, format('T6 FAIL service_role read %s member rows through the self-read', n);
+end $$;
+
+-- T7 same-house keys, history rows included.
+do $$
+declare
+  r text;
+  ha uuid := pg_temp.fm('house_a');
+  hb uuid := pg_temp.fm('house_b');
+  m_a uuid;
+  m_a_split uuid;
+  m_b uuid;
+  s_a uuid;
+  s_a_other uuid;
+  s_b uuid;
+  ins_member text := 'insert into public.floor_table_merge_members (merge_id, restaurant_id, table_id, seating_id, active) values (%L, %L, %L, %L, %L)';
+begin
+  insert into public.floor_table_merges (restaurant_id) values (ha) returning id into m_a;
+  insert into public.floor_table_merges (restaurant_id, split_at) values (ha, now()) returning id into m_a_split;
+  insert into public.floor_table_merges (restaurant_id) values (hb) returning id into m_b;
+  insert into public.floor_seatings (restaurant_id, table_id, seated_by)
+  values (ha, pg_temp.fm('t_a4'), pg_temp.fm('a1')) returning id into s_a;
+  select id into s_a_other from public.floor_seatings where table_id = pg_temp.fm('t_a1') limit 1;
+  insert into public.floor_seatings (restaurant_id, table_id, seated_by)
+  values (hb, pg_temp.fm('t_b1'), pg_temp.fm('b1')) returning id into s_b;
+
+  -- An active member naming another house's table and seating.
+  r := pg_temp.fm_try(format(ins_member, m_a, ha, pg_temp.fm('t_b1'), s_b, true));
+  assert r like '23503:floor_table_merge_members_seating_%', format('T7 FAIL house A merged house B''s table: %s', r);
+  -- A member of house B's merge written as house A's.
+  r := pg_temp.fm_try(format(ins_member, m_b, ha, pg_temp.fm('t_a4'), s_a, true));
+  assert r = '23503:floor_table_merge_members_merge_same_house_and_state', format('T7 FAIL house A joined house B''s merge: %s', r);
+  -- History rows (inactive, on a split merge) obey the same keys: another
+  -- house's seating, or another table's seating in the same house.
+  r := pg_temp.fm_try(format(ins_member, m_a_split, ha, pg_temp.fm('t_b1'), s_b, false));
+  assert r = '23503:floor_table_merge_members_seating_is_the_tables', format('T7 FAIL a history row named house B''s seating: %s', r);
+  r := pg_temp.fm_try(format(ins_member, m_a_split, ha, pg_temp.fm('t_a4'), s_a_other, false));
+  assert r = '23503:floor_table_merge_members_seating_is_the_tables', format('T7 FAIL a history row named another table''s seating: %s', r);
+  r := pg_temp.fm_try(format(ins_member, m_a_split, ha, pg_temp.fm('t_a4'), s_a, false));
+  assert r = 'ok', format('T7 FAIL a history row of the table''s own seating was refused: %s', r);
+  -- A caretaker of house B's merge written as house A's.
+  r := pg_temp.fm_try(format(
+    'insert into public.floor_table_merge_caretakers (merge_id, restaurant_id, user_id) values (%L, %L, %L)', m_b, ha, pg_temp.fm('a1')));
+  assert r = '23503:floor_table_merge_caretakers_merge_same_house', format('T7 FAIL house A co-cared for house B''s merge: %s', r);
+  -- Positive control: the active member inside its own house.
+  r := pg_temp.fm_try(format(ins_member, m_a, ha, pg_temp.fm('t_a4'), s_a, true));
+  assert r = 'ok', format('T7 FAIL a table could not join its own house''s merge: %s', r);
+end $$;
+
+-- T8 deleting an account keeps the merge, nulls the person, drops the
+-- co-caretaker row (ADR 0242:18).
+do $$
+declare
+  r text;
+  h uuid := pg_temp.fm('house_a');
+  g uuid := pg_temp.fm('gone');
+  m uuid;
+begin
+  insert into public.floor_table_merges (restaurant_id, created_by, split_at, split_by)
+  values (h, g, now(), g) returning id into m;
+  insert into public.floor_table_merge_caretakers (merge_id, restaurant_id, user_id, added_by)
+  values (m, h, g, pg_temp.fm('a1')), (m, h, pg_temp.fm('a2'), g);
+
+  r := pg_temp.fm_try(format('delete from public.users where user_id = %L', g));
+  assert r = 'ok', format('T8 FAIL an account with merge history could not be deleted: %s', r);
+  assert (select created_by is null and split_by is null and split_at is not null
+            from public.floor_table_merges where id = m),
+    'T8 FAIL the merge was not kept with its people nulled';
+  assert not exists (select 1 from public.floor_table_merge_caretakers where user_id = g),
+    'T8 FAIL the deleted person stayed a co-caretaker';
+  assert (select added_by is null from public.floor_table_merge_caretakers where merge_id = m and user_id = pg_temp.fm('a2')),
+    'T8 FAIL a caretaker the deleted person added was not kept with added_by nulled';
+end $$;
+
+-- T9 a seating's deletion takes its memberships, active and history, with it;
+-- and a house with merges, members, caretakers and seatings, and no visits, can
+-- be deleted (PR3 cascades the seatings; a NO ACTION member key would refuse).
+do $$
+declare
+  r text;
+  h uuid := pg_temp.fm('house_c');
+  m uuid;
+  m2 uuid;
+  s1 uuid;
+  s2 uuid;
+  s3 uuid;
+begin
+  assert (select count(*) from pg_constraint c
+           where c.conrelid = 'public.floor_table_merge_members'::regclass
+             and c.confrelid = 'public.floor_seatings'::regclass
+             and c.contype = 'f' and c.confdeltype = 'c') = 2,
+    'T9 FAIL a member key to floor_seatings does not cascade on delete';
+
+  insert into public.floor_seatings (restaurant_id, table_id) values (h, pg_temp.fm('t_c1')) returning id into s1;
+  insert into public.floor_seatings (restaurant_id, table_id) values (h, pg_temp.fm('t_c2')) returning id into s2;
+  insert into public.floor_table_merges (restaurant_id, split_at) values (h, now()) returning id into m2;
+  insert into public.floor_table_merge_members (merge_id, restaurant_id, table_id, seating_id, active)
+  values (m2, h, pg_temp.fm('t_c1'), s1, false), (m2, h, pg_temp.fm('t_c2'), s2, false);
+  insert into public.floor_table_merges (restaurant_id) values (h) returning id into m;
+  insert into public.floor_table_merge_members (merge_id, restaurant_id, table_id, seating_id)
+  values (m, h, pg_temp.fm('t_c1'), s1), (m, h, pg_temp.fm('t_c2'), s2);
+  insert into public.floor_table_merge_caretakers (merge_id, restaurant_id, user_id) values (m, h, pg_temp.fm('c1'));
+
+  -- A seating that is an active member of m and a history member of m2.
+  r := pg_temp.fm_try(format('delete from public.floor_seatings where id = %L', s2));
+  assert r = 'ok', format('T9 FAIL a seating in a merge could not be deleted: %s', r);
+  assert not exists (select 1 from public.floor_table_merge_members where seating_id = s2)
+     and (select count(*) from public.floor_table_merge_members where seating_id = s1) = 2,
+    'T9 FAIL deleting a seating did not take exactly its memberships';
+  -- A history-only seating (the stays_open key does not bind it).
+  insert into public.floor_seatings (restaurant_id, table_id, state, left_at)
+  values (h, pg_temp.fm('t_c2'), 'left', now()) returning id into s3;
+  insert into public.floor_table_merge_members (merge_id, restaurant_id, table_id, seating_id, active)
+  values (m2, h, pg_temp.fm('t_c2'), s3, false);
+  r := pg_temp.fm_try(format('delete from public.floor_seatings where id = %L', s3));
+  assert r = 'ok' and not exists (select 1 from public.floor_table_merge_members where seating_id = s3),
+    format('T9 FAIL a history member''s seating was not deleted with its row: %s', r);
+
+  -- Deleting a merge takes its members, not their seatings.
+  r := pg_temp.fm_try(format('delete from public.floor_table_merges where id = %L', m2));
+  assert r = 'ok', format('T9 FAIL a merge with members could not be deleted: %s', r);
+  assert not exists (select 1 from public.floor_table_merge_members where merge_id = m2)
+     and exists (select 1 from public.floor_seatings where id = s1)
+     and exists (select 1 from public.floor_table_merge_members where merge_id = m and seating_id = s1),
+    'T9 FAIL deleting a merge did not take exactly its members';
+
+  r := pg_temp.fm_try(format('delete from public.restaurants where id = %L', h));
+  assert r = 'ok', format('T9 FAIL a house with merges could not be deleted: %s', r);
+  assert not exists (select 1 from public.floor_table_merges where restaurant_id = h)
+     and not exists (select 1 from public.floor_table_merge_members where restaurant_id = h)
+     and not exists (select 1 from public.floor_table_merge_caretakers where restaurant_id = h),
+    'T9 FAIL a deleted house left merge rows behind';
+end $$;
+
+rollback;
