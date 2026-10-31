@@ -24,8 +24,14 @@
 --       live cover on the next primary while the last is live (b), or begins
 --       before it (c) is refused; a cover of itself (d) is refused by CHECK;
 --       a row's kind and target are fixed once written (d, e, rewiring); a
---       primary's time cannot move off its covers (f). An assignment names its
---       person: a null user_id is refused on INSERT and on a direct UPDATE.
+--       primary's time cannot move off its covers (f). One statement cannot
+--       get round these by its row order or by reusing a key: a cover listed
+--       before its primary in one INSERT (g), a cover of a cover listed before
+--       it (h), a covered primary's key deleted and written again narrower or
+--       as a cover in one writable CTE (i, j), and an id handed from one row
+--       to another (k) are each refused; a primary listed before its cover is
+--       accepted. An assignment names its person: a null user_id is refused on
+--       INSERT and on a direct UPDATE.
 --   T7  seating timestamps follow state, in order, and who implies when;
 --       leave_kind (stayed | quick_leave) only on a left seating.
 --   T8  floor_settings has the interim warn 6 / late 10 / not set up, one row
@@ -33,9 +39,13 @@
 --   T9  deleting a section leaves its tables in place with no section.
 --   T10 deleting an account keeps the floor's history with the person nulled,
 --       through the visits' and the assignments' triggers.
---   T11 the stored comments say what is true: membership of waiter_id and
---       assignment user_id is the gateway's to check; PR12a's (seating, check)
---       memory lives in its own migration; 6 and 10 are a named interim.
+--   T11 the stored comments state only what this migration makes true: no
+--       database rule checks waiter_id's or an assignment user_id's house
+--       membership (and none says a gateway does); floor_seatings holds no
+--       (seating, check) memory and says nothing of where it goes; 6 and 10
+--       are the checker's values, an interim, with no record claimed. No
+--       stored comment on a floor table, column or function pins a line of
+--       the plan, which is edited live.
 --   T12 what deletes a house: one with floor rows and no visit deletes in one
 --       statement; one with a visit cannot; a table with floor rows cannot be
 --       deleted first (scripts/synth/teardown.py's order, owed by PR15).
@@ -368,6 +378,9 @@ declare
   c2 uuid;
   c_p1 uuid;
   self_id uuid := 'f4000000-0000-4000-8000-0000000000d1';
+  g_p uuid := 'f4000000-0000-4000-8000-0000000000d2';
+  g_c uuid := 'f4000000-0000-4000-8000-0000000000d3';
+  g_c2 uuid := 'f4000000-0000-4000-8000-0000000000d4';
   h uuid := pg_temp.fl('house_a');
   t uuid := pg_temp.fl('t_a1');
   ins text := 'insert into public.floor_table_assignments (restaurant_id, table_id, user_id, kind, covers_assignment_id, valid_from, valid_until) values (%L, %L, %L, %L, %L, %L, %L)';
@@ -498,6 +511,58 @@ begin
     'update public.floor_table_assignments set valid_until = %L where id = %L', '2026-10-31 20:00+00', p4));
   assert r = '23514:floor_table_assignments_cover_inside_its_primary', format('T6 FAIL (f) a primary ended while its cover stayed open: %s', r);
 
+  -- One statement cannot get round the cover rules by its row order or by
+  -- reusing a key. The foreign keys are checked only at the end of the
+  -- statement, so each case here would pass them. t_a3 holds no assignment.
+  -- (g) A cover listed before its primary in one INSERT, outside it.
+  r := pg_temp.fl_try(format(
+    'insert into public.floor_table_assignments (id, restaurant_id, table_id, user_id, kind, covers_assignment_id, valid_from, valid_until) values (%L, %L, %L, %L, %L, %L, %L, null), (%L, %L, %L, %L, %L, null, %L, %L)',
+    g_c, h, pg_temp.fl('t_a3'), pg_temp.fl('a2'), 'cover', g_p, '2026-11-02 20:12+00',
+    g_p, h, pg_temp.fl('t_a3'), pg_temp.fl('a1'), 'primary', '2026-11-02 06:00+00', '2026-11-02 07:00+00'));
+  assert r = '23503:floor_table_assignments_cover_same_table', format('T6 FAIL (g) a cover listed before its primary was written: %s', r);
+  -- (h) A cover of a cover listed before the cover it covers, and after it.
+  r := pg_temp.fl_try(format(
+    'insert into public.floor_table_assignments (id, restaurant_id, table_id, user_id, kind, covers_assignment_id, valid_from, valid_until) values (%L, %L, %L, %L, %L, %L, %L, %L), (%L, %L, %L, %L, %L, %L, %L, %L)',
+    g_c, h, t, pg_temp.fl('a2'), 'cover', g_c2, '2026-10-31 08:10+00', '2026-10-31 08:20+00',
+    g_c2, h, t, pg_temp.fl('a1'), 'cover', p3, '2026-10-31 08:05+00', '2026-10-31 08:30+00'));
+  assert r = '23503:floor_table_assignments_cover_same_table', format('T6 FAIL (h) a cover of a cover listed first was written: %s', r);
+  r := pg_temp.fl_try(format(
+    'insert into public.floor_table_assignments (id, restaurant_id, table_id, user_id, kind, covers_assignment_id, valid_from, valid_until) values (%L, %L, %L, %L, %L, %L, %L, %L), (%L, %L, %L, %L, %L, %L, %L, %L)',
+    g_c2, h, t, pg_temp.fl('a1'), 'cover', p3, '2026-10-31 08:05+00', '2026-10-31 08:30+00',
+    g_c, h, t, pg_temp.fl('a2'), 'cover', g_c2, '2026-10-31 08:10+00', '2026-10-31 08:20+00'));
+  assert r = '23514:floor_table_assignments_cover_covers_a_primary', format('T6 FAIL (h) a cover of a cover listed second was written: %s', r);
+  -- (i) p1, covered over [19:30, 20:00), deleted and written again as
+  -- [18:00, 19:00) in one statement.
+  r := pg_temp.fl_try(format(
+    'with d as (delete from public.floor_table_assignments where id = %L returning id) insert into public.floor_table_assignments (id, restaurant_id, table_id, user_id, valid_from, valid_until) select d.id, %L, %L, %L, %L, %L from d',
+    p1, h, t, pg_temp.fl('a1'), '2026-10-31 18:00+00', '2026-10-31 19:00+00'));
+  assert r = '23514:floor_table_assignments_cover_inside_its_primary', format('T6 FAIL (i) a covered primary was written again narrower than its cover: %s', r);
+  -- (j) The same key written again as a cover of p2: its old cover would
+  -- then cover a cover.
+  r := pg_temp.fl_try(format(
+    'with d as (delete from public.floor_table_assignments where id = %L returning id) insert into public.floor_table_assignments (id, restaurant_id, table_id, user_id, kind, covers_assignment_id, valid_from, valid_until) select d.id, %L, %L, %L, %L, %L, %L, %L from d',
+    p1, h, t, pg_temp.fl('a1'), 'cover', p2, '2026-10-31 20:10+00', '2026-10-31 20:20+00'));
+  assert r = '23514:floor_table_assignments_cover_covers_a_primary', format('T6 FAIL (j) a covered primary was written again as a cover: %s', r);
+  -- (k) p1's id handed to c1 (a cover of p2) in one UPDATE: p1's cover would
+  -- then cover c1.
+  r := pg_temp.fl_try(format(
+    'update public.floor_table_assignments set id = case when id = %L then %L::uuid else %L::uuid end where id in (%L, %L)',
+    p1, g_p, p1, p1, c1));
+  assert r = '23514:floor_table_assignments_id_fixed', format('T6 FAIL (k) an id was handed from one assignment to another: %s', r);
+  -- A primary listed before its cover, the cover inside it, is a normal write.
+  r := pg_temp.fl_try(format(
+    'insert into public.floor_table_assignments (id, restaurant_id, table_id, user_id, kind, covers_assignment_id, valid_from, valid_until) values (%L, %L, %L, %L, %L, null, %L, %L), (%L, %L, %L, %L, %L, %L, %L, %L)',
+    g_p, h, pg_temp.fl('t_a3'), pg_temp.fl('a1'), 'primary', '2026-11-03 06:00+00', '2026-11-03 07:00+00',
+    g_c, h, pg_temp.fl('t_a3'), pg_temp.fl('a2'), 'cover', g_p, '2026-11-03 06:10+00', '2026-11-03 06:20+00'));
+  assert r = 'ok', format('T6 FAIL a primary and its cover in one INSERT were refused: %s', r);
+  -- Whatever was refused above, the end state of every table holds.
+  assert not exists (
+    select 1 from public.floor_table_assignments c
+      join public.floor_table_assignments pr on pr.id = c.covers_assignment_id
+     where pr.kind <> 'primary'
+        or not (tstzrange(pr.valid_from, pr.valid_until, '[)') @> tstzrange(c.valid_from, c.valid_until, '[)'))),
+    'T6 FAIL a cover covers a cover, or sits outside its primary';
+
   -- An assignment names its person: not written without one, and not nulled
   -- by a direct UPDATE (T10 proves an account deletion still nulls it).
   r := pg_temp.fl_try(format(ins, h, pg_temp.fl('t_a3'), null, 'primary', null, '2026-11-01 08:00+00', '2026-11-01 09:00+00'));
@@ -554,7 +619,7 @@ begin
   r := pg_temp.fl_try(format('update public.floor_seatings set paid_at = %L where id = %L', t0 + interval '95 minutes', s));
   assert r = '23514:floor_seatings_state_follows_timestamps', format('T7 FAIL a seated seating took a paid_at: %s', r);
 
-  -- The short-seating confirm's answer (plan floor-checker.md:112): on a left
+  -- The short-seating confirm's answer (the plan's §1a feature list): on a left
   -- seating only, and only stayed | quick_leave. t_a4 has no open seating, so
   -- a refusal there is the CHECK's, not the one-open index's.
   r := pg_temp.fl_try(format(
@@ -580,7 +645,8 @@ begin
 end $$;
 
 -- T8 settings: the interim 6 and 10 (the checker's values, the executor's call
--- recorded at floor-checker.md:411), one row per house, the checker's bounds.
+-- under the founder's 2026-10-31T16:57:09Z delegation; its record is owed, see
+-- the migration's OWED TO THE PLAN), one row per house, the checker's bounds.
 do $$
 declare
   r text;
@@ -651,29 +717,60 @@ begin
     'T10 FAIL the deleted person''s cover assignments were not kept';
 end $$;
 
--- T11 the stored comments promise only what is true.
+-- T11 the stored comments state only what this migration makes true.
 do $$
 declare
   c text;
+  n text;
 begin
+  -- No database rule checks house membership, and no comment says one does
+  -- (no gateway code checks it yet: the migration's OWED TO THE PLAN, 3-4).
   select col_description(a.attrelid, a.attnum) into c from pg_attribute a
    where a.attrelid = 'public.floor_seatings'::regclass and a.attname = 'waiter_id';
-  assert c like '%house membership is checked by the gateway at write time, not by this column%',
-    format('T11 FAIL floor_seatings.waiter_id does not say who checks house membership: %s', c);
+  assert c like '%The foreign key proves only that the person exists, not that they belong to this house; no database rule checks membership, so the code that writes this column must.%'
+     and c not like '%is checked by%',
+    format('T11 FAIL floor_seatings.waiter_id misstates who checks house membership: %s', c);
   select col_description(a.attrelid, a.attnum) into c from pg_attribute a
    where a.attrelid = 'public.floor_table_assignments'::regclass and a.attname = 'user_id';
-  assert c like '%house membership is checked by the gateway at write time, not by this column%',
-    format('T11 FAIL floor_table_assignments.user_id does not say who checks house membership: %s', c);
+  assert c like '%The foreign key proves only that the person exists, not that they belong to this house; no database rule checks membership, so the code that writes this column must.%'
+     and c not like '%is checked by%',
+    format('T11 FAIL floor_table_assignments.user_id misstates who checks house membership: %s', c);
 
+  -- floor_seatings holds no (seating, check) memory, and says nothing of
+  -- where it goes (the plan's PR12a still reads "Migrations: none").
   c := obj_description('public.floor_seatings'::regclass, 'pg_class');
-  assert c like '%is not in this table: it lives in PR12a''s own migration.%' and c not like '%which PR12a adds%',
-    format('T11 FAIL floor_seatings promises PR12a''s memory in this table: %s', c);
+  assert c like '%This table does not hold the (seating, check) memory that ADR 0347 D7 condition 7 needs.%'
+     and c not like '%PR12a%',
+    format('T11 FAIL floor_seatings promises where PR12a''s memory lives: %s', c);
 
+  -- 6 and 10: the checker's values, an interim; no record is claimed and no
+  -- decision status is stated (both would rot in a stored comment).
   c := obj_description('public.floor_settings'::regclass, 'pg_class');
-  assert c like '%Interim warn 6 and late 10 are the checker''s values%'
-     and c like '%executor''s call under the founder''s 2026-10-31T16:57:09Z delegation%'
-     and c not like '%open fork%',
-    format('T11 FAIL floor_settings does not name 6 and 10 as the interim: %s', c);
+  assert c like '%The defaults, warn 6 and late 10, are the checker''s values (checker 0001_init.sql:30-31), kept as an interim; a house changes them in its settings.%'
+     and c not like '%recorded%'
+     and c not like '%open fork%'
+     and c not like '%delegation%',
+    format('T11 FAIL floor_settings misstates its interim 6 and 10: %s', c);
+
+  -- No stored comment on a floor table, column or function pins a line of the
+  -- plan (floor-checker.md:NNN), which is edited live.
+  for n, c in
+    select cl.relname, obj_description(cl.oid, 'pg_class')
+      from pg_class cl
+     where cl.relnamespace = 'public'::regnamespace and cl.relkind = 'r' and cl.relname like 'floor\_%'
+    union all
+    select cl.relname || '.' || a.attname, col_description(a.attrelid, a.attnum)
+      from pg_attribute a join pg_class cl on cl.oid = a.attrelid
+     where cl.relnamespace = 'public'::regnamespace and cl.relkind = 'r' and cl.relname like 'floor\_%'
+       and a.attnum > 0 and not a.attisdropped
+    union all
+    select p.proname, obj_description(p.oid, 'pg_proc')
+      from pg_proc p
+     where p.pronamespace = 'public'::regnamespace and p.proname like 'floor\_%'
+  loop
+    assert c is null or c !~ 'floor-checker\.md:[0-9]',
+      format('T11 FAIL the stored comment on %s pins a plan line: %s', n, c);
+  end loop;
 end $$;
 
 -- T12 what deletes a house (the migration's header).

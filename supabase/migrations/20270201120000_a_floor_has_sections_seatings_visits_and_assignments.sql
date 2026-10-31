@@ -34,13 +34,15 @@
 --   * RLS on, a service_role-only policy, REVOKE ALL from public, anon and
 --     authenticated, explicit grants to service_role
 --     (20261125100000_user_passkeys.sql:56-61).
---   * A person FK proves the person exists, not that they belong to the house.
---     The subject columns (floor_seatings.waiter_id,
---     floor_table_assignments.user_id) are checked for house membership by the
---     gateway at write time, which the plan's PR7 and PR8 endpoints owe, each
---     with a test (as 20261201110200's member_id is, by
---     assertMemberInRestaurant). The audit-actor columns (*_by) name whoever
---     tapped, and need no such check.
+--   * A person FK proves the person exists, not that they belong to the house,
+--     and no rule in this file checks membership. The subject columns
+--     (floor_seatings.waiter_id, floor_table_assignments.user_id) need a
+--     house-membership check, with a test, in the code that writes them (as
+--     20261201110200's member_id has, by assertMemberInRestaurant). No such
+--     code exists yet. Its owners are the floor endpoints: the plan's PR7
+--     (assignment writes) and PR8 (the seat act). As of 2026-10-31 neither
+--     plan section says so; see OWED TO THE PLAN below. The audit-actor
+--     columns (*_by) name whoever tapped, and need no such check.
 --
 -- WHAT STILL DELETES A HOUSE, AND WHAT THIS FILE CHANGES ABOUT IT (the door
 -- record's analysis, 20261201120000_the_door_record_is_append_only.sql:45-52)
@@ -66,6 +68,27 @@
 --     the floor tables in teardown.py DELETE_ORDER and write_set.py ahead of
 --     restaurant_tables, and decide how a sim house with visits is removed
 --     (soft delete, or never).
+--
+-- OWED TO THE PLAN AND TO ADR 0345, NOT DONE HERE. The docs lane owns
+-- .planning/08-softwares/floor-checker.md and ADR 0345; neither is in this
+-- branch. As of 2026-10-31 each item below is a call or an owner that this
+-- migration relies on and that is written nowhere else in the repo:
+--   1. Section 7's interim warn 6 and late 10. The founder has not ruled the
+--      SLA defaults: the plan keeps them among §3's "Open forks found by the
+--      executor, not ruled", and that list's preface says "Where the build
+--      has an interim choice, the line names it", but its "SLA defaults" line
+--      names none. The interim is the executor's call under the founder's
+--      2026-10-31T16:57:09Z delegation. Owed: name it on that line, and record
+--      the call beside D1-D5 in ADR 0345's "Executor's calls".
+--   2. The (seating, check) memory that ADR 0347 D7 condition 7 needs is not
+--      in this migration (section 4). That it goes in PR12a's own migration
+--      is the executor's call under the same delegation. The plan's PR12a
+--      still reads "Migrations: none". Owed: say so in PR12a.
+--   3. Ending a leaver's open floor_table_assignments rows on the removal
+--      path (section 6), and the user_id membership check with its test.
+--      Owed: both, as lines in the plan's PR7.
+--   4. The waiter_id membership check with its test. Owed: a line in the
+--      plan's PR8.
 
 -- ---------------------------------------------------------------------------
 -- 1. A table key that carries its house.
@@ -175,7 +198,7 @@ CREATE TABLE public.floor_seatings (
   paid_undone_by  uuid        REFERENCES public.users(user_id) ON DELETE SET NULL,
   left_at         timestamptz,
   left_by         uuid        REFERENCES public.users(user_id) ON DELETE SET NULL,
-  -- The short-seating confirm's answer (plan floor-checker.md:112): Leave on a
+  -- The short-seating confirm's answer (the plan's §1a feature list): Leave on a
   -- seating under 12 minutes old with fewer than 2 check-ins asks stayed |
   -- quick_leave (checker lib/visit-leave.ts:1-7). The checker keeps it as
   -- seatings.meta.visit_kind (0012_seating_meta.sql; app/actions.ts:253) and
@@ -245,14 +268,18 @@ CREATE POLICY floor_seatings_service_role ON public.floor_seatings
 REVOKE ALL ON public.floor_seatings FROM public, anon, authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.floor_seatings TO service_role;
 
+-- The stored comments below say what this table is, and nothing about other
+-- PRs or the plan's line numbers: a stored comment changes only through
+-- another migration. Where the (seating, check) memory goes is item 2 of
+-- OWED TO THE PLAN (header), and who checks waiter_id's membership is item 4.
 COMMENT ON TABLE public.floor_seatings IS
-  'A party at a table: seated | paid | left. ADR 0345 pick 1 (Paid tap, 0345:105) adds paid to the checker''s seated | left; ADR 0347 D7 (a closed check marks Paid, never auto-leave; the undo records who and when, and the late clock restarts from it); ADR 0346 D4c (waiter_id is the caretaker at seat time). At most one open seating per table. A hidden table keeps its past seatings (ADR 0347 D8, F4). The (seating, check) memory that ADR 0347 D7 condition 7 needs is not in this table: it lives in PR12a''s own migration.';
+  'A party at a table: seated | paid | left. ADR 0345 pick 1 (Paid tap, 0345:105) adds paid to the checker''s seated | left; ADR 0347 D7 (a closed check marks Paid, never auto-leave; the undo records who and when, and the late clock restarts from it); ADR 0346 D4c (waiter_id is the caretaker at seat time). At most one open seating per table. A hidden table keeps its past seatings (ADR 0347 D8, F4). This table does not hold the (seating, check) memory that ADR 0347 D7 condition 7 needs.';
 
 COMMENT ON COLUMN public.floor_seatings.waiter_id IS
-  'The table''s waiter at seat time (ADR 0346 D4c), credited with the greeting gap. The foreign key proves only that the person exists, not that they belong to this house: house membership is checked by the gateway at write time, not by this column. Null after the person''s account is deleted (ADR 0242:18).';
+  'The table''s waiter at seat time (ADR 0346 D4c), credited with the greeting gap. The foreign key proves only that the person exists, not that they belong to this house; no database rule checks membership, so the code that writes this column must. Null after the person''s account is deleted (ADR 0242:18).';
 
 COMMENT ON COLUMN public.floor_seatings.leave_kind IS
-  'The short-seating confirm''s answer, stayed | quick_leave (plan floor-checker.md:112; checker seatings.meta.visit_kind). Null when the confirm was not asked; only a left seating has one.';
+  'The short-seating confirm''s answer, stayed | quick_leave (checker lib/visit-leave.ts:1-7; kept there as seatings.meta.visit_kind). Null when the confirm was not asked; only a left seating has one.';
 
 -- ---------------------------------------------------------------------------
 -- 5. floor_visits: append-only, with a soft delete.
@@ -378,7 +405,8 @@ CREATE TABLE public.floor_table_assignments (
   -- row (valid_until null) holding the table for nobody, and a roster removal
   -- leaves the row as it was. Ending a leaver's open rows on the removal path
   -- (removeMember, deleteAccount) belongs to the plan's PR7, which owns the
-  -- assignment endpoints; the plan does not say so yet.
+  -- assignment endpoints. As of 2026-10-31 the plan does not say so (OWED TO
+  -- THE PLAN, item 3, in the header).
   user_id              uuid        REFERENCES public.users(user_id) ON DELETE SET NULL,
   kind                 text        NOT NULL DEFAULT 'primary',
   covers_assignment_id uuid,
@@ -424,21 +452,39 @@ CREATE INDEX floor_table_assignments_by_covered
   ON public.floor_table_assignments (covers_assignment_id)
   WHERE covers_assignment_id IS NOT NULL;
 
--- The shape of a table's assignments, kept by the trigger below:
+-- The shape of a table's assignments, kept by the trigger below. The trigger
+-- checks each row a statement writes against the rows already there, rows
+-- written earlier in the same statement included (a row-level BEFORE
+-- trigger's queries see them). So for every rule between two rows, whichever
+-- of the two is written last checks the pair as it ends the statement.
 --   * no two primaries of one table overlap in time;
+--   * a cover names a row already written on its table in its house. A cover
+--     listed before its primary in one INSERT is refused (23503, under the
+--     cover_same_table foreign key's name, which by itself checks only at the
+--     end of the statement, after the primary is there). Write the primary
+--     first;
+--   * a cover covers a primary, never a cover, never itself (CHECK above),
+--     and is never itself covered;
 --   * a cover sits inside the primary it covers: [valid_from, valid_until)
---     within the primary's, an open end (null) being open. So a cover never
---     outlives its primary or starts before it, and since primaries do not
---     overlap, at most one cover is live on a table at any instant;
+--     within the primary's, an open end (null) being open. Checked when the
+--     cover is written, and whenever a primary is written, by INSERT as well
+--     as UPDATE: a covered primary's key can be deleted and written again in
+--     one statement (a writable CTE), and the foreign key then passes. So a
+--     cover never outlives its primary or starts before it, and since
+--     primaries do not overlap, at most one cover is live on a table at any
+--     instant;
 --   * no two covers of one primary overlap;
---   * a cover covers a primary, never a cover, and never itself (CHECK above);
---   * a row's kind and what it covers are fixed once written (refused on
+--   * a row's id, kind and what it covers are fixed once written (refused on
 --     UPDATE, not re-checked: a primary turned cover would leave its own covers
---     covering a cover, and a cover moved to another primary is a different
---     handoff). A wrong row is ended or deleted and written again;
+--     covering a cover, a cover moved to another primary is a different
+--     handoff, and an id handed to another row would hand it the first row's
+--     covers). A wrong row is ended or deleted and written again;
 --   * changing a primary's valid_from or valid_until so that one of its covers
 --     falls outside it is refused, not closed for the caller: ending a primary
---     during a break means ending the cover first, in its own statement.
+--     during a break means ending the cover first. One statement that moves a
+--     primary and its cover together can be refused even when the end state
+--     would hold, if the primary's row is written first; move or end the
+--     cover in its own statement first.
 -- A trigger, not an EXCLUDE constraint: an exclusion on (table_id WITH =,
 -- tstzrange WITH &&) needs btree_gist, which no migration in this corpus
 -- creates, and containment across rows is not an exclusion.
@@ -461,6 +507,10 @@ BEGIN
     hashtextextended('floor_table_assignments:' || NEW.table_id::text, 0));
 
   IF tg_op = 'UPDATE' THEN
+    IF NEW.id IS DISTINCT FROM OLD.id THEN
+      RAISE EXCEPTION 'floor_table_assignments: an assignment''s id is fixed once written (%); end it and write a new one', OLD.id
+        USING errcode = 'check_violation', constraint = 'floor_table_assignments_id_fixed';
+    END IF;
     IF NEW.kind IS DISTINCT FROM OLD.kind
        OR NEW.covers_assignment_id IS DISTINCT FROM OLD.covers_assignment_id THEN
       RAISE EXCEPTION 'floor_table_assignments: an assignment''s kind and what it covers are fixed once written (%); end it and write a new one', OLD.id
@@ -488,37 +538,55 @@ BEGIN
       RAISE EXCEPTION 'floor_table_assignments: table % already has a primary assignment (%) over that time', NEW.table_id, v_clash
         USING errcode = 'exclusion_violation', constraint = 'floor_table_assignments_one_primary_at_a_time';
     END IF;
-    -- A new primary has no covers yet (a cover names an existing row).
-    IF tg_op = 'UPDATE' THEN
-      SELECT c.id INTO v_clash
-        FROM public.floor_table_assignments c
-       WHERE c.covers_assignment_id = NEW.id
-         AND NOT (tstzrange(NEW.valid_from, NEW.valid_until, '[)')
-                  @> tstzrange(c.valid_from, c.valid_until, '[)'))
-       LIMIT 1;
-      IF v_clash IS NOT NULL THEN
-        RAISE EXCEPTION 'floor_table_assignments: that time would leave cover % outside assignment %; end or move the cover first', v_clash, NEW.id
-          USING errcode = 'check_violation', constraint = 'floor_table_assignments_cover_inside_its_primary';
-      END IF;
+    -- Its covers stay inside it, checked on INSERT too (a covered primary's
+    -- key deleted and written again in one statement still has its covers).
+    SELECT c.id INTO v_clash
+      FROM public.floor_table_assignments c
+     WHERE c.covers_assignment_id = NEW.id
+       AND NOT (tstzrange(NEW.valid_from, NEW.valid_until, '[)')
+                @> tstzrange(c.valid_from, c.valid_until, '[)'))
+     LIMIT 1;
+    IF v_clash IS NOT NULL THEN
+      RAISE EXCEPTION 'floor_table_assignments: that time would leave cover % outside assignment %; end or move the cover first', v_clash, NEW.id
+        USING errcode = 'check_violation', constraint = 'floor_table_assignments_cover_inside_its_primary';
     END IF;
   ELSIF NEW.kind = 'cover' THEN
-    -- A target on another table or in another house, or none at all, is left
-    -- to the cover_same_table foreign key, which reports it.
+    -- No target, or itself, is a CHECK's to refuse (cover_names_what_it_covers,
+    -- cover_not_itself); CHECKs run after this trigger.
+    IF NEW.covers_assignment_id IS NULL OR NEW.covers_assignment_id = NEW.id THEN
+      RETURN NEW;
+    END IF;
     SELECT * INTO v_covered
       FROM public.floor_table_assignments a
      WHERE a.id = NEW.covers_assignment_id
        AND a.table_id = NEW.table_id
        AND a.restaurant_id = NEW.restaurant_id;
-    IF FOUND THEN
-      IF v_covered.kind = 'cover' THEN
-        RAISE EXCEPTION 'floor_table_assignments: a cover covers a primary assignment, not another cover (%)', NEW.covers_assignment_id
-          USING errcode = 'check_violation', constraint = 'floor_table_assignments_cover_covers_a_primary';
-      END IF;
-      IF NOT (tstzrange(v_covered.valid_from, v_covered.valid_until, '[)')
-              @> tstzrange(NEW.valid_from, NEW.valid_until, '[)')) THEN
-        RAISE EXCEPTION 'floor_table_assignments: a cover sits inside the assignment it covers (%), and this one does not', NEW.covers_assignment_id
-          USING errcode = 'check_violation', constraint = 'floor_table_assignments_cover_inside_its_primary';
-      END IF;
+    -- Refused here, not left to the foreign key: the key is checked only at
+    -- the end of the statement, so a target written later in the same
+    -- statement would pass it with none of the checks below run.
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'floor_table_assignments: a cover names an assignment already written on its table in its house, and % is not; write the primary first', NEW.covers_assignment_id
+        USING errcode = 'foreign_key_violation', constraint = 'floor_table_assignments_cover_same_table';
+    END IF;
+    IF v_covered.kind = 'cover' THEN
+      RAISE EXCEPTION 'floor_table_assignments: a cover covers a primary assignment, not another cover (%)', NEW.covers_assignment_id
+        USING errcode = 'check_violation', constraint = 'floor_table_assignments_cover_covers_a_primary';
+    END IF;
+    IF NOT (tstzrange(v_covered.valid_from, v_covered.valid_until, '[)')
+            @> tstzrange(NEW.valid_from, NEW.valid_until, '[)')) THEN
+      RAISE EXCEPTION 'floor_table_assignments: a cover sits inside the assignment it covers (%), and this one does not', NEW.covers_assignment_id
+        USING errcode = 'check_violation', constraint = 'floor_table_assignments_cover_inside_its_primary';
+    END IF;
+    -- Nothing covers a cover (its key deleted and written again as a cover in
+    -- one statement would otherwise keep the old row's covers).
+    SELECT c.id INTO v_clash
+      FROM public.floor_table_assignments c
+     WHERE c.covers_assignment_id = NEW.id
+       AND c.id <> NEW.id
+     LIMIT 1;
+    IF v_clash IS NOT NULL THEN
+      RAISE EXCEPTION 'floor_table_assignments: a cover is not itself covered, and % covers %', v_clash, NEW.id
+        USING errcode = 'check_violation', constraint = 'floor_table_assignments_cover_covers_a_primary';
     END IF;
     SELECT a.id INTO v_clash
       FROM public.floor_table_assignments a
@@ -539,10 +607,10 @@ END;
 $$;
 
 COMMENT ON FUNCTION public.floor_table_assignments_do_not_overlap() IS
-  'Keeps a table''s floor_table_assignments in shape: no two primaries of a table overlap, and no two covers of one assignment do (exclusion_violation); a cover covers a primary, not a cover, and sits inside that primary''s [valid_from, valid_until), an open end being open (check_violation); a row''s kind and covers_assignment_id are fixed once written; a primary''s time may not change so that one of its covers falls outside it (refused, not closed). Serialised per table by a transaction advisory lock; assumes READ COMMITTED. ADR 0345 pick 3.';
+  'Keeps a table''s floor_table_assignments in shape, checking each written row against the rows already there, earlier rows of the same statement included: no two primaries of a table overlap, and no two covers of one assignment do (exclusion_violation); a cover names a row already written on its table in its house (foreign_key_violation, under floor_table_assignments_cover_same_table), covers a primary, is never itself covered, and sits inside that primary''s [valid_from, valid_until), an open end being open, checked whenever the cover or the primary is written (check_violation); a row''s id, kind and covers_assignment_id are fixed once written; a primary''s time may not change so that one of its covers falls outside it (refused, not closed). Serialised per table by a transaction advisory lock; assumes READ COMMITTED. ADR 0345 pick 3.';
 
 CREATE TRIGGER floor_table_assignments_no_overlap
-  BEFORE INSERT OR UPDATE OF restaurant_id, table_id, kind, covers_assignment_id, valid_from, valid_until
+  BEFORE INSERT OR UPDATE OF id, restaurant_id, table_id, kind, covers_assignment_id, valid_from, valid_until
   ON public.floor_table_assignments
   FOR EACH ROW EXECUTE FUNCTION public.floor_table_assignments_do_not_overlap();
 
@@ -578,7 +646,7 @@ CREATE TRIGGER floor_table_assignments_names_a_person
   FOR EACH ROW EXECUTE FUNCTION public.floor_table_assignments_name_a_person();
 
 COMMENT ON COLUMN public.floor_table_assignments.user_id IS
-  'Who holds the table (kind primary) or covers it (kind cover). Required when written; null only after the person''s account is deleted (ADR 0242:18). The foreign key proves only that the person exists, not that they belong to this house: house membership is checked by the gateway at write time, not by this column.';
+  'Who holds the table (kind primary) or covers it (kind cover). Required when written; null only after the person''s account is deleted (ADR 0242:18). The foreign key proves only that the person exists, not that they belong to this house; no database rule checks membership, so the code that writes this column must.';
 
 CREATE TRIGGER floor_table_assignments_updated_at
   BEFORE UPDATE ON public.floor_table_assignments
@@ -599,7 +667,10 @@ COMMENT ON TABLE public.floor_table_assignments IS
 -- ---------------------------------------------------------------------------
 -- Interim warn 6 and late 10: the checker's values (checker
 -- supabase/migrations/0001_init.sql:30-31), the executor's call under the
--- founder's 2026-10-31T16:57:09Z delegation, recorded at floor-checker.md:411.
+-- founder's 2026-10-31T16:57:09Z delegation. The founder has not ruled the
+-- SLA defaults, and as of 2026-10-31 this interim is recorded nowhere else
+-- (OWED TO THE PLAN, item 1, in the header). The stored comment below names
+-- the values and says they are an interim, and nothing about the record.
 -- A house changes them in its settings. Mudavym has no per-house late
 -- threshold to reuse. setup_complete marks a house's set-up step (checker
 -- 0009). No row is seeded: a house without one reads these values and is not
@@ -632,7 +703,7 @@ REVOKE ALL ON public.floor_settings FROM public, anon, authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.floor_settings TO service_role;
 
 COMMENT ON TABLE public.floor_settings IS
-  'A house''s floor settings: warn and late minutes and setup_complete (checker 0009). Interim warn 6 and late 10 are the checker''s values (0001_init.sql:30-31), the executor''s call under the founder''s 2026-10-31T16:57:09Z delegation, recorded at floor-checker.md:411; a house changes them in settings. ADR 0345 (the floor is ported); ADR 0346 reads warn_after_min for the score. No row is seeded.';
+  'A house''s floor settings: warn and late minutes and setup_complete (checker 0009). The defaults, warn 6 and late 10, are the checker''s values (checker 0001_init.sql:30-31), kept as an interim; a house changes them in its settings. ADR 0345 (the floor is ported); ADR 0346 reads warn_after_min for the score. No row is seeded.';
 
 -- ---------------------------------------------------------------------------
 -- 8. Self-check: the end state this migration promises.
