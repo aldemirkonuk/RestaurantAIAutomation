@@ -392,7 +392,7 @@ COMMENT ON TABLE public.floor_visits IS
 -- valid_until); an open one has valid_until null. A 'cover' row is pick 3's
 -- on-break handoff (0345:107): who covers, from and until, pointing at the
 -- primary it covers. A cover is its own row rather than columns on the primary
--- so a night with two breaks keeps both, which attribution reads (ADR 0346).
+-- so a night with two breaks keeps both, as ADR 0346's attribution needs.
 CREATE TABLE public.floor_table_assignments (
   id                   uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
   restaurant_id        uuid        NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
@@ -660,7 +660,7 @@ REVOKE ALL ON public.floor_table_assignments FROM public, anon, authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.floor_table_assignments TO service_role;
 
 COMMENT ON TABLE public.floor_table_assignments IS
-  'Who has a table over [valid_from, valid_until), and the on-break cover (ADR 0345 pick 3, 0345:107: tables pass to the cover and come back, on the floor''s own assignments, writing no /team break, hours or wage). kind = primary | cover; a cover points at the primary it covers and sits inside its time. No two primaries of a table overlap, and no two covers of one primary, by trigger. Attribution reads these intervals (ADR 0346).';
+  'Who has a table over [valid_from, valid_until), and the on-break cover (ADR 0345 pick 3, 0345:107: tables pass to the cover and come back, on the floor''s own assignments, writing no /team break, hours or wage). kind = primary | cover; a cover points at the primary it covers and sits inside its time. No two primaries of a table overlap, and no two covers of one primary, by trigger. ADR 0346''s attribution is defined on these intervals.';
 
 -- ---------------------------------------------------------------------------
 -- 7. floor_settings: one row per house.
@@ -671,11 +671,14 @@ COMMENT ON TABLE public.floor_table_assignments IS
 -- SLA defaults, and as of 2026-10-31 this interim is recorded nowhere else
 -- (OWED TO THE PLAN, item 1, in the header). The stored comment below names
 -- the values and says they are an interim, and nothing about the record.
--- A house changes them in its settings. Mudavym has no per-house late
--- threshold to reuse. setup_complete marks a house's set-up step (checker
--- 0009). No row is seeded: a house without one reads these values and is not
--- set up. Bounds are the checker's: each 1..120, warn below late (checker
--- app/sla-actions.ts:18, :34).
+-- This migration gives no client role a privilege on the table (T1 of the
+-- test), and the write through which a house would change its values is not
+-- in this migration; the stored comment says only the first. Mudavym has no
+-- per-house late threshold to reuse. setup_complete marks a house's set-up
+-- step (checker 0009). No row is seeded: a house has none until one is
+-- written, and a row written without these columns takes 6, 10 and
+-- setup_complete false. Bounds are the checker's: each 1..120, warn below
+-- late (checker app/sla-actions.ts:18, :34).
 CREATE TABLE public.floor_settings (
   restaurant_id  uuid        PRIMARY KEY REFERENCES public.restaurants(id) ON DELETE CASCADE,
   warn_after_min integer     NOT NULL DEFAULT 6,
@@ -703,7 +706,7 @@ REVOKE ALL ON public.floor_settings FROM public, anon, authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.floor_settings TO service_role;
 
 COMMENT ON TABLE public.floor_settings IS
-  'A house''s floor settings: warn and late minutes and setup_complete (checker 0009). The defaults, warn 6 and late 10, are the checker''s values (checker 0001_init.sql:30-31), kept as an interim; a house changes them in its settings. ADR 0345 (the floor is ported); ADR 0346 reads warn_after_min for the score. No row is seeded.';
+  'A house''s floor settings: warn and late minutes and setup_complete (checker 0009). The defaults, warn 6 and late 10, are the checker''s values (checker 0001_init.sql:30-31), kept as an interim. No client role (anon, authenticated) holds a privilege on this table; service_role reads and writes it. ADR 0345 (the floor is ported); ADR 0346 defines the score on warn_after_min. No row is seeded.';
 
 -- ---------------------------------------------------------------------------
 -- 8. Self-check: the end state this migration promises.

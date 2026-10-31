@@ -26,11 +26,11 @@
 --       a row's kind and target are fixed once written (d, e, rewiring); a
 --       primary's time cannot move off its covers (f). One statement cannot
 --       get round these by its row order or by reusing a key: a cover listed
---       before its primary in one INSERT (g), a cover of a cover listed before
---       it (h), a covered primary's key deleted and written again narrower or
---       as a cover in one writable CTE (i, j), and an id handed from one row
---       to another (k) are each refused; a primary listed before its cover is
---       accepted. An assignment names its person: a null user_id is refused on
+--       before its primary in one INSERT, inside it or outside it (g), a cover
+--       of a cover listed before it (h), a covered primary's key deleted and
+--       written again narrower or as a cover in one writable CTE (i, j), and
+--       an id handed from one row to another (k) are each refused; a primary
+--       listed before its cover is accepted. An assignment names its person: a null user_id is refused on
 --       INSERT and on a direct UPDATE.
 --   T7  seating timestamps follow state, in order, and who implies when;
 --       leave_kind (stayed | quick_leave) only on a left seating.
@@ -42,8 +42,9 @@
 --   T11 the stored comments state only what this migration makes true: no
 --       database rule checks waiter_id's or an assignment user_id's house
 --       membership (and none says a gateway does); floor_seatings holds no
---       (seating, check) memory and says nothing of where it goes; 6 and 10
---       are the checker's values, an interim, with no record claimed. No
+--       (seating, check) memory and says nothing of where it goes;
+--       floor_settings' comment is pinned whole (6 and 10 are the checker's
+--       values, an interim; no record, ruling or settings write). No
 --       stored comment on a floor table, column or function pins a line of
 --       the plan, which is edited live.
 --   T12 what deletes a house: one with floor rows and no visit deletes in one
@@ -514,7 +515,20 @@ begin
   -- One statement cannot get round the cover rules by its row order or by
   -- reusing a key. The foreign keys are checked only at the end of the
   -- statement, so each case here would pass them. t_a3 holds no assignment.
-  -- (g) A cover listed before its primary in one INSERT, outside it.
+  -- (g) A cover listed before its primary in one INSERT is refused when it
+  -- sits inside it: a cover names a row already written (the NOT FOUND rule
+  -- in floor_table_assignments_do_not_overlap). This case is that rule's own
+  -- effect: without the rule the statement is accepted. The outside-it case
+  -- below and (h)'s first case are refused even without the rule, by the
+  -- primary's covers-inside check and by the covered cover's is-covered
+  -- check; for those two the rule is defence in depth, and the error code
+  -- they assert says only which rule refused first.
+  r := pg_temp.fl_try(format(
+    'insert into public.floor_table_assignments (id, restaurant_id, table_id, user_id, kind, covers_assignment_id, valid_from, valid_until) values (%L, %L, %L, %L, %L, %L, %L, %L), (%L, %L, %L, %L, %L, null, %L, %L)',
+    g_c, h, pg_temp.fl('t_a3'), pg_temp.fl('a2'), 'cover', g_p, '2026-11-04 06:10+00', '2026-11-04 06:20+00',
+    g_p, h, pg_temp.fl('t_a3'), pg_temp.fl('a1'), 'primary', '2026-11-04 06:00+00', '2026-11-04 07:00+00'));
+  assert r = '23503:floor_table_assignments_cover_same_table', format('T6 FAIL (g) a cover listed before its primary, inside it, was written: %s', r);
+  -- (g) The same order, the cover outside its primary.
   r := pg_temp.fl_try(format(
     'insert into public.floor_table_assignments (id, restaurant_id, table_id, user_id, kind, covers_assignment_id, valid_from, valid_until) values (%L, %L, %L, %L, %L, %L, %L, null), (%L, %L, %L, %L, %L, null, %L, %L)',
     g_c, h, pg_temp.fl('t_a3'), pg_temp.fl('a2'), 'cover', g_p, '2026-11-02 20:12+00',
@@ -743,14 +757,13 @@ begin
      and c not like '%PR12a%',
     format('T11 FAIL floor_seatings promises where PR12a''s memory lives: %s', c);
 
-  -- 6 and 10: the checker's values, an interim; no record is claimed and no
-  -- decision status is stated (both would rot in a stored comment).
+  -- floor_settings' comment, pinned whole: 6 and 10 are the checker's values,
+  -- an interim, and the comment names who can write the table (T1 proves
+  -- it). A sentence added (a record or ruling claimed, a settings write that
+  -- this migration does not make) or one dropped fails this.
   c := obj_description('public.floor_settings'::regclass, 'pg_class');
-  assert c like '%The defaults, warn 6 and late 10, are the checker''s values (checker 0001_init.sql:30-31), kept as an interim; a house changes them in its settings.%'
-     and c not like '%recorded%'
-     and c not like '%open fork%'
-     and c not like '%delegation%',
-    format('T11 FAIL floor_settings misstates its interim 6 and 10: %s', c);
+  assert c = 'A house''s floor settings: warn and late minutes and setup_complete (checker 0009). The defaults, warn 6 and late 10, are the checker''s values (checker 0001_init.sql:30-31), kept as an interim. No client role (anon, authenticated) holds a privilege on this table; service_role reads and writes it. ADR 0345 (the floor is ported); ADR 0346 defines the score on warn_after_min. No row is seeded.',
+    format('T11 FAIL floor_settings misstates its interim 6 and 10 (its comment is pinned whole): %s', c);
 
   -- No stored comment on a floor table, column or function pins a line of the
   -- plan (floor-checker.md:NNN), which is edited live.
