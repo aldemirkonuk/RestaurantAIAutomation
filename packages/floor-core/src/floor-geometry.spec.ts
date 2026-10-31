@@ -464,7 +464,7 @@ describe("corrections from the PR2b review", () => {
     expect(out[0]).toMatchObject({ sinceMin: 30, status: "late" });
   });
 
-  it("an unreadable merge time fails closed: late, never idle, never NaN", () => {
+  it("an unreadable last visit falls back to the seat time (warn at 12); with neither time readable the merge is late with null minutes, never idle or NaN", () => {
     const tables = [table("1"), table("2", { posX: 20 })];
     const unread = collapseFloorEntities(
       tables,
@@ -478,6 +478,33 @@ describe("corrections from the PR2b review", () => {
       OPTS,
     );
     expect(seatOnly[0]).toMatchObject({ sinceMin: 12, status: "warn" });
+  });
+
+  it("a merge's status is seatingFreshness of its seat time and last visit, never freshnessOf on the last visit or on the fallback minutes", () => {
+    // The checker gave a merge freshnessOf(minutes since the last check-in),
+    // so a merge nobody had visited read idle ("Empty"). freshnessOf on the
+    // fallback minutes (last visit, else seat time) still reads idle when no
+    // time can be read. Every row but the last differs from at least one of
+    // those two; the last, a merge with neither time, is the one idle case.
+    const tables = [table("1"), table("2", { posX: 20 })];
+    const rows: ReadonlyArray<readonly [string | null, string | null, number, string]> = [
+      // seatedAt, lastCheckInAt, now, the status wanted
+      [ago(3), null, T0, "fresh"],
+      [ago(12), null, T0, "warn"],
+      [ago(30), null, T0, "late"],
+      ["not a time", null, T0, "late"],
+      [null, "not a time", T0, "late"],
+      ["not a time", "not a time", T0, "late"],
+      [ago(30), ago(5), Number.NaN, "late"],
+      [null, null, T0, "idle"],
+    ];
+    for (const [seatedAt, lastCheckInAt, now, want] of rows) {
+      const [m] = collapseFloorEntities(tables, [merge({ seatedAt, lastCheckInAt })], { ...OPTS, now });
+      expect([seatedAt, lastCheckInAt, now, m.status]).toEqual([seatedAt, lastCheckInAt, now, want]);
+      expect(m.status).toBe(
+        seatingFreshness({ seatedAt, lastVisitAt: lastCheckInAt }, OPTS.warnAfterMin, OPTS.lateAfterMin, now),
+      );
+    }
   });
 
   it("unknown minutes on a seated table draw its status, never flat and never NaN%", () => {
