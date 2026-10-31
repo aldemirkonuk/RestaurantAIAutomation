@@ -14,7 +14,9 @@
  * 5. Review fixes (PR2a review, 2026-10-31): the seat time as an anchor, and
  *    the inputs that used to fail open. The repair round adds the window cut
  *    for seatings without facts, the full tie-break, `seatingFreshness`, and
- *    one test for each cleaning step.
+ *    one test for each cleaning step. Round 2 adds where a null actor sorts
+ *    and a gap or house minute that is not a finite number (round 3: NaN,
+ *    Infinity and -Infinity at every argument).
  */
 import {
   assignmentOverlapMs,
@@ -22,6 +24,7 @@ import {
   durationText,
   freshnessOf,
   honorCheckInCount,
+  latenessSeverity,
   liveOnTimePct,
   MEAL_BODY_MAX,
   MEAL_LABEL_MAX,
@@ -37,6 +40,7 @@ import {
   scoreBand,
   scoreBandLabel,
   seatingCoveredByWaiter,
+  SEVERITY_CAP,
   seatingFreshness,
   sortByScore,
   visitScore,
@@ -575,11 +579,44 @@ describe("the seat time is an anchor (PR3 stores it only as seated_at)", () => {
     const want = [["W", [5]], ["A", [0]]];
     expect([...responseSamples(ab, opts).byWaiter]).toEqual(want);
     expect([...responseSamples([...ab].reverse(), opts).byWaiter]).toEqual(want);
-    // A visit with no actor has a fixed place too, not the input order.
+    // With a caretaker, a visit with no actor credits the same gaps in either
+    // order: the greeting gap is W's and the 0-minute gap is A's whichever of
+    // the two comes first. So this does not show where a null actor sorts;
+    // the next test, with no caretaker, does.
     const anon = [ev("check_in", null, 5), ev("check_in", "A", 5)];
     const anonWant = [["W", [5]], ["A", [0]]];
     expect([...responseSamples(anon, opts).byWaiter]).toEqual(anonWant);
     expect([...responseSamples([...anon].reverse(), opts).byWaiter]).toEqual(anonWant);
+  });
+
+  it("with no caretaker, a visit with no actor sorts first at its millisecond in all six input orders", () => {
+    // No caretaker, so every gap goes by the handoff rule and the order of
+    // the three visits decides who is credited. Sorted null, A, B: the
+    // greeting gap is filed for the table and credited to no waiter, and
+    // null -> A and A -> B are A's. Every other order of the three credits a
+    // gap to B, so it fails here.
+    const opts = {
+      seatings: [facts({ seatedBy: null, caretakerAtSeatId: null, leftAt: at(8) })],
+      warnAfterMin: WARN,
+      now: T0 + 60 * MIN,
+    };
+    const visits = [ev("check_in", "B", 5), ev("check_in", null, 5), ev("check_in", "A", 5)];
+    const orders = [
+      [0, 1, 2],
+      [0, 2, 1],
+      [1, 0, 2],
+      [1, 2, 0],
+      [2, 0, 1],
+      [2, 1, 0],
+    ];
+    for (const order of orders) {
+      const { byWaiter, byTable } = responseSamples(
+        order.map((i) => visits[i]),
+        opts,
+      );
+      expect([...byWaiter]).toEqual([["A", [0, 0]]]);
+      expect([...byTable]).toEqual([["t1", [5, 0, 0]]]);
+    }
   });
 
   it("one waiter's visits to two tables at one millisecond file the same gaps in either order", () => {
@@ -706,6 +743,65 @@ describe("an unparseable time is no time, and is never read as on time or Empty"
       now: T0 + 60 * MIN,
     });
     expect(byWaiter.get("W")).toEqual([5, 25]);
+  });
+});
+
+/**
+ * Every gap and house-minute argument of every guarded function gets all
+ * three values (the severity cap is not a house minute and is not guarded).
+ * For some pairs the unguarded formula already reads late (a +Infinity gap
+ * scores 0), so those assertions pin the outcome, not the guard; the rest
+ * fail when the guard for that argument is narrowed to skip that value.
+ */
+const NON_FINITE: ReadonlyArray<readonly [string, number]> = [
+  ["NaN", NaN],
+  ["Infinity", Infinity],
+  ["-Infinity", -Infinity],
+];
+
+describe("a gap or house minute that is not a finite number reads late (executor's call)", () => {
+  describe.each(NON_FINITE)("%s", (_label, x) => {
+    it("visitScore gives 0, not full marks, and the waiter score follows", () => {
+      expect(visitScore(x, WARN)).toBe(0);
+      expect(visitScore(5, x)).toBe(0);
+      expect(waiterPerformanceScore([5, x], WARN)).toBe(50);
+      expect(waiterPerformanceScore([5, 5], x)).toBe(0);
+    });
+
+    it("latenessSeverity gives the cap, not 0", () => {
+      expect(latenessSeverity(x, WARN)).toBe(SEVERITY_CAP);
+      expect(latenessSeverity(5, x)).toBe(SEVERITY_CAP);
+      expect(latenessSeverity(x, WARN, 7)).toBe(7);
+      expect(latenessSeverity(5, x, 7)).toBe(7);
+    });
+
+    it("the report's on-time share counts none of them on time", () => {
+      expect(onTimePct([5, x], WARN)).toBe(50);
+      expect(onTimePct([1, 5], x)).toBe(0);
+    });
+
+    it("the overdue count counts every one of them", () => {
+      expect(overdueGapCount([5, x], LATE)).toBe(1);
+      expect(overdueGapCount([5, 20], x)).toBe(2);
+    });
+
+    it("freshnessOf reads late, not fresh; null is still no open seating", () => {
+      expect(freshnessOf(x, WARN, LATE)).toBe("late");
+      expect(freshnessOf(5, x, LATE)).toBe("late");
+      expect(freshnessOf(5, WARN, x)).toBe("late");
+      expect(freshnessOf(null, x, x)).toBe("idle");
+      expect(seatingFreshness({ seatedAt: at(0), lastVisitAt: null }, x, LATE, T0 + 4 * MIN)).toBe("late");
+      expect(seatingFreshness({ seatedAt: at(0), lastVisitAt: null }, WARN, x, T0 + 4 * MIN)).toBe("late");
+    });
+  });
+
+  it("the guards leave finite values alone", () => {
+    expect(visitScore(5, WARN)).toBe(100);
+    expect(waiterPerformanceScore([5, 5], WARN)).toBe(100);
+    expect(latenessSeverity(5, WARN)).toBe(0);
+    expect(onTimePct([5, 5], WARN)).toBe(100);
+    expect(overdueGapCount([5, 20], LATE)).toBe(1);
+    expect(freshnessOf(5, WARN, LATE)).toBe("fresh");
   });
 });
 
