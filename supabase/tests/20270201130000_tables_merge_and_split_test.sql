@@ -3,7 +3,9 @@
 -- floor_table_merge_members and floor_table_merge_caretakers, and
 -- floor_seatings.is_open with two keys. This file proves:
 --
---   T1  RLS is on, no policy exists, anon/authenticated hold no privilege on any
+--   T1  RLS is on; each table carries exactly one policy, <t>_service_role,
+--       TO service_role USING (true) WITH CHECK (true), and none names anon,
+--       authenticated or public; anon/authenticated hold no privilege on any
 --       of the three and each is refused at the table; service_role may write.
 --   T2  an auth.users id that is not a public.users.user_id is refused on every
 --       actor and caretaker column, and no merge foreign key reaches auth.users.
@@ -18,9 +20,10 @@
 --       keeps its inactive members; a left seating cannot rejoin; a split
 --       merge's history may be written inactive; leave on a merged table is
 --       split, then leave.
---   T6  the recursion case (checker 0015): no policy exists to recurse; a role
---       subject to RLS, granted every privilege, gets the default deny and
---       never "infinite recursion detected in policy"; service_role runs the
+--   T6  the recursion case (checker 0015): every policy is the constant-true
+--       service_role one, which reads no relation; a role subject to RLS,
+--       granted every privilege, reads, writes and deletes nothing and never
+--       gets "infinite recursion detected in policy"; service_role runs the
 --       0006-shaped self-read.
 --   T7  same-house: a member, caretaker or seating key naming another house's
 --       merge, table or seating is refused, history rows included.
@@ -106,7 +109,8 @@ insert into public.restaurant_tables (id, restaurant_id, label, seats) values
   (pg_temp.fm('t_c1'), pg_temp.fm('house_c'), 'PR4-C1', 4),
   (pg_temp.fm('t_c2'), pg_temp.fm('house_c'), 'PR4-C2', 4);
 
--- T1 RLS on, no policy, no client privilege; each client role refused.
+-- T1 RLS on, one constant-true service_role policy, no client privilege; each
+-- client role refused.
 do $$
 declare
   t text;
@@ -117,8 +121,24 @@ begin
   foreach t in array array['floor_table_merges', 'floor_table_merge_members', 'floor_table_merge_caretakers'] loop
     assert (select c.relrowsecurity from pg_class c where c.oid = ('public.' || t)::regclass),
       format('T1 FAIL %s has row level security off', t);
-    assert not exists (select 1 from pg_policy p where p.polrelid = ('public.' || t)::regclass),
-      format('T1 FAIL %s carries an RLS policy', t);
+    assert (select count(*) from pg_policy p where p.polrelid = ('public.' || t)::regclass) = 1,
+      format('T1 FAIL %s does not carry exactly one RLS policy', t);
+    assert exists (
+      select 1 from pg_policy p
+       where p.polrelid = ('public.' || t)::regclass
+         and p.polname = t || '_service_role'
+         and p.polcmd = '*' and p.polpermissive
+         and p.polroles = array['service_role'::regrole::oid]
+         and pg_get_expr(p.polqual, p.polrelid) = 'true'
+         and pg_get_expr(p.polwithcheck, p.polrelid) = 'true'),
+      format('T1 FAIL %s has no %s_service_role policy FOR ALL TO service_role USING (true) WITH CHECK (true)', t, t);
+    assert not exists (
+      select 1 from pg_policy p
+       where p.polrelid = ('public.' || t)::regclass
+         and (0::oid = any (p.polroles)
+              or 'anon'::regrole::oid = any (p.polroles)
+              or 'authenticated'::regrole::oid = any (p.polroles))),
+      format('T1 FAIL a policy on %s names anon, authenticated or public', t);
     -- One privilege per call: a list is true when any one is held.
     foreach r in array array['SELECT', 'INSERT', 'UPDATE', 'DELETE'] loop
       assert has_table_privilege('service_role', 'public.' || t, r),
@@ -406,8 +426,10 @@ end $$;
 
 -- T6 the recursion case (checker 0015). 0006 wrote member policies that read
 -- the members table; Postgres re-applied RLS inside them and refused every
--- write with 42P17. Here: no policy at all; a role subject to RLS, holding
--- every privilege, reads nothing and writes nothing without recursing.
+-- write with 42P17. Here: the only policy is TO service_role USING (true),
+-- which reads no relation; a role subject to RLS, holding every privilege,
+-- matches no policy, so it reads, writes and deletes nothing without
+-- recursing.
 do $$
 declare
   r text;
@@ -423,8 +445,11 @@ begin
     select 1 from pg_policy p
      where p.polrelid in ('public.floor_table_merges'::regclass,
                           'public.floor_table_merge_members'::regclass,
-                          'public.floor_table_merge_caretakers'::regclass)),
-    'T6 FAIL a merge table carries a policy that could recurse';
+                          'public.floor_table_merge_caretakers'::regclass)
+       and not (p.polroles = array['service_role'::regrole::oid]
+                and pg_get_expr(p.polqual, p.polrelid) = 'true'
+                and pg_get_expr(p.polwithcheck, p.polrelid) = 'true')),
+    'T6 FAIL a merge table carries a policy that could recurse or admit another role';
   assert not exists (
     select 1 from pg_proc p
      where p.pronamespace = 'public'::regnamespace
@@ -435,6 +460,9 @@ begin
 
   select merge_id into m from public.floor_table_merge_members where table_id = pg_temp.fm('t_a1') limit 1;
   select id into s from public.floor_seatings where table_id = t4 limit 1;
+  -- A caretaker row, so the probe's caretaker read has something to miss.
+  insert into public.floor_table_merge_caretakers (merge_id, restaurant_id, user_id)
+  values (m, h, pg_temp.fm('a1'));
 
   create role fm_pr4_rls_probe nologin noinherit;
   grant usage on schema public to fm_pr4_rls_probe;
@@ -449,18 +477,23 @@ begin
     select count(*) into n from public.floor_table_merge_members mm
      where mm.table_id = any (select x.table_id from public.floor_table_merge_members x
                                where x.merge_id = mm.merge_id);
-    assert n = 0, format('T6 FAIL a role without a policy read %s member rows', n);
+    assert n = 0, format('T6 FAIL a role no policy names read %s member rows', n);
     select count(*) into n from public.floor_table_merges;
-    assert n = 0, format('T6 FAIL a role without a policy read %s merges', n);
+    assert n = 0, format('T6 FAIL a role no policy names read %s merges', n);
     update public.floor_table_merges set split_at = now() where id = m;
     get diagnostics n = row_count;
-    assert n = 0, 'T6 FAIL a role without a policy split a merge';
+    assert n = 0, 'T6 FAIL a role no policy names split a merge';
     update public.floor_table_merge_members set joined_empty = not joined_empty where merge_id = m;
     get diagnostics n = row_count;
-    assert n = 0, 'T6 FAIL a role without a policy changed a member';
+    assert n = 0, 'T6 FAIL a role no policy names changed a member';
     delete from public.floor_table_merge_members where merge_id = m;
     get diagnostics n = row_count;
-    assert n = 0, 'T6 FAIL a role without a policy deleted a member';
+    assert n = 0, 'T6 FAIL a role no policy names deleted a member';
+    delete from public.floor_table_merges where id = m;
+    get diagnostics n = row_count;
+    assert n = 0, 'T6 FAIL a role no policy names deleted a merge';
+    select count(*) into n from public.floor_table_merge_caretakers;
+    assert n = 0, format('T6 FAIL a role no policy names read %s caretakers', n);
     insert into public.floor_table_merge_members (merge_id, restaurant_id, table_id, seating_id, active)
     values (m, h, t4, s, false);
   exception when others then

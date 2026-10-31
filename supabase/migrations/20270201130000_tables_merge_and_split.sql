@@ -34,10 +34,16 @@
 --     writes with service_role; who may merge or split is the gateway's check
 --     (plan PR8: merge acts take @Roles("owner","manager","staff") plus a
 --     server-side check that the caller holds or covers the table).
---   * Every RLS policy. RLS is on and there is none, so a role without BYPASSRLS
---     reads nothing and writes nothing, and no policy exists to recurse (the
---     0015 bug: "infinite recursion detected in policy for relation
---     table_merge_members").
+--   * Every client-facing RLS policy (0006's member and manager policies, the
+--     ones 0015 had to patch). Each table here carries the house's one policy
+--     instead: <table>_service_role, FOR ALL TO service_role USING (true) WITH
+--     CHECK (true), as 20260925160500_a_preference_is_kept_once_per_person_per_
+--     house.sql:125-131 and PR3 do (plan floor-checker.md:162). It reads no
+--     other relation, so nothing can recurse (the 0015 bug, "infinite recursion
+--     detected in policy for relation table_merge_members", came from member
+--     policies that read the members table), and only service_role ever
+--     evaluates it: any other role subject to RLS matches no policy and reads
+--     and writes nothing.
 --   * The supabase_realtime publication (checker 0003): the gateway socket
 --     replaces it (plan PR8).
 --   * The split trigger as a trigger (checker 0006:13-31). It becomes a
@@ -54,8 +60,10 @@
 --     house naming another house's merge, table or seating is refused.
 --   * Actor FKs go to public.users(user_id), never auth.users, ON DELETE SET
 --     NULL (ADR 0242:18, the "Delete account" row).
---   * RLS on, REVOKE ALL from public, anon and authenticated, explicit grants to
---     service_role. No policy (see above).
+--   * RLS on; exactly one policy, <table>_service_role, TO service_role with
+--     USING (true) WITH CHECK (true), and none naming anon, authenticated or
+--     public; REVOKE ALL from public, anon and authenticated; explicit grants
+--     to service_role.
 
 -- ---------------------------------------------------------------------------
 -- 1. floor_seatings: keys a merge member points at.
@@ -149,11 +157,14 @@ CREATE TRIGGER floor_table_merges_updated_at
   FOR EACH ROW EXECUTE FUNCTION public.update_updated_at_column();
 
 ALTER TABLE public.floor_table_merges ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS floor_table_merges_service_role ON public.floor_table_merges;
+CREATE POLICY floor_table_merges_service_role ON public.floor_table_merges
+  FOR ALL TO service_role USING (true) WITH CHECK (true);
 REVOKE ALL ON public.floor_table_merges FROM public, anon, authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.floor_table_merges TO service_role;
 
 COMMENT ON TABLE public.floor_table_merges IS
-  'Tables merged into one party (ADR 0345: the checker''s table_merges become a floor table, 0345:175; plan PR4). Active while split_at is null; a split is final and clears merge_orientation (horizontal | vertical | diagonal, checker 0014). Members in floor_table_merge_members, co-caretakers in floor_table_merge_caretakers; the primary caretaker is each member seating''s waiter_id and the tables'' assignments (checker 0016). Who may merge or split is the gateway''s check (plan PR8). RLS on, no policy: service_role only.';
+  'Tables merged into one party (ADR 0345: the checker''s table_merges become a floor table, 0345:175; plan PR4). Active while split_at is null; a split is final and clears merge_orientation (horizontal | vertical | diagonal, checker 0014). Members in floor_table_merge_members, co-caretakers in floor_table_merge_caretakers; the primary caretaker is each member seating''s waiter_id and the tables'' assignments (checker 0016). Who may merge or split is the gateway''s check (plan PR8). RLS on, one policy (floor_table_merges_service_role, TO service_role): service_role only.';
 
 -- ---------------------------------------------------------------------------
 -- 3. floor_table_merge_members
@@ -213,11 +224,14 @@ CREATE INDEX floor_table_merge_members_by_table
   ON public.floor_table_merge_members (restaurant_id, table_id);
 
 ALTER TABLE public.floor_table_merge_members ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS floor_table_merge_members_service_role ON public.floor_table_merge_members;
+CREATE POLICY floor_table_merge_members_service_role ON public.floor_table_merge_members
+  FOR ALL TO service_role USING (true) WITH CHECK (true);
 REVOKE ALL ON public.floor_table_merge_members FROM public, anon, authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.floor_table_merge_members TO service_role;
 
 COMMENT ON TABLE public.floor_table_merge_members IS
-  'A table in a merge, with its own seating (checker 0003: each table keeps its seating, so PR3''s one open seating per table holds through a merge). active equals the merge''s, cascaded on split (checker 0006''s trigger, as a foreign key); a table is in one active merge at most (checker 0004). An active member''s seating is open, so the gateway splits before it leaves. joined_empty marks a seating made at merge time, which the gateway leaves on split. RLS on, no policy: service_role only, so 0015''s policy recursion has nothing to recurse in.';
+  'A table in a merge, with its own seating (checker 0003: each table keeps its seating, so PR3''s one open seating per table holds through a merge). active equals the merge''s, cascaded on split (checker 0006''s trigger, as a foreign key); a table is in one active merge at most (checker 0004). An active member''s seating is open, so the gateway splits before it leaves. joined_empty marks a seating made at merge time, which the gateway leaves on split. RLS on, one policy (floor_table_merge_members_service_role, TO service_role, USING (true)): service_role only, and no policy reads the members table, so 0015''s policy recursion has nothing to recurse in.';
 
 -- ---------------------------------------------------------------------------
 -- 4. floor_table_merge_caretakers (checker 0016, relational)
@@ -245,11 +259,14 @@ CREATE INDEX floor_table_merge_caretakers_by_user
   ON public.floor_table_merge_caretakers (user_id);
 
 ALTER TABLE public.floor_table_merge_caretakers ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS floor_table_merge_caretakers_service_role ON public.floor_table_merge_caretakers;
+CREATE POLICY floor_table_merge_caretakers_service_role ON public.floor_table_merge_caretakers
+  FOR ALL TO service_role USING (true) WITH CHECK (true);
 REVOKE ALL ON public.floor_table_merge_caretakers FROM public, anon, authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.floor_table_merge_caretakers TO service_role;
 
 COMMENT ON TABLE public.floor_table_merge_caretakers IS
-  'Co-caretakers of a merged party, besides the primary on the member seatings and assignments (checker 0016''s meta.additional_waiter_ids, a row per person so an account deletion removes the person, ADR 0242:18). RLS on, no policy: service_role only.';
+  'Co-caretakers of a merged party, besides the primary on the member seatings and assignments (checker 0016''s meta.additional_waiter_ids, a row per person so an account deletion removes the person, ADR 0242:18). RLS on, one policy (floor_table_merge_caretakers_service_role, TO service_role): service_role only.';
 
 -- ---------------------------------------------------------------------------
 -- 5. Self-check: the end state this migration promises.
@@ -268,8 +285,31 @@ BEGIN
        OR has_table_privilege('authenticated', 'public.' || t, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER') THEN
       RAISE EXCEPTION '% grants a privilege to anon or authenticated', t;
     END IF;
-    IF EXISTS (SELECT 1 FROM pg_policy p WHERE p.polrelid = ('public.' || t)::regclass) THEN
-      RAISE EXCEPTION '% has an RLS policy; service_role bypasses RLS and no client role may read it', t;
+    -- Exactly one policy: <t>_service_role, FOR ALL TO service_role, USING
+    -- (true) WITH CHECK (true). A constant reads no relation, so it cannot
+    -- recurse (checker 0015).
+    IF (SELECT count(*) FROM pg_policy p WHERE p.polrelid = ('public.' || t)::regclass) <> 1 THEN
+      RAISE EXCEPTION '% must carry exactly one RLS policy, %_service_role', t, t;
+    END IF;
+    IF NOT EXISTS (
+      SELECT 1 FROM pg_policy p
+       WHERE p.polrelid = ('public.' || t)::regclass
+         AND p.polname = t || '_service_role'
+         AND p.polcmd = '*' AND p.polpermissive
+         AND p.polroles = ARRAY['service_role'::regrole::oid]
+         AND pg_get_expr(p.polqual, p.polrelid) = 'true'
+         AND pg_get_expr(p.polwithcheck, p.polrelid) = 'true'
+    ) THEN
+      RAISE EXCEPTION '% has no %_service_role policy FOR ALL TO service_role USING (true) WITH CHECK (true)', t, t;
+    END IF;
+    IF EXISTS (
+      SELECT 1 FROM pg_policy p
+       WHERE p.polrelid = ('public.' || t)::regclass
+         AND (0::oid = ANY (p.polroles)
+              OR 'anon'::regrole::oid = ANY (p.polroles)
+              OR 'authenticated'::regrole::oid = ANY (p.polroles))
+    ) THEN
+      RAISE EXCEPTION 'a policy on % names anon, authenticated or public', t;
     END IF;
   END LOOP;
 
