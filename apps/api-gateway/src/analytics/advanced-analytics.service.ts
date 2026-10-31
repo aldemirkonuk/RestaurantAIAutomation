@@ -822,8 +822,9 @@ export class AdvancedAnalyticsService {
   // =========================================================================
 
   /**
-   * `gate` is passed to the two lenses that read the till (ADR 0298 decision
-   * 5); absent, their till figures are withheld.
+   * `gate` is passed to the two lenses that read the till and to the goal
+   * list, whose days-of-stock scores are the till's (ADR 0298 decision 9);
+   * absent, their till figures are withheld.
    */
   async getOverview(restaurantId: string, gate: SalesGate = {}) {
     const startedAt = Date.now();
@@ -844,7 +845,7 @@ export class AdvancedAnalyticsService {
       this.getSeasonality(restaurantId),
       this.getCashflow(restaurantId),
       this.insightGenerator.getStored(restaurantId, { limit: 8 }),
-      this.goalsService.listGoals(restaurantId, "active"),
+      this.goalsService.listGoals(restaurantId, "active", gate),
     ]);
     const ok = (r: PromiseSettledResult<any>) =>
       r.status === "fulfilled" ? r.value : null;

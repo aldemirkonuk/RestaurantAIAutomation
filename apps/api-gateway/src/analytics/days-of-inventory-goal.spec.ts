@@ -139,3 +139,83 @@ describe("days_of_inventory refuses rather than reporting zero", () => {
     }
   });
 });
+
+/**
+ * The stored scores of a days-of-stock goal are the till's: an owner's read
+ * and the goal producers write them with the gate open. A reader that hands
+ * the row to a caller without sales blanks them (ADR 0298 decision 9).
+ */
+describe("a days-of-stock goal read without sales", () => {
+  const ROW = {
+    id: "g1",
+    restaurant_id: "r1",
+    metric_key: "days_of_inventory",
+    target_value: 30,
+    baseline_value: 41.2,
+    current_value: 37.9,
+    status: "active",
+    created_at: "2026-10-01T10:00:00Z",
+    deadline: null,
+  };
+  const OTHER = { ...ROW, id: "g2", metric_key: "bottles_sold" };
+
+  /** A goals service over `rows`, counting writes and register reads. */
+  function over(rows: Array<Record<string, unknown>>) {
+    const seen = { updates: 0 };
+    const chain: any = {
+      select: () => chain,
+      eq: () => chain,
+      order: () => chain,
+      update: () => {
+        seen.updates += 1;
+        return chain;
+      },
+      single: async () => ({ data: rows[0], error: null }),
+      maybeSingle: async () => ({ data: { timezone: "Europe/Istanbul" }, error: null }),
+      then: (ok: (v: unknown) => unknown) => ok({ data: rows, error: null }),
+    };
+    const financial = jest.fn(async () => ({ daysInventoryOutstanding: 37.9 }));
+    const service = new GoalsService(
+      { getClient: () => ({ from: () => chain }) } as any,
+      { getStored: async () => [] } as any,
+      { get: () => undefined } as any,
+      {} as any,
+      verdicts,
+      { getFinancialSummary: financial } as any,
+    );
+    return { service, seen, financial };
+  }
+
+  it("answers the one-goal read with the reason, computes nothing and writes nothing", async () => {
+    for (const gate of [undefined, {}, { withSales: false }]) {
+      const { service, seen, financial } = over([ROW]);
+      const out: any = await service.getGoalProgress("r1", "g1", undefined, gate);
+      expect(out.unreadable).toBe(true);
+      expect(out.withheld).toBe(true);
+      expect(out.reason).toBe(DAYS_OF_STOCK_WITHHELD);
+      expect(out.goal.current_value).toBeNull();
+      expect(out.goal.baseline_value).toBeNull();
+      expect(out.goal.target_value).toBe(30);
+      expect(financial).not.toHaveBeenCalled();
+      expect(seen.updates).toBe(0);
+    }
+  });
+
+  it("blanks the stored scores on the goal list, and only on a days-of-stock goal", async () => {
+    const { service } = over([ROW, OTHER]);
+    const rows: any[] = await service.listGoals("r1", "active", {});
+    expect(rows[0].current_value).toBeNull();
+    expect(rows[0].baseline_value).toBeNull();
+    expect(rows[0].withheld).toBe(DAYS_OF_STOCK_WITHHELD);
+    expect(rows[1].current_value).toBe(37.9);
+    expect(rows[1].withheld).toBeUndefined();
+  });
+
+  it("keeps the stored scores for a caller who sees sales", async () => {
+    const { service } = over([ROW]);
+    const rows: any[] = await service.listGoals("r1", "active", HOLDER);
+    expect(rows[0].current_value).toBe(37.9);
+    expect(rows[0].baseline_value).toBe(41.2);
+    expect(rows[0].withheld).toBeUndefined();
+  });
+});

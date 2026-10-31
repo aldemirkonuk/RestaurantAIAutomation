@@ -43,21 +43,34 @@ import {
   type SpecRejection,
 } from "./report-cuttings";
 
-/**
- * Why a days-of-stock goal is not scored for a caller without the sales class
- * (ADR 0298 decision 9): it is the till's cost of goods over the cellar.
- */
-export const DAYS_OF_STOCK_WITHHELD =
-  "Days of stock is read from the till's sales, which are an owner's or a manager's to see, so it is not scored here.";
+import {
+  DAYS_OF_STOCK_WITHHELD,
+  SALES_GATED_GOAL_METRICS,
+} from "./sales-gated-goals";
+
+export { DAYS_OF_STOCK_WITHHELD, SALES_GATED_GOAL_METRICS };
 
 /**
- * The goal metrics scored only with the sales gate open (ADR 0298 decision
- * 9). A reader that serves many people at once (the notification producers)
- * reads these for its owners and managers alone.
+ * A goal row as a caller without the sales class may see it (ADR 0298
+ * decision 9). A sales-gated goal keeps its last score in `current_value`
+ * and its first in `baseline_value`, written with the gate open (an owner's
+ * read, the goal producers), so every reader that hands a row to such a
+ * caller blanks both and says why. The target, name and deadline stay: the
+ * figure withheld is the till's, not the goal.
  */
-export const SALES_GATED_GOAL_METRICS: ReadonlySet<string> = new Set([
-  "days_of_inventory",
-]);
+export function goalRowForViewer<T extends Record<string, any>>(
+  row: T,
+  gate: SalesGate,
+): T {
+  if (gate.withSales === true) return row;
+  if (!SALES_GATED_GOAL_METRICS.has(String(row?.metric_key ?? ""))) return row;
+  return {
+    ...row,
+    current_value: null,
+    baseline_value: null,
+    withheld: DAYS_OF_STOCK_WITHHELD,
+  };
+}
 
 /**
  * GoalsService — metric-linked goals with AI assistance.
@@ -175,7 +188,11 @@ export class GoalsService {
   // CRUD
   // ==========================================================================
 
-  async listGoals(restaurantId: string, status = "active") {
+  async listGoals(
+    restaurantId: string,
+    status = "active",
+    gate: SalesGate = {},
+  ) {
     const q = this.dbService
       .getClient()
       .from("analytics_goals")
@@ -185,7 +202,7 @@ export class GoalsService {
     const { data, error } =
       status === "all" ? await q : await q.eq("status", status);
     if (error) throw new Error(error.message);
-    return data || [];
+    return (data || []).map((row: any) => goalRowForViewer(row, gate));
   }
 
   /**
@@ -432,7 +449,7 @@ export class GoalsService {
     // alongside the list itself. A failed read throws: every goal would fail
     // on it alike, and a list of six identical failures says less than one.
     const [goals, house] = await Promise.all([
-      this.listGoals(restaurantId, status),
+      this.listGoals(restaurantId, status, gate),
       readHouseZone(this.dbService.getClient(), restaurantId),
     ]);
     const computed = goals.slice(0, GoalsService.MAX_PROGRESS_GOALS);
@@ -506,6 +523,23 @@ export class GoalsService {
         : readHouseZone(this.dbService.getClient(), restaurantId),
     ]);
     if (error || !goal) throw new Error(error?.message || "Goal not found");
+
+    // A sales-gated goal read without the sales class (ADR 0298 decision 9)
+    // is answered, not thrown: the shape `listGoalsWithProgress` gives a goal
+    // it could not score, with the stored scores blanked, and nothing is
+    // computed or written. Thrown, the one-goal route turned it into a 500.
+    if (
+      gate.withSales !== true &&
+      SALES_GATED_GOAL_METRICS.has(String(goal.metric_key))
+    ) {
+      return {
+        goal: goalRowForViewer(goal, gate),
+        unreadable: true as const,
+        withheld: true as const,
+        reason: DAYS_OF_STOCK_WITHHELD,
+        zoneUnset: false,
+      };
+    }
 
     const spec = GoalsService.SUPPORTED_METRICS[goal.metric_key];
     // The goal's window opens on the house date it was created (ADR 0296),
