@@ -464,7 +464,7 @@ describe("corrections from the PR2b review", () => {
     expect(out[0]).toMatchObject({ sinceMin: 30, status: "late" });
   });
 
-  it("an unreadable last visit falls back to the seat time (warn at 12); with neither time readable the merge is late with null minutes, never idle or NaN", () => {
+  it("an unreadable last visit falls back to the seat time (warn at 12); with neither time readable the merge is late with null minutes, not idle and not NaN", () => {
     const tables = [table("1"), table("2", { posX: 20 })];
     const unread = collapseFloorEntities(
       tables,
@@ -480,7 +480,7 @@ describe("corrections from the PR2b review", () => {
     expect(seatOnly[0]).toMatchObject({ sinceMin: 12, status: "warn" });
   });
 
-  it("a merge's status is seatingFreshness of its seat time and last visit, never freshnessOf on the last visit or on the fallback minutes", () => {
+  it("a merge's status equals seatingFreshness of its seat time and last visit in eight cases; freshnessOf on the last visit alone differs in seven, on the fallback minutes in four", () => {
     // The checker gave a merge freshnessOf(minutes since the last check-in),
     // so a merge nobody had visited read idle ("Empty"). freshnessOf on the
     // fallback minutes (last visit, else seat time) still reads idle when no
