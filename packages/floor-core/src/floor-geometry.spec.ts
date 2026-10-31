@@ -18,6 +18,7 @@ import {
   collapseFloorEntities,
   eligibleMergeNeighbors,
   fuseAdjacentEntities,
+  freshnessOf,
   fuseLabel,
   heatStyleFor,
   inferMergeOrientation,
@@ -498,13 +499,29 @@ describe("corrections from the PR2b review", () => {
       [ago(30), ago(5), Number.NaN, "late"],
       [null, null, T0, "idle"],
     ];
+    // Per row: [freshnessOf on the last visit alone differs, on the fallback minutes differs].
+    const differs: Array<readonly [boolean, boolean]> = [];
     for (const [seatedAt, lastCheckInAt, now, want] of rows) {
       const [m] = collapseFloorEntities(tables, [merge({ seatedAt, lastCheckInAt })], { ...OPTS, now });
       expect([seatedAt, lastCheckInAt, now, m.status]).toEqual([seatedAt, lastCheckInAt, now, want]);
       expect(m.status).toBe(
         seatingFreshness({ seatedAt, lastVisitAt: lastCheckInAt }, OPTS.warnAfterMin, OPTS.lateAfterMin, now),
       );
+      const lastVisitAlone = freshnessOf(minutesSince(lastCheckInAt, now), OPTS.warnAfterMin, OPTS.lateAfterMin);
+      const fallbackMinutes = freshnessOf(
+        minutesSince(lastCheckInAt, now) ?? minutesSince(seatedAt, now),
+        OPTS.warnAfterMin,
+        OPTS.lateAfterMin,
+      );
+      differs.push([lastVisitAlone !== want, fallbackMinutes !== want]);
     }
+    // The counts the title states, and the comment's "every row but the last".
+    expect(rows).toHaveLength(8);
+    expect({
+      lastVisitAloneDiffers: differs.filter(([a]) => a).length,
+      fallbackMinutesDiffers: differs.filter(([, b]) => b).length,
+    }).toEqual({ lastVisitAloneDiffers: 7, fallbackMinutesDiffers: 4 });
+    expect(differs.map(([a, b]) => a || b)).toEqual([true, true, true, true, true, true, true, false]);
   });
 
   it("unknown minutes on a seated table draw its status, never flat and never NaN%", () => {

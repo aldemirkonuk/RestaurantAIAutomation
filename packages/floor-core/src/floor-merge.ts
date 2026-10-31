@@ -30,8 +30,10 @@
  *   `collapseFloorEntities` then states no seats for that merge.
  * - A merge's status follows PR2a's rule for an open seating
  *   (`seatingFreshness`, ADR 0346 D4 (b)): minutes since the last visit,
- *   else since the seat time, and a time that cannot be read is late, never
- *   idle. The checker read only the last check-in, so an unvisited merge
+ *   else since the seat time. A time that cannot be read is passed over: the
+ *   merge is late with null minutes when it has a time but none can be read
+ *   (or `now` is not a time), and idle when, and only when, it has neither
+ *   time. The checker read only the last check-in, so an unvisited merge
  *   showed as Empty.
  * - Label order uses the "en" collation, as `reassignment.ts` does, so a
  *   tr-TR phone and an en-US desktop draw the same fuse label and pick the
@@ -340,8 +342,10 @@ export function collapseFloorEntities(
     const mid = midpoint(memberPositions);
 
     // PR2a's rule for an open seating (`seatingFreshness`): the last visit,
-    // else the seat time. A time that cannot be read gives sinceMin null and
-    // status "late", never "idle". The checker read the last check-in only.
+    // else the seat time, passing over a time that cannot be read. With a
+    // time given but none readable (or `now` not a time), sinceMin is null
+    // and the status "late"; with neither time given, "idle". The checker
+    // read the last check-in only.
     const sinceMin =
       minutesSince(merge.lastCheckInAt, now) ??
       minutesSince(merge.seatedAt, now);
