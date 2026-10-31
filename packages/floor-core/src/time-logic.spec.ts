@@ -15,7 +15,8 @@
  *    the inputs that used to fail open. The repair round adds the window cut
  *    for seatings without facts, the full tie-break, `seatingFreshness`, and
  *    one test for each cleaning step. Round 2 adds where a null actor sorts
- *    and a gap or house minute that is not a finite number.
+ *    and a gap or house minute that is not a finite number (round 3: NaN,
+ *    Infinity and -Infinity at every argument).
  */
 import {
   assignmentOverlapMs,
@@ -745,41 +746,62 @@ describe("an unparseable time is no time, and is never read as on time or Empty"
   });
 });
 
+/**
+ * Every gap and house-minute argument of every guarded function gets all
+ * three values (the severity cap is not a house minute and is not guarded).
+ * For some pairs the unguarded formula already reads late (a +Infinity gap
+ * scores 0), so those assertions pin the outcome, not the guard; the rest
+ * fail when the guard for that argument is narrowed to skip that value.
+ */
+const NON_FINITE: ReadonlyArray<readonly [string, number]> = [
+  ["NaN", NaN],
+  ["Infinity", Infinity],
+  ["-Infinity", -Infinity],
+];
+
 describe("a gap or house minute that is not a finite number reads late (executor's call)", () => {
-  it("visitScore gives 0, not full marks, and the waiter score follows", () => {
-    expect(visitScore(5, NaN)).toBe(0);
-    expect(visitScore(5, Infinity)).toBe(0);
-    expect(visitScore(NaN, WARN)).toBe(0);
-    expect(waiterPerformanceScore([5, 5], NaN)).toBe(0);
+  describe.each(NON_FINITE)("%s", (_label, x) => {
+    it("visitScore gives 0, not full marks, and the waiter score follows", () => {
+      expect(visitScore(x, WARN)).toBe(0);
+      expect(visitScore(5, x)).toBe(0);
+      expect(waiterPerformanceScore([5, x], WARN)).toBe(50);
+      expect(waiterPerformanceScore([5, 5], x)).toBe(0);
+    });
+
+    it("latenessSeverity gives the cap, not 0", () => {
+      expect(latenessSeverity(x, WARN)).toBe(SEVERITY_CAP);
+      expect(latenessSeverity(5, x)).toBe(SEVERITY_CAP);
+      expect(latenessSeverity(x, WARN, 7)).toBe(7);
+      expect(latenessSeverity(5, x, 7)).toBe(7);
+    });
+
+    it("the report's on-time share counts none of them on time", () => {
+      expect(onTimePct([5, x], WARN)).toBe(50);
+      expect(onTimePct([1, 5], x)).toBe(0);
+    });
+
+    it("the overdue count counts every one of them", () => {
+      expect(overdueGapCount([5, x], LATE)).toBe(1);
+      expect(overdueGapCount([5, 20], x)).toBe(2);
+    });
+
+    it("freshnessOf reads late, not fresh; null is still no open seating", () => {
+      expect(freshnessOf(x, WARN, LATE)).toBe("late");
+      expect(freshnessOf(5, x, LATE)).toBe("late");
+      expect(freshnessOf(5, WARN, x)).toBe("late");
+      expect(freshnessOf(null, x, x)).toBe("idle");
+      expect(seatingFreshness({ seatedAt: at(0), lastVisitAt: null }, x, LATE, T0 + 4 * MIN)).toBe("late");
+      expect(seatingFreshness({ seatedAt: at(0), lastVisitAt: null }, WARN, x, T0 + 4 * MIN)).toBe("late");
+    });
+  });
+
+  it("the guards leave finite values alone", () => {
     expect(visitScore(5, WARN)).toBe(100);
-  });
-
-  it("latenessSeverity gives the cap, not 0", () => {
-    expect(latenessSeverity(5, NaN)).toBe(SEVERITY_CAP);
-    expect(latenessSeverity(5, NaN, 7)).toBe(7);
-    expect(latenessSeverity(NaN, WARN)).toBe(SEVERITY_CAP);
+    expect(waiterPerformanceScore([5, 5], WARN)).toBe(100);
     expect(latenessSeverity(5, WARN)).toBe(0);
-  });
-
-  it("the report's on-time share counts none of them on time", () => {
-    expect(onTimePct([5, 5], Infinity)).toBe(0);
-    expect(onTimePct([5, -Infinity], WARN)).toBe(50);
     expect(onTimePct([5, 5], WARN)).toBe(100);
-  });
-
-  it("the overdue count counts every one of them", () => {
-    expect(overdueGapCount([5, 20], NaN)).toBe(2);
-    expect(overdueGapCount([5, NaN], LATE)).toBe(1);
     expect(overdueGapCount([5, 20], LATE)).toBe(1);
-  });
-
-  it("freshnessOf reads late, not fresh; null is still no open seating", () => {
-    expect(freshnessOf(NaN, WARN, LATE)).toBe("late");
-    expect(freshnessOf(5, NaN, LATE)).toBe("late");
-    expect(freshnessOf(5, WARN, NaN)).toBe("late");
-    expect(freshnessOf(null, NaN, NaN)).toBe("idle");
     expect(freshnessOf(5, WARN, LATE)).toBe("fresh");
-    expect(seatingFreshness({ seatedAt: at(0), lastVisitAt: null }, NaN, LATE, T0 + 4 * MIN)).toBe("late");
   });
 });
 

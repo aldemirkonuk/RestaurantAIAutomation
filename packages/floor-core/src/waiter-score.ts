@@ -14,10 +14,14 @@
  * (`lib/reports.ts:181-186`, `:353`) so the boundary lives in one place.
  *
  * The executor's call under the founder's 2026-10-31T16:57:09Z delegation:
- * a gap or a warn/late minute that is not a finite number reads late, as an
- * unreadable time does on the board (`seatingFreshness`). The checker's
- * `!(t > T)` tests (`waiter-score.ts:55`, `:68`) read NaN as on time, so
+ * a gap or a warn/late minute that is not a finite number (NaN, Infinity or
+ * -Infinity) reads late, as an unreadable time does on the board
+ * (`seatingFreshness`). The checker's `!(t > T)` tests
+ * (`lib/waiter-score.ts:55`, `:68` at `5958689`) read NaN as on time, so
  * `visitScore` gave 100 and `latenessSeverity` 0 for a NaN warn minute.
+ * No decision record holds this call yet. It is owed to the ADR 0346 docs PR
+ * (the docs-floor-checker worktree), for `visitScore`, `latenessSeverity`,
+ * `onTimePct`, `overdueGapCount` and `freshnessOf`.
  */
 
 /** A gap or a house minute that is not a finite number. */

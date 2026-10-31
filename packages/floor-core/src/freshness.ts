@@ -13,10 +13,12 @@ export type FreshnessStatus = "fresh" | "warn" | "late" | "idle";
 /**
  * Whole minutes since `iso`, floored and never negative; null without a time.
  *
- * An unparseable time is no time: null, never NaN. NaN would fall through
- * `freshnessOf` to "fresh" and print "NaNh" (a silent pass). A null here is
- * not health either: for a table with an open seating, use
- * `seatingFreshness`, which reads an unknown gap as late.
+ * An unparseable time is no time: null, never NaN. The checker's
+ * `minutesSince` (`lib/freshness.ts:3-6` at `5958689`) gave NaN here, which
+ * its `freshnessOf` read as "fresh" and its `durationText` printed as "NaNh"
+ * (`lib/format.ts:20-27`): a silent pass. A null here is not health either:
+ * for a table with an open seating, use `seatingFreshness`, which reads an
+ * unknown gap as late.
  */
 export function minutesSince(iso: string | null, now: number): number | null {
   if (!iso) return null;
@@ -46,9 +48,11 @@ export function freshnessOf(
 ): FreshnessStatus {
   if (sinceMin === null) return "idle";
   // The executor's call under the founder's 2026-10-31T16:57:09Z delegation:
-  // a minute count or a warn/late minute that is not a finite number reads
-  // late, as an unreadable time does in `seatingFreshness`. The checker's
-  // comparisons (`lib/freshness.ts:16-17`) read NaN as "fresh".
+  // a minute count or a warn/late minute that is not a finite number (NaN,
+  // Infinity or -Infinity) reads late, as an unreadable time does in
+  // `seatingFreshness`. The checker's comparisons (`lib/freshness.ts:16-17`
+  // at `5958689`) read NaN as "fresh". No decision record holds this call
+  // yet; it is owed to the ADR 0346 docs PR (see `waiter-score.ts`'s header).
   if (
     !Number.isFinite(sinceMin) ||
     !Number.isFinite(warnAfter) ||
