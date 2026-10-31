@@ -37,12 +37,23 @@
 --   T9  deleting a seating takes its memberships with it, deleting a merge
 --       takes its members, and a house with merges and no visits can still be
 --       deleted.
---   T10 every stored comment this migration writes equals its reviewed text,
---       and nothing else of its own (its tables, columns, indexes,
---       constraints, triggers, policies, its function, the two floor_seatings
---       keys) carries a comment. A sentence added, dropped or reworded fails,
---       so no claim about code (who checks membership, who splits) enters a
---       stored comment without this file changing beside it. Whether each
+--   T10 every stored comment on the floor's objects is its reviewed text.
+--       The floor's objects: this migration's three tables and the six of
+--       a_floor_has_sections_seatings_visits_and_assignments (PR3;
+--       floor_seatings among them), with their columns, indexes,
+--       constraints, triggers and policies; PR3's index
+--       restaurant_tables_id_restaurant_key; and the two migrations' four
+--       functions. This migration's six comments are pinned whole. Each of
+--       PR3's twelve is pinned to its md5 on a build of supabase/migrations
+--       without this migration (the pre-PR4 baseline). Any other comment on
+--       those objects fails. So a sentence added, dropped or reworded in
+--       this migration's comments fails, and so does a comment on another of
+--       its objects, or one that overwrites, drops or adds to PR3's
+--       (COMMENT ON TABLE floor_seatings, say). A later migration that
+--       comments on these objects fails here until this list is updated. A
+--       comment on an object outside that set (a Mudavym table, say) is not
+--       seen here; the claims row FLOOR-PR4-COMMENTS-ARE-THE-REVIEWED-TEXT
+--       fails on a seventh COMMENT ON in the migration's code. Whether each
 --       pinned sentence is true is the review's reading, not a check; T1-T9
 --       test the rules the sentences name.
 --
@@ -675,14 +686,15 @@ begin
     'T9 FAIL a deleted house left merge rows behind';
 end $$;
 
--- T10 every stored comment this migration writes is pinned to its reviewed
--- text. A stored comment changes only through a migration, so it states only
--- what this migration makes true and names no code that is not yet written
--- (PR3's review, round 3). An allow-list of phrases or a deny-list of words
--- cannot hold that ("the floor service checks it" passes both); a whole-text
--- pin can: any added, dropped or reworded sentence fails here. The sweep
--- reads every comment on what this migration creates, so a new comment on a
--- column, index, constraint, trigger or policy fails too.
+-- T10 every stored comment on the floor's objects is its reviewed text. A
+-- stored comment changes only through a migration, so it states only what
+-- this migration makes true and names no code that is not yet written (PR3's
+-- review, round 3). An allow-list of phrases or a deny-list of words cannot
+-- hold that ("the floor service checks it" passes both); a whole-text pin
+-- can: any added, dropped or reworded sentence fails here. The sweep reads
+-- every comment on this migration's objects and on PR3's (the list in the
+-- header), so a new comment on a column, index, constraint, trigger or policy
+-- of either fails too, and so does one that changes a comment PR3 wrote.
 create temp table fm_comment_want (obj text primary key, want text not null);
 insert into fm_comment_want (obj, want) values
   ('floor_seatings.is_open',
@@ -698,15 +710,48 @@ insert into fm_comment_want (obj, want) values
   ('floor_table_merge_caretakers.user_id',
    $w$A co-caretaker of the merge. The foreign key proves only that the person exists, not that they belong to this house; no database rule checks membership, so the code that writes this column must. The row is deleted with the person's account (ADR 0242:18); no database rule deletes it when the person is removed from the house.$w$);
 
+-- The pre-PR4 baseline: the md5 of each stored comment the sweep below reads
+-- on a build of supabase/migrations without this migration (PR3 head
+-- 076e581bf merged here). That build has these twelve, all written by PR3,
+-- and no other comment on an object in the sweep. When PR3's comments
+-- change, this list is read again from such a build; a comment this
+-- migration writes cannot enter it that way, since that build does not
+-- contain this file.
+create temp table fm_comment_base (obj text primary key, md5 text not null);
+insert into fm_comment_base (obj, md5) values
+  ('floor_seatings', 'b09ad9548221dd6a818e021ef1e49792'),
+  ('floor_seatings.leave_kind', 'f78ecb0cc585c11a46f0dd03139b5b63'),
+  ('floor_seatings.waiter_id', '69f7ddd7f9136006823cf3830011790b'),
+  ('floor_sections', '3052bd96673a4f06173f9e4e1abe0d2d'),
+  ('floor_settings', '6d7d1ff3708240a5672dd6cb3ec43817'),
+  ('floor_table_assignments', 'be945a691331337a2e7058bb48b51f3b'),
+  ('floor_table_assignments.user_id', '9c172ae39ea7dd1191e054824d7a0aec'),
+  ('floor_table_assignments_do_not_overlap()', '167e0e2d1437351ee0cfd0d05eb86611'),
+  ('floor_table_assignments_name_a_person()', '723f16958940bc10ba363cc966774aa5'),
+  ('floor_table_sections', 'a90bd20da0408bb24c269409c1e814da'),
+  ('floor_visits', '9816d734f39f5aa8896056b3048d8b61'),
+  ('floor_visits_are_append_only()', '27eb0e82fe5fea4c836c7cfa8ae089bc');
+
 do $$
 declare
   n text;
   c text;
   w text;
+  b text;
   seen int := 0;
 begin
-  for n, c, w in
-    with mine as (
+  for n, c, w, b in
+    with rel as (
+      select r::oid as oid from unnest(array[
+        'public.floor_sections', 'public.floor_table_sections', 'public.floor_seatings',
+        'public.floor_visits', 'public.floor_table_assignments', 'public.floor_settings',
+        'public.floor_table_merges', 'public.floor_table_merge_members',
+        'public.floor_table_merge_caretakers']::regclass[]) r
+    ), fn as (
+      select f::oid as oid from unnest(array[
+        'public.floor_visits_are_append_only()', 'public.floor_table_assignments_do_not_overlap()',
+        'public.floor_table_assignments_name_a_person()', 'public.floor_table_merges_split_is_final()']::regprocedure[]) f
+    ), mine as (
       select case
                when d.classoid = 'pg_class'::regclass and d.objsubid > 0 then cl.relname || '.' || a.attname
                when d.classoid = 'pg_class'::regclass then cl.relname
@@ -723,31 +768,37 @@ begin
         left join pg_constraint co on d.classoid = 'pg_constraint'::regclass and co.oid = d.objoid
         left join pg_trigger tg on d.classoid = 'pg_trigger'::regclass and tg.oid = d.objoid
         left join pg_policy po on d.classoid = 'pg_policy'::regclass and po.oid = d.objoid
-       where cl.oid in ('public.floor_table_merges'::regclass, 'public.floor_table_merge_members'::regclass,
-                        'public.floor_table_merge_caretakers'::regclass)
-          or cl.oid in (select i.indexrelid from pg_index i
-                         where i.indrelid in ('public.floor_table_merges'::regclass, 'public.floor_table_merge_members'::regclass,
-                                              'public.floor_table_merge_caretakers'::regclass))
-          or (cl.oid = 'public.floor_seatings'::regclass and a.attname = 'is_open')
-          or cl.relname in ('floor_seatings_id_table_restaurant_key', 'floor_seatings_id_table_restaurant_open_key')
-          or p.oid = 'public.floor_table_merges_split_is_final()'::regprocedure
-          or co.conrelid in ('public.floor_table_merges'::regclass, 'public.floor_table_merge_members'::regclass,
-                             'public.floor_table_merge_caretakers'::regclass)
-          or co.conname in ('floor_seatings_id_table_restaurant_key', 'floor_seatings_id_table_restaurant_open_key')
-          or tg.tgrelid in ('public.floor_table_merges'::regclass, 'public.floor_table_merge_members'::regclass,
-                            'public.floor_table_merge_caretakers'::regclass)
-          or po.polrelid in ('public.floor_table_merges'::regclass, 'public.floor_table_merge_members'::regclass,
-                             'public.floor_table_merge_caretakers'::regclass)
+       where cl.oid in (select oid from rel)
+          or cl.oid in (select i.indexrelid from pg_index i where i.indrelid in (select oid from rel))
+          or cl.oid = 'public.restaurant_tables_id_restaurant_key'::regclass
+          or p.oid in (select oid from fn)
+          or co.conrelid in (select oid from rel)
+          or tg.tgrelid in (select oid from rel)
+          or po.polrelid in (select oid from rel)
+    ), k as (
+      select obj from mine union select obj from fm_comment_want union select obj from fm_comment_base
     )
-    select coalesce(m.obj, x.obj), m.description, x.want
-      from mine m full join fm_comment_want x on x.obj = m.obj
+    select k.obj, m.description, x.want, bl.md5
+      from k
+      left join mine m on m.obj = k.obj
+      left join fm_comment_want x on x.obj = k.obj
+      left join fm_comment_base bl on bl.obj = k.obj
   loop
-    assert c is not distinct from w,
-      format('T10 FAIL the stored comment on %s is not its reviewed text: %s', n, coalesce(c, '(none)'));
+    if w is not null then
+      assert c is not distinct from w,
+        format('T10 FAIL the stored comment on %s is not its reviewed text: %s', n, coalesce(c, '(none)'));
+    elsif b is not null then
+      assert md5(c) is not distinct from b,
+        format('T10 FAIL the stored comment on %s is not the one PR3 wrote (pre-PR4 baseline): %s', n, coalesce(c, '(none)'));
+    else
+      assert false,
+        format('T10 FAIL %s carries a stored comment that is not pinned here: %s', n, c);
+    end if;
     seen := seen + 1;
   end loop;
-  assert seen = (select count(*) from fm_comment_want),
-    format('T10 FAIL the sweep saw %s comments, not the %s pinned', seen, (select count(*) from fm_comment_want));
+  assert seen = (select count(*) from fm_comment_want) + (select count(*) from fm_comment_base),
+    format('T10 FAIL the sweep saw %s comments, not the %s pinned', seen,
+           (select count(*) from fm_comment_want) + (select count(*) from fm_comment_base));
 end $$;
 
 rollback;

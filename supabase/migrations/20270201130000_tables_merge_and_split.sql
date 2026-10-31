@@ -77,7 +77,11 @@
 --   * A stored COMMENT changes only through a migration, so each one here
 --     states only what this migration makes true, and names no code that is
 --     not yet written (PR3's review, round 3). T10 of this file's test pins
---     every stored comment here to its reviewed text.
+--     each of the six stored comments here to its reviewed text, and fails
+--     on any other comment on this file's objects or PR3's, an overwrite of
+--     one of PR3's included. A comment here on any other object is not seen
+--     by T10; the claims row FLOOR-PR4-COMMENTS-ARE-THE-REVIEWED-TEXT fails
+--     on a seventh COMMENT ON in this file's code.
 --
 -- OWED TO THE PLAN, NOT DONE HERE. The docs lane owns
 -- .planning/08-softwares/floor-checker.md, which is not in this branch. Its
@@ -91,10 +95,13 @@
 --      floor_table_merge_caretakers.user_id only for a member of the house,
 --      with a test that a person from another house is refused (section 4).
 --      Owed: that line, and that test, in the plan's PR8.
---   2. Split, then leave. Leave on a merged table splits the merge first,
---      then leaves each member seating: seating_stays_open (section 3)
---      refuses a seating that leaves while its merge is active. The checker's
---      leave closes every member seating and auto-splits
+--   2. Split, then leave, in ONE transaction. Leave on a merged table splits
+--      the merge first, then leaves each member seating, and both run in one
+--      transaction, so a leave that fails part-way leaves the merge as it
+--      was rather than split with its seatings still open.
+--      seating_stays_open (section 3) refuses a seating that leaves while its
+--      merge is active; no database rule makes the two one transaction. The
+--      checker's leave closes every member seating and auto-splits
 --      (app/actions.ts:298-320). Owed: a line in the plan's PR8.
 --   3. A split leaves the joined_empty seatings, so those tables return to
 --      empty, and keeps the others seated (checker
