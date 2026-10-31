@@ -6,7 +6,9 @@
 --   T1  RLS is on; each table carries exactly one policy, <t>_service_role,
 --       TO service_role USING (true) WITH CHECK (true), and none names anon,
 --       authenticated or public; anon/authenticated hold no privilege on any
---       of the three and each is refused at the table; service_role may write.
+--       of the three and each is refused at the table; service_role holds
+--       SELECT, INSERT, UPDATE and DELETE, each asserted on its own (a list
+--       passes when any one is held).
 --   T2  an auth.users id that is not a public.users.user_id is refused on every
 --       actor and caretaker column, and no merge foreign key reaches auth.users.
 --   T3  merge (as service_role): a seated table and an empty one, each with its
@@ -32,6 +34,9 @@
 --   T9  deleting a seating takes its memberships with it, deleting a merge
 --       takes its members, and a house with merges and no visits can still be
 --       deleted.
+--   T10 the stored comments state only what this migration makes true: the
+--       caretaker's user_id says no database rule checks house membership, and
+--       no comment names the gateway, whose merge code is not yet written.
 --
 -- Self-asserting: every block raises on a failure (assert -> P0004, or the
 -- error itself), so `psql -v ON_ERROR_STOP=1 -f` stops at the first one. Run
@@ -641,6 +646,53 @@ begin
      and not exists (select 1 from public.floor_table_merge_members where restaurant_id = h)
      and not exists (select 1 from public.floor_table_merge_caretakers where restaurant_id = h),
     'T9 FAIL a deleted house left merge rows behind';
+end $$;
+
+-- T10 the stored comments state only what this migration makes true. A
+-- stored comment changes only through a migration, so it names no code that
+-- is not yet written (PR3's review, 21895691f): who may merge, the
+-- caretaker's house membership and leaving a joined-empty seating are the
+-- writing code's (plan PR8), and none of it exists yet.
+do $$
+declare
+  n text;
+  c text;
+begin
+  select col_description(a.attrelid, a.attnum) into c from pg_attribute a
+   where a.attrelid = 'public.floor_table_merge_caretakers'::regclass and a.attname = 'user_id';
+  assert c like '%The foreign key proves only that the person exists, not that they belong to this house; no database rule checks membership, so the code that writes this column must.%'
+     and c not like '%is checked by%',
+    format('T10 FAIL floor_table_merge_caretakers.user_id misstates who checks house membership: %s', c);
+
+  c := obj_description('public.floor_table_merges'::regclass, 'pg_class');
+  assert c like '%No database rule checks who may merge or split, so the code that writes these rows must.%',
+    format('T10 FAIL floor_table_merges misstates who checks a merge: %s', c);
+
+  c := obj_description('public.floor_table_merge_members'::regclass, 'pg_class');
+  assert c like '%it cannot leave until its merge is split.%'
+     and c like '%no database rule leaves it on split, so the code that splits must.%',
+    format('T10 FAIL floor_table_merge_members misstates what leaves a seating: %s', c);
+
+  -- Every stored comment this migration writes: its three tables, their
+  -- columns, its function and floor_seatings.is_open.
+  for n, c in
+    select cl.relname, obj_description(cl.oid, 'pg_class')
+      from pg_class cl
+     where cl.oid in ('public.floor_table_merges'::regclass, 'public.floor_table_merge_members'::regclass,
+                      'public.floor_table_merge_caretakers'::regclass)
+    union all
+    select a.attrelid::regclass::text || '.' || a.attname, col_description(a.attrelid, a.attnum)
+      from pg_attribute a
+     where (a.attrelid in ('public.floor_table_merges'::regclass, 'public.floor_table_merge_members'::regclass,
+                           'public.floor_table_merge_caretakers'::regclass) and a.attnum > 0)
+        or (a.attrelid = 'public.floor_seatings'::regclass and a.attname = 'is_open')
+    union all
+    select 'floor_table_merges_split_is_final()',
+           obj_description('public.floor_table_merges_split_is_final()'::regprocedure, 'pg_proc')
+  loop
+    assert c is null or c !~* 'gateway',
+      format('T10 FAIL the stored comment on %s names the gateway, whose code is not yet written: %s', n, c);
+  end loop;
 end $$;
 
 rollback;
