@@ -24,6 +24,7 @@
     "baseUrl": ".",
     "paths": {
       "@/*": ["./src/*"],
+      "@wineops/floor-core": ["../../packages/floor-core/src/index.ts"],
       "@wineops/ui": ["../../packages/ui/src/index.tsx"],
       "@wineops/ui/*": ["../../packages/ui/src/*"]
     }
