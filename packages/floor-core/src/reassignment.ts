@@ -18,6 +18,9 @@
  *   (`lib/floor-merge.ts:144`).
  * - Load is the caller's count of tables each waiter holds now; this function
  *   does not decide what a load is.
+ * - Executor's choice: a waiter listed more than once is one candidate who
+ *   works every section any of their rows names, at the largest load listed.
+ *   Taking the first row instead made the proposal depend on input order.
  */
 
 export interface ReassignTable {
@@ -68,31 +71,39 @@ export function proposeReassignment(input: {
     return byId(a.tableId, b.tableId);
   });
 
+  // One entry per waiter: sections unioned, the largest load kept.
   const load = new Map<string, number>();
-  const pool = input.candidates.filter((c) => {
-    if (c.waiterId === input.fromWaiterId) return false;
-    if (load.has(c.waiterId)) return false; // first listing of an id wins
-    load.set(c.waiterId, c.load);
-    return true;
-  });
+  const sections = new Map<string, Set<string>>();
+  for (const c of input.candidates) {
+    if (c.waiterId === input.fromWaiterId) continue;
+    const known = sections.get(c.waiterId);
+    if (known) {
+      for (const id of c.sectionIds) known.add(id);
+      load.set(c.waiterId, Math.max(load.get(c.waiterId) ?? 0, c.load));
+    } else {
+      sections.set(c.waiterId, new Set(c.sectionIds));
+      load.set(c.waiterId, c.load);
+    }
+  }
+  const pool = [...sections.keys()];
 
   return tables.map((table): ReassignProposal => {
-    const eligible = pool.filter((c) =>
-      table.sectionId === null ? true : c.sectionIds.includes(table.sectionId),
+    const eligible = pool.filter((id) =>
+      table.sectionId === null ? true : sections.get(id)?.has(table.sectionId) === true,
     );
     if (eligible.length === 0) {
       return { tableId: table.tableId, toWaiterId: null, reason: "no_one_in_section" };
     }
-    const chosen = eligible.reduce((best, c) => {
-      const lb = load.get(best.waiterId) ?? 0;
-      const lc = load.get(c.waiterId) ?? 0;
-      if (lc !== lb) return lc < lb ? c : best;
-      return byId(c.waiterId, best.waiterId) < 0 ? c : best;
+    const chosen = eligible.reduce((best, id) => {
+      const lb = load.get(best) ?? 0;
+      const lc = load.get(id) ?? 0;
+      if (lc !== lb) return lc < lb ? id : best;
+      return byId(id, best) < 0 ? id : best;
     });
-    load.set(chosen.waiterId, (load.get(chosen.waiterId) ?? 0) + 1);
+    load.set(chosen, (load.get(chosen) ?? 0) + 1);
     return {
       tableId: table.tableId,
-      toWaiterId: chosen.waiterId,
+      toWaiterId: chosen,
       reason: table.sectionId === null ? "lightest_on_shift" : "lightest_in_section",
     };
   });

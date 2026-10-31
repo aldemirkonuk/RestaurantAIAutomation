@@ -6,6 +6,20 @@
  * and `tsconfig.spec.json` `paths` lets the spec typecheck. Only specs can
  * import it so far: the gateway's Docker build copies apps/api-gateway alone,
  * so production code imports it in the PR that first serves floor data.
+ *
+ * That PR is PR7 (plan §2, the manager read model). Before any production
+ * import, PR7 must change all of these; CI never builds the image, so a miss
+ * shows as a failed Railway deploy, not a red check:
+ * - `apps/api-gateway/Dockerfile`: copy `packages/floor-core` (manifest at
+ *   `:15-16`, source at `:25`) and build it before the gateway (`:26`); the
+ *   install filter (`:19`) then pulls it once it is a dependency;
+ * - `apps/api-gateway/package.json`: `"@wineops/floor-core": "workspace:*"`
+ *   (the package's `main`/`types` point at `./dist`, which needs that build);
+ * - `.railway/railway.ts:98` `watchPatterns` and `.github/workflows/deploy.yml`
+ *   `--paths` (`:321`, listed at `:286`): add `packages/floor-core`, or a
+ *   floor-core-only commit neither triggers nor is watched by a redeploy.
+ * Recorded here because this PR's 15-file cap leaves no room for the plan
+ * entry; the docs PR owes the same lines on plan §2 PR7.
  */
 import {
   buildMealBrief,
