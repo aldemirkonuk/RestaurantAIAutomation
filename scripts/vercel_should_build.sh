@@ -36,6 +36,10 @@ PATHS=(
   "apps/web"
   "packages/ui"
   "packages/database"
+  # The web app imports @wineops/floor-core since 2026-10-31 (Floor Checker
+  # port, plan PR2). Vite and vitest alias it to packages/floor-core/src, so a
+  # commit that changes only that package changes the bundle.
+  "packages/floor-core"
   "package.json"
   "pnpm-lock.yaml"
   "pnpm-workspace.yaml"
