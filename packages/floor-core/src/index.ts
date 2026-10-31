@@ -11,7 +11,7 @@
  * PR2b (`feat/floor-core-carries-the-floor-geometry`, stacked on PR2a) adds
  * floor-merge, merge-orientation, adjacency and heat. The plan's §2b entry
  * for the PR2a/PR2b split is owed to the docs PR (the docs-floor-checker
- * worktree); neither PR's 15-file cap leaves room for it.
+ * worktree): the plan is not on either branch, so neither can edit it.
  */
 export * from "./freshness";
 export * from "./attribution";
