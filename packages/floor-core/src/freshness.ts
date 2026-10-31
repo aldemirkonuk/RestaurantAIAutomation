@@ -14,14 +14,9 @@ export type FreshnessStatus = "fresh" | "warn" | "late" | "idle";
  * Whole minutes since `iso`, floored and never negative; null without a time.
  *
  * An unparseable time is no time: null, never NaN. NaN would fall through
- * `freshnessOf` to "fresh" and print "NaNh" (a silent pass).
- *
- * The caller's anchor for a table's freshness is the latest of its last visit
- * (`floor_visits.visited_at`) and `paid_undone_at` (ADR 0347 D7: the late clock
- * restarts from an undo of Paid), else the seating's `seated_at`. Mudavym
- * stores no last-visit column and no seated visit row (PR3's `floor_seatings`
- * and `floor_visits`), so passing the last visit alone would read an unvisited
- * party as idle: ADR 0346 D4 (b), silence is a gap, not health.
+ * `freshnessOf` to "fresh" and print "NaNh" (a silent pass). A null here is
+ * not health either: for a table with an open seating, use
+ * `seatingFreshness`, which reads an unknown gap as late.
  */
 export function minutesSince(iso: string | null, now: number): number | null {
   if (!iso) return null;
@@ -31,11 +26,12 @@ export function minutesSince(iso: string | null, now: number): number | null {
 }
 
 /**
- * idle when there is no active seating, else fresh/warn/late by minutes since
- * the seating's last anchor: the later of the last visit and `paid_undone_at`
- * (after an undo of Paid), else `seated_at` (see `minutesSince`). Pass null
- * only when the table has no open seating; a seated party never visited is
- * measured from its seat time, not read as idle.
+ * fresh/warn/late by `sinceMin`, minutes since the seating's last anchor (the
+ * later of the last visit and `paid_undone_at`, else `seated_at`: see
+ * `SeatingAnchors`); idle for null, which means the table has no open
+ * seating. A caller with an open seating must pass its anchors to
+ * `seatingFreshness` instead, so an unvisited party or an unreadable time is
+ * never read as idle.
  *
  * ADR 0346 D4 (d), one boundary: on time means `sinceMin <= warnAfter`, the
  * score's full-marks rule (`visitScore` gives 100 at t <= T). The checker
@@ -59,6 +55,45 @@ export function freshnessOf(
   // docs PR (PR3 owns the CHECK, PR7 the settings route).
   if (sinceMin > warnAfter) return "warn";
   return "fresh";
+}
+
+/** A table's open seating, as the board and the Food-up brief read it. */
+export interface SeatingAnchors {
+  /** `floor_seatings.seated_at`; null only when the table has no open seating. */
+  seatedAt: string | null;
+  /**
+   * The later of the last visit (`floor_visits.visited_at`) and
+   * `paid_undone_at` (ADR 0347 D7: the late clock restarts from an undo of
+   * Paid); null when neither exists.
+   */
+  lastVisitAt: string | null;
+}
+
+/**
+ * A table's status from its open seating: minutes since the last visit, else
+ * since the seat time. Mudavym stores no last-visit column and no seated
+ * visit row (PR3's `floor_seatings` and `floor_visits`), so a party nobody
+ * has visited has only its seat time; reading it as idle would be silence
+ * read as health, which ADR 0346 D4 (b) removes.
+ *
+ * idle only when both anchors are null (no open seating). When an anchor is
+ * given but none can be read (or `now` is not a time), the gap is unknown,
+ * and an unknown gap is not on time: the status is "late", so the board shows
+ * the table instead of "Empty". A caller with an open seating, a merged group
+ * included, must use this rather than `freshnessOf` on the last visit alone.
+ */
+export function seatingFreshness(
+  anchors: SeatingAnchors,
+  warnAfter: number,
+  lateAfter: number,
+  now: number,
+): FreshnessStatus {
+  if (anchors.seatedAt == null && anchors.lastVisitAt == null) return "idle";
+  const since =
+    minutesSince(anchors.lastVisitAt, now) ??
+    minutesSince(anchors.seatedAt, now);
+  if (since === null) return "late";
+  return freshnessOf(since, warnAfter, lateAfter);
 }
 
 export const STATUS_LABEL: Record<FreshnessStatus, string> = {

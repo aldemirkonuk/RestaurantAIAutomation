@@ -23,20 +23,22 @@
  * Executor's reading (not ruled in ADR 0346): a seating still open at `now`
  * (neither Paid nor left) has its open gap measured to `now`, so a table being
  * ignored right now already counts against its waiter. `now` is also the end
- * of the window: a Paid, leave or visit after it is not seen, so a report
- * re-run later returns the same figures. A seating never closed (ADR 0347 D7:
- * never auto-leave) is therefore capped at the window's end, not excluded;
- * the ADR 0346 D4 (b) line saying so is owed to the docs PR, and PR13 (the
- * reports) passes the window end.
+ * of the window, for every seating, with facts or without: an event, Paid or
+ * leave stamped after it is not seen, so nothing stamped later can change the
+ * figures for that window. (The hidden flag is read as it is at the call, F7,
+ * so `byTable` can still change when a table is hidden later.) A seating
+ * never closed (ADR 0347 D7: never auto-leave) is therefore capped at the
+ * window's end, not excluded; the ADR 0346 D4 (b) line saying so is owed to
+ * the docs PR, and PR13 (the reports) passes the window end.
  *
  * The seat time is an anchor (ADR 0346 D4 b). Mudavym stores it only as
  * `floor_seatings.seated_at`: `floor_visits` has no seated row (PR3). So a
  * seating's facts carry `seatedAt`, and when its events hold no "seated" event
  * the anchor is made from `seatedAt` / `seatedBy`. A seating with facts and no
  * events at all (seated, never visited) is still scored. At one millisecond, a
- * seated anchor sorts before a check-in, then actors sort by id, so the order
- * in which a caller lists same-millisecond events never changes a seating's
- * samples.
+ * seated anchor sorts before a check-in, then events sort by actor id, then by
+ * table id, so the order in which a caller lists same-millisecond events
+ * never changes a seating's samples.
  *
  * Handoff rule (Hybrid attribution, kept): when the waiter who closes a gap is
  * different from the waiter on the previous anchor, credit the **previous**
@@ -55,8 +57,9 @@ export interface VisitEvent {
 
 /**
  * What a seating's events do not say. Without it a seating gets the checker's
- * treatment (closed gaps only, prior-actor credit) and is listed in
- * `seatingsWithoutFacts`, so a caller can see the corrections did not apply.
+ * treatment of gaps (closed gaps up to `now` only, prior-actor credit; the
+ * 120-minute cut is still gone) and is listed in `seatingsWithoutFacts`, so a
+ * caller can see the corrections did not apply.
  */
 export interface SeatingFacts {
   seatingId: string;
@@ -71,9 +74,9 @@ export interface SeatingFacts {
    * which may be a manager; the caretaker is the assigned waiter (`:222`).
    */
   caretakerAtSeatId: string | null;
-  /** Paid, by tap or the till's auto-Paid (D4 e). Unparseable = absent. */
+  /** Paid, by tap or the till's auto-Paid (D4 e). Unreadable or after `now`: absent. */
   paidAt: string | null;
-  /** Unparseable = absent. */
+  /** Unreadable or after `now`: absent. */
   leftAt: string | null;
   /**
    * The table is hidden now (ADR 0303). See F7 above. Required: a forgotten
@@ -85,11 +88,12 @@ export interface SeatingFacts {
 
 export interface ResponseSampleOptions {
   seatings: SeatingFacts[];
-  /** The house's warn minutes; T = max(1, warnAfterMin). */
+  /** The house's warn minutes; T = max(1, warnAfterMin). Finite, else RangeError. */
   warnAfterMin: number;
   /**
    * The end of the window, in ms. Live callers pass the clock; a report passes
-   * its window's end. Nothing after it counts, and an open gap stops here.
+   * its window's end. No event, Paid or leave stamped after it counts, and an
+   * open gap stops here. Must be finite (else RangeError).
    */
   now: number;
 }
@@ -145,17 +149,27 @@ function finiteTime(iso: string | null): number | null {
   return Number.isFinite(ms) ? ms : null;
 }
 
-const TYPE_ORDER: Record<string, number> = { seated: 0, check_in: 1 };
+/** Only "seated" and "check_in" reach the sort (see `responseSamples`). */
+function typeRank(e: VisitEvent): number {
+  return e.type === "seated" ? 0 : 1;
+}
 
-/** Time, then seated before check_in, then actor id: never the input order. */
+function byId(a: string | null, b: string | null): number {
+  const ia = a ?? "";
+  const ib = b ?? "";
+  return ia < ib ? -1 : ia > ib ? 1 : 0;
+}
+
+/**
+ * Time, then seated before check_in, then actor id, then table id: never the
+ * input order. Events equal on all four are interchangeable for every sample.
+ */
 function byAnchorOrder(a: VisitEvent, b: VisitEvent): number {
   const dt = timeOf(a.createdAt) - timeOf(b.createdAt);
   if (dt !== 0) return dt;
-  const dk = (TYPE_ORDER[a.type] ?? 2) - (TYPE_ORDER[b.type] ?? 2);
+  const dk = typeRank(a) - typeRank(b);
   if (dk !== 0) return dk;
-  const ia = a.actorId ?? "";
-  const ib = b.actorId ?? "";
-  return ia < ib ? -1 : ia > ib ? 1 : 0;
+  return byId(a.actorId, b.actorId) || byId(a.tableId, b.tableId);
 }
 
 /** Collect response-time samples keyed by table and by credited waiter. */
@@ -163,14 +177,26 @@ export function responseSamples(
   events: VisitEvent[],
   opts: ResponseSampleOptions,
 ): ResponseSamples {
+  // Without a finite window end or T nothing can be measured, and an empty
+  // result would read as "no evidence"; refuse instead.
+  if (!Number.isFinite(opts.now) || !Number.isFinite(opts.warnAfterMin)) {
+    throw new RangeError("responseSamples: now and warnAfterMin must be finite");
+  }
   const T = Math.max(1, opts.warnAfterMin);
+  /** A readable time no later than the window's end, else null (not seen). */
+  const seen = (iso: string | null): number | null => {
+    const ms = finiteTime(iso);
+    return ms !== null && ms <= opts.now ? ms : null;
+  };
   const factsById = new Map(opts.seatings.map((s) => [s.seatingId, s]));
 
   const bySeating = new Map<string, VisitEvent[]>();
   for (const e of events) {
     if (!e.seatingId) continue;
     if (e.type !== "seated" && e.type !== "check_in") continue;
-    // An unreadable time cannot be placed in order; it is left out.
+    // An unreadable time cannot be placed in order; it is left out here,
+    // before the seat-time anchor is chosen, so an unreadable "seated" row
+    // cannot hide `seatedAt`.
     if (!Number.isFinite(timeOf(e.createdAt))) continue;
     const list = bySeating.get(e.seatingId) ?? [];
     list.push(e);
@@ -205,17 +231,17 @@ export function responseSamples(
         });
       }
     }
-    if (all.length === 0) continue;
-    all.sort(byAnchorOrder);
 
-    // D4 (e): the clock stops at Paid, else at leave, else (executor) at now,
-    // and never after now, the window's end.
-    const closeMs = facts
-      ? finiteTime(facts.paidAt) ?? finiteTime(facts.leftAt) ?? opts.now
-      : null;
-    const stopMs = closeMs === null ? null : Math.min(closeMs, opts.now);
-    const list =
-      stopMs === null ? all : all.filter((e) => timeOf(e.createdAt) <= stopMs);
+    // D4 (e): the clock stops at Paid, else at leave, else (executor) at now.
+    // A Paid or leave after now, the window's end, is not seen; a seating
+    // without facts stops at now.
+    const stopMs = facts
+      ? seen(facts.paidAt) ?? seen(facts.leftAt) ?? opts.now
+      : opts.now;
+    const list = all
+      .filter((e) => timeOf(e.createdAt) <= stopMs)
+      .sort(byAnchorOrder);
+    if (list.length === 0) continue;
 
     const record = (tableId: string | null, creditId: string | null, minutes: number) => {
       // ADR 0346 D5 / ADR 0303 :60: a hidden table leaves per-table figures.
@@ -231,9 +257,9 @@ export function responseSamples(
       const prev = list[i - 1];
       const curr = list[i];
       if (curr.type !== "check_in") continue;
+      // Finite and sorted, so never negative. D4 (b): no 120-minute cut; the
+      // checker skipped `minutes > 120` here.
       const minutes = (timeOf(curr.createdAt) - timeOf(prev.createdAt)) / 60_000;
-      if (minutes < 0 || !Number.isFinite(minutes)) continue;
-      // D4 (b): no 120-minute cut; the checker skipped `minutes > 120` here.
 
       // D4 (c): the greeting gap goes to the caretaker at seat time.
       const creditId =
@@ -245,9 +271,9 @@ export function responseSamples(
 
     // D4 (b): the open gap after the last anchor counts when it exceeds T.
     const last = list[list.length - 1];
-    if (facts && stopMs !== null && last) {
+    if (facts) {
       const minutes = (stopMs - timeOf(last.createdAt)) / 60_000;
-      if (Number.isFinite(minutes) && minutes > T) {
+      if (minutes > T) {
         const creditId =
           last.type === "seated"
             ? facts.caretakerAtSeatId ?? last.actorId

@@ -1,4 +1,4 @@
-import { freshnessOf, minutesSince, type FreshnessStatus } from "./freshness";
+import { minutesSince, seatingFreshness, type FreshnessStatus } from "./freshness";
 
 /**
  * Pre-delivery run alerts (Food up).
@@ -12,8 +12,9 @@ import { freshnessOf, minutesSince, type FreshnessStatus } from "./freshness";
  * work, frozen 2026-10-31 at p4-scratch/floor-checker-freeze-2026-10-31).
  * Pure — no database, no React, no clock: `now` is required. Behaviour is the
  * checker's, except:
- * - the status comes from the ported `freshnessOf`, so ADR 0346 D4 (d)'s
- *   boundary applies (a table at exactly the warn minute is on time);
+ * - the status comes from `seatingFreshness` (the ported `freshnessOf`), so
+ *   ADR 0346 D4 (d)'s boundary applies (a table at exactly the warn minute is
+ *   on time);
  * - `seats` may be null (ADR 0347 D4: unknown seats print no "N-top"; the
  *   checker already omitted it unless seats > 0);
  * - a seated party with no visit is measured from `seatedAt`, not read as
@@ -24,11 +25,14 @@ import { freshnessOf, minutesSince, type FreshnessStatus } from "./freshness";
  *   for an unvisited party is null. Reading that as idle ("Run it now", normal
  *   priority) past the late minute is silence read as health, which ADR 0346
  *   D4 (b) removes from the score; the brief follows it. This departs from the
- *   checker's `scripts/test-meal-brief.mjs:174-178` (see the parity spec);
- * - notes and labels are cut on code points, never mid-pair, and lose bidi
- *   controls (which can reorder what the waiter reads) and invisible format
- *   characters before they reach a lock screen; labels are capped. The
- *   checker cut on UTF-16 units, kept both, and printed labels as given.
+ *   checker's `scripts/test-meal-brief.mjs:174-178` (see the parity spec).
+ *   An unreadable visit time falls back to the seat time; a seating none of
+ *   whose times can be read is "late", not idle (fail closed). The insights
+ *   say which time is unknown;
+ * - notes and labels are cut on code points, never mid-pair, and lose the
+ *   characters `cleanText` lists (controls, format characters, default
+ *   ignorables) before they reach a lock screen; labels are capped. The
+ *   checker cut on UTF-16 units, kept them, and printed labels as given.
  */
 
 export type MealCourse = "drinks" | "starters" | "mains" | "dessert" | "other";
@@ -58,7 +62,11 @@ export const MEAL_BODY_MAX = 180;
 /** A table or merge-group label in the title, headline and insights. */
 export const MEAL_LABEL_MAX = 32;
 
-/** The notification title, "Food up · Table <label>". */
+/**
+ * The notification title's budget, "Food up · Table <label>". The title meets
+ * it by construction and is never cut: the 16-unit prefix plus a label capped
+ * at MEAL_LABEL_MAX (32) units is at most 48.
+ */
 export const MEAL_TITLE_MAX = 64;
 
 /** Minutes as "<1m", "38m", "1h 5m"; "—" for unknown (checker `lib/format.ts:20-27`). */
@@ -99,18 +107,33 @@ function clip(text: string, max: number): string {
 }
 
 /**
- * Collapse whitespace to single spaces; turn C0/C1 controls into spaces; drop
- * bidi controls (U+061C, U+200E-200F, U+202A-202E, U+2066-2069) and invisible
- * format characters (U+00AD, U+180E, U+200B, U+2060-2064, U+FEFF); replace a
- * lone surrogate with U+FFFD. ZWJ and ZWNJ (U+200C-200D) stay: emoji
- * sequences and some scripts need them, and they reorder nothing.
+ * Every format character (category Cf) and default-ignorable code point,
+ * except ZWNJ/ZWJ (U+200C-200D) and the text/emoji presentation selectors
+ * (U+FE0E-FE0F).
+ */
+const INVISIBLE =
+  /(?!\u200c|\u200d|\ufe0e|\ufe0f)[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu;
+
+/**
+ * Turn C0/C1 controls into spaces; drop every `INVISIBLE` character; replace
+ * a lone surrogate with U+FFFD; collapse whitespace to single spaces.
+ *
+ * `INVISIBLE` takes the bidi controls (which can reorder what the waiter
+ * reads), zero-width spaces, word joiners, the BOM, soft hyphens, tag
+ * characters (U+E0000-E007F, the invisible ASCII-smuggling range), variation
+ * selectors other than U+FE0E-FE0F, the combining grapheme joiner U+034F and
+ * fillers such as U+3164. It also takes format characters that can be
+ * visible, such as U+0600-0605 and U+FFF9-FFFB, and a subdivision flag
+ * (England's) falls back to a plain black flag. ZWJ and ZWNJ stay because
+ * emoji sequences and some scripts need them; they reorder nothing, but a run
+ * of them can still carry text nobody sees.
  */
 function cleanText(raw: string): string {
   return (
     raw
       // eslint-disable-next-line no-control-regex
       .replace(/[\u0000-\u001f\u007f-\u009f]+/g, " ")
-      .replace(/[\u00ad\u061c\u180e\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/g, "")
+      .replace(INVISIBLE, "")
       .replace(/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, "\ufffd")
       .replace(/\s+/g, " ")
       .trim()
@@ -143,7 +166,8 @@ export interface MealBriefInput {
   /**
    * The last visit (`floor_visits.visited_at`), or `paid_undone_at` when that
    * is later (ADR 0347 D7: the late clock restarts from an undo); null when
-   * neither exists. With null, the status is measured from `seatedAt`.
+   * neither exists. With null or an unreadable time, the status is measured
+   * from `seatedAt` (`seatingFreshness`).
    */
   lastCheckInAt: string | null;
   /** Honor check-ins logged on this seating, all actors. */
@@ -167,7 +191,10 @@ export interface MealBrief {
   insights: string[];
   /** Flattened note + insights for the push body. */
   body: string;
-  /** From the last visit, else the seat time; idle only with no seat time. */
+  /**
+   * `seatingFreshness`: from the last visit, else the seat time; idle only
+   * with neither; late when one is given and none can be read.
+   */
   status: FreshnessStatus;
   /** high → the table is already overdue; ask the OS to keep the alert up. */
   priority: "normal" | "high";
@@ -192,12 +219,12 @@ export function buildMealBrief(input: MealBriefInput): MealBrief {
 
   const minsSinceCheckIn = minutesSince(input.lastCheckInAt, now);
   const dwellMin = minutesSince(input.seatedAt, now);
-  // The last anchor: the last visit, else the seat time. Idle only when there
-  // is no seat time either (no open seating). See the header.
-  const status = freshnessOf(
-    minsSinceCheckIn ?? dwellMin,
+  // The last anchor: the last visit, else the seat time. See the header.
+  const status = seatingFreshness(
+    { seatedAt: input.seatedAt, lastVisitAt: input.lastCheckInAt },
     input.warnAfterMin,
     input.lateAfterMin,
+    now,
   );
 
   const insights: string[] = [];
@@ -220,16 +247,21 @@ export function buildMealBrief(input: MealBriefInput): MealBrief {
 
   if (dwellMin !== null) {
     insights.push(`Seated ${durationText(dwellMin)} ago`);
+  } else if (input.seatedAt != null) {
+    insights.push("Seat time unknown");
   }
 
-  if (minsSinceCheckIn === null) {
-    insights.push("No visit logged yet this party");
-  } else {
+  if (minsSinceCheckIn !== null) {
     const word =
       status === "late" ? "overdue" : status === "warn" ? "due soon" : "on time";
     insights.push(
       `Last visit ${durationText(minsSinceCheckIn)} ago · ${word}`,
     );
+  } else if (input.lastCheckInAt != null || input.checkInCount > 0) {
+    // A visit exists but its time cannot be read: not "no visit".
+    insights.push("Last visit time unknown");
+  } else {
+    insights.push("No visit logged yet this party");
   }
 
   if (input.checkInCount > 0) {
@@ -244,7 +276,8 @@ export function buildMealBrief(input: MealBriefInput): MealBrief {
   const body = clip(parts.join(" · "), MEAL_BODY_MAX);
 
   return {
-    title: clip(`Food up · Table ${name}`, MEAL_TITLE_MAX),
+    // Within MEAL_TITLE_MAX by construction (see there); never cut.
+    title: `Food up · Table ${name}`,
     headline: `${courseSubject(input.course)} ready for Table ${name}`,
     courseLabel: courseLabel(input.course),
     note,

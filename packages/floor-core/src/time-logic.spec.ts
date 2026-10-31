@@ -12,11 +12,14 @@
  *    (2026-10-31). Each fails against the checker's original formula.
  * 4. Reassignment: new in the port (founder pick 4).
  * 5. Review fixes (PR2a review, 2026-10-31): the seat time as an anchor, and
- *    the inputs that used to fail open.
+ *    the inputs that used to fail open. The repair round adds the window cut
+ *    for seatings without facts, the full tie-break, `seatingFreshness`, and
+ *    one test for each cleaning step.
  */
 import {
   assignmentOverlapMs,
   buildMealBrief,
+  durationText,
   freshnessOf,
   honorCheckInCount,
   liveOnTimePct,
@@ -34,6 +37,7 @@ import {
   scoreBand,
   scoreBandLabel,
   seatingCoveredByWaiter,
+  seatingFreshness,
   sortByScore,
   visitScore,
   waiterPerformanceScore,
@@ -564,6 +568,44 @@ describe("the seat time is an anchor (PR3 stores it only as seated_at)", () => {
     expect(byWaiter.get("W")).toEqual([0, 5]);
   });
 
+  it("two waiters' visits at one millisecond credit the same gaps in either order", () => {
+    // Sorted A before B: the greeting gap is the caretaker's, A -> B is A's.
+    const opts = { seatings: [facts({ leftAt: at(8) })], warnAfterMin: WARN, now: T0 + 60 * MIN };
+    const ab = [ev("check_in", "A", 5), ev("check_in", "B", 5)];
+    const want = [["W", [5]], ["A", [0]]];
+    expect([...responseSamples(ab, opts).byWaiter]).toEqual(want);
+    expect([...responseSamples([...ab].reverse(), opts).byWaiter]).toEqual(want);
+    // A visit with no actor has a fixed place too, not the input order.
+    const anon = [ev("check_in", null, 5), ev("check_in", "A", 5)];
+    const anonWant = [["W", [5]], ["A", [0]]];
+    expect([...responseSamples(anon, opts).byWaiter]).toEqual(anonWant);
+    expect([...responseSamples([...anon].reverse(), opts).byWaiter]).toEqual(anonWant);
+  });
+
+  it("one waiter's visits to two tables at one millisecond file the same gaps in either order", () => {
+    const opts = { seatings: [facts({ leftAt: at(8) })], warnAfterMin: WARN, now: T0 + 60 * MIN };
+    const pair = [ev("check_in", "W", 5, { tableId: "t1" }), ev("check_in", "W", 5, { tableId: "t2" })];
+    const want = [["t1", [5]], ["t2", [0]]];
+    expect([...responseSamples(pair, opts).byTable]).toEqual(want);
+    expect([...responseSamples([...pair].reverse(), opts).byTable]).toEqual(want);
+  });
+
+  it("an unreadable seated row does not hide the seat time", () => {
+    const events = [ev("seated", "W", 0, { createdAt: "not a time" }), ev("check_in", "W", 20)];
+    const { byWaiter } = responseSamples(events, {
+      seatings: [facts({ leftAt: at(25) })],
+      warnAfterMin: WARN,
+      now: T0 + 60 * MIN,
+    });
+    expect(byWaiter.get("W")).toEqual([20]);
+  });
+
+  it("a visit whose time cannot be read is left out, and the gaps around it still count", () => {
+    const events = [ev("seated", "A", 0), ev("check_in", "A", 0, { createdAt: "not a time" }), ev("check_in", "A", 10)];
+    const { byWaiter } = responseSamples(events, { seatings: [], warnAfterMin: WARN, now: T0 + 60 * MIN });
+    expect(byWaiter.get("A")).toEqual([10]);
+  });
+
   it("lists a seating whose seat time is unreadable instead of reading it as on time", () => {
     const { byWaiter, seatingsWithoutAnchor } = responseSamples([], {
       seatings: [facts({ seatedAt: "not a time", leftAt: at(90) })],
@@ -604,12 +646,56 @@ describe("the Food-up brief measures an unvisited party from its seat time", () 
     expect(b.minsSinceCheckIn).toBeNull();
     expect(b.body).not.toMatch(/NaN/);
   });
+
+  it("says a visit's time is unknown, not that there was no visit", () => {
+    const b = buildMealBrief(base({ seatedAt: minsAgo(38), lastCheckInAt: "not a time", checkInCount: 3 }));
+    expect(b.insights).toEqual(["Party of 3 · 4-top", "Seated 38m ago", "Last visit time unknown", "3 check-ins this party"]);
+    const counted = buildMealBrief(base({ seatedAt: minsAgo(38), lastCheckInAt: null, checkInCount: 3 }));
+    expect(counted.insights).toContain("Last visit time unknown");
+    expect(counted.insights).not.toContain("No visit logged yet this party");
+  });
 });
 
-describe("an unparseable time fails closed", () => {
-  it("minutesSince gives null, not NaN", () => {
+describe("an unparseable time is no time, and is never read as on time or Empty", () => {
+  it("minutesSince gives null, not NaN, and durationText prints a dash", () => {
     expect(minutesSince("not a time", T0)).toBeNull();
-    expect(freshnessOf(minutesSince("not a time", T0), WARN, LATE)).toBe("idle");
+    expect(durationText(NaN)).toBe("—");
+    expect(durationText(Infinity)).toBe("—");
+  });
+
+  it("freshnessOf reads null as no open seating; seatingFreshness reads an unknown gap as late", () => {
+    expect(freshnessOf(null, WARN, LATE)).toBe("idle");
+    expect(seatingFreshness({ seatedAt: null, lastVisitAt: null }, WARN, LATE, T0)).toBe("idle");
+    expect(seatingFreshness({ seatedAt: "not a time", lastVisitAt: null }, WARN, LATE, T0)).toBe("late");
+    expect(seatingFreshness({ seatedAt: at(0), lastVisitAt: null }, WARN, LATE, T0 + 4 * MIN)).toBe("fresh");
+    expect(seatingFreshness({ seatedAt: at(0), lastVisitAt: null }, WARN, LATE, T0 + 20 * MIN)).toBe("late");
+    expect(seatingFreshness({ seatedAt: at(0), lastVisitAt: at(18) }, WARN, LATE, T0 + 20 * MIN)).toBe("fresh");
+    expect(seatingFreshness({ seatedAt: at(0), lastVisitAt: "not a time" }, WARN, LATE, T0 + 20 * MIN)).toBe("late");
+  });
+
+  it("a Food-up brief with an unreadable seat time is overdue, not Empty", () => {
+    const b = buildMealBrief({
+      tableLabel: "12",
+      course: "mains",
+      seats: 4,
+      partySize: 3,
+      seatedAt: "not a time",
+      lastCheckInAt: null,
+      checkInCount: 0,
+      warnAfterMin: WARN,
+      lateAfterMin: LATE,
+      now: T0,
+    });
+    expect(b.status).toBe("late");
+    expect(b.priority).toBe("high");
+    expect(b.insights).toEqual(["Party of 3 · 4-top", "Seat time unknown", "No visit logged yet this party"]);
+  });
+
+  it("refuses a window end or warn minutes that are not numbers", () => {
+    const opts = { seatings: [facts()], warnAfterMin: WARN, now: T0 + 60 * MIN };
+    expect(() => responseSamples([], { ...opts, now: NaN })).toThrow(RangeError);
+    expect(() => responseSamples([], { ...opts, now: Infinity })).toThrow(RangeError);
+    expect(() => responseSamples([], { ...opts, warnAfterMin: NaN })).toThrow(RangeError);
   });
 
   it("an unreadable Paid is absent: the clock stops at leave", () => {
@@ -632,6 +718,27 @@ describe("now is the end of the window", () => {
       now: T0 + 60 * MIN,
     });
     expect(byWaiter.get("W")).toEqual([5, 55]);
+  });
+
+  it("a Paid after now is not seen, so the clock stops at a leave before now", () => {
+    const events = [ev("seated", "W", 0), ev("check_in", "W", 5)];
+    const { byWaiter } = responseSamples(events, {
+      seatings: [facts({ paidAt: at(300), leftAt: at(30) })],
+      warnAfterMin: WARN,
+      now: T0 + 60 * MIN,
+    });
+    expect(byWaiter.get("W")).toEqual([5, 25]);
+  });
+
+  it("a visit after now is not seen on a seating without facts either", () => {
+    const events = [ev("seated", "A", 0), ev("check_in", "A", 5), ev("check_in", "A", 90)];
+    const { byWaiter, seatingsWithoutFacts } = responseSamples(events, {
+      seatings: [],
+      warnAfterMin: WARN,
+      now: T0 + 60 * MIN,
+    });
+    expect(byWaiter.get("A")).toEqual([5]);
+    expect(seatingsWithoutFacts).toEqual(["s1"]);
   });
 });
 
@@ -664,6 +771,14 @@ describe("coverage counts time covered twice once", () => {
     const iv: AssignmentInterval = { tableId: "t1", startAt: at(0), endAt: at(40) };
     expect(assignmentOverlapMs(seated, left, [iv, { ...iv }], "t1", T0 + 100 * MIN)).toBe(40 * MIN);
     expect(seatingCoveredByWaiter(seated, left, "t1", [iv, { ...iv }], T0 + 100 * MIN)).toBe(false);
+  });
+
+  it("an interval reaching past both ends of the window counts only the window", () => {
+    const intervals: AssignmentInterval[] = [
+      { tableId: "t1", startAt: at(-50), endAt: at(150) },
+      { tableId: "t1", startAt: at(20), endAt: at(200) },
+    ];
+    expect(assignmentOverlapMs(at(0), at(100), intervals, "t1", T0 + 300 * MIN)).toBe(100 * MIN);
   });
 
   it("overlapping intervals merge and disjoint ones add", () => {
@@ -710,10 +825,31 @@ describe("Food-up text is cut on code points and cleaned", () => {
     expect(sanitizeMealNote("Nut\u202Eallergy\u200B seat\u2066 3\u2069")).toBe("Nutallergy seat 3");
   });
 
+  it("turns C1 controls into spaces", () => {
+    expect(sanitizeMealNote("Nut\u0085allergy\u009B3")).toBe("Nut allergy 3");
+  });
+
+  it("drops every format character and default ignorable, tag characters included", () => {
+    expect(sanitizeMealNote("a\u{E0041}\u{E0042}b\uFFF9c\u0600d\u034Fe\u3164f\u00ADg\uFE00h")).toBe("abcdefgh");
+  });
+
+  it("keeps ZWJ and the emoji presentation selector", () => {
+    const family = "\u{1F468}\u200D\u{1F469}\u200D\u{1F467} \u2764\uFE0F";
+    expect(sanitizeMealNote(family)).toBe(family);
+  });
+
+  it("replaces a lone surrogate with U+FFFD", () => {
+    expect(sanitizeMealNote("a\uD800b\uDC00c")).toBe("a\uFFFDb\uFFFDc");
+  });
+
   it("cleans and caps the labels in the title, headline and insights", () => {
     const b = buildMealBrief(base({ tableLabel: "12\u202E\n", groupLabel: `${"G".repeat(60)}\u200B` }));
     expect(b.title).toBe(`Food up · Table ${"G".repeat(MEAL_LABEL_MAX - 1)}…`);
+    // The title is never cut: the longest label keeps it inside the budget.
     expect(b.title.length).toBeLessThanOrEqual(MEAL_TITLE_MAX);
+    const wide = buildMealBrief(base({ tableLabel: "😀".repeat(40) }));
+    expect(wellFormed(wide.title)).toBe(true);
+    expect(wide.title.length).toBeLessThanOrEqual(MEAL_TITLE_MAX);
     expect(b.headline).not.toMatch(/[\u200B\u202E\n]/);
     expect(buildMealBrief(base({ tableLabel: "12\u202E\n" })).title).toBe("Food up · Table 12");
   });

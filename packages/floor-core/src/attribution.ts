@@ -64,7 +64,8 @@ export function assignmentOverlapMs(
     }
   }
   if (runHi > runLo) overlap += runHi - runLo;
-  return Math.min(overlap, s1 - s0);
+  // Disjoint runs inside [s0, s1]: the sum cannot exceed the window.
+  return overlap;
 }
 
 /**
