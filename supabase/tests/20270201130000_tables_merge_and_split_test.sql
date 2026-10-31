@@ -30,13 +30,21 @@
 --   T7  same-house: a member, caretaker or seating key naming another house's
 --       merge, table or seating is refused, history rows included.
 --   T8  deleting an account keeps the merge with the person nulled and drops
---       them from the co-caretakers.
+--       them from the co-caretakers; removing a person from the house (their
+--       access row deleted, their users row's house cleared, as
+--       MembersService.removeMember writes) leaves their caretaker row on an
+--       active merge, which the migration's OWED TO THE PLAN item 4 names.
 --   T9  deleting a seating takes its memberships with it, deleting a merge
 --       takes its members, and a house with merges and no visits can still be
 --       deleted.
---   T10 the stored comments state only what this migration makes true: the
---       caretaker's user_id says no database rule checks house membership, and
---       no comment names the gateway, whose merge code is not yet written.
+--   T10 every stored comment this migration writes equals its reviewed text,
+--       and nothing else of its own (its tables, columns, indexes,
+--       constraints, triggers, policies, its function, the two floor_seatings
+--       keys) carries a comment. A sentence added, dropped or reworded fails,
+--       so no claim about code (who checks membership, who splits) enters a
+--       stored comment without this file changing beside it. Whether each
+--       pinned sentence is true is the review's reading, not a check; T1-T9
+--       test the rules the sentences name.
 --
 -- Self-asserting: every block raises on a failure (assert -> P0004, or the
 -- error itself), so `psql -v ON_ERROR_STOP=1 -f` stops at the first one. Run
@@ -54,6 +62,7 @@ insert into fm_fx (k, v) values
   ('a1',       'f5000000-0000-4000-8000-0000000000a1'),
   ('a2',       'f5000000-0000-4000-8000-0000000000a2'),
   ('gone',     'f5000000-0000-4000-8000-0000000000a9'),
+  ('leaver',   'f5000000-0000-4000-8000-0000000000a8'),
   ('b1',       'f5000000-0000-4000-8000-0000000000b1'),
   ('c1',       'f5000000-0000-4000-8000-0000000000c1'),
   ('auth_only','f5000000-0000-4000-8000-0000000000ff'),
@@ -99,6 +108,7 @@ insert into public.users (user_id, email, name, restaurant_id, role) values
   (pg_temp.fm('a1'),   'floor-pr4-a1@x.test',   'Floor A1',   pg_temp.fm('house_a'), 'staff'),
   (pg_temp.fm('a2'),   'floor-pr4-a2@x.test',   'Floor A2',   pg_temp.fm('house_a'), 'staff'),
   (pg_temp.fm('gone'), 'floor-pr4-gone@x.test', 'Floor Gone', pg_temp.fm('house_a'), 'staff'),
+  (pg_temp.fm('leaver'), 'floor-pr4-leaver@x.test', 'Floor Leaver', pg_temp.fm('house_a'), 'staff'),
   (pg_temp.fm('b1'),   'floor-pr4-b1@x.test',   'Floor B1',   pg_temp.fm('house_b'), 'staff'),
   (pg_temp.fm('c1'),   'floor-pr4-c1@x.test',   'Floor C1',   pg_temp.fm('house_c'), 'manager');
 
@@ -586,6 +596,23 @@ begin
     'T8 FAIL the deleted person stayed a co-caretaker';
   assert (select added_by is null from public.floor_table_merge_caretakers where merge_id = m and user_id = pg_temp.fm('a2')),
     'T8 FAIL a caretaker the deleted person added was not kept with added_by nulled';
+
+  -- Removing a person from the house is not deleting the account: their
+  -- caretaker row on an active merge stays (OWED TO THE PLAN, item 4). The
+  -- two writes are the database half of MembersService.removeMember.
+  insert into public.user_restaurant_access (user_id, restaurant_id, role)
+  values (pg_temp.fm('leaver'), h, 'staff');
+  insert into public.floor_table_merges (restaurant_id, created_by) values (h, pg_temp.fm('a1'))
+  returning id into m;
+  insert into public.floor_table_merge_caretakers (merge_id, restaurant_id, user_id, added_by)
+  values (m, h, pg_temp.fm('leaver'), pg_temp.fm('a1'));
+  r := pg_temp.fm_try(format('update public.users set restaurant_id = null where user_id = %L', pg_temp.fm('leaver')));
+  assert r = 'ok', format('T8 FAIL clearing the leaver''s house failed: %s', r);
+  r := pg_temp.fm_try(format('delete from public.user_restaurant_access where user_id = %L and restaurant_id = %L', pg_temp.fm('leaver'), h));
+  assert r = 'ok', format('T8 FAIL deleting the leaver''s access row failed: %s', r);
+  assert exists (select 1 from public.floor_table_merge_caretakers c join public.floor_table_merges g on g.id = c.merge_id
+                  where c.user_id = pg_temp.fm('leaver') and g.active),
+    'T8 FAIL a rule now ends a leaver''s caretaker row; the migration''s OWED item 4 and the user_id comment say none does';
 end $$;
 
 -- T9 a seating's deletion takes its memberships, active and history, with it;
@@ -648,51 +675,79 @@ begin
     'T9 FAIL a deleted house left merge rows behind';
 end $$;
 
--- T10 the stored comments state only what this migration makes true. A
--- stored comment changes only through a migration, so it names no code that
--- is not yet written (PR3's review, 21895691f): who may merge, the
--- caretaker's house membership and leaving a joined-empty seating are the
--- writing code's (plan PR8), and none of it exists yet.
+-- T10 every stored comment this migration writes is pinned to its reviewed
+-- text. A stored comment changes only through a migration, so it states only
+-- what this migration makes true and names no code that is not yet written
+-- (PR3's review, round 3). An allow-list of phrases or a deny-list of words
+-- cannot hold that ("the floor service checks it" passes both); a whole-text
+-- pin can: any added, dropped or reworded sentence fails here. The sweep
+-- reads every comment on what this migration creates, so a new comment on a
+-- column, index, constraint, trigger or policy fails too.
+create temp table fm_comment_want (obj text primary key, want text not null);
+insert into fm_comment_want (obj, want) values
+  ('floor_seatings.is_open',
+   $w$state <> 'left', generated. An active floor_table_merge_members row points at (id, table_id, restaurant_id, true) through floor_table_merge_members_seating_stays_open, so an active merge's seating cannot leave until the merge is split.$w$),
+  ('floor_table_merges',
+   $w$Tables merged into one party (ADR 0345's reuse map: the checker's table_merges become a floor table). Active while split_at is null; a split is final and clears merge_orientation (horizontal | vertical | diagonal, checker 0014). Members in floor_table_merge_members, co-caretakers in floor_table_merge_caretakers; the primary caretaker is each member seating's waiter_id and the tables' assignments (checker 0016). No database rule checks who may merge or split, so the code that writes these rows must. RLS on, one policy (floor_table_merges_service_role, TO service_role): service_role only.$w$),
+  ('floor_table_merges_split_is_final()',
+   $w$Refuses changing or clearing floor_table_merges.split_at once set (restrict_violation): a split is final, and re-merging is a new merge. Clears merge_orientation as a merge is split. ADR 0345; checker 0006 and 0014.$w$),
+  ('floor_table_merge_members',
+   $w$A table in a merge, with its own seating (checker 0003: each table keeps its seating, so PR3's one open seating per table holds through a merge). active equals the merge's, cascaded on split (checker 0006's trigger, as a foreign key); a table is in one active merge at most (checker 0004). An active member's seating is open: it may be marked Paid, and it cannot leave until its merge is split. joined_empty marks a seating made at merge time; no database rule leaves it on split, so the code that splits must. RLS on, one policy (floor_table_merge_members_service_role, TO service_role, USING (true)): service_role only, and no policy reads the members table, so 0015's policy recursion has nothing to recurse in.$w$),
+  ('floor_table_merge_caretakers',
+   $w$Co-caretakers of a merged party, besides the primary on the member seatings and assignments (checker 0016's meta.additional_waiter_ids, a row per person so an account deletion removes the person, ADR 0242:18). RLS on, one policy (floor_table_merge_caretakers_service_role, TO service_role): service_role only.$w$),
+  ('floor_table_merge_caretakers.user_id',
+   $w$A co-caretaker of the merge. The foreign key proves only that the person exists, not that they belong to this house; no database rule checks membership, so the code that writes this column must. The row is deleted with the person's account (ADR 0242:18); no database rule deletes it when the person is removed from the house.$w$);
+
 do $$
 declare
   n text;
   c text;
+  w text;
+  seen int := 0;
 begin
-  select col_description(a.attrelid, a.attnum) into c from pg_attribute a
-   where a.attrelid = 'public.floor_table_merge_caretakers'::regclass and a.attname = 'user_id';
-  assert c like '%The foreign key proves only that the person exists, not that they belong to this house; no database rule checks membership, so the code that writes this column must.%'
-     and c not like '%is checked by%',
-    format('T10 FAIL floor_table_merge_caretakers.user_id misstates who checks house membership: %s', c);
-
-  c := obj_description('public.floor_table_merges'::regclass, 'pg_class');
-  assert c like '%No database rule checks who may merge or split, so the code that writes these rows must.%',
-    format('T10 FAIL floor_table_merges misstates who checks a merge: %s', c);
-
-  c := obj_description('public.floor_table_merge_members'::regclass, 'pg_class');
-  assert c like '%it cannot leave until its merge is split.%'
-     and c like '%no database rule leaves it on split, so the code that splits must.%',
-    format('T10 FAIL floor_table_merge_members misstates what leaves a seating: %s', c);
-
-  -- Every stored comment this migration writes: its three tables, their
-  -- columns, its function and floor_seatings.is_open.
-  for n, c in
-    select cl.relname, obj_description(cl.oid, 'pg_class')
-      from pg_class cl
-     where cl.oid in ('public.floor_table_merges'::regclass, 'public.floor_table_merge_members'::regclass,
-                      'public.floor_table_merge_caretakers'::regclass)
-    union all
-    select a.attrelid::regclass::text || '.' || a.attname, col_description(a.attrelid, a.attnum)
-      from pg_attribute a
-     where (a.attrelid in ('public.floor_table_merges'::regclass, 'public.floor_table_merge_members'::regclass,
-                           'public.floor_table_merge_caretakers'::regclass) and a.attnum > 0)
-        or (a.attrelid = 'public.floor_seatings'::regclass and a.attname = 'is_open')
-    union all
-    select 'floor_table_merges_split_is_final()',
-           obj_description('public.floor_table_merges_split_is_final()'::regprocedure, 'pg_proc')
+  for n, c, w in
+    with mine as (
+      select case
+               when d.classoid = 'pg_class'::regclass and d.objsubid > 0 then cl.relname || '.' || a.attname
+               when d.classoid = 'pg_class'::regclass then cl.relname
+               when d.classoid = 'pg_proc'::regclass then p.proname || '()'
+               when d.classoid = 'pg_constraint'::regclass then 'constraint ' || co.conname
+               when d.classoid = 'pg_trigger'::regclass then 'trigger ' || tg.tgname
+               when d.classoid = 'pg_policy'::regclass then 'policy ' || po.polname
+             end as obj,
+             d.description
+        from pg_description d
+        left join pg_class cl on d.classoid = 'pg_class'::regclass and cl.oid = d.objoid
+        left join pg_attribute a on a.attrelid = cl.oid and a.attnum = d.objsubid and d.objsubid > 0
+        left join pg_proc p on d.classoid = 'pg_proc'::regclass and p.oid = d.objoid
+        left join pg_constraint co on d.classoid = 'pg_constraint'::regclass and co.oid = d.objoid
+        left join pg_trigger tg on d.classoid = 'pg_trigger'::regclass and tg.oid = d.objoid
+        left join pg_policy po on d.classoid = 'pg_policy'::regclass and po.oid = d.objoid
+       where cl.oid in ('public.floor_table_merges'::regclass, 'public.floor_table_merge_members'::regclass,
+                        'public.floor_table_merge_caretakers'::regclass)
+          or cl.oid in (select i.indexrelid from pg_index i
+                         where i.indrelid in ('public.floor_table_merges'::regclass, 'public.floor_table_merge_members'::regclass,
+                                              'public.floor_table_merge_caretakers'::regclass))
+          or (cl.oid = 'public.floor_seatings'::regclass and a.attname = 'is_open')
+          or cl.relname in ('floor_seatings_id_table_restaurant_key', 'floor_seatings_id_table_restaurant_open_key')
+          or p.oid = 'public.floor_table_merges_split_is_final()'::regprocedure
+          or co.conrelid in ('public.floor_table_merges'::regclass, 'public.floor_table_merge_members'::regclass,
+                             'public.floor_table_merge_caretakers'::regclass)
+          or co.conname in ('floor_seatings_id_table_restaurant_key', 'floor_seatings_id_table_restaurant_open_key')
+          or tg.tgrelid in ('public.floor_table_merges'::regclass, 'public.floor_table_merge_members'::regclass,
+                            'public.floor_table_merge_caretakers'::regclass)
+          or po.polrelid in ('public.floor_table_merges'::regclass, 'public.floor_table_merge_members'::regclass,
+                             'public.floor_table_merge_caretakers'::regclass)
+    )
+    select coalesce(m.obj, x.obj), m.description, x.want
+      from mine m full join fm_comment_want x on x.obj = m.obj
   loop
-    assert c is null or c !~* 'gateway',
-      format('T10 FAIL the stored comment on %s names the gateway, whose code is not yet written: %s', n, c);
+    assert c is not distinct from w,
+      format('T10 FAIL the stored comment on %s is not its reviewed text: %s', n, coalesce(c, '(none)'));
+    seen := seen + 1;
   end loop;
+  assert seen = (select count(*) from fm_comment_want),
+    format('T10 FAIL the sweep saw %s comments, not the %s pinned', seen, (select count(*) from fm_comment_want));
 end $$;
 
 rollback;

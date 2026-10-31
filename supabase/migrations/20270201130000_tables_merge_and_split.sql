@@ -39,12 +39,12 @@
 --     ones 0015 had to patch). Each table here carries the house's one policy
 --     instead: <table>_service_role, FOR ALL TO service_role USING (true) WITH
 --     CHECK (true), as 20260925160500_a_preference_is_kept_once_per_person_per_
---     house.sql:125-131 and PR3 do (plan floor-checker.md:162). It reads no
---     other relation, so nothing can recurse (the 0015 bug, "infinite recursion
---     detected in policy for relation table_merge_members", came from member
---     policies that read the members table), and only service_role ever
---     evaluates it: any other role subject to RLS matches no policy and reads
---     and writes nothing.
+--     house.sql:125-131 and PR3 do (the plan's §2 rule for every new table).
+--     It reads no other relation, so nothing can recurse (the 0015 bug,
+--     "infinite recursion detected in policy for relation
+--     table_merge_members", came from member policies that read the members
+--     table), and only service_role ever evaluates it: any other role subject
+--     to RLS matches no policy and reads and writes nothing.
 --   * The supabase_realtime publication (checker 0003): the gateway socket
 --     replaces it (plan PR8).
 --   * The split trigger as a trigger (checker 0006:13-31). It becomes a
@@ -55,9 +55,9 @@
 --     key's own row locks, and the invariant "a member is active exactly when
 --     its merge is not split" holds by construction.
 --
--- Rules every table here follows (PR3's, the "Rules every table here follows"
--- list of 20270201120000_a_floor_has_sections_seatings_visits_and_assignments;
--- cited by heading, since that file's line numbers moved under review):
+-- Rules every table here follows (PR3's "Rules every table here follows" list
+-- in a_floor_has_sections_seatings_visits_and_assignments, cited by slug and
+-- heading because that file's version and line numbers both move):
 --   * restaurant_id NOT NULL; every cross-table key carries it, so a row in one
 --     house naming another house's merge, table or seating is refused.
 --   * Actor FKs go to public.users(user_id), never auth.users, ON DELETE SET
@@ -69,12 +69,43 @@
 --   * A person FK proves the person exists, not that they belong to the house,
 --     and no rule in this file checks membership. The one subject column here,
 --     floor_table_merge_caretakers.user_id, needs a house-membership check,
---     with a test, in the code that writes it: the plan's PR8 merge acts. No
---     such code exists yet. The audit-actor columns (created_by, split_by,
---     added_by) name whoever tapped, and need no such check.
+--     with a test, in the code that writes it. No such code exists yet. Its
+--     owner is the plan's PR8 (the merge acts). As of 2026-10-31 the plan's
+--     PR8 does not say so; see OWED TO THE PLAN below. The audit-actor
+--     columns (created_by, split_by, added_by) name whoever tapped, and need
+--     no such check.
 --   * A stored COMMENT changes only through a migration, so each one here
 --     states only what this migration makes true, and names no code that is
---     not yet written (PR3's review, 21895691f).
+--     not yet written (PR3's review, round 3). T10 of this file's test pins
+--     every stored comment here to its reviewed text.
+--
+-- OWED TO THE PLAN, NOT DONE HERE. The docs lane owns
+-- .planning/08-softwares/floor-checker.md, which is not in this branch. Its
+-- PR8 already gives the merge acts @Roles("owner","manager","staff") and a
+-- server-side check that the caller holds or covers the table. As of
+-- 2026-10-31 each item below is a duty this migration leaves to the code
+-- that writes these rows, and it is written nowhere else in the repo. That
+-- each belongs to PR8, which owns the merge acts and Leave, is the
+-- executor's call under the founder's 2026-10-31T16:57:09Z delegation.
+--   1. The caretaker membership check. A merge act writes
+--      floor_table_merge_caretakers.user_id only for a member of the house,
+--      with a test that a person from another house is refused (section 4).
+--      Owed: that line, and that test, in the plan's PR8.
+--   2. Split, then leave. Leave on a merged table splits the merge first,
+--      then leaves each member seating: seating_stays_open (section 3)
+--      refuses a seating that leaves while its merge is active. The checker's
+--      leave closes every member seating and auto-splits
+--      (app/actions.ts:298-320). Owed: a line in the plan's PR8.
+--   3. A split leaves the joined_empty seatings, so those tables return to
+--      empty, and keeps the others seated (checker
+--      app/merge-actions.ts:475-528). No database rule does it (section 3).
+--      Owed: a line in the plan's PR8.
+--   4. Removing a person from a house (MembersService.removeMember, which
+--      hands a rostered person to TeamService.removeFromHouse) leaves their
+--      floor_table_merge_caretakers rows on that house's active merges: no
+--      rule here ends them, and the user_id cascade fires only when the
+--      account is deleted (section 4; T8 of the test). The removal path
+--      ends them. Owed: a line in the plan's PR8.
 
 -- ---------------------------------------------------------------------------
 -- 1. floor_seatings: keys a merge member points at.
@@ -94,7 +125,7 @@ ALTER TABLE public.floor_seatings
   UNIQUE (id, table_id, restaurant_id, is_open);
 
 COMMENT ON COLUMN public.floor_seatings.is_open IS
-  'state <> ''left'', generated. A floor_table_merge_members row that is active points at (id, table_id, restaurant_id, true), so an active merge''s seating cannot leave until the merge is split (20270201130000_tables_merge_and_split).';
+  'state <> ''left'', generated. An active floor_table_merge_members row points at (id, table_id, restaurant_id, true) through floor_table_merge_members_seating_stays_open, so an active merge''s seating cannot leave until the merge is split.';
 
 -- ---------------------------------------------------------------------------
 -- 2. floor_table_merges
@@ -175,7 +206,7 @@ REVOKE ALL ON public.floor_table_merges FROM public, anon, authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.floor_table_merges TO service_role;
 
 COMMENT ON TABLE public.floor_table_merges IS
-  'Tables merged into one party (ADR 0345: the checker''s table_merges become a floor table, 0345:175; plan PR4). Active while split_at is null; a split is final and clears merge_orientation (horizontal | vertical | diagonal, checker 0014). Members in floor_table_merge_members, co-caretakers in floor_table_merge_caretakers; the primary caretaker is each member seating''s waiter_id and the tables'' assignments (checker 0016). No database rule checks who may merge or split, so the code that writes these rows must. RLS on, one policy (floor_table_merges_service_role, TO service_role): service_role only.';
+  'Tables merged into one party (ADR 0345''s reuse map: the checker''s table_merges become a floor table). Active while split_at is null; a split is final and clears merge_orientation (horizontal | vertical | diagonal, checker 0014). Members in floor_table_merge_members, co-caretakers in floor_table_merge_caretakers; the primary caretaker is each member seating''s waiter_id and the tables'' assignments (checker 0016). No database rule checks who may merge or split, so the code that writes these rows must. RLS on, one policy (floor_table_merges_service_role, TO service_role): service_role only.';
 
 -- ---------------------------------------------------------------------------
 -- 3. floor_table_merge_members
@@ -189,7 +220,7 @@ CREATE TABLE public.floor_table_merge_members (
   -- seated party's clock (checker 0003:26-29, D-04). On a split the code that
   -- splits must leave these seatings, so the table returns to empty; the
   -- others stay seated (checker app/merge-actions.ts:475-528). No such code
-  -- exists yet (plan PR8).
+  -- exists yet (OWED TO THE PLAN, item 3, in the header).
   joined_empty  boolean     NOT NULL DEFAULT false,
   -- In the merge now. Not set by hand: it must equal the merge's active, so a
   -- split flips it through the foreign key below (checker 0004, 0006).
@@ -215,9 +246,8 @@ CREATE TABLE public.floor_table_merge_members (
     REFERENCES public.floor_seatings (id, table_id, restaurant_id) ON DELETE CASCADE,
   -- An active member's seating is open: one cannot join a merge after it left,
   -- and cannot leave while the merge stands. The code that leaves must split
-  -- first, then leave (the checker's leave closes every member seating and
-  -- auto-splits, app/actions.ts:298-320). Paid is open, so a merged party can
-  -- be marked Paid.
+  -- first, then leave (OWED TO THE PLAN, item 2, in the header). Paid is
+  -- open, so a merged party can be marked Paid.
   -- CASCADE on delete as the key above: both name the seating, and the order
   -- the two fire in is not one to depend on.
   CONSTRAINT floor_table_merge_members_seating_stays_open
@@ -253,6 +283,10 @@ COMMENT ON TABLE public.floor_table_merge_members IS
 -- array (0016:5-9). Ids in jsonb escape the actor rule above: deleting an
 -- account would leave its id behind (ADR 0242:18). A row per person, deleted
 -- with the account, keeps the rule.
+--
+-- Owed, not done here: no rule in this file checks that user_id belongs to
+-- the house (OWED TO THE PLAN, item 1, in the header), and removing the
+-- person from the house leaves the row on an active merge (item 4).
 CREATE TABLE public.floor_table_merge_caretakers (
   merge_id      uuid        NOT NULL,
   restaurant_id uuid        NOT NULL,
@@ -282,7 +316,7 @@ COMMENT ON TABLE public.floor_table_merge_caretakers IS
   'Co-caretakers of a merged party, besides the primary on the member seatings and assignments (checker 0016''s meta.additional_waiter_ids, a row per person so an account deletion removes the person, ADR 0242:18). RLS on, one policy (floor_table_merge_caretakers_service_role, TO service_role): service_role only.';
 
 COMMENT ON COLUMN public.floor_table_merge_caretakers.user_id IS
-  'A co-caretaker of the merge. The foreign key proves only that the person exists, not that they belong to this house; no database rule checks membership, so the code that writes this column must. The row is deleted with the person''s account (ADR 0242:18).';
+  'A co-caretaker of the merge. The foreign key proves only that the person exists, not that they belong to this house; no database rule checks membership, so the code that writes this column must. The row is deleted with the person''s account (ADR 0242:18); no database rule deletes it when the person is removed from the house.';
 
 -- ---------------------------------------------------------------------------
 -- 5. Self-check: the end state this migration promises.
