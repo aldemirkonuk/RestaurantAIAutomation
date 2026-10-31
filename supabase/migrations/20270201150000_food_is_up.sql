@@ -53,11 +53,24 @@
 --   * A seating reference is (seating_id, restaurant_id) -> floor_seatings
 --     (id, restaurant_id): a run in one house naming another house's seating
 --     is refused. NO ACTION: a seating with runs cannot be deleted on its own;
---     the house's cascade, which removes both, can.
+--     the house's cascade, which removes both, can, for a house with no
+--     floor_visits row (floor_visits RESTRICTs its house, so a house with a
+--     visit cannot be hard-deleted at all: PR3's header, WHAT STILL DELETES A
+--     HOUSE).
 --   * Actor FKs go to public.users(user_id), never auth.users, ON DELETE SET
 --     NULL (ADR 0242:18).
 --   * RLS on, a service_role-only policy, REVOKE ALL from public, anon and
 --     authenticated; service_role holds SELECT, INSERT and UPDATE only.
+--
+-- Owed by the plan's PR15, beside the teardown item in PR3's header (WHAT
+-- STILL DELETES A HOUSE), not done here: a run refuses a direct DELETE
+-- (section 2; T8), and a seating with a run refuses one too (the NO ACTION
+-- key above; T3). So for a sim house with runs, listing meal_runs or
+-- floor_seatings in scripts/synth/teardown.py DELETE_ORDER ahead of
+-- restaurant_tables does not clear them. Of the deletes teardown.py issues,
+-- only the house's own (its restaurants row) removes them (T11), and today's
+-- DELETE_ORDER runs that one after restaurant_tables. As of 2026-10-31 no
+-- code writes a run.
 
 -- ---------------------------------------------------------------------------
 -- 1. meal_runs
