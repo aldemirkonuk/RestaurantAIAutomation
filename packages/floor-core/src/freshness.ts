@@ -45,6 +45,17 @@ export function freshnessOf(
   lateAfter: number,
 ): FreshnessStatus {
   if (sinceMin === null) return "idle";
+  // The executor's call under the founder's 2026-10-31T16:57:09Z delegation:
+  // a minute count or a warn/late minute that is not a finite number reads
+  // late, as an unreadable time does in `seatingFreshness`. The checker's
+  // comparisons (`lib/freshness.ts:16-17`) read NaN as "fresh".
+  if (
+    !Number.isFinite(sinceMin) ||
+    !Number.isFinite(warnAfter) ||
+    !Number.isFinite(lateAfter)
+  ) {
+    return "late";
+  }
   if (sinceMin >= lateAfter) return "late";
   // ADR 0346 D4 (d)'s strict `>` leaves "Due soon" empty when
   // lateAfter = warnAfter + 1 (warn 9, late 10: minute 9 is on time, minute 10

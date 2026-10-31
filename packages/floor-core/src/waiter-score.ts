@@ -12,7 +12,18 @@
  *   prints no "#1", medal or "bottom".
  * `onTimePct` and `overdueGapCount` are lifted from the checker's report
  * (`lib/reports.ts:181-186`, `:353`) so the boundary lives in one place.
+ *
+ * The executor's call under the founder's 2026-10-31T16:57:09Z delegation:
+ * a gap or a warn/late minute that is not a finite number reads late, as an
+ * unreadable time does on the board (`seatingFreshness`). The checker's
+ * `!(t > T)` tests (`waiter-score.ts:55`, `:68`) read NaN as on time, so
+ * `visitScore` gave 100 and `latenessSeverity` 0 for a NaN warn minute.
  */
+
+/** A gap or a house minute that is not a finite number. */
+function unreadable(minutes: number): boolean {
+  return !Number.isFinite(minutes);
+}
 
 /** λ: severity doubles every T minutes past threshold. */
 export function latenessLambda(warnAfterMin: number): number {
@@ -60,12 +71,14 @@ export function scoreBandLabel(band: ScoreBand): string {
  * Lateness severity (impact / penalty). Flat at 0 until T, then exponential.
  * severity(t) = 0                         if t ≤ T
  * severity(t) = min(cap, exp(λ(t−T)) − 1) if t > T
+ * severity    = cap                       if t or the warn minute is not finite
  */
 export function latenessSeverity(
   gapMin: number,
   warnAfterMin: number,
   cap: number = SEVERITY_CAP,
 ): number {
+  if (unreadable(gapMin) || unreadable(warnAfterMin)) return cap;
   const T = Math.max(1, warnAfterMin);
   if (!(gapMin > T)) return 0;
   const λ = latenessLambda(T);
@@ -77,8 +90,10 @@ export function latenessSeverity(
  * Per-visit score 0–100 (higher = better).
  * visitScore(t) = 100                     if t ≤ T
  * visitScore(t) = 100 · exp(−μ(t−T))      if t > T
+ * visitScore    = 0                       if t or the warn minute is not finite
  */
 export function visitScore(gapMin: number, warnAfterMin: number): number {
+  if (unreadable(gapMin) || unreadable(warnAfterMin)) return 0;
   const T = Math.max(1, warnAfterMin);
   if (!(gapMin > T)) return 100;
   const μ = visitScoreMu(T);
@@ -108,18 +123,24 @@ export function waiterPerformanceScore(
  *
  * ADR 0346 D4 (d): on time is t ≤ T, the score's full-marks rule. The
  * checker's report counted t < warn (`lib/reports.ts:182`), so a gap of
- * exactly T scored 100 and was not on time.
+ * exactly T scored 100 and was not on time. A gap or warn minute that is not
+ * finite is not on time (see the header).
  */
 export function onTimePct(gapMinutes: number[], warnAfterMin: number): number | null {
   if (gapMinutes.length === 0) return null;
+  if (unreadable(warnAfterMin)) return 0;
   const T = Math.max(1, warnAfterMin);
-  const onTime = gapMinutes.filter((t) => t <= T).length;
+  const onTime = gapMinutes.filter((t) => !unreadable(t) && t <= T).length;
   return Math.round((onTime / gapMinutes.length) * 100);
 }
 
-/** Gaps at or over the house's late minutes (unchanged, `lib/reports.ts:181`). */
+/**
+ * Gaps at or over the house's late minutes (`lib/reports.ts:181`). A gap or
+ * late minute that is not finite counts as overdue (see the header).
+ */
 export function overdueGapCount(gapMinutes: number[], lateAfterMin: number): number {
-  return gapMinutes.filter((t) => t >= lateAfterMin).length;
+  if (unreadable(lateAfterMin)) return gapMinutes.length;
+  return gapMinutes.filter((t) => unreadable(t) || t >= lateAfterMin).length;
 }
 
 export type ScoreOrder = "best_first" | "worst_first";
