@@ -6,8 +6,14 @@
  * - Coverage (covered tonight): assignment intervals ∩ seating life
  * - seatings.waiter_id is live caretaker only — not historical credit
  *
- * Ported unchanged from the Floor Checker's `lib/attribution.ts` (frozen at
- * `5958689`), except that `nowMs` is required: no clock is read here.
+ * Ported from the Floor Checker's `lib/attribution.ts` (frozen at
+ * `5958689`), except that `nowMs` is required (no clock is read here) and
+ * overlapping intervals are merged before they are summed. The checker could
+ * sum them because one index allowed one active assignment per table; PR3's
+ * trigger refuses overlapping primaries and overlapping covers of one
+ * primary, which leaves a waiter covering their own assignment able to hold
+ * two overlapping intervals; summing those would count the same minutes
+ * twice and could cross the 50% line.
  */
 
 export type AssignmentInterval = {
@@ -17,7 +23,11 @@ export type AssignmentInterval = {
   endAt: string | null;
 };
 
-/** Milliseconds of overlap between a seating window and assignment intervals. */
+/**
+ * Milliseconds of the seating window covered by one waiter's assignment
+ * intervals on `tableId`. Intervals are clipped to the window and merged, so
+ * time covered twice counts once and the total never exceeds the window.
+ */
 export function assignmentOverlapMs(
   seatedAt: string,
   leftAt: string | null | undefined,
@@ -29,7 +39,7 @@ export function assignmentOverlapMs(
   const s1 = leftAt ? new Date(leftAt).getTime() : nowMs;
   if (!Number.isFinite(s0) || !Number.isFinite(s1) || s1 <= s0) return 0;
 
-  let overlap = 0;
+  const clipped: [number, number][] = [];
   for (const iv of intervals) {
     if (iv.tableId !== tableId) continue;
     const a0 = new Date(iv.startAt).getTime();
@@ -37,8 +47,24 @@ export function assignmentOverlapMs(
     if (!Number.isFinite(a0) || !Number.isFinite(a1)) continue;
     const lo = Math.max(s0, a0);
     const hi = Math.min(s1, a1);
-    if (hi > lo) overlap += hi - lo;
+    if (hi > lo) clipped.push([lo, hi]);
   }
+  clipped.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+
+  let overlap = 0;
+  let runLo = 0;
+  let runHi = -Infinity;
+  for (const [lo, hi] of clipped) {
+    if (lo > runHi) {
+      if (runHi > runLo) overlap += runHi - runLo;
+      runLo = lo;
+      runHi = hi;
+    } else if (hi > runHi) {
+      runHi = hi;
+    }
+  }
+  if (runHi > runLo) overlap += runHi - runLo;
+  // Disjoint runs inside [s0, s1]: the sum cannot exceed the window.
   return overlap;
 }
 
