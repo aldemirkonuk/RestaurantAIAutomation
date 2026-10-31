@@ -288,9 +288,10 @@ export class RecommendationsService {
       /**
        * Whether the viewer sees sales (ADR 0290 §5). The concentration card
        * reads the till (ADR 0298 decision 9), so it is evaluated only when
-       * this is true; absent, it is false. The digest composes twice and
-       * passes true only for its owner and manager recipients
-       * (recommendation-digest.service.ts, readSalesHolderIds).
+       * this is true; absent, it is false. The digest passes no flag, so no
+       * recipient's letter carries an entry read from the till: it says
+       * less, never something false (ADR 0298, review trail, the split
+       * of 2026-10-31).
        */
       withSales?: boolean;
     } = {},

@@ -12,4 +12,25 @@ Entry (i) of this branch. Filed by `fix/cost-and-revenue-from-the-pos` (#617), f
 
 **Owed, for its own lane.** One rule across the seven routes: either `RolesGuard` with `@Roles("owner", "manager")`, as the exclusion writes carry (`analytics.controller.ts:1464-1465`), or the dashboard's shape, `withSales = policyFor(role).sees.includes("sales")` with the sales fields withheld and named absent. Which of the two is that lane's fork to record: the dashboard withholds, the writes refuse, and the two differ for the platform `admin` as well (`RolesGuard` refuses it, ADR 0164; `ROLE_POLICY` reads it the owner row). The claim row holds once every one of the seven carries `@Roles(` with `RolesGuard` (on the route or the class) among its own decorators, or `policyFor(`/`withSales` in its body. [CORRECTED 2026-10-09 after the delta audit at `23b9f8277` (PR comment 6084777258): the earlier wording let `@Roles` without `RolesGuard`, or a guard above the next route, read as held; the verify now refuses both, mutation-checked.]
 
-[ADDED 2026-10-09, second fixer round. Not a route, so not in this entry's count, but the same class of figure: the goal-reached and ceiling-held producers and the recommendation digest now hand a till figure only to the house's owners and managers, read from `user_restaurant_access` (`apps/api-gateway/src/notifications/producers/sales-holders.ts`), and a failed role read is never read as nobody. Before this round the producers refused a `days_of_inventory` goal on every tick and the digest's concentration card never fired. ADR 0298, Consequences, "Who hears a till figure".]
+[ADDED 2026-10-09, second fixer round. Not a route, so not in this entry's count, but the same class of figure: the goal-reached and ceiling-held producers and the recommendation digest now hand a till figure only to the house's owners and managers, read from `user_restaurant_access` (`apps/api-gateway/src/notifications/producers/sales-holders.ts`), and a failed role read is never read as nobody. Before this round the producers refused a `days_of_inventory` goal on every tick and the digest's concentration card never fired. ADR 0298, Consequences, "Who hears a till figure". [2026-10-31: the digest's half moved out of this PR when it was split (ADR 0298's review trail, the split of 2026-10-31). Here the digest passes no gate, so its concentration card stays off for every recipient, and the sentence above holds for the two producers only. It becomes true of the digest when the digest's own PR lands.]]
+
+## An MCP key outlives its minter's role, and now reads the till — OPEN — 2026-10-31
+
+Filed from the CI audit of PR #617 at `90b7dadff` (PR comment 6547565625, security note 2).
+
+**What is true.** The MCP financial reader passes the sales gate open (`apps/api-gateway/src/mcp-server/mcp-tool-readers.service.ts:235`). It does so because only an owner or a manager of the house can mint or revoke a key. But a key is checked by its hash, its house and `revoked_at` alone (`apps/api-gateway/src/mcp-server/mcp-credentials.service.ts:232`, `:265`). Nothing re-reads whether the person who minted it still holds owner or manager. A manager demoted to staff keeps every key they minted, and after this PR that key returns the till's sales-class figures, where before it returned money-class ones. ADR 0298 already records this (Consequences, the 2026-10-09 adversarial-pass bullet), and records that the revocation path was not traced end to end. The audit called it a small widening, acceptable for now because the key is already a high-privilege credential.
+
+**What closes it.** One of three things:
+- the reader opens the gate only while the key's `created_by` still holds owner or manager on the house (`houseMembersInRoles`, as `sales-holders.ts` reads it);
+- a demotion revokes the keys that person minted;
+- a recorded ruling that a key is the house's, not its minter's.
+
+## `loadSoldItemCost` reads its slices one after another — OPEN — 2026-10-31
+
+From the same audit (security note 5).
+
+**What is true.** `loadSoldItemCost` reads 150 ids a slice, two queries a slice (`apps/api-gateway/src/analytics/analytics.service.ts:119`, the loop at `:310`). The two queries in a slice run together. The slices run one after another. When the active-inventory read fails, every item that sold comes through here, so the route's latency grows with the number of distinct items the house sold in the window. Nothing measured that count for the largest house.
+
+**What closes it.** One of two things:
+- a measure of the distinct sold-item count against production, showing the serial reads stay within the route's budget; or
+- a bounded fan-out, a few slices at a time, with the same fail-closed rule: any failed slice makes the whole read `null`.

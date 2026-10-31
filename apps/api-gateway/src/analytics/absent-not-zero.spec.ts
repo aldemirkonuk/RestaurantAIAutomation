@@ -292,6 +292,23 @@ describe("financial never reports an empty result set as $0", () => {
     expect(out.cogsRatio).toBeNull();
   });
 
+  it("withholds sales when closed checks carried no line at all", async () => {
+    // PR #703's audit, correctness note 3: a feed that sends no line detail
+    // closes checks with an empty items array. The sum over no lines is 0,
+    // which would print $0 of sales for a house that sold.
+    const out: any = await analytics(
+      { restaurant_inventory: [STOCKED] },
+      till({ checks: 4 }),
+    ).getFinancialSummary(RESTAURANT, 0, HOLDER);
+    expect(out.revenue).toBeNull();
+    expect(out.revenue).not.toBe(0);
+    expect(out.basis.revenue).toContain(
+      "4 closed checks, but none carried a line",
+    );
+    expect(out.cogsRatio).toBeNull();
+    expect(out.grossMargin).toBeNull();
+  });
+
   it("withholds cost of goods when the till sold stock but moved none", async () => {
     // The verifier's case: five checks, one item sold for 500, no bottle out
     // (a mapped line flagged not-stock, or a sale the ledger refused). The

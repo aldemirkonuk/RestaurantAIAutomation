@@ -560,7 +560,7 @@ describe("getFinancialSummary tells the truth about an uncosted cellar", () => {
       HOLDER,
     );
     expect(out.inventoryValue).toBe(100); // 5 × 20
-    expect(out.costCoverage.complete).toBe(true);
+    expect(out.costCoverage?.complete).toBe(true);
     expect(out.basis.inventoryValue).toContain(
       "every row in scope has a recorded cost",
     );
@@ -615,6 +615,9 @@ describe("getFinancialSummary tells the truth about an uncosted cellar", () => {
     );
     expect(out.inventoryValue).toBeNull();
     expect(out.shelfValueAtMenuPrice).toBeNull();
+    // No coverage of zero rows, which /reports and the export print as "no
+    // on-hand item carries a recorded cost" (PR #617's audit, note 3).
+    expect(out.costCoverage).toBeNull();
   });
 });
 

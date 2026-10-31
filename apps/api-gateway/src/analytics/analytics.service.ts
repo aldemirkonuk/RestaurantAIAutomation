@@ -835,9 +835,14 @@ export class AnalyticsService {
     // name a stock item: before tax and surcharge, as /team reads it (AW17,
     // "Net sales (Recommended)"). Check-level discounts are not apportioned.
     // A line that names an item but cannot be read would make the total a
-    // floor, so it withholds it.
+    // floor, so it withholds it. Closed checks that carried no line at all
+    // may come from a feed that sends no line detail, so they are not read
+    // as $0 either (PR #703's audit, correctness note 3).
     const revenue =
-      pos == null || pos.checks === 0 || pos.unreadableLines > 0
+      pos == null ||
+      pos.checks === 0 ||
+      pos.lines === 0 ||
+      pos.unreadableLines > 0
         ? null
         : E.stats.sum(pos.items.map((s) => s.sales));
     const salesCoverage =
@@ -1052,9 +1057,11 @@ export class AnalyticsService {
         ? `${salesHead} — null: the POS sales read failed, and $0 would claim nothing sold`
         : pos.checks === 0
           ? `${salesHead} — null: no closed POS check in the window, which is either no till feed or no trading`
-          : pos.unreadableLines > 0
-            ? `${salesHead} — null: ${plural(pos.unreadableLines, "line names", "lines name")} a stock item but cannot be read, so a total would be a floor`
-            : `${salesHead} — ${plural(pos.checks, "check", "checks")}; ${plural(pos.unmappedLines, "line", "lines")} naming no stock item left out`;
+          : pos.lines === 0
+            ? `${salesHead} — null: ${plural(pos.checks, "closed check", "closed checks")}, but none carried a line, so the feed may carry no line detail and $0 would claim nothing sold`
+            : pos.unreadableLines > 0
+              ? `${salesHead} — null: ${plural(pos.unreadableLines, "line names", "lines name")} a stock item but cannot be read, so a total would be a floor`
+              : `${salesHead} — ${plural(pos.checks, "check", "checks")}; ${plural(pos.unmappedLines, "line", "lines")} naming no stock item left out`;
 
     return {
       basis: {
@@ -1083,7 +1090,10 @@ export class AnalyticsService {
       },
       /** True when the till was not read for this caller (ADR 0290 §5). */
       salesWithheld: !withSales,
-      costCoverage,
+      // A failed read is no cellar, not an empty one: a coverage of zero rows
+      // would print "no on-hand item carries a recorded cost" (PR #617's
+      // audit at 90b7dadff, correctness note 3). basis.inventoryValue says why.
+      costCoverage: inventoryFailed ? null : costCoverage,
       inventoryValue,
       cogs,
       cogsCoverage,

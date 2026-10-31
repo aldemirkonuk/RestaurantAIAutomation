@@ -237,12 +237,12 @@ const ledger = analysis<LedgerRegister>({
       {
         label: 'Cellar at cost',
         value: money(f.inventoryValue),
-        note: 'Not every on-hand row carries a recorded cost',
+        note: 'Not every on-hand row carries a recorded cost, or the cellar could not be read',
       },
       {
         label: 'Sales of stocked items, net (365d)',
         value: money(f.revenue),
-        note: tillNote('No POS sale could be read: no closed check, a line that cannot be read, or a read that failed'),
+        note: tillNote('No POS sale could be read: no closed check, closed checks that carried no line, a line that cannot be read, or a read that failed'),
       },
       {
         label: 'Cost of goods (365d)',

@@ -615,8 +615,8 @@ function writeLedger(payload: unknown): ExportDoc {
   };
   return doc({
     figures: [
-      f("Cellar at cost", figure(d.inventoryValue, "Not every on-hand row carries a recorded cost"), "money"),
-      f("Sales of stocked items, net (365d)", figure(d.revenue, "No POS sale could be read: no closed check, a line that cannot be read, or a read that failed"), "money"),
+      f("Cellar at cost", figure(d.inventoryValue, "Not every on-hand row carries a recorded cost, or the cellar could not be read"), "money"),
+      f("Sales of stocked items, net (365d)", figure(d.revenue, "No POS sale could be read: no closed check, closed checks that carried no line, a line that cannot be read, or a read that failed"), "money"),
       f("Cost of goods (365d)", figure(d.cogs, "Not every item that sold carries a recorded cost, the POS moved no stock, or the read failed"), "money"),
       f("Sell-price valuation", figure(d.shelfValueAtMenuPrice, "No inventory row came back"), "money"),
       f("Gross margin", figure(d.grossMargin, soldBasis), "ratio"),

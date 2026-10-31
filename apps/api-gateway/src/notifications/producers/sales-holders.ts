@@ -24,8 +24,7 @@ import type { ProducerAudience } from "./producer-ledger.service";
 /**
  * The user ids holding owner or manager on a live access row of this house
  * (`houseMembersInRoles`: active, inside its window, role checked twice). It
- * throws on a failed read (ADR 0067). The recommendation digest uses it too, to
- * compose the till-reading letter for these people only.
+ * throws on a failed read (ADR 0067).
  */
 export async function readSalesHolderIds(
   client: any,
