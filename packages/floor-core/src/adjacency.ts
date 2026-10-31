@@ -7,10 +7,14 @@
  * "After a scale is set") that waits for the owner's scale, which this package
  * does not hold.
  *
- * Change from the checker: a table may be unplaced (ADR 0347 D5: `x_pos` or
- * `y_pos` NULL, waiting in the tray). An unplaced table is next to nothing.
- * The checker's positions are never NULL (it defaults them to 50,50), so its
- * subtraction would read a NULL as 0 and seat a tray table in the corner.
+ * Changes from the checker:
+ * - A table may be unplaced (ADR 0347 D5: `x_pos` or `y_pos` NULL, waiting in
+ *   the tray). An unplaced table is next to nothing: the executor's choice on
+ *   top of D5, not ruled by it. The checker's positions are never NULL (it
+ *   defaults them to 50,50), so its subtraction would read a NULL as 0 and
+ *   seat a tray table in the corner.
+ * - Fuse pairs with equal gaps are ordered by their member ids, so the
+ *   pairing no longer follows the order the rows arrive in.
  */
 
 /** Max center gap along the shared axis (0..100 plan units). */
@@ -49,7 +53,8 @@ export function planGap(a: PlanPoint, b: PlanPoint): number | null {
 export function areAdjacent(a: AdjTable, b: AdjTable): boolean {
   if (a.id && b.id && a.id === b.id) return false;
   if (!a.sectionId || !b.sectionId || a.sectionId !== b.sectionId) return false;
-  // ADR 0347 D5: an unplaced table has no neighbours.
+  // An unplaced table has no neighbours (the executor's choice on top of
+  // ADR 0347 D5, not ruled by it).
   if (!isPlaced(a) || !isPlaced(b)) return false;
   const dx = Math.abs(a.posX - b.posX);
   const dy = Math.abs(a.posY - b.posY);
@@ -63,8 +68,10 @@ export function areAdjacent(a: AdjTable, b: AdjTable): boolean {
  * Infer united-table orientation from the relative positions of two members.
  * Both axes significant → diagonal; else the dominant axis.
  *
- * ADR 0347 D5: null when either member is unplaced, so the caller stores no
- * orientation and every drawing falls back to its own default.
+ * Null when either member is unplaced (ADR 0347 D5's NULL position), so the
+ * caller stores no orientation and every drawing falls back to its own
+ * default. Returning null rather than a guess is the executor's choice, not
+ * ruled by D5.
  */
 export function inferMergeOrientation(
   a: PlanPoint,
@@ -115,11 +122,19 @@ export function adjacencyFusePairs<
   const used = new Set<string>();
   const pairs: [T, T][] = [];
 
-  // Prefer tighter pairs first so greedy matching stays stable. Adjacent
-  // pairs are always placed, so the gap is never null here.
-  const ranked = adjacentPairs(singles).sort(
-    (a, b) => (planGap(a[0], a[1]) ?? 0) - (planGap(b[0], b[1]) ?? 0),
-  );
+  // Prefer tighter pairs first. Adjacent pairs are always placed, so the gap
+  // is never null here. Equal gaps are common on a grid-snapped plan, so they
+  // are ordered by the pair's sorted ids (code-unit order, no locale): the
+  // checker had no tie-break, so the fused pairs followed the row order,
+  // which a query without ORDER BY can change between refreshes.
+  const pairKey = ([a, b]: [T, T]) => [a.id, b.id].sort().join("\u0000");
+  const ranked = adjacentPairs(singles).sort((a, b) => {
+    const gap = (planGap(a[0], a[1]) ?? 0) - (planGap(b[0], b[1]) ?? 0);
+    if (gap !== 0) return gap;
+    const ka = pairKey(a);
+    const kb = pairKey(b);
+    return ka < kb ? -1 : ka > kb ? 1 : 0;
+  });
 
   for (const [a, b] of ranked) {
     if (used.has(a.id) || used.has(b.id)) continue;

@@ -5,6 +5,7 @@
  * Change from the checker: member positions may be unplaced (ADR 0347 D5).
  * `mergeNodeSize` measures the span over placed members only, so an unplaced
  * member neither stretches the node nor counts towards the two it needs.
+ * That is the executor's choice on top of D5, not ruled by it.
  */
 import { isPlaced, type MergeOrientation, type PlanPoint } from "./adjacency";
 

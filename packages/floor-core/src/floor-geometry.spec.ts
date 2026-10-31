@@ -4,9 +4,13 @@
  * §2 PR2).
  *
  * The checker has no tests for these modules, so "kept" cases pin the
- * checker's behaviour as read from `lib/*.ts` at `5958689`; each passes
- * against the checker's own files. Every "correction" case fails against
- * them, and names the decision that changed the behaviour.
+ * checker's behaviour as read from `lib/*.ts` at `5958689`. Each
+ * "correction" case names the ruling that changed the behaviour, or says
+ * "executor's choice" where the rule is the executor's and no ADR states
+ * it. The kept cases and the first 10 corrections, as 458c4deb9 wrote them,
+ * were run against the checker's own files. The cases added or changed
+ * after the PR2b review were proven by mutating this package, and were not
+ * re-run against the checker.
  */
 import {
   adjacencyFusePairs,
@@ -174,8 +178,8 @@ describe("kept: heat", () => {
   const mixOf = (token: string, pct: number, into = "var(--color-surface)") =>
     `color-mix(in srgb, var(--color-${token}) ${pct}%, ${into})`;
 
-  it("an empty table, or one with no minutes, stays flat", () => {
-    for (const style of [heatStyleFor("idle", 40, 10, 15), heatStyleFor("fresh", null, 10, 15)]) {
+  it("an empty table stays flat, whatever its minutes", () => {
+    for (const style of [heatStyleFor("idle", 40, 10, 15), heatStyleFor("idle", null, 10, 15)]) {
       expect(style).toEqual({
         fill: "var(--color-idle-soft)",
         edge: "var(--color-border)",
@@ -296,7 +300,11 @@ describe("kept: the collapsed floor", () => {
       sinceMin: 11,
       memberIds: ["3"],
     });
-    const quiet = collapseFloorEntities([one, two], [merge({ lastCheckInAt: null })], OPTS);
+    const quiet = collapseFloorEntities(
+      [one, two],
+      [merge({ lastCheckInAt: null, seatedAt: null })],
+      OPTS,
+    );
     expect(quiet[0]).toMatchObject({ sinceMin: null, status: "idle" });
     expect(collapseFloorEntities([one], [merge({ tableIds: ["9"] })], OPTS).map((e) => e.kind)).toEqual([
       "table",
@@ -352,7 +360,7 @@ describe("corrections", () => {
     expect(out[0]).toMatchObject({ kind: "fuse", seats: null });
   });
 
-  it("ADR 0347 D5: an unplaced table is next to nothing", () => {
+  it("ADR 0347 D5, executor's choice: an unplaced table is next to nothing", () => {
     expect(areAdjacent(at("t", null, null), at("u", 5, 5))).toBe(false);
   });
 
@@ -360,7 +368,7 @@ describe("corrections", () => {
     expect(midpoint([])).toEqual({ posX: null, posY: null });
   });
 
-  it("ADR 0347 D5: a merge is centred on its placed members only", () => {
+  it("ADR 0347 D5, executor's choice: a merge is centred on its placed members only", () => {
     const out = collapseFloorEntities(
       [table("1", { posX: 40, posY: 40 }), table("2", { posX: null, posY: null })],
       [merge()],
@@ -369,7 +377,7 @@ describe("corrections", () => {
     expect(out[0]).toMatchObject({ posX: 40, posY: 40 });
   });
 
-  it("ADR 0347 D5: an unplaced member neither stretches nor sizes a node", () => {
+  it("ADR 0347 D5, executor's choice: an unplaced member neither stretches nor sizes a node", () => {
     expect(
       mergeNodeSize([
         { posX: 10, posY: 10 },
@@ -378,11 +386,11 @@ describe("corrections", () => {
     ).toEqual({ minWidth: "5.5rem", minHeight: "3.25rem" });
   });
 
-  it("ADR 0347 D5: no orientation is inferred for an unplaced member", () => {
+  it("ADR 0347 D5, executor's choice: no orientation is inferred for an unplaced member", () => {
     expect(inferMergeOrientation({ posX: null, posY: null }, { posX: 10, posY: 0 })).toBeNull();
   });
 
-  it("ADR 0347 D5: an unplaced partner is listed after every placed one", () => {
+  it("ADR 0347 D5, executor's choice: an unplaced partner is listed after every placed one", () => {
     const t = table("T", { posX: 5, posY: 5 });
     const placed = table("P", { posX: 50, posY: 50 });
     const tray = table("Q", { posX: null, posY: null });
@@ -398,11 +406,166 @@ describe("corrections", () => {
     expect(out.map((e) => e.id)).toEqual(["1"]);
   });
 
-  it("ADR 0347 D8: a hidden table is never offered as a merge partner", () => {
+  it("ADR 0347 D8, executor's choice: a hidden table is never offered as a merge partner", () => {
     const t = table("T", { posX: 10, posY: 10, seatingId: "s" });
     const hidden = table("H", { posX: 14, posY: 10, hidden: true });
     const shown = table("P", { posX: 20, posY: 10 });
     expect(managerMergePartners(t, [t, hidden, shown]).map((x) => x.id)).toEqual(["P"]);
     expect(eligibleMergeNeighbors(t, [t, hidden, shown]).map((x) => x.id)).toEqual(["P"]);
+  });
+});
+
+describe("corrections from the PR2b review", () => {
+  const mixOf = (token: string, pct: number) =>
+    `color-mix(in srgb, var(--color-${token}) ${pct}%, var(--color-surface))`;
+
+  it("ADR 0347 D4: a merge with a hidden member states no seats, not the sum of the rest", () => {
+    const out = collapseFloorEntities(
+      [table("1", { seats: 4 }), table("2", { seats: 6, posX: 20, hidden: true })],
+      [merge()],
+      OPTS,
+    );
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({ kind: "merge", label: "1+2", seats: null, memberIds: ["1"] });
+  });
+
+  it("ADR 0347 D4: a merge with a member missing from the tables states no seats", () => {
+    const out = collapseFloorEntities([table("1", { seats: 4 })], [merge()], OPTS);
+    expect(out[0]).toMatchObject({ kind: "merge", label: "1+2", seats: null, memberIds: ["1"] });
+  });
+
+  it("ADR 0347 D4: a member id given twice counts its seats once", () => {
+    const out = collapseFloorEntities(
+      [table("1", { seats: 4 }), table("2", { seats: 2, posX: 20 })],
+      [merge({ tableIds: ["1", "1", "2"] })],
+      OPTS,
+    );
+    expect(out[0]).toMatchObject({ seats: 6, memberIds: ["1", "2"] });
+  });
+
+  it("ADR 0347 D5: a lone unplaced table keeps null coordinates, never 50,50", () => {
+    const [lone] = collapseFloorEntities([table("7", { posX: null, posY: null })], [], OPTS);
+    expect(lone).toMatchObject({
+      kind: "table",
+      posX: null,
+      posY: null,
+      memberPositions: [{ id: "7", posX: null, posY: null }],
+    });
+  });
+
+  it("PR2a's seatingFreshness: a merge nobody has visited counts from its seat time, not idle", () => {
+    const out = collapseFloorEntities(
+      [table("1"), table("2", { posX: 20 })],
+      [merge({ lastCheckInAt: null, seatedAt: ago(30) })],
+      OPTS,
+    );
+    expect(out[0]).toMatchObject({ sinceMin: 30, status: "late" });
+  });
+
+  it("an unreadable merge time fails closed: late, never idle, never NaN", () => {
+    const tables = [table("1"), table("2", { posX: 20 })];
+    const unread = collapseFloorEntities(
+      tables,
+      [merge({ lastCheckInAt: "not a time", seatedAt: "not a time" })],
+      OPTS,
+    );
+    expect(unread[0]).toMatchObject({ sinceMin: null, status: "late" });
+    const seatOnly = collapseFloorEntities(
+      tables,
+      [merge({ lastCheckInAt: "not a time", seatedAt: ago(12) })],
+      OPTS,
+    );
+    expect(seatOnly[0]).toMatchObject({ sinceMin: 12, status: "warn" });
+  });
+
+  it("unknown minutes on a seated table draw its status, never flat and never NaN%", () => {
+    expect(heatStyleFor("late", null, 10, 15).fill).toBe(mixOf("late", 72));
+    expect(heatStyleFor("late", Number.NaN, 10, 15).fill).toBe(mixOf("late", 72));
+    expect(heatStyleFor("warn", null, 10, 15).fill).toBe(mixOf("warn", 46));
+    expect(heatStyleFor("fresh", Number.NaN, 10, 15).fill).toBe(mixOf("fresh", 20));
+    expect(heatStyleFor("late", 30, Number.NaN, Number.NaN).fill).toBe(mixOf("late", 72));
+  });
+
+  it("label order is the same on a tr-TR host as on an en-US one", () => {
+    const real = String.prototype.localeCompare;
+    // Stands in for a tr-TR host: a call that leaves the locale to the host
+    // gets "tr", where "Çay" sorts after "Cuma" (en sorts it before).
+    const spy = jest.spyOn(String.prototype, "localeCompare").mockImplementation(function (
+      this: string,
+      that: string,
+      locales?: string | string[],
+      options?: Intl.CollatorOptions,
+    ) {
+      return real.call(this, that, locales ?? "tr", options);
+    });
+    try {
+      expect(fuseLabel(["Cuma 1", "Çay 2"])).toBe("Çay 2·Cuma 1");
+      const cuma = table("cuma", { label: "Cuma 1", seatedAt: ago(20) });
+      const cay = table("cay", { label: "Çay 2", posX: 20, seatedAt: ago(20) });
+      const [merged] = collapseFloorEntities(
+        [cuma, cay],
+        [merge({ tableIds: ["cuma", "cay"], groupLabel: "Cuma 1+Çay 2" })],
+        OPTS,
+      );
+      expect(merged.primaryTableId).toBe("cay");
+      const [fused] = fuseAdjacentEntities(
+        collapseFloorEntities([{ ...cuma, seatedAt: null }, { ...cay, seatedAt: null }], [], OPTS),
+      );
+      expect(fused).toMatchObject({ kind: "fuse", label: "Çay 2·Cuma 1", primaryTableId: "cay" });
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("equal fuse gaps pair by member ids, whatever order the rows arrive in", () => {
+    const rows = [
+      { ...at("A", 10, 10), mergeId: null },
+      { ...at("B", 20, 10), mergeId: null },
+      { ...at("C", 30, 10), mergeId: null },
+    ];
+    const orders = [
+      [0, 1, 2],
+      [0, 2, 1],
+      [1, 0, 2],
+      [1, 2, 0],
+      [2, 0, 1],
+      [2, 1, 0],
+    ];
+    for (const order of orders) {
+      const pairs = adjacencyFusePairs(order.map((i) => rows[i]));
+      expect(pairs.map(([a, b]) => [a.id, b.id].sort())).toEqual([["A", "B"]]);
+    }
+  });
+
+  it("executor's call: a fuse shows the worse member's state with that member's waiter", () => {
+    const seat = (id: string, posX: number, who: string, minutes: number, status: "fresh" | "warn" | "late") =>
+      table(id, {
+        posX,
+        seatingId: `s${id}`,
+        waiterId: who,
+        waiterName: who.toUpperCase(),
+        waiterColor: `#${who}`,
+        lastCheckInAt: ago(minutes),
+        sinceMin: minutes,
+        status,
+      });
+    const [late] = fuseAdjacentEntities(
+      collapseFloorEntities([seat("4", 10, "ann", 2, "fresh"), seat("5", 20, "bob", 20, "late")], [], OPTS),
+    );
+    expect(late).toMatchObject({
+      kind: "fuse",
+      primaryTableId: "4",
+      status: "late",
+      sinceMin: 20,
+      lastCheckInAt: ago(20),
+      waiterId: "bob",
+      waiterName: "BOB",
+      waiterColor: "#bob",
+    });
+    // Same status: the longer gap is the worse member.
+    const [warn] = fuseAdjacentEntities(
+      collapseFloorEntities([seat("4", 10, "ann", 11, "warn"), seat("5", 20, "bob", 13, "warn")], [], OPTS),
+    );
+    expect(warn).toMatchObject({ sinceMin: 13, lastCheckInAt: ago(13), waiterId: "bob" });
   });
 });
