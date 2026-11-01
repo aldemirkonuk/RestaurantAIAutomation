@@ -21,12 +21,18 @@
  * - A dependency that is NOT yet enforced: ADR 0347 D6 refuses hiding a table
  *   that is in an active merge. Nothing refuses it today. The gateway's hide
  *   route (`PATCH /analytics/tables/:restaurantId/:tableId`,
- *   `analytics.controller.ts:645`) has no merge check, and PR4's merge
- *   migration has no hidden check. Owner: PR12 (the builder) together with
- *   that gateway hide route; the plan does not name this owner yet, which is
- *   owed to the docs PR. The open claim FLOOR-D6-HIDE-REFUSES-AN-ACTIVE-MERGE
- *   tracks it and fails the build once the refusal lands unstruck. Until it
- *   lands, a hide can take a member out of a merge, and
+ *   `renameOrHideTable` in `analytics.controller.ts`) has no merge check,
+ *   and PR4's merge migration has no hidden check. Owner: PR12 (the builder)
+ *   together with that gateway hide route; the plan does not name this owner
+ *   yet, which is owed to the docs PR. The open claim
+ *   FLOOR-D6-HIDE-REFUSES-AN-ACTIVE-MERGE fails the build, until it is
+ *   struck, once a `supabase/migrations/*.sql` file contains both
+ *   `hidden_at` and `floor_table_merge`, or `analytics.controller.ts` or
+ *   `table-analytics.service.ts` (both in `apps/api-gateway/src/analytics/`)
+ *   contains the text "merge" in any letter case. A refusal that leaves
+ *   neither sign (one written in another file, say) leaves that claim open
+ *   and passing, so it is struck by hand. Until the refusal lands, a hide
+ *   can take a member out of a merge, and
  *   `collapseFloorEntities` then states no seats for that merge.
  * - A merge's status follows PR2a's rule for an open seating
  *   (`seatingFreshness`, ADR 0346 D4 (b)): minutes since the last visit,
