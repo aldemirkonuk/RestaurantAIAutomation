@@ -3,6 +3,7 @@ import { DatabaseService } from "../../database/database.service";
 import {
   GoalsService,
   SALES_GATED_GOAL_METRICS,
+  salesGatedBit,
 } from "../../analytics/goals.service";
 import {
   ProducerLedgerService,
@@ -119,6 +120,7 @@ export class CeilingHeldProducer {
     }
 
     let stillOpen = 0;
+    let salesGated = 0;
     let tooOld = 0;
     let breached = 0;
 
@@ -150,8 +152,12 @@ export class CeilingHeldProducer {
 
       // A days-of-stock goal is behind the sales gate (ADR 0298 decision 9),
       // which this producer does not carry yet: read without it, the goal
-      // has no score, and a ceiling would read as held at zero. Not read.
-      if (SALES_GATED_GOAL_METRICS.has(String(goal.metric_key))) continue;
+      // has no score, and a ceiling would read as held at zero. Counted,
+      // named in the run's reason, not read.
+      if (SALES_GATED_GOAL_METRICS.has(String(goal.metric_key))) {
+        salesGated += 1;
+        continue;
+      }
 
       let progress: any;
       try {
@@ -260,6 +266,7 @@ export class CeilingHeldProducer {
           `${tooOld} that closed more than ${CeilingHeldProducer.LOOKBACK_DAYS} days ago, outside this sweep's window`,
         );
       }
+      if (salesGated > 0) bits.push(salesGatedBit(salesGated));
       if (tally.alreadyClaimed > 0) {
         bits.push(`${tally.alreadyClaimed} already reported`);
       }

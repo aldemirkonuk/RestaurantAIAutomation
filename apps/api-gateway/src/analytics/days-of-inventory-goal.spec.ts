@@ -202,7 +202,7 @@ describe("a days-of-stock goal read without sales", () => {
     const rows: any[] = await service.listGoals("r1", "active", {});
     expect(rows[0].current_value).toBeNull();
     expect(rows[0].baseline_value).toBeNull();
-    expect(rows[0].withheld).toBe(DAYS_OF_STOCK_WITHHELD);
+    expect(rows[0]).toMatchObject({ withheld: true, reason: DAYS_OF_STOCK_WITHHELD });
     expect(rows[1].current_value).toBe(37.9);
     expect(rows[1].withheld).toBeUndefined();
   });

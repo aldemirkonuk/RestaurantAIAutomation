@@ -198,9 +198,10 @@ describe("CeilingHeldProducer", () => {
     const { db, notifications, goals, producer } = build({ unreadable: true, withheld: true });
     db.tables.analytics_goals.push(ceiling({ metric_key: "days_of_inventory", target_value: 30 }));
     seedShift(db);
-    await producer.sweepTenant(TENANT, ZONE, AUDIENCE, NOW);
+    const tally = await producer.sweepTenant(TENANT, ZONE, AUDIENCE, NOW);
     expect(goals.getGoalProgress.calls).toHaveLength(0);
     expect(notifications.persistForRestaurant.calls).toHaveLength(0);
+    expect(tally.withheldReason).toMatch(/1 on days of stock, a sales holder's figure/);
   });
 
   it("[REVERT-FAILS] exactly at the ceiling is under it, not over", async () => {

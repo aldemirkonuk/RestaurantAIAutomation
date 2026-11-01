@@ -46,9 +46,10 @@ import {
 import {
   DAYS_OF_STOCK_WITHHELD,
   SALES_GATED_GOAL_METRICS,
+  salesGatedBit,
 } from "./sales-gated-goals";
 
-export { DAYS_OF_STOCK_WITHHELD, SALES_GATED_GOAL_METRICS };
+export { DAYS_OF_STOCK_WITHHELD, SALES_GATED_GOAL_METRICS, salesGatedBit };
 
 /** A goal row for a caller without sales (ADR 0298 decision 9): a gated goal's scores blanked. */
 export function goalRowForViewer<T extends Record<string, any>>(
@@ -61,7 +62,9 @@ export function goalRowForViewer<T extends Record<string, any>>(
     ...row,
     current_value: null,
     baseline_value: null,
-    withheld: DAYS_OF_STOCK_WITHHELD,
+    // Same shape as getGoalProgress's withheld answer.
+    withheld: true,
+    reason: DAYS_OF_STOCK_WITHHELD,
   };
 }
 
