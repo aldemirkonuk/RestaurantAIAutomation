@@ -34,7 +34,7 @@ import {
 } from "./recommendation-actions.service";
 import { insightRowTarget } from "./insights/item-state";
 import { TableAnalyticsService } from "./table-analytics.service";
-import { DAYS_OF_STOCK_WITHHELD, GoalsService } from "./goals.service";
+import { GoalsService } from "./goals.service";
 import { goalScenarioBook } from "./goal-scenarios";
 import { GoalScenarioRequestsService } from "./goal-scenario-requests.service";
 import { ConsultantsService } from "./consultants.service";
@@ -934,13 +934,9 @@ export class AnalyticsController {
         salesGateFor(user),
       );
     } catch (error) {
-      // A caller without sales asking for a days-of-stock goal is refused,
-      // with the reason, as a refusal (403), not as a malformed request.
       throw new HttpException(
         error.message || "Failed to create goal",
-        error?.message === DAYS_OF_STOCK_WITHHELD
-          ? HttpStatus.FORBIDDEN
-          : HttpStatus.BAD_REQUEST,
+        HttpStatus.BAD_REQUEST,
       );
     }
   }
