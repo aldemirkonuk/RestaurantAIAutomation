@@ -14,8 +14,8 @@
 --   T4  same house and same person: another house's shift, another person's
 --       shift, an open shift, a called-out shift, another person's punch to
 --       resume or correct, and a person not on the house's roster are refused.
---   T5  a punch is kept: written open with its recorder, closed once, and
---       never edited, re-opened or truncated; a direct DELETE is refused, even
+--   T5  a punch is kept: written open with its recorder and closed once;
+--       an edit, a re-open, a TRUNCATE and a direct DELETE are refused, even
 --       of a punch whose house row is gone (an orphan, made by deleting the
 --       house with referential actions off, then undone); no time ahead of the
 --       server; created_at and the clock-out's record time are the server's.
@@ -33,13 +33,22 @@
 --   T10 deleting an account keeps the punch with its recorder nulled.
 --   T11 punching never re-prices a shift: labor_cost and recorded_break_min
 --       are untouched by a Clock in, an On break, a Back and a Clock out.
---   T12 a house's deletion takes its punches, and only its own (the case
---       the trigger lets a DELETE through: from inside another trigger, once
---       the house row is gone).
+--   T12 a house's deletion takes its punches, and only its own (a case the
+--       trigger lets a DELETE through: from inside another trigger, once the
+--       house row is gone).
 --   T13 a write from inside another trigger, while the house stands: an
 --       UPDATE may only null shift_id, clocked_in_by or clocked_out_by (the
 --       shape of a deleted shift's or account's SET NULL; the trigger cannot
 --       tell whether one was deleted), and a DELETE is refused.
+--   T14 a DELETE from inside another trigger of punches whose house row is
+--       gone passes, while the house's accounts, roster and shifts still
+--       stand (an orphan, made by deleting the house with referential
+--       actions off, then undone): the trigger tests the house row, not
+--       those.
+--   T15 a house with no account and no shift: a DELETE of its punch from
+--       inside another trigger is refused while the house stands, and the
+--       house deleted from inside another trigger (its cascade at depth 3)
+--       takes the punch.
 --
 -- Self-asserting: every block raises on a failure (assert -> P0004, or the
 -- error itself), so `psql -v ON_ERROR_STOP=1 -f` stops at the first one. Run
@@ -53,6 +62,7 @@ create temp table sp_fx (k text primary key, v uuid not null);
 insert into sp_fx (k, v) values
   ('house_a',   'e1000000-0000-4000-8000-00000000000a'),
   ('house_b',   'e1000000-0000-4000-8000-00000000000b'),
+  ('house_c',   'e1000000-0000-4000-8000-00000000000c'),
   ('u_a1',      'e2000000-0000-4000-8000-0000000000a1'),
   ('u_mgr',     'e2000000-0000-4000-8000-0000000000a2'),
   ('u_gone',    'e2000000-0000-4000-8000-0000000000a9'),
@@ -71,6 +81,7 @@ insert into sp_fx (k, v) values
   ('m_t13',     'e3000000-0000-4000-8000-0000000000ad'),
   ('m_b1',      'e3000000-0000-4000-8000-0000000000b1'),
   ('m_b_a1',    'e3000000-0000-4000-8000-0000000000b2'),
+  ('m_c1',      'e3000000-0000-4000-8000-0000000000c1'),
   ('not_rostered', 'e3000000-0000-4000-8000-0000000000ee'),
   -- shifts
   ('s_a1',      'e4000000-0000-4000-8000-0000000000a1'),
@@ -895,6 +906,73 @@ begin
   -- trigger.
   r := pg_temp.sp_try(format(nest, format('update public.shift_punches set clocked_in_by = null where id = %L', p)));
   assert r = 'ok', format('T13 FAIL a nested null of the recorder was refused: %s', r);
+end $$;
+
+-- T14 an orphan's punches, deleted from inside another trigger: house A's row
+-- deleted with referential actions off (session_replication_role = replica),
+-- so its accounts, roster, shifts and punches stay. The block's own exception
+-- undoes it all.
+do $$
+declare
+  r text;
+  msg text;
+  h uuid := pg_temp.sp('house_a');
+  n bigint := (select count(*) from public.shift_punches where restaurant_id = pg_temp.sp('house_a'));
+  nest text := 'insert into pg_temp.sp_nested (q) values (%L)';
+begin
+  assert n > 0, 'T14 FAIL house A has no punch for the orphan case';
+  begin
+    set local session_replication_role = replica;
+    delete from public.restaurants where id = h;
+    set local session_replication_role = origin;
+    assert not exists (select 1 from public.restaurants where id = h), 'T14 FAIL house A was not removed for the orphan case';
+    assert exists (select 1 from public.users where restaurant_id = h)
+       and exists (select 1 from public.team_members where restaurant_id = h)
+       and exists (select 1 from public.shifts where restaurant_id = h),
+      'T14 FAIL the orphan case lost house A''s accounts, roster or shifts';
+    r := pg_temp.sp_try(format(nest, format('delete from public.shift_punches where restaurant_id = %L', h)));
+    assert r = 'ok', format('T14 FAIL a nested DELETE of punches whose house row is gone was refused: %s', r);
+    assert not exists (select 1 from public.shift_punches where restaurant_id = h), 'T14 FAIL the nested DELETE left a punch';
+    raise exception 'T14 orphan undo';
+  exception when raise_exception then
+    get stacked diagnostics msg = message_text;
+    if msg is distinct from 'T14 orphan undo' then
+      raise;
+    end if;
+  end;
+  assert exists (select 1 from public.restaurants where id = h), 'T14 FAIL the orphan case was not undone';
+  assert (select count(*) from public.shift_punches where restaurant_id = h) = n,
+    'T14 FAIL the orphan case did not put the punches back';
+end $$;
+
+-- T15 a house with no account and no shift; its one roster row's punch is
+-- recorded by house A's manager.
+insert into public.restaurants (id, name, slug) values
+  (pg_temp.sp('house_c'), 'Punch PR5 house C', 'punch-pr5-test-house-c');
+insert into public.team_members (id, restaurant_id, user_id, display_name) values
+  (pg_temp.sp('m_c1'), pg_temp.sp('house_c'), null, 'PR5 C1');
+
+do $$
+declare
+  r text;
+  c uuid := pg_temp.sp('house_c');
+  p uuid;
+  nest text := 'insert into pg_temp.sp_nested (q) values (%L)';
+begin
+  insert into public.shift_punches (restaurant_id, member_id, source, clocked_in_at, clocked_in_by)
+  values (c, pg_temp.sp('m_c1'), 'manager', pg_temp.t0() + interval '10 hours', pg_temp.sp('u_mgr')) returning id into p;
+  assert not exists (select 1 from public.users where restaurant_id = c)
+     and not exists (select 1 from public.shifts where restaurant_id = c),
+    'T15 FAIL house C has an account or a shift';
+
+  r := pg_temp.sp_try(format(nest, format('delete from public.shift_punches where id = %L', p)));
+  assert r = '23001', format('T15 FAIL a nested DELETE removed a punch of a standing house with no account: %s', r);
+  assert exists (select 1 from public.shift_punches where id = p), 'T15 FAIL a refused nested DELETE removed the punch';
+
+  r := pg_temp.sp_try(format(nest, format('delete from public.restaurants where id = %L', c)));
+  assert r = 'ok', format('T15 FAIL a house deleted from inside another trigger could not take its punch: %s', r);
+  assert not exists (select 1 from public.restaurants where id = c), 'T15 FAIL house C still stands';
+  assert not exists (select 1 from public.shift_punches where restaurant_id = c), 'T15 FAIL the house''s punch outlived it';
 end $$;
 
 rollback;

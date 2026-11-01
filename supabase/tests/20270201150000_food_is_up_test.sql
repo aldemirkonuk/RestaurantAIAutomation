@@ -24,13 +24,21 @@
 --   T9  deleting an account keeps the run with its people nulled.
 --   T10 with the state trigger off (a restore, a replica), the CHECKs alone
 --       still refuse an incoherent row.
---   T11 a house's deletion takes its runs (the case the trigger lets a
+--   T11 a house's deletion takes its runs (a case the trigger lets a
 --       DELETE through: from inside another trigger, once the house row is
 --       gone).
 --   T12 a write from inside another trigger, while the house stands: an
 --       UPDATE may only null who raised, acknowledged or served (the shape of
 --       a deleted account's SET NULL; the trigger cannot tell whether an
 --       account was deleted), and a DELETE is refused.
+--   T13 a DELETE from inside another trigger of runs whose house row is gone
+--       passes, while the runs' seatings and the house's tables and accounts
+--       still stand (an orphan, made by deleting the house with referential
+--       actions off, then undone): the trigger tests the house row, not
+--       those.
+--   T14 a house with no account: a DELETE of its run from inside another
+--       trigger is refused while the house stands, and the house deleted
+--       from inside another trigger (its cascade at depth 3) takes the run.
 --
 -- Self-asserting: every block raises on a failure (assert -> P0004, or the
 -- error itself), so `psql -v ON_ERROR_STOP=1 -f` stops at the first one. Run
@@ -44,6 +52,7 @@ create temp table mr_fx (k text primary key, v uuid not null);
 insert into mr_fx (k, v) values
   ('house_a',   'f1000000-0000-4000-8000-00000000000a'),
   ('house_b',   'f1000000-0000-4000-8000-00000000000b'),
+  ('house_c',   'f1000000-0000-4000-8000-00000000000c'),
   ('u_a1',      'f2000000-0000-4000-8000-0000000000a1'),
   ('u_mgr',     'f2000000-0000-4000-8000-0000000000a2'),
   ('u_gone',    'f2000000-0000-4000-8000-0000000000a9'),
@@ -57,6 +66,7 @@ insert into mr_fx (k, v) values
   ('t_a6',      'f3000000-0000-4000-8000-0000000000a6'),
   ('t_b1',      'f3000000-0000-4000-8000-0000000000b1'),
   ('t_b2',      'f3000000-0000-4000-8000-0000000000b2'),
+  ('t_c1',      'f3000000-0000-4000-8000-0000000000c1'),
   ('seat_a1',   'f4000000-0000-4000-8000-0000000000a1'),
   ('seat_a2',   'f4000000-0000-4000-8000-0000000000a2'),
   ('seat_a3',   'f4000000-0000-4000-8000-0000000000a3'),
@@ -65,6 +75,7 @@ insert into mr_fx (k, v) values
   ('seat_del',  'f4000000-0000-4000-8000-0000000000a6'),
   ('seat_b1',   'f4000000-0000-4000-8000-0000000000b1'),
   ('seat_b_left', 'f4000000-0000-4000-8000-0000000000b2'),
+  ('seat_c1',   'f4000000-0000-4000-8000-0000000000c1'),
   ('nowhere',   'f4000000-0000-4000-8000-0000000000ee');
 
 create function pg_temp.mr(key text) returns uuid language sql stable
@@ -594,6 +605,74 @@ begin
 
   r := pg_temp.mr_try(format(nest, format('update public.meal_runs set served_by = null where id = %L', id1)));
   assert r = 'ok', format('T12 FAIL a nested null of who served was refused: %s', r);
+end $$;
+
+-- T13 an orphan's runs, deleted from inside another trigger: house A's row
+-- deleted with referential actions off (session_replication_role = replica),
+-- so its seatings, tables, accounts and runs stay. The block's own exception
+-- undoes it all.
+do $$
+declare
+  r text;
+  msg text;
+  h uuid := pg_temp.mr('house_a');
+  n bigint := (select count(*) from public.meal_runs where restaurant_id = pg_temp.mr('house_a'));
+  nest text := 'insert into pg_temp.mr_nested (q) values (%L)';
+begin
+  assert n > 0, 'T13 FAIL house A has no run for the orphan case';
+  begin
+    set local session_replication_role = replica;
+    delete from public.restaurants where id = h;
+    set local session_replication_role = origin;
+    assert not exists (select 1 from public.restaurants where id = h), 'T13 FAIL house A was not removed for the orphan case';
+    assert not exists (select 1 from public.meal_runs m where m.restaurant_id = h
+                        and not exists (select 1 from public.floor_seatings s where s.id = m.seating_id))
+       and exists (select 1 from public.restaurant_tables where restaurant_id = h)
+       and exists (select 1 from public.users where restaurant_id = h),
+      'T13 FAIL the orphan case lost a run''s seating, or house A''s tables or accounts';
+    r := pg_temp.mr_try(format(nest, format('delete from public.meal_runs where restaurant_id = %L', h)));
+    assert r = 'ok', format('T13 FAIL a nested DELETE of runs whose house row is gone was refused: %s', r);
+    assert not exists (select 1 from public.meal_runs where restaurant_id = h), 'T13 FAIL the nested DELETE left a run';
+    raise exception 'T13 orphan undo';
+  exception when raise_exception then
+    get stacked diagnostics msg = message_text;
+    if msg is distinct from 'T13 orphan undo' then
+      raise;
+    end if;
+  end;
+  assert exists (select 1 from public.restaurants where id = h), 'T13 FAIL the orphan case was not undone';
+  assert (select count(*) from public.meal_runs where restaurant_id = h) = n,
+    'T13 FAIL the orphan case did not put the runs back';
+end $$;
+
+-- T14 a house with no account; its one seating and its run are recorded by
+-- house A's staff.
+insert into public.restaurants (id, name, slug) values
+  (pg_temp.mr('house_c'), 'Food PR5 house C', 'food-pr5-test-house-c');
+insert into public.restaurant_tables (id, restaurant_id, label, seats) values
+  (pg_temp.mr('t_c1'), pg_temp.mr('house_c'), 'PR5-C1', 2);
+insert into public.floor_seatings (id, restaurant_id, table_id, seated_by, seated_at) values
+  (pg_temp.mr('seat_c1'), pg_temp.mr('house_c'), pg_temp.mr('t_c1'), pg_temp.mr('u_a1'), now() - interval '1 hour');
+
+do $$
+declare
+  r text;
+  c uuid := pg_temp.mr('house_c');
+  id1 uuid;
+  nest text := 'insert into pg_temp.mr_nested (q) values (%L)';
+begin
+  insert into public.meal_runs (restaurant_id, seating_id, raised_by)
+  values (c, pg_temp.mr('seat_c1'), pg_temp.mr('u_a1')) returning id into id1;
+  assert not exists (select 1 from public.users where restaurant_id = c), 'T14 FAIL house C has an account';
+
+  r := pg_temp.mr_try(format(nest, format('delete from public.meal_runs where id = %L', id1)));
+  assert r = '23001', format('T14 FAIL a nested DELETE removed a run of a standing house with no account: %s', r);
+  assert exists (select 1 from public.meal_runs where id = id1), 'T14 FAIL a refused nested DELETE removed the run';
+
+  r := pg_temp.mr_try(format(nest, format('delete from public.restaurants where id = %L', c)));
+  assert r = 'ok', format('T14 FAIL a house deleted from inside another trigger could not take its run: %s', r);
+  assert not exists (select 1 from public.restaurants where id = c), 'T14 FAIL house C still stands';
+  assert not exists (select 1 from public.meal_runs where restaurant_id = c), 'T14 FAIL the house''s run outlived it';
 end $$;
 
 rollback;

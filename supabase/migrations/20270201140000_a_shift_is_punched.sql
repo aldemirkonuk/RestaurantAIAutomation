@@ -39,7 +39,7 @@
 --   * Each tap carries its source: 'floor_me' (/floor/me), 'my_shifts' (My
 --     Shifts) or 'manager' (manager-added), for the in and for the out.
 --   * A manager's correction is a new row naming the punch it corrects
---     (corrects_punch_id), closed when written; the original is never edited.
+--     (corrects_punch_id), closed when written; it does not edit the original.
 --     The punch that counts is the newest in its chain (the row nothing
 --     corrects).
 --
@@ -74,10 +74,14 @@
 --   * restaurant_id NOT NULL, FK to restaurants, ON DELETE CASCADE: a punch
 --     goes with its house, as the wage record does (20261201110000). The
 --     trigger (section 3) lets a DELETE through only from inside another
---     trigger once the house row is gone as the deleting role sees it, which
---     is the case in that cascade (T12); a direct DELETE is refused, even of
---     a punch whose house row is gone (T5), and so is a DELETE from inside any
---     other trigger while the deleting role can still see the house row (T13).
+--     trigger once the house row is gone as the deleting role sees it. That
+--     is the case in that cascade, from a plain house delete (T12) or one
+--     issued from inside a trigger (T15), and in a nested DELETE of a punch
+--     whose house row is gone while its accounts, roster and shifts stand
+--     (T14). A direct DELETE is refused, even of a punch whose house row is
+--     gone (T5), and so is a DELETE from inside any other trigger while the
+--     deleting role can still see the house row (T13), a house with no
+--     account and no shift included (T15).
 --   * A shift reference is (shift_id, restaurant_id) -> shifts (id,
 --     restaurant_id), so a punch cannot name another house's shift; a Back or
 --     a correction names (id, restaurant_id, member_id), so it cannot name
@@ -90,14 +94,21 @@
 --     authenticated; service_role holds SELECT, INSERT and UPDATE only.
 --
 -- How long a punch is kept is ADR 0345 D1's (0345:280): as ADR 0346 D10
--- keeps a leaver's floor figures, with nothing deleted or anonymised until
--- counsel answers ADR 0218's retention item, and not on ADR 0215 item 20's
--- five-year clock. So nothing here expires a punch, and this file joins none
--- of that clock's parts (team_member_departure_recorded,
--- purge_expired_shift_and_leave_records, purge_expired_wage_records'
--- departure cleanup, tmd_guard). A shift the clock deletes leaves its
--- punches with their times and person (ON DELETE SET NULL (shift_id), above;
--- T9 deletes a shift).
+-- keeps a leaver's floor figures, until counsel answers ADR 0218's retention
+-- item, and not on ADR 0215 item 20's five-year clock. What this file does
+-- for it, and no more:
+--   * Nothing here expires a punch, and this file joins none of that clock's
+--     parts (team_member_departure_recorded,
+--     purge_expired_shift_and_leave_records, purge_expired_wage_records'
+--     departure cleanup, tmd_guard).
+--   * A person's removal from the roster deletes none of their punches (T9).
+--   * A shift the clock deletes leaves its punches with their times and
+--     person (ON DELETE SET NULL (shift_id), above; T9 deletes a shift).
+--   * Two deletes elsewhere do reach a punch. Its house's own deletion takes
+--     it (the restaurants cascade, restaurant_id's rule above; T12). An
+--     account's deletion nulls clocked_in_by and clocked_out_by where they
+--     name it, and keeps the punch and its times (ON DELETE SET NULL, above;
+--     T10).
 
 -- ---------------------------------------------------------------------------
 -- 1. A shift key that carries its house.
@@ -215,11 +226,12 @@ BEGIN
 
   IF tg_op = 'DELETE' THEN
     -- The house's cascade is the DELETE meant to pass (restaurant_id's rule,
-    -- header): from inside another trigger, as that ON DELETE CASCADE runs,
-    -- and once the house's restaurants row is gone as this role sees it
-    -- (T12). A direct DELETE has depth 1 and is refused (T5); a DELETE from
-    -- inside another trigger while this role can still see the house row
-    -- finds it, and is refused (T13).
+    -- header). The test is two parts: from inside another trigger, at any
+    -- depth past 1, as that ON DELETE CASCADE runs (T12; T15 at depth 3),
+    -- and the house's restaurants row gone as this role sees it. Any nested
+    -- DELETE that meets both passes, the cascade's or not (T14). A direct
+    -- DELETE has depth 1 and is refused (T5); a nested DELETE while this role
+    -- can still see the house row finds it, and is refused (T13, T15).
     IF pg_trigger_depth() > 1
        AND NOT EXISTS (SELECT 1 FROM public.restaurants r WHERE r.id = OLD.restaurant_id) THEN
       RETURN OLD;
@@ -358,7 +370,7 @@ END;
 $$;
 
 COMMENT ON FUNCTION public.shift_punches_are_kept() IS
-  'Keeps shift_punches: a tap is written open by its recorder and is on the house''s roster; a Back resumes an uncorrected On break of the same person; a correction is written closed by a manager and keeps its original''s break/Back shape; a named shift is the person''s own planned (not open, not call-out) shift; no time is ahead of the server by more than a minute. An UPDATE may only close an open punch once or, from inside another trigger (as a deleted shift''s or account''s SET NULL runs), only null shift_id, clocked_in_by or clocked_out_by; a DELETE passes only from inside another trigger once the punch''s house row is gone as the deleting role sees it (the house''s cascade), and TRUNCATE is refused. ADR 0345 D1.';
+  'Keeps shift_punches: a tap is written open by its recorder and is on the house''s roster; a Back resumes an uncorrected On break of the same person; a correction is written closed by a manager and keeps its original''s break/Back shape; a named shift is the person''s own planned (not open, not call-out) shift; no time is ahead of the server by more than a minute. An UPDATE may only close an open punch once or, from inside another trigger (as a deleted shift''s or account''s SET NULL runs), only null shift_id, clocked_in_by or clocked_out_by; a DELETE passes only from inside another trigger (as the house''s cascade runs) once the punch''s house row is gone as the deleting role sees it, and TRUNCATE is refused. ADR 0345 D1.';
 
 CREATE TRIGGER shift_punches_kept
   BEFORE INSERT OR UPDATE OR DELETE ON public.shift_punches
@@ -429,14 +441,25 @@ ALTER TABLE public.shift_punches ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS shift_punches_service_role ON public.shift_punches;
 CREATE POLICY shift_punches_service_role ON public.shift_punches
   FOR ALL TO service_role USING (true) WITH CHECK (true);
--- No DELETE or TRUNCATE privilege for any role here. The trigger refuses
--- TRUNCATE, and every DELETE but one from inside another trigger once the
--- house row is gone (the house's cascade; section 3), even to the owner.
+-- No role is granted DELETE or TRUNCATE here: the REVOKE takes every
+-- privilege from public, anon, authenticated and service_role, and the GRANT
+-- gives service_role back SELECT, INSERT and UPDATE (T1; self-check, section
+-- 6). A REVOKE cannot take the table owner's own privileges, so the owner,
+-- like a superuser, still holds DELETE and TRUNCATE. The keep-trigger
+-- (section 3) refuses TRUNCATE and every DELETE but a nested one once the
+-- house row is gone, whatever the role, but only while it is enabled and the
+-- session's replication role is not replica: the owner or a superuser can
+-- step past it (ALTER TABLE ... DISABLE TRIGGER, or session_replication_role
+-- = replica, as T5's orphan case does). Its house check reads restaurants as
+-- the deleting role sees it, so a role later granted DELETE that RLS keeps
+-- from seeing a house's row would pass it from inside a trigger while the
+-- house stands. The self-check refuses that grant, when this migration runs,
+-- to anon, authenticated and service_role only.
 REVOKE ALL ON public.shift_punches FROM public, anon, authenticated, service_role;
 GRANT SELECT, INSERT, UPDATE ON public.shift_punches TO service_role;
 
 COMMENT ON TABLE public.shift_punches IS
-  'Punched times: one row per punched interval of a roster member (member_id = team_members.id, no FK, ADR 0215: it outlives a removal) against an optional planned shift. ADR 0345 D1 (OD-235): punches are a draft that pre-fills ADR 0215''s day-end sheet when it is built, a manager marks every shift, and no punch re-prices labor_cost by itself (pick 10: "wages stay on planned hours"). On break / Back are an out-and-in pair (resumes_punch_id); a manager''s correction is a new row (corrects_punch_id) and the original is never edited. One open punch per person per house; no two standing punches of a person overlap. Kept with no expiry: under ADR 0345 D1 nothing is deleted until counsel answers ADR 0218''s retention item, and punches are off ADR 0215''s five-year clock.';
+  'Punched times: one row per punched interval of a roster member (member_id = team_members.id, no FK, ADR 0215: it outlives a removal) against an optional planned shift. ADR 0345 D1 (OD-235): punches are a draft that pre-fills ADR 0215''s day-end sheet when it is built, a manager marks every shift, and no punch re-prices labor_cost by itself (pick 10: "wages stay on planned hours"). On break / Back are an out-and-in pair (resumes_punch_id); a manager''s correction is a new row (corrects_punch_id) that does not edit the original. One open punch per person per house; no two standing punches of a person overlap. Kept with no expiry under ADR 0345 D1, until counsel answers ADR 0218''s retention item: nothing here expires a punch, punches are off ADR 0215''s five-year clock, and neither a removal from the roster nor a deleted shift deletes one. The house''s own deletion takes them, and an account''s deletion nulls clocked_in_by and clocked_out_by where they name it.';
 
 -- ---------------------------------------------------------------------------
 -- 6. Self-check: the end state this migration promises.

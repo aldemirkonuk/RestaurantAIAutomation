@@ -66,12 +66,15 @@
 --     authenticated; service_role holds SELECT, INSERT and UPDATE only.
 --
 -- How a run is deleted (section 2): the trigger lets a DELETE through only
--- from inside another trigger, and only once the run's
--- house is no longer in restaurants as the deleting role sees it, which is
--- the case in the house's ON DELETE CASCADE (T11). A direct DELETE is
--- refused (T8), even of a run whose house row is gone (T8's orphan case),
--- and so is a DELETE from inside any other trigger while the deleting
--- role can still see the house row (T12).
+-- from inside another trigger, and only once the run's house is no longer
+-- in restaurants as the deleting role sees it. That is the case in the
+-- house's ON DELETE CASCADE, from a plain house delete (T11) or one issued
+-- from inside a trigger (T14), and in a nested DELETE of a run whose house
+-- row is gone while its seating, tables and accounts stand (T13). A direct
+-- DELETE is refused (T8), even of a run whose house row is gone (T8's orphan
+-- case), and so is a DELETE from inside any other trigger while the
+-- deleting role can still see the house row (T12), a house with no account
+-- included (T14).
 --
 -- What this means for scripts/synth/teardown.py, not done here. PR3's
 -- header (WHAT STILL DELETES A HOUSE) owes the plan's PR15 a teardown fix:
@@ -79,8 +82,9 @@
 -- sim house with a run, that fix falls short:
 --   * meal_runs cannot be listed: teardown.py's client uses the service-role
 --     key (_default_supabase_client), and service_role holds no DELETE on
---     this table (section 3; T1); the trigger refuses a direct DELETE to
---     anyone else (T8).
+--     this table (section 3; T1); a role that holds DELETE, the owner
+--     included, has a direct DELETE refused by the trigger while it is
+--     enabled (T8; section 3).
 --   * floor_seatings cannot be listed either: a seating with a run refuses a
 --     DELETE (the NO ACTION key above; T3).
 --   * For a house with no floor_visits row, the delete of its restaurants
@@ -183,11 +187,13 @@ BEGIN
   END IF;
 
   IF tg_op = 'DELETE' THEN
-    -- The house's cascade is the DELETE meant to pass (header): from inside
-    -- another trigger, as that ON DELETE CASCADE runs, and once the house's
-    -- restaurants row is gone as this role sees it (T11). A direct DELETE has
-    -- depth 1 and is refused (T8); a DELETE from inside another trigger while
-    -- this role can still see the house row finds it, and is refused (T12).
+    -- The house's cascade is the DELETE meant to pass (header). The test is
+    -- two parts: from inside another trigger, at any depth past 1, as that
+    -- ON DELETE CASCADE runs (T11; T14 at depth 3), and the house's
+    -- restaurants row gone as this role sees it. Any nested DELETE that
+    -- meets both passes, the cascade's or not (T13). A direct DELETE has
+    -- depth 1 and is refused (T8); a nested DELETE while this role can still
+    -- see the house row finds it, and is refused (T12, T14).
     IF pg_trigger_depth() > 1
        AND NOT EXISTS (SELECT 1 FROM public.restaurants r WHERE r.id = OLD.restaurant_id) THEN
       RETURN OLD;
@@ -275,7 +281,7 @@ END;
 $$;
 
 COMMENT ON FUNCTION public.meal_runs_follow_their_states() IS
-  'Keeps meal_runs a one-way state machine: an INSERT is ready, names raised_by, is not in the future and is for a seating that has not left (locked FOR SHARE); an UPDATE may only step ready -> acknowledged or acknowledged -> served, naming who, changing nothing else, or, from inside another trigger (as a deleted account''s SET NULL runs), only null raised_by, acknowledged_by or served_by; a DELETE passes only from inside another trigger once the run''s house row is gone as the deleting role sees it (the house''s cascade), and TRUNCATE is refused. ADR 0345.';
+  'Keeps meal_runs a one-way state machine: an INSERT is ready, names raised_by, is not in the future and is for a seating that has not left (locked FOR SHARE); an UPDATE may only step ready -> acknowledged or acknowledged -> served, naming who, changing nothing else, or, from inside another trigger (as a deleted account''s SET NULL runs), only null raised_by, acknowledged_by or served_by; a DELETE passes only from inside another trigger (as the house''s cascade runs) once the run''s house row is gone as the deleting role sees it, and TRUNCATE is refused. ADR 0345.';
 
 CREATE TRIGGER meal_runs_states
   BEFORE INSERT OR UPDATE OR DELETE ON public.meal_runs
@@ -291,9 +297,21 @@ ALTER TABLE public.meal_runs ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS meal_runs_service_role ON public.meal_runs;
 CREATE POLICY meal_runs_service_role ON public.meal_runs
   FOR ALL TO service_role USING (true) WITH CHECK (true);
--- No DELETE or TRUNCATE privilege for any role here. The trigger refuses
--- TRUNCATE, and every DELETE but one from inside another trigger once the
--- house row is gone (the house's cascade; section 2), even to the owner.
+-- No role is granted DELETE or TRUNCATE here: the REVOKE takes every
+-- privilege from public, anon, authenticated and service_role, and the GRANT
+-- gives service_role back SELECT, INSERT and UPDATE (T1; self-check, section
+-- 4). A REVOKE cannot take the table owner's own privileges, so the owner,
+-- like a superuser, still holds DELETE and TRUNCATE. The state trigger
+-- (section 2) refuses TRUNCATE and every DELETE but a nested one once the
+-- house row is gone, whatever the role, but only while it is enabled and the
+-- session's replication role is not replica: the owner or a superuser can
+-- step past it (ALTER TABLE ... DISABLE TRIGGER, as T10 does, or
+-- session_replication_role = replica, as T8's orphan case does). Its house
+-- check reads restaurants as the deleting role sees it, so a role later
+-- granted DELETE that RLS keeps from seeing a house's row would pass it from
+-- inside a trigger while the house stands. The self-check refuses that
+-- grant, when this migration runs, to anon, authenticated and service_role
+-- only.
 REVOKE ALL ON public.meal_runs FROM public, anon, authenticated, service_role;
 GRANT SELECT, INSERT, UPDATE ON public.meal_runs TO service_role;
 
