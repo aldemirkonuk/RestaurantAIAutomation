@@ -114,17 +114,21 @@ not cover, or when a listed path no longer exists.
 How `--check-paths` reads an import: where `from`, `import`, `import(`,
 `require(` or `@import` is followed by a specifier in ' or " quotes (one in
 back quotes, or built at run time, is not read). A relative specifier
-(./ or ../) is resolved against the importing file. A bare
-`@wineops/<pkg>[/<sub>]` one is resolved to the workspace package directory
-whose package.json `name` is `@wineops/<pkg>` (any packages/* directory, so
-the directory need not be called <pkg>), then to `<sub>` under that
-directory's src/, which is where apps/web's vite, vitest and tsconfig
-aliases point (the check assumes that layout; it does not read the alias
-files). That package directory must itself be covered by a watched path,
-and the import is followed into the file it resolves to. A bare import that
-no packages/*/package.json names, or that resolves to no file, is a gap
-too, never skipped. Imports are followed transitively. A CLAIMS row runs
-`--check-paths` on every pull request.
+(./ or ../) is resolved against the importing file. A bare one is any
+specifier that starts with `@wineops/`: a `?` or `#` suffix is dropped,
+then `@wineops/<pkg>` (the text up to the next /) is resolved to the
+workspace package directory whose package.json `name` it is (any
+packages/* directory, so the directory need not be called <pkg>), and the
+rest, `<sub>`, under that directory's src/, which is where apps/web's vite,
+vitest and tsconfig aliases point (the check assumes that layout; it does
+not read the alias files). The path that gives is normalised, so a `..`
+that climbs out of src/ is followed to the file it names, which must be
+covered on its own. That package directory must itself be covered
+by a watched path, and the import is followed into the file it resolves
+to. A bare `@wineops/` import whose name no packages/*/package.json gives,
+or that resolves to no file, is a gap too, never skipped, whatever the
+name looks like (empty, a capital letter, a leading _). Imports are
+followed transitively. A CLAIMS row runs `--check-paths` on every pull request.
 
 `--timeout-seconds` defaults to 600s (10 minutes): Vercel's measured median
 web build was 72s (`vercel ls`, 2026-09-22: 19 READY builds, mean 69s, max 104s), and 600s
@@ -137,8 +141,11 @@ Builds a real, throwaway git repository on disk (the same technique
 `resolve_watched_commit.py --self-test` uses), a clone of it (to prove the
 tip refresh against a real `git fetch`), synthetic source trees (for
 `--check-paths`; one of them holds each import form listed above, once as a
-bare @wineops import and once as a relative one) AND a real HTTP server on
-localhost, and drives every state
+bare @wineops import and once as a relative one; another holds bare
+specifiers with a `?` query, a `#` hash or a trailing /, and names that no
+package.json gives: an empty one, a capitalised one and a _-led one; a
+third, a bare sub-path that climbs out of its package with ..) AND a real
+HTTP server on localhost, and drives every state
 above through the real `poll()`/`classify_commit()` path — including STALE,
 DIVERGENT and SUPERSEDED, the three cases that would otherwise never be
 exercised until a deploy actually went wrong — and then through the CLI, so
@@ -509,15 +516,32 @@ _RESOLVE_SUFFIXES = ("", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".css", "
 _REL_IMPORT_RE = re.compile(
     r"""(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*|@import\s*)['"](\.\.?/[^'"\n]+)['"]"""
 )
-# A bare workspace import: `@wineops/<pkg>` or `@wineops/<pkg>/<sub>`. It is
+# A bare workspace import: any quoted specifier that starts with `@wineops/`.
+# _workspace_spec splits it into `@wineops/<pkg>` and `/<sub>`; the name is
 # resolved to the packages/* directory whose package.json names it
-# (_workspace_packages), then under that directory's src/, where apps/web's
-# vite.config.ts, vitest.config.ts and tsconfig.json aliases point. Until
-# 2026-10-31 only relative imports were followed, so a package the web
-# reached by name was never checked against the watched paths.
+# (_workspace_packages), then `<sub>` under that directory's src/, where
+# apps/web's vite.config.ts, vitest.config.ts and tsconfig.json aliases
+# point. Until 2026-10-31 only relative imports were followed, so a package
+# the web reached by name was never checked against the watched paths. The
+# pattern does not judge the name itself: one that no package.json gives
+# (an empty one, a capital letter, a leading _) is reported, never skipped.
 _WORKSPACE_IMPORT_RE = re.compile(
-    r"""(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*|@import\s*)['"]@wineops/([a-z0-9][a-z0-9._-]*)(/[^'"\n]*)?['"]"""
+    r"""(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*|@import\s*)['"](@wineops/[^'"\n]*)['"]"""
 )
+
+
+def _workspace_spec(spec: str) -> tuple[str, str]:
+    """`@wineops/<pkg>[/<sub>][?query|#hash]` -> (`@wineops/<pkg>`, `/<sub>` or '').
+
+    The `?` or `#` suffix and everything after it is dropped first, so
+    `@wineops/fc?raw` gives the name `@wineops/fc`, not a name with the query
+    in it. `<pkg>` runs to the first / after the scope and may be empty.
+    `/<sub>` is returned as written (a trailing /, a ..); check_paths
+    normalises the path it builds from it.
+    """
+    rest = re.split(r"[?#]", spec[len("@wineops/"):], maxsplit=1)[0]
+    pkg, slash, sub = rest.partition("/")
+    return f"@wineops/{pkg}", slash + sub
 
 
 def _is_test_or_tooling(rel_path: str) -> bool:
@@ -606,12 +630,13 @@ def check_paths(
     """(exit code, problems, files scanned). 0 covered, 1 a gap, 2 cannot check.
 
     Starts from every non-test source file under `roots` (IMPORT_ROOTS unless
-    given), follows every relative import and every bare `@wineops/<pkg>`
+    given), follows every relative import and every bare `@wineops/...`
     import transitively (so a gateway file the web imports is scanned too,
     and ITS imports are followed), and reports: each reached file that no
     entry of `paths` covers; each workspace package directory a bare import
-    lands in that no entry of `paths` covers; each bare import that no
-    packages/*/package.json names, or that resolves to no file; each root
+    lands in that no entry of `paths` covers; each bare `@wineops/` import
+    whose name (after _workspace_spec) no packages/*/package.json gives, or
+    that resolves to no file; each root
     with source files that `paths` does not cover; and each listed path that
     no longer exists, since `git log -- <missing path>` would silently watch
     nothing.
@@ -656,11 +681,11 @@ def check_paths(
             os.path.normpath(os.path.join(os.path.dirname(rel), spec.split("?")[0])).replace(os.sep, "/")
             for spec in _REL_IMPORT_RE.findall(text)
         ]
-        for pkg, sub in _WORKSPACE_IMPORT_RE.findall(text):
-            name = f"@wineops/{pkg}"
+        for spec in _WORKSPACE_IMPORT_RE.findall(text):
+            name, sub = _workspace_spec(spec)
             pkg_dir = workspace.get(name)
             if pkg_dir is None:
-                problems.append(f"{rel} imports {name}{sub}, which no packages/*/package.json names")
+                problems.append(f"{rel} imports {spec}, which no packages/*/package.json names")
                 continue
             # Checked on the package directory, not only on the file the
             # import reaches: that file starts out `seen` when the package is
@@ -669,9 +694,12 @@ def check_paths(
             if not _covered(pkg_dir, paths) and pkg_dir not in unwatched_packages:
                 unwatched_packages.add(pkg_dir)
                 problems.append(f"{rel} imports {name}, whose workspace directory {pkg_dir} no watched path covers")
-            base = f"{pkg_dir}/src" + sub.split("?")[0].rstrip("/")
+            # Normalised, as the relative bases above are: a sub-path that
+            # climbs out with .. is then named as the file it reaches, not
+            # counted as covered because its text starts with pkg_dir.
+            base = os.path.normpath(f"{pkg_dir}/src{sub}").replace(os.sep, "/")
             if not any(os.path.isfile(os.path.join(repo_root, base + s)) for s in _RESOLVE_SUFFIXES):
-                problems.append(f"{rel} imports {name}{sub}, which resolves to no file under {pkg_dir}/src")
+                problems.append(f"{rel} imports {spec}, which resolves to no file under {pkg_dir}/src")
                 continue
             bases.append(base)
         for base in bases:
@@ -1255,6 +1283,83 @@ def _self_test() -> int:  # noqa: C901 - a linear list of scenarios, not real br
                     "apps/web/src/C.tsx imports @wineops/broken, which no packages/*/package.json names",
                 ],
             ),
+        )
+
+        # Every specifier that starts with @wineops/ is read, whatever follows
+        # the scope. A query or hash is dropped before the name is looked up,
+        # on the package root as well as on a sub-path, so those three land
+        # in their (unwatched) packages, and the path built from a trailing /
+        # is normalised, so the file is named as itself; a name no package.json
+        # gives, however it is spelled, is reported. Each spec that lands has
+        # its own package, so each importer is named: the directory problem
+        # is reported once per package.
+        odd = os.path.join(scratch_root, "odd-tree")
+        odd_specs = {
+            "Raw.tsx": "@wineops/raw?raw",
+            "Hash.tsx": "@wineops/hash#top",
+            "SubRaw.tsx": "@wineops/subraw/sub?url",
+            "Slash.tsx": "@wineops/slash/",
+            "Cap.tsx": "@wineops/Nowhere",
+            "Under.tsx": "@wineops/_nowhere",
+            "Empty.tsx": "@wineops/",
+        }
+        for pkg in ("raw", "hash", "subraw", "slash"):
+            write_in(odd, f"packages/{pkg}/package.json", f'{{"name": "@wineops/{pkg}"}}\n')
+            write_in(odd, f"packages/{pkg}/src/index.ts", "export const a = 1\n")
+        write_in(odd, "packages/subraw/src/sub.ts", "export const b = 1\n")
+        for n, s in odd_specs.items():
+            write_in(odd, f"apps/web/src/{n}", f"import a from '{s}'\n")
+        odd_unnamed = [
+            f"apps/web/src/{n} imports {odd_specs[n]}, which no packages/*/package.json names"
+            for n in ("Cap.tsx", "Under.tsx", "Empty.tsx")
+        ]
+        odd_landed = [
+            ("Raw.tsx", "raw", "index.ts"),
+            ("Hash.tsx", "hash", "index.ts"),
+            ("SubRaw.tsx", "subraw", "sub.ts"),
+            ("Slash.tsx", "slash", "index.ts"),
+        ]
+        got_odd = check_paths(odd, ["apps/web"], ["apps/web"])
+        case(
+            "check_paths: every @wineops/ specifier is read: a query or hash is dropped before the name "
+            "is looked up, and an empty, capitalised or _-led name is reported",
+            (got_odd[0], sorted(got_odd[1])),
+            (
+                1,
+                sorted(
+                    odd_unnamed
+                    + [
+                        f"apps/web/src/{n} imports @wineops/{pkg}, whose workspace directory packages/{pkg} "
+                        "no watched path covers"
+                        for n, pkg, _f in odd_landed
+                    ]
+                    + [
+                        f"apps/web/src/{n} imports packages/{pkg}/src/{f}, which no watched path covers"
+                        for n, pkg, f in odd_landed
+                    ]
+                ),
+            ),
+        )
+        got_odd_watched = check_paths(odd, ["apps/web"] + [f"packages/{pkg}" for _n, pkg, _f in odd_landed], ["apps/web"])
+        case(
+            "check_paths: a query or hash import of a watched package resolves to a file; only the unnamed are left",
+            (got_odd_watched[0], sorted(got_odd_watched[1])),
+            (1, sorted(odd_unnamed)),
+        )
+
+        # A bare sub-path that climbs out of its package with .. reaches a
+        # file outside it. The package is watched here, so only normalising
+        # the path stops that file passing as covered by its text's prefix.
+        climb = os.path.join(scratch_root, "climb-tree")
+        write_in(climb, "apps/web/src/Climb.tsx", "import a from '@wineops/fc/../../../gw/out'\n")
+        write_in(climb, "packages/fc/package.json", '{"name": "@wineops/fc"}\n')
+        write_in(climb, "packages/fc/src/index.ts", "export const a = 1\n")
+        write_in(climb, "gw/out.ts", "export const b = 1\n")
+        case(
+            "check_paths: a bare sub-path that climbs out of its watched package with .. is followed "
+            "to the file it names, and that file's own coverage decides",
+            check_paths(climb, ["apps/web", "packages/fc"], ["apps/web"]),
+            (1, ["apps/web/src/Climb.tsx imports gw/out.ts, which no watched path covers"], 2),
         )
 
         # Every import form the docstring says is read, once as a bare
