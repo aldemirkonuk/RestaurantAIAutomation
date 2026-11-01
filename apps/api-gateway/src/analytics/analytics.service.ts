@@ -28,7 +28,9 @@ import { houseDayBounds } from "../common/house-day";
  * shaping data and (b) mapping it onto the right formulas.
  *
  * Data-source conventions (documented so numbers are auditable):
- *   • Purchases / COGS   ← procurement_orders (delivered) total_cost|final_price
+ *   • COGS               ← public.pos_item_sales (ADR 0298): the bottles the
+ *                          POS moved × the recorded unit cost
+ *   • Purchases          ← procurement_orders (delivered) total_cost|final_price
  *   • On-hand & cost     ← restaurant_inventory + inventory_lot_rollup.wac
  *   • Consumption/demand ← wine_consumption_log (quantity, volume_ml)
  *   • Vendor structure   ← procurement_orders.provider_id
@@ -74,6 +76,26 @@ export interface PosConsumptionRow {
 export interface SalesGate {
   withSales?: boolean;
 }
+
+/** One stock item, as public.pos_item_sales returns it (ADR 0298). */
+interface PosItemSales {
+  inventoryId: string;
+  sales: number;
+  /** −Σ POS sale/return ledger rows; negative when voids outweigh sales. */
+  bottlesOut: number;
+  mapped: boolean;
+}
+
+interface PosSales {
+  items: PosItemSales[];
+  checks: number;
+}
+
+const COGS_WINDOW_DAYS = 365;
+
+/** The basis tail of a till figure withheld from this caller. */
+export const SALES_WITHHELD =
+  "withheld: sales figures are an owner's or a manager's to see (ADR 0145 ROLE_POLICY, ADR 0290 §5), so the till was not read";
 
 @Injectable()
 export class AnalyticsService {
@@ -470,6 +492,60 @@ export class AnalyticsService {
     });
   }
 
+  /**
+   * What the till sold per stock item since `sinceDays` ago, and the bottles
+   * the POS moved: one jsonb value from public.pos_item_sales (ADR 0298), so
+   * no row cap can cut it short. `null` is a failed read, never "sold
+   * nothing" (ADR 0067): an error, a throw, or a field read here not of its shape.
+   */
+  private async loadPosSales(
+    restaurantId: string,
+    sinceDays: number,
+  ): Promise<PosSales | null> {
+    const since = new Date(Date.now() - sinceDays * 86400000).toISOString();
+    try {
+      const { data, error } = await this.dbService
+        .getClient()
+        .rpc("pos_item_sales", {
+          p_restaurant_id: restaurantId,
+          p_since: since,
+        });
+      if (error) {
+        this.logQueryFailure("pos_item_sales", error);
+        return null;
+      }
+      const d: any = data;
+      const items: PosItemSales[] = Array.isArray(d?.items)
+        ? d.items.map((i: any) => ({
+            inventoryId: String(i?.inventory_id ?? ""),
+            sales: Number(i?.sales),
+            bottlesOut: Number(i?.bottles_out),
+            mapped: i?.mapped,
+          }))
+        : [];
+      const checks = Number(d?.checks);
+      const malformed =
+        !Array.isArray(d?.items) ||
+        !Number.isFinite(checks) ||
+        items.some(
+          (i) =>
+            !i.inventoryId ||
+            ![i.sales, i.bottlesOut].every(Number.isFinite) ||
+            typeof i.mapped !== "boolean",
+        );
+      if (malformed) {
+        this.logQueryFailure("pos_item_sales", {
+          message: "the payload is not the function's shape",
+        });
+        return null;
+      }
+      return { items, checks };
+    } catch (e) {
+      this.logQueryFailure("pos_item_sales", e);
+      return null;
+    }
+  }
+
   // =========================================================================
   // 1. Financial summary — the P&L / capital-efficiency lens
   // =========================================================================
@@ -480,10 +556,15 @@ export class AnalyticsService {
     opts: SalesGate = {},
   ) {
     const DEAD_STOCK_WINDOW_DAYS = 90;
-    const [inventoryRead, orders, consumption] = await Promise.all([
+    // A caller without the sales class gets no till read (ADR 0290 §5).
+    const withSales = opts.withSales === true;
+    const [inventoryRead, orders, consumption, pos] = await Promise.all([
       this.loadInventoryRead(restaurantId),
-      this.loadDeliveredOrders(restaurantId, 365),
+      this.loadDeliveredOrders(restaurantId, COGS_WINDOW_DAYS),
       this.loadConsumption(restaurantId, DEAD_STOCK_WINDOW_DAYS),
+      withSales
+        ? this.loadPosSales(restaurantId, COGS_WINDOW_DAYS)
+        : Promise.resolve(null),
     ]);
     const inventory = inventoryRead.items;
     const inventoryFailed = inventoryRead.failed;
@@ -505,15 +586,59 @@ export class AnalyticsService {
       ? E.stats.sum(onHand.map((i) => i.inventoryValue as number))
       : null;
 
-    // `E.stats.sum([])` is 0, and BOTH loaders above degrade a failed query to
-    // `[]` (see their comments), so an unconditional sum reported "the query
-    // failed" and "this restaurant bought nothing in a year" as the same $0 —
-    // absence rendered as a fact. An empty result set is not a measured zero:
-    // it is the absence of any row to measure, so it is null and the basis
-    // says which. A restaurant that genuinely placed orders still gets its
-    // real total, including a real 0 if every order carried no cost.
-    const cogs =
+    // What was BOUGHT, under its own name: this was `cogs` until ADR 0298.
+    // The loader degrades a failed read to `[]`, so an empty list is null,
+    // never a measured $0.
+    const deliveredPurchases =
       orders.length === 0 ? null : E.stats.sum(orders.map((o) => o.cost));
+
+    // Cost of goods (ADR 0298): the bottles the POS moved, net of voids, at
+    // the recorded unit cost `resolveUnitCost` gave the row. An item whose
+    // voids outweigh its sales adds nothing and is counted. An item outside
+    // the active cellar has no cost read here, so it withholds the total as
+    // any uncosted item does; a failed cellar read leaves every one uncosted.
+    const byId = new Map(inventory.map((i) => [i.id, i]));
+    const soldRows = (pos?.items ?? [])
+      .filter((s) => s.bottlesOut > 0)
+      .map((s) => {
+        const row = byId.get(s.inventoryId);
+        return {
+          bottlesOut: s.bottlesOut,
+          unitCost: row?.unitCost ?? null,
+          costBasis: row?.costBasis ?? ("unknown" as const),
+          active: row != null,
+        };
+      });
+    const soldCoverage = summarizeCostBasis(soldRows);
+    const rowCoverage = summarizeCostBasis(soldRows.filter((r) => r.active));
+    const cogsCoverageRead = {
+      ...soldCoverage,
+      bottlesSold: E.stats.sum(soldRows.map((r) => r.bottlesOut)),
+      bottlesCosted: E.stats.sum(
+        soldRows.filter((r) => r.unitCost != null).map((r) => r.bottlesOut),
+      ),
+      itemsNetReturned: (pos?.items ?? []).filter((s) => s.bottlesOut < 0)
+        .length,
+      itemsNotActive: soldRows.filter((r) => !r.active).length,
+    };
+    // A withheld or failed read has no coverage to state.
+    const cogsCoverage =
+      pos == null || inventoryFailed ? null : cogsCoverageRead;
+    const posTraded = pos != null && (pos.checks > 0 || soldRows.length > 0);
+    // Sold, but no stock moved: a glass from a bottle opened earlier, a line
+    // flagged not-stock, or a sale the ledger refused (ADR 0285).
+    const soldWithoutMove = (pos?.items ?? []).filter(
+      (s) => s.sales > 0 && s.bottlesOut <= 0,
+    ).length;
+    // Founder fork, 2026-10-04: "Withhold, say N of M (Recommended)". A sum
+    // over the costed items only is a floor (ADR 0053), and a sum over no
+    // moved stock is a $0 that means "unknown" (ADR 0051).
+    const cogs =
+      soldRows.length === 0 || soldCoverage.unpriced > 0
+        ? null
+        : E.stats.sum(
+            soldRows.map((r) => r.bottlesOut * (r.unitCost as number)),
+          );
 
     // Revenue basis: sell-price valuation of purchased bottles (proxy until a
     // POS revenue feed lands). Menu price is recorded, so this survives an
@@ -527,15 +652,19 @@ export class AnalyticsService {
 
     // Every one of these takes inventory value as its cost input, and the two
     // ratios take revenue as their denominator. A null on either side makes
-    // them unknown, not zero and not infinite.
+    // them unknown, not zero and not infinite. Turns and days of stock keep
+    // a year of purchases: the till covers only the span it has recorded.
     const turnover =
-      inventoryValue == null || cogs == null
+      inventoryValue == null || deliveredPurchases == null
         ? null
-        : E.inventory.inventoryTurnover(cogs, inventoryValue);
+        : E.inventory.inventoryTurnover(deliveredPurchases, inventoryValue);
     const dio =
-      inventoryValue == null || cogs == null
+      inventoryValue == null || deliveredPurchases == null
         ? null
-        : E.inventory.daysInventoryOutstanding(cogs, inventoryValue);
+        : E.inventory.daysInventoryOutstanding(
+            deliveredPurchases,
+            inventoryValue,
+          );
     const gmroi =
       inventoryValue == null || marginDollars == null
         ? null
@@ -620,12 +749,39 @@ export class AnalyticsService {
         ? E.stats.sum(deadStock.map((d) => d.value as number))
         : null;
 
+    const plural = (n: number, one: string, many: string) =>
+      `${n} ${n === 1 ? one : many}`;
+    const cogsHead = `POS bottles out × recorded unit cost (trailing ${COGS_WINDOW_DAYS}d; net of void returns, glasses as the bottles they opened; waste, counts and sales off the till excluded)`;
+    const rowSentence =
+      rowCoverage.total === 0 ? "" : costBasisSentence(rowCoverage);
+    const notActive = cogsCoverageRead.itemsNotActive;
+    const notActiveClause =
+      notActive > 0
+        ? `${rowSentence ? "; " : ""}${plural(notActive, "item", "items")} that sold ${notActive === 1 ? "is" : "are"} not in the active cellar, so no cost was read for ${notActive === 1 ? "it" : "them"}`
+        : "";
+    const cogsBasis = !withSales
+      ? `${cogsHead} — ${SALES_WITHHELD}`
+      : pos == null
+        ? `${cogsHead} — null: the POS sales read failed, and $0 would claim nothing sold`
+        : !posTraded
+          ? `${cogsHead} — null: the POS recorded no closed check and moved no stock in the window, which is either no till feed or no trading`
+          : soldRows.length === 0
+            ? soldWithoutMove > 0
+              ? `${cogsHead} — null: ${plural(soldWithoutMove, "item", "items")} sold at the till but the POS moved no stock for any item, so the cost of what sold is unknown, and $0 would print it as nothing`
+              : `${cogsHead} — null: ${plural(pos.checks, "closed check", "closed checks")}, but no line sold a stock item and the POS moved no stock`
+            : inventoryFailed
+              ? `${cogsHead} — null: the active inventory read failed, so no item that sold can be costed`
+              : cogs == null
+                ? `${cogsHead} — null: ${soldCoverage.priced} of ${soldCoverage.total} items that sold carry a recorded cost, so a total would be a floor (ADR 0053). ${rowSentence}${notActiveClause}`
+                : `${cogsHead} — ${plural(soldCoverage.total, "item", "items")}, ${plural(cogsCoverageRead.bottlesSold, "bottle", "bottles")} out; ${rowSentence}${soldWithoutMove > 0 ? `; ${plural(soldWithoutMove, "item", "items")} sold without moving stock, and ${soldWithoutMove === 1 ? "its" : "their"} cost is not in it` : ""}`;
+
     return {
       basis: {
-        cogs:
-          orders.length === 0
-            ? "delivered procurement_orders (trailing 365d) — null: no delivered order was returned for this window, which is either no purchasing or a read that failed, and $0 would claim the first"
-            : `delivered procurement_orders (trailing 365d) — ${orders.length} order${orders.length === 1 ? "" : "s"} summed`,
+        cogs: cogsBasis,
+        deliveredPurchases:
+          deliveredPurchases == null
+            ? `delivered procurement_orders (trailing ${COGS_WINDOW_DAYS}d) — null: no delivered order was returned, which is either no purchasing or a read that failed, and $0 would claim the first`
+            : `delivered procurement_orders (trailing ${COGS_WINDOW_DAYS}d) — ${plural(orders.length, "order", "orders")} summed; what was bought, not what sold`,
         revenue: inventoryFailed
           ? "unit_price × on-hand qty (POS-revenue proxy) — null: the active inventory read failed"
           : inventory.length === 0
@@ -641,14 +797,18 @@ export class AnalyticsService {
           ? `on-hand qty > 0 with zero wine_consumption_log movement in ${DEAD_STOCK_WINDOW_DAYS}d — null: the active inventory read failed, so no idle row can be named`
           : `on-hand qty > 0 with zero wine_consumption_log movement in ${DEAD_STOCK_WINDOW_DAYS}d; null when the restaurant records no movement at all, or when any idle row has no recorded cost`,
         costDerived:
-          "inventoryValue, grossMarginDollars, grossMargin, cogsRatio, primeCostRatio, inventoryTurnover, daysInventoryOutstanding, gmroi and deadStockCapital are null unless every on-hand row carries a recorded cost (ADR 0051); inventoryTurnover and daysInventoryOutstanding are null again when cogs is null, and the three ratios again when revenue is null, because a ratio over an absent denominator is not a ratio",
+          "inventoryValue, grossMarginDollars, grossMargin, cogsRatio, primeCostRatio, inventoryTurnover, daysInventoryOutstanding and gmroi are null unless every on-hand row carries a recorded cost (ADR 0051), and deadStockCapital unless every idle row does; inventoryTurnover and daysInventoryOutstanding are null again when deliveredPurchases is null, and the three ratios again when revenue is null, because a ratio over an absent denominator is not a ratio; cogs feeds none of them yet",
       },
+      /** True when the till was not read for this caller (ADR 0290 §5). */
+      salesWithheld: !withSales,
       // A failed read is no cellar, not an empty one: a coverage of zero rows
       // would print "no on-hand item carries a recorded cost" (PR #617's
       // audit at 90b7dadff, correctness note 3). basis.inventoryValue says why.
       costCoverage: inventoryFailed ? null : costCoverage,
       inventoryValue,
       cogs,
+      cogsCoverage,
+      deliveredPurchases,
       revenue,
       grossMarginDollars: marginDollars,
       grossMargin,

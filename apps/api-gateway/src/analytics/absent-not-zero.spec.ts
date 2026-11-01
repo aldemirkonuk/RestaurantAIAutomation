@@ -23,9 +23,12 @@ import { separableExtremes, type WeekdayProfile } from "./engine/comparisons";
  * unless it is forced to prove presence.
  */
 
-type Rows = Record<string, any[]>;
+type Rows = Record<string, any[] | null>;
 
-function makeClient(rowsByTable: Rows) {
+/** The fake's pos_item_sales answer; unset is a null payload, a failed read. */
+type Rpc = { data?: unknown; error?: unknown; throws?: boolean };
+
+function makeClient(rowsByTable: Rows, rpc: Rpc = {}) {
   const passthrough = [
     "select",
     "eq",
@@ -48,20 +51,59 @@ function makeClient(rowsByTable: Rows) {
       builder.maybeSingle = jest.fn(() =>
         Promise.resolve({ data: null, error: null }),
       );
+      // A table set to `null` is a FAILED read; absent is empty.
       builder.then = (resolve: any, reject: any) =>
-        Promise.resolve({ data: rowsByTable[table] ?? [], error: null }).then(
-          resolve,
-          reject,
-        );
+        Promise.resolve(
+          rowsByTable[table] === null
+            ? { data: null, error: { message: "statement timeout" } }
+            : { data: rowsByTable[table] ?? [], error: null },
+        ).then(resolve, reject);
       return builder;
     }),
+    rpc: jest.fn(() =>
+      rpc.throws
+        ? Promise.reject(new Error("fetch failed"))
+        : Promise.resolve({ data: rpc.data ?? null, error: rpc.error ?? null }),
+    ),
   };
 }
 
 const RESTAURANT = "33333333-3333-3333-3333-333333333333";
 
-const analytics = (rows: Rows) =>
-  new AnalyticsService({ getClient: () => makeClient(rows) } as any);
+/** A caller with the sales class: an owner or manager (ADR 0290 §5). */
+const HOLDER = { withSales: true };
+
+const analytics = (rows: Rows, rpc?: Rpc) =>
+  new AnalyticsService({ getClient: () => makeClient(rows, rpc) } as any);
+
+/** A pos_item_sales payload, in the function's own snake_case shape. */
+const till = (over: Record<string, unknown> = {}) => ({
+  data: {
+    items: [],
+    checks: 0,
+    lines: 0,
+    unmapped_lines: 0,
+    unmapped_sales: 0,
+    unreadable_lines: 0,
+    ...over,
+  },
+});
+
+const sold = (id: string, bottles_out: number, sales = 60 * bottles_out) => ({
+  inventory_id: id,
+  sales,
+  units: Math.max(bottles_out, 1),
+  lines: 1,
+  bottles_out,
+  mapped: true,
+});
+
+/** The till sold 3 bottles of STOCKED (cost 20) for 180, over 2 checks. */
+const SOLD_THREE = till({
+  items: [sold("inv-1", 3, 180)],
+  checks: 2,
+  lines: 3,
+});
 
 const advanced = (rows: Rows) =>
   new AdvancedAnalyticsService(
@@ -111,21 +153,51 @@ const consumption = (n: number, qty: (i: number) => number) =>
 // ---------------------------------------------------------------------------
 
 describe("financial never reports an empty result set as $0", () => {
-  it("returns null COGS when no delivered order came back", async () => {
-    const out: any = await analytics({
-      restaurant_inventory: [STOCKED],
-    }).getFinancialSummary(RESTAURANT);
-    expect(out.cogs).toBeNull();
-    expect(out.cogs).not.toBe(0);
+  const read = (rows: Rows, rpc?: Rpc) =>
+    analytics(rows, rpc).getFinancialSummary(RESTAURANT, 0, HOLDER) as any;
+
+  it("reads a refused, thrown or misshapen till call as a failed read, and says so", async () => {
+    const noFlag = till({
+      items: [{ ...sold("inv-1", 1), mapped: undefined }],
+    });
+    for (const rpc of [
+      { error: { message: "permission denied" } },
+      { throws: true },
+      { data: { items: "x" } },
+      {},
+      noFlag,
+    ]) {
+      const out = await read({ restaurant_inventory: [STOCKED] }, rpc);
+      expect(out.cogs).toBeNull();
+      expect(out.cogsCoverage).toBeNull();
+      // A null with no explanation is only half a fix.
+      expect(out.basis.cogs).toContain("the POS sales read failed");
+    }
   });
 
-  it("says in the basis WHY the COGS is null, naming both possibilities", async () => {
-    const out: any = await analytics({
-      restaurant_inventory: [STOCKED],
-    }).getFinancialSummary(RESTAURANT);
-    // The load-bearing assertion: a null with no explanation is only half a fix.
-    expect(out.basis.cogs).toContain("no delivered order was returned");
-    expect(out.basis.cogs).toContain("read that failed");
+  it("keeps delivered purchases under their own name, null when absent", async () => {
+    const out = await read({}, SOLD_THREE);
+    expect(out.deliveredPurchases).toBeNull();
+    expect(out.basis.deliveredPurchases).toContain("read that failed");
+  });
+
+  it("returns null COGS when the till recorded nothing, or moved no stock", async () => {
+    const cases: [Rpc, string][] = [
+      [till(), "recorded no closed check"],
+      [
+        till({ checks: 4 }),
+        "4 closed checks, but no line sold a stock item and the POS moved no stock",
+      ],
+      [
+        till({ items: [sold("inv-1", 0, 500)], checks: 5 }),
+        "1 item sold at the till but the POS moved no stock for any item",
+      ],
+    ];
+    for (const [rpc, why] of cases) {
+      const out = await read({ restaurant_inventory: [STOCKED] }, rpc);
+      expect(out.cogs).toBeNull();
+      expect(out.basis.cogs).toContain(why);
+    }
   });
 
   it("returns null revenue when no inventory row came back", async () => {
@@ -135,20 +207,108 @@ describe("financial never reports an empty result set as $0", () => {
     expect(out.basis.revenue).toContain("no inventory row was returned");
   });
 
-  it("still reports a real COGS, and counts the orders it summed", async () => {
-    const out: any = await analytics({
-      restaurant_inventory: [STOCKED],
-      procurement_orders: [DELIVERED],
-    }).getFinancialSummary(RESTAURANT);
-    expect(out.cogs).toBe(480);
-    expect(out.basis.cogs).toContain("1 order summed");
-    expect(out.revenue).toBe(300); // 5 × 60
+  it("cost of goods is what sold at its cost, not what was delivered (A-046)", async () => {
+    const out = await read(
+      { restaurant_inventory: [STOCKED], procurement_orders: [DELIVERED] },
+      SOLD_THREE,
+    );
+    // 3 bottles out × the recorded cost of 20. The pre-fix figure was 480,
+    // the delivered order, printed as "Cost of goods (365d)".
+    expect(out.cogs).toBe(60);
+    expect(out.deliveredPurchases).toBe(480);
+    expect(out.basis.cogs).toContain("1 item, 3 bottles out");
+    expect(out.basis.deliveredPurchases).toContain("1 order summed");
+    expect(out.cogsCoverage).toMatchObject({
+      total: 1,
+      priced: 1,
+      complete: true,
+      bottlesSold: 3,
+      bottlesCosted: 3,
+      itemsNetReturned: 0,
+      itemsNotActive: 0,
+    });
+    // Turns still read a year of purchases (480 / 100); revenue is still
+    // the shelf proxy, 5 × 60.
+    expect(out.inventoryTurnover).toBeCloseTo(4.8, 10);
+    expect(out.revenue).toBe(300);
     expect(out.basis.revenue).toContain("1 inventory row valued");
   });
 
-  it("withholds every ratio that would divide by an absent COGS or revenue", async () => {
+  it("leaves out an item that sold without moving stock, and says so", async () => {
+    const out = await read(
+      { restaurant_inventory: [STOCKED] },
+      till({ items: [sold("inv-1", 3), sold("inv-2", 0, 50)], checks: 3 }),
+    );
+    expect(out.cogs).toBe(60);
+    expect(out.basis.cogs).toContain(
+      "1 item sold without moving stock, and its cost is not in it",
+    );
+  });
+
+  it("withholds COGS when an item that sold has no cost, is not in the cellar, or the cellar read failed", async () => {
+    const uncosted = await read(
+      { restaurant_inventory: [{ ...STOCKED, last_purchase_price: null }] },
+      SOLD_THREE,
+    );
+    expect(uncosted.cogs).toBeNull();
+    expect(uncosted.basis.cogs).toContain("0 of 1 items that sold");
+
+    const gone = await read(
+      { restaurant_inventory: [STOCKED] },
+      till({
+        items: [sold("inv-1", 3), sold("inv-9", 1), sold("inv-3", -1, 0)],
+        checks: 4,
+      }),
+    );
+    expect(gone.cogs).toBeNull();
+    expect(gone.basis.cogs).toContain(
+      "1 of 2 items that sold carry a recorded cost",
+    );
+    expect(gone.basis.cogs).toContain(
+      "1 item that sold is not in the active cellar",
+    );
+    expect(gone.cogsCoverage).toMatchObject({
+      itemsNotActive: 1,
+      itemsNetReturned: 1,
+    });
+
+    const failed = await read({ restaurant_inventory: null }, SOLD_THREE);
+    expect(failed.cogs).toBeNull();
+    expect(failed.cogsCoverage).toBeNull();
+    expect(failed.basis.cogs).toContain(
+      "the active inventory read failed, so no item that sold can be costed",
+    );
+  });
+
+  it("reads the till only for a caller holding the sales class (ADR 0290 §5)", async () => {
+    for (const opts of [undefined, {}, { withSales: false }, HOLDER]) {
+      const client = makeClient(
+        { restaurant_inventory: [STOCKED] },
+        SOLD_THREE,
+      );
+      const out: any = await new AnalyticsService({
+        getClient: () => client,
+      } as any).getFinancialSummary(RESTAURANT, 0, opts);
+      if (opts === HOLDER) {
+        expect(client.rpc).toHaveBeenCalledWith("pos_item_sales", {
+          p_restaurant_id: RESTAURANT,
+          p_since: expect.any(String),
+        });
+        expect(out.cogs).toBe(60);
+        expect(out.salesWithheld).toBe(false);
+        continue;
+      }
+      expect(client.rpc).not.toHaveBeenCalled();
+      expect(out.cogs).toBeNull();
+      expect(out.cogsCoverage).toBeNull();
+      expect(out.salesWithheld).toBe(true);
+      expect(out.basis.cogs).toContain("withheld: sales figures");
+    }
+  });
+
+  it("withholds every ratio that would divide by absent purchases or revenue", async () => {
     // Inventory is fully priced here, so the cost-coverage gate is OPEN — the
-    // only thing left to withhold these is the missing COGS/revenue itself.
+    // only thing left to withhold these is the missing purchases/revenue.
     const out: any = await analytics({
       restaurant_inventory: [STOCKED],
     }).getFinancialSummary(RESTAURANT);
