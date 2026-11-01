@@ -590,6 +590,7 @@ function writeLedger(payload: unknown): ExportDoc {
   const b = obj(d.basis);
   const cc = d.costCoverage == null ? null : obj(d.costCoverage);
   const costBasis = "Needs a complete cost basis";
+  const turnsBasis = `${costBasis} and at least 28 days of POS sales`;
   return doc({
     figures: [
       f("Cellar at cost", figure(d.inventoryValue, "Not every on-hand row carries a recorded cost"), "money"),
@@ -597,8 +598,8 @@ function writeLedger(payload: unknown): ExportDoc {
       f("Sell-price valuation", figure(d.revenue, "No inventory row came back"), "money"),
       f("Gross margin", figure(d.grossMargin, costBasis), "ratio"),
       f("COGS ratio", figure(d.cogsRatio, costBasis), "ratio"),
-      f("Inventory turns", figure(d.inventoryTurnover, `${costBasis} and a year of delivered orders`), "count"),
-      f("Days of inventory", figure(d.daysInventoryOutstanding, `${costBasis} and a year of delivered orders`), "days"),
+      f("Inventory turns", figure(d.inventoryTurnover, turnsBasis), "count"),
+      f("Days of inventory", figure(d.daysInventoryOutstanding, turnsBasis), "days"),
       f("GMROI", figure(d.gmroi, costBasis), "count"),
       f("Capital sitting still", figure(d.deadStockCapital, "No movement signal recorded, or an idle row has no cost"), "money"),
     ],

@@ -76,6 +76,9 @@ const HOLDER = { withSales: true };
 const analytics = (rows: Rows, rpc?: Rpc) =>
   new AnalyticsService({ getClient: () => makeClient(rows, rpc) } as any);
 
+const daysAgo = (n: number) =>
+  new Date(Date.now() - n * 86400000).toISOString();
+
 /** A pos_item_sales payload, in the function's own snake_case shape. */
 const till = (over: Record<string, unknown> = {}) => ({
   data: {
@@ -98,11 +101,12 @@ const sold = (id: string, bottles_out: number, sales = 60 * bottles_out) => ({
   mapped: true,
 });
 
-/** The till sold 3 bottles of STOCKED (cost 20) for 180, over 2 checks. */
+/** The till sold 3 bottles of STOCKED (cost 20) for 180 over 60 days. */
 const SOLD_THREE = till({
   items: [sold("inv-1", 3, 180)],
   checks: 2,
   lines: 3,
+  first_sale_at: daysAgo(60),
 });
 
 const advanced = (rows: Rows) =>
@@ -229,9 +233,13 @@ describe("financial never reports an empty result set as $0", () => {
       itemsNotInBooks: 0,
       itemsCostUnread: 0,
     });
-    // Turns still read a year of purchases (480 / 100); revenue is still
-    // the shelf proxy, 5 × 60.
-    expect(out.inventoryTurnover).toBeCloseTo(4.8, 10);
+    // ADR 0298 decision 4: 60 of cost over the 60 days the till observed is
+    // 365 a year, against 100 on the shelf; the 480 delivered feeds no turn.
+    expect(out.cogsWindow).toMatchObject({ days: 60 });
+    expect(out.inventoryTurnover).toBeCloseTo(3.65, 10);
+    expect(out.daysInventoryOutstanding).toBeCloseTo(100, 10);
+    expect(out.basis.costDerived).toContain("60 days observed");
+    // Revenue is still the shelf proxy, 5 × 60.
     expect(out.revenue).toBe(300);
     expect(out.basis.revenue).toContain("1 inventory row valued");
   });
@@ -286,7 +294,7 @@ describe("financial never reports an empty result set as $0", () => {
   it("reads the till only for a caller holding the sales class (ADR 0290 §5)", async () => {
     for (const opts of [undefined, {}, { withSales: false }, HOLDER]) {
       const client = makeClient(
-        { restaurant_inventory: [STOCKED] },
+        { restaurant_inventory: [STOCKED], procurement_orders: [DELIVERED] },
         SOLD_THREE,
       );
       const out: any = await new AnalyticsService({
@@ -304,14 +312,56 @@ describe("financial never reports an empty result set as $0", () => {
       expect(client.rpc).not.toHaveBeenCalled();
       expect(out.cogs).toBeNull();
       expect(out.cogsCoverage).toBeNull();
+      expect(out.cogsWindow).toBeNull();
+      // Turns no longer fall back to purchases for a caller without sales.
+      expect(out.inventoryTurnover).toBeNull();
+      expect(out.daysInventoryOutstanding).toBeNull();
       expect(out.salesWithheld).toBe(true);
       expect(out.basis.cogs).toContain("withheld: sales figures");
     }
   });
 
-  it("withholds every ratio that would divide by absent purchases or revenue", async () => {
+  // PR #617's audit at 847f2470d: first_sale_at is the earlier of the first
+  // closed check and the first POS stock move. Where they are a day or more
+  // apart the basis says which starts first and how many days later the
+  // other does, and names no date (ADR 0296).
+  it("names which clock starts first, and no date", async () => {
+    const at = (check: number, move: number) =>
+      till({
+        ...SOLD_THREE.data,
+        first_sale_at: daysAgo(Math.max(check, move)),
+        first_check_at: daysAgo(check),
+        first_move_at: daysAgo(move),
+      });
+    for (const [rpc, says] of [
+      [at(60, 45), "sales start at the first closed check in the window and stock moves at the first POS ledger row 15 days later, so cost of goods holds no stock move from those days while the span annualised includes them"],
+      [at(50, 60), "stock moves start at the first POS ledger row in the window and sales at the first closed check 10 days later, so cost of goods and the span annualised include those days"],
+      [at(60, 60), null],
+      [till({ ...SOLD_THREE.data, first_check_at: daysAgo(60) }), null],
+    ] as [Rpc, string | null][]) {
+      const out = await read({ restaurant_inventory: [STOCKED] }, rpc);
+      expect(out.cogs).toBe(60);
+      if (says) expect(out.basis.cogs).toContain(says);
+      else expect(out.basis.cogs).not.toContain("first POS ledger row");
+      expect(out.basis.cogs).not.toMatch(/\d{4}-\d{2}-\d{2}/);
+    }
+  });
+
+  it("withholds turns and days of stock under 28 days of till history", async () => {
+    const out = await read(
+      { restaurant_inventory: [STOCKED] },
+      till({ ...SOLD_THREE.data, first_sale_at: daysAgo(10) }),
+    );
+    expect(out.cogsWindow).toMatchObject({ days: 10 });
+    expect(out.cogs).toBe(60);
+    expect(out.inventoryTurnover).toBeNull();
+    expect(out.daysInventoryOutstanding).toBeNull();
+    expect(out.basis.costDerived).toContain("at least 28 days of POS sales");
+  });
+
+  it("withholds every ratio that would divide by an absent cost of goods or revenue", async () => {
     // Inventory is fully priced here, so the cost-coverage gate is OPEN — the
-    // only thing left to withhold these is the missing purchases/revenue.
+    // only thing left to withhold these is the missing till and revenue.
     const out: any = await analytics({
       restaurant_inventory: [STOCKED],
     }).getFinancialSummary(RESTAURANT);

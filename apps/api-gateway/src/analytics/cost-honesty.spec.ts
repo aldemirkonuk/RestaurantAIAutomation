@@ -433,6 +433,24 @@ describe("getFinancialSummary tells the truth about an uncosted cellar", () => {
     ).toHaveLength(1);
   });
 
+  it("withholds COGS when the till cannot say, delivered orders or not", async () => {
+    // This assertion once read `expect(out.cogs).toBe(0)`, then summed the
+    // delivered orders. Neither is what sold (A-046, ADR 0298).
+    const out = await summary(
+      {
+        restaurant_inventory: [RECORDED],
+        procurement_orders: [
+          { id: "po-1", total_cost: 480, status: "DELIVERED", delivered_at: recently },
+        ],
+      },
+      { error: { message: "timeout" } },
+    );
+    expect(out.cogs).toBeNull();
+    expect(out.deliveredPurchases).toBe(480);
+    expect(out.inventoryTurnover).toBeNull();
+    expect(out.basis.cogs).toContain("null");
+  });
+
   it("stops the basis claiming WAC for a value that never touched WAC", async () => {
     const out = await build([UNPRICED, RECORDED]).getFinancialSummary(
       RESTAURANT,

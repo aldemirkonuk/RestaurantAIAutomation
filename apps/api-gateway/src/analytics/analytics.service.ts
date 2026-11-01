@@ -89,6 +89,12 @@ interface PosItemSales {
 interface PosSales {
   items: PosItemSales[];
   checks: number;
+  /** The earlier of the two below. */
+  firstSaleAt: string | null;
+  /** The first closed check in the window: where sales start. */
+  firstCheckAt: string | null;
+  /** The first POS stock move in the window: where cost of goods starts. */
+  firstMoveAt: string | null;
 }
 
 /** A sold item's recorded cost, read from a row the active cellar left out. */
@@ -100,6 +106,13 @@ interface SoldItemCost {
 }
 
 const COGS_WINDOW_DAYS = 365;
+/** A year, for annualising a shorter observed span. */
+const DAYS_PER_YEAR = 365;
+/**
+ * Below four weeks of observed sales a year's turns is an extrapolation of a
+ * fortnight, not a measurement, so turnover and days of stock are null.
+ */
+const MIN_ANNUALISED_SPAN_DAYS = 28;
 /** Ids per request in `loadSoldItemCost`: one row per id, far below the cap. */
 const SOLD_COST_READ_SLICE = 150;
 
@@ -619,7 +632,16 @@ export class AnalyticsService {
         });
         return null;
       }
-      return { items, checks };
+      return {
+        items,
+        checks,
+        firstSaleAt:
+          typeof d.first_sale_at === "string" ? d.first_sale_at : null,
+        firstCheckAt:
+          typeof d.first_check_at === "string" ? d.first_check_at : null,
+        firstMoveAt:
+          typeof d.first_move_at === "string" ? d.first_move_at : null,
+      };
     } catch (e) {
       this.logQueryFailure("pos_item_sales", e);
       return null;
@@ -763,20 +785,74 @@ export class AnalyticsService {
     const marginDollars =
       inventoryValue == null || revenue == null ? null : revenue - inventoryValue;
 
-    // Every one of these takes inventory value as its cost input, and the two
-    // ratios take revenue as their denominator. A null on either side makes
-    // them unknown, not zero and not infinite. Turns and days of stock keep
-    // a year of purchases: the till covers only the span it has recorded.
-    const turnover =
-      inventoryValue == null || deliveredPurchases == null
+    // ---- The span the year is read from. ----
+    // A house with two months of till history has two months of cost of
+    // goods; reading that against today's stock as a year would understate
+    // turns sixfold. So the cost is annualised from the span actually
+    // observed, and withheld under four weeks.
+    const spanDays =
+      pos?.firstSaleAt == null
         ? null
-        : E.inventory.inventoryTurnover(deliveredPurchases, inventoryValue);
+        : Math.min(
+            COGS_WINDOW_DAYS,
+            Math.max(
+              1,
+              Math.round((Date.now() - Date.parse(pos.firstSaleAt)) / 86400000),
+            ),
+          );
+    const cogsWindow =
+      pos?.firstSaleAt == null || spanDays == null || !Number.isFinite(spanDays)
+        ? null
+        : {
+            since: pos.firstSaleAt,
+            days: spanDays,
+            firstCheckAt: pos.firstCheckAt,
+            firstMoveAt: pos.firstMoveAt,
+          };
+    // The span starts at the earlier of two clocks: sales at the first closed
+    // check, cost of goods at the first POS stock move. When they are a day
+    // or more apart, one figure holds days the other does not, and the basis
+    // says which clock starts first and how many days later the other does.
+    // It names no date: a date is a day of the house's clock (ADR 0296), and
+    // this reader needs no zone, so it cuts no day of its own. Nothing here
+    // corrects for the gap or measures its size.
+    const spanGap = (() => {
+      const c = Date.parse(pos?.firstCheckAt ?? "");
+      const m = Date.parse(pos?.firstMoveAt ?? "");
+      if (!Number.isFinite(c) || !Number.isFinite(m)) return null;
+      const days = Math.round(Math.abs(m - c) / 86400000);
+      if (days < 1) return null;
+      return { checksFirst: c < m, days };
+    })();
+    const annualFactor =
+      cogsWindow != null && cogsWindow.days >= MIN_ANNUALISED_SPAN_DAYS
+        ? DAYS_PER_YEAR / cogsWindow.days
+        : null;
+    const annualCogs =
+      cogs == null || annualFactor == null ? null : cogs * annualFactor;
+
+    // Turns and days of stock divide the cost of what sold, annualised from
+    // the observed span, by today's inventory at cost, so they also need
+    // every on-hand row costed (ADR 0298, decision 4).
+    //
+    // Interim, until the slice that reads revenue from the till: GMROI and
+    // the three margin ratios below still take inventory value as their cost
+    // input and the shelf-value proxy as revenue, exactly as before this
+    // slice. A null on either side makes them unknown, not zero or infinite.
+    const turnover =
+      inventoryValue == null || annualCogs == null
+        ? null
+        : E.inventory.inventoryTurnover(annualCogs, inventoryValue);
     const dio =
-      inventoryValue == null || deliveredPurchases == null
+      inventoryValue == null ||
+      cogs == null ||
+      annualFactor == null ||
+      cogsWindow == null
         ? null
         : E.inventory.daysInventoryOutstanding(
-            deliveredPurchases,
+            cogs,
             inventoryValue,
+            cogsWindow.days,
           );
     const gmroi =
       inventoryValue == null || marginDollars == null
@@ -878,6 +954,14 @@ export class AnalyticsService {
       gone > 0
         ? `${rowSentence ? "; " : ""}${plural(gone, "item", "items")} that sold ${gone === 1 ? "is" : "are"} no longer in the books (no inventory row of this house), so nothing records what ${gone === 1 ? "it" : "they"} cost`
         : "";
+    // Sales are not read from the till yet, so only the span's own clock is
+    // named: which figure holds the days between the two first rows.
+    const spanClause =
+      spanGap == null
+        ? ""
+        : spanGap.checksFirst
+          ? `; sales start at the first closed check in the window and stock moves at the first POS ledger row ${plural(spanGap.days, "day", "days")} later, so cost of goods holds no stock move from those days while the span annualised includes them`
+          : `; stock moves start at the first POS ledger row in the window and sales at the first closed check ${plural(spanGap.days, "day", "days")} later, so cost of goods and the span annualised include those days`;
     const cogsBasis = !withSales
       ? `${cogsHead} — ${SALES_WITHHELD}`
       : pos == null
@@ -894,7 +978,7 @@ export class AnalyticsService {
                 : `${cogsHead} — null: ${plural(unread, "item", "items")} that sold ${unread === 1 ? "is" : "are"} no longer active, and the read of ${unread === 1 ? "its row" : "their rows"} failed, so ${unread === 1 ? "its" : "their"} cost is unknown and a total would be a floor`
               : cogs == null
                 ? `${cogsHead} — null: ${soldCoverage.priced} of ${soldCoverage.total} items that sold carry a recorded cost, so a total would be a floor (ADR 0053). ${rowSentence}${retiredClause}${goneClause}`
-                : `${cogsHead} — ${plural(soldCoverage.total, "item", "items")}, ${plural(cogsCoverageRead.bottlesSold, "bottle", "bottles")} out; ${rowSentence}${retiredClause}${soldWithoutMove > 0 ? `; ${plural(soldWithoutMove, "item", "items")} sold without moving stock, and ${soldWithoutMove === 1 ? "its" : "their"} cost is not in it` : ""}`;
+                : `${cogsHead} — ${plural(soldCoverage.total, "item", "items")}, ${plural(cogsCoverageRead.bottlesSold, "bottle", "bottles")} out; ${rowSentence}${retiredClause}${soldWithoutMove > 0 ? `; ${plural(soldWithoutMove, "item", "items")} sold without moving stock, and ${soldWithoutMove === 1 ? "its" : "their"} cost is not in it` : ""}${spanClause}`;
 
     return {
       basis: {
@@ -917,8 +1001,7 @@ export class AnalyticsService {
         deadStock: inventoryFailed
           ? `on-hand qty > 0 with zero wine_consumption_log movement in ${DEAD_STOCK_WINDOW_DAYS}d — null: the active inventory read failed, so no idle row can be named`
           : `on-hand qty > 0 with zero wine_consumption_log movement in ${DEAD_STOCK_WINDOW_DAYS}d; null when the restaurant records no movement at all, or when any idle row has no recorded cost`,
-        costDerived:
-          "inventoryValue, grossMarginDollars, grossMargin, cogsRatio, primeCostRatio, inventoryTurnover, daysInventoryOutstanding and gmroi are null unless every on-hand row carries a recorded cost (ADR 0051), and deadStockCapital unless every idle row does; inventoryTurnover and daysInventoryOutstanding are null again when deliveredPurchases is null, and the three ratios again when revenue is null, because a ratio over an absent denominator is not a ratio; cogs feeds none of them yet",
+        costDerived: `inventoryValue, grossMarginDollars, grossMargin, cogsRatio, primeCostRatio, inventoryTurnover, daysInventoryOutstanding and gmroi are null unless every on-hand row carries a recorded cost (ADR 0051), and deadStockCapital unless every idle row does; the three ratios are null again when revenue is null, because a ratio over an absent denominator is not a ratio. inventoryTurnover and daysInventoryOutstanding also need cogs and at least ${MIN_ANNUALISED_SPAN_DAYS} days of POS sales: the cost of the observed span is annualised (${cogsWindow == null ? "no span observed" : `${cogsWindow.days} days observed`}) against today's inventory value, not an average. cogs feeds no other figure yet`,
       },
       /** True when the till was not read for this caller (ADR 0290 §5). */
       salesWithheld: !withSales,
@@ -929,6 +1012,7 @@ export class AnalyticsService {
       inventoryValue,
       cogs,
       cogsCoverage,
+      cogsWindow,
       deliveredPurchases,
       revenue,
       grossMarginDollars: marginDollars,
