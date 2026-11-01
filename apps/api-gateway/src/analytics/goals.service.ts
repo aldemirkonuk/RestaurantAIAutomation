@@ -43,13 +43,9 @@ import {
   type SpecRejection,
 } from "./report-cuttings";
 
-import {
-  DAYS_OF_STOCK_WITHHELD,
-  SALES_GATED_GOAL_METRICS,
-  salesGatedBit,
-} from "./sales-gated-goals";
+import { DAYS_OF_STOCK_WITHHELD, isSalesGatedGoal } from "./sales-gated-goals";
 
-export { DAYS_OF_STOCK_WITHHELD, SALES_GATED_GOAL_METRICS, salesGatedBit };
+export { DAYS_OF_STOCK_WITHHELD };
 
 /** A goal row for a caller without sales (ADR 0298 decision 9): a gated goal's scores blanked. */
 export function goalRowForViewer<T extends Record<string, any>>(
@@ -57,7 +53,7 @@ export function goalRowForViewer<T extends Record<string, any>>(
   gate: SalesGate,
 ): T {
   if (gate.withSales === true) return row;
-  if (!SALES_GATED_GOAL_METRICS.has(String(row?.metric_key ?? ""))) return row;
+  if (!isSalesGatedGoal(row?.metric_key)) return row;
   return {
     ...row,
     current_value: null,
@@ -523,7 +519,7 @@ export class GoalsService {
     // Without sales, a gated goal is answered with the reason, not thrown.
     if (
       gate.withSales !== true &&
-      SALES_GATED_GOAL_METRICS.has(String(goal.metric_key))
+      isSalesGatedGoal(goal.metric_key)
     ) {
       return {
         goal: goalRowForViewer(goal, gate),
