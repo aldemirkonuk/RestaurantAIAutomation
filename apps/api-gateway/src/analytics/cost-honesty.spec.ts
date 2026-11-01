@@ -25,7 +25,10 @@ import { resolveUnitCost, summarizeCostBasis } from "./inventory-cost";
 
 type Rows = Record<string, any[] | null>;
 
-function makeClient(rowsByTable: Rows) {
+/** What `.rpc("pos_item_sales")` answers; unset reads as a failed read. */
+type Rpc = { data?: unknown; error?: unknown };
+
+function makeClient(rowsByTable: Rows, rpc: Rpc = {}) {
   const passthrough = [
     "select",
     "eq",
@@ -45,6 +48,18 @@ function makeClient(rowsByTable: Rows) {
     from: jest.fn((table: string) => {
       const builder: any = {};
       for (const m of passthrough) builder[m] = jest.fn(() => builder);
+      // `eq` and `in` filter a row only on a column the fixture row carries,
+      // so a fixture that sets `is_active: false` is a row the active cellar
+      // read leaves out, and every older fixture reads as before.
+      const keep: Array<(r: any) => boolean> = [];
+      builder.eq = jest.fn((k: string, v: unknown) => {
+        keep.push((r) => !(k in r) || r[k] === v);
+        return builder;
+      });
+      builder.in = jest.fn((k: string, vs: unknown[]) => {
+        keep.push((r) => !(k in r) || vs.includes(r[k]));
+        return builder;
+      });
       builder.maybeSingle = jest.fn(() =>
         Promise.resolve({ data: null, error: null }),
       );
@@ -57,14 +72,24 @@ function makeClient(rowsByTable: Rows) {
                 data: null,
                 error: { code: "57014", message: "statement timeout" },
               }
-            : { data: rowsByTable[table] ?? [], error: null },
+            : {
+                data: (rowsByTable[table] ?? []).filter((r) =>
+                  keep.every((k) => k(r)),
+                ),
+                error: null,
+              },
         ).then(resolve, reject);
       return builder;
     }),
+    rpc: jest.fn(() =>
+      Promise.resolve({ data: rpc.data ?? null, error: rpc.error ?? null }),
+    ),
   };
 }
 
 const RESTAURANT = "33333333-3333-3333-3333-333333333333";
+/** A caller with the sales class: an owner or manager (ADR 0290 §5). */
+const HOLDER = { withSales: true };
 const recently = new Date(Date.now() - 3 * 86400000).toISOString();
 
 /** The production shape: a menu price, and no recorded cost of any kind. */
@@ -89,8 +114,21 @@ const RECORDED = {
   master_wine_id: "mw-recorded",
 };
 
-const analytics = (rows: Rows) =>
-  new AnalyticsService({ getClient: () => makeClient(rows) } as any);
+const analytics = (rows: Rows, rpc?: Rpc) =>
+  new AnalyticsService({ getClient: () => makeClient(rows, rpc) } as any);
+
+/** A pos_item_sales payload: per item [bottles out, sales]. */
+const till = (sold: Record<string, [number, number]>) => ({
+  data: {
+    items: Object.entries(sold).map(([id, [bottles, sales]]) => ({
+      inventory_id: id,
+      sales,
+      bottles_out: bottles,
+      mapped: true,
+    })),
+    checks: 4,
+  },
+});
 
 const advanced = (rows: Rows) =>
   new AdvancedAnalyticsService(
@@ -244,6 +282,155 @@ describe("getFinancialSummary tells the truth about an uncosted cellar", () => {
     expect(out.deliveredPurchases).toBeNull();
     expect(out.deliveredPurchases).not.toBe(0);
     expect(out.basis.deliveredPurchases).toContain("null");
+  });
+
+  /** The summary for a sales holder, over these rows and this till. */
+  const summary = (rows: Rows, rpc: Rpc): Promise<any> =>
+    analytics(rows, rpc).getFinancialSummary(RESTAURANT, 0, HOLDER);
+
+  it("withholds COGS when an item that sold has no recorded cost (fork a)", async () => {
+    // Founder fork 2026-10-04: "Withhold, say N of M (Recommended)". UNPRICED
+    // is sold out, so the on-hand valuation is complete and is NOT what
+    // withholds this: the cost of what sold is.
+    const out = await summary(
+      { restaurant_inventory: [{ ...UNPRICED, stock_live: 0 }, RECORDED] },
+      till({ [UNPRICED.id]: [2, 200], [RECORDED.id]: [3, 180] }),
+    );
+    expect(out.inventoryValue).toBe(100);
+    expect(out.cogs).toBeNull();
+    expect(out.cogsCoverage).toMatchObject({
+      total: 2,
+      priced: 1,
+      unpriced: 1,
+      complete: false,
+      bottlesSold: 5,
+      bottlesCosted: 3,
+    });
+    expect(out.basis.cogs).toContain(
+      "1 of 2 items that sold carry a recorded cost",
+    );
+    expect(out.inventoryTurnover).toBeNull();
+    expect(out.daysInventoryOutstanding).toBeNull();
+  });
+
+  // PR #617's audit at 847f2470d: a sold item deleted on /inventory (a soft
+  // delete, is_active = false) is missing from the active read, though its
+  // row still holds its cost.
+  /** Deleted on /inventory: inactive, sold out, and its cost still recorded. */
+  const RETIRED = {
+    ...RECORDED,
+    id: "inv-retired",
+    stock_live: 0,
+    last_purchase_price: 30,
+    is_active: false,
+  };
+  const ACTIVE = { ...RECORDED, is_active: true };
+  const BOTH = till({ [RETIRED.id]: [1, 90], [RECORDED.id]: [3, 180] });
+
+  it("costs an item that sold and was deleted from its own row", async () => {
+    const out = await summary({ restaurant_inventory: [ACTIVE, RETIRED] }, BOTH);
+    // 1 × 30 for the deleted row, 3 × 20 for the active one.
+    expect(out.cogs).toBe(90);
+    expect(out.cogsCoverage).toMatchObject({
+      total: 2,
+      complete: true,
+      itemsNoLongerActive: 1,
+      itemsNotInBooks: 0,
+      itemsCostUnread: 0,
+    });
+    expect(out.basis.cogs).toContain(
+      "1 of these rows is no longer active and read all the same",
+    );
+    // The deleted row is not on hand: the cellar value is the active one.
+    expect(out.inventoryValue).toBe(100);
+  });
+
+  it("costs a deleted item from its lots' WAC, through the same resolveUnitCost", async () => {
+    const out = await summary(
+      {
+        restaurant_inventory: [ACTIVE, { ...RETIRED, last_purchase_price: null }],
+        inventory_lot_rollup: [
+          { inventory_id: RETIRED.id, live_qty: 2, wac: 25, has_invoice_cost: true, wac_qty: 2 },
+        ],
+      },
+      till({ [RETIRED.id]: [2, 180], [RECORDED.id]: [3, 180] }),
+    );
+    expect(out.cogs).toBe(2 * 25 + 3 * 20);
+    expect(out.cogsCoverage.byBasis).toMatchObject({
+      invoice_lot_wac: 1,
+      last_purchase_price: 1,
+    });
+  });
+
+  it("withholds when a deleted item's row has no recorded cost, and says that", async () => {
+    const out = await summary(
+      { restaurant_inventory: [ACTIVE, { ...RETIRED, last_purchase_price: null }] },
+      BOTH,
+    );
+    expect(out.cogs).toBeNull();
+    expect(out.cogsCoverage).toMatchObject({ unpriced: 1, itemsNoLongerActive: 1 });
+    expect(out.basis.cogs).toContain("no recorded cost (1)");
+  });
+
+  it("names an item with no inventory row as no longer in the books, not uncosted", async () => {
+    const out = await summary(
+      { restaurant_inventory: [ACTIVE] },
+      till({ "inv-gone": [1, 90], [RECORDED.id]: [3, 180] }),
+    );
+    expect(out.cogs).toBeNull();
+    expect(out.cogsCoverage).toMatchObject({
+      unpriced: 1,
+      itemsNoLongerActive: 0,
+      itemsNotInBooks: 1,
+      itemsCostUnread: 0,
+    });
+    expect(out.basis.cogs).toContain(
+      "1 item that sold is no longer in the books (no inventory row of this house)",
+    );
+    // The one row the books hold is costed; no row is said to lack a cost.
+    expect(out.basis.cogs).toContain("every row in scope has a recorded cost");
+  });
+
+  it("withholds and says the read failed when a deleted item's row cannot be read", async () => {
+    // The second restaurant_inventory read (the sold-item cost read) is
+    // answered as the `failed` table, which the fake fails.
+    const client: any = makeClient(
+      { restaurant_inventory: [ACTIVE, RETIRED], failed: null },
+      BOTH,
+    );
+    const from = client.from;
+    let reads = 0;
+    client.from = jest.fn((table: string) =>
+      table !== "restaurant_inventory" || ++reads === 1
+        ? from(table)
+        : from("failed"),
+    );
+    const out: any = await new AnalyticsService({
+      getClient: () => client,
+    } as any).getFinancialSummary(RESTAURANT, 0, HOLDER);
+    expect(reads).toBe(2);
+    expect(out.cogs).toBeNull();
+    expect(out.cogsCoverage).toMatchObject({
+      itemsCostUnread: 1,
+      itemsNotInBooks: 0,
+      itemsNoLongerActive: 0,
+    });
+    expect(out.basis.cogs).toContain("the read of its row failed");
+    expect(out.basis.cogs).not.toContain("no longer in the books");
+  });
+
+  it("reads no row twice when every item that sold is active", async () => {
+    const client: any = makeClient(
+      { restaurant_inventory: [ACTIVE, RETIRED] },
+      till({ [RECORDED.id]: [3, 180] }),
+    );
+    const out: any = await new AnalyticsService({
+      getClient: () => client,
+    } as any).getFinancialSummary(RESTAURANT, 0, HOLDER);
+    expect(out.cogs).toBe(60);
+    expect(
+      client.from.mock.calls.filter(([t]: [string]) => t === "restaurant_inventory"),
+    ).toHaveLength(1);
   });
 
   it("stops the basis claiming WAC for a value that never touched WAC", async () => {

@@ -91,7 +91,17 @@ interface PosSales {
   checks: number;
 }
 
+/** A sold item's recorded cost, read from a row the active cellar left out. */
+interface SoldItemCost {
+  unitCost: number | null;
+  costBasis: ReturnType<typeof resolveUnitCost>["costBasis"];
+  /** `is_active` on the row: false for an item deleted on /inventory. */
+  active: boolean;
+}
+
 const COGS_WINDOW_DAYS = 365;
+/** Ids per request in `loadSoldItemCost`: one row per id, far below the cap. */
+const SOLD_COST_READ_SLICE = 150;
 
 /** The basis tail of a till figure withheld from this caller. */
 export const SALES_WITHHELD =
@@ -237,6 +247,76 @@ export class AnalyticsService {
       };
     });
     return { items, failed };
+  }
+
+  /**
+   * The recorded cost of items that moved stock at the till but are not in
+   * the active cellar `loadInventory` reads (ADR 0298 Decision 1). Deleting
+   * an item on /inventory only sets `is_active = false`
+   * (inventory.service.ts `softDeleteItem`), so its row keeps its
+   * last_purchase_price and its lots keep their cost. The answer comes from
+   * the same two sources through the same `resolveUnitCost`, so no valuation
+   * branch is added and OD-100 is untouched.
+   *
+   * The map holds only the ids this house still has a restaurant_inventory
+   * row for, with whether that row is active (it can be, when the active
+   * read above failed or raced); an id missing from it is not in this
+   * house's books at all. `null` means a read failed, so neither answer can
+   * be given (ADR 0067).
+   */
+  private async loadSoldItemCost(
+    restaurantId: string,
+    ids: string[],
+  ): Promise<Map<string, SoldItemCost> | null> {
+    const client = this.dbService.getClient();
+    try {
+      // Read in slices of SOLD_COST_READ_SLICE ids. Each slice returns at most
+      // one row per id from either relation, so no slice can reach
+      // PostgREST's 1,000-row cap (ADR 0292) and be cut short in silence,
+      // and no request carries thousands of ids in its URL. Under a failed
+      // active read every item that sold comes through here (CI gate at
+      // fd0a57669, note 1).
+      const rowsRead: any[] = [];
+      const lotsRead: any[] = [];
+      for (let at = 0; at < ids.length; at += SOLD_COST_READ_SLICE) {
+        const slice = ids.slice(at, at + SOLD_COST_READ_SLICE);
+        const [rowRes, lotRes] = await Promise.all([
+          client
+            .from("restaurant_inventory")
+            .select("id, last_purchase_price, is_active")
+            .eq("restaurant_id", restaurantId)
+            .in("id", slice),
+          client
+            .from("inventory_lot_rollup")
+            .select("inventory_id, live_qty, wac, has_invoice_cost, wac_qty")
+            .eq("restaurant_id", restaurantId)
+            .in("inventory_id", slice),
+        ]);
+        if (rowRes.error || lotRes.error) {
+          if (rowRes.error)
+            this.logQueryFailure("restaurant_inventory", rowRes.error);
+          if (lotRes.error)
+            this.logQueryFailure("inventory_lot_rollup", lotRes.error);
+          return null;
+        }
+        rowsRead.push(...(rowRes.data || []));
+        lotsRead.push(...(lotRes.data || []));
+      }
+      const wanted = new Set(ids);
+      const lots = new Map<string, any>();
+      for (const l of lotsRead) lots.set(l.inventory_id, l);
+      const cost = new Map<string, SoldItemCost>();
+      for (const r of rowsRead)
+        if (wanted.has(r.id))
+          cost.set(r.id, {
+            ...resolveUnitCost(r, lots.get(r.id)),
+            active: r.is_active !== false,
+          });
+      return cost;
+    } catch (e) {
+      this.logQueryFailure("restaurant_inventory", e);
+      return null;
+    }
   }
 
   private async loadDeliveredOrders(restaurantId: string, sinceDays = 365) {
@@ -594,23 +674,50 @@ export class AnalyticsService {
 
     // Cost of goods (ADR 0298): the bottles the POS moved, net of voids, at
     // the recorded unit cost `resolveUnitCost` gave the row. An item whose
-    // voids outweigh its sales adds nothing and is counted. An item outside
-    // the active cellar has no cost read here, so it withholds the total as
-    // any uncosted item does; a failed cellar read leaves every one uncosted.
+    // voids outweigh its sales adds nothing and is counted.
+    //
+    // An item that moved stock but is no longer active (deleted on
+    // /inventory, a soft delete) is costed from its own row, as an active
+    // one is: its row still records what it cost. Only an id with no row of
+    // this house at all is "no longer in the books", counted apart, and it
+    // withholds like any other item with no recorded cost.
     const byId = new Map(inventory.map((i) => [i.id, i]));
-    const soldRows = (pos?.items ?? [])
-      .filter((s) => s.bottlesOut > 0)
-      .map((s) => {
-        const row = byId.get(s.inventoryId);
-        return {
-          bottlesOut: s.bottlesOut,
-          unitCost: row?.unitCost ?? null,
-          costBasis: row?.costBasis ?? ("unknown" as const),
-          active: row != null,
-        };
-      });
+    const movedItems = (pos?.items ?? []).filter((s) => s.bottlesOut > 0);
+    const retiredIds = movedItems
+      .map((s) => s.inventoryId)
+      .filter((id) => !byId.has(id));
+    const retiredCost =
+      retiredIds.length === 0
+        ? new Map<string, SoldItemCost>()
+        : await this.loadSoldItemCost(restaurantId, retiredIds);
+    const soldRows = movedItems.map((s) => {
+      const row = byId.get(s.inventoryId);
+      const retired = row ? undefined : retiredCost?.get(s.inventoryId);
+      const where: "active" | "retired" | "notInBooks" | "unread" = row
+        ? "active"
+        : retiredCost == null
+          ? "unread"
+          : retired == null
+            ? "notInBooks"
+            : retired.active
+              ? "active"
+              : "retired";
+      const known = row ?? retired;
+      return {
+        bottlesOut: s.bottlesOut,
+        unitCost: known?.unitCost ?? null,
+        costBasis: known?.costBasis ?? ("unknown" as const),
+        where,
+      };
+    });
     const soldCoverage = summarizeCostBasis(soldRows);
-    const rowCoverage = summarizeCostBasis(soldRows.filter((r) => r.active));
+    // The rows the books hold, for the per-row sentence: an item with no
+    // row, or whose row could not be read, has no row to describe.
+    const rowCoverage = summarizeCostBasis(
+      soldRows.filter((r) => r.where === "active" || r.where === "retired"),
+    );
+    const countWhere = (w: (typeof soldRows)[number]["where"]) =>
+      soldRows.filter((r) => r.where === w).length;
     const cogsCoverageRead = {
       ...soldCoverage,
       bottlesSold: E.stats.sum(soldRows.map((r) => r.bottlesOut)),
@@ -619,11 +726,17 @@ export class AnalyticsService {
       ),
       itemsNetReturned: (pos?.items ?? []).filter((s) => s.bottlesOut < 0)
         .length,
-      itemsNotActive: soldRows.filter((r) => !r.active).length,
+      /** Sold, no longer active, costed (or not) from their own row. */
+      itemsNoLongerActive: countWhere("retired"),
+      /** Sold, with no restaurant_inventory row of this house at all. */
+      itemsNotInBooks: countWhere("notInBooks"),
+      /** Sold, not active, and the read of their rows failed. */
+      itemsCostUnread: countWhere("unread"),
     };
-    // A withheld or failed read has no coverage to state.
-    const cogsCoverage =
-      pos == null || inventoryFailed ? null : cogsCoverageRead;
+    // A withheld or failed till read has no coverage to state. A failed
+    // cellar read sends every item that sold through `loadSoldItemCost`,
+    // so its coverage is stated, as `itemsCostUnread` when that read fails.
+    const cogsCoverage = pos == null ? null : cogsCoverageRead;
     const posTraded = pos != null && (pos.checks > 0 || soldRows.length > 0);
     // Sold, but no stock moved: a glass from a bottle opened earlier, a line
     // flagged not-stock, or a sale the ledger refused (ADR 0285).
@@ -754,10 +867,16 @@ export class AnalyticsService {
     const cogsHead = `POS bottles out × recorded unit cost (trailing ${COGS_WINDOW_DAYS}d; net of void returns, glasses as the bottles they opened; waste, counts and sales off the till excluded)`;
     const rowSentence =
       rowCoverage.total === 0 ? "" : costBasisSentence(rowCoverage);
-    const notActive = cogsCoverageRead.itemsNotActive;
-    const notActiveClause =
-      notActive > 0
-        ? `${rowSentence ? "; " : ""}${plural(notActive, "item", "items")} that sold ${notActive === 1 ? "is" : "are"} not in the active cellar, so no cost was read for ${notActive === 1 ? "it" : "them"}`
+    const gone = cogsCoverageRead.itemsNotInBooks;
+    const unread = cogsCoverageRead.itemsCostUnread;
+    const retiredRows = cogsCoverageRead.itemsNoLongerActive;
+    const retiredClause =
+      retiredRows > 0
+        ? `; ${plural(retiredRows, "of these rows is", "of these rows are")} no longer active and read all the same`
+        : "";
+    const goneClause =
+      gone > 0
+        ? `${rowSentence ? "; " : ""}${plural(gone, "item", "items")} that sold ${gone === 1 ? "is" : "are"} no longer in the books (no inventory row of this house), so nothing records what ${gone === 1 ? "it" : "they"} cost`
         : "";
     const cogsBasis = !withSales
       ? `${cogsHead} — ${SALES_WITHHELD}`
@@ -769,11 +888,13 @@ export class AnalyticsService {
             ? soldWithoutMove > 0
               ? `${cogsHead} — null: ${plural(soldWithoutMove, "item", "items")} sold at the till but the POS moved no stock for any item, so the cost of what sold is unknown, and $0 would print it as nothing`
               : `${cogsHead} — null: ${plural(pos.checks, "closed check", "closed checks")}, but no line sold a stock item and the POS moved no stock`
-            : inventoryFailed
-              ? `${cogsHead} — null: the active inventory read failed, so no item that sold can be costed`
+            : unread > 0
+              ? inventoryFailed
+                ? `${cogsHead} — null: the active inventory read failed, and so did the read of the rows of the items that sold, so no item that sold can be costed`
+                : `${cogsHead} — null: ${plural(unread, "item", "items")} that sold ${unread === 1 ? "is" : "are"} no longer active, and the read of ${unread === 1 ? "its row" : "their rows"} failed, so ${unread === 1 ? "its" : "their"} cost is unknown and a total would be a floor`
               : cogs == null
-                ? `${cogsHead} — null: ${soldCoverage.priced} of ${soldCoverage.total} items that sold carry a recorded cost, so a total would be a floor (ADR 0053). ${rowSentence}${notActiveClause}`
-                : `${cogsHead} — ${plural(soldCoverage.total, "item", "items")}, ${plural(cogsCoverageRead.bottlesSold, "bottle", "bottles")} out; ${rowSentence}${soldWithoutMove > 0 ? `; ${plural(soldWithoutMove, "item", "items")} sold without moving stock, and ${soldWithoutMove === 1 ? "its" : "their"} cost is not in it` : ""}`;
+                ? `${cogsHead} — null: ${soldCoverage.priced} of ${soldCoverage.total} items that sold carry a recorded cost, so a total would be a floor (ADR 0053). ${rowSentence}${retiredClause}${goneClause}`
+                : `${cogsHead} — ${plural(soldCoverage.total, "item", "items")}, ${plural(cogsCoverageRead.bottlesSold, "bottle", "bottles")} out; ${rowSentence}${retiredClause}${soldWithoutMove > 0 ? `; ${plural(soldWithoutMove, "item", "items")} sold without moving stock, and ${soldWithoutMove === 1 ? "its" : "their"} cost is not in it` : ""}`;
 
     return {
       basis: {

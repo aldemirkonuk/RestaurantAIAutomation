@@ -225,7 +225,9 @@ describe("financial never reports an empty result set as $0", () => {
       bottlesSold: 3,
       bottlesCosted: 3,
       itemsNetReturned: 0,
-      itemsNotActive: 0,
+      itemsNoLongerActive: 0,
+      itemsNotInBooks: 0,
+      itemsCostUnread: 0,
     });
     // Turns still read a year of purchases (480 / 100); revenue is still
     // the shelf proxy, 5 × 60.
@@ -245,7 +247,7 @@ describe("financial never reports an empty result set as $0", () => {
     );
   });
 
-  it("withholds COGS when an item that sold has no cost, is not in the cellar, or the cellar read failed", async () => {
+  it("withholds COGS when an item that sold has no cost, is not in the books, or no read can cost it", async () => {
     const uncosted = await read(
       { restaurant_inventory: [{ ...STOCKED, last_purchase_price: null }] },
       SOLD_THREE,
@@ -265,18 +267,19 @@ describe("financial never reports an empty result set as $0", () => {
       "1 of 2 items that sold carry a recorded cost",
     );
     expect(gone.basis.cogs).toContain(
-      "1 item that sold is not in the active cellar",
+      "1 item that sold is no longer in the books (no inventory row of this house)",
     );
     expect(gone.cogsCoverage).toMatchObject({
-      itemsNotActive: 1,
+      itemsNotInBooks: 1,
       itemsNetReturned: 1,
     });
 
+    // Both restaurant_inventory reads fail: the active one and the sold one.
     const failed = await read({ restaurant_inventory: null }, SOLD_THREE);
     expect(failed.cogs).toBeNull();
-    expect(failed.cogsCoverage).toBeNull();
+    expect(failed.cogsCoverage).toMatchObject({ itemsCostUnread: 1 });
     expect(failed.basis.cogs).toContain(
-      "the active inventory read failed, so no item that sold can be costed",
+      "the active inventory read failed, and so did the read of the rows",
     );
   });
 
