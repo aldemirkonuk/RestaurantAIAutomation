@@ -1,4 +1,5 @@
--- PR4 of the Floor Checker port (ADR 0345; plan floor-checker.md §2 PR4).
+-- PR4 of the Floor Checker port (ADR 0345; the plan's PR4, on 2026-10-31
+-- §2 PR4 of the docs lane's unpushed draft floor-checker.md).
 -- Migration tables_merge_and_split adds floor_table_merges,
 -- floor_table_merge_members and floor_table_merge_caretakers, and
 -- floor_seatings.is_open with two keys. This file proves:
@@ -58,11 +59,16 @@
 --       seed.sql names one of the nine tables or
 --       restaurant_tables_id_restaurant_key, or a name beginning with one of
 --       them (the four functions' names do). It does not see a comment on an
---       index of these tables whose name begins otherwise. A comment on an
---       object outside that set (a Mudavym table, say) is not seen here;
---       written as a COMMENT ON statement in this migration, it fails the
---       claims row FLOOR-PR4-COMMENTS-ARE-THE-REVIEWED-TEXT, and written in
---       another migration, no check sees it. Whether each pinned sentence
+--       index of these tables whose name begins otherwise, nor one written
+--       other than as a COMMENT ON in those files' code outside
+--       single-quoted string literals (E'' ones included): a DO block that
+--       runs EXECUTE on a single-quoted string holding COMMENT ON, or on
+--       one built by format() or ||, is not seen by that row, though a
+--       comment it stores on the floor's objects fails T10 here. A comment
+--       on an object outside that set (a Mudavym table, say) is not seen
+--       here; written as a COMMENT ON statement in this migration, it fails
+--       the claims row FLOOR-PR4-COMMENTS-ARE-THE-REVIEWED-TEXT, and written
+--       in another migration, no check sees it. Whether each pinned sentence
 --       is true is the review's reading, not a check; T1-T9 test the rules
 --       the sentences name.
 --

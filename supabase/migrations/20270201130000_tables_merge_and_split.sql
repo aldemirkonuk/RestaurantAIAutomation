@@ -1,8 +1,10 @@
 -- Tables merge and split.
 --
--- PR4 of the Floor Checker port into Mudavym (ADR 0345; the plan is
--- .planning/08-softwares/floor-checker.md §2 PR4). Three new tables, every row
--- scoped to a house (restaurant_id), none readable or writable by a client key:
+-- PR4 of the Floor Checker port into Mudavym (ADR 0345; the plan's PR4, which
+-- on 2026-10-31 is §2 PR4 of the docs lane's unpushed draft
+-- .planning/08-softwares/floor-checker.md, as OWED TO THE PLAN below says).
+-- Three new tables, every row scoped to a house (restaurant_id), none
+-- readable or writable by a client key:
 --
 --   floor_table_merges            a merge of tables into one party (checker
 --                                 0003, 0006, 0014), split once, never unsplit
@@ -88,20 +90,23 @@
 --     body; on a DO block or function whose body is a plain string; and on
 --     pg_description named there. It reads no other migration.
 --
--- OWED TO THE PLAN, NOT DONE HERE. The docs lane owns
--- .planning/08-softwares/floor-checker.md, which is not in this branch. Its
--- PR8 already gives the merge acts @Roles("owner","manager","staff") and a
--- server-side check that the caller holds or covers the table. Each item
--- below is a duty this migration leaves to the code that writes these rows.
--- On 2026-10-31 the plan file is on no branch of origin, as fetched that
--- day; the docs lane's local, unpushed draft of it (branch
--- docs/floor-checker-is-a-mudavym-software, commit 88c30917a) names each of
--- the four in its PR8. The claims row FLOOR-PR4-OWED-ITEMS-AWAIT-THE-PLAN
--- fails the build in the first tree that holds both it and the plan file,
--- so the PR that brings them together reads the plan's PR8 against these
--- four. That each belongs to PR8, which owns the merge acts and Leave, and
--- that tripwire, are the executor's call under the founder's
--- 2026-10-31T16:57:09Z delegation.
+-- OWED TO THE PLAN, NOT DONE HERE. The docs lane owns the Floor Checker
+-- plan, which is not in this branch. On 2026-10-31 it is on no branch of
+-- origin, as fetched that day. The docs lane's local, unpushed draft of it
+-- (branch docs/floor-checker-is-a-mudavym-software, commit 88c30917a) is
+-- the one file .planning/08-softwares/floor-checker.md. Its PR8 gives the
+-- merge acts @Roles("owner","manager","staff") and a server-side check that
+-- the caller holds or covers the table, and names each of the four items
+-- below. The draft may be split into other files before it lands, so this
+-- header does not say where PR8 will be. Each item below is a duty this
+-- migration leaves to the code that writes these rows. The claims row
+-- FLOOR-PR4-OWED-ITEMS-AWAIT-THE-PLAN fails the build in the first tree
+-- that holds both it and the opening line of a PR8 entry (one that begins
+-- **PR8. or a Markdown heading that begins PR8) in a .md file under
+-- .planning whose name contains floor. The PR that brings them together
+-- reads that PR8 against these four. That each belongs to PR8, which owns
+-- the merge acts and Leave, and that tripwire, are the executor's call
+-- under the founder's 2026-10-31T16:57:09Z delegation.
 --   1. The caretaker membership check. A merge act writes
 --      floor_table_merge_caretakers.user_id only for a member of the house,
 --      with a test that a person from another house is refused (section 4).
