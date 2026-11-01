@@ -34,7 +34,7 @@ import {
 } from "./recommendation-actions.service";
 import { insightRowTarget } from "./insights/item-state";
 import { TableAnalyticsService } from "./table-analytics.service";
-import { GoalsService } from "./goals.service";
+import { DAYS_OF_STOCK_WITHHELD, GoalsService } from "./goals.service";
 import { goalScenarioBook } from "./goal-scenarios";
 import { GoalScenarioRequestsService } from "./goal-scenario-requests.service";
 import { ConsultantsService } from "./consultants.service";
@@ -897,8 +897,15 @@ export class AnalyticsController {
   async listGoals(
     @Param("restaurantId") restaurantId: string,
     @Query("status") status?: string,
+    @CurrentUser() user?: { role?: string | null },
   ) {
-    return this.goalsService.listGoals(restaurantId, status || "active");
+    // A days-of-stock goal's stored scores are a sales holder's figure (ADR
+    // 0298 decision 9): blanked, with the reason, for a caller without sales.
+    return this.goalsService.listGoals(
+      restaurantId,
+      status || "active",
+      salesGateFor(user),
+    );
   }
 
   @Post("goals/:restaurantId")
@@ -911,13 +918,22 @@ export class AnalyticsController {
   async createGoal(
     @Param("restaurantId") restaurantId: string,
     @Body() body: any,
+    @CurrentUser() user?: { role?: string | null },
   ) {
     try {
-      return await this.goalsService.createGoal(restaurantId, body || {});
+      return await this.goalsService.createGoal(
+        restaurantId,
+        body || {},
+        salesGateFor(user),
+      );
     } catch (error) {
+      // A caller without sales asking for a days-of-stock goal is refused,
+      // with the reason, as a refusal (403), not as a malformed request.
       throw new HttpException(
         error.message || "Failed to create goal",
-        HttpStatus.BAD_REQUEST,
+        error?.message === DAYS_OF_STOCK_WITHHELD
+          ? HttpStatus.FORBIDDEN
+          : HttpStatus.BAD_REQUEST,
       );
     }
   }
@@ -932,11 +948,13 @@ export class AnalyticsController {
   async listGoalsWithProgress(
     @Param("restaurantId") restaurantId: string,
     @Query("status") status?: string,
+    @CurrentUser() user?: { role?: string | null },
   ) {
     try {
       return await this.goalsService.listGoalsWithProgress(
         restaurantId,
         status || "active",
+        salesGateFor(user),
       );
     } catch (error) {
       throw new HttpException(
@@ -1008,9 +1026,15 @@ export class AnalyticsController {
   async getGoalProgress(
     @Param("restaurantId") restaurantId: string,
     @Param("goalId") goalId: string,
+    @CurrentUser() user?: { role?: string | null },
   ) {
     try {
-      return await this.goalsService.getGoalProgress(restaurantId, goalId);
+      return await this.goalsService.getGoalProgress(
+        restaurantId,
+        goalId,
+        undefined,
+        salesGateFor(user),
+      );
     } catch (error) {
       throw new HttpException(
         error.message || "Failed to compute goal progress",
