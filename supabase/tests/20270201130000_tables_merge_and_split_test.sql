@@ -50,12 +50,21 @@
 --       this migration's comments fails, and so does a comment on another of
 --       its objects, or one that overwrites, drops or adds to PR3's
 --       (COMMENT ON TABLE floor_seatings, say). A later migration that
---       comments on these objects fails here until this list is updated. A
---       comment on an object outside that set (a Mudavym table, say) is not
---       seen here; the claims row FLOOR-PR4-COMMENTS-ARE-THE-REVIEWED-TEXT
---       fails on a seventh COMMENT ON in the migration's code. Whether each
---       pinned sentence is true is the review's reading, not a check; T1-T9
---       test the rules the sentences name.
+--       comments on these objects fails here until this list is updated.
+--       This file runs on PGlite only; CI does not run supabase/tests. In
+--       CI the claims row FLOOR-PR4-T10-LISTS-ARE-THE-MIGRATIONS-TEXT fails
+--       when either list below differs from the COMMENT ON literals in the
+--       two migrations, or when a COMMENT ON in any other migration or in
+--       seed.sql names one of the nine tables or
+--       restaurant_tables_id_restaurant_key, or a name beginning with one of
+--       them (the four functions' names do). It does not see a comment on an
+--       index of these tables whose name begins otherwise. A comment on an
+--       object outside that set (a Mudavym table, say) is not seen here;
+--       written as a COMMENT ON statement in this migration, it fails the
+--       claims row FLOOR-PR4-COMMENTS-ARE-THE-REVIEWED-TEXT, and written in
+--       another migration, no check sees it. Whether each pinned sentence
+--       is true is the review's reading, not a check; T1-T9 test the rules
+--       the sentences name.
 --
 -- Self-asserting: every block raises on a failure (assert -> P0004, or the
 -- error itself), so `psql -v ON_ERROR_STOP=1 -f` stops at the first one. Run
@@ -713,10 +722,15 @@ insert into fm_comment_want (obj, want) values
 -- The pre-PR4 baseline: the md5 of each stored comment the sweep below reads
 -- on a build of supabase/migrations without this migration (PR3 head
 -- 076e581bf merged here). That build has these twelve, all written by PR3,
--- and no other comment on an object in the sweep. When PR3's comments
--- change, this list is read again from such a build; a comment this
--- migration writes cannot enter it that way, since that build does not
--- contain this file.
+-- and no other comment on an object in the sweep. The same twelve come from
+-- PR3's migration source: the md5 of each COMMENT ON literal there, with ''
+-- read as ', keyed as below. The claims row
+-- FLOOR-PR4-T10-LISTS-ARE-THE-MIGRATIONS-TEXT computes them that way in CI
+-- and fails when this list differs. Run by hand from the repo root, its
+-- verify prints them as rows for this list. The PR that trips it updates
+-- this list (the executor's call under the founder's 2026-10-31T16:57:09Z
+-- delegation). A comment this migration writes cannot enter the list that
+-- way, since the verify reads only PR3's file for it.
 create temp table fm_comment_base (obj text primary key, md5 text not null);
 insert into fm_comment_base (obj, md5) values
   ('floor_seatings', 'b09ad9548221dd6a818e021ef1e49792'),

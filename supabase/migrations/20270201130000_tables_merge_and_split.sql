@@ -70,27 +70,38 @@
 --     and no rule in this file checks membership. The one subject column here,
 --     floor_table_merge_caretakers.user_id, needs a house-membership check,
 --     with a test, in the code that writes it. No such code exists yet. Its
---     owner is the plan's PR8 (the merge acts). As of 2026-10-31 the plan's
---     PR8 does not say so; see OWED TO THE PLAN below. The audit-actor
---     columns (created_by, split_by, added_by) name whoever tapped, and need
---     no such check.
+--     owner is the plan's PR8 (the merge acts); OWED TO THE PLAN below says
+--     where the plan stands. The audit-actor columns (created_by, split_by,
+--     added_by) name whoever tapped, and need no such check.
 --   * A stored COMMENT changes only through a migration, so each one here
 --     states only what this migration makes true, and names no code that is
 --     not yet written (PR3's review, round 3). T10 of this file's test pins
 --     each of the six stored comments here to its reviewed text, and fails
 --     on any other comment on this file's objects or PR3's, an overwrite of
---     one of PR3's included. A comment here on any other object is not seen
---     by T10; the claims row FLOOR-PR4-COMMENTS-ARE-THE-REVIEWED-TEXT fails
---     on a seventh COMMENT ON in this file's code.
+--     one of PR3's included; it runs on PGlite only, since CI does not run
+--     supabase/tests. A comment here on any other object is not seen by
+--     T10. In CI the claims row FLOOR-PR4-COMMENTS-ARE-THE-REVIEWED-TEXT
+--     reads this file's code, with comments and plain string literals set
+--     aside and dollar-quoted bodies read as SQL, and fails on a seventh
+--     COMMENT ON there, in any case or spacing; on CREATE, ALTER, DROP,
+--     GRANT, REVOKE, COMMENT, EXECUTE or TRUNCATE inside a dollar-quoted
+--     body; on a DO block or function whose body is a plain string; and on
+--     pg_description named there. It reads no other migration.
 --
 -- OWED TO THE PLAN, NOT DONE HERE. The docs lane owns
 -- .planning/08-softwares/floor-checker.md, which is not in this branch. Its
 -- PR8 already gives the merge acts @Roles("owner","manager","staff") and a
--- server-side check that the caller holds or covers the table. As of
--- 2026-10-31 each item below is a duty this migration leaves to the code
--- that writes these rows, and it is written nowhere else in the repo. That
--- each belongs to PR8, which owns the merge acts and Leave, is the
--- executor's call under the founder's 2026-10-31T16:57:09Z delegation.
+-- server-side check that the caller holds or covers the table. Each item
+-- below is a duty this migration leaves to the code that writes these rows.
+-- On 2026-10-31 the plan file is on no branch of origin, as fetched that
+-- day; the docs lane's local, unpushed draft of it (branch
+-- docs/floor-checker-is-a-mudavym-software, commit 88c30917a) names each of
+-- the four in its PR8. The claims row FLOOR-PR4-OWED-ITEMS-AWAIT-THE-PLAN
+-- fails the build in the first tree that holds both it and the plan file,
+-- so the PR that brings them together reads the plan's PR8 against these
+-- four. That each belongs to PR8, which owns the merge acts and Leave, and
+-- that tripwire, are the executor's call under the founder's
+-- 2026-10-31T16:57:09Z delegation.
 --   1. The caretaker membership check. A merge act writes
 --      floor_table_merge_caretakers.user_id only for a member of the house,
 --      with a test that a person from another house is refused (section 4).
