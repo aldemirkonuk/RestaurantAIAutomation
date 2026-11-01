@@ -1,6 +1,7 @@
 import { readFileSync } from "fs";
 import { join } from "path";
 import { AnalyticsController } from "../../analytics/analytics.controller";
+import { DAYS_OF_STOCK_WITHHELD } from "../../analytics/sales-gated-goals";
 import { RecommendationActionsService } from "../../analytics/recommendation-actions.service";
 import { ReportCuttingReader } from "./report-cutting-reader.service";
 import { EXPORTABLE_CUTTINGS, type ExportableCutting } from "./report-export-cuttings";
@@ -98,7 +99,7 @@ function build(stored: unknown[] | null = null) {
     tables as never,
     insights as never,
   );
-  return { controller, reader, insights };
+  return { controller, reader, insights, goals };
 }
 
 /**
@@ -221,6 +222,18 @@ describe("ReportCuttingReader reads what the /reports page reads (OD-81)", () =>
         [RID, { metricKey: "days_of_inventory" }, gate],
       ]);
     }
+  });
+
+  it("a days-of-stock goal refused for want of sales is a 403 with the reason, not a 400", async () => {
+    const { controller, goals } = build();
+    goals.createGoal.mockRejectedValueOnce(new Error(DAYS_OF_STOCK_WITHHELD));
+    await expect(
+      controller.createGoal(RID, { metricKey: "days_of_inventory" }, { role: "staff" }),
+    ).rejects.toMatchObject({ status: 403, message: DAYS_OF_STOCK_WITHHELD });
+    goals.createGoal.mockRejectedValueOnce(new Error("targetValue must be > 0"));
+    await expect(
+      controller.createGoal(RID, { metricKey: "bottles_sold" }, { role: "owner" }),
+    ).rejects.toMatchObject({ status: 400 });
   });
 
   it("risk, consult and recommendations hand the caller's role gate on too (ADR 0298, decision 9)", async () => {
