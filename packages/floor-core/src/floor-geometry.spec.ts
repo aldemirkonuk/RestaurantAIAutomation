@@ -18,6 +18,7 @@ import {
   collapseFloorEntities,
   eligibleMergeNeighbors,
   fuseAdjacentEntities,
+  freshnessOf,
   fuseLabel,
   heatStyleFor,
   inferMergeOrientation,
@@ -28,8 +29,10 @@ import {
   mergeNodeSize,
   mergeThreeScale,
   midpoint,
+  minutesSince,
   nextMergeOrientation,
   orientationLabel,
+  seatingFreshness,
   type CollapseTable,
   type MergeGroup,
 } from "./index";
@@ -325,6 +328,7 @@ describe("kept: the collapsed floor", () => {
     const lone = table("9", { posX: 70, posY: 70 });
     const out = fuseAdjacentEntities(collapseFloorEntities([five, four, lone], [], OPTS));
     expect(out.map((e) => e.kind)).toEqual(["fuse", "table"]);
+    // The checker's summed check-in count (3 here) is a correction below.
     expect(out[0]).toMatchObject({
       id: "5",
       label: "4·5",
@@ -333,7 +337,6 @@ describe("kept: the collapsed floor", () => {
       seats: 6,
       status: "warn",
       sinceMin: 12,
-      checkInCount: 3,
       memberIds: ["5", "4"],
     });
   });
@@ -419,7 +422,7 @@ describe("corrections from the PR2b review", () => {
   const mixOf = (token: string, pct: number) =>
     `color-mix(in srgb, var(--color-${token}) ${pct}%, var(--color-surface))`;
 
-  it("ADR 0347 D4: a merge with a hidden member states no seats, not the sum of the rest", () => {
+  it("ADR 0347 D4, executor's reading: a merge with a hidden member states no seats, not the sum of the rest", () => {
     const out = collapseFloorEntities(
       [table("1", { seats: 4 }), table("2", { seats: 6, posX: 20, hidden: true })],
       [merge()],
@@ -429,12 +432,12 @@ describe("corrections from the PR2b review", () => {
     expect(out[0]).toMatchObject({ kind: "merge", label: "1+2", seats: null, memberIds: ["1"] });
   });
 
-  it("ADR 0347 D4: a merge with a member missing from the tables states no seats", () => {
+  it("ADR 0347 D4, executor's reading: a merge with a member missing from the tables states no seats", () => {
     const out = collapseFloorEntities([table("1", { seats: 4 })], [merge()], OPTS);
     expect(out[0]).toMatchObject({ kind: "merge", label: "1+2", seats: null, memberIds: ["1"] });
   });
 
-  it("ADR 0347 D4: a member id given twice counts its seats once", () => {
+  it("ADR 0347 D4, executor's reading: a member id given twice counts its seats once", () => {
     const out = collapseFloorEntities(
       [table("1", { seats: 4 }), table("2", { seats: 2, posX: 20 })],
       [merge({ tableIds: ["1", "1", "2"] })],
@@ -462,7 +465,7 @@ describe("corrections from the PR2b review", () => {
     expect(out[0]).toMatchObject({ sinceMin: 30, status: "late" });
   });
 
-  it("an unreadable merge time fails closed: late, never idle, never NaN", () => {
+  it("an unreadable last visit falls back to the seat time (warn at 12); with neither time readable the merge is late with null minutes, not idle and not NaN", () => {
     const tables = [table("1"), table("2", { posX: 20 })];
     const unread = collapseFloorEntities(
       tables,
@@ -476,6 +479,49 @@ describe("corrections from the PR2b review", () => {
       OPTS,
     );
     expect(seatOnly[0]).toMatchObject({ sinceMin: 12, status: "warn" });
+  });
+
+  it("a merge's status equals seatingFreshness of its seat time and last visit in eight cases; freshnessOf on the last visit alone differs in seven, on the fallback minutes in four", () => {
+    // The checker gave a merge freshnessOf(minutes since the last check-in),
+    // so a merge nobody had visited read idle ("Empty"). freshnessOf on the
+    // fallback minutes (last visit, else seat time) still reads idle when no
+    // time can be read. Every row but the last differs from at least one of
+    // those two; the last, a merge with neither time, is the one idle case.
+    const tables = [table("1"), table("2", { posX: 20 })];
+    const rows: ReadonlyArray<readonly [string | null, string | null, number, string]> = [
+      // seatedAt, lastCheckInAt, now, the status wanted
+      [ago(3), null, T0, "fresh"],
+      [ago(12), null, T0, "warn"],
+      [ago(30), null, T0, "late"],
+      ["not a time", null, T0, "late"],
+      [null, "not a time", T0, "late"],
+      ["not a time", "not a time", T0, "late"],
+      [ago(30), ago(5), Number.NaN, "late"],
+      [null, null, T0, "idle"],
+    ];
+    // Per row: [freshnessOf on the last visit alone differs, on the fallback minutes differs].
+    const differs: Array<readonly [boolean, boolean]> = [];
+    for (const [seatedAt, lastCheckInAt, now, want] of rows) {
+      const [m] = collapseFloorEntities(tables, [merge({ seatedAt, lastCheckInAt })], { ...OPTS, now });
+      expect([seatedAt, lastCheckInAt, now, m.status]).toEqual([seatedAt, lastCheckInAt, now, want]);
+      expect(m.status).toBe(
+        seatingFreshness({ seatedAt, lastVisitAt: lastCheckInAt }, OPTS.warnAfterMin, OPTS.lateAfterMin, now),
+      );
+      const lastVisitAlone = freshnessOf(minutesSince(lastCheckInAt, now), OPTS.warnAfterMin, OPTS.lateAfterMin);
+      const fallbackMinutes = freshnessOf(
+        minutesSince(lastCheckInAt, now) ?? minutesSince(seatedAt, now),
+        OPTS.warnAfterMin,
+        OPTS.lateAfterMin,
+      );
+      differs.push([lastVisitAlone !== want, fallbackMinutes !== want]);
+    }
+    // The counts the title states, and the comment's "every row but the last".
+    expect(rows).toHaveLength(8);
+    expect({
+      lastVisitAloneDiffers: differs.filter(([a]) => a).length,
+      fallbackMinutesDiffers: differs.filter(([, b]) => b).length,
+    }).toEqual({ lastVisitAloneDiffers: 7, fallbackMinutesDiffers: 4 });
+    expect(differs.map(([a, b]) => a || b)).toEqual([true, true, true, true, true, true, true, false]);
   });
 
   it("unknown minutes on a seated table draw its status, never flat and never NaN%", () => {
@@ -554,7 +600,8 @@ describe("corrections from the PR2b review", () => {
     );
     expect(late).toMatchObject({
       kind: "fuse",
-      primaryTableId: "4",
+      primaryTableId: "5",
+      seatingId: "s5",
       status: "late",
       sinceMin: 20,
       lastCheckInAt: ago(20),
@@ -566,6 +613,142 @@ describe("corrections from the PR2b review", () => {
     const [warn] = fuseAdjacentEntities(
       collapseFloorEntities([seat("4", 10, "ann", 11, "warn"), seat("5", 20, "bob", 13, "warn")], [], OPTS),
     );
-    expect(warn).toMatchObject({ sinceMin: 13, lastCheckInAt: ago(13), waiterId: "bob" });
+    expect(warn).toMatchObject({ primaryTableId: "5", sinceMin: 13, lastCheckInAt: ago(13), waiterId: "bob" });
+  });
+
+  /**
+   * A lone seated table as a caller builds it from its open seating: minutes
+   * and status come from PR2a's rule, so a fuse that blends two members
+   * shows minutes its own anchors do not give.
+   */
+  const seatedTable = (
+    id: string,
+    posX: number,
+    who: string,
+    seatedMin: number,
+    visitMin: number | null,
+    checkIns: number,
+  ) => {
+    const seatedAt = ago(seatedMin);
+    const lastCheckInAt = visitMin === null ? null : ago(visitMin);
+    return table(id, {
+      label: `T${id}`,
+      posX,
+      shape: `shape-${id}`,
+      seatingId: `s${id}`,
+      partySize: Number(id) + 1,
+      seatedAt,
+      lastCheckInAt,
+      waiterId: who,
+      waiterName: who.toUpperCase(),
+      waiterColor: `#${who}`,
+      assignmentSource: `source-${who}`,
+      avgResponseMin: Number(id) * 1.5,
+      checkInCount: checkIns,
+      sinceMin: minutesSince(lastCheckInAt, T0) ?? minutesSince(seatedAt, T0),
+      status: seatingFreshness({ seatedAt, lastVisitAt: lastCheckInAt }, OPTS.warnAfterMin, OPTS.lateAfterMin, T0),
+    });
+  };
+
+  /** Every FloorEntity field that describes one member, not the pair. */
+  const ONE_MEMBER_FIELDS = [
+    "seatingId",
+    "partySize",
+    "seatedAt",
+    "lastCheckInAt",
+    "waiterId",
+    "waiterName",
+    "waiterColor",
+    "assignmentSource",
+    "avgResponseMin",
+    "shape",
+    "sinceMin",
+    "status",
+    "checkInCount",
+    "sectionId",
+    "sectionName",
+  ] as const;
+
+  it("executor's call: a fresh table fused with a late unvisited one is that late table, seat time included", () => {
+    // Ann at 4: seated 2 minutes ago, visited 1 minute ago. Bob at 5: seated
+    // 30 minutes ago, never visited, so late from his seat time.
+    const ann = seatedTable("4", 10, "ann", 2, 1, 2);
+    const bob = seatedTable("5", 20, "bob", 30, null, 0);
+    expect([ann.status, bob.status]).toEqual(["fresh", "late"]);
+    const [fused] = fuseAdjacentEntities(collapseFloorEntities([ann, bob], [], OPTS));
+    expect(fused).toMatchObject({
+      kind: "fuse",
+      id: "5",
+      primaryTableId: "5",
+      seatingId: "s5",
+      seatedAt: ago(30),
+      lastCheckInAt: null,
+      sinceMin: 30,
+      status: "late",
+      waiterId: "bob",
+      assignmentSource: "source-bob",
+      checkInCount: 0,
+      seats: 8,
+      memberIds: ["4", "5"],
+    });
+    // Its own anchors give its own minutes and status.
+    expect(minutesSince(fused.lastCheckInAt, T0) ?? minutesSince(fused.seatedAt, T0)).toBe(fused.sinceMin);
+    expect(
+      seatingFreshness(
+        { seatedAt: fused.seatedAt, lastVisitAt: fused.lastCheckInAt },
+        OPTS.warnAfterMin,
+        OPTS.lateAfterMin,
+        T0,
+      ),
+    ).toBe(fused.status);
+  });
+
+  it("executor's call: every one-member field of a fuse is the opened member's, never a blend", () => {
+    const cases: [CollapseTable, CollapseTable][] = [
+      [seatedTable("4", 10, "ann", 2, 1, 2), seatedTable("5", 20, "bob", 30, null, 0)],
+      [seatedTable("5", 10, "bob", 30, null, 0), seatedTable("4", 20, "ann", 2, 1, 2)],
+      [seatedTable("6", 10, "cem", 40, 12, 3), seatedTable("7", 20, "dua", 13, null, 0)],
+      [seatedTable("2", 10, "eda", 9, 3, 1), table("3", { posX: 20, label: "T3", checkInCount: 0 })],
+      [table("8", { posX: 10, label: "T8" }), table("9", { posX: 20, label: "T9", shape: "square" })],
+    ];
+    for (const [a, b] of cases) {
+      const [fused] = fuseAdjacentEntities(collapseFloorEntities([a, b], [], OPTS));
+      expect(fused.kind).toBe("fuse");
+      const opened = [a, b].find((m) => m.id === fused.id)!;
+      expect(fused.primaryTableId).toBe(opened.id);
+      for (const field of ONE_MEMBER_FIELDS) {
+        expect([field, fused[field]]).toEqual([field, opened[field]]);
+      }
+    }
+  });
+
+  it("executor's call: between equal members a seated one opens, then label order, then id order, in any row order", () => {
+    // Both read idle with no minutes, so only the seating tells them apart
+    // (a caller that broke PR2a's rule; seatingFreshness never gives this).
+    const empty = table("8", { label: "T8" });
+    const seatedIdle = table("9", { label: "T9", posX: 20, seatingId: "s9" });
+    const twinA = table("x", { label: "Bar" });
+    const twinB = table("y", { label: "Bar", posX: 20 });
+    // Label order disagrees with id order here: "2" before "10", "b" after "a".
+    const two = table("b", { label: "2" });
+    const ten = table("a", { label: "10", posX: 20 });
+    for (const rows of [
+      [empty, seatedIdle],
+      [seatedIdle, empty],
+    ]) {
+      expect(fuseAdjacentEntities(collapseFloorEntities(rows, [], OPTS))[0]).toMatchObject({ kind: "fuse", id: "9" });
+    }
+    for (const rows of [
+      [two, ten],
+      [ten, two],
+    ]) {
+      expect(fuseAdjacentEntities(collapseFloorEntities(rows, [], OPTS))[0]).toMatchObject({ kind: "fuse", id: "b" });
+    }
+    for (const rows of [
+      [twinA, twinB],
+      [twinB, twinA],
+    ]) {
+      expect(fuseAdjacentEntities(collapseFloorEntities(rows, [], OPTS))[0]).toMatchObject({ kind: "fuse", id: "x" });
+    }
   });
 });

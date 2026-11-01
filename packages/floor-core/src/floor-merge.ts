@@ -6,8 +6,10 @@
  * - ADR 0347 D4: seats may be unknown (NULL, shown "—"). A merge or fuse
  *   states its seats only when every member's seats are known; it never
  *   shows a partial sum. The checker sums (`floor-merge.ts:238`, `:387`).
- *   A merge member that is hidden, or missing from the tables passed in, has
- *   seats this code cannot read, so that merge states no seats either.
+ *   The executor's reading of D4, not its text (the executor's call under the
+ *   founder's 2026-10-31T16:57:09Z delegation): a merge member that is
+ *   hidden, or missing from the tables passed in, counts as a member whose
+ *   seats are unknown, so that merge states no seats either.
  * - ADR 0347 D5: a table may be unplaced (`x_pos`/`y_pos` NULL), and no
  *   position defaults to 50,50 (`midpoint`). The executor's choices on top of
  *   D5, not ruled by it: unplaced members are left out of a midpoint, and an
@@ -19,15 +21,25 @@
  * - A dependency that is NOT yet enforced: ADR 0347 D6 refuses hiding a table
  *   that is in an active merge. Nothing refuses it today. The gateway's hide
  *   route (`PATCH /analytics/tables/:restaurantId/:tableId`,
- *   `analytics.controller.ts:645`) has no merge check, and PR4's merge
- *   migration has no hidden check. Owner: PR12 (the builder) together with
- *   that gateway hide route; the plan does not name this owner yet, which is
- *   owed to the docs PR. Until it lands, a hide can take a member out of a
- *   merge, and `collapseFloorEntities` then states no seats for that merge.
+ *   `renameOrHideTable` in `analytics.controller.ts`) has no merge check,
+ *   and PR4's merge migration has no hidden check. Owner: PR12 (the builder)
+ *   together with that gateway hide route; the plan does not name this owner
+ *   yet, which is owed to the docs PR. The open claim
+ *   FLOOR-D6-HIDE-REFUSES-AN-ACTIVE-MERGE fails the build, until it is
+ *   struck, once a `supabase/migrations/*.sql` file contains both
+ *   `hidden_at` and `floor_table_merge`, or `analytics.controller.ts` or
+ *   `table-analytics.service.ts` (both in `apps/api-gateway/src/analytics/`)
+ *   contains the text "merge" in any letter case. A refusal that leaves
+ *   neither sign (one written in another file, say) leaves that claim open
+ *   and passing, so it is struck by hand. Until the refusal lands, a hide
+ *   can take a member out of a merge, and
+ *   `collapseFloorEntities` then states no seats for that merge.
  * - A merge's status follows PR2a's rule for an open seating
  *   (`seatingFreshness`, ADR 0346 D4 (b)): minutes since the last visit,
- *   else since the seat time, and a time that cannot be read is late, never
- *   idle. The checker read only the last check-in, so an unvisited merge
+ *   else since the seat time. A time that cannot be read is passed over: the
+ *   merge is late with null minutes when it has a time but none can be read
+ *   (or `now` is not a time), and idle when, and only when, it has neither
+ *   time. The checker read only the last check-in, so an unvisited merge
  *   showed as Empty.
  * - Label order uses the "en" collation, as `reassignment.ts` does, so a
  *   tr-TR phone and an en-US desktop draw the same fuse label and pick the
@@ -45,6 +57,7 @@ import {
 import {
   minutesSince,
   seatingFreshness,
+  STATUS_RANK,
   type FreshnessStatus,
 } from "./freshness";
 
@@ -335,8 +348,10 @@ export function collapseFloorEntities(
     const mid = midpoint(memberPositions);
 
     // PR2a's rule for an open seating (`seatingFreshness`): the last visit,
-    // else the seat time. A time that cannot be read gives sinceMin null and
-    // status "late", never "idle". The checker read the last check-in only.
+    // else the seat time, passing over a time that cannot be read. With a
+    // time given but none readable (or `now` not a time), sinceMin is null
+    // and the status "late"; with neither time given, "idle". The checker
+    // read the last check-in only.
     const sinceMin =
       minutesSince(merge.lastCheckInAt, now) ??
       minutesSince(merge.seatedAt, now);
@@ -348,8 +363,9 @@ export function collapseFloorEntities(
     );
 
     // ADR 0347 D4: never a partial sum (the checker summed here, :238). A
-    // member hidden or missing from `tables` has seats nobody can read here,
-    // so the merge states none rather than the sum of the members left.
+    // member hidden or missing from `tables` counts as unknown seats (the
+    // executor's reading of D4, header), so the merge states none rather
+    // than the sum of the members left.
     const seats =
       members.length === distinctIds.length
         ? unitedSeats(members.map((m) => m.seats))
@@ -424,22 +440,22 @@ export function collapseFloorEntities(
   return entities;
 }
 
-const STATUS_WORST: Record<FreshnessStatus, number> = {
-  late: 0,
-  warn: 1,
-  fresh: 2,
-  idle: 3,
-};
-
 /**
- * The fuse member whose state the fuse shows: the worse status, then the
- * longer gap, then the primary. Executor's call under the founder's
- * 2026-10-31T16:57:09Z delegation, below.
+ * The one fuse member the tile shows and the panel opens: the worse status
+ * (`STATUS_RANK`, late first), then the longer gap, then a seated member,
+ * then label order, then id order (codepoints). The executor's call under the
+ * founder's 2026-10-31T16:57:09Z delegation; see `fuseAdjacentEntities`.
  */
-function worseMember(primary: FloorEntity, other: FloorEntity): FloorEntity {
-  const byStatus = STATUS_WORST[primary.status] - STATUS_WORST[other.status];
-  if (byStatus !== 0) return byStatus < 0 ? primary : other;
-  return (other.sinceMin ?? -1) > (primary.sinceMin ?? -1) ? other : primary;
+function shownMember(a: FloorEntity, b: FloorEntity): FloorEntity {
+  const byStatus = STATUS_RANK[a.status] - STATUS_RANK[b.status];
+  if (byStatus !== 0) return byStatus < 0 ? a : b;
+  const aMin = a.sinceMin ?? -1;
+  const bMin = b.sinceMin ?? -1;
+  if (aMin !== bMin) return aMin > bMin ? a : b;
+  if (Boolean(a.seatingId) !== Boolean(b.seatingId)) return a.seatingId ? a : b;
+  const byLabel = compareLabels(a.label, b.label);
+  if (byLabel !== 0) return byLabel < 0 ? a : b;
+  return a.id <= b.id ? a : b;
 }
 
 /**
@@ -448,14 +464,26 @@ function worseMember(primary: FloorEntity, other: FloorEntity): FloorEntity {
  * Does not create merge rows. Each table appears in at most one fuse.
  *
  * Change from the checker (the executor's call under the founder's
- * 2026-10-31T16:57:09Z delegation): the fuse's status, minutes, last
- * check-in and waiter all come from one member, the worse one, so a tile
- * never shows one waiter with the other table's lateness. The checker took
- * the worst status and the longest gap but the last check-in and waiter from
- * the primary first, so a fuse could show Ann's name with Bob's 20 minutes.
- * The panel fields (id, seating, party, seat time, assignment source,
- * response time, shape) still come from the primary first: they say which
- * table the panel opens, not how late the tile is.
+ * 2026-10-31T16:57:09Z delegation): a fuse is two parties drawn side by side,
+ * so it describes one of them, never a blend. Every field that describes a
+ * seating or a table (id, seating, party, seat time, last check-in, minutes,
+ * status, waiter, assignment source, response time, shape and check-in
+ * count) comes from one member, `shownMember`: the worse one, which is also
+ * the table the panel opens. So the fuse's minutes and status are what
+ * `seatingFreshness` gives for its own seat time and last check-in, and the
+ * panel opens the seating of the waiter it names. Only the label, the
+ * midpoint, the seats (`unitedSeats`, ADR 0347 D4) and the member lists
+ * describe both. Its section is the members' one (`areAdjacent` pairs only
+ * tables of one section).
+ *
+ * The checker took the worst status and the longest gap, but the waiter,
+ * last check-in, seat time and seating from the seated-then-label primary,
+ * and summed the check-in counts. So a tile could show Bob's 30 minutes
+ * beside Ann's name, seat time and seating, with Ann's visits counted on a
+ * table nobody visited. The checker's panel opened the seated member, then
+ * label order; here a seated member still beats an empty one (an open
+ * seating is never idle under `seatingFreshness`), and between two seated
+ * members the worse one opens.
  */
 export function fuseAdjacentEntities(entities: FloorEntity[]): FloorEntity[] {
   const merges = entities.filter((e) => e.kind === "merge");
@@ -483,47 +511,38 @@ export function fuseAdjacentEntities(entities: FloorEntity[]): FloorEntity[] {
     paired.add(a.id);
     paired.add(b.id);
 
-    // Panel opens one member — prefer seated, then label order.
-    const primary =
-      a.seatingId && !b.seatingId
-        ? a
-        : b.seatingId && !a.seatingId
-          ? b
-          : compareLabels(a.label, b.label) <= 0
-            ? a
-            : b;
-    const otherMem = primary.id === a.id ? b : a;
+    // One member describes the fuse and opens the panel (header above).
+    const shown = shownMember(a, b);
     const memberPositions = [
       { id: a.id, posX: a.posX, posY: a.posY },
       { id: b.id, posX: b.posX, posY: b.posY },
     ];
     const mid = midpoint(memberPositions);
-    const worse = worseMember(primary, otherMem);
 
     fuses.push({
       kind: "fuse",
-      id: primary.id,
-      primaryTableId: primary.id,
+      id: shown.id,
+      primaryTableId: shown.id,
       label: fuseLabel([a.label, b.label]),
       posX: mid.posX,
       posY: mid.posY,
-      sectionId: primary.sectionId ?? otherMem.sectionId,
-      sectionName: primary.sectionName ?? otherMem.sectionName,
-      seatingId: primary.seatingId ?? otherMem.seatingId,
-      partySize: primary.partySize ?? otherMem.partySize,
-      seatedAt: primary.seatedAt ?? otherMem.seatedAt,
-      lastCheckInAt: worse.lastCheckInAt,
-      waiterId: worse.waiterId,
-      waiterName: worse.waiterName,
-      waiterColor: worse.waiterColor,
-      assignmentSource: primary.assignmentSource ?? otherMem.assignmentSource,
-      avgResponseMin: primary.avgResponseMin ?? otherMem.avgResponseMin,
+      sectionId: shown.sectionId,
+      sectionName: shown.sectionName,
+      seatingId: shown.seatingId,
+      partySize: shown.partySize,
+      seatedAt: shown.seatedAt,
+      lastCheckInAt: shown.lastCheckInAt,
+      waiterId: shown.waiterId,
+      waiterName: shown.waiterName,
+      waiterColor: shown.waiterColor,
+      assignmentSource: shown.assignmentSource,
+      avgResponseMin: shown.avgResponseMin,
       // ADR 0347 D4: never a partial sum (the checker summed here, :387).
       seats: unitedSeats([a.seats, b.seats]),
-      shape: primary.shape,
-      sinceMin: worse.sinceMin,
-      status: worse.status,
-      checkInCount: (primary.checkInCount ?? 0) + (otherMem.checkInCount ?? 0),
+      shape: shown.shape,
+      sinceMin: shown.sinceMin,
+      status: shown.status,
+      checkInCount: shown.checkInCount ?? 0,
       mergeId: null,
       mergeGroupLabel: null,
       mergeOrientation: null,

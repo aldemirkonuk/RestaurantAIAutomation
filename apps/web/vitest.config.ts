@@ -49,7 +49,6 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),
-      '@wineops/floor-core': path.resolve(__dirname, '../../packages/floor-core/src'),
       '@wineops/ui': path.resolve(__dirname, '../../packages/ui/src'),
     },
   },

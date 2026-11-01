@@ -7,9 +7,10 @@
  * Empty (idle) tables stay flat — never heat-coloured as overdue.
  *
  * Change from the checker: unknown minutes (null, or NaN) no longer draw a
- * cell flat. Only "idle" is flat. A table whose gap cannot be read is "late"
- * under PR2a's `seatingFreshness`, and drawing it flat would show an
- * overdue table as an empty one. Unknown minutes sit at the start of their
+ * cell flat. Only "idle" is flat. A table that has a seat or visit time but
+ * no minute count (no time readable, or `now` not a time) is "late" under
+ * PR2a's `seatingFreshness`, and drawing it flat would show an overdue table
+ * as an empty one. Unknown minutes sit at the start of their
  * status's band, and never reach the CSS as "NaN%", which is invalid and
  * drops the fill.
  *
