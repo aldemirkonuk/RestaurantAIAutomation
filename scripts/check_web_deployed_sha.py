@@ -135,12 +135,17 @@ SELF-TEST
 ---------
 Builds a real, throwaway git repository on disk (the same technique
 `resolve_watched_commit.py --self-test` uses), a clone of it (to prove the
-tip refresh against a real `git fetch`), a synthetic source tree (for
-`--check-paths`) AND a real HTTP server on localhost, and drives every state
+tip refresh against a real `git fetch`), synthetic source trees (for
+`--check-paths`; one of them holds each import form listed above, once as a
+bare @wineops import and once as a relative one) AND a real HTTP server on
+localhost, and drives every state
 above through the real `poll()`/`classify_commit()` path — including STALE,
 DIVERGENT and SUPERSEDED, the three cases that would otherwise never be
 exercised until a deploy actually went wrong — and then through the CLI, so
 the exit code deploy.yml acts on is asserted, not only the state behind it.
+Before any of that it checks that every DEFAULT_PATHS entry is an entry of
+scripts/vercel_should_build.sh's PATHS, failing closed when that file yields
+no entry at all, and runs the same comparison on synthetic PATHS lists.
 
     python3 scripts/check_web_deployed_sha.py --self-test
 """
@@ -577,6 +582,24 @@ def _sh_paths(sh_source: str) -> list[str]:
     return [m for line in block.group(1).splitlines() for m in re.findall(r'"([^"]+)"', line.split("#", 1)[0])]
 
 
+def _sh_drift(sh_source: str, default_paths: list[str]) -> list[str]:
+    """The self-test's drift guard: [] only when every `default_paths` entry is a PATHS entry.
+
+    It fails closed. A source with no PATHS entry at all (an empty file, which
+    is also what an unreadable one is read as, a file with no `PATHS=(`
+    block, or a block whose entries are all commented out) is reported as
+    such, never compared as an empty list that nothing could be missing from.
+    """
+    entries = _sh_paths(sh_source)
+    if not entries:
+        return ["scripts/vercel_should_build.sh has no PATHS=( entry"]
+    return [
+        f"DEFAULT_PATHS entry {p} is not in scripts/vercel_should_build.sh's PATHS"
+        for p in default_paths
+        if p not in entries
+    ]
+
+
 def check_paths(
     repo_root: str, paths: list[str], roots: list[str] | None = None
 ) -> tuple[int, list[str], int]:
@@ -894,13 +917,32 @@ def _self_test() -> int:  # noqa: C901 - a linear list of scenarios, not real br
     except OSError as exc:
         failures.append(f"could not read {sh_path} to check for watched-path drift: {exc}")
         sh_source = ""
-    if sh_source:
-        sh_paths = _sh_paths(sh_source)
-        case(
-            "every DEFAULT_PATHS entry is in scripts/vercel_should_build.sh's PATHS",
-            (bool(sh_paths), [p for p in DEFAULT_PATHS if p not in sh_paths]),
-            (True, []),
-        )
+    # Run on whatever was read, an empty string included: _sh_drift fails
+    # closed on a source with no PATHS entry, so an emptied file is a failure.
+    case(
+        "every DEFAULT_PATHS entry is in scripts/vercel_should_build.sh's PATHS",
+        _sh_drift(sh_source, DEFAULT_PATHS),
+        [],
+    )
+    # The guard itself, on synthetic PATHS lists: taking out its comparison,
+    # or its fail-closed read, fails at least one of these.
+    case(
+        "_sh_drift: a DEFAULT_PATHS entry missing from PATHS is named",
+        _sh_drift('PATHS=(\n  "apps/web"\n  "vercel.json"\n)\n', ["apps/web", "turbo.json"]),
+        ["DEFAULT_PATHS entry turbo.json is not in scripts/vercel_should_build.sh's PATHS"],
+    )
+    case(
+        "_sh_drift: PATHS holding every entry, and more, reports nothing",
+        _sh_drift('PATHS=(\n  "apps/web"\n  "vercel.json"\n  "turbo.json"\n)\n', ["apps/web", "turbo.json"]),
+        [],
+    )
+    no_entry = ["scripts/vercel_should_build.sh has no PATHS=( entry"]
+    case("_sh_drift: an empty file fails closed", _sh_drift("", ["apps/web"]), no_entry)
+    case(
+        "_sh_drift: a PATHS block whose only entry is commented out fails closed",
+        _sh_drift('PATHS=(\n  # "apps/web"\n)\n', ["apps/web"]),
+        no_entry,
+    )
     case(
         "_sh_paths: a path named only in a whole-line or trailing # comment is not an entry",
         _sh_paths('PATHS=(\n  "apps/web" # "packages/x"\n  # "packages/y"\n  "turbo.json"\n)\n'),
@@ -1212,6 +1254,55 @@ def _self_test() -> int:  # noqa: C901 - a linear list of scenarios, not real br
                     "apps/web/src/B.tsx imports @wineops/charts/missing, which resolves to no file under packages/charts/src",
                     "apps/web/src/C.tsx imports @wineops/broken, which no packages/*/package.json names",
                 ],
+            ),
+        )
+
+        # Every import form the docstring says is read, once as a bare
+        # @wineops import and once as a relative one, each into its own
+        # unwatched target, so a pattern that stops reading any one form
+        # loses that form's lines from the list below. (Taking only the
+        # `@import` alternative out changes nothing: `\bimport` also matches
+        # the import in `@import`.)
+        forms = os.path.join(scratch_root, "forms-tree")
+        form_files = {
+            "from": ("From.tsx", "import {{ a }} from '{}'\n"),
+            "side": ("Side.tsx", "import '{}'\n"),
+            "dyn": ("Dyn.tsx", "export const load = () => import('{}')\n"),
+            "req": ("Req.cjs", "module.exports = require('{}')\n"),
+            "css": ("style.css", "@import '{}';\n"),
+        }
+        for form, (name, line) in form_files.items():
+            ext = ".css" if form == "css" else ".ts"
+            write_in(forms, f"packages/{form}/package.json", f'{{"name": "@wineops/{form}"}}\n')
+            write_in(forms, f"packages/{form}/src/index{ext}", "export const a = 1\n" if ext == ".ts" else "a{}\n")
+            bare = f"@wineops/{form}" if form != "css" else "@wineops/css/index.css"
+            write_in(forms, f"apps/web/src/bare/{name}", line.format(bare))
+            write_in(forms, f"gw/{form}{ext}", "export const a = 1\n" if ext == ".ts" else "a{}\n")
+            rel = f"../../../../gw/{form}" if form != "css" else "../../../../gw/css.css"
+            write_in(forms, f"apps/web/src/rel/{name}", line.format(rel))
+        got_forms = check_paths(forms, ["apps/web"], ["apps/web"])
+        case(
+            "check_paths: from, side-effect import, import(, require( and CSS @import are each read, bare and relative",
+            (got_forms[0], sorted(got_forms[1])),
+            (
+                1,
+                sorted(
+                    [
+                        f"apps/web/src/bare/{n} imports @wineops/{f}, whose workspace directory packages/{f} "
+                        "no watched path covers"
+                        for f, (n, _l) in form_files.items()
+                    ]
+                    + [
+                        f"apps/web/src/bare/{n} imports packages/{f}/src/index{'.css' if f == 'css' else '.ts'}, "
+                        "which no watched path covers"
+                        for f, (n, _l) in form_files.items()
+                    ]
+                    + [
+                        f"apps/web/src/rel/{n} imports gw/{f}{'.css' if f == 'css' else '.ts'}, "
+                        "which no watched path covers"
+                        for f, (n, _l) in form_files.items()
+                    ]
+                ),
             ),
         )
 

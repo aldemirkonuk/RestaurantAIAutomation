@@ -1,17 +1,26 @@
 /**
- * Smoke: the web app can import @wineops/floor-core (Floor Checker port,
- * plan `08-softwares/floor-checker.md` §2 PR2, PR2c).
+ * Smoke: the web app's vitest run imports @wineops/floor-core (Floor Checker
+ * port, plan `08-softwares/floor-checker.md` §2 PR2, PR2c).
  *
- * Vite and vitest alias the name to the package source, as they do for
- * @wineops/ui, and `tsconfig.json` `paths` lets the import typecheck. The
- * same calls are made through `@/lib/floor-core`, the web's door to the
- * package, and through the bare name, so each fails here if it stops
- * resolving to the package.
+ * The package is reached three ways here: by its bare name, through
+ * `@/lib/floor-core` (the web's door to it), and by a relative path to
+ * packages/floor-core/src/index.ts. The first test calls some of its
+ * functions through the first two. The second requires all three to be one
+ * module, export for export, so it fails when vitest.config.ts's alias stops
+ * sending the bare name to the package source. That holds even where pnpm's
+ * node_modules link and a built dist/ would resolve the name without the
+ * alias, as in CI, where turbo builds a package's dependencies first: dist/
+ * is another module, whose functions are other objects.
+ *
+ * Not checked here: vite.config.ts's alias (no file the web bundles imports
+ * the package yet, so no `vite build` resolves the name) and tsconfig.json's
+ * paths entry. The WEB-FLOOR-CORE-WIRING-IS-NAMED claim reads both as text.
  */
 
 import { describe, expect, it } from 'vitest'
 import * as byName from '@wineops/floor-core'
 import * as byDoor from '@/lib/floor-core'
+import * as bySrc from '../../../../packages/floor-core/src/index'
 
 const table = {
   id: 't1',
@@ -43,7 +52,7 @@ describe.each([
   ['@wineops/floor-core', byName],
   ['@/lib/floor-core', byDoor],
 ])('floor-core from the web app, imported as %s', (_how, fc) => {
-  it('runs the package source, not a stub', () => {
+  it("gives the package's answers for five of its functions", () => {
     expect(fc.waiterPerformanceScore([], 10)).toBeNull()
     expect(fc.freshnessOf(10, 10, 15)).toBe('fresh')
     expect(fc.freshnessOf(11, 10, 15)).toBe('warn')
@@ -63,10 +72,19 @@ describe.each([
   })
 })
 
-describe('@/lib/floor-core', () => {
-  it('re-exports the package itself, function for function', () => {
-    expect(byDoor.collapseFloorEntities).toBe(byName.collapseFloorEntities)
-    expect(byDoor.freshnessOf).toBe(byName.freshnessOf)
-    expect(Object.keys(byDoor).sort()).toEqual(Object.keys(byName).sort())
+describe('@wineops/floor-core in the web vitest run', () => {
+  it('is the module at packages/floor-core/src/index.ts, by name and through the door', () => {
+    const src = bySrc as Record<string, unknown>
+    const names = Object.keys(src).sort()
+    // Identity is only a test for objects and functions: two copies of a
+    // primitive export would compare equal. Require that there are some.
+    const fns = names.filter((n) => typeof src[n] === 'function')
+    expect(fns.length).toBeGreaterThan(10)
+    expect(Object.keys(byName).sort()).toEqual(names)
+    expect(Object.keys(byDoor).sort()).toEqual(names)
+    for (const n of names) {
+      expect((byName as Record<string, unknown>)[n]).toBe(src[n])
+      expect((byDoor as Record<string, unknown>)[n]).toBe(src[n])
+    }
   })
 })
