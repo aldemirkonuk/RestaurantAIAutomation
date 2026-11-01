@@ -125,6 +125,18 @@ export class AnalyticsService {
   }
 
   private async loadInventory(restaurantId: string) {
+    return (await this.loadInventoryRead(restaurantId)).items;
+  }
+
+  /**
+   * `loadInventory`, with whether the active-rows read failed. `items` is `[]`
+   * either way, so a reader that tells "no rows" from "no answer" (ADR 0067)
+   * reads `failed`: the financial summary's cellar figures do (CI gate at
+   * fd0a57669). A failed `inventory_lot_rollup` read is not counted here: it
+   * degrades a row's cost to its recorded last purchase price or to unknown,
+   * which `costBasis` already states per row.
+   */
+  private async loadInventoryRead(restaurantId: string) {
     const client = this.dbService.getClient();
     const [invRes, rollupRes] = await Promise.allSettled([
       client
@@ -163,6 +175,10 @@ export class AnalyticsService {
     this.reportSlice("restaurant_inventory", invRes);
     this.reportSlice("inventory_lot_rollup", rollupRes);
 
+    const failed =
+      invRes.status !== "fulfilled" ||
+      invRes.value?.error != null ||
+      !Array.isArray(invRes.value?.data);
     const inventory =
       invRes.status === "fulfilled" ? invRes.value.data || [] : [];
     const rollup = new Map<string, any>();
@@ -174,7 +190,7 @@ export class AnalyticsService {
     // The third branch used to be `unitPrice * 0.6`, a magic number with no
     // ADR behind it, and it was the live path for ~70 of 72 production rows.
     // See ./inventory-cost.ts for why cost is now `number | null`.
-    return inventory.map((i: any) => {
+    const items = inventory.map((i: any) => {
       const lot = rollup.get(i.id);
       const unitPrice = Number(i.menu_price_current) || 0;
       const { unitCost, costBasis } = resolveUnitCost(i, lot);
@@ -198,6 +214,7 @@ export class AnalyticsService {
         inventoryValue: unitCost == null ? null : qty * unitCost,
       };
     });
+    return { items, failed };
   }
 
   private async loadDeliveredOrders(restaurantId: string, sinceDays = 365) {
@@ -463,11 +480,13 @@ export class AnalyticsService {
     opts: SalesGate = {},
   ) {
     const DEAD_STOCK_WINDOW_DAYS = 90;
-    const [inventory, orders, consumption] = await Promise.all([
-      this.loadInventory(restaurantId),
+    const [inventoryRead, orders, consumption] = await Promise.all([
+      this.loadInventoryRead(restaurantId),
       this.loadDeliveredOrders(restaurantId, 365),
       this.loadConsumption(restaurantId, DEAD_STOCK_WINDOW_DAYS),
     ]);
+    const inventory = inventoryRead.items;
+    const inventoryFailed = inventoryRead.failed;
 
     // A row holding no bottles contributes 0 to the valuation whatever it
     // cost, so it cannot block the total. Only ON-HAND rows need a cost.
@@ -564,37 +583,40 @@ export class AnalyticsService {
     // have no idea", which is the truth (ADR 0020).
     const hasMovementSignal =
       movedInventoryIds.size > 0 || movedMasterWineIds.size > 0;
-    const deadStock = !hasMovementSignal
-      ? []
-      : inventory
-          .filter(
-            (i) =>
-              i.qty > 0 &&
-              !movedInventoryIds.has(i.id) &&
-              !(i.masterWineId && movedMasterWineIds.has(i.masterWineId)),
-          )
-          .map((i) => ({
-            name: i.name,
-            value: i.inventoryValue,
-            qty: i.qty,
-            costBasis: i.costBasis,
-          }))
-          // Nulls sort last rather than poisoning the comparator with NaN;
-          // among themselves the unpriced rows rank by how many bottles are
-          // idle, which is the only thing about them we do know.
-          .sort((a, b) =>
-            a.value == null || b.value == null
-              ? (a.value == null ? 1 : 0) - (b.value == null ? 1 : 0) ||
-                b.qty - a.qty
-              : b.value - a.value,
-          );
+    // A failed active read is no cellar to compare movement against, not a
+    // cellar where nothing is idle: [] here summed to $0 (ADR 0067).
+    const deadStock =
+      !hasMovementSignal || inventoryFailed
+        ? []
+        : inventory
+            .filter(
+              (i) =>
+                i.qty > 0 &&
+                !movedInventoryIds.has(i.id) &&
+                !(i.masterWineId && movedMasterWineIds.has(i.masterWineId)),
+            )
+            .map((i) => ({
+              name: i.name,
+              value: i.inventoryValue,
+              qty: i.qty,
+              costBasis: i.costBasis,
+            }))
+            // Nulls sort last rather than poisoning the comparator with NaN;
+            // among themselves the unpriced rows rank by how many bottles are
+            // idle, which is the only thing about them we do know.
+            .sort((a, b) =>
+              a.value == null || b.value == null
+                ? (a.value == null ? 1 : 0) - (b.value == null ? 1 : 0) ||
+                  b.qty - a.qty
+                : b.value - a.value,
+            );
     // Same argument as inventoryValue: capital we cannot price is not $0 of
     // capital. recommendations.service.ts guards this rule with
     // `(deadStockCapital ?? 0) > 0`, so a null correctly withholds the
     // "discount these to cost" advice rather than attaching it to a guess.
     const deadStockPriced = deadStock.every((d) => d.value != null);
     const deadStockCapital =
-      hasMovementSignal && deadStockPriced
+      hasMovementSignal && !inventoryFailed && deadStockPriced
         ? E.stats.sum(deadStock.map((d) => d.value as number))
         : null;
 
@@ -604,19 +626,27 @@ export class AnalyticsService {
           orders.length === 0
             ? "delivered procurement_orders (trailing 365d) — null: no delivered order was returned for this window, which is either no purchasing or a read that failed, and $0 would claim the first"
             : `delivered procurement_orders (trailing 365d) — ${orders.length} order${orders.length === 1 ? "" : "s"} summed`,
-        revenue:
-          inventory.length === 0
+        revenue: inventoryFailed
+          ? "unit_price × on-hand qty (POS-revenue proxy) — null: the active inventory read failed"
+          : inventory.length === 0
             ? "unit_price × on-hand qty (POS-revenue proxy) — null: no inventory row was returned, which is either an empty cellar or a read that failed, and $0 would claim the first"
             : `unit_price × on-hand qty (POS-revenue proxy) — ${inventory.length} inventory row${inventory.length === 1 ? "" : "s"} valued`,
         // This string used to read "on-hand qty × WAC (lot rollup)"
         // unconditionally while ~70 of 72 rows were valued off a fabricated
         // 0.6 × menu price. A basis now describes the rows it covered.
-        inventoryValue: `on-hand qty × unit cost — ${costBasisSentence(costCoverage)}`,
-        deadStock: `on-hand qty > 0 with zero wine_consumption_log movement in ${DEAD_STOCK_WINDOW_DAYS}d; null when the restaurant records no movement at all, or when any idle row has no recorded cost`,
+        inventoryValue: inventoryFailed
+          ? "on-hand qty × unit cost — null: the active inventory read failed"
+          : `on-hand qty × unit cost — ${costBasisSentence(costCoverage)}`,
+        deadStock: inventoryFailed
+          ? `on-hand qty > 0 with zero wine_consumption_log movement in ${DEAD_STOCK_WINDOW_DAYS}d — null: the active inventory read failed, so no idle row can be named`
+          : `on-hand qty > 0 with zero wine_consumption_log movement in ${DEAD_STOCK_WINDOW_DAYS}d; null when the restaurant records no movement at all, or when any idle row has no recorded cost`,
         costDerived:
           "inventoryValue, grossMarginDollars, grossMargin, cogsRatio, primeCostRatio, inventoryTurnover, daysInventoryOutstanding, gmroi and deadStockCapital are null unless every on-hand row carries a recorded cost (ADR 0051); inventoryTurnover and daysInventoryOutstanding are null again when cogs is null, and the three ratios again when revenue is null, because a ratio over an absent denominator is not a ratio",
       },
-      costCoverage,
+      // A failed read is no cellar, not an empty one: a coverage of zero rows
+      // would print "no on-hand item carries a recorded cost" (PR #617's
+      // audit at 90b7dadff, correctness note 3). basis.inventoryValue says why.
+      costCoverage: inventoryFailed ? null : costCoverage,
       inventoryValue,
       cogs,
       revenue,

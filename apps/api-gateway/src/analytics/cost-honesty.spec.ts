@@ -23,7 +23,7 @@ import { resolveUnitCost, summarizeCostBasis } from "./inventory-cost";
  * source the value did not come from cannot.
  */
 
-type Rows = Record<string, any[]>;
+type Rows = Record<string, any[] | null>;
 
 function makeClient(rowsByTable: Rows) {
   const passthrough = [
@@ -48,11 +48,17 @@ function makeClient(rowsByTable: Rows) {
       builder.maybeSingle = jest.fn(() =>
         Promise.resolve({ data: null, error: null }),
       );
+      // A table set to `null` is a FAILED read, `{ data: null, error }`, the
+      // shape PostgREST gives a timed-out or refused query; absent is empty.
       builder.then = (resolve: any, reject: any) =>
-        Promise.resolve({ data: rowsByTable[table] ?? [], error: null }).then(
-          resolve,
-          reject,
-        );
+        Promise.resolve(
+          rowsByTable[table] === null
+            ? {
+                data: null,
+                error: { code: "57014", message: "statement timeout" },
+              }
+            : { data: rowsByTable[table] ?? [], error: null },
+        ).then(resolve, reject);
       return builder;
     }),
   };
@@ -172,7 +178,7 @@ describe("resolveUnitCost never invents a number", () => {
 // ---------------------------------------------------------------------------
 
 describe("getFinancialSummary tells the truth about an uncosted cellar", () => {
-  const build = (inventoryRows: any[]) =>
+  const build = (inventoryRows: any[] | null) =>
     analytics({
       restaurant_inventory: inventoryRows,
       wine_consumption_log: [
@@ -263,7 +269,7 @@ describe("getFinancialSummary tells the truth about an uncosted cellar", () => {
   it("still reports real numbers when every on-hand row is costed", async () => {
     const out = await build([RECORDED]).getFinancialSummary(RESTAURANT);
     expect(out.inventoryValue).toBe(100); // 5 × 20
-    expect(out.costCoverage.complete).toBe(true);
+    expect(out.costCoverage?.complete).toBe(true);
     expect(out.basis.inventoryValue).toContain(
       "every row in scope has a recorded cost",
     );
@@ -292,6 +298,29 @@ describe("getFinancialSummary tells the truth about an uncosted cellar", () => {
     // recommendations.service.ts gates the "discount these to cost" advice on
     // `(deadStockCapital ?? 0) > 0`, so a null must withhold it.
     expect((out.deadStockCapital ?? 0) > 0).toBe(false);
+  });
+
+  it("states no dead-stock capital, not $0, when the active inventory read fails", async () => {
+    // CI gate at fd0a57669 (check every consumer of the failed-read-as-empty
+    // inventory): the movement log had rows, so an empty cellar read as
+    // "nothing is idle" and summed to $0 of dead capital (ADR 0067).
+    const out: any = await build(null).getFinancialSummary(RESTAURANT);
+    expect(out.deadStockCapital).toBeNull();
+    expect(out.deadStockTop).toEqual([]);
+    expect(out.basis.deadStock).toContain(
+      "null: the active inventory read failed",
+    );
+    expect(out.basis.revenue).toContain(
+      "null: the active inventory read failed",
+    );
+    expect(out.basis.inventoryValue).toContain(
+      "null: the active inventory read failed",
+    );
+    expect(out.inventoryValue).toBeNull();
+    expect(out.revenue).toBeNull();
+    // No coverage of zero rows, which /reports and the export print as "no
+    // on-hand item carries a recorded cost" (PR #617's audit, note 3).
+    expect(out.costCoverage).toBeNull();
   });
 });
 
