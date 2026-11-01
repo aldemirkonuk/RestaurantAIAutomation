@@ -96,23 +96,35 @@ USAGE
     python3 scripts/check_web_deployed_sha.py --check-paths
 
 The default `--paths` (DEFAULT_PATHS below, the one list deploy.yml uses for
-both FLOOR and the check) are what the web build reads: apps/web itself; its
-two workspace dependencies (`@wineops/ui`, packages/ui, and, since
-2026-10-31, `@wineops/floor-core`, packages/floor-core); the lockfile,
-workspace manifest and root package.json the install resolves; turbo.json
-(the buildCommand is `turbo run build --filter=@wineops/web`); and the two
-gateway files the web bundle imports directly
+both FLOOR and the check) are what the web build reads: apps/web itself; the
+two workspace packages apps/web/package.json depends on (`@wineops/ui`,
+packages/ui, and, since 2026-10-31, `@wineops/floor-core`,
+packages/floor-core); the lockfile, workspace manifest and root package.json
+the install resolves; turbo.json (the buildCommand is
+`turbo run build --filter=@wineops/web`); and the two gateway files the web
+bundle imports directly
 (apps/web/src/pages/inventory/command/ReceivingWorkspace.tsx imports
 apps/api-gateway/src/procurement/price-currency.ts, which imports
 apps/api-gateway/src/common/iso-4217.ts; turbo.json lists the same two as
 globalDependencies). A path missing from this list lets a stale build pass,
-so `--check-paths` exits 1 when a non-test source file under apps/web,
-packages/ui or packages/floor-core reaches a file this list does not cover,
-or when a listed path no longer exists. Imports are followed transitively,
-both relative ones and bare `@wineops/<pkg>[/<sub>]` ones, which resolve to
-packages/<pkg>/src as apps/web's vite, vitest and tsconfig aliases resolve
-them; a bare one that resolves to no file is a gap too. A CLAIMS row runs
-it on every pull request.
+so `--check-paths` exits 1 when a non-test source file under IMPORT_ROOTS
+(apps/web, packages/ui, packages/floor-core) reaches a file this list does
+not cover, or when a listed path no longer exists.
+
+How `--check-paths` reads an import: where `from`, `import`, `import(`,
+`require(` or `@import` is followed by a specifier in ' or " quotes (one in
+back quotes, or built at run time, is not read). A relative specifier
+(./ or ../) is resolved against the importing file. A bare
+`@wineops/<pkg>[/<sub>]` one is resolved to the workspace package directory
+whose package.json `name` is `@wineops/<pkg>` (any packages/* directory, so
+the directory need not be called <pkg>), then to `<sub>` under that
+directory's src/, which is where apps/web's vite, vitest and tsconfig
+aliases point (the check assumes that layout; it does not read the alias
+files). That package directory must itself be covered by a watched path,
+and the import is followed into the file it resolves to. A bare import that
+no packages/*/package.json names, or that resolves to no file, is a gap
+too, never skipped. Imports are followed transitively. A CLAIMS row runs
+`--check-paths` on every pull request.
 
 `--timeout-seconds` defaults to 600s (10 minutes): Vercel's measured median
 web build was 72s (`vercel ls`, 2026-09-22: 19 READY builds, mean 69s, max 104s), and 600s
@@ -136,6 +148,7 @@ the exit code deploy.yml acts on is asserted, not only the state behind it.
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import re
 import subprocess
@@ -491,11 +504,12 @@ _RESOLVE_SUFFIXES = ("", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".css", "
 _REL_IMPORT_RE = re.compile(
     r"""(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*|@import\s*)['"](\.\.?/[^'"\n]+)['"]"""
 )
-# A bare workspace import: `@wineops/<pkg>` or `@wineops/<pkg>/<sub>`. apps/web's
-# vite.config.ts, vitest.config.ts and tsconfig.json alias each one to
-# packages/<pkg>/src, so it is followed there. Until 2026-10-31 only relative
-# imports were followed, so a package the web reached by name was never
-# checked against the watched paths.
+# A bare workspace import: `@wineops/<pkg>` or `@wineops/<pkg>/<sub>`. It is
+# resolved to the packages/* directory whose package.json names it
+# (_workspace_packages), then under that directory's src/, where apps/web's
+# vite.config.ts, vitest.config.ts and tsconfig.json aliases point. Until
+# 2026-10-31 only relative imports were followed, so a package the web
+# reached by name was never checked against the watched paths.
 _WORKSPACE_IMPORT_RE = re.compile(
     r"""(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*|@import\s*)['"]@wineops/([a-z0-9][a-z0-9._-]*)(/[^'"\n]*)?['"]"""
 )
@@ -521,40 +535,91 @@ def _covered(rel_path: str, paths: list[str]) -> bool:
     return any(rel_path == p or rel_path.startswith(p.rstrip("/") + "/") for p in paths)
 
 
-def check_paths(repo_root: str, paths: list[str]) -> tuple[int, list[str], int]:
+def _workspace_packages(repo_root: str) -> dict[str, str]:
+    """package.json `name` -> its packages/* directory (repo-relative), for each one that names itself.
+
+    pnpm links a workspace dependency by this name, so this directory is where
+    a bare `@wineops/<pkg>` import lands, whatever the directory is called. A
+    package.json that cannot be read, or that has no string `name`, adds no
+    entry; an import of that name is then reported as naming no package.
+    """
+    found: dict[str, str] = {}
+    base = os.path.join(repo_root, "packages")
+    try:
+        entries = sorted(os.listdir(base))
+    except OSError:
+        return found
+    for d in entries:
+        try:
+            with open(os.path.join(base, d, "package.json"), encoding="utf-8") as fh:
+                name = json.load(fh).get("name")
+        except (OSError, ValueError, AttributeError):
+            continue
+        if isinstance(name, str) and name:
+            found.setdefault(name, f"packages/{d}")
+    return found
+
+
+def _sh_paths(sh_source: str) -> list[str]:
+    """scripts/vercel_should_build.sh's PATHS entries, as the self-test's drift guard reads them.
+
+    The block runs from a line that is `PATHS=(` to the next line that starts
+    with `)`. An
+    entry is a double-quoted string once each line's text from its first # on
+    is dropped, so a path named only in a comment, whole-line or trailing, is
+    not an entry. A single-quoted entry (one bash would read) is not read
+    either, so a DEFAULT_PATHS entry given only that way shows as missing:
+    the guard fails closed on it.
+    """
+    block = re.search(r"^PATHS=\(\n(.*?)^\)", sh_source, re.S | re.M)
+    if not block:
+        return []
+    return [m for line in block.group(1).splitlines() for m in re.findall(r'"([^"]+)"', line.split("#", 1)[0])]
+
+
+def check_paths(
+    repo_root: str, paths: list[str], roots: list[str] | None = None
+) -> tuple[int, list[str], int]:
     """(exit code, problems, files scanned). 0 covered, 1 a gap, 2 cannot check.
 
-    Starts from every non-test source file under IMPORT_ROOTS, follows every
-    relative import and every bare `@wineops/<pkg>` import transitively (so a
-    gateway file the web imports is scanned too, and ITS imports are
-    followed), and reports each reached file that no entry of `paths` covers,
-    and each bare workspace import that resolves to no file. Also reports a listed path that no longer exists,
-    since `git log -- <missing path>` would silently watch nothing.
+    Starts from every non-test source file under `roots` (IMPORT_ROOTS unless
+    given), follows every relative import and every bare `@wineops/<pkg>`
+    import transitively (so a gateway file the web imports is scanned too,
+    and ITS imports are followed), and reports: each reached file that no
+    entry of `paths` covers; each workspace package directory a bare import
+    lands in that no entry of `paths` covers; each bare import that no
+    packages/*/package.json names, or that resolves to no file; each root
+    with source files that `paths` does not cover; and each listed path that
+    no longer exists, since `git log -- <missing path>` would silently watch
+    nothing.
     """
+    roots = list(IMPORT_ROOTS) if roots is None else roots
     problems: list[str] = []
     for p in paths:
         if not os.path.exists(os.path.join(repo_root, p)):
             problems.append(f"watched path {p} does not exist")
+    workspace = _workspace_packages(repo_root)
     queue: list[str] = []
-    for root in IMPORT_ROOTS:
+    for root in roots:
         found = 0
         for d, dirs, files in os.walk(os.path.join(repo_root, root)):
-            dirs[:] = [x for x in dirs if x not in ("node_modules", "dist", ".turbo")]
-            for f in files:
+            # Sorted, so the walk, and which importer a problem names, is the
+            # same on every filesystem.
+            dirs[:] = sorted(x for x in dirs if x not in ("node_modules", "dist", ".turbo"))
+            for f in sorted(files):
                 rel = os.path.relpath(os.path.join(d, f), repo_root).replace(os.sep, "/")
                 if f.endswith(_SOURCE_EXTS) and not _is_test_or_tooling(rel):
                     queue.append(rel)
                     found += 1
-        # A root's own files start out `seen`, so an import that reaches them
-        # is never checked below. A root that `paths` does not cover is
-        # therefore a gap of its own: without this, dropping
-        # packages/floor-core from DEFAULT_PATHS would pass, because the web
-        # reaches it only by bare import into a root.
+        # A root's own files start out `seen`, so a file import that reaches
+        # them is never checked below. A root that `paths` does not cover is
+        # therefore a gap of its own, even when nothing imports it.
         if found and not _covered(root, paths):
             problems.append(f"import root {root} has source files no watched path covers")
     if not queue:
-        return 2, [f"scanned zero source files under {IMPORT_ROOTS} in {repo_root}"], 0
+        return 2, [f"scanned zero source files under {roots} in {repo_root}"], 0
     seen = set(queue)
+    unwatched_packages: set[str] = set()
     scanned = 0
     while queue:
         rel = queue.pop()
@@ -569,9 +634,21 @@ def check_paths(repo_root: str, paths: list[str]) -> tuple[int, list[str], int]:
             for spec in _REL_IMPORT_RE.findall(text)
         ]
         for pkg, sub in _WORKSPACE_IMPORT_RE.findall(text):
-            base = f"packages/{pkg}/src" + sub.split("?")[0].rstrip("/")
+            name = f"@wineops/{pkg}"
+            pkg_dir = workspace.get(name)
+            if pkg_dir is None:
+                problems.append(f"{rel} imports {name}{sub}, which no packages/*/package.json names")
+                continue
+            # Checked on the package directory, not only on the file the
+            # import reaches: that file starts out `seen` when the package is
+            # an import root, so the file check alone would pass a package
+            # that is an import root but in no watched path.
+            if not _covered(pkg_dir, paths) and pkg_dir not in unwatched_packages:
+                unwatched_packages.add(pkg_dir)
+                problems.append(f"{rel} imports {name}, whose workspace directory {pkg_dir} no watched path covers")
+            base = f"{pkg_dir}/src" + sub.split("?")[0].rstrip("/")
             if not any(os.path.isfile(os.path.join(repo_root, base + s)) for s in _RESOLVE_SUFFIXES):
-                problems.append(f"{rel} imports @wineops/{pkg}{sub}, which resolves to no file under packages/{pkg}/src")
+                problems.append(f"{rel} imports {name}{sub}, which resolves to no file under {pkg_dir}/src")
                 continue
             bases.append(base)
         for base in bases:
@@ -693,7 +770,9 @@ def main(argv: list[str]) -> int:
         elif code == 1:
             print("FAIL — the watched-path list does not match what the web build reads, so a")
             print("stale build could pass. Update DEFAULT_PATHS in scripts/check_web_deployed_sha.py:")
-            print("add each file named above, remove each listed path that no longer exists. (exit 1)")
+            print("add each file or package directory named above (a package belongs in IMPORT_ROOTS")
+            print("and scripts/vercel_should_build.sh's PATHS too), remove each listed path that no")
+            print("longer exists. (exit 1)")
         else:
             print("CANNOT CHECK — nothing was scanned. (exit 2)")
         return code
@@ -816,17 +895,18 @@ def _self_test() -> int:  # noqa: C901 - a linear list of scenarios, not real br
         failures.append(f"could not read {sh_path} to check for watched-path drift: {exc}")
         sh_source = ""
     if sh_source:
-        block = re.search(r"^PATHS=\(\n(.*?)^\)", sh_source, re.S | re.M)
-        sh_paths = (
-            [m for line in block.group(1).splitlines() if not line.strip().startswith("#")
-             for m in re.findall(r'"([^"]+)"', line)]
-            if block else []
-        )
+        sh_paths = _sh_paths(sh_source)
         case(
             "every DEFAULT_PATHS entry is in scripts/vercel_should_build.sh's PATHS",
             (bool(sh_paths), [p for p in DEFAULT_PATHS if p not in sh_paths]),
             (True, []),
         )
+    case(
+        "_sh_paths: a path named only in a whole-line or trailing # comment is not an entry",
+        _sh_paths('PATHS=(\n  "apps/web" # "packages/x"\n  # "packages/y"\n  "turbo.json"\n)\n'),
+        ["apps/web", "turbo.json"],
+    )
+    case("_sh_paths: no PATHS=( block reads as no entries", _sh_paths('OTHER=(\n  "apps/web"\n)\n'), [])
 
     # ── extract_meta_commit: every reading branch, string-level ────────────
     case(
@@ -1048,6 +1128,7 @@ def _self_test() -> int:  # noqa: C901 - a linear list of scenarios, not real br
         write_in(ws, "apps/web/src/Chart.tsx", "import { bar } from '@wineops/charts'\n")
         write_in(ws, "apps/web/src/Grid.tsx", "export { pie } from '@wineops/charts/pie'\n")
         write_in(ws, "apps/web/src/Chart.test.tsx", "import { y } from '@wineops/test-only'\n")
+        write_in(ws, "packages/charts/package.json", '{"name": "@wineops/charts"}\n')
         write_in(ws, "packages/charts/src/index.ts", "export const bar = 1\n")
         write_in(ws, "packages/charts/src/pie.ts", "export const pie = 2\n")
         ws_gap = check_paths(ws, ["apps/web"])
@@ -1057,7 +1138,7 @@ def _self_test() -> int:  # noqa: C901 - a linear list of scenarios, not real br
             (1, True),
         )
         case(
-            "check_paths: a bare @wineops/<pkg>/<sub> import resolves under packages/<pkg>/src",
+            "check_paths: a bare @wineops/<pkg>/<sub> import resolves under the package's src/",
             any("packages/charts/src/pie.ts" in p for p in ws_gap[1]),
             True,
         )
@@ -1066,26 +1147,72 @@ def _self_test() -> int:  # noqa: C901 - a linear list of scenarios, not real br
             check_paths(ws, ["apps/web", "packages/charts"]),
             (0, [], 4),
         )
+        case(
+            "check_paths: a package's src/ watched but not its directory is exit 1, naming the directory",
+            check_paths(ws, ["apps/web", "packages/charts/src"]),
+            (1, ["apps/web/src/Grid.tsx imports @wineops/charts, whose workspace directory packages/charts no watched path covers"], 4),
+        )
+
+        # The name, not the directory, decides where a bare import lands.
+        kit = os.path.join(scratch_root, "kit-tree")
+        write_in(kit, "apps/web/src/Chart.tsx", "import { bar } from '@wineops/charts'\n")
+        write_in(kit, "packages/chart-kit/package.json", '{"name": "@wineops/charts"}\n')
+        write_in(kit, "packages/chart-kit/src/index.ts", "export const bar = 1\n")
+        case(
+            "check_paths: a bare import lands in the packages/* directory whose package.json names it",
+            check_paths(kit, ["apps/web", "packages/chart-kit"]),
+            (0, [], 2),
+        )
+
         roots = os.path.join(scratch_root, "roots-tree")
         write_in(roots, "apps/web/src/Floor.tsx", "import { heat } from '@wineops/floor-core'\n")
+        write_in(roots, "packages/floor-core/package.json", '{"name": "@wineops/floor-core"}\n')
         write_in(roots, "packages/floor-core/src/index.ts", "export const heat = 1\n")
+        floor_dir_gap = (
+            "apps/web/src/Floor.tsx imports @wineops/floor-core, "
+            "whose workspace directory packages/floor-core no watched path covers"
+        )
         case(
-            "check_paths: an import root (packages/floor-core) no watched path covers is exit 1",
-            check_paths(roots, ["apps/web"]),
-            (1, ["import root packages/floor-core has source files no watched path covers"], 2),
+            "check_paths: an apps/web file imports @wineops/floor-core and packages/floor-core is in "
+            "neither the watched paths nor the import roots: exit 1",
+            check_paths(roots, ["apps/web"], ["apps/web"]),
+            (1, [floor_dir_gap, "apps/web/src/Floor.tsx imports packages/floor-core/src/index.ts, which no watched path covers"], 2),
+        )
+        case(
+            "check_paths: packages/floor-core an import root but in no watched path: exit 1, root and import both named",
+            check_paths(roots, ["apps/web"], ["apps/web", "packages/floor-core"]),
+            (1, ["import root packages/floor-core has source files no watched path covers", floor_dir_gap], 2),
         )
         case(
             "check_paths: every import root watched is exit 0",
-            check_paths(roots, ["apps/web", "packages/floor-core"])[0],
+            check_paths(roots, ["apps/web", "packages/floor-core"], ["apps/web", "packages/floor-core"])[0],
             0,
         )
+
         ws_missing = os.path.join(scratch_root, "ws-missing")
         write_in(ws_missing, "apps/web/src/A.tsx", "import x from '@wineops/nowhere'\n")
-        nowhere = check_paths(ws_missing, ["apps/web"])
+        write_in(ws_missing, "apps/web/src/B.tsx", "import y from '@wineops/charts/missing'\n")
+        write_in(ws_missing, "apps/web/src/C.tsx", "import z from '@wineops/broken'\n")
+        write_in(ws_missing, "packages/charts/package.json", '{"name": "@wineops/charts"}\n')
+        write_in(ws_missing, "packages/charts/src/index.ts", "export const bar = 1\n")
+        write_in(ws_missing, "packages/broken/package.json", '{"name": \n')
+        write_in(ws_missing, "packages/broken/src/index.ts", "export const z = 1\n")
+        missing = check_paths(ws_missing, ["apps/web", "packages/charts", "packages/broken"])
         case(
-            "check_paths: a bare @wineops import that resolves to no file is exit 1, never skipped",
-            (nowhere[0], any("@wineops/nowhere" in p and "resolves to no file" in p for p in nowhere[1])),
-            (1, True),
+            "check_paths: a bare @wineops import that no packages/*/package.json names, or that resolves "
+            "to no file, is exit 1, never skipped",
+            (
+                missing[0],
+                sorted(p for p in missing[1] if "@wineops/" in p),
+            ),
+            (
+                1,
+                [
+                    "apps/web/src/A.tsx imports @wineops/nowhere, which no packages/*/package.json names",
+                    "apps/web/src/B.tsx imports @wineops/charts/missing, which resolves to no file under packages/charts/src",
+                    "apps/web/src/C.tsx imports @wineops/broken, which no packages/*/package.json names",
+                ],
+            ),
         )
 
         # ── a real HTTP server, for the end-to-end poll() path ──────────────
