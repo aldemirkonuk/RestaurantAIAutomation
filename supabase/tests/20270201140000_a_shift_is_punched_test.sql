@@ -15,7 +15,9 @@
 --       shift, an open shift, a called-out shift, another person's punch to
 --       resume or correct, and a person not on the house's roster are refused.
 --   T5  a punch is kept: written open with its recorder, closed once, and
---       never edited, re-opened, deleted or truncated; no time ahead of the
+--       never edited, re-opened or truncated; a direct DELETE is refused, even
+--       of a punch whose house row is gone (an orphan, made by deleting the
+--       house with referential actions off, then undone); no time ahead of the
 --       server; created_at and the clock-out's record time are the server's.
 --   T6  a person's punches do not overlap; touching ones are allowed.
 --   T7  On break / Back is an out-and-in pair: one Back per break, a Back only
@@ -31,9 +33,13 @@
 --   T10 deleting an account keeps the punch with its recorder nulled.
 --   T11 punching never re-prices a shift: labor_cost and recorded_break_min
 --       are untouched by a Clock in, an On break, a Back and a Clock out.
---   T12 a house's deletion takes its punches, and only its own.
---   T13 a write from inside another trigger is not a referential action: it
---       may only null a deleted shift or account, nothing else.
+--   T12 a house's deletion takes its punches, and only its own (the case
+--       the trigger lets a DELETE through: from inside another trigger, once
+--       the house row is gone).
+--   T13 a write from inside another trigger, while the house stands: an
+--       UPDATE may only null shift_id, clocked_in_by or clocked_out_by (the
+--       shape of a deleted shift's or account's SET NULL; the trigger cannot
+--       tell whether one was deleted), and a DELETE is refused.
 --
 -- Self-asserting: every block raises on a failure (assert -> P0004, or the
 -- error itself), so `psql -v ON_ERROR_STOP=1 -f` stops at the first one. Run
@@ -451,6 +457,35 @@ begin
     'T5 FAIL a refused write changed the punch';
 end $$;
 
+-- T5 an orphan: house A's row deleted with referential actions off
+-- (session_replication_role = replica), so its punches stay; a direct DELETE
+-- of them is still refused. The block's own exception undoes it all.
+do $$
+declare
+  r text;
+  msg text;
+  det text;
+  h uuid := pg_temp.sp('house_a');
+begin
+  begin
+    set local session_replication_role = replica;
+    delete from public.restaurants where id = h;
+    set local session_replication_role = origin;
+    assert not exists (select 1 from public.restaurants where id = h), 'T5 FAIL house A was not removed for the orphan case';
+    assert exists (select 1 from public.shift_punches where restaurant_id = h), 'T5 FAIL house A has no punch for the orphan case';
+    r := pg_temp.sp_try(format('delete from public.shift_punches where restaurant_id = %L', h));
+    raise exception 'T5 orphan undo' using detail = r;
+  exception when raise_exception then
+    get stacked diagnostics msg = message_text, det = pg_exception_detail;
+    if msg is distinct from 'T5 orphan undo' then
+      raise;
+    end if;
+    r := det;
+  end;
+  assert r = '23001', format('T5 FAIL a punch whose house row is gone was deleted directly: %s', r);
+  assert exists (select 1 from public.restaurants where id = h), 'T5 FAIL the orphan case was not undone';
+end $$;
+
 -- T6 a person's punches do not overlap.
 do $$
 declare
@@ -815,7 +850,7 @@ begin
     'T12 FAIL another house''s punches went with it';
 end $$;
 
--- T13 a write from inside another trigger is not a referential action.
+-- T13 a write from inside another trigger, while the house stands.
 create temp table sp_nested (q text not null);
 create function pg_temp.sp_nested_run() returns trigger language plpgsql as $$
 begin
@@ -851,10 +886,13 @@ begin
   assert r = '23001', format('T13 FAIL a nested write changed who recorded the clock-out: %s', r);
   r := pg_temp.sp_try(format(nest, format('update public.shift_punches set clocked_in_at = %L where id = %L', t - interval '1 hour', p)));
   assert r = '23001', format('T13 FAIL a nested write moved the clock-in: %s', r);
+  r := pg_temp.sp_try(format(nest, format('delete from public.shift_punches where id = %L', p)));
+  assert r = '23001', format('T13 FAIL a nested DELETE removed a punch while its house stands: %s', r);
   assert (select to_jsonb(x) from public.shift_punches x where id = p) = before,
     'T13 FAIL a refused nested write changed the punch';
 
-  -- The shape a referential action has is allowed from inside a trigger.
+  -- The shape of a referential action's SET NULL is allowed from inside a
+  -- trigger.
   r := pg_temp.sp_try(format(nest, format('update public.shift_punches set clocked_in_by = null where id = %L', p)));
   assert r = 'ok', format('T13 FAIL a nested null of the recorder was refused: %s', r);
 end $$;

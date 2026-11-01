@@ -17,13 +17,20 @@
 --       is the two steps in one transaction.
 --   T6  one ready run per course per seating.
 --   T7  the course is known and the note is short, not blank, and clean.
---   T8  a run is kept: DELETE and TRUNCATE are refused.
+--   T8  a run is kept: a direct DELETE and TRUNCATE are refused, and a direct
+--       DELETE is refused even of a run whose house row is gone (an orphan,
+--       made by deleting the house with referential actions off, then
+--       undone).
 --   T9  deleting an account keeps the run with its people nulled.
 --   T10 with the state trigger off (a restore, a replica), the CHECKs alone
 --       still refuse an incoherent row.
---   T11 a house's deletion takes its runs.
---   T12 a write from inside another trigger is not a referential action: it
---       may only null a deleted account, nothing else.
+--   T11 a house's deletion takes its runs (the case the trigger lets a
+--       DELETE through: from inside another trigger, once the house row is
+--       gone).
+--   T12 a write from inside another trigger, while the house stands: an
+--       UPDATE may only null who raised, acknowledged or served (the shape of
+--       a deleted account's SET NULL; the trigger cannot tell whether an
+--       account was deleted), and a DELETE is refused.
 --
 -- Self-asserting: every block raises on a failure (assert -> P0004, or the
 -- error itself), so `psql -v ON_ERROR_STOP=1 -f` stops at the first one. Run
@@ -455,6 +462,35 @@ begin
   assert (select count(*) from public.meal_runs) = n, 'T8 FAIL a refused write removed a run';
 end $$;
 
+-- T8 an orphan: house A's row deleted with referential actions off
+-- (session_replication_role = replica), so its runs stay; a direct DELETE of
+-- them is still refused. The block's own exception undoes it all.
+do $$
+declare
+  r text;
+  msg text;
+  det text;
+  h uuid := pg_temp.mr('house_a');
+begin
+  begin
+    set local session_replication_role = replica;
+    delete from public.restaurants where id = h;
+    set local session_replication_role = origin;
+    assert not exists (select 1 from public.restaurants where id = h), 'T8 FAIL house A was not removed for the orphan case';
+    assert exists (select 1 from public.meal_runs where restaurant_id = h), 'T8 FAIL house A has no run for the orphan case';
+    r := pg_temp.mr_try(format('delete from public.meal_runs where restaurant_id = %L', h));
+    raise exception 'T8 orphan undo' using detail = r;
+  exception when raise_exception then
+    get stacked diagnostics msg = message_text, det = pg_exception_detail;
+    if msg is distinct from 'T8 orphan undo' then
+      raise;
+    end if;
+    r := det;
+  end;
+  assert r = '23001', format('T8 FAIL a run whose house row is gone was deleted directly: %s', r);
+  assert exists (select 1 from public.restaurants where id = h), 'T8 FAIL the orphan case was not undone';
+end $$;
+
 -- T9 deleting an account keeps the run with its people nulled.
 do $$
 declare
@@ -518,7 +554,7 @@ begin
     'T11 FAIL another house''s runs went with it';
 end $$;
 
--- T12 a write from inside another trigger is not a referential action.
+-- T12 a write from inside another trigger, while the house stands.
 create temp table mr_nested (q text not null);
 create function pg_temp.mr_nested_run() returns trigger language plpgsql as $$
 begin
@@ -551,6 +587,8 @@ begin
   assert r = '23001', format('T12 FAIL a nested write changed who served the run: %s', r);
   r := pg_temp.mr_try(format(nest, format('update public.meal_runs set note = %L where id = %L', 'table five', id1)));
   assert r = '23001', format('T12 FAIL a nested write edited the note: %s', r);
+  r := pg_temp.mr_try(format(nest, format('delete from public.meal_runs where id = %L', id1)));
+  assert r = '23001', format('T12 FAIL a nested DELETE removed a run while its house stands: %s', r);
   assert (select to_jsonb(x) from public.meal_runs x where id = id1) = before,
     'T12 FAIL a refused nested write changed the run';
 

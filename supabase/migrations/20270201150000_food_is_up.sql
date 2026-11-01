@@ -41,12 +41,15 @@
 -- acknowledge (the checker: the table's waiter or a manager, :325).
 --
 -- Who an alert went to, and why (pick 5), is NOT a column here. One run can
--- reach several people, one per step of the chain (waiter, cover, on-break
--- cover, manager step), each for a reason; a column holds one. PR9's ledger
--- (floor_nudges_are_sent_once, keyed on (meal run, kind, threshold)) records
--- each person reached and why, and references a run by (id, restaurant_id),
--- the key this table carries for it. The table's waiter is not copied either:
--- it is read from floor_table_assignments at raised_at (ADR 0346).
+-- reach several people, one per step of ADR 0345 D2's chain (the table's
+-- waiter, then the cover, then the manager step; 0345:300), each for a
+-- reason; a column holds one. PR9's ledger (floor_nudges_are_sent_once)
+-- records each person reached and why. As the plan keys it on 2026-10-31
+-- (floor-checker.md:283), a Food-up climb is keyed on (meal run, threshold)
+-- and an On break handoff on (the alert, handoff, the cover's user id), and
+-- the ledger references a run by (id, restaurant_id), the key this table
+-- carries for it. The table's waiter is not copied either: it is read from
+-- floor_table_assignments at raised_at (ADR 0346).
 --
 -- Rules this table follows (PR3's, 20270201120000_a_floor_has_sections_seatings_visits_and_assignments):
 --   * restaurant_id NOT NULL, FK to restaurants, ON DELETE CASCADE.
@@ -62,15 +65,40 @@
 --   * RLS on, a service_role-only policy, REVOKE ALL from public, anon and
 --     authenticated; service_role holds SELECT, INSERT and UPDATE only.
 --
--- Owed by the plan's PR15, beside the teardown item in PR3's header (WHAT
--- STILL DELETES A HOUSE), not done here: a run refuses a direct DELETE
--- (section 2; T8), and a seating with a run refuses one too (the NO ACTION
--- key above; T3). So for a sim house with runs, listing meal_runs or
--- floor_seatings in scripts/synth/teardown.py DELETE_ORDER ahead of
--- restaurant_tables does not clear them. Of the deletes teardown.py issues,
--- only the house's own (its restaurants row) removes them (T11), and today's
--- DELETE_ORDER runs that one after restaurant_tables. As of 2026-10-31 no
--- code writes a run.
+-- How a run is deleted (section 2): the trigger lets a DELETE through only
+-- from inside another trigger, and only once the run's
+-- house is no longer in restaurants as the deleting role sees it, which is
+-- the case in the house's ON DELETE CASCADE (T11). A direct DELETE is
+-- refused (T8), even of a run whose house row is gone (T8's orphan case),
+-- and so is a DELETE from inside any other trigger while the deleting
+-- role can still see the house row (T12).
+--
+-- What this means for scripts/synth/teardown.py, not done here. PR3's
+-- header (WHAT STILL DELETES A HOUSE) owes the plan's PR15 a teardown fix:
+-- list the floor tables in DELETE_ORDER ahead of restaurant_tables. For a
+-- sim house with a run, that fix falls short:
+--   * meal_runs cannot be listed: teardown.py's client uses the service-role
+--     key (_default_supabase_client), and service_role holds no DELETE on
+--     this table (section 3; T1); the trigger refuses a direct DELETE to
+--     anyone else (T8).
+--   * floor_seatings cannot be listed either: a seating with a run refuses a
+--     DELETE (the NO ACTION key above; T3).
+--   * For a house with no floor_visits row, the delete of its restaurants
+--     row is the one delete teardown.py issues that removes its runs (T11),
+--     and today's DELETE_ORDER issues it after restaurant_tables.
+--   * For a house with a floor_visits row, no delete teardown.py issues
+--     removes its runs: floor_visits RESTRICTs its house (PR3's header), so
+--     that restaurants delete is refused. A sim house that serves food has a
+--     visit once PR9 writes the Delivered visit row (the header above).
+-- As of 2026-10-31 no code writes a run.
+--
+-- OWED TO THE PLAN, NOT DONE HERE. The docs lane owns
+-- .planning/08-softwares/floor-checker.md, which is not in this branch. As
+-- of 2026-10-31 its PR15 section (:384) carries PR3's point that a house
+-- with visits cannot be hard-deleted, and not the teardown paragraph above.
+-- Owed, by the docs lane: a line in PR15 saying that listing meal_runs or
+-- floor_seatings ahead of restaurant_tables does not clear a sim house with
+-- runs, and that the sim-teardown plan PR15 owes covers runs.
 
 -- ---------------------------------------------------------------------------
 -- 1. meal_runs
@@ -155,8 +183,13 @@ BEGIN
   END IF;
 
   IF tg_op = 'DELETE' THEN
-    -- Only the house's ON DELETE CASCADE, which runs inside another trigger.
-    IF pg_trigger_depth() > 1 THEN
+    -- The house's cascade is the DELETE meant to pass (header): from inside
+    -- another trigger, as that ON DELETE CASCADE runs, and once the house's
+    -- restaurants row is gone as this role sees it (T11). A direct DELETE has
+    -- depth 1 and is refused (T8); a DELETE from inside another trigger while
+    -- this role can still see the house row finds it, and is refused (T12).
+    IF pg_trigger_depth() > 1
+       AND NOT EXISTS (SELECT 1 FROM public.restaurants r WHERE r.id = OLD.restaurant_id) THEN
       RETURN OLD;
     END IF;
     RAISE EXCEPTION 'meal_runs is kept (ADR 0345): DELETE refused'
@@ -219,8 +252,11 @@ BEGIN
     END IF;
     RETURN NEW;
   END IF;
-  -- (c) An account deletion: the ON DELETE SET NULL of an actor (ADR
-  --     0242:18). Only from inside another trigger; a direct UPDATE has depth 1.
+  -- (c) The shape of an account deletion's ON DELETE SET NULL of an actor
+  --     (ADR 0242:18): actors only nulled, nothing else changed, and only
+  --     from inside another trigger (a direct UPDATE has depth 1). The
+  --     trigger cannot tell which account was deleted, so any nested UPDATE
+  --     of that shape passes (T12).
   IF pg_trigger_depth() > 1
      AND (NEW.raised_by IS NULL OR NEW.raised_by = OLD.raised_by)
      AND (NEW.acknowledged_by IS NULL OR NEW.acknowledged_by = OLD.acknowledged_by)
@@ -239,7 +275,7 @@ END;
 $$;
 
 COMMENT ON FUNCTION public.meal_runs_follow_their_states() IS
-  'Keeps meal_runs a one-way state machine: an INSERT is ready, names raised_by, is not in the future and is for a seating that has not left (locked FOR SHARE); an UPDATE may only step ready -> acknowledged or acknowledged -> served, naming who, changing nothing else, or, from a referential action, null a deleted account; DELETE (except the house''s cascade) and TRUNCATE are refused. ADR 0345.';
+  'Keeps meal_runs a one-way state machine: an INSERT is ready, names raised_by, is not in the future and is for a seating that has not left (locked FOR SHARE); an UPDATE may only step ready -> acknowledged or acknowledged -> served, naming who, changing nothing else, or, from inside another trigger (as a deleted account''s SET NULL runs), only null raised_by, acknowledged_by or served_by; a DELETE passes only from inside another trigger once the run''s house row is gone as the deleting role sees it (the house''s cascade), and TRUNCATE is refused. ADR 0345.';
 
 CREATE TRIGGER meal_runs_states
   BEFORE INSERT OR UPDATE OR DELETE ON public.meal_runs
@@ -255,7 +291,9 @@ ALTER TABLE public.meal_runs ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS meal_runs_service_role ON public.meal_runs;
 CREATE POLICY meal_runs_service_role ON public.meal_runs
   FOR ALL TO service_role USING (true) WITH CHECK (true);
--- No DELETE or TRUNCATE for anyone; the trigger refuses them even to the owner.
+-- No DELETE or TRUNCATE privilege for any role here. The trigger refuses
+-- TRUNCATE, and every DELETE but one from inside another trigger once the
+-- house row is gone (the house's cascade; section 2), even to the owner.
 REVOKE ALL ON public.meal_runs FROM public, anon, authenticated, service_role;
 GRANT SELECT, INSERT, UPDATE ON public.meal_runs TO service_role;
 
