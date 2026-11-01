@@ -104,7 +104,8 @@ describe("a figure the engine did not compute is written as withheld, never as 0
     ])
       expect([label, isWithheld(figure(doc, label))]).toEqual([label, true]);
     expect(figure(doc, "Sell-price valuation")).toBe(5400);
-    expect(doc.notes.join(" ")).toContain("1 of 2 on-hand wines carry a recorded cost");
+    expect(doc.notes.join(" ")).toContain("1 of 2 on-hand items carry a recorded cost, so the cellar at cost and the gross margin, COGS ratio, turns, days of inventory and GMROI built on it are withheld");
+    expect(doc.basis).toContain("what was bought, not what sold");
     expect(countWithheld(doc)).toBe(8);
   });
 

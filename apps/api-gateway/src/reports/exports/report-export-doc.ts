@@ -8,7 +8,7 @@
  * ---------------------------------------
  * A figure the engine did not compute is a `Withheld`, never a number. The
  * analytics services return `null` for "unknown" in a dozen places
- * (`financial.cogs` with no delivered order, `forecast.totalForecastDemand` with
+ * (`financial.inventoryValue` with an uncosted row, `forecast.totalForecastDemand` with
  * no fitted model, a table with no attributed check); the /reports page prints
  * those as em dashes. An export that wrote them as `0` would put a measured
  * zero into a spreadsheet where nobody can see the dash was ever there — so

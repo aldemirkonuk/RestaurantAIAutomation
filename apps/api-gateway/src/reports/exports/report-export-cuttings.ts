@@ -593,7 +593,7 @@ function writeLedger(payload: unknown): ExportDoc {
   return doc({
     figures: [
       f("Cellar at cost", figure(d.inventoryValue, "Not every on-hand row carries a recorded cost"), "money"),
-      f("Cost of goods (365d)", figure(d.cogs, "No delivered order came back for the window — which is either no buying or a read that failed"), "money"),
+      f("Cost of goods (365d)", figure(d.cogs, "Not printed as a partial or assumed total; the basis says why"), "money"),
       f("Sell-price valuation", figure(d.revenue, "No inventory row came back"), "money"),
       f("Gross margin", figure(d.grossMargin, costBasis), "ratio"),
       f("COGS ratio", figure(d.cogsRatio, costBasis), "ratio"),
@@ -605,11 +605,11 @@ function writeLedger(payload: unknown): ExportDoc {
     notes: [
       cc && cc.complete === false
         ? num(cc.total) === 0
-          ? "No on-hand wine carries a recorded cost, so every cost-derived figure above is withheld rather than a total assembled from nothing."
-          : `${num(cc.priced) ?? 0} of ${num(cc.total) ?? 0} on-hand wines carry a recorded cost, so every cost-derived figure above is withheld rather than a total assembled from part of the cellar.`
+          ? "No on-hand item carries a recorded cost, so the cellar at cost and the gross margin, COGS ratio, turns, days of inventory and GMROI built on it are withheld rather than a total assembled from nothing."
+          : `${num(cc.priced) ?? 0} of ${num(cc.total) ?? 0} on-hand items carry a recorded cost, so the cellar at cost and the gross margin, COGS ratio, turns, days of inventory and GMROI built on it are withheld rather than a total assembled from part of the cellar.`
         : "",
     ],
-    basis: sentences(b.revenue, b.cogs, b.inventoryValue, b.deadStock, b.costDerived),
+    basis: sentences(b.revenue, b.cogs, b.deliveredPurchases, b.inventoryValue, b.deadStock, b.costDerived),
   });
 }
 

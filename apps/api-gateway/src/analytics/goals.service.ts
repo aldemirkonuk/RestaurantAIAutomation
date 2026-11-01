@@ -937,7 +937,7 @@ OUTPUT — respond with ONLY valid JSON, no prose, no code fence:
       const dio = financial?.daysInventoryOutstanding;
       if (typeof dio !== "number" || !Number.isFinite(dio)) {
         throw new Error(
-          "Days of stock cannot be read for this restaurant yet: it is cost of goods over inventory value, and inventory value is only known when every bottle on hand carries a recorded cost.",
+          "Days of stock cannot be read for this restaurant yet: it is inventory value against a year of delivered purchases, so it needs both, and inventory value is only known when every bottle on hand carries a recorded cost.",
         );
       }
       return { current: dio, dailySeries: [], dailyDates: [], rowCount: 1 };

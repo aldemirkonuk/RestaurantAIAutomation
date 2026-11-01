@@ -133,7 +133,7 @@ describe("ReportExportsService — a report export is written, or says why not (
 
     const cogs = csv.split("\r\n").find((l) => l.startsWith("Cost of goods (365d),"));
     expect(cogs).toBe(
-      "Cost of goods (365d),withheld,TRY,No delivered order came back for the window — which is either no buying or a read that failed",
+      "Cost of goods (365d),withheld,TRY,Not printed as a partial or assumed total; the basis says why",
     );
     expect(csv).not.toMatch(/^Cost of goods \(365d\),0,/m);
     expect(csv).toContain("House,Meyhouse");

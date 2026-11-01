@@ -107,7 +107,7 @@ export const PAYLOADS: Record<ExportableCutting, unknown> = {
     ],
   },
   ledger: {
-    basis: { cogs: "delivered procurement_orders (trailing 365d) — null: no delivered order was returned", revenue: "unit_price × on-hand qty", inventoryValue: "on-hand qty × unit cost — 1 of 2", deadStock: "zero movement", costDerived: "null unless every on-hand row carries a recorded cost" },
+    basis: { cogs: "delivered procurement_orders (trailing 365d) — null: no delivered order was returned", deliveredPurchases: "what was bought, not what sold", revenue: "unit_price × on-hand qty", inventoryValue: "on-hand qty × unit cost — 1 of 2", deadStock: "zero movement", costDerived: "null unless every on-hand row carries a recorded cost" },
     costCoverage: { total: 2, priced: 1, unpriced: 1, complete: false },
     inventoryValue: null,
     cogs: null,

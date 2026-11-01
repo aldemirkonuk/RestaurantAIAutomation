@@ -201,7 +201,7 @@ const ledger = analysis<LedgerRegister>({
       {
         label: 'Cost of goods (365d)',
         value: money(f.cogs),
-        note: 'No delivered order came back for the window — which is either no buying or a read that failed',
+        note: 'Not shown as a partial or assumed total; the basis below says why',
       },
       {
         label: 'Sell-price valuation',
@@ -235,13 +235,14 @@ const ledger = analysis<LedgerRegister>({
         cc && !cc.complete
           ? [
               cc.total === 0
-                ? `No on-hand wine carries a recorded cost, so every cost-derived figure above reads ${EM} rather than a total assembled from nothing.`
-                : `${figure(cc.priced)} of ${figure(cc.total)} on-hand wines carry a recorded cost, so every cost-derived figure above reads ${EM} rather than a total assembled from part of the cellar.`,
+                ? `No on-hand item carries a recorded cost, so the cellar at cost and the gross margin, COGS ratio, turns, days of inventory and GMROI built on it read ${EM} rather than a total assembled from nothing.`
+                : `${figure(cc.priced)} of ${figure(cc.total)} on-hand items carry a recorded cost, so the cellar at cost and the gross margin, COGS ratio, turns, days of inventory and GMROI built on it read ${EM} rather than a total assembled from part of the cellar.`,
             ]
           : [],
       basis: [
         f.basis?.revenue,
         f.basis?.cogs,
+        f.basis?.deliveredPurchases,
         f.basis?.inventoryValue,
         f.basis?.deadStock,
         f.basis?.costDerived,

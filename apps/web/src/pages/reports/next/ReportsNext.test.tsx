@@ -823,6 +823,7 @@ describe('ReportsNext — the three gateway shapes fixed on 2026-09-03', () => {
       ok({
         basis: {
           cogs: 'delivered procurement_orders (trailing 365d) — null: no delivered order was returned for this window',
+          deliveredPurchases: 'delivered procurement_orders (trailing 365d) — 2 orders summed; what was bought, not what sold',
         },
         costCoverage: { total: 0, priced: 0, unpriced: 0, complete: false },
         inventoryValue: null,
@@ -840,10 +841,14 @@ describe('ReportsNext — the three gateway shapes fixed on 2026-09-03', () => {
     const ledger = screen.getByRole('region', { name: 'Figures of record' });
     expect(within(ledger).queryByText('$0')).not.toBeInTheDocument();
     const cogs = within(ledger).getByText('Cost of goods (365d)').closest('.rp-fig');
-    expect(within(cogs as HTMLElement).getByText('—')).toBeInTheDocument();
-    // …and the server's own reason is one click away.
+    expect(within(cogs as HTMLElement).getByText('—')).toHaveAttribute(
+      'title',
+      'Not shown as a partial or assumed total; the basis below says why',
+    );
+    // …and the server's own reason is one click away, purchases beside it.
     fireEvent.click(within(ledger).getByText('Show the working'));
     expect(within(ledger).getByText(/no delivered order was returned/)).toBeInTheDocument();
+    expect(within(ledger).getByText(/what was bought, not what sold/)).toBeInTheDocument();
   });
 
   it('claims no forecast total when the server reports no model fitted', () => {
@@ -904,7 +909,7 @@ describe('ReportsNext — honesty', () => {
     expect(within(ledger).queryByText('$0')).not.toBeInTheDocument();
     // …and it says WHY they are dashes, in the engine's own coverage numbers.
     expect(
-      within(ledger).getByText(/4 of 10 on-hand wines carry a recorded cost/),
+      within(ledger).getByText(/4 of 10 on-hand items carry a recorded cost/),
     ).toBeInTheDocument();
   });
 
