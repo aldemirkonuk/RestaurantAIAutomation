@@ -262,9 +262,7 @@ export class GoalsService {
        */
       sourceRuleKey?: string | null;
     },
-    // Not read yet: fix/days-of-stock-goal-creation-needs-sales refuses a
-    // days-of-stock goal to a caller without sales (ADR 0298 decision 9).
-    _gate: SalesGate = {},
+    gate: SalesGate = {},
   ) {
     if (!GoalsService.SUPPORTED_METRICS[input.metricKey]) {
       throw new Error(
@@ -294,6 +292,7 @@ export class GoalsService {
       input.metricKey,
       house.zone ? this.periodStart(input.period, house.zone) : null,
       house.zone,
+      gate,
     );
     const { data, error } = await this.dbService
       .getClient()
@@ -545,6 +544,7 @@ export class GoalsService {
       periodStart,
       undefined,
       zone,
+      gate,
     );
 
     // Refresh stored current_value (cheap side effect, keeps insights honest).
@@ -916,6 +916,7 @@ OUTPUT — respond with ONLY valid JSON, no prose, no code fence:
     metricKey: string,
     sinceDate: string | null,
     zone: string | null,
+    gate: SalesGate = {},
   ): Promise<number> {
     const { current } = await this.computeMetricWithSeries(
       restaurantId,
@@ -923,6 +924,7 @@ OUTPUT — respond with ONLY valid JSON, no prose, no code fence:
       sinceDate,
       undefined,
       zone,
+      gate,
     );
     return current;
   }
@@ -943,6 +945,7 @@ OUTPUT — respond with ONLY valid JSON, no prose, no code fence:
     sinceDate: string | null,
     untilDate: string | undefined,
     zone: string | null,
+    gate: SalesGate = {},
   ): Promise<{
     current: number;
     dailySeries: number[];
@@ -978,8 +981,12 @@ OUTPUT — respond with ONLY valid JSON, no prose, no code fence:
      * against a deadline still does (`getGoalProgress`, `paceUnread`).
      */
     if (metricKey === "days_of_inventory") {
+      // Behind the sales gate (ADR 0298 decision 9): not scored.
+      if (gate.withSales !== true) throw new Error(DAYS_OF_STOCK_WITHHELD);
       const financial: any = await this.analyticsService.getFinancialSummary(
         restaurantId,
+        0,
+        gate,
       );
       const dio = financial?.daysInventoryOutstanding;
       if (typeof dio !== "number" || !Number.isFinite(dio)) {

@@ -4,6 +4,7 @@ import { AnalyticsController } from "../../analytics/analytics.controller";
 import { RecommendationActionsService } from "../../analytics/recommendation-actions.service";
 import { ReportCuttingReader } from "./report-cutting-reader.service";
 import { EXPORTABLE_CUTTINGS, type ExportableCutting } from "./report-export-cuttings";
+import { DAYS_OF_STOCK_WITHHELD } from "../../analytics/sales-gated-goals";
 
 /**
  * OD-81 — an export reads a cutting the way the /reports page reads it.
@@ -98,7 +99,7 @@ function build(stored: unknown[] | null = null) {
     tables as never,
     insights as never,
   );
-  return { controller, reader, insights };
+  return { controller, reader, insights, goals };
 }
 
 /**
@@ -132,6 +133,18 @@ const PAGE: Record<
 };
 
 describe("ReportCuttingReader reads what the /reports page reads (OD-81)", () => {
+  it("a days-of-stock goal refused for want of sales is a 403 with the reason, not a 400", async () => {
+    const { controller, goals } = build();
+    goals.createGoal.mockRejectedValueOnce(new Error(DAYS_OF_STOCK_WITHHELD));
+    await expect(
+      controller.createGoal(RID, { metricKey: "days_of_inventory" }, { role: "staff" }),
+    ).rejects.toMatchObject({ status: 403, message: DAYS_OF_STOCK_WITHHELD });
+    goals.createGoal.mockRejectedValueOnce(new Error("targetValue must be > 0"));
+    await expect(
+      controller.createGoal(RID, { metricKey: "bottles_sold" }, { role: "owner" }),
+    ).rejects.toMatchObject({ status: 400 });
+  });
+
   it("covers every exportable cutting, with the path the page's catalogue actually requests", () => {
     expect(Object.keys(PAGE).sort()).toEqual([...EXPORTABLE_CUTTINGS].sort());
     const web = ["trade", "house", "bench", "goals"]

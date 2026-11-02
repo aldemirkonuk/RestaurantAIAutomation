@@ -76,7 +76,7 @@ describe("days_of_inventory refuses rather than reporting zero", () => {
       targetValue: 9,
       direction: "at_most",
       period: "month",
-    });
+    }, HOLDER);
     // The baseline is the register's own number, not a re-derivation.
     expect(seen.patch.baseline_value).toBe(12.5);
     expect(seen.patch.metric_key).toBe("days_of_inventory");
@@ -90,7 +90,7 @@ describe("days_of_inventory refuses rather than reporting zero", () => {
         metricKey: "days_of_inventory",
         targetValue: 9,
         direction: "at_most",
-      }),
+      }, HOLDER),
     ).rejects.toThrow(/every bottle on hand carries a recorded cost/);
   });
 
@@ -104,7 +104,7 @@ describe("days_of_inventory refuses rather than reporting zero", () => {
         name: "x",
         metricKey: "days_of_inventory",
         targetValue: 9,
-      });
+      }, HOLDER);
     } catch {
       threw = true;
     }
@@ -119,8 +119,23 @@ describe("days_of_inventory refuses rather than reporting zero", () => {
           name: "x",
           metricKey: "days_of_inventory",
           targetValue: 9,
-        }),
+        }, HOLDER),
       ).rejects.toThrow(/Days of stock cannot be read/);
+    }
+  });
+
+  it("is not scored for a caller who does not see sales, and the register is not read", async () => {
+    for (const gate of [undefined, {}, { withSales: false }]) {
+      const service = serviceWith(12.5);
+      const read = jest.spyOn((service as any).analyticsService, "getFinancialSummary");
+      await expect(
+        service.createGoal(
+          "r1",
+          { name: "x", metricKey: "days_of_inventory", targetValue: 9 },
+          gate,
+        ),
+      ).rejects.toThrow(DAYS_OF_STOCK_WITHHELD);
+      expect(read).not.toHaveBeenCalled();
     }
   });
 });
@@ -202,27 +217,25 @@ describe("a days-of-stock goal read without sales", () => {
 });
 
 describe("the gate the goal methods take (ADR 0298 decision 9)", () => {
-  it("createGoal reads the register the same way and stores the same baseline for every gate", async () => {
+  it("createGoal reads the register only with the gate open, and stores its baseline", async () => {
     const calls: unknown[][] = [];
-    const baselines: unknown[] = [];
-    for (const gate of [{ withSales: true }, { withSales: false }, undefined]) {
-      const seen = { patch: {} as Record<string, unknown> };
-      const service = serviceWith(12.5, seen);
-      (service as any).analyticsService = {
-        getFinancialSummary: async (...args: unknown[]) => {
-          calls.push(args);
-          return { daysInventoryOutstanding: 12.5 };
-        },
-      };
-      await service.createGoal(
-        "r1",
-        { name: "g", metricKey: "days_of_inventory", targetValue: 9 },
-        gate,
+    const seen = { patch: {} as Record<string, unknown> };
+    const service = serviceWith(12.5, seen);
+    (service as any).analyticsService = {
+      getFinancialSummary: async (...args: unknown[]) => {
+        calls.push(args);
+        return { daysInventoryOutstanding: 12.5 };
+      },
+    };
+    const goal = { name: "g", metricKey: "days_of_inventory", targetValue: 9 };
+    await service.createGoal("r1", goal, { withSales: true });
+    expect(seen.patch.baseline_value).toBe(12.5);
+    for (const gate of [{ withSales: false }, undefined]) {
+      await expect(service.createGoal("r1", goal, gate)).rejects.toThrow(
+        DAYS_OF_STOCK_WITHHELD,
       );
-      baselines.push(seen.patch.baseline_value);
     }
-    expect(calls).toEqual([["r1"], ["r1"], ["r1"]]);
-    expect(baselines).toEqual([12.5, 12.5, 12.5]);
+    expect(calls).toEqual([["r1", 0, { withSales: true }]]);
   });
 
   it("listGoals returns the stored scores only with the gate open", async () => {
