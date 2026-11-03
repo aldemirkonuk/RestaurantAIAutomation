@@ -18,4 +18,5 @@ export * from "./attribution";
 export * from "./response-time";
 export * from "./waiter-score";
 export * from "./meal-alert";
+export * from "./visit-leave";
 export * from "./reassignment";
