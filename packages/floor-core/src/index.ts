@@ -14,4 +14,6 @@
  * room for it here.
  */
 export * from "./freshness";
+export * from "./attribution";
 export * from "./waiter-score";
+export * from "./reassignment";
