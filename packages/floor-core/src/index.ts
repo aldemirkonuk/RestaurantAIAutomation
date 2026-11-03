@@ -20,3 +20,4 @@ export * from "./visit-leave";
 export * from "./reassignment";
 export * from "./adjacency";
 export * from "./merge-orientation";
+export * from "./heat";
