@@ -96,19 +96,21 @@ USAGE
     python3 scripts/check_web_deployed_sha.py --check-paths
 
 The default `--paths` (DEFAULT_PATHS below, the one list deploy.yml uses for
-both FLOOR and the check) are what the web build reads: apps/web itself; its
-one workspace dependency (`@wineops/ui`, packages/ui); the lockfile,
-workspace manifest and root package.json the install resolves; turbo.json
-(the buildCommand is `turbo run build --filter=@wineops/web`); and the two
-gateway files the web bundle imports directly
+both FLOOR and the check) are what the web build reads: apps/web itself; the
+two workspace packages apps/web/package.json depends on (`@wineops/ui`,
+packages/ui, and, since 2026-10-31, `@wineops/floor-core`,
+packages/floor-core); the lockfile, workspace manifest and root package.json
+the install resolves; turbo.json (the buildCommand is
+`turbo run build --filter=@wineops/web`); and the two gateway files the web
+bundle imports directly
 (apps/web/src/pages/inventory/command/ReceivingWorkspace.tsx imports
 apps/api-gateway/src/procurement/price-currency.ts, which imports
 apps/api-gateway/src/common/iso-4217.ts; turbo.json lists the same two as
 globalDependencies). A path missing from this list lets a stale build pass,
-so `--check-paths` exits 1 when a non-test source file under apps/web or
-packages/ui reaches, by relative import (followed transitively), a file this
-list does not cover, or when a listed path no longer exists. A CLAIMS row
-runs it on every pull request.
+so `--check-paths` exits 1 when a non-test source file under IMPORT_ROOTS
+(apps/web, packages/ui, packages/floor-core) reaches, by relative import
+(followed transitively), a file this list does not cover, or when a listed
+path no longer exists. A CLAIMS row runs it on every pull request.
 
 `--timeout-seconds` defaults to 600s (10 minutes): Vercel's measured median
 web build was 72s (`vercel ls`, 2026-09-22: 19 READY builds, mean 69s, max 104s), and 600s
@@ -125,6 +127,9 @@ above through the real `poll()`/`classify_commit()` path — including STALE,
 DIVERGENT and SUPERSEDED, the three cases that would otherwise never be
 exercised until a deploy actually went wrong — and then through the CLI, so
 the exit code deploy.yml acts on is asserted, not only the state behind it.
+Before any of that it checks that every DEFAULT_PATHS entry is an entry of
+scripts/vercel_should_build.sh's PATHS, failing closed when that file yields
+no entry at all, and runs the same comparison on synthetic PATHS lists.
 
     python3 scripts/check_web_deployed_sha.py --self-test
 """
@@ -157,6 +162,7 @@ UNKNOWN_COMMIT = "unknown"
 DEFAULT_PATHS = [
     "apps/web",
     "packages/ui",
+    "packages/floor-core",
     "pnpm-lock.yaml",
     "pnpm-workspace.yaml",
     "package.json",
@@ -166,7 +172,7 @@ DEFAULT_PATHS = [
 ]
 
 # Where a web-bundle import graph starts: every non-test source file here.
-IMPORT_ROOTS = ["apps/web", "packages/ui"]
+IMPORT_ROOTS = ["apps/web", "packages/ui", "packages/floor-core"]
 
 # A git sha as a page may report it: hex, 7 to 40 characters. Anything else is
 # refused before it reaches a git argument list (an option-shaped value such
@@ -508,6 +514,41 @@ def _covered(rel_path: str, paths: list[str]) -> bool:
     return any(rel_path == p or rel_path.startswith(p.rstrip("/") + "/") for p in paths)
 
 
+def _sh_paths(sh_source: str) -> list[str]:
+    """scripts/vercel_should_build.sh's PATHS entries, as the self-test's drift guard reads them.
+
+    The block runs from a line that is `PATHS=(` to the next line that starts
+    with `)`. An
+    entry is a double-quoted string once each line's text from its first # on
+    is dropped, so a path named only in a comment, whole-line or trailing, is
+    not an entry. A single-quoted entry (one bash would read) is not read
+    either, so a DEFAULT_PATHS entry given only that way shows as missing:
+    the guard fails closed on it.
+    """
+    block = re.search(r"^PATHS=\(\n(.*?)^\)", sh_source, re.S | re.M)
+    if not block:
+        return []
+    return [m for line in block.group(1).splitlines() for m in re.findall(r'"([^"]+)"', line.split("#", 1)[0])]
+
+
+def _sh_drift(sh_source: str, default_paths: list[str]) -> list[str]:
+    """The self-test's drift guard: [] only when every `default_paths` entry is a PATHS entry.
+
+    It fails closed. A source with no PATHS entry at all (an empty file, which
+    is also what an unreadable one is read as, a file with no `PATHS=(`
+    block, or a block whose entries are all commented out) is reported as
+    such, never compared as an empty list that nothing could be missing from.
+    """
+    entries = _sh_paths(sh_source)
+    if not entries:
+        return ["scripts/vercel_should_build.sh has no PATHS=( entry"]
+    return [
+        f"DEFAULT_PATHS entry {p} is not in scripts/vercel_should_build.sh's PATHS"
+        for p in default_paths
+        if p not in entries
+    ]
+
+
 def check_paths(repo_root: str, paths: list[str]) -> tuple[int, list[str], int]:
     """(exit code, problems, files scanned). 0 covered, 1 a gap, 2 cannot check.
 
@@ -771,6 +812,50 @@ def _self_test() -> int:  # noqa: C901 - a linear list of scenarios, not real br
             unknown_match.group(1) if unknown_match else None,
             UNKNOWN_COMMIT,
         )
+
+    # ── drift guard: DEFAULT_PATHS vs vercel_should_build.sh's PATHS ───────
+    # Vercel skips a preview build when no PATHS entry changed, and this script
+    # certifies the build by DEFAULT_PATHS. A path in the second and not the
+    # first would let a commit skip its preview while the check still watched
+    # it: packages/floor-core was missing from both until 2026-10-31.
+    sh_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "vercel_should_build.sh")
+    try:
+        sh_source = open(sh_path, encoding="utf-8").read()
+    except OSError as exc:
+        failures.append(f"could not read {sh_path} to check for watched-path drift: {exc}")
+        sh_source = ""
+    # Run on whatever was read, an empty string included: _sh_drift fails
+    # closed on a source with no PATHS entry, so an emptied file is a failure.
+    case(
+        "every DEFAULT_PATHS entry is in scripts/vercel_should_build.sh's PATHS",
+        _sh_drift(sh_source, DEFAULT_PATHS),
+        [],
+    )
+    # The guard itself, on synthetic PATHS lists: taking out its comparison,
+    # or its fail-closed read, fails at least one of these.
+    case(
+        "_sh_drift: a DEFAULT_PATHS entry missing from PATHS is named",
+        _sh_drift('PATHS=(\n  "apps/web"\n  "vercel.json"\n)\n', ["apps/web", "turbo.json"]),
+        ["DEFAULT_PATHS entry turbo.json is not in scripts/vercel_should_build.sh's PATHS"],
+    )
+    case(
+        "_sh_drift: PATHS holding every entry, and more, reports nothing",
+        _sh_drift('PATHS=(\n  "apps/web"\n  "vercel.json"\n  "turbo.json"\n)\n', ["apps/web", "turbo.json"]),
+        [],
+    )
+    no_entry = ["scripts/vercel_should_build.sh has no PATHS=( entry"]
+    case("_sh_drift: an empty file fails closed", _sh_drift("", ["apps/web"]), no_entry)
+    case(
+        "_sh_drift: a PATHS block whose only entry is commented out fails closed",
+        _sh_drift('PATHS=(\n  # "apps/web"\n)\n', ["apps/web"]),
+        no_entry,
+    )
+    case(
+        "_sh_paths: a path named only in a whole-line or trailing # comment is not an entry",
+        _sh_paths('PATHS=(\n  "apps/web" # "packages/x"\n  # "packages/y"\n  "turbo.json"\n)\n'),
+        ["apps/web", "turbo.json"],
+    )
+    case("_sh_paths: no PATHS=( block reads as no entries", _sh_paths('OTHER=(\n  "apps/web"\n)\n'), [])
 
     # ── extract_meta_commit: every reading branch, string-level ────────────
     case(

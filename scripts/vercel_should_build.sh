@@ -36,6 +36,16 @@ PATHS=(
   "apps/web"
   "packages/ui"
   "packages/database"
+  # apps/web depends on @wineops/floor-core since 2026-10-31 (Floor Checker
+  # port, plan PR2c), and its vite.config.ts, vitest.config.ts and
+  # tsconfig.json alias the name to packages/floor-core/src. No file the web
+  # bundles imports the package yet, so no vite build resolves the name
+  # today; the vitest run resolves it through vitest.config.ts's alias.
+  # With that dependency, `turbo run build
+  # --filter=@wineops/web` also runs @wineops/floor-core#build (turbo 1.13.4
+  # --dry=json lists it; without the dependency it does not). So a commit
+  # that changes only that package can change, or break, the web build.
+  "packages/floor-core"
   "package.json"
   "pnpm-lock.yaml"
   "pnpm-workspace.yaml"
