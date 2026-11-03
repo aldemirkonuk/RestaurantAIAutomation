@@ -21,3 +21,4 @@ export * from "./reassignment";
 export * from "./adjacency";
 export * from "./merge-orientation";
 export * from "./heat";
+export * from "./floor-merge";
