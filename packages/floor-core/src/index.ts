@@ -14,4 +14,5 @@ export * from "./freshness";
 export * from "./attribution";
 export * from "./response-time";
 export * from "./waiter-score";
+export * from "./meal-alert";
 export * from "./reassignment";
