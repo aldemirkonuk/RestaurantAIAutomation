@@ -1,7 +1,8 @@
 /**
  * @wineops/floor-core — the Floor Checker's pure logic, ported into Mudavym
- * (ADR 0345 E1; ADR 0346 D4). The `@wineops/` scope is the workspace's, as
- * `packages/ui` and `packages/database` use.
+ * (ADR 0345 E1; ADR 0346 D4; ADR 0347 D4/D5/D8 for the floor's geometry).
+ * The `@wineops/` scope is the workspace's, as `packages/ui` and
+ * `packages/database` use.
  *
  * No React, no database, no clock: every function that needs the time takes
  * `now`, and the warn/late minutes are the house's settings, passed in.
@@ -17,3 +18,5 @@ export * from "./waiter-score";
 export * from "./meal-alert";
 export * from "./visit-leave";
 export * from "./reassignment";
+export * from "./adjacency";
+export * from "./merge-orientation";
