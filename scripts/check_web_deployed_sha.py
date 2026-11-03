@@ -139,8 +139,13 @@ SELF-TEST
 ---------
 Builds a real, throwaway git repository on disk (the same technique
 `resolve_watched_commit.py --self-test` uses), a clone of it (to prove the
-tip refresh against a real `git fetch`), a synthetic source tree (for
-`--check-paths`) AND a real HTTP server on localhost, and drives every state
+tip refresh against a real `git fetch`), synthetic source trees (for
+`--check-paths`; one of them holds each import form listed above, once as a
+bare @wineops import and once as a relative one; another holds bare
+specifiers with a `?` query, a `#` hash or a trailing /, and names that no
+package.json gives: an empty one, a capitalised one and a _-led one; a
+third, a bare sub-path that climbs out of its package with ..) AND a real
+HTTP server on localhost, and drives every state
 above through the real `poll()`/`classify_commit()` path — including STALE,
 DIVERGENT and SUPERSEDED, the three cases that would otherwise never be
 exercised until a deploy actually went wrong — and then through the CLI, so
@@ -1277,6 +1282,132 @@ def _self_test() -> int:  # noqa: C901 - a linear list of scenarios, not real br
                     "apps/web/src/B.tsx imports @wineops/charts/missing, which resolves to no file under packages/charts/src",
                     "apps/web/src/C.tsx imports @wineops/broken, which no packages/*/package.json names",
                 ],
+            ),
+        )
+
+        # Every specifier that starts with @wineops/ is read, whatever follows
+        # the scope. A query or hash is dropped before the name is looked up,
+        # on the package root as well as on a sub-path, so those three land
+        # in their (unwatched) packages, and the path built from a trailing /
+        # is normalised, so the file is named as itself; a name no package.json
+        # gives, however it is spelled, is reported. Each spec that lands has
+        # its own package, so each importer is named: the directory problem
+        # is reported once per package.
+        odd = os.path.join(scratch_root, "odd-tree")
+        odd_specs = {
+            "Raw.tsx": "@wineops/raw?raw",
+            "Hash.tsx": "@wineops/hash#top",
+            "SubRaw.tsx": "@wineops/subraw/sub?url",
+            "Slash.tsx": "@wineops/slash/",
+            "Cap.tsx": "@wineops/Nowhere",
+            "Under.tsx": "@wineops/_nowhere",
+            "Empty.tsx": "@wineops/",
+        }
+        for pkg in ("raw", "hash", "subraw", "slash"):
+            write_in(odd, f"packages/{pkg}/package.json", f'{{"name": "@wineops/{pkg}"}}\n')
+            write_in(odd, f"packages/{pkg}/src/index.ts", "export const a = 1\n")
+        write_in(odd, "packages/subraw/src/sub.ts", "export const b = 1\n")
+        for n, s in odd_specs.items():
+            write_in(odd, f"apps/web/src/{n}", f"import a from '{s}'\n")
+        odd_unnamed = [
+            f"apps/web/src/{n} imports {odd_specs[n]}, which no packages/*/package.json names"
+            for n in ("Cap.tsx", "Under.tsx", "Empty.tsx")
+        ]
+        odd_landed = [
+            ("Raw.tsx", "raw", "index.ts"),
+            ("Hash.tsx", "hash", "index.ts"),
+            ("SubRaw.tsx", "subraw", "sub.ts"),
+            ("Slash.tsx", "slash", "index.ts"),
+        ]
+        got_odd = check_paths(odd, ["apps/web"], ["apps/web"])
+        case(
+            "check_paths: every @wineops/ specifier is read: a query or hash is dropped before the name "
+            "is looked up, and an empty, capitalised or _-led name is reported",
+            (got_odd[0], sorted(got_odd[1])),
+            (
+                1,
+                sorted(
+                    odd_unnamed
+                    + [
+                        f"apps/web/src/{n} imports @wineops/{pkg}, whose workspace directory packages/{pkg} "
+                        "no watched path covers"
+                        for n, pkg, _f in odd_landed
+                    ]
+                    + [
+                        f"apps/web/src/{n} imports packages/{pkg}/src/{f}, which no watched path covers"
+                        for n, pkg, f in odd_landed
+                    ]
+                ),
+            ),
+        )
+        got_odd_watched = check_paths(odd, ["apps/web"] + [f"packages/{pkg}" for _n, pkg, _f in odd_landed], ["apps/web"])
+        case(
+            "check_paths: a query or hash import of a watched package resolves to a file; only the unnamed are left",
+            (got_odd_watched[0], sorted(got_odd_watched[1])),
+            (1, sorted(odd_unnamed)),
+        )
+
+        # A bare sub-path that climbs out of its package with .. reaches a
+        # file outside it. The package is watched here, so only normalising
+        # the path stops that file passing as covered by its text's prefix.
+        climb = os.path.join(scratch_root, "climb-tree")
+        write_in(climb, "apps/web/src/Climb.tsx", "import a from '@wineops/fc/../../../gw/out'\n")
+        write_in(climb, "packages/fc/package.json", '{"name": "@wineops/fc"}\n')
+        write_in(climb, "packages/fc/src/index.ts", "export const a = 1\n")
+        write_in(climb, "gw/out.ts", "export const b = 1\n")
+        case(
+            "check_paths: a bare sub-path that climbs out of its watched package with .. is followed "
+            "to the file it names, and that file's own coverage decides",
+            check_paths(climb, ["apps/web", "packages/fc"], ["apps/web"]),
+            (1, ["apps/web/src/Climb.tsx imports gw/out.ts, which no watched path covers"], 2),
+        )
+
+        # Every import form the docstring says is read, once as a bare
+        # @wineops import and once as a relative one, each into its own
+        # unwatched target, so a pattern that stops reading any one form
+        # loses that form's lines from the list below. (Taking only the
+        # `@import` alternative out changes nothing: `\bimport` also matches
+        # the import in `@import`.)
+        forms = os.path.join(scratch_root, "forms-tree")
+        form_files = {
+            "from": ("From.tsx", "import {{ a }} from '{}'\n"),
+            "side": ("Side.tsx", "import '{}'\n"),
+            "dyn": ("Dyn.tsx", "export const load = () => import('{}')\n"),
+            "req": ("Req.cjs", "module.exports = require('{}')\n"),
+            "css": ("style.css", "@import '{}';\n"),
+        }
+        for form, (name, line) in form_files.items():
+            ext = ".css" if form == "css" else ".ts"
+            write_in(forms, f"packages/{form}/package.json", f'{{"name": "@wineops/{form}"}}\n')
+            write_in(forms, f"packages/{form}/src/index{ext}", "export const a = 1\n" if ext == ".ts" else "a{}\n")
+            bare = f"@wineops/{form}" if form != "css" else "@wineops/css/index.css"
+            write_in(forms, f"apps/web/src/bare/{name}", line.format(bare))
+            write_in(forms, f"gw/{form}{ext}", "export const a = 1\n" if ext == ".ts" else "a{}\n")
+            rel = f"../../../../gw/{form}" if form != "css" else "../../../../gw/css.css"
+            write_in(forms, f"apps/web/src/rel/{name}", line.format(rel))
+        got_forms = check_paths(forms, ["apps/web"], ["apps/web"])
+        case(
+            "check_paths: from, side-effect import, import(, require( and CSS @import are each read, bare and relative",
+            (got_forms[0], sorted(got_forms[1])),
+            (
+                1,
+                sorted(
+                    [
+                        f"apps/web/src/bare/{n} imports @wineops/{f}, whose workspace directory packages/{f} "
+                        "no watched path covers"
+                        for f, (n, _l) in form_files.items()
+                    ]
+                    + [
+                        f"apps/web/src/bare/{n} imports packages/{f}/src/index{'.css' if f == 'css' else '.ts'}, "
+                        "which no watched path covers"
+                        for f, (n, _l) in form_files.items()
+                    ]
+                    + [
+                        f"apps/web/src/rel/{n} imports gw/{f}{'.css' if f == 'css' else '.ts'}, "
+                        "which no watched path covers"
+                        for f, (n, _l) in form_files.items()
+                    ]
+                ),
             ),
         )
 
