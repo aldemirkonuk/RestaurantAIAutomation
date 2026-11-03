@@ -8,6 +8,7 @@
  *
  * The package lands in serial parts, each under the audit gate's size limit;
  * `.planning/decisions/claims.d/feat-floor-core-1-skeleton-and-freshness.jsonl`
- * records the order. This part exports only table freshness.
+ * records the order.
  */
 export * from "./freshness";
+export * from "./waiter-score";
