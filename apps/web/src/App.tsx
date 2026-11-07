@@ -88,6 +88,10 @@ const Story = lazyWithRefresh(() => import('./pages/story/Story'))
 const OrdersNext = lazyWithRefresh(() => import('./pages/orders/next/OrdersNext'))
 const ReceivingNext = lazyWithRefresh(() => import('./pages/receiving/next/ReceivingNext'))
 const DoorNext = lazyWithRefresh(() => import('./pages/receiving/next/DoorNext'))
+// The floor (ADR 0345 E8): one chunk, each route behind FloorFrame (switch, role).
+const FloorBoardRoute = lazyWithRefresh(() => import('./pages/floor/FloorRoutes').then((m) => ({ default: m.FloorBoardRoute })))
+const FloorBuilderRoute = lazyWithRefresh(() => import('./pages/floor/FloorRoutes').then((m) => ({ default: m.FloorBuilderRoute })))
+const FloorMeRoute = lazyWithRefresh(() => import('./pages/floor/FloorRoutes').then((m) => ({ default: m.FloorMeRoute })))
 const ProvidersNext = lazyWithRefresh(() => import('./pages/providers/next/ProvidersNext'))
 const CommunicationsNext = lazyWithRefresh(() => import('./pages/communications/next/CommunicationsNext'))
 const TeamNext = lazyWithRefresh(() => import('./pages/team/next/TeamNext'))
@@ -305,6 +309,20 @@ function App() {
                   element={
                     <ProtectedRoute>
                       <PageGate page="receiving_door" next={<DoorNext />} />
+                    </ProtectedRoute>
+                  }
+                />
+
+                {/*
+                  The waiter's floor — chrome-free like the door (ADR 0345 E8):
+                  a phone in an apron, one thumb, no sidebar. FloorFrame answers
+                  the house's 404 while `floor_checker` is off.
+                */}
+                <Route
+                  path="/floor/me"
+                  element={
+                    <ProtectedRoute>
+                      <FloorMeRoute />
                     </ProtectedRoute>
                   }
                 />
@@ -573,6 +591,12 @@ function App() {
                   <Route path="/sommelier" element={<Navigate to="/ask" replace state={{ from: 'sommelier' }} />} />
                   <Route path="/services" element={<Navigate to="/settings?tab=services" replace />} />
                   
+                  {/* The floor board and builder, owners and managers (ADR 0345 E8;
+                      FloorFrame sends staff to /floor/me and 404s while
+                      `floor_checker` is off). */}
+                  <Route path="/floor" element={<FloorBoardRoute />} />
+                  <Route path="/floor/builder" element={<FloorBuilderRoute />} />
+
                   {/* Dev/Test Pages */}
                   <Route path="/dev-sandbox" element={<ProtectedRoute requiredRole={['owner', 'manager']}><DevSandbox /></ProtectedRoute>} />
 
