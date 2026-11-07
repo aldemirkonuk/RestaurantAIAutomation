@@ -5,7 +5,9 @@
  * and the realtime copy goes through `emitToHouseRoles` (E2).
  *
  * Every figure is computed by `@wineops/floor-core` (E1): freshness, the
- * response-time samples and their credit, the waiter score and its band.
+ * response-time samples and their credit, the waiter score and its band, and
+ * the order waiters are listed in (`sortByScore`, ties on the user id; no rank
+ * is stored or sent).
  */
 import { BadRequestException, Injectable, InternalServerErrorException, Logger } from "@nestjs/common";
 import {
@@ -22,6 +24,7 @@ import {
   scoreBand,
   scoreBandLabel,
   seatingFreshness,
+  sortByScore,
   waiterPerformanceScore,
 } from "@wineops/floor-core";
 import { DatabaseService } from "../database/database.service";
@@ -114,13 +117,62 @@ export class FloorBoardService {
     return (data ?? []) as Array<{ seating_id: string; table_id: string; user_id: string | null; visited_at: string }>;
   }
 
-  /** Per-waiter figures over a window, from floor-core's samples. */
+  /**
+   * Each user's last floor tap on a table in [start, end): the latest of a
+   * standing check-in (`floor_visits`) and a tapped act on a table
+   * (`floor_events` with a table: seat, Paid, leave, Food-up). ADR 0346 D4 (b)
+   * ends a seating's open gap at its caretaker's last tap that service day.
+   */
+  async lastTaps(restaurantId: string, userIds: string[], start: number, end: number): Promise<Map<string, string>> {
+    const ids = [...new Set(userIds.filter(Boolean))];
+    const out = new Map<string, string>();
+    if (ids.length === 0) return out;
+    const from = new Date(start).toISOString();
+    const to = new Date(end).toISOString();
+    const [visits, events] = await Promise.all([
+      this.sb
+        .from("floor_visits")
+        .select("user_id, visited_at")
+        .eq("restaurant_id", restaurantId)
+        .in("user_id", ids)
+        .is("struck_at", null)
+        .gte("visited_at", from)
+        .lt("visited_at", to),
+      this.sb
+        .from("floor_events")
+        .select("actor_id, created_at")
+        .eq("restaurant_id", restaurantId)
+        .in("actor_id", ids)
+        .not("table_id", "is", null)
+        .gte("created_at", from)
+        .lt("created_at", to),
+    ]);
+    if (visits.error || events.error) throw new InternalServerErrorException("The floor taps could not be read.");
+    const taps = [
+      ...((visits.data ?? []) as Array<{ user_id: string | null; visited_at: string }>).map((v) => [v.user_id, v.visited_at] as const),
+      ...((events.data ?? []) as Array<{ actor_id: string | null; created_at: string }>).map((e) => [e.actor_id, e.created_at] as const),
+    ];
+    for (const [userId, at] of taps) {
+      const ms = Date.parse(at);
+      if (!userId || !Number.isFinite(ms)) continue;
+      const prev = out.get(userId);
+      if (prev === undefined || ms > Date.parse(prev)) out.set(userId, new Date(ms).toISOString());
+    }
+    return out;
+  }
+
+  /**
+   * Per-waiter figures over a window, from floor-core's samples. `lastTap`
+   * holds each caretaker's last floor tap that service day; the live board
+   * passes none, so every `caretakerLastTapAt` is null there.
+   */
   figures(
     seatings: SeatingRow[],
     visits: Array<{ seating_id: string; table_id: string; user_id: string | null; visited_at: string }>,
     hidden: Set<string>,
     house: FloorHouse,
     now: number,
+    lastTap: ReadonlyMap<string, string> = new Map(),
   ) {
     const events: VisitEvent[] = visits.map((v) => ({
       tableId: v.table_id,
@@ -137,13 +189,28 @@ export class FloorBoardService {
       caretakerAtSeatId: s.caretaker_at_seat_id,
       paidAt: s.paid_at,
       leftAt: s.left_at,
+      caretakerLastTapAt: s.caretaker_at_seat_id ? lastTap.get(s.caretaker_at_seat_id) ?? null : null,
       tableHidden: hidden.has(s.table_id),
     }));
     const samples = responseSamples(events, { seatings: facts, warnAfterMin: house.warnAfterMin, now });
-    const waiters = [...samples.byWaiter.entries()].map(([userId, gaps]) => {
+    // *Not closed* (neither Paid nor leave by `now`) is counted beside the
+    // seating's caretaker at seat time; a caretaker with only such seatings
+    // still gets a row.
+    const caretakerOf = new Map(seatings.map((s) => [s.id, s.caretaker_at_seat_id]));
+    const notClosed = new Map<string, number>();
+    let notClosedUnassigned = 0;
+    for (const id of samples.seatingsNotClosed) {
+      const who = caretakerOf.get(id);
+      if (who) notClosed.set(who, (notClosed.get(who) ?? 0) + 1);
+      else notClosedUnassigned += 1;
+    }
+    const gapsBy = new Map(samples.byWaiter);
+    for (const who of notClosed.keys()) if (!gapsBy.has(who)) gapsBy.set(who, []);
+    const waiters = [...gapsBy.entries()].map(([userId, gaps]) => {
       const score = waiterPerformanceScore(gaps, house.warnAfterMin);
       return {
         userId,
+        notClosed: notClosed.get(userId) ?? 0,
         gaps: gaps.length,
         avgGapMin: avgOf(gaps),
         onTimePct: onTimePct(gaps, house.warnAfterMin),
@@ -153,7 +220,11 @@ export class FloorBoardService {
         bandLabel: score === null ? null : scoreBandLabel(scoreBand(score)),
       };
     });
-    return { waiters, samples };
+    return {
+      waiters: sortByScore(waiters.map((w) => ({ id: w.userId, score: w.score, w }))).map((r) => r.w),
+      samples,
+      notClosedUnassigned,
+    };
   }
 
   // -------------------------------------------------------------------------
@@ -221,6 +292,7 @@ export class FloorBoardService {
       })
       .sort((x, y) => x.label.localeCompare(y.label, "en", { numeric: true }));
 
+    // The live board passes no last taps: every caretakerLastTapAt is null.
     const { waiters } = window
       ? this.figures(seatings, visits, hidden, house, Math.min(now, window.end))
       : { waiters: [] as ReturnType<FloorBoardService["figures"]>["waiters"] };
@@ -234,15 +306,18 @@ export class FloorBoardService {
       lateAfterMin: house.lateAfterMin,
       tables: rows,
       merges,
-      waiters: [...allWaiters].map((userId) => ({
-        ...(byId.get(userId) ?? {
-          gaps: 0, avgGapMin: null, onTimePct: null, overdueGaps: 0, score: null, band: null, bandLabel: null,
-        }),
-        userId,
-        name: waiterNames.get(userId) ?? null,
-        // "Fresh now": the share of their seated tables not late this minute.
-        liveOnTimePct: liveOnTimePct(statusByWaiter.get(userId) ?? []),
-      })),
+      waiters: sortByScore(
+        [...allWaiters].map((userId) => ({
+          ...(byId.get(userId) ?? {
+            gaps: 0, notClosed: 0, avgGapMin: null, onTimePct: null, overdueGaps: 0, score: null, band: null, bandLabel: null,
+          }),
+          id: userId,
+          userId,
+          name: waiterNames.get(userId) ?? null,
+          // "Fresh now": the share of their seated tables not late this minute.
+          liveOnTimePct: liveOnTimePct(statusByWaiter.get(userId) ?? []),
+        })),
+      ).map(({ id: _id, ...w }) => w),
     };
   }
 
@@ -336,7 +411,9 @@ export class FloorBoardService {
     const label = new Map(tables.map((t) => [t.id, t.label]));
     const visits = await this.visitsOf(a.restaurantId, seatings.map((s) => s.id));
     const end = Math.min(now, window.end);
-    const { waiters } = this.figures(seatings, visits, hidden, house, end);
+    const caretakers = seatings.map((s) => s.caretaker_at_seat_id ?? "");
+    const lastTap = await this.lastTaps(a.restaurantId, caretakers, window.start, end);
+    const { waiters, samples, notClosedUnassigned } = this.figures(seatings, visits, hidden, house, end, lastTap);
     const names = await this.names([
       ...waiters.map((w) => w.userId),
       ...seatings.map((s) => s.seated_by ?? ""),
@@ -350,9 +427,9 @@ export class FloorBoardService {
       measuredTo: new Date(end).toISOString(),
       warnAfterMin: house.warnAfterMin,
       lateAfterMin: house.lateAfterMin,
-      waiters: waiters
-        .map((w) => ({ ...w, name: names.get(w.userId) ?? null }))
-        .sort((x, y) => (y.score ?? -1) - (x.score ?? -1)),
+      // Already in floor-core's order (sortByScore); no rank is sent.
+      waiters: waiters.map((w) => ({ ...w, name: names.get(w.userId) ?? null })),
+      notClosed: { total: samples.seatingsNotClosed.length, unassigned: notClosedUnassigned },
       timeline: seatings
         .sort((x, y) => (x.seated_at < y.seated_at ? -1 : 1))
         .map((s) => ({
@@ -384,9 +461,11 @@ export class FloorBoardService {
     };
     const lines: string[] = [];
     if (kind === "waiters") {
-      lines.push("waiter,user_id,score,band,on_time_pct,avg_gap_min,gaps,overdue_gaps");
+      lines.push("waiter,user_id,score,band,on_time_pct,avg_gap_min,gaps,overdue_gaps,not_closed");
       for (const w of r.waiters) {
-        lines.push([w.name, w.userId, w.score, w.bandLabel, w.onTimePct, w.avgGapMin, w.gaps, w.overdueGaps].map(esc).join(","));
+        lines.push(
+          [w.name, w.userId, w.score, w.bandLabel, w.onTimePct, w.avgGapMin, w.gaps, w.overdueGaps, w.notClosed].map(esc).join(","),
+        );
       }
     } else {
       lines.push("table,seated_at,seated_by,party_size,visits,paid_at,paid_source,left_at,table_hidden");
