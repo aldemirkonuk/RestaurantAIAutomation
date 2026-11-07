@@ -10,8 +10,8 @@
  * landed and what follows. This part exports table freshness and the
  * time logic the gateway's floor module computes with: visit gaps and their
  * credit, the waiter score, coverage attribution, the reassignment proposal,
- * the Food-up brief and the short-visit rules. The floor's geometry
- * (adjacency, merge drawing, heat) lands in its own part.
+ * the Food-up brief and the short-visit rules, and the adjacency a waiter's
+ * merge needs. Merge drawing and heat land in their own part.
  */
 export * from "./freshness";
 export * from "./attribution";
@@ -20,3 +20,4 @@ export * from "./waiter-score";
 export * from "./meal-alert";
 export * from "./visit-leave";
 export * from "./reassignment";
+export * from "./adjacency";
