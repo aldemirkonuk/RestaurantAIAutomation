@@ -9,11 +9,12 @@
  * Ported from the Floor Checker's `lib/attribution.ts` (frozen at
  * `5958689`), except that `nowMs` is required (no clock is read here) and
  * overlapping intervals are merged before they are summed. The checker could
- * sum them because one index allowed one active assignment per table; PR3's
- * trigger refuses overlapping primaries and overlapping covers of one
- * primary, which leaves a waiter covering their own assignment able to hold
- * two overlapping intervals; summing those would count the same minutes
- * twice and could cross the 50% line.
+ * sum them because one index allowed one active assignment per table. The
+ * port's assignment table (its migration is not on main yet) refuses
+ * overlapping primaries and overlapping covers of one primary, but a waiter
+ * covering their own assignment can still hold two overlapping intervals;
+ * summing those would count the same minutes twice and could cross the 50%
+ * line. The 50% line itself is the checker's (`lib/attribution.ts:63`).
  */
 
 export type AssignmentInterval = {

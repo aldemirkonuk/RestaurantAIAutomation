@@ -13,14 +13,19 @@
  *   on waiter id. The chosen waiter's load then counts that table, so a run of
  *   tables spreads instead of piling onto one person.
  * - Eligible means: not the waiter being replaced, and working the table's
- *   section. Executor's choice: a table with no section may go to anyone on
- *   the list, as the checker's manager merge list treats a sectionless table
- *   (`lib/floor-merge.ts:144`).
+ *   section.
  * - Load is the caller's count of tables each waiter holds now; this function
  *   does not decide what a load is.
- * - Executor's choice: a waiter listed more than once is one candidate who
- *   works every section any of their rows names, at the largest load listed.
- *   Taking the first row instead made the proposal depend on input order.
+ *
+ * Open as OD-259, the executor's reading under OD-242, not the founder's pick:
+ * - a table with no section may go to anyone on the list, as the checker's
+ *   manager merge list treats a sectionless table (`lib/floor-merge.ts:144`
+ *   at `5958689`);
+ * - a waiter listed more than once is one candidate who works every section
+ *   any of their rows names, at the largest load listed (taking the first row
+ *   made the proposal depend on input order);
+ * - a load that is not a finite number reads as the heaviest, so that waiter
+ *   is proposed last and a NaN never wins the comparison by default.
  */
 
 export interface ReassignTable {
@@ -71,18 +76,20 @@ export function proposeReassignment(input: {
     return byId(a.tableId, b.tableId);
   });
 
-  // One entry per waiter: sections unioned, the largest load kept.
+  // One entry per waiter: sections unioned, the largest load kept. A load
+  // that is not finite is the heaviest (OD-259).
   const load = new Map<string, number>();
   const sections = new Map<string, Set<string>>();
   for (const c of input.candidates) {
     if (c.waiterId === input.fromWaiterId) continue;
+    const l = Number.isFinite(c.load) ? c.load : Infinity;
     const known = sections.get(c.waiterId);
     if (known) {
       for (const id of c.sectionIds) known.add(id);
-      load.set(c.waiterId, Math.max(load.get(c.waiterId) ?? 0, c.load));
+      load.set(c.waiterId, Math.max(load.get(c.waiterId) ?? 0, l));
     } else {
       sections.set(c.waiterId, new Set(c.sectionIds));
-      load.set(c.waiterId, c.load);
+      load.set(c.waiterId, l);
     }
   }
   const pool = [...sections.keys()];

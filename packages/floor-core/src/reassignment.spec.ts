@@ -127,3 +127,23 @@ describe("a waiter listed twice is one candidate", () => {
     expect(a[0].toWaiterId).toBe("w3");
   });
 });
+
+describe("OD-259: a load that is not a finite number reads as the heaviest", () => {
+  it.each([NaN, Infinity, -Infinity])("load %p loses to any finite load, whatever the order", (bad) => {
+    const tables: ReassignTable[] = [{ tableId: "t1", label: "1", sectionId: "A", seated: true }];
+    const rows: ReassignCandidate[] = [
+      { waiterId: "w2", sectionIds: ["A"], load: bad },
+      { waiterId: "w3", sectionIds: ["A"], load: 9 },
+    ];
+    expect(proposeReassignment({ tables, candidates: rows, fromWaiterId: "w1" })[0].toWaiterId).toBe("w3");
+    expect(proposeReassignment({ tables, candidates: [...rows].reverse(), fromWaiterId: "w1" })[0].toWaiterId).toBe("w3");
+  });
+
+  it("still proposes the only waiter in the section", () => {
+    const tables: ReassignTable[] = [{ tableId: "t1", label: "1", sectionId: "A", seated: true }];
+    const rows: ReassignCandidate[] = [{ waiterId: "w2", sectionIds: ["A"], load: NaN }];
+    expect(proposeReassignment({ tables, candidates: rows, fromWaiterId: "w1" })).toEqual([
+      { tableId: "t1", toWaiterId: "w2", reason: "lightest_in_section" },
+    ]);
+  });
+});
