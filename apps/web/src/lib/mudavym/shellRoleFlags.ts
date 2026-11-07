@@ -12,6 +12,7 @@
 import { useContext, useMemo } from 'react';
 import { AuthContext } from '../../contexts/AuthContext';
 import { useMudavymDesign } from './useMudavymDesign';
+import { useFloorSwitch } from '../floor/useFloorSwitch';
 import type { RoomFlags, ShellRole } from './rooms';
 
 export function normalRole(r: unknown): ShellRole {
@@ -22,6 +23,8 @@ export function useShellRoleFlags(): { role: ShellRole; flags: RoomFlags } {
   const auth = useContext(AuthContext);
   const role = normalRole(auth?.activeRole ?? auth?.user?.role ?? null);
   const connectionsOn = useMudavymDesign('connections');
-  const flags = useMemo(() => ({ connections: connectionsOn }), [connectionsOn]);
+  // The Floor room is for owners and managers only, so staff never spend the read.
+  const floorOn = useFloorSwitch(role === 'owner' || role === 'manager') === true;
+  const flags = useMemo(() => ({ connections: connectionsOn, floor: floorOn }), [connectionsOn, floorOn]);
   return { role, flags };
 }

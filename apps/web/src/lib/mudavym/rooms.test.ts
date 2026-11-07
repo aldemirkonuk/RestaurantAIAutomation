@@ -26,7 +26,7 @@ describe('the internal tools never appear in the rooms', () => {
 });
 
 describe('a room is hidden only where the gateway or the route refuses', () => {
-  const on = { connections: true };
+  const on = { connections: true, floor: true };
   const names = (role: 'owner' | 'manager' | 'staff' | null) => [
     ...visibleGroups(role, on).flatMap((g) => g.rooms.map((r) => r.name)),
     ...visibleFoot(role, on).map((r) => r.name),
@@ -57,6 +57,17 @@ describe('a room is hidden only where the gateway or the route refuses', () => {
   // same as Vendor prices' /vendor-intel guard.
   it('staff do not see Promotions either (the gateway refuses GET /promotions too)', () => {
     expect(names('staff')).not.toContain('Promotions');
+  });
+
+  // ADR 0345 E7/E8: the Floor room follows the house's floor_checker switch,
+  // and is never a staff room (ADR 0346 D2) — a waiter's floor is /floor/me.
+  it('Floor is absent while floor_checker is off, or unread, and never shown to staff', () => {
+    const floorOf = (role: 'owner' | 'manager' | 'staff', flags: { connections: boolean; floor?: boolean }) =>
+      visibleGroups(role, flags).flatMap((g) => g.rooms.map((r) => r.name));
+    expect(floorOf('owner', { connections: true, floor: false })).not.toContain('Floor');
+    expect(floorOf('owner', { connections: true })).not.toContain('Floor');
+    expect(floorOf('manager', { connections: true, floor: true })).toContain('Floor');
+    expect(floorOf('staff', { connections: true, floor: true })).not.toContain('Floor');
   });
 
   it('Connections is absent while its page flag is off (its route redirects)', () => {

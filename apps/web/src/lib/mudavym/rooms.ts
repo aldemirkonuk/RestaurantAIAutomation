@@ -32,7 +32,7 @@ export interface Room {
   /** Hidden below this role. `manager` admits owner and manager. */
   minRole?: 'manager' | 'owner';
   /** Shown only while this Mudavym page flag is on (its route redirects otherwise). */
-  needsFlag?: 'connections';
+  needsFlag?: 'connections' | 'floor';
 }
 
 export interface RoomGroup {
@@ -45,6 +45,11 @@ export const ROOM_GROUPS: readonly RoomGroup[] = [
     name: 'The floor',
     rooms: [
       { name: 'Dashboard', path: '/' },
+      // ADR 0345 E8: the manager board. Owners and managers only (the gateway
+      // refuses staff every figure route, ADR 0346 D2), and only where the
+      // house's `floor_checker` switch is on (E7). A waiter's floor is the
+      // chrome-free phone at /floor/me, which no rail links to.
+      { name: 'Floor', path: '/floor', minRole: 'manager', needsFlag: 'floor' },
       { name: 'Notifications', path: '/notifications' },
       { name: 'Calendar', path: '/calendar' },
       { name: 'Recommendations', path: '/recommendations' },
@@ -135,10 +140,13 @@ export function roleAllows(role: ShellRole, min: Room['minRole']): boolean {
 
 export interface RoomFlags {
   connections: boolean;
+  /** The house's `floor_checker` switch (ADR 0345 E7). Absent reads as off. */
+  floor?: boolean;
 }
 
 export function roomVisible(room: Room, role: ShellRole, flags: RoomFlags): boolean {
   if (room.needsFlag === 'connections' && !flags.connections) return false;
+  if (room.needsFlag === 'floor' && flags.floor !== true) return false;
   return roleAllows(role, room.minRole);
 }
 
