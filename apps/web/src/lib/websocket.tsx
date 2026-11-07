@@ -27,6 +27,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../contexts/AuthContext'
 import { queryKeys } from './query-keys'
 import { onSessionRenewed } from './sessionRenewed'
+import type { FloorChangedEvent } from '../services/api/floor'
 
 // =============================================================================
 // TYPES & INTERFACES
@@ -56,6 +57,8 @@ export interface ServerEvents {
   'conversation:summary_updated': ConversationSummaryUpdatedEvent
   'system:message': SystemMessageEvent
   'event:new': EventRow
+  /** ADR 0345 E2: a word only — no name, minute or figure. The client refetches. */
+  'floor:changed': FloorChangedEvent
   'heartbeat': { timestamp: string }
 }
 
