@@ -99,6 +99,9 @@
       "ts"
     ],
     "rootDir": "src",
+    "moduleNameMapper": {
+      "^@wineops/floor-core$": "<rootDir>/../../../packages/floor-core/src/index.ts"
+    },
     "testRegex": ".*\\.spec\\.ts$",
     "testPathIgnorePatterns": [
       "/node_modules/",

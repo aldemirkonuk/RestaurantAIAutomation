@@ -7,6 +7,16 @@
  * `now`, and the warn/late minutes are the house's settings, passed in.
  *
  * The package lands in serial parts; `.planning/STATE.md` records what has
- * landed and what follows. This part exports only table freshness.
+ * landed and what follows. This part exports table freshness and the
+ * time logic the gateway's floor module computes with: visit gaps and their
+ * credit, the waiter score, coverage attribution, the reassignment proposal,
+ * the Food-up brief and the short-visit rules. The floor's geometry
+ * (adjacency, merge drawing, heat) lands in its own part.
  */
 export * from "./freshness";
+export * from "./attribution";
+export * from "./response-time";
+export * from "./waiter-score";
+export * from "./meal-alert";
+export * from "./visit-leave";
+export * from "./reassignment";
