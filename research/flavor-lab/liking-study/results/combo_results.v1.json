@@ -1,0 +1,781 @@
+{
+ "params": {
+  "reps": 20
+ },
+ "coffee4": {
+  "people": 3744,
+  "items": 4,
+  "tastings_used": 2,
+  "crowd_favourite_score": 0.5586006277271683,
+  "all_indexes_score": 0.7002373114904693,
+  "total_lift": {
+   "value": 0.14163668376330096,
+   "range": [
+    0.1288982124625715,
+    0.1550158936636061
+   ]
+  },
+  "credit": {
+   "stated": {
+    "lift_credit": 0.06319502921738243,
+    "range": [
+     0.056128766892685984,
+     0.07058956853162361
+    ],
+    "share_of_total_lift": 0.4461769898749684,
+    "lift_alone": 0.12107479139554467,
+    "lift_when_added_last": 0.027022889076016243,
+    "added_last_range": [
+     0.020945785574282096,
+     0.03340559027732469
+    ]
+   },
+   "habits": {
+    "lift_credit": 0.019371507310724935,
+    "range": [
+     0.014537747955753447,
+     0.02443359226521765
+    ],
+    "share_of_total_lift": 0.13676899794616784,
+    "lift_alone": 0.05816428079307967,
+    "lift_when_added_last": 0.0007808313557375879,
+    "added_last_range": [
+     -0.003270791237497328,
+     0.004714372375587105
+    ]
+   },
+   "demo": {
+    "lift_credit": 0.008021383551506833,
+    "range": [
+     0.00421449034882198,
+     0.011901439914752267
+    ],
+    "share_of_total_lift": 0.056633517097250965,
+    "lift_alone": 0.02768123708183423,
+    "lift_when_added_last": 0.0009339355431371432,
+    "added_last_range": [
+     -0.0020584090201579476,
+     0.003917942215414358
+    ]
+   },
+   "own tastings": {
+    "lift_credit": 0.05104876368368676,
+    "range": [
+     0.044207649194285714,
+     0.05815031838469415
+    ],
+    "share_of_total_lift": 0.3604204950816128,
+    "lift_alone": 0.10256449513894206,
+    "lift_when_added_last": 0.021480517492153406,
+    "added_last_range": [
+     0.01612853117200687,
+     0.027023467832394427
+    ]
+   }
+  },
+  "every_combination": {
+   "crowd favourite only": 0.5586006277271683,
+   "stated": 0.679675419122713,
+   "own tastings": 0.6611651228661104,
+   "habits": 0.616764908520248,
+   "demo": 0.5862818648090026,
+   "stated + own tastings": 0.6995330322284314,
+   "stated + demo": 0.68067059634081,
+   "stated + habits": 0.6791854857230345,
+   "habits + own tastings": 0.6720048993339968,
+   "demo + own tastings": 0.6630789252086045,
+   "habits + demo": 0.6235627344407869,
+   "stated + demo + own tastings": 0.6994564801347317,
+   "stated + habits + own tastings": 0.6993033759473322,
+   "stated + habits + demo": 0.6787567939983159,
+   "habits + demo + own tastings": 0.6732144224144531,
+   "stated + habits + demo + own tastings": 0.7002373114904693
+  }
+ },
+ "wine": {
+  "people": 251,
+  "items": 4,
+  "tastings_used": 2,
+  "crowd_favourite_score": 0.5555316709658928,
+  "all_indexes_score": 0.5623387790197765,
+  "total_lift": {
+   "value": 0.006807108053883626,
+   "range": [
+    -0.02991846790354751,
+    0.0461523414522801
+   ]
+  },
+  "credit": {
+   "expected": {
+    "lift_credit": 0.01921515238368204,
+    "range": [
+     -0.0006526708472731291,
+     0.03945953572227306
+    ],
+    "share_of_total_lift": 2.822807017543862,
+    "lift_alone": 0.024577242762969242,
+    "lift_when_added_last": 0.011464603038119803,
+    "added_last_range": [
+     -0.0062077401468117,
+     0.029521755212578767
+    ]
+   },
+   "involvement": {
+    "lift_credit": -0.007320626731632731,
+    "range": [
+     -0.017052203727915504,
+     0.0021097353083206695
+    ],
+    "share_of_total_lift": -1.0754385964912265,
+    "lift_alone": -0.026870163370593336,
+    "lift_when_added_last": 0.00028661507595306723,
+    "added_last_range": [
+     -0.006614688201375493,
+     0.007219293596070264
+    ]
+   },
+   "habits": {
+    "lift_credit": -0.00010748065348238905,
+    "range": [
+     -0.01372546108198198,
+     0.014236512326584053
+    ],
+    "share_of_total_lift": -0.01578947368421288,
+    "lift_alone": -0.0005015763829178121,
+    "lift_when_added_last": -0.001862997993694493,
+    "added_last_range": [
+     -0.017883049426047775,
+     0.014851344417439256
+    ]
+   },
+   "demo": {
+    "lift_credit": 0.0009195567020158704,
+    "range": [
+     -0.012883243593566443,
+     0.015338900342439366
+    ],
+    "share_of_total_lift": 0.1350877192982474,
+    "lift_alone": 0.002077959300659127,
+    "lift_when_added_last": -0.0010031527658354022,
+    "added_last_range": [
+     -0.019650575912241713,
+     0.018198656031481894
+    ]
+   },
+   "own tastings": {
+    "lift_credit": -0.005899493646699162,
+    "range": [
+     -0.025455566349857586,
+     0.014297425361396778
+    ],
+    "share_of_total_lift": -0.8666666666666695,
+    "lift_alone": -0.008526798509601696,
+    "lift_when_added_last": -0.007308684436801327,
+    "added_last_range": [
+     -0.025698035083046702,
+     0.011338340289675876
+    ]
+   }
+  },
+  "every_combination": {
+   "crowd favourite only": 0.5555316709658928,
+   "expected": 0.5801089137288621,
+   "demo": 0.557609630266552,
+   "habits": 0.555030094582975,
+   "own tastings": 0.5470048724562911,
+   "involvement": 0.5286615075952995,
+   "expected + involvement": 0.5776726855832617,
+   "expected + habits": 0.5709372312983663,
+   "expected + own tastings": 0.5700773860705073,
+   "expected + demo": 0.5676411579249069,
+   "habits + demo": 0.5561765548867871,
+   "demo + own tastings": 0.552737173975351,
+   "habits + own tastings": 0.5503009458297506,
+   "involvement + demo": 0.5491544855259387,
+   "involvement + habits": 0.5465749498423617,
+   "involvement + own tastings": 0.532817426196618,
+   "expected + involvement + habits": 0.5786758383490972,
+   "expected + involvement + own tastings": 0.5715104614502723,
+   "expected + habits + demo": 0.5697907709945543,
+   "expected + demo + own tastings": 0.5662080825451419,
+   "expected + involvement + demo": 0.5639151619375179,
+   "expected + habits + own tastings": 0.5568930925766695,
+   "habits + demo + own tastings": 0.554170249355116,
+   "involvement + habits + demo": 0.5495844081398682,
+   "involvement + demo + own tastings": 0.5492977930639151,
+   "involvement + habits + own tastings": 0.5435654915448552,
+   "expected + involvement + habits + demo": 0.5696474634565778,
+   "expected + involvement + demo + own tastings": 0.564201777013471,
+   "expected + involvement + habits + own tastings": 0.5633419317856119,
+   "expected + habits + demo + own tastings": 0.5620521639438234,
+   "involvement + habits + demo + own tastings": 0.5508741759816567,
+   "expected + involvement + habits + demo + own tastings": 0.5623387790197765
+  }
+ },
+ "beer": {
+  "people": 150,
+  "items": 6,
+  "tastings_used": 3,
+  "crowd_favourite_score": 0.5736966027581567,
+  "all_indexes_score": 0.577665657584931,
+  "total_lift": {
+   "value": 0.003969054826774343,
+   "range": [
+    -0.014869282832671499,
+    0.023531354848622007
+   ]
+  },
+  "credit": {
+   "demo": {
+    "lift_credit": 0.0010875658706133162,
+    "range": [
+     -0.007691345223261824,
+     0.009601419169037343
+    ],
+    "share_of_total_lift": 0.27401129943503016,
+    "lift_alone": -0.0004036326942481461,
+    "lift_when_added_last": 0.0009418096199125259,
+    "added_last_range": [
+     -0.01027059322872225,
+     0.012051247859659095
+    ]
+   },
+   "traits": {
+    "lift_credit": 0.010651418320439513,
+    "range": [
+     0.0028186444316875957,
+     0.018387519659016232
+    ],
+    "share_of_total_lift": 2.6836158192090123,
+    "lift_alone": 0.01553985872855701,
+    "lift_when_added_last": 0.005852674066599395,
+    "added_last_range": [
+     -0.0002004795958297778,
+     0.011683435295070661
+    ]
+   },
+   "involvement": {
+    "lift_credit": -0.003240273573270539,
+    "range": [
+     -0.013587285628689912,
+     0.007606172299959543
+    ],
+    "share_of_total_lift": -0.8163841807909502,
+    "lift_alone": -0.011772620248906795,
+    "lift_when_added_last": 0.0024890682811974374,
+    "added_last_range": [
+     -0.006688736569830813,
+     0.011668312268847169
+    ]
+   },
+   "own tastings": {
+    "lift_credit": -0.004529655791007947,
+    "range": [
+     -0.01662075196329968,
+     0.007546194177964795
+    ],
+    "share_of_total_lift": -1.1412429378530922,
+    "lift_alone": -0.003632694248234092,
+    "lift_when_added_last": -0.0068617558022199265,
+    "added_last_range": [
+     -0.018030903927644917,
+     0.0038630391326026107
+    ]
+   }
+  },
+  "every_combination": {
+   "crowd favourite only": 0.5736966027581567,
+   "traits": 0.5892364614867137,
+   "demo": 0.5732929700639086,
+   "own tastings": 0.5700639085099226,
+   "involvement": 0.5619239825092499,
+   "traits + own tastings": 0.5831819710729902,
+   "demo + traits": 0.5811638076017491,
+   "traits + involvement": 0.5796838210561722,
+   "demo + involvement": 0.5780020181634712,
+   "demo + own tastings": 0.5691893710057181,
+   "involvement + own tastings": 0.5643457786747393,
+   "demo + traits + involvement": 0.584527413387151,
+   "traits + involvement + own tastings": 0.5767238479650185,
+   "demo + traits + own tastings": 0.5751765893037336,
+   "demo + involvement + own tastings": 0.5718129835183317,
+   "demo + traits + involvement + own tastings": 0.577665657584931
+  }
+ },
+ "multicat:16 products": {
+  "people": 422,
+  "items": 16,
+  "tastings_used": 11,
+  "crowd_favourite_score": 0.6530486709149469,
+  "all_indexes_score": 0.6725667998285944,
+  "total_lift": {
+   "value": 0.01951812891364746,
+   "range": [
+    0.01281216315108848,
+    0.026121612876208834
+   ]
+  },
+  "credit": {
+   "habit": {
+    "lift_credit": 0.001901819572499519,
+    "range": [
+     0.0004891387520969071,
+     0.003369156830096259
+    ],
+    "share_of_total_lift": 0.09743862134088732,
+    "lift_alone": 0.003234590768975476,
+    "lift_when_added_last": 0.0012924540038428134,
+    "added_last_range": [
+     -0.0001717355797568737,
+     0.002719077583535287
+    ]
+   },
+   "demo": {
+    "lift_credit": 0.002492754424523902,
+    "range": [
+     0.0003097500429027461,
+     0.0045161986249786425
+    ],
+    "share_of_total_lift": 0.12771482530689296,
+    "lift_alone": 0.004748213372406385,
+    "lift_when_added_last": 0.0009607011044606706,
+    "added_last_range": [
+     -0.0008545403102903082,
+     0.002716119628619356
+    ]
+   },
+   "own tastings": {
+    "lift_credit": 0.015123554916624038,
+    "range": [
+     0.008642998777785198,
+     0.02117341265790245
+    ],
+    "share_of_total_lift": 0.7748465533522197,
+    "lift_alone": 0.01740320418008645,
+    "lift_when_added_last": 0.013567311280980876,
+    "added_last_range": [
+     0.007155335394317447,
+     0.019632491918575516
+    ]
+   }
+  },
+  "every_combination": {
+   "crowd favourite only": 0.6530486709149469,
+   "own tastings": 0.6704518750950333,
+   "demo": 0.6577968842873533,
+   "habit": 0.6562832616839224,
+   "habit + own tastings": 0.6716060987241337,
+   "demo + own tastings": 0.6712743458247515,
+   "habit + demo": 0.6589994885476135,
+   "habit + demo + own tastings": 0.6725667998285944
+  }
+ },
+ "multicat:categories": {
+  "people": 422,
+  "items": 4,
+  "tastings_used": 2,
+  "crowd_favourite_score": 0.5841596665192952,
+  "all_indexes_score": 0.6002021095180952,
+  "total_lift": {
+   "value": 0.016042442998799977,
+   "range": [
+    0.0024059885595036717,
+    0.029747242729513075
+   ]
+  },
+  "credit": {
+   "habit": {
+    "lift_credit": 0.015252952693740919,
+    "range": [
+     0.005730815447804671,
+     0.025316361957696716
+    ],
+    "share_of_total_lift": 0.9507874015748029,
+    "lift_alone": 0.012695004105349517,
+    "lift_when_added_last": 0.017621423608918163,
+    "added_last_range": [
+     0.0069751599254465006,
+     0.02872007945573036
+    ]
+   },
+   "demo": {
+    "lift_credit": 0.0021474136297606563,
+    "range": [
+     -0.004409601060520304,
+     0.00933599894333946
+    ],
+    "share_of_total_lift": 0.13385826771653728,
+    "lift_alone": -0.001452662161308682,
+    "lift_when_added_last": 0.005558011747615832,
+    "added_last_range": [
+     -0.0030066737479011642,
+     0.014428552183865911
+    ]
+   },
+   "own tastings": {
+    "lift_credit": -0.0013579233247016005,
+    "range": [
+     -0.0064039270842244376,
+     0.0037601188903436033
+    ],
+    "share_of_total_lift": -0.0846456692913403,
+    "lift_alone": -0.004168508810711846,
+    "lift_when_added_last": 0.001263184488094482,
+    "added_last_range": [
+     -0.004859770646766537,
+     0.007395245208153054
+    ]
+   }
+  },
+  "every_combination": {
+   "crowd favourite only": 0.5841596665192952,
+   "habit": 0.5968546706246447,
+   "demo": 0.5827070043579865,
+   "own tastings": 0.5799911577085833,
+   "habit + demo": 0.5989389250300007,
+   "habit + own tastings": 0.5946440977704793,
+   "demo + own tastings": 0.582580685909177,
+   "habit + demo + own tastings": 0.6002021095180952
+  }
+ },
+ "multicat:Chocolate": {
+  "people": 424,
+  "items": 4,
+  "tastings_used": 2,
+  "crowd_favourite_score": 0.6222081307686887,
+  "all_indexes_score": 0.6572253927992673,
+  "total_lift": {
+   "value": 0.03501726203057853,
+   "range": [
+    0.013900764619520473,
+    0.05579475461394158
+   ]
+  },
+  "credit": {
+   "habit": {
+    "lift_credit": 0.0035463491392470807,
+    "range": [
+     -0.0018091994161383333,
+     0.008937787348670153
+    ],
+    "share_of_total_lift": 0.10127431254191892,
+    "lift_alone": 0.0038046924540267035,
+    "lift_when_added_last": 0.004791094201366919,
+    "added_last_range": [
+     -0.0023450631156405025,
+     0.011896668637183843
+    ]
+   },
+   "demo": {
+    "lift_credit": -0.0012799736959533774,
+    "range": [
+     -0.005153782195646019,
+     0.002712721604142209
+    ],
+    "share_of_total_lift": -0.036552649228704714,
+    "lift_alone": -0.0011273162826744842,
+    "lift_when_added_last": 7.045726766718996e-05,
+    "added_last_range": [
+     -0.006477233587949857,
+     0.0069469294075877154
+    ]
+   },
+   "own tastings": {
+    "lift_credit": 0.032750886587284825,
+    "range": [
+     0.012892235258416802,
+     0.05181751444233521
+    ],
+    "share_of_total_lift": 0.9352783366867856,
+    "lift_alone": 0.029803424223208697,
+    "lift_when_added_last": 0.03720143732826042,
+    "added_last_range": [
+     0.016401189315763627,
+     0.05760724721887616
+    ]
+   }
+  },
+  "every_combination": {
+   "crowd favourite only": 0.6222081307686887,
+   "own tastings": 0.6520115549918974,
+   "habit": 0.6260128232227155,
+   "demo": 0.6210808144860143,
+   "habit + own tastings": 0.6571549355316001,
+   "demo + own tastings": 0.6524342985979004,
+   "habit + demo": 0.6200239554710069,
+   "habit + demo + own tastings": 0.6572253927992673
+  }
+ },
+ "multicat:Crisp": {
+  "people": 427,
+  "items": 4,
+  "tastings_used": 2,
+  "crowd_favourite_score": 0.7599973647802886,
+  "all_indexes_score": 0.760326767244219,
+  "total_lift": {
+   "value": 0.00032940246393042827,
+   "range": [
+    -0.00574661124933343,
+    0.006247154435777343
+   ]
+  },
+  "credit": {
+   "habit": {
+    "lift_credit": 0.00015372114983421467,
+    "range": [
+     -0.0008163076578025095,
+     0.0011690708397193146
+    ],
+    "share_of_total_lift": 0.46666666666671164,
+    "lift_alone": 0.0,
+    "lift_when_added_last": 6.588049278610786e-05,
+    "added_last_range": [
+     -0.0024836350486466706,
+     0.002745359185532291
+    ]
+   },
+   "demo": {
+    "lift_credit": 0.0007795858313020172,
+    "range": [
+     -0.003278444337431386,
+     0.0048238000756181875
+    ],
+    "share_of_total_lift": 2.366666666666678,
+    "lift_alone": 0.00019764147835821255,
+    "lift_when_added_last": 0.0011199683773635005,
+    "added_last_range": [
+     -0.003706182199086827,
+     0.005777481805789313
+    ]
+   },
+   "own tastings": {
+    "lift_credit": -0.0006039045172058036,
+    "range": [
+     -0.004510043782154743,
+     0.0033287931742111408
+    ],
+    "share_of_total_lift": -1.8333333333333894,
+    "lift_alone": -0.0017128928124382492,
+    "lift_when_added_last": 0.0002635219711443204,
+    "added_last_range": [
+     -0.004810283270756019,
+     0.00526831108665022
+    ]
+   }
+  },
+  "every_combination": {
+   "crowd favourite only": 0.7599973647802886,
+   "demo": 0.7601950062586468,
+   "habit": 0.7599973647802886,
+   "own tastings": 0.7582844719678503,
+   "demo + own tastings": 0.7602608867514329,
+   "habit + demo": 0.7600632452730747,
+   "habit + own tastings": 0.7592067988668555,
+   "habit + demo + own tastings": 0.760326767244219
+  }
+ },
+ "multicat:Guacamole": {
+  "people": 436,
+  "items": 4,
+  "tastings_used": 2,
+  "crowd_favourite_score": 0.6661801777895714,
+  "all_indexes_score": 0.6798460926097917,
+  "total_lift": {
+   "value": 0.013665914820220282,
+   "range": [
+    0.0025994891727202122,
+    0.024856217988913732
+   ]
+  },
+  "credit": {
+   "habit": {
+    "lift_credit": -0.000342753527044363,
+    "range": [
+     -0.0017071845088335873,
+     0.0011853286455684195
+    ],
+    "share_of_total_lift": -0.025080906148867547,
+    "lift_alone": 0.0003980363539870524,
+    "lift_when_added_last": -0.0003980363539870524,
+    "added_last_range": [
+     -0.003404005629950474,
+     0.002931639443340799
+    ]
+   },
+   "demo": {
+    "lift_credit": 0.007949670514351432,
+    "range": [
+     0.0014599902506794605,
+     0.013809214860841334
+    ],
+    "share_of_total_lift": 0.5817152103559863,
+    "lift_alone": 0.013334217858564479,
+    "lift_when_added_last": 0.0032506302242271135,
+    "added_last_range": [
+     -0.0018949687340418713,
+     0.00807643798502259
+    ]
+   },
+   "own tastings": {
+    "lift_credit": 0.0060589978329132115,
+    "range": [
+     -0.00368011858045172,
+     0.015778666738634043
+    ],
+    "share_of_total_lift": 0.44336569579288115,
+    "lift_alone": 0.010415284595993168,
+    "lift_when_added_last": 0.0023882181239219813,
+    "added_last_range": [
+     -0.007475942528238793,
+     0.012490629162389057
+    ]
+   }
+  },
+  "every_combination": {
+   "crowd favourite only": 0.6661801777895714,
+   "demo": 0.6795143956481359,
+   "own tastings": 0.6765954623855646,
+   "habit": 0.6665782141435584,
+   "demo + own tastings": 0.6802441289637787,
+   "habit + demo": 0.6774578744858697,
+   "habit + own tastings": 0.6765954623855646,
+   "habit + demo + own tastings": 0.6798460926097917
+  }
+ },
+ "multicat:IceTea": {
+  "people": 436,
+  "items": 4,
+  "tastings_used": 2,
+  "crowd_favourite_score": 0.6658490931388369,
+  "all_indexes_score": 0.6831472277802879,
+  "total_lift": {
+   "value": 0.017298134641451024,
+   "range": [
+    0.0029456572757370707,
+    0.03086298380308491
+   ]
+  },
+  "credit": {
+   "habit": {
+    "lift_credit": -0.0016243895092407274,
+    "range": [
+     -0.005221518983385816,
+     0.0018900889470655194
+    ],
+    "share_of_total_lift": -0.09390547263681538,
+    "lift_alone": 0.00012909055702581274,
+    "lift_when_added_last": -0.0024527205834893318,
+    "added_last_range": [
+     -0.007398210862558846,
+     0.0024832370175287863
+    ]
+   },
+   "demo": {
+    "lift_credit": -0.0013662083951892128,
+    "range": [
+     -0.00258150755882139,
+     -0.00019212023876187369
+    ],
+    "share_of_total_lift": -0.07898009950248663,
+    "lift_alone": -0.0006454527851287306,
+    "lift_when_added_last": -0.0011618150132317595,
+    "added_last_range": [
+     -0.003444807158348981,
+     0.0011039613685395844
+    ]
+   },
+   "own tastings": {
+    "lift_credit": 0.020288732545880962,
+    "range": [
+     0.007270098537223557,
+     0.03248153933142469
+    ],
+    "share_of_total_lift": 1.172885572139302,
+    "lift_alone": 0.02233266636545539,
+    "lift_when_added_last": 0.019169947718324476,
+    "added_last_range": [
+     0.005781753383265811,
+     0.03178350786982868
+    ]
+   }
+  },
+  "every_combination": {
+   "crowd favourite only": 0.6658490931388369,
+   "own tastings": 0.6881817595042923,
+   "habit": 0.6659781836958627,
+   "demo": 0.6652036403537082,
+   "demo + own tastings": 0.6855999483637772,
+   "habit + own tastings": 0.6843090427935197,
+   "habit + demo": 0.6639772800619634,
+   "habit + demo + own tastings": 0.6831472277802879
+  }
+ },
+ "cuisine": {
+  "people": 1138,
+  "items": 40,
+  "tastings_used": 8,
+  "crowd_favourite_score": 0.7019617773276114,
+  "all_indexes_score": 0.7416104699203028,
+  "total_lift": {
+   "value": 0.039648692592691326,
+   "range": [
+    0.032105512277395415,
+    0.04774836555726964
+   ]
+  },
+  "credit": {
+   "demo": {
+    "lift_credit": 0.001612602286963231,
+    "range": [
+     -0.0012882604004355517,
+     0.004504486755909859
+    ],
+    "share_of_total_lift": 0.0406722689075627,
+    "lift_alone": 0.007210064770637348,
+    "lift_when_added_last": -0.0023722579097475993,
+    "added_last_range": [
+     -0.0059198615401517135,
+     0.001255560925301491
+    ]
+   },
+   "involvement": {
+    "lift_credit": 0.009395740597595773,
+    "range": [
+     0.005707221721721956,
+     0.013248113734210872
+    ],
+    "share_of_total_lift": 0.2369747899159667,
+    "lift_alone": 0.020430738065410403,
+    "lift_when_added_last": -2.6654583255569797e-05,
+    "added_last_range": [
+     -0.003331865938982334,
+     0.003321451768292612
+    ]
+   },
+   "own tastings": {
+    "lift_credit": 0.02864034970813232,
+    "range": [
+     0.022579948923925616,
+     0.03467951841859325
+    ],
+    "share_of_total_lift": 0.7223529411764705,
+    "lift_alone": 0.03820934509688945,
+    "lift_when_added_last": 0.020683956606338483,
+    "added_last_range": [
+     0.014387151262347459,
+     0.02696687424834705
+    ]
+   }
+  },
+  "every_combination": {
+   "crowd favourite only": 0.7019617773276114,
+   "own tastings": 0.7401711224245009,
+   "involvement": 0.7223925153930219,
+   "demo": 0.7091718420982488,
+   "involvement + own tastings": 0.7439827278300504,
+   "demo + own tastings": 0.7416371245035583,
+   "demo + involvement": 0.7209265133139643,
+   "demo + involvement + own tastings": 0.7416104699203028
+  }
+ }
+}

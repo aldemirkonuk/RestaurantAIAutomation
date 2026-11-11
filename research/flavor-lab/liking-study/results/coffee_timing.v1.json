@@ -1,0 +1,54 @@
+{
+ "what": "Lift over the crowd favourite on the four coffees, by where the questions sit in the survey file.",
+ "timing_evidence": "column order of the survey file only",
+ "people": 3744,
+ "questions_before_tasting": [
+  "cups",
+  "where_drink",
+  "brew",
+  "expertise"
+ ],
+ "questions_after_tasting": [
+  "wfh",
+  "total_spend",
+  "why_drink",
+  "taste",
+  "know_source",
+  "most_paid",
+  "most_willing",
+  "value_cafe",
+  "spent_equipment",
+  "value_equipment"
+ ],
+ "crowd_favourite_score": 0.5586006277271683,
+ "lifts": {
+  "habits_before": {
+   "lift": 0.050983694404041935,
+   "range": [
+    0.039755760371867024,
+    0.06351985975191489
+   ]
+  },
+  "habits_after": {
+   "lift": 0.03896501569317923,
+   "range": [
+    0.028417820825830938,
+    0.05001700895752036
+   ]
+  },
+  "stated": {
+   "lift": 0.12107479139554467,
+   "range": [
+    0.10796801970518845,
+    0.13525741205938646
+   ]
+  },
+  "stated+habits_before": {
+   "lift": 0.1218250019138023,
+   "range": [
+    0.1089925076051006,
+    0.13576401380206532
+   ]
+  }
+ }
+}

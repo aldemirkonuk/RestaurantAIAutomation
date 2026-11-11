@@ -1,0 +1,372 @@
+{
+ "what": "Every dataset downloaded for the liking study, with licence and allowed use. Raw files are not committed.",
+ "generated_by": "python3.11 -m likinglab.manifest",
+ "cap_bytes": 3221225472,
+ "total_bytes_on_disk": 11526074,
+ "share_of_cap": 0.00358,
+ "datasets": [
+  {
+   "id": "cran_sensominer",
+   "title": "SensoMineR 1.28 package data: fruit-juice blends (16 x 100 consumers) and chocolates (6 x 222)",
+   "category": "non-alcoholic drink; food",
+   "source": "https://cran.r-project.org/package=SensoMineR",
+   "licence": "GPL (>= 2)",
+   "licence_class": "open",
+   "allowed_use": "development",
+   "used_in": [
+    "cocktail",
+    "chocolate"
+   ],
+   "truth_label": "real",
+   "files": [
+    {
+     "path": "data/raw/cran/SensoMineR/SensoMineR_1.28.tar.gz",
+     "bytes": 343296,
+     "sha256": "16d7b7aceb1af1b595d824281e5334a8c6edee1cb79f610650be97fc33d3c5f4"
+    }
+   ]
+  },
+  {
+   "id": "cran_lmertest",
+   "title": "lmerTest 3.2-1 package data: carrots (12 x 103 consumers) and ham tasted twice (4 x 81)",
+   "category": "food",
+   "source": "https://cran.r-project.org/package=lmerTest",
+   "licence": "GPL (>= 2)",
+   "licence_class": "open",
+   "allowed_use": "development",
+   "used_in": [
+    "carrot",
+    "ham"
+   ],
+   "truth_label": "real",
+   "files": [
+    {
+     "path": "data/raw/cran/lmerTest/lmerTest_3.2-1.tar.gz",
+     "bytes": 197448,
+     "sha256": "a0c5e6958940824fe09fc595383548e65ff08d3e363f4940e84a51084c025968"
+    }
+   ]
+  },
+  {
+   "id": "cran_clustvarlv",
+   "title": "ClustVarLV 2.1.1 package data: apples (12 x 60 consumers)",
+   "category": "food",
+   "source": "https://cran.r-project.org/package=ClustVarLV",
+   "licence": "GPL-3",
+   "licence_class": "open",
+   "allowed_use": "development",
+   "used_in": [
+    "apple"
+   ],
+   "truth_label": "real",
+   "files": [
+    {
+     "path": "data/raw/cran/ClustVarLV/ClustVarLV_2.1.1.tar.gz",
+     "bytes": 261843,
+     "sha256": "fee5d0d5bf2ad18d7a5b2666924527b1535a994246f6617fa1947e66dca35e55"
+    }
+   ]
+  },
+  {
+   "id": "cran_cata",
+   "title": "cata 0.1.2.0 package data: breads (6 x 161 consumers) with each person's stated ideal",
+   "category": "food",
+   "source": "https://cran.r-project.org/package=cata",
+   "licence": "GPL (>= 2)",
+   "licence_class": "open",
+   "allowed_use": "development",
+   "used_in": [
+    "bread"
+   ],
+   "truth_label": "real",
+   "files": [
+    {
+     "path": "data/raw/cran/cata/cata_0.1.2.0.tar.gz",
+     "bytes": 55164,
+     "sha256": "ee85824fcbcdbe5bf82aa3b67aa5fc949fda26aef6de04906e015a8184eb8121"
+    }
+   ]
+  },
+  {
+   "id": "tidytuesday_coffee",
+   "title": "Great American Coffee Taste Test, October 2023: about 3,700 people tasted the same four coffees blind",
+   "category": "coffee",
+   "source": "https://github.com/rfordatascience/tidytuesday (data/2024/2024-05-14)",
+   "licence": "CC0 1.0 as redistributed; the original collector's own licence was not confirmed",
+   "licence_class": "terms-limited",
+   "allowed_use": "evaluation",
+   "used_in": [
+    "coffee4"
+   ],
+   "truth_label": "real",
+   "files": [
+    {
+     "path": "data/raw/tidytuesday_coffee/coffee_survey.csv",
+     "bytes": 2192211,
+     "sha256": "a8eaca22921481ceb2151667851c684d8de79754aa6a1f0b19dc8d419dee2272"
+    },
+    {
+     "path": "data/raw/tidytuesday_coffee/readme.md",
+     "bytes": 9692,
+     "sha256": "72a8b271b4d2a5f3ca4d905e7ee20bb4fb4d427029670333b693b715cc3c2d4b"
+    },
+    {
+     "path": "data/raw/tidytuesday_coffee/LICENSE",
+     "bytes": 7048,
+     "sha256": "a2010f343487d3f7618affe54f789f5487602331c0a8d03f49e9a7c547cf0499"
+    }
+   ]
+  },
+  {
+   "id": "fivethirtyeight_foodworldcup",
+   "title": "Food World Cup survey: 1,372 people rated how much they like up to 40 national cuisines (recalled, not tasted)",
+   "category": "food (cuisines)",
+   "source": "https://github.com/fivethirtyeight/data (food-world-cup)",
+   "licence": "CC BY 4.0",
+   "licence_class": "open",
+   "allowed_use": "development",
+   "used_in": [
+    "cuisine"
+   ],
+   "truth_label": "real",
+   "files": [
+    {
+     "path": "data/raw/fivethirtyeight_foodworldcup/food-world-cup-data.csv",
+     "bytes": 278461,
+     "sha256": "0ada78c5e93576f50fa84954d1c940292c2211ff9f0cfc0ba5f2d46ac232dd98"
+    },
+    {
+     "path": "data/raw/fivethirtyeight_foodworldcup/README.md",
+     "bytes": 1028,
+     "sha256": "e7d65d2dfe39443c6d91aa1b902bc0f26a659a7c2717c363b63ec78892cbe820"
+    },
+    {
+     "path": "data/raw/fivethirtyeight_foodworldcup/LICENSE",
+     "bytes": 18650,
+     "sha256": "7e7170e3cebf88a9f60c7b8421418323c09304da1af4d5e90f4da1dc1c8a2661"
+    }
+   ]
+  },
+  {
+   "id": "fivethirtyeight_candy",
+   "title": "Candy power ranking: 85 candies, composition flags and share of 269,000 head-to-head matchups won",
+   "category": "food (confectionery), item level only",
+   "source": "https://github.com/fivethirtyeight/data (candy-power-ranking)",
+   "licence": "CC BY 4.0",
+   "licence_class": "open",
+   "allowed_use": "development",
+   "used_in": [
+    "candy"
+   ],
+   "truth_label": "real",
+   "files": [
+    {
+     "path": "data/raw/fivethirtyeight_candy/candy-data.csv",
+     "bytes": 5193,
+     "sha256": "46c17cdb8c0212bc3e0cee2a9617a75d1ce642cd1559c332b1d9a2c4ed19b8cb"
+    },
+    {
+     "path": "data/raw/fivethirtyeight_candy/README.md",
+     "bytes": 1023,
+     "sha256": "2614b6b4696a26cf13039d64e5217b0911f3a038e0602529dd123f42e9a56d35"
+    }
+   ]
+  },
+  {
+   "id": "d4cs_beer",
+   "title": "data4consumerscience package data: 6 beers x about 150 consumers with background questions",
+   "category": "beer",
+   "source": "https://github.com/mortenarendt/data4consumerscience",
+   "licence": "MIT",
+   "licence_class": "open",
+   "allowed_use": "development",
+   "used_in": [
+    "beer"
+   ],
+   "truth_label": "real",
+   "files": [
+    {
+     "path": "data/raw/d4cs_beer/beerliking.rda",
+     "bytes": 3332,
+     "sha256": "bd1fb96582c475a4bff3f30e01a757951d4afe6ed8f29303c11a901e1e01f6e5"
+    },
+    {
+     "path": "data/raw/d4cs_beer/beercata.rda",
+     "bytes": 3615,
+     "sha256": "86868fd49adb7479633721a098c472504aba563619f3f250c986df2a065c529f"
+    },
+    {
+     "path": "data/raw/d4cs_beer/beerdemo.rda",
+     "bytes": 1528,
+     "sha256": "e4dbee98aea3fabe442ec4f4e234a601b1e610c025586fee3e0f048e643f9bea"
+    },
+    {
+     "path": "data/raw/d4cs_beer/LICENSE",
+     "bytes": 1073,
+     "sha256": "5aece9f06e9cbdef10dda4e402ba317aefb7e464c0915b238f06ba4b23a1b82b"
+    }
+   ]
+  },
+  {
+   "id": "zenodo_ucdavis_coffee",
+   "title": "Consumer preference data for black coffee: 118 consumers x 27 brews of one coffee, with brew measurements",
+   "category": "coffee",
+   "source": "https://zenodo.org/records/7542610",
+   "doi": "10.25338/B8993H",
+   "licence": "CC0 1.0",
+   "licence_class": "open",
+   "allowed_use": "development",
+   "used_in": [
+    "coffee27"
+   ],
+   "truth_label": "real",
+   "files": [
+    {
+     "path": "data/raw/zenodo_ucdavis_coffee/cotter_dataset.csv",
+     "bytes": 542026,
+     "sha256": "931aff6185381d5079bf93c4727bbbe65ff58ecfb524d2d3b6046eead2009114"
+    },
+    {
+     "path": "data/raw/zenodo_ucdavis_coffee/README.txt",
+     "bytes": 8479,
+     "sha256": "f6d8f508bad2824a27be8785c841e8df4c75751b58726820f9e3dd226fe3fb5e"
+    }
+   ]
+  },
+  {
+   "id": "mendeley_bordeaux_rioja",
+   "title": "Bordeaux and Rioja red wines: 251 consumers x 4 wines, liking expected from the label and liking after tasting",
+   "category": "wine",
+   "source": "https://data.mendeley.com/datasets/f9wtj7s9b8/1",
+   "doi": "10.17632/f9wtj7s9b8.1",
+   "licence": "CC BY 4.0",
+   "licence_class": "terms-limited",
+   "allowed_use": "evaluation",
+   "note": "Record licence is CC BY 4.0, but the hosting site's footer reserves text-and-data-mining and AI-training rights, so this study treats it as evaluation-only.",
+   "used_in": [
+    "wine"
+   ],
+   "truth_label": "real",
+   "files": [
+    {
+     "path": "data/raw/mendeley_bordeaux_rioja/data.xlsx",
+     "bytes": 231919,
+     "sha256": "cd12aa1944bff5600b7e58f5a47560cb7f4babc2d25ed4b92826ce39e23540a1"
+    }
+   ]
+  },
+  {
+   "id": "mendeley_spirits_mexicali",
+   "title": "Distilled spirits tasted by 103 consumers in Mexicali (4 spirits)",
+   "category": "spirits",
+   "source": "https://data.mendeley.com/datasets/kwzrstb9fb/1",
+   "doi": "10.17632/kwzrstb9fb.1",
+   "licence": "CC BY 4.0",
+   "licence_class": "terms-limited",
+   "allowed_use": "evaluation",
+   "note": "Record licence is CC BY 4.0, but the hosting site's footer reserves text-and-data-mining and AI-training rights, so this study treats it as evaluation-only.",
+   "used_in": [
+    "spirits"
+   ],
+   "truth_label": "real",
+   "files": [
+    {
+     "path": "data/raw/mendeley_spirits_mexicali/hedonic_matrix.csv",
+     "bytes": 4537,
+     "sha256": "a08b2e8137891ac2eac62a7f9510b831292ebb33b9997c44bb453b5f16bb8feb"
+    },
+    {
+     "path": "data/raw/mendeley_spirits_mexicali/CATA_attributes_matrix.csv",
+     "bytes": 13641,
+     "sha256": "1f1ac215c9f8eedc0539546fd85964eb636755dc01176b6604495b327bb31644"
+    },
+    {
+     "path": "data/raw/mendeley_spirits_mexicali/Description.txt",
+     "bytes": 4630,
+     "sha256": "06fc844a2a20f7bc21a22e6d4c29be47672d764d600ab87e82602721df981d13"
+    },
+    {
+     "path": "data/raw/mendeley_spirits_mexicali/dictionary.txt",
+     "bytes": 8550,
+     "sha256": "9c95970893ce61d4576814bf64259bde8ccf274d357b48725593925141556a28"
+    }
+   ]
+  },
+  {
+   "id": "mendeley_chuhai",
+   "title": "Canned lemon alcoholic drinks (chu-hai): about 190 consumers x 5 products, first sip and whole can",
+   "category": "ready-to-drink cocktail",
+   "source": "https://data.mendeley.com/datasets/729tsts8ng/2",
+   "doi": "10.17632/729tsts8ng.2",
+   "licence": "CC BY 4.0",
+   "licence_class": "terms-limited",
+   "allowed_use": "evaluation",
+   "note": "Record licence is CC BY 4.0, but the hosting site's footer reserves text-and-data-mining and AI-training rights, so this study treats it as evaluation-only.",
+   "used_in": [
+    "rtd"
+   ],
+   "truth_label": "real",
+   "files": [
+    {
+     "path": "data/raw/mendeley_chuhai/data_paper.xlsx",
+     "bytes": 2138516,
+     "sha256": "d6b75fea70099819e46e65461f35a541b4a1264beff587608e7880fc9de7441d"
+    }
+   ]
+  },
+  {
+   "id": "mendeley_multicategory",
+   "title": "Four product categories (chocolate, crisps, guacamole, iced tea), 16 products, about 430 consumers, each tasted twice",
+   "category": "food; non-alcoholic drink",
+   "source": "https://data.mendeley.com/datasets/fshtbhffth/2",
+   "doi": "10.17632/fshtbhffth.2",
+   "licence": "CC BY 4.0",
+   "licence_class": "terms-limited",
+   "allowed_use": "evaluation",
+   "note": "Record licence is CC BY 4.0, but the hosting site's footer reserves text-and-data-mining and AI-training rights, so this study treats it as evaluation-only.",
+   "used_in": [
+    "multicat"
+   ],
+   "truth_label": "real",
+   "files": [
+    {
+     "path": "data/raw/mendeley_multicategory/datapaper.xlsx",
+     "bytes": 4805975,
+     "sha256": "2a1dbbeaf96a01ff4dfb33b8f701238588a3faaf79a942700398743358e60dea"
+    }
+   ]
+  }
+ ],
+ "excluded_sources": [
+  {
+   "source": "X-Wines and other corpora built from a wine-rating website",
+   "reason": "ratings were scraped from a site whose terms forbid scraping and machine-learning use; not approved"
+  },
+  {
+   "source": "BeerAdvocate, RateBeer, CellarTracker review dumps",
+   "reason": "publishers issued takedown notices"
+  },
+  {
+   "source": "Kaggle-hosted rating sets",
+   "reason": "need a login; this study creates no accounts"
+  },
+  {
+   "source": "UK Biobank food-liking questionnaire",
+   "reason": "needs an approved application"
+  },
+  {
+   "source": "Dryad file downloads",
+   "reason": "the site's robots file disallows the download path"
+  },
+  {
+   "source": "Liking Initiative open ratings",
+   "reason": "tasting status unknown and no person-level questions"
+  },
+  {
+   "source": "State alcohol-monopoly catalogue and weather-archive APIs named in earlier lab rulings",
+   "reason": "standing founder ruling: never fetched"
+  }
+ ],
+ "missing_files": [],
+ "uncarded_directories": []
+}

@@ -1,0 +1,11 @@
+{
+ "what": "Group averages only: half the people set the averages, the other half are ranked. No code shared with the pipeline.",
+ "people": 3744,
+ "random_halvings": 200,
+ "question_used": "roast_level (one question)",
+ "crowd_favourite_score": 0.5584334013513512,
+ "one_question_score": 0.6457762450411723,
+ "lift": 0.08734284368982098,
+ "lift_lowest_halving": 0.06976264189886483,
+ "lift_highest_halving": 0.10958337640855997
+}
