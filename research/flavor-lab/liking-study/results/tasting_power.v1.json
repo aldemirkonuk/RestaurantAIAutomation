@@ -1,0 +1,43 @@
+{
+ "what": "Sub-samples of the four-coffee tasting, analysed as a new tasting of that size would be.",
+ "assumption": "the new list has the same per-person spread as the coffee list and four items",
+ "draws_per_size": 80,
+ "sizes": {
+  "60": {
+   "mean_lift": 0.08964016171503883,
+   "spread_of_lift": 0.07405553341456098,
+   "share_of_draws_showing_an_effect": 0.5125,
+   "smallest_lift_shown_4_times_in_5": 0.2073554935607707
+  },
+  "120": {
+   "mean_lift": 0.09324946539238502,
+   "spread_of_lift": 0.052187328140634,
+   "share_of_draws_showing_an_effect": 0.725,
+   "smallest_lift_shown_4_times_in_5": 0.1461245187937752
+  },
+  "180": {
+   "mean_lift": 0.09892096098495018,
+   "spread_of_lift": 0.041296768564088565,
+   "share_of_draws_showing_an_effect": 0.8875,
+   "smallest_lift_shown_4_times_in_5": 0.11563095197944798
+  },
+  "250": {
+   "mean_lift": 0.10002461619915917,
+   "spread_of_lift": 0.0360844787144671,
+   "share_of_draws_showing_an_effect": 0.9625,
+   "smallest_lift_shown_4_times_in_5": 0.10103654040050787
+  },
+  "350": {
+   "mean_lift": 0.10367194937429736,
+   "spread_of_lift": 0.02467845729560748,
+   "share_of_draws_showing_an_effect": 1.0,
+   "smallest_lift_shown_4_times_in_5": 0.06909968042770094
+  },
+  "500": {
+   "mean_lift": 0.11194628426461692,
+   "spread_of_lift": 0.0223025053575414,
+   "share_of_draws_showing_an_effect": 1.0,
+   "smallest_lift_shown_4_times_in_5": 0.062447015001115914
+  }
+ }
+}

@@ -62,8 +62,16 @@ test in §6, which learns item features from everyone but never sees the target 
 shuffled-data check (each person's scores scrambled across items, 100 times) gives a lift of −0.000 on
 average and +0.011 at most for two own tastings on the four coffees. The same check on the question-based coffee lifts, added
 after the review, gives −0.001 on average and +0.011 at most for stated preference, and +0.017 at most for
-all three kinds of question together. No other dataset's question-based lift has a shuffled check, and on
+all three kinds of question together. On
 the small food sets the shuffled lift for own tastings reaches +0.038.
+
+The check was then run for every question block in the other eleven datasets that have one. Shuffled scores
+produce lifts of up to +0.02 to +0.04 in the small sets one time in forty, so a small question-based lift
+there is not evidence. Only two results clear it: how often a person has each category (+0.013 against a
+shuffled +0.000, across the four categories) and habits plus demographics on the 16 products (+0.006
+against +0.004). The beer traits result (+0.016 against a shuffled +0.022) and guacamole demographics
+(+0.013 against +0.022) do not. The shuffled runs use one split each where the real runs average many, so
+this comparison errs on the strict side.
 
 **Many tests.** 290 distinct lifts were tested, each against a 95% range, so about 15 would look like an
 effect by chance. 116 have a range that excludes zero. 90 survive the lenient standard correction
@@ -302,7 +310,7 @@ Read these before quoting any number above.
 7. **Literature.** 43 of 192 entries were re-checked by the adversarial pass (29 confirmed, 7 corrected,
    1 refuted, 6 could not be verified). 17 entries cite a source that was not opened. The prior weights are
    the author's grading of that literature, not a meta-analysis.
-8. **One independent review was run; its eight code fixes are made, one of them only for coffee** (§11). [REVIEW.md](REVIEW.md) re-derived
+8. **One independent review was run; its eight code fixes are made.** [REVIEW.md](REVIEW.md) re-derived
    the coffee result, the scoring arithmetic, the variance budget and the credit split, and found no leak. Its
    wording corrections are applied above. It did not check: when in the survey the coffee preference
    questions were actually answered, questionnaire timing in the beer, 16-product, canned-cocktail and bread
@@ -320,7 +328,5 @@ Open forks for the founder are recorded in `.planning/decisions/OPEN-DECISIONS.m
   to stout, cocktails from sweet to bitter). No public dataset can answer it.
 - Decide whether the four evaluation-only datasets may be used for more than evaluation, or stay as they are.
 - Decide whether to apply for restricted corpora that carry what the open data lacks.
-- Run the shuffled-data check for the question-based lifts outside coffee. It is the one review fix made
-  for coffee only; the other seven are made (corrected p-values, the coffee habits split, the crowd-size
-  curve, unclipped variance estimates with ranges, the cuisine credit split, the missing-prediction guard,
-  the assumed shares labelled).
+- Run the blind tasting in `../next/TASTING-PROTOCOL.md` once the founder has answered OD-263. All eight of
+  the review's code fixes are made; the cuisine questions are the one block without a shuffled check.

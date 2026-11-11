@@ -33,5 +33,39 @@ def main(fast: bool = False) -> dict:
     return out
 
 
+def others(fast: bool = False) -> dict:
+    """The same check for every other dataset that has question blocks (owed after the review).
+
+    One pipeline run per shuffle scores all of a dataset's question blocks at once, with no
+    own tastings used (q = 0). Protocol settings match coverage.py and run_dev.py.
+    """
+    import numpy as np
+    from . import core as C, coverage as V
+    n_perm = 10 if fast else 100
+    jobs = [("wine", V.load_wine, 2), ("beer", V.load_beer, None), ("rtd", V.load_rtd, 2),
+            ("multicat:16 products", V.load_multicat, None), ("multicat:categories", lambda: V.load_multicat(level="category"), 2)]
+    jobs += [(f"multicat:{c}", (lambda c=c: V.load_multicat(category=c)), 2) for c in ("Chocolate", "Crisp", "Guacamole", "IceTea")]
+    jobs += [("carrot", lambda: C.load("carrot"), None), ("ham", lambda: C.load("ham"), None)]
+    out = {"what": "Lift over the crowd favourite from each question block when each person's scores are scrambled "
+                   "across the items. Questions are left as answered. No own tastings are used.",
+           "n_perm": n_perm, "datasets": {}}
+    for name, load, m in jobs:
+        ds = load()
+        rng = np.random.default_rng(7)
+        gains = {}
+        for i in range(n_perm):
+            acc = P.learning_curve(ds, reps=1, seed=1000 + i, Y=P.permuted(ds.Y, rng), q_grid=(0,), m=m)
+            b = acc.d[("pop", 0)]
+            for (model, q), a in acc.d.items():
+                if model.startswith("pop+"):
+                    gains.setdefault(model[4:], []).append(a[:, 0].sum() / a[:, 1].sum() - b[:, 0].sum() / b[:, 1].sum())
+        out["datasets"][name] = {"people": ds.n_persons, "blocks": {
+            k: {"null_mean": float(np.mean(g)), "null_q975": float(np.quantile(g, 0.975)), "null_max": float(np.max(g))}
+            for k, g in gains.items()}}
+        print(name, {k: round(v["null_max"], 3) for k, v in out["datasets"][name]["blocks"].items()}, flush=True)
+    (OUT.parent / "null_questions_other.v1.json").write_text(json.dumps(out, indent=1) + "\n")
+    return out
+
+
 if __name__ == "__main__":
-    main("--fast" in sys.argv)
+    others("--fast" in sys.argv) if "--others" in sys.argv else main("--fast" in sys.argv)

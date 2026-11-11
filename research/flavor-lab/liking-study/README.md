@@ -39,7 +39,7 @@ python3.11 -m likinglab.run_dev && python3.11 -m likinglab.broad && python3.11 -
 ```
 
 ```bash
-python3.11 -I likinglab/recount.py && python3.11 -m likinglab.null_questions && python3.11 -m likinglab.coffee_timing && python3.11 -m likinglab.report && python3.11 -m likinglab.register && python3.11 -m likinglab.check_findings
+python3.11 -I likinglab/recount.py && python3.11 -m likinglab.null_questions && python3.11 -m likinglab.null_questions --others && python3.11 -m likinglab.coffee_timing && python3.11 -m likinglab.tasting_power && python3.11 -m likinglab.report && python3.11 -m likinglab.register && python3.11 -m likinglab.check_findings
 ```
 
 ```bash
@@ -59,6 +59,7 @@ The five measurement modules are the slow part; each accepts `--fast` for a quic
 | `combos` | Every combination of indexes and the credit split between them | `results/combo_results.v1.json` |
 | `null_questions` | The shuffled-data check for the question-based coffee lifts (asked for by the review) | `results/null_questions.v1.json` |
 | `coffee_timing` | The coffee habit questions split by whether they sit before or after the tasting section | `results/coffee_timing.v1.json` |
+| `tasting_power` | How many tasters a four-item blind tasting needs, by simulation on the coffee data (for `../next/TASTING-PROTOCOL.md`) | `results/tasting_power.v1.json` |
 | `recount` | The four-coffee headline again, from group averages only, sharing no code with the modules above | `results/recount.v1.json` |
 
 ## Rules this study keeps

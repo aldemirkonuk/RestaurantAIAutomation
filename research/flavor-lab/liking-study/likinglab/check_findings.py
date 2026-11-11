@@ -36,6 +36,12 @@ def checks() -> list:
     M = json.loads((ROOT / "data" / "MANIFEST.json").read_text())
     X = json.loads((R / "recount.v1.json").read_text())
     NQ = json.loads((R / "null_questions.v1.json").read_text())["cases"]
+    NO = json.loads((R / "null_questions_other.v1.json").read_text())["datasets"]
+    PW = json.loads((R / "tasting_power.v1.json").read_text())["sizes"]
+    CV = json.loads((R / "coverage_results.v1.json").read_text())
+    _real = lambda ds, block: CV[ds]["P1"][f"pop+{block}@0"]["gain_vs_pop"]
+    cat_habit, m16 = _real("multicat:categories", "habit"), _real("multicat:16 products", "habit+demo")
+    beer_tr, guac = _real("beer", "traits"), _real("multicat:Guacamole", "demo")
     D = {d["key"]: d for d in S["per_dataset"]}
     path = {r["stage"]: r for r in S["coffee4_pathway_rank_two_unseen"]}
     cof, cc = D["coffee4"], C["coffee4"]["credit"]
@@ -120,6 +126,11 @@ def checks() -> list:
         ("says dark", f"Of {says['Dark']['n']} who said dark roast, " + _p(says["Dark"]["share_scoring_light_coffees_above_dark"], 1)),
         ("shuffled check, stated preference", "gives " + _s(NQ["pop+stated@0"]["null_mean"]) + " on average and " + _s(NQ["pop+stated@0"]["null_max"]) + " at most for stated preference"),
         ("shuffled check, all questions", "and " + _s(NQ["pop+stated+habits+demo@0"]["null_max"]) + " at most for\nall three kinds of question together"),
+        ("shuffled, datasets", "other eleven datasets" if len(NO) == 11 else "MISMATCH dataset count"),
+        ("shuffled, categories habit", "(" + _s(cat_habit) + " against a\nshuffled " + _s(NO["multicat:categories"]["blocks"]["habit"]["null_q975"])),
+        ("shuffled, 16 products", "(" + _s(m16) + "\nagainst " + _s(NO["multicat:16 products"]["blocks"]["habit+demo"]["null_q975"]) + ")"),
+        ("shuffled, beer traits", "(" + _s(beer_tr) + " against a shuffled " + _s(NO["beer"]["blocks"]["traits"]["null_q975"]) + ")"),
+        ("shuffled, guacamole", "(" + _s(guac) + " against " + _s(NO["multicat:Guacamole"]["blocks"]["demo"]["null_q975"]) + ")"),
         ("shuffled check", "a lift of " + _s(shuf["null_mean"]) + " on\naverage and " + _s(shuf["null_max"]) + " at most"),
         ("structure, coffee", "The four coffees score " + _s(cof["shared_taste_direction"]["excess_share"])),
         ("structure vs lift, 17 sets", "rank correlation " + _s(sg["all_tasted_sets_2_tastings"]["spearman_rho"], 2) + " over "
