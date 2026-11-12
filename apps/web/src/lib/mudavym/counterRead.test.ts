@@ -4,6 +4,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
+import { actLine, orderQuantity } from './counterRows';
 import {
   actsWaiting,
   counterHead,
@@ -125,5 +126,89 @@ describe('roomForAct — an act opens the record it names (DASH-W16e)', () => {
   });
   it('encodes the id', () => {
     expect(roomForAct('orders', { id: 'a&b=c d' } as never)?.path).toBe('/orders?order=a%26b%3Dc%20d');
+  });
+});
+
+describe('deliveries counted at the document door (browser walk 2026-11-12)', () => {
+  const doc = {
+    door: 'document' as const,
+    orderId: null,
+    orderNumber: null,
+    deliveryId: 'd-1',
+    vendorName: 'Ege Şarap Dağıtım',
+    countedQtyBottles: 6,
+    linesWithoutBottles: 2,
+    countedAt: '2026-09-21T02:00:00Z',
+    ageHours: 10,
+    severity: 'fresh' as const,
+  };
+
+  it('opens Receipts, where its strip is, and never a /receiving link with no order', () => {
+    expect(roomForAct('deliveries', doc)).toEqual({ name: 'Receipts & Credits', path: '/receipts' });
+    expect(roomForAct('deliveries', { ...doc, door: 'order', orderId: null })).toEqual({
+      name: 'Receiving',
+      path: '/receiving',
+    });
+  });
+
+  it('names who brought it and never adds the weighed lines into bottles', () => {
+    const line = actLine('deliveries', doc, null);
+    expect(line.what).toBe('A delivery nobody ordered from Ege Şarap Dağıtım · 6 bottles counted + 2 lines in another unit');
+    expect(line.detail).toBe('no vendor paper yet · 10 h');
+    expect(line.id).toBe('delivery-d-1');
+  });
+
+  it('an order-door row reads as before', () => {
+    const line = actLine(
+      'deliveries',
+      { orderId: 'o-9', orderNumber: 'ORD-9', countedQtyBottles: 36, countedAt: '2026-09-21T08:00:00Z', ageHours: 6, severity: 'fresh' },
+      null,
+    );
+    expect(line.what).toBe('Order ORD-9 · 36 bottles counted by case');
+    expect(line.id).toBe('o-9');
+  });
+});
+
+describe('the Seal row says its quantity in words (browser walk 2026-11-12)', () => {
+  const order = {
+    id: 'o-1',
+    orderNumber: 'PO-1',
+    vendor: 'Ege Şarap Dağıtım',
+    wine: 'Yakut',
+    quantity: 12,
+    unitType: 'bottle',
+    total: 456,
+    status: 'PENDING_APPROVAL',
+    requestedAt: '2026-11-12T08:00:00Z',
+  };
+
+  it('twelve bottles read "12 bottles", never "12 bottle"', () => {
+    const line = actLine('orders', order, null);
+    expect(line.detail.startsWith('12 bottles · ')).toBe(true);
+    expect(line.detail).not.toMatch(/\b12 bottle\b(?!s)/);
+  });
+
+  it('one of a unit is singular, and a stored code is never printed', () => {
+    expect(orderQuantity(1, 'bottle')).toBe('1 bottle');
+    expect(orderQuantity(1, 'case')).toBe('1 case');
+    expect(orderQuantity(3, 'split_case')).toBe('3 split cases');
+    expect(orderQuantity(2, 'each')).toBe('2 units');
+    expect(orderQuantity(20, 'liter')).toBe('20 litres');
+    expect(orderQuantity(6, 'CASE')).toBe('6 cases');
+  });
+
+  it('a unit outside the list is said as it came, and a missing one adds nothing', () => {
+    expect(orderQuantity(4, 'magnum_box')).toBe('4 magnum box');
+    expect(orderQuantity(4, null)).toBe('4');
+    expect(orderQuantity(null, 'bottle')).toBe('quantity not stated');
+  });
+
+  it('a count of one bottle at the order door is singular too', () => {
+    const line = actLine(
+      'deliveries',
+      { orderId: 'o-2', orderNumber: 'ORD-2', countedQtyBottles: 1, countedAt: '2026-09-21T08:00:00Z', ageHours: 6, severity: 'fresh' },
+      null,
+    );
+    expect(line.what).toBe('Order ORD-2 · 1 bottle counted by case');
   });
 });
