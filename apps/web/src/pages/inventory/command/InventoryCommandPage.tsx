@@ -73,11 +73,18 @@ import {
   runwayDays,
   marketDeltaPct,
   daysSinceCounted,
-  fmtMoney,
   COUNT_DUE_DAYS,
   type RowFlag,
 } from "./bits";
 import { RowExpansion } from "./RowExpansion";
+import { houseCurrencyNote, houseMoney, useHouseCurrency } from "./house-money";
+import {
+  COST_NOT_KNOWN,
+  stockValue,
+  stockValueText,
+  totalStockValue,
+  totalStockValueText,
+} from "./stock-value";
 import { HouseItemResearchUnread, NameThisWineHint } from "./NameThisWine";
 // Moved to components/mudavym (founder, 2026-09-22, round 6z, verbatim pick 8:
 // "Queue it; Mudavym + hold (Recommended)") — the card is now built on the
@@ -196,6 +203,15 @@ export function InventoryCommandPage() {
   const canEditPrice =
     ((activeRole ?? user?.role ?? null) as string | null) === "owner" ||
     ((activeRole ?? user?.role ?? null) as string | null) === "manager";
+
+  // Every money figure on this page is in the house's own currency, never a
+  // hard-coded `$` (browser walk 2026-11-12: a TRY house read "Value on hand
+  // $0" and "Your price $160.00"). Totals are whole; a unit price keeps the
+  // currency's own decimal places.
+  const houseCurrency = useHouseCurrency();
+  const moneyWhole = (n: number | null) => houseMoney(n, houseCurrency, "whole");
+  const moneyExact = (n: number | null) => houseMoney(n, houseCurrency, "exact");
+  const currencyNote = houseCurrencyNote(houseCurrency);
 
   // Per-wine advice toward the house's target margin (ADR 0193). A failed
   // read is shown as "advice unavailable" on each row, never as no advice.
@@ -469,15 +485,20 @@ export function InventoryCommandPage() {
     const items = activeFlag
       ? filteredInventory.filter((i) => rowFlags(i).includes(activeFlag))
       : [...filteredInventory];
-    const val = (i: InventoryItem) =>
-      (i.wac ?? i.price ?? 0) * ((i.liveStock ?? 0) + (i.shadowStock ?? 0));
+    // An unknown cost is not 0: those wines sort after every known value,
+    // in either direction (see the sort call below).
+    const val = (i: InventoryItem) => stockValue(i);
     // Comparator in the key's natural ascending order; sortDir flips it.
     const cmp = (a: InventoryItem, b: InventoryItem) => {
       switch (sort) {
         case "velocity":
           return (a.velocityPerDay ?? 0) - (b.velocityPerDay ?? 0);
-        case "value":
-          return val(a) - val(b);
+        case "value": {
+          const va = val(a);
+          const vb = val(b);
+          if (va == null || vb == null) return 0;
+          return va - vb;
+        }
         case "name":
           return a.name.localeCompare(b.name);
         default: {
@@ -487,7 +508,14 @@ export function InventoryCommandPage() {
         }
       }
     };
-    items.sort((a, b) => (sortDir === "asc" ? cmp(a, b) : -cmp(a, b)));
+    items.sort((a, b) => {
+      if (sort === "value") {
+        const ua = val(a) == null;
+        const ub = val(b) == null;
+        if (ua !== ub) return ua ? 1 : -1;
+      }
+      return sortDir === "asc" ? cmp(a, b) : -cmp(a, b);
+    });
     return items;
   }, [filteredInventory, activeFlag, sort, sortDir]);
 
@@ -585,18 +613,14 @@ export function InventoryCommandPage() {
           return r == null ? "" : Math.round(r);
         },
       },
-      { header: "WAC", value: (i) => i.wac ?? i.price ?? "" },
+      { header: "WAC", value: (i) => i.wac ?? COST_NOT_KNOWN },
       // The house's own prices (ADR 0193), beside -- never instead of -- Market.
       { header: "Your bottle price", value: (i) => i.menuPriceBottle ?? "" },
       { header: "Your glass price", value: (i) => i.menuPriceGlass ?? "" },
       { header: "Market", value: (i) => i.marketPrice ?? "" },
       {
         header: "Value",
-        value: (i) =>
-          (
-            (i.wac ?? i.price ?? 0) *
-            ((i.liveStock ?? 0) + (i.shadowStock ?? 0))
-          ).toFixed(2),
+        value: (i) => stockValueText(stockValue(i), (n) => n.toFixed(2)),
       },
     ],
     [],
@@ -645,14 +669,10 @@ export function InventoryCommandPage() {
           return r == null ? "" : Math.round(r);
         },
       },
-      { header: "WAC", value: (i) => i.wac ?? i.price ?? "" },
+      { header: "WAC", value: (i) => i.wac ?? COST_NOT_KNOWN },
       {
         header: "Value",
-        value: (i) =>
-          (
-            (i.wac ?? i.price ?? 0) *
-            ((i.liveStock ?? 0) + (i.shadowStock ?? 0))
-          ).toFixed(2),
+        value: (i) => stockValueText(stockValue(i), (n) => n.toFixed(2)),
       },
       { header: "Observation", value: (i) => countObservation(i) },
     ],
@@ -846,12 +866,8 @@ export function InventoryCommandPage() {
   }, [menu]);
 
   const kpis = useMemo(() => {
-    const valueOnHand = filteredInventory.reduce(
-      (s, i) =>
-        s +
-        (i.wac ?? i.price ?? 0) * ((i.liveStock ?? 0) + (i.shadowStock ?? 0)),
-      0,
-    );
+    // Wines whose cost is unknown are counted, never summed as $0.
+    const valueOnHand = totalStockValue(filteredInventory);
     const menuPotential = filteredInventory.reduce(
       (s, i) =>
         s + (i.menuPrice ?? 0) * ((i.liveStock ?? 0) + (i.shadowStock ?? 0)),
@@ -1053,12 +1069,16 @@ export function InventoryCommandPage() {
         />
         <Kpi
           label="Value on hand"
-          value={figuresUnknown ? UNKNOWN : fmtMoney(kpis.valueOnHand)}
+          value={
+            figuresUnknown
+              ? UNKNOWN
+              : totalStockValueText(kpis.valueOnHand, moneyWhole)
+          }
           sub={
             figuresUnknown
               ? UNKNOWN
               : kpis.menuPotential > 0
-                ? `${fmtMoney(kpis.menuPotential)} menu`
+                ? `${moneyWhole(kpis.menuPotential)} menu`
                 : "cost basis"
           }
           tone="green"
@@ -1079,6 +1099,11 @@ export function InventoryCommandPage() {
           tone="red"
         />
       </div>
+      {currencyNote && (
+        <p className="-mt-2 mb-3.5 text-xs text-gray-500" role="note" data-testid="inventory-currency-note">
+          {currencyNote}
+        </p>
+      )}
 
       {/* deliveries that booked nothing wait for their item (founder, 2026-09-22) */}
       <DeliveriesToName items={inventory} />
@@ -1375,9 +1400,7 @@ export function InventoryCommandPage() {
                   const isFocused = idx === focusedIndex;
                   const run = runwayDays(item);
                   const delta = marketDeltaPct(item);
-                  const value =
-                    (item.wac ?? item.price ?? 0) *
-                    ((item.liveStock ?? 0) + (item.shadowStock ?? 0));
+                  const value = stockValue(item);
                   const loc = locName(item);
                   const status = classifyStock(item.liveStock, item.threshold);
                   return (
@@ -1506,6 +1529,7 @@ export function InventoryCommandPage() {
                           glass={item.menuPriceGlass ?? null}
                           advice={adviceLoad}
                           canEdit={canEditPrice}
+                          money={moneyExact}
                           onChanged={() => {
                             void refetchInventory();
                             void refetchAdvice();
@@ -1526,7 +1550,7 @@ export function InventoryCommandPage() {
                             : `${delta > 0 ? "+" : ""}${delta.toFixed(0)}%`}
                         </div>
                         <div className="text-right font-mono text-xs font-semibold text-gray-700">
-                          {fmtMoney(value)}
+                          {stockValueText(value, moneyWhole)}
                         </div>
                         <div>
                           <StatusChip item={item} />
@@ -1546,7 +1570,7 @@ export function InventoryCommandPage() {
                         </div>
                       </div>
                       {isOpen && (
-                        <RowExpansion item={item} locations={locations} />
+                        <RowExpansion item={item} locations={locations} money={moneyExact} />
                       )}
                     </div>
                   );
