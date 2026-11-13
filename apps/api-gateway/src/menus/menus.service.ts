@@ -2145,7 +2145,16 @@ export class MenusService {
     }
   }
 
-  async getOnboardingProgress(userId: string) {
+  /**
+   * The checklist row for a user, or null when they have none. Only the
+   * account that opens a house gets a row (auth.service.ts); an invitee, or an
+   * account that predates the row, has none. That is a state, not a missing
+   * resource: `GET /onboarding/progress` answered it with a 404, so every
+   * page load of such a member logged a failed request (r17 walk). The read
+   * now answers 200 with no body; `getOnboardingProgress` keeps the 404 for
+   * the PATCH path, which cannot update a row that is not there.
+   */
+  async findOnboardingProgress(userId: string) {
     const { data, error } = await this.dbService.supabase
       .from("user_onboarding_progress")
       .select("*")
@@ -2153,10 +2162,7 @@ export class MenusService {
       .maybeSingle();
 
     if (error) throw error;
-    if (!data)
-      throw new NotFoundException(
-        "Onboarding progress not found for this user",
-      );
+    if (!data) return null;
 
     // Restaurant-scoped self-heal: user_onboarding_progress is keyed by
     // user_id, so an invitee who joins after the owner already uploaded a
@@ -2200,6 +2206,15 @@ export class MenusService {
       // working inventory and a low-stock signal. Vendor/team are optional.
       activated: menuUploaded && thresholdConfigured,
     };
+  }
+
+  async getOnboardingProgress(userId: string) {
+    const progress = await this.findOnboardingProgress(userId);
+    if (!progress)
+      throw new NotFoundException(
+        "Onboarding progress not found for this user",
+      );
+    return progress;
   }
 
   async setDefaultThreshold(

@@ -256,7 +256,8 @@ export class OnboardingController {
   @Get("progress")
   @ApiOperation({ summary: "Get the authenticated user's onboarding progress" })
   async getProgress(@CurrentUser() user: { userId: string }) {
-    return this.menusService.getOnboardingProgress(user.userId);
+    // No row (an invitee) answers 200 with no body, not a 404.
+    return this.menusService.findOnboardingProgress(user.userId);
   }
 
   @Patch("progress")

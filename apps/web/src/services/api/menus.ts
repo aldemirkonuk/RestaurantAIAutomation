@@ -221,8 +221,11 @@ export async function discardMenuItem(
 
 export async function getOnboardingProgress(): Promise<OnboardingProgress | null> {
   try {
-    const response = await apiClient.get<OnboardingProgress>('/onboarding/progress')
-    return response.data
+    const response = await apiClient.get<OnboardingProgress | ''>('/onboarding/progress')
+    // A member with no checklist row (an invitee) gets 200 with no body, which
+    // axios hands back as ''. The 404 branch below covers a gateway that
+    // predates that answer.
+    return response.data || null
   } catch (error: any) {
     if (error?.response?.status === 404) return null
     throw error
