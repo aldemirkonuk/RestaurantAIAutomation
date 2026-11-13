@@ -308,7 +308,7 @@ export function zoneUnsetSay(what: string): ReactNode {
 /* ───────────────────────────────────────────────────── 3. spend pacing ── */
 
 export interface PacingRegister {
-  basis?: { outflow?: string; uncosted?: string };
+  basis?: { outflow?: string };
   /** True when the house has no time zone: spend is withheld, commitments are not. */
   zoneUnset: boolean;
   spendLast30d: number | null;
@@ -317,7 +317,20 @@ export interface PacingRegister {
   projectedNext4Weeks: number[] | null;
   committedOpenOrders: number | null;
   openOrderCount: number | null;
+  /**
+   * Why a figure is withheld: an order in its window carries no recorded cost
+   * (the purchases goal's own sentence). Null where it was summed whole.
+   */
+  unread?: {
+    spendLast30d: string | null;
+    spendPrev30d: string | null;
+    projectedNext4Weeks: string | null;
+    committedOpenOrders: string | null;
+  };
 }
+
+const unreadOf = (v: unknown): string | null =>
+  typeof v === 'string' && v.trim() !== '' ? v : null;
 
 const pacing = analysis<PacingRegister>({
   title: 'Spend pacing',
@@ -341,13 +354,23 @@ const pacing = analysis<PacingRegister>({
         : null,
       committedOpenOrders: num(d.committedOpenOrders),
       openOrderCount: num(d.openOrderCount),
+      unread: {
+        spendLast30d: unreadOf(obj(d.unread).spendLast30d),
+        spendPrev30d: unreadOf(obj(d.unread).spendPrev30d),
+        projectedNext4Weeks: unreadOf(obj(d.unread).projectedNext4Weeks),
+        committedOpenOrders: unreadOf(obj(d.unread).committedOpenOrders),
+      },
     };
   },
   view: (c, ctx) => {
     const money = moneyIn(ctx.currency);
     const figures = [
       { label: 'Pace', value: pct(c.paceDeltaPct), note: 'Needs two comparable 30-day windows' },
-      { label: 'Committed, not yet delivered', value: money(c.committedOpenOrders) },
+      {
+        label: 'Committed, not yet delivered',
+        value: money(c.committedOpenOrders),
+        note: c.unread?.committedOpenOrders ?? undefined,
+      },
       { label: 'Open orders', value: figure(c.openOrderCount) },
     ];
     const projection = c.projectedNext4Weeks;
@@ -360,22 +383,36 @@ const pacing = analysis<PacingRegister>({
           </span>{' '}
           — a Holt projection, not a measurement.
         </>
+      ) : c.unread?.projectedNext4Weeks ? (
+        <>No projection: {c.unread?.projectedNext4Weeks}</>
       ) : (
         <>
           Too few weeks of purchasing to project — {EM} rather than a line drawn through two points.
         </>
       ),
     ];
-    const basis = [
-      c.basis?.outflow ? `Outflow: ${c.basis.outflow}.` : null,
-      c.basis?.uncosted ?? null,
-    ];
+    const basis = [c.basis?.outflow ? `Outflow: ${c.basis.outflow}.` : null];
     if (c.zoneUnset)
       return {
         say: zoneUnsetSay('no delivery can be filed on the house’s day yet; what is committed is still stated'),
         figures: figures.slice(1),
         notes: [],
         basis: [],
+      };
+    // A window withheld over an order with no recorded cost is not drawn: a
+    // bar beside a missing one would read as a pace, and the purchases goal
+    // refuses the same window. The sentence says which window and why.
+    const withheld = c.unread?.spendLast30d ?? c.unread?.spendPrev30d;
+    if (withheld)
+      return {
+        say: withheld,
+        figures: [
+          { label: 'Last 30 days', value: money(c.spendLast30d), note: c.unread?.spendLast30d ?? undefined },
+          { label: 'The 30 before', value: money(c.spendPrev30d), note: c.unread?.spendPrev30d ?? undefined },
+          ...figures,
+        ],
+        notes,
+        basis,
       };
     // Two invisible bars are not a chart. The orders are read whole (ADR
     // 0292), so two zeros are a quiet stretch, never a read that came back

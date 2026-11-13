@@ -12,10 +12,12 @@ import {
   readHouseZone,
   shiftHouseDay,
 } from "../common/house-day";
+import { readByIds } from "../common/read-by-ids";
 import * as E from "./engine";
 import { AnalyticsService, SalesGate } from "./analytics.service";
 import { InsightGeneratorService } from "./insights/insight-generator.service";
 import { GoalsService } from "./goals.service";
+import { UncostedOrdersError, orderCostOrNull } from "./order-cost";
 import {
   COST_BASIS_LABEL,
   costBasisSentence,
@@ -71,38 +73,43 @@ export class AdvancedAnalyticsService {
   // Shared lean loaders
   // =========================================================================
 
+  /**
+   * Read whole or refused, as `AnalyticsService.loadInventory` is (ADR 0292,
+   * reports lane r3): unranged, both reads stopped at 1,000 rows. A refusal
+   * propagates; both callers read consumption beside it, which already
+   * refuses, and the overview turns a throwing lens into a null one.
+   */
   private async loadInventoryWithCost(restaurantId: string) {
     const client = this.dbService.getClient();
-    const [invRes, rollupRes] = await Promise.allSettled([
+    const inventory = await readWholeWindow<any>("The house's inventory", () =>
       client
         .from("restaurant_inventory")
         // Same schema-drift fix as AnalyticsService.loadInventory: a single
-        // unknown column 42703s the whole PostgREST query, and allSettled
-        // swallows it into an empty inventory.
+        // unknown column 42703s the whole PostgREST query.
         .select(
           "id, wine_name, stock_live, menu_price_current, last_purchase_price, master_wine_id, master_wine_library(primary_type)",
+          { count: "exact" },
         )
         .eq("restaurant_id", restaurantId)
         .eq("is_active", true),
-      client
-        .from("inventory_lot_rollup")
-        .select(
-          // wac_qty / live_qty added 2026-09-02 (ADR 0079) so resolveUnitCost
-          // can tell a WAC that covers every on-hand bottle from one that
-          // covers a single invoiced bottle in twenty-one.
-          "inventory_id, live_qty, wac, has_invoice_cost, wac_qty",
-        )
-        .eq("restaurant_id", restaurantId),
-    ]);
-    if (invRes.status === "fulfilled" && invRes.value.error)
-      this.logQueryFailure("restaurant_inventory", invRes.value.error);
-    if (rollupRes.status === "fulfilled" && rollupRes.value.error)
-      this.logQueryFailure("inventory_lot_rollup", rollupRes.value.error);
-    const inventory =
-      invRes.status === "fulfilled" ? invRes.value.data || [] : [];
+    );
+    const lots = await readByIds<any>(
+      "The house's lot totals",
+      inventory.map((i: any) => i.id),
+      (batch) =>
+        client
+          .from("inventory_lot_rollup")
+          .select(
+            // wac_qty / live_qty added 2026-09-02 (ADR 0079) so resolveUnitCost
+            // can tell a WAC that covers every on-hand bottle from one that
+            // covers a single invoiced bottle in twenty-one.
+            "inventory_id, live_qty, wac, has_invoice_cost, wac_qty",
+          )
+          .eq("restaurant_id", restaurantId)
+          .in("inventory_id", batch),
+    );
     const rollup = new Map<string, any>();
-    if (rollupRes.status === "fulfilled")
-      for (const r of rollupRes.value.data || []) rollup.set(r.inventory_id, r);
+    for (const r of lots) rollup.set(r.inventory_id, r);
     // Same fix as AnalyticsService.loadInventory: the third branch here was
     // `unitPrice * 0.6`, an undocumented magic number that was the live path
     // for ~70 of 72 production rows while `basis.margin` below called the
@@ -231,8 +238,22 @@ export class AdvancedAnalyticsService {
    */
   private async loadOrders(restaurantId: string, sinceDays = 365) {
     const since = new Date(Date.now() - sinceDays * 86400000).toISOString();
+    // Same schema-drift class as loadInventory above. `procurement_orders` has
+    // NO provider_name and NO wine_name column (see
+    // supabase/migrations/20260805000000_baseline_from_production.sql:4514-4568)
+    // — it carries provider_id → providers(id) and inventory_id →
+    // restaurant_inventory(id). Naming either one 42703s the WHOLE PostgREST
+    // query, and the discarded `error` below turned that into an empty order
+    // list, so getVendorScorecard and getCashflow returned zeroes for every
+    // restaurant, forever. The vendor label comes from the FK embed instead;
+    // wine_name was selected but never read, so it is simply gone.
+    //
+    // Read whole or refused (ADR 0292, reports lane r3): unranged, a window
+    // past 1,000 orders scored vendors and drew cash flow on its first
+    // thousand. A refusal propagates: the vendor scorecard and cash flow say
+    // they could not be read, and the overview's allSettled draws a null lens.
     const client = this.dbService.getClient();
-    return readWholeWindow<any>("The purchase orders in this window", () =>
+    return readWholeWindow<any>("The orders in this window", () =>
       client
         .from("procurement_orders")
         .select(
@@ -280,9 +301,10 @@ export class AdvancedAnalyticsService {
   }
 
   /**
-   * A failed loader still degrades to `[]` — an analytics page that 500s
-   * because one lens is unavailable is worse than one that renders the rest.
-   * But it must never do so SILENTLY: a query that fails and returns no rows
+   * A loader whose rows only label something (the wine types) still degrades
+   * to none; the inventory, order and consumption loaders refuse instead, and
+   * the overview renders the other lenses around the one that refused. A
+   * degraded read must never be SILENT: a query that fails and returns no rows
    * is indistinguishable from one that succeeds with no rows, which is exactly
    * how the provider_name drift above survived unnoticed in production.
    */
@@ -569,23 +591,35 @@ export class AdvancedAnalyticsService {
         }
       }
       const scored = counts.onTime + counts.late;
+      // An order with no recorded cost is unknown, never $0 (order-cost.ts).
+      // It gives no unit price (a $0 price dragged the mean and the trend
+      // down), and the vendor's spend is not summed short over it.
       const unitPrices = delivered
         .map((o) => {
           const bottles = o.bottles_total || o.quantity || 0;
-          const cost = o.total_cost || o.final_price || 0;
-          return bottles > 0 ? cost / bottles : null;
+          const cost = orderCostOrNull(o);
+          return bottles > 0 && cost != null ? cost / bottles : null;
         })
         .filter((p): p is number => p !== null && Number.isFinite(p));
-      const spend = delivered.reduce(
-        (s, o) => s + (o.total_cost || o.final_price || 0),
-        0,
-      );
+      const uncostedDelivered = delivered.filter(
+        (o) => orderCostOrNull(o) == null,
+      ).length;
+      const spend =
+        uncostedDelivered > 0
+          ? null
+          : delivered.reduce((s, o) => s + (orderCostOrNull(o) as number), 0);
       return {
         vendorId,
         vendorName: os[0]?.providers?.name || vendorId,
         orders: os.length,
         delivered: delivered.length,
         spend,
+        /** Delivered orders with no recorded cost; `spend` is null while any. */
+        uncostedDelivered,
+        spendUnread:
+          uncostedDelivered > 0
+            ? new UncostedOrdersError(uncostedDelivered, delivered.length).message
+            : null,
         leadTimeDays: {
           mean: E.mean(leadTimes),
           median: E.median(leadTimes),
@@ -603,8 +637,11 @@ export class AdvancedAnalyticsService {
       };
     });
 
-    vendors.sort((a, b) => b.spend - a.spend);
-    const spendShare = vendors.map((v) => v.spend);
+    // A vendor whose spend is unknown sorts last, and no share is drawn from
+    // a set that holds one: its share would be read as 0.
+    vendors.sort((a, b) => (b.spend ?? -1) - (a.spend ?? -1));
+    const spendKnown = vendors.every((v) => v.spend != null);
+    const spendShare = vendors.map((v) => v.spend as number);
     return {
       vendors,
       onTimeDeadline: {
@@ -613,10 +650,17 @@ export class AdvancedAnalyticsService {
         houseRecord: house.read,
         arrivalAnswers: overdue.ok ? "read" : "could_not_read",
       },
-      concentration: {
-        hhi: E.herfindahlIndex(spendShare),
-        effectiveVendors: E.effectiveCount(spendShare),
-      },
+      concentration: spendKnown
+        ? {
+            hhi: E.herfindahlIndex(spendShare),
+            effectiveVendors: E.effectiveCount(spendShare),
+          }
+        : {
+            hhi: null,
+            effectiveVendors: null,
+            unread:
+              "How concentrated buying is cannot be read while a vendor's spend rests on an order with no recorded cost.",
+          },
       note: "Lead-time stdev feeds the King safety-stock formula (leadTimeStdev param on /inventory-science).",
       generatedAt: new Date().toISOString(),
     };
@@ -731,24 +775,26 @@ export class AdvancedAnalyticsService {
     const open = orders.filter((o: any) =>
       hasStatus(o.status, ORDER_OUTSTANDING_STATUSES),
     );
-    const committed = open.reduce(
-      (s: number, o: any) => s + (o.total_cost || o.final_price || 0),
-      0,
-    );
+    // An open order with no price yet is not a $0 commitment either.
+    const uncostedOpen = open.filter((o: any) => orderCostOrNull(o) == null).length;
+    const committed =
+      uncostedOpen > 0
+        ? null
+        : open.reduce((s: number, o: any) => s + (orderCostOrNull(o) as number), 0);
+
+    // The sentence the house reads for each withheld figure: the purchases
+    // goal's own (UncostedOrdersError), so the card and the goal agree.
+    const unread = (n: number, of: number) =>
+      n > 0 ? new UncostedOrdersError(n, of).message : null;
 
     // Money question: PARTIALLY_RECEIVED carries PO-value columns, not
     // received-value ones, so it is excluded here. See order-status.ts.
     const delivered = orders.filter((o: any) =>
       hasStatus(o.status, ORDER_SPEND_STATUSES),
     );
-    const uncosted = delivered.filter(
-      (o: any) => o.total_cost == null && o.final_price == null,
-    ).length;
-    const uncostedNote =
-      uncosted > 0
-        ? uncosted === 1
-          ? "1 delivered order carries no cost and adds nothing to spend."
-          : `${uncosted} delivered orders carry no cost and add nothing to spend.`
+    const committedUnread =
+      uncostedOpen > 0
+        ? `${uncostedOpen} of the ${open.length} open order${open.length === 1 ? "" : "s"} ${uncostedOpen === 1 ? "carries" : "carry"} no price yet, so what is committed is not summed short. Record the price to read it.`
         : null;
 
     // Spend is filed on the HOUSE's day it was delivered (ADR 0296, audit G7).
@@ -758,45 +804,80 @@ export class AdvancedAnalyticsService {
       return {
         zoneUnset: true,
         timezone: null,
-        basis: { outflow: HOUSE_ZONE_UNSET, uncosted: uncostedNote },
+        basis: { outflow: HOUSE_ZONE_UNSET },
         spendLast30d: null,
         spendPrev30d: null,
         paceDeltaPct: null,
         projectedNext4Weeks: null,
         committedOpenOrders: committed,
         openOrderCount: open.length,
+        unread: {
+          spendLast30d: null,
+          spendPrev30d: null,
+          projectedNext4Weeks: null,
+          committedOpenOrders: committedUnread,
+        },
         generatedAt: new Date().toISOString(),
       };
 
+    // An order with no recorded cost is unknown, never $0 (order-cost.ts,
+    // the rule the purchases goal scores by). Summed as 0 it drew a pace and
+    // a projection beside a goal that refused the same window. Each figure
+    // whose window holds an uncosted order is withheld, with the count; a
+    // window with none is still summed. Every series is filed on house days.
+    const dated = delivered.map((o: any) => ({
+      at: (o.delivered_at || o.created_at || null) as string | null,
+      cost: orderCostOrNull(o),
+    }));
     const { values: daily } = this.houseDaily(
-      delivered.map((o: any) => ({
-        at: o.delivered_at || o.created_at || null,
-        value: Number(o.total_cost || o.final_price || 0),
-      })),
+      dated
+        .filter((r) => r.cost != null)
+        .map((r) => ({ at: r.at, value: r.cost as number })),
       180,
       zone,
     );
-
-    const last30 = daily.slice(-30).reduce((a, b) => a + b, 0);
-    const prev30 = daily.slice(-60, -30).reduce((a, b) => a + b, 0);
-    const pace = E.periodOverPeriod(daily, 30);
-
+    const { values: uncostedDaily } = this.houseDaily(
+      dated.filter((r) => r.cost == null).map((r) => ({ at: r.at, value: 1 })),
+      180,
+      zone,
+    );
+    const { values: deliveredDaily } = this.houseDaily(
+      dated.map((r) => ({ at: r.at, value: 1 })),
+      180,
+      zone,
+    );
+    const countIn = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
     // Weekly series → Holt projection 4 weeks out, on COMPLETE weeks only,
-    // newest-aligned to yesterday (audit G8). 180 days split from the oldest
-    // end left a 5-day newest week, the very point the projection leans on
-    // most, so it ran low. The oldest remainder (180 mod 7 days) is dropped.
-    const whole = daily.slice(daily.length % 7);
+    // newest-aligned to yesterday (audit G8). The oldest remainder (180 mod 7
+    // days) is dropped, so an uncosted order there does not withhold it.
+    const cut = daily.length % 7;
+    const uncosted = {
+      last30d: countIn(uncostedDaily.slice(-30)),
+      prev30d: countIn(uncostedDaily.slice(-60, -30)),
+      window180d: countIn(uncostedDaily.slice(cut)),
+    };
+
+    const last30 = uncosted.last30d > 0 ? null : countIn(daily.slice(-30));
+    const prev30 = uncosted.prev30d > 0 ? null : countIn(daily.slice(-60, -30));
+    const pace =
+      last30 == null || prev30 == null ? null : E.periodOverPeriod(daily, 30);
+
+    const whole = daily.slice(cut);
     const weekly: number[] = [];
     for (let i = 0; i < whole.length; i += 7)
       weekly.push(whole.slice(i, i + 7).reduce((a, b) => a + b, 0));
-    const holt = weekly.length >= 4 ? E.holtLinear(weekly, 0.4, 0.2, 4) : null;
+    const holt =
+      uncosted.window180d === 0 && weekly.length >= 4
+        ? E.holtLinear(weekly, 0.4, 0.2, 4)
+        : null;
 
     return {
       zoneUnset: false,
       timezone: zone,
       basis: {
-        outflow: `delivered procurement_orders, filed on the house's day in ${zone} each was delivered (revenue inflow needs POS feed); the projection runs on ${weekly.length} complete weeks ending yesterday`,
-        uncosted: uncostedNote,
+        // Printed as "Outflow: …" on /reports and in the export: no table
+        // name (r11, 2026-11-12).
+        outflow: `delivered orders, each filed on the house's day it was delivered (money coming in needs the till connected); the projection runs on ${weekly.length} complete weeks ending yesterday`,
       },
       spendLast30d: last30,
       spendPrev30d: prev30,
@@ -804,6 +885,18 @@ export class AdvancedAnalyticsService {
       projectedNext4Weeks: holt?.forecast.map((v) => Math.max(0, v)) ?? null,
       committedOpenOrders: committed,
       openOrderCount: open.length,
+      /**
+       * Orders with no recorded cost, by the window they fall in. A figure
+       * whose window holds one is null, and `unread` says why in the house's
+       * words (null where the figure was summed whole).
+       */
+      uncostedOrders: { ...uncosted, open: uncostedOpen },
+      unread: {
+        spendLast30d: unread(uncosted.last30d, countIn(deliveredDaily.slice(-30))),
+        spendPrev30d: unread(uncosted.prev30d, countIn(deliveredDaily.slice(-60, -30))),
+        projectedNext4Weeks: unread(uncosted.window180d, countIn(deliveredDaily.slice(cut))),
+        committedOpenOrders: committedUnread,
+      },
       generatedAt: new Date().toISOString(),
     };
   }

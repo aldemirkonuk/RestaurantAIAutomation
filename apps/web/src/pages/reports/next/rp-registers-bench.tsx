@@ -51,6 +51,8 @@ export interface BenchGoalRow {
   current: number | null;
   target: number | null;
   direction: string;
+  /** Why the latest reading was refused (the gateway then sends no current). */
+  unread: string | null;
 }
 
 export interface BenchRegister {
@@ -65,6 +67,11 @@ export interface BenchRegister {
   tie: boolean;
   weekdays: Array<{ day: string; mean: number | null; n: number | null }>;
   goals: BenchGoalRow[];
+  /**
+   * Why a buying window is withheld: an order in it carries no recorded cost
+   * (the cashflow lens's `unread`, the purchases goal's own sentence).
+   */
+  spendUnread: string | null;
   /** True when that register's own read failed: a read that did not happen, never "nothing". */
   cashflowMissing: boolean;
   seasonalityMissing: boolean;
@@ -103,6 +110,13 @@ export const bench = analysis<BenchRegister>({
       spendPrev30d: num(cf.spendPrev30d),
       paceDeltaPct: num(cf.paceDeltaPct),
       committed: num(cf.committedOpenOrders),
+      spendUnread: (() => {
+        const u = obj(cf.unread);
+        const first = [u.spendLast30d, u.spendPrev30d].find(
+          (v) => typeof v === 'string' && v.trim() !== '',
+        );
+        return first == null ? null : String(first);
+      })(),
       openOrderCount: num(cf.openOrderCount),
       trendPerDayPct: num(se.trendPerDayPct),
       bestDay: se.bestDay == null ? null : str(se.bestDay),
@@ -120,6 +134,7 @@ export const bench = analysis<BenchRegister>({
         current: num(g.current_value),
         target: num(g.target_value),
         direction: str(g.direction) || 'at_least',
+        unread: str(g.current_unread) || null,
       })),
       // A source whose read failed arrives as `null` (useReportsNextData):
       // a read that did not happen, never "this house bought nothing".
@@ -141,7 +156,11 @@ export const bench = analysis<BenchRegister>({
       {
         label: 'Bought, last 30 days',
         value: money(b.spendLast30d),
-        note: b.cashflowMissing ? 'the cashflow register could not be read' : undefined,
+        note: b.cashflowMissing
+          ? 'the cashflow register could not be read'
+          : b.spendLast30d === null && b.spendUnread
+            ? 'an order in this window has no recorded cost'
+            : undefined,
       },
       { label: 'Bought, the 30 before', value: money(b.spendPrev30d) },
       {
@@ -194,7 +213,9 @@ export const bench = analysis<BenchRegister>({
           ? zoneNote
           : b.spendLast30d === 0 && b.spendPrev30d === 0
             ? zeroNote
-            : 'One of the two 30-day windows has no figure, so the pair is not drawn — one bar alone is not a comparison.';
+            : b.spendUnread
+              ? b.spendUnread
+              : 'One of the two 30-day windows has no figure, so the pair is not drawn — one bar alone is not a comparison.';
 
     const rows: Array<{ key: string; cells: string[] }> = [];
     rows.push({
@@ -271,6 +292,7 @@ export const bench = analysis<BenchRegister>({
         b.spendLast30d === 0 && b.spendPrev30d === 0 ? zeroNote : null,
         b.zoneUnset ? zoneNote : null,
         b.cashflowMissing ? cashflowNote : null,
+        b.spendUnread,
         b.seasonalityMissing
           ? 'The seasonality register could not be read, so the week’s extremes are em dashes.'
           : null,
@@ -279,6 +301,11 @@ export const bench = analysis<BenchRegister>({
           : b.goals.length === 0
           ? 'No goal is running, so there is nothing to measure against a baseline. Set one on the goals desk and it appears here.'
           : null,
+        // A refused reading leaves no "now": the older number is not shown as
+        // where the goal stands, and the reason is the gateway's own.
+        ...b.goals
+          .filter((g) => g.unread !== null)
+          .map((g) => `${g.name}: its latest reading was refused, so it has no figure for now (${g.unread?.replace(/\.$/, '')}).`),
       ].filter((n): n is string => n !== null),
       basis: b.basis,
     };
