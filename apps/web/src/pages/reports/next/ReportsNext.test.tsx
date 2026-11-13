@@ -1922,7 +1922,7 @@ describe('ReportsNext — a signed change is a fraction, printed in percent (A-0
     const view = CATALOGUE.bench.view(
       decode('bench', {
         ...BENCH,
-        activeGoals: [
+        goals: [
           {
             name: 'Days of stock under 30',
             metric_key: 'days_of_inventory',

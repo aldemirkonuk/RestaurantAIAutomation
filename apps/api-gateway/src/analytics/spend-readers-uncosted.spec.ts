@@ -36,6 +36,15 @@ function client(tables: Record<string, Row[]>, failing = new Set<string>()) {
           filters.push((r) => r[c] != null && r[c] >= v),
           q
         ),
+        or: (expr: string) => (
+          filters.push((r) =>
+            expr.split(",").some((part) => {
+              const [c, op, ...rest] = part.split(".");
+              return op === "gte" && r[c] != null && String(r[c]) >= rest.join(".");
+            }),
+          ),
+          q
+        ),
         in: (c: string, vs: unknown[]) => (
           filters.push((r) => vs.includes(r[c])),
           q

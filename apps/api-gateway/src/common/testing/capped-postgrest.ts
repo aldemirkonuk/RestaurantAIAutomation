@@ -25,6 +25,15 @@ export function cappedPostgrest(
         eq: (c: string, v: unknown) => keep((r) => r[c] === v),
         in: (c: string, vs: unknown[]) => keep((r) => vs.includes(r[c])),
         gte: (c: string, v: string) => keep((r) => r[c] != null && r[c] >= v),
+        // `a.gte.X,b.gte.Y`: either holds (PostgREST's `or`, gte only).
+        or: (expr: string) =>
+          keep((r) =>
+            expr.split(",").some((part) => {
+              const [c, op, ...rest] = part.split(".");
+              const v = rest.join(".");
+              return op === "gte" && r[c] != null && String(r[c]) >= v;
+            }),
+          ),
         lte: (c: string, v: string) => keep((r) => r[c] != null && r[c] <= v),
         gt: (c: string, v: string) => keep((r) => r[c] != null && String(r[c]) > v),
         order: (c: string) => ((orderBy = c), q),

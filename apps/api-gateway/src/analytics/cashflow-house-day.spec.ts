@@ -126,7 +126,9 @@ describe("cashflow reads every purchase order (audit G6)", () => {
         restaurants: UTC_HOUSE,
       }),
     ).getCashflow(RID);
-    expect(out.basis.uncosted).toBe("1 delivered order carries no cost and adds nothing to spend.");
+    // Unknown, never $0 (order-cost.ts): the window is withheld and says why.
+    expect(out.spendLast30d).toBeNull();
+    expect(out.unread.spendLast30d).toMatch(/no recorded cost|no cost/);
   });
 });
 
