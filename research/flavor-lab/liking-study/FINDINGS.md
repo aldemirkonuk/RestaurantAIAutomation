@@ -330,3 +330,94 @@ Open forks for the founder are recorded in `.planning/decisions/OPEN-DECISIONS.m
 - Decide whether to apply for restricted corpora that carry what the open data lacks.
 - Run the blind tasting in `../next/TASTING-PROTOCOL.md` once the founder has answered OD-263. All eight of
   the review's code fixes are made; the cuisine questions are the one block without a shuffled check.
+
+## 12. Where the edge is
+
+Added 2026-11-11, after the review. Two further tests, both in `likinglab/edge.py`
+(`results/edge.v1.json`). Neither has had an independent review.
+
+**The crowd favourite fails a specific half of the guests, and one question finds them.** On the four
+coffees, split guests by their answer to "what roast do you prefer" and score the crowd favourite inside
+each group:
+
+| Guest's answer | Guests | Crowd favourite | With the question |
+|---|---|---|---|
+| Dark | 385 | 0.312 | 0.690 |
+| Medium | 1481 | 0.434 | 0.619 |
+| Light | 1686 | 0.717 | 0.730 |
+
+For the Dark and Medium groups the crowd favourite is worse than a coin flip: it ranks the coffees close to
+backwards. Those two groups are 53% of the guests who answered. The whole gain from asking sits with them;
+for the Light group the question adds almost nothing. With scores shuffled, no group moves away from the
+others (the highest any group reached in 20 shuffles was 0.551).
+
+What this means for a product: the average lift (+0.12) hides the shape. Recommending the crowd favourite
+is right for about half the room and actively wrong for the other half, and the answer to one question says
+which half a guest is in. The gain is not "a little better for everyone"; it is "stop sending the minority
+the wrong drink".
+
+Limits: one dataset, an enthusiast audience, four coffees chosen to split people. The grouping answer is one
+of the answers the prediction uses, which is the point (the guests scored are ones the method never saw),
+but it has not been repeated on a second list. That is what the tasting in `../next/TASTING-PROTOCOL.md`
+would show.
+
+**Choosing a short list to cover different tastes is not a general edge.** Compare two ways to pick 2 or 3
+items for a list: the most popular ones, or the set that gives the most guests something they rate highly.
+Scored on guests held out, by the share whose own favourite is on the list:
+
+- It helps on six chocolates (2 items: +0.098), guacamole (+0.086) and the 16 mixed products
+  (2 items: +0.020; 3 items: +0.058). A smaller gain on chocolates with 3 items also holds.
+- It hurts on ham with 3 items (−0.101), and very slightly on wine with 3 items.
+- Those seven are the only results of 26 that survive correction for the number of tests
+  (Benjamini-Hochberg; four survive Holm, all gains). On coffee, beer, carrots and canned cocktails the
+  two lists are the same or the difference is not distinguishable from chance.
+
+Nothing here supports building list selection by coverage. It may be worth a second look on a list where
+guests are known to split.
+
+## 13. Reasons, not only scores
+
+Added 2026-11-11 (ADR 0365). The founder's direction: a prediction should say *why*, in measured terms
+("this item has this much of X, and this guest responds to X"). `likinglab/mechanism.py` tests that form on
+the four public datasets that carry measured properties for every item. An adversarial review
+(`evidence/A3-adversary-mechanism.md`) broke most of the first version's positive results; what follows is
+what was left after its fixes. The design this feeds is `../next/MECHANISM-RESEARCH-DESIGN.md`.
+
+**Is a guest's response to a named property a stable trait of that guest?** The test: measure each guest's
+slope on the property from one half of the items and again from the other half, after taking out how
+strongly the guest follows the crowd's ordering. A trait repeats. It has to beat shuffled scores and beat
+400 meaningless random properties, with the bar divided by the 11 named axes tested.
+
+- **One passes: acidity in apples** (half-to-half 0.456). Sweetness in apples (0.301) is the same trait
+  seen from the other side: guests who like acid apples dislike sweet ones.
+- Coffee strength (0.187), cocktail sweetness (0.169) and the rest do not clear the bar.
+- Six chocolates cannot be tested at all: a half holds three items, which leaves one direction.
+
+Two artefacts produced false traits before they were removed. Guests who use a narrow part of the scale
+looked as if they had a personal slope on everything the crowd likes (a made-up set with one shared taste
+gave 0.64). And in the 27 coffees every guest got each brew in the same week, so a guest's good or bad week
+read as a response to strength (0.313 before, 0.187 after).
+
+**Do named properties predict as well as anonymous components?** Yes, on every set. Lift over the crowd
+favourite from a guest's own tastings, named properties: apples +0.029, chocolates +0.033, coffee +0.016,
+cocktails −0.002. Against shuffled scores run with the same number of repeats, the apple, chocolate and
+coffee lifts are real for these items: the highest of 40 shuffles was +0.010, +0.007 and +0.004. (An
+earlier version of this check used one repeat per shuffle and made the floor look as high as the result.)
+They are not shown to hold for other items. Leaving each item out in turn and adding that spread to the
+guests' gives ranges that all include zero: apples −0.029 to +0.088, chocolates −0.040 to +0.087, coffee
+−0.015 to +0.047. Being readable costs nothing; on a different list it has not yet been shown to add
+anything either.
+
+**Can an item nobody has rated be scored from what is in it?** For juice cocktails, from the recipe alone:
+0.706, against 0.712 once the crowd has tasted it. Apples from a trained panel's profile: 0.586 against
+0.626. Coffee from brew measurements: 0.510 against 0.531. The cocktail result rests on 16 cocktails from
+one study.
+
+**What this does and does not support.** The form is workable: a score built from named, measured parts
+predicts as well as one built from parts with no meaning. The strong half of the chain is the item's side
+(what is in it predicts how the crowd will score it). The guest's side is where evidence is thin: with 12
+to 27 items per guest, most personal responses cannot be told from chance, and properties that move
+together on a product set cannot be told from each other. The worked examples in the result file show the
+form only; a guest's parts changed sign when one item was left out. A designed tasting, where properties
+vary independently, is what would settle it.
+

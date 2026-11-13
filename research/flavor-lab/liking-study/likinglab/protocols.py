@@ -76,14 +76,15 @@ class Acc:
 
 # ------------------------------------------------------------------------------- P1
 def learning_curve(ds: C.Dataset, feature_sets=(), k: int = 2, reps: int = 20, folds: int = 5,
-                   seed: int = 0, Y: np.ndarray | None = None, q_grid=Q_GRID, m: int | None = None) -> Acc:
+                   seed: int = 0, Y: np.ndarray | None = None, q_grid=Q_GRID, m: int | None = None,
+                   designs: dict | None = None) -> Acc:
     Y = ds.Y if Y is None else Y
     nP, nI = Y.shape
     m = n_targets(nI) if m is None else m
     Q = [q for q in q_grid if q <= nI - m]
     rng = np.random.default_rng(seed)
     acc = Acc(nP)
-    designs = {fs: C.design(C.feature_pcs(ds.X[fs], k)) for fs in feature_sets}
+    designs = {**{fs: C.design(C.feature_pcs(ds.X[fs], k)) for fs in feature_sets}, **(designs or {})}   # name -> items x (1+k)
     for _ in range(reps):
         order = rng.permutation(nP)
         for te in np.array_split(order, folds):
@@ -128,12 +129,12 @@ def learning_curve(ds: C.Dataset, feature_sets=(), k: int = 2, reps: int = 20, f
 
 # ------------------------------------------------------------------------------- P2
 def cold_items(ds: C.Dataset, fs: str, k: int = 2, reps: int = 200, seed: int = 0,
-               Y: np.ndarray | None = None) -> Acc:
+               Y: np.ndarray | None = None, F: np.ndarray | None = None) -> Acc:
     Y = ds.Y if Y is None else Y
     nP, nI = Y.shape
     mN = 3 if nI >= 12 else 2
     Yi = C.impute(Y)
-    F = C.feature_pcs(ds.X[fs], k)
+    F = C.feature_pcs(ds.X[fs], k) if F is None else F      # F given: named properties instead of components
     Xt = C.design(F)
     rng = np.random.default_rng(seed)
     acc = Acc(nP)

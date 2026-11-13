@@ -38,6 +38,16 @@ def checks() -> list:
     NQ = json.loads((R / "null_questions.v1.json").read_text())["cases"]
     NO = json.loads((R / "null_questions_other.v1.json").read_text())["datasets"]
     PW = json.loads((R / "tasting_power.v1.json").read_text())["sizes"]
+    ED = json.loads((R / "edge.v1.json").read_text())
+    MC = json.loads((R / "mechanism.v1.json").read_text())
+    MD = MC["datasets"]
+    TR = lambda ds, key: next(v["half_to_half_r"] for k, v in MD[ds]["trait_named"]["properties"].items() if k.startswith(key))
+    KN = lambda ds: MD[ds]["known_items"]["by_model_at_own_tastings"][f"content:named@{MD[ds]['known_items']['most_own_tastings']}"]["gain_vs_pop"]
+    SH = lambda ds: MD[ds]["known_items"]["shuffled_lift_named_at_most"]["max"]
+    JR = lambda ds: MD[ds]["known_items"]["lift_named_guests_and_items"]["range"]
+    NW = lambda ds, m: MD[ds]["new_item"]["named"][f"{m}@0"]["concordance"]
+    W = ED["who_gains_coffee4"]["roast_level"]
+    LC = lambda ds, k: next(r["gain_in_share_with_favourite"] for r in ED["list_choice"][ds]["by_k"] if r["k"] == k)
     CV = json.loads((R / "coverage_results.v1.json").read_text())
     _real = lambda ds, block: CV[ds]["P1"][f"pop+{block}@0"]["gain_vs_pop"]
     cat_habit, m16 = _real("multicat:categories", "habit"), _real("multicat:16 products", "habit+demo")
@@ -158,6 +168,27 @@ def checks() -> list:
         ("ham repeat", "Same ham twice: " + _f(ham["retest_concordance"])),
         ("ham label", "label explains " + _p(ham["ss_shares"]["label"], 1) + " of scores, person-by-label " + _p(ham["ss_shares"]["person_x_label"], 1)),
         ("first sip", "First sip ranks the whole can at " + _f(S["first_sip_vs_whole_can"]["concordance"])),
+        *[(f"edge roast {k}", f"| {k} | {W[k]['people']} | {_f(W[k]['crowd_favourite_score'])} | {_f(W[k]['with_question_score'])} |")
+          for k in ("Dark", "Medium", "Light")],
+        ("edge share below a coin flip", "Those two groups are " + _p(ED["who_gains_summary"]["share"]) + " of the guests who answered"),
+        ("edge shuffled", "was " + _f(max(v["highest"] for v in ED["who_gains_coffee4"]["shuffled_scores_crowd_favourite_by_roast_answer"].values())) + ")"),
+        ("edge list chocolate", "six chocolates (2 items: " + _s(LC("chocolate", 2)) + "), guacamole (" + _s(LC("multicat:Guacamole", 2)) + ")"),
+        ("edge list 16", "(2 items: " + _s(LC("multicat:16 products", 2)) + "; 3 items: " + _s(LC("multicat:16 products", 3)) + ")"),
+        ("edge list ham", "ham with 3 items (" + _s(LC("ham", 3)) + ")"),
+        ("mech acid", "acidity in apples** (half-to-half " + _f(TR("apple", "acid")) + ")"),
+        ("mech sweet", "Sweetness in apples (" + _f(TR("apple", "sweet")) + ")"),
+        ("mech others", "Coffee strength (" + _f(TR("coffee27", "strength")) + "), cocktail sweetness (" + _f(TR("cocktail", "sweet")) + ")"),
+        ("mech axes", "divided by the " + str(MC["trait_summary"]["named_axes_tested"]) + " named axes tested"),
+        ("mech one trait", "**One passes" if MC["trait_summary"]["traits"] == ["apple: acid"] else "TRAITS CHANGED"),
+        ("mech chocolate", "Six chocolates cannot be tested" if "not_testable" in MD["chocolate"]["trait_named"] else "CHOCOLATE CHANGED"),
+        ("mech known", "apples " + _s(KN("apple")) + ", chocolates " + _s(KN("chocolate")) + ", coffee " + _s(KN("coffee27")) + ",\ncocktails " + _s(KN("cocktail"))),
+        ("mech shuffled floor", "the highest of 40 shuffles was " + _s(SH("apple")) + ", " + _s(SH("chocolate")) + " and " + _s(SH("coffee27"))),
+        ("mech item ranges", "apples " + _s(JR("apple")[0]) + " to " + _s(JR("apple")[1]) + ", chocolates " + _s(JR("chocolate")[0]) + " to " + _s(JR("chocolate")[1]) + ", coffee\n"
+         + _s(JR("coffee27")[0]) + " to " + _s(JR("coffee27")[1])),
+        ("mech shuffles", "40 shuffles" if all(MD[d]["known_items"]["shuffled_lift_named_at_most"]["shuffles"] == 40 and MD[d]["known_items"]["shuffled_lift_named_at_most"]["share_of_shuffles_at_or_above"] == 0 for d in ("apple", "chocolate", "coffee27")) else "SHUFFLES CHANGED"),
+        ("mech new cocktail", _f(NW("cocktail (recipe)", "feat_mean")) + ", against " + _f(NW("cocktail (recipe)", "others_mean")) + " once the crowd has tasted it"),
+        ("mech new apple", "profile: " + _f(NW("apple", "feat_mean")) + " against\n" + _f(NW("apple", "others_mean"))),
+        ("mech new coffee", "measurements: " + _f(NW("coffee27", "feat_mean")) + " against " + _f(NW("coffee27", "others_mean"))),
         # single measurements
         ("taster sip, projection row", "| " + _f(S["first_sip_vs_whole_can"]["concordance"]) + ", on five canned cocktails where the crowd favourite scores "
          + _f(D["rtd"]["crowd_favourite"]["score"])),

@@ -161,3 +161,20 @@ All secondary results are corrected for the number of tests, as in the study.
 2. Which house, and which four drinks.
 3. Who tastes, and over how many sessions.
 4. Consent wording, the pour limit, and whether offering free pours needs any permission where the house is.
+
+## 12. Additions for the named-reasons design (ADR 0365)
+
+Added 2026-11-11. These change how the four drinks are chosen and which questions are asked. They add no
+pour and no taster. The design they serve is `MECHANISM-RESEARCH-DESIGN.md`.
+
+1. **The four drinks vary two properties independently.** One light and one full drink at lower acidity,
+   one light and one full at higher acidity (for red wine). §3 asked for two from each end of one
+   difference; with one difference, a taster's response to body cannot be told apart from their response
+   to whatever else differs between the two ends.
+2. **The drinks' measured properties are written down before the tasting**: alcohol, residual sugar, total
+   acidity, and tannin or bitterness where a value exists, each with where the value came from.
+3. **One question per property.** Question 2 of §4 ("lighter or bolder?") covers body. Add one for the
+   second property ("sharper and fresher, or rounder and softer?"). Each is tested as a measure of one
+   response, as a secondary result.
+4. The primary result and the target of 250 tasters are unchanged.
+

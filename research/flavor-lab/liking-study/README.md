@@ -60,6 +60,8 @@ The five measurement modules are the slow part; each accepts `--fast` for a quic
 | `null_questions` | The shuffled-data check for the question-based coffee lifts (asked for by the review) | `results/null_questions.v1.json` |
 | `coffee_timing` | The coffee habit questions split by whether they sit before or after the tasting section | `results/coffee_timing.v1.json` |
 | `tasting_power` | How many tasters a four-item blind tasting needs, by simulation on the coffee data (for `../next/TASTING-PROTOCOL.md`) | `results/tasting_power.v1.json` |
+| `edge` | Who the crowd favourite fails (coffee, by the guest's stated roast) and whether a short list chosen to cover tastes beats the most popular items | `results/edge.v1.json` |
+| `mechanism` | Named, measured item properties as reasons: is a guest's response to a property a repeatable trait, do named properties predict as well as anonymous ones, can an unrated item be scored from what is in it (ADR 0365) | `results/mechanism.v1.json` |
 | `recount` | The four-coffee headline again, from group averages only, sharing no code with the modules above | `results/recount.v1.json` |
 
 ## Rules this study keeps
