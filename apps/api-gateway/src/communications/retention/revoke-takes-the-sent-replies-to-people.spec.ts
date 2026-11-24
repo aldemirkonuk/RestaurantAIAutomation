@@ -96,6 +96,9 @@ describe("revoking gmail_read_all and the house's sent replies to people", () =>
     const { db, tables } = world({ rows: rows() });
     await revoke(db);
     expect(left(tables).sort()).toEqual(["guest-queued", "other-house-reply", "vendor-reply"].sort());
+    // a vendor reply is neither deleted nor tombstoned by this rule
+    const vendor = tables.procurement_conversations.find((r) => r.id === "vendor-reply")!;
+    expect(vendor.raw_deleted_at).toBeNull();
   });
 
   it("keeps the replies while another wide grant of the house is live", async () => {
