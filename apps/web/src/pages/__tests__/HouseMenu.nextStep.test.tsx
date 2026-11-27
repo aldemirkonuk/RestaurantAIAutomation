@@ -43,6 +43,14 @@ beforeEach(() => {
 })
 
 describe('the first proof offers the way on to a team', () => {
+  it('the link is a 44px target (a plain 18px line was a tap-target fail at 375)', async () => {
+    open(false)
+    const link = await screen.findByRole('link', { name: 'Invite your people' })
+    for (const c of ['inline-flex', 'items-center', 'min-h-[44px]']) expect(link).toHaveClass(c)
+    // No motion rides on it: nothing to animate, nothing to fade.
+    expect(link.className).not.toMatch(/transition|animate/)
+  })
+
   it('shows an owner with no team the link, to the invite sheet', async () => {
     open(false)
     const link = await screen.findByRole('link', { name: 'Invite your people' })
