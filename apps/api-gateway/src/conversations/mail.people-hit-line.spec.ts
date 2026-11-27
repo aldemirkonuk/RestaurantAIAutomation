@@ -19,6 +19,8 @@ const VENDOR = "c0000000-0000-4000-8000-000000000001";
 type Read = { kind: "rpc" | "from"; name: string; payload?: any };
 let reads: Read[] = [];
 let peopleRows: any[] = [];
+let peopleFor: ((payload: any) => any[]) | null = null;
+let guestHeaders: any[] = [];
 
 function chain(r: Read): any {
   const c: any = {};
@@ -29,11 +31,13 @@ function chain(r: Read): any {
     Promise.resolve(
       r.kind === "from"
         ? {
-            data: [{ provider_id: VENDOR, providers: { id: VENDOR, name: "Ali" } }],
+            data: guestHeaders.length
+              ? guestHeaders
+              : [{ provider_id: VENDOR, providers: { id: VENDOR, name: "Ali" } }],
             error: null,
           }
         : r.name === "list_mail_people"
-          ? { data: peopleRows, error: null }
+          ? { data: peopleFor ? peopleFor(r.payload) : peopleRows, error: null }
           : { data: [], error: null },
     ).then(ok, bad);
   return c;
@@ -100,6 +104,8 @@ afterAll(async () => {
 beforeEach(() => {
   reads = [];
   peopleRows = [];
+  peopleFor = null;
+  guestHeaders = [];
 });
 
 
@@ -154,5 +160,19 @@ describe("GET /mail/people: hitLine (g5)", () => {
       p_withhold_house_letters: true,
       p_query: "tahini",
     });
+  });
+
+  it("a guest found by the name they write with is not quoted words of an address search", async () => {
+    // The name is searched in the From headers; the list is then read again by the ADDRESS, so its
+    // snippet is of the address, not of the words the reader typed.
+    guestHeaders = [{ from_address: "ayse@x.example", from_header: "Ayse Demir <ayse@x.example>" }];
+    peopleFor = (payload) =>
+      payload.p_query === "ayse@x.example"
+        ? [{ ...ROW, key: "guest:ayse@x.example", kind: "guest", provider_id: null, name: "ayse@x.example", hit_line: "…write to ayse@x.example…" }]
+        : [];
+    const res = await get(`/people?q=ayse&kind=guest`);
+    expect(res.status).toBe(200);
+    expect(res.body.people).toHaveLength(1);
+    expect(res.body.people[0]).toMatchObject({ key: "guest:ayse@x.example", hitLine: null });
   });
 });

@@ -140,6 +140,11 @@ describe('markedParts', () => {
     expect(markedParts('Irmak ve ırmak', 'irmak').filter((p) => p.hit).map((p) => p.text)).toEqual(['Irmak', 'ırmak']);
   });
 
+  it('marks an accented letter by its plain form', () => {
+    expect(markedParts('Café Álvaro', 'cafe').filter((p) => p.hit).map((p) => p.text)).toEqual(['Café']);
+    expect(markedParts('Café Álvaro', 'alvaro').filter((p) => p.hit).map((p) => p.text)).toEqual(['Álvaro']);
+  });
+
   it('a term that is not there, or an empty one, leaves the text whole', () => {
     expect(markedParts('abc def', 'xyz')).toEqual([{ text: 'abc def', hit: false }]);
     expect(markedParts('abc def', '   ')).toEqual([{ text: 'abc def', hit: false }]);
