@@ -84,6 +84,12 @@ INSERT INTO public.procurement_conversations
    sent_at, received_at, created_at, email_headers)
 VALUES (gen_random_uuid(), '71000000-0000-4000-8000-000000000002', '7a000000-0000-4000-8000-000000000001', 'vendor', 'v1@v.example', 'inbound', 'email', 'tahini of ANOTHER house', 'RECEIVED', 'gm:o',
         NULL, now(), now(), '{}');
+INSERT INTO public.procurement_conversations
+  (id, restaurant_id, provider_id, kind, from_address, direction, channel, message_text, status, thread_key,
+   sent_at, received_at, created_at, email_headers)
+VALUES (gen_random_uuid(), '71000000-0000-4000-8000-000000000002', NULL, 'guest', 'guest@kitchen.example', 'inbound', 'email', 'tahini, said the OTHER house', 'RECEIVED', 'gm:og',
+        NULL, now(), now(), '{}');
+SELECT pg_temp.ok((SELECT hit_line FROM public.list_mail_people('71000000-0000-4000-8000-000000000001', false, false, NULL, NULL, 50, 'tahini', NULL, false) WHERE key = 'guest:guest@kitchen.example') = 'Is the tahini gluten free?', 'H10-another-houses-guest-is-never-quoted');
 SELECT pg_temp.ok((SELECT hit_line FROM public.list_mail_people('71000000-0000-4000-8000-000000000001', false, false, NULL, NULL, 50, 'tahini', NULL, false) WHERE key = 'vendor:7a000000-0000-4000-8000-000000000001') = 'Hello, the tahini pallet arrives Friday.', 'H10-another-house-is-never-quoted');
 
 -- grants: service_role only
