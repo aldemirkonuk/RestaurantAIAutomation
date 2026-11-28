@@ -82,3 +82,34 @@ describe('the held room, in the stylesheet', () => {
     );
   });
 });
+
+describe('the count line keeps one shape from first paint (walk p13)', () => {
+  const book = [
+    { id: 'b1', name: 'Local Cab', producer: 'P', vintage: 2019, format_ml: 750, qty: 1, par: 0, style: 'red', country: 'US', region: 'MI', cellars: [] },
+  ];
+  it('is the same element, in the header, before and after the book lands capped', () => {
+    const before = mount({ booking: true });
+    const el1 = before.container.querySelector('[data-testid="wine-register-count"]');
+    expect(el1).toHaveTextContent('Opening the book…');
+    expect(el1?.closest('.cl-wine-head')).not.toBeNull();
+    before.unmount();
+    const after = mount({ booking: false, bottles: book, bookTruncated: true });
+    const el2 = after.container.querySelector('[data-testid="wine-register-count"]');
+    expect(el2?.className).toBe(el1?.className);
+    expect(el2?.closest('.cl-wine-head')).not.toBeNull();
+    expect(el2).toHaveTextContent('this read is capped at 500');
+  });
+  it('keeps "Load more" in the control rail, never in the header', () => {
+    const { container } = mount({ booking: false, bottles: book, bookTruncated: true });
+    const btn = screen.getByTestId('wine-register-load-more');
+    expect(btn.closest('.cl-row-controls')).not.toBeNull();
+    expect(btn.closest('.cl-wine-head')).toBeNull();
+    expect(container.querySelector('.cl-wine-head')?.querySelectorAll('button')).toHaveLength(0);
+  });
+  it('holds the line at 18px, on its own row at a phone, and moves nothing', () => {
+    const css = readFileSync(resolve(__dirname, 'cellar-next.css'), 'utf8');
+    expect(css).toMatch(/\.cl-wine-count\s*\{[^}]*min-height:\s*18px/);
+    expect(css).toMatch(/max-width:\s*481px\)\s*\{\s*\.cl-wine-count\s*\{\s*flex-basis:\s*100%/);
+    expect(css.match(/\.cl-wine-head[^{]*\{[^}]*\}|\.cl-wine-count[^{]*\{[^}]*\}/g)?.join('')).not.toMatch(/transition|animation/);
+  });
+});
