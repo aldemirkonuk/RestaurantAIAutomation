@@ -198,7 +198,6 @@ export default function CuttingFlat({
   const canFill = canFillScreen();
   // A step mounts the next cutting's dialog while the screen is already filled: start from what the browser says.
   const [filled, setFilled] = useState(() => typeof document !== 'undefined' && document.fullscreenElement === document.documentElement);
-  const [filled, setFilled] = useState(false);
   const { search } = useLocation();
   const auth = useContext(AuthContext);
   const houseName =
