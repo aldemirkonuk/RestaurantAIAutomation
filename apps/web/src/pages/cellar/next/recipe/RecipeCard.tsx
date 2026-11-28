@@ -25,6 +25,8 @@ import type { RecipeWords } from './recipeWords';
 import { MAKE_SAID, readMake, scaledAmount, scaledCost } from './recipeScale';
 import BatchForBottle, { BATCH_START, batchAnswer, batchCost, type BatchState } from './BatchForBottle';
 import { batchAtService, batchHead, batchParts } from './recipeBatch';
+import { MEASURE_FOOT, converts, inMeasure } from './measureDialect';
+import MeasureChips, { useMeasure } from './MeasureChips';
 
 const FLAG = 'data-print-card';
 
@@ -114,6 +116,8 @@ export default function RecipeCard({
   // A count that cannot be read is said, and the card is drawn for 1, never for a guess.
   const n = makeRead ?? 1;
   const [batch, setBatch] = useState<BatchState>(BATCH_START);
+  // The bar's measures (r110 drinks-g2): display only, the saved spec is never changed.
+  const [measure, setMeasure] = useMeasure();
 
   // The flag is only ever on while this card is the thing being printed.
   useEffect(() => () => document.documentElement.removeAttribute(FLAG), []);
@@ -137,6 +141,12 @@ export default function RecipeCard({
   const method = v.method ?? data.cocktail.method;
   const batched = batchAnswer(v, batch);
   const batchMoney = batchCost(batched, exact, showCost ? sayMoney : null);
+  // More than one serve (a multi-serve spec, or Make N) is read at the true US ounce, not the jigger's 30 ml.
+  const manyServes = n !== 1 || v.yieldServes > 1;
+  // Make N is N serves of a recipe that makes yieldServes (#2174 r107f): a line is qty x N / yieldServes, in the chosen measure.
+  const servesQty = (qty: number) => (qty * n) / (v.yieldServes > 0 ? v.yieldServes : 1);
+  const amount = (l: (typeof v.lines)[number]) => inMeasure(servesQty(l.qtyEntered), l.unitCode, measure, manyServes);
+  const converted = converts(v.lines.map((l) => ({ qty: servesQty(l.qtyEntered), unit: l.unitCode })), measure, manyServes);
 
   return (
     <>
@@ -170,12 +180,13 @@ export default function RecipeCard({
             Include cost
           </label>
         ) : null}
+        <MeasureChips value={measure} onChange={setMeasure} testId="recipe-measures" />
       </div>
 
       <div className="cl-make-room" data-testid="recipe-make-room">
         {n > 1 ? (
           <p className="cl-note" data-testid="recipe-make-preview">
-            {`Make ${n} ${words.unit}s: ${v.lines.map((l) => `${scaledAmount(l.qtyEntered, n, l.unitCode, v.yieldServes)} ${l.itemName ?? l.label}`).join(', ')}`}
+            {`Make ${n} ${words.unit}s: ${v.lines.map((l) => `${amount(l)} ${l.itemName ?? l.label}`).join(', ')}`}
           </p>
         ) : null}
       </div>
@@ -195,7 +206,7 @@ export default function RecipeCard({
           <ol>
             {v.lines.map((l) => (
               <li key={l.id}>
-                <b>{scaledAmount(l.qtyEntered, n, l.unitCode, v.yieldServes)}</b> {l.itemName ?? l.label}
+                <b>{amount(l)}</b> {l.itemName ?? l.label}
               </li>
             ))}
           </ol>
@@ -209,6 +220,7 @@ export default function RecipeCard({
             </div>
           ) : null}
           <p>{cardAllergens(data.whatIsIn)}</p>
+          {converted ? <p data-testid="recipe-card-measure-foot">{MEASURE_FOOT}</p> : null}
           {showCost ? (
             <p data-testid="recipe-card-cost">
               {n > 1 ? `Cost to make ${n} ${data.cost?.complete && exact != null ? sayMoney(scaledCost(exact, n)) : 'not known'} · ` : ''}
