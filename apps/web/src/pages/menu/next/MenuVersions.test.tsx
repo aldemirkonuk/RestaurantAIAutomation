@@ -278,6 +278,13 @@ describe('the words the panel uses', () => {
 
 describe('the sentence for each part of a file that was not read (ADR 0213 #17)', () => {
   it('names the pages when they are known, one sentence per warning', () => {
+    // r109 menu-g3: sizes left off are counted, never guessed.
+    expect(readWarningSentence({ kind: 'size_price_unread', pages: null, count: 2 })).toBe(
+      '2 printed sizes had a price that could not be read, so they were left off their lines; add them by hand if you need them.',
+    );
+    expect(readWarningSentence({ kind: 'size_price_unread', pages: null, count: 1 })).toBe(
+      'One printed size had a price that could not be read, so it was left off its line; add it by hand if you need it.',
+    );
     expect(readWarningSentence({ kind: 'chunk_failed', pages: { first: 13, last: 14 } })).toBe(
       'Pages 13–14 could not be read; send them again.',
     );

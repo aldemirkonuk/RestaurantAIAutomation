@@ -56,6 +56,7 @@ import { housePriceHint } from '@/lib/house-number';
 import { Wordmark } from '@/components/mudavym';
 import { isKitchenLine } from '../../../lib/firstProof';
 import { lineStatusWords } from './menu-line-status';
+import { PrintedSizes } from './PrintedSizes';
 import '../../cellar/next/cellar-next.css';
 import './menu-rows.css';
 
@@ -442,6 +443,7 @@ function MenuRow({ line, currency, onDiscard, discarding, isNew = false, testId 
             <span className="cl-note">as printed on the menu</span>
           </span>
         ) : null}
+        <PrintedSizes sizes={line.printed_sizes} currency={currency} />
       </td>
       <td className="cl-dim">{line.category ?? EM}</td>
       <td className="cl-dim">{[line.producer, line.region].filter(Boolean).join(', ') || EM}</td>

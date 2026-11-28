@@ -19,6 +19,13 @@ export interface WineExtractItem {
   raw_text?: string
 }
 
+/** One size a menu prints on a line (r109 menu-g3). Never a house price. */
+export interface PrintedSize {
+  label: string
+  ml: number | null
+  price: number
+}
+
 export interface MenuImportReviewItem {
   menuItemId: string
   submissionId: string | null
@@ -30,6 +37,8 @@ export interface MenuImportReviewItem {
   grapeVariety: string | null
   byGlassPrice: number | null
   bottlePrice: number | null
+  /** r109 menu-g3: every size the line prints, as printed; absent from an older gateway. */
+  printedSizes?: PrintedSize[] | null
   rawText: string | null
   matched: boolean
   needsReview: boolean
@@ -92,8 +101,10 @@ export interface MenuImportResult {
  * `pages` is 1-based, or null when no narrower range is known.
  */
 export interface MenuReadWarning {
-  kind: 'truncated' | 'chunk_failed' | 'page_cap' | 'unreadable_reply' | string
+  kind: 'truncated' | 'chunk_failed' | 'page_cap' | 'unreadable_reply' | 'size_price_unread' | string
   pages: { first: number; last: number } | null
+  /** size_price_unread: how many printed sizes were left off. */
+  count?: number
 }
 
 /** One plain sentence for one warning, naming its pages when they are known. */
@@ -120,6 +131,12 @@ export function readWarningSentence(w: MenuReadWarning): string {
       return pages
         ? `${pages} came back in a form that could not be read; send ${them} again.`
         : 'The reading came back in a form that could not be read; send the file again.'
+    case 'size_price_unread': {
+      const n = w.count ?? 0
+      return n === 1
+        ? 'One printed size had a price that could not be read, so it was left off its line; add it by hand if you need it.'
+        : `${n > 1 ? n : 'Some'} printed sizes had a price that could not be read, so they were left off their lines; add them by hand if you need them.`
+    }
     default:
       return 'Part of this file may not have been read; send it again.'
   }
@@ -403,6 +420,8 @@ export interface MenuLine {
    * (r108 menu-g10). Never inferred; none is never "free of".
    */
   printed_marks?: string[] | null
+  /** r109 menu-g3: every size the line prints (label, ml, price), as printed; never a house price. */
+  printed_sizes?: PrintedSize[] | null
   created_at: string
   /**
    * The gateway's kitchen split (menu-line-view.ts isKitchenLine), sent to every

@@ -138,3 +138,31 @@ describe('MenuReviewScreen -- a price a lock held is said too (ADR 0193 round 3,
     expect(onConfirm).not.toHaveBeenCalled()
   })
 })
+
+describe('MenuReviewScreen -- a line shows every size it prints (r109 menu-g3)', () => {
+  const item = (over: Record<string, unknown>) => ({
+    menuItemId: 'mi-1', submissionId: null, name: 'Yeni Rakı', producer: null, category: 'spirit', vintage: null,
+    region: null, grapeVariety: null, byGlassPrice: null, bottlePrice: 1250, rawText: null, matched: false, needsReview: true,
+    ...over,
+  })
+
+  it('lists the sizes in house money, as printed, and says they are not the house price', async () => {
+    role = 'owner'
+    const sizes = [
+      { label: '20 cl', ml: 200, price: 450 },
+      { label: '35 cl', ml: 350, price: 700 },
+      { label: '70 cl', ml: 700, price: 1250 },
+    ]
+    render(<MenuReviewScreen result={{ ...RESULT, items: [item({ printedSizes: sizes })] } as any} onConfirm={vi.fn()} onSkip={vi.fn()} />)
+    const shownSizes = await screen.findByTestId('menu-line-sizes')
+    expect(shown(shownSizes.textContent ?? '')).toContain(shown(`20 cl ${m(450)} · 35 cl ${m(700)} · 70 cl ${m(1250)}`))
+    expect(shownSizes).toHaveTextContent('not your house price')
+  })
+
+  it('a line with no sizes shows none', async () => {
+    role = 'owner'
+    render(<MenuReviewScreen result={{ ...RESULT, items: [item({ printedSizes: null })] } as any} onConfirm={vi.fn()} onSkip={vi.fn()} />)
+    await screen.findByText('Yeni Rakı')
+    expect(screen.queryByTestId('menu-line-sizes')).toBeNull()
+  })
+})

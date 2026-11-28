@@ -21,6 +21,7 @@ import MenuNext from './MenuNext';
 import { housePriceNote } from './menu-price-note';
 import { getMenu, discardMenuItem, addMenuItem, getMenuSheet, listMenuVersions, reviewMenuItem, type ActiveMenu, type MenuLine } from '../../../services/api/menus';
 import { settingsApi, type HouseCurrency } from '../../../services/api/settings';
+import { formatMoney } from '../../../lib/currency';
 
 // ADR 0358 D2: discarding a line is an owner's or a manager's, so the page
 // offers it only to them. A manager reads by default; one case reads as staff.
@@ -927,6 +928,33 @@ describe('MenuNext — a line shows what the menu prints beside it (r108 menu-g1
     await screen.findAllByTestId('menu-row');
     expect(screen.queryByTestId('menu-line-description')).toBeNull();
     expect(screen.queryByTestId('menu-line-marks')).toBeNull();
+  });
+
+  it('r109 g3: every size the line prints, in house money, beside the line and never in a price column', async () => {
+    const sizes = [
+      { label: '20 cl', ml: 200, price: 450 },
+      { label: '70 cl', ml: 700, price: 1250 },
+    ];
+    mockGetMenu.mockResolvedValue(menu({ items: [line({ bottle_price: 1250, by_glass_price: null, printed_sizes: sizes })] }));
+    mount();
+    const el = await screen.findByTestId('menu-line-sizes');
+    const words = `20 cl ${formatMoney(450, 'TRY')} · 70 cl ${formatMoney(1250, 'TRY')}`;
+    expect(el).toHaveAttribute('aria-label', `Sizes as printed on the menu: ${words}`);
+    expect(el).toHaveTextContent('not your house price, and not in the downloaded sheet');
+    expect(el.closest('td')).toBe(screen.getAllByTestId('menu-row')[0].querySelector('td'));
+  });
+
+  it('r109 g3: a line with no sizes shows none', async () => {
+    mockGetMenu.mockResolvedValue(menu({ items: [line({ printed_sizes: null })] }));
+    mount();
+    await screen.findAllByTestId('menu-row');
+    expect(screen.queryByTestId('menu-line-sizes')).toBeNull();
+  });
+
+  it('r109 g3: the sizes rule adds no animation or transition', () => {
+    const css = readFileSync(`${__dirname}/menu-rows.css`, 'utf8');
+    const rule = css.slice(css.indexOf('.mdv-line-sizes'));
+    expect(rule.slice(0, rule.indexOf('}'))).not.toMatch(/animation|transition/);
   });
 
   it('the description stays one line: menu-rows.css ellipsises it', () => {
