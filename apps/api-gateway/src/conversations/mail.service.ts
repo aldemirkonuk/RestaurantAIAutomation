@@ -98,6 +98,8 @@ function emptyThread(key: string): MailThreadPage {
     attachmentsRead: true,
     heldMarksRead: true,
     notNow: null,
+    notes: [],
+    notesRead: true,
   };
 }
 
@@ -106,8 +108,6 @@ function notNowOfRow(z: MailNotNow | undefined, waiting: boolean) {
   return {
     notNowUntil: z?.state === "on" ? z.until : null,
     backFromNotNow: z?.state === "back" && waiting,
-    notes: [],
-    notesRead: true,
   };
 }
 
