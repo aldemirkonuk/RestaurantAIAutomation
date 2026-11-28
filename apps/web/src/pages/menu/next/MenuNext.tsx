@@ -55,6 +55,7 @@ import { MenuReprice } from './MenuReprice';
 import { MenuEditDraft } from './MenuEditDraft';
 import { settingsApi } from '../../../services/api/settings';
 import { formatMoney } from '@/lib/currency';
+import { PrintedSizes } from './PrintedSizes';
 import { housePriceHint } from '@/lib/house-number';
 import { Wordmark } from '@/components/mudavym';
 import { isKitchenLine } from '../../../lib/firstProof';
@@ -481,6 +482,7 @@ function MenuRow({ line, currency, onDiscard, discarding, isNew = false, testId 
             <span className="cl-note">{marksNote(line.source)}</span>
           </span>
         ) : null}
+        <PrintedSizes sizes={line.printed_sizes} currency={currency} />
       </td>
       <td className="cl-dim">
         {correcting ? (

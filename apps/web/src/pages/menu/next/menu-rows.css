@@ -126,6 +126,18 @@
   }
 }
 
+/* r110 menu-r110-5: every printed size of a line, as printed, under its name.
+   Layout only, no motion. */
+.mdv-line-sizes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  margin-top: 4px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
 /* Touch targets under 600 px (r107 walk finding 4): Put back, Put it back, the sheet download,
    Add to menu and Add details were 18-30 px high. 44 px, centred; nothing else about them
    moves. */
