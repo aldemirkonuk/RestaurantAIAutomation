@@ -79,6 +79,8 @@ import { zoomAllLabel, zoomKey, zoomNote, zoomOffered, zoomSeries, zoomSpan } fr
 // Re-exported so `./rp-plot` still names everything; the chart-free parts live
 // in `rp-plot-chrome.tsx`, which the page loads without recharts.
 export * from './rp-plot-chrome';
+// integ 2026-11-28: MAX_DRAWN and RankLine (#2632) live in the chart-free chrome, so Cutting reads them without recharts (#2041).
+import { MAX_DRAWN } from './rp-plot-chrome';
 
 /* ─────────────────────────────────────────────────── shared chrome ─────── */
 
@@ -757,8 +759,6 @@ const KIND_WORDS = { line: 'A line', area: 'An area', bars: 'Bars' } as const;
 /** A part week or month (r109 g3) is drawn this light, so a short bucket never reads as a slow one. */
 export const PART_OPACITY = 0.45;
 
-/** The most points a drawing carries; the table keeps every one (r102 M7: 365 days drew 365 recharts nodes and froze a frame). */
-export const MAX_DRAWN = 150;
 
 /**
  * At most `max` of the rows, in order: the first and last, the seam where

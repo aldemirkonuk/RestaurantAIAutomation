@@ -5,10 +5,11 @@
  * recharts to parse (r104 g4); `rp-plot.tsx` re-exports them unchanged.
  */
 
-import { useState, type ReactNode } from 'react';
+import { useState, type CSSProperties, type ReactNode } from 'react';
 import { turn } from '@/lib/mudavym';
 import { EM, failureLine, type Failure } from './rp-format';
 import type { Fig, MatrixSeries, TableSpec } from './rp-view';
+import type { RankEnd } from './rp-rank';
 
 /* ───────────────────────────────────────────── the four honest states ──── */
 
@@ -272,6 +273,63 @@ export function DataTable({ table }: { table: TableSpec }) {
         </tbody>
       </table>
       {table.more && <p className="rp-cap">{table.more}</p>}
+    </div>
+  );
+}
+
+/** The most points a drawing carries; the table keeps every one (r102 M7: 365 days drew 365 recharts nodes and froze a frame). */
+export const MAX_DRAWN = 150;
+
+/* ──────────────────────────────────────────── ranked bars (r110 g2) ───── */
+
+/**
+ * A ranking's line above its drawing: how many of how many are drawn, from
+ * which end ("12 of 37 wines, highest margin first"), and the Highest / Lowest
+ * pill when the register offers both ends. Only when some rows are left out;
+ * a drawing that holds every row says nothing here. The pill is the till
+ * window's `rp-seg` (44 px, the 260 ms thumb settle, none under reduced motion).
+ */
+export function RankLine({
+  caption,
+  end,
+  onEnd,
+}: {
+  caption: string | null;
+  end: RankEnd;
+  /** Absent: caption only (restock: the lowest stockout risk answers nothing). */
+  onEnd?: (end: RankEnd) => void;
+}) {
+  if (caption == null) return null;
+  const ends: Array<[RankEnd, string]> = [
+    ['high', 'Highest'],
+    ['low', 'Lowest'],
+  ];
+  return (
+    <div className="rp-row rp-no-drag rp-rank" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+      {onEnd && (
+        <div
+          className="rp-seg"
+          role="group"
+          aria-label="Which end of the ranking"
+          style={{ '--rp-n': 2, '--rp-i': end === 'high' ? 0 : 1 } as CSSProperties}
+        >
+          <span className="rp-seg__thumb" aria-hidden="true" />
+          {ends.map(([e, word]) => (
+            <button
+              key={e}
+              type="button"
+              className="rp-seg__btn rp-focus"
+              aria-pressed={end === e}
+              onClick={() => onEnd(e)}
+            >
+              {word}
+            </button>
+          ))}
+        </div>
+      )}
+      <p className="rp-plot-cap rp-rank__say" aria-live="polite">
+        {caption}
+      </p>
     </div>
   );
 }
