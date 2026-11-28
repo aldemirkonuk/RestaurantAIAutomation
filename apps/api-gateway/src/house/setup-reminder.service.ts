@@ -27,6 +27,8 @@ export const SETUP_REMINDER_AFTER_MS = 24 * HOUR_MS;
 export const SETUP_REMINDER_UNTIL_MS = 72 * HOUR_MS;
 /** Under the 1000-row cap; leftovers wait an hour (48 sweeps per window). */
 export const SETUP_REMINDER_BATCH = 200;
+/** The menu-versions read is capped; a full page means "unknown", never "none". */
+export const SETUP_REMINDER_MENU_PAGE = 1000;
 
 export interface SetupReminderTally {
   candidates: number;
@@ -125,12 +127,24 @@ export class SetupReminderService {
         .select("user_id, restaurant_id, role, is_active, valid_until")
         .in("user_id", userIds),
       client.from("restaurants").select("id, name").in("id", houseIds),
-      // The flag on the progress row is written by a step that can fail quietly
-      // (markMenuUploaded only warns), so the house's own menu is asked too.
-      client.from("restaurant_menus").select("restaurant_id").eq("status", "active").in("restaurant_id", houseIds),
+      // menu_uploaded goes stale (markMenuUploaded swallows an update error; an
+      // import path may not mark it). A house with any menu version is not told
+      // its menu is unread, and its flag is healed.
+      client
+        .from("restaurant_menus")
+        .select("restaurant_id")
+        .in("restaurant_id", houseIds)
+        .limit(SETUP_REMINDER_MENU_PAGE),
     ]);
     const failed = [people, access, houses, menus].find((r) => r.error);
     if (failed?.error) throw new Error(`a recipient read failed: ${failed.error.message}`);
+    const menuRows = (menus.data ?? []) as Array<Record<string, any>>;
+    if (menuRows.length >= SETUP_REMINDER_MENU_PAGE) {
+      this.logger.warn("SETUP_REMINDER_MENU_PAGE_FULL — menus unknown for this sweep; nothing claimed or sent.");
+      tally.skipped = rows.length;
+      return tally;
+    }
+    const hasMenu = new Set(menuRows.map((m) => m.restaurant_id));
     const person = new Map(
       ((people.data ?? []) as Array<Record<string, any>>).map((p) => [p.user_id, p]),
     );
@@ -144,14 +158,19 @@ export class SetupReminderService {
         )
         .map((a) => `${a.user_id}:${a.restaurant_id}`),
     );
-    const hasMenu = new Set(
-      ((menus.data ?? []) as Array<Record<string, any>>).map((m) => String(m.restaurant_id)),
-    );
     const houseName = new Map(
       ((houses.data ?? []) as Array<Record<string, any>>).map((h) => [h.id, String(h.name ?? "")]),
     );
 
     for (const row of rows) {
+      if (hasMenu.has(row.restaurant_id)) {
+        tally.skipped++;
+        const heal = await client.from(TABLE).update({ menu_uploaded: true }).eq("id", row.id);
+        if (heal.error) {
+          this.logger.warn(`SETUP_REMINDER_HEAL_FAILED row=${row.id} — ${heal.error.message}`);
+        }
+        continue;
+      }
       const p = person.get(row.user_id);
       const email = typeof p?.email === "string" ? p.email.trim() : "";
       // A house that has a menu is never written to as one that has none, whatever
