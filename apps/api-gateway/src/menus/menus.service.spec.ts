@@ -2322,7 +2322,7 @@ describe("MenusService — the plan before a menu is chosen, and the locks it re
     expect(plan.lines.find((l) => l.menuItemId === "n-2")!.returned).toBe(false);
   });
 
-  it("L18: the menus being replaced are read for their wine ids only, and the plan is the same", async () => {
+  it("L18: the menus being replaced are read whole (the gap needs their lines), and the plan is the same", async () => {
     const { tables, service } = setup();
     // A second active menu carries the Barolo, so it is no longer "returned";
     // a discarded line stays out of the read, as it does in readLines.
@@ -2352,10 +2352,12 @@ describe("MenusService — the plan before a menu is chosen, and the locks it re
     const by = Object.fromEntries(plan.lines.map((l) => [l.menuItemId, l]));
     expect(by["n-1"].returned).toBe(false); // on menu-old2
     expect(by["n-4"].returned).toBe(false); // not locked, so never "returned"
-    // The menu being chosen keeps its full read; each replaced menu is two columns.
+    // Both reads are full lines now.
     const replaced = selects.filter((s) => s.menuId !== "menu-new");
     expect(replaced.map((s) => s.menuId).sort()).toEqual(["menu-old", "menu-old2"]);
-    for (const s of replaced) expect(s.columns).toBe("id, wine_library_id");
+    // The gap ("not on this file") needs each replaced line whole, so the read is the full line, not two columns.
+    for (const s of replaced) expect(s.columns).toContain("wine_library_id");
+    for (const s of replaced) expect(s.columns).toContain("inventory_item_id");
     expect(selects.find((s) => s.menuId === "menu-new")!.columns).toContain("raw_extracted_text");
   });
 
