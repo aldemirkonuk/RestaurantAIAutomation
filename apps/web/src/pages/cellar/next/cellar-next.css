@@ -475,6 +475,17 @@
    select and 185px once the style options arrive, and the table frame is its 19px "Opening the book"
    line until the rows land (then 249px at a phone, 484px at a desk). Both hold their settled room
    while the read is in flight; the signature already waits on [data-settling]. No motion (ADR 0112). */
+/* The filters' own widths follow their options, so the rail re-wrapped when the book's options arrived
+   (walk p13, 375: three selects moved 29-38px). At a phone the rail is a two-column grid whose selects
+   fill their cell, so nothing re-wraps; between 482 and 1000 the row for "Load 500 more" is held. */
+@media (max-width: 481px) {
+  .cl-row-controls { display: grid; grid-template-columns: 1fr 1fr; align-items: center; }
+  .cl-row-controls > input.cl-field { grid-column: 1 / -1; min-width: 0 !important; }
+  .cl-row-controls > span { min-width: 0; }
+  .cl-row-controls > span > select.cl-field { flex: 1 1 0; min-width: 0; width: 100%; }
+  .cl-row-controls > span:last-child { grid-column: 1 / -1; margin-left: 0 !important; justify-content: flex-end; flex-wrap: wrap; }
+}
+@media (min-width: 482px) and (max-width: 1000px) { .cl-row-controls { min-height: 144px; align-content: flex-start; } }
 @media (max-width: 481px) {
   .cl-row-controls[data-hold='true'] { min-height: 185px; align-content: flex-start; }
   .cl-book-hold { min-height: 249px; }
