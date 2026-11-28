@@ -469,7 +469,7 @@
 .cl-wine-count { margin: 0; font-size: 12.5px; line-height: 18px; min-height: 18px; }
 @media (max-width: 481px) { .cl-wine-count { flex-basis: 100%; } }
 /* The cellar note's room (27px: 17px line + 10px margin; 45px where it wraps to two lines at a phone). */
-.cl-cellar-hold { min-height: 27px; }
+.cl-cellar-hold { display: flow-root; min-height: 27px; }
 @media (max-width: 481px) { .cl-cellar-hold { min-height: 45px; } }
 /* /wines before its book lands (walk p12): the control rail is 147px at a phone with only "Any" in each
    select and 185px once the style options arrive, and the table frame is its 19px "Opening the book"
