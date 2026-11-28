@@ -42,6 +42,7 @@ import {
 import RecipeSheet from './recipe/RecipeSheet';
 import RecipeBook from './recipe/RecipeBook';
 import PlanPrep from './recipe/PlanPrep';
+import LearnSpecs from './recipe/LearnSpecs';
 import { COPY_CANNOT_CARRY, COPY_RECIPE_FAILED, copyFields, copyRefused, copySaid, type CopySource } from './recipe/copyDrink';
 import MenuDrinksOffer from './MenuDrinksOffer';
 import LooseLines from './recipe/LooseLines';
@@ -660,6 +661,7 @@ export default function CocktailRegister({
               <ExportMenu variant="soft" size="sm" label="Export" count={rows.length} onExport={exportList} title="Export the drinks shown, in the order shown" />
               <RecipeBook />
               <PlanPrep />
+              <LearnSpecs />
             </div>
             <div style={{ marginTop: 12, overflowX: 'auto', border: '1px solid var(--paper-2)', borderRadius: 10 }}>
               <table className="cl-table cl-table--drinks">
