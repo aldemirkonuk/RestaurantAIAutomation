@@ -613,14 +613,16 @@ export function CatPlot({ series, kind }: { series: CatSeries; kind: 'line' | 'a
   const hasPrior = all.some((d) => d.prior != null);
   const label = `${KIND_WORDS[kind]} of ${yLabel} by ${xLabel}${
     hasProjection ? `, the ${projectedLabel ?? 'projected'} part dashed` : ''
-  }${hasPrior ? `, ${priorLabel ?? 'the prior window'} dashed beside it` : ''}${readingOf(
+  }${hasPrior ? `, ${priorLabel ?? 'the prior window'} dashed beside it` : ''}${
+    thinned ? `, ${data.length} of ${all.length} drawn, the highest of each stretch; the table has every one` : ''
+  }${readingOf(
     all.map((d) => ({ label: d.full ?? d.label, v: d.value ?? d.projected })),
     format,
     unit,
   )}`;
-  const captionText = `${titled(yLabel, unit)} · by ${xLabel}${
-    thinned ? ` · ${data.length} of ${all.length}, the highest of each stretch; the table has every one` : ''
-  }`;
+  // One line on a 375 px card: a third line, landing after the read, grew the till card (r109 CLS 0.088).
+  // The longer sentence ("the table has every one") rides the drawing's label for a screen reader.
+  const captionText = `${titled(yLabel, unit)} · by ${xLabel}${thinned ? ` · ${data.length} of ${all.length}, highest per stretch` : ''}`;
   // The dashed drawing is named beside a swatch of itself: "Taken · by day, dashed: prior 30 days".
   const caption = hasPrior ? (
     <>
