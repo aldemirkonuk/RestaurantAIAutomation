@@ -74,6 +74,7 @@ import { SealedChangesPart } from './ReceiptsSealedChanges';
 import { ReceiptsCoverage } from './ReceiptsCoverage';
 import { readLaneRows, writeLaneRows } from './laneMemory';
 import { ReceiptsStatementTieout } from './ReceiptsStatementTieout';
+import { DoorWorklist } from './DoorWorklist';
 import {
   RECEIPTS_SERVER_WINDOWS,
   useActiveRestaurantId,
@@ -2473,35 +2474,18 @@ export default function ReceiptsNext() {
             the read is merely PENDING it drew 36 px above the grid at ~110 ms
             and shoved the whole page down (CLS 0.16-0.31 at 1440); the queue's
             own "Reading…" already refuses to claim "caught up" meanwhile.
+
+            r110 (#2668): the door's paperless deliveries are a worklist that
+            names the vendor and the lateness (DoorWorklist); a read still in
+            flight draws nothing, only a failed read says unknown.
         */}
-        {data.deliveriesWithoutPaper === null && data.deliveriesFailed && !data.noRestaurant && (
-          <p
-            className="mb-4"
-            style={{ fontFamily: SANS, fontSize: 12, color: 'var(--ink-4, #665D50)' }}
-          >
-            Deliveries counted at the door: unknown — that list has not answered, so this page is
-            not claiming the door is caught up.
-          </p>
-        )}
-        {data.deliveriesWithoutPaper !== null && data.deliveriesWithoutPaper.length > 0 && (
-          <div
-            className="mb-4 rounded-xl px-4 py-3"
-            style={{ fontFamily: SANS, border: '1px dashed var(--ink-3, #7C7365)', background: 'var(--paper-1, #F3EFE6)' }}
-          >
-            <span style={{ fontFamily: MONO, fontSize: 9.5, fontWeight: 600, letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--ink-4, #665D50)' }}>
-              Counted at the door, no paperwork yet
-            </span>
-            <div style={{ fontSize: 12, color: 'var(--ink-2, #4F473C)', marginTop: 4 }}>
-              {(data.deliveriesWithoutPaper ?? []).map((d) => (
-                <span key={d.orderId} style={{ marginRight: 16 }}>
-                  {/* "btl" was a wine word; the count is of whatever came in (W38). */}
-                  {d.orderNumber ?? 'an order with no number'} · {d.countedQtyBottles} counted ·{' '}
-                  {Math.round(d.ageHours)}h ago
-                </span>
-              ))}
-            </div>
-          </div>
-        )}
+        <DoorWorklist
+          items={data.deliveriesWithoutPaper}
+          failed={data.deliveriesError}
+          noRestaurant={data.noRestaurant}
+          sans={SANS}
+          mono={MONO}
+        />
 
         {/* r109 g2: how much of the till's drinks cost is exact; owners and managers only. */}
         {creditsOffered && <ReceiptsCoverage onOpen={select} />}
