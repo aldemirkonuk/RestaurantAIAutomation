@@ -6,8 +6,10 @@
  * Confirm saves each drink through its own PUT with `expectedVersionId`
  * (linkLines.ts), so each one keeps its earlier version.
  *
- * Each line keeps its quantity, unit and usable share: only `inventoryId`
- * changes. A line measured another way than the new good is counted (ml by
+ * Each line keeps its quantity and unit; `inventoryId` and `label` change. A
+ * usable share is a fact about the old good (45% of a lime is juice), so it is
+ * never carried onto the new one: the swapped line is sent with none, and the
+ * plan says so, per drink, so the owner sets it again if the new good needs one. A line measured another way than the new good is counted (ml by
  * volume, g by weight, a piece) is never sent: converting across those would
  * invent a density, so that drink is listed as not swapped. An incomplete
  * cost says how many lines are priced, never a partial sum or 0 (ADR 0051).
@@ -68,7 +70,13 @@ interface Plan {
   refused: string | null;
   /** The usable shares the swapped lines carry over: a share is the yield of the good bought, so it is said, not silent. */
   keeps: number[];
+
+  /** The swapped lines that had a usable share below 100%, said by their old label; the share is not carried. */
+  dropped: Array<{ label: string; pct: number }>;
 }
+
+const droppedWords = (d: Plan['dropped']) =>
+  d.map((x) => `${x.label}'s ${x.pct}% usable share is not carried; set it again if the new good is not all usable`).join('; ');
 
 function SwapSheet({ onClose }: { onClose: () => void }) {
   const { activeRestaurantId } = useAuth();
@@ -99,6 +107,16 @@ function SwapSheet({ onClose }: { onClose: () => void }) {
       const off = lines.some((l) => l.baseUnit !== want);
       const keeps = [...new Set(lines.map((l) => drink.lines[l.index]?.usablePct).filter((u): u is number => u != null))];
       return [{ drink, body: linkBody(drink, lines.map((l) => l.index), to.id), refused: off ? `not swapped: counted ${COUNTED[want]}` : null, keeps }];
+
+      const indices = lines.map((l) => l.index);
+      const swapped = new Set(indices);
+      const linked = linkBody(drink, indices, to.id, to.name);
+      const body: SaveRecipeBody = { ...linked, lines: linked.lines.map((l, i) => (swapped.has(i) ? { ...l, usablePct: null } : l)) };
+      const dropped = indices.flatMap((i) => {
+        const pct = drink.lines[i]?.usablePct;
+        return pct != null && pct < 100 ? [{ label: drink.lines[i].label, pct }] : [];
+      });
+      return [{ drink, body, refused: off ? `not swapped: counted ${COUNTED[want]}` : null, dropped }];
     });
   }, [uses.data, to]);
 
@@ -118,7 +136,13 @@ function SwapSheet({ onClose }: { onClose: () => void }) {
       const out: Record<string, string> = {};
       go.forEach((p, i) => {
         const [a, b] = [r[2 * i], r[2 * i + 1]];
-        out[p.drink.cocktailId] = a && b ? `cost a serve ${costWords(a, say)} -> ${costWords(b, say)}` : 'its cost could not be previewed';
+        const made = p.drink.lines.some((l) => l.role === 'made');
+        out[p.drink.cocktailId] =
+          a && b
+            ? `cost a serve ${costWords(a, say)} -> ${costWords(b, say)}`
+            : made
+              ? 'its cost could not be previewed: a line is made in the house'
+              : 'its cost could not be previewed';
       });
       setPreviews(out);
     });
@@ -213,6 +237,8 @@ function SwapSheet({ onClose }: { onClose: () => void }) {
               <li key={p.drink.cocktailId} data-refused={p.refused ? 'true' : 'false'}>
                 {p.drink.name}: {p.refused ?? previews[p.drink.cocktailId] ?? 'reading its cost…'}
                 {!p.refused && p.keeps.length ? <span data-testid="swap-keeps">, keeps usable {p.keeps.map((u) => `${u}%`).join(' and ')}</span> : null}
+
+                {!p.refused && p.dropped.length ? <span data-testid="swap-dropped">. {droppedWords(p.dropped)}.</span> : null}
               </li>
             ))}
           </ul>
