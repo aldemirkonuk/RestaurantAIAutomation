@@ -563,6 +563,15 @@ describe('VerdictBlock — not compared is not a difference (finding 1, ADR 0103
     expect(queryByTestId('not-compared-note')).toBeNull()
   })
 
+  it('a compared paper still says the foreign-money sentence, once, below the verdict (r108)', () => {
+    const sentence = 'Prices are in TRY and the house costs in USD, so none were compared against earlier costs.'
+    const d = uncompared()
+    d.layer3.lines[2] = adjudicated({ lineIndex: 2, ordered: 12 })
+    const { container, getByTestId } = render(<VerdictBlock doc={d} foreignMoney={sentence} />)
+    expect(getByTestId('foreign-money-note').textContent).toBe(sentence)
+    expect(container.textContent?.split(sentence).length).toBe(2)
+  })
+
   it('claims no amount, and does not print a zero at risk', () => {
     const { getByTestId, queryByTestId, container } = render(<VerdictBlock doc={uncompared()} />)
     // The note says it once; the money line no longer repeats it (W26).

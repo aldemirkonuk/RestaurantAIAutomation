@@ -852,19 +852,7 @@ function PriceMovesNote({ docId }: { docId: string }) {
       </p>
     );
   const all = q.data?.lines ?? [];
-  // r106: a paper in another money is not compared, and silence read as "nothing
-  // moved". When every line was held back for currency, say so, with both codes.
-  if (
-    all.length > 0 &&
-    all.every((l) => !l.compared && l.reason === 'currency_differs') &&
-    q.data?.paperCurrency &&
-    q.data?.houseCurrency
-  )
-    return (
-      <p role="status" style={{ fontSize: 11.5, color: 'var(--ink-2, #4F473C)', margin: '8px 0 0' }}>
-        Prices are in {q.data.paperCurrency} and the house costs in {q.data.houseCurrency}, so none were compared against earlier costs.
-      </p>
-    );
+  // A paper in another money says so in the verdict above (r108), once; not repeated here.
   const moved = all.flatMap((l) => (l.compared && l.moved && l.sentence ? [l] : []));
   if (!moved.length) return null;
   return (
@@ -906,7 +894,9 @@ function CardPart({ label, first = false, children }: { label: string; first?: b
   );
 }
 
-function DocView({ doc, onVerified }: { doc: ProcurementDocument; onVerified: () => void }) {
+function DocView({ doc, onVerified }: { doc: ProcurementDocument; onVerified: (viaKeyboard: boolean) => void }) {
+  // r108: did the seal come from the keyboard? A key press on the swipe control sets it, a pointer press clears it.
+  const sealByKey = useRef(false);
   const qc = useQueryClient();
   const rid = useActiveRestaurantId();
   const detailKey = ['receipts-next', 'doc', rid, doc.id];
@@ -1113,7 +1103,7 @@ function DocView({ doc, onVerified }: { doc: ProcurementDocument; onVerified: ()
     mutationFn: (challenge?: string | null) => documentsApi.verify(doc.id, challenge),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['receipts-next'] });
-      onVerified();
+      onVerified(sealByKey.current);
     },
   });
 
@@ -1639,6 +1629,14 @@ function DocView({ doc, onVerified }: { doc: ProcurementDocument; onVerified: ()
                   : 'Confirm opens once the lines are read.'}
               </p>
             )}
+            <div
+              onKeyDownCapture={() => {
+                sealByKey.current = true;
+              }}
+              onPointerDownCapture={() => {
+                sealByKey.current = false;
+              }}
+            >
             <SwipeToConfirm
               key={`swipe-${verify.failureCount}`}
               label="Swipe up to confirm"
@@ -1647,6 +1645,7 @@ function DocView({ doc, onVerified }: { doc: ProcurementDocument; onVerified: ()
               onChallenge={() => documentsApi.mintVerifySeal(doc.id)}
               onConfirm={(challenge) => verify.mutate(challenge)}
             />
+            </div>
             {verify.isError && (
               <p role="alert" style={{ textAlign: 'center', fontSize: 11.5, color: 'var(--ink-1, #211C16)', margin: '6px 0 0' }}>
                 {sentence(serverMessage(verify.error, 'The confirmation did not go through.'))}{' '}
@@ -1734,6 +1733,18 @@ export default function ReceiptsNext() {
     return at >= 0 ? (reviewRows[at + 1]?.id ?? null) : null;
   };
   const [rovingId, setRovingId] = useState<string | null>(null);
+  // r108: a keyboard seal leaves focus on a swipe control that has just been
+  // disabled, which drops it to BODY. Focus the opened row instead, so j / k work
+  // at once. Never after a pointer seal. No animation.
+  const focusRowAfterSeal = useRef<string | null>(null);
+  useEffect(() => {
+    const id = focusRowAfterSeal.current;
+    if (!id || selectedId !== id) return;
+    const row = document.querySelector<HTMLElement>(`[data-rc-id="${id}"]`);
+    if (!row) return;
+    focusRowAfterSeal.current = null;
+    row.focus();
+  });
   const rovingRowId = reviewRows.some((d) => d.id === rovingId)
     ? rovingId
     : reviewRows.some((d) => d.id === selectedId)
@@ -2293,7 +2304,12 @@ export default function ReceiptsNext() {
                     <CanonicalDocumentPage documentId={selected.id} embedded />
                   </Suspense>
                 </div>
-                <DocView key={selected.id} doc={selected} onVerified={() => select(nextAfter(selected.id))} />
+                <DocView key={selected.id} doc={selected} onVerified={(viaKeyboard) => {
+                    const next = nextAfter(selected.id);
+                    focusRowAfterSeal.current = viaKeyboard ? next : null;
+                    select(next);
+                  }}
+                />
               </>
             ) : selectedId && data.queueKnown && data.cleanKnown && data.verifiedKnown ? (
               /*

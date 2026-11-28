@@ -199,6 +199,36 @@ async function sealOpenPaper() {
   await waitFor(() => expect(api.verify).toHaveBeenCalled());
 }
 
+describe('focus after a seal (r108)', () => {
+  const seal = () => screen.getByRole('button', { name: /Swipe up to confirm/ });
+
+  it('a keyboard seal puts focus on the newly opened row, so j works at once', async () => {
+    render(<ReceiptsNext />, { wrapper });
+    fireEvent.click(await paperRow('INV-88'));
+    await screen.findByLabelText('Quantity, line 1');
+    seal().focus();
+    await sealOpenPaper();
+    await waitFor(() =>
+      expect((document.activeElement as HTMLElement | null)?.getAttribute('data-rc-id')).toBe(DOC2.id),
+    );
+  });
+
+  it('a pointer seal does not move focus', async () => {
+    render(<ReceiptsNext />, { wrapper });
+    fireEvent.click(await paperRow('INV-88'));
+    await screen.findByLabelText('Quantity, line 1');
+    seal().focus(); // Chrome focuses a pressed button too, so focus alone proves nothing
+    (seal() as HTMLElement & { setPointerCapture: () => void }).setPointerCapture = () => {};
+    fireEvent.pointerDown(seal(), { pointerId: 1, clientY: 400 });
+    fireEvent.pointerMove(seal(), { pointerId: 1, clientY: 0 });
+    await waitFor(() => expect(api.verify).toHaveBeenCalled());
+    await waitFor(() =>
+      expect(screen.getByRole('button', { pressed: true }).textContent).toMatch(/INV-89/),
+    );
+    expect((document.activeElement as HTMLElement | null)?.hasAttribute('data-rc-id')).toBe(false);
+  });
+});
+
 describe('after a seal', () => {
   it('opens the next paper in the review lane', async () => {
     const { container } = render(<ReceiptsNext />, { wrapper });

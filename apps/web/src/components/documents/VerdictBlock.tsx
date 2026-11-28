@@ -231,6 +231,12 @@ export function VerdictBlock({ doc, states = [], foreignMoney = null }: VerdictB
               : `${differing.length} ${differing.length === 1 ? 'line differs' : 'lines differ'} from the delivery.`}
       </h2>
 
+      {foreignMoney && !nothingCompared && (
+        <p data-testid="foreign-money-note" style={{ margin: '3px 0 0', fontSize: 11.5, lineHeight: 1.35 }}>
+          {foreignMoney}
+        </p>
+      )}
+
       {nothingRead && (
         <p style={{ margin: '3px 0 0', fontSize: 11.5, lineHeight: 1.35 }}>
           This is an <strong>unread</strong> document, not a clean one. No line
