@@ -2394,21 +2394,38 @@ export class DocumentsController {
     // The signing needs only the document's own storage_path, so it runs in
     // the same wave as the lines and links reads — one storage round trip off
     // every receipt open. signOriginal never throws (it returns the reason).
-    const [{ data: lines }, { data: links }, signedOriginal] =
-      await Promise.all([
-        this.db
-          .getClient()
-          .from("procurement_document_lines")
-          .select("*")
-          .eq("document_id", id)
-          .order("line_no"),
-        this.db
-          .getClient()
-          .from("procurement_document_links")
-          .select("*")
-          .eq("document_id", id),
-        this.signOriginal(doc.storage_path ?? null),
-      ]);
+    const [
+      { data: lines, error: linesErr },
+      { data: links, error: linksErr },
+      signedOriginal,
+    ] = await Promise.all([
+      this.db
+        .getClient()
+        .from("procurement_document_lines")
+        .select("*")
+        .eq("document_id", id)
+        .order("line_no"),
+      this.db
+        .getClient()
+        .from("procurement_document_links")
+        .select("*")
+        .eq("document_id", id),
+      this.signOriginal(doc.storage_path ?? null),
+    ]);
+
+    // ADR 0020: a read that failed is not a paper with no lines. Answering
+    // `lines: []` made the card read "no lines on this paper" for a database
+    // that was only unreachable, and the sheet below it offered a verify.
+    if (linesErr)
+      throw new HttpException(
+        `The lines on this paper could not be read: ${linesErr.message}`,
+        HttpStatus.INTERNAL_SERVER_ERROR,
+      );
+    if (linksErr)
+      throw new HttpException(
+        `The orders this paper is linked to could not be read: ${linksErr.message}`,
+        HttpStatus.INTERNAL_SERVER_ERROR,
+      );
 
     // Decision E48 — the receipts page renders the stored photo/PDF beside
     // the extracted lines. storage_path is a private-bucket object path, not
