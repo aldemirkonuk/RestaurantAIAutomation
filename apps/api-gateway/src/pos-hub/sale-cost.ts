@@ -136,6 +136,10 @@ export function pickSaleCostSource(
     // delivery restates the line (r102). FIFO draws every live lot, costed or
     // not, so the first one is picked over all of them and named only when it
     // carries a cost: a line drawn from an uncosted lot names no delivery.
+    // The lots arrive unfiltered by cost (every live lot FIFO can draw, #2533),
+    // so the cap is judged over all of them and the costed ones are picked out
+    // here for the parts only, never for the naming (integration: #2533 named
+    // priced[0], the oldest PRICED lot, which re-opens r102 F2).
     const live = (lots ?? [])
       .filter((l) => (l.stock_state ?? "live") === "live" && Number(l.qty) > 0)
       .sort((a, b) =>
@@ -153,8 +157,11 @@ export function pickSaleCostSource(
     // `live` above is every live lot (FIFO naming, r102 F2), costed or not; the
     // WAC is read over the priced, non-sample ones only, so the parts are too:
     // an uncosted lot as a part would enter the restated average at 0.
+    // The lots read stops one past the cap over EVERY live lot (#2533), so more
+    // than the cap live means the priced ones may not all have been read:
+    // capped, never a short shelf.
     const priced = live.filter((l) => l.unit_cost != null && l.cost_provenance !== "sample");
-    if (priced.length > COST_PARTS_CAP) partsCapped = true;
+    if (live.length > COST_PARTS_CAP) partsCapped = true;
     else if (priced.length > 0)
       parts = priced.map((l) => ({
         order_id: l.source_order_id ? String(l.source_order_id) : null,
