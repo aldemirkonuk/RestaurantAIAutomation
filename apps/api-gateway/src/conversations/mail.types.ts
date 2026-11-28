@@ -79,6 +79,12 @@ export interface MailPersonRow {
    * subject or order number only; the row then keeps its lastLine.
    */
   hitLine: string | null;
+  /**
+   * A thread of this person the house put off with "Not now" came back (its
+   * time came, the vendor has not written since) and still waits. Cleared
+   * when an owner or manager opens it.
+   */
+  backFromNotNow: boolean;
 }
 
 export interface MailPeoplePage {
@@ -123,6 +129,10 @@ export interface MailThreadRow {
    * Null when the marks could not be read; never false for "unknown".
    */
   newToYou: boolean | null;
+  /** Put off with "Not now" until this instant; null when it is not put off. */
+  notNowUntil: string | null;
+  /** Its "Not now" time came, the vendor has not written since, and it waits. */
+  backFromNotNow: boolean;
 }
 
 export interface MailThreadsPage {
@@ -286,6 +296,17 @@ export interface MailSeenAnswer {
    * when the thread has no letter between the house and this vendor.
    */
   seenThrough: string | null;
+  /**
+   * "Not now" on a vendor thread: `on` until `until` (the thread is not
+   * waiting meanwhile), or `back` once its time came. Null when not put off,
+   * when the vendor wrote again since, or for a team or guest thread.
+   */
+  notNow: MailNotNow | null;
+}
+
+export interface MailNotNow {
+  until: string;
+  state: "on" | "back";
 }
 
 /** The answer to POST/DELETE /mail/thread/not-now. */

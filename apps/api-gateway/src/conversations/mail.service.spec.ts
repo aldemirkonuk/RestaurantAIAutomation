@@ -500,6 +500,7 @@ describe("getThread", () => {
       waiting: false,
       attachmentsRead: true,
       heldMarksRead: true,
+      notNow: null,
     });
   });
 });
