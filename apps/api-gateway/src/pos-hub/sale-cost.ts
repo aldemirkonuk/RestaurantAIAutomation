@@ -25,6 +25,15 @@ export type SaleCostBasis =
 /** Written only by restate_sale_cost, when a verified invoice moves a sale's cost. */
 export const RESTATED_BASIS = "invoice_restated";
 
+/**
+ * Written only by cost_unpriced_sales (r110 g3): a sale that sold with no cost,
+ * costed by the first paper for its good checked after it. An estimate, never
+ * 'checked': the paper is real, but it is not the delivery the sale came from.
+ */
+export const COSTED_AFTER_SALE_BASIS = "costed_after_sale";
+export const COSTED_AFTER_SALE_WORDS =
+  "costed from the first paper checked after the sale";
+
 /** The unit (one bottle) cost a sale was costed at, and where it came from. */
 export interface SaleCostSource {
   unitCost: number;
@@ -78,6 +87,12 @@ export interface CostSnapshot {
   /** r109 g1: the shelf the unit cost was read over (restate_sale_cost v2). */
   cost_parts: CostPart[] | null;
   cost_parts_capped: boolean;
+  /**
+   * r110 g3: the row's share of one bottle, kept on EVERY row, costed or not,
+   * so a paper checked later can cost a sale that sold with no cost. Null when
+   * the bottle size is not known.
+   */
+  cost_share: number | null;
 }
 
 export const NO_COST_SNAPSHOT: CostSnapshot = {
@@ -88,7 +103,28 @@ export const NO_COST_SNAPSHOT: CostSnapshot = {
   cost_source_order_id: null,
   cost_parts: null,
   cost_parts_capped: false,
+  cost_share: null,
 };
+
+const round6 = (n: number) => Math.round(n * 1e6) / 1e6;
+
+/**
+ * A line's share of one bottle: the quantity for whole bottles, ml over bottle
+ * ml for a pour, to 6 places (cost_share numeric(14,6)). Null when it cannot
+ * be told: a pour from a bottle of unknown size, or an unreadable quantity.
+ */
+export function costShareOf(
+  mode: "whole_bottle" | "volume",
+  volumeMl: number,
+  bottleMl: number | null,
+  qty: number,
+): number | null {
+  if (mode === "whole_bottle")
+    return Number.isFinite(qty) && qty >= 0 ? round6(qty) : null;
+  if (bottleMl == null || !(bottleMl > 0)) return null;
+  if (!Number.isFinite(volumeMl) || volumeMl < 0) return null;
+  return round6(volumeMl / bottleMl);
+}
 
 const round4 = (n: number) => Math.round(n * 10000) / 10000;
 // cost_unit_at_sale is a six-place column; restate_sale_cost divides by it, so a
@@ -240,7 +276,8 @@ export function snapshotLineCost(
   ledgerRow?: SaleLedgerRow | null,
   part: "whole" | "fraction" = "whole",
 ): CostSnapshot {
-  if (!source) return NO_COST_SNAPSHOT;
+  const cost_share = costShareOf(mode, volumeMl, bottleMl, qty);
+  if (!source) return { ...NO_COST_SNAPSHOT, cost_share };
   // The fractional share of a bottle-mode line is a pour (record_glass_pour): it
   // has no ledger row and is worded as a pour, whatever mode the line is in.
   const pour = mode === "volume" || part === "fraction";
@@ -253,7 +290,8 @@ export function snapshotLineCost(
           ? source.unitCost * qty
           : null
       : glassCostFrom(source.unitCost, volumeMl, bottleMl);
-  if (cost === null || !Number.isFinite(cost)) return NO_COST_SNAPSHOT;
+  if (cost === null || !Number.isFinite(cost))
+    return { ...NO_COST_SNAPSHOT, cost_share };
   // A line names its delivery only when every bottle it drew came from that
   // lot: the whole line fits in what the lot has left for this check. A line
   // that does not fit was split across lots by FIFO, so it names none, and the
@@ -287,6 +325,7 @@ export function snapshotLineCost(
     // shelf's average, so it keeps no parts (the r102 single-order rule).
     cost_parts: drawn ? null : (source.parts ?? null),
     cost_parts_capped: drawn ? false : (source.partsCapped ?? false),
+    cost_share,
   };
 }
 
@@ -367,6 +406,8 @@ export function checkMarginFromRows(rows: ConsumptionCostRow[]): CheckMargin {
       costNote = "price not kept";
     } else if (restated) {
       costNote = "cost restated to the invoice";
+    } else if (r.cost_basis === COSTED_AFTER_SALE_BASIS) {
+      costNote = COSTED_AFTER_SALE_WORDS;
     } else if (r.cost_source_order_id === null) {
       unnamedLines++;
       costNote = "no single delivery named, so a later invoice will not restate it";

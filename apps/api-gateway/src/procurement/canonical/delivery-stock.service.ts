@@ -114,6 +114,10 @@ export interface FinalisedItem {
   /** Units still on the shelf in this delivery's lots of the item (`bottles_matched`). */
   bottlesMatched: number;
   source: "accepted_proposal" | "invoice_line";
+  /** Earlier sales of this good that sold with no cost, now costed from this paper (r110 g3). */
+  salesCosted: number;
+  /** Why none were costed when none could be, or why the costing failed; null otherwise. */
+  salesNote: string | null;
   basis?: string;
   /** How an invoice price became this cost (lane 1.4); absent for a proposal. */
   landed?: LandedBlock;
@@ -145,6 +149,8 @@ export interface CostRepair {
 export interface CostReceipt {
   deliveryId: string;
   finalised: FinalisedItem[];
+  /** Sum of `salesCosted` over the items. */
+  salesCosted: number;
   /** Items whose cost could not be settled, each with the reason. */
   stillProvisional: { inventoryId: string; reason: string }[];
   /** Per invoice: what it carries that is not cost, and what its tax did. */
@@ -801,7 +807,7 @@ export class DeliveryStockService {
     if (!items.length)
       return {
         ok: true,
-        value: { deliveryId, finalised: [], stillProvisional: [] },
+        value: { deliveryId, finalised: [], salesCosted: 0, stillProvisional: [] },
       };
 
     const priced = await this.agreedPrices(
@@ -844,7 +850,16 @@ export class DeliveryStockService {
           status: 503,
           error: `the delivery is VERIFIED but its cost could not be posted for item ${inventoryId}: ${posted.error}. The stock is correct and the lot stays provisional; verifying the delivery again posts the cost of every item still provisional, once.`,
         };
-      finalised.push(posted.value);
+      // r110 g3: the sales of this good that sold with no cost are costed by
+      // the first checked paper for it (first seal wins, so a re-cost finds none).
+      const sales = await this.costUnpricedSales(
+        restaurantId,
+        delivery.value.orderId,
+        inventoryId,
+        price.unitCost,
+        userId,
+      );
+      finalised.push({ ...posted.value, salesCosted: sales.rowsCosted, salesNote: sales.note });
     }
 
     return {
@@ -852,6 +867,7 @@ export class DeliveryStockService {
       value: {
         deliveryId,
         finalised,
+        salesCosted: finalised.reduce((n, f) => n + f.salesCosted, 0),
         stillProvisional,
         papers: priced.value.papers,
       },
@@ -1234,7 +1250,7 @@ export class DeliveryStockService {
         .map((l) => l.inventory_id as string),
     );
     if (!open.size)
-      return { ok: true, value: { deliveryId, finalised: [], stillProvisional: [] } };
+      return { ok: true, value: { deliveryId, finalised: [], salesCosted: 0, stillProvisional: [] } };
     return this.finaliseAtVerified(restaurantId, deliveryId, userId, open);
   }
 
@@ -1322,6 +1338,51 @@ export class DeliveryStockService {
     return { ok: true, value: out };
   }
 
+  /**
+   * The sales of one good that sold with no cost are costed by the first
+   * checked paper for it (r110 g3): the same step and the same guard as the
+   * order door's verifyReceipt (ProcurementService.costUnpricedSales), for the
+   * receipts page's path. House money only: a paper in another currency, or one
+   * whose currency or the house's is not stated, costs nothing and says why.
+   * It never un-verifies and never throws: a failure is a sentence on the item,
+   * and the next checked paper for this good costs those sales (first seal wins).
+   */
+  private async costUnpricedSales(
+    restaurantId: string,
+    orderId: string | null,
+    inventoryId: string,
+    unitCost: number,
+    userId: string | null,
+  ): Promise<{ rowsCosted: number; note: string | null }> {
+    if (!orderId) return { rowsCosted: 0, note: null };
+    const client = this.db.getClient();
+    const failed = (why: string) => ({
+      rowsCosted: 0,
+      note: `The sales of this good that sold with no cost were not costed: ${why}. The next checked paper for it costs them.`,
+    });
+    const [order, house] = await Promise.all([
+      client.from("procurement_orders").select("currency").eq("id", orderId).eq("restaurant_id", restaurantId).maybeSingle(),
+      client.from("restaurants").select("currency").eq("id", restaurantId).maybeSingle(),
+    ]);
+    if (order.error || house.error)
+      return failed(`the paper's currency could not be read (${(order.error ?? house.error)?.message})`);
+    const paper = String((order.data as { currency?: string | null } | null)?.currency ?? "").trim().toUpperCase();
+    const home = String((house.data as { currency?: string | null } | null)?.currency ?? "").trim().toUpperCase();
+    if (!paper || !home)
+      return { rowsCosted: 0, note: "The paper's or the house's currency is not stated, so the sales that sold with no cost were not costed from it." };
+    if (paper !== home)
+      return { rowsCosted: 0, note: `A paper in ${paper} costs nothing in a ${home} house, so the sales that sold with no cost were not costed from it.` };
+    const rpc = await client.rpc("cost_unpriced_sales", {
+      p_restaurant_id: restaurantId,
+      p_inventory_id: inventoryId,
+      p_order_id: orderId,
+      p_unit_cost: unitCost,
+      p_performed_by: userId,
+    });
+    if (rpc.error) return failed(rpc.error.message);
+    return { rowsCosted: Number((rpc.data as { rows_costed?: number } | null)?.rows_costed ?? 0), note: null };
+  }
+
   /** One `finalise_delivery_cost` call, and its receipt. */
   private async post(
     restaurantId: string,
@@ -1355,6 +1416,8 @@ export class DeliveryStockService {
         bottlesFinalised: Number(receipt.bottles_finalised ?? 0),
         bottlesMatched: Number(receipt.bottles_matched ?? 0),
         source: price.source,
+        salesCosted: 0,
+        salesNote: null,
         ...(price.basis ? { basis: price.basis } : {}),
         ...(price.landed ? { landed: price.landed } : {}),
         costTaxBasis: stamped.basis,
