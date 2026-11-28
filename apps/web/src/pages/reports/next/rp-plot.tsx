@@ -888,6 +888,9 @@ function usePhone(): boolean {
   );
 }
 
+/** What a thinned drawing leaves out, said where it does not cost a line: the label and the caption's title. */
+export const THINNED_SAID = 'the highest of each stretch; the table has every one';
+
 export function CatPlot({
   series,
   kind,
@@ -938,7 +941,7 @@ export function CatPlot({
   const label = `${KIND_WORDS[kind]} of ${yLabel} by ${xLabel}${hasPart ? `, ${partWords}` : ''}${
     hasProjection ? `, the ${projectedLabel ?? 'projected'} part dashed` : ''
   }${hasPrior ? `, ${priorName} dashed beside it` : ''}${hiddenWords}${
-    thinned ? `, ${data.length} of ${all.length} drawn, the highest of each stretch; the table has every one` : ''
+    thinned ? `, ${data.length} of ${all.length} drawn, ${THINNED_SAID}` : ''
   }${
     series.markLabel ? `, a tick on each bar ${series.markLabel}` : ''
   }${readingOf(
@@ -948,18 +951,21 @@ export function CatPlot({
   )}`;
   const markLabel = series.markLabel;
   // One line on a 375 px card: a third line, landing after the read, grew the till card (r109 CLS 0.088).
-  // The longer sentence ("the table has every one") rides the drawing's label for a screen reader.
+  // The caption keeps only the count (#2654); "the highest of each stretch; the table has every one" rides the
+  // drawing's label for a screen reader and the caption's title for a pointer.
+  const drawnWords = `${data.length} of ${all.length}${xLabel === 'day' ? ' days' : ''} drawn`;
   const captionText = `${titled(yLabel, unit)} · by ${xLabel}${zoom?.note ? ` · ${zoom.note}` : ''}${markLabel ? ` · the tick is ${markLabel}` : ''}${
-    thinned ? ` · ${data.length} of ${all.length}, highest per stretch${hasPrior ? ' of either line' : ''}` : ''
+    thinned ? ` · ${drawnWords}` : ''
   }`;
+  const captionLine = thinned ? <span title={THINNED_SAID}>{captionText}</span> : captionText;
   // The dashed drawing is named beside a swatch of itself: "Taken · by day, dashed: prior 30 days".
   const caption = hasPrior ? (
     <>
-      {captionText}, dashed: <span className="rp-plot-key" data-kind={kind} aria-hidden="true" />
+      {captionLine}, dashed: <span className="rp-plot-key" data-kind={kind} aria-hidden="true" />
       {(priorLabel ?? 'the prior window').replace(/^the /, '')}
     </>
   ) : (
-    captionText
+    captionLine
   );
   // Bullet bars: the value axis always takes in every tick and every rule, so none is cut off the top.
   const markTop = markLabel
