@@ -12,13 +12,15 @@
 import { useState } from 'react';
 import { categoryLabel } from './rp-format';
 import type { ReadingRow } from './rp-catalogue';
+import { withheldSentenceWords } from './rp-registers-trade';
 
-export default function ReadingList({ rows }: { rows: ReadingRow[] }) {
+export default function ReadingList({ rows, withheld = 0 }: { rows: ReadingRow[]; withheld?: number }) {
   const [only, setOnly] = useState<string | null>(null);
   const cats = Array.from(new Set(rows.map((r) => r.category)));
   const shown = only ? rows.filter((r) => r.category === only) : rows;
   return (
     <>
+      {withheld > 0 && <p className="rp-note">{withheldSentenceWords(withheld)}</p>}
       <div className="rp-row">
         {cats.map((c) => (
           <button

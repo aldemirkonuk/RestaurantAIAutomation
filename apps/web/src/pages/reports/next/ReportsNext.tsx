@@ -445,7 +445,7 @@ export default function ReportsNext({ ground }: ReportsNextProps) {
   const opening = useMemo(() => {
     if (data.reading.failure) return failureLine('insight register', data.reading.failure);
     if (data.reading.loading || !data.reading.data) return 'Reading the registers…';
-    const top = data.reading.data[0];
+    const top = data.reading.data.rows[0];
     return top ? top.sentence : 'The engine has nothing to say about this restaurant yet.';
   }, [data.reading]);
 
