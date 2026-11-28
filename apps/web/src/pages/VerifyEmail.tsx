@@ -29,6 +29,7 @@ import {
 import { WrongAddress } from '../components/auth/WrongAddress'
 
 type SessionPair = { accessToken: string; refreshToken: string }
+import { WrongAddress } from '../components/auth/WrongAddress'
 
 const POLL_FIRST_MS = 5_000
 const POLL_SLOWEST_MS = 30_000
