@@ -201,6 +201,12 @@ export interface MailMessage {
    * the page's `heldMarksRead` is false.
    */
   filedFromHeld: MailFiledFromHeld | null;
+  /**
+   * r109 mail-gap g1: what a checked delivery notice said of a letter the
+   * house sent. `did_not_arrive` for a failure (5.x.x), `delayed` while the
+   * receiving side is still trying (4.x.x). Null on every other letter.
+   */
+  delivery: MailDelivery | null;
 }
 
 /** Who vouched for a held letter, when, and why it had been held. */
@@ -212,12 +218,6 @@ export interface MailFiledFromHeld {
   /** True when a person was recorded at all (a name may still be missing). */
   byRecorded: boolean;
   at: string | null;
-  /**
-   * r109 mail-gap g1: what a checked delivery notice said of a letter the
-   * house sent. `did_not_arrive` for a failure (5.x.x), `delayed` while the
-   * receiving side is still trying (4.x.x). Null on every other letter.
-   */
-  delivery: MailDelivery | null;
 }
 
 export interface MailDelivery {
@@ -284,6 +284,12 @@ export interface MailThreadPage {
    * could not be read: the page must say so, never show them as plain mail.
    */
   heldMarksRead: boolean;
+  /**
+   * "Not now" on a vendor thread: `on` until `until` (the thread is not
+   * waiting meanwhile), or `back` once its time came. Null when not put off,
+   * when the vendor wrote again since, or for a team or guest thread.
+   */
+  notNow: MailNotNow | null;
 }
 
 /** The answer to POST /mail/thread/seen. */
@@ -296,12 +302,6 @@ export interface MailSeenAnswer {
    * when the thread has no letter between the house and this vendor.
    */
   seenThrough: string | null;
-  /**
-   * "Not now" on a vendor thread: `on` until `until` (the thread is not
-   * waiting meanwhile), or `back` once its time came. Null when not put off,
-   * when the vendor wrote again since, or for a team or guest thread.
-   */
-  notNow: MailNotNow | null;
 }
 
 export interface MailNotNow {

@@ -320,6 +320,11 @@ export interface MailMessage {
   senderCheck?: 'passed' | 'failed' | null;
   signedBy?: string | null;
   /**
+   * r109 mail-gap g1: what a checked delivery notice said of a letter the
+   * house sent. Null or absent on every other letter, and from an older gateway.
+   */
+  delivery?: MailDelivery | null;
+  /**
    * Set when a person filed this letter from Who is writing after it was held
    * (r37 walk w3 M-F2). Absent from a gateway that predates it.
    */
@@ -348,11 +353,6 @@ export function filedFromHeldWords(f: MailFiledFromHeld, vendor: string): string
   const who = f.byName ?? (f.byRecorded ? 'someone whose name is not on record' : 'nobody recorded');
   const when = f.at ? `, ${fmtWhen(f.at)}` : '';
   return `${why}; filed under ${vendor} by ${who}${when}.`;
-  /**
-   * r109 mail-gap g1: what a checked delivery notice said of a letter the
-   * house sent. Null or absent on every other letter, and from an older gateway.
-   */
-  delivery?: MailDelivery | null;
 }
 
 /** A delivery notice's mark on a house letter (GET /mail/thread). */
