@@ -100,3 +100,19 @@
     min-width: 44px;
   }
 }
+
+/* Touch targets under 600 px (r107 walk F-375 / finding 4): the sheet download, Add to
+   menu, Add details, Make current and Change price were 18-30 px high. 44 px, centred, and
+   nothing else about them moves: these sit outside the rows' reserved room, and there is
+   no transition. */
+@media (max-width: 599px) {
+  .mdv-touch {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    min-width: 44px;
+    max-width: 100%;
+    white-space: normal;
+    text-align: left;
+  }
+}

@@ -294,7 +294,7 @@ function AddItemForm({ onAdd, adding, error, canPrice }: {
           />
         </>
       ) : null}
-      <button type="submit" className="cl-btn cl-focus" disabled={adding || !name.trim()}>
+      <button type="submit" className="cl-btn cl-focus mdv-touch" disabled={adding || !name.trim()}>
         {adding ? 'Adding…' : 'Add to menu'}
       </button>
       {error ? (
@@ -477,7 +477,7 @@ function MenuRow({ line, currency, onDiscard, discarding, isNew = false, testId 
             <button
               ref={changeButton}
               type="button"
-              className="cl-btn cl-focus"
+              className="cl-btn cl-focus mdv-touch"
               onClick={() => {
                 setDraft({ glass: priceText(line.by_glass_price, currency), bottle: priceText(line.bottle_price, currency) });
                 edit.onOpen();

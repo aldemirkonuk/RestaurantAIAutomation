@@ -906,3 +906,25 @@ describe('MenuNext — a narrow screen gets cards, not a table to scroll (r106 m
     expect(narrow).not.toMatch(/animation|transition/);
   });
 });
+
+describe('MenuNext — controls are 44 px high on a phone (r107 walk finding 4)', () => {
+  it('marks the sheet download, Add to menu, Add details and Change price as touch targets', async () => {
+    mockGetMenu.mockResolvedValue(menu({ items: [line({ name: 'Raki' })] }));
+    mount();
+    await screen.findAllByTestId('menu-row');
+    for (const name of ['Download this menu as a sheet', /Add to menu/, 'Change the price of Raki']) {
+      expect(await screen.findByRole('button', { name })).toHaveClass('mdv-touch');
+    }
+    expect(await screen.findByRole('button', { name: /Add details/ })).toHaveClass('mdv-touch');
+  });
+
+  it('Make current carries the same class, and the narrow rule gives it 44 px with no motion', () => {
+    const versions = readFileSync('src/pages/menu/next/MenuVersions.tsx', 'utf8');
+    expect(versions).toMatch(/className="cl-btn cl-focus mdv-touch"\s+data-on=/);
+    const css = readFileSync('src/pages/menu/next/menu-rows.css', 'utf8');
+    const rule = css.slice(css.lastIndexOf('@media (max-width: 599px)'));
+    expect(rule).toContain('.mdv-touch');
+    expect(rule).toContain('min-height: 44px');
+    expect(rule).not.toMatch(/transition|animation/);
+  });
+});

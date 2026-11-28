@@ -426,7 +426,7 @@ export function ReadMenuForm({ canManage, onRead, onReadStart, onReadDone, onCho
         <div>
           <button
             type="button"
-            className="mdv-link"
+            className="mdv-link mdv-touch"
             aria-expanded={detailsOpen}
             aria-controls="menu-read-details"
             onClick={() => setDetails((o) => !o)}
@@ -667,7 +667,7 @@ function VersionRow({ v, label, canManage, lastUsedId, planning, onPlan, onRemov
         {!v.current && canManage && readState === 'done' ? (
           <button
             type="button"
-            className="cl-btn cl-focus"
+            className="cl-btn cl-focus mdv-touch"
             data-on={planning ? 'true' : 'false'}
             onClick={() => onPlan(v.menuId)}
             aria-label={`Make ${label} current`}
