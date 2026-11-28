@@ -76,8 +76,16 @@ function makeDb(opts: {
 
 function setup(over: Partial<Parameters<typeof makeDb>[0]> = {}) {
   const users: Row[] = over.users ?? [
+<<<<<<< HEAD
     { user_id: "u1", email: "selin@typo.test", email_verified: false, restaurant_id: "h1", session_version: 0 },
     { user_id: "u2", email: "taken@house.test", email_verified: true, session_version: 0 },
+||||||| c5a111162
+    { user_id: "u1", email: "selin@typo.test", email_verified: false, restaurant_id: "h1" },
+    { user_id: "u2", email: "taken@house.test", email_verified: true },
+=======
+    { user_id: "u1", email: "selin@typo.test", email_verified: false, restaurant_id: "h1", session_version: 0 },
+    { user_id: "u2", email: "taken@house.test", email_verified: true },
+>>>>>>> 92a0c49d923ddcbb484765481022159e3120d61c
   ];
   const verifs: Row[] = over.verifs ?? [
     { id: "v-old", user_id: "u1", email: "selin@typo.test", token: "old-token", verified_at: null },
@@ -230,5 +238,43 @@ describe("changeUnverifiedEmail", () => {
     );
     expect(users[0].email).toBe("selin@typo.test");
     expect(sent).toHaveLength(0);
+  });
+
+  it("a link row for the old address that lands after the move (a resend racing it) verifies nothing", async () => {
+    const { service, users, verifs } = setup();
+    await service.changeUnverifiedEmail("u1", "selin@house.test");
+    verifs.push({
+      id: "v-race",
+      user_id: "u1",
+      email: "selin@typo.test",
+      token: "race-token",
+      verified_at: null,
+      expires_at: "2999-01-01T00:00:00Z",
+    });
+    await expect(service.verifyEmail("race-token", "u1")).rejects.toMatchObject({
+      response: { code: "LINK_FOR_OLD_ADDRESS" },
+    });
+    expect(users[0].email_verified).toBe(false);
+  });
+
+  it("a link for the address the account has now still verifies it", async () => {
+    const { service, users, verifs } = setup();
+    await service.changeUnverifiedEmail("u1", "selin@house.test");
+    verifs.find((v) => v.token === "new-token")!.expires_at = "2999-01-01T00:00:00Z";
+    await service.verifyEmail("new-token", "u1");
+    expect(users[0].email_verified).toBe(true);
+  });
+
+  it("the link's address is the third argument; the second is the code path's proved address", async () => {
+    const { service, users } = setup();
+    const verify = (service as any).verifyEmailProvedByLink.bind(service);
+    // the account is still at selin@typo.test: a link mailed to another address proves nothing
+    await expect(verify("u1", null, "selin@house.test")).rejects.toMatchObject({
+      response: { code: "LINK_FOR_OLD_ADDRESS" },
+    });
+    expect(users[0].email_verified).toBe(false);
+    // a link mailed to the address the account has verifies it
+    await verify("u1", null, "selin@typo.test");
+    expect(users[0].email_verified).toBe(true);
   });
 });
