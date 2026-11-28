@@ -2061,8 +2061,17 @@ export class MenusService {
     // choosing it again answered "already_current" with zero lines: a switch
     // that could never be finished, reported as one that had been. Now a failed
     // read throws here and nothing is changed.
-    const lines = (await this.readLines(menuId, restaurantId)) as unknown as InsertedMenuItem[];
-    const version = await this.readVersionRow(restaurantId, menuId);
+    // The lines and the version row need only the ids, so they are asked
+    // together. Settled, not Promise.all, so the lines' failure still wins
+    // when both fail, exactly as when the two reads ran one after the other.
+    const [linesRead, versionRead] = await Promise.allSettled([
+      this.readLines(menuId, restaurantId),
+      this.readVersionRow(restaurantId, menuId),
+    ]);
+    if (linesRead.status === "rejected") throw linesRead.reason;
+    if (versionRead.status === "rejected") throw versionRead.reason;
+    const lines = linesRead.value as unknown as InsertedMenuItem[];
+    const version = versionRead.value;
     assertReadFinished(version);
     const plan = await this.computePlan(restaurantId, menuId, version.status === "active", lines, readMomentOf(version));
     if (plan.fingerprint !== fingerprint.trim()) {
