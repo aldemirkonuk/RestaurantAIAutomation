@@ -458,9 +458,6 @@ const till = analysis<TillWindow>({
     return { ...w, shownChecks: same ? shown.checkCount : null };
   },
   takesWindow: true,
-  // The till's takings are a sales figure (ADR 0298 decision 9): the gateway
-  // answers a reader without sales withheld, and the page does not ask.
-  readers: ['owner', 'manager'],
   select: (raw) => {
     const d = obj(raw);
     return {
@@ -659,7 +656,7 @@ const till = analysis<TillWindow>({
         xLabel: 'week beginning',
         yLabel: 'weekday',
         unit: 'taken',
-        format: (v) => money(v, 'compact'),
+        format: (v: number) => money(v, 'compact'),
       };
     });
     const getTable = once(() => ({
