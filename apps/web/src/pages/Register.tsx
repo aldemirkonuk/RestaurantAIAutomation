@@ -148,8 +148,6 @@ export function Register() {
   const [createPassword, setCreatePassword] = useState('')
   const [createConfirm, setCreateConfirm] = useState('')
 
-  // The restaurant form moved to /get-started (#1930); the draft keeps its
-  // restaurant fields empty so an older stored draft still parses.
   // Write what was typed, 400 ms after the last key, and again as the page
   // goes away. Only the allow-listed non-secret fields reach registerDraft.
   // The restaurant form is gone from this page (the house is opened on
