@@ -7,6 +7,7 @@ import {
   NotFoundException,
   ServiceUnavailableException,
 } from "@nestjs/common";
+import { photoUrlsOf } from "./drink-photo.service";
 import { DatabaseService } from "../database/database.service";
 import { seesHouseAmounts } from "../dashboard/amounts-for-role";
 import { BASE_UNIT_WORDS, BaseUnit, CostItem, recipeCost } from "./recipe-cost";
@@ -133,6 +134,8 @@ export interface DrinkCard {
     usablePct: number | null;
   }>;
   allergens: RowAllergens;
+  /** The drink's photo, a 10-minute signed URL; null when it has none or the photo read failed (r110 drinks-g3). */
+  photoUrl: string | null;
 }
 
 /** A house-made component a card's made line draws, with what one batch of it makes (null while unset). */
@@ -804,6 +807,7 @@ export class DishesService {
           usablePct: l.role === "stocked" ? num(l.usable_pct) : null,
         })),
         allergens: rowAllergens(rows, yieldServes, stated),
+        photoUrl: null,
       });
     }
     // Only components this house's lines draw, read from this house's dishes (a made line naming another house's dish finds none).
@@ -814,6 +818,11 @@ export class DishesService {
       yieldBaseUnit: (r.yield_base_unit ?? null) as string | null,
     }));
     return { drinks: cards, components };
+
+    // The photos last, in one signed batch per 100 drinks; a failed photo read prints the book without them.
+    const photos = await photoUrlsOf(client, restaurantId, cards.map((c) => c.cocktailId));
+    for (const c of cards) c.photoUrl = photos.get(c.cocktailId) ?? null;
+    return { drinks: cards };
   }
 
   /**
