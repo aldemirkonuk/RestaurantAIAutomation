@@ -200,7 +200,7 @@ export function useMailThreads(withKey: string | null) {
 }
 
 /**
- * GET /mail/thread?key=<thread_key>[&with=vendor:<id>]. The first page is the newest 50 letters;
+ * GET /mail/thread?key=<thread_key>[&with=<person key>]. The first page is the newest 50 letters;
  * "Show earlier letters" asks for the page `before` the oldest one held.
  * Pages are stored newest-first, so a reader joins them oldest-first.
  */
