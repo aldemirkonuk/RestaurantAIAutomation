@@ -28,7 +28,7 @@
  * those nulls, and the cuttings render them as em dashes.
  */
 
-import { useCallback, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useQueries, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
 import { apiClient } from '@/services/api/client';
@@ -68,6 +68,9 @@ export interface Register<T> {
 
 /** Exported so a write elsewhere (`useGoalsDesk`) can invalidate this read. */
 export const ROOT = 'reports-next';
+
+/** The till windows the chips offer; the idle warm-up reads each of them. */
+export const TILL_WINDOWS = [7, 30, 90] as const;
 
 /* ────────────────────────────────────────────────── the sheet itself ───── */
 
@@ -215,6 +218,12 @@ export interface ReportsNextData {
   /** The till window is the ONLY period control on the page — see the note. */
   tillDays: number;
   setTillDays: (days: number) => void;
+  /**
+   * Reads, ahead of the click, what a till window would show. Same query key
+   * and read as the cutting itself, so the click renders from cache. A window
+   * already held fresh is not read again.
+   */
+  warmTillWindow: (days: number) => void;
   sheet: SheetState;
   saveSheet: (next: SheetState) => void;
   /** False while the preferences API has not answered — the sheet is not yet the reader's. */
@@ -270,22 +279,81 @@ export function useReportsNextData(
     return out;
   }, [active, activeRole]);
 
-  const results = useQueries({
-    queries: active.map((id) => {
+  /** One cutting's read for one till window — shared by the cutting and the warm-up. */
+  const readOf = useCallback(
+    (id: AnalysisId, days: number) => {
       const spec = CATALOGUE[id];
       return {
-        queryKey: [ROOT, id, rid, spec.takesWindow ? tillDays : null],
-        enabled: !!rid && !heldBack.has(id),
+        queryKey: [ROOT, id, rid, spec.takesWindow ? days : null],
         staleTime: 60_000,
-        retry: 1,
         queryFn: async () => {
-          const { data } = await apiClient.get<unknown>(spec.path!(rid as string, { days: tillDays }));
+          const { data } = await apiClient.get<unknown>(spec.path!(rid as string, { days }));
           return spec.select(data);
         },
       };
-    }),
+    },
+    [rid],
+  );
+
+  const results = useQueries({
+    queries: active.map((id) => ({
+      ...readOf(id, tillDays),
+      enabled: !!rid && !heldBack.has(id),
+      retry: 1,
+    })),
   });
 
+  /** Starts one till window's reads; resolves when they have all landed or failed. */
+  const warmWindow = useCallback(
+    (days: number): Promise<unknown> => {
+      if (!rid || days === tillDays) return Promise.resolve();
+      const reads: Promise<unknown>[] = [];
+      for (const id of active) {
+        if (!CATALOGUE[id].takesWindow || heldBack.has(id)) continue;
+        reads.push(qc.prefetchQuery({ ...readOf(id, days), retry: 1 }));
+      }
+      return Promise.all(reads);
+    },
+    [rid, tillDays, active, heldBack, qc, readOf],
+  );
+
+  const warmTillWindow = useCallback((days: number) => void warmWindow(days), [warmWindow]);
+
+  // Once the cold read has settled, and the browser is idle, read the other
+  // till windows the chips offer, one window at a time, under the very keys the
+  // click uses — so the click is a redraw, not a round trip. Never on a
+  // data-saver connection, and never before the reads the page is waiting on.
+  const settled = results.length > 0 && results.every((q) => !q.isFetching);
+  useEffect(() => {
+    if (!rid || !settled) return;
+    if ((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) return;
+    let cancelled = false;
+    const idle = (fn: () => void): (() => void) => {
+      if (typeof requestIdleCallback === 'function') {
+        const h = requestIdleCallback(fn);
+        return () => cancelIdleCallback(h);
+      }
+      const h = setTimeout(fn, 200);
+      return () => clearTimeout(h);
+    };
+    let cancel = () => {};
+    const rest = TILL_WINDOWS.filter((d) => d !== tillDays);
+    const next = (i: number) => {
+      if (cancelled || i >= rest.length) return;
+      cancel = idle(() => {
+        void warmWindow(rest[i]).then(() => next(i + 1));
+      });
+    };
+    next(0);
+    return () => {
+      cancelled = true;
+      cancel();
+    };
+  }, [rid, settled, tillDays, warmWindow]);
+
+  const kept = useRef<
+    Partial<Record<AnalysisId, { reg: Register<unknown>; data: unknown; loading: boolean; error: unknown }>>
+  >({});
   const registers = useMemo(() => {
     const map: Partial<Record<AnalysisId, Register<unknown>>> = {};
     active.forEach((id, i) => {
@@ -302,12 +370,21 @@ export function useReportsNextData(
         };
         return;
       }
-      map[id] = {
+      // The same object again while nothing it says has changed, so a card that
+      // is memoised on its register does not redraw for another card's read.
+      const prev = kept.current[id];
+      if (prev && prev.data === q.data && prev.loading === q.isPending && prev.error === q.error) {
+        map[id] = prev.reg;
+        return;
+      }
+      const reg: Register<unknown> = {
         data: q.data,
         loading: q.isPending,
         failure: q.isError ? failureOf(q.error) : null,
         refetch: () => void q.refetch(),
       };
+      kept.current[id] = { reg, data: q.data, loading: q.isPending, error: q.error };
+      map[id] = reg;
     });
     return map;
     // `results` is a fresh array each render; the ids and their states are what
@@ -343,6 +420,7 @@ export function useReportsNextData(
     reading,
     tillDays,
     setTillDays,
+    warmTillWindow,
     sheet,
     saveSheet,
     sheetKnown: !prefsLoading,

@@ -28,7 +28,7 @@
  * whatever type is selected.
  */
 
-import { useMemo } from 'react';
+import { memo } from 'react';
 import {
   ChartArea,
   ChartColumn,
@@ -54,7 +54,7 @@ import { Grip, PlacingBar } from './Placing';
 import type { ArrangeApi } from './rp-arrange';
 import { GRAPH_LABEL, type AnalysisId, type GraphType } from './rp-sheet';
 import type { AnalysisView } from './rp-view';
-import type { Register } from './useReportsNextData';
+import { TILL_WINDOWS, type Register } from './useReportsNextData';
 
 /**
  * The drawing the cutting is currently set to, as a mark rather than a word.
@@ -80,11 +80,14 @@ function GraphIcon({ graph }: { graph: GraphType }) {
 export function TillWindowPicker({
   days,
   onChange,
+  onWarm,
 }: {
   days: number;
   onChange: (d: number) => void;
+  /** Called when a chip is hovered, focused or touched, before any click. */
+  onWarm?: (d: number) => void;
 }) {
-  const options = useMemo(() => [7, 30, 90], []);
+  const options = TILL_WINDOWS;
   return (
     <div role="group" aria-label="Till window" style={{ display: 'flex', gap: 3 }}>
       {options.map((d) => (
@@ -94,6 +97,9 @@ export function TillWindowPicker({
           className="rp-chip rp-ink rp-focus rp-no-drag"
           aria-pressed={days === d}
           onClick={() => onChange(d)}
+          onPointerEnter={onWarm && (() => onWarm(d))}
+          onFocus={onWarm && (() => onWarm(d))}
+          onTouchStart={onWarm && (() => onWarm(d))}
         >
           {d}d
         </button>
@@ -202,9 +208,11 @@ export interface CuttingProps {
   onSwap: (to: AnalysisId) => void;
   onRemove: () => void;
   onDays: (d: number) => void;
+  /** Warms a window's read ahead of the click (perf-p6-4). */
+  onWarmDays?: (d: number) => void;
 }
 
-export default function Cutting({
+function Cutting({
   id,
   graph,
   register,
@@ -216,6 +224,7 @@ export default function Cutting({
   onSwap,
   onRemove,
   onDays,
+  onWarmDays,
 }: CuttingProps) {
   const spec = CATALOGUE[id];
   const drawn = graphOrDefault(id, graph);
@@ -258,7 +267,7 @@ export default function Cutting({
             </button>
           </div>
         ) : spec.takesWindow ? (
-          <TillWindowPicker days={ctx.days} onChange={onDays} />
+          <TillWindowPicker days={ctx.days} onChange={onDays} onWarm={onWarmDays} />
         ) : null}
       </div>
 
@@ -313,3 +322,6 @@ export default function Cutting({
     </section>
   );
 }
+
+/** Memoised: the page hands each cutting only what it reads (perf-p4-5). */
+export default memo(Cutting);
