@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
+import { clearRegisterDraft, readRegisterDraft, writeRegisterDraft, type RegisterDraft } from '../lib/registerDraft'
 import { useNavigate, useSearchParams, useLocation, Link } from 'react-router-dom'
 import { readInviteMailSecret } from '../lib/inviteMailSecret'
 import { motion, AnimatePresence } from 'framer-motion'
@@ -85,6 +86,10 @@ export function Register() {
     if (searchParams.get('invite') || type === 'join') return 'join'
     return 'create'
   })
+  // A draft typed before a reload or a trip to /verify-email and back. Read
+  // once, before the first paint, so restoring replays nothing and moves nothing.
+  const [draft] = useState(() => readRegisterDraft(path))
+  const draftDone = useRef(false)
   const [pathAStep, setPathAStep] = useState<PathAStep>(1)
     const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -98,16 +103,100 @@ export function Register() {
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   // Path A account fields
-  const [joinName, setJoinName] = useState('')
-  const [joinEmail, setJoinEmail] = useState('')
+  const [joinName, setJoinName] = useState(path === 'join' ? draft?.name ?? '' : '')
+  const [joinEmail, setJoinEmail] = useState(path === 'join' ? draft?.email ?? '' : '')
   const [joinPassword, setJoinPassword] = useState('')
   const [joinConfirm, setJoinConfirm] = useState('')
 
   // Path B account fields
-  const [createName, setCreateName] = useState('')
-  const [createEmail, setCreateEmail] = useState('')
+  const [createName, setCreateName] = useState(path === 'create' ? draft?.name ?? '' : '')
+  const [createEmail, setCreateEmail] = useState(path === 'create' ? draft?.email ?? '' : '')
   const [createPassword, setCreatePassword] = useState('')
   const [createConfirm, setCreateConfirm] = useState('')
+
+  // The restaurant form moved to /get-started (#1930); the draft keeps its
+  // restaurant fields empty so an older stored draft still parses.
+  // Write what was typed, 400 ms after the last key, and again as the page
+  // goes away. Only the allow-listed non-secret fields reach registerDraft.
+  const typed: RegisterDraft = {
+    mode: path,
+    name: path === 'join' ? joinName : createName,
+    email: path === 'join' ? joinEmail : createEmail,
+    restaurantName: '',
+    address: '',
+    city: '',
+    country: '',
+    postalCode: '',
+    phone: '',
+  }
+  const typedRef = useRef(typed)
+  typedRef.current = typed
+  const typedKey = JSON.stringify(typed)
+  useEffect(() => {
+    const t = setTimeout(() => {
+      if (!draftDone.current) writeRegisterDraft(typedRef.current)
+    }, 400)
+    return () => clearTimeout(t)
+  }, [typedKey])
+  useEffect(() => {
+    const flush = () => {
+      if (!draftDone.current) writeRegisterDraft(typedRef.current)
+    }
+    window.addEventListener('pagehide', flush)
+    return () => {
+      window.removeEventListener('pagehide', flush)
+      flush()
+    }
+  }, [])
+  /** The sign-up went through: the draft has done its work. */
+  const finishDraft = () => {
+    draftDone.current = true
+    clearRegisterDraft()
+  }
+
+  /**
+   * The money this house reports in — asked, never assumed.
+   *
+   * `restaurants.currency` carried `DEFAULT 'USD'` and this form never named the
+   * column, so all fourteen production houses asserted dollars: two in Turkiye,
+   * one in London, none of them ever asked (ADR 0117 Q25, founder 2026-09-05).
+   * The default is dropped and the question is asked here.
+   *
+   * Three states, and they are deliberately distinct:
+   *   - `null`  the manager has not touched it, so the STATED DEFAULT below
+   *             stands and is what gets sent. The screen says so in words
+   *             before it is recorded (ADR 0083).
+   *   - a code  the manager confirmed or changed it.
+   *   - `''`    the manager explicitly chose "not now". NOTHING is sent, the row
+   *             stores NULL, and every screen says "currency not recorded"
+   *             rather than printing a dollar sign.
+   */
+  const [currencyChoice, setCurrencyChoice] = useState<string | null>(null)
+
+  /**
+   * The point the house asserted, taken from the Google Places selection.
+   *
+   * `restaurants.latitude` / `.longitude` have existed since
+   * `supabase/migrations/20260807001252_distributor_geo_foundation.sql:50-51`
+   * and were NULL on all 14 production rows, because this form resolved the
+   * coordinate as part of the same `fetchFields` call that fills in the city and
+   * postcode (PlacesAutocomplete.tsx:248-260) and then dropped it. Nothing that
+   * needs a location — the calendar's weather overlay first — can exist without
+   * it (ADR 0111 slice 1).
+   *
+   * It is null until a place is CHOSEN from the list, and it is cleared the
+   * moment the address is edited by hand: a coordinate that no longer matches
+   * the address on screen is worse than none, because nothing downstream can
+   * tell the two apart.
+   */
+  const [placePoint, setPlacePoint] = useState<{
+    latitude: number
+    longitude: number
+    googlePlaceId: string | null
+  } | null>(null)
+
+  // Restaurant form section (left-rail sub-navigation within pathBStep 2)
+  const [restaurantSection, setRestaurantSection] = useState<1 | 2 | 3>(1)
 
   // Email availability checking state
   const [joinEmailCheck, setJoinEmailCheck] = useState<EmailAvailability>({ checking: false, available: null, error: null })
@@ -428,6 +517,7 @@ export function Register() {
         password: joinPassword,
         ...(inviteMailSecret ? { emailSecret: inviteMailSecret } : {}),
       })
+      finishDraft()
       navigate('/', { replace: true })
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to join restaurant')
@@ -796,6 +886,7 @@ export function Register() {
               email: createEmail,
               password: createPassword,
             })
+            finishDraft()
             navigate('/verify-email', { replace: true })
           } catch (err: unknown) {
             setError(err instanceof Error ? err.message : 'Registration failed')
@@ -819,7 +910,12 @@ export function Register() {
       </div>
       <GoogleSignInButton
         mode="register"
-        onSuccess={() => navigate('/get-started', { replace: true })}
+        onSuccess={() => {
+          // The sign-up went through: the typed name and email must not stay
+          // behind for the next person at this till (r107 g2).
+          finishDraft()
+          navigate('/get-started', { replace: true })
+        }}
         onError={setError}
       />
     </div>
