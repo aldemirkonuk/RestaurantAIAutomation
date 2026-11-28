@@ -506,8 +506,8 @@ export class AuthController {
   async registerRestaurant(@Body() dto: RegisterRestaurantDto) {
     this.logger.log(`Path B house attempt: ${dto.email}`);
     const tokens = await this.authService.registerRestaurant(dto);
-    // Path B creates no account, so no verification mail leaves here; the
-    // answer carries the opened house's `restaurantId` (DD-r104-6 PR 2).
+    // `tokens` is the session pair and the `restaurantId` of the house just opened.
+    // There is no `verificationMail`: the address was verified before this door opens.
     return {
       success: true,
       ...tokens,
