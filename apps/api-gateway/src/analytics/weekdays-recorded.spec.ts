@@ -147,6 +147,21 @@ describe("the week's shape reads only the weekdays recorded", () => {
     expect(out.basis.weekday).not.toContain("left out");
   });
 
+  it("a log whose lines all lack a bottle figure is flagged uncountedOnly, not left looking empty (ADR 0297)", async () => {
+    // #2332 f4cd6be5c, ported here at integ 2026-11-28: the union keeps the week's
+    // shape specs in this file (its absent-not-zero.spec.ts block was #1631's twin).
+    const uncounted = Array.from({ length: 90 }, (_, i) => ({ date: dayAgo(i + 1), qty: null as unknown as number }));
+    const out = await seasonality(uncounted);
+    expect(out.weekdayProfile).toEqual([]);
+    expect(out.uncountedOnly).toBe(true);
+    expect(out.basis.units).toContain("carry no bottle figure");
+    const counted = await seasonality(byWeekday(() => 3));
+    expect(counted.uncountedOnly).toBe(false);
+    const empty = await seasonality([]);
+    expect(empty.weekdayProfile).toEqual([]);
+    expect(empty.uncountedOnly).toBe(false);
+  });
+
   it("the trend still reads every day in order", async () => {
     const out = await seasonality(byWeekday((w) => (w === "Monday" ? null : 3)));
     expect(out.trendPerDayPct).not.toBeNull();
