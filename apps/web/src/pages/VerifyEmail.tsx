@@ -3,7 +3,7 @@ import { usePublicDesign } from '../lib/mudavym/publicDesign'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useSearchParams, Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
-import { Mail, CheckCircle, Loader2, AlertCircle } from 'lucide-react'
+import { Mail, CheckCircle, AlertCircle } from 'lucide-react'
 import { AuthShell, AuthCard } from '../components/brand/AuthShell'
 import { Button } from '../components/ui'
 import { toast } from 'sonner'
@@ -12,6 +12,7 @@ import { apiClient, getErrorMessage } from '../services/api/client'
 import { tokenClaims, tokenHouse } from '../lib/houseMemory'
 import { afterVerifyIn } from '../lib/afterVerifyIn'
 import { prefetchWhenIdle } from '../lib/stepPrefetch'
+import { Pending } from '@/components/onboarding/Pending'
 import {
   CODE_REFUSAL_SENTENCE,
   clearSignUpMail,
@@ -31,7 +32,6 @@ import { inboxLinkFor } from '../lib/mailProvider'
 import { RESEND_WAIT_SECONDS, retryAfterSeconds, useResendCooldown } from '../lib/useResendCooldown'
 
 type SessionPair = { accessToken: string; refreshToken: string }
-import { WrongAddress } from '../components/auth/WrongAddress'
 
 const POLL_FIRST_MS = 5_000
 /**
@@ -797,11 +797,7 @@ export function VerifyEmail() {
             >
               {verifying ? (
                 <>
-                  <Loader2
-                    className="w-4 h-4 animate-spin mr-2"
-                    strokeWidth={1.75}
-                  />
-                  Verifying...
+                  <Pending label="Verifying..." />
                 </>
               ) : (
                 'Verify My Email'
@@ -842,11 +838,7 @@ export function VerifyEmail() {
             >
               {resending ? (
                 <>
-                  <Loader2
-                    className="w-4 h-4 animate-spin mr-2"
-                    strokeWidth={1.75}
-                  />
-                  Resending...
+                  <Pending label="Resending..." />
                 </>
               ) : (
                 'Resend Verification Email'
