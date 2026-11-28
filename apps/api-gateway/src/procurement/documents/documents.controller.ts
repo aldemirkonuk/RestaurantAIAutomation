@@ -1934,7 +1934,7 @@ export class DocumentsController {
   @ApiOperation({
     summary: "Lines whose printed price per bottle moved against the good's last other verified paper",
     description:
-      "Information only: it never blocks a verification and never changes a cost. A line is compared only when it is mapped to a good, its printed total can be counted per bottle, and another verified paper of this house in the same currency priced that good per bottle (r108 g15); every other line is listed as not compared, with the reason.",
+      "Owners and managers only (403 in words otherwise). Information only: it never blocks a verification and never changes a cost. A line is compared only when it is mapped to a good, its printed total can be counted per bottle, and another verified paper of this house in the same currency priced that good per bottle (r108 g15); every other line is listed as not compared, with the reason.",
   })
   @ApiQuery({ name: "thresholdPct", required: false })
   async priceMoves(
@@ -1942,11 +1942,15 @@ export class DocumentsController {
     @CurrentUser() user: AuthedUser,
     @Query("thresholdPct") thresholdPct?: string,
   ) {
-    // The previous cost is the house's landed cost per bottle: the owner's own
-    // number, the same kind of figure the held-costs route keeps from staff.
+    // r109 (DD-r109-8a): both prices and the percent are the house's money, so
+    // the same rule as another vendor's prices, before any read. Rejected:
+    // leaving the r104 behaviour open to staff. The first statement of the
+    // route, with the role trimmed, so it is THE gate: another change that
+    // guards this route lands on the same lines and is resolved to one gate
+    // rather than merging cleanly into a second one that can never speak.
     if (!holdsHouseMoney(user?.role ? String(user.role).trim() : null))
       throw new HttpException(
-        "What a cost moved from is desk work, so it is an owner's or a manager's to read. Ask a manager or an owner of this house.",
+        "A line's price moves are shown to the owner and managers of the house.",
         HttpStatus.FORBIDDEN,
       );
     const parsed = Number(thresholdPct);
