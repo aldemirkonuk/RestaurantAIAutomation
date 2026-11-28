@@ -1051,7 +1051,7 @@ export default function MenuNext() {
                           style={{ minHeight: 44 }}
                           disabled={putting}
                           aria-label={`Put ${l.name} back`}
-                          onClick={() => void putBack({ id: l.id, name: l.name })}
+                          onClick={() => void putBack({ id: l.id, name: l.name, house: activeRestaurantId })}
                         >
                           {putting ? 'Putting back…' : 'Put back'}
                         </button>
