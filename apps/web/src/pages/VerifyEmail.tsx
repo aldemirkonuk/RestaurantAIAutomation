@@ -11,6 +11,7 @@ import { getOnboardingProgress } from '../services/api/menus'
 import { apiClient, getErrorMessage } from '../services/api/client'
 import { tokenHouse } from '../lib/houseMemory'
 import { afterVerifyIn } from '../lib/afterVerifyIn'
+import { prefetchWhenIdle } from '../lib/stepPrefetch'
 import {
   CODE_REFUSAL_SENTENCE,
   clearSignUpMail,
@@ -75,6 +76,8 @@ export function VerifyEmail() {
   // a failed read says it failed). The pair is kept for "Try again".
   const [sessionReadFailed, setSessionReadFailed] = useState(false)
   const verifiedPair = useRef<SessionPair | null>(null)
+  // The next page is get-started: have it ready while the person reads this one.
+  useEffect(() => prefetchWhenIdle(['get-started']), [])
 
   const token = searchParams.get('token')
   // Back to this very link after signing in (Login honours `redirect`).
