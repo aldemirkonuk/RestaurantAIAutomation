@@ -22,7 +22,7 @@ import type { SayPercent } from './useHousePercent';
 import { useAuth } from '../../../../contexts/AuthContext';
 import { useHouseDate } from './useHouseDate';
 import type { RecipeWords } from './recipeWords';
-import { MAKE_SAID, readMake, scaledAmount, scaledCost } from './recipeScale';
+import { MAKE_SAID, readMake, scaledCost } from './recipeScale';
 import BatchForBottle, { BATCH_START, batchAnswer, batchCost, type BatchState } from './BatchForBottle';
 import { batchAtService, batchHead, batchParts } from './recipeBatch';
 import { MEASURE_FOOT, converts, inMeasure } from './measureDialect';

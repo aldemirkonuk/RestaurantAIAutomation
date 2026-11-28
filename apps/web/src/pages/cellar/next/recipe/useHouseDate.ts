@@ -63,15 +63,11 @@ export function useHouseDate(): SayDate {
     if (!Number.isFinite(made.getTime())) return null;
     const opts: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', year: 'numeric' };
     if (withTime) Object.assign(opts, { hour: '2-digit', minute: '2-digit' });
-    try {
-      return made.toLocaleString(locale, opts);
-    } catch {
-      return made.toLocaleString(undefined, opts);
-
     // A zone this runtime cannot resolve throws a RangeError: say the day in the reader's zone, never nothing.
+    // toLocaleString, not toLocaleDateString, so `withTime` (#2587) prints the hour in the house's zone (#2468).
     for (const [loc, zone] of [[locale, timeZone], [locale, undefined], [undefined, undefined]] as const) {
       try {
-        return made.toLocaleDateString(loc, zone ? { ...opts, timeZone: zone } : opts);
+        return made.toLocaleString(loc, zone ? { ...opts, timeZone: zone } : opts);
       } catch {
         /* try the next, plainer form */
       }

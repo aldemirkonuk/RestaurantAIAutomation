@@ -68,9 +68,6 @@ interface Plan {
   drink: LooseDrink;
   body: SaveRecipeBody;
   refused: string | null;
-  /** The usable shares the swapped lines carry over: a share is the yield of the good bought, so it is said, not silent. */
-  keeps: number[];
-
   /** The swapped lines that had a usable share below 100%, said by their old label; the share is not carried. */
   dropped: Array<{ label: string; pct: number }>;
 }
@@ -110,9 +107,6 @@ function SwapSheet({ onClose }: { onClose: () => void }) {
       const lines = at.get(drink.cocktailId);
       if (!lines) return [];
       const off = lines.some((l) => l.baseUnit !== want);
-      const keeps = [...new Set(lines.map((l) => drink.lines[l.index]?.usablePct).filter((u): u is number => u != null))];
-      return [{ drink, body: linkBody(drink, lines.map((l) => l.index), to.id), refused: off ? `not swapped: counted ${COUNTED[want]}` : null, keeps }];
-
       const indices = lines.map((l) => l.index);
       const swapped = new Set(indices);
       const linked = linkBody(drink, indices, to.id, to.name);
@@ -252,8 +246,6 @@ function SwapSheet({ onClose }: { onClose: () => void }) {
             {plans.map((p) => (
               <li key={p.drink.cocktailId} data-refused={p.refused ? 'true' : 'false'}>
                 {p.drink.name}: {p.refused ?? previews[p.drink.cocktailId] ?? 'reading its cost…'}
-                {!p.refused && p.keeps.length ? <span data-testid="swap-keeps">, keeps usable {p.keeps.map((u) => `${u}%`).join(' and ')}</span> : null}
-
                 {!p.refused && p.dropped.length ? <span data-testid="swap-dropped">. {droppedWords(p.dropped)}.</span> : null}
               </li>
             ))}
