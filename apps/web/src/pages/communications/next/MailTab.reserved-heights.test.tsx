@@ -21,7 +21,7 @@ vi.mock('../../../contexts/AuthContext', () => ({ useAuth: () => auth.current })
 vi.mock('./QueuedPullBack', () => ({ QueuedPullBack: () => null }));
 
 import { MailTab } from './MailTab';
-import { MAIL_HEADER_RESERVE, READ_SCOPE_HOLD } from './mail-format';
+import { MAIL_HEADER_RESERVE, MAIL_HEADLINE_HOLD, READ_SCOPE_HOLD } from './mail-format';
 
 const SUMMARY = {
   waitingPeople: 0,
@@ -63,7 +63,8 @@ beforeEach(() => {
 
 describe('the reserved heights are pinned', () => {
   it('names the header block and the two read-scope holds', () => {
-    expect(MAIL_HEADER_RESERVE).toBe('min-h-[156px] md:min-h-[112px]');
+    expect(MAIL_HEADER_RESERVE).toBe('min-h-[176px] md:min-h-[112px]');
+    expect(MAIL_HEADLINE_HOLD).toBe('min-h-[2lh] md:min-h-0');
     expect(READ_SCOPE_HOLD).toEqual({
       one: 'min-h-[39px] md:min-h-[20px]',
       two: 'min-h-[127px] md:min-h-[46px]',
@@ -78,6 +79,7 @@ describe('the status block holds its height from the first frame', () => {
     mount();
     const block = await screen.findByTestId('mail-header-block');
     expect(block.className).toContain(MAIL_HEADER_RESERVE);
+    expect(screen.getByTestId('mail-header').className).toContain(MAIL_HEADLINE_HOLD);
     expect(screen.getByTestId('mail-header')).toHaveTextContent('Reading who is waiting');
     answer({ data: SUMMARY });
     await screen.findByText(/No one is waiting|No vendor letter/);

@@ -64,6 +64,7 @@ import {
   houseMailboxStatus,
   MAIL_SEARCH_MAX,
   MAIL_HEADER_RESERVE,
+  MAIL_HEADLINE_HOLD,
   READ_SCOPE_HOLD,
   mailSearchTerm,
   mailStatusLine,
@@ -947,7 +948,7 @@ export function MailTab({
     <div ref={place.root} className="grid gap-4" data-testid="mail-tab" style={{ fontFamily: SANS }}>
       <MailMotionStyles />
       <header className={`grid gap-1 content-start ${MAIL_HEADER_RESERVE}`} data-testid="mail-header-block">
-        <p data-testid="mail-header" style={{ margin: 0, fontSize: 15, fontWeight: 600, color: 'var(--ink-1, #211C16)' }}>
+        <p data-testid="mail-header" className={MAIL_HEADLINE_HOLD} style={{ margin: 0, fontSize: 15, fontWeight: 600, color: 'var(--ink-1, #211C16)' }}>
           {headerSentence(summary, {
             failed: summaryQ.isError,
             reason: summaryQ.isError ? failedReadWords(summaryQ.error) : undefined,

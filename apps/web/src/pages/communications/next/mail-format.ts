@@ -89,7 +89,15 @@ export const READ_ALL_OFFER = 'Read every conversation, not only vendors';
  * pixel over so rounding never leaves a shift. The first estimates, 152 and 100,
  * were 3 and 11 px short and moved the list at 1440 by 0.046-0.054.
  */
-export const MAIL_HEADER_RESERVE = 'min-h-[156px] md:min-h-[112px]';
+export const MAIL_HEADER_RESERVE = 'min-h-[176px] md:min-h-[112px]';
+/**
+ * r108 mail g7: at 375 the headline wraps from one line to two as it settles, which
+ * moved the lines under it 24-25 px inside the block (0.0102 on a repeat visit), and a
+ * house with no time zone set draws a three-line "not counted" sentence that outgrew
+ * the old 156 px reserve (0.061-0.097). The headline holds two lines below md, and the
+ * block reserves 176 px there. Not re-measured in a browser (no local stack this round).
+ */
+export const MAIL_HEADLINE_HOLD = 'min-h-[2lh] md:min-h-0';
 /**
  * The read-scope placeholder, sized for the state it becomes: one block (the
  * line), or two (the line and the switch note) when the house's inbox switch

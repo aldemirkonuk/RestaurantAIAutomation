@@ -15,7 +15,11 @@ const mockAuth = vi.hoisted(() => ({ current: { user: { role: 'staff' }, activeR
 vi.mock('../../../contexts/AuthContext', () => ({ useAuth: () => mockAuth.current }));
 const mockData = vi.hoisted(() => ({ current: {} as Record<string, unknown> }));
 // What the page asked of the hook (r107 mail-gap g6).
-const mockAsked = vi.hoisted(() => ({ last: undefined as { enabled?: boolean } | undefined }));
+const mockAsked = vi.hoisted(() => ({
+  last: undefined as { enabled?: boolean } | undefined,
+  drafts: undefined as { enabled?: boolean } | undefined,
+  requests: undefined as { enabled?: boolean } | undefined,
+}));
 
 // Only the HOOK is replaced. `COMMS_SERVER_WINDOWS` passes through from the real
 // module so the strip's floor note reads the same register the guard checks —
@@ -89,7 +93,10 @@ const mockDrafts = vi.hoisted(() => ({
 }));
 vi.mock('./Compose/HouseDrafts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./Compose/HouseDrafts')>()),
-  useHouseDrafts: () => mockDrafts.current,
+  useHouseDrafts: (o?: { enabled?: boolean }) => {
+    mockAsked.drafts = o;
+    return mockDrafts.current;
+  },
 }));
 const HELD_TEMPLATE = vi.hoisted(() => ({
   draft: { name: 'Price ask', category: 'price_query', subject: '', body: 'Could you quote' },
@@ -130,7 +137,10 @@ const mockLetters = vi.hoisted(() => ({
 }));
 vi.mock('./LetterRequestsPanel', () => ({
   LetterRequestsPanel: () => <div data-testid="letter-requests-stub" />,
-  useLetterRequests: () => mockLetters.current,
+  useLetterRequests: (_house: string, o?: { enabled?: boolean }) => {
+    mockAsked.requests = o;
+    return mockLetters.current;
+  },
 }));
 vi.mock('./Compose/useComposeData', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./Compose/useComposeData')>()),
@@ -1124,6 +1134,11 @@ describe('Mail and Letters', () => {
   ])('%s asks the data hook with enabled=%s', (url, enabled) => {
     at(url);
     expect(mockAsked.last).toEqual({ enabled });
+    // r108 mail g6: the drafts and the waiting requests are Letters' reads too, so a
+    // cold Mail asks for neither (the book, templates and queue are read inside the
+    // data hook and the compose sheets, which a cold Mail does not mount).
+    expect(mockAsked.drafts).toEqual({ enabled });
+    expect(mockAsked.requests).toEqual({ enabled });
   });
 
   it('from a bare address, Letters is named in the address, so a refresh keeps it', () => {
