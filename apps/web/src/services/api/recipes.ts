@@ -203,7 +203,7 @@ export interface SaveRecipeLine {
   label: string;
   qty: number;
   unit: string;
-  /** The usable share in percent; sent back as read by the loose-lines queue, never dropped by a link. */
+  /** A stocked line's usable share, 1 to 100; null is all of it. The gateway saves a missing one as null; the loose-lines queue sends it back as read, never dropped by a link. */
   usablePct?: number | null;
 }
 
