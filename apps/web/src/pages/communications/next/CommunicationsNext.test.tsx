@@ -173,14 +173,12 @@ vi.mock('./MailTab', () => ({
     onOpenReply,
     onAnswer,
     onWriteTo,
-    onAnswer,
     whoIsWriting,
   }: {
     draftedOrderIds: ReadonlySet<string>;
     onOpenReply: (id: string) => void;
     onAnswer?: (a: unknown, at?: { threadKey: string; personKey: string | null }) => void;
     onWriteTo: (providerId: string) => void;
-    onAnswer: (a: { providerId: string | null; subject: string; answers: string; person: unknown }) => void;
     whoIsWriting?: React.ReactNode;
   }) => (
     <section aria-label="Mail" data-testid="mail-tab-stub" data-drafted={[...draftedOrderIds].join(',')}>
@@ -196,7 +194,7 @@ vi.mock('./MailTab', () => ({
       <button type="button" onClick={() => onWriteTo('p1')}>
         stub write to vendor
       </button>
-      <button type="button" onClick={() => onAnswer({ providerId: 'p1', subject: 'Re: stock', answers: 'm1', person: null })}>
+      <button type="button" onClick={() => onAnswer?.({ providerId: 'p1', subject: 'Re: stock', answers: 'm1', person: null })}>
         stub answer
       </button>
       {whoIsWriting}
@@ -1128,6 +1126,27 @@ describe('Mail and Letters', () => {
     mockMailSummary.current = { data: undefined };
   });
 
+  // A letter held on Letters, then a Mail sheet (write to a vendor, or a reply) opened and
+  // closed empty: Resume on the stub must still hand back the held letter, not a blank sheet.
+  it.each([
+    ['stub write to vendor', 'data-write-to'],
+    ['stub answer', 'data-answers'],
+  ])('a held letter survives %s opened from Mail and closed empty', (opener, flag) => {
+    at('/communications?tab=letters');
+    fireEvent.click(screen.getByText('Write a letter'));
+    fireEvent.click(screen.getByText('Leave with words'));
+    expect(screen.getByRole('group', { name: 'Held here · unwritten' })).toBeInTheDocument();
+    fireEvent.click(tabs()[0]);
+    fireEvent.click(screen.getByText(opener));
+    expect(screen.getByTestId('composer').getAttribute(flag)).toBe('true');
+    fireEvent.click(screen.getByText('Close empty'));
+    fireEvent.click(tabs()[1]);
+    fireEvent.click(screen.getByText('Resume'));
+    const composer = screen.getByTestId('composer');
+    expect(composer.getAttribute('data-body')).toBe('Six cases, as every week.');
+    expect(composer.getAttribute(flag)).toBe('');
+  });
+
   // A reply opened from a Mail thread adds `reply=` to a Mail address; closing it leaves Mail.
   it('closing a reply opened from a Mail thread keeps the Mail tab and its person and thread', () => {
     mockData.current = { ...base, drafts: [waiting] };
@@ -1142,27 +1161,6 @@ describe('Mail and Letters', () => {
     expect(where).toMatch(/thread=gm/);
     expect(where).not.toContain('reply=');
     expect(screen.getByTestId('mail-tab-stub')).toBeInTheDocument();
-  });
-
-  // A letter held on Letters, then a Mail sheet (write to a vendor, or a reply) opened and
-  // closed empty: Resume on the stub must still hand back the held letter, not a blank sheet.
-  it.each([
-    ['stub write to vendor', 'data-write-to'],
-    ['stub answer', 'data-answers'],
-  ])('a held letter survives %s opened from Mail and closed empty', (opener, flag) => {
-    at('/communications');
-    fireEvent.click(screen.getByText('Write a letter'));
-    fireEvent.click(screen.getByText('Leave with words'));
-    expect(screen.getByRole('group', { name: 'Held here · unwritten' })).toBeInTheDocument();
-    fireEvent.click(tabs()[0]);
-    fireEvent.click(screen.getByText(opener));
-    expect(screen.getByTestId('composer').getAttribute(flag)).toBe('true');
-    fireEvent.click(screen.getByText('Close empty'));
-    fireEvent.click(tabs()[1]);
-    fireEvent.click(screen.getByText('Resume'));
-    const composer = screen.getByTestId('composer');
-    expect(composer.getAttribute('data-body')).toBe('Six cases, as every week.');
-    expect(composer.getAttribute(flag)).toBe('');
   });
 
   // r107 mail-gap g4: a bare address opens Mail; only an address that names Letters opens Letters.

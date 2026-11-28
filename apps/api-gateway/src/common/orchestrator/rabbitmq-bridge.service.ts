@@ -28,7 +28,7 @@ import {
 import {
   decodeEncodedWords,
   displayLabel,
-  ilikeExactly,
+  likeExactly,
   parseSender,
 } from "../../communications/inbound-headers";
 import { senderUnconfirmed } from "../../communications/sender-authentication";
@@ -659,8 +659,6 @@ export class RabbitMqBridgeService implements OnModuleInit, OnModuleDestroy {
     toAddresses: unknown;
     transport: unknown;
     auth: SenderAuth | null;
-    // Auto-Submitted and the like: the mail reads ask this to tell an out-of-office from a letter.
-    transport: Record<string, unknown>;
   }): Promise<void> {
     if (!p.restaurantId || !p.mirroredByGrantId) {
       this.logger.warn(
@@ -704,7 +702,6 @@ export class RabbitMqBridgeService implements OnModuleInit, OnModuleDestroy {
             // "automatic mail never counts" can see a team or guest auto-reply.
             transport: p.transport,
             auth: p.auth,
-            transport: p.transport,
           },
           mirrored_by_grant_id: p.mirroredByGrantId,
           kind: p.kind,
@@ -862,7 +859,6 @@ export class RabbitMqBridgeService implements OnModuleInit, OnModuleDestroy {
         toAddresses: payload.to_addresses,
         transport: transportSignals,
         auth: senderAuth,
-        transport: { ...transportSignals },
       });
       return;
     }
@@ -874,7 +870,7 @@ export class RabbitMqBridgeService implements OnModuleInit, OnModuleDestroy {
         .select("id, restaurant_id, name")
         .eq("restaurant_id", restaurantId)
         // Exact, never a pattern: a From of `%@%` must not reach a vendor.
-        .ilike("contact_email", ilikeExactly(senderEmail))
+        .ilike("contact_email", likeExactly(senderEmail))
         .limit(1);
       const provider = providers?.[0];
       if (!provider) {

@@ -252,6 +252,9 @@ describe('useCommsNextData — sent is the book figure, replies are the Mail cou
 // Today is inside the 30 days, so a 30-day count below today's is a broken count. It is
 // unknown (ADR 0020), never today's figure standing in as the 30-day one: that states a
 // floor as the number. #2478 replaced #2055's substitution with null.
+// Integration call (2026-11-27, #2055 x #2478): today is inside the 30 days, so a 30-day
+// count below today's is a broken count. #2478 says it is unknown; #2055 put today in its
+// place, which states a floor as the figure. The integration keeps #2478.
 describe('useCommsNextData — the 30-day figure is never below today (r104 mail-gap g5)', () => {
   it('says unknown when a server counted the 30 days narrower than the day', async () => {
     mockApiGet.mockImplementation((url: string) =>

@@ -179,6 +179,14 @@ export interface MailMessage {
    */
   attachments: MailAttachment[];
   /**
+   * Set when a person filed this letter from Who is writing after it was
+   * held, because the receiving server could not confirm its sender (r37
+   * walk w3 M-F2; written by `fileHeldLetter` as
+   * `email_headers.filed_from_held`). Null for every other letter, and when
+   * the page's `heldMarksRead` is false.
+   */
+  filedFromHeld: MailFiledFromHeld | null;
+  /**
    * Details (r108 mail-gap g8): the house mailbox a mirrored letter arrived
    * in. The connected account's address for an owner or manager; for staff,
    * or when the grant is not this house's, "a connected mailbox", never a
@@ -193,14 +201,6 @@ export interface MailMessage {
   senderCheck: "passed" | "failed" | null;
   /** The domain that signed it, when DKIM passed and named one. */
   signedBy: string | null;
-  /**
-   * Set when a person filed this letter from Who is writing after it was
-   * held, because the receiving server could not confirm its sender (r37
-   * walk w3 M-F2; written by `fileHeldLetter` as
-   * `email_headers.filed_from_held`). Null for every other letter, and when
-   * the page's `heldMarksRead` is false.
-   */
-  filedFromHeld: MailFiledFromHeld | null;
   /**
    * r109 mail-gap g1: what a checked delivery notice said of a letter the
    * house sent. `did_not_arrive` for a failure (5.x.x), `delayed` while the
