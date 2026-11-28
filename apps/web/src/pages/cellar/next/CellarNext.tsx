@@ -242,7 +242,10 @@ export default function CellarNext({ ground, category }: CellarNextProps) {
           )}
         </div>
 
-        {/* ── the signature ─────────────────────────────────────────────── */}
+        {/* ── the signature ───────────────────────────────────────────────
+            Held back with the sections above it while the parent view's
+            registers are read, so it is mounted, not pushed (perf-p4-4). */}
+        {open === null && data.registersLoading ? null : (
         <footer
           className="cl-signature"
           style={{
@@ -269,6 +272,7 @@ export default function CellarNext({ ground, category }: CellarNextProps) {
             default.
           </p>
         </footer>
+        )}
       </div>
     </div>
   );
