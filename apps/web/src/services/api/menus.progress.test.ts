@@ -27,6 +27,7 @@ describe('importMenu — upload progress', () => {
   it('adds no progress hook when the caller asked for none', async () => {
     post.mockResolvedValue({ data: { menuId: 'm-1', current: false, items: [] } });
     await importMenu('scan', { imageBase64: 'JVBERi0=' });
-    expect(post.mock.calls.at(-1)?.[2]).toBeUndefined();
+    // Neither a progress hook nor a read-length timeout rides on the call (r104 menu-4).
+    expect(post.mock.calls.at(-1)?.[2]).toEqual({});
   });
 });

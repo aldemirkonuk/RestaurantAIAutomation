@@ -6,8 +6,8 @@
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   MenuVersions,
@@ -17,12 +17,20 @@ import {
   versionLabel,
   versionLabels,
 } from './MenuVersions';
+import { formatMoney } from '../../../lib/currency';
+
+vi.mock('../../../hooks/queries/useHouseCurrencyCode', () => ({ useHouseCurrencyCode: () => 'TRY' }));
+/** A price as a lira house writes it: the page routes every price through formatMoney. */
+const m = (n: number) => formatMoney(n, 'TRY');
+
 import {
   getMenuPlan,
+  getMenuSourceUrl,
   importMenu,
   listMenuVersions,
   makeMenuCurrent,
   readWarningSentence,
+  removeFailedRead,
   type MenuPlan,
   type MenuVersion,
 } from '../../../services/api/menus';
@@ -48,6 +56,7 @@ vi.mock('../../../services/api/menus', async () => {
     importMenu: vi.fn(),
     getMenuSourceUrl: vi.fn(),
     getMenuPlan: vi.fn(),
+    removeFailedRead: vi.fn(),
   };
 });
 
@@ -71,6 +80,7 @@ const mockPlan = vi.mocked(getMenuPlan);
 const mockList = vi.mocked(listMenuVersions);
 const mockMake = vi.mocked(makeMenuCurrent);
 const mockImport = vi.mocked(importMenu);
+const mockRemove = vi.mocked(removeFailedRead);
 
 /** A moment on this device's clock, as an ISO string: the page shows local days, so fixtures are local too. */
 function local(y: number, m: number, d: number, h: number, mi: number, sec = 0, ms = 0): string {
@@ -113,6 +123,7 @@ beforeEach(() => {
   mockList.mockReset();
   mockMake.mockReset();
   mockImport.mockReset();
+  mockRemove.mockReset();
   mockPlan.mockReset();
   mockPlan.mockImplementation(async (id: string) => plan(id));
 });
@@ -230,6 +241,20 @@ describe('the words the panel uses', () => {
     ).toBe('The menu read 2026-11-12 01:25:06 is now the current menu: 2 lines, 2 lines priced from this menu.');
   });
 
+  it('says how many kitchen lines stay on the menu and are carried nowhere', () => {
+    expect(
+      makeCurrentSentence({
+        outcome: 'made_current',
+        menuId: 'm1',
+        previousMenuIds: [],
+        lines: 4,
+        priceSync: { changed: 3, kitchen_line: 1 },
+        flagged: 0,
+        failed: [],
+      }),
+    ).toBe('This is now the current menu: 4 lines, 3 lines priced from this menu, 1 kitchen line, on the menu and carried nowhere.');
+  });
+
   it('ADR 0193 round 3 (L15): a held kind is counted AND named, a returned lock is named, and an outcome the page does not know is still printed', () => {
     const s = makeCurrentSentence({
       outcome: 'made_current',
@@ -244,9 +269,9 @@ describe('the words the panel uses', () => {
         { menuItemId: 'l2', name: 'Soave', kind: 'glass', lockId: 'k2', lockedPrice: 9, lockedBy: 'u1', lockedAt: local(2026, 9, 1, 12, 0) },
       ],
       returned: [{ menuItemId: 'l1', name: 'Barolo' }],
-    });
+    }, undefined, undefined, 'TRY');
     expect(s).toBe(
-      'This is now the current menu: 4 lines, 2 lines priced from this menu, 1 line at its locked price, 1 something new. Held by a lock, not changed: Barolo (bottle, locked at 95.00); Soave (glass, locked at 9.00). Back on the menu with its lock still holding: Barolo.',
+      `This is now the current menu: 4 lines, 2 lines priced from this menu, 1 line at its locked price, 1 something new. Held by a lock, not changed: Barolo (bottle, locked at ${m(95)}); Soave (glass, locked at ${m(9)}). Back on the menu with its lock still holding: Barolo.`,
     );
   });
 });
@@ -284,6 +309,63 @@ describe('the sentence for each part of a file that was not read (ADR 0213 #17)'
 });
 
 describe('MenuVersions', () => {
+  it('a failed read can be taken off the list by an owner or a manager, and is gone when the list is read again (r105 menu-6)', async () => {
+    const failed = version({ menuId: 'm-bad', readState: 'failed', readFailure: 'No line could be read from this file.' });
+    mockList.mockResolvedValueOnce({ versions: [failed], current: null, lastUsed: null, namesReadable: true, namesReason: null } as never);
+    mockList.mockResolvedValue({ versions: [], current: null, lastUsed: null, namesReadable: true, namesReason: null } as never);
+    mockRemove.mockResolvedValue({ menuId: 'm-bad', removed: true });
+    mount(true);
+    fireEvent.click(await screen.findByTestId('menu-version-remove'));
+    await waitFor(() => expect(mockRemove).toHaveBeenCalledWith('m-bad'));
+    await waitFor(() => expect(screen.queryByTestId('menu-version-row')).not.toBeInTheDocument());
+    // The row is gone with no motion; a polite status says where it went, and goes after 4 s (r106 menu-4).
+    expect(await screen.findByTestId('menu-removed-said')).toHaveTextContent('Taken off the list.');
+    expect(screen.getByTestId('menu-removed-said')).toHaveAttribute('role', 'status');
+  });
+
+  it('the taken-off sentence is gone after four seconds, by a timer and not an animation', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const failed = version({ menuId: 'm-bad', readState: 'failed', readFailure: 'No line could be read from this file.' });
+      mockList.mockResolvedValueOnce({ versions: [failed], current: null, lastUsed: null, namesReadable: true, namesReason: null } as never);
+      mockList.mockResolvedValue({ versions: [], current: null, lastUsed: null, namesReadable: true, namesReason: null } as never);
+      mockRemove.mockResolvedValue({ menuId: 'm-bad', removed: true });
+      mount(true);
+      fireEvent.click(await screen.findByTestId('menu-version-remove'));
+      const said = await screen.findByTestId('menu-removed-said');
+      expect(said.getAnimations?.() ?? []).toHaveLength(0);
+      await act(async () => {
+        vi.advanceTimersByTime(4100);
+      });
+      expect(screen.queryByTestId('menu-removed-said')).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('staff are not offered it, and a read that did not fail is not either', async () => {
+    const failed = version({ menuId: 'm-bad', readState: 'failed', readFailure: 'x' });
+    const fine = version({ menuId: 'm-ok' });
+    mockList.mockResolvedValue({ versions: [failed, fine], current: null, lastUsed: null, namesReadable: true, namesReason: null } as never);
+    const a = mount(false);
+    await screen.findAllByTestId('menu-version-row');
+    expect(screen.queryByTestId('menu-version-remove')).not.toBeInTheDocument();
+    a.unmount();
+    mount(true);
+    await screen.findAllByTestId('menu-version-row');
+    expect(screen.getAllByTestId('menu-version-remove')).toHaveLength(1);
+  });
+
+  it('a refusal says the gateway\'s words beside the read, and the read stays', async () => {
+    const failed = version({ menuId: 'm-bad', readState: 'failed', readFailure: 'x' });
+    mockList.mockResolvedValue({ versions: [failed], current: null, lastUsed: null, namesReadable: true, namesReason: null } as never);
+    mockRemove.mockRejectedValue({ response: { data: { message: 'Only an owner or a manager can do this.' } } });
+    mount(true);
+    fireEvent.click(await screen.findByTestId('menu-version-remove'));
+    expect(await screen.findByTestId('menu-version-remove-error')).toHaveTextContent('Only an owner or a manager can do this.');
+    expect(screen.getByTestId('menu-version-row')).toBeInTheDocument();
+  });
+
   it('a kept menu says which of its pages were not read; one read before warnings were kept says nothing', async () => {
     mockList.mockResolvedValue({
       current: null,
@@ -383,6 +465,14 @@ describe('MenuVersions', () => {
     mount(true);
     expect(await screen.findByTestId('menu-versions-error')).toHaveTextContent('The menus could not be read just now. Try again.');
     expect(screen.queryByText('No menu has been read yet.')).not.toBeInTheDocument();
+  });
+
+  it('an unreachable gateway on the kept menus is said in words, not as "Network Error"', async () => {
+    mockList.mockRejectedValue(Object.assign(new Error('Network Error'), { code: 'ERR_NETWORK' }));
+    mount(true);
+    const said = await screen.findByTestId('menu-versions-error');
+    expect(said).toHaveTextContent('could not be read: Mudavym could not be reached just now.');
+    expect(said.textContent).not.toContain('Network Error');
   });
 
   it('a failed read keeps the database words out of the sentence, under Details, and Retry reads again', async () => {
@@ -521,6 +611,27 @@ describe('MenuVersions', () => {
     expect(screen.getByTestId('menu-read-result')).not.toContainElement(listSaid);
   });
 
+  it('says under the result which prices a file read left blank, and why', async () => {
+    mockList.mockResolvedValue({ current: null, lastUsed: null, versions: [] });
+    mockImport.mockResolvedValue({
+      menuId: 'm9',
+      itemsExtracted: 1,
+      submissionsCreated: 0,
+      items: [],
+      notes: [
+        { row: 2, reason: 'two_readings', field: 'bottle_price', raw: '1.250' },
+        { row: 3, reason: 'cell_error', field: 'by_glass_price', raw: '#N/A' },
+      ],
+    });
+    mount(false);
+    const file = new File(['x'], 'menu.csv', { type: 'text/csv' });
+    fireEvent.change(await screen.findByLabelText('Menu to read'), { target: { files: [file] } });
+    fireEvent.click(screen.getByRole('button', { name: 'Read this menu' }));
+    const notes = await screen.findByTestId('menu-read-notes');
+    expect(notes).toHaveTextContent('Line 2: the bottle price "1.250" reads two ways, so it was left blank.');
+    expect(notes).toHaveTextContent('Line 3: the glass price is a spreadsheet error (#N/A), so it was left blank.');
+  });
+
   it('an untagged read sends no cadence and no date -- never a default', async () => {
     mockList.mockResolvedValue({ current: null, lastUsed: null, versions: [] });
     mockImport.mockResolvedValue({ menuId: 'm9', itemsExtracted: 1, submissionsCreated: 0, items: [] });
@@ -574,6 +685,45 @@ describe('MenuVersions', () => {
     fireEvent.change(await screen.findByLabelText('Menu to read'), { target: { files: [file] } });
     fireEvent.click(screen.getByRole('button', { name: 'Read this menu' }));
     expect(await screen.findByTestId('menu-read-error')).toHaveTextContent(/the menu read is waiting: nothing was sent/);
+  });
+});
+
+// r102 menu-func-2 / menu-critic-3: the sentence for a cut-off carry finished, and the settle.
+describe('makeCurrentSentence -- a finished carry, and the result row settles', () => {
+  const base = { menuId: 'm1', previousMenuIds: [], madeCurrentAt: null, priceSync: {}, flagged: 0, failed: [], held: [], returned: [] };
+
+  it('says a menu already current that carried nothing changed nothing, and one that carried lines says so', async () => {
+    const { makeCurrentSentence } = await import('./MenuVersions');
+    expect(makeCurrentSentence({ ...base, outcome: 'already_current', lines: 0 } as never)).toBe('That menu was already the current one. Nothing changed.');
+    expect(makeCurrentSentence({ ...base, outcome: 'already_current', lines: 3, priceSync: { changed: 3 } } as never)).toBe(
+      "That menu was already the current one. 3 lines had not reached the house's prices and were carried now.",
+    );
+  });
+
+  it('never says a line was carried when its price was set by hand after the choice', async () => {
+    const { makeCurrentSentence } = await import('./MenuVersions');
+    expect(makeCurrentSentence({ ...base, outcome: 'already_current', lines: 2, priceSync: { stale: 2 } } as never)).toBe(
+      'That menu was already the current one. No line was carried. 2 lines kept their price, set by hand after this menu was chosen or held by a lock.',
+    );
+    expect(makeCurrentSentence({ ...base, outcome: 'already_current', lines: 3, priceSync: { changed: 1, stale: 1, locked: 1 } } as never)).toBe(
+      "That menu was already the current one. 1 line had not reached the house's prices and was carried now. 2 lines kept their price, set by hand after this menu was chosen or held by a lock.",
+    );
+  });
+
+  it('the sentence a choice from the kept list says settles too, not only the one under a fresh read', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { resolve } = await import('node:path');
+    const src = readFileSync(resolve(__dirname, 'MenuVersions.tsx'), 'utf8');
+    expect(src).toMatch(/className="cl-said mdv-settle"[^>]*data-testid="menu-list-choice-said"/);
+  });
+
+  it('the settle is the house settle, 320 ms, never a new 280 ms, and stops for reduced motion', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { resolve } = await import('node:path');
+    const css = readFileSync(resolve(__dirname, 'menu-settle.css'), 'utf8');
+    expect(css).toMatch(/\.mdv-settle\s*\{[^}]*animation: mdv-settle 320ms/);
+    expect(css.replace(/\/\*[\s\S]*?\*\//g, '')).not.toMatch(/280ms/);
+    expect(css).toMatch(/prefers-reduced-motion: reduce\)\s*\{\s*\.mdv-settle\s*\{\s*animation: none/);
   });
 });
 
@@ -658,6 +808,24 @@ describe('a read in the background, several photos, the same file again (founder
     expect(await screen.findByText('being read now')).toBeInTheDocument();
     expect(screen.getByText('the read failed: No menu line could be read from this file.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Make .* current$/ })).not.toBeInTheDocument();
+  });
+});
+
+// r103 menu-7 (walk F1): a read's row is held in the list from the click, so it
+// does not arrive seconds later and push the page down.
+describe('MenuVersions -- the row for a read is held from the click (r103 menu-7)', () => {
+  it('shows "being read now" in the list as the read is sent, before the server has answered', async () => {
+    mockList.mockResolvedValue({ current: null, lastUsed: null, versions: [version({ menuId: 'old', readState: 'done' })] });
+    mockImport.mockReturnValue(new Promise(() => {}));
+    mount(true);
+    await screen.findAllByTestId('menu-version-row');
+    expect(screen.queryByText('being read now')).not.toBeInTheDocument();
+    fireEvent.change(await screen.findByLabelText('Menu to read'), { target: { files: [new File(['x'], 'p1.jpg', { type: 'image/jpeg' })] } });
+    fireEvent.click(screen.getByRole('button', { name: 'Read this menu' }));
+    expect(await screen.findByText('being read now')).toBeInTheDocument();
+    const rows = screen.getAllByTestId('menu-version-row');
+    expect(rows).toHaveLength(2);
+    expect(within(rows[0]).getByText('being read now')).toBeInTheDocument();
   });
 });
 
@@ -746,5 +914,73 @@ describe('the read box: a drop zone, with the optional fields behind "Add detail
     await screen.findByRole('button', { name: 'Add details' });
     fireEvent.change(screen.getByLabelText('Menu date'), { target: { value: 'soon' } });
     expect(document.getElementById('menu-read-details')?.getAttribute('data-open')).toBe('true');
+  });
+});
+
+// r104 walk w-menu: a read sent slower than the 30 s wait said "timeout of 30000ms exceeded".
+describe('reasonOf — a request that got no answer in time', () => {
+  it('says so in the house\'s words, and that the menu may be kept already', async () => {
+    const { reasonOf } = await import('./MenuVersions');
+    const said = reasonOf(Object.assign(new Error('timeout of 30000ms exceeded'), { code: 'ECONNABORTED' }));
+    expect(said).toBe('Mudavym did not answer in time. The menu may have been kept: look in Menus kept before you send it again.');
+  });
+});
+
+describe('MenuVersions — a narrow screen gets cards (r106 menu-3)', () => {
+  it('the kept menus are a card table whose Make current sits in an action cell', async () => {
+    mockList.mockResolvedValue({ versions: [version({ menuId: 'm-ok', current: false })], current: null, lastUsed: null, namesReadable: true, namesReason: null } as never);
+    mount(true);
+    const row = await screen.findByTestId('menu-version-row');
+    expect(row.closest('table')).toHaveClass('mdv-cards');
+    const acts = row.querySelectorAll('td.mdv-acts');
+    expect(acts.length).toBeGreaterThan(0);
+    expect(Array.from(acts).some((c) => /Make current/.test(c.textContent ?? ''))).toBe(true);
+  });
+});
+
+describe('MenuVersions — the source file opens on the click (r106 menu-7, DD-r105-16)', () => {
+  const listOne = () =>
+    mockList.mockResolvedValue({ versions: [version({ menuId: 'm-src' })], current: null, lastUsed: null } as never);
+  // Only window.open is put back: restoreAllMocks would also clear the setup's matchMedia stub (DropZone reads it).
+  afterEach(() => {
+    vi.mocked(window.open).mockRestore?.();
+    vi.mocked(getMenuSourceUrl).mockReset();
+  });
+
+  it('opens the tab synchronously on the click, then points it at the link once the link is had', async () => {
+    listOne();
+    let resolveUrl: (v: { url: string }) => void = () => {};
+    vi.mocked(getMenuSourceUrl).mockReturnValue(new Promise((r) => (resolveUrl = r)) as never);
+    const tab = { opener: 'x', location: { href: '' }, close: vi.fn() };
+    const open = vi.spyOn(window, 'open').mockReturnValue(tab as never);
+    mount(true);
+    fireEvent.click(await screen.findByRole('button', { name: 'Open PDF' }));
+    // Before the link has come back: the tab is already open, and has no address yet.
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(tab.location.href).toBe('');
+    expect(tab.opener).toBeNull();
+    resolveUrl({ url: 'https://files.example/m-src.pdf' });
+    await waitFor(() => expect(tab.location.href).toBe('https://files.example/m-src.pdf'));
+    expect(tab.close).not.toHaveBeenCalled();
+  });
+
+  it('closes the empty tab and says why when the link could not be had', async () => {
+    listOne();
+    vi.mocked(getMenuSourceUrl).mockRejectedValue({ response: { data: { message: 'The file is not there.' } } });
+    const tab = { opener: 'x', location: { href: '' }, close: vi.fn() };
+    vi.spyOn(window, 'open').mockReturnValue(tab as never);
+    mount(true);
+    fireEvent.click(await screen.findByRole('button', { name: 'Open PDF' }));
+    await waitFor(() => expect(tab.close).toHaveBeenCalled());
+    expect(await screen.findByText(/The file is not there/)).toBeInTheDocument();
+  });
+
+  it('says so when the browser blocks the tab, and asks for no link', async () => {
+    listOne();
+    vi.spyOn(window, 'open').mockReturnValue(null);
+    mount(true);
+    fireEvent.click(await screen.findByRole('button', { name: 'Open PDF' }));
+    expect(await screen.findByText(/blocked the new tab/)).toBeInTheDocument();
+    expect(getMenuSourceUrl).not.toHaveBeenCalled();
   });
 });

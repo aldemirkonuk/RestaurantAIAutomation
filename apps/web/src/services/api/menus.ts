@@ -48,7 +48,7 @@ export interface MenuImportReviewItem {
    * a menu update changes the house price). `failed` carries the reason in
    * `priceSyncError`; the page says so rather than implying the price moved.
    */
-  priceSync?: 'changed' | 'unchanged' | 'stale' | 'locked' | 'no_price' | 'not_linked' | 'not_current' | 'failed'
+  priceSync?: 'changed' | 'unchanged' | 'stale' | 'locked' | 'no_price' | 'not_linked' | 'not_current' | 'kitchen_line' | 'failed'
   priceSyncError?: string | null
   /**
    * Set when a blank menu price kept the house's last known one (founder,
@@ -83,6 +83,8 @@ export interface MenuImportResult {
   source?: { kept: boolean; failure: string | null }
   /** The parts of the file a scan could not read (ADR 0213 #17). */
   warnings?: MenuReadWarning[]
+  /** A file read's rows it could not take whole, and why (csv-parser.service.ts `CsvRowIssue`). */
+  notes?: MenuReadNote[]
 }
 
 /**
@@ -121,6 +123,21 @@ export function readWarningSentence(w: MenuReadWarning): string {
     default:
       return 'Part of this file may not have been read; send it again.'
   }
+}
+
+/** One row a CSV/XLSX read could not take whole. `row` is 1-based; the header is row 1. */
+export interface MenuReadNote {
+  row: number
+  reason:
+    | 'no_name'
+    | 'no_name_column'
+    | 'price_column_not_read'
+    | 'cell_error'
+    | 'no_number'
+    | 'two_readings'
+    | 'unreadable'
+  field?: string
+  raw?: string
 }
 
 export const MENU_CADENCES = ['weekly', 'monthly', 'quarterly', 'yearly', 'none'] as const
@@ -355,12 +372,14 @@ export async function importMenu(
     ...(labels.cadence ? { cadence: labels.cadence } : {}),
     ...(labels.menuDate ? { menuDate: labels.menuDate } : {}),
     ...(labels.readAgain ? { readAgain: true } : {}),
-  }, labels.onUploadProgress
-    ? {
-        onUploadProgress: (e: { loaded: number; total?: number }) =>
-          labels.onUploadProgress?.(e.total ? e.loaded / e.total : null),
-      }
-    : undefined)
+  }, {
+    ...(labels.onUploadProgress
+      ? {
+          onUploadProgress: (e: { loaded: number; total?: number }) =>
+            labels.onUploadProgress?.(e.total ? e.loaded / e.total : null),
+        }
+      : {}),
+  })
   // A scan is read in the background (founder 2026-11-07): the reply names the
   // version being read, and the page waits on it in short polls, so no read
   // is cut off by the client's 30-second timeout.
@@ -370,11 +389,25 @@ export async function importMenu(
   return { ...done, pages: response.data.pages ?? done.pages }
 }
 
+/**
+ * One field of one line, corrected. A price correction on the CURRENT menu also
+ * moves the house's own price (ADR 0193) and says what happened in `priceSync`;
+ * `newValue` is what was stored ("45,50" comes back "45.5").
+ */
+export interface MenuItemCorrection {
+  menuItemId: string
+  fieldName: string
+  newValue: string
+  priceSync?: MenuImportReviewItem['priceSync']
+  priceSyncError?: string | null
+  priceHeld?: HeldKind[]
+}
+
 export async function reviewMenuItem(
   menuItemId: string,
   fieldName: EditableMenuItemField,
   newValue: string
-): Promise<{ menuItemId: string; fieldName: string; newValue: string }> {
+): Promise<MenuItemCorrection> {
   const response = await apiClient.patch(`/menus/items/${menuItemId}`, { fieldName, newValue })
   return response.data
 }
@@ -409,7 +442,20 @@ export interface MenuLine {
   /** Blank menu price: the house kept its last known one, or had none either; a manager can change it. */
   price_flag?: 'blank_kept_last_known' | 'blank_no_house_price' | null
   price_flag_note?: string | null
+  /**
+   * Why `status` is 'flagged', from the gateway's own notes (menu-line-view.ts
+   * `flagReasonOf`); null when it is not. Absent from an older gateway.
+   */
+  flag_reason?: 'corrected' | 'added_by_hand' | 'past_free_limit' | 'unknown' | null
+  /** For a correction: the field a manager corrected. */
+  flag_field?: string | null
   created_at: string
+  /**
+   * The gateway's kitchen split (menu-line-view.ts isKitchenLine), sent to every
+   * member: a dish on the menu, never carried to the house. Absent from an older
+   * gateway; the page then works it out with the same test.
+   */
+  kitchen_line?: boolean
 }
 
 export interface ActiveMenu {
@@ -517,6 +563,8 @@ export interface MenuVersions {
   /** The house's IANA zone its menu dates are said in; null = none (the reason says why). Absent on an older gateway. */
   timezone?: string | null
   timezoneReason?: string | null
+  /** Whether the current menu is due for a newer read by its own cadence; null or absent = nothing to say. */
+  due?: { state: 'ok' | 'due' | 'overdue'; cadence: 'weekly' | 'monthly' | 'quarterly' | 'yearly'; daysSince: number } | null
 }
 
 /** A kind a price lock held, and the lock (ADR 0193 round 3). */
@@ -618,6 +666,29 @@ export interface MenuPlan {
   }>
   namesReadable: boolean
   namesReason: string | null
+  /**
+   * Lines set aside as kitchen lines: they stay on the menu and are carried
+   * nowhere (no wine, price or stock). Optional only for an older gateway.
+   */
+  kitchenLines?: Array<{ menuItemId: string; name: string }>
+  /**
+   * Wines on the menu being replaced that this menu does not carry ("not on this
+   * file"). Shown only: choosing the menu leaves their price, row and locks as
+   * they are (ADR 0193 L12). Optional only for an older gateway.
+   */
+  notOnThisFile?: Array<{
+    menuItemId: string
+    name: string
+    producer: string | null
+    vintage: string | null
+    wineLibraryId: string | null
+    inventoryId: string | null
+    bottle: number | null
+    glass: number | null
+    locked: Array<'bottle' | 'glass'>
+    /** False when the house deleted or set inactive its row; null with no row. Optional for an older gateway. */
+    active?: boolean | null
+  }>
 }
 
 /** What choosing this menu would do. Nothing is written. A failed read throws. */
@@ -660,4 +731,29 @@ export async function importMenuFromUrl(url: string): Promise<MenuImportResult> 
   const restaurantId = getActiveRestaurantId()
   const response = await apiClient.post<MenuImportResult>('/menus/import-url', { restaurantId, url })
   return response.data
+}
+
+/**
+ * Take a failed read off the kept list (r105 menu-6). Owner or manager; the
+ * gateway retires the read (the file is kept), refuses anyone else (403) and
+ * any read that did not fail (409).
+ */
+export async function removeFailedRead(menuId: string): Promise<{ menuId: string; removed: true }> {
+  const response = await apiClient.post<{ menuId: string; removed: true }>(`/menu-versions/${menuId}/remove`)
+  return response.data
+}
+
+/**
+ * The current menu as a sheet (kind 'export'), or a blank one to fill ('sample'): the file
+ * the menu reader accepts (menu r104 g3). Owner or manager; a failed call throws with the gateway's words.
+ */
+export async function getMenuSheet(kind: 'export' | 'sample'): Promise<string> {
+  const restaurantId = getActiveRestaurantId()
+  const { data } = await apiClient.get<string>(`/menus/${restaurantId}/${kind}.csv`, {
+    responseType: 'text',
+    // The body is the file, not JSON: never let the client try to parse it.
+    transformResponse: [(raw: unknown) => raw],
+  })
+  if (typeof data !== 'string') throw new Error('the gateway answered without the file')
+  return data
 }

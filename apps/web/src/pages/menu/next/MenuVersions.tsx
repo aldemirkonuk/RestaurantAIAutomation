@@ -29,22 +29,29 @@ import {
   getMenuSourceUrl,
   importMenu,
   listMenuVersions,
+  removeFailedRead,
   readWarningSentence,
   type MakeCurrentResult,
   type MenuCadence,
   type MenuImportResult,
   type MenuReadWarning,
   type MenuVersion,
+  type MenuVersions as MenuVersionsReply,
   type PlanLine,
 } from '../../../services/api/menus';
 import { oneNounFor, type KindNoun } from './menu-line-kind';
 import { useAuthStore } from '../../../stores';
 import { MenuPlan } from './MenuPlan';
+import { formatMoney } from '../../../lib/currency';
+import { useHouseCurrencyCode } from '../../../hooks/queries/useHouseCurrencyCode';
 import { MenuReviewScreen } from '../../../components/onboarding/MenuReviewScreen';
 import { DropZone } from '../../../components/mudavym/DropZone';
+import { MenuSheetButton } from './MenuSheetButton';
 import { deviceClockNote, houseDay, houseMoment } from './menu-clock';
 import { versionsPollMs } from './menu-read-poll';
 import { isPhoto, pagesProblem, photoToJpegBase64, photosToPages } from '../../../lib/menuPhotos';
+import './menu-settle.css';
+import { MenuReadNotes } from '../../../components/onboarding/MenuReadNotes';
 
 const EM = '—';
 
@@ -55,6 +62,13 @@ export function reasonOf(err: unknown): string {
   const m = e?.response?.data?.message;
   if (typeof m === 'string' && m) return m;
   if (Array.isArray(m) && m.length) return String(m[0]);
+  // The transport's own words ("Network Error") say nothing to a person: the
+  // request never got an answer, so say that.
+  const sent = err as { code?: unknown; response?: unknown };
+  if (sent?.code === 'ERR_NETWORK' && !sent.response) return 'Mudavym could not be reached just now.';
+  if (sent?.code === 'ECONNABORTED' && !sent.response) {
+    return 'Mudavym did not answer in time. The menu may have been kept: look in Menus kept before you send it again.';
+  }
   return e?.message || 'no reason was given';
 }
 
@@ -180,6 +194,8 @@ const OUTCOME_WORDS: Record<string, (n: number, noun: KindNoun) => string> = {
   no_price: (n) => `${n} line${n === 1 ? '' : 's'} with no price on the menu`,
   not_linked: (n, k) =>
     `${n} line${n === 1 ? '' : 's'} not matched to ${k[0] === 'line' ? "anything on the house's list" : `a ${k[0]}`}, so no price`,
+  // The page's own words for a dish (MenuNext "From the kitchen": on the menu, and carried nowhere).
+  kitchen_line: (n) => `${n} kitchen line${n === 1 ? '' : 's'}, on the menu and carried nowhere`,
   failed: () => '',
 };
 
@@ -189,13 +205,22 @@ const OUTCOME_WORDS: Record<string, (n: number, noun: KindNoun) => string> = {
  * sentence says which menu it is about (menu walk 2026-11-12: a choice made
  * from the list was said as "This is now the current menu" with no name).
  */
-export function makeCurrentSentence(r: MakeCurrentResult, name?: string, lines?: PlanLine[]): string {
-  if (r.outcome === 'already_current') return 'That menu was already the current one. Nothing changed.';
+export function makeCurrentSentence(r: MakeCurrentResult, name?: string, lines?: PlanLine[], currency: string | null = null): string {
+  if (r.outcome === 'already_current' && r.lines === 0) return 'That menu was already the current one. Nothing changed.';
+  // A carry that was cut off is finished by choosing the menu again (r102 menu-func-2).
+  if (r.outcome === 'already_current') {
+    // Only a line the house's price took is "carried": one set by hand after the read or held by a lock stays (r102 walk).
+    const carried = r.priceSync.changed ?? 0;
+    const kept = (r.priceSync.stale ?? 0) + (r.priceSync.locked ?? 0);
+    const said = carried > 0 ? `${carried} line${carried === 1 ? '' : 's'} had not reached the house's prices and ${carried === 1 ? 'was' : 'were'} carried now.` : 'No line was carried.';
+    const left = kept > 0 ? ` ${kept} line${kept === 1 ? '' : 's'} kept ${kept === 1 ? 'its' : 'their'} price, set by hand after this menu was chosen or held by a lock.` : '';
+    return `That menu was already the current one. ${said}${left}`;
+  }
   const noun = oneNounFor(lines);
   const parts = [`${r.lines} line${r.lines === 1 ? '' : 's'}`];
   const keys = Object.keys(r.priceSync);
   if (!keys.includes('changed')) parts.push(OUTCOME_WORDS.changed(0, noun));
-  for (const k of ['changed', 'unchanged', 'stale', 'locked', 'no_price', 'not_linked']) {
+  for (const k of ['changed', 'unchanged', 'stale', 'locked', 'no_price', 'not_linked', 'kitchen_line']) {
     const n = r.priceSync[k] ?? 0;
     if (n > 0) parts.push(OUTCOME_WORDS[k](n, noun));
   }
@@ -213,7 +238,7 @@ export function makeCurrentSentence(r: MakeCurrentResult, name?: string, lines?:
     );
   const held = r.held?.length
     ? ` Held by a lock, not changed: ${r.held
-        .map((h) => `${h.name} (${h.kind}${h.lockedPrice === null ? '' : `, locked at ${h.lockedPrice.toFixed(2)}`})`)
+        .map((h) => `${h.name} (${h.kind}${h.lockedPrice === null ? '' : `, locked at ${formatMoney(h.lockedPrice, currency)}`})`)
         .join('; ')}.`
     : '';
   const returned = r.returned?.length
@@ -317,6 +342,7 @@ export function ReadMenuForm({ canManage, onRead, onReadStart, onReadDone, onCho
   const [readingId, setReadingId] = useState<string | null>(null);
   // The share of the file the server has received; never goes back (r102 menu-motion-2).
   const [sent, setSent] = useState(0);
+  const currency = useHouseCurrencyCode();
   const dateRead = readMenuDate(date);
   const shape = uploadShapeOf(files);
   // The optional fields stay behind "Add details", and open by themselves when
@@ -384,7 +410,7 @@ export function ReadMenuForm({ canManage, onRead, onReadStart, onReadDone, onCho
   const reviewing = result !== null && !reviewed && !isCurrent && !result.reopened && result.items.length > 0 && chosen === null;
 
   return (
-    <div style={{ border: '1px solid var(--paper-2)', borderRadius: 10, padding: 14, marginTop: 16 }} data-testid="menu-read-form">
+    <div id="menu-read-drop" style={{ border: '1px solid var(--paper-2)', borderRadius: 10, padding: 14, marginTop: 16 }} data-testid="menu-read-form">
       <form onSubmit={submit} style={{ display: 'flex', flexDirection: 'column', gap: 12, alignItems: 'stretch' }}>
         <DropZone
           files={files}
@@ -409,6 +435,11 @@ export function ReadMenuForm({ canManage, onRead, onReadStart, onReadDone, onCho
           </button>
           <div id="menu-read-details" className="mdv-drop__details" data-open={detailsOpen ? 'true' : 'false'}>
             <div className="mdv-drop__detailsinner">
+              {canManage ? (
+                <p className="cl-said" style={{ margin: 0 }}>
+                  <MenuSheetButton kind="sample" label="Sample sheet" filename="menu-sample.csv" testId="menu-sample" />
+                </p>
+              ) : null}
               <label className="cl-said" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                 How often it changes (optional)
                 <select aria-label="How often it changes" value={cadence} onChange={(e) => setCadence(e.target.value as MenuCadence | '')}>
@@ -473,6 +504,7 @@ export function ReadMenuForm({ canManage, onRead, onReadStart, onReadDone, onCho
                 : 'It is not the current menu, and no price has changed.'}
           </p>
           <ReadWarnings warnings={result.warnings} testId="menu-read-warnings" />
+          <MenuReadNotes notes={result.notes} className="cl-note" />
           {result.reopened ? (
             <button
               type="button"
@@ -531,7 +563,7 @@ export function ReadMenuForm({ canManage, onRead, onReadStart, onReadDone, onCho
               onCancel={() => setPlanning(false)}
               onDone={(r, lines) => {
                 setPlanning(false);
-                setChosen(makeCurrentSentence(r, undefined, lines));
+                setChosen(makeCurrentSentence(r, undefined, lines, currency));
                 // The read's own line said "not the current menu" and offered the
                 // choice again under "This is now the current menu" (browser walk
                 // 2026-11-12). Once it is chosen, the read says so.
@@ -543,7 +575,7 @@ export function ReadMenuForm({ canManage, onRead, onReadStart, onReadDone, onCho
             />
           ) : null}
           {chosen ? (
-            <p role="status" className="cl-said" style={{ marginTop: 8 }} data-testid="menu-choice-said">
+            <p role="status" className="cl-said mdv-settle" style={{ marginTop: 8 }} data-testid="menu-choice-said">
               {chosen}
             </p>
           ) : null}
@@ -553,7 +585,7 @@ export function ReadMenuForm({ canManage, onRead, onReadStart, onReadDone, onCho
   );
 }
 
-function VersionRow({ v, label, canManage, lastUsedId, planning, onPlan, zone }: {
+function VersionRow({ v, label, canManage, lastUsedId, planning, onPlan, onRemoved, zone }: {
   v: MenuVersion
   zone: string | null
   /** Its name among the house's kept menus (versionLabels): no two alike. */
@@ -562,14 +594,39 @@ function VersionRow({ v, label, canManage, lastUsedId, planning, onPlan, zone }:
   lastUsedId: string | null
   planning: boolean
   onPlan: (menuId: string) => void
+  /** A failed read was taken off the list: read the list again. */
+  onRemoved: () => void
 }) {
   const [linkError, setLinkError] = useState<string | null>(null);
+  const [removing, setRemoving] = useState(false);
+  const [removeError, setRemoveError] = useState<string | null>(null);
+  const remove = async () => {
+    setRemoveError(null);
+    setRemoving(true);
+    try {
+      await removeFailedRead(v.menuId);
+      onRemoved();
+    } catch (err) {
+      setRemoveError(reasonOf(err));
+    } finally {
+      setRemoving(false);
+    }
+  };
+  // The tab opens on the click itself and is pointed at the file once the link is had:
+  // Safari and iOS refuse a window.open that comes after an await (r106 menu-7, DD-r105-16).
   const openSource = async () => {
     setLinkError(null);
+    const tab = window.open('', '_blank');
+    if (!tab) {
+      setLinkError('Your browser blocked the new tab. Allow pop-ups for this site and open the file again.');
+      return;
+    }
+    tab.opener = null;
     try {
       const { url } = await getMenuSourceUrl(v.menuId);
-      window.open(url, '_blank', 'noopener');
+      tab.location.href = url;
     } catch (err) {
+      tab.close();
       setLinkError(reasonOf(err));
     }
   };
@@ -592,7 +649,7 @@ function VersionRow({ v, label, canManage, lastUsedId, planning, onPlan, zone }:
         {v.extractedBy?.name ? `, read by ${v.extractedBy.name}` : ''}
         <ReadWarnings warnings={v.readWarnings} testId="menu-version-warnings" />
       </td>
-      <td className="cl-dim">
+      <td className="cl-dim mdv-acts">
         {v.source.kept && canManage ? (
           <button type="button" className="cl-btn cl-focus" onClick={() => void openSource()}>
             Open {v.source.mime === 'application/pdf' ? 'PDF' : v.source.mime?.startsWith('image/') ? 'photo' : 'file'}
@@ -606,7 +663,7 @@ function VersionRow({ v, label, canManage, lastUsedId, planning, onPlan, zone }:
           </span>
         ) : null}
       </td>
-      <td>
+      <td className="mdv-acts">
         {!v.current && canManage && readState === 'done' ? (
           <button
             type="button"
@@ -617,6 +674,25 @@ function VersionRow({ v, label, canManage, lastUsedId, planning, onPlan, zone }:
           >
             {planning ? 'See below' : 'Make current'}
           </button>
+        ) : null}
+        {readState === 'failed' && canManage ? (
+          <>
+            <button
+              type="button"
+              className="cl-btn cl-focus"
+              disabled={removing}
+              onClick={() => void remove()}
+              aria-label={`Take ${label} off the list`}
+              data-testid="menu-version-remove"
+            >
+              {removing ? 'Taking off…' : 'Take off the list'}
+            </button>
+            {removeError ? (
+              <span role="alert" className="cl-note" style={{ display: 'block' }} data-testid="menu-version-remove-error">
+                {removeError}
+              </span>
+            ) : null}
+          </>
         ) : null}
       </td>
     </tr>
@@ -668,16 +744,32 @@ export function detailOf(err: unknown): string {
  * sentence is plain; the cause folds under "Details" and Retry is a 48 px button
  * (r72, critic round 3, item 10).
  */
-function MenusUnread({ error, retrying, onRetry }: { error: unknown; retrying: boolean; onRetry: () => void }) {
+function MenusUnread({
+  error,
+  retrying,
+  onRetry,
+  retryAbove,
+}: {
+  error: unknown;
+  retrying: boolean;
+  onRetry: () => void;
+  /** The page's own Retry above already reads these menus again: one Retry on the page, not two (r103 menu-3). */
+  retryAbove?: boolean;
+}) {
   const [open, setOpen] = useState(false);
+  // A dropped connection is said as that (r103 menu-3): the gateway's own words
+  // for a refusal are its sentence, never the transport's "Network Error".
+  const unreached = (error as { code?: unknown; response?: unknown } | null)?.code === 'ERR_NETWORK' && !(error as { response?: unknown }).response;
   return (
     <div style={{ marginTop: 12 }} data-testid="menu-versions-error">
       <p className="cl-said" role="alert">
-        The menus could not be read just now. Try again.
+        {unreached ? 'The menus could not be read: Mudavym could not be reached just now. Try again.' : 'The menus could not be read just now. Try again.'}
       </p>
-      <button type="button" className="cl-btn mdv-retry" disabled={retrying} onClick={onRetry} data-testid="menu-versions-retry">
-        {retrying ? 'Trying again…' : 'Retry'}
-      </button>
+      {retryAbove ? null : (
+        <button type="button" className="cl-btn mdv-retry" disabled={retrying} onClick={onRetry} data-testid="menu-versions-retry">
+          {retrying ? 'Trying again…' : 'Retry'}
+        </button>
+      )}
       <div className="mdv-fold">
         <button
           type="button"
@@ -702,10 +794,72 @@ function MenusUnread({ error, retrying, onRetry }: { error: unknown; retrying: b
   );
 }
 
-export function MenuVersions({ canManage }: { canManage: boolean }) {
-  const queryClient = useQueryClient();
-  const [said, setSaid] = useState<string | null>(null);
-  const [planFor, setPlanFor] = useState<string | null>(null);
+/** The id of the row held for a read that has just been sent. */
+export const READING_NOW = 'reading-now';
+function readingNow(): MenuVersion {
+  const now = new Date().toISOString();
+  return {
+    menuId: READING_NOW,
+    name: null,
+    status: 'draft',
+    current: false,
+    cadence: null,
+    menuDate: null,
+    menuDatePrecision: null,
+    sourceMethod: 'scan',
+    source: { kept: false, mime: null, bytes: null, failure: null },
+    linesExtracted: null,
+    readState: 'reading',
+    readFailure: null,
+    extractedAt: now,
+    extractedBy: null,
+    madeCurrentAt: null,
+    madeCurrentBy: null,
+    retiredAt: null,
+    retiredBy: null,
+    createdAt: now,
+  };
+}
+
+const CADENCE_WORD: Record<string, string> = { weekly: 'weekly', monthly: 'monthly', quarterly: 'every quarter', yearly: 'yearly' };
+
+/** How long ago, in the house's words: days under two weeks, then weeks, months, years. */
+export function agoWords(days: number): string {
+  if (days < 14) return `${days} ${days === 1 ? 'day' : 'days'} ago`;
+  if (days < 60) return `${Math.floor(days / 7)} weeks ago`;
+  if (days < 730) return `${Math.floor(days / 30)} months ago`;
+  return `${Math.floor(days / 365)} years ago`;
+}
+
+/**
+ * The reminder to read a newer menu (menu r104 g1): one sentence under the
+ * standing line, only when the current menu's own cadence says it is due, and
+ * only to the people who can choose a menu. It scrolls to the drop zone; no
+ * motion of its own (ADR 0112: reduced motion is no animation at all, so the
+ * scroll is an instant jump).
+ */
+function DueSentence({ due }: { due: MenuVersionsReply['due'] }) {
+  if (!due || due.state === 'ok') return null;
+  return (
+    <p className="cl-said" role="status" style={{ marginTop: 6 }} data-testid="menu-due">
+      This menu was made current {agoWords(due.daysSince)} and you keep it {CADENCE_WORD[due.cadence] ?? due.cadence}.{' '}
+      <button
+        type="button"
+        className="cl-btn cl-focus"
+        data-testid="menu-due-go"
+        onClick={() => {
+          const el = document.getElementById('menu-read-drop');
+          if (el) el.scrollIntoView({ block: 'start' });
+        }}
+      >
+        Read the new one below.
+      </button>
+    </p>
+  );
+}
+
+/** The kept menus of the active house; the one read the list and the page's header both stand on. */
+function useKeptMenus() {
   // The house is in the key: one house's versions never stand under
   // another's name (MENU-01).
   const house = useAuthStore((s) => s.activeRestaurantId) ?? null;
@@ -715,7 +869,44 @@ export function MenuVersions({ canManage }: { canManage: boolean }) {
     // A read in the background finishes on the server: look again until none is left reading.
     refetchInterval: (query) => versionsPollMs(query.state.data?.versions),
   });
+  return { house, q };
+}
+
+/**
+ * The name the kept list gives a menu (r104 menu-7, walk F4: the header said
+ * "Menu from a spreadsheet, 2026-11" for the menu the list called "the 2026-11
+ * menu (monthly)"). `pending` while the list is being read; `name` is null
+ * when the list could not say, and the caller then uses what it has.
+ */
+export function useKeptMenuName(menuId: string | null): { pending: boolean; name: string | null } {
+  const { q } = useKeptMenus();
+  if (!menuId) return { pending: false, name: null };
+  if (q.isLoading) return { pending: true, name: null };
+  const versions = q.data?.versions ?? [];
+  if (!versions.some((v) => v.menuId === menuId)) return { pending: false, name: null };
+  return { pending: false, name: versionLabels(versions, q.data?.timezone ?? null).get(menuId) ?? null };
+}
+
+export function MenuVersions({ canManage, retryAbove }: { canManage: boolean; retryAbove?: boolean }) {
+  const queryClient = useQueryClient();
+  const [said, setSaid] = useState<string | null>(null);
+  const [planFor, setPlanFor] = useState<string | null>(null);
+  // A failed read taken off the list leaves no row to say so: this sentence stands in its
+  // place for four seconds (a timer, no motion), then is gone. The file is kept.
+  const [taken, setTaken] = useState(false);
+  useEffect(() => {
+    if (!taken) return;
+    const t = window.setTimeout(() => setTaken(false), 4000);
+    return () => window.clearTimeout(t);
+  }, [taken]);
+  const { house, q } = useKeptMenus();
+  const currency = useHouseCurrencyCode();
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ['menu'] });
+  const takenSaid = taken ? (
+    <p role="status" className="cl-said" style={{ marginTop: 10 }} data-testid="menu-removed-said">
+      Taken off the list.
+    </p>
+  ) : null;
   const zone = q.data?.timezone ?? null;
   const labels = versionLabels(q.data?.versions ?? [], zone);
   const nameOf = (v: MenuVersion) => labels.get(v.menuId) ?? versionLabel(v, false, zone);
@@ -731,6 +922,17 @@ export function MenuVersions({ canManage }: { canManage: boolean }) {
         onRead={refresh}
         currentMenuId={q.data ? (q.data.current?.menuId ?? null) : undefined}
         zone={zone}
+        // The row for a read is held in the list from the click (inside the
+        // 500 ms that a person's own input is allowed to move the page), so it
+        // does not arrive on its own seconds later and push the page down
+        // (r103 menu-7, walk F1). The next read of the list replaces it.
+        onReadStart={() =>
+          queryClient.setQueryData<MenuVersionsReply>(['menu', 'versions', house], (old) =>
+            old && !old.versions.some((v) => v.menuId === READING_NOW)
+              ? { ...old, versions: [readingNow(), ...old.versions] }
+              : old,
+          )
+        }
         onChosen={() => {
           // The list's own sentence was about an earlier choice.
           setSaid(null);
@@ -743,10 +945,10 @@ export function MenuVersions({ canManage }: { canManage: boolean }) {
         </p>
       ) : q.isError ? (
         <>
-          <MenusUnread error={q.error} retrying={q.isFetching} onRetry={() => void q.refetch()} />
+          <MenusUnread error={q.error} retrying={q.isFetching} onRetry={() => void q.refetch()} retryAbove={retryAbove} />
           {/* A choice made just before the list failed to read again is still said. */}
           {said ? (
-            <p role="status" className="cl-said" style={{ marginTop: 10 }} data-testid="menu-list-choice-said">
+            <p role="status" className="cl-said mdv-settle" style={{ marginTop: 10 }} data-testid="menu-list-choice-said">
               {said}
             </p>
           ) : null}
@@ -757,10 +959,11 @@ export function MenuVersions({ canManage }: { canManage: boolean }) {
             {q.data?.current ? `Current: ${nameOf(q.data.current)}.` : 'No menu is current yet.'}{' '}
             {q.data?.lastUsed ? `Last one used: ${nameOf(q.data.lastUsed)}.` : 'No earlier menu has been used.'}
           </p>
+          {canManage ? <DueSentence due={q.data?.due ?? null} /> : null}
           {q.data && q.data.versions.length > 0 ? (
             <>
             <div style={{ overflowX: 'auto', border: '1px solid var(--paper-2)', borderRadius: 10, marginTop: 10 }}>
-              <table className="cl-table" style={{ width: '100%' }}>
+              <table className="cl-table mdv-cards" style={{ width: '100%' }}>
                 <thead>
                   <tr>
                     <th>Menu</th>
@@ -780,6 +983,10 @@ export function MenuVersions({ canManage }: { canManage: boolean }) {
                       lastUsedId={q.data?.lastUsed?.menuId ?? null}
                       zone={zone}
                       planning={planFor === v.menuId}
+                      onRemoved={() => {
+                        setTaken(true);
+                        refresh();
+                      }}
                       onPlan={(id) => {
                         setSaid(null);
                         setPlanFor(id);
@@ -810,7 +1017,7 @@ export function MenuVersions({ canManage }: { canManage: boolean }) {
                 onDone={(r, lines) => {
                   const chosenOne = q.data?.versions.find((v) => v.menuId === r.menuId);
                   setPlanFor(null);
-                  setSaid(makeCurrentSentence(r, chosenOne ? nameOf(chosenOne) : undefined, lines));
+                  setSaid(makeCurrentSentence(r, chosenOne ? nameOf(chosenOne) : undefined, lines, currency));
                   refresh();
                 }}
               />
@@ -820,15 +1027,19 @@ export function MenuVersions({ canManage }: { canManage: boolean }) {
                 menu in this list, so it stands where its plan stood, and it
                 names the menu. */}
             {said ? (
-              <p role="status" className="cl-said" style={{ marginTop: 10 }} data-testid="menu-list-choice-said">
+              <p role="status" className="cl-said mdv-settle" style={{ marginTop: 10 }} data-testid="menu-list-choice-said">
                 {said}
               </p>
             ) : null}
+            {takenSaid}
             </>
           ) : (
+            <>
+            {takenSaid}
             <p className="cl-said" style={{ marginTop: 10 }}>
               No menu has been read yet.
             </p>
+            </>
           )}
         </>
       )}
