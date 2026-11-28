@@ -120,6 +120,11 @@ describe("the week's shape reads only the weekdays recorded", () => {
     expect(out.worstDay).toBe("Tuesday");
     expect(out.bestDay).toBe("Saturday");
     expect(out.basis.weekday).toContain("Monday has no consumption line in the window");
+    // #2597 (r110 reports-r110-4), ported here at integ 2026-11-28: the week's working says the
+    // house's words: no table name and no payload field, with the same zero rule.
+    expect(out.basis.weekday).not.toMatch(/\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b|weekdayProfile/);
+    expect(out.basis.weekday).toContain("from the house's record of bottles poured and sold");
+    expect(out.basis.weekday).toContain("a day with no line counts as 0");
   });
 
   it("[REVERT-FAILS] a house that recorded only Saturdays names no day and says fewer than two have a reading", async () => {
