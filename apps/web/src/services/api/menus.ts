@@ -144,6 +144,7 @@ export interface MenuReadNote {
     | 'no_name_column'
     | 'price_column_not_read'
     | 'price_column_read_as_bottle'
+    | 'column_not_read'
     | 'cell_error'
     /** Not a row (`row` is 0): these bytes are a menu the house already keeps; `raw` is its status. */
     | 'same_file'

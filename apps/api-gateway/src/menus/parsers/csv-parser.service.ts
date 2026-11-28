@@ -3,18 +3,21 @@ import { WineExtractItem } from "../wine-extract-item.interface";
 import { MenuPriceReason, priceDoesNotFit, readMenuPrice } from "./menu-price";
 import { looksLikeLegendMark, splitMarks } from "./printed-marks";
 import { cellMoneyMark, differentMoney, excelFormatMark, headerMoneyMark, oneMoneyOf } from "./price-mark";
+import { isKitchenLine } from "../menu-line-view";
 
 // Aliases by field, against `headerKey`: "Şişe Fiyatı (TL)" is `sise_fiyati`.
 const ALIASES: Array<[keyof WineExtractItem, string]> = [
   [
     "name",
-    "name wine wine_name item ad adi isim urun urun_adi sarap sarap_adi",
+    // r110 menu-r110-5: a kitchen sheet heads its names Dish / Yemek.
+    "name wine wine_name item dish dish_name ad adi isim urun urun_adi sarap sarap_adi yemek yemek_adi",
   ],
   ["producer", "producer winery vineyard chateau brand uretici"],
   ["vintage", "vintage year yil rekolte"],
   ["region", "region appellation bolge"],
   ["grape_variety", "grape variety grape_variety uzum uzum_cesidi"],
-  ["category", "category type kategori tur"],
+  // r110 menu-r110-5: a menu's Section / Bölüm is its category, as the sheet export writes it.
+  ["category", "category type section kategori tur bolum kisim"],
   [
     "by_glass_price",
     "by_glass glass glass_price by_glass_price kadeh kadeh_fiyati",
@@ -36,6 +39,12 @@ const HEADER_MAP = new Map(
 
 /** The apostrophe the menu sheet puts before a cell a spreadsheet would open as a formula (#2489). */
 const FORMULA_ESCAPE = /^'(?=[=+\-@\t\r])/;
+
+/** A name header that says the sheet is a kitchen's (r110 review R2): the lines under it are dishes, not bottles. */
+const DISH_NAME_KEYS = new Set(["dish", "dish_name", "yemek", "yemek_adi"]);
+
+/** A line read from a kitchen sheet says so; the import honours it before its own test. */
+type SheetItem = WineExtractItem & { kitchen_line?: boolean };
 
 const PRICE_FIELDS = new Set<keyof WineExtractItem>([
   "by_glass_price",
@@ -63,6 +72,8 @@ export interface CsvRowIssue {
      * renamed and read again (r28 G8).
      */
     | "price_column_read_as_bottle"
+    /** A named column no field takes (`Notes`, `Allergens`): it was not read, and that is said (r110 menu-r110-5). */
+    | "column_not_read"
     /** A spreadsheet error value (`#N/A`, `#REF!`) where a value was expected. */
     | "cell_error"
     /**
@@ -279,6 +290,7 @@ export class CsvParserService {
 
     const marks = records[0].cells.map((h) => headerMoneyMark(h));
     const items: WineExtractItem[] = [];
+    const dishSheet = this.isDishSheet(records[0].cells);
     for (const record of records.slice(1)) {
       const shifted = width(record.cells) > headerWidth;
       const item = this.buildItem(
@@ -288,6 +300,7 @@ export class CsvParserService {
         issues,
         marks,
         shifted,
+        dishSheet,
       );
       if (item && shifted)
         issues.push({
@@ -374,6 +387,7 @@ export class CsvParserService {
 
     const headerMarks = headers.map((h) => headerMoneyMark(h));
     const items: WineExtractItem[] = [];
+    const dishSheet = this.isDishSheet(headers);
     worksheet.eachRow((row, rowNumber) => {
       if (rowNumber === 1) return; // header row
       const cols: Cell[] = [];
@@ -396,7 +410,7 @@ export class CsvParserService {
             raw: v.error,
           });
       });
-      const item = this.buildItem(fieldMap, cols, rowNumber, issues, marks);
+      const item = this.buildItem(fieldMap, cols, rowNumber, issues, marks, false, dishSheet);
       if (item) {
         item.raw_text = cols.join(",");
         items.push(item);
@@ -404,6 +418,12 @@ export class CsvParserService {
     });
 
     return { items, issues };
+  }
+
+  /** Whether the column that gives the name is headed Dish or Yemek (the first name column is the one read). */
+  private isDishSheet(headers: string[]): boolean {
+    const at = headers.findIndex((h) => readHeader(h ?? "").field === "name");
+    return at >= 0 && DISH_NAME_KEYS.has(headerKey(headers[at] ?? ""));
   }
 
   private fieldMap(headers: string[]): Array<keyof WineExtractItem | null> {
@@ -438,18 +458,27 @@ export class CsvParserService {
    * Each price header no field was read from, said: the bare one read as the
    * bottle price, and any other (a second bare price, `Bottle Size`,
    * `Fiyat (TL)` beside a bottle column) as not read.
+   *
+   * Any other named column no field takes is said too (r110 menu-r110-5: a
+   * column was dropped in silence). A blank header is no column.
    */
   private headerIssues(headers: string[], row: number): CsvRowIssue[] {
     const map = Array.from(headers, (h) => readHeader(h ?? "").field);
     const read = this.barePriceRead(headers, map);
     const issues: CsvRowIssue[] = [];
     Array.from(headers).forEach((h, i) => {
-      if (i !== read && (map[i] !== null || !(PRICE_WORDS.has(headerKey(h ?? "")) || readHeader(h ?? "").note))) return;
-      issues.push({
-        row,
-        reason: i === read ? "price_column_read_as_bottle" : "price_column_not_read",
-        raw: (h ?? "").trim(),
-      });
+      const raw = (h ?? "").trim();
+      // A blank header is no column (r110 menu-r110-5).
+      if (!raw) return;
+      if (i === read) {
+        issues.push({ row, reason: "price_column_read_as_bottle", raw });
+        return;
+      }
+      if (map[i] !== null) return;
+      // Integration 2026-11-28: the r28 G8 price notes (HEAD) and r110's
+      // "a named column no field takes is said" (#2596), one pass.
+      const priceLike = PRICE_WORDS.has(headerKey(h ?? "")) || !!readHeader(h ?? "").note;
+      issues.push({ row, reason: priceLike ? "price_column_not_read" : "column_not_read", raw });
     });
     return issues;
   }
@@ -503,8 +532,9 @@ export class CsvParserService {
     issues: CsvRowIssue[],
     marks: ReadonlyArray<string | null> = [],
     skipPrices = false,
+    dishSheet = false,
   ): WineExtractItem | null {
-    const item: Partial<WineExtractItem> = {};
+    const item: Partial<SheetItem> = {};
     const found: CsvRowIssue[] = [];
 
     fieldMap.forEach((field, colIdx) => {
@@ -567,6 +597,13 @@ export class CsvParserService {
       return null;
     }
     issues.push(...found);
-    return item as WineExtractItem;
+    if (dishSheet) {
+      // A kitchen sheet's line is a kitchen line, whatever its section is called: "Çorbalar" and "Main" read as
+      // no hint, and a dish sent as a drink makes a library row and, once the menu is current, a bottle. menu_items
+      // keeps no kitchen flag, so the category says it too: the section when it reads as kitchen, else "food".
+      item.kitchen_line = true;
+      item.category = item.category && isKitchenLine(item.category, "") ? item.category : "food";
+    }
+    return item as SheetItem;
   }
 }
