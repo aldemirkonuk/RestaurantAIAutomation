@@ -13,6 +13,10 @@
  * (a new token changes the address, and a PDF being read would reload at page 1). It is asked
  * for again only when the file fails to load, once, or when the pane is opened after the link
  * has run out. A link that could not be had says why and offers to ask again (ADR 0020).
+ *
+ * r110 menu-g4: `page` opens a PDF at that page (`#page=N`). A new page is an instant swap
+ * of the frame in the same box (no animation, no change of size). A photo is one page, so it
+ * is always shown whole; several photos are kept as one PDF, so they take the PDF path.
  */
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -21,6 +25,12 @@ import { reasonOf } from './MenuVersions';
 
 export const SOURCE_PANE_HEIGHT = 420;
 
+/** The kept file's link opened at `page`, or as it is when no page is known. */
+export function atPage(url: string, page: number | null | undefined): string {
+  if (!page || !Number.isInteger(page) || page < 1) return url;
+  return `${url.split('#')[0]}#page=${page}`;
+}
+
 export function MenuSourcePane({
   menuId,
   mime,
@@ -28,6 +38,7 @@ export function MenuSourcePane({
   onToggle,
   canManage,
   fold = false,
+  page = null,
 }: {
   menuId: string;
   mime: string | null;
@@ -36,6 +47,8 @@ export function MenuSourcePane({
   canManage: boolean;
   /** Fold the room open and shut with the house fold (the review's narrow layout) instead of mounting it. */
   fold?: boolean;
+  /** The page to open a PDF at (r110 menu-g4); null opens it as it is. */
+  page?: number | null;
 }) {
   // A folded pane stays mounted once opened, so closing folds the page away rather than blanking it.
   const [shown, setShown] = useState(open);
@@ -67,8 +80,25 @@ export function MenuSourcePane({
     askedAgain.current = true;
     void refetch();
   };
-  if (!canManage) return null;
   const kind = mime === 'application/pdf' ? 'pdf' : mime?.startsWith('image/') ? 'image' : 'other';
+  // The frame is keyed by its address, so a jump to another page loads the file again. By then the signed
+  // link may have run out (it lasts `expiresInSeconds`, 300 at the gateway), and a dead link shows the
+  // storage's JSON error in the frame, not words (ADR 0020, r110 review R6). So a link nearing its end is
+  // asked for again first, and the frame moves to the new page only once it has the fresh one.
+  const [framePage, setFramePage] = useState(page);
+  useEffect(() => {
+    if (page === framePage) return;
+    let live = true;
+    const ttl = Math.max(0, (link.data?.expiresInSeconds ?? 300) - 60) * 1000;
+    if (kind === 'pdf' && link.data && Date.now() - link.dataUpdatedAt > ttl) {
+      void link.refetch().then(() => live && setFramePage(page));
+    } else setFramePage(page);
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page, framePage, link.dataUpdatedAt]);
+  if (!canManage) return null;
   const region = (
         <div
           id="menu-source-view"
@@ -99,7 +129,8 @@ export function MenuSourcePane({
             </>
           ) : kind === 'pdf' ? (
             <>
-              <iframe title="The kept menu, as it was read" src={link.data.url} onError={fileFailed} style={{ display: 'block', width: '100%', height: '100%', border: 0 }} />
+              {/* Keyed by its address: a fragment change alone does not move every PDF viewer. */}
+              <iframe key={atPage(link.data.url, framePage)} title="The kept menu, as it was read" src={atPage(link.data.url, framePage)} onError={fileFailed} style={{ display: 'block', width: '100%', height: '100%', border: 0 }} />
               <FullSize url={link.data.url} />
             </>
           ) : (

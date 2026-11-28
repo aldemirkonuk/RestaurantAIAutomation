@@ -40,6 +40,8 @@ export interface MenuImportReviewItem {
   /** Every size the line prints, as printed (r109 menu-g3); shown, never carried. */
   printedSizes?: PrintedSize[] | null
   rawText: string | null
+  /** r110 menu-g4: the line's page in the kept file; absent or null when not known. */
+  printedPage?: number | null
   matched: boolean
   needsReview: boolean
   /** Present only when the extractor already returned a box. Never invented. */
