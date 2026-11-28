@@ -462,6 +462,15 @@
   padding: 16px 18px;
 }
 .cl-row-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+/* /wines header (walk p13): the count line is one line from first paint. At a phone it takes its own
+   row (18px held) so "Opening the book" and "500 of 500 titles · this read is capped at 500" share a
+   row and a height; wider, it sits beside the title, whose line is taller than it. No motion (ADR 0112). */
+.cl-wine-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; }
+.cl-wine-count { margin: 0; font-size: 12.5px; line-height: 18px; min-height: 18px; }
+@media (max-width: 481px) { .cl-wine-count { flex-basis: 100%; } }
+/* The cellar note's room (27px: 17px line + 10px margin; 45px where it wraps to two lines at a phone). */
+.cl-cellar-hold { min-height: 27px; }
+@media (max-width: 481px) { .cl-cellar-hold { min-height: 45px; } }
 /* /wines before its book lands (walk p12): the control rail is 147px at a phone with only "Any" in each
    select and 185px once the style options arrive, and the table frame is its 19px "Opening the book"
    line until the rows land (then 249px at a phone, 484px at a desk). Both hold their settled room
