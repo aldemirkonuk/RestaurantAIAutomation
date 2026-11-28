@@ -73,8 +73,8 @@ describe('/wines holds still while the book is read', () => {
 
 describe('the held room, in the stylesheet', () => {
   const css = readFileSync(resolve(__dirname, 'cellar-next.css'), 'utf8');
-  it('holds 185px for the rail and 249px / 484px for the frame, and moves nothing', () => {
-    expect(css).toMatch(/\.cl-row-controls\[data-hold='true'\]\s*\{\s*min-height:\s*185px/);
+  it('holds 216px for the rail and 249px / 484px for the frame, and moves nothing', () => {
+    expect(css).toMatch(/\.cl-row-controls\[data-hold='true'\]\s*\{\s*min-height:\s*216px/);
     expect(css).toMatch(/max-width:\s*481px\)\s*\{[^}]*\{[^}]*\}\s*\.cl-book-hold\s*\{\s*min-height:\s*249px/);
     expect(css).toMatch(/min-width:\s*1001px\)\s*\{\s*\.cl-book-hold\s*\{\s*min-height:\s*484px/);
     expect(css.match(/\.cl-book-hold[^{]*\{[^}]*\}|\.cl-row-controls\[data-hold[^{]*\{[^}]*\}/g)?.join('')).not.toMatch(
@@ -113,3 +113,31 @@ describe('the count line keeps one shape from first paint (walk p13)', () => {
     expect(css.match(/\.cl-wine-head[^{]*\{[^}]*\}|\.cl-wine-count[^{]*\{[^}]*\}/g)?.join('')).not.toMatch(/transition|animation/);
   });
 });
+
+describe('the rail and the cellar note keep their room (walk p13)', () => {
+  const css = readFileSync(resolve(__dirname, 'cellar-next.css'), 'utf8');
+  it('is a two-column grid at a phone, so the options arriving re-wrap nothing', () => {
+    expect(css).toMatch(/max-width:\s*481px\)\s*\{\s*\.cl-row-controls\s*\{\s*display:\s*grid;\s*grid-template-columns:\s*1fr 1fr/);
+  });
+  it('holds 144px between 482 and 1000 so "Load more" joins without a new row', () => {
+    expect(css).toMatch(/min-width:\s*482px\)\s*and\s*\(max-width:\s*1000px\)\s*\{\s*\.cl-row-controls\s*\{\s*min-height:\s*144px/);
+  });
+  it('holds the cellar note room from first paint, empty until the book lands, 27px / 45px', () => {
+    const { container } = mount({ booking: true });
+    const hold = container.querySelector('[data-testid="wine-cellar-hold"]');
+    expect(hold).not.toBeNull();
+    expect(hold?.textContent).toBe('');
+    expect(css).toMatch(/\.cl-cellar-hold\s*\{\s*display:\s*flow-root;\s*min-height:\s*27px/);
+    expect(css).toMatch(/max-width:\s*481px\)\s*\{\s*\.cl-cellar-hold\s*\{\s*min-height:\s*45px/);
+  });
+  it('says the cellar has not answered inside the held room, and lets the room go once it has', () => {
+    const waiting = mount({ booking: false, bottles: book0, cellarKnown: false });
+    expect(waiting.getByTestId('wine-cellar-hold')).toHaveTextContent('The cellar has not answered yet');
+    waiting.unmount();
+    const known = mount({ booking: false, bottles: book0, cellarKnown: true });
+    expect(known.queryByTestId('wine-cellar-hold')).toBeNull();
+  });
+});
+const book0 = [
+  { id: 'b1', name: 'Local Cab', producer: 'P', vintage: 2019, format_ml: 750, qty: 1, par: 0, style: 'red', country: 'US', region: 'MI', cellars: [] },
+];

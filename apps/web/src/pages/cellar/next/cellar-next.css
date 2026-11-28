@@ -472,7 +472,7 @@
 .cl-cellar-hold { display: flow-root; min-height: 27px; }
 @media (max-width: 481px) { .cl-cellar-hold { min-height: 45px; } }
 /* /wines before its book lands (walk p12): the control rail is 147px at a phone with only "Any" in each
-   select and 185px once the style options arrive, and the table frame is its 19px "Opening the book"
+   select and 216px (two-column grid) once the style options arrive, and the table frame is its 19px "Opening the book"
    line until the rows land (then 249px at a phone, 484px at a desk). Both hold their settled room
    while the read is in flight; the signature already waits on [data-settling]. No motion (ADR 0112). */
 /* The filters' own widths follow their options, so the rail re-wrapped when the book's options arrived
@@ -487,7 +487,7 @@
 }
 @media (min-width: 482px) and (max-width: 1000px) { .cl-row-controls { min-height: 144px; align-content: flex-start; } }
 @media (max-width: 481px) {
-  .cl-row-controls[data-hold='true'] { min-height: 185px; align-content: flex-start; }
+  .cl-row-controls[data-hold='true'] { min-height: 216px; align-content: flex-start; }
   .cl-book-hold { min-height: 249px; }
 }
 @media (min-width: 1001px) { .cl-book-hold { min-height: 484px; } }
