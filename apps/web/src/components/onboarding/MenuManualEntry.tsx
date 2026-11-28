@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { Plus, Trash2, RotateCcw } from 'lucide-react'
 import { Button } from '../ui/button'
-import { importMenu, type WineExtractItem, type MenuImportSuccess } from '../../services/api/menus'
 import { Pending } from '@/components/onboarding/Pending'
+import { importMenu, type WineExtractItem, type MenuImportSuccess } from '../../services/api/menus'
 
 /**
  * What a typed line is. Drink values are exactly the gateway's

@@ -684,6 +684,7 @@ export default function GetStarted() {
             <span className="mdv-label">Your name · required</span>
             <input
               aria-label="Your name"
+              autoComplete="name" enterKeyHint="next"
               onKeyDown={submitOnEnter(() => void createHouse())}
               value={name}
               onChange={(event) => {
