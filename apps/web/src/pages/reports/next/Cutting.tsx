@@ -53,7 +53,7 @@ import {
   RegisterBody,
   Working,
 } from './rp-plot-chrome';
-import { CatPlot, ComboPlot, PointPlot } from './rp-plot-lazy';
+import { CatPlot, ComboPlot, FlatCats, PointPlot } from './rp-plot-lazy';
 import { CATALOGUE, graphOrDefault, type ViewCtx } from './rp-catalogue';
 import { DrawKey } from './rp-draw';
 import { readsRegister } from './rp-spec';
@@ -253,8 +253,11 @@ function Drawing({
     case 'line':
     case 'area':
     case 'bars':
+      // Full screen can draw only a marked stretch (r110 g1); the card cannot.
+      if (flat) return <FlatCats series={view.cats!} kind={graph} />;
       return <CatPlot series={view.cats!} kind={graph} />;
     case 'combo':
+      if (flat) return <FlatCats series={view.cats!} kind="combo" pick={combo?.pick} onPick={combo?.onPick} />;
       return <ComboPlot series={view.cats!} pick={combo?.pick} onPick={combo?.onPick} />;
     case 'scatter':
       return <PointPlot series={view.points!} />;
