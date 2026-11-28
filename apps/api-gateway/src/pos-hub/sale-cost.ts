@@ -52,6 +52,7 @@ export interface SaleCostSource {
    * `loadSaleCosts` builds a fresh source per check.
    */
   lotQtyLeft: number;
+  /**
    * r109 g1: every live lot the unit cost was read over, so each delivery's
    * paper restates its own share of the WAC. Null when there were none, or
    * when there were more than COST_PARTS_CAP (then `partsCapped`).
@@ -105,8 +106,6 @@ export const NO_COST_SNAPSHOT: CostSnapshot = {
   cost_parts_capped: false,
   cost_share: null,
 };
-
-const round6 = (n: number) => Math.round(n * 1e6) / 1e6;
 
 /**
  * A line's share of one bottle: the quantity for whole bottles, ml over bottle

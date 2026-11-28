@@ -2025,6 +2025,7 @@ function DocView({ doc, onVerified }: { doc: ProcurementDocument; onVerified: (v
                 verify.mutate(challenge);
               }}
             />
+            </div>
             {/*
               r110: BELOW the handle, not above it. Above, the sentence left when
               the lines landed and pulled the handle up by its own height (26 px
