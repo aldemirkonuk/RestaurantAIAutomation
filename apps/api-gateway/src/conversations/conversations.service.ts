@@ -845,15 +845,15 @@ export class ConversationsService {
     // house's messages for a session that named none.
     this.requireHouse(restaurantId);
     try {
-      const { data, error } = await this.databaseService.supabase
+      const house = this.databaseService.supabase
         .from("procurement_conversations")
         .select(
           "id, channel, direction, provider_id, detected_sentiment, created_at",
         )
-        .eq("restaurant_id", restaurantId)
-        // These are the vendor negotiation's numbers; a team or guest message
-        // (`gmail_read_all`) is not part of them and is not counted.
-        .or(WITHHOLD_NON_VENDOR);
+        .eq("restaurant_id", restaurantId);
+      // These are the vendor negotiation's numbers; a team or guest message
+      // (`gmail_read_all`) is not part of them and is not counted.
+      const { data, error } = await house.or(WITHHOLD_NON_VENDOR);
 
       if (error) {
         throw new Error(error.message);
