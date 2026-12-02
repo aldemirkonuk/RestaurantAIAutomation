@@ -2,7 +2,7 @@ import { readFileSync } from "fs";
 import { join } from "path";
 import { AnalyticsController } from "../../analytics/analytics.controller";
 import { RecommendationActionsService } from "../../analytics/recommendation-actions.service";
-import { readerSees } from "../../analytics/report-registers-role";
+import { readerSees, registerReadable } from "../../analytics/report-registers-role";
 import { ReportCuttingReader } from "./report-cutting-reader.service";
 import { EXPORTABLE_CUTTINGS, type ExportableCutting } from "./report-export-cuttings";
 
@@ -307,7 +307,8 @@ describe("ReportCuttingReader reads what the /reports page reads (OD-81)", () =>
         user,
         [RID, { withSales }],
         [RID, "finance", user.userId, { withSales }],
-        [RID, { includeHidden: false, withSales, viewerId: user.userId }],
+        // Margin per wine follows the menu ranking's door (r108, ADR 0348).
+        [RID, { includeHidden: false, withSales, withMargin: registerReadable("menu-engineering", readerSees(user)), viewerId: user.userId }],
       ]);
     }
   });
