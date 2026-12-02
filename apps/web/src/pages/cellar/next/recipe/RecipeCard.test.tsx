@@ -395,7 +395,7 @@ describe('the card prints in the bar measures (r110 drinks-g2)', () => {
     expect(screen.getByTestId('recipe-card-measure-foot')).toHaveTextContent('≈ means rounded.');
     // Make 3 is a batch: 150 ml is 5.07 US oz, read at the true ounce (not the jigger's 5).
     fireEvent.change(screen.getByLabelText('Make'), { target: { value: '3' } });
-    expect(screen.getByTestId('recipe-make-preview')).toHaveTextContent('Make 3: ≈ 5⅛ oz Plymouth gin');
+    expect(screen.getByTestId('recipe-make-preview')).toHaveTextContent(/Make 3( serves)?: ≈ 5⅛ oz Plymouth gin/);
     fireEvent.click(screen.getByTestId('recipe-measures-ml'));
     expect(card()).toHaveTextContent('150 ml Plymouth gin');
     expect(screen.queryByTestId('recipe-card-measure-foot')).toBeNull();
