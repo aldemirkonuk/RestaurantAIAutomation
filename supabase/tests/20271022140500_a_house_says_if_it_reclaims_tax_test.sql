@@ -37,6 +37,12 @@ select (select v from t_fx where k = i), (select v from t_fx where k = h),
        null, 'food', 'g', n, 'house_declared'
   from (values ('item', 'house', 'SYNTHETIC flour'), ('other_item', 'other', 'SYNTHETIC salt')) as x(i, h, n);
 
+-- The two deliveries the lots name: inventory_lots.delivery_id references
+-- public.deliveries, so a lot cannot name one that does not exist.
+insert into public.deliveries (id, restaurant_id, state)
+select (select v from t_fx where k = d), (select v from t_fx where k = 'house'), 'DELIVERED'
+  from (values ('del'), ('del2')) as x(d);
+
 -- Four lots of the one item: this delivery's final lot at 100, a provisional
 -- lot of the same delivery, a final lot of another delivery at 100, and a lot
 -- of this delivery revalued to 90 since.
