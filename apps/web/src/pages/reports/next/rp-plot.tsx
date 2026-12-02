@@ -671,8 +671,12 @@ function Tip({
   projectedLabel?: string;
   priorLabel?: string;
 }) {
-  const row = payload?.[0]?.payload as { full?: string; isProjected?: boolean; note?: string } | undefined;
-  const numeric = (payload ?? []).filter((p) => typeof p.value === 'number');
+  const row = payload?.[0]?.payload as
+    | { full?: string; isProjected?: boolean; note?: string; partWord?: string }
+    | undefined;
+  const all = (payload ?? []).filter((p) => typeof p.value === 'number');
+  // The dashed part-bucket series shares a whole neighbour's figure so the line joins; say it once.
+  const numeric = all.filter((p) => !(p.dataKey === 'partValue' && all.some((r) => r.dataKey === 'value')));
   const model: TipModel | null =
     !active || !payload || payload.length === 0
       ? null
@@ -690,8 +694,8 @@ function Tip({
                   return {
                     value: format(p.value as number),
                     tail: ` ${unit}${projected && projectedLabel ? ` · ${projectedLabel}` : ''}${
-                      p.dataKey === 'prior' && priorLabel ? ` · ${priorLabel}` : ''
-                    }`,
+                      p.dataKey === 'partValue' ? ` · ${row?.partWord ?? 'part'}` : ''
+                    }${p.dataKey === 'prior' && priorLabel ? ` · ${priorLabel}` : ''}`,
                   };
                 }),
         };
@@ -1105,7 +1109,12 @@ export function CatPlot({
   }));
   const legend = keys.length >= 2 ? <PlotLegend items={items} hidden={lg.hidden} onToggle={lg.toggle} /> : undefined;
   const hiddenWords = lg.hidden.length > 0 ? `, ${lg.hidden.map((k) => names[k]).join(' and ')} hidden` : '';
-  const label = `${KIND_WORDS[kind]} of ${yLabel} by ${xLabel}${
+  // An edge week or month that does not hold its whole span (r109 g3). Bars draw it lighter. A line or an
+  // area would read it as a slow bucket, so there it leaves the solid series and rides a dashed one that
+  // joins its whole neighbour, as a projection does.
+  const hasPart = all.some((d) => d.part);
+  const partWords = hasPart ? (kind === 'bars' ? `part ${xLabel}s lighter` : `part ${xLabel}s dashed`) : '';
+  const label = `${KIND_WORDS[kind]} of ${yLabel} by ${xLabel}${hasPart ? `, ${partWords}` : ''}${
     hasProjection ? `, the ${projectedLabel ?? 'projected'} part dashed` : ''
   }${hasPrior ? `, ${priorName} dashed beside it` : ''}${
     thinned ? `, ${data.length} of ${all.length} drawn, ${THINNED_SAID}` : ''
@@ -1261,10 +1270,38 @@ export function CatPlot({
     );
   }
 
+  // Line and area: a part bucket and its whole neighbours ride `partValue` (dashed), and the part bucket
+  // leaves `value`, so the solid series is whole buckets only.
+  const drawn = hasPart
+    ? data.map((d, i) => {
+        const nearPart = data[i - 1]?.part === true || data[i + 1]?.part === true;
+        return {
+          ...d,
+          value: d.part ? null : d.value,
+          partValue: d.part || nearPart ? d.value : null,
+          partWord: `part ${xLabel}`,
+        };
+      })
+    : data;
+
+  // Line and area: a part bucket and its whole neighbours ride `partValue` (dashed), and the part bucket
+  // leaves `value`, so the solid series is whole buckets only.
+  const lineData = hasPart
+    ? data.map((d, i) => {
+        const nearPart = data[i - 1]?.part === true || data[i + 1]?.part === true;
+        return {
+          ...d,
+          value: d.part ? null : d.value,
+          partValue: d.part || nearPart ? d.value : null,
+          partWord: `part ${xLabel}`,
+        };
+      })
+    : data;
+
   if (kind === 'area')
     return (
       <Plot label={label} caption={caption} held={held} stretch={stretch} legend={legend} zoom={zoom} settled={settled}>
-        <AreaChart accessibilityLayer data={data} margin={MARGIN} {...stretch?.on}>
+        <AreaChart accessibilityLayer data={lineData} margin={MARGIN} {...stretch?.on}>
           {axes}
           {lg.on('value') && (
             <Area
@@ -1273,6 +1310,20 @@ export function CatPlot({
               stroke="var(--seal)"
               strokeWidth={1.6}
               fill="var(--seal-tint)"
+              isAnimationActive={false}
+              connectNulls={false}
+              dot={false}
+            />
+          )}
+          {hasPart && lg.on('value') && (
+            <Area
+              type="monotone"
+              dataKey="partValue"
+              className="rp-part"
+              stroke="var(--seal)"
+              strokeWidth={1.6}
+              strokeDasharray="4 3"
+              fill="transparent"
               isAnimationActive={false}
               connectNulls={false}
               dot={false}
@@ -1312,7 +1363,7 @@ export function CatPlot({
 
   return (
     <Plot label={label} caption={caption} held={held} stretch={stretch} legend={legend} zoom={zoom} settled={settled}>
-      <LineChart accessibilityLayer data={data} margin={MARGIN} {...stretch?.on}>
+      <LineChart accessibilityLayer data={lineData} margin={MARGIN} {...stretch?.on}>
         {axes}
         {lg.on('value') && (
           <Line
@@ -1320,6 +1371,19 @@ export function CatPlot({
             dataKey="value"
             stroke="var(--seal)"
             strokeWidth={1.6}
+            dot={false}
+            isAnimationActive={false}
+            connectNulls={false}
+          />
+        )}
+        {hasPart && lg.on('value') && (
+          <Line
+            type="monotone"
+            dataKey="partValue"
+            className="rp-part"
+            stroke="var(--seal)"
+            strokeWidth={1.6}
+            strokeDasharray="4 3"
             dot={false}
             isAnimationActive={false}
             connectNulls={false}
