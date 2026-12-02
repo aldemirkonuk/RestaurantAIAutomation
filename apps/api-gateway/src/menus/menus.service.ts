@@ -14,6 +14,7 @@ import {
   UnprocessableEntityException,
 } from "@nestjs/common";
 import { DatabaseService } from "../database/database.service";
+import { readMenuPrice } from "./parsers/menu-price";
 import {
   CsvParserService,
   type CsvRowIssue,
@@ -1891,8 +1892,16 @@ export class MenusService {
 
     const oldValue = (menuItem as Record<string, unknown>)[dto.fieldName];
     const isPrice = PRICE_FIELDS.has(dto.fieldName);
+    // A negative is told first, in its own words (menu-price.ts); every other
+    // price is then read by parseMenuPrice, which refuses what it cannot read.
     let newValueTyped: string | number = dto.newValue;
     if (isPrice) {
+      const read = readMenuPrice(dto.newValue);
+      if (read.amount === null && read.reason === "negative") {
+        throw new BadRequestException(
+          `"${read.raw}" is below zero. A price cannot be negative.`,
+        );
+      }
       const price = parseMenuPrice(dto.newValue);
       if ("refused" in price) throw new BadRequestException(price.refused);
       newValueTyped = price.value;

@@ -2,6 +2,7 @@ import { BadRequestException } from "@nestjs/common";
 import { CsvParserService } from "./csv-parser.service";
 
 const parser = () => new CsvParserService();
+const parse = (csv: string) => parser().parse(csv);
 
 describe("CsvParserService.parse: Turkish and EU spreadsheets", () => {
   it("reads an Excel-TR semicolon file with Turkish headers and decimal-comma prices", () => {
@@ -85,9 +86,14 @@ describe("CsvParserService.parse: Turkish and EU spreadsheets", () => {
         { row: 4, reason: "no_name" },
       ],
     });
+    // r110 menu-r110-5: the columns no field takes are said too, before the refusal.
     expect(parser().read("Cost;Supplier\n12;Metro\n")).toEqual({
       items: [],
-      issues: [{ row: 1, reason: "no_name_column" }],
+      issues: [
+        { row: 1, reason: "column_not_read", raw: "Cost" },
+        { row: 1, reason: "column_not_read", raw: "Supplier" },
+        { row: 1, reason: "no_name_column" },
+      ],
     });
   });
 });
@@ -183,5 +189,180 @@ describe("CsvParserService.parseExcel", () => {
         raw_text: "Emir,Kocabağ,1.250,90",
       },
     ]);
+  });
+});
+
+describe("CsvParserService: a quote that never closes loses one line, not the rest of the file", () => {
+  it("keeps every line after a lone opening quote", () => {
+    const items = parse(
+      'Name,Bottle\nRioja,120\n"Dom Perignon,900\nSancerre,40\nBarolo,85\nChablis,60\n',
+    );
+    expect(items.map((i) => i.name)).toEqual([
+      "Rioja",
+      "Dom Perignon,900",
+      "Sancerre",
+      "Barolo",
+      "Chablis",
+    ]);
+    expect(items.slice(2).map((i) => i.bottle_price)).toEqual([40, 85, 60]);
+  });
+
+  it("still joins a quoted cell that does close across lines", () => {
+    const items = parse('Name,Bottle\n"Two\nLines",50\nBarolo,85\n');
+    expect(items.map((i) => i.name)).toEqual(["Two\nLines", "Barolo"]);
+  });
+});
+
+describe("CsvParserService.read: a row wider than the header", () => {
+  it("leaves both prices blank and says so when an unquoted decimal comma adds a cell", () => {
+    const { items, issues } = parser().read("Name,Glass,Bottle\nKalecik,12,50,60\n");
+    expect(items).toEqual([{ name: "Kalecik", raw_text: "Kalecik,12,50,60" }]);
+    expect(issues).toEqual([
+      { row: 2, reason: "more_cells_than_header", raw: "Kalecik,12,50,60" },
+    ]);
+  });
+
+  it("does not read 62 as the bottle price from 62,50 under a Bottle header", () => {
+    const { items, issues } = parser().read("Name,Bottle\nKalecik,62,50");
+    expect(items[0].bottle_price).toBeUndefined();
+    expect(issues.map((i) => i.reason)).toEqual(["more_cells_than_header"]);
+  });
+
+  it("still reads a row that fits, and a trailing empty cell is not a wider row", () => {
+    const { items, issues } = parser().read("Name,Bottle\nA,50,\nB,\"62,50\"\n");
+    expect(items.map((i) => i.bottle_price)).toEqual([50, 62.5]);
+    expect(issues).toEqual([]);
+  });
+});
+
+describe("CsvParserService.read: price headers with a size or a bracket", () => {
+  it("reads Bottle 75cl and Glass 125ml as the bottle and glass prices", () => {
+    const { items, issues } = parser().read(
+      "Name;Bottle 75cl;Glass 125ml\nRioja;120;18\n",
+    );
+    expect(items[0]).toMatchObject({ bottle_price: 120, by_glass_price: 18 });
+    expect(issues).toEqual([]);
+  });
+
+  it("takes the kind from a bracket on a bare Fiyat header", () => {
+    const { items, issues } = parser().read(
+      "Ad;Fiyat (\u015ei\u015fe);Fiyat (Kadeh)\nNarince;450;90\n",
+    );
+    expect(items[0]).toMatchObject({ bottle_price: 450, by_glass_price: 90 });
+    expect(issues).toEqual([]);
+  });
+
+  it("says a price header it cannot place was not read", () => {
+    const { items, issues } = parser().read("Name,Bottle Size,Glass Type\nRioja,75,red\n");
+    expect(items[0].bottle_price).toBeUndefined();
+    expect(issues).toEqual([
+      { row: 1, reason: "price_column_not_read", raw: "Bottle Size" },
+      { row: 1, reason: "price_column_not_read", raw: "Glass Type" },
+    ]);
+  });
+});
+
+describe("CsvParserService.read: negative prices and unclosed quotes are said", () => {
+  it("notes a negative price in text, and never reads its absolute value", () => {
+    const { items, issues } = parser().read("Name,Bottle\nA,-45\n");
+    expect(items[0].bottle_price).toBeUndefined();
+    expect(issues).toEqual([
+      { row: 2, reason: "negative", field: "bottle_price", raw: "-45" },
+    ]);
+  });
+
+  it("notes a stored negative number in a workbook instead of dropping it", async () => {
+    const ExcelJS = await import("exceljs");
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet("Menu");
+    ws.addRow(["Name", "Bottle"]);
+    ws.addRow(["A", -45]);
+    const b64 = Buffer.from(await wb.xlsx.writeBuffer()).toString("base64");
+    const { items, issues } = await parser().readExcel(b64);
+    expect(items[0].bottle_price).toBeUndefined();
+    expect(issues).toEqual([
+      { row: 2, reason: "negative", field: "bottle_price", raw: "-45" },
+    ]);
+  });
+
+  it("keeps five lines and notes the row where a quote never closed", () => {
+    const { items, issues } = parser().read(
+      'Name,Bottle\nRioja,120\n"Dom Perignon,900\nSancerre,40\nBarolo,85\nChablis,60\n',
+    );
+    expect(items).toHaveLength(5);
+    expect(issues).toEqual([{ row: 3, reason: "unclosed_quote" }]);
+  });
+});
+
+describe("CsvParserService.read: a kitchen sheet's Section and Dish (r110 menu-r110-5)", () => {
+  it("'Name,Section,Price' keeps the Section as the line's category", () => {
+    const { items } = parser().read("Name,Section,Price\r\nMercimek,Soups,90\r\n");
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({ name: "Mercimek", category: "Soups" });
+  });
+
+  it("'Section,Dish,Price' reads: Dish is the name, Section the category", () => {
+    const { items, issues } = parser().read("Section,Dish,Price\r\nMezes,Haydari,120\r\nMains,Adana,380\r\n");
+    expect(items.map((i) => i.name)).toEqual(["Haydari", "Adana"]);
+    // A section the reader knows as kitchen (KITCHEN_HINTS: meze, mains; #2277) is kept as the category, else "food".
+    expect(["food", "Mezes"]).toContain(items[0].category);
+    expect(["food", "Mains"]).toContain(items[1].category);
+    expect(issues.map((i) => i.reason)).not.toContain("no_name_column");
+  });
+
+  it("'Dish,Price' reads, and a Turkish 'Bölüm;Yemek' sheet too", () => {
+    expect(parser().read("Dish,Price\r\nHaydari,120\r\n").items.map((i) => i.name)).toEqual(["Haydari"]);
+    const tr = parser().read("Bölüm;Yemek;Kadeh Fiyatı\r\nMezeler;Haydari;120\r\n");
+    expect(tr.items[0]).toMatchObject({ name: "Haydari", category: "food", by_glass_price: 120 });
+  });
+
+  it("a named column no field takes is said, never dropped in silence; a blank header is no column", () => {
+    // "Notes": a header no field takes ("Allergens" is read as printed marks once #2277 lands).
+    const { items, issues } = parser().read("Name,Notes,,Bottle\r\nOpus One,sulphites,,64\r\n");
+    expect(items[0]).toMatchObject({ name: "Opus One", bottle_price: 64 });
+    expect(issues).toEqual([{ row: 1, reason: "column_not_read", raw: "Notes" }]);
+  });
+
+  it("the sheet the menu exports reads back with no note (DD-r105-17 round trip unchanged)", () => {
+    const header = "name,producer,vintage,region,grape_variety,category,by_glass_price,bottle_price";
+    const { items, issues } = parser().read(`${header}\r\nOpus One,Opus,2019,Napa,Cabernet,Reds,15,64\r\n`);
+    expect(issues).toEqual([]);
+    expect(items[0]).toMatchObject({ name: "Opus One", category: "Reds", by_glass_price: 15, bottle_price: 64 });
+  });
+
+  // r110 review R2: HINT_WORDS reads none of Çorbalar, Mezeler, Ana Yemekler, Tatlılar or Main, so a Yemek sheet
+  // was sent to the library as bottles and, once current, seeded into the house's inventory and price.
+  it("a Yemek / Dish sheet's lines are kitchen lines, whatever their section is called", () => {
+    const { items } = parser().read("Yemek,Bölüm,Fiyat\r\nMercimek çorbası,Çorbalar,180\r\nBaklava,Tatlılar,150\r\nAdana,Main,380\r\n");
+    expect(items.map((i) => [i.name, i.category, (i as any).kitchen_line])).toEqual([
+      ["Mercimek çorbası", "food", true],
+      ["Baklava", "food", true],
+      ["Adana", "food", true],
+    ]);
+  });
+
+  it("a section that already reads as kitchen is kept; a row with no section is food", () => {
+    const { items } = parser().read("Dish,Section,Bottle\r\nTiramisu,Desserts,9\r\nBread,,3\r\n");
+    expect(items.map((i) => [i.category, (i as any).kitchen_line])).toEqual([
+      ["Desserts", true],
+      ["food", true],
+    ]);
+  });
+
+  it("a Name sheet is not marked: its lines stay as the sheet says", () => {
+    const { items } = parser().read("Name,Section,Bottle\r\nOpus One,Reds,64\r\n");
+    expect(items[0].category).toBe("Reds");
+    expect(items[0]).not.toHaveProperty("kitchen_line");
+  });
+
+  it("an .xlsx Yemek sheet reads the same way", async () => {
+    const ExcelJS = await import("exceljs");
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet("Menu");
+    ws.addRow(["Yemek", "Bölüm", "Şişe Fiyatı"]);
+    ws.addRow(["Mercimek çorbası", "Çorbalar", 180]);
+    const base64 = Buffer.from(await wb.xlsx.writeBuffer()).toString("base64");
+    const items = await parser().parseExcel(base64);
+    expect(items[0]).toMatchObject({ name: "Mercimek çorbası", category: "food", kitchen_line: true, bottle_price: 180 });
   });
 });
