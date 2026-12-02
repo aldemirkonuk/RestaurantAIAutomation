@@ -10,8 +10,10 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Res,
   UseGuards,
 } from "@nestjs/common";
+import type { Response } from "express";
 import { ApiOperation, ApiResponse, ApiTags } from "@nestjs/swagger";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
 import { CurrentUser } from "../auth/decorators/current-user.decorator";
@@ -255,8 +257,13 @@ export class OnboardingController {
 
   @Get("progress")
   @ApiOperation({ summary: "Get the authenticated user's onboarding progress" })
-  async getProgress(@CurrentUser() user: { userId: string }) {
-    return this.menusService.getOnboardingProgress(user.userId);
+  async getProgress(
+    @CurrentUser() user: { userId: string },
+    @Res() res: Response,
+  ): Promise<void> {
+    // No row is answered as JSON null with a 200 (Nest would send an empty
+    // body for a returned null, which no client parses as null).
+    res.json(await this.menusService.readOnboardingProgress(user.userId));
   }
 
   @Patch("progress")

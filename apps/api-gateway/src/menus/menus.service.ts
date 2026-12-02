@@ -2145,7 +2145,23 @@ export class MenusService {
     }
   }
 
+  /** The progress row, or NotFound when the user has none (the PATCH path). */
   async getOnboardingProgress(userId: string) {
+    const progress = await this.readOnboardingProgress(userId);
+    if (!progress)
+      throw new NotFoundException(
+        "Onboarding progress not found for this user",
+      );
+    return progress;
+  }
+
+  /**
+   * The progress row, or null when the user has none yet (a house opened
+   * before rows were written, or an invitee). GET answers that null with a
+   * 200, not a 404: no row is a fact about the user, not a missing route,
+   * and every client already reads null as "no progress" (r111-6).
+   */
+  async readOnboardingProgress(userId: string) {
     const { data, error } = await this.dbService.supabase
       .from("user_onboarding_progress")
       .select("*")
@@ -2153,10 +2169,7 @@ export class MenusService {
       .maybeSingle();
 
     if (error) throw error;
-    if (!data)
-      throw new NotFoundException(
-        "Onboarding progress not found for this user",
-      );
+    if (!data) return null;
 
     // Restaurant-scoped self-heal: user_onboarding_progress is keyed by
     // user_id, so an invitee who joins after the owner already uploaded a
