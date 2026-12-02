@@ -107,6 +107,22 @@ describe("the spec book (drinks/cards)", () => {
     expect(JSON.stringify(out)).not.toMatch(/B-SECRET/);
   });
 
+  // r111 drinks-r111-2: the photo read comes after the components are read; a drink with a photo still answers both.
+  it("a book with a photo on a drink still answers the components, and the photo on its card", async () => {
+    const r = rows();
+    r.cocktails.find((c) => c.id === NEGRONI)!.photo_path = `${HOUSE_A}/${NEGRONI}.jpg`;
+    r.dishes = [{ id: SOUP, restaurant_id: HOUSE_A, name: "House syrup", deleted_at: null, yield_qty_base: 10000, yield_base_unit: "ml10" }];
+    r.recipe_lines.push(lineRow("l5", V_SOUR, HOUSE_A, 2, "syrup", null, { role: "made", component_dish_id: SOUP }));
+    const s = service(r);
+    (s.db.getClient() as any).storage = {
+      from: () => ({ createSignedUrls: async (paths: string[]) => ({ data: paths.map((path) => ({ path, signedUrl: `https://signed/${path}` })), error: null }) }),
+    };
+    const out = await s.svc.drinkCards(HOUSE_A);
+    expect(out.drinks.find((d) => d.cocktailId === NEGRONI)!.photoUrl).toBe(`https://signed/${HOUSE_A}/${NEGRONI}.jpg`);
+    expect(out.drinks.find((d) => d.cocktailId === SOUR)!.photoUrl).toBeNull();
+    expect(out.components).toEqual([{ id: SOUP, name: "House syrup", yieldQtyBase: 10000, yieldBaseUnit: "ml10" }]);
+  });
+
   it("a component with no yield set says null, never 0", async () => {
     const r = rows();
     r.recipe_lines.push(lineRow("l5", V_SOUR, HOUSE_A, 2, "syrup", null, { role: "made", component_dish_id: SOUP }));
