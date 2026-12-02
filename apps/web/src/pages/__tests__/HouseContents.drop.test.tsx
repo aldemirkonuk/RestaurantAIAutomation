@@ -44,7 +44,7 @@ beforeEach(() => {
 })
 
 describe('folio 0 on /house', () => {
-  it('sends the chosen paper with one upload, for the session house, and reads nothing back', async () => {
+  it('sends the chosen paper with one upload, for the session house, and reads back at most that paper', async () => {
     page()
     fireEvent.change(screen.getByLabelText('Your last invoice'), { target: { files: [invoice()] } })
     expect(await screen.findByText(/Your last invoice is on Receipts\./)).toBeInTheDocument()
@@ -57,7 +57,10 @@ describe('folio 0 on /house', () => {
       source: 'upload',
     })
     expect(sent).not.toHaveProperty('restaurantId')
-    expect(h.detail).not.toHaveBeenCalled()
+    // Nothing is read back of the send except the paper's own status: #2400's
+    // proposal asks detail('doc-1') to read the seller off it. With or without
+    // that PR, no other document is asked for.
+    expect(h.detail.mock.calls.every(([id]) => id === 'doc-1')).toBe(true)
     // The one list is the standing's own read at mount (limit 1), not a read-back of the send.
     expect(h.list).toHaveBeenCalledTimes(1)
     expect(h.getOnboardingProgress).toHaveBeenCalledTimes(1)
