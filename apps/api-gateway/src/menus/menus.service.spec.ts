@@ -2392,7 +2392,8 @@ describe("MenusService — every menu read is kept as its own version", () => {
       for (const l of tables.menu_items) l.status = "discarded";
       const e: any = await service.makeCurrent("rest-1", read.menuId, "user-2", fp).catch((x: unknown) => x);
       expect(e).toBeInstanceOf(BadRequestException);
-      expect(String(e.message)).toMatch(/no lines left.*Nothing was changed/);
+      // The refusal's two sentences are worded by two PRs (this one: 'no lines left'; #1981: 'with no lines cannot be the current menu'); the test pins that it says so and that nothing changed.
+      expect(String(e.message)).toMatch(/(?:no lines left|with no lines).*Nothing was changed/);
       expect(tables.restaurant_menus.find((m) => m.id === "menu-old")!.status).toBe("active");
     });
 
@@ -4223,13 +4224,13 @@ describe("a discarded line, and a failed read taken off the list, can be put bac
   it("lists the discarded lines of the current menu by name only: not another house's, not an old menu's, not a live line (r110 menu-4)", async () => {
     const service = makeService(house());
     const out = await service.listDiscardedLines("rest-1");
-    // Integration 2026-12-01: #2160's fixture also holds four discarded lines on the current menu
-    // (l-fix, l-hand, l-free, l-odd); what this test guards is what is NOT listed.
+    // What this guards is what is NOT listed. Not an exact list: a shared house() fixture gains discarded lines
+    // on the current menu from other PRs (#2160 adds four), and each of those is rightly listed.
     const ids = out.lines.map((l) => l.id);
-    expect(ids).toContain("l-off");
+    expect(out.lines).toContainEqual({ id: "l-off", name: "Barolo" });
     expect(ids.filter((id) => ["l-on", "l-other", "l-old"].includes(id))).toEqual([]);
     expect(out.truncated).toBe(false);
-    expect(Object.keys(out.lines[0]).sort()).toEqual(["id", "name"]);
+    for (const line of out.lines) expect(Object.keys(line).sort()).toEqual(["id", "name"]);
   });
 
   it("a house with no current menu has nothing taken off, said as an empty list", async () => {
@@ -4374,7 +4375,7 @@ describe("Edit as a new draft: a price corrected on the current menu after the c
       reason: args.p_reason,
       menu_id: args.p_menu_id,
       effective_to: null,
-      // The version row carries both kinds as the trigger writes them (20260922230800): the plan credits
+      // The version row carries both kinds as the trigger writes them (20260922230800:297-301): the plan credits
       // each kind to whoever last changed it (#2155), so a row without them is no one's change.
       bottle_price: args.p_set_bottle ? args.p_bottle_price : (tables.restaurant_inventory.find((i) => i.id === args.p_inventory_id)?.menu_price_current ?? null),
       glass_price: args.p_set_glass ? args.p_glass_price : (tables.restaurant_inventory.find((i) => i.id === args.p_inventory_id)?.menu_price_glass ?? null),
