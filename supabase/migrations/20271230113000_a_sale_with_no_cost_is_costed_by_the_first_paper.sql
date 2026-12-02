@@ -42,8 +42,9 @@ ALTER TABLE public.wine_consumption_log
 ALTER TABLE public.wine_consumption_log
   ADD CONSTRAINT wine_consumption_log_cost_basis_check
   CHECK (cost_basis IS NULL OR cost_basis IN
-    ('invoice_lot_wac', 'invoice_lot_wac_partial', 'last_purchase_price', 'invoice_restated',
-     'pour_lot_wac', 'pour_lot_wac_partial', 'costed_after_sale'));
+    ('invoice_lot_wac', 'invoice_lot_wac_partial', 'agreed_lot_wac', 'last_purchase_price',
+     'invoice_restated', 'pour_lot_wac', 'pour_lot_wac_partial', 'ledger_lot_draw',
+     'costed_after_sale'));
 
 -- A row costed after its sale had no prior cost: the audit row says null.
 ALTER TABLE public.wine_consumption_cost_restatements

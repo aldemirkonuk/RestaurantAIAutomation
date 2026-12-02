@@ -184,12 +184,19 @@ BEGIN
     v_after := v_after + v_new;
   END LOOP;
 
-  -- 3. Capped rows of this item: never restated, and counted so it is said.
+  -- 3. Capped rows this order can have fed: never restated, and counted so it
+  -- is said (#2534's order scope, kept when this body was rebuilt).
   SELECT count(*) INTO v_capped
     FROM public.wine_consumption_log
    WHERE restaurant_id = p_restaurant_id
      AND inventory_id = p_inventory_id
      AND cost_parts_capped
+     AND (cost_source_order_id = p_source_order_id
+          OR recorded_at >= (SELECT min(l.received_at)
+                               FROM public.inventory_lots l
+                              WHERE l.restaurant_id = p_restaurant_id
+                                AND l.inventory_id = p_inventory_id
+                                AND l.source_order_id = p_source_order_id))
      AND cost_at_sale > 0;
 
   RETURN jsonb_build_object('rows_restated', v_rows, 'rows_capped', v_capped,
