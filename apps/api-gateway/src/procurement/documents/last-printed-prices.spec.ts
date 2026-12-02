@@ -38,7 +38,15 @@ function client(papers: Row[]) {
   };
   return {
     calls,
-    from() {
+    from(table?: string) {
+      // #2575 reads each paper's corrections (paged, .range) before it compares:
+      // these papers carry none.
+      if (table === "document_corrections") {
+        const e: any = {};
+        for (const k of ["select", "in", "eq", "order", "range", "limit"]) e[k] = () => e;
+        e.then = (res: any, rej: any) => Promise.resolve({ data: [], error: null }).then(res, rej);
+        return e;
+      }
       const f: { op: string; col: string; val: any }[] = [];
       calls.push(f);
       let limit = Infinity;
