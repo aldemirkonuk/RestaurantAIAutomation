@@ -30,6 +30,7 @@ import { isKitchenLine, lineForViewer, type LineView } from "./menu-line-view";
 import { kindNoun, matchHouseGoods } from "./house-good-match";
 import { repriceIntoDraft, type RepriceReply } from "./menu-reprice";
 import { copyIntoDraft, houseDayWords } from "./menu-copy";
+import { replaceSections } from "./menu-replace-sections";
 import {
   setHouseMenuPrice,
   setHouseMenuPrices,
@@ -2640,6 +2641,15 @@ export class MenusService {
     );
     // The house's zone rides along so the page says the copy moment on the house's clock.
     return { ...made, timezone };
+  }
+
+  /**
+   * r111 menu-g4: chosen sections of the current menu replaced by a kept
+   * read's lines, as a NEW draft (menu-replace-sections.ts). Nothing existing
+   * is written; the draft is made current through its plan.
+   */
+  async replaceSectionsIntoDraft(restaurantId: string, draftMenuId: string, userId: string, sections: readonly unknown[]) {
+    return replaceSections(this.dbService.supabase, { restaurantId, draftMenuId, userId, sections }, this.logger);
   }
 
   async removeFailedRead(restaurantId: string, menuId: string, userId: string): Promise<{ menuId: string; removed: true }> {
