@@ -90,6 +90,19 @@ describe('/house: the last invoice proposes its vendor', () => {
     await waitFor(() => expect(h.detail).toHaveBeenCalledWith('doc-9'))
   })
 
+  it("asks the catalogue by the country's ISO code when the house stored its name", async () => {
+    vi.useFakeTimers()
+    h.houseCurrency.mockResolvedValue({ readable: true, code: 'TRY', country: 'Turkey' })
+    h.detail.mockResolvedValue(status('needs_review'))
+    h.matchVendorCatalogue.mockResolvedValue([metro])
+    keep('h1')
+    await page()
+    await beat(0)
+    await beat(0)
+    expect(h.matchVendorCatalogue).toHaveBeenCalledWith('Metro Gross', undefined, 'TR')
+    expect(h.matchVendorCatalogue).not.toHaveBeenCalledWith('Metro Gross', undefined, 'Turkey')
+  })
+
   it('reads while extracting, then proposes the curated vendor; nothing is written before the press', async () => {
     vi.useFakeTimers()
     h.detail.mockResolvedValueOnce(status('extracting')).mockResolvedValue(status('needs_review'))

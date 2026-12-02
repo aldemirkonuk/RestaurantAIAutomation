@@ -1746,11 +1746,17 @@ export class AuthService {
     dto: RegisterAccountDto,
   ): Promise<TokenPair & { verificationMail: VerificationMail }> {
     const email = dto.email.toLowerCase().trim();
+    // bcrypt runs on the libuv pool, so starting it here lets it work while
+    // the address lookup is on the wire. The no-op catch only keeps a throw
+    // before the await below (an address already taken, a failed lookup) from
+    // being an unhandled rejection; the await still sees the real error.
+    const hashing = bcrypt.hash(dto.password, this.SALT_ROUNDS);
+    hashing.catch(() => undefined);
     if (await this.emailAlreadyRegistered(email)) {
       throw new BadRequestException("Email already registered");
     }
 
-    const passwordHash = await bcrypt.hash(dto.password, this.SALT_ROUNDS);
+    const passwordHash = await hashing;
     const { data: user, error } = await this.databaseService.supabase
       .from("users")
       .insert({
@@ -3508,9 +3514,10 @@ export class AuthService {
    * requested undid items 73 and 78 at once (the ADR 0090 audit of PR #479 at
    * 09b712d29).
    *
-   * Both writes are compare-and-set on `email_verified = false` and the
-   * session version read just before, so a code, a reset or another click
-   * racing this one makes it miss and re-read (three tries). A row already
+   * Both writes are compare-and-set on `email_verified = false`, the session
+   * version and the address read just before, so a code, a reset, an address
+   * move or another click racing this one makes it miss and re-read (three
+   * tries). A row already
    * verified is returned as it is. A failed write verifies nothing: 503, and
    * the link is not spent.
    *

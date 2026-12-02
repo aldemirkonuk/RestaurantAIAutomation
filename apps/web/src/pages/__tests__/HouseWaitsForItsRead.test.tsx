@@ -9,7 +9,7 @@
  * 8. /house asked `/settings/currency` beside the setup read, which already
  *    carries `next_steps.money_set`.
  */
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -131,7 +131,10 @@ describe('/house never takes a failed read for "no menu" (gap 2)', () => {
       .mockRejectedValueOnce(new Error('busy'))
       .mockResolvedValueOnce({ menu_uploaded: true, menu_current: true, vendor_added: true })
     at(<HouseContents />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Look again' }))
+    // The setup read failing also fails the house's standing, which has its own
+    // "Look again" (#2644): this is the menu row's, so it is asked for there.
+    const menuRow = await screen.findByTestId('house-menu-unread')
+    fireEvent.click(within(menuRow).getByRole('button', { name: 'Look again' }))
     expect(await screen.findByText(/Your menu is the current one\./)).toBeInTheDocument()
     expect(getOnboardingProgress).toHaveBeenCalledTimes(2)
     expect(screen.queryByTestId('house-menu-unread')).toBeNull()
