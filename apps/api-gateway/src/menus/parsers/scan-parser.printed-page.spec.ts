@@ -16,7 +16,8 @@ function readerReplying(...replies: unknown[][]) {
 
 describe("a menu line keeps its printed page", () => {
   it("asks the reader for each line's page within the document sent", () => {
-    expect(WINE_EXTRACTION_PROMPT).toContain("bottle_price, page }");
+    // `page` is the last field of the list; other PRs add fields before it (printed_marks, sizes: #2277, #2349).
+    expect(WINE_EXTRACTION_PROMPT).toMatch(/bottle_price, [a-z_, ]*page \}/);
     expect(WINE_EXTRACTION_PROMPT).toContain("page is the 1-based page of this document the line is printed on");
   });
 
