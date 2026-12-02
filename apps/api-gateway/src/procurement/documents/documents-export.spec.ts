@@ -165,7 +165,7 @@ describe("the lines file says what the lines do not, and agrees with the papers 
   const c1 = { ...base, doc_number: "C-1", freight: "15.00", tax: "20.00", total: "135.00", lines: [{ line_no: 1, description: "Rioja", line_total: null, cls: "Wine" }] };
   const c2 = { ...base, doc_number: "C-2", freight: null, tax: null, total: "80.00", lines: [] as never[] };
   const rowsOf = (csv: string) => csv.trim().split("\r\n").map((l) => l.split(","));
-  const totalRow = (csv: string) => rowsOf(csv).filter((r) => r[0] === "Total");
+  const totalRow = (csv: string) => rowsOf(csv).filter((r) => /^Total( |$)/.test(r[0]));
 
   it("an unknown tax share is empty, never 0.00", () => {
     const [, line] = rowsOf(verifiedLinesCsv([c1]));
