@@ -1873,6 +1873,8 @@ export default function ReceiptsNext() {
           items={data.deliveriesWithoutPaper}
           failed={data.deliveriesError}
           noRestaurant={data.noRestaurant}
+          canWrite={creditsOffered}
+          onChanged={data.refetch}
           sans={SANS}
           mono={MONO}
         />

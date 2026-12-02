@@ -146,6 +146,16 @@ export interface UnverifiedDelivery {
   countedAt: string
   ageHours: number
   severity: 'fresh' | 'stale' | 'overdue'
+  /** Papers already attached (r111 g2): 0 = none; null = could not be read. */
+  papers?: number | null
+}
+
+/** What asking a vendor for a delivery's invoice did (r111 g2). Never a send. */
+export interface InvoiceRequestLetter {
+  state: 'drafted' | 'drafted_no_address' | 'no_vendor' | 'existing' | 'failed'
+  id: string | null
+  to: string | null
+  says: string
 }
 
 /**
@@ -292,6 +302,14 @@ export const receivingApi = {
    * document is stored for review, and applying it to a delivery is a separate
    * step where the match runs and a human accepts the outcome.
    */
+  /** Owner/manager only: drafts, and never sends, a letter asking for the invoice. */
+  async askForInvoice(orderId: string): Promise<InvoiceRequestLetter> {
+    const { data } = await apiClient.post(
+      `/procurement/receiving/unverified/${encodeURIComponent(orderId)}/invoice-request`,
+    )
+    return data
+  },
+
   async uploadDocument(params: {
     contentBase64: string
     filename?: string

@@ -1,5 +1,6 @@
-import { describe, expect, it, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { describe, expect, it, beforeEach, vi } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { receivingApi } from '../../../services/api/receiving';
 import { DoorWorklist, ageWords, doorRowText } from './DoorWorklist';
 import type { UnverifiedDelivery } from '../../../services/api/receiving';
 
@@ -77,5 +78,60 @@ describe('door worklist rows (r110 invoices-g2)', () => {
     window.localStorage.setItem('receipts.doorWorklist.height', '132');
     draw([]);
     expect(window.localStorage.getItem('receipts.doorWorklist.height')).toBe('0');
+  });
+});
+
+describe('door worklist actions (r111 invoices-g2)', () => {
+  const act = (items: UnverifiedDelivery[], canWrite: boolean, onChanged = vi.fn()) =>
+    render(<DoorWorklist items={items} failed={false} noRestaurant={false} canWrite={canWrite} onChanged={onChanged} sans="x" mono="y" />);
+
+  it('staff may attach a paper but is never offered the letter', () => {
+    act([row({ papers: 0 })], false);
+    expect(screen.getByRole('button', { name: 'Attach a paper' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Ask for the invoice' })).toBeNull();
+  });
+
+  it('an owner or manager is offered both on a row with no paper, neither on a row with one', () => {
+    act([row({ orderId: 'a', papers: 0 }), row({ orderId: 'b', orderNumber: 'PO-2', papers: 1 })], true);
+    expect(screen.getAllByRole('button', { name: 'Attach a paper' })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: 'Ask for the invoice' })).toHaveLength(1);
+    expect(screen.getByText(/PO-2 · 12 counted · today · a paper is in, not checked yet/)).toBeTruthy();
+  });
+
+  it('papers that could not be read offer no ask: the house may already hold the paper', () => {
+    act([row({ papers: null })], true);
+    expect(screen.queryByRole('button', { name: 'Ask for the invoice' })).toBeNull();
+  });
+
+  it('asking drafts through the invoice-request route only and says it was not sent', async () => {
+    const ask = vi.spyOn(receivingApi, 'askForInvoice').mockResolvedValue({ state: 'drafted', id: 'c1', to: 'a@b.c', says: 'Drafted to a@b.c, not sent.' });
+    const upload = vi.spyOn(receivingApi, 'uploadDocument');
+    act([row({ papers: 0 })], true);
+    fireEvent.click(screen.getByRole('button', { name: 'Ask for the invoice' }));
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Drafted to a@b.c, not sent.'));
+    expect(ask).toHaveBeenCalledWith('o1');
+    expect(upload).not.toHaveBeenCalled();
+    ask.mockRestore();
+    upload.mockRestore();
+  });
+
+  it('attaching files the paper against this order and re-reads the list', async () => {
+    const upload = vi.spyOn(receivingApi, 'uploadDocument').mockResolvedValue({ documentId: 'd1', duplicate: false } as never);
+    const onChanged = vi.fn();
+    act([row({ papers: 0 })], false, onChanged);
+    const input = screen.getByTestId('door-attach-input-o1') as HTMLInputElement;
+    fireEvent.change(input, { target: { files: [new File(['%PDF'], 'inv.pdf', { type: 'application/pdf' })] } });
+    await waitFor(() => expect(screen.getByRole('status').textContent).toMatch(/^Attached to this order/));
+    expect(upload).toHaveBeenCalledWith(expect.objectContaining({ orderId: 'o1', filename: 'inv.pdf', source: 'upload' }));
+    expect(onChanged).toHaveBeenCalledTimes(1);
+    upload.mockRestore();
+  });
+
+  it('a refused ask says so in words and drafts nothing', async () => {
+    const ask = vi.spyOn(receivingApi, 'askForInvoice').mockRejectedValue({ response: { data: { message: 'Only an owner or a manager writes to a vendor. Nothing was drafted.' } } });
+    act([row({ papers: 0 })], true);
+    fireEvent.click(screen.getByRole('button', { name: 'Ask for the invoice' }));
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Nothing was drafted: Only an owner or a manager writes to a vendor. Nothing was drafted.'));
+    ask.mockRestore();
   });
 });
