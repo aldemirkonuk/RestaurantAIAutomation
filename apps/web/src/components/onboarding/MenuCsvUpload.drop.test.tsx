@@ -7,7 +7,10 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { importMenu } = vi.hoisted(() => ({ importMenu: vi.fn() }))
-vi.mock('../../services/api/menus', () => ({ importMenu }))
+vi.mock('../../services/api/menus', () => ({
+  importMenu,
+  readRefusalWords: (_e: unknown, fallback: string) => fallback,
+}))
 
 import { MenuCsvUpload } from './MenuCsvUpload'
 
@@ -77,5 +80,17 @@ describe('MenuCsvUpload stages a dropped file', () => {
   it('with nothing dropped the box waits for a pick', () => {
     render(<MenuCsvUpload onSuccess={onSuccess} droppedFiles={null} />)
     expect(screen.getByText('Click to upload file')).toBeInTheDocument()
+  })
+
+  it('a failed import is an alert, and focus goes to it, not to the page body', async () => {
+    importMenu.mockRejectedValueOnce(new Error('network'))
+    render(<MenuCsvUpload onSuccess={onSuccess} droppedFiles={[pdf()]} />)
+    const go = await screen.findByRole('button', { name: 'Import the menu' })
+    await waitFor(() => expect(go).not.toBeDisabled())
+    fireEvent.click(go)
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent(/Import failed\. Please try again\./)
+    await waitFor(() => expect(document.activeElement).toBe(alert))
+    expect(onSuccess).not.toHaveBeenCalled()
   })
 })
