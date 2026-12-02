@@ -18,6 +18,9 @@ import {
   type NutritionSource,
 } from "./nutrition-figures";
 import type { SaveItemNutritionDto } from "./dto/item-nutrition.dto";
+import { changesOf, readReachGraph, reachOf, recipeAllergens, type AllergenReach, type ReachChange, type Statement } from "./allergen-reach";
+
+export const REACH_UNREAD = "Which recipes this item's allergens reach could not be read just now; nothing here means none.";
 
 export interface StoredFigures {
   basis: Basis;
@@ -259,5 +262,52 @@ export class ItemNutritionService {
       throw new ServiceUnavailableException("What is in this item could not be saved just now. Nothing was changed; try again.");
     }
     return { ...(await this.read(restaurantId, itemId)), warnings };
+  }
+
+  private reachFailed(restaurantId: string, itemId: string, error: string): never {
+    this.logger.error({ message: "item nutrition: reach read failed", restaurantId, itemId, error });
+    throw new ServiceUnavailableException(REACH_UNREAD);
+  }
+
+  /** The house's item, or 404; another house's item's reach is never read. */
+  private async houseItem(restaurantId: string, itemId: string) {
+    const { data, error } = await this.db.from("restaurant_inventory").select("id").eq("id", itemId).eq("restaurant_id", restaurantId).maybeSingle();
+    if (error) this.reachFailed(restaurantId, itemId, error.message);
+    if (!data) throw new NotFoundException("This item is not one of this house's items.");
+  }
+
+  private async reachGraph(restaurantId: string, itemId: string) {
+    try {
+      return await readReachGraph(this.db, restaurantId, itemId);
+    } catch (e) {
+      this.reachFailed(restaurantId, itemId, (e as Error).message);
+    }
+  }
+
+  async reach(restaurantId: string, itemId: string): Promise<AllergenReach> {
+    await this.houseItem(restaurantId, itemId);
+    const [g, own] = await Promise.all([
+      this.reachGraph(restaurantId, itemId),
+      this.db.from("item_allergens").select("allergen, status").eq("restaurant_id", restaurantId).eq("inventory_id", itemId),
+    ]);
+    if (own.error) this.reachFailed(restaurantId, itemId, own.error.message);
+    const recipes = await recipeAllergens(this.db, restaurantId, g, null);
+    return { recipes, reach: reachOf((own.data ?? []) as Statement[], recipes) };
+  }
+
+  async previewReach(restaurantId: string, itemId: string, allergens: Statement[]): Promise<{ changes: ReachChange[]; unread: number; recipes: number }> {
+    await this.houseItem(restaurantId, itemId);
+    const seen = new Set<string>();
+    for (const a of allergens) {
+      if (seen.has(a.allergen)) throw new BadRequestException("An allergen is stated twice. Nothing was checked.");
+      seen.add(a.allergen);
+    }
+    const g = await this.reachGraph(restaurantId, itemId);
+    const proposed = allergens.filter((a) => a.status !== "not_stated").map((a) => ({ allergen: a.allergen, status: a.status }));
+    const [before, after] = await Promise.all([
+      recipeAllergens(this.db, restaurantId, g, null),
+      recipeAllergens(this.db, restaurantId, g, { inventoryId: itemId, allergens: proposed }),
+    ]);
+    return { ...changesOf(before, after), recipes: after.length };
   }
 }
