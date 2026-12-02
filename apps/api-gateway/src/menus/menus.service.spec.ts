@@ -1105,6 +1105,14 @@ describe("MenusService — every menu read is kept as its own version", () => {
       "user-1",
     );
     expect(alt("Künefe")).toBeNull();
+
+    // A typed line that carries a name_alt (a client past the DTO) keeps none either.
+    await service.importMenu(
+      { method: "manual", data: { items: [{ name: "Baklava", name_alt: "Baklawa", bottle_price: 120 }] }, restaurantId: "rest-1" } as any,
+      "user-1",
+    );
+    expect(tables.menu_items.find((l) => l.name === "Baklava")).toBeTruthy();
+    expect(alt("Baklava")).toBeNull();
   });
 
   it("a kitchen line is never sent to the library: no library row, no submission, kept on the menu unlinked (menu walk 2026-11-11)", async () => {
