@@ -216,9 +216,14 @@ export default function CellarNext({ ground, category }: CellarNextProps) {
           )}
         </div>
 
-        {/* ── the signature ─────────────────────────────────────────────── */}
+        {/* ── the signature ───────────────────────────────────────────────
+            Kept in its place but not drawn until the page has been read: it
+            says what was read, so before the read it has nothing to say, and
+            a line drawn then pushed down is a shift. A hidden element holds
+            its room and is not a shift (perf-p4-4). */}
         <footer
           style={{
+            visibility: data.authLoading || data.registersLoading ? 'hidden' : undefined,
             marginTop: 40,
             paddingTop: 12,
             borderTop: '1px solid var(--paper-2)',

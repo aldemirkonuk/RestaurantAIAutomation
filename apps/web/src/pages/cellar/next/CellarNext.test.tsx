@@ -1792,6 +1792,26 @@ describe('what this house’s book is called', () => {
     expect(screen.getByTestId('registers-grid')).toBeInTheDocument();
   });
 
+  it('mounts the lower sections only after the registers read settles (CLS)', () => {
+    mock.current = { ...base, registers: null, registersLoading: true };
+    draw();
+    expect(screen.queryByText('In the building tonight')).toBeNull();
+    // The signature keeps its room (hidden, never unmounted), so reading the
+    // registers cannot push it and a hidden element is not a layout shift.
+    const foot = screen.getByText(/Every figure here was read/).closest('footer') as HTMLElement;
+    expect(foot.style.visibility).toBe('hidden');
+  });
+
+  it('mounts the lower sections once the readout is in', () => {
+    mock.current = { ...base, registers: readout(), registersLoading: false };
+    draw();
+    expect(screen.getByText('In the building tonight')).toBeInTheDocument();
+    expect(screen.getByText(/Every figure here was read/)).toBeInTheDocument();
+    expect(
+      (screen.getByText(/Every figure here was read/).closest('footer') as HTMLElement).style.visibility,
+    ).toBe('');
+  });
+
   it('draws no held frame once the readout is in', () => {
     mock.current = { ...base, registers: readout(), registersLoading: false };
     draw();
