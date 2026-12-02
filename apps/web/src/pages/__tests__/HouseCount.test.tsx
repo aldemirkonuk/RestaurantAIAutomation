@@ -17,7 +17,11 @@ let keyN = 0
 vi.mock('../../services/api/inventory', () => ({ getInventory }))
 // No stored house id (a new phone): the house must come from the session.
 vi.mock('../../services/api/client', () => ({ apiClient: { get: apiGet }, getActiveRestaurantId: () => stored.id }))
-vi.mock('../../contexts/AuthContext', () => ({ useAuth: () => ({ user: auth.user }) }))
+// FirstOrders (the end screen) reads the AuthContext object itself, so the mock carries one.
+vi.mock('../../contexts/AuthContext', async () => {
+  const { createContext } = await import('react')
+  return { useAuth: () => ({ user: auth.user }), AuthContext: createContext(null) }
+})
 vi.mock('../../lib/spotCountOutbox', () => ({
   submitSpotCount,
   newClientCountId: () => `key-${++keyN}`,
