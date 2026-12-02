@@ -1,4 +1,4 @@
-# fix/setup-goes-on-past-the-menu (r30 onboarding, 2026-11-13)
+## fix/setup-goes-on-past-the-menu (r30 onboarding, 2026-11-13) — CLOSED — 2026-11-13
 
 The Get started panel now goes on past the menu to three next steps read
 from the house (`next_steps` on GET /onboarding/progress): goods on the list,
