@@ -180,7 +180,7 @@ export class MailController {
       "Keep this thread as read by the caller, through the newest letter the screen showed (r36 mail gap 6)",
   })
   @ApiQuery({ name: "key", required: true })
-  @ApiQuery({ name: "with", required: true, description: "vendor:<provider uuid>" })
+  @ApiQuery({ name: "with", required: true, description: "vendor:<provider uuid>, team:<address> or guest:<address>" })
   @ApiQuery({
     name: "through",
     required: true,
@@ -188,6 +188,7 @@ export class MailController {
   })
   markSeen(
     @CurrentUser() user: AuthUser,
+    @CurrentUser("role") role: string | null,
     @Query("key") key?: string,
     @Query("with") withKey?: string,
     @Query("through") through?: string,
@@ -196,7 +197,7 @@ export class MailController {
       key,
       with: withKey,
       through,
-    });
+    }, role);
   }
 
   @Get("summary")
