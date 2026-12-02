@@ -34,8 +34,9 @@ export function SetupQuestion({ step }: { step: SetupStep }) {
 
   useEffect(() => {
     let live = true
-    apiClient
-      .get('/support/setup-question')
+    // A throw before the request (no client) is a failed read: the line hides.
+    Promise.resolve()
+      .then(() => apiClient.get('/support/setup-question'))
       .then(() => live && setReachable(true))
       .catch(() => live && setReachable(false))
     return () => {
