@@ -47,7 +47,7 @@ function Where() {
   return <output data-testid="where">{l.pathname + l.search}</output>;
 }
 function mount() {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 60_000 } } });
   render(
     <MemoryRouter initialEntries={['/communications?tab=mail&with=vendor%3Ap2']}>
       <QueryClientProvider client={qc}>
@@ -162,7 +162,8 @@ describe('Mark as new', () => {
     mount();
     await openThread();
     expect(screen.queryByTestId('thread-mark-new')).toBeNull();
-    fireEvent.keyDown(document.body, { key: 'u' });
+    // Not the page's key here, so the browser keeps it.
+    expect(fireEvent.keyDown(document.body, { key: 'u' })).toBe(true);
     expect(posted('/mail/thread/unseen')).toHaveLength(0);
     expect(at()).toContain('thread=gm%3Aa');
   });
@@ -194,6 +195,21 @@ describe('Mark as new', () => {
     fireEvent.click(await screen.findByTestId('thread-mark-new'));
     expect((await screen.findByTestId('mark-new-failed')).textContent).toMatch(/no letter from them/);
     expect(at()).toContain('thread=gm%3Aa');
+  });
+
+  it('reads the list again by itself, even when the opening mark did not take', async () => {
+    api.post.mockImplementation(async (url: string) => {
+      if (url === '/mail/thread/seen') throw { response: { status: 503 } };
+      if (url === '/mail/thread/unseen') state.marked = true;
+      return { data: {} };
+    });
+    mount();
+    await openThread();
+    await waitFor(() => expect(posted('/mail/thread/seen')).toHaveLength(1));
+    await waitFor(() => expect((screen.getByTestId('thread-mark-new') as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByTestId('thread-mark-new'));
+    await waitFor(() => expect(at()).not.toContain('thread='));
+    expect(await screen.findByTestId('new-to-you')).toBeTruthy();
   });
 
   it('adds no animation of its own', async () => {
