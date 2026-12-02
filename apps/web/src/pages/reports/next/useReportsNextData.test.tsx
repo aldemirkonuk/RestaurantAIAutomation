@@ -446,7 +446,7 @@ describe('useReportsNextData — a till window is read on hover, not on the clic
     api.get.mockReset();
     api.get.mockImplementation(async (path: string) => {
       if (path === READING) return { data: { insights: [] } };
-      if (path.startsWith('/analytics/pos-revenue/r1')) return till(path);
+      if (path.startsWith('/analytics/pos-revenue/')) return till(path);
       throw new Error(`unexpected GET ${path}`);
     });
   };
@@ -522,17 +522,21 @@ describe('useReportsNextData — a till window is read on hover, not on the clic
 
   it('[REVERT-FAILS] a read landing after a house switch is not kept for the new house', async () => {
     arrange('owner');
-    let answer: (v: unknown) => void = () => {};
+    const answers: Array<(v: unknown) => void> = [];
     const { result, rerender } = hook();
     await waitFor(() => expect(result.current.registers.till?.loading).toBe(false));
-    till = () => new Promise((r) => (answer = r));
+    till = () => new Promise((r) => answers.push(r));
     act(() => result.current.warmTillWindow(90));
     await waitFor(() => expect(seen(T(90))).toBe(1));
     auth.rid = 'r2';
     rerender({ d: 30, c: false });
-    await act(async () => answer({ data: { posConnected: true } }));
+    // House 2's own read answers first, then the late house-1 hover read: the late one must not
+    // be kept under house 2, nor push house 2's kept read out of the store.
+    await act(async () => [...answers].reverse().forEach((a) => a({ data: { posConnected: true } })));
     flushWarm();
-    expect(warmRead({ ...OWNER, restaurantId: 'r2' }, keyOf(90))).toBeUndefined();
+    const two = { ...OWNER, restaurantId: 'r2' };
+    expect(warmRead(two, keyOf(90))).toBeUndefined();
+    expect(warmRead(two, keyOf(30))).toBeDefined();
     expect(warmRead(OWNER, keyOf(90))).toBeUndefined();
   });
 });
