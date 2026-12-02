@@ -295,6 +295,17 @@ describe('replace a good in dishes too, from the drawer (r110 inventory g4)', ()
     expect(keys).toEqual(expect.arrayContaining([JSON.stringify(['inventory', 'item', RID]), JSON.stringify(['recipes', RID, 'dishes'])]));
   });
 
+  it('a saved swap marks the list’s use counts stale, so "Not in any recipe" is asked again (r111)', async () => {
+    await to('Better gin');
+    await waitFor(() => expect(screen.getByTestId('swap-confirm')).toHaveTextContent('Swap in 1 dish'));
+    const spy = vi.spyOn(qc, 'invalidateQueries');
+    await act(async () => fireEvent.click(screen.getByTestId('swap-confirm')));
+    await waitFor(() => expect(h.put).toHaveBeenCalledTimes(1));
+    await screen.findByTestId('swap-outcomes');
+    const keys = spy.mock.calls.map(([f]) => JSON.stringify((f as { queryKey?: unknown }).queryKey));
+    expect(keys).toContain(JSON.stringify(['inventory', 'use-counts', RID]));
+  });
+
   it('a dish line measured another way than the new good is refused, and never sent', async () => {
     const plan = await to('Limes');
     expect(plan).toHaveTextContent('Gin tart: not swapped: counted in pieces');

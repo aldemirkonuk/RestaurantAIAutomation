@@ -34,6 +34,7 @@ import {
 import { getItemDishes } from '../../../../services/api/itemDishes';
 import { useHouseMoney, dishesKey, drinkFiguresKey, recipeKey } from './useRecipe';
 import ShelfPicker from './ShelfPicker';
+import { invalidateItemReads } from '../../../inventory/next/item-queries';
 import { count, linkBody, looseLinesKey, saveEach, type LinkOutcome } from './linkLines';
 
 type Family = 'ml10' | 'mg' | 'each_milli';
@@ -216,6 +217,8 @@ export function SwapSheet({ onClose, initialFrom = null }: { onClose: () => void
       qc.invalidateQueries({ queryKey: dishesKey(activeRestaurantId) }),
       // The drawer's Used in, its dishes and drinks, and the item's figures.
       qc.invalidateQueries({ queryKey: ['inventory', 'item', rid] }),
+      // The list's use counts: a swap moves every use off one good and onto another.
+      invalidateItemReads(qc, rid),
       ...out.filter((o) => o.ok).map((o) => qc.invalidateQueries({ queryKey: recipeKey(activeRestaurantId, ownerOf.get(o.cocktailId) ?? o.cocktailId) })),
     ]);
   };
