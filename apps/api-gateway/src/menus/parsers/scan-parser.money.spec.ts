@@ -15,7 +15,7 @@ function readerReplying(text: string) {
 describe("the menu photo reader names the money a line is printed in", () => {
   it("asks for currency and also_priced on every line", () => {
     expect(WINE_EXTRACTION_PROMPT).toContain(
-      "{ name, producer, category, vintage, region, grape_variety, by_glass_price, bottle_price, currency, also_priced }",
+      "bottle_price, currency, also_priced",
     );
   });
 

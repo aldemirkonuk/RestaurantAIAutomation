@@ -993,6 +993,50 @@ describe('MenuNext — the menu reads in its printed order, under its own sectio
     await screen.findAllByTestId('menu-row');
     expect(screen.queryAllByTestId('menu-section-row')).toHaveLength(0);
   });
+
+  // r111 menu-r111-7 (walk F3): a sub-heading already says the section, so its column repeats it.
+  it('the kitchen table has no Section column under sub-headings, and keeps it for one section', async () => {
+    mockGetMenu.mockResolvedValue(
+      menu({
+        items: [
+          line({ id: 'k1', name: 'Haydari', category: 'Mezeler', kitchen_line: true }),
+          line({ id: 'k2', name: 'Kebap', category: 'Mains', kitchen_line: true }),
+        ],
+      }),
+    );
+    mount();
+    await screen.findAllByTestId('menu-kitchen-row');
+    const table = screen.getByRole('table', { name: 'Kitchen lines on the current menu' });
+    expect(within(table).queryByRole('columnheader', { name: 'Section' })).toBeNull();
+    expect(within(table).getAllByTestId('menu-section-row')).toHaveLength(2);
+    const cols = (table.querySelector('thead tr') as HTMLElement).children.length;
+    for (const r of within(table).getAllByTestId('menu-kitchen-row')) expect(r.children).toHaveLength(cols);
+  });
+
+  it('a kitchen table of one section keeps its Section column', async () => {
+    mockGetMenu.mockResolvedValue(
+      menu({ items: [line({ id: 'k1', name: 'Haydari', category: 'Mezeler', kitchen_line: true }), line({ id: 'k2', name: 'Kebap', category: 'Mezeler', kitchen_line: true })] }),
+    );
+    mount();
+    await screen.findAllByTestId('menu-kitchen-row');
+    const table = screen.getByRole('table', { name: 'Kitchen lines on the current menu' });
+    expect(within(table).getByRole('columnheader', { name: 'Section' })).toBeInTheDocument();
+  });
+
+  it('a manager can still correct the section of a line when its column is gone', async () => {
+    mockGetMenu.mockResolvedValue(
+      menu({
+        items: [
+          line({ id: 'k1', name: 'Haydari', category: 'Mezeler', kitchen_line: true }),
+          line({ id: 'k2', name: 'Kebap', category: 'Mains', kitchen_line: true }),
+        ],
+      }),
+    );
+    mount();
+    const rows = await screen.findAllByTestId('menu-kitchen-row');
+    fireEvent.click(within(rows[0]).getByRole('button', { name: /^Correct/ }));
+    expect(within(rows[0]).getByDisplayValue('Mezeler')).toBeInTheDocument();
+  });
 });
 
 describe('MenuNext — the taken-off sentence is in view, and the controls are 44 px on a phone (r108 menu-3)', () => {
@@ -1030,7 +1074,7 @@ describe('MenuNext — the taken-off sentence is in view, and the controls are 4
 
   it('puts the controls on the 44 px rule, and the rule is static', () => {
     const next = readFileSync('src/pages/menu/next/MenuNext.tsx', 'utf8');
-    expect(next).toMatch(/className="cl-btn cl-focus mdv-touch" disabled=\{putting\}/);
+    expect(next).toMatch(/className="cl-btn cl-focus mdv-touch" disabled=\{putting( \|\| discard\.isPending)?\}/);
     expect(next).toMatch(/type="submit" className="cl-btn cl-focus mdv-touch"/);
     expect(readFileSync('src/pages/menu/next/MenuSheetButton.tsx', 'utf8')).toMatch(/className="mdv-link cl-focus mdv-touch"/);
     const css = readFileSync('src/pages/menu/next/menu-rows.css', 'utf8');
