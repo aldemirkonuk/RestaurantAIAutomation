@@ -225,9 +225,12 @@ export const documentsApi = {
    * carry. A refusal (403) or an unreadable book arrives in the gateway's own
    * words, never as an empty file.
    */
-  async verifiedCsv(): Promise<string> {
+  async verifiedCsv(opts: { lines?: boolean } = {}): Promise<string> {
     try {
-      const { data } = await apiClient.get<string>('/procurement/documents/export/verified.csv', {
+      // `lines` (r110 g4): one row per line with its category, rate, net,
+      // tax and deposit, and a total per money.
+      const url = `/procurement/documents/export/verified.csv${opts.lines ? '?lines=1' : ''}`
+      const { data } = await apiClient.get<string>(url, {
         responseType: 'text',
         transformResponse: [(raw: unknown) => raw],
       })
@@ -245,6 +248,22 @@ export const documentsApi = {
           /* not JSON: leave the body as it came */
         }
       }
+      return rethrowSpoken(error)
+    }
+  },
+
+  /**
+   * What the house bought in a period, by category, per money (r110 g4,
+   * #2661). Owner and manager only; a refusal (403) and a missing period (400)
+   * arrive in the gateway's own words. Amounts are integer cents.
+   */
+  async purchasesByCategory(from: string, to: string): Promise<PurchasesByCategory> {
+    try {
+      const { data } = await apiClient.get<PurchasesByCategory>('/procurement/documents/purchases-by-category', {
+        params: { from, to },
+      })
+      return data
+    } catch (error) {
       return rethrowSpoken(error)
     }
   },
@@ -522,3 +541,21 @@ export function allocatedChargesFor(doc: ProcurementDocument | null): number {
 }
 
 export default documentsApi
+
+/** One money's purchases (gateway `purchases-by-category.ts`). Cents. */
+export interface CurrencyPurchases {
+  currency: string
+  papers: number
+  /** Every class, 0 when none bought; charges and paper tax spread in. */
+  classes: Record<string, number>
+  /** Deposits, kept out of cost. */
+  deposits: number
+  /** Σ classes + deposits: the papers' totals to the cent. */
+  total: number
+  vat: Array<{ rate: string; net: number }>
+  taxPrinted: number
+}
+export interface PurchasesByCategory {
+  currencies: CurrencyPurchases[]
+  papersWithoutCurrency: number
+}

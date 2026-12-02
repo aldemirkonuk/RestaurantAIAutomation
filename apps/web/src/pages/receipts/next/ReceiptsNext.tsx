@@ -70,6 +70,7 @@ import {
 } from './rc2-format';
 import { DOC_TYPE_LABELS, nameCarriesYear } from '../../../components/documents/canonical-format';
 import { SwipeToConfirm } from './SwipeToConfirm';
+import { PurchasesByCategoryRow } from './ReceiptsPurchasesByCategory';
 import { readLaneRows, writeLaneRows } from './laneMemory';
 import {
   RECEIPTS_SERVER_WINDOWS,
@@ -197,6 +198,7 @@ function VerifiedCsvLink() {
       >
         {busy ? 'Making the file' : 'Export CSV'}
       </button>
+      <PurchasesByCategoryRow allowed />
       {error && (
         <span role="alert" data-testid="verified-csv-error" style={{ flexBasis: '100%', fontSize: 11.5, color: 'var(--ink-1, #211C16)' }}>
           {error}
