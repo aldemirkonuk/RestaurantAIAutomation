@@ -3414,9 +3414,10 @@ export class AuthService {
    * requested undid items 73 and 78 at once (the ADR 0090 audit of PR #479 at
    * 09b712d29).
    *
-   * Both writes are compare-and-set on `email_verified = false` and the
-   * session version read just before, so a code, a reset or another click
-   * racing this one makes it miss and re-read (three tries). A row already
+   * Both writes are compare-and-set on `email_verified = false`, the session
+   * version and the address read just before, so a code, a reset, an address
+   * move or another click racing this one makes it miss and re-read (three
+   * tries). A row already
    * verified is returned as it is. A failed write verifies nothing: 503, and
    * the link is not spent.
    */
