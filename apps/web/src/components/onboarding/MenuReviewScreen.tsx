@@ -102,7 +102,7 @@ function EditableCell({ value, placeholder, onSave }: EditableCellProps) {
       type="button"
       onClick={() => setEditing(true)}
       disabled={saving}
-      className={`w-full text-left px-2 py-1 rounded-lg hover:bg-paper-1 text-sm ${reduce ? '' : 'transition-colors motion-reduce:transition-none'} disabled:opacity-50`}
+      className={`w-full text-left px-2 py-1 rounded-lg hover:bg-paper-1 text-sm ${reduce ? '' : 'transition-colors motion-reduce:transition-none'} disabled:opacity-50 max-sm:min-h-[44px]`}
     >
       {saving ? (
         <Loader2 className={`w-3.5 h-3.5 ${reduce ? '' : 'animate-spin'} text-inkm-3`} />
@@ -294,7 +294,7 @@ export function MenuReviewScreen({ result, onConfirm, onSkip, embedded = false, 
             <button
               type="button"
               onClick={() => setShowClean((v) => !v)}
-              className="flex items-center gap-2 text-sm text-inkm-4 hover:text-inkm-1 mb-2"
+              className="flex items-center gap-2 text-sm text-inkm-4 hover:text-inkm-1 mb-2 max-sm:min-h-[44px]"
             >
               <Check className="w-4 h-4 text-green-600" />
               {clean.length} more look good
@@ -344,7 +344,7 @@ export function MenuReviewScreen({ result, onConfirm, onSkip, embedded = false, 
           <button
             type="button"
             onClick={() => setAddingRow(true)}
-            className="flex items-center gap-1.5 text-sm text-seal hover:text-seal-deep font-medium mb-6"
+            className="flex items-center gap-1.5 text-sm text-seal hover:text-seal-deep font-medium mb-6 max-sm:min-h-[44px]"
           >
             <Plus className="w-4 h-4" />
             Add a {addWord.toLowerCase()}
@@ -352,7 +352,7 @@ export function MenuReviewScreen({ result, onConfirm, onSkip, embedded = false, 
         )}
 
         <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-paper-2">
-          <button onClick={onSkip} className="text-sm text-inkm-3 hover:text-inkm-2">
+          <button onClick={onSkip} className="text-sm text-inkm-3 hover:text-inkm-2 max-sm:min-h-[44px]">
             Skip review
           </button>
           {madeNote ? (

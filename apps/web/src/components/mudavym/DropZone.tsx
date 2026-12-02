@@ -20,7 +20,9 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { EmptyArt } from './emptyArt';
+import { DropZonePages, type Turn } from './DropZonePages';
 import { formatBytes } from '../../lib/uploadAccept';
+import { isPhoto } from '../../lib/menuPhotos';
 import './drop-zone.css';
 
 export interface DropZoneProps {
@@ -45,6 +47,9 @@ export interface DropZoneProps {
   prompt?: string;
   hint?: string;
   disabled?: boolean;
+  /** A page's quarter turns, by its index, drawn on the thumbnail and applied when the pages are sent. */
+  turns?: Record<number, Turn>;
+  onTurn?: (index: number, turn: Turn) => void;
 }
 
 /** Is the primary pointer a finger? Read once and followed. */
@@ -65,7 +70,7 @@ export function useCoarsePointer(): boolean {
   return coarse;
 }
 
-function Thumb({ file }: { file: File }) {
+function Thumb({ file, turn = 0 }: { file: File; turn?: Turn }) {
   const [src, setSrc] = useState<string | null>(null);
   useEffect(() => {
     if (!file.type.startsWith('image/') || typeof URL.createObjectURL !== 'function') {
@@ -77,7 +82,7 @@ function Thumb({ file }: { file: File }) {
     return () => URL.revokeObjectURL?.(url);
   }, [file]);
   return src ? (
-    <img className="mdv-drop__thumb" src={src} alt="" />
+    <img className="mdv-drop__thumb" src={src} alt="" style={turn ? { transform: `rotate(${turn}deg)` } : undefined} />
   ) : (
     <span className="mdv-drop__thumb mdv-drop__thumb--doc" aria-hidden>
       {(file.name.split('.').pop() ?? '').slice(0, 4).toUpperCase()}
@@ -98,14 +103,19 @@ export function DropZone({
   prompt = 'Drop a menu, a photo, or a PDF',
   hint,
   disabled = false,
+  turns,
+  onTurn,
 }: DropZoneProps) {
   const pickRef = useRef<HTMLInputElement>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
+  const addRef = useRef<HTMLInputElement>(null);
   const depth = useRef(0);
   const [dragging, setDragging] = useState(false);
   const coarse = useCoarsePointer();
 
   const held = files.length > 0;
+  // More pages only join photos: a PDF or sheet held makes any further file a dead end (uploadShapeOf refuses the pair).
+  const morePages = multiple && files.every(isPhoto);
   const state = reading && held ? 'reading' : held ? 'held' : dragging ? 'dragging' : 'idle';
   const first = files[0];
   const size = useMemo(() => files.reduce((n, f) => n + f.size, 0), [files]);
@@ -137,6 +147,21 @@ export function DropZone({
         onChange={(e) => {
           const picked = Array.from(e.target.files ?? []);
           onFiles(picked, 'replace');
+        }}
+      />
+      <input
+        ref={addRef}
+        type="file"
+        className="mdv-drop__input"
+        multiple
+        accept="image/*"
+        aria-label={`${inputLabel}: add pages`}
+        disabled={disabled}
+        tabIndex={-1}
+        onChange={(e) => {
+          const added = Array.from(e.target.files ?? []);
+          if (added.length) onFiles(added, 'add');
+          e.target.value = '';
         }}
       />
       <input
@@ -185,7 +210,7 @@ export function DropZone({
       >
         {held && first ? (
           <div className="mdv-drop__held">
-            <Thumb file={first} />
+            <Thumb file={first} turn={files.length === 1 ? (turns?.[0] ?? 0) : 0} />
             <div className="mdv-drop__what">
               <span className="mdv-drop__name">
                 {files.length > 1 ? `${files.length} pages` : first.name}
@@ -218,7 +243,27 @@ export function DropZone({
             </div>
             {!reading ? (
               <div className="mdv-drop__acts">
-                <button type="button" className="mdv-link" onClick={openPicker} disabled={disabled}>
+                {morePages && coarse ? (
+                  <button
+                    type="button"
+                    className="mdv-btn mdv-drop__next"
+                    disabled={disabled}
+                    onClick={() => cameraRef.current?.click()}
+                  >
+                    Take the next page
+                  </button>
+                ) : null}
+                {morePages && !coarse ? (
+                  <button
+                    type="button"
+                    className="mdv-link"
+                    onClick={() => addRef.current?.click()}
+                    disabled={disabled}
+                  >
+                    Add pages
+                  </button>
+                ) : null}
+                <button type="button" className="mdv-link" data-mdv-change onClick={openPicker} disabled={disabled}>
                   Change
                 </button>
                 {onClear ? (
@@ -249,6 +294,9 @@ export function DropZone({
           </div>
         )}
       </div>
+      {files.length > 1 ? (
+        <DropZonePages files={files} onFiles={onFiles} turns={turns} onTurn={onTurn} disabled={disabled || reading} />
+      ) : null}
     </div>
   );
 }
