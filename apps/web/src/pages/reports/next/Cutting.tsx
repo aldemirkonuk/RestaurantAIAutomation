@@ -57,7 +57,7 @@ import {
   Working,
 } from './rp-plot';
 import { CATALOGUE, graphOrDefault, type ViewCtx } from './rp-catalogue';
-import { DrawKey } from './rp-draw';
+import { DrawKey, useArrangeControls } from './rp-draw';
 import { readsRegister } from './rp-spec';
 import { compareOffered } from './rp-registers-trade';
 import { grainOf, grainsOffered, type Grain } from './rp-grain';
@@ -532,6 +532,8 @@ function CuttingBody({
   // block inside it changes size. Only while it is read as a table: a chart
   // stretches to whatever room it is given, so it has no natural height.
   const rootRef = useRef<HTMLElement>(null);
+  /* Arrange entry: the controls row of a card off screen mounts a task after the first paint (r111-4). */
+  const controlsOn = useArrangeControls(arranging, rootRef);
   const fits = onFit !== undefined && !arranging && !strip && drawn === 'table';
   useLayoutEffect(() => {
     const root = rootRef.current;
@@ -552,7 +554,7 @@ function CuttingBody({
 
   // The arrange controls are room the card gains: tell the sheet how tall they are, now and as they rewrap.
   useEffect(() => {
-    const controls = arranging ? rootRef.current?.querySelector<HTMLElement>(':scope > .rp-cut__controls') : null;
+    const controls = controlsOn ? rootRef.current?.querySelector<HTMLElement>(':scope > .rp-cut__controls') : null;
     if (!controls) {
       onControls?.(id, null);
       return;
@@ -564,7 +566,7 @@ function CuttingBody({
     ro.observe(controls);
     return () => ro.disconnect();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [arranging, id, onControls]);
+  }, [controlsOn, id, onControls]);
 
   // Focus goes back to the control that opened the view, however it closed.
   const wasFlat = useRef(flat);
@@ -631,7 +633,7 @@ function CuttingBody({
 
       {held && <PlacingBar title={spec.title} arrange={arrange} />}
 
-      {arranging && (
+      {controlsOn && (
         <div className="rp-cut__controls rp-no-drag">
           <label className="rp-field">
             <span className="rp-eyebrow">Show instead</span>
