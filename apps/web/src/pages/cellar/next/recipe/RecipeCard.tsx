@@ -25,6 +25,8 @@ import type { RecipeWords } from './recipeWords';
 import { MAKE_SAID, readMake, scaledCost } from './recipeScale';
 import { MEASURE_FOOT, converts, inMeasure } from './measureDialect';
 import MeasureChips, { useMeasure } from './MeasureChips';
+import BatchForBottle, { BATCH_START, batchAnswer, batchCost, type BatchState } from './BatchForBottle';
+import { batchAtService, batchHead, batchParts } from './recipeBatch';
 
 const FLAG = 'data-print-card';
 
@@ -117,6 +119,7 @@ export default function RecipeCard({
   const n = makeRead ?? 1;
   // The bar's measures (r110 drinks-g2): display only, the saved spec is never changed.
   const [measure, setMeasure] = useMeasure();
+  const [batch, setBatch] = useState<BatchState>(BATCH_START);
 
   // The flag is only ever on while this card is the thing being printed.
   useEffect(() => () => document.documentElement.removeAttribute(FLAG), []);
@@ -139,9 +142,11 @@ export default function RecipeCard({
   const garnish = v.garnish ?? data.cocktail.garnish;
   const method = v.method ?? data.cocktail.method;
   // More than one serve (a multi-serve spec, or Make N) is read at the true US ounce, not the jigger's 30 ml.
-  const batch = n !== 1 || v.yieldServes > 1;
-  const amount = (l: (typeof v.lines)[number]) => inMeasure(l.qtyEntered * n, l.unitCode, measure, batch);
-  const converted = converts(v.lines.map((l) => ({ qty: l.qtyEntered * n, unit: l.unitCode })), measure, batch);
+  const multi = n !== 1 || v.yieldServes > 1;
+  const amount = (l: (typeof v.lines)[number]) => inMeasure(l.qtyEntered * n, l.unitCode, measure, multi);
+  const converted = converts(v.lines.map((l) => ({ qty: l.qtyEntered * n, unit: l.unitCode })), measure, multi);
+  const batched = batchAnswer(v, batch);
+  const batchMoney = batchCost(batched, exact, showCost ? sayMoney : null);
 
   return (
     <>
@@ -186,6 +191,8 @@ export default function RecipeCard({
         ) : null}
       </div>
 
+      {isDish ? null : <BatchForBottle v={v} state={batch} setState={setBatch} cost={batchMoney} />}
+
       {/* Out of the app's own tree, so paper can hide everything else and leave one page (r104 walk: visibility alone left blank sheets). */}
       {createPortal(
         <section className="cl-print-card" data-testid="recipe-card" aria-hidden="true">
@@ -205,6 +212,13 @@ export default function RecipeCard({
           </ol>
           {method ? <p className="cl-print-method">{method}</p> : null}
           {garnish ? <p>Garnish: {garnish}</p> : null}
+          {batched?.kind === 'plan' ? (
+            <div data-testid="recipe-card-batch">
+              <p><b>{batchHead(batched.plan)}</b> {batchParts(batched.plan)}</p>
+              {batchAtService(batched.plan) ? <p>{batchAtService(batched.plan)}</p> : null}
+              {batchMoney ? <p>{batchMoney}</p> : null}
+            </div>
+          ) : null}
           <p>{cardAllergens(data.whatIsIn)}</p>
           {converted ? <p data-testid="recipe-card-measure-foot">{MEASURE_FOOT}</p> : null}
           {showCost ? (
