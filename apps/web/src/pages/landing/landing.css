@@ -115,6 +115,11 @@ html[data-mudavym-ground="charcoal"] .mdv-landing .mudavym:not([data-ground]),
 .ld-btn-ghost:hover { border-color: var(--ink-3); }
 .ld-btn-ghost:active { transform: scale(0.97); }
 .ld-cta { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+/* The hero's name field sits in the CTA group. No motion, and its height is the button's (16px + 16px padding + 16px line), so the hero does not move. */
+.ld-start { display: contents; }
+.ld-start-name { flex: 1 1 220px; min-width: 0; max-width: 340px; box-sizing: border-box; height: 48px; padding: 0 20px; border-radius: 999px; border: 1px solid var(--ld-hair-2); background: transparent; color: var(--ink-1); font: 500 16px/1 var(--ld-sans); }
+.ld-start-name::placeholder { color: var(--ink-4); }
+.ld-start-name:focus-visible { outline: 2px solid var(--seal); outline-offset: 2px; }
 
 /* ---- bar ---- */
 .ld-bar { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 20; background: color-mix(in srgb, var(--paper-0) 86%, transparent); backdrop-filter: saturate(1.2) blur(12px); border-bottom: 1px solid var(--ld-hair); }
