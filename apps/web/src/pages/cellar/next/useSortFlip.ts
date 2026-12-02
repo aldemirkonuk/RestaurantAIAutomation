@@ -26,13 +26,17 @@ const pageTop = (el: Element) => el.getBoundingClientRect().top + (typeof window
 /**
  * `before()` is called in the click that changes the sort, so it reads where
  * each row is now; the layout effect after the new order is drawn reads where
- * it went and plays the difference.
+ * it went and plays the difference. A slide still running when the sort is
+ * pressed again is cancelled BEFORE the new place is read: its transform sits
+ * in both reads and would cancel out, so the new slide would start from where
+ * the row was laid out, not from where it was seen, and jump by the residue (r106).
  */
 export function useSortFlip(body: RefObject<HTMLElement | null>, sortKey: string, opts: FlipOptions = {}): { before: () => void } {
   const selector = opts.selector ?? 'tr[data-row]';
   const enter = opts.enter === true;
   const was = useRef<{ key: string; rows: Map<string, number> } | null>(null);
   const drawn = useRef(sortKey);
+  const running = useRef<Map<string, Animation>>(new Map());
   // Runs after every render, not only when the key changes: a snapshot is for the very next render, and
   // one that renders no row change (a search keystroke that keeps the same rows) is dropped here, so it
   // cannot play later against a different change (a refetch that adds a row).
@@ -42,6 +46,9 @@ export function useSortFlip(body: RefObject<HTMLElement | null>, sortKey: string
     drawn.current = sortKey;
     const el = body.current;
     if (!snap || snap.key === sortKey || !el || prefersReducedMotion() || typeof Element.prototype.animate !== 'function') return;
+    // `snap` was read with each running slide applied; read the new place without it.
+    running.current.forEach((a) => a.cancel());
+    running.current.clear();
     const moved: Array<[HTMLElement, number]> = [];
     el.querySelectorAll<HTMLElement>(selector).forEach((row) => {
       const start = snap.rows.get(row.dataset.row as string);
@@ -54,7 +61,8 @@ export function useSortFlip(body: RefObject<HTMLElement | null>, sortKey: string
     });
     if (moved.length > FLIP_ROW_CAP) return;
     for (const [row, delta] of moved) {
-      row.animate([{ transform: `translateY(${delta}px)` }, { transform: 'translateY(0)' }], { duration: SORT_FLIP.ms, easing: SORT_FLIP.easing });
+      const slide = row.animate([{ transform: `translateY(${delta}px)` }, { transform: 'translateY(0)' }], { duration: SORT_FLIP.ms, easing: SORT_FLIP.easing });
+      if (slide) running.current.set(row.dataset.row as string, slide);
     }
   });
   return {
