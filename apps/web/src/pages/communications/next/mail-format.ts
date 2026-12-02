@@ -1469,6 +1469,14 @@ export function noReplyFailWords(err: unknown, marking: boolean): string {
     : 'The mark could not be taken back just now; it still holds. Try again.';
 }
 
+/** Why "Mark as new" did not take, in the house's words (r111 mail-gap g5). A failed act says so. */
+export function unseenFailWords(err: unknown): string {
+  const status = (err as { response?: { status?: unknown } } | null)?.response?.status;
+  if (typeof status !== 'number') return 'No answer. Check the connection; the thread was not marked as new.';
+  if (status === 404) return 'That thread has no letter from them to mark as new. Nothing was changed.';
+  return 'It could not be marked as new just now, so nothing changed. Try again.';
+}
+
 /** The word on a row that is new to the person reading it (r36 mail gap 6). */
 export const NEW_TO_YOU = 'New';
 
@@ -1517,6 +1525,21 @@ export function seenMarkFor(head: Pick<MailThreadPage, 'key' | 'person' | 'messa
   const newestIn = head.messages.filter((m) => m.direction === 'inbound').slice(-1)[0];
   if (!newestIn) return null;
   return { key: head.key, with: head.person.key, through: letterAt(newestIn) };
+}
+
+
+/**
+ * What POST /mail/thread/unseen is told (r111 mail-gap g5): the thread and its
+ * person, nothing of time (the house works out the letter). Offered only when
+ * the thread's newest letter came in, because a thread whose newest letter is
+ * the house's own never draws a New chip, so marking it would show nothing.
+ * Null when the page names no person or the newest letter went out.
+ */
+export function unseenMarkFor(head: Pick<MailThreadPage, 'key' | 'person' | 'messages'> | null): { key: string; with: string } | null {
+  if (!head?.person) return null;
+  const newest = head.messages[head.messages.length - 1];
+  if (!newest || newest.direction !== 'inbound') return null;
+  return { key: head.key, with: head.person.key };
 }
 
 
