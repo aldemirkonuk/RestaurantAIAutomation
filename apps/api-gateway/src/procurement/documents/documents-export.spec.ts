@@ -146,3 +146,45 @@ describe("the lines file says what the lines do not, and agrees with the papers 
     expect((cat.currencies[0].total / 100).toFixed(2)).toBe("215.00");
   });
 });
+
+describe("a credit memo comes off in all three files (r111 invoices-r111-2, walk F11)", () => {
+  const base = { doc_date: "2026-11-02", vendor: "Acme", currency: "USD", subtotal: null, freight: null };
+  // Two invoices and a credit memo for 10.00 of wine, one house, one currency.
+  const papers = [
+    { ...base, doc_number: "I-1", doc_type: "invoice", tax: "100.00", total: "8100.00",
+      lines: [{ line_no: 1, description: "Rioja", line_total: "6000.00", cls: "Wine" as const },
+              { line_no: 2, description: "Pils", line_total: "2000.00", cls: "Beer" as const }] },
+    { ...base, doc_number: "I-2", doc_type: "invoice", tax: null, total: "750.00",
+      lines: [{ line_no: 1, description: "Gin", line_total: "750.00", cls: "Spirits" as const }] },
+    { ...base, doc_number: "CM-1", doc_type: "credit_memo", tax: null, total: "10.00",
+      lines: [{ line_no: 1, description: "Rioja back", line_total: "10.00", cls: "Wine" as const }] },
+  ];
+  const rowsOf = (csv: string) => csv.trim().split("\r\n").map((l) => l.split(","));
+  const cents = (s: string) => toCents(s || null) ?? 0;
+
+  it("the papers, lines and category files give the same Total to the cent", () => {
+    const paperRows = rowsOf(verifiedCsv(papers));
+    const [paperTot] = paperRows.filter((r) => r[0] === "Total");
+    const [linesTot] = rowsOf(verifiedLinesCsv(papers)).filter((r) => r[0] === "Total");
+    const cat = purchasesByCategory(
+      papers.map((p) => ({ id: p.doc_number, doc_type: p.doc_type, currency: p.currency, total: p.total, tax: p.tax })),
+      new Map(papers.map((p) => [p.doc_number, p.lines.map((l) => ({ ...l, document_id: p.doc_number }))])),
+    );
+    // 8100 + 750 - 10: the walk read 8860.00 here because the memo was added.
+    expect(paperTot[8]).toBe("8840.00");
+    expect(cents(linesTot[9]) + cents(linesTot[10]) + cents(linesTot[11])).toBe(884000);
+    expect(cat.currencies[0].total).toBe(884000);
+  });
+
+  it("the memo's own row has a minus, so a spreadsheet's sum of the rows is the Total row", () => {
+    const rows = rowsOf(verifiedCsv(papers));
+    expect(rows.find((r) => r[0] === "CM-1")?.[8]).toBe("-10.00");
+    const body = rows.slice(1).filter((r) => r[0] !== "Total");
+    expect(formatCents(body.reduce((a, r) => a + cents(r[8]), 0))).toBe("8840.00");
+  });
+
+  it("a memo figure the paper did not print stays empty, never -0.00 or 0.00", () => {
+    const [, row] = rowsOf(verifiedCsv([{ ...papers[2], tax: null, subtotal: null }]));
+    expect(row.slice(5, 9)).toEqual(["", "", "", "-10.00"]);
+  });
+});

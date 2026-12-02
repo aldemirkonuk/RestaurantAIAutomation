@@ -23,7 +23,7 @@
  *     no rate goes to 'rate not printed'; a rate is never assumed.
  *  5. A credit memo's figures are negative within their class.
  */
-import { allocateSigned, toCents } from "./documents-export";
+import { allocateSigned, paperSign, toCents } from "./documents-export";
 
 export { allocateSigned };
 
@@ -124,7 +124,7 @@ export function foldPaper(
   paper: PaperIn,
   lines: LineIn[],
 ): { classes: Record<PurchaseClass, number>; deposits: number; total: number; vat: Map<string, number> } {
-  const sign = paper.doc_type === "credit_memo" ? -1 : 1;
+  const sign = paperSign(paper.doc_type);
   const classes = emptyClasses();
   const vat = new Map<string, number>();
   let lineNet = 0;
@@ -208,7 +208,7 @@ export function purchasesByCategory(
     for (const k of CLASSES) acc.classes[k] += f.classes[k];
     acc.deposits += f.deposits;
     acc.total += f.total;
-    acc.taxPrinted += c0(p.tax) * (p.doc_type === "credit_memo" ? -1 : 1);
+    acc.taxPrinted += c0(p.tax) * paperSign(p.doc_type);
     for (const [k, v] of f.vat) acc.vatMap.set(k, (acc.vatMap.get(k) ?? 0) + v);
     by.set(cur, acc);
   }
