@@ -1,10 +1,7 @@
 /**
- * Allergen reach (r111 inventory g3). Pins: a good's allergen reaches the
- * dishes that link it AND the drinks that draw it through a house-made
- * component; an older version and another house's rows never count; the
- * reach agrees with the /dishes list column for the same dish; the preview
- * returns only the rows a save would change and saves nothing; a component
- * that cannot be read leaves its recipe unread, never free; past 1000 lines.
+ * Allergen reach (r111 inventory g3): direct and through-a-component reach,
+ * agreement with the /dishes column, a preview that saves nothing, unread
+ * never free, house rows only, past 1000 lines.
  */
 import { NotFoundException, ServiceUnavailableException } from "@nestjs/common";
 import { DatabaseService } from "../database/database.service";

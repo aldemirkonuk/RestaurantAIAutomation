@@ -20,7 +20,6 @@ import {
 import type { SaveItemNutritionDto } from "./dto/item-nutrition.dto";
 import { changesOf, readReachGraph, reachOf, recipeAllergens, type AllergenReach, type ReachChange, type Statement } from "./allergen-reach";
 
-/** Said when the reach could not be read whole: never answered as reaching nothing. */
 export const REACH_UNREAD = "Which recipes this item's allergens reach could not be read just now; nothing here means none.";
 
 export interface StoredFigures {
@@ -265,13 +264,15 @@ export class ItemNutritionService {
     return { ...(await this.read(restaurantId, itemId)), warnings };
   }
 
-  /** The house's item, or 404; the reach of another house's item is never read. */
+  private reachFailed(restaurantId: string, itemId: string, error: string): never {
+    this.logger.error({ message: "item nutrition: reach read failed", restaurantId, itemId, error });
+    throw new ServiceUnavailableException(REACH_UNREAD);
+  }
+
+  /** The house's item, or 404; another house's item's reach is never read. */
   private async houseItem(restaurantId: string, itemId: string) {
     const { data, error } = await this.db.from("restaurant_inventory").select("id").eq("id", itemId).eq("restaurant_id", restaurantId).maybeSingle();
-    if (error) {
-      this.logger.error({ message: "item nutrition: reach item read failed", restaurantId, itemId, error: error.message });
-      throw new ServiceUnavailableException(REACH_UNREAD);
-    }
+    if (error) this.reachFailed(restaurantId, itemId, error.message);
     if (!data) throw new NotFoundException("This item is not one of this house's items.");
   }
 
@@ -279,27 +280,21 @@ export class ItemNutritionService {
     try {
       return await readReachGraph(this.db, restaurantId, itemId);
     } catch (e) {
-      this.logger.error({ message: "item nutrition: reach read failed", restaurantId, itemId, error: (e as Error).message });
-      throw new ServiceUnavailableException(REACH_UNREAD);
+      this.reachFailed(restaurantId, itemId, (e as Error).message);
     }
   }
 
-  /** GET reach: the recipes reached, and per allergen the item carries, which of them carry it. */
   async reach(restaurantId: string, itemId: string): Promise<AllergenReach> {
     await this.houseItem(restaurantId, itemId);
     const [g, own] = await Promise.all([
       this.reachGraph(restaurantId, itemId),
       this.db.from("item_allergens").select("allergen, status").eq("restaurant_id", restaurantId).eq("inventory_id", itemId),
     ]);
-    if (own.error) {
-      this.logger.error({ message: "item nutrition: reach allergens read failed", restaurantId, itemId, error: own.error.message });
-      throw new ServiceUnavailableException(REACH_UNREAD);
-    }
+    if (own.error) this.reachFailed(restaurantId, itemId, own.error.message);
     const recipes = await recipeAllergens(this.db, restaurantId, g, null);
     return { recipes, reach: reachOf((own.data ?? []) as Statement[], recipes) };
   }
 
-  /** POST preview: what saving these allergens would change in the recipes reached. Saves nothing. */
   async previewReach(restaurantId: string, itemId: string, allergens: Statement[]): Promise<{ changes: ReachChange[]; unread: number; recipes: number }> {
     await this.houseItem(restaurantId, itemId);
     const seen = new Set<string>();

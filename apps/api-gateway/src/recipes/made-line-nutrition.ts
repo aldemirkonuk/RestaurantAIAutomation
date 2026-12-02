@@ -39,7 +39,7 @@ async function all(read: (from: number, to: number) => PromiseLike<{ data: unkno
   }
 }
 
-async function byChunks(ids: string[], read: (ids: string[]) => (from: number, to: number) => PromiseLike<any>): Promise<Row[]> {
+export async function byChunks(ids: string[], read: (ids: string[]) => (from: number, to: number) => PromiseLike<any>): Promise<Row[]> {
   return (await Promise.all(chunks(ids).map((part) => all(read(part))))).flat();
 }
 

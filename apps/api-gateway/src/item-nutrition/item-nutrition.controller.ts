@@ -58,7 +58,7 @@ export class ItemNutritionController {
     return this.nutrition.read(restaurantId, itemId);
   }
 
-  /** r111 g3: the recipes this item's allergens reach. Not money: readable by anyone who reads the item. */
+  /** r111 g3: not money, so anyone who reads the item reads its reach. */
   @Get(":restaurantId/item/:itemId/allergen-reach")
   @ApiOperation({ summary: "The current recipes an item's allergens reach, through components at most 3 levels" })
   @ApiResponse({ status: 503, description: "Could not be read whole; never answered as reaching nothing" })
@@ -66,7 +66,7 @@ export class ItemNutritionController {
     return this.nutrition.reach(restaurantId, itemId);
   }
 
-  /** r111 g3: what saving these allergens would change, before the save. Gated like the save. */
+  /** r111 g3: what a save would change; gated like the save. */
   @Post(":restaurantId/item/:itemId/allergen-reach/preview")
   @HttpCode(200)
   @ApiOperation({ summary: "Which recipes' allergens a save would change (never saved)" })

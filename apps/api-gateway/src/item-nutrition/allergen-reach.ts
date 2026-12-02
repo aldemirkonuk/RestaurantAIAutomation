@@ -1,25 +1,16 @@
 import { rowAllergens } from "../recipes/dishes.service";
-import { madeLineNutrition } from "../recipes/made-line-nutrition";
+import { byChunks, madeLineNutrition } from "../recipes/made-line-nutrition";
 import { ALLERGENS, type Allergen, type AllergenStatus } from "../recipes/recipe-nutrition";
 
 /**
- * Allergen reach (r111 inventory g3): which CURRENT recipes a good's allergens
- * reach, and what a change to its allergens would change, before it is saved.
- *
- * The walk goes up from the good: the dishes and drinks whose current version
- * links it (level 1), then the dishes and drinks that draw one of those as a
- * house-made component (level 2, 3), at most REACH_DEPTH levels, never the
- * same recipe twice. Each reached recipe's allergens are then worked out by
- * the SAME helpers the /dishes and /cocktails list column uses (rowAllergens
- * over madeLineNutrition), so the card, the preview and the list say one
- * thing for one recipe. A recipe whose component could not be read is
- * `unread`, never free. This house's rows only, chunked and paged past the
- * 1,000-row cap. Allergens are not money: every role that reads the item
- * reads its reach; the preview is gated like the save it previews.
+ * Allergen reach (r111 inventory g3). Walks up from a good: the current
+ * recipes that link it, then those drawing one of them as a component, at
+ * most REACH_DEPTH levels, each once. Each recipe's allergens come from the
+ * list column's own helpers (rowAllergens over madeLineNutrition), so the
+ * card, the preview and /dishes agree. An unread component leaves its recipe
+ * unread, never free. House rows only, paged past 1,000.
  */
 export const REACH_DEPTH = 3;
-const PAGE = 1000;
-const CHUNK = 20;
 
 interface Client {
   from(table: string): any;
@@ -35,13 +26,12 @@ export interface ReachedRecipe {
   level: number;
   /** The component it reaches this recipe through, by name; null at level 1. */
   through: string | null;
-  /** The recipe's 14 allergens by the list's rule, or null when they could not be read. */
+  /** By the list's rule; null when unread. */
   allergens: Record<Allergen, AllergenStatus> | null;
 }
 
 export interface AllergenReach {
   recipes: ReachedRecipe[];
-  /** Per allergen the good states contains or may contain: the recipes it reaches. */
   reach: Array<{ allergen: Allergen; status: AllergenStatus; recipes: Array<{ kind: "dish" | "cocktail"; id: string; name: string; through: string | null }> }>;
 }
 
@@ -52,28 +42,6 @@ export interface ReachChange {
   allergen: Allergen;
   before: AllergenStatus;
   after: AllergenStatus;
-}
-
-const chunks = <T>(xs: T[], n = CHUNK): T[][] => {
-  const out: T[][] = [];
-  for (let i = 0; i < xs.length; i += n) out.push(xs.slice(i, i + n));
-  return out;
-};
-
-async function all(read: (from: number, to: number) => PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>): Promise<Row[]> {
-  const out: Row[] = [];
-  for (let from = 0; ; from += PAGE) {
-    const { data, error } = await read(from, from + PAGE - 1);
-    if (error) throw new Error(error.message);
-    const rows = (data ?? []) as Row[];
-    out.push(...rows);
-    if (rows.length < PAGE) return out;
-  }
-}
-
-async function byChunks(ids: string[], read: (ids: string[]) => (from: number, to: number) => PromiseLike<any>): Promise<Row[]> {
-  if (!ids.length) return [];
-  return (await Promise.all(chunks(ids).map((part) => all(read(part))))).flat();
 }
 
 const LINE_COLUMNS = "id, version_id, position, label, role, inventory_id, component_dish_id, qty_base, base_unit";
