@@ -693,7 +693,7 @@ export default function ReportsNext({ ground }: ReportsNextProps) {
   const flatOrder = useMemo(() => (flatKey ? (flatKey.split(',') as AnalysisId[]) : []), [flatKey]);
 
   // The hold follows what the till card draws, stand-in included (Cutting's own rule).
-  const tillRead = drawnRegister(!!CATALOGUE.till.takesWindow, data.registers.till as Register<unknown> | undefined, ctx, tillLast);
+  const tillRead = drawnRegister(!!CATALOGUE.till.takesWindow, data.registers.till as Register<unknown> | undefined, ctx, tillLast, data.restaurantId);
   const tillHeld = tillAnswersCompare(tillRead.data, tillRead.ctx);
   const cuttings: SheetCutting[] = view.cuttings.map((c) => {
     const fit = !editing && FIT_IDS.includes(c.id);
@@ -715,6 +715,7 @@ export default function ReportsNext({ ground }: ReportsNextProps) {
     body: (
       <Cutting
         id={c.id}
+        house={data.restaurantId}
         strip={strip}
         flatOrder={flatOrder}
         onFit={FIT_IDS.includes(c.id) ? onFit : undefined}

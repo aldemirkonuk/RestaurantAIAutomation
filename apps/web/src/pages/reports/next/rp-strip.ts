@@ -133,7 +133,8 @@ export function sparkOf(
 }
 
 /** The last whole read of a windowed register and the days it answered. */
-export type LastRead = { data: unknown; days: number } | null;
+/** `house` is the house the read was for: a stand-in is only ever the SAME house's last drawing. */
+export type LastRead = { data: unknown; days: number; house?: string | null } | null;
 
 /**
  * What a windowed card DRAWS right now (ADR 0020): the register's own answer, or,
@@ -148,11 +149,17 @@ export function drawnRegister(
   register: Register<unknown> | undefined,
   ctx: ViewCtx,
   last: MutableRefObject<LastRead>,
+  house?: string | null,
 ): { standIn: NonNullable<LastRead> | null; data: unknown; ctx: ViewCtx } {
   if (takesWindow && register && !register.loading && !register.failure && register.data !== undefined)
-    last.current = { data: register.data, days: ctx.days };
+    last.current = { data: register.data, days: ctx.days, house };
   const standIn =
-    takesWindow && register?.loading && !register.failure && last.current && last.current.days !== ctx.days
+    takesWindow &&
+    register?.loading &&
+    !register.failure &&
+    last.current &&
+    last.current.house === house &&
+    last.current.days !== ctx.days
       ? last.current
       : null;
   return {

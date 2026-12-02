@@ -366,12 +366,26 @@ function Body({
         </dl>
       )}
       {notes.map((n, i) => (
-        <p key={i} className="rp-cap" title={typeof n === 'string' ? n : undefined}>
-          {n}
-        </p>
+        <Note key={i} note={n} />
       ))}
       <Working lines={view.basis} defaultOpen={workingOpen} />
     </>
+  );
+}
+
+/** A note under a chart. The sheet clamps it to three lines, so the whole sentence is its title:
+    a JSX note (the projection's figures and its "not a measurement") has no string to give, so
+    its rendered text is read back. */
+function Note({ note }: { note: ReactNode }) {
+  const ref = useRef<HTMLParagraphElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (el && typeof note !== 'string') el.title = (el.textContent ?? '').trim();
+  });
+  return (
+    <p ref={ref} className="rp-cap" title={typeof note === 'string' ? note : undefined}>
+      {note}
+    </p>
   );
 }
 
@@ -411,6 +425,8 @@ export interface CuttingProps {
   strip?: boolean;
   /** The cuttings that can lay flat, in the sheet's read order (the one-column order); steps move along it. */
   flatOrder?: AnalysisId[];
+  /** The house being read: a stand-in is only ever the SAME house's last drawing. */
+  house?: string | null;
 }
 
 /** What the router half hands the body: whether the link lays this card flat, and the two moves. */
@@ -446,6 +462,7 @@ function CuttingBody({
   flatOrder,
   onFit,
   onControls,
+  house,
   flat: flatAsked,
   onOpenFlat: openFlat,
   onCloseFlat: closeFlat,
@@ -458,10 +475,13 @@ function CuttingBody({
   /* While a newly picked till window is read, the last drawing stays, dimmed and
      labelled with its own days (ADR 0020); never for a first read or another house. */
   const lastRead = useRef<LastRead>(null);
-  const drawn0 = drawnRegister(!!spec.takesWindow, register as Register<unknown> | undefined, ctx, lastRead);
+  const drawn0 = drawnRegister(!!spec.takesWindow, register as Register<unknown> | undefined, ctx, lastRead, house);
   const standIn = drawn0.standIn;
   const viewCtx: ViewCtx = drawn0.ctx;
   const windowLine = spec.window(viewCtx);
+  // The head's line says what is drawn and, while the new window is read, what is coming. It is
+  // a line that is always there, so a pick moves nothing (a sentence above the drawing did).
+  const headLine = standIn ? `${windowLine} · reading ${ctx.days} days` : windowLine;
 
   // A drawing the answer cannot carry (bars and a line without per-day checks) is not offered.
   const answer = standIn ? standIn.data : register?.data;
@@ -481,7 +501,7 @@ function CuttingBody({
   // Only the till takes a window; other bodies keep their blocks as direct children.
   const framed = (kids: ReactNode) =>
     spec.takesWindow ? (
-      <div className="rp-standin" data-stale={standIn ? '' : undefined} aria-busy={standIn ? true : undefined}>
+      <div className="rp-standin" data-stale={standIn ? '' : undefined}>
         {kids}
       </div>
     ) : (
@@ -492,14 +512,16 @@ function CuttingBody({
   );
   const bodyOf = (g: GraphType, workingOpen = false, combo: ComboControl = sheetCombo) =>
     readsRegister(spec) ? (
-      framed(
-        <>
+      <>
+        {/* Outside the busy drawing, and out of the flow: assistive technology holds back changes
+            inside a busy subtree, and a visible sentence above the drawing moved it. */}
         {standIn && (
-          <p className="rp-cap" role="status">
+          <p className="rp-sr-only" role="status">
             Reading the last {ctx.days} days. Until they arrive, the figures shown are the last{' '}
             {standIn.days} days.
           </p>
         )}
+        {framed(
         <RegisterBody
           register={spec.register}
           loading={standIn ? false : (register?.loading ?? true)}
@@ -517,9 +539,9 @@ function CuttingBody({
               flat={workingOpen}
             />
           )}
-        </RegisterBody>
-        </>,
-      )
+        </RegisterBody>,
+        )}
+      </>
     ) : (
       <Body
         view={spec.view(null, ctx)}
@@ -622,7 +644,7 @@ function CuttingBody({
       <div className="rp-cut__head" data-window={(spec.takesWindow && !arranging) || undefined}>
         <div style={{ minWidth: 0 }}>
           <h2 className="rp-cut__title">{spec.title}</h2>
-          <p className="rp-cut__window">{windowLine}</p>
+          <p className="rp-cut__window">{headLine}</p>
         </div>
         {arranging ? (
           <div className="rp-row" style={{ gap: 6 }}>
@@ -715,7 +737,7 @@ function CuttingBody({
       {flat && (
         <CuttingFlat
           title={spec.title}
-          windowLine={windowLine}
+          windowLine={headLine}
           graphs={offered}
           initialGraph={drawn}
           initialComboPick={comboPick}
