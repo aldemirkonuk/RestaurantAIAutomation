@@ -426,3 +426,117 @@ describe('useReportsNextData — a window switch leaves the other registers the 
     expect(result.current.registers.till).not.toBe(till);
   });
 });
+
+describe('useReportsNextData — a till window is read on hover, not on the click (r111-5, #2229)', () => {
+  const T = (days: number) => `/analytics/pos-revenue/r1?days=${days}`;
+  const OWNER = { userId: 'u1', restaurantId: 'r1', role: 'owner' };
+  const STAFF = { ...OWNER, role: 'staff' };
+  const keyOf = (days: number, compare = false) => JSON.stringify(['till', days, compare ? 'prior' : null]);
+  let till: (path: string) => Promise<unknown>;
+
+  const arrange = (role: string) => {
+    forgetWarm();
+    sessionStorage.clear();
+    auth.rid = 'r1';
+    auth.role = role;
+    prefs.isPlaceholderData = false;
+    prefs.error = null;
+    prefs.userId = 'u1';
+    till = async () => ({ data: { posConnected: true } });
+    api.get.mockReset();
+    api.get.mockImplementation(async (path: string) => {
+      if (path === READING) return { data: { insights: [] } };
+      if (path.startsWith('/analytics/pos-revenue/')) return till(path);
+      throw new Error(`unexpected GET ${path}`);
+    });
+  };
+  const hook = (days = 30, compare = false) =>
+    renderHook(
+      ({ d, c }: { d: number; c: boolean }) => useReportsNextData(d, () => {}, ['till'], undefined, c),
+      { wrapper: wrapper(), initialProps: { d: days, c: compare } },
+    );
+  const seen = (p: string) => paths().filter((x) => x === p).length;
+
+  it('[REVERT-FAILS] a hover reads the window once, however often, and the click then reads nothing more', async () => {
+    arrange('owner');
+    const { result, rerender } = hook();
+    await waitFor(() => expect(result.current.registers.till?.loading).toBe(false));
+    act(() => {
+      result.current.warmTillWindow(90);
+      result.current.warmTillWindow(90);
+    });
+    await waitFor(() => expect(seen(T(90))).toBe(1));
+    rerender({ d: 90, c: false });
+    await waitFor(() => expect(result.current.registers.till?.loading).toBe(false));
+    expect(result.current.registers.till?.data).toBeDefined();
+    expect(seen(T(90))).toBe(1);
+  });
+
+  it('[REVERT-FAILS] with the compare on, the hover reads the doubled window and the shown one, as the click does', async () => {
+    arrange('owner');
+    const { result } = hook(30, true);
+    await waitFor(() => expect(result.current.registers.till?.loading).toBe(false));
+    act(() => result.current.warmTillWindow(90));
+    await waitFor(() => expect(seen(T(180))).toBe(1));
+    await waitFor(() => expect(seen(T(90))).toBe(1));
+    // A year has no window before it: its hover is the plain year, as its click would be.
+    act(() => result.current.warmTillWindow(365));
+    await waitFor(() => expect(seen(T(365))).toBe(1));
+    expect(seen(T(730))).toBe(0);
+  });
+
+  it('[REVERT-FAILS] a whole warmed read is kept under the window it was read for', async () => {
+    arrange('owner');
+    const { result } = hook();
+    await waitFor(() => expect(result.current.registers.till?.loading).toBe(false));
+    act(() => result.current.warmTillWindow(7));
+    await waitFor(() => expect(seen(T(7))).toBe(1));
+    await waitFor(() => {
+      flushWarm();
+      expect(warmRead(OWNER, keyOf(7))).toBeDefined();
+    });
+  });
+
+  it('[REVERT-FAILS] a withheld read is never kept warm, and a held staff window fires nothing', async () => {
+    arrange('staff');
+    till = async () => ({ data: { posConnected: true, salesWithheld: true } });
+    const { result } = hook();
+    await waitFor(() => expect(result.current.registers.till?.loading).toBe(false));
+    // The shown window said withheld: it is held whatever the days, so no hover reads.
+    const before = api.get.mock.calls.length;
+    act(() => result.current.warmTillWindow(90));
+    expect(api.get.mock.calls.length).toBe(before);
+    flushWarm();
+    expect(warmRead(STAFF, keyOf(30))).toBeUndefined();
+    expect(warmRead(STAFF, keyOf(90))).toBeUndefined();
+  });
+
+  it('[REVERT-FAILS] the window already showing, and a register kept from this role, read nothing', async () => {
+    arrange('owner');
+    const { result } = hook();
+    await waitFor(() => expect(result.current.registers.till?.loading).toBe(false));
+    const before = api.get.mock.calls.length;
+    act(() => result.current.warmTillWindow(30));
+    expect(api.get.mock.calls.length).toBe(before);
+  });
+
+  it('[REVERT-FAILS] a read landing after a house switch is not kept for the new house', async () => {
+    arrange('owner');
+    const answers: Array<(v: unknown) => void> = [];
+    const { result, rerender } = hook();
+    await waitFor(() => expect(result.current.registers.till?.loading).toBe(false));
+    till = () => new Promise((r) => answers.push(r));
+    act(() => result.current.warmTillWindow(90));
+    await waitFor(() => expect(seen(T(90))).toBe(1));
+    auth.rid = 'r2';
+    rerender({ d: 30, c: false });
+    // House 2's own read answers first, then the late house-1 hover read: the late one must not
+    // be kept under house 2, nor push house 2's kept read out of the store.
+    await act(async () => [...answers].reverse().forEach((a) => a({ data: { posConnected: true } })));
+    flushWarm();
+    const two = { ...OWNER, restaurantId: 'r2' };
+    expect(warmRead(two, keyOf(90))).toBeUndefined();
+    expect(warmRead(two, keyOf(30))).toBeDefined();
+    expect(warmRead(OWNER, keyOf(90))).toBeUndefined();
+  });
+});
