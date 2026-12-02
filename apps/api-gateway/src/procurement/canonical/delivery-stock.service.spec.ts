@@ -511,3 +511,114 @@ describe("A5 — the two legacy paths are no longer second writers", () => {
     expect(res.value).toEqual({ booked: false, deliveryIds: [] });
   });
 });
+
+describe("VERIFIED reads a mixed case's parts in place of its line (r111 invoices-r111-g5)", () => {
+  const MALBEC = "aaaaaaaa-0000-4000-8000-00000000000a";
+  const CHARD = "aaaaaaaa-0000-4000-8000-00000000000b";
+  let db: MockDb;
+  let service: DeliveryStockService;
+  const mixedLine = {
+    document_id: "inv-1",
+    line_no: 1,
+    // The matcher's one-to-one pairing put the whole line on one good.
+    inventory_id: MALBEC,
+    qty_bottles: 12,
+    unit_price: 180,
+    description: "Mixed case",
+    vendor_sku: null,
+  };
+  const part = (n: number, over: Record<string, unknown>) => ({
+    document_id: "inv-1",
+    line_no: 1,
+    part_no: n,
+    inventory_id: null,
+    order_line_id: null,
+    qty_bottles: 6,
+    amount: "90.00",
+    ...over,
+  });
+
+  beforeEach(() => {
+    db = makeMockDb();
+    db.reset();
+    service = new DeliveryStockService(db.client as unknown as DatabaseService);
+    db.answers.deliveries = { data: { id: DEL, state: "AGREED", order_id: null }, error: null };
+    db.answers.inventory_transactions = {
+      data: [
+        { inventory_id: MALBEC, quantity_change: 6 },
+        { inventory_id: CHARD, quantity_change: 6 },
+      ],
+      error: null,
+    };
+    db.answers.document_deliveries = { data: [{ document_id: "inv-1", role: "invoice" }], error: null };
+    db.answers.delivery_proposals = { data: [], error: null };
+    db.answers.procurement_document_lines = { data: [mixedLine], error: null };
+  });
+
+  const costs = (res: Awaited<ReturnType<DeliveryStockService["finaliseAtVerified"]>>) =>
+    res.ok ? Object.fromEntries(res.value.finalised.map((f) => [f.inventoryId, f.unitCost])) : res.error;
+
+  it("a 6+6 split of 180.00 costs each good at 15.00, not one good at the line's price", async () => {
+    db.answers.procurement_line_parts = {
+      data: [part(1, { inventory_id: MALBEC }), part(2, { inventory_id: CHARD })],
+      error: null,
+    };
+    expect(costs(await service.finaliseAtVerified(REST, DEL, USER))).toEqual({ [MALBEC]: 15, [CHARD]: 15 });
+  });
+
+  it("printed per-part prices cost each good at its own amount over its own bottles", async () => {
+    db.answers.procurement_line_parts = {
+      data: [
+        part(1, { inventory_id: MALBEC, amount: "102.00" }),
+        part(2, { inventory_id: CHARD, amount: "78.00" }),
+      ],
+      error: null,
+    };
+    expect(costs(await service.finaliseAtVerified(REST, DEL, USER))).toEqual({ [MALBEC]: 17, [CHARD]: 13 });
+  });
+
+  it("a part that names only an order line lands on that order line's good", async () => {
+    db.answers.procurement_line_parts = {
+      data: [part(1, { inventory_id: MALBEC }), part(2, { order_line_id: "ol-chard" })],
+      error: null,
+    };
+    db.answers.procurement_order_items = { data: [{ id: "ol-chard", inventory_id: CHARD }], error: null };
+    expect(costs(await service.finaliseAtVerified(REST, DEL, USER))).toEqual({ [MALBEC]: 15, [CHARD]: 15 });
+  });
+
+  it("a price agreed on the whole mixed line is a price for neither good", async () => {
+    db.answers.procurement_line_parts = {
+      data: [part(1, { inventory_id: MALBEC }), part(2, { inventory_id: CHARD })],
+      error: null,
+    };
+    db.answers.delivery_proposals = { data: [{ document_id: "inv-1", line_no: 1, unit_price_proposed: 170 }], error: null };
+    expect(costs(await service.finaliseAtVerified(REST, DEL, USER))).toEqual({ [MALBEC]: 15, [CHARD]: 15 });
+  });
+
+  it("a part that reaches no good leaves its good provisional, never the one-item fallback", async () => {
+    db.answers.inventory_transactions = { data: [{ inventory_id: CHARD, quantity_change: 6 }], error: null };
+    db.answers.procurement_line_parts = {
+      data: [part(1, { inventory_id: MALBEC }), part(2, { order_line_id: "ol-nogood" })],
+      error: null,
+    };
+    db.answers.procurement_order_items = { data: [{ id: "ol-nogood", inventory_id: null }], error: null };
+    const res = await service.finaliseAtVerified(REST, DEL, USER);
+    expect(res.ok && res.value.finalised).toEqual([]);
+    expect(res.ok && res.value.stillProvisional.map((p) => p.inventoryId)).toEqual([CHARD]);
+  });
+
+  it("a failed read of the parts posts no cost: it is never read as no split", async () => {
+    db.answers.procurement_line_parts = { data: null, error: { message: "timeout" } };
+    const res = await service.finaliseAtVerified(REST, DEL, USER);
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.status).toBe(500);
+    expect(db.rpcCalls.filter((c) => c.fn === "finalise_delivery_cost")).toEqual([]);
+  });
+
+  it("an unsplit line still costs at its unit price", async () => {
+    db.answers.procurement_line_parts = { data: [], error: null };
+    db.answers.procurement_document_lines = { data: [{ ...mixedLine, unit_price: 15 }], error: null };
+    db.answers.inventory_transactions = { data: [{ inventory_id: MALBEC, quantity_change: 12 }], error: null };
+    expect(costs(await service.finaliseAtVerified(REST, DEL, USER))).toEqual({ [MALBEC]: 15 });
+  });
+});
