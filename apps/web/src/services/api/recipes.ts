@@ -467,6 +467,18 @@ export interface DrinkFigureRow {
   cost: ListCost;
   /** Null when the drink has no recipe; absent from an older gateway. */
   allergens?: RowAllergens | null;
+  /**
+   * The goods the drink pours, names only (no money, every role): its own lines, then the goods of
+   * a made line one level down with `via` the component's name. Absent from an older gateway.
+   */
+  goods?: DrinkGood[];
+}
+
+/** One good a drink pours; `via` names the made component it is reached through. */
+export interface DrinkGood {
+  inventoryId: string | null;
+  name: string;
+  via: string | null;
 }
 
 /**
