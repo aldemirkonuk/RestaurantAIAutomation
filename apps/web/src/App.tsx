@@ -125,6 +125,7 @@ const CanonicalDocumentPage = lazyWithRefresh(() => import('./pages/documents/ne
 const GetStarted = lazyWithRefresh(() => import('./pages/GetStarted'))
 const HouseContents = lazyWithRefresh(() => import('./pages/HouseContents'))
 const HouseMenu = lazyWithRefresh(() => import('./pages/HouseMenu'))
+const HouseCount = lazyWithRefresh(() => import('./pages/HouseCount'))
 const DeliveryRedirect = lazyWithRefresh(() => import('./pages/receiving/DeliveryRedirect'))
 const SimposTerminalPage = lazyWithRefresh(() => import('./pages/simpos/SimposTerminalPage'))
 const SimposOrderLogPage = lazyWithRefresh(() => import('./pages/simpos/SimposOrderLogPage'))
@@ -264,6 +265,14 @@ function App() {
                       <HouseSetupOnly>
                         <HouseMenu />
                       </HouseSetupOnly>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/house/count"
+                  element={
+                    <ProtectedRoute>
+                      <HouseCount />
                     </ProtectedRoute>
                   }
                 />

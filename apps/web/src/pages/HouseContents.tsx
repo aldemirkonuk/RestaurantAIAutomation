@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { BrandMark } from '../components/brand/BrandMark'
 import { KeepOnPhone } from '../components/onboarding/KeepOnPhone'
+import { HouseCountRow } from '../components/onboarding/HouseCountRow'
 import {
   addCustomProvider,
   addProviderFromCatalogue,
@@ -648,6 +649,9 @@ export default function HouseContents() {
 
           {/* r109 g3: owner or manager only, as the gateway route is. */}
           {canSkip && <TillHistory houseId={user?.restaurantId} />}
+
+          {/* onboarding-r110-g2: the first stock count, shelf by shelf. */}
+          <HouseCountRow />
 
           <KeepOnPhone />
 
