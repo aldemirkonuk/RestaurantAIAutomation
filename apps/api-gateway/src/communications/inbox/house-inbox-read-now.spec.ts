@@ -112,7 +112,7 @@ function house(opts: { claimFails?: boolean; noCursor?: boolean; insertConflict?
     };
     self.maybeSingle = () => {
       const r = settle();
-      return Promise.resolve({ data: r.data[0] ?? null, error: null });
+      return Promise.resolve({ data: r.data?.[0] ?? null, error: null });
     };
     self.single = self.maybeSingle;
     self.then = (resolve: (v: unknown) => unknown) => Promise.resolve(settle()).then(resolve);
@@ -348,7 +348,7 @@ describe("six presses on a first run: the losers are answered like a press insid
     const { db, clock } = house({ noCursor: true });
     const base = db.client.from;
     (db.client as unknown as { from: (t: string) => unknown }).from = (t: string) => {
-      const c = base(t) as Record<string, unknown>;
+      const c = base(t) as unknown as Record<string, unknown>;
       if (t === "house_inbox_cursors") {
         const ins = c.insert as (b: unknown) => unknown;
         c.insert = (b: unknown) => {
