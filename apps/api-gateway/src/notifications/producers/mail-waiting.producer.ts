@@ -26,6 +26,7 @@
 
 import { Injectable, Logger } from "@nestjs/common";
 import { DatabaseService } from "../../database/database.service";
+import { houseMembersInRoles, OWNER_AND_MANAGER } from "../../common/tenant/live-membership";
 import { houseToday, readHouseZone } from "../../common/house-day";
 import { wallMinutesIn } from "../../calendar/reminder-window";
 import {
@@ -36,7 +37,6 @@ import {
 } from "./producer-ledger.service";
 
 const PRODUCER = "mail_waiting";
-const AUDIENCE_ROLES = ["owner", "manager"];
 /** A stated default, not derived: one working day. */
 export const MAIL_WAITING_AFTER_MS = 24 * 3_600_000;
 /** 23:00 to 07:00 on the house's clock, as minutes of the day. */
@@ -195,20 +195,20 @@ export class MailWaitingProducer {
 
   /** Owners and managers of this house, from the audience it was handed. null when unreadable. */
   private async managerAudience(restaurantId: string, audience: ProducerAudience): Promise<ProducerAudience | null> {
-    const { data, error } = await this.databaseService
-      .getClient()
-      .from("user_restaurant_access")
-      .select("user_id, role")
-      .eq("restaurant_id", restaurantId)
-      .eq("is_active", true)
-      .in("role", AUDIENCE_ROLES);
-    if (error) {
+    // The one live-membership read (valid_from / valid_until honoured), as every narrowed producer does.
+    let managing: Set<string>;
+    try {
+      managing = new Set(await houseMembersInRoles(this.databaseService.getClient(), restaurantId, OWNER_AND_MANAGER));
+    } catch (e) {
       this.logger.error(
-        `MAIL_WAITING_AUDIENCE_UNREADABLE restaurant=${restaurantId} — ${error.message}. Nobody is told rather than everybody.`,
+        `MAIL_WAITING_AUDIENCE_UNREADABLE restaurant=${restaurantId} — ${(e as Error).message}. Nobody is told rather than everybody.`,
       );
       return null;
     }
-    const ids = new Set(((data ?? []) as { user_id: string }[]).map((r) => r.user_id));
-    return { ready: audience.ready.filter((id) => ids.has(id)), deferred: audience.deferred.filter((id) => ids.has(id)) };
+    return {
+      ready: audience.ready.filter((id) => managing.has(id)),
+      deferred: audience.deferred.filter((id) => managing.has(id)),
+      ...(audience.away ? { away: audience.away.filter((id) => managing.has(id)) } : {}),
+    };
   }
 }
