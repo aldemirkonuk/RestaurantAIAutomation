@@ -504,6 +504,7 @@ PACKAGES: dict[str, tuple[str, str]] = {
             "js:@nestjs/platform-express",
             "js:@nestjs/schedule",
             "js:@nestjs/swagger",
+            "js:@nestjs/testing",
             "js:@nestjs/websockets",
             "js:bcrypt",
             "js:class-transformer",
