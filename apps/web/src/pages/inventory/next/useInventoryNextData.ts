@@ -360,18 +360,15 @@ export function toRow(item: ApiItem, wine?: ApiWine | null): InvRow {
 
 /**
  * What is taken off for what is on its way: the sent orders in the book's own
- * unit, less any part delivery. A part delivery's open quantity is the whole
- * order (the app no longer writes the received count, ADR 0192), and what was
- * received is already in the stock, so taking it off counts that part twice;
- * a part delivery is named, not counted (r110 inventory fix).
+ * unit, as the gateway read them. A part delivery arrives already netted: the
+ * gateway's open quantity for a PARTIALLY_RECEIVED order is ordered less what
+ * the ledger shows received (item-on-order.ts), so nothing more is taken off
+ * here, and an order whose bottles are not known exactly gives null, which
+ * takes nothing off (r110 inventory fix, with #2371).
  */
 export function countedArriving(onOrder?: ItemOnOrder | 'reading' | 'failed'): number {
   if (onOrder === undefined || typeof onOrder !== 'object' || !onOrder.readable) return 0;
-  if (onOrder.arrivingInBookUnit === null) return 0;
-  const part = onOrder.sent
-    .filter((x) => x.status === 'PARTIALLY_RECEIVED')
-    .reduce((a, x) => a + (x.inBookUnit ?? 0), 0);
-  return Math.max(0, onOrder.arrivingInBookUnit - part);
+  return onOrder.arrivingInBookUnit ?? 0;
 }
 
 /**
