@@ -1,0 +1,223 @@
+import { randomBytes } from "crypto";
+import { Injectable, InternalServerErrorException, Logger, NotFoundException } from "@nestjs/common";
+import { DatabaseService } from "../database/database.service";
+import { MenusService } from "./menus.service";
+
+/**
+ * The house's guest link for its current menu (r111 menu-g1, ADR 0403).
+ *
+ * This is the first read of house data that needs no sign-in outside the
+ * landing and invite pages, so the public half is built as an allow-list:
+ * the house's display name, its money, and the current menu's sections and
+ * lines with the guest fields only. The house comes ONLY from the link row
+ * the token names; no request field can name another house.
+ */
+
+/** Said for every token that does not open a menu: unknown, turned off, or no current menu. */
+export const NOT_AVAILABLE = "This menu is not available right now.";
+
+/** 32 random bytes in base64url: 43 characters, no padding. */
+const TOKEN_SHAPE = /^[A-Za-z0-9_-]{43}$/;
+
+export function newGuestToken(): string {
+  return randomBytes(32).toString("base64url");
+}
+
+export interface GuestLink {
+  token: string;
+  createdAt: string | null;
+  revokedAt: string | null;
+}
+
+export interface GuestPrice {
+  /** "Glass", "Bottle", a printed size's own label, or null for a single price. */
+  label: string | null;
+  amount: number;
+}
+
+export interface GuestLine {
+  name: string;
+  description: string | null;
+  marks: string[];
+  /** Absent while the menu is updating: a guest is never shown a price the till may not hold. */
+  prices?: GuestPrice[];
+}
+
+export interface GuestMenu {
+  state: "ready" | "updating";
+  house: { name: string | null };
+  currency: string | null;
+  sections: Array<{ heading: string | null; lines: GuestLine[] }>;
+}
+
+function text(v: unknown): string | null {
+  return typeof v === "string" && v.trim() ? v.trim() : null;
+}
+
+function amount(v: unknown): number | null {
+  if (v === null || v === undefined || v === "") return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+}
+
+/**
+ * The prices a line prints, by #2636's rule (MenuPrint printedPrices): the
+ * till's glass and bottle prices, always; the line's other printed sizes only
+ * when every till price appears among them unchanged.
+ */
+export function guestPrices(line: Record<string, unknown>): GuestPrice[] {
+  const glass = amount(line.by_glass_price);
+  const bottle = amount(line.bottle_price);
+  const till = [glass, bottle].filter((p): p is number => p !== null);
+  const sizes = (Array.isArray(line.printed_sizes) ? line.printed_sizes : [])
+    .map((s: any) => ({ label: text(s?.label), amount: amount(s?.price) }))
+    .filter((s): s is { label: string; amount: number } => s.label !== null && s.amount !== null);
+  const agree = till.length > 0 && till.every((t) => sizes.some((s) => Math.abs(s.amount - t) < 0.005));
+  if (sizes.length >= 2 && agree) return sizes;
+  const out: GuestPrice[] = [];
+  if (glass !== null) out.push({ label: "Glass", amount: glass });
+  if (bottle !== null) out.push({ label: glass !== null ? "Bottle" : null, amount: bottle });
+  return out;
+}
+
+function marksOf(v: unknown): string[] {
+  return Array.isArray(v) ? v.map((m) => text(m)).filter((m): m is string => m !== null) : [];
+}
+
+/**
+ * Lines in printed order (line_no when the gateway keeps it, else the read's
+ * order), grouped under each section in the order it is first printed.
+ */
+export function guestSections(
+  rows: Array<Record<string, unknown>>,
+  withPrices: boolean,
+): GuestMenu["sections"] {
+  const placed = rows
+    .map((row, at) => ({ row, at }))
+    .sort((a, b) => {
+      const pa = typeof a.row.line_no === "number" ? a.row.line_no : null;
+      const pb = typeof b.row.line_no === "number" ? b.row.line_no : null;
+      if (pa !== null && pb !== null && pa !== pb) return pa - pb;
+      if (pa !== null && pb === null) return -1;
+      if (pa === null && pb !== null) return 1;
+      return a.at - b.at;
+    });
+  const out: GuestMenu["sections"] = [];
+  const index = new Map<string, GuestMenu["sections"][number]>();
+  for (const { row } of placed) {
+    const name = text(row.name);
+    if (!name) continue;
+    const heading = text(row.category);
+    const key = heading?.toLocaleLowerCase("tr") ?? "";
+    let section = index.get(key);
+    if (!section) {
+      section = { heading, lines: [] };
+      index.set(key, section);
+      out.push(section);
+    }
+    // Built field by field: nothing on the row reaches a guest unless named here.
+    const line: GuestLine = { name, description: text(row.description), marks: marksOf(row.printed_marks) };
+    if (withPrices) line.prices = guestPrices(row);
+    section.lines.push(line);
+  }
+  return out;
+}
+
+@Injectable()
+export class MenuGuestLinkService {
+  private readonly logger = new Logger(MenuGuestLinkService.name);
+
+  constructor(
+    private readonly db: DatabaseService,
+    private readonly menus: MenusService,
+  ) {}
+
+  private fail(what: string, message: string): never {
+    throw new InternalServerErrorException(`The guest link could not be ${what} just now. Nothing was changed. Try again (${message}).`);
+  }
+
+  private shape(row: Record<string, any> | null): GuestLink | null {
+    if (!row) return null;
+    return { token: String(row.token), createdAt: row.created_at ?? null, revokedAt: row.revoked_at ?? null };
+  }
+
+  /** The house's link, on or off; null when it never had one. */
+  async get(restaurantId: string): Promise<GuestLink | null> {
+    const { data, error } = await this.db.supabase
+      .from("menu_guest_links")
+      .select("token, created_at, revoked_at")
+      .eq("restaurant_id", restaurantId)
+      .maybeSingle();
+    if (error) this.fail("read", error.message);
+    return this.shape(data as Record<string, any> | null);
+  }
+
+  /** Make the house's link, or replace it: the old token stops opening the menu at once. */
+  async renew(restaurantId: string, userId: string): Promise<GuestLink> {
+    const { data, error } = await this.db.supabase
+      .from("menu_guest_links")
+      .upsert(
+        { restaurant_id: restaurantId, token: newGuestToken(), created_by: userId, created_at: new Date().toISOString(), revoked_at: null },
+        { onConflict: "restaurant_id" },
+      )
+      .select("token, created_at, revoked_at")
+      .single();
+    if (error || !data) this.fail("made", error?.message ?? "no row came back");
+    return this.shape(data as Record<string, any>) as GuestLink;
+  }
+
+  /** Turn the house's link off. Turning off a link that is already off changes nothing. */
+  async revoke(restaurantId: string): Promise<GuestLink | null> {
+    const { error } = await this.db.supabase
+      .from("menu_guest_links")
+      .update({ revoked_at: new Date().toISOString() })
+      .eq("restaurant_id", restaurantId)
+      .is("revoked_at", null);
+    if (error) this.fail("turned off", error.message);
+    return this.get(restaurantId);
+  }
+
+  /**
+   * What a guest holding `token` sees. Any token that does not open a menu
+   * answers the same 404 sentence, so a guess learns nothing about which
+   * houses exist.
+   */
+  async readForGuest(token: string): Promise<GuestMenu> {
+    if (typeof token !== "string" || !TOKEN_SHAPE.test(token)) throw new NotFoundException(NOT_AVAILABLE);
+    const { data: link, error } = await this.db.supabase
+      .from("menu_guest_links")
+      .select("restaurant_id, revoked_at")
+      .eq("token", token)
+      .maybeSingle();
+    if (error) {
+      this.logger.warn(`guest link read failed: ${error.message}`);
+      throw new NotFoundException(NOT_AVAILABLE);
+    }
+    const row = link as { restaurant_id?: string; revoked_at?: string | null } | null;
+    if (!row?.restaurant_id || row.revoked_at) throw new NotFoundException(NOT_AVAILABLE);
+    const house = row.restaurant_id;
+
+    const menu = await this.menus.getMenu(house, { rawLine: false });
+    if (!menu.menuId || menu.items.length === 0) throw new NotFoundException(NOT_AVAILABLE);
+
+    // #2636's rule: while a price is still to carry to the house, the menu's
+    // price may not be the till's, so no price is shown. A check that could
+    // not be made is treated the same way, never as "all carried".
+    let updating = true;
+    try {
+      const plan = await this.menus.planFor(house, menu.menuId);
+      updating = (plan.counts.change ?? 0) + (plan.counts.new_wine ?? 0) > 0;
+    } catch (e) {
+      this.logger.warn(`guest menu carry check failed: ${(e as Error)?.message}`);
+    }
+
+    const { data: r } = await this.db.supabase.from("restaurants").select("name, currency").eq("id", house).maybeSingle();
+    const restaurant = (r ?? {}) as { name?: unknown; currency?: unknown };
+    return {
+      state: updating ? "updating" : "ready",
+      house: { name: text(restaurant.name) },
+      currency: text(restaurant.currency),
+      sections: guestSections(menu.items, !updating),
+    };
+  }
+}
