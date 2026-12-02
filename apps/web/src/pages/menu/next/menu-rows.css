@@ -128,3 +128,35 @@
     box-sizing: border-box;
   }
 }
+
+/* r108 menu-g10: a line's printed description in one line, its full text in
+   the title; its printed marks as plain chips. Layout only, no motion. */
+.mdv-line-desc {
+  display: block;
+  max-width: 36ch;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 12px;
+}
+
+.mdv-line-marks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+  font-size: 11px;
+}
+
+/* r110 menu-r110-5: every printed size of a line, as printed, under its name.
+   Layout only, no motion. */
+.mdv-line-sizes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  margin-top: 4px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}

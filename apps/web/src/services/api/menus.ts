@@ -19,6 +19,13 @@ export interface WineExtractItem {
   raw_text?: string
 }
 
+/** One printed size of a menu line (r109 menu-g3): its label, volume when printed, and price. */
+export interface PrintedSize {
+  label: string
+  ml: number | null
+  price: number
+}
+
 export interface MenuImportReviewItem {
   menuItemId: string
   submissionId: string | null
@@ -30,6 +37,8 @@ export interface MenuImportReviewItem {
   grapeVariety: string | null
   byGlassPrice: number | null
   bottlePrice: number | null
+  /** Every size the line prints, as printed (r109 menu-g3); shown, never carried. */
+  printedSizes?: PrintedSize[] | null
   rawText: string | null
   matched: boolean
   needsReview: boolean
@@ -402,6 +411,15 @@ export interface MenuLine {
   flag_field?: string | null
   /** The line's place on the menu as printed (r108 menu-g14); null for a line read before places were kept. */
   line_no?: number | null
+  /** The line's description as the menu prints it (r108 menu-g10); absent from an older gateway. */
+  description?: string | null
+  /**
+   * Dietary or allergen marks the menu PRINTS beside the line, as printed
+   * (r108 menu-g10). Never inferred; none is never "free of".
+   */
+  printed_marks?: string[] | null
+  /** Every size the line prints, as printed (r109 menu-g3); never a house price. Absent from an older gateway. */
+  printed_sizes?: PrintedSize[] | null
   created_at: string
   /**
    * The gateway's kitchen split (menu-line-view.ts isKitchenLine), sent to every

@@ -12,6 +12,7 @@ import {
 } from '../../services/api/menus'
 import { makeCurrentSentence } from '../../pages/menu/next/MenuVersions'
 import { MenuPlan } from '../../pages/menu/next/MenuPlan'
+import { PrintedSizes } from '../../pages/menu/next/PrintedSizes'
 import { useHouseCurrencyCode } from '../../hooks/queries/useHouseCurrencyCode'
 import { formatMoney } from '../../lib/currency'
 import { isKitchenLine } from '../../lib/firstProof'
@@ -255,6 +256,11 @@ export function MenuReviewScreen({ result, onConfirm, onSkip, embedded = false, 
           <p className="px-2 text-xs text-inkm-4 mt-0.5" data-testid="review-line-raw">
             Read as: {item.rawText}
           </p>
+        ) : null}
+        {item.printedSizes && item.printedSizes.length > 1 ? (
+          <div className="px-2 text-xs text-inkm-3 mt-1">
+            <PrintedSizes sizes={item.printedSizes} currency={currency} />
+          </div>
         ) : null}
       </div>
     )

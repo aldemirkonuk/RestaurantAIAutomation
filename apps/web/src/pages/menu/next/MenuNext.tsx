@@ -55,6 +55,7 @@ import { MenuReprice } from './MenuReprice';
 import { MenuEditDraft } from './MenuEditDraft';
 import { settingsApi } from '../../../services/api/settings';
 import { formatMoney } from '@/lib/currency';
+import { PrintedSizes } from './PrintedSizes';
 import { housePriceHint } from '@/lib/house-number';
 import { Wordmark } from '@/components/mudavym';
 import { isKitchenLine } from '../../../lib/firstProof';
@@ -501,8 +502,27 @@ function MenuRow({ line, currency, onDiscard, discarding, isNew = false, testId 
             {cplan ? <CorrectNote plan={cplan} /> : null}
           </>
         ) : (
-          line.name
+          <>
+            {line.name}
+        {/* r108 menu-g10: what the menu prints beside the line, in one line. */}
+        {line.description ? (
+          <span className="cl-note mdv-line-desc" title={line.description} data-testid="menu-line-description">
+            {line.description}
+          </span>
+        ) : null}
+        {line.printed_marks && line.printed_marks.length > 0 ? (
+          <span className="mdv-line-marks" aria-label={`Marks as printed on the menu: ${line.printed_marks.join(', ')}`} data-testid="menu-line-marks">
+            {line.printed_marks.map((m) => (
+              <span key={m} className="cl-chip" title="As printed on the menu">
+                {m}
+              </span>
+            ))}
+            <span className="cl-note">as printed on the menu</span>
+          </span>
+        ) : null}
+          </>
         )}
+        <PrintedSizes sizes={line.printed_sizes} currency={currency} />
       </td>
       <td className="cl-dim">
         {correcting ? (
