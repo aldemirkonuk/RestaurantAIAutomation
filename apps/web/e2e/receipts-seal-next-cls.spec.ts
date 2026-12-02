@@ -56,7 +56,7 @@ const canonicalFor = (id: string, number: string) => ({
   intake: { status: 'needs_review', verdict: null, reason: null, sourceChannel: 'upload', extractionModel: null, sha256: 'abc', createdAt: '2026-08-28T10:00:00Z' },
 })
 
-async function mock(page: Page, counts: number[]) {
+async function mock(page: Page, counts: number[], detailDelay: number) {
   let queue = counts.map((c, i) => doc('d' + (i + 1), 'INV-' + (88 + i), c))
   await page.route('**/api/v1/**', async (route) => {
     const req = route.request()
@@ -70,7 +70,7 @@ async function mock(page: Page, counts: number[]) {
     }
     const one = path.match(/^\/procurement\/documents\/([^/]+)$/)
     if (one && req.method() === 'GET') {
-      await new Promise((r) => setTimeout(r, 1200))
+      await new Promise((r) => setTimeout(r, detailDelay))
       const d = queue.find((q) => q.id === one[1])
       if (!d) return json({ message: 'gone' }, 404)
       return json({ document: d, lines: Array.from({ length: d.line_count }, (_, i) => line(i + 1)), links: [] })
@@ -95,15 +95,21 @@ async function mock(page: Page, counts: number[]) {
   })
 }
 
+/**
+ * The next paper's detail answers late: 300 ms is the real gateway's usual lag
+ * (r110 walk F1 pinned the collapse to this gap), 1200 ms a slow one. Both must
+ * hold the same ceiling, 8 cells each.
+ */
+for (const delay of [300, 1200]) {
 for (const reduced of [false, true]) {
   for (const width of [375, 1440]) {
     for (const counts of [[3, 1, 5], [1, 5, 3]]) {
-      test(`seal then next paper, CLS under 0.05: ${reduced ? 'reduced' : 'motion'} ${width} px, ${counts[0]} -> ${counts[1]} lines`, async ({ page }) => {
+      test(`seal then next paper, CLS under 0.05: ${reduced ? 'reduced' : 'motion'} ${width} px, ${counts[0]} -> ${counts[1]} lines, detail ${delay} ms`, async ({ page }) => {
         test.setTimeout(90000)
         await page.setViewportSize({ width, height: width === 375 ? 812 : 900 })
         await page.emulateMedia({ reducedMotion: reduced ? 'reduce' : 'no-preference' })
         await mockAuthState(page, ['developer'])
-        await mock(page, counts)
+        await mock(page, counts, delay)
         await page.goto('/receipts')
         await page.getByRole('button', { name: 'Not now' }).click({ timeout: 8000 }).catch(() => {})
         await page.locator('button[data-rc-id]', { hasText: 'INV-88' }).click()
@@ -144,4 +150,5 @@ for (const reduced of [false, true]) {
       })
     }
   }
+}
 }
