@@ -668,6 +668,67 @@ function plural(n: number, one: string, many: string): string {
   return `${fmtCount(n)} ${n === 1 ? one : many}`;
 }
 
+/** A row's good when the caller has no house-item kinds: a food or supply says so on the row; anything else is a drink. */
+function rowKind(r: InvRow): 'drink' | 'food' | 'supply' {
+  return r.kind === 'food' || r.kind === 'supply' ? r.kind : 'drink';
+}
+
+/** Counted drink units said by name; a unit not listed is said as it is stored. */
+const DRINK_UNIT_WORDS: Record<string, readonly [string, string]> = {
+  bottle: ['bottle', 'bottles'],
+  keg: ['keg', 'kegs'],
+  case: ['case', 'cases'],
+  pack: ['pack', 'packs'],
+  can: ['can', 'cans'],
+  glass: ['glass', 'glasses'],
+  shot: ['shot', 'shots'],
+  each: ['item', 'items'],
+};
+
+function listed(parts: string[]): string {
+  return parts.length <= 1 ? (parts[0] ?? '') : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
+}
+
+/**
+ * What the read rows hold, in words (r111 g4). Bottles are summed only over
+ * drinks whose unit is the bottle (none recorded is a bottle); each other
+ * counted drink unit is summed on its own and named ("4 kegs"). A drink kept
+ * in g or ml, and every food and supply, is counted as a good with no sum:
+ * grams, millilitres and bottles never add into one number (ADR 0070).
+ */
+export function heldAmounts(
+  read: InvRow[],
+  kindOf: (r: InvRow) => 'drink' | 'food' | 'supply' = rowKind,
+): { said: string; mixed: boolean } {
+  const byUnit = new Map<string, number>();
+  let measured = 0;
+  let goods = 0;
+  for (const r of read) {
+    if (kindOf(r) !== 'drink') {
+      goods += 1;
+      continue;
+    }
+    const u = r.uom ?? 'bottle';
+    if (u === 'g' || u === 'ml') {
+      measured += 1;
+      continue;
+    }
+    byUnit.set(u, (byUnit.get(u) ?? 0) + Math.max(0, r.stock ?? 0));
+  }
+  const units = [...byUnit.keys()].sort((a, b) => (a === 'bottle' ? -1 : b === 'bottle' ? 1 : a.localeCompare(b)));
+  const drink = units.map((u) => {
+    const [one, many] = DRINK_UNIT_WORDS[u] ?? [u, u];
+    return plural(byUnit.get(u) ?? 0, one, many);
+  });
+  const mixed = measured > 0 || goods > 0;
+  if (!mixed) return { said: listed(drink), mixed };
+  const parts: string[] = [];
+  if (drink.length > 0) parts.push(`${listed(drink)} of drink`);
+  if (measured > 0) parts.push(plural(measured, 'drink kept by measure', 'drinks kept by measure'));
+  if (goods > 0) parts.push(plural(goods, 'food or supply', 'foods and supplies'));
+  return { said: parts.length > 1 ? `${parts.slice(0, -1).join(', ')}, and ${parts[parts.length - 1]}` : parts[0], mixed };
+}
+
 /** Bottles at 1.5 days of cover or less that are not already out. */
 export function dryTomorrow(row: InvRow): boolean {
   return row.standing !== 'out' && row.runway !== null && row.runway < 1.5;
@@ -682,10 +743,11 @@ export function readSentence(
   currency: HouseCurrency,
   zonesReadable: boolean,
   words: HouseWords = DRINK_WORDS,
+  kindOf: (r: InvRow) => 'drink' | 'food' | 'supply' = rowKind,
 ): string {
   const n = rows.length;
   const read = rows.filter((r) => r.stock !== null);
-  const bottles = read.reduce((sum, r) => sum + Math.max(0, r.stock ?? 0), 0);
+  const held = heldAmounts(read, kindOf);
   const zoneIds = new Set<string>();
   for (const r of rows) for (const z of r.zones ?? []) if (z.locationId !== null && z.qty > 0) zoneIds.add(z.locationId);
   const parts: string[] = [];
@@ -702,12 +764,15 @@ export function readSentence(
           ? `${count}, ${fmtCount(read.length)} with stock read (${fmtCount(n - read.length)} could not be read)`
           : count;
   } else {
+    // Only drinks counted by the bottle add up to bottles; a keg is said as a
+    // keg, and grams of lamb or millilitres of syrup are counted, never summed.
+    const join = held.mixed ? ': ' : ', ';
     first =
       read.length === 0
         ? `${count}; no ${words.one}'s stock could be read, so the bottle count is unknown`
         : read.length < n
-          ? `${count}, ${plural(bottles, 'bottle', 'bottles')} on the ${fmtCount(read.length)} whose stock was read (${fmtCount(n - read.length)} could not be read)`
-          : `${count}, ${plural(bottles, 'bottle', 'bottles')}`;
+          ? `${count}${join}${held.said} on the ${fmtCount(read.length)} whose stock was read (${fmtCount(n - read.length)} could not be read)`
+          : `${count}${join}${held.said}`;
   }
   if (zonesReadable && zoneIds.size > 0) first += ` across ${plural(zoneIds.size, 'zone', 'zones')}`;
   parts.push(`${first}.`);
