@@ -143,7 +143,7 @@ describe("the unsent letter files sweep", () => {
     };
     const run = await t.files.sweepUnsentFiles(NOW);
     expect(run.rowsCleared + run.objectsCleared).toBe(0);
-    expect(run.failed.join(" ")).toMatch(/could not be read \(db down\)/);
+    expect(run.failed.filter((f) => /unsent files could not be read \(db down\)/.test(f))).toHaveLength(1);
     expect(t.bucket.has(`${A}/old`)).toBe(true);
   });
 });
