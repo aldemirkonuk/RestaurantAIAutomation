@@ -16,9 +16,9 @@ const h = vi.hoisted(() => ({
   getOnboardingProgress: vi.fn(),
   houseCurrency: vi.fn(),
 }))
-vi.mock('../../services/api/documents', () => ({ documentsApi: { upload: h.upload, detail: h.detail } }))
+vi.mock('../../services/api/documents', () => ({ documentsApi: { upload: h.upload, detail: h.detail, list: vi.fn().mockResolvedValue([]) } }))
 vi.mock('../../services/api/canonical', () => ({ canonicalApi: { document: h.canonical } }))
-vi.mock('../../services/api/arrival', () => ({ skipFolio: vi.fn() }))
+vi.mock('../../services/api/arrival', () => ({ skipFolio: vi.fn(), readEvidenceRecorded: vi.fn().mockResolvedValue(false) }))
 vi.mock('../../services/api/vendors', () => ({
   addCustomProvider: h.addCustomProvider,
   addProviderFromCatalogue: h.addProviderFromCatalogue,
