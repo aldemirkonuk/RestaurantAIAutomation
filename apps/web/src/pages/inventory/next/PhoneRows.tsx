@@ -98,11 +98,12 @@ export default function PhoneRows(props: PhoneRowsProps) {
   const win = useRowWindow({ n: rows.length, offsets, listRef, anchor: anchor !== null && anchor >= 0 ? anchor : null, focused });
   const openAt = openId === null ? -1 : rows.findIndex((r) => r.id === openId);
   const { jumpTo, start: winStart, end: winEnd } = win;
-  // A card a link named is already drawn at the first paint (the anchor above);
-  // the page is put on it before that paint, at once, as the table does (r108-7).
+  // A card a link named is already drawn at the first paint (the anchor above); the page is put on it
+  // before that paint, at once, so a phone is not left at the top above a blank spacer (r107 review F3).
   useLayoutEffect(() => {
     if (anchor === null || anchor < 0) return;
-    document.querySelector(`[data-row-id="${CSS.escape(openId as string)}"]`)?.scrollIntoView?.({ block: 'center', behavior: 'instant' });
+    const el = listRef.current?.querySelector(`[data-row-id="${CSS.escape(openId as string)}"]`);
+    (el?.closest('.ivc-card') ?? el)?.scrollIntoView?.({ block: 'center', behavior: 'instant' });
     // Only the first paint; a later open is the effect below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
