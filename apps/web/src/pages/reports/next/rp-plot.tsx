@@ -1061,6 +1061,9 @@ export function RankLine({
 /** More drawn points than this (a 365-day till: 124 bars) mount a frame after the tap, not in it. */
 export const HOLD_OVER = 100;
 
+/** What a thinned drawing leaves out, said where it does not cost a line: the label and the caption's title. */
+export const THINNED_SAID = 'the highest of each stretch; the table has every one';
+
 export function CatPlot({
   series,
   kind,
@@ -1105,18 +1108,21 @@ export function CatPlot({
   const label = `${KIND_WORDS[kind]} of ${yLabel} by ${xLabel}${
     hasProjection ? `, the ${projectedLabel ?? 'projected'} part dashed` : ''
   }${hasPrior ? `, ${priorName} dashed beside it` : ''}${
-    thinned ? `, ${data.length} of ${all.length} drawn, the highest of each stretch; the table has every one` : ''
+    thinned ? `, ${data.length} of ${all.length} drawn, ${THINNED_SAID}` : ''
   }${series.markLabel ? `, a tick on each bar ${series.markLabel}` : ''}${hiddenWords}${readingOf(
     all.map((d) => ({ label: d.full ?? d.label, v: d.value ?? d.projected })),
     format,
     unit,
   )}`;
   // One line on a 375 px card: a third line, landing after the read, grew the till card (r109 CLS 0.088).
-  // The longer sentence ("the table has every one") rides the drawing's label for a screen reader.
+  // The caption keeps only the count; "the highest of each stretch; the table has every one" rides the
+  // drawing's label for a screen reader and the caption's title for a pointer.
   const markLabel = series.markLabel;
-  const caption = `${titled(yLabel, unit)} · by ${xLabel}${markLabel ? ` · the tick is ${markLabel}` : ''}${
+  const drawn = `${data.length} of ${all.length}${xLabel === 'day' ? ' days' : ''} drawn`;
+  const head = `${titled(yLabel, unit)} · by ${xLabel}${markLabel ? ` · the tick is ${markLabel}` : ''}${
     zoom?.note ? ` · ${zoom.note}` : ''
-  }${thinned ? ` · ${data.length} of ${all.length}, highest per stretch` : ''}`;
+  }`;
+  const caption = thinned ? <span title={THINNED_SAID}>{`${head} · ${drawn}`}</span> : head;
   // Bullet bars: the value axis always takes in every tick and every rule, so none is cut off the top.
   const markTop = markLabel
     ? Math.max(...all.map((d) => d.mark ?? -Infinity), ...(refs ?? []).map((r) => r.y ?? -Infinity))
