@@ -5,7 +5,7 @@
  * reads as a kitchen line on every later read (menu_items stores no flag), its
  * one price in bottle_price, and a dish and a drink of one name stay two lines.
  */
-import { ScanParserService, WINE_EXTRACTION_PROMPT, readDishesOf } from "./scan-parser.service";
+import { ScanParserService, WINE_EXTRACTION_PROMPT, readDishesOf, dropSeamRepeats } from "./scan-parser.service";
 import { isKitchenLine } from "../menu-line-view";
 
 function readerReplying(...texts: string[]) {
@@ -68,11 +68,12 @@ describe("a mixed page reads its dishes as kitchen lines", () => {
   });
 
   it("keeps a drink and a dish of one name across a chunk seam, and still drops a repeated drink", () => {
-    const { s } = readerReplying();
-    const merged = s.dedupe([
-      { kind: "drink", name: "Limonata", bottle_price: 60 },
-      { kind: "dish", name: "Limonata", bottle_price: 90 },
-      { name: "Limonata", bottle_price: 60 },
+    const merged = dropSeamRepeats([
+      [
+        { kind: "drink", name: "Limonata", bottle_price: 60 },
+        { kind: "dish", name: "Limonata", bottle_price: 90 },
+      ],
+      [{ name: "Limonata", bottle_price: 60 }],
     ]);
     expect(merged.map((i: any) => [i.kind, i.bottle_price])).toEqual([
       ["drink", 60],
