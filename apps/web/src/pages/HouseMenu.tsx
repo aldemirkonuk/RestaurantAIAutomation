@@ -68,6 +68,21 @@ export function proofPrice(item: Pick<MenuImportReviewItem, 'byGlassPrice' | 'bo
   return parts.join(' · ')
 }
 
+type SessionRole = { activeRole?: string | null; user?: { role?: string | null } | null } | null
+
+/**
+ * The session's role, read without requiring one: `useAuth` throws outside an
+ * AuthProvider, and a page with no signed-in context simply has no role. The
+ * hook is called either way, so the order of hooks never changes.
+ */
+function useSessionRole(): SessionRole {
+  try {
+    return useAuth() as SessionRole
+  } catch {
+    return null
+  }
+}
+
 /**
  * Read with a plain request, not react-query: the page's tests (here and in
  * ArrivalFlow) mount it with no query client, and one read is all it needs.
@@ -96,7 +111,7 @@ function useHouseMoney(): HouseMoney {
  * pointer, not a fact about the house.
  */
 function InviteYourPeople() {
-  const auth = useAuth() as { activeRole?: string | null; user?: { role?: string | null } | null } | null
+  const auth = useSessionRole()
   const role = auth?.activeRole ?? auth?.user?.role ?? null
   const mayInvite = role === 'owner' || role === 'manager'
   const [invited, setInvited] = useState<boolean | null>(null)
