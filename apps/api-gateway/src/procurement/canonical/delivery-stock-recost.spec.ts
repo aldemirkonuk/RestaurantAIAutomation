@@ -199,18 +199,34 @@ describe("DeliveryStockService.recostAfterCorrection (r109, DD-r108-20)", () => 
       });
     };
 
+    /**
+     * The corrections table as the service reads it, whatever the number of reads
+     * a pass makes (the posting set of #2535 adds two): a newest-revision read
+     * (.limit) answers the next of `revisions`, and a corrections read (.range)
+     * answers every correction up to the revision last answered.
+     */
+    const landing = (revisions: number[], rows: ReturnType<typeof fix>[]) => {
+      let n = 0;
+      let top = 0;
+      Object.defineProperty(db.answers, "document_corrections", {
+        configurable: true,
+        get: () => {
+          if (db.verbs[db.verbs.length - 1] === "document_corrections.limit") {
+            top = revisions[Math.min(n++, revisions.length - 1)];
+            return { data: [{ revision: top }], error: null };
+          }
+          return { data: rows.filter((r) => r.revision <= top), error: null };
+        },
+      });
+    };
+
     it("[REVERT-FAILS] a re-cost that read revision 2 re-runs when revision 3 landed before its post", async () => {
       given({});
       const r2 = [fix(2, "lines[0].netPrice", 55), fix(2, "lines[0].netAmount", 550)];
       const r3 = [fix(3, "lines[0].netPrice", 50), fix(3, "lines[0].netAmount", 500)];
-      script([
-        [{ revision: 2 }],            // pass 1: the newest revision before
-        r2,                           //         the corrections this derivation read (revision 3 had not landed)
-        [{ revision: 3 }],            //         the newest revision after the post: it moved
-        [{ revision: 3 }],            // pass 2: before
-        [...r2, ...r3],               //         the corrections read now include revision 3
-        [{ revision: 3 }],            //         after: settled
-      ]);
+      // pass 1 begins at revision 2; the newest revision read after its post is 3
+      // (it moved); pass 2 begins at 3, reads every correction, and settles.
+      landing([2, 3, 3], [...r2, ...r3]);
       const r = await recost("lines[0].netAmount", 2);
       expect(posted().map((c) => c.args.p_unit_cost)).toEqual([55, 50]);
       expect(r.ok && r.value.deliveries).toHaveLength(1);
