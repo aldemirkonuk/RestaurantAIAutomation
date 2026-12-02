@@ -217,11 +217,13 @@ export default function CellarNext({ ground, category }: CellarNextProps) {
         </div>
 
         {/* ── the signature ───────────────────────────────────────────────
-            Held back with the sections above it while the parent view's
-            registers are read, so it is mounted, not pushed (perf-p4-4). */}
-        {open === null && data.registersLoading ? null : (
+            Kept in its place but not drawn until the page has been read: it
+            says what was read, so before the read it has nothing to say, and
+            a line drawn then pushed down is a shift. A hidden element holds
+            its room and is not a shift (perf-p4-4). */}
         <footer
           style={{
+            visibility: data.authLoading || data.registersLoading ? 'hidden' : undefined,
             marginTop: 40,
             paddingTop: 12,
             borderTop: '1px solid var(--paper-2)',
@@ -238,7 +240,6 @@ export default function CellarNext({ ground, category }: CellarNextProps) {
             default.
           </p>
         </footer>
-        )}
       </div>
     </div>
   );
