@@ -28,6 +28,7 @@ import { getErrorStatus } from '../../../services/api/client';
 import { failureReason, writeFailure } from './iv-failure';
 import { kcalDisagrees, macrosOver100g } from './nutrition-check';
 import { ALLERGEN_WORDS, PER } from './nutrition-words';
+import { SavePreview } from './AllergenReach';
 
 type Key = keyof NutritionFigures;
 const FIELDS: Array<[Key, string]> = [
@@ -147,6 +148,8 @@ export default function NutritionForm({ restaurantId, itemId, data, startWithLoo
       onSaved?.(fresh);
       // The list's "Nutrition not recorded" chip reads this; a save here must move it.
       void qc.invalidateQueries({ queryKey: inventoryItemKeys.nutritionCoverage(restaurantId ?? '') });
+      // The card's reach lines read the saved allergens (r111 g3).
+      void qc.invalidateQueries({ queryKey: inventoryItemKeys.allergenReach(restaurantId ?? '', itemId) });
       onDone();
     },
     onError: (e) =>
@@ -332,6 +335,7 @@ export default function NutritionForm({ restaurantId, itemId, data, startWithLoo
             ))}
           </div>
         </fieldset>
+        {restaurantId !== null ? <SavePreview restaurantId={restaurantId} itemId={itemId} saved={data.allergens} allergens={allergens} /> : null}
         {blocked && restaurantId !== null ? <p className="iv-note">{blocked}</p> : null}
         {warning ? (
           <p role="status" className="iv-said" data-testid="ivn-kcal-warning">
