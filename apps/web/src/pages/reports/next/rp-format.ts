@@ -43,20 +43,23 @@ function isoCode(c: unknown): string | null {
  * rule as `fmtMoney`, `lib/mudavym/format.ts`). The page says once, under its
  * date line, why the figures are plain numbers.
  */
-export function money(
-  v: unknown,
-  mode: 'compact' | 'full' | 'table' = 'full',
-  currency?: string | null,
-): string {
-  const n = num(v);
-  if (n === null) return EM;
-  const code = isoCode(currency);
-  if (!code)
-    return mode === 'table'
-      ? n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-      : formatNumber(n, mode === 'compact' ? 'compact' : 'full');
-  try {
-    return new Intl.NumberFormat('en-US', {
+/** Built once per currency and mode, never per figure (r111 reports-3: a table formats every day). */
+const MONEY_FORMATS = new Map<string, Intl.NumberFormat>();
+const TABLE_PLAIN = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/** `n.toLocaleString('en-US')`, built once: a figure or an uncurrenced amount, written in full. */
+const PLAIN = new Intl.NumberFormat('en-US');
+
+/** `formatNumber`, with its full form from the formatter built once. */
+function plain(n: number, mode: 'compact' | 'full'): string {
+  return mode === 'full' ? PLAIN.format(n) : formatNumber(n, 'compact');
+}
+
+function moneyFormat(code: string, mode: 'compact' | 'full' | 'table'): Intl.NumberFormat {
+  const key = `${code}|${mode}`;
+  let f = MONEY_FORMATS.get(key);
+  if (!f) {
+    // Throws for a code this runtime does not know; nothing is kept then, and `money` says the number.
+    f = new Intl.NumberFormat('en-US', {
       style: 'currency',
       currency: code,
       currencyDisplay: 'narrowSymbol',
@@ -65,7 +68,23 @@ export function money(
         : mode === 'table'
           ? { minimumFractionDigits: 2, maximumFractionDigits: 2 }
           : { minimumFractionDigits: 0, maximumFractionDigits: 2 }),
-    }).format(n);
+    });
+    MONEY_FORMATS.set(key, f);
+  }
+  return f;
+}
+
+export function money(
+  v: unknown,
+  mode: 'compact' | 'full' | 'table' = 'full',
+  currency?: string | null,
+): string {
+  const n = num(v);
+  if (n === null) return EM;
+  const code = isoCode(currency);
+  if (!code) return mode === 'table' ? TABLE_PLAIN.format(n) : plain(n, mode);
+  try {
+    return moneyFormat(code, mode).format(n);
   } catch {
     // A well-formed code this runtime does not know: the number is still true.
     return `${formatNumber(n, mode === 'compact' ? 'compact' : 'full')} ${code}`;
@@ -80,7 +99,7 @@ export function moneyIn(currency: string | null | undefined) {
 /** Plain figure, or the dash. */
 export function figure(v: unknown, mode: 'compact' | 'full' = 'full'): string {
   const n = num(v);
-  return n === null ? EM : formatNumber(n, mode);
+  return n === null ? EM : plain(n, mode);
 }
 
 /** A ratio the engine returns as 0–1, rendered as a percentage of record. */
@@ -154,10 +173,20 @@ export function parseDateStr(s: string): Date {
   return new Date(y, (m ?? 1) - 1, d ?? 1);
 }
 
+/**
+ * One formatter, built once. `toLocaleDateString` with options builds a new
+ * Intl.DateTimeFormat on every call, and a 365-day till formats each day at
+ * least twice per drawing: that was most of a 365 window click's view build
+ * (r111 reports-3). The date is read as a calendar date in UTC, so the label
+ * never depends on the zone the page runs in.
+ */
+const SHORT_DAY = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+
 /** "Aug 28" from a YYYY-MM-DD string, for a chart axis. */
 export function shortDay(dateStr: string): string {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return dateStr;
-  return parseDateStr(dateStr).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  const [y, m, d] = dateStr.split('-').map(Number);
+  return SHORT_DAY.format(new Date(Date.UTC(y, m - 1, d)));
 }
 
 /* ───────────────────────────────── the engine's categories, in words ───── */
