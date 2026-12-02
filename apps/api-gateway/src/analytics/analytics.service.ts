@@ -619,8 +619,8 @@ export class AnalyticsService {
             : `orders the suppliers delivered in the last 365 days — ${orders.length} order${orders.length === 1 ? "" : "s"} summed`,
         revenue:
           inventory.length === 0
-            ? "selling price × bottles on hand (a stand-in for till revenue) — left blank: no cellar row was returned, which is either an empty cellar or a read that failed, and $0 would claim the first"
-            : `selling price × bottles on hand (a stand-in for till revenue) — ${inventory.length} cellar row${inventory.length === 1 ? "" : "s"} valued`,
+            ? "selling price × bottles on hand (a stand-in for till revenue) — left blank: no inventory row was returned, which is either an empty cellar or a read that failed, and $0 would claim the first"
+            : `selling price × bottles on hand (a stand-in for till revenue) — ${inventory.length} inventory row${inventory.length === 1 ? "" : "s"} valued`,
         // This string used to read "on-hand qty × WAC (lot rollup)"
         // unconditionally while ~70 of 72 rows were valued off a fabricated
         // 0.6 × menu price. A basis now describes the rows it covered.

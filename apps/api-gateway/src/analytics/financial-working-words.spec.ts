@@ -52,7 +52,7 @@ describe("Figures of record says its working in the house's words (r111-7)", () 
     expect(out.basis.cogs).not.toMatch(SNAKE);
     expect(out.basis.cogs).toContain("$0 would claim the first");
     expect(out.basis.revenue).not.toMatch(SNAKE);
-    expect(out.basis.revenue).toContain("no cellar row was returned");
+    expect(out.basis.revenue).toContain("no inventory row was returned");
   });
 
   it("[REVERT-FAILS] no sentence the analytics services write names a table or column", () => {
