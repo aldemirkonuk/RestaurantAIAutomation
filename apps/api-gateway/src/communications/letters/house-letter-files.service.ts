@@ -30,9 +30,11 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  Logger,
   ServiceUnavailableException,
   UnprocessableEntityException,
 } from "@nestjs/common";
+import { Cron } from "@nestjs/schedule";
 import { createHash, randomUUID } from "crypto";
 import { DatabaseService } from "../../database/database.service";
 import {
@@ -46,6 +48,39 @@ import {
 } from "../mime-attachments";
 
 export const LETTER_FILES_BUCKET = "letter-files";
+
+/**
+ * UNSENT FILES ARE CLEARED (r111 mail-fix, mail-r111-7). A file the house
+ * uploaded and no letter took within a day is Mudavym's copy of nothing that
+ * was sent, so it goes. The seal refuses a file older than
+ * UNSENT_FILE_KEPT_HOURS; the sweep takes only files older than
+ * UNSENT_FILE_SWEEP_AFTER_HOURS, one hour later. A seal lives two minutes
+ * (SEAL_TTL_MS), so a file the seal accepted is tied to its letter long before
+ * the sweep may see it: the sweep never races a letter being queued, and a
+ * file on a letter (letter_id set) is never read by it at all.
+ *
+ * Session's call: a day. Rejected: the raw-mail retention window (90+ days),
+ * which keeps bytes nobody sent for a quarter; and an hour, which would clear
+ * a letter someone is still writing after lunch.
+ */
+export const UNSENT_FILE_KEPT_HOURS = 24;
+export const UNSENT_FILE_SWEEP_AFTER_HOURS = UNSENT_FILE_KEPT_HOURS + 1;
+/** Daily at 03:40, after the raw-mail retention sweep (03:30) removes rows. */
+export const UNSENT_FILE_SWEEP_CRON = "40 3 * * *";
+const HOUR_MS = 3_600_000;
+const SWEEP_PAGE = 500;
+const SWEEP_MAX_PAGES = 20;
+const LIST_PAGE = 1000;
+const PATH_BATCH = 100;
+
+export interface UnsentFileSweep {
+  /** Rows no letter took, with their objects. */
+  rowsCleared: number;
+  /** Objects no row names (a failed upload, or a row the retention sweep removed with its letter). */
+  objectsCleared: number;
+  /** What could not be done, in words. Nothing named here was deleted. */
+  failed: string[];
+}
 
 /** What the seal holds of each file, and what release compares the bytes to. */
 export interface SealedFile {
@@ -82,6 +117,8 @@ function refusal(err: unknown): never {
 
 @Injectable()
 export class HouseLetterFilesService {
+  private readonly logger = new Logger(HouseLetterFilesService.name);
+
   constructor(private readonly db: DatabaseService) {}
 
   /**
@@ -163,7 +200,7 @@ export class HouseLetterFilesService {
     }
     const { data, error } = await this.db.supabase
       .from("house_letter_files")
-      .select("id, restaurant_id, path, size, sha256, letter_id")
+      .select("id, restaurant_id, path, size, sha256, letter_id, created_at")
       .eq("restaurant_id", restaurantId)
       .in("id", ids);
     if (error) {
@@ -172,6 +209,7 @@ export class HouseLetterFilesService {
       );
     }
     const byId = new Map((data ?? []).map((r: any) => [String(r.id), r]));
+    const keptFrom = Date.now() - UNSENT_FILE_KEPT_HOURS * HOUR_MS;
     const files = ids.map((id) => {
       const r = byId.get(id);
       if (!r || r.restaurant_id !== restaurantId || !String(r.path ?? "").startsWith(`${restaurantId}/`)) {
@@ -182,6 +220,11 @@ export class HouseLetterFilesService {
       if (r.letter_id) {
         throw new ConflictException(
           "A file this letter names is already on another letter. Attach it again. Nothing was queued and nothing was sent.",
+        );
+      }
+      if (Date.parse(String(r.created_at)) < keptFrom) {
+        throw new UnprocessableEntityException(
+          "A file this letter names was uploaded more than a day ago and has been cleared. Attach it again. Nothing was queued and nothing was sent.",
         );
       }
       return { id, sha256: String(r.sha256), size: Number(r.size) };
@@ -259,6 +302,132 @@ export class HouseLetterFilesService {
       refuse(err instanceof Error ? err.message : String(err));
     }
     return out;
+  }
+
+  @Cron(UNSENT_FILE_SWEEP_CRON, { name: "letter-files-unsent-sweep" })
+  async sweepNightly(): Promise<void> {
+    try {
+      const run = await this.sweepUnsentFiles();
+      const said = `Unsent letter files: ${run.rowsCleared} cleared, ${run.objectsCleared} stray objects cleared.`;
+      if (run.failed.length) this.logger.warn(`${said} Not done: ${run.failed.join(" ")}`);
+      else this.logger.log(said);
+    } catch (err) {
+      this.logger.error(`Unsent letter files were not swept: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
+  /**
+   * Clear Mudavym's copy of files no letter took. Two passes, each keyed by
+   * house (restaurant_id and the `<house>/` path prefix):
+   *  1. rows with no letter, older than the sweep window: the object first,
+   *     then the row (conditional on still no letter), so a failure on either
+   *     leaves the row for the next night;
+   *  2. objects in a house's folder that no row of that house names, older
+   *     than the window: a failed upload's leftover, or the bytes of a letter
+   *     the retention sweep deleted whole (its rows go by ON DELETE CASCADE).
+   * A row with a letter, and the object it names, is never touched.
+   */
+  async sweepUnsentFiles(now: Date = new Date()): Promise<UnsentFileSweep> {
+    const cutoff = new Date(now.getTime() - UNSENT_FILE_SWEEP_AFTER_HOURS * HOUR_MS).toISOString();
+    const bucket = this.db.supabase.storage.from(LETTER_FILES_BUCKET);
+    const run: UnsentFileSweep = { rowsCleared: 0, objectsCleared: 0, failed: [] };
+
+    for (let page = 0; page < SWEEP_MAX_PAGES; page++) {
+      const { data, error } = await this.db.supabase
+        .from("house_letter_files")
+        .select("id, restaurant_id, path")
+        .is("letter_id", null)
+        .lt("created_at", cutoff)
+        .order("created_at", { ascending: true })
+        .limit(SWEEP_PAGE);
+      if (error) {
+        run.failed.push(`The unsent files could not be read (${error.message}).`);
+        break;
+      }
+      const rows = (data ?? []) as Array<{ id: string; restaurant_id: string; path: string }>;
+      const byHouse = new Map<string, Array<{ id: string; path: string }>>();
+      for (const r of rows) {
+        const house = String(r.restaurant_id);
+        if (!String(r.path ?? "").startsWith(`${house}/`)) {
+          run.failed.push(`File ${r.id} names a path outside its house, so it was left alone.`);
+          continue;
+        }
+        byHouse.set(house, [...(byHouse.get(house) ?? []), { id: String(r.id), path: String(r.path) }]);
+      }
+      let cleared = 0;
+      for (const [house, list] of byHouse) {
+        const { error: removeError } = await bucket.remove(list.map((f) => f.path));
+        if (removeError) {
+          run.failed.push(`House ${house}: ${list.length} unsent files could not be removed (${removeError.message}).`);
+          continue;
+        }
+        const { error: deleteError } = await this.db.supabase
+          .from("house_letter_files")
+          .delete()
+          .eq("restaurant_id", house)
+          .is("letter_id", null)
+          .lt("created_at", cutoff)
+          .in("id", list.map((f) => f.id));
+        if (deleteError) {
+          run.failed.push(`House ${house}: ${list.length} unsent file records could not be deleted (${deleteError.message}).`);
+          continue;
+        }
+        cleared += list.length;
+      }
+      run.rowsCleared += cleared;
+      if (rows.length < SWEEP_PAGE || cleared === 0) break;
+    }
+
+    const { data: folders, error: foldersError } = await bucket.list("", { limit: LIST_PAGE });
+    if (foldersError) {
+      run.failed.push(`The letter files folder could not be listed (${foldersError.message}).`);
+      return run;
+    }
+    for (const folder of (folders ?? []) as Array<{ name: string; id: string | null }>) {
+      if (folder.id !== null && folder.id !== undefined) continue; // an object at the root belongs to no house
+      const house = String(folder.name);
+      const stale: string[] = [];
+      for (let offset = 0; ; offset += LIST_PAGE) {
+        const { data: objects, error: listError } = await bucket.list(house, {
+          limit: LIST_PAGE,
+          offset,
+          sortBy: { column: "name", order: "asc" },
+        });
+        if (listError) {
+          run.failed.push(`House ${house}: its files could not be listed (${listError.message}).`);
+          stale.length = 0;
+          break;
+        }
+        for (const o of (objects ?? []) as Array<{ name: string; id: string | null; created_at?: string | null }>) {
+          if (o.id && o.created_at && o.created_at < cutoff) stale.push(`${house}/${o.name}`);
+        }
+        if ((objects ?? []).length < LIST_PAGE) break;
+      }
+      const orphans: string[] = [];
+      for (let i = 0; i < stale.length; i += PATH_BATCH) {
+        const batch = stale.slice(i, i + PATH_BATCH);
+        const { data: named, error: namedError } = await this.db.supabase
+          .from("house_letter_files")
+          .select("path")
+          .eq("restaurant_id", house)
+          .in("path", batch);
+        if (namedError) {
+          run.failed.push(`House ${house}: which files are still recorded could not be read (${namedError.message}).`);
+          orphans.length = 0;
+          break;
+        }
+        const kept = new Set((named ?? []).map((n: any) => String(n.path)));
+        orphans.push(...batch.filter((p) => !kept.has(p)));
+      }
+      if (!orphans.length) continue;
+      const { error: removeError } = await bucket.remove(orphans);
+      if (removeError) {
+        run.failed.push(`House ${house}: ${orphans.length} stray files could not be removed (${removeError.message}).`);
+        continue;
+      }
+      run.objectsCleared += orphans.length;
+    }
+    return run;
   }
 
   private async forget(paths: string[]): Promise<void> {
