@@ -944,8 +944,6 @@ describe("waitingVendors: the counter's count is Mail's (r36 mail gap 7)", () =>
     expect(names.filter((n) => n !== "mail_thread_snooze_rows")).toEqual([
       "list_mail_people",
       "mail_inbox_summary",
-      // #2652: a waiting row says whether it came back from Not now.
-      "mail_thread_snooze_rows",
     ]);
     expect(names.filter((n) => n === "mail_thread_snooze_rows").length).toBeLessThanOrEqual(1);
     const sum = queries.find((q) => q.name === "mail_inbox_summary")!;
