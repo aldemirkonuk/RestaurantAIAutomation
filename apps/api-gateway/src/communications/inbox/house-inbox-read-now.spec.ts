@@ -366,7 +366,7 @@ describe("Check now says what it did not read", () => {
   const press = async (outcomes: unknown[]) => {
     const { db } = house();
     const { service } = serviceOver(db);
-    jest.spyOn(service as unknown as { readGrants: () => unknown }, "readGrants").mockResolvedValue(outcomes);
+    jest.spyOn(service as unknown as { readGrants: () => Promise<unknown[]> }, "readGrants").mockResolvedValue(outcomes);
     return service.readNow(HOUSE, T0);
   };
 
