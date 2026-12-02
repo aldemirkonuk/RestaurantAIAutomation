@@ -164,11 +164,11 @@ export default function LearnSpecs() {
                 <div className="cl-learn-actions">
                   {shown ? (
                     <>
-                      <button type="button" className="cl-btn cl-focus" onClick={() => answer(true)}>Knew it <kbd>1</kbd></button>
-                      <button type="button" className="cl-btn cl-focus" onClick={() => answer(false)}>Not yet <kbd>2</kbd></button>
+                      <button type="button" className="cl-btn cl-focus" onClick={() => answer(true)} aria-keyshortcuts="1">Knew it <kbd aria-hidden="true">1</kbd></button>
+                      <button type="button" className="cl-btn cl-focus" onClick={() => answer(false)} aria-keyshortcuts="2">Not yet <kbd aria-hidden="true">2</kbd></button>
                     </>
                   ) : (
-                    <button type="button" className="cl-btn cl-focus" onClick={() => setShown(true)} data-testid="learn-show">Show the spec <kbd>Space</kbd></button>
+                    <button type="button" className="cl-btn cl-focus" onClick={() => setShown(true)} data-testid="learn-show" aria-keyshortcuts="Space">Show the spec <kbd aria-hidden="true">Space</kbd></button>
                   )}
                 </div>
               </>

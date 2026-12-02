@@ -202,4 +202,15 @@ describe('Learn the specs', () => {
   it('the keycaps on the drill buttons are hidden under (pointer: coarse)', () => {
     expect(learnCss()).toContain('@media (pointer: coarse) { .cl-learn-actions kbd { display: none; } }');
   });
+
+  // r111 drinks-r111-g7 item 3: a screen reader says "Knew it", not "Knew it 1"; the key is announced as a shortcut.
+  it('the buttons are named without their keycap and carry aria-keyshortcuts', async () => {
+    await open();
+    const show = screen.getByRole('button', { name: 'Show the spec' });
+    expect(show).toHaveAttribute('aria-keyshortcuts', 'Space');
+    key(' ');
+    expect(screen.getByRole('button', { name: 'Knew it' })).toHaveAttribute('aria-keyshortcuts', '1');
+    expect(screen.getByRole('button', { name: 'Not yet' })).toHaveAttribute('aria-keyshortcuts', '2');
+    for (const k of document.querySelectorAll('.cl-learn-actions kbd')) expect(k).toHaveAttribute('aria-hidden', 'true');
+  });
 });
