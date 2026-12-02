@@ -53,7 +53,6 @@ import { MenuSourcePane } from './MenuSourcePane';
 import { LockedPrices } from './LockedPrices';
 import { MenuReprice } from './MenuReprice';
 import { MenuEditDraft } from './MenuEditDraft';
-import { settingsApi } from '../../../services/api/settings';
 import { useHouseCurrency } from './house-currency';
 import { formatMoney } from '@/lib/currency';
 import { PrintedSizes } from './PrintedSizes';
@@ -657,18 +656,6 @@ export default function MenuNext() {
   const role = (activeRole ?? user?.role ?? null) as string | null;
   const canManage = role === 'owner' || role === 'manager';
   const { q, discard, add, pendingIds, failedDiscards } = useActiveMenu(activeRestaurantId);
-  // Read once for the house: the count this page stores below must not take the room away at the next render.
-  const lastCount = useMemo(() => lastLineCount(activeRestaurantId), [activeRestaurantId]);
-  // Remember how many lines the current menu had, to hold their room next time.
-  const shown = q.data ? (q.data.menuId ? q.data.items.length : 0) : null;
-  useEffect(() => {
-    if (shown === null) return;
-    try {
-      window.localStorage.setItem(countKey(activeRestaurantId), String(shown));
-    } catch {
-      /* a device that keeps nothing keeps nothing */
-    }
-  }, [shown, activeRestaurantId]);
   const queryClient = useQueryClient();
   // Lines already shown. A line that turns up later is new: it enters and
   // inks in, and stays marked so a later render does not cancel the animation.
