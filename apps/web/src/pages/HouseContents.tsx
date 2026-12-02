@@ -18,6 +18,7 @@ import { skipFolio } from '../services/api/arrival'
 import { useAuth } from '../contexts/AuthContext'
 import { InvoiceProposal } from '../components/onboarding/InvoiceProposal'
 import { readLastInvoice, writeLastInvoice } from '../lib/houseLastInvoice'
+import { countryByName } from '../lib/countries'
 
 /** The web's per-file limit for a paper (main.ts body limit carries 10 MB). */
 const PAPER_MAX_BYTES = 10 * 1024 * 1024
@@ -106,7 +107,8 @@ export default function HouseContents() {
     countryRead.current ??= (async () => {
       try {
         const money = await settingsApi.houseCurrency()
-        return money?.country ?? undefined
+        // The house stores its country as written ("Turkey"); the catalogue keys on the ISO code ("TR").
+        return countryByName(money?.country)?.code ?? undefined
       } catch {
         return undefined
       }
