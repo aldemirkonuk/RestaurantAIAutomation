@@ -307,13 +307,13 @@ describe("the phone's cards draw only the cards near the screen", () => {
     const calls: Array<{ row: string | null; opts: ScrollIntoViewOptions | undefined }> = [];
     const was = Element.prototype.scrollIntoView;
     Element.prototype.scrollIntoView = function (this: Element, o?: boolean | ScrollIntoViewOptions) {
-      calls.push({ row: this.getAttribute('data-row-id'), opts: o as ScrollIntoViewOptions });
+      calls.push({ row: this.getAttribute('data-testid'), opts: o as ScrollIntoViewOptions });
     };
     // No animation frame ever runs: only the paint's own layout work can have scrolled.
     const raf = vi.spyOn(window, 'requestAnimationFrame').mockReturnValue(0);
     try {
       draw(many(), { openId: 'i1150' });
-      expect(calls).toEqual([{ row: 'i1150', opts: { block: 'center', behavior: 'instant' } }]);
+      expect(calls).toEqual([{ row: 'inv-row-i1150', opts: { block: 'center', behavior: 'instant' } }]);
     } finally {
       Element.prototype.scrollIntoView = was;
       raf.mockRestore();
