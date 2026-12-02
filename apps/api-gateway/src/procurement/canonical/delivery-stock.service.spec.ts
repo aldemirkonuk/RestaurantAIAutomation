@@ -293,7 +293,7 @@ describe("DeliveryStockService — VERIFIED settles the cost (A1)", () => {
   describe("a checked paper costs the sales that sold with no cost (r110 g3, on the receipts page's path)", () => {
     const invoiceLine = () => ({
       data: [
-        { document_id: "inv-1", line_no: 1, inventory_id: ITEM, qty_bottles: 10, unit_price: 7.77, description: "Öküzgözü", vendor_sku: null },
+        { document_id: "inv-1", line_no: 1, inventory_id: ITEM, qty_bottles: 10, unit_price: 7.77, uom: "bottle", pack_size: 1, description: "Öküzgözü", vendor_sku: null },
       ],
       error: null,
     });
