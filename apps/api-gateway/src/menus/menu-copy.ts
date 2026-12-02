@@ -34,6 +34,16 @@ export interface CopyInput {
   name: (currentName: string | null) => string;
   /** Said when the menu is kept but not current (409). */
   notCurrent: string;
+  /**
+   * r111 menu-g4: which of the current menu's lines the draft keeps (default:
+   * every one). A line left out is simply not copied; nothing is written to it.
+   */
+  keep?: (line: Record<string, unknown>) => boolean;
+  /**
+   * r111 menu-g4: lines from another kept menu of the same house (already read,
+   * house-scoped) added after the kept ones, stripped and transformed alike.
+   */
+  extraLines?: Array<Record<string, unknown>>;
 }
 
 export async function copyIntoDraft(
@@ -76,7 +86,8 @@ export async function copyIntoDraft(
   }
 
   const name = input.name((menu.name as string | null) ?? null);
-  const rows = lines.map((line) => {
+  const keep = input.keep ?? (() => true);
+  const rows = [...lines.filter((line) => keep(line)), ...(input.extraLines ?? [])].map((line) => {
     // The transform's fields first, then the strip: an identity transform
     // hands the line back whole, and its id, menu and birth must still go.
     const copy: Record<string, unknown> = {};
