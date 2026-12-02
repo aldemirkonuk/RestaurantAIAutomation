@@ -615,19 +615,19 @@ export class AnalyticsService {
       basis: {
         cogs:
           orders.length === 0
-            ? "delivered procurement_orders (trailing 365d) — null: no delivered order was returned for this window, which is either no purchasing or a read that failed, and $0 would claim the first"
-            : `delivered procurement_orders (trailing 365d) — ${orders.length} order${orders.length === 1 ? "" : "s"} summed`,
+            ? "orders the suppliers delivered in the last 365 days — left blank: no delivered order was returned for this window, which is either no purchasing or a read that failed, and $0 would claim the first"
+            : `orders the suppliers delivered in the last 365 days — ${orders.length} order${orders.length === 1 ? "" : "s"} summed`,
         revenue:
           inventory.length === 0
-            ? "unit_price × on-hand qty (POS-revenue proxy) — null: no inventory row was returned, which is either an empty cellar or a read that failed, and $0 would claim the first"
-            : `unit_price × on-hand qty (POS-revenue proxy) — ${inventory.length} inventory row${inventory.length === 1 ? "" : "s"} valued`,
+            ? "selling price × bottles on hand (a stand-in for till revenue) — left blank: no inventory row was returned, which is either an empty cellar or a read that failed, and $0 would claim the first"
+            : `selling price × bottles on hand (a stand-in for till revenue) — ${inventory.length} inventory row${inventory.length === 1 ? "" : "s"} valued`,
         // This string used to read "on-hand qty × WAC (lot rollup)"
         // unconditionally while ~70 of 72 rows were valued off a fabricated
         // 0.6 × menu price. A basis now describes the rows it covered.
         inventoryValue: `on-hand qty × unit cost — ${costBasisSentence(costCoverage)}`,
-        deadStock: `on-hand qty > 0 with zero wine_consumption_log movement in ${DEAD_STOCK_WINDOW_DAYS}d; null when the restaurant records no movement at all, or when any idle row has no recorded cost`,
+        deadStock: `bottles on hand with no pour or sale recorded in the last ${DEAD_STOCK_WINDOW_DAYS} days; left blank when the house records no movement at all, or when any idle row has no recorded cost`,
         costDerived:
-          "inventoryValue, grossMarginDollars, grossMargin, cogsRatio, primeCostRatio, inventoryTurnover, daysInventoryOutstanding, gmroi and deadStockCapital are null unless every on-hand row carries a recorded cost (ADR 0051); inventoryTurnover and daysInventoryOutstanding are null again when cogs is null, and the three ratios again when revenue is null, because a ratio over an absent denominator is not a ratio",
+          "Inventory value, gross margin in dollars and per cent, the cost and prime-cost ratios, turnover, days of stock, return on inventory and dead-stock capital are left blank unless every bottle on hand carries a recorded cost (ADR 0051); turnover and days of stock are blank again when the year's purchases are blank, and the three ratios again when revenue is blank, because a ratio over an absent denominator is not a ratio",
       },
       costCoverage,
       inventoryValue,
