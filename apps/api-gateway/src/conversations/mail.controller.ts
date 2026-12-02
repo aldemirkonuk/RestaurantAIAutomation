@@ -224,6 +224,23 @@ export class MailController {
     return this.mail.attachmentLink(houseOf(user), role, id);
   }
 
+  @Post("thread/unseen")
+  @HttpCode(200)
+  @ApiOperation({
+    summary:
+      "Mark this thread as new again for the caller only: their mark goes to just before the thread's newest inbound letter (r111 mail-gap g5)",
+  })
+  @ApiQuery({ name: "key", required: true })
+  @ApiQuery({ name: "with", required: true, description: "vendor:<provider uuid>, team:<address> or guest:<address>" })
+  markUnseen(
+    @CurrentUser() user: AuthUser,
+    @CurrentUser("role") role: string | null,
+    @Query("key") key?: string,
+    @Query("with") withKey?: string,
+  ): Promise<MailSeenAnswer> {
+    return this.mail.markUnseen(houseOf(user), user?.userId, { key, with: withKey }, role);
+  }
+
   @Post("letters/:id/no-reply-needed")
   @HttpCode(200)
   @ApiOperation({

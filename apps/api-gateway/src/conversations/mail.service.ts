@@ -109,6 +109,10 @@ export const SEEN_NOT_FOUND = "That thread is not in this house's mail.";
 export const SEEN_NO_PERSON = "This session names no person, so nothing can be kept as seen.";
 export const SEEN_FAILED =
   "What you have read could not be kept just now. The letters are unchanged.";
+export const UNSEEN_NOT_FOUND =
+  "That thread has no letter from them in this house's mail to mark as new.";
+export const UNSEEN_FAILED =
+  "That thread could not be marked as new just now. Nothing was changed.";
 
 const CONNECTED_MAILBOX = "a connected mailbox";
 
@@ -1204,6 +1208,51 @@ export class MailService {
     const kept = Array.isArray(data) ? data[0] : data;
     if (typeof kept !== "string") {
       throw new NotFoundException(SEEN_NOT_FOUND);
+    }
+    return { key, with: personKey, seenThrough: kept };
+  }
+
+  /**
+   * POST /mail/thread/unseen (r111 mail-gap g5): this reader keeps this thread
+   * as new again, "Mark as unread". The mark is personal, so every reader may
+   * make it for the people they may read (staff, vendors only); it writes the
+   * token's own row and no one else's. The SQL puts the mark just before the
+   * thread's newest inbound letter; a thread with none, or not this house's,
+   * is a 404 and nothing is written. The house and the reader are the token's.
+   */
+  async markUnseen(
+    houseId: string,
+    userId: string | null | undefined,
+    opts: { key?: unknown; with?: unknown },
+    callerRole?: string | null,
+  ): Promise<MailSeenAnswer> {
+    const key = typeof opts.key === "string" ? opts.key.trim() : "";
+    if (!key || key.length > 500) {
+      throw new BadRequestException("Name the thread to open.");
+    }
+    const personKey = seenKeyOf(opts.with);
+    if (!personKey) {
+      throw new BadRequestException("Name the thread's person.");
+    }
+    if (typeof userId !== "string" || !UUID_RE.test(userId)) {
+      throw new ForbiddenException(SEEN_NO_PERSON);
+    }
+    if (!personKey.startsWith("vendor:") && withholdsHouseLetters(callerRole)) {
+      throw new NotFoundException(SEEN_NOT_FOUND);
+    }
+    const { data, error } = await this.db.rpc("mail_thread_mark_unseen", {
+      p_restaurant_id: houseId,
+      p_user_id: userId,
+      p_person_key: personKey,
+      p_thread_key: key,
+    });
+    if (error) {
+      this.logger.error(`mail unseen mark failed: ${error.message}`);
+      throw new ServiceUnavailableException(UNSEEN_FAILED);
+    }
+    const kept = Array.isArray(data) ? data[0] : data;
+    if (typeof kept !== "string") {
+      throw new NotFoundException(UNSEEN_NOT_FOUND);
     }
     return { key, with: personKey, seenThrough: kept };
   }
