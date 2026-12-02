@@ -116,15 +116,15 @@ begin
     raise exception 'CP2: another house never gets a correction from this close';
   end if;
   select delta, reason into c, code from public.cost_adjustments where source_row_id = sd;
-  if c <> 4 or code <> 'costed after close' then
+  if c is distinct from 4 or code is distinct from 'costed after close' then
     raise exception 'I3: a sale costed after close posts its full cost, got % %', c, code;
   end if;
   select delta, reason into c, code from public.cost_adjustments where source_row_id = se;
-  if c <> -8 or code <> 'voided after close' then
+  if c is distinct from -8 or code is distinct from 'voided after close' then
     raise exception 'CP3: a void after close posts minus its cost, got % %', c, code;
   end if;
   select sum(delta) into c from public.cost_adjustments where source_row_id = sb;
-  if c <> 1 then raise exception 'CP3: 23:59 Istanbul is October, closed: +1, got %', c; end if;
+  if c is distinct from 1 then raise exception 'CP3: 23:59 Istanbul is October, closed: +1, got %', c; end if;
   if exists (select 1 from public.cost_adjustments where restaurant_id = h
               and (posted_period_start <> date '2026-11-01' or source_period_start <> date '2026-10-01')) then
     raise exception 'CP3: every correction is from October, posted into November';
