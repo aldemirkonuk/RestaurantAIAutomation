@@ -441,8 +441,9 @@ describe('RowDropdown says an open bottle or zones it could not read (G15)', () 
   it('a failed rollup read says the cost and the margin could not be read, not "no cost yet" (r103)', () => {
     renderDrop({ row: row({ rollupReadable: false, openMl: null, wac: null, value: null, costProvenance: null, bottle: 92 }) });
     expect(fact('Weighted average cost')).toBe('could not be read');
+    // The margin cell itself says so (the dash-and-why form is for a read house with no cost).
+    expect(fact('Margin on your bottle price')).toBe('could not be read');
     const text = screen.getByTestId('row-dropdown').textContent ?? '';
-    expect(text).toContain('the lot costs could not be read');
     expect(text).not.toContain('no cost yet');
   });
 
