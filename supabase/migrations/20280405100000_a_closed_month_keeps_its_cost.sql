@@ -1,43 +1,11 @@
--- r111 invoices-r111-g1: the owner closes a month, and a closed month's cost of
--- goods never moves again.
---
--- What a close keeps:
---   cost_periods.sales_cost_at_close is the month's sales cost at the moment
---   of the close. Readers take a closed month's figure from there, never from
---   the rows (cost_of_goods_by_month below).
---   period_stock_snapshots is the stock at cost from live lots, taken in the
---   same transaction. value sums priced lots only; unpriced bottles are
---   counted apart in unpriced_qty, and a good with no priced lot has a null
---   value, never 0.
---
--- What a later correction does:
---   Any change to the cost of a sale dated inside a closed month posts its
---   difference (new - old) to cost_adjustments, dated into the first open
---   month. A null old cost posts the full new cost ('costed after close').
---   The row itself still takes the new cost, so the restate maths that read
---   cost_at_sale / cost_unit_at_sale stay right on a second restatement.
---
--- Why a trigger and not three edited functions (the session's call):
---   The writer sweep found four writers of cost_at_sale, not three:
---   restate_sale_cost, cost_unpriced_sales, and the POS void
---   (pos-hub.service.ts voidConsumption sets cost_at_sale = 0); the credit
---   re-cost (#2601) writes through restate_sale_cost. A late POS import can
---   also INSERT a sale dated into a closed month. A row trigger sees every
---   one of them, including writers added later.
---
--- Concurrency: a close takes an exclusive transaction advisory lock per
--- house; every write to a sale's cost takes the shared one. A restate either
--- commits before the close reads the month (and is in sales_cost_at_close)
--- or waits and posts an adjustment. A row lock on cost_periods cannot do
--- this: before a house's first close there is no row to lock.
---
--- Month edges are fixed at close as instants (starts_at, ends_at) in the
--- house's time zone, so a later time-zone change cannot re-date a closed
--- month. A house with no time zone cannot close.
---
--- Supersedes #2714's restaurants.costs_locked_through: that lock leaves a
--- locked sale uncosted for good, so the sum over months never equals the
--- recompute. #2714 and this migration should not both merge.
+-- r111 invoices-r111-g1: a closed month's cost of goods never moves again.
+-- The close keeps the month's sales cost (cost_periods.sales_cost_at_close)
+-- and a stock-at-cost snapshot (priced lots only; unknown value is null).
+-- A later change to a closed-month sale's cost posts new - old (null old =
+-- full new) into the first open month; the row keeps its true cost so a
+-- second restate stays right. A trigger, because the sweep found four
+-- writers (the POS void sets cost 0) plus late inserts. An advisory lock
+-- orders a close against a restate. Supersedes #2714's lock date.
 
 CREATE TABLE IF NOT EXISTS public.cost_periods (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -327,8 +295,7 @@ BEGIN
       USING ERRCODE = '22023';
   END IF;
 
-  -- The month's rows are read live again and already carry every correction,
-  -- so the corrections it posted forward would count twice.
+  -- Its rows carry every correction; the forward posts would count twice.
   DELETE FROM public.cost_adjustments
    WHERE restaurant_id = p_restaurant_id AND source_period_start = v_start;
   GET DIAGNOSTICS v_dropped = ROW_COUNT;
@@ -404,5 +371,3 @@ GRANT EXECUTE ON FUNCTION public.close_cost_period(uuid, date, uuid) TO service_
 GRANT EXECUTE ON FUNCTION public.reopen_cost_period(uuid, date, uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.cost_of_goods_by_month(uuid, date, date) TO service_role;
 
-COMMENT ON TABLE public.cost_adjustments IS
-  'r111 g1: a change to the cost of a sale inside a closed month, posted as new - old into the first open month (Xero lock date + 1 day). A null old posts the full new cost (costed after close). Written only by the wine_consumption_cost_after_close trigger; reopen_cost_period folds a month''s own corrections back.';

@@ -1,11 +1,7 @@
--- r111 invoices-r111-g1: a closed month's cost of goods never moves again.
--- I1 a closed month reads what it was at close after any corrections;
--- I2 the months' sums equal the rows' costs (before and after a reopen);
--- I3 a sale costed after close posts its full cost. Also: the 23:59 house-time
--- edge, a void after close, a sale recorded late, a chained restate through
--- the real restate_sale_cost, the stock snapshot (unknown is null, never 0),
--- owner only, other house 42501, reopen order. Self-asserting; synthetic;
--- rolled back. The restate/close race is a two-session probe outside this file.
+-- r111 invoices-r111-g1: I1 a closed month keeps its cost; I2 months sum to
+-- the rows (also after reopen); I3 costed-after-close posts the full cost;
+-- 23:59 edge, void, late insert, chained restate, snapshot, owner only, 42501.
+-- The race is a two-session probe outside this file. Rolled back.
 
 begin;
 
