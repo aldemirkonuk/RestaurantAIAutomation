@@ -1069,6 +1069,10 @@ export function MailTab({
   }, [headerSettled, headerHouse, status.words, status.state]);
   const withKey = params.get('with');
   const threadKey = params.get('thread');
+  // r111 mail-gap g6: an order's answers lead here with `order=<id>`. Once the person's threads are
+  // read, the thread that names that order opens; with none (or a stale address) the person page stays.
+  const orderParam = params.get('order');
+  const orderQ = useMailThreads(orderParam && withKey && !threadKey ? withKey : null);
   const setup = params.get('setup') === '1';
 
   const addressWith = (set: Record<string, string | null>) => {
@@ -1086,6 +1090,19 @@ export function MailTab({
     const next = addressWith(set);
     setParams(next, how === 'push' ? { state: { mailFrom: sameAddress(addressWith({})) } } : { replace: true });
   };
+  useEffect(() => {
+    if (!orderParam) return;
+    // An address with no person to look in, or already on a thread, has nothing to resolve.
+    if (!withKey || threadKey) {
+      go({ order: null }, 'replace');
+      return;
+    }
+    // Wait for a read that is settled: a held list may be older than the order's letters. A failed
+    // read keeps the address, so "Try again" on the person page can still lead to the thread.
+    if (!orderQ.data || orderQ.isFetching || orderQ.isError) return;
+    const hit = orderQ.data.pages.flatMap((p) => p.threads).find((t) => t.orderId === orderParam);
+    go(hit ? { thread: hit.key, order: null } : { order: null }, 'replace');
+  }, [orderParam, withKey, threadKey, orderQ.data, orderQ.isFetching, orderQ.isError]); // eslint-disable-line react-hooks/exhaustive-deps
   // In-app Back names a place ("Everyone", "their threads"), so it goes
   // there. It steps the history only when the entry behind is that very
   // place, so it piles up no entries; otherwise (a link opened cold, or a

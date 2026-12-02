@@ -58,6 +58,7 @@
  */
 
 import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { HoldToApprove, Sheet } from '@/components/mudavym';
 import { ink, settle } from '@/lib/mudavym/motion';
 import { useApproveOrder, useCancelOrder } from '@/hooks/queries/useOrderQueries';
@@ -544,6 +545,21 @@ export function ResponsesSheet({
             <span style={{ fontFamily: MONO, fontSize: 12.5 }}>{fmtMoney(row.total)}</span>
           </Field>
         </div>
+
+        {/* r111 mail-gap g6: the thread these answers came in on, in Mail. Mail finds the
+            thread that names this order and, with none, opens the vendor's page. */}
+        {row.providerId && (
+          <p style={{ margin: 0 }}>
+            <Link
+              to={`/communications?tab=mail&with=${encodeURIComponent(`vendor:${row.providerId}`)}&order=${encodeURIComponent(row.id)}`}
+              data-testid="responses-open-in-mail"
+              className="max-sm:min-h-[44px] max-sm:inline-flex max-sm:items-center"
+              style={{ fontFamily: SANS, fontSize: 12.5, fontWeight: 600, color: 'var(--seal-deep, #14515C)', textDecoration: 'none' }}
+            >
+              Open the thread in Mail ›
+            </Link>
+          </p>
+        )}
 
         {/* The price's unit is the whole point of ADR 0119: the same two
             refusals the ledger row prints, in the same words, because the sheet

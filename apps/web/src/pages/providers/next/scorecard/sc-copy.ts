@@ -156,6 +156,7 @@ export const SC = {
     tryAgain: 'Try again',
     notAssessed: 'not assessed',
     all: (n: number) => `All their mail (${n}) ›`,
+    open: 'Open in Mail ›',
     fewer: 'Show fewer ‹',
     earlier: (n: number) => `${n} earlier in this window`,
     beyond: (n: number) => ` · ${n} more are not listed here`,

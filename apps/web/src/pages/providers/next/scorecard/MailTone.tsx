@@ -14,9 +14,11 @@
  *     the right (warm · plain · terse, or "not assessed" in italic), and the
  *     vendor's own line that word rests on in serif italic — or why there is
  *     none;
- *   - one act, "All their mail", which opens every message of the window here
- *     (`/communications` takes no vendor filter today, so a link there would
- *     only look like it worked);
+ *   - two acts: "All their mail", which opens every message of the window
+ *     here, and "Open in Mail" (r111 mail-gap g6), which leads to the vendor's
+ *     own page in the Mail tab (`/communications?tab=mail&with=vendor:<id>`),
+ *     where every letter, threads and replies live. The role line is
+ *     unchanged: this whole section is the owner's and manager's;
  *   - the note, or C's sentence when both windows hold five readings.
  *
  * The honest states: loading (the rows drawn, no words), could not read (the
@@ -28,6 +30,7 @@
 
 import { useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { ink } from '../../../../lib/mudavym/motion';
 import { MONO, SANS, SERIF } from '../pv-format';
 import { SC } from './sc-copy';
@@ -207,36 +210,46 @@ export function MailTone({ providerId }: { providerId: string }) {
           {(all ? q.data.messages : q.data.messages.slice(0, q.data.shown)).map((m) => (
             <Message key={m.id} m={m} f={f} />
           ))}
-          {q.data.messages.length > q.data.shown && (
-            <div
-              className="flex items-baseline justify-between"
-              style={{ gap: 12, marginTop: 8, paddingTop: 10, borderTop: '1px solid var(--paper-2, #EAE4D8)' }}
-            >
-              <button
-                type="button"
-                aria-expanded={all}
-                onClick={() => setAll((v) => !v)}
-                className="mt-act"
-                style={{
-                  fontSize: 12.5,
-                  fontWeight: 600,
-                  padding: 0,
-                  border: 0,
-                  background: 'transparent',
-                  color: 'var(--seal-deep, #14515C)',
-                  cursor: 'pointer',
-                }}
-              >
-                {all ? SC.mail.fewer : SC.mail.all(q.data.messages.length)}
-              </button>
-              {!all && (
-                <span style={{ fontFamily: MONO, fontSize: 10, color: 'var(--ink-4, #665D50)' }}>
-                  {SC.mail.earlier(q.data.messages.length - q.data.shown)}
-                  {q.data.beyondCap > 0 ? SC.mail.beyond(q.data.beyondCap) : ''}
-                </span>
+          <div
+            className="flex flex-wrap items-baseline justify-between"
+            style={{ gap: 12, marginTop: 8, paddingTop: 10, borderTop: '1px solid var(--paper-2, #EAE4D8)' }}
+          >
+            <span className="flex flex-wrap items-baseline" style={{ gap: 16 }}>
+              {q.data.messages.length > q.data.shown && (
+                <button
+                  type="button"
+                  aria-expanded={all}
+                  onClick={() => setAll((v) => !v)}
+                  className="mt-act"
+                  style={{
+                    fontSize: 12.5,
+                    fontWeight: 600,
+                    padding: 0,
+                    border: 0,
+                    background: 'transparent',
+                    color: 'var(--seal-deep, #14515C)',
+                    cursor: 'pointer',
+                  }}
+                >
+                  {all ? SC.mail.fewer : SC.mail.all(q.data.messages.length)}
+                </button>
               )}
-            </div>
-          )}
+              <Link
+                to={`/communications?tab=mail&with=${encodeURIComponent(`vendor:${providerId}`)}`}
+                data-testid="mail-open-in-mail"
+                className="mt-act"
+                style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--seal-deep, #14515C)', textDecoration: 'none' }}
+              >
+                {SC.mail.open}
+              </Link>
+            </span>
+            {q.data.messages.length > q.data.shown && !all && (
+              <span style={{ fontFamily: MONO, fontSize: 10, color: 'var(--ink-4, #665D50)' }}>
+                {SC.mail.earlier(q.data.messages.length - q.data.shown)}
+                {q.data.beyondCap > 0 ? SC.mail.beyond(q.data.beyondCap) : ''}
+              </span>
+            )}
+          </div>
           <p data-testid="mail-note" style={note}>
             {q.data.comparison ?? q.data.note}
           </p>
