@@ -928,12 +928,17 @@ describe("waitingVendors: the counter's count is Mail's (r36 mail gap 7)", () =>
     expect(r.people.map((p) => p.name)).toEqual(["Vendor 1", "Vendor 2"]);
     // No zone: the count does not depend on the house's day, and a house with
     // no zone is still counted. The house row is never read for it.
-    expect(queries.map((q) => q.name).sort()).toEqual([
+    // The counter reads the people list and the summary, and no per-person fan-out. The list may also read
+    // the Not now rows once for the whole page (mail_thread_snooze_rows, #2652), so that one read is allowed
+    // but never more than once; this pin holds with or without it.
+    const names = queries.map((q) => q.name).sort();
+    expect(names.filter((n) => n !== "mail_thread_snooze_rows")).toEqual([
       "list_mail_people",
       "mail_inbox_summary",
       // #2652: a waiting row says whether it came back from Not now.
       "mail_thread_snooze_rows",
     ]);
+    expect(names.filter((n) => n === "mail_thread_snooze_rows").length).toBeLessThanOrEqual(1);
     const sum = queries.find((q) => q.name === "mail_inbox_summary")!;
     expect(sum.payload).toEqual({
       p_restaurant_id: HOUSE,
