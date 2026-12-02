@@ -1696,6 +1696,15 @@ export default function ReceiptsNext() {
         .rc-skip { display: inline-block; margin-bottom: 8px; font-family: ${SANS}; font-size: 12px; font-weight: 600; color: var(--seal-deep, #14515C); text-decoration: underline }
         .rc-skip:not(:focus) { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap }
         .rc-row:focus-visible { outline: 2px solid var(--seal, #1A5E6B); outline-offset: -2px }
+        /* perf-p13-2 (CLS): the formatted document lands after its chunk and its
+           reads, and it sits ABOVE the review card, so it shoved the card down
+           by its own height (CLS 0.5 to 0.9 measured, a 14-line paper: 566 px at
+           375, 674 px at 1440). The frame holds that room from the first paint
+           and the content is drawn inside it, in place; no motion. The same hold
+           carries the "Opening the linked document" line, so the pane does not
+           grow from one line to a page when the queue answers. */
+        .rc-fmt-hold { min-height: 566px }
+        @media screen and (min-width: 640px) { .rc-fmt-hold { min-height: 674px } }
         @media (prefers-reduced-motion: reduce) { .rc-row, [style*="rc-settle"] { animation: none !important; transition: none !important } }
         /* W35: on a phone each line of THE LINES is a short block: the name, then
            Qty, Unit and Total side by side under their own words, then the order
@@ -2063,8 +2072,14 @@ export default function ReceiptsNext() {
                 >
                   Skip to the review card
                 </a>
-                <div aria-label="Formatted document" className="mb-6">
-                  <Suspense fallback={null}>
+                <div aria-label="Formatted document" className="mb-6 rc-fmt-hold">
+                  <Suspense
+                    fallback={
+                      <p style={{ margin: 0, fontFamily: SANS, fontSize: 12.5, color: 'var(--ink-4, #665D50)' }}>
+                        Opening the formatted document…
+                      </p>
+                    }
+                  >
                     <CanonicalDocumentPage documentId={selected.id} embedded />
                   </Suspense>
                 </div>
@@ -2105,7 +2120,10 @@ export default function ReceiptsNext() {
                 </button>
               </div>
             ) : (
-              <p style={{ fontFamily: SANS, fontSize: 12.5, color: 'var(--ink-4, #665D50)' }}>
+              <p
+                className={selectedId && !data.documentsUnread && !data.noRestaurant ? 'rc-fmt-hold' : undefined}
+                style={{ fontFamily: SANS, fontSize: 12.5, color: 'var(--ink-4, #665D50)' }}
+              >
                 {/* A list it searches never answered, or with no house none was
                     asked: the link can be neither opened nor ruled out, so
                     "Opening…" would never finish (audit of #586, walk-through
