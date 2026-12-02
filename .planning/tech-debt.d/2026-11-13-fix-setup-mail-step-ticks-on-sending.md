@@ -1,4 +1,4 @@
-# fix/setup-mail-step-ticks-on-sending (r36 onboarding gap 2, setup half, 2026-11-13)
+## fix/setup-mail-step-ticks-on-sending (r36 onboarding gap 2, setup half, 2026-11-13) — CLOSED — 2026-11-13
 
 The "Connect the house's Gmail" step says "Orders to vendors leave from the
 house's own address." It ticked on any live Gmail grant for the house,
