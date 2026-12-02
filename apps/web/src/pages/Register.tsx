@@ -884,8 +884,9 @@ export function Register() {
     // The first field of the step the note sat on.
     setTimeout(() => document.getElementById(path === 'join' ? 'join-name' : 'create-name')?.focus(), 0)
   }
-  // Said on the step that holds the restored name: create step 1, join step 2.
-  const noteHere = draftNote && (path === 'join' ? pathAStep === 2 : pathBStep === 1)
+  // Said on the step that holds the restored name: the create step (its only
+  // step since #1930), join step 2.
+  const noteHere = draftNote && (path === 'join' ? pathAStep === 2 : path === 'create')
 
   const content = (() => {
     const note = noteHere ? <DraftKeptNote onStartOver={startOver} /> : null
