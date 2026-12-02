@@ -247,6 +247,23 @@ export function foldMenuName(name: unknown): string {
     .trim();
 }
 
+/** The longest second name a line keeps (menu_items_printed_name_alt_len). */
+export const NAME_ALT_MAX = 200;
+
+/**
+ * The second printed name a read line keeps (r111 menu-g3): the reader's
+ * name_alt, trimmed, only when it is text, at most NAME_ALT_MAX characters,
+ * and not the same name as `name` once folded (case, Turkish I, accents,
+ * spaces). Never split out of the name and never swapped with it: a name
+ * "Pinot Gris / Grigio" with no name_alt keeps none.
+ */
+export function keepNameAlt(name: unknown, alt: unknown): string | null {
+  if (typeof alt !== "string") return null;
+  const kept = alt.replace(/\s+/g, " ").trim();
+  if (!kept || kept.length > NAME_ALT_MAX) return null;
+  return foldMenuName(kept) === foldMenuName(name) ? null : kept;
+}
+
 export interface MenuPlan {
   menuId: string;
   /** Whether this menu is already the current one (choosing it again changes nothing). */
@@ -531,7 +548,7 @@ function menusUnreadable(error: { message?: string }): InternalServerErrorExcept
  * import's reply and the kept source file (tech-debt.d, this branch's entries).
  */
 export const LINE_SELECT =
-  "id, name, producer, category, vintage, region, country, grape_variety, by_glass_price, bottle_price, wine_library_id, inventory_item_id, source, status, review_notes, price_flag, price_flag_note, raw_extracted_text, created_at, description, printed_marks, printed_sizes";
+  "id, name, producer, category, vintage, region, country, grape_variety, by_glass_price, bottle_price, wine_library_id, inventory_item_id, source, status, review_notes, price_flag, price_flag_note, raw_extracted_text, created_at, description, printed_marks, printed_sizes, printed_name_alt";
 
 /** The kinds of file a menu read keeps, sniffed from the bytes, never trusted from a name. */
 function sniffMime(bytes: Buffer): { mime: string; ext: string } {
@@ -2892,6 +2909,8 @@ export class MenusService {
       printed_marks: keepPrintedMarks(item.printed_marks, item.raw_text),
       // r109 menu-g3: every size the line prints, beside it; never a house price.
       printed_sizes: keepPrintedSizes(item.sizes, item.raw_text).sizes,
+      // r111 menu-g3: only a read prints a second name; CSV and typed lines keep none.
+      printed_name_alt: method === "scan" ? keepNameAlt(item.name, item.name_alt) : null,
       wine_library_id: masterWineId,
       ...(houseItemId ? { inventory_item_id: houseItemId } : {}),
       source: method,

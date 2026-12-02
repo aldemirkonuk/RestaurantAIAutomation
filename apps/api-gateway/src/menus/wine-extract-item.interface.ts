@@ -39,6 +39,8 @@ export type MenuCategory = (typeof MENU_CATEGORY_VOCABULARY)[number];
 
 export interface WineExtractItem {
   name: string;
+  /** r111 menu-g3: the same line's name in a second printed language, exactly as printed. */
+  name_alt?: string;
   producer?: string; // e.g. 'Chateau Margaux', 'Duckhorn' — required for reliable library matching
   /** One of MENU_CATEGORY_VOCABULARY. Drives beverage_kind — see above. */
   category?: string;

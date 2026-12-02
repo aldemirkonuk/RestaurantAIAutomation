@@ -12,6 +12,8 @@ export const EDITABLE_MENU_ITEM_FIELDS = [
   // r108 menu-g10: the printed description. Marks are not editable: they are
   // what the menu prints, read from it, never typed in as a claim.
   "description",
+  // r111 menu-g3: the line's second printed name ("Also printed as").
+  "printed_name_alt",
 ] as const;
 
 export type EditableMenuItemField = (typeof EDITABLE_MENU_ITEM_FIELDS)[number];
