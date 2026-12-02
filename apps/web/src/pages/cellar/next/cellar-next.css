@@ -490,7 +490,11 @@
   .cl-row-controls[data-hold='true'] { min-height: 216px; align-content: flex-start; }
   .cl-book-hold { min-height: 249px; }
 }
-@media (min-width: 1001px) { .cl-book-hold { min-height: 484px; } }
+/* The table frame's settled room depends on the width (walk p13, measured 1001: 484 -> 538 -> 565 in two shifts,
+   CLS 0.43; 1366 and up stays at 484, CLS 0.0007). So 1000-1300 holds the 565 it ends at and 1301 up keeps 484.
+   A floor, so a taller table still grows. No transition (ADR 0112). */
+@media (min-width: 1000px) and (max-width: 1300px) { .cl-book-hold { min-height: 565px; } }
+@media (min-width: 1301px) { .cl-book-hold { min-height: 484px; } }
 .cl-sr {
   position: absolute;
   width: 1px;

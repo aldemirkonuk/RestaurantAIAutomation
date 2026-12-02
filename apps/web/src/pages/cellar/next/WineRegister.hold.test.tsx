@@ -73,10 +73,13 @@ describe('/wines holds still while the book is read', () => {
 
 describe('the held room, in the stylesheet', () => {
   const css = readFileSync(resolve(__dirname, 'cellar-next.css'), 'utf8');
-  it('holds 216px for the rail and 249px / 484px for the frame, and moves nothing', () => {
+  it('holds 216px for the rail and 249px / 565px (1000-1300) / 484px for the frame, and moves nothing', () => {
     expect(css).toMatch(/\.cl-row-controls\[data-hold='true'\]\s*\{\s*min-height:\s*216px/);
     expect(css).toMatch(/max-width:\s*481px\)\s*\{[^}]*\{[^}]*\}\s*\.cl-book-hold\s*\{\s*min-height:\s*249px/);
-    expect(css).toMatch(/min-width:\s*1001px\)\s*\{\s*\.cl-book-hold\s*\{\s*min-height:\s*484px/);
+    expect(css).toMatch(/min-width:\s*1301px\)\s*\{\s*\.cl-book-hold\s*\{\s*min-height:\s*484px/);
+    expect(css).toMatch(
+      /min-width:\s*1000px\)\s*and\s*\(max-width:\s*1300px\)\s*\{\s*\.cl-book-hold\s*\{\s*min-height:\s*565px/,
+    );
     expect(css.match(/\.cl-book-hold[^{]*\{[^}]*\}|\.cl-row-controls\[data-hold[^{]*\{[^}]*\}/g)?.join('')).not.toMatch(
       /transition|animation/,
     );
