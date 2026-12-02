@@ -227,6 +227,12 @@ export interface UnverifiedDelivery {
   providerId: string | null;
   /** That vendor's name, read for this house; null when it could not be read. */
   providerName: string | null;
+  /**
+   * Papers already attached to this order (r111 g2): 0 = none, so the row
+   * offers "Attach a paper" and "Ask for the invoice". Null = the links could
+   * not be read, and the row claims neither.
+   */
+  papers: number | null;
 }
 
 /** Past this, an uncounted delivery stops being normal and starts being a risk. */
@@ -998,6 +1004,31 @@ export class ReceivingService {
     return (await this.listUnverifiedCapped(restaurantId)).rows;
   }
 
+  private async paperCounts(restaurantId: string, ids: string[]): Promise<Map<string, number> | null> {
+    const counts = new Map<string, number>(ids.map((id) => [id, 0]));
+    try {
+      for (let from = 0; ; from += 1000) {
+        const { data, error } = await this.db
+          .getClient()
+          .from("procurement_document_links")
+          .select("order_id, document_id")
+          .eq("restaurant_id", restaurantId)
+          .in("order_id", ids)
+          .order("document_id", { ascending: true })
+          .range(from, from + 999);
+        if (error) throw new Error(error.message);
+        for (const l of (data ?? []) as { order_id: string }[])
+          counts.set(l.order_id, (counts.get(l.order_id) ?? 0) + 1);
+        if ((data ?? []).length < 1000) return counts;
+      }
+    } catch (e) {
+      this.logger.warn(
+        `Unverified deliveries: attached papers could not be read (${(e as Error).message}); rows claim no paper count.`,
+      );
+      return null;
+    }
+  }
+
   /**
    * Same read as `listUnverified`, plus whether the underlying
    * `procurement_receipt_events` read hit its 500-row cap.
@@ -1112,6 +1143,12 @@ export class ReceivingService {
         vendorNames.set(p.id, p.company_name || p.name || null);
     }
 
+    // Papers attached to each open order, this house only, paged by 1000 so a
+    // full page is never read as the whole answer. A failed read leaves every
+    // count null (unknown), never 0, which would offer to ask for a paper the
+    // house may already hold.
+    const paperCounts = await this.paperCounts(restaurantId, open.map(([id]) => id));
+
     const now = Date.now();
     const rows = open
       .filter(([id]) => {
@@ -1135,6 +1172,7 @@ export class ReceivingService {
           })(),
           countedQtyBottles: v.counted,
           countedAt: v.at,
+          papers: paperCounts ? (paperCounts.get(orderId) ?? 0) : null,
           ageHours: Math.round(ageHours),
           severity:
             ageHours >= OVERDUE_AFTER_HOURS

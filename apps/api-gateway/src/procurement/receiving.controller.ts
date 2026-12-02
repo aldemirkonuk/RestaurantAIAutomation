@@ -4,6 +4,7 @@ import {
   Get,
   HttpException,
   HttpStatus,
+  Optional,
   Param,
   ParseUUIDPipe,
   Post,
@@ -39,6 +40,7 @@ import {
 } from "./receiving.service";
 import { ORDER_UNIT_TYPES } from "./order-units";
 import { LINE_HISTORY_CURSOR_RE } from "./receiving-line-history";
+import { HouseLettersService } from "../communications/letters/house-letters.service";
 
 /**
  * `role` is the role IN THE HOUSE THE TOKEN NAMES (jwt.strategy.ts, ADR
@@ -254,7 +256,10 @@ export class DoorReceiptDto {
 @UseGuards(JwtAuthGuard)
 @Controller("procurement/receiving")
 export class ReceivingController {
-  constructor(private readonly receiving: ReceivingService) {}
+  constructor(
+    private readonly receiving: ReceivingService,
+    @Optional() private readonly letters?: HouseLettersService,
+  ) {}
 
   @Post("orders/:id/door")
   @ApiOperation({
@@ -412,6 +417,65 @@ export class ReceivingController {
     }
   }
 
+  @Post("unverified/:orderId/invoice-request")
+  @ApiOperation({
+    summary:
+      "Draft a letter asking the vendor for a counted delivery's invoice",
+    description:
+      "r111 invoices g2. Owners and managers only: a letter to a vendor is written by the roles that write to vendors. The facts (vendor, order number, the day it was counted, how much) are read from the door's own list for this house, never from the request. The letter is a DRAFT that waits in Communications; the product never sends it. An order that is not on this house's list, or already has a paper, is refused in words.",
+  })
+  async askForInvoice(
+    @Param("orderId", new ParseUUIDPipe()) orderId: string,
+    @CurrentUser() user: AuthedUser,
+  ) {
+    const role = (user.role ?? "").toLowerCase();
+    if (role !== "owner" && role !== "manager")
+      throw new HttpException(
+        "Only an owner or a manager writes to a vendor. Nothing was drafted.",
+        HttpStatus.FORBIDDEN,
+      );
+    if (!this.letters)
+      throw new HttpException(
+        "The letter book is not wired here, so nothing was drafted.",
+        HttpStatus.SERVICE_UNAVAILABLE,
+      );
+    let row;
+    try {
+      row = (await this.receiving.listUnverified(user.restaurantId)).find(
+        (d) => d.orderId === orderId,
+      );
+    } catch (error) {
+      throw new HttpException(
+        `The door's list could not be read (${(error as Error).message}), so nothing was drafted.`,
+        HttpStatus.INTERNAL_SERVER_ERROR,
+      );
+    }
+    if (!row)
+      throw new HttpException(
+        "This delivery is not on the house's list of counted deliveries waiting for paper. Nothing was drafted.",
+        HttpStatus.NOT_FOUND,
+      );
+    if (row.papers !== 0)
+      throw new HttpException(
+        row.papers === null
+          ? "Whether this delivery already has a paper could not be read, so nothing was drafted."
+          : "This delivery already has a paper attached; it waits in the queue to be checked. Nothing was drafted.",
+        HttpStatus.CONFLICT,
+      );
+    return this.letters.draftInvoiceRequest({
+      restaurantId: user.restaurantId,
+      userId: user.userId,
+      orderId,
+      providerId: row.providerId,
+      facts: {
+        vendorName: row.providerName,
+        orderNumber: row.orderNumber,
+        countedAt: row.countedAt,
+        countedQty: row.countedQtyBottles,
+      },
+    });
+  }
+
   @Get("unverified")
   @ApiOperation({
     summary: "Deliveries counted by case and not yet counted by bottle",
@@ -437,5 +501,4 @@ export class ReceivingController {
       );
     }
   }
-
 }
