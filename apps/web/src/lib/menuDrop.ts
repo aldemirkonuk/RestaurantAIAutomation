@@ -6,8 +6,10 @@ import { isScannable, isTabular, validateSelection } from './uploadAccept'
  * g4). It used to read only the first file, send it raw (a phone photo over
  * the 15 MB body came back as a generic error) and, for a PDF, open the file
  * panel and drop the file. Now every dropped file is looked at:
- * - all photos: each is redrawn as a JPEG that fits and they go up as one menu;
- * - anything else (a PDF, a sheet), or a mix: the file reader takes them all;
+ * - one photo: redrawn as a JPEG that fits and read at once (where the browser
+ *   cannot draw at all it is sent as it came, as fitPhotoForReading does);
+ * - several photos, a PDF, a sheet, or a mix: the file reader takes them all
+ *   (its queue sends several photos up as one menu), so none is dropped;
  * - nothing usable: the refusal says why, in words.
  */
 export type DroppedMenu =
@@ -30,13 +32,29 @@ export async function readDroppedMenu(dropped: File[]): Promise<DroppedMenu> {
   const errors = [...photos.errors, ...others.errors]
   if (accepted.length === 0)
     return { kind: 'refused', words: errors.join(' ') || 'Drop a photo, a PDF or a spreadsheet of the menu.' }
-  if (others.accepted.length > 0) return { kind: 'files', files: [...dropped.filter((f) => accepted.includes(f))] }
+  if (others.accepted.length > 0 || accepted.length > 1) {
+    return { kind: 'files', files: [...dropped.filter((f) => accepted.includes(f))] }
+  }
   try {
-    const pages = await photosToPages(accepted)
+    const pages = await photosToPages(accepted).catch(async (cause) => {
+      // A photo the browser opened but cannot redraw (no canvas) goes as it came, never refused for it (r28
+      // gap 12; fitPhotoForReading does the same). One the browser cannot open at all is refused in words.
+      if (/could not be opened in this browser/.test(cause instanceof Error ? cause.message : '')) throw cause
+      return [await bareBase64(accepted[0])]
+    })
     const problem = pagesProblem(pages)
     if (problem) return { kind: 'refused', words: problem }
     return { kind: 'pages', pages }
   } catch (cause) {
     return { kind: 'refused', words: cause instanceof Error ? cause.message : 'We could not read those photos.' }
   }
+}
+
+function bareBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result).split(',', 2)[1] ?? '')
+    reader.onerror = () => reject(new Error('Could not read that photo.'))
+    reader.readAsDataURL(file)
+  })
 }

@@ -23,13 +23,28 @@ describe('the first-menu drop zone (r105 g4)', () => {
     expect(h.photosToPages).not.toHaveBeenCalled()
   })
 
-  it('three photos are all read, in the order dropped', async () => {
+  it('three photos all go to the file reader, in the order dropped, none dropped', async () => {
     const a = file('a.jpg', 'image/jpeg')
     const b = file('b.jpg', 'image/jpeg')
     const c = file('c.jpg', 'image/jpeg')
     const out = await readDroppedMenu([a, b, c])
-    expect(h.photosToPages).toHaveBeenCalledWith([a, b, c])
-    expect(out).toEqual({ kind: 'pages', pages: ['page:a.jpg', 'page:b.jpg', 'page:c.jpg'] })
+    expect(out).toEqual({ kind: 'files', files: [a, b, c] })
+    expect(h.photosToPages).not.toHaveBeenCalled()
+  })
+
+  it('one photo is read at once, as the page drawn for it', async () => {
+    const a = file('a.jpg', 'image/jpeg')
+    const out = await readDroppedMenu([a])
+    expect(h.photosToPages).toHaveBeenCalledWith([a])
+    expect(out).toEqual({ kind: 'pages', pages: ['page:a.jpg'] })
+  })
+
+  // The merged tree (#2076 x the r28 gap-11/12 chain): a browser that cannot draw is not a reason to refuse
+  // the one photo; the chain's fitPhotoForReading sends it as it came, and so does this.
+  it('one photo the browser cannot draw is sent as it came, not refused', async () => {
+    h.photosToPages.mockRejectedValue(new Error('URL.createObjectURL is not a function'))
+    const out = await readDroppedMenu([new File(['abc'], 'a.jpg', { type: 'image/jpeg' })])
+    expect(out).toEqual({ kind: 'pages', pages: [btoa('abc')] })
   })
 
   it('a photo and a PDF together go to the file reader, none dropped', async () => {
