@@ -366,8 +366,10 @@ interface PriceDraft {
   bottle: string
 }
 
-function MenuRow({ line, currency, onDiscard, discarding, isNew = false, testId = 'menu-row', edit, correct }: {
+function MenuRow({ line, currency, onDiscard, discarding, isNew = false, testId = 'menu-row', showSection = true, edit, correct }: {
   line: MenuLine
+  /** False when a sub-heading above the rows already says the section: the Section column would repeat it (r111 menu-r111-7). */
+  showSection?: boolean
   /** The line was discarded and is fading out before it is removed. */
   /** The line arrived after the list was first shown: it inks in (160 ms, no wash). */
   isNew?: boolean
@@ -483,6 +485,9 @@ function MenuRow({ line, currency, onDiscard, discarding, isNew = false, testId 
         {correcting ? (
           <>
             <CorrectBox line={line} field="name" value={cdraft.name} onChange={(v) => setCdraft((d) => ({ ...d, name: v }))} onKeyDown={onCorrectKey} inputRef={firstCorrect} />
+            {showSection ? null : (
+              <CorrectBox line={line} field="category" value={cdraft.category} onChange={(v) => setCdraft((d) => ({ ...d, category: v }))} onKeyDown={onCorrectKey} />
+            )}
             {cplan ? <CorrectNote plan={cplan} /> : null}
           </>
         ) : (
@@ -508,13 +513,15 @@ function MenuRow({ line, currency, onDiscard, discarding, isNew = false, testId 
         )}
         <PrintedSizes sizes={line.printed_sizes} currency={currency} />
       </td>
-      <td className="cl-dim">
-        {correcting ? (
-          <CorrectBox line={line} field="category" value={cdraft.category} onChange={(v) => setCdraft((d) => ({ ...d, category: v }))} onKeyDown={onCorrectKey} />
-        ) : (
-          (line.category ?? EM)
-        )}
-      </td>
+      {showSection ? (
+        <td className="cl-dim">
+          {correcting ? (
+            <CorrectBox line={line} field="category" value={cdraft.category} onChange={(v) => setCdraft((d) => ({ ...d, category: v }))} onKeyDown={onCorrectKey} />
+          ) : (
+            (line.category ?? EM)
+          )}
+        </td>
+      ) : null}
       <td className="cl-dim">{[line.producer, line.region].filter(Boolean).join(', ') || EM}</td>
       <td className="cl-num" data-label="Glass">{editing ? box('glass') : money(line.by_glass_price, currency)}</td>
       <td className="cl-num" data-label="Bottle">{editing ? box('bottle') : money(line.bottle_price, currency)}</td>
@@ -791,21 +798,22 @@ export default function MenuNext() {
     return groups.map((g) => (
       <Fragment key={`section:${g.section ?? ''}`}>
         <tr className="mdv-section-row" data-testid="menu-section-row">
-          <th colSpan={7} scope="colgroup" className="cl-crumb">
+          <th colSpan={6} scope="colgroup" className="cl-crumb">
             {g.section ?? 'No section'}
           </th>
         </tr>
-        {g.lines.map((line) => row(line, testId))}
+        {g.lines.map((line) => row(line, testId, false))}
       </Fragment>
     ));
   };
   // The answer to a price change sits right under its line, where the person clicked.
-  const row = (line: MenuLine, testId?: string) => (
+  const row = (line: MenuLine, testId?: string, showSection = true) => (
     <Fragment key={line.id}>
     <MenuRow
       line={line}
       currency={currency}
       testId={testId}
+      showSection={showSection}
       discarding={pendingIds.has(line.id)}
       isNew={fresh?.has(line.id) ?? false}
       onDiscard={!canManage ? undefined : () => {
@@ -851,7 +859,7 @@ export default function MenuNext() {
     />
     {correctNote?.lineId === line.id ? (
       <tr>
-        <td colSpan={7} style={{ paddingTop: 0 }}>
+        <td colSpan={showSection ? 7 : 6} style={{ paddingTop: 0 }}>
           <p
             role={correctNote.tone === 'alert' ? 'alert' : 'status'}
             className="cl-said"
@@ -865,7 +873,7 @@ export default function MenuNext() {
     ) : null}
     {priceNote?.lineId === line.id ? (
       <tr>
-        <td colSpan={7} style={{ paddingTop: 0 }}>
+        <td colSpan={showSection ? 7 : 6} style={{ paddingTop: 0 }}>
           <p
             role={priceNote.tone === 'alert' ? 'alert' : 'status'}
             className="cl-said"
@@ -879,11 +887,12 @@ export default function MenuNext() {
     ) : null}
     </Fragment>
   );
-  const head = (
+  // A table whose rows sit under sub-headings drops its Section column: the heading says it.
+  const headOf = (list: MenuLine[]) => (
     <thead>
       <tr>
         <th>Name</th>
-        <th>Section</th>
+        {sectionGroups(list).length < 2 ? <th>Section</th> : null}
         <th>Producer / region</th>
         <th>Glass</th>
         <th>Bottle</th>
@@ -1052,7 +1061,7 @@ export default function MenuNext() {
 
             <div style={{ overflowX: 'auto', border: '1px solid var(--paper-2)', borderRadius: 10, marginTop: 16 }}>
               <table className="cl-table mdv-cards" style={{ width: '100%' }} aria-label="Drinks on the current menu">
-                {head}
+                {headOf(drinks)}
                 <tbody>
                   {drinks.length === 0 ? (
                     <tr>
@@ -1078,7 +1087,7 @@ export default function MenuNext() {
                 </p>
                 <div style={{ overflowX: 'auto', border: '1px solid var(--paper-2)', borderRadius: 10, marginTop: 8 }}>
                   <table className="cl-table mdv-cards" style={{ width: '100%' }} aria-label="Kitchen lines on the current menu">
-                    {head}
+                    {headOf(kitchen)}
                     <tbody>{sectioned(kitchen, 'menu-kitchen-row')}</tbody>
                   </table>
                 </div>
