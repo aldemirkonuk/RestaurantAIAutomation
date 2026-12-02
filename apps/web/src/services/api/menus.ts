@@ -626,6 +626,24 @@ export interface MenuPlan {
    */
   kitchenLines?: Array<{ menuItemId: string; name: string }>
   /**
+   * What this menu changes for the dishes against the menu it replaces (r111
+   * menu-g2). Prices in integer minor units. Said only, never part of the
+   * fingerprint. Null when no menu is replaced; absent from an older gateway.
+   */
+  kitchenChanges?: {
+    changed: Array<{
+      name: string
+      section: string | null
+      priceKind: 'bottle' | 'glass'
+      wasMinor: number | null
+      nowMinor: number | null
+      how: 'moved' | 'now_priced' | 'no_longer_priced'
+    }>
+    added: Array<{ name: string; section: string | null }>
+    gone: Array<{ name: string; section: string | null }>
+    notCompared: Array<{ name: string; section: string | null; why: 'twice' | 'other_money' }>
+  } | null
+  /**
    * Wines on the menu being replaced that this menu does not carry ("not on this
    * file"). Shown only: choosing the menu leaves their price, row and locks as
    * they are (ADR 0193 L12). Optional only for an older gateway.
