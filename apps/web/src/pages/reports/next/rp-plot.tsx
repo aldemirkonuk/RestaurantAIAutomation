@@ -558,7 +558,11 @@ interface Stretch {
  * Escape, or a press outside this drawing, clears it. A press on a sheet being
  * arranged is the cutting's drag, never a stretch.
  */
-function useStretch(series: CatSeries, slotOf: (drawn: number) => number | undefined): Stretch | undefined {
+function useStretch(
+  series: CatSeries,
+  slotOf: (drawn: number) => number | undefined,
+  hint: string = STRETCH_HINT,
+): Stretch | undefined {
   const [s, send] = useReducer(stretchStep, NO_STRETCH);
   const id = useId();
   // The slot the keyboard (or pointer) is on, and a Shift+Arrow waiting for
@@ -596,7 +600,7 @@ function useStretch(series: CatSeries, slotOf: (drawn: number) => number | undef
   const span = stretchSpan(s);
   const half = span != null && !s.settled && !s.down;
   const words = span == null
-    ? STRETCH_HINT
+    ? hint
     : half
       ? (series.stretchFrom?.(span[0]) ?? STRETCH_HINT)
       : (series.stretch(span[0], span[1]) ?? STRETCH_HINT);
@@ -1067,6 +1071,8 @@ export const HOLD_OVER = 100;
 
 /** What a thinned drawing leaves out, said where it does not cost a line: the label and the caption's title. */
 export const THINNED_SAID = 'the highest of each stretch; the table has every one';
+/** r111-8: a thinned drawing's reserved line, while nothing is marked: the thinning, then how to read a stretch. */
+export const THINNED_HINT = `Drawn: ${THINNED_SAID}. ${STRETCH_HINT}`;
 
 export function CatPlot({
   series,
@@ -1083,7 +1089,7 @@ export function CatPlot({
   const { data: all, xLabel, yLabel, unit, format, refs, projectedLabel, priorLabel } = series;
   const data = thinCats(all, refs);
   const slots = new Map(all.map((d, i) => [d as object, i]));
-  const stretch = useStretch(series, (i) => (data[i] ? slots.get(data[i]) : undefined));
+  const stretch = useStretch(series, (i) => (data[i] ? slots.get(data[i]) : undefined), data.length < all.length ? THINNED_HINT : STRETCH_HINT);
   const band = stretchBand(stretch, all);
   const heavy = data.length > HOLD_OVER;
   const painted = useAfterPaint(heavy ? `${kind}:${data.length}` : null);
