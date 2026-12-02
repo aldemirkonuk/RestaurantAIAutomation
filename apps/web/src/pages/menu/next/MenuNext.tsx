@@ -428,7 +428,7 @@ function MenuRow({ line, currency, onDiscard, discarding, isNew = false, testId 
         {line.name}
         {/* r111 menu-g3: the name in the menu's second printed language, at 12 px. */}
         {line.printed_name_alt ? (
-          <span className="cl-note mdv-line-desc" lang="" title={line.printed_name_alt} data-testid="menu-line-name-alt">
+          <span className="cl-note mdv-line-desc" title={line.printed_name_alt} data-testid="menu-line-name-alt">
             {line.printed_name_alt}
           </span>
         ) : null}
