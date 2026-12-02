@@ -21,9 +21,19 @@ describe('the Used in chip box', () => {
     expect(rule).toMatch(/min-height:\s*44px;/);
     expect(rule).not.toMatch(/(^|[;\s])height:/);
   });
-  it('the empty held chip carries the same class, so it takes the same minimum', () => {
+  it('the held place takes the same minimum, whichever markup holds it', () => {
+    // Drawers hold the line two ways: an empty chip carrying the real chip's class
+    // (#2097), or the 44 px usedslot wrapper the chip lands in (#1982, which
+    // replaced that markup when both are merged). Either must give 44 px.
     const tsx = readFileSync(resolve(process.cwd(), 'src/pages/inventory/next/ItemDrawer.tsx'), 'utf8');
-    expect(tsx).toMatch(/className="ivd-usedchip ivd-usedchip--held"/);
+    const heldChip = /className="ivd-usedchip ivd-usedchip--held"/.test(tsx);
+    const slot = /className="ivd-usedslot"/.test(tsx);
+    expect(heldChip || slot).toBe(true);
+    if (slot) {
+      const slotRule = (css.replace(/\/\*[\s\S]*?\*\//g, '').match(/\.ivd-usedslot\s*\{([^}]*)\}/) ?? [])[1] ?? '';
+      expect(slotRule).toMatch(/min-height:\s*44px;/);
+      expect(slotRule).not.toMatch(/(^|[;\s])height:/);
+    }
     expect(css).not.toMatch(/\.ivd-usedchip--held\s*\{[^}]*\bheight:/);
   });
 });
