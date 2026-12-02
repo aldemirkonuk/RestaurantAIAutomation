@@ -6,6 +6,7 @@ import { apiClient, getActiveRestaurantId } from '../services/api/client'
 import { newClientCountId, submitSpotCount } from '../lib/spotCountOutbox'
 import { prefersReducedMotion } from '../lib/mudavym/motion'
 import { notCounted, readTypedCount, shelfOrder, toCountGood, unitWord, type CountGood } from '../lib/firstCount'
+import { FirstOrders } from '../components/onboarding/FirstOrders'
 
 /** The incoming card (onboarding-r110-g2): 24 px and a fade, 200 ms. */
 export const CARD_ENTER = { px: 24, ms: 200, easing: 'cubic-bezier(0.16,1,0.3,1)' } as const
@@ -42,6 +43,8 @@ export default function HouseCount() {
   const [direction, setDirection] = useState<'next' | 'back'>('next')
   const [typed, setTyped] = useState<Record<string, string>>({})
   const [marks, setMarks] = useState<Record<string, Mark>>({})
+  // What this walk wrote, per good: the first orders read these, never a skip.
+  const [countedQty, setCountedQty] = useState<Record<string, number>>({})
   const [refusal, setRefusal] = useState<string | null>(null)
   const [writing, setWriting] = useState(false)
   // A key per good and number, made at the tap and reused on a retry of the
@@ -131,6 +134,7 @@ export default function HouseCount() {
         body: { countedQty: read.qty, clientCountId, reason: 'First count' },
       })
       setMarks((m) => ({ ...m, [good.id]: 'counted' }))
+      setCountedQty((c) => ({ ...c, [good.id]: read.qty }))
       go(index + 1, 'next')
     } catch {
       setRefusal('This count was not written. Try Next again.')
@@ -186,6 +190,7 @@ export default function HouseCount() {
               {counted} counted, {goods.length - counted} left for later
             </h1>
             <p className="mt-3 text-[#6d685f]">What is left stays not counted until someone counts it.</p>
+            <FirstOrders goods={goods} counted={countedQty} />
             <Link to="/house" className="mt-8 inline-block bg-[#1a5e6b] px-5 py-2.5 text-white">
               Back to your house
             </Link>
