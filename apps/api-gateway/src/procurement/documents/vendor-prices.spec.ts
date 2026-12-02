@@ -47,7 +47,6 @@ function controllerWith(res: Row) {
         for (const op of ["eq", "neq", "ilike", "in", "gt", "gte"]) b[op] = (c: string, v: unknown) => (f.push([op, c, v]), b);
         b.not = (c: string, op: string, v: string) => (f.push(["not" + op, c, typeof v === "string" ? v.replace(/[()]/g, "").split(",") : v]), b);
         b.limit = (n: number) => ((limit = n), b);
-        // #2575: each paper's corrections are read, paged (.range), before a compare.
         b.range = () => b;
         b.maybeSingle = () => Promise.resolve(base[table]);
         b.then = (rs: any, rj: any) => {
@@ -55,9 +54,7 @@ function controllerWith(res: Row) {
           const out =
             table === "procurement_documents"
               ? { data: applyPapers(base.papers ?? [], f, limit), error: null }
-              : table === "document_corrections"
-                ? (base[table] ?? { data: [], error: null })
-                : base[table];
+              : table === "document_corrections" ? (base[table] ?? { data: [], error: null }) : base[table];
           return Promise.resolve(out).then(rs, rj);
         };
         return b;
