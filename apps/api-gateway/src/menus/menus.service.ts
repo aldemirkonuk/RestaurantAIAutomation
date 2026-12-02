@@ -28,6 +28,7 @@ import { MenuReadWarning, WineExtractItem } from "./wine-extract-item.interface"
 import { itemNeedsPencil } from "./pencil-rule";
 import { isKitchenLine, lineForViewer, type LineView } from "./menu-line-view";
 import { kindNoun, matchHouseGoods } from "./house-good-match";
+import { menuDiff, type MenuDiff } from "./menu-diff";
 import { keepDescription, keepPrintedMarks } from "./parsers/printed-marks";
 import { keepPrintedSizes, type PrintedSize } from "./parsers/printed-sizes";
 import {
@@ -282,6 +283,14 @@ export interface MenuPlan {
    * already current or no menu is being replaced.
    */
   notOnThisFile: NotOnThisFile[];
+  /**
+   * What this menu changes for the dishes against the menu it replaces (r111
+   * menu-g2): price was -> now, new on the menu, not on this menu, and the
+   * lines that could not be compared. Said, never decided: it is NOT in the
+   * fingerprint. Null when no menu is being replaced (none current, or this
+   * one already is).
+   */
+  kitchenChanges: MenuDiff | null;
 }
 
 /**
@@ -2143,6 +2152,8 @@ export class MenusService {
     const onReplaced = new Set<string>();
     // Every drink line of the menu being replaced, for "not on this file" (2d).
     const replacedLines: InsertedMenuItem[] = [];
+    // Every kitchen line of the menu being replaced, for what changes for the dishes.
+    const replacedKitchen: InsertedMenuItem[] = [];
     let replacing = false;
     if (!current) {
       const { data: actives, error: activeErr } = await client
@@ -2159,6 +2170,7 @@ export class MenusService {
           else if (line.inventory_item_id) onReplaced.add(`good:${String(line.inventory_item_id)}`);
           const row = line as unknown as InsertedMenuItem;
           if (!isKitchenItem(row)) replacedLines.push(row);
+          else replacedKitchen.push(row);
         }
       }
     }
@@ -2332,6 +2344,12 @@ export class MenusService {
       namesReason: null,
       kitchenLines,
       notOnThisFile,
+      kitchenChanges: replacing
+        ? menuDiff(
+            replacedKitchen.map((l) => ({ ...l, kind: "kitchen" as const })),
+            lines.filter((l) => isKitchenItem(l)).map((l) => ({ ...l, kind: "kitchen" as const })),
+          )
+        : null,
     };
   }
 
