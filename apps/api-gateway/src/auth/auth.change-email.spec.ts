@@ -76,16 +76,8 @@ function makeDb(opts: {
 
 function setup(over: Partial<Parameters<typeof makeDb>[0]> = {}) {
   const users: Row[] = over.users ?? [
-<<<<<<< HEAD
     { user_id: "u1", email: "selin@typo.test", email_verified: false, restaurant_id: "h1", session_version: 0 },
     { user_id: "u2", email: "taken@house.test", email_verified: true, session_version: 0 },
-||||||| c5a111162
-    { user_id: "u1", email: "selin@typo.test", email_verified: false, restaurant_id: "h1" },
-    { user_id: "u2", email: "taken@house.test", email_verified: true },
-=======
-    { user_id: "u1", email: "selin@typo.test", email_verified: false, restaurant_id: "h1", session_version: 0 },
-    { user_id: "u2", email: "taken@house.test", email_verified: true },
->>>>>>> 92a0c49d923ddcbb484765481022159e3120d61c
   ];
   const verifs: Row[] = over.verifs ?? [
     { id: "v-old", user_id: "u1", email: "selin@typo.test", token: "old-token", verified_at: null },

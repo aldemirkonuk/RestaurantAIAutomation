@@ -3493,24 +3493,15 @@ export class AuthService {
    * compare-and-set stays on `email_verified` and the session version only
    * (the text ADR 0229 fork 8's claim pins).
    */
-<<<<<<< HEAD
   private async verifyEmailProvedByLink(
     userId: string,
+    // The address an emailed code proved (the code path passes it; a link
+    // has none). The link's own address is the THIRD argument, so it can
+    // never be read as a proved address.
     provedEmail: string | null = null,
-  ): Promise<any> {
-||||||| c5a111162
-  private async verifyEmailProvedByLink(userId: string): Promise<any> {
-=======
-  private async verifyEmailProvedByLink(
-    userId: string,
-    // Reserved: the address an emailed code proved (the code path passes it
-    // here; a link has none). Kept in this position so a link's address,
-    // which is the THIRD argument, can never be read as a proved address.
-    _provedEmail: string | null = null,
     // The address the LINK was mailed to.
     linkEmail: string | null = null,
   ): Promise<any> {
->>>>>>> 92a0c49d923ddcbb484765481022159e3120d61c
     for (let attempt = 0; attempt < 3; attempt++) {
       const { data: row, error: readErr } = await this.databaseService.supabase
         .from("users")
