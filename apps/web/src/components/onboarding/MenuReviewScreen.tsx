@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { AlertTriangle, Check, ChevronDown, ChevronRight, Loader2, Plus, Sparkles } from 'lucide-react'
 import { Button } from '../ui/button'
 import { useAuth } from '../../contexts/AuthContext'
@@ -10,9 +10,12 @@ import {
   type MenuImportReviewItem,
   type PlanLine,
 } from '../../services/api/menus'
-import { makeCurrentSentence } from '../../pages/menu/next/MenuVersions'
+import { makeCurrentSentence, MenuReadChecks } from '../../pages/menu/next/MenuVersions'
+import { checkLinesFromReview, showLineById } from '../../pages/menu/next/menu-read-checks'
 import { MenuPlan } from '../../pages/menu/next/MenuPlan'
 import { PrintedSizes } from '../../pages/menu/next/PrintedSizes'
+import { MenuSourcePane } from '../../pages/menu/next/MenuSourcePane'
+import './menu-review-source.css'
 import { useHouseCurrencyCode } from '../../hooks/queries/useHouseCurrencyCode'
 import { formatMoney } from '../../lib/currency'
 import { isKitchenLine } from '../../lib/firstProof'
@@ -28,6 +31,8 @@ interface MenuReviewScreenProps {
   embedded?: boolean
   /** The host's own word on who may choose the current menu; without it, the signed-in role decides. */
   canChoose?: boolean
+  /** The kept file this read came from, to keep beside the lines (owner or manager only). */
+  source?: { menuId: string; mime: string | null } | null
 }
 
 type LineKind = 'wine' | 'dish' | 'line'
@@ -59,6 +64,22 @@ interface EditableCellProps {
   value: string | null
   placeholder: string
   onSave: (value: string) => Promise<void>
+}
+
+/** Is the primary pointer a mouse or a trackpad? A hint about keys is only for one. */
+function useFinePointer(): boolean {
+  const read = () =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function' ? window.matchMedia('(pointer: fine)').matches : false
+  const [fine, setFine] = useState(read)
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return
+    const mql = window.matchMedia('(pointer: fine)')
+    const on = () => setFine(mql.matches)
+    on()
+    mql.addEventListener?.('change', on)
+    return () => mql.removeEventListener?.('change', on)
+  }, [])
+  return fine
 }
 
 /** Click-to-edit cell. Saves on blur/Enter; reverts on Escape. */
@@ -116,7 +137,7 @@ function EditableCell({ value, placeholder, onSave }: EditableCellProps) {
   )
 }
 
-export function MenuReviewScreen({ result, onConfirm, onSkip, embedded = false, canChoose: hostCanChoose }: MenuReviewScreenProps) {
+export function MenuReviewScreen({ result, onConfirm, onSkip, embedded = false, canChoose: hostCanChoose, source = null }: MenuReviewScreenProps) {
   // ADR 0193 (menu versions, founder 2026-09-21): a read menu is KEPT as a
   // draft; after the extraction the person chooses whether it becomes the
   // current menu. That choice is an owner's or a manager's; the gateway
@@ -144,6 +165,15 @@ export function MenuReviewScreen({ result, onConfirm, onSkip, embedded = false, 
     onConfirm(true)
   }
   const [items, setItems] = useState<MenuImportReviewItem[]>(result.items)
+  // A photo or a PDF opens beside the lines; a sheet cannot be shown, so it waits to be asked.
+  const showSource = embedded && canChoose && source !== null
+  const [sourceOpen, setSourceOpen] = useState(source?.mime === 'application/pdf' || source?.mime?.startsWith('image/') === true)
+  // r110 menu-g4: the page of the kept file the pane is opened at.
+  const [sourcePage, setSourcePage] = useState<number | null>(null)
+  const openAtPage = (page: number) => {
+    setSourceOpen(true)
+    setSourcePage(page)
+  }
   const [showClean, setShowClean] = useState(false)
   const [addingRow, setAddingRow] = useState(false)
   const [newWineName, setNewWineName] = useState('')
@@ -155,6 +185,59 @@ export function MenuReviewScreen({ result, onConfirm, onSkip, embedded = false, 
   const addWord = noun.one[0].toUpperCase() + noun.one.slice(1)
   const flagged = items.filter((i) => i.needsReview)
   const clean = items.filter((i) => !i.needsReview)
+
+  // j / k walk the lines that need a look first, then the clean ones when that fold is open.
+  // The focus ring moves instantly; the row scrolls into view smoothly only when motion is allowed.
+  const [cur, setCur] = useState<string | null>(null)
+  const [said, setSaid] = useState('')
+  const walking = useRef(false)
+  const root = useRef<HTMLDivElement>(null)
+  // True only while the last key in a cell was Enter: a save from Tab or a click must not move focus on.
+  const savedByEnter = useRef(false)
+  const fine = useFinePointer()
+  const walkIds = [...flagged, ...(showClean ? clean : [])].map((i) => i.menuItemId)
+  const stop = cur && walkIds.includes(cur) ? cur : (walkIds[0] ?? null)
+  const goTo = (id: string) => {
+    walking.current = true
+    setCur(id)
+    const at = flagged.findIndex((i) => i.menuItemId === id)
+    setSaid(
+      at >= 0
+        ? `Line ${at + 1} of ${flagged.length} to look at`
+        : `Line ${clean.findIndex((i) => i.menuItemId === id) + 1} of ${clean.length} that read cleanly`,
+    )
+    // The pane follows the walked line only when it is already open, and only to a known page.
+    const page = items.find((i) => i.menuItemId === id)?.printedPage
+    if (showSource && sourceOpen && page) setSourcePage(page)
+    const el = document.getElementById(`review-line-${id}`)
+    el?.focus({ preventScroll: true })
+    el?.scrollIntoView?.({ block: 'nearest', behavior: reduce ? 'auto' : 'smooth' })
+  }
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (planning || e.defaultPrevented || e.ctrlKey || e.metaKey) return
+      const t = e.target as HTMLElement | null
+      if (t?.closest?.('input,textarea,select,[contenteditable="true"]')) return
+      // Only keys meant for the review: from inside it, or from the page with nothing focused (not another widget's button).
+      if (t !== document.body && !root.current?.contains(t)) return
+      const down = e.altKey ? e.key === 'ArrowDown' : e.key === 'j'
+      const up = e.altKey ? e.key === 'ArrowUp' : e.key === 'k'
+      if ((!down && !up) || walkIds.length === 0) return
+      const at = cur ? walkIds.indexOf(cur) : -1
+      e.preventDefault()
+      goTo(walkIds[down ? Math.min(walkIds.length - 1, at + 1) : Math.max(0, at - 1)])
+    }
+    const onPointer = () => {
+      walking.current = false
+      setCur(null)
+    }
+    document.addEventListener('keydown', onKey)
+    document.addEventListener('pointerdown', onPointer)
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      document.removeEventListener('pointerdown', onPointer)
+    }
+  })
 
   const updateField = async (
     menuItemId: string,
@@ -176,6 +259,13 @@ export function MenuReviewScreen({ result, onConfirm, onSkip, embedded = false, 
           : item,
       ),
     )
+    // A save made while walking by key moves on to the next line.
+    if (walking.current && savedByEnter.current) {
+      savedByEnter.current = false
+      const at = walkIds.indexOf(menuItemId)
+      const next = walkIds[at + 1] ?? walkIds[at]
+      if (next) window.setTimeout(() => goTo(next), 0)
+    }
   }
 
   const handleAddWine = async () => {
@@ -213,8 +303,28 @@ export function MenuReviewScreen({ result, onConfirm, onSkip, embedded = false, 
       <div
         key={item.menuItemId}
         id={`review-line-${item.menuItemId}`}
-        tabIndex={-1}
-        className="px-3 py-2 rounded-xl border border-paper-2 bg-paper-0"
+        tabIndex={stop === item.menuItemId ? 0 : -1}
+        aria-current={cur === item.menuItemId ? 'true' : undefined}
+        onKeyDown={(e) => {
+          const el = e.currentTarget
+          if (e.target === el) {
+            const first = e.key === 'Enter' ? el.querySelector('button') : null
+            if (first) {
+              e.preventDefault()
+              walking.current = true
+              first.click()
+            }
+            return
+          }
+          if ((e.target as HTMLElement).tagName === 'INPUT') savedByEnter.current = e.key === 'Enter'
+          // Escape (or a save) closes the cell; the focus goes back to its row, not to the page.
+          if ((e.key === 'Escape' || e.key === 'Enter') && walking.current && (e.target as HTMLElement).tagName === 'INPUT') {
+            window.setTimeout(() => {
+              if (!el.contains(document.activeElement)) el.focus({ preventScroll: true })
+            }, 0)
+          }
+        }}
+        className="px-3 py-2 rounded-xl border border-paper-2 bg-paper-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-seal-ring"
       >
         <div
           className={
@@ -251,6 +361,19 @@ export function MenuReviewScreen({ result, onConfirm, onSkip, embedded = false, 
         <p className="px-2 text-xs text-inkm-4 mt-1" data-testid="review-line-meta">
           {section ? `${section}. ` : ''}
           {prices.length > 0 ? prices.join(', ') : 'No price was read.'}
+          {showSource && item.printedPage ? (
+            <>
+              {' '}
+              <button
+                type="button"
+                className="mdv-rpage cl-focus underline underline-offset-2 max-sm:min-h-[44px] max-sm:min-w-[44px]"
+                aria-label={`Show page ${item.printedPage} of the kept menu`}
+                onClick={() => openAtPage(item.printedPage as number)}
+              >
+                p. {item.printedPage}
+              </button>
+            </>
+          ) : null}
         </p>
         {item.rawText ? (
           <p className="px-2 text-xs text-inkm-4 mt-0.5" data-testid="review-line-raw">
@@ -268,10 +391,17 @@ export function MenuReviewScreen({ result, onConfirm, onSkip, embedded = false, 
 
   return (
     <div
+      ref={root}
       className={embedded ? 'bg-paper-0 text-inkm-1 rounded-2xl border border-paper-2 flex flex-col items-center px-4 py-6' : 'min-h-screen bg-paper-0 flex flex-col items-center px-4 pt-10 pb-16'}
       data-testid="menu-read-review"
     >
-      <div className="w-full max-w-2xl">
+      <div className={showSource ? 'mdv-rsrc' : 'contents'}>
+      {showSource && source ? (
+        <aside className="mdv-rsrc__pane" aria-label="The menu it was read from">
+          <MenuSourcePane fold menuId={source.menuId} mime={source.mime} open={sourceOpen} onToggle={() => setSourceOpen((o) => !o)} canManage page={sourcePage} />
+        </aside>
+      ) : null}
+      <div className="w-full max-w-2xl mdv-rsrc__lines">
         <div className="text-center mb-6">
           <h1 className="text-2xl font-bold text-inkm-1 mb-2">Review &amp; confirm</h1>
           {flagged.length > 0 ? (
@@ -284,6 +414,25 @@ export function MenuReviewScreen({ result, onConfirm, onSkip, embedded = false, 
             </p>
           )}
         </div>
+
+        {fine && walkIds.length > 0 ? (
+          <p className="text-xs text-inkm-4 mb-2" data-testid="review-keys-hint">
+            j / k to move, Enter to correct
+          </p>
+        ) : null}
+        <span className="sr-only" role="status" aria-live="polite">
+          {said}
+        </span>
+
+        <MenuReadChecks
+          lines={checkLinesFromReview(items)}
+          testId="review-read-checks"
+          onShow={(id) => {
+            // A line in the folded "look good" group is opened first, then shown.
+            if (clean.some((c) => c.menuItemId === id)) setShowClean(true)
+            window.setTimeout(() => showLineById(`review-line-${id}`), 0)
+          }}
+        />
 
         {flagged.length > 0 && (
           <div className="mb-4">
@@ -402,6 +551,7 @@ export function MenuReviewScreen({ result, onConfirm, onSkip, embedded = false, 
             {madeNote}
           </p>
         )}
+      </div>
       </div>
     </div>
   )

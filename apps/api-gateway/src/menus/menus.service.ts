@@ -612,7 +612,7 @@ function menusUnreadable(error: { message?: string }): InternalServerErrorExcept
  * import's reply and the kept source file (tech-debt.d, this branch's entries).
  */
 export const LINE_SELECT =
-  "id, name, producer, category, vintage, region, country, grape_variety, by_glass_price, bottle_price, wine_library_id, inventory_item_id, source, status, review_notes, price_flag, price_flag_note, raw_extracted_text, created_at, line_no, description, printed_marks, printed_sizes";
+  "id, name, producer, category, vintage, region, country, grape_variety, by_glass_price, bottle_price, wine_library_id, inventory_item_id, source, status, review_notes, price_flag, price_flag_note, raw_extracted_text, created_at, line_no, description, printed_marks, printed_sizes, printed_page";
 
 /** The kinds of file a menu read keeps, sniffed from the bytes, never trusted from a name. */
 function sniffMime(bytes: Buffer): { mime: string; ext: string } {
@@ -805,6 +805,8 @@ export interface MenuImportReviewItem {
   /** r109 menu-g3: every size the line prints, as printed; never carried to a house price. */
   printedSizes?: PrintedSize[] | null;
   rawText: string | null;
+  /** r110 menu-g4: the line's page in the kept file, or null when not known. */
+  printedPage?: number | null;
   matched: boolean;
   needsReview: boolean;
   /** ADR 0193: what this line did to the house's own price. */
@@ -1231,6 +1233,7 @@ export class MenusService {
         byGlassPrice: money(line.by_glass_price),
         bottlePrice: money(line.bottle_price),
         printedSizes: keepPrintedSizes(line.printed_sizes, null).sizes,
+        printedPage: line.printed_page ?? null,
         priceFlag: line.price_flag ?? null,
         priceFlagNote: line.price_flag_note ?? null,
       };
@@ -3370,6 +3373,8 @@ export class MenusService {
       printed_marks: keepPrintedMarks(item.printed_marks, item.raw_text),
       // r109 menu-g3: every size the line prints, beside it; never a house price.
       printed_sizes: keepPrintedSizes(item.sizes, item.raw_text).sizes,
+      // r110 menu-g4: the page of the kept file; a CSV or typed line has none.
+      printed_page: item.printed_page ?? null,
       wine_library_id: masterWineId,
       ...(houseItemId ? { inventory_item_id: houseItemId } : {}),
       source: method,
@@ -3464,6 +3469,7 @@ export class MenusService {
         bottlePrice: r.item.bottle_price ?? null,
         printedSizes: keepPrintedSizes(r.item.sizes, r.item.raw_text).sizes,
         rawText: r.item.raw_text ?? null,
+        printedPage: r.item.printed_page ?? null,
         matched: r.matched,
         needsReview: itemNeedsPencil({
           matched: r.matched,
