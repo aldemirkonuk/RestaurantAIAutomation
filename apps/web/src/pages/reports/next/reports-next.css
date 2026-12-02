@@ -542,6 +542,9 @@ html[data-mudavym-ground='charcoal'] .rp-tip {
 }
 
 /* ── "show the working": the basis line the SERVER wrote ──────────────── */
+.rp-working-toggle {
+  padding: 2px 0;
+}
 .rp-working {
   display: grid;
   grid-template-rows: 0fr;
