@@ -14,7 +14,7 @@ LANGUAGE sql AS $$
   SELECT p_dir, p_status,
          CASE WHEN p_dir = 'outbound' AND p_status IN ('SENT', 'AUTO_SENT', 'SEND_UNCONFIRMED') THEN now() - p_ago END,
          CASE WHEN p_dir = 'inbound' THEN now() - p_ago END, now() - p_ago,
-         CASE WHEN p_auto THEN '{"transport":{"autoSubmitted":"true"}}'::jsonb ELSE '{}'::jsonb END $$;
+         CASE WHEN p_auto THEN '{"transport":{"autoSubmitted":"true","autoReplied":"true"}}'::jsonb ELSE '{}'::jsonb END $$;
 
 -- House 1. Vendors a..h by provider id 7a000000-...-00000000000N; one thread each unless named.
 INSERT INTO public.procurement_conversations
