@@ -60,6 +60,7 @@ const inv = vi.hoisted(() => ({
   reconcile: vi.fn(),
   del: vi.fn(),
   research: vi.fn(async (): Promise<unknown[]> => []),
+  activity: vi.fn(async () => ({ daily: [], heat: [], totalOut28d: 0, totalIn28d: 0, days30: [], includes: { out: '', in: '', window: '' } })),
 }));
 vi.mock('../../../services/api/inventory', async (orig) => ({
   ...(await orig<Record<string, unknown>>()),
@@ -67,6 +68,7 @@ vi.mock('../../../services/api/inventory', async (orig) => ({
   reconcileItem: inv.reconcile,
   deleteInventoryItem: inv.del,
   fetchHouseItemResearch: inv.research,
+  getItemActivity: inv.activity,
 }));
 const tableExport = vi.hoisted(() => ({ exportTable: vi.fn().mockResolvedValue(undefined) }));
 vi.mock('../../../lib/tableExport', () => ({ exportTable: tableExport.exportTable }));
@@ -245,20 +247,11 @@ describe('RowDropdown pour note (INV-W9)', () => {
     reads.record = {};
   });
 
-  it('with a pace on the books, never says the title was never rung up', () => {
+  it('with no till day bars, reads the stock book\'s days and never says the title was never rung up (r111 g1)', () => {
     renderDrop({ row: row({ velocity: 0.3, runway: 15 }) });
-    const note = screen.getByTestId('velocity-none');
-    expect(note.textContent).toBe(
-      'That pace is the last 30 days of sales on the books. The day-by-day chart is not drawn for this title yet.',
-    );
-    expect(screen.getByTestId('row-dropdown').textContent).not.toMatch(/never rung/i);
-  });
-
-  it('with a pace of zero, says there were no sales in 30 days', () => {
-    renderDrop({ row: row({ velocity: 0, runway: null }) });
-    expect(screen.getByTestId('velocity-none').textContent).toBe(
-      'No day-by-day chart either: no sales on the books in the last 30 days.',
-    );
+    expect(screen.getByTestId('ledger-days-note').textContent).toBe('Reading the stock book…');
+    expect(screen.queryByTestId('velocity-none')).toBeNull();
+    expect(screen.getByTestId('row-dropdown').textContent).not.toMatch(/never rung|not drawn for this/i);
   });
 
   it('with an unreadable till book, says it could not be read', () => {
