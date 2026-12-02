@@ -32,6 +32,9 @@ export function menuReadNoteText(n: MenuReadNote): string {
       return `The column ${raw} was not read, so what it holds is not on this menu.`
     case 'price_column_not_read':
       return `The column ${raw} was not read: name it Bottle price / Şişe fiyatı or Glass price / Kadeh fiyatı.`
+    case 'price_column_read_as_bottle':
+      // r111 menu-r111-1 (from #1418): the one bare price column is read, as each line's price.
+      return `The column ${raw} was read as each line's price: a drink's bottle price, a dish's price. If it holds glass prices, name it Glass price / Kadeh fiyatı and read the file again.`
     default:
       return `Line ${n.row} was not read whole.`
   }
