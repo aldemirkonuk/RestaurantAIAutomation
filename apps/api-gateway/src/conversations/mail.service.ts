@@ -845,10 +845,6 @@ export class MailService {
         houseId,
         kept.map((m) => m.id),
       ),
-      this.readWho(
-        houseId,
-        kept.map((m) => m.id),
-      ),
     ]);
     const vouched = await this.readFiledFromHeld(
       kept.filter((m) => direction(m.direction) === "inbound").map((m) => m.id),
