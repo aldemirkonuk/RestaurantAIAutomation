@@ -359,6 +359,19 @@ export function toRow(item: ApiItem, wine?: ApiWine | null): InvRow {
 }
 
 /**
+ * What is taken off for what is on its way: the sent orders in the book's own
+ * unit, as the gateway read them. A part delivery arrives already netted: the
+ * gateway's open quantity for a PARTIALLY_RECEIVED order is ordered less what
+ * the ledger shows received (item-on-order.ts), so nothing more is taken off
+ * here, and an order whose bottles are not known exactly gives null, which
+ * takes nothing off (r110 inventory fix, with #2371).
+ */
+export function countedArriving(onOrder?: ItemOnOrder | 'reading' | 'failed'): number {
+  if (onOrder === undefined || typeof onOrder !== 'object' || !onOrder.readable) return 0;
+  return onOrder.arrivingInBookUnit ?? 0;
+}
+
+/**
  * What to order to bring a title back to par, when both figures are read and it
  * is short. Given what is on order and read, what the supplier already has on
  * its way (sent orders, in the book's own unit) is taken off first (r110 g5).
@@ -368,8 +381,7 @@ export function toRow(item: ApiItem, wine?: ApiWine | null): InvRow {
  */
 export function suggestedToPar(row: InvRow, onOrder?: ItemOnOrder | 'reading' | 'failed'): number | null {
   if (row.stock === null || row.par === null || row.par <= 0) return null;
-  const arriving =
-    onOrder !== undefined && typeof onOrder === 'object' && onOrder.readable ? (onOrder.arrivingInBookUnit ?? 0) : 0;
+  const arriving = countedArriving(onOrder);
   const short = row.par - row.stock - arriving;
   return short > 0 ? short : null;
 }

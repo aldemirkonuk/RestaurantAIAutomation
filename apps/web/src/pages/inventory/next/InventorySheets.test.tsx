@@ -300,6 +300,13 @@ describe('Order more suggests par less what is already on its way (r110 g5)', ()
     expect(said()).toBe('3 bring it to par (10): 3 more are on their way on 1 order; 6 not yet sent are not counted.');
   });
 
+  it('a part delivery is taken off as the gateway nets it: 6 ordered, 3 counted in, 3 still coming', () => {
+    // The gateway has already taken the 3 received off the order (item-on-order.ts), so 3 is what is on its way.
+    mount(sheet(ready([o('a', 'PARTIALLY_RECEIVED', 3, 'bottle', 3)], [], 3)));
+    expect(field()).toBe('3');
+    expect(said()).toBe('3 bring it to par (10): 3 more are on their way on 1 order.');
+  });
+
   it('an order in another unit leaves par - stock and says that order is not counted', () => {
     mount(sheet(ready([o('a', 'IN_TRANSIT', 2, 'case', null)], [], null)));
     expect(field()).toBe('6');

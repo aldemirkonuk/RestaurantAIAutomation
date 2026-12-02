@@ -69,8 +69,9 @@ vi.mock('../../../lib/spotCountOutbox', () => ({
   watchSpotCountOutbox: () => () => undefined,
 }));
 
-import { chipMatch, priceBasisUnstated, priceMovePct, priceSignalsHaveBasis, priceSignalsReadable, readSentence, suggestedToPar, toRow, useInventoryNextData, type InvRow } from './useInventoryNextData';
+import { chipMatch, countedArriving, priceBasisUnstated, priceMovePct, priceSignalsHaveBasis, priceSignalsReadable, readSentence, suggestedToPar, toRow, useInventoryNextData, type InvRow } from './useInventoryNextData';
 import type { ItemOnOrder, ItemOpenOrder } from '../../../services/api/inventory';
+import { toParNote } from './OnOrder';
 
 function mount() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -429,6 +430,19 @@ describe('suggestedToPar takes off what is already on its way (r110 g5)', () => 
     expect(suggestedToPar(gin, 'reading')).toBe(6);
     expect(suggestedToPar(gin, 'failed')).toBe(6);
     expect(suggestedToPar(gin, { readable: false, source: 'x', sent: null, unsent: null, arrivingInBookUnit: null })).toBe(6);
+  });
+
+  it('a part delivery is taken off as the gateway nets it, and no more (r110 fix, with #2371)', () => {
+    // par 10, stock 2, a 12-bottle order with 5 received: the gateway reads 7 open, which is not taken off a second time.
+    const part = ready([o('a', 'PARTIALLY_RECEIVED', 7, 'bottle', 7)], [], 7);
+    const low = { ...gin, stock: 2, par: 20 } as InvRow;
+    expect(countedArriving(part)).toBe(7);
+    expect(suggestedToPar(low, part)).toBe(11);
+    expect(toParNote(part)).toBe('less 7 on its way');
+    // a part delivery beside an order on its way: both are taken off, once.
+    expect(
+      suggestedToPar(gin, ready([o('a', 'PARTIALLY_RECEIVED', 3, 'bottle', 3), o('b', 'IN_TRANSIT', 2, 'bottle', 2)], [], 5)),
+    ).toBe(1);
   });
 
   it('takes nothing off for an order in another unit (arrivingInBookUnit null)', () => {
