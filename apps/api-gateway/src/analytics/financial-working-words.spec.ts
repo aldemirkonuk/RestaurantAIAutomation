@@ -65,7 +65,7 @@ describe("Figures of record says its working in the house's words (r111-7)", () 
       // A sentence has a space and a letter pair after it; a column list ("id, wine_name, …") is a query.
       return lits
         .map((l) => l.replace(/\$\{[^{}]*\}/g, "${}"))
-        .filter((l) => /\s/.test(l.slice(1, -1)) && /\b(basis|—|rather|left blank|because)\b/.test(l));
+        .filter((l) => /\s/.test(l.slice(1, -1)) && /(basis|—|rather|left blank|because)/.test(l));
     };
     const named = FILES.flatMap((f) => prose(f).filter((l) => SNAKE.test(l)).map((l) => `${f}: ${l.slice(0, 90)}`));
     // Log lines and thrown messages are for the operator, not the page; they are listed, not hidden.
