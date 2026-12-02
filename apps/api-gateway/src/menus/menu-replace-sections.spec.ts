@@ -173,6 +173,12 @@ describe("replaceSections -- a new read replaces chosen sections of the current 
     expect(made).toHaveLength(1002);
     expect(made.filter((l) => l.category === "Kokteyller").map((l) => l.name)).toEqual(["New"]);
   });
+
+  it("a read past 1000 lines is added whole", async () => {
+    const f = fakeDb({ restaurant_menus: menus(), menu_items: [line(CURRENT, "Bira"), ...Array.from({ length: 1001 }, () => line(READ, "Bira"))] });
+    const r = await run(f, ["Bira"]);
+    expect(linesOf(f, r.menuId)).toHaveLength(1001);
+  });
 });
 
 describe("POST /menu-versions/:menuId/replace-sections -- owner or manager only", () => {
