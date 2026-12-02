@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { BrandMark } from '../components/brand/BrandMark'
 import { KeepOnPhone } from '../components/onboarding/KeepOnPhone'
 import { HouseCountRow } from '../components/onboarding/HouseCountRow'
+import { HouseInvoiceAddress } from '../components/onboarding/HouseInvoiceAddress'
 import {
   addCustomProvider,
   addProviderFromCatalogue,
@@ -689,6 +690,9 @@ export default function HouseContents() {
 
           {/* onboarding-r110-g2: the first stock count, shelf by shelf. */}
           <HouseCountRow />
+
+          {/* onboarding-r110-g1: forward an invoice here and it lands on Receipts. */}
+          <HouseInvoiceAddress />
 
           <KeepOnPhone />
 
