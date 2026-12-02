@@ -1193,3 +1193,17 @@ describe('MenuNext — a current line lists every size it prints (r110 menu-r110
     expect(block).not.toMatch(/animation|transition/);
   });
 });
+
+describe('Print the menu (r110 menu-g3)', () => {
+  it('any member, staff too, opens the print page in its own tab from the current menu', async () => {
+    role = 'staff';
+    mockGetMenu.mockResolvedValue(menu());
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    mount();
+    const btn = await screen.findByRole('button', { name: 'Print the menu' });
+    expect(btn.style.minHeight).toBe('44px');
+    fireEvent.click(btn);
+    expect(open).toHaveBeenCalledWith('/menu/print', '_blank');
+    open.mockRestore();
+  });
+});
