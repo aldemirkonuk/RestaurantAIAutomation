@@ -1099,6 +1099,12 @@ describe("MenusService — every menu read is kept as its own version", () => {
     const alt = (name: string) => tables.menu_items.find((l) => l.name === name)?.printed_name_alt;
     expect([alt("Mercimek çorbası"), alt("Pinot Gris / Grigio"), alt("Ayran")]).toEqual(["Lentil soup", null, null]);
     expect(tables.menu_items.some((l) => l.name === "Grigio")).toBe(false);
+    // The review reply carries the name as kept, so the review row can show it.
+    const status = await service.readStatus("rest-1", read.menuId);
+    const said = (status.reply?.items ?? []) as Array<{ name: string; nameAlt?: string | null }>;
+    expect(said.map((i) => [i.name, i.nameAlt ?? null]).sort()).toEqual(
+      [["Ayran", null], ["Mercimek çorbası", "Lentil soup"], ["Pinot Gris / Grigio", null]],
+    );
 
     await service.importMenu(
       { method: "csv", data: { csvContent: "name,name_alt,bottle_price\nKünefe,Kunafa,150\n" }, restaurantId: "rest-1" } as any,

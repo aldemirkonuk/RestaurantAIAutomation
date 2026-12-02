@@ -736,6 +736,8 @@ export interface MenuImportReviewItem {
   vintage: string | null;
   region: string | null;
   grapeVariety: string | null;
+  /** r111 menu-g3: the line's name in a second printed language, as kept; null when none. */
+  nameAlt?: string | null;
   byGlassPrice: number | null;
   bottlePrice: number | null;
   /** r109 menu-g3: every size the line prints, as printed; never carried to a house price. */
@@ -1121,6 +1123,7 @@ export class MenusService {
         vintage: line.vintage ?? null,
         region: line.region ?? null,
         grapeVariety: line.grape_variety ?? null,
+        nameAlt: typeof line.printed_name_alt === "string" ? line.printed_name_alt : null,
         byGlassPrice: money(line.by_glass_price),
         bottlePrice: money(line.bottle_price),
         printedSizes: keepPrintedSizes(line.printed_sizes, null).sizes,
@@ -3001,6 +3004,8 @@ export class MenusService {
         vintage: r.item.vintage ?? null,
         region: r.item.region ?? null,
         grapeVariety: r.item.grape_variety ?? null,
+        // The name kept on the row (scan only, keepNameAlt), never the reader's raw field.
+        nameAlt: (menuItemRows[idx]?.printed_name_alt as string | null | undefined) ?? null,
         byGlassPrice: r.item.by_glass_price ?? null,
         bottlePrice: r.item.bottle_price ?? null,
         printedSizes: keepPrintedSizes(r.item.sizes, r.item.raw_text).sizes,
