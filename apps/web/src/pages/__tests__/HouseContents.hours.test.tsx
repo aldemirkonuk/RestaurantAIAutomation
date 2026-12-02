@@ -3,8 +3,8 @@ import { render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('../../services/api/documents', () => ({ documentsApi: { upload: vi.fn() } }))
-vi.mock('../../services/api/arrival', () => ({ skipFolio: vi.fn() }))
+vi.mock('../../services/api/documents', () => ({ documentsApi: { upload: vi.fn(), list: vi.fn().mockResolvedValue([]) } }))
+vi.mock('../../services/api/arrival', () => ({ skipFolio: vi.fn(), readEvidenceRecorded: vi.fn().mockResolvedValue(false) }))
 vi.mock('../../services/api/vendors', () => ({ addCustomProvider: vi.fn() }))
 vi.mock('../../services/api/menus', () => ({ getOnboardingProgress: vi.fn().mockResolvedValue({ vendor_added: true }) }))
 vi.mock('../../services/api/settings', () => ({ settingsApi: { houseCurrency: vi.fn().mockResolvedValue(null) } }))

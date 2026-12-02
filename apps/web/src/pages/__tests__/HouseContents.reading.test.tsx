@@ -12,8 +12,8 @@ vi.mock('../../services/api/menus', () => ({
   getOnboardingProgress: h.getOnboardingProgress,
 }))
 vi.mock('../../services/api/settings', () => ({ settingsApi: { houseCurrency: vi.fn().mockResolvedValue(null) } }))
-vi.mock('../../services/api/documents', () => ({ documentsApi: { upload: vi.fn() } }))
-vi.mock('../../services/api/arrival', () => ({ skipFolio: vi.fn() }))
+vi.mock('../../services/api/documents', () => ({ documentsApi: { upload: vi.fn(), list: vi.fn().mockResolvedValue([]) } }))
+vi.mock('../../services/api/arrival', () => ({ skipFolio: vi.fn(), readEvidenceRecorded: vi.fn().mockResolvedValue(false) }))
 vi.mock('../../services/api/vendors', () => ({ addCustomProvider: vi.fn(), matchVendorCatalogue: vi.fn().mockResolvedValue([]) }))
 vi.mock('../../components/brand/BrandMark', () => ({ BrandMark: () => <span>Mudavym</span> }))
 vi.mock('../../contexts/AuthContext', () => ({ useAuth: () => ({ user: { role: 'owner', restaurantId: 'h1' } }) }))
