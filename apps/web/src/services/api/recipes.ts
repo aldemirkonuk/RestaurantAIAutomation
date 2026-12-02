@@ -548,6 +548,26 @@ export interface TakeOffMenuAnswer {
   skipped: Array<{ id: string; name: string; why: string }>;
 }
 
+/** One recipe that draws a component: per serve, or per batch when it is itself a component; `why` when the amount is not known. */
+export interface Drawer {
+  kind: 'dish' | 'cocktail';
+  id: string;
+  name: string;
+  level: number;
+  through: string | null;
+  amount: number | null;
+  unit: 'ml10' | 'mg' | 'each_milli' | null;
+  per: 'serve' | 'batch' | null;
+  why: 'unit_mismatch' | 'no_yield' | 'no_serves' | null;
+}
+
+export interface DrawnBy {
+  dishId: string;
+  name: string;
+  drawers: Drawer[];
+  cycle: boolean;
+}
+
 export const dishesApi = {
   async list(restaurantId: string): Promise<DishListRow[]> {
     const r = await apiClient.get<DishListRow[]>(`${base(restaurantId)}/dishes`);
@@ -633,6 +653,12 @@ export const dishesApi = {
   /** Says what one batch of a house-made component makes; owner and manager only. Every recipe that draws it is priced again. */
   async setYield(restaurantId: string, dishId: string, body: { amount: number; unit: string }): Promise<{ id: string; name: string; yield: { amount: number; unit: string; qtyBase: number; baseUnit: string } }> {
     const r = await apiClient.patch<{ id: string; name: string; yield: { amount: number; unit: string; qtyBase: number; baseUnit: string } }>(`${base(restaurantId)}/dishes/${encodeURIComponent(dishId)}/yield`, body);
+    return r.data;
+  },
+
+  /** The dishes and drinks whose current recipe draws this house-made component, up to 3 levels (r111 g2). No money. */
+  async drawnBy(restaurantId: string, dishId: string): Promise<DrawnBy> {
+    const r = await apiClient.get<DrawnBy>(`${base(restaurantId)}/dishes/${encodeURIComponent(dishId)}/drawn-by`);
     return r.data;
   },
 

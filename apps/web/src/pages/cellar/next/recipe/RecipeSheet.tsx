@@ -88,6 +88,7 @@ import { useListTax } from './useListTax';
 import { useSayGrams } from './WeighBox';
 import WhatIsInAServe from './WhatIsInAServe';
 import YieldForm from './YieldForm';
+import DrawnBy from './DrawnBy';
 import RecipeTaste, { RecipeTasteLine } from './RecipeTaste';
 import RecipeCard from './RecipeCard';
 import { UNREACHABLE_WORDS } from '../../../../lib/unreachable';
@@ -810,6 +811,7 @@ function Sheet({ owner, holdRoom }: { owner: RecipeOwner; holdRoom: boolean }) {
       ) : null}
 
       {canEdit && isDish ? <YieldForm dishId={owner.id} current={data.yield} /> : null}
+      {isDish && data.yield ? <DrawnBy dishId={owner.id} /> : null}
 
       {canEdit && (lines.length > 0 || data.current) ? (
         <div className="cl-rcp-meta" data-testid="recipe-meta">
