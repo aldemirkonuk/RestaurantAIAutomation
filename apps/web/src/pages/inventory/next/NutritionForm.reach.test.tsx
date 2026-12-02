@@ -10,7 +10,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { ALLERGENS, type ItemNutrition } from '../../../services/api/inventory';
+import { ALLERGENS, inventoryItemKeys, type ItemNutrition } from '../../../services/api/inventory';
 
 const api = vi.hoisted(() => ({ save: vi.fn(), reach: vi.fn(), preview: vi.fn() }));
 vi.mock('../../../services/api/inventory', async (orig) => ({
@@ -30,8 +30,7 @@ const data: ItemNutrition = {
   allergens: ALLERGENS.map((a) => ({ allergen: a, status: a === 'gluten' ? 'contains' : 'free', statedByName: 'Ayşe', statedAt: '2026-11-07T10:00:00Z' })),
 };
 
-function wrap(node: React.ReactNode) {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+function wrap(node: React.ReactNode, qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   return render(
     <MemoryRouter>
       <QueryClientProvider client={qc}>{node}</QueryClientProvider>
@@ -110,6 +109,15 @@ describe('the form previews what a save would change', () => {
     expect(save.disabled).toBe(false);
     fireEvent.click(save);
     await waitFor(() => expect(api.save).toHaveBeenCalledTimes(1));
+  });
+
+  it('a save rereads the card\'s reach', async () => {
+    api.save.mockResolvedValue(data);
+    const qc = new QueryClient();
+    qc.setQueryData(inventoryItemKeys.allergenReach('r1', 'i1'), { recipes: [], reach: [] });
+    wrap(<NutritionForm restaurantId="r1" itemId="i1" data={data} startWithLookup={false} onDone={vi.fn()} />, qc);
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(qc.getQueryState(inventoryItemKeys.allergenReach('r1', 'i1'))?.isInvalidated).toBe(true));
   });
 
   it('an unchanged form asks nothing', async () => {
