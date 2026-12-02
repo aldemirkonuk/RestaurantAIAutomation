@@ -331,7 +331,8 @@ describe("the page's own working is in the house's words, on every cutting (r110
       .replace(/\/\*[\s\S]*?\*\//g, '')
       .replace(/(^|[\s;,(){}])\/\/[^\n]*/g, '$1');
     const lits = src.match(/'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|`(?:[^`\\]|\\.)*`/g) ?? [];
-    return lits.filter((l) => /\s/.test(l.slice(1, -1)));
+    // An expression inside a template (`${g.direction === 'at_most' ? ...}`) is code, not prose.
+    return lits.map((l) => l.replace(/\$\{[^{}]*\}/g, '${}')).filter((l) => /\s/.test(l.slice(1, -1)));
   };
 
   it('[REVERT-FAILS] no sentence a register file writes names a table or column', () => {
