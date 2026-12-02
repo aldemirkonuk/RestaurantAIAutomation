@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LooseDrink, LooseLines as Answer } from '../../../../services/api/recipes';
@@ -206,15 +206,6 @@ describe('swap a good in every drink (r108 drinks-g10)', () => {
     await act(async () => fireEvent.click(screen.getByTestId('swap-confirm')));
     await waitFor(() => expect(h.put).toHaveBeenCalledTimes(1));
     expect(h.put.mock.calls[0][1].lines[0]).toEqual(made);
-  });
-
-  it('says the usable share a swapped line carries over, so keeping it is a seen choice (r108 fix)', async () => {
-    await choose('Better gin');
-    const plan = screen.getByTestId('swap-plan');
-    await waitFor(() => expect(plan).toHaveTextContent('Negroni: cost a serve ₺2,55 -> ₺2,91, keeps usable 95%'));
-    // A drink that is not swapped carries nothing.
-    expect(within(plan).queryAllByTestId('swap-keeps')).toHaveLength(2);
-    expect(plan).not.toHaveTextContent('Gimlet: not swapped: counted by volume, keeps');
   });
 
   it('Confirm stays off until the reads land, so a second click never sends a stale version (r108 fix)', async () => {

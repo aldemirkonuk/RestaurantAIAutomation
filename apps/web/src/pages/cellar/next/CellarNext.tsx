@@ -243,9 +243,9 @@ export default function CellarNext({ ground, category }: CellarNextProps) {
         </div>
 
         {/* ── the signature ───────────────────────────────────────────────
-            Held back with the sections above it while the parent view's
-            registers are read, so it is mounted, not pushed (perf-p4-4). */}
-        {open === null && data.registersLoading ? null : (
+            Mounted from the first paint but hidden while the registers are
+            read (r90): a hidden element holds its room and is never a shift,
+            so it needs no hold-back like the sections above it (perf-p4-4). */}
         <footer
           className="cl-signature"
           style={{
@@ -272,7 +272,6 @@ export default function CellarNext({ ground, category }: CellarNextProps) {
             default.
           </p>
         </footer>
-        )}
       </div>
     </div>
   );

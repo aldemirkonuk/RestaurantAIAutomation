@@ -817,12 +817,11 @@ export class DishesService {
       yieldQtyBase: num(r.yield_qty_base),
       yieldBaseUnit: (r.yield_base_unit ?? null) as string | null,
     }));
-    return { drinks: cards, components };
 
     // The photos last, in one signed batch per 100 drinks; a failed photo read prints the book without them.
     const photos = await photoUrlsOf(client, restaurantId, cards.map((c) => c.cocktailId));
     for (const c of cards) c.photoUrl = photos.get(c.cocktailId) ?? null;
-    return { drinks: cards };
+    return { drinks: cards, components };
   }
 
   /**

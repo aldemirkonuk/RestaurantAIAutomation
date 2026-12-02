@@ -2026,7 +2026,8 @@ describe('what this house’s book is called', () => {
     mock.current = { ...base, registers: null, registersLoading: true };
     draw();
     expect(screen.queryByText('In the building tonight')).toBeNull();
-    expect(screen.queryByText(/Every figure here was read/)).toBeNull();
+    // The signature is mounted but not drawn (r90): a hidden element holds its room and is never a shift.
+    expect((screen.getByText(/Every figure here was read/).closest('footer') as HTMLElement).style.visibility).toBe('hidden');
   });
 
   it('mounts the lower sections once the readout is in', () => {

@@ -569,6 +569,14 @@
     "owner",
     "manager"
   ],
+  "PUT /recipes/:restaurantId/cocktails/:cocktailId/photo (DrinkPhotoController.put)": [
+    "owner",
+    "manager"
+  ],
+  "DELETE /recipes/:restaurantId/cocktails/:cocktailId/photo (DrinkPhotoController.remove)": [
+    "owner",
+    "manager"
+  ],
   "POST /recipes/:restaurantId/cocktails/:cocktailId/cost-preview (RecipesController.previewCost)": [
     "owner",
     "manager"
