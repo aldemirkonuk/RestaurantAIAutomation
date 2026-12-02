@@ -908,6 +908,19 @@ describe("MenusService — every menu read is kept as its own version", () => {
     ]);
   });
 
+  // r111 menu-r111-1 (r110 WALK F2): a one-price sheet was kept with every line unpriced.
+  it("a 'Name,Section,Price' sheet is kept with each line's section and price, and the read says it once", async () => {
+    const tables: Record<string, Row[]> = base();
+    const service = makeService(tables, { wineSubmissions, csvParser: new CsvParserService() });
+    const r = await service.importMenu(
+      { method: "csv", data: { csvContent: "Name,Section,Price\nMercimek,Soups,\"180,50\"\n" }, restaurantId: "rest-1" } as any,
+      "user-1",
+    );
+    expect(r.notes).toEqual([{ row: 1, reason: "price_column_read_as_bottle", raw: "Price" }]);
+    const line = tables.menu_items.find((l) => l.menu_id === r.menuId && l.name === "Mercimek")!;
+    expect(line).toMatchObject({ category: "Soups", bottle_price: 180.5 });
+  });
+
   it("a source that could not be stored is SAID on the version, and the read is still kept", async () => {
     const tables: Record<string, Row[]> = { ...base(), __storageFails: ["bucket unavailable"] as any };
     const service = makeService(tables, { wineSubmissions, csvParser: new CsvParserService() });
