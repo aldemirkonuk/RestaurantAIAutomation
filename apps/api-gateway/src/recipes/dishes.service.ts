@@ -103,6 +103,16 @@ export type RowAllergens =
 
 type Read = PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>;
 
+/**
+ * A good a drink pours: a named line or a linked item, or (with `via` set) a good
+ * reached through a made line, one level. No money lives here, so every role reads it.
+ */
+export interface DrinkGood {
+  inventoryId: string | null;
+  name: string;
+  via: string | null;
+}
+
 /** A dish's figures at today's prices: its current version, its yield and its cost a plate. */
 export interface DishFigures {
   versionId: string;
@@ -119,6 +129,8 @@ export interface DishFigures {
   } | null;
   /** Only when the caller asked for allergens. */
   allergens?: RowAllergens;
+  /** Only when the caller asked for goods. */
+  goods?: DrinkGood[];
 }
 
 /**
@@ -251,6 +263,8 @@ export class DishesService {
     owner: RecipeOwner = "dish",
     opts: {
       allergens?: boolean;
+      /** The goods each recipe pours, with no money (find a drink by a good). */
+      goods?: boolean;
       /**
        * Given, a failed pricing read is not thrown: it is logged, this is
        * called, and every figure's cost is null. Absent, the read is a 503.
@@ -355,6 +369,7 @@ export class DishesService {
       }
     }
     const allergenRows = await allergenRead;
+    const goodsOf = opts.goods ? await this.goodsOf(restaurantId, lines, sentence) : null;
     // A made line is priced through its component, by the same read the drawer uses,
     // so the list and the drawer name one cost for one drink.
     const madeIds = [...new Set([...lines.values()].flat().map((l) => l.component_dish_id).filter(Boolean))] as string[];
@@ -402,7 +417,96 @@ export class DishesService {
       }
       const figures: DishFigures = { versionId: p.versionId, yieldServes, lineCount: rows.length, cost };
       if (opts.allergens) figures.allergens = rowAllergens(rows, yieldServes, allergenRows);
+      if (goodsOf) figures.goods = goodsOf.get(p.versionId) ?? [];
       out.set(p.ownerId, figures);
+    }
+    return out;
+  }
+
+  /**
+   * The goods each version pours: its own lines by the item's name (else the
+   * line's label), then, for a made line, the goods of the component's current
+   * recipe, one level, with `via` the component's name. Names only, never a
+   * price; every read is house-scoped, chunked and paged, and a failed one is a
+   * 503 with the sentence.
+   */
+  private async goodsOf(restaurantId: string, lines: Map<string, any[]>, sentence: string): Promise<Map<string, DrinkGood[]>> {
+    const client = this.db.getClient();
+    const every = [...lines.values()].flat();
+    const madeIds = [...new Set(every.map((l) => l.component_dish_id).filter(Boolean))] as string[];
+    const componentName = new Map<string, string>();
+    const componentLines = new Map<string, any[]>();
+    if (madeIds.length) {
+      const named = await inWaves(chunks(madeIds), (ids) =>
+        this.all<any>("component name read", sentence, (from, to) =>
+          client.from("dishes").select("id, name").eq("restaurant_id", restaurantId).in("id", ids).order("id", { ascending: true }).range(from, to),
+        ),
+      );
+      for (const d of named.flat()) componentName.set(d.id, d.name);
+      const pointers = (
+        await inWaves(chunks(madeIds), (ids) =>
+          this.all<any>("component pointer read", sentence, (from, to) =>
+            client
+              .from("recipe_current_dish")
+              .select("dish_id, version_id")
+              .eq("restaurant_id", restaurantId)
+              .in("dish_id", ids)
+              .order("dish_id", { ascending: true })
+              .range(from, to),
+          ),
+        )
+      ).flat();
+      const dishOf = new Map<string, string>(pointers.map((r) => [r.version_id as string, r.dish_id as string]));
+      const read = await inWaves(chunks([...dishOf.keys()]), (ids) =>
+        this.all<any>("component line read", sentence, (from, to) =>
+          client
+            .from("recipe_lines")
+            .select("id, version_id, position, label, inventory_id")
+            .eq("restaurant_id", restaurantId)
+            .in("version_id", ids)
+            .order("id", { ascending: true })
+            .range(from, to),
+        ),
+      );
+      for (const l of read.flat()) componentLines.set(dishOf.get(l.version_id)!, [...(componentLines.get(dishOf.get(l.version_id)!) ?? []), l]);
+    }
+    const itemIds = [
+      ...new Set([...every, ...[...componentLines.values()].flat()].map((l) => l.inventory_id).filter(Boolean)),
+    ] as string[];
+    const itemName = new Map<string, string>();
+    const itemReads = await inWaves(chunks(itemIds, 100), (ids) =>
+      this.all<any>("item name read", sentence, (from, to) =>
+        client
+          .from("restaurant_inventory")
+          .select("id, display_name")
+          .eq("restaurant_id", restaurantId)
+          .in("id", ids)
+          .order("id", { ascending: true })
+          .range(from, to),
+      ),
+    );
+    for (const i of itemReads.flat()) itemName.set(i.id, i.display_name);
+
+    const nameOf = (l: any) => (l.inventory_id && itemName.get(l.inventory_id)) || (l.label as string | null) || "";
+    const out = new Map<string, DrinkGood[]>();
+    for (const [versionId, rows] of lines) {
+      const goods: DrinkGood[] = [];
+      const seen = new Set<string>();
+      const add = (g: DrinkGood) => {
+        const key = `${g.inventoryId ?? g.name.toLowerCase()}|${g.via ?? ""}`;
+        if (!g.name || seen.has(key)) return;
+        seen.add(key);
+        goods.push(g);
+      };
+      for (const l of [...rows].sort((a, b) => a.position - b.position)) {
+        add({ inventoryId: l.inventory_id ?? null, name: nameOf(l), via: null });
+        if (!l.component_dish_id) continue;
+        const via = componentName.get(l.component_dish_id) ?? (l.label as string);
+        for (const c of [...(componentLines.get(l.component_dish_id) ?? [])].sort((a, b) => a.position - b.position)) {
+          add({ inventoryId: c.inventory_id ?? null, name: nameOf(c), via });
+        }
+      }
+      out.set(versionId, goods);
     }
     return out;
   }
@@ -620,6 +724,7 @@ export class DishesService {
     let costsUnread = false;
     const figures = await this.figures(restaurantId, drinks.map((d) => d.id), money, DRINK_FIGURES_UNREAD, "cocktail", {
       allergens: true,
+      goods: true,
       pricingUnread: () => {
         costsUnread = true;
       },
@@ -631,6 +736,7 @@ export class DishesService {
         price: money && d.price != null ? Number(d.price) : null,
         ...this.figureFields(figures.get(d.id)),
         allergens: figures.get(d.id)?.allergens ?? null,
+        goods: figures.get(d.id)?.goods ?? [],
       })),
     };
   }
