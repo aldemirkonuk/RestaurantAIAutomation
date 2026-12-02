@@ -1,4 +1,4 @@
-# fix/setup-count-step-waits-for-a-count (r36 onboarding gap 1, 2026-11-13)
+## fix/setup-count-step-waits-for-a-count (r36 onboarding gap 1, 2026-11-13) — CLOSED — 2026-11-13
 
 Making the first menu current puts every drink on the house's list at
 stock 0 with no count (`restaurant_inventory.last_counted_at` null). The
