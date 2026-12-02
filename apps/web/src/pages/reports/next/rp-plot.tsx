@@ -16,7 +16,9 @@
  *     claim; `<Nothing>` says which register is empty instead.
  *  3. **Every plot names its axes and its unit.** A number with no unit is a
  *     number the reader has to guess at, and a guess about money is expensive.
- *     Both axes carry a label; the tooltip repeats the unit in words.
+ *     Both axes are named in ONE caption above the plot (never a rotated
+ *     title on the axis, which sat on the tick labels); the tooltip repeats
+ *     the unit in words.
  *  4. **A reference line is the SERVER's threshold or it does not exist.** The
  *     quadrant crosshair is `menuEngineering.medians`; the forecast seam is
  *     where measurement stops. Nothing on this page draws a rule we invented.
@@ -31,16 +33,19 @@
  * a screen reader without a second description.
  */
 
-import { useState, type ReactNode } from 'react';
+import { useState, type CSSProperties, type ReactNode } from 'react';
 import {
   Area,
   AreaChart,
   Bar,
   BarChart,
   CartesianGrid,
-  Label,
+  Cell,
+  ComposedChart,
+  LabelList,
   Line,
   LineChart,
+  ReferenceDot,
   ReferenceLine,
   ResponsiveContainer,
   Scatter,
@@ -51,36 +56,148 @@ import {
   ZAxis,
 } from 'recharts';
 import { turn } from '@/lib/mudavym';
+import { tipMotion, useAfterPaint, useDrawIn } from './rp-draw';
 import { EM, MONO, failureLine, type Failure } from './rp-format';
+import { choose, planCombo, type ComboPick, type ComboPlan } from './rp-combo';
 import type { CatSeries, Fig, MatrixSeries, PointSeries, TableSpec } from './rp-view';
 
 /* ─────────────────────────────────────────────────── shared chrome ─────── */
 
+/** The smallest type on a plot: a tick, a reference label (N-03, 11 px floor). */
+const TICK_PX = 11;
+
 const AXIS = {
-  stroke: 'var(--paper-2)',
-  tick: { fill: 'var(--ink-4)', fontSize: 9.5, fontFamily: MONO },
+  stroke: 'transparent',
+  tick: { fill: 'var(--ink-4)', fontSize: TICK_PX, fontFamily: MONO, fontVariantNumeric: 'tabular-nums' },
   tickLine: false,
+  axisLine: false,
 } as const;
 
-const AXIS_LABEL = {
-  fill: 'var(--ink-4)',
-  fontSize: 9,
-  fontFamily: MONO,
-  letterSpacing: '0.08em',
-} as const;
+/**
+ * Room for the first x label on a line or an area. Its centre sits on the
+ * plot's left edge, so half of "Oct 20" used to print over the "$0" of the
+ * value axis. Twenty pixels clears half of a six-glyph label at tick size.
+ * The right is for the last label, centred on the plot's right edge, whose
+ * second half used to run out of the svg ("Sat" ended a pixel past the plot).
+ * Bars keep their band padding and need none.
+ */
+export const X_ORIGIN_PAD = { left: 20, right: 14 } as const;
+
+/** A hairline at 6% ink: the grid is there to be read against, not looked at. */
+const GRID = { stroke: 'var(--ink-1)', strokeOpacity: 0.06 } as const;
+
+/** The hover crosshair: one 1 px hairline in ink, not a second colour. */
+const CROSSHAIR = { stroke: 'var(--ink-3)', strokeWidth: 1 } as const;
+
+/** Where measurement stops: a solid 1 px divider (the dashed rule is for thresholds the server sent). */
+const SEAM = { stroke: 'var(--ink-3)', strokeWidth: 1 } as const;
 
 const RULE = { stroke: 'var(--ink-3)', strokeDasharray: '2 3' } as const;
 
-/** Room for the two axis labels. Kept in one place so every plot agrees. */
-const MARGIN = { top: 8, right: 8, bottom: 14, left: 2 } as const;
+/** One mono glyph at tick size, kept a touch generous: jsdom and a server render cannot measure text. */
+const TICK_GLYPH_PX = TICK_PX * 0.62;
 
-function Plot({ children }: { children: ReactNode }) {
+/**
+ * A value axis's width, from its widest tick label (N-03), so a long figure
+ * never runs under the plot's edge and a short one does not waste the left
+ * gutter. `labels` are the tick strings the axis will print: the extremes of
+ * the data run through the same formatter the axis uses.
+ */
+export function gutterFor(labels: ReadonlyArray<string>): number {
+  const longest = labels.reduce((n, l) => Math.max(n, l.length), 0);
+  return Math.max(32, Math.ceil(longest * TICK_GLYPH_PX) + 8);
+}
+
+/** The ticks a value axis is likely to print: zero, the extremes, and one step past the top. */
+function tickLabels(values: ReadonlyArray<number | null | undefined>, format: (v: number) => string): string[] {
+  const real = values.filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+  if (real.length === 0) return [format(0)];
+  const hi = Math.max(...real);
+  const lo = Math.min(...real);
+  return [format(0), format(lo), format(hi), format(Math.ceil(hi * 1.2))];
+}
+
+/** Room above and beside the drawing; the titles live in the caption now, so the bottom is tight. */
+const MARGIN = { top: 8, right: 8, bottom: 4, left: 2 } as const;
+
+/**
+ * The hover detail never runs past the plot's edge, where `.rp-plot` clips it
+ * (audit G16, r28 gap 18). recharts keeps a tooltip at or right of the plotting
+ * area's left edge (the margin and the value axis) and flips it left when it
+ * would pass the right edge; a tooltip wider than the room right of that edge
+ * still ran out of the box and lost its end. Bounding its width to that room,
+ * and letting a long name wrap (`.rp-tip`), keeps the whole of it on the plot
+ * at any cutting width. The room depends on the axis's own gutter.
+ */
+export function tipWrapper(gutter: number): CSSProperties {
+  return { maxWidth: `calc(100% - ${MARGIN.left + gutter}px)`, zIndex: 2 };
+}
+
+/** "taken" and "₺ a day" read as "Taken, ₺ a day"; a unit that only repeats the name is left out. */
+function titled(name: string, unit?: string): string {
+  const head = name.charAt(0).toUpperCase() + name.slice(1);
+  const u = (unit ?? '').trim();
+  if (!u || u.toLowerCase() === name.trim().toLowerCase()) return head;
+  return `${head}, ${u}`;
+}
+
+/**
+ * What a plot is drawing, said once above it (N-03). It replaces the rotated
+ * title on each value axis, which sat on the tick labels: one caption in the
+ * reader's reading order, 11 px, never in the way of a figure.
+ */
+function PlotCaption({ children }: { children: ReactNode }) {
+  return <p className="rp-plot-cap">{children}</p>;
+}
+
+/** The one-sentence reading a screen reader gets in place of the picture: the high and the low. */
+export function readingOf(
+  rows: ReadonlyArray<{ label: string; v: number | null | undefined }>,
+  format: (v: number) => string,
+  unit: string,
+): string {
+  const real = rows.filter((r): r is { label: string; v: number } => typeof r.v === 'number');
+  if (real.length < 2) return '';
+  let hi = real[0];
+  let lo = real[0];
+  for (const r of real) {
+    if (r.v > hi.v) hi = r;
+    if (r.v < lo.v) lo = r;
+  }
+  if (hi.v === lo.v) return `. Every point is ${format(hi.v)} ${unit}`.trimEnd();
+  return `. Highest ${hi.label}, ${format(hi.v)} ${unit}; lowest ${lo.label}, ${format(lo.v)} ${unit}`.trimEnd();
+}
+
+/**
+ * The frame every recharts drawing sits in. It names itself for a screen
+ * reader in words (`label`), because the SVG inside is a picture: the same
+ * register's table drawing is the readable form, one "Draw as" away.
+ */
+function Plot({
+  children,
+  label,
+  caption,
+  held = false,
+}: {
+  children: ReactNode;
+  label: string;
+  /** The slot is drawn, the drawing is not yet (`useAfterPaint`): a heavy plot's first frame. */
+  held?: boolean;
+  /** What is drawn, said once above the plot (N-03). */
+  caption?: ReactNode;
+}) {
+  const { ref, state } = useDrawIn();
   return (
-    <div className="rp-plot">
-      <ResponsiveContainer width="100%" height="100%" debounce={1}>
-        {children as never}
-      </ResponsiveContainer>
-    </div>
+    <>
+      {caption != null && <PlotCaption>{caption}</PlotCaption>}
+      <div className="rp-plot" role="img" aria-label={label} ref={ref} data-draw={state}>
+        {!held && (
+          <ResponsiveContainer width="100%" height="100%" debounce={1}>
+            {children as never}
+          </ResponsiveContainer>
+        )}
+      </div>
+    </>
   );
 }
 
@@ -92,6 +209,7 @@ function Tip({
   unit,
   format,
   projectedLabel,
+  priorLabel,
 }: {
   active?: boolean;
   payload?: Array<{ dataKey?: string | number; value?: number | null; payload?: unknown }>;
@@ -99,20 +217,27 @@ function Tip({
   unit: string;
   format: (v: number) => string;
   projectedLabel?: string;
+  priorLabel?: string;
 }) {
   if (!active || !payload || payload.length === 0) return null;
-  const row = payload[0]?.payload as { full?: string } | undefined;
+  const row = payload[0]?.payload as { full?: string; isProjected?: boolean } | undefined;
   const rows = payload.filter((p) => typeof p.value === 'number');
   if (rows.length === 0) return null;
   return (
     <div className="rp-tip">
       <span className="rp-tip__head">{row?.full ?? String(label ?? '')}</span>
-      {rows.map((p) => (
-        <span key={String(p.dataKey)} className="rp-tip__row">
-          <b>{format(p.value as number)}</b> {unit}
-          {p.dataKey === 'projected' && projectedLabel ? ` · ${projectedLabel}` : ''}
-        </span>
-      ))}
+      {rows.map((p) => {
+        // A bar drawing carries one series, so a projected bar says so itself.
+        const projected =
+          p.dataKey === 'projected' || (p.dataKey === 'shown' && row?.isProjected === true);
+        return (
+          <span key={String(p.dataKey)} className="rp-tip__row">
+            <b>{format(p.value as number)}</b> {unit}
+            {projected && projectedLabel ? ` · ${projectedLabel}` : ''}
+            {p.dataKey === 'prior' && priorLabel ? ` · ${priorLabel}` : ''}
+          </span>
+        );
+      })}
     </div>
   );
 }
@@ -191,8 +316,15 @@ export function RegisterBody<T>({
  * a figure computed from WAC on 2 rows in 72. Reprinting it verbatim is the
  * only version of this line that cannot go stale.
  */
-export function Working({ lines }: { lines: Array<string | null | undefined> }) {
-  const [open, setOpen] = useState(false);
+export function Working({
+  lines,
+  defaultOpen = false,
+}: {
+  lines: Array<string | null | undefined>;
+  /** Open on first paint. The flat view starts open: it has the room. */
+  defaultOpen?: boolean;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
   const real = lines.filter((l): l is string => !!l && l.trim() !== '');
   if (real.length === 0) return null;
   return (
@@ -213,8 +345,10 @@ export function Working({ lines }: { lines: Array<string | null | undefined> }) 
       >
         <div>
           <ul style={{ margin: '4px 0 0', padding: '0 0 0 14px', display: 'grid', gap: 3 }}>
-            {real.map((l) => (
-              <li key={l} className="rp-cap">
+            {/* Keyed by position AND text: a server can return the same
+                sentence twice, and a text-only key collapsed the pair into one. */}
+            {real.map((l, i) => (
+              <li key={`${i}:${l}`} className="rp-cap">
                 {l}
               </li>
             ))}
@@ -228,13 +362,27 @@ export function Working({ lines }: { lines: Array<string | null | undefined> }) 
 /* ─────────────────────────────────────────────── figures of record ─────── */
 
 /** One labelled figure. Tabular mono; an unknown is the dash, always. */
-export function FigureRow({ label, value, note }: { label: string; value: string; note?: string }) {
+const NBSP = '\u00a0';
+
+export function FigureRow({
+  label,
+  value,
+  note,
+  held = false,
+}: {
+  label: string;
+  value: string;
+  note?: string;
+  /** Not shown for this drawing: on a phone its row keeps the space (hidden), elsewhere it is not drawn. */
+  held?: boolean;
+}) {
   const unknown = value === EM;
   return (
-    <div className="rp-fig">
-      <dt>{label}</dt>
+    <div className="rp-fig" data-held={held ? '' : undefined} aria-hidden={held ? true : undefined}>
+      {/* A held row says nothing (a non-breaking space), so the figure is never on the page twice. */}
+      <dt>{held ? NBSP : label}</dt>
       <dd data-unknown={unknown} title={unknown ? note : undefined}>
-        {value}
+        {held ? NBSP : value}
       </dd>
     </div>
   );
@@ -265,68 +413,200 @@ export function BigFigure({ fig, window }: { fig: Fig; window: string }) {
  * `projected` is always the dashed/hollow half: a forecast that looks like a
  * measurement is a lie told with a stroke width.
  */
+/**
+ * Which category ticks to draw. A week (seven short names) always fits, so it
+ * shows every day: `preserveStartEnd` with a 26px gap dropped Mon, Wed and Sat
+ * from "The week's shape" on a 340px plot. Longer runs keep the first and last
+ * and thin the middle rather than overprint.
+ */
+export function tickInterval(rows: ReadonlyArray<{ label: string }>): 0 | 'preserveStartEnd' {
+  return rows.length <= 7 && rows.every((r) => r.label.length <= 5) ? 0 : 'preserveStartEnd';
+}
+
+/** One bar's place in the rise: `--rp-i` of `--rp-n` fixes its delay inside the 160 ms sweep (reports-next.css, `rp-grow`). */
+const stagger = (i: number, n: number): CSSProperties =>
+  ({ ['--rp-i' as string]: i, ['--rp-n' as string]: n }) as CSSProperties;
+
+/** Value labels over bars hold when the bars are few enough that they cannot touch. */
+export const LABEL_BARS_MAX = 8;
+
+/** A bar's figure in tabular mono over it (N-15); the formatter is the axis's own. */
+function valueLabels(dataKey: string, format: (v: number) => string) {
+  return (
+    <LabelList
+      dataKey={dataKey}
+      position="top"
+      className="rp-bar-value"
+      formatter={(v: unknown) => (typeof v === 'number' ? format(v) : '')}
+      style={{ fontFamily: MONO, fontSize: TICK_PX, fontVariantNumeric: 'tabular-nums', fill: 'var(--ink-2)' }}
+    />
+  );
+}
+
+const KIND_WORDS = { line: 'A line', area: 'An area', bars: 'Bars' } as const;
+
+/** The most points a drawing carries; the table keeps every one (r102 M7: 365 days drew 365 recharts nodes and froze a frame). */
+export const MAX_DRAWN = 150;
+
+/**
+ * At most `max` of the rows, in order: the first and last, the seam where
+ * measurement stops (and any row a reference line names), and the highest row
+ * of each stretch between. A row kept is a real row, never an average, so a
+ * tooltip still tells a day that happened.
+ */
+export function thinCats<T extends { label: string; value?: number | null; projected?: number | null }>(
+  data: readonly T[],
+  refs: ReadonlyArray<{ x?: string | number | null }> = [],
+  max: number = MAX_DRAWN,
+): T[] {
+  if (data.length <= max) return data as T[];
+  const must = new Set<number>([0, data.length - 1]);
+  const named = new Set(refs.map((r) => r.x).filter((x) => x != null).map(String));
+  data.forEach((d, i) => {
+    const edge = i > 0 && (data[i - 1].value == null) !== (d.value == null);
+    if (edge || named.has(d.label)) must.add(i);
+  });
+  const rest = data.map((_, i) => i).filter((i) => !must.has(i));
+  const buckets = Math.max(max - must.size, 1);
+  const size = Math.ceil(rest.length / buckets);
+  for (let at = 0; at < rest.length; at += size) {
+    const chunk = rest.slice(at, at + size);
+    const top = (i: number) => data[i].value ?? data[i].projected ?? -Infinity;
+    must.add(chunk.reduce((best, i) => (top(i) > top(best) ? i : best), chunk[0]));
+  }
+  return [...must].sort((a, b) => a - b).map((i) => data[i]);
+}
+
+/** More drawn points than this (a 365-day till: 124 bars) mount a frame after the tap, not in it. */
+export const HOLD_OVER = 100;
+
 export function CatPlot({ series, kind }: { series: CatSeries; kind: 'line' | 'area' | 'bars' }) {
-  const { data, xLabel, yLabel, unit, format, refs, projectedLabel } = series;
-  const hasProjection = data.some((d) => d.projected != null);
+  const { data: all, xLabel, yLabel, unit, format, refs, projectedLabel, priorLabel } = series;
+  const data = thinCats(all, refs);
+  const heavy = data.length > HOLD_OVER;
+  const painted = useAfterPaint(heavy ? `${kind}:${data.length}` : null);
+  const held = heavy && !painted;
+  const thinned = data.length < all.length;
+  const hasProjection = all.some((d) => d.projected != null);
+  // The window just before, dashed beside the measured one. Drawn only when
+  // some day of it is known; a day that is not stays a gap, never a zero.
+  const hasPrior = all.some((d) => d.prior != null);
+  const label = `${KIND_WORDS[kind]} of ${yLabel} by ${xLabel}${
+    hasProjection ? `, the ${projectedLabel ?? 'projected'} part dashed` : ''
+  }${hasPrior ? `, ${priorLabel ?? 'the prior window'} dashed beside it` : ''}${readingOf(
+    all.map((d) => ({ label: d.full ?? d.label, v: d.value ?? d.projected })),
+    format,
+    unit,
+  )}`;
+  const caption = `${titled(yLabel, unit)} · by ${xLabel}${
+    thinned ? ` · ${data.length} of ${all.length}, the highest of each stretch; the table has every one` : ''
+  }`;
+  const gutter = gutterFor(
+    tickLabels(
+      [...all.map((d) => d.value), ...all.map((d) => d.projected), ...all.map((d) => d.prior), ...(refs ?? []).map((r) => r.y)],
+      format,
+    ),
+  );
   const tip = (
     <Tooltip
-      cursor={kind === 'bars' ? { fill: 'var(--seal-tint)' } : { stroke: 'var(--seal-ring)' }}
+      wrapperStyle={tipWrapper(gutter)}
+      {...tipMotion()}
+      cursor={kind === 'bars' ? { fill: 'var(--seal-tint)' } : CROSSHAIR}
       content={
-        <Tip unit={unit} format={format} projectedLabel={projectedLabel} /> as unknown as never
+        <Tip unit={unit} format={format} projectedLabel={projectedLabel} priorLabel={priorLabel} /> as unknown as never
       }
     />
   );
   const axes = (
     <>
-      <CartesianGrid vertical={false} stroke="var(--paper-2)" />
-      <XAxis dataKey="label" {...AXIS} interval="preserveStartEnd" minTickGap={26}>
-        <Label value={xLabel} position="insideBottom" offset={-11} style={AXIS_LABEL} />
-      </XAxis>
-      <YAxis {...AXIS} width={52} tickFormatter={(v: number) => format(v)}>
-        <Label value={yLabel} angle={-90} position="insideLeft" offset={12} style={AXIS_LABEL} />
-      </YAxis>
+      <CartesianGrid vertical={false} {...GRID} />
+      <XAxis
+        dataKey="label"
+        {...AXIS}
+        interval={tickInterval(data)}
+        minTickGap={26}
+        padding={kind === 'bars' ? undefined : X_ORIGIN_PAD}
+      />
+      <YAxis {...AXIS} width={gutter} tickFormatter={(v: number) => format(v)} />
       {tip}
       {(refs ?? []).map((r) => (
         <ReferenceLine
           key={r.label}
           y={r.y}
           x={r.x}
-          {...RULE}
+          {...(r.x != null ? SEAM : RULE)}
           label={{
             value: r.label,
             position: 'insideTopRight',
             fill: 'var(--ink-4)',
-            fontSize: 8.5,
+            fontSize: TICK_PX,
             fontFamily: MONO,
           }}
         />
       ))}
+      {(refs ?? []).flatMap((r) => {
+        // The seam where measurement stops: a 4 px dot on the line where it crosses.
+        const at = r.x != null ? data.find((d) => d.label === r.x) : undefined;
+        const y = at ? (at.value ?? at.projected) : null;
+        return typeof y === 'number'
+          ? [<ReferenceDot key={`${r.label}:dot`} x={r.x} y={y} r={4} fill="var(--seal)" stroke="var(--paper-0)" strokeWidth={1.5} className="rp-seam-dot" />]
+          : [];
+      })}
     </>
   );
 
-  if (kind === 'bars')
+  if (kind === 'bars') {
+    // ONE bar series, so every day keeps a full-width slot. A day that was
+    // measured is drawn measured, including the seam day the line drawings
+    // share between both halves; a day that is only expected is the hollow,
+    // dashed bar in the same slot. Two grouped series put a measured and a
+    // projected bar side by side at half width, and drew the seam twice.
+    const rows = data.map((d) => ({
+      ...d,
+      shown: d.value ?? d.projected ?? null,
+      isProjected: d.value == null && d.projected != null,
+    }));
+    const labelled = rows.length <= LABEL_BARS_MAX;
     return (
-      <Plot>
-        <BarChart data={data} margin={MARGIN}>
+      <Plot label={label} caption={caption} held={held}>
+        <BarChart data={rows} margin={labelled ? { ...MARGIN, top: 20 } : MARGIN}>
           {axes}
-          <Bar dataKey="value" fill="var(--seal)" radius={[3, 3, 0, 0]} isAnimationActive={false} />
-          {hasProjection && (
+          <Bar dataKey="shown" radius={[3, 3, 0, 0]} isAnimationActive={false}>
+            {labelled && valueLabels('shown', format)}
+            {rows.map((r, i) =>
+              r.isProjected ? (
+                <Cell
+                  key={`${i}:${r.label}`}
+                  fill="var(--seal-tint)"
+                  stroke="var(--seal-deep)"
+                  strokeDasharray="3 2"
+                  data-projected="true"
+                  style={stagger(i, rows.length)}
+                />
+              ) : (
+                <Cell key={`${i}:${r.label}`} fill="var(--seal)" data-projected="false" style={stagger(i, rows.length)} />
+              ),
+            )}
+          </Bar>
+          {hasPrior && (
             <Bar
-              dataKey="projected"
-              fill="var(--seal-tint)"
+              dataKey="prior"
+              fill="transparent"
               stroke="var(--seal-deep)"
               strokeDasharray="3 2"
               radius={[3, 3, 0, 0]}
               isAnimationActive={false}
+              data-prior="true"
             />
           )}
         </BarChart>
       </Plot>
     );
+  }
 
   if (kind === 'area')
     return (
-      <Plot>
+      <Plot label={label} caption={caption} held={held}>
         <AreaChart data={data} margin={MARGIN}>
           {axes}
           <Area
@@ -352,12 +632,25 @@ export function CatPlot({ series, kind }: { series: CatSeries; kind: 'line' | 'a
               dot={false}
             />
           )}
+          {hasPrior && (
+            <Area
+              type="monotone"
+              dataKey="prior"
+              stroke="var(--ink-3)"
+              strokeWidth={1.2}
+              strokeDasharray="2 3"
+              fill="transparent"
+              isAnimationActive={false}
+              connectNulls={false}
+              dot={false}
+            />
+          )}
         </AreaChart>
       </Plot>
     );
 
   return (
-    <Plot>
+    <Plot label={label} caption={caption} held={held}>
       <LineChart data={data} margin={MARGIN}>
         {axes}
         <Line
@@ -381,8 +674,199 @@ export function CatPlot({ series, kind }: { series: CatSeries; kind: 'line' | 'a
             connectNulls={false}
           />
         )}
+        {hasPrior && (
+          <Line
+            type="monotone"
+            dataKey="prior"
+            stroke="var(--ink-3)"
+            strokeWidth={1.2}
+            strokeDasharray="2 3"
+            dot={false}
+            isAnimationActive={false}
+            connectNulls={false}
+          />
+        )}
       </LineChart>
     </Plot>
+  );
+}
+
+/**
+ * A measure named for the caption: "Label (unit)", and just "Label" when the
+ * unit only repeats the label ("Checks" in checks, "Taken" in taken), which
+ * would read as "Checks, in checks".
+ */
+function named(m: { label: string; unit: string }): string {
+  const same = m.unit.trim().toLowerCase() === m.label.trim().toLowerCase();
+  return same ? m.label : `${m.label} (${m.unit})`;
+}
+
+/**
+ * Bars for one measure and a line for another, on the same points — see
+ * `rp-combo.ts` for the three rules (one axis per unit, a gap is a gap, the
+ * picker never names a measure twice).
+ *
+ * The picker is shown only when the register offers more than two measures; with
+ * exactly two there is nothing to choose. `pick`/`onPick` make it controlled
+ * (the sheet keeps the choice above the cutting, keyed by its id, so moving the
+ * cutting never loses it). The full-screen view holds its own choice the same
+ * way, one level up in `CuttingFlat`, so it survives a "Draw as" flip there and
+ * is never written to the sheet. With no `onPick` at all it keeps its own.
+ */
+export function ComboPlot({
+  series,
+  pick,
+  onPick,
+}: {
+  series: CatSeries;
+  pick?: Partial<ComboPick>;
+  onPick?: (p: ComboPick) => void;
+}) {
+  const [own, setOwn] = useState<Partial<ComboPick> | undefined>(pick);
+  const plan = planCombo(series, onPick ? pick : own);
+  if (!plan) return null;
+  const set = (side: keyof ComboPick, key: string) => {
+    const next = choose(plan.pick, side, key);
+    if (onPick) onPick(next);
+    else setOwn(next);
+  };
+  const { bars, line, split, rows } = plan;
+  const shared = split ? null : bars.unit;
+  const barGutter = gutterFor(tickLabels(rows.map((r) => r.bar), bars.format));
+  const lineGutter = split ? gutterFor(tickLabels(rows.map((r) => r.line), line.format)) : 0;
+  const caption = split
+    ? `${titled(bars.label, bars.unit)} (bars, left) · ${titled(line.label, line.unit)} (line, right) · by ${series.xLabel}`
+    : `${titled(bars.label, shared ?? undefined)} · by ${series.xLabel}`;
+  const words = split
+    ? `Bars: ${named(bars)}, on the left scale. Line: ${named(line)}, on the right scale.`
+    : `Bars: ${bars.label}. Line: ${line.label}. Both are in ${bars.unit}, so they share one scale.`;
+  return (
+    <>
+      {plan.measures.length > 2 && (
+        <div className="rp-row rp-no-drag" style={{ gap: 8, flexWrap: 'wrap' }}>
+          <label className="rp-field">
+            <span className="rp-eyebrow">Bars show</span>
+            <select
+              className="rp-select rp-focus"
+              aria-label="Bars show"
+              value={plan.pick.bars}
+              onChange={(e) => set('bars', e.target.value)}
+            >
+              {plan.measures.map((m) => (
+                <option key={m.key} value={m.key}>
+                  {m.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="rp-field">
+            <span className="rp-eyebrow">Line shows</span>
+            <select
+              className="rp-select rp-focus"
+              aria-label="Line shows"
+              value={plan.pick.line}
+              onChange={(e) => set('line', e.target.value)}
+            >
+              {plan.measures.map((m) => (
+                <option key={m.key} value={m.key}>
+                  {m.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      )}
+      <Plot
+        label={`Bars of ${bars.label} and a line of ${line.label} by ${series.xLabel}${readingOf(
+          rows.map((r) => ({ label: r.full ?? r.label, v: r.bar })),
+          bars.format,
+          bars.unit,
+        )}`}
+        caption={caption}
+      >
+        <ComposedChart
+          data={rows}
+          margin={{ ...MARGIN, ...(split ? { right: 2 } : {}), ...(rows.length <= LABEL_BARS_MAX ? { top: 20 } : {}) }}
+        >
+          <CartesianGrid vertical={false} {...GRID} />
+          <XAxis dataKey="label" {...AXIS} interval={tickInterval(rows)} minTickGap={26} />
+          <YAxis
+            yAxisId="bars"
+            {...AXIS}
+            width={barGutter}
+            tickFormatter={(v: number) => bars.format(v)}
+          />
+          {split && (
+            <YAxis
+              yAxisId="line"
+              orientation="right"
+              {...AXIS}
+              width={lineGutter}
+              tickFormatter={(v: number) => line.format(v)}
+            />
+          )}
+          <Tooltip
+            wrapperStyle={tipWrapper(barGutter)}
+            {...tipMotion()}
+            cursor={{ fill: 'var(--seal-tint)' }}
+            content={<ComboTip plan={plan} /> as unknown as never}
+          />
+          <Bar
+            yAxisId="bars"
+            dataKey="bar"
+            name={bars.label}
+            fill="var(--seal)"
+            radius={[3, 3, 0, 0]}
+            isAnimationActive={false}
+          >
+            {rows.length <= LABEL_BARS_MAX && valueLabels('bar', bars.format)}
+            {rows.map((r, i) => (
+              <Cell key={`${i}:${r.label}`} fill="var(--seal)" style={stagger(i, rows.length)} />
+            ))}
+          </Bar>
+          <Line
+            yAxisId={split ? 'line' : 'bars'}
+            dataKey="line"
+            name={line.label}
+            type="monotone"
+            stroke="var(--ink-2)"
+            strokeWidth={1.8}
+            dot={{ r: 2.4, fill: 'var(--ink-2)', stroke: 'var(--ink-2)' }}
+            isAnimationActive={false}
+            connectNulls={false}
+          />
+        </ComposedChart>
+      </Plot>
+      <p className="rp-cap">{words}</p>
+    </>
+  );
+}
+
+/** The tooltip for the combination: each measure in its OWN unit, in words. */
+function ComboTip({
+  active,
+  payload,
+  plan,
+}: {
+  active?: boolean;
+  payload?: Array<{ payload?: { full?: string; bar: number | null; line: number | null } }>;
+  plan: ComboPlan;
+}) {
+  const row = active ? payload?.[0]?.payload : undefined;
+  if (!row) return null;
+  const lines: Array<[string, number | null, ComboPlan['bars']]> = [
+    ['Bars', row.bar, plan.bars],
+    ['Line', row.line, plan.line],
+  ];
+  return (
+    <div className="rp-tip">
+      <span className="rp-tip__head">{row.full}</span>
+      {lines.map(([side, v, m]) => (
+        <span key={side} className="rp-tip__row">
+          {m.label}: {v == null ? <b>{EM}</b> : <b>{m.format(v)}</b>} {v == null ? '' : m.unit}
+        </span>
+      ))}
+    </div>
   );
 }
 
@@ -394,25 +878,27 @@ export function CatPlot({ series, kind }: { series: CatSeries; kind: 'line' | 'a
  */
 export function PointPlot({ series }: { series: PointSeries }) {
   const { data, xLabel, yLabel, formatX, formatY, refX, refY } = series;
+  const gutter = gutterFor(tickLabels(data.map((d) => d.y), formatY));
   return (
-    <Plot>
+    <Plot
+      label={`${yLabel} against ${xLabel}, one point each`}
+      caption={`${titled(yLabel)} · against ${xLabel}`}
+    >
       <ScatterChart margin={MARGIN}>
-        <CartesianGrid stroke="var(--paper-2)" />
-        <XAxis type="number" dataKey="x" {...AXIS} tickFormatter={(v: number) => formatX(v)}>
-          <Label value={xLabel} position="insideBottom" offset={-11} style={AXIS_LABEL} />
-        </XAxis>
+        <CartesianGrid {...GRID} />
+        <XAxis type="number" dataKey="x" {...AXIS} tickFormatter={(v: number) => formatX(v)} />
         <YAxis
           type="number"
           dataKey="y"
           {...AXIS}
-          width={52}
+          width={gutter}
           tickFormatter={(v: number) => formatY(v)}
-        >
-          <Label value={yLabel} angle={-90} position="insideLeft" offset={12} style={AXIS_LABEL} />
-        </YAxis>
+        />
         <ZAxis range={[36, 36]} />
         <Tooltip
-          cursor={{ stroke: 'var(--seal-ring)' }}
+          wrapperStyle={tipWrapper(gutter)}
+      {...tipMotion()}
+          cursor={CROSSHAIR}
           content={
             (({
               active,
@@ -498,8 +984,8 @@ export function HeatGrid({ series }: { series: MatrixSeries }) {
                     key={c}
                     className="rp-heat__cell"
                     data-blank={v == null}
-                    title={cell ? `${cell.title} — ${format(v as number)} ${unit}` : undefined}
-                    aria-label={cell ? `${cell.title}, ${format(v as number)} ${unit}` : undefined}
+                    title={cell ? `${cell.title} — ${heatWords(v, format, unit)}` : undefined}
+                    aria-label={cell ? `${cell.title}, ${heatWords(v, format, unit)}` : undefined}
                   >
                     <span style={{ opacity: v == null ? 0 : 0.1 + 0.9 * t }} />
                   </td>
@@ -511,6 +997,11 @@ export function HeatGrid({ series }: { series: MatrixSeries }) {
       </table>
     </div>
   );
+}
+
+/** A heat cell's figure in words; a cell with no value is "nothing recorded", never a formatted null. */
+function heatWords(v: number | null, format: (n: number) => string, unit: string): string {
+  return v == null ? 'nothing recorded' : `${format(v)} ${unit}`;
 }
 
 /** The plain register: rows as they are, already formatted, dashes intact. */

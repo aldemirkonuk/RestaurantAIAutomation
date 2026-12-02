@@ -73,6 +73,13 @@ export interface PosConsumptionRow {
  */
 export interface SalesGate {
   withSales?: boolean;
+  /**
+   * The data classes the caller's role sees, set only by a route that
+   * answers a role (r108). Present, a goal whose metric the role may not
+   * read comes back as a withheld stub; absent (an internal caller), every
+   * goal comes back as before.
+   */
+  goalSees?: readonly import("../ask-readings/reading-data-classes").DataClass[];
 }
 
 @Injectable()
@@ -203,19 +210,25 @@ export class AnalyticsService {
   private async loadDeliveredOrders(restaurantId: string, sinceDays = 365) {
     const client = this.dbService.getClient();
     const since = new Date(Date.now() - sinceDays * 86400000).toISOString();
-    const { data, error } = await client
-      .from("procurement_orders")
-      .select(
-        "id, provider_id, total_cost, final_price, bottles_total, quantity, delivered_at, created_at, status",
-      )
-      .eq("restaurant_id", restaurantId)
-      .in("status", ORDER_SPEND_STATUSES)
-      .gte("delivered_at", since);
     // Every spend, COGS-ratio and vendor-concentration figure is built on this
-    // list. Discarding the error made a failed read report a restaurant that
-    // bought nothing all year — the exact shape ADR 0053 named for cost.
-    if (error) this.logQueryFailure("procurement_orders", error);
-    return (data || []).map((o: any) => ({
+    // list, so it is read WHOLE or refused (ADR 0292, audit G6). Unranged it
+    // stopped at 1,000 rows, and an error became `[]`: a restaurant that
+    // bought nothing all year, the exact shape ADR 0053 named for cost. A
+    // refusal (`WholeReadError`, a 503) now propagates, as consumption does.
+    const data = await readWholeWindow<any>(
+      "The delivered purchase orders in this window",
+      () =>
+        client
+          .from("procurement_orders")
+          .select(
+            "id, provider_id, total_cost, final_price, bottles_total, quantity, delivered_at, created_at, status",
+            { count: "exact" },
+          )
+          .eq("restaurant_id", restaurantId)
+          .in("status", ORDER_SPEND_STATUSES)
+          .gte("delivered_at", since),
+    );
+    return data.map((o: any) => ({
       providerId: o.provider_id || "unknown",
       cost: o.total_cost || o.final_price || 0,
       bottles: o.bottles_total || o.quantity || 0,

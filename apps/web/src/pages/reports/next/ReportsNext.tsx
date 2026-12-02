@@ -50,15 +50,17 @@
  * header for why the ground lives on the page and not on the gate.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Seal, Wordmark } from '@/components/mudavym';
 import { animate, settle } from '@/lib/mudavym';
 import AskTheBook from './AskTheBook';
-import Cutting from './Cutting';
+import { compareOffered } from './rp-registers-trade';
+import Cutting, { COMPARE_PARAM, COMPARE_PRIOR, DAYS_PARAM, DEFAULT_TILL_DAYS, tillDaysOf } from './Cutting';
 import { ArrangeAnnouncer, ArrangeHelp } from './Placing';
 import { useArrange } from './rp-arrange';
 import { CATALOGUE, defaultGraph } from './rp-catalogue';
-import { failureLine } from './rp-format';
+import { failureLine, withheldSentenceWords } from './rp-format';
 import {
   ANALYSIS_IDS,
   DEFAULT_SLOTS,
@@ -66,7 +68,10 @@ import {
   HOUSE_LAYOUT_IDS,
   HOUSE_LAYOUT_NOTE,
   HOUSE_LAYOUT_TITLE,
+  outlineSlots,
   packSlots,
+  slotHeightPx,
+  swapSlot,
   type AnalysisId,
   type Cutting as SheetSlotCutting,
   type GraphType,
@@ -74,6 +79,10 @@ import {
   type SheetState,
   type Slot,
 } from './rp-sheet';
+import { FIT_IDS, controlRows, fittedRows } from './rp-fit';
+import { isStrip, sparkOf, SPARK_IDS, STRIP_ROWS, type SparkSeries } from './rp-strip';
+import { Spark } from './rp-spark';
+import type { ComboPick } from './rp-combo';
 import ExportsShelf from './ExportsShelf';
 import Sheet, { type SheetCutting } from './Sheet';
 import { defaultSheet, useReportsNextData } from './useReportsNextData';
@@ -91,22 +100,98 @@ function Action({
   onClick,
   strong,
   tour,
+  disabled,
 }: {
   children: React.ReactNode;
   onClick: () => void;
   strong?: boolean;
   /** The page tour's anchor (guidance/content/reports.ts). */
   tour?: string;
+  disabled?: boolean;
 }) {
   return (
-    <button type="button" className="rp-btn rp-ink rp-focus" data-strong={strong} data-tour={tour} onClick={onClick}>
+    <button
+      type="button"
+      className="rp-btn rp-ink rp-focus"
+      data-strong={strong}
+      data-tour={tour}
+      disabled={disabled}
+      onClick={onClick}
+    >
       {children}
     </button>
   );
 }
 
+/** The house sheet's footprint, drawn as paper while the reader's own is on its way. */
+const OUTLINES = outlineSlots();
+
 export default function ReportsNext({ ground }: ReportsNextProps) {
-  const [tillDays, setTillDays] = useState(30);
+  // The till window lives in the page link (`?days=90`), so a reload, Back,
+  // full screen and a shared link all open on the window the reader picked.
+  // Not the sheet: a window is a way of looking, and a sheet write here would
+  // race the arranging save. Replaced in place, and the entry's state is
+  // deliberately NOT carried: a full-screen view that this page opened closes
+  // by going back one entry, and that entry predates the pick, so carrying
+  // the mark would close onto the old window. Without it the view closes in
+  // place and keeps the window; Back still returns to the window before.
+  const [params, setParams] = useSearchParams();
+  const tillDays = tillDaysOf(params.get(DAYS_PARAM));
+  const setTillDays = useCallback(
+    (d: number) =>
+      setParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          if (d === DEFAULT_TILL_DAYS) next.delete(DAYS_PARAM);
+          else next.set(DAYS_PARAM, String(d));
+          return next;
+        },
+        { replace: true },
+      ),
+    [setParams],
+  );
+  // Laying the till beside the window just before it lives in the link too
+  // (`?compare=prior`), for the same reasons the window does.
+  const tillCompare = params.get(COMPARE_PARAM) === COMPARE_PRIOR && compareOffered(tillDays);
+  const setTillCompare = useCallback(
+    (on: boolean) =>
+      setParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          if (on) next.set(COMPARE_PARAM, COMPARE_PRIOR);
+          else next.delete(COMPARE_PARAM);
+          return next;
+        },
+        { replace: true },
+      ),
+    [setParams],
+  );
+  // A bars-and-line pick made before the reader's own sheet is known: shown
+  // for this visit, never written (a write then could put the house sheet
+  // over theirs). Once the sheet is known the pick lives on the sheet itself.
+  const [comboHeld, setComboHeld] = useState<Partial<Record<AnalysisId, ComboPick>>>({});
+  /** What a fitted card's content needs, by cutting (`rp-fit.ts`). Display only: never saved. */
+  const [needPx, setNeedPx] = useState<Partial<Record<AnalysisId, number>>>({});
+  const onFit = useCallback((id: AnalysisId, px: number | null) => {
+    setNeedPx((cur) => {
+      if ((cur[id] ?? null) === px) return cur;
+      const next = { ...cur };
+      if (px === null) delete next[id];
+      else next[id] = px;
+      return next;
+    });
+  }, []);
+  /** How tall each arranged card's controls row is (`Cutting`): the sheet adds it to the card. Display only. */
+  const [controlPx, setControlPx] = useState<Partial<Record<AnalysisId, number>>>({});
+  const onControls = useCallback((id: AnalysisId, px: number | null) => {
+    setControlPx((cur) => {
+      if ((cur[id] ?? null) === px) return cur;
+      const next = { ...cur };
+      if (px === null) delete next[id];
+      else next[id] = px;
+      return next;
+    });
+  }, []);
   const [arranging, setArranging] = useState(false);
   const [draft, setDraft] = useState<SheetState | null>(null);
   // The fetch follows what is ON SCREEN, draft included: a cutting swapped to
@@ -123,9 +208,27 @@ export default function ReportsNext({ ground }: ReportsNextProps) {
     (cut: { id: AnalysisId; graph: GraphType; days: number | null }) => placeRef.current(cut),
     [],
   );
-  const data = useReportsNextData(tillDays, setTillDays, showing, place);
+  const data = useReportsNextData(tillDays, setTillDays, showing, place, tillCompare);
   const [asking, setAsking] = useState(false);
   const [ruledOff, setRuledOff] = useState(false);
+  /* Ruling off is a WRITE to the reader's preferences, so the page says it is
+     ruling off until the gateway answers, and says "Ruled off." only after it
+     did. While it is in flight the paper is held still (`editing` below): an
+     edit made then would be dropped with the draft when the save lands. */
+  const [saving, setSaving] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
+  /* One stamp timer, restarted by every rule-off and cleared on the way out —
+     two stray timers would hide the second stamp 2.4 s after the FIRST. */
+  const stampTimer = useRef<number | null>(null);
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+      if (stampTimer.current !== null) window.clearTimeout(stampTimer.current);
+      stampTimer.current = null;
+    };
+  }, []);
   const headRef = useRef<HTMLElement | null>(null);
 
   /* One quiet entrance for the opening line — settle, 6px, once. */
@@ -157,24 +260,82 @@ export default function ReportsNext({ ground }: ReportsNextProps) {
   const view = draft ?? data.sheet;
   const onSheet = useMemo(() => new Set(view.cuttings.map((c) => c.id)), [view]);
 
+  /* Arranging the HOUSE sheet while the reader's own is still being read —
+     or could not be read — and ruling it off would write the house sheet over
+     theirs. So the paper only opens once the sheet is known. */
   const startArranging = useCallback(() => {
+    if (!data.sheetKnown) return;
+    setSaveFailed(false);
     setDraft({ cuttings: data.sheet.cuttings.map((c) => ({ ...c, slot: { ...c.slot } })) });
     setArranging(true);
-  }, [data.sheet]);
+  }, [data.sheet, data.sheetKnown]);
 
-  const ruleOff = useCallback(() => {
-    if (draft) data.saveSheet(draft);
+  const ruleOff = useCallback(async () => {
+    if (saving) return;
+    if (!draft) {
+      setArranging(false);
+      return;
+    }
+    setSaving(true);
+    setSaveFailed(false);
+    try {
+      await data.saveSheet(draft);
+    } catch {
+      // The draft and the arranging stay exactly as they were, so "Try again"
+      // is one press of the same button. No stamp: nothing was ruled off.
+      if (!alive.current) return;
+      setSaving(false);
+      setSaveFailed(true);
+      return;
+    }
+    if (!alive.current) return;
+    setSaving(false);
     setDraft(null);
     setArranging(false);
     setRuledOff(true);
-    window.setTimeout(() => setRuledOff(false), 2400);
-  }, [draft, data]);
+    if (stampTimer.current !== null) window.clearTimeout(stampTimer.current);
+    stampTimer.current = window.setTimeout(() => {
+      stampTimer.current = null;
+      setRuledOff(false);
+    }, 2400);
+  }, [draft, data, saving]);
+
+  /** The paper takes edits only while it is being arranged and not being saved. */
+  const editing = arranging && !saving;
 
   const putBack = useCallback(() => setDraft(defaultSheet()), []);
 
   const edit = useCallback(
     (fn: (s: SheetState) => SheetState) => setDraft((d) => (d ? fn(d) : d)),
     [],
+  );
+
+  /* Which measure is the bars and which the line is part of how the reader
+     set this sheet, like its drawing, so it is saved with it (it was page
+     state, and a reload put every cutting back to its default pair). While
+     arranging it goes into the draft and is saved on rule-off; while reading
+     it is written at once, and a refused write says so (the preferences hook
+     rolls the pick back). */
+  const onComboPick = useCallback(
+    (id: AnalysisId, pick: ComboPick) => {
+      const withPick = (s: SheetState): SheetState => ({
+        cuttings: s.cuttings.map((c) => (c.id === id ? { ...c, combo: pick } : c)),
+      });
+      if (saving) return;
+      if (draft) {
+        edit(withPick);
+        return;
+      }
+      if (!data.sheetKnown) {
+        setComboHeld((all) => ({ ...all, [id]: pick }));
+        return;
+      }
+      setSaveFailed(false);
+      data.saveSheet(withPick(data.sheet)).catch(() => {
+        if (alive.current) setSaveFailed(true);
+      });
+    },
+    [saving, draft, edit, data],
   );
 
   /* ── the keyboard's half of the canvas ──────────────────────────────────
@@ -190,7 +351,7 @@ export default function ReportsNext({ ground }: ReportsNextProps) {
     cuttings: draft?.cuttings ?? null,
     apply: applyCuttings,
     sheetRef: sheetEl,
-    arranging,
+    arranging: editing,
   });
   const holdSheetEl = useCallback((node: HTMLDivElement | null) => {
     sheetEl.current = node;
@@ -215,10 +376,22 @@ export default function ReportsNext({ ground }: ReportsNextProps) {
   );
 
   const onMove = useCallback(
-    (slots: Partial<Record<AnalysisId, Slot>>) =>
-      edit((d) => ({
-        cuttings: d.cuttings.map((c) => (slots[c.id] ? { ...c, slot: slots[c.id] as Slot } : c)),
-      })),
+    (slots: Partial<Record<AnalysisId, Slot>>, order?: AnalysisId[]) =>
+      edit((d) => {
+        const moved = d.cuttings.map((c) =>
+          slots[c.id] ? { ...c, slot: slots[c.id] as Slot } : c,
+        );
+        if (!order) return { cuttings: moved };
+        // A narrow ruling draws row-mates in list order, so a drag there that
+        // changes who comes first is a change of list order (`liftCuttings`).
+        const rank = new Map(order.map((id, i) => [id, i]));
+        const last = order.length;
+        return {
+          cuttings: [...moved].sort(
+            (a, b) => (rank.get(a.id) ?? last) - (rank.get(b.id) ?? last),
+          ),
+        };
+      }),
     [edit],
   );
 
@@ -244,9 +417,10 @@ export default function ReportsNext({ ground }: ReportsNextProps) {
     [edit],
   );
 
-  /** Change of subject, same square of paper: the slot is kept, the drawing
+  /** Change of subject, same square of paper: the position is kept, the drawing
    *  resets to the new analysis's own default because the old one may not be
-   *  true of the new data. */
+   *  true of the new data, and the square grows to the new analysis's declared
+   *  size if it is smaller (`swapSlot`) so the new subject is not crushed. */
   const onSwap = useCallback(
     (from: AnalysisId, to: AnalysisId) =>
       edit((d) =>
@@ -254,7 +428,7 @@ export default function ReportsNext({ ground }: ReportsNextProps) {
           ? d
           : {
               cuttings: d.cuttings.map((c) =>
-                c.id === from ? { id: to, slot: c.slot, graph: defaultGraph(to) } : c,
+                c.id === from ? { id: to, slot: swapSlot(c.slot, to), graph: defaultGraph(to) } : c,
               ),
             },
       ),
@@ -271,8 +445,12 @@ export default function ReportsNext({ ground }: ReportsNextProps) {
   const opening = useMemo(() => {
     if (data.reading.failure) return failureLine('insight register', data.reading.failure);
     if (data.reading.loading || !data.reading.data) return 'Reading the registers…';
-    const top = data.reading.data[0];
-    return top ? top.sentence : 'The engine has nothing to say about this restaurant yet.';
+    const top = data.reading.data.rows[0];
+    if (top) return top.sentence;
+    // Every sentence kept back for this role is not a quiet house (r108).
+    return data.reading.data.withheld > 0
+      ? withheldSentenceWords(data.reading.data.withheld)
+      : 'The engine has nothing to say about this restaurant yet.';
   }, [data.reading]);
 
   const swapOptions = useMemo(
@@ -288,6 +466,14 @@ export default function ReportsNext({ ground }: ReportsNextProps) {
    */
   const placeProposed = useCallback(
     (cut: { id: AnalysisId; graph: GraphType; days: number | null }) => {
+      // Same rule as "Arrange the sheet": no draft is built on a sheet that is
+      // not the reader's. The desk's button lives inside a cutting, and no
+      // cutting is drawn until the sheet is known; when it could not be read,
+      // the page already says arranging is off.
+      if (!data.sheetKnown) return;
+      // The paper is held still while the sheet is being saved; the desk's
+      // button is disabled then, and this keeps any other caller honest.
+      if (saving) return;
       if (cut.days !== null) setTillDays(cut.days);
       setDraft((d) => {
         const base = d ?? { cuttings: data.sheet.cuttings.map((c) => ({ ...c, slot: { ...c.slot } })) };
@@ -305,34 +491,75 @@ export default function ReportsNext({ ground }: ReportsNextProps) {
       });
       setArranging(true);
     },
-    [data.sheet],
+    [data.sheet, data.sheetKnown, saving],
   );
   placeRef.current = placeProposed;
 
+  const currencyCode = data.currency?.code ?? null;
   const ctx = useMemo(
-    () => ({ days: tillDays, goals: data.goalsDesk }),
-    [data.goalsDesk, tillDays],
+    () => ({
+      days: tillDays,
+      compare: tillCompare,
+      goals: { ...data.goalsDesk, placeBlocked: saving },
+      currency: currencyCode,
+    }),
+    [data.goalsDesk, tillDays, tillCompare, currencyCode, saving],
+  );
+  // Said once for the whole sheet, never beside each figure (audit G5).
+  const moneyLine =
+    data.currency?.state === 'unstated'
+      ? 'This house has not recorded its currency, so money is printed as plain numbers.'
+      : data.currency?.state === 'unread' && !data.currency.pending
+        ? 'The house’s currency could not be read, so money is printed as plain numbers.'
+        : null;
+
+  const sparks = SPARK_IDS.map((id) => sparkOf(id, data.registers[id], ctx)).filter(
+    (s): s is SparkSeries => s !== null,
   );
 
-  const cuttings: SheetCutting[] = view.cuttings.map((c) => ({
+  /* While the reads behind the headline are in flight its room is held (r75):
+     the sentence runs to three lines at 40 px and each sparkline is 66 px tall,
+     and a head that grew when they arrived pushed the whole sheet down. */
+  const readingPending = data.reading.loading;
+  const sparksPending = SPARK_IDS.some((id) => data.registers[id]?.loading);
+
+  const cuttings: SheetCutting[] = view.cuttings.map((c) => {
+    const fit = !editing && FIT_IDS.includes(c.id);
+    // A cutting whose honest answer is a sentence folds to a strip while the
+    // sheet is being READ; arranging gives every cutting its full paper back.
+    const strip = !editing && isStrip(c.id, data.registers[c.id], ctx, c.graph);
+    return {
     id: c.id,
-    slot: c.slot,
+    strip,
+    slot: strip
+      ? { ...c.slot, h: STRIP_ROWS }
+      : fit
+        ? { ...c.slot, h: fittedRows(c.slot.h, needPx[c.id]) }
+        : c.slot,
+    extraRows: editing ? controlRows(controlPx[c.id]) : undefined,
     body: (
       <Cutting
         id={c.id}
+        strip={strip}
+        onFit={FIT_IDS.includes(c.id) ? onFit : undefined}
+        onControls={onControls}
         graph={c.graph}
         register={data.registers[c.id]}
         ctx={ctx}
-        arranging={arranging}
+        arranging={editing}
         swapOptions={swapOptions}
         arrange={arrange}
+        comboPick={data.sheetKnown ? c.combo : comboHeld[c.id]}
+        onComboPick={(p) => onComboPick(c.id, p)}
         onGraph={(g) => onGraph(c.id, g)}
         onSwap={(to) => onSwap(c.id, to)}
         onRemove={() => onRemove(c.id)}
         onDays={setTillDays}
+        onCompare={setTillCompare}
       />
     ),
-  }));
+    };
+  });
 
   const offSheet = ANALYSIS_IDS.filter((id) => !onSheet.has(id));
 
@@ -346,7 +573,7 @@ export default function ReportsNext({ ground }: ReportsNextProps) {
     <div className="mudavym rp-page" data-ground={ground}>
       <div className="rp-page__inner">
         <header ref={headRef} className="rp-head">
-          <div style={{ maxWidth: 660 }}>
+          <div className="rp-head__lead">
             <Wordmark size={13} />
             <p className="rp-eyebrow" style={{ display: 'block', margin: '6px 0 0' }}>
               Reports · {today}
@@ -356,10 +583,34 @@ export default function ReportsNext({ ground }: ReportsNextProps) {
             </h1>
             {/* Fraunces speaks only what the ENGINE said — verbatim, or the truth
                 about why it said nothing. This page never writes a sentence. */}
-            <p className="rp-voice">{opening}</p>
+            <p className="rp-voice" data-pending={readingPending || undefined}>
+              {opening}
+            </p>
+            {(sparks.length > 0 || sparksPending) && (
+              <div className="rp-sparks" data-pending={sparksPending || undefined}>
+                {sparks.map((s) => (
+                  <Spark key={s.id} series={s} />
+                ))}
+              </div>
+            )}
+            {moneyLine && (
+              <p className="rp-cap" data-testid="rp-money-line">
+                {moneyLine}{' '}
+                {data.currency?.state === 'unstated' && (
+                  <Link to="/settings?tab=currency" className="rp-link rp-ink rp-focus">
+                    Record it in Settings
+                  </Link>
+                )}
+              </p>
+            )}
           </div>
 
           <div className="rp-row" style={{ gap: 8 }}>
+            {saveFailed && (
+              <span className="rp-note" role="alert">
+                The sheet was not saved. Try again.
+              </span>
+            )}
             {ruledOff && (
               <span className="rp-stamp" role="status">
                 {/* The die pressed DRY — no wax. Arranging your own sheet is
@@ -371,20 +622,24 @@ export default function ReportsNext({ ground }: ReportsNextProps) {
             <Action tour="reports-ask" onClick={() => setAsking(true)}>Ask the book ⌘K</Action>
             {arranging ? (
               <>
-                <Action onClick={putBack}>Put it all back</Action>
-                <Action strong onClick={ruleOff}>
-                  Rule it off
+                <Action onClick={putBack} disabled={saving}>
+                  Put it all back
+                </Action>
+                <Action strong onClick={() => void ruleOff()} disabled={saving}>
+                  {saving ? 'Ruling off…' : 'Rule it off'}
                 </Action>
               </>
             ) : (
-              <Action tour="reports-arrange" onClick={startArranging}>Arrange the sheet</Action>
+              <Action tour="reports-arrange" onClick={startArranging} disabled={!data.sheetKnown}>
+                Arrange the sheet
+              </Action>
             )}
           </div>
         </header>
 
         <hr className="rp-rule" style={{ marginBottom: 16 }} />
 
-        {arranging && (
+        {editing && (
           <div className="rp-arrange">
             <p className="rp-note" style={{ margin: 0 }}>
               Drag a cutting anywhere on the ruling; pull its corner to resize. Each one can change
@@ -394,7 +649,7 @@ export default function ReportsNext({ ground }: ReportsNextProps) {
             {/* The keyboard sentence lives in ArrangeHelp and nowhere else: it is
                 what every grip's `aria-describedby` points at, so saying it twice
                 would read it twice to the reader who most needs it once. */}
-            <ArrangeHelp />
+            <ArrangeHelp stacked={arrange.cols === 1} />
             <p className="rp-row" style={{ margin: 0 }}>
               <span className="rp-eyebrow">Start from a house layout</span>
               {HOUSE_LAYOUT_IDS.map((id) => (
@@ -427,11 +682,48 @@ export default function ReportsNext({ ground }: ReportsNextProps) {
           </div>
         )}
 
+        {data.sheetUnread && data.restaurantId !== null && (
+          <p role="status" className="rp-note" style={{ marginBottom: 12 }}>
+            {data.sheetUnread}
+          </p>
+        )}
+
+        {data.sheetStale && data.restaurantId !== null && (
+          <p role="status" className="rp-note" style={{ marginBottom: 12 }}>
+            {data.sheetStale}
+          </p>
+        )}
+
         {data.restaurantId === null ? (
           <p role="status" className="rp-note">
             No restaurant is active yet, so none of these registers is addressed to anyone. Pick a
             restaurant and the sheet fills in.
           </p>
+        ) : !data.sheetKnown && !data.sheetUnread ? (
+          /* The reader's own arrangement is still on its way. Plain paper on the
+             house sheet's footprint (r75: its height is held so the paper below
+             does not drop when the sheet lands), not the house sheet: drawing the house sheet first and then swapping it
+             for theirs is a layout jump, and arranging it would save it over
+             theirs. The reads behind the sheet are already in flight. */
+          <div className="rp-outlines" role="status">
+            <span className="rp-sr-only">Reading how you arranged this sheet…</span>
+            <div className="rp-outlines__ruling">
+            {OUTLINES.map(({ id, slot }) => (
+              <div
+                key={id}
+                className="rp-outline"
+                aria-hidden
+                style={
+                  {
+                    '--rp-col': `${slot.x + 1} / span ${slot.w}`,
+                    '--rp-row': `${slot.y + 1} / span ${slot.h}`,
+                    '--rp-h': `${slotHeightPx(slot.h)}px`,
+                  } as CSSProperties
+                }
+              />
+            ))}
+            </div>
+          </div>
         ) : view.cuttings.length === 0 ? (
           <p role="status" className="rp-note">
             Every cutting has been taken off this sheet. Nothing is being read — press “Arrange the
@@ -440,7 +732,7 @@ export default function ReportsNext({ ground }: ReportsNextProps) {
         ) : (
           <Sheet
             cuttings={cuttings}
-            arranging={arranging}
+            arranging={editing}
             onMove={onMove}
             containerRef={holdSheetEl}
             ghost={arrange.origin}

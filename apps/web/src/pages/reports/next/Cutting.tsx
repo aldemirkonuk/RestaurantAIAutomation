@@ -26,21 +26,28 @@
  * is a sentence naming the register, an unknown is an em dash, and a true
  * answer that must be SAID rather than drawn (`view.say`) suppresses the chart
  * whatever type is selected.
+ *
+ * While reading, a cutting with a register also offers "full screen"
+ * (`CuttingFlat.tsx`, `?flat=<id>`), drawn here over the same register.
  */
 
-import { useMemo } from 'react';
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ChartArea,
   ChartColumn,
   ChartLine,
+  ChartNoAxesCombined,
   ChartScatter,
   Grid3x3,
   Hash,
+  Maximize2,
   Table,
 } from 'lucide-react';
 import {
   BigFigure,
   CatPlot,
+  ComboPlot,
   DataTable,
   FigureRow,
   HeatGrid,
@@ -50,8 +57,16 @@ import {
   Working,
 } from './rp-plot';
 import { CATALOGUE, graphOrDefault, type ViewCtx } from './rp-catalogue';
+import { DrawKey } from './rp-draw';
+import { readsRegister } from './rp-spec';
+import { compareOffered } from './rp-registers-trade';
+import { cannotDraw } from './rp-strip';
+import { naturalPx } from './rp-fit';
 import { Grip, PlacingBar } from './Placing';
+import RuledOff from './RuledOff';
+import CuttingFlat, { FLAT_PARAM } from './CuttingFlat';
 import type { ArrangeApi } from './rp-arrange';
+import type { ComboPick } from './rp-combo';
 import { GRAPH_LABEL, type AnalysisId, type GraphType } from './rp-sheet';
 import type { AnalysisView } from './rp-view';
 import type { Register } from './useReportsNextData';
@@ -64,6 +79,7 @@ import type { Register } from './useReportsNextData';
 const GRAPH_ICON: Record<GraphType, typeof ChartLine> = {
   line: ChartLine,
   bars: ChartColumn,
+  combo: ChartNoAxesCombined,
   area: ChartArea,
   heatmap: Grid3x3,
   scatter: ChartScatter,
@@ -76,29 +92,82 @@ function GraphIcon({ graph }: { graph: GraphType }) {
   return <Icon size={13} strokeWidth={1.6} color="var(--ink-4)" aria-hidden />;
 }
 
+/**
+ * The till windows a reader can pick, in house days. The gateway allows any
+ * 1–365, but the page offers these four, so a window in the link that is not
+ * one of them reads as the default rather than as a picker with no chip held.
+ */
+export const TILL_WINDOWS = [7, 30, 90, 365] as const;
+export const DEFAULT_TILL_DAYS = 30;
+/** The page link's name for the till window: `/reports?days=90`. */
+export const DAYS_PARAM = 'days';
+
+/** The page link's name for laying the till beside the window just before it: `/reports?compare=prior`. */
+export const COMPARE_PARAM = 'compare';
+export const COMPARE_PRIOR = 'prior';
+
+/** The till window a link names, or the default when it names none we offer. */
+export function tillDaysOf(raw: string | null): number {
+  const n = Number(raw);
+  return (TILL_WINDOWS as readonly number[]).includes(n) ? n : DEFAULT_TILL_DAYS;
+}
+
 /** Window picker for the till — the only period control on the whole sheet. */
 export function TillWindowPicker({
   days,
   onChange,
+  compare = false,
+  onCompare,
 }: {
   days: number;
   onChange: (d: number) => void;
+  compare?: boolean;
+  onCompare?: (on: boolean) => void;
 }) {
-  const options = useMemo(() => [7, 30, 90], []);
+  // A year is the window an owner reads a season against (audit G19); the
+  // gateway already allows 1–365 house days (`analytics.controller.ts`).
+  const options = TILL_WINDOWS;
+  const at = options.findIndex((d) => d === days);
+  // One thumb slides under the pressed window (transform only), so the window
+  // changes with a movement the reader can follow instead of a hard swap. The
+  // segments are equal-width so the thumb needs no measuring.
   return (
-    <div role="group" aria-label="Till window" style={{ display: 'flex', gap: 3 }}>
+    <>
+    <div
+      role="group"
+      aria-label="Till window"
+      className="rp-seg rp-no-drag"
+      style={{ ['--rp-n' as string]: options.length, ['--rp-i' as string]: Math.max(at, 0) }}
+    >
+      {at >= 0 && <span className="rp-seg__thumb" aria-hidden />}
       {options.map((d) => (
         <button
           key={d}
           type="button"
-          className="rp-chip rp-ink rp-focus rp-no-drag"
+          className="rp-seg__btn rp-ink rp-focus rp-no-drag"
           aria-pressed={days === d}
           onClick={() => onChange(d)}
         >
-          {d}d
+          {d} days
         </button>
       ))}
     </div>
+    {onCompare && !compareOffered(days) && (
+      <span className="rp-note rp-no-drag" role="note">
+        A year has no year before it to read against, so no compare is offered at {days} days.
+      </span>
+    )}
+    {onCompare && compareOffered(days) && (
+      <button
+        type="button"
+        className="rp-mini rp-ink rp-focus rp-no-drag"
+        aria-pressed={compare}
+        onClick={() => onCompare(!compare)}
+      >
+        Against the prior {days} days
+      </button>
+    )}
+    </>
   );
 }
 
@@ -108,42 +177,63 @@ function Drawing({
   view,
   graph,
   windowLine,
+  combo,
+  flat = false,
 }: {
   view: AnalysisView;
   graph: GraphType;
   windowLine: string;
+  combo?: ComboControl;
+  /** The full-screen view, where "Draw as" sits in the head, not on a sheet being arranged. */
+  flat?: boolean;
 }) {
-  if (view.say) return <Nothing>{view.say}</Nothing>;
+  if (view.say)
+    return (
+      <>
+        {view.empty && <p className="rp-empty-strip">{view.empty}</p>}
+        <Nothing>{view.say}</Nothing>
+      </>
+    );
+  if (cannotDraw(view, graph)) return <Undrawable graph={graph} why={view.undrawn} flat={flat} />;
   switch (graph) {
     case 'line':
     case 'area':
     case 'bars':
-      return view.cats ? <CatPlot series={view.cats} kind={graph} /> : <Undrawable graph={graph} />;
+      return <CatPlot series={view.cats!} kind={graph} />;
+    case 'combo':
+      return <ComboPlot series={view.cats!} pick={combo?.pick} onPick={combo?.onPick} />;
     case 'scatter':
-      return view.points ? <PointPlot series={view.points} /> : <Undrawable graph={graph} />;
+      return <PointPlot series={view.points!} />;
     case 'heatmap':
-      return view.matrix ? <HeatGrid series={view.matrix} /> : <Undrawable graph={graph} />;
+      return <HeatGrid series={view.matrix!} />;
     case 'figure':
-      return view.figures.length > 0 ? (
-        <BigFigure fig={view.figures[0]} window={windowLine} />
-      ) : (
-        <Undrawable graph={graph} />
-      );
+      return <BigFigure fig={view.figures[0]} window={windowLine} />;
     case 'table':
     default:
       if (view.node) return <>{view.node}</>;
-      return view.table ? <DataTable table={view.table} /> : <Undrawable graph={graph} />;
+      return <DataTable table={view.table!} />;
   }
 }
 
 /** The register answered, and this particular answer has nothing of that
- *  shape in it. Said, never drawn as an empty axis. */
-function Undrawable({ graph }: { graph: GraphType }) {
+ *  shape in it. Said, never drawn as an empty axis. When the register knows
+ *  WHY (`view.undrawn` — say, no order fell in either window), only that real
+ *  reason is said: a generic line above it would only bury it (r56). */
+function Undrawable({
+  graph,
+  why,
+  flat = false,
+}: {
+  graph: GraphType;
+  why?: ReactNode;
+  flat?: boolean;
+}) {
+  if (why != null) return <Nothing>{why}</Nothing>;
   return (
     <Nothing>
       This register answered, and what it returned cannot be drawn as{' '}
-      {GRAPH_LABEL[graph].toLowerCase()} — nothing is plotted rather than an empty frame. Pick
-      another drawing while arranging the sheet.
+      {GRAPH_LABEL[graph].toLowerCase()} — nothing is plotted rather than an empty frame.{' '}
+      {flat ? 'Pick another drawing above.' : 'Pick another drawing while arranging the sheet.'}
     </Nothing>
   );
 }
@@ -158,33 +248,61 @@ function Body({
   view,
   graph,
   windowLine,
+  workingOpen = false,
+  combo,
+  flat = false,
 }: {
   view: AnalysisView;
   graph: GraphType;
   windowLine: string;
+  /** The full-screen view: the drawing sits in a slot whose height does not depend on what is drawn. */
+  flat?: boolean;
+  /** Which measure is the bars and which the line, when the drawing is `combo`. */
+  combo?: ComboControl;
+  /** Start with the server's working shown — the flat view has the room. */
+  workingOpen?: boolean;
 }) {
   // With a bespoke table (the reading's sentences, the writing desk) the
   // figures would repeat what the rows already say, so they are left off.
   const figures =
     graph === 'table' && view.node ? [] : graph === 'figure' ? view.figures.slice(1) : view.figures;
+  // The reason the drawing is absent was just said in its place; say it once.
+  const notes =
+    view.undrawn != null && cannotDraw(view, graph)
+      ? view.notes.filter((n) => n !== view.undrawn)
+      : view.notes;
   return (
     <>
-      <Drawing view={view} graph={graph} windowLine={windowLine} />
-      {figures.length > 0 && (
+      {flat ? (
+        <div className="rp-flat__slot" data-graph={graph}>
+          <Drawing view={view} graph={graph} windowLine={windowLine} combo={combo} flat />
+        </div>
+      ) : (
+        <Drawing view={view} graph={graph} windowLine={windowLine} combo={combo} />
+      )}
+      {/* On a phone the list keeps its slot across Draw as (r103): a row the drawing does not show is drawn
+          hidden, so Table and One figure do not take the list out of the card and Area put it back. */}
+      {(flat ? figures.length > 0 : view.figures.length > 0) && (
         <dl className="rp-dl">
-          {figures.map((f) => (
-            <FigureRow key={f.label} label={f.label} value={f.value} note={f.note} />
+          {(flat ? figures : view.figures).map((f) => (
+            <FigureRow key={f.label} label={f.label} value={f.value} note={f.note} held={!figures.includes(f)} />
           ))}
         </dl>
       )}
-      {view.notes.map((n, i) => (
-        <p key={i} className="rp-cap">
+      {notes.map((n, i) => (
+        <p key={i} className="rp-cap" title={typeof n === 'string' ? n : undefined}>
           {n}
         </p>
       ))}
-      <Working lines={view.basis} />
+      <Working lines={view.basis} defaultOpen={workingOpen} />
     </>
   );
+}
+
+/** The bars-and-line choice. With no `onPick` the drawing keeps its own (the full-screen view). */
+interface ComboControl {
+  pick?: Partial<ComboPick>;
+  onPick?: (p: ComboPick) => void;
 }
 
 export interface CuttingProps {
@@ -198,10 +316,21 @@ export interface CuttingProps {
   swapOptions: Array<{ id: AnalysisId; taken: boolean }>;
   /** The keyboard/button path over the same layout state (`rp-arrange.ts`). */
   arrange: ArrangeApi;
+  /** The page's memory of which measure is bars and which is the line, by cutting. */
+  comboPick?: Partial<ComboPick>;
+  onComboPick?: (p: ComboPick) => void;
   onGraph: (g: GraphType) => void;
   onSwap: (to: AnalysisId) => void;
   onRemove: () => void;
   onDays: (d: number) => void;
+  /** Lays the till beside the same-length window just before it; absent where the page does not offer it. */
+  onCompare?: (on: boolean) => void;
+  /** Reports the height this card's content needs (`rp-fit.ts`), so the sheet can draw its slot to fit. */
+  onFit?: (id: AnalysisId, px: number | null) => void;
+  /** While arranging, the height of the controls row, so the sheet adds it to the card (r101). */
+  onControls?: (id: AnalysisId, px: number | null) => void;
+  /** Folded to a 72 px strip: the register's honest answer is a sentence (`rp-strip.ts`). */
+  strip?: boolean;
 }
 
 export default function Cutting({
@@ -212,33 +341,189 @@ export default function Cutting({
   arranging,
   swapOptions,
   arrange,
+  comboPick,
+  onComboPick,
   onGraph,
   onSwap,
   onRemove,
   onDays,
+  onCompare,
+  strip = false,
+  onFit,
+  onControls,
 }: CuttingProps) {
   const spec = CATALOGUE[id];
-  const drawn = graphOrDefault(id, graph);
-  const windowLine = spec.window(ctx);
 
-  const body = spec.path ? (
-    <RegisterBody
-      register={spec.register}
-      loading={register?.loading ?? true}
-      failure={register?.failure ?? null}
-      data={register?.data}
-      onRetry={() => register?.refetch()}
-    >
-      {(data) => <Body view={spec.view(data, ctx)} graph={drawn} windowLine={windowLine} />}
-    </RegisterBody>
-  ) : (
-    <Body view={spec.view(null, ctx)} graph={drawn} windowLine={windowLine} />
+  /* While a newly picked till window is read, the last drawing stays, dimmed and
+     labelled with its own days (ADR 0020); never for a first read or another house. */
+  const lastRead = useRef<{ data: unknown; days: number } | null>(null);
+  if (spec.takesWindow && register && !register.loading && !register.failure && register.data !== undefined)
+    lastRead.current = { data: register.data, days: ctx.days };
+  const standIn =
+    spec.takesWindow &&
+    register?.loading &&
+    !register.failure &&
+    lastRead.current &&
+    lastRead.current.days !== ctx.days
+      ? lastRead.current
+      : null;
+  const viewCtx: ViewCtx = standIn ? { ...ctx, days: standIn.days } : ctx;
+  const windowLine = spec.window(viewCtx);
+
+  // A drawing the answer cannot carry (bars and a line without per-day checks) is not offered.
+  const answer = standIn ? standIn.data : register?.data;
+  const offered = ((): GraphType[] => {
+    if (!readsRegister(spec) || answer === undefined) return spec.graphs;
+    const v = spec.view(answer, viewCtx);
+    if (v.say) return spec.graphs;
+    return spec.graphs.filter((g) => !(g === 'combo' && cannotDraw(v, 'combo')));
+  })();
+  const stored = graphOrDefault(id, graph);
+  const drawn: GraphType = offered.includes(stored) ? stored : (offered[0] ?? 'table');
+
+  // One body, two places: the sheet, and the flat view (working open).
+  // The flat view passes its own bars-and-line choice (view-only, kept across
+  // its "Draw as" flips); the sheet passes the page's, keyed by cutting id.
+  const sheetCombo: ComboControl = { pick: comboPick, onPick: onComboPick };
+  // Only the till takes a window; other bodies keep their blocks as direct children.
+  const framed = (kids: ReactNode) =>
+    spec.takesWindow ? (
+      <div className="rp-standin" data-stale={standIn ? '' : undefined} aria-busy={standIn ? true : undefined}>
+        {kids}
+      </div>
+    ) : (
+      kids
+    );
+  const bodyFor = (g: GraphType, workingOpen = false, combo: ComboControl = sheetCombo) => (
+    <DrawKey.Provider value={`${id}:${g}`}>{bodyOf(g, workingOpen, combo)}</DrawKey.Provider>
   );
+  const bodyOf = (g: GraphType, workingOpen = false, combo: ComboControl = sheetCombo) =>
+    readsRegister(spec) ? (
+      framed(
+        <>
+        {standIn && (
+          <p className="rp-cap" role="status">
+            Reading the last {ctx.days} days. Until they arrive, the figures shown are the last{' '}
+            {standIn.days} days.
+          </p>
+        )}
+        <RegisterBody
+          register={spec.register}
+          loading={standIn ? false : (register?.loading ?? true)}
+          failure={register?.failure ?? null}
+          data={standIn ? standIn.data : register?.data}
+          onRetry={() => register?.refetch()}
+        >
+          {(data) => (
+            <Body
+              view={spec.view(data, viewCtx)}
+              graph={g}
+              windowLine={windowLine}
+              workingOpen={workingOpen}
+              combo={combo}
+              flat={workingOpen}
+            />
+          )}
+        </RegisterBody>
+        </>,
+      )
+    ) : (
+      <Body
+        view={spec.view(null, ctx)}
+        graph={g}
+        windowLine={windowLine}
+        workingOpen={workingOpen}
+        combo={combo}
+        flat={workingOpen}
+      />
+    );
+  const body = bodyFor(drawn);
 
   const held = arrange.picked === id;
 
+  /* Laid flat: only with a register, only while reading, only for the id
+     the URL names (`get` answers the first, so two params open one dialog).
+     Opening pushes an entry marked with this id, so close goes back through
+     history and Back, Esc and the button agree; a cold `?flat=` has no entry
+     of ours, so close removes the param in place. */
+  const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const canLayFlat = readsRegister(spec);
+  const flat = canLayFlat && !arranging && params.get(FLAT_PARAM) === id;
+  const openerRef = useRef<HTMLButtonElement | null>(null);
+  const flatLabel = `Show ${spec.title} full screen`;
+
+  const openFlat = () => {
+    const next = new URLSearchParams(params);
+    next.set(FLAT_PARAM, id);
+    setParams(next, { state: { rpFlat: id } });
+  };
+  const closeFlat = () => {
+    const ours = (location.state as { rpFlat?: unknown } | null)?.rpFlat === id;
+    if (ours) {
+      navigate(-1);
+      return;
+    }
+    const next = new URLSearchParams(params);
+    next.delete(FLAT_PARAM);
+    setParams(next, { replace: true });
+  };
+
+  // A fitted card tells the sheet what its content needs, now and whenever a
+  // block inside it changes size. Only while it is read as a table: a chart
+  // stretches to whatever room it is given, so it has no natural height.
+  const rootRef = useRef<HTMLElement>(null);
+  const fits = onFit !== undefined && !arranging && !strip && drawn === 'table';
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    if (!fits || !root) {
+      onFit?.(id, null);
+      return;
+    }
+    const report = () => onFit(id, naturalPx(root));
+    report();
+    if (typeof ResizeObserver === 'undefined') return;
+    const body = root.querySelector('.rp-cut__body');
+    const ro = new ResizeObserver(report);
+    if (body) Array.from(body.children).forEach((k) => ro.observe(k));
+    return () => ro.disconnect();
+    // `onFit` is stable (a state setter wrapper); the register's arrival is what changes the blocks.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fits, id, register?.data]);
+
+  // The arrange controls are room the card gains: tell the sheet how tall they are, now and as they rewrap.
+  useEffect(() => {
+    const controls = arranging ? rootRef.current?.querySelector<HTMLElement>(':scope > .rp-cut__controls') : null;
+    if (!controls) {
+      onControls?.(id, null);
+      return;
+    }
+    const report = () => onControls?.(id, Math.ceil(controls.offsetHeight));
+    report();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(report);
+    ro.observe(controls);
+    return () => ro.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [arranging, id, onControls]);
+
+  // Focus goes back to the control that opened the view, however it closed.
+  const wasFlat = useRef(flat);
+  useEffect(() => {
+    if (wasFlat.current && !flat) openerRef.current?.focus();
+    wasFlat.current = flat;
+  }, [flat]);
+
   return (
-    <section className="rp-cut" aria-label={spec.title} data-held={held || undefined}>
+    <section
+      ref={rootRef}
+      className="rp-cut"
+      aria-label={spec.title}
+      data-held={held || undefined}
+      data-strip={strip || undefined}
+    >
+      {strip && <RuledOff />}
       {/* Not a <header>: the section's heading is the h2 below it, and a nested
           banner landmark per cutting would drown the page's own. */}
       <div className="rp-cut__head">
@@ -257,8 +542,24 @@ export default function Cutting({
               Take off
             </button>
           </div>
-        ) : spec.takesWindow ? (
-          <TillWindowPicker days={ctx.days} onChange={onDays} />
+        ) : spec.takesWindow || canLayFlat ? (
+          <div className="rp-row" style={{ gap: 6 }}>
+            {spec.takesWindow && (
+              <TillWindowPicker days={ctx.days} onChange={onDays} compare={ctx.compare} onCompare={onCompare} />
+            )}
+            {canLayFlat && (
+              <button
+                ref={openerRef}
+                type="button"
+                className="rp-flat-open rp-ink rp-focus rp-no-drag"
+                aria-label={flatLabel}
+                title={flatLabel}
+                onClick={openFlat}
+              >
+                <Maximize2 size={14} strokeWidth={1.6} aria-hidden />
+              </button>
+            )}
+          </div>
         ) : null}
       </div>
 
@@ -282,7 +583,7 @@ export default function Cutting({
               ))}
             </select>
           </label>
-          {spec.graphs.length > 0 ? (
+          {offered.length > 0 ? (
             <label className="rp-field">
               <span className="rp-eyebrow">
                 <GraphIcon graph={drawn} /> Draw as
@@ -293,7 +594,7 @@ export default function Cutting({
                 value={drawn}
                 onChange={(e) => onGraph(e.target.value as GraphType)}
               >
-                {spec.graphs.map((g) => (
+                {offered.map((g) => (
                   <option key={g} value={g}>
                     {GRAPH_LABEL[g]}
                   </option>
@@ -310,6 +611,24 @@ export default function Cutting({
       )}
 
       <div className="rp-cut__body">{body}</div>
+
+      {flat && (
+        <CuttingFlat
+          title={spec.title}
+          windowLine={windowLine}
+          graphs={offered}
+          initialGraph={drawn}
+          initialComboPick={comboPick}
+          renderBody={(g, combo) => bodyFor(g, true, combo)}
+          windowControl={
+            spec.takesWindow ? (
+              <TillWindowPicker days={ctx.days} onChange={onDays} compare={ctx.compare} onCompare={onCompare} />
+            ) : undefined
+          }
+          anchorRef={openerRef}
+          onClose={closeFlat}
+        />
+      )}
     </section>
   );
 }

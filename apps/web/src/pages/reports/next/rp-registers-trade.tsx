@@ -11,6 +11,7 @@
  * page never writes a basis of its own.
  */
 
+import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import ReadingList from './ReadingList';
 import {
@@ -20,17 +21,17 @@ import {
   categoryLabel,
   countOf,
   figure,
-  money,
+  moneyIn,
   num,
   pct,
-  ratioPct,
   shortDay,
   weekLabel,
   weekStart,
   weekdayIndex,
+  withheldSentenceWords,
 } from './rp-format';
 import { analysis, arr, obj, str } from './rp-spec';
-import type { Cat, Cell } from './rp-view';
+import type { Cat, Cell, Measure } from './rp-view';
 
 /* ───────────────────────────────────────────────────── 1. the reading ──── */
 
@@ -42,7 +43,16 @@ export interface ReadingRow {
   entityLabel: string | null;
 }
 
-const reading = analysis<ReadingRow[]>({
+/**
+ * The feed as this reader may read it: the sentences, and how many the gateway
+ * kept back for the reader's role (`withheldForRole`, ADR 0348).
+ */
+export interface ReadingFeed {
+  rows: ReadingRow[];
+  withheld: number;
+}
+
+const reading = analysis<ReadingFeed>({
   title: 'The reading',
   register: 'insight register',
   answers: 'What the engine has noticed, in its own sentences',
@@ -51,8 +61,9 @@ const reading = analysis<ReadingRow[]>({
   graphs: ['table', 'bars'],
   graphNote:
     'Bars count the sentences in each category — nothing more. There is no line, area or heat map here because a sentence has no magnitude and no date to plot it against.',
-  select: (raw) =>
-    arr(obj(raw).insights)
+  select: (raw) => ({
+    withheld: Math.max(0, Math.trunc(num(obj(raw).withheldForRole) ?? 0)),
+    rows: arr(obj(raw).insights)
       .map((row) => {
         const candidate = str(row.candidate_key ?? row.candidateKey);
         const entity = str(row.entity_key ?? row.entityKey);
@@ -66,10 +77,14 @@ const reading = analysis<ReadingRow[]>({
       })
       .filter((r) => r.sentence !== '')
       .sort((a, b) => b.score - a.score),
-  view: (rows) => {
+  }),
+  view: ({ rows, withheld }) => {
     if (rows.length === 0)
       return {
-        say: 'The engine has produced no insight for this restaurant yet. It computes hourly and on demand — there is nothing to say, rather than nothing to show.',
+        say:
+          withheld > 0
+            ? `This reader sees none of the engine's sentences. ${withheldSentenceWords(withheld)}`
+            : 'The engine has produced no insight for this restaurant yet. It computes hourly and on demand — there is nothing to say, rather than nothing to show.',
         figures: [],
         notes: [],
         basis: [],
@@ -93,6 +108,7 @@ const reading = analysis<ReadingRow[]>({
       ],
       notes: [
         'Sentences are printed as the engine wrote them. This page never composes one.',
+        ...(withheld > 0 ? [withheldSentenceWords(withheld)] : []),
       ],
       basis: [
         `${countOf(rows.length, 'sentence', 'sentences')} read from the stored insight feed; every number in them was computed by the engine from this restaurant's own rows.`,
@@ -115,7 +131,56 @@ export interface TillWindow {
   timezone: string | null;
   /** True when the house has no time zone: no day can be filed, so nothing is stated. */
   zoneUnset: boolean;
-  dailySeries: Array<{ date: string; revenue: number }>;
+  /**
+   * Sparse; a `null` revenue is a day the server could not state. `checks` is
+   * that day's count of checks; `null` from a gateway that does not send it,
+   * and then the till offers no bars and a line.
+   */
+  dailySeries: Array<{ date: string; revenue: number | null; checks: number | null }>;
+  /** Only when comparing: the same-length window just before, cut from the same read (see `splitTill`). Null otherwise. */
+  prior: {
+    from: string;
+    to: string;
+    revenue: number | null;
+    dailySeries: Array<{ date: string; revenue: number | null }>;
+  } | null;
+}
+
+/**
+ * The day's checks and average check, beside the day's takings, for bars and
+ * a line (founder /goal 2026-11-07: "bar graph and their combinations"). Only
+ * when every day the gateway sent carries its count: a count missing on some
+ * days would draw those days as having none. `null` otherwise, and the
+ * drawing says it cannot be drawn that way.
+ */
+export function tillMeasures(
+  w: TillWindow,
+  shown: string[],
+  money: ReturnType<typeof moneyIn>,
+): Measure[] | undefined {
+  if (w.dailySeries.length === 0 || w.dailySeries.some((d) => d.checks == null)) return undefined;
+  const taken = new Map(w.dailySeries.map((d) => [d.date, d.revenue]));
+  const checks = new Map(w.dailySeries.map((d) => [d.date, d.checks as number]));
+  return [
+    {
+      key: 'checks',
+      label: 'Checks',
+      unit: 'checks',
+      format: (v) => figure(v),
+      values: shown.map((date) => checks.get(date) ?? null),
+    },
+    {
+      key: 'avg',
+      label: 'Average check',
+      unit: 'a check',
+      format: (v) => money(v, 'compact'),
+      values: shown.map((date) => {
+        const r = taken.get(date);
+        const c = checks.get(date);
+        return r != null && c != null && c > 0 ? r / c : null;
+      }),
+    },
+  ];
 }
 
 /** Week columns spanning [from, to] — so a week with no takings is a BLANK
@@ -135,15 +200,98 @@ function weekColumns(from: string, to: string): string[] {
   return cols;
 }
 
+/** Every YYYY-MM-DD from `from` to `to`, both inclusive; [] when either is unusable. */
+export function daysBetween(from: string, to: string): string[] {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || from > to) return [];
+  const out: string[] = [];
+  const d = new Date(`${from}T12:00:00`);
+  for (let guard = 0; guard < 400; guard++) {
+    const day = `${d.getFullYear()}-${`${d.getMonth() + 1}`.padStart(2, '0')}-${`${d.getDate()}`.padStart(2, '0')}`;
+    out.push(day);
+    if (day >= to) break;
+    d.setDate(d.getDate() + 1);
+  }
+  return out;
+}
+
+/** The longest window the gateway answers (`days` 1-365): the compare reads twice the window, so it fits only up to this. */
+const READ_MAX_DAYS = 365;
+
+/** True when a window of `days` can be laid beside the same-length one before it in one read (2N within the gateway's cap). */
+export function compareOffered(days: number): boolean {
+  return days > 0 && days * 2 <= READ_MAX_DAYS;
+}
+
+const sumKnown = (rows: Array<number | null>): number | null => {
+  if (rows.length === 0) return 0;
+  const known = rows.filter((v): v is number => v != null);
+  return known.length === 0 ? null : known.reduce((a, v) => a + v, 0);
+};
+
+/**
+ * One read of 2N house days, split at the house-clock day boundary into the
+ * window (the last N days) and the prior (the N before it). The split is by the
+ * dates the gateway filed (ADR 0296), never by timestamps. Totals are summed
+ * from the days kept, so a day the server could not state stays out of the
+ * sum and out of the line (a gap, never 0); a withheld read (revenue null, no
+ * series) gives no prior and no figure. Web only: the gateway's `?compare`
+ * parameter is not used (DD-r104-22).
+ */
+export function splitTill(w: TillWindow, days: number): TillWindow {
+  const span = daysBetween(w.from, w.to);
+  if (!compareOffered(days) || span.length < days || w.revenue == null)
+    return { ...w, prior: null };
+  const mine = new Set(span.slice(-days));
+  const before = span.slice(0, span.length - days).slice(-days);
+  const theirs = new Set(before);
+  const win = w.dailySeries.filter((d) => mine.has(d.date));
+  const was = w.dailySeries.filter((d) => theirs.has(d.date));
+  const from = span[span.length - days];
+  return {
+    ...w,
+    from,
+    days,
+    dailySeries: win,
+    revenue: sumKnown(win.map((d) => d.revenue)),
+    checkCount: win.length > 0 && win.every((d) => d.checks != null) ? win.reduce((a, d) => a + (d.checks ?? 0), 0) : win.length === 0 ? 0 : null,
+    prior:
+      before.length === days
+        ? {
+            from: before[0],
+            to: before[before.length - 1],
+            revenue: sumKnown(was.map((d) => d.revenue)),
+            dailySeries: was.map((d) => ({ date: d.date, revenue: d.revenue })),
+          }
+        : null,
+  };
+}
+
+/**
+ * The prior window laid beside the shown one, day for day: slot i of the
+ * prior is the day `days` before slot i of the window. A day the till rang
+ * nothing on is null (a gap), never 0; a prior that does not line up with the
+ * window slot for slot is not drawn at all.
+ */
+export function priorSlots(w: TillWindow, shown: string[]): Array<number | null> | null {
+  if (!w.prior) return null;
+  const span = daysBetween(w.prior.from, w.prior.to);
+  if (span.length === 0 || span.length !== shown.length) return null;
+  const byDate = new Map(w.prior.dailySeries.map((d) => [d.date, d.revenue]));
+  return span.map((date) => byDate.get(date) ?? null);
+}
+
 const till = analysis<TillWindow>({
   title: 'Through the till',
   register: 'till register',
   answers: 'What guests actually paid, day by day',
   window: (ctx) => `the last ${ctx.days} days of POS checks`,
-  path: (rid, ctx) => `/analytics/pos-revenue/${rid}?days=${ctx.days}`,
-  graphs: ['area', 'line', 'bars', 'heatmap', 'table', 'figure'],
+  // Comparing asks for twice the window and splits it here (DD-r104-22): no
+  // gateway parameter, and a window that cannot be doubled offers no compare.
+  path: (rid, ctx) =>
+    `/analytics/pos-revenue/${rid}?days=${ctx.compare && compareOffered(ctx.days) ? ctx.days * 2 : ctx.days}`,
+  graphs: ['area', 'line', 'bars', 'combo', 'heatmap', 'table', 'figure'],
   graphNote:
-    'This is the one register with a date on every row, so it is the one that can be a heat map: weekday against week. No scatter — there is only one measure per day, and a scatter needs two.',
+    'This is the one register with a date on every row, so it is the one that can be a heat map: weekday against week. Bars and a line put each day’s takings beside its checks or its average check, each on its own axis. No scatter — a day’s checks and its takings move together by construction, so a scatter would only draw that.',
   takesWindow: true,
   select: (raw) => {
     const d = obj(raw);
@@ -156,13 +304,18 @@ const till = analysis<TillWindow>({
       days: num(d.days) ?? 0,
       timezone: str(d.timezone) || null,
       zoneUnset: d.zoneUnset === true,
+      // A day the server sent with no figure stays unknown (null), never 0.
       dailySeries: arr(d.dailySeries).map((r) => ({
         date: str(r.date),
-        revenue: num(r.revenue) ?? 0,
+        revenue: num(r.revenue),
+        checks: num(r.checks),
       })),
+      prior: null,
     };
   },
-  view: (w) => {
+  view: (read, ctx) => {
+    const w = ctx.compare ? splitTill(read, ctx.days) : read;
+    const money = moneyIn(ctx.currency);
     if (!w.posConnected)
       return {
         say: (
@@ -182,15 +335,7 @@ const till = analysis<TillWindow>({
     // the till states no figure rather than UTC days dressed as the house's.
     if (w.zoneUnset)
       return {
-        say: (
-          <>
-            This house&rsquo;s time zone isn&rsquo;t set, so no sale can be filed on the house&rsquo;s day
-            yet — nothing is drawn here.{' '}
-            <Link to="/settings?tab=time-zone" className="rp-link rp-ink rp-focus rp-no-drag">
-              Set the time zone in Settings
-            </Link>
-          </>
-        ),
+        say: zoneUnsetSay('no sale can be filed on the house’s day yet'),
         figures: [],
         notes: [],
         basis: [],
@@ -226,6 +371,7 @@ const till = analysis<TillWindow>({
     const byDate = new Map(w.dailySeries.map((d) => [d.date, d.revenue]));
     const cells: Cell[] = [];
     for (const [date, revenue] of byDate) {
+      if (revenue == null) continue;
       cells.push({
         row: WEEKDAY_SHORT[weekdayIndex(date)],
         col: weekLabel(weekStart(date)),
@@ -233,17 +379,42 @@ const till = analysis<TillWindow>({
         title: shortDay(date),
       });
     }
+    // Every house day of the window gets its slot, so a day with no check is
+    // a gap in the line or an empty bar slot, not a day the axis skips and
+    // the line quietly bridges.
+    const span = daysBetween(w.from, w.to);
+    const counted = w.dailySeries.every((d) => d.checks != null);
+    const shown = span.length > 0 ? span : w.dailySeries.map((d) => d.date);
+    const prior = ctx.compare ? priorSlots(w, shown) : null;
+    if (ctx.compare && w.prior) {
+      const pct =
+        w.revenue != null && w.prior.revenue != null && w.prior.revenue > 0
+          ? ((w.revenue - w.prior.revenue) / w.prior.revenue) * 100
+          : null;
+      figures.push(
+        { label: `Prior ${w.days} days`, value: money(w.prior.revenue), note: 'No POS revenue recorded' },
+        {
+          label: 'Against the prior window',
+          value: pct == null ? EM : `${pct > 0 ? '+' : ''}${pct.toFixed(1)}%`,
+          note: 'Needs takings in both windows, and takings before to measure against',
+        },
+      );
+    }
     return {
       cats: {
-        data: w.dailySeries.map((d) => ({
-          label: shortDay(d.date),
-          value: d.revenue,
-          full: shortDay(d.date),
+        data: shown.map((date, i) => ({
+          label: shortDay(date),
+          value: byDate.get(date) ?? null,
+          ...(prior ? { prior: prior[i] } : {}),
+          full: byDate.has(date) ? shortDay(date) : `${shortDay(date)} · no check`,
         })),
+        ...(prior ? { priorLabel: `the prior ${w.days} days` } : {}),
         xLabel: 'day',
         yLabel: 'taken',
         unit: 'taken',
         format: (v) => money(v, 'compact'),
+        measureLabel: 'Taken',
+        measures: tillMeasures(w, shown, money),
       },
       matrix: {
         rows: [...WEEKDAY_SHORT],
@@ -258,10 +429,15 @@ const till = analysis<TillWindow>({
         cols: [
           { key: 'day', label: 'Day' },
           { key: 'taken', label: 'Taken', numeric: true },
+          ...(counted ? [{ key: 'checks', label: 'Checks', numeric: true }] : []),
         ],
         rows: w.dailySeries.map((d) => ({
           key: d.date,
-          cells: [shortDay(d.date), money(d.revenue, 'table')],
+          cells: [
+            shortDay(d.date),
+            money(d.revenue, 'table'),
+            ...(counted ? [figure(d.checks)] : []),
+          ],
         })),
         more:
           w.dailySeries.length < w.days
@@ -275,10 +451,27 @@ const till = analysis<TillWindow>({
   },
 });
 
+/**
+ * A house with no time zone has no day to file anything on (ADR 0296): the
+ * register states no figure and says so, with the way to set it.
+ */
+export function zoneUnsetSay(what: string): ReactNode {
+  return (
+    <>
+      This house&rsquo;s time zone isn&rsquo;t set, so {what} — nothing is drawn here.{' '}
+      <Link to="/settings?tab=time-zone" className="rp-link rp-ink rp-focus rp-no-drag">
+        Set the time zone in Settings
+      </Link>
+    </>
+  );
+}
+
 /* ───────────────────────────────────────────────────── 3. spend pacing ── */
 
 export interface PacingRegister {
-  basis?: { outflow?: string };
+  basis?: { outflow?: string; uncosted?: string };
+  /** True when the house has no time zone: spend is withheld, commitments are not. */
+  zoneUnset: boolean;
   spendLast30d: number | null;
   spendPrev30d: number | null;
   paceDeltaPct: number | null;
@@ -293,6 +486,8 @@ const pacing = analysis<PacingRegister>({
   answers: 'Whether buying is running hot or cold against the month before',
   window: () => '180 days of purchasing, compared in two 30-day windows',
   path: (rid) => `/analytics/cashflow/${rid}`,
+  // What was bought and what is committed: an owner's or a manager's (r108).
+  readers: ['owner', 'manager'],
   graphs: ['bars', 'table', 'figure'],
   graphNote:
     'Two windows are two bars; a line through two points would draw a trend that has not been measured. The four-week projection is printed rather than plotted — a weekly figure and a 30-day total do not share an axis.',
@@ -300,6 +495,7 @@ const pacing = analysis<PacingRegister>({
     const d = obj(raw);
     return {
       basis: d.basis as PacingRegister['basis'],
+      zoneUnset: d.zoneUnset === true,
       spendLast30d: num(d.spendLast30d),
       spendPrev30d: num(d.spendPrev30d),
       paceDeltaPct: num(d.paceDeltaPct),
@@ -310,7 +506,8 @@ const pacing = analysis<PacingRegister>({
       openOrderCount: num(d.openOrderCount),
     };
   },
-  view: (c) => {
+  view: (c, ctx) => {
+    const money = moneyIn(ctx.currency);
     const figures = [
       { label: 'Pace', value: pct(c.paceDeltaPct), note: 'Needs two comparable 30-day windows' },
       { label: 'Committed, not yet delivered', value: money(c.committedOpenOrders) },
@@ -332,10 +529,21 @@ const pacing = analysis<PacingRegister>({
         </>
       ),
     ];
-    const basis = [c.basis?.outflow ? `Outflow: ${c.basis.outflow}.` : null];
-    // Two invisible bars are not a chart. When both windows are empty the
-    // sentence is the honest rendering — and it names WHICH windows.
-    if ((c.spendLast30d ?? 0) === 0 && (c.spendPrev30d ?? 0) === 0)
+    const basis = [
+      c.basis?.outflow ? `Outflow: ${c.basis.outflow}.` : null,
+      c.basis?.uncosted ?? null,
+    ];
+    if (c.zoneUnset)
+      return {
+        say: zoneUnsetSay('no delivery can be filed on the house’s day yet; what is committed is still stated'),
+        figures: figures.slice(1),
+        notes: [],
+        basis: [],
+      };
+    // Two invisible bars are not a chart. The orders are read whole (ADR
+    // 0292), so two zeros are a quiet stretch, never a read that came back
+    // empty; the sentence is the honest rendering and names WHICH windows.
+    if (c.spendLast30d === 0 && c.spendPrev30d === 0)
       return {
         say: 'No delivered purchase order falls in either 30-day window, so there is no pace to draw — two bars at zero would say the same thing less clearly.',
         figures,
@@ -373,12 +581,14 @@ const pacing = analysis<PacingRegister>({
 /* ───────────────────────────────────────────────── 4. the week's shape ── */
 
 export interface WeekRegister {
-  weekdayProfile: Array<{ day: string; mean: number; stdev: number; n: number }>;
+  weekdayProfile: Array<{ day: string; mean: number; stdev: number | null; n: number }>;
   bestDay: string | null;
   worstDay: string | null;
   /** Since 2026-09-03: true when an extreme is shared and both are withheld. */
   tie: boolean | null;
   trendPerDayPct: number | null;
+  /** True when the house has no time zone: no weekday can be named. */
+  zoneUnset: boolean;
   basis?: { weekday?: string; extremes?: string };
 }
 
@@ -388,22 +598,24 @@ const week = analysis<WeekRegister>({
   answers: 'Which nights carry the week',
   window: () => 'the last 90 days of the consumption log',
   path: (rid) => `/analytics/seasonality/${rid}`,
-  graphs: ['bars', 'line', 'area', 'table'],
+  graphs: ['bars', 'combo', 'line', 'area', 'table'],
   graphNote:
-    'No heat map: seasonality returns one dimension — a mean per weekday — and a heat map needs two. No scatter, and no reference line: the endpoint publishes no median or threshold for this register, and a rule we invented is not the engine’s.',
+    'Bars and a line puts the mean beside its spread or the days seen. No heat map: seasonality returns one dimension — a mean per weekday — and a heat map needs two. No scatter, and no reference line: the endpoint publishes no median or threshold for this register, and a rule we invented is not the engine’s.',
   select: (raw) => {
     const d = obj(raw);
     return {
       weekdayProfile: arr(d.weekdayProfile).map((p) => ({
         day: str(p.day),
         mean: num(p.mean) ?? 0,
-        stdev: num(p.stdev) ?? 0,
+        // Null stays null: one observation has no sample spread (not zero).
+        stdev: num(p.stdev),
         n: num(p.n) ?? 0,
       })),
       bestDay: (d.bestDay ?? null) as string | null,
       worstDay: (d.worstDay ?? null) as string | null,
       tie: typeof d.tie === 'boolean' ? d.tie : null,
       trendPerDayPct: num(d.trendPerDayPct),
+      zoneUnset: d.zoneUnset === true,
       basis: d.basis as WeekRegister['basis'],
     };
   },
@@ -413,9 +625,17 @@ const week = analysis<WeekRegister>({
         'Mean units per weekday over the last 90 days of wine_consumption_log; a weekday with no observation is left blank rather than drawn at zero.',
       w.basis?.extremes,
     ];
+    if (w.zoneUnset)
+      return {
+        say: zoneUnsetSay('no pour can be filed on the house’s weekday yet'),
+        figures: [],
+        notes: [],
+        basis: [],
+      };
     if (w.weekdayProfile.length === 0)
       return {
         say: 'No consumption is recorded in the last 90 days, so the week has no shape yet.',
+        empty: 'No pours read this week',
         figures: [],
         notes: [],
         basis,
@@ -425,32 +645,47 @@ const week = analysis<WeekRegister>({
       value: d.n > 0 ? Number(d.mean.toFixed(2)) : null,
       full: `${d.day} · ${countOf(d.n, 'observation', 'observations')}`,
     }));
-    // A tie is not a ranking. The server now withholds both days and sets
-    // `tie` (before 2026-09-03 it broke the tie by weekday order and reported
-    // Sunday as busiest AND quietest); an older gateway sends neither field,
-    // so the equality check stays as the fallback.
-    const ranked = w.tie === false || (w.tie === null && !!w.bestDay && w.bestDay !== w.worstDay);
+    // A tie is not a ranking. The server withholds only the extreme that is
+    // shared and sets `tie` when either is (`separableExtremes`), so a day it
+    // still names is a finding and is shown. Before 2026-09-03 it broke the
+    // tie by weekday order and reported Sunday as busiest AND quietest; an
+    // older gateway sends no `tie`, so the equality check stays the fallback.
+    const sent = w.tie !== null || (!!w.bestDay && w.bestDay !== w.worstDay);
+    const best = sent ? w.bestDay : null;
+    const worst = sent ? w.worstDay : null;
+    const shared = w.tie === true || !sent;
     const figures = [
       {
         label: 'Busiest day',
-        value: ranked && w.bestDay ? w.bestDay : EM,
+        value: best ?? EM,
         note: 'More than one weekday shares the highest mean',
       },
       {
         label: 'Quietest day',
-        value: ranked && w.worstDay ? w.worstDay : EM,
+        value: worst ?? EM,
         note: 'More than one weekday shares the lowest mean',
       },
       { label: '28-day trend, per day', value: pct(w.trendPerDayPct) },
     ];
-    const notes = ranked
+    const notes = !shared
       ? []
-      : [
-          'Busiest and quietest read — because more than one weekday shares the extreme, and naming one of them would be an arbitrary tie-break rather than a finding.',
-        ];
+      : !best && !worst
+        ? [
+            'Busiest and quietest are left blank because more than one weekday shares the extreme, and naming one of them would be an arbitrary tie-break rather than a finding.',
+          ]
+        : !best
+          ? [
+              'Busiest is left blank because more than one weekday shares the highest mean, and naming one of them would be an arbitrary tie-break rather than a finding.',
+            ]
+          : !worst
+            ? [
+                'Quietest is left blank because more than one weekday shares the lowest mean, and naming one of them would be an arbitrary tie-break rather than a finding.',
+              ]
+            : [];
     if (data.every((b) => (b.value ?? 0) === 0))
       return {
         say: 'Every weekday reads zero over the last 90 days — the consumption log recorded no movement, so the week has no shape to draw yet.',
+        empty: 'No pours read this week',
         figures,
         notes,
         basis,
@@ -462,6 +697,26 @@ const week = analysis<WeekRegister>({
         yLabel: 'bottles/day',
         unit: 'bottles/day',
         format: (v) => figure(v),
+        measureLabel: 'Mean per day',
+        // Same points as `data`; a weekday never observed is a gap in both.
+        measures: [
+          {
+            key: 'spread',
+            label: 'Spread',
+            unit: 'bottles/day',
+            format: (v) => figure(v),
+            values: w.weekdayProfile.map((d) =>
+              d.n > 0 && d.stdev != null ? Number(d.stdev.toFixed(2)) : null,
+            ),
+          },
+          {
+            key: 'seen',
+            label: 'Days seen',
+            unit: 'days',
+            format: (v) => figure(v),
+            values: w.weekdayProfile.map((d) => (d.n > 0 ? d.n : null)),
+          },
+        ],
       },
       table: {
         cols: [
@@ -490,10 +745,43 @@ export interface AheadRegister {
   modelFitted: boolean | null;
   horizon: number;
   history: { dates: string[]; values: number[] };
-  forecast: Array<{ date: string; value: number }>;
+  forecast: Array<{ date: string; value: number | null }>;
   totalForecastDemand: number | null;
   accuracy: { mape: number | null; scoredPoints: number; basis: string } | null;
   basis?: { demand?: string; model?: string; total?: string };
+}
+
+/**
+ * How far the projection has missed in past weeks, in words (ADR 0104: people
+ * read words, not error statistics). `mape` is the server's backtest error in
+ * percent; the number itself stays in the API and in the working the server
+ * writes. The bands are the whole rule, pinned by `rp-registers-trade.test.tsx`.
+ */
+export function heldWords(mape: number | null): string {
+  if (mape == null || !Number.isFinite(mape) || mape < 0) return EM;
+  if (mape <= 15) return 'Held close in past weeks';
+  if (mape <= 35) return 'Off by a fair margin at times; read the total as rough';
+  return 'Has missed often; read it as a direction, not a number';
+}
+
+/**
+ * A projected count of bottles, said the way bottles are counted.
+ *
+ * The engine's expectation is a real number, and the sheet printed it raw:
+ * "Next 14 days 202.964" (browser walk 2026-11-12) — three decimals of a
+ * bottle, and no unit. The fortnight's total is said to the nearest bottle,
+ * with its noun ("203 bottles"); a total above nothing that rounds to none is
+ * "under 1 bottle", never "0". A single day's projection keeps one place,
+ * because a slow wine expecting 0.4 of a bottle a day is not a wine expecting
+ * none. The raw figure stays in the API.
+ */
+export function projectedBottles(v: unknown, per: 'total' | 'day'): string {
+  const n = num(v);
+  if (n === null) return EM;
+  if (per === 'day') return figure(Math.round(n * 10) / 10);
+  const whole = Math.round(n);
+  if (whole === 0 && n > 0) return 'under 1 bottle';
+  return countOf(whole, 'bottle', 'bottles');
 }
 
 const ahead = analysis<AheadRegister>({
@@ -516,7 +804,7 @@ const ahead = analysis<AheadRegister>({
         dates: Array.isArray(h.dates) ? (h.dates as string[]) : [],
         values: Array.isArray(h.values) ? (h.values as number[]) : [],
       },
-      forecast: arr(d.forecast).map((f) => ({ date: str(f.date), value: num(f.value) ?? 0 })),
+      forecast: arr(d.forecast).map((f) => ({ date: str(f.date), value: num(f.value) })),
       totalForecastDemand: num(d.totalForecastDemand),
       accuracy: (d.accuracy ?? null) as AheadRegister['accuracy'],
       basis: d.basis as AheadRegister['basis'],
@@ -538,7 +826,6 @@ const ahead = analysis<AheadRegister>({
         say: 'Nothing is projected: no model fitted this history, so no line is drawn and no total is claimed.',
         figures: [
           { label: `Next ${a.horizon} days`, value: EM, note: 'No model fitted this history' },
-          { label: 'Model', value: EM, note: 'No model fitted this history' },
         ],
         notes: [],
         basis,
@@ -567,7 +854,7 @@ const ahead = analysis<AheadRegister>({
         xLabel: 'day',
         yLabel: 'bottles',
         unit: 'bottles',
-        format: (v) => figure(v),
+        format: (v) => projectedBottles(v, 'day'),
         projectedLabel: 'projected',
         refs: seam ? [{ x: seam.label, label: 'projected from here' }] : undefined,
       },
@@ -576,17 +863,16 @@ const ahead = analysis<AheadRegister>({
           { key: 'd', label: 'Day' },
           { key: 'v', label: 'Projected', numeric: true },
         ],
-        rows: a.forecast.map((f) => ({ key: f.date, cells: [shortDay(f.date), figure(f.value)] })),
+        rows: a.forecast.map((f) => ({ key: f.date, cells: [shortDay(f.date), projectedBottles(f.value, 'day')] })),
         more: 'Every row below is the model’s expectation. None of it is trade that happened.',
       },
       figures: [
-        { label: `Next ${a.horizon} days`, value: figure(a.totalForecastDemand) },
+        { label: `Next ${a.horizon} days`, value: projectedBottles(a.totalForecastDemand, 'total') },
         {
-          label: 'Backtest error (MAPE)',
-          value: a.accuracy?.mape == null ? EM : ratioPct(a.accuracy.mape / 100, 1),
+          label: 'How it has held',
+          value: heldWords(a.accuracy?.mape ?? null),
           note: 'Not scoreable on this history',
         },
-        { label: 'Model', value: a.model || EM, note: 'No model fitted this history' },
       ],
       notes: ['The dashed run is projected. It is the model’s expectation, not trade that happened.'],
       basis,
