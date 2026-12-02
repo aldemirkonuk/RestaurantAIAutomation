@@ -10,6 +10,7 @@ import { toast } from 'sonner'
 import { getOnboardingProgress } from '../services/api/menus'
 import { apiClient, getErrorMessage } from '../services/api/client'
 import { storeSession } from '../lib/houseMemory'
+import { SetupQuestion } from '../components/onboarding/SetupQuestion'
 
 /**
  * The two answers the verify route gives a click it will not honour (ADR 0229
@@ -367,6 +368,7 @@ export function VerifyEmail() {
             Back to Sign In
           </Link>
         </div>
+        <SetupQuestion step="verify-email" />
       </AuthCard>
     </AuthShell>
   )

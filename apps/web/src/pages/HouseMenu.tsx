@@ -7,6 +7,7 @@ import {
   type MenuImportReviewItem,
 } from '../services/api/menus'
 import { isKitchenLine, lineNeedsPencil, lineSourceCrop, readProof } from '../lib/firstProof'
+import { SetupQuestion } from '../components/onboarding/SetupQuestion'
 
 const sectionOrder = [
   'wine',
@@ -332,6 +333,9 @@ export default function HouseMenu() {
           </aside>
         )}
       </main>
+      <div className="mx-auto max-w-4xl px-5 pb-12">
+        <SetupQuestion step="house-menu" />
+      </div>
     </div>
   )
 }

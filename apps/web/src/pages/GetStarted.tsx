@@ -15,6 +15,7 @@ import { getBrowserTimezone } from '../lib/browserTimezone'
 import { writeProof } from '../lib/firstProof'
 import { isMapsConfigured } from '../lib/googleMaps'
 import { houseNotOpened, HOUSE_OPEN_DETAILS_LATER } from '../lib/houseOpeningWords'
+import { SetupQuestion } from '../components/onboarding/SetupQuestion'
 
 type Step = 'you' | 'restaurant' | 'menu' | 'reading'
 type Role = 'Owner' | 'General manager' | 'Beverage lead' | 'Chef'
@@ -43,7 +44,10 @@ function ArrivalShell({
           {label}
         </span>
       </header>
-      <main className="mx-auto w-full max-w-3xl px-5 py-10 sm:py-16">{children}</main>
+      <main className="mx-auto w-full max-w-3xl px-5 py-10 sm:py-16">
+        {children}
+        <SetupQuestion step="get-started" />
+      </main>
     </div>
   )
 }

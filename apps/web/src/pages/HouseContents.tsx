@@ -5,6 +5,7 @@ import { addCustomProvider } from '../services/api/vendors'
 import { updateOnboardingProgress } from '../services/api/menus'
 import { pencilledCount, readProof } from '../lib/firstProof'
 import { readLastInvoiceLater, writeLastInvoiceLater } from '../lib/houseLater'
+import { SetupQuestion } from '../components/onboarding/SetupQuestion'
 
 export default function HouseContents() {
   const navigate = useNavigate()
@@ -149,6 +150,7 @@ export default function HouseContents() {
             </button>
           </p>
         </div>
+        <SetupQuestion step="house" />
       </main>
     </div>
   )
