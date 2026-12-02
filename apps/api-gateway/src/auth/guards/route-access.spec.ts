@@ -171,6 +171,7 @@ describe("no route's access changed except as decided (ADR 0164)", () => {
       "procurement/receiving.controller.ts",
       "promotions/promotions.controller.ts",
       "recipes/dishes.controller.ts",
+      "recipes/drink-photo.controller.ts",
       "recipes/recipes.controller.ts",
       "reports/exports/report-exports.controller.ts",
       "vendor-intel/vendor-intel.controller.ts",
