@@ -236,11 +236,27 @@ describe("CsvParserService.parseExcel", () => {
     ]);
   });
 
+  it("says a stored number too big or too fine for a price was left out, as it says a typed one", async () => {
+    const report = await parser().readExcel(
+      await xlsx([
+        ["Name", "Bottle"],
+        ["Huge", 100000000],
+        ["Fine", 45.5555],
+        ["Narince", 120],
+      ]),
+    );
+    expect(report.items.map((i) => i.bottle_price)).toEqual([undefined, undefined, 120]);
+    expect(report.issues).toEqual([
+      { row: 2, reason: "too_large", field: "bottle_price", raw: "100000000" },
+      { row: 3, reason: "too_precise", field: "bottle_price", raw: "45.5555" },
+    ]);
+  });
+
   it("maps Turkish headers, takes a stored number as is, reads a text price, and sets the raw row", async () => {
     const items = await parser().parseExcel(
       await xlsx([
         ["Şarap", "Üretici", "Şişe Fiyatı", "Kadeh Fiyatı"],
-        ["Narince", "Kayra", 1.125, "145,50"],
+        ["Narince", "Kayra", 1250, "145,50"],
         ["Emir", "Kocabağ", "1.250", 90],
       ]),
     );
@@ -248,9 +264,9 @@ describe("CsvParserService.parseExcel", () => {
       {
         name: "Narince",
         producer: "Kayra",
-        bottle_price: 1.125,
+        bottle_price: 1250,
         by_glass_price: 145.5,
-        raw_text: "Narince,Kayra,1.125,145,50",
+        raw_text: "Narince,Kayra,1250,145,50",
       },
       {
         name: "Emir",
@@ -370,7 +386,10 @@ describe("CsvParserService: the money a file prices a line in (r40, r36 N1)", ()
         ]),
       );
       expect(items.map((i) => i.name)).toEqual(["Chianti"]);
-      expect(issues).toEqual([{ row: 1, reason: "no_name_column", sheet: "Read me" }]);
+      // The refusal is what this pins. The columns no field takes may be said first (#2596 says them before the
+      // refusal), so only the no_name_column note is compared, not the whole list.
+      expect(issues.filter((i) => i.reason === "no_name_column")).toEqual([{ row: 1, reason: "no_name_column", sheet: "Read me" }]);
+      expect(issues.every((i) => i.sheet === "Read me")).toBe(true);
     });
 
     it("leaves a hidden sheet out, and names no sheet when only one is read", async () => {
