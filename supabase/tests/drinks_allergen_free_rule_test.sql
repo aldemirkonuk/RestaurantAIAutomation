@@ -18,7 +18,8 @@ insert into public.restaurant_inventory (id, restaurant_id, kind, uom, display_n
   ('d1110000-0000-4000-8000-0000000000c1', 'd1110000-0000-4000-8000-000000000001', 'spirit', 'bottle', 'Gin', 'house_declared'),
   ('d1110000-0000-4000-8000-0000000000c2', 'd1110000-0000-4000-8000-000000000001', 'spirit', 'bottle', 'Tonic', 'house_declared'),
   ('d1110000-0000-4000-8000-0000000000c3', 'd1110000-0000-4000-8000-000000000001', 'food', 'g', 'Lemon juice', 'house_declared'),
-  ('d1110000-0000-4000-8000-0000000000d1', 'd1110000-0000-4000-8000-000000000002', 'spirit', 'bottle', 'B gin', 'house_declared');
+  ('d1110000-0000-4000-8000-0000000000d1', 'd1110000-0000-4000-8000-000000000002', 'spirit', 'bottle', 'B gin', 'house_declared'),
+  ('d1110000-0000-4000-8000-0000000000d2', 'd1110000-0000-4000-8000-000000000002', 'spirit', 'bottle', 'B vodka, nothing stated', 'house_declared');
 
 -- The statements, through the real write path.
 do $$
@@ -75,7 +76,7 @@ begin
   assert not (select free from drink_free where name = 'partial drink'), 'T2 FAIL a partial read printed free';
 end $$;
 
--- T3 the table refuses a key outside the 14, a status outside three, and a row across houses.
+-- T3 the table refuses a key outside the 14 and a status outside three.
 do $$
 begin
   begin
@@ -92,14 +93,22 @@ begin
     raise exception 'T3 FAIL a status outside three was stored';
   exception when check_violation then null;
   end;
+end $$;
+
+-- T4 the house trigger refuses house A's statement about house B's good (one with nothing stated, so no other
+-- constraint can be what refuses it).
+do $$
+declare
+  stored boolean := true;
+begin
   begin
     insert into public.item_allergens (restaurant_id, inventory_id, allergen, status, stated_by, stated_by_name, stated_at)
-    values ('d1110000-0000-4000-8000-000000000001', 'd1110000-0000-4000-8000-0000000000d1', 'fish', 'free',
+    values ('d1110000-0000-4000-8000-000000000001', 'd1110000-0000-4000-8000-0000000000d2', 'fish', 'free',
             'd1110000-0000-4000-8000-0000000000a1', 'Deniz', now());
-    raise exception 'T3 FAIL a row across houses was stored';
-  exception when others then
-    if sqlerrm like 'T3 FAIL%' then raise; end if;
+  exception when insufficient_privilege then
+    stored := false;
   end;
+  assert not stored, 'T4 FAIL a row across houses was stored';
 end $$;
 
 rollback;
