@@ -178,7 +178,7 @@ export default function RecipeCard({
         </p>
       ) : null}
 
-      {isDish ? null : <BatchForBottle v={v} state={batch} setState={setBatch} cost={batchMoney} />}
+      {isDish ? null : <BatchForBottle v={v} state={batch} setState={setBatch} cost={batchMoney} label={{ name: data.cocktail.name, allergens: cardAllergens(data.whatIsIn) }} />}
 
       {/* Out of the app's own tree, so paper can hide everything else and leave one page (r104 walk: visibility alone left blank sheets). */}
       {createPortal(

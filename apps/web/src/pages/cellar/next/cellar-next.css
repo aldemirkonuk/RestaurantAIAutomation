@@ -1175,6 +1175,20 @@ textarea.cl-field {
   .cl-spine-nav { min-height: 64px; align-content: flex-start; }
 }
 
+/* The bottle label (r111 drinks-r111-g3): hidden on screen; drawn alone on its own 62 x 40 mm page while the
+   button has set html[data-print-label]. A named page, so the card and the spec book keep their own paper.
+   A print, not a motion: nothing animates, and the button has only the standard pressed state. */
+.cl-print-label { display: none; }
+@page batch-label { size: 62mm 40mm; margin: 2mm; }
+@media print {
+  html[data-print-label] body > *:not(.cl-print-label) { display: none !important; }
+  html[data-print-label] .cl-print-label {
+    display: block; page: batch-label; width: 100%; box-sizing: border-box; color: #000; background: #fff; font-size: 8.5pt; line-height: 1.25;
+  }
+  .cl-print-label h1 { font-size: 12pt; margin: 0 0 2pt; }
+  .cl-print-label p { margin: 0 0 1.5pt; }
+}
+
 /* The spec book (r108 drinks-g7): every drink's card in one print, hidden on screen; drawn alone on paper while
    the button has set html[data-print-book]. A cover, then one card per page. No animation, no transition. */
 .cl-print-book { display: none; }
@@ -1213,4 +1227,5 @@ textarea.cl-field {
 .cl-rcp-batch .cl-btn[aria-pressed='true'] { border-color: var(--ink-2); font-weight: 600; }
 @media (max-width: 719px), (pointer: coarse) {
   .cl-rcp-batch-tick { min-height: 44px; }
+  .cl-rcp-label-btn { min-height: 44px; }
 }

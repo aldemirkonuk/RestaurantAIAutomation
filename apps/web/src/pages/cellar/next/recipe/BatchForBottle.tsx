@@ -7,14 +7,24 @@
  *
  * Motion: none. The figures snap as the person types, and the disclosure
  * opens at once (it is the person's own act, so no layout shift is counted).
+ *
+ * A made batch can be labelled (r111 drinks-r111-g3): "Print a label" prints the drink, the made day in the
+ * house's zone, a use-by day when the person says how many days it keeps (else a blank line for a pen), the
+ * pour, the allergen sentence and the maker's initials. The days and the initials are never stored. No money.
  */
-import { useId } from 'react';
+import { useEffect, useId, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { RecipeVersion } from '../../../../services/api/recipes';
 import {
   BOTTLES, BOTTLE_SAID, WATER_PRESETS, WATER_SAID, batchAtService, batchHead, batchParts, bottleWords, planBatch,
   readBottle, readWater, type BatchAnswer,
 } from './recipeBatch';
 import { scaledCost } from './recipeScale';
+import { INITIALS_MAX, KEEPS_SAID, buildLabel, labelLines, readKeeps } from './batchLabel';
+import { useHouseDateForm } from './useHouseDate';
+
+/** Set on <html> only while the label is the thing being printed (cellar-next.css draws it alone, on its own page). */
+const FLAG = 'data-print-label';
 
 export interface BatchState {
   open: boolean;
@@ -49,19 +59,41 @@ export default function BatchForBottle({
   state,
   setState,
   cost,
+  label,
 }: {
   v: RecipeVersion;
   state: BatchState;
   setState: (s: BatchState) => void;
   /** The cost sentence, already gated by role and the Include cost box. */
   cost: string | null;
+  /** The drink's name and the card's allergen sentence; without it there is no label button. */
+  label?: { name: string; allergens: string };
 }) {
   const id = useId();
+  const { timeZone, locale } = useHouseDateForm();
+  const [keepsText, setKeepsText] = useState('');
+  const [initialsText, setInitialsText] = useState('');
+  // The instant the button was pressed: the made day is that day in the house's zone.
+  const [printedAt, setPrintedAt] = useState<Date | null>(null);
+  useEffect(() => {
+    if (!printedAt) return;
+    const root = document.documentElement;
+    root.setAttribute(FLAG, '');
+    window.addEventListener('afterprint', () => root.removeAttribute(FLAG), { once: true });
+    window.print();
+  }, [printedAt]);
+  useEffect(() => () => document.documentElement.removeAttribute(FLAG), []);
   const set = (p: Partial<BatchState>) => setState({ ...state, ...p });
   const water = readWater(state.waterText);
   const bottle = readBottle(state.bottleText);
   const a = batchAnswer(v, state);
   const volumeLines = v.lines.filter((l) => l.baseUnit === 'ml10');
+  const keeps = readKeeps(keepsText);
+  const canLabel = Boolean(label && a?.kind === 'plan' && keeps.kind !== 'bad');
+  const labelOf =
+    label && a?.kind === 'plan' && printedAt && keeps.kind !== 'bad'
+      ? labelLines(buildLabel({ name: label.name, now: printedAt, timeZone, locale, keeps, head: batchHead(a.plan), allergens: label.allergens, initialsText }))
+      : null;
 
   return (
     <div className="cl-rcp-batch-wrap">
@@ -140,8 +172,43 @@ export default function BatchForBottle({
               </>
             ) : null}
           </div>
+          {label && a?.kind === 'plan' ? (
+            <div className="cl-rcp-batch-row" role="group" aria-label="Bottle label">
+              <label htmlFor={`${id}-keeps`} className="cl-note">Keeps for (days)</label>
+              <input
+                id={`${id}-keeps`}
+                className="cl-field cl-focus cl-num cl-rcp-batch-in"
+                inputMode="numeric"
+                value={keepsText}
+                aria-invalid={keeps.kind === 'bad'}
+                onChange={(e) => setKeepsText(e.target.value)}
+              />
+              <label htmlFor={`${id}-by`} className="cl-note">Made by</label>
+              <input
+                id={`${id}-by`}
+                className="cl-field cl-focus cl-rcp-batch-in"
+                maxLength={INITIALS_MAX}
+                autoComplete="off"
+                value={initialsText}
+                onChange={(e) => setInitialsText(e.target.value)}
+              />
+              <button type="button" className="cl-btn cl-focus cl-rcp-label-btn" disabled={!canLabel} onClick={() => setPrintedAt(new Date())}>
+                Print a label
+              </button>
+              {keeps.kind === 'bad' ? <p className="cl-note" data-testid="recipe-batch-keeps-said">{KEEPS_SAID}</p> : null}
+            </div>
+          ) : null}
         </div>
       ) : null}
+      {/* Out of the app's own tree, so paper can hide everything else and leave one label. */}
+      {labelOf
+        ? createPortal(
+            <section className="cl-print-label" data-testid="batch-label" aria-hidden="true">
+              {labelOf.map((line, i) => (i === 0 ? <h1 key={i}>{line}</h1> : <p key={i}>{line}</p>))}
+            </section>,
+            document.body,
+          )
+        : null}
     </div>
   );
 }
