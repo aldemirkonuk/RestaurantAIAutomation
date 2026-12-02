@@ -26,7 +26,7 @@ import { MAKE_SAID, readMake, scaledCost } from './recipeScale';
 import { MEASURE_FOOT, converts, inMeasure } from './measureDialect';
 import MeasureChips, { useMeasure } from './MeasureChips';
 import BatchForBottle, { BATCH_START, batchAnswer, batchCost, type BatchState } from './BatchForBottle';
-import { batchAtService, batchHead, batchParts } from './recipeBatch';
+import { batchAtService, batchConverts, batchHead, batchParts } from './recipeBatch';
 
 const FLAG = 'data-print-card';
 
@@ -191,7 +191,7 @@ export default function RecipeCard({
         ) : null}
       </div>
 
-      {isDish ? null : <BatchForBottle v={v} state={batch} setState={setBatch} cost={batchMoney} />}
+      {isDish ? null : <BatchForBottle v={v} state={batch} setState={setBatch} cost={batchMoney} measure={measure} />}
 
       {/* Out of the app's own tree, so paper can hide everything else and leave one page (r104 walk: visibility alone left blank sheets). */}
       {createPortal(
@@ -214,13 +214,13 @@ export default function RecipeCard({
           {garnish ? <p>Garnish: {garnish}</p> : null}
           {batched?.kind === 'plan' ? (
             <div data-testid="recipe-card-batch">
-              <p><b>{batchHead(batched.plan)}</b> {batchParts(batched.plan)}</p>
-              {batchAtService(batched.plan) ? <p>{batchAtService(batched.plan)}</p> : null}
+              <p><b>{batchHead(batched.plan, measure)}</b> {batchParts(batched.plan, measure)}</p>
+              {batchAtService(batched.plan, measure) ? <p>{batchAtService(batched.plan, measure)}</p> : null}
               {batchMoney ? <p>{batchMoney}</p> : null}
             </div>
           ) : null}
           <p>{cardAllergens(data.whatIsIn)}</p>
-          {converted ? <p data-testid="recipe-card-measure-foot">{MEASURE_FOOT}</p> : null}
+          {converted || (batched?.kind === 'plan' && batchConverts(batched.plan, measure)) ? <p data-testid="recipe-card-measure-foot">{MEASURE_FOOT}</p> : null}
           {showCost ? (
             <p data-testid="recipe-card-cost">
               {n > 1 ? `Cost to make ${n} ${data.cost?.complete && exact != null ? sayMoney(scaledCost(exact, n)) : 'not known'} · ` : ''}
