@@ -70,3 +70,13 @@ export class SaveItemNutritionDto {
   @Type(() => AllergenStatementDto)
   allergens: AllergenStatementDto[];
 }
+
+/** r111 g3: the allergens as they would be saved, for the save-impact preview. Saves nothing. */
+export class PreviewAllergenReachDto {
+  @ApiProperty({ type: [AllergenStatementDto], description: "The whole stated set as it would be saved" })
+  @IsArray()
+  @ArrayMaxSize(ALLERGENS.length)
+  @ValidateNested({ each: true })
+  @Type(() => AllergenStatementDto)
+  allergens: AllergenStatementDto[];
+}

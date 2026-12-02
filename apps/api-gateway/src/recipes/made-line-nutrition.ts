@@ -54,7 +54,7 @@ export async function madeLineNutrition(
   client: Client,
   restaurantId: string,
   componentIds: string[],
-  opts: { figures: boolean },
+  opts: { figures: boolean; override?: { inventoryId: string; allergens: Array<{ allergen: string; status: string }> } },
 ): Promise<Map<string, MadeComponent>> {
   const info = new Map<string, { name: string; yieldQtyBase: number | null; yieldBaseUnit: BaseUnit | null; lines: Row[] }>();
   let frontier = [...new Set(componentIds)];
@@ -148,6 +148,8 @@ export async function madeLineNutrition(
   ]);
   const allergens = new Map<string, Array<{ allergen: string; status: string }>>();
   for (const a of allergenRows) allergens.set(a.inventory_id, [...(allergens.get(a.inventory_id) ?? []), { allergen: a.allergen, status: a.status }]);
+  // A save-impact preview (r111 g3) reads one good as it WOULD be stated.
+  if (opts.override) allergens.set(opts.override.inventoryId, opts.override.allergens);
   const figures = new Map<string, ItemFigures>();
   for (const r of nutritionRows) {
     const f = { basis: r.basis, energyFromAbv: Boolean(r.energy_from_abv) } as ItemFigures;
