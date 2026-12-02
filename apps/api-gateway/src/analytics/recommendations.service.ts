@@ -243,6 +243,8 @@ export interface Recommendation {
  * No LLM — every recommendation is auditable back to a rule + a number.
  * (The consultant layer remains the optional LLM tier above this.)
  */
+const MARGIN_WITHHELD = "margin is not shown to this role";
+
 @Injectable()
 export class RecommendationsService {
   private readonly logger = new Logger(RecommendationsService.name);
@@ -291,6 +293,19 @@ export class RecommendationsService {
        * is false. The digest passes no flag, so its reads go out shut.
        */
       withSales?: boolean;
+      /**
+       * Whether the viewer may read margin: the menu-engineering ranking and
+       * the margin-to-target price advice carry each wine's margin beside its
+       * price, which is the house's cost by another door (r108, ADR 0348).
+       * The plowhorse and puzzle rules name wines above or below the median
+       * margin, a rank of margin (r111). The price locks' "outside your target
+       * margin" count is that advice again, by lock (ADR 0193 round 3).
+       * False skips all three reads, so no rule over them fires and the feed
+       * names them unread. Absent means the digest, which composes once for
+       * every subscriber and stays open (r111: owed, its subscribers are not
+       * role-checked).
+       */
+      withMargin?: boolean;
     } = {},
   ): Promise<{
     recommendations: Recommendation[];
@@ -334,19 +349,25 @@ export class RecommendationsService {
         withSales: opts.withSales === true,
       }),
       this.analyticsService.getInventoryScience(restaurantId),
-      this.advanced.getMenuEngineering(restaurantId),
+      opts.withMargin === false
+        ? Promise.reject(new Error(MARGIN_WITHHELD))
+        : this.advanced.getMenuEngineering(restaurantId),
       this.advanced.getSeasonality(restaurantId),
       this.advanced.getCashflow(restaurantId),
       this.insightGenerator.generate(restaurantId, { maxPerCategory: 4 }),
       this.goalsService.listGoals(restaurantId, "active", {
         withSales: opts.withSales === true,
       }),
-      this.marginAdvice
+      opts.withMargin === false
+        ? Promise.reject(new Error(MARGIN_WITHHELD))
+        : this.marginAdvice
         ? this.marginAdvice.adviseHouse(restaurantId)
         : Promise.reject(new Error("price advice is not wired into this build")),
       // A lock list that could not be read answers readable: false (L25); it
       // is turned into a rejection here so the feed names it as unread.
-      this.priceLocks
+      opts.withMargin === false
+        ? Promise.reject(new Error(MARGIN_WITHHELD))
+        : this.priceLocks
         ? this.priceLocks.list(restaurantId).then((r) => {
             if (!r.readable) throw new Error(r.reason ?? "the price locks could not be read");
             return r;
