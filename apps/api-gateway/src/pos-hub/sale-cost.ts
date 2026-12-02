@@ -15,6 +15,8 @@ export type SaleCostBasis =
   | "invoice_lot_wac"
   | "invoice_lot_wac_partial"
   | "last_purchase_price"
+  /** The recipe engine's agreed-price lot WAC (resolveUnitCost on the r108 recipe base); the wine_consumption_log check already allows it. */
+  | "agreed_lot_wac"
   /** A pour's share of a bottle costed at the recorded WAC: no ledger row prices a pour (r105). */
   | "pour_lot_wac"
   | "pour_lot_wac_partial";
