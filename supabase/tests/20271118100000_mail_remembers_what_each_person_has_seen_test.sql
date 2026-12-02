@@ -8,6 +8,9 @@
 -- the first failure. Foreign keys to the parent tables are dropped inside the
 -- transaction so the rows need no house or vendor; the rollback restores them.
 --
+-- r111 mail-gap g4: the functions now take the person key (vendor:<uuid>);
+-- 20280320100000_what_each_person_has_seen_is_kept_for_every_kind.
+--
 -- Fidelity: run as a superuser with no RLS; synthetic rows only, production
 -- was not read.
 
@@ -49,14 +52,14 @@ INSERT INTO public.procurement_conversations
 -- caller names a later time (and the draft at 12:00 is not a letter).
 DO $$ DECLARE kept timestamptz; BEGIN
   kept := public.mail_thread_mark_seen('11111111-1111-4111-8111-111111111111', 'eeeeeeee-0000-4000-8000-000000000001',
-            'c0000000-0000-4000-8000-000000000001', 't:one', '2027-02-01 00:00+00');
+            'vendor:c0000000-0000-4000-8000-000000000001', 't:one', '2027-02-01 00:00+00');
   PERFORM pg_temp.ok(kept = '2027-01-05 11:00:00.123456+00'::timestamptz, 'S1 kept at the newest letter, microseconds and all');
 END $$;
 
 -- S2: an earlier mark never moves a kept time back.
 DO $$ DECLARE kept timestamptz; BEGIN
   kept := public.mail_thread_mark_seen('11111111-1111-4111-8111-111111111111', 'eeeeeeee-0000-4000-8000-000000000001',
-            'c0000000-0000-4000-8000-000000000001', 't:one', '2027-01-05 09:00+00');
+            'vendor:c0000000-0000-4000-8000-000000000001', 't:one', '2027-01-05 09:00+00');
   PERFORM pg_temp.ok(kept = '2027-01-05 11:00:00.123456+00'::timestamptz, 'S2 an earlier mark keeps the later time');
 END $$;
 
@@ -64,7 +67,7 @@ END $$;
 -- on a fresh person keeps 10:00, not the 11:00 letter.
 DO $$ DECLARE kept timestamptz; BEGIN
   kept := public.mail_thread_mark_seen('11111111-1111-4111-8111-111111111111', 'eeeeeeee-0000-4000-8000-000000000002',
-            'c0000000-0000-4000-8000-000000000001', 't:one', '2027-01-05 10:00+00');
+            'vendor:c0000000-0000-4000-8000-000000000001', 't:one', '2027-01-05 10:00+00');
   PERFORM pg_temp.ok(kept = '2027-01-05 10:00+00'::timestamptz, 'S3 kept at the letter shown, not the newer one');
 END $$;
 
@@ -72,11 +75,11 @@ END $$;
 -- or no person: nothing kept.
 DO $$ BEGIN
   PERFORM pg_temp.ok(public.mail_thread_mark_seen('11111111-1111-4111-8111-111111111111', 'eeeeeeee-0000-4000-8000-000000000001',
-            'c0000000-0000-4000-8000-000000000002', 't:two', now()) IS NULL, 'S4a another vendor''s thread key');
+            'vendor:c0000000-0000-4000-8000-000000000002', 't:two', now()) IS NULL, 'S4a another vendor''s thread key');
   PERFORM pg_temp.ok(public.mail_thread_mark_seen('99999999-9999-4999-8999-999999999999', 'eeeeeeee-0000-4000-8000-000000000001',
-            'c0000000-0000-4000-8000-000000000001', 't:one', now()) IS NULL, 'S4b another house');
+            'vendor:c0000000-0000-4000-8000-000000000001', 't:one', now()) IS NULL, 'S4b another house');
   PERFORM pg_temp.ok(public.mail_thread_mark_seen('11111111-1111-4111-8111-111111111111', NULL,
-            'c0000000-0000-4000-8000-000000000001', 't:one', now()) IS NULL, 'S4c no person');
+            'vendor:c0000000-0000-4000-8000-000000000001', 't:one', now()) IS NULL, 'S4c no person');
   PERFORM pg_temp.ok(NOT EXISTS (SELECT 1 FROM public.mail_thread_seen
                                   WHERE restaurant_id = '99999999-9999-4999-8999-999999999999'
                                      OR provider_id = 'c0000000-0000-4000-8000-000000000002'), 'S4d no row written');
@@ -85,15 +88,15 @@ END $$;
 -- S5: per vendor, the latest time over its threads, for that person only.
 DO $$ DECLARE n int; v timestamptz; BEGIN
   PERFORM public.mail_thread_mark_seen('11111111-1111-4111-8111-111111111111', 'eeeeeeee-0000-4000-8000-000000000001',
-            'c0000000-0000-4000-8000-000000000001', 't:two', now());
+            'vendor:c0000000-0000-4000-8000-000000000001', 't:two', now());
   SELECT count(*), max(s.seen_through) INTO n, v
     FROM public.mail_seen_through_by_person('11111111-1111-4111-8111-111111111111', 'eeeeeeee-0000-4000-8000-000000000001',
-           ARRAY['c0000000-0000-4000-8000-000000000001'::uuid, 'c0000000-0000-4000-8000-000000000002'::uuid]) s;
+           ARRAY['vendor:c0000000-0000-4000-8000-000000000001', 'vendor:c0000000-0000-4000-8000-000000000002']) s;
   PERFORM pg_temp.ok(n = 1, 'S5a one row per vendor with a mark; none for a vendor never opened');
   PERFORM pg_temp.ok(v = '2027-01-05 11:00:00.123456+00'::timestamptz, 'S5b the latest over the vendor''s threads');
   SELECT max(s.seen_through) INTO v
     FROM public.mail_seen_through_by_person('11111111-1111-4111-8111-111111111111', 'eeeeeeee-0000-4000-8000-000000000002',
-           ARRAY['c0000000-0000-4000-8000-000000000001'::uuid]) s;
+           ARRAY['vendor:c0000000-0000-4000-8000-000000000001']) s;
   PERFORM pg_temp.ok(v = '2027-01-05 10:00+00'::timestamptz, 'S5c another person reads their own marks');
 END $$;
 
@@ -101,9 +104,9 @@ END $$;
 DO $$ BEGIN
   PERFORM pg_temp.ok(NOT has_table_privilege('authenticated', 'public.mail_thread_seen', 'SELECT'), 'S6a no table read for authenticated');
   PERFORM pg_temp.ok(NOT has_function_privilege('authenticated',
-    'public.mail_thread_mark_seen(uuid, uuid, uuid, text, timestamp with time zone)', 'EXECUTE'), 'S6b no mark for authenticated');
+    'public.mail_thread_mark_seen(uuid, uuid, text, text, timestamp with time zone)', 'EXECUTE'), 'S6b no mark for authenticated');
   PERFORM pg_temp.ok(NOT has_function_privilege('anon',
-    'public.mail_seen_through_by_person(uuid, uuid, uuid[])', 'EXECUTE'), 'S6c no read for anon');
+    'public.mail_seen_through_by_person(uuid, uuid, text[])', 'EXECUTE'), 'S6c no read for anon');
 END $$;
 
 rollback;
