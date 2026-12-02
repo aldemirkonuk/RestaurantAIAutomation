@@ -18,7 +18,10 @@ import {
   speakPct,
   type PrintedLine,
 } from "../../procurement/documents/price-move";
-import { readLastPrintedPrices } from "../../procurement/documents/last-printed-prices";
+import {
+  readLastPrintedPrices,
+  type PaperBound,
+} from "../../procurement/documents/last-printed-prices";
 
 /**
  * "A price moved on a paper that was just checked."
@@ -108,7 +111,7 @@ export class PriceMovedProducer {
 
     const { data, error } = await client
       .from("procurement_documents")
-      .select("id, doc_type, doc_number, provider_id, currency, verified_at")
+      .select("id, doc_type, doc_number, provider_id, currency, status, doc_date, verified_at")
       .eq("restaurant_id", restaurantId)
       .eq("status", "verified")
       .gte("verified_at", since)
@@ -185,6 +188,11 @@ export class PriceMovedProducer {
           doc.id,
           paperCurrency,
           linesByDoc.get(doc.id) ?? [],
+          // r111 (D3 follow-up): the price this paper is compared with is the
+          // last one BEFORE it, as GET :id/price-moves and vendor-prices read
+          // it (#2370). Without the bound an old verified paper was compared
+          // with a later paper's price, the newest of all.
+          { status: doc.status, doc_date: doc.doc_date, verified_at: doc.verified_at },
         );
       } catch (e: any) {
         tally.failed += 1;
@@ -243,6 +251,7 @@ export class PriceMovedProducer {
     paperId: string,
     currency: string,
     lines: any[],
+    paper: PaperBound,
   ): Promise<Moved[]> {
     const goods = [
       ...new Set(lines.map((l) => l.inventory_id).filter((x): x is string => !!x)),
@@ -253,6 +262,7 @@ export class PriceMovedProducer {
       currency,
       goods,
       restaurantId,
+      paper,
     );
     const out: Moved[] = [];
     for (const l of lines) {

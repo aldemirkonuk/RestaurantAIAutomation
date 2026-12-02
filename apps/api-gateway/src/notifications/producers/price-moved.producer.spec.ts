@@ -43,6 +43,7 @@ class Q {
   in(c: string, vs: any[]) { return this.add(c, (x) => vs.includes(x)); }
   gte(c: string, v: any) { return this.add(c, (x) => x != null && x >= v); }
   gt(c: string, v: any) { return this.add(c, (x) => Number(x) > v); }
+  lt(c: string, v: any) { return this.add(c, (x) => x != null && x < v); }
   not(c: string, _op: string, v: string) {
     const set = v.replace(/[()]/g, "").split(",");
     return this.add(c, (x) => !set.includes(x));
@@ -150,6 +151,16 @@ describe("PriceMovedProducer", () => {
     expect(sent(notifications)[0].message).toBe(
       "Anadolu Wines, invoice 4471: Wine a up 40% (5.00 -> 7.00), Wine b up 40% (5.00 -> 7.00), Wine c up 40% (5.00 -> 7.00), and 2 more.",
     );
+  });
+
+  it("[REVERT-FAILS] an older checked paper is compared with the price before it, not a later paper's", async () => {
+    const { tables, notifications, producer } = build();
+    earlier(tables); // 5.00 a bottle, 2026-10-01
+    paper(tables, { id: "doc-p", doc_number: "4471", verified_at: "2026-11-27T10:00:00Z" }, [{ line_total: 84 }]); // 7.00
+    paper(tables, { id: "doc-later", doc_number: "4480", verified_at: "2026-11-27T12:00:00Z" }, [{ line_total: 84 }]); // 7.00, later
+    await producer.sweepTenant(TENANT, ZONE, AUDIENCE, NOW);
+    // unbounded, 4471 met 4480's 7.00 (no move) and nothing was said
+    expect(sent(notifications).map((x: any) => x.metadata.documentId)).toEqual(["doc-p"]);
   });
 
   it("[REVERT-FAILS] no move, or a move under the threshold, writes nothing", async () => {
