@@ -1,0 +1,126 @@
+/**
+ * r111 menu-g1: the guest's menu at /m/:token, and the owner's Guest link fold on /menu.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { formatMoney } from '@/lib/currency';
+import MenuGuest, { NOT_AVAILABLE } from './MenuGuest';
+import { MenuGuestLink } from './MenuGuestLink';
+
+const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), delete: vi.fn() }));
+vi.mock('../../../services/api/client', () => ({ default: api }));
+
+const TOKEN = 'A'.repeat(42) + '1';
+const ready = {
+  state: 'ready',
+  house: { name: 'Meyhane A' },
+  currency: 'TRY',
+  sections: [
+    { heading: 'Çorbalar', lines: [{ name: 'Mercimek çorbası', description: 'Lentil soup', marks: ['V'], prices: [{ label: null, amount: 180 }] }] },
+    { heading: 'Kırmızı', lines: [{ name: 'Barolo', description: null, marks: [], prices: [{ label: 'Glass', amount: 18 }, { label: 'Bottle', amount: 90 }] }] },
+  ],
+};
+
+function openGuest(status: number, body: unknown = null) {
+  const fetchMock = vi.fn(async () => ({ status, ok: status >= 200 && status < 300, json: async () => body }));
+  vi.stubGlobal('fetch', fetchMock);
+  render(
+    <MemoryRouter initialEntries={[`/m/${TOKEN}`]}>
+      <Routes>
+        <Route path="/m/:token" element={<MenuGuest />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+  return fetchMock;
+}
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+describe('the guest menu at /m/:token', () => {
+  it('reads the public route with no cookie and prints the house, its sections and prices in its money', async () => {
+    const fetchMock = openGuest(200, ready);
+    await screen.findByTestId('menu-print-foot');
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toMatch(new RegExp(`/api/v1/public/menus/${TOKEN}$`));
+    expect(init.credentials).toBe('omit');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Meyhane A');
+    expect(screen.getAllByTestId('menu-print-price').map((p) => p.textContent)).toEqual([
+      formatMoney(180, 'TRY'),
+      `Glass ${formatMoney(18, 'TRY')} · Bottle ${formatMoney(90, 'TRY')}`,
+    ]);
+    expect(screen.getAllByTestId('menu-print-line')[0]).toHaveTextContent('Mercimek çorbası V');
+  });
+
+  it('while the menu updates, says so and prints no price', async () => {
+    openGuest(200, { ...ready, state: 'updating', sections: [{ heading: 'Çorbalar', lines: [{ name: 'Mercimek çorbası', description: null, marks: [], prices: [{ label: null, amount: 180 }] }] }] });
+    await screen.findByTestId('menu-guest-updating');
+    expect(screen.queryAllByTestId('menu-print-price')).toHaveLength(0);
+    expect(screen.getByTestId('menu-guest')).not.toHaveTextContent(formatMoney(180, 'TRY'));
+  });
+
+  it('a link that opens no menu says the one sentence', async () => {
+    openGuest(404);
+    expect(await screen.findByTestId('menu-guest-gone')).toHaveTextContent(NOT_AVAILABLE);
+  });
+});
+
+function mountFold(canManage: boolean) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={client}>
+      <MenuGuestLink canManage={canManage} />
+    </QueryClientProvider>,
+  );
+}
+
+describe('the Guest link fold on /menu', () => {
+  beforeEach(() => {
+    api.get.mockReset();
+    api.post.mockReset();
+    api.delete.mockReset();
+  });
+
+  it('staff see nothing and nothing is read', () => {
+    const { container } = mountFold(false);
+    expect(container).toBeEmptyDOMElement();
+    expect(api.get).not.toHaveBeenCalled();
+  });
+
+  it('an owner opens it to a 160 px QR of the /m/ link, with the four controls at 44 px', async () => {
+    api.get.mockResolvedValue({ data: { link: { token: TOKEN, createdAt: null, revokedAt: null } } });
+    mountFold(true);
+    const toggle = screen.getByRole('button', { name: 'Guest link' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(toggle);
+    const qr = (await screen.findByTestId('menu-guest-qr')).querySelector('svg')!;
+    expect(qr.getAttribute('width')).toBe('160');
+    expect(screen.getByTestId('menu-guest-url')).toHaveTextContent(`${window.location.origin}/m/${TOKEN}`);
+    for (const name of ['Copy link', 'Download QR (SVG)', 'New link', 'Turn off']) {
+      expect(screen.getByRole('button', { name })).toHaveStyle({ minHeight: '44px' });
+    }
+    // The fold inks in on the ink token class; no height is animated.
+    const body = document.getElementById('menu-guest-link-body')!;
+    expect(body).toHaveClass('mdv-row');
+    expect(body).toHaveAttribute('data-new', 'true');
+    expect(body.style.height).toBe('');
+  });
+
+  it('Turn off asks first, then turns it off', async () => {
+    api.get.mockResolvedValue({ data: { link: { token: TOKEN, createdAt: null, revokedAt: null } } });
+    api.delete.mockResolvedValue({ data: { link: { token: TOKEN, createdAt: null, revokedAt: '2026-12-02T00:00:00Z' } } });
+    mountFold(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Guest link' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Turn off' }));
+    expect(api.delete).not.toHaveBeenCalled();
+    expect(screen.getByTestId('menu-guest-confirm')).toHaveTextContent('stops every QR printed so far');
+    fireEvent.click(screen.getByRole('button', { name: 'Turn it off' }));
+    await waitFor(() => expect(api.delete).toHaveBeenCalledWith('/menus/guest-link'));
+    expect(await screen.findByText('The guest link is off: no QR opens the menu.')).toBeInTheDocument();
+    expect(screen.queryByTestId('menu-guest-qr')).not.toBeInTheDocument();
+  });
+});

@@ -58,6 +58,7 @@ import { isKitchenLine } from '../../../lib/firstProof';
 import { lineStatusWords } from './menu-line-status';
 import '../../cellar/next/cellar-next.css';
 import './menu-rows.css';
+import { MenuGuestLink } from './MenuGuestLink';
 
 const EM = '—';
 
@@ -806,6 +807,9 @@ export default function MenuNext() {
         {activeRestaurantId ? <LockedPrices canManage={canManage} /> : null}
 
         {activeRestaurantId ? <MenuVersions canManage={canManage} retryAbove={q.isError} /> : null}
+
+        {/* r111 menu-g1: the guest link and its QR, owners and managers only. */}
+        {activeRestaurantId ? <MenuGuestLink canManage={canManage} /> : null}
 
         <footer
           style={{
