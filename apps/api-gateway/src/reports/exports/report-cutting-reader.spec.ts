@@ -3,7 +3,7 @@ import { policyFor } from "../../ask-readings/reading-data-classes";
 import { join } from "path";
 import { AnalyticsController } from "../../analytics/analytics.controller";
 import { RecommendationActionsService } from "../../analytics/recommendation-actions.service";
-import { readerSees } from "../../analytics/report-registers-role";
+import { readerSees, registerReadable } from "../../analytics/report-registers-role";
 import { ReportCuttingReader } from "./report-cutting-reader.service";
 import { EXPORTABLE_CUTTINGS, type ExportableCutting } from "./report-export-cuttings";
 
@@ -270,13 +270,14 @@ describe("ReportCuttingReader reads what the /reports page reads (OD-81)", () =>
       const fin = (await controller.getFinancial(RID, undefined, user)) as unknown as { args?: unknown[] };
       const overview = (await controller.getOverview(RID, user)) as unknown as { args: unknown[] };
       const goals = (await controller.listGoalsWithProgress(RID, undefined, user)) as unknown as { args: unknown[] };
-      expect([user, fin.args ?? fin, overview.args, goals.args]).toEqual([
+      expect([user, fin.args ?? fin, goals.args]).toEqual([
         user,
-        [RID, 0, gate],
-        // ADR 0348 decision 3: the overview is also told the role's classes.
-        [RID, gate, policyFor(user?.role).sees],
-        [RID, "active", gate],
+        // Figures of record is answered before the service for a role without money.
+        withSales ? [RID, 0, gate] : { withheldForRole: true, register: "financial" },
+        [RID, "active", goalGate],
       ]);
+      // ADR 0348 decision 3: the overview is also told the role's classes.
+      expect(overview.args).toEqual([RID, gate, policyFor(user?.role).sees]);
     }
   });
 
@@ -320,7 +321,8 @@ describe("ReportCuttingReader reads what the /reports page reads (OD-81)", () =>
         user,
         [RID, { withSales }],
         [RID, "finance", user.userId, { withSales }],
-        [RID, { includeHidden: false, withSales, viewerId: user.userId }],
+        // Margin per wine follows the menu ranking's door (r108, ADR 0348).
+        [RID, { includeHidden: false, withSales, withMargin: registerReadable("menu-engineering", readerSees(user)), viewerId: user.userId }],
       ]);
     }
   });
