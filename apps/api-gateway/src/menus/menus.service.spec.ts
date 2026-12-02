@@ -3399,8 +3399,13 @@ describe("a discarded line, and a failed read taken off the list, can be put bac
   it("lists the discarded lines of the current menu by name only: not another house's, not an old menu's, not a live line (r110 menu-4)", async () => {
     const service = makeService(house());
     const out = await service.listDiscardedLines("rest-1");
-    expect(out).toEqual({ lines: [{ id: "l-off", name: "Barolo" }], truncated: false });
-    expect(Object.keys(out.lines[0]).sort()).toEqual(["id", "name"]);
+    // What this guards is what is NOT listed. Not an exact list: a shared house() fixture gains discarded lines
+    // on the current menu from other PRs (#2160 adds four), and each of those is rightly listed.
+    const ids = out.lines.map((l) => l.id);
+    expect(out.lines).toContainEqual({ id: "l-off", name: "Barolo" });
+    expect(ids.filter((id) => ["l-on", "l-other", "l-old"].includes(id))).toEqual([]);
+    expect(out.truncated).toBe(false);
+    for (const line of out.lines) expect(Object.keys(line).sort()).toEqual(["id", "name"]);
   });
 
   it("a house with no current menu has nothing taken off, said as an empty list", async () => {
