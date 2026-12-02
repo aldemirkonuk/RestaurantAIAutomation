@@ -19,13 +19,14 @@
  */
 import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { useRestaurantSettingsStore } from '../../../stores/restaurantSettingsStore';
 import { formatVolume } from '../../../utils/volumeUtils';
 import { Popover } from '@/components/mudavym';
 import { RemoveFromInventoryModal } from '../../../components/inventory/RemoveFromInventoryModal';
-import { reconcileItem, updateInventoryItem } from '../../../services/api/inventory';
+import { reconcileItem, updateInventoryItem, type ItemActivityDay } from '../../../services/api/inventory';
+import { activityQuery } from './item-queries';
 import { queryKeys } from '../../../lib/query-keys';
 import type { InventoryItem } from '../useInventoryPage';
 import type { ProcurementDocument } from '../../../services/api/documents';
@@ -393,7 +394,7 @@ export default function RowDropdown(props: RowDropdownProps) {
         <div className="iv-drop-cols">
           {has('orders') && 'onOrder' in props ? <OnOrderEvidence load={props.onOrder} /> : null}
           {has('where') ? <WhereTheCountComesFrom row={row} zoneName={zoneName} onCount={() => setSheet('count')} /> : null}
-          {has('pace') ? <HowFastItPours row={row} uom={props.uom ?? null} kind={props.kind ?? null} /> : null}
+          {has('pace') ? <HowFastItPours row={row} uom={props.uom ?? null} kind={props.kind ?? null} restaurantId={props.restaurantId} /> : null}
           {has('cost') ? (
           <WhatItHasCost
             row={row}
@@ -649,9 +650,113 @@ function WhereTheCountComesFrom({
   );
 }
 
+/** The causes a day's bar is split into, in the house's words, bottom to top. */
+const LEDGER_CAUSES = [
+  ['sold', 'Sold'],
+  ['wasted', 'Written off'],
+  ['given', 'Given away'],
+  ['short', 'Found short'],
+  ['other', 'Other'],
+] as const;
+
+/**
+ * The last 30 house days of what left the shelf, from the stock book (r111 g1):
+ * sold, written off, given away and found short stacked; found over drawn apart
+ * in its own strip under the bars. The 56 px box holds its height from the
+ * first frame, so the bars arriving shift nothing. A failed read says unread.
+ */
+export function LedgerDays({ restaurantId, id, uom, thing }: { restaurantId: string; id: string; uom: string | null; thing: string }) {
+  const q = useQuery(activityQuery(restaurantId, id));
+  const days = q.data?.days30 ?? null;
+  const out = (d: ItemActivityDay) => LEDGER_CAUSES.reduce((n, [k]) => n + Math.max(0, d[k]), 0);
+  const maxOut = days ? Math.max(0, ...days.map(out)) : 0;
+  const maxOver = days ? Math.max(0, ...days.map((d) => d.over)) : 0;
+  const totals = days
+    ? ([...LEDGER_CAUSES, ['over', 'Found over']] as const)
+        .map(([k, word]) => ({ k, word, n: days.reduce((sum, d) => sum + d[k], 0) }))
+        .filter((t) => t.n !== 0)
+    : [];
+  const zoneUnset = q.isError && /time zone/i.test(String((q.error as { response?: { data?: { message?: unknown } } })?.response?.data?.message ?? ''));
+  const note = q.isPending
+    ? 'Reading the stock book…'
+    : q.isError
+      ? zoneUnset
+        ? "The house's time zone is not set, so its days cannot be drawn. This is unread, not a shelf where nothing moved."
+        : "The stock book's days could not be read. This is unread, not a shelf where nothing moved."
+      : !days
+        ? `The stock book did not say this ${thing}'s days. This is unread, not a shelf where nothing moved.`
+        : totals.length === 0
+          ? 'Nothing left the shelf in the last 30 days of the stock book.'
+          : `The last 30 days in the stock book, by the house's day.`;
+  return (
+    <div className="iv-ldays-wrap" data-testid="ledger-days">
+      <div className="iv-ldays-box">
+        {days && totals.length > 0 ? (
+          <div
+            className="iv-ldays"
+            role="img"
+            aria-label={`What left the shelf each day from ${shortDate(days[0].date)} to ${shortDate(days[days.length - 1].date)}: ${totals
+              .map((t) => `${t.word.toLowerCase()} ${fmtQty(t.n, uom)}`)
+              .join(', ')}`}
+          >
+            <div className="iv-ldays-bars">
+              {days.map((d) => (
+                <i
+                  key={d.date}
+                  title={`${shortDate(d.date)}: ${[...LEDGER_CAUSES, ['over', 'Found over'] as const]
+                    .filter(([k]) => d[k] !== 0)
+                    .map(([k, word]) => `${word.toLowerCase()} ${fmtQty(d[k], uom)}`)
+                    .join(', ') || 'nothing'}`}
+                >
+                  {LEDGER_CAUSES.map(([k]) =>
+                    d[k] > 0 && maxOut > 0 ? <b key={k} data-cause={k} style={{ height: `${(d[k] / maxOut) * 100}%` }} /> : null,
+                  )}
+                </i>
+              ))}
+            </div>
+            <div className="iv-ldays-over" aria-hidden="true">
+              {days.map((d) => (
+                <i key={d.date}>{d.over > 0 && maxOver > 0 ? <b style={{ height: `${(d.over / maxOver) * 100}%` }} /> : null}</i>
+              ))}
+            </div>
+          </div>
+        ) : null}
+      </div>
+      {days && totals.length > 0 ? (
+        <>
+          <div className="iv-barscale">
+            <span>{shortDate(days[0].date)}</span>
+            <span>{shortDate(days[days.length - 1].date)}</span>
+          </div>
+          <ul className="iv-ldays-key">
+            {totals.map((t) => (
+              <li key={t.k} data-cause={t.k}>
+                {t.word} {fmtQty(t.n, uom)}
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+      <p className="iv-note" data-testid="ledger-days-note">
+        {note}
+      </p>
+    </div>
+  );
+}
+
 /* ── column 2 ──────────────────────────────────────────────────────────── */
 
-function HowFastItPours({ row, uom, kind }: { row: InvRow; uom: string | null; kind: string | null }) {
+function HowFastItPours({
+  row,
+  uom,
+  kind,
+  restaurantId,
+}: {
+  row: InvRow;
+  uom: string | null;
+  kind: string | null;
+  restaurantId: string | null;
+}) {
   const thing = kind === 'food' || kind === 'supply' ? 'good' : 'title';
   const record = useRowRecord(row.name);
   const pos = record.data?.books?.find((b) => b.book === 'pos') ?? null;
@@ -699,19 +804,17 @@ function HowFastItPours({ row, uom, kind }: { row: InvRow; uom: string | null; k
       ) : record.error ? (
         <p className="iv-note">The till could not be read. This is unread, not a quiet night.</p>
       ) : vel.days.length === 0 ? (
-        <p className="iv-note" data-testid="velocity-none">
-          {/* The pace above is the ledger's live sales over 30 days
-              (inventory_analytics). The day chart reads the till book, which
-              holds only wine lines the till could not match, so an empty chart
-              never means "never sold". Say what each one is, never "none". */}
-          {pos?.readable === false
-            ? 'The till could not be read. This is unread, not a quiet night.'
-            : row.velocity !== null && row.velocity > 0
-              ? `That pace is the last 30 days of sales on the books. The day-by-day chart is not drawn for this ${thing} yet.`
-              : row.velocity === 0
-                ? 'No day-by-day chart either: no sales on the books in the last 30 days.'
-                : 'No day-by-day chart either.'}
-        </p>
+        <>
+          {/* The till book holds only wine lines the till could not match, so
+              when it has no day bars the stock book's own days are drawn: every
+              good, foods and recipe-drawn goods included (r111 g1). */}
+          {record.error || pos?.readable === false ? (
+            <p className="iv-note" data-testid="velocity-none">
+              The till could not be read. This is unread, not a quiet night.
+            </p>
+          ) : null}
+          <LedgerDays restaurantId={restaurantId ?? ''} id={row.id} uom={uom} thing={thing} />
+        </>
       ) : (
         <>
           <div className="iv-bars" role="img" aria-label={`Sold per day from ${shortDate(vel.from)} to ${shortDate(vel.to)}`}>

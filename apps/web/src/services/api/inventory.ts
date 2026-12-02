@@ -130,8 +130,26 @@ export interface ItemActivity {
   totalOut28d: number;
   /** Bottles booked ONTO the shelf in 28d — deliveries, adjustments, returns. */
   totalIn28d: number;
+  /**
+   * The last 30 days in the house's own day (r111 g1), oldest first: what left
+   * the shelf by cause, in the good's own unit. `sold` nets voids on their own
+   * day and may be negative; `over` is a count that found more than the book.
+   */
+  days30?: ItemActivityDay[];
+  /** The house's IANA zone the days were cut in. */
+  timeZone?: string;
   /** What the door counted, in words, so an empty series is not read as silence. */
-  includes: { out: string; in: string; window: string };
+  includes: { out: string; in: string; window: string; days30?: string; other?: string[] };
+}
+
+export interface ItemActivityDay {
+  date: string;
+  sold: number;
+  wasted: number;
+  given: number;
+  short: number;
+  over: number;
+  other: number;
 }
 
 /**
@@ -676,6 +694,7 @@ export const inventoryItemKeys = {
   figures: (restaurantId: string, itemId: string) => ['inventory', 'item', restaurantId, itemId, 'figures'] as const,
   usedIn: (restaurantId: string, itemId: string) => ['inventory', 'item', restaurantId, itemId, 'used-in'] as const,
   nutrition: (restaurantId: string, itemId: string) => ['inventory', 'item', restaurantId, itemId, 'nutrition'] as const,
+  activity: (restaurantId: string, itemId: string) => ['inventory', 'item', restaurantId, itemId, 'activity'] as const,
   nutritionCoverage: (restaurantId: string) => ['inventory', restaurantId, 'nutrition', 'coverage'] as const,
 };
 

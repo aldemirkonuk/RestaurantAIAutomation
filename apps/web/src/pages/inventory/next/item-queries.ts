@@ -6,7 +6,7 @@
  * withholding because the same gateway functions run.
  */
 import type { QueryClient } from '@tanstack/react-query';
-import { getItemFigures, getItemNutrition, getItemUsedIn, inventoryItemKeys } from '../../../services/api/inventory';
+import { getItemActivity, getItemFigures, getItemNutrition, getItemUsedIn, inventoryItemKeys } from '../../../services/api/inventory';
 import { getItemDishes, getItemDrinks } from '../../../services/api/itemDishes';
 
 export const figuresQuery = (restaurantId: string, id: string) => ({
@@ -26,6 +26,15 @@ export const nutritionQuery = (restaurantId: string, id: string) => ({
   retry: false as const,
   // The app default is 'always', which refetches a cache the hover just filled. `true` honours staleTime;
   // a count or write-off invalidates the ['inventory'] prefix, so a write still rereads these.
+  refetchOnMount: true as const,
+});
+
+/** The good's movements by the house's day (r111 g1): the Usage card's 30-day evidence. */
+export const activityQuery = (restaurantId: string, id: string) => ({
+  queryKey: inventoryItemKeys.activity(restaurantId, id),
+  queryFn: () => getItemActivity(id, restaurantId || undefined),
+  staleTime: 60_000,
+  retry: false as const,
   refetchOnMount: true as const,
 });
 
