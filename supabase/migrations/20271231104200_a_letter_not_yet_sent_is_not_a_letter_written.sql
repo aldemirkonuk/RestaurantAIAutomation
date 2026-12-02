@@ -41,8 +41,8 @@ CREATE FUNCTION public.mail_other_rows(
     LANGUAGE sql STABLE SECURITY INVOKER
     SET search_path = ''
     AS $$
-WITH rows AS (
-    SELECT c.id, c.kind, c.from_address, c.thread_key, lower(c.direction::text) AS dir,
+WITH base AS (
+    SELECT c.id, c.kind, c.from_address, c.thread_key, c.message_id, lower(c.direction::text) AS dir,
            c.channel::text AS channel, c.message_text, c.ai_generated, c.status::text AS status,
            c.sent_at, c.received_at, c.created_at, c.raw_deleted_at, c.mirrored_by_grant_id,
            COALESCE(CASE WHEN lower(c.direction::text) = 'inbound'
@@ -60,13 +60,11 @@ WITH rows AS (
             OR (lower(c.direction::text) = 'outbound'
                 AND (c.status::text IN ('SENT', 'AUTO_SENT', 'SEND_UNCONFIRMED')
                      OR (c.status IS NULL AND c.sent_at IS NOT NULL))), false) AS visible,
-           -- One letter delivered to two mailboxes has one Message-ID: the first row stored is the letter.
-           COALESCE(lower(c.direction::text) = 'inbound'
-            AND NULLIF(btrim(c.message_id::text), '') IS NOT NULL
-            AND row_number() OVER (PARTITION BY c.from_address, lower(btrim(c.message_id::text)),
-                                                (lower(c.direction::text) = 'inbound'
-                                                 AND NULLIF(btrim(c.message_id::text), '') IS NOT NULL)
-                                   ORDER BY c.created_at ASC, c.id ASC) > 1, false) AS duplicate
+           -- The mailbox of the person's first stored row: where two copies of a letter sit on different
+           -- thread keys (a Gmail thread id belongs to one mailbox), this mailbox's copy is the letter
+           -- (20271206100000, kept here so this redefinition does not undo it).
+           first_value(c.mirrored_by_grant_id) OVER (PARTITION BY c.from_address
+                                                     ORDER BY c.created_at ASC, c.id ASC) AS pref
     FROM public.procurement_conversations c
     WHERE c.restaurant_id = p_restaurant_id
       AND p_withhold_house_letters IS NOT TRUE
@@ -74,6 +72,18 @@ WITH rows AS (
       AND c.from_address IS NOT NULL
       AND (p_kind IS NULL OR c.kind = p_kind)
       AND (p_address IS NULL OR c.from_address = p_address)
+),
+rows AS (
+    SELECT b.*,
+           -- One letter delivered to two mailboxes has one Message-ID: one copy is the letter, the one in
+           -- the preferred mailbox first, then the first stored.
+           COALESCE(b.dir = 'inbound'
+            AND NULLIF(btrim(b.message_id::text), '') IS NOT NULL
+            AND row_number() OVER (PARTITION BY b.from_address, lower(btrim(b.message_id::text)),
+                                                (b.dir = 'inbound')
+                                   ORDER BY (b.mirrored_by_grant_id IS NOT DISTINCT FROM b.pref) DESC,
+                                            b.created_at ASC, b.id ASC) > 1, false) AS duplicate
+    FROM base b
 )
 SELECT r.id, r.kind, r.from_address, r.thread_key, r.dir, r.channel, r.message_text,
        r.ai_generated, r.status, r.sent_at, r.received_at, r.created_at, r.raw_deleted_at,
@@ -308,7 +318,8 @@ CREATE OR REPLACE FUNCTION public.list_mail_threads_other(
     SET search_path = ''
     AS $$
 WITH t AS (
-    SELECT o.thread_key, count(*) AS n, count(*) FILTER (WHERE NOT o.automatic) AS letters,
+    SELECT o.thread_key, count(*) FILTER (WHERE NOT o.automatic) AS n,
+           count(*) FILTER (WHERE NOT o.automatic) AS letters,
            -- The newest letter that is a letter; the newest of all only when every row is automatic.
            -- Sent or received only (an unsent reply is not the thread's last word); a thread with none
            -- falls back to every row, so it still has a time.
