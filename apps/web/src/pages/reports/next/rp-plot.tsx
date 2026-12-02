@@ -1272,20 +1272,6 @@ export function CatPlot({
 
   // Line and area: a part bucket and its whole neighbours ride `partValue` (dashed), and the part bucket
   // leaves `value`, so the solid series is whole buckets only.
-  const drawn = hasPart
-    ? data.map((d, i) => {
-        const nearPart = data[i - 1]?.part === true || data[i + 1]?.part === true;
-        return {
-          ...d,
-          value: d.part ? null : d.value,
-          partValue: d.part || nearPart ? d.value : null,
-          partWord: `part ${xLabel}`,
-        };
-      })
-    : data;
-
-  // Line and area: a part bucket and its whole neighbours ride `partValue` (dashed), and the part bucket
-  // leaves `value`, so the solid series is whole buckets only.
   const lineData = hasPart
     ? data.map((d, i) => {
         const nearPart = data[i - 1]?.part === true || data[i + 1]?.part === true;

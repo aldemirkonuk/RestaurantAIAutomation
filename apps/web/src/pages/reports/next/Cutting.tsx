@@ -31,7 +31,7 @@
  * (`CuttingFlat.tsx`, `?flat=<id>`), drawn here over the same register.
  */
 
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ChartArea,
@@ -485,9 +485,15 @@ function CuttingBody({
 
   // A drawing the answer cannot carry (bars and a line without per-day checks) is not offered.
   const answer = standIn ? standIn.data : register?.data;
+  // The register's view, built once per answer and window rather than on every render of the
+  // cutting, and shared by the offer, the compare check and the body (perf-p10-4).
+  const answerView = useMemo(
+    () => (readsRegister(spec) && answer !== undefined ? spec.view(answer, viewCtx) : null),
+    [spec, answer, viewCtx],
+  );
   const offered = ((): GraphType[] => {
-    if (!readsRegister(spec) || answer === undefined) return spec.graphs;
-    const v = spec.view(answer, viewCtx);
+    if (!answerView) return spec.graphs;
+    const v = answerView;
     if (v.say) return spec.graphs;
     return spec.graphs.filter((g) => !(g === 'combo' && cannotDraw(v, 'combo')));
   })();
@@ -531,7 +537,7 @@ function CuttingBody({
         >
           {(data) => (
             <Body
-              view={spec.view(data, viewCtx)}
+              view={data === answer && answerView ? answerView : spec.view(data, viewCtx)}
               graph={g}
               windowLine={windowLine}
               workingOpen={workingOpen}
@@ -553,7 +559,7 @@ function CuttingBody({
       />
     );
   // A till kept from this reader's role has nothing to lay beside a prior.
-  const compareHeld = spec.takesWindow && readsRegister(spec) && answer !== undefined && !!spec.view(answer, viewCtx).withheld;
+  const compareHeld = spec.takesWindow && readsRegister(spec) && !!answerView?.withheld;
   const compareOn = compareHeld ? undefined : onCompare;
   // A withheld till draws nothing, so it offers no grain either.
   const grainOn = compareHeld ? undefined : onGrain;
