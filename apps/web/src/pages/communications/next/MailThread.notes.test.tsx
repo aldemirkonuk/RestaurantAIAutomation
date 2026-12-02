@@ -118,7 +118,7 @@ describe('a note on a thread', () => {
     fireEvent.change(box, { target: { value: '  Chase Friday  ' } });
     fireEvent.click(screen.getByTestId('mail-note-keep'));
     await waitFor(() => expect(order()).toContain('n3'));
-    expect(api.post).toHaveBeenCalledWith('/mail/threads/gm%3At1/notes', { body: 'Chase Friday' }, { params: { with: 'vendor:p1' } });
+    expect(api.post).toHaveBeenCalledWith('/mail/thread/notes', { body: 'Chase Friday' }, { params: { key: 'gm:t1', with: 'vendor:p1' } });
     const added = document.querySelector('[data-note-id="n3"]')!;
     expect(added.className).toBe('mail-note-in');
     expect(order().at(-1)).toBe('n3');
@@ -164,7 +164,7 @@ describe('a note on a thread', () => {
     });
     await waitFor(() => expect(order()).toEqual(['in1', 'o1', 'n2']));
     expect(mine.isConnected).toBe(false);
-    expect(api.delete).toHaveBeenCalledWith('/mail/threads/gm%3At1/notes/n1');
+    expect(api.delete).toHaveBeenCalledWith('/mail/thread/notes/n1');
   });
 
   it('a failed delete puts the note back and says it is still there', async () => {
