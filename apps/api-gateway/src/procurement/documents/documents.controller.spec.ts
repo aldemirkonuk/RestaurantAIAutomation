@@ -790,11 +790,15 @@ describe("DocumentsController.detail — a read that failed is not a document wi
           ? opts.lines
           : table === "procurement_document_links"
             ? opts.links
-            : { data: { id: "doc-1", storage_path: null }, error: null };
+            : table === "procurement_document_currency_changes"
+              ? { data: [], error: null } // #2070's restatement read (.limit(1)): none
+              : { data: { id: "doc-1", storage_path: null }, error: null };
       const chain: any = {
         select: () => chain,
         eq: () => chain,
+        not: () => chain,
         order: () => chain,
+        limit: () => chain,
         maybeSingle: () => Promise.resolve(result),
         then: (res: any, rej: any) => Promise.resolve(result).then(res, rej),
       };
