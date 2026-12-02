@@ -17,7 +17,7 @@ import { AddressInfo } from "net";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
 import { DatabaseService } from "../database/database.service";
 import { MailController } from "./mail.controller";
-import { MailService, SEEN_FAILED, SEEN_NOT_FOUND } from "./mail.service";
+import { MailService, SEEN_FAILED, SEEN_NOT_FOUND, UNSEEN_FAILED, UNSEEN_NOT_FOUND } from "./mail.service";
 import { SEEN_BAD_TIME, newToYou } from "./mail.read-rules";
 
 const HOUSE = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
@@ -410,6 +410,84 @@ describe("POST /mail/thread/seen keeps the reader's own mark", () => {
     const res = await call("POST", path({ key: "t:one", with: `vendor:${V1}`, through: THROUGH }), { user: null });
     expect(res.status).toBe(403);
     expect(reads.some((r) => r.name === "mail_thread_mark_seen")).toBe(false);
+  });
+});
+
+describe("POST /mail/thread/unseen marks a thread as new again for the reader only (r111 mail-gap g5)", () => {
+  const path = (q: Record<string, string>) =>
+    `/thread/unseen?${new URLSearchParams(q).toString()}`;
+
+  it("passes the token's house and reader, the person key lower-cased, and never a time of the request's", async () => {
+    answers.mail_thread_mark_unseen = { data: "2027-01-05T10:59:59.999+00:00", error: null };
+    const res = await call("POST", path({ key: "t:one", with: `vendor:${V1.toUpperCase()}`, through: "2030-01-01 00:00:00+00" }));
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ key: "t:one", with: `vendor:${V1}`, seenThrough: "2027-01-05T10:59:59.999+00:00" });
+    const mark = reads.filter((r) => r.name === "mail_thread_mark_unseen");
+    expect(mark).toHaveLength(1);
+    expect(mark[0].payload).toEqual({
+      p_restaurant_id: HOUSE,
+      p_user_id: USER,
+      p_person_key: `vendor:${V1}`,
+      p_thread_key: "t:one",
+    });
+    expect(reads.some((r) => r.name === "mail_thread_mark_seen")).toBe(false);
+  });
+
+  it("is any reader's, staff included, for the vendors they read", async () => {
+    answers.mail_thread_mark_unseen = { data: "2027-01-05T10:59:59.999+00:00", error: null };
+    for (const role of ["staff", "manager", "owner"]) {
+      expect((await call("POST", path({ key: "t:one", with: `vendor:${V1}` }), { role })).status).toBe(200);
+    }
+  });
+
+  it("marks a team or guest thread for an owner or manager, under that person's key", async () => {
+    answers.mail_thread_mark_unseen = { data: "2027-01-05T10:59:59.999+00:00", error: null };
+    for (const [role, withKey, kept] of [
+      ["owner", "guest:Ayse@Example.com", "guest:ayse@example.com"],
+      ["manager", "team:chef@house.test", "team:chef@house.test"],
+    ]) {
+      reads = [];
+      const res = await call("POST", path({ key: "t:one", with: withKey }), { role });
+      expect(res.status).toBe(200);
+      expect(reads.filter((r) => r.name === "mail_thread_mark_unseen")[0].payload.p_person_key).toBe(kept);
+    }
+  });
+
+  it("tells staff a team or guest thread is not there, and writes nothing", async () => {
+    answers.mail_thread_mark_unseen = { data: "2027-01-05T10:59:59.999+00:00", error: null };
+    const res = await call("POST", path({ key: "t:one", with: "guest:ayse@example.com" }), { role: "staff" });
+    expect(res.status).toBe(404);
+    expect(res.body.message).toBe(SEEN_NOT_FOUND);
+    expect(reads.some((r) => r.name === "mail_thread_mark_unseen")).toBe(false);
+  });
+
+  it("is a 404 in words when the house has no inbound letter there (another house's thread included)", async () => {
+    answers.mail_thread_mark_unseen = { data: null, error: null };
+    const res = await call("POST", path({ key: "t:other-house", with: `vendor:${V1}` }));
+    expect(res.status).toBe(404);
+    expect(res.body.message).toBe(UNSEEN_NOT_FOUND);
+  });
+
+  it("is a 503 in words when the mark cannot be made, never a 200", async () => {
+    answers.mail_thread_mark_unseen = { data: null, error: { message: "boom" } };
+    const res = await call("POST", path({ key: "t:one", with: `vendor:${V1}` }));
+    expect(res.status).toBe(503);
+    expect(res.body.message).toBe(UNSEEN_FAILED);
+  });
+
+  it.each([
+    ["no key", { with: `vendor:${V1}` }],
+    ["no person", { key: "t:one" }],
+    ["a person that is not a person key", { key: "t:one", with: V1 }],
+  ])("is a 400 for %s, and writes nothing", async (_label, q) => {
+    expect((await call("POST", path(q as Record<string, string>))).status).toBe(400);
+    expect(reads.some((r) => r.name === "mail_thread_mark_unseen")).toBe(false);
+  });
+
+  it("is a 403 for a session that names no person, and writes nothing", async () => {
+    const res = await call("POST", path({ key: "t:one", with: `vendor:${V1}` }), { user: null });
+    expect(res.status).toBe(403);
+    expect(reads.some((r) => r.name === "mail_thread_mark_unseen")).toBe(false);
   });
 });
 
