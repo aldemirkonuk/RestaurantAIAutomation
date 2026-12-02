@@ -119,6 +119,21 @@ describe("allergen reach: which recipes a good's allergens reach", () => {
     }
   });
 
+  it("a recipe reached directly and through a component is listed once, at its shallowest level", async () => {
+    const rows = house();
+    rows.recipe_lines.push(line("l7", V(3), { label: "Flour", inventory_id: FLOUR, position: 2 }));
+    const out = await service(rows).reach(HOUSE_A, FLOUR);
+    expect(out.recipes.filter((r) => r.name === "Walk Sour").map((r) => [r.level, r.through])).toEqual([[1, null]]);
+  });
+
+  it("a pointer to another recipe's version is not read as that recipe, as the list reads it", async () => {
+    const rows = house();
+    rows.recipe_current_dish = rows.recipe_current_dish.map((p) => (p.dish_id === OLDIE ? { ...p, version_id: V(4) } : p));
+    rows.recipe_versions = rows.recipe_versions.map((v) => (v.id === V(4) ? { ...v, dish_id: BREAD } : v));
+    const names = (await service(rows).reach(HOUSE_A, FLOUR)).recipes.map((r) => r.name);
+    expect(names).not.toContain("Old punch");
+  });
+
   it("another house cannot read this house's item's reach", async () => {
     await expect(service(house()).reach(HOUSE_B, FLOUR)).rejects.toBeInstanceOf(NotFoundException);
   });
