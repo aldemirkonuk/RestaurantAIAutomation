@@ -36,6 +36,7 @@ import { settingsApi } from '@/services/api/settings';
 import { useUserPreferences } from '@/hooks/useUserPreferences';
 import { useAuthStore } from '@/stores/authStore';
 import { failureOf, heldBackFailure, isWithheldAnswer, num, RegisterWithheld, type Failure } from './rp-format';
+import { compareOffered } from './rp-registers-trade';
 import { CATALOGUE, defaultGraph, graphOrDefault, type ReadingFeed } from './rp-catalogue';
 import { readsRegister } from './rp-spec';
 import type { ComboPick } from './rp-combo';
@@ -255,6 +256,13 @@ export interface ReportsNextData {
   /** The till window is the ONLY period control on the page — see the note. */
   tillDays: number;
   setTillDays: (days: number) => void;
+  /**
+   * Reads, ahead of the click, what a till window would show: the same read the click makes, under
+   * the same key, so the click paints from the cache. Stable. Nothing is read for the window already
+   * showing, for a held staff window, for a register kept from this role, or before the house and
+   * role are known; a withheld answer is never kept in the warm store.
+   */
+  warmTillWindow: (days: number) => void;
   sheet: SheetState;
   /**
    * Writes the sheet to the reader's preferences and settles when the gateway
@@ -439,79 +447,132 @@ export function useReportsNextData(
     return e?.data;
   };
 
-  const warmKeys = active.map((id) => {
+  /** The warm store's key for one cutting read at one window; a hover warm and the cutting itself file under the same one. */
+  const warmKeyOf = (id: AnalysisId, days: number, compare: boolean) => {
     const spec = CATALOGUE[id];
-    // Keyed by the window actually read (`win`), so a held staff window is never filed under the one clicked.
-    return JSON.stringify([id, spec.takesWindow ? win.days : null, spec.takesWindow && win.compare ? 'prior' : null]);
-  });
+    return JSON.stringify([id, spec.takesWindow ? days : null, spec.takesWindow && compare ? 'prior' : null]);
+  };
+  // Keyed by the window actually read (`win`), so a held staff window is never filed under the one clicked.
+  const warmKeys = active.map((id) => warmKeyOf(id, win.days, win.compare));
+
+  /**
+   * One cutting's read at one window. The cutting itself and the hover warm run this same read, so a
+   * warmed window is the very read the click would have made: the doubled 2N read split on the day
+   * the compare needs, the shown N read beside it, and a withheld answer thrown as withheld. A read
+   * is kept in the warm store only when it is whole, and only for the owner it was started for: one
+   * landing after a house or role switch is never filed under the new one (#2353).
+   */
+  const makeRead = (id: AnalysisId, ctx: { days: number; compare: boolean }) => {
+    const spec = CATALOGUE[id];
+    const warmKey = warmKeyOf(id, ctx.days, ctx.compare);
+    const startedFor = ownerRef.current;
+    /** Keep the read only when it is whole: every source it reads answered. */
+    const keep = <T,>(out: T, whole: boolean): T => {
+      const now = ownerRef.current;
+      const same =
+        startedFor !== null &&
+        now !== null &&
+        startedFor.userId === now.userId &&
+        startedFor.restaurantId === now.restaurantId &&
+        startedFor.role === now.role;
+      // A till the gateway answered "withheld" is a sentence, not a reading: it is never kept warm (r111-5).
+      if (whole && same && !windowWithheld(out)) warmWrite(startedFor, warmKey, out);
+      return out;
+    };
+    return async () => {
+      if (spec.sources) {
+        // A composed register (the bench): each source read once per
+        // minute however many cuttings share it; a failed source is null,
+        // which the register says, never a zero.
+        const keys = Object.keys(spec.sources);
+        const settled = await Promise.allSettled(
+          keys.map((k) => readRaw(spec.sources![k](rid as string, ctx))),
+        );
+        // One half kept from this role holds the whole composed register:
+        // half a comparison is not drawn as though the rest were empty.
+        if (settled.some((r) => r.status === 'fulfilled' && isWithheldAnswer(r.value)))
+          throw new RegisterWithheld();
+        return keep(
+          spec.select(
+            Object.fromEntries(
+              keys.map((k, i) => {
+                const r = settled[i];
+                return [k, r.status === 'fulfilled' ? r.value : null];
+              }),
+            ),
+          ),
+          settled.every((r) => r.status === 'fulfilled'),
+        );
+      }
+      const shownUrl = spec.shownPath?.(rid as string, ctx) ?? null;
+      if (shownUrl && spec.withShown) {
+        // The window the card shows, beside the doubled read it is split from:
+        // only the doubled read failing fails the register; a failed shown read
+        // is null, which the register says as a dash, never a guess.
+        const [whole, shown] = await Promise.allSettled([
+          readRaw(spec.path!(rid as string, ctx)),
+          readRaw(shownUrl),
+        ]);
+        if (whole.status === 'rejected') throw whole.reason;
+        // The gateway answered that this role may not read the register
+        // (r108): that is a held-back register, not an empty one.
+        if (isWithheldAnswer(whole.value)) throw new RegisterWithheld();
+        // A withheld shown read is a dash too, never a figure, and the read is not whole.
+        const shownRead = shown.status === 'fulfilled' && !isWithheldAnswer(shown.value) ? { raw: shown.value } : null;
+        return keep(spec.withShown(spec.select(whole.value), shownRead ? spec.select(shownRead.raw) : null), shownRead != null);
+      }
+      const raw = await readRaw(spec.path!(rid as string, ctx));
+      // The gateway answered that this role may not read the register
+      // (r108): that is a held-back register, not an empty one.
+      if (isWithheldAnswer(raw)) throw new RegisterWithheld();
+      return keep(spec.select(raw), true);
+    };
+  };
 
   const results = useQueries({
     queries: active.map((id, at) => {
       const spec = CATALOGUE[id];
       const warmKey = warmKeys[at];
-      /** Keep the read only when it is whole: every source it reads answered. */
-      const keep = <T,>(out: T, whole: boolean): T => {
-        if (whole) warmWrite(ownerRef.current, warmKey, out);
-        return out;
-      };
       return {
         queryKey: spec.takesWindow ? windowKey(id, win.days, win.compare) : [ROOT, id, rid, null, null],
         enabled: !!rid && !heldBack.has(id),
         staleTime: 60_000,
         retry: (n: number, e: unknown) => !(e instanceof RegisterWithheld) && n < 1,
         placeholderData: () => (heldBack.has(id) ? undefined : warmFor(warmKey)),
-        queryFn: async () => {
-          const ctx = { days: win.days, compare: win.compare };
-          if (spec.sources) {
-            // A composed register (the bench): each source read once per
-            // minute however many cuttings share it; a failed source is null,
-            // which the register says, never a zero.
-            const keys = Object.keys(spec.sources);
-            const settled = await Promise.allSettled(
-              keys.map((k) => readRaw(spec.sources![k](rid as string, ctx))),
-            );
-            // One half kept from this role holds the whole composed register:
-            // half a comparison is not drawn as though the rest were empty.
-            if (settled.some((r) => r.status === 'fulfilled' && isWithheldAnswer(r.value)))
-              throw new RegisterWithheld();
-            return keep(
-              spec.select(
-                Object.fromEntries(
-                  keys.map((k, i) => {
-                    const r = settled[i];
-                    return [k, r.status === 'fulfilled' ? r.value : null];
-                  }),
-                ),
-              ),
-              settled.every((r) => r.status === 'fulfilled'),
-            );
-          }
-          const shownUrl = spec.shownPath?.(rid as string, ctx) ?? null;
-          if (shownUrl && spec.withShown) {
-            // The window the card shows, beside the doubled read it is split from:
-            // only the doubled read failing fails the register; a failed shown read
-            // is null, which the register says as a dash, never a guess.
-            const [whole, shown] = await Promise.allSettled([
-              readRaw(spec.path!(rid as string, ctx)),
-              readRaw(shownUrl),
-            ]);
-            if (whole.status === 'rejected') throw whole.reason;
-            // The gateway answered that this role may not read the register
-            // (r108): that is a held-back register, not an empty one.
-            if (isWithheldAnswer(whole.value)) throw new RegisterWithheld();
-            // A withheld shown read is a dash too, never a figure, and the read is not whole.
-            const shownRead = shown.status === 'fulfilled' && !isWithheldAnswer(shown.value) ? { raw: shown.value } : null;
-            return keep(spec.withShown(spec.select(whole.value), shownRead ? spec.select(shownRead.raw) : null), shownRead != null);
-          }
-          const raw = await readRaw(spec.path!(rid as string, ctx));
-          // The gateway answered that this role may not read the register
-          // (r108): that is a held-back register, not an empty one.
-          if (isWithheldAnswer(raw)) throw new RegisterWithheld();
-          return keep(spec.select(raw), true);
-        },
+        queryFn: makeRead(id, { days: win.days, compare: win.compare }),
       };
     }),
   });
+
+  /* What the stable warm callback reads: the latest render's view of the page. */
+  const live = useRef({ active, heldBack, win, tillCompare, rid, makeRead, windowKey });
+  live.current = { active, heldBack, win, tillCompare, rid, makeRead, windowKey };
+  const warmTillWindow = useCallback(
+    (days: number) => {
+      const v = live.current;
+      if (!v.rid) return;
+      // A till the gateway answered "withheld" for is kept from this role whatever the days (#2358): no read fires.
+      if (
+        v.active.some(
+          (id) => CATALOGUE[id].takesWindow && windowWithheld(qc.getQueryData(v.windowKey(id, v.win.days, v.win.compare))),
+        )
+      )
+        return;
+      // A window with no window before it (a year) reads the plain one, as the click would.
+      const compare = v.tillCompare && compareOffered(days);
+      if (days === v.win.days && compare === v.win.compare) return;
+      for (const id of v.active) {
+        if (!CATALOGUE[id].takesWindow || v.heldBack.has(id)) continue;
+        void qc.prefetchQuery({
+          queryKey: v.windowKey(id, days, compare),
+          staleTime: 60_000,
+          retry: (n: number, e: unknown) => !(e instanceof RegisterWithheld) && n < 1,
+          queryFn: v.makeRead(id, { days, compare }),
+        });
+      }
+    },
+    [qc],
+  );
 
   active.forEach((id, i) => {
     const d = results[i]?.data;
@@ -627,6 +688,7 @@ export function useReportsNextData(
     reading,
     tillDays,
     setTillDays,
+    warmTillWindow,
     sheet,
     saveSheet,
     sheetKnown,

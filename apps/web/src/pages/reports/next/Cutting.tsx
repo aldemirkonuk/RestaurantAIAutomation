@@ -121,9 +121,12 @@ export function TillWindowPicker({
   onCompare,
   grain,
   onGrain,
+  onWarm,
 }: {
   days: number;
   onChange: (d: number) => void;
+  /** A chip hovered, focused or touched, before any click: its read can start now (r111-5). */
+  onWarm?: (d: number) => void;
   compare?: boolean;
   onCompare?: (on: boolean) => void;
   /** Day, week or month bars (r109 g3); the pill shows only where the window offers more than days. */
@@ -153,6 +156,9 @@ export function TillWindowPicker({
           className="rp-seg__btn rp-ink rp-focus rp-no-drag"
           aria-pressed={days === d}
           onClick={() => onChange(d)}
+          onPointerEnter={onWarm && (() => onWarm(d))}
+          onFocus={onWarm && (() => onWarm(d))}
+          onTouchStart={onWarm && (() => onWarm(d))}
         >
           {d} days
         </button>
@@ -365,6 +371,8 @@ export interface CuttingProps {
   onSwap: (to: AnalysisId) => void;
   onRemove: () => void;
   onDays: (d: number) => void;
+  /** Warms a window's read ahead of the click (r111-5). */
+  onWarmDays?: (d: number) => void;
   /** Lays the till beside the same-length window just before it; absent where the page does not offer it. */
   onCompare?: (on: boolean) => void;
   /** Day, week or month bars for the till (`ctx.grain`); absent where the page does not offer it. */
@@ -406,6 +414,7 @@ function CuttingBody({
   onSwap,
   onRemove,
   onDays,
+  onWarmDays,
   onCompare,
   onGrain,
   strip = false,
@@ -607,6 +616,7 @@ function CuttingBody({
               <TillWindowPicker
                 days={ctx.days}
                 onChange={onDays}
+                onWarm={onWarmDays}
                 compare={ctx.compare}
                 onCompare={compareOn}
                 grain={ctx.grain}
@@ -691,6 +701,7 @@ function CuttingBody({
               <TillWindowPicker
                 days={ctx.days}
                 onChange={onDays}
+                onWarm={onWarmDays}
                 compare={ctx.compare}
                 onCompare={compareOn}
                 grain={ctx.grain}
