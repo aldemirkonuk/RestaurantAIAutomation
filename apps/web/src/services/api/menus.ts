@@ -445,6 +445,19 @@ export async function discardMenuItem(
 }
 
 /**
+ * The lines taken off the current menu (owner or manager), names only, so the way back
+ * survives a reload. A failed read throws; it is never an empty list (r110 menu-4).
+ */
+export async function listDiscardedMenuLines(
+  restaurantId: string
+): Promise<{ lines: Array<{ id: string; name: string }>; truncated: boolean }> {
+  const response = await apiClient.get<{ lines: Array<{ id: string; name: string }>; truncated: boolean }>(
+    `/menus/${restaurantId}/discarded`
+  )
+  return response.data
+}
+
+/**
  * Puts a discarded line back on the current menu (owner or manager). Writes only the
  * line's status: the house's sale state is not touched. A failed call throws with the
  * gateway's words (409 when the menu is no longer current).
@@ -534,6 +547,8 @@ export interface MenuVersions {
   timezoneReason?: string | null
   /** Whether the current menu is due for a newer read by its own cadence; null or absent = nothing to say. */
   due?: { state: 'ok' | 'due' | 'overdue'; cadence: 'weekly' | 'monthly' | 'quarterly' | 'yearly'; daysSince: number } | null
+  /** Failed reads taken off the list, newest taken off first: each can be put back. Absent on an older gateway. */
+  takenOff?: MenuVersion[]
 }
 
 /** A kind a price lock held, and the lock (ADR 0193 round 3). */

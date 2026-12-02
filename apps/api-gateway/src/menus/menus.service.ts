@@ -1906,6 +1906,46 @@ export class MenusService {
   }
 
   /**
+   * The lines taken off the current menu, so the way back survives a reload (r110 menu-4).
+   * Names only: no price, no raw line, no cost. The house's own lines on its active menu;
+   * a menu with no discarded line is an empty list, a failed read is a 500 in words (never
+   * an empty list that reads as "nothing taken off"). At most 500 are sent and `truncated`
+   * says when there were more.
+   */
+  async listDiscardedLines(restaurantId: string): Promise<{ lines: Array<{ id: string; name: string }>; truncated: boolean }> {
+    const { data: menu, error: menuErr } = await this.dbService.supabase
+      .from("restaurant_menus")
+      .select("id")
+      .eq("restaurant_id", restaurantId)
+      .eq("status", "active")
+      .maybeSingle();
+    if (menuErr) {
+      throw new InternalServerErrorException(
+        `The lines taken off the menu could not be read just now. Try again (${menuErr.message}).`,
+      );
+    }
+    if (!menu) return { lines: [], truncated: false };
+    const { data, error } = await this.dbService.supabase
+      .from("menu_items")
+      .select("id, name")
+      .eq("menu_id", menu.id)
+      .eq("restaurant_id", restaurantId)
+      .eq("status", "discarded")
+      .order("name", { ascending: true })
+      .limit(501);
+    if (error) {
+      throw new InternalServerErrorException(
+        `The lines taken off the menu could not be read just now. Try again (${error.message}).`,
+      );
+    }
+    const rows = (data ?? []) as Array<{ id: string; name: string | null }>;
+    return {
+      lines: rows.slice(0, 500).map((r) => ({ id: r.id, name: r.name ?? "A line" })),
+      truncated: rows.length > 500,
+    };
+  }
+
+  /**
    * Applies a manager's inline correction to one menu_items field.
    *
    * The edit takes effect immediately for this restaurant's own inventory
@@ -2247,6 +2287,11 @@ export class MenusService {
     timezoneReason: string | null;
     /** Whether the current menu is due for a newer read by its own cadence (menu r104 g1); null = nothing to say. */
     due: MenuDue | null;
+    /**
+     * Failed reads taken off the list, newest taken off first (r108 menu-2, DD-r108-59): the way back
+     * (`POST /menu-versions/:id/restore`) stays reachable after the 4 s sentence and after a reload.
+     */
+    takenOff: MenuVersion[];
   }> {
     await this.sweepStaleReads(restaurantId);
     const all: Array<Record<string, any>> = [];
@@ -2265,8 +2310,9 @@ export class MenusService {
     }
     // A failed read that was taken off the list is retired, not shown.
     const rows = all.filter((r) => !isRemovedFailedRead(r));
+    const off = all.filter((r) => isRemovedFailedRead(r));
     const { names, error: namesError } = await this.namesOf(
-      rows.flatMap((r) => [r.extracted_by, r.made_current_by, r.retired_by]),
+      [...rows, ...off].flatMap((r) => [r.extracted_by, r.made_current_by, r.retired_by]),
     );
     const live = await this.liveLineCounts(restaurantId, rows);
     const versions = rows
@@ -2295,6 +2341,9 @@ export class MenusService {
       namesReason: namesError === null ? null : `who read or chose these menus could not be named: ${namesError}`,
       ...zone,
       due: current && !newerRead ? menuDueState(current.cadence, current.madeCurrentAt, new Date(), zone.timezone) : null,
+      takenOff: off
+        .map((r) => this.toVersion(r, names))
+        .sort((a, b) => String(b.retiredAt ?? "").localeCompare(String(a.retiredAt ?? ""))),
     };
   }
 
