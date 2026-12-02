@@ -60,6 +60,12 @@ interface CameraCaptureProps {
   heading?: string
   intro?: string
   showPipeline?: boolean
+  /**
+   * 'spread' draws the start panel in the onboarding spread's paper and seal
+   * (mdv-* classes) instead of the scanner's indigo; r111: a failed menu
+   * read left an indigo card beside the page's own drop box.
+   */
+  tone?: 'default' | 'spread'
 }
 
 export function CameraCapture({
@@ -70,6 +76,7 @@ export function CameraCapture({
   heading = 'Scan Wine Menu',
   intro = 'Use your camera for live AI detection, or upload a menu photo or PDF for full analysis.',
   showPipeline = true,
+  tone = 'default',
 }: CameraCaptureProps) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -559,25 +566,35 @@ export function CameraCapture({
         /* Camera not active - show start options */
         <div className="flex-1 flex flex-col items-center justify-center p-8">
           <div className="text-center max-w-md">
-            <div className="w-20 h-20 bg-indigo-100 rounded-2xl mx-auto mb-4 flex items-center justify-center">
-              <Camera className="w-10 h-10 text-indigo-600" />
-            </div>
-            <h3 className="text-xl font-semibold text-gray-900 mb-2">{heading}</h3>
-            <p className="text-gray-500 mb-6">{intro}</p>
+            {tone === 'default' && (
+              <div className="w-20 h-20 bg-indigo-100 rounded-2xl mx-auto mb-4 flex items-center justify-center">
+                <Camera className="w-10 h-10 text-indigo-600" />
+              </div>
+            )}
+            <h3 className={tone === 'spread' ? 'mdv-spread-drop-title mb-2' : 'text-xl font-semibold text-gray-900 mb-2'}>{heading}</h3>
+            <p className={tone === 'spread' ? 'mdv-spread-drop-sub mb-6' : 'text-gray-500 mb-6'}>{intro}</p>
 
             <div className="flex flex-col gap-3">
               <button
                 onClick={openCameraModal}
-                className="w-full px-6 py-3 bg-indigo-600 text-white font-medium rounded-xl hover:bg-indigo-700 shadow-lg shadow-indigo-600/30 transition-all flex items-center justify-center gap-2"
+                className={
+                  tone === 'spread'
+                    ? 'mdv-btn mdv-btn--seal w-full min-h-11'
+                    : 'w-full px-6 py-3 bg-indigo-600 text-white font-medium rounded-xl hover:bg-indigo-700 shadow-lg shadow-indigo-600/30 transition-all flex items-center justify-center gap-2'
+                }
               >
-                <Camera className="w-5 h-5" />
+                {tone === 'default' && <Camera className="w-5 h-5" />}
                 Open Camera
               </button>
               <button
                 onClick={() => fileInputRef.current?.click()}
-                className="w-full px-6 py-3 bg-white text-gray-700 font-medium rounded-xl border-2 border-gray-200 hover:border-indigo-300 hover:bg-indigo-50 transition-all flex items-center justify-center gap-2"
+                className={
+                  tone === 'spread'
+                    ? 'mdv-btn w-full min-h-11'
+                    : 'w-full px-6 py-3 bg-white text-gray-700 font-medium rounded-xl border-2 border-gray-200 hover:border-indigo-300 hover:bg-indigo-50 transition-all flex items-center justify-center gap-2'
+                }
               >
-                <Upload className="w-5 h-5" />
+                {tone === 'default' && <Upload className="w-5 h-5" />}
                 Upload Image or PDF
               </button>
             </div>

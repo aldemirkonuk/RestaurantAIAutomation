@@ -58,6 +58,12 @@ export function MenuCsvUpload({ onSuccess, droppedFiles }: MenuCsvUploadProps) {
   const [queue, setQueue] = useState<File[]>([])
   const [progress, setProgress] = useState<{ done: number; total: number; current: string } | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const errorRef = useRef<HTMLDivElement>(null)
+  // A refusal is said aloud and focus goes to it: the button that was pressed
+  // is gone by then, and focus would otherwise fall to the page body.
+  useEffect(() => {
+    if (error) errorRef.current?.focus()
+  }, [error])
 
   const parseCsvPreview = (text: string) => {
     const lines = text.split(/\r?\n/).filter((l) => l.trim())
@@ -283,7 +289,7 @@ export function MenuCsvUpload({ onSuccess, droppedFiles }: MenuCsvUploadProps) {
       />
 
       {error && (
-        <div className="mb-4 flex items-center gap-3 p-3 bg-red-50 border border-red-200 rounded-xl text-sm text-red-700">
+        <div ref={errorRef} role="alert" tabIndex={-1} className="mb-4 flex items-center gap-3 p-3 bg-red-50 border border-red-200 rounded-xl text-sm text-red-700">
           <RotateCcw className="w-4 h-4 flex-shrink-0" />
           <span>{error}</span>
         </div>
