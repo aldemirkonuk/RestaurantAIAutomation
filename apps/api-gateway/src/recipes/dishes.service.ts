@@ -17,6 +17,7 @@ import { CreateDishDto, SetYieldDto, UpdateDishDto } from "./dto/recipes.dto";
 import { DISH_NOT_THIS_HOUSE, MAX_LINE_QTY, RecipesService } from "./recipes.service";
 import { foldName } from "./name-fold";
 import { readCurrentMenuLines } from "../menus/current-menu-lines";
+import { DRAWN_BY_DEPTH, DRAWN_BY_UNREAD, drawnByOf, drawnRefusal, type Drawer, type DrawnGraph, type DrawnLine } from "./component-drawn-by";
 import { THROUGH_DEPTH, THROUGH_UNREAD, throughOf, type GraphLine, type ThroughComponent, type ThroughGraph } from "./used-in-through-a-component";
 import { menuIndex, menuPriceFor, type MenuLine } from "./menu-price-match";
 
@@ -647,6 +648,103 @@ export class DishesService {
     return throughOf(g);
   }
 
+  /**
+   * Drawn by (r111 g2): the live dishes and drinks whose CURRENT recipe draws
+   * this component, walked up to DRAWN_BY_DEPTH levels. Every read is this
+   * house's, paged and chunked. Quantities only: every role reads it.
+   */
+  async drawnBy(restaurantId: string, dishId: string): Promise<{ dishId: string; name: string; drawers: Drawer[]; cycle: boolean }> {
+    const client = this.db.getClient();
+    const S = DRAWN_BY_UNREAD;
+    const { data: target, error } = await client
+      .from("dishes")
+      .select("id, name")
+      .eq("id", dishId)
+      .eq("restaurant_id", restaurantId)
+      .is("deleted_at", null)
+      .maybeSingle();
+    if (error) this.failed("drawn-by dish read", error, S);
+    if (!target) throw new NotFoundException(DISH_NOT_THIS_HOUSE);
+
+    const g: DrawnGraph = { target: dishId, drawing: new Map(), ownerOf: new Map(), dishes: new Map(), drinks: new Map(), serves: new Map() };
+    let frontier = [dishId];
+    const visited = new Set(frontier);
+    for (let level = 1; level <= DRAWN_BY_DEPTH && frontier.length; level++) {
+      const lines = (
+        await inWaves(chunks(frontier), (ids) =>
+          this.all<DrawnLine & { id: string }>("drawn-by line read", S, (from, to) =>
+            client
+              .from("recipe_lines")
+              .select("id, version_id, component_dish_id, qty_base, base_unit")
+              .eq("restaurant_id", restaurantId)
+              .in("component_dish_id", ids)
+              .order("id", { ascending: true })
+              .range(from, to),
+          ),
+        )
+      ).flat();
+      const now = await this.currentOwners(restaurantId, [...new Set(lines.map((l) => l.version_id))], S, true);
+      const next: string[] = [];
+      for (const l of lines) {
+        const o = now.get(l.version_id);
+        if (!o || !l.component_dish_id) continue; // an older version: not what the house makes now
+        g.ownerOf.set(l.version_id, o);
+        g.drawing.set(l.component_dish_id, [...(g.drawing.get(l.component_dish_id) ?? []), l]);
+        if (o.kind === "dish" && !visited.has(o.id)) {
+          visited.add(o.id);
+          next.push(o.id);
+        }
+      }
+      frontier = next;
+    }
+    if (g.ownerOf.size === 0) return { dishId, name: target.name, drawers: [], cycle: false };
+
+    const dishIds = [...new Set([dishId, ...[...g.ownerOf.values()].filter((o) => o.kind === "dish").map((o) => o.id)])];
+    const drinkIds = [...new Set([...g.ownerOf.values()].filter((o) => o.kind === "cocktail").map((o) => o.id))];
+    const [dishRows, drinkRows, versionRows] = await Promise.all([
+      inWaves(chunks(dishIds), (ids) =>
+        this.all<any>("drawn-by dish read", S, (from, to) =>
+          client
+            .from("dishes")
+            .select("id, name, yield_qty_base, yield_base_unit")
+            .eq("restaurant_id", restaurantId)
+            .is("deleted_at", null)
+            .in("id", ids)
+            .order("id", { ascending: true })
+            .range(from, to),
+        ),
+      ),
+      inWaves(chunks(drinkIds), (ids) =>
+        this.all<any>("drawn-by drink read", S, (from, to) =>
+          client
+            .from("cocktails")
+            .select("id, name, display_name")
+            .eq("restaurant_id", restaurantId)
+            .is("deleted_at", null)
+            .in("id", ids)
+            .order("id", { ascending: true })
+            .range(from, to),
+        ),
+      ),
+      inWaves(chunks([...g.ownerOf.keys()]), (ids) =>
+        this.all<any>("drawn-by version read", S, (from, to) =>
+          client
+            .from("recipe_versions")
+            .select("id, yield_serves")
+            .eq("restaurant_id", restaurantId)
+            .in("id", ids)
+            .order("id", { ascending: true })
+            .range(from, to),
+        ),
+      ),
+    ]);
+    for (const d of dishRows.flat())
+      g.dishes.set(d.id, { name: d.name, yieldQtyBase: d.yield_qty_base == null ? null : Number(d.yield_qty_base), yieldBaseUnit: d.yield_base_unit ?? null });
+    for (const d of drinkRows.flat()) g.drinks.set(d.id, (d.display_name as string | null)?.trim() || d.name);
+    for (const v of versionRows.flat()) g.serves.set(v.id, v.yield_serves == null ? null : Number(v.yield_serves));
+    return { dishId, name: target.name, ...drawnByOf(g) };
+  }
+
   /** Who owns each version now: a dish (recipe_current_dish), and with `drinks` a house drink (recipe_current). */
   private async currentOwners(restaurantId: string, versionIds: string[], sentence: string, drinks: boolean) {
     const client = this.db.getClient();
@@ -1197,6 +1295,12 @@ export class DishesService {
    * again, because the unique index covers live dishes only.
    */
   async removeDish(restaurantId: string, dishId: string) {
+    // A component a current recipe draws is not taken off the list (r111 g2):
+    // the recipe would keep drawing a dish nobody can open. Checked here, not
+    // by a trigger; a save that adds a drawing line between this read and the
+    // update below is not seen (stated in the PR).
+    const direct = (await this.drawnBy(restaurantId, dishId)).drawers.filter((d) => d.level === 1);
+    if (direct.length > 0) throw new ConflictException(drawnRefusal(direct.map((d) => d.name)));
     const now = new Date().toISOString();
     const { data, error } = await this.db
       .getClient()
