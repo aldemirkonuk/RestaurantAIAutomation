@@ -38,7 +38,7 @@ describe('the 44 px floor on a phone (r110 menu-6)', () => {
 
   it('the review screen buttons and field chips carry the phone floor', () => {
     const src = read('src/components/onboarding/MenuReviewScreen.tsx');
-    for (const needle of ['more look good', 'Add a wine', 'Skip review']) {
+    for (const needle of ['more look good', 'Add a {addWord', 'Skip review']) {
       const at = src.indexOf(needle);
       expect(at).toBeGreaterThan(-1);
       // The button that holds the words: from its own <button to the words, no further back.

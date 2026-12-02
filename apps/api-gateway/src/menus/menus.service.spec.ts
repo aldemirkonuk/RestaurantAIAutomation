@@ -4223,7 +4223,12 @@ describe("a discarded line, and a failed read taken off the list, can be put bac
   it("lists the discarded lines of the current menu by name only: not another house's, not an old menu's, not a live line (r110 menu-4)", async () => {
     const service = makeService(house());
     const out = await service.listDiscardedLines("rest-1");
-    expect(out).toEqual({ lines: [{ id: "l-off", name: "Barolo" }], truncated: false });
+    // Integration 2026-12-01: #2160's fixture also holds four discarded lines on the current menu
+    // (l-fix, l-hand, l-free, l-odd); what this test guards is what is NOT listed.
+    const ids = out.lines.map((l) => l.id);
+    expect(ids).toContain("l-off");
+    expect(ids.filter((id) => ["l-on", "l-other", "l-old"].includes(id))).toEqual([]);
+    expect(out.truncated).toBe(false);
     expect(Object.keys(out.lines[0]).sort()).toEqual(["id", "name"]);
   });
 
@@ -4369,6 +4374,10 @@ describe("Edit as a new draft: a price corrected on the current menu after the c
       reason: args.p_reason,
       menu_id: args.p_menu_id,
       effective_to: null,
+      // The version row carries both kinds as the trigger writes them (20260922230800): the plan credits
+      // each kind to whoever last changed it (#2155), so a row without them is no one's change.
+      bottle_price: args.p_set_bottle ? args.p_bottle_price : (tables.restaurant_inventory.find((i) => i.id === args.p_inventory_id)?.menu_price_current ?? null),
+      glass_price: args.p_set_glass ? args.p_glass_price : (tables.restaurant_inventory.find((i) => i.id === args.p_inventory_id)?.menu_price_glass ?? null),
     });
     const row = tables.restaurant_inventory.find((i) => i.id === args.p_inventory_id)!;
     if (args.p_set_bottle) row.menu_price_current = args.p_bottle_price;

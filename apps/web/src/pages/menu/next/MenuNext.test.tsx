@@ -1048,7 +1048,7 @@ describe('MenuNext — the taken-off sentence is in view, and the controls are 4
 
   it('puts the controls on the 44 px rule, and the rule is static', () => {
     const next = readFileSync('src/pages/menu/next/MenuNext.tsx', 'utf8');
-    expect(next).toMatch(/className="cl-btn cl-focus mdv-touch" disabled=\{putting\}/);
+    expect(next).toMatch(/className="cl-btn cl-focus mdv-touch" disabled=\{putting(?: \|\| discard\.isPending)?\}/);
     expect(next).toMatch(/type="submit" className="cl-btn cl-focus mdv-touch"/);
     expect(readFileSync('src/pages/menu/next/MenuSheetButton.tsx', 'utf8')).toMatch(/className="mdv-link cl-focus mdv-touch"/);
     const css = readFileSync('src/pages/menu/next/menu-rows.css', 'utf8');

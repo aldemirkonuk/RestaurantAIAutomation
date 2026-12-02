@@ -392,7 +392,12 @@ describe("CsvParserService: the money a file prices a line in (r40, r36 N1)", ()
         ]),
       );
       expect(items.map((i) => i.name)).toEqual(["Chianti"]);
-      expect(issues).toEqual([{ row: 1, reason: "no_name_column", sheet: "Read me" }]);
+      // Integration 2026-12-01: #2596 (r110 menu-r110-5) says the columns no field takes before the refusal.
+      expect(issues).toEqual([
+        { row: 1, reason: "column_not_read", raw: "Notes", sheet: "Read me" },
+        { row: 1, reason: "column_not_read", raw: "More", sheet: "Read me" },
+        { row: 1, reason: "no_name_column", sheet: "Read me" },
+      ]);
     });
 
     it("leaves a hidden sheet out, and names no sheet when only one is read", async () => {
@@ -527,8 +532,9 @@ describe("CsvParserService.read: a kitchen sheet's Section and Dish (r110 menu-r
   it("'Section,Dish,Price' reads: Dish is the name, Section the category", () => {
     const { items, issues } = parser().read("Section,Dish,Price\r\nMezes,Haydari,120\r\nMains,Adana,380\r\n");
     expect(items.map((i) => [i.name, i.category])).toEqual([
-      ["Haydari", "food"],
-      ["Adana", "food"],
+      // A section that reads as kitchen (KITCHEN_HINTS: meze, mains) is kept as the category; else "food".
+      ["Haydari", "Mezes"],
+      ["Adana", "Mains"],
     ]);
     expect(issues.map((i) => i.reason)).not.toContain("no_name_column");
   });
@@ -540,9 +546,9 @@ describe("CsvParserService.read: a kitchen sheet's Section and Dish (r110 menu-r
   });
 
   it("a named column no field takes is said, never dropped in silence; a blank header is no column", () => {
-    const { items, issues } = parser().read("Name,Allergens,,Bottle\r\nOpus One,sulphites,,64\r\n");
+    const { items, issues } = parser().read("Name,Notes,,Bottle\r\nOpus One,sulphites,,64\r\n");
     expect(items[0]).toMatchObject({ name: "Opus One", bottle_price: 64 });
-    expect(issues).toEqual([{ row: 1, reason: "column_not_read", raw: "Allergens" }]);
+    expect(issues).toEqual([{ row: 1, reason: "column_not_read", raw: "Notes" }]);
   });
 
   it("the sheet the menu exports reads back with no note (DD-r105-17 round trip unchanged)", () => {

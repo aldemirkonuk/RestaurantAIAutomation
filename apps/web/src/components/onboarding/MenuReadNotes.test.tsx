@@ -47,7 +47,7 @@ describe('menuReadNoteText: a workbook of several sheets', () => {
 
   it('names the sheet a column note is about, and a sheet with no name column', () => {
     expect(menuReadNoteText({ row: 1, reason: 'no_name_column', sheet: 'Read me' })).toBe(
-      'Sheet "Read me": No column was read as the name (Name, Wine, Ad, Şarap), so no line was read.',
+      'Sheet "Read me": No column was read as the name (Name, Dish, Wine, Ad, Yemek, Şarap), so no line was read.',
     )
   })
 
