@@ -318,11 +318,17 @@ describe("DeliveryStockService.recostAfterCorrection (r109, DD-r108-20)", () => 
       given({});
       const r2 = [fix(2, "lines[0].netPrice", 55), fix(2, "lines[0].netAmount", 550)];
       const r3 = [fix(3, "lines[0].netPrice", 50), fix(3, "lines[0].netAmount", 500)];
+      // A line's correction reads the corrections three times a pass once
+      // #2535's posting set is in the line (after, prior, then verify's own).
       script([
         [{ revision: 2 }],            // pass 1: the newest revision before
+        r2,                           //         the posting set's "after" read
+        r2,                           //         the posting set's "prior" read
         r2,                           //         the corrections this derivation read (revision 3 had not landed)
         [{ revision: 3 }],            //         the newest revision after the post: it moved
         [{ revision: 3 }],            // pass 2: before
+        [...r2, ...r3],               //         after
+        [...r2, ...r3],               //         prior
         [...r2, ...r3],               //         the corrections read now include revision 3
         [{ revision: 3 }],            //         after: settled
       ]);
