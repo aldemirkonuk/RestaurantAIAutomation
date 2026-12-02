@@ -516,10 +516,10 @@ export function MenuReviewScreen({ result, onConfirm, onSkip, embedded = false, 
             </Button>
           ) : canChoose ? (
             <div className="flex flex-wrap items-center gap-2">
-              <Button variant="outline" onClick={() => onConfirm(false)} className="border-paper-2 bg-paper-0 text-inkm-1 hover:bg-paper-1">
+              <Button variant="outline" onClick={() => onConfirm(false)} className="border-paper-2 bg-paper-0 text-inkm-1 hover:bg-paper-1 max-sm:min-h-[44px]">
                 Keep it, not current
               </Button>
-              <Button onClick={() => setPlanning(true)} disabled={planning} className="bg-seal hover:bg-seal-deep text-white">
+              <Button onClick={() => setPlanning(true)} disabled={planning} className="bg-seal hover:bg-seal-deep text-white max-sm:min-h-[44px]">
                 <Sparkles className="w-4 h-4 mr-1.5" />
                 Make this the current menu
               </Button>
