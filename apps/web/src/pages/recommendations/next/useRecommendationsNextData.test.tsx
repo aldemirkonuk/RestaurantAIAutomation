@@ -406,8 +406,10 @@ describe('useRecommendationsNextData — goals', () => {
       return { data: FEED };
     });
     const { result } = renderHook(() => useRecommendationsNextData());
-    await waitFor(() => expect(result.current.pos).toBeNull());
-    expect(result.current.posProblem).toBe('the till is read by owners and managers');
+    // Carried as withheld, never as a failed read (integ 2026-11-28: #1362 x #2096).
+    await waitFor(() => expect(result.current.pos).toBeTruthy());
+    expect(result.current.pos?.withheld).toBe(true);
+    expect(result.current.posProblem).toBeNull();
   });
 
   it('an unreadable goal list is null, not an empty list', async () => {

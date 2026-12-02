@@ -265,7 +265,8 @@ describe('a kept-back till keeps its read key by house, role, window and compare
   const mount = (p: P) => {
     auth.role = p.role;
     auth.rid = p.rid;
-    answers.withheld = p.role === 'staff';
+    // The page reads the till for a manager; the gateway withholds it (staff never ask: #2466 readers).
+    answers.withheld = p.role === 'manager';
     api.get.mockReset();
     api.get.mockImplementation(async (path: string) =>
       path.startsWith('/analytics/pos-revenue/') ? { data: answers.withheld ? WITHHELD : N_READ } : { data: { insights: [] } },
@@ -282,8 +283,10 @@ describe('a kept-back till keeps its read key by house, role, window and compare
     );
   };
   const reads = () => api.get.mock.calls.map((c) => String(c[0])).filter((u) => u.startsWith('/analytics/pos-revenue/'));
-  const first = (r: ReturnType<typeof mount>) => waitFor(() => expect(r.result.current.registers.till?.data).toBeDefined());
-  const STAFF: P = { days: 30, role: 'staff', rid: 'r1', compare: false };
+  // A gateway-withheld till is handed over as a written-for-someone-else failure (#1436), a plain read as data.
+  const first = (r: ReturnType<typeof mount>) =>
+    waitFor(() => expect(r.result.current.registers.till?.data ?? r.result.current.registers.till?.failure).toBeTruthy());
+  const STAFF: P = { days: 30, role: 'manager', rid: 'r1', compare: false };
   beforeEach(() => {
     auth.role = 'owner';
     auth.rid = 'r1';

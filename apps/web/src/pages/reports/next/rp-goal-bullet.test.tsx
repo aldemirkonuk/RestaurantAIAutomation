@@ -105,7 +105,8 @@ describe('goals as bullet bars', () => {
     const p = cat(v, 'Goal p');
     expect(p.note).toContain('the schedule allows 20 by now.');
     expect(p.note).not.toContain('more than the schedule allows');
-    expect(p.note).toContain('On the pace this goal needs');
+    // A ceiling's pace is said in its own words once #1594 is in ("Within the schedule this limit allows").
+    expect(p.note).toMatch(/On the pace this goal needs|Within the schedule this limit allows/);
   });
 
   it('[REVERT-FAILS] the drawing puts one 2 px tick per scheduled goal on the value axis, and the target rule', () => {

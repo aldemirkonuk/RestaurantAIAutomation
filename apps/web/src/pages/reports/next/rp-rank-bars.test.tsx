@@ -5,8 +5,8 @@
  * says its count with no Lowest; the combo line stays on the drawn rows.
  */
 import { cloneElement, type ReactElement } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 vi.mock('recharts', async () => {
   const actual = await vi.importActual<typeof import('recharts')>('recharts');
@@ -35,6 +35,13 @@ const surface = (c: HTMLElement) => c.querySelector('.recharts-surface') as SVGE
 const live = () => screen.getByTestId('rp-plot-live').textContent;
 
 describe('ranked bars', () => {
+  // The chart code is loaded on first use (rp-plot-lazy, #2041): draw once and
+  // wait for it, so every case below draws synchronously as it did before.
+  beforeAll(async () => {
+    const { container } = render(<Drawing view={wineView()} graph="bars" windowLine="" />);
+    await waitFor(() => expect(bars(container)).toBeGreaterThan(0));
+    cleanup();
+  });
   it('[REVERT-FAILS] the card draws 13 of 37 with the tie, says so, and Lowest draws the 12 smallest from the left', () => {
     const { container } = render(<Drawing view={wineView()} graph="bars" windowLine="" />);
     expect(bars(container)).toBe(13);

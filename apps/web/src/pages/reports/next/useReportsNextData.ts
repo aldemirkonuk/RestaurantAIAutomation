@@ -526,7 +526,7 @@ export function useReportsNextData(
 
   /** One cutting's read for one till window — shared by the cutting and the warm-up (perf-p6-4). */
   const readOf = useCallback(
-    (id: AnalysisId, days: number) => {
+    (id: AnalysisId, days: number, compare: boolean = tillCompare) => {
       const warmKey = warmKeyOf(id, days);
       /** Keep the read only when it is whole: every source it reads answered (r108 g8), and
           the reader is still who, and in the house, it was asked for: a read that lands
@@ -541,12 +541,12 @@ export function useReportsNextData(
         };
       const spec = CATALOGUE[id];
       return {
-        queryKey: [ROOT, id, rid, spec.takesWindow ? days : null, spec.takesWindow && tillCompare ? 'prior' : null],
+        queryKey: [ROOT, id, rid, spec.takesWindow ? days : null, spec.takesWindow && compare ? 'prior' : null],
         staleTime: REGISTER_FRESH_MS,
         queryFn: async () => {
           // The owner is captured when the read starts, not when it lands (#2353).
           const keep = keepFor(ownerRef.current);
-          const ctx = { days, compare: tillCompare };
+          const ctx = { days, compare };
           // The gateway withheld a lens for this reader's role, though the
           // page thought it could read it (a role changed since the session's
           // was read): never handed to `select`, which would read it as empty.
@@ -602,26 +602,26 @@ export function useReportsNextData(
   /**
    * A till the gateway kept from this reader (`salesWithheld`, read as
    * WITHHELD) is kept whatever the window: the role decides it, not the days.
-   * Once a read has said so for this house, role and compare setting, a window
-   * click keeps that read's key, so it fires no request and draws no "Reading
-   * the last N days" stand-in over one sentence (#2358, r109: the walk's
-   * 425-1520 ms staff switch). It is asked again when the house, the role or
-   * the compare setting moves, or the cached read stops saying withheld.
+   * Once a read has said so for this house and role, a window click or a
+   * compare toggle keeps that read's whole key (days and compare), so it fires
+   * no request and draws no "Reading the last N days" stand-in over one
+   * sentence (#2358, r109: the walk's 425-1520 ms staff switch; r110
+   * reports-5, #2611). It is asked again when the house or the role moves, or
+   * the cached read stops saying withheld.
    */
   const heldWindow = useRef<{ rid: string; role: string | null; days: number; compare: boolean } | null>(null);
   const hw = heldWindow.current;
-  const readDays =
-    hw &&
+  const held =
+    !!hw &&
     hw.rid === rid &&
     hw.role === activeRole &&
-    hw.compare === tillCompare &&
-    active.some((id) => CATALOGUE[id].takesWindow && qc.getQueryData(readOf(id, hw.days).queryKey) === WITHHELD)
-      ? hw.days
-      : tillDays;
+    active.some((id) => CATALOGUE[id].takesWindow && qc.getQueryData(readOf(id, hw.days, hw.compare).queryKey) === WITHHELD);
+  const readDays = held && hw ? hw.days : tillDays;
+  const readCompare = held && hw ? hw.compare : tillCompare;
 
   const results = useQueries({
     queries: active.map((id, at) => ({
-      ...readOf(id, readDays),
+      ...readOf(id, readDays, readCompare),
       enabled: !!rid && !heldBack.has(id),
       retry: 1,
       placeholderData: () => (heldBack.has(id) ? undefined : warmFor(warmKeys[at])),
@@ -631,7 +631,7 @@ export function useReportsNextData(
   active.forEach((id, i) => {
     const d = results[i]?.data;
     if (!CATALOGUE[id].takesWindow || d === undefined || !rid) return;
-    heldWindow.current = d === WITHHELD ? { rid, role: activeRole, days: readDays, compare: tillCompare } : null;
+    heldWindow.current = d === WITHHELD ? { rid, role: activeRole, days: readDays, compare: readCompare } : null;
   });
 
   /** Starts one till window's reads; resolves when they have all landed or failed. */

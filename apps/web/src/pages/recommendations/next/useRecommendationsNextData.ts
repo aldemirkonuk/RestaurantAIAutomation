@@ -972,12 +972,10 @@ export function useRecommendationsNextData(): RecommendationsData {
         if (cancelled) return;
         // Staff are not shown the till (ADR 0298 decision 9): the gateway
         // answers with every figure null. That is not a window with no
-        // records, nor a house with no till, so the ribbon claims neither.
-        if (data?.salesWithheld === true) {
-          setPos(null);
-          setPosProblem('the till is read by owners and managers');
-          return;
-        }
+        // records, nor a house with no till, nor a read that failed, so it is
+        // carried as `withheld` and the ribbon says the records are kept to
+        // the owner and managers (#2096; integ 2026-11-28 over #1362's
+        // "could not be read" path).
         const series = Array.isArray(data?.dailySeries)
           ? (data.dailySeries as Array<Record<string, unknown>>)
           : [];
