@@ -527,7 +527,7 @@ DO $$ DECLARE ks text[]; BEGIN
   PERFORM pg_temp.ok(public.mail_fold('İSTANBUL Çığ Şöför') = 'istanbul cig sofor', 'S7 the fold reads Turkish letters as plain ones');
   PERFORM pg_temp.ok(NOT has_function_privilege('anon', 'public.mail_fold(text)', 'EXECUTE'), 'S7b the fold is not granted to anon');
   PERFORM pg_temp.ok(NOT has_function_privilege('authenticated',
-    'public.list_mail_people(uuid, boolean, boolean, timestamp with time zone, text, integer, text)', 'EXECUTE'),
+    'public.list_mail_people(uuid, boolean, boolean, timestamp with time zone, text, integer, text, text, boolean)', 'EXECUTE'),
     'S7c the searching list is not granted to authenticated');
 END $$;
 
