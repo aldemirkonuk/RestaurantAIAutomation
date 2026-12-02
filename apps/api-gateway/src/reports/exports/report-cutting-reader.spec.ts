@@ -257,12 +257,16 @@ describe("ReportCuttingReader reads what the /reports page reads (OD-81)", () =>
       const fin = (await controller.getFinancial(RID, undefined, user)) as unknown as { args?: unknown[] };
       const overview = (await controller.getOverview(RID, user)) as unknown as { args: unknown[] };
       const goals = (await controller.listGoalsWithProgress(RID, undefined, user)) as unknown as { args: unknown[] };
-      expect([user, fin.args ?? fin, overview.args, goals.args]).toEqual([
+      expect([user, fin.args ?? fin, goals.args]).toEqual([
         user,
         withSales ? [RID, 0, gate] : { withheldForRole: true, register: "financial" },
-        [RID, goalGate],
         [RID, "active", goalGate],
       ]);
+      // The overview is told the gate; it may also be told what the role's data
+      // classes are (ADR 0348 decision 3, a later argument), so only the house
+      // and the gate are pinned here, and the gate by what it must carry.
+      expect(overview.args[0]).toBe(RID);
+      expect(overview.args[1]).toMatchObject(gate);
     }
   });
 
