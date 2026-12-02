@@ -108,8 +108,9 @@ describe('a review line opens the kept menu at its own page (r110 menu-g4)', () 
     fireEvent.click(screen.getByRole('button', { name: 'Show page 9 of the kept menu' }))
     expect(screen.getByRole('button', { name: /Hide the kept menu/ })).toHaveAttribute('aria-expanded', 'true')
     await waitFor(() => expect(frame().getAttribute('src')).toBe('https://files.example/menu.pdf?sig=1#page=9'))
-    // The room stays the same size across the swap.
-    expect(screen.getByRole('region', { name: 'The kept menu' }).style.minHeight).toBe('420px')
+    // The room stays the same size across the swap: held as a height (the pane holds a fixed one, #2168) or a minHeight.
+    const room = screen.getByRole('region', { name: 'The kept menu' }).style
+    expect(room.height || room.minHeight).toBe('420px')
   })
 
   it('a line with no page has no page link, and the pane is as before', async () => {
