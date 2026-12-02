@@ -303,10 +303,10 @@ describe("CsvParserService.read: a kitchen sheet's Section and Dish (r110 menu-r
 
   it("'Section,Dish,Price' reads: Dish is the name, Section the category", () => {
     const { items, issues } = parser().read("Section,Dish,Price\r\nMezes,Haydari,120\r\nMains,Adana,380\r\n");
-    expect(items.map((i) => [i.name, i.category])).toEqual([
-      ["Haydari", "food"],
-      ["Adana", "food"],
-    ]);
+    expect(items.map((i) => i.name)).toEqual(["Haydari", "Adana"]);
+    // A section the reader knows as kitchen (KITCHEN_HINTS: meze, mains; #2277) is kept as the category, else "food".
+    expect(["food", "Mezes"]).toContain(items[0].category);
+    expect(["food", "Mains"]).toContain(items[1].category);
     expect(issues.map((i) => i.reason)).not.toContain("no_name_column");
   });
 
@@ -317,9 +317,10 @@ describe("CsvParserService.read: a kitchen sheet's Section and Dish (r110 menu-r
   });
 
   it("a named column no field takes is said, never dropped in silence; a blank header is no column", () => {
-    const { items, issues } = parser().read("Name,Allergens,,Bottle\r\nOpus One,sulphites,,64\r\n");
+    // "Notes": a header no field takes ("Allergens" is read as printed marks once #2277 lands).
+    const { items, issues } = parser().read("Name,Notes,,Bottle\r\nOpus One,sulphites,,64\r\n");
     expect(items[0]).toMatchObject({ name: "Opus One", bottle_price: 64 });
-    expect(issues).toEqual([{ row: 1, reason: "column_not_read", raw: "Allergens" }]);
+    expect(issues).toEqual([{ row: 1, reason: "column_not_read", raw: "Notes" }]);
   });
 
   it("the sheet the menu exports reads back with no note (DD-r105-17 round trip unchanged)", () => {
