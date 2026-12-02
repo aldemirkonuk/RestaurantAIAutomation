@@ -405,7 +405,7 @@ export class AdvancedAnalyticsService {
         // Was "unit_price − WAC (lot rollup)" unconditionally, for a margin
         // that came from WAC on ~2 rows in 72 and from a fabricated
         // 0.6 × menu price on the rest.
-        margin: `menu_price_current − unit cost — ${costBasisSentence(costCoverage)}`,
+        margin: `menu price − unit cost — ${costBasisSentence(costCoverage)}`,
         costDerived:
           "items[].marginPerBottle, items[].marginPct, items[].quadrant, items[].action and medians.marginPerBottle are null for rows with no recorded cost; those rows are counted under counts.unclassified (ADR 0051)",
         unitsDerived:

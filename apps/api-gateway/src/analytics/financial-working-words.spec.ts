@@ -1,0 +1,75 @@
+/**
+ * r111 reports-r111-7: "Show the working" on Figures of record prints these sentences as the server
+ * writes them. They say the house's words, never a table or column name, and keep what they state:
+ * the 365 days of delivered orders, the 90 days of movement, the rule that a blank is not a zero.
+ * A scan over the prose literals of the file pins the rest (the #2597 pattern); no display
+ * translator is involved.
+ */
+import { readFileSync } from "fs";
+import { resolve } from "path";
+import { AnalyticsService } from "./analytics.service";
+
+const SNAKE = /\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b/;
+
+function svc(stock: any[], orders: any[], moved: any[]) {
+  const s: any = new AnalyticsService({} as any);
+  s.loadInventory = async () => stock;
+  s.loadDeliveredOrders = async () => orders;
+  s.loadConsumption = async () => moved;
+  return s as AnalyticsService;
+}
+
+const bottle = (id: string, over: Record<string, unknown> = {}) => ({
+  id,
+  name: `Wine ${id}`,
+  masterWineId: `M-${id}`,
+  qty: 6,
+  unitPrice: 50,
+  inventoryValue: 120,
+  costBasis: "recorded",
+  ...over,
+});
+
+describe("Figures of record says its working in the house's words (r111-7)", () => {
+  it("[REVERT-FAILS] names no table, column or payload field, and keeps its rules", async () => {
+    const out: any = await svc([bottle("a"), bottle("b")], [{ cost: 400 }, { cost: 300 }], [
+      { inventoryId: "a", masterWineId: "M-a", qty: 2, servings: 2, volumeMl: 1500, how: "bottles" },
+    ]).getFinancialSummary("r1");
+    for (const k of ["cogs", "revenue", "inventoryValue", "deadStock", "costDerived"]) {
+      expect(out.basis[k]).not.toMatch(SNAKE);
+    }
+    expect(out.basis.cogs).toBe("orders the suppliers delivered in the last 365 days — 2 orders summed");
+    expect(out.basis.deadStock).toContain("with no pour or sale recorded in the last 90 days");
+    expect(out.basis.deadStock).toContain("left blank when the house records no movement at all");
+    expect(out.basis.costDerived).not.toMatch(/\b[a-z]+[A-Z][A-Za-z]*\b/);
+    expect(out.basis.costDerived).toContain("left blank unless every bottle on hand carries a recorded cost");
+    expect(out.basis.costDerived).toContain("a ratio over an absent denominator is not a ratio");
+  });
+
+  it("[REVERT-FAILS] a window with no delivered order says blank-not-zero without a table name", async () => {
+    const out: any = await svc([], [], []).getFinancialSummary("r1");
+    expect(out.cogs).toBeNull();
+    expect(out.basis.cogs).not.toMatch(SNAKE);
+    expect(out.basis.cogs).toContain("$0 would claim the first");
+    expect(out.basis.revenue).not.toMatch(SNAKE);
+    expect(out.basis.revenue).toContain("no cellar row was returned");
+  });
+
+  it("[REVERT-FAILS] no sentence the analytics services write names a table or column", () => {
+    const FILES = ["analytics.service.ts", "advanced-analytics.service.ts"];
+    const prose = (file: string) => {
+      const src = readFileSync(resolve(__dirname, file), "utf8")
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        .replace(/(^|[\s;,(){}])\/\/[^\n]*/g, "$1");
+      const lits = src.match(/"(?:[^"\\\n]|\\.)*"|`(?:[^`\\]|\\.)*`/g) ?? [];
+      // A sentence has a space and a letter pair after it; a column list ("id, wine_name, …") is a query.
+      return lits
+        .map((l) => l.replace(/\$\{[^{}]*\}/g, "${}"))
+        .filter((l) => /\s/.test(l.slice(1, -1)) && /\b(basis|—|rather|left blank|because)\b/.test(l));
+    };
+    const named = FILES.flatMap((f) => prose(f).filter((l) => SNAKE.test(l)).map((l) => `${f}: ${l.slice(0, 90)}`));
+    // Log lines and thrown messages are for the operator, not the page; they are listed, not hidden.
+    expect(named.filter((n) => !/logger|refused — this lens/.test(n))).toEqual([]);
+    expect(prose("analytics.service.ts").length).toBeGreaterThan(5);
+  });
+});
