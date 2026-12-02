@@ -22,6 +22,7 @@ import { fitPhotoForReading } from '../lib/fitPhoto'
 import { readHouseMenuStanding, type HouseMenuStanding } from '../lib/houseMenuStanding'
 import { isMapsConfigured } from '../lib/googleMaps'
 import { houseNotOpened, HOUSE_OPEN_DETAILS_LATER } from '../lib/houseOpeningWords'
+import { clearLandingHouseName, readLandingHouseName } from '../lib/landingHouseName'
 import { clearGetStartedDraft, readGetStartedDraft, writeGetStartedDraft } from '../lib/getStartedDraft'
 
 /**
@@ -194,7 +195,9 @@ export default function GetStarted() {
   // restoring replays nothing and moves nothing (r107 g4).
   const [draft] = useState(() => readGetStartedDraft(user?.userId))
   const draftDone = useRef(false)
-  const [restaurantName, setRestaurantName] = useState(draft?.restaurantName ?? '')
+  // The landing's name field is read once above; the draft keeps it from here.
+  useEffect(() => clearLandingHouseName, [])
+  const [restaurantName, setRestaurantName] = useState(() => draft?.restaurantName || readLandingHouseName() || '')
   const [address, setAddress] = useState(draft?.address ?? '')
   const [city, setCity] = useState(draft?.city ?? '')
   const [country, setCountry] = useState(draft?.country ?? '')
