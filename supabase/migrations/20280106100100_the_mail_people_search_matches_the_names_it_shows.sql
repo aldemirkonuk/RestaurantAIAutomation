@@ -80,14 +80,23 @@ ranked AS (
         COALESCE(lower(c.direction::text) = 'inbound'
           OR c.status::text IN ('SENT', 'AUTO_SENT', 'SEND_UNCONFIRMED')
           OR (c.status IS NULL AND c.sent_at IS NOT NULL), false) AS letter,
-        COALESCE(c.status::text IN ('SENT', 'AUTO_SENT')
-          OR (c.status IS NULL AND c.sent_at IS NOT NULL), false) AS left_ok) at_of
+        -- A letter that did not arrive did not leave: its thread says "Did not reach", so the
+        -- row must not also say "No answer yet" (#2457, 20280106100000; kept so this body does not undo it).
+        COALESCE((c.status::text IN ('SENT', 'AUTO_SENT')
+          OR (c.status IS NULL AND c.sent_at IS NOT NULL))
+          AND (c.email_headers->'delivery'->>'state') IS DISTINCT FROM 'did_not_arrive', false) AS left_ok) at_of
     WHERE c.restaurant_id = p_restaurant_id
       AND p_withhold_house_letters IS NOT TRUE
       AND p_waiting_only IS NOT TRUE
       AND c.kind <> 'vendor'
       AND (p_kind IS NULL OR c.kind = p_kind)
       AND c.from_address IS NOT NULL
+      -- Sent or received only: an unsent reply is not the person's last word (#2494, 20271231104200;
+      -- kept so this body does not undo it).
+      AND (lower(c.direction::text) = 'inbound'
+           OR (lower(c.direction::text) = 'outbound'
+               AND (c.status::text IN ('SENT', 'AUTO_SENT', 'SEND_UNCONFIRMED')
+                    OR (c.status IS NULL AND c.sent_at IS NOT NULL))))
       AND NOT COALESCE(lower(c.direction::text) = 'inbound'
             AND ((c.email_headers->'transport'->>'autoSubmitted') = 'true'
                  OR (c.email_headers->>'from') ~* '(^|[<\s"''])(mailer-daemon|postmaster)@'), false)
@@ -115,21 +124,17 @@ page AS (
     LIMIT greatest(1, least(COALESCE(p_limit, 50), 500))
 ),
 others AS (
-    -- The page's people only. A copy shares its original's thread, channel, words and direction, so none of
-    -- these aggregates needs the copy rule.
+    -- The page's people only, read through mail_other_rows (one narrow call per person, off the index): a
+    -- letter held in two mailboxes counts once, on the one thread it is kept on (20271206100000), automatic
+    -- mail is no one's thread or last line, and an unsent reply is not the last word (20271231104200).
     SELECT pg.kind, pg.address, pg.key, pg.last_at, pg.awaiting_since,
-           (array_agg(c.id ORDER BY at_of.at DESC, c.id DESC))[1] AS last_id,
-           (array_agg(lower(c.direction::text) ORDER BY at_of.at DESC, c.id DESC))[1] AS last_direction,
-           count(DISTINCT c.thread_key)::integer AS threads,
-           array_agg(DISTINCT lower(c.channel::text)) AS channels
+           (array_agg(o.id ORDER BY o.at DESC, o.id DESC))[1] AS last_id,
+           (array_agg(o.dir ORDER BY o.at DESC, o.id DESC))[1] AS last_direction,
+           count(DISTINCT o.thread_key)::integer AS threads,
+           array_agg(DISTINCT lower(o.channel)) AS channels
     FROM page pg
-    JOIN public.procurement_conversations c
-      ON c.restaurant_id = p_restaurant_id AND c.kind = pg.kind AND c.from_address = pg.address
-    CROSS JOIN LATERAL (SELECT COALESCE(CASE WHEN lower(c.direction::text) = 'inbound'
-                                             THEN c.received_at ELSE c.sent_at END, c.created_at) AS at) at_of
-    WHERE NOT COALESCE(lower(c.direction::text) = 'inbound'
-            AND ((c.email_headers->'transport'->>'autoSubmitted') = 'true'
-                 OR (c.email_headers->>'from') ~* '(^|[<\s"''])(mailer-daemon|postmaster)@'), false)
+    CROSS JOIN LATERAL public.mail_other_rows(p_restaurant_id, p_withhold_house_letters, pg.kind, pg.address) o
+    WHERE o.visible AND NOT o.automatic
     GROUP BY pg.kind, pg.address, pg.key, pg.last_at, pg.awaiting_since
 ),
 merged AS (
