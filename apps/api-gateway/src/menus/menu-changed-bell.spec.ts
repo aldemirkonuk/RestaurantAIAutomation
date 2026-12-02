@@ -19,6 +19,7 @@ const NEW: Row[] = [
   { id: "n3", name: "Baklava", category: "dessert", kitchen_line: true, bottle_price: 9 },
   { id: "n4", name: "Kunefe", category: "dessert", kitchen_line: true, bottle_price: 10 },
   { id: "n5", name: "Opus One", producer: "Opus", vintage: 2019, category: "red", kitchen_line: false, bottle_price: 320 },
+  { id: "n6", name: "Opus One", producer: "Opus", vintage: 2020, category: "red", kitchen_line: false, bottle_price: 340 },
 ];
 
 function build(opts: {
@@ -68,8 +69,8 @@ describe("a menu becoming current tells the house (menu-g5)", () => {
     expect(payload).toMatchObject({
       type: "menu_changed",
       title: "The menu changed",
-      // 2 new dishes; Adana and Opus One (a drink) changed price; Pasta gone.
-      message: "2 new, 2 prices changed, 1 taken off",
+      // 2 new dishes and a new vintage of a drink; Adana and Opus 2019 changed price; Pasta gone.
+      message: "3 new, 2 prices changed, 1 taken off",
       actionUrl: "/menu",
       groupKey: "menu_changed:menu-new",
       metadata: { menuId: "menu-new" },
