@@ -32,9 +32,43 @@ import {
   ReadResult,
 } from "../canonical/canonical-document.service";
 import {
+  DocumentStamp,
+  isSameNumberCollision,
+  duplicateReason,
   VendorResolution,
   VendorResolutionService,
 } from "../vendor-identity/vendor-resolution.service";
+
+/**
+ * The earlier paper a duplicate answer names (proposal-receipt §3, Phase 1A
+ * row 1.4; QA round 3 on PR #775). `reason` is the sentence written on the
+ * paper; `keptVerdict` is a stronger verdict the paper already carried, which
+ * a number collision did not replace.
+ */
+export interface DuplicateOf {
+  documentId: string;
+  docNumber: string;
+  reason: string;
+  keptVerdict?: string;
+}
+
+/** What the vendor stamp came to, in the shape the intake replies carry. */
+function stampAnswer(stamp: DocumentStamp | null): {
+  duplicateOf?: DuplicateOf;
+  vendorStampError?: string;
+} {
+  if (!stamp || stamp.kind === "stamped") return {};
+  if (stamp.kind === "failed") return { vendorStampError: stamp.error };
+  return {
+    duplicateOf: {
+      documentId: stamp.earlier.documentId,
+      docNumber: stamp.earlier.docNumber,
+      reason: stamp.reason,
+      ...(stamp.keptVerdict ? { keptVerdict: stamp.keptVerdict } : {}),
+    },
+    ...(stamp.recordError ? { vendorStampError: stamp.recordError } : {}),
+  };
+}
 
 /**
  * DocumentIntakeService — the single door every vendor document comes through.
@@ -82,8 +116,25 @@ export interface IntakeInput {
 export interface IntakeResult {
   documentId: string | null;
   parsed: ParsedDocument | null;
-  /** True when this exact content was already ingested. */
+  /**
+   * True when this exact content was already ingested — or when this paper's
+   * (vendor, type, number) is already on file, which `duplicateOf` then names.
+   */
   duplicate: boolean;
+  /**
+   * The earlier live paper holding this paper's vendor, type and number. Set
+   * when the vendor stamp collided (`documentId` is then THIS paper, stored
+   * with no vendor and a `duplicate` verdict) and when the insert itself
+   * collided because the caller named the vendor (`documentId` is then the
+   * earlier paper, and no second row was written).
+   */
+  duplicateOf?: DuplicateOf;
+  /**
+   * The vendor was resolved and could NOT be written on the paper, or a
+   * duplicate was found and could not be recorded on it. The document is on
+   * the record; this says what is missing from it (ADR 0067).
+   */
+  vendorStampError?: string;
   error?: string;
   /**
    * The original bytes arrived and could NOT be stored (ADR 0067).
@@ -122,6 +173,10 @@ export interface ExternalExtractionResult {
   revision: ReadResult<{ revision: number; id: string }>;
   /** ADR 0104 D15 — what resolving the vendor answered on this read. */
   vendor?: VendorResolution;
+  /** As on `IntakeResult`: the paper this one's number collided with. */
+  duplicateOf?: DuplicateOf;
+  /** As on `IntakeResult`: the vendor stamp, or its record, did not land. */
+  vendorStampError?: string;
 }
 
 @Injectable()
@@ -511,12 +566,33 @@ export class DocumentIntakeService {
       const parsedWithStorage = stored.failure
         ? { ...parsed, warnings: [...parsed.warnings, stored.failure] }
         : parsed;
-      const documentId = await this.persist(
+      const persisted = await this.persist(
         resolvedInput,
         sha256,
         bytes,
         parsedWithStorage,
       );
+      // The caller named the vendor and the number is already on file under
+      // it: no second row exists, so the answer is the earlier paper.
+      if (persisted.duplicateOf)
+        return {
+          documentId: persisted.documentId,
+          parsed: parsedWithStorage,
+          duplicate: true,
+          duplicateOf: persisted.duplicateOf,
+          ...(stored.failure ? { storageError: stored.failure } : {}),
+        };
+      // Another path filed these exact bytes between the sha check above and
+      // the insert: the answer is that row, as a duplicate, and it is never
+      // resolved or stamped a second time.
+      if (persisted.sameBytes)
+        return {
+          documentId: persisted.documentId,
+          parsed: null,
+          duplicate: true,
+          ...(stored.failure ? { storageError: stored.failure } : {}),
+        };
+      const documentId = persisted.documentId;
 
       /**
        * ADR 0104 D15 — the vendor, from the seller party the document PRINTED.
@@ -528,20 +604,22 @@ export class DocumentIntakeService {
        * resolve is still a document, and D15's answer for that case is
        * `unresolved` with a sentence, never a discarded upload.
        */
-      const vendor = documentId
+      const resolved = documentId
         ? await this.resolveVendorFor(
             documentId,
             resolvedInput,
             parsedWithStorage,
           )
         : null;
+      const stamped = stampAnswer(resolved?.stamp ?? null);
 
       return {
         documentId,
         parsed: parsedWithStorage,
-        duplicate: false,
+        duplicate: Boolean(stamped.duplicateOf),
         ...(stored.failure ? { storageError: stored.failure } : {}),
-        ...(vendor ? { vendor } : {}),
+        ...(resolved ? { vendor: resolved.vendor } : {}),
+        ...stamped,
       };
     } catch (err: any) {
       this.logger.warn(`ingest failed: ${err?.message}`);
@@ -987,7 +1065,12 @@ export class DocumentIntakeService {
     sha256: string,
     bytes: Buffer,
     parsed: ParsedDocument,
-  ): Promise<string | null> {
+  ): Promise<{
+    documentId: string | null;
+    duplicateOf?: DuplicateOf;
+    /** Another path filed these exact bytes first; `documentId` is that row. */
+    sameBytes?: true;
+  }> {
     const needsReview = this.needsReview(parsed);
 
     /**
@@ -1136,9 +1219,24 @@ export class DocumentIntakeService {
     }
 
     if (error) {
-      // A unique violation means another path won the race on the same bytes.
-      // That is the dedupe working, not a failure.
+      // The caller named the vendor, and this (house, vendor, type, number)
+      // is already on file: `uq_pd_restaurant_provider_type_number` refused
+      // the row. The answer is the earlier paper, said as a duplicate — never
+      // a null id under a 200 (QA round 3 on PR #775, item 2).
+      if (isSameNumberCollision(error) && input.providerId && parsed.docNumber)
+        return this.earlierSameNumberPaper(input, parsed, input.providerId);
+      // A unique violation on the BYTES means another path won the race on
+      // the same file. That is the dedupe working, not a failure — but only
+      // when a second read finds the row that won. Any other 23505 (another
+      // index, or a sha race whose winner cannot be read back) is an error
+      // in words: answering `documentId: null` with no error is the silent
+      // drop proposal-receipt row 1.1 closes ("no path returns a null id
+      // without an error").
       if (error.code === "23505") {
+        if (!String(error.message ?? "").includes("uq_pd_restaurant_sha256"))
+          throw new Error(
+            `This paper could not be filed: the database refused it as a duplicate of something it did not name (${error.message}). Nothing was written; the file is kept in storage.`,
+          );
         const dup = await this.db
           .getClient()
           .from("procurement_documents")
@@ -1146,7 +1244,15 @@ export class DocumentIntakeService {
           .eq("restaurant_id", input.restaurantId)
           .eq("sha256", sha256)
           .maybeSingle();
-        return dup.data?.id ?? null;
+        if (dup.error)
+          throw new Error(
+            `This file is already on file, but the earlier copy could not be read back: ${dup.error.message}.`,
+          );
+        if (!dup.data?.id)
+          throw new Error(
+            "This file is already on file by the database's own rule, but no earlier copy holds it on a second read.",
+          );
+        return { documentId: dup.data.id as string, sameBytes: true };
       }
       throw new Error(error.message);
     }
@@ -1179,7 +1285,43 @@ export class DocumentIntakeService {
       parsed,
     );
 
-    return documentId;
+    return { documentId };
+  }
+
+  /**
+   * The insert collided on the number index. Name the paper that holds the
+   * number; a look-up that cannot is a THROWN sentence, so `ingest` answers
+   * with an error instead of a document id it does not have.
+   */
+  private async earlierSameNumberPaper(
+    input: IntakeInput,
+    parsed: ParsedDocument,
+    providerId: string,
+  ): Promise<{ documentId: string; duplicateOf: DuplicateOf }> {
+    const said = `this vendor's paper no. ${parsed.docNumber} is already on file`;
+    const found = await this.vendorResolution.findSameNumberPaper(
+      input.restaurantId,
+      providerId,
+      parsed.docType,
+      parsed.docNumber as string,
+      null,
+    );
+    if (!found.ok)
+      throw new Error(
+        `${said}, but the earlier paper could not be read: ${found.error}`,
+      );
+    if (!found.paper)
+      throw new Error(
+        `${said} by the database's own rule, but no earlier paper holds it on a second read`,
+      );
+    return {
+      documentId: found.paper.documentId,
+      duplicateOf: {
+        documentId: found.paper.documentId,
+        docNumber: found.paper.docNumber,
+        reason: duplicateReason(found.paper.docNumber, found.paper.documentId),
+      },
+    };
   }
 
   /**
@@ -1208,7 +1350,7 @@ export class DocumentIntakeService {
     input: { restaurantId: string; providerId?: string | null },
     parsed: ParsedDocument,
     actorUserId: string | null = null,
-  ): Promise<VendorResolution | null> {
+  ): Promise<{ vendor: VendorResolution; stamp: DocumentStamp | null }> {
     try {
       const resolution = await this.vendorResolution.resolveVendor({
         restaurantId: input.restaurantId,
@@ -1230,12 +1372,12 @@ export class DocumentIntakeService {
         existingProviderId: input.providerId ?? null,
         actorUserId,
       });
-      await this.vendorResolution.applyToDocument(
+      const stamp = await this.vendorResolution.applyToDocument(
         input.restaurantId,
         documentId,
         resolution,
       );
-      return resolution;
+      return { vendor: resolution, stamp };
     } catch (err: any) {
       // A THROW here is our own failure, not the document's, so it is reported
       // as `unavailable` rather than swallowed — `unresolved` would blame the
@@ -1244,11 +1386,14 @@ export class DocumentIntakeService {
         `vendor resolution threw for document ${documentId}: ${err?.message}`,
       );
       return {
-        state: "unavailable",
-        providerId: null,
-        source: null,
-        identity: null,
-        reason: `The vendor could not be resolved because the resolution itself failed: ${err?.message ?? "unknown error"}`,
+        vendor: {
+          state: "unavailable",
+          providerId: null,
+          source: null,
+          identity: null,
+          reason: `The vendor could not be resolved because the resolution itself failed: ${err?.message ?? "unknown error"}`,
+        },
+        stamp: null,
       };
     }
   }
@@ -1581,7 +1726,7 @@ export class DocumentIntakeService {
     // seller party at all, so it is the door that most often resolves one. It
     // runs BEFORE the revision is appended (step 7), so the canonical object
     // that revision records already names the vendor it resolved.
-    const vendor = await this.resolveVendorFor(
+    const { vendor, stamp } = await this.resolveVendorFor(
       documentId,
       { restaurantId },
       parsed,
@@ -1617,6 +1762,7 @@ export class DocumentIntakeService {
     return {
       warnings: parsed.warnings,
       ...(vendor ? { vendor } : {}),
+      ...stampAnswer(stamp),
       tieOut: {
         computedLinesTotal: parsed.computedLinesTotal,
         tieOutDelta: parsed.tieOutDelta,
@@ -2106,83 +2252,217 @@ export class DocumentIntakeService {
    * OrchestratorModule, so hooking the bridge directly would need a circular
    * forwardRef — which in Nest fails by injecting `undefined` at runtime rather
    * than at build time, and the symptom would be invoices silently not being
-   * ingested. A five-minute sweep costs one indexed lookup per recent
-   * attachment and cannot break the mail path it feeds from.
+   * ingested.
    *
-   * The latency is immaterial for this channel: a distributor's invoice arrives
-   * hours after the delivery it bills, and the low-latency path is the receiver
-   * photographing the paper at the door. It also backfills attachments that
-   * landed before document intake existed.
+   * EACH ATTACHMENT IS READ ONCE, AND EACH ONE GETS AN OUTCOME
+   * (proposal-receipt row 1.2, migration
+   * `20270717093713_an_emailed_attachment_is_read_once.sql`).
    *
-   * Safe to run repeatedly — intake is content-addressed, so a second attempt on
-   * the same bytes is a no-op.
+   * Now the sweep reads `pending` rows only and writes `ingest_state` on every
+   * row it touches: ingested, duplicate, not_a_document, or failed with the
+   * reason in words. EVERY download counts against `limit`, whatever it
+   * became, so one run reads the model at most `limit` times.
+   *
+   * THE SESSION'S CALLS (2026-11-11, under the founder's 2026-11-07 /goal;
+   * the proposal's Decision 7 items):
+   * - Retry cap: a download or reading failure stays `pending` and is tried
+   *   again on a later run, up to `INGEST_ATTEMPTS` attempts, then `failed`.
+   *   Rejected: never retry (a storage blip would lose a real invoice for
+   *   good); retry forever (a file the model always refuses would spend on
+   *   every run).
+   * - An outcome that cannot be WRITTEN stops the run: carrying on would read
+   *   the same files again next run, which is the spend this closes.
+   * - Fairness between houses and releasing `backlog` are not built here.
    */
   @Cron("*/5 * * * *", { name: "procurement-document-intake-sweep" })
   async sweepUningestedAttachments(limit = 25): Promise<number> {
-    const { data: attachments, error } = await this.db
-      .getClient()
+    const client = this.db.getClient();
+    const { data: attachments, error } = await client
       .from("conversation_attachments")
       .select(
-        "id, restaurant_id, provider_id, order_id, filename, mime_type, storage_path, sha256",
+        "id, restaurant_id, provider_id, order_id, filename, mime_type, storage_path, sha256, bytes_deleted_at, ingest_attempts",
       )
+      .eq("ingest_state", "pending")
       .order("created_at", { ascending: false })
       .limit(200);
     if (error) {
-      this.logger.warn(`document backfill sweep failed: ${error.message}`);
+      this.logger.warn(`document intake sweep could not read: ${error.message}`);
       return 0;
     }
 
     let ingested = 0;
-    for (const a of attachments ?? []) {
-      if (ingested >= limit) break;
-      if (!a.restaurant_id || !a.storage_path) continue;
-      if (!isDocumentLike(a.mime_type, a.filename)) continue;
-
-      // Cheap pre-check on the hash we already have, so the common case costs
-      // one indexed lookup rather than a storage download.
-      if (a.sha256) {
-        const { data: seen } = await this.db
-          .getClient()
-          .from("procurement_documents")
-          .select("id")
-          .eq("restaurant_id", a.restaurant_id)
-          .eq("sha256", a.sha256)
-          .maybeSingle();
-        if (seen?.id) continue;
-      }
-
-      const file = await this.db
-        .getClient()
-        .storage.from("vendor-attachments")
-        .download(a.storage_path);
-      if (file.error || !file.data) continue;
-
-      const buffer = Buffer.from(await file.data.arrayBuffer());
-      // One correlation scope PER ATTACHMENT. `ingest` reaches
-      // DocumentExtractorService -> ModelClientService, and a cron has no
-      // request to inherit an id from, so without this the NF row for every
-      // email-sourced extraction lands with correlation_id NULL — which is
-      // most of them, since the HTTP path is manual upload. Per-attachment
-      // rather than per-sweep so one id still means one document.
-      const result = await runWithNewCorrelationId(() =>
-        this.ingest({
-          restaurantId: a.restaurant_id,
-          providerId: a.provider_id,
-          orderId: a.order_id,
-          source: "email",
-          buffer,
-          filename: a.filename,
-          mimeType: a.mime_type,
-          sourceRef: `conversation_attachment:${a.id}`,
-          storagePath: a.storage_path,
-        }),
-      );
-      if (result.documentId && !result.duplicate) ingested++;
+    let downloads = 0;
+    for (const a of (attachments ?? []) as SweepAttachment[]) {
+      if (downloads >= limit) break;
+      const decided = await this.sweepOne(a, () => downloads++);
+      if (!decided) break;
+      if (decided.state === "ingested") ingested++;
+      const wrote = await this.recordAttachmentOutcome(a, decided);
+      if (!wrote) break;
     }
 
     if (ingested)
-      this.logger.log(`document backfill ingested ${ingested} attachment(s)`);
+      this.logger.log(`document intake sweep filed ${ingested} attachment(s)`);
     return ingested;
+  }
+
+  /**
+   * What one pending attachment becomes. `null` means "stop the run": the
+   * database could not be read, so nothing can be decided about any row.
+   */
+  private async sweepOne(
+    a: SweepAttachment,
+    countDownload: () => void,
+  ): Promise<AttachmentOutcome | null> {
+    const attempts = (a.ingest_attempts ?? 0) + 1;
+    const retryOrFail = (reason: string): AttachmentOutcome =>
+      attempts >= INGEST_ATTEMPTS
+        ? {
+            state: "failed",
+            reason: `${reason} (tried ${attempts} times; not tried again)`,
+            attempts,
+          }
+        : { state: "pending", reason, attempts };
+
+    if (!a.restaurant_id)
+      return {
+        state: "failed",
+        reason: "This attachment names no house, so it cannot be filed.",
+        attempts: a.ingest_attempts ?? 0,
+      };
+    if (!isDocumentLike(a.mime_type, a.filename))
+      return {
+        state: "not_a_document",
+        reason: "Not a PDF, image, e-invoice XML or EDI file.",
+        attempts: a.ingest_attempts ?? 0,
+      };
+    if (a.bytes_deleted_at)
+      return {
+        state: "failed",
+        reason: `The file was removed under the mail retention rule on ${String(a.bytes_deleted_at).slice(0, 10)} before it was read.`,
+        attempts: a.ingest_attempts ?? 0,
+      };
+
+    // Cheap pre-check on the hash we already have, so the common case costs
+    // one indexed lookup rather than a storage download.
+    if (a.sha256) {
+      const seen = await this.db
+        .getClient()
+        .from("procurement_documents")
+        .select("id, source_ref")
+        .eq("restaurant_id", a.restaurant_id)
+        .eq("sha256", a.sha256)
+        .maybeSingle();
+      if (seen.error) {
+        this.logger.warn(
+          `document intake sweep stopped: the sha check failed (${seen.error.message})`,
+        );
+        return null;
+      }
+      if (seen.data?.id)
+        return seen.data.source_ref === `conversation_attachment:${a.id}`
+          ? { state: "ingested", documentId: seen.data.id, attempts: a.ingest_attempts ?? 0 }
+          : {
+              state: "duplicate",
+              documentId: seen.data.id,
+              reason: `The same file is already on file as document ${seen.data.id}.`,
+              attempts: a.ingest_attempts ?? 0,
+            };
+    }
+
+    countDownload();
+    const file = await this.db
+      .getClient()
+      .storage.from("vendor-attachments")
+      .download(a.storage_path);
+    if (file.error || !file.data)
+      return retryOrFail(
+        `The file could not be downloaded: ${file.error?.message ?? "no bytes came back"}`,
+      );
+
+    const buffer = Buffer.from(await file.data.arrayBuffer());
+    // One correlation scope PER ATTACHMENT. `ingest` reaches
+    // DocumentExtractorService -> ModelClientService, and a cron has no
+    // request to inherit an id from, so without this the NF row for every
+    // email-sourced extraction lands with correlation_id NULL.
+    const result = await runWithNewCorrelationId(() =>
+      this.ingest({
+        restaurantId: a.restaurant_id as string,
+        providerId: a.provider_id,
+        orderId: a.order_id,
+        source: "email",
+        buffer,
+        filename: a.filename,
+        mimeType: a.mime_type,
+        sourceRef: `conversation_attachment:${a.id}`,
+        storagePath: a.storage_path,
+      }),
+    );
+    if (result.error || !result.documentId)
+      return retryOrFail(
+        `The file could not be filed: ${result.error ?? "no document and no reason came back"}`,
+      );
+    if (result.duplicate)
+      return {
+        state: "duplicate",
+        documentId: result.documentId,
+        reason:
+          result.duplicateOf?.reason ??
+          `The same file is already on file as document ${result.documentId}.`,
+        attempts,
+      };
+    return { state: "ingested", documentId: result.documentId, attempts };
+  }
+
+  /**
+   * Write one attachment's outcome. False when the write failed.
+   *
+   * THE WRITE ONLY LANDS ON THE ROW AS IT WAS READ: still `pending`, with the
+   * attempt count this run saw. The cron holds no lock, and two gateway
+   * replicas can sweep the same minute; without the guard the run that lost
+   * the race (its `ingest` answers "duplicate" of the paper the other run just
+   * filed FROM THIS SAME FILE) would write "already on file" over "filed", and
+   * a retry write could put a decided row back to `pending`.
+   *
+   * Zero rows matched means another run decided this row first. That is not a
+   * failure of this run, so it carries on; the other run's outcome stands.
+   *
+   * The session's call (2026-11-11, under the 2026-11-07 /goal): an
+   * optimistic guard on the write, not a claim taken before the read.
+   * Rejected: a lease column claimed by `UPDATE … WHERE pending RETURNING`
+   * before downloading (it also stops the second model read, but needs a
+   * lease expiry so a run that dies mid-file does not strand the row, and
+   * that is a migration and a clock for a race one replica never runs).
+   */
+  private async recordAttachmentOutcome(
+    a: SweepAttachment,
+    o: AttachmentOutcome,
+  ): Promise<boolean> {
+    const { data, error } = await this.db
+      .getClient()
+      .from("conversation_attachments")
+      .update({
+        ingest_state: o.state,
+        ingested_document_id: o.documentId ?? null,
+        ingest_attempts: o.attempts,
+        last_ingest_reason: o.reason ?? null,
+        ingest_decided_at: o.state === "pending" ? null : new Date().toISOString(),
+      })
+      .eq("id", a.id)
+      .eq("ingest_state", "pending")
+      .eq("ingest_attempts", a.ingest_attempts ?? 0)
+      .select("id");
+    if (error) {
+      this.logger.error(
+        `document intake sweep stopped: attachment ${a.id} became ${o.state} but that could not be recorded (${error.message}); stopping so the next run does not read the same files again`,
+      );
+      return false;
+    }
+    if (!data || (Array.isArray(data) && data.length === 0))
+      this.logger.warn(
+        `document intake sweep: attachment ${a.id} was decided by another run while this one read it; this run's outcome (${o.state}) was not written over it`,
+      );
+    return true;
   }
 
   /**
@@ -2678,6 +2958,36 @@ export class DocumentIntakeService {
  * one through a vision model costs money per message and fills the review queue
  * with noise that trains people to ignore it. Cheap filters first.
  */
+/** Attempts a failing attachment gets across sweep runs before `failed`. */
+export const INGEST_ATTEMPTS = 3;
+
+interface SweepAttachment {
+  id: string;
+  restaurant_id: string | null;
+  provider_id: string | null;
+  order_id: string | null;
+  filename: string | null;
+  mime_type: string | null;
+  storage_path: string;
+  sha256: string | null;
+  bytes_deleted_at: string | null;
+  ingest_attempts: number | null;
+}
+
+export type AttachmentIngestState =
+  | "pending"
+  | "ingested"
+  | "duplicate"
+  | "failed"
+  | "not_a_document";
+
+interface AttachmentOutcome {
+  state: AttachmentIngestState;
+  documentId?: string;
+  reason?: string;
+  attempts: number;
+}
+
 export function isDocumentLike(
   mimeType?: string | null,
   filename?: string | null,
