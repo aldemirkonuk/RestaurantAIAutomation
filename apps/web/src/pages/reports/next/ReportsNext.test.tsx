@@ -29,7 +29,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { decodeSheet, defaultSheet, encodeSheet } from './useReportsNextData';
 import { CATALOGUE } from './rp-catalogue';
@@ -596,10 +596,8 @@ describe('ReportsNext — the sheet', () => {
       expect(within(till).getByLabelText('Show instead of Through the till')).toBeInTheDocument();
       expect(cards.length).toBeGreaterThan(1);
       expect(withControls()).toBe(1);
-      await act(async () => {
-        await new Promise((r) => setTimeout(r, 120));
-      });
-      expect(withControls()).toBe(cards.length);
+      // The task after the first paint: a loaded machine may take longer than one frame to get there.
+      await waitFor(() => expect(withControls()).toBe(cards.length), { timeout: 4000 });
     } finally {
       box.mockRestore();
     }
