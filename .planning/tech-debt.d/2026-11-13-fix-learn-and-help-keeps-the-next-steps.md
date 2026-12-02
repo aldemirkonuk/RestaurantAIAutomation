@@ -1,4 +1,4 @@
-# fix/learn-and-help-keeps-the-next-steps (r32 onboarding, 2026-11-13)
+## fix/learn-and-help-keeps-the-next-steps (r32 onboarding, 2026-11-13) — CLOSED — 2026-11-13
 
 The steps to the house's costs (#1413: goods on the list, the house's Gmail,
 the first invoice checked) used to show only while "Get started" was open.
