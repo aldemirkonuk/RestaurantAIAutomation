@@ -46,7 +46,7 @@ INSERT INTO public.procurement_conversations
   (id, restaurant_id, provider_id, kind, from_address, direction, channel, message_text, status, thread_key,
    sent_at, received_at, created_at, email_headers)
 VALUES (gen_random_uuid(), '71000000-0000-4000-8000-000000000001', '7a000000-0000-4000-8000-000000000005', 'vendor', 'v5@v.example', 'inbound', 'email', 'Out of office, tahini orders wait.', 'RECEIVED', 'gm:5',
-        NULL, now() - interval '2 days', now() - interval '2 days', '{"transport":{"autoSubmitted":"true"}}'::jsonb);
+        NULL, now() - interval '2 days', now() - interval '2 days', '{"transport":{"autoSubmitted":"true","autoReplied":"true"}}'::jsonb);
 SELECT pg_temp.letter('7a000000-0000-4000-8000-000000000005', 'vendor', 'v5@v.example', 'inbound', 'RECEIVED', interval '4 days', 'Real letter, no word.');
 -- 6: a guest holds it; a team member's name matches the search but no letter does
 SELECT pg_temp.letter(NULL, 'guest', 'guest@kitchen.example', 'inbound', 'RECEIVED', interval '2 days', 'Is the tahini gluten free?');
