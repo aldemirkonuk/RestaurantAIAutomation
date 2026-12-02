@@ -386,7 +386,10 @@ describe("CsvParserService: the money a file prices a line in (r40, r36 N1)", ()
         ]),
       );
       expect(items.map((i) => i.name)).toEqual(["Chianti"]);
-      expect(issues).toEqual([{ row: 1, reason: "no_name_column", sheet: "Read me" }]);
+      // The refusal is what this pins. The columns no field takes may be said first (#2596 says them before the
+      // refusal), so only the no_name_column note is compared, not the whole list.
+      expect(issues.filter((i) => i.reason === "no_name_column")).toEqual([{ row: 1, reason: "no_name_column", sheet: "Read me" }]);
+      expect(issues.every((i) => i.sheet === "Read me")).toBe(true);
     });
 
     it("leaves a hidden sheet out, and names no sheet when only one is read", async () => {
