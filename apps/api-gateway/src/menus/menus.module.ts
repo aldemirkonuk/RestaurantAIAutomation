@@ -5,6 +5,8 @@ import {
   OnboardingController,
 } from "./menus.controller";
 import { MenusService } from "./menus.service";
+import { MenuGuestLinkController, PublicMenuController } from "./menu-guest-link.controller";
+import { MenuGuestLinkService } from "./menu-guest-link.service";
 import { CsvParserService } from "./parsers/csv-parser.service";
 import { ScanParserService } from "./parsers/scan-parser.service";
 import { DatabaseModule } from "../database/database.module";
@@ -37,9 +39,19 @@ import { SealModule } from "../common/seal/seal.module";
     OrganizationsModule,
     SealModule,
   ],
-  controllers: [MenusController, MenuVersionsController, OnboardingController, ArrivalController],
+  // The guest link first: MenusController's GET /menus/:restaurantId would
+  // otherwise take /menus/guest-link as a house id (r111 menu-g1).
+  controllers: [
+    MenuGuestLinkController,
+    PublicMenuController,
+    MenusController,
+    MenuVersionsController,
+    OnboardingController,
+    ArrivalController,
+  ],
   providers: [
     MenusService,
+    MenuGuestLinkService,
     CsvParserService,
     ScanParserService,
     ArrivalService,
