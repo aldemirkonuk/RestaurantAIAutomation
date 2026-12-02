@@ -127,6 +127,7 @@ describe("a sale priced by an agreed lot WAC keeps that basis", () => {
       cost_source_order_id: null,
       cost_parts: null,
       cost_parts_capped: false,
+      cost_share: 2,
     });
   });
 
