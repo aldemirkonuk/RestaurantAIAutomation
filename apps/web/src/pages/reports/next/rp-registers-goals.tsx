@@ -226,7 +226,7 @@ export function scheduleMark(g: GoalRow): number | null {
  * A ceiling (at_most) goal says "used" and "allows", and says in words when
  * it is over what the schedule allows; never by colour alone.
  */
-export function bulletWords(g: GoalRow, currency?: string | null): string {
+export function bulletWords(g: GoalRow, currency?: MoneyIn): string {
   const pace = paceCaption(g, currency);
   if (g.current === null || g.target === null) return pace;
   const now = inUnit(g.current, g.unit, currency);

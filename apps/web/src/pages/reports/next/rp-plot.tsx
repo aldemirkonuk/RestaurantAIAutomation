@@ -1008,7 +1008,7 @@ export function CatPlot({
         width={gutter}
         tickFormatter={(v: number) => format(v)}
         {...(Number.isFinite(markTop)
-          ? { domain: [(lo: number) => Math.min(0, lo), (hi: number) => Math.max(hi, markTop, 'domain' in domain ? domain.domain[1] : -Infinity)] as [never, never] }
+          ? { domain: [(lo: number) => Math.min(0, lo), (hi: number) => Math.max(hi, markTop, domain.domain?.[1] ?? -Infinity)] as [never, never] }
           : domain)}
       />
       {band}

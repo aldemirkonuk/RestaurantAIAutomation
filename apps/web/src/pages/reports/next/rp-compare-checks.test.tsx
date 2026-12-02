@@ -276,7 +276,7 @@ describe('a kept-back till keeps its read key by house, role, window and compare
       (q: P) => {
         auth.role = q.role;
         auth.rid = q.rid;
-        return useReportsNextData(q.days, () => {}, ['till'], undefined, q.compare);
+        return useReportsNextData(q.days, () => {}, ['till'], undefined, null, q.compare);
       },
       { wrapper, initialProps: p },
     );
