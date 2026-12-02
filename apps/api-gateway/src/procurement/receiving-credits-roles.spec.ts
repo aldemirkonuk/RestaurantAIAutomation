@@ -254,7 +254,10 @@ describe("the gate is on the right handlers and only those (metadata)", () => {
       (n) => n !== "queue" && n !== "lineHistory",
     );
     // If this list is empty the test is looking at nothing.
+    // askForInvoice (r111 g2) checks owner/manager inside the handler so the
+    // refusal is in words; receiving-invoice-request.spec pins that check.
     expect(others.sort()).toEqual([
+      "askForInvoice",
       "door",
       "receivedSoFar",
       "unverified",

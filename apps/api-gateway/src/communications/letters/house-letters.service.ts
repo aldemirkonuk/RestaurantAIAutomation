@@ -78,6 +78,10 @@ import type { IntegrationId } from "../../integrations/integrations-oauth.consta
 import { HouseSenderService } from "./house-sender.service";
 import { composeCreditLetter } from "./credit-letter";
 import {
+  composeInvoiceRequestLetter,
+  type InvoiceRequestFacts,
+} from "./invoice-request-letter";
+import {
   addressListHeader,
   base64Body,
   threadingHeader,
@@ -1177,6 +1181,113 @@ export class HouseLettersService {
       id: params.id,
       status: LETTER_STATUS.CANCELLED,
       says: "Discarded. It was never sent, and the book keeps it as cancelled rather than deleting it.",
+    };
+  }
+
+  /**
+   * Draft the letter that asks a vendor for a delivery's invoice (r111 g2).
+   * The caller has already checked the role (owner or manager) and that the
+   * order is this house's and on the door's list; the facts come from that
+   * list, never from the browser.
+   *
+   * It DRAFTS, like `draftForCredit`: the row is HOUSE_DRAFT, which no cron
+   * reads, and it leaves only when a person sends it from Communications. An
+   * unsent draft for the same order is returned instead of a second one.
+   * Two calls racing past that check can both draft; neither is ever sent
+   * on its own, and the second is visible in the drafts list to discard.
+   */
+  async draftInvoiceRequest(params: {
+    restaurantId: string;
+    userId: string;
+    orderId: string;
+    providerId: string | null;
+    facts: InvoiceRequestFacts;
+  }): Promise<CreditLetter> {
+    const { restaurantId, orderId, providerId } = params;
+    const userId = assertNamedActor(params.userId, "drafted");
+    if (!providerId)
+      return {
+        state: "no_vendor",
+        id: null,
+        to: null,
+        says: "This order names no vendor, so there is nobody to write to and no letter was drafted.",
+      };
+
+    const { data: drafts, error: draftsError } = await this.db.client
+      .from("procurement_conversations")
+      .select("id, email_headers")
+      .eq("restaurant_id", restaurantId)
+      .eq("order_id", orderId)
+      .eq("status", LETTER_STATUS.DRAFT)
+      .limit(1000);
+    if (draftsError)
+      throw new BadRequestException(
+        `The drafts for this order could not be read (${draftsError.message}), so no letter was drafted.`,
+      );
+    const open = ((drafts ?? []) as Array<{ id: string; email_headers: Record<string, unknown> | null }>).find(
+      (d) => d.email_headers?.invoice_request_order_id === orderId,
+    );
+    if (open)
+      return {
+        state: "existing",
+        id: String(open.id),
+        to: (open.email_headers?.to as string | null) ?? null,
+        says: "This order already has a drafted invoice request that has not been sent. That draft is the one to open; no second one was made.",
+      };
+
+    let to: string | null = null;
+    let bookRead = true;
+    try {
+      const book = await this.book(restaurantId);
+      to = book.find((e) => e.providerId === providerId)?.email ?? null;
+    } catch {
+      bookRead = false;
+    }
+
+    const letter = composeInvoiceRequestLetter(params.facts);
+    const { data, error } = await this.db.client
+      .from("procurement_conversations")
+      .insert({
+        order_id: orderId,
+        restaurant_id: restaurantId,
+        provider_id: providerId,
+        direction: "outbound",
+        channel: "email",
+        content: letter.body,
+        message_text: letter.body,
+        ai_generated: false,
+        status: LETTER_STATUS.DRAFT,
+        scheduled_send_at: null,
+        outbound_email_type: "HOUSE_LETTER",
+        email_headers: {
+          subject: letter.subject,
+          to,
+          category: letter.category,
+          invoice_request_order_id: orderId,
+          drafted_by: userId,
+        },
+      })
+      .select("id")
+      .single();
+    if (error || !data)
+      throw new BadRequestException(
+        `The letter was NOT drafted — the conversation book refused the row (${error?.message ?? "no row returned"}).`,
+      );
+    const id = String((data as Record<string, unknown>).id);
+    if (!to)
+      return {
+        state: "drafted_no_address",
+        id,
+        to: null,
+        says: bookRead
+          ? "Drafted, not sent. This vendor has no address in the house's book, so the letter cannot go until one is added to the vendor."
+          : "Drafted, not sent. The vendor book could not be read, so the letter has no recipient yet; open it in Communications to choose one.",
+      };
+    return {
+      state: "drafted",
+      id,
+      to,
+      says: `Drafted to ${to}, not sent. It waits in Communications until someone here sends it.`,
     };
   }
 
