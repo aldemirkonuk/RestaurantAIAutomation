@@ -430,12 +430,25 @@ describe('RowDropdown says an open bottle or zones it could not read (G15)', () 
   it('a failed rollup read says cost and margin could not be read, never —', () => {
     renderDrop({ row: row({ rollupReadable: false, wac: null, bottle: 40 }) });
     expect(fact('Weighted average cost')).toBe('could not be read');
-    expect(fact('Margin on your bottle price')).toBe('could not be read');
+    expect(fact('Margin on your bottle price')).toBe('the lot costs could not be read');
   });
 
   it('a failed location read says where could not be read, never "none on hand"', () => {
     renderDrop({ row: row({ stock: 0, locationsReadable: false, zones: [] }) });
     expect(fact('Where')).toBe('could not be read');
+  });
+
+  it('a failed rollup read says the cost and the margin could not be read, not "no cost yet" (r103)', () => {
+    renderDrop({ row: row({ rollupReadable: false, openMl: null, wac: null, value: null, costProvenance: null, bottle: 92 }) });
+    expect(fact('Weighted average cost')).toBe('could not be read');
+    const text = screen.getByTestId('row-dropdown').textContent ?? '';
+    expect(text).toContain('the lot costs could not be read');
+    expect(text).not.toContain('no cost yet');
+  });
+
+  it('a read house with no cost still says "no cost yet" on the margin (r103)', () => {
+    renderDrop({ row: row({ rollupReadable: true, wac: null, value: null, costProvenance: null, bottle: 92 }) });
+    expect(screen.getByTestId('row-dropdown').textContent).toContain('no cost yet');
   });
 
   it('a read, empty open bottle is not mentioned at all', () => {

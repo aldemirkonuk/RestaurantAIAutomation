@@ -905,7 +905,7 @@ describe('a side read that did not answer is named, never read as health (INV-W2
     const tr = screen.getByTestId('inventory-table').querySelector('tbody tr:not(.iv-group)') as HTMLElement;
     expect(tr.querySelector('td[data-label="Value at cost"]')!.textContent).toBe('could not be read');
     const s = readSentence([row({ rollupReadable: false, wac: null, value: null })], { state: 'recorded', code: 'EUR' }, true);
-    expect(s).toContain('The costs could not be read');
+    expect(s).toContain('The lot costs could not be read');
     expect(s).not.toContain('No title has a cost');
   });
 });
