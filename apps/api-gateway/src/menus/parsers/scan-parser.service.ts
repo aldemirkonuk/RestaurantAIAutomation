@@ -138,13 +138,38 @@ const DISH_CLAUSE =
   "as a drink does (e.g. 'Çorbalar ... Mercimek çorbası 180' is " +
   '{"kind":"dish","name":"Mercimek çorbası","category":"food","section":"Çorbalar","bottle_price":180}). ';
 
+/**
+ * The fields the reader is asked to return, in the order the prompt names them
+ * (r111 menu-r111-4, r110 WALK F4). One list, so a field a PR adds is one
+ * element and its spec asserts that token: #2590 (sizes), #2619 (kind,
+ * section) and #2627 (page) each rewrote the whole literal and each spec
+ * pinned the whole list, so any two of them conflicted in three places.
+ * Changing this list changes the billed prompt: re-measure the identity
+ * agreement (above) before it is merged.
+ */
+export const PROMPT_FIELDS = [
+  "kind",
+  "name",
+  "producer",
+  "category",
+  "section",
+  "vintage",
+  "region",
+  "grape_variety",
+  "by_glass_price",
+  "bottle_price",
+  "description",
+  "printed_marks",
+  "sizes",
+] as const;
+
 export const WINE_EXTRACTION_PROMPT =
   "You are analyzing a restaurant menu image. " +
   "Extract EVERY drink listed, not only the wines — beer, cider, sake, " +
   "spirits, whiskey, cocktails, soft drinks and non-alcoholic listings all " +
   "count, and a menu that prints them in their own sections still prints " +
   "them — and EVERY dish listed as well. For each item return JSON: " +
-  "{ kind, name, producer, category, section, vintage, region, grape_variety, by_glass_price, bottle_price, description, printed_marks, sizes }. " +
+  `{ ${PROMPT_FIELDS.join(", ")} }. ` +
   CATEGORY_VOCABULARY_CLAUSE +
   DISH_CLAUSE +
   PRINTED_MARKS_CLAUSE +
