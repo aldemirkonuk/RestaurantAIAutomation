@@ -503,6 +503,21 @@ export function MailThread({
   // No motion: the choices and the line appear and go at once (ADR 0112).
   const notNow = useNotNow();
   const [choosing, setChoosing] = useState(false);
+  const notNowOpenRef = useRef<HTMLButtonElement | null>(null);
+  // r112 mail-r112-8: with the Not now choices open, Escape closes them and nothing else; the page's
+  // own Escape (Back) comes on the next press. Capture phase, so it runs first and marks the key
+  // handled. Not while typing or in a dialog. No motion: the choices just go.
+  useEffect(() => {
+    if (!choosing) return;
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || hasModifier(e) || isTypingTarget(e.target) || inOverlay(e.target)) return;
+      e.preventDefault();
+      setChoosing(false);
+      notNowOpenRef.current?.focus();
+    };
+    window.addEventListener('keydown', onEsc, true);
+    return () => window.removeEventListener('keydown', onEsc, true);
+  }, [choosing]);
   const vendorWith =
     head?.person?.kind === 'vendor' && head.person.providerId ? `vendor:${head.person.providerId}` : null;
   const canPutOff = Boolean(settleId && vendorWith);
@@ -856,6 +871,7 @@ export function MailThread({
                 <button
                   type="button"
                   data-testid="thread-not-now-open"
+                  ref={notNowOpenRef}
                   className="max-sm:min-h-[44px]"
                   aria-expanded={choosing}
                   onClick={() => setChoosing((v) => !v)}
