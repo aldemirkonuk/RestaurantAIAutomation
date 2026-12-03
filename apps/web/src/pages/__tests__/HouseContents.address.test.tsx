@@ -105,4 +105,25 @@ describe("/house shows the house's invoice address", () => {
     expect(getVendorEmail).not.toHaveBeenCalled()
     expect(screen.queryByTestId('house-invoice-address')).toBeNull()
   })
+
+  it('a manager sees the address and forwards from their own email, as the owner does', async () => {
+    auth.user = { role: 'manager', email: 'deniz@house.test' }
+    getVendorEmail.mockResolvedValue({ address: ADDRESS })
+    page()
+    expect(await screen.findByTestId('house-invoice-address-value')).toHaveTextContent(ADDRESS)
+    expect(
+      screen.getByText(
+        'Forward an invoice from deniz@house.test and it lands on Receipts. Give it to your vendors too.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('a sommelier is not a house lead either: no row, no read', async () => {
+    auth.user = { role: 'sommelier', email: 'cem@house.test' }
+    getVendorEmail.mockResolvedValue({ address: ADDRESS })
+    page()
+    await new Promise((settle) => setTimeout(settle, 0))
+    expect(getVendorEmail).not.toHaveBeenCalled()
+    expect(screen.queryByTestId('house-invoice-address')).toBeNull()
+  })
 })
