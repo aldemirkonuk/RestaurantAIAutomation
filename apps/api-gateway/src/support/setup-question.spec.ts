@@ -97,6 +97,24 @@ describe("POST /support/setup-question", () => {
     expect(sendEmail).toHaveBeenCalledTimes(5);
   });
 
+  it("a mail that did not leave does not use up the hour: three failures, then a fourth ask still sends", async () => {
+    const { service, sendEmail } = make({ inbox: "help@mudavym.test", sent: false });
+    service.now = () => 1_000_000;
+    for (let i = 0; i < SETUP_QUESTION_LIMIT.count; i++) {
+      await expect(service.ask(USER, ask())).rejects.toMatchObject({ status: 503 });
+    }
+    await expect(service.ask(USER, ask())).rejects.toMatchObject({ status: 503 });
+    expect(sendEmail).toHaveBeenCalledTimes(SETUP_QUESTION_LIMIT.count + 1);
+  });
+
+  it("a send that throws gives the hour back too", async () => {
+    const { service, sendEmail } = make({ inbox: "help@mudavym.test" });
+    service.now = () => 1_000_000;
+    sendEmail.mockRejectedValue(new Error("socket"));
+    for (let i = 0; i < 4; i++) await expect(service.ask(USER, ask())).rejects.toThrow("socket");
+    expect(sendEmail).toHaveBeenCalledTimes(4);
+  });
+
   it("an unverified person can ask; the mail says the address is not verified", async () => {
     const { service, sendEmail } = make({ inbox: "help@mudavym.test" });
     await service.ask({ ...USER, emailVerified: false, restaurantId: null }, { step: "verify-email", text: "no code" } as SetupQuestionDto);
