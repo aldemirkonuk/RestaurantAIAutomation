@@ -16,6 +16,7 @@ import {
 } from "class-validator";
 import { Type } from "class-transformer";
 import { SEND_AT_CHOICES, type SendAtChoice } from "./send-at";
+import { REMIND_CHOICES, type RemindChoice } from "./remind-if-silent";
 
 /**
  * One engine sentence, carried into the letter WHOLE.
@@ -146,6 +147,15 @@ export class QueueLetterDto {
   @IsOptional()
   @IsIn(SEND_AT_CHOICES)
   sendAt?: SendAtChoice;
+
+  @ApiPropertyOptional({
+    enum: REMIND_CHOICES,
+    description:
+      "Remind the sender if the person has not written back by 09:00 on the house's clock, counted from the day the letter leaves (r112 g3). Owners and managers only; not part of the seal.",
+  })
+  @IsOptional()
+  @IsIn(REMIND_CHOICES)
+  remindIfSilent?: RemindChoice;
 
   @ApiPropertyOptional({
     type: SeenThroughDto,

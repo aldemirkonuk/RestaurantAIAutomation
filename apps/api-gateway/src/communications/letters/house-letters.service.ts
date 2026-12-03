@@ -87,6 +87,7 @@ import { checkedFromSeal, plainLetterWithFiles, type CheckedAttachments, type Ou
 import { HouseLetterFilesService, type SealedFile } from "./house-letter-files.service";
 import { readHouseZone } from "../../common/house-day";
 import { houseClockSendAt, sendAtOutOfBounds, SEND_AT_NO_ZONE, type SendAtChosen } from "./send-at";
+import { houseClockRemind, REMIND_NO_ZONE, REMIND_ROLE, type RemindIfSilent } from "./remind-if-silent";
 import type {
   InsertedInsightDto,
   QueueLetterDto,
@@ -786,6 +787,7 @@ export class HouseLettersService {
     notices: GuardrailHit[];
     insightsRecorded: number;
     sendAtChosen: SendAtChosen | null;
+    remindIfSilent: RemindIfSilent | null;
   }> {
     const { restaurantId, dto } = params;
     const userId = assertNamedActor(
@@ -807,6 +809,8 @@ export class HouseLettersService {
     // An owner's or a manager's own letter only: a release sends what was
     // asked for, when it was asked for. Read in the house's zone, never UTC.
     const chosenAt = dto.sendAt ? await this.chooseSendAt(restaurantId, dto, params.role) : null;
+    // Remind me if silent (r112 g3): refused before anything is read or taken.
+    const remindZone = dto.remindIfSilent ? await this.remindZone(restaurantId, params.role) : null;
 
     // ── 0c. a reply to a team member or a guest (r104 mail-gap g1) ──────────
     // No vendor, so no book: the only address is the one that wrote, on the
@@ -1008,6 +1012,10 @@ export class HouseLettersService {
     }
     const dispatchAt = new Date(chosenAt ? chosenAt.atMs : now + (identity.undoMs ?? 0)).toISOString();
 
+    const remind =
+      dto.remindIfSilent && remindZone
+        ? { ...houseClockRemind(dto.remindIfSilent, Date.parse(dispatchAt), remindZone), set_by: userId }
+        : null;
     const letter = {
       order_id: dto.orderId ?? draft?.orderId ?? null,
       restaurant_id: restaurantId,
@@ -1041,6 +1049,8 @@ export class HouseLettersService {
         written_by: userId,
         // A time on the house's clock (r110 g1): dispatch re-checks the writer.
         ...(chosenAt ? { send_at_chosen: chosenAt.chosen } : {}),
+        // Remind me if silent (r112 g3): due from the day it leaves; the setter's alone.
+        ...(remind ? { remind_if_silent: remind } : {}),
         // The files the seal held (g6b): release compares the bytes to these.
         ...(files.length ? { files } : {}),
         template_id: dto.templateId ?? null,
@@ -1179,14 +1189,16 @@ export class HouseLettersService {
       dispatchAt,
       undoMs: identity.undoMs,
       sender: identity.address,
-      says: chosenAt
+      says: (chosenAt
         ? `Queued to leave from ${identity.address} at ${chosenAt.chosen.local} on the house's clock (${chosenAt.chosen.zone}). It has not been sent. Until then it can be pulled back, and Mail in Communications shows it as queued, never as sent.`
         : identity.ceremony === "undo"
           ? `Queued to leave from ${identity.address} at ${dispatchAt}. It has not been sent. Until then it can be pulled back, and Mail in Communications shows it as queued, never as sent.`
-          : `Queued to leave from ${identity.address}. It has not been sent yet; Mail in Communications will say so when it has.`,
+          : `Queued to leave from ${identity.address}. It has not been sent yet; Mail in Communications will say so when it has.`) +
+        (remind ? ` If they have not written back by ${remind.local} (${remind.zone}), Mail will remind you.` : ""),
       notices: hits.filter((h) => !h.blocking),
       insightsRecorded: verified.length,
       sendAtChosen: chosenAt?.chosen ?? null,
+      remindIfSilent: remind,
     };
   }
 
@@ -1220,6 +1232,21 @@ export class HouseLettersService {
     }
     if (!zone) throw new ConflictException(SEND_AT_NO_ZONE);
     return houseClockSendAt(dto.sendAt as NonNullable<QueueLetterDto["sendAt"]>, Date.now(), zone);
+  }
+
+  /** The house's zone for a reminder, or the refusal: owner or manager only, never UTC by default. */
+  private async remindZone(restaurantId: string, role: string | null | undefined): Promise<string> {
+    if (!isOwnerOrManager(role)) throw new BadRequestException(REMIND_ROLE);
+    let zone: string | null;
+    try {
+      zone = (await readHouseZone(this.db.client, restaurantId)).zone;
+    } catch (err) {
+      throw new ConflictException(
+        `${err instanceof Error ? err.message : String(err)} So no reminder could be set. Nothing was queued and nothing was sent.`,
+      );
+    }
+    if (!zone) throw new ConflictException(REMIND_NO_ZONE);
+    return zone;
   }
 
   /**
