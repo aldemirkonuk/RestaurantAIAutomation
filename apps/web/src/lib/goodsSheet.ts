@@ -129,7 +129,16 @@ export function readPar(cell: string): { stated: false } | { stated: true; par: 
 }
 
 export function nameKey(name: string, sizeMl: number | null): string {
-  return `${name.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim()}|${sizeMl ?? ''}`
+  return `${wineKey(name)}|${sizeMl ?? ''}`
+}
+
+/**
+ * The gateway keeps one row per wine per house (UNIQUE restaurant_id +
+ * master_wine_id) and resolves a sheet line on its name alone, so the sheet
+ * is folded on the name without the size.
+ */
+export function wineKey(name: string): string {
+  return name.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim()
 }
 
 export interface SheetGood {
@@ -149,6 +158,8 @@ export interface SheetNotes {
   vendorUnknown: Array<{ row: number; value: string }>
   /** Rows folded into an earlier row with the same name and size. */
   repeats: number
+  /** Rows with the name of an earlier row but another size: one size per wine, so they stay out. */
+  otherSize: number[]
 }
 
 export function buildGoods(
@@ -156,11 +167,11 @@ export function buildGoods(
   mapping: SheetMapping,
   vendors: Array<{ id: string; name: string }>,
 ): { goods: SheetGood[]; notes: SheetNotes } {
-  const notes: SheetNotes = { noName: [], nameTooLong: [], sizeUnread: [], parUnread: [], vendorUnknown: [], repeats: 0 }
+  const notes: SheetNotes = { noName: [], nameTooLong: [], sizeUnread: [], parUnread: [], vendorUnknown: [], repeats: 0, otherSize: [] }
   const goods: SheetGood[] = []
   if (mapping.name === null) return { goods, notes }
   const vendorByName = new Map(vendors.map((v) => [v.name.trim().toLowerCase(), v.id]))
-  const seen = new Set<string>()
+  const seen = new Map<string, number | null>()
   rows.forEach((cells, i) => {
     const row = i + 2
     const cell = (col: number | null) => (col === null ? '' : (cells[col] ?? '').trim())
@@ -181,9 +192,13 @@ export function buildGoods(
     const providerId = vendorText ? (vendorByName.get(vendorText.toLowerCase()) ?? null) : null
     if (vendorText && providerId === null) notes.vendorUnknown.push({ row, value: vendorText })
 
-    const key = nameKey(name, sizeMl)
-    if (seen.has(key)) return void (notes.repeats += 1)
-    seen.add(key)
+    const key = wineKey(name)
+    if (seen.has(key)) {
+      if (seen.get(key) === sizeMl) notes.repeats += 1
+      else notes.otherSize.push(row)
+      return
+    }
+    seen.set(key, sizeMl)
     goods.push({ row, name, sizeMl, par, providerId })
   })
   return { goods, notes }
