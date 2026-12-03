@@ -59,7 +59,13 @@ import { DeliveryStockService } from "../canonical/delivery-stock.service";
 import { LineMappingService } from "../canonical/line-mapping.service";
 import { DoorCountDto } from "../dto/deliveries.dto";
 import { SealChallengeService } from "../../common/seal/seal-challenge.service";
-import { DEFAULT_MOVE_THRESHOLD_PCT, priceMove } from "./price-move";
+import {
+  DEFAULT_MOVE_THRESHOLD_PCT,
+  perBottlePrinted,
+  printedPriceMove,
+  type PrintedLine,
+} from "./price-move";
+import { readLastPrintedPrices, type Earlier } from "./last-printed-prices";
 import {
   DOCUMENT_SEAL_SUBJECT_KIND,
   DocumentSealAct,
@@ -1693,9 +1699,9 @@ export class DocumentsController {
 
   @Get(":id/price-moves")
   @ApiOperation({
-    summary: "Lines whose cost moved against the good's last invoiced cost",
+    summary: "Lines whose printed price per bottle moved against the good's last other verified paper",
     description:
-      "Information only: it never blocks a verification and never changes a cost. A line is compared only when it is mapped to a good, the good has an invoiced lot, and both are costed per bottle; every other line is listed as not compared, with the reason.",
+      "Information only: it never blocks a verification and never changes a cost. A line is compared only when it is mapped to a good, its printed total can be counted per bottle, and another verified paper of this house in the same currency priced that good per bottle (r108 g15); every other line is listed as not compared, with the reason.",
   })
   @ApiQuery({ name: "thresholdPct", required: false })
   async priceMoves(
@@ -1749,7 +1755,7 @@ export class DocumentsController {
           : null;
     const { data: lines, error } = await client
       .from("procurement_document_lines")
-      .select("id, line_no, description, uom, unit_price, inventory_id")
+      .select("id, line_no, description, uom, unit_price, inventory_id, line_total, qty, pack_size, qty_bottles, format_ml")
       .eq("document_id", id)
       .eq("restaurant_id", user.restaurantId)
       .order("line_no", { ascending: true });
@@ -1758,36 +1764,18 @@ export class DocumentsController {
         `The lines could not be read, so no price was compared: ${error.message}`,
         HttpStatus.INTERNAL_SERVER_ERROR,
       );
-    const rows = (lines ?? []) as {
+    type Line = PrintedLine & {
       id: string;
       line_no: number;
       description: string | null;
-      uom: string | null;
-      unit_price: number | string | null;
       inventory_id: string | null;
-    }[];
+      format_ml?: number | null;
+    };
+    const rows = (lines ?? []) as Line[];
     const goods = [...new Set(rows.map((l) => l.inventory_id).filter((x): x is string => !!x))];
-    const last = new Map<string, number>();
-    if (goods.length) {
-      const { data: lots, error: lotErr } = await client
-        .from("inventory_lots")
-        .select("inventory_id, unit_cost, received_at")
-        .eq("restaurant_id", user.restaurantId)
-        .eq("cost_provenance", "invoice")
-        .in("inventory_id", goods)
-        .not("unit_cost", "is", null)
-        .order("received_at", { ascending: false })
-        .limit(1000);
-      if (lotErr)
-        throw new HttpException(
-          `The goods' last invoiced costs could not be read, so no price was compared: ${lotErr.message}`,
-          HttpStatus.INTERNAL_SERVER_ERROR,
-        );
-      // Newest first: the first lot seen for a good is its last invoiced cost.
-      for (const lot of (lots ?? []) as { inventory_id: string; unit_cost: number | string }[])
-        if (!last.has(lot.inventory_id)) last.set(lot.inventory_id, Number(lot.unit_cost));
-    }
-    const perBottle = (uom: string | null) => /^(bottle|btl|bt)$/i.test((uom ?? "").trim());
+    // r108 g15: against the newest OTHER verified paper's printed price, not a
+    // lot cost (landed, tax basis, FX and revaluations; maybe this paper's own).
+    const last = currencyReason ? new Map<string, Earlier>() : await this.lastPrintedPrices(id, paperCurrency, goods, user.restaurantId);
     return {
       thresholdPct: threshold,
       // Carried so the page can say WHY nothing was compared (r106): the two
@@ -1795,20 +1783,27 @@ export class DocumentsController {
       paperCurrency: paperCurrency || null,
       houseCurrency: houseCurrency || null,
       lines: rows.map((l) => {
+        const head = { lineId: l.id, lineNo: l.line_no, description: l.description };
+        if (currencyReason) return { ...head, compared: false as const, reason: currencyReason };
+        const next = perBottlePrinted(l);
+        if (typeof next === "string") return { ...head, compared: false as const, reason: next };
         const prev = l.inventory_id ? last.get(l.inventory_id) : undefined;
-        const price = l.unit_price == null ? null : Number(l.unit_price);
-        // A lot's cost is per bottle. A line priced per case (or in a unit this
-        // does not know) is not converted here: it is not compared.
-        if (currencyReason)
-          return { lineId: l.id, lineNo: l.line_no, description: l.description, compared: false as const, reason: currencyReason };
-        const result = priceMove(
-          prev == null ? null : { cost: prev, unit: "bottle" },
-          { cost: price, unit: perBottle(l.uom) ? "bottle" : l.uom },
-          threshold,
-        );
-        return { lineId: l.id, lineNo: l.line_no, description: l.description, ...result };
+        // A 375 ml bottle is not the same unit as a 750 ml one of the good.
+        if (prev && prev.formatMl != null && l.format_ml != null && Number(prev.formatMl) !== Number(l.format_ml))
+          return { ...head, compared: false as const, reason: "unit_differs" as const };
+        return { ...head, ...printedPriceMove(prev?.price, next, threshold) };
       }),
     };
+  }
+
+  /** The last other paper's printed price per good (last-printed-prices.ts). */
+  private lastPrintedPrices(
+    paperId: string,
+    currency: string,
+    goods: string[],
+    restaurantId: string,
+  ): Promise<Map<string, Earlier>> {
+    return readLastPrintedPrices(this.db.getClient(), paperId, currency, goods, restaurantId);
   }
 
   @Get(":id")
