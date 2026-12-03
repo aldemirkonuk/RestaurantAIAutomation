@@ -44,6 +44,7 @@ import {
 import { getOrder } from '../../../services/api/orders';
 import { canonicalApi } from '../../../services/api/canonical';
 import { useAuth } from '@/contexts/AuthContext';
+import { ReceiptsPriceMovers } from './ReceiptsPriceMovers';
 // The ONE ISO 4217 list, shared with the sign-up currency step. A second list
 // here is how `TL` becomes a fourth kind of lira.
 import {
@@ -2042,6 +2043,8 @@ export default function ReceiptsNext() {
                 </button>
                 {showVerified && (
                   <div style={{ borderTop: '1px solid var(--paper-2, #EAE4D8)' }}>
+                    {/* price movers: owner and managers read, staff render nothing */}
+                    <ReceiptsPriceMovers />
                     {data.verified.map((d) => (
                       <button
                         key={d.id}
