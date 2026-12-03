@@ -557,6 +557,23 @@ html[data-mudavym-ground='charcoal'] .rp-tip {
 .rp-table td[data-unknown='true'] {
   color: var(--ink-4);
 }
+/* Bars inside numeric cells (r112 g4): a seal-tint bar from zero behind the
+   figure, painted at its final width with no motion. --ink-1 on the tint is
+   12.7:1 at its lowest in light (on --paper-1) and 11.4:1 in dark. */
+.rp-table td[data-bar='true'] {
+  position: relative;
+}
+.rp-cell-bar {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  background: var(--seal-tint);
+  border-radius: 2px;
+  pointer-events: none;
+}
+.rp-cell-fig {
+  position: relative;
+}
 
 /* The double rule — "the account is ruled off" (059 / 057 Ledger). */
 .rp-rule {
