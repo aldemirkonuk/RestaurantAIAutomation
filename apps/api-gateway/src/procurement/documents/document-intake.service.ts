@@ -1411,9 +1411,25 @@ export class DocumentIntakeService {
     orderId: string | null,
     parsed: ParsedDocument,
   ): Promise<void> {
-    if (orderId)
-      await this.link(documentId, orderId, restaurantId, "manual", 1);
-    else await this.autoLink(documentId, restaurantId, parsed);
+    if (orderId) {
+      // A manual link names an order the caller chose (r111 g2, "Attach a
+      // paper"). Both ids must be this house's: the document was just written
+      // under it, and the order is read here under it. An order of another
+      // house, or one that could not be read, links nothing; the paper stays
+      // in the queue to be matched by hand.
+      const { data: own, error: ownError } = await this.db
+        .getClient()
+        .from("procurement_orders")
+        .select("id")
+        .eq("id", orderId)
+        .eq("restaurant_id", restaurantId)
+        .maybeSingle();
+      if (ownError || !own)
+        this.logger.warn(
+          `document ${documentId} names order ${orderId}, which ${ownError ? `could not be read (${ownError.message})` : "is not this house's"}; it was not linked.`,
+        );
+      else await this.link(documentId, orderId, restaurantId, "manual", 1);
+    } else await this.autoLink(documentId, restaurantId, parsed);
 
     try {
       await this.matchDocumentLines(documentId, restaurantId);

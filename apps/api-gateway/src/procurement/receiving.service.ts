@@ -223,6 +223,16 @@ export interface UnverifiedDelivery {
   ageHours: number;
   /** Escalation tier — drives how loudly this is surfaced, not whether it is. */
   severity: "fresh" | "stale" | "overdue";
+  /** The vendor the order was placed with (r110 g2); null when it names none. */
+  providerId: string | null;
+  /** That vendor's name, read for this house; null when it could not be read. */
+  providerName: string | null;
+  /**
+   * Papers already attached to this order (r111 g2): 0 = none, so the row
+   * offers "Attach a paper" and "Ask for the invoice". Null = the links could
+   * not be read, and the row claims neither.
+   */
+  papers: number | null;
 }
 
 /** Past this, an uncounted delivery stops being normal and starts being a risk. */
@@ -994,6 +1004,31 @@ export class ReceivingService {
     return (await this.listUnverifiedCapped(restaurantId)).rows;
   }
 
+  private async paperCounts(restaurantId: string, ids: string[]): Promise<Map<string, number> | null> {
+    const counts = new Map<string, number>(ids.map((id) => [id, 0]));
+    try {
+      for (let from = 0; ; from += 1000) {
+        const { data, error } = await this.db
+          .getClient()
+          .from("procurement_document_links")
+          .select("order_id, document_id")
+          .eq("restaurant_id", restaurantId)
+          .in("order_id", ids)
+          .order("document_id", { ascending: true })
+          .range(from, from + 999);
+        if (error) throw new Error(error.message);
+        for (const l of (data ?? []) as { order_id: string }[])
+          counts.set(l.order_id, (counts.get(l.order_id) ?? 0) + 1);
+        if ((data ?? []).length < 1000) return counts;
+      }
+    } catch (e) {
+      this.logger.warn(
+        `Unverified deliveries: attached papers could not be read (${(e as Error).message}); rows claim no paper count.`,
+      );
+      return null;
+    }
+  }
+
   /**
    * Same read as `listUnverified`, plus whether the underlying
    * `procurement_receipt_events` read hit its 500-row cap.
@@ -1066,7 +1101,10 @@ export class ReceivingService {
     const { data: orders, error: ordersError } = await this.db
       .getClient()
       .from("procurement_orders")
-      .select("id, order_number, status")
+      .select("id, order_number, status, provider_id")
+      // every hop names the house: an event row pointing at another house's
+      // order is not this house's delivery
+      .eq("restaurant_id", restaurantId)
       .in(
         "id",
         open.map(([id]) => id),
@@ -1078,11 +1116,38 @@ export class ReceivingService {
     // (sketch 119 D) reads this register, so the failure must reach it.
     if (ordersError) throw new Error(ordersError.message);
     const numbers = new Map(
-      (orders ?? []).map((o) => [
+      (orders ?? []).map((o: any) => [
         o.id,
-        { number: o.order_number, status: o.status },
+        { number: o.order_number, status: o.status, providerId: (o.provider_id as string | null) ?? null },
       ]),
     );
+    // The vendor's name (r110 g2), from this house's vendors or the shared
+    // ones (restaurant_id null). A failed read names no vendor; it never
+    // hides the delivery.
+    const providerIds = [
+      ...new Set([...numbers.values()].map((o) => o.providerId).filter((v): v is string => !!v)),
+    ];
+    const vendorNames = new Map<string, string | null>();
+    if (providerIds.length) {
+      const { data: providers, error: providersError } = await this.db
+        .getClient()
+        .from("providers")
+        .select("id, name, company_name")
+        .or(`restaurant_id.eq.${restaurantId},restaurant_id.is.null`)
+        .in("id", providerIds);
+      if (providersError)
+        this.logger.warn(
+          `Unverified deliveries: vendors could not be read (${providersError.message}); rows name no vendor.`,
+        );
+      for (const p of (providers ?? []) as { id: string; name: string | null; company_name: string | null }[])
+        vendorNames.set(p.id, p.company_name || p.name || null);
+    }
+
+    // Papers attached to each open order, this house only, paged by 1000 so a
+    // full page is never read as the whole answer. A failed read leaves every
+    // count null (unknown), never 0, which would offer to ask for a paper the
+    // house may already hold.
+    const paperCounts = await this.paperCounts(restaurantId, open.map(([id]) => id));
 
     const now = Date.now();
     const rows = open
@@ -1100,8 +1165,14 @@ export class ReceivingService {
         return {
           orderId,
           orderNumber: numbers.get(orderId)?.number ?? null,
+          providerId: numbers.get(orderId)?.providerId ?? null,
+          providerName: (() => {
+            const id = numbers.get(orderId)?.providerId;
+            return id ? (vendorNames.get(id) ?? null) : null;
+          })(),
           countedQtyBottles: v.counted,
           countedAt: v.at,
+          papers: paperCounts ? (paperCounts.get(orderId) ?? 0) : null,
           ageHours: Math.round(ageHours),
           severity:
             ageHours >= OVERDUE_AFTER_HOURS

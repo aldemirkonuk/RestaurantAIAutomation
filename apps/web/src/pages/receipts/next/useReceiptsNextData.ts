@@ -125,6 +125,8 @@ export interface ReceiptsNextData {
   /** The door read FAILED (not merely pending); a pending read must not draw a line above the grid. */
   deliveriesFailed: boolean;
   deliveriesKnown: boolean;
+  /** The list failed. Only a failure says "unknown"; a pending read says nothing. */
+  deliveriesError: boolean;
   isError: boolean;
   /** One sentence per query that failed, so a dead endpoint is never silent. */
   failures: string[];
@@ -328,6 +330,7 @@ export function useReceiptsNextData(): ReceiptsNextData {
     deliveriesWithoutPaper: unverifiedQ.data === undefined ? null : unverifiedQ.data.items ?? [],
     deliveriesKnown: unverifiedQ.data !== undefined,
     deliveriesFailed: unverifiedQ.isError,
+    deliveriesError: unverifiedQ.isError,
     isError: failures.length > 0,
     failures,
     errorMessage: failures.join('; ') || 'unknown error',
