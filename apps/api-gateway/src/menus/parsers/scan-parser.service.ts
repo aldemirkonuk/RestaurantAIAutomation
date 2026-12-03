@@ -238,6 +238,8 @@ const DISH_CLAUSE =
 export const PROMPT_FIELDS = [
   "kind",
   "name",
+  // r111 menu-g3 (#2769): the line's name in the menu's second printed language.
+  "name_alt",
   "producer",
   "category",
   "section",
@@ -246,9 +248,14 @@ export const PROMPT_FIELDS = [
   "grape_variety",
   "by_glass_price",
   "bottle_price",
+  // r36 N1: the money each line is printed in, and a second price it prints.
+  "currency",
+  "also_priced",
   "description",
   "printed_marks",
   "sizes",
+  // r110 menu-g4: the page of the kept file the line is printed on.
+  "page",
 ] as const;
 
 export const WINE_EXTRACTION_PROMPT =
@@ -257,7 +264,7 @@ export const WINE_EXTRACTION_PROMPT =
   "spirits, whiskey, cocktails, soft drinks and non-alcoholic listings all " +
   "count, and a menu that prints them in their own sections still prints " +
   "them — and EVERY dish listed as well. For each item return JSON: " +
-  "{ kind, name, name_alt, producer, category, section, vintage, region, grape_variety, by_glass_price, bottle_price, currency, also_priced, description, printed_marks, sizes, page }. " +
+  `{ ${PROMPT_FIELDS.join(", ")} }. ` +
   CATEGORY_VOCABULARY_CLAUSE +
   NAME_ALT_CLAUSE +
   DISH_CLAUSE +
