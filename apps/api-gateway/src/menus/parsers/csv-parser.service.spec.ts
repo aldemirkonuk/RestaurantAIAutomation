@@ -342,12 +342,12 @@ describe("CsvParserService.read: a bare Price column is the line's price (r111 m
   });
 
   it("only the first bare price column is read; a second, and any other unread column, are said as not read", () => {
-    const { items, issues } = parser().read("Name,Price,Fiyat,Notes\r\nRioja,48,1500,dry\r\n");
+    const { items, issues } = parser().read("Name,Price,Fiyat,Shelf\r\nRioja,48,1500,B2\r\n");
     expect(items[0].bottle_price).toBe(48);
     expect(issues).toEqual([
       { row: 1, reason: "price_column_read_as_bottle", raw: "Price" },
       { row: 1, reason: "price_column_not_read", raw: "Fiyat" },
-      { row: 1, reason: "column_not_read", raw: "Notes" },
+      { row: 1, reason: "column_not_read", raw: "Shelf" },
     ]);
   });
 
