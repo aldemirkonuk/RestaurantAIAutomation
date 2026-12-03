@@ -31,6 +31,7 @@ import { ReviewMenuItemDto } from "./dto/review-menu-item.dto";
 import { SetThresholdDto } from "./dto/set-threshold.dto";
 import { UpdateOnboardingProgressDto } from "./dto/update-onboarding-progress.dto";
 import { MakeMenuCurrentDto } from "./dto/make-menu-current.dto";
+import { ReplaceSectionsDto } from "./dto/replace-sections.dto";
 import { RepriceMenuDto } from "./dto/reprice-menu.dto";
 import { InboundAddressService } from "../common/orchestrator/inbound-address.service";
 
@@ -477,6 +478,26 @@ export class MenuVersionsController {
     const house = this.house(restaurantId);
     await this.organizations.assertCanManageRestaurant(userId, house, "copy the menu into a new draft");
     return this.menusService.copyMenuIntoDraft(house, menuId, userId);
+  }
+
+  @Post(":menuId/replace-sections")
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({
+    summary: "Replace chosen sections of the current menu with a kept read's lines, as a NEW draft -- owner or manager only",
+    description:
+      "r111 menu-g4. :menuId is a kept read (a draft, not current) of this house. Makes a new draft named '<current name>, <sections> replaced': every current line whose section is not chosen (a line with no section is always kept), then every line of the read. Prices are copied unchanged; nothing existing is written; a second call makes a second draft. 400 with no section, 404 for another house's menu, 409 with no current menu or when :menuId is the current menu, 403 for staff.",
+  })
+  @ApiResponse({ status: 403, description: "The caller is not an owner or manager of this restaurant." })
+  @ApiResponse({ status: 409, description: "No current menu, or :menuId is the current menu. Nothing was made." })
+  async replaceSections(
+    @CurrentUser("restaurantId") restaurantId: string,
+    @CurrentUser("userId") userId: string,
+    @Param("menuId", new ParseUUIDPipe()) menuId: string,
+    @Body() dto: ReplaceSectionsDto,
+  ) {
+    const house = this.house(restaurantId);
+    await this.organizations.assertCanManageRestaurant(userId, house, "replace sections of the current menu");
+    return this.menusService.replaceSectionsIntoDraft(house, menuId, userId, dto?.sections ?? []);
   }
 }
 
