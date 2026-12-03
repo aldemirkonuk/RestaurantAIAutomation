@@ -30,7 +30,7 @@
  * tuck on early release); row settle for the doc open; ink micro-states.
  */
 
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useMudavymDesign } from '../../../lib/mudavym/useMudavymDesign';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -915,19 +915,16 @@ function PriceMovesNote({ docId }: { docId: string }) {
       </p>
     );
   const all = q.data?.lines ?? [];
-  // r106: a paper in another money is not compared, and silence read as "nothing
-  // moved". When every line was held back for currency, say so, with both codes.
+  // r106/r108: a paper in another money is not compared, and the verdict above
+  // already says so, with both codes (CanonicalDocumentPage). The money card does
+  // not say it a second time on the same paper.
   if (
     all.length > 0 &&
     all.every((l) => !l.compared && l.reason === 'currency_differs') &&
     q.data?.paperCurrency &&
     q.data?.houseCurrency
   )
-    return (
-      <p role="status" style={{ fontSize: 11.5, color: 'var(--ink-2, #4F473C)', margin: '8px 0 0' }}>
-        Prices are in {q.data.paperCurrency} and the house costs in {q.data.houseCurrency}, so none were compared against earlier costs.
-      </p>
-    );
+    return null;
   const moved = all.flatMap((l) => (l.compared && l.moved && l.sentence ? [l] : []));
   if (!moved.length) return null;
   return (
@@ -969,7 +966,7 @@ function CardPart({ label, first = false, children }: { label: string; first?: b
   );
 }
 
-function DocView({ doc, onVerified }: { doc: ProcurementDocument; onVerified: () => void }) {
+function DocView({ doc, onVerified }: { doc: ProcurementDocument; onVerified: (viaKeyboard: boolean) => void }) {
   const qc = useQueryClient();
   const rid = useActiveRestaurantId();
   const detailKey = ['receipts-next', 'doc', rid, doc.id];
@@ -1176,9 +1173,14 @@ function DocView({ doc, onVerified }: { doc: ProcurementDocument; onVerified: ()
     mutationFn: (challenge?: string | null) => documentsApi.verify(doc.id, challenge),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['receipts-next'] });
-      onVerified();
+      onVerified(sealByKeyboard.current);
     },
   });
+  // r109: a keyboard seal hands its focus on (the swipe unmounts, and focus
+  // would fall to BODY). The gesture itself says it was a keyboard hold; the
+  // handle is already disabled by the time onConfirm runs, so focus is no
+  // witness. A pointer seal never moves focus.
+  const sealByKeyboard = useRef(false);
 
   /**
    * ONE VERDICT ON ONE SCREEN (walk-through W6, 2026-10-01). The sheet above
@@ -1708,7 +1710,10 @@ function DocView({ doc, onVerified }: { doc: ProcurementDocument; onVerified: ()
               assertion="Confirms this transcription matches the paper. It does not accept charges or touch stock. A one-time seal is taken when the gesture starts."
               disabled={verify.isPending || lines === undefined}
               onChallenge={() => documentsApi.mintVerifySeal(doc.id)}
-              onConfirm={(challenge) => verify.mutate(challenge)}
+              onConfirm={(challenge, how) => {
+                sealByKeyboard.current = how?.viaKeyboard === true;
+                verify.mutate(challenge);
+              }}
             />
             {verify.isError && (
               <p role="alert" style={{ textAlign: 'center', fontSize: 11.5, color: 'var(--ink-1, #211C16)', margin: '6px 0 0' }}>
@@ -1784,6 +1789,96 @@ export default function ReceiptsNext() {
     null;
 
   /*
+   * THE NEXT PAPER, NOT THE EMPTY PAGE (r107, DD-r106-25). A seal used to send
+   * the reader back to nothing, so a reviewer of forty papers re-found their
+   * place forty times. After a seal the next paper in the review lanes opens;
+   * the last one falls back to the empty state. j and k move through the review
+   * lanes, Enter opens the one in focus (a button's own Enter), and only one row
+   * is a Tab stop. No scroll animation, no fade: focus lands where it lands.
+   */
+  const reviewRows = [...data.queue, ...data.clean];
+  const nextAfter = (id: string) => {
+    const at = reviewRows.findIndex((d) => d.id === id);
+    // r112 g7: the last row opens the paper before it, so a lane that still
+    // holds papers never lands on the held pane's "last paper" sentence.
+    return at >= 0 ? (reviewRows[at + 1]?.id ?? reviewRows[at - 1]?.id ?? null) : null;
+  };
+  // r108/r109: after a keyboard seal the next paper takes focus, so j/k work
+  // without a Tab back. Below 2xl an open paper hides the list (`hidden
+  // 2xl:block`), so a row there cannot hold focus: the opened paper's own pane
+  // takes it, and j/k walk from there. jsdom has no CSS and cannot see the
+  // difference; the Playwright check `receipts-seal-focus` does.
+  const focusAfterSeal = useRef<string | null>(null);
+  const detailPane = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const id = focusAfterSeal.current;
+    if (!id || selectedId !== id) return;
+    focusAfterSeal.current = null;
+    const row = document.querySelector(`[data-rc-id="${id}"]`) as HTMLElement | null;
+    const lane = row?.closest('section');
+    const listShown = !!row && !!lane && getComputedStyle(lane).display !== 'none';
+    (listShown ? row : detailPane.current)?.focus();
+  }, [selectedId]);
+  // r110: sealing the LAST paper by keyboard dropped focus to BODY when the
+  // swipe unmounted, and the pane that held the paper collapsed under the
+  // reader while the queue lane opened above it (0.32 shift at 375). Now the
+  // pane keeps the paper's frame and height, says the queue is done, and
+  // "All receipts" takes focus (the pane itself where that link is hidden, at
+  // 2xl). The lane opens when the reader asks for it. No fade, no motion:
+  // the swap is instant, which is also what reduced motion asks (ADR 0112).
+  const focusAfterLast = useRef(false);
+  const lastBack = useRef<HTMLButtonElement>(null);
+  const [heldPaneH, setHeldPaneH] = useState<number | null>(null);
+  // r112: the held pane's sentence is true only when the lane is empty. The
+  // sealed paper's id is kept so the count of what still waits (the number the
+  // lane header shows) can leave it out whether or not the queue has refetched.
+  const [heldSealedId, setHeldSealedId] = useState<string | null>(null);
+  useEffect(() => {
+    if (selectedId) {
+      setHeldPaneH(null);
+      return;
+    }
+    if (!focusAfterLast.current) return;
+    focusAfterLast.current = false;
+    const back = lastBack.current;
+    (back && getComputedStyle(back).display !== 'none' ? back : detailPane.current)?.focus();
+  }, [selectedId]);
+  const [rovingId, setRovingId] = useState<string | null>(null);
+  const rovingRowId = reviewRows.some((d) => d.id === rovingId)
+    ? rovingId
+    : reviewRows.some((d) => d.id === selectedId)
+      ? selectedId
+      : (reviewRows[0]?.id ?? null);
+  // A seal being held (pointer down on the detail) must not have the paper
+  // swapped under it by a stray key.
+  const sealHeld = useRef(false);
+  const onReviewKey = (e: KeyboardEvent<HTMLElement>) => {
+    if (e.key !== 'j' && e.key !== 'k') return;
+    if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || sealHeld.current) return;
+    const t = e.target as HTMLElement;
+    if (t.closest('input, textarea, select, [contenteditable="true"]')) return;
+    const from = reviewRows.findIndex((d) => d.id === rovingRowId);
+    const to = reviewRows[from + (e.key === 'j' ? 1 : -1)];
+    if (!to) return;
+    e.preventDefault();
+    setRovingId(to.id);
+    (e.currentTarget.closest('section')?.querySelector(`[data-rc-id="${to.id}"]`) as HTMLElement | null)?.focus();
+  };
+
+  // j / k from the open paper itself, for the layouts where the list is hidden.
+  const onDetailKey = (e: KeyboardEvent<HTMLElement>) => {
+    if (e.key !== 'j' && e.key !== 'k') return;
+    if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || sealHeld.current) return;
+    if ((e.target as HTMLElement).closest('input, textarea, select, [contenteditable="true"]')) return;
+    const from = reviewRows.findIndex((d) => d.id === selectedId);
+    const to = from >= 0 ? reviewRows[from + (e.key === 'j' ? 1 : -1)] : undefined;
+    if (!to) return;
+    e.preventDefault();
+    focusAfterSeal.current = to.id;
+    select(to.id);
+  };
+
+  /*
    * ONE ROW, TWO GROUPS (walk-through RECEIPTS-W44, 2026-10-01). The papers
    * that need a look and the papers that read cleanly are drawn by the same
    * row, so the two groups differ only by the heading between them.
@@ -1792,6 +1887,9 @@ export default function ReceiptsNext() {
     <button
       key={d.id}
       type="button"
+      data-rc-id={d.id}
+      tabIndex={rovingRowId === d.id ? 0 : -1}
+      onFocus={() => setRovingId(d.id)}
       onClick={() => select(d.id)}
       aria-pressed={selectedId === d.id}
       className="rc-row block w-full text-left"
@@ -2085,7 +2183,7 @@ export default function ReceiptsNext() {
           }
         >
           {/* the queue */}
-          <section aria-label="Awaiting review" className={selected ? 'hidden 2xl:block' : undefined}>
+          <section aria-label="Awaiting review" className={selected || heldPaneH ? 'hidden 2xl:block' : undefined}>
             {data.queueKnown && data.queue.length === 0 && !data.isError && !data.noRestaurant ? (
               <div
                 data-testid={data.lanesSettling ? 'lane-slot-queue' : undefined}
@@ -2110,7 +2208,7 @@ export default function ReceiptsNext() {
               </p>
               </div>
             ) : (
-              <div style={{ borderTop: '1px solid var(--paper-2, #EAE4D8)' }}>
+              <div style={{ borderTop: '1px solid var(--paper-2, #EAE4D8)' }} onKeyDown={onReviewKey}>
                 {data.queue.map(queueRow)}
                 {data.queueReading && <LaneOutline rows={remembered?.queue || 3} slot="queue" />}
               </div>
@@ -2147,7 +2245,7 @@ export default function ReceiptsNext() {
                   Read cleanly · not yet confirmed · {data.cleanCapped ? GE : ''}
                   {data.clean.length}
                 </h3>
-                <div style={{ borderTop: '1px solid var(--paper-2, #EAE4D8)' }}>
+                <div style={{ borderTop: '1px solid var(--paper-2, #EAE4D8)' }} onKeyDown={onReviewKey}>
                   {data.clean.map(queueRow)}
                 </div>
               </div>
@@ -2268,9 +2366,15 @@ export default function ReceiptsNext() {
           <section
             aria-label="Document detail"
             data-testid="detail-placeholder"
+            ref={detailPane}
+            tabIndex={-1}
+            onKeyDown={onDetailKey}
+            onPointerDownCapture={() => { sealHeld.current = true; }}
+            onPointerUpCapture={() => { sealHeld.current = false; }}
+            onPointerCancelCapture={() => { sealHeld.current = false; }}
             // With nothing open the section keeps its line, so the grid does not
             // lose it when the lanes beside it land (r105).
-            style={selected ? undefined : { minHeight: 41 }}
+            style={selected ? undefined : { minHeight: heldPaneH ?? 41 }}
           >
             {selected ? (
               <>
@@ -2316,7 +2420,49 @@ export default function ReceiptsNext() {
                     <CanonicalDocumentPage documentId={selected.id} embedded />
                   </Suspense>
                 </div>
-                <DocView key={selected.id} doc={selected} onVerified={() => select(null)} />
+                <DocView key={selected.id} doc={selected} onVerified={(viaKeyboard) => {
+                    const next = nextAfter(selected.id);
+                    if (viaKeyboard && next) focusAfterSeal.current = next;
+                    if (!next) {
+                      focusAfterLast.current = viaKeyboard;
+                      setHeldPaneH(detailPane.current?.offsetHeight || 41);
+                      setHeldSealedId(selected.id);
+                    }
+                    select(next);
+                  }}
+                />
+              </>
+            ) : heldPaneH && !selectedId ? (
+              <>
+                <button
+                  type="button"
+                  ref={lastBack}
+                  onClick={() => {
+                    setHeldPaneH(null);
+                    select(null);
+                  }}
+                  className="rc-ink mb-3 2xl:hidden"
+                  style={{
+                    fontFamily: SANS,
+                    fontSize: 12,
+                    fontWeight: 600,
+                    color: 'var(--seal-deep, #14515C)',
+                    border: 'none',
+                    background: 'transparent',
+                    padding: '2px 0',
+                    cursor: 'pointer',
+                  }}
+                >
+                  ← All receipts
+                </button>
+                <p style={{ fontFamily: SANS, fontSize: 12.5, color: 'var(--ink-2, #4F473C)' }}>
+                  {(() => {
+                    const left = data.queue.filter((d) => d.id !== heldSealedId).length;
+                    if (left === 0) return 'That was the last paper waiting for you.';
+                    const n = `${data.queueCapped ? 'At least ' : ''}${left}`;
+                    return `${n} ${left === 1 && !data.queueCapped ? 'paper is' : 'papers are'} still waiting for you.`;
+                  })()}
+                </p>
               </>
             ) : selectedId && data.queueKnown && data.cleanKnown && data.verifiedKnown ? (
               /*
