@@ -35,6 +35,8 @@ export interface MenuImportReviewItem {
   vintage: string | null
   region: string | null
   grapeVariety: string | null
+  /** r111 menu-g3: the line's name in a second printed language, as printed; absent from an older gateway. */
+  nameAlt?: string | null
   byGlassPrice: number | null
   bottlePrice: number | null
   /** Every size the line prints, as printed (r109 menu-g3); shown, never carried. */
@@ -186,6 +188,7 @@ export type EditableMenuItemField =
   | 'grape_variety'
   | 'by_glass_price'
   | 'bottle_price'
+  | 'printed_name_alt'
 
 export interface OnboardingProgress {
   id: string
@@ -446,6 +449,8 @@ export interface MenuLine {
   line_no?: number | null
   /** The line's description as the menu prints it (r108 menu-g10); absent from an older gateway. */
   description?: string | null
+  /** r111 menu-g3: the line's name in a second printed language, as printed; absent from an older gateway. */
+  printed_name_alt?: string | null
   /**
    * Dietary or allergen marks the menu PRINTS beside the line, as printed
    * (r108 menu-g10). Never inferred; none is never "free of".

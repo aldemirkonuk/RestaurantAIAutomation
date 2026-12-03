@@ -1,0 +1,61 @@
+/**
+ * r111 menu-g3: a review row shows and corrects the line's second printed name ("Also printed as").
+ */
+import { describe, expect, it, vi } from 'vitest'
+import { fireEvent, render as rtlRender, screen, waitFor, within } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import type { ReactElement } from 'react'
+import { MenuReviewScreen } from './MenuReviewScreen'
+import { reviewMenuItem } from '../../services/api/menus'
+
+vi.mock('../../hooks/queries/useHouseCurrencyCode', () => ({ useHouseCurrencyCode: () => 'TRY' }))
+vi.mock('../../contexts/AuthContext', () => ({ useAuth: () => ({ activeRole: 'owner', user: { role: 'owner' } }) }))
+vi.mock('../../services/api/menus', async () => {
+  const actual = await vi.importActual<typeof import('../../services/api/menus')>('../../services/api/menus')
+  return { ...actual, makeMenuCurrent: vi.fn(), addMenuItem: vi.fn(), reviewMenuItem: vi.fn(), getMenuPlan: vi.fn() }
+})
+
+function render(ui: ReactElement) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return rtlRender(<QueryClientProvider client={client}>{ui}</QueryClientProvider>)
+}
+
+const item = (over: Record<string, unknown>) => ({
+  menuItemId: 'mi-1',
+  submissionId: null,
+  name: 'Mercimek çorbası',
+  producer: null,
+  category: 'Çorbalar',
+  vintage: null,
+  region: null,
+  grapeVariety: null,
+  byGlassPrice: null,
+  bottlePrice: 180,
+  rawText: null,
+  matched: false,
+  needsReview: true,
+  ...over,
+})
+
+describe('MenuReviewScreen — Also printed as (r111 menu-g3)', () => {
+  it('shows the second printed name under the name, and a correction saves printed_name_alt', async () => {
+    vi.mocked(reviewMenuItem).mockResolvedValue({} as never)
+    const result = { menuId: 'm9', itemsExtracted: 1, submissionsCreated: 0, items: [item({ nameAlt: 'Lentil soup' })] }
+    render(<MenuReviewScreen result={result} onConfirm={vi.fn()} onSkip={vi.fn()} />)
+    const names = await screen.findByTestId('menu-review-names')
+    expect(within(names).getAllByRole('button').map((b) => b.textContent)).toEqual(['Mercimek çorbası', 'Lentil soup'])
+    fireEvent.click(within(names).getByRole('button', { name: 'Lentil soup' }))
+    const input = within(names).getByRole('textbox')
+    fireEvent.change(input, { target: { value: 'Red lentil soup' } })
+    fireEvent.blur(input)
+    await waitFor(() => expect(reviewMenuItem).toHaveBeenCalledWith('mi-1', 'printed_name_alt', 'Red lentil soup'))
+    expect(await within(names).findByRole('button', { name: 'Red lentil soup' })).toBeInTheDocument()
+  })
+
+  it('a line with one printed name offers the empty cell', async () => {
+    const result = { menuId: 'm9', itemsExtracted: 1, submissionsCreated: 0, items: [item({ nameAlt: null })] }
+    render(<MenuReviewScreen result={result} onConfirm={vi.fn()} onSkip={vi.fn()} />)
+    const names = await screen.findByTestId('menu-review-names')
+    expect(within(names).getAllByRole('button')[1]).toHaveTextContent('Also printed as')
+  })
+})

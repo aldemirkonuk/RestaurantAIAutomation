@@ -198,6 +198,19 @@ const PRINTED_SIZES_CLAUSE =
   "ml only when the size is a volume, price as printed), and raw_text: the line exactly as printed. " +
   "Still fill by_glass_price and bottle_price exactly as you would without sizes. Omit sizes on a line with one price. ";
 
+/**
+ * r111 menu-g3. A two-language menu ("Mercimek çorbası / Lentil soup 180")
+ * keeps both printed names on one line: name is the first as printed,
+ * name_alt the other, exactly as printed. Never a translation: a line that
+ * prints one language returns no name_alt. The gateway keeps name_alt only
+ * when it differs from name (menus.service keepNameAlt) and never splits a
+ * name on " / " itself: "Pinot Gris / Grigio" is one name.
+ */
+const NAME_ALT_CLAUSE =
+  "When a line prints its name in two languages, name is the name as printed first and name_alt is the same line's " +
+  "name in the second printed language, exactly as printed; never translate, and omit name_alt when the line prints " +
+  "its name in one language only. ";
+
 /** What a dish carries. See "A DISH IS READ TOO" above. */
 const DISH_CLAUSE =
   "A dish (any food: starters, mains, sides, salads, pasta, pizza, desserts " +
@@ -244,8 +257,9 @@ export const WINE_EXTRACTION_PROMPT =
   "spirits, whiskey, cocktails, soft drinks and non-alcoholic listings all " +
   "count, and a menu that prints them in their own sections still prints " +
   "them — and EVERY dish listed as well. For each item return JSON: " +
-  "{ kind, name, producer, category, section, vintage, region, grape_variety, by_glass_price, bottle_price, currency, also_priced, description, printed_marks, sizes, page }. " +
+  "{ kind, name, name_alt, producer, category, section, vintage, region, grape_variety, by_glass_price, bottle_price, currency, also_priced, description, printed_marks, sizes, page }. " +
   CATEGORY_VOCABULARY_CLAUSE +
+  NAME_ALT_CLAUSE +
   DISH_CLAUSE +
   MONEY_CLAUSE +
   PRINTED_MARKS_CLAUSE +

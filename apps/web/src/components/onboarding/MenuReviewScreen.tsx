@@ -242,7 +242,7 @@ export function MenuReviewScreen({ result, onConfirm, onSkip, embedded = false, 
 
   const updateField = async (
     menuItemId: string,
-    fieldName: 'name' | 'producer' | 'vintage' | 'region' | 'grape_variety',
+    fieldName: 'name' | 'producer' | 'vintage' | 'region' | 'grape_variety' | 'printed_name_alt',
     value: string,
   ) => {
     await reviewMenuItem(menuItemId, fieldName, value)
@@ -256,6 +256,7 @@ export function MenuReviewScreen({ result, onConfirm, onSkip, embedded = false, 
               vintage: fieldName === 'vintage' ? value : item.vintage,
               region: fieldName === 'region' ? value : item.region,
               grapeVariety: fieldName === 'grape_variety' ? value : item.grapeVariety,
+              nameAlt: fieldName === 'printed_name_alt' ? value : item.nameAlt,
             }
           : item,
       ),
@@ -334,11 +335,19 @@ export function MenuReviewScreen({ result, onConfirm, onSkip, embedded = false, 
               : 'grid grid-cols-1 gap-2 items-center'
           }
         >
-          <EditableCell
-            value={item.name}
-            placeholder={`${NAME_WORD[kind]} name`}
-            onSave={(v) => updateField(item.menuItemId, 'name', v)}
-          />
+          <div data-testid="menu-review-names">
+            <EditableCell
+              value={item.name}
+              placeholder={`${NAME_WORD[kind]} name`}
+              onSave={(v) => updateField(item.menuItemId, 'name', v)}
+            />
+            {/* r111 menu-g3: the same line's name in a second printed language, as printed. */}
+            <EditableCell
+              value={item.nameAlt ?? null}
+              placeholder="Also printed as"
+              onSave={(v) => updateField(item.menuItemId, 'printed_name_alt', v)}
+            />
+          </div>
           {wineLike && (
             <>
               <EditableCell

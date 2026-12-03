@@ -82,6 +82,8 @@ export const MEMBER_LINE_KEYS = [
   "printed_marks",
   // r109 menu-g3: every size the line prints (label, ml, price), as printed.
   "printed_sizes",
+  // r111 menu-g3: the line's name in a second printed language, as printed.
+  "printed_name_alt",
 ] as const;
 
 /**

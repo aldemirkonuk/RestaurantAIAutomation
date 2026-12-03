@@ -15,7 +15,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import MenuNext from './MenuNext';
 import { housePriceNote } from './menu-price-note';
@@ -1201,6 +1201,19 @@ describe('MenuNext — a line shows what the menu prints beside it (r108 menu-g1
     await screen.findAllByTestId('menu-row');
     expect(screen.queryByTestId('menu-line-description')).toBeNull();
     expect(screen.queryByTestId('menu-line-marks')).toBeNull();
+  });
+
+  it('r111 menu-g3: the name in the second printed language sits under the name at 12 px; none when the menu prints one', async () => {
+    mockGetMenu.mockResolvedValue(menu({ items: [line({ printed_name_alt: 'Lentil soup' })] }));
+    mount();
+    const alt = await screen.findByTestId('menu-line-name-alt');
+    expect(alt).toHaveTextContent('Lentil soup');
+    expect(alt).toHaveClass('mdv-line-desc');
+    cleanup();
+    mockGetMenu.mockResolvedValue(menu({ items: [line({ printed_name_alt: null })] }));
+    mount();
+    await screen.findAllByTestId('menu-row');
+    expect(screen.queryByTestId('menu-line-name-alt')).toBeNull();
   });
 
   it('the description stays one line: menu-rows.css ellipsises it', () => {
