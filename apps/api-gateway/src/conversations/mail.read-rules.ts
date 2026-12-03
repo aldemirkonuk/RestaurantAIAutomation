@@ -227,6 +227,20 @@ export function newToYou(
   return last > seen;
 }
 
+/**
+ * The person key a seen mark is kept under (r111 mail-gap g4):
+ * `vendor:<uuid>`, `team:<address>` or `guest:<address>`, lower-cased; null
+ * for anything else, so a key the list never drew (or a null provider) is
+ * never sent to the marks.
+ */
+export function seenKeyOf(raw: unknown): string | null {
+  const s = typeof raw === "string" ? raw.trim() : "";
+  const vendor = PERSON_KEY_RE.exec(s)?.[1];
+  if (vendor) return `vendor:${vendor.toLowerCase()}`;
+  const other = otherPersonOf(s);
+  return other ? `${other.kind}:${other.address}` : null;
+}
+
 /** The team or guest person a `with=` names, or null when it names none. */
 export function otherPersonOf(
   raw: unknown,

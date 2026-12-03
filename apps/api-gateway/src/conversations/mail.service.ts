@@ -71,6 +71,7 @@ import {
   mailSearchOf,
   mailSeenThroughOf,
   newToYou,
+  seenKeyOf,
   otherPersonOf,
   fromDisplayName,
   otherPersonRef,
@@ -329,12 +330,16 @@ export class MailService {
     }
     const page = rows.slice(0, limit);
     const last = page[page.length - 1];
+    // Keyed by the row's own person key (r111 mail-gap g4): a team or guest row
+    // has no provider_id, and String(null) in the uuid[] once failed the whole
+    // read, so every row on the page lost its New mark.
     const seen = await this.seenByPerson(
       houseId,
       opts.userId,
       page
         .filter((r) => direction(r.last_direction) === "inbound")
-        .map((r) => String(r.provider_id)),
+        .map((r) => seenKeyOf(r.key))
+        .filter((k): k is string => k !== null),
     );
     const snoozes = await this.snoozesOf(
       houseId,
@@ -376,7 +381,7 @@ export class MailService {
           newToYou: newToYou(
             direction(r.last_direction),
             r.last_at,
-            seen.through.get(String(r.provider_id)),
+            seen.through.get(seenKeyOf(r.key) ?? ""),
             seen.known,
           ),
           unsentStatus:
@@ -657,19 +662,16 @@ export class MailService {
     const rows = (threadsRes.data ?? []) as any[];
     const page = rows.slice(0, limit);
     const last = page[page.length - 1];
-    // The seen marks are kept per vendor (mail_thread_seen.provider_id); a team
-    // or guest person has none, so their threads say nothing new rather than
-    // asking the table for provider_id = undefined.
-    const seen = other
-      ? { known: false, through: new Map<string, string>() }
-      : await this.seenByThread(
-          houseId,
-          opts.userId,
-          providerId!,
-          page
-            .filter((t) => direction(t.last_direction) === "inbound")
-            .map((t) => String(t.thread_key)),
-        );
+    // The seen marks are kept per person key (r111 mail-gap g4), so a team or
+    // guest person's threads say what is new as a vendor's do.
+    const seen = await this.seenByThread(
+      houseId,
+      opts.userId,
+      other ? `${other.kind}:${other.address}` : `vendor:${providerId}`,
+      page
+        .filter((t) => direction(t.last_direction) === "inbound")
+        .map((t) => String(t.thread_key)),
+    );
     const snoozes = other
       ? new Map<string, MailNotNow>()
       : await this.snoozesOf(houseId, page.length ? [providerId!] : []);
@@ -1263,9 +1265,10 @@ export class MailService {
   }
 
   /**
-   * Per vendor, the newest letter this person was shown over that vendor's
-   * threads (r36 mail gap 6), for the vendors whose newest letter came in:
-   * only those can be new. One row per vendor, so a page never reads more
+   * Per person, the newest letter this reader was shown over that person's
+   * threads (r36 mail gap 6), for the people whose newest letter came in:
+   * only those can be new. Keyed by the list's person key (vendor, team or
+   * guest; r111 mail-gap g4). One row per person, so a page never reads more
    * than a page. A failed read is logged and leaves `known` false, so the
    * page still answers and says nothing about what is new; the list matters
    * more than the mark.
@@ -1273,17 +1276,17 @@ export class MailService {
   private async seenByPerson(
     houseId: string,
     userId: string | null | undefined,
-    providerIds: string[],
+    personKeys: string[],
   ): Promise<{ known: boolean; through: Map<string, string> }> {
     const through = new Map<string, string>();
     if (typeof userId !== "string" || !UUID_RE.test(userId)) {
       return { known: false, through };
     }
-    if (providerIds.length === 0) return { known: true, through };
+    if (personKeys.length === 0) return { known: true, through };
     const { data, error } = await this.db.rpc("mail_seen_through_by_person", {
       p_restaurant_id: houseId,
       p_user_id: userId,
-      p_provider_ids: [...new Set(providerIds)],
+      p_person_keys: [...new Set(personKeys)],
     });
     if (error) {
       this.logger.error(`mail seen read failed: ${error.message}`);
@@ -1291,17 +1294,17 @@ export class MailService {
     }
     for (const r of (data ?? []) as any[]) {
       if (typeof r.seen_through === "string") {
-        through.set(String(r.provider_id), r.seen_through);
+        through.set(String(r.person_key), r.seen_through);
       }
     }
     return { known: true, through };
   }
 
-  /** The same, per thread of one vendor: one row per thread key on the page. */
+  /** The same, per thread of one person: one row per thread key on the page. */
   private async seenByThread(
     houseId: string,
     userId: string | null | undefined,
-    providerId: string,
+    personKey: string,
     threadKeys: string[],
   ): Promise<{ known: boolean; through: Map<string, string> }> {
     const through = new Map<string, string>();
@@ -1314,7 +1317,7 @@ export class MailService {
       .select("thread_key, seen_through")
       .eq("restaurant_id", houseId)
       .eq("user_id", userId)
-      .eq("provider_id", providerId)
+      .eq("person_key", personKey)
       .in("thread_key", [...new Set(threadKeys)]);
     if (error) {
       this.logger.error(`mail seen read failed: ${error.message}`);
@@ -1340,24 +1343,30 @@ export class MailService {
     houseId: string,
     userId: string | null | undefined,
     opts: { key?: unknown; with?: unknown; through?: unknown },
+    callerRole?: string | null,
   ): Promise<MailSeenAnswer> {
     const key = typeof opts.key === "string" ? opts.key.trim() : "";
     if (!key || key.length > 500) {
       throw new BadRequestException("Name the thread to open.");
     }
-    const withKey = typeof opts.with === "string" ? opts.with.trim() : "";
-    const providerId = PERSON_KEY_RE.exec(withKey)?.[1]?.toLowerCase();
-    if (!providerId) {
+    // A vendor, team or guest person (r111 mail-gap g4): the key the list drew.
+    const personKey = seenKeyOf(opts.with);
+    if (!personKey) {
       throw new BadRequestException("Name the thread's person.");
     }
     const through = mailSeenThroughOf(opts.through);
     if (typeof userId !== "string" || !UUID_RE.test(userId)) {
       throw new ForbiddenException(SEEN_NO_PERSON);
     }
+    // A caller who reads vendors only is told a team or guest thread is not
+    // there, exactly as GET /mail/threads answers them, and nothing is kept.
+    if (!personKey.startsWith("vendor:") && withholdsHouseLetters(callerRole)) {
+      throw new NotFoundException(SEEN_NOT_FOUND);
+    }
     const { data, error } = await this.db.rpc("mail_thread_mark_seen", {
       p_restaurant_id: houseId,
       p_user_id: userId,
-      p_provider_id: providerId,
+      p_person_key: personKey,
       p_thread_key: key,
       p_through: through,
     });
@@ -1369,7 +1378,7 @@ export class MailService {
     if (typeof kept !== "string") {
       throw new NotFoundException(SEEN_NOT_FOUND);
     }
-    return { key, with: `vendor:${providerId}`, seenThrough: kept };
+    return { key, with: personKey, seenThrough: kept };
   }
 
   /**
