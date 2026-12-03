@@ -150,6 +150,12 @@ describe('the good inside a batch that says nothing (r111 g5)', () => {
     expect(screen.getAllByRole('link')).toHaveLength(1);
   });
 
+  it('two goods of one batch are two goods: they do not say', () => {
+    const stock = ['Carrot', 'Onion'].map((name) => ({ name, via: 'House lamb stock' }));
+    render(<WhatIsInAServe data={martini(stock)} unsaved={false} />);
+    expect(said()).toBe('No allergen can be ruled out: Carrot, Onion (in House lamb stock) do not say what they contain.');
+  });
+
   it('an older gateway sends only words, and they are said as before', () => {
     render(<WhatIsInAServe data={recipe(readable({ allergens: {}, allergensUnstatedBy: ['Campari', 'Campari'] }))} unsaved={false} />);
     expect(said()).toBe('No allergen can be ruled out: Campari does not say what it contains.');

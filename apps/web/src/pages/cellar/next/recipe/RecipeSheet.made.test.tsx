@@ -42,10 +42,10 @@ const sourTest = (): CocktailRecipe => ({
   legacyLines: [],
 });
 
-function mount() {
+function mount(over: Partial<CocktailRecipe> = {}) {
   h.get.mockImplementation(async (url: string) => {
     if (url === '/settings/currency') return { data: { restaurantId: RID, code: 'TRY', country: 'Turkey', readable: true, reason: null, statedAt: null } };
-    if (url === `/recipes/${RID}/cocktails/${CID}`) return { data: sourTest() };
+    if (url === `/recipes/${RID}/cocktails/${CID}`) return { data: { ...sourTest(), ...over } };
     if (url === `/recipes/${RID}/cocktails/${CID}/versions`) return { data: [] };
     if (url === `/recipes/${RID}/shelf`) return { data: [] };
     throw new Error(`unexpected GET ${url}`);
@@ -93,5 +93,28 @@ describe('a drink with a made line, amended on the web', () => {
     await waitFor(() => expect(h.put).toHaveBeenCalledTimes(1));
     expect((screen.getAllByLabelText('Amount')[1] as HTMLInputElement).value).toBe('40');
     expect(screen.getByTestId('made-from')).toBeInTheDocument();
+  });
+});
+
+describe('the good inside the mix that says nothing (r111 g5)', () => {
+  const whatIsIn = {
+    readable: true as const,
+    figures: Object.fromEntries(
+      ['energyKcal', 'fatG', 'saturatesG', 'carbohydrateG', 'sugarsG', 'proteinG', 'saltG', 'alcoholMl'].map((k) => [k, { value: null, atLeast: false, missing: [] }]),
+    ) as never,
+    notCounted: [],
+    allergens: { milk: 'not_stated' as const },
+    allergensUnstatedBy: ['Lemon cordial (in House Sour Mix)'],
+    allergensUnstatedGoods: [{ name: 'Lemon cordial', via: 'House Sour Mix', inventoryId: 'cordial-1' }],
+  };
+  it('a manager opens the good in Inventory from the sheet', async () => {
+    mount({ whatIsIn });
+    expect(await screen.findByRole('link', { name: 'Lemon cordial' })).toHaveAttribute('href', '/inventory?open=cordial-1');
+  });
+  it('staff read the good with no link', async () => {
+    h.auth = { activeRestaurantId: RID, activeRole: 'staff', user: { userId: 'u2', role: 'staff' } };
+    mount({ whatIsIn });
+    expect(await screen.findByTestId('recipe-whatisin-allergens-unstated')).toHaveTextContent('Lemon cordial (in House Sour Mix) does not say what it contains.');
+    expect(screen.queryByRole('link', { name: 'Lemon cordial' })).toBeNull();
   });
 });

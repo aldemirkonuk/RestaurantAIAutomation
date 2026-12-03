@@ -163,7 +163,7 @@ function Allergens({ w, mayEdit }: { w: Extract<NonNullable<CocktailRecipe['what
           {silent.length > 0 && unread.length > 0 ? '; ' : null}
           {unread.length > 0 ? (
             <>
-              <Phrases phrases={unread} mayEdit={false} /> could not be read
+              <Phrases phrases={unread} mayEdit={mayEdit} /> could not be read
             </>
           ) : null}
           .
