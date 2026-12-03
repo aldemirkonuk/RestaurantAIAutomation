@@ -4127,6 +4127,32 @@ describe("the plan's margin, for an owner or manager only (r109 menu-g4)", () =>
     expect(said).not.toContain("marginPct");
   });
 
+  // r112 menu-r112-4 (DD-r110-27, DD-r111-26): with a cost seeded, no key of a
+  // staff reply that names cost, margin, target or ratio holds a value, the
+  // costs are never read for staff, and the kept version reads the same.
+  it("a staff reply holds no value under any cost, margin, target or ratio key, and never reads the costs", async () => {
+    const COSTLY = /cost|margin|target|ratio|purchase/i;
+    const valued = (v: unknown, path = "$"): string[] =>
+      v && typeof v === "object"
+        ? Object.entries(v as Record<string, unknown>).flatMap(([k, x]) =>
+            COSTLY.test(k) && x !== null && x !== undefined ? [`${path}.${k}`] : valued(x, `${path}.${k}`),
+          )
+        : [];
+    const tables = house();
+    // A cost read that fails would be said in marginReason; staff must never get that far.
+    (tables as any).__readFails = [{ inventory_lot_rollup: "rollup down" }];
+    const service = makeService(tables);
+    const plan = await service.planFor("rest-1", "menu-new", { margin: false });
+    const version = await service.getVersion("rest-1", "menu-new", { rawLine: false });
+    expect(valued(plan)).toEqual([]);
+    expect(valued(version)).toEqual([]);
+    expect(plan.marginReason).toBeNull();
+    for (const said of [JSON.stringify(plan), JSON.stringify(version)]) {
+      expect(said).not.toContain("19.37");
+      expect(said).not.toMatch(/"(targetPct|marginPct|atHouseNow|atThisMenu)"/);
+    }
+  });
+
   it("the fingerprint is the same with and without margin, and a cost that moves does not change it", async () => {
     const tables = house();
     const service = makeService(tables);
