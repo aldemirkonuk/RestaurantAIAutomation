@@ -65,8 +65,9 @@ describe('seats, service and restock offer bars and a line', () => {
   it('the room: checks (a count) beside the average check (money), in two units', () => {
     const view = seats.view(seats.select(SEATS) as never, ctx);
     const ms = view.cats?.measures ?? [];
-    expect(ms.map((m) => m.key)).toEqual(['checks', 'avg']);
-    expect(ms.map((m) => m.unit)).toEqual(['checks', 'per check']);
+    // r111 g1: the running share rides along, on its own % axis.
+    expect(ms.map((m) => m.key)).toEqual(['checks', 'avg', 'share']);
+    expect(ms.map((m) => m.unit)).toEqual(['checks', 'per check', '% of takings at a table']);
     // The table with no average check is a gap, not a zero.
     expect(ms[1].values).toEqual([75, null]);
     const plan = planCombo(view.cats!, { bars: 'checks', line: 'avg' });

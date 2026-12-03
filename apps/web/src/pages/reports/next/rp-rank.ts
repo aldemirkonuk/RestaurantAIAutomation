@@ -99,7 +99,9 @@ export function ranked(
 ): { series: CatSeries; caption: string | null; cut: boolean } {
   const rank = series.rank;
   if (!rank) return { series, caption: null, cut: false };
-  const cut = rankSlice(series.data, series.measures, cap, end, max);
+  // A measure bound to one end (a running share, r111 g1) is not offered from the other.
+  const offered = series.measures?.filter((m) => !m.end || m.end === end);
+  const cut = rankSlice(series.data, offered, cap, end, max);
   return {
     series: { ...series, data: cut.data, ...(cut.measures ? { measures: cut.measures } : {}) },
     caption: rankCaption(cut, rank, end),
