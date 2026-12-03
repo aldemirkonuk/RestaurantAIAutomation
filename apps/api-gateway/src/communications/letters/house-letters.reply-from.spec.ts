@@ -75,13 +75,13 @@ const theirLetter = (o: Record<string, unknown> = {}) => ({
   ...o,
 });
 
-function build(o: { grants?: unknown[]; letter?: Record<string, unknown> | null } = {}) {
+function build(o: { grants?: unknown[]; letter?: Record<string, unknown> | null; choice?: unknown[] } = {}) {
   const { db, inserts } = stub({
     providers: [{ id: PROVIDER, name: "Fikri", contact_email: "fikri@fikritarim.com", primary_contact: null }],
     provider_contacts: [],
     analytics_insights: [],
     integration_oauth_connections: o.grants ?? GRANTS,
-    house_mail_sender_choice: CHOICE,
+    house_mail_sender_choice: o.choice ?? CHOICE,
     procurement_conversations: o.letter === null ? [] : [theirLetter(o.letter ?? {})],
   });
   const sender = new HouseSenderService(db, { get: () => undefined } as any);
@@ -105,13 +105,22 @@ const dto = (o: Record<string, unknown> = {}) => ({
 });
 
 describe("a reply leaves from the mailbox their letter came to (r111 mail-gap g1)", () => {
-  it("a reply to a letter Ayşe's mailbox read leaves through Ayşe's sending grant, not the house's choice", async () => {
-    const { svc, inserts, redeem } = build();
+  it("a reply to a letter Ayşe's mailbox read leaves through Ayşe's sending grant when the house has chosen no sender", async () => {
+    const { svc, inserts, redeem } = build({ choice: [] });
     await svc.queue({ restaurantId: HOUSE, userId: MGR, dto: dto() as any, challenge: "c" } as any);
     expect(inserts[0].email_headers.sender_connection_id).toBe(SEND_AYSE);
     // Nothing proves the send grant is the same Google account: it is the same person's.
     expect(inserts[0].email_headers.reply_from).toBe("same_person");
     expect(redeem.mock.calls[0][0].args.from).toBe(`grant:${SEND_AYSE}`);
+  });
+
+  it("an unproven same-person grant never outranks the house's valid choice: the choice stands, and says why", async () => {
+    // The house chose Mehmet's mailbox; nothing proves Ayşe's sending grant is the mailbox the letter came to.
+    const { svc, inserts, redeem } = build();
+    await svc.queue({ restaurantId: HOUSE, userId: MGR, dto: dto() as any, challenge: "c" } as any);
+    expect(inserts[0].email_headers.sender_connection_id).toBe(SEND_MGR);
+    expect(inserts[0].email_headers.reply_from).toBe("unproven");
+    expect(redeem.mock.calls[0][0].args.from).toBe(`grant:${SEND_MGR}`);
   });
 
   it("'Send from the house's address instead' leaves through the house's choice and says it was asked", async () => {
@@ -153,7 +162,7 @@ describe("a reply leaves from the mailbox their letter came to (r111 mail-gap g1
   });
 
   it("the hold is minted over the same From the queue sends from", async () => {
-    const { svc, issue } = build();
+    const { svc, issue } = build({ choice: [] });
     await svc.issueQueueSeal({ restaurantId: HOUSE, userId: MGR, dto: dto() as any });
     expect(issue.mock.calls[0][0].args.from).toBe(`grant:${SEND_AYSE}`);
     await svc.issueQueueSeal({ restaurantId: HOUSE, userId: MGR, dto: dto({ answers: undefined }) as any });
@@ -161,10 +170,13 @@ describe("a reply leaves from the mailbox their letter came to (r111 mail-gap g1
   });
 
   it("the composer's read says the reason before anything is held", async () => {
-    const { svc } = build();
+    const { svc } = build({ choice: [] });
     const pinned = await svc.replySender(HOUSE, MGR, ANSWERED, false);
     expect(pinned.identity.grant?.connectionId).toBe(SEND_AYSE);
     expect(pinned.replyFrom?.reason).toBe("same_person");
+    const chosen = await build().svc.replySender(HOUSE, MGR, ANSWERED, false);
+    expect(chosen.identity.grant?.connectionId).toBe(SEND_MGR);
+    expect(chosen.replyFrom?.reason).toBe("unproven");
     const asked = await svc.replySender(HOUSE, MGR, ANSWERED, true);
     expect(asked.identity.grant?.connectionId).toBe(SEND_MGR);
     expect(asked.replyFrom?.reason).toBe("asked");
