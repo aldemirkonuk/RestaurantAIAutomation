@@ -198,7 +198,8 @@ export interface BulkInventoryLineResult {
   index: number;
   /** `stock_added` = the wine was already in inventory, so the quantity was appended to it. */
   /** `skipped_existing` = a createOnly line for a good the house already keeps, left as it is. */
-  status: 'created' | 'stock_added' | 'reactivated' | 'failed' | 'skipped_existing';
+  /** `skipped_removed` = a createOnly line for a good the house removed; it stays removed. */
+  status: 'created' | 'stock_added' | 'reactivated' | 'failed' | 'skipped_existing' | 'skipped_removed';
   inventoryId?: string;
   masterWineId?: string;
   wineName: string;

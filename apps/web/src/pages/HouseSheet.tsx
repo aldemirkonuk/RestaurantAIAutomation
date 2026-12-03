@@ -33,6 +33,10 @@ type Vendors = Array<{ id: string; name: string }> | 'unread' | null
 interface Outcome {
   created: number
   skipped: number
+  /** Rows that named a wine this same sheet had already added. */
+  sameSheet: number
+  /** Goods the house removed earlier: left removed. */
+  removed: number
   /** Goods the gateway answered as failed. */
   failed: SheetGood[]
   /** Goods never answered: their request did not go through. */
@@ -154,11 +158,16 @@ export default function HouseSheet() {
     const result: Outcome = {
       created: prior?.created ?? 0,
       skipped: prior?.skipped ?? 0,
+      sameSheet: prior?.sameSheet ?? 0,
+      removed: prior?.removed ?? 0,
       failed: [],
       notSent: [],
       oldGateway: false,
     }
     const parts = chunks(goods)
+    // Goods this run created: a later line the gateway resolves onto one of
+    // them is the sheet repeating itself, not a good the house already kept.
+    const addedHere = new Set<string>()
     for (let i = 0; i < parts.length; i++) {
       const part = parts[i]
       try {
@@ -173,8 +182,13 @@ export default function HouseSheet() {
         const answered = new Set<number>()
         for (const line of answer.results) {
           answered.add(line.index)
-          if (line.status === 'created') result.created += 1
-          else if (line.status === 'skipped_existing') result.skipped += 1
+          if (line.status === 'created') {
+            result.created += 1
+            if (line.inventoryId) addedHere.add(line.inventoryId)
+          } else if (line.status === 'skipped_existing') {
+            if (line.inventoryId && addedHere.has(line.inventoryId)) result.sameSheet += 1
+            else result.skipped += 1
+          } else if (line.status === 'skipped_removed') result.removed += 1
           else if (line.status === 'failed' && part[line.index]) result.failed.push(part[line.index])
         }
         part.forEach((g, idx) => {
@@ -310,6 +324,12 @@ export default function HouseSheet() {
               {notes.repeats > 0 && (
                 <li>{plural(notes.repeats, 'row repeats', 'rows repeat')} a name and size above, and became one good.</li>
               )}
+              {notes.otherSize.length > 0 && (
+                <li data-testid="sheet-other-size">
+                  One size per wine; {notes.otherSize.length === 1 ? 'row' : 'rows'} {notes.otherSize.join(', ')}{' '}
+                  {notes.otherSize.length === 1 ? 'stays' : 'stay'} out.
+                </li>
+              )}
               {notes.sizeUnread.length > 0 && (
                 <li>
                   Size not read, left unset: rows {notes.sizeUnread.map((n) => n.row).join(', ')}. Write it as
@@ -349,6 +369,18 @@ export default function HouseSheet() {
             <p className="mt-2 text-[#6d685f]">
               {plural(outcome.skipped, 'was', 'were')} already on your list and{' '}
               {outcome.skipped === 1 ? 'was' : 'were'} left as {outcome.skipped === 1 ? 'it is' : 'they are'}.
+            </p>
+          )}
+          {outcome.sameSheet > 0 && (
+            <p className="mt-2 text-[#6d685f]">
+              {plural(outcome.sameSheet, 'row', 'rows')} named a wine this sheet had already added, and went in
+              once.
+            </p>
+          )}
+          {outcome.removed > 0 && (
+            <p className="mt-2 text-[#6d685f]" data-testid="sheet-removed">
+              {plural(outcome.removed, 'good was', 'goods were')} removed from your list earlier and {outcome.removed === 1 ? 'stays' : 'stay'} removed.
+              Bring {outcome.removed === 1 ? 'it' : 'them'} back on Inventory.
             </p>
           )}
           {outcome.failed.length > 0 && (
