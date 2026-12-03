@@ -590,7 +590,29 @@ export interface TakeOffMenuAnswer {
   skipped: Array<{ id: string; name: string; why: string }>;
 }
 
+/** A drink's till sales over the last 30 house days (GET .../cocktails/:id/sold; r112 inventory g2). */
+export type RecipeSold =
+  | {
+      readable: true;
+      zone: string;
+      from: string;
+      to: string;
+      days: Array<{ day: string; sold: number; given: number; unread: number }>;
+      totals: { sold: number; given: number; unread: number };
+      source: string;
+    }
+  | { readable: false; reason: string };
+
 export const dishesApi = {
+  /** A drink's till sales over the last 30 house days; quantities only. */
+  async drinkSold(restaurantId: string, cocktailId: string): Promise<RecipeSold> {
+    const r = await apiClient.get<RecipeSold>(`${base(restaurantId)}/cocktails/${encodeURIComponent(cocktailId)}/sold`);
+    // A read answer without its days is unread, never thirty empty days.
+    if (r.data?.readable === true && !Array.isArray(r.data.days)) throw new Error('The sales came back without their days.');
+    if (typeof r.data?.readable !== 'boolean') throw new Error('The sales came back in a shape this page does not read.');
+    return r.data;
+  },
+
   async list(restaurantId: string): Promise<DishListRow[]> {
     const r = await apiClient.get<DishListRow[]>(`${base(restaurantId)}/dishes`);
     return r.data;

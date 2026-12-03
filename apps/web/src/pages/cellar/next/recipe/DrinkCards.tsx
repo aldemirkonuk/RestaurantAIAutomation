@@ -35,6 +35,8 @@ import { alcoholGrams, figureAmount, figureUnknown, names } from './WhatIsInASer
 import { formatHousePercent } from '../../../../lib/house-number';
 import { recipeWords, type RecipeWords } from './recipeWords';
 import { lineShares, type ShareInput } from './lineShare';
+import { useState } from 'react';
+import { SoldDays, soldFace, type SoldState } from './DrinkSold';
 
 interface Card {
   id: string;
@@ -334,6 +336,8 @@ export default function DrinkCards({
   sayPct = readerPercent,
   tax = UNSET_TAX,
   nutritionId,
+  sold,
+  saySold = (n: number) => String(Math.round(n * 10) / 10),
 }: {
   data: CocktailRecipe;
   /** Null for a role that does not see money: then no cost or price card. */
@@ -362,7 +366,16 @@ export default function DrinkCards({
    * and pure-alcohol cards open it (r36 recipes audit, gap 9).
    */
   nutritionId?: string;
+  /**
+   * The till's sales over 30 house days (r112 inventory g2). Absent: no
+   * 'Sold (30 days)' card. Pressing a read card opens its days, just above
+   * the card of what is in a serve.
+   */
+  sold?: SoldState;
+  /** A count of serves in the house's number form, one decimal at most. */
+  saySold?: (n: number) => string;
 }) {
+  const [daysOpen, setDaysOpen] = useState(false);
   const isDish = data.kind === 'dish';
   const words = recipeWords(data.kind);
   const draft = unsaved && draftCost ? draftCost : null;
@@ -395,11 +408,13 @@ export default function DrinkCards({
         counted: l.role === 'stocked',
       }));
   const shared = cost && sayMoney ? shareLines(shareItems, sayPct) : null;
+  const daysId = `${nutritionId ?? `rcp-${data.cocktail.id}`}-sold-days`;
   const cards = [
     cost,
     sayMoney ? priceCard(data, sayMoney, words) : null,
     sayMoney ? pourCostCard(shownCost, data.cocktail.price, sayPct, tax) : null,
     sayMoney ? marginCard(shownCost, data.cocktail.price, sayMoney, words, tax) : null,
+    sold ? { id: 'sold', label: 'Sold (30 days)', ...soldFace(sold, saySold) } : null,
     ingredientsCard(data),
     ...nutritionCards(data, words),
   ]
@@ -426,7 +441,23 @@ export default function DrinkCards({
             data-known={c.known ? 'true' : 'false'}
             data-warn={c.warn ? 'true' : 'false'}
           >
-            {nutritionId && OPENS_NUTRITION.has(c.id) ? (
+            {c.id === 'sold' && sold?.status === 'read' ? (
+              <button
+                type="button"
+                className="cl-rcp-card-btn cl-focus"
+                aria-expanded={daysOpen}
+                aria-controls={daysId}
+                title="See its days"
+                data-testid="drink-card-sold-open"
+                onClick={() => {
+                  setDaysOpen(true);
+                  // After the days are drawn: they sit just above what is in a serve.
+                  requestAnimationFrame(() => openNutrition(daysId));
+                }}
+              >
+                <CardFace c={c} />
+              </button>
+            ) : nutritionId && OPENS_NUTRITION.has(c.id) ? (
               <button
                 type="button"
                 // .cl-rcp-card-btn: the card's column, no button chrome, 44 px to tap (#2114).
@@ -444,6 +475,7 @@ export default function DrinkCards({
           </li>
         ))}
       </ul>
+      {daysOpen && sold?.status === 'read' ? <SoldDays data={sold.data} id={daysId} say={saySold} /> : null}
       {shared ? (
         <div className="cl-rcp-card-said" data-testid="line-shares-block" style={{ marginTop: 8 }}>
           <span>Share of the cost a {words.unit}</span>
