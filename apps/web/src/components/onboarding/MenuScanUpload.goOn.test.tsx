@@ -19,18 +19,16 @@ vi.mock('../../services/api/menus', () => ({
 vi.mock('../../lib/fitPhoto', () => ({
   fitPhotoForReading: async (img: string) => ({ base64: 'AAAA', dataUrl: img }),
 }))
-vi.mock('../scanner/CameraCapture', () => ({
-  CameraCapture: ({ onCapture }: { onCapture: (image: string) => void }) => (
-    <button type="button" onClick={() => onCapture('data:image/jpeg;base64,AAAA')}>
-      Take the photo
-    </button>
-  ),
-}))
+vi.mock('../../lib/photoDataUrl', () => ({ fileToDataUrl: async () => 'data:image/jpeg;base64,AAAA' }))
 
 import { GO_ON_AFTER_MS, MenuScanUpload } from './MenuScanUpload'
 import { MENU_READING_KEY } from '../../lib/houseMenuReading'
 
 const HELD = 'This can take a minute. Go on to your house; it says there when the menu is read.'
+const take = () =>
+  fireEvent.change(document.querySelector('input[type="file"]') as HTMLInputElement, {
+    target: { files: [new File([new Uint8Array([1])], 'menu.jpg', { type: 'image/jpeg' })] },
+  })
 const onSuccess = vi.fn()
 const onGoOn = vi.fn()
 
@@ -56,7 +54,7 @@ afterEach(() => {
 
 async function sendPhoto() {
   render(<MenuScanUpload onSuccess={onSuccess} onGoOn={onGoOn} />)
-  fireEvent.click(screen.getByRole('button', { name: 'Take the photo' }))
+  take()
   await act(async () => {})
 }
 
@@ -109,7 +107,7 @@ describe('MenuScanUpload: go on to the house while the menu is read', () => {
 
   it('with no way on given (another page), nothing is offered', async () => {
     render(<MenuScanUpload onSuccess={onSuccess} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Take the photo' }))
+    take()
     await act(async () => {})
     act(() => h.onReading?.('m-1'))
     await act(async () => vi.advanceTimersByTime(GO_ON_AFTER_MS * 2))
@@ -141,7 +139,7 @@ describe('MenuScanUpload: go on to the house while the menu is read', () => {
 
   it('leaving the page stops the wait and a late answer says nothing', async () => {
     const view = render(<MenuScanUpload onSuccess={onSuccess} onGoOn={onGoOn} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Take the photo' }))
+    take()
     await act(async () => {})
     expect(h.signal?.aborted).toBe(false)
     view.unmount()
