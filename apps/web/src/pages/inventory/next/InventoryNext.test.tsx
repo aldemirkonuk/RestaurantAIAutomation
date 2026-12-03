@@ -2059,7 +2059,7 @@ describe('a house of goods is not a cellar', () => {
     mock.data = data({ rows: [row({ id: 'a', name: 'Ankara Red' }), flour()], rawItems: [goods[0]] });
     renderPage();
     expect(document.body.textContent).toContain('The stock room · Inventory');
-    expect(screen.getByPlaceholderText('Search goods, producers, grapes')).toBeTruthy();
+    expect(screen.getByPlaceholderText('Search goods, producers')).toBeTruthy();
     expect(screen.getByTestId('inventory-read-sentence').textContent).toMatch(/^2 goods: .*bottles? of drink, and 1 food or supply/);
     expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toContain('Good');
   });
@@ -2144,7 +2144,11 @@ describe('readSentence in a house of goods', () => {
     expect(houseWordsFor(['food', 'supply'])).toBe(GOODS_WORDS);
     expect(houseWordsFor(['drink', 'food'])).toBe(MIXED_WORDS);
     expect(houseWordsFor([])).toBe(DRINK_WORDS);
-    expect(MIXED_WORDS).toEqual({ place: 'stock room', one: 'good', map: 'Cellar map', many: 'goods', search: 'Search goods, producers, grapes', bottles: true });
+    expect(MIXED_WORDS).toEqual({ place: 'stock room', one: 'good', map: 'Cellar map', many: 'goods', search: 'Search goods, producers', bottles: true });
+    // r112 inventory-8: only a house of drinks promises grapes in the hint.
+    expect(MIXED_WORDS.search).not.toMatch(/grape/);
+    expect(GOODS_WORDS.search).not.toMatch(/grape/);
+    expect(DRINK_WORDS.search).toMatch(/grape/);
   });
 
   it('sortWords says good for a house of goods and title otherwise', async () => {
