@@ -53,6 +53,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Seal, Wordmark } from '@/components/mudavym';
+import { openStack } from '@/components/mudavym/overlayState';
 import { animate, settle } from '@/lib/mudavym';
 import AskTheBook from './AskTheBook';
 import { compareOffered, tillAnswersCompare } from './rp-registers-trade';
@@ -313,6 +314,48 @@ export default function ReportsNext({ ground }: ReportsNextProps) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  /* V lays the cutting you are on full screen, and V again leaves (Grafana's panel `v`; r112 g6). The
+     cutting is the one with focus within, else the last one the pointer entered (a fine pointer only).
+     It presses that cutting's own full-screen button, so the entry, its `rpFlat` state, Back and the
+     focus return are the button's, and a cutting with no such button (the desk, arranging) is left
+     alone. Not in a field, not with a modifier, not under any overlay. The flat view closes itself. */
+  const arrangingRef = useRef(false);
+  arrangingRef.current = arranging;
+  useEffect(() => {
+    let hovered: Element | null = null;
+    const fine = () => {
+      try {
+        return window.matchMedia('(pointer: fine)').matches;
+      } catch {
+        return false;
+      }
+    };
+    const onEnter = (e: Event) => {
+      const cut = e.target instanceof Element ? e.target.closest('.rp-cut') : null;
+      if (cut && fine()) hovered = cut;
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== 'v' || e.repeat || e.defaultPrevented) return;
+      if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+      if (arrangingRef.current || openStack.length > 0) return;
+      const t = e.target instanceof Element ? e.target : null;
+      if (t?.closest('input,select,textarea,[contenteditable="true"],[contenteditable=""]')) return;
+      const focused = document.activeElement instanceof Element ? document.activeElement.closest('.rp-cut') : null;
+      const cut = focused ?? (hovered?.isConnected ? hovered : null);
+      const opener = cut?.querySelector<HTMLElement>('.rp-flat-open');
+      if (!opener) return;
+      e.preventDefault();
+      opener.click();
+    };
+    // pointerenter does not bubble; the capture phase still reaches the document.
+    document.addEventListener('pointerenter', onEnter, true);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerenter', onEnter, true);
+      window.removeEventListener('keydown', onKey);
+    };
   }, []);
 
   const view = draft ?? data.sheet;
