@@ -157,9 +157,9 @@ describe("price movers read (r111 invoices-r111-g4)", () => {
       procurement_documents: [doc("d1"), doc("d2", { doc_date: "2026-11-02" })],
       procurement_document_lines: [line("l1", "d1", "g1", 100, 10), line("l2", "d2", "g1", 150, 10)],
       procurement_credits: [
-        { id: "c1", restaurant_id: HOUSE, document_line_id: "l2", state: "credited", credited_amount: 30, currency: "usd" },
-        { id: "c2", restaurant_id: HOUSE, document_line_id: "l2", state: "open", credited_amount: 20, currency: "USD" },
-        { id: "c3", restaurant_id: HOUSE, document_line_id: "l2", state: "credited", credited_amount: 10, currency: "EUR" },
+        { id: "c1", restaurant_id: HOUSE, document_line_id: "l2", state: "credited", reason: "price_variance", credited_amount: 30, currency: "usd" },
+        { id: "c2", restaurant_id: HOUSE, document_line_id: "l2", state: "open", reason: "price_variance", credited_amount: 20, currency: "USD" },
+        { id: "c3", restaurant_id: HOUSE, document_line_id: "l2", state: "credited", reason: "price_variance", credited_amount: 10, currency: "EUR" },
       ],
     });
     const read = await readPriceMovers(client, HOUSE, "2026-11-01", "2026-11-30");
@@ -167,6 +167,24 @@ describe("price movers read (r111 invoices-r111-g4)", () => {
     expect(read.result.all[0].lastCents).toBe(1200n);
     expect(read.result.all[0].impactCents).toBe(2000n);
     expect(read.creditsNotApplied).toBe(1);
+  });
+
+  it("R6b: a credit for damage, a short count or a never-sent line is not a price move; the price that held stays held", async () => {
+    // Two papers, 12 Malbec at 120.00 each: the price never moved.
+    const reasons = ["damaged", "qty_short", "short_shipped", "never_ordered"];
+    const { client } = fakeClient({
+      procurement_documents: [doc("d1"), doc("d2", { doc_date: "2026-11-02" })],
+      procurement_document_lines: [line("l1", "d1", "g1", 120, 12), line("l2", "d2", "g1", 120, 12)],
+      procurement_credits: reasons.map((reason, i) => ({
+        id: `c${i}`, restaurant_id: HOUSE, document_line_id: "l1", state: "credited", reason, credited_amount: i === 3 ? 120 : 20, currency: "USD",
+      })),
+    });
+    const read = await readPriceMovers(client, HOUSE, "2026-11-01", "2026-11-30");
+    expect(read.result.increases).toEqual([]);
+    expect(read.result.decreases).toEqual([]);
+    expect(read.result.all[0].firstCents).toBe(1000n);
+    expect(read.result.all[0].impactMilliCents).toBe(0n);
+    expect(read.creditsNotApplied).toBe(0);
   });
 
   it("R7: a 375 ml and a 750 ml line of one good are never compared; a good's first line contributes 0", async () => {

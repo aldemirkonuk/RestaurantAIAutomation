@@ -149,7 +149,10 @@ export async function readPriceMovers(client: Client, restaurantId: string, from
 
   const mapped = lines.filter((l) => !!l.inventory_id);
   // Only a credit the supplier has actually given (state credited) changes
-  // what a bottle cost; a claim still open is not money yet.
+  // what a bottle cost; a claim still open is not money yet. And only a credit
+  // for the PRICE (reason price_variance) does: a damaged, short or never-sent
+  // bottle was not a cheaper bottle, and the house's own cost path moves cost
+  // for price_variance alone (delivery-stock.service.ts).
   const credited = new Map<string, { cents: bigint; currency: string }[]>();
   for (const ids of chunks(mapped.map((l) => l.id), IN_CHUNK)) {
     const rows = await keyset<{ id: string; document_line_id: string; credited_amount: number | string | null; currency: string | null }>(
@@ -159,6 +162,7 @@ export async function readPriceMovers(client: Client, restaurantId: string, from
           .select("id, document_line_id, credited_amount, currency")
           .eq("restaurant_id", restaurantId)
           .eq("state", "credited")
+          .eq("reason", "price_variance")
           .in("document_line_id", ids);
         if (after) q = q.gt("id", after);
         return q.order("id", { ascending: true }).limit(PAGE);
