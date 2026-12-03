@@ -6,7 +6,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { formatMoney } from '@/lib/currency';
-import MenuGuest, { NOT_AVAILABLE } from './MenuGuest';
+import MenuGuest, { NOT_AVAILABLE, guestHeading } from './MenuGuest';
 import { MenuGuestLink } from './MenuGuestLink';
 
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), delete: vi.fn() }));
@@ -122,5 +122,23 @@ describe('the Guest link fold on /menu', () => {
     await waitFor(() => expect(api.delete).toHaveBeenCalledWith('/menus/guest-link'));
     expect(await screen.findByText('The guest link is off: no QR opens the menu.')).toBeInTheDocument();
     expect(screen.queryByTestId('menu-guest-qr')).not.toBeInTheDocument();
+  });
+});
+
+describe('the guest menu section heading (r112 menu-r112-8)', () => {
+  it('says a lowercase heading as the owner does, and leaves a heading with a capital as typed', () => {
+    expect(guestHeading('red')).toBe('Red wine');
+    expect(guestHeading('soft drink')).toBe('Soft drinks');
+    expect(guestHeading('small plates')).toBe('Small Plates');
+    expect(guestHeading('çorbalar')).toBe('Çorbalar');
+    expect(guestHeading('Çorbalar')).toBe('Çorbalar');
+    expect(guestHeading('BBQ')).toBe('BBQ');
+    expect(guestHeading(null)).toBeNull();
+    expect(guestHeading('  ')).toBe('  ');
+  });
+
+  it('the page prints it', async () => {
+    openGuest(200, { ...ready, sections: [{ heading: 'red', lines: ready.sections[1].lines }] });
+    expect(await screen.findByRole('heading', { name: 'Red wine' })).toBeInTheDocument();
   });
 });
