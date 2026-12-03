@@ -10,6 +10,8 @@ import {
   SwitchCamera,
 } from 'lucide-react'
 import { SCAN_ACCEPT, isScannable, resetFileInput } from '../../lib/uploadAccept'
+import { assessSource, type FrameFlag } from '../../lib/frame-quality'
+import { FrameQualityRow } from './FrameQualityRow'
 
 const ORCHESTRATOR_URL =
   import.meta.env?.VITE_AGENT_ORCHESTRATOR_URL ||
@@ -74,6 +76,13 @@ export function CameraCapture({
   const [boundingBoxes, setBoundingBoxes] = useState<BoundingBox[]>([])
   const [facingMode, setFacingMode] = useState<'user' | 'environment'>('environment')
   const [isCapturing, setIsCapturing] = useState(false)
+  // A photo the quality check flagged waits here for Retake or Send anyway.
+  // The check never blocks: it holds the send for one tap, nothing more.
+  const [held, setHeld] = useState<{
+    base64: string
+    cause: FrameFlag
+    source: 'camera' | 'file'
+  } | null>(null)
   const [wsConnected, setWsConnected] = useState(false)
   const [cameraModalOpen, setCameraModalOpen] = useState(false)
   const [isStartingCamera, setIsStartingCamera] = useState(false)
@@ -374,6 +383,13 @@ export function CameraCapture({
 
       const base64 = canvas.toDataURL('image/jpeg', 0.9).split(',')[1]
 
+      const verdict = assessSource(canvas, canvas.width, canvas.height)
+      if (verdict?.cause) {
+        // Keep the camera running so Retake is one tap.
+        setHeld({ base64, cause: verdict.cause, source: 'camera' })
+        return
+      }
+
       stopCamera()
       if (useCameraModal) setCameraModalOpen(false)
       onCapture(base64)
@@ -403,7 +419,20 @@ export function CameraCapture({
     reader.onload = () => {
       const result = reader.result as string
       const base64 = result.includes(',') ? result.split(',')[1] : result
-      onFileUpload(base64)
+      if (!file.type.startsWith('image/')) {
+        onFileUpload(base64)
+        return
+      }
+      // Images only: a PDF has no pixels to judge here. A photo that cannot
+      // be decoded is sent as before; the check never blocks.
+      const img = new Image()
+      img.onload = () => {
+        const verdict = assessSource(img, img.naturalWidth, img.naturalHeight)
+        if (verdict?.cause) setHeld({ base64, cause: verdict.cause, source: 'file' })
+        else onFileUpload(base64)
+      }
+      img.onerror = () => onFileUpload(base64)
+      img.src = result
     }
     reader.onerror = () => setCameraError(`Could not read "${file.name}". Try another file.`)
     reader.readAsDataURL(file)
@@ -411,6 +440,29 @@ export function CameraCapture({
     // selection fires no change event at all.
     resetFileInput(input)
   }
+
+  const retakeHeld = () => {
+    const was = held?.source
+    setHeld(null)
+    if (was === 'file') fileInputRef.current?.click()
+  }
+
+  const sendHeldAnyway = () => {
+    if (!held) return
+    const { base64, source } = held
+    setHeld(null)
+    if (source === 'camera') {
+      stopCamera()
+      if (useCameraModal) setCameraModalOpen(false)
+      onCapture(base64)
+    } else {
+      onFileUpload(base64)
+    }
+  }
+
+  const qualityRow = (
+    <FrameQualityRow cause={held?.cause ?? null} onRetake={retakeHeld} onSendAnyway={sendHeldAnyway} />
+  )
 
   const cameraLiveView = (
     <div className="flex-1 flex flex-col">
@@ -478,6 +530,8 @@ export function CameraCapture({
           )}
         </AnimatePresence>
       </div>
+
+      {qualityRow}
 
       {/* Camera controls */}
       <div className="px-4 py-4">
@@ -571,6 +625,8 @@ export function CameraCapture({
                 Upload Image or PDF
               </button>
             </div>
+
+            <div className="mt-2 -mx-4">{qualityRow}</div>
 
             {cameraError && (
               <div className="mt-4 p-3 bg-red-50 border border-red-200 rounded-xl text-sm text-red-700">
