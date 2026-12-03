@@ -1,0 +1,22 @@
+// r112 drinks-4 (walk W2): the owner sheets are portalled out of .cl-rcp, so their buttons, picker search and picks
+// were 30 px tall at 375. The one rule is read from the touch @media block, as the page's own rule is.
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+const css = readFileSync(join(__dirname, 'cellar-next.css'), 'utf8');
+const read = (f: string) => readFileSync(join(__dirname, f), 'utf8');
+
+describe('owner sheets are a thumb target on a phone or a coarse pointer', () => {
+  it('the touch @media block gives .cl-sheet buttons, boxes and picks a 44 px floor', () => {
+    const block = css.match(/@media \(max-width: 719px\), \(pointer: coarse\) \{\s*\.cl-sheet \.cl-btn,[^}]*\}\s*\}/)?.[0] ?? '';
+    expect(block).toMatch(/\.cl-sheet \.cl-btn,/);
+    expect(block).toMatch(/\.cl-sheet \.cl-field,/);
+    expect(block).toMatch(/\.cl-sheet \.cl-rcp-pick \{ min-height: 44px; \}/);
+  });
+
+  it('the swap and the link sheets carry the class the rule hangs on', () => {
+    expect(read('recipe/SwapGood.tsx')).toMatch(/title="Swap a good"\s+className="cl-sheet"/);
+    expect(read('recipe/LooseLines.tsx')).toMatch(/title="Lines not linked to your shelf"\s+className="cl-sheet"/);
+  });
+});

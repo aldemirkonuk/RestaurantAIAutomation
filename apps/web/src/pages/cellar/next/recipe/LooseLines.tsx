@@ -116,6 +116,7 @@ function LooseSheet({ data, onClose }: { data: Answer; onClose: () => void }) {
       label="Link your drinks' loose lines to your shelf. Each link saves a new version of that drink; closing saves nothing."
       eyebrow="Recipes"
       title="Lines not linked to your shelf"
+      className="cl-sheet"
       closeLabel="Close"
     >
       <p className="cl-said" data-testid="loose-sheet-count">
