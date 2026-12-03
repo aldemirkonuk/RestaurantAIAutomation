@@ -686,6 +686,43 @@ export function tallyChannels(
   };
 }
 
+/** What one ingest did, per check and per line (ADR 0281). */
+export interface PosIngestResult {
+  provider: string;
+  received: number;
+  upserted: number;
+  /** Checks per channel this import named (ADR 0302). */
+  channels: ChannelTally;
+  wineItemsDetected: number;
+  /**
+   * Checks not imported because their closed_at was present and not read
+   * (ADR 0281, founder ruling F4): no pos_checks row, no stock, no
+   * consumption, and not counted in `upserted`, `wineItemsDetected` or
+   * `stock`. errors[] names the first 50 and counts the rest. Every other
+   * check received is upserted or named in errors[] as not stored.
+   */
+  refusedUnreadableDate: number;
+  errors: string[];
+  /**
+   * What the import did to stock (ADR 0281). Before this, a refused or
+   * skipped stock write was only logged and the result read as a clean
+   * import: 811 back-filled pours moved nothing with no word here (A-029).
+   */
+  stock: StockTally;
+  /**
+   * The one bell note for this import's refused checks (ADR 0281, amended
+   * 2026-10-05). Null when nothing was refused, so no note was due;
+   * otherwise whether it was filed, to how many bells, and why not.
+   */
+  bellNote: RefusedChecksNote | null;
+  /**
+   * Closed checks refused because their house day was already brought in from
+   * a till's day export (r112 invoices-r112-g1): a day carries the till's own
+   * checks or one imported day, never both. Named in errors[].
+   */
+  refusedImportedDay: number;
+}
+
 /**
  * PosHubService — the unified ingestion pipeline and the single POS door for
  * stock writes (SimPOS testbed plan, decision B13).
@@ -940,35 +977,7 @@ export class PosHubService {
     restaurantId: string,
     providerKey: string,
     payload: unknown,
-  ): Promise<{
-    provider: string;
-    received: number;
-    upserted: number;
-    /** Checks per channel this import named (ADR 0302). */
-    channels: ChannelTally;
-    wineItemsDetected: number;
-    /**
-     * Checks not imported because their closed_at was present and not read
-     * (ADR 0281, founder ruling F4): no pos_checks row, no stock, no
-     * consumption, and not counted in `upserted`, `wineItemsDetected` or
-     * `stock`. errors[] names the first 50 and counts the rest. Every other
-     * check received is upserted or named in errors[] as not stored.
-     */
-    refusedUnreadableDate: number;
-    errors: string[];
-    /**
-     * What the import did to stock (ADR 0281). Before this, a refused or
-     * skipped stock write was only logged and the result read as a clean
-     * import: 811 back-filled pours moved nothing with no word here (A-029).
-     */
-    stock: StockTally;
-    /**
-     * The one bell note for this import's refused checks (ADR 0281, amended
-     * 2026-10-05). Null when nothing was refused, so no note was due;
-     * otherwise whether it was filed, to how many bells, and why not.
-     */
-    bellNote: RefusedChecksNote | null;
-  }> {
+  ): Promise<PosIngestResult> {
     const provider = PROVIDER_BY_KEY[providerKey];
     if (!provider) throw new Error(`Unknown POS provider '${providerKey}'`);
     const adapter = ADAPTERS[providerKey];
@@ -977,7 +986,20 @@ export class PosHubService {
         `Provider '${providerKey}' is ${provider.status} — no adapter yet. Use 'generic_webhook' or 'csv_import' to bridge it today.`,
       );
 
-    const checks = adapter.normalize(payload);
+    return this.ingestChecks(restaurantId, providerKey, adapter.normalize(payload));
+  }
+
+  /**
+   * The ingest pipeline for checks already in the canonical shape. `ingest`
+   * normalises a provider's payload into it; the day import (r112
+   * invoices-r112-g1, `day-import.ts`) builds its checks itself, so a line
+   * with no net stays unpriced (price null) rather than the adapter's 0.
+   */
+  async ingestChecks(
+    restaurantId: string,
+    providerKey: string,
+    checks: CanonicalCheck[],
+  ): Promise<PosIngestResult> {
     const errors: string[] = [];
     const stock = new StockReport();
     if (!checks.length)
@@ -991,6 +1013,7 @@ export class PosHubService {
         errors: ["No recognizable checks in payload"],
         stock: stock.tally,
         bellNote: null,
+        refusedImportedDay: 0,
       };
 
     const [mappingLookup, tableLookup] = await Promise.all([
@@ -1016,6 +1039,10 @@ export class PosHubService {
     let refusedUnreadableDate = 0;
     const refusedChecks: RefusedCheck[] = [];
     const client = this.dbService.getClient();
+    // r112 invoices-r112-g1: a day brought in from a till's day export holds
+    // that day's sales; a till check closed inside it would count them twice.
+    const importedDay = await this.importedDayWindows(restaurantId, checks);
+    let refusedImportedDay = 0;
 
     for (const check of checks) {
       try {
@@ -1039,6 +1066,14 @@ export class PosHubService {
             errors.push(
               `${check.externalCheckId}: not imported, ${CLOSED_AT_NOT_READABLE} (closed_at was ${quoteClosedAt(check.closedAt)})`,
             );
+          }
+          continue;
+        }
+        const inDay = importedDay.refuse(check);
+        if (inDay) {
+          refusedImportedDay++;
+          if (refusedImportedDay <= MAX_REFUSED_CHECK_LINES) {
+            errors.push(`${check.externalCheckId}: not imported, ${inDay}`);
           }
           continue;
         }
@@ -1150,6 +1185,70 @@ export class PosHubService {
       errors,
       stock: t,
       bellNote,
+      refusedImportedDay,
+    };
+  }
+
+  /**
+   * The imported days (`day:YYYY-MM-DD`, source csv_import) whose window could
+   * hold one of these closed till checks, in ONE read per batch. The window is
+   * the day check's own opened_at..closed_at (the house's local 00:00 and
+   * 23:59:59), so no zone is read here. Candidates are the UTC date of each
+   * closed_at and the dates either side, which covers every zone.
+   *
+   * Fails closed: when the read fails, every closed till check in the batch
+   * is refused in words, since storing it could count a day twice.
+   */
+  async importedDayWindows(
+    restaurantId: string,
+    checks: CanonicalCheck[],
+  ): Promise<{ refuse: (c: CanonicalCheck) => string | null }> {
+    const live = checks.filter(
+      (c) => c.closedAt && !String(c.externalCheckId).startsWith("day:"),
+    );
+    const ids = new Set<string>();
+    for (const c of live) {
+      const t = Date.parse(String(c.closedAt));
+      if (!Number.isFinite(t)) continue;
+      for (const shift of [-1, 0, 1]) {
+        ids.add(`day:${new Date(t + shift * 86_400_000).toISOString().slice(0, 10)}`);
+      }
+    }
+    if (ids.size === 0) return { refuse: () => null };
+    const read = await this.dbService
+      .getClient()
+      .from("pos_checks")
+      .select("external_check_id, opened_at, closed_at")
+      .eq("restaurant_id", restaurantId)
+      .eq("source", "csv_import")
+      .in("external_check_id", [...ids]);
+    if (read?.error) {
+      const why = `whether its day was already brought in from a day export could not be read (${read.error.message}), so it was not stored`;
+      return {
+        refuse: (c) =>
+          c.closedAt && !String(c.externalCheckId).startsWith("day:") ? why : null,
+      };
+    }
+    const windows = ((read?.data ?? []) as Array<{
+      external_check_id: string;
+      opened_at: string | null;
+      closed_at: string | null;
+    }>)
+      .map((r) => ({
+        day: String(r.external_check_id).slice(4),
+        from: Date.parse(String(r.opened_at)),
+        to: Date.parse(String(r.closed_at)),
+      }))
+      .filter((w) => Number.isFinite(w.from) && Number.isFinite(w.to));
+    return {
+      refuse: (c) => {
+        if (!c.closedAt || String(c.externalCheckId).startsWith("day:")) return null;
+        const t = Date.parse(String(c.closedAt));
+        const w = windows.find((x) => t >= x.from && t <= x.to + 999);
+        return w
+          ? `${w.day} was already brought in from the till's day export, and one day never carries both`
+          : null;
+      },
     };
   }
 
@@ -1303,7 +1402,7 @@ export class PosHubService {
       name: string;
       external_item_id: string | null;
       qty: number;
-      price: number;
+      price: number | null;
       is_wine: boolean;
       inventory_id: string | null;
       sale_unit: string | null;
@@ -1603,7 +1702,7 @@ export class PosHubService {
       name: string;
       external_item_id: string | null;
       qty: number;
-      price: number;
+      price: number | null;
     },
     opts: {
       reason: "unmapped" | "no_sale_volume";
@@ -1669,7 +1768,7 @@ export class PosHubService {
     item: {
       name: string;
       qty: number;
-      price: number;
+      price: number | null;
       inventory_id: string | null;
     },
     resolved: ResolvedSaleVolume,
