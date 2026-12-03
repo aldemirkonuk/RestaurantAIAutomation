@@ -33,6 +33,7 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 
 const approveMock = vi.hoisted(() => ({
   mutate: vi.fn(),
@@ -157,6 +158,7 @@ function row(over: Partial<OrderRowVM> = {}): OrderRowVM {
 function mount(over: Partial<OrderRowVM> = {}, props: Record<string, unknown> = {}) {
   return render(
     <ResponsesSheet open onClose={() => {}} row={row(over)} {...props} />,
+    { wrapper: MemoryRouter },
   );
 }
 
@@ -508,6 +510,7 @@ describe('the ledger row opens it', () => {
         bulkRunning={false}
         {...props}
       />,
+      { wrapper: MemoryRouter },
     );
   }
 
