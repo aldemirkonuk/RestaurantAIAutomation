@@ -14,6 +14,10 @@ declare
   m1 uuid := 'a0112000-0000-4000-8000-000000000012';
   o2 uuid := 'a0112000-0000-4000-8000-000000000013';
   o3 uuid := 'a0112000-0000-4000-8000-000000000014';
+  x1 uuid := 'a0112000-0000-4000-8000-000000000015'; -- owner of h2 by users, also owner of h by access
+  x2 uuid := 'a0112000-0000-4000-8000-000000000016'; -- users says owner of h, access says manager
+  x3 uuid := 'a0112000-0000-4000-8000-000000000017'; -- users says manager of h, access says owner
+  x4 uuid := 'a0112000-0000-4000-8000-000000000018'; -- owner by access, but deactivated
   mw uuid := 'a0112000-0000-4000-8000-000000000101';
   mw2 uuid := 'a0112000-0000-4000-8000-000000000102';
   inv uuid := 'a0112000-0000-4000-8000-000000000201';
@@ -41,7 +45,16 @@ begin
     (o1, 'cm-o1@example.test', 'o1', h, 'owner'),
     (m1, 'cm-m1@example.test', 'm1', h, 'manager'),
     (o2, 'cm-o2@example.test', 'o2', h2, 'owner'),
-    (o3, 'cm-o3@example.test', 'o3', h3, 'owner');
+    (o3, 'cm-o3@example.test', 'o3', h3, 'owner'),
+    (x1, 'cm-x1@example.test', 'x1', h2, 'owner'),
+    (x2, 'cm-x2@example.test', 'x2', h, 'owner'),
+    (x3, 'cm-x3@example.test', 'x3', h, 'manager'),
+    (x4, 'cm-x4@example.test', 'x4', h, 'owner');
+  -- The house role lives in user_restaurant_access (ADR 0162/0164).
+  insert into public.user_restaurant_access (user_id, restaurant_id, role, is_active) values
+    (o1, h, 'owner', true), (m1, h, 'manager', true), (o2, h2, 'owner', true), (o3, h3, 'owner', true),
+    (x1, h2, 'owner', true), (x1, h, 'owner', true), (x2, h, 'manager', true),
+    (x3, h, 'owner', true), (x4, h, 'owner', false);
   insert into public.master_wine_library (id, wine_id, name, primary_type) values
     (mw, 'CM-TEST-1', 'CM test wine', 'red'), (mw2, 'CM-TEST-2', 'CM test wine 2', 'white');
   insert into public.restaurant_inventory (id, restaurant_id, master_wine_id, bottle_size_ml, pour_size_ml) values
@@ -73,6 +86,20 @@ begin
   begin perform public.close_cost_period(h, (now() at time zone 'Europe/Istanbul')::date, o1); code := 'none';
   exception when others then code := sqlstate; end;
   if code <> '22023' then raise exception 'CP0: a month not yet over cannot close, got %', code; end if;
+
+  -- CP0b: the house role is the access row, not public.users.role.
+  begin perform public.cost_period_owner_check(h, x1); code := 'none';
+  exception when others then code := sqlstate; end;
+  if code <> 'none' then raise exception 'CP0b: an owner of a second house may close, got %', code; end if;
+  begin perform public.cost_period_owner_check(h, x3); code := 'none';
+  exception when others then code := sqlstate; end;
+  if code <> 'none' then raise exception 'CP0b: the access row says owner, so x3 may close, got %', code; end if;
+  begin perform public.cost_period_owner_check(h, x2); code := 'none';
+  exception when others then code := sqlstate; end;
+  if code <> '42501' then raise exception 'CP0b: the access row says manager, so x2 may not, got %', code; end if;
+  begin perform public.cost_period_owner_check(h, x4); code := 'none';
+  exception when others then code := sqlstate; end;
+  if code <> '42501' then raise exception 'CP0b: a deactivated access row may not close, got %', code; end if;
 
   -- CP1: close October. 23:59 Istanbul is October; 00:00:30 is November.
   r := public.close_cost_period(h, date '2026-10-17', o1);
