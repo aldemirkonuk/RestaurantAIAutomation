@@ -188,6 +188,15 @@ export class DishesController {
     return this.dishes.drinkFigures(restaurantId, user?.role);
   }
 
+  @Get(":restaurantId/cocktails/:cocktailId/sold")
+  @ApiOperation({ summary: "A drink's till sales over the last 30 house days: serves sold and given by day, quantities only" })
+  drinkSold(
+    @Param("restaurantId", ParseUUIDPipe) restaurantId: string,
+    @Param("cocktailId", ParseUUIDPipe) cocktailId: string,
+  ) {
+    return this.dishes.drinkSold(restaurantId, cocktailId);
+  }
+
   @Get(":restaurantId/menu-prices")
   @ApiOperation({ summary: "The current menu's price for each dish and drink of the same name (nothing for a role without money)" })
   menuPrices(
