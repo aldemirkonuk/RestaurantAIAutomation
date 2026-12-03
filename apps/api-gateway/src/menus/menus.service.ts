@@ -32,6 +32,7 @@ import { UpdateOnboardingProgressDto } from "./dto/update-onboarding-progress.dt
 import { MenuReadWarning, WineExtractItem } from "./wine-extract-item.interface";
 import { itemNeedsPencil } from "./pencil-rule";
 import { isKitchenLine, lineForViewer, type LineView } from "./menu-line-view";
+import { setLineSoldOut, type SoldOutReply } from "./menu-sold-out";
 import { kindNoun, matchHouseGoods } from "./house-good-match";
 import { repriceIntoDraft, type RepriceReply } from "./menu-reprice";
 import { copyIntoDraft, houseDayWords } from "./menu-copy";
@@ -640,7 +641,7 @@ function menusUnreadable(error: { message?: string }): InternalServerErrorExcept
  * import's reply and the kept source file (tech-debt.d, this branch's entries).
  */
 export const LINE_SELECT =
-  "id, name, producer, category, vintage, region, country, grape_variety, by_glass_price, bottle_price, wine_library_id, inventory_item_id, source, status, review_notes, price_flag, price_flag_note, raw_extracted_text, created_at, line_no, description, printed_marks, printed_sizes, printed_page, printed_name_alt";
+  "id, name, producer, category, vintage, region, country, grape_variety, by_glass_price, bottle_price, wine_library_id, inventory_item_id, source, status, review_notes, price_flag, price_flag_note, raw_extracted_text, created_at, line_no, description, printed_marks, printed_sizes, printed_page, printed_name_alt, sold_out_until";
 
 /** The kinds of file a menu read keeps, sniffed from the bytes, never trusted from a name. */
 function sniffMime(bytes: Buffer): { mime: string; ext: string } {
@@ -1809,6 +1810,12 @@ export class MenusService {
    * from a different restaurant 404s rather than silently discarding
    * someone else's line.
    */
+  /** r112 menu-g1: mark a current line sold out for today, or clear it (menu-sold-out.ts). Any member. */
+  async setSoldOut(restaurantId: string, menuItemId: string, userId: string, soldOut: boolean): Promise<SoldOutReply> {
+    const zone = await this.houseZone(restaurantId);
+    return setLineSoldOut(this.dbService.supabase, { restaurantId, menuItemId, userId, soldOut, ...zone });
+  }
+
   async discardMenuItem(
     restaurantId: string,
     menuItemId: string,

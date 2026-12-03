@@ -84,6 +84,8 @@ export const MEMBER_LINE_KEYS = [
   "printed_sizes",
   // r111 menu-g3: the line's name in a second printed language, as printed.
   "printed_name_alt",
+  // r112 menu-g1: when the line's "sold out today" mark ends (null: no mark).
+  "sold_out_until",
 ] as const;
 
 /**
