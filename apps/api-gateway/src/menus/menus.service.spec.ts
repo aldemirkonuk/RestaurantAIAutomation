@@ -6,7 +6,8 @@ import {
   InternalServerErrorException,
   NotFoundException,
 } from "@nestjs/common";
-import { LINE_SELECT, MenusService, SOURCE_NOT_TAKEN, houseZoneOf, parseMenuPrice } from "./menus.service";
+import { LINE_SELECT, MenusService, NAME_ALT_MAX, SOURCE_NOT_TAKEN, houseZoneOf, parseMenuPrice } from "./menus.service";
+import { ReviewMenuItemDto } from "./dto/review-menu-item.dto";
 import { MEMBER_LINE_KEYS, seesRawLine } from "./menu-line-view";
 import { menuSheet } from "./menu-sheet";
 import { DatabaseService } from "../database/database.service";
@@ -682,6 +683,49 @@ describe("MenusService.reviewMenuItem — tenant isolation and the house price (
         newValue: "x",
       } as any),
     ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  describe("the second printed name (printed_name_alt)", () => {
+    const withAlt = () => ({ ...line(), name: "Lentil soup", printed_name_alt: "Mercimek çorbası" });
+    const edit = async (newValue: string, fieldName = "printed_name_alt") => {
+      const tables = { menu_items: [withAlt()], restaurant_menus: [CURRENT()] };
+      const service = makeService(tables, { rpc: changed });
+      const result = await service.reviewMenuItem("mi-1", "user-1", "rest-1", { fieldName, newValue } as any).catch((e) => e);
+      return { tables, result };
+    };
+
+    it("a blank value clears a wrong alt: stored as none, and the page is told what was stored", async () => {
+      const { tables, result } = await edit("   ");
+      expect(tables.menu_items[0].printed_name_alt).toBeNull();
+      expect(result).toMatchObject({ fieldName: "printed_name_alt", newValue: "" });
+    });
+
+    it("an alt that is the line's own name (case, Turkish I, spaces) is stored as none, never printed twice", async () => {
+      const { tables } = await edit("  LENTIL   soup ");
+      expect(tables.menu_items[0].printed_name_alt).toBeNull();
+    });
+
+    it("a real second name is stored trimmed", async () => {
+      const { tables, result } = await edit("  Kırmızı   mercimek ");
+      expect(tables.menu_items[0].printed_name_alt).toBe("Kırmızı mercimek");
+      expect(result.newValue).toBe("Kırmızı mercimek");
+    });
+
+    it("over 200 characters is a worded 400 and nothing is written, never the column's 500", async () => {
+      const { tables, result } = await edit("a".repeat(NAME_ALT_MAX + 1));
+      expect(result).toBeInstanceOf(BadRequestException);
+      expect(result.message).toMatch(/at most 200 characters/);
+      expect(tables.menu_items[0].printed_name_alt).toBe("Mercimek çorbası");
+    });
+
+    it("the DTO lets an empty value through for this field only; any other blank field is a worded 400", async () => {
+      const { validateSync } = await import("class-validator");
+      const mk = (fieldName: string, newValue: string) => Object.assign(new ReviewMenuItemDto(), { fieldName, newValue });
+      expect(validateSync(mk("printed_name_alt", ""))).toEqual([]);
+      const { tables, result } = await edit("  ", "name");
+      expect(result).toBeInstanceOf(BadRequestException);
+      expect(tables.menu_items[0].name).toBe("Lentil soup");
+    });
   });
 
   it("a price correction on the caller's own line writes the house's bottle price as 'import', by the person on the token", async () => {

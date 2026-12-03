@@ -1,4 +1,4 @@
-import { IsIn, IsString, IsNotEmpty, MaxLength } from "class-validator";
+import { IsIn, IsString, MaxLength } from "class-validator";
 
 export const EDITABLE_MENU_ITEM_FIELDS = [
   "name",
@@ -22,8 +22,9 @@ export class ReviewMenuItemDto {
   @IsIn(EDITABLE_MENU_ITEM_FIELDS)
   fieldName: EditableMenuItemField;
 
+  // Empty is allowed here for `printed_name_alt` only (it clears the second
+  // name); every other field refuses a blank value in the service, in words.
   @IsString()
-  @IsNotEmpty()
   @MaxLength(1000)
   newValue: string;
 }
