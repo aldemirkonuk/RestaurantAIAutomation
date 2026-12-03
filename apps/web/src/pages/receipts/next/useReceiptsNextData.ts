@@ -92,6 +92,23 @@ export interface ReceiptsNextData {
   cleanCapped: boolean;
   verified: ProcurementDocument[];
   verifiedKnown: boolean;
+  /**
+   * A lane's read is on its way: asked, not answered, not failed. The page
+   * holds that lane's place with an outline so the lanes under it do not jump
+   * as the reads land in any order (r41 invoices gap P8). A failed read is NOT
+   * reading, so the outline never stands in for the failure sentence, and with
+   * no house selected nothing is asked, so nothing is reading.
+   */
+  queueReading: boolean;
+  cleanReading: boolean;
+  verifiedReading: boolean;
+  /**
+   * At least one of the three reads is still on its way. A lane that answered
+   * EMPTY keeps its outline while this is true and lets go of it once, when the
+   * last read lands: collapsing as each one answered moved the page on two of
+   * four 375px cold loads (r103 walk, CLS 0.709). Failed reads do not count.
+   */
+  lanesSettling: boolean;
   verifiedCount: number | null;
   verifiedCapped: boolean;
   /** The search applied to the verified lane ('' = none). */
@@ -105,6 +122,8 @@ export interface ReceiptsNextData {
   olderError: string | null;
   /** null until the uncounted list answers — `[]` would read as "all clear". */
   deliveriesWithoutPaper: UnverifiedDelivery[] | null;
+  /** The door read FAILED (not merely pending); a pending read must not draw a line above the grid. */
+  deliveriesFailed: boolean;
   deliveriesKnown: boolean;
   isError: boolean;
   /** One sentence per query that failed, so a dead endpoint is never silent. */
@@ -274,6 +293,12 @@ export function useReceiptsNextData(): ReceiptsNextData {
     cleanCapped: cleanRows.length >= RECEIPTS_SERVER_WINDOWS.QUEUE_ITEMS,
     verified,
     verifiedKnown: verifiedQ.data !== undefined,
+    lanesSettling:
+      enabled &&
+      [queueQ, cleanQ, verifiedQ].some((q) => q.data === undefined && !q.isError),
+    queueReading: enabled && queueQ.data === undefined && !queueQ.isError,
+    cleanReading: enabled && cleanQ.data === undefined && !cleanQ.isError,
+    verifiedReading: enabled && verifiedQ.data === undefined && !verifiedQ.isError,
     verifiedCount: verifiedQ.data === undefined ? null : verified.length,
     verifiedCapped: verifiedHasOlder,
     verifiedTerm,
@@ -284,6 +309,7 @@ export function useReceiptsNextData(): ReceiptsNextData {
     olderError: older.error,
     deliveriesWithoutPaper: unverifiedQ.data === undefined ? null : unverifiedQ.data.items ?? [],
     deliveriesKnown: unverifiedQ.data !== undefined,
+    deliveriesFailed: unverifiedQ.isError,
     isError: failures.length > 0,
     failures,
     errorMessage: failures.join('; ') || 'unknown error',

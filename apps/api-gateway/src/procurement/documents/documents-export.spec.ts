@@ -1,6 +1,7 @@
 import { HttpException } from "@nestjs/common";
 import { DocumentsController } from "./documents.controller";
-import { formatCents, toCents, verifiedCsv, type ExportRow } from "./documents-export";
+import { formatCents, toCents, verifiedCsv, verifiedLinesCsv, type ExportRow } from "./documents-export";
+import { purchasesByCategory } from "./purchases-by-category";
 
 const row = (o: Partial<ExportRow> = {}): ExportRow => ({
   doc_number: "A-1", doc_date: "2026-11-01", doc_type: "invoice", vendor: "Acme",
@@ -69,5 +70,121 @@ describe("DocumentsController.exportVerified (r106 g5)", () => {
   it("a failed read throws a 500 in words, never an empty file", async () => {
     result = { data: null, error: { message: "boom" } };
     await expect(ctrl().exportVerified({ userId: "u", restaurantId: "r1", role: "manager" } as any)).rejects.toThrow(/no file was made/);
+  });
+});
+
+describe("the verified papers, one row per line (r110 g4, ?lines=1)", () => {
+  const paper = (o: Partial<Parameters<typeof verifiedLinesCsv>[0][number]> = {}) => ({
+    doc_number: "A-1", doc_date: "2026-11-02", doc_type: "invoice", vendor: "Acme",
+    currency: "USD", subtotal: null, freight: null, tax: "3.00", total: null,
+    lines: [
+      { line_no: 1, description: "Rioja", line_total: "20.00", deposit: "0.10", vat_rate_percent: 20, cls: "Wine" },
+      { line_no: 2, description: "Water", line_total: "10.00", vat_rate_percent: null, cls: null },
+    ],
+    ...o,
+  });
+  const rowsOf = (csv: string) => csv.trim().split("\r\n").map((l) => l.split(","));
+
+  it("gives each line its category, printed rate, net, tax share and deposit", () => {
+    const [head, a, b, total] = rowsOf(verifiedLinesCsv([paper()]));
+    expect(head.slice(7)).toEqual(["Category", "VAT rate", "Net", "Tax share", "Deposit"]);
+    expect(a.slice(5)).toEqual(["1", "Rioja", "Wine", "20%", "20.00", "2.00", "0.10"]);
+    expect(b.slice(7)).toEqual(["Not classed", "rate not printed", "10.00", "1.00", ""]);
+    // the tax shares sum to the paper's tax to the cent
+    expect(total).toEqual(["Total", "", "", "", "USD", "", "", "", "", "30.00", "3.00", "0.10"]);
+  });
+
+  it("a credit memo is negative, and two currencies are two Total rows", () => {
+    const csv = verifiedLinesCsv([
+      paper({ doc_type: "credit_memo", tax: null, lines: [{ line_no: 1, line_total: "5.00", cls: "Beer" }] }),
+      paper({ currency: "TRY", tax: null, lines: [{ line_no: 1, line_total: "100.00", cls: "Food" }] }),
+      paper({ currency: null, tax: null }),
+    ]);
+    const rows = rowsOf(csv);
+    expect(rows[1][9]).toBe("-5.00");
+    expect(rows.filter((r) => r[0] === "Total").map((r) => [r[4], r[9]])).toEqual([
+      ["USD", "-5.00"],
+      ["TRY", "100.00"],
+      ["", ""],
+    ]);
+    expect(csv).toContain("1 paper states no currency; not added up");
+  });
+});
+
+describe("the lines file says what the lines do not, and agrees with the papers file (r110 F11)", () => {
+  const base = { doc_date: "2026-11-02", doc_type: "invoice", vendor: "Acme", currency: "USD", subtotal: null };
+  // C-1: charges, tax and a total, no line total read. C-2: a header-only invoice.
+  const c1 = { ...base, doc_number: "C-1", freight: "15.00", tax: "20.00", total: "135.00", lines: [{ line_no: 1, description: "Rioja", line_total: null, cls: "Wine" }] };
+  const c2 = { ...base, doc_number: "C-2", freight: null, tax: null, total: "80.00", lines: [] as never[] };
+  const rowsOf = (csv: string) => csv.trim().split("\r\n").map((l) => l.split(","));
+  const totalRow = (csv: string) => rowsOf(csv).filter((r) => /^Total( |$)/.test(r[0]));
+
+  it("an unknown tax share is empty, never 0.00", () => {
+    const [, line] = rowsOf(verifiedLinesCsv([c1]));
+    expect(line.slice(5)).toEqual(["1", "Rioja", "Wine", "rate not printed", "", "", ""]);
+  });
+
+  it("a paper's charges get a row and a header-only paper says it has no lines", () => {
+    const rows = rowsOf(verifiedLinesCsv([c1, c2]));
+    expect(rows.find((r) => r[0] === "C-1" && r[5] === "")?.[9]).toBe("135.00");
+    const header = rows.find((r) => r[0] === "C-2");
+    expect(header?.[6]).toBe("no lines read; paper total 80.00");
+    expect(header?.[9]).toBe("80.00");
+  });
+
+  it("the lines, papers and category files give one total per currency", () => {
+    const papers = [c1, c2];
+    const [lines] = totalRow(verifiedLinesCsv(papers));
+    const linesTotal = Number(lines[9]) + Number(lines[10] || 0) + Number(lines[11] || 0);
+    const [paperTot] = totalRow(verifiedCsv(papers));
+    expect(paperTot[8]).toBe("215.00");
+    expect(linesTotal.toFixed(2)).toBe("215.00");
+    const cat = purchasesByCategory(
+      papers.map((p) => ({ id: p.doc_number, doc_type: p.doc_type, currency: p.currency, total: p.total, tax: p.tax })),
+      new Map([["C-1", [{ document_id: "C-1", line_total: null, cls: "Wine" as const }]]]),
+    );
+    expect((cat.currencies[0].total / 100).toFixed(2)).toBe("215.00");
+  });
+});
+
+describe("a credit memo comes off in all three files (r111 invoices-r111-2, walk F11)", () => {
+  const base = { doc_date: "2026-11-02", vendor: "Acme", currency: "USD", subtotal: null, freight: null };
+  // Two invoices and a credit memo for 10.00 of wine, one house, one currency.
+  const papers = [
+    { ...base, doc_number: "I-1", doc_type: "invoice", tax: "100.00", total: "8100.00",
+      lines: [{ line_no: 1, description: "Rioja", line_total: "6000.00", cls: "Wine" as const },
+              { line_no: 2, description: "Pils", line_total: "2000.00", cls: "Beer" as const }] },
+    { ...base, doc_number: "I-2", doc_type: "invoice", tax: null, total: "750.00",
+      lines: [{ line_no: 1, description: "Gin", line_total: "750.00", cls: "Spirits" as const }] },
+    { ...base, doc_number: "CM-1", doc_type: "credit_memo", tax: null, total: "10.00",
+      lines: [{ line_no: 1, description: "Rioja back", line_total: "10.00", cls: "Wine" as const }] },
+  ];
+  const rowsOf = (csv: string) => csv.trim().split("\r\n").map((l) => l.split(","));
+  const cents = (s: string) => toCents(s || null) ?? 0;
+
+  it("the papers, lines and category files give the same Total to the cent", () => {
+    const paperRows = rowsOf(verifiedCsv(papers));
+    const [paperTot] = paperRows.filter((r) => r[0] === "Total");
+    const [linesTot] = rowsOf(verifiedLinesCsv(papers)).filter((r) => r[0] === "Total");
+    const cat = purchasesByCategory(
+      papers.map((p) => ({ id: p.doc_number, doc_type: p.doc_type, currency: p.currency, total: p.total, tax: p.tax })),
+      new Map(papers.map((p) => [p.doc_number, p.lines.map((l) => ({ ...l, document_id: p.doc_number }))])),
+    );
+    // 8100 + 750 - 10: the walk read 8860.00 here because the memo was added.
+    expect(paperTot[8]).toBe("8840.00");
+    expect(cents(linesTot[9]) + cents(linesTot[10]) + cents(linesTot[11])).toBe(884000);
+    expect(cat.currencies[0].total).toBe(884000);
+  });
+
+  it("the memo's own row has a minus, so a spreadsheet's sum of the rows is the Total row", () => {
+    const rows = rowsOf(verifiedCsv(papers));
+    expect(rows.find((r) => r[0] === "CM-1")?.[8]).toBe("-10.00");
+    const body = rows.slice(1).filter((r) => r[0] !== "Total");
+    expect(formatCents(body.reduce((a, r) => a + cents(r[8]), 0))).toBe("8840.00");
+  });
+
+  it("a memo figure the paper did not print stays empty, never -0.00 or 0.00", () => {
+    const [, row] = rowsOf(verifiedCsv([{ ...papers[2], tax: null, subtotal: null }]));
+    expect(row.slice(5, 9)).toEqual(["", "", "", "-10.00"]);
   });
 });
