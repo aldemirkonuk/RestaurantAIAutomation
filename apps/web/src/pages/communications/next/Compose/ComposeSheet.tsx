@@ -65,6 +65,7 @@ import { MailMotionStyles } from '../mail-motion';
 import { SenderLine } from './SenderLine';
 import { type LetterFile, MailFilePicker } from './MailFilePicker';
 import { leavesAt, type SendAtChoice, type SendAtChosen, SendAtMenu } from './SendAtMenu';
+import { RemindField, type RemindChoice } from './RemindField';
 import { NEWER_CSS, newerFrom, type NewerItem, newerLine, type SeenThrough } from './newer-in-thread';
 
 const ICON = { size: 13, strokeWidth: 1.75 } as const;
@@ -258,6 +259,8 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
   const [chosen, setChosen] = useState<InsightSentence[]>(prefill?.insights ?? []);
   const [templateId, setTemplateId] = useState<string>(prefill?.templateId ?? '');
   const [send, setSend] = useState<SendState>({ kind: 'idle' });
+  // Remind me if silent (r112 g3): a key on the house's clock, not part of the seal.
+  const [remind, setRemind] = useState<RemindChoice | null>(null);
   // g6b step 3: the files this letter carries (uploaded, by id) and whether an upload is in flight.
   const [files, setFiles] = useState<LetterFile[]>([]);
   const [uploading, setUploading] = useState(false);
@@ -497,6 +500,7 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
       }>('/communications/letters', {
         ...letter,
         ...(sendAt ? { sendAt } : {}),
+        ...(remind ? { remindIfSilent: remind } : {}),
         // A reply says what it saw (r110 g2); the seal is over the words alone.
         ...(letter.answers && prefill?.seenThrough ? { seenThrough: prefill.seenThrough } : {}),
         ...(acknowledged?.length ? { acknowledged } : {}),
@@ -526,7 +530,7 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
         guardrails: guardrailsFrom(e),
       });
     }
-  }, [to, letter, mint, data, onQueued, prefill?.seenThrough]);
+  }, [to, letter, mint, data, onQueued, prefill?.seenThrough, remind]);
 
   /** Ask an owner or a manager to send this exact letter. Nothing is queued. */
   const ask = useCallback(async () => {
@@ -1054,6 +1058,10 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
               own letter, on the click ceremony; the gateway refuses it else. */}
           {!mayAsk && ceremony !== 'seal' && (standing?.basis === 'owner' || standing?.basis === 'manager') && (
             <SendAtMenu disabled={!canSend} onChoose={(choice) => void queue(undefined, choice)} />
+          )}
+          {/* Remind me if silent (r112 g3): an owner's or a manager's own letter, either ceremony. */}
+          {!mayAsk && (standing?.basis === 'owner' || standing?.basis === 'manager') && send.kind !== 'queued' && (
+            <RemindField value={remind} disabled={send.kind === 'queueing'} onChange={setRemind} />
           )}
           {draftId && send.kind !== 'queued' && discarded === null && (
             <button
