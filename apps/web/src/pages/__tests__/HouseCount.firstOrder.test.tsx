@@ -3,7 +3,8 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { getInventory, apiGet, apiPost, submitSpotCount, fetchProviders } = vi.hoisted(() => ({
+const { getInventory, apiGet, apiPost, submitSpotCount, fetchProviders, getOnboardingProgress } = vi.hoisted(() => ({
+  getOnboardingProgress: vi.fn(),
   getInventory: vi.fn(),
   apiGet: vi.fn(),
   apiPost: vi.fn(),
@@ -17,6 +18,7 @@ vi.mock('../../services/api/client', () => ({
   getActiveRestaurantId: () => 'r1',
 }))
 vi.mock('../../services/api/providers', () => ({ fetchProviders }))
+vi.mock('../../services/api/menus', () => ({ getOnboardingProgress }))
 vi.mock('../../lib/spotCountOutbox', () => ({ submitSpotCount, newClientCountId: () => 'key' }))
 vi.mock('../../lib/mudavym/motion', () => ({ prefersReducedMotion: () => true }))
 vi.mock('../../components/brand/BrandMark', () => ({ BrandMark: () => <span>Mudavym</span> }))
@@ -85,6 +87,7 @@ beforeEach(() => {
   apiPost.mockResolvedValue({ data: {} })
   submitSpotCount.mockResolvedValue(undefined)
   fetchProviders.mockResolvedValue([{ id: 'v-only', name: 'The one vendor' }])
+  getOnboardingProgress.mockResolvedValue({ threshold_configured: true })
 })
 
 describe('the first count end screen drafts the first orders', () => {
@@ -157,7 +160,43 @@ describe('the first count end screen drafts the first orders', () => {
   })
 })
 
+describe('pars the house never chose draft nothing', () => {
+  it('threshold_configured false: par 6 goods are left out, a par of 4 still drafts, and the page says so', async () => {
+    getOnboardingProgress.mockResolvedValue({ threshold_configured: false })
+    page('owner')
+    await walk()
+    // Alpha (par 6) is a system par; Bravo (par 4) is not one of the defaults.
+    expect(await screen.findByText('1 good is under par.')).toBeTruthy()
+    expect(screen.getByTestId('first-orders-unchosen').textContent).toContain('1 good has a par set by Mudavym, not by you')
+    await press('Draft the orders')
+    await waitFor(() => expect(screen.getByText('1 drafted.')).toBeTruthy())
+    expect(posted()).toEqual([{ inventoryId: 'g-b', providerId: 'v-only', quantity: 3, draftOnly: true }])
+  })
+
+  it('threshold_configured false and every par a default: no button, no post, only the words', async () => {
+    getOnboardingProgress.mockResolvedValue({ threshold_configured: false })
+    getInventory.mockResolvedValue(SHELF.map((g) => ({ ...g, thresholdMin: 3 })))
+    page('owner')
+    await walk()
+    expect(await screen.findByTestId('first-orders-unchosen')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Draft/ })).toBeNull()
+    expect(apiPost).not.toHaveBeenCalled()
+  })
+
+  it('an unreadable answer is said, and is treated as not confirmed', async () => {
+    getOnboardingProgress.mockRejectedValue(new Error('down'))
+    page('owner')
+    await walk()
+    expect((await screen.findByTestId('first-orders-unchosen')).textContent).toContain('could not check')
+  })
+})
+
 describe('firstOrderLines', () => {
+  it('with the pars unconfirmed, a par equal to a system default gives no line', () => {
+    const g = SHELF.map(toCountGood).filter((x): x is CountGood => x !== null)
+    const lines = firstOrderLines(g, { 'g-a': 1, 'g-b': 1 }, null, false)
+    expect(lines.map((l) => l.goodId)).toEqual(['g-b'])
+  })
   const goods = SHELF.map(toCountGood).filter((g): g is CountGood => g !== null)
   it('par minus counted, in bottles; skipped, no-par, other units and qty 0 are left out', () => {
     const lines = firstOrderLines(goods, { 'g-a': 2, 'g-b': 1, 'g-d': 0, 'g-e': 1, 'g-f': 5 }, 'v-only')
