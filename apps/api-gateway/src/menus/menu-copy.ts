@@ -18,8 +18,12 @@ import { ConflictException, InternalServerErrorException, NotFoundException } fr
 export const COPY_PAGE_ROWS = 1000;
 export const COPY_INSERT_BATCH = 500;
 
-/** The columns a line's copy must not carry over: its own id, its menu, and when it was made. */
-const NOT_COPIED = new Set(["id", "menu_id", "created_at"]);
+/**
+ * The columns a line's copy must not carry over: its own id, its menu, when it
+ * was made, and today's "sold out" mark (r112 menu-g1): a draft is a menu for
+ * another day, and the mark belongs to the current menu's service.
+ */
+export const NOT_COPIED = new Set(["id", "menu_id", "created_at", "sold_out_until", "sold_out_by"]);
 
 type Db = { from: (table: string) => any };
 
