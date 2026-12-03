@@ -490,11 +490,19 @@
   .cl-row-controls[data-hold='true'] { min-height: 216px; align-content: flex-start; }
   .cl-book-hold { min-height: 249px; }
 }
-/* The table frame's settled room depends on the width (walk p13, measured 1001: 484 -> 538 -> 565 in two shifts,
-   CLS 0.43; 1366 and up stays at 484, CLS 0.0007). So 1000-1300 holds the 565 it ends at and 1301 up keeps 484.
-   A floor, so a taller table still grows. No transition (ADR 0112). */
-@media (min-width: 1000px) and (max-width: 1300px) { .cl-book-hold { min-height: 565px; } }
-@media (min-width: 1301px) { .cl-book-hold { min-height: 484px; } }
+/* The table frame's settled room by width (walk p14, cls3 sweep of main + #2703; the frame is held until the
+   cellar has answered too, because the column's "not in the cellar" lands 27px later):
+   768-1000 ends at 527, 1001-1366 at 565, 1367 up at 603 (1440 and 1920 measured 576 -> 603). A floor, so a
+   taller table still grows. #2703's 1300 breakpoint was wrong: at 1366 the frame went 484 -> 538 -> 565. No transition (ADR 0112). */
+@media (min-width: 768px) and (max-width: 1000px) { .cl-book-hold { min-height: 527px; } }
+@media (min-width: 1001px) and (max-width: 1366px) { .cl-book-hold { min-height: 565px; } }
+@media (min-width: 1367px) { .cl-book-hold { min-height: 603px; } }
+/* From 1001 to 1366 the rail wraps to a second row (38px = 30 + 8 gap) once the filters' options widen the
+   selects; 1440 stays on one row. So the rail holds two rows from first paint across that band. */
+@media (min-width: 1001px) and (max-width: 1366px) { .cl-row-controls[data-hold='true'] { min-height: 68px; align-content: flex-start; } }
+/* The cellar note's slot stays, empty, once the cellar has answered with nothing to say (482 up), so the table
+   does not move 27px when it goes. At a phone it goes as before. */
+@media (max-width: 481px) { .cl-cellar-hold[data-settled='true'] { min-height: 0; } }
 .cl-sr {
   position: absolute;
   width: 1px;

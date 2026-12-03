@@ -525,8 +525,12 @@ export default function WineRegister({ data }: { data: CellarData }) {
       ) : null}
       {/* The cellar note keeps its room from first paint, while the book is read and while the
           cellar has not answered, so its arrival moves nothing (walk p13). */}
-      {data.booking || (!data.cellarKnown && !data.cellarError) ? (
-        <div className="cl-cellar-hold" data-testid="wine-cellar-hold">
+      {data.booking || !data.cellarError ? (
+        <div
+          className="cl-cellar-hold"
+          data-testid="wine-cellar-hold"
+          data-settled={!data.booking && data.cellarKnown ? 'true' : undefined}
+        >
           {!data.cellarKnown && !data.cellarError && bottles ? (
             <p className="cl-note">The cellar has not answered yet — every “on hand” reads {EM} until it does.</p>
           ) : null}
@@ -617,7 +621,10 @@ export default function WineRegister({ data }: { data: CellarData }) {
         </div>
       ) : (
         /* ── the register itself ──────────────────────────────────────── */
-        <div style={{ marginTop: 14 }}>
+        <div
+          style={{ marginTop: 14 }}
+          className={!data.booking && !data.cellarKnown && !data.cellarError && shown !== null ? 'cl-book-hold' : undefined}
+        >
           {shown === null ? (
             <div className={data.booking ? 'cl-book-hold' : undefined}>
               <p className="cl-said cl-dim">{data.bookError ? 'The register is unread.' : 'Opening the book…'}</p>
