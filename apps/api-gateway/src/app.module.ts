@@ -74,6 +74,7 @@ import { UxOptimizerModule } from "./ux-optimizer/ux-optimizer.module";
 import { AskAiModule } from "./ask-ai/ask-ai.module";
 import { HouseModule } from "./house/house.module";
 
+import { SupportModule } from "./support/support.module";
 @Module({
   imports: [
     // Configuration
@@ -160,6 +161,7 @@ import { HouseModule } from "./house/house.module";
     PushModule, // Expo push sender for the mobile app
     MobileModule, // Mobile decision feed, today-pulse, device registry, idempotency
     HouseModule, // The house shell's counter: one read, seven registers, each answering for itself (sketch 119 D)
+    SupportModule, // "Stuck? Ask a person": a setup question mailed to a human (r111 onboarding-g4)
 
     // Real-time communication
     WebsocketModule,
