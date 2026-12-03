@@ -164,18 +164,23 @@ CREATE TRIGGER wine_consumption_cost_after_close
   ON public.wine_consumption_log
   FOR EACH ROW EXECUTE FUNCTION public.cost_after_close_trg();
 
--- Owner of this house, or 42501 in words.
+-- Owner of this house, or 42501 in words. The house role is the person's
+-- active user_restaurant_access row for THIS house (ADR 0162/0164), the same
+-- membership the gateway signs a token from; public.users.role is one house's
+-- default and says nothing of a second house.
 CREATE OR REPLACE FUNCTION public.cost_period_owner_check(p_restaurant_id uuid, p_user uuid)
 RETURNS void LANGUAGE plpgsql STABLE
 AS $$
 DECLARE v_role text;
 BEGIN
-  SELECT u.role INTO v_role FROM public.users u
-   WHERE u.user_id = p_user AND u.restaurant_id = p_restaurant_id;
+  SELECT a.role INTO v_role FROM public.user_restaurant_access a
+   WHERE a.user_id = p_user AND a.restaurant_id = p_restaurant_id
+     AND a.is_active AND a.valid_from <= now()
+     AND (a.valid_until IS NULL OR a.valid_until > now());
   IF NOT FOUND THEN
     RAISE EXCEPTION 'cost period: this person is not of this house' USING ERRCODE = '42501';
   END IF;
-  IF v_role IS DISTINCT FROM 'owner' THEN
+  IF lower(btrim(v_role)) IS DISTINCT FROM 'owner' THEN
     RAISE EXCEPTION 'cost period: only the owner closes or reopens a month' USING ERRCODE = '42501';
   END IF;
 END;
