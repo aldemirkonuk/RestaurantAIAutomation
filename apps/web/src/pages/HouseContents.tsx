@@ -487,6 +487,16 @@ export default function HouseContents() {
             )}
           </div>
 
+          {/* onboarding-r111-g2: owners and managers bring a list they already keep. */}
+          {canSkip && (
+            <p className="py-6 font-serif text-2xl" data-testid="house-sheet-row">
+              Already keep a list?{' '}
+              <Link to="/house/sheet" className="font-sans text-sm text-[#1a5e6b] underline underline-offset-4">
+                Bring the sheet
+              </Link>
+            </p>
+          )}
+
           {saved ? (
             <div className="py-6">
               <p className="font-serif text-2xl">{savedAs?.name ?? supplier.trim()} is saved as your vendor.</p>
