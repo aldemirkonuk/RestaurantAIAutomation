@@ -19,6 +19,7 @@ import {
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
 import { CurrentUser } from "../auth/decorators/current-user.decorator";
 import { MailService } from "./mail.service";
+import type { RefileResult } from "./mail.refile";
 import type {
   MailAttachmentLink,
   MailNoReplyAnswer,
@@ -209,6 +210,20 @@ export class MailController {
     @Param("id") id: string,
   ): Promise<{ id: string; deleted: true }> {
     return this.mail.deleteNote(houseOf(user), user?.userId, id);
+  }
+
+  @Post("people/refile")
+  @HttpCode(200)
+  @ApiOperation({
+    summary:
+      "They are a vendor (r112 mail-gap g6): file one guest's letters and notes in this house under a vendor whose book holds their address; owners and managers only",
+  })
+  refileGuest(
+    @CurrentUser() user: AuthUser,
+    @CurrentUser("role") role: string | null,
+    @Body() body?: { address?: unknown; providerId?: unknown },
+  ): Promise<RefileResult> {
+    return this.mail.refileGuest(houseOf(user), role, body ?? {});
   }
 
   @Post("thread/seen")
