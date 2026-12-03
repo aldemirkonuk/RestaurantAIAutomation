@@ -6,6 +6,9 @@ import { DatabaseService } from "../database/database.service";
 import { PhotoCountService } from "./photo-count.service";
 import { WineSubmissionsService } from "../wines/wine-submissions.service";
 import { BulkCreateInventoryItemsDto } from "./dto/inventory.dto";
+import { classifyStock, isBelowPar } from "../common/stock-status";
+import { readFileSync } from "fs";
+import { resolve } from "path";
 
 /**
  * onboarding-r111-g2: a house bringing its own list from a sheet.
@@ -24,6 +27,7 @@ describe("bulk receive, createOnly", () => {
   let updates: Array<Record<string, any>>;
   let inserts: Array<Record<string, any>>;
   let rpcs: Array<{ fn: string; args: Record<string, any> }>;
+  let houseParReads: number;
 
   function client() {
     return {
@@ -34,6 +38,10 @@ describe("bulk receive, createOnly", () => {
           maybeSingle: async () => {
             if (table === "restaurant_inventory") {
               return { data: existingRow, error: null };
+            }
+            if (table === "restaurants") {
+              houseParReads += 1;
+              return { data: { default_threshold_min: 6 }, error: null };
             }
             return { data: null, error: null };
           },
@@ -64,6 +72,7 @@ describe("bulk receive, createOnly", () => {
     updates = [];
     inserts = [];
     rpcs = [];
+    houseParReads = 0;
     const moduleRef = await Test.createTestingModule({
       providers: [
         InventoryService,
@@ -169,5 +178,70 @@ describe("bulk receive, createOnly", () => {
     });
     const errors = await validate(bad);
     expect(errors.map((e) => e.property)).toContain("createOnly");
+  });
+  // r112 onboarding-5: the sheet sends a par it did not read as 0, not as the
+  // door's 6. Pin what 0 does, and does not do, downstream.
+  describe("a par of 0 from the sheet", () => {
+    const zero = { wineDraft: { name: "Chianti Classico" }, thresholdMin: 0 };
+
+    it("is kept as 0 on the new good; the house's par is not even read", async () => {
+      await service.bulkCreateInventoryItems(RESTAURANT, {
+        items: [zero],
+        createOnly: true,
+        source: "sheet",
+      } as any);
+      expect(inserts[0].threshold_min).toBe(0);
+      expect(houseParReads).toBe(0);
+    });
+
+    it("differs from a line that states no par at all, which takes the house's par (control)", async () => {
+      await service.bulkCreateInventoryItems(RESTAURANT, {
+        items: [{ wineDraft: { name: "Chianti Classico" } }],
+        createOnly: true,
+        source: "sheet",
+      } as any);
+      expect(inserts[0].threshold_min).toBe(6);
+      expect(houseParReads).toBe(1);
+    });
+
+    it("importing the same sheet again is a no-op: skipped, nothing written", async () => {
+      const first = await service.bulkCreateInventoryItems(RESTAURANT, {
+        items: [zero],
+        createOnly: true,
+        source: "sheet",
+      } as any);
+      expect(first.results[0].status).toBe("created");
+      existingRow = { id: "inv-new", is_active: true };
+      inserts = [];
+      const again = await service.bulkCreateInventoryItems(RESTAURANT, {
+        items: [zero],
+        createOnly: true,
+        source: "sheet",
+      } as any);
+      expect(again.results[0].status).toBe("skipped_existing");
+      expect(inserts).toEqual([]);
+      expect(updates).toEqual([]);
+      expect(rpcs).toEqual([]);
+    });
+
+    it("is never below par, at any stock: the gateway's one definition says unknown", () => {
+      for (const stock of [0, 1, 12]) {
+        expect(classifyStock(stock, 0)).toBe("unknown");
+        expect(isBelowPar(stock, 0)).toBe(false);
+      }
+      // control: a stated par of 4 with 0 on the shelf is below it
+      expect(isBelowPar(0, 4)).toBe(true);
+    });
+
+    it("v_low_stock_items asks stock_live < threshold_min, strictly, so 0 never lists (static read of the view)", () => {
+      const sql = readFileSync(
+        resolve(__dirname, "../../../../supabase/migrations/20260805000000_baseline_from_production.sql"),
+        "utf8",
+      );
+      const view = sql.slice(sql.indexOf("CREATE VIEW public.v_low_stock_items"));
+      const where = view.slice(view.indexOf("WHERE"), view.indexOf(";", view.indexOf("WHERE")));
+      expect(where).toContain("(ri.stock_live < ri.threshold_min)");
+      expect(where).not.toContain("<=");
+    });
   });
 });
