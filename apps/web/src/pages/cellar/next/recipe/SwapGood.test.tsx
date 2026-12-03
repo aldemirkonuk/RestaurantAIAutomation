@@ -331,6 +331,26 @@ describe('replace a good in dishes too, from the drawer (r110 inventory g4)', ()
     expect(h.put.mock.calls[0][1].lines[2]).toEqual({ role: 'made', inventoryId: null, label: 'Syrup', qty: 20, unit: 'ml', componentId: 'd-syrup', usablePct: null });
   });
 
+  it('a plan line whose cost cannot be previewed is named before Confirm, Confirm still saves it, and the outcome says its cost is not read (r112)', async () => {
+    dishRecipe = { 'd-tart': dishAnswer('d-tart', 'Gin tart', [...tartLines(), dishLine({ role: 'made', inventoryId: null, componentId: 'd-syrup', label: 'Syrup', qtyEntered: 20, unitCode: 'ml', usablePct: null, baseUnit: 'ml10' })]) };
+    const plan = await to('Better gin');
+    await waitFor(() => expect(plan).toHaveTextContent('Gin tart: its cost could not be previewed'));
+    expect(screen.getByTestId('swap-unpreviewed')).toHaveTextContent('Gin tart: its cost after the swap could not be previewed. Confirm still saves it');
+    expect(screen.getByTestId('swap-confirm')).not.toBeDisabled();
+    await act(async () => fireEvent.click(screen.getByTestId('swap-confirm')));
+    await waitFor(() => expect(h.put).toHaveBeenCalledTimes(1));
+    expect(await screen.findByTestId('swap-outcomes')).toHaveTextContent('Gin tart: saved, House gin swapped for Better gin. Its cost after the swap is not read.');
+  });
+
+  it('a priced plan line carries no warning and no unread words', async () => {
+    const plan = await to('Better gin');
+    await waitFor(() => expect(plan).toHaveTextContent('Gin tart: cost a serve'));
+    expect(screen.queryByTestId('swap-unpreviewed')).toBeNull();
+    await act(async () => fireEvent.click(screen.getByTestId('swap-confirm')));
+    const out = await screen.findByTestId('swap-outcomes');
+    expect(out).not.toHaveTextContent('not read');
+  });
+
   it('the dishes are still offered when the drinks could not be read', async () => {
     h.get.mockImplementation(async (url: string) => {
       if (url === '/settings/currency') return { data: { restaurantId: RID, code: 'TRY', country: 'TR', readable: true, reason: null, statedAt: null } };
