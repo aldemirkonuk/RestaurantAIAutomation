@@ -1,27 +1,16 @@
 import { HttpException } from "@nestjs/common";
 import {
-  PAR_MIN_HISTORY_DAYS,
   historyItemId,
-  proposePars,
   type HistoryUsage,
-  type UsageGood,
   type UsageMapping,
 } from "./history-pars";
 import { PosHistoryImportService } from "./pos-history-import.service";
 import { PosHubController } from "./pos-hub.controller";
 import { CatalogMatcherService } from "./catalog-matcher.service";
 
+// The maths is pinned in history-pars.spec.ts; this pins the reads, the writes and the routes.
 const HOUSE = "11111111-1111-1111-1111-111111111111";
 
-const good = (id: string, over: Partial<UsageGood> = {}): UsageGood => ({
-  id,
-  name: id,
-  bottle_size_ml: 750,
-  pour_size_ml: null,
-  threshold_min: 3,
-  uom: "bottle",
-  ...over,
-});
 const link = (name: string, inventory_id: string, over: Partial<UsageMapping> = {}): UsageMapping => ({
   source: "generic_webhook",
   external_item_id: `ext-${name}`,
@@ -36,98 +25,6 @@ const usage = (days: number, items: Array<[string, number]>): HistoryUsage => ({
   first_day: "2026-09-01",
   last_day: "2026-11-29",
   items: items.map(([name, sold]) => ({ item_norm: name.toLowerCase(), item_name: name, sold, days_sold: 1 })),
-});
-const goodsOf = (...gs: UsageGood[]) => new Map(gs.map((g) => [g.id, g]));
-
-describe("r112 onboarding g1: the till's past sales propose pars", () => {
-  it("a bottle item: a week of what sold over D days, rounded up", () => {
-    // 60 bottles over 30 trading days = 2 a day = 14 a week.
-    const out = proposePars(usage(30, [["Rioja", 60]]), [link("Rioja", "g1")], goodsOf(good("g1")));
-    expect(out.proposals).toEqual([
-      expect.objectContaining({ inventoryId: "g1", proposedPar: 14, soldPerWeek: 14, currentPar: 3 }),
-    ]);
-    expect(out.said).toBe("A week of what you sold over 30 days.");
-  });
-
-  it("divides by D, the days holding history, not by 90", () => {
-    const out = proposePars(usage(20, [["Rioja", 20]]), [link("Rioja", "g1")], goodsOf(good("g1")));
-    // 20 / 20 x 7 = 7; over 90 it would be 2.
-    expect(out.proposals[0].proposedPar).toBe(7);
-  });
-
-  it("a glass item counts qty x sale_volume_ml / bottle_size_ml", () => {
-    // 150 glasses of 150 ml from 750 ml bottles = 30 bottles over 15 days = 14 a week.
-    const out = proposePars(
-      usage(15, [["Rioja glass", 150]]),
-      [link("Rioja glass", "g1", { sale_unit: "glass", sale_volume_ml: 150 })],
-      goodsOf(good("g1")),
-    );
-    expect(out.proposals[0].proposedPar).toBe(14);
-  });
-
-  it("a glass with no stated volume and no pour size gives no figure (never 150 ml assumed)", () => {
-    const out = proposePars(
-      usage(30, [["Rioja glass", 90]]),
-      [link("Rioja glass", "g1", { sale_unit: "glass", sale_volume_ml: null })],
-      goodsOf(good("g1", { pour_size_ml: null })),
-    );
-    expect(out.proposals).toEqual([]);
-    expect(out.noFigure).toEqual([{ name: "g1", why: expect.stringContaining("Rioja glass") }]);
-  });
-
-  it("a glass of a good whose bottle size is unknown gives no figure", () => {
-    const out = proposePars(
-      usage(30, [["Rioja glass", 90]]),
-      [link("Rioja glass", "g1", { sale_unit: "glass", sale_volume_ml: 150 })],
-      goodsOf(good("g1", { bottle_size_ml: null })),
-    );
-    expect(out.proposals).toEqual([]);
-    expect(out.noFigure[0].why).toMatch(/bottle size is not set/);
-  });
-
-  it("a null sale unit gives no figure, and blocks the good's bottle sales too (no understated par)", () => {
-    const out = proposePars(
-      usage(30, [["Rioja", 60], ["Rioja carafe", 10]]),
-      [link("Rioja", "g1"), link("Rioja carafe", "g1", { sale_unit: null })],
-      goodsOf(good("g1")),
-    );
-    expect(out.proposals).toEqual([]);
-    expect(out.noFigure[0].why).toMatch(/sale unit is not set/);
-  });
-
-  it(`fewer than ${PAR_MIN_HISTORY_DAYS} days proposes nothing`, () => {
-    const out = proposePars(usage(13, [["Rioja", 60]]), [link("Rioja", "g1")], goodsOf(good("g1")));
-    expect(out.proposals).toEqual([]);
-    expect(out.said).toMatch(/13 days of sales is too few/);
-  });
-
-  it("an item with no sales proposes nothing, never a par of 0", () => {
-    const out = proposePars(usage(30, [["Rioja", 0]]), [link("Rioja", "g1")], goodsOf(good("g1")));
-    expect(out.proposals).toEqual([]);
-  });
-
-  it("an item no good of this house is linked to is listed unmapped, by its name id", () => {
-    const out = proposePars(
-      usage(30, [["Mystery", 10]]),
-      [link("Mystery", "other-house-good")],
-      goodsOf(good("g1")),
-    );
-    expect(out.proposals).toEqual([]);
-    expect(out.unmapped).toEqual([{ itemName: "Mystery", externalItemId: historyItemId("mystery") }]);
-  });
-
-  it("a history-source link outranks name links that disagree", () => {
-    const out = proposePars(
-      usage(30, [["Rioja", 30]]),
-      [
-        link("Rioja", "g1"),
-        link("Rioja", "g2"),
-        link("Rioja", "g2", { source: "history", external_item_id: historyItemId("rioja") }),
-      ],
-      goodsOf(good("g1"), good("g2")),
-    );
-    expect(out.proposals.map((p) => p.inventoryId)).toEqual(["g2"]);
-  });
 });
 
 /** A fake service client: records the calls, answers by table. */
