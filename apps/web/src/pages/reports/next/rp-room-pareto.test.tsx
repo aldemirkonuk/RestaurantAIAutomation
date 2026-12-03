@@ -92,7 +92,18 @@ describe('the room’s running share (r111 g1)', () => {
     expect(lineOptions()).not.toContain('Running share');
   });
 
-  it('the line takes no rise: it is not animated and carries no stagger', () => {
+  it('[REVERT-FAILS] the share has its own axis, fixed at 0 to 100, even when the drawn bars stop short of the whole', () => {
+    const { container } = render(<Drawing view={twenty()} graph="combo" windowLine="" />);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Line shows' }), { target: { value: 'share' } });
+    const axes = container.querySelectorAll('.recharts-yAxis');
+    expect(axes).toHaveLength(2);
+    const right = Array.from(axes[1].querySelectorAll('.recharts-cartesian-axis-tick-value')).map((t) => t.textContent);
+    // The 14 drawn tables reach 77% of the whole; the axis still runs to 100.
+    expect(right[0]).toBe('0');
+    expect(right[right.length - 1]).toBe('100');
+  });
+
+    it('the line takes no rise: it is not animated and carries no stagger', () => {
     const { container } = render(<Drawing view={twenty()} graph="combo" windowLine="" />);
     fireEvent.change(screen.getByRole('combobox', { name: 'Line shows' }), { target: { value: 'share' } });
     const line = container.querySelector('.recharts-line') as SVGElement;
