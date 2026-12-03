@@ -2551,6 +2551,42 @@ export class MenusService {
     };
   }
 
+  /** The diff of the menus that were current against the lines of the one that is, over every line kind. A failed read throws. */
+  private async diffAgainst(restaurantId: string, previousMenuIds: string[], lines: InsertedMenuItem[]): Promise<MenuDiff> {
+    const asDiff = (rows: InsertedMenuItem[]) =>
+      rows.map((l) => ({ ...l, kind: isKitchenItem(l) ? ("kitchen" as const) : ("drink" as const) }));
+    const before: InsertedMenuItem[] = [];
+    for (const id of previousMenuIds) {
+      before.push(...((await this.readLines(id, restaurantId)) as unknown as InsertedMenuItem[]));
+    }
+    return menuDiff(asDiff(before), asDiff(lines));
+  }
+
+  /**
+   * What the current menu changed from the one it replaced (r111 menu-g5): the
+   * menus its choice retired carry its own `made_current_at` as `retired_at`.
+   * `diff` is null when this menu is not the current one or replaced none;
+   * a failed read throws, so the page says so and never shows an empty list.
+   */
+  async changesFor(restaurantId: string, menuId: string): Promise<{ since: string | null; diff: MenuDiff | null }> {
+    const row = await this.readVersionRow(restaurantId, menuId);
+    const since = row.made_current_at ?? null;
+    if (row.status !== "active" || !since) return { since, diff: null };
+    const { data, error } = await this.dbService.supabase
+      .from("restaurant_menus")
+      .select("id")
+      .eq("restaurant_id", restaurantId)
+      .eq("status", "archived")
+      .eq("retired_at", since);
+    if (error) {
+      throw new InternalServerErrorException(`What this menu changed could not be read just now. Try again (${error.message}).`);
+    }
+    const previous = ((data ?? []) as Array<{ id: string }>).map((r) => r.id);
+    if (previous.length === 0) return { since, diff: null };
+    const lines = (await this.readLines(menuId, restaurantId)) as unknown as InsertedMenuItem[];
+    return { since, diff: await this.diffAgainst(restaurantId, previous, lines) };
+  }
+
   /**
    * One bell row for every active member of the house, staff included, when a
    * menu becomes current (r111 menu-g5). Only the call that WON the status flip
@@ -2569,15 +2605,9 @@ export class MenusService {
   ): Promise<void> {
     if (!this.notifications || previousMenuIds.length === 0) return;
     try {
-      const asDiff = (rows: InsertedMenuItem[]) =>
-        rows.map((l) => ({ ...l, kind: isKitchenItem(l) ? ("kitchen" as const) : ("drink" as const) }));
       let diff: MenuDiff | null = null;
       try {
-        const before: InsertedMenuItem[] = [];
-        for (const id of previousMenuIds) {
-          before.push(...((await this.readLines(id, restaurantId)) as unknown as InsertedMenuItem[]));
-        }
-        diff = menuDiff(asDiff(before), asDiff(lines));
+        diff = await this.diffAgainst(restaurantId, previousMenuIds, lines);
       } catch (err) {
         // Said in the bell's own words, never counts from a half read.
         this.logger.error(`Menu ${menuId} is current, but the menu it replaced could not be read: ${(err as Error)?.message ?? err}`);

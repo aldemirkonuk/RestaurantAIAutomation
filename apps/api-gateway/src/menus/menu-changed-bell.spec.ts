@@ -118,3 +118,58 @@ describe("a menu becoming current tells the house (menu-g5)", () => {
     expect(persist.mock.calls[0][1].message).toBe("What changed could not be read. Open the menu to see it.");
   });
 });
+
+describe("what the current menu changed (menu-g5, GET /menu-versions/:id/changes)", () => {
+  function changesService(opts: { row?: Row; previous?: string[]; queryError?: boolean; oldRead?: () => Promise<Row[]> }) {
+    const eqs: Array<[string, unknown]> = [];
+    const q: any = {
+      select: () => q,
+      eq: (c: string, v: unknown) => {
+        eqs.push([c, v]);
+        return q;
+      },
+      then: (res: (v: unknown) => unknown) =>
+        res(
+          opts.queryError
+            ? { data: null, error: { message: "db down" } }
+            : { data: (opts.previous ?? ["menu-old"]).map((id) => ({ id })), error: null },
+        ),
+    };
+    const db = { supabase: { from: () => q } };
+    const service = new MenusService(db as any, undefined as any, undefined as any, undefined as any, undefined as any);
+    const s = service as any;
+    jest.spyOn(s, "readVersionRow").mockResolvedValue(opts.row ?? { status: "active", made_current_at: "2026-11-28T10:00:00Z" });
+    jest.spyOn(s, "readLines").mockImplementation(async (id: string) =>
+      id === "menu-old" ? (opts.oldRead ? opts.oldRead() : OLD) : NEW,
+    );
+    return { service, eqs };
+  }
+
+  it("lists the new, the changed and the gone against the menus its choice retired, in the caller's house", async () => {
+    const { service, eqs } = changesService({});
+    const r = await service.changesFor("rest-1", "menu-new");
+    expect(r.since).toBe("2026-11-28T10:00:00Z");
+    expect(r.diff?.added.map((a) => a.name).sort()).toEqual(["Baklava", "Kunefe", "Opus One"]);
+    expect(r.diff?.gone.map((g) => g.name)).toEqual(["Pasta"]);
+    expect(r.diff?.changed.map((c) => c.name).sort()).toEqual(["Adana", "Opus One"]);
+    expect(eqs).toContainEqual(["restaurant_id", "rest-1"]);
+    expect(eqs).toContainEqual(["retired_at", "2026-11-28T10:00:00Z"]);
+  });
+
+  it("a menu that is not the current one has no diff", async () => {
+    const { service } = changesService({ row: { status: "draft", made_current_at: null } });
+    expect(await service.changesFor("rest-1", "menu-new")).toEqual({ since: null, diff: null });
+  });
+
+  it("a house's first menu replaced none and has no diff", async () => {
+    const { service } = changesService({ previous: [] });
+    expect((await service.changesFor("rest-1", "menu-new")).diff).toBeNull();
+  });
+
+  it("a failed read throws: never an empty list", async () => {
+    await expect(changesService({ queryError: true }).service.changesFor("rest-1", "menu-new")).rejects.toThrow(/could not be read/);
+    await expect(
+      changesService({ oldRead: async () => { throw new Error("read failed"); } }).service.changesFor("rest-1", "menu-new"),
+    ).rejects.toThrow("read failed");
+  });
+});
