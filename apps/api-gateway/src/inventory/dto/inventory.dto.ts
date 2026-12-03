@@ -433,6 +433,18 @@ export class BulkCreateInventoryItemsDto {
   @IsString()
   @MaxLength(300)
   reason?: string;
+
+  // onboarding-r111-g2: a house bringing its own list from a sheet. A good the
+  // house already keeps is skipped and left exactly as it is (no vendor, par
+  // or shelf patch, no revival), and no line books stock: the first count
+  // states stock (ADR 0016/0020), never a sheet's quantity column.
+  @ApiPropertyOptional({
+    description:
+      "Create new goods only: a good the house already keeps is skipped untouched, and stockLive is ignored (no lot is booked)",
+  })
+  @IsOptional()
+  @IsBoolean()
+  createOnly?: boolean;
 }
 
 export class BulkInventoryLineResultDto {
@@ -480,6 +492,11 @@ export class BulkCreateInventoryResultDto {
 
   @ApiProperty({ description: "Lines that failed" })
   failed: number;
+
+  @ApiProperty({
+    description: "createOnly lines left alone because the house already keeps the good",
+  })
+  skipped: number;
 
   @ApiProperty({ type: [BulkInventoryLineResultDto] })
   results: BulkInventoryLineResultDto[];

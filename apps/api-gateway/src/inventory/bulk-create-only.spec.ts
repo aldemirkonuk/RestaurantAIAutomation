@@ -1,0 +1,172 @@
+import { Test } from "@nestjs/testing";
+import { plainToInstance } from "class-transformer";
+import { validate } from "class-validator";
+import { InventoryService } from "./inventory.service";
+import { DatabaseService } from "../database/database.service";
+import { PhotoCountService } from "./photo-count.service";
+import { WineSubmissionsService } from "../wines/wine-submissions.service";
+import { BulkCreateInventoryItemsDto } from "./dto/inventory.dto";
+
+/**
+ * onboarding-r111-g2: a house bringing its own list from a sheet.
+ *
+ * `createOnly` makes the bulk door create-only. A good the house already keeps
+ * (found by the resolved library wine, which a client-side name check cannot
+ * see) is skipped before any write, and no line books stock: the first count
+ * states stock, never a sheet's quantity column (ADR 0016/0020).
+ */
+describe("bulk receive, createOnly", () => {
+  const RESTAURANT = "22222222-2222-2222-2222-222222222222";
+  const PROVIDER = "33333333-3333-3333-3333-333333333333";
+
+  let service: InventoryService;
+  let existingRow: { id: string; is_active: boolean } | null;
+  let updates: Array<Record<string, any>>;
+  let inserts: Array<Record<string, any>>;
+  let rpcs: Array<{ fn: string; args: Record<string, any> }>;
+
+  function client() {
+    return {
+      from: (table: string) => {
+        const q: any = {
+          select: () => q,
+          eq: () => q,
+          maybeSingle: async () => {
+            if (table === "restaurant_inventory") {
+              return { data: existingRow, error: null };
+            }
+            return { data: null, error: null };
+          },
+          update: (patch: Record<string, any>) => {
+            updates.push(patch);
+            return { eq: async () => ({ error: null }) };
+          },
+          insert: (payload: Record<string, any>) => {
+            inserts.push(payload);
+            return {
+              select: () => ({
+                single: async () => ({ data: { id: "inv-new" }, error: null }),
+              }),
+            };
+          },
+        };
+        return q;
+      },
+      rpc: async (fn: string, args: Record<string, any>) => {
+        rpcs.push({ fn, args });
+        return { data: null, error: null };
+      },
+    };
+  }
+
+  beforeEach(async () => {
+    existingRow = null;
+    updates = [];
+    inserts = [];
+    rpcs = [];
+    const moduleRef = await Test.createTestingModule({
+      providers: [
+        InventoryService,
+        {
+          provide: DatabaseService,
+          useValue: { getClient: () => client(), supabase: client() },
+        },
+        { provide: PhotoCountService, useValue: { estimate: jest.fn() } },
+        {
+          provide: WineSubmissionsService,
+          useValue: {
+            resolveOrCreateLibraryWine: async () => ({
+              masterWineId: "mw-1",
+              matched: true,
+              provisional: false,
+              libraryTier: 2,
+              confidence: null,
+            }),
+          },
+        },
+      ],
+    }).compile();
+    service = moduleRef.get(InventoryService);
+  });
+
+  const line = {
+    wineDraft: { name: "Chianti Classico" },
+    providerId: PROVIDER,
+    thresholdMin: 4,
+    thresholdMax: 12,
+    stockLive: 12,
+    costPerBottle: 9.5,
+  };
+
+  it("skips a good the house already keeps and writes nothing to it", async () => {
+    existingRow = { id: "inv-old", is_active: true };
+    const summary = await service.bulkCreateInventoryItems(RESTAURANT, {
+      items: [line],
+      createOnly: true,
+      source: "sheet",
+    } as any);
+
+    expect(summary.results[0].status).toBe("skipped_existing");
+    expect(summary.results[0].inventoryId).toBe("inv-old");
+    expect(summary.skipped).toBe(1);
+    expect(summary.stockAdded).toBe(0);
+    expect(updates).toEqual([]);
+    expect(inserts).toEqual([]);
+    expect(rpcs).toEqual([]);
+  });
+
+  it("leaves a removed good removed", async () => {
+    existingRow = { id: "inv-gone", is_active: false };
+    const summary = await service.bulkCreateInventoryItems(RESTAURANT, {
+      items: [line],
+      createOnly: true,
+    } as any);
+
+    expect(summary.results[0].status).toBe("skipped_existing");
+    expect(summary.reactivated).toBe(0);
+    expect(updates).toEqual([]);
+  });
+
+  it("creates a new good and books no stock, whatever stockLive says", async () => {
+    const summary = await service.bulkCreateInventoryItems(RESTAURANT, {
+      items: [line],
+      createOnly: true,
+    } as any);
+
+    expect(summary.created).toBe(1);
+    expect(inserts).toHaveLength(1);
+    expect(inserts[0].stock_live).toBe(0);
+    expect(inserts[0].threshold_min).toBe(4);
+    expect(inserts[0].provider_id).toBe(PROVIDER);
+    expect(rpcs.filter((r) => r.fn === "apply_stock_movement")).toEqual([]);
+  });
+
+  it("without createOnly, the old receive still tops up and patches (control)", async () => {
+    existingRow = { id: "inv-old", is_active: true };
+    const summary = await service.bulkCreateInventoryItems(RESTAURANT, {
+      items: [line],
+    } as any);
+
+    expect(summary.results[0].status).toBe("stock_added");
+    expect(updates).toEqual([
+      { provider_id: PROVIDER, threshold_min: 4, threshold_max: 12 },
+    ]);
+    expect(rpcs.map((r) => r.fn)).toEqual(["apply_stock_movement"]);
+    expect(summary.skipped).toBe(0);
+  });
+
+  it("the DTO takes createOnly as a boolean only", async () => {
+    const ok = plainToInstance(BulkCreateInventoryItemsDto, {
+      items: [{ wineDraft: { name: "A" } }],
+      createOnly: true,
+    });
+    expect(await validate(ok)).toEqual([]);
+
+    const bad = plainToInstance(BulkCreateInventoryItemsDto, {
+      items: [{ wineDraft: { name: "A" } }],
+      createOnly: "yes",
+    });
+    const errors = await validate(bad);
+    expect(errors.map((e) => e.property)).toContain("createOnly");
+  });
+});
