@@ -101,14 +101,30 @@ export class SupportService {
       "",
       text,
     ];
-    const result = await this.gmail.sendEmail({
-      to: [inbox],
-      subject: `Setup question (${dto.step})`,
-      text: lines.join("\n"),
-      html: `<pre style="white-space:pre-wrap;font-family:inherit">${escapeHtml(lines.join("\n"))}</pre>`,
-      replyTo: asker.email,
-    });
+    // The hour is held while the send is under way (so a burst cannot slip
+    // past the count) and given back when the mail did not leave: a question
+    // that never reached the inbox must not use up one of the three.
+    const giveBack = () => {
+      const kept = this.asked.get(asker.userId) ?? [];
+      const at = kept.lastIndexOf(t);
+      if (at >= 0) kept.splice(at, 1);
+      this.asked.set(asker.userId, kept);
+    };
+    let result: { success?: boolean; error?: string } | undefined;
+    try {
+      result = await this.gmail.sendEmail({
+        to: [inbox],
+        subject: `Setup question (${dto.step})`,
+        text: lines.join("\n"),
+        html: `<pre style="white-space:pre-wrap;font-family:inherit">${escapeHtml(lines.join("\n"))}</pre>`,
+        replyTo: asker.email,
+      });
+    } catch (e) {
+      giveBack();
+      throw e;
+    }
     if (!result?.success) {
+      giveBack();
       this.logger.error(
         `[setup-question] not sent for user ${asker.userId}: ${result?.error ?? "unknown"}`,
       );
