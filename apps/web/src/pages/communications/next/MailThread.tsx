@@ -62,6 +62,7 @@ import {
   type MailThreadsPage,
   threadHeading,
 } from './mail-format';
+import type { MailForward } from './Compose/ForwardBits';
 import { heldLine, ReplyHoldsContext } from './held-words';
 import { LetterFiles } from './LetterFiles';
 import { LetterText } from './LetterText';
@@ -103,8 +104,11 @@ function Letter({
   house,
   unfolded,
   onWriteAgain,
+  onForward,
 }: {
   m: MailMessage;
+  /** Set for an owner or manager: Forward this letter (r112 g5). Shown on a letter that arrived or left. */
+  onForward?: () => void;
   /** Opened from a fold by the reader: it fades in once (opacity only, none under reduced motion). */
   unfolded?: boolean;
   vendor: string;
@@ -190,6 +194,17 @@ function Letter({
             style={{ minHeight: 44, margin: '-14px 0', background: 'none', border: 0, padding: '0 6px', cursor: 'pointer', fontSize: 12, fontWeight: 600, color: 'var(--seal-deep, #14515C)' }}
           >
             Details
+          </button>
+        )}
+        {onForward && (inbound || m.sentAt) && (
+          <button
+            type="button"
+            data-testid="letter-forward"
+            onClick={onForward}
+            className="inline-flex items-center"
+            style={{ minHeight: 44, margin: '-14px 0', background: 'none', border: 0, padding: '0 6px', cursor: 'pointer', fontSize: 12, fontWeight: 600, color: 'var(--seal-deep, #14515C)' }}
+          >
+            Forward
           </button>
         )}
       </div>
@@ -325,6 +340,7 @@ export function MailThread({
   draftedOrderIds,
   onOpenReply,
   onAnswer,
+  onForward,
   onOpenThread,
   bookFacts,
   houseAddress = null,
@@ -346,6 +362,8 @@ export function MailThread({
    * thread and its person are named, so a reply held here resumes (r109 g2).
    */
   onAnswer?: (answer: MailAnswer, at?: { threadKey: string; personKey: string | null }) => void;
+  /** Opens the composer forwarding one stored letter (r112 g5); owner or manager only. */
+  onForward?: (forward: MailForward) => void;
   /** Opens another thread of the same person (the `n` key). */
   onOpenThread?: (key: string) => void;
   bookFacts?: ReadonlyMap<string, LetterFacts>;
@@ -673,6 +691,18 @@ export function MailThread({
                   takingBack={noReply.isPending && noReply.variables?.marked === false}
                   house={house}
                   onWriteAgain={answer ? () => onAnswer?.(answer, at) : undefined}
+                  onForward={
+                    canReply && onForward
+                      ? () =>
+                          onForward({
+                            letterId: r.m.id,
+                            subject: head?.subject ?? null,
+                            at: r.m.receivedAt ?? r.m.sentAt,
+                            kind: r.m.kind ?? 'vendor',
+                            writer: r.m.direction === 'inbound' ? vendor : 'The house',
+                          })
+                      : undefined
+                  }
                 />
               ) : r.kind === 'fold' ? (
                 <FoldedLetter key={r.m.id} m={r.m} vendor={vendor} onOpen={() => unfold([r.m.id])} />

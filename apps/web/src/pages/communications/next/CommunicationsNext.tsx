@@ -48,6 +48,7 @@ import {
 } from './cm-format';
 import { TemplateSheet, type HeldTemplate } from './TemplateSheet';
 import { changedLine, heldLine, ReplyHoldsContext, useHeldWords, useReplyHolds } from './held-words';
+import type { MailForward } from './Compose/ForwardBits';
 import { ComposeSheet, type HeldLetter } from './Compose/ComposeSheet';
 import { DraftedReplyPanel, type DraftedReply } from './DraftedReplyPanel';
 import { LetterRequestsPanel, PILL, useLetterRequests } from './LetterRequestsPanel';
@@ -181,6 +182,8 @@ export default function CommunicationsNext() {
   const [draftFrom, setDraftFrom] = useState<HeldLetter | null>(null);
   const [composeKey, setComposeKey] = useState(0);
   const [composeFrom, setComposeFrom] = useState<HeldLetter | null>(null);
+  // r112 g5: the stored letter the open sheet forwards.
+  const [forwardFrom, setForwardFrom] = useState<MailForward | null>(null);
   // "Write a reply" in a Mail thread (r28 gap 3): the composer opens on an
   // answer to that thread's newest letter.
   const [answerFrom, setAnswerFrom] = useState<MailAnswer | null>(null);
@@ -218,15 +221,17 @@ export default function CommunicationsNext() {
       setComposeFrom(letters.words('new'));
       setAnswerFrom(null);
       setWriteTo(null);
+      setForwardFrom(null);
       setReplyOn(null);
       setComposeKey((k) => k + 1);
-    } else if (answerFrom || writeTo) {
+    } else if (answerFrom || writeTo || forwardFrom) {
       // A reply or a write-to sheet replaced the composer that held letter A, so A
       // lives only in the stub. With A held, Resume hands A back on a fresh sheet
       // (dropping the stub below must not lose it); with none, it is a blank sheet.
       setComposeFrom(letters.words('new'));
       setAnswerFrom(null);
       setWriteTo(null);
+      setForwardFrom(null);
       setComposeKey((k) => k + 1);
     }
     letters.drop('new');
@@ -237,6 +242,7 @@ export default function CommunicationsNext() {
     setComposeFrom(null);
     setAnswerFrom(null);
     setReplyOn(null);
+    setForwardFrom(null);
     setWriteTo({ providerId });
     setComposeKey((k) => k + 1);
     setCompose(true);
@@ -247,9 +253,21 @@ export default function CommunicationsNext() {
     const held = at ? replies.take(at.threadKey) : null;
     setComposeFrom(held ? held.words : null);
     setWriteTo(null);
+    setForwardFrom(null);
     setReplyOn(at ?? null);
     // A held reply is asked about what is newer than the thread shown NOW (r110 g2).
     setAnswerFrom(held ? { ...held.answer, seenThrough: a.seenThrough ?? held.answer.seenThrough } : a);
+    setComposeKey((k) => k + 1);
+    setCompose(true);
+  };
+  // r112 g5: a forward opens a fresh sheet on that stored letter; a letter held from before is left held.
+  const openForward = (f: MailForward) => {
+    setComposeFrom(null);
+    setAnswerFrom(null);
+    setWriteTo(null);
+    setForwardFrom(null);
+    setReplyOn(null);
+    setForwardFrom(f);
     setComposeKey((k) => k + 1);
     setCompose(true);
   };
@@ -519,6 +537,7 @@ export default function CommunicationsNext() {
             draftedOrderIds={draftedOrderIds}
             onOpenReply={openReply}
             onAnswer={openAnswer}
+            onForward={openForward}
             onWriteTo={openWriteTo}
             bookFacts={bookFacts}
             // ADR 0160 §113, Open item 3 (founder, 2026-09-18): senders and
@@ -858,6 +877,7 @@ export default function CommunicationsNext() {
                         setComposeFrom(null);
                         setAnswerFrom(null);
                         setWriteTo(null);
+                        setForwardFrom(null);
                         setComposeKey((k) => k + 1);
                       }}
                       onRestore={() => {
@@ -865,6 +885,7 @@ export default function CommunicationsNext() {
                         setComposeFrom(h.words);
                         setAnswerFrom(null);
                         setWriteTo(null);
+                        setForwardFrom(null);
                         setComposeKey((k) => k + 1);
                       }}
                       footer={`${h.words.to ? `To ${h.words.to.providerName}. ` : ''}Not sent. Kept on this page until you leave it.`}
@@ -949,6 +970,7 @@ export default function CommunicationsNext() {
                 answers: composeFrom.answers,
                 person: composeFrom.person,
                 answerContext: composeFrom.answerContext,
+                ...(composeFrom.forward ? { forward: composeFrom.forward } : {}),
                 ...(composeFrom.answers && answerFrom?.seenThrough ? { seenThrough: answerFrom.seenThrough } : {}),
               }
             : answerFrom
@@ -962,7 +984,9 @@ export default function CommunicationsNext() {
                 }
               : writeTo
                 ? { providerId: writeTo.providerId, writeToVendor: true }
-                : null
+                : forwardFrom
+                  ? { forward: forwardFrom }
+                  : null
         }
       />
       {draft && (
