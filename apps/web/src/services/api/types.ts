@@ -183,6 +183,8 @@ export interface BulkInventoryLine {
   menuPriceGlass?: number;
   /** This house's own bottle price — never the wine library's reference price. ADR 0193: stored in `restaurant_inventory.menu_price_current` (one bottle-price column); changed by a manager on /inventory or by a menu update. */
   menuPriceBottle?: number;
+  /** ADR 0405, createOnly only: the cost per unit a house's sheet states; the gateway keeps it in the house's money. */
+  statedCost?: number;
 }
 
 export interface BulkCreateInventoryRequest {
@@ -207,6 +209,8 @@ export interface BulkInventoryLineResult {
   libraryMatched?: boolean;
   libraryTier?: number | null;
   error?: string;
+  /** ADR 0405, only on a line that stated a cost: kept on the good it created, or not. */
+  costKept?: boolean;
 }
 
 export interface BulkCreateInventoryResult {
