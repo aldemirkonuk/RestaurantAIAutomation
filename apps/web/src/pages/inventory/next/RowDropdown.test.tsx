@@ -423,7 +423,7 @@ describe('RowDropdown says an open bottle or zones it could not read (G15)', () 
   it('a failed rollup read says cost and margin could not be read, never —', () => {
     renderDrop({ row: row({ rollupReadable: false, wac: null, bottle: 40 }) });
     expect(fact('Weighted average cost')).toBe('could not be read');
-    expect(fact('Margin on your bottle price')).toBe('could not be read');
+    expect(fact('Margin on your bottle price')).toBe('the lot costs could not be read');
   });
 
   it('a failed location read says where could not be read, never "none on hand"', () => {
