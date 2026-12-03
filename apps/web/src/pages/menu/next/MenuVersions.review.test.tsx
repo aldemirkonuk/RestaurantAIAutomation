@@ -34,6 +34,7 @@ vi.mock('../../../services/api/menus', async () => {
     getMenuSourceUrl: vi.fn(),
     getMenuPlan: vi.fn(),
     reviewMenuItem: vi.fn(),
+    getMenu: vi.fn(async () => ({ menuId: 'cur-1', name: 'Wine list', status: 'active', items: [{ category: 'Red' }] })),
   };
 });
 
@@ -155,6 +156,17 @@ describe('the review between the read and the choice', () => {
     expect(await screen.findByTestId('menu-choice-said')).toHaveTextContent('Kept, not current.');
     expect(screen.queryByTestId('menu-read-review')).not.toBeInTheDocument();
     expect(mockMake).not.toHaveBeenCalled();
+  });
+
+  it('r111 menu-g4: once reviewed, a kept read offers to replace sections of the current menu (never during the review)', async () => {
+    mockList.mockResolvedValue({ current: { menuId: 'cur-1' }, lastUsed: null, versions: [] } as never);
+    mockImport.mockResolvedValue(read());
+    mount(true);
+    await readTheFile();
+    await screen.findByRole('button', { name: 'Keep it, not current' });
+    expect(screen.queryByTestId('menu-replace')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Keep it, not current' }));
+    expect(await screen.findByTestId('menu-replace')).toBeInTheDocument();
   });
 
   it('skipping the review leaves the plain choice, which still goes through the plan', async () => {
