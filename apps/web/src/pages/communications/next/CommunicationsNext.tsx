@@ -959,6 +959,7 @@ export default function CommunicationsNext() {
                   person: answerFrom.person,
                   answerContext: answerFrom.context,
                   seenThrough: answerFrom.seenThrough,
+                  alsoTo: answerFrom.alsoTo,
                 }
               : writeTo
                 ? { providerId: writeTo.providerId, writeToVendor: true }

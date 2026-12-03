@@ -468,6 +468,11 @@ export interface MailThreadPage {
   notes?: MailThreadNote[];
   /** False when the notes could not be read: never "no notes". */
   notesRead?: boolean;
+  /**
+   * The others the letter a reply answers went to (r112 mail-gap g1), offered to an owner or a
+   * manager on the newest page; never chosen for them. Absent from an older gateway.
+   */
+  alsoTo?: string[];
 }
 
 export interface MailSummary {
@@ -1424,10 +1429,12 @@ export interface MailAnswer {
   person?: { kind: 'team' | 'guest'; address: string; name: string | null };
   /** The newest letter the thread showed, any direction (r110 g2): the queue asks about anything after it. */
   seenThrough?: { id: string; createdAt: string };
+  /** The others their letter went to (r112 g1), as the thread page offered them. */
+  alsoTo?: string[];
 }
 
 export function answerFor(
-  head: Pick<MailThreadPage, 'subject' | 'person'> | null,
+  head: Pick<MailThreadPage, 'subject' | 'person' | 'alsoTo'> | null,
   letters: readonly MailMessage[],
 ): MailAnswer | null {
   const providerId = head?.person?.providerId ?? null;
@@ -1469,6 +1476,7 @@ export function answerFor(
     ...(!providerId && kind !== 'vendor'
       ? { person: { kind, address, name: head?.person?.name ?? null } }
       : {}),
+    ...(head?.alsoTo?.length ? { alsoTo: head.alsoTo } : {}),
   };
 }
 
