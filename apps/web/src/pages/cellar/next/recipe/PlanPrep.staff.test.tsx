@@ -6,6 +6,7 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { DrinkCard } from '../../../../services/api/recipes';
 
 const RID = '11111111-1111-4111-8111-111111111111';
@@ -31,7 +32,7 @@ const cards = {
 
 const plan = async (role: string) => {
   h.auth = { activeRestaurantId: RID, activeRole: role, user: { userId: 'u', role } };
-  const r = render(<MemoryRouter><PlanPrep /></MemoryRouter>);
+  const r = render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><PlanPrep /></MemoryRouter></QueryClientProvider>);
   fireEvent.click(screen.getByTestId('prep-open'));
   fireEvent.change(await screen.findByLabelText('Negroni'), { target: { value: '10' } });
   fireEvent.change(screen.getByLabelText('Martini'), { target: { value: '4' } });
