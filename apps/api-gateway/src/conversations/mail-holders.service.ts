@@ -94,6 +94,28 @@ export class MailHoldersService {
     return out;
   }
 
+  /**
+   * GET /mail/thread/hold/people (r112 mail-fix): the people a thread can be
+   * given to, owner or manager only, as `deciders` reads them, named first.
+   * Staff never give a thread, so they are refused rather than shown a list.
+   */
+  async people(
+    houseId: string,
+    userId: string | undefined,
+    role: string | null | undefined,
+  ): Promise<Array<{ userId: string; name: string | null }>> {
+    if (!userId) throw new ForbiddenException("This session names no person.");
+    if (!isDecider(role)) {
+      throw new ForbiddenException("Only an owner or a manager can take a thread or give it to someone.");
+    }
+    const deciders = await this.deciders(houseId);
+    return [...deciders.entries()]
+      .map(([id, name]) => ({ userId: id, name }))
+      .sort((a, b) =>
+        a.name === null ? (b.name === null ? a.userId.localeCompare(b.userId) : 1) : b.name === null ? -1 : a.name.localeCompare(b.name),
+      );
+  }
+
   private parse(params: { key?: string; with?: string }): { personKey: string; threadKey: string } {
     const threadKey = typeof params.key === "string" ? params.key.trim() : "";
     const personKey = typeof params.with === "string" ? params.with.trim() : "";
