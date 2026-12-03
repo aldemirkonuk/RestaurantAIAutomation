@@ -5,7 +5,7 @@
  * reads as a kitchen line on every later read (menu_items stores no flag), its
  * one price in bottle_price, and a dish and a drink of one name stay two lines.
  */
-import { ScanParserService, WINE_EXTRACTION_PROMPT, readDishesOf, dropSeamRepeats } from "./scan-parser.service";
+import { PROMPT_FIELDS, ScanParserService, WINE_EXTRACTION_PROMPT, readDishesOf, dropSeamRepeats } from "./scan-parser.service";
 import { isKitchenLine } from "../menu-line-view";
 
 function readerReplying(...texts: string[]) {
@@ -27,9 +27,19 @@ const MIXED = JSON.stringify([
   { kind: "dish", name: "Künefe", category: "food", section: "Desserts", producer: "x", vintage: "2020", bottle_price: 150 },
 ]);
 
+describe("the prompt's field list is one list (r111 menu-r111-4, WALK F4)", () => {
+  it("names each field once, in one JSON shape, and asks for no raw_text", () => {
+    expect(new Set(PROMPT_FIELDS).size).toBe(PROMPT_FIELDS.length);
+    expect(WINE_EXTRACTION_PROMPT.split(`{ ${PROMPT_FIELDS.join(", ")} }`)).toHaveLength(2);
+    expect(PROMPT_FIELDS).not.toContain("raw_text");
+  });
+});
+
 describe("a mixed page reads its dishes as kitchen lines", () => {
   it("asks for kind and a dish's section, keeping the drink rules and examples", () => {
-    expect(WINE_EXTRACTION_PROMPT).toContain("{ kind, name, producer, category, section,");
+    // r111 menu-r111-4: a token, not the whole list, so another field's PR does not rewrite this line.
+    expect(PROMPT_FIELDS).toEqual(expect.arrayContaining(["kind", "section"]));
+    expect(WINE_EXTRACTION_PROMPT).toContain(`{ ${PROMPT_FIELDS.join(", ")} }. `);
     expect(WINE_EXTRACTION_PROMPT).toContain('kind is "dish" for a dish and "drink" for a drink.');
     expect(WINE_EXTRACTION_PROMPT).toContain(
       '{"kind":"dish","name":"Mercimek çorbası","category":"food","section":"Çorbalar","bottle_price":180}',
