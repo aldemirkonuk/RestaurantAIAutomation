@@ -29,6 +29,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useSortFlip } from './useSortFlip';
+import { foldDishText } from '../../dishes/fold';
 import { useSearchParams } from 'react-router-dom';
 import { AlertTriangle, Check, Copy, Pencil, Plus, Trash2, X } from 'lucide-react';
 import {
@@ -122,6 +123,14 @@ const DRINK_COSTS_UNREAD = 'The drinks’ costs could not be read just now, so n
 
 /** Said above the list, to every role, when the figures that carry the allergens could not be read. */
 export const DRINK_ALLERGENS_UNREAD = 'The drinks’ allergens could not be read just now, so none is shown.';
+
+/** Said under a drink's name when the search found it by a good: it pours it, or reaches it through a made line. */
+export function sayPour(found: Array<{ name: string; via: string | null }>): string {
+  const own = found.find((g) => !g.via);
+  if (own) return `pours ${own.name}`;
+  const g = found[0];
+  return `pours ${g.name} through ${g.via}`;
+}
 
 /**
  * A drink's cost a serve and pour cost cells (r28 recipes audit, gap 9), as
@@ -260,13 +269,22 @@ export default function CocktailRegister({
   const linkedRow = openParam ? (data?.rows ?? []).find((c) => c.id === openParam) ?? null : null;
   const linkedMissing = Boolean(openParam && data && !linkedRow);
 
+  // Find by a good: "campari" also finds every drink that pours it, for any role (the goods carry no money).
+  const folded = foldDishText(query.trim());
+  const goodsOf = (id: string) => figures.byId?.get(id)?.goods ?? [];
+  const matchedGoods = (id: string) => (folded ? goodsOf(id).filter((g) => foldDishText(g.name).includes(folded)) : []);
   const searched = (data?.rows ?? []).filter((c) => {
-    const q = query.trim().toLowerCase();
-    if (!q) return true;
-    return [c.name, c.display_name, c.menu_section, c.method, c.glass]
-      .filter(Boolean).join(' ').toLowerCase().includes(q);
+    if (!folded) return true;
+    return foldDishText([c.name, c.display_name, c.menu_section, c.method, c.glass].filter(Boolean).join(' ')).includes(folded)
+      || matchedGoods(c.id).length > 0;
   });
-  const byAllergen = searched.filter((c) => keptFor(figures.byId?.get(c.id)?.allergens, allergen));
+  // /cocktails?good=<inventoryId>: only the drinks that pour that good (the same count as the good's Used in).
+  const goodParam = params.get('good');
+  const goodsRead = Boolean(figures.byId) && !figures.goodsUnread;
+  const pouring = goodParam && goodsRead ? (data?.rows ?? []).filter((c) => goodsOf(c.id).some((g) => g.inventoryId === goodParam)) : [];
+  const goodName = goodParam ? ((data?.rows ?? []).flatMap((c) => goodsOf(c.id)).find((g) => g.inventoryId === goodParam)?.name ?? null) : null;
+  const byGood = goodParam ? searched.filter((c) => pouring.some((p) => p.id === c.id)) : searched;
+  const byAllergen = byGood.filter((c) => keptFor(figures.byId?.get(c.id)?.allergens, allergen));
   // Which drinks have no recipe: known only once the figures are read.
   const bareIds = figures.byId ? (data?.rows ?? []).filter((c) => !figures.byId?.get(c.id)?.hasRecipe).map((c) => c.id) : [];
   // Drinks with a recipe whose cost is not known (a line has no price). Said only once the figures are read.
@@ -625,8 +643,40 @@ export default function CocktailRegister({
                   <NoCostYet unknown={uncostedIds.length} of={data.rows.length} noun="drinks" only={onlyUncosted} onOnly={(v) => { flip.before(); setOnlyUncosted(v); if (v) setOnlyBare(false); }} />
                 </div>
               ) : null}
-              <AllergenCheck value={allergen} onChange={slid(setAllergen)} hidden={searched.length - byAllergen.length} noun="drinks" />
+              <AllergenCheck value={allergen} onChange={slid(setAllergen)} hidden={byGood.length - byAllergen.length} noun="drinks" />
             </>
+          ) : null}
+
+          {goodParam ? (
+            <div className="cl-said" style={{ marginTop: 12, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }} data-testid="cocktails-good">
+              {goodsRead && goodName ? (
+                <button
+                  type="button"
+                  className="cl-btn cl-focus"
+                  data-testid="cocktails-good-chip"
+                  aria-label={`Remove the filter: pours ${goodName}`}
+                  onClick={() => {
+                    flip.before();
+                    setParams((prev) => {
+                      const kept = new URLSearchParams(prev);
+                      kept.delete('good');
+                      return kept;
+                    }, { replace: true });
+                  }}
+                >
+                  Pours {goodName} ×
+                </button>
+              ) : null}
+              <span data-testid="cocktails-good-note">
+                {figures.error || figures.goodsUnread
+                  ? 'Which drinks pour this good could not be read just now, so none is shown.'
+                  : !goodsRead
+                    ? 'Reading which drinks pour this good.'
+                    : !goodName
+                      ? 'That good is in no drink here.'
+                      : ''}
+              </span>
+            </div>
           ) : null}
 
           {rows.length === 0 ? (
@@ -695,6 +745,11 @@ export default function CocktailRegister({
                         <span className="cl-serif" style={{ display: 'block', fontWeight: 600, fontSize: 13.5 }}>
                           {c.display_name ?? c.name}
                         </span>
+                        {matchedGoods(c.id)[0] ? (
+                          <span className="cl-dim" style={{ display: 'block', fontSize: 12 }} data-testid={`drink-good-${c.id}`}>
+                            {sayPour(matchedGoods(c.id))}
+                          </span>
+                        ) : null}
                       </td>
                       <td>{c.menu_section ?? <span className="cl-dim">{EM}</span>}</td>
                       <td>{c.method ?? <span className="cl-dim">{EM}</span>}</td>
