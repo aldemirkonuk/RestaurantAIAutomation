@@ -120,6 +120,10 @@ describe('a share of a piece pulls whole fruit rounded up (r112 drinks-g2)', () 
     expect(pullWords(many.pull[0].base, 'each_milli')).toBe('250 each');
     expect(many.pull[0].pieces).toBe(3000);
   });
+  it('a share line takes no usable share of its own: 12 twists stay 1 orange even with 50% stated', () => {
+    const p = planPrep([card('o', 'Old Fashioned', [{ ...twist(83, 1 / 12), usablePct: 50 }])], [], { o: 12 });
+    expect(pullWords(p.pull[0].base, 'each_milli')).toBe('1 each');
+  });
   it('a whole piece line has no pieces count and pulls as before', () => {
     const p = planPrep([card('o', 'Old Fashioned', [twist(1000, 1)])], [], { o: 3 });
     expect(p.pull[0]).not.toHaveProperty('pieces');
