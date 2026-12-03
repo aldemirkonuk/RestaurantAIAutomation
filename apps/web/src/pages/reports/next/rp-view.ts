@@ -145,7 +145,17 @@ export interface MatrixSeries {
 
 export interface TableSpec {
   cols: Array<{ key: string; label: string; numeric?: boolean }>;
-  rows: Array<{ key: string; cells: string[] }>;
+  /**
+   * `raw` (r112 g3): each cell's value before it was printed, one per column, null where the cell is
+   * an em dash. A table sorts by these, never by the printed strings.
+   */
+  rows: Array<{ key: string; cells: string[]; raw?: Array<number | string | null> }>;
+  /**
+   * The table holds every row of the register (r112 g3). Only a whole table sorts: a table showing 40
+   * of N, or the riskiest few, would rank the shown rows as if they were all of them. `false` says why
+   * on its headers; absent, the register has not opted in.
+   */
+  whole?: boolean;
   /** Printed under the table when it shows only part of a longer register. */
   more?: string;
 }
