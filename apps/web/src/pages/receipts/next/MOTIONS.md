@@ -15,3 +15,9 @@ animate — arithmetic moving smoothly would imply continuity a correction does
 not have; the no-paperwork strip never pulses (it is standing fact, not an
 alarm); verified documents leave the queue on refetch, without an exit
 flourish.
+
+A split line's parts (`rc-split-part`, r111 invoices-r111-g5) do not move:
+each part row is a fixed 44 px added under the paper line, so the card grows
+by exactly 44 px per part with no height tween, no fade, and no exit when a
+part is removed or the split is undone. Reduced motion has nothing to stop.
+`LineSplit.test.tsx` pins it with and without `prefers-reduced-motion`.
