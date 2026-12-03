@@ -64,6 +64,30 @@ describe('the guest menu at /m/:token', () => {
     expect(screen.getByTestId('menu-guest')).not.toHaveTextContent(formatMoney(180, 'TRY'));
   });
 
+  it('r112 menu-g1: a line sold out today stays on the menu and says "Sold out today" where its prices go', async () => {
+    openGuest(200, {
+      ...ready,
+      sections: [
+        {
+          heading: 'Ana yemek',
+          lines: [
+            // A stray price beside soldOut is never printed: the mark wins.
+            { name: 'Lamb shank', description: null, marks: [], soldOut: true, prices: [{ label: null, amount: 640 }] },
+            { name: 'Pilav', description: null, marks: [], prices: [{ label: null, amount: 120 }] },
+          ],
+        },
+      ],
+    });
+    await screen.findByTestId('menu-print-foot');
+    const [lamb, pilav] = screen.getAllByTestId('menu-print-line');
+    expect(lamb).toHaveTextContent('Lamb shank');
+    expect(lamb).toHaveTextContent('Sold out today');
+    expect(lamb.textContent).not.toContain(formatMoney(640, 'TRY'));
+    expect(screen.getAllByTestId('menu-print-sold-out')).toHaveLength(1);
+    expect(pilav.textContent).toContain(formatMoney(120, 'TRY'));
+    expect(pilav).not.toHaveTextContent('Sold out');
+  });
+
   it('a link that opens no menu says the one sentence', async () => {
     openGuest(404);
     expect(await screen.findByTestId('menu-guest-gone')).toHaveTextContent(NOT_AVAILABLE);

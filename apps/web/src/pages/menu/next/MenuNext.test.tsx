@@ -19,7 +19,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import MenuNext from './MenuNext';
 import { housePriceNote } from './menu-price-note';
-import { getMenu, getMenuChanges, discardMenuItem, listDiscardedMenuLines, restoreMenuItem, addMenuItem, getMenuSheet, listMenuVersions, reviewMenuItem, type ActiveMenu, type MenuLine } from '../../../services/api/menus';
+import { getMenu, getMenuChanges, discardMenuItem, listDiscardedMenuLines, restoreMenuItem, addMenuItem, getMenuSheet, listMenuVersions, reviewMenuItem, setMenuLineSoldOut, type ActiveMenu, type MenuLine } from '../../../services/api/menus';
 import { settingsApi, type HouseCurrency } from '../../../services/api/settings';
 
 // ADR 0358 D2: discarding a line is an owner's or a manager's, so the page
@@ -42,6 +42,7 @@ vi.mock('../../../services/api/menus', async () => {
     addMenuItem: vi.fn(),
     getMenuSheet: vi.fn(),
     reviewMenuItem: vi.fn(),
+    setMenuLineSoldOut: vi.fn(),
     // The changes fold (MenuChanges.tsx, its own test file): nothing to say here.
     getMenuChanges: vi.fn().mockResolvedValue({ since: null, diff: null }),
     // The kept-menus panel (MenuVersions.tsx, its own test file) reads on
@@ -88,6 +89,7 @@ const mockDiscard = vi.mocked(discardMenuItem);
 const mockRestoreLine = vi.mocked(restoreMenuItem);
 const mockAdd = vi.mocked(addMenuItem);
 const mockReview = vi.mocked(reviewMenuItem);
+const mockSoldOut = vi.mocked(setMenuLineSoldOut);
 const mockCurrency = vi.mocked(settingsApi.houseCurrency);
 
 function line(over: Partial<MenuLine> = {}): MenuLine {
@@ -1283,5 +1285,67 @@ describe('MenuNext — what changed (r111 menu-g5)', () => {
     fireEvent.click(await screen.findByRole('button', { name: /What changed since/ }));
     expect(screen.getByText('New: Baklava')).toBeInTheDocument();
     expect(vi.mocked(getMenuChanges)).toHaveBeenCalledWith('m1');
+  });
+});
+
+describe('MenuNext — "Sold out today" on a current line, for every role (r112 menu-g1)', () => {
+  const LATER = '2999-01-01T02:00:00.000Z';
+  const ENDED = '2000-01-01T02:00:00.000Z';
+
+  for (const who of ['staff', 'manager']) {
+    it(`${who}: marks a line, says until 05:00 and that guests see it within a minute, and reads the menu again`, async () => {
+      role = who;
+      mockSoldOut.mockReset();
+      mockGetMenu.mockResolvedValueOnce(menu({ items: [line({ id: 'a', name: 'Lamb shank' })] }));
+      mockGetMenu.mockResolvedValue(menu({ items: [line({ id: 'a', name: 'Lamb shank', sold_out_until: LATER })] }));
+      mockSoldOut.mockResolvedValue({ menuItemId: 'a', soldOut: true, until: LATER, changed: true, said: 'Sold out until 05:00. Guests see it within a minute.' });
+      mount();
+      const toggle = await screen.findByRole('button', { name: 'Mark Lamb shank sold out today' });
+      expect(toggle).toHaveTextContent('Sold out today');
+      expect(toggle).toHaveClass('mdv-sold-out');
+      expect(toggle).toHaveAttribute('aria-pressed', 'false');
+      fireEvent.click(toggle);
+      await waitFor(() => expect(mockSoldOut).toHaveBeenCalledWith('r1', 'a', true));
+      expect(await screen.findByTestId('menu-sold-out-note')).toHaveTextContent('Lamb shank: Sold out until 05:00. Guests see it within a minute.');
+      const back = await screen.findByRole('button', { name: 'Put Lamb shank back on today' });
+      expect(back).toHaveAttribute('aria-pressed', 'true');
+      expect(back.closest('tr')).toHaveAttribute('data-sold-out', 'true');
+    });
+  }
+
+  it('a live mark dims the row and offers Back on; an ended mark is no mark', async () => {
+    mockSoldOut.mockReset();
+    mockGetMenu.mockResolvedValue(menu({ items: [line({ id: 'a', name: 'Lamb shank', sold_out_until: LATER }), line({ id: 'b', name: 'Pilav', sold_out_until: ENDED })] }));
+    mockSoldOut.mockResolvedValue({ menuItemId: 'a', soldOut: false, until: null, changed: true, said: 'Back on the menu. Guests see it within a minute.' });
+    mount();
+    const back = await screen.findByRole('button', { name: 'Put Lamb shank back on today' });
+    expect(back.closest('tr')).toHaveAttribute('data-sold-out', 'true');
+    const pilav = screen.getByRole('button', { name: 'Mark Pilav sold out today' });
+    expect(pilav.closest('tr')).not.toHaveAttribute('data-sold-out');
+    fireEvent.click(back);
+    await waitFor(() => expect(mockSoldOut).toHaveBeenCalledWith('r1', 'a', false));
+  });
+
+  it('a refusal is said under the line in the gateway words', async () => {
+    mockSoldOut.mockReset();
+    mockGetMenu.mockResolvedValue(menu({ items: [line({ id: 'a', name: 'Lamb shank' })] }));
+    mockSoldOut.mockRejectedValue(new Error('That line is on a menu that is not the current one'));
+    mount();
+    fireEvent.click(await screen.findByRole('button', { name: 'Mark Lamb shank sold out today' }));
+    const note = await screen.findByTestId('menu-sold-out-note');
+    expect(note).toHaveAttribute('role', 'alert');
+    expect(note).toHaveTextContent('Lamb shank was not changed');
+  });
+
+  it('the dim is opacity 0.55 on the row transition (160 ms, house ink curve), none under reduced motion, and the toggle is 44 px', () => {
+    const { join } = require('node:path') as typeof import('node:path');
+    const css = readFileSync(join(__dirname, 'menu-rows.css'), 'utf8');
+    expect(css).toMatch(/\.mdv-row \{\s*transition: opacity 160ms cubic-bezier\(0\.16, 1, 0\.3, 1\);/);
+    expect(css).toMatch(/\.mdv-row\[data-sold-out='true'\] \{\s*opacity: 0\.55;\s*\}/);
+    expect(css).toMatch(/\.mdv-sold-out \{\s*min-height: 44px;\s*min-width: 44px;/);
+    const reduced = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)'));
+    expect(reduced).toMatch(/\.mdv-row \{\s*transition: none;/);
+    // No exit animation and no keyframes for the mark.
+    expect(css).not.toMatch(/sold-out[^{]*\{[^}]*animation/);
   });
 });

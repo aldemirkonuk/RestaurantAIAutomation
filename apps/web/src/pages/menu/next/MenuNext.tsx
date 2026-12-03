@@ -45,7 +45,7 @@
 import { Fragment, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../../../contexts/AuthContext';
-import { addMenuItem, discardMenuItem, getMenu, listDiscardedMenuLines, restoreMenuItem, reviewMenuItem, type ActiveMenu, type MenuLine } from '../../../services/api/menus';
+import { addMenuItem, discardMenuItem, getMenu, listDiscardedMenuLines, restoreMenuItem, reviewMenuItem, setMenuLineSoldOut, type ActiveMenu, type MenuLine } from '../../../services/api/menus';
 import { housePriceNote, priceChangeNote, type PriceChange } from './menu-price-note';
 import { MenuSheetButton } from './MenuSheetButton';
 import { MenuVersions, useKeptMenuName, useKeptMenuSource } from './MenuVersions';
@@ -115,6 +115,13 @@ function gatewaySaid(e: unknown): string | null {
 }
 
 /** A failed call's words for a sentence: the gateway's, or "could not be reached" for a dropped connection, never the transport's "Network Error". */
+/** r112 menu-g1: a mark is live until its end; a past or missing end is no mark. */
+export function soldOutNow(until: string | null | undefined, now: number = Date.now()): boolean {
+  if (!until) return false;
+  const t = Date.parse(until);
+  return Number.isFinite(t) && t > now;
+}
+
 function failWords(e: unknown, none: string): string {
   const sent = e as { code?: unknown; response?: unknown; message?: unknown } | null;
   if (sent?.code === 'ERR_NETWORK' && !sent.response) return 'Mudavym could not be reached just now.';
@@ -368,7 +375,7 @@ interface PriceDraft {
   bottle: string
 }
 
-function MenuRow({ line, currency, onDiscard, discarding, isNew = false, testId = 'menu-row', showSection = true, edit, correct }: {
+function MenuRow({ line, currency, onDiscard, discarding, isNew = false, testId = 'menu-row', showSection = true, edit, correct, soldOut }: {
   line: MenuLine
   /** False when a sub-heading above the rows already says the section: the Section column would repeat it (r111 menu-r111-7). */
   showSection?: boolean
@@ -388,6 +395,11 @@ function MenuRow({ line, currency, onDiscard, discarding, isNew = false, testId 
     onCancel: () => void
     onSave: (draft: PriceDraft) => void
   }
+  /**
+   * r112 menu-g1: "Sold out today", for every role. `live` while the mark has not ended;
+   * the row then dims (160 ms, the pending-discard dim's curve; instant under reduced motion).
+   */
+  soldOut?: { live: boolean; saving: boolean; onToggle: () => void }
   /** Absent for a member who may not correct a line (owner or manager only). Name and section, in the row. */
   correct?: {
     open: boolean
@@ -482,6 +494,7 @@ function MenuRow({ line, currency, onDiscard, discarding, isNew = false, testId 
       className="mdv-row"
       data-state={discarding ? 'pending' : undefined}
       data-new={isNew ? 'true' : undefined}
+      data-sold-out={soldOut?.live ? 'true' : undefined}
     >
       <td>
         {correcting ? (
@@ -625,6 +638,21 @@ function MenuRow({ line, currency, onDiscard, discarding, isNew = false, testId 
             </button>{' '}
           </>
         ) : null}
+        {soldOut && !editing && !correcting ? (
+          <>
+            <button
+              type="button"
+              className="cl-btn cl-focus mdv-sold-out"
+              aria-pressed={soldOut.live}
+              disabled={soldOut.saving}
+              onClick={soldOut.onToggle}
+              aria-label={soldOut.live ? `Put ${line.name} back on today` : `Mark ${line.name} sold out today`}
+              data-testid="menu-sold-out-toggle"
+            >
+              {soldOut.live ? 'Back on' : 'Sold out today'}
+            </button>{' '}
+          </>
+        ) : null}
         {onDiscard && !editing && !correcting ? (
         <button
           type="button"
@@ -732,6 +760,23 @@ export default function MenuNext() {
   const [correcting, setCorrecting] = useState<{ id: string; saving: boolean } | null>(null);
   const [correctNote, setCorrectNote] = useState<{ lineId: string; tone: 'alert' | 'said'; text: string } | null>(null);
   const [priceNote, setPriceNote] = useState<{ lineId: string; tone: 'alert' | 'said'; text: string } | null>(null);
+  // r112 menu-g1: the line being marked or put back, and what the gateway said about it.
+  const [soldSaving, setSoldSaving] = useState<string | null>(null);
+  const [soldNote, setSoldNote] = useState<{ lineId: string; tone: 'alert' | 'said'; text: string } | null>(null);
+  const toggleSoldOut = async (line: MenuLine, live: boolean) => {
+    if (!activeRestaurantId) return;
+    setSoldSaving(line.id);
+    setSoldNote(null);
+    try {
+      const r = await setMenuLineSoldOut(activeRestaurantId, line.id, !live);
+      setSoldNote({ lineId: line.id, tone: 'said', text: `${line.name}: ${r.said}` });
+      await queryClient.invalidateQueries({ queryKey: ['menu', 'active', activeRestaurantId] });
+    } catch (err) {
+      setSoldNote({ lineId: line.id, tone: 'alert', text: `${line.name} was not changed (${failWords(err, 'no reason given')}).` });
+    } finally {
+      setSoldSaving(null);
+    }
+  };
   const lines = q.data?.items ?? [];
   // One price changed at a time, field by field (the gateway corrects one field
   // per call), and the menu is read again after, so the row shows what was stored.
@@ -824,6 +869,11 @@ export default function MenuNext() {
       showSection={showSection}
       discarding={pendingIds.has(line.id)}
       isNew={fresh?.has(line.id) ?? false}
+      soldOut={{
+        live: soldOutNow(line.sold_out_until),
+        saving: soldSaving === line.id,
+        onToggle: () => void toggleSoldOut(line, soldOutNow(line.sold_out_until)),
+      }}
       onDiscard={!canManage ? undefined : () => {
         // The sentence is said at once, with the row's going; a failure takes it back.
         setBackSaid(null);
@@ -875,6 +925,15 @@ export default function MenuNext() {
             data-testid="menu-correct-note"
           >
             {correctNote.text}
+          </p>
+        </td>
+      </tr>
+    ) : null}
+    {soldNote?.lineId === line.id ? (
+      <tr>
+        <td colSpan={showSection ? 7 : 6} style={{ paddingTop: 0 }}>
+          <p role={soldNote.tone === 'alert' ? 'alert' : 'status'} className="cl-said" style={{ fontSize: 12, margin: 0 }} data-testid="menu-sold-out-note">
+            {soldNote.text}
           </p>
         </td>
       </tr>
