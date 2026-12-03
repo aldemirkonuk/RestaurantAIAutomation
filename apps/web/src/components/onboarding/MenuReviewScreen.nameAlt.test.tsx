@@ -58,4 +58,18 @@ describe('MenuReviewScreen — Also printed as (r111 menu-g3)', () => {
     const names = await screen.findByTestId('menu-review-names')
     expect(within(names).getAllByRole('button')[1]).toHaveTextContent('Also printed as')
   })
+
+  it('a CSV read hides the empty box on lines without a second name, and keeps it on one that has it', async () => {
+    const result = {
+      menuId: 'm9', itemsExtracted: 2, submissionsCreated: 0, notes: [],
+      items: [item({ menuItemId: 'a', nameAlt: null }), item({ menuItemId: 'b', name: 'Şarap', nameAlt: 'Wine' })],
+    }
+    render(<MenuReviewScreen result={result} onConfirm={vi.fn()} onSkip={vi.fn()} />)
+    const rows = await screen.findAllByTestId('menu-review-names')
+    expect(rows.map((r) => within(r).getAllByRole('button').map((b) => b.textContent))).toEqual([
+      ['Mercimek çorbası'],
+      ['Şarap', 'Wine'],
+    ])
+    expect(screen.queryAllByText('Also printed as')).toHaveLength(0)
+  })
 })
