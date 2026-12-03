@@ -33,6 +33,7 @@ import { MenuReadWarning, WineExtractItem } from "./wine-extract-item.interface"
 import { itemNeedsPencil } from "./pencil-rule";
 import { isKitchenLine, lineForViewer, type LineView } from "./menu-line-view";
 import { setLineSoldOut, type SoldOutReply } from "./menu-sold-out";
+import { TILL_CACHE_MS, tillPrices, type TillPrices } from "./till-price-check";
 import { kindNoun, matchHouseGoods } from "./house-good-match";
 import { repriceIntoDraft, type RepriceReply } from "./menu-reprice";
 import { copyIntoDraft, houseDayWords } from "./menu-copy";
@@ -1814,6 +1815,25 @@ export class MenusService {
   async setSoldOut(restaurantId: string, menuItemId: string, userId: string, soldOut: boolean): Promise<SoldOutReply> {
     const zone = await this.houseZone(restaurantId);
     return setLineSoldOut(this.dbService.supabase, { restaurantId, menuItemId, userId, soldOut, ...zone });
+  }
+
+  /** r112 menu-g3: per house and current menu, the till check for 10 minutes. */
+  private readonly tillCache = new Map<string, { at: number; value: TillPrices & { menuId: string | null } }>();
+
+  /** r112 menu-g3: the till's price beside the current menu's (till-price-check.ts). Read-only; any member. */
+  async tillPrices(restaurantId: string, now: Date = new Date()): Promise<TillPrices & { menuId: string | null }> {
+    const menu = await this.getMenu(restaurantId, { rawLine: false });
+    const key = `${restaurantId}|${menu.menuId ?? ""}`;
+    const hit = this.tillCache.get(key);
+    if (hit && now.getTime() - hit.at < TILL_CACHE_MS) return hit.value;
+    const { data, error } = await this.dbService.supabase.from("restaurants").select("currency").eq("id", restaurantId).maybeSingle();
+    if (error) throw new InternalServerErrorException(`The house's money could not be read just now. Try again (${error.message}).`);
+    const value = {
+      menuId: menu.menuId,
+      ...(await tillPrices(this.dbService.supabase, { house: restaurantId, lines: menu.items as never, currency: (data as { currency?: unknown } | null)?.currency }, now)),
+    };
+    this.tillCache.set(key, { at: now.getTime(), value });
+    return value;
   }
 
   async discardMenuItem(
