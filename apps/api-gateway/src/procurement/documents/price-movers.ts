@@ -4,13 +4,10 @@
  * (p_i - p_first) x bottles_i, where p_first is the good's first price in the
  * window. The first line in the window therefore contributes 0.
  *
- * Exact maths: money is integer cents and quantities integer thousandths of a
- * bottle. A line that carries its own money (`totalCents`) is never worked
- * from its rounded per-bottle price: impact = sum(C_i) - C_first x sum(B_i) /
- * B_first, one exact BigInt fraction, rounded once at the end (100.00 over 12
- * bottles is 8.33 to show, never to multiply by 12). A line without it falls
- * back to the shown price x bottles. Impacts are carried in cent-thousandths
- * ("milli-cents"); a total is the sum of the goods' impacts, rounded once.
+ * Exact maths: prices are integer cents per bottle and quantities integer
+ * thousandths of a bottle, so every impact is an exact BigInt in
+ * cent-thousandths ("milli-cents"). Cents are rounded once, at the edge, from
+ * the exact sum; a total is never a sum of rounded parts.
  *
  * Compared only within one currency and one stated tax basis: a good's lines
  * are grouped by (good, currency, basis) and totals are kept per
@@ -33,10 +30,6 @@ export interface MoverLine {
   priceCents: bigint | "no_price" | "unit_differs";
   /** The credited per-bottle cost in cents, when a credit was claimed. */
   creditedPriceCents?: bigint | null;
-  /** The line's own money in cents, for the exact impact (not per bottle). */
-  totalCents?: bigint;
-  /** The line's money in cents after the credit, with `creditedPriceCents`. */
-  creditedTotalCents?: bigint;
   milliBottles: bigint;
 }
 
@@ -83,14 +76,6 @@ export function lineImpactMilliCents(priceCents: bigint, firstCents: bigint, mil
   return (priceCents - firstCents) * milliBottles;
 }
 
-/** n / d, half away from zero, once (d > 0). */
-function divRound(n: bigint, d: bigint): bigint {
-  const neg = n < 0n;
-  const a = neg ? -n : n;
-  const q = (2n * a + d) / (2n * d);
-  return neg ? -q : q;
-}
-
 function abs(x: bigint): bigint {
   return x < 0n ? -x : x;
 }
@@ -112,7 +97,7 @@ export function isHidden(firstCents: bigint, farthestCents: bigint, impactMilliC
 
 export function priceMovers(lines: MoverLine[]): MoversResult {
   const notCompared: MoversResult["notCompared"] = [];
-  const groups = new Map<string, { line: MoverLine; price: bigint; money: bigint | undefined }[]>();
+  const groups = new Map<string, { line: MoverLine; price: bigint }[]>();
 
   for (const line of lines) {
     const cause: NotComparedCause | null = !line.currency
@@ -129,10 +114,9 @@ export function priceMovers(lines: MoverLine[]): MoversResult {
       continue;
     }
     const price = line.creditedPriceCents ?? (line.priceCents as bigint);
-    const money = line.creditedPriceCents != null ? line.creditedTotalCents : line.totalCents;
     const key = `${line.goodId}\u0000${line.currency}\u0000${line.taxBasis}`;
     const g = groups.get(key) ?? [];
-    g.push({ line, price, money });
+    g.push({ line, price });
     groups.set(key, g);
   }
 
@@ -142,24 +126,10 @@ export function priceMovers(lines: MoverLine[]): MoversResult {
     const firstCents = g[0].price;
     const lastCents = g[g.length - 1].price;
     let impact = 0n;
-    let impactCents: bigint | null = null;
     let farthest = firstCents;
     for (const { line, price } of g) {
       impact += lineImpactMilliCents(price, firstCents, line.milliBottles);
       if (abs(price - firstCents) > abs(farthest - firstCents)) farthest = price;
-    }
-    // Exact when every line states its money: N / B_first, rounded once.
-    const bFirst = g[0].line.milliBottles;
-    if (bFirst > 0n && g.every((e) => e.money !== undefined)) {
-      let sumC = 0n;
-      let sumB = 0n;
-      for (const e of g) {
-        sumC += e.money as bigint;
-        sumB += e.line.milliBottles;
-      }
-      const n = bFirst * sumC - (g[0].money as bigint) * sumB;
-      impact = divRound(n * 1000n, bFirst);
-      impactCents = divRound(n, bFirst);
     }
     const head = g[0].line;
     all.push({
@@ -171,7 +141,7 @@ export function priceMovers(lines: MoverLine[]): MoversResult {
       lastCents,
       farthestCents: farthest,
       impactMilliCents: impact,
-      impactCents: impactCents ?? milliToCents(impact),
+      impactCents: milliToCents(impact),
       lines: g.length,
     });
   }

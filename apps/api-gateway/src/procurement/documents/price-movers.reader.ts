@@ -8,7 +8,7 @@
  *
  * The per-bottle price is the PRINTED one (`perBottlePrinted`, r108 g15), the
  * same figure the per-paper price-moves answer compares, rounded once to a
- * cent per bottle to show; the impact is worked from the line's own money. A line's goods group is (good, bottle size): a 375 ml and a
+ * cent per bottle. A line's goods group is (good, bottle size): a 375 ml and a
  * 750 ml line of one good are never compared. A paper's tax basis is the one
  * its own figures state; a paper that does not state it is not compared.
  */
@@ -193,9 +193,6 @@ export async function readPriceMovers(client: Client, restaurantId: string, from
       taxBasis: paperTaxBasis(d),
       priceCents: typeof pb === "string" ? pb : perBottleCents(pb.cents, pb.milliBottles),
       milliBottles: typeof pb === "string" ? 0n : pb.milliBottles,
-      // The line's own money rides along, so the impact is never worked from
-      // the cent-rounded price above.
-      ...(typeof pb === "string" ? {} : { totalCents: pb.cents }),
     };
     const credits = credited.get(l.id) ?? [];
     if (typeof pb !== "string" && credits.length) {
@@ -205,7 +202,6 @@ export async function readPriceMovers(client: Client, restaurantId: string, from
       if (back > 0n) {
         const left = pb.cents - back;
         line.creditedPriceCents = left > 0n ? perBottleCents(left, pb.milliBottles) : 0n;
-        line.creditedTotalCents = left > 0n ? left : 0n;
       }
     }
     return line;
