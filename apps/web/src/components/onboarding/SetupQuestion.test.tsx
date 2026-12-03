@@ -85,8 +85,10 @@ describe('SetupQuestion', () => {
     expect(elAnimate).not.toHaveBeenCalled()
   })
 
-  it('three this hour: the gateway words are shown; any other failure says it did not leave', async () => {
-    apiPost.mockRejectedValueOnce({ response: { status: 429, data: { message: 'You have asked three times this hour.' } } })
+  it('three this hour: the page says the limit in its own words, not the gateway\'s; any other failure says it did not leave', async () => {
+    apiPost.mockRejectedValueOnce({
+      response: { status: 429, data: { message: 'You have asked three times this hour. We have your questions and write back soon.' } },
+    })
     apiPost.mockRejectedValueOnce({ response: { status: 503 } })
     render(<SetupQuestion step="verify-email" />)
     await waitFor(() => expect(line()).toBeTruthy())
@@ -95,7 +97,7 @@ describe('SetupQuestion', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Send' }))
     })
-    expect(screen.getByTestId('setup-question-answer').textContent).toBe('You have asked three times this hour.')
+    expect(screen.getByTestId('setup-question-answer').textContent).toBe('Three questions an hour is all we can take. Try again in a little while.')
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Send' }))
     })

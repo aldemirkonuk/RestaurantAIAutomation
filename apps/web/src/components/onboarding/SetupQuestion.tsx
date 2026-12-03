@@ -8,6 +8,10 @@ export type SetupStep = 'verify-email' | 'get-started' | 'house-menu' | 'house'
 type Answer = { kind: 'sent'; to: string } | { kind: 'refused'; words: string } | null
 
 const NOT_SENT = 'Your question did not leave. Try Send again.'
+// The page says the limit itself: the gateway's 429 line also promises "we have
+// your questions", which is no longer true (a question that did not leave gives
+// its place back, #2831).
+const ASKED_THREE = 'Three questions an hour is all we can take. Try again in a little while.'
 
 /**
  * "Stuck? Ask a person" (r111 onboarding-g4). A quiet line on the signed-in
@@ -53,8 +57,8 @@ export function SetupQuestion({ step }: { step: SetupStep }) {
       setAnswer({ kind: 'sent', to: typeof data?.sentTo === 'string' ? data.sentTo : 'you' })
       setText('')
     } catch (err) {
-      const said = (err as { response?: { status?: number; data?: { message?: unknown } } })?.response
-      const words = said?.status === 429 && typeof said.data?.message === 'string' ? said.data.message : NOT_SENT
+      const said = (err as { response?: { status?: number } })?.response
+      const words = said?.status === 429 ? ASKED_THREE : NOT_SENT
       setAnswer({ kind: 'refused', words })
     } finally {
       setSending(false)
