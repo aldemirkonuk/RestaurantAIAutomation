@@ -20,7 +20,7 @@ interface GuestMenu {
   currency: string | null;
   sections: Array<{
     heading: string | null;
-    lines: Array<{ name: string; description: string | null; marks: string[]; prices?: Array<{ label: string | null; amount: number }> }>;
+    lines: Array<{ name: string; nameAlt?: string | null; description: string | null; marks: string[]; prices?: Array<{ label: string | null; amount: number }> }>;
   }>;
 }
 
@@ -32,6 +32,7 @@ export function sheetOf(menu: GuestMenu): SheetSection[] {
     lines: section.lines.map((line, li) => ({
       key: `${si}-${li}`,
       name: line.name,
+      nameAlt: line.nameAlt ?? null,
       marks: line.marks,
       prices:
         menu.state === 'ready'

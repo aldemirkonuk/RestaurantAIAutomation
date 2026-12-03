@@ -1,6 +1,6 @@
 import { ForbiddenException, NotFoundException } from "@nestjs/common";
 import { MODULE_METADATA } from "@nestjs/common/constants";
-import { MenuGuestLinkService, NOT_AVAILABLE, newGuestToken } from "./menu-guest-link.service";
+import { MenuGuestLinkService, NOT_AVAILABLE, guestSections, newGuestToken } from "./menu-guest-link.service";
 import { MenuGuestLinkController, PublicMenuController } from "./menu-guest-link.controller";
 import { MenusController } from "./menus.controller";
 import { MenusModule } from "./menus.module";
@@ -84,7 +84,7 @@ function setup(opts: { toCarry?: number; planThrows?: boolean; noMenu?: boolean 
       const items =
         house === HOUSE_A
           ? [
-              line({ name: "Mercimek çorbası", category: "Çorbalar", bottle_price: 180, kitchen_line: true, description: "Lentil soup", printed_marks: ["V"] }),
+              line({ name: "Mercimek çorbası", printed_name_alt: "Lentil soup", category: "Çorbalar", bottle_price: 180, kitchen_line: true, description: "Lentil soup", printed_marks: ["V"] }),
               line({ name: "Barolo", category: "Kırmızı", bottle_price: "90.00", by_glass_price: 18 }),
             ]
           : [line({ name: "Secret of B", category: "Red", bottle_price: 1 })];
@@ -149,6 +149,7 @@ describe("the guest menu link (r111 menu-g1)", () => {
         ".sections[].heading",
         ".sections[].lines",
         ".sections[].lines[].name",
+        ".sections[].lines[].nameAlt",
         ".sections[].lines[].description",
         ".sections[].lines[].marks",
         ".sections[].lines[].prices",
@@ -165,13 +166,23 @@ describe("the guest menu link (r111 menu-g1)", () => {
       house: { name: "Meyhane A" },
       currency: "TRY",
       sections: [
-        { heading: "Çorbalar", lines: [{ name: "Mercimek çorbası", description: "Lentil soup", marks: ["V"], prices: [{ label: null, amount: 180 }] }] },
+        { heading: "Çorbalar", lines: [{ name: "Mercimek çorbası", nameAlt: "Lentil soup", description: "Lentil soup", marks: ["V"], prices: [{ label: null, amount: 180 }] }] },
         {
           heading: "Kırmızı",
-          lines: [{ name: "Barolo", description: null, marks: [], prices: [{ label: "Glass", amount: 18 }, { label: "Bottle", amount: 90 }] }],
+          lines: [{ name: "Barolo", nameAlt: null, description: null, marks: [], prices: [{ label: "Glass", amount: 18 }, { label: "Bottle", amount: 90 }] }],
         },
       ],
     });
+  });
+
+  it("r111 menu-g3: a line's second printed name reaches the guest, never one that is the name again or over 200", () => {
+    const rows = [
+      { name: "Mercimek çorbası", printed_name_alt: " Lentil  soup ", category: "Çorbalar" },
+      { name: "Rakı", printed_name_alt: "RAKI", category: "Çorbalar" },
+      { name: "Ayran", printed_name_alt: "x".repeat(201), category: "Çorbalar" },
+      { name: "Su", category: "Çorbalar" },
+    ];
+    expect(guestSections(rows, false)[0].lines.map((l) => l.nameAlt)).toEqual(["Lentil soup", null, null, null]);
   });
 
   it("while prices are still to carry, the state is 'updating' and no line carries a price", async () => {
