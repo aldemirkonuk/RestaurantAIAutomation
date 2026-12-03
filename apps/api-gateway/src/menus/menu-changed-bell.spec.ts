@@ -156,9 +156,11 @@ describe("what the current menu changed (menu-g5, GET /menu-versions/:id/changes
     expect(eqs).toContainEqual(["retired_at", "2026-11-28T10:00:00Z"]);
   });
 
-  it("a menu that is not the current one has no diff", async () => {
-    const { service } = changesService({ row: { status: "draft", made_current_at: null } });
-    expect(await service.changesFor("rest-1", "menu-new")).toEqual({ since: null, diff: null });
+  it("a menu that is not the current one has no diff, even one that was current once", async () => {
+    const draft = changesService({ row: { status: "draft", made_current_at: null } });
+    expect(await draft.service.changesFor("rest-1", "menu-new")).toEqual({ since: null, diff: null });
+    const old = changesService({ row: { status: "archived", made_current_at: "2026-10-01T10:00:00Z" } });
+    expect(await old.service.changesFor("rest-1", "menu-new")).toEqual({ since: "2026-10-01T10:00:00Z", diff: null });
   });
 
   it("a house's first menu replaced none and has no diff", async () => {
