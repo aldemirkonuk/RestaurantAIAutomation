@@ -148,7 +148,10 @@ function readHeader(header: string): {
  * `Fiyat (TL)`, `Fiyatı ₺`), no kind. `Bottle Size` and `Market price` are not.
  */
 function isBarePrice(header: string): boolean {
-  const tokens = headerKey(header).split("_").filter(Boolean);
+  // The brackets are KEPT here, unlike headerKey's own strip: `Fiyat (Alış)`
+  // and `Price (cost)` are qualified prices (a purchase price, a cost), never
+  // the sale price. Only a price word or a filler (`Fiyat (TL)`) leaves it bare.
+  const tokens = headerKey(header.replace(/[()[\]]/g, " ")).split("_").filter(Boolean);
   return (
     readHeader(header).note &&
     tokens.some((t) => PRICE_WORDS.has(t)) &&

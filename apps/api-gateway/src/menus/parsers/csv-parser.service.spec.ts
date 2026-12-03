@@ -357,6 +357,22 @@ describe("CsvParserService.read: a bare Price column is the line's price (r111 m
     expect(issues.map((i) => i.reason)).not.toContain("price_column_read_as_bottle");
   });
 
+  it("a price header qualified in brackets (Fiyat (Alış), Price (cost)) is not the sale price, never read as the bottle", () => {
+    const tr = parser().read("Name;Fiyat (Alış);Fiyat (Satış)\r\nRakı;300;450\r\n");
+    expect(tr.items[0].bottle_price).toBeUndefined();
+    expect(tr.issues.map((i) => i.reason)).not.toContain("price_column_read_as_bottle");
+    expect(tr.issues.filter((i) => i.reason === "price_column_not_read").map((i) => i.raw)).toEqual(["Fiyat (Alış)", "Fiyat (Satış)"]);
+    const en = parser().read("Name,Price (cost),Price (menu)\r\nRioja,30,48\r\n");
+    expect(en.items[0].bottle_price).toBeUndefined();
+    expect(en.issues.map((i) => i.reason)).not.toContain("price_column_read_as_bottle");
+  });
+
+  it("a currency in brackets still leaves the price bare: Fiyat (TL) is the line's price", () => {
+    const { items, issues } = parser().read("Ad;Fiyat (TL)\r\nNarince;450\r\n");
+    expect(items[0].bottle_price).toBe(450);
+    expect(issues).toEqual([{ row: 1, reason: "price_column_read_as_bottle", raw: "Fiyat (TL)" }]);
+  });
+
   it("an .xlsx sheet's bare Price is read the same way", async () => {
     const ExcelJS = await import("exceljs");
     const wb = new ExcelJS.Workbook();
