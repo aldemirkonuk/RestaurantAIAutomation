@@ -627,7 +627,7 @@ export class AnalyticsService {
         inventoryValue: `on-hand qty × unit cost — ${costBasisSentence(costCoverage)}`,
         deadStock: `bottles on hand with no pour or sale recorded in the last ${DEAD_STOCK_WINDOW_DAYS} days; left blank when the house records no movement at all, or when any idle row has no recorded cost`,
         costDerived:
-          "Inventory value, gross margin in dollars and per cent, the cost and prime-cost ratios, turnover, days of stock, return on inventory and dead-stock capital are left blank unless every bottle on hand carries a recorded cost (ADR 0051); turnover and days of stock are blank again when the year's purchases are blank, and the three ratios again when revenue is blank, because a ratio over an absent denominator is not a ratio",
+          "Inventory value, gross margin in dollars and per cent, the cost and prime-cost ratios, turnover, days of stock, return on inventory and dead-stock capital are left blank unless every bottle on hand carries a recorded cost; turnover and days of stock are blank again when the year's purchases are blank, and the three ratios again when revenue is blank, because a ratio over an absent denominator is not a ratio",
       },
       costCoverage,
       inventoryValue,
@@ -785,7 +785,7 @@ export class AnalyticsService {
         reorderScience: `King safety stock at serviceLevel ${serviceLevel}, lead time ${leadTime}d — demand-derived, unaffected by cost`,
         inventoryValue: `on-hand qty × unit cost — ${costBasisSentence(costCoverage)}`,
         costDerived:
-          "skus[].inventoryValue, skus[].unitCost and skus[].eoq are null for any row with no recorded cost; skus[].abcClass is null for EVERY row unless the whole cellar is priced, because ABC cuts on share of a total (ADR 0051)",
+          "skus[].inventoryValue, skus[].unitCost and skus[].eoq are null for any row with no recorded cost; skus[].abcClass is null for EVERY row unless the whole cellar is priced, because ABC cuts on share of a total",
       },
       costCoverage,
       unitsCoverage,

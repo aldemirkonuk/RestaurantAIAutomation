@@ -407,9 +407,9 @@ export class AdvancedAnalyticsService {
         // 0.6 × menu price on the rest.
         margin: `menu price − unit cost — ${costBasisSentence(costCoverage)}`,
         costDerived:
-          "items[].marginPerBottle, items[].marginPct, items[].quadrant, items[].action and medians.marginPerBottle are null for rows with no recorded cost; those rows are counted under counts.unclassified (ADR 0051)",
+          "items[].marginPerBottle, items[].marginPct, items[].quadrant, items[].action and medians.marginPerBottle are null for rows with no recorded cost; those rows are counted under counts.unclassified",
         unitsDerived:
-          "items[].velocityPerDay, items[].quadrant and items[].action are null for a costed wine with any line that carries no bottle figure; those rows are counted under counts.unmeasured, and medians.velocityPerDay is over the known velocities only (ADR 0297)",
+          "items[].velocityPerDay, items[].quadrant and items[].action are null for a costed wine with any line that carries no bottle figure; those rows are counted under counts.unmeasured, and medians.velocityPerDay is over the known velocities only",
       },
       costCoverage,
       unitsCoverage,
@@ -882,9 +882,9 @@ export class AdvancedAnalyticsService {
       basis: {
         demand: `bottles/day over 90d — ${unitsBasisSentence(myUnits)}`,
         unitCost: item
-          ? `${COST_BASIS_LABEL[item.costBasis]}${item.unitCost == null ? " — unitCost and marginPerBottle are null (ADR 0051)" : ""}`
+          ? `${COST_BASIS_LABEL[item.costBasis]}${item.unitCost == null ? " — unitCost and marginPerBottle are null" : ""}`
           : "wine not found in active inventory",
-        unitPrice: "restaurant_inventory.menu_price_current",
+        unitPrice: "the price on the menu",
       },
       onHand: item?.qty ?? null,
       unitPrice: item?.unitPrice ?? null,

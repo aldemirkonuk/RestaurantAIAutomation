@@ -453,6 +453,6 @@ describe("getWine360", () => {
     const out = await svc.getWine360(RESTAURANT, RECORDED.master_wine_id);
     expect(out.unitCost).toBe(20);
     expect(out.marginPerBottle).toBe(40);
-    expect(out.basis.unitCost).toContain("last_purchase_price");
+    expect(out.basis.unitCost).toContain("the last price paid");
   });
 });
