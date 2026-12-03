@@ -38,6 +38,7 @@ describe('MenuChanges', () => {
     renderIt();
     const toggle = await screen.findByRole('button', { name: /What changed since 2026-11-28/ });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(toggle.style.minHeight).toBe('44px');
     expect(screen.queryByText(/New: Baklava/)).toBeNull();
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
@@ -60,6 +61,7 @@ describe('MenuChanges', () => {
     await waitFor(() => expect(getMenuChanges).toHaveBeenCalled());
     await new Promise((r) => setTimeout(r, 0));
     expect(container.querySelector('[data-testid="menu-changes"]')).toBeNull();
+    expect(container).toBeEmptyDOMElement();
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
