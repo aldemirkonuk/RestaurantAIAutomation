@@ -114,6 +114,12 @@ export class DishesController {
     return this.recipes.getDishRecipe(restaurantId, dishId, user?.role);
   }
 
+  @Get(":restaurantId/dishes/:dishId/drawn-by")
+  @ApiOperation({ summary: "The dishes and drinks whose current recipe draws this house-made component, up to 3 levels (no money)" })
+  drawnBy(@Param("restaurantId", ParseUUIDPipe) restaurantId: string, @Param("dishId", ParseUUIDPipe) dishId: string) {
+    return this.dishes.drawnBy(restaurantId, dishId);
+  }
+
   @Get(":restaurantId/dishes/:dishId/versions")
   @ApiOperation({ summary: "Every saved version of a dish's recipe, newest first" })
   listDishVersions(
