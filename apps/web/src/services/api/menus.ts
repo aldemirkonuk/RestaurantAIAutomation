@@ -482,6 +482,37 @@ export interface ActiveMenu {
  * (nothing has been imported or created) — a different fact from "an empty
  * menu", and the page distinguishes them.
  */
+/** r112 menu-g3: one current line whose till price differs from every price the menu prints. */
+export interface TillPriceLine {
+  menuItemId: string
+  name: string
+  /** Integer minor units of the house money (TillPrices.exponent digits). */
+  tillMinor: number
+  menuMinor: number
+  sales: number
+  of: number
+  firstSale: string
+  pairedBy: 'good' | 'name'
+}
+
+export interface TillPrices {
+  menuId: string | null
+  currency: string | null
+  exponent: number | null
+  since: string
+  checksRead: number
+  /** "read the latest N checks" when the read stopped early. */
+  said: string | null
+  reason: string | null
+  lines: TillPriceLine[]
+}
+
+/** r112 menu-g3: what the till rang beside the menu's price (any member, read-only, cached 10 min). */
+export async function getTillPrices(restaurantId: string): Promise<TillPrices> {
+  const response = await apiClient.get<TillPrices>(`/menu-versions/${restaurantId}/till-prices`)
+  return response.data
+}
+
 export async function getMenu(restaurantId: string): Promise<ActiveMenu> {
   const response = await apiClient.get<ActiveMenu>(`/menus/${restaurantId}`)
   return response.data

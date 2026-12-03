@@ -45,7 +45,8 @@
 import { Fragment, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../../../contexts/AuthContext';
-import { addMenuItem, discardMenuItem, getMenu, listDiscardedMenuLines, restoreMenuItem, reviewMenuItem, setMenuLineSoldOut, type ActiveMenu, type MenuLine } from '../../../services/api/menus';
+import { addMenuItem, discardMenuItem, getMenu, listDiscardedMenuLines, restoreMenuItem, reviewMenuItem, setMenuLineSoldOut, getTillPrices, type ActiveMenu, type MenuLine, type TillPriceLine, type TillPrices } from '../../../services/api/menus';
+import './menu-settle.css';
 import { housePriceNote, priceChangeNote, type PriceChange } from './menu-price-note';
 import { MenuSheetButton } from './MenuSheetButton';
 import { MenuVersions, useKeptMenuName, useKeptMenuSource } from './MenuVersions';
@@ -97,6 +98,20 @@ export function isKitchenMenuLine(line: MenuLine): boolean {
  * receipts: a null/unrecorded currency prints the number with "(currency not
  * recorded)" rather than assuming one.
  */
+/**
+ * r112 menu-g3: "The till rang 220 on 14 of 15 sales since 19 Nov; the menu says 210".
+ * Never "wrong": the till and the menu are both said, and nothing is written.
+ */
+export function tillWords(t: TillPrices | undefined, lineId: string): string | null {
+  if (!t || t.exponent === null) return null;
+  const hit: TillPriceLine | undefined = t.lines.find((l) => l.menuItemId === lineId);
+  if (!hit) return null;
+  const major = (minor: number) => formatMoney(minor / 10 ** (t.exponent as number), t.currency);
+  const since = new Date(hit.firstSale).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  const read = t.said ? ` (${t.said})` : '';
+  return `The till rang ${major(hit.tillMinor)} on ${hit.sales} of ${hit.of} sales since ${since}${read}; the menu says ${major(hit.menuMinor)}.`;
+}
+
 function money(v: number | null, currency: string | null): string {
   if (v === null) return EM;
   return formatMoney(v, currency);
@@ -375,10 +390,12 @@ interface PriceDraft {
   bottle: string
 }
 
-function MenuRow({ line, currency, onDiscard, discarding, isNew = false, testId = 'menu-row', showSection = true, edit, correct, soldOut }: {
+function MenuRow({ line, currency, onDiscard, discarding, isNew = false, testId = 'menu-row', showSection = true, edit, correct, soldOut, till }: {
   line: MenuLine
   /** False when a sub-heading above the rows already says the section: the Section column would repeat it (r111 menu-r111-7). */
   showSection?: boolean
+  /** r112 menu-g3: the sentence of what the till rang, when it differs from every printed price. */
+  till?: string | null
   /** The line was discarded and is fading out before it is removed. */
   /** The line arrived after the list was first shown: it inks in (160 ms, no wash). */
   isNew?: boolean
@@ -508,6 +525,11 @@ function MenuRow({ line, currency, onDiscard, discarding, isNew = false, testId 
         ) : (
           <>
             {line.name}
+            {till ? (
+              <span className="cl-note mdv-line-desc mdv-settle" data-testid="menu-till-price">
+                {till}
+              </span>
+            ) : null}
             {/* r111 menu-g3: the name in the menu's second printed language, at 12 px. */}
             {line.printed_name_alt ? (
               <span className="cl-note mdv-line-desc" title={line.printed_name_alt} data-testid="menu-line-name-alt">
@@ -699,6 +721,14 @@ export default function MenuNext() {
   const role = (activeRole ?? user?.role ?? null) as string | null;
   const canManage = role === 'owner' || role === 'manager';
   const { q, discard, add, pendingIds, failedDiscards } = useActiveMenu(activeRestaurantId);
+  // r112 menu-g3: read-only, for every role; a failed read shows nothing (the menu stands on its own).
+  const tillQ = useQuery({
+    queryKey: ['menu', 'till-prices', activeRestaurantId],
+    queryFn: () => getTillPrices(activeRestaurantId as string),
+    enabled: Boolean(activeRestaurantId),
+    staleTime: 10 * 60_000,
+    retry: false,
+  });
   const queryClient = useQueryClient();
   // Lines already shown. A line that turns up later is new: it enters and
   // inks in, and stays marked so a later render does not cancel the animation.
@@ -864,6 +894,7 @@ export default function MenuNext() {
     <Fragment key={line.id}>
     <MenuRow
       line={line}
+      till={tillWords(tillQ.data, line.id)}
       currency={currency}
       testId={testId}
       showSection={showSection}
