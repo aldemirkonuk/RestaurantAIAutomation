@@ -1392,6 +1392,7 @@ textarea.cl-field {
   .cl-sheet .cl-field,
   .cl-sheet .cl-rcp-pick { min-height: 44px; }
   .cl-sheet .cl-btn { padding-inline: 12px; }
+}
 
 
 /* The cocktail register's controls are a thumb's size on a phone or a touch screen (r108 walk N3, r109 drinks-4: Copy,
