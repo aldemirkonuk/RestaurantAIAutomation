@@ -74,6 +74,8 @@ export function useDrinkFigures(enabled: boolean) {
     byId: q.data && !q.isError ? new Map(q.data.drinks.map((d) => [d.cocktailId, d])) : null,
     // The gateway read the drinks but could not price them: every cost is null.
     costsUnread: q.data && !q.isError ? q.data.costsUnread : false,
+    // The gateway could not read which goods the drinks pour: every drink's goods are empty, not none.
+    goodsUnread: q.data && !q.isError ? q.data.goodsUnread : false,
     loading: q.isLoading,
     error: q.isError ? reason(q.error) : null,
   };
