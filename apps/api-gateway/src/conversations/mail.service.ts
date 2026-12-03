@@ -34,6 +34,13 @@ import type {
   MailThreadsPage,
 } from "./mail.types";
 import { isNotNowChoice, needsHouseClock, notNowUntil } from "./mail.not-now";
+import {
+  dropReminder,
+  myReminders,
+  REMIND_NOT_YOURS,
+  REMIND_READ_FAILED,
+  type SilentReminder,
+} from "./mail.reminders";
 
 /**
  * The server read model behind the /communications Mail tab (founder /goal
@@ -1489,6 +1496,47 @@ export class MailService {
       }
     }
     return out;
+  }
+
+  /**
+   * GET /mail/reminders (r112 g3): the caller's own "Remind me if silent"
+   * letters that are still unanswered, oldest due first. A staff member sets
+   * none, so has none; a failed read is a 503, never "no reminders".
+   */
+  async reminders(
+    houseId: string,
+    callerRole: string | null | undefined,
+    userId: string | null | undefined,
+    nowMs: number = Date.now(),
+  ): Promise<SilentReminder[]> {
+    if (withholdsHouseLetters(callerRole) || !userId) return [];
+    try {
+      return await myReminders(this.db, houseId, userId, nowMs);
+    } catch (err) {
+      this.logger.error(`mail reminders read failed: ${err instanceof Error ? err.message : String(err)}`);
+      throw new ServiceUnavailableException(REMIND_READ_FAILED);
+    }
+  }
+
+  /** DELETE /mail/reminders/:id (r112 g3): drop one of the caller's own reminders. */
+  async dropReminder(
+    houseId: string,
+    callerRole: string | null | undefined,
+    userId: string | null | undefined,
+    letterId: string,
+  ): Promise<{ letterId: string; dropped: true }> {
+    if (withholdsHouseLetters(callerRole) || !userId || !UUID_RE.test(letterId ?? "")) {
+      throw new NotFoundException(REMIND_NOT_YOURS);
+    }
+    let ok: boolean;
+    try {
+      ok = await dropReminder(this.db, houseId, userId, letterId);
+    } catch (err) {
+      this.logger.error(`mail reminder drop failed: ${err instanceof Error ? err.message : String(err)}`);
+      throw new ServiceUnavailableException(REMIND_READ_FAILED);
+    }
+    if (!ok) throw new NotFoundException(REMIND_NOT_YOURS);
+    return { letterId, dropped: true };
   }
 
   /**

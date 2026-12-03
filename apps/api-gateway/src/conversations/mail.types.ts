@@ -389,3 +389,6 @@ export interface MailSummary {
     address: string | null;
   };
 }
+
+/** GET /mail/reminders (r112 g3): one of the caller's "Remind me if silent" letters, still unanswered. */
+export type { SilentReminder as MailReminder } from "./mail.reminders";
