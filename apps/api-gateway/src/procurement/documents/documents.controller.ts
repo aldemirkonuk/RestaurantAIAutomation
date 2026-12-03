@@ -66,6 +66,7 @@ import {
   type PrintedLine,
 } from "./price-move";
 import { readLastPrintedPrices, type Earlier } from "./last-printed-prices";
+import { MoversReadError, readPriceMovers, serializeMovers, windowProblem } from "./price-movers.reader";
 import {
   DOCUMENT_SEAL_SUBJECT_KIND,
   DocumentSealAct,
@@ -1716,6 +1717,43 @@ export class DocumentsController {
     };
   }
 
+  /**
+   * r111 invoices-r111-g4: what each price change cost the house over a window
+   * (MarginEdge "Impact $"). Declared before `@Get(":id")`, which would
+   * otherwise take "price-movers" as a paper id. Owner and manager only: the
+   * house's buying money is not staff's to read (a 403 in words, not the
+   * guard's bare "Forbidden resource").
+   */
+  @Get("price-movers")
+  @ApiOperation({
+    summary: "What each price change cost the house over a window",
+    description:
+      "impact = sum over a good's verified lines of (price - first price in the window) x bottles. Compared only within one currency and one stated tax basis; every other line is listed as not compared, with the reason.",
+  })
+  @ApiQuery({ name: "from", required: true })
+  @ApiQuery({ name: "to", required: true })
+  async priceMoversInWindow(
+    @CurrentUser() user: AuthedUser,
+    @Query("from") from?: string,
+    @Query("to") to?: string,
+  ) {
+    const role = String(user.role ?? "").toLowerCase();
+    if (role !== "owner" && role !== "manager")
+      throw new HttpException(
+        "What price changes cost the house is for the owner and managers; ask one of them to read it.",
+        HttpStatus.FORBIDDEN,
+      );
+    const problem = windowProblem(from, to);
+    if (problem) throw new HttpException(problem, HttpStatus.BAD_REQUEST);
+    try {
+      const read = await readPriceMovers(this.db.getClient(), user.restaurantId, from as string, to as string);
+      return { from, to, ...serializeMovers(read) };
+    } catch (e) {
+      if (e instanceof MoversReadError) throw new HttpException(e.message, HttpStatus.INTERNAL_SERVER_ERROR);
+      throw e;
+    }
+  }
+
   @Get(":id/price-moves")
   @ApiOperation({
     summary: "Lines whose printed price per bottle moved against the good's last other verified paper",
@@ -1749,7 +1787,7 @@ export class DocumentsController {
     // that reads as "nothing moved" (ADR 0020).
     const { data: paper, error: paperErr } = await client
       .from("procurement_documents")
-      .select("id, currency")
+      .select("id, currency, status, doc_date, verified_at")
       .eq("id", id)
       .eq("restaurant_id", user.restaurantId)
       .maybeSingle();
@@ -1805,7 +1843,7 @@ export class DocumentsController {
     const goods = [...new Set(rows.map((l) => l.inventory_id).filter((x): x is string => !!x))];
     // r108 g15: against the newest OTHER verified paper's printed price, not a
     // lot cost (landed, tax basis, FX and revaluations; maybe this paper's own).
-    const last = currencyReason ? new Map<string, Earlier>() : await this.lastPrintedPrices(id, paperCurrency, goods, user.restaurantId);
+    const last = currencyReason ? new Map<string, Earlier>() : await this.lastPrintedPrices(id, paperCurrency, goods, user.restaurantId, paper);
     return {
       thresholdPct: threshold,
       // Carried so the page can say WHY nothing was compared (r106): the two
@@ -1832,6 +1870,7 @@ export class DocumentsController {
     currency: string,
     goods: string[],
     restaurantId: string,
+    paper: { status?: string | null; doc_date?: string | null; verified_at?: string | null },
   ): Promise<Map<string, Earlier>> {
     return readLastPrintedPrices(this.db.getClient(), paperId, currency, goods, restaurantId);
   }

@@ -45,6 +45,7 @@ import { getOrder } from '../../../services/api/orders';
 import { canonicalApi } from '../../../services/api/canonical';
 import { useAuth } from '@/contexts/AuthContext';
 import { ReceiptsCloseMonth } from './ReceiptsCloseMonth';
+import { ReceiptsPriceMovers } from './ReceiptsPriceMovers';
 // The ONE ISO 4217 list, shared with the sign-up currency step. A second list
 // here is how `TL` becomes a fourth kind of lira.
 import {
@@ -2402,6 +2403,8 @@ export default function ReceiptsNext() {
                   <div style={{ borderTop: '1px solid var(--paper-2, #EAE4D8)' }}>
                     {/* month close: owner closes, managers read, staff render nothing */}
                     <ReceiptsCloseMonth />
+                    {/* price movers: owner and managers read, staff render nothing */}
+                    <ReceiptsPriceMovers />
                     <form
                       role="search"
                       onSubmit={(e) => {

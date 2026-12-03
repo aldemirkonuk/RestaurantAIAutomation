@@ -556,6 +556,22 @@ export const documentsApi = {
     }
   },
 
+  /**
+   * PRICE MOVERS (r112 invoices-r112-2, gateway #2794 + #2833): what each
+   * price change cost the house over a window (from/to YYYY-MM-DD). Owners and
+   * managers; the gateway refuses staff in words. Money is exact decimal
+   * strings: print them as sent, never parseFloat and add them.
+   */
+  async priceMovers(from: string, to: string): Promise<PriceMovers> {
+    try {
+      const { data } = await apiClient.get<PriceMovers>('/procurement/documents/price-movers', {
+        params: { from, to },
+      })
+      return data
+    } catch (error) {
+      return rethrowSpoken(error)
+    }
+  },
   /** The owner closes a month (YYYY-MM). A 403 or 409 keeps the gateway's words. */
   async closeMonth(month: string): Promise<{
     month: string
@@ -610,6 +626,36 @@ export interface CostPeriods {
   nextToClose: string | null
   canClose: boolean
   canReopen: boolean
+}
+
+export type PriceMoverCause = 'no_currency' | 'no_tax_basis' | 'no_price' | 'unit_differs'
+
+export interface PriceMover {
+  inventoryId: string
+  formatMl: number | null
+  name: string
+  currency: string
+  taxBasis: 'inclusive' | 'exclusive'
+  /** Exact decimal strings, e.g. "12.40" and "-3.10". */
+  first: string
+  last: string
+  impact: string
+  lines: number
+}
+
+export interface PriceMovers {
+  from: string
+  to: string
+  increases: PriceMover[]
+  decreases: PriceMover[]
+  all: PriceMover[]
+  hiddenUnderThreshold: number
+  totals: { currency: string; taxBasis: 'inclusive' | 'exclusive'; impact: string }[]
+  notCompared: { lineId: string; goodName: string; cause: PriceMoverCause }[]
+  papers?: number
+  lines?: number
+  unmapped?: number
+  creditsNotApplied?: number
 }
 
 /**
