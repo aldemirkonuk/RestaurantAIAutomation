@@ -29,7 +29,7 @@ const MIXED = JSON.stringify([
 
 describe("a mixed page reads its dishes as kitchen lines", () => {
   it("asks for kind and a dish's section, keeping the drink rules and examples", () => {
-    expect(WINE_EXTRACTION_PROMPT).toContain("{ kind, name, producer, category, section,");
+    expect(WINE_EXTRACTION_PROMPT).toContain("{ kind, name, name_alt, producer, category, section,");
     expect(WINE_EXTRACTION_PROMPT).toContain('kind is "dish" for a dish and "drink" for a drink.');
     expect(WINE_EXTRACTION_PROMPT).toContain(
       '{"kind":"dish","name":"Mercimek çorbası","category":"food","section":"Çorbalar","bottle_price":180}',
