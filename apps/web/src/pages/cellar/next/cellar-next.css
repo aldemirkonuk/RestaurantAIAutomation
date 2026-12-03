@@ -1295,3 +1295,15 @@ textarea.cl-field {
   .cl-rcp-batch-tick { min-height: 44px; }
   .cl-rcp-label-btn { min-height: 44px; }
 }
+
+/* Usable share (r109 drinks-g1); 44 px at <=719 via .cl-rcp .cl-field. */
+.cl-rcp-usable { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 6px; font-size: 12px; color: var(--ink-2); }
+.cl-rcp-usable-in { width: 72px; text-align: right; }
+.cl-rcp-usable-in[aria-invalid='true'] { border-color: var(--warn); }
+.cl-rcp-usable-bad { color: var(--warn); }
+
+/* Swap a good: keep or clear a swapped line's usable share (r111 drinks-g5). 44 px on touch; no motion. */
+.cl-swap-share { border: 0; padding: 0; margin: 8px 0; display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; color: var(--ink); }
+.cl-swap-share legend { padding: 0; margin-bottom: 4px; color: var(--ink-2); }
+.cl-swap-share label { display: inline-flex; align-items: center; gap: 6px; }
+@media (max-width: 719px), (pointer: coarse) { .cl-swap-share label { min-height: 44px; } }
