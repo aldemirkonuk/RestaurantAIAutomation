@@ -29,6 +29,7 @@ import {
   getMenuSourceUrl,
   getMenuPlan,
   importMenu,
+  importMenuFromUrl,
   listMenuVersions,
   removeFailedRead,
   restoreFailedRead,
@@ -50,6 +51,7 @@ import { useHouseCurrencyCode } from '../../../hooks/queries/useHouseCurrencyCod
 import { MenuReviewScreen } from '../../../components/onboarding/MenuReviewScreen';
 import { DropZone } from '../../../components/mudavym/DropZone';
 import { MenuSheetButton } from './MenuSheetButton';
+import { MenuLinkRead } from './MenuLinkRead';
 import { deviceClockNote, houseDay, houseMoment } from './menu-clock';
 import { versionsPollMs } from './menu-read-poll';
 import { isPhoto, pagesProblem, photoToJpegBase64, photosToPages, type PageTurn } from '../../../lib/menuPhotos';
@@ -376,7 +378,12 @@ export function ReadMenuForm({ canManage, onRead, onReadStart, onReadDone, onCho
   const detailsOpen = details || !dateRead.ok;
 
   const read = useMutation({
-    mutationFn: async ({ again }: { again: boolean }) => {
+    mutationFn: async ({ again, link }: { again: boolean; link?: string }) => {
+      if (link) {
+        // r111 menu-r111-6: a link is read by the gateway (POST /menus/import-url); labels are a file's.
+        setReadingId(null);
+        return importMenuFromUrl(link, { onReading: (menuId: string) => { setReadingId(menuId); onRead(); } });
+      }
       if (shape.problem) throw new Error(shape.problem);
       setReadingId(null);
       setSent(0);
@@ -432,6 +439,12 @@ export function ReadMenuForm({ canManage, onRead, onReadStart, onReadDone, onCho
     setChosen((said) => (said && currentMenuId !== result?.menuId ? null : said));
   }, [currentMenuId]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const viaLink = read.isPending && Boolean(read.variables?.link);
+  const readLink = (link: string) => {
+    setResult(null);
+    read.mutate({ again: false, link });
+  };
+
   const isCurrent = result?.current === true;
   const reviewing = result !== null && !reviewed && !isCurrent && !result.reopened && result.items.length > 0 && chosen === null;
 
@@ -447,7 +460,7 @@ export function ReadMenuForm({ canManage, onRead, onReadStart, onReadDone, onCho
           }}
           turns={turns}
           onTurn={(i, t) => setTurns((prev) => ({ ...prev, [i]: t }))}
-          reading={read.isPending}
+          reading={read.isPending && !viaLink}
           stage={readingId ? 'kept' : 'sending'}
           sent={sent}
           accept="image/*,application/pdf,.csv,.xlsx,.xls"
@@ -493,6 +506,7 @@ export function ReadMenuForm({ canManage, onRead, onReadStart, onReadDone, onCho
           {read.isPending ? 'Reading…' : files.length > 1 ? `Read these ${files.length} pages as one menu` : 'Read this menu'}
         </button>
       </form>
+      {canManage ? <MenuLinkRead reading={viaLink} disabled={read.isPending} onRead={readLink} /> : null}
       {files.length > 0 && shape.problem ? (
         <p role="alert" className="cl-note" data-testid="menu-read-shape">
           {shape.problem}
@@ -503,7 +517,7 @@ export function ReadMenuForm({ canManage, onRead, onReadStart, onReadDone, onCho
           {dateRead.error}
         </p>
       ) : null}
-      {read.isPending && readingId ? (
+      {read.isPending && readingId && !viaLink ? (
         <p role="status" className="cl-said" style={{ marginTop: 8 }} data-testid="menu-read-reading">
           The file is kept and the server is reading it. A long menu can take a few minutes; you can leave this page,
           and the read shows in the list below when it is done.
@@ -537,7 +551,8 @@ export function ReadMenuForm({ canManage, onRead, onReadStart, onReadDone, onCho
           </p>
           <ReadWarnings warnings={result.warnings} testId="menu-read-warnings" />
           <MenuReadNotes notes={result.notes} className="cl-note" />
-          {result.reopened ? (
+          {/* A link read cannot be asked again yet: POST /menus/import-url takes no readAgain. */}
+          {result.reopened && !read.variables?.link ? (
             <button
               type="button"
               className="cl-btn cl-focus"
