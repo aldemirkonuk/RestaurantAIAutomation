@@ -1268,3 +1268,11 @@ textarea.cl-field {
 .cl-vdiff { display: grid; gap: 4px; margin-top: 8px; }
 .cl-vdiff ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 3px; }
 .cl-vdiff-item { padding-left: 8px; border-left: 2px solid var(--ink-3); font-size: 12.5px; color: var(--ink-1); }
+
+/* The owner sheets (Swap a good, Link lines to your shelf) draw in a portal, outside .cl-rcp, so the page's
+   44 px rule never reached their buttons and boxes (r111 walk W2: 30 px tall at 375). Same size, same query. */
+@media (max-width: 719px), (pointer: coarse) {
+  .cl-sheet .cl-btn,
+  .cl-sheet .cl-field,
+  .cl-sheet .cl-rcp-pick { min-height: 44px; }
+}
