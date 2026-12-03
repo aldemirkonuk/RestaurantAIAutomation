@@ -1073,6 +1073,8 @@ export function Landing() {
   const heroCtaRef = useRef<HTMLAnchorElement>(null);
   const navigate = useNavigate();
   const [houseName, setHouseName] = useState('');
+  // Every Start free carries the typed name, not only the hero's (r112 onboarding-4).
+  const carryName = () => writeLandingHouseName(houseName);
   const closeRef = useRef<HTMLElement>(null);
   const storyRef = useRef<HTMLDivElement>(null);
   const railRef = useRef<HTMLDivElement>(null);
@@ -1233,7 +1235,7 @@ export function Landing() {
               The story
             </Link>
             <Link to="/login">Sign in</Link>
-            <Go to={START} className="ld-btn ld-btn-sm" />
+            <Go to={START} className="ld-btn ld-btn-sm" onGo={carryName} />
           </nav>
         </div>
         {/* Job: fills as the page is read, so the reader knows how much is left.
@@ -1286,7 +1288,7 @@ export function Landing() {
                     value={houseName}
                     onChange={(e) => setHouseName(e.target.value)}
                   />
-                  <Go to={START} innerRef={heroCtaRef} onGo={() => writeLandingHouseName(houseName)} />
+                  <Go to={START} innerRef={heroCtaRef} onGo={carryName} />
                 </form>
                 <a className="ld-btn-ghost" href="#how" onClick={(e) => jump(e, 'how')}>
                   See it work
@@ -1663,7 +1665,7 @@ export function Landing() {
             </h2>
             <p>Photograph your menu to set up the house, then the next invoice at the door.</p>
             <div className="ld-cta">
-              <Go to={START} />
+              <Go to={START} onGo={carryName} />
               <Link className="ld-btn-ghost" to="/login">
                 Sign in
               </Link>
@@ -1690,7 +1692,7 @@ export function Landing() {
       </footer>
 
       <div className={'ld-dock' + (dock ? ' is-on' : '')} aria-hidden={!dock}>
-        <Go to={START} className="ld-btn ld-btn-wide" tabIndex={dock ? undefined : -1} />
+        <Go to={START} className="ld-btn ld-btn-wide" tabIndex={dock ? undefined : -1} onGo={carryName} />
       </div>
     </div>
   );
