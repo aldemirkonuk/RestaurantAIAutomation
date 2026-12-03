@@ -139,8 +139,28 @@ describe('find the drinks by a good', () => {
     await mount(`/cocktails?good=${CAMPARI}`);
     await waitFor(() => expect(screen.getByTestId('cocktails-good-note')).toHaveTextContent('could not be read just now, so none is shown.'));
     expect(screen.getByTestId('cocktails-good-note')).not.toHaveTextContent('in no drink here');
-    expect(screen.queryByTestId('cocktails-good-chip')).toBeNull();
     expect(rowIds()).toEqual([]);
+    // The chip stays, so the reader can clear a filter that cannot be answered.
+    const chip = screen.getByTestId('cocktails-good-chip');
+    expect(chip).toHaveTextContent('Pours this good ×');
+    fireEvent.click(chip);
+    await waitFor(() => expect(screen.queryByTestId('cocktails-good-note')).toBeNull());
+  });
+
+  it('a goods read that failed says a name search matches names only, and still finds the drink by name', async () => {
+    goodsUnread = true;
+    await mount();
+    type('negroni');
+    await waitFor(() => expect(screen.getByTestId('cocktails-search-goods-unread')).toHaveTextContent('Goods were not read, so drinks are matched by name only.'));
+    expect(rowIds()).toEqual([id(1)]);
+  });
+
+  it('a name search with the goods read says nothing about goods', async () => {
+    await mount();
+    type('negroni');
+    await waitFor(() => expect(rowIds()).toEqual([id(1)]));
+    expect(screen.getByTestId('cocktails-search-goods-unread')).toHaveTextContent('');
+    expect(screen.getByTestId('cocktails-search-goods-unread').textContent).toBe('');
   });
 
   it('typing slides the rows that stay (motion on) and makes no animation under reduced motion', async () => {
