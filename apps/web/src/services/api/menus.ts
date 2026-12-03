@@ -336,6 +336,36 @@ export async function importMenu(
   return { ...done, pages: response.data.pages ?? done.pages }
 }
 
+/** What a link read says when the gateway's own words are not a sentence (a 404/405 router reply, a fault). */
+export const LINK_NOT_READ = 'That page could not be read. Send a photo, a PDF or a sheet of the menu instead.'
+
+/**
+ * Read a menu from a web link (DD-r108-66, r111 menu-r111-6; the client half of
+ * #2252 rebuilt on POST /menus/import-url). The gateway fetches the link inside
+ * its SSRF fence; the browser never does, so CORS never decides. The house and
+ * the person come from the session on the gateway, so no restaurantId is sent.
+ * A read that goes on in the background is waited on as a scan is.
+ */
+export async function importMenuFromUrl(url: string, labels: Pick<MenuReadLabels, 'onReading'> = {}): Promise<MenuImportResult> {
+  let reply: MenuImportResult & { reading?: true }
+  try {
+    reply = (await apiClient.post<MenuImportResult & { reading?: true }>('/menus/import-url', { url })).data
+  } catch (err) {
+    const status = (err as { response?: { status?: unknown } })?.response?.status
+    // A refusal's sentence (422 from the fence, 400 for a bad link, 403) is the
+    // gateway's own and is said as written. A 404 or 405 is the router's
+    // "Cannot POST ..." (no reader at that address) and a 5xx is a fault:
+    // neither is a sentence for the house (0b7362473, r108).
+    if (typeof status === 'number' && (status === 404 || status === 405 || status >= 500)) {
+      throw new Error(LINK_NOT_READ)
+    }
+    throw err
+  }
+  if (!reply.reading) return reply
+  labels.onReading?.(reply.menuId)
+  return waitForRead(reply.menuId)
+}
+
 /**
  * One field of one line, corrected. A price correction on the CURRENT menu also
  * moves the house's own price (ADR 0193) and says what happened in `priceSync`;
