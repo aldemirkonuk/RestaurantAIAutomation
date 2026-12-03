@@ -76,18 +76,18 @@ describe("a drink's figures name the goods it pours (find by a good)", () => {
   it("lists each line's good by the item's name, else the line's label, in recipe order", async () => {
     const out = await service().dishes.drinkFigures(HOUSE_A, "owner");
     expect(goodsOf(out, NEGRONI)).toEqual([
-      { inventoryId: GIN, name: "London Dry Gin", via: null },
-      { inventoryId: CAMPARI, name: "Campari Bitter", via: null },
-      { inventoryId: null, name: "Orange peel", via: null },
+      { inventoryId: GIN, name: "London Dry Gin", via: null, gone: null },
+      { inventoryId: CAMPARI, name: "Campari Bitter", via: null, gone: null },
+      { inventoryId: null, name: "Orange peel", via: null, gone: null },
     ]);
   });
 
   it("follows a made line one level, naming the component as via", async () => {
     const out = await service().dishes.drinkFigures(HOUSE_A, "owner");
     expect(goodsOf(out, DAIQUIRI)).toEqual([
-      { inventoryId: null, name: "Sugar syrup", via: null },
-      { inventoryId: SUGAR, name: "Demerara", via: "Sugar syrup" },
-      { inventoryId: WATER, name: "Still water", via: "Sugar syrup" },
+      { inventoryId: null, name: "Sugar syrup", via: null, gone: null },
+      { inventoryId: SUGAR, name: "Demerara", via: "Sugar syrup", gone: null },
+      { inventoryId: WATER, name: "Still water", via: "Sugar syrup", gone: null },
     ]);
   });
 
@@ -101,7 +101,7 @@ describe("a drink's figures name the goods it pours (find by a good)", () => {
     for (const role of ["owner", "staff"]) {
       const out = await service().dishes.drinkFigures(HOUSE_A, role);
       for (const d of out.drinks) {
-        for (const g of d.goods) expect(Object.keys(g).sort()).toEqual(["inventoryId", "name", "via"]);
+        for (const g of d.goods) expect(Object.keys(g).sort()).toEqual(["gone", "inventoryId", "name", "via"]);
       }
     }
     const staff = await service().dishes.drinkFigures(HOUSE_A, "staff");
@@ -109,7 +109,7 @@ describe("a drink's figures name the goods it pours (find by a good)", () => {
     expect(goodsOf(staff, NEGRONI)).toHaveLength(3);
   });
 
-  /** Fail only the goods' name read of the shelf: it is the one that selects exactly id and display_name. */
+  /** Fail only the goods' name read of the shelf: it is the one that selects exactly id, display_name, is_active and deleted_at. */
   function failGoodsNames(fake: ReturnType<typeof fakeDb>) {
     const client = fake.db.getClient() as any;
     const from = client.from;
@@ -118,7 +118,7 @@ describe("a drink's figures name the goods it pours (find by a good)", () => {
       if (t !== "restaurant_inventory") return q;
       const select = q.select;
       q.select = (cols: string, o?: unknown) => {
-        if (cols === "id, display_name") return { eq: () => ({ in: () => ({ order: () => ({ range: async () => ({ data: null, error: { message: "boom" } }) }) }) }) };
+        if (cols === "id, display_name, is_active, deleted_at") return { eq: () => ({ in: () => ({ order: () => ({ range: async () => ({ data: null, error: { message: "boom" } }) }) }) }) };
         return select(cols, o);
       };
       return q;
@@ -179,15 +179,15 @@ describe("a drink's figures name the goods it pours (find by a good)", () => {
     r.recipe_current_dish.push({ dish_id: B_SYRUP2, version_id: V_Y, restaurant_id: HOUSE_B });
     const out = await service(r).dishes.drinkFigures(HOUSE_A, "staff");
     expect(goodsOf(out, CROSS)).toEqual([
-      { inventoryId: B_CAMPARI, name: "Cross item label", via: null },
-      { inventoryId: null, name: "Cross made label", via: null },
-      { inventoryId: WATER, name: "Still water", via: "Cross made label" },
-      { inventoryId: null, name: "Cross made label two", via: null },
+      { inventoryId: B_CAMPARI, name: "Cross item label", via: null, gone: null },
+      { inventoryId: null, name: "Cross made label", via: null, gone: null },
+      { inventoryId: WATER, name: "Still water", via: "Cross made label", gone: null },
+      { inventoryId: null, name: "Cross made label two", via: null, gone: null },
     ]);
     expect(goodsOf(out, DAIQUIRI)).toEqual([
-      { inventoryId: null, name: "Sugar syrup", via: null },
-      { inventoryId: SUGAR, name: "Demerara", via: "Sugar syrup" },
-      { inventoryId: WATER, name: "Still water", via: "Sugar syrup" },
+      { inventoryId: null, name: "Sugar syrup", via: null, gone: null },
+      { inventoryId: SUGAR, name: "Demerara", via: "Sugar syrup", gone: null },
+      { inventoryId: WATER, name: "Still water", via: "Sugar syrup", gone: null },
     ]);
     expect(JSON.stringify(out)).not.toContain("B-SECRET");
   });
