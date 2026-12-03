@@ -124,7 +124,7 @@ export function MenuReviewScreen({ result, onConfirm, onSkip, embedded = false, 
 
   const updateField = async (
     menuItemId: string,
-    fieldName: 'name' | 'producer' | 'vintage' | 'region' | 'grape_variety',
+    fieldName: 'name' | 'producer' | 'vintage' | 'region' | 'grape_variety' | 'printed_name_alt',
     value: string,
   ) => {
     await reviewMenuItem(menuItemId, fieldName, value)
@@ -138,6 +138,7 @@ export function MenuReviewScreen({ result, onConfirm, onSkip, embedded = false, 
               vintage: fieldName === 'vintage' ? value : item.vintage,
               region: fieldName === 'region' ? value : item.region,
               grapeVariety: fieldName === 'grape_variety' ? value : item.grapeVariety,
+              nameAlt: fieldName === 'printed_name_alt' ? value : item.nameAlt,
             }
           : item,
       ),
@@ -167,16 +168,30 @@ export function MenuReviewScreen({ result, onConfirm, onSkip, embedded = false, 
     }
   }
 
+  const fileRead = Array.isArray(result.notes)
+
   const row = (item: MenuImportReviewItem) => (
     <div
       key={item.menuItemId}
       className="grid grid-cols-[1fr_1fr_90px_1fr] gap-2 items-center px-3 py-2 rounded-xl border border-gray-100 bg-white"
     >
-      <EditableCell
-        value={item.name}
-        placeholder="Wine name"
-        onSave={(v) => updateField(item.menuItemId, 'name', v)}
-      />
+      <div data-testid="menu-review-names">
+        <EditableCell
+          value={item.name}
+          placeholder="Wine name"
+          onSave={(v) => updateField(item.menuItemId, 'name', v)}
+        />
+        {/* r111 menu-g3: the same line's name in a second printed language, as printed.
+            r112 menu-r112-7: a file read (the gateway sends `notes` for CSV/Excel only) can never
+            hold one, so its empty box is not offered; a line that has one, or a scan, keeps it. */}
+        {(item.nameAlt || !fileRead) && (
+          <EditableCell
+            value={item.nameAlt ?? null}
+            placeholder="Also printed as"
+            onSave={(v) => updateField(item.menuItemId, 'printed_name_alt', v)}
+          />
+        )}
+      </div>
       <EditableCell
         value={item.producer}
         placeholder="Producer"
