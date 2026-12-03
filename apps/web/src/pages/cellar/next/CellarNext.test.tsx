@@ -1792,6 +1792,14 @@ describe('what this house’s book is called', () => {
     expect(screen.getByTestId('registers-grid')).toBeInTheDocument();
   });
 
+  it('holds the settled 406 px, not 397: the last frame carries the missing 9 px (p16-3)', () => {
+    mock.current = { ...base, registers: null, registersLoading: true };
+    draw();
+    const [wine, catalogue] = screen.getAllByTestId('register-held');
+    expect(wine.style.paddingBottom).toBe('');
+    expect(catalogue.style.paddingBottom).toBe('9px');
+  });
+
   it('mounts the lower sections only after the registers read settles (CLS)', () => {
     mock.current = { ...base, registers: null, registersLoading: true };
     draw();

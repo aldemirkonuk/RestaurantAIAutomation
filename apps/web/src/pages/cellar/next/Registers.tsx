@@ -130,6 +130,9 @@ function tallyProgress(t: number): number {
   return s[i] + (s[Math.min(i + 1, s.length - 1)] - s[i]) * (pos - i);
 }
 
+/** Pixels the two held frames were short of the settled registers section. */
+const HELD_SETTLED_EXTRA_PX = 9;
+
 export function Tally({ value }: { value: number | null }) {
   const reduced = useReducedMotion();
   const [shown, setShown] = useState<number | null>(value);
@@ -294,7 +297,10 @@ export default function Registers({ data }: { data: CellarData }) {
               cards arriving moved the page below them by two cards' height
               (CLS 0.709 at 375, perf-p1-4). Two static frames hold that room:
               the wine card (three figure rows) and one catalogue card (two).
-              No shimmer, no fade (ADR 0112). */}
+              The pair held 397 px at 375 and the settled section is 406
+              (cls3 /cellar, one shift of 0.1756 at ~3.15 s), so the last frame
+              carries the 9 px that were missing. A floor: a taller house still
+              grows. No shimmer, no fade (ADR 0112). */}
           {data.registersLoading && shown.length === 0
             ? [3, 2].map((rows) => (
                 <div
@@ -303,6 +309,7 @@ export default function Registers({ data }: { data: CellarData }) {
                   aria-hidden="true"
                   data-held="true"
                   data-testid="register-held"
+                  style={rows === 2 ? { paddingBottom: HELD_SETTLED_EXTRA_PX } : undefined}
                 >
                   <span style={{ display: 'block', fontSize: 21, lineHeight: '26px' }}>&nbsp;</span>
                   <span style={{ display: 'block', marginTop: 12 }}>
