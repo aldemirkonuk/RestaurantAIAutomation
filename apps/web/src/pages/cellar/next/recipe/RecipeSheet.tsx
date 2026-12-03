@@ -82,6 +82,7 @@ import LineRow, { LineRowRead, rowName, rowQty, type DraftRow } from './LineRow'
 import { draftId, draftKey, dropDraft, dropDraftsForDrink, keepDraft, takeDraft, type DraftMeta } from './drafts';
 import { parseLine, parseSpec, type ProposedLine } from './parseSpec';
 import { amountWithUnit, qtyText, readsAsThousandAmbiguous } from './units';
+import { costGarnish, garnishUncosted, pieceN } from './pieceShare';
 import DrinkCards, { type DraftCost } from './DrinkCards';
 import { PhotoControls, PhotoFrame } from './DrinkPhoto';
 import { useHousePercent } from './useHousePercent';
@@ -517,6 +518,8 @@ function Sheet({ owner, holdRoom }: { owner: RecipeOwner; holdRoom: boolean }) {
   const [restored, setRestored] = useState(Boolean(kept?.dirty));
   // Serves, glass, garnish and method as this draft has them; null while they are the saved version's.
   const [meta, setMeta] = useState<DraftMeta | null>(kept?.meta ?? null);
+  // The line "Cost it" just added (r112 drinks-g2): it enters, opens the shelf and takes focus on its N.
+  const [freshKey, setFreshKey] = useState<string | null>(null);
   const seededFrom = useRef<string | null | undefined>(kept ? kept.openedFrom : undefined);
 
   // Write the unsaved draft through to the session store, and drop it once
@@ -634,6 +637,13 @@ function Sheet({ owner, holdRoom }: { owner: RecipeOwner; holdRoom: boolean }) {
 
   const c = data.cocktail;
   const lines = rows ?? [];
+  const costIt = () => {
+    const out = costGarnish(lines, shownMeta.garnish, (label): DraftRow => ({
+      key: nextKey(), role: 'stocked', inventoryId: null, itemName: null, itemKind: null, label, qtyText: '', pieceText: '', unit: 'each', saved: null,
+    }));
+    setFreshKey(out.key);
+    edit(() => out.rows);
+  };
   // A draft started from an earlier version shows that version's glass and garnish.
   const glass = (meta ? meta.glass || null : data.current?.glass) ?? c.glass;
   const garnish = (meta ? meta.garnish || null : data.current?.garnish) ?? c.garnish;
@@ -714,6 +724,8 @@ function Sheet({ owner, holdRoom }: { owner: RecipeOwner; holdRoom: boolean }) {
         label: rowName(r),
         qty: rowQty(r) as number,
         unit: r.unit as string,
+        // A share of a piece is already a share of what is bought: no usable share, so nothing is discounted twice.
+        ...(r.role === 'stocked' && r.unit === 'each' && pieceN(rowQty(r)) != null ? { usablePct: null } : {}),
       })),
     };
     if (m.method.trim()) body.method = m.method.trim();
@@ -830,6 +842,7 @@ function Sheet({ owner, holdRoom }: { owner: RecipeOwner; holdRoom: boolean }) {
                 kind={owner.kind}
                 onWeighed={weighed}
                 sayGrams={sayGrams}
+                fresh={r.key === freshKey}
               />
             ) : (
               <LineRowRead key={r.key} row={r} />
@@ -872,6 +885,14 @@ function Sheet({ owner, holdRoom }: { owner: RecipeOwner; holdRoom: boolean }) {
             Garnish
             <input className="cl-field cl-focus" value={shownMeta.garnish} maxLength={200} placeholder={c.garnish ?? words.garnishPlaceholder} onChange={(e) => setField({ garnish: e.target.value })} />
           </label>
+          {garnishUncosted(shownMeta.garnish, lines) ? (
+            <p className="cl-note cl-rcp-garnish" data-testid="garnish-uncosted">
+              Garnish is not costed.{' '}
+              <button type="button" className="cl-btn cl-focus" onClick={costIt}>
+                Cost it
+              </button>
+            </p>
+          ) : null}
           <label className="cl-rcp-method">
             Method
             <textarea className="cl-field cl-focus" rows={2} value={shownMeta.method} maxLength={4000} placeholder={words.methodPlaceholder} onChange={(e) => setField({ method: e.target.value })} />
