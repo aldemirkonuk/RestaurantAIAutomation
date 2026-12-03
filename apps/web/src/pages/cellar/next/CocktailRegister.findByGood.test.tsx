@@ -54,11 +54,13 @@ const USED_IN_CAMPARI = 2;
 const figures = [1, 2, 3, 4].map((n) => ({ cocktailId: id(n), price: null, hasRecipe: true, yieldServes: 1, lineCount: goodsOf[n].length, cost: null, goods: goodsOf[n] }));
 
 let reduced = false;
+let goodsUnread = false;
 const animate = vi.fn();
 const realRect = HTMLElement.prototype.getBoundingClientRect;
 
 beforeEach(() => {
   reduced = false;
+  goodsUnread = false;
   animate.mockReset();
   (Element.prototype as unknown as { animate: unknown }).animate = animate;
   window.matchMedia = ((q: string) => ({ matches: reduced && q.includes('reduce'), media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} })) as never;
@@ -69,7 +71,7 @@ beforeEach(() => {
   };
   h.get.mockReset().mockImplementation(async (url: string) => {
     if (url === '/settings/currency') return { data: { restaurantId: RID, code: 'GBP', country: null, readable: true, reason: null, statedAt: null } };
-    if (url === `/recipes/${RID}/drinks/figures`) return { data: { drinks: figures, costsUnread: false } };
+    if (url === `/recipes/${RID}/drinks/figures`) return { data: goodsUnread ? { drinks: figures.map((f) => ({ ...f, goods: [] })), costsUnread: false, goodsUnread: true } : { drinks: figures, costsUnread: false } };
     throw new Error(`unexpected GET ${url}`);
   });
 });
@@ -128,6 +130,15 @@ describe('find the drinks by a good', () => {
   it('an id that is in no drink here is said, with no chip and no drink', async () => {
     await mount(`/cocktails?good=${good(9)}`);
     expect(await screen.findByTestId('cocktails-good-note')).toHaveTextContent('That good is in no drink here.');
+    expect(screen.queryByTestId('cocktails-good-chip')).toBeNull();
+    expect(rowIds()).toEqual([]);
+  });
+
+  it('a goods read that failed says so under ?good=: no drink, no chip, never every drink and never "in no drink here"', async () => {
+    goodsUnread = true;
+    await mount(`/cocktails?good=${CAMPARI}`);
+    await waitFor(() => expect(screen.getByTestId('cocktails-good-note')).toHaveTextContent('could not be read just now, so none is shown.'));
+    expect(screen.getByTestId('cocktails-good-note')).not.toHaveTextContent('in no drink here');
     expect(screen.queryByTestId('cocktails-good-chip')).toBeNull();
     expect(rowIds()).toEqual([]);
   });

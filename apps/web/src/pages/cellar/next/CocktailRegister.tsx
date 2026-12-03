@@ -277,7 +277,7 @@ export default function CocktailRegister({
   });
   // /cocktails?good=<inventoryId>: only the drinks that pour that good (the same count as the good's Used in).
   const goodParam = params.get('good');
-  const goodsRead = Boolean(figures.byId);
+  const goodsRead = Boolean(figures.byId) && !figures.goodsUnread;
   const pouring = goodParam && goodsRead ? (data?.rows ?? []).filter((c) => goodsOf(c.id).some((g) => g.inventoryId === goodParam)) : [];
   const goodName = goodParam ? ((data?.rows ?? []).flatMap((c) => goodsOf(c.id)).find((g) => g.inventoryId === goodParam)?.name ?? null) : null;
   const byGood = goodParam ? searched.filter((c) => pouring.some((p) => p.id === c.id)) : searched;
@@ -659,7 +659,7 @@ export default function CocktailRegister({
                 </button>
               ) : null}
               <span data-testid="cocktails-good-note">
-                {figures.error
+                {figures.error || figures.goodsUnread
                   ? 'Which drinks pour this good could not be read just now, so none is shown.'
                   : !goodsRead
                     ? 'Reading which drinks pour this good.'
