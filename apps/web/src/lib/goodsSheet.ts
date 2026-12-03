@@ -6,8 +6,11 @@
  * so the person sees what was not taken. No quantity is ever read as stock:
  * the first count states stock (ADR 0016/0020).
  *
- * Cost is not read. The bulk door keeps a cost only on a lot, and a sheet books
- * no lot, so a cost column would be read and then dropped without a word.
+ * A cost column is read strictly (ADR 0405): a bare number, or one with the
+ * house's own money sign or code, is kept on the good the sheet creates, in the
+ * house's money, and the good's first count books it. Anything else is left
+ * unset and its row listed. A column named only "price" is not taken as cost:
+ * on a bottle list it is as often the menu's sell price.
  */
 import type { BulkInventoryLine } from '../services/api/types'
 
@@ -89,6 +92,7 @@ export interface SheetMapping {
   size: number | null
   par: number | null
   vendor: number | null
+  cost: number | null
 }
 
 const GUESS: Record<keyof SheetMapping, RegExp> = {
@@ -96,6 +100,7 @@ const GUESS: Record<keyof SheetMapping, RegExp> = {
   size: /^(size|bottle size|volume|format|btl size)$/i,
   par: /^(par|par level|min|minimum|reorder point)$/i,
   vendor: /^(vendor|supplier|provider|distributor)$/i,
+  cost: /^(cost|unit cost|cost per bottle|bottle cost|cost price|purchase price|wholesale|wholesale price)$/i,
 }
 
 export function guessMapping(header: string[]): SheetMapping {
@@ -103,7 +108,13 @@ export function guessMapping(header: string[]): SheetMapping {
     const i = header.findIndex((h) => re.test(h.trim()))
     return i === -1 ? null : i
   }
-  return { name: find(GUESS.name), size: find(GUESS.size), par: find(GUESS.par), vendor: find(GUESS.vendor) }
+  return {
+    name: find(GUESS.name),
+    size: find(GUESS.size),
+    par: find(GUESS.par),
+    vendor: find(GUESS.vendor),
+    cost: find(GUESS.cost),
+  }
 }
 
 const UNIT_ML: Record<string, number> = { ml: 1, cl: 10, l: 1000, lt: 1000, ltr: 1000, litre: 1000, liter: 1000 }
@@ -128,6 +139,50 @@ export function readPar(cell: string): { stated: false } | { stated: true; par: 
   return { stated: true, par: n <= PAR_MAX ? n : null }
 }
 
+/** The house's money as a sheet may write it: its code, and its sign(s). */
+function moneyMarks(houseCode: string | null): string[] {
+  if (!houseCode) return []
+  const marks = new Set([houseCode.toUpperCase()])
+  for (const currencyDisplay of ['symbol', 'narrowSymbol'] as const) {
+    try {
+      const part = new Intl.NumberFormat('en', { style: 'currency', currency: houseCode, currencyDisplay })
+        .formatToParts(1)
+        .find((p) => p.type === 'currency')
+      if (part) marks.add(part.value.toUpperCase())
+    } catch {
+      // A code Intl does not know: the code itself is the only mark.
+    }
+  }
+  return [...marks]
+}
+
+/**
+ * A cost per unit, ADR 0405. "12", "12.5", "12,50", "1.234,50" (EU), each with
+ * the house's own code or sign at either end, read to a number above 0 with at
+ * most two decimals. '' is "not stated"; anything else (another money, a
+ * thousands comma such as "1,234.50", three decimals, 0) is unread: never guessed.
+ */
+export function readCost(cell: string, houseCode: string | null): { stated: false } | { stated: true; cost: number | null } {
+  const t = cell.trim()
+  if (t === '') return { stated: false }
+  let bare = t
+  const upper = t.toUpperCase()
+  for (const mark of moneyMarks(houseCode)) {
+    if (upper.startsWith(mark)) {
+      bare = t.slice(mark.length).trim()
+      break
+    }
+    if (upper.endsWith(mark)) {
+      bare = t.slice(0, t.length - mark.length).trim()
+      break
+    }
+  }
+  let n: number | null = null
+  if (/^\d+([.,]\d{1,2})?$/.test(bare)) n = Number(bare.replace(',', '.'))
+  else if (/^\d{1,3}(\.\d{3})+,\d{1,2}$/.test(bare)) n = Number(bare.replace(/\./g, '').replace(',', '.'))
+  return { stated: true, cost: n !== null && n > 0 && n <= 9999999999 ? n : null }
+}
+
 export function nameKey(name: string, sizeMl: number | null): string {
   return `${wineKey(name)}|${sizeMl ?? ''}`
 }
@@ -148,6 +203,8 @@ export interface SheetGood {
   sizeMl: number | null
   par: number | null
   providerId: string | null
+  /** ADR 0405: the cost per unit the sheet states, in the house's money; null = none. */
+  statedCost: number | null
 }
 
 export interface SheetNotes {
@@ -156,6 +213,7 @@ export interface SheetNotes {
   sizeUnread: Array<{ row: number; value: string }>
   parUnread: Array<{ row: number; value: string }>
   vendorUnknown: Array<{ row: number; value: string }>
+  costUnread: Array<{ row: number; value: string }>
   /** Rows folded into an earlier row with the same name and size. */
   repeats: number
   /** Rows with the name of an earlier row but another size: one size per wine, so they stay out. */
@@ -166,8 +224,18 @@ export function buildGoods(
   rows: string[][],
   mapping: SheetMapping,
   vendors: Array<{ id: string; name: string }>,
+  houseCode: string | null = null,
 ): { goods: SheetGood[]; notes: SheetNotes } {
-  const notes: SheetNotes = { noName: [], nameTooLong: [], sizeUnread: [], parUnread: [], vendorUnknown: [], repeats: 0, otherSize: [] }
+  const notes: SheetNotes = {
+    noName: [],
+    nameTooLong: [],
+    sizeUnread: [],
+    parUnread: [],
+    vendorUnknown: [],
+    costUnread: [],
+    repeats: 0,
+    otherSize: [],
+  }
   const goods: SheetGood[] = []
   if (mapping.name === null) return { goods, notes }
   const vendorByName = new Map(vendors.map((v) => [v.name.trim().toLowerCase(), v.id]))
@@ -192,6 +260,11 @@ export function buildGoods(
     const providerId = vendorText ? (vendorByName.get(vendorText.toLowerCase()) ?? null) : null
     if (vendorText && providerId === null) notes.vendorUnknown.push({ row, value: vendorText })
 
+    const costText = cell(mapping.cost)
+    const costRead = readCost(costText, houseCode)
+    const statedCost = costRead.stated ? costRead.cost : null
+    if (costRead.stated && costRead.cost === null) notes.costUnread.push({ row, value: costText })
+
     const key = wineKey(name)
     if (seen.has(key)) {
       if (seen.get(key) === sizeMl) notes.repeats += 1
@@ -199,13 +272,14 @@ export function buildGoods(
       return
     }
     seen.set(key, sizeMl)
-    goods.push({ row, name, sizeMl, par, providerId })
+    goods.push({ row, name, sizeMl, par, providerId, statedCost })
   })
   return { goods, notes }
 }
 
 /**
- * The bulk lines. Never `stockLive`, never a cost. A par the sheet did not
+ * The bulk lines. Never `stockLive`; a cost only as `statedCost` (ADR 0405),
+ * which the gateway keeps on a good it creates. A par the sheet did not
  * state is sent as 0, not left to the door's default of 6: a par nobody set
  * would draft orders from the first count (onboarding-r111-g1).
  */
@@ -215,6 +289,7 @@ export function toBulkLines(goods: SheetGood[]): BulkInventoryLine[] {
     thresholdMin: g.par ?? 0,
     ...(g.sizeMl !== null ? { bottleSizeMl: g.sizeMl } : {}),
     ...(g.providerId !== null ? { providerId: g.providerId } : {}),
+    ...(g.statedCost !== null ? { statedCost: g.statedCost } : {}),
   }))
 }
 
