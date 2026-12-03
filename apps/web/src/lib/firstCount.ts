@@ -56,19 +56,36 @@ export interface FirstOrderLine {
 /**
  * The first orders, from this walk's own counts (onboarding-r111-g1).
  * qty = max(0, par - counted), in bottles. Left out: a good this walk did not
- * count (a Skip is unknown, not 0), a good with no par, a good at qty 0, and a
+ * count (a Skip is unknown, not 0), a good with no par, a good whose par is a
+ * default the house never chose (`parsConfigured` false), a good at qty 0, and a
  * good counted in another unit (its par and count are not bottles, and the
  * goods carry no pack size to turn them into bottles).
  */
+/**
+ * The pars the system sets itself when a house has chosen none: 3 from a menu
+ * scan (restaurants.default_threshold_min ?? 3) and 6 from a bulk or manual
+ * create (inventory.service.ts). A par with one of these values is not known to
+ * be the house's own until the house has confirmed its pars
+ * (restaurants.threshold_configured).
+ */
+export const DEFAULT_PARS: readonly number[] = [3, 6]
+
+/** True when the house has not chosen its pars and this good's par is one the system set. */
+export function parIsUnchosen(par: number | null, parsConfigured: boolean): boolean {
+  return !parsConfigured && par !== null && DEFAULT_PARS.includes(par)
+}
+
 export function firstOrderLines(
   goods: CountGood[],
   counted: Record<string, number>,
   onlyVendorId: string | null = null,
+  parsConfigured = true,
 ): FirstOrderLine[] {
   const lines: FirstOrderLine[] = []
   for (const g of goods) {
     const have = counted[g.id]
     if (typeof have !== 'number' || g.par === null) continue
+    if (parIsUnchosen(g.par, parsConfigured)) continue
     if (g.uom !== null && g.uom !== 'bottle') continue
     const qty = Math.max(0, g.par - have)
     if (qty === 0) continue
