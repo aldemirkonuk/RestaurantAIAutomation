@@ -12,10 +12,8 @@
  * row whose allergens were not read reads "Could not be read", and a status the
  * chart does not know reads "Not stated", never Free.
  *
- * On paper the chart prints alone (html[data-print-chart], cellar-next.css):
- * one table per section, the header row repeated on every page, a glyph beside
- * every word so a black-and-white printer keeps the meaning. No animation of
- * its own: the Sheet carries the house's one overlay motion (ADR 0112).
+ * On paper it prints alone (html[data-print-chart], cellar-next.css). No
+ * motion of its own: the Sheet carries the overlay's (ADR 0112).
  */
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';

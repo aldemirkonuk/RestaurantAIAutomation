@@ -70,10 +70,10 @@ beforeEach(() => {
       return {
         data: {
           rows: [
-            { id: NEGRONI, name: 'negroni', display_name: 'Negroni', menu_section: 'Classics', method: null, glass: null, garnish: null, price: 420, description: null },
-            { id: SOUR, name: 'Whisky sour', display_name: null, menu_section: 'Classics', method: null, glass: null, garnish: null, price: 380, description: null },
+            { id: NEGRONI, name: 'negroni', display_name: 'Negroni', menu_section: 'Classics', price: 420 },
+            { id: SOUR, name: 'Whisky sour', display_name: null, menu_section: 'Classics', price: 380 },
           ],
-          count: 2, truncated: false, referenceRows: 0, recipesAvailable: false, scopeNote: '',
+          count: 2, truncated: false,
         },
       };
     }
