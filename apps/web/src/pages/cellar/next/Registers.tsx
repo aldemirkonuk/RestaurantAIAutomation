@@ -173,7 +173,7 @@ function figuresFor(
   readout: RegisterReadoutVM | undefined,
 ): [string, number | null][] {
   if (id === 'wines') {
-    const inBook = data.bottles === null ? null : data.bottles.length;
+    const inBook = data.bookTotal;
     return [
       // Measured live 2026-09-02: the catalogue read returns exactly its
       // 500-row cap, so "titles in the book" would be a claim about the library
@@ -374,6 +374,12 @@ export default function Registers({ data }: { data: CellarData }) {
               .map(([kind, n]) => `${count(n)} ${kind.replace(/_/g, ' ')}`)
               .join(', ')}
             . That is the library, not this cellar.
+          </p>
+        ) : null}
+
+        {data.bookTotalError ? (
+          <p className="cl-note" role="alert" data-testid="book-count-unread">
+            The count of titles in the book could not be read ({data.bookTotalError}), so that figure shows a dash, not a zero.
           </p>
         ) : null}
 

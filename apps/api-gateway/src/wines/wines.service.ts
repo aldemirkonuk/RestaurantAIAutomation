@@ -622,6 +622,28 @@ export class WinesService {
     return Array.from(new Set(regions)).sort();
   }
 
+  /**
+   * How many titles the library holds: a head read with an exact count, no rows
+   * on the wire. The cellar overview shows one figure, "Titles in the book", and
+   * used to fetch 500 rows (318 KB) to read `.length`. Same table and no filter,
+   * so it is the size of what `GET /wines` pages over. A failed read is a 503,
+   * never a zero.
+   */
+  async countWines(): Promise<{ total: number }> {
+    const client = this.dbService.getClient();
+    const { count, error } = await client
+      .from("master_wine_library")
+      .select("id", { count: "exact", head: true });
+    if (error || count === null || count === undefined) {
+      this.logger.error(
+        `Failed to count wines: ${error ? error.message : "no count returned"}`,
+        error ? { code: error.code } : undefined,
+      );
+      throw new ServiceUnavailableException(LIBRARY_READ_FAILED);
+    }
+    return { total: count };
+  }
+
   async getWineCountries() {
     const client = this.dbService.getClient();
     const { data, error } = await client

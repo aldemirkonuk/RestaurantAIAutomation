@@ -45,6 +45,7 @@ import { HOUSE_SPINE } from './cellar-columns';
 
 const mock = vi.hoisted(() => ({
   current: {} as Record<string, unknown>,
+  bookAsked: [] as Array<boolean | undefined>,
   beverages: { data: null, loading: false, error: null } as Record<string, unknown>,
   cocktails: { data: null, loading: false, error: null } as Record<string, unknown>,
   register: { data: null, loading: false, error: null, refetch: () => {} } as Record<string, unknown>,
@@ -77,7 +78,10 @@ const mock = vi.hoisted(() => ({
 
 vi.mock('./useCellarNextData', async (orig) => ({
   ...(await orig<Record<string, unknown>>()),
-  useCellarNextData: () => mock.current,
+  useCellarNextData: (opts?: { book?: boolean }) => {
+    mock.bookAsked.push(opts?.book);
+    return mock.current;
+  },
   useBeverageRegister: () => mock.beverages,
   useCocktailRegister: () => mock.cocktails,
   useRegister: () => mock.register,
@@ -198,6 +202,8 @@ const base = {
   building: { titles: 0, bottles: 0, belowPar: 0, offBook: 0, parUnset: 0 },
   providers: [],
   bookTruncated: false,
+  bookTotal: null as number | null,
+  bookTotalError: null as string | null,
   bookLimit: 500,
   loadingMoreBook: false,
   loadMoreBook: vi.fn(),
@@ -389,6 +395,30 @@ describe('CellarNext — the parent surface', () => {
     fireEvent.click(within(notice).getByRole('button', { name: /Dismiss/ }));
     expect(screen.queryByTestId('needs-items-whiskey')).not.toBeInTheDocument();
     expect(screen.getByTestId('register-whiskey')).toBeInTheDocument();
+  });
+
+  it('asks for the book rows only when the wine register is open (p16-s3)', () => {
+    mock.current = { ...base, bottles: null, bookTotal: 5, registers: readout() };
+    mock.bookAsked = [];
+    const { unmount } = draw();
+    expect(new Set(mock.bookAsked)).toEqual(new Set([false]));
+    unmount();
+    mock.bookAsked = [];
+    draw({ category: 'wines' }, '/wines');
+    expect(new Set(mock.bookAsked)).toEqual(new Set([true]));
+  });
+
+  it('shows the exact library count from the count read, with no rows and no cap, and says when it cannot be read (p16-s3)', () => {
+    mock.current = { ...base, bottles: null, bookTotal: 1843, registers: readout() };
+    const { unmount } = draw();
+    const wines = screen.getByTestId('register-wines');
+    expect(within(wines).getByText('Titles in the book')).toBeInTheDocument();
+    expect(within(wines).getByText('1,843')).toBeInTheDocument();
+    expect(screen.queryByText(/is a floor, not the size of the library/)).not.toBeInTheDocument();
+    unmount();
+    mock.current = { ...base, bottles: null, bookTotal: null, bookTotalError: 'HTTP 503', registers: readout() };
+    draw();
+    expect(screen.getByTestId('book-count-unread')).toHaveTextContent('could not be read (HTTP 503)');
   });
 
   it('says "titles read (capped)" when the catalogue read came back full', () => {
