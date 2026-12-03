@@ -12,16 +12,29 @@ const zone = vi.hoisted(() => ({ state: 'read' as 'reading' | 'read' | 'unread' 
 vi.mock('./useHouseDate', () => ({ useHouseDateForm: () => ({ timeZone: zone.state === 'read' ? 'Europe/Istanbul' : undefined, locale: 'tr-TR', zoneState: zone.state }) }));
 import BatchForBottle, { BATCH_START, ZONE_UNREAD, type BatchState } from './BatchForBottle';
 import { cardAllergens } from './RecipeCard';
+import type { Measure } from './measureDialect';
 
 const v = {
   versionId: 'v1', version: 1, yieldServes: 1, method: null, glass: null, garnish: null, createdAt: '2026-11-07T10:00:00Z',
   lines: [{ id: 'l1', position: 0, role: 'stocked', inventoryId: 'i1', label: 'gin', itemName: 'Plymouth gin', itemKind: 'spirit', qtyEntered: 60, unitCode: 'ml', qtyBase: 600, baseUnit: 'ml10', status: 'linked', costPerServe: 3, costBasis: 'lot_wac' }],
 } as unknown as RecipeVersion;
 
-function Harness({ open = true, allergens = 'Contains sulphites.' }: { open?: boolean; allergens?: string }) {
-  const [s, set] = useState<BatchState>({ ...BATCH_START, open });
-  return <BatchForBottle v={v} state={s} setState={set} cost={null} label={{ name: 'Negroni', allergens }} />;
+function Harness({ open = true, allergens = 'Contains sulphites.', version = v, measure, water = '0' }: { open?: boolean; allergens?: string; version?: RecipeVersion; measure?: Measure; water?: string }) {
+  const [s, set] = useState<BatchState>({ ...BATCH_START, open, waterText: water });
+  return <BatchForBottle v={version} state={s} setState={set} cost={null} measure={measure} label={{ name: 'Negroni', allergens }} />;
 }
+
+// r112 drinks-r112-1: three 22.5 ml lines at 10 % water in a litre. The plan holds 13 pours of 74.25 ml, but in US oz each
+// part floors to the eighth (Gin 9¾, ... Water 2⅞ = 32⅛ oz) and 13 x 2½ oz is 32½: the 13th serve would come up short.
+const three = {
+  ...v,
+  lines: ['Gin', 'Campari', 'Vermouth'].map((n, i) => ({
+    id: `t${i}`, position: i, role: 'stocked', inventoryId: `ti${i}`, label: n, itemName: n, itemKind: 'spirit', qtyEntered: 22.5, unitCode: 'ml', qtyBase: 225, baseUnit: 'ml10', status: 'linked', costPerServe: null, costBasis: null,
+  })),
+} as unknown as RecipeVersion;
+const FRAC: Record<string, number> = { '': 0, '⅛': 1, '¼': 2, '⅜': 3, '½': 4, '⅝': 5, '¾': 6, '⅞': 7 };
+/** Every "N⅝ oz" figure in a sentence, in eighths of a US oz. */
+const eighthsIn = (text: string) => Array.from(text.matchAll(/(\d*)([⅛¼⅜½⅝¾⅞]?) oz/g), (m) => Number(m[1] || 0) * 8 + FRAC[m[2]]);
 
 const print = vi.fn();
 beforeEach(() => {
@@ -118,6 +131,20 @@ describe('Print a label', () => {
     expect(label).toHaveTextContent('Made ______');
     expect(label).toHaveTextContent('Use by ______');
     expect(label.textContent).not.toMatch(/2026/);
+  });
+
+  it('in US oz the label says what the box says, and its serves x its pour never pass the bottle as printed', () => {
+    render(<Harness version={three} measure="oz" water="10" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Print a label' }));
+    const head = screen.getByTestId('batch-label').querySelectorAll('p')[2].textContent ?? '';
+    expect(head).toBe('1 l bottle: 12 serves, pour 2½ oz.');
+    const box = screen.getByTestId('recipe-batch-said').querySelector('.cl-rcp-batch-head')?.textContent ?? '';
+    expect(box.startsWith(head)).toBe(true);
+    const serves = Number(/(\d+) serves/.exec(head)?.[1]);
+    const [pour] = eighthsIn(head);
+    const contents = eighthsIn(box.slice(head.length).replace(/[^.]*spare\./, '')).reduce((a, b) => a + b, 0);
+    expect(contents).toBe(257);
+    expect(serves * pour).toBeLessThanOrEqual(contents);
   });
 
   it('paper: only the label, on its own 62 x 40 mm page, 44 px on touch, with no animation', async () => {
