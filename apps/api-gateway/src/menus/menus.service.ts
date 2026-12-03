@@ -1138,11 +1138,17 @@ export class MenusService {
     namesReason: string | null;
     rawLineWithheld?: true;
   }> {
+    // The lines need only the ids, so they start with the row read. They are
+    // awaited after the row and the names, so a foreign id is still the 404
+    // first and a lines failure still surfaces. An early rejection while the
+    // row read throws first is swallowed (it would otherwise be unhandled).
+    const linesRead = this.readLines(menuId, restaurantId, view);
+    linesRead.catch(() => undefined);
     const row = await this.readVersionRow(restaurantId, menuId);
     const { names, error } = await this.namesOf([row.extracted_by, row.made_current_by, row.retired_by]);
     return {
       version: this.toVersion(row, names),
-      items: await this.readLines(menuId, restaurantId, view),
+      items: await linesRead,
       namesReadable: error === null,
       namesReason: error === null ? null : `who read or chose this menu could not be named: ${error}`,
       ...(view.rawLine ? {} : { rawLineWithheld: true as const }),
