@@ -42,10 +42,20 @@ UPDATE public.mail_thread_holders SET held_at = '2027-01-05 09:00+00'
 SELECT pg_temp.ok(t.taken AND t.held_at = '2027-01-05 09:00+00'::timestamptz, 'T3 taking it again keeps the first time')
 FROM public.mail_thread_take(:h::uuid, :pk, 't:one', :a::uuid) t;
 
--- T4 a take-over moves it, with a new time.
+-- T4x a take-over that names nobody, or somebody who does not have it, moves nothing.
+SELECT pg_temp.ok(NOT t.taken AND t.held_by = :a::uuid, 'T4x a take-over with no expected holder changes nothing')
+FROM public.mail_thread_take(:h::uuid, :pk, 't:one', :d::uuid, true) t;
+SELECT pg_temp.ok(NOT t.taken AND t.held_by = :a::uuid, 'T4y a take-over from a stale holder changes nothing, and says who has it now')
+FROM public.mail_thread_take(:h::uuid, :pk, 't:one', :d::uuid, true, :d::uuid) t;
+
+-- T4 a take-over from the holder it was shown moves it, with a new time.
 SELECT pg_temp.ok(t.taken AND t.held_by = :d::uuid AND t.held_at <> '2027-01-05 09:00+00'::timestamptz,
                   'T4 a take-over gives it to Deniz')
-FROM public.mail_thread_take(:h::uuid, :pk, 't:one', :d::uuid, true) t;
+FROM public.mail_thread_take(:h::uuid, :pk, 't:one', :d::uuid, true, :a::uuid) t;
+
+-- T4z the second of two take-overs from the same holder loses: Ayşe was shown Ayşe, Deniz won.
+SELECT pg_temp.ok(NOT t.taken AND t.held_by = :d::uuid, 'T4z the second take-over from Ayşe loses to Deniz')
+FROM public.mail_thread_take(:h::uuid, :pk, 't:one', :a::uuid, true, :a::uuid) t;
 SELECT pg_temp.ok((SELECT count(*) FROM public.mail_thread_holders WHERE restaurant_id = :h::uuid) = 1,
                   'T4b one row per thread');
 
@@ -74,9 +84,9 @@ SELECT pg_temp.ok(NOT has_table_privilege('anon', 'public.mail_thread_holders', 
               AND NOT has_table_privilege('authenticated', 'public.mail_thread_holders', 'SELECT')
               AND NOT has_table_privilege('authenticated', 'public.mail_thread_holders', 'INSERT'),
                   'T7 no client grant on the table');
-SELECT pg_temp.ok(NOT has_function_privilege('anon', 'public.mail_thread_take(uuid, text, text, uuid, boolean)', 'EXECUTE')
-              AND NOT has_function_privilege('authenticated', 'public.mail_thread_take(uuid, text, text, uuid, boolean)', 'EXECUTE')
-              AND has_function_privilege('service_role', 'public.mail_thread_take(uuid, text, text, uuid, boolean)', 'EXECUTE'),
+SELECT pg_temp.ok(NOT has_function_privilege('anon', 'public.mail_thread_take(uuid, text, text, uuid, boolean, uuid)', 'EXECUTE')
+              AND NOT has_function_privilege('authenticated', 'public.mail_thread_take(uuid, text, text, uuid, boolean, uuid)', 'EXECUTE')
+              AND has_function_privilege('service_role', 'public.mail_thread_take(uuid, text, text, uuid, boolean, uuid)', 'EXECUTE'),
                   'T7b only service_role may take');
 SELECT pg_temp.ok((SELECT relrowsecurity FROM pg_class WHERE oid = 'public.mail_thread_holders'::regclass),
                   'T7c row level security is on');

@@ -15,12 +15,15 @@
 -- (vendor:<provider uuid> | team:<address> | guest:<address>), the same shape
 -- mail_thread_seen keeps. mail_thread_take writes it in one statement:
 --   - nobody has it, or the same person already has it: the row is written;
---   - someone else has it: nothing changes unless p_take_over, and the row
---     that stands comes back with taken = false, so the gateway can answer
---     409 with that person's name and time. Two people taking at once cannot
---     both win: the primary key decides.
--- A release is a plain DELETE by the gateway (only the holder, or an owner or
--- a manager taking it back, which the gateway decides).
+--   - someone else has it: nothing changes unless p_take_over AND p_expect is
+--     the person the caller was shown as holding it (a compare-and-swap), and
+--     the row that stands comes back with taken = false, so the gateway can
+--     answer 409 with that person's name and time. A take-over that was shown
+--     an out-of-date holder changes nothing: the caller sees who has it NOW.
+--     Two people taking at once cannot both win: the row's holder decides.
+-- A release is a DELETE by the gateway that names the holder it expects (the
+-- caller, or the person they were shown), so a stale "Let it go" cannot delete
+-- somebody else's hold.
 --
 -- The session's call (2026-11-07 /goal). Rejected: presence heartbeats (a
 -- timer per open tab, and "someone is looking" is not "someone has it"), and a
@@ -69,7 +72,9 @@ CREATE OR REPLACE FUNCTION public.mail_thread_take(
   p_person_key text,
   p_thread_key text,
   p_to uuid,
-  p_take_over boolean DEFAULT false
+  p_take_over boolean DEFAULT false,
+  -- the holder the caller was shown; a take-over moves the thread only from them
+  p_expect uuid DEFAULT NULL
 ) RETURNS TABLE(held_by uuid, held_at timestamp with time zone, taken boolean)
     LANGUAGE plpgsql VOLATILE SECURITY INVOKER
     SET search_path = ''
@@ -84,12 +89,13 @@ BEGIN
      SET held_by = EXCLUDED.held_by,
          -- the same person taking it again keeps the time they first took it
          held_at = CASE WHEN h.held_by = EXCLUDED.held_by THEN h.held_at ELSE EXCLUDED.held_at END
-   WHERE h.held_by = EXCLUDED.held_by OR p_take_over IS TRUE
+   WHERE h.held_by = EXCLUDED.held_by
+      OR (p_take_over IS TRUE AND h.held_by IS NOT DISTINCT FROM p_expect)
   RETURNING h.held_by, h.held_at, true;
   IF FOUND THEN
     RETURN;
   END IF;
-  -- Someone else has it and this was not a take-over: say who, change nothing.
+  -- Someone else has it and this was not a take-over from them: say who, change nothing.
   RETURN QUERY
   SELECT h.held_by, h.held_at, false
   FROM public.mail_thread_holders h
@@ -99,7 +105,7 @@ BEGIN
 END
 $$;
 
-REVOKE ALL ON FUNCTION public.mail_thread_take(uuid, text, text, uuid, boolean)
+REVOKE ALL ON FUNCTION public.mail_thread_take(uuid, text, text, uuid, boolean, uuid)
   FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.mail_thread_take(uuid, text, text, uuid, boolean)
+GRANT EXECUTE ON FUNCTION public.mail_thread_take(uuid, text, text, uuid, boolean, uuid)
   TO service_role;
