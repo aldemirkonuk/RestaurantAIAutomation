@@ -142,6 +142,7 @@ function BinderSheet({ onClose, onList, listComplete }: { onClose: () => void; o
       eyebrow="Recipes"
       title="Import a spec binder"
       closeLabel="Close"
+      className="cl-sheet"
     >
       <p className="cl-note">
         Paste the binder. Leave a blank line between drinks; a drink&apos;s first line is its name. Method:, Glass: and Garnish: lines are

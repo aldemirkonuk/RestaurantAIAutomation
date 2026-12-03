@@ -9,10 +9,15 @@ const read = (f: string) => readFileSync(join(__dirname, f), 'utf8');
 
 describe('owner sheets are a thumb target on a phone or a coarse pointer', () => {
   it('the touch @media block gives .cl-sheet buttons, boxes and picks a 44 px floor', () => {
-    const block = css.match(/@media \(max-width: 719px\), \(pointer: coarse\) \{\s*\.cl-sheet \.cl-btn,[^}]*\}\s*\}/)?.[0] ?? '';
+    const block = css.match(/@media \(max-width: 719px\), \(pointer: coarse\) \{\s*\.cl-sheet \.cl-btn,[^}]*\}[^}]*\}\s*\}/)?.[0] ?? '';
     expect(block).toMatch(/\.cl-sheet \.cl-btn,/);
     expect(block).toMatch(/\.cl-sheet \.cl-field,/);
     expect(block).toMatch(/\.cl-sheet \.cl-rcp-pick \{ min-height: 44px; \}/);
+    expect(block).toMatch(/\.cl-sheet \.cl-btn \{ padding-inline: 12px; \}/);
+  });
+
+  it('the import binder sheet carries the class too', () => {
+    expect(read('recipe/ImportBinder.tsx')).toMatch(/title="Import a spec binder"\s+closeLabel="Close"\s+className="cl-sheet"/);
   });
 
   it('the swap and the link sheets carry the class the rule hangs on', () => {

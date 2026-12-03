@@ -1281,4 +1281,5 @@ textarea.cl-field {
   .cl-sheet .cl-btn,
   .cl-sheet .cl-field,
   .cl-sheet .cl-rcp-pick { min-height: 44px; }
+  .cl-sheet .cl-btn { padding-inline: 12px; }
 }
