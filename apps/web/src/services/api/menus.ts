@@ -669,6 +669,18 @@ export async function getMenuPlan(menuId: string): Promise<MenuPlan> {
   return response.data
 }
 
+/** What a menu changed from the one it replaced (r111 menu-g5). `diff` is null when it is not the current menu or replaced none. */
+export interface MenuChanges {
+  since: string | null
+  diff: NonNullable<MenuPlan['kitchenChanges']> | null
+}
+
+/** What the current menu changed. A failed read throws. */
+export async function getMenuChanges(menuId: string): Promise<MenuChanges> {
+  const response = await apiClient.get<MenuChanges>(`/menu-versions/${menuId}/changes`)
+  return response.data
+}
+
 /** Every menu this house has read (the house comes from the token). A failed read throws. */
 export async function listMenuVersions(): Promise<MenuVersions> {
   const response = await apiClient.get<MenuVersions>('/menu-versions')
