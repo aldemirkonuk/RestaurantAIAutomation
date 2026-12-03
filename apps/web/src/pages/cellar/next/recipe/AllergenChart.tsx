@@ -77,7 +77,7 @@ export function chartRead(
   return { kind: 'read', status: f.allergens.status };
 }
 
-/** One allergen's word for a read row. Only a stated status is said as such; anything else is Not stated. */
+/** Only a stated status is said as such; anything else is Not stated. */
 export function cellWord(status: Record<string, AllergenStatus>, key: string): ChartWord {
   const s = status[key];
   return s === 'contains' || s === 'may_contain' || s === 'free' ? s : 'not_stated';
@@ -146,14 +146,12 @@ function ChartTable({ caption, head, rows }: { caption: string; head: string; ro
 interface Side {
   noun: 'Dishes' | 'Drinks';
   head: 'Dish' | 'Drink';
-  /** Null while the names are read, or when they could not be. */
   rows: ChartRow[] | null;
   loading: boolean;
-  /** Why the names could not be read; null when they were. */
+  /** Why the names could not be read. */
   namesUnread: string | null;
-  /** True when the figures (the allergens) could not be read: every row says so. */
+  /** The figures (the allergens) could not be read: every row says so. */
   allergensUnread: boolean;
-  /** A note under the side's heading (a list read short), or null. */
   note: string | null;
 }
 
