@@ -1304,7 +1304,13 @@ export function useCocktailRegister(enabled: boolean) {
   };
 }
 
-export function useCellarNextData() {
+/**
+ * `book: false` is the overview: it needs one figure, "Titles in the book", and
+ * takes it from `GET /wines/count` (an exact head count, no rows) instead of
+ * reading 500 wine rows (318 KB) for `.length`. The wine register (`book: true`,
+ * the default) pages the rows as before. p16-s3.
+ */
+export function useCellarNextData({ book = true }: { book?: boolean } = {}) {
   const { activeRestaurantId, loading: authLoading } = useAuth();
   const queryClient = useQueryClient();
   const registers = useCellarRegisters();
@@ -1324,6 +1330,7 @@ export function useCellarNextData() {
    * see a row twice or miss one on a `name` tie.
    */
   const winesQ = useInfiniteQuery({
+    enabled: book,
     queryKey: [...queryKeys.wines.all, 'book', BOOK_READ_LIMIT] as const,
     initialPageParam: 0,
     queryFn: async ({ pageParam }): Promise<WireWine[]> => {
@@ -1339,6 +1346,17 @@ export function useCellarNextData() {
       lastPage.length < BOOK_READ_LIMIT
         ? undefined
         : allPages.reduce((sum, page) => sum + page.length, 0),
+  });
+  // The overview's one library figure, without the rows. Off while the rows are read.
+  const bookCountQ = useQuery({
+    enabled: !book && Boolean(activeRestaurantId),
+    queryKey: [...queryKeys.wines.all, 'count'] as const,
+    queryFn: async (): Promise<number> => {
+      const r = await apiClient.get('/wines/count');
+      const total = (r.data as { total?: unknown } | null)?.total;
+      if (typeof total !== 'number' || !Number.isFinite(total)) throw new Error('the library count came back unreadable');
+      return total;
+    },
   });
   const inventoryQ = useInventory();
   const providersQ = useProviders(activeRestaurantId ?? '');
@@ -1454,6 +1472,14 @@ export function useCellarNextData() {
     building,
     providers: (providersQ.data ?? null) as Provider[] | null,
     bookTruncated,
+    /**
+     * How many titles the library holds. Exact from `GET /wines/count` on the
+     * overview; on the register it is the rows read so far (read it beside
+     * `bookTruncated`, which says when that is a floor). Null while unread.
+     */
+    bookTotal: book ? (bottles === null ? null : bottles.length) : (bookCountQ.data ?? null),
+    /** Why the library count is unread, or null. */
+    bookTotalError: bookCountQ.isError ? errorOf(bookCountQ.error) : null,
 
     /**
      * Which registers this house carries. Null while unread — and the parent
@@ -1496,7 +1522,8 @@ export function useCellarNextData() {
     vendorsError: providersQ.isError ? errorOf(providersQ.error) : null,
 
     refetch: () => {
-      void winesQ.refetch();
+      if (book) void winesQ.refetch();
+      else void bookCountQ.refetch();
       void inventoryQ.refetch();
       void providersQ.refetch();
       registers.refetch();
