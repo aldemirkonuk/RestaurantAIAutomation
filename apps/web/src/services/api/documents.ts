@@ -558,4 +558,6 @@ export interface CurrencyPurchases {
 export interface PurchasesByCategory {
   currencies: CurrencyPurchases[]
   papersWithoutCurrency: number
+  /** Checked papers with no date: they fall in no period (gateway `papersWithoutDate`). */
+  papersWithoutDate?: number
 }

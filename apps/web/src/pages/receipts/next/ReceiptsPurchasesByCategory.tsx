@@ -113,7 +113,9 @@ export function PurchasesByCategoryRow({ allowed }: { allowed: boolean }) {
   const [csvBusy, setCsvBusy] = useState(false);
   if (!allowed) return null;
 
-  // The same verified CSV, one row per line (?lines=1, #2662), to tie out.
+  // The same verified CSV, one row per line (?lines=1, #2662). It holds every
+  // verified line of the house, with no period, so it is named for that: it
+  // ties to the panel's Total only when the panel covers every dated paper.
   const linesCsv = async () => {
     setCsvBusy(true);
     setError(null);
@@ -196,9 +198,15 @@ export function PurchasesByCategoryRow({ allowed }: { allowed: boolean }) {
               {data.papersWithoutCurrency === 1 ? 'it is' : 'they are'} added to none of these.
             </p>
           )}
+          {data && !!data.papersWithoutDate && data.papersWithoutDate > 0 && (
+            <p data-testid="purchases-undated" style={{ fontSize: 11.5, color: 'var(--ink-3, #7C7365)' }}>
+              {data.papersWithoutDate} checked {data.papersWithoutDate === 1 ? 'paper has' : 'papers have'} no date, so{' '}
+              {data.papersWithoutDate === 1 ? 'it is' : 'they are'} in no period.
+            </p>
+          )}
           {data && (
-            <button type="button" style={LINK} disabled={csvBusy} aria-label="Export verified lines (CSV)" onClick={() => void linesCsv()}>
-              {csvBusy ? 'Making the file' : 'Lines CSV'}
+            <button type="button" style={LINK} disabled={csvBusy} aria-label="Export all verified lines, every period (CSV)" onClick={() => void linesCsv()}>
+              {csvBusy ? 'Making the file' : 'All verified lines (CSV)'}
             </button>
           )}
           {data && data.currencies.length > 1 && (

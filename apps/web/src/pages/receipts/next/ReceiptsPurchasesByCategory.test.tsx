@@ -5,7 +5,7 @@
  * printed is the sum of the rows printed, or no total is claimed.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { documentsApi, type CurrencyPurchases } from '../../../services/api/documents';
 import { PurchasesByCategoryRow, cents, monthSoFar, rowsSum } from './ReceiptsPurchasesByCategory';
 
@@ -99,6 +99,30 @@ describe('purchases by category on /receipts', () => {
     expect(panel).not.toContain('8265.00');
     expect(panel).toContain('never added together');
     expect(panel).toContain('2 checked papers state no money');
+  });
+
+  it('papers with no date are said, so a clean Total is not read as every paper', async () => {
+    vi.spyOn(documentsApi, 'purchasesByCategory').mockResolvedValue({ currencies: [usd()], papersWithoutCurrency: 0, papersWithoutDate: 2 });
+    render(<PurchasesByCategoryRow allowed />);
+    fireEvent.click(screen.getByTestId('purchases-by-category'));
+    expect((await screen.findByTestId('purchases-undated')).textContent).toBe('2 checked papers have no date, so they are in no period.');
+    cleanup();
+    // Even when the period is empty, the undated papers are not silent.
+    vi.spyOn(documentsApi, 'purchasesByCategory').mockResolvedValue({ currencies: [], papersWithoutCurrency: 0, papersWithoutDate: 1 });
+    render(<PurchasesByCategoryRow allowed />);
+    fireEvent.click(screen.getByTestId('purchases-by-category'));
+    expect((await screen.findByTestId('purchases-undated')).textContent).toBe('1 checked paper has no date, so it is in no period.');
+    expect(screen.getByText('No checked paper in this period.')).toBeTruthy();
+  });
+
+  it('none undated: no line; the lines CSV is named for every period, not the one shown', async () => {
+    vi.spyOn(documentsApi, 'purchasesByCategory').mockResolvedValue({ currencies: [usd()], papersWithoutCurrency: 0, papersWithoutDate: 0 });
+    render(<PurchasesByCategoryRow allowed />);
+    fireEvent.click(screen.getByTestId('purchases-by-category'));
+    await screen.findByTestId('purchases-USD');
+    expect(screen.queryByTestId('purchases-undated')).toBeNull();
+    expect(screen.getByRole('button', { name: /every period/i }).textContent).toBe('All verified lines (CSV)');
+    expect(screen.queryByText('Lines CSV')).toBeNull();
   });
 
   it('cents print exactly, sign and all', () => {
