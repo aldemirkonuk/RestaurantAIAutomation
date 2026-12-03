@@ -55,6 +55,7 @@ import {
   type PerBottle,
   type PrintedLine,
 } from "./price-move";
+import { MoversReadError, readPriceMovers, serializeMovers, windowProblem } from "./price-movers.reader";
 import {
   DOCUMENT_SEAL_SUBJECT_KIND,
   DocumentSealAct,
@@ -1463,6 +1464,43 @@ export class DocumentsController {
         failure: null,
       },
     };
+  }
+
+  /**
+   * r111 invoices-r111-g4: what each price change cost the house over a window
+   * (MarginEdge "Impact $"). Declared before `@Get(":id")`, which would
+   * otherwise take "price-movers" as a paper id. Owner and manager only: the
+   * house's buying money is not staff's to read (a 403 in words, not the
+   * guard's bare "Forbidden resource").
+   */
+  @Get("price-movers")
+  @ApiOperation({
+    summary: "What each price change cost the house over a window",
+    description:
+      "impact = sum over a good's verified lines of (price - first price in the window) x bottles. Compared only within one currency and one stated tax basis; every other line is listed as not compared, with the reason.",
+  })
+  @ApiQuery({ name: "from", required: true })
+  @ApiQuery({ name: "to", required: true })
+  async priceMoversInWindow(
+    @CurrentUser() user: AuthedUser,
+    @Query("from") from?: string,
+    @Query("to") to?: string,
+  ) {
+    const role = String(user.role ?? "").toLowerCase();
+    if (role !== "owner" && role !== "manager")
+      throw new HttpException(
+        "What price changes cost the house is for the owner and managers; ask one of them to read it.",
+        HttpStatus.FORBIDDEN,
+      );
+    const problem = windowProblem(from, to);
+    if (problem) throw new HttpException(problem, HttpStatus.BAD_REQUEST);
+    try {
+      const read = await readPriceMovers(this.db.getClient(), user.restaurantId, from as string, to as string);
+      return { from, to, ...serializeMovers(read) };
+    } catch (e) {
+      if (e instanceof MoversReadError) throw new HttpException(e.message, HttpStatus.INTERNAL_SERVER_ERROR);
+      throw e;
+    }
   }
 
   @Get(":id/price-moves")
