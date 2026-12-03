@@ -257,6 +257,34 @@ describe("DeliveryStockService.recostAfterCorrection (r109, DD-r108-20)", () => 
       expect(Object.fromEntries(posted().map((c) => [c.args.p_inventory_id, c.args.p_unit_cost]))).toEqual({ [ITEM]: 12, [ITEM_B]: 40 });
     });
 
+    it("a line kind correction moves every item's charge share, so it is not narrowed to its line's item (r111 invoices-r111-4a)", async () => {
+      // A 10 x 10 (100), B 10 x 40 (400), freight 50, and a 30 line 3 naming A.
+      // Line 3 corrected from goods into a fee: it leaves the goods, so the
+      // freight is shared over 500 of goods, not 530, and B's cost moves too
+      // although line 3 names A. #2535's before/after price comparison is what
+      // adds B; no separate guard is needed (r111 session's call).
+      two();
+      db.answers.procurement_documents = {
+        data: [{ id: DOC, doc_number: "A-1", freight: 50, extracted_lines: [{ lineNo: 1, lineKind: "goods" }, { lineNo: 2, lineKind: "goods" }, { lineNo: 3, lineKind: "goods" }] }],
+        error: null,
+      };
+      db.answers.procurement_document_lines = {
+        data: [
+          line({ unit_price: 10, line_total: 100 }),
+          line({ line_no: 2, inventory_id: ITEM_B, unit_price: 40, line_total: 400 }),
+          line({ line_no: 3, inventory_id: ITEM, qty: 1, qty_bottles: null, uom: null, pack_size: null, unit_price: 30, line_total: 30 }),
+        ],
+        error: null,
+      };
+      db.answers.document_corrections = { data: [fix(2, "lines[2].lineKind", "fee")], error: null };
+      await recost("lines[2].lineKind", 2);
+      const cost = Object.fromEntries(posted().map((c) => [c.args.p_inventory_id, c.args.p_unit_cost]));
+      // A fee line's money is the header's charges (the paper's freight), so
+      // after: A 100 x 1.1 / 10 = 11, B 400 x 1.1 / 10 = 44.
+      expect(cost).toEqual({ [ITEM]: 11, [ITEM_B]: 44 });
+      expect(restated().map((c) => c.args.p_inventory_id).sort()).toEqual([ITEM, ITEM_B].sort());
+    });
+
     it("a failed read of the paper's lines revalues nothing (ADR 0020)", async () => {
       two();
       db.answers.procurement_document_lines = { data: null, error: { message: "boom" } };
