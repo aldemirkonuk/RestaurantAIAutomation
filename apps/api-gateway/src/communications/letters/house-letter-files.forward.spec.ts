@@ -101,6 +101,8 @@ describe("a forward's files (r112 g5)", () => {
     const t = build();
     attach(t, "a.pdf", Buffer.from("a"));
     await expect(copy(t, "staff")).rejects.toThrow(ForbiddenException);
+    // Refused before any read: a letter with no files is not a way for staff to probe.
+    await expect(copy(build(), "staff")).rejects.toThrow(ForbiddenException);
     await expect(copy(t, "manager", THEIRS)).rejects.toThrow(NotFoundException);
     expect(t.stored.size).toBe(0);
   });
