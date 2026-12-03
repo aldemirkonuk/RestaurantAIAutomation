@@ -7,7 +7,7 @@ is not in this table.
 
 | id | token | curve · ms | fires |
 |---|---|---|---|
-| `cl-stand-settle` | `settle` | HOUSE `cubic-bezier(.16,1,.3,1)` · 320ms | the reading stand opening above the register when a bottle is chosen, and closing when it is dismissed — CSS `grid-template-rows: 0fr → 1fr` on `.cl-stand`. This is the row-expand "settle" the founder singled out by name on board 053. |
+| `cl-stand-settle` | `settle` | HOUSE `cubic-bezier(.16,1,.3,1)` · 320ms | the reading stand opening above the register when a bottle is chosen, and closing when it is dismissed — the drawer takes its room at once (no layout property is animated, r109 drinks-5) and its content moves 8px down into place, a `transform` on the `settle` token, on `.cl-stand`. Reduced motion: no animation at all. This is the row-expand "settle" the founder singled out by name on board 053. |
 | `cl-sort-flip` | `settle` curve | HOUSE `cubic-bezier(.16,1,.3,1)` · 180ms | the cocktail list's rows sliding to their new place when a column is sorted: FLIP, `transform: translateY` only, played through `Element.animate()` from `useSortFlip`. Rows that were on the page move; none appears or fades. Under reduced motion no animation is made at all (no slide, no opacity). The strip's average does not move on a sort: the same drinks give the same average. |
 | `cl-learn` | HOUSE `cubic-bezier(.16,1,.3,1)` · 200ms (reveal), HOUSE curve · 120ms (next face, opacity only) | Learn the specs: the spec reveals by opacity 0 to 1 and `translateY` 6px to 0, the room held at the tallest card's height so nothing below moves; the next card's face fades in over 120 ms and can be interrupted (a new face just restarts it). The Sheet itself is the shared 300 ms panel with no exit animation. Under reduced motion there is no animation class at all (ADR 0112): an instant swap. |
 | `cl-prep-flip` | `settle` curve | HOUSE `cubic-bezier(.16,1,.3,1)` · 180ms (rows), `ease-out` · 150ms (new row) | Plan prep's pull, make and not-linked lists when a typed serve inserts or drops a row: the rows below slide (FLIP, `transform` only, `useSortFlip` keyed on the row id order) and a new row fades in (opacity 0 to 1, no stagger). A removed row is gone at once. Typing only a figure animates nothing, and figures snap (DD-r106-31). Under reduced motion no animation is made at all (ADR 0112). |
@@ -58,7 +58,7 @@ tuned here, and is not claimed as house motion.
   that no column in the schema separates a cola from a kombucha. Motion there
   would suggest work in progress on screen when there is none.
 - **Reduced motion**: `.cl-stand`, `.cl-ink`, `.cl-register` and `.cl-bottle`
-  drop their transitions in CSS; `cl-leaf-turn` collapses to its end state
+  drop their transitions in CSS (`.cl-stand` drops its settle animation too); `cl-leaf-turn` collapses to its end state
   through `animate()`'s reduced-motion branch; `Tally` sets the final figure
   directly without a frame loop; `HoldToApprove` becomes a two-step confirm.
 
