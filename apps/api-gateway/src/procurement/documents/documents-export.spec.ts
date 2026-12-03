@@ -188,3 +188,37 @@ describe("a credit memo comes off in all three files (r111 invoices-r111-2, walk
     expect(row.slice(5, 9)).toEqual(["", "", "", "-10.00"]);
   });
 });
+
+describe("a credit memo whose line total was not read (r112 #2690 under #2709)", () => {
+  const base = { doc_date: "2026-11-03", vendor: "Acme", currency: "USD", subtotal: null, freight: null, tax: null };
+  const papers = [
+    { ...base, doc_number: "I-9", doc_type: "invoice", total: "6000.00",
+      lines: [{ line_no: 1, description: "Rioja", line_total: "6000.00", cls: "Wine" as const }] },
+    { ...base, doc_number: "CM-9", doc_type: "credit_memo", total: "25.00",
+      lines: [{ line_no: 1, description: "Rioja back", line_total: "10.00", cls: "Wine" as const },
+              { line_no: 2, description: "Pils back", line_total: null, cls: "Beer" as const }] },
+  ];
+  const rowsOf = (csv: string) => csv.trim().split("\r\n").map((l) => l.split(","));
+  const cents = (s: string) => toCents(s || null) ?? 0;
+  const cat = () =>
+    purchasesByCategory(
+      papers.map((p) => ({ id: p.doc_number, doc_type: p.doc_type, currency: p.currency, total: p.total, tax: p.tax })),
+      new Map(papers.map((p) => [p.doc_number, p.lines.map((l) => ({ ...l, document_id: p.doc_number }))])),
+    ).currencies[0];
+
+  it("the three files give 5975.00: the memo comes off even when its line is unread", () => {
+    const [paperTot] = rowsOf(verifiedCsv(papers)).filter((r) => r[0] === "Total");
+    const [linesTot] = rowsOf(verifiedLinesCsv(papers)).filter((r) => r[0] === "Total");
+    expect(paperTot[8]).toBe("5975.00");
+    expect(cents(linesTot[9]) + cents(linesTot[10]) + cents(linesTot[11])).toBe(597500);
+    expect(cat().total).toBe(597500);
+  });
+
+  it("the memo's unread 15.00 comes off 'Not classed', never off Wine, and the split says it is partial", () => {
+    const c = cat();
+    expect(c.classes.Wine).toBe(599000);
+    expect(c.classes.Beer).toBe(0);
+    expect(c.classes["Not classed"]).toBe(-1500);
+    expect(c.linesWithoutTotal).toBe(1);
+  });
+});
