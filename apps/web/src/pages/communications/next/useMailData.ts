@@ -457,6 +457,23 @@ export function useNoReplyMark() {
  * failed mark changes nothing on screen: the row stays "New", which is the
  * side to err on.
  */
+/**
+ * "Mark as new" (r111 mail-gap g5): this reader keeps the thread as new again.
+ * The lists behind are read again so the row's New chip is there on return.
+ */
+export function useMarkThreadUnseen() {
+  const house = useHouse();
+  const qc = useQueryClient();
+  return useMutation<unknown, unknown, { key: string; with: string }>({
+    mutationFn: async (mark) => (await apiClient.post('/mail/thread/unseen', undefined, { params: { key: mark.key, with: mark.with } })).data,
+    onSuccess: () => {
+      for (const root of ['mail-people', 'mail-threads']) {
+        void qc.invalidateQueries({ queryKey: [root, house] });
+      }
+    },
+  });
+}
+
 export function useMarkThreadSeen() {
   const house = useHouse();
   const qc = useQueryClient();
