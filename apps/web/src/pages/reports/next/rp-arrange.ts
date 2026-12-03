@@ -501,6 +501,44 @@ export function positionWords(slot: Slot, cols: number, at?: StackAt): string {
   } wide, ${slot.h} ${slot.h === 1 ? 'row' : 'rows'} tall`;
 }
 
+/* ───────────────────────────────────────────── trade places (r112 g2) ──── */
+
+/**
+ * "Show instead" an analysis already on the sheet: the two cuttings trade
+ * places. A takes B's slot (x, y, w, h) exactly and B takes A's, and they trade
+ * list positions too, so the phone stack and every narrower ruling exchange
+ * them as well. Each keeps its own drawing and combo. No `swapSlot` growth is
+ * applied: the set of rectangles is the one already on the sheet, so nothing
+ * can overlap, and every slot already meets the sheet's floor.
+ */
+export function tradePlaces<T extends Placed>(cs: T[], a: AnalysisId, b: AnalysisId): T[] {
+  const i = cs.findIndex((c) => c.id === a);
+  const j = cs.findIndex((c) => c.id === b);
+  if (i < 0 || j < 0 || i === j) return cs;
+  const out = cs.slice();
+  out[i] = { ...cs[j], slot: { ...cs[i].slot } };
+  out[j] = { ...cs[i], slot: { ...cs[j].slot } };
+  return out;
+}
+
+const lowerFirst = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
+
+/** "Through the till and the room traded places. Through the till is now at …; the room is now at …." */
+export function tradedWords(
+  cs: Placed[],
+  a: { id: AnalysisId; title: string },
+  b: { id: AnalysisId; title: string },
+  cols: number,
+): string {
+  const shown = cols === 1 || cols >= SHEET_COLS ? cs : projectCuttings(cs, cols);
+  const at = (id: AnalysisId) => {
+    const c = shown.find((x) => x.id === id);
+    return c ? positionWords(c.slot, cols, cols === 1 ? stackAt(cs, id) : undefined) : 'off the sheet';
+  };
+  const other = lowerFirst(b.title);
+  return `${a.title} and ${other} traded places. ${a.title} is now at ${at(a.id)}; ${other} is now at ${at(b.id)}.`;
+}
+
 export const ARRANGE_KEY_HELP =
   'Left and right move it one column, up and down move it past the cutting above or below, Shift and an arrow key resize it, Enter places it, Escape puts it back.';
 
