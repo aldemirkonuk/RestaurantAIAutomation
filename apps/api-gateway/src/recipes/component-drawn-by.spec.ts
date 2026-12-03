@@ -9,7 +9,7 @@
 import { ConflictException } from "@nestjs/common";
 import { DishesService } from "./dishes.service";
 import { RecipesService } from "./recipes.service";
-import { drawnRefusal } from "./component-drawn-by";
+import { drawnByOf, drawnRefusal, type DrawnGraph } from "./component-drawn-by";
 import { fakeDb, HOUSE_A, HOUSE_B, type Row } from "./dishes.testing";
 
 const SYRUP = "d1000000-0000-4000-8000-000000000001";
@@ -130,5 +130,47 @@ describe("removing a component a current recipe draws", () => {
   it("names up to three, then says how many more", () => {
     expect(drawnRefusal(["Walk Martini"])).toBe("Walk Martini draws this; take it out of it first. Nothing was removed.");
     expect(drawnRefusal(["A", "B", "C", "D", "E"])).toBe("A, B, C and 2 more draw this; take it out of them first. Nothing was removed.");
+  });
+
+  describe("a drawer reached two ways draws both shares in one serve", () => {
+    const line = (version_id: string, qty: number, component: string) => ({ version_id, qty_base: qty, base_unit: "ml10", component_dish_id: component });
+    const base = (): DrawnGraph => ({
+      target: "syrup",
+      drawing: new Map(),
+      ownerOf: new Map(),
+      dishes: new Map(),
+      drinks: new Map([["negroni", "Negroni"]]),
+      serves: new Map([["vN", 1]]),
+    });
+
+    it("direct syrup (level 1) plus syrup inside a mix (level 2) adds up: 300 + 200/1000 x 500 = 400", () => {
+      const g = base();
+      g.dishes.set("mix", { name: "Mix", yieldQtyBase: 1000, yieldBaseUnit: "ml10" });
+      g.drawing.set("syrup", [line("vN", 300, "syrup"), line("vMix", 500, "syrup")]);
+      g.drawing.set("mix", [line("vN", 200, "mix")]);
+      g.ownerOf.set("vN", { kind: "cocktail", id: "negroni" });
+      g.ownerOf.set("vMix", { kind: "dish", id: "mix" });
+      const out = drawnByOf(g);
+      expect(out.drawers.find((d) => d.name === "Negroni")).toEqual(
+        expect.objectContaining({ level: 1, through: null, amount: 400, unit: "ml10", per: "serve" }),
+      );
+      expect(out.drawers.map((d) => d.name)).toEqual(["Mix", "Negroni"]);
+    });
+
+    it("a revisited batch carries its second way on: the drink above it adds that share too", () => {
+      const g = base();
+      g.dishes.set("mix2", { name: "Mix2", yieldQtyBase: 1000, yieldBaseUnit: "ml10" });
+      g.dishes.set("mix3", { name: "Mix3", yieldQtyBase: 1000, yieldBaseUnit: "ml10" });
+      g.drawing.set("syrup", [line("vMix2", 500, "syrup"), line("vMix3", 100, "syrup")]);
+      g.drawing.set("mix2", [line("vMix3", 200, "mix2")]);
+      g.drawing.set("mix3", [line("vN", 300, "mix3")]);
+      g.ownerOf.set("vMix2", { kind: "dish", id: "mix2" });
+      g.ownerOf.set("vMix3", { kind: "dish", id: "mix3" });
+      g.ownerOf.set("vN", { kind: "cocktail", id: "negroni" });
+      const out = drawnByOf(g);
+      // Mix3 holds 100 + 200/1000 x 500 = 200 syrup a batch; the Negroni takes 300/1000 of it = 60.
+      expect(out.drawers.find((d) => d.name === "Mix3")).toEqual(expect.objectContaining({ level: 1, amount: 200, per: "batch" }));
+      expect(out.drawers.find((d) => d.name === "Negroni")).toEqual(expect.objectContaining({ level: 2, through: "Mix3", amount: 60 }));
+    });
   });
 });
