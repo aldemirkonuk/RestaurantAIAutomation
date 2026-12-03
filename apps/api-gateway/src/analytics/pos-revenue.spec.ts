@@ -389,6 +389,46 @@ describe("GoalsService.getPosRevenueWindow", () => {
     ).toBe(true);
   });
 
+  it("a check with no total is unpriced, not a $0 sale: it is left out of the sum and the priced count, and a day of only those is a gap", async () => {
+    const day = `${LA_TODAY}T19:00:00Z`;
+    const yesterday = new Date(Date.parse(day) - 86_400_000).toISOString();
+    const { service } = makeGoals({
+      pos_checks: (call) =>
+        call === 0
+          ? [{ id: "c1" }]
+          : [
+              { total: 100, opened_at: day, closed_at: day, items: [] },
+              { total: null, opened_at: day, closed_at: day, items: [] },
+              { total: 0, opened_at: day, closed_at: day, items: [] }, // a $0 comp is priced
+              { total: null, opened_at: yesterday, closed_at: yesterday, items: [] },
+              { total: null, opened_at: yesterday, closed_at: yesterday, items: [] },
+            ],
+    });
+
+    const result = await service.getPosRevenueWindow("r1", 30);
+
+    expect(result.revenue).toBe(100);
+    expect(result.checkCount).toBe(5);
+    expect(result.pricedCheckCount).toBe(2);
+    // Yesterday rang only unpriced checks: absent, never a $0 bar.
+    expect(result.dailySeries).toEqual([{ date: LA_TODAY, revenue: 100 }]);
+  });
+
+  it("the avg_check goal averages over the checks that carry a total", async () => {
+    const day = `${LA_TODAY}T19:00:00Z`;
+    const { service } = makeGoals({
+      pos_checks: [
+        { total: 100, opened_at: day, closed_at: day, items: [] },
+        { total: 200, opened_at: day, closed_at: day, items: [] },
+        { total: null, opened_at: day, closed_at: day, items: [] },
+        { total: null, opened_at: day, closed_at: day, items: [] },
+      ],
+    });
+    const out = await (service as any).computeMetricWithSeries("r1", "avg_check", LA_TODAY, LA_TODAY, "America/Los_Angeles");
+    expect(out.current).toBe(150);
+    expect(out.rowCount).toBe(4);
+  });
+
   it("distinguishes 'POS connected, nothing sold this window' from 'no POS'", async () => {
     // The probe finds history; the windowed query finds nothing in range.
     const { service } = makeGoals({

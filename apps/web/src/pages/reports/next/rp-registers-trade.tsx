@@ -129,6 +129,12 @@ export interface TillWindow {
   /** null — never 0 — when no POS has ever landed a check. */
   revenue: number | null;
   checkCount: number | null;
+  /**
+   * Of `checkCount`, the checks that carried a total: the takings are the sum
+   * of these alone, so the average divides by them. null/undefined from a
+   * gateway that does not say, and then every check is taken as priced.
+   */
+  pricedCheckCount?: number | null;
   from: string;
   to: string;
   days: number;
@@ -147,6 +153,8 @@ export interface TillWindow {
    * carries no per-day checks). Undefined: not read (compare off); null: that read failed.
    */
   shownChecks?: number | null;
+  /** Only when comparing: `pricedCheckCount` of that same N-day read. */
+  shownPriced?: number | null;
   /** Only when comparing: the same-length window just before, cut from the same read (see `splitTill`). Null otherwise. */
   prior: {
     from: string;
@@ -297,6 +305,7 @@ export function splitTill(w: TillWindow, days: number): TillWindow {
       w.shownChecks !== undefined
         ? w.shownChecks
         : win.length > 0 && win.every((d) => d.checks != null) ? win.reduce((a, d) => a + (d.checks ?? 0), 0) : win.length === 0 ? 0 : null,
+    pricedCheckCount: w.shownChecks !== undefined ? (w.shownPriced ?? null) : null,
     prior:
       before.length === days
         ? {
@@ -345,7 +354,11 @@ const till = analysis<TillWindow>({
   // when compare is off (same key, so cached), never from the doubled read's days.
   shownPath: (rid, ctx) =>
     ctx.compare && compareOffered(ctx.days) ? `/analytics/pos-revenue/${rid}?days=${ctx.days}` : null,
-  withShown: (w, shown) => ({ ...w, shownChecks: shown ? shown.checkCount : null }),
+  withShown: (w, shown) => ({
+    ...w,
+    shownChecks: shown ? shown.checkCount : null,
+    shownPriced: shown ? (shown.pricedCheckCount ?? null) : null,
+  }),
   takesWindow: true,
   select: (raw) => {
     const d = obj(raw);
@@ -354,6 +367,7 @@ const till = analysis<TillWindow>({
       salesWithheld: d.salesWithheld === true,
       revenue: num(d.revenue),
       checkCount: num(d.checkCount),
+      pricedCheckCount: num(d.pricedCheckCount),
       from: str(d.from),
       to: str(d.to),
       days: num(d.days) ?? 0,
@@ -406,10 +420,21 @@ const till = analysis<TillWindow>({
         notes: [],
         basis: [],
       };
+    // The takings are the sum of the checks that carried a total, so the
+    // average divides by those, never by every check (an unpriced check is no
+    // $0 sale). A gateway that does not say how many were priced is read as
+    // all of them.
+    const priced = w.pricedCheckCount ?? w.checkCount;
     const avg =
-      w.revenue != null && w.checkCount != null && w.checkCount > 0
-        ? w.revenue / w.checkCount
-        : null;
+      w.revenue != null && priced != null && priced > 0 ? w.revenue / priced : null;
+    const unpriced =
+      w.checkCount != null && priced != null && priced < w.checkCount ? w.checkCount - priced : 0;
+    const pricedNotes: ReactNode[] =
+      unpriced > 0 && priced != null && w.checkCount != null
+        ? [
+            `Taken is over ${figure(priced)} of ${figure(w.checkCount)} checks: ${countOf(unpriced, 'check carried', 'checks carried')} no total, so the takings and the average check leave ${unpriced === 1 ? 'it' : 'them'} out.`,
+          ]
+        : [];
     const figures = [
       { label: 'Taken', value: money(w.revenue), note: 'No POS revenue recorded' },
       { label: 'Checks', value: figure(w.checkCount) },
@@ -429,7 +454,7 @@ const till = analysis<TillWindow>({
       return {
         say: 'The till answered, and no check fell inside this window.',
         figures,
-        notes: [],
+        notes: pricedNotes,
         basis,
       };
 
@@ -566,7 +591,7 @@ const till = analysis<TillWindow>({
         return getTable();
       },
       figures,
-      notes: [],
+      notes: pricedNotes,
       basis,
     };
   },

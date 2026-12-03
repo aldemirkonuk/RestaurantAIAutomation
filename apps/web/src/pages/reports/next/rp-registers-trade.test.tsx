@@ -143,6 +143,31 @@ describe('the till — a sale belongs to the house day (ADR 0296)', () => {
   });
 });
 
+describe('the till does not count an unpriced check as a $0 sale (r111 reports)', () => {
+  const PRICED = { ...OLD_PAYLOAD, revenue: 12000, checkCount: 150, pricedCheckCount: 100 };
+  const fig = (v: ReturnType<typeof till.view>, label: string) => v.figures.find((f) => f.label === label)?.value;
+
+  it('[REVERT-FAILS] Average check divides the takings by the priced checks, and Taken says over how many', () => {
+    const v = till.view(read(PRICED), ctx);
+    expect(fig(v, 'Average check')).toContain('120');
+    expect(fig(v, 'Checks')).toContain('150');
+    expect(v.notes.join(' ')).toContain('Taken is over 100 of 150 checks: 50 checks carried no total');
+  });
+
+  it('[REVERT-FAILS] a gateway that does not say, or one whose checks all carry a total, says nothing and divides by every check', () => {
+    const old = till.view(read({ ...OLD_PAYLOAD, revenue: 9800, checkCount: 98 }), ctx);
+    expect(fig(old, 'Average check')).toContain('100');
+    expect(old.notes).toEqual([]);
+    const whole = till.view(read({ ...OLD_PAYLOAD, revenue: 9800, checkCount: 98, pricedCheckCount: 98 }), ctx);
+    expect(whole.notes).toEqual([]);
+  });
+
+  it('says it for one check in the singular', () => {
+    const v = till.view(read({ ...OLD_PAYLOAD, revenue: 900, checkCount: 10, pricedCheckCount: 9 }), ctx);
+    expect(v.notes.join(' ')).toContain('1 check carried no total, so the takings and the average check leave it out.');
+  });
+});
+
 /** The gateway's sentence (`house-day.ts` HOUSE_ZONE_UNSET_PACE), as it arrives. */
 const NO_ZONE_PACE =
   "This house's time zone isn't set, so the deadline has no midnight on the house's clock and the pace is not judged. An owner or manager can set it in Settings, under Time zone.";
