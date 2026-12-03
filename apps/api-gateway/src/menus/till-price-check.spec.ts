@@ -77,6 +77,10 @@ describe("compareTillPrices", () => {
     // Two till items share the name (glass and bottle as separate keys).
     const two = [...rings("Barolo", [20, 20, 20, 20, 20], { externalItemId: "sq-glass" }), ...rings("Barolo", [95, 95, 95, 95, 95], { externalItemId: "sq-bottle" })];
     expect(compare([line({ name: "Barolo", bottle_price: 90 })], two)).toEqual([]);
+    // Even when both till items ring one price, two items under one name are not one line.
+    const same = [...rings("Barolo", [95, 95, 95, 95, 95], { externalItemId: "sq-a" }), ...rings("Barolo", [95], { externalItemId: "sq-b" })];
+    expect(compare([line({ name: "Barolo", bottle_price: 90 })], same)).toEqual([]);
+    expect(compare([line({ name: "Barolo", bottle_price: 90 })], same.slice(0, 5))).toHaveLength(1);
   });
 
   it("pairs a linked till item by its good, and never by name as well", () => {
