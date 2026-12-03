@@ -42,6 +42,8 @@ export interface Mover {
   taxBasis: TaxBasis;
   firstCents: bigint;
   lastCents: bigint;
+  /** The price in the window farthest from the first (the last, unless it spiked). */
+  farthestCents: bigint;
   impactMilliCents: bigint;
   impactCents: bigint;
   lines: number;
@@ -57,7 +59,7 @@ export interface MoversResult {
   notCompared: { lineId: string; goodName: string; cause: NotComparedCause }[];
 }
 
-/** A change under one cent, or under 0.1% of the first price, is hidden. */
+/** A good whose price stayed within a cent or 0.1% of its first, or whose impact is under a cent, is hidden. */
 export const HIDE_UNDER_CENTS = 1n;
 export const HIDE_UNDER_PER_MILLE = 1n;
 export const TOP_N = 5;
@@ -78,8 +80,16 @@ function abs(x: bigint): bigint {
   return x < 0n ? -x : x;
 }
 
-export function isHidden(firstCents: bigint, lastCents: bigint): boolean {
-  const move = abs(lastCents - firstCents);
+/**
+ * Hidden only when nothing worth a row happened: the price never strayed from
+ * its first by a cent or by 0.1%, or the money it cost is under a cent. The
+ * comparison is against the price FARTHEST from the first, not the last: a
+ * spike that came back down (10.00, then 20.00 on 100 bottles, then 10.00)
+ * ends where it began and still cost the house 1000.00.
+ */
+export function isHidden(firstCents: bigint, farthestCents: bigint, impactMilliCents?: bigint): boolean {
+  if (impactMilliCents !== undefined && abs(impactMilliCents) < 500n) return true;
+  const move = abs(farthestCents - firstCents);
   if (move < HIDE_UNDER_CENTS) return true;
   // move / first < 0.1%  <=>  move * 1000 < first * 1
   return move * 1000n < abs(firstCents) * HIDE_UNDER_PER_MILLE;
@@ -116,7 +126,11 @@ export function priceMovers(lines: MoverLine[]): MoversResult {
     const firstCents = g[0].price;
     const lastCents = g[g.length - 1].price;
     let impact = 0n;
-    for (const { line, price } of g) impact += lineImpactMilliCents(price, firstCents, line.milliBottles);
+    let farthest = firstCents;
+    for (const { line, price } of g) {
+      impact += lineImpactMilliCents(price, firstCents, line.milliBottles);
+      if (abs(price - firstCents) > abs(farthest - firstCents)) farthest = price;
+    }
     const head = g[0].line;
     all.push({
       goodId: head.goodId,
@@ -125,6 +139,7 @@ export function priceMovers(lines: MoverLine[]): MoversResult {
       taxBasis: head.taxBasis as TaxBasis,
       firstCents,
       lastCents,
+      farthestCents: farthest,
       impactMilliCents: impact,
       impactCents: milliToCents(impact),
       lines: g.length,
@@ -135,7 +150,7 @@ export function priceMovers(lines: MoverLine[]): MoversResult {
     return d > 0n ? 1 : d < 0n ? -1 : a.goodId < b.goodId ? -1 : 1;
   });
 
-  const shown = all.filter((m) => !isHidden(m.firstCents, m.lastCents));
+  const shown = all.filter((m) => !isHidden(m.firstCents, m.farthestCents, m.impactMilliCents));
   const byImpact = (sign: 1n | -1n) =>
     shown
       .filter((m) => m.impactMilliCents * sign > 0n)

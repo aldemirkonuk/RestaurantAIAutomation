@@ -143,6 +143,22 @@ describe("price movers: impact in money (r111 invoices-r111-g4)", () => {
     expect(res.totals[0].impactCents).toBe(990n);
   });
 
+  it("P5b: a spike that came back down is not hidden: the money it cost is a row", () => {
+    // 10.00, then 20.00 on 100 bottles, then 10.00: first = last, impact +1000.00.
+    const res = priceMovers([
+      line({ lineId: "a", goodId: "g", at: "1", priceCents: 1000n, milliBottles: 1000n }),
+      line({ lineId: "b", goodId: "g", at: "2", priceCents: 2000n, milliBottles: 100000n }),
+      line({ lineId: "c", goodId: "g", at: "3", priceCents: 1000n, milliBottles: 1000n }),
+    ]);
+    expect(res.increases).toHaveLength(1);
+    expect(res.increases[0]).toMatchObject({ firstCents: 1000n, lastCents: 1000n, farthestCents: 2000n, impactCents: 100000n });
+    expect(res.hiddenUnderThreshold).toBe(0);
+    // A price that held, and a move that cost under a cent, stay hidden.
+    expect(isHidden(1000n, 1000n, 0n)).toBe(true);
+    expect(isHidden(1000n, 2000n, 400n)).toBe(true);
+    expect(isHidden(1000n, 2000n, 100000n)).toBe(false);
+  });
+
   it("P6: five largest increases and five largest decreases, largest first", () => {
     const lines: MoverLine[] = [];
     for (let i = 0; i < 7; i++) {
