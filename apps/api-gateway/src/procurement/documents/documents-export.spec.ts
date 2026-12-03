@@ -195,7 +195,8 @@ describe("a credit memo whose line total was not read (r112 #2690 under #2709)",
     { ...base, doc_number: "I-9", doc_type: "invoice", total: "6000.00",
       lines: [{ line_no: 1, description: "Rioja", line_total: "6000.00", cls: "Wine" as const }] },
     { ...base, doc_number: "CM-9", doc_type: "credit_memo", total: "25.00",
-      lines: [{ line_no: 1, description: "Rioja back", line_total: null, cls: "Wine" as const }] },
+      lines: [{ line_no: 1, description: "Rioja back", line_total: "10.00", cls: "Wine" as const },
+              { line_no: 2, description: "Pils back", line_total: null, cls: "Beer" as const }] },
   ];
   const rowsOf = (csv: string) => csv.trim().split("\r\n").map((l) => l.split(","));
   const cents = (s: string) => toCents(s || null) ?? 0;
@@ -213,10 +214,11 @@ describe("a credit memo whose line total was not read (r112 #2690 under #2709)",
     expect(cat().total).toBe(597500);
   });
 
-  it("the memo's 25.00 comes off 'Not classed', never off Wine, and the split says it is partial", () => {
+  it("the memo's unread 15.00 comes off 'Not classed', never off Wine, and the split says it is partial", () => {
     const c = cat();
-    expect(c.classes.Wine).toBe(600000);
-    expect(c.classes["Not classed"]).toBe(-2500);
+    expect(c.classes.Wine).toBe(599000);
+    expect(c.classes.Beer).toBe(0);
+    expect(c.classes["Not classed"]).toBe(-1500);
     expect(c.linesWithoutTotal).toBe(1);
   });
 });
