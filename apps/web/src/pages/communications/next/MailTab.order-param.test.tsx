@@ -8,7 +8,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter, useLocation } from 'react-router-dom';
+import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock('../../../services/api/client', () => ({ apiClient: api }));
@@ -18,6 +18,7 @@ vi.mock('../../../contexts/AuthContext', () => ({
 vi.mock('./QueuedPullBack', () => ({ QueuedPullBack: () => null }));
 
 import { MailTab } from './MailTab';
+import { mailKeys } from './useMailData';
 
 const SUMMARY = {
   waitingPeople: 1, oldestWaitAt: null, inToday: 0, outToday: 0, heldAtDoor: null,
@@ -43,13 +44,19 @@ function Where() {
   const l = useLocation();
   return <output data-testid="where">{l.pathname + l.search}</output>;
 }
-function mount(at: string) {
+function Back() {
+  const go = useNavigate();
+  return <button type="button" data-testid="history-back" onClick={() => go(-1)}>history back</button>;
+}
+function mount(at: string, held?: unknown) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  if (held) qc.setQueryData(mailKeys.threads('r1', 'vendor:p2'), held, { updatedAt: 0 });
   render(
     <MemoryRouter initialEntries={['/orders', at]} initialIndex={1}>
       <QueryClientProvider client={qc}>
         <MailTab draftedOrderIds={new Set<string>()} onOpenReply={vi.fn()} onAnswer={vi.fn()} />
         <Where />
+        <Back />
       </QueryClientProvider>
     </MemoryRouter>,
   );
@@ -96,6 +103,19 @@ describe('order= in the Mail address', () => {
     await waitFor(() => expect(at()).not.toContain('thread='));
     expect(at()).toContain('with=vendor%3Ap2');
     expect(at()).not.toContain('order=');
+  });
+
+  it('replaces the address in the history too: the browser\'s back leaves Mail, not the hop', async () => {
+    mount('/communications?tab=mail&with=vendor%3Ap2&order=o-7');
+    await waitFor(() => expect(at()).toContain('thread=gm%3Anew'));
+    fireEvent.click(screen.getByTestId('history-back'));
+    await waitFor(() => expect(at()).toBe('/orders'));
+  });
+
+  it('waits for a settled read: a held list older than the order\'s letters does not decide', async () => {
+    const stale = { pages: [{ person: PERSON, threads: [row('gm:old', 'Older', null)], next: null }], pageParams: [null] };
+    mount('/communications?tab=mail&with=vendor%3Ap2&order=o-7', stale);
+    await waitFor(() => expect(at()).toContain('thread=gm%3Anew'));
   });
 
   it('with no thread for the order, the person page stays and order= goes', async () => {
