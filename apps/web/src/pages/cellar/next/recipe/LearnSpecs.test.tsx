@@ -43,7 +43,9 @@ const open = async () => {
   await screen.findByTestId('learn-face');
 };
 const face = () => screen.getByTestId('learn-face').querySelector('h3')!.textContent;
-const key = (k: string) => fireEvent.keyDown(window, { key: k });
+// A key lands on whatever holds focus, as a person's does: the real focus state decides whether the shortcut runs (a
+// BUTTON target is skipped). The event bubbles to the window listener.
+const key = (k: string) => fireEvent.keyDown(document.activeElement ?? document.body, { key: k });
 const answer = (k: '1' | '2') => {
   key(' ');
   key(k);
@@ -212,5 +214,19 @@ describe('Learn the specs', () => {
     expect(screen.getByRole('button', { name: 'Knew it' })).toHaveAttribute('aria-keyshortcuts', '1');
     expect(screen.getByRole('button', { name: 'Not yet' })).toHaveAttribute('aria-keyshortcuts', '2');
     for (const k of document.querySelectorAll('.cl-learn-actions kbd')) expect(k).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  // r111 walk W1: the Sheet focused Close on open, the handler skips a BUTTON target, so Space clicked Close and 1 / 2 did nothing.
+  it('Space, 1 and 2 work straight after open, with focus where the open left it, and the sheet stays open', async () => {
+    await open();
+    expect(document.activeElement?.tagName).not.toBe('BUTTON');
+    key(' ');
+    expect(screen.getByTestId('learn-spec')).toHaveTextContent('Plymouth gin');
+    expect(screen.getByTestId('learn-sheet')).toBeInTheDocument();
+    key('2');
+    expect(screen.getByTestId('learn-count')).toHaveTextContent('2 of 4');
+    key(' ');
+    key('1');
+    expect(screen.getByTestId('learn-count')).toHaveTextContent('3 of 4');
   });
 });

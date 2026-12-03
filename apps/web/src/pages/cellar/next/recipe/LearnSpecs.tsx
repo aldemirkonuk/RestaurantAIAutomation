@@ -106,6 +106,14 @@ export default function LearnSpecs() {
     setShown(false);
   };
 
+  // The Sheet focuses its first focusable on open, which is Close, because the drill is not there yet (it is read after the open).
+  // A BUTTON target is skipped below, so with focus on Close Space clicked Close and 1 / 2 did nothing. Once the drill is on the
+  // page, focus moves onto it (tabIndex -1, so it is not a tab stop) unless focus is already inside it.
+  useEffect(() => {
+    const drill = sheet.current;
+    if (open && drill && !drill.contains(document.activeElement)) drill.focus();
+  }, [open, cards]);
+
   useEffect(() => {
     if (!open || !card) return;
     const onKey = (e: KeyboardEvent) => {
@@ -134,7 +142,7 @@ export default function LearnSpecs() {
         {read === 'unread' ? <p className="cl-note" role="alert" data-testid="learn-unread">{LEARN_UNREAD}</p> : null}
         {cards && cards.length === 0 ? <p className="cl-note" data-testid="learn-empty">{LEARN_EMPTY}</p> : null}
         {cards && cards.length > 0 ? (
-          <div className="cl-learn" data-testid="learn-sheet" ref={sheet}>
+          <div className="cl-learn" data-testid="learn-sheet" ref={sheet} tabIndex={-1}>
             <div className="cl-learn-probe" ref={probe} aria-hidden="true">
               {cards.map((c) => (
                 <div key={c.cocktailId} className="cl-learn-probe-spec">
