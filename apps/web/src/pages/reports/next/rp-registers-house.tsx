@@ -339,7 +339,10 @@ export interface SeatsRegister extends PosWindow {
     zone: string | null;
     seats: number | null;
     checks: number;
-    revenue: number;
+    /** null: the table took checks and none carried a total (r111 g5). Never read as $0. */
+    revenue: number | null;
+    /** Checks the till sent with no total; null from a gateway that does not say. */
+    unpricedChecks: number | null;
     covers: number;
     avgCheck: number | null;
     revenuePerSeat: number | null;
@@ -374,7 +377,8 @@ const seats = analysis<SeatsRegister>({
         zone: (t.zone ?? null) as string | null,
         seats: num(t.seats),
         checks: num(t.checks) ?? 0,
-        revenue: num(t.revenue) ?? 0,
+        revenue: num(t.revenue),
+        unpricedChecks: num(t.unpricedChecks),
         covers: num(t.covers) ?? 0,
         avgCheck: num(t.avgCheck),
         revenuePerSeat: num(t.revenuePerSeat),
@@ -420,12 +424,15 @@ const seats = analysis<SeatsRegister>({
       hiddenNote,
     ].filter((n): n is string => n !== null);
     const served = s.tables.filter((t) => t.checks > 0);
+    // The busiest is the first table with a known takings: a table whose
+    // checks all carry no total is unknown, not $0, and not the busiest.
+    const busiest = served.find((t) => t.revenue != null);
     const figures = [
       { label: 'Tables in the room', value: figure(s.tables.length) },
       { label: 'Tables that took a check', value: figure(served.length) },
       {
         label: 'Busiest by takings',
-        value: served.length > 0 ? served[0].label : EM,
+        value: busiest ? busiest.label : EM,
         note: 'No check has been attributed to any table',
       },
     ];
@@ -459,6 +466,7 @@ const seats = analysis<SeatsRegister>({
           label: t.label,
           value: t.revenue,
           full: `${t.label}${t.zone ? ` · ${t.zone}` : ''}`,
+          ...unpricedNote(t.checks, t.unpricedChecks, t.revenue),
         })),
         rank: { cap: 14, noun: 'tables', by: 'takings', ends: true },
         xLabel: 'table',
@@ -509,7 +517,7 @@ const seats = analysis<SeatsRegister>({
           cells: [
             t.label,
             figure(t.checks),
-            money(t.revenue, 'table'),
+            t.revenue == null ? EM : money(t.revenue, 'table'),
             money(t.avgCheck, 'table'),
             ratioPct(t.wineAttachRate),
           ],
@@ -529,6 +537,27 @@ const seats = analysis<SeatsRegister>({
   },
 });
 
+/**
+ * The tooltip sentence for a row whose checks carry no total (r111 g5). A row
+ * with no priced check has no bar (its value is null, a gap): every one of its
+ * checks carries no total. A row with some unpriced checks has a bar over the
+ * priced ones, and says how many were left out.
+ */
+export function unpricedNote(
+  checks: number,
+  unpriced: number | null,
+  revenue: number | null,
+): { note?: string } {
+  if (revenue == null) {
+    if (checks <= 0) return {};
+    return { note: `${countOf(checks, 'check carries', 'checks carry')} no total, so nothing is drawn.` };
+  }
+  if (unpriced == null || unpriced <= 0) return {};
+  return {
+    note: `${countOf(unpriced, 'check carries', 'checks carry')} no total; the takings and average are over the other ${countOf(checks - unpriced, 'check', 'checks')}.`,
+  };
+}
+
 /* ────────────────────────────────────────────────── 9. who served it ──── */
 
 export interface ServiceRegister extends PosWindow {
@@ -537,7 +566,10 @@ export interface ServiceRegister extends PosWindow {
   waiters: Array<{
     name: string;
     checks: number;
-    revenue: number;
+    /** null: the server's checks all carry no total (r111 g5). Never read as $0. */
+    revenue: number | null;
+    /** Checks the till sent with no total; null from a gateway that does not say. */
+    unpricedChecks: number | null;
     avgCheck: number | null;
     wineAttachRate: number | null;
     tipPct: number | null;
@@ -577,7 +609,8 @@ const service = analysis<ServiceRegister>({
       waiters: arr(d.waiters).map((w) => ({
         name: str(w.name),
         checks: num(w.checks) ?? 0,
-        revenue: num(w.revenue) ?? 0,
+        revenue: num(w.revenue),
+        unpricedChecks: num(w.unpricedChecks),
         avgCheck: num(w.avgCheck),
         wineAttachRate: num(w.wineAttachRate),
         tipPct: num(w.tipPct),
@@ -629,6 +662,7 @@ const service = analysis<ServiceRegister>({
           label: serverLabels[k],
           value: w.revenue,
           full: `${w.name} · ${countOf(w.checks, 'check', 'checks')}`,
+          ...unpricedNote(w.checks, w.unpricedChecks, w.revenue),
         })),
         rank: { cap: 14, noun: 'servers', by: 'takings', ends: true },
         xLabel: 'server',
