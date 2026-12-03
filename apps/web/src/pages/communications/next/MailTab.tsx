@@ -105,6 +105,7 @@ import {
 import { useMailSetup } from './useMailSetup';
 import { RetryRead, useReadAgain } from './MailRetry';
 import { hasModifier, inOverlay, isTypingTarget, listMove } from './mail-keys';
+import { TheyAreAVendor } from './GuestIsVendor';
 
 const SR_ONLY = { position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' } as const;
 const QUIET = { fontSize: 11.5, color: 'var(--ink-4, #665D50)' } as const;
@@ -502,6 +503,7 @@ function PersonThreads({
   onBack,
   onOpenThread,
   onWriteTo,
+  onRefiled,
 }: {
   on: WaitingOn;
   withKey: string;
@@ -509,6 +511,8 @@ function PersonThreads({
   onOpenThread: (key: string) => void;
   /** Present only for an owner or a manager; a vendor person page then offers "Write to". */
   onWriteTo?: (providerId: string) => void;
+  /** Present only for an owner or a manager; a guest's page then offers "They are a vendor…" (r112 g6). */
+  onRefiled?: (key: string) => void;
 }) {
   const q = useMailThreads(withKey);
   const lookAhead = useMailLookAhead();
@@ -553,6 +557,9 @@ function PersonThreads({
             >
               Write to {person.name ?? 'this vendor'}
             </button>
+          ) : null}
+          {onRefiled && mailKindOf(person) === 'guest' ? (
+            <TheyAreAVendor withKey={withKey} name={person.name} houseName={null} onRefiled={onRefiled} />
           ) : null}
           <ul style={{ listStyle: 'none', margin: 0, padding: 0, borderTop: '1px solid var(--paper-2, #EAE4D8)' }}>
             {threads.map((t) => (
@@ -1262,6 +1269,7 @@ export function MailTab({
             go({ thread: key });
           }}
           onWriteTo={canReply ? onWriteTo : undefined}
+          onRefiled={canReply ? (key) => go({ with: key, thread: null }, 'replace') : undefined}
         />
       ) : (
         <>
