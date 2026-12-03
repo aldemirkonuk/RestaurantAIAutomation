@@ -231,6 +231,13 @@ describe("made-line unstated-by (r111 g5): the good inside the batch is named, n
     expect(out.allergensUnstatedBy).toEqual(["Their syrup", "New batch"]);
   });
 
+  it("the same good in two batches is named in each; twice in one recipe line, once", () => {
+    const syrup = batchOf("House syrup", [line("Lemon juice", { role: "untracked" })]);
+    const sour = batchOf("Sour mix", [line("Lemon juice", { role: "untracked" })]);
+    const out = serveNutrition([made("House syrup", syrup), made("Sour mix", sour), line("Garnish", {}), line("Garnish", {})], 1);
+    expect(out.allergensUnstatedBy).toEqual(["Lemon juice (in House syrup)", "Lemon juice (in Sour mix)", "Garnish"]);
+  });
+
   it("a batch whose goods all state every allergen names nobody", () => {
     const syrup = batchOf("House syrup", [line("Sugar", { allergens: allFree })]);
     const out = serveNutrition([made("House syrup", syrup)], 1);
