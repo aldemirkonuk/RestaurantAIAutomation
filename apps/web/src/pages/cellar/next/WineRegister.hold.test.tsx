@@ -174,3 +174,20 @@ describe('the wine rail keeps its row count across the book read (p15-1)', () =>
     expect(css.match(/\.cl-wine-rail[^{]*\{[^}]*\}/g)?.join('')).not.toMatch(/transition|animation/);
   });
 });
+
+describe('the On hand column keeps its width before the cellar read lands (p16-2)', () => {
+  const css = readFileSync(resolve(__dirname, 'cellar-next.css'), 'utf8');
+  it('marks the header and every cell while the cellar read is pending', () => {
+    const bottle = { id: 'w1', name: 'Barolo', producer: 'P', grape: null, style: 'Red', vintage: 2015, region: null, country: 'IT', bottleSizeMl: 750, listPrice: 90, marketPrice: null, cellar: null };
+    const { container } = mount({ booking: false, cellarKnown: false, bottles: [bottle] });
+    expect(container.querySelector('th.cl-col-onhand')).toHaveTextContent('On hand');
+    expect(container.querySelectorAll('td.cl-col-onhand')).toHaveLength(1);
+    expect(container.querySelector('td.cl-col-onhand')).toHaveTextContent('\u2014');
+  });
+  it('gives the column one width from 1001 to 1366, scoped, with no motion', () => {
+    expect(css).toMatch(
+      /min-width:\s*1001px\)\s*and\s*\(max-width:\s*1366px\)\s*\{\s*\.cl-table \.cl-col-onhand\s*\{\s*width:\s*168px;\s*min-width:\s*168px/,
+    );
+    expect(css.match(/\.cl-col-onhand[^{]*\{[^}]*\}/g)?.join('')).not.toMatch(/transition|animation/);
+  });
+});
