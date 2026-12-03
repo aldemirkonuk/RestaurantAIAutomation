@@ -67,8 +67,10 @@ export function MenuScanUpload({ onSuccess, onGoOn }: MenuScanUploadProps) {
   }, [loading])
   const elapsed = loading && since !== null ? elapsedWords(now - since) : null
 
-  // One input for the photo: on a phone `capture` opens the camera, elsewhere
-  // it is the file picker. A PDF or a sheet goes by "Send a file".
+  // One input for the photo. It carries no `capture`: that makes iOS and
+  // Android open only the camera, and the button says "take or choose". Without
+  // it the phone offers Take Photo and the library. A PDF or a sheet goes by
+  // "Send a file".
   const pickRef = useRef<HTMLInputElement | null>(null)
   const onPick = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]
@@ -171,7 +173,6 @@ export function MenuScanUpload({ onSuccess, onGoOn }: MenuScanUploadProps) {
         ref={pickRef}
         type="file"
         accept="image/*"
-        capture="environment"
         aria-label="Photo of the menu"
         onChange={(event) => void onPick(event)}
         className="hidden"
