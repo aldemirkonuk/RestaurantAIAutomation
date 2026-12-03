@@ -125,11 +125,31 @@ describe('the room’s running share (r111 g1)', () => {
     const unknown = room([{ revenue: 500 }, { revenue: null, unpricedChecks: 10 }]);
     expect(unknown.cats!.measures!.some((m) => m.key === 'share')).toBe(false);
     expect(unknown.notes).toContain(
-      'No running share: 1 table that took a check has no known takings, so there is no whole to share.',
+      'No running share: 1 table whose takings are not fully known, so there is no whole to share.',
     );
     const zero = room([{ revenue: 0 }, { revenue: 0 }]);
     expect(zero.cats!.measures!.some((m) => m.key === 'share')).toBe(false);
     expect(zero.notes).toContain('No running share: the tables that took a check took nothing, so there is no whole to share.');
+  });
+
+  it('[REVERT-FAILS] a table with one unpriced check refuses the share; so does a gateway that does not say', () => {
+    const partly = room([{ revenue: 1000 }, { revenue: 100, unpricedChecks: 9 }]);
+    expect(partly.cats!.measures!.some((m) => m.key === 'share')).toBe(false);
+    expect(partly.notes).toContain(
+      'No running share: 1 table whose takings are not fully known, so there is no whole to share.',
+    );
+    const one = room([{ revenue: 1000 }, { revenue: 900, unpricedChecks: 1 }]);
+    expect(one.cats!.measures!.some((m) => m.key === 'share')).toBe(false);
+    const spec = CATALOGUE.seats;
+    const older = spec.view(
+      spec.select({ sinceDays: 90, checksInWindow: 20, dataStatus: 'live', tables: [
+        { tableId: 'a', label: 'A', seats: 4, checks: 10, avgCheck: 100, revenue: 1000 },
+        { tableId: 'b', label: 'B', seats: 4, checks: 10, avgCheck: 100, revenue: 1000 },
+      ] }),
+      ctx,
+    );
+    expect(older.cats!.measures!.some((m) => m.key === 'share')).toBe(false);
+    expect(room([{ revenue: 1000 }, { revenue: 900 }]).cats!.measures!.some((m) => m.key === 'share')).toBe(true);
   });
 
   it('no 80% rule is drawn', () => {

@@ -464,7 +464,9 @@ const seats = analysis<SeatsRegister>({
     const shownTables = served;
     // r111 g1: the running share is over EVERY table that took a check, not
     // the ones a card draws, so the 14th bar of 37 never reads 100%.
-    const share = runningShare(shownTables.map((t) => t.revenue));
+    // A table with any unpriced check, or from a gateway that does not say
+    // (null), has takings that are only the priced part: not a known whole.
+    const share = runningShare(shownTables.map((t) => (t.unpricedChecks === 0 ? t.revenue : null)));
     const shareMeasure: Measure[] = share.ok
       ? [
           {
@@ -485,7 +487,7 @@ const seats = analysis<SeatsRegister>({
     const shareWithheld = share.ok
       ? null
       : share.why === 'unknown'
-        ? `No running share: ${countOf(share.count, 'table that took a check has', 'tables that took a check have')} no known takings, so there is no whole to share.`
+        ? `No running share: ${countOf(share.count, 'table', 'tables')} whose takings are not fully known, so there is no whole to share.`
         : share.why === 'negative'
           ? `No running share: ${countOf(share.count, 'table took', 'tables took')} less than nothing (refunds over sales), so a running share would pass 100%.`
           : 'No running share: the tables that took a check took nothing, so there is no whole to share.';
