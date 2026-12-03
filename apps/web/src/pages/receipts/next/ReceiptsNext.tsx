@@ -1764,6 +1764,10 @@ export default function ReceiptsNext() {
   const focusAfterLast = useRef(false);
   const lastBack = useRef<HTMLButtonElement>(null);
   const [heldPaneH, setHeldPaneH] = useState<number | null>(null);
+  // r112: the held pane's sentence is true only when the lane is empty. The
+  // sealed paper's id is kept so the count of what still waits (the number the
+  // lane header shows) can leave it out whether or not the queue has refetched.
+  const [heldSealedId, setHeldSealedId] = useState<string | null>(null);
   useEffect(() => {
     if (selectedId) {
       setHeldPaneH(null);
@@ -2356,6 +2360,7 @@ export default function ReceiptsNext() {
                     if (!next) {
                       focusAfterLast.current = viaKeyboard;
                       setHeldPaneH(detailPane.current?.offsetHeight || 41);
+                      setHeldSealedId(selected.id);
                     }
                     select(next);
                   }}
@@ -2385,7 +2390,12 @@ export default function ReceiptsNext() {
                   ← All receipts
                 </button>
                 <p style={{ fontFamily: SANS, fontSize: 12.5, color: 'var(--ink-2, #4F473C)' }}>
-                  That was the last paper waiting for you.
+                  {(() => {
+                    const left = data.queue.filter((d) => d.id !== heldSealedId).length;
+                    if (left === 0) return 'That was the last paper waiting for you.';
+                    const n = `${data.queueCapped ? 'At least ' : ''}${left}`;
+                    return `${n} ${left === 1 && !data.queueCapped ? 'paper is' : 'papers are'} still waiting for you.`;
+                  })()}
                 </p>
               </>
             ) : selectedId && data.queueKnown && data.cleanKnown && data.verifiedKnown ? (

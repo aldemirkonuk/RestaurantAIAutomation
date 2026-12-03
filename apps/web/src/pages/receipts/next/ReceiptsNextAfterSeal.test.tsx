@@ -261,6 +261,21 @@ describe('sealing the last paper (r110 F5)', () => {
     css.mockRestore();
   });
 
+  it('sealing the last row while an earlier row still waits does not say the lane is done (r112)', async () => {
+    api.queue = [{ ...DOC, id: 'd0', doc_number: 'INV-77' }, DOC];
+    api.verify.mockImplementation(() => {
+      api.queue = api.queue.filter((d) => d.id !== DOC.id);
+      return Promise.resolve();
+    });
+    render(<ReceiptsNext />, { wrapper });
+    fireEvent.click(await paperRow('INV-88'));
+    await screen.findByLabelText('Quantity, line 1');
+    await sealOpenPaper();
+    await screen.findByRole('button', { name: /All receipts/ });
+    expect(screen.queryByText('That was the last paper waiting for you.')).toBeNull();
+    expect(screen.getByText('1 paper is still waiting for you.')).toBeTruthy();
+  });
+
   it('All receipts hands the lane back, and the held frame goes', async () => {
     api.queue = [DOC];
     render(<ReceiptsNext />, { wrapper });
