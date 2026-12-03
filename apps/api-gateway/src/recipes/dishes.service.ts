@@ -106,11 +106,17 @@ type Read = PromiseLike<{ data: unknown[] | null; error: { message: string } | n
 /**
  * A good a drink pours: a named line or a linked item, or (with `via` set) a good
  * reached through a made line, one level. No money lives here, so every role reads it.
+ * `gone` says the linked item is off the shelf: 'deleted' when it carries a
+ * deleted_at, else 'archived' when it is no longer active (the same reading as a
+ * version line's itemGone). A drink pouring one cannot be saved until that line is
+ * linked again, so /cocktails lists those drinks (r112 drinks-g1).
  */
+export type DrinkGoodGone = "archived" | "deleted" | null;
 export interface DrinkGood {
   inventoryId: string | null;
   name: string;
   via: string | null;
+  gone: DrinkGoodGone;
 }
 
 /** A dish's figures at today's prices: its current version, its yield and its cost a plate. */
@@ -490,18 +496,23 @@ export class DishesService {
       ...new Set([...every, ...[...componentLines.values()].flat()].map((l) => l.inventory_id).filter(Boolean)),
     ] as string[];
     const itemName = new Map<string, string>();
+    const itemGone = new Map<string, DrinkGoodGone>();
     const itemReads = await inWaves(chunks(itemIds, 100), (ids) =>
       this.all<any>("item name read", sentence, (from, to) =>
         client
           .from("restaurant_inventory")
-          .select("id, display_name")
+          .select("id, display_name, is_active, deleted_at")
           .eq("restaurant_id", restaurantId)
           .in("id", ids)
           .order("id", { ascending: true })
           .range(from, to),
       ),
     );
-    for (const i of itemReads.flat()) itemName.set(i.id, i.display_name);
+    for (const i of itemReads.flat()) {
+      itemName.set(i.id, i.display_name);
+      itemGone.set(i.id, i.deleted_at ? "deleted" : i.is_active === false ? "archived" : null);
+    }
+    const goneOf = (l: any): DrinkGoodGone => (l.inventory_id ? itemGone.get(l.inventory_id) ?? null : null);
 
     const nameOf = (l: any) => (l.inventory_id && itemName.get(l.inventory_id)) || (l.label as string | null) || "";
     const out = new Map<string, DrinkGood[]>();
@@ -515,11 +526,11 @@ export class DishesService {
         goods.push(g);
       };
       for (const l of [...rows].sort((a, b) => a.position - b.position)) {
-        add({ inventoryId: l.inventory_id ?? null, name: nameOf(l), via: null });
+        add({ inventoryId: l.inventory_id ?? null, name: nameOf(l), via: null, gone: goneOf(l) });
         if (!l.component_dish_id) continue;
         const via = componentName.get(l.component_dish_id) ?? (l.label as string);
         for (const c of [...(componentLines.get(l.component_dish_id) ?? [])].sort((a, b) => a.position - b.position)) {
-          add({ inventoryId: c.inventory_id ?? null, name: nameOf(c), via });
+          add({ inventoryId: c.inventory_id ?? null, name: nameOf(c), via, gone: goneOf(c) });
         }
       }
       out.set(versionId, goods);
