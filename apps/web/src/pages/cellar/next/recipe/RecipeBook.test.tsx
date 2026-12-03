@@ -278,3 +278,23 @@ describe('the spec book across a house switch', () => {
     expect(screen.getByTestId('book-print-button')).not.toBeDisabled();
   });
 });
+
+describe('the spec book prints a garnish share as its share (r112 drinks-g2)', () => {
+  it('"1 of 12 from one" beside the good, never 0.083 each', async () => {
+    const twisted = card('c8', 'Old fashioned', null, {
+      lines: [
+        { label: 'rye', qty: 60, unit: 'ml', name: 'Rye' },
+        { label: 'Orange twist', qty: 1 / 12, unit: 'each', name: 'Orange', role: 'stocked' },
+      ],
+    });
+    h.get.mockImplementation(async (url: string) => {
+      if (url === '/settings/currency') return { data: { restaurantId: RID, code: 'GBP', country: null, readable: true, reason: null, statedAt: null } };
+      if (url === `/recipes/${RID}/drinks/cards`) return { data: { drinks: [twisted] } };
+      throw new Error(`unexpected GET ${url}`);
+    });
+    mount();
+    fireEvent.click(screen.getByTestId('book-print-button'));
+    const page = await waitFor(() => screen.getByTestId('book-card'));
+    expect([...page.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['60 ml Rye', '1 of 12 from one Orange']);
+  });
+});

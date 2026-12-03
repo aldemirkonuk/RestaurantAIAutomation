@@ -25,6 +25,7 @@ import type { RecipeWords } from './recipeWords';
 import { MAKE_SAID, readMake, scaledCost } from './recipeScale';
 import { PhotoFrame, whenPhotosReady } from './DrinkPhoto';
 import { MEASURE_FOOT, converts, inMeasure } from './measureDialect';
+import { pieceAmount } from './pieceShare';
 import MeasureChips, { useMeasure } from './MeasureChips';
 import BatchForBottle, { BATCH_START, batchAnswer, batchCost, type BatchState } from './BatchForBottle';
 import { batchAtService, batchConverts, batchHead, batchParts } from './recipeBatch';
@@ -143,7 +144,9 @@ export default function RecipeCard({
   const method = v.method ?? data.cocktail.method;
   // More than one serve (a multi-serve spec, or Make N) is read at the true US ounce, not the jigger's 30 ml.
   const multi = n !== 1 || v.yieldServes > 1;
-  const amount = (l: (typeof v.lines)[number]) => inMeasure(l.qtyEntered * n, l.unitCode, measure, multi);
+  // A share of a piece prints as its share, scaled by Make N ("4 of 12 from one"); a measure never converts it.
+  const amount = (l: (typeof v.lines)[number]) =>
+    (l.role === 'stocked' && l.unitCode === 'each' ? pieceAmount(l.qtyEntered, n) : null) ?? inMeasure(l.qtyEntered * n, l.unitCode, measure, multi);
   const converted = converts(v.lines.map((l) => ({ qty: l.qtyEntered * n, unit: l.unitCode })), measure, multi);
   const batched = batchAnswer(v, batch);
   const batchMoney = batchCost(batched, exact, showCost ? sayMoney : null, measure);

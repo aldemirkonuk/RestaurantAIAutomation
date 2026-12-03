@@ -230,3 +230,16 @@ describe('Learn the specs', () => {
     expect(screen.getByTestId('learn-count')).toHaveTextContent('3 of 4');
   });
 });
+
+describe('Learn prints a garnish share as its share (r112 drinks-g2)', () => {
+  it('"1 of 12 from one Orange" on the revealed spec', async () => {
+    h.get.mockImplementation(async () => ({
+      data: { drinks: [card('a', 'Alpha', { lines: [{ label: 'Orange twist', qty: 1 / 12, unit: 'each', name: 'Orange', role: 'stocked' }] })] },
+    }));
+    await open();
+    key(' ');
+    const spec = screen.getByTestId('learn-spec');
+    expect(spec).toHaveTextContent('1 of 12 from one Orange');
+    expect(spec.textContent).not.toMatch(/0[.,]083/);
+  });
+});

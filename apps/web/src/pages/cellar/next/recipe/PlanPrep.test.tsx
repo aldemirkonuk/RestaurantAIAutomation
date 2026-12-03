@@ -56,6 +56,16 @@ describe('Plan prep', () => {
     expect(screen.getByTestId('prep-sheet')).not.toHaveTextContent(/cost|price|£|₺/i);
   });
 
+  it('a share of a piece prints whole fruit and the shares it serves (r112 drinks-g2)', async () => {
+    const twist = { ...line('Orange twist', 'o1'), qty: 1 / 12, unit: 'each', name: 'Orange', qtyBase: 83, baseUnit: 'each_milli' };
+    const one = { ...cards.drinks[0], lines: [twist] };
+    h.get.mockImplementation(async (url: string) => settings(url) ?? { data: { drinks: [one], components: [] } });
+    mount('staff');
+    fireEvent.click(screen.getByTestId('prep-open'));
+    fireEvent.change(await screen.findByLabelText('Negroni'), { target: { value: '20' } });
+    expect(screen.getByTestId('prep-pull')).toHaveTextContent('2 each Orange, for 20 pieces');
+  });
+
   it('an owner or manager gets a link into the drink to link the line', async () => {
     mount('manager');
     fireEvent.click(screen.getByTestId('prep-open'));
