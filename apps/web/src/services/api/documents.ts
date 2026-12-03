@@ -415,6 +415,56 @@ export const documentsApi = {
       orderLineId,
     })
   },
+
+  /**
+   * Split a mixed-case line into the goods it holds (r111 invoices-r111-g5).
+   * The parts must hold exactly the line's bottles; an empty list clears the
+   * split. The answer carries each part's money, shared to the cent.
+   */
+  async setLineParts(documentId: string, lineId: string, parts: LinePartRequest[]): Promise<{ lineNo: number; parts: LinePart[] }> {
+    const { data } = await apiClient.put(`/procurement/documents/${documentId}/lines/${lineId}/parts`, { parts })
+    return data
+  },
+
+  /** Every split line of this paper, by line then part. */
+  async lineParts(documentId: string): Promise<{ parts: LinePart[] }> {
+    const { data } = await apiClient.get(`/procurement/documents/${documentId}/parts`)
+    return data
+  },
+
+  /** The order lines a split may name: every line of every order linked to the paper. */
+  async splitChoices(documentId: string): Promise<{ orderLines: SplitChoice[] }> {
+    const { data } = await apiClient.get(`/procurement/documents/${documentId}/split-choices`)
+    return data
+  },
+}
+
+/** One part of a split line, as the gateway sends it. Money is a string to the cent. */
+export interface LinePart {
+  lineNo: number
+  partNo: number
+  inventoryId: string | null
+  orderLineId: string | null
+  qtyBottles: number
+  amount: string | null
+  amountSource: 'printed' | 'shared' | null
+  allowance: string | null
+  deposit: string | null
+}
+
+export interface LinePartRequest {
+  inventoryId?: string | null
+  orderLineId?: string | null
+  qtyBottles: number
+  printedAmount?: string | null
+}
+
+export interface SplitChoice {
+  orderLineId: string
+  inventoryId: string | null
+  name: string | null
+  vintage: number | null
+  bottles: number | null
 }
 
 /**

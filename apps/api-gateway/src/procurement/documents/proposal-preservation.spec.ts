@@ -773,3 +773,54 @@ describe("ADR 0059 L5/L6 — the document records which model read it", () => {
     expect(row.extraction_model).toBeNull();
   });
 });
+
+describe("a mixed-case line split into its goods meets its order lines through its parts (r111 invoices-r111-g5)", () => {
+  function splitFixture(partsAnswer: { data: any; error: any }) {
+    return makeDb((call) => {
+      if (call.table === LINES_TABLE && call.verb === "select")
+        return {
+          data: [
+            { id: "dl-1", line_no: 1, vendor_sku: null, description: "Malbec Chardonnay mixed case", vintage: null, format_ml: 750, qty_bottles: 12, unit_price: 180, order_line_id: null },
+            { id: "dl-2", line_no: 2, vendor_sku: "SKU-B", description: "Sancerre", vintage: null, format_ml: 750, qty_bottles: 6, unit_price: 28, order_line_id: null },
+          ],
+          error: null,
+        };
+      if (call.table === "procurement_line_parts") return partsAnswer;
+      if (call.table === "procurement_document_links") return { data: [{ order_id: "ord-1" }], error: null };
+      if (call.table === "procurement_order_items")
+        return {
+          data: [
+            { id: "ol-1", vendor_sku: null, wine_name: "Malbec", vintage: null, total_bottles: 6, final_unit_price: 15 },
+            { id: "ol-2", vendor_sku: null, wine_name: "Chardonnay", vintage: null, total_bottles: 6, final_unit_price: 15 },
+            { id: "ol-3", vendor_sku: "SKU-B", wine_name: "Sancerre", vintage: null, total_bottles: 6, final_unit_price: 28 },
+          ],
+          error: null,
+        };
+      return { data: null, error: null };
+    });
+  }
+
+  it("a split line is never paired as a whole, and its parts' order lines are taken", async () => {
+    const db = splitFixture({ data: [{ line_no: 1, order_line_id: "ol-1" }, { line_no: 1, order_line_id: "ol-2" }], error: null });
+    const service = await buildService(db, { available: () => false, extract: jest.fn() });
+    const result = await service.matchDocumentLines("doc-1", "rest-1");
+    expect(result.applied.map((m) => [m.documentLineId, m.orderLineId])).toEqual([["dl-2", "ol-3"]]);
+    expect(result.suggested).toEqual([]);
+    expect(result.unmatchedDocumentLineIds).toEqual([]);
+    expect(result.unmatchedOrderLineIds).toEqual([]);
+  });
+
+  it("unsplit, the same line is offered to one good: the defect the split fixes", async () => {
+    const db = splitFixture({ data: [], error: null });
+    const service = await buildService(db, { available: () => false, extract: jest.fn() });
+    const result = await service.matchDocumentLines("doc-1", "rest-1");
+    expect(result.suggested.map((m) => m.documentLineId)).toEqual(["dl-1"]);
+  });
+
+  it("a failed read of the parts pairs nothing: it is never read as no split", async () => {
+    const db = splitFixture({ data: null, error: { message: "timeout" } });
+    const service = await buildService(db, { available: () => false, extract: jest.fn() });
+    await expect(service.matchDocumentLines("doc-1", "rest-1")).rejects.toThrow(/could not be read/);
+    expect(db.written(LINES_TABLE, "update")).toEqual([]);
+  });
+});
