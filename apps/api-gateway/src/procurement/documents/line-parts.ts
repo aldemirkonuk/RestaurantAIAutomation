@@ -286,3 +286,102 @@ export function partLandedUnit(
 export function shareCharges(lineChargeCents: bigint, parts: readonly StoredPart[]): bigint[] {
   return allocateCents(lineChargeCents, parts.map((p) => Number(p.qtyBottles)));
 }
+
+/**
+ * A credit on a split line, shared over its parts (r112 invoices-r112-8).
+ *
+ * A credited price claim gives back part of what the line was billed, so each
+ * part takes the credit in proportion to what IT was billed (its amount), by
+ * largest remainder in cents, ties to the earlier part. The shares add back to
+ * the credit exactly. When any part's amount is unknown (the line printed no
+ * total) the bottles are the weights, which is what the shared amounts were.
+ */
+export function shareCredit(creditCents: bigint, parts: readonly StoredPart[]): bigint[] {
+  const amounts = parts.map((p) => toCents(p.amount));
+  const byValue = amounts.every((a): a is bigint => a != null && a >= 0n) && amounts.some((a) => (a as bigint) > 0n);
+  return allocateCents(
+    creditCents,
+    byValue ? amounts.map((a) => Number(a)) : parts.map((p) => Number(p.qtyBottles)),
+  );
+}
+
+/** The columns of an invoice line a split replaces with its parts. */
+export interface SplitPaperLine {
+  document_id: string;
+  line_no: number | null;
+  inventory_id: string | null;
+  qty?: number | string | null;
+  qty_bottles: number | string | null;
+  free_goods_qty?: number | string | null;
+  unit_price: number | string | null;
+  uom?: string | null;
+  pack_size?: number | string | null;
+  price_base_qty?: number | string | null;
+  price_base_uom?: string | null;
+  line_total?: number | string | null;
+  allowance?: number | string | null;
+  deposit?: number | string | null;
+  credit?: number | null;
+  part_no?: number | null;
+}
+
+export type PartRows<T> = { ok: true; rows: T[] } | { ok: false; reason: string };
+
+/**
+ * A split line as the lines of its goods, for the landed-cost run (r112
+ * invoices-r112-8). Each part becomes one line in bottles: its own good, its
+ * own bottles, its own amount as the printed total, and its share of the
+ * line's allowance, deposit (by bottles, `spreadLineMoney`) and credit (by
+ * value, `shareCredit`). So the paper's charges and discount, which landing
+ * shares by line value, reach each good by what it was billed, and the parts'
+ * money adds back to the line to the cent.
+ *
+ * Refused in words, never guessed: free bottles on the line (the split does
+ * not say whose they are), and a line whose bottles or total no longer match
+ * its parts (it was corrected after the split).
+ */
+export function partRows<T extends SplitPaperLine>(line: T, parts: readonly StoredPart[]): PartRows<T> {
+  const n = line.line_no;
+  const free = Number(line.free_goods_qty ?? 0);
+  if (Number.isFinite(free) && free > 0)
+    return { ok: false, reason: `line ${n} is split into its goods and also lists ${free} free, and the split does not say which good the free bottles are` };
+  const bottles = parts.reduce((s, p) => s + Number(p.qtyBottles), 0);
+  if (bottles !== Number(line.qty_bottles))
+    return { ok: false, reason: `line ${n} now lists ${line.qty_bottles} bottles but its split covers ${bottles}, so it was changed after it was split; split it again` };
+  const total = toCents(line.line_total ?? null);
+  const amounts = parts.map((p) => toCents(p.amount));
+  if (total != null && (amounts.some((a) => a == null) || amounts.reduce<bigint>((s, a) => s + (a ?? 0n), 0n) !== total))
+    return { ok: false, reason: `line ${n} now totals ${line.line_total} but its split does not add up to it, so it was changed after it was split; split it again` };
+  const money = spreadLineMoney(
+    { qtyBottles: line.qty_bottles, lineTotal: line.line_total ?? null, allowance: line.allowance, deposit: line.deposit },
+    parts,
+  );
+  const credit = line.credit == null ? null : toCents(line.credit);
+  if (line.credit != null && credit == null)
+    return { ok: false, reason: `line ${n} has a credit of ${line.credit}, which is not an amount in cents` };
+  const credits = credit == null ? null : shareCredit(credit, parts);
+  return {
+    ok: true,
+    rows: parts.map((p, i) => {
+      const a = amounts[i];
+      const b = Number(p.qtyBottles);
+      return {
+        ...line,
+        inventory_id: p.inventoryId,
+        part_no: p.partNo,
+        qty: b,
+        qty_bottles: b,
+        free_goods_qty: null,
+        uom: "bottle",
+        pack_size: null,
+        price_base_qty: null,
+        price_base_uom: null,
+        unit_price: a == null ? null : partLandedUnit(centsToMoney(a), null, b),
+        line_total: a == null ? null : centsToMoney(a),
+        allowance: money[i].allowance,
+        deposit: money[i].deposit,
+        credit: credits ? Number(centsToMoney(credits[i])) : null,
+      };
+    }),
+  };
+}
