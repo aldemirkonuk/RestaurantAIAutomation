@@ -100,7 +100,7 @@ export default function BatchForBottle({
   const canLabel = Boolean(label && a?.kind === 'plan' && keeps.kind !== 'bad' && zoneState !== 'reading');
   const labelOf =
     label && a?.kind === 'plan' && printedAt && keeps.kind !== 'bad'
-      ? labelLines(buildLabel({ name: label.name, now: printedAt, timeZone, locale, keeps, head: batchHead(a.plan), allergens: label.allergens, initialsText, dayUnread: zoneState === 'unread' }))
+      ? labelLines(buildLabel({ name: label.name, now: printedAt, timeZone, locale, keeps, head: batchHead(a.plan, measure), allergens: label.allergens, initialsText, dayUnread: zoneState === 'unread' }))
       : null;
 
   return (
