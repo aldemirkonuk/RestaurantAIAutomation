@@ -27,6 +27,11 @@
  * - the lines that leave any allergen unstated are named (allergensUnstatedBy),
  *   so a sheet can say which ingredients stop "free of" being said, instead of
  *   saying nothing and reading as allergen-free;
+ * - through a made line it is the good inside the batch that is named, never
+ *   the batch (r111 g5): "House lamb stock does not say" sent the owner to a
+ *   batch with nothing to fill. allergensUnstatedGoods carries each one with
+ *   the made line it is in (via) and its shelf id; a batch that could not be
+ *   read is said as unread. allergensUnstatedBy stays the plain words;
  * - a made line (r110 g2) counts `qtyBase / yield` of its component's batch,
  *   in the batch's unit only; its allergens are the batch's, no yield needed.
  */
@@ -104,12 +109,25 @@ export interface ServeFigure {
   missing: string[];
 }
 
+/** A good that leaves an allergen unstated: a line of the recipe, or a good inside a made line's batch. */
+export interface UnstatedGood {
+  name: string;
+  /** The made line of this recipe it is inside, however deep; absent for the recipe's own line. */
+  via?: string;
+  /** The stocked good to state it on; absent for an untracked or unlinked line. */
+  inventoryId?: string;
+  /** A batch that could not be read (another house's, a loop, too deep): what is in it is not known. */
+  unread?: true;
+}
+
 export interface ServeNutrition {
   figures: Record<FigureKey, ServeFigure>;
   notCounted: Array<{ label: string; why: string }>;
   allergens: Record<Allergen, AllergenStatus>;
-  /** Labels of the lines that leave at least one allergen not stated, in recipe order. */
+  /** The plain words of allergensUnstatedGoods (unstatedWords), for older callers. */
   allergensUnstatedBy: string[];
+  /** The goods that leave at least one allergen not stated, in recipe order, through made lines. */
+  allergensUnstatedGoods: UnstatedGood[];
   /** Lines counted in at least one figure, of all lines. */
   counted: number;
   of: number;
@@ -183,6 +201,43 @@ function leavesAllergenUnstated(l: NutritionLineInput): boolean {
     const s = l.allergens.find((x) => x.allergen === a)?.status;
     return s !== "contains" && s !== "may_contain" && s !== "free";
   });
+}
+
+/** The goods a line leaves unstated by: itself, or what inside its batch says nothing. */
+function unstatedGoodsOf(l: NutritionLineInput): UnstatedGood[] {
+  if (l.role !== "made") return [l.role === "stocked" && l.inventoryId ? { name: l.label, inventoryId: l.inventoryId } : { name: l.label }];
+  const batch = l.component?.batch;
+  if (!batch) return [{ name: l.label, unread: true }];
+  const inner = batch.allergensUnstatedGoods ?? [];
+  // A batch with no lines states nothing, and has no good to name but itself.
+  if (inner.length === 0) return [{ name: l.label }];
+  return inner.map((g) => ({ ...g, via: l.label }));
+}
+
+/** How many goods a batch names before "and N more". */
+export const NAMED_PER_BATCH = 2;
+
+/**
+ * The plain words: a line's own name, or "House London Dry Gin (in House
+ * infused gin)", a batch's first two then "and N more". A batch's goods are
+ * one entry, where the batch first comes.
+ */
+export function unstatedWords(goods: UnstatedGood[]): string[] {
+  const parts: Array<{ via?: string; names: string[] }> = [];
+  for (const g of goods) {
+    const same = g.via ? parts.find((p) => p.via === g.via) : undefined;
+    if (same) same.names.push(g.name);
+    else parts.push({ via: g.via, names: [g.name] });
+  }
+  return [
+    ...new Set(
+      parts.map((p) => {
+        if (!p.via) return p.names[0];
+        const more = p.names.length - NAMED_PER_BATCH;
+        return `${p.names.slice(0, NAMED_PER_BATCH).join(", ")}${more > 0 ? ` and ${more} more` : ""} (in ${p.via})`;
+      }),
+    ),
+  ];
 }
 
 function allergenOf(lines: NutritionLineInput[], a: Allergen): AllergenStatus {
@@ -267,9 +322,14 @@ export function serveNutrition(lines: NutritionLineInput[], yieldServes: number)
     Allergen,
     AllergenStatus
   >;
-  const allergensUnstatedBy = [...new Set(lines.filter(leavesAllergenUnstated).map((l) => l.label))];
+  const seen = new Set<string>();
+  const allergensUnstatedGoods = lines.filter(leavesAllergenUnstated).flatMap(unstatedGoodsOf).filter((g) => {
+    const key = `${g.name}\u0000${g.via ?? ""}`;
+    return seen.has(key) ? false : (seen.add(key), true);
+  });
+  const allergensUnstatedBy = unstatedWords(allergensUnstatedGoods);
   const through = lines
     .filter((l) => l.role === "made" && l.component && l.component.batch)
     .map((l) => ({ label: l.label, componentName: l.component!.name }));
-  return { figures, notCounted, allergens, allergensUnstatedBy, counted: usedLines.size, of: lines.length, through };
+  return { figures, notCounted, allergens, allergensUnstatedBy, allergensUnstatedGoods, counted: usedLines.size, of: lines.length, through };
 }

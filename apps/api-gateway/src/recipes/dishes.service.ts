@@ -12,7 +12,7 @@ import { seesHouseAmounts } from "../dashboard/amounts-for-role";
 import { BASE_UNIT_WORDS, BaseUnit, CostItem, recipeCost } from "./recipe-cost";
 import { servesFromStock, type StockItem } from "./serves-from-stock";
 import { itemShareOfServe, type PricedLine } from "./item-share-of-serve";
-import { serveNutrition, type Allergen, type AllergenStatus, type MadeComponent } from "./recipe-nutrition";
+import { serveNutrition, type Allergen, type AllergenStatus, type MadeComponent, type UnstatedGood } from "./recipe-nutrition";
 import { madeLineNutrition, toInput } from "./made-line-nutrition";
 import { CreateDishDto, SetYieldDto, UpdateDishDto } from "./dto/recipes.dto";
 import { DISH_NOT_THIS_HOUSE, MAX_LINE_QTY, RecipesService } from "./recipes.service";
@@ -102,7 +102,7 @@ export const ALLERGEN_CHUNK = 50;
  * (readable false) and never reads as allergen-free.
  */
 export type RowAllergens =
-  | { readable: true; status: Record<Allergen, AllergenStatus>; unstatedBy: string[] }
+  | { readable: true; status: Record<Allergen, AllergenStatus>; unstatedBy: string[]; unstatedGoods: UnstatedGood[] }
   | { readable: false };
 
 type Read = PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>;
@@ -1091,5 +1091,5 @@ export function rowAllergens(
     rows.map((l) => toInput(l, none, none, stated, (id) => made?.get(id) ?? null)),
     yieldServes,
   );
-  return { readable: true, status: sum.allergens, unstatedBy: sum.allergensUnstatedBy };
+  return { readable: true, status: sum.allergens, unstatedBy: sum.allergensUnstatedBy, unstatedGoods: sum.allergensUnstatedGoods };
 }

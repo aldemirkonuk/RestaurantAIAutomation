@@ -13,7 +13,7 @@
 import { useId } from 'react';
 import type { RowAllergens } from '../../../../services/api/recipes';
 import { EM } from '../cellar-format';
-import { names } from './WhatIsInAServe';
+import { phraseWords, unstatedPhrases } from './WhatIsInAServe';
 
 /** EU 1169/2011 Annex II, in the gateway's order (recipe-nutrition.ts ALLERGENS). */
 export const ALLERGEN_KEYS = [
@@ -46,8 +46,14 @@ export function allergenSentence(a: RowAllergens | null | undefined): string | n
   const may = of('may_contain');
   if (contains.length) parts.push(`Contains ${contains.join(', ')}`);
   if (may.length) parts.push(`May contain ${may.join(', ')}`);
-  if (a.unstatedBy.length) {
-    parts.push(parts.length ? `not known for ${names(a.unstatedBy)}` : `Not known: ${names(a.unstatedBy)} say${a.unstatedBy.length === 1 ? 's' : ''} nothing`);
+  // The sheet's goods (r111 g5): the good inside a batch, never the batch.
+  const { silent, unread, silentCount } = unstatedPhrases(a.unstatedGoods, a.unstatedBy);
+  const silentWords = silent.map(phraseWords).join(', ');
+  const unreadWords = unread.map(phraseWords).join(', ');
+  if (silent.length || unread.length) {
+    const lead = parts.length > 0;
+    if (silent.length) parts.push(lead ? `not known for ${silentWords}` : `Not known: ${silentWords} say${silentCount === 1 ? 's' : ''} nothing`);
+    if (unread.length) parts.push(lead || silent.length ? `${unreadWords} could not be read` : `Not known: ${unreadWords} could not be read`);
   } else if (!parts.length) {
     parts.push(ALLERGEN_KEYS.every((k) => a.status[k] === 'free') ? 'Free of all 14' : 'Not known');
   }
