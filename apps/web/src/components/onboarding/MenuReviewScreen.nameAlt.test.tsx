@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 /**
  * r111 menu-g3: a review row shows and corrects the line's second printed name ("Also printed as").
  */
@@ -93,7 +95,7 @@ describe('MenuReviewScreen — Also printed as (r111 menu-g3)', () => {
     expect(within(names).getAllByRole('button')[1]).toHaveTextContent('Also printed as')
   })
 
-  it('a CSV read hides the empty box on lines without a second name, and keeps it on one that has it', async () => {
+  it('a CSV read offers a quiet button, not an empty box, on a line without a second name, and keeps the cell on one that has it', async () => {
     const result = {
       menuId: 'm9', itemsExtracted: 2, submissionsCreated: 0, notes: [],
       items: [item({ menuItemId: 'a', nameAlt: null }), item({ menuItemId: 'b', name: 'Şarap', nameAlt: 'Wine' })],
@@ -101,9 +103,36 @@ describe('MenuReviewScreen — Also printed as (r111 menu-g3)', () => {
     render(<MenuReviewScreen result={result} onConfirm={vi.fn()} onSkip={vi.fn()} />)
     const rows = await screen.findAllByTestId('menu-review-names')
     expect(rows.map((r) => within(r).getAllByRole('button').map((b) => b.textContent))).toEqual([
-      ['Mercimek çorbası'],
+      ['Mercimek çorbası', 'Add a second name'],
       ['Şarap', 'Wine'],
     ])
     expect(screen.queryAllByText('Also printed as')).toHaveLength(0)
+    expect(screen.getByRole('button', { name: 'Add a second name' }).className).toContain('min-h-[44px]')
+  })
+
+  it('a scan read shows the cell on every line', async () => {
+    const result = { menuId: 'm9', itemsExtracted: 1, submissionsCreated: 0, items: [item({ nameAlt: null })] }
+    render(<MenuReviewScreen result={result} onConfirm={vi.fn()} onSkip={vi.fn()} />)
+    expect(screen.queryByRole('button', { name: 'Add a second name' })).toBeNull()
+    expect(await screen.findByRole('button', { name: 'Also printed as' })).toBeInTheDocument()
+  })
+
+  it('Add a second name opens the cell with the cursor in it, on the house ink and no other motion, and saves printed_name_alt', async () => {
+    vi.mocked(reviewMenuItem).mockResolvedValue({} as never)
+    const result = { menuId: 'm9', itemsExtracted: 1, submissionsCreated: 0, notes: [], items: [item({ nameAlt: null })] }
+    render(<MenuReviewScreen result={result} onConfirm={vi.fn()} onSkip={vi.fn()} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Add a second name' }))
+    const input = screen.getByRole('textbox')
+    expect(input).toHaveFocus()
+    expect(input.closest('.mdv-altink')).not.toBeNull()
+    fireEvent.change(input, { target: { value: 'Lentil soup' } })
+    fireEvent.blur(input)
+    await waitFor(() => expect(reviewMenuItem).toHaveBeenCalledWith('mi-1', 'printed_name_alt', 'Lentil soup'))
+  })
+
+  it('mdv-altink is opacity only at 160 ms and none under reduced motion', () => {
+    const css = readFileSync(join(__dirname, 'menu-alt-name.css'), 'utf8')
+    expect(css).toMatch(/\.mdv-altink\s*\{\s*animation: mdv-altink 160ms cubic-bezier\(0\.16, 1, 0\.3, 1\);/)
+    expect(css).toMatch(/prefers-reduced-motion: reduce\)[\s\S]*\.mdv-altink\s*\{\s*animation: none;/)
   })
 })

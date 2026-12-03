@@ -22,6 +22,7 @@ import { formatMoney } from '../../lib/currency'
 import { isKitchenLine } from '../../lib/firstProof'
 import { kindNoun } from '../../pages/menu/next/menu-line-kind'
 import { useReducedMotion } from '../../lib/mudavym/motion'
+import './menu-alt-name.css'
 
 interface MenuReviewScreenProps {
   result: MenuImportResult
@@ -65,6 +66,29 @@ interface EditableCellProps {
   value: string | null
   placeholder: string
   onSave: (value: string) => Promise<void>
+  /** Mounts already open, with the cursor in the box (the "Add a second name" button). */
+  startEditing?: boolean
+}
+
+/** A file read's line has no second name to show: a quiet button opens the cell, cursor in it. */
+function AddSecondName({ onSave }: { onSave: (value: string) => Promise<void> }) {
+  const [open, setOpen] = useState(false)
+  if (open) {
+    return (
+      <div className="mdv-altink">
+        <EditableCell value={null} placeholder="Also printed as" onSave={onSave} startEditing />
+      </div>
+    )
+  }
+  return (
+    <button
+      type="button"
+      onClick={() => setOpen(true)}
+      className="w-full text-left px-2 min-h-[44px] rounded-lg text-xs text-gray-500 hover:bg-gray-100"
+    >
+      Add a second name
+    </button>
+  )
 }
 
 /** Is the primary pointer a mouse or a trackpad? A hint about keys is only for one. */
@@ -84,8 +108,8 @@ function useFinePointer(): boolean {
 }
 
 /** Click-to-edit cell. Saves on blur/Enter; reverts on Escape. */
-function EditableCell({ value, placeholder, onSave }: EditableCellProps) {
-  const [editing, setEditing] = useState(false)
+function EditableCell({ value, placeholder, onSave, startEditing }: EditableCellProps) {
+  const [editing, setEditing] = useState(!!startEditing)
   const [draft, setDraft] = useState(value ?? '')
   const [saving, setSaving] = useState(false)
   const reduce = useReducedMotion()
@@ -364,14 +388,17 @@ export function MenuReviewScreen({ result, onConfirm, onSkip, embedded = false, 
               onSave={(v) => updateField(item.menuItemId, 'name', v)}
             />
             {/* r111 menu-g3: the same line's name in a second printed language, as printed. */}
-            {/* r112 menu-r112-7: a file read (the gateway sends `notes` for CSV/Excel only) can never
-                hold one, so its empty box is not offered; a line that has one, or a scan, keeps it. */}
-            {(item.nameAlt || !fileRead) && (
+            {/* r112 menu-r112-7 + g6: a file read (the gateway sends `notes` for CSV/Excel only) can
+                never hold a second name, so its empty box is not offered; such a line gets a quiet
+                44 px button in the cell's place. A line that has one, or a scan, keeps the cell. */}
+            {item.nameAlt || !fileRead ? (
               <EditableCell
                 value={item.nameAlt ?? null}
                 placeholder="Also printed as"
                 onSave={(v) => updateField(item.menuItemId, 'printed_name_alt', v)}
               />
+            ) : (
+              <AddSecondName onSave={(v) => updateField(item.menuItemId, 'printed_name_alt', v)} />
             )}
           </div>
           {wineLike && (
