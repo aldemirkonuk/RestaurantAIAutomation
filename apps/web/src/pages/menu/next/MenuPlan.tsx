@@ -172,6 +172,22 @@ export function marginWords(m: PlanKindMargin | null | undefined): string | null
 export const MARGIN_TAX_GAP =
   'Margins use the cost as recorded, as Inventory does. Whether that cost includes tax is not checked yet, so a margin may be off by the tax.';
 
+/**
+ * The plan with every margin taken out (r111 menu-r111-3, DD-r110-27). The
+ * gateway sends margins only to an owner or a manager (menus.controller plan,
+ * pinned in menu-price-corrections-are-role-gated.spec.ts); this is the second
+ * lock, so a reply that carries them anyway (a stale gateway, a cached plan
+ * from a manager's session on a shared tablet) never puts a cost-derived number
+ * in front of staff.
+ */
+export function withoutMargins(plan: Plan): Plan {
+  return {
+    ...plan,
+    marginReason: null,
+    lines: plan.lines.map((l) => ({ ...l, bottle: { ...l.bottle, margin: null }, glass: { ...l.glass, margin: null } })),
+  };
+}
+
 /** This menu's price would land below the house's target margin ("raise" at this menu's price). */
 export function landsBelowTarget(m: PlanKindMargin | null | undefined): boolean {
   return !!m && m.atThisMenu.state === 'raise' && m.targetPct !== null;
@@ -480,7 +496,7 @@ function MenuPlanSheet({ menuId, canManage, onDone, onCancel }: MenuPlanProps) {
       </p>
     );
   }
-  const plan = q.data;
+  const plan = canManage ? q.data : withoutMargins(q.data);
   const replacing = orderedRows(plan.lines);
   const typedAfter = replacing.filter((r) => r.k.setAfterRead === true).length;
   const returned = plan.lines.filter((l) => l.returned);
