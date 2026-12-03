@@ -261,7 +261,7 @@ describe('sealing the last paper (r110 F5)', () => {
     css.mockRestore();
   });
 
-  it('sealing the last row while an earlier row still waits does not say the lane is done (r112)', async () => {
+  it('sealing the last row while an earlier row still waits opens the nearest remaining paper (r112 g7)', async () => {
     api.queue = [{ ...DOC, id: 'd0', doc_number: 'INV-77' }, DOC];
     api.verify.mockImplementation(() => {
       api.queue = api.queue.filter((d) => d.id !== DOC.id);
@@ -271,9 +271,27 @@ describe('sealing the last paper (r110 F5)', () => {
     fireEvent.click(await paperRow('INV-88'));
     await screen.findByLabelText('Quantity, line 1');
     await sealOpenPaper();
-    await screen.findByRole('button', { name: /All receipts/ });
+    await waitFor(() =>
+      expect(screen.getByRole('button', { pressed: true }).textContent).toMatch(/INV-77/),
+    );
     expect(screen.queryByText('That was the last paper waiting for you.')).toBeNull();
-    expect(screen.getByText('1 paper is still waiting for you.')).toBeTruthy();
+    expect(screen.queryByText(/still waiting for you/)).toBeNull();
+  });
+
+  it('a keyboard seal of the last of two rows hands focus to the paper it opens (r112 g7)', async () => {
+    api.queue = [{ ...DOC, id: 'd0', doc_number: 'INV-77' }, DOC];
+    api.verify.mockImplementation(() => {
+      api.queue = api.queue.filter((d) => d.id !== DOC.id);
+      return Promise.resolve();
+    });
+    render(<ReceiptsNext />, { wrapper });
+    fireEvent.click(await paperRow('INV-88'));
+    await screen.findByLabelText('Quantity, line 1');
+    const swipe = screen.getByRole('button', { name: /Swipe up to confirm/ });
+    swipe.focus();
+    fireEvent.keyDown(swipe, { key: 'Enter' });
+    await waitFor(() => expect(api.verify).toHaveBeenCalled());
+    await waitFor(() => expect(document.activeElement?.getAttribute('data-rc-id')).toBe('d0'));
   });
 
   it('All receipts hands the lane back, and the held frame goes', async () => {

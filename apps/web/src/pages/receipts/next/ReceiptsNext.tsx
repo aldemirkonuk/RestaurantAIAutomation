@@ -1736,7 +1736,9 @@ export default function ReceiptsNext() {
   const reviewRows = [...data.queue, ...data.clean];
   const nextAfter = (id: string) => {
     const at = reviewRows.findIndex((d) => d.id === id);
-    return at >= 0 ? (reviewRows[at + 1]?.id ?? null) : null;
+    // r112 g7: the last row opens the paper before it, so a lane that still
+    // holds papers never lands on the held pane's "last paper" sentence.
+    return at >= 0 ? (reviewRows[at + 1]?.id ?? reviewRows[at - 1]?.id ?? null) : null;
   };
   // r108/r109: after a keyboard seal the next paper takes focus, so j/k work
   // without a Tab back. Below 2xl an open paper hides the list (`hidden
