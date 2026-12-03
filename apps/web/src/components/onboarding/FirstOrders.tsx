@@ -1,8 +1,9 @@
-import { useContext, useRef, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AuthContext } from '../../contexts/AuthContext'
 import { apiClient } from '../../services/api/client'
 import { fetchProviders } from '../../services/api/providers'
+import { getOnboardingProgress } from '../../services/api/menus'
 import { firstOrderLines, type CountGood, type FirstOrderLine } from '../../lib/firstCount'
 
 type Outcome = { drafted: number; failed: string[]; noVendor: string[] }
@@ -29,10 +30,33 @@ export function FirstOrders({ goods, counted }: { goods: CountGood[]; counted: R
   const [outcome, setOutcome] = useState<Outcome | null>(null)
   const flying = useRef(false)
   const drafted = useRef<Set<string>>(new Set())
-  const lines = firstOrderLines(goods, counted)
+  // Whether the house has confirmed its pars. A par the system set (3 or 6)
+  // is not a par the house chose, so no order is drafted from it. null = not
+  // read yet; an unreadable answer counts as "not confirmed" and says so.
+  const [parsConfigured, setParsConfigured] = useState<boolean | null>(null)
+  const [parsUnread, setParsUnread] = useState(false)
+  const allowed = !!user && (user.role === 'owner' || user.role === 'manager')
+  useEffect(() => {
+    if (!allowed) return
+    let live = true
+    getOnboardingProgress()
+      .then((p) => live && setParsConfigured(p?.threshold_configured === true))
+      .catch(() => {
+        if (!live) return
+        setParsUnread(true)
+        setParsConfigured(false)
+      })
+    return () => {
+      live = false
+    }
+  }, [allowed])
+  const lines = firstOrderLines(goods, counted, null, parsConfigured === true)
+  const unchosen =
+    parsConfigured === false ? firstOrderLines(goods, counted, null, true).length - lines.length : 0
 
-  if (!user || (user.role !== 'owner' && user.role !== 'manager') || lines.length === 0) return null
-  const houseId = user.restaurantId
+  if (!allowed || parsConfigured === null) return null
+  if (lines.length === 0 && unchosen === 0) return null
+  const houseId = user?.restaurantId
 
   const draft = async () => {
     if (flying.current) return
@@ -79,11 +103,27 @@ export function FirstOrders({ goods, counted }: { goods: CountGood[]; counted: R
   const n = lines.length
   const left = outcome ? outcome.failed.length : 0
   const allDone = outcome !== null && left === 0
+  const leftOut =
+    unchosen > 0 ? (
+      <p className="mt-2 text-sm text-[#6d685f]" data-testid="first-orders-unchosen">
+        {unchosen} {unchosen === 1 ? 'good has' : 'goods have'} a par set by Mudavym, not by you
+        {parsUnread ? ' (we could not check whether you set your pars)' : ''}, so no order is drafted for{' '}
+        {unchosen === 1 ? 'it' : 'them'}. Set your pars on Inventory.
+      </p>
+    ) : null
+  if (n === 0) {
+    return (
+      <section className="mt-8 border-t border-[#211f1b]/15 pt-6" data-testid="first-orders">
+        {leftOut}
+      </section>
+    )
+  }
   return (
     <section className="mt-8 border-t border-[#211f1b]/15 pt-6" data-testid="first-orders">
       <p className="font-serif text-2xl">
         {n} {n === 1 ? 'good is' : 'goods are'} under par.
       </p>
+      {leftOut}
       {!allDone ? (
         <button
           type="button"
