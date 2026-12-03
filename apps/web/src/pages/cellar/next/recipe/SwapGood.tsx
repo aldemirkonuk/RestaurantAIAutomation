@@ -18,6 +18,15 @@
  * invent a density, so that drink is listed as not swapped. An incomplete
  * cost says how many lines are priced, never a partial sum or 0 (ADR 0051).
  * Dishes that use the good are counted and left alone.
+ *
+ * Off the shelf (r112 drinks-g1): the 'from' step also lists the goods the
+ * drinks pour that /inventory has archived or deleted, read from the figures,
+ * and the existing ?linkedTo= read finds their lines (it matches any
+ * inventory_id). The 'to' picker stays the active shelf. A drink that also
+ * pours a second gone good on its own lines is not sent: the database refuses
+ * its save while that line is linked, so it is named "Also pours X, off the
+ * shelf: swap that too". A gone good reached through a made component is not
+ * swapped here: "Made in the house: open <component> to relink it".
  */
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -27,6 +36,11 @@ import { recipesApi, type CostPreview, type LooseDrink, type PreviewCostBody, ty
 import { useHouseMoney, drinkFiguresKey, recipeKey } from './useRecipe';
 import ShelfPicker from './ShelfPicker';
 import { count, linkBody, looseLinesKey, saveEach, type LinkOutcome } from './linkLines';
+import { alsoGone, offShelf } from './goneGoods';
+import type { DrinkGood } from '../../../../services/api/recipes';
+
+/** A drink's goods as the figures read them; null when they were not read. */
+export type FiguresGoods = Array<{ cocktailId: string; goods?: DrinkGood[] }> | null;
 
 type Family = 'ml10' | 'mg' | 'each_milli';
 
@@ -86,12 +100,19 @@ export function shareWords(plans: Array<Pick<Plan, 'shares' | 'refused'>>): stri
   return [...seen].join(', ');
 }
 
-function SwapSheet({ onClose }: { onClose: () => void }) {
+function SwapSheet({ onClose, figures }: { onClose: () => void; figures: FiguresGoods }) {
   const { activeRestaurantId } = useAuth();
   const rid = activeRestaurantId as string;
   const say = useHouseMoney();
   const qc = useQueryClient();
-  const [from, setFrom] = useState<ShelfItem | null>(null);
+  const [from, setFrom] = useState<Pick<ShelfItem, 'id' | 'name'> | null>(null);
+  // The register builds its figures afresh each render; keyed by content, so the plans (and their previews) are not redone.
+  const sig = JSON.stringify(figures);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const gone = useMemo(() => offShelf(figures ?? []), [sig]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const goodsOf = useMemo(() => new Map((figures ?? []).map((f) => [f.cocktailId, f.goods])), [sig]);
+  const madeOf = from ? gone.find((g) => g.id === from.id)?.made ?? [] : [];
   const [to, setTo] = useState<ShelfItem | null>(null);
   const [same, setSame] = useState(false);
   const [previews, setPreviews] = useState<Record<string, string>>({});
@@ -124,9 +145,15 @@ function SwapSheet({ onClose }: { onClose: () => void }) {
         const pct = drink.lines[i]?.usablePct;
         return pct != null && pct < 100 ? [{ label: drink.lines[i].label, pct }] : [];
       });
-      return [{ drink, body, refused: off ? `not swapped: counted ${COUNTED[want]}` : null, shares }];
+      const also = alsoGone(goodsOf.get(drink.cocktailId), from?.id ?? '');
+      const refused = off
+        ? `not swapped: counted ${COUNTED[want]}`
+        : also.length
+          ? `Also pours ${[...new Set(also.map((g) => g.name))].join(', ')}, off the shelf: swap that too`
+          : null;
+      return [{ drink, body, refused, shares }];
     });
-  }, [uses.data, to, share]);
+  }, [uses.data, to, share, goodsOf, from]);
 
   // Each drink to be swapped: its cost a serve now and after, from the same preview route, four requests at a time.
   useEffect(() => {
@@ -206,6 +233,31 @@ function SwapSheet({ onClose }: { onClose: () => void }) {
       <p className="cl-note">Each drink keeps its earlier version.</p>
       {!from ? (
         <>
+          {gone.length ? (
+            <div data-testid="swap-gone">
+              <p className="cl-said">Off the shelf</p>
+              <ul style={{ listStyle: 'none', padding: 0, margin: '0 0 8px' }}>
+                {gone.map((g) => (
+                  <li key={g.id} data-testid={`swap-gone-${g.id}`}>
+                    {g.drinks ? (
+                      <button type="button" className="cl-btn cl-focus" onClick={() => setFrom({ id: g.id, name: g.name })}>
+                        {g.name} ({g.gone}) · {count(g.drinks, 'drink', 'drinks')}
+                      </button>
+                    ) : (
+                      <span>
+                        {g.name} ({g.gone})
+                      </span>
+                    )}
+                    {g.made.map((m) => (
+                      <span key={m} className="cl-note" style={{ display: 'block' }}>
+                        Made in the house: open {m} to relink it
+                      </span>
+                    ))}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
           <p className="cl-said">The good your drinks pour from now</p>
           <ShelfPicker initial="" onPick={(i) => setFrom(i)} onClose={onClose} />
         </>
@@ -217,6 +269,11 @@ function SwapSheet({ onClose }: { onClose: () => void }) {
           </button>
         </p>
       )}
+      {madeOf.length ? (
+        <p className="cl-note" data-testid="swap-made">
+          {madeOf.map((m) => `Made in the house: open ${m} to relink it.`).join(' ')}
+        </p>
+      ) : null}
       {from && uses.isError ? <p className="cl-note" role="alert">Which drinks use {from.name} could not be read just now.</p> : null}
       {from && uses.data ? (
         <>
@@ -296,7 +353,7 @@ function SwapSheet({ onClose }: { onClose: () => void }) {
 }
 
 /** "Swap a good" on /cocktails, for owners and managers only. */
-export default function SwapGood({ manages }: { manages: boolean }) {
+export default function SwapGood({ manages, figures = null }: { manages: boolean; figures?: FiguresGoods }) {
   const [open, setOpen] = useState(false);
   if (!manages) return null;
   return (
@@ -304,7 +361,7 @@ export default function SwapGood({ manages }: { manages: boolean }) {
       <button type="button" className="cl-btn cl-focus" data-testid="swap-open" onClick={() => setOpen(true)} style={{ marginTop: 8 }}>
         Swap a good
       </button>
-      {open ? <SwapSheet onClose={() => setOpen(false)} /> : null}
+      {open ? <SwapSheet onClose={() => setOpen(false)} figures={figures} /> : null}
     </>
   );
 }
