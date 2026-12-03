@@ -1,0 +1,184 @@
+/**
+ * /house/sheet (onboarding-r111-g2): a house brings the bottle list it already
+ * keeps. CSV only; existing goods skipped untouched (createOnly); no stock.
+ */
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const auth = vi.hoisted(() => ({ role: 'owner' as string }))
+const { bulkCreateInventoryItems, fetchProviders } = vi.hoisted(() => ({
+  bulkCreateInventoryItems: vi.fn(),
+  fetchProviders: vi.fn(),
+}))
+
+vi.mock('../../contexts/AuthContext', () => ({ useAuth: () => ({ user: { role: auth.role } }) }))
+vi.mock('../../components/brand/BrandMark', () => ({ BrandMark: () => <span>Mudavym</span> }))
+vi.mock('../../services/api/inventory', () => ({ bulkCreateInventoryItems }))
+vi.mock('../../services/api/providers', () => ({ fetchProviders }))
+vi.mock('../../services/api/client', () => ({
+  getActiveRestaurantId: () => 'house-1',
+  getErrorStatus: (e: any) => e?.response?.status ?? null,
+}))
+vi.mock('../../services/api/vendors', () => ({
+  addCustomProvider: vi.fn(),
+  addProviderFromCatalogue: vi.fn(),
+  matchVendorCatalogue: vi.fn().mockResolvedValue([]),
+}))
+vi.mock('../../services/api/menus', () => ({ getOnboardingProgress: vi.fn().mockResolvedValue(null) }))
+
+import HouseSheet from '../HouseSheet'
+import HouseContents from '../HouseContents'
+
+/** Answers every line as created, or by name from `statusOf`. */
+function answer(statusOf: (name: string) => string = () => 'created') {
+  bulkCreateInventoryItems.mockImplementation(async (req: any) => ({
+    created: 0,
+    stockAdded: 0,
+    reactivated: 0,
+    failed: 0,
+    results: req.items.map((l: any, index: number) => ({ index, status: statusOf(l.wineDraft.name), wineName: l.wineDraft.name })),
+  }))
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  auth.role = 'owner'
+  fetchProviders.mockResolvedValue([{ id: '11111111-1111-1111-1111-111111111111', name: 'Suvla Wines' }])
+  answer()
+})
+
+const page = () => render(<MemoryRouter><HouseSheet /></MemoryRouter>)
+
+function choose(text: string, name = 'list.csv') {
+  const input = document.querySelector('input[type="file"]') as HTMLInputElement
+  fireEvent.change(input, { target: { files: [new File([text], name, { type: 'text/csv' })] } })
+}
+
+const SHEET = [
+  'Wine,Size,Par,Supplier,Qty,Cost',
+  'Chianti Classico,750 ml,6,Suvla Wines,12,9.50',
+  'chianti classico,75 cl,4,,3,9.50',
+  'Rioja,750,six,Nobody Ltd,2,8',
+  ',750 ml,1,,1,1',
+].join('\n')
+
+describe('HouseSheet', () => {
+  it('staff are told who brings the list, and get no file input', () => {
+    auth.role = 'staff'
+    page()
+    expect(screen.getByText(/An owner or a manager brings the house/)).toBeInTheDocument()
+    expect(document.querySelector('input[type="file"]')).toBeNull()
+    expect(fetchProviders).not.toHaveBeenCalled()
+  })
+
+  it('previews what goes in and lists what it could not read', async () => {
+    page()
+    choose(SHEET)
+    expect(await screen.findByTestId('sheet-count')).toHaveTextContent('2 goods to add, from 4 rows.')
+    const notes = screen.getByTestId('sheet-notes')
+    expect(notes).toHaveTextContent('1 row has no name')
+    expect(notes).toHaveTextContent('1 row repeats a name and size above')
+    expect(notes).toHaveTextContent('Size not read, left unset: rows 4')
+    expect(notes).toHaveTextContent('Par not a whole number, left unset: rows 4')
+    expect(await screen.findByText(/Vendor not on your vendors, left unset: rows 4/)).toBeInTheDocument()
+  })
+
+  it('sends create-only lines with no stock and no cost, then says what went in', async () => {
+    answer((name) => (name === 'Rioja' ? 'skipped_existing' : 'created'))
+    page()
+    choose(SHEET)
+    fireEvent.click(await screen.findByRole('button', { name: 'Add 2 goods' }))
+    await screen.findByText('1 good added to your list.')
+    expect(screen.getByText(/1 was already on your list and was left as it is/)).toBeInTheDocument()
+
+    expect(bulkCreateInventoryItems).toHaveBeenCalledTimes(1)
+    const req = bulkCreateInventoryItems.mock.calls[0][0]
+    expect(req.createOnly).toBe(true)
+    expect(req.source).toBe('sheet')
+    expect(req.items).toEqual([
+      {
+        wineDraft: { name: 'Chianti Classico' },
+        thresholdMin: 6,
+        bottleSizeMl: 750,
+        providerId: '11111111-1111-1111-1111-111111111111',
+      },
+      { wineDraft: { name: 'Rioja' }, thresholdMin: 0 },
+    ])
+  })
+
+  it('sends 250 goods as 100, 100 and 50, one request at a time, once', async () => {
+    const rows = Array.from({ length: 250 }, (_, i) => `Wine ${i}`)
+    let open = 0
+    let most = 0
+    bulkCreateInventoryItems.mockImplementation(async (req: any) => {
+      open += 1
+      most = Math.max(most, open)
+      await new Promise((r) => setTimeout(r, 5))
+      open -= 1
+      return { created: 0, stockAdded: 0, reactivated: 0, failed: 0, results: req.items.map((_: any, index: number) => ({ index, status: 'created', wineName: '' })) }
+    })
+    page()
+    choose('Name\n' + rows.join('\n'))
+    const add = await screen.findByRole('button', { name: 'Add 250 goods' })
+    fireEvent.click(add)
+    fireEvent.click(add)
+    await screen.findByText('250 goods added to your list.')
+    expect(bulkCreateInventoryItems.mock.calls.map((c) => c[0].items.length)).toEqual([100, 100, 50])
+    expect(most).toBe(1)
+  })
+
+  it('names the goods that did not go in, stops at a dropped request, and names the rest', async () => {
+    const rows = Array.from({ length: 250 }, (_, i) => `Wine ${i}`)
+    bulkCreateInventoryItems
+      .mockImplementationOnce(async (req: any) => ({
+        created: 0, stockAdded: 0, reactivated: 0, failed: 1,
+        results: req.items.map((l: any, index: number) => ({ index, status: index === 3 ? 'failed' : 'created', wineName: l.wineDraft.name })),
+      }))
+      .mockRejectedValueOnce(Object.assign(new Error('down'), { response: { status: 503 } }))
+      .mockImplementation(async (req: any) => ({
+        created: 0, stockAdded: 0, reactivated: 0, failed: 0,
+        results: req.items.map((_: any, index: number) => ({ index, status: 'created', wineName: '' })),
+      }))
+    page()
+    choose('Name\n' + rows.join('\n'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Add 250 goods' }))
+    expect(await screen.findByTestId('sheet-failed')).toHaveTextContent('These did not go in: Wine 3.')
+    expect(screen.getByTestId('sheet-not-sent')).toHaveTextContent('The connection dropped, so these were not sent: Wine 100, Wine 101')
+    expect(screen.getByTestId('sheet-not-sent')).toHaveTextContent('and 130 more')
+    expect(screen.getByText('99 goods added to your list.')).toBeInTheDocument()
+    // The third request was never made: the next would meet the same drop.
+    expect(bulkCreateInventoryItems).toHaveBeenCalledTimes(2)
+
+    // A retry sends only those 151, and adds to the count.
+    answer()
+    fireEvent.click(screen.getByRole('button', { name: 'Try those again' }))
+    await screen.findByText('250 goods added to your list.')
+    expect(bulkCreateInventoryItems.mock.calls.slice(2).map((c) => c[0].items.length)).toEqual([100, 51])
+  })
+
+  it('refuses a sheet over 500 rows in words, and a spreadsheet file', async () => {
+    page()
+    choose('Name\n' + Array.from({ length: 501 }, (_, i) => `W${i}`).join('\n'))
+    expect(await screen.findByRole('alert')).toHaveTextContent('This sheet has 501 rows. Bring up to 500 at a time')
+    choose('x', 'list.xlsx')
+    expect(await screen.findByRole('alert')).toHaveTextContent('This is a spreadsheet file, not a CSV.')
+    expect(bulkCreateInventoryItems).not.toHaveBeenCalled()
+  })
+
+  it('says how to save a sheet as CSV', () => {
+    page()
+    expect(screen.getByTestId('sheet-csv-help')).toHaveTextContent('Save it as CSV')
+  })
+})
+
+describe('the /house row', () => {
+  it('owners and managers see "Bring the sheet"; staff do not', async () => {
+    const { unmount } = render(<MemoryRouter><HouseContents /></MemoryRouter>)
+    expect(screen.getByRole('link', { name: 'Bring the sheet' })).toHaveAttribute('href', '/house/sheet')
+    unmount()
+    auth.role = 'staff'
+    render(<MemoryRouter><HouseContents /></MemoryRouter>)
+    await waitFor(() => expect(screen.queryByTestId('house-sheet-row')).toBeNull())
+  })
+})
