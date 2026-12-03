@@ -26,7 +26,7 @@ const V = "vendor:c0000000-0000-4000-8000-000000000001";
 
 type Row = Record<string, any>;
 
-function fake(seed: { holders?: Row[] } = {}) {
+function fake(seed: { holders?: Row[]; afterRpc?: (n: number) => Promise<void> } = {}) {
   const tables: Record<string, Row[]> = {
     user_restaurant_access: [
       { user_id: AYSE, restaurant_id: HOUSE, role: "manager", is_active: true },
@@ -48,13 +48,14 @@ function fake(seed: { holders?: Row[] } = {}) {
   const from = (t: string) => {
     const filters: Array<(r: Row) => boolean> = [];
     let del = false;
+    let sel = false;
     const run = () => {
       const rows = tables[t].filter((r) => filters.every((f) => f(r)));
       if (del) tables[t] = tables[t].filter((r) => !rows.includes(r));
-      return { data: del ? null : rows, error: null };
+      return { data: del && !sel ? null : rows, error: null };
     };
     const chain: any = {
-      select: () => chain,
+      select: () => ((sel = true), chain),
       delete: () => ((del = true), chain),
       eq: (k: string, v: unknown) => (filters.push((r) => r[k] === v), chain),
       in: (k: string, vs: unknown[]) => (filters.push((r) => vs.includes(r[k])), chain),
@@ -63,7 +64,14 @@ function fake(seed: { holders?: Row[] } = {}) {
     return chain;
   };
   let clock = 0;
+  let calls = 0;
   const rpc = async (name: string, a: Row) => {
+    const n = calls++;
+    const out = await rpc0(name, a);
+    await seed.afterRpc?.(n);
+    return out;
+  };
+  const rpc0 = async (name: string, a: Row) => {
     if (name !== "mail_thread_take") throw new Error(name);
     const at = `2026-12-03T10:00:0${clock++}Z`;
     const hit = tables.mail_thread_holders.find(
@@ -74,7 +82,8 @@ function fake(seed: { holders?: Row[] } = {}) {
       return { data: [{ held_by: a.p_to, held_at: at, taken: true }], error: null };
     }
     if (hit.held_by === a.p_to) return { data: [{ held_by: hit.held_by, held_at: hit.held_at, taken: true }], error: null };
-    if (a.p_take_over) {
+    // the migration's rule: a take-over moves it only from the holder the caller was shown
+    if (a.p_take_over && hit.held_by === a.p_expect) {
       Object.assign(hit, { held_by: a.p_to, held_at: at });
       return { data: [{ held_by: hit.held_by, held_at: hit.held_at, taken: true }], error: null };
     }
@@ -103,7 +112,7 @@ describe("POST /mail/thread/hold (r111 mail-gap g2)", () => {
   it("staff may read who has a thread but never take one (403)", async () => {
     const { svc, tables } = fake();
     await expect(svc.hold(HOUSE, CEM, "staff", { key: "t:one", with: V })).rejects.toBeInstanceOf(ForbiddenException);
-    await expect(svc.release(HOUSE, "staff", { key: "t:one", with: V })).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(svc.release(HOUSE, CEM, "staff", { key: "t:one", with: V })).rejects.toBeInstanceOf(ForbiddenException);
     expect(tables.mail_thread_holders).toHaveLength(0);
   });
 
@@ -117,9 +126,44 @@ describe("POST /mail/thread/hold (r111 mail-gap g2)", () => {
 
   it("takeOver takes it", async () => {
     const { svc, tables } = fake({ holders: [held(AYSE)] });
-    const got = await svc.hold(HOUSE, DENIZ, "owner", { key: "t:one", with: V, takeOver: true });
+    const got = await svc.hold(HOUSE, DENIZ, "owner", { key: "t:one", with: V, takeOver: true, expect: AYSE });
     expect(got.heldBy).toMatchObject({ name: "Deniz", mine: true });
     expect(tables.mail_thread_holders[0].held_by).toBe(DENIZ);
+  });
+
+  it("a take-over that names nobody is 400, and changes nothing", async () => {
+    const { svc, tables } = fake({ holders: [held(AYSE)] });
+    await expect(svc.hold(HOUSE, DENIZ, "owner", { key: "t:one", with: V, takeOver: true })).rejects.toBeInstanceOf(BadRequestException);
+    expect(tables.mail_thread_holders[0].held_by).toBe(AYSE);
+  });
+
+  it("(b) a take-over built on a stale view takes nothing and names who has it now", async () => {
+    // Deniz was shown Gökhan; by now Ayşe has it.
+    const { svc, tables } = fake({ holders: [held(AYSE)] });
+    const err = await svc.hold(HOUSE, DENIZ, "owner", { key: "t:one", with: V, takeOver: true, expect: GONE }).catch((e) => e);
+    expect(err).toBeInstanceOf(ConflictException);
+    expect(err.getResponse()).toMatchObject({ code: "HELD_BY_OTHER", name: "Ayşe", by: AYSE });
+    expect(tables.mail_thread_holders[0].held_by).toBe(AYSE);
+  });
+
+  it("(c) two people reaching a departed holder's thread at once: one has it, the other is told who", async () => {
+    let raced = false;
+    const box: { svc?: MailHoldersService } = {};
+    const f = fake({
+      holders: [held(GONE)],
+      // Deniz has read the stale row; before he answers, Ayşe takes the thread.
+      afterRpc: async () => {
+        if (raced) return;
+        raced = true;
+        await box.svc!.hold(HOUSE, AYSE, "manager", { key: "t:one", with: V });
+      },
+    });
+    box.svc = f.svc;
+    const err = await f.svc.hold(HOUSE, DENIZ, "owner", { key: "t:one", with: V }).catch((e) => e);
+    expect(err).toBeInstanceOf(ConflictException);
+    expect(err.getResponse()).toMatchObject({ code: "HELD_BY_OTHER", name: "Ayşe" });
+    expect(f.tables.mail_thread_holders).toHaveLength(1);
+    expect(f.tables.mail_thread_holders[0].held_by).toBe(AYSE);
   });
 
   it("Give to... names an owner or a manager of this house; anyone else is 400", async () => {
@@ -146,8 +190,24 @@ describe("POST /mail/thread/hold (r111 mail-gap g2)", () => {
 
   it("DELETE lets it go in this house only", async () => {
     const { svc, tables } = fake({ holders: [held(AYSE), held(THEIRS, "t:one", OTHER)] });
-    expect(await svc.release(HOUSE, "owner", { key: "t:one", with: V })).toMatchObject({ heldBy: null });
+    expect(await svc.release(HOUSE, AYSE, "owner", { key: "t:one", with: V })).toMatchObject({ heldBy: null });
     expect(tables.mail_thread_holders.map((r) => r.restaurant_id)).toEqual([OTHER]);
+  });
+
+  it("(a) a stale Let it go does not delete the hold someone took after the page was drawn", async () => {
+    // Ayşe saw "You have it"; Deniz took it over; Ayşe lets go.
+    const { svc, tables } = fake({ holders: [held(DENIZ)] });
+    const err = await svc.release(HOUSE, AYSE, "manager", { key: "t:one", with: V }).catch((e) => e);
+    expect(err).toBeInstanceOf(ConflictException);
+    expect(err.getResponse()).toMatchObject({ code: "HELD_BY_OTHER", name: "Deniz", by: DENIZ });
+    expect(tables.mail_thread_holders).toHaveLength(1);
+  });
+
+  it("an owner taking someone's hold back names that person; letting go of nothing is fine", async () => {
+    const { svc, tables } = fake({ holders: [held(AYSE)] });
+    await svc.release(HOUSE, DENIZ, "owner", { key: "t:one", with: V, expect: AYSE });
+    expect(tables.mail_thread_holders).toHaveLength(0);
+    expect(await svc.release(HOUSE, DENIZ, "owner", { key: "t:one", with: V })).toMatchObject({ heldBy: null });
   });
 });
 
