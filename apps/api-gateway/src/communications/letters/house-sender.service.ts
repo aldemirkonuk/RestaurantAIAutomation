@@ -473,6 +473,10 @@ export class HouseSenderService {
    * then stands and the composer says why. Never a guess between mailboxes.
    * (1) and (2) answer "their_letter"; (3) answers "same_person", because a
    * send grant records no address and nothing proves it is the same mailbox.
+   * Unproven (3) never outranks the house: when the house has a valid choice
+   * that is a different grant, the answer is "unproven" with no identity, and
+   * the house's choice stands (the same wall `resolve` holds: the person who
+   * chose is the person whose mailbox it is).
    *
    * Returns null identity with a reason whenever the house's own choice must
    * stand instead; never throws.
@@ -483,7 +487,7 @@ export class HouseSenderService {
     mirroredGrantId: string,
   ): Promise<
     | { identity: HouseSenderIdentity; cameTo: string | null; reason: "their_letter" | "same_person" }
-    | { identity: null; cameTo: string | null; reason: "mailbox_gone" | "ambiguous" | "unreadable" | "subdomain" }
+    | { identity: null; cameTo: string | null; reason: "mailbox_gone" | "ambiguous" | "unreadable" | "subdomain" | "unproven" }
   > {
     const base = this.base();
     if (base.subdomain.provisioned) return { identity: null, cameTo: null, reason: "subdomain" };
@@ -531,6 +535,18 @@ export class HouseSenderService {
     // nothing but send), so (3) is the same PERSON's sending mailbox, and the
     // address their letter came to is never printed as its From line.
     const proven = chosen === read || sameAddress(chosen);
+    if (!proven) {
+      const choice = await this.houseChoice(restaurantId);
+      // A choice that could not be READ is not a choice that is absent.
+      if (choice.failed) return { identity: null, cameTo, reason: "unreadable" };
+      const valid = rows.find(
+        (r) =>
+          String(r.id) === choice.connectionId &&
+          String(r.user_id) === choice.chosenBy &&
+          scopesOf(r).includes(GMAIL_SEND_SCOPE),
+      );
+      if (valid && valid !== chosen) return { identity: null, cameTo, reason: "unproven" };
+    }
     return {
       identity: await this.mailboxIdentity(base, chosen, userId, readConsented, readSwitchedOn),
       cameTo,
