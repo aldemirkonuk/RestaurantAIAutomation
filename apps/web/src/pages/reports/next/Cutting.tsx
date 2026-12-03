@@ -28,7 +28,7 @@
  * whatever type is selected.
  */
 
-import { memo } from 'react';
+import { memo, useMemo } from 'react';
 import {
   ChartArea,
   ChartColumn,
