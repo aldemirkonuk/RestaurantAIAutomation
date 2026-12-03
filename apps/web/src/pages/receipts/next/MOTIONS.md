@@ -20,3 +20,9 @@ staggered 30 ms over 3 rows; the chevron turns 0 to 180 degrees over 180 ms) and
 close with no exit; reduced motion is instant, no opacity either (walk F9: a first visit's landing
 rows shifted the queue 354 px); verified documents leave the queue on refetch, without an exit
 flourish.
+
+A split line's parts (`rc-split-part`, r111 invoices-r111-g5) do not move:
+each part row is a fixed 44 px added under the paper line, so the card grows
+by exactly 44 px per part with no height tween, no fade, and no exit when a
+part is removed or the split is undone. Reduced motion has nothing to stop.
+`LineSplit.test.tsx` pins it with and without `prefers-reduced-motion`.

@@ -26,6 +26,8 @@ import { NotificationsModule } from "../notifications/notifications.module";
 import { DocumentsController } from "./documents/documents.controller";
 import { CostPeriodsController } from "./documents/cost-periods.controller";
 import { DocumentIntakeService } from "./documents/document-intake.service";
+import { LinePartsController } from "./documents/line-parts.controller";
+import { LinePartsService } from "./documents/line-parts.service";
 import { DocumentExtractorService } from "./documents/document-extractor.service";
 import { ReceivingController } from "./receiving.controller";
 import { ReceivingService } from "./receiving.service";
@@ -90,6 +92,8 @@ import { DeliveryClockService } from "./canonical/delivery-clock.service";
     RecurringOrdersController,
     OrderRecurrenceController,
     DocumentsController,
+    // r111 invoices-r111-g5: a mixed-case line split into its goods.
+    LinePartsController,
     ReceivingController,
     CreditsController,
     // r111 invoices-r111-g1: the owner closes a month (#2761).
@@ -104,6 +108,7 @@ import { DeliveryClockService } from "./canonical/delivery-clock.service";
     RecurringOrdersService,
     OrderRecurrenceService,
     DocumentIntakeService,
+    LinePartsService,
     DocumentExtractorService,
     ReceivingService,
     // ADR 0104 D12 slice 2. Slice 1 shipped these unregistered — the class

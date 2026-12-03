@@ -18,6 +18,7 @@ import {
 } from "./paper-landed-cost";
 import { CostTaxBasis, HouseTax, houseReclaims } from "../landed-cost";
 import { CorrectionRowLite, movesCost, overlayCorrections } from "./correction-overlay";
+import { partLandedUnit } from "../documents/line-parts";
 
 /**
  * DeliveryStockService — ADR 0103 A1 + A5: stock at the door, cost at VERIFIED.
@@ -1914,5 +1915,69 @@ export class DeliveryStockService {
         printed,
       },
     };
+  }
+  /**
+   * The split invoice lines of a delivery, by `document:line`, each part with
+   * the good it lands on and its unit cost (r111 invoices-r111-g5). A part
+   * that names only an order line lands on that order line's good. House-scoped
+   * on both reads; a failed read is a 500, never "no splits" (ADR 0067), since
+   * reading it as none would price a mixed case as one good.
+   */
+  private async invoiceParts(
+    restaurantId: string,
+    invoiceIds: string[],
+  ): Promise<StockResult<Map<string, { inventoryId: string | null; unitCost: number | null }[]>>> {
+    const out = new Map<string, { inventoryId: string | null; unitCost: number | null }[]>();
+    if (!invoiceIds.length) return { ok: true, value: out };
+    const read = await this.db
+      .getClient()
+      .from("procurement_line_parts")
+      .select("document_id, line_no, part_no, inventory_id, order_line_id, qty_bottles, amount")
+      .eq("restaurant_id", restaurantId)
+      .in("document_id", invoiceIds)
+      .order("part_no", { ascending: true });
+    if (read.error)
+      return {
+        ok: false,
+        status: 500,
+        error: `the split lines of this delivery's invoice could not be read (${read.error.message}), so no cost was posted. Retry is safe.`,
+      };
+    const rows = (read.data ?? []) as unknown as {
+      document_id: string;
+      line_no: number;
+      inventory_id: string | null;
+      order_line_id: string | null;
+      qty_bottles: number;
+      amount: number | string | null;
+    }[];
+    const needGood = [...new Set(rows.filter((r) => !r.inventory_id && r.order_line_id).map((r) => r.order_line_id as string))];
+    const goodOf = new Map<string, string | null>();
+    if (needGood.length) {
+      const items = await this.db
+        .getClient()
+        .from("procurement_order_items")
+        .select("id, inventory_id")
+        .eq("restaurant_id", restaurantId)
+        .in("id", needGood);
+      if (items.error)
+        return {
+          ok: false,
+          status: 500,
+          error: `the order lines of this delivery's split invoice lines could not be read (${items.error.message}), so no cost was posted. Retry is safe.`,
+        };
+      for (const i of (items.data ?? []) as { id: string; inventory_id: string | null }[]) goodOf.set(i.id, i.inventory_id ?? null);
+    }
+    for (const r of rows) {
+      const key = `${r.document_id}:${r.line_no}`;
+      const list = out.get(key) ?? [];
+      list.push({
+        inventoryId: r.inventory_id ?? (r.order_line_id ? (goodOf.get(r.order_line_id) ?? null) : null),
+        // Per the part's own bottles, as an unsplit line is costed per its own
+        // (`unit_price`), so splitting a line never changes what a good costs.
+        unitCost: partLandedUnit(r.amount, null, Number(r.qty_bottles)),
+      });
+      out.set(key, list);
+    }
+    return { ok: true, value: out };
   }
 }

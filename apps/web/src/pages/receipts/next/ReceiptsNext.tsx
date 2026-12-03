@@ -30,7 +30,7 @@
  * tuck on early release); row settle for the doc open; ink micro-states.
  */
 
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
+import { Fragment, lazy, Suspense, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useMudavymDesign } from '../../../lib/mudavym/useMudavymDesign';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -38,6 +38,7 @@ import { HoldToApprove, Wordmark } from '@/components/mudavym';
 import {
   documentsApi,
   type DocumentLineMatch,
+  type LinePart,
   type ProcurementDocument,
   type ProcurementDocumentLine,
 } from '../../../services/api/documents';
@@ -75,6 +76,7 @@ import { SwipeToConfirm } from './SwipeToConfirm';
 import { PurchasesByCategoryRow } from './ReceiptsPurchasesByCategory';
 import { readLaneRows, writeLaneRows } from './laneMemory';
 import { DoorWorklist } from './DoorWorklist';
+import { LineSplitRow, splittable } from './LineSplit';
 import {
   RECEIPTS_SERVER_WINDOWS,
   useActiveRestaurantId,
@@ -1172,6 +1174,40 @@ function DocView({ doc, onVerified }: { doc: ProcurementDocument; onVerified: (v
   const shownDoc: ProcurementDocument = detailDoc ? { ...doc, ...detailDoc } : doc;
 
   const editable = doc.status === 'needs_review' || doc.status === 'received';
+  /*
+   * SPLIT INTO GOODS (r111 invoices-r111-g5). The parts carry money onto order
+   * lines, so the read and the act are the owner's and manager's, the same gate
+   * the gateway holds (`line_split`). A failed read of the parts is said, never
+   * shown as a paper with no splits: a split line would otherwise look paired
+   * with nothing.
+   */
+  const { activeRole, user } = useAuth();
+  const splitOffered = canSeeCreditLedger(activeRole, user?.role);
+  const [splitting, setSplitting] = useState<string | null>(null);
+  const partsKey = ['receipts-next', 'parts', rid, doc.id];
+  const partsQ = useQuery({
+    queryKey: partsKey,
+    queryFn: () => documentsApi.lineParts(doc.id),
+    enabled: splitOffered,
+    staleTime: 30_000,
+  });
+  const partsByLine = useMemo(() => {
+    const m = new Map<number, LinePart[]>();
+    for (const p of partsQ.data?.parts ?? []) m.set(p.lineNo, [...(m.get(p.lineNo) ?? []), p]);
+    return m;
+  }, [partsQ.data]);
+  const choicesQ = useQuery({
+    queryKey: ['receipts-next', 'split-choices', rid, doc.id],
+    queryFn: () => documentsApi.splitChoices(doc.id),
+    enabled: splitOffered && (splitting !== null || partsByLine.size > 0),
+    staleTime: 60_000,
+  });
+  const splitSaved = () => {
+    setSplitting(null);
+    void qc.invalidateQueries({ queryKey: partsKey });
+    void qc.invalidateQueries({ queryKey: detailKey });
+    refreshSheet();
+  };
   // The canonical page's own gate, read here so the affordance and the route
   // can never disagree about who may see it.
   const canonicalOn = useMudavymDesign('document');
@@ -1629,8 +1665,11 @@ function DocView({ doc, onVerified }: { doc: ProcurementDocument; onVerified: (v
                   </tr>
                 </thead>
                 <tbody role="rowgroup">
-                  {lines.map((l) => (
-                    <tr key={l.id} role="row" style={{ borderTop: '1px solid var(--paper-2, #EAE4D8)' }}>
+                  {lines.map((l) => {
+                    const parts = partsByLine.get(l.line_no) ?? [];
+                    return (
+                    <Fragment key={l.id}>
+                    <tr role="row" style={{ borderTop: '1px solid var(--paper-2, #EAE4D8)' }}>
                       <td role="cell" data-cell="line" style={{ padding: '5px 6px', color: 'var(--ink-1, #211C16)', maxWidth: 260 }}>
                         {l.description || EM}
                         {l.vintage && !nameCarriesYear(l.description, l.vintage) ? ` · ${l.vintage}` : ''}
@@ -1681,11 +1720,17 @@ function DocView({ doc, onVerified }: { doc: ProcurementDocument; onVerified: (v
                         );
                       })}
                       <td role="cell" data-cell="order" data-label="Order line" style={{ padding: '5px 6px', fontFamily: MONO, fontSize: 10 }}>
-                        <PairedCell
-                          line={l}
-                          order={orderQ.data as { wineName?: string; quantity?: number } | undefined}
-                          orderUnread={orderUnread}
-                        />
+                        {parts.length > 0 ? (
+                          <span style={{ color: 'var(--seal-deep, #14515C)' }}>
+                            split into {parts.length} goods, each on its own order line below
+                          </span>
+                        ) : (
+                          <PairedCell
+                            line={l}
+                            order={orderQ.data as { wineName?: string; quantity?: number } | undefined}
+                            orderUnread={orderUnread}
+                          />
+                        )}
                         {appliedByLine.has(l.id) && (
                           <div style={{ color: 'var(--ink-2, #4F473C)', marginTop: 2 }}>
                             written by the matcher just now: {appliedByLine.get(l.id)!.reason}
@@ -1717,12 +1762,56 @@ function DocView({ doc, onVerified }: { doc: ProcurementDocument; onVerified: (v
                             Unlink
                           </button>
                         )}
+                        {editable && splitOffered && partsQ.isSuccess && parts.length === 0 && splitting !== l.id && splittable(l) && (
+                          <button
+                            type="button"
+                            onClick={() => setSplitting(l.id)}
+                            aria-label={`Split line ${l.line_no} into goods`}
+                            style={{
+                              display: 'block',
+                              marginTop: 2,
+                              border: 'none',
+                              background: 'transparent',
+                              padding: 0,
+                              fontFamily: MONO,
+                              fontSize: 9.5,
+                              fontWeight: 600,
+                              textDecoration: 'underline',
+                              color: 'var(--seal-deep, #14515C)',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            Split into goods
+                          </button>
+                        )}
                       </td>
                     </tr>
-                  ))}
+                    {(splitting === l.id || parts.length > 0) && (
+                      <LineSplitRow
+                        docId={doc.id}
+                        line={l}
+                        currency={shownDoc.currency}
+                        parts={parts}
+                        editing={splitting === l.id}
+                        canEdit={editable && splitOffered}
+                        choices={choicesQ.data?.orderLines}
+                        choicesError={choicesQ.error}
+                        onClose={() => setSplitting(null)}
+                        onSaved={splitSaved}
+                      />
+                    )}
+                    </Fragment>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
+          )}
+          {partsQ.isError && (
+            <p role="alert" style={{ fontSize: 11.5, color: 'var(--ink-1, #211C16)', margin: '6px 0 0' }}>
+              {sentence(serverMessage(partsQ.error, "This paper's splits could not be read"))} A mixed line may show as
+              one good until they are, and no line can be split.
+            </p>
           )}
           {!editable && (
             <p style={{ fontSize: 11, color: 'var(--ink-4, #665D50)', margin: '6px 0 0' }}>
