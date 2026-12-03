@@ -1,7 +1,7 @@
-import { describe, expect, it, vi } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import { receivingApi } from '../../../services/api/receiving';
-import { DOOR_ROW_PX, DoorWorklist, ageWords, doorLineWords, doorRowText } from './DoorWorklist';
+import { DOOR_OPEN_KEY, DOOR_ROW_PX, DoorWorklist, ageWords, doorLineWords, doorRowText } from './DoorWorklist';
 import type { UnverifiedDelivery } from '../../../services/api/receiving';
 
 const row = (o: Partial<UnverifiedDelivery> = {}): UnverifiedDelivery => ({
@@ -15,6 +15,15 @@ const row = (o: Partial<UnverifiedDelivery> = {}): UnverifiedDelivery => ({
   severity: 'fresh',
   ...o,
 });
+beforeEach(() => {
+  try {
+    window.localStorage.clear();
+  } catch {
+    /* ignored */
+  }
+});
+afterEach(() => vi.unstubAllGlobals());
+
 const draw = (items: UnverifiedDelivery[] | null, failed = false) =>
   render(<DoorWorklist items={items} failed={failed} noRestaurant={false} sans="x" mono="y" />);
 
@@ -94,14 +103,82 @@ describe('door worklist rows (r110 invoices-g2)', () => {
     expect(words.style.textOverflow).toBe('ellipsis');
   });
 
-  it('nothing on the strip animates or transitions', () => {
-    draw([row({ papers: 0 })]);
+  const five = () => [1, 2, 3, 4, 5].map((i) => row({ orderId: `o${i}`, orderNumber: `PO-${i}` }));
+  const reducedMotion = (on: boolean) =>
+    vi.stubGlobal('matchMedia', (q: string) => ({
+      matches: on && /reduced-motion/.test(q),
+      media: q,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+
+  it('the shown rows enter -4 to 0 px and 0 to 1 opacity over 180 ms, 30 ms apart, on the house curve', () => {
+    reducedMotion(false);
+    draw(five());
+    show();
+    const rows = screen.getAllByTestId('door-row');
+    expect(rows).toHaveLength(3);
+    rows.forEach((r, i) => {
+      expect(r.style.animation).toContain('door-row-in 180ms cubic-bezier(0.16, 1, 0.3, 1)');
+      expect(r.style.animation).toContain(`${i * 30}ms both`);
+    });
+    expect(document.body.innerHTML).toMatch(/translateY\(-4px\); opacity: 0/);
+    vi.unstubAllGlobals();
+  });
+
+  it('the chevron turns 0 to 180 degrees over 180 ms', () => {
+    reducedMotion(false);
+    draw(five());
+    const chev = screen.getByTestId('door-chevron') as unknown as SVGElement;
+    expect(chev.style.transform).toBe('rotate(0deg)');
+    expect(chev.style.transition).toContain('transform 180ms');
+    show();
+    expect((screen.getByTestId('door-chevron') as unknown as SVGElement).style.transform).toBe('rotate(180deg)');
+    vi.unstubAllGlobals();
+  });
+
+  it('under reduced motion nothing animates or transitions, opacity included', () => {
+    reducedMotion(true);
+    draw(five());
     show();
     const s = screen.getByTestId('door-strip');
     for (const el of [s, ...Array.from(s.querySelectorAll<HTMLElement>('*'))]) {
       expect(['', 'none']).toContain(el.style.transition);
       expect(['', 'none']).toContain(el.style.animation);
     }
+    vi.unstubAllGlobals();
+  });
+
+  it('collapse is instant: Hide removes the rows with no exit', () => {
+    draw(five());
+    show();
+    fireEvent.click(screen.getByRole('button', { name: 'Hide' }));
+    expect(screen.queryAllByTestId('door-row')).toHaveLength(0);
+  });
+
+  it('the expanded state is remembered per viewer, and a blocked store only costs the memory', () => {
+    window.localStorage.removeItem(DOOR_OPEN_KEY);
+    const a = draw(five());
+    show();
+    expect(window.localStorage.getItem(DOOR_OPEN_KEY)).toBe('1');
+    a.unmount();
+    draw(five());
+    expect(screen.getAllByTestId('door-row')).toHaveLength(3);
+    fireEvent.click(screen.getByRole('button', { name: 'Hide' }));
+    expect(window.localStorage.getItem(DOOR_OPEN_KEY)).toBe('0');
+    cleanup();
+    const get = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('blocked');
+    });
+    const set = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('blocked');
+    });
+    draw(five());
+    expect(screen.queryAllByTestId('door-row')).toHaveLength(0);
+    expect(() => show()).not.toThrow();
+    expect(screen.getAllByTestId('door-row')).toHaveLength(3);
+    get.mockRestore();
+    set.mockRestore();
   });
 });
 
