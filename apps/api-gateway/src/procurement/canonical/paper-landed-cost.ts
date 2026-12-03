@@ -125,6 +125,8 @@ export interface PaperLineRow {
   in_item_unit?: boolean;
   /** r110: credited price claims on this line, in its printed terms. */
   credit?: number | null;
+  /** r112: the line of one good of a split mixed case; never the one-line pairing. */
+  part_no?: number | null;
 }
 
 /** An invoice line and what the unit gatekeeper made of it. */
@@ -549,6 +551,9 @@ export function landDelivery(input: {
     .map(([id]) => id);
   const stockUnattached = input.lines.filter((l) => {
     if (l.row.inventory_id) return false;
+    // A part names its own good or none; a part with none is never the
+    // delivery's only priced line (r111 g5: a part is never the whole line).
+    if (l.row.part_no != null) return false;
     const k = kindOf(l.row);
     return (
       k !== "deposit" && k !== "fee" && feed(l, k, null).kind !== "not_stocked"
