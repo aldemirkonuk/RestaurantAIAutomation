@@ -14,6 +14,8 @@ export interface SheetLine {
   marks: string[];
   /** Each price as it prints ("Glass ₺18,00"); empty prints none, never 0. */
   prices: string[];
+  /** r112 menu-g1 (guest link only; the printed menu never sets it): "Sold out today" where the prices go. */
+  soldOut?: boolean;
   description: string | null;
 }
 
@@ -37,7 +39,11 @@ export function MenuSheetLayout({ sections, foot, label }: { sections: SheetSect
                     {line.nameAlt ? <span className="mdv-menu-print__alt" data-testid="menu-print-alt"> · {line.nameAlt}</span> : null}
                     {line.marks.length > 0 ? <span className="mdv-menu-print__marks"> {line.marks.join(' ')}</span> : null}
                   </span>
-                  {line.prices.length > 0 ? (
+                  {line.soldOut ? (
+                    <span className="mdv-menu-print__price" data-testid="menu-print-sold-out">
+                      Sold out today
+                    </span>
+                  ) : line.prices.length > 0 ? (
                     <span className="mdv-menu-print__price" data-testid="menu-print-price">
                       {line.prices.join(' · ')}
                     </span>

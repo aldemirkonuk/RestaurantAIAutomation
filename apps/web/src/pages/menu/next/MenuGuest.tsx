@@ -20,7 +20,7 @@ interface GuestMenu {
   currency: string | null;
   sections: Array<{
     heading: string | null;
-    lines: Array<{ name: string; nameAlt?: string | null; description: string | null; marks: string[]; prices?: Array<{ label: string | null; amount: number }> }>;
+    lines: Array<{ name: string; nameAlt?: string | null; description: string | null; marks: string[]; prices?: Array<{ label: string | null; amount: number }>; soldOut?: boolean }>;
   }>;
 }
 
@@ -34,8 +34,10 @@ export function sheetOf(menu: GuestMenu): SheetSection[] {
       name: line.name,
       nameAlt: line.nameAlt ?? null,
       marks: line.marks,
+      // r112 menu-g1: a line sold out today stays on the menu and says so in place of its prices.
+      soldOut: line.soldOut === true,
       prices:
-        menu.state === 'ready'
+        menu.state === 'ready' && line.soldOut !== true
           ? (line.prices ?? []).map((p) => `${p.label ? `${p.label} ` : ''}${formatMoney(p.amount, menu.currency)}`)
           : [],
       description: line.description,

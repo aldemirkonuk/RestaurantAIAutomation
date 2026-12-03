@@ -458,6 +458,8 @@ export interface MenuLine {
   printed_marks?: string[] | null
   /** Every size the line prints, as printed (r109 menu-g3); never a house price. Absent from an older gateway. */
   printed_sizes?: PrintedSize[] | null
+  /** r112 menu-g1: when the line's "sold out today" mark ends; null or past means not sold out. Absent from an older gateway. */
+  sold_out_until?: string | null
   created_at: string
   /**
    * The gateway's kitchen split (menu-line-view.ts isKitchenLine), sent to every
@@ -489,6 +491,21 @@ export async function getMenu(restaurantId: string): Promise<ActiveMenu> {
  * Soft-removes one line (status -> 'discarded'; migration 20260922230100).
  * Never a DELETE — the row and what it cost stays in the record.
  */
+export interface SoldOutReply {
+  menuItemId: string
+  soldOut: boolean
+  until: string | null
+  changed: boolean
+  /** The gateway's own sentence: until when, and that guests see it within a minute. */
+  said: string
+}
+
+/** r112 menu-g1: mark a line of the current menu sold out for today, or put it back. Any member. */
+export async function setMenuLineSoldOut(restaurantId: string, menuItemId: string, soldOut: boolean): Promise<SoldOutReply> {
+  const response = await apiClient.patch<SoldOutReply>(`/menu-versions/${restaurantId}/items/${menuItemId}/sold-out`, { soldOut })
+  return response.data
+}
+
 export async function discardMenuItem(
   restaurantId: string,
   menuItemId: string
