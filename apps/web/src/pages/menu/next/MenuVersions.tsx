@@ -486,6 +486,9 @@ export function ReadMenuForm({ canManage, onRead, onReadStart, onReadDone, onCho
           {dateRead.error}
         </p>
       ) : null}
+      {/* r112 menu-r112-7: the read's said line (reading / still reading / not read) comes into a held
+          room, so saying it never moves what is below (link box CLS 0.039 on a click). */}
+      <div data-testid="menu-read-said-room" style={{ minHeight: 44 }}>
       {read.isPending && readingId && !viaLink ? (
         <p role="status" className="cl-said" style={{ marginTop: 8 }} data-testid="menu-read-reading">
           The file is kept and the server is reading it. A long menu can take a few minutes; you can leave this page,
@@ -501,6 +504,7 @@ export function ReadMenuForm({ canManage, onRead, onReadStart, onReadDone, onCho
           The menu was not read: {reasonOf(read.error).replace(/\.$/, '')}.
         </p>
       ) : null}
+      </div>
       {read.isError && !stillReading(read.error) ? <ReadWarnings warnings={warningsOf(read.error)} testId="menu-read-error-warnings" /> : null}
       {result ? (
         <div style={{ marginTop: 10 }} data-testid="menu-read-result">
