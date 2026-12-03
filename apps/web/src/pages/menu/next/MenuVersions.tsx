@@ -42,6 +42,7 @@ import {
 import { oneNounFor, type KindNoun } from './menu-line-kind';
 import { useAuthStore } from '../../../stores';
 import { MenuPlan } from './MenuPlan';
+import { MenuReplaceSections, offersReplace } from './MenuReplaceSections';
 import { formatMoney } from '../../../lib/currency';
 import { useHouseCurrencyCode } from '../../../hooks/queries/useHouseCurrencyCode';
 import { MenuReviewScreen } from '../../../components/onboarding/MenuReviewScreen';
@@ -556,6 +557,10 @@ export function ReadMenuForm({ canManage, onRead, onReadStart, onReadDone, onCho
           ) : (
             <p className="cl-note">An owner or a manager chooses whether it becomes the current menu. It is kept either way.</p>
           )}
+          {/* r111 menu-g4: replace chosen sections of the current menu from this read, as a new draft. */}
+          {offersReplace({ canManage, currentMenuId, isCurrent, reviewing, planning, lines: result.items.length }) ? (
+            <MenuReplaceSections key={result.menuId} readMenuId={result.menuId} readLines={result.items} />
+          ) : null}
           {planning && chosen === null ? (
             <MenuPlan
               menuId={result.menuId}
