@@ -217,6 +217,7 @@ function wrapperAt(entry: string) {
 }
 
 beforeEach(() => {
+  window.localStorage.removeItem("receipts.doorWorklist.open");
   api.queue = [doc({})];
   api.verified = [];
   api.clean = [];

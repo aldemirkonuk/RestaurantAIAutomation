@@ -19,11 +19,32 @@
  * not be read offers no ask, since the house may already hold the paper.
  */
 import { useId, useRef, useState } from 'react';
+import { useReducedMotion } from '../../../lib/mudavym/motion';
 import { receivingApi, type UnverifiedDelivery } from '../../../services/api/receiving';
 import { SCAN_ACCEPT, resolveMimeType } from '@/lib/uploadAccept';
 
 export const DOOR_ROW_PX = 44;
 export const DOOR_ROWS_SHOWN = 3;
+export const DOOR_OPEN_KEY = 'receipts.doorWorklist.open';
+export const DOOR_ENTER_MS = 180;
+export const DOOR_STAGGER_MS = 30;
+const DOOR_EASE = 'cubic-bezier(0.16, 1, 0.3, 1)';
+
+/** The reader's own choice, remembered per viewer; a blocked store only costs the memory. */
+function readOpen(): boolean {
+  try {
+    return window.localStorage.getItem(DOOR_OPEN_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+function writeOpen(open: boolean) {
+  try {
+    window.localStorage.setItem(DOOR_OPEN_KEY, open ? '1' : '0');
+  } catch {
+    /* ignored */
+  }
+}
 
 export function ageWords(d: Pick<UnverifiedDelivery, 'severity' | 'ageHours'>): string {
   if (d.severity === 'overdue') return 'overdue';
@@ -169,7 +190,8 @@ export function DoorWorklist({
   sans: string;
   mono: string;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(readOpen);
+  const reduced = useReducedMotion();
   const listId = useId();
   if (noRestaurant) return null;
   const words = doorLineWords(items, failed);
@@ -194,18 +216,44 @@ export function DoorWorklist({
             type="button"
             aria-expanded={open}
             aria-controls={listId}
-            onClick={() => setOpen((o) => !o)}
+            onClick={() => {
+              writeOpen(!open);
+              setOpen(!open);
+            }}
             style={{ minHeight: DOOR_ROW_PX, minWidth: DOOR_ROW_PX, border: 'none', background: 'transparent', padding: '0 4px', fontFamily: mono, fontSize: 11, fontWeight: 600, color: 'var(--seal-deep, #14515C)', cursor: 'pointer' }}
           >
             {open ? 'Hide' : 'Show'}
+            <svg
+              aria-hidden="true"
+              width="10"
+              height="10"
+              viewBox="0 0 10 10"
+              data-testid="door-chevron"
+              style={{
+                marginLeft: 6,
+                transform: open ? 'rotate(180deg)' : 'rotate(0deg)',
+                transition: reduced ? 'none' : `transform ${DOOR_ENTER_MS}ms ${DOOR_EASE}`,
+              }}
+            >
+              <path d="M2 3.5 5 6.5 8 3.5" fill="none" stroke="currentColor" strokeWidth="1.5" />
+            </svg>
           </button>
         )}
       </div>
       {rows && open && (
         <div id={listId} style={{ paddingBottom: 8 }}>
+          <style>{`@keyframes door-row-in { from { transform: translateY(-4px); opacity: 0 } to { transform: none; opacity: 1 } }`}</style>
           <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
-            {shown.map((d) => (
-              <li key={d.orderId}>
+            {shown.map((d, i) => (
+              <li
+                key={d.orderId}
+                data-testid="door-row"
+                style={
+                  reduced
+                    ? undefined
+                    : { animation: `door-row-in ${DOOR_ENTER_MS}ms ${DOOR_EASE} ${i * DOOR_STAGGER_MS}ms both` }
+                }
+              >
                 <div
                   style={{ minHeight: DOOR_ROW_PX, display: 'flex', alignItems: 'center', fontSize: 12, color: 'var(--ink-2, #4F473C)', overflowWrap: 'anywhere' }}
                 >
