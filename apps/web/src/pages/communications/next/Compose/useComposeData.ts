@@ -157,6 +157,8 @@ export function useComposeData() {
       return data;
     },
     staleTime: 60_000,
+    // App.tsx's global 'always' would override the staleTime above.
+    refetchOnMount: true,
   });
 
   const bookQ = useQuery<BookEntry[]>({
@@ -168,6 +170,8 @@ export function useComposeData() {
       return data.entries;
     },
     staleTime: 60_000,
+    // App.tsx's global 'always' would override the staleTime above.
+    refetchOnMount: true,
   });
 
   const templatesQ = useQuery<LetterTemplate[]>({
@@ -179,6 +183,8 @@ export function useComposeData() {
       return data.templates;
     },
     staleTime: 60_000,
+    // App.tsx's global 'always' would override the staleTime above.
+    refetchOnMount: true,
   });
 
   const queuedQ = useQuery<QueuedLetter[]>({
@@ -289,6 +295,8 @@ export function useLetterSenderStanding(): {
       return data;
     },
     staleTime: 60_000,
+    // App.tsx's global 'always' would override the staleTime above.
+    refetchOnMount: true,
     enabled: Boolean(restaurantId),
   });
   const standing = senderQ.data?.sendOrAsk;
