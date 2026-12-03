@@ -90,4 +90,17 @@ describe('Batch for a bottle on the card', () => {
     expect(screen.getByTestId('recipe-batch-said')).toHaveTextContent('A bottle is a whole number of ml from 1 to 20,000.');
     expect(screen.queryByTestId('recipe-card-batch')).toBeNull();
   });
+
+  it('with US oz chosen, the batch box and the printed card read in oz with the Converted foot (r111)', async () => {
+    mount('staff');
+    await open();
+    expect(screen.queryByTestId('recipe-batch-measure-foot')).toBeNull();
+    fireEvent.click(within(screen.getByTestId('recipe-measures')).getByRole('button', { name: 'US oz' }));
+    const said = screen.getByTestId('recipe-batch-said');
+    expect(said).toHaveTextContent('1 l bottle: 9 serves, pour ≈ 3⅝ oz. Gin 9⅛ oz, Campari 9⅛ oz, Vermouth 9⅛ oz, Water ≈ 5⅜ oz. ≈ ⅞ oz spare.');
+    expect(said.querySelector('.cl-rcp-batch-head')).not.toHaveTextContent(/\d ml/);
+    expect(screen.getByTestId('recipe-batch-measure-foot')).toHaveTextContent('Converted from the saved spec');
+    expect(screen.getByTestId('recipe-card-batch')).toHaveTextContent('pour ≈ 3⅝ oz.');
+    expect(screen.getByTestId('recipe-card-measure-foot')).toBeInTheDocument();
+  });
 });

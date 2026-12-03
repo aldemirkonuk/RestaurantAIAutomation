@@ -11,15 +11,24 @@
  *   serves = floor(C / S), C the bottle in ml.
  *
  * Invariant: serves x S <= C, and the parts as printed (each floored to a
- * whole ml, water included) sum to <= C; what is left is said as spare.
+ * whole ml, water included) sum to <= C; what is left is said as spare. In US
+ * oz the serves said are re-derived from the printed figures (batchServes).
  * Lines in g or each, and lines the owner leaves out, are added at service.
  *
  * Session's calls (r109): p is an input with presets, because the published
  * ranges disagree (10-25 %); a batched line prints in whole ml, because a
  * batch is measured in a jug and the sum can only be held to C in one unit,
  * with the typed amount beside it when the line was typed in another unit.
+ *
+ * Measures (r111 drinks-r111-4, the session's call): the sentences follow the
+ * card's chip. US oz reads every bottle figure at the true US ounce (a batch,
+ * measureDialect.ts) and FLOORS it to the eighth, so the invariant above holds
+ * in ounces too; a figure under ⅛ oz stays in ml. The bottle keeps its own
+ * size ("1 l bottle"), the way it is sold. A line added at service is one
+ * serve, so it reads at the jigger like the card. Nothing saved changes.
  */
 import { amountWithUnit, qtyText } from './units';
+import { US_FL_OZ_ML, inMeasure, inMlFamily, ozText, type Measure } from './measureDialect';
 
 export interface BatchLine {
   id: string;
@@ -75,6 +84,8 @@ export interface BatchPart {
   ml: number;
   /** The typed amount for the batch when the line was not typed in ml ("18 dashes"), else null. */
   typed: string | null;
+  /** The unit the line was typed in. */
+  unit: string;
 }
 
 export interface BatchPlan {
@@ -87,7 +98,7 @@ export interface BatchPlan {
   waterMl: number;
   spareMl: number;
   /** Lines not in the bottle, with their amount for one serve. */
-  atService: { id: string; name: string; amount: string }[];
+  atService: { id: string; name: string; amount: string; qty: number; unit: string }[];
 }
 
 export type BatchAnswer =
@@ -111,7 +122,7 @@ export function planBatch(
   const keptIds = new Set(kept.map((l) => l.id));
   const atService = lines
     .filter((l) => !keptIds.has(l.id))
-    .map((l) => ({ id: l.id, name: l.name, amount: amountWithUnit(l.qtyEntered / per, l.unitCode as never) }));
+    .map((l) => ({ id: l.id, name: l.name, amount: amountWithUnit(l.qtyEntered / per, l.unitCode as never), qty: l.qtyEntered / per, unit: l.unitCode }));
   const v = kept.reduce((s, l) => s + l.qtyBase / 10 / per, 0);
   if (v <= 0) return { kind: 'nothing' };
   const w = (v * waterPct) / 100;
@@ -124,6 +135,7 @@ export function planBatch(
     name: l.name,
     ml: Math.floor(((l.qtyBase / 10) * serves) / per + EPS),
     typed: l.unitCode === 'ml' ? null : amountWithUnit((l.qtyEntered * serves) / per, l.unitCode as never),
+    unit: l.unitCode,
   }));
   const waterMl = Math.floor(w * serves + EPS);
   const used = parts.reduce((s, p) => s + p.ml, 0) + waterMl;
@@ -133,20 +145,50 @@ export function planBatch(
   };
 }
 
-/** "1 l bottle: 9 serves, pour 108 ml." */
-export function batchHead(p: BatchPlan): string {
-  return `${bottleWords(p.bottleMl)} bottle: ${p.serves} ${p.serves === 1 ? 'serve' : 'serves'}, pour ${qtyText(Math.round(p.pourMl))} ml.`;
+/** A bottle figure in the chosen measure: whole ml, or US oz floored to the eighth (under ⅛ oz stays ml). */
+export function batchMl(ml: number, m: Measure = 'as_written'): string {
+  if (m !== 'oz' || ml < US_FL_OZ_ML / 8) return `${qtyText(ml)} ml`;
+  return ozText(ml, US_FL_OZ_ML, true);
 }
 
-/** "Gin 270 ml, Bitters 8 ml (18 dashes), Water 162 ml. 28 ml spare." */
-export function batchParts(p: BatchPlan): string {
-  const parts = p.parts.map((x) => `${x.name} ${x.ml} ml${x.typed ? ` (${x.typed})` : ''}`);
-  if (p.waterMl > 0) parts.push(`Water ${p.waterMl} ml`);
-  return `${parts.join(', ')}.${p.spareMl > 0 ? ` ${p.spareMl} ml spare.` : ''}`;
+/** The ml a bottle figure prints as in `m`, as a number: what `batchMl` says, so the sentences can be checked against each other. */
+function printedMl(ml: number, m: Measure): number {
+  if (m !== 'oz' || ml < US_FL_OZ_ML / 8) return ml;
+  return (Math.max(1, Math.floor((ml / US_FL_OZ_ML) * 8 + EPS)) / 8) * US_FL_OZ_ML;
+}
+
+/**
+ * The serves the sentences say. In ml they are the plan's. In US oz each part, the water and the pour floor to an eighth on
+ * their own, so the bottle filled as printed can hold less than the plan's serves x the printed pour; the serves said are then
+ * what the printed contents hold of the printed pour (never more than the plan's), so "N serves" is true of the figures beside it.
+ */
+export function batchServes(p: BatchPlan, m: Measure = 'as_written'): number {
+  if (m !== 'oz') return p.serves;
+  const held = p.parts.reduce((s, x) => s + printedMl(x.ml, m), 0) + printedMl(p.waterMl, m);
+  return Math.min(p.serves, Math.floor(held / printedMl(p.pourMl, m) + EPS));
+}
+
+/** "1 l bottle: 9 serves, pour 108 ml." */
+export function batchHead(p: BatchPlan, m: Measure = 'as_written'): string {
+  const pour = m === 'oz' ? batchMl(p.pourMl, m) : `${qtyText(Math.round(p.pourMl))} ml`;
+  const n = batchServes(p, m);
+  return `${bottleWords(p.bottleMl)} bottle: ${n} ${n === 1 ? 'serve' : 'serves'}, pour ${pour}.`;
+}
+
+/** "Gin 270 ml, Bitters 8 ml (18 dashes), Water 162 ml. 28 ml spare." Outside As written, a typed volume is not repeated. */
+export function batchParts(p: BatchPlan, m: Measure = 'as_written'): string {
+  const typed = (x: BatchPart) => (x.typed && (m === 'as_written' || !inMlFamily(x.unit)) ? ` (${x.typed})` : '');
+  const parts = p.parts.map((x) => `${x.name} ${batchMl(x.ml, m)}${typed(x)}`);
+  if (p.waterMl > 0) parts.push(`Water ${batchMl(p.waterMl, m)}`);
+  return `${parts.join(', ')}.${p.spareMl > 0 ? ` ${batchMl(p.spareMl, m)} spare.` : ''}`;
 }
 
 /** "Add at service: Soda 60 ml, Orange twist 1 each." for one serve; null when nothing is. */
-export function batchAtService(p: BatchPlan): string | null {
+export function batchAtService(p: BatchPlan, m: Measure = 'as_written'): string | null {
   if (!p.atService.length) return null;
-  return `Add at service, each serve: ${p.atService.map((x) => `${x.name} ${x.amount}`).join(', ')}.`;
+  return `Add at service, each serve: ${p.atService.map((x) => `${x.name} ${m === 'as_written' ? x.amount : inMeasure(x.qty, x.unit, m)}`).join(', ')}.`;
 }
+
+/** True when the chosen measure changes any batch sentence: the box then carries the card's "Converted" foot. */
+export const batchConverts = (p: BatchPlan, m: Measure) =>
+  m !== 'as_written' && (batchHead(p, m) !== batchHead(p) || batchParts(p, m) !== batchParts(p) || batchAtService(p, m) !== batchAtService(p));
