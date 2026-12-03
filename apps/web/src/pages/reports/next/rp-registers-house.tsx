@@ -14,6 +14,8 @@ import { Link } from 'react-router-dom';
 import { FigureRow } from './rp-plot';
 import { EM, MONO, countOf, figure, moneyIn, num, ratioPct, shortLabels } from './rp-format';
 import { analysis, arr, obj, str } from './rp-spec';
+import { runningShare } from './rp-pareto';
+import type { Measure } from './rp-view';
 
 /* ────────────────────────────────────────── 6. margin against movement ── */
 
@@ -361,7 +363,7 @@ const seats = analysis<SeatsRegister>({
   readers: ['owner', 'manager'],
   graphs: ['bars', 'combo', 'scatter', 'table'],
   graphNote:
-    'The scatter puts seats against average check, which is the question this register exists for. No line, area or heat map: tables are not a sequence and the endpoint returns no per-day grain.',
+    'The scatter puts seats against average check, which is the question this register exists for. Bars and a line can add the running share of the takings from the highest table down, at Highest only, and only when every table’s takings are known and none is below zero. No line, area or heat map: tables are not a sequence and the endpoint returns no per-day grain.',
   select: (raw) => {
     const d = obj(raw);
     return {
@@ -460,6 +462,33 @@ const seats = analysis<SeatsRegister>({
     const withCheck = served.filter((t) => t.avgCheck != null && t.seats != null);
     // Every table that took a check: the drawing cuts it (rp-rank.ts).
     const shownTables = served;
+    // r111 g1: the running share is over EVERY table that took a check, not
+    // the ones a card draws, so the 14th bar of 37 never reads 100%.
+    const share = runningShare(shownTables.map((t) => t.revenue));
+    const shareMeasure: Measure[] = share.ok
+      ? [
+          {
+            key: 'share',
+            label: 'Running share',
+            unit: '% of takings at a table',
+            format: (v) => String(Math.round(v * 100)),
+            values: share.values,
+            tips: shownTables.map(
+              () => '(this table and every one above it; only takings the till put at a shown table)',
+            ),
+            note: `The running share adds each table’s takings to every table above it, over the takings of all ${countOf(shownTables.length, 'table', 'tables')} that took a check, drawn or not. It counts only the takings the till put at a shown table.`,
+            end: 'high',
+            domain: [0, 1],
+          },
+        ]
+      : [];
+    const shareWithheld = share.ok
+      ? null
+      : share.why === 'unknown'
+        ? `No running share: ${countOf(share.count, 'table that took a check has', 'tables that took a check have')} no known takings, so there is no whole to share.`
+        : share.why === 'negative'
+          ? `No running share: ${countOf(share.count, 'table took', 'tables took')} less than nothing (refunds over sales), so a running share would pass 100%.`
+          : 'No running share: the tables that took a check took nothing, so there is no whole to share.';
     return {
       cats: {
         data: shownTables.map((t) => ({
@@ -489,6 +518,7 @@ const seats = analysis<SeatsRegister>({
             format: (v) => money(v, 'compact'),
             values: shownTables.map((t) => t.avgCheck),
           },
+          ...shareMeasure,
         ],
       },
       points: {
@@ -531,6 +561,7 @@ const seats = analysis<SeatsRegister>({
             ]
           : []),
         ...roomNotes,
+        ...(shareWithheld ? [shareWithheld] : []),
       ],
       basis,
     };

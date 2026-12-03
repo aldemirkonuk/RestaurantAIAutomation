@@ -69,6 +69,14 @@ export interface Measure {
   tips?: Array<string | null>;
   /** One sentence printed under the drawing while this measure is drawn. */
   note?: string;
+  /**
+   * Offered only while a ranking is drawn from this end (r111 g1): a running
+   * share is a sum from the top, so it means nothing read from the bottom.
+   * Absent: offered from either end.
+   */
+  end?: 'high' | 'low';
+  /** A fixed scale for this measure's own axis (a share runs 0 to 1). Absent: the axis fits the values. */
+  domain?: [number, number];
 }
 
 export interface CatSeries {

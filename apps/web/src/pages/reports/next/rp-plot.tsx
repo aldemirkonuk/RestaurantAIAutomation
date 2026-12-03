@@ -239,6 +239,11 @@ function PlotLegend({
 }
 
 /** The y domain every series shares, fixed from ALL of them once any is hidden. */
+/** The unit after a figure: "12 checks", but "62% of takings" when the unit begins with its own sign. */
+function unitTail(unit: string): string {
+  return unit.startsWith('%') ? unit : ` ${unit}`;
+}
+
 function fixedDomain(values: ReadonlyArray<number | null | undefined>, anyHidden: boolean) {
   if (!anyHidden) return {};
   const top = Math.max(0, ...values.filter((v): v is number => typeof v === 'number'));
@@ -1464,8 +1469,10 @@ export function ComboPlot({
   const barTop = Math.max(0, ...rows.map((r) => r.bar).filter((v): v is number => typeof v === 'number'));
   const lineTop = Math.max(0, ...rows.map((r) => r.line).filter((v): v is number => typeof v === 'number'));
   const anyOff = lg.hidden.length > 0;
-  const barsDomain = fixedDomain([split ? barTop : Math.max(barTop, lineTop)], anyOff);
-  const lineDomain = fixedDomain([lineTop], anyOff);
+  // A measure with its own fixed scale (a running share, 0 to 1) keeps it on its own axis.
+  const barsDomain =
+    split && bars.domain ? { domain: bars.domain } : fixedDomain([split ? barTop : Math.max(barTop, lineTop)], anyOff);
+  const lineDomain = line.domain ? { domain: line.domain } : fixedDomain([lineTop], anyOff);
   const words = split
     ? `Bars: ${named(bars)}, on the left scale. Line: ${named(line)}, on the right scale.`
     : `Bars: ${bars.label}. Line: ${line.label}. Both are in ${bars.unit}, so they share one scale.`;
@@ -1637,7 +1644,7 @@ function ComboTip({
           name: m.label,
           value: v == null ? null : m.format(v),
           // The measure's own words for the point (the 7-day trail says how many days it averaged).
-          tail: `${v == null ? '' : ` ${m.unit}`}${tip ? ` ${tip}` : ''}`,
+          tail: `${v == null ? '' : unitTail(m.unit)}${tip ? ` ${tip}` : ''}`,
         })),
       }
     : null;
