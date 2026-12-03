@@ -334,12 +334,41 @@ describe('the printable recipe card', () => {
       expect((await screen.findAllByLabelText('Amount'))[0]).toHaveValue('50');
     });
 
+    it('holds the preview line\'s room before a number is typed, and the preview lands inside the same room (r108)', async () => {
+      mount();
+      await screen.findByTestId('recipe-print');
+      const room = screen.getByTestId('recipe-make-room');
+      expect(room).toHaveClass('cl-make-room');
+      expect(room.textContent).toBe('');
+      fireEvent.change(make(), { target: { value: '12' } });
+      expect(screen.getByTestId('recipe-make-room')).toBe(room);
+      expect(room).toContainElement(screen.getByTestId('recipe-make-preview'));
+    });
+
     it('an owner\'s cost line gains the cost to make N, N x the serve to the cent', async () => {
       serveAt2_11();
       mount();
       fireEvent.click(await screen.findByLabelText('Include cost'));
       fireEvent.change(make(), { target: { value: '12' } });
       expect(screen.getByTestId('recipe-card-cost')).toHaveTextContent('Cost to make 12 £25.32 · Cost per serve £2.11');
+    });
+
+    it('a made line scales in its own unit, and the cost to make 2 is 2 x the exact serve to the cent (2.105 x 2 = 4.21)', async () => {
+      const sourMix: RecipeLine = {
+        ...gin, id: 'l-sour', position: 1, role: 'made', inventoryId: null, componentId: '55555555-5555-4555-8555-555555555555',
+        label: 'Sour mix', itemName: null, itemKind: null, qtyEntered: 22.5, unitCode: 'ml', qtyBase: 225, costPerServe: 0.11,
+      };
+      const base = h.get.getMockImplementation()!;
+      h.get.mockImplementation(async (url: string) =>
+        url === `/recipes/${RID}/cocktails/${CID}`
+          ? { data: { ...negroni, current: { ...negroni.current!, lines: [gin, sourMix] }, cost: { perServe: 2.11, perServeExact: 2.105, priced: 2, of: 2, complete: true } } }
+          : base(url));
+      mount();
+      fireEvent.click(await screen.findByLabelText('Include cost'));
+      fireEvent.change(make(), { target: { value: '2' } });
+      expect(card()).toHaveTextContent('100 ml Plymouth gin');
+      expect(card()).toHaveTextContent('45 ml Sour mix');
+      expect(screen.getByTestId('recipe-card-cost')).toHaveTextContent('Cost to make 2 £4.21 · Cost per serve £2.11');
     });
 
     it('staff get scaled lines and still no money', async () => {
@@ -374,5 +403,34 @@ describe('the printable recipe card', () => {
       expect(window.localStorage.getItem(`mudavym.recipeCard.make.v1:u1:${RID}:${CID}`)).toBe('12');
       expect(window.localStorage.getItem(`mudavym.recipeCard.make.v1:u1:${RID}:other`)).toBeNull();
     });
+  });
+});
+
+describe('the Include cost tick is a thumb\'s size at a phone (r108 drinks-7, walk F5)', () => {
+  it('carries the 44 px class, and the phone rule gives it 44 px', () => {
+    const css = readFileSync(join(__dirname, '../cellar-next.css'), 'utf8');
+    expect(readFileSync(join(__dirname, 'RecipeCard.tsx'), 'utf8')).toMatch(/htmlFor=\{boxId\} className="cl-note cl-rcp-tick"/);
+    const block = css.match(/@media \(max-width: 719px\), \(pointer: coarse\) \{([\s\S]*?)\n\}/)?.[1] ?? '';
+    expect(block).toMatch(/\.cl-rcp-tick\s*\{\s*min-height:\s*44px/);
+  });
+});
+
+describe('the card prints in the bar measures (r110 drinks-g2)', () => {
+  it('US oz converts the card and Make N, says so in the foot, and leaves the saved amount alone', async () => {
+    mount();
+    await screen.findByTestId('recipe-print');
+    expect(card()).toHaveTextContent('50 ml Plymouth gin');
+    expect(screen.queryByTestId('recipe-card-measure-foot')).toBeNull();
+    fireEvent.click(screen.getByTestId('recipe-measures-oz'));
+    // 50 ml is 1⅝ oz at the jigger ounce, 1.25 ml off: marked.
+    expect(card()).toHaveTextContent('≈ 1⅝ oz Plymouth gin');
+    expect(screen.getByTestId('recipe-card-measure-foot')).toHaveTextContent('≈ means rounded.');
+    // Make 3 is a batch: 150 ml is 5.07 US oz, read at the true ounce (not the jigger's 5).
+    fireEvent.change(screen.getByLabelText('Make'), { target: { value: '3' } });
+    expect(screen.getByTestId('recipe-make-preview')).toHaveTextContent(/Make 3( serves)?: ≈ 5⅛ oz Plymouth gin/);
+    fireEvent.click(screen.getByTestId('recipe-measures-ml'));
+    expect(card()).toHaveTextContent('150 ml Plymouth gin');
+    expect(screen.queryByTestId('recipe-card-measure-foot')).toBeNull();
+    expect((await screen.findAllByLabelText('Amount'))[0]).toHaveValue('50');
   });
 });
