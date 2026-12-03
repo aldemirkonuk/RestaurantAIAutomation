@@ -788,6 +788,30 @@ describe('ReceiptsNext — the formatted document holds its room (perf-p13-2, CL
   });
 });
 
+describe('ReceiptsNext — the detail column has its settled width from first paint (perf-p14-2, CLS)', () => {
+  const grid = (c: HTMLElement) => c.querySelector('[aria-label="Document detail"]')!.parentElement!;
+
+  it('a ?doc= link draws the one-column layout before the queue has answered, and keeps it', async () => {
+    const { container } = render(<ReceiptsNext />, { wrapper: wrapperAt('/receipts?doc=d1') });
+    expect(grid(container).className).toContain('2xl:grid-cols-[320px_minmax(0,1fr)]');
+    expect(grid(container).className).not.toContain('lg:grid-cols-[320px');
+    await screen.findByLabelText('Quantity, line 1');
+    expect(grid(container).className).not.toContain('lg:grid-cols-[320px');
+  });
+
+  it('a link that names nothing here gives the queue its column back once every list has answered', async () => {
+    const { container } = render(<ReceiptsNext />, { wrapper: wrapperAt('/receipts?doc=not-a-document') });
+    await screen.findByTestId('doc-not-here');
+    expect(grid(container).className).toContain('lg:grid-cols-[320px');
+  });
+
+  it('with no link the two-column layout is unchanged', async () => {
+    const { container } = render(<ReceiptsNext />, { wrapper });
+    await screen.findByText((_, el) => el?.tagName === 'SPAN' && /Invoice · INV-88/.test(el.textContent ?? ''));
+    expect(grid(container).className).toContain('lg:grid-cols-[320px');
+  });
+});
+
 describe('ReceiptsNext — ?doc=<id> opens that document', () => {
   it('opens the document named in the query string, without a click', async () => {
     render(<ReceiptsNext />, { wrapper: wrapperAt('/receipts?doc=d1') });

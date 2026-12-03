@@ -1620,6 +1620,12 @@ export default function ReceiptsNext() {
     data.clean.find((d) => d.id === selectedId) ??
     data.verified.find((d) => d.id === selectedId) ??
     null;
+  const opening =
+    selected !== null ||
+    (selectedId !== null &&
+      !data.documentsUnread &&
+      !data.noRestaurant &&
+      !(data.queueKnown && data.cleanKnown && data.verifiedKnown));
 
   /*
    * ONE ROW, TWO GROUPS (walk-through RECEIPTS-W44, 2026-10-01). The papers
@@ -1919,15 +1925,24 @@ export default function ReceiptsNext() {
           `minmax(0, 1fr)`: the column is the screen's width, and the table
           scrolls inside its own box as the sheet intends.
         */}
+        {/*
+          THE DETAIL COLUMN HAS ITS SETTLED WIDTH FROM FIRST PAINT (perf-p14-2).
+          A link with `?doc=` is a document about to open: until the queue
+          answers `selected` is null, so the two-column grid drew the pane
+          narrow and centred, then jumped to the full width (CLS 0.105 at
+          1440). The layout follows the link, not the lookup, until every list
+          has answered and none holds the document, or a list could not be
+          read, when the queue must be reachable again.
+        */}
         <div
           className={
-            selected
+            opening
               ? 'grid grid-cols-1 gap-6 2xl:grid-cols-[320px_minmax(0,1fr)]'
               : 'grid grid-cols-1 gap-6 lg:grid-cols-[320px_minmax(0,1fr)]'
           }
         >
           {/* the queue */}
-          <section aria-label="Awaiting review" className={selected ? 'hidden 2xl:block' : undefined}>
+          <section aria-label="Awaiting review" className={opening ? 'hidden 2xl:block' : undefined}>
             {data.queueKnown && data.queue.length === 0 && !data.isError && !data.noRestaurant ? (
               <p style={{ fontFamily: SANS, fontSize: 12.5, color: 'var(--ink-2, #4F473C)' }}>
                 {/* Not "caught up" while clean papers still wait for a swipe (W44),
