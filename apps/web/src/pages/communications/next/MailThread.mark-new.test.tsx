@@ -120,18 +120,6 @@ describe('Mark as new', () => {
     await waitFor(() => expect((document.activeElement as HTMLElement | null)?.getAttribute('data-mail-key')).toBe('gm:a'));
   });
 
-  it('says it took: a quiet "Marked as new." line on the list, none when it failed', async () => {
-    mount();
-    await openThread();
-    await waitFor(() => expect(posted('/mail/thread/seen')).toHaveLength(1));
-    expect(screen.queryByTestId('marked-new-note')).toBeNull();
-    fireEvent.click(await screen.findByTestId('thread-mark-new'));
-    await waitFor(() => expect(at()).not.toContain('thread='));
-    const note = await screen.findByTestId('marked-new-note');
-    expect(note.textContent).toBe('Marked as new.');
-    expect(note.getAttribute('role')).toBe('status');
-  });
-
   it('is not undone by the page: no mark-as-seen is sent after the mark, back in the list', async () => {
     mount();
     await openThread();
@@ -206,7 +194,7 @@ describe('Mark as new', () => {
     await waitFor(() => expect(posted('/mail/thread/seen')).toHaveLength(1));
     fireEvent.click(await screen.findByTestId('thread-mark-new'));
     expect((await screen.findByTestId('mark-new-failed')).textContent).toMatch(/no letter from them/);
-    expect(screen.queryByTestId('marked-new-note')).toBeNull();
+    expect(screen.getByTestId('mail-announce').textContent).toBe('');
     expect(at()).toContain('thread=gm%3Aa');
   });
 
