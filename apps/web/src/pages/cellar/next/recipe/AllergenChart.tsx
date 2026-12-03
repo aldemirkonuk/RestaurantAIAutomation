@@ -288,14 +288,12 @@ function AllergenChartSheet({ onClose }: { onClose: () => void }) {
   const [printing, setPrinting] = useState(false);
   const reading = dishes.loading || drinks.loading;
 
-  // The flag is on only while this chart is the thing being printed.
+  // The flag is on only while this chart is the thing being printed: afterprint
+  // ends the printing, and the cleanup below (or closing the sheet) takes it off.
   useEffect(() => {
     if (!printing) return;
     const root = document.documentElement;
-    const done = () => {
-      root.removeAttribute(FLAG);
-      setPrinting(false);
-    };
+    const done = () => setPrinting(false);
     root.setAttribute(FLAG, '');
     window.addEventListener('afterprint', done, { once: true });
     window.print();
