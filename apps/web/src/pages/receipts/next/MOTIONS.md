@@ -14,5 +14,7 @@ Four motions from `src/lib/mudavym/motion.ts`. The founder named the first:
 Deliberate non-motions: tie-out changes after an edit swap TEXT, never
 animate — arithmetic moving smoothly would imply continuity a correction does
 not have; the no-paperwork strip never pulses (it is standing fact, not an
-alarm); verified documents leave the queue on refetch, without an exit
+alarm), and since r112 it is one fixed 44 px line whose rows open on Show
+with no entrance and close with no exit (walk F9: a first visit's landing
+rows shifted the queue 354 px); verified documents leave the queue on refetch, without an exit
 flourish.

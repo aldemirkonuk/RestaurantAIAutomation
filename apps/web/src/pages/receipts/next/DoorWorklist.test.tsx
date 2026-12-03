@@ -1,7 +1,7 @@
-import { describe, expect, it, beforeEach, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { receivingApi } from '../../../services/api/receiving';
-import { DoorWorklist, ageWords, doorRowText } from './DoorWorklist';
+import { DOOR_ROW_PX, DoorWorklist, ageWords, doorLineWords, doorRowText } from './DoorWorklist';
 import type { UnverifiedDelivery } from '../../../services/api/receiving';
 
 const row = (o: Partial<UnverifiedDelivery> = {}): UnverifiedDelivery => ({
@@ -19,14 +19,6 @@ const draw = (items: UnverifiedDelivery[] | null, failed = false) =>
   render(<DoorWorklist items={items} failed={failed} noRestaurant={false} sans="x" mono="y" />);
 
 describe('door worklist rows (r110 invoices-g2)', () => {
-  beforeEach(() => {
-    try {
-      window.localStorage.clear();
-    } catch {
-      /* none */
-    }
-  });
-
   it('says the age in words: today, N days late, overdue', () => {
     expect(ageWords({ severity: 'fresh', ageHours: 11 })).toBe('today');
     expect(ageWords({ severity: 'stale', ageHours: 13 })).toBe('1 day late');
@@ -45,45 +37,80 @@ describe('door worklist rows (r110 invoices-g2)', () => {
     );
   });
 
-  it('shows three rows, then "and N more"', () => {
+  const show = () => fireEvent.click(screen.getByRole('button', { name: 'Show' }));
+
+  it('shows three rows, then "and N more", once Show is pressed', () => {
     draw([1, 2, 3, 4, 5].map((i) => row({ orderId: `o${i}`, orderNumber: `PO-${i}` })));
+    expect(screen.queryAllByRole('listitem')).toHaveLength(0);
+    show();
     expect(screen.getAllByRole('listitem')).toHaveLength(3);
     expect(screen.getByText('and 2 more')).toBeTruthy();
     expect(screen.queryByText(/PO-4/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Hide' }).getAttribute('aria-expanded')).toBe('true');
   });
 
   it('three rows have no "more" line', () => {
     draw([1, 2, 3].map((i) => row({ orderId: `o${i}` })));
+    show();
     expect(screen.queryByText(/more$/)).toBeNull();
   });
 
-  it('a pending read draws no words and reserves the last measured height', () => {
-    window.localStorage.setItem('receipts.doorWorklist.height', '132');
-    const { container } = draw(null);
-    expect(container.textContent).toBe('');
-    expect(screen.getByTestId('door-reserve').style.height).toBe('132px');
+  it('the line says the state in words: reading, unknown, caught up, or how many and how late', () => {
+    expect(doorLineWords(null, false)).toBe('At the door: reading…');
+    expect(doorLineWords(null, true)).toBe('At the door: unknown, the list did not answer');
+    expect(doorLineWords([], false)).toBe('At the door: every count has its paper');
+    expect(
+      doorLineWords([row({ ageHours: 3 }), row({ orderId: 'o2', severity: 'stale', ageHours: 100 })], false),
+    ).toBe('At the door: 2 with no paper · oldest 4 days late');
   });
 
-  it('a pending read with nothing measured draws nothing at all', () => {
-    const { container } = draw(null);
-    expect(container.innerHTML).toBe('');
+  /*
+   * THE FIRST-VISIT SHIFT (walk F9). The strip is the same one fixed 44 px line
+   * from first paint to answer, in every state, with no rows until Show: so the
+   * list landing cannot move the queue below. The 1440/375 CLS cells in a real
+   * browser are not run here (no local stack this round); this pins the cause.
+   */
+  it('is the same fixed 44 px line, and the same node, before and after the read answers', () => {
+    const items = [1, 2, 3, 4].map((i) => row({ orderId: `o${i}`, papers: 0 }));
+    const strip = (rr: ReturnType<typeof draw>) => rr.getByTestId('door-line');
+    const r = draw(null);
+    const before = strip(r);
+    expect(before.style.height).toBe(`${DOOR_ROW_PX}px`);
+    for (const next of [items, [] as UnverifiedDelivery[]]) {
+      r.rerender(<DoorWorklist items={next} failed={false} noRestaurant={false} sans="x" mono="y" />);
+      expect(strip(r)).toBe(before);
+      expect(before.style.height).toBe(`${DOOR_ROW_PX}px`);
+      expect(r.getByTestId('door-strip').children).toHaveLength(1);
+    }
+    r.rerender(<DoorWorklist items={null} failed noRestaurant={false} sans="x" mono="y" />);
+    expect(strip(r)).toBe(before);
+    expect(r.getByTestId('door-strip').children).toHaveLength(1);
   });
 
-  it('only a failed read says unknown', () => {
-    draw(null, true);
-    expect(screen.getByText(/Deliveries counted at the door: unknown/)).toBeTruthy();
+  it('the line never wraps: one row of text, cut with an ellipsis, full words in its title', () => {
+    draw([row()]);
+    const words = screen.getByTitle('At the door: 1 with no paper · oldest today');
+    expect(words.style.whiteSpace).toBe('nowrap');
+    expect(words.style.textOverflow).toBe('ellipsis');
   });
 
-  it('an answered empty list writes 0, so the next visit reserves nothing', () => {
-    window.localStorage.setItem('receipts.doorWorklist.height', '132');
-    draw([]);
-    expect(window.localStorage.getItem('receipts.doorWorklist.height')).toBe('0');
+  it('nothing on the strip animates or transitions', () => {
+    draw([row({ papers: 0 })]);
+    show();
+    const s = screen.getByTestId('door-strip');
+    for (const el of [s, ...Array.from(s.querySelectorAll<HTMLElement>('*'))]) {
+      expect(['', 'none']).toContain(el.style.transition);
+      expect(['', 'none']).toContain(el.style.animation);
+    }
   });
 });
 
 describe('door worklist actions (r111 invoices-g2)', () => {
-  const act = (items: UnverifiedDelivery[], canWrite: boolean, onChanged = vi.fn()) =>
-    render(<DoorWorklist items={items} failed={false} noRestaurant={false} canWrite={canWrite} onChanged={onChanged} sans="x" mono="y" />);
+  const act = (items: UnverifiedDelivery[], canWrite: boolean, onChanged = vi.fn()) => {
+    const r = render(<DoorWorklist items={items} failed={false} noRestaurant={false} canWrite={canWrite} onChanged={onChanged} sans="x" mono="y" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Show' }));
+    return r;
+  };
 
   it('staff may attach a paper but is never offered the letter', () => {
     act([row({ papers: 0 })], false);

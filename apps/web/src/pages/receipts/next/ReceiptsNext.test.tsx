@@ -331,7 +331,8 @@ describe('ReceiptsNext', () => {
       items: [{ orderId: 'o9', orderNumber: 'PO-9', providerId: 'p1', providerName: 'Acme Wines', countedQtyBottles: 24, countedAt: '', ageHours: 5, severity: 'fresh' }],
     };
     render(<ReceiptsNext />, { wrapper });
-    expect(await screen.findByText(/Counted at the door, no paperwork yet/)).toBeInTheDocument();
+    expect(await screen.findByText('At the door: 1 with no paper · oldest today')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Show' }));
     expect(screen.getByText('Acme Wines · PO-9 · 24 counted · today')).toBeInTheDocument();
   });
 
@@ -340,6 +341,7 @@ describe('ReceiptsNext', () => {
       items: [{ orderId: 'o9abcdef-1234', orderNumber: null, countedQtyBottles: 6, countedAt: '', ageHours: 2, severity: 'fresh' }],
     };
     const { container } = render(<ReceiptsNext />, { wrapper });
+    fireEvent.click(await screen.findByRole('button', { name: 'Show' }));
     expect(await screen.findByText(/an order with no number · 6 counted · today/)).toBeInTheDocument();
     expect(container.textContent).not.toContain('btl');
     expect(container.textContent).not.toContain('o9abcdef');
@@ -511,7 +513,7 @@ describe('ReceiptsNext', () => {
       expect(container.textContent).toContain('the deliveries counted at the door'),
     );
     // only a failure says unknown (r110 g2)
-    expect(await screen.findByText(/Deliveries counted at the door: unknown/)).toBeTruthy();
+    expect(await screen.findByText(/At the door: unknown/)).toBeTruthy();
   });
 
   /* ─── R4 — the confidence the screen asks trust in ────────────────────── */
@@ -862,9 +864,10 @@ describe('ReceiptsNext — papers that read cleanly reach a swipe (W44)', () => 
     api.doorPending = true;
     const { container } = render(<ReceiptsNext />, { wrapper });
     expect(await screen.findByText('Reading…')).toBeTruthy();
-    // A read still in flight is not a failure: it draws nothing (r110 g2),
+    // A read still in flight is not a failure: it says reading (r112 F9),
     // and the queue's sentence must not claim the paper trail is caught up.
-    expect(screen.queryByText(/Deliveries counted at the door: unknown/)).toBeNull();
+    expect(screen.queryByText(/At the door: unknown/)).toBeNull();
+    expect(screen.getByText('At the door: reading…')).toBeTruthy();
     expect(container.textContent).not.toMatch(/paper trail is caught up/);
   });
 
