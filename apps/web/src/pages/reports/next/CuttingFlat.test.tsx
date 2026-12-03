@@ -7,7 +7,7 @@
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
+import { MemoryRouter, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import { forgetRisen } from './rp-draw';
 import { openStack } from '@/components/mudavym/overlayState';
 import { AuthContext } from '@/contexts/AuthContext';
@@ -693,6 +693,12 @@ describe('Copy link (r109 g5)', () => {
   });
 });
 
+function StateProbe() {
+  const loc = useLocation();
+  const type = useNavigationType();
+  return <output data-testid="nav">{`${type} ${JSON.stringify(loc.state)}`}</output>;
+}
+
 describe('just the drawing (r112 g5)', () => {
   const cssBlock = (sel: string) => {
     const at = FLAT_CSS.indexOf(sel);
@@ -734,10 +740,16 @@ describe('just the drawing (r112 g5)', () => {
   });
 
   it('[REVERT-FAILS] toggling keeps the rpFlat entry: Back leaves in one press; a cold &only=drawing opens in the mode and closing drops it', async () => {
-    paint(<Harness id="till" register={answered(TILL)} flatOrder={['till', 'week']} />);
+    paint(
+      <>
+        <Harness id="till" register={answered(TILL)} flatOrder={['till', 'week']} />
+        <StateProbe />
+      </>,
+    );
     fireEvent.click(opener('Through the till'));
     const d = screen.getByRole('dialog', { name: 'Through the till' });
     fireEvent.click(toggle(d)); // replace, with the entry's rpFlat state kept
+    expect(screen.getByTestId('nav').textContent).toBe('REPLACE {"rpFlat":"till"}');
     fireEvent.click(within(d).getByRole('button', { name: 'Back to the sheet' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(where()).toBe('/reports');
