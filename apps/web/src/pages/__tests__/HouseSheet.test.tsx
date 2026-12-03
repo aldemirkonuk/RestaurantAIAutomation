@@ -128,27 +128,33 @@ describe('HouseSheet', () => {
     expect(most).toBe(1)
   })
 
-  it('names the goods that did not go in, and the ones never sent', async () => {
-    const rows = Array.from({ length: 150 }, (_, i) => `Wine ${i}`)
+  it('names the goods that did not go in, stops at a dropped request, and names the rest', async () => {
+    const rows = Array.from({ length: 250 }, (_, i) => `Wine ${i}`)
     bulkCreateInventoryItems
       .mockImplementationOnce(async (req: any) => ({
         created: 0, stockAdded: 0, reactivated: 0, failed: 1,
         results: req.items.map((l: any, index: number) => ({ index, status: index === 3 ? 'failed' : 'created', wineName: l.wineDraft.name })),
       }))
       .mockRejectedValueOnce(Object.assign(new Error('down'), { response: { status: 503 } }))
+      .mockImplementation(async (req: any) => ({
+        created: 0, stockAdded: 0, reactivated: 0, failed: 0,
+        results: req.items.map((_: any, index: number) => ({ index, status: 'created', wineName: '' })),
+      }))
     page()
     choose('Name\n' + rows.join('\n'))
-    fireEvent.click(await screen.findByRole('button', { name: 'Add 150 goods' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Add 250 goods' }))
     expect(await screen.findByTestId('sheet-failed')).toHaveTextContent('These did not go in: Wine 3.')
     expect(screen.getByTestId('sheet-not-sent')).toHaveTextContent('The connection dropped, so these were not sent: Wine 100, Wine 101')
-    expect(screen.getByTestId('sheet-not-sent')).toHaveTextContent('and 30 more')
+    expect(screen.getByTestId('sheet-not-sent')).toHaveTextContent('and 130 more')
     expect(screen.getByText('99 goods added to your list.')).toBeInTheDocument()
+    // The third request was never made: the next would meet the same drop.
+    expect(bulkCreateInventoryItems).toHaveBeenCalledTimes(2)
 
-    // A retry sends only those 51, and adds to the count.
+    // A retry sends only those 151, and adds to the count.
     answer()
     fireEvent.click(screen.getByRole('button', { name: 'Try those again' }))
-    await screen.findByText('150 goods added to your list.')
-    expect(bulkCreateInventoryItems.mock.calls[2][0].items).toHaveLength(51)
+    await screen.findByText('250 goods added to your list.')
+    expect(bulkCreateInventoryItems.mock.calls.slice(2).map((c) => c[0].items.length)).toEqual([100, 51])
   })
 
   it('refuses a sheet over 500 rows in words, and a spreadsheet file', async () => {
