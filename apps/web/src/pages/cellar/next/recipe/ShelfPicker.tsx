@@ -86,7 +86,7 @@ export default function ShelfPicker({
           {(shelf.data ?? []).map((item) => (
             <li key={item.id}>
               <button type="button" className="cl-rcp-pick cl-focus" onClick={() => onPick(item)}>
-                <span className="cl-rcp-pick-name">{item.name}</span>
+                <span className="cl-rcp-pick-name">{item.name}</span>{' '}
                 <span className="cl-dim">{kindWords(item.kind)}</span>
               </button>
             </li>
