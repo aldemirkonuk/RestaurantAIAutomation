@@ -16,9 +16,10 @@ import { useEffect, useId, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { RecipeVersion } from '../../../../services/api/recipes';
 import {
-  BOTTLES, BOTTLE_SAID, WATER_PRESETS, WATER_SAID, batchAtService, batchHead, batchParts, bottleWords, planBatch,
-  readBottle, readWater, type BatchAnswer,
+  BOTTLES, BOTTLE_SAID, WATER_PRESETS, WATER_SAID, batchAtService, batchConverts, batchHead, batchMl, batchParts, batchServes, bottleWords,
+  planBatch, readBottle, readWater, type BatchAnswer,
 } from './recipeBatch';
+import { MEASURE_FOOT, type Measure } from './measureDialect';
 import { scaledCost } from './recipeScale';
 import { INITIALS_MAX, KEEPS_SAID, buildLabel, labelLines, readKeeps } from './batchLabel';
 import { useHouseDateForm } from './useHouseDate';
@@ -49,9 +50,9 @@ export function batchAnswer(v: RecipeVersion, s: BatchState): BatchAnswer | null
 /** Said beside Print a label when the house's time zone could not be read. */
 export const ZONE_UNREAD = "The house's time zone could not be read just now, so the made and use-by days are left blank for a pen.";
 
-export function batchCost(a: BatchAnswer | null, exact: number | null, sayMoney: ((n: number) => string) | null): string | null {
+export function batchCost(a: BatchAnswer | null, exact: number | null, sayMoney: ((n: number) => string) | null, measure: Measure = 'as_written'): string | null {
   if (!sayMoney || !a || a.kind !== 'plan') return null;
-  const n = a.plan.serves;
+  const n = batchServes(a.plan, measure);
   return exact == null
     ? `What ${n} serves cost is not known.`
     : `${n} serves cost ${sayMoney(scaledCost(exact, n))} at today's prices, with what is added at service.`;
@@ -63,8 +64,11 @@ export default function BatchForBottle({
   setState,
   cost,
   label,
+  measure = 'as_written',
 }: {
   v: RecipeVersion;
+  /** The card's chosen measure (r111): the sentences follow it, the plan and the saved spec do not. */
+  measure?: Measure;
   state: BatchState;
   setState: (s: BatchState) => void;
   /** The cost sentence, already gated by role and the Include cost box. */
@@ -166,12 +170,13 @@ export default function BatchForBottle({
             {bottle == null ? <p className="cl-note">{BOTTLE_SAID}</p> : null}
             {a?.kind === 'nothing' ? <p className="cl-note">Nothing in the bottle is measured by volume, so there is nothing to batch.</p> : null}
             {a?.kind === 'too-big' ? (
-              <p className="cl-note">{`One pour (${Math.round(a.pourMl)} ml) is more than the bottle holds.`}</p>
+              <p className="cl-note">{`One pour (${measure === 'oz' ? batchMl(a.pourMl, measure) : `${Math.round(a.pourMl)} ml`}) is more than the bottle holds.`}</p>
             ) : null}
             {a?.kind === 'plan' ? (
               <>
-                <p className="cl-rcp-batch-head"><b>{batchHead(a.plan)}</b> {batchParts(a.plan)}</p>
-                {batchAtService(a.plan) ? <p className="cl-note">{batchAtService(a.plan)}</p> : null}
+                <p className="cl-rcp-batch-head"><b>{batchHead(a.plan, measure)}</b> {batchParts(a.plan, measure)}</p>
+                {batchAtService(a.plan, measure) ? <p className="cl-note">{batchAtService(a.plan, measure)}</p> : null}
+                {batchConverts(a.plan, measure) ? <p className="cl-note" data-testid="recipe-batch-measure-foot">{MEASURE_FOOT}</p> : null}
                 {cost ? <p className="cl-note" data-testid="recipe-batch-cost">{cost}</p> : null}
               </>
             ) : null}
