@@ -19,7 +19,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import MenuNext from './MenuNext';
 import { housePriceNote } from './menu-price-note';
-import { getMenu, discardMenuItem, addMenuItem, getMenuSheet, listMenuVersions, reviewMenuItem, type ActiveMenu, type MenuLine } from '../../../services/api/menus';
+import { getMenu, getMenuChanges, discardMenuItem, addMenuItem, getMenuSheet, listMenuVersions, reviewMenuItem, type ActiveMenu, type MenuLine } from '../../../services/api/menus';
 import { settingsApi, type HouseCurrency } from '../../../services/api/settings';
 
 // ADR 0358 D2: discarding a line is an owner's or a manager's, so the page
@@ -40,6 +40,8 @@ vi.mock('../../../services/api/menus', async () => {
     addMenuItem: vi.fn(),
     getMenuSheet: vi.fn(),
     reviewMenuItem: vi.fn(),
+    // The changes fold (MenuChanges.tsx, its own test file): nothing to say here.
+    getMenuChanges: vi.fn().mockResolvedValue({ since: null, diff: null }),
     // The kept-menus panel (MenuVersions.tsx, its own test file) reads on
     // mount; here it answers "none kept" so this file tests the current menu.
     listMenuVersions: vi.fn().mockResolvedValue({ current: null, lastUsed: null, versions: [] }),
@@ -932,5 +934,24 @@ describe('MenuNext — a line shows what the menu prints beside it (r108 menu-g1
   it('the description stays one line: menu-rows.css ellipsises it', () => {
     const css = readFileSync(`${__dirname}/menu-rows.css`, 'utf8');
     expect(css).toMatch(/\.mdv-line-desc\s*\{[^}]*white-space:\s*nowrap[^}]*text-overflow:\s*ellipsis/);
+  });
+});
+
+describe('MenuNext — what changed (r111 menu-g5)', () => {
+  afterEach(() => {
+    role = 'manager';
+  });
+
+  it('shows staff the "What changed since" fold for the current menu, read-only', async () => {
+    role = 'staff';
+    vi.mocked(getMenuChanges).mockResolvedValueOnce({
+      since: '2026-11-28T10:00:00Z',
+      diff: { changed: [], added: [{ name: 'Baklava', section: null }], gone: [], notCompared: [] },
+    });
+    mockGetMenu.mockResolvedValue(menu({ menuId: 'm1', items: [line({ name: 'Raki' })] }));
+    mount();
+    fireEvent.click(await screen.findByRole('button', { name: /What changed since/ }));
+    expect(screen.getByText('New: Baklava')).toBeInTheDocument();
+    expect(vi.mocked(getMenuChanges)).toHaveBeenCalledWith('m1');
   });
 });

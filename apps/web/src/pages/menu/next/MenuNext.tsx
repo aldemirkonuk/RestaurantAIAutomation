@@ -50,6 +50,7 @@ import { housePriceNote, priceChangeNote, type PriceChange } from './menu-price-
 import { MenuSheetButton } from './MenuSheetButton';
 import { MenuVersions, useKeptMenuName } from './MenuVersions';
 import { LockedPrices } from './LockedPrices';
+import { MenuChanges } from './MenuChanges';
 import { settingsApi } from '../../../services/api/settings';
 import { formatMoney } from '@/lib/currency';
 import { housePriceHint } from '@/lib/house-number';
@@ -725,6 +726,8 @@ export default function MenuNext() {
                 <MenuSheetButton kind="export" label="Download this menu as a sheet" filename="menu.csv" testId="menu-export" />
               ) : null}
             </p>
+
+            {q.data?.menuId ? <MenuChanges menuId={q.data.menuId} currency={currency} /> : null}
 
             <div style={{ marginTop: 16 }}>
               <AddItemForm

@@ -290,3 +290,11 @@ describe('the rail counts every register a line can land in', () => {
     expect(seen.size).toBe(KIND_ORDER.length);
   });
 });
+
+describe('a changed menu files under Menu (r111 menu-g5)', () => {
+  // api-gateway menus.service.ts tellMenuChanged writes this type; its link opens /menu.
+  it('files menu_changed under Menu, not Other', () => {
+    expect(kindOf('menu_changed')).toBe('Menu');
+    expect(kindOf('menu_changed')).not.toBe('Other');
+  });
+});
