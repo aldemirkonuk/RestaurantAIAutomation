@@ -9,6 +9,8 @@ const { apiGet, apiPost, terms, motion } = vi.hoisted(() => ({
   motion: { reduced: true, animate: vi.fn() },
 }))
 
+// setup.ts draws the line as nothing for the page suites; this suite is the line.
+vi.unmock('./SetupQuestion')
 vi.mock('../../services/api/client', () => ({ apiClient: { get: apiGet, post: apiPost } }))
 vi.mock('../../hooks/queries/useDataTerms', () => ({ useDataTermsSignInBusy: () => terms.busy }))
 vi.mock('../../lib/mudavym/motion', async (importOriginal) => {
