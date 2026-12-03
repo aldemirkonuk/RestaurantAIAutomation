@@ -21,7 +21,7 @@ vi.mock('recharts', async () => {
 
 import { Drawing } from './Cutting';
 import { CATALOGUE } from './rp-catalogue';
-import { NAMED_POINTS_MAX, placeNames } from './rp-plot';
+import { MARK_R, NAMED_POINTS_MAX, markBox, placeCorners, placeMatrixWords, placeNames } from './rp-plot';
 
 afterEach(cleanup);
 
@@ -142,6 +142,68 @@ describe('the wine matrix (r111 g3)', () => {
       [1, 'end'],
       [3, 'end'],
     ]);
+  });
+
+  it('[REVERT-FAILS] a corner word steps inward off a mark, inside its own quadrant, and is left out when the quadrant has no room (r112 walk)', () => {
+    const area = { left: 0, top: 0, width: 300, height: 150 };
+    const split = { x: 150, y: 75 };
+    const words = { topRight: 'Stars', topLeft: 'Puzzles', bottomRight: 'Plowhorses', bottomLeft: 'Dogs' };
+    // The top-right star sits where "Stars" would start (r112: it did, in a card).
+    const hero = markBox(290, 12);
+    const out = placeCorners(words, area, split, [hero]);
+    const stars = out.find((w) => w.word === 'Stars')!;
+    expect(stars).toBeDefined();
+    expect(stars.anchor).toBe('end');
+    const w = 'Stars'.length * 11 * 0.6 + 'Stars'.length * 11 * 0.02;
+    const box = { x0: stars.x - w, x1: stars.x, y0: stars.y - 11, y1: stars.y + 11 * 0.25 };
+    const hit = box.x0 < hero.x1 && hero.x0 < box.x1 && box.y0 < hero.y1 && hero.y0 < box.y1;
+    expect(hit).toBe(false);
+    expect(box.x0).toBeGreaterThanOrEqual(split.x);
+    expect(box.y1).toBeLessThanOrEqual(split.y);
+    // The other three corners had nothing on them: they stay in the corner.
+    expect(out.find((c) => c.word === 'Puzzles')).toMatchObject({ x: 6, y: 17, anchor: 'start' });
+    // A top-right quadrant packed with marks has no spot: the word is left out, the rest stay.
+    const packed = [];
+    for (let x = 150; x <= 300; x += 10) for (let y = 0; y <= 75; y += 10) packed.push(markBox(x, y));
+    expect(placeCorners(words, area, split, packed).map((c) => c.word)).toEqual(['Puzzles', 'Dogs', 'Plowhorses']);
+  });
+
+  it('[REVERT-FAILS] a name covers no other point’s mark and no corner word, and is as wide as the measure says (r112 walk)', () => {
+    const area = { left: 0, top: 0, width: 400, height: 100 };
+    // Right of Alpha lies Bravo's mark; the name goes left of Alpha instead.
+    const two = placeNames(
+      [
+        { name: 'Alpha', px: 100, py: 50 },
+        { name: 'Bravo', px: 100 + MARK_R + 3 + 15, py: 50 },
+      ],
+      area,
+    );
+    expect(two.find((s) => s.i === 0)?.anchor).toBe('end');
+    // A corner word's box on the right side pushes the name left.
+    const word = { x0: 112, y0: 40, x1: 200, y1: 60 };
+    expect(placeNames([{ name: 'Alpha', px: 100, py: 50 }], area, 11, [word])[0].anchor).toBe('end');
+    // The width comes from the measure (the browser's text metrics), not a fixed guess:
+    // a name measured wider than the room on both sides is skipped.
+    const wide = () => 120;
+    expect(placeNames([{ name: 'Alpha', px: 200, py: 50 }], { left: 70, top: 0, width: 260, height: 100 }, 11, [], wide)).toEqual([]);
+    expect(placeNames([{ name: 'Alpha', px: 200, py: 50 }], { left: 70, top: 0, width: 260, height: 100 })).toHaveLength(1);
+  });
+
+  it('[REVERT-FAILS] the corner words are placed first and a name keeps off them', () => {
+    const words = { topRight: 'Stars', topLeft: 'Puzzles', bottomRight: 'Plowhorses', bottomLeft: 'Dogs' };
+    // A wine just under the top-left corner: its name, right of it, would run over "Puzzles".
+    const { words: placed, spots } = placeMatrixWords(
+      [{ name: 'Barolo', px: 14, py: 14 }],
+      { left: 0, top: 0, width: 300, height: 150 },
+      { x: 150, y: 75 },
+      words,
+      true,
+    );
+    expect(placed.map((w) => w.word)).toContain('Puzzles');
+    const puzzles = placed.find((w) => w.word === 'Puzzles')!;
+    expect(puzzles.x).toBeGreaterThan(14 + MARK_R); // stepped off the wine's mark
+    expect(spots).toEqual([]); // right runs over the word, left leaves the plot
+    expect(placeMatrixWords([{ name: 'Barolo', px: 14, py: 14 }], { left: 0, top: 0, width: 300, height: 150 }, { x: 150, y: 75 }, undefined, true).spots).toHaveLength(1);
   });
 
   it('nothing on the matrix moves: the marks and the words carry no animation', () => {
