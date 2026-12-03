@@ -67,6 +67,7 @@ import { LetterFiles } from './LetterFiles';
 import { LetterText } from './LetterText';
 import { FadeAway, MailMotionStyles, prefersReducedMotion, useArriveFocus, useEnteringKeys } from './mail-motion';
 import { QueuedPullBack } from './QueuedPullBack';
+import { SeenByLine } from './SeenByLine';
 import { mailKeys, useHouse, useMailThread, useMarkThreadSeen, useNoReplyMark, useNotNow } from './useMailData';
 import { hasModifier, inOverlay, isTypingTarget, nextWaiting, threadKey as threadKeyOf } from './mail-keys';
 import { RetryRead, useReadAgain } from './MailRetry';
@@ -582,6 +583,8 @@ export function MailThread({
                 </span>
               )}
             </h2>
+            {/* r112 g2: who else in the house has seen it; the slot is held from first paint. */}
+            {canReply && <SeenByLine seenBy={head.seenBy} />}
             <p className="flex flex-wrap items-baseline gap-2" style={{ margin: 0, fontSize: 12, color: 'var(--ink-2, #4F473C)' }}>
               {head.person ? (
                 <button
