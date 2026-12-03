@@ -415,7 +415,13 @@
   height: 100%;
   background: var(--seal);
   transform-origin: left center;
-  animation: iv-parfill 400ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  /* Fill mode none: a finished fill is released, so a settled row holds no animation. */
+  animation: iv-parfill 400ms cubic-bezier(0.22, 1, 0.36, 1) none;
+  /* A saved count moves the bar from the old scale to the new one in place. */
+  transition: transform 240ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.iv-parbar > i[data-still='true'] {
+  animation: none;
 }
 @keyframes iv-parfill {
   from {
@@ -1254,7 +1260,7 @@ html .mdv-ovl .iv-sheet-body .mdv-select__control {
   border-bottom: 1px solid var(--paper-2);
   background: var(--paper-0);
   /* Only transform and opacity move. */
-  animation: ivc-in 200ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation: ivc-in 200ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
   animation-delay: calc(var(--i, 0) * 18ms);
   transition: transform 90ms ease-out;
 }
