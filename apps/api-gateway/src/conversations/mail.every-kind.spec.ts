@@ -171,6 +171,8 @@ describe("a thread opened by its key alone (no `with`)", () => {
     expect(queries.filter((q) => q.kind === "rpc").map((q) => [q.name, q.payload.p_kind ?? null, q.payload.p_address ?? null])).toEqual([
       ["mail_thread_letters", null, null],
       ["mail_thread_letters_other", "guest", "g@x.example"],
+      // r112 g2: who else has seen it, for an owner.
+      ["mail_thread_seen_by", null, null],
     ]);
     const lookup = queries.find(isLookup)!;
     expect(lookup.calls).toEqual(expect.arrayContaining([["eq", "restaurant_id", HOUSE], ["eq", "thread_key", "gm:t9"]]));
