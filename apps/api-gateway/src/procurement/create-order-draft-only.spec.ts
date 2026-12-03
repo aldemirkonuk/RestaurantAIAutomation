@@ -38,9 +38,9 @@ const INSERTED_ORDER = {
  * A house's order book: an insert becomes an open order, so the next
  * create for the same good and vendor meets it in the merge lookup.
  */
-function makeDb() {
+function makeDb(seed: Row[] = []) {
   const calls = { orderInserts: [] as Row[], orderUpdates: [] as Row[] };
-  const open: Row[] = [];
+  const open: Row[] = [...seed];
   const supabase: any = {
     from(table: string) {
       let op: "select" | "insert" | "update" | "delete" = "select";
@@ -102,8 +102,8 @@ function makeDb() {
   return { db, calls };
 }
 
-function makeService() {
-  const { db, calls } = makeDb();
+function makeService(seed: Row[] = []) {
+  const { db, calls } = makeDb(seed);
   const orchestrator = {
     publishEvent: jest.fn().mockResolvedValue({}),
     triggerDraftHttp: jest.fn().mockResolvedValue({}),
@@ -169,7 +169,32 @@ describe("createOrder — draftOnly stages no vendor letter", () => {
     await service.createOrder("rest-1", USER, line);
     await service.createOrder("rest-1", USER, line);
     expect(calls.orderInserts).toHaveLength(1);
-    expect(calls.orderUpdates).toHaveLength(1);
+    expect(calls.orderUpdates).toHaveLength(0);
+    expect(orchestrator.triggerDraftHttp).toHaveBeenCalledTimes(0);
+  });
+
+  it("an open APPROVED order with a price and a case unit is returned as it is", async () => {
+    const approved = {
+      ...INSERTED_ORDER,
+      id: "55555555-5555-4555-8555-555555555555",
+      status: "APPROVED",
+      quantity: 5,
+      unit_type: "case",
+      bottles_total: 60,
+      final_price: 18,
+      total_cost: 1080,
+    };
+    const { service, calls, orchestrator } = makeService([approved]);
+    const out: any = await service.createOrder("rest-1", USER, {
+      ...FIRST_COUNT_LINE,
+      draftOnly: true,
+    });
+    expect(calls.orderUpdates).toHaveLength(0);
+    expect(calls.orderInserts).toHaveLength(0);
+    expect(out.id).toBe(approved.id);
+    expect(out.quantity).toBe(5);
+    expect(out.unit_type ?? out.unitType).toBe("case");
+    expect(out.final_price ?? out.finalPrice).toBe(18);
     expect(orchestrator.triggerDraftHttp).toHaveBeenCalledTimes(0);
   });
 });
