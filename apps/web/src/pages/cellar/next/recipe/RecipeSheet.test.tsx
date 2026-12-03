@@ -1606,3 +1606,31 @@ describe('the sheet’s cards open what is in a serve (r36 recipes audit, gap 9)
     expect(screen.getByTestId('drink-card-margin')).toHaveTextContent('₺393,00');
   });
 });
+
+describe('cost the garnish (r112 drinks-g2)', () => {
+  it('"Cost it" adds a counted each line named for the garnish, opens the shelf, and saves 1/N with no usable share', async () => {
+    const ORANGE = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+    serve(negroni(), [{ id: ORANGE, name: 'Orange', kind: 'fruit', uom: 'each', bottleSizeMl: null }]);
+    h.put.mockResolvedValue({ data: { versionId: 'v6', version: 6, lines: [] } });
+    mount();
+    const garnish = await screen.findByLabelText('Garnish');
+    fireEvent.change(garnish, { target: { value: 'Campari' } });
+    // A counted line already carries it: nothing is offered.
+    expect(screen.queryByTestId('garnish-uncosted')).toBeNull();
+    fireEvent.change(garnish, { target: { value: 'Orange twist' } });
+    expect(screen.getByTestId('garnish-uncosted')).toHaveTextContent('Garnish is not costed.');
+    const before = screen.getAllByTestId('recipe-line').length;
+    fireEvent.click(screen.getByRole('button', { name: 'Cost it' }));
+    expect(screen.getAllByTestId('recipe-line')).toHaveLength(before + 1);
+    expect(screen.queryByTestId('garnish-uncosted')).toBeNull();
+    expect(document.activeElement).toBe(screen.getByLabelText('1 of'));
+    fireEvent.click(await screen.findByRole('button', { name: /^Orange(?! twist)/ }));
+    fireEvent.change(screen.getByLabelText('1 of'), { target: { value: '12' } });
+    expect(screen.getByTestId('recipe-piece')).toHaveTextContent(/from one Orange$/);
+    fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
+    await waitFor(() => expect(h.put).toHaveBeenCalledTimes(1));
+    const added = h.put.mock.calls[0][1].lines.at(-1);
+    expect(added).toEqual({ role: 'stocked', inventoryId: ORANGE, label: 'Orange twist', qty: 1 / 12, unit: 'each', usablePct: null });
+    expect(h.put.mock.calls[0][1].garnish).toBe('Orange twist');
+  });
+});
