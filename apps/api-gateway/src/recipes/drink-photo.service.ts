@@ -13,6 +13,10 @@
  *   stored file can only ever sit under the house that owns the drink.
  * - Every metadata block is removed before storing (drink-photo.ts): EXIF GPS
  *   would put the house's location in a stored file.
+ * - No orphan (DD-r110-45, r111): the row is moved by compare-and-swap from
+ *   the path this request read, so of two writers racing, the second re-reads
+ *   and swaps again, and every file a swap replaced goes in the same request.
+ *   A last-writer-wins update would orphan the first writer's file.
  * - A read gives `photoUrl`, a signed URL good for 10 minutes, to any role of
  *   the house: a photo is not money. A failed photo read gives no photo and is
  *   logged; it never fails the recipe or the book it decorates.
@@ -28,6 +32,8 @@ export const PHOTO_BUCKET = "drink-photos";
 export const PHOTO_URL_SECONDS = 600;
 export const PHOTO_NOT_STORED = "The photo could not be stored just now. Nothing was changed.";
 const CHUNK = 100;
+/** Compare-and-swap rounds before a busy drink's photo write gives up (and stores nothing). */
+export const SWAP_TRIES = 3;
 /** recipes.service NOT_THIS_HOUSE, the same words (not imported: recipes.service reads photos from here). */
 export const DRINK_NOT_THIS_HOUSE = "This drink is not on this house's list.";
 
@@ -98,9 +104,25 @@ export class DrinkPhotoService {
     if (error) logger.warn(`old drink photo not removed (${path}): ${error.message}`);
   }
 
+  /**
+   * Point the drink at `next` only while it still names the path this request read; on a miss someone else moved it,
+   * so read again and retry. Answers the path it replaced, which the caller removes.
+   */
+  private async swap(restaurantId: string, cocktailId: string, next: string | null, read: string | null): Promise<string | null> {
+    let old = read;
+    for (let i = 0; i < SWAP_TRIES; i += 1) {
+      const q = this.db.getClient().from("cocktails").update({ photo_path: next }).eq("id", cocktailId).eq("restaurant_id", restaurantId);
+      const { data, error } = await (old === null ? q.is("photo_path", null) : q.eq("photo_path", old)).select("id");
+      if (error) throw new ServiceUnavailableException(PHOTO_NOT_STORED);
+      if ((data ?? []).length > 0) return old;
+      old = (await this.houseDrink(restaurantId, cocktailId)).photo_path;
+    }
+    throw new ServiceUnavailableException(PHOTO_NOT_STORED);
+  }
+
   /** PUT: store the photo, cleaned, as the drink's one photo. */
   async put(restaurantId: string, cocktailId: string, imageBase64: string): Promise<{ photoUrl: string | null }> {
-    const old = (await this.houseDrink(restaurantId, cocktailId)).photo_path;
+    const read = (await this.houseDrink(restaurantId, cocktailId)).photo_path;
     const raw = Buffer.from(imageBase64.replace(/^data:[^,]*,/, ""), "base64");
     const clean = cleanPhoto(raw);
     if ("refused" in clean) throw new BadRequestException(clean.refused);
@@ -108,14 +130,12 @@ export class DrinkPhotoService {
     const path = photoPath(restaurantId, cocktailId, randomUUID(), clean.type.ext);
     const up = await client.storage.from(PHOTO_BUCKET).upload(path, clean.bytes, { contentType: clean.type.mime, upsert: false });
     if (up.error) throw new ServiceUnavailableException(PHOTO_NOT_STORED);
-    const { error } = await client
-      .from("cocktails")
-      .update({ photo_path: path })
-      .eq("id", cocktailId)
-      .eq("restaurant_id", restaurantId);
-    if (error) {
+    let old: string | null;
+    try {
+      old = await this.swap(restaurantId, cocktailId, path, read);
+    } catch (err) {
       await this.dropFile(path);
-      throw new ServiceUnavailableException(PHOTO_NOT_STORED);
+      throw err;
     }
     await this.dropFile(old);
     return { photoUrl: await photoUrlOf(client, restaurantId, cocktailId) };
@@ -123,15 +143,8 @@ export class DrinkPhotoService {
 
   /** DELETE: the drink has no photo, and its file goes. */
   async remove(restaurantId: string, cocktailId: string): Promise<{ photoUrl: null }> {
-    const old = (await this.houseDrink(restaurantId, cocktailId)).photo_path;
-    const { error } = await this.db
-      .getClient()
-      .from("cocktails")
-      .update({ photo_path: null })
-      .eq("id", cocktailId)
-      .eq("restaurant_id", restaurantId);
-    if (error) throw new ServiceUnavailableException(PHOTO_NOT_STORED);
-    await this.dropFile(old);
+    const read = (await this.houseDrink(restaurantId, cocktailId)).photo_path;
+    await this.dropFile(await this.swap(restaurantId, cocktailId, null, read));
     return { photoUrl: null };
   }
 }
