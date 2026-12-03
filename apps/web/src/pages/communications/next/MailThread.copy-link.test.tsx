@@ -172,7 +172,7 @@ describe('a thread the reader may not see', () => {
     await screen.findByTestId('thread-missing');
     fireEvent.click(screen.getByTestId('thread-missing-back'));
     await waitFor(() => expect(screen.queryByTestId('thread-missing')).toBeNull());
-    expect(screen.queryByText(/Back to everyone/)).toBeNull();
-    expect(screen.queryByText(/Back to their threads/)).toBeNull();
+    // The person's own threads page (its "← Everyone" link) is not where Back to Mail lands.
+    expect(screen.queryByRole('region', { name: 'Threads' })).toBeNull();
   });
 });
