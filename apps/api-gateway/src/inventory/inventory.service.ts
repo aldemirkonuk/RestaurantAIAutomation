@@ -8,6 +8,7 @@ import {
   Inject,
   forwardRef,
 } from "@nestjs/common";
+import { bucketActivity, houseZoneOrRefuse, readLedgerPages, type LedgerRow } from "./item-activity-days";
 import { readHouseThresholdMin } from "./house-par";
 import { DatabaseService } from "../database/database.service";
 import { readViewWhole } from "./read-view-whole";
@@ -1121,120 +1122,87 @@ export class InventoryService {
   }
 
   /**
-   * Activity for one inventory item, powering the row-expansion insight cards:
-   *   - daily: depletion per day for the last 14 days (velocity chart)
-   *   - heat:  7x8 matrix (Mon..Sun x 4pm..11pm) of depletion counts over the
-   *            last 28 days (busy-hours heatmap)
-   * Sourced from the inventory_transactions ledger; only outbound movements
-   * (sales, pours, negative adjustments) count as depletion.
+   * Activity for one inventory item, powering the row-expansion insight cards
+   * and the Usage card's 30-day evidence:
+   *   - daily:  depletion per house day for the last 14 days (velocity chart)
+   *   - heat:   7x8 matrix (Mon..Sun x 4pm..11pm, house clock) of depletion
+   *             over the last 28 days (busy-hours heatmap)
+   *   - days30: the last 30 house days, what left the shelf split by cause
+   *             (sold, written off, given away, found short, found over, other)
+   * Days and hours are the HOUSE's (restaurants.timezone, r111 g1); a house
+   * with no known zone is refused in words, never drawn in UTC.
    */
   async getItemActivity(restaurantId: string, itemId: string) {
     const client = this.dbService.getClient();
-    const since = new Date();
-    since.setDate(since.getDate() - 28);
 
-    // Newest first, in pages, until the 28-day window is spent. One read capped
-    // at 2000 ascending rows silently dropped the NEWEST days of a pour-heavy
-    // good from the 14-day chart. Only the three columns the sums use travel.
+    const { data: house, error: houseError } = await client
+      .from("restaurants")
+      .select("timezone")
+      .eq("id", restaurantId)
+      .maybeSingle();
+    if (houseError) {
+      throw new Error(
+        `this house's time zone could not be read (${houseError.message}), so the days of item ${itemId}'s movements cannot be drawn.`,
+      );
+    }
+    const timeZone = houseZoneOrRefuse((house as { timezone?: unknown } | null)?.timezone);
+
+    const now = new Date();
+    // 31 days back covers the first of the 30 house days in any zone.
+    const since = new Date(now.getTime() - 31 * 24 * 3600 * 1000);
+
+    // Newest first, in pages, until the window is spent. One read capped at
+    // 2000 ascending rows silently dropped the NEWEST days of a pour-heavy
+    // good. Only the columns the sums use travel; id breaks ties so a page
+    // edge never repeats or skips a row that shares its moment.
     const PAGE = 1000;
-    const MAX_PAGES = 50; // 50,000 movements in 28 days; past it the door says so.
-    const data: any[] = [];
-    let truncated = false;
-    for (let page = 0; ; page++) {
-      const { data: rows, error } = await client
-        .from("inventory_transactions")
-        .select("quantity_change, transaction_type, created_at")
-        .eq("restaurant_id", restaurantId)
-        .eq("inventory_id", itemId)
-        .gte("created_at", since.toISOString())
-        .order("created_at", { ascending: false })
-        .range(page * PAGE, page * PAGE + PAGE - 1);
+    const MAX_PAGES = 50; // 50,000 movements in 31 days; past it the door says so.
+    const read = await readLedgerPages<LedgerRow>(
+      async (from, to) => {
+        const { data, error } = await client
+          .from("inventory_transactions")
+          .select("quantity_change, transaction_type, transaction_date, created_at")
+          .eq("restaurant_id", restaurantId)
+          .eq("inventory_id", itemId)
+          .gte("transaction_date", since.toISOString())
+          .order("transaction_date", { ascending: false })
+          .order("id", { ascending: false })
+          .range(from, to);
+        return { data: (data as LedgerRow[]) ?? null, error };
+      },
+      PAGE,
+      MAX_PAGES,
+    );
 
-      // A FAILED READ IS NOT AN EMPTY LEDGER (ADR 0067). Returning zeroes here
-      // made an outage indistinguishable from a shelf nothing had moved on.
-      if (error) {
-        this.logger.error(
-          `getItemActivity ledger query failed: ${error.message}`,
-        );
-        throw new Error(
-          `the movement history of item ${itemId} could not be read (${error.message}). Nothing is claimed about this shelf — an empty chart here would mean "nothing moved", which is not what we know.`,
-        );
-      }
-      const got = (rows as any[]) || [];
-      data.push(...got);
-      if (got.length < PAGE) break;
-      if (page + 1 >= MAX_PAGES) {
-        truncated = true;
-        break;
-      }
+    // A FAILED READ IS NOT AN EMPTY LEDGER (ADR 0067). Returning zeroes here
+    // made an outage indistinguishable from a shelf nothing had moved on.
+    if (read.error) {
+      this.logger.error(`getItemActivity ledger query failed: ${read.error.message}`);
+      throw new Error(
+        `the movement history of item ${itemId} could not be read (${read.error.message}). Nothing is claimed about this shelf — an empty chart here would mean "nothing moved", which is not what we know.`,
+      );
     }
 
-    const dayKey = (d: Date) => d.toISOString().slice(0, 10);
-    const outMap = new Map<string, number>();
-    const inMap = new Map<string, number>();
-    // heat[dow][slot]: dow 0=Mon..6=Sun, slot 0..7 = 16:00..23:00. Depletion
-    // only — the heatmap answers "when do we pour this", and a truck arriving
-    // at 17:00 is not a busy hour.
-    const heat: number[][] = Array.from({ length: 7 }, () => Array(8).fill(0));
-    let totalOut = 0;
-    let totalIn = 0;
-
-    const fourteenDaysAgo = new Date();
-    fourteenDaysAgo.setDate(fourteenDaysAgo.getDate() - 14);
-
-    for (const row of data) {
-      const qty = Number(row.quantity_change ?? 0);
-      if (!Number.isFinite(qty) || qty === 0) continue;
-      const type = String(row.transaction_type || "").toLowerCase();
-      // Sign is the classifier. The type list stays only because some depletion
-      // writers record a positive magnitude; dropping it would move numbers
-      // that were already being reported correctly.
-      const isOut = qty < 0 || ["sale", "pour", "glass_pour"].includes(type);
-      const magnitude = Math.abs(qty);
-      const ts = new Date(row.created_at);
-      const k = dayKey(ts);
-
-      if (isOut) {
-        totalOut += magnitude;
-        if (ts >= fourteenDaysAgo)
-          outMap.set(k, (outMap.get(k) ?? 0) + magnitude);
-        const dow = (ts.getDay() + 6) % 7; // Mon=0
-        const slot = ts.getHours() - 16;
-        if (slot >= 0 && slot < 8) heat[dow][slot] += magnitude;
-      } else {
-        // EVERY inbound writer, named or not: a delivery booking
-        // (`reference_type = 'delivery'`, `transaction_type = 'purchase'`), a
-        // manual adjustment, a transfer in. Before 2026-09-06 this branch did
-        // not exist and a booked delivery left no trace on this door at all.
-        totalIn += magnitude;
-        if (ts >= fourteenDaysAgo)
-          inMap.set(k, (inMap.get(k) ?? 0) + magnitude);
-      }
-    }
-
-    // Dense 14-day series (zero-filled) so the chart has a stable x-axis.
-    const daily: Array<{ date: string; out: number; in: number }> = [];
-    for (let i = 13; i >= 0; i--) {
-      const d = new Date();
-      d.setDate(d.getDate() - i);
-      const k = dayKey(d);
-      daily.push({ date: k, out: outMap.get(k) ?? 0, in: inMap.get(k) ?? 0 });
-    }
-
+    const b = bucketActivity(read.rows, timeZone, now);
     return {
-      daily,
-      heat,
-      totalOut28d: totalOut,
-      totalIn28d: totalIn,
-      // True only past 50,000 movements in 28 days: the oldest ones are then
+      daily: b.daily,
+      heat: b.heat,
+      totalOut28d: b.totalOut28d,
+      totalIn28d: b.totalIn28d,
+      days30: b.days30,
+      timeZone,
+      // True only past 50,000 movements in 31 days: the oldest ones are then
       // missing from the totals, and the door says so rather than staying quiet.
-      truncated,
+      truncated: read.truncated,
       // The door SAYS what it counted. A zeroed series means "these movements
       // did not happen", never "this kind of movement is not looked at".
       includes: {
         out: "movements off the shelf: any negative quantity_change, plus sale/pour/glass_pour rows recorded as a positive magnitude",
         in: "movements onto the shelf: any other positive quantity_change, including deliveries booked at the door (reference_type 'delivery'), manual adjustments and transfers in",
-        window: "28 days for the totals, the last 14 days for the daily series",
+        window: "28 days for the totals, the last 14 house days for the daily series, the last 30 house days for days30",
+        days30:
+          "sale = sold (voids net on their own day, so a day may be negative); waste = written off; comp = given away; adjustment, correction and reconciliation = found short or found over by sign; purchase, return, transfer and initial are not drawn",
+        other: b.otherTypes,
       },
     };
   }

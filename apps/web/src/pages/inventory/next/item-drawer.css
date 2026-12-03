@@ -161,7 +161,7 @@ button.ivd-card:active {
   margin-inline: -4px;
 }
 .ivd-evwrap[data-open='true'] .ivd-evidence {
-  animation: ivd-ev-in 160ms ease-out 40ms both;
+  animation: ivd-ev-in 160ms ease-out 40ms backwards;
 }
 /* A second card pressed while the card is open replays the fade on the new content, with no 40 ms wait: the
    section is keyed by the card, so it is a new node. Height is not tweened (DD-r106-32). */
@@ -212,7 +212,7 @@ button.ivd-card:active {
 }
 .ivd-arrive {
   /* What replaces a "Reading…" note comes in with a short fade, not a hard text swap. */
-  animation: ivd-ev-in 160ms ease-out both;
+  animation: ivd-ev-in 160ms ease-out backwards;
 }
 @media (prefers-reduced-motion: reduce) {
   .ivd-arrive {

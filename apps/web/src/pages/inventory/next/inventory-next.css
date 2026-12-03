@@ -415,7 +415,13 @@
   height: 100%;
   background: var(--seal);
   transform-origin: left center;
-  animation: iv-parfill 400ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  /* Fill mode none: a finished fill is released, so a settled row holds no animation. */
+  animation: iv-parfill 400ms cubic-bezier(0.22, 1, 0.36, 1) none;
+  /* A saved count moves the bar from the old scale to the new one in place. */
+  transition: transform 240ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.iv-parbar > i[data-still='true'] {
+  animation: none;
 }
 @keyframes iv-parfill {
   from {
@@ -551,6 +557,88 @@
 }
 .iv-bars > i[data-peak='true'] {
   border-top-color: var(--seal);
+}
+/* The stock book's 30 days (r111 g1). The 56 px box is drawn from the first
+   frame, with the bars' own geometry (44 px of stacked bars, a 2 px gap, a
+   10 px found-over strip), so the bars arriving shift nothing. One container
+   entrance, no per-bar stagger; under reduced motion nothing moves or fades
+   (ADR 0112): the animation exists only under no-preference. */
+.iv-ldays-box {
+  height: 56px;
+}
+.iv-ldays {
+  display: grid;
+  grid-template-rows: 44px 10px;
+  row-gap: 2px;
+  height: 56px;
+  transform-origin: bottom;
+}
+.iv-ldays-bars,
+.iv-ldays-over {
+  display: flex;
+  gap: 2px;
+}
+.iv-ldays-bars {
+  align-items: flex-end;
+}
+.iv-ldays-over {
+  align-items: flex-start;
+}
+.iv-ldays-bars > i,
+.iv-ldays-over > i {
+  flex: 1;
+  min-width: 2px;
+  height: 100%;
+  display: flex;
+  flex-direction: column-reverse;
+}
+.iv-ldays-over > i {
+  flex-direction: column;
+}
+.iv-ldays b {
+  display: block;
+  width: 100%;
+}
+.iv-ldays b[data-cause='sold'] {
+  background: var(--seal-tint);
+  border-top: 1px solid var(--seal-ring);
+}
+.iv-ldays b[data-cause='wasted'] {
+  background: var(--ink-2);
+  opacity: 0.55;
+}
+.iv-ldays b[data-cause='given'] {
+  background: var(--seal-ring);
+}
+.iv-ldays b[data-cause='short'],
+.iv-ldays b[data-cause='other'] {
+  background: repeating-linear-gradient(135deg, var(--seal-ring) 0 2px, transparent 2px 4px);
+}
+.iv-ldays-over b {
+  background: var(--seal);
+  opacity: 0.6;
+}
+.iv-ldays-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 11.5px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .iv-ldays {
+    animation: iv-ldays-in 200ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  }
+}
+@keyframes iv-ldays-in {
+  from {
+    transform: scaleY(0.96);
+  }
+  to {
+    transform: scaleY(1);
+  }
 }
 .iv-barscale {
   display: flex;
@@ -1170,7 +1258,7 @@ html .mdv-ovl .iv-sheet-body .mdv-select__control {
   border-bottom: 1px solid var(--paper-2);
   background: var(--paper-0);
   /* Only transform and opacity move. */
-  animation: ivc-in 200ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation: ivc-in 200ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
   animation-delay: calc(var(--i, 0) * 18ms);
   transition: transform 90ms ease-out;
 }
