@@ -164,6 +164,26 @@ for k, v in sorted(created.items()):
     if k not in granted:
         problems.append(f"{k[0]}({', '.join(k[1])}) created in {v} and never granted to service_role")
 
+# Mail TABLES the browser must never reach (r111 mail-gap g2): row level
+# security on, every privilege revoked from PUBLIC, anon and authenticated,
+# and never granted back to them by a later migration.
+MAIL_TABLES = ("mail_thread_holders",)
+alltext = {os.path.basename(f)[:14]: strip(open(f).read()) for f in files}
+for table in MAIL_TABLES:
+    made = [v for v, t in alltext.items() if re.search(rf"CREATE\s+TABLE(?:\s+IF\s+NOT\s+EXISTS)?\s+public\.{table}\b", t, re.I)]
+    if not made:
+        problems.append(f"table {table} is not created by any migration; the check is not reading it")
+        continue
+    joined = "\n".join(alltext[v] for v in sorted(alltext) if v >= made[0])
+    if not re.search(rf"ALTER\s+TABLE\s+public\.{table}\s+ENABLE\s+ROW\s+LEVEL\s+SECURITY", joined, re.I):
+        problems.append(f"table {table} never has row level security enabled")
+    rv = re.search(rf"REVOKE\s+ALL\s+ON\s+TABLE\s+public\.{table}\s+FROM\s+([^;]*);", joined, re.I)
+    if not rv or not ROLES <= set(re.findall(r"\w+", rv.group(1).lower())):
+        problems.append(f"table {table} is never revoked from PUBLIC, anon, authenticated")
+    for g in re.finditer(rf"GRANT\s+[^;]*?\s+ON\s+(?:TABLE\s+)?public\.{table}\s+TO\s+([^;]*);", joined, re.I):
+        if re.search(r"\b(anon|authenticated|public)\b", g.group(1).lower()):
+            problems.append(f"table {table} is granted to {g.group(1).strip()}")
+
 if len(created) < 9:
     problems.append(f"only {len(created)} mail functions found; the check is not reading what it says")
 if not any(k[0] == "house_inbox_claim_read" for k in created):
@@ -171,4 +191,4 @@ if not any(k[0] == "house_inbox_claim_read" for k in created):
 if problems:
     print("FAIL -- " + "; ".join(problems))
     sys.exit(1)
-print(f"PASS -- {len(created)} Mail functions, each revoked from PUBLIC, anon, authenticated and granted to service_role only")
+print(f"PASS -- {len(created)} Mail functions, each revoked from PUBLIC, anon, authenticated and granted to service_role only; {len(MAIL_TABLES)} Mail table(s) with RLS on and no client grant")
