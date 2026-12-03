@@ -69,11 +69,12 @@ export function TillHistory({ houseId }: { houseId: string | null | undefined })
 
   return (
     <div className="py-6 font-serif text-2xl" data-testid="house-till-history">
-      <span className="block text-xs uppercase tracking-[0.12em] text-[#1a5e6b]">Optional · for your counts</span>
+      <span className="block text-xs uppercase tracking-[0.12em] text-[#1a5e6b]">Optional · kept for later</span>
       <span className="mt-2 block">Your till&apos;s last 90 days</span>
       {answer && state.kind !== 'reading' && (
         <div className="mt-2 font-sans text-base" role="status">
           <p>{daysSaid(answer.daysRead)}</p>
+          <p className="mt-1 text-sm text-[#6d685f]" data-testid="house-till-unused">Nothing uses these days yet.</p>
           {answer.daysHeldByChecksSaid && (
             <p className="mt-1 text-sm text-[#6d685f]" data-testid="house-till-held">
               {answer.daysHeldByChecksSaid}
