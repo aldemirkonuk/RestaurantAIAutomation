@@ -25,11 +25,15 @@ describe('menu step taps', () => {
     expect(change.className).toContain('-my-3.5')
   })
 
-  it('the website label is a 44 px tap that keeps its 24 px of room', () => {
+  it('the website label is a 44 px tap that keeps its room, whatever its line height', () => {
     render(<MenuFromWebsite website={null} onSuccess={vi.fn()} />)
     const label = screen.getByText('Or the menu on your website')
-    expect(label.style.minHeight).toBe('44px')
-    // 10 px margin + 14 px text before; -5 + 44 - 15 = 24 now.
-    expect(parseInt(label.style.marginTop, 10) + 44 + parseInt(label.style.marginBottom, 10)).toBe(24)
+    const pad = parseInt(label.style.paddingTop, 10)
+    // text + 2 x 15 >= 44 for any line of 14 px or more
+    expect(pad).toBeGreaterThanOrEqual(15)
+    expect(label.style.paddingBottom).toBe(label.style.paddingTop)
+    // the margin before was 10 px (endpaper.css); what padding adds, margin takes back
+    expect(parseInt(label.style.marginTop, 10)).toBe(10 - pad)
+    expect(parseInt(label.style.marginBottom, 10)).toBe(-pad)
   })
 })
