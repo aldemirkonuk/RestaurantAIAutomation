@@ -457,14 +457,20 @@ export default function ReportsNext({ ground }: ReportsNextProps) {
           />
         )}
 
-        <footer className="rp-foot">
-          <Wordmark size={13} />
-          <p>
-            Spend is money paid to vendors; “through the till” is money taken from guests. This
-            sheet never adds one to the other, and it prints an em dash wherever the engine could
-            not compute a figure.
-          </p>
-        </footer>
+        {/* The footer waits for the same read the sheet waits on (the insight
+            register), so it is drawn once under the settled sheet, not at the
+            top on first paint and shoved down as the cuttings fill in. No
+            restaurant, or a failed read, has nothing left to wait for. */}
+        {(data.restaurantId === null || !data.reading.loading) && (
+          <footer className="rp-foot">
+            <Wordmark size={13} />
+            <p>
+              Spend is money paid to vendors; “through the till” is money taken from guests. This
+              sheet never adds one to the other, and it prints an em dash wherever the engine could
+              not compute a figure.
+            </p>
+          </footer>
+        )}
       </div>
 
       {/* One live region for the whole sheet. It reports the position the
