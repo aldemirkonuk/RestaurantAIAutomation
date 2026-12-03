@@ -490,11 +490,15 @@ export interface DrinkFigureRow {
   goods?: DrinkGood[];
 }
 
-/** One good a drink pours; `via` names the made component it is reached through. */
+/**
+ * One good a drink pours; `via` names the made component it is reached through. `gone` says the linked good
+ * is off the shelf (archived or deleted in /inventory); absent from an older gateway, read as on the shelf.
+ */
 export interface DrinkGood {
   inventoryId: string | null;
   name: string;
   via: string | null;
+  gone?: 'archived' | 'deleted' | null;
 }
 
 /** One drink's printable card (GET /recipes/:rid/drinks/cards): the same for every role, no money at any key. */

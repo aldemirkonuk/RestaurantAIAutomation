@@ -48,6 +48,7 @@ import { COPY_CANNOT_CARRY, COPY_RECIPE_FAILED, copyFields, copyRefused, copySai
 import MenuDrinksOffer from './MenuDrinksOffer';
 import LooseLines from './recipe/LooseLines';
 import SwapGood from './recipe/SwapGood';
+import { goneIn, sayGone } from './recipe/goneGoods';
 import { readingRowCount } from './readingRows';
 import { PRICE_UNREAD, priceText, readPrice } from './recipe/price-text';
 import { ShareBasisCaption, ShareFigure, marginPerServe, pourCostShare } from './recipe/DrinkCards';
@@ -284,7 +285,12 @@ export default function CocktailRegister({
   const pouring = goodParam && goodsRead ? (data?.rows ?? []).filter((c) => goodsOf(c.id).some((g) => g.inventoryId === goodParam)) : [];
   const goodName = goodParam ? ((data?.rows ?? []).flatMap((c) => goodsOf(c.id)).find((g) => g.inventoryId === goodParam)?.name ?? null) : null;
   const byGood = goodParam ? searched.filter((c) => pouring.some((p) => p.id === c.id)) : searched;
-  const byAllergen = byGood.filter((c) => keptFor(figures.byId?.get(c.id)?.allergens, allergen));
+  // /cocktails?gone=1 (r112 drinks-g1), owners and managers: only the drinks that pour a good /inventory has archived or
+  // deleted, on their own lines or through a made line. With none left the filter lets go, so the list never empties on it.
+  const goneIds = goodsRead ? (data?.rows ?? []).filter((c) => goneIn(goodsOf(c.id)).length > 0).map((c) => c.id) : [];
+  const goneOn = manages && params.get('gone') === '1' && !(goodsRead && goneIds.length === 0);
+  const byGone = goneOn ? byGood.filter((c) => goneIds.includes(c.id)) : byGood;
+  const byAllergen = byGone.filter((c) => keptFor(figures.byId?.get(c.id)?.allergens, allergen));
   // Which drinks have no recipe: known only once the figures are read.
   const bareIds = figures.byId ? (data?.rows ?? []).filter((c) => !figures.byId?.get(c.id)?.hasRecipe).map((c) => c.id) : [];
   // Drinks with a recipe whose cost is not known (a line has no price). Said only once the figures are read.
@@ -478,7 +484,7 @@ export default function CocktailRegister({
       {/* Every drink's lines with no shelf good, in one queue (r108 drinks-g9); owners and managers. */}
       <LooseLines manages={manages} />
       {/* Swap one good for another in every drink (r108 drinks-g10); owners and managers. */}
-      <SwapGood manages={manages} />
+      <SwapGood manages={manages} figures={figures.byId && !figures.goodsUnread ? [...figures.byId.values()] : null} />
 
       {draft && manages ? (
         <div className="cl-panel" style={{ marginTop: 12 }} data-testid="cocktail-draft">
@@ -643,7 +649,7 @@ export default function CocktailRegister({
                   <NoCostYet unknown={uncostedIds.length} of={data.rows.length} noun="drinks" only={onlyUncosted} onOnly={(v) => { flip.before(); setOnlyUncosted(v); if (v) setOnlyBare(false); }} />
                 </div>
               ) : null}
-              <AllergenCheck value={allergen} onChange={slid(setAllergen)} hidden={byGood.length - byAllergen.length} noun="drinks" />
+              <AllergenCheck value={allergen} onChange={slid(setAllergen)} hidden={byGone.length - byAllergen.length} noun="drinks" />
             </>
           ) : null}
 
@@ -706,6 +712,25 @@ export default function CocktailRegister({
                   `${rows.length} ${rows.length === 1 ? 'drink' : 'drinks'}`
                 )}
               </p>
+              {manages && goneIds.length > 0 ? (
+                <button
+                  type="button"
+                  className="cl-btn cl-focus"
+                  data-testid="cocktails-gone-chip"
+                  aria-pressed={goneOn}
+                  onClick={() => {
+                    flip.before();
+                    setParams((prev) => {
+                      const kept = new URLSearchParams(prev);
+                      if (goneOn) kept.delete('gone');
+                      else kept.set('gone', '1');
+                      return kept;
+                    }, { replace: true });
+                  }}
+                >
+                  Pours a good off the shelf ({goneIds.length})
+                </button>
+              ) : null}
               <ExportMenu variant="soft" size="sm" label="Export" count={rows.length} onExport={exportList} title="Export the drinks shown, in the order shown" />
               <RecipeBook />
               <LearnSpecs />
@@ -755,6 +780,11 @@ export default function CocktailRegister({
                         {matchedGoods(c.id)[0] ? (
                           <span className="cl-dim" style={{ display: 'block', fontSize: 12 }} data-testid={`drink-good-${c.id}`}>
                             {sayPour(matchedGoods(c.id))}
+                          </span>
+                        ) : null}
+                        {goneOn && goneIn(goodsOf(c.id)).length ? (
+                          <span className="cl-dim" style={{ display: 'block', fontSize: 12 }} data-testid={`drink-gone-${c.id}`}>
+                            {sayGone(goneIn(goodsOf(c.id)))}
                           </span>
                         ) : null}
                       </td>
