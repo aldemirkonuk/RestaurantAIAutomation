@@ -51,6 +51,16 @@
  */
 
 import {
+  ALSO_TO_NEEDS_ANSWER,
+  ALSO_TO_NOT_THEIRS,
+  ALSO_TO_ROLE,
+  alsoToCandidates,
+  alsoToList,
+  houseOwnAddresses,
+  notAllowed,
+  sameAddress,
+} from "./also-to";
+import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
@@ -114,10 +124,14 @@ export function houseLetterSealArgs(
     body: string;
     orderId?: string | null;
     answers?: string | null;
+    alsoTo?: readonly string[] | null;
   },
   files?: readonly SealedFile[],
 ): Record<string, unknown> {
+  // The people copied (r112 g1) are held by the seal; a letter copying no one hashes as before.
+  const cc = alsoToList(dto.alsoTo).map((a) => a.toLowerCase()).sort();
   return {
+    ...(cc.length ? { cc } : {}),
     ...(files?.length ? { files: files.map((f) => ({ id: f.id, sha256: f.sha256, size: f.size })) } : {}),
     providerId: dto.providerId ?? null,
     // A reply to a team or guest letter has no vendor: the hold is over the
@@ -697,6 +711,8 @@ export class HouseLettersService {
   }): Promise<{
     from: { name: string | null; address: string | null };
     to: string;
+    /** The people the writer chose to copy (r112 g1); empty when none. */
+    cc: string[];
     replyTo: string | null;
     subject: string;
     inReplyTo: string | null;
@@ -738,11 +754,13 @@ export class HouseLettersService {
       throw new ConflictException(`${identity.words} Nothing was queued and nothing was sent.`);
     }
     const address = identity.address ?? identity.grant?.accountEmail ?? "";
+    const cc = await this.checkAlsoTo(restaurantId, dto, params.role, answered, to, address);
     let lines: string[];
     try {
       lines = buildLetterHeaders({
         from: address,
         to,
+        ...(cc.length ? { cc } : {}),
         subject: dto.subject,
         ...(answered?.inReplyTo ? { inReplyTo: answered.inReplyTo } : {}),
         ...(answered?.references ? { references: answered.references } : {}),
@@ -760,6 +778,7 @@ export class HouseLettersService {
     return {
       from: { name: null, address: address || null },
       to: valueOf("To") ?? to,
+      cc,
       replyTo: valueOf("Reply-To"),
       subject: dto.subject,
       inReplyTo: valueOf("In-Reply-To"),
@@ -933,6 +952,8 @@ export class HouseLettersService {
         `${identity.words} Nothing was queued and nothing was sent.`,
       );
     }
+    // ── 3b. the others on their letter (r112 g1): before the seal ───────────
+    const cc = await this.checkAlsoTo(restaurantId, dto, params.role, answered, match.email, identity.address);
 
     // ── 4. the house must still be using the grant that identity rests on ───
     // ADR 0114: a manager may cut the house off from a member's grant without
@@ -1028,9 +1049,12 @@ export class HouseLettersService {
       // Who released it, and under which grant (ADR 0175 D9/D10).
       sent_by_user_id: userId,
       sent_under_grant_id: standing.basis === "grant" ? standing.grant.id : null,
+      // To and Cc, as an inbound letter keeps them, so the thread shows who it went to (r112 g1).
+      ...(cc.length ? { to_addresses: [match.email, ...cc] } : {}),
       email_headers: {
         subject: dto.subject,
         to: match.email,
+        ...(cc.length ? { cc } : {}),
         sender_address: identity.address,
         sender_kind: identity.kind,
         // The grant this letter leaves through, pinned now (QA round 26,
@@ -1387,6 +1411,39 @@ export class HouseLettersService {
     };
   }
 
+  /**
+   * "Also write to" (r112 g1, ADR 0396 note): an owner's or a manager's reply may
+   * copy the people the answered letter, and the newest letter a person wrote on
+   * that thread, went to, and no one else. The house's own addresses (every live
+   * grant's mailbox, the sending address, the relay domains) and the writer
+   * already in To are never among them. Returns the list to seal, store and send.
+   */
+  private async checkAlsoTo(
+    restaurantId: string,
+    dto: QueueLetterDto,
+    role: string | null | undefined,
+    answered: { stored: unknown[] } | null,
+    to: string,
+    sendingAddress: string | null | undefined,
+  ): Promise<string[]> {
+    const asked = alsoToList(dto.alsoTo);
+    if (!asked.length) return [];
+    if (!isOwnerOrManager(role)) throw new ForbiddenException(ALSO_TO_ROLE);
+    if (!dto.answers || !answered || dto.requestId) throw new UnprocessableEntityException(ALSO_TO_NEEDS_ANSWER);
+    let house: Set<string>;
+    try {
+      house = await houseOwnAddresses(this.db.client, restaurantId);
+    } catch (err) {
+      throw new BadRequestException(
+        `${err instanceof Error ? err.message : String(err)} Nothing was queued and nothing was sent.`,
+      );
+    }
+    if (sendingAddress) house.add(sendingAddress.trim().toLowerCase());
+    const allowed = alsoToCandidates(answered.stored, [to], house);
+    if (notAllowed(asked, allowed).length) throw new UnprocessableEntityException(ALSO_TO_NOT_THEIRS);
+    return asked;
+  }
+
   /** A vendor's name for a notice; null (never a guess) when it cannot be read. */
   /**
    * The letter a reply answers (r28 mail audit, gap 3): this house's, from or
@@ -1409,11 +1466,13 @@ export class HouseLettersService {
     inReplyTo: string | null;
     references: string | null;
     at: string | null;
+    /** The To and Cc stored on the answered letter and on the newest letter a person wrote (r112 g1). */
+    stored: unknown[];
   }> {
     const { data, error } = await this.db.client
       .from("procurement_conversations")
       .select(
-        "id, restaurant_id, provider_id, kind, from_address, direction, channel, sent_at, received_at, message_id, thread_key, email_headers",
+        "id, restaurant_id, provider_id, kind, from_address, to_addresses, direction, channel, sent_at, received_at, message_id, thread_key, email_headers",
       )
       .eq("id", id)
       .eq("restaurant_id", restaurantId)
@@ -1430,6 +1489,7 @@ export class HouseLettersService {
       );
     }
     let person: { kind: "team" | "guest"; address: string } | null = null;
+    const stored: unknown[] = [row.to_addresses];
     if (providerId === null) {
       // A reply to a team member or a guest: that letter's own address, nothing else.
       if (
@@ -1463,6 +1523,7 @@ export class HouseLettersService {
         );
       }
       person = writer;
+      stored.push(writer.toAddresses);
     } else if (row.provider_id !== providerId) {
       throw new UnprocessableEntityException(
         "The letter this answers is from a different vendor. A reply goes to the vendor of that letter; write a new letter to write to someone else. Nothing was queued and nothing was sent.",
@@ -1500,6 +1561,7 @@ export class HouseLettersService {
           : null,
       inReplyTo: own,
       references: chain.length ? chain.join(" ") : null,
+      stored,
       at:
         typeof (row.received_at ?? row.sent_at) === "string"
           ? String(row.received_at ?? row.sent_at)
@@ -1618,12 +1680,12 @@ export class HouseLettersService {
   private async newestPersonWriter(
     restaurantId: string,
     answered: Record<string, any>,
-  ): Promise<{ kind: "team" | "guest"; address: string } | null> {
+  ): Promise<{ kind: "team" | "guest"; address: string; toAddresses: unknown } | null> {
     let rows: Record<string, any>[] = [answered];
     if (typeof answered.thread_key === "string" && answered.thread_key.trim()) {
       const { data, error } = await this.db.client
         .from("procurement_conversations")
-        .select("id, restaurant_id, provider_id, kind, from_address, direction, email_headers")
+        .select("id, restaurant_id, provider_id, kind, from_address, to_addresses, direction, email_headers")
         .eq("restaurant_id", restaurantId)
         .eq("thread_key", answered.thread_key)
         .eq("direction", "inbound")
@@ -1650,7 +1712,7 @@ export class HouseLettersService {
     ) {
       return null;
     }
-    return { kind: newest.kind, address: newest.from_address };
+    return { kind: newest.kind, address: newest.from_address, toAddresses: newest.to_addresses ?? null };
   }
 
   private async vendorNameOf(restaurantId: string, providerId: string | null): Promise<string | null> {
@@ -2415,6 +2477,8 @@ export class HouseLettersService {
           messageId: rfc822MessageId,
           from: identity.address ?? identity.grant.accountEmail ?? "",
           to,
+          // The people the writer copied, as the seal held them (r112 g1).
+          ...(ccOf(headers.cc).length ? { cc: ccOf(headers.cc) } : {}),
           subject,
           text: String(row.message_text ?? ""),
           // A reply from Mail carries the letter it answers (queue, step 2b).
@@ -2654,9 +2718,12 @@ export class HouseLettersService {
   }
 }
 
-/** Case- and whitespace-insensitive address comparison. */
-export function sameAddress(a: string, b: string): boolean {
-  return a.trim().toLowerCase() === b.trim().toLowerCase();
+// Case- and whitespace-insensitive address comparison; one rule with "also write to" (r112 g1).
+export { sameAddress };
+
+/** A queued letter's stored Cc (r112 g1): strings only, anything else is no one. */
+function ccOf(v: unknown): string[] {
+  return Array.isArray(v) ? v.filter((a): a is string => typeof a === "string" && a.trim() !== "") : [];
 }
 
 /** The merge fields a template body actually declares, in order of appearance. */

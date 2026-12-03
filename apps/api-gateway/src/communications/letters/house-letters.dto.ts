@@ -139,6 +139,17 @@ export class QueueLetterDto {
   fileIds?: string[];
 
   @ApiPropertyOptional({
+    type: [String],
+    description:
+      "Also write to (r112 mail-gap g1, an ADR 0396 note): the people the answered letter, or the newest letter a person wrote on its thread, went to, as stored. Owners and managers only, a reply only, at most 10. Any other address answers 422; the house's own addresses are never among them. Part of the seal.",
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(10, { message: "A reply can copy 10 people at most. Nothing was queued and nothing was sent." })
+  @IsEmail({}, { each: true, message: "Only the people their letter went to can be copied. Nothing was queued and nothing was sent." })
+  alsoTo?: string[];
+
+  @ApiPropertyOptional({
     enum: SEND_AT_CHOICES,
     description:
       "A choice on the house's clock (r110 g1), never a client clock. Owners and managers only; not part of the seal.",
