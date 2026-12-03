@@ -1156,6 +1156,21 @@ export class ProcurementService {
       existing = existingRows?.[0] as any | undefined;
     }
 
+    // A `draftOnly` press (the first count's "draft these") only wants an open
+    // order to exist. When one already does, whatever status it is in (APPROVED,
+    // a standing recurrence parent, PARTIALLY_RECEIVED), it is the house's order
+    // and the press carries no unit and no price, so folding it in would turn
+    // "5 cases at 18" into "4 bottles at 0" without a word. Return it as it is.
+    if (existing && dto.providerId && dto.draftOnly === true) {
+      return this.mapOrderRow({
+        ...existing,
+        wine_name:
+          existing.inventory?.wine_name ||
+          (existing.inventory as any)?.wine?.name ||
+          null,
+      } as ProcurementOrderRow);
+    }
+
     if (existing && dto.providerId) {
       const { data: updated, error: updateError } =
         await this.databaseService.supabase
