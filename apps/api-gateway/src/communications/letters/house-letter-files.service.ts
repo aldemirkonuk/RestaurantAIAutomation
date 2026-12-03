@@ -31,6 +31,7 @@ import {
   ForbiddenException,
   Injectable,
   Logger,
+  NotFoundException,
   ServiceUnavailableException,
   UnprocessableEntityException,
 } from "@nestjs/common";
@@ -49,6 +50,9 @@ import {
 } from "../mime-attachments";
 
 export const LETTER_FILES_BUCKET = "letter-files";
+/** Where a received letter's files are kept (mail.service.ts ATTACHMENT_BUCKET). */
+export const FORWARD_SOURCE_BUCKET = "vendor-attachments";
+const MAY_FORWARD = new Set(["owner", "manager"]);
 
 /**
  * UNSENT FILES ARE CLEARED (r111 mail-fix, mail-r111-7). A file the house
@@ -180,6 +184,102 @@ export class HouseLetterFilesService {
       throw new ServiceUnavailableException(`The files could not be recorded (${error.message}). Nothing was uploaded.`);
     }
     return rows.map((r) => ({ id: r.id, name: r.name, contentType: r.content_type, size: r.size, sha256: r.sha256 }));
+  }
+
+  /**
+   * A FORWARD'S FILES (r112 mail-gap g5): the stored files of one of this
+   * house's letters, copied into the letter-files bucket through `upload`, so
+   * they are sealed, tied and re-hashed at release exactly as a writer's own
+   * files are (one path, one set of rules). Owner or manager only. The letter
+   * is read by id AND house (another house's is the same 404 as none). A file
+   * removed under the retention rule is named in `removed`, never copied. When
+   * the rest is over 3 files or 5 MB together, 422 names the files that do not
+   * fit, in the letter's order, and nothing is copied.
+   *
+   * Session's call: copy, not point. Rejected: sealing the original's
+   * `vendor-attachments` path directly, which would need a second release
+   * check over a second bucket for the same promise.
+   */
+  async forwardFiles(params: {
+    restaurantId: string;
+    userId: string;
+    role: string | null | undefined;
+    letterId: string;
+  }): Promise<{
+    files: Array<{ id: string; name: string; contentType: string; size: number; sha256: string }>;
+    removed: string[];
+  }> {
+    if (!MAY_FORWARD.has(String(params.role ?? "").toLowerCase())) {
+      throw new ForbiddenException("Only the house's owner or a manager can forward a letter. Nothing was copied.");
+    }
+    const letter = await this.db.supabase
+      .from("procurement_conversations")
+      .select("id, restaurant_id")
+      .eq("id", params.letterId)
+      .eq("restaurant_id", params.restaurantId)
+      .maybeSingle();
+    if (letter.error) {
+      throw new ServiceUnavailableException(`The letter could not be read (${letter.error.message}). Nothing was copied.`);
+    }
+    if (!letter.data || (letter.data as any).restaurant_id !== params.restaurantId) {
+      throw new NotFoundException("No such letter in this house.");
+    }
+    const { data, error } = await this.db.supabase
+      .from("conversation_attachments")
+      .select("id, conversation_id, filename, mime_type, size_bytes, storage_path, bytes_deleted_at, created_at")
+      .eq("conversation_id", params.letterId)
+      .order("created_at", { ascending: true });
+    if (error) {
+      throw new ServiceUnavailableException(`The letter's files could not be read (${error.message}). Nothing was copied.`);
+    }
+    const rows = ((data ?? []) as any[]).filter((r) => r.conversation_id === params.letterId);
+    const named = (r: any) => safeFilename(typeof r.filename === "string" && r.filename.trim() ? r.filename : "file");
+    const removed = rows.filter((r) => r.bytes_deleted_at || !r.storage_path).map(named);
+    const kept = rows.filter((r) => !r.bytes_deleted_at && r.storage_path);
+    if (!kept.length) return { files: [], removed };
+    // In the letter's order, read only while the set still fits: a stored size
+    // over the cap is named without its bytes being read at all.
+    const bytes: Buffer[] = [];
+    const doNotFit: string[] = [];
+    let total = 0;
+    for (const [i, r] of kept.entries()) {
+      const known = Number(r.size_bytes);
+      const over = (n: number) => i >= OUTBOUND_ATTACHMENT_MAX_FILES || total + n > OUTBOUND_ATTACHMENT_MAX_BYTES;
+      if (doNotFit.length || (Number.isFinite(known) && known >= 0 && over(known))) {
+        doNotFit.push(named(r));
+        continue;
+      }
+      const got = await this.db.supabase.storage.from(FORWARD_SOURCE_BUCKET).download(String(r.storage_path));
+      if (got.error || !got.data) {
+        throw new ServiceUnavailableException(
+          `The file ${named(r)} could not be read (${got.error?.message ?? "no bytes"}). Nothing was copied.`,
+        );
+      }
+      const b = Buffer.from(await (got.data as Blob).arrayBuffer());
+      if (over(b.length)) {
+        doNotFit.push(named(r));
+        continue;
+      }
+      total += b.length;
+      bytes.push(b);
+    }
+    if (doNotFit.length) {
+      throw new UnprocessableEntityException({
+        message: `A letter carries ${OUTBOUND_ATTACHMENT_MAX_FILES} files and ${OUTBOUND_ATTACHMENT_MAX_BYTES / (1024 * 1024)} MB at most, so these do not fit: ${doNotFit.join(", ")}. Nothing was copied.`,
+        doNotFit,
+      });
+    }
+    const files = await this.upload({
+      restaurantId: params.restaurantId,
+      userId: params.userId,
+      role: params.role,
+      files: kept.map((r, i) => ({
+        name: named(r),
+        contentType: typeof r.mime_type === "string" && r.mime_type ? r.mime_type : "application/octet-stream",
+        contentBase64: bytes[i].toString("base64"),
+      })),
+    });
+    return { files, removed };
   }
 
   /**
