@@ -190,12 +190,15 @@ export interface BulkCreateInventoryRequest {
   /** Free-text provenance for the audit trail, e.g. 'menu_scan' or 'manual_receipt'. */
   source?: string;
   reason?: string;
+  /** onboarding-r111-g2: create new goods only; a kept good is skipped untouched and no stock is booked. */
+  createOnly?: boolean;
 }
 
 export interface BulkInventoryLineResult {
   index: number;
   /** `stock_added` = the wine was already in inventory, so the quantity was appended to it. */
-  status: 'created' | 'stock_added' | 'reactivated' | 'failed';
+  /** `skipped_existing` = a createOnly line for a good the house already keeps, left as it is. */
+  status: 'created' | 'stock_added' | 'reactivated' | 'failed' | 'skipped_existing';
   inventoryId?: string;
   masterWineId?: string;
   wineName: string;
@@ -210,6 +213,8 @@ export interface BulkCreateInventoryResult {
   stockAdded: number;
   reactivated: number;
   failed: number;
+  /** createOnly lines left alone; absent from a gateway before onboarding-r111-g2. */
+  skipped?: number;
   results: BulkInventoryLineResult[];
 }
 
