@@ -9,6 +9,8 @@ import './menu-print.css';
 export interface SheetLine {
   key: string;
   name: string;
+  /** The same line's name in a second printed language (r111 menu-g3): printed "Name · Alt". */
+  nameAlt?: string | null;
   marks: string[];
   /** Each price as it prints ("Glass ₺18,00"); empty prints none, never 0. */
   prices: string[];
@@ -32,6 +34,7 @@ export function MenuSheetLayout({ sections, foot, label }: { sections: SheetSect
                 <div className="mdv-menu-print__row">
                   <span className="mdv-menu-print__name">
                     {line.name}
+                    {line.nameAlt ? <span className="mdv-menu-print__alt" data-testid="menu-print-alt"> · {line.nameAlt}</span> : null}
                     {line.marks.length > 0 ? <span className="mdv-menu-print__marks"> {line.marks.join(' ')}</span> : null}
                   </span>
                   {line.prices.length > 0 ? (
