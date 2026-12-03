@@ -1305,13 +1305,15 @@ export function useCocktailRegister(enabled: boolean) {
 }
 
 /**
- * `open` is the register the page has open (null = the parent overview). The
- * cocktail register draws neither the wine book nor the inventory overlay, so
- * a cold /cocktails does not read them (318 KB + 745 KB measured, p9-3). Every
- * other register and the overview read both, as before.
+ * `open` is the register the page has open (null = the parent overview). Only
+ * the wine register and the overview draw the wine book, the inventory overlay
+ * and the vendor list; every catalogue register (beer, whiskey, cocktails,
+ * spirits, non-alcoholic, soft drinks) draws only its own `useRegister` read
+ * and the registers readout, so it does not read the three (318 KB + 745 KB
+ * measured, p9-3; the catalogue registers added in p16 s2).
  */
 export function useCellarNextData(open: RegisterId | null = null) {
-  const readsBook = open !== 'cocktails';
+  const readsBook = open === null || open === 'wines';
   const { activeRestaurantId, loading: authLoading } = useAuth();
   const queryClient = useQueryClient();
   const registers = useCellarRegisters();
@@ -1349,7 +1351,8 @@ export function useCellarNextData(open: RegisterId | null = null) {
         : allPages.reduce((sum, page) => sum + page.length, 0),
   });
   const inventoryQ = useInventory({ enabled: readsBook });
-  const providersQ = useProviders(activeRestaurantId ?? '');
+  // An empty id leaves the vendor read disabled (`enabled: !!restaurantId`).
+  const providersQ = useProviders(readsBook ? (activeRestaurantId ?? '') : '');
 
   // Live catalogue edits arrive as a `wine_update` window event from the
   // websocket bridge (RealtimeContext) — the book re-reads itself rather than
@@ -1508,8 +1511,8 @@ export function useCellarNextData(open: RegisterId | null = null) {
       if (readsBook) {
         void winesQ.refetch();
         void inventoryQ.refetch();
+        void providersQ.refetch();
       }
-      void providersQ.refetch();
       registers.refetch();
     },
   };
