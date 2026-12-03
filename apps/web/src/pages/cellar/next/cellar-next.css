@@ -1,3 +1,5 @@
+@import './recipe/recipe-bits.css';
+
 /* ============================================================
    CellarNext page styles. Every class is prefixed `cl-` and used
    only inside pages/cellar/next/**. Colours come exclusively from
@@ -152,11 +154,6 @@
 }
 
 /* ── focus: always on a paper gap, never on the seal fill (1.00:1) ─────── */
-.cl-focus:focus-visible {
-  outline: 2px solid var(--seal);
-  outline-offset: 2px;
-  border-radius: 4px;
-}
 
 /* ── register cards (the front matter of the book) ─────────────────────── */
 .cl-register {
@@ -223,9 +220,6 @@
   font-variant-numeric: tabular-nums lining-nums;
   white-space: nowrap;
 }
-.cl-dim {
-  color: var(--ink-4);
-}
 
 /* ── shelf (grid) view ─────────────────────────────────────────────────── */
 .cl-shelf {
@@ -272,47 +266,6 @@
 }
 
 /* ── controls ──────────────────────────────────────────────────────────── */
-.cl-field {
-  height: 30px;
-  padding: 0 8px;
-  border: 1px solid var(--paper-2);
-  border-radius: 7px;
-  background: var(--paper-1);
-  color: var(--ink-1);
-  font-size: 12px;
-  font-family: inherit;
-}
-.cl-field:hover {
-  border-color: var(--seal-ring);
-}
-.cl-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 30px;
-  padding: 0 11px;
-  border: 1px solid var(--paper-2);
-  border-radius: 7px;
-  background: var(--paper-1);
-  color: var(--ink-2);
-  font-size: 12px;
-  font-weight: 600;
-  font-family: inherit;
-  cursor: pointer;
-}
-.cl-btn:hover:not(:disabled) {
-  border-color: var(--seal-ring);
-  color: var(--seal-deep);
-}
-.cl-btn[data-on='true'] {
-  border-color: var(--seal-ring);
-  background: var(--seal-tint);
-  color: var(--seal-deep);
-}
-.cl-btn:disabled {
-  cursor: not-allowed;
-  opacity: 0.55;
-}
 
 /* ── reduced motion: the change still happens, it just doesn't travel ──── */
 @media (prefers-reduced-motion: reduce) {
@@ -383,13 +336,6 @@
   color: var(--ink-4);
 }
 
-/* --ink-4, not --ink-3: a caption on paper reads with --ink-4 by house
-   convention, and --ink-3 measured 4.43:1 on --paper-2 — under AA's 4.5:1
-   floor for this size text. --ink-4 is the higher-contrast token in both
-   themes (see mudavym.css's :root and dark-mode blocks), so this can only
-   raise contrast, never lower it, wherever `.cl-note` already appears. */
-.cl-note { margin: 10px 0 0; font-size: 11.5px; line-height: 1.5; color: var(--ink-4); }
-.cl-said { margin: 0; font-size: 12.5px; line-height: 1.55; color: var(--ink-2); }
 /* The menu offers hold their line before the menu read lands: one line, and two at a phone where the
    "no menu is current" sentence wraps. Not an inline height: that would beat this rule. */
 .cl-offer-room { min-height: 1lh; }
@@ -458,14 +404,6 @@
   padding: 16px 18px;
 }
 .cl-row-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.cl-sr {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-}
 
 /* ── the house's own record ────────────────────────────────────────────────
    A row's record, at a glance: five marks, one per book. Ink and paper only —
@@ -971,25 +909,6 @@ textarea.cl-field {
 .cl-rcp-add { display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr); gap: 6px 8px; align-items: center; margin-top: 8px; font-size: 12px; }
 .cl-rcp-add > span, .cl-rcp-add > .cl-rcp-note { grid-column: 1 / -1; }
 @media (max-width: 480px) { .cl-rcp-add { grid-template-columns: minmax(0, 1fr); } }
-.cl-rcp-picker { margin-top: 8px; padding: 8px; border: 1px solid var(--paper-2); border-radius: 8px; background: var(--paper-0); }
-.cl-rcp-picks { list-style: none; margin: 6px 0 0; padding: 0; max-height: 220px; overflow-y: auto; }
-.cl-rcp-pick {
-  display: flex;
-  justify-content: space-between;
-  gap: 10px;
-  width: 100%;
-  padding: 7px 8px;
-  border: 0;
-  border-radius: 6px;
-  background: none;
-  color: var(--ink-1);
-  font: inherit;
-  font-size: 12.5px;
-  text-align: left;
-  cursor: pointer;
-}
-.cl-rcp-pick:hover { background: var(--seal-tint); }
-.cl-rcp-pick-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
 /* ── the drink's recipe sheet around its lines ──────────────────────────────
    --seal-deep for a cost that is whole and a save that happened, --alarm only

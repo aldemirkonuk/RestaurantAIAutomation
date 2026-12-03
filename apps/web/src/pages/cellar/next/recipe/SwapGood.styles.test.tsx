@@ -18,7 +18,7 @@ vi.mock('./useRecipe', () => ({
 describe('Swap a good on a direct /inventory load', () => {
   it('SwapGood imports the stylesheet that holds its cl-* rules', () => {
     const src = readFileSync(resolve(__dirname, 'SwapGood.tsx'), 'utf8');
-    expect(src).toMatch(/import\s+'\.\.\/cellar-next\.css';/);
+    expect(src).toMatch(/import\s+'\.\/recipe-bits\.css';/);
   });
 
   it('a picker row has a space between the name and the kind', () => {
