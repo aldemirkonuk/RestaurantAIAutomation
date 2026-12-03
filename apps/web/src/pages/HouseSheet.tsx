@@ -4,7 +4,7 @@ import { BrandMark } from '../components/brand/BrandMark'
 import { useAuth } from '../contexts/AuthContext'
 import { bulkCreateInventoryItems } from '../services/api/inventory'
 import { fetchProviders } from '../services/api/providers'
-import { getActiveRestaurantId, getErrorStatus } from '../services/api/client'
+import { getErrorStatus } from '../services/api/client'
 import {
   buildGoods,
   chunks,
@@ -76,6 +76,9 @@ const FIELDS: Array<{ key: keyof SheetMapping; label: string; required?: boolean
 export default function HouseSheet() {
   const { user } = useAuth()
   const canBring = user?.role === 'owner' || user?.role === 'manager'
+  // The house comes from the session, never from localStorage: the stored id is
+  // absent on a new phone or after cleared storage (as /house/count found).
+  const houseId = user?.restaurantId || ''
 
   const [fileName, setFileName] = useState<string | null>(null)
   const [refused, setRefused] = useState<string | null>(null)
@@ -89,18 +92,17 @@ export default function HouseSheet() {
   useEffect(() => {
     if (!canBring) return
     let live = true
-    const rid = getActiveRestaurantId()
-    if (!rid) {
+    if (!houseId) {
       setVendors([])
       return
     }
-    fetchProviders(rid)
+    fetchProviders(houseId)
       .then((list) => live && setVendors(list.map((p) => ({ id: p.id, name: p.name }))))
       .catch(() => live && setVendors('unread'))
     return () => {
       live = false
     }
-  }, [canBring])
+  }, [canBring, houseId])
 
   const built = useMemo(
     () => (sheet ? buildGoods(sheet.rows, mapping, Array.isArray(vendors) ? vendors : []) : null),
@@ -160,11 +162,14 @@ export default function HouseSheet() {
     for (let i = 0; i < parts.length; i++) {
       const part = parts[i]
       try {
-        const answer = await bulkCreateInventoryItems({
-          items: toBulkLines(part),
-          source: 'sheet',
-          createOnly: true,
-        })
+        const answer = await bulkCreateInventoryItems(
+          {
+            items: toBulkLines(part),
+            source: 'sheet',
+            createOnly: true,
+          },
+          houseId,
+        )
         const answered = new Set<number>()
         for (const line of answer.results) {
           answered.add(line.index)

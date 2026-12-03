@@ -6,18 +6,18 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const auth = vi.hoisted(() => ({ role: 'owner' as string }))
+const auth = vi.hoisted(() => ({ role: 'owner' as string, houseId: 'house-1', stored: 'house-1' }))
 const { bulkCreateInventoryItems, fetchProviders } = vi.hoisted(() => ({
   bulkCreateInventoryItems: vi.fn(),
   fetchProviders: vi.fn(),
 }))
 
-vi.mock('../../contexts/AuthContext', () => ({ useAuth: () => ({ user: { role: auth.role } }) }))
+vi.mock('../../contexts/AuthContext', () => ({ useAuth: () => ({ user: { role: auth.role, restaurantId: auth.houseId } }) }))
 vi.mock('../../components/brand/BrandMark', () => ({ BrandMark: () => <span>Mudavym</span> }))
 vi.mock('../../services/api/inventory', () => ({ bulkCreateInventoryItems }))
 vi.mock('../../services/api/providers', () => ({ fetchProviders }))
 vi.mock('../../services/api/client', () => ({
-  getActiveRestaurantId: () => 'house-1',
+  getActiveRestaurantId: () => auth.stored,
   getErrorStatus: (e: any) => e?.response?.status ?? null,
 }))
 vi.mock('../../services/api/vendors', () => ({
@@ -44,6 +44,8 @@ function answer(statusOf: (name: string) => string = () => 'created') {
 beforeEach(() => {
   vi.clearAllMocks()
   auth.role = 'owner'
+  auth.houseId = 'house-1'
+  auth.stored = 'house-1'
   fetchProviders.mockResolvedValue([{ id: '11111111-1111-1111-1111-111111111111', name: 'Suvla Wines' }])
   answer()
 })
@@ -105,6 +107,18 @@ describe('HouseSheet', () => {
       },
       { wineDraft: { name: 'Rioja' }, thresholdMin: 0 },
     ])
+  })
+
+  it('uses the session house, not the stored one: cold storage still reads vendors and sends', async () => {
+    auth.stored = ''
+    auth.houseId = 'session-house'
+    page()
+    choose(SHEET)
+    fireEvent.click(await screen.findByRole('button', { name: 'Add 2 goods' }))
+    await screen.findByText('2 goods added to your list.')
+    expect(fetchProviders).toHaveBeenCalledWith('session-house')
+    expect(bulkCreateInventoryItems.mock.calls[0][1]).toBe('session-house')
+    expect(bulkCreateInventoryItems.mock.calls[0][0].items[0].providerId).toBe('11111111-1111-1111-1111-111111111111')
   })
 
   it('sends 250 goods as 100, 100 and 50, one request at a time, once', async () => {
