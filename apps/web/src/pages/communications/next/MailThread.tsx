@@ -313,6 +313,7 @@ export function MailThread({
   withKey = null,
   onBack,
   backLabel,
+  onMarkedNew,
   onOpenPerson,
   canReply,
   draftedOrderIds,
@@ -327,6 +328,8 @@ export function MailThread({
   /** The person the thread was opened from (`?with=`: `vendor:`, `team:` or `guest:`); null reads by key alone. */
   withKey?: string | null;
   onBack: () => void;
+  /** Said once, before going back, when "Mark as new" took: the list says so in a quiet line. */
+  onMarkedNew?: () => void;
   backLabel: string;
   onOpenPerson: (key: string) => void;
   /** Owner or manager of this house; staff and an unknown role are false. */
@@ -411,7 +414,12 @@ export function MailThread({
   const unseenMark = unseenMarkFor(head);
   const markNew = () => {
     if (!unseenMark || seen.isPending || unseen.isPending) return;
-    unseen.mutate(unseenMark, { onSuccess: () => onBack() });
+    unseen.mutate(unseenMark, {
+      onSuccess: () => {
+        onMarkedNew?.();
+        onBack();
+      },
+    });
   };
   markNewRef.current = markNew;
   // r109 mail-gap g2: a reply torn on this thread stays here, on the Stub.
