@@ -279,7 +279,7 @@ export function Drawing({
       );
     }
     case 'scatter':
-      return <PointPlot series={view.points!} />;
+      return <PointPlot series={view.points!} flat={flat} />;
     case 'heatmap':
       return <HeatGrid series={view.matrix!} />;
     case 'figure':

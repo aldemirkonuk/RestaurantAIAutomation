@@ -15,19 +15,30 @@ import { FigureRow } from './rp-plot';
 import { EM, MONO, countOf, figure, moneyIn, num, ratioPct, shortLabels } from './rp-format';
 import { analysis, arr, obj, str } from './rp-spec';
 import { runningShare } from './rp-pareto';
-import type { Measure } from './rp-view';
+import type { Measure, PointShape } from './rp-view';
 
 /* ────────────────────────────────────────── 6. margin against movement ── */
 
 export interface QuadrantItem {
   id: string;
   name: string;
-  velocityPerDay: number;
+  /** null when a sale carried no bottle figure: unmeasured, not 0 (r111 g3). */
+  velocityPerDay: number | null;
   /** null when the row has no recorded cost — it has NO quadrant, not "dog". */
   marginPerBottle: number | null;
   marginPct: number | null;
   quadrant: string | null;
+  /** The server's own action for the quadrant; null with no quadrant. */
+  action: string | null;
 }
+
+/** The server's quadrant, its name, and its mark (r111 g3). Never re-derived here from the medians. */
+const QUADRANT: Record<string, { name: string; shape: PointShape }> = {
+  star: { name: 'Star', shape: 'star' },
+  puzzle: { name: 'Puzzle', shape: 'diamond' },
+  plowhorse: { name: 'Plowhorse', shape: 'square' },
+  dog: { name: 'Dog', shape: 'circle' },
+};
 
 export interface QuadrantRegister {
   basis?: { velocity?: string; margin?: string };
@@ -63,10 +74,11 @@ const quadrants = analysis<QuadrantRegister>({
       items: arr(d.items).map((i) => ({
         id: str(i.id),
         name: str(i.name),
-        velocityPerDay: num(i.velocityPerDay) ?? 0,
+        velocityPerDay: num(i.velocityPerDay),
         marginPerBottle: num(i.marginPerBottle),
         marginPct: num(i.marginPct),
         quadrant: (i.quadrant ?? null) as string | null,
+        action: typeof i.action === 'string' ? i.action : null,
       })),
     };
   },
@@ -101,19 +113,34 @@ const quadrants = analysis<QuadrantRegister>({
       ranked.map((i) => i.name),
       14,
     );
+    // r111 g3: a wine with no measured movement is not plotted at 0 bottles a
+    // day (that would file it as a Dog); it is counted in a line instead.
+    const plotted = priced
+      .filter((i): i is QuadrantItem & { velocityPerDay: number } => i.velocityPerDay != null)
+      .sort((a, b) => (b.marginPerBottle as number) - (a.marginPerBottle as number));
+    const unmeasured = priced.length - plotted.length;
+    const bothRules = q.medians.velocityPerDay != null && q.medians.marginPerBottle != null;
     return {
       points: {
-        data: priced.map((i) => ({
-          x: Number(i.velocityPerDay.toFixed(3)),
-          y: Number((i.marginPerBottle as number).toFixed(2)),
-          name: i.name,
-        })),
+        data: plotted.map((i) => {
+          const quad = i.quadrant ? QUADRANT[i.quadrant] : undefined;
+          return {
+            x: Number(i.velocityPerDay.toFixed(3)),
+            y: Number((i.marginPerBottle as number).toFixed(2)),
+            name: i.name,
+            ...(quad ? { shape: quad.shape, kind: quad.name } : { kind: 'No quadrant' }),
+            ...(i.action ? { note: i.action } : {}),
+          };
+        }),
         xLabel: 'bottles/day',
         yLabel: 'margin/bottle',
         formatX: (v) => figure(v),
         formatY: (v) => money(v, 'compact'),
         refX: q.medians.velocityPerDay,
         refY: q.medians.marginPerBottle,
+        ...(bothRules
+          ? { corners: { topRight: 'Stars', topLeft: 'Puzzles', bottomRight: 'Plowhorses', bottomLeft: 'Dogs' } }
+          : {}),
       },
       cats: {
         data: ranked.map((i, k) => ({
@@ -160,6 +187,12 @@ const quadrants = analysis<QuadrantRegister>({
       figures,
       notes: [
         `Fast is right of the vertical rule, fat-margin is above the horizontal one; both rules are the engine’s own medians. ${countOf(unclassified, 'wine is', 'wines are')} off the plot for want of a recorded cost — an uncosted wine is unknown, not a dog.`,
+        ...(unmeasured > 0
+          ? [
+              `${countOf(unmeasured, 'costed wine is', 'costed wines are')} off the plot because a sale carried no bottle figure, so its movement is unmeasured, not 0. The table shows a dash.`,
+            ]
+          : []),
+        'Each point’s mark is the engine’s own filing: a star for a Star, a diamond for a Puzzle, a square for a Plowhorse, a circle for a Dog.',
       ],
       basis,
     };

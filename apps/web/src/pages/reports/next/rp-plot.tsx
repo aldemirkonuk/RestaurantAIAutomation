@@ -54,16 +54,17 @@ import {
   CartesianGrid,
   Cell,
   ComposedChart,
+  Customized,
   LabelList,
   Line,
   LineChart,
   ReferenceArea,
   ReferenceDot,
   ReferenceLine,
-  Customized,
   ResponsiveContainer,
   Scatter,
   ScatterChart,
+  Symbols,
   Tooltip,
   XAxis,
   YAxis,
@@ -73,7 +74,7 @@ import { turn } from '@/lib/mudavym';
 import { tipMotion, useAfterPaint, useDrawIn } from './rp-draw';
 import { EM, MONO, failureLine, type Failure } from './rp-format';
 import { choose, planCombo, type ComboPick, type ComboPlan, type ComboRow } from './rp-combo';
-import type { CatSeries, Fig, MatrixSeries, PointSeries, TableSpec } from './rp-view';
+import type { CatSeries, Fig, MatrixSeries, Point, PointSeries, TableSpec } from './rp-view';
 import { NO_STRETCH, stretchSpan, stretchStep } from './rp-stretch';
 import { zoomAllLabel, zoomKey, zoomNote, zoomOffered, zoomSeries, zoomSpan } from './rp-zoom';
 import type { RankEnd } from './rp-rank';
@@ -1669,9 +1670,12 @@ function ComboTip({
  * every uncosted wine as a "dog" (the server refuses that too: `quadrant:
  * null`), so the count of them is printed beneath instead.
  */
-export function PointPlot({ series }: { series: PointSeries }) {
-  const { data, xLabel, yLabel, formatX, formatY, refX, refY } = series;
+export function PointPlot({ series, flat = false }: { series: PointSeries; flat?: boolean }) {
+  const { data, xLabel, yLabel, formatX, formatY, refX, refY, corners } = series;
   const gutter = gutterFor(tickLabels(data.map((d) => d.y), formatY));
+  // Names beside the points (r111 g3): full screen only, and only while the
+  // plot is sparse enough for a name to belong to one point.
+  const named = flat && data.length <= NAMED_POINTS_MAX;
   return (
     <Plot
       label={`${yLabel} against ${xLabel}, one point each`}
@@ -1699,7 +1703,7 @@ export function PointPlot({ series }: { series: PointSeries }) {
               payload,
             }: {
               active?: boolean;
-              payload?: Array<{ payload?: Point2 }>;
+              payload?: Array<{ payload?: Point }>;
             }) => {
               const p = active ? payload?.[0]?.payload : undefined;
               if (!p) return null;
@@ -1712,6 +1716,12 @@ export function PointPlot({ series }: { series: PointSeries }) {
                   <span className="rp-tip__row">
                     <b>{formatY(p.y)}</b> {yLabel}
                   </span>
+                  {p.kind && (
+                    <span className="rp-tip__row">
+                      <b>{p.kind}</b>
+                      {p.note ? `: ${p.note}` : ''}
+                    </span>
+                  )}
                 </div>
               );
             }) as unknown as never
@@ -1719,16 +1729,139 @@ export function PointPlot({ series }: { series: PointSeries }) {
         />
         {refX != null && <ReferenceLine x={refX} {...RULE} />}
         {refY != null && <ReferenceLine y={refY} {...RULE} />}
-        <Scatter data={data} fill="var(--seal)" isAnimationActive={false} />
+        {corners && <Customized component={(p: ChartGeometry) => <CornerWords at={p.offset} words={corners} />} />}
+        <Scatter data={data} fill="var(--seal)" isAnimationActive={false} shape={PointMark as never} />
+        {named && <Customized component={(p: ChartGeometry) => <PointNames geometry={p} data={data} />} />}
       </ScatterChart>
     </Plot>
   );
 }
 
-interface Point2 {
-  x: number;
-  y: number;
-  name: string;
+/** The most points a full-screen scatter names; past it a name could not say which point it is. */
+export const NAMED_POINTS_MAX = 40;
+/** The corner words and the point names: 11px, the smallest the sheet prints. */
+const POINT_WORD_PX = 11;
+
+/** What `Customized` hands its component: the plot area and the axes' scales. */
+interface ChartGeometry {
+  offset?: { top: number; left: number; width: number; height: number };
+  xAxisMap?: Record<string, { scale: (v: number) => number }>;
+  yAxisMap?: Record<string, { scale: (v: number) => number }>;
+}
+
+/**
+ * One point's mark, from the server's own filing (`Point.shape`): a star, a
+ * diamond, a square or a circle, so the quadrant never rests on colour alone.
+ * A point filed nowhere is a hollow ring. No animation.
+ */
+function PointMark(props: { cx?: number; cy?: number; payload?: Point }) {
+  const { cx, cy, payload } = props;
+  if (cx == null || cy == null) return null;
+  const shape = payload?.shape;
+  return (
+    <g className="rp-point" data-shape={shape ?? 'none'}>
+      <Symbols
+        cx={cx}
+        cy={cy}
+        type={shape ?? 'circle'}
+        size={shape === 'star' ? 90 : 48}
+        fill={shape ? 'var(--seal)' : 'none'}
+        stroke="var(--seal)"
+        strokeWidth={shape ? 0 : 1.4}
+      />
+    </g>
+  );
+}
+
+/** The four quadrant names, tucked into the plot's own corners. */
+function CornerWords({
+  at,
+  words,
+}: {
+  at?: ChartGeometry['offset'];
+  words: NonNullable<PointSeries['corners']>;
+}) {
+  if (!at) return null;
+  const pad = 6;
+  const l = at.left + pad;
+  const r = at.left + at.width - pad;
+  const t = at.top + pad + POINT_WORD_PX;
+  const b = at.top + at.height - pad;
+  const cells: Array<[string, number, number, 'start' | 'end']> = [
+    [words.topLeft, l, t, 'start'],
+    [words.topRight, r, t, 'end'],
+    [words.bottomLeft, l, b, 'start'],
+    [words.bottomRight, r, b, 'end'],
+  ];
+  return (
+    <g className="rp-corners" aria-hidden="true">
+      {cells.map(([w, x, y, anchor]) => (
+        <text key={w} className="rp-corner" x={x} y={y} textAnchor={anchor} fontSize={POINT_WORD_PX}>
+          {w}
+        </text>
+      ))}
+    </g>
+  );
+}
+
+/** A label's box on the plot, for the overlap test. */
+interface Box {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+const overlaps = (a: Box, b: Box) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+
+/**
+ * Where each point's name goes, greedily in the series' order (the register
+ * puts the fattest margin first): right of the point, else left of it, else
+ * the name is skipped. A name never covers another name, and never leaves the
+ * plot. jsdom cannot measure text, so a name is 0.6em a glyph, as the ticks are.
+ */
+export function placeNames(
+  points: ReadonlyArray<{ name: string; px: number; py: number }>,
+  area: { left: number; top: number; width: number; height: number },
+  px: number = POINT_WORD_PX,
+): Array<{ i: number; x: number; y: number; anchor: 'start' | 'end' }> {
+  const placed: Box[] = [];
+  const out: Array<{ i: number; x: number; y: number; anchor: 'start' | 'end' }> = [];
+  const gap = 6;
+  points.forEach((p, i) => {
+    const w = p.name.length * px * 0.6;
+    const h = px;
+    for (const side of ['start', 'end'] as const) {
+      const x0 = side === 'start' ? p.px + gap : p.px - gap - w;
+      const box = { x0, y0: p.py - h / 2, x1: x0 + w, y1: p.py + h / 2 };
+      const inside =
+        box.x0 >= area.left && box.x1 <= area.left + area.width && box.y0 >= area.top && box.y1 <= area.top + area.height;
+      if (!inside || placed.some((q) => overlaps(q, box))) continue;
+      placed.push(box);
+      out.push({ i, x: side === 'start' ? box.x0 : box.x1, y: p.py + h * 0.35, anchor: side });
+      return;
+    }
+  });
+  return out;
+}
+
+function PointNames({ geometry, data }: { geometry: ChartGeometry; data: ReadonlyArray<Point> }) {
+  const area = geometry.offset;
+  const xs = geometry.xAxisMap ? Object.values(geometry.xAxisMap)[0] : undefined;
+  const ys = geometry.yAxisMap ? Object.values(geometry.yAxisMap)[0] : undefined;
+  if (!area || !xs || !ys) return null;
+  const spots = placeNames(
+    data.map((d) => ({ name: d.name, px: xs.scale(d.x), py: ys.scale(d.y) })),
+    area,
+  );
+  return (
+    <g className="rp-point-names" aria-hidden="true">
+      {spots.map((s) => (
+        <text key={s.i} className="rp-point-name" x={s.x} y={s.y} textAnchor={s.anchor} fontSize={POINT_WORD_PX}>
+          {data[s.i].name}
+        </text>
+      ))}
+    </g>
+  );
 }
 
 /**
