@@ -3,7 +3,9 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { getInventory, apiGet, submitSpotCount, reduced, auth } = vi.hoisted(() => ({
+const { getInventory, apiGet, submitSpotCount, reduced, auth, stored } = vi.hoisted(() => ({
+  // What localStorage.activeRestaurantId holds: null on a new phone, another account's house on a shared one.
+  stored: { id: null as string | null },
   auth: { user: { restaurantId: 'r1' } as { restaurantId: string } | null },
   getInventory: vi.fn(),
   apiGet: vi.fn(),
@@ -14,8 +16,12 @@ let keyN = 0
 
 vi.mock('../../services/api/inventory', () => ({ getInventory }))
 // No stored house id (a new phone): the house must come from the session.
-vi.mock('../../services/api/client', () => ({ apiClient: { get: apiGet }, getActiveRestaurantId: () => null }))
-vi.mock('../../contexts/AuthContext', () => ({ useAuth: () => ({ user: auth.user }) }))
+vi.mock('../../services/api/client', () => ({ apiClient: { get: apiGet }, getActiveRestaurantId: () => stored.id }))
+// FirstOrders (the end screen) reads the AuthContext object itself, so the mock carries one.
+vi.mock('../../contexts/AuthContext', async () => {
+  const { createContext } = await import('react')
+  return { useAuth: () => ({ user: auth.user }), AuthContext: createContext(null) }
+})
 vi.mock('../../lib/spotCountOutbox', () => ({
   submitSpotCount,
   newClientCountId: () => `key-${++keyN}`,
@@ -66,6 +72,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   keyN = 0
   auth.user = { restaurantId: 'r1' }
+  stored.id = null
   reduced.on = false
   document.documentElement.dir = ''
   getInventory.mockResolvedValue(SHELF)
@@ -247,6 +254,40 @@ describe('the house comes from the session', () => {
     page()
     expect(await screen.findByText(/no goods on your shelf to count yet/)).toBeInTheDocument()
     expect(document.body.textContent).not.toMatch(/Every good/)
+  })
+
+  it('cold storage: no stored key is no false failure on the page', async () => {
+    stored.id = null
+    page()
+    await screen.findByTestId('house-count-card')
+    expect(screen.queryByText(/could not/i)).toBeNull()
+  })
+
+  it('a stale foreign key on a shared device is never asked: page, shelves and count use the session house', async () => {
+    stored.id = 'other-account-house'
+    page()
+    await screen.findByTestId('house-count-card')
+    type('4')
+    await press('Next')
+    const asked = JSON.stringify([getInventory.mock.calls, apiGet.mock.calls, submitSpotCount.mock.calls])
+    expect(asked).not.toContain('other-account-house')
+    expect(getInventory).toHaveBeenCalledWith('r1')
+  })
+
+  it('cold storage on the row: no stored key and a good read says the goods, not a failure', async () => {
+    stored.id = null
+    getInventory.mockResolvedValue([good('a', 'A')])
+    render(<MemoryRouter><HouseCountRow /></MemoryRouter>)
+    expect(await screen.findByRole('link')).not.toHaveTextContent('could not count')
+    expect(getInventory).toHaveBeenCalledWith('r1')
+  })
+
+  it('a stale foreign key is never asked by the row either', async () => {
+    stored.id = 'other-account-house'
+    render(<MemoryRouter><HouseCountRow /></MemoryRouter>)
+    await screen.findByRole('link')
+    expect(JSON.stringify(getInventory.mock.calls)).not.toContain('other-account-house')
+    expect(getInventory).toHaveBeenCalledWith('r1')
   })
 
   it('the row says it could not count the goods when the read failed, and reads the session house', async () => {
