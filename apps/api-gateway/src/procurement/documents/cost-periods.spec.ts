@@ -45,14 +45,15 @@ const fails = (p: Promise<unknown>) => p.then(() => { throw new Error("expected 
 describe("cost periods (r111 invoices-r111-g1, gateway)", () => {
   it("CP1: staff are refused every door in words; a manager reads but cannot close or reopen", async () => {
     const { c, as, rpcCalls } = setup();
-    for (const p of [c.list(as("staff")), c.close(as("staff"), { month: "2026-10" }), c.reopen(as("staff"), { month: "2026-10" })]) {
-      const e = await fails(p);
+    // Thunks: each door is asked only when awaited, so one wrong answer cannot leave the others unhandled.
+    for (const ask of [() => c.list(as("staff")), () => c.close(as("staff"), { month: "2026-10" }), () => c.reopen(as("staff"), { month: "2026-10" })]) {
+      const e = await fails(ask());
       expect(e.getStatus()).toBe(403);
       expect(String(e.getResponse())).toMatch(/owner/);
     }
     await expect(c.list(as("manager"))).resolves.toMatchObject({ timeZoneMissing: false, canClose: false, canReopen: false });
-    for (const p of [c.close(as("manager"), { month: "2026-10" }), c.reopen(as("manager"), { month: "2026-10" })]) {
-      const e = await fails(p);
+    for (const ask of [() => c.close(as("manager"), { month: "2026-10" }), () => c.reopen(as("manager"), { month: "2026-10" })]) {
+      const e = await fails(ask());
       expect(e.getStatus()).toBe(403);
       expect(String(e.getResponse())).toMatch(/^Only the owner can (close|reopen) a month/);
     }
@@ -98,6 +99,7 @@ describe("cost periods (r111 invoices-r111-g1, gateway)", () => {
       const out = await c.list(as("owner"));
       expect(out).toMatchObject({ timeZoneMissing: true, canClose: false, canReopen: false, months: [] });
       expect(out.message).toContain(NO_TIME_ZONE);
+      if (tz !== "Mars/Olympus") expect(out.message).toBe(NO_TIME_ZONE);
       expect(rpcCalls).toEqual([]);
     }
   });
