@@ -155,6 +155,71 @@ describe('a long window draws a bounded number of points', () => {
   });
 });
 
+describe('thinning counts the days a drawing has something to put at (r111 gaps)', () => {
+  // The till gives every house day a slot; a day with no check is a null slot, not a point.
+  const day = (i: number, open: (i: number) => boolean) => ({
+    label: `D${String(i).padStart(3, '0')}`,
+    value: open(i) ? 10 + ((i * 37) % 90) : null,
+  });
+  const days = (n: number, open: (i: number) => boolean) => Array.from({ length: n }, (_, i) => day(i, open));
+  const topPerWeek = (all: Array<{ label: string; value: number | null }>, kept: Array<{ label: string }>) => {
+    const keptL = new Set(kept.map((k) => k.label));
+    let lost = 0;
+    for (let w = 0; w * 7 < all.length; w++) {
+      const wk = all.slice(w * 7, w * 7 + 7).filter((d) => d.value != null);
+      if (!wk.length) continue;
+      const best = wk.reduce((a, b) => ((b.value as number) > (a.value as number) ? b : a));
+      if (!keptL.has(best.label)) lost++;
+    }
+    return lost;
+  };
+
+  it('[REVERT-FAILS] 120 days of history in a 365 slot year all draw: gap slots do not spend the budget', () => {
+    const all = days(365, (i) => i < 120);
+    const kept = thinCats(all);
+    expect(kept.filter((d) => d.value != null)).toHaveLength(120);
+    expect(kept).toBe(all);
+    const { container } = render(<CatPlot series={{ ...series(0), data: all }} kind="bars" />);
+    expect(container.textContent).not.toMatch(/drawn/);
+  });
+
+  it('[REVERT-FAILS] a year closed on Mondays draws at most MAX_DRAWN real days, not one weekday', () => {
+    const all = days(364, (i) => i % 7 !== 0);
+    const kept = thinCats(all);
+    expect(kept.length).toBeLessThanOrEqual(MAX_DRAWN);
+    expect(kept.every((d) => d.value != null)).toBe(true);
+    expect(kept.length).toBeGreaterThan(100);
+    // a closed day is not an edge to keep: the picks are not all one weekday
+    const weekdays = new Set(kept.map((d) => Number(d.label.slice(1)) % 7));
+    expect(weekdays.size).toBeGreaterThan(3);
+  });
+
+  it('[REVERT-FAILS] a year closed on two separate weekdays stays inside MAX_DRAWN, and counts only days with a check', () => {
+    const all = days(364, (i) => i % 7 !== 0 && i % 7 !== 3);
+    const kept = thinCats(all);
+    expect(kept.length).toBeLessThanOrEqual(MAX_DRAWN);
+    expect(kept.every((d) => d.value != null)).toBe(true);
+    expect(topPerWeek(all, kept)).toBeLessThan(26);
+    const { container } = render(<CatPlot series={{ ...series(0), data: all }} kind="bars" />);
+    act(() => {
+      vi.advanceTimersByTime(100);
+    });
+    expect(container.textContent).toMatch(new RegExp(`${kept.length} of 260 days drawn`));
+  });
+
+  it('a gap between measured days is not a seam, but where measurement ends still is', () => {
+    const data = Array.from({ length: 400 }, (_, i) => ({
+      label: `D${i}`,
+      value: i < 300 ? (i % 5 === 0 ? null : i) : null,
+      projected: i >= 299 ? i : null,
+    }));
+    const kept = thinCats(data, []);
+    expect(kept.length).toBeLessThanOrEqual(MAX_DRAWN);
+    expect(kept.map((d) => d.label)).toContain('D300');
+    expect(kept.some((d) => d.value == null && d.projected == null)).toBe(false);
+  });
+});
+
 describe('a heavy plot answers in the first frame and mounts its bars after (r103)', () => {
   const flush = () =>
     act(() => {
