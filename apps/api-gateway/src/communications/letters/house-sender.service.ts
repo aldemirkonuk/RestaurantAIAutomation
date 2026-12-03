@@ -396,6 +396,21 @@ export class HouseSenderService {
       ) ??
       withSend.find((r) => String(r.user_id) === userId) ??
       withSend[0];
+    return this.mailboxIdentity(base, chosen, userId, readConsented, readSwitchedOn);
+  }
+
+  /**
+   * The house-mailbox identity for one live, send-scoped grant: the shape
+   * `resolve` gives, shared by `forGrant` so the two can never word the same
+   * mailbox two ways.
+   */
+  private async mailboxIdentity(
+    base: Pick<HouseSenderIdentity, "deployment" | "subdomain" | "missing">,
+    chosen: Record<string, unknown>,
+    userId: string,
+    readConsented: boolean | "unknown",
+    readSwitchedOn: boolean,
+  ): Promise<HouseSenderIdentity> {
     const address = (chosen.account_email as string | null) ?? null;
     const owner = String(chosen.user_id);
     const mine = owner === userId;
@@ -435,6 +450,91 @@ export class HouseSenderService {
         readSwitchedOn,
         deploymentAddress: base.deployment.address,
       }),
+    };
+  }
+
+  /**
+   * The mailbox a reply leaves from when it answers a letter that came in
+   * through one of this house's own mailboxes (r111 mail-gap g1, amending
+   * ADR 0118's one-sender rule for replies only): the address their letter
+   * came to, so the vendor sees the address they wrote to and the thread does
+   * not split.
+   *
+   * `mirroredGrantId` is the grant that read the letter in
+   * (procurement_conversations.mirrored_by_grant_id). That is a READ grant:
+   * gmail_read and gmail_send are separate rows, and the send row records no
+   * address (it asks for nothing but send). So the same mailbox is, in order:
+   *   1. the read grant itself, when it also carries the send scope;
+   *   2. a live send grant of this house held by the same person whose
+   *      recorded address is the read grant's;
+   *   3. the one live send grant of this house that person holds with no
+   *      address recorded.
+   * Two or more of (3) with no (2) is "ambiguous": the house's own choice
+   * then stands and the composer says why. Never a guess between mailboxes.
+   * (1) and (2) answer "their_letter"; (3) answers "same_person", because a
+   * send grant records no address and nothing proves it is the same mailbox.
+   *
+   * Returns null identity with a reason whenever the house's own choice must
+   * stand instead; never throws.
+   */
+  async forGrant(
+    restaurantId: string,
+    userId: string,
+    mirroredGrantId: string,
+  ): Promise<
+    | { identity: HouseSenderIdentity; cameTo: string | null; reason: "their_letter" | "same_person" }
+    | { identity: null; cameTo: string | null; reason: "mailbox_gone" | "ambiguous" | "unreadable" | "subdomain" }
+  > {
+    const base = this.base();
+    if (base.subdomain.provisioned) return { identity: null, cameTo: null, reason: "subdomain" };
+    const { data, error } = await this.db.client
+      .from("integration_oauth_connections")
+      .select(
+        "id, user_id, integration_id, provider, account_email, scopes, restaurant_id, revoked_at, connected_at",
+      )
+      .eq("restaurant_id", restaurantId)
+      .eq("provider", "google")
+      .is("revoked_at", null)
+      .order("connected_at", { ascending: true })
+      .order("id", { ascending: true });
+    if (error) return { identity: null, cameTo: null, reason: "unreadable" };
+    const rows = (data ?? []) as unknown as Record<string, unknown>[];
+    const scopesOf = (r: Record<string, unknown>): string[] =>
+      Array.isArray(r.scopes) ? (r.scopes as string[]) : [];
+    const read = rows.find((r) => String(r.id) === mirroredGrantId);
+    if (!read) return { identity: null, cameTo: null, reason: "mailbox_gone" };
+    const cameTo = typeof read.account_email === "string" && read.account_email.trim()
+      ? read.account_email.trim()
+      : null;
+    const sameAddress = (r: Record<string, unknown>) =>
+      cameTo !== null &&
+      typeof r.account_email === "string" &&
+      r.account_email.trim().toLowerCase() === cameTo.toLowerCase();
+    const send = rows.filter(
+      (r) => scopesOf(r).includes(GMAIL_SEND_SCOPE) && String(r.user_id) === String(read.user_id),
+    );
+    let chosen: Record<string, unknown> | undefined = scopesOf(read).includes(GMAIL_SEND_SCOPE)
+      ? read
+      : send.find(sameAddress);
+    if (!chosen) {
+      const unrecorded = send.filter(
+        (r) => typeof r.account_email !== "string" || !r.account_email.trim(),
+      );
+      if (unrecorded.length > 1) return { identity: null, cameTo, reason: "ambiguous" };
+      chosen = unrecorded[0];
+    }
+    if (!chosen) return { identity: null, cameTo, reason: "mailbox_gone" };
+    const readSwitchedOn = await isHouseInboxReadEnabled(this.db.client, restaurantId);
+    const readConsented = rows.some((r) => scopesOf(r).includes(GMAIL_READ_SCOPE));
+    // Proven the same mailbox only when the send grant IS the reading grant or
+    // records the same address. A send grant records no address (it asks for
+    // nothing but send), so (3) is the same PERSON's sending mailbox, and the
+    // address their letter came to is never printed as its From line.
+    const proven = chosen === read || sameAddress(chosen);
+    return {
+      identity: await this.mailboxIdentity(base, chosen, userId, readConsented, readSwitchedOn),
+      cameTo,
+      reason: proven ? "their_letter" : "same_person",
     };
   }
 
