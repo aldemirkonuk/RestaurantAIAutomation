@@ -46,6 +46,7 @@ const row = (over: Partial<OrderRowVM> = {}): OrderRowVM => ({
   requestedAt: '2026-09-01T10:00:00Z',
   approvedAt: null,
   notes: null,
+  deliveredAt: null,
   ...over,
 });
 
