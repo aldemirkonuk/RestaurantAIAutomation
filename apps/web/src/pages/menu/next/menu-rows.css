@@ -17,6 +17,19 @@
   animation: mdv-row-ink 160ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+/* r112 menu-g1: a line sold out today dims on the same transition (opacity only,
+   160 ms, the house ink curve) and stays usable: its "Back on" is in the row.
+   Reduced motion: the .mdv-row transition below is none, so the dim is instant. */
+.mdv-row[data-sold-out='true'] {
+  opacity: 0.55;
+}
+
+/* The toggle is a 44 px target on every width, not only under 600 px. */
+.mdv-sold-out {
+  min-height: 44px;
+  min-width: 44px;
+}
+
 @keyframes mdv-row-ink {
   from {
     opacity: 0;
