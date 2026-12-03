@@ -7,7 +7,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, useLocation, useNavigationType } from 'react-router-dom';
 import { CATALOGUE } from './rp-catalogue';
-import { defaultSheet } from './useReportsNextData';
 
 const hook = vi.hoisted(() => ({ current: {} as Record<string, unknown> }));
 vi.mock('./useReportsNextData', async () => {
