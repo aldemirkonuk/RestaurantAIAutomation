@@ -337,6 +337,20 @@ export class BulkInventoryLineDto {
   @Min(0)
   costPerBottle?: number | null;
 
+  // ADR 0405: what the house's own sheet says one unit costs. Kept on a good
+  // the createOnly door creates, in the house's money (the gateway stamps it;
+  // a sheet names none), and booked once by the good's first count. Ignored
+  // on every other line: a cost that comes with stock is costPerBottle.
+  @ApiPropertyOptional({
+    description:
+      "createOnly only: the cost per unit the house's sheet states, in the house's money. Kept on a good this request creates; booked by its first count",
+  })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2, allowNaN: false, allowInfinity: false })
+  @Min(0.01)
+  @Max(9999999999)
+  statedCost?: number;
+
   @ApiPropertyOptional({
     description: "Cost provenance; 'sample' for deliberate zero cost",
     enum: COST_PROVENANCES,
@@ -475,6 +489,12 @@ export class BulkInventoryLineResultDto {
 
   @ApiPropertyOptional({ description: "Library governance tier of the wine" })
   libraryTier?: number | null;
+
+  @ApiPropertyOptional({
+    description:
+      "Only on a line that stated a cost: true when the cost was kept on the good it created (ADR 0405); false when the house has no money stated or no good was created",
+  })
+  costKept?: boolean;
 
   @ApiPropertyOptional({ description: "Why this line failed" })
   error?: string;
