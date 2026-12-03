@@ -3,6 +3,7 @@ import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
+  IsBoolean,
   IsEmail,
   IsOptional,
   IsString,
@@ -111,6 +112,14 @@ export class QueueLetterDto {
   @IsOptional()
   @IsUUID()
   answers?: string;
+
+  @ApiPropertyOptional({
+    description:
+      "A reply to a letter that came in leaves from the mailbox it came to (r111 mail-gap g1). true sends it from the house's own address instead. Ignored on a fresh letter or a released request.",
+  })
+  @IsOptional()
+  @IsBoolean()
+  fromHouseChoice?: boolean;
 
   @ApiPropertyOptional({
     type: [String],
