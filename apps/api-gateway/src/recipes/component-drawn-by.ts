@@ -139,17 +139,26 @@ export function drawnByOf(g: DrawnGraph): { drawers: Drawer[]; cycle: boolean } 
   return { drawers, cycle };
 }
 
-/** The refusal a remove gets while current recipes draw the component: up to three named. */
-export function drawnRefusal(names: string[]): string {
+/** Up to three names, then how many more: "A, B, C and 2 more". */
+function nameList(names: string[]): string {
   const shown = names.slice(0, 3);
   const more = names.length - shown.length;
-  const list =
-    more > 0
-      ? `${shown.join(", ")} and ${more} more`
-      : shown.length > 1
-        ? `${shown.slice(0, -1).join(", ")} and ${shown[shown.length - 1]}`
-        : shown[0];
+  if (more > 0) return `${shown.join(", ")} and ${more} more`;
+  return shown.length > 1 ? `${shown.slice(0, -1).join(", ")} and ${shown[shown.length - 1]}` : shown[0];
+}
+
+/** The refusal a remove gets while current recipes draw the component: up to three named. */
+export function drawnRefusal(names: string[]): string {
   return names.length === 1
-    ? `${list} draws this; take it out of it first. Nothing was removed.`
-    : `${list} draw this; take it out of them first. Nothing was removed.`;
+    ? `${nameList(names)} draws this; take it out of it first. Nothing was removed.`
+    : `${nameList(names)} draw this; take it out of them first. Nothing was removed.`;
+}
+
+/**
+ * The refusal a remove gets when a recipe started drawing the component after
+ * the sheet's check (r112 inventory-7): the lock saw it, the dish stays.
+ */
+export function drawnMeanwhile(names: string[]): string {
+  if (names.length === 0) return "A recipe started drawing this while you were editing. Nothing was removed.";
+  return `${nameList(names)} started drawing this while you were editing. Nothing was removed.`;
 }
