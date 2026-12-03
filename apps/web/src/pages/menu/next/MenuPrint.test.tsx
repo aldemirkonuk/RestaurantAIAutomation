@@ -93,6 +93,19 @@ describe('the menu printed for the guests', () => {
     expect(within(raki).getByTestId('menu-print-price').textContent).toMatch(/1[.,]?250/);
   });
 
+  it("r111 menu-g3: prints a line's second printed name as 'Name · Alt', and nothing for a line without one", async () => {
+    vi.mocked(getMenu).mockResolvedValue({
+      menuId: 'm1', name: null, status: 'active',
+      items: [line({ id: 'a', name: 'Mercimek çorbası', printed_name_alt: 'Lentil soup' }), line({ id: 'b', name: 'Rakı' })],
+    });
+    mount();
+    await waitFor(() => expect(print).toHaveBeenCalled());
+    const [soup, raki] = screen.getAllByTestId('menu-print-line');
+    expect(within(soup).getByTestId('menu-print-alt').textContent).toBe(' · Lentil soup');
+    expect(soup.textContent).toContain('Mercimek çorbası · Lentil soup');
+    expect(within(raki).queryByTestId('menu-print-alt')).toBeNull();
+  });
+
   it('prints every line of a 1001-line menu', async () => {
     const items = Array.from({ length: 1001 }, (_, i) => line({ id: `l${i}`, name: `Line ${i}`, line_no: i }));
     vi.mocked(getMenu).mockResolvedValue({ menuId: 'm1', name: null, status: 'active', items });

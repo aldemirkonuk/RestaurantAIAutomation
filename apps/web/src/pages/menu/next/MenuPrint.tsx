@@ -212,6 +212,7 @@ export default function MenuPrint() {
             lines: section.lines.map((line) => ({
               key: String(line.id),
               name: line.name,
+              nameAlt: line.printed_name_alt ?? null,
               marks: (line.printed_marks ?? []).filter(Boolean),
               prices: printedPrices(line, currency),
               description: line.description ?? null,

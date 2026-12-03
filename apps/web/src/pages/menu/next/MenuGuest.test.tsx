@@ -18,7 +18,7 @@ const ready = {
   house: { name: 'Meyhane A' },
   currency: 'TRY',
   sections: [
-    { heading: 'Çorbalar', lines: [{ name: 'Mercimek çorbası', description: 'Lentil soup', marks: ['V'], prices: [{ label: null, amount: 180 }] }] },
+    { heading: 'Çorbalar', lines: [{ name: 'Mercimek çorbası', nameAlt: 'Lentil soup', description: 'Lentil soup', marks: ['V'], prices: [{ label: null, amount: 180 }] }] },
     { heading: 'Kırmızı', lines: [{ name: 'Barolo', description: null, marks: [], prices: [{ label: 'Glass', amount: 18 }, { label: 'Bottle', amount: 90 }] }] },
   ],
 };
@@ -53,7 +53,8 @@ describe('the guest menu at /m/:token', () => {
       formatMoney(180, 'TRY'),
       `Glass ${formatMoney(18, 'TRY')} · Bottle ${formatMoney(90, 'TRY')}`,
     ]);
-    expect(screen.getAllByTestId('menu-print-line')[0]).toHaveTextContent('Mercimek çorbası V');
+    expect(screen.getAllByTestId('menu-print-line')[0]).toHaveTextContent('Mercimek çorbası · Lentil soup V');
+    expect(screen.getAllByTestId('menu-print-alt')).toHaveLength(1);
   });
 
   it('while the menu updates, says so and prints no price', async () => {
