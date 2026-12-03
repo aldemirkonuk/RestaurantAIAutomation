@@ -57,6 +57,8 @@ import {
 import { HouseLetterFilesService } from "./house-letter-files.service";
 import { houseActor, type TokenUser } from "./house-letters.actor";
 
+const UUID_ANSWERS = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 @ApiTags("Communications")
 @UseGuards(JwtAuthGuard)
 @Controller("communications/letters")
@@ -80,17 +82,27 @@ export class HouseLettersController {
     description:
       "`kind: none` means no letter may be sent and says why; `kind: unknown` means the read failed and is NOT the same answer. `conversation.where` states the whole thing in four words: `whole_conversation_here`, `letters_leave_only`, `replies_arrive_only`, `shared_mailbox` (plus `unknown` for a failed read), and `conversation.words` says it in a sentence.",
   })
-  async senderIdentity(@CurrentUser() user: TokenUser & { role?: string | null }) {
+  async senderIdentity(
+    @CurrentUser() user: TokenUser & { role?: string | null },
+    @Query("answers") answers?: string,
+    @Query("fromHouseChoice") fromHouseChoice?: string,
+  ) {
     // `userId`, never `id`: JwtStrategy.validate has no `id`, and reading one
     // made `mine` false for every caller, so nobody's own grant was preferred.
     const { userId, restaurantId } = houseActor(user);
     // The role IN THIS HOUSE (jwt.strategy.ts: house_role, never users.role),
     // so the sentence says to an owner that the reading switch is theirs.
-    const identity = await this.sender.resolve(restaurantId, userId, {
-      role: user?.role ?? null,
-    });
+    const viewer = { role: user?.role ?? null };
+    // A reply names the letter it answers, and leaves from the mailbox that
+    // letter came to (r111 mail-gap g1). A key that is not a letter id is
+    // read as no reply, so this route never refuses.
+    const { identity, replyFrom } =
+      typeof answers === "string" && UUID_ANSWERS.test(answers)
+        ? await this.letters.replySender(restaurantId, userId, answers, fromHouseChoice === "true", viewer)
+        : { identity: await this.sender.resolve(restaurantId, userId, viewer), replyFrom: null };
     return {
       ...identity,
+      replyFrom,
       // Whether THIS person's hold sends (ADR 0175 D10; 2026-09-21) — read
       // before the hold so the sheet never discovers it as a refusal after.
       sendOrAsk: await this.letters.sendOrAsk(userId, restaurantId),
