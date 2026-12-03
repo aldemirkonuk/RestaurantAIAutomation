@@ -76,6 +76,7 @@ import { choose, planCombo, type ComboPick, type ComboPlan, type ComboRow } from
 import type { CatSeries, Fig, MatrixSeries, PointSeries, TableSpec } from './rp-view';
 import { NO_STRETCH, stretchSpan, stretchStep } from './rp-stretch';
 import { zoomAllLabel, zoomKey, zoomNote, zoomOffered, zoomSeries, zoomSpan } from './rp-zoom';
+import { nextSort, sortRows, sortable, unsortedWhy, type TableSort } from './rp-table-sort';
 import type { RankEnd } from './rp-rank';
 
 /* ─────────────────────────────────────────────────── shared chrome ─────── */
@@ -1792,21 +1793,55 @@ function heatWords(v: number | null, format: (n: number) => string, unit: string
 }
 
 /** The plain register: rows as they are, already formatted, dashes intact. */
+const ARIA_SORT = { asc: 'ascending', desc: 'descending' } as const;
+
+/**
+ * The plain register as rows. A whole table with raw values (r112 g3) sorts by
+ * any column: the header is a button with `aria-sort`, and the rows re-order at
+ * once (MOTIONS: a sort is a subject change, nothing travels). The sort is this
+ * drawing's own and never saved, so full screen starts in the register's order.
+ */
 export function DataTable({ table }: { table: TableSpec }) {
+  const [sort, setSort] = useState<TableSort | null>(null);
+  const offered = sortable(table);
+  const why = offered ? null : unsortedWhy(table);
+  const on = offered && sort && sort.col < table.cols.length ? sort : null;
+  const rows = sortRows(table.rows, on);
   return (
     <div className="rp-table-wrap">
       <table className="rp-table">
         <thead>
           <tr>
-            {table.cols.map((c) => (
-              <th key={c.key} scope="col" data-numeric={c.numeric}>
-                {c.label}
+            {table.cols.map((c, i) => (
+              <th
+                key={c.key}
+                scope="col"
+                data-numeric={c.numeric}
+                aria-sort={on?.col === i ? ARIA_SORT[on.dir] : undefined}
+                title={why ?? undefined}
+              >
+                {offered ? (
+                  <button
+                    type="button"
+                    className="rp-th-sort rp-focus"
+                    data-dir={on?.col === i ? on.dir : undefined}
+                    title={`Sort by ${c.label}`}
+                    onClick={() => setSort((cur) => nextSort(cur, i, c.numeric === true))}
+                  >
+                    {c.label}
+                    <span className="rp-th-sort__mark" aria-hidden="true">
+                      {on?.col === i ? (on.dir === 'asc' ? '\u2191' : '\u2193') : ''}
+                    </span>
+                  </button>
+                ) : (
+                  c.label
+                )}
               </th>
             ))}
           </tr>
         </thead>
         <tbody>
-          {table.rows.map((r) => (
+          {rows.map((r) => (
             <tr key={r.key}>
               {r.cells.map((cell, i) => (
                 <td

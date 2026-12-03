@@ -549,7 +549,11 @@ const till = analysis<TillWindow>({
             money(d.revenue, 'table'),
             ...(counted ? [figure(d.checks)] : []),
           ],
+          // The day sorts by its ISO date, so A to Z is first day to last.
+          raw: [d.date, d.revenue ?? null, ...(counted ? [d.checks ?? null] : [])],
         })),
+        // Every day that rang up a check: `more` says the rest are absent, not that rows were cut.
+        whole: true,
         more:
           w.dailySeries.length < w.days
             ? `${w.dailySeries.length} of the ${w.days} days in the window rang up a check; the rest are absent rather than zero.`
