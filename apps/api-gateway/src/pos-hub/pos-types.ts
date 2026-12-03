@@ -14,8 +14,11 @@ export interface CanonicalItem {
   externalItemId?: string | null;
   category?: string | null;
   qty: number;
-  /** Unit price in major currency units (dollars/lira), not cents. */
-  price: number;
+  /**
+   * Unit price in major currency units (dollars/lira), not cents. Null: the
+   * source did not say (a day export row with no net, r112 g1), never 0.
+   */
+  price: number | null;
   /** Resolved by the hub via pos_item_mappings + heuristics. */
   is_wine?: boolean;
   master_wine_id?: string | null;
