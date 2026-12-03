@@ -94,7 +94,13 @@ beforeEach(() => {
 
 describe('forwarding a letter', () => {
   it('is titled for a forward, starts from Fwd:, and copies the letter’s files once', async () => {
-    open();
+    const { rerender } = open();
+    // The page hands a new object for the same letter on a re-render: the files are not copied twice.
+    rerender(
+      <MemoryRouter initialEntries={['/communications']}>
+        <ComposeSheet open onClose={() => {}} prefill={{ forward: { ...GUEST } }} />
+      </MemoryRouter>,
+    );
     expect(screen.getByRole('heading', { name: 'Forward a letter' })).toBeInTheDocument();
     expect(screen.getByText(`Forwards the letter of ${fmtDay(GUEST.at!)}`)).toBeInTheDocument();
     expect(screen.getByLabelText('Subject')).toHaveValue('Fwd: Peanuts');
