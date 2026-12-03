@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react'
-import { RotateCcw } from 'lucide-react'
 import { CameraCapture } from '../scanner/CameraCapture'
 import { importMenu, type MenuImportSuccess, readRefusalWords } from '../../services/api/menus'
 import { getActiveRestaurantId } from '../../services/api/client'
@@ -46,6 +45,13 @@ export function MenuScanUpload({ onSuccess, onGoOn }: MenuScanUploadProps) {
   // "Retry" that only cleared the message left the owner to take the
   // photo again, with nothing said).
   const [lastImage, setLastImage] = useState<string | null>(null)
+  // A failed read puts its words where the eye and a screen reader are: focus
+  // moves to the failure line (a focus move draws nothing, so reduced motion
+  // has nothing to switch off).
+  const failureRef = useRef<HTMLParagraphElement | null>(null)
+  useEffect(() => {
+    if (error) failureRef.current?.focus({ preventScroll: false })
+  }, [error])
 
   const handleImage = async (imageBase64: string) => {
     setLastImage(imageBase64)
@@ -115,36 +121,29 @@ export function MenuScanUpload({ onSuccess, onGoOn }: MenuScanUploadProps) {
   }
 
   return (
-    <div className="rounded-2xl border border-gray-200 bg-gray-50 p-4">
+    <div className="mdv-spread-stack">
       {error && (
-        <div className="mb-4 flex items-center gap-3 p-3 bg-red-50 border border-red-200 rounded-xl text-sm text-red-700">
-          <RotateCcw className="w-4 h-4 flex-shrink-0" />
-          <span>{error}</span>
+        <div>
+          <p ref={failureRef} role="alert" tabIndex={-1} className="mdv-alert">
+            {error}
+          </p>
           {lastImage && (
-            <button
-              type="button"
-              onClick={() => void handleImage(lastImage)}
-              className="ml-auto shrink-0 text-xs underline hover:no-underline"
-            >
+            <button type="button" onClick={() => void handleImage(lastImage)} className="mdv-spread-textlink">
               Send this photo again
             </button>
           )}
         </div>
       )}
-      <div className="rounded-xl overflow-hidden bg-white min-h-[400px]">
-        <CameraCapture
-          onCapture={handleImage}
-          onFileUpload={handleImage}
-          enableLiveDetection={false}
-          useCameraModal={true}
-          heading="Photograph the menu"
-          intro="Take a photo of the printed menu, or choose a photo or a PDF of it. Mudavym reads every line, drinks and dishes."
-          showPipeline={false}
-        />
-      </div>
-      <p className="mt-3 text-xs text-center text-gray-400">
-        Take a photo with your camera or upload an image of your printed menu
-      </p>
+      <CameraCapture
+        onCapture={handleImage}
+        onFileUpload={handleImage}
+        enableLiveDetection={false}
+        useCameraModal={true}
+        heading="Photograph the menu"
+        intro="Take a photo of the printed menu, or choose a photo or a PDF of it. Mudavym reads every line, drinks and dishes."
+        showPipeline={false}
+        tone="spread"
+      />
     </div>
   )
 }
