@@ -237,6 +237,18 @@ describe('the stock book\'s 30 days on the Usage card (r111 g1)', () => {
     await waitFor(() => expect(screen.getByTestId('ledger-days-note').textContent).toMatch(/^The house's time zone is not set.*unread/));
   });
 
+  it("a failed time-zone read or an unknown zone is not said as 'not set'", async () => {
+    inv.activity.mockRejectedValue({ response: { data: { message: "this house's time zone could not be read (timeout), so the days of item i1's movements cannot be drawn." } } });
+    const first = renderDrop({ sections: ['pace'] });
+    await waitFor(() =>
+      expect(screen.getByTestId('ledger-days-note').textContent).toBe("The stock book's days could not be read. This is unread, not a shelf where nothing moved."),
+    );
+    first.unmount();
+    inv.activity.mockRejectedValue({ response: { data: { message: 'The days … cannot be drawn: "Mars/Olympus" is not a time zone this server knows.' } } });
+    renderDrop({ sections: ['pace'] });
+    await waitFor(() => expect(screen.getByTestId('ledger-days-note').textContent).toMatch(/^The house's time zone is not one this server knows.*unread/));
+  });
+
   it('a read with nothing moved says so in words, only after it answered', async () => {
     inv.activity.mockResolvedValue({ daily: [], heat: [], totalOut28d: 0, totalIn28d: 0, days30: thirty({}), includes: { out: '', in: '', window: '' } });
     renderDrop({ sections: ['pace'] });
