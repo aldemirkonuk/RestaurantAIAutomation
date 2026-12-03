@@ -29,18 +29,6 @@ describe('the made day is the house day', () => {
   });
 });
 
-describe('a day that cannot be read is left for a pen', () => {
-  it('an unread house zone leaves Made and Use by blank, whatever the days typed, and never the device zone', () => {
-    const l = label({ timeZone: undefined, dayUnread: true });
-    expect(l.made).toBeNull();
-    expect(l.useBy).toBeNull();
-    const lines = labelLines(l);
-    expect(lines).toContain('Made ______');
-    expect(lines).toContain('Use by ______');
-    expect(lines.join('\n')).not.toMatch(/2026|2025/);
-  });
-});
-
 describe('use by is the made day plus N calendar days', () => {
   it('Istanbul: 28 Nov + 3 is 1 Dec, as the label says', () => {
     const l = label({ now: new Date('2026-11-28T20:30:00Z') });

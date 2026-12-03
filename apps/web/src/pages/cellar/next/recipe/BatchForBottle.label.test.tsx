@@ -8,9 +8,8 @@ import { useState } from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { RecipeVersion } from '../../../../services/api/recipes';
 
-const zone = vi.hoisted(() => ({ state: 'read' as 'reading' | 'read' | 'unread' }));
-vi.mock('./useHouseDate', () => ({ useHouseDateForm: () => ({ timeZone: zone.state === 'read' ? 'Europe/Istanbul' : undefined, locale: 'tr-TR', zoneState: zone.state }) }));
-import BatchForBottle, { BATCH_START, ZONE_UNREAD, type BatchState } from './BatchForBottle';
+vi.mock('./useHouseDate', () => ({ useHouseDateForm: () => ({ timeZone: 'Europe/Istanbul', locale: 'tr-TR' }) }));
+import BatchForBottle, { BATCH_START, type BatchState } from './BatchForBottle';
 import { cardAllergens } from './RecipeCard';
 
 const v = {
@@ -25,7 +24,6 @@ function Harness({ open = true, allergens = 'Contains sulphites.' }: { open?: bo
 
 const print = vi.fn();
 beforeEach(() => {
-  zone.state = 'read';
   print.mockReset();
   window.print = print;
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -95,29 +93,6 @@ describe('Print a label', () => {
     const label = screen.getByTestId('batch-label');
     expect(label).toHaveTextContent('Allergens could not be read');
     expect(label.textContent).not.toMatch(/free/i);
-  });
-
-  // r111 walk: while the house zone was pending or after it failed, the label cut the days in the device's zone with no word.
-  it('while the house zone is being read the button is disabled, and nothing prints', () => {
-    zone.state = 'reading';
-    render(<Harness />);
-    const btn = screen.getByRole('button', { name: 'Print a label' });
-    expect(btn).toBeDisabled();
-    fireEvent.click(btn);
-    expect(print).not.toHaveBeenCalled();
-  });
-
-  it('when the house zone cannot be read the label leaves the made and use-by days for a pen, and says so beside the button', () => {
-    zone.state = 'unread';
-    render(<Harness />);
-    expect(screen.getByTestId('recipe-batch-zone-said')).toHaveTextContent(ZONE_UNREAD);
-    fireEvent.change(screen.getByLabelText('Keeps for (days)'), { target: { value: '3' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Print a label' }));
-    expect(print).toHaveBeenCalledTimes(1);
-    const label = screen.getByTestId('batch-label');
-    expect(label).toHaveTextContent('Made ______');
-    expect(label).toHaveTextContent('Use by ______');
-    expect(label.textContent).not.toMatch(/2026/);
   });
 
   it('paper: only the label, on its own 62 x 40 mm page, 44 px on touch, with no animation', async () => {

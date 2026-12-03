@@ -34,13 +34,8 @@ function dateLocale(tag: string | undefined): string | undefined {
   }
 }
 
-/**
- * The house's zone and date locale, undefined while unread or when none is stated (then the reader's own). `zoneState` says
- * which: 'reading' while the zone is being read, 'unread' when the read failed or the row could not be read, else 'read'
- * (a house that states no zone is read, and takes the reader's own day, as above). A caller that prints a day on paper
- * waits out 'reading' and never lets the reader's zone stand in for the house's after 'unread'.
- */
-export function useHouseDateForm(): { timeZone: string | undefined; locale: string | undefined; zoneState: 'reading' | 'read' | 'unread' } {
+/** The house's zone and date locale, undefined while unread or when none is stated (then the reader's own). */
+export function useHouseDateForm(): { timeZone: string | undefined; locale: string | undefined } {
   const { activeRestaurantId } = useAuth();
   const q = useQuery({
     queryKey: ['settings', 'currency', activeRestaurantId ?? null],
@@ -58,8 +53,7 @@ export function useHouseDateForm(): { timeZone: string | undefined; locale: stri
   });
   const timeZone = z.data?.readable && z.data.zone ? z.data.zone : undefined;
   const locale = dateLocale(houseNumberLocale(q.data?.readable ? q.data.code : null));
-  const zoneState = z.isLoading ? 'reading' : z.isError || z.data?.readable === false ? 'unread' : 'read';
-  return { timeZone, locale, zoneState };
+  return { timeZone, locale };
 }
 
 export function useHouseDate(): SayDate {

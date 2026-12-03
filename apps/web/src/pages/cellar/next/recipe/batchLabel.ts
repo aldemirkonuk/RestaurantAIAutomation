@@ -63,8 +63,7 @@ export function readInitials(text: string): string {
 
 export interface LabelFields {
   name: string;
-  /** Null: the house's day could not be read, so a line is left for a pen (the device's zone is never put in its place). */
-  made: string | null;
+  made: string;
   /** Null: leave a line for a pen. */
   useBy: string | null;
   head: string;
@@ -77,7 +76,7 @@ export interface LabelFields {
 export function labelLines(f: LabelFields): string[] {
   return [
     f.name,
-    f.made ? `Made ${f.made}` : 'Made ______',
+    `Made ${f.made}`,
     f.useBy ? `Use by ${f.useBy}` : 'Use by ______',
     f.head,
     f.allergens,
@@ -95,14 +94,12 @@ export function buildLabel(args: {
   head: string;
   allergens: string;
   initialsText: string;
-  /** True when the house's zone could not be read: the made and use-by days are left for a pen. */
-  dayUnread?: boolean;
 }): LabelFields {
-  const made = args.dayUnread ? null : dayIn(args.now, args.timeZone);
+  const made = dayIn(args.now, args.timeZone);
   return {
     name: args.name,
-    made: made ? sayDay(made, args.locale) : null,
-    useBy: made && args.keeps.kind === 'days' ? sayDay(addDays(made, args.keeps.days), args.locale) : null,
+    made: sayDay(made, args.locale),
+    useBy: args.keeps.kind === 'days' ? sayDay(addDays(made, args.keeps.days), args.locale) : null,
     head: args.head,
     allergens: args.allergens,
     initials: readInitials(args.initialsText),

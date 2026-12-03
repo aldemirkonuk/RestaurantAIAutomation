@@ -46,9 +46,6 @@ export function batchAnswer(v: RecipeVersion, s: BatchState): BatchAnswer | null
 }
 
 /** What the card says of the batch's cost; null when no cost is shown. */
-/** Said beside Print a label when the house's time zone could not be read. */
-export const ZONE_UNREAD = "The house's time zone could not be read just now, so the made and use-by days are left blank for a pen.";
-
 export function batchCost(a: BatchAnswer | null, exact: number | null, sayMoney: ((n: number) => string) | null): string | null {
   if (!sayMoney || !a || a.kind !== 'plan') return null;
   const n = a.plan.serves;
@@ -73,7 +70,7 @@ export default function BatchForBottle({
   label?: { name: string; allergens: string };
 }) {
   const id = useId();
-  const { timeZone, locale, zoneState } = useHouseDateForm();
+  const { timeZone, locale } = useHouseDateForm();
   const [keepsText, setKeepsText] = useState('');
   const [initialsText, setInitialsText] = useState('');
   // The instant the button was pressed: the made day is that day in the house's zone.
@@ -92,11 +89,10 @@ export default function BatchForBottle({
   const a = batchAnswer(v, state);
   const volumeLines = v.lines.filter((l) => l.baseUnit === 'ml10');
   const keeps = readKeeps(keepsText);
-  // The made day is the house's, so the button waits for the house's zone; if it cannot be read the days are left for a pen.
-  const canLabel = Boolean(label && a?.kind === 'plan' && keeps.kind !== 'bad' && zoneState !== 'reading');
+  const canLabel = Boolean(label && a?.kind === 'plan' && keeps.kind !== 'bad');
   const labelOf =
     label && a?.kind === 'plan' && printedAt && keeps.kind !== 'bad'
-      ? labelLines(buildLabel({ name: label.name, now: printedAt, timeZone, locale, keeps, head: batchHead(a.plan), allergens: label.allergens, initialsText, dayUnread: zoneState === 'unread' }))
+      ? labelLines(buildLabel({ name: label.name, now: printedAt, timeZone, locale, keeps, head: batchHead(a.plan), allergens: label.allergens, initialsText }))
       : null;
 
   return (
@@ -200,7 +196,6 @@ export default function BatchForBottle({
                 Print a label
               </button>
               {keeps.kind === 'bad' ? <p className="cl-note" data-testid="recipe-batch-keeps-said">{KEEPS_SAID}</p> : null}
-              {zoneState === 'unread' ? <p className="cl-note" role="status" data-testid="recipe-batch-zone-said">{ZONE_UNREAD}</p> : null}
             </div>
           ) : null}
         </div>
