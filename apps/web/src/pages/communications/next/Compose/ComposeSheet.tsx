@@ -299,8 +299,11 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
   const sender: ReplySenderIdentity | null = reply ? reply.sender : data.sender;
   const senderFailed = reply ? reply.failed : data.senderFailed;
   const senderError = reply ? reply.error : data.senderError;
-  // Put in once read; swapped on a change of address only while the block is as put in.
-  const signature = data.signature ?? null;
+  // Put in once read; swapped on a change of address only while the block is
+  // as put in. The signature is the one of the address the letter leaves
+  // from: a reply from the mailbox their letter came to signs as that mailbox,
+  // never as the house's choice (r112 mail-fix, g1 x r110 g3).
+  const signature = (reply ? reply.signature : data.signature) ?? null;
   useEffect(() => {
     if (!signature || sigBlock === null) return;
     const key = `${signature.address}\n${signature.body ?? ''}`;

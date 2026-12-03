@@ -229,6 +229,28 @@ export function useComposeData(
     staleTime: 60_000,
     retry: false,
   });
+  // A reply to their letter signs as the mailbox it leaves from (r112 mail-fix):
+  // that address's signature, read under the same key, so the house's own
+  // address shares one read. A pinned mailbox with no recorded address
+  // (same_person) has no signature to read, so the reply carries none.
+  const replySender = replyQ.data?.sendable ? replyQ.data : null;
+  const replySigAddress = replySender ? (replySender.address ?? '').toLowerCase() : '';
+  const replySignatureQ = useQuery<SignatureRead>({
+    queryKey: signatureKey(restaurantId, replySigAddress),
+    queryFn: () => readSignature(replySigAddress),
+    enabled:
+      enabled && Boolean(restaurantId && reply?.answers && replySigAddress) && (standingBasis === 'owner' || standingBasis === 'manager'),
+    staleTime: 60_000,
+    retry: false,
+  });
+  const replySignature: SignatureRead | null = !replySender
+    ? null
+    : !replySigAddress
+      ? { address: '', body: null, updatedAt: null }
+      : replySignatureQ.data && replySignatureQ.data.address.toLowerCase() === replySigAddress
+        ? replySignatureQ.data
+        : null;
+
   const bookQ = useQuery<BookEntry[]>({
     queryKey: ['house-letter-book', restaurantId],
     queryFn: async () => {
@@ -339,6 +361,8 @@ export function useComposeData(
           failed: replyQ.isError && !replyQ.data,
           error: replyQ.isError ? errText(replyQ.error) : null,
           fetching: replyQ.isFetching,
+          /** The signature of the address the reply leaves from; never another address's. */
+          signature: replySignature,
         }
       : null,
   };
