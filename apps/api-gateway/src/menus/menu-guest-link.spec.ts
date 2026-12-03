@@ -1,0 +1,224 @@
+import { ForbiddenException, NotFoundException } from "@nestjs/common";
+import { MODULE_METADATA } from "@nestjs/common/constants";
+import { MenuGuestLinkService, NOT_AVAILABLE, newGuestToken } from "./menu-guest-link.service";
+import { MenuGuestLinkController, PublicMenuController } from "./menu-guest-link.controller";
+import { MenusController } from "./menus.controller";
+import { MenusModule } from "./menus.module";
+
+type Row = Record<string, any>;
+
+/** A small PostgREST stand-in: eq / is filters, maybeSingle, single, upsert on restaurant_id, update. */
+function fakeDb(tables: Record<string, Row[]>) {
+  function from(table: string) {
+    const rows = () => (tables[table] ??= []);
+    const filters: Array<(r: Row) => boolean> = [];
+    let op: { kind: "select" } | { kind: "update"; patch: Row } | { kind: "upsert"; row: Row } = { kind: "select" };
+    const run = () => {
+      if (op.kind === "upsert") {
+        const at = rows().findIndex((r) => r.restaurant_id === (op as any).row.restaurant_id);
+        if (at >= 0) rows()[at] = { ...rows()[at], ...(op as any).row };
+        else rows().push({ ...(op as any).row });
+        return rows().filter((r) => r.restaurant_id === (op as any).row.restaurant_id);
+      }
+      const hit = rows().filter((r) => filters.every((f) => f(r)));
+      if (op.kind === "update") for (const r of hit) Object.assign(r, op.patch);
+      return hit;
+    };
+    const q: any = {
+      select: () => q,
+      eq: (c: string, v: unknown) => (filters.push((r) => r[c] === v), q),
+      is: (c: string, v: unknown) => (filters.push((r) => (r[c] ?? null) === v), q),
+      update: (patch: Row) => ((op = { kind: "update", patch }), q),
+      upsert: (row: Row) => ((op = { kind: "upsert", row }), q),
+      maybeSingle: async () => ({ data: run()[0] ?? null, error: null }),
+      single: async () => ({ data: run()[0] ?? null, error: null }),
+      then: (res: any, rej: any) => Promise.resolve({ data: run(), error: null }).then(res, rej),
+    };
+    return q;
+  }
+  return { supabase: { from } } as any;
+}
+
+const HOUSE_A = "aaaaaaaa-0000-4000-8000-000000000001";
+const HOUSE_B = "bbbbbbbb-0000-4000-8000-000000000002";
+const TOKEN_A = "A".repeat(42) + "1";
+const TOKEN_B = "B".repeat(42) + "2";
+
+/** A current-menu line as readLines returns it: everything a guest must NOT see is on it. */
+const line = (over: Row): Row => ({
+  id: "line-id",
+  menu_id: "menu-a",
+  restaurant_id: HOUSE_A,
+  wine_library_id: "mw-1",
+  inventory_item_id: "inv-1",
+  producer: "Vietti",
+  review_notes: "cost 41",
+  price_flag: "blank_kept_last_known",
+  price_flag_note: "house had 70",
+  raw_extracted_text: "Barolo;41;supplier X",
+  raw_line_withheld: true,
+  kitchen_line: false,
+  created_at: "2026-11-01T00:00:00Z",
+  description: null,
+  printed_marks: [],
+  printed_sizes: null,
+  ...over,
+});
+
+function setup(opts: { toCarry?: number; planThrows?: boolean; noMenu?: boolean } = {}) {
+  const tables: Record<string, Row[]> = {
+    menu_guest_links: [
+      { restaurant_id: HOUSE_A, token: TOKEN_A, revoked_at: null, created_at: "2026-12-01T00:00:00Z", created_by: "u-1" },
+      { restaurant_id: HOUSE_B, token: TOKEN_B, revoked_at: null, created_at: "2026-12-01T00:00:00Z", created_by: "u-9" },
+    ],
+    restaurants: [
+      { id: HOUSE_A, name: "Meyhane A", currency: "TRY", slug: "a" },
+      { id: HOUSE_B, name: "House B", currency: "EUR", slug: "b" },
+    ],
+  };
+  const menusRead: string[] = [];
+  const menus = {
+    getMenu: async (house: string) => {
+      menusRead.push(house);
+      if (opts.noMenu) return { menuId: null, name: null, status: null, items: [] };
+      const items =
+        house === HOUSE_A
+          ? [
+              line({ name: "Mercimek çorbası", category: "Çorbalar", bottle_price: 180, kitchen_line: true, description: "Lentil soup", printed_marks: ["V"] }),
+              line({ name: "Barolo", category: "Kırmızı", bottle_price: "90.00", by_glass_price: 18 }),
+            ]
+          : [line({ name: "Secret of B", category: "Red", bottle_price: 1 })];
+      return { menuId: `menu-${house}`, name: "x", status: "active", items, rawLineWithheld: true };
+    },
+    planFor: async () => {
+      if (opts.planThrows) throw new Error("locks unreadable");
+      return { counts: { change: opts.toCarry ?? 0, new_wine: 0 } };
+    },
+  };
+  const service = new MenuGuestLinkService(fakeDb(tables), menus as any);
+  return { tables, service, menusRead };
+}
+
+/** Every key path in a value, arrays folded to []. */
+function keyPaths(v: unknown, at = ""): string[] {
+  if (Array.isArray(v)) return [...new Set(v.flatMap((x) => keyPaths(x, `${at}[]`)))];
+  if (v && typeof v === "object") {
+    return Object.entries(v as Row).flatMap(([k, x]) => [`${at}.${k}`, ...keyPaths(x, `${at}.${k}`)]);
+  }
+  return [];
+}
+
+describe("the guest menu link (r111 menu-g1)", () => {
+  it("another house's token never reads this house: the house comes only from the link row", async () => {
+    const { service, menusRead } = setup();
+    const b = await service.readForGuest(TOKEN_B);
+    expect(menusRead).toEqual([HOUSE_B]);
+    expect(b.house.name).toBe("House B");
+    expect(JSON.stringify(b)).not.toContain("Mercimek");
+    const a = await service.readForGuest(TOKEN_A);
+    expect(menusRead).toEqual([HOUSE_B, HOUSE_A]);
+    expect(JSON.stringify(a)).not.toContain("Secret of B");
+  });
+
+  it("a revoked token, an unknown token and a malformed token all answer the same 404", async () => {
+    const { service, tables, menusRead } = setup();
+    tables.menu_guest_links[0].revoked_at = "2026-12-02T00:00:00Z";
+    for (const t of [TOKEN_A, "C".repeat(43), "short", `${HOUSE_A}`]) {
+      const err: any = await service.readForGuest(t).catch((e) => e);
+      expect(err).toBeInstanceOf(NotFoundException);
+      expect(err.message).toBe(NOT_AVAILABLE);
+    }
+    expect(menusRead).toEqual([]);
+  });
+
+  it("no current menu answers the same 404", async () => {
+    const err: any = await setup({ noMenu: true }).service.readForGuest(TOKEN_A).catch((e) => e);
+    expect(err).toBeInstanceOf(NotFoundException);
+    expect(err.message).toBe(NOT_AVAILABLE);
+  });
+
+  it("the response keys are exactly the guest allow-list", async () => {
+    const r = await setup().service.readForGuest(TOKEN_A);
+    expect(keyPaths(r).sort()).toEqual(
+      [
+        ".state",
+        ".house",
+        ".house.name",
+        ".currency",
+        ".sections",
+        ".sections[].heading",
+        ".sections[].lines",
+        ".sections[].lines[].name",
+        ".sections[].lines[].description",
+        ".sections[].lines[].marks",
+        ".sections[].lines[].prices",
+        ".sections[].lines[].prices[].label",
+        ".sections[].lines[].prices[].amount",
+      ].sort(),
+    );
+    const said = JSON.stringify(r);
+    for (const secret of ["cost 41", "supplier X", "inv-1", "mw-1", "line-id", "Vietti", HOUSE_A, "u-1", "house had 70"]) {
+      expect(said).not.toContain(secret);
+    }
+    expect(r).toEqual({
+      state: "ready",
+      house: { name: "Meyhane A" },
+      currency: "TRY",
+      sections: [
+        { heading: "Çorbalar", lines: [{ name: "Mercimek çorbası", description: "Lentil soup", marks: ["V"], prices: [{ label: null, amount: 180 }] }] },
+        {
+          heading: "Kırmızı",
+          lines: [{ name: "Barolo", description: null, marks: [], prices: [{ label: "Glass", amount: 18 }, { label: "Bottle", amount: 90 }] }],
+        },
+      ],
+    });
+  });
+
+  it("while prices are still to carry, the state is 'updating' and no line carries a price", async () => {
+    for (const opts of [{ toCarry: 2 }, { planThrows: true }]) {
+      const r = await setup(opts).service.readForGuest(TOKEN_A);
+      expect(r.state).toBe("updating");
+      expect(keyPaths(r).some((k) => k.includes("prices"))).toBe(false);
+      expect(JSON.stringify(r)).not.toMatch(/180|90|18/);
+    }
+  });
+
+  it("a new link replaces the old token at once; turning it off stops it", async () => {
+    const { service } = setup();
+    const made = await service.renew(HOUSE_A, "u-2");
+    expect(made.token).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(made.token).not.toBe(TOKEN_A);
+    expect((await service.readForGuest(TOKEN_A).catch((e) => e)).message).toBe(NOT_AVAILABLE);
+    expect((await service.readForGuest(made.token)).state).toBe("ready");
+    const off = await service.revoke(HOUSE_A);
+    expect(off?.revokedAt).toBeTruthy();
+    expect((await service.readForGuest(made.token).catch((e) => e)).message).toBe(NOT_AVAILABLE);
+  });
+
+  it("tokens are 32 random bytes in base64url", () => {
+    const seen = new Set(Array.from({ length: 50 }, () => newGuestToken()));
+    expect(seen.size).toBe(50);
+    for (const t of seen) expect(Buffer.from(t, "base64url")).toHaveLength(32);
+  });
+
+  it("staff are refused every owner route; the public route needs no house", async () => {
+    const links = { get: jest.fn(), renew: jest.fn(), revoke: jest.fn() };
+    const organizations = {
+      assertCanManageRestaurant: jest.fn(async () => {
+        throw new ForbiddenException("Only an owner or a manager can do that.");
+      }),
+    };
+    const c = new MenuGuestLinkController(links as any, organizations as any);
+    for (const call of [() => c.get(HOUSE_A, "staff"), () => c.renew(HOUSE_A, "staff"), () => c.revoke(HOUSE_A, "staff")]) {
+      expect(await call().catch((e) => e)).toBeInstanceOf(ForbiddenException);
+    }
+    expect([links.get, links.renew, links.revoke].every((f) => f.mock.calls.length === 0)).toBe(true);
+    expect(PublicMenuController.prototype.read.length).toBe(1);
+  });
+
+  it("the guest-link routes are registered before GET /menus/:restaurantId", () => {
+    const list = Reflect.getMetadata(MODULE_METADATA.CONTROLLERS, MenusModule) as unknown[];
+    expect(list.indexOf(MenuGuestLinkController)).toBeLessThan(list.indexOf(MenusController));
+    expect(list).toContain(PublicMenuController);
+  });
+});

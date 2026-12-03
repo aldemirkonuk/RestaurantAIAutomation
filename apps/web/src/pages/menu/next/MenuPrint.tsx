@@ -23,6 +23,7 @@ import { formatMoney } from '@/lib/currency';
 import { useHouseCurrencyRead } from './house-currency';
 import { houseDay } from './menu-clock';
 import './menu-print.css';
+import { MenuSheetLayout } from './MenuSheetLayout';
 
 type PrintSize = { label: string; ml?: number | null; price: number | string };
 /** The fields a line may carry from a newer gateway (printed place, printed sizes). */
@@ -204,38 +205,20 @@ export default function MenuPrint() {
           Getting the current menu ready to print…
         </p>
       ) : (
-        <article className="mdv-menu-print" aria-label="The menu, to print">
-          {sections.map((section, si) => (
-            <section key={si} className="mdv-menu-print__section">
-              {section.heading ? <h2 className="mdv-menu-print__heading">{section.heading}</h2> : null}
-              <ul className="mdv-menu-print__lines">
-                {section.lines.map((line) => {
-                  const prices = printedPrices(line, currency);
-                  const marks = (line.printed_marks ?? []).filter(Boolean);
-                  return (
-                    <li key={line.id} className="mdv-menu-print__line" data-testid="menu-print-line">
-                      <div className="mdv-menu-print__row">
-                        <span className="mdv-menu-print__name">
-                          {line.name}
-                          {marks.length > 0 ? <span className="mdv-menu-print__marks"> {marks.join(' ')}</span> : null}
-                        </span>
-                        {prices.length > 0 ? (
-                          <span className="mdv-menu-print__price" data-testid="menu-print-price">
-                            {prices.join(' · ')}
-                          </span>
-                        ) : null}
-                      </div>
-                      {line.description ? <p className="mdv-menu-print__desc">{line.description}</p> : null}
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-          ))}
-          <footer className="mdv-menu-print__foot" data-testid="menu-print-foot">
-            {`Menu of ${houseName ?? 'this house'}${since ? `, current since ${since}` : ''}.`}
-          </footer>
-        </article>
+        <MenuSheetLayout
+          label="The menu, to print"
+          sections={sections.map((section) => ({
+            heading: section.heading,
+            lines: section.lines.map((line) => ({
+              key: String(line.id),
+              name: line.name,
+              marks: (line.printed_marks ?? []).filter(Boolean),
+              prices: printedPrices(line, currency),
+              description: line.description ?? null,
+            })),
+          }))}
+          foot={`Menu of ${houseName ?? 'this house'}${since ? `, current since ${since}` : ''}.`}
+        />
       )}
     </div>
   );
