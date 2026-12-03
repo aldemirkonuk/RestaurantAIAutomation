@@ -106,3 +106,23 @@ describe('a plan kept under the browser day (r110 drinks-g5)', () => {
     expect(planWas(browser)).toEqual({ n: '5' });
   });
 });
+
+describe('a share of a piece pulls whole fruit rounded up (r112 drinks-g2)', () => {
+  const twist = (qtyBase: number, qty: number): L => ({ ...stocked('Orange twist', 'orange', qtyBase), qty, unit: 'each', baseUnit: 'each_milli', name: 'Orange' });
+  it('20 twists at 12 a fruit pull 2 oranges, for 20 pieces', () => {
+    const p = planPrep([card('o', 'Old Fashioned', [twist(83, 1 / 12)])], [], { o: 20 });
+    expect(p.pull).toEqual([expect.objectContaining({ inventoryId: 'orange', baseUnit: 'each_milli', pieces: 20 })]);
+    expect(pullWords(p.pull[0].base, p.pull[0].baseUnit)).toBe('2 each');
+  });
+  it('sums from the exact 1/N, not qty_base: 12 twists are 1 orange, 3000 are 250 (qty_base would say 249)', () => {
+    expect(pullWords(planPrep([card('o', 'Old Fashioned', [twist(83, 1 / 12)])], [], { o: 12 }).pull[0].base, 'each_milli')).toBe('1 each');
+    const many = planPrep([card('a', 'A', [twist(83, 1 / 12)]), card('b', 'B', [twist(83, 1 / 12)]), card('c', 'C', [twist(83, 1 / 12)]), card('d', 'D', [twist(83, 1 / 12)])], [], { a: 750, b: 750, c: 750, d: 750 });
+    expect(pullWords(many.pull[0].base, 'each_milli')).toBe('250 each');
+    expect(many.pull[0].pieces).toBe(3000);
+  });
+  it('a whole piece line has no pieces count and pulls as before', () => {
+    const p = planPrep([card('o', 'Old Fashioned', [twist(1000, 1)])], [], { o: 3 });
+    expect(p.pull[0]).not.toHaveProperty('pieces');
+    expect(pullWords(p.pull[0].base, 'each_milli')).toBe('3 each');
+  });
+});

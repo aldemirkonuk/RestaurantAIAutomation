@@ -21,7 +21,9 @@
  * with the typed amount beside it when the line was typed in another unit.
  *
  * Measures (r111 drinks-r111-4, the session's call): the sentences follow the
- * card's chip. US oz reads every bottle figure at the true US ounce (a batch,
+ * card's chip. A share of a piece (r112 drinks-g2, "1 of 12 from one Orange") is a
+ * line in each, so it is added at service and printed as its share in every measure.
+ * US oz reads every bottle figure at the true US ounce (a batch,
  * measureDialect.ts) and FLOORS it to the eighth, so the invariant above holds
  * in ounces too; a figure under ⅛ oz stays in ml. The bottle keeps its own
  * size ("1 l bottle"), the way it is sold. A line added at service is one
@@ -29,6 +31,7 @@
  */
 import { amountWithUnit, qtyText } from './units';
 import { US_FL_OZ_ML, inMeasure, inMlFamily, ozText, type Measure } from './measureDialect';
+import { pieceAmount } from './pieceShare';
 
 export interface BatchLine {
   id: string;
@@ -98,7 +101,7 @@ export interface BatchPlan {
   waterMl: number;
   spareMl: number;
   /** Lines not in the bottle, with their amount for one serve. */
-  atService: { id: string; name: string; amount: string; qty: number; unit: string }[];
+  atService: { id: string; name: string; amount: string; qty: number; unit: string; piece?: boolean }[];
 }
 
 export type BatchAnswer =
@@ -122,7 +125,11 @@ export function planBatch(
   const keptIds = new Set(kept.map((l) => l.id));
   const atService = lines
     .filter((l) => !keptIds.has(l.id))
-    .map((l) => ({ id: l.id, name: l.name, amount: amountWithUnit(l.qtyEntered / per, l.unitCode as never), qty: l.qtyEntered / per, unit: l.unitCode }));
+    .map((l) => {
+      const share = l.unitCode === 'each' ? pieceAmount(l.qtyEntered, 1 / per) : null;
+      const amount = share ? `${share} ${l.name}` : amountWithUnit(l.qtyEntered / per, l.unitCode as never);
+      return { id: l.id, name: l.name, amount, qty: l.qtyEntered / per, unit: l.unitCode, ...(share ? { piece: true } : {}) };
+    });
   const v = kept.reduce((s, l) => s + l.qtyBase / 10 / per, 0);
   if (v <= 0) return { kind: 'nothing' };
   const w = (v * waterPct) / 100;
@@ -186,7 +193,7 @@ export function batchParts(p: BatchPlan, m: Measure = 'as_written'): string {
 /** "Add at service: Soda 60 ml, Orange twist 1 each." for one serve; null when nothing is. */
 export function batchAtService(p: BatchPlan, m: Measure = 'as_written'): string | null {
   if (!p.atService.length) return null;
-  return `Add at service, each serve: ${p.atService.map((x) => `${x.name} ${m === 'as_written' ? x.amount : inMeasure(x.qty, x.unit, m)}`).join(', ')}.`;
+  return `Add at service, each serve: ${p.atService.map((x) => (x.piece ? x.amount : `${x.name} ${m === 'as_written' ? x.amount : inMeasure(x.qty, x.unit, m)}`)).join(', ')}.`;
 }
 
 /** True when the chosen measure changes any batch sentence: the box then carries the card's "Converted" foot. */

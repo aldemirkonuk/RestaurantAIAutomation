@@ -13,6 +13,7 @@ import { useAuth } from '../../../../contexts/AuthContext';
 import { useReducedMotion } from '../../../../lib/mudavym/motion';
 import { dishesApi, type DrinkCard } from '../../../../services/api/recipes';
 import { scaledAmount } from './recipeScale';
+import { isPieceShare, pieceAmount } from './pieceShare';
 import { afterAnswer, dealOrder, endWords, keepBoxes, methodWord, progressKey, readBoxes, type Boxes } from './learnBoxes';
 
 export const LEARN_UNREAD = 'The specs could not be read just now, so there is nothing to learn from.';
@@ -24,7 +25,7 @@ function Spec({ c }: { c: DrinkCard }) {
       <ol className="cl-learn-lines">
         {c.lines.map((l, i) => (
           <li key={i}>
-            <b className="cl-num">{scaledAmount(l.qty, 1, l.unit)}</b> {l.name ?? l.label}
+            <b className="cl-num">{(isPieceShare(l) && pieceAmount(l.qty)) || scaledAmount(l.qty, 1, l.unit)}</b> {l.name ?? l.label}
           </li>
         ))}
       </ol>
