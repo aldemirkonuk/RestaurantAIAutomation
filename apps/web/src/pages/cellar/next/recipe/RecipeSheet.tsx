@@ -90,6 +90,7 @@ import { useSayGrams } from './WeighBox';
 import WhatIsInAServe from './WhatIsInAServe';
 import YieldForm from './YieldForm';
 import { NO_COST_DIFFERENCE, costDifference, diffLines, diffMeta } from './versionDiff';
+import { useSortFlip } from '../useSortFlip';
 import RecipeTaste, { RecipeTasteLine } from './RecipeTaste';
 import RecipeCard from './RecipeCard';
 import { UNREACHABLE_WORDS } from '../../../../lib/unreachable';
@@ -639,6 +640,17 @@ function Sheet({ owner, holdRoom }: { owner: RecipeOwner; holdRoom: boolean }) {
     [draftMoney, dirty, data, rows, shownMeta.yieldServes],
   );
   const preview = useCostPreview(owner, draftBody?.body ?? null);
+
+  // Build order (r111 drinks-g1): Move up/down swaps a line with its neighbour.
+  // Only those two rows slide (FLIP by transform, the sort slide's 180 ms on the
+  // house curve), each the way it moved; under reduced motion they swap at once.
+  // Focus stays on the control that moved the line: React re-inserts one of the
+  // two nodes, which drops focus in a browser, and puts focus back after the
+  // commit itself (restoreSelection), so nothing here refocuses.
+  const linesEl = useRef<HTMLOListElement | null>(null);
+  const orderKey = (rows ?? []).map((r) => r.key).join('|');
+  const orderFlip = useSortFlip(linesEl, orderKey, { selector: 'li[data-row]' });
+  const [orderSaid, setOrderSaid] = useState('');
   const draftCost: DraftCost | null = preview && draftBody ? { cost: preview, labels: draftBody.labels } : null;
 
   // Opened from a link, the page is still arriving, so this panel holds the
@@ -686,6 +698,21 @@ function Sheet({ owner, holdRoom }: { owner: RecipeOwner; holdRoom: boolean }) {
   };
   const patch = (key: string, p: Partial<DraftRow>) =>
     edit((rs) => rs.map((r) => (r.key === key ? { ...r, ...p } : r)));
+  const moveLine = (key: string, by: -1 | 1) => {
+    const i = lines.findIndex((r) => r.key === key);
+    const j = i + by;
+    if (i < 0 || j < 0 || j >= lines.length) return;
+    orderFlip.before();
+    edit((rs) => {
+      const a = rs.findIndex((r) => r.key === key);
+      const b = a + by;
+      if (a < 0 || b < 0 || b >= rs.length) return rs;
+      const next = [...rs];
+      [next[a], next[b]] = [next[b], next[a]];
+      return next;
+    });
+    setOrderSaid(`${rowName(lines[i])} is now ${j + 1} of ${lines.length}`);
+  };
 
   // A kept weight changes no version, so the seed above would not run again.
   // A clean sheet is seeded from a fresh read, unless something was typed
@@ -852,8 +879,8 @@ function Sheet({ owner, holdRoom }: { owner: RecipeOwner; holdRoom: boolean }) {
       <RecipeCard data={data} words={words} canSeeCost={money} sayMoney={sayMoney} sayPct={sayPct} tax={listTax} />
 
       {lines.length > 0 ? (
-        <ol className="cl-rcp-lines">
-          {lines.map((r) =>
+        <ol className="cl-rcp-lines" ref={linesEl}>
+          {lines.map((r, i) =>
             canEdit ? (
               <LineRow
                 key={r.key}
@@ -861,6 +888,7 @@ function Sheet({ owner, holdRoom }: { owner: RecipeOwner; holdRoom: boolean }) {
                 say={say}
                 onChange={(p) => patch(r.key, p)}
                 onRemove={() => edit((rs) => rs.filter((x) => x.key !== r.key))}
+                order={{ index: i, of: lines.length, onMove: (by) => moveLine(r.key, by) }}
                 kind={owner.kind}
                 onWeighed={weighed}
                 sayGrams={sayGrams}
@@ -870,6 +898,11 @@ function Sheet({ owner, holdRoom }: { owner: RecipeOwner; holdRoom: boolean }) {
             ),
           )}
         </ol>
+      ) : null}
+      {canEdit ? (
+        <p className="cl-sr" aria-live="polite" data-testid="recipe-order-said">
+          {orderSaid}
+        </p>
       ) : null}
 
       {canEdit && repeated.length > 0 ? (

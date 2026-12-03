@@ -9,9 +9,9 @@
  * preview send no item for an uncounted line (the table forbids one).
  * The amount and unit rules live in `units.ts`.
  */
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useState, type KeyboardEvent } from 'react';
 import { Link, useInRouterContext } from 'react-router-dom';
-import { Link2, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Link2, Trash2 } from 'lucide-react';
 import type { RecipeLineRole, RecipeLineStatus, ShelfItem, StatedWeights, WeighedBy, WeightNeeded } from '../../../../services/api/recipes';
 import { amountWithUnit, qtyText, readQty, unitChoices, unitWord, type RecipeUnit } from './units';
 import ShelfPicker, { kindWords } from './ShelfPicker';
@@ -366,11 +366,24 @@ function WeighedNote({
   );
 }
 
+/**
+ * Where an editable line sits in the build order and how it moves (r111 drinks-g1):
+ * a bartender puts the lines in the order they are poured. Move up and Move down
+ * stay focusable at the ends (aria-disabled, not disabled), so focus is never
+ * dropped when a line reaches the first or last place.
+ */
+export interface LineOrder {
+  index: number;
+  of: number;
+  onMove: (by: -1 | 1) => void;
+}
+
 export default function LineRow({
   row,
   say,
   onChange,
   onRemove,
+  order,
   kind,
   onWeighed,
   sayGrams = plainGrams,
@@ -379,6 +392,8 @@ export default function LineRow({
   say: ((n: number) => string) | null;
   onChange: (patch: Partial<DraftRow>) => void;
   onRemove: () => void;
+  /** The line's place in the build order; absent, no move controls are drawn. */
+  order?: LineOrder;
   /** What the recipe is for; a dish's notes and examples say plate, not serve. */
   kind?: RecipeKind;
   /** Told when a weight this line waited for, or one it was priced through, is kept. */
@@ -425,8 +440,23 @@ export default function LineRow({
     setPicking(false);
   };
 
+  const first = !order || order.index === 0;
+  const last = !order || order.index === order.of - 1;
+  const move = (by: -1 | 1) => {
+    if (!order || (by < 0 ? first : last)) return;
+    order.onMove(by);
+  };
+  // Alt+ArrowUp/Down moves the line while focus is anywhere in it, except a unit
+  // select, where Alt+ArrowDown opens the list on Windows.
+  const onKeyDown = (e: KeyboardEvent<HTMLLIElement>) => {
+    if (!order || !e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+    if ((e.target as HTMLElement).tagName === 'SELECT') return;
+    e.preventDefault();
+    move(e.key === 'ArrowUp' ? -1 : 1);
+  };
+
   return (
-    <li className="cl-rcp-line" data-role={row.role} data-testid="recipe-line">
+    <li className="cl-rcp-line" data-role={row.role} data-testid="recipe-line" data-row={row.key} onKeyDown={onKeyDown}>
       <div className="cl-rcp-edit">
         <div className="cl-rcp-what">
           {stocked ? (
@@ -519,6 +549,33 @@ export default function LineRow({
         >
           {made ? 'Counted from the mix' : stocked ? 'Counted from the shelf' : 'Not counted'}
         </button>
+
+        {order ? (
+          <span className="cl-rcp-order">
+            <button
+              type="button"
+              className="cl-btn cl-focus cl-rcp-move"
+              data-move="up"
+              aria-label={`Move ${rowName(row)} up`}
+              aria-keyshortcuts="Alt+ArrowUp"
+              aria-disabled={first}
+              onClick={() => move(-1)}
+            >
+              <ArrowUp size={13} aria-hidden />
+            </button>
+            <button
+              type="button"
+              className="cl-btn cl-focus cl-rcp-move"
+              data-move="down"
+              aria-label={`Move ${rowName(row)} down`}
+              aria-keyshortcuts="Alt+ArrowDown"
+              aria-disabled={last}
+              onClick={() => move(1)}
+            >
+              <ArrowDown size={13} aria-hidden />
+            </button>
+          </span>
+        ) : null}
 
         <button
           type="button"

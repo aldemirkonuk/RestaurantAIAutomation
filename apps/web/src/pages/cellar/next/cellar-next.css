@@ -1307,3 +1307,13 @@ textarea.cl-field {
 .cl-swap-share legend { padding: 0; margin-bottom: 4px; color: var(--ink-2); }
 .cl-swap-share label { display: inline-flex; align-items: center; gap: 6px; }
 @media (max-width: 719px), (pointer: coarse) { .cl-swap-share label { min-height: 44px; } }
+
+/* Build order (r111 drinks-g1): Move up / Move down on an editable recipe line. The slide is useSortFlip's (transform only). */
+.cl-rcp-edit { grid-template-areas: 'what what what' 'qty unit unit' 'switch switch remove' 'order order order'; }
+.cl-rcp-order { grid-area: order; display: inline-flex; gap: 4px; justify-self: end; }
+.cl-rcp-move { justify-content: center; }
+.cl-rcp-move[aria-disabled='true'] { opacity: 0.4; cursor: default; }
+@media (min-width: 720px) {
+  .cl-rcp-edit { grid-template-columns: minmax(0, 1fr) 72px 92px 170px auto 34px; grid-template-areas: 'what qty unit switch order remove'; }
+}
+@media (max-width: 719px), (pointer: coarse) { .cl-rcp-move { min-width: 44px; min-height: 44px; } }

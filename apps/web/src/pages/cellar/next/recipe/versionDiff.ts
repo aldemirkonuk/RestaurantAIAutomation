@@ -18,6 +18,10 @@
  * Whatever is still alone is added (only in the current) or taken out (only
  * in the earlier one). Serves, glass, garnish and method are said too.
  *
+ * Pairing ignores where a line sits, so a reorder alone would read as all
+ * "same". When the paired lines' relative order differs, one more item says
+ * the build order changed, earlier names to current names (r111 drinks-g1).
+ *
  * A cost difference is said only when both costs are complete, and both are
  * at today's prices (readVersion and getRecipe price alike), so it compares
  * the recipes, never price movement over time.
@@ -85,6 +89,15 @@ function changeWords(was: Line, now: Line): string | null {
   return parts.length ? parts.join('; ') : null;
 }
 
+/** "Build order changed: Gin, Campari, Vermouth → Campari, Gin, Vermouth", over the paired lines only; null when their order holds. */
+function buildOrderWords(a: Line[], b: Line[], pairOf: Map<number, number>): string | null {
+  const pairs = [...pairOf.entries()].sort(([i], [k]) => i - k);
+  const was = pairs.map(([, j]) => j);
+  const now = [...was].sort((x, y) => x - y);
+  if (was.every((j, n) => j === now[n])) return null;
+  return `Build order changed: ${pairs.map(([i]) => nameOf(a[i])).join(', ')} → ${now.map((j) => nameOf(b[j])).join(', ')}`;
+}
+
 /** Each line of the earlier version against the current one, then the current's new lines. */
 export function diffLines(was: Line[], now: Line[]): LineDiff[] {
   const a = [...was].sort((x, y) => x.position - y.position);
@@ -118,6 +131,8 @@ export function diffLines(was: Line[], now: Line[]): LineDiff[] {
   b.forEach((m, k) => {
     if (!taken.has(k)) out.push({ kind: 'added', text: `Added since: ${nameOf(m)} ${amountOf(m)}` });
   });
+  const order = buildOrderWords(a, b, pairOf);
+  if (order) out.push({ kind: 'changed', text: order });
   return out;
 }
 
