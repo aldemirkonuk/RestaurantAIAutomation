@@ -531,6 +531,20 @@ describe('CommunicationsNext', () => {
     expect(screen.queryByText('Nothing is waiting on you.')).toBeNull();
   });
 
+  it('holds the room of the "Nothing is waiting" line while the count is unread, and lets go once it lands (p15-2)', () => {
+    mockDrafts.current = { ...mockDrafts.current, drafts: null };
+    const { unmount } = render(<CommunicationsNext />);
+    const held = screen.getByRole('region', { name: 'Waiting on you' });
+    expect(held).toHaveAttribute('data-hold', 'true');
+    expect(held.style.minHeight).toBe('62px');
+    unmount();
+    mockDrafts.current = { ...mockDrafts.current, drafts: [] };
+    render(<CommunicationsNext />);
+    const settled = screen.getByRole('region', { name: 'Waiting on you' });
+    expect(settled).not.toHaveAttribute('data-hold');
+    expect(settled.style.minHeight).toBe('');
+  });
+
   it('says plainly when nothing is waiting, once every list has answered', () => {
     render(<CommunicationsNext />);
     expect(screen.getByText('Waiting on you · 0')).toBeInTheDocument();
