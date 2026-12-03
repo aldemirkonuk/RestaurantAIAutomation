@@ -755,9 +755,14 @@ export function landDelivery(input: {
     const perBottle = value / bottles;
     const unitCost = toLandedPrecision(perBottle);
     if (!(unitCost > 0)) {
+      // r111 (invoices-r111-4f): a line the vendor credited back in full did
+      // not come free on the invoice; it was billed and then credited.
+      const credited = costed.some((l) => (l.credit_cost ?? 0) > 0);
       hold(
         key,
-        `its ${u}s came free on the invoice, and a lot is never booked at a cost of nothing. The lot stays provisional.`,
+        credited
+          ? `the vendor credited back everything its ${u}s cost on the invoice, so they cost nothing after the credit, and a lot is never booked at a cost of nothing. The lot stays provisional.`
+          : `its ${u}s came free on the invoice, and a lot is never booked at a cost of nothing. The lot stays provisional.`,
       );
       continue;
     }
