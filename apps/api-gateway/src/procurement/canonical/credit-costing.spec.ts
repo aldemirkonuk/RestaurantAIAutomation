@@ -73,6 +73,9 @@ describe("verify costs a credited price claim off its line (r110, DD-r109-29)", 
           if (600 - Number(credited) + freight === 0) {
             // Credited in full with nothing else to carry: a lot is never booked at a cost of nothing.
             expect(posted()).toEqual([]);
+            // r111 (invoices-r111-4f): it was credited, not free on the invoice.
+            expect(held(r)[0].reason).toMatch(/^the vendor credited back everything its bottles cost on the invoice/);
+            expect(held(r)[0].reason).not.toMatch(/came free/);
             expect(held(r)).toHaveLength(1);
             return;
           }
