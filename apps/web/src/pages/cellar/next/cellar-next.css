@@ -500,6 +500,11 @@
 /* From 1001 to 1366 the rail wraps to a second row (38px = 30 + 8 gap) once the filters' options widen the
    selects; 1440 stays on one row. So the rail holds two rows from first paint across that band. */
 @media (min-width: 1001px) and (max-width: 1366px) { .cl-row-controls[data-hold='true'] { min-height: 68px; align-content: flex-start; } }
+/* The wine rail's selects have one width from 1001 to 1366 (walk p15, rect probe at 1100: the rail went 68 -> 106px
+   at ~2.5 s because each select widened to its longest option once the book's styles arrived, and the third row
+   pushed the frame 38px). A fixed width means the options arriving re-wrap nothing, so the two-row hold above is the
+   settled height. Scoped to .cl-wine-rail: the other registers' rails keep their own widths. No motion (ADR 0112). */
+@media (min-width: 1001px) and (max-width: 1366px) { .cl-row-controls.cl-wine-rail select.cl-field { width: 8.5rem; } }
 /* The cellar note's slot stays, empty, once the cellar has answered with nothing to say (482 up), so the table
    does not move 27px when it goes. At a phone it goes as before. */
 @media (max-width: 481px) { .cl-cellar-hold[data-settled='true'] { min-height: 0; } }

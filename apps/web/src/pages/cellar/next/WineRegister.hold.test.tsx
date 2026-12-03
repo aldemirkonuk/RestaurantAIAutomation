@@ -158,3 +158,19 @@ describe('the rail and the cellar note keep their room (walk p13)', () => {
 const book0 = [
   { id: 'b1', name: 'Local Cab', producer: 'P', vintage: 2019, format_ml: 750, qty: 1, par: 0, style: 'red', country: 'US', region: 'MI', cellars: [] },
 ];
+
+describe('the wine rail keeps its row count across the book read (p15-1)', () => {
+  const css = readFileSync(resolve(__dirname, 'cellar-next.css'), 'utf8');
+  it('marks only the wine register rail', () => {
+    const { container } = mount({ booking: true });
+    expect(container.querySelector('.cl-row-controls')).toHaveClass('cl-wine-rail');
+  });
+  it('gives the rail selects one width from 1001 to 1366, scoped to the wine rail, with the two-row hold kept', () => {
+    expect(css).toMatch(
+      /min-width:\s*1001px\)\s*and\s*\(max-width:\s*1366px\)\s*\{\s*\.cl-row-controls\.cl-wine-rail select\.cl-field\s*\{\s*width:\s*8\.5rem/,
+    );
+    expect(css).not.toMatch(/(^|\n)\s*\.cl-row-controls select\.cl-field/);
+    expect(css).toMatch(/\.cl-row-controls\[data-hold='true'\]\s*\{\s*min-height:\s*68px/);
+    expect(css.match(/\.cl-wine-rail[^{]*\{[^}]*\}/g)?.join('')).not.toMatch(/transition|animation/);
+  });
+});
