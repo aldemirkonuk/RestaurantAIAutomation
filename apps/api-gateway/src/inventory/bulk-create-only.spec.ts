@@ -122,7 +122,8 @@ describe("bulk receive, createOnly", () => {
       createOnly: true,
     } as any);
 
-    expect(summary.results[0].status).toBe("skipped_existing");
+    expect(summary.results[0].status).toBe("skipped_removed");
+    expect(summary.skipped).toBe(1);
     expect(summary.reactivated).toBe(0);
     expect(updates).toEqual([]);
   });
