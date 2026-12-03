@@ -109,12 +109,10 @@ describe("a drink's figures name the goods it pours (find by a good)", () => {
     expect(goodsOf(staff, NEGRONI)).toHaveLength(3);
   });
 
-  it("a failed read of the goods is a 503 with a sentence, never an answer with no goods", async () => {
-    const r = rows();
-    const fake = fakeDb(r);
+  /** Fail only the goods' name read of the shelf: it is the one that selects exactly id and display_name. */
+  function failGoodsNames(fake: ReturnType<typeof fakeDb>) {
     const client = fake.db.getClient() as any;
     const from = client.from;
-    // Fail only the goods' name read: it is the one that selects exactly id and display_name.
     client.from = (t: string) => {
       const q = from(t);
       if (t !== "restaurant_inventory") return q;
@@ -125,7 +123,72 @@ describe("a drink's figures name the goods it pours (find by a good)", () => {
       };
       return q;
     };
+  }
+
+  it("a failed read of the goods leaves only the goods unread; the recipes, allergens and costs stay", async () => {
+    for (const role of ["owner", "staff"]) {
+      const fake = fakeDb(rows());
+      failGoodsNames(fake);
+      const out = await new DishesService(fake.db, new RecipesService(fake.db)).drinkFigures(HOUSE_A, role);
+      expect(out.goodsUnread).toBe(true);
+      expect(out.costsUnread).toBe(false);
+      expect(out.drinks).toHaveLength(2);
+      expect(out.drinks.every((d) => d.goods.length === 0)).toBe(true);
+      expect(out.drinks.find((d) => d.cocktailId === NEGRONI)).toMatchObject({ hasRecipe: true, lineCount: 3 });
+    }
+  });
+
+  it("a read whose goods are read says goodsUnread is false", async () => {
+    expect((await service().dishes.drinkFigures(HOUSE_A, "staff")).goodsUnread).toBe(false);
+  });
+
+  it("figures() without the goodsUnread callback still fails with a 503 sentence, never an answer with no goods", async () => {
+    const fake = fakeDb(rows());
+    failGoodsNames(fake);
     const dishes = new DishesService(fake.db, new RecipesService(fake.db));
-    await expect(dishes.drinkFigures(HOUSE_A, "staff")).rejects.toBeInstanceOf(ServiceUnavailableException);
+    await expect(dishes.figures(HOUSE_A, [NEGRONI], false, "sentence", "cocktail", { goods: true })).rejects.toBeInstanceOf(ServiceUnavailableException);
+  });
+
+  it("is house-scoped on every goods read: a line that points at another house's item, component or version never names theirs", async () => {
+    const B_SYRUP = "d0000000-0000-4000-8000-0000000000d9";
+    const B_SYRUP2 = "d0000000-0000-4000-8000-0000000000d8";
+    const V_X = "e0000000-0000-4000-8000-0000000000d8";
+    const V_Y = "e0000000-0000-4000-8000-0000000000d6";
+    const CROSS = "c0000000-0000-4000-8000-0000000000d8";
+    const V_CROSS = "e0000000-0000-4000-8000-0000000000d7";
+    const r = rows();
+    r.cocktails.push({ id: CROSS, restaurant_id: HOUSE_A, price: 5, deleted_at: null });
+    r.recipe_current.push({ cocktail_id: CROSS, version_id: V_CROSS, restaurant_id: HOUSE_A });
+    r.recipe_versions.push({ id: V_CROSS, restaurant_id: HOUSE_A, cocktail_id: CROSS, owner_kind: "cocktail", version: 1, yield_serves: 1 });
+    // House A's own lines, pointing at house B's item and at house B's made component (the fake has no foreign key).
+    r.recipe_lines.push(
+      line("x1", V_CROSS, HOUSE_A, 1, "Cross item label", B_CAMPARI, ml(10)),
+      line("x2", V_CROSS, HOUSE_A, 2, "Cross made label", null, { role: "made", component_dish_id: B_SYRUP, ...ml(10) }),
+      line("x5", V_CROSS, HOUSE_A, 3, "Cross made label two", null, { role: "made", component_dish_id: B_SYRUP2, ...ml(10) }),
+      // A house B row that carries house A's syrup version id: the component line read must not take it.
+      line("x3", V_SYRUP, HOUSE_B, 3, "B-SECRET stray line", B_CAMPARI, ml(1)),
+      // The versions the two cross-house pointers aim at (a version belongs to one dish, so each gets its own).
+      line("x6", V_X, HOUSE_A, 1, "Water line", WATER, ml(1)),
+      line("x7", V_Y, HOUSE_A, 1, "Sugar line", SUGAR, ml(1)),
+    );
+    r.dishes.push({ id: B_SYRUP, restaurant_id: HOUSE_B, name: "B-SECRET Syrup", menu_section: null, price: null, deleted_at: null });
+    r.dishes.push({ id: B_SYRUP2, restaurant_id: HOUSE_B, name: "B-SECRET Syrup Two", menu_section: null, price: null, deleted_at: null });
+    // A pointer row of house A for house B's dish: the component's lines are read, but its name is not house A's to read.
+    r.recipe_current_dish.push({ dish_id: B_SYRUP, version_id: V_X, restaurant_id: HOUSE_A });
+    // House B's own pointer, aimed at one of house A's versions: only the house filter keeps it out.
+    r.recipe_current_dish.push({ dish_id: B_SYRUP2, version_id: V_Y, restaurant_id: HOUSE_B });
+    const out = await service(r).dishes.drinkFigures(HOUSE_A, "staff");
+    expect(goodsOf(out, CROSS)).toEqual([
+      { inventoryId: B_CAMPARI, name: "Cross item label", via: null },
+      { inventoryId: null, name: "Cross made label", via: null },
+      { inventoryId: WATER, name: "Still water", via: "Cross made label" },
+      { inventoryId: null, name: "Cross made label two", via: null },
+    ]);
+    expect(goodsOf(out, DAIQUIRI)).toEqual([
+      { inventoryId: null, name: "Sugar syrup", via: null },
+      { inventoryId: SUGAR, name: "Demerara", via: "Sugar syrup" },
+      { inventoryId: WATER, name: "Still water", via: "Sugar syrup" },
+    ]);
+    expect(JSON.stringify(out)).not.toContain("B-SECRET");
   });
 });

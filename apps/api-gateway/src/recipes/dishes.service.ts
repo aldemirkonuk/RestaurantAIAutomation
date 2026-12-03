@@ -270,6 +270,13 @@ export class DishesService {
        * called, and every figure's cost is null. Absent, the read is a 503.
        */
       pricingUnread?: () => void;
+      /**
+       * Given, a failed goods read is not thrown: it is logged, this is called,
+       * and no figure carries goods. Absent, the read is a 503. The goods read
+       * is its own read of the shelf, so a failure of it never takes the
+       * recipes, the allergens or the costs that were read.
+       */
+      goodsUnread?: () => void;
     } = {},
   ): Promise<Map<string, DishFigures>> {
     const client = this.db.getClient();
@@ -369,7 +376,16 @@ export class DishesService {
       }
     }
     const allergenRows = await allergenRead;
-    const goodsOf = opts.goods ? await this.goodsOf(restaurantId, lines, sentence) : null;
+    let goodsOf: Map<string, DrinkGood[]> | null = null;
+    if (opts.goods) {
+      try {
+        goodsOf = await this.goodsOf(restaurantId, lines, sentence);
+      } catch (e) {
+        if (!opts.goodsUnread) throw e;
+        this.logger.error(`dishes: ${owner} goods read failed, goods left unread: ${(e as { message?: string })?.message ?? String(e)}`);
+        opts.goodsUnread();
+      }
+    }
     // A made line is priced through its component, by the same read the drawer uses,
     // so the list and the drawer name one cost for one drink.
     const madeIds = [...new Set([...lines.values()].flat().map((l) => l.component_dish_id).filter(Boolean))] as string[];
@@ -706,8 +722,11 @@ export class DishesService {
    *
    * As for the dishes, a failed pricing read does not fail the answer: every
    * cost is null, `costsUnread` is true and the page says so, while each drink
-   * still says whether it has a recipe and what allergens it states. Any other
-   * failed read is a 503 with a sentence.
+   * still says whether it has a recipe and what allergens it states. The same
+   * holds for the goods: a failed read of their names leaves `goodsUnread`
+   * true and every drink's goods empty, while the recipes, allergens and costs
+   * stay (staff, who never meet a cost, can meet this). Any other failed read
+   * is a 503 with a sentence.
    */
   async drinkFigures(restaurantId: string, role: string | null | undefined) {
     const money = seesHouseAmounts(role);
@@ -722,15 +741,20 @@ export class DishesService {
         .range(from, to),
     );
     let costsUnread = false;
+    let goodsUnread = false;
     const figures = await this.figures(restaurantId, drinks.map((d) => d.id), money, DRINK_FIGURES_UNREAD, "cocktail", {
       allergens: true,
       goods: true,
       pricingUnread: () => {
         costsUnread = true;
       },
+      goodsUnread: () => {
+        goodsUnread = true;
+      },
     });
     return {
       costsUnread,
+      goodsUnread,
       drinks: drinks.map((d) => ({
         cocktailId: d.id,
         price: money && d.price != null ? Number(d.price) : null,
