@@ -7,6 +7,8 @@ import { CatalogMatcherService } from "./catalog-matcher.service";
 import { PosHubController } from "./pos-hub.controller";
 import { PosHubService } from "./pos-hub.service";
 import { PosMappingReviewService } from "./pos-mapping-review.service";
+import { PosDayImportService } from "./day-import";
+import { OrganizationsModule } from "../organizations/organizations.module";
 
 /**
  * POS Hub Module — the multiPOS foundation.
@@ -27,9 +29,12 @@ import { PosMappingReviewService } from "./pos-mapping-review.service";
     DatabaseModule,
     forwardRef(() => NotificationsModule),
     AreaRoutingModule,
+    // assertCanManageRestaurant for the day import (r112 invoices-r112-g1).
+    // OrganizationsModule imports Database, Auth and SettingsAudit only.
+    OrganizationsModule,
   ],
   controllers: [PosHubController],
-  providers: [PosHubService, CatalogMatcherService, PosMappingReviewService],
+  providers: [PosHubService, CatalogMatcherService, PosMappingReviewService, PosDayImportService],
   exports: [PosHubService, CatalogMatcherService, PosMappingReviewService],
 })
 export class PosHubModule {}
