@@ -52,6 +52,40 @@ describe('MenuReviewScreen — Also printed as (r111 menu-g3)', () => {
     expect(await within(names).findByRole('button', { name: 'Red lentil soup' })).toBeInTheDocument()
   })
 
+  it('clearing the second name saves an empty value and shows the cell empty, with what the gateway stored', async () => {
+    vi.mocked(reviewMenuItem).mockReset().mockResolvedValue({ menuItemId: 'mi-1', fieldName: 'printed_name_alt', newValue: '' } as never)
+    const result = { menuId: 'm9', itemsExtracted: 1, submissionsCreated: 0, items: [item({ nameAlt: 'Wrong alt' })] }
+    render(<MenuReviewScreen result={result} onConfirm={vi.fn()} onSkip={vi.fn()} />)
+    const names = await screen.findByTestId('menu-review-names')
+    fireEvent.click(within(names).getByRole('button', { name: 'Wrong alt' }))
+    const input = within(names).getByRole('textbox')
+    fireEvent.change(input, { target: { value: '' } })
+    fireEvent.blur(input)
+    await waitFor(() => expect(reviewMenuItem).toHaveBeenCalledWith('mi-1', 'printed_name_alt', ''))
+    expect(await within(names).findByText('Also printed as')).toBeInTheDocument()
+    expect(screen.queryByText('Wrong alt')).not.toBeInTheDocument()
+  })
+
+  it('a refused correction is said in words and the old value stays; never a silent revert', async () => {
+    vi.mocked(reviewMenuItem).mockReset().mockRejectedValue({ response: { data: { message: 'The second name can be at most 200 characters; this one is 300. Nothing was changed.' } } })
+    const result = { menuId: 'm9', itemsExtracted: 1, submissionsCreated: 0, items: [item({ nameAlt: 'Lentil soup' })] }
+    render(<MenuReviewScreen result={result} onConfirm={vi.fn()} onSkip={vi.fn()} />)
+    const names = await screen.findByTestId('menu-review-names')
+    fireEvent.click(within(names).getByRole('button', { name: 'Lentil soup' }))
+    const input = within(names).getByRole('textbox')
+    fireEvent.change(input, { target: { value: 'x'.repeat(300) } })
+    fireEvent.blur(input)
+    expect(await screen.findByRole('alert')).toHaveTextContent('at most 200 characters')
+    expect(within(names).getByRole('button', { name: 'Lentil soup' })).toBeInTheDocument()
+    // A failure with no sentence from the gateway still says that nothing was saved.
+    vi.mocked(reviewMenuItem).mockReset().mockRejectedValue(new Error('Network Error'))
+    fireEvent.click(within(names).getByRole('button', { name: 'Lentil soup' }))
+    const again = within(names).getByRole('textbox')
+    fireEvent.change(again, { target: { value: 'Other' } })
+    fireEvent.blur(again)
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Nothing was changed'))
+  })
+
   it('a line with one printed name offers the empty cell', async () => {
     const result = { menuId: 'm9', itemsExtracted: 1, submissionsCreated: 0, items: [item({ nameAlt: null })] }
     render(<MenuReviewScreen result={result} onConfirm={vi.fn()} onSkip={vi.fn()} />)

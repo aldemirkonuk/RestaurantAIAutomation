@@ -89,13 +89,23 @@ function EditableCell({ value, placeholder, onSave }: EditableCellProps) {
   const [draft, setDraft] = useState(value ?? '')
   const [saving, setSaving] = useState(false)
   const reduce = useReducedMotion()
+  const [error, setError] = useState<string | null>(null)
 
   const commit = async () => {
     setEditing(false)
     if (draft === (value ?? '')) return
     setSaving(true)
+    setError(null)
     try {
       await onSave(draft)
+    } catch (e: any) {
+      // Said, never a silent revert to the old value: the correction was NOT saved.
+      const said = e?.response?.data?.message
+      setError(
+        (Array.isArray(said) ? said.join(' ') : typeof said === 'string' ? said : '') ||
+          'The correction could not be saved just now. Nothing was changed.',
+      )
+      setDraft(value ?? '')
     } finally {
       setSaving(false)
     }
@@ -121,20 +131,27 @@ function EditableCell({ value, placeholder, onSave }: EditableCellProps) {
   }
 
   return (
-    <button
-      type="button"
-      onClick={() => setEditing(true)}
-      disabled={saving}
-      className={`w-full text-left px-2 py-1 rounded-lg hover:bg-paper-1 text-sm ${reduce ? '' : 'transition-colors motion-reduce:transition-none'} disabled:opacity-50 max-sm:min-h-[44px]`}
-    >
-      {saving ? (
-        <Loader2 className={`w-3.5 h-3.5 ${reduce ? '' : 'animate-spin'} text-inkm-3`} />
-      ) : value ? (
-        <span className="text-inkm-1">{value}</span>
-      ) : (
-        <span className="text-inkm-3 italic">{placeholder}</span>
-      )}
-    </button>
+    <>
+      <button
+        type="button"
+        onClick={() => setEditing(true)}
+        disabled={saving}
+        className={`w-full text-left px-2 py-1 rounded-lg hover:bg-paper-1 text-sm ${reduce ? '' : 'transition-colors motion-reduce:transition-none'} disabled:opacity-50 max-sm:min-h-[44px]`}
+      >
+        {saving ? (
+          <Loader2 className={`w-3.5 h-3.5 ${reduce ? '' : 'animate-spin'} text-inkm-3`} />
+        ) : value ? (
+          <span className="text-inkm-1">{value}</span>
+        ) : (
+          <span className="text-inkm-3 italic">{placeholder}</span>
+        )}
+      </button>
+      {error ? (
+        <p role="alert" className="px-2 text-xs text-red-700">
+          {error}
+        </p>
+      ) : null}
+    </>
   )
 }
 
@@ -245,7 +262,10 @@ export function MenuReviewScreen({ result, onConfirm, onSkip, embedded = false, 
     fieldName: 'name' | 'producer' | 'vintage' | 'region' | 'grape_variety' | 'printed_name_alt',
     value: string,
   ) => {
-    await reviewMenuItem(menuItemId, fieldName, value)
+    const saved = await reviewMenuItem(menuItemId, fieldName, value)
+    // The gateway keeps the second name by the read's rule (blank, or the line's own name, is none):
+    // show what it stored, not what was typed.
+    const alt = typeof saved?.newValue === 'string' ? saved.newValue : value
     setItems((prev) =>
       prev.map((item) =>
         item.menuItemId === menuItemId
@@ -256,7 +276,7 @@ export function MenuReviewScreen({ result, onConfirm, onSkip, embedded = false, 
               vintage: fieldName === 'vintage' ? value : item.vintage,
               region: fieldName === 'region' ? value : item.region,
               grapeVariety: fieldName === 'grape_variety' ? value : item.grapeVariety,
-              nameAlt: fieldName === 'printed_name_alt' ? value : item.nameAlt,
+              nameAlt: fieldName === 'printed_name_alt' ? alt.trim() || null : item.nameAlt,
             }
           : item,
       ),
