@@ -24,6 +24,7 @@ import { CommunicationsModule } from "../communications/communications.module";
 import { WebsocketModule } from "../websocket/websocket.module";
 import { NotificationsModule } from "../notifications/notifications.module";
 import { DocumentsController } from "./documents/documents.controller";
+import { CostPeriodsController } from "./documents/cost-periods.controller";
 import { DocumentIntakeService } from "./documents/document-intake.service";
 import { LinePartsController } from "./documents/line-parts.controller";
 import { LinePartsService } from "./documents/line-parts.service";
@@ -95,6 +96,8 @@ import { DeliveryClockService } from "./canonical/delivery-clock.service";
     LinePartsController,
     ReceivingController,
     CreditsController,
+    // r111 invoices-r111-g1: the owner closes a month (#2761).
+    CostPeriodsController,
     DeliveriesController,
     // ADR 0207 round 3 — "Did it arrive?" and the Incomplete orders register.
     ArrivalAsksController,
