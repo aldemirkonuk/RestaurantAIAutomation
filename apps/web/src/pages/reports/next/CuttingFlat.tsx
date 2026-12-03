@@ -40,7 +40,14 @@
  *     screen; the second closes this view. Closing by any road gives the full
  *     screen and the lock back. Nothing animates (MOTIONS.md, non-motions).
  *  7. **"Copy link" shares the view, not the reader's seat.** See `flatShareUrl`.
- *  8. **The page's shortcuts stay behind it.** ⌘K / Ctrl-K is the page's
+ *  8. **"Just the drawing" (r112 g5).** A 44 px toggle, and the `D` key, hide the
+ *     figures, the notes and the working so the drawing takes the whole screen
+ *     under the head. It is the page link's `&only=drawing`, written with
+ *     `replace` (state kept, so Back still leaves in one press), so a step, a
+ *     reload and "Copy link" keep it. The drawing's slot is a resize, not a new
+ *     drawing: the plot stays mounted, so `data-draw` stays `settled` and no
+ *     `rp-grow` replays (DD-r99-2). Nothing animates (MOTIONS.md).
+ *  9. **The page's shortcuts stay behind it.** ⌘K / Ctrl-K is the page's
  *     window-level palette key (ReportsNext.tsx); while this view is up it is
  *     stopped at `document`, which the bubble reaches before `window`, so the
  *     palette never opens unseen underneath (audit 2026-11-07).
@@ -58,8 +65,8 @@ import {
   type RefObject,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { useLocation } from 'react-router-dom';
-import { ArrowLeft, ChevronLeft, ChevronRight, Link2, Maximize2, Minimize2 } from 'lucide-react';
+import { useLocation, useSearchParams } from 'react-router-dom';
+import { ArrowLeft, ChevronLeft, ChevronRight, Eye, Link2, Maximize2, Minimize2 } from 'lucide-react';
 import { AuthContext } from '@/contexts/AuthContext';
 import { lockBodyScroll, openStack } from '@/components/mudavym/overlayState';
 import { readGroundFromDom, type MudavymGround } from '@/lib/mudavym/shellGround';
@@ -70,8 +77,11 @@ import './reports-flat.css';
 /** The search parameter that lays a cutting flat: `/reports?flat=till`. */
 export const FLAT_PARAM = 'flat';
 
+/** `&only=drawing`: the figures, notes and working are hidden and the drawing takes the screen. */
+export const ONLY_PARAM = 'only';
+
 /** The only parts of the page address a shared link carries: what is open and how it is read. */
-const SHARE_PARAMS = [FLAT_PARAM, 'days', 'compare', 'grain'] as const;
+const SHARE_PARAMS = [FLAT_PARAM, 'days', 'compare', 'grain', ONLY_PARAM] as const;
 
 /**
  * The link to this view: origin + /reports + flat, days, compare and grain,
@@ -192,7 +202,18 @@ export default function CuttingFlat({
   const titleId = useId();
   const canFill = canFillScreen();
   const [filled, setFilled] = useState(false);
-  const { search } = useLocation();
+  const { search, state: locationState } = useLocation();
+  const [, setParams] = useSearchParams();
+  const only = new URLSearchParams(search).get(ONLY_PARAM) === 'drawing';
+  // The press handler below is bound once; it reads the latest toggle through this ref.
+  const toggleOnlyRef = useRef<() => void>(() => {});
+  toggleOnlyRef.current = () => {
+    const next = new URLSearchParams(search);
+    if (only) next.delete(ONLY_PARAM);
+    else next.set(ONLY_PARAM, 'drawing');
+    // replace + the entry's own state: `rpFlat` must survive, or Back would no longer leave in one press.
+    setParams(next, { replace: true, state: locationState });
+  };
   const auth = useContext(AuthContext);
   const houseName =
     auth?.availableRestaurants?.find((r) => r.id === auth.activeRestaurantId)?.name ?? null;
@@ -257,6 +278,20 @@ export default function CuttingFlat({
         // window-level palette listener never hears this press.
         e.preventDefault();
         e.stopPropagation();
+        return;
+      }
+      if (
+        (e.key === 'd' || e.key === 'D') &&
+        !e.defaultPrevented &&
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.altKey
+      ) {
+        const target = e.target instanceof Element ? e.target : null;
+        if (target?.closest('input,select,textarea,[contenteditable="true"],[contenteditable=""]')) return;
+        if (openStack[openStack.length - 1] !== titleId) return;
+        e.preventDefault();
+        toggleOnlyRef.current();
         return;
       }
       if (
@@ -378,6 +413,7 @@ export default function CuttingFlat({
       // Landed by a step: the arrival (`rp-flat-in`) is for opening full
       // screen, not for a subject change inside it (MOTIONS.md).
       data-stepped={stepped ? 'true' : undefined}
+      data-only={only ? 'drawing' : undefined}
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
@@ -463,6 +499,17 @@ export default function CuttingFlat({
               <Link2 size={14} strokeWidth={1.8} aria-hidden />
               <span>Copy link</span>
             </button>
+            <button
+              type="button"
+              className="rp-btn rp-ink rp-focus rp-flat__fill rp-flat__only"
+              aria-pressed={only}
+              aria-keyshortcuts="d"
+              title="Just the drawing (D)"
+              onClick={() => toggleOnlyRef.current()}
+            >
+              <Eye size={14} strokeWidth={1.8} aria-hidden />
+              <span>Just the drawing</span>
+            </button>
             {canFill && (
               <button
                 type="button"
@@ -493,8 +540,10 @@ export default function CuttingFlat({
         {renderBody(graph, { pick: comboPick, onPick: setComboPick })}
       </div>
       <p className="rp-cap rp-flat__note">
-        This view is not saved to your sheet.
-        {windowControl
+        {only
+          ? 'Figures and working hidden; D shows them'
+          : 'This view is not saved to your sheet.'}
+        {!only && windowControl
           ? ' The window and the day, week or month you pick are kept in the page link, so a reload or a shared link opens on them.'
           : ''}
       </p>
