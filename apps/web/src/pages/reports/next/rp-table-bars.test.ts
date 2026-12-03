@@ -81,4 +81,13 @@ describe('on the page', () => {
     expect(t.cols.find((c) => c.label === 'Avg check')?.bar).toBeUndefined();
     expect(tableBars(t).get('Server 2')?.get(taken)?.width).toBeCloseTo(1, 9);
   });
+
+  it('[REVERT-FAILS] the room draws bars in Checks and Taken only', () => {
+    const s = CATALOGUE.seats;
+    const tables = Array.from({ length: 3 }, (_, i) => ({
+      tableId: `t${i}`, label: `T${i}`, zone: null, seats: 4, checks: 5 + i, revenue: 300 * (i + 1), covers: 8, avgCheck: 60, revenuePerSeat: null, seatUtilization: null,
+    }));
+    const t = s.view(s.select({ sinceDays: 30, dataStatus: 'ok', tables }), { days: 30, currency: 'USD' }).table!;
+    expect(t.cols.filter((c) => c.bar).map((c) => c.label)).toEqual(['Checks', 'Taken']);
+  });
 });
