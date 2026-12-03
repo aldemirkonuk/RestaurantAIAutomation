@@ -66,6 +66,9 @@ export interface WineExtractItem {
   // r109 menu-g3: every size the line prints, as printed. Shown beside the
   // line, never carried into a house price (parsers/printed-sizes.ts).
   sizes?: Array<{ label: string; ml?: number | null; price: number | string }>;
+  // r112 menu-g2: the options and add-ons the line prints, as printed. Kept
+  // only when on raw_text, never a house price (parsers/printed-options.ts).
+  options?: Array<{ label: string; price?: number | string | null }>;
   // r110 menu-g1: what the reader says the line is. A 'dish' is mapped by
   // scan-parser readDishesOf to a kitchen line (kitchen_line true, category
   // a kitchen section, its one price in bottle_price); no kind is a drink.

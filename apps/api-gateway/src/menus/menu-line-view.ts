@@ -86,6 +86,8 @@ export const MEMBER_LINE_KEYS = [
   "printed_name_alt",
   // r112 menu-g1: when the line's "sold out today" mark ends (null: no mark).
   "sold_out_until",
+  // r112 menu-g2: the options and add-ons the line prints, as printed.
+  "printed_options",
 ] as const;
 
 /**

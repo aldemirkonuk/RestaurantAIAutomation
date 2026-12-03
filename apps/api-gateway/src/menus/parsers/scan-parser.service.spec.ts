@@ -39,14 +39,15 @@ describe("the prompt's field list is one list (r111 menu-r111-4, WALK F4)", () =
   // from the billed prompt. The list is pinned whole here, and the prompt it
   // builds is pinned byte for byte against the literal the union sent before
   // the const, so a merge that loses a field fails here, not on an invoice.
+  // r112 menu-g2 adds "options" after "sizes", on purpose: the billed prompt changes and the identity agreement is owed again.
   it("keeps every field the reader parses, and builds the prompt the literal built", () => {
     expect([...PROMPT_FIELDS]).toEqual([
       "kind", "name", "name_alt", "producer", "category", "section", "vintage", "region", "grape_variety",
-      "by_glass_price", "bottle_price", "currency", "also_priced", "description", "printed_marks", "sizes", "page",
+      "by_glass_price", "bottle_price", "currency", "also_priced", "description", "printed_marks", "sizes", "options", "page",
     ]);
     expect(WINE_EXTRACTION_PROMPT).toContain(
       "For each item return JSON: " +
-        "{ kind, name, name_alt, producer, category, section, vintage, region, grape_variety, by_glass_price, bottle_price, currency, also_priced, description, printed_marks, sizes, page }. ",
+        "{ kind, name, name_alt, producer, category, section, vintage, region, grape_variety, by_glass_price, bottle_price, currency, also_priced, description, printed_marks, sizes, options, page }. ",
     );
   });
 });

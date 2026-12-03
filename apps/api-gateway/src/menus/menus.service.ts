@@ -34,6 +34,7 @@ import { itemNeedsPencil } from "./pencil-rule";
 import { isKitchenLine, lineForViewer, type LineView } from "./menu-line-view";
 import { setLineSoldOut, type SoldOutReply } from "./menu-sold-out";
 import { TILL_CACHE_MS, tillPrices, type TillPrices } from "./till-price-check";
+import { keepPrintedOptions, moneyOfMark, type PrintedOption } from "./parsers/printed-options";
 import { kindNoun, matchHouseGoods } from "./house-good-match";
 import { repriceIntoDraft, type RepriceReply } from "./menu-reprice";
 import { copyIntoDraft, houseDayWords } from "./menu-copy";
@@ -642,7 +643,7 @@ function menusUnreadable(error: { message?: string }): InternalServerErrorExcept
  * import's reply and the kept source file (tech-debt.d, this branch's entries).
  */
 export const LINE_SELECT =
-  "id, name, producer, category, vintage, region, country, grape_variety, by_glass_price, bottle_price, wine_library_id, inventory_item_id, source, status, review_notes, price_flag, price_flag_note, raw_extracted_text, created_at, line_no, description, printed_marks, printed_sizes, printed_page, printed_name_alt, sold_out_until";
+  "id, name, producer, category, vintage, region, country, grape_variety, by_glass_price, bottle_price, wine_library_id, inventory_item_id, source, status, review_notes, price_flag, price_flag_note, raw_extracted_text, created_at, line_no, description, printed_marks, printed_sizes, printed_page, printed_name_alt, sold_out_until, printed_options";
 
 /** The kinds of file a menu read keeps, sniffed from the bytes, never trusted from a name. */
 function sniffMime(bytes: Buffer): { mime: string; ext: string } {
@@ -836,6 +837,8 @@ export interface MenuImportReviewItem {
   bottlePrice: number | null;
   /** r109 menu-g3: every size the line prints, as printed; never carried to a house price. */
   printedSizes?: PrintedSize[] | null;
+  /** r112 menu-g2: the options and add-ons the line prints, as kept; never a house price. */
+  printedOptions?: PrintedOption[] | null;
   rawText: string | null;
   /** r110 menu-g4: the line's page in the kept file, or null when not known. */
   printedPage?: number | null;
@@ -1268,6 +1271,7 @@ export class MenusService {
         byGlassPrice: money(line.by_glass_price),
         bottlePrice: money(line.bottle_price),
         printedSizes: keepPrintedSizes(line.printed_sizes, null).sizes,
+        printedOptions: Array.isArray(line.printed_options) ? (line.printed_options as PrintedOption[]) : null,
         printedPage: line.printed_page ?? null,
         priceFlag: line.price_flag ?? null,
         priceFlagNote: line.price_flag_note ?? null,
@@ -3367,6 +3371,16 @@ export class MenusService {
    * (ADR 0193 round 3, L25: it used to be logged and dropped, so "read by X"
    * vanished without a word), never raw ids shown as names.
    */
+  /** r112 menu-g2: the house's money for a read line's options; a failed read keeps labels only (null). */
+  private async houseMoneyOf(restaurantId: string): Promise<string | null> {
+    const { data, error } = await this.dbService.supabase.from("restaurants").select("currency").eq("id", restaurantId).maybeSingle();
+    if (error) {
+      this.logger.warn(`The house's money could not be read for printed options: ${error.message}`);
+      return null;
+    }
+    return moneyOfMark((data as { currency?: unknown } | null)?.currency);
+  }
+
   /** The house's zone for its menu dates (houseZoneOf); a failed read is said, never a default. */
   private async houseZone(restaurantId: string): Promise<{ timezone: string | null; timezoneReason: string | null }> {
     const { data, error } = await this.dbService.supabase
@@ -3538,6 +3552,11 @@ export class MenusService {
       }
     }
 
+    // r112 menu-g2: the house's money, read once and only when a read line prints options.
+    const houseMoney =
+      method === "scan" && items.some((i) => Array.isArray(i.options) && i.options.length > 0)
+        ? await this.houseMoneyOf(restaurantId)
+        : null;
     const menuItemRows = resolved.map(({ item, masterWineId, houseItemId }, idx) => ({
       menu_id: menuId,
       restaurant_id: restaurantId,
@@ -3560,6 +3579,9 @@ export class MenusService {
       printed_page: item.printed_page ?? null,
       // r111 menu-g3: only a read prints a second name; CSV and typed lines keep none.
       printed_name_alt: method === "scan" ? keepNameAlt(item.name, item.name_alt) : null,
+      // r112 menu-g2: only a read prints options; in the line's money, else the house's, as printed.
+      printed_options:
+        method === "scan" ? keepPrintedOptions(item.options, item.raw_text, moneyOfMark(item.currency) ?? houseMoney, item.sizes) : null,
       wine_library_id: masterWineId,
       ...(houseItemId ? { inventory_item_id: houseItemId } : {}),
       source: method,
@@ -3655,6 +3677,8 @@ export class MenusService {
         byGlassPrice: r.item.by_glass_price ?? null,
         bottlePrice: r.item.bottle_price ?? null,
         printedSizes: keepPrintedSizes(r.item.sizes, r.item.raw_text).sizes,
+        // The options kept on the row, never the reader's raw field.
+        printedOptions: (menuItemRows[idx]?.printed_options as PrintedOption[] | null | undefined) ?? null,
         rawText: r.item.raw_text ?? null,
         printedPage: r.item.printed_page ?? null,
         matched: r.matched,
