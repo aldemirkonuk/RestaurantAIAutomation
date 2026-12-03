@@ -107,6 +107,41 @@ describe('HouseSheet', () => {
     ])
   })
 
+  it('a magnum of the same wine is told as one size per wine and stays out of the preview', async () => {
+    page()
+    choose(['Wine,Size,Par', 'Barolo,750 ml,6', 'Barolo,1500 ml,2'].join('\n'))
+    expect(await screen.findByTestId('sheet-count')).toHaveTextContent('1 good to add, from 2 rows.')
+    expect(screen.getByTestId('sheet-other-size')).toHaveTextContent('One size per wine; row 3 stays out.')
+  })
+
+  it('a line the gateway resolves onto a good this run created is the sheet repeating, not "already on your list"', async () => {
+    bulkCreateInventoryItems.mockImplementation(async (req: any) => ({
+      created: 0, stockAdded: 0, reactivated: 0, failed: 0,
+      results: req.items.map((l: any, index: number) => ({
+        index,
+        status: index === 0 ? 'created' : 'skipped_existing',
+        inventoryId: 'inv-1',
+        wineName: l.wineDraft.name,
+      })),
+    }))
+    page()
+    choose(['Wine,Par', 'Barolo,6', 'Barolo Riserva,2'].join('\n'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Add 2 goods' }))
+    await screen.findByText('1 good added to your list.')
+    expect(screen.getByText(/1 row named a wine this sheet had already added/)).toBeInTheDocument()
+    expect(screen.queryByText(/already on your list and/)).toBeNull()
+  })
+
+  it('a good the house removed is said as removed, with where to bring it back', async () => {
+    answer((name) => (name === 'Rioja' ? 'skipped_removed' : 'created'))
+    page()
+    choose(['Wine,Par', 'Rioja,3', 'Cava,2'].join('\n'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Add 2 goods' }))
+    await screen.findByText('1 good added to your list.')
+    expect(screen.getByTestId('sheet-removed')).toHaveTextContent('1 good was removed from your list earlier and stays removed')
+    expect(screen.queryByText(/already on your list and/)).toBeNull()
+  })
+
   it('sends 250 goods as 100, 100 and 50, one request at a time, once', async () => {
     const rows = Array.from({ length: 250 }, (_, i) => `Wine ${i}`)
     let open = 0

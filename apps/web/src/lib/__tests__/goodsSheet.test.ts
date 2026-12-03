@@ -92,7 +92,7 @@ describe('buildGoods', () => {
   const mapping = { name: 0, size: 1, par: 2, vendor: 3 }
   const vendors = [{ id: 'v-1', name: 'Suvla Wines' }]
 
-  it('makes one good of the same name and size, and keeps two sizes apart', () => {
+  it('makes one good of the same name and size; the same name in another size stays out (one size per wine)', () => {
     const { goods, notes } = buildGoods(
       [
         ['Chianti Classico', '750 ml', '6', 'Suvla Wines'],
@@ -102,11 +102,9 @@ describe('buildGoods', () => {
       mapping,
       vendors,
     )
-    expect(goods.map((g) => [g.name, g.sizeMl, g.par])).toEqual([
-      ['Chianti Classico', 750, 6],
-      ['Chianti Classico', 1500, null],
-    ])
+    expect(goods.map((g) => [g.name, g.sizeMl, g.par])).toEqual([['Chianti Classico', 750, 6]])
     expect(notes.repeats).toBe(1)
+    expect(notes.otherSize).toEqual([4])
   })
 
   it('lists what it could not read and never guesses it', () => {
