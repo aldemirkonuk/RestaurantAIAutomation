@@ -1866,8 +1866,8 @@ export default function ReceiptsNext() {
             An unanswered uncounted-deliveries query used to render exactly like
             a caught-up door: `[]`. It is now `null` until it answers, and the
             unknown says so instead of hiding behind the absent strip. Since
-            r110 a read still in flight draws nothing (its last height kept);
-            only a failed read says unknown.
+            r112 the strip is one fixed 44 px line in every state, so the
+            list landing never moves the queue; its rows open on Show.
         */}
         <DoorWorklist
           items={data.deliveriesWithoutPaper}
