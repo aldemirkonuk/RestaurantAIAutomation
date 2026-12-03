@@ -188,4 +188,18 @@ describe('Learn the specs', () => {
     const css = readFileSync(join(__dirname, '../cellar-next.css'), 'utf8').replace(/\s+/g, ' ');
     expect(css).toContain('@media (max-width: 719px), (pointer: coarse) { .cl-learn-actions button { min-height: 44px; } }');
   });
+
+  const learnCss = () => readFileSync(join(__dirname, '../cellar-next.css'), 'utf8').replace(/\s+/g, ' ');
+  // r111 drinks-r111-8 (walk r110 L3): the next face fades on the house curve, not linear; opacity only; reduced motion has none.
+  it('the next face fades on the house curve, opacity only, and reduced motion has no animation', () => {
+    const css = learnCss();
+    expect(css).toContain('.cl-learn-face--in { animation: cl-learn-face 120ms cubic-bezier(0.16, 1, 0.3, 1) both; }');
+    expect(css).toContain('@keyframes cl-learn-face { from { opacity: 0; } to { opacity: 1; } }');
+    expect(css).toContain('@media (prefers-reduced-motion: reduce) { .cl-learn-reveal, .cl-learn-face--in { animation: none; } }');
+  });
+
+  // L4: the 1 / 2 / Space keycaps are for a keyboard; a coarse pointer does not show them.
+  it('the keycaps on the drill buttons are hidden under (pointer: coarse)', () => {
+    expect(learnCss()).toContain('@media (pointer: coarse) { .cl-learn-actions kbd { display: none; } }');
+  });
 });

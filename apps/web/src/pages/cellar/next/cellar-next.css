@@ -1243,7 +1243,7 @@ textarea.cl-field {
    drop the page 11 px above 640 px; at 640 px and under .cl-offer-room already holds two lines. No motion. */
 @media (min-width: 641px) { .cl-loose-room { min-height: max(1lh, 30px); } }
 
-/* Learn the specs (r110 drinks-g4): the reveal is 200 ms on the house curve, the next face 120 ms; reduced motion has neither (ADR 0112). */
+/* Learn the specs (r110 drinks-g4): the reveal is 200 ms on the house curve, the next face 120 ms on the same curve (opacity only); reduced motion has neither (ADR 0112). */
 .cl-learn { position: relative; }
 .cl-learn h3 { margin: 4px 0; font-size: 22px; }
 .cl-learn-room { margin-top: 12px; }
@@ -1253,10 +1253,12 @@ textarea.cl-field {
 .cl-learn-method { white-space: pre-wrap; }
 .cl-learn-actions { display: flex; gap: 8px; margin-top: 16px; }
 .cl-learn-actions kbd { margin-left: 6px; font: inherit; opacity: 0.6; }
+/* A touch screen has no keyboard: the 1 / 2 / Space keycaps are hidden under (pointer: coarse). */
+@media (pointer: coarse) { .cl-learn-actions kbd { display: none; } }
 /* On a phone or a coarse pointer the drill's buttons are 44 px tall (walk r110: 30 px at 375). The row holds one height whether it shows Show or Knew it / Not yet, so nothing moves. */
 @media (max-width: 719px), (pointer: coarse) { .cl-learn-actions button { min-height: 44px; } }
 .cl-learn-reveal { animation: cl-learn-reveal 200ms cubic-bezier(0.16, 1, 0.3, 1) both; }
-.cl-learn-face--in { animation: cl-learn-face 120ms linear both; }
+.cl-learn-face--in { animation: cl-learn-face 120ms cubic-bezier(0.16, 1, 0.3, 1) both; }
 @keyframes cl-learn-reveal { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @keyframes cl-learn-face { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .cl-learn-reveal, .cl-learn-face--in { animation: none; } }
