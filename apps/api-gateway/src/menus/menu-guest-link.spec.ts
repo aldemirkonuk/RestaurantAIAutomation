@@ -65,7 +65,13 @@ const line = (over: Row): Row => ({
   ...over,
 });
 
-function setup(opts: { toCarry?: number; planThrows?: boolean; noMenu?: boolean } = {}) {
+const heldKind = (menuPrice: number, lockedPrice: number) => ({
+  result: "held_by_lock",
+  menuPrice,
+  lock: { lockId: "l-1", lockedPrice, lockedBy: { userId: "u-1", name: null }, lockedAt: "2026-12-01T00:00:00Z" },
+});
+
+function setup(opts: { toCarry?: number; planThrows?: boolean; noMenu?: boolean; planLines?: Row[]; getMenuThrows?: boolean } = {}) {
   const tables: Record<string, Row[]> = {
     menu_guest_links: [
       { restaurant_id: HOUSE_A, token: TOKEN_A, revoked_at: null, created_at: "2026-12-01T00:00:00Z", created_by: "u-1" },
@@ -77,26 +83,29 @@ function setup(opts: { toCarry?: number; planThrows?: boolean; noMenu?: boolean 
     ],
   };
   const menusRead: string[] = [];
+  const planCalls: string[] = [];
   const menus = {
     getMenu: async (house: string) => {
       menusRead.push(house);
+      if (opts.getMenuThrows) throw new Error("JSON object requested, multiple (or no) rows returned");
       if (opts.noMenu) return { menuId: null, name: null, status: null, items: [] };
       const items =
         house === HOUSE_A
           ? [
               line({ name: "Mercimek çorbası", printed_name_alt: "Lentil soup", category: "Çorbalar", bottle_price: 180, kitchen_line: true, description: "Lentil soup", printed_marks: ["V"] }),
-              line({ name: "Barolo", category: "Kırmızı", bottle_price: "90.00", by_glass_price: 18 }),
+              line({ id: "line-barolo", name: "Barolo", category: "Kırmızı", bottle_price: "90.00", by_glass_price: 18 }),
             ]
           : [line({ name: "Secret of B", category: "Red", bottle_price: 1 })];
       return { menuId: `menu-${house}`, name: "x", status: "active", items, rawLineWithheld: true };
     },
-    planFor: async () => {
+    planFor: async (_house: string, menuId: string) => {
+      planCalls.push(menuId);
       if (opts.planThrows) throw new Error("locks unreadable");
-      return { counts: { change: opts.toCarry ?? 0, new_wine: 0 } };
+      return { counts: { change: opts.toCarry ?? 0, new_wine: 0 }, lines: opts.planLines ?? [] };
     },
   };
   const service = new MenuGuestLinkService(fakeDb(tables), menus as any);
-  return { tables, service, menusRead };
+  return { tables, service, menusRead, planCalls };
 }
 
 /** Every key path in a value, arrays folded to []. */
@@ -192,6 +201,39 @@ describe("the guest menu link (r111 menu-g1)", () => {
       expect(keyPaths(r).some((k) => k.includes("prices"))).toBe(false);
       expect(JSON.stringify(r)).not.toMatch(/180|90|18/);
     }
+  });
+
+  it("a price a lock holds is the till's: a guest sees the locked price, never the menu's (ADR 0403 item 5)", async () => {
+    const planLines = [
+      { menuItemId: "line-barolo", bottle: heldKind(90, 100), glass: { result: "unchanged", menuPrice: 18, lock: null } },
+      { menuItemId: "line-id", bottle: { result: "unchanged", menuPrice: 180, lock: null }, glass: { result: "unchanged", menuPrice: null, lock: null } },
+    ];
+    const r = await setup({ planLines }).service.readForGuest(TOKEN_A);
+    expect(r.state).toBe("ready");
+    const barolo = r.sections.flatMap((s) => s.lines).find((l) => l.name === "Barolo");
+    expect(barolo?.prices).toEqual([{ label: "Glass", amount: 18 }, { label: "Bottle", amount: 100 }]);
+    expect(JSON.stringify(r)).not.toContain("90");
+    // A lock that holds the very price the menu carries changes nothing.
+    const same = await setup({ planLines: [{ menuItemId: "line-barolo", bottle: heldKind(90, 90), glass: { result: "unchanged", menuPrice: 18, lock: null } }] }).service.readForGuest(TOKEN_A);
+    expect(same.sections.flatMap((s) => s.lines).find((l) => l.name === "Barolo")?.prices).toEqual([{ label: "Glass", amount: 18 }, { label: "Bottle", amount: 90 }]);
+  });
+
+  it("a house with two active menus answers the one 404 sentence, never the database's message", async () => {
+    const err: any = await setup({ getMenuThrows: true }).service.readForGuest(TOKEN_A).catch((e) => e);
+    expect(err).toBeInstanceOf(NotFoundException);
+    expect(err.message).toBe(NOT_AVAILABLE);
+  });
+
+  it("the carry check is kept 60 s per current menu: a flood of scans reads the plan once", async () => {
+    const { service, planCalls } = setup();
+    const now = jest.spyOn(Date, "now");
+    now.mockReturnValue(1_000_000);
+    for (let i = 0; i < 25; i++) await service.readForGuest(TOKEN_A);
+    expect(planCalls).toEqual(["menu-" + HOUSE_A]);
+    now.mockReturnValue(1_000_000 + 61_000);
+    await service.readForGuest(TOKEN_A);
+    expect(planCalls).toHaveLength(2);
+    now.mockRestore();
   });
 
   it("a new link replaces the old token at once; turning it off stops it", async () => {
