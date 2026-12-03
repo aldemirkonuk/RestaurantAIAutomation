@@ -11,6 +11,7 @@ import { Pending } from '@/components/onboarding/Pending'
 import { getOnboardingProgress } from '../services/api/menus'
 import { apiClient, getErrorMessage } from '../services/api/client'
 import { tokenClaims, tokenHouse } from '../lib/houseMemory'
+import { SetupQuestion } from '../components/onboarding/SetupQuestion'
 import { afterVerifyIn } from '../lib/afterVerifyIn'
 import { prefetchWhenIdle } from '../lib/stepPrefetch'
 import {
@@ -932,6 +933,7 @@ export function VerifyEmail() {
             Back to Sign In
           </Link>
         </div>
+        <SetupQuestion step="verify-email" />
       </AuthCard>
     </AuthShell>
   )

@@ -25,6 +25,7 @@ import { fitPhotoForReading } from '../lib/fitPhoto'
 import { readHouseMenuStanding, type HouseMenuStanding } from '../lib/houseMenuStanding'
 import { isMapsConfigured } from '../lib/googleMaps'
 import { houseNotOpened, HOUSE_OPEN_DETAILS_LATER } from '../lib/houseOpeningWords'
+import { SetupQuestion } from '../components/onboarding/SetupQuestion'
 import { DraftKeptNote } from '../components/onboarding/DraftKeptNote'
 import { clearLandingHouseName, readLandingHouseName } from '../lib/landingHouseName'
 import { clearGetStartedDraft, readGetStartedDraft, writeGetStartedDraft } from '../lib/getStartedDraft'
@@ -192,6 +193,7 @@ function ArrivalShell({
           </div>
         )}
         {children}
+        <SetupQuestion step="get-started" />
       </div>
     </AuthSpread>
   )

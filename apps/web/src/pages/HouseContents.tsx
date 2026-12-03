@@ -4,6 +4,7 @@ import { BrandMark } from '../components/brand/BrandMark'
 import { KeepOnPhone } from '../components/onboarding/KeepOnPhone'
 import { HouseCountRow } from '../components/onboarding/HouseCountRow'
 import { HouseInvoiceAddress } from '../components/onboarding/HouseInvoiceAddress'
+import { SetupQuestion } from '../components/onboarding/SetupQuestion'
 import {
   addCustomProvider,
   addProviderFromCatalogue,
@@ -800,6 +801,7 @@ export default function HouseContents() {
           Go to the desk
         </Link>
         )}
+        <SetupQuestion step="house" />
       </main>
     </div>
   )
