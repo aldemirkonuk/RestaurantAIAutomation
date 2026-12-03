@@ -256,6 +256,40 @@ describe('swap a good in every drink (r108 drinks-g10)', () => {
     expect(h.put.mock.calls[0][1].lines[0]).toEqual(made);
   });
 
+  it('Confirm stays off until the reads land, so a second click never sends a stale version (r108 fix)', async () => {
+    await choose('Better gin');
+    let release: (v: unknown) => void = () => {};
+    const held = new Promise((r) => (release = r));
+    const was = h.get.getMockImplementation()!;
+    h.get.mockImplementation(async (url: string) => {
+      if (url.includes('loose-lines')) await held;
+      return was(url);
+    });
+    await act(async () => fireEvent.click(screen.getByTestId('swap-confirm')));
+    await waitFor(() => expect(h.put).toHaveBeenCalledTimes(2));
+    expect(screen.getByTestId('swap-confirm')).toBeDisabled();
+    fireEvent.click(screen.getByTestId('swap-confirm'));
+    expect(h.put).toHaveBeenCalledTimes(2);
+    await act(async () => release(null));
+    await waitFor(() => expect(screen.getByTestId('swap-confirm')).not.toBeDisabled());
+  });
+
+  it('when the re-read fails Confirm stays off and the sheet says so, instead of swapping from stale versions (r100 P2)', async () => {
+    await choose('Better gin');
+    const was = h.get.getMockImplementation()!;
+    h.get.mockImplementation(async (url: string) => {
+      if (url.includes('loose-lines')) throw Object.assign(new Error('503'), { response: { status: 503, data: {} } });
+      return was(url);
+    });
+    await act(async () => fireEvent.click(screen.getByTestId('swap-confirm')));
+    await waitFor(() => expect(h.put).toHaveBeenCalledTimes(2));
+    await screen.findByTestId('swap-reread-failed');
+    expect(screen.getByTestId('swap-reread-failed')).toHaveTextContent('The drinks could not be read again; close and reopen before the next swap.');
+    expect(screen.getByTestId('swap-confirm')).toBeDisabled();
+    fireEvent.click(screen.getByTestId('swap-confirm'));
+    expect(h.put).toHaveBeenCalledTimes(2);
+  });
+
   it('says each drink’s outcome: one saved, one someone saved first', async () => {
     h.put
       .mockReset()
@@ -314,5 +348,31 @@ describe('swap a good in every drink (r108 drinks-g10)', () => {
     expect(['ml', 'l', 'bottle', 'keg'].map(familyOf)).toEqual(['ml10', 'ml10', 'ml10', 'ml10']);
     expect(['mg', 'g', 'kg'].map(familyOf)).toEqual(['mg', 'mg', 'mg']);
     expect(['each', 'case', null].map(familyOf)).toEqual(['each_milli', 'each_milli', 'each_milli']);
+  });
+});
+
+// r110 drinks-4: the hold's first window (the save itself in flight) and the room the held button keeps.
+describe('Confirm holds while a swap is saving, and keeps its words (r110 drinks-4)', () => {
+  it('Confirm is off from the first click until the save answers, before any read is asked for', async () => {
+    await choose('Better gin');
+    const confirm = () => screen.getByTestId('swap-confirm') as HTMLButtonElement;
+    const words = confirm().textContent;
+    let release: (v: unknown) => void = () => {};
+    const held = new Promise((r) => (release = r));
+    h.put.mockReset().mockImplementation(async () => {
+      await held;
+      return { data: { versionId: 'new', version: 2, lines: [] } };
+    });
+    const gets = h.get.mock.calls.length;
+    await act(async () => fireEvent.click(confirm()));
+    await waitFor(() => expect(h.put).toHaveBeenCalled());
+    expect(h.get.mock.calls.length).toBe(gets);
+    expect(confirm()).toBeDisabled();
+    expect(confirm().textContent).toBe(words);
+    const puts = h.put.mock.calls.length;
+    fireEvent.click(confirm());
+    expect(h.put.mock.calls.length).toBe(puts);
+    await act(async () => release(null));
+    await waitFor(() => expect(confirm()).not.toBeDisabled());
   });
 });
