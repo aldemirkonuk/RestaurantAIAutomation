@@ -623,7 +623,7 @@ export default function WineRegister({ data }: { data: CellarData }) {
         /* ── the register itself ──────────────────────────────────────── */
         <div
           style={{ marginTop: 14 }}
-          className={!data.booking && !data.cellarKnown && !data.cellarError && shown !== null ? 'cl-book-hold' : undefined}
+          className={!data.booking && !data.cellarKnown && !data.cellarError && shown !== null && shown.length > 0 ? 'cl-book-hold' : undefined}
         >
           {shown === null ? (
             <div className={data.booking ? 'cl-book-hold' : undefined}>
