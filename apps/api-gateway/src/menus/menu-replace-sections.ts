@@ -54,7 +54,7 @@ export async function replaceSections(
 
   const { data: draft, error: draftErr } = await sb
     .from("restaurant_menus")
-    .select("id, status, read_state")
+    .select("id, status, read_state, extracted_at")
     .eq("id", draftMenuId)
     .eq("restaurant_id", restaurantId)
     .maybeSingle();
@@ -101,6 +101,7 @@ export async function replaceSections(
       notCurrent: "The current menu changed while this was made. Nothing was made; try again.",
       keep: (line) => keepsLine(chosen, line),
       extraLines: readLines,
+      readAt: (draft.extracted_at as string | null) ?? null,
     },
     (line) => line,
     log,

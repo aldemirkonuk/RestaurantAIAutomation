@@ -174,6 +174,32 @@ describe("replaceSections -- a new read replaces chosen sections of the current 
     expect(made.filter((l) => l.category === "Kokteyller").map((l) => l.name)).toEqual(["New"]);
   });
 
+  it("the draft is stamped with the READ's moment, so a price a person set between the read and the copy is set-after-read in the plan", async () => {
+    const monday = "2026-11-30T09:00:00.000Z";
+    const tuesday = "2026-12-01T15:00:00.000Z";
+    const rows = menus();
+    (rows[1] as Row).extracted_at = monday;
+    const f = fakeDb({ restaurant_menus: rows, menu_items: [line(CURRENT, "Bira"), line(READ, "Bira", { name: "Efes", bottle_price: 90 })] });
+    const r = await run(f, ["Bira"]);
+    const draft = f.tables.restaurant_menus.find((m) => m.id === r.menuId) as Row;
+    // The plan lists a price first when its set moment is after the draft's extracted_at.
+    expect(draft.extracted_at).toBe(monday);
+    expect(Date.parse(tuesday)).toBeGreaterThan(Date.parse(String(draft.extracted_at)));
+    // The copy moment is still answered as the copy moment.
+    expect(Date.parse(r.copiedAt)).toBeGreaterThan(Date.parse(tuesday));
+  });
+
+  it("a read stamped in the future or unknown falls back to the copy moment, never later than it", async () => {
+    const rows = menus();
+    (rows[1] as Row).extracted_at = "2999-01-01T00:00:00.000Z";
+    const f = fakeDb({ restaurant_menus: rows, menu_items: [line(CURRENT, "Bira"), line(READ, "Bira")] });
+    const r = await run(f, ["Bira"]);
+    expect((f.tables.restaurant_menus.find((m) => m.id === r.menuId) as Row).extracted_at).toBe(r.copiedAt);
+    const g = fakeDb({ restaurant_menus: menus(), menu_items: [line(CURRENT, "Bira"), line(READ, "Bira")] });
+    const r2 = await run(g, ["Bira"]);
+    expect((g.tables.restaurant_menus.find((m) => m.id === r2.menuId) as Row).extracted_at).toBe(r2.copiedAt);
+  });
+
   it("a read past 1000 lines is added whole", async () => {
     const f = fakeDb({ restaurant_menus: menus(), menu_items: [line(CURRENT, "Bira"), ...Array.from({ length: 1001 }, () => line(READ, "Bira"))] });
     const r = await run(f, ["Bira"]);

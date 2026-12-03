@@ -44,6 +44,14 @@ export interface CopyInput {
    * house-scoped) added after the kept ones, stripped and transformed alike.
    */
   extraLines?: Array<Record<string, unknown>>;
+  /**
+   * When `extraLines` came from an OLDER read, the moment of that read. The
+   * draft is then stamped with the earlier of this and the copy moment, so a
+   * price a person set after the read (but before the copy) is still "set
+   * after the read" in the plan and is listed first, never put back over
+   * silently (r111 menu-g4). It can only list more prices, never fewer.
+   */
+  readAt?: string | null;
 }
 
 export async function copyIntoDraft(
@@ -96,6 +104,8 @@ export async function copyIntoDraft(
   });
 
   const copiedAt = new Date().toISOString();
+  const readMs = input.extraLines?.length && input.readAt ? Date.parse(input.readAt) : NaN;
+  const extractedAt = Number.isFinite(readMs) && readMs < Date.parse(copiedAt) ? new Date(readMs).toISOString() : copiedAt;
   const { data: draft, error: draftErr } = await sb
     .from("restaurant_menus")
     .insert({
@@ -108,7 +118,7 @@ export async function copyIntoDraft(
       source_method: "manual",
       lines_extracted: rows.length,
       extracted_by: userId,
-      extracted_at: copiedAt,
+      extracted_at: extractedAt,
     })
     .select("id")
     .single();
