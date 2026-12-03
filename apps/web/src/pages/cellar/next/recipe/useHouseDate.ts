@@ -34,7 +34,8 @@ function dateLocale(tag: string | undefined): string | undefined {
   }
 }
 
-export function useHouseDate(): SayDate {
+/** The house's zone and date locale, undefined while unread or when none is stated (then the reader's own). */
+export function useHouseDateForm(): { timeZone: string | undefined; locale: string | undefined } {
   const { activeRestaurantId } = useAuth();
   const q = useQuery({
     queryKey: ['settings', 'currency', activeRestaurantId ?? null],
@@ -52,6 +53,11 @@ export function useHouseDate(): SayDate {
   });
   const timeZone = z.data?.readable && z.data.zone ? z.data.zone : undefined;
   const locale = dateLocale(houseNumberLocale(q.data?.readable ? q.data.code : null));
+  return { timeZone, locale };
+}
+
+export function useHouseDate(): SayDate {
+  const { timeZone, locale } = useHouseDateForm();
   return (iso) => {
     const made = new Date(iso ?? '');
     if (!Number.isFinite(made.getTime())) return null;
