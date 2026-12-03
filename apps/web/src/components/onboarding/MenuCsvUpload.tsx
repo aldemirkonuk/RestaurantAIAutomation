@@ -358,7 +358,7 @@ export function MenuCsvUpload({ onSuccess, droppedFiles }: MenuCsvUploadProps) {
                 <span className="text-xs text-gray-500">({estimatedTotal} rows detected)</span>
               )}
             </div>
-            <button onClick={resetFile} className="text-xs text-gray-400 hover:text-gray-600 underline">
+            <button onClick={resetFile} className="-my-3.5 inline-flex min-h-11 items-center px-2 -mx-2 text-xs text-gray-400 hover:text-gray-600 underline">
               {queue.length > 0 ? 'Clear files' : 'Change file'}
             </button>
           </div>
