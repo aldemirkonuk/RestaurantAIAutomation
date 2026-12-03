@@ -104,6 +104,9 @@ export const HOUSE_LETTER_ACT = "queue_house_letter";
  * fresh letter, a released request, or a reply to the house's own letter.
  *   their_letter   — the mailbox their letter came to
  *   same_person    — the sending mailbox of the person whose mailbox it came to
+ *                    (only when the house has chosen no other sender)
+ *   unproven       — the house's own choice stands: nothing proves the person's
+ *                    sending mailbox is the one the letter came to
  *   asked          — the writer chose the house's address instead
  *   shared_mailbox — their letter came through the shared address
  *   mailbox_gone   — the mailbox it came to can no longer send for this house
@@ -113,6 +116,7 @@ export const HOUSE_LETTER_ACT = "queue_house_letter";
 export type ReplyFromReason =
   | "their_letter"
   | "same_person"
+  | "unproven"
   | "asked"
   | "shared_mailbox"
   | "mailbox_gone"
