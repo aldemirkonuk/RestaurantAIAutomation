@@ -848,7 +848,7 @@ export interface ReachedRecipe {
 }
 export interface AllergenReach {
   recipes: ReachedRecipe[];
-  reach: Array<{ allergen: Allergen; status: AllergenStatus; recipes: Array<{ kind: 'dish' | 'cocktail'; id: string; name: string; through: string | null }> }>;
+  reach: Array<{ allergen: Allergen; status: AllergenStatus; unread: number; recipes: Array<{ kind: 'dish' | 'cocktail'; id: string; name: string; through: string | null }> }>;
 }
 export interface ReachChange {
   kind: 'dish' | 'cocktail';

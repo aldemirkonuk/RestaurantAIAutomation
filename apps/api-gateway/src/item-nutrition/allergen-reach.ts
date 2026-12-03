@@ -32,7 +32,8 @@ export interface ReachedRecipe {
 
 export interface AllergenReach {
   recipes: ReachedRecipe[];
-  reach: Array<{ allergen: Allergen; status: AllergenStatus; recipes: Array<{ kind: "dish" | "cocktail"; id: string; name: string; through: string | null }> }>;
+  /** `unread`: reached recipes whose allergens could not be read; they are in no list, so the card says them apart. */
+  reach: Array<{ allergen: Allergen; status: AllergenStatus; unread: number; recipes: Array<{ kind: "dish" | "cocktail"; id: string; name: string; through: string | null }> }>;
 }
 
 export interface ReachChange {
@@ -155,15 +156,18 @@ export async function recipeAllergens(
 
 const CARRIES = new Set<AllergenStatus>(["contains", "may_contain"]);
 
-/** Per allergen the good carries, the recipes whose own allergens carry it. Pure. */
+/** Per allergen the good carries, the recipes whose own allergens carry it, and how many could not be read. Pure. */
 export function reachOf(own: Statement[], recipes: ReachedRecipe[]): AllergenReach["reach"] {
   const out: AllergenReach["reach"] = [];
+  // An unread recipe is not free of anything: it is counted, never dropped.
+  const unread = recipes.filter((r) => !r.allergens).length;
   for (const a of ALLERGENS) {
     const status = own.find((s) => s.allergen === a)?.status as AllergenStatus | undefined;
     if (!status || !CARRIES.has(status)) continue;
     out.push({
       allergen: a,
       status,
+      unread,
       recipes: recipes
         .filter((r) => r.allergens && CARRIES.has(r.allergens[a]))
         .map((r) => ({ kind: r.kind, id: r.id, name: r.name, through: r.through })),

@@ -10,7 +10,7 @@ import { RecipesService } from "../recipes/recipes.service";
 import { ALLERGENS } from "../recipes/recipe-nutrition";
 import { fakeDb, figuredDishes, HOUSE_A, HOUSE_B, type Row } from "../recipes/dishes.testing";
 import { ItemNutritionService } from "./item-nutrition.service";
-import { changesOf } from "./allergen-reach";
+import { changesOf, reachOf } from "./allergen-reach";
 
 const FLOUR = "f1000000-0000-4000-8000-000000000001";
 const SUGAR = "f1000000-0000-4000-8000-000000000002";
@@ -90,6 +90,7 @@ describe("allergen reach: which recipes a good's allergens reach", () => {
       {
         allergen: "gluten",
         status: "contains",
+        unread: 0,
         recipes: [
           { kind: "dish", id: BREAD, name: "Bread plate", through: null },
           { kind: "dish", id: SYRUP, name: "Thick syrup", through: null },
@@ -183,6 +184,19 @@ describe("allergen reach preview: what a save would change", () => {
     const r = (allergens: any) => ({ kind: "cocktail" as const, id: SOUR, name: "Walk Sour", level: 2, through: "Thick syrup", allergens });
     const free = Object.fromEntries(ALLERGENS.map((a) => [a, "free"]));
     expect(changesOf([r(free)], [r(null)])).toEqual({ changes: [], unread: 1 });
+  });
+
+  it("a recipe whose allergens are unread is counted in the reach, never dropped from it", () => {
+    const gluten = [{ allergen: "gluten", status: "contains" }];
+    const dish = (id: string, allergens: any) => ({ kind: "dish" as const, id, name: id, level: 1, through: null, allergens });
+    const none = Object.fromEntries(ALLERGENS.map((a) => [a, "free"]));
+    const withGluten = { ...none, gluten: "contains" };
+    // Both reached recipes unread: the list is empty and says 2 unread, not "reaches nothing".
+    expect(reachOf(gluten, [dish("a", null), dish("b", null)])).toEqual([{ allergen: "gluten", status: "contains", unread: 2, recipes: [] }]);
+    // A partial read: the read one is listed and the unread one is counted beside it.
+    expect(reachOf(gluten, [dish("a", withGluten), dish("b", null), dish("c", none)])).toEqual([
+      { allergen: "gluten", status: "contains", unread: 1, recipes: [{ kind: "dish", id: "a", name: "a", through: null }] },
+    ]);
   });
 
   it("refuses an allergen stated twice", async () => {

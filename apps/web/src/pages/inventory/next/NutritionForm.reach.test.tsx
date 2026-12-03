@@ -67,6 +67,25 @@ describe('the card says which recipes an allergen is in', () => {
     expect(screen.getByRole('link', { name: 'Bread plate' }).getAttribute('href')).toBe('/dishes?open=d1');
   });
 
+  it('a recipe that could not be read is said beside the list, and never lets it read as in no recipe', async () => {
+    api.reach.mockResolvedValue({
+      recipes: [],
+      reach: [
+        { allergen: 'gluten', status: 'contains', unread: 3, recipes: [{ kind: 'dish', id: 'd1', name: 'Bread plate', through: null }] },
+        { allergen: 'sesame', status: 'may_contain', unread: 2, recipes: [] },
+        { allergen: 'milk', status: 'contains', unread: 1, recipes: [] },
+      ],
+    });
+    wrap(<ReachLines restaurantId="r1" itemId="i1" />);
+    const list = await screen.findByTestId('ivn-reach');
+    expect(list.textContent).toBe(
+      'Gluten is in Bread plate. 3 recipes could not be read, so where it ends up is not fully known.' +
+        'Sesame: 2 recipes could not be read, so where it ends up is not fully known.' +
+        'Milk: 1 recipe could not be read, so where it ends up is not fully known.',
+    );
+    expect(screen.queryByText(/no current recipe/)).toBeNull();
+  });
+
   it('an unread reach says so and never reads as in no recipe', async () => {
     api.reach.mockImplementation(() => Promise.reject(Object.assign(new Error('x'), { response: { status: 503, data: {} } })));
     wrap(<ReachLines restaurantId="r1" itemId="i1" />);
