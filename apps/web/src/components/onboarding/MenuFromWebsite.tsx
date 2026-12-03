@@ -78,7 +78,7 @@ export function MenuFromWebsite({
       <label
         htmlFor={id}
         className="mdv-spread-drop-sub"
-        style={{ paddingBlock: 15, marginTop: -5, marginBottom: -15 }}
+        style={{ paddingTop: 15, paddingBottom: 15, marginTop: -5, marginBottom: -15 }}
       >
         Or the menu on your website
       </label>
