@@ -64,12 +64,13 @@ const COLUMNS = ['Title', 'Type', 'Zone', 'Live / shadow · par', 'Vel/day', 'Ru
 /** The headers that sort, and the sort each one sets. */
 const HEADER_SORT: Partial<Record<string, SortId>> = { Title: 'name', 'Vel/day': 'pace', Value: 'value', 'Used in': 'used' };
 
-function ParBar({ row }: { row: InvRow }) {
+/** `still`: the row was mounted by a scroll, after the first window; its bar does not replay the fill (r111 g6). */
+function ParBar({ row, still }: { row: InvRow; still: boolean }) {
   if (row.stock === null || row.par === null || row.par <= 0) return null;
   const pct = Math.max(0, Math.min(1, row.stock / row.par)) * 100;
   return (
     <span className="iv-parbar" aria-hidden>
-      <i data-standing={row.standing} style={{ transform: `scaleX(${pct / 100})` }} />
+      <i data-still={still ? 'true' : undefined} data-standing={row.standing} style={{ transform: `scaleX(${pct / 100})` }} />
     </span>
   );
 }
@@ -111,6 +112,8 @@ interface TableRowProps {
   locations: InventoryTableProps['locations'];
   locationsUnavailable: boolean;
   toggle: (id: string) => void;
+  /** True once the first window has painted: a row mounted after it does not play its entrance. */
+  still: boolean;
   fns: { current: RowFns };
 }
 interface RowFns {
@@ -125,7 +128,7 @@ interface RowFns {
 }
 
 const TableRow = memo(function TableRow(p: TableRowProps) {
-  const { row, open, selecting, selected, span, rowIndex, groupSev, groupCount, thing, nameHead, hidden, currency, canManage, advice, libraryUnread, locationsUnavailable, toggle, fns } = p;
+  const { row, open, selecting, selected, span, rowIndex, groupSev, groupCount, thing, nameHead, hidden, currency, canManage, advice, libraryUnread, locationsUnavailable, toggle, still, fns } = p;
   // A counted good's unit is said once, after its last figure; nothing read, nothing to say.
   const tail = row.par === null && row.stock === null ? null : listUnitTail(row.uom, row.par ?? row.stock);
   return (
@@ -206,7 +209,7 @@ const TableRow = memo(function TableRow(p: TableRowProps) {
                       {listFigure(row.par, row.uom)}
                       {tail === null ? null : ` ${tail}`}
                     </span>
-                    <ParBar row={row} />
+                    <ParBar row={row} still={still} />
                   </td>
 {!hidden.has('Vel/day') ? (
                   <td data-label="Vel/day" className="iv-r iv-num">
@@ -302,6 +305,11 @@ export default function InventoryTable(props: InventoryTableProps) {
   const resting = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const cool = useCallback(() => clearTimeout(resting.current), []);
   useEffect(() => cool, [cool]);
+  // Set after the first paint: rows the first window drew play the fill once; rows a scroll mounts later do not.
+  const painted = useRef(false);
+  useEffect(() => {
+    painted.current = true;
+  }, []);
   const warm = (row: InvRow, now: boolean) => {
     clearTimeout(resting.current);
     const go = () => props.warm?.({ id: row.id, name: row.name, kind: row.kind });
@@ -514,6 +522,7 @@ export default function InventoryTable(props: InventoryTableProps) {
                 locations={props.locations}
                 locationsUnavailable={props.locationsUnavailable}
                 toggle={toggle}
+                still={painted.current}
                 fns={fns}
               />
             );
