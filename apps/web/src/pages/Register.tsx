@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react'
 import { DraftKeptNote } from '../components/onboarding/DraftKeptNote'
 import { clearRegisterDraft, readRegisterDraft, writeRegisterDraft, type RegisterDraft } from '../lib/registerDraft'
 import { useNavigate, useSearchParams, useLocation, Link } from 'react-router-dom'
+import { readLandingHouseName } from '../lib/landingHouseName'
 import { readInviteMailSecret } from '../lib/inviteMailSecret'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useAuth } from '../contexts/AuthContext'
@@ -124,6 +125,8 @@ export function Register() {
   const draftDone = useRef(false)
   // The note says a draft was kept; Start over (below) clears it and the fields.
   const [draftNote, setDraftNote] = useState(draft !== null)
+  // The name typed on the landing page; only a new house's sign-up says it (r111 g3).
+  const [landingName] = useState(() => (path === 'create' ? readLandingHouseName() : null))
   const [pathAStep, setPathAStep] = useState<PathAStep>(1)
     const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -924,7 +927,7 @@ export function Register() {
     return {
       ...voice,
       folio: 'Register',
-      title: 'Who keeps this book?',
+      title: landingName ? `Create the account for ${landingName}` : 'Who keeps this book?',
       lede: 'Name, email, and a password — or continue with Google. The house comes after you verify.',
     }
   }
@@ -967,7 +970,9 @@ export function Register() {
           >
             <BrandMark size={34} />
           </motion.div>
-          <h1 className="text-3xl font-semibold tracking-tight text-gray-900 mb-2">Join Mudavym</h1>
+          <h1 className="text-3xl font-semibold tracking-tight text-gray-900 mb-2">
+            {landingName ? `Create the account for ${landingName}` : 'Join Mudavym'}
+          </h1>
           <p className="text-[15px] text-gray-500">Transform your restaurant&apos;s wine operations</p>
         </div>
 

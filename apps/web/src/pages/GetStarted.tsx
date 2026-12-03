@@ -26,6 +26,7 @@ import { readHouseMenuStanding, type HouseMenuStanding } from '../lib/houseMenuS
 import { isMapsConfigured } from '../lib/googleMaps'
 import { houseNotOpened, HOUSE_OPEN_DETAILS_LATER } from '../lib/houseOpeningWords'
 import { DraftKeptNote } from '../components/onboarding/DraftKeptNote'
+import { clearLandingHouseName, readLandingHouseName } from '../lib/landingHouseName'
 import { clearGetStartedDraft, readGetStartedDraft, writeGetStartedDraft } from '../lib/getStartedDraft'
 import { hoursFromPlace, summarizeHours } from '../lib/placeHours'
 import { writeHoursUnsaved } from '../lib/houseHoursNote'
@@ -222,7 +223,9 @@ export default function GetStarted() {
   const draftDone = useRef(false)
   // Said once, only when a draft was actually restored (r108 g16); Start over clears it.
   const [draftNote, setDraftNote] = useState(draft !== null)
-  const [restaurantName, setRestaurantName] = useState(draft?.restaurantName ?? '')
+  // The landing's name field is read once above; the draft keeps it from here.
+  useEffect(() => clearLandingHouseName, [])
+  const [restaurantName, setRestaurantName] = useState(() => draft?.restaurantName || readLandingHouseName() || '')
   const [address, setAddress] = useState(draft?.address ?? '')
   const [city, setCity] = useState(draft?.city ?? '')
   const [country, setCountry] = useState(draft?.country ?? '')
