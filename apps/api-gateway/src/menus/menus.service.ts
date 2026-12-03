@@ -2467,7 +2467,7 @@ export class MenusService {
     // The floor is told once, by the call that made the switch (r111 menu-g5):
     // a second choice of the same menu answers `already_current` and tells no one.
     if (r.outcome === "made_current") {
-      await this.tellMenuChanged(restaurantId, menuId, r.previous_menu_ids ?? [], lines);
+      await this.tellMenuChanged(restaurantId, menuId, r.previous_menu_ids ?? [], lines, madeCurrentAt);
     }
     // CHOOSING A CURRENT MENU AGAIN FINISHES ITS CARRY (r28 G1, r102 menu-func-2).
     // A carry cut off part-way (a deploy, a timed-out or refused price call)
@@ -2591,7 +2591,9 @@ export class MenusService {
    * One bell row for every active member of the house, staff included, when a
    * menu becomes current (r111 menu-g5). Only the call that WON the status flip
    * calls this (the caller checks `made_current`), and the group key is the new
-   * menu's id, so a repeat writes nothing even if it did. The people are the
+   * menu's id AND the moment of its choice, so a repeat of the same choice
+   * writes nothing even if it did, while an archived menu chosen AGAIN (A, B,
+   * then A: every price moves back) is a new switch and tells the house again. The people are the
    * JWT house's own members, read here and intersected again by the funnel;
    * the words are counts from `menuDiff` over every line kind. A house's first
    * menu has nothing to change from and tells no one. Never rejects: a bell
@@ -2602,6 +2604,7 @@ export class MenusService {
     menuId: string,
     previousMenuIds: string[],
     lines: InsertedMenuItem[],
+    madeCurrentAt: string | null,
   ): Promise<void> {
     if (!this.notifications || previousMenuIds.length === 0) return;
     try {
@@ -2624,7 +2627,7 @@ export class MenusService {
           actionUrl: "/menu",
           actionLabel: "Open the Menu page",
           metadata: { menuId },
-          groupKey: `menu_changed:${menuId}`,
+          groupKey: `menu_changed:${menuId}:${madeCurrentAt ?? new Date().toISOString()}`,
         },
         { onlyUserIds: people, dedupeWithinMinutes: 60 * 24 * 365 },
       );

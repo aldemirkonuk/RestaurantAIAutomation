@@ -28,6 +28,7 @@ function build(opts: {
   members?: Record<string, string[]>;
   persist?: jest.Mock;
   oldRead?: () => Promise<Row[]>;
+  madeCurrentAt?: string;
 }) {
   const persist = opts.persist ?? jest.fn(async () => ({ inserted: 3, ids: ["a", "b", "c"] }));
   const members = opts.members ?? { "rest-1": ["u-owner", "u-waiter", "u-cook"], "rest-2": ["u-other"] };
@@ -37,7 +38,7 @@ function build(opts: {
         data: {
           outcome: opts.outcome ?? "made_current",
           previous_menu_ids: opts.previous ?? ["menu-old"],
-          made_current_at: "2026-11-28T10:00:00Z",
+          made_current_at: opts.madeCurrentAt ?? "2026-11-28T10:00:00Z",
         },
         error: null,
       }),
@@ -72,12 +73,24 @@ describe("a menu becoming current tells the house (menu-g5)", () => {
       // 2 new dishes and a new vintage of a drink; Adana and Opus 2019 changed price; Pasta gone.
       message: "3 new, 2 prices changed, 1 taken off",
       actionUrl: "/menu",
-      groupKey: "menu_changed:menu-new",
+      groupKey: "menu_changed:menu-new:2026-11-28T10:00:00Z",
       metadata: { menuId: "menu-new" },
     });
     // Every member of the house, staff included, and nobody else.
     expect(opts.onlyUserIds).toEqual(["u-owner", "u-waiter", "u-cook"]);
     expect(opts.dedupeWithinMinutes).toBeGreaterThan(0);
+  });
+
+  it("an archived menu chosen again is a new switch: A, B, A tells the house twice for A", async () => {
+    const first = build({ madeCurrentAt: "2026-11-28T10:00:00Z" });
+    await first.service.makeCurrent("rest-1", "menu-a", "u-owner", "fp");
+    const again = build({ madeCurrentAt: "2026-12-02T09:30:00Z" });
+    await again.service.makeCurrent("rest-1", "menu-a", "u-owner", "fp");
+    const k1 = first.persist.mock.calls[0][1].groupKey;
+    const k2 = again.persist.mock.calls[0][1].groupKey;
+    expect(k1).toBe("menu_changed:menu-a:2026-11-28T10:00:00Z");
+    expect(k2).toBe("menu_changed:menu-a:2026-12-02T09:30:00Z");
+    expect(k1).not.toBe(k2);
   });
 
   it("never reaches another house's members: the people are the caller's house, read by its id", async () => {
