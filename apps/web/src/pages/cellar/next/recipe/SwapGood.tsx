@@ -239,6 +239,7 @@ function SwapSheet({ onClose, figures }: { onClose: () => void; figures: Figures
       label="Swap one shelf good for another in every drink that uses it. Confirm saves a new version of each drink; closing saves nothing."
       eyebrow="Recipes"
       title="Swap a good"
+      className="cl-sheet"
       closeLabel="Close"
     >
       <p className="cl-note">Each drink keeps its earlier version.</p>
