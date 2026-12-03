@@ -763,7 +763,7 @@ function Sheet({ owner, holdRoom }: { owner: RecipeOwner; holdRoom: boolean }) {
         draftCost={draftCost}
         nutritionId={`rcp-whatisin-${cocktailId}`}
       />
-      <WhatIsInAServe data={data} unsaved={canEdit && dirty} id={`rcp-whatisin-${cocktailId}`} />
+      <WhatIsInAServe data={data} unsaved={canEdit && dirty} id={`rcp-whatisin-${cocktailId}`} mayEdit={canEdit} />
       <RecipeTaste
         kind={owner.kind}
         subjectId={cocktailId}

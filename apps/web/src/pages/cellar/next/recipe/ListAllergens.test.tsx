@@ -1,7 +1,7 @@
 /** The allergen column's words and the check's rule (r36 recipes audit, gap 8). */
 import { describe, expect, it } from 'vitest';
 import { ALLERGEN_KEYS, allergenSentence, keptFor } from './ListAllergens';
-import type { RowAllergens } from '../../../../services/api/recipes';
+import type { RowAllergens, UnstatedGood } from '../../../../services/api/recipes';
 
 const all = (s: string) => Object.fromEntries(ALLERGEN_KEYS.map((k) => [k, s]));
 const row = (status: Record<string, string>, unstatedBy: string[] = []): RowAllergens =>
@@ -46,5 +46,25 @@ describe('keptFor', () => {
     expect(keptFor(undefined, 'milk')).toBe(true);
     expect(keptFor({ readable: false }, 'milk')).toBe(true);
     expect(keptFor(row({}), '')).toBe(true);
+  });
+});
+
+describe('allergenSentence through a made line (r111 g5)', () => {
+  const goods = (unstatedGoods: UnstatedGood[]) =>
+    ({ readable: true, status: all('free'), unstatedBy: ['ignored when goods come'], unstatedGoods }) as RowAllergens;
+  it('names the good inside the batch, not the batch', () => {
+    expect(allergenSentence(goods([{ name: 'House London Dry Gin', via: 'House infused gin', inventoryId: 'g' }]))).toBe(
+      'Not known: House London Dry Gin (in House infused gin) says nothing',
+    );
+  });
+  it('two goods of a batch, then and N more; after what it contains, not known for', () => {
+    const stock = ['Carrot', 'Onion', 'Celery'].map((name) => ({ name, via: 'House lamb stock' }));
+    expect(allergenSentence(goods(stock))).toBe('Not known: Carrot, Onion and 1 more (in House lamb stock) say nothing');
+    const withGluten = { ...goods(stock), status: { ...all('free'), gluten: 'contains' } } as RowAllergens;
+    expect(allergenSentence(withGluten)).toBe('Contains gluten; not known for Carrot, Onion and 1 more (in House lamb stock)');
+  });
+  it('a batch that could not be read says so', () => {
+    expect(allergenSentence(goods([{ name: 'Their syrup', unread: true }]))).toBe('Not known: Their syrup could not be read');
+    expect(allergenSentence(goods([{ name: 'Salt' }, { name: 'Their syrup', unread: true }]))).toBe('Not known: Salt says nothing; Their syrup could not be read');
   });
 });
