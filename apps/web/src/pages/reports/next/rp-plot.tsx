@@ -983,25 +983,34 @@ export const PART_OPACITY = 0.45;
 /** The most points a drawing carries; the table keeps every one (r102 M7: 365 days drew 365 recharts nodes and froze a frame). */
 export const MAX_DRAWN = 150;
 
+/** A row the drawing has something to put at: a measured, projected or prior value. A gap slot (a day with no check) has none. */
+export const drawable = (d: { value?: number | null; projected?: number | null; prior?: number | null }): boolean =>
+  d.value != null || d.projected != null || d.prior != null;
+
 /**
- * At most `max` of the rows, in order: the first and last, the seam where
+ * At most `max` drawable rows, in order: the first and last, the seam where
  * measurement stops (and any row a reference line names), and the highest row
  * of each stretch between. A row kept is a real row, never an average, so a
- * tooltip still tells a day that happened.
+ * tooltip still tells a day that happened. A gap slot (no value, no projection)
+ * draws nothing, so it is never counted against `max`, never kept as an edge
+ * and never picked as a stretch's top: a house closed on Mondays keeps its
+ * Tuesdays. When the drawable rows fit, every row comes back as it was.
  */
-export function thinCats<T extends { label: string; value?: number | null; projected?: number | null }>(
-  data: readonly T[],
-  refs: ReadonlyArray<{ x?: string | number | null }> = [],
-  max: number = MAX_DRAWN,
-): T[] {
-  if (data.length <= max) return data as T[];
-  const must = new Set<number>([0, data.length - 1]);
+export function thinCats<
+  T extends { label: string; value?: number | null; projected?: number | null; prior?: number | null },
+>(data: readonly T[], refs: ReadonlyArray<{ x?: string | number | null }> = [], max: number = MAX_DRAWN): T[] {
+  const live = data.map((_, i) => i).filter((i) => drawable(data[i]));
+  if (live.length <= max) return data as T[];
+  const must = new Set<number>([live[0], live[live.length - 1]]);
   const named = new Set(refs.map((r) => r.x).filter((x) => x != null).map(String));
   data.forEach((d, i) => {
-    const edge = i > 0 && (data[i - 1].value == null) !== (d.value == null);
-    if (edge || named.has(d.label)) must.add(i);
+    if (named.has(d.label)) must.add(i);
   });
-  const rest = data.map((_, i) => i).filter((i) => !must.has(i));
+  // The seam: a drawable row whose neighbour in drawing order is measured where it is not, or the reverse.
+  live.forEach((i, k) => {
+    if (k > 0 && (data[live[k - 1]].value == null) !== (data[i].value == null)) must.add(i);
+  });
+  const rest = live.filter((i) => !must.has(i));
   const buckets = Math.max(max - must.size, 1);
   const size = Math.ceil(rest.length / buckets);
   for (let at = 0; at < rest.length; at += size) {
@@ -1089,12 +1098,15 @@ export function CatPlot({
   const { data: all, xLabel, yLabel, unit, format, refs, projectedLabel, priorLabel } = series;
   const data = thinCats(all, refs);
   const slots = new Map(all.map((d, i) => [d as object, i]));
-  const stretch = useStretch(series, (i) => (data[i] ? slots.get(data[i]) : undefined), data.length < all.length ? THINNED_HINT : STRETCH_HINT);
+  // Counted on drawable rows: a gap slot is neither drawn nor left out.
+  const liveOf = all.filter(drawable).length;
+  const drawnOf = data.filter(drawable).length;
+  const stretch = useStretch(series, (i) => (data[i] ? slots.get(data[i]) : undefined), drawnOf < liveOf ? THINNED_HINT : STRETCH_HINT);
   const band = stretchBand(stretch, all);
-  const heavy = data.length > HOLD_OVER;
+  const heavy = drawnOf > HOLD_OVER;
   const painted = useAfterPaint(heavy ? `${kind}:${data.length}` : null);
   const held = heavy && !painted;
-  const thinned = data.length < all.length;
+  const thinned = drawnOf < liveOf;
   const hasProjection = all.some((d) => d.projected != null);
   // The window just before, dashed beside the measured one. Drawn only when
   // some day of it is known; a day that is not stays a gap, never a zero.
@@ -1123,7 +1135,7 @@ export function CatPlot({
   const label = `${KIND_WORDS[kind]} of ${yLabel} by ${xLabel}${hasPart ? `, ${partWords}` : ''}${
     hasProjection ? `, the ${projectedLabel ?? 'projected'} part dashed` : ''
   }${hasPrior ? `, ${priorName} dashed beside it` : ''}${
-    thinned ? `, ${data.length} of ${all.length} drawn, ${THINNED_SAID}` : ''
+    thinned ? `, ${drawnOf} of ${liveOf} drawn, ${THINNED_SAID}` : ''
   }${series.markLabel ? `, a tick on each bar ${series.markLabel}` : ''}${hiddenWords}${readingOf(
     all.map((d) => ({ label: d.full ?? d.label, v: d.value ?? d.projected })),
     format,
@@ -1133,7 +1145,7 @@ export function CatPlot({
   // The caption keeps only the count; "the highest of each stretch; the table has every one" rides the
   // drawing's label for a screen reader and the caption's title for a pointer.
   const markLabel = series.markLabel;
-  const drawn = `${data.length} of ${all.length}${xLabel === 'day' ? ' days' : ''} drawn`;
+  const drawn = `${drawnOf} of ${liveOf}${xLabel === 'day' ? ' days' : ''} drawn`;
   const head = `${titled(yLabel, unit)} · by ${xLabel}${markLabel ? ` · the tick is ${markLabel}` : ''}${
     zoom?.note ? ` · ${zoom.note}` : ''
   }`;
