@@ -10,8 +10,11 @@ import {
   ForbiddenException,
   HttpException,
   InternalServerErrorException,
+  Optional,
   UnprocessableEntityException,
 } from "@nestjs/common";
+import { NotificationsService } from "../notifications/notifications.service";
+import { MENU_CHANGED_TITLE, menuChangedBody } from "./menu-changed-note";
 import { DatabaseService } from "../database/database.service";
 import {
   CsvParserService,
@@ -792,6 +795,9 @@ export class MenusService {
     private readonly csvParser: CsvParserService,
     private readonly scanParser: ScanParserService,
     private readonly wineSubmissions: WineSubmissionsService,
+    // Optional so specs that build the service by hand keep compiling;
+    // MenusModule imports NotificationsModule, so Nest fills it.
+    @Optional() private readonly notifications?: NotificationsService,
   ) {}
 
   /**
@@ -2458,6 +2464,11 @@ export class MenusService {
     };
     // The setup's menu step is done when a menu is the house's, not when one was read.
     await this.markMenuUploaded(restaurantId);
+    // The floor is told once, by the call that made the switch (r111 menu-g5):
+    // a second choice of the same menu answers `already_current` and tells no one.
+    if (r.outcome === "made_current") {
+      await this.tellMenuChanged(restaurantId, menuId, r.previous_menu_ids ?? [], lines);
+    }
     // CHOOSING A CURRENT MENU AGAIN FINISHES ITS CARRY (r28 G1, r102 menu-func-2).
     // A carry cut off part-way (a deploy, a timed-out or refused price call)
     // could never be finished from any screen. One rule, one path: a menu
@@ -2538,6 +2549,89 @@ export class MenusService {
       held,
       returned,
     };
+  }
+
+  /** The diff of the menus that were current against the lines of the one that is, over every line kind. A failed read throws. */
+  private async diffAgainst(restaurantId: string, previousMenuIds: string[], lines: InsertedMenuItem[]): Promise<MenuDiff> {
+    const asDiff = (rows: InsertedMenuItem[]) =>
+      rows.map((l) => ({ ...l, kind: isKitchenItem(l) ? ("kitchen" as const) : ("drink" as const) }));
+    const before: InsertedMenuItem[] = [];
+    for (const id of previousMenuIds) {
+      before.push(...((await this.readLines(id, restaurantId)) as unknown as InsertedMenuItem[]));
+    }
+    return menuDiff(asDiff(before), asDiff(lines));
+  }
+
+  /**
+   * What the current menu changed from the one it replaced (r111 menu-g5): the
+   * menus its choice retired carry its own `made_current_at` as `retired_at`.
+   * `diff` is null when this menu is not the current one or replaced none;
+   * a failed read throws, so the page says so and never shows an empty list.
+   */
+  async changesFor(restaurantId: string, menuId: string): Promise<{ since: string | null; diff: MenuDiff | null }> {
+    const row = await this.readVersionRow(restaurantId, menuId);
+    const since = row.made_current_at ?? null;
+    if (row.status !== "active" || !since) return { since, diff: null };
+    const { data, error } = await this.dbService.supabase
+      .from("restaurant_menus")
+      .select("id")
+      .eq("restaurant_id", restaurantId)
+      .eq("status", "archived")
+      .eq("retired_at", since);
+    if (error) {
+      throw new InternalServerErrorException(`What this menu changed could not be read just now. Try again (${error.message}).`);
+    }
+    const previous = ((data ?? []) as Array<{ id: string }>).map((r) => r.id);
+    if (previous.length === 0) return { since, diff: null };
+    const lines = (await this.readLines(menuId, restaurantId)) as unknown as InsertedMenuItem[];
+    return { since, diff: await this.diffAgainst(restaurantId, previous, lines) };
+  }
+
+  /**
+   * One bell row for every active member of the house, staff included, when a
+   * menu becomes current (r111 menu-g5). Only the call that WON the status flip
+   * calls this (the caller checks `made_current`), and the group key is the new
+   * menu's id, so a repeat writes nothing even if it did. The people are the
+   * JWT house's own members, read here and intersected again by the funnel;
+   * the words are counts from `menuDiff` over every line kind. A house's first
+   * menu has nothing to change from and tells no one. Never rejects: a bell
+   * that cannot be written is logged and the make-current answer is unchanged.
+   */
+  private async tellMenuChanged(
+    restaurantId: string,
+    menuId: string,
+    previousMenuIds: string[],
+    lines: InsertedMenuItem[],
+  ): Promise<void> {
+    if (!this.notifications || previousMenuIds.length === 0) return;
+    try {
+      let diff: MenuDiff | null = null;
+      try {
+        diff = await this.diffAgainst(restaurantId, previousMenuIds, lines);
+      } catch (err) {
+        // Said in the bell's own words, never counts from a half read.
+        this.logger.error(`Menu ${menuId} is current, but the menu it replaced could not be read: ${(err as Error)?.message ?? err}`);
+      }
+      const people = await this.dbService.getRestaurantMemberIdsOrThrow(restaurantId);
+      if (people.length === 0) return;
+      const { inserted } = await this.notifications.persistForRestaurant(
+        restaurantId,
+        {
+          type: "menu_changed",
+          title: MENU_CHANGED_TITLE,
+          message: menuChangedBody(diff),
+          priority: "medium",
+          actionUrl: "/menu",
+          actionLabel: "Open the Menu page",
+          metadata: { menuId },
+          groupKey: `menu_changed:${menuId}`,
+        },
+        { onlyUserIds: people, dedupeWithinMinutes: 60 * 24 * 365 },
+      );
+      if (inserted === 0) this.logger.warn(`Menu ${menuId} is current, but no one was told (nothing was written).`);
+    } catch (err) {
+      this.logger.error(`Menu ${menuId} is current, but the house could not be told: ${(err as Error)?.message ?? err}`);
+    }
   }
 
   /**

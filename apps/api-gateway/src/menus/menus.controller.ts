@@ -276,6 +276,19 @@ export class MenuVersionsController {
     return status.reply ? { ...status, reply: withheldRawText(status.reply, seesRawLine(role)) } : status;
   }
 
+  @Get(":menuId/changes")
+  @ApiOperation({
+    summary: "What the current menu changed from the one it replaced -- any member of the house",
+    description:
+      "r111 menu-g5. { since, diff }: since is when the menu was made current; diff holds new, changed (price), gone and not-compared lines over every line kind, or null when this menu is not the current one or replaced none. Names and menu prices only: nothing a waiter may not see. A failed read is a 500, never an empty list.",
+  })
+  async changes(
+    @CurrentUser("restaurantId") restaurantId: string,
+    @Param("menuId", new ParseUUIDPipe()) menuId: string,
+  ) {
+    return this.menusService.changesFor(this.house(restaurantId), menuId);
+  }
+
   @Get(":menuId/source")
   @ApiOperation({
     summary: "A five-minute link to the kept source file (photo, PDF or CSV) -- owner or manager only",
