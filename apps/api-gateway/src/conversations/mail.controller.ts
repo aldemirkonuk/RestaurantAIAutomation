@@ -81,11 +81,6 @@ export class MailHoldDto {
   @IsOptional()
   @IsBoolean()
   takeOver?: boolean;
-
-  /** The holder the caller was shown (heldBy.by); a take-over moves it only from them. */
-  @IsOptional()
-  @IsUUID()
-  expect?: string;
 }
 
 @ApiTags("Mail")
@@ -230,7 +225,7 @@ export class MailController {
   @HttpCode(200)
   @ApiOperation({
     summary:
-      "Take a thread, or give it to an owner or a manager of this house (r111 mail-gap g2). Owner or manager only; 409 HELD_BY_OTHER {name, at, by} when someone else has it; takeOver needs `expect`, the holder the caller was shown.",
+      "Take a thread, or give it to an owner or a manager of this house (r111 mail-gap g2). Owner or manager only; 409 HELD_BY_OTHER {name, at} when someone else has it, unless takeOver.",
   })
   hold(
     @CurrentUser() user: AuthUser,
@@ -244,15 +239,13 @@ export class MailController {
   @ApiOperation({ summary: "Nobody has this thread now (r111 mail-gap g2). Owner or manager only." })
   @ApiQuery({ name: "key", required: true })
   @ApiQuery({ name: "with", required: true })
-  @ApiQuery({ name: "expect", required: false, description: "The holder the caller was shown; the caller when absent" })
   release(
     @CurrentUser() user: AuthUser,
     @CurrentUser("role") role: string | null,
     @Query("key") key?: string,
     @Query("with") withKey?: string,
-    @Query("expect") expect?: string,
   ) {
-    return this.holding.release(houseOf(user), user?.userId, role, { key, with: withKey, expect });
+    return this.holding.release(houseOf(user), role, { key, with: withKey });
   }
 
   @Post("thread/seen")
