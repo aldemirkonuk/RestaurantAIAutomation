@@ -285,7 +285,9 @@ export default function RowDropdown(props: RowDropdownProps) {
   if (row.vintage !== null) head.push({ k: 'Vintage', v: String(row.vintage) });
   // open_ml is what is LEFT in the open bottle: each pour subtracts from it
   // (inventory_lots.open_bottle_ml), as the legacy row says ("ml left").
-  if (row.openMl !== null && row.openMl > 0) head.push({ k: 'Open bottle', v: `${fmtCount(row.openMl)} ml left` });
+  // G15: a failed rollup read says so; it never reads as an empty bottle.
+  if (!row.rollupReadable) head.push({ k: 'Open bottle', v: 'could not be read' });
+  else if (row.openMl !== null && row.openMl > 0) head.push({ k: 'Open bottle', v: `${fmtCount(row.openMl)} ml left` });
 
   return (
     <div className="iv-drop" data-testid="row-dropdown" aria-label={`${row.name ?? 'This title'}, opened`}>
@@ -511,7 +513,7 @@ function WhereTheCountComesFrom({
           )}
         </KV>
         <KV k="Where">
-          {zones === null
+          {!row.locationsReadable || zones === null
             ? 'could not be read'
             : zones.length === 0
               ? (noZoneWord(row.stock) ?? EM)
@@ -657,7 +659,7 @@ function WhatItHasCost({
       <h4 className="iv-sec">What it has cost</h4>
       <dl>
         <KV k="Weighted average cost">
-          <span className="iv-num">{cellMoney(row.wac, currency)}</span>
+          <span className="iv-num">{row.rollupReadable ? cellMoney(row.wac, currency) : 'could not be read'}</span>
           {row.wac !== null && row.costProvenance ? <span className="iv-dim"> · {row.costProvenance === 'invoice' ? 'from invoices' : 'estimated'}</span> : null}
         </KV>
         <KV k="Last bought">{bought(last)}</KV>
@@ -678,7 +680,7 @@ function WhatItHasCost({
           </span>
         </KV>
         <KV k="Margin over cost">
-          <span className="iv-num">{margin === null ? EM : `${margin.toFixed(0)}%`}</span>
+          <span className="iv-num">{!row.rollupReadable ? 'could not be read' : margin === null ? EM : `${margin.toFixed(0)}%`}</span>
         </KV>
         <KV k="Market">
           {EM} <span className="iv-dim">no market price is read</span>
