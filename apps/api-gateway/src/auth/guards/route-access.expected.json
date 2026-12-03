@@ -256,6 +256,10 @@
   "POST /communications/letters (HouseLettersController.queue)": "open",
   "POST /communications/letters/:id/cancel (HouseLettersController.cancel)": "open",
   "POST /communications/letters/seal-challenge (HouseLettersController.issueQueueSeal)": "open",
+  "GET /communications/letters/forward-members (HouseLettersController.forwardMembers)": [
+    "owner",
+    "manager"
+  ],
   "POST /communications/letters/forward-files (HouseLettersController.forwardFiles)": [
     "owner",
     "manager"

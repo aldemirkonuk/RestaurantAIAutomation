@@ -237,6 +237,19 @@ export class HouseLettersController {
   }
 
   /**
+   * Who a forward may go to besides the book (r112 g5, ADR 0396 note): the
+   * account address of each person who works in this house now. Owner or
+   * manager, the only people who may forward.
+   */
+  @Get("forward-members")
+  @UseGuards(RolesGuard)
+  @Roles("owner", "manager")
+  @ApiOperation({ summary: "The members a letter may be forwarded to; owner or manager only" })
+  async forwardMembers(@CurrentUser() user: TokenUser) {
+    return { members: await this.letters.forwardMembers(houseActor(user).restaurantId) };
+  }
+
+  /**
    * A forward's files (r112 g5): the stored files of this house's letter,
    * copied into the letter-files bucket so they travel as `fileIds`. Owner or
    * manager. 422 names the files over 3 or 5 MB; `removed` names files the

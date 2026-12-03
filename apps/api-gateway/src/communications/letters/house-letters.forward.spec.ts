@@ -135,6 +135,11 @@ describe("forwarding a letter (r112 g5)", () => {
     expect(t.outbound()).toHaveLength(0);
   });
 
+  it("the members a forward may go to are the live ones, by account address", async () => {
+    const t = build();
+    expect(await t.svc.forwardMembers(HOUSE)).toEqual([{ name: "Ayse", email: "chef@lokanta.example" }]);
+  });
+
   it("the preview shows the body the send would write", async () => {
     const t = build();
     const p = await t.svc.preview({
