@@ -406,8 +406,9 @@ describe("cost at sale (P9, D4)", () => {
       // r109 g1: the shelf the WAC was read over, oldest first; the sample
       // and the spent lot are not on it.
       parts: [
-        { order_id: "o1", lot_id: "old", qty: 2, unit_cost: 30, invoiced: true },
-        { order_id: "o2", lot_id: "new", qty: 3, unit_cost: 40, invoiced: true },
+        // r101 restate-by-delivery: a part names its delivery; these lots name none.
+        { order_id: "o1", lot_id: "old", qty: 2, unit_cost: 30, invoiced: true, delivery_id: null },
+        { order_id: "o2", lot_id: "new", qty: 3, unit_cost: 40, invoiced: true, delivery_id: null },
       ],
       partsCapped: false,
     });
