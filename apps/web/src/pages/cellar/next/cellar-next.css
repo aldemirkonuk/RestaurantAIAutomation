@@ -1257,7 +1257,6 @@ textarea.cl-field {
    drop the page 11 px above 640 px; at 640 px and under .cl-offer-room already holds two lines. No motion. */
 @media (min-width: 641px) { .cl-loose-room { min-height: max(1lh, 30px); } }
 
-<<<<<<< HEAD
 /* Learn the specs (r110 drinks-g4): the reveal is 200 ms on the house curve, the next face 120 ms on the same curve (opacity only); reduced motion has neither (ADR 0112). */
 .cl-learn { position: relative; }
 .cl-learn h3 { margin: 4px 0; font-size: 22px; }
@@ -1283,7 +1282,7 @@ textarea.cl-field {
 .cl-vdiff { display: grid; gap: 4px; margin-top: 8px; }
 .cl-vdiff ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 3px; }
 .cl-vdiff-item { padding-left: 8px; border-left: 2px solid var(--ink-3); font-size: 12.5px; color: var(--ink-1); }
-=======
+
 /* Batch for a bottle (r109 drinks-g2): opens at once, nothing animates. */
 .cl-rcp-batch-wrap { margin: 0 0 8px; }
 .cl-rcp-batch { display: grid; gap: 8px; margin-top: 8px; padding: 10px; border: 1px solid var(--paper-2); border-radius: 8px; }
@@ -1296,4 +1295,3 @@ textarea.cl-field {
   .cl-rcp-batch-tick { min-height: 44px; }
   .cl-rcp-label-btn { min-height: 44px; }
 }
->>>>>>> origin/integ/r112-drinks-label-oz
