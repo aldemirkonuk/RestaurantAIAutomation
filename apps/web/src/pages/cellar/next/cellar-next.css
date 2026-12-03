@@ -1261,6 +1261,8 @@ textarea.cl-field {
 
 /* Learn the specs (r110 drinks-g4): the reveal is 200 ms on the house curve, the next face 120 ms on the same curve (opacity only); reduced motion has neither (ADR 0112). */
 .cl-learn { position: relative; }
+/* Focus rests on the drill so Space / 1 / 2 work (a tab-stop-less target); it is not a control, so it draws no ring. */
+.cl-learn:focus { outline: none; }
 .cl-learn h3 { margin: 4px 0; font-size: 22px; }
 .cl-learn-room { margin-top: 12px; }
 .cl-learn-probe { position: absolute; visibility: hidden; pointer-events: none; left: 0; right: 0; }
