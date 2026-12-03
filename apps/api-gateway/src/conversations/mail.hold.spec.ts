@@ -165,8 +165,8 @@ describe("the reads say who has it", () => {
     expect((await svc.onThread(HOUSE, AYSE, { key: "t:one", person: { key: V } } as any)).heldBy).toBeNull();
   });
 
-  it("another house's holder is never read", async () => {
-    const { svc } = fake({ holders: [held(THEIRS, "t:one", OTHER)] });
+  it("another house's holder is never read, even when that person is a manager here too", async () => {
+    const { svc } = fake({ holders: [held(AYSE, "t:one", OTHER)] });
     expect((await svc.onThread(HOUSE, AYSE, { key: "t:one", person: { key: V } } as any)).heldBy).toBeNull();
   });
 
