@@ -16,7 +16,7 @@ const rule = (css: string, sel: string): string => {
 
 describe('phone cards land inside 400 ms', () => {
   const card = rule(list, '.ivc-card');
-  const dur = Number(/animation: ivc-in (\d+)ms cubic-bezier\(0\.2, 0\.7, 0\.2, 1\) both/.exec(card)?.[1]);
+  const dur = Number(/animation: ivc-in (\d+)ms cubic-bezier\(0\.2, 0\.7, 0\.2, 1\) backwards/.exec(card)?.[1]);
   const step = Number(/animation-delay: calc\(var\(--i, 0\) \* (\d+)ms\)/.exec(card)?.[1]);
   const cap = Number(/const STAGGER_CARDS = (\d+);/.exec(read('PhoneRows.tsx'))?.[1]);
 

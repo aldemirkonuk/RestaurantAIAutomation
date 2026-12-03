@@ -112,7 +112,7 @@ interface TableRowProps {
   locations: InventoryTableProps['locations'];
   locationsUnavailable: boolean;
   toggle: (id: string) => void;
-  /** True once the first window has painted: a row mounted after it does not play its entrance. */
+  /** True for a row the first window did not draw: its par bar does not play the fill. */
   still: boolean;
   fns: { current: RowFns };
 }
@@ -305,11 +305,6 @@ export default function InventoryTable(props: InventoryTableProps) {
   const resting = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const cool = useCallback(() => clearTimeout(resting.current), []);
   useEffect(() => cool, [cool]);
-  // Set after the first paint: rows the first window drew play the fill once; rows a scroll mounts later do not.
-  const painted = useRef(false);
-  useEffect(() => {
-    painted.current = true;
-  }, []);
   const warm = (row: InvRow, now: boolean) => {
     clearTimeout(resting.current);
     const go = () => props.warm?.({ id: row.id, name: row.name, kind: row.kind });
@@ -345,6 +340,10 @@ export default function InventoryTable(props: InventoryTableProps) {
   const win = useRowWindow({ n: rows.length, offsets, listRef: wrapRef, anchor: anchor !== null && anchor >= 0 ? anchor : null, focused });
   // A row opened from outside the window (not by a tap on it) is brought in and into view.
   const openAt = openId === null ? -1 : rows.findIndex((r) => r.id === openId);
+  // The rows the first window drew play the par fill once; a row a scroll mounts later is still. The set is
+  // fixed at the first render, so a row's `still` never changes under it and no row is redrawn for it.
+  const firstWindow = useRef<ReadonlySet<string> | null>(null);
+  if (firstWindow.current === null) firstWindow.current = new Set(rows.slice(win.start, win.end).map((r) => r.id));
   const { jumpTo, start: winStart, end: winEnd } = win;
   // A row a link named is already drawn at the first paint (the anchor above);
   // the page is put on it before that paint, at once, so nothing is drawn at
@@ -522,7 +521,7 @@ export default function InventoryTable(props: InventoryTableProps) {
                 locations={props.locations}
                 locationsUnavailable={props.locationsUnavailable}
                 toggle={toggle}
-                still={painted.current}
+                still={firstWindow.current?.has(row.id) !== true}
                 fns={fns}
               />
             );

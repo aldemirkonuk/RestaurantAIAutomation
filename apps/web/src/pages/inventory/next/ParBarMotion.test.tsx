@@ -6,8 +6,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import InventoryTable, { GROUP_PX, ROW_PX, type InventoryTableProps } from './InventoryTable';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import InventoryTable, { ROW_PX, type InventoryTableProps } from './InventoryTable';
 import { type InvRow } from './useInventoryNextData';
 
 const drawsOf = vi.hoisted(() => new Map<string, number>());
