@@ -665,7 +665,10 @@ export function recostWords(r: CreditRecost | undefined): string {
   if (kept.length) return `The cost of its bottles is held, not lowered: ${sentence(kept[0].reason)}`;
   if (recosted === 0) {
     const waiting = r.deliveries.find((d) => d.note);
-    return waiting ? 'Its delivery is not checked yet; checking it costs the credited price.' : '';
+    if (waiting) return 'Its delivery is not checked yet; checking it costs the credited price.';
+    // F10 (r110 walk): a checked delivery with no lot left for the line moved
+    // nothing. Said, not left silent; with no delivery at all nothing is claimed.
+    return r.deliveries.length > 0 ? 'No bottle of this line is on the shelf, so no cost changed.' : '';
   }
   return sales > 0
     ? `Its bottles now cost the credited price, and ${sales === 1 ? 'one sale' : `${sales} sales`} already made from them ${sales === 1 ? 'was' : 'were'} re-costed.`
