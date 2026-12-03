@@ -5,7 +5,7 @@
  * recipes' allergens the save would change. Both are worked out by the
  * gateway with the /dishes list column's own rule, so the three agree.
  *
- * An unread reach says so and never reads as "in no recipe". A failed
+ * An unread reach, or a recipe that could not be read, says so and never reads as "in no recipe". A failed
  * preview says so and never blocks the save. Nothing here animates.
  */
 import { useEffect, useState } from 'react';
@@ -48,7 +48,12 @@ export function ReachLines({ restaurantId, itemId }: { restaurantId: string; ite
     <ul className="ivn-allergens" data-testid="ivn-reach">
       {q.data.reach.map((r) => {
         const head = `${cap(ALLERGEN_WORDS[r.allergen])} ${r.status === 'contains' ? 'is' : 'may be'} in`;
-        if (r.recipes.length === 0) return <li key={r.allergen}>{head} no current recipe.</li>;
+        const unread =
+          r.unread > 0 ? `${r.unread} ${r.unread === 1 ? 'recipe' : 'recipes'} could not be read, so where it ends up is not fully known.` : null;
+        if (r.recipes.length === 0) {
+          // Never "no current recipe" while some recipe could not be read.
+          return <li key={r.allergen}>{unread ? `${cap(ALLERGEN_WORDS[r.allergen])}: ${unread}` : `${head} no current recipe.`}</li>;
+        }
         return (
           <li key={r.allergen}>
             {head}{' '}
@@ -61,7 +66,7 @@ export function ReachLines({ restaurantId, itemId }: { restaurantId: string; ite
                 {x.through ? ` (through ${x.through})` : ''}
               </span>
             ))}
-            .
+            .{unread ? ` ${unread}` : ''}
           </li>
         );
       })}
