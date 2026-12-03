@@ -6,9 +6,9 @@
  * section itself runs for real.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MenuPlan, kindWords, largestMove, notOnFileWords, orderedRows, planSentence } from './MenuPlan';
+import { MenuPlan, kitchenChangeWords, kindWords, largestMove, notOnFileWords, orderedRows, planSentence } from './MenuPlan';
 import { getMenuPlan, makeMenuCurrent, type MenuPlan as Plan, type PlanLine } from '../../../services/api/menus';
 import { lockPrice, releasePriceLock } from '../../../services/api/pricing';
 import { formatMoney } from '../../../lib/currency';
@@ -467,5 +467,44 @@ describe('the plan dates on the house clock', () => {
     mockPlan.mockResolvedValue(plan({ timezone: null, timezoneReason: 'the house has no time zone set' }));
     mount(true);
     expect(await screen.findByTestId('menu-plan-clock')).toHaveTextContent("this device's clock: the house has no time zone set");
+  });
+});
+
+describe('r111 g2: what changes for the dishes', () => {
+  const changes = {
+    changed: [
+      { name: 'Mercimek çorbası', section: 'Çorbalar', priceKind: 'bottle' as const, wasMinor: 18000, nowMinor: 21000, how: 'moved' as const },
+      { name: 'Ayran', section: null, priceKind: 'bottle' as const, wasMinor: null, nowMinor: 2500, how: 'now_priced' as const },
+      { name: 'Çay', section: null, priceKind: 'bottle' as const, wasMinor: 2000, nowMinor: null, how: 'no_longer_priced' as const },
+    ],
+    added: [{ name: 'Künefe', section: 'Tatlılar' }],
+    gone: [{ name: 'Sütlaç', section: 'Tatlılar' }],
+    notCompared: [{ name: 'Pilav', section: null, why: 'twice' as const }],
+  };
+
+  it('says was -> now in the house money, a blank in words, never with an arrow', () => {
+    const words = kitchenChangeWords(changes, 'TRY');
+    expect(words[0]).toBe(`Mercimek çorbası: ${formatMoney(180, 'TRY')} -> ${formatMoney(210, 'TRY')}`);
+    expect(words.slice(1)).toEqual([
+      `Ayran: now priced at ${formatMoney(25, 'TRY')}`,
+      'Çay: no longer priced',
+      'New: Künefe',
+      'Not on this menu: Sütlaç',
+      'Pilav: not compared (on the menu twice)',
+    ]);
+    expect(words.filter((w) => w.includes('->'))).toHaveLength(1);
+  });
+
+  it('shows the list on the plan, and nothing when no menu is replaced', async () => {
+    mockPlan.mockResolvedValue(plan({ kitchenChanges: changes }));
+    mount(true);
+    const box = await screen.findByTestId('menu-plan-dish-changes');
+    expect(box).toHaveTextContent('What changes for the dishes');
+    expect(box.querySelectorAll('li')).toHaveLength(6);
+    cleanup();
+    mockPlan.mockResolvedValue(plan({ kitchenChanges: null }));
+    mount(true);
+    await screen.findAllByTestId('menu-plan-row');
+    expect(screen.queryByTestId('menu-plan-dish-changes')).not.toBeInTheDocument();
   });
 });

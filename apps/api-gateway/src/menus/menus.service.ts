@@ -13,6 +13,8 @@ import {
   Optional,
   UnprocessableEntityException,
 } from "@nestjs/common";
+import { NotificationsService } from "../notifications/notifications.service";
+import { MENU_CHANGED_TITLE, menuChangedBody } from "./menu-changed-note";
 import { DatabaseService } from "../database/database.service";
 import { readMenuPrice } from "./parsers/menu-price";
 import {
@@ -23,7 +25,6 @@ import { ScanParserService } from "./parsers/scan-parser.service";
 import { pagesToOneFile } from "./parsers/pages-to-pdf";
 import { fetchMenuLink, htmlToMenuText, MenuLinkRefused, type FetchedMenuLink } from "./menu-url-fetch";
 import { WineSubmissionsService } from "../wines/wine-submissions.service";
-import { NotificationsService } from "../notifications/notifications.service";
 import { ImportMenuDto, type MenuCadence } from "./dto/import-menu.dto";
 import { AddMenuItemDto } from "./dto/add-menu-item.dto";
 import { ReviewMenuItemDto } from "./dto/review-menu-item.dto";
@@ -34,6 +35,7 @@ import { isKitchenLine, lineForViewer, type LineView } from "./menu-line-view";
 import { kindNoun, matchHouseGoods } from "./house-good-match";
 import { repriceIntoDraft, type RepriceReply } from "./menu-reprice";
 import { copyIntoDraft, houseDayWords } from "./menu-copy";
+import { menuDiff, type MenuDiff } from "./menu-diff";
 import { keepDescription, keepPrintedMarks } from "./parsers/printed-marks";
 import { keepPrintedSizes, type PrintedSize } from "./parsers/printed-sizes";
 import { replaceSections } from "./menu-replace-sections";
@@ -332,6 +334,14 @@ export interface MenuPlan {
    * already current or no menu is being replaced.
    */
   notOnThisFile: NotOnThisFile[];
+  /**
+   * What this menu changes for the dishes against the menu it replaces (r111
+   * menu-g2): price was -> now, new on the menu, not on this menu, and the
+   * lines that could not be compared. Said, never decided: it is NOT in the
+   * fingerprint. Null when no menu is being replaced (none current, or this
+   * one already is).
+   */
+  kitchenChanges: MenuDiff | null;
 }
 
 /**
@@ -888,6 +898,8 @@ export class MenusService {
     private readonly wineSubmissions: WineSubmissionsService,
     // DD-r108-18. Optional only so the specs that build the service by hand
     // keep compiling; MenusModule imports NotificationsModule, so Nest fills it.
+    // Optional so specs that build the service by hand keep compiling;
+    // MenusModule imports NotificationsModule, so Nest fills it.
     @Optional() private readonly notifications?: NotificationsService,
   ) {}
 
@@ -2584,6 +2596,8 @@ export class MenusService {
     const onReplaced = new Set<string>();
     // Every drink line of the menu being replaced, for "not on this file" (2d).
     const replacedLines: InsertedMenuItem[] = [];
+    // Every kitchen line of the menu being replaced, for what changes for the dishes.
+    const replacedKitchen: InsertedMenuItem[] = [];
     let replacing = false;
     if (!current) {
       const { data: actives, error: activeErr } = await client
@@ -2600,6 +2614,7 @@ export class MenusService {
           else if (line.inventory_item_id) onReplaced.add(`good:${String(line.inventory_item_id)}`);
           const row = line as unknown as InsertedMenuItem;
           if (!isKitchenItem(row)) replacedLines.push(row);
+          else replacedKitchen.push(row);
         }
       }
     }
@@ -2773,6 +2788,12 @@ export class MenusService {
       namesReason: null,
       kitchenLines,
       notOnThisFile,
+      kitchenChanges: replacing
+        ? menuDiff(
+            replacedKitchen.map((l) => ({ ...l, kind: "kitchen" as const })),
+            lines.filter((l) => isKitchenItem(l)).map((l) => ({ ...l, kind: "kitchen" as const })),
+          )
+        : null,
     };
   }
 
@@ -2881,6 +2902,11 @@ export class MenusService {
     };
     // The setup's menu step is done when a menu is the house's, not when one was read.
     await this.markMenuUploaded(restaurantId);
+    // The floor is told once, by the call that made the switch (r111 menu-g5):
+    // a second choice of the same menu answers `already_current` and tells no one.
+    if (r.outcome === "made_current") {
+      await this.tellMenuChanged(restaurantId, menuId, r.previous_menu_ids ?? [], lines);
+    }
     // CHOOSING A CURRENT MENU AGAIN FINISHES ITS CARRY (r28 G1, r102 menu-func-2).
     // A carry cut off part-way (a deploy, a timed-out or refused price call)
     // could never be finished from any screen. One rule, one path: a menu
@@ -2961,6 +2987,89 @@ export class MenusService {
       held,
       returned,
     };
+  }
+
+  /** The diff of the menus that were current against the lines of the one that is, over every line kind. A failed read throws. */
+  private async diffAgainst(restaurantId: string, previousMenuIds: string[], lines: InsertedMenuItem[]): Promise<MenuDiff> {
+    const asDiff = (rows: InsertedMenuItem[]) =>
+      rows.map((l) => ({ ...l, kind: isKitchenItem(l) ? ("kitchen" as const) : ("drink" as const) }));
+    const before: InsertedMenuItem[] = [];
+    for (const id of previousMenuIds) {
+      before.push(...((await this.readLines(id, restaurantId)) as unknown as InsertedMenuItem[]));
+    }
+    return menuDiff(asDiff(before), asDiff(lines));
+  }
+
+  /**
+   * What the current menu changed from the one it replaced (r111 menu-g5): the
+   * menus its choice retired carry its own `made_current_at` as `retired_at`.
+   * `diff` is null when this menu is not the current one or replaced none;
+   * a failed read throws, so the page says so and never shows an empty list.
+   */
+  async changesFor(restaurantId: string, menuId: string): Promise<{ since: string | null; diff: MenuDiff | null }> {
+    const row = await this.readVersionRow(restaurantId, menuId);
+    const since = row.made_current_at ?? null;
+    if (row.status !== "active" || !since) return { since, diff: null };
+    const { data, error } = await this.dbService.supabase
+      .from("restaurant_menus")
+      .select("id")
+      .eq("restaurant_id", restaurantId)
+      .eq("status", "archived")
+      .eq("retired_at", since);
+    if (error) {
+      throw new InternalServerErrorException(`What this menu changed could not be read just now. Try again (${error.message}).`);
+    }
+    const previous = ((data ?? []) as Array<{ id: string }>).map((r) => r.id);
+    if (previous.length === 0) return { since, diff: null };
+    const lines = (await this.readLines(menuId, restaurantId)) as unknown as InsertedMenuItem[];
+    return { since, diff: await this.diffAgainst(restaurantId, previous, lines) };
+  }
+
+  /**
+   * One bell row for every active member of the house, staff included, when a
+   * menu becomes current (r111 menu-g5). Only the call that WON the status flip
+   * calls this (the caller checks `made_current`), and the group key is the new
+   * menu's id, so a repeat writes nothing even if it did. The people are the
+   * JWT house's own members, read here and intersected again by the funnel;
+   * the words are counts from `menuDiff` over every line kind. A house's first
+   * menu has nothing to change from and tells no one. Never rejects: a bell
+   * that cannot be written is logged and the make-current answer is unchanged.
+   */
+  private async tellMenuChanged(
+    restaurantId: string,
+    menuId: string,
+    previousMenuIds: string[],
+    lines: InsertedMenuItem[],
+  ): Promise<void> {
+    if (!this.notifications || previousMenuIds.length === 0) return;
+    try {
+      let diff: MenuDiff | null = null;
+      try {
+        diff = await this.diffAgainst(restaurantId, previousMenuIds, lines);
+      } catch (err) {
+        // Said in the bell's own words, never counts from a half read.
+        this.logger.error(`Menu ${menuId} is current, but the menu it replaced could not be read: ${(err as Error)?.message ?? err}`);
+      }
+      const people = await this.dbService.getRestaurantMemberIdsOrThrow(restaurantId);
+      if (people.length === 0) return;
+      const { inserted } = await this.notifications.persistForRestaurant(
+        restaurantId,
+        {
+          type: "menu_changed",
+          title: MENU_CHANGED_TITLE,
+          message: menuChangedBody(diff),
+          priority: "medium",
+          actionUrl: "/menu",
+          actionLabel: "Open the Menu page",
+          metadata: { menuId },
+          groupKey: `menu_changed:${menuId}`,
+        },
+        { onlyUserIds: people, dedupeWithinMinutes: 60 * 24 * 365 },
+      );
+      if (inserted === 0) this.logger.warn(`Menu ${menuId} is current, but no one was told (nothing was written).`);
+    } catch (err) {
+      this.logger.error(`Menu ${menuId} is current, but the house could not be told: ${(err as Error)?.message ?? err}`);
+    }
   }
 
   /**

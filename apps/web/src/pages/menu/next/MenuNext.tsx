@@ -54,6 +54,7 @@ import { LockedPrices } from './LockedPrices';
 import { MenuReprice } from './MenuReprice';
 import { MenuEditDraft } from './MenuEditDraft';
 import { useHouseCurrency } from './house-currency';
+import { MenuChanges } from './MenuChanges';
 import { formatMoney } from '@/lib/currency';
 import { PrintedSizes } from './PrintedSizes';
 import { housePriceHint } from '@/lib/house-number';
@@ -979,6 +980,8 @@ export default function MenuNext() {
                 Print the menu
               </button>
             </p>
+
+            {q.data?.menuId ? <MenuChanges menuId={q.data.menuId} currency={currency} /> : null}
 
             <div style={{ marginTop: 16 }}>
               <AddItemForm

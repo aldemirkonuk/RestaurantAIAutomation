@@ -1788,6 +1788,27 @@ describe("MenusService — every menu read is kept as its own version", () => {
       expect((await service.planFor("rest-1", read.menuId)).notOnThisFile).toEqual([]);
     });
 
+    it("r111 g2: the plan says what changes for the dishes, and that list never moves the fingerprint", async () => {
+      const { tables, service, read } = await readThenChoose([
+        { name: "Tiramisu", category: "dessert", bottle_price: 11 },
+        { name: "Opus One", bottle_price: 64 },
+      ]);
+      tables.menu_items.push({ id: "old-t", menu_id: "menu-old", restaurant_id: "rest-1", name: "Tiramisu", category: "dessert", bottle_price: 9, status: "approved" });
+      const before = await service.planFor("rest-1", read.menuId);
+      expect(before.kitchenChanges?.changed).toEqual([
+        { name: "Tiramisu", section: "dessert", priceKind: "bottle", wasMinor: 900, nowMinor: 1100, how: "moved" },
+      ]);
+      // The old dish's price moves under the page: the list differs, the plan does not.
+      tables.menu_items.find((l) => l.id === "old-t")!.bottle_price = 10;
+      const after = await service.planFor("rest-1", read.menuId);
+      expect(after.kitchenChanges?.changed[0].wasMinor).toBe(1000);
+      expect(after.fingerprint).toBe(before.fingerprint);
+      const r = await service.makeCurrent("rest-1", read.menuId, "user-2", before.fingerprint);
+      expect(r).toBeTruthy();
+      // Once current, there is nothing it replaces.
+      expect((await service.planFor("rest-1", read.menuId)).kitchenChanges).toBeNull();
+    });
+
     describe("2e: make-current writes in batches, the price still per line (L4, L27)", () => {
       /** The write-back the migration adds, against the fake's tables: only the named keys, only this house. */
       const writeBack = (tables: Record<string, Row[]>, args: Row) => {
