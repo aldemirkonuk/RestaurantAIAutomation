@@ -336,7 +336,7 @@ describe('a thread', () => {
   it('a thread that is not this house\'s says so', async () => {
     routes['/mail/thread'] = () => ({ key: 'gm:zzz', subject: null, person: null, order: null, messages: [], before: null });
     mount('/communications?thread=gm%3Azzz');
-    expect(await screen.findByTestId('thread-missing')).toHaveTextContent("This thread is not in this house's mail.");
+    expect(await screen.findByTestId('thread-missing')).toHaveTextContent("This thread is not in your house's mail.");
   });
 });
 

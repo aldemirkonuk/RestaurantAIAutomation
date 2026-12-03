@@ -37,6 +37,7 @@ import { Link } from 'react-router-dom';
 import { Stub } from '@/components/mudavym';
 import { ArrowLeft } from 'lucide-react';
 import { EM, MONO, SANS, SERIF, failedReadWords, fmtWhen, heldBecause } from './cm-format';
+import { CopyThreadLink } from './CopyThreadLink';
 import {
   addressLine,
   answerFor,
@@ -319,6 +320,7 @@ export function MailThread({
   threadKey,
   withKey = null,
   onBack,
+  onBackToMail,
   backLabel,
   onOpenPerson,
   canReply,
@@ -334,6 +336,8 @@ export function MailThread({
   /** The person the thread was opened from (`vendor:`, `team:` or `guest:`); null reads by key alone. */
   withKey?: string | null;
   onBack: () => void;
+  /** Mail's own list, for a thread this reader cannot see: it clears the person too. */
+  onBackToMail?: () => void;
   backLabel: string;
   onOpenPerson: (key: string) => void;
   /** Owner or manager of this house; staff and an unknown role are false. */
@@ -365,6 +369,8 @@ export function MailThread({
     .slice()
     .reverse()
     .flatMap((p) => p.messages);
+  // A thread the reader may not see reads as one that is not there: the page says no more.
+  const missing = !again.failed && !!q.data && (!head || (!head.person && letters.length === 0));
   // The first letter's words name a thread with no subject, but only once the oldest page is in:
   // while older letters are unloaded, the first one held is not the thread's first.
   const heading = threadHeading(
@@ -532,6 +538,7 @@ export function MailThread({
     <section aria-label="Thread" className="mail-thread grid gap-3" style={{ fontFamily: SANS }}>
       <style>{MAIL_THREAD_PAGE_CSS}</style>
       <MailMotionStyles />
+      {!missing && (
       <button
         type="button"
         onClick={onBack}
@@ -541,6 +548,7 @@ export function MailThread({
         <ArrowLeft size={13} strokeWidth={1.75} aria-hidden />
         {backLabel}
       </button>
+      )}
 
       {again.failed ? (
         <p role="alert" data-testid="thread-unread" style={{ margin: 0, fontSize: 12.5, color: 'var(--ink-2, #4F473C)' }}>
@@ -550,9 +558,21 @@ export function MailThread({
       ) : !q.data ? (
         <p style={{ margin: 0, fontSize: 12.5, color: 'var(--ink-4, #665D50)' }}>Reading the thread…</p>
       ) : !head || (!head.person && letters.length === 0) ? (
-        <p role="status" data-testid="thread-missing" style={{ margin: 0, fontSize: 12.5, color: 'var(--ink-2, #4F473C)' }}>
-          This thread is not in this house's mail.
-        </p>
+        <div className="grid gap-2">
+          <p role="status" data-testid="thread-missing" style={{ margin: 0, fontSize: 12.5, color: 'var(--ink-2, #4F473C)' }}>
+            This thread is not in your house's mail.
+          </p>
+          <button
+            type="button"
+            data-testid="thread-missing-back"
+            onClick={onBackToMail ?? onBack}
+            className="flex items-center gap-1"
+            style={{ justifySelf: 'start', background: 'none', border: 0, padding: 0, cursor: 'pointer', fontSize: 12, fontWeight: 600, color: 'var(--seal-deep, #14515C)' }}
+          >
+            <ArrowLeft size={13} strokeWidth={1.75} aria-hidden />
+            Back to Mail
+          </button>
+        </div>
       ) : (
         <>
           <header className="grid gap-1">
@@ -600,6 +620,7 @@ export function MailThread({
                   order {order.number ?? EM}
                 </Link>
               )}
+              <CopyThreadLink threadKey={threadKey} />
             </p>
           </header>
           {head.person && mailKindOf(head.person) !== 'vendor' && (
