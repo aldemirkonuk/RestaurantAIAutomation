@@ -293,6 +293,8 @@ export function MenuReviewScreen({ result, onConfirm, onSkip, embedded = false, 
     }
   }
 
+  const fileRead = Array.isArray(result.notes)
+
   const row = (item: MenuImportReviewItem) => {
     const kind = kindOf(item)
     const wineLike = kind !== 'dish'
@@ -342,11 +344,15 @@ export function MenuReviewScreen({ result, onConfirm, onSkip, embedded = false, 
               onSave={(v) => updateField(item.menuItemId, 'name', v)}
             />
             {/* r111 menu-g3: the same line's name in a second printed language, as printed. */}
-            <EditableCell
-              value={item.nameAlt ?? null}
-              placeholder="Also printed as"
-              onSave={(v) => updateField(item.menuItemId, 'printed_name_alt', v)}
-            />
+            {/* r112 menu-r112-7: a file read (the gateway sends `notes` for CSV/Excel only) can never
+                hold one, so its empty box is not offered; a line that has one, or a scan, keeps it. */}
+            {(item.nameAlt || !fileRead) && (
+              <EditableCell
+                value={item.nameAlt ?? null}
+                placeholder="Also printed as"
+                onSave={(v) => updateField(item.menuItemId, 'printed_name_alt', v)}
+              />
+            )}
           </div>
           {wineLike && (
             <>
