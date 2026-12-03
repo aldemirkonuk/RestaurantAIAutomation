@@ -81,6 +81,8 @@ export function MenuScanUpload({ onSuccess, onGoOn }: MenuScanUploadProps) {
     try {
       image = await fileToDataUrl(file)
     } catch {
+      // The earlier photo is not this one: no "send again" for it.
+      setLastImage(null)
       setError('That photo could not be opened. Please choose it again.')
       return
     }
