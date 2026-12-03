@@ -165,18 +165,24 @@ function SwapSheet({ onClose }: { onClose: () => void }) {
   const confirm = async () => {
     if (!from || !to) return;
     setBusy(true);
-    setShareSaid(
-      asks
-        ? share === 'keep'
-          ? `Usable share kept for ${to.name}: ${asks}.`
-          : `Usable share cleared on the swapped lines (${asks}); ${to.name} is counted whole until one is set.`
-        : null,
-    );
+    setShareSaid(null);
     const out = await saveEach(
       rid,
       go.map(({ drink, body }) => ({ drink, body })),
       `${from.name} swapped for ${to.name}`,
       'swap this good',
+    );
+    // The share is said after the saves, of the drinks that saved only: a refused save changed nothing, so it claims nothing.
+    const kept = new Set(out.filter((o) => o.ok).map((o) => o.cocktailId));
+    const saved = go.filter((p) => kept.has(p.drink.cocktailId));
+    const said = shareWords(saved);
+    const whose = saved.length < go.length ? saved.map((p) => p.drink.name).join(', ') : null;
+    setShareSaid(
+      said
+        ? share === 'keep'
+          ? `Usable share kept for ${to.name}${whose ? ` on ${whose}` : ''}: ${said}.`
+          : `Usable share cleared on the swapped lines${whose ? ` of ${whose}` : ''} (${said}); ${to.name} is counted whole until one is set.`
+        : null,
     );
     setOutcomes(out);
     setBusy(false);

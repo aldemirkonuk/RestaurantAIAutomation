@@ -268,6 +268,43 @@ describe('swap a good in every drink (r108 drinks-g10)', () => {
     expect(out).toHaveTextContent('Someone saved Collins first; open it to swap this good.');
   });
 
+  // r111 walk: the share sentence was written before the saves and shown whatever they did.
+  it('a swap whose every save is refused claims no share change: swap-share-said is absent', async () => {
+    h.put.mockReset().mockRejectedValue({ response: { status: 409, data: { message: 'stale' } } });
+    await choose('Better gin');
+    expect(screen.getByTestId('swap-share')).toBeInTheDocument();
+    await act(async () => fireEvent.click(screen.getByTestId('swap-confirm')));
+    const out = await screen.findByTestId('swap-outcomes');
+    expect(out).toHaveTextContent('Someone saved Negroni first');
+    expect(out).toHaveTextContent('Someone saved Collins first');
+    expect(screen.queryByTestId('swap-share-said')).toBeNull();
+  });
+
+  it('when only some drinks saved, the share sentence names those drinks and not the refused one', async () => {
+    h.put
+      .mockReset()
+      .mockResolvedValueOnce({ data: { versionId: 'n', version: 2, lines: [] } })
+      .mockRejectedValueOnce({ response: { status: 409, data: { message: 'stale' } } });
+    await choose('Better gin');
+    await act(async () => fireEvent.click(screen.getByTestId('swap-confirm')));
+    const said = await screen.findByTestId('swap-share-said');
+    expect(said).toHaveTextContent('Usable share kept for Better gin on Negroni: Gin 95%.');
+    expect(said).not.toHaveTextContent('Collins');
+  });
+
+  it('Clear says the same of the saved drinks only', async () => {
+    h.put
+      .mockReset()
+      .mockResolvedValueOnce({ data: { versionId: 'n', version: 2, lines: [] } })
+      .mockRejectedValueOnce({ response: { status: 409, data: { message: 'stale' } } });
+    await choose('Better gin');
+    fireEvent.click(within(screen.getByTestId('swap-share')).getByRole('radio', { name: /Clear it/ }));
+    await act(async () => fireEvent.click(screen.getByTestId('swap-confirm')));
+    expect(await screen.findByTestId('swap-share-said')).toHaveTextContent(
+      'Usable share cleared on the swapped lines of Negroni (Gin 95%); Better gin is counted whole until one is set.',
+    );
+  });
+
   it('staff are offered nothing', () => {
     mount(false);
     expect(screen.queryByTestId('swap-open')).toBeNull();
