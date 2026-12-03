@@ -77,6 +77,19 @@ describe('the link box on /menu', () => {
     expect(screen.queryByTestId('menu-link-reading')).toBeNull();
   });
 
+  it('the said line comes into a held room: the room is there before the read and holds the refusal after', async () => {
+    mockLink.mockRejectedValue({ response: { status: 422, data: { message: 'That address is not on the public internet.' } } });
+    mount(true);
+    const room = await screen.findByTestId('menu-read-said-room');
+    expect(room).toHaveStyle({ minHeight: '44px' });
+    expect(room).toBeEmptyDOMElement();
+    fireEvent.change(await screen.findByLabelText(/Or read it from a link/), { target: { value: 'meyhane.com.tr' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Read the menu from meyhane.com.tr' }));
+    expect(await screen.findByTestId('menu-read-error')).toBeInTheDocument();
+    expect(screen.getByTestId('menu-read-said-room')).toContainElement(screen.getByTestId('menu-read-error'));
+    expect(screen.getByTestId('menu-read-said-room')).toHaveStyle({ minHeight: '44px' });
+  });
+
   it('staff see no link box: the gateway refuses them (403)', async () => {
     mount(false);
     await screen.findByLabelText('Menu to read');
