@@ -78,11 +78,11 @@ describe("CsvParserService.parse: Turkish and EU spreadsheets", () => {
   });
 
   it("returns row-level issues, counting rows across a quoted line break", () => {
-    // A bare Fiyat (price) column is not read: its field is not decided, and that is said.
+    // A bare Fiyat (price) column is read as the line's price, and that is said once (r111 menu-r111-1).
     expect(parser().read('Name;Fiyat\n"Two\nlines";10\n;45\n')).toEqual({
-      items: [{ name: "Two\nlines", raw_text: '"Two\nlines";10' }],
+      items: [{ name: "Two\nlines", bottle_price: 10, raw_text: '"Two\nlines";10' }],
       issues: [
-        { row: 1, reason: "price_column_not_read", raw: "Fiyat" },
+        { row: 1, reason: "price_column_read_as_bottle", raw: "Fiyat" },
         { row: 4, reason: "no_name" },
       ],
     });
@@ -99,11 +99,14 @@ describe("CsvParserService.parse: Turkish and EU spreadsheets", () => {
 });
 
 describe("CsvParserService.read: notes", () => {
-  it("says a bare Price / Fiyat column is not read, and does not guess bottle or glass", () => {
-    const { items, issues } = parser().read("Ad;Fiyat (TL)\nNarince;450\n");
-    expect(items).toEqual([{ name: "Narince", raw_text: "Narince;450" }]);
+  it("reads a lone bare Price / Fiyat column as each line's price, and says so once", () => {
+    const { items, issues } = parser().read("Ad;Fiyat (TL)\nNarince;450\nKalecik;380\n");
+    expect(items).toEqual([
+      { name: "Narince", bottle_price: 450, raw_text: "Narince;450" },
+      { name: "Kalecik", bottle_price: 380, raw_text: "Kalecik;380" },
+    ]);
     expect(issues).toEqual([
-      { row: 1, reason: "price_column_not_read", raw: "Fiyat (TL)" },
+      { row: 1, reason: "price_column_read_as_bottle", raw: "Fiyat (TL)" },
     ]);
   });
 });
@@ -299,6 +302,77 @@ describe("CsvParserService.read: a kitchen sheet's Section and Dish (r110 menu-r
     const { items } = parser().read("Name,Section,Price\r\nMercimek,Soups,90\r\n");
     expect(items).toHaveLength(1);
     expect(items[0]).toMatchObject({ name: "Mercimek", category: "Soups" });
+  });
+});
+
+// r111 menu-r111-1 (r110 WALK F2): #1418 read a bare Price, #2596 read Section and Dish, and the two could not
+// merge, so 'Name,Section,Price' kept its section and set no price. The bare-Price read is ported onto readHeader.
+describe("CsvParserService.read: a bare Price column is the line's price (r111 menu-r111-1)", () => {
+  it("'Name,Section,Price' keeps the section AND the price, said once, not as unread", () => {
+    const { items, issues } = parser().read("Name,Section,Price\r\nMercimek,Soups,90\r\nAdana,Mains,380\r\n");
+    expect(items.map((i) => [i.name, i.category, i.bottle_price])).toEqual([
+      ["Mercimek", "Soups", 90],
+      ["Adana", "Mains", 380],
+    ]);
+    expect(issues).toEqual([{ row: 1, reason: "price_column_read_as_bottle", raw: "Price" }]);
+  });
+
+  it("a Dish sheet's bare Price is the dish's price", () => {
+    const { items } = parser().read("Section,Dish,Price\r\nMezes,Haydari,120\r\n");
+    expect(items[0]).toMatchObject({ name: "Haydari", bottle_price: 120 });
+    expect((items[0] as any).kitchen_line).toBe(true);
+  });
+
+  it("a Turkish comma-decimal sheet reads its bare Fiyat to the cent", () => {
+    const { items, issues } = parser().read("Yemek;Bölüm;Fiyat\r\nMercimek çorbası;Çorbalar;180,50\r\nKuzu tandır;Ana Yemekler;1.250,00\r\n");
+    expect(items.map((i) => i.bottle_price)).toEqual([180.5, 1250]);
+    expect(issues).toEqual([{ row: 1, reason: "price_column_read_as_bottle", raw: "Fiyat" }]);
+  });
+
+  it("a glass column beside the bare Price stays the glass price", () => {
+    const { items, issues } = parser().read("Name,Glass,Price\r\nRioja,12,48\r\n");
+    expect(items[0]).toMatchObject({ by_glass_price: 12, bottle_price: 48 });
+    expect(issues).toEqual([{ row: 1, reason: "price_column_read_as_bottle", raw: "Price" }]);
+  });
+
+  it("beside a named bottle column the bare Price is not read, never mixed in", () => {
+    const { items, issues } = parser().read("Name,Bottle,Price\r\nRioja,48,50\r\n");
+    expect(items[0].bottle_price).toBe(48);
+    expect(issues).toEqual([{ row: 1, reason: "price_column_not_read", raw: "Price" }]);
+  });
+
+  it("only the first bare price column is read; a second, and any other unread column, are said as not read", () => {
+    const { items, issues } = parser().read("Name,Price,Fiyat,Notes\r\nRioja,48,1500,dry\r\n");
+    expect(items[0].bottle_price).toBe(48);
+    expect(issues).toEqual([
+      { row: 1, reason: "price_column_read_as_bottle", raw: "Price" },
+      { row: 1, reason: "price_column_not_read", raw: "Fiyat" },
+      { row: 1, reason: "column_not_read", raw: "Notes" },
+    ]);
+  });
+
+  it("a price header that names something else (Market price, Bottle Size) is not a bare price", () => {
+    const { items, issues } = parser().read("Name,Market price,Bottle Size\r\nRioja,40,75\r\n");
+    expect(items[0].bottle_price).toBeUndefined();
+    expect(issues.map((i) => i.reason)).not.toContain("price_column_read_as_bottle");
+  });
+
+  it("an .xlsx sheet's bare Price is read the same way", async () => {
+    const ExcelJS = await import("exceljs");
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet("Menu");
+    ws.addRow(["Name", "Section", "Price"]);
+    ws.addRow(["Mercimek", "Soups", 90]);
+    const { items, issues } = await parser().readExcel(Buffer.from(await wb.xlsx.writeBuffer()).toString("base64"));
+    expect(items[0]).toMatchObject({ name: "Mercimek", category: "Soups", bottle_price: 90 });
+    expect(issues).toEqual([{ row: 1, reason: "price_column_read_as_bottle", raw: "Price" }]);
+  });
+
+  it("the exported sheet, written with decimal commas, still reads back with no note (DD-r105-17)", () => {
+    const header = "name;producer;vintage;region;grape_variety;category;by_glass_price;bottle_price";
+    const { items, issues } = parser().read(`${header}\r\nOpus One;Opus;2019;Napa;Cabernet;Reds;15,50;64,25\r\n`);
+    expect(issues).toEqual([]);
+    expect(items[0]).toMatchObject({ by_glass_price: 15.5, bottle_price: 64.25 });
   });
 
   it("'Section,Dish,Price' reads: Dish is the name, Section the category", () => {

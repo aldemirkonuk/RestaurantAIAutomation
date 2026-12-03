@@ -21,7 +21,8 @@ const ALIASES: Array<[keyof WineExtractItem, string]> = [
     "by_glass_price",
     "by_glass glass glass_price by_glass_price kadeh kadeh_fiyati",
   ],
-  // No bare "price"/"fiyat": which price it is is not decided.
+  // A bare "price"/"fiyat" is no alias: it is read as the bottle price only
+  // where no bottle column is named (barePriceAt, r111 menu-r111-1, from #1418).
   ["bottle_price", "bottle bottle_price sise sise_fiyati"],
   // r108 menu-g10: the printed description, and a Notes column read as the
   // line's printed marks (split on , ; | /; kept only as they appear on the row).
@@ -54,8 +55,19 @@ export interface CsvRowIssue {
   reason:
     | "no_name"
     | "no_name_column"
-    /** A bare `Price` / `Fiyat` header: bottle or glass is not decided, so it is not read. */
+    /**
+     * A price header that is NOT read: it names a kind it cannot place
+     * (`Bottle Size`), or it is a bare `Price` / `Fiyat` beside a named bottle
+     * column or after an earlier bare price column that was read.
+     */
     | "price_column_not_read"
+    /**
+     * A bare `Price` / `Fiyat` header read as each line's one price, in
+     * `bottle_price`: the price a dish line keeps (#1261) and a single-price
+     * drink is sold at. Said once, on the header, so a glass price can be
+     * renamed and read again (r111 menu-r111-1, ported from #1418).
+     */
+    | "price_column_read_as_bottle"
     /** A named column no field takes (`Notes`, `Allergens`): it was not read, and that is said (r110 menu-r110-5). */
     | "column_not_read"
     /** A spreadsheet error value (`#N/A`, `#REF!`) where a value was expected. */
@@ -129,6 +141,31 @@ function readHeader(header: string): {
   return inner
     ? { field: KIND_FIELDS[inner], note: false }
     : { field: null, note: true };
+}
+
+/**
+ * Whether a header is a bare price: only price words and fillers (`Price`,
+ * `Fiyat (TL)`, `Fiyatı ₺`), no kind. `Bottle Size` and `Market price` are not.
+ */
+function isBarePrice(header: string): boolean {
+  const tokens = headerKey(header).split("_").filter(Boolean);
+  return (
+    readHeader(header).note &&
+    tokens.some((t) => PRICE_WORDS.has(t)) &&
+    tokens.every((t) => PRICE_WORDS.has(t) || HEADER_FILLER.test(t))
+  );
+}
+
+/**
+ * The column a bare price header is read from, or -1. A sheet with one price
+ * column (Name, Section, Price) was read with every line unpriced (r110 WALK
+ * F2). The FIRST bare price column is read as the bottle price, and only when
+ * no column already is; a glass column beside it stays the glass price.
+ */
+function barePriceAt(headers: string[]): number {
+  const cells = Array.from(headers, (h) => h ?? "");
+  if (cells.some((h) => readHeader(h).field === "bottle_price")) return -1;
+  return cells.findIndex(isBarePrice);
 }
 
 /** RFC 4180 records (quoted delimiter, line break, `""`), each with its source text and first row. */
@@ -369,7 +406,10 @@ export class CsvParserService {
   }
 
   private fieldMap(headers: string[]): Array<keyof WineExtractItem | null> {
-    return Array.from(headers, (h) => readHeader(h ?? "").field);
+    const map = Array.from(headers, (h) => readHeader(h ?? "").field);
+    const bare = barePriceAt(headers);
+    if (bare !== -1) map[bare] = "bottle_price";
+    return map;
   }
 
   /**
@@ -378,8 +418,10 @@ export class CsvParserService {
    * a column was dropped in silence). A blank header is no column.
    */
   private headerIssues(headers: string[], row: number): CsvRowIssue[] {
-    return Array.from(headers, (h) => (h ?? "").trim()).flatMap((h): CsvRowIssue[] => {
+    const bare = barePriceAt(headers);
+    return Array.from(headers, (h) => (h ?? "").trim()).flatMap((h, i): CsvRowIssue[] => {
       if (!h) return [];
+      if (i === bare) return [{ row, reason: "price_column_read_as_bottle" as const, raw: h }];
       const read = readHeader(h);
       if (read.note) return [{ row, reason: "price_column_not_read" as const, raw: h }];
       if (!read.field) return [{ row, reason: "column_not_read" as const, raw: h }];
