@@ -1296,6 +1296,7 @@ textarea.cl-field {
   .cl-rcp-label-btn { min-height: 44px; }
 }
 
+
 /* Usable share (r109 drinks-g1); 44 px at <=719 via .cl-rcp .cl-field. */
 .cl-rcp-usable { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 6px; font-size: 12px; color: var(--ink-2); }
 .cl-rcp-usable-in { width: 72px; text-align: right; }
@@ -1317,3 +1318,7 @@ textarea.cl-field {
   .cl-rcp-edit { grid-template-columns: minmax(0, 1fr) 72px 92px 170px auto 34px; grid-template-areas: 'what qty unit switch order remove'; }
 }
 @media (max-width: 719px), (pointer: coarse) { .cl-rcp-move { min-width: 44px; min-height: 44px; } }
+
+/* The loose-lines line holds the height of its own button (30 px) from first paint, so the read landing does not
+   drop the page 11 px above 640 px; at 640 px and under .cl-offer-room already holds two lines. No motion. */
+@media (min-width: 641px) { .cl-loose-room { min-height: max(1lh, 30px); } }
