@@ -539,6 +539,77 @@ export const documentsApi = {
       orderLineId,
     })
   },
+
+  /**
+   * MONTH CLOSE (r112 invoices-r112-1, gateway #2804). Owners and managers
+   * read; the gateway refuses staff in words. Money is six places rounded once
+   * to a decimal string server-side, so it is printed as sent, never summed.
+   */
+  async costPeriods(from?: string, to?: string): Promise<CostPeriods> {
+    try {
+      const { data } = await apiClient.get<CostPeriods>('/procurement/cost-periods', {
+        params: { from, to },
+      })
+      return data
+    } catch (error) {
+      return rethrowSpoken(error)
+    }
+  },
+
+  /** The owner closes a month (YYYY-MM). A 403 or 409 keeps the gateway's words. */
+  async closeMonth(month: string): Promise<{
+    month: string
+    closed: true
+    salesCost: string | null
+    salesUncosted: number
+    goodsCounted: number
+  }> {
+    try {
+      const { data } = await apiClient.post('/procurement/cost-periods/close', { month })
+      return data
+    } catch (error) {
+      return rethrowSpoken(error)
+    }
+  },
+
+  /** The owner reopens the latest closed month (YYYY-MM). */
+  async reopenMonth(
+    month: string,
+  ): Promise<{ month: string; closed: false; correctionsFoldedBack: number }> {
+    try {
+      const { data } = await apiClient.post('/procurement/cost-periods/reopen', { month })
+      return data
+    } catch (error) {
+      return rethrowSpoken(error)
+    }
+  },
+}
+
+/** One month of GET /procurement/cost-periods; money as exact decimal strings. */
+export interface CostPeriodMonth {
+  month: string
+  closed: boolean
+  closedAt: string | null
+  closedBy: string | null
+  salesCost: string | null
+  adjustments: string | null
+  corrections: number
+  costOfGoods: string | null
+  salesUncosted: number
+  /** "includes N corrections to closed months", else null. */
+  note: string | null
+}
+
+export interface CostPeriods {
+  /** True when the house has no usable clock; `message` says so in words. */
+  timeZoneMissing: boolean
+  message?: string
+  timeZone?: string
+  months: CostPeriodMonth[]
+  latestClosed: string | null
+  nextToClose: string | null
+  canClose: boolean
+  canReopen: boolean
 }
 
 /**
