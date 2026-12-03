@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { AlertTriangle, Check, ChevronDown, ChevronRight, Loader2, Plus, Sparkles } from 'lucide-react'
+import { AlertTriangle, Check, ChevronRight, Loader2, Plus, Sparkles } from 'lucide-react'
 import { Button } from '../ui/button'
 import { useAuth } from '../../contexts/AuthContext'
 import {
@@ -15,6 +15,7 @@ import { checkLinesFromReview, showLineById } from '../../pages/menu/next/menu-r
 import { MenuPlan } from '../../pages/menu/next/MenuPlan'
 import { MenuSourcePane } from '../../pages/menu/next/MenuSourcePane'
 import './menu-review-source.css'
+import '../../pages/menu/next/menu-settle.css'
 import { useHouseCurrencyCode } from '../../hooks/queries/useHouseCurrencyCode'
 import { formatMoney } from '../../lib/currency'
 import { isKitchenLine } from '../../lib/firstProof'
@@ -447,13 +448,9 @@ export function MenuReviewScreen({ result, onConfirm, onSkip, embedded = false, 
             >
               <Check className="w-4 h-4 text-green-600" />
               {clean.length} more look good
-              {reduce ? (
-                showClean ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />
-              ) : (
-                <ChevronRight className={`w-3.5 h-3.5 transition-transform duration-150 ${showClean ? 'rotate-90' : ''}`} />
-              )}
+              <ChevronRight className="w-3.5 h-3.5 mdv-rchev" data-open={showClean} aria-hidden />
             </button>
-            {showClean && <div className="space-y-2">{clean.map(row)}</div>}
+            {showClean && <div className="space-y-2 mdv-rink">{clean.map(row)}</div>}
           </div>
         )}
 
@@ -510,10 +507,10 @@ export function MenuReviewScreen({ result, onConfirm, onSkip, embedded = false, 
             </Button>
           ) : canChoose ? (
             <div className="flex flex-wrap items-center gap-2">
-              <Button variant="outline" onClick={() => onConfirm(false)} className="border-paper-2 bg-paper-0 text-inkm-1 hover:bg-paper-1">
+              <Button variant="outline" onClick={() => onConfirm(false)} className="border-paper-2 bg-paper-0 text-inkm-1 hover:bg-paper-1 max-sm:min-h-[44px]">
                 Keep it, not current
               </Button>
-              <Button onClick={() => setPlanning(true)} disabled={planning} className="bg-seal hover:bg-seal-deep text-white">
+              <Button onClick={() => setPlanning(true)} disabled={planning} className="bg-seal hover:bg-seal-deep text-white max-sm:min-h-[44px]">
                 <Sparkles className="w-4 h-4 mr-1.5" />
                 Make this the current menu
               </Button>
@@ -541,7 +538,7 @@ export function MenuReviewScreen({ result, onConfirm, onSkip, embedded = false, 
           </div>
         )}
         {madeNote && (
-          <p role="status" className="text-xs text-inkm-2 mt-1">
+          <p role="status" className="text-xs text-inkm-2 mt-1 mdv-settle">
             {madeNote}
           </p>
         )}
