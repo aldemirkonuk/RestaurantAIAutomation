@@ -666,7 +666,11 @@ export default function WineRegister({ data }: { data: CellarData }) {
                 <thead>
                   <tr>
                     {COLUMNS.map((c) => (
-                      <th key={c.id} style={{ textAlign: c.kind === 'figure' ? 'right' : 'left' }}>
+                      <th
+                        key={c.id}
+                        className={c.id === 'onhand' ? 'cl-col-onhand' : undefined}
+                        style={{ textAlign: c.kind === 'figure' ? 'right' : 'left' }}
+                      >
                         <button
                           type="button"
                           className="cl-focus"
@@ -719,7 +723,7 @@ export default function WineRegister({ data }: { data: CellarData }) {
                       <td className="cl-num cl-dim" style={{ textAlign: 'right' }}>
                         {money(b.marketPrice)}
                       </td>
-                      <td className="cl-num" style={{ textAlign: 'right' }}>
+                      <td className="cl-num cl-col-onhand" style={{ textAlign: 'right' }}>
                         {!data.cellarKnown ? (
                           <span className="cl-dim">{EM}</span>
                         ) : b.cellar ? (
