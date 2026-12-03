@@ -211,6 +211,19 @@ const NAME_ALT_CLAUSE =
   "name in the second printed language, exactly as printed; never translate, and omit name_alt when the line prints " +
   "its name in one language only. ";
 
+/**
+ * r112 menu-g2. Options and add-ons a line prints ("add chicken +4", "choice
+ * of fries or salad") come back in options with raw_text, so the gateway can
+ * keep only labels that are on the line (printed-options.ts). Sizes stay in
+ * sizes: the clause names the split, because "Small 8 / Large 12" read as two
+ * options would never reach printed_sizes.
+ */
+const PRINTED_OPTIONS_CLAUSE =
+  "When a line prints options or add-ons (e.g. 'add chicken +4', 'choice of fries or salad', 'extra shot 1.50'), " +
+  "also return options: [{ label, price }] for every one, exactly as printed (price as printed with its sign and money " +
+  "mark, omitted when the option prints none), and raw_text: the line exactly as printed. Sizes or portions of the " +
+  "line itself go in sizes, never in options. Never add an option the menu does not print. ";
+
 /** What a dish carries. See "A DISH IS READ TOO" above. */
 const DISH_CLAUSE =
   "A dish (any food: starters, mains, sides, salads, pasta, pizza, desserts " +
@@ -254,6 +267,8 @@ export const PROMPT_FIELDS = [
   "description",
   "printed_marks",
   "sizes",
+  // r112 menu-g2: the options and add-ons a line prints; never a size, never a house price.
+  "options",
   // r110 menu-g4: the page of the kept file the line is printed on.
   "page",
 ] as const;
@@ -271,6 +286,7 @@ export const WINE_EXTRACTION_PROMPT =
   MONEY_CLAUSE +
   PRINTED_MARKS_CLAUSE +
   PRINTED_SIZES_CLAUSE +
+  PRINTED_OPTIONS_CLAUSE +
   // r110 menu-g4: the review opens the kept file at this page.
   "page is the 1-based page of this document the line is printed on (the first page sent is 1). " +
   "producer is the winery/estate/château name, or the brewery/distillery for " +

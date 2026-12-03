@@ -84,6 +84,8 @@ export const MEMBER_LINE_KEYS = [
   "printed_sizes",
   // r111 menu-g3: the line's name in a second printed language, as printed.
   "printed_name_alt",
+  // r112 menu-g2: the options and add-ons the line prints, as printed.
+  "printed_options",
 ] as const;
 
 /**

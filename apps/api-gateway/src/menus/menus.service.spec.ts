@@ -336,7 +336,7 @@ describe("MenusService line reads — a line's raw line is a holder's (ADR 0145 
   const MEMBER_KEYS = [
     "id", "name", "producer", "category", "vintage", "region", "country", "grape_variety",
     "by_glass_price", "bottle_price", "wine_library_id", "inventory_item_id", "source", "status",
-    "price_flag", "price_flag_note", "created_at", "line_no", "description", "printed_marks", "printed_sizes", "printed_page", "printed_name_alt",
+    "price_flag", "price_flag_note", "created_at", "line_no", "description", "printed_marks", "printed_sizes", "printed_page", "printed_name_alt", "printed_options",
   ];
   const ROOT_KEYS = ["menuId", "name", "status", "items"];
 
@@ -369,6 +369,7 @@ describe("MenusService line reads — a line's raw line is a holder's (ADR 0145 
       printed_marks: null,
       printed_sizes: null,
       printed_name_alt: null,
+      printed_options: null,
       ...over,
     });
     return {
