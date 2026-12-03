@@ -411,6 +411,12 @@ function MenuRow({ line, currency, onDiscard, discarding, isNew = false, testId 
     >
       <td>
         {line.name}
+        {/* r111 menu-g3: the name in the menu's second printed language, at 12 px. */}
+        {line.printed_name_alt ? (
+          <span className="cl-note mdv-line-desc" title={line.printed_name_alt} data-testid="menu-line-name-alt">
+            {line.printed_name_alt}
+          </span>
+        ) : null}
         {/* r108 menu-g10: what the menu prints beside the line, in one line. */}
         {line.description ? (
           <span className="cl-note mdv-line-desc" title={line.description} data-testid="menu-line-description">

@@ -1,3 +1,4 @@
+import { readDishesOf } from "./parsers/scan-parser.service";
 import {
   BadRequestException,
   ConflictException,
@@ -328,7 +329,7 @@ describe("MenusService line reads — a line's raw line is a holder's (ADR 0145 
   const MEMBER_KEYS = [
     "id", "name", "producer", "category", "vintage", "region", "country", "grape_variety",
     "by_glass_price", "bottle_price", "wine_library_id", "inventory_item_id", "source", "status",
-    "price_flag", "price_flag_note", "created_at", "description", "printed_marks", "printed_sizes",
+    "price_flag", "price_flag_note", "created_at", "description", "printed_marks", "printed_sizes", "printed_name_alt",
   ];
   const ROOT_KEYS = ["menuId", "name", "status", "items"];
 
@@ -358,6 +359,7 @@ describe("MenusService line reads — a line's raw line is a holder's (ADR 0145 
       description: null,
       printed_marks: null,
       printed_sizes: null,
+      printed_name_alt: null,
       ...over,
     });
     return {
@@ -1073,6 +1075,52 @@ describe("MenusService — every menu read is kept as its own version", () => {
     master_wine_library_submissions: [] as Row[],
   });
 
+  it("r111 g3: a read keeps each line's second printed name; a spreadsheet keeps none", async () => {
+    const tables: Record<string, Row[]> = base();
+    const service = makeService(tables, {
+      wineSubmissions,
+      csvParser: new CsvParserService(),
+      scanParser: {
+        parseWithWarnings: async () => ({
+          items: [
+            { name: "Mercimek çorbası", name_alt: "Lentil soup", category: "dessert", bottle_price: 180 },
+            { name: "Pinot Gris / Grigio", bottle_price: 40 },
+            { name: "Ayran", name_alt: "AYRAN", category: "dessert", bottle_price: 25 },
+          ],
+          warnings: [],
+        }),
+      },
+    });
+    const read = await service.importMenu(
+      { method: "scan", data: { imageBase64: Buffer.from("%PDF").toString("base64") }, restaurantId: "rest-1" } as any,
+      "user-1",
+    );
+    await service.whenRead(read.menuId);
+    const alt = (name: string) => tables.menu_items.find((l) => l.name === name)?.printed_name_alt;
+    expect([alt("Mercimek çorbası"), alt("Pinot Gris / Grigio"), alt("Ayran")]).toEqual(["Lentil soup", null, null]);
+    expect(tables.menu_items.some((l) => l.name === "Grigio")).toBe(false);
+    // The review reply carries the name as kept, so the review row can show it.
+    const status = await service.readStatus("rest-1", read.menuId);
+    const said = (status.reply?.items ?? []) as Array<{ name: string; nameAlt?: string | null }>;
+    expect(said.map((i) => [i.name, i.nameAlt ?? null]).sort()).toEqual(
+      [["Ayran", null], ["Mercimek çorbası", "Lentil soup"], ["Pinot Gris / Grigio", null]],
+    );
+
+    await service.importMenu(
+      { method: "csv", data: { csvContent: "name,name_alt,bottle_price\nKünefe,Kunafa,150\n" }, restaurantId: "rest-1" } as any,
+      "user-1",
+    );
+    expect(alt("Künefe")).toBeNull();
+
+    // A typed line that carries a name_alt (a client past the DTO) keeps none either.
+    await service.importMenu(
+      { method: "manual", data: { items: [{ name: "Baklava", name_alt: "Baklawa", bottle_price: 120 }] }, restaurantId: "rest-1" } as any,
+      "user-1",
+    );
+    expect(tables.menu_items.find((l) => l.name === "Baklava")).toBeTruthy();
+    expect(alt("Baklava")).toBeNull();
+  });
+
   it("a kitchen line is never sent to the library: no library row, no submission, kept on the menu unlinked (menu walk 2026-11-11)", async () => {
     const tables: Record<string, Row[]> = base();
     const sent: string[] = [];
@@ -1126,6 +1174,37 @@ describe("MenusService — every menu read is kept as its own version", () => {
     expect(r.items).toHaveLength(2);
     expect(tables.menu_items.every((l) => l.wine_library_id === null)).toBe(true);
     expect(tables.master_wine_library_submissions).toHaveLength(0);
+  });
+
+  it("a read dish (kitchen_line true) is never sent to the library, whatever its section is called (r110 menu-g1)", async () => {
+    const tables: Record<string, Row[]> = base();
+    const sent: string[] = [];
+    const spy = {
+      ...wineSubmissions,
+      resolveLibraryWinesBatch: async (items: Array<{ name: string }>) => {
+        sent.push(...items.map((i) => i.name));
+        return items.map(() => ({ masterWineId: "mw-1", matched: true, libraryTier: 1, confidence: 99 }));
+      },
+    };
+    const read = [
+      { name: "Opus One", producer: "Opus", category: "red", bottle_price: 62 },
+      ...readDishesOf([{ kind: "dish", name: "Mercimek çorbası", section: "Çorbalar", bottle_price: 180 }]),
+      // The import's own contract: an item that says it is a kitchen line is one.
+      { name: "Hünkar beğendi", category: "Ev yemekleri", bottle_price: 390, kitchen_line: true },
+    ];
+    const service = makeService(tables, {
+      wineSubmissions: spy,
+      scanParser: { parseWithWarnings: async () => ({ items: read, warnings: [] }) },
+    });
+    const r = await service.importMenu({ method: "scan", data: { imageBase64: "JVBERi0=" }, restaurantId: "rest-1" } as any, "user-1");
+    await service.whenRead(r.menuId);
+    expect(sent).toEqual(["Opus One"]);
+    const soup = tables.menu_items.find((l) => l.name === "Mercimek çorbası")!;
+    const plate = tables.menu_items.find((l) => l.name === "Hünkar beğendi")!;
+    expect([soup.wine_library_id, plate.wine_library_id]).toEqual([null, null]);
+    expect([soup.category, soup.bottle_price]).toEqual(["food", 180]);
+    expect(tables.menu_items).toHaveLength(3);
+    expect(tables.master_wine_library_submissions).toHaveLength(1);
   });
 
   it("a CSV read becomes a NEW draft version with its source, its lines as read, and who read it -- and touches no price", async () => {
