@@ -307,6 +307,22 @@ export class MenuVersionsController {
     return this.menusService.planFor(this.house(restaurantId), menuId);
   }
 
+  @Get(":restaurantId/till-prices")
+  @ApiOperation({
+    summary: "What the till rang for each current line in the last 14 days, beside the menu's price - any member, read-only",
+    description:
+      "r112 menu-g3. A line is listed only when its modal till price has >= 5 sales and >= 60% share and equals none of its glass, bottle or printed sizes. Prices are integer minor units of the house money. Comps (price <= 0) and voids/refunds (qty <= 0) and voided checks are left out. Pairs by the till's item link to the line's good, else by a name unique on both sides. Reads at most 20 pages of 1000 checks and says so. Cached per house for 10 minutes. Writes nothing.",
+  })
+  async tillPrices(
+    @CurrentUser("restaurantId") restaurantId: string,
+    @Param("restaurantId", new ParseUUIDPipe()) pathHouse: string,
+  ) {
+    const house = this.house(restaurantId);
+    // TenantGuard refuses another house's path already; said again so the read never trusts the path.
+    if (pathHouse !== house) throw new ForbiddenException("That is not this session's restaurant.");
+    return this.menusService.tillPrices(house);
+  }
+
   @Post(":menuId/remove")
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
