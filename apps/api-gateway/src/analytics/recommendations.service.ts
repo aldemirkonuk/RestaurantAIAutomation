@@ -244,6 +244,11 @@ export interface Recommendation {
  * (The consultant layer remains the optional LLM tier above this.)
  */
 const MARGIN_WITHHELD = "margin is not shown to this role";
+// The financial summary and the spend pace are money-and-supplier registers
+// withheld from staff everywhere else (report-registers-role.ts), so the
+// dead-stock and spend-acceleration rules that quote them are withheld too (r111).
+const MONEY_WITHHELD = "the financial register is not shown to this role";
+const SPEND_WITHHELD = "the spend register is not shown to this role";
 
 @Injectable()
 export class RecommendationsService {
@@ -306,6 +311,18 @@ export class RecommendationsService {
        * role-checked).
        */
       withMargin?: boolean;
+      /**
+       * Whether the viewer may read the financial register (money and
+       * suppliers): the dead-stock rule quotes the capital locked in idle
+       * bottles. False skips the read and the feed names it unread. Absent
+       * means the digest, which stays open like withMargin (owed).
+       */
+      withMoney?: boolean;
+      /**
+       * Whether the viewer may read the cashflow register: the spend rule
+       * quotes the purchasing pace and the 30-day spend. False skips the read.
+       */
+      withSpend?: boolean;
     } = {},
   ): Promise<{
     recommendations: Recommendation[];
@@ -342,9 +359,11 @@ export class RecommendationsService {
       priceAdviceRes,
       priceLocksRes,
     ] = await Promise.allSettled([
-      this.analyticsService.getFinancialSummary(restaurantId, 0, {
-        withSales: opts.withSales === true,
-      }),
+      opts.withMoney === false
+        ? Promise.reject(new Error(MONEY_WITHHELD))
+        : this.analyticsService.getFinancialSummary(restaurantId, 0, {
+            withSales: opts.withSales === true,
+          }),
       this.analyticsService.getRiskProfile(restaurantId, {
         withSales: opts.withSales === true,
       }),
@@ -353,7 +372,9 @@ export class RecommendationsService {
         ? Promise.reject(new Error(MARGIN_WITHHELD))
         : this.advanced.getMenuEngineering(restaurantId),
       this.advanced.getSeasonality(restaurantId),
-      this.advanced.getCashflow(restaurantId),
+      opts.withSpend === false
+        ? Promise.reject(new Error(SPEND_WITHHELD))
+        : this.advanced.getCashflow(restaurantId),
       this.insightGenerator.generate(restaurantId, { maxPerCategory: 4 }),
       this.goalsService.listGoals(restaurantId, "active", {
         withSales: opts.withSales === true,
