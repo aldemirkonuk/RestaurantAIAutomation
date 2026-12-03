@@ -391,6 +391,24 @@ export interface MailAttachment {
   removedAt: string | null;
 }
 
+/**
+ * Who of the house has a thread (r111 mail-gap g2): an active owner or
+ * manager. Absent when it could not be read; null when nobody has it.
+ */
+export interface MailHeldBy {
+  name: string | null;
+  /** The caller has it. */
+  mine: boolean;
+  at: string;
+  /** The holder's user id: what a take-over or a release names as the person the caller saw. */
+  by: string;
+}
+
+/** "Ayşe has it", "You have it", or the plain rule when the holder has no name. */
+export function heldByWords(h: MailHeldBy): string {
+  return h.mine ? 'You have it' : `${h.name ?? 'Someone in the house'} has it`;
+}
+
 export interface MailThreadPage {
   key: string;
   subject: string | null;
@@ -407,6 +425,8 @@ export interface MailThreadPage {
   attachmentsRead?: boolean;
   /** False when whether a person filed these letters from Who is writing could not be read (M-F2). */
   heldMarksRead?: boolean;
+  /** Who of the house has this thread (r111 g2); absent when unread, null when nobody. */
+  heldBy?: MailHeldBy | null;
 }
 
 export interface MailSummary {
