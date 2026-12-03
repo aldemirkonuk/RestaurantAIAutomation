@@ -26,9 +26,34 @@ interface GuestMenu {
 
 type Read = { kind: 'loading' } | { kind: 'gone' } | { kind: 'failed' } | { kind: 'menu'; menu: GuestMenu };
 
+const KNOWN_HEADINGS: Record<string, string> = {
+  red: 'Red wine',
+  white: 'White wine',
+  rose: 'Rosé',
+  sparkling: 'Sparkling wine',
+  spirit: 'Spirits',
+  'soft drink': 'Soft drinks',
+};
+
+/**
+ * r112 menu-r112-8: a section heading typed in lowercase ("red") prints as the owner's own
+ * sheet says it ("Red wine"). Same names as the owner's drinks page (HouseMenu `sectionName`);
+ * any other all-lowercase heading gets each word's first letter raised. Written for any
+ * alphabet (the owner's `\b\w` rule splits "çorba"); a heading with a capital in it is
+ * printed as typed ("BBQ", "Çorbalar").
+ */
+export function guestHeading(heading: string | null): string | null {
+  const typed = heading?.trim();
+  if (!typed) return heading;
+  const known = KNOWN_HEADINGS[typed];
+  if (known) return known;
+  if (typed !== typed.toLocaleLowerCase()) return typed;
+  return typed.replace(/(^|[\s/&-])(\p{L})/gu, (_, gap: string, letter: string) => gap + letter.toLocaleUpperCase());
+}
+
 export function sheetOf(menu: GuestMenu): SheetSection[] {
   return menu.sections.map((section, si) => ({
-    heading: section.heading,
+    heading: guestHeading(section.heading),
     lines: section.lines.map((line, li) => ({
       key: `${si}-${li}`,
       name: line.name,
