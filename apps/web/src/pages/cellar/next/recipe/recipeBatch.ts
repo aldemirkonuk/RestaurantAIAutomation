@@ -11,7 +11,8 @@
  *   serves = floor(C / S), C the bottle in ml.
  *
  * Invariant: serves x S <= C, and the parts as printed (each floored to a
- * whole ml, water included) sum to <= C; what is left is said as spare.
+ * whole ml, water included) sum to <= C; what is left is said as spare. In US
+ * oz the serves said are re-derived from the printed figures (batchServes).
  * Lines in g or each, and lines the owner leaves out, are added at service.
  *
  * Session's calls (r109): p is an input with presets, because the published
@@ -150,10 +151,28 @@ export function batchMl(ml: number, m: Measure = 'as_written'): string {
   return ozText(ml, US_FL_OZ_ML, true);
 }
 
+/** The ml a bottle figure prints as in `m`, as a number: what `batchMl` says, so the sentences can be checked against each other. */
+function printedMl(ml: number, m: Measure): number {
+  if (m !== 'oz' || ml < US_FL_OZ_ML / 8) return ml;
+  return (Math.max(1, Math.floor((ml / US_FL_OZ_ML) * 8 + EPS)) / 8) * US_FL_OZ_ML;
+}
+
+/**
+ * The serves the sentences say. In ml they are the plan's. In US oz each part, the water and the pour floor to an eighth on
+ * their own, so the bottle filled as printed can hold less than the plan's serves x the printed pour; the serves said are then
+ * what the printed contents hold of the printed pour (never more than the plan's), so "N serves" is true of the figures beside it.
+ */
+export function batchServes(p: BatchPlan, m: Measure = 'as_written'): number {
+  if (m !== 'oz') return p.serves;
+  const held = p.parts.reduce((s, x) => s + printedMl(x.ml, m), 0) + printedMl(p.waterMl, m);
+  return Math.min(p.serves, Math.floor(held / printedMl(p.pourMl, m) + EPS));
+}
+
 /** "1 l bottle: 9 serves, pour 108 ml." */
 export function batchHead(p: BatchPlan, m: Measure = 'as_written'): string {
   const pour = m === 'oz' ? batchMl(p.pourMl, m) : `${qtyText(Math.round(p.pourMl))} ml`;
-  return `${bottleWords(p.bottleMl)} bottle: ${p.serves} ${p.serves === 1 ? 'serve' : 'serves'}, pour ${pour}.`;
+  const n = batchServes(p, m);
+  return `${bottleWords(p.bottleMl)} bottle: ${n} ${n === 1 ? 'serve' : 'serves'}, pour ${pour}.`;
 }
 
 /** "Gin 270 ml, Bitters 8 ml (18 dashes), Water 162 ml. 28 ml spare." Outside As written, a typed volume is not repeated. */

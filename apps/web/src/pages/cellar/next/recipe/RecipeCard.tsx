@@ -146,7 +146,7 @@ export default function RecipeCard({
   const amount = (l: (typeof v.lines)[number]) => inMeasure(l.qtyEntered * n, l.unitCode, measure, multi);
   const converted = converts(v.lines.map((l) => ({ qty: l.qtyEntered * n, unit: l.unitCode })), measure, multi);
   const batched = batchAnswer(v, batch);
-  const batchMoney = batchCost(batched, exact, showCost ? sayMoney : null);
+  const batchMoney = batchCost(batched, exact, showCost ? sayMoney : null, measure);
 
   return (
     <>

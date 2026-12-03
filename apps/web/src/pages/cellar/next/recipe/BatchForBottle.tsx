@@ -11,7 +11,7 @@
 import { useId } from 'react';
 import type { RecipeVersion } from '../../../../services/api/recipes';
 import {
-  BOTTLES, BOTTLE_SAID, WATER_PRESETS, WATER_SAID, batchAtService, batchConverts, batchHead, batchMl, batchParts, bottleWords,
+  BOTTLES, BOTTLE_SAID, WATER_PRESETS, WATER_SAID, batchAtService, batchConverts, batchHead, batchMl, batchParts, batchServes, bottleWords,
   planBatch, readBottle, readWater, type BatchAnswer,
 } from './recipeBatch';
 import { MEASURE_FOOT, type Measure } from './measureDialect';
@@ -37,9 +37,9 @@ export function batchAnswer(v: RecipeVersion, s: BatchState): BatchAnswer | null
 }
 
 /** What the card says of the batch's cost; null when no cost is shown. */
-export function batchCost(a: BatchAnswer | null, exact: number | null, sayMoney: ((n: number) => string) | null): string | null {
+export function batchCost(a: BatchAnswer | null, exact: number | null, sayMoney: ((n: number) => string) | null, measure: Measure = 'as_written'): string | null {
   if (!sayMoney || !a || a.kind !== 'plan') return null;
-  const n = a.plan.serves;
+  const n = batchServes(a.plan, measure);
   return exact == null
     ? `What ${n} serves cost is not known.`
     : `${n} serves cost ${sayMoney(scaledCost(exact, n))} at today's prices, with what is added at service.`;

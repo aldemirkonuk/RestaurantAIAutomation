@@ -1,6 +1,6 @@
 /** r111 drinks-r111-4: the batch box follows the card's measure; the plan, the bottle and the saved spec do not change. */
 import { describe, expect, it } from 'vitest';
-import { batchAtService, batchConverts, batchHead, batchMl, batchParts, planBatch, type BatchPlan } from './recipeBatch';
+import { batchAtService, batchConverts, batchHead, batchMl, batchParts, batchServes, planBatch, type BatchPlan } from './recipeBatch';
 import { US_FL_OZ_ML } from './measureDialect';
 
 const ml = (id: string, name: string, qty: number) => ({ id, name, qtyEntered: qty, unitCode: 'ml', qtyBase: qty * 10, baseUnit: 'ml10' });
@@ -68,5 +68,36 @@ describe('the batch box in the bar\'s measure', () => {
     const p = plan([ml('g', 'Gin', 45), ml('s', 'Soda', 60)], ['s']);
     expect(batchAtService(p)).toBe('Add at service, each serve: Soda 60 ml.');
     expect(batchAtService(p, 'oz')).toBe('Add at service, each serve: Soda 2 oz.');
+  });
+
+  // Walk W (r111): each oz figure floors on its own, so the bottle filled as printed can hold less than the ml plan's
+  // serves x the printed pour. The serves said in oz come from the printed figures.
+  it('the serves said in oz are held by the printed ounces: serves x printed pour never passes the printed contents', () => {
+    const ozMl = (t: string) => (eighthsOf(t) / 8) * US_FL_OZ_ML;
+    const specs: Array<[number[], number, number]> = [];
+    for (const parts of [[22.5, 22.5, 22.5], [45, 22.5, 22.5], [30, 30, 27.5], [50, 25, 20], [60, 15, 15]]) {
+      for (const pct of [0, 10, 20, 25]) for (const bottle of [700, 750, 1000, 1750]) specs.push([parts, pct, bottle]);
+    }
+    for (const [parts, pct, bottle] of specs) {
+      const a = planBatch(parts.map((q, i) => ml(`l${i}`, `P${i}`, q)), 1, new Set(), pct, bottle);
+      if (a.kind !== 'plan') continue;
+      const p = a.plan;
+      const held = [...p.parts.map((x) => batchMl(x.ml, 'oz')), ...(p.waterMl > 0 ? [batchMl(p.waterMl, 'oz')] : [])].reduce((t, x) => t + ozMl(x), 0);
+      const pour = ozMl(batchMl(p.pourMl, 'oz'));
+      const n = batchServes(p, 'oz');
+      expect(n * pour, `${parts} @${pct}% in ${bottle}`).toBeLessThanOrEqual(held + 1e-6);
+      expect(n).toBeLessThanOrEqual(p.serves);
+      expect(batchHead(p, 'oz')).toContain(`${n} ${n === 1 ? 'serve' : 'serves'}`);
+      // ml readings are the plan's own.
+      expect(batchServes(p, 'ml')).toBe(p.serves);
+      expect(batchServes(p)).toBe(p.serves);
+    }
+  });
+
+  it('22.5 / 22.5 / 22.5 ml at 10 % in a litre says 12 serves in oz (13 would leave the last one short), 13 in ml', () => {
+    const a = planBatch([ml('a', 'A', 22.5), ml('b', 'B', 22.5), ml('c', 'C', 22.5)], 1, new Set(), 10, 1000);
+    if (a.kind !== 'plan') throw new Error(a.kind);
+    expect(batchHead(a.plan)).toBe('1 l bottle: 13 serves, pour 74 ml.');
+    expect(batchHead(a.plan, 'oz')).toBe('1 l bottle: 12 serves, pour 2½ oz.');
   });
 });
