@@ -57,6 +57,7 @@ import { MENU_PRICES_UNREAD, MenuPriceCell } from '../cellar/next/recipe/MenuPri
 import MenuDishesOffer from './MenuDishesOffer';
 import { dishMatches, sectionsOf } from './fold';
 import { AllergenCell, AllergenCheck, keptFor } from '../cellar/next/recipe/ListAllergens';
+import AllergenChartButton from '../cellar/next/recipe/AllergenChart';
 import { CostWaits, NoRecipeYet } from '../cellar/next/recipe/ListCostWaits';
 import UseMenuPrice, { menuPriceOffer } from '../cellar/next/recipe/UseMenuPrice';
 import TakeMenuPrices, { type Takeable } from './TakeMenuPrices';
@@ -585,6 +586,10 @@ export default function DishesPage() {
         <p className="cl-said" style={{ marginTop: 8 }}>
           Each dish has a recipe, costed from your shelf the way a drink is.
         </p>
+        {/* Every role: the house's allergens on one printable sheet, dishes and drinks (r112 inventory-g5). */}
+        <div style={{ marginTop: 10 }}>
+          <AllergenChartButton />
+        </div>
 
         {canEdit ? <MenuDishesOffer /> : null}
         {canEdit ? <AddDish onAdded={open} sections={sections} /> : null}
