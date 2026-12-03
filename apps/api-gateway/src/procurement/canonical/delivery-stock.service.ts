@@ -15,6 +15,7 @@ import {
   PaperNote,
   HeldCause,
   notHouseMoney,
+  currencyOf,
 } from "./paper-landed-cost";
 import { CostTaxBasis, HouseTax, houseReclaims } from "../landed-cost";
 import { splitPath } from "./correctable-paths";
@@ -176,6 +177,10 @@ interface LineRow {
   /** The house item's own unit (`restaurant_inventory.uom`), attached after the read (R8). */
   item_uom?: string | null;
   in_item_unit?: boolean;
+  /** `procurement_document_lines.id`: what a credit claim names (r110). */
+  id?: string;
+  /** r110: credited price claims on this line, in its printed terms. */
+  credit?: number | null;
 }
 
 /** The weights a house item may be kept in (`restaurant_inventory_uom_check`, ADR 0070). */
@@ -986,6 +991,138 @@ export class DeliveryStockService {
     return { ok: true, value: row?.inventory_id ? new Set([row.inventory_id]) : undefined };
   }
 
+  /**
+   * The credited PRICE claims on these invoices, summed per line, read a page
+   * at a time (r110). A failed read is not "none" (ADR 0067): no cost is posted
+   * on a paper whose credits could not be seen.
+   */
+  private async creditedPriceClaims(
+    restaurantId: string,
+    documentIds: string[],
+  ): Promise<StockResult<Map<string, { amount: number; currencies: Set<string> }>>> {
+    const out = new Map<string, { amount: number; currencies: Set<string> }>();
+    if (!documentIds.length) return { ok: true, value: out };
+    for (let from = 0; ; from += 1000) {
+      const read = await this.db
+        .getClient()
+        .from("procurement_credits")
+        .select("id, document_line_id, credited_amount, currency")
+        .eq("restaurant_id", restaurantId)
+        .in("document_id", documentIds)
+        .eq("state", "credited")
+        .eq("reason", "price_variance")
+        .order("id", { ascending: true })
+        .range(from, from + 999);
+      if (read.error)
+        return { ok: false, status: 500, error: `the credits on the invoices could not be read (${read.error.message}), so no cost is posted on a paper that may have been credited. Retry is safe.` };
+      const rows = (read.data ?? []) as { document_line_id: string | null; credited_amount: number | string | null; currency: string | null }[];
+      for (const r of rows) {
+        if (!r.document_line_id || r.credited_amount == null) continue;
+        const was = out.get(r.document_line_id) ?? { amount: 0, currencies: new Set<string>() };
+        // Cents, so two credits of 0.10 and 0.20 are 0.30 and not 0.30000000000000004.
+        was.amount = Math.round(was.amount * 100 + Number(r.credited_amount) * 100) / 100;
+        const money = currencyOf(r.currency);
+        if (money) was.currencies.add(money);
+        out.set(r.document_line_id, was);
+      }
+      if (rows.length < 1000) break;
+    }
+    return { ok: true, value: out };
+  }
+
+  /**
+   * r110 (DD-r109-29): a credited PRICE claim lowers the cost of the lots its
+   * line settled, and the sales already made from them follow.
+   *
+   * Runs after a claim moves to `credited`. Only a `price_variance` claim moves
+   * a bottle's cost: a claim for bottles short, damaged or never sent pays back
+   * bottles that are not on the shelf, so what a bottle on the shelf cost is
+   * unchanged. Only the claimed line's item is posted (`only`), on each VERIFIED
+   * delivery the claim's paper is the invoice on, through verify's own
+   * derivation (`agreedPrices` now takes the credit off the line), so a later
+   * verify or correction keeps the credit instead of undoing it. The reason
+   * `credit <id> of document <doc>` makes a replay post the same arguments,
+   * and `finalise_delivery_cost` writes nothing for a lot already at that cost.
+   */
+  async recostAfterCredit(
+    restaurantId: string,
+    creditId: string,
+    userId: string | null,
+  ): Promise<StockResult<CorrectionRecost & { note?: string }>> {
+    const credit = await this.db
+      .getClient()
+      .from("procurement_credits")
+      .select("id, state, reason, document_id, document_line_id")
+      .eq("restaurant_id", restaurantId)
+      .eq("id", creditId)
+      .maybeSingle();
+    if (credit.error)
+      return { ok: false, status: 500, error: `the claim ${creditId} could not be read to re-cost its lots: ${credit.error.message}. The claim stands; nothing was revalued.` };
+    if (!credit.data) return { ok: false, status: 404, error: "Claim not found" };
+    const c = credit.data as { state: string; reason: string; document_id: string | null; document_line_id: string | null };
+    const none = (note: string) => ({ ok: true as const, value: { costField: false, deliveries: [], note } });
+    if (c.state !== "credited") return none("the claim is not credited, so no cost moves");
+    if (c.reason !== "price_variance")
+      return none("a credit for bottles short, damaged or never sent pays back bottles that are not on the shelf, so what a bottle on the shelf cost does not change");
+    if (!c.document_id || !c.document_line_id) return none("the claim names no invoice line, so which lots it lowers is not known; nothing was revalued");
+    const line = await this.db
+      .getClient()
+      .from("procurement_document_lines")
+      .select("inventory_id")
+      .eq("restaurant_id", restaurantId)
+      .eq("id", c.document_line_id)
+      .maybeSingle();
+    if (line.error)
+      return { ok: false, status: 500, error: `the claimed line could not be read: ${line.error.message}. The claim stands; nothing was revalued.` };
+    const item = (line.data as { inventory_id?: string | null } | null)?.inventory_id ?? null;
+    if (!item) return none("the claimed line names no item on the shelf, so no lot's cost moves");
+    const join = await this.db
+      .getClient()
+      .from("document_deliveries")
+      .select("delivery_id, role")
+      .eq("document_id", c.document_id)
+      .eq("role", "invoice");
+    if (join.error)
+      return { ok: false, status: 500, error: `the deliveries this claim's paper prices could not be read: ${join.error.message}. The claim stands; nothing was revalued.` };
+    const reason = `credit ${creditId} of document ${c.document_id}`;
+    const out: CorrectionRecost = { costField: true, deliveries: [] };
+    const only = new Set([item]);
+    for (const deliveryId of [...new Set(((join.data ?? []) as { delivery_id: string }[]).map((r) => r.delivery_id))]) {
+      const delivery = await this.deliveryFor(restaurantId, deliveryId);
+      if (!delivery.ok) return delivery;
+      if (delivery.value.state !== "VERIFIED") {
+        out.deliveries.push({ deliveryId, recosted: [], kept: [], salesRestated: 0, drawnBefore: 0, note: `delivery ${deliveryId} is not verified yet, so its lots are still provisional; verifying it costs the credited price` });
+        continue;
+      }
+      const booked = await this.bookedSoFar(deliveryId);
+      if (!booked.ok) return booked;
+      const costed = await this.finaliseAtVerified(restaurantId, deliveryId, userId, only, reason);
+      if (!costed.ok) return costed;
+      const kept = costed.value.stillProvisional.map((k) => ({
+        inventoryId: k.inventoryId,
+        reason: `${k.reason.replace(/\s*The lot stays provisional[^]*$/, "")} Its lots keep the cost they had; nothing was revalued.`,
+      }));
+      let salesRestated = 0;
+      let drawnBefore = 0;
+      for (const f of costed.value.finalised) {
+        drawnBefore += Math.max(0, (booked.value.get(f.inventoryId) ?? 0) - f.bottlesMatched);
+        if (!delivery.value.orderId) continue;
+        const restated = await this.db.getClient().rpc("restate_sale_cost", {
+          p_restaurant_id: restaurantId,
+          p_inventory_id: f.inventoryId,
+          p_source_order_id: delivery.value.orderId,
+          p_unit_cost: f.unitCost,
+          p_performed_by: userId,
+        });
+        if (restated.error)
+          return { ok: false, status: 503, error: `the lots of item ${f.inventoryId} carry the credited cost, but the sales already made from them were not restated: ${restated.error.message}. Recording the credit again, or verifying the delivery again, is safe.` };
+        salesRestated += Number((restated.data as { rows_restated?: number } | null)?.rows_restated ?? 0);
+      }
+      out.deliveries.push({ deliveryId, recosted: costed.value.finalised, kept, salesRestated, drawnBefore });
+    }
+    return { ok: true, value: out };
+  }
+
   /** Each paper's corrections, oldest first, read a page at a time (r109). A failed read is not "none" (ADR 0067). */
   private async correctionsOf(documentIds: string[]): Promise<StockResult<Map<string, CorrectionRowLite[]>>> {
     const out = new Map<string, CorrectionRowLite[]>();
@@ -1673,6 +1810,7 @@ export class DeliveryStockService {
     }
     const moneyOfPaper = new Map(papers.map((r) => [r.id, notHouseMoney(r.currency, houseCurrency)]));
 
+    const creditHeld = new Map<string, string>();
     const lineByKey = new Map<string, LineRow>();
     const invoiceLines: LineRow[] = [];
     const invoiceSet = new Set(invoiceIds);
@@ -1681,7 +1819,7 @@ export class DeliveryStockService {
         .getClient()
         .from("procurement_document_lines")
         .select(
-          "document_id, line_no, inventory_id, qty, qty_bottles, free_goods_qty, unit_price, uom, pack_size, price_base_qty, price_base_uom, line_total, allowance, deposit, printed, description, vendor_sku, format_ml",
+          "id, document_id, line_no, inventory_id, qty, qty_bottles, free_goods_qty, unit_price, uom, pack_size, price_base_qty, price_base_uom, line_total, allowance, deposit, printed, description, vendor_sku, format_ml",
         )
         .eq("restaurant_id", restaurantId)
         .in("document_id", allIds)
@@ -1696,6 +1834,21 @@ export class DeliveryStockService {
       const laid = overlaid((read.data ?? []) as unknown as LineRow[], corrections, papers);
       const rows = laid.rows;
       papers = laid.papers;
+      // r110 (DD-r109-29): a credited PRICE claim lowers its line's cost.
+      const credited = await this.creditedPriceClaims(restaurantId, invoiceIds);
+      if (!credited.ok) return credited;
+      const paperMoney = new Map(papers.map((h) => [h.id, currencyOf(h.currency)]));
+      for (const line of rows) {
+        const c = line.id ? credited.value.get(line.id) : undefined;
+        if (!c) continue;
+        const money = paperMoney.get(line.document_id) ?? null;
+        if (c.currencies.size !== 1 || !money || !c.currencies.has(money)) {
+          // A credit in another money (or none) is not subtracted unconverted.
+          if (line.inventory_id) creditHeld.set(line.inventory_id, `a credit of ${c.amount} on line ${line.line_no} is not in the invoice's money (${[...c.currencies].join(", ") || "none named"} against ${money ?? "none named"}), so it is not taken off its cost. The lot stays provisional.`);
+          continue;
+        }
+        line.credit = c.amount;
+      }
       // R8: a weighed line is costed per one of its ITEM's unit.
       const units = await this.itemUnits(restaurantId, rows.map((l) => l.inventory_id));
       if (!units.ok) return units;
@@ -1732,6 +1885,11 @@ export class DeliveryStockService {
     const refused = landed.refused;
     const held = landed.held;
     const heldCause = landed.heldCause;
+    for (const [id, why] of creditHeld) {
+      landed.byItem.delete(id);
+      held.set(id, why);
+      heldCause.set(id, "currency");
+    }
     for (const [id, p] of [...lineOnly]) {
       const why = held.get(id);
       // A line price in another currency is no stand-in either (QA 15 (5)).
