@@ -134,7 +134,8 @@ describe('a cutting laid flat', () => {
       const name = `Show ${spec.title} full screen`;
       if (readsRegister(spec)) {
         const button = screen.getByRole('button', { name });
-        expect(button).toHaveAttribute('title', name);
+        expect(button).toHaveAttribute('title', `${name} (V)`);
+        expect(button).toHaveAttribute('aria-keyshortcuts', 'v');
         fireEvent.click(screen.getByText('toggle arranging'));
         expect(screen.queryByRole('button', { name })).toBeNull();
       } else {

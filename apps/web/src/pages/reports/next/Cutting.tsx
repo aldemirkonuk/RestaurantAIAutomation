@@ -681,7 +681,8 @@ function CuttingBody({
                 type="button"
                 className="rp-flat-open rp-ink rp-focus rp-no-drag"
                 aria-label={flatLabel}
-                title={flatLabel}
+                title={`${flatLabel} (V)`}
+                aria-keyshortcuts="v"
                 onClick={openFlat}
               >
                 <Maximize2 size={14} strokeWidth={1.6} aria-hidden />
