@@ -692,6 +692,26 @@ export async function repriceMenu(
   return response.data
 }
 
+/** What POST /menu-versions/:id/replace-sections made (r111 menu-g4): a NEW draft; nothing current is touched. */
+export interface ReplaceSectionsResult {
+  menuId: string
+  name: string
+  /** Lines in the new draft. */
+  lines: number
+  /** The sections replaced, as the person chose them. */
+  replaced: string[]
+}
+
+/**
+ * A new draft: the current menu without the chosen sections, plus every line
+ * of the kept read `menuId`. Owner or manager only; it becomes current only
+ * through the plan.
+ */
+export async function replaceSections(menuId: string, sections: string[]): Promise<ReplaceSectionsResult> {
+  const response = await apiClient.post<ReplaceSectionsResult>(`/menu-versions/${menuId}/replace-sections`, { sections })
+  return response.data
+}
+
 /**
  * Take a failed read off the kept list (r105 menu-6). Owner or manager; the
  * gateway retires the read (the file is kept), refuses anyone else (403) and
