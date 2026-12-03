@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
-import { CameraCapture } from '../scanner/CameraCapture'
-import { importMenu, type MenuImportSuccess, readRefusalWords } from '../../services/api/menus'
+import { useEffect, useRef, useState, type ChangeEvent } from 'react'
+import { importMenu, readRefusalWords, type MenuImportSuccess } from '../../services/api/menus'
 import { getActiveRestaurantId } from '../../services/api/client'
 import { fitPhotoForReading } from '../../lib/fitPhoto'
 import { Pending } from '@/components/onboarding/Pending'
 import { writeMenuReading } from '../../lib/houseMenuReading'
+import { fileToDataUrl } from '../../lib/photoDataUrl'
+import { elapsedWords, READING_TICK_MS } from './MenuReadingLine'
 
 /** How long a background read runs before the owner is offered the house (r109 g4). */
 export const GO_ON_AFTER_MS = 3000
@@ -53,6 +54,37 @@ export function MenuScanUpload({ onSuccess, onGoOn }: MenuScanUploadProps) {
     if (error) failureRef.current?.focus({ preventScroll: false })
   }, [error])
 
+  // How long this read has run, said every ten seconds once it passes ten.
+  // Drawn aria-hidden: the polite status line is the only thing spoken.
+  const [since, setSince] = useState<number | null>(null)
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (!loading) return
+    const start = Date.now()
+    setSince(start)
+    setNow(start)
+    const tick = setInterval(() => setNow(Date.now()), READING_TICK_MS)
+    return () => clearInterval(tick)
+  }, [loading])
+  const elapsed = loading && since !== null ? elapsedWords(now - since) : null
+
+  // One input for the photo: on a phone `capture` opens the camera, elsewhere
+  // it is the file picker. A PDF or a sheet goes by "Send a file".
+  const pickRef = useRef<HTMLInputElement | null>(null)
+  const onPick = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+    let image: string
+    try {
+      image = await fileToDataUrl(file)
+    } catch {
+      setError('That photo could not be opened. Please choose it again.')
+      return
+    }
+    await handleImage(image)
+  }
+
   const handleImage = async (imageBase64: string) => {
     setLastImage(imageBase64)
     setLoading(true)
@@ -99,7 +131,10 @@ export function MenuScanUpload({ onSuccess, onGoOn }: MenuScanUploadProps) {
     return (
       <div className="flex flex-col items-center justify-center py-16 gap-4">
         <Pending size="lg" className="flex-col gap-4 text-[#1A5E6B] font-medium" label="Reading your menu…" />
-        <p className="text-sm text-gray-400">This usually takes 10–20 seconds</p>
+        {/* The slot is held, so the words arriving move nothing. */}
+        <p aria-hidden="true" className="min-h-5 text-sm text-gray-400">
+          {elapsed ? `${elapsed} so far` : ''}
+        </p>
         {offer && reading ? (
           <>
             <p className="max-w-xs text-center text-sm text-gray-600">
@@ -113,9 +148,7 @@ export function MenuScanUpload({ onSuccess, onGoOn }: MenuScanUploadProps) {
               Go on to the house
             </button>
           </>
-        ) : (
-          <p className="text-sm text-gray-400">This usually takes 10–20 seconds</p>
-        )}
+        ) : null}
       </div>
     )
   }
@@ -134,16 +167,24 @@ export function MenuScanUpload({ onSuccess, onGoOn }: MenuScanUploadProps) {
           )}
         </div>
       )}
-      <CameraCapture
-        onCapture={handleImage}
-        onFileUpload={handleImage}
-        enableLiveDetection={false}
-        useCameraModal={true}
-        heading="Photograph the menu"
-        intro="Take a photo of the printed menu, or choose a photo or a PDF of it. Mudavym reads every line, drinks and dishes."
-        showPipeline={false}
-        tone="spread"
+      <input
+        ref={pickRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        aria-label="Photo of the menu"
+        onChange={(event) => void onPick(event)}
+        className="hidden"
       />
+      <div>
+        <h3 className="mdv-spread-drop-title mb-2">Photograph the menu</h3>
+        <p className="mdv-spread-drop-sub mb-4">
+          Take a photo of the printed menu, or choose one. Mudavym reads every line, drinks and dishes.
+        </p>
+        <button type="button" onClick={() => pickRef.current?.click()} className="mdv-btn mdv-btn--seal w-full min-h-11">
+          Take or choose a photo
+        </button>
+      </div>
     </div>
   )
 }

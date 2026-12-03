@@ -41,10 +41,10 @@ describe('MenuScanUpload after a failed read', () => {
     expect(again.className).toContain('mdv-spread-textlink')
   })
 
-  it('draws one capture panel, in the spread classes, with no indigo', async () => {
+  it('draws one photo button, in the spread classes, with no indigo and no animated scale', async () => {
     await fail()
-    expect(screen.getAllByRole('button', { name: 'Open Camera' })).toHaveLength(1)
-    expect(screen.getAllByRole('button', { name: 'Upload Image or PDF' })).toHaveLength(1)
-    expect(document.body.innerHTML).not.toMatch(/indigo/)
+    expect(screen.getAllByRole('button', { name: 'Take or choose a photo' })).toHaveLength(1)
+    expect(screen.queryByRole('button', { name: 'Open Camera' })).toBeNull()
+    expect(document.body.innerHTML).not.toMatch(/indigo|transition-all|active:scale|min-h-\[400px\]/)
   })
 })
