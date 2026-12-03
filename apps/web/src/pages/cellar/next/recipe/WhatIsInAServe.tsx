@@ -9,7 +9,10 @@
  * Allergens: a line that states nothing is named, so the card never reads as
  * allergen-free because nothing was recorded (the round-20 rule).
  */
-import type { CocktailRecipe, ServeFigure, ServeFigureKey } from '../../../../services/api/recipes';
+import { Fragment } from 'react';
+import { Link, useInRouterContext } from 'react-router-dom';
+import { inventoryHref } from '../../../../services/api/itemDishes';
+import type { CocktailRecipe, ServeFigure, ServeFigureKey, UnstatedGood } from '../../../../services/api/recipes';
 
 const ROWS: Array<[ServeFigureKey, string, string]> = [
   ['energyKcal', 'Energy', 'kcal'],
@@ -66,9 +69,78 @@ function alcoholWords(f: ServeFigure): string {
   return unknown ? `${said}, ${unknown}` : said;
 }
 
-function Allergens({ w }: { w: Extract<NonNullable<CocktailRecipe['whatIsIn']>, { readable: true }> }) {
+/** How many goods a batch names before "and N more" (recipe-nutrition.ts NAMED_PER_BATCH). */
+const NAMED_PER_BATCH = 2;
+
+/** A recipe line's good, or the goods of one batch it draws (`via`). */
+export type UnstatedPhrase = { via?: string; goods: UnstatedGood[] };
+
+/**
+ * The goods that leave an allergen unstated, as the gateway words them (r111
+ * g5): the ones that say nothing, and the batches that could not be read.
+ * An older gateway sends only words; each is then a good of its own.
+ */
+export function unstatedPhrases(goods: UnstatedGood[] | undefined, words: string[] | undefined) {
+  const list: UnstatedGood[] = goods ?? [...new Set(words ?? [])].map((name) => ({ name }));
+  const group = (unread: boolean) => {
+    const out: UnstatedPhrase[] = [];
+    for (const g of list) {
+      if (Boolean(g.unread) !== unread) continue;
+      const same = g.via ? out.find((p) => p.via === g.via) : undefined;
+      if (same) same.goods.push(g);
+      else out.push({ via: g.via, goods: [g] });
+    }
+    return out;
+  };
+  const silent = group(false);
+  return { silent, unread: group(true), silentCount: silent.reduce((n, p) => n + p.goods.length, 0) };
+}
+
+/** "House London Dry Gin (in House infused gin)"; a batch's first two, then "and N more". */
+export function phraseWords(p: UnstatedPhrase): string {
+  const more = p.goods.length - NAMED_PER_BATCH;
+  const shown = p.goods.slice(0, NAMED_PER_BATCH).map((g) => g.name).join(', ');
+  return `${shown}${more > 0 ? ` and ${more} more` : ''}${p.via ? ` (in ${p.via})` : ''}`;
+}
+
+/** A good's name; for those who may state nutrition, it opens the good in Inventory to fill it. */
+function GoodName({ g, mayEdit }: { g: UnstatedGood; mayEdit: boolean }) {
+  const inRouter = useInRouterContext();
+  if (!mayEdit || !g.inventoryId || g.unread) return <>{g.name}</>;
+  const href = inventoryHref(g.inventoryId);
+  return inRouter ? (
+    <Link to={href} className="cl-focus" data-testid="recipe-whatisin-unstated-good">{g.name}</Link>
+  ) : (
+    <a href={href} className="cl-focus" data-testid="recipe-whatisin-unstated-good">{g.name}</a>
+  );
+}
+
+function Phrases({ phrases, mayEdit }: { phrases: UnstatedPhrase[]; mayEdit: boolean }) {
+  return (
+    <>
+      {phrases.map((p, i) => {
+        const more = p.goods.length - NAMED_PER_BATCH;
+        return (
+          <Fragment key={`${p.via ?? ''}:${p.goods[0].name}`}>
+            {i > 0 ? ', ' : null}
+            {p.goods.slice(0, NAMED_PER_BATCH).map((g, j) => (
+              <Fragment key={g.name}>
+                {j > 0 ? ', ' : null}
+                <GoodName g={g} mayEdit={mayEdit} />
+              </Fragment>
+            ))}
+            {more > 0 ? ` and ${more} more` : null}
+            {p.via ? ` (in ${p.via})` : null}
+          </Fragment>
+        );
+      })}
+    </>
+  );
+}
+
+function Allergens({ w, mayEdit }: { w: Extract<NonNullable<CocktailRecipe['whatIsIn']>, { readable: true }>; mayEdit: boolean }) {
   const stated = Object.entries(w.allergens).filter(([, s]) => s === 'contains' || s === 'may_contain');
-  const unstatedBy = w.allergensUnstatedBy ?? [];
+  const { silent, unread, silentCount } = unstatedPhrases(w.allergensUnstatedGoods, w.allergensUnstatedBy);
   return (
     <>
       {stated.length > 0 ? (
@@ -79,10 +151,22 @@ function Allergens({ w }: { w: Extract<NonNullable<CocktailRecipe['whatIsIn']>, 
           .
         </p>
       ) : null}
-      {unstatedBy.length > 0 ? (
+      {silent.length > 0 || unread.length > 0 ? (
         <p className="cl-note cl-rcp-note-warn" data-testid="recipe-whatisin-allergens-unstated">
-          No allergen can be ruled out: {names(unstatedBy)} {unstatedBy.length === 1 ? 'does' : 'do'} not say what{' '}
-          {unstatedBy.length === 1 ? 'it contains' : 'they contain'}.
+          No allergen can be ruled out:{' '}
+          {silent.length > 0 ? (
+            <>
+              <Phrases phrases={silent} mayEdit={mayEdit} /> {silentCount === 1 ? 'does' : 'do'} not say what{' '}
+              {silentCount === 1 ? 'it contains' : 'they contain'}
+            </>
+          ) : null}
+          {silent.length > 0 && unread.length > 0 ? '; ' : null}
+          {unread.length > 0 ? (
+            <>
+              <Phrases phrases={unread} mayEdit={mayEdit} /> could not be read
+            </>
+          ) : null}
+          .
         </p>
       ) : w.allergensUnstatedBy && stated.length === 0 ? (
         <p className="cl-note" data-testid="recipe-whatisin-allergens-free">Every ingredient states it is free of the 14 allergens.</p>
@@ -98,7 +182,18 @@ function Allergens({ w }: { w: Extract<NonNullable<CocktailRecipe['whatIsIn']>, 
  * ring shows whether the card was opened by key or by mouse (`cl-rcp-target`,
  * r39 walk: a click moved the focus with no ring to show where it went).
  */
-export default function WhatIsInAServe({ data, unsaved, id }: { data: CocktailRecipe; unsaved: boolean; id?: string }) {
+export default function WhatIsInAServe({
+  data,
+  unsaved,
+  id,
+  mayEdit = false,
+}: {
+  data: CocktailRecipe;
+  unsaved: boolean;
+  id?: string;
+  /** May state a good's nutrition (owner or manager, as PUT item nutrition): a silent good's name opens it. */
+  mayEdit?: boolean;
+}) {
   if (!data.current) return null;
   const dish = data.kind === 'dish';
   const unit = dish ? 'plate' : 'serve';
@@ -118,7 +213,7 @@ export default function WhatIsInAServe({ data, unsaved, id }: { data: CocktailRe
     <section className={id ? 'cl-rcp-nutrition cl-rcp-target' : 'cl-rcp-nutrition'} data-testid="recipe-whatisin" aria-label={title} id={id} tabIndex={id ? -1 : undefined}>
       <h5 className="cl-sec" style={{ margin: '0 0 4px' }}>{title}</h5>
       {unsaved ? <p className="cl-note">This is the saved recipe. Save to count your changes.</p> : null}
-      <Allergens w={w} />
+      <Allergens w={w} mayEdit={mayEdit} />
       <dl style={{ margin: '6px 0 0', fontSize: 12.5, lineHeight: 1.7 }}>
         {ROWS.map(([k, label, unit]) => (
           <div key={k} data-testid={`recipe-whatisin-${k}`}>
