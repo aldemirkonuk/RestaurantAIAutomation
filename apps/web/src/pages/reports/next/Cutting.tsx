@@ -215,7 +215,7 @@ export function TillGrainPicker({ days, grain, onGrain }: { days: number; grain?
 
 /** The chosen drawing, or — when the register cannot honestly be drawn that
  *  way at all — a sentence saying so rather than an empty frame. */
-function Drawing({
+export function Drawing({
   view,
   graph,
   windowLine,
@@ -245,7 +245,7 @@ function Drawing({
     case 'combo':
       return <ComboPlot series={view.cats!} pick={combo?.pick} onPick={combo?.onPick} />;
     case 'scatter':
-      return <PointPlot series={view.points!} />;
+      return <PointPlot series={view.points!} flat={flat} />;
     case 'heatmap':
       return <HeatGrid series={view.matrix!} />;
     case 'figure':
