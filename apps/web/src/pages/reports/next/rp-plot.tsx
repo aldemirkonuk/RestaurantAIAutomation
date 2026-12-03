@@ -667,7 +667,7 @@ export function Working({
     <div style={{ marginTop: 'auto' }}>
       <button
         type="button"
-        className="rp-eyebrow rp-ink rp-focus rp-no-drag rp-working-toggle"
+        className="rp-eyebrow rp-ink rp-focus rp-no-drag rp-working-toggle rp-hit"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
         style={{ background: 'transparent', border: 0, cursor: 'pointer' }}

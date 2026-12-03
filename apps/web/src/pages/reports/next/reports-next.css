@@ -545,6 +545,23 @@ html[data-mudavym-ground='charcoal'] .rp-tip {
 .rp-working-toggle {
   padding: 2px 0;
 }
+/* A thumb-sized hit area that is not a thumb-sized box (r111 g6): on a touch screen a centred pseudo-element at
+   least 44 px square takes the press, so the control keeps the height and padding it had and nothing around it
+   moves. min-height on the control was tried and rejected: it brought back the head and till-card shift. */
+@media (pointer: coarse) {
+  .rp-hit {
+    position: relative;
+  }
+  .rp-hit::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    transform: translate(-50%, -50%);
+  }
+}
 .rp-working {
   display: grid;
   grid-template-rows: 0fr;
