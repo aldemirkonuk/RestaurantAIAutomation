@@ -52,11 +52,12 @@ describe('MenuScanUpload sends the same photo again', () => {
 })
 
 describe('MenuScanUpload photo input and elapsed words', () => {
-  it('the one input takes an image and opens a phone camera', () => {
+  it('the one input takes an image and lets a phone choose the camera or the library', () => {
     render(<MenuScanUpload onSuccess={onSuccess} />)
     const input = document.querySelector('input[type="file"]') as HTMLInputElement
     expect(input.getAttribute('accept')).toBe('image/*')
-    expect(input.getAttribute('capture')).toBe('environment')
+    // `capture` would open only the camera and hide the photo library.
+    expect(input.hasAttribute('capture')).toBe(false)
     expect(screen.queryByRole('button', { name: 'Open Camera' })).toBeNull()
   })
 
