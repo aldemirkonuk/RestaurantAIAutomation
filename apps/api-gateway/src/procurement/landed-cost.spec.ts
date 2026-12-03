@@ -8,6 +8,7 @@ import {
   HouseTax,
   LandedCostHeader,
   LandedCostLineInput,
+  LandedCostResult,
   UnresolvedLine,
   landedCost,
   shareByLargestRemainder,
@@ -621,5 +622,228 @@ describe("shareByLargestRemainder (QA round 15, finding 3)", () => {
   it("gives nothing to a line of no value and nothing out of nothing", () => {
     expect(shareByLargestRemainder(1, [0, 50, 50])).toEqual([0, 0.5, 0.5]);
     expect(shareByLargestRemainder(0, [1, 2])).toEqual([0, 0]);
+  });
+});
+
+describe("landedCost: per-truck charges shared by bottles (r112 invoices-r112-g5)", () => {
+  const byBottles = (
+    h: Partial<LandedCostHeader>,
+    lines: LandedCostLineInput[],
+    house: HouseTax = UNSET,
+  ) =>
+    landedCost({
+      header: { ...NO_HEADER, ...h },
+      lines,
+      house,
+      charge_share_rule: "bottles",
+    });
+  // 6 bottles at 20 and 6 bottles at 200 on one truck.
+  const cheapDear = () => [
+    line({ qty: 6, unit_price: 20, line_total: 120, listed_bottles: 6, accepted_bottles: 6 }),
+    line({
+      line_no: 2,
+      qty: 6,
+      unit_price: 200,
+      line_total: 1200,
+      listed_bottles: 6,
+      accepted_bottles: 6,
+    }),
+  ];
+
+  it("the worked case: 44.00 freight on 6 x 20 and 6 x 200 is 3.67 a bottle on each", () => {
+    const r = byBottles({ freight: 44 }, cheapDear());
+    const [a, b] = r.lines.map(costed);
+    expect(r.charge_share_rule).toBe("bottles");
+    expect(a.charge_share).toBe(22);
+    expect(b.charge_share).toBe(22);
+    expect(a.landed_cost_per_bottle as number).toBeCloseTo(20 + 22 / 6, 6);
+    expect(b.landed_cost_per_bottle as number).toBeCloseTo(200 + 22 / 6, 6);
+    expect(a.basis).toContain("22.00 of the paper's freight, shared by bottles");
+    expect(a.basis).not.toContain("line value");
+  });
+
+  it("the same paper stamped value (or not stamped) still gives 0.67 and 6.67 a bottle", () => {
+    for (const rule of [undefined, null, "value"] as const) {
+      const r = landedCost({
+        header: { ...NO_HEADER, freight: 44 },
+        lines: cheapDear(),
+        house: UNSET,
+        charge_share_rule: rule,
+      });
+      const [a, b] = r.lines.map(costed);
+      expect(r.charge_share_rule).toBe("value");
+      expect(a.charge_share).toBe(4);
+      expect(b.charge_share).toBe(40);
+      expect(a.basis).toContain("shared by line value");
+    }
+  });
+
+  it("fuel, delivery and split-case go by bottles; other charges and the discount stay by value", () => {
+    const r = byBottles(
+      {
+        freight: 10,
+        fuel_surcharge: 4,
+        delivery_fee: 6,
+        split_case_fee: 4,
+        other_charges: 13.2,
+        discount_total: 6.6,
+      },
+      cheapDear(),
+    );
+    const [a, b] = r.lines.map(costed);
+    // Truck pool 24.00 by 6 / 6; other charges 13.20 and discount 6.60 by 120 / 1200.
+    expect(a.charge_share).toBeCloseTo(12 + 1.2, 6);
+    expect(b.charge_share).toBeCloseTo(12 + 12, 6);
+    expect(a.discount_share).toBeCloseTo(-0.6, 6);
+    expect(b.discount_share).toBeCloseTo(-6, 6);
+    expect(a.basis).toContain(
+      "12.00 of the paper's freight, fuel, split case, delivery, shared by bottles",
+    );
+    expect(a.basis).toContain("1.20 of the paper's other charges, shared by line value");
+    expect(a.basis).toContain("0.60 of the paper's discount, shared by line value");
+  });
+
+  it("free goods carry their bottles' share of the freight, and dilute their item", () => {
+    const r = byBottles({ freight: 12 }, [
+      line({ qty: 10, unit_price: 10, line_total: 100, listed_bottles: 10, accepted_bottles: 10, item_key: "x" }),
+      line({
+        line_no: 2,
+        qty: 2,
+        unit_price: 0,
+        line_total: 0,
+        listed_bottles: 2,
+        accepted_bottles: 2,
+        item_key: "x",
+      }),
+    ]);
+    const [paid, free] = r.lines.map(costed);
+    expect(paid.charge_share).toBe(10);
+    expect(free.charge_share).toBe(2);
+    expect(free.basis).toContain("2.00 of the paper's freight, shared by bottles");
+    const item = r.items[0];
+    expect(item.status).toBe("costed");
+    // (100 + 12) over 12 bottles.
+    if (item.status === "costed")
+      expect(item.landed_cost_per_bottle as number).toBeCloseTo(112 / 12, 6);
+  });
+
+  it("only free goods and freight: the freight still lands on their bottles", () => {
+    const r = byBottles({ freight: 5 }, [
+      line({ qty: 5, unit_price: 0, line_total: 0, listed_bottles: 5, accepted_bottles: 5 }),
+    ]);
+    expect(costed(r.lines[0]).charge_share).toBe(5);
+  });
+
+  it("short bottles: the share is by bottles listed, and only the accepted ones carry cost", () => {
+    const lines = cheapDear();
+    lines[0].accepted_bottles = 3;
+    const [a] = byBottles({ freight: 44 }, lines).lines.map(costed);
+    expect(a.charge_share).toBe(22);
+    expect(a.accepted_landed_value).toBeCloseTo((120 + 22) / 2, 6);
+    expect(a.landed_cost_per_bottle as number).toBeCloseTo(20 + 22 / 6, 6);
+  });
+
+  it("lines counted in two units are shared by value, and say why", () => {
+    const r = byBottles({ freight: 44 }, [
+      cheapDear()[0],
+      line({
+        line_no: 2,
+        qty: 3000,
+        unit_price: 0.4,
+        line_total: 1200,
+        listed_bottles: 3000,
+        accepted_bottles: 3000,
+        unit: "g",
+      }),
+    ]);
+    const [a, b] = r.lines.map(costed);
+    expect(r.charge_share_rule).toBe("value");
+    expect(a.charge_share).toBe(4);
+    expect(b.charge_share).toBe(40);
+    expect(a.basis).toContain(
+      "shared by line value, since this paper's lines count in bottles and grams",
+    );
+  });
+
+  it("one unit that is not a bottle is shared by that unit and said in it", () => {
+    const keg = (n: number, o: Partial<LandedCostLineInput>) =>
+      line({ listed_bottles: n, accepted_bottles: n, unit: "keg", ...o });
+    const r = byBottles({ freight: 30 }, [
+      keg(1, { qty: 1, unit_price: 100, line_total: 100 }),
+      keg(2, { line_no: 2, qty: 2, unit_price: 300, line_total: 600 }),
+    ]);
+    const [a, b] = r.lines.map(costed);
+    expect(a.charge_share).toBe(10);
+    expect(b.charge_share).toBe(20);
+    expect(a.basis).toContain("shared by kegs");
+  });
+
+  it("a line that cannot be priced still holds the whole paper", () => {
+    const lines = cheapDear();
+    lines[1].unit_price = null;
+    lines[1].line_total = null;
+    const r = byBottles({ freight: 44 }, lines);
+    expect(open(r.lines[0]).unresolved).toContain("could not be priced");
+  });
+
+  it("freight printed with tax inside is shared before tax for a house that reclaims, still by bottles", () => {
+    const inside = (o: Partial<LandedCostLineInput>) =>
+      line({ price_tax_basis: "includes_tax", vat_rate_percent: 20, ...o });
+    const r = byBottles(
+      { freight: 52.8, charges_tax_basis: "includes_tax", charges_vat_rate_percent: 20 },
+      [
+        inside({ qty: 6, unit_price: 24, line_total: 144, listed_bottles: 6, accepted_bottles: 6 }),
+        inside({ line_no: 2, qty: 6, unit_price: 240, line_total: 1440, listed_bottles: 6, accepted_bottles: 6 }),
+      ],
+      RECLAIMS,
+    );
+    const [a, b] = r.lines.map(costed);
+    // 52.80 with 20 % inside is 44.00 before tax: 22.00 each.
+    expect(a.charge_share).toBe(22);
+    expect(b.charge_share).toBe(22);
+  });
+
+  // Property: whatever the paper, the shares add back to each pool to the cent.
+  it("2000 seeded papers: the truck pool and the value pool each add back to the cent", () => {
+    let seed = 7;
+    const rnd = () => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return seed / 2147483648;
+    };
+    const cents = (n: number) => Math.round(n * 100);
+    for (let k = 0; k < 2000; k++) {
+      const n = 1 + Math.floor(rnd() * 6);
+      const lines = Array.from({ length: n }, (_, i) => {
+        const bottles = 1 + Math.floor(rnd() * 48);
+        const free = rnd() < 0.15;
+        const price = free ? 0 : Math.round(rnd() * 50000) / 100;
+        return line({
+          line_no: i + 1,
+          qty: bottles,
+          unit_price: price,
+          line_total: Math.round(price * bottles * 100) / 100,
+          listed_bottles: bottles,
+          accepted_bottles: Math.floor(rnd() * (bottles + 1)),
+        });
+      });
+      const h: Partial<LandedCostHeader> = {
+        freight: Math.round(rnd() * 9999) / 100,
+        fuel_surcharge: rnd() < 0.5 ? Math.round(rnd() * 999) / 100 : null,
+        delivery_fee: rnd() < 0.5 ? Math.round(rnd() * 999) / 100 : null,
+        other_charges: rnd() < 0.5 ? Math.round(rnd() * 999) / 100 : null,
+      };
+      const r: LandedCostResult = byBottles(h, lines);
+      if (r.lines.some((l) => l.status !== "costed")) continue;
+      const truck = cents((h.freight ?? 0) + (h.fuel_surcharge ?? 0) + (h.delivery_fee ?? 0));
+      const all = truck + cents(h.other_charges ?? 0);
+      const got = r.lines.map(costed);
+      expect(got.reduce((s, l) => s + cents(l.charge_share), 0)).toBe(all);
+      // The truck pool alone, by bottles: each share within a cent of exact.
+      const listed = got.reduce((s, l) => s + l.listed_bottles, 0);
+      if (!h.other_charges) {
+        for (const l of got)
+          expect(Math.abs(cents(l.charge_share) - (truck * l.listed_bottles) / listed)).toBeLessThan(1);
+      }
+    }
   });
 });

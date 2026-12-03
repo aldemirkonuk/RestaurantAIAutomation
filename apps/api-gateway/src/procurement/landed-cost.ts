@@ -9,8 +9,13 @@
  *   qty × price ÷ base, the `allowance` and the `deposit`: the allowance comes
  *   off only when the total is the gross, never twice. No total printed →
  *   qty × price ÷ base − allowance. Any other mismatch is unresolved.
- * - Charges and the header discount (negative) are shared over the STOCKED
- *   lines by net line value (F3).
+ * - Freight, fuel, delivery and split-case fees are shared over the STOCKED
+ *   lines by the bottles each lists, free goods included, when the paper's
+ *   rule is `bottles` (r112 invoices-r112-g5, superseding F3 for these four):
+ *   a bottle costs the truck the same whatever its price. Other charges and
+ *   the header discount (negative) stay shared by net line value (F3), and
+ *   so does everything on a paper stamped `value` (verified before r112), so
+ *   a correction never moves an old paper's cost for an unrelated reason.
  * - Deposits are never value (F14). A free-goods line adds bottles, no
  *   value, and dilutes its item (pooled by `item_key`).
  * - Tax (KDV) follows ADR 0359 C3: each line states whether its price holds
@@ -96,10 +101,15 @@ export interface LandedCostLineInput {
   unit?: string | null;
 }
 
+/** `procurement_documents.charge_share_rule`: how a paper's per-truck charges are shared. */
+export type ChargeShareRule = "value" | "bottles";
+
 export interface LandedCostInput {
   header: LandedCostHeader;
   lines: LandedCostLineInput[];
   house: HouseTax;
+  /** The paper's stamped rule. Absent or null is `value`, as every paper before r112. */
+  charge_share_rule?: ChargeShareRule | null;
 }
 
 export interface CostedLine {
@@ -160,6 +170,12 @@ export type LandedItem =
 
 export interface LandedCostResult {
   house: HouseTax;
+  /**
+   * The rule the per-truck charges were shared by. `value` when the paper is
+   * stamped so, or when its lines count in more than one unit (bottles cannot
+   * be added to grams).
+   */
+  charge_share_rule: ChargeShareRule;
   /** The paper's charges and discount as printed. */
   charges_total: number;
   discount_total: number;
@@ -179,6 +195,14 @@ export const CHARGE_FIELDS = [
   "delivery_fee",
   "other_charges",
 ] as const;
+
+/** The per-truck charges a `bottles` paper shares by the bottles each line lists. */
+export const BOTTLE_CHARGE_FIELDS: readonly (typeof CHARGE_FIELDS)[number][] = [
+  "freight",
+  "fuel_surcharge",
+  "split_case_fee",
+  "delivery_fee",
+];
 
 const CHARGE_WORDS: Record<(typeof CHARGE_FIELDS)[number], string> = {
   freight: "freight",
@@ -501,7 +525,10 @@ export function landedCost(input: LandedCostInput): LandedCostResult {
 
   let paperProblem: string | null = null;
   let charges = 0;
+  let truckCharges = 0;
   const chargeNames: string[] = [];
+  const truckNames: string[] = [];
+  const valueNames: string[] = [];
   for (const f of CHARGE_FIELDS) {
     const v = header[f];
     if (v == null || v === 0) continue;
@@ -511,6 +538,10 @@ export function landedCost(input: LandedCostInput): LandedCostResult {
     }
     charges += v;
     chargeNames.push(CHARGE_WORDS[f]);
+    if (BOTTLE_CHARGE_FIELDS.includes(f)) {
+      truckCharges += v;
+      truckNames.push(CHARGE_WORDS[f]);
+    } else valueNames.push(CHARGE_WORDS[f]);
   }
   const discount = header.discount_total ?? 0;
   if (!isNum(discount) || discount < 0) {
@@ -655,14 +686,45 @@ export function landedCost(input: LandedCostInput): LandedCostResult {
     }
   }
 
-  // Step 2: share the paper's charges and discount by the lines' cost value (F3).
+  // Step 2 (r112 g5): a `bottles` paper shares its per-truck charges by the
+  // bottles each priced or free line lists; the rest, and every charge of a
+  // `value` paper, by the lines' cost value (F3). Bottles are only added to
+  // bottles: a paper whose lines count in two units is shared by value.
+  const countUnits = [...new Set(valueSteps.map((x) => unitNoun(x.line.unit)))];
+  const byBottles =
+    input.charge_share_rule === "bottles" &&
+    truckCharges > 0 &&
+    countUnits.length === 1;
+  const fellBack =
+    input.charge_share_rule === "bottles" &&
+    truckCharges > 0 &&
+    countUnits.length > 1;
+  const countNoun = countUnits[0] ?? "bottle";
+  // Whole cents per pool, so the two pools add back to the charges exactly.
+  const chargeCentsAll = Math.round(C * 100);
+  const truckCentsAll = byBottles
+    ? Math.min(
+        chargeCentsAll,
+        Math.round((charges > 0 ? (C * truckCharges) / charges : 0) * 100),
+      )
+    : 0;
+  const valueCentsAll = chargeCentsAll - truckCentsAll;
+
   const base = valueSteps.reduce((s, x) => s + x.tax.cost, 0);
+  const counted = valueSteps.reduce(
+    (s, x) => s + (x.line.listed_bottles as number),
+    0,
+  );
   const needsShare = charges > 0 || D > 0;
+  // What must be shared by value: everything but a `bottles` paper's truck charges.
+  const needsValueShare = valueCentsAll > 0 || D > 0;
   const firstOpen = steps.find((x) => x.kind === "unresolved");
   let shareProblem: string | null = paperProblem;
   if (!shareProblem && needsShare && firstOpen) {
     shareProblem = `Line ${firstOpen.line.line_no} could not be priced, so this paper's charges and discount cannot be shared out and no line's cost is final.`;
-  } else if (!shareProblem && needsShare && base <= 0) {
+  } else if (!shareProblem && truckCentsAll > 0 && counted <= 0) {
+    shareProblem = `This paper has ${truckNames.join(", ")} but no stock line listing any ${countNoun}s to carry them.`;
+  } else if (!shareProblem && needsValueShare && base <= 0) {
     shareProblem = `This paper has charges or a discount but no priced stock line to carry them.`;
   } else if (!shareProblem && Dc > base + C) {
     shareProblem = `This paper's discount of ${m(D)} is more than its stock and charges, so no line's cost is final.`;
@@ -674,7 +736,14 @@ export function landedCost(input: LandedCostInput): LandedCostResult {
   // The shares are whole cents that add back to the charges and the discount
   // exactly (largest remainder), not floats rounded later per bottle.
   const weights = steps.map((x) => (x.kind === "value" ? x.tax.cost : 0));
-  const chargeCents = shareByLargestRemainder(C, weights);
+  const bottleWeights = steps.map((x) =>
+    x.kind === "value" ? (x.line.listed_bottles as number) : 0,
+  );
+  const valueChargeCents = shareByLargestRemainder(valueCentsAll / 100, weights);
+  const truckChargeCents = shareByLargestRemainder(
+    truckCentsAll / 100,
+    bottleWeights,
+  );
   const discountCents = Dc > 0 ? shareByLargestRemainder(Dc, weights) : weights.map(() => 0);
 
   const out: LandedLine[] = steps.map((x, i): LandedLine => {
@@ -694,7 +763,10 @@ export function landedCost(input: LandedCostInput): LandedCostResult {
 
     const cost_value = x.tax.cost;
     const discount_share = discountCents[i] > 0 ? -discountCents[i] : 0;
-    const charge_share = chargeCents[i];
+    const truck_share = truckChargeCents[i];
+    const value_charge_share = valueChargeCents[i];
+    // Whole cents, so the sum is exact before it is said in money.
+    const charge_share = Math.round((truck_share + value_charge_share) * 100) / 100;
     const landed_value = cost_value + discount_share + charge_share;
     const listed = x.line.listed_bottles as number;
     const accepted = x.line.accepted_bottles;
@@ -713,9 +785,18 @@ export function landedCost(input: LandedCostInput): LandedCostResult {
       );
     else said.push(`For cost, ${x.tax.said}: ${m(cost_value)}.`);
     const headerSaid = (t: TaxTreated) => (t.ok ? `; ${t.said}` : "");
-    if (charge_share > 0) {
+    if (truck_share > 0) {
       said.push(
-        `It carries ${m(charge_share)} of the paper's ${chargeNames.join(", ")}, shared by line value${headerSaid(chargesT)}.`,
+        `It carries ${m(truck_share)} of the paper's ${truckNames.join(", ")}, shared by ${countNoun}s${headerSaid(chargesT)}.`,
+      );
+    }
+    if (value_charge_share > 0) {
+      const names = byBottles ? valueNames : chargeNames;
+      const why = fellBack
+        ? `, since this paper's lines count in ${countUnits.map((x) => `${x}s`).join(" and ")}`
+        : "";
+      said.push(
+        `It carries ${m(value_charge_share)} of the paper's ${names.join(", ")}, shared by line value${why}${headerSaid(chargesT)}.`,
       );
     }
     if (discount_share < 0) {
@@ -906,6 +987,7 @@ export function landedCost(input: LandedCostInput): LandedCostResult {
 
   return {
     house,
+    charge_share_rule: byBottles ? "bottles" : "value",
     charges_total: charges,
     discount_total: D,
     left_out: leftOut.length
