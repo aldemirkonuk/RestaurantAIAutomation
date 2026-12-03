@@ -676,12 +676,17 @@ export function LedgerDays({ restaurantId, id, uom, thing }: { restaurantId: str
         .map(([k, word]) => ({ k, word, n: days.reduce((sum, d) => sum + d[k], 0) }))
         .filter((t) => t.n !== 0)
     : [];
-  const zoneUnset = q.isError && /time zone/i.test(String((q.error as { response?: { data?: { message?: unknown } } })?.response?.data?.message ?? ''));
+  // Only the refusal's own words: a failed zone READ also says "time zone" and is not "unset".
+  const refusal = q.isError ? String((q.error as { response?: { data?: { message?: unknown } } })?.response?.data?.message ?? '') : '';
+  const zoneUnset = /this house has no time zone set/i.test(refusal);
+  const zoneUnknown = /is not a time zone this server knows/i.test(refusal);
   const note = q.isPending
     ? 'Reading the stock book…'
     : q.isError
       ? zoneUnset
         ? "The house's time zone is not set, so its days cannot be drawn. This is unread, not a shelf where nothing moved."
+        : zoneUnknown
+          ? "The house's time zone is not one this server knows, so its days cannot be drawn. This is unread, not a shelf where nothing moved."
         : "The stock book's days could not be read. This is unread, not a shelf where nothing moved."
       : !days
         ? `The stock book did not say this ${thing}'s days. This is unread, not a shelf where nothing moved.`
