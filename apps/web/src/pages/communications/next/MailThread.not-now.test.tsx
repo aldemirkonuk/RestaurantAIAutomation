@@ -129,6 +129,19 @@ describe('Not now on a thread', () => {
     expect(api.delete).not.toHaveBeenCalled();
   });
 
+  it('Escape with the choices open closes only the choices; the thread stays, and the next Escape goes back (r112 mail-r112-8)', async () => {
+    mount();
+    fireEvent.click(await screen.findByTestId('thread-not-now-open'));
+    expect(screen.getByTestId('thread-not-now-choices')).toBeInTheDocument();
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByTestId('thread-not-now-choices')).toBeNull());
+    expect(screen.getByTestId('thread-not-now-open')).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getAllByTestId('mail-letter').length).toBeGreaterThan(0);
+    expect(api.post.mock.calls.filter((c) => c[0] === '/mail/thread/not-now')).toHaveLength(0);
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByTestId('thread-not-now-open')).toBeNull());
+  });
+
   it.each(['staff', 'waiter', ''])('role %p sees no Not now', async (role) => {
     as(role);
     mount();
