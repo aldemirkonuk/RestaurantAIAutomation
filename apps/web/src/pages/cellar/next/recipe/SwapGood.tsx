@@ -7,9 +7,13 @@
  * (linkLines.ts), so each one keeps its earlier version.
  *
  * Each line keeps its quantity and unit; `inventoryId` and `label` change. A
- * usable share is a fact about the old good (45% of a lime is juice), so it is
- * never carried onto the new one: the swapped line is sent with none, and the
- * plan says so, per drink, so the owner sets it again if the new good needs one. A line measured another way than the new good is counted (ml by
+ * swapped line with a usable share below 100% is asked about once per swap
+ * before Confirm (r111 drinks-g5, the S3 ruling): "Keep it for the new good"
+ * (the default, the share is sent unchanged) or "Clear it" (sent as null), and
+ * the result says which. Keep is the default because a wrong carried share
+ * overstates cost (the margin reads low), while a silent drop understates it
+ * (the margin reads high, the dangerous direction). A swap with no such line
+ * asks nothing. A line measured another way than the new good is counted (ml by
  * volume, g by weight, a piece) is never sent: converting across those would
  * invent a density, so that drink is listed as not swapped. An incomplete
  * cost says how many lines are priced, never a partial sum or 0 (ADR 0051).
@@ -68,12 +72,19 @@ interface Plan {
   drink: LooseDrink;
   body: SaveRecipeBody;
   refused: string | null;
-  /** The swapped lines that had a usable share below 100%, said by their old label; the share is not carried. */
-  dropped: Array<{ label: string; pct: number }>;
+  /** The swapped lines that have a usable share below 100%, said by their old label. */
+  shares: Array<{ label: string; pct: number }>;
 }
 
-const droppedWords = (d: Plan['dropped']) =>
-  d.map((x) => `${x.label}'s ${x.pct}% usable share is not carried; set it again if the new good is not all usable`).join('; ');
+/** What a swap does with a swapped line's usable share below 100%: keep it (the default) or clear it. */
+export type ShareChoice = 'keep' | 'clear';
+
+/** The distinct "Lime 45%" pairs across a swap's drinks, in the order first met. */
+export function shareWords(plans: Array<Pick<Plan, 'shares' | 'refused'>>): string {
+  const seen = new Set<string>();
+  for (const p of plans) if (!p.refused) for (const x of p.shares) seen.add(`${x.label} ${x.pct}%`);
+  return [...seen].join(', ');
+}
 
 function SwapSheet({ onClose }: { onClose: () => void }) {
   const { activeRestaurantId } = useAuth();
@@ -86,6 +97,8 @@ function SwapSheet({ onClose }: { onClose: () => void }) {
   const [previews, setPreviews] = useState<Record<string, string>>({});
   const [outcomes, setOutcomes] = useState<LinkOutcome[]>([]);
   const [busy, setBusy] = useState(false);
+  const [share, setShare] = useState<ShareChoice>('keep');
+  const [shareSaid, setShareSaid] = useState<string | null>(null);
   const uses = useQuery({
     queryKey: [...looseLinesKey(activeRestaurantId), 'linked', from?.id ?? null],
     queryFn: () => recipesApi.looseLines(rid, from!.id),
@@ -105,14 +118,15 @@ function SwapSheet({ onClose }: { onClose: () => void }) {
       const indices = lines.map((l) => l.index);
       const swapped = new Set(indices);
       const linked = linkBody(drink, indices, to.id, to.name);
-      const body: SaveRecipeBody = { ...linked, lines: linked.lines.map((l, i) => (swapped.has(i) ? { ...l, usablePct: null } : l)) };
-      const dropped = indices.flatMap((i) => {
+      const body: SaveRecipeBody =
+        share === 'clear' ? { ...linked, lines: linked.lines.map((l, i) => (swapped.has(i) ? { ...l, usablePct: null } : l)) } : linked;
+      const shares = indices.flatMap((i) => {
         const pct = drink.lines[i]?.usablePct;
         return pct != null && pct < 100 ? [{ label: drink.lines[i].label, pct }] : [];
       });
-      return [{ drink, body, refused: off ? `not swapped: counted ${COUNTED[want]}` : null, dropped }];
+      return [{ drink, body, refused: off ? `not swapped: counted ${COUNTED[want]}` : null, shares }];
     });
-  }, [uses.data, to]);
+  }, [uses.data, to, share]);
 
   // Each drink to be swapped: its cost a serve now and after, from the same preview route, four requests at a time.
   useEffect(() => {
@@ -147,9 +161,17 @@ function SwapSheet({ onClose }: { onClose: () => void }) {
   }, [plans, rid]);
 
   const go = plans.filter((p) => !p.refused);
+  const asks = shareWords(plans);
   const confirm = async () => {
     if (!from || !to) return;
     setBusy(true);
+    setShareSaid(
+      asks
+        ? share === 'keep'
+          ? `Usable share kept for ${to.name}: ${asks}.`
+          : `Usable share cleared on the swapped lines (${asks}); ${to.name} is counted whole until one is set.`
+        : null,
+    );
     const out = await saveEach(
       rid,
       go.map(({ drink, body }) => ({ drink, body })),
@@ -184,7 +206,7 @@ function SwapSheet({ onClose }: { onClose: () => void }) {
       ) : (
         <p className="cl-said" data-testid="swap-from">
           Swap out {from.name}{' '}
-          <button type="button" className="cl-btn cl-focus" onClick={() => (setFrom(null), setTo(null), setOutcomes([]))} disabled={busy}>
+          <button type="button" className="cl-btn cl-focus" onClick={() => (setFrom(null), setTo(null), setOutcomes([]), setShare('keep'))} disabled={busy}>
             Choose another
           </button>
         </p>
@@ -222,7 +244,7 @@ function SwapSheet({ onClose }: { onClose: () => void }) {
         <>
           <p className="cl-said" data-testid="swap-to">
             Pour {to.name} instead{' '}
-            <button type="button" className="cl-btn cl-focus" onClick={() => (setTo(null), setOutcomes([]))} disabled={busy}>
+            <button type="button" className="cl-btn cl-focus" onClick={() => (setTo(null), setOutcomes([]), setShare('keep'))} disabled={busy}>
               Choose another
             </button>
           </p>
@@ -230,14 +252,29 @@ function SwapSheet({ onClose }: { onClose: () => void }) {
             {plans.map((p) => (
               <li key={p.drink.cocktailId} data-refused={p.refused ? 'true' : 'false'}>
                 {p.drink.name}: {p.refused ?? previews[p.drink.cocktailId] ?? 'reading its cost…'}
-                {!p.refused && p.dropped.length ? <span data-testid="swap-dropped">. {droppedWords(p.dropped)}.</span> : null}
               </li>
             ))}
           </ul>
+          {asks ? (
+            <fieldset className="cl-swap-share" data-testid="swap-share" disabled={busy}>
+              <legend>{asks} usable:</legend>
+              <label>
+                <input type="radio" name="swap-share" value="keep" checked={share === 'keep'} onChange={() => setShare('keep')} /> Keep it for the new good
+              </label>
+              <label>
+                <input type="radio" name="swap-share" value="clear" checked={share === 'clear'} onChange={() => setShare('clear')} /> Clear it
+              </label>
+            </fieldset>
+          ) : null}
           <button type="button" className="cl-btn cl-focus" data-testid="swap-confirm" disabled={!go.length || busy} onClick={() => void confirm()}>
             Swap in {count(go.length, 'drink', 'drinks')}
           </button>
         </>
+      ) : null}
+      {outcomes.length && shareSaid ? (
+        <p className="cl-note" data-testid="swap-share-said">
+          {shareSaid}
+        </p>
       ) : null}
       {outcomes.length ? (
         <ul role="status" data-testid="swap-outcomes" style={{ listStyle: 'none', padding: 0, margin: '8px 0' }}>
