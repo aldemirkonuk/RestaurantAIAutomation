@@ -134,6 +134,19 @@ export interface ServeFigure {
   missing: string[];
 }
 
+/**
+ * A good that leaves an allergen unstated (recipe-nutrition.ts UnstatedGood):
+ * a line of the recipe, or a good inside a made line's batch (`via`, r111 g5).
+ * `inventoryId` is the stocked good to state it on; `unread` is a batch that
+ * could not be read.
+ */
+export interface UnstatedGood {
+  name: string;
+  via?: string;
+  inventoryId?: string;
+  unread?: true;
+}
+
 /** recipes.service.ts WhatIsIn. */
 export type WhatIsIn =
   | {
@@ -147,6 +160,8 @@ export type WhatIsIn =
       allergens: Record<string, 'contains' | 'may_contain' | 'free' | 'not_stated'>;
       /** Lines that leave an allergen unstated; absent from an older gateway. */
       allergensUnstatedBy?: string[];
+      /** The same, as goods through made lines; absent from an older gateway (then the words above). */
+      allergensUnstatedGoods?: UnstatedGood[];
     }
   | { readable: false; sentence: string };
 
@@ -405,7 +420,7 @@ export type AllergenStatus = 'contains' | 'may_contain' | 'free' | 'not_stated';
  * not money. `readable: false` is a failed read, never allergen-free.
  */
 export type RowAllergens =
-  | { readable: true; status: Record<string, AllergenStatus>; unstatedBy: string[] }
+  | { readable: true; status: Record<string, AllergenStatus>; unstatedBy: string[]; unstatedGoods?: UnstatedGood[] }
   | { readable: false };
 
 /** A list row's cost a serve (or plate); null for staff, or when it could not be read. */
