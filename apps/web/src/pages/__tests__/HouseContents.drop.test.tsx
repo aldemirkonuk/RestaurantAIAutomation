@@ -63,8 +63,10 @@ describe('folio 0 on /house', () => {
       source: 'upload',
     })
     expect(sent).not.toHaveProperty('restaurantId')
-    // r109 g2: the paper's own status is read back to propose its seller.
+    // r109 g2: the paper's own status is read back to propose its seller,
+    // and no other document is asked for.
     await waitFor(() => expect(h.detail).toHaveBeenCalledWith('doc-1'))
+    expect(h.detail.mock.calls.every(([id]) => id === 'doc-1')).toBe(true)
     // The one list is the standing's own read at mount (limit 1), not a read-back of the send.
     expect(h.list).toHaveBeenCalledTimes(1)
     expect(h.getOnboardingProgress).toHaveBeenCalledTimes(1)
