@@ -64,6 +64,15 @@ import { InsightPicker } from './InsightPicker';
 import { MailMotionStyles } from '../mail-motion';
 import { SenderLine } from './SenderLine';
 import { type LetterFile, MailFilePicker } from './MailFilePicker';
+import {
+  ForwardBelow,
+  ForwardMemberPick,
+  forwardSendsLine,
+  forwardSubject,
+  useForwardFiles,
+  useForwardMembers,
+  type MailForward,
+} from './ForwardBits';
 import { leavesAt, type SendAtChoice, type SendAtChosen, SendAtMenu } from './SendAtMenu';
 import { NEWER_CSS, newerFrom, type NewerItem, newerLine, type SeenThrough } from './newer-in-thread';
 
@@ -145,6 +154,8 @@ export interface HeldLetter {
   person?: { address: string; name: string | null };
   /** The letter being answered, so a held reply comes back still showing it. */
   answerContext?: AnsweredLetter;
+  /** A held forward comes back still a forward of that letter (r112 g5). */
+  forward?: MailForward;
 }
 
 export interface ComposeSheetProps {
@@ -202,6 +213,11 @@ export interface ComposeSheetProps {
     answerContext?: AnsweredLetter;
     /** The newest letter the thread showed when this reply was opened (r110 g2). */
     seenThrough?: SeenThrough;
+    /**
+     * Forward this stored letter (r112 g5): to the book or to someone who works here. The gateway
+     * writes it below the words; its files are copied for an owner or a manager.
+     */
+    forward?: MailForward;
   } | null;
   /** "Read it first" (r110 g2): the page brings that letter into view. */
   onReadNewer?: (letterId: string) => void;
@@ -217,6 +233,7 @@ export interface ComposeSheetProps {
 export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDiscarded, onReadNewer, layout = 'overlay' }: ComposeSheetProps) {
   const data = useComposeData(open);
   const person = prefill?.person ?? null;
+  const forward = prefill?.forward ?? null;
   const [to, setTo] = useState<Recipient | null>(
     person ? { providerId: null, providerName: person.name ?? '', email: person.address } : null,
   );
@@ -248,7 +265,7 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
     replyChosen.current = true;
     setTo({ providerId: hit.providerId, providerName: hit.providerName, email: hit.email });
   }, [to, replyVendor, data.book]);
-  const [subject, setSubject] = useState(prefill?.subject ?? '');
+  const [subject, setSubject] = useState(prefill?.subject ?? (forward ? forwardSubject(forward.subject) : ''));
   const [body, setBody] = useState(prefill?.body ?? '');
   // r110 g3: the signature block this sheet put in. null: it owns none (held words, a draft, edited).
   const [sigBlock, setSigBlock] = useState<string | null>(() => (prefill?.body === undefined && !draftId ? '' : null));
@@ -308,6 +325,10 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
   // Files are an owner's or a manager's (the gateway's files route and seal refuse anyone else),
   // read from the gateway's own standing, never from a grant: a staff grantee sends words only.
   const mayAttach = maySend && (standing?.basis === 'owner' || standing?.basis === 'manager');
+  // A forward (r112 g5): the original's files, and the members it may go to.
+  const forwardFilesNote = useForwardFiles(forward, mayAttach, setFiles);
+  const forwardMembers = useForwardMembers(Boolean(forward) && mayAttach);
+  const sendsLine = forwardSendsLine(forward, to);
   const canAsk =
     mayAsk &&
     to !== null &&
@@ -336,7 +357,9 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
       prefill?.baseline ??
       (draftId
         ? { subject: prefill?.subject ?? '', body: prefill?.body ?? '', to: prefill?.to ?? null }
-        : { subject: '', body: '', to: null }),
+        : forward
+          ? { subject: forwardSubject(forward.subject), body: '', to: null }
+          : { subject: '', body: '', to: null }),
   );
   const gone =
     send.kind === 'queueing' ||
@@ -368,6 +391,7 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
         answers,
         ...(person ? { person } : {}),
         ...(answers && prefill?.answerContext ? { answerContext: prefill.answerContext } : {}),
+        ...(forward ? { forward } : {}),
       });
     onClose();
   };
@@ -416,9 +440,11 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
             })),
             // Inside the letter, so the seal is minted over the same ids the queue sends.
             fileIds: mayAttach && files.length ? files.map((f) => f.id) : undefined,
+            // A forward names the stored letter; the gateway writes it below these words.
+            forwardOf: forward?.letterId,
           }
         : null,
-    [to, subject, body, draftId, templateId, chosen, answers, prefill?.providerId, mayAttach, files],
+    [to, subject, body, draftId, templateId, chosen, answers, prefill?.providerId, mayAttach, files, forward],
   );
 
   // A preview is of THESE words: any change to the letter takes it down, so it
@@ -599,9 +625,9 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
       layout={layout}
       // A reply opens with the cursor in the letter, a new letter in To (r109 mail-gap g3).
       initialFocusRef={isReply ? bodyRef : toRef}
-      label={draftId ? 'A drafted letter from the house, not sent' : isReply ? replyLabel : 'Write a letter from the house'}
-      eyebrow={draftId ? 'Drafted · not sent' : isReply ? replyEyebrow : 'The house writes'}
-      title={draftId ? 'A drafted letter' : isReply ? replyTitle : 'A letter from the house'}
+      label={draftId ? 'A drafted letter from the house, not sent' : isReply ? replyLabel : forward ? `Forward ${forward.writer}'s letter from the house` : 'Write a letter from the house'}
+      eyebrow={draftId ? 'Drafted · not sent' : isReply ? replyEyebrow : forward ? (forward.at ? `Forwards the letter of ${fmtDay(forward.at)}` : 'Forwards a letter') : 'The house writes'}
+      title={draftId ? 'A drafted letter' : isReply ? replyTitle : forward ? 'Forward a letter' : 'A letter from the house'}
     >
       <style>{`
         .cmp-pick { transition: background ${ink.ms}ms ${ink.easing}, border-color ${ink.ms}ms ${ink.easing} }
@@ -624,6 +650,10 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
           onBookChanged={data.refetchQueued}
           fixed={person ?? undefined}
         />
+
+        {forward && !to && mayAttach && (
+          <ForwardMemberPick members={forwardMembers.members} failed={forwardMembers.failed} onChoose={setTo} />
+        )}
 
         {/* the house's templates */}
         <div>
@@ -756,6 +786,8 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
             }}
           />
         </div>
+
+        {forward && <ForwardBelow forward={forward} filesNote={forwardFilesNote} />}
 
         {mayAttach && (
           <MailFilePicker
@@ -997,6 +1029,11 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
         )}
 
         {/* ── Send ────────────────────────────────────────────────────────── */}
+        {sendsLine && (
+          <p data-testid="forward-sends" style={{ margin: 0, fontSize: 12.5, fontWeight: 600, color: 'var(--ink-1, #211C16)' }}>
+            {sendsLine}
+          </p>
+        )}
         <div
           className="flex flex-wrap items-center gap-3 pt-1"
           style={{ borderTop: '1px solid var(--paper-2, #EAE4D8)' }}
