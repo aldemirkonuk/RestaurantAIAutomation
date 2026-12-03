@@ -37,6 +37,8 @@ export interface MailHeldBy {
   /** The caller has it. */
   mine: boolean;
   at: string;
+  /** The holder's user id: what a take-over or a release names as the person the caller saw. */
+  by: string;
 }
 
 export interface MailPersonRow {

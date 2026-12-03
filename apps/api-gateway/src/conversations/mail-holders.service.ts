@@ -110,7 +110,7 @@ export class MailHoldersService {
     houseId: string,
     userId: string | undefined,
     role: string | null | undefined,
-    params: { key?: string; with?: string; to?: string; takeOver?: boolean },
+    params: { key?: string; with?: string; to?: string; takeOver?: boolean; expect?: string },
   ): Promise<{ key: string; with: string; heldBy: MailHeldBy }> {
     if (!userId) throw new ForbiddenException("This session names no person.");
     if (!isDecider(role)) {
@@ -122,26 +122,35 @@ export class MailHoldersService {
     if (!deciders.has(to)) {
       throw new BadRequestException("A thread can be given only to an owner or a manager of this house.");
     }
-    const take = async (takeOver: boolean) => {
+    // A take-over moves a thread only from the person the caller was shown as
+    // having it. Without that person it cannot be a compare-and-swap.
+    const expect = typeof params.expect === "string" && params.expect.trim() ? params.expect.trim() : null;
+    if (params.takeOver === true && !expect) {
+      throw new BadRequestException("Name the person you saw having this thread to take it over.");
+    }
+    const take = async (takeOver: boolean, from: string | null) => {
       const { data, error } = await this.db.rpc("mail_thread_take", {
         p_restaurant_id: houseId,
         p_person_key: personKey,
         p_thread_key: threadKey,
         p_to: to,
         p_take_over: takeOver,
+        p_expect: from,
       });
       if (error) this.failed("take", error);
       const row = ((data ?? []) as Array<{ held_by: string; held_at: string; taken: boolean }>)[0];
       if (!row) this.failed("take", { message: "no row came back" });
       return row;
     };
-    let row = await take(params.takeOver === true);
+    let row = await take(params.takeOver === true, expect);
     // Someone who is no longer an owner or a manager here has it: they read as
-    // nobody, so the thread is free to take.
-    if (!row.taken && !deciders.has(String(row.held_by))) row = await take(true);
+    // nobody, so the thread is free to take. The swap is still against THAT
+    // holder: if two people reach here at once, the second finds the first.
+    if (!row.taken && !deciders.has(String(row.held_by))) row = await take(true, String(row.held_by));
     if (!row.taken) {
       throw new ConflictException({
         code: "HELD_BY_OTHER",
+        by: String(row.held_by),
         name: deciders.get(String(row.held_by)) ?? null,
         at: row.held_at,
         message: `${deciders.get(String(row.held_by)) ?? "Someone else"} has this thread. Take it over to answer it yourself.`,
@@ -150,27 +159,59 @@ export class MailHoldersService {
     return {
       key: threadKey,
       with: personKey,
-      heldBy: { name: deciders.get(to) ?? null, mine: to === userId, at: row.held_at },
+      heldBy: { name: deciders.get(to) ?? null, mine: to === userId, at: row.held_at, by: to },
     };
   }
 
-  /** DELETE /mail/thread/hold?key=&with=: nobody has the thread now. */
+  /**
+   * DELETE /mail/thread/hold?key=&with=&expect=: nobody has the thread now.
+   * Deletes only the hold of `expect` (the person the caller was shown; the
+   * caller when absent), so a stale "Let it go" cannot delete a hold that
+   * someone took after the page was drawn: 409 HELD_BY_OTHER names who has it.
+   */
   async release(
     houseId: string,
+    userId: string | undefined,
     role: string | null | undefined,
-    params: { key?: string; with?: string },
+    params: { key?: string; with?: string; expect?: string },
   ): Promise<{ key: string; with: string; heldBy: null }> {
     if (!isDecider(role)) {
       throw new ForbiddenException("Only an owner or a manager can let a thread go.");
     }
     const { personKey, threadKey } = this.parse(params);
-    const { error } = await this.db
+    const expected = typeof params.expect === "string" && params.expect.trim() ? params.expect.trim() : userId;
+    if (!expected) throw new ForbiddenException("This session names no person.");
+    const del = await this.db
       .from("mail_thread_holders")
       .delete()
       .eq("restaurant_id", houseId)
       .eq("person_key", personKey)
-      .eq("thread_key", threadKey);
-    if (error) this.failed("release", error);
+      .eq("thread_key", threadKey)
+      .eq("held_by", expected)
+      .select("held_by");
+    if (del.error) this.failed("release", del.error);
+    if (((del.data ?? []) as unknown[]).length === 0) {
+      // Nothing of `expected`'s to delete. If a row stands, someone else has it.
+      const left = await this.db
+        .from("mail_thread_holders")
+        .select("held_by, held_at")
+        .eq("restaurant_id", houseId)
+        .eq("person_key", personKey)
+        .eq("thread_key", threadKey);
+      if (left.error) this.failed("release", left.error);
+      const stands = ((left.data ?? []) as Array<{ held_by: string; held_at: string }>)[0];
+      if (stands) {
+        const deciders = await this.deciders(houseId);
+        const name = deciders.get(String(stands.held_by)) ?? null;
+        throw new ConflictException({
+          code: "HELD_BY_OTHER",
+          by: String(stands.held_by),
+          name,
+          at: stands.held_at,
+          message: `${name ?? "Someone else"} has this thread. Nothing was changed.`,
+        });
+      }
+    }
     return { key: threadKey, with: personKey, heldBy: null };
   }
 
@@ -213,6 +254,7 @@ export class MailHoldersService {
       name: deciders.get(String(r.held_by)) ?? null,
       mine: !!userId && String(r.held_by) === userId,
       at: r.held_at,
+      by: String(r.held_by),
     });
     return (personKey, threadKey) => {
       const hits = live.filter((r) => r.person_key === personKey && (threadKey === undefined || r.thread_key === threadKey));
