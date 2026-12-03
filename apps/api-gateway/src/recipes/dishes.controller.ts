@@ -188,6 +188,26 @@ export class DishesController {
     return this.dishes.drinkFigures(restaurantId, user?.role);
   }
 
+  @Get(":restaurantId/cocktails/:cocktailId/sold-through")
+  @ApiOperation({ summary: "Where a drink is sold: current menu lines, till buttons (no money; price only for a role that sees money)" })
+  cocktailSoldThrough(
+    @Param("restaurantId", ParseUUIDPipe) restaurantId: string,
+    @Param("cocktailId", ParseUUIDPipe) cocktailId: string,
+    @CurrentUser() user: { role?: string } | undefined,
+  ) {
+    return this.dishes.soldThrough(restaurantId, "drink", cocktailId, user?.role);
+  }
+
+  @Get(":restaurantId/dishes/:dishId/sold-through")
+  @ApiOperation({ summary: "Where a dish is sold: current menu lines; a till button cannot sell a dish yet" })
+  dishSoldThrough(
+    @Param("restaurantId", ParseUUIDPipe) restaurantId: string,
+    @Param("dishId", ParseUUIDPipe) dishId: string,
+    @CurrentUser() user: { role?: string } | undefined,
+  ) {
+    return this.dishes.soldThrough(restaurantId, "dish", dishId, user?.role);
+  }
+
   @Get(":restaurantId/menu-prices")
   @ApiOperation({ summary: "The current menu's price for each dish and drink of the same name (nothing for a role without money)" })
   menuPrices(

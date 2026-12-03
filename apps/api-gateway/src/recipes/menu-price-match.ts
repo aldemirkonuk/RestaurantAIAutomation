@@ -22,6 +22,9 @@ import { foldName } from "./name-fold";
 
 /** The columns read from a current-menu line. */
 export interface MenuLine {
+  /** Read by the sold-through list (recipe-sold-through.ts); the price match ignores them. */
+  id?: unknown;
+  menu_id?: unknown;
   name: unknown;
   category: unknown;
   bottle_price: unknown;
@@ -39,7 +42,7 @@ export type MenuPrice =
   /** Lines of this name that state different prices. */
   | { found: "several"; lines: number };
 
-type Indexed = { kitchen: boolean; prices: number[] };
+type Indexed = { kitchen: boolean; prices: number[]; line: MenuLine };
 export type MenuIndex = Map<string, Indexed[]>;
 
 const cents = (v: unknown): number | null => {
@@ -58,31 +61,41 @@ export function menuIndex(lines: MenuLine[]): MenuIndex {
     const prices = [...new Set([cents(l.bottle_price), cents(l.by_glass_price)].filter((p): p is number => p !== null))].sort(
       (a, b) => a - b,
     );
-    out.set(key, [...(out.get(key) ?? []), { kitchen: isKitchenLine(l.category, null), prices }]);
+    out.set(key, [...(out.get(key) ?? []), { kitchen: isKitchenLine(l.category, null), prices, line: l }]);
   }
   return out;
 }
 
 /**
- * What the menu says for one row. `names` are tried in order (a drink's shown
- * name, then its own name); the first that names a line answers.
+ * The menu lines that answer for one row: `names` are tried in order (a
+ * drink's shown name, then its own name) and the first that names a line
+ * answers; its own side's lines (kitchen for a dish, the rest for a drink)
+ * when it has any, otherwise every line of that name. The price match below
+ * and the sold-through list (recipe-sold-through.ts) both read THIS, so the
+ * two can never disagree on whether a recipe is on the menu.
  */
-export function menuPriceFor(names: Array<string | null | undefined>, side: "dish" | "drink", rowPrice: unknown, index: MenuIndex): MenuPrice {
+export function menuHits(names: Array<string | null | undefined>, side: "dish" | "drink", index: MenuIndex): Indexed[] {
   for (const name of names) {
     if (typeof name !== "string") continue;
     const all = index.get(foldName(name)) ?? [];
     if (all.length === 0) continue;
     const own = all.filter((l) => l.kitchen === (side === "dish"));
-    const hits = own.length > 0 ? own : all;
-    const first = hits[0].prices.join("|");
-    if (!hits.every((h) => h.prices.join("|") === first)) return { found: "several", lines: hits.length };
-    const prices = hits[0].prices;
-    const row = cents(rowPrice);
-    return {
-      found: "one",
-      prices,
-      agrees: row === null || prices.length === 0 ? null : prices.some((p) => Math.abs(p - row) < 0.005),
-    };
+    return own.length > 0 ? own : all;
   }
-  return { found: "none" };
+  return [];
+}
+
+/** What the menu says for one row, from `menuHits`. */
+export function menuPriceFor(names: Array<string | null | undefined>, side: "dish" | "drink", rowPrice: unknown, index: MenuIndex): MenuPrice {
+  const hits = menuHits(names, side, index);
+  if (hits.length === 0) return { found: "none" };
+  const first = hits[0].prices.join("|");
+  if (!hits.every((h) => h.prices.join("|") === first)) return { found: "several", lines: hits.length };
+  const prices = hits[0].prices;
+  const row = cents(rowPrice);
+  return {
+    found: "one",
+    prices,
+    agrees: row === null || prices.length === 0 ? null : prices.some((p) => Math.abs(p - row) < 0.005),
+  };
 }
