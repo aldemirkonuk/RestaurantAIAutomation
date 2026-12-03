@@ -1595,3 +1595,16 @@ html[data-mudavym-ground='charcoal'] .rp-tip {
   /* recharts puts the attribute on the path inside the .rp-prior layer, not on the layer. */
   animation: none;
 }
+
+/* r111 g3: the matrix names its corners and, in full screen, its points.
+   11px, quiet ink, no motion (MOTIONS.md: nothing here moves). */
+.rp-corner,
+.rp-point-name {
+  fill: var(--ink-3);
+  font-size: 11px;
+  pointer-events: none;
+}
+.rp-corner {
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
