@@ -210,6 +210,11 @@ export interface MailPersonRow {
    * name, subject or order number only; the row then shows `lastLine`.
    */
   hitLine?: string | null;
+  /**
+   * Who has one of this person's threads (r111 mail-gap g2): the newest hold. Null when nobody
+   * has one; absent when the holders could not be read or from an older gateway (nothing drawn).
+   */
+  heldBy?: MailHeldBy | null;
 }
 
 export interface MailPeoplePage {

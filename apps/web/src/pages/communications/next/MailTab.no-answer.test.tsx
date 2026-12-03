@@ -127,7 +127,7 @@ describe('the "No answer yet" chip', () => {
     mount('manager');
     const group = await screen.findByRole('group', { name: 'Show' });
     const chips = within(group).getAllByRole('button').map((b) => b.textContent);
-    expect(chips).toEqual(['All', 'Waiting on you', 'No answer yet']);
+    expect(chips).toEqual(['All', 'Waiting on you', 'No answer yet', 'Mine']);
     await screen.findAllByTestId('mail-person');
     expect(peopleCalls.every((p) => p.awaiting === undefined)).toBe(true);
     fireEvent.click(within(group).getByRole('button', { name: 'No answer yet' }));
