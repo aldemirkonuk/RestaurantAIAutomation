@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { rowAllergens } from "../recipes/dishes.service";
 import { byChunks, madeLineNutrition } from "../recipes/made-line-nutrition";
 import { ALLERGENS, type Allergen, type AllergenStatus } from "../recipes/recipe-nutrition";
@@ -194,4 +195,17 @@ export function changesOf(before: ReachedRecipe[], after: ReachedRecipe[]): { ch
     }
   }
   return { changes, unread };
+}
+
+/**
+ * What one save-impact preview showed, as a short token (r112 inventory-7):
+ * the changes in a fixed order, the unread count and how many recipes. The
+ * save sends it back; a different answer at save time means a recipe or the
+ * stored allergens changed while the person was editing.
+ */
+export function previewToken(p: { changes: ReachChange[]; unread: number; recipes: number }): string {
+  const changes = [...p.changes]
+    .map((c) => [c.kind, c.recipeId, c.allergen, c.before, c.after].join(":"))
+    .sort();
+  return createHash("sha256").update(JSON.stringify({ changes, unread: p.unread, recipes: p.recipes })).digest("hex").slice(0, 32);
 }

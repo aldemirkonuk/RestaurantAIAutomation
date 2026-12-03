@@ -75,7 +75,7 @@ export class ItemNutritionController {
     @Param("itemId") itemId: string,
     @Body() dto: PreviewAllergenReachDto,
     @CurrentUser() user?: SessionUser,
-  ): Promise<{ changes: ReachChange[]; unread: number; recipes: number }> {
+  ): Promise<{ changes: ReachChange[]; unread: number; recipes: number; token: string }> {
     await this.assertMayState(user, restaurantId);
     return this.nutrition.previewReach(restaurantId, itemId, dto.allergens ?? []);
   }

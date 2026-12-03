@@ -74,19 +74,30 @@ export function ReachLines({ restaurantId, itemId }: { restaurantId: string; ite
   );
 }
 
+/** The whole stated set as a save sends it, and its key: the preview and the save agree on it. */
+export function proposedSet(allergens: Partial<Record<Allergen, AllergenStatus>>) {
+  return ALLERGENS.map((a) => ({ allergen: a, status: allergens[a] ?? 'not_stated' }));
+}
+
+/** The preview the person is looking at: the set it was read for, and its token. */
+export type SeenPreview = { key: string; token: string } | null;
+
 /** The form's save-impact preview, read 300 ms after the last allergen change. */
 export function SavePreview({
   restaurantId,
   itemId,
   saved,
   allergens,
+  onSeen,
 }: {
   restaurantId: string;
   itemId: string;
   saved: ReadonlyArray<{ allergen: Allergen; status: AllergenStatus }>;
   allergens: Partial<Record<Allergen, AllergenStatus>>;
+  /** Told which preview is on screen (r112): the save sends its token, so a recipe changed meanwhile is a 409. */
+  onSeen?: (seen: SeenPreview) => void;
 }) {
-  const proposed = ALLERGENS.map((a) => ({ allergen: a, status: allergens[a] ?? 'not_stated' }));
+  const proposed = proposedSet(allergens);
   const was = new Map(saved.map((s) => [s.allergen, s.status]));
   const changed = proposed.some((p) => (was.get(p.allergen) ?? 'not_stated') !== p.status);
   const key = changed ? JSON.stringify(proposed) : null;
@@ -102,6 +113,10 @@ export function SavePreview({
     staleTime: 30_000,
     retry: false,
   });
+  const shown = key !== null && settled === key && q.data?.token ? q.data.token : null;
+  useEffect(() => {
+    onSeen?.(shown && key ? { key, token: shown } : null);
+  }, [shown, key, onSeen]);
   if (key === null || settled !== key) return null;
   if (q.isError) {
     return (

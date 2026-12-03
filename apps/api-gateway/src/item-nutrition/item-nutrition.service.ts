@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   Logger,
   NotFoundException,
@@ -18,8 +19,11 @@ import {
   type NutritionSource,
 } from "./nutrition-figures";
 import type { SaveItemNutritionDto } from "./dto/item-nutrition.dto";
-import { changesOf, readReachGraph, reachOf, recipeAllergens, type AllergenReach, type ReachChange, type Statement } from "./allergen-reach";
+import { changesOf, previewToken, readReachGraph, reachOf, recipeAllergens, type AllergenReach, type ReachChange, type Statement } from "./allergen-reach";
 
+export const REACH_CHANGED =
+  "The recipes this save changes are different now: a recipe or these allergens changed while you were editing. Check the list again";
+export const REACH_UNCHECKED = "Whether the recipes this changes moved while you were editing could not be checked.";
 export const REACH_UNREAD = "Which recipes this item's allergens reach could not be read just now; nothing here means none.";
 
 export interface StoredFigures {
@@ -245,6 +249,19 @@ export class ItemNutritionService {
       if (a.status !== "not_stated") allergens.push({ allergen: a.allergen, status: a.status });
     }
 
+    // The preview the person saw is worked out again here (r112 inventory-7):
+    // a recipe saved, or these allergens stated by someone else, since then
+    // is a 409 and nothing is saved. A re-check that cannot be read never
+    // blocks the save (r111 g3); it is said as a warning instead.
+    if (dto.reachSeen) {
+      const now = await this.previewReach(restaurantId, itemId, dto.allergens ?? []).catch((e) => {
+        if (e instanceof NotFoundException) throw e;
+        return null;
+      });
+      if (now === null) warnings = [...warnings, REACH_UNCHECKED];
+      else if (now.token !== dto.reachSeen) throw new ConflictException(`${REACH_CHANGED}. Nothing was saved.`);
+    }
+
     const { error } = await this.db.rpc("save_item_nutrition", {
       p_restaurant_id: restaurantId,
       p_inventory_id: itemId,
@@ -295,7 +312,7 @@ export class ItemNutritionService {
     return { recipes, reach: reachOf((own.data ?? []) as Statement[], recipes) };
   }
 
-  async previewReach(restaurantId: string, itemId: string, allergens: Statement[]): Promise<{ changes: ReachChange[]; unread: number; recipes: number }> {
+  async previewReach(restaurantId: string, itemId: string, allergens: Statement[]): Promise<{ changes: ReachChange[]; unread: number; recipes: number; token: string }> {
     await this.houseItem(restaurantId, itemId);
     const seen = new Set<string>();
     for (const a of allergens) {
@@ -308,6 +325,7 @@ export class ItemNutritionService {
       recipeAllergens(this.db, restaurantId, g, null),
       recipeAllergens(this.db, restaurantId, g, { inventoryId: itemId, allergens: proposed }),
     ]);
-    return { ...changesOf(before, after), recipes: after.length };
+    const out = { ...changesOf(before, after), recipes: after.length };
+    return { ...out, token: previewToken(out) };
   }
 }

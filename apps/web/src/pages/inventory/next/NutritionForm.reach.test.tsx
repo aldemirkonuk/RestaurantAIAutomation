@@ -139,6 +139,42 @@ describe('the form previews what a save would change', () => {
     await waitFor(() => expect(qc.getQueryState(inventoryItemKeys.allergenReach('r1', 'i1'))?.isInvalidated).toBe(true));
   });
 
+  it('the save sends the token of the preview it saw, for that very set (r112)', async () => {
+    api.preview.mockResolvedValue({ recipes: 1, unread: 0, changes: [], token: 't-free' });
+    api.save.mockResolvedValue(data);
+    form();
+    setGluten('free');
+    await screen.findByTestId('ivn-preview');
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(api.save).toHaveBeenCalledTimes(1));
+    expect(api.save.mock.calls[0][1].reachSeen).toBe('t-free');
+  });
+
+  it('a set changed after the preview was read is saved without that token', async () => {
+    api.preview.mockResolvedValue({ recipes: 1, unread: 0, changes: [], token: 't-free' });
+    api.save.mockResolvedValue(data);
+    form();
+    setGluten('free');
+    await screen.findByTestId('ivn-preview');
+    setGluten('may_contain');
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(api.save).toHaveBeenCalledTimes(1));
+    expect(api.save.mock.calls[0][1].reachSeen).toBeUndefined();
+  });
+
+  it('a recipe changed while editing: the 409 says so in the gateway\'s words and the preview is read again (r112)', async () => {
+    const said = 'The recipes this save changes are different now: a recipe or these allergens changed while you were editing. Check the list again. Nothing was saved.';
+    api.preview.mockResolvedValue({ recipes: 1, unread: 0, changes: [], token: 't-old' });
+    api.save.mockRejectedValue(Object.assign(new Error('409'), { isAxiosError: true, response: { status: 409, data: { message: said } } }));
+    form();
+    setGluten('free');
+    await screen.findByTestId('ivn-preview');
+    expect(api.preview).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText(said)).toBeTruthy();
+    await waitFor(() => expect(api.preview).toHaveBeenCalledTimes(2));
+  });
+
   it('an unchanged form asks nothing', async () => {
     form();
     await new Promise((r) => setTimeout(r, 400));
