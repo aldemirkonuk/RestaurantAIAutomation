@@ -18,6 +18,7 @@ import { DISH_NOT_THIS_HOUSE, MAX_LINE_QTY, RecipesService } from "./recipes.ser
 import { foldName } from "./name-fold";
 import { readCurrentMenuLines } from "../menus/current-menu-lines";
 import { menuIndex, menuPriceFor, type MenuLine } from "./menu-price-match";
+import { readRecipeSold } from "./recipe-sold";
 
 export const DISHES_UNREAD = "Your dishes could not be read just now. Nothing is shown rather than a wrong list.";
 export const DISH_USE_UNREAD = "Which dishes use this item could not be read just now.";
@@ -663,6 +664,11 @@ export class DishesService {
         allergens: figures.get(d.id)?.allergens ?? null,
       })),
     };
+  }
+
+  /** A drink's till sales over the last 30 house days, quantities only (recipe-sold.ts). */
+  drinkSold(restaurantId: string, cocktailId: string) {
+    return readRecipeSold(this.db.getClient() as any, restaurantId, cocktailId);
   }
 
   /**
