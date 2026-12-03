@@ -52,6 +52,7 @@ import { useListTax } from './recipe/useListTax';
 import type { ListTax } from './recipe/listTax';
 import { useCanEditRecipe, useDrinkFigures, useHouseMoney, useMenuPrices } from './recipe/useRecipe';
 import { AllergenCell, AllergenCheck, keptFor } from './recipe/ListAllergens';
+import AllergenChartButton from './recipe/AllergenChart';
 import { CostWaits, NoCostYet, NoRecipeYet, costNotKnown } from './recipe/ListCostWaits';
 import { MENU_PRICES_UNREAD, MenuPriceCell } from './recipe/MenuPriceCell';
 import UseMenuPrice from './recipe/UseMenuPrice';
@@ -409,6 +410,8 @@ export default function CocktailRegister({
           onChange={(e) => setQuery(e.target.value)}
           style={{ minWidth: 220, flex: '1 1 220px' }}
         />
+        {/* Every role, from first paint: the house's allergens on one printable sheet (r112 inventory-g5). */}
+        <AllergenChartButton />
         {manages ? (
           <button
             type="button"
