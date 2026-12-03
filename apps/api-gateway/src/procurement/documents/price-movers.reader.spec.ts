@@ -84,23 +84,25 @@ describe("price movers read (r111 invoices-r111-g4)", () => {
     expect(read.lines).toBe(2700);
     expect(calls.filter((c) => c.table === "procurement_document_lines").length).toBeGreaterThan(2700 / PAGE);
 
-    // Independent: per group, sum(p_i * b_i) - p_first * sum(b_i), in milli-cents.
-    const groups = new Map<string, { at: string; id: string; p: number; mb: number }[]>();
+    // Independent, from the lines' own money (never a rounded per-bottle price):
+    // per group, impact = sum(C_i) - C_first x sum(B_i) / B_first cents; each
+    // group's milli-cents are that exact fraction rounded once (within 0.5).
+    const groups = new Map<string, { at: string; id: string; c: number; mb: number }[]>();
     for (const l of lines.filter((x) => x.restaurant_id === HOUSE)) {
       const d = docs.find((x) => x.id === l.document_id) as Row;
       const mb = Math.round(Number(l.qty_bottles) * 1000);
-      const p = Math.round((Math.round(Number(l.line_total) * 100) * 1000) / mb);
       const g = groups.get(String(l.inventory_id)) ?? [];
-      g.push({ at: String(d.doc_date), id: l.id, p, mb });
+      g.push({ at: String(d.doc_date), id: l.id, c: Math.round(Number(l.line_total) * 100), mb });
       groups.set(String(l.inventory_id), g);
     }
     let want = 0;
     for (const g of groups.values()) {
       g.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : a.id < b.id ? -1 : 1));
-      want += g.reduce((s, x) => s + x.p * x.mb, 0) - g[0].p * g.reduce((s, x) => s + x.mb, 0);
+      const n = g[0].mb * g.reduce((s, x) => s + x.c, 0) - g[0].c * g.reduce((s, x) => s + x.mb, 0);
+      want += (n * 1000) / g[0].mb;
     }
     const got = read.result.all.reduce((s, m) => s + m.impactMilliCents, 0n);
-    expect(got).toBe(BigInt(want));
+    expect(Math.abs(Number(got) - want)).toBeLessThanOrEqual(0.5 * groups.size);
     expect(read.result.totals).toHaveLength(1);
     expect(read.result.totals[0].impactMilliCents).toBe(got);
   });
@@ -185,6 +187,25 @@ describe("price movers read (r111 invoices-r111-g4)", () => {
     expect(read.result.all[0].firstCents).toBe(1000n);
     expect(read.result.all[0].impactMilliCents).toBe(0n);
     expect(read.creditsNotApplied).toBe(0);
+  });
+
+  it("R6c: the impact is worked from the line's money, not from a price rounded to a cent", async () => {
+    // 100.00 over 12 bottles shows as 8.33; the money still reads 20.00 more, not 20.04.
+    const { client } = fakeClient({
+      procurement_documents: [doc("d1"), doc("d2", { doc_date: "2026-11-02" })],
+      procurement_document_lines: [line("l1", "d1", "g1", 100, 12), line("l2", "d2", "g1", 120, 12)],
+    });
+    const read = await readPriceMovers(client, HOUSE, "2026-11-01", "2026-11-30");
+    expect(read.result.all[0].firstCents).toBe(833n);
+    expect(read.result.all[0].impactMilliCents).toBe(2000000n);
+    expect(read.result.all[0].impactCents).toBe(2000n);
+    // A 600-bottle line: 2500.00 then 3000.00 is 500.00 more, to the cent.
+    const big = fakeClient({
+      procurement_documents: [doc("d1"), doc("d2", { doc_date: "2026-11-02" })],
+      procurement_document_lines: [line("l1", "d1", "g1", 2500, 600), line("l2", "d2", "g1", 3000, 600)],
+    });
+    const r2 = await readPriceMovers(big.client, HOUSE, "2026-11-01", "2026-11-30");
+    expect(r2.result.all[0].impactCents).toBe(50000n);
   });
 
   it("R7: a 375 ml and a 750 ml line of one good are never compared; a good's first line contributes 0", async () => {
