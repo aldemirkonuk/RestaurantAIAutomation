@@ -1161,7 +1161,7 @@ export class InventoryService {
       async (from, to) => {
         const { data, error } = await client
           .from("inventory_transactions")
-          .select("quantity_change, transaction_type, transaction_date, created_at")
+          .select("quantity_change, transaction_type, source, transaction_date, created_at")
           .eq("restaurant_id", restaurantId)
           .eq("inventory_id", itemId)
           .gte("transaction_date", since.toISOString())
@@ -1201,7 +1201,7 @@ export class InventoryService {
         in: "movements onto the shelf: any other positive quantity_change, including deliveries booked at the door (reference_type 'delivery'), manual adjustments and transfers in",
         window: "28 days for the totals, the last 14 house days for the daily series, the last 30 house days for days30",
         days30:
-          "sale = sold (voids net on their own day, so a day may be negative); waste = written off; comp = given away; adjustment, correction and reconciliation = found short or found over by sign; purchase, return, transfer and initial are not drawn",
+          "sale = sold, and a POS void (a positive return from the POS) nets it on its own day, so a day may be negative; waste = written off; comp = given away; adjustment, correction and reconciliation = found short or found over by sign; other returns, purchase, transfer and initial are not drawn",
         other: b.otherTypes,
       },
     };
