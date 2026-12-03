@@ -86,6 +86,7 @@ import DrinkCards, { type DraftCost } from './DrinkCards';
 import { useHousePercent } from './useHousePercent';
 import { useListTax } from './useListTax';
 import { useSayGrams } from './WeighBox';
+import RecipeSoldThrough from './RecipeSoldThrough';
 import WhatIsInAServe from './WhatIsInAServe';
 import YieldForm from './YieldForm';
 import RecipeTaste, { RecipeTasteLine } from './RecipeTaste';
@@ -764,6 +765,7 @@ function Sheet({ owner, holdRoom }: { owner: RecipeOwner; holdRoom: boolean }) {
         nutritionId={`rcp-whatisin-${cocktailId}`}
       />
       <WhatIsInAServe data={data} unsaved={canEdit && dirty} id={`rcp-whatisin-${cocktailId}`} />
+      <RecipeSoldThrough kind={owner.kind} id={owner.id} sayMoney={sayMoney} />
       <RecipeTaste
         kind={owner.kind}
         subjectId={cocktailId}
