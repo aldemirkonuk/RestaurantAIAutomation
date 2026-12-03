@@ -123,9 +123,47 @@ export function guestSections(
   return out;
 }
 
+/** How long a house's carry check is kept: the same 60 s the public route's Cache-Control already allows. */
+const CARRY_MEMO_MS = 60_000;
+
+/** What the plan says about a house's current menu, for a guest: still to carry, and the prices a lock holds. */
+interface CarryCheck {
+  updating: boolean;
+  /** menu line id -> the locked (till) price of a kind whose lock holds a price the menu does not carry. */
+  held: Map<string, { bottle?: number; glass?: number }>;
+}
+
+/**
+ * The lines with the till's price where a lock holds one the menu does not
+ * carry (plan result `held_by_lock`): a guest never sees a price the till may
+ * not hold (ADR 0403 item 5). The line's other printed sizes then disagree with
+ * the till and drop off by guestPrices' own rule.
+ */
+export function withHeldPrices(
+  rows: Array<Record<string, unknown>>,
+  held: Map<string, { bottle?: number; glass?: number }>,
+): Array<Record<string, unknown>> {
+  if (held.size === 0) return rows;
+  return rows.map((row) => {
+    const h = held.get(String(row.id));
+    if (!h) return row;
+    return {
+      ...row,
+      ...(h.bottle !== undefined ? { bottle_price: h.bottle } : {}),
+      ...(h.glass !== undefined ? { by_glass_price: h.glass } : {}),
+    };
+  });
+}
+
 @Injectable()
 export class MenuGuestLinkService {
   private readonly logger = new Logger(MenuGuestLinkService.name);
+  /**
+   * The carry check reads every inventory row, lock and price version of a
+   * house, and this route has no sign-in: it is kept for 60 s per current menu,
+   * so a flood of scans (whatever address they claim) costs one plan a minute.
+   */
+  private readonly carryMemo = new Map<string, { at: number; check: CarryCheck }>();
 
   constructor(
     private readonly db: DatabaseService,
@@ -197,19 +235,19 @@ export class MenuGuestLinkService {
     if (!row?.restaurant_id || row.revoked_at) throw new NotFoundException(NOT_AVAILABLE);
     const house = row.restaurant_id;
 
-    const menu = await this.menus.getMenu(house, { rawLine: false });
+    // A house can hold more than one active menu (readCurrentMenus says so), and
+    // getMenu then throws a 500 carrying the database's own message. A guest is
+    // told the contract's one sentence; the cause goes to the log.
+    let menu: Awaited<ReturnType<MenusService["getMenu"]>>;
+    try {
+      menu = await this.menus.getMenu(house, { rawLine: false });
+    } catch (e) {
+      this.logger.warn(`guest menu read failed: ${(e as Error)?.message}`);
+      throw new NotFoundException(NOT_AVAILABLE);
+    }
     if (!menu.menuId || menu.items.length === 0) throw new NotFoundException(NOT_AVAILABLE);
 
-    // #2636's rule: while a price is still to carry to the house, the menu's
-    // price may not be the till's, so no price is shown. A check that could
-    // not be made is treated the same way, never as "all carried".
-    let updating = true;
-    try {
-      const plan = await this.menus.planFor(house, menu.menuId);
-      updating = (plan.counts.change ?? 0) + (plan.counts.new_wine ?? 0) > 0;
-    } catch (e) {
-      this.logger.warn(`guest menu carry check failed: ${(e as Error)?.message}`);
-    }
+    const { updating, held } = await this.carryCheck(house, menu.menuId);
 
     const { data: r } = await this.db.supabase.from("restaurants").select("name, currency").eq("id", house).maybeSingle();
     const restaurant = (r ?? {}) as { name?: unknown; currency?: unknown };
@@ -217,7 +255,39 @@ export class MenuGuestLinkService {
       state: updating ? "updating" : "ready",
       house: { name: text(restaurant.name) },
       currency: text(restaurant.currency),
-      sections: guestSections(menu.items, !updating),
+      sections: guestSections(withHeldPrices(menu.items, held), !updating),
     };
+  }
+
+  /**
+   * #2636's rule: while a price is still to carry to the house, the menu's
+   * price may not be the till's, so no price is shown. A check that could not
+   * be made is treated the same way, never as "all carried". A price a lock
+   * holds is the till's, not the menu's, so the lock's is what a guest sees.
+   */
+  private async carryCheck(house: string, menuId: string): Promise<CarryCheck> {
+    const key = `${house}:${menuId}`;
+    const now = Date.now();
+    const kept = this.carryMemo.get(key);
+    if (kept && now - kept.at < CARRY_MEMO_MS) return kept.check;
+    let check: CarryCheck = { updating: true, held: new Map() };
+    try {
+      const plan = await this.menus.planFor(house, menuId);
+      const held = new Map<string, { bottle?: number; glass?: number }>();
+      for (const l of plan.lines ?? []) {
+        for (const kind of ["bottle", "glass"] as const) {
+          const k = l[kind];
+          if (k?.result !== "held_by_lock" || !k.lock || k.menuPrice === null) continue;
+          if (Math.abs(k.lock.lockedPrice - k.menuPrice) < 0.005) continue;
+          held.set(String(l.menuItemId), { ...held.get(String(l.menuItemId)), [kind]: k.lock.lockedPrice });
+        }
+      }
+      check = { updating: (plan.counts.change ?? 0) + (plan.counts.new_wine ?? 0) > 0, held };
+    } catch (e) {
+      this.logger.warn(`guest menu carry check failed: ${(e as Error)?.message}`);
+    }
+    for (const [k, v] of this.carryMemo) if (now - v.at >= CARRY_MEMO_MS) this.carryMemo.delete(k);
+    this.carryMemo.set(key, { at: now, check });
+    return check;
   }
 }
