@@ -132,6 +132,17 @@ export class CreateOrderDto {
 
   @ApiPropertyOptional({
     description:
+      "Keep this order as a draft the house reviews on Orders: no vendor letter is " +
+      "drafted and nothing can be sent from this request (the first stock count's " +
+      "'Draft the orders', r111). Status, the approval gate (ADR 0116) and the " +
+      "open-order merge are unchanged. Omitted means false: today's behaviour.",
+  })
+  @IsBoolean()
+  @IsOptional()
+  draftOnly?: boolean;
+
+  @ApiPropertyOptional({
+    description:
       "The unit the AGREED PRICE is stated in — bottle | case | keg | pack | split_case | " +
       "each | liter. INDEPENDENT of unitType: five cases at a per-bottle price is an " +
       "ordinary order, and a bottle price and a case price for the same item are posted " +
