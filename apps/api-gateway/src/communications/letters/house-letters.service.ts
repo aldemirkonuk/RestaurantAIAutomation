@@ -76,7 +76,7 @@ import { assertNamedActor } from "./house-letters.actor";
 import { composerGuardrails, type GuardrailHit } from "./composer-guardrails";
 import { IntegrationsOauthService } from "../../integrations/integrations-oauth.service";
 import type { IntegrationId } from "../../integrations/integrations-oauth.constants";
-import { HouseSenderService } from "./house-sender.service";
+import { HouseSenderService, type HouseSenderIdentity } from "./house-sender.service";
 import { composeCreditLetter } from "./credit-letter";
 import {
   base64Body,
@@ -100,6 +100,42 @@ import type {
 export const HOUSE_LETTER_ACT = "queue_house_letter";
 
 /**
+ * Why a reply leaves from the address it does (r111 mail-gap g1). Null on a
+ * fresh letter, a released request, or a reply to the house's own letter.
+ *   their_letter   — the mailbox their letter came to
+ *   same_person    — the sending mailbox of the person whose mailbox it came to
+ *   asked          — the writer chose the house's address instead
+ *   shared_mailbox — their letter came through the shared address
+ *   mailbox_gone   — the mailbox it came to can no longer send for this house
+ *   ambiguous      — which of that person's mailboxes it came to is unknown
+ *   unreadable     — the mailboxes could not be read
+ */
+export type ReplyFromReason =
+  | "their_letter"
+  | "same_person"
+  | "asked"
+  | "shared_mailbox"
+  | "mailbox_gone"
+  | "ambiguous"
+  | "unreadable";
+export interface ReplyFrom {
+  reason: ReplyFromReason;
+  /** The address the reply leaves from, when one is recorded. */
+  address: string | null;
+  /** The address their letter came to, when the reading mailbox recorded it. */
+  cameTo: string | null;
+}
+
+/**
+ * The From a reply's hold is over (r111 mail-gap g1): the address when one is
+ * recorded, else the grant it leaves through, so a hold made over one mailbox
+ * never releases through another even when neither address is known.
+ */
+export function sealFrom(identity: HouseSenderIdentity): string {
+  return identity.address ?? (identity.grant ? `grant:${identity.grant.connectionId}` : "");
+}
+
+/**
  * What the hold was over: the recipient, the vendor, the subject and the words,
  * and (g6b, DD-r107-11) each attached file's id, sha-256 and size, read from
  * the house's own rows. A letter with no files hashes exactly as before.
@@ -114,9 +150,16 @@ export function houseLetterSealArgs(
     answers?: string | null;
   },
   files?: readonly SealedFile[],
+  /**
+   * The address a reply leaves from (r111 mail-gap g1): passed only for a
+   * reply to a letter that came in, so the hold is over the From line too and
+   * a fresh letter or a released request hashes exactly as before.
+   */
+  from?: string | null,
 ): Record<string, unknown> {
   return {
     ...(files?.length ? { files: files.map((f) => ({ id: f.id, sha256: f.sha256, size: f.size })) } : {}),
+    ...(from !== undefined ? { from: (from ?? "").trim().toLowerCase() } : {}),
     providerId: dto.providerId ?? null,
     // A reply to a team or guest letter has no vendor: the hold is over the
     // letter it answers too (r104 mail-gap g1).
@@ -501,13 +544,28 @@ export class HouseLettersService {
     const { authority, seal } = this.requireGates();
     await authority.assertMaySend(userId, params.restaurantId, "send this letter", { canAsk: true });
     const files = await this.lettersFiles(params.restaurantId, params.role, params.dto.fileIds);
+    // A reply's hold is over the address it leaves from too (r111 mail-gap g1).
+    const dto = params.dto;
+    const answered =
+      dto.answers && !dto.requestId
+        ? await this.readAnswered(
+            params.restaurantId,
+            dto.providerId ? dto.providerId : null,
+            dto.answers,
+            dto.providerId ? undefined : dto.to,
+          )
+        : null;
+    const reply = this.replyOf(dto, answered);
+    const from = reply
+      ? sealFrom((await this.pickSender(params.restaurantId, userId, reply)).identity)
+      : undefined;
     const issued = await seal.issue({
       restaurantId: params.restaurantId,
       actorUserId: userId,
       subjectKind: "house_letter",
       subjectId: params.dto.providerId ?? params.dto.answers ?? "",
       action: HOUSE_LETTER_ACT,
-      args: houseLetterSealArgs(params.dto, files),
+      args: houseLetterSealArgs(params.dto, files, from),
     });
     return { challenge: issued.challenge, expiresAt: issued.expiresAt, act: issued.action };
   }
@@ -705,7 +763,7 @@ export class HouseLettersService {
         ? await this.readAnswered(restaurantId, dto.providerId as string, dto.answers)
         : null;
     }
-    const identity = await this.sender.resolve(restaurantId, userId);
+    const { identity } = await this.pickSender(restaurantId, userId, this.replyOf(dto, answered));
     if (!identity.sendable) {
       throw new ConflictException(`${identity.words} Nothing was queued and nothing was sent.`);
     }
@@ -880,7 +938,10 @@ export class HouseLettersService {
     const { match, hits, priorOutbound } = checked;
 
     // ── 3. the house must have a sending identity ───────────────────────────
-    const identity = await this.sender.resolve(restaurantId, userId);
+    // A reply to a letter that came in leaves from the mailbox it came to,
+    // when that mailbox may still send (r111 mail-gap g1).
+    const reply = this.replyOf(dto, answered);
+    const { identity, replyFrom } = await this.pickSender(restaurantId, userId, reply);
     if (!identity.sendable) {
       throw new ConflictException(
         `${identity.words} Nothing was queued and nothing was sent.`,
@@ -927,7 +988,7 @@ export class HouseLettersService {
       subjectKind: "house_letter",
       subjectId: dto.providerId ?? dto.answers ?? "",
       action: HOUSE_LETTER_ACT,
-      args: houseLetterSealArgs(dto, files),
+      args: houseLetterSealArgs(dto, files, reply ? sealFrom(identity) : undefined),
       challenge: params.challenge,
     });
     // A letter queued under a grant is on the security ledger before the row
@@ -986,6 +1047,8 @@ export class HouseLettersService {
         // chosen during the undo window never changes the From line the
         // writer approved.
         sender_connection_id: identity.grant?.connectionId ?? null,
+        // Why this reply leaves from that address (r111 mail-gap g1).
+        ...(replyFrom ? { reply_from: replyFrom.reason } : {}),
         written_by: userId,
         // The files the seal held (g6b): release compares the bytes to these.
         ...(files.length ? { files } : {}),
@@ -1275,11 +1338,15 @@ export class HouseLettersService {
     inReplyTo: string | null;
     references: string | null;
     at: string | null;
+    /** True when the answered letter came in (a reply to it may leave from where it came). */
+    inbound: boolean;
+    /** The house mailbox grant that read it in, or null (r111 mail-gap g1). */
+    mailboxGrantId: string | null;
   }> {
     const { data, error } = await this.db.client
       .from("procurement_conversations")
       .select(
-        "id, restaurant_id, provider_id, kind, from_address, direction, channel, sent_at, received_at, message_id, thread_key, email_headers",
+        "id, restaurant_id, provider_id, kind, from_address, direction, channel, sent_at, received_at, message_id, thread_key, email_headers, mirrored_by_grant_id",
       )
       .eq("id", id)
       .eq("restaurant_id", restaurantId)
@@ -1370,7 +1437,79 @@ export class HouseLettersService {
         typeof (row.received_at ?? row.sent_at) === "string"
           ? String(row.received_at ?? row.sent_at)
           : null,
+      inbound: String(row.direction).toLowerCase() === "inbound",
+      mailboxGrantId:
+        typeof row.mirrored_by_grant_id === "string" && row.mirrored_by_grant_id
+          ? row.mirrored_by_grant_id
+          : null,
     };
+  }
+
+  /**
+   * Which mailbox a letter leaves from (r111 mail-gap g1). A reply to a letter
+   * that came in leaves from the mailbox it came to, when that mailbox may
+   * still send for this house; otherwise, and for a fresh letter or a released
+   * staff request, the house's own choice (`resolve`), with the reason said.
+   */
+  private async pickSender(
+    restaurantId: string,
+    userId: string,
+    reply: { mailboxGrantId: string | null; fromHouseChoice: boolean } | null,
+  ): Promise<{ identity: HouseSenderIdentity; replyFrom: ReplyFrom | null }> {
+    const house = async (reason: ReplyFromReason | null, cameTo: string | null) => {
+      const identity = await this.sender.resolve(restaurantId, userId);
+      return { identity, replyFrom: reason ? { reason, address: identity.address, cameTo } : null };
+    };
+    if (!reply) return house(null, null);
+    if (!reply.mailboxGrantId) return house("shared_mailbox", null);
+    const pinned = await this.sender.forGrant(restaurantId, userId, reply.mailboxGrantId);
+    // The house's Mudavym line is its one sender; there is nothing to choose.
+    if (pinned.reason === "subdomain") return house(null, null);
+    if (reply.fromHouseChoice) return house("asked", pinned.cameTo);
+    if (pinned.identity) {
+      return {
+        identity: pinned.identity,
+        replyFrom: { reason: pinned.reason, address: pinned.identity.address, cameTo: pinned.cameTo },
+      };
+    }
+    return house(pinned.reason, pinned.cameTo);
+  }
+
+  /** The reply half of `pickSender`'s input for a letter about to be held or queued. */
+  private replyOf(
+    dto: QueueLetterDto,
+    answered: { inbound: boolean; mailboxGrantId: string | null } | null,
+  ): { mailboxGrantId: string | null; fromHouseChoice: boolean } | null {
+    // A released staff request sends the letter that was asked for, from the
+    // house's address, exactly as before.
+    if (!answered || !answered.inbound || dto.requestId) return null;
+    return { mailboxGrantId: answered.mailboxGrantId, fromHouseChoice: dto.fromHouseChoice === true };
+  }
+
+  /**
+   * GET /communications/letters/sender?answers= (r111 mail-gap g1): the From
+   * line the composer shows for a reply before anything is held. Reads only
+   * the answered row's direction and reading mailbox, in this house; the
+   * queue re-checks everything else.
+   */
+  async replySender(
+    restaurantId: string,
+    userId: string,
+    answers: string,
+    fromHouseChoice: boolean,
+  ): Promise<{ identity: HouseSenderIdentity; replyFrom: ReplyFrom | null }> {
+    const { data, error } = await this.db.client
+      .from("procurement_conversations")
+      .select("id, direction, mirrored_by_grant_id")
+      .eq("id", answers)
+      .eq("restaurant_id", restaurantId)
+      .maybeSingle();
+    const row = (error ? null : data) as Record<string, unknown> | null;
+    if (!row || String(row.direction).toLowerCase() !== "inbound") {
+      return this.pickSender(restaurantId, userId, null);
+    }
+    const grant = typeof row.mirrored_by_grant_id === "string" ? row.mirrored_by_grant_id : null;
+    return this.pickSender(restaurantId, userId, { mailboxGrantId: grant || null, fromHouseChoice });
   }
 
   /**
