@@ -120,9 +120,15 @@ describe('a share of a piece pulls whole fruit rounded up (r112 drinks-g2)', () 
     expect(pullWords(many.pull[0].base, 'each_milli')).toBe('250 each');
     expect(many.pull[0].pieces).toBe(3000);
   });
-  it('a share line takes no usable share of its own: 12 twists stay 1 orange even with 50% stated', () => {
-    const p = planPrep([card('o', 'Old Fashioned', [{ ...twist(83, 1 / 12), usablePct: 50 }])], [], { o: 12 });
+  it('a share made on the sheet carries no usable share: 12 twists are 1 orange', () => {
+    const p = planPrep([card('o', 'Old Fashioned', [{ ...twist(83, 1 / 12), usablePct: null }])], [], { o: 12 });
     expect(pullWords(p.pull[0].base, 'each_milli')).toBe('1 each');
+  });
+  it('a half lime at 80% usable pulls what the cost buys: 40 serves are 25 limes, a 0.6 line 30', () => {
+    const half = planPrep([card('m', 'Mojito', [{ ...twist(500, 0.5), label: 'Lime', usablePct: 80 }])], [], { m: 40 });
+    expect(pullWords(half.pull[0].base, 'each_milli')).toBe('25 each');
+    const six = planPrep([card('m', 'Mojito', [{ ...twist(600, 0.6), label: 'Lime', usablePct: 80 }])], [], { m: 40 });
+    expect(pullWords(six.pull[0].base, 'each_milli')).toBe('30 each');
   });
   it('a whole piece line has no pieces count and pulls as before', () => {
     const p = planPrep([card('o', 'Old Fashioned', [twist(1000, 1)])], [], { o: 3 });
