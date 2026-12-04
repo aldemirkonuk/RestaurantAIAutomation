@@ -97,6 +97,55 @@ describe('assessFrame', () => {
   })
 })
 
+/**
+ * A sparse invoice at 512 px on the long side (a 1080 x 1920 photo): blank paper
+ * with `lines` lines of 1 px strokes. Synthetic; real photos are not measured.
+ */
+const IW = 288
+const IH = 512
+const PHONE = { width: 1080, height: 1920 }
+function sparseInvoice(lines: number, blurRadius = 0): Uint8ClampedArray {
+  const g = new Uint8ClampedArray(IW * IH).fill(235)
+  for (let l = 0; l < lines; l++)
+    for (let y = 40 + l * 30; y < 45 + l * 30; y++)
+      for (let x = 20; x < 268; x += 4) g[y * IW + x] = 60
+  if (!blurRadius) return g
+  const r = blurRadius
+  const tmp = new Float32Array(IW * IH)
+  const out = new Uint8ClampedArray(IW * IH)
+  for (let y = 0; y < IH; y++)
+    for (let x = 0; x < IW; x++) {
+      let s = 0
+      for (let k = -r; k <= r; k++) s += g[y * IW + Math.min(IW - 1, Math.max(0, x + k))]
+      tmp[y * IW + x] = s / (2 * r + 1)
+    }
+  for (let y = 0; y < IH; y++)
+    for (let x = 0; x < IW; x++) {
+      let s = 0
+      for (let k = -r; k <= r; k++) s += tmp[Math.min(IH - 1, Math.max(0, y + k)) * IW + x]
+      out[y * IW + x] = s / (2 * r + 1)
+    }
+  return out
+}
+
+describe('assessFrame on a sparse invoice (blank paper dilutes a whole-frame score)', () => {
+  it.each([1, 2, 6, 12, 20])('a sharp invoice with %i lines of print is not called blurry', (lines) => {
+    const v = assessFrame(sparseInvoice(lines), IW, IH, PHONE)
+    expect(v.flags).toEqual([])
+    expect(v.metrics.laplacianVariance).toBeGreaterThan(BLUR_VARIANCE_BELOW)
+  })
+
+  it.each([1, 6, 20])('the same invoice with %i lines, blurred, is still called blurry', (lines) => {
+    const v = assessFrame(sparseInvoice(lines, 2), IW, IH, PHONE)
+    expect(v.flags).toEqual(['blurry'])
+  })
+
+  it('a blank page has no edges to score and reads as blurry, as before', () => {
+    const blank = new Uint8ClampedArray(IW * IH).fill(235)
+    expect(assessFrame(blank, IW, IH, PHONE).flags).toEqual(['blurry'])
+  })
+})
+
 describe('helpers', () => {
   it('turns RGBA into luma', () => {
     expect(Array.from(greyFromRgba([255, 255, 255, 255, 0, 0, 0, 255]))).toEqual([255, 0])
