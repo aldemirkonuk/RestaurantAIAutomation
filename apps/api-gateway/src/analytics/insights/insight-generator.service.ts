@@ -1164,10 +1164,11 @@ export class InsightGeneratorService {
           : null,
       goals: ok<any>(goals),
       zone: houseZone.status === "fulfilled" ? houseZone.value.zone : null,
-      zoneUnread: houseZone.status === "rejected",
+      // A settled result is fulfilled or not; "not" is the unread state.
+      zoneUnread: houseZone.status !== "fulfilled",
       currency:
         houseMoney.status === "fulfilled" ? houseMoney.value : null,
-      currencyUnread: houseMoney.status === "rejected",
+      currencyUnread: houseMoney.status !== "fulfilled",
       availability: new Set<DataRequirement>(),
       excludedDates: exclusions.dates,
       exclusionsReadable: exclusions.readable,
