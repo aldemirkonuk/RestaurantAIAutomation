@@ -6,8 +6,12 @@
  *
  * Rounding, said once: the database turns the amount into qty_base in thousandths of a piece, rounding
  * half-up (recipe_qty_base, each = 1000 each_milli). 1/12 is stored as 83/1000 of a piece, so its cost is
- * 0.4% under the exact twelfth; 1/100 is 10/1000, exact. N stops at 100 so qty_base is never 0 (the table
- * refuses 0). A prep pull counts whole pieces from the exact 1/N, never from qty_base, and rounds UP.
+ * 0.4% under the exact twelfth; 1/100 is 10/1000, exact. The worst case over N = 2..100 is +4.5% at N = 95
+ * (11/1000 for 1/95), then -3.0% at 97 and +3.4% at 94; it is within 2.0% up to N = 50 and 1.1% up to N = 24.
+ * The money is a share of one piece, so the cap stays at 100 (lowering it would strand saved lines); the
+ * bound is stated here and pinned by a loop over N (pieceShare.test.ts). N stops at 100 so qty_base is
+ * never 0 (the table refuses 0). A prep pull counts whole pieces from the exact 1/N, never from qty_base,
+ * and rounds UP.
  *
  * A share line has no usable share of its own (it is already a share of what is bought), so the sheet
  * sends null and nothing is discounted twice. A good bought by weight prices it through its piece weight
