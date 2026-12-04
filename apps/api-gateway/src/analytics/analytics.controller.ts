@@ -33,6 +33,11 @@ import {
   actorOf,
 } from "./recommendation-actions.service";
 import { insightRowTarget } from "./insights/item-state";
+import {
+  readerSees,
+  registerReadable,
+  withheldRegister,
+} from "./report-registers-role";
 import { TableAnalyticsService } from "./table-analytics.service";
 import { GoalsService } from "./goals.service";
 import { goalScenarioBook } from "./goal-scenarios";
@@ -52,6 +57,13 @@ import {
 } from "./insights/insight-implementations";
 import { DataRequirement } from "./insights/insight-catalog";
 import { DayExclusionsService } from "./insights/day-exclusions.service";
+import {
+  insightReadable,
+  insightsForRole,
+  lensHidden,
+  seesFor,
+  withheldLens,
+} from "./role-reads";
 import { Persona } from "./metric-registry";
 
 /**
@@ -97,6 +109,44 @@ function salesGateFor(user?: { role?: string | null }): SalesGate {
   return { withSales: policyFor(user?.role).sees.includes("sales") };
 }
 
+/**
+ * The till window as a reader without `sales` gets it: the route answers, every
+ * figure is `null` and `salesWithheld` says why. `null`, never `0` or `[]`: an
+ * empty series would read as "the house took nothing", and `posConnected:
+ * false` as "no till", which are claims about the house, not about the reader.
+ */
+function withheldPosRevenue(restaurantId: string, days: number) {
+  return {
+    restaurantId,
+    days,
+    salesWithheld: true as const,
+    from: null,
+    to: null,
+    timezone: null,
+    zoneUnset: null,
+    posConnected: null,
+    revenue: null,
+    checkCount: null,
+    dailySeries: null,
+    consumption: null,
+  };
+}
+
+/** The basket as a reader without `sales` gets it: no pair and no count. */
+function withheldBasket(restaurantId: string) {
+  return {
+    restaurantId,
+    salesWithheld: true as const,
+    transactionCount: null,
+    pairs: null,
+  };
+}
+
+/** The gate the goal routes hand on: the till's, and what the role may read of a goal. */
+function goalGateFor(user?: { role?: string | null }): SalesGate {
+  return { ...salesGateFor(user), goalSees: readerSees(user) };
+}
+
 function parseHorizon(raw?: string): number | undefined {
   if (raw === undefined || raw === "") return undefined;
   const n = Number.parseInt(raw, 10);
@@ -120,6 +170,21 @@ function refusedAct(error: ActRefused): HttpException {
   return new HttpException(
     { statusCode: status, message: error.message, code: error.code },
     status,
+  );
+}
+
+/**
+ * A lens refusal the service already worded keeps its status and sentence: a
+ * window that could not be read whole is a 503 (`WholeReadError`, ADR 0292)
+ * and a role refusal a 403. Re-wrapping them as 500 turned the gateway's own
+ * sentence into "Request failed with status code 500" on /reports (audit G11).
+ * Anything else is still a 500.
+ */
+function lensFailure(error: any, fallback: string): HttpException {
+  if (error instanceof HttpException) return error;
+  return new HttpException(
+    error?.message || fallback,
+    HttpStatus.INTERNAL_SERVER_ERROR,
   );
 }
 
@@ -189,6 +254,10 @@ export class AnalyticsController {
     @Query("labor") laborStr?: string,
     @CurrentUser() user?: { role?: string | null },
   ) {
+    // Figures of record are the house's cost and margin: an owner's or a
+    // manager's. Staff are answered before the cellar is read (r108).
+    if (!registerReadable("financial", readerSees(user)))
+      return withheldRegister("financial");
     try {
       const labor = laborStr ? parseFloat(laborStr) : 0;
       return await this.analyticsService.getFinancialSummary(
@@ -197,10 +266,7 @@ export class AnalyticsController {
         salesGateFor(user),
       );
     } catch (error) {
-      throw new HttpException(
-        error.message || "Failed to compute financial summary",
-        HttpStatus.INTERNAL_SERVER_ERROR,
-      );
+      throw lensFailure(error, "Failed to compute financial summary");
     }
   }
 
@@ -232,10 +298,7 @@ export class AnalyticsController {
         leadTimeDays: leadTimeStr ? parseFloat(leadTimeStr) : undefined,
       });
     } catch (error) {
-      throw new HttpException(
-        error.message || "Failed to compute inventory science",
-        HttpStatus.INTERNAL_SERVER_ERROR,
-      );
+      throw lensFailure(error, "Failed to compute inventory science");
     }
   }
 
@@ -256,10 +319,7 @@ export class AnalyticsController {
         salesGateFor(user),
       );
     } catch (error) {
-      throw new HttpException(
-        error.message || "Failed to compute risk profile",
-        HttpStatus.INTERNAL_SERVER_ERROR,
-      );
+      throw lensFailure(error, "Failed to compute risk profile");
     }
   }
 
@@ -291,10 +351,7 @@ export class AnalyticsController {
         horizon: parseHorizon(horizonStr),
       });
     } catch (error) {
-      throw new HttpException(
-        error.message || "Failed to compute forecast",
-        HttpStatus.INTERNAL_SERVER_ERROR,
-      );
+      throw lensFailure(error, "Failed to compute forecast");
     }
   }
 
@@ -452,16 +509,40 @@ export class AnalyticsController {
     @Query("categories") categoriesStr?: string,
     @Query("limit") limitStr?: string,
     @Query("candidateKey") candidateKey?: string,
-    @CurrentUser() user?: { userId?: string },
+    @CurrentUser() user?: { userId?: string; role?: string | null },
   ) {
+    const sees = seesFor(user);
+    // A forced compute of one type the caller may not read is not run: the
+    // type is named by the caller, so its sentence would be theirs alone.
+    if (candidateKey?.trim() && !insightReadable(candidateKey.trim(), sees))
+      return { source: "withheld", insights: [], withheldForRole: 1 };
     try {
-      const answer = await this.readInsights(
+      const raw = await this.readInsights(
         restaurantId,
         refresh,
         categoriesStr,
         limitStr,
         candidateKey,
       );
+      // Staff read the sentences of the classes they see (ADR 0348 decision
+      // 3): never a named server's ranking, the till, a spend or a margin.
+      const answer = Array.isArray((raw as { insights?: unknown }).insights)
+        ? (() => {
+            const held = insightsForRole(
+              (raw as { insights: unknown[] }).insights,
+              sees,
+            );
+            // Said only when something was withheld: a holder's answer is
+            // the one it always was.
+            return held.withheldForRole > 0
+              ? {
+                  ...raw,
+                  insights: held.kept,
+                  withheldForRole: held.withheldForRole,
+                }
+              : raw;
+          })()
+        : raw;
       return await this.forViewer(restaurantId, user, answer);
     } catch (error) {
       throw new HttpException(
@@ -769,7 +850,14 @@ export class AnalyticsController {
     description:
       "Support/confidence/lift/χ² for item pairs on the same check — wine-wine now, food-wine when POS items land.",
   })
-  async getBasket(@Param("restaurantId") restaurantId: string) {
+  async getBasket(
+    @Param("restaurantId") restaurantId: string,
+    @CurrentUser() user?: { role?: string | null },
+  ) {
+    // Which items sell together is read off the till's checks, so it is a
+    // sales figure (ADR 0298 decision 9): staff keep the route and are told it
+    // is withheld; the checks are never read for them (ADR 0348 decision 3).
+    if (!salesGateFor(user).withSales) return withheldBasket(restaurantId);
     return this.tableAnalytics.getBasketAffinity(restaurantId);
   }
 
@@ -904,11 +992,16 @@ export class AnalyticsController {
     return this.goalsService.listGoals(
       restaurantId,
       status || "active",
-      salesGateFor(user),
+      goalGateFor(user),
     );
   }
 
   @Post("goals/:restaurantId")
+  // Every write answers with the whole goal row (target, baseline = the till's
+  // reading, current), so it is the same door as the withheld GETs: an owner's
+  // or a manager's (RolesGuard is exact).
+  @UseGuards(RolesGuard)
+  @Roles("owner", "manager")
   @ApiOperation({
     summary: "Create a metric-linked goal",
     description:
@@ -950,17 +1043,19 @@ export class AnalyticsController {
       return await this.goalsService.listGoalsWithProgress(
         restaurantId,
         status || "active",
-        salesGateFor(user),
+        goalGateFor(user),
       );
     } catch (error) {
-      throw new HttpException(
-        error.message || "Failed to compute goal progress",
-        HttpStatus.INTERNAL_SERVER_ERROR,
-      );
+      throw lensFailure(error, "Failed to compute goal progress");
     }
   }
 
   @Patch("goals/:restaurantId/:goalId")
+  // Every write answers with the whole goal row (target, baseline = the till's
+  // reading, current), so it is the same door as the withheld GETs: an owner's
+  // or a manager's (RolesGuard is exact).
+  @UseGuards(RolesGuard)
+  @Roles("owner", "manager")
   @ApiOperation({
     summary: "Edit a goal (name, targetValue, deadline, direction, period)",
     description:
@@ -970,12 +1065,14 @@ export class AnalyticsController {
     @Param("restaurantId") restaurantId: string,
     @Param("goalId") goalId: string,
     @Body() body: any,
+    @CurrentUser() user?: { role?: string | null },
   ) {
     try {
       return await this.goalsService.updateGoal(
         restaurantId,
         goalId,
         body || {},
+        salesGateFor(user),
       );
     } catch (error) {
       throw new HttpException(
@@ -986,6 +1083,11 @@ export class AnalyticsController {
   }
 
   @Post("goals/:restaurantId/:goalId/cutting-spec")
+  // Every write answers with the whole goal row (target, baseline = the till's
+  // reading, current), so it is the same door as the withheld GETs: an owner's
+  // or a manager's (RolesGuard is exact).
+  @UseGuards(RolesGuard)
+  @Roles("owner", "manager")
   @ApiOperation({
     summary: "Ask the assistant which catalogued analysis shows this goal",
     description:
@@ -1029,17 +1131,19 @@ export class AnalyticsController {
         restaurantId,
         goalId,
         undefined,
-        salesGateFor(user),
+        goalGateFor(user),
       );
     } catch (error) {
-      throw new HttpException(
-        error.message || "Failed to compute goal progress",
-        HttpStatus.INTERNAL_SERVER_ERROR,
-      );
+      throw lensFailure(error, "Failed to compute goal progress");
     }
   }
 
   @Put("goals/:restaurantId/:goalId/status")
+  // Every write answers with the whole goal row (target, baseline = the till's
+  // reading, current), so it is the same door as the withheld GETs: an owner's
+  // or a manager's (RolesGuard is exact).
+  @UseGuards(RolesGuard)
+  @Roles("owner", "manager")
   @ApiOperation({
     summary: "Update goal status (active|achieved|missed|archived)",
   })
@@ -1047,12 +1151,14 @@ export class AnalyticsController {
     @Param("restaurantId") restaurantId: string,
     @Param("goalId") goalId: string,
     @Body() body: { status?: string },
+    @CurrentUser() user?: { role?: string | null },
   ) {
     try {
       return await this.goalsService.updateGoalStatus(
         restaurantId,
         goalId,
         body?.status || "",
+        salesGateFor(user),
       );
     } catch (error) {
       throw new HttpException(
@@ -1129,7 +1235,12 @@ export class AnalyticsController {
     description:
       "Stars / Plowhorses / Puzzles / Dogs from margin (unit_price − WAC) × velocity, with a concrete action per quadrant.",
   })
-  async getMenuEngineering(@Param("restaurantId") restaurantId: string) {
+  async getMenuEngineering(
+    @Param("restaurantId") restaurantId: string,
+    @CurrentUser() user?: { role?: string | null },
+  ) {
+    const hidden = lensHidden("menuEngineering", seesFor(user));
+    if (hidden.length) return withheldLens(restaurantId, hidden);
     return this.advanced.getMenuEngineering(restaurantId);
   }
 
@@ -1139,7 +1250,12 @@ export class AnalyticsController {
     description:
       "Per-vendor lead-time distribution (mean/median/p90/σ), on-time rate, unit-price trend, spend share + HHI.",
   })
-  async getVendorScorecard(@Param("restaurantId") restaurantId: string) {
+  async getVendorScorecard(
+    @Param("restaurantId") restaurantId: string,
+    @CurrentUser() user?: { role?: string | null },
+  ) {
+    const hidden = lensHidden("vendorScorecard", seesFor(user));
+    if (hidden.length) return withheldLens(restaurantId, hidden);
     return this.advanced.getVendorScorecard(restaurantId);
   }
 
@@ -1159,7 +1275,12 @@ export class AnalyticsController {
     description:
       "30-day purchasing spend vs prior, Holt 4-week projection, committed open-order exposure.",
   })
-  async getCashflow(@Param("restaurantId") restaurantId: string) {
+  async getCashflow(
+    @Param("restaurantId") restaurantId: string,
+    @CurrentUser() user?: { role?: string | null },
+  ) {
+    const hidden = lensHidden("cashflow", seesFor(user));
+    if (hidden.length) return withheldLens(restaurantId, hidden);
     return this.advanced.getCashflow(restaurantId);
   }
 
@@ -1172,7 +1293,10 @@ export class AnalyticsController {
   async getWine360(
     @Param("restaurantId") restaurantId: string,
     @Param("masterWineId") masterWineId: string,
+    @CurrentUser() user?: { role?: string | null },
   ) {
+    const hidden = lensHidden("wine360", seesFor(user));
+    if (hidden.length) return withheldLens(restaurantId, hidden);
     return this.advanced.getWine360(restaurantId, masterWineId);
   }
 
@@ -1184,32 +1308,71 @@ export class AnalyticsController {
   @ApiOperation({
     summary: "Sales revenue booked through the POS, over a day range",
     description:
-      "Sum of non-voided `pos_checks.total` plus the per-wine bottle/glass breakdown for the same window. " +
+      "Sum of non-voided `pos_checks.total` over the window, and, with `include=consumption`, the per-wine " +
+      "bottle/glass breakdown for the same window (`consumption`; absent when not asked for). " +
       "`posConnected: false` means this restaurant has never had a POS check land — `revenue` and `checkCount` " +
       "are then `null`, NOT `0`, and every consumer must render an empty state rather than a figure. " +
       "Reuses the same query goal progress runs on, so the two can never disagree. " +
       "Days are the house's days (ADR 0296): each check is filed on the date its house's clock read when it closed, " +
-      "else when it opened. A house with no time zone answers `zoneUnset: true` with `null` figures and `consumption: null`.",
+      "else when it opened. A house with no time zone answers `zoneUnset: true` with `null` figures and `consumption: null`. " +
+      "A reader whose role does not see sales (staff) gets `salesWithheld: true` with every figure `null` (ADR 0298 decision 9).",
   })
   @ApiQuery({
     name: "days",
     required: false,
     description: "Window length in days (1–365, default 30).",
   })
+  @ApiQuery({
+    name: "include",
+    required: false,
+    description:
+      "`consumption` also reads the per-wine breakdown for the window. Not read otherwise: no page draws it.",
+  })
+  @ApiQuery({
+    name: "compare",
+    required: false,
+    description:
+      "`prior` also answers the same-length window just before this one, as `prior`. Any other value is ignored.",
+  })
   @ApiResponse({ status: 200, description: "POS revenue window" })
   async getPosRevenue(
     @Param("restaurantId") restaurantId: string,
     @Query("days") days?: string,
+    @Query("compare") compare?: string,
+    @CurrentUser() user?: { role?: string | null },
+    @Query("include") include?: string,
   ) {
     const parsed = Number.parseInt(days ?? "", 10);
     const span = Number.isFinite(parsed)
       ? Math.min(Math.max(parsed, 1), 365)
       : 30;
+    // The till's takings are a sales figure (ADR 0298 decision 9). Staff keep
+    // the route and are told the figures are withheld; neither the checks nor
+    // the house's clock are read for them (ADR 0348 decision 3).
+    if (!salesGateFor(user).withSales)
+      return withheldPosRevenue(restaurantId, span);
     try {
-      const window = await this.goalsService.getPosRevenueWindow(
-        restaurantId,
-        span,
-      );
+      const window =
+        compare === "prior"
+          ? await this.goalsService.getPosRevenueWindow(
+              restaurantId,
+              span,
+              "prior",
+            )
+          : await this.goalsService.getPosRevenueWindow(restaurantId, span);
+      // The breakdown is a whole-window read of the consumption log (every
+      // page of it, in sequence, after every page of the checks). No reader
+      // of this route draws it: /reports' till reads the figures and the
+      // daily series (rp-registers-trade.tsx `till.select`), /recommendations
+      // reads the daily series, and the till export reads the window alone
+      // (report-cutting-reader.service.ts). So it is read only when asked for
+      // (r41 /reports audit gap 8). At the one live house's measured rate of
+      // about 131 consumption lines a day, a 365-day till load no longer
+      // waits on 48 consumption pages after its 22 check pages; a 30-day load
+      // on 4 after 2. `undefined`, so the key is dropped from the JSON body
+      // and the response type stays one shape for every caller.
+      if (!wantsConsumption(include))
+        return { ...window, consumption: undefined };
       // Skipped entirely when no POS is wired: there is nothing to break down,
       // and issuing the query anyway would only make "no POS" cost two round
       // trips to discover. Skipped too when the house has no zone: its days
@@ -1231,10 +1394,7 @@ export class AnalyticsController {
       // Deliberately a 500 rather than an empty payload: "we could not load
       // this" and "you have no POS" are different sentences, and the UI shows
       // different things for each.
-      throw new HttpException(
-        error.message || "Failed to load POS revenue",
-        HttpStatus.INTERNAL_SERVER_ERROR,
-      );
+      throw lensFailure(error, "Failed to load POS revenue");
     }
   }
 
@@ -1248,7 +1408,11 @@ export class AnalyticsController {
     @Param("restaurantId") restaurantId: string,
     @CurrentUser() user?: { role?: string | null },
   ) {
-    return this.advanced.getOverview(restaurantId, salesGateFor(user));
+    return this.advanced.getOverview(
+      restaurantId,
+      salesGateFor(user),
+      seesFor(user),
+    );
   }
 
   @Get("recommendations/:restaurantId")
@@ -1269,6 +1433,9 @@ export class AnalyticsController {
         {
           includeHidden: includeHidden === "true",
           withSales: salesGateFor(user).withSales,
+          // Margin per wine is the house's cost by another door: staff get
+          // neither the menu ranking nor the price advice (r108, ADR 0348).
+          withMargin: registerReadable("menu-engineering", readerSees(user)),
           // The person's own snoozes (ADR 0191 round 3) hide cards from them
           // alone; the digest calls this service with no viewer.
           viewerId: actorOf(user).userId,
@@ -1641,4 +1808,15 @@ export class AnalyticsController {
       timestamp: new Date().toISOString(),
     };
   }
+}
+
+/**
+ * Whether `GET /analytics/pos-revenue` was asked for its per-wine breakdown:
+ * `include=consumption`, alone or in a comma list. Anything else is not asking.
+ */
+export function wantsConsumption(include: string | undefined): boolean {
+  return (include ?? "")
+    .split(",")
+    .map((s) => s.trim().toLowerCase())
+    .includes("consumption");
 }

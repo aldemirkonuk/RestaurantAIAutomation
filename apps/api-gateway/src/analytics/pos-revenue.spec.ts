@@ -1,5 +1,5 @@
 import { Test, TestingModule } from "@nestjs/testing";
-import { AnalyticsController } from "./analytics.controller";
+import { AnalyticsController, wantsConsumption } from "./analytics.controller";
 import { AnalyticsService } from "./analytics.service";
 import { AdvancedAnalyticsService } from "./advanced-analytics.service";
 import { RecommendationsService } from "./recommendations.service";
@@ -145,6 +145,8 @@ function makeClient(rowsByTable: Rows, errors: Record<string, string> = {}) {
 
 /** Tuzlu Rüzgar keeps Los Angeles time. */
 const LA = "America/Los_Angeles";
+/** A reader who sees sales: a staff reader gets the figures withheld (till-figures-withheld-from-staff.spec.ts). */
+const OWNER = { role: "owner" };
 const LA_HOUSE = { timezone: LA, country: "US" };
 
 /**
@@ -320,6 +322,155 @@ describe("house-day — the one rule (ADR 0296)", () => {
   });
 });
 
+describe("GoalsService.getPosRevenueWindow — checks per house day (r100 check 1)", () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date(NOW));
+  });
+  afterEach(() => jest.useRealTimers());
+
+  const countsOf = (r: {
+    dailySeries: Array<{ date: string; checks: number }>;
+  }) => Object.fromEntries(r.dailySeries.map((d) => [d.date, d.checks]));
+
+  it("counts each day's checks on the house's clock: a dinner that closes after UTC midnight stays on its own day", async () => {
+    // Aug 28 in Los Angeles: 3 lunches (19:00-20:00 UTC) and 4 dinners that
+    // close 00:30-02:00 UTC on Aug 29. Aug 29: one lunch.
+    const lunches = checksClosing(3, "2026-08-28T19:00:00Z", 30, 100);
+    const dinners = checksClosing(4, "2026-08-29T00:30:00Z", 30, 200);
+    const next = checksClosing(1, "2026-08-29T19:00:00Z", 0, 50);
+    const { service } = makeGoals({
+      pos_checks: probeThen([...lunches, ...dinners, ...next]),
+    });
+
+    const result = await service.getPosRevenueWindow("r1", 7);
+
+    expect(countsOf(result)).toEqual({ "2026-08-28": 7, "2026-08-29": 1 });
+    // Sum of the days is the window's own checkCount: one pass, one set.
+    expect(result.dailySeries.reduce((n, d) => n + d.checks, 0)).toBe(
+      result.checkCount,
+    );
+  });
+
+  it("files a check that crosses the house midnight on the day it closed", async () => {
+    const late = {
+      total: 180,
+      opened_at: "2026-08-21T06:30:00Z", // 23:30 LA Aug 20
+      closed_at: "2026-08-21T07:20:00Z", // 00:20 LA Aug 21
+      items: [],
+    };
+    const { service } = makeGoals({ pos_checks: probeThen([late]) });
+
+    const result = await service.getPosRevenueWindow("r1", 30);
+
+    expect(countsOf(result)).toEqual({ "2026-08-21": 1 });
+  });
+
+  it("does not count a check whose house day precedes the window, so a day reads the same in every window", async () => {
+    const before = {
+      total: 999,
+      opened_at: "2026-08-26T03:00:00Z",
+      closed_at: "2026-08-26T05:00:00Z", // 22:00 LA Aug 25
+      items: [],
+    };
+    const inside = {
+      total: 150,
+      opened_at: "2026-08-26T18:00:00Z",
+      closed_at: "2026-08-26T19:30:00Z",
+      items: [],
+    };
+    const seven = await makeGoals({
+      pos_checks: probeThen([before, inside]),
+    }).service.getPosRevenueWindow("r1", 7);
+    const eight = await makeGoals({
+      pos_checks: probeThen([before, inside]),
+    }).service.getPosRevenueWindow("r1", 8);
+
+    expect(countsOf(seven)).toEqual({ "2026-08-26": 1 });
+    expect(countsOf(eight)).toEqual({ "2026-08-25": 1, "2026-08-26": 1 });
+  });
+
+  it("[REVERT-FAILS] a check with no total is counted, but is not priced: the day's average divides by the priced ones", async () => {
+    const at = (total: number | null) => ({
+      total,
+      opened_at: "2026-09-01T19:00:00Z",
+      closed_at: "2026-09-01T20:00:00Z",
+      items: [],
+    });
+    const { service } = makeGoals({
+      pos_checks: probeThen([at(100), at(0), at(null)]),
+    });
+
+    const result = await service.getPosRevenueWindow("r1", 7);
+
+    // Two priced checks (100 and a comp at 0), one that carries no total.
+    expect(result.dailySeries).toEqual([
+      { date: "2026-09-01", revenue: 100, checks: 3, pricedChecks: 2 },
+    ]);
+  });
+
+  it("counts a zero-total check the till did book, and never invents a day with no check", async () => {
+    const comp = {
+      total: 0,
+      opened_at: "2026-08-30T19:00:00Z",
+      closed_at: "2026-08-30T20:00:00Z",
+      items: [],
+    };
+    const paid = {
+      total: 80,
+      opened_at: "2026-09-01T19:00:00Z",
+      closed_at: "2026-09-01T20:00:00Z",
+      items: [],
+    };
+    const { service } = makeGoals({ pos_checks: probeThen([comp, paid]) });
+
+    const result = await service.getPosRevenueWindow("r1", 7);
+
+    expect(result.dailySeries).toEqual([
+      { date: "2026-08-30", revenue: 0, checks: 1, pricedChecks: 1 },
+      { date: "2026-09-01", revenue: 80, checks: 1, pricedChecks: 1 },
+    ]);
+    // 31 Aug had no check at all: absent, not a 0 the page would draw.
+    expect(countsOf(result)["2026-08-31"]).toBeUndefined();
+  });
+
+  it("reads the same voided=false, tenant-scoped query the revenue does, and nothing else", async () => {
+    const { service, client } = makeGoals({ pos_checks: probeThen([]) });
+
+    await service.getPosRevenueWindow("tenant-a", 7);
+
+    const windowed = client.calls.filter(
+      (c) => c.table === "pos_checks" && c.method === "eq",
+    );
+    const has = (k: string, v: unknown) =>
+      windowed.some((c) => c.args[0] === k && c.args[1] === v);
+    // The probe and the windowed read each name the tenant.
+    expect(
+      windowed.filter(
+        (c) => c.args[0] === "restaurant_id" && c.args[1] === "tenant-a",
+      ),
+    ).toHaveLength(2);
+    expect(has("voided", false)).toBe(true);
+    // One windowed read of pos_checks (plus the probe): the count is not a
+    // second query that could drift from the revenue.
+    expect(
+      client.calls.filter((c) => c.table === "pos_checks" && c.method === "select"),
+    ).toHaveLength(2);
+  });
+
+  it("states no days, and so no counts, for a house with no zone", async () => {
+    const { service } = makeGoals({
+      restaurants: [{ timezone: null, country: "US" }],
+      pos_checks: probeThen([]),
+    });
+
+    const result = await service.getPosRevenueWindow("r1", 7);
+
+    expect(result.zoneUnset).toBe(true);
+    expect(result.dailySeries).toEqual([]);
+  });
+});
+
 describe("GoalsService.getPosRevenueWindow", () => {
   beforeEach(() => {
     jest.useFakeTimers();
@@ -337,6 +488,26 @@ describe("GoalsService.getPosRevenueWindow", () => {
     expect(result.revenue).toBeNull();
     expect(result.checkCount).toBeNull();
     expect(result.dailySeries).toEqual([]);
+  });
+
+  it("[REVERT-FAILS] names the house day of the first check, asked for oldest first, so a prior from before the till is not read as quiet days", async () => {
+    // Opened 20:00 LA on Aug 1 = 03:00 UTC Aug 2: the house's first day is Aug 1.
+    const first = { id: "c0", opened_at: "2026-08-02T03:00:00Z", closed_at: "2026-08-02T04:00:00Z" };
+    const { service, client } = makeGoals({
+      pos_checks: (call) => (call === 0 ? [first] : []),
+    });
+
+    const result = await service.getPosRevenueWindow("r1", 30);
+
+    expect(result.firstCheckDay).toBe("2026-08-01");
+    const probe = client.calls.filter((c: any) => c.table === "pos_checks").slice(0, 8);
+    expect(probe.find((c: any) => c.method === "order")?.args).toEqual(["opened_at", { ascending: true }]);
+    expect(probe.find((c: any) => c.method === "limit")?.args).toEqual([1]);
+  });
+
+  it("has no first check day when no POS is connected", async () => {
+    const { service } = makeGoals({ pos_checks: [] });
+    expect((await service.getPosRevenueWindow("r1", 30)).firstCheckDay).toBeNull();
   });
 
   it("sums pos_checks.total over the window and excludes voided checks in SQL", async () => {
@@ -357,7 +528,9 @@ describe("GoalsService.getPosRevenueWindow", () => {
     expect(result.posConnected).toBe(true);
     expect(result.revenue).toBeCloseTo(200);
     expect(result.checkCount).toBe(2);
-    expect(result.dailySeries).toEqual([{ date: LA_TODAY, revenue: 200 }]);
+    expect(result.dailySeries).toEqual([
+      { date: LA_TODAY, revenue: 200, checks: 2, pricedChecks: 2 },
+    ]);
 
     // The void filter is not optional: a voided check never happened.
     const voidFilter = client.calls.find(
@@ -389,6 +562,53 @@ describe("GoalsService.getPosRevenueWindow", () => {
     ).toBe(true);
   });
 
+  it("[REVERT-FAILS] each day carries its own count of checks, and the days add up to the window's checks", async () => {
+    // Noon in Los Angeles on the house's today and on the day before.
+    const today = `${LA_TODAY}T19:00:00Z`;
+    const yesterday = "2026-08-31T19:00:00Z";
+    const { service } = makeGoals({
+      pos_checks: (call) =>
+        call === 0
+          ? [{ id: "c1" }]
+          : [
+              { total: 40, opened_at: yesterday, closed_at: yesterday, items: [] },
+              { total: 60, opened_at: today, closed_at: today, items: [] },
+              { total: 30, opened_at: today, closed_at: today, items: [] },
+              { total: 10, opened_at: today, closed_at: today, items: [] },
+            ],
+    });
+
+    const result = await service.getPosRevenueWindow("r1", 7);
+
+    expect(result.dailySeries).toEqual([
+      { date: "2026-08-31", revenue: 40, checks: 1 },
+      { date: LA_TODAY, revenue: 100, checks: 3 },
+    ]);
+    const counted = result.dailySeries.reduce((n, d) => n + (d.checks ?? 0), 0);
+    expect(counted).toBe(result.checkCount);
+  });
+
+  it("a check that came to nothing is still a check on its day", async () => {
+    // A comped table: no takings, but a table was served and an average
+    // check must divide by it.
+    const day = `${LA_TODAY}T19:00:00Z`;
+    const { service } = makeGoals({
+      pos_checks: (call) =>
+        call === 0
+          ? [{ id: "c1" }]
+          : [
+              { total: 0, opened_at: day, closed_at: day, items: [] },
+              { total: 90, opened_at: day, closed_at: day, items: [] },
+            ],
+    });
+
+    const result = await service.getPosRevenueWindow("r1", 7);
+
+    expect(result.dailySeries).toEqual([
+      { date: LA_TODAY, revenue: 90, checks: 2 },
+    ]);
+  });
+
   it("distinguishes 'POS connected, nothing sold this window' from 'no POS'", async () => {
     // The probe finds history; the windowed query finds nothing in range.
     const { service } = makeGoals({
@@ -414,6 +634,114 @@ describe("GoalsService.getPosRevenueWindow", () => {
       1;
     expect(spanDays).toBe(7);
     expect(result.days).toBe(7);
+  });
+
+  it("compare=prior: the window just before, same length, summed on its own and sparse", async () => {
+    const day = `${LA_TODAY}T19:00:00Z`;
+    // Thirty house days back from today's window start is the prior window's
+    // first day; its last is the day before the window starts.
+    const { service } = makeGoals({
+      pos_checks: (call) =>
+        call === 0
+          ? [{ id: "c1" }]
+          : call === 1
+            ? [{ total: 200, opened_at: day, closed_at: day, items: [] }]
+            : [
+                { total: 70, opened_at: "2026-07-20T19:00:00Z", closed_at: "2026-07-20T19:00:00Z", items: [] },
+                { total: 30, opened_at: "2026-07-20T19:30:00Z", closed_at: "2026-07-20T19:30:00Z", items: [] },
+              ],
+    });
+
+    const result = await service.getPosRevenueWindow("r1", 30, "prior");
+
+    expect(result.revenue).toBeCloseTo(200);
+    expect(result.prior).toBeDefined();
+    const span = (a: string, b: string) =>
+      (Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86400000 + 1;
+    expect(span(result.prior!.from, result.prior!.to)).toBe(30);
+    // The prior window ends the day before this one starts: nothing overlaps.
+    expect(span(result.prior!.to, result.from!)).toBe(2);
+    // Its own sum, not the current window's.
+    expect(result.prior!.revenue).toBeCloseTo(100);
+    expect(result.prior!.checkCount).toBe(2);
+    // A day with no check is absent from the prior series, never a 0 row.
+    expect(result.prior!.dailySeries).toEqual([{ date: "2026-07-20", revenue: 100, checks: 2 }]);
+  });
+
+  it("carries each day's check count, and the days sum to checkCount (the web's Checks and Average check need it)", async () => {
+    const d1 = `${LA_TODAY}T19:00:00Z`;
+    const d2 = "2026-07-20T19:00:00Z";
+    const { service } = makeGoals({
+      pos_checks: (call) =>
+        call === 0
+          ? [{ id: "c1" }]
+          : [
+              { total: 10, opened_at: d1, closed_at: d1, items: [] },
+              { total: 20, opened_at: d1, closed_at: d1, items: [] },
+              { total: 30, opened_at: d1, closed_at: d1, items: [] },
+              { total: 40, opened_at: d2, closed_at: d2, items: [] },
+            ],
+    });
+    const result = await service.getPosRevenueWindow("r1", 60);
+    expect(result.checkCount).toBe(4);
+    expect(result.dailySeries.reduce((a, d) => a + d.checks, 0)).toBe(result.checkCount);
+    expect(result.dailySeries.map((d) => d.checks)).toEqual([1, 3]);
+  });
+
+  describe("compare=prior when the till began inside the prior window", () => {
+    const day = `${LA_TODAY}T19:00:00Z`;
+    const priorRows = [
+      { total: 70, opened_at: "2026-07-20T19:00:00Z", closed_at: "2026-07-20T19:00:00Z", items: [] },
+      { total: 30, opened_at: "2026-07-20T19:30:00Z", closed_at: "2026-07-20T19:30:00Z", items: [] },
+    ];
+    const till = (firstOpened: string, prior: any[]) =>
+      makeGoals({
+        pos_checks: (call) =>
+          call === 0
+            ? [{ id: "c1", opened_at: firstOpened, closed_at: firstOpened }]
+            : call === 1
+              ? [{ total: 200, opened_at: day, closed_at: day, items: [] }]
+              : prior,
+      });
+
+    it("withholds the prior sum and says when the till began, when the first check is 11 days into the prior", async () => {
+      // Prior is 2026-07-04 .. 2026-08-02; the first check is on 2026-07-14.
+      const { service, client } = till("2026-07-14T19:00:00Z", priorRows);
+      const { prior } = await service.getPosRevenueWindow("r1", 30, "prior");
+      expect(prior!.from).toBe("2026-07-04");
+      expect(prior!.revenue).toBeNull();
+      expect(prior!.checkCount).toBeNull();
+      expect(prior!.since).toBe("2026-07-14");
+      // The days that were rung are still there, sparse.
+      expect(prior!.dailySeries).toEqual([{ date: "2026-07-20", revenue: 100 }]);
+      // The first check is the earliest by opened_at, unwindowed.
+      const probe = client.calls.filter((c: any) => c.table === "pos_checks" && c.method === "order")[0];
+      expect(probe.args[0]).toBe("opened_at");
+      expect(probe.args[1]).toEqual({ ascending: true });
+    });
+
+    it("says nothing was rung (null, not 0) when the till began after the prior window ended", async () => {
+      const { service } = till("2026-08-10T19:00:00Z", []);
+      const { prior } = await service.getPosRevenueWindow("r1", 30, "prior");
+      expect(prior!.revenue).toBeNull();
+      expect(prior!.checkCount).toBeNull();
+      expect(prior!.since).toBe("2026-08-10");
+      expect(prior!.dailySeries).toEqual([]);
+    });
+
+    it("sums the prior as before, with no `since`, when the till began before it", async () => {
+      const { service } = till("2026-06-01T19:00:00Z", priorRows);
+      const { prior } = await service.getPosRevenueWindow("r1", 30, "prior");
+      expect(prior!.revenue).toBeCloseTo(100);
+      expect(prior!.since).toBeUndefined();
+    });
+  });
+
+  it("without compare=prior, or with no POS or no zone, the payload carries no prior", async () => {
+    const { service } = makeGoals({ pos_checks: [] });
+    expect((await service.getPosRevenueWindow("r1", 30)).prior).toBeUndefined();
+    // No POS ever: nothing to compare, and nothing is invented as a 0.
+    expect((await service.getPosRevenueWindow("r1", 30, "prior")).prior).toBeUndefined();
   });
 
   // ── F-086 / A-027: Tuzlu Rüzgar's days, on Tuzlu's clock ──────────────
@@ -588,6 +916,9 @@ describe("GoalsService.getPosRevenueWindow", () => {
 });
 
 describe("GoalsService goal progress on the house's days (j)", () => {
+  // These read as an owner: since ADR 0348 item 3 an absent gate withholds a
+  // money or till goal's reading (goal-readings-withheld-from-staff.spec.ts).
+  const OWNER = { withSales: true };
   beforeEach(() => {
     jest.useFakeTimers();
     jest.setSystemTime(new Date(NOW));
@@ -627,7 +958,7 @@ describe("GoalsService goal progress on the house's days (j)", () => {
       ],
     });
 
-    const progress: any = await service.getGoalProgress("r1", "g1");
+    const progress: any = await service.getGoalProgress("r1", "g1", undefined, OWNER);
 
     const since = client.calls.find(
       (c) =>
@@ -650,7 +981,7 @@ describe("GoalsService goal progress on the house's days (j)", () => {
       pos_checks: [],
     });
 
-    const list: any = await service.listGoalsWithProgress("r1");
+    const list: any = await service.listGoalsWithProgress("r1", "active", OWNER);
 
     expect(list.goals).toHaveLength(1);
     expect(list.goals[0]).toMatchObject({
@@ -666,7 +997,7 @@ describe("GoalsService goal progress on the house's days (j)", () => {
       { pos_checks: "statement timeout" },
     );
 
-    const list: any = await service.listGoalsWithProgress("r1");
+    const list: any = await service.listGoalsWithProgress("r1", "active", OWNER);
 
     expect(list.goals[0].unreadable).toBe(true);
     expect(list.goals[0].reason).not.toBe(HOUSE_ZONE_UNSET);
@@ -697,6 +1028,8 @@ describe("GoalsService goal progress on the house's days (j)", () => {
     id: "g-stock",
     metric_key: "days_of_inventory",
     target_value: 30,
+    // A level is paced from where it stood when the goal was set (goal-score.ts).
+    baseline_value: 45,
     direction: "at_most",
   };
   const shelf = {
@@ -711,7 +1044,7 @@ describe("GoalsService goal progress on the house's days (j)", () => {
       shelf,
     );
 
-    const list: any = await service.listGoalsWithProgress("r1");
+    const list: any = await service.listGoalsWithProgress("r1", "active", OWNER);
     expect(list.goals[0].unreadable).toBeUndefined();
     expect(list.goals[0]).toMatchObject({
       current: 42,
@@ -722,17 +1055,18 @@ describe("GoalsService goal progress on the house's days (j)", () => {
       paceUnread: HOUSE_ZONE_UNSET_PACE,
     });
     // The one-goal route says the same.
-    const one: any = await service.getGoalProgress("r1", "g-stock");
+    const one: any = await service.getGoalProgress("r1", "g-stock", undefined, OWNER);
     expect(one.paceUnread).toBe(HOUSE_ZONE_UNSET_PACE);
   });
 
   it("(k2) paces the same goal in a house with a zone, and sends no reason", async () => {
     const { service } = makeGoals({ analytics_goals: [stock] }, {}, shelf);
 
-    const progress: any = await service.getGoalProgress("r1", "g-stock");
+    const progress: any = await service.getGoalProgress("r1", "g-stock", undefined, OWNER);
 
     expect(progress.paceUnread).toBeNull();
-    // 42 days of stock against "at most 30", 31 d 20 h into a 60-day schedule.
+    // 42 days of stock against "at most 30" from 45, 31 d 20 h into a 60-day
+    // schedule: about 37 expected by now.
     expect(progress.onTrack).toBe(false);
     expect(progress.daysLeft).toBe(29);
   });
@@ -747,7 +1081,7 @@ describe("GoalsService goal progress on the house's days (j)", () => {
       shelf,
     );
 
-    const progress: any = await service.getGoalProgress("r1", "g-stock");
+    const progress: any = await service.getGoalProgress("r1", "g-stock", undefined, OWNER);
 
     expect([progress.onTrack, progress.paceUnread]).toEqual([null, null]);
   });
@@ -1088,6 +1422,8 @@ describe("AnalyticsService.getPosConsumptionBreakdown", () => {
   });
 });
 
+// Staff are answered "withheld" before any read (ADR 0348), so these reads are an owner's (`OWNER`, above).
+
 describe("GET /analytics/pos-revenue/:restaurantId", () => {
   let controller: AnalyticsController;
   const goals = { getPosRevenueWindow: jest.fn() };
@@ -1138,6 +1474,34 @@ describe("GET /analytics/pos-revenue/:restaurantId", () => {
     ).toBeFalsy();
   });
 
+  it("[REVERT-FAILS] a reader without sales gets every figure withheld and nothing of the house is read", async () => {
+    for (const user of [{ role: "staff" }, { role: null }, undefined]) {
+      for (const compare of [undefined, "prior"]) {
+        const body: any = await controller.getPosRevenue("r1", "60", compare, user);
+        expect(body).toMatchObject({
+          salesWithheld: true,
+          days: 60,
+          revenue: null,
+          checkCount: null,
+          dailySeries: null,
+          consumption: null,
+          posConnected: null,
+        });
+      }
+    }
+    expect(goals.getPosRevenueWindow).not.toHaveBeenCalled();
+    expect(analytics.getPosConsumptionBreakdown).not.toHaveBeenCalled();
+    goals.getPosRevenueWindow.mockResolvedValue({
+      from: "2026-07-28", to: "2026-08-26", days: 30, timezone: LA, zoneUnset: false,
+      posConnected: true, revenue: 4200, checkCount: 9, dailySeries: [],
+    });
+    for (const role of ["owner", "manager"]) {
+      const body: any = await controller.getPosRevenue("r1", "30", undefined, { role });
+      expect(body.salesWithheld).toBeUndefined();
+      expect(body.revenue).toBe(4200);
+    }
+  });
+
   it("skips the consumption query entirely when no POS is connected", async () => {
     goals.getPosRevenueWindow.mockResolvedValue({
       from: "2026-07-28",
@@ -1151,7 +1515,7 @@ describe("GET /analytics/pos-revenue/:restaurantId", () => {
       dailySeries: [],
     });
 
-    const body = await controller.getPosRevenue("r1", "30");
+    const body = await controller.getPosRevenue("r1", "30", undefined, OWNER, "consumption");
 
     expect(body.posConnected).toBe(false);
     expect(body.revenue).toBeNull();
@@ -1175,7 +1539,7 @@ describe("GET /analytics/pos-revenue/:restaurantId", () => {
       { wineName: "Malbec", bottlesSold: 2 },
     ]);
 
-    const body = await controller.getPosRevenue("r1", undefined);
+    const body = await controller.getPosRevenue("r1", undefined, undefined, OWNER, "consumption");
 
     expect(body.revenue).toBe(4200);
     expect(body.consumption).toHaveLength(1);
@@ -1200,11 +1564,63 @@ describe("GET /analytics/pos-revenue/:restaurantId", () => {
       dailySeries: [],
     });
 
-    const body = await controller.getPosRevenue("r1", "30");
+    const body = await controller.getPosRevenue("r1", "30", undefined, OWNER, "consumption");
 
     expect(body.zoneUnset).toBe(true);
     expect(body.consumption).toBeNull();
     expect(analytics.getPosConsumptionBreakdown).not.toHaveBeenCalled();
+  });
+
+  it("reads no breakdown unless asked, and the body carries none (r41 gap 8)", async () => {
+    const window = {
+      from: "2026-07-28",
+      to: "2026-08-26",
+      days: 30,
+      timezone: LA,
+      zoneUnset: false,
+      posConnected: true,
+      revenue: 4200,
+      checkCount: 61,
+      dailySeries: [{ date: "2026-08-26", revenue: 4200 }],
+    };
+    goals.getPosRevenueWindow.mockResolvedValue(window);
+    analytics.getPosConsumptionBreakdown.mockResolvedValue([
+      { wineName: "Malbec", bottlesSold: 2 },
+    ]);
+
+    for (const include of [undefined, "", "daily", "consumptions"]) {
+      const body = await controller.getPosRevenue("r1", "365", undefined, OWNER, include);
+      // What goes over the wire: the window, and nothing else.
+      expect(JSON.parse(JSON.stringify(body))).toStrictEqual(window);
+    }
+    expect(goals.getPosRevenueWindow).toHaveBeenCalledTimes(4);
+    expect(analytics.getPosConsumptionBreakdown).not.toHaveBeenCalled();
+  });
+
+  it("`include` asks for the breakdown by name, alone or in a list", () => {
+    expect(wantsConsumption("consumption")).toBe(true);
+    expect(wantsConsumption("Consumption")).toBe(true);
+    expect(wantsConsumption("daily, consumption")).toBe(true);
+    expect(wantsConsumption(undefined)).toBe(false);
+    expect(wantsConsumption("")).toBe(false);
+    expect(wantsConsumption("consumptions")).toBe(false);
+    expect(wantsConsumption("no-consumption")).toBe(false);
+  });
+
+  it("passes compare=prior through, and ignores any other compare value", async () => {
+    goals.getPosRevenueWindow.mockResolvedValue({
+      from: "a",
+      to: "b",
+      days: 30,
+      posConnected: false,
+      revenue: null,
+      checkCount: null,
+      dailySeries: [],
+    });
+    await controller.getPosRevenue("r1", "30", "prior", OWNER);
+    expect(goals.getPosRevenueWindow).toHaveBeenLastCalledWith("r1", 30, "prior");
+    await controller.getPosRevenue("r1", "30", "year", OWNER);
+    expect(goals.getPosRevenueWindow).toHaveBeenLastCalledWith("r1", 30);
   });
 
   it("clamps an absurd or unparseable `days` to a sane window", async () => {
@@ -1218,15 +1634,15 @@ describe("GET /analytics/pos-revenue/:restaurantId", () => {
       dailySeries: [],
     });
 
-    await controller.getPosRevenue("r1", "99999");
+    await controller.getPosRevenue("r1", "99999", undefined, OWNER);
     expect(goals.getPosRevenueWindow).toHaveBeenLastCalledWith("r1", 365);
 
-    await controller.getPosRevenue("r1", "banana");
+    await controller.getPosRevenue("r1", "banana", undefined, OWNER);
     expect(goals.getPosRevenueWindow).toHaveBeenLastCalledWith("r1", 30);
 
     // A parseable-but-tiny window clamps to the floor rather than snapping back
     // to the default — `?days=0` asking for today is a coherent request.
-    await controller.getPosRevenue("r1", "0");
+    await controller.getPosRevenue("r1", "0", undefined, OWNER);
     expect(goals.getPosRevenueWindow).toHaveBeenLastCalledWith("r1", 1);
   });
 });

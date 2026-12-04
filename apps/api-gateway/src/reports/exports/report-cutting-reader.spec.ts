@@ -1,7 +1,9 @@
 import { readFileSync } from "fs";
+import { policyFor } from "../../ask-readings/reading-data-classes";
 import { join } from "path";
 import { AnalyticsController } from "../../analytics/analytics.controller";
 import { RecommendationActionsService } from "../../analytics/recommendation-actions.service";
+import { readerSees, registerReadable } from "../../analytics/report-registers-role";
 import { ReportCuttingReader } from "./report-cutting-reader.service";
 import { EXPORTABLE_CUTTINGS, type ExportableCutting } from "./report-export-cuttings";
 
@@ -112,19 +114,42 @@ const HOLDER = { role: "manager" };
  * The page's request for each cutting, as `rp-registers-*.tsx` builds its path,
  * turned into the controller call Nest would make for it. The path strings are
  * asserted against the web source below, so this table cannot drift from them.
+ *
+ * The bench reads no path of its own: its spec lists `sources`, each read once
+ * and settled to `{ [key]: payload | null }` (`useReportsNextData`). Its entry
+ * names each source's path and composes the same controller calls.
  */
-const PAGE: Record<
-  ExportableCutting,
-  { path: string; call: (c: AnalyticsController, days: number) => Promise<unknown> }
-> = {
-  reading: { path: "`/analytics/insights/${rid}?limit=40`", call: (c) => c.getInsights(RID, undefined, undefined, "40") },
-  till: { path: "`/analytics/pos-revenue/${rid}?days=${ctx.days}`", call: (c, d) => c.getPosRevenue(RID, String(d)) },
+type PageRead = {
+  call: (c: AnalyticsController, days: number) => Promise<unknown>;
+} & ({ path: string } | { sources: Record<string, string> });
+
+const BENCH_SOURCES = {
+  cashflow: "`/analytics/cashflow/${rid}`",
+  seasonality: "`/analytics/seasonality/${rid}`",
+  goals: "`/analytics/goals/${rid}?status=active`",
+};
+
+const PAGE: Record<ExportableCutting, PageRead> = {
+  reading: { path: "`/analytics/insights/${rid}?limit=40`", call: (c) => c.getInsights(RID, undefined, undefined, "40", undefined, HOLDER) },
+  // The page doubles the window to compare (DD-r104-22), but an export never
+  // compares, so it reads the plain-window branch of the same path.
+  till: {
+    path: "`/analytics/pos-revenue/${rid}?days=${ctx.compare && compareOffered(ctx.days) ? ctx.days * 2 : ctx.days}`",
+    call: (c, d) => c.getPosRevenue(RID, String(d), undefined, HOLDER),
+  },
   goals: { path: "`/analytics/goals/${rid}/progress`", call: (c) => c.listGoalsWithProgress(RID, undefined, HOLDER) },
-  bench: { path: "`/analytics/overview/${rid}`", call: (c) => c.getOverview(RID, HOLDER) },
-  pacing: { path: "`/analytics/cashflow/${rid}`", call: (c) => c.getCashflow(RID) },
+  bench: {
+    sources: BENCH_SOURCES,
+    call: async (c) => ({
+      cashflow: await c.getCashflow(RID, HOLDER),
+      seasonality: await c.getSeasonality(RID),
+      goals: await c.listGoals(RID, "active", HOLDER),
+    }),
+  },
+  pacing: { path: "`/analytics/cashflow/${rid}`", call: (c) => c.getCashflow(RID, HOLDER) },
   week: { path: "`/analytics/seasonality/${rid}`", call: (c) => c.getSeasonality(RID) },
   ahead: { path: "`/analytics/forecast/${rid}?horizon=14`", call: (c) => c.getForecast(RID, undefined, "14") },
-  quadrants: { path: "`/analytics/menu-engineering/${rid}`", call: (c) => c.getMenuEngineering(RID) },
+  quadrants: { path: "`/analytics/menu-engineering/${rid}`", call: (c) => c.getMenuEngineering(RID, HOLDER) },
   ledger: { path: "`/analytics/financial/${rid}`", call: (c) => c.getFinancial(RID, undefined, HOLDER) },
   seats: { path: "`/analytics/table-performance/${rid}?sinceDays=90`", call: (c) => c.getTablePerformance(RID, "90") },
   service: { path: "`/analytics/waiters/${rid}?sinceDays=90`", call: (c) => c.getWaiters(RID, "90") },
@@ -134,6 +159,8 @@ const PAGE: Record<
 describe("ReportCuttingReader reads what the /reports page reads (OD-81)", () => {
   it("covers every exportable cutting, with the path the page's catalogue actually requests", () => {
     expect(Object.keys(PAGE).sort()).toEqual([...EXPORTABLE_CUTTINGS].sort());
+    // Whitespace is folded so a template the page wraps onto its next line
+    // (the till's, since the compare read of days=2N) still matches one line.
     const web = ["trade", "house", "bench", "goals"]
       .map((f) =>
         readFileSync(
@@ -142,8 +169,55 @@ describe("ReportCuttingReader reads what the /reports page reads (OD-81)", () =>
         ),
       )
       .join("\n");
-    for (const [id, p] of Object.entries(PAGE))
-      expect([id, web.includes(`path: (rid${id === "till" ? ", ctx" : ""}) => ${p.path}`)]).toEqual([id, true]);
+    // The page's path may wrap across lines; compare it as one line of text.
+    const webOneLine = web.replace(/\s+/g, " ");
+    for (const [id, p] of Object.entries(PAGE)) {
+      if ("path" in p) {
+        expect([id, webOneLine.includes(`path: (rid${id === "till" ? ", ctx" : ""}) => ${p.path}`)]).toEqual([id, true]);
+        continue;
+      }
+      // A composed cutting: its own path is null, and its `sources` block names
+      // exactly these keys, each with exactly this path.
+      const block = /path: null,(?:\s*\/\/[^\n]*|\s*readers: \[[^\]]*\],)*\s*sources: \{([\s\S]*?)\n\s*\},/.exec(web)?.[1] ?? "";
+      const named = [...block.matchAll(/(\w+): \(rid\) => (`[^`]*`)/g)].map((m) => [m[1], m[2]]);
+      expect([id, Object.fromEntries(named)]).toEqual([id, p.sources]);
+    }
+  });
+
+  it("the till's export reads days=N and never the compare window: an export is the register, compare is a view", async () => {
+    const { reader } = build();
+    const out = (await reader.read(RID, "till", 7)) as { args: unknown[] };
+    expect(out.args).toEqual([RID, 7]);
+    // The page doubles the window only while compare is on; the export has no
+    // compare to carry, so it must not be handed the doubled read.
+    expect(readFileSync(join(__dirname, "report-cutting-reader.service.ts"), "utf8")).not.toMatch(/compare/i);
+  });
+
+  it("bench: a source that throws is null in the export, as on the page, and the others still answer", async () => {
+    const { reader } = build();
+    const exp = reader as unknown as {
+      goals: { listGoals: jest.Mock };
+      advanced: { getSeasonality: jest.Mock };
+    };
+    exp.goals.listGoals.mockRejectedValueOnce(new Error("goals down"));
+    const out = (await reader.read(RID, "bench", null)) as Record<string, unknown>;
+    expect(out.goals).toBeNull();
+    expect(out.cashflow).toEqual({ served: "getCashflow", args: [RID] });
+    expect(out.seasonality).toEqual({ served: "getSeasonality", args: [RID] });
+  });
+
+  it("bench: when none of the three answers, the export fails with each reason rather than writing an empty file", async () => {
+    const fail = (m: string) => jest.fn(async () => { throw new Error(m); });
+    const reader = new ReportCuttingReader(
+      null as never,
+      { getCashflow: fail("cf down"), getSeasonality: fail("se down") } as never,
+      { listGoals: fail("goals down") } as never,
+      null as never,
+      null as never,
+    );
+    await expect(reader.read(RID, "bench", null)).rejects.toThrow(
+      "cashflow: cf down; seasonality: se down; goals: goals down",
+    );
   });
 
   for (const id of EXPORTABLE_CUTTINGS) {
@@ -153,11 +227,12 @@ describe("ReportCuttingReader reads what the /reports page reads (OD-81)", () =>
       const fromPage = (await PAGE[id].call(controller, days)) as Record<string, unknown>;
       const fromExport = await reader.read(RID, id, id === "till" ? days : null);
       if (id === "till") {
-        // The endpoint also attaches a per-wine consumption breakdown that the
-        // till cutting never reads; everything else must match.
-        const { consumption, ...rest } = fromPage;
-        expect(consumption).toBeDefined();
-        expect(fromExport).toEqual(rest);
+        // The page's call does not ask for the per-wine breakdown (r41 gap 8),
+        // so the endpoint and the export answer the same window, on the wire.
+        expect(fromPage.consumption).toBeUndefined();
+        expect(JSON.parse(JSON.stringify(fromExport))).toStrictEqual(
+          JSON.parse(JSON.stringify(fromPage)),
+        );
       } else if (id === "reading") {
         // The page's last step is the person's own snoozes (ADR 0191 round 3);
         // with no one looking it drops nothing and says it read no one's. The
@@ -189,15 +264,20 @@ describe("ReportCuttingReader reads what the /reports page reads (OD-81)", () =>
     for (const [user, withSales] of cases) {
       const { controller } = build();
       const gate = { withSales };
-      const fin = (await controller.getFinancial(RID, undefined, user)) as unknown as { args: unknown[] };
-      const bench = (await controller.getOverview(RID, user)) as unknown as { args: unknown[] };
+      // The goal routes also hand on what the role may read of a goal (r108);
+      // Figures of record is answered before the service for a role without money.
+      const goalGate = { withSales, goalSees: readerSees(user) };
+      const fin = (await controller.getFinancial(RID, undefined, user)) as unknown as { args?: unknown[] };
+      const overview = (await controller.getOverview(RID, user)) as unknown as { args: unknown[] };
       const goals = (await controller.listGoalsWithProgress(RID, undefined, user)) as unknown as { args: unknown[] };
-      expect([user, fin.args, bench.args, goals.args]).toEqual([
+      expect([user, fin.args ?? fin, goals.args]).toEqual([
         user,
-        [RID, 0, gate],
-        [RID, gate],
-        [RID, "active", gate],
+        // Figures of record is answered before the service for a role without money.
+        withSales ? [RID, 0, gate] : { withheldForRole: true, register: "financial" },
+        [RID, "active", goalGate],
       ]);
+      // ADR 0348 decision 3: the overview is also told the role's classes.
+      expect(overview.args).toEqual([RID, gate, policyFor(user?.role).sees]);
     }
   });
 
@@ -216,8 +296,8 @@ describe("ReportCuttingReader reads what the /reports page reads (OD-81)", () =>
       const made = (await controller.createGoal(RID, { metricKey: "days_of_inventory" }, user)) as unknown as { args: unknown[] };
       expect([user, list.args, one.args, made.args]).toEqual([
         user,
-        [RID, "active", gate],
-        [RID, "g1", undefined, gate],
+        [RID, "active", { ...gate, goalSees: readerSees(user) }],
+        [RID, "g1", undefined, { ...gate, goalSees: readerSees(user) }],
         [RID, { metricKey: "days_of_inventory" }, gate],
       ]);
     }
@@ -241,7 +321,8 @@ describe("ReportCuttingReader reads what the /reports page reads (OD-81)", () =>
         user,
         [RID, { withSales }],
         [RID, "finance", user.userId, { withSales }],
-        [RID, { includeHidden: false, withSales, viewerId: user.userId }],
+        // Margin per wine follows the menu ranking's door (r108, ADR 0348).
+        [RID, { includeHidden: false, withSales, withMargin: registerReadable("menu-engineering", readerSees(user)), viewerId: user.userId }],
       ]);
     }
   });
@@ -249,7 +330,7 @@ describe("ReportCuttingReader reads what the /reports page reads (OD-81)", () =>
   it("reading: on a cold start both compute once, live, and persist — the same call", async () => {
     const page = build([]);
     const exp = build([]);
-    const fromPage = await page.controller.getInsights(RID, undefined, undefined, "40");
+    const fromPage = await page.controller.getInsights(RID, undefined, undefined, "40", undefined, HOLDER);
     const fromExport = await exp.reader.read(RID, "reading", null);
     expect(fromExport).toEqual(fromPage);
     expect(exp.insights.generate).toHaveBeenCalledWith(RID, { categories: undefined, persist: true });
@@ -266,7 +347,7 @@ describe("ReportCuttingReader reads what the /reports page reads (OD-81)", () =>
     });
     page.insights.readStored.mockImplementation(allWithheld);
     exp.insights.readStored.mockImplementation(allWithheld);
-    const fromPage = (await page.controller.getInsights(RID, undefined, undefined, "40")) as Record<string, unknown>;
+    const fromPage = (await page.controller.getInsights(RID, undefined, undefined, "40", undefined, HOLDER)) as Record<string, unknown>;
     const fromExport = await exp.reader.read(RID, "reading", null);
     const { hiddenForYou, personalSnoozesReadable, ...rest } = fromPage;
     expect(fromExport).toEqual(rest);

@@ -37,11 +37,24 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { BookOpen, MessageSquarePlus, Pencil, Plus, Sparkles, Target, X } from 'lucide-react';
-import { EM, countOf, figure, num, ratioPct } from './rp-format';
+import { EM, countOf, figure, inParens, money, num, ratioPct, shortLabels, type MoneyIn } from './rp-format';
 import { analysis, arr, obj, str } from './rp-spec';
 import type { GoalScenario, GoalScenarios } from '@/hooks/useGoalScenarios';
 import type { GoalsDesk, ScenarioRequest } from './useGoalsDesk';
 import type { ViewCtx } from './rp-spec';
+
+/**
+ * A goal's deadline as the app writes a date: "31 Dec 2026" (r28 gap 21),
+ * never the stored "2026-12-31". The column is a calendar date, read as a
+ * local date so no time zone moves it a day; anything else is shown as sent.
+ */
+export function deadlineWords(deadline: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(deadline);
+  if (!m) return deadline;
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  if (Number.isNaN(d.getTime()) || d.getDate() !== Number(m[3])) return deadline;
+  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+}
 
 /* ─────────────────────────────────────────────────────── the payload ───── */
 
@@ -77,7 +90,18 @@ export interface GoalRow {
    * does the card draw the time-zone Settings link beside the reason.
    */
   zoneUnset: boolean;
+  /**
+   * True when the gateway withheld this goal's reading from the reader's role
+   * (ADR 0348 item 3: `withheldForRole` on the entry). The goal's own setting
+   * (name, measure, target, date) is still sent; the reading and everything
+   * scored from it are not. It is not a goal that "could not be scored".
+   */
+  withheld: boolean;
 }
+
+/** What a goal whose reading is withheld says in place of the reading. */
+export const GOAL_READING_WITHHELD =
+  'How far along it is is written for owners and managers: it is read from the house’s money or its till. Nothing below it is claimed.';
 
 export interface GoalsRegister {
   goals: GoalRow[];
@@ -87,11 +111,16 @@ export interface GoalsRegister {
   basis: Array<string | null | undefined>;
 }
 
-/** A figure in its own unit — a percent is not a count is not money. */
-function inUnit(v: number | null, unit: string): string {
+/**
+ * A figure in its own unit — a percent is not a count is not money. Money is
+ * the house's (`currency`), bare when the house has none recorded, and the
+ * dash while the house's currency is still being read.
+ */
+export function inUnit(v: number | null, unit: string, currency?: MoneyIn): string {
   if (v === null) return EM;
   if (unit === 'percent') return ratioPct(v);
-  if (unit === 'currency') return figure(v, 'compact');
+  if (unit === 'currency') return money(v, 'compact', currency);
+  if (unit === 'days') return `${figure(v, 'compact')} ${v === 1 ? 'day' : 'days'}`;
   return figure(v, 'compact');
 }
 
@@ -100,21 +129,50 @@ function inUnit(v: number | null, unit: string): string {
  * is "no deadline" only when the goal has none. With a deadline, the gateway
  * did not judge the pace, and the sentence is its reason (`paceUnread`, ADR
  * 0296), never "no deadline" and never "not enough history".
+ *
+ * A ceiling ("keep at most") is read in a ceiling's words (r34 walk w3, R-F6).
+ * The gateway's `projectionHitsTarget` is false for a ceiling when the trend
+ * runs OVER it (`projected > target`), and the caption said " — short." for
+ * that: a goal heading over its limit read as one falling short of a target.
+ * A ceiling's pace is the schedule the limit allows, and its projection is
+ * within or over the limit.
+ *
+ * The pace and the projection are two readings (the pace against the straight
+ * schedule from the baseline, the projection from the recent trend), and they
+ * can disagree. When they do, the projection says it reads the recent trend
+ * apart from the schedule, so the two sentences do not read as a contradiction.
  */
-export function paceCaption(g: GoalRow): string {
+export function paceCaption(g: GoalRow, currency?: MoneyIn): string {
+  const ceiling = g.direction === 'at_most';
   const left = g.daysLeft !== null ? `, ${countOf(g.daysLeft, 'day', 'days')} left` : '';
   const pace =
     g.onTrack === null
       ? !g.deadline
         ? 'No deadline, so there is no schedule to be ahead or behind of.'
         : (g.paceUnread ?? 'The pace against this deadline was not computed.')
-      : g.onTrack
-        ? `On the pace this goal needs${left}.`
-        : `Behind the pace this goal needs${left}.`;
-  if (g.projected !== null)
-    return `${pace} The trend projects ${inUnit(g.projected, g.unit)} by the deadline${
-      g.projectionHitsTarget === null ? '' : g.projectionHitsTarget ? ' — enough.' : ' — short.'
-    }`;
+      : ceiling
+        ? g.onTrack
+          ? `Within the schedule this limit allows${left}.`
+          : `Over the schedule this limit allows${left}.`
+        : g.onTrack
+          ? `On the pace this goal needs${left}.`
+          : `Behind the pace this goal needs${left}.`;
+  if (g.projected !== null) {
+    const verdict =
+      g.projectionHitsTarget === null
+        ? '.'
+        : ceiling
+          ? g.projectionHitsTarget
+            ? ' — within the limit.'
+            : ' — over the limit.'
+          : g.projectionHitsTarget
+            ? ' — enough.'
+            : ' — short.';
+    const disagree =
+      g.onTrack !== null && g.projectionHitsTarget !== null && g.onTrack !== g.projectionHitsTarget;
+    const trend = disagree ? 'The recent trend, read apart from the schedule, projects' : 'The trend projects';
+    return `${pace} ${trend} ${inUnit(g.projected, g.unit, currency)} by the deadline${verdict}`;
+  }
   return g.deadline && g.onTrack !== null
     ? `${pace} There is not enough history to project the deadline, so none is drawn.`
     : pace;
@@ -131,9 +189,90 @@ function paceAwaitsZone(g: GoalRow): boolean {
   return g.onTrack === null && Boolean(g.deadline) && g.paceUnread !== null;
 }
 
+/* ─────────────────────────────────────────── bullet bars (r110 g3) ───── */
+
+/** A goal the bars can score: read, its share stated, and a target above zero (the server's 0 for a 0 target is not a share). */
+export function scoredGoal(g: GoalRow): boolean {
+  return !g.unreadable && g.progressPct !== null && g.target !== null && g.target > 0;
+}
+
+/** A goal that answered with a target of zero or less: not scored, counted under "Could not be scored". */
+function unscorableTarget(g: GoalRow): boolean {
+  return !g.unreadable && g.target !== null && g.target <= 0;
+}
+
+/**
+ * Metrics that are a reading taken at an instant, not a running total
+ * (goals.service.ts): a straight-line schedule of target × elapsed/total says
+ * nothing about them, so no tick is drawn and no schedule figure is spoken.
+ */
+const LEVEL_METRICS = new Set(['avg_check', 'wine_attach_rate', 'days_of_inventory']);
+
+/**
+ * Where the schedule says the bar should be by now, as a per cent of the
+ * goal's own target: `expectedByNow / target × 100`. None without a target
+ * above zero, without a schedule (no deadline, or the pace not read), or on a
+ * reading kept from this account (`current` withheld).
+ */
+export function scheduleMark(g: GoalRow): number | null {
+  if (!scoredGoal(g) || g.current === null || g.expectedByNow === null) return null;
+  if (LEVEL_METRICS.has(g.metricKey)) return null;
+  return Math.round(((g.expectedByNow / (g.target as number)) * 100) * 10) / 10;
+}
+
+/**
+ * The bullet bar's tooltip sentence: the figures behind it, where the
+ * schedule says it should be, and the pace and projection (`paceCaption`).
+ * A ceiling (at_most) goal says "used" and "allows", and says in words when
+ * it is over what the schedule allows; never by colour alone.
+ */
+// The currency is whatever paceCaption takes, so it follows that type (a
+// string while read, a READING dash while the till's own read is in flight).
+export function bulletWords(g: GoalRow, currency?: Parameters<typeof paceCaption>[1]): string {
+  const pace = paceCaption(g, currency);
+  if (g.current === null || g.target === null) return pace;
+  const now = inUnit(g.current, g.unit, currency);
+  const target = inUnit(g.target, g.unit, currency);
+  if (LEVEL_METRICS.has(g.metricKey)) {
+    const ceiling = g.direction === 'at_most';
+    const met = ceiling ? g.current <= g.target : g.current >= g.target;
+    const verdict = ceiling
+      ? met ? 'Inside the limit.' : 'Over the limit.'
+      : met ? 'At or above the target.' : 'Short of the target.';
+    return `${now} of ${ceiling ? 'a limit' : 'a target'} of ${target}${ceiling ? ' used' : ''}. This is a reading, not a running total, so it is read against its ${ceiling ? 'limit' : 'target'}, not a schedule. ${verdict}`;
+  }
+  const due = scheduleMark(g) !== null ? inUnit(g.expectedByNow, g.unit, currency) : null;
+  if (g.direction === 'at_most') {
+    const over =
+      due !== null && g.onTrack === false
+        ? ' That is more than the schedule allows by now.'
+        : '';
+    return `${now} of a limit of ${target} used${due !== null ? `; the schedule allows ${due} by now` : ''}.${over} ${pace}`;
+  }
+  return `${now} of a target of ${target}${due !== null ? `; the schedule says ${due} by now` : ''}. ${pace}`;
+}
+
 /* ──────────────────────────────────────────────────────────── the desk ── */
 
 const PERIODS = ['day', 'week', 'month', 'quarter', 'custom'];
+
+/**
+ * A percent goal's target, as a person types it and as the engine keeps it
+ * (r31 walk w3, F1). The engine scores a percent measure as a 0-1 share
+ * (`ratioPct` draws 0.5 as "50.0%"), and the form sent the typed figure as it
+ * stood: "50" for a wine attach rate was kept as 50 and read "5000.0%". A
+ * percent target is typed in per cent and sent as a share; an edit shows the
+ * stored share back in per cent. Every other unit is sent as typed.
+ */
+export function targetToSend(typed: number | null, unit: string | undefined): number | null {
+  if (typed === null) return null;
+  return unit === 'percent' ? Number((typed / 100).toPrecision(12)) : typed;
+}
+
+export function targetShown(stored: number | null | undefined, unit: string | undefined): string {
+  if (stored == null) return '';
+  return String(unit === 'percent' ? Number((stored * 100).toPrecision(12)) : stored);
+}
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -390,7 +529,7 @@ function ScenarioPicker({
   );
 }
 
-function GoalForm({
+export function GoalForm({
   metrics,
   scenarios,
   scenarioRequest,
@@ -418,7 +557,7 @@ function GoalForm({
 }) {
   const [name, setName] = useState(initial?.name ?? '');
   const [metricKey, setMetricKey] = useState(initial?.metricKey ?? metrics[0]?.key ?? '');
-  const [target, setTarget] = useState(initial?.target != null ? String(initial.target) : '');
+  const [target, setTarget] = useState(targetShown(initial?.target, initial?.unit));
   const [deadline, setDeadline] = useState(initial?.deadline ?? '');
   const [direction, setDirection] = useState<'at_least' | 'at_most'>(
     initial?.direction === 'at_most' ? 'at_most' : 'at_least',
@@ -427,8 +566,13 @@ function GoalForm({
   const [scenarioId, setScenarioId] = useState('');
   const editing = !!initial?.id;
 
-  const targetValue = num(target);
-  const ready = name.trim() !== '' && targetValue !== null && targetValue > 0 && metricKey !== '';
+  const unit = metrics.find((m) => m.key === metricKey)?.unit;
+  const percent = unit === 'percent';
+  const typed = num(target);
+  const targetValue = targetToSend(typed, unit);
+  // A share is at most the whole: no more than 100 per cent of checks can carry a wine.
+  const overWhole = percent && typed !== null && typed > 100;
+  const ready = name.trim() !== '' && targetValue !== null && targetValue > 0 && !overWhole && metricKey !== '';
 
   /**
    * Choosing a scenario fills four fields and deliberately leaves the fifth.
@@ -509,12 +653,12 @@ function GoalForm({
           <option value="at_most">Keep at most</option>
         </select>
       </Field>
-      <Field label="Target">
+      <Field label={percent ? 'Target (%)' : 'Target'}>
         <input
           className="rp-input rp-focus"
           value={target}
           inputMode="decimal"
-          placeholder="9000"
+          placeholder={percent ? '50' : '9000'}
           onChange={(e) => setTarget(e.target.value)}
         />
       </Field>
@@ -553,8 +697,10 @@ function GoalForm({
           every figure above is counted from that baseline. Archive it and set a new one instead.
         </p>
       )}
-      {!ready && (
-        <p className="rp-cap">A goal needs a name and a target above zero before it can be set.</p>
+      {overWhole ? (
+        <p className="rp-cap">A share is at most 100%: type the target in per cent, like 50 for half.</p>
+      ) : (
+        !ready && <p className="rp-cap">A goal needs a name and a target above zero before it can be set.</p>
       )}
     </form>
   );
@@ -578,6 +724,7 @@ function ProposalCard({ desk }: { desk: GoalsDesk }) {
               type="button"
               className="rp-mini rp-ink rp-focus"
               data-strong="true"
+              disabled={desk.placeBlocked}
               onClick={() => {
                 desk.place(p.cutting!);
                 desk.dismiss();
@@ -588,6 +735,7 @@ function ProposalCard({ desk }: { desk: GoalsDesk }) {
             <button type="button" className="rp-mini rp-ink rp-focus" onClick={desk.dismiss}>
               No thanks
             </button>
+            {desk.placeBlocked && <span className="rp-cap">Ruling off…</span>}
           </div>
         </>
       ) : (
@@ -602,7 +750,15 @@ function ProposalCard({ desk }: { desk: GoalsDesk }) {
   );
 }
 
-function Desk({ reg, desk }: { reg: GoalsRegister; desk: GoalsDesk }) {
+function Desk({
+  reg,
+  desk,
+  currency,
+}: {
+  reg: GoalsRegister;
+  desk: GoalsDesk;
+  currency?: MoneyIn;
+}) {
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
 
@@ -691,9 +847,20 @@ function Desk({ reg, desk }: { reg: GoalsRegister; desk: GoalsDesk }) {
                   )}
                 </div>
 
-                {g.unreadable ? (
+                {g.withheld ? (
+                  <>
+                    <p className="rp-goal__line">
+                      Target <span className="rp-mono">{inUnit(g.target, g.unit, currency)}</span> ·{' '}
+                      {g.metricLabel} · {g.direction === 'at_most' ? 'keep at most' : 'reach at least'}
+                      {g.deadline ? ` · by ${deadlineWords(g.deadline)}` : ' · no deadline'}
+                    </p>
+                    <p className="rp-cap" role="status" data-testid="rp-goal-withheld">
+                      {GOAL_READING_WITHHELD}
+                    </p>
+                  </>
+                ) : g.unreadable ? (
                   <p className="rp-cap" role="status">
-                    This goal could not be scored ({g.unreadable}). Nothing below it is claimed.
+                    This goal could not be scored ({inParens(g.unreadable)}). Nothing below it is claimed.
                     {/* The same link as beside the pace reason below. */}
                     {g.zoneUnset && (
                       <>
@@ -707,10 +874,10 @@ function Desk({ reg, desk }: { reg: GoalsRegister; desk: GoalsDesk }) {
                 ) : (
                   <>
                     <p className="rp-goal__line">
-                      <span className="rp-mono">{inUnit(g.current, g.unit)}</span> of{' '}
-                      <span className="rp-mono">{inUnit(g.target, g.unit)}</span> ·{' '}
+                      <span className="rp-mono">{inUnit(g.current, g.unit, currency)}</span> of{' '}
+                      <span className="rp-mono">{inUnit(g.target, g.unit, currency)}</span> ·{' '}
                       {g.metricLabel} · {g.direction === 'at_most' ? 'keep at most' : 'reach at least'}
-                      {g.deadline ? ` · by ${g.deadline}` : ' · no deadline'}
+                      {g.deadline ? ` · by ${deadlineWords(g.deadline)}` : ' · no deadline'}
                     </p>
                     {/* The bar is the SERVER's progressPct. An unknown one draws
                         no bar at all rather than an empty track that reads
@@ -724,13 +891,13 @@ function Desk({ reg, desk }: { reg: GoalsRegister; desk: GoalsDesk }) {
                       <div
                         className="rp-bar"
                         role="img"
-                        aria-label={`${ratioPct(Math.min(1, g.progressPct))} of the target`}
+                        aria-label={`${ratioPct(Math.min(1, g.progressPct))} of the ${g.direction === 'at_most' ? 'ceiling' : 'target'}`}
                       >
                         <span style={{ width: `${Math.min(100, Math.max(0, g.progressPct * 100))}%` }} />
                       </div>
                     )}
                     <p className="rp-cap">
-                      {paceCaption(g)}
+                      {paceCaption(g, currency)}
                       {/* Same target and markup as the till's no-zone notice
                           (rp-registers-trade.tsx). */}
                       {paceAwaitsZone(g) && (
@@ -805,6 +972,7 @@ export const goals = analysis<GoalsRegister>({
     const rows = arr(d.goals).map((entry): GoalRow => {
       const g = obj(entry.goal);
       const unreadable = entry.unreadable === true ? str(entry.reason) || 'reason not given' : null;
+      const withheld = arr(entry.withheldForRole).length > 0;
       return {
         id: str(g.id),
         name: str(g.name) || 'Untitled goal',
@@ -827,6 +995,7 @@ export const goals = analysis<GoalsRegister>({
         baseline: num(g.baseline_value),
         unreadable,
         zoneUnset: unreadable !== null && entry.zoneUnset === true,
+        withheld,
       };
     });
     const basis = obj(d.basis);
@@ -843,9 +1012,14 @@ export const goals = analysis<GoalsRegister>({
     };
   },
   view: (reg, ctx: ViewCtx) => {
-    const scored = reg.goals.filter((g) => !g.unreadable && g.progressPct !== null);
+    const scored = reg.goals.filter(scoredGoal);
+    const goalLabels = shortLabels(
+      scored.map((g) => g.name),
+      16,
+    );
     const onTrack = reg.goals.filter((g) => g.onTrack === true).length;
     const behind = reg.goals.filter((g) => g.onTrack === false).length;
+    const withheld = reg.goals.filter((g) => g.withheld).length;
 
     const figures = [
       { label: 'Goals running', value: figure(reg.total) },
@@ -866,22 +1040,39 @@ export const goals = analysis<GoalsRegister>({
       },
       {
         label: 'Could not be scored',
-        value: figure(reg.goals.filter((g) => g.unreadable).length),
+        // A target of zero or less is not a share (goals.service.ts sends 0%): not scored either.
+        value: figure(reg.goals.filter((g) => g.unreadable || unscorableTarget(g)).length),
       },
+      // Only when some are: a staff reader is told how many readings are not
+      // theirs, never that those goals failed.
+      ...(withheld > 0
+        ? [
+            {
+              label: 'Written for owners and managers',
+              value: figure(withheld),
+              note: 'goals whose reading is the house’s money or its till',
+            },
+          ]
+        : []),
     ];
 
     return {
       // The desk replaces the table rendering: these are records with controls,
       // and a grid of cells cannot carry a form.
-      node: ctx.goals ? <Desk reg={reg} desk={ctx.goals} /> : undefined,
+      node: ctx.goals ? <Desk reg={reg} desk={ctx.goals} currency={ctx.currency} /> : undefined,
       cats:
         scored.length > 0
           ? {
-              data: scored.map((g) => ({
-                label: g.name.length > 16 ? `${g.name.slice(0, 15)}…` : g.name,
+              data: scored.map((g, k) => ({
+                label: goalLabels[k],
                 value: Math.round((g.progressPct as number) * 1000) / 10,
                 full: g.name,
+                mark: scheduleMark(g),
+                note: bulletWords(g, ctx.currency),
               })),
+              // A bullet bar: the tick per goal, and the goal's own target as the 100% rule.
+              markLabel: 'where the schedule says it should be by now',
+              refs: [{ y: 100, label: 'the target' }],
               xLabel: 'goal',
               yLabel: '% of target',
               unit: 'per cent of its own target',
@@ -899,9 +1090,9 @@ export const goals = analysis<GoalsRegister>({
           key: g.id,
           cells: [
             g.name,
-            g.unreadable ? EM : inUnit(g.current, g.unit),
-            inUnit(g.target, g.unit),
-            g.deadline ?? EM,
+            g.unreadable ? EM : inUnit(g.current, g.unit, ctx.currency),
+            inUnit(g.target, g.unit, ctx.currency),
+            g.deadline ? deadlineWords(g.deadline) : EM,
           ],
         })),
       },
@@ -910,6 +1101,9 @@ export const goals = analysis<GoalsRegister>({
         ctx.goals
           ? null
           : 'The desk is not wired on this rendering, so this cutting is read-only here.',
+        withheld > 0
+          ? `${countOf(withheld, 'goal’s reading is', 'goals’ readings are')} written for owners and managers, so ${withheld === 1 ? 'it is' : 'they are'} neither drawn nor counted on pace.`
+          : null,
         'Every figure is this house against its own baseline. No other restaurant’s books are in it.',
       ].filter((n): n is string => n !== null),
       basis: reg.basis,

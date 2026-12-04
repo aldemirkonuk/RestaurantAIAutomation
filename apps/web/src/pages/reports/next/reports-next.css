@@ -52,6 +52,42 @@
   opacity: 1;
 }
 
+/* ── the sheet before it is known: plain paper ─────────────────────────────
+   Outlines in the cutting's own ground while the reader's arrangement is read,
+   so the house sheet is never drawn first and then swapped out. Still, on
+   purpose: nothing here is loading in a way the reader can act on. */
+.rp-outlines {
+  container-type: inline-size;
+}
+.rp-outlines__ruling {
+  /* The house sheet's own ruling, so the paper below keeps its place when the
+     sheet arrives (r75): twelve columns of 34 px rows, 14 px apart. */
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-auto-rows: 34px;
+  gap: 14px;
+}
+.rp-outline {
+  grid-column: var(--rp-col);
+  grid-row: var(--rp-row);
+  border: 1px solid var(--paper-2);
+  border-radius: 10px;
+  background: var(--paper-1);
+}
+/* Where the sheet is a one-column stack (its box under 768 px, the same
+   criterion `Sheet` uses) each outline stands at its slot's height. */
+@container (max-width: 767px) {
+  .rp-outline {
+    grid-column: 1 / -1;
+    grid-row: auto;
+    height: var(--rp-h);
+  }
+  .rp-outlines__ruling {
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: auto;
+  }
+}
+
 /* ── a cutting ─────────────────────────────────────────────────────────────
    `--rp-tuck` is set on .rp-sheet from the `tuck` token in lib/mudavym/
    motion.ts, so the curve that runs here IS the token's sampled spring rather
@@ -183,6 +219,35 @@
   gap: 8px;
 }
 
+/* The till's body while a newly picked window is in flight: the last drawing
+   stays, dimmed, and says which days it is (Cutting.tsx). The `ink` token (160 ms,
+   MOTIONS.md); none under reduced motion. */
+.rp-standin {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1 1 auto;
+  /* The till's drawing sits in this box, so the box may be no taller than the body (r104): a table scrolls inside
+     its own wrap and the figures list keeps its place, instead of the box growing to the table and pushing the list out. */
+  min-height: 0;
+}
+.rp-standin > * {
+  transition: opacity 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.rp-standin[data-stale] > * {
+  opacity: 0.55;
+}
+
+/* On the sheet a note under a chart ends in an ellipsis at three lines, not mid-word
+   at the card's edge; whole in its title and in full screen. */
+.rp-cut__body > p.rp-cap {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+}
+
 /* A chart takes the room the reader gave the cutting when they resized it.
    The inner container is taken OUT of flow on purpose: recharts' own
    ResponsiveContainer measures its parent, so leaving it in a flex column
@@ -190,6 +255,15 @@
    card grows the chart, and the axis labels end up outside the cutting.
    Absolute-inside-relative breaks that loop and pins the plot to the box the
    reader sized. */
+/* The head's date line never wraps: the warm start's "Read at 14:02, reading
+   again" (r108 g8) is said on it and goes when the read lands, and a line that
+   wrapped and unwrapped would move the page under it. */
+.rp-dateline {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .rp-plot {
   position: relative;
   flex: 1 1 auto;
@@ -197,23 +271,161 @@
   width: 100%;
   overflow: hidden;
 }
+/* The same box while the drawing module loads: a held block the drawing replaces. Still, so reduced motion has nothing to stop. */
+.rp-plot-outline {
+  flex: 1 1 auto;
+  min-height: 130px;
+  width: 100%;
+  border: 1px solid var(--paper-2);
+  border-radius: 8px;
+}
 .rp-plot > .recharts-responsive-container {
   position: absolute;
   inset: 0;
 }
+/* The chart's own surface is the one tab stop (recharts' accessibilityLayer); the ring is drawn on the plot, inside its
+   clip, in the house ring's colour. The browser's own outline on the SVG is off so there is one ring, not two. */
+.rp-plot .recharts-surface:focus {
+  outline: none;
+}
+.rp-plot:has(.recharts-surface:focus-visible) {
+  outline: 2px solid var(--seal);
+  outline-offset: -2px;
+  border-radius: 6px;
+}
+/* Escape has hidden the tip: its crosshair goes with it until the next arrow or pointer move. */
+.rp-plot[data-tip-hidden] .recharts-tooltip-cursor {
+  display: none;
+}
+
+/* "Read a stretch" (r108 g3). The readout's 20 px are always reserved under a
+   drawing that offers one, and taken from the plot's own flex room, so marking
+   a stretch never moves the card or what sits below it. One line; the whole
+   sentence is in its title and its live region. The band is a recharts
+   ReferenceArea in the seal tint that follows the pointer 1:1: no transition,
+   so nothing here is a motion (MOTIONS.md, deliberate non-motions). */
+.rp-stretch {
+  flex: 0 0 20px;
+  height: 20px;
+  margin: 2px 0 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-family: var(--rp-mono);
+  font-size: 11px;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+  color: color-mix(in oklch, var(--ink-1) 60%, transparent);
+}
+.rp-stretch[data-state='read'] {
+  color: var(--ink-1);
+}
+.rp-plot[data-stretch-id] {
+  cursor: crosshair;
+}
+.rp-plot[data-stretching='true'] {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* What a plot is drawing, said once above it (N-03): 11 px, 60% ink, in the
+   reader's order. It stands in for the rotated value-axis titles, which sat on
+   the tick labels. */
+.rp-plot-cap {
+  margin: 0 0 4px;
+  font-family: var(--rp-mono);
+  font-size: 11px;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+  color: color-mix(in oklch, var(--ink-1) 60%, transparent);
+}
+/* The key to the dashed drawing, said in the caption above the plot: a short
+   dashed rule for a line or an area, a dashed outline for bars. Never animated. */
+.rp-plot-key {
+  display: inline-block;
+  vertical-align: middle;
+  width: 18px;
+  height: 0;
+  border-top: 1.5px dashed var(--ink-3);
+  margin: 0 4px 0 2px;
+}
+.rp-plot-key[data-kind='bars'] {
+  width: 10px;
+  height: 8px;
+  border: 1px dashed var(--seal-deep);
+  border-radius: 3px 3px 0 0;
+  margin-bottom: 2px;
+}
+
 
 /* ── the hover detail on a plot ────────────────────────────────────────────
    One tooltip shape for every drawing: what you are hovering, then the value
    with its unit spelled out. A number with no unit is a number the reader has
    to guess at. */
 .rp-tip {
+  animation: rp-tip-in 120ms ease-out both;
   display: grid;
   gap: 1px;
+  /* Bounded by the tooltip wrapper (rp-plot.tsx TIP_WRAPPER): a long name
+     wraps inside the plot instead of running past its clipped edge. */
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
   padding: 6px 8px;
-  border-radius: 8px;
+  border-radius: 10px;
   border: 1px solid var(--paper-2);
   background: var(--paper-0);
-  box-shadow: 0 10px 24px -18px rgba(0, 0, 0, 0.6);
+  box-shadow: 0 14px 28px -18px rgba(33, 28, 22, 0.35);
+}
+/* On charcoal the warm ink shadow is lighter than the card it falls on and
+   cannot be seen; a black one at the same offset can. */
+html[data-mudavym-ground='charcoal'] .rp-tip {
+  box-shadow: 0 14px 28px -18px rgba(0, 0, 0, 0.6);
+}
+@keyframes rp-tip-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ── a plot arrives (N-15) ─────────────────────────────────────────────────
+   Bars rise from the baseline over 360 ms on the settle curve, ONCE, when 40%
+   of the plot is in view (rp-draw.ts sets data-draw). The stagger sweeps the
+   whole series inside 160 ms (40 ms a bar, less when there are many), so the
+   last bar lands by 520 ms for any count. Only transform and opacity move.
+   'still' (reduced motion, or no way to tell what is in view) and 'settled'
+   (it has risen once; recharts has since made new bars on a resize) draw them
+   where they are with no animation at all: no rule below names either. */
+@keyframes rp-grow {
+  from {
+    transform: scaleY(0);
+  }
+}
+@keyframes rp-value-in {
+  from {
+    opacity: 0;
+  }
+}
+.rp-plot .recharts-bar-rectangle > path {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+}
+/* A bar below zero hangs from the zero line (its box top); rising from the tip would start the sweep at the far end. */
+.rp-plot .recharts-bar-rectangle > path.rp-bar--neg {
+  transform-origin: 50% 0%;
+}
+.rp-plot[data-draw='pending'] .recharts-bar-rectangle > path {
+  transform: scaleY(0);
+}
+.rp-plot[data-draw='pending'] .rp-bar-value {
+  opacity: 0;
+}
+.rp-plot[data-draw='drawn'] .recharts-bar-rectangle > path {
+  animation: rp-grow 360ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: calc(var(--rp-i, 0) * min(40ms, 160ms / max(var(--rp-n, 5) - 1, 1)));
+}
+.rp-plot[data-draw='drawn'] .rp-bar-value {
+  animation: rp-value-in 160ms ease-out 360ms both;
 }
 .rp-tip__head {
   font-family: var(--rp-mono);
@@ -403,6 +615,16 @@
   border-radius: 6px;
 }
 
+/* react-grid-layout's own stock transitions (200 ms ease on transform, width
+   and height) are off for everyone: a cutting does not tween between grid
+   positions (MOTIONS.md), and its stylesheet knows nothing of reduced motion.
+   Three classes deep so an import-order change cannot bring them back. */
+.rp-sheet .react-grid-layout,
+.rp-sheet .react-grid-layout > .react-grid-item,
+.rp-sheet .react-grid-layout > .react-grid-item.cssTransforms {
+  transition: none;
+}
+
 /* react-grid-layout's own placeholder, in house colours. */
 .rp-sheet .react-grid-placeholder {
   background: var(--seal-tint);
@@ -412,6 +634,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .rp-standin > * {
+    transition: none;
+  }
   .rp-sheet::before,
   .rp-cut,
   .rp-ink,
@@ -420,6 +645,13 @@
   }
   .rp-skel::after {
     animation: none !important;
+  }
+  .rp-tip,
+  .rp-plot .recharts-bar-rectangle > path,
+  .rp-plot .rp-bar-value {
+    animation: none !important;
+    transform: none !important;
+    opacity: 1 !important;
   }
 }
 
@@ -493,6 +725,9 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 10px;
+}
+.rp-fig[data-held] {
+  display: none;
 }
 .rp-fig dt {
   font-size: 11.5px;
@@ -993,4 +1228,432 @@
 .rp-mini[disabled] {
   cursor: progress;
   opacity: 0.6;
+}
+
+/* ── r61 c2: the phone first paint, the hero, the strips, the window pill ──
+   Motion here is transform, opacity and clip-path only. */
+
+/* Before the sheet's own box is measured nothing is drawn, and the page never
+   scrolls sideways on the strength of a desktop-width ruling. */
+.rp-sheet[data-measured='false'] {
+  min-height: 72px;
+}
+/* The phone sheet is a plain column (r74): no JS measurement, no grid. */
+.rp-stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+.rp-stack__item {
+  min-width: 0;
+  /* Text cards (reading, goals, writing: TEXT_IDS) take the slot as a floor and grow past it, so no last line is
+     clipped (r101). Chart cards hold the slot as their height and scroll inside .rp-cut__body, so a window pick or
+     a Draw as change never shifts the page. Either way the card fills the slot when its content is shorter. */
+  display: flex;
+  flex-direction: column;
+}
+.rp-stack__item > .rp-cut {
+  flex: 1 1 auto;
+  height: auto;
+}
+.rp-sheet[data-layout='stack']::before {
+  display: none;
+}
+/* r107 g5: the till card on a phone settles to the compare answer's room, never snaps (160 ms, `ink`). */
+.rp-stack__item[data-holds] {
+  transition: height 160ms cubic-bezier(0.16, 1, 0.3, 1);
+  /* The hold is what the card is set to, never less than its content: a line the hold fell short of would be
+     cut off by the card's overflow (r108 walk 4: "Show the working" hidden at 375 with compare off). */
+  min-height: min-content;
+}
+/* The prior's dashed line draws left to right once, when compare is switched on (a refetch keeps it). */
+.rp-prior {
+  animation: rp-prior-draw 360ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes rp-prior-draw {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  /* Same selector as the rule it switches off: a bare .rp-stack__item loses to [data-holds] on specificity. */
+  .rp-stack__item[data-holds] {
+    transition: none;
+  }
+  .rp-prior {
+    animation: none;
+  }
+}
+@media (max-width: 767px) {
+  .rp-page__inner {
+    overflow-x: clip;
+  }
+  /* r109: the till's head on a phone is two rows, not two columns. Side by side the window picker took the width
+     and the sub-line wrapped to five lines (card 24 px over its slot, r108 walk 4); now the title and a one-line
+     sub-line stand over the picker, which has the row to itself and keeps its labels apart. */
+  .rp-cut__head[data-window] {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+  .rp-cut__head[data-window] > div:first-child,
+  .rp-cut__head[data-window] > .rp-row {
+    flex: 1 1 100%;
+  }
+  .rp-cut__head[data-window] .rp-cut__window {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .rp-cut__head[data-window] .rp-seg {
+    flex: 1 1 220px;
+  }
+}
+/* A figure the drawing does not show keeps its row's space, invisible, so Draw as does not move the card's content (r103).
+   Keyed to the sheet's own layout (its box under 768 px), not the viewport: with the sidebar a tablet's sheet is a
+   one-column stack at viewports well over 768. */
+.rp-sheet[data-layout='stack'] .rp-fig[data-held] {
+  display: flex;
+  visibility: hidden;
+}
+
+/* The opening sentence is the page's headline: 40 px Fraunces on a desk,
+   26 px on a phone. It is still the engine's own sentence, verbatim. */
+.rp-head__lead {
+  max-width: 760px;
+  min-width: 0;
+}
+.rp-head__lead .rp-voice {
+  font-style: normal;
+  font-weight: 380;
+  font-size: clamp(26px, 5.4vw, 40px);
+  line-height: 1.14;
+  letter-spacing: -0.02em;
+  max-width: 24em;
+  margin-top: 12px;
+  text-wrap: balance;
+}
+.rp-sparks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  margin-top: 18px;
+}
+.rp-spark {
+  margin: 0;
+  width: 160px;
+}
+.rp-spark__cap {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-family: var(--rp-mono);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: var(--ink-3);
+}
+.rp-spark__last {
+  color: var(--ink-1);
+  font-variant-numeric: tabular-nums;
+}
+.rp-spark svg {
+  display: block;
+  margin-top: 2px;
+  overflow: visible;
+}
+.rp-spark__line {
+  stroke: var(--seal);
+  stroke-width: 1.5;
+  animation: rp-spark-draw 360ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.rp-spark__dot {
+  fill: var(--seal);
+  animation: rp-spark-dot 240ms ease-out 320ms both;
+}
+@keyframes rp-spark-draw {
+  from {
+    clip-path: inset(-4px 100% -4px -4px);
+  }
+  to {
+    clip-path: inset(-4px -4px -4px -4px);
+  }
+}
+@keyframes rp-spark-dot {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* A cutting whose honest answer is a sentence folds to a 72 px strip: title,
+   window and the sentence, no void. */
+.rp-cut[data-strip] {
+  height: 72px;
+  border-radius: 12px;
+}
+.rp-cut[data-strip]::after {
+  display: none;
+}
+.rp-cut[data-strip] .rp-cut__head {
+  padding: 8px 12px 0;
+}
+.rp-cut[data-strip] .rp-cut__head > div:first-child {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+/* The title never shrinks or wraps; the window beside it takes the ellipsis (r102). */
+.rp-cut[data-strip] .rp-cut__title {
+  flex: none;
+  white-space: nowrap;
+}
+.rp-cut[data-strip] .rp-cut__window {
+  margin: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rp-cut[data-strip] .rp-cut__title {
+  /* One line, never wrapped: a half-width strip put "The / reading" on two
+     lines and pushed the sentence out of the 72 px. */
+  flex: 0 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 480px) {
+  /* On a phone the window line has no room beside the title; the sentence
+     underneath is the strip's answer. */
+  .rp-cut[data-strip] .rp-cut__window {
+    display: none;
+  }
+}
+.rp-cut[data-strip] .rp-cut__body {
+  padding: 2px 12px 8px;
+  overflow: hidden;
+}
+.rp-cut[data-strip] .rp-quiet {
+  margin: 0;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  line-height: 1.35;
+}
+
+/* r73 c3 need 11: an empty cutting wears the ruled-off drawing (96 px grid,
+   shown at 40) at the left of its 72 px strip. The week's own "No pours read
+   this week" is the first line, the explanation the second. Opacity and
+   transform only; stilled for reduced motion. */
+.rp-cut[data-strip] .rp-ruled {
+  position: absolute;
+  left: 14px;
+  top: 16px;
+  color: var(--ink-4);
+  animation: rp-ruled-in 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.rp-cut[data-strip] .rp-cut__head,
+.rp-cut[data-strip] .rp-cut__body {
+  padding-left: 66px;
+}
+.rp-cut[data-strip] .rp-empty-strip {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 12px;
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rp-cut[data-strip] .rp-empty-strip,
+.rp-cut[data-strip] .rp-quiet {
+  flex: 0 0 auto;
+}
+/* A strip is its sentence: the figure rows would only squeeze it to nothing in 72 px (r102). */
+.rp-cut[data-strip] .rp-cut__body > :not(.rp-empty-strip):not(.rp-quiet) {
+  display: none;
+}
+.rp-cut[data-strip] .rp-empty-strip + .rp-quiet {
+  -webkit-line-clamp: 1;
+}
+@keyframes rp-ruled-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rp-cut[data-strip] .rp-ruled {
+    animation: none;
+  }
+}
+
+/* The till window: one segmented pill, a thumb that slides under the pressed
+   window (transform only), 44 px targets. */
+.rp-seg {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--rp-n, 4), 1fr);
+  padding: 3px;
+  border: 1px solid var(--paper-2);
+  border-radius: 14px;
+  background: var(--paper-0);
+}
+.rp-seg__thumb {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  width: calc((100% - 6px) / var(--rp-n, 4));
+  border-radius: 11px;
+  border: 1px solid var(--seal-ring);
+  background: var(--seal-tint);
+  transform: translateX(calc(var(--rp-i, 0) * 100%));
+  transition: transform 260ms cubic-bezier(0.16, 1, 0.3, 1);
+  pointer-events: none;
+}
+.rp-seg__btn {
+  position: relative;
+  z-index: 1;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 10px;
+  border: 0;
+  background: transparent;
+  border-radius: 11px;
+  cursor: pointer;
+  font-family: var(--rp-mono);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--ink-3);
+}
+.rp-seg__btn[aria-pressed='true'] {
+  color: var(--ink-1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .rp-seg__thumb {
+    transition: none;
+  }
+  .rp-spark__line,
+  .rp-spark__dot {
+    animation: none;
+  }
+}
+
+/* r64: a cutting that reads empty but keeps its slot says so in one honest
+   line, set as a quiet strip across the top of its body. */
+.rp-empty-strip {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px dashed var(--paper-2);
+  border-radius: 8px;
+  background: var(--paper-0);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+/* ── r75: the head keeps its room while its reads are in flight ───────────
+   Three lines of the 40 px headline and one 66 px sparkline row are held until
+   the registers answer, so the sheet beneath does not drop when they land. */
+.rp-head__lead .rp-voice[data-pending] {
+  min-height: calc(3 * 1.14em);
+}
+.rp-sparks[data-pending] {
+  min-height: 66px;
+}
+/* On a phone the 26 px headline wraps to ~7 lines and the two sparklines
+   stack (walked at 375: 89 -> 207 px and 66 -> 145 px, which dropped the sheet
+   by ~197 px, CLS 0.10). Hold what they settle to. */
+@media (max-width: 480px) {
+  .rp-head__lead .rp-voice[data-pending] {
+    min-height: calc(7 * 1.14em);
+  }
+  .rp-sparks[data-pending] {
+    min-height: 145px;
+  }
+}
+
+/* r109 g4: the legend that hides and shows a series. One row beside the caption;
+   each button is 44px tall by padding (a swatch and a phrase). Hiding changes
+   nothing else on the card: the domain, the gutters and the figures stay. */
+.rp-plot-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  column-gap: 12px;
+}
+.rp-plot-head .rp-plot-cap {
+  margin: 0;
+}
+.rp-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 4px;
+}
+.rp-legend__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 14px 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-2);
+  font-family: var(--rp-mono);
+  font-size: 11px;
+  line-height: 16px;
+  cursor: pointer;
+}
+.rp-legend__btn[data-off='true'] {
+  color: var(--ink-4);
+  text-decoration: line-through;
+}
+.rp-legend__btn[aria-disabled='true'] {
+  cursor: not-allowed;
+}
+.rp-legend__swatch {
+  flex: 0 0 auto;
+  display: inline-block;
+  width: 14px;
+  height: 8px;
+  box-sizing: border-box;
+}
+.rp-legend__swatch[data-swatch='bar'] {
+  background: var(--seal);
+  border-radius: 2px;
+}
+.rp-legend__swatch[data-swatch='line'] {
+  height: 0;
+  border-top: 2px solid var(--ink-2);
+}
+.rp-legend__swatch[data-swatch='dash'] {
+  height: 0;
+  border-top: 2px dashed var(--ink-3);
+}
+.rp-legend__swatch[data-swatch='hollow'] {
+  border: 1px dashed var(--seal-deep);
+  background: var(--seal-tint);
+  border-radius: 2px;
+}
+/* A series shown again is painted where it belongs: no replay of the prior's draw. */
+.rp-prior:has(> [data-again]) {
+  /* recharts puts the attribute on the path inside the .rp-prior layer, not on the layer. */
+  animation: none;
 }

@@ -14,6 +14,8 @@
  * so the ids must live below it, not beside it.
  */
 
+import type { ComboPick } from './rp-combo';
+
 /** Every analysis the sheet can show. The catalogue holds one entry per id. */
 export const ANALYSIS_IDS = [
   'reading',
@@ -33,6 +35,10 @@ export const ANALYSIS_IDS = [
 
 export type AnalysisId = (typeof ANALYSIS_IDS)[number];
 
+/** The cards that are prose or a list: on the phone they grow to their content. Every other card draws a chart
+ *  or a table and holds its slot, so a window or Draw-as change never moves the page (r102). */
+export const TEXT_IDS: ReadonlySet<AnalysisId> = new Set<AnalysisId>(['reading', 'goals', 'writing']);
+
 export function isAnalysisId(v: unknown): v is AnalysisId {
   return typeof v === 'string' && (ANALYSIS_IDS as readonly string[]).includes(v);
 }
@@ -46,6 +52,7 @@ export function isAnalysisId(v: unknown): v is AnalysisId {
 export const GRAPH_TYPES = [
   'line',
   'bars',
+  'combo',
   'area',
   'heatmap',
   'scatter',
@@ -63,6 +70,7 @@ export function isGraphType(v: unknown): v is GraphType {
 export const GRAPH_LABEL: Record<GraphType, string> = {
   line: 'Line',
   bars: 'Bars',
+  combo: 'Bars and a line',
   area: 'Area',
   heatmap: 'Heat map',
   scatter: 'Scatter',
@@ -82,6 +90,13 @@ export interface Cutting {
   id: AnalysisId;
   slot: Slot;
   graph: GraphType;
+  /**
+   * Which measure is the bars and which the line, when the reader chose one
+   * for "Bars and a line". Saved with the sheet, so the choice is still there
+   * on the next visit. Absent: the drawing's defaults (`resolvePick`). Keys
+   * this analysis does not offer are ignored there, never drawn.
+   */
+  combo?: ComboPick;
 }
 
 export interface SheetState {
@@ -100,29 +115,35 @@ export interface SheetState {
  * any of them on.
  */
 export const DEFAULT_SLOTS: Record<AnalysisId, Slot> = {
-  reading: { x: 0, y: 0, w: 7, h: 9 },
-  till: { x: 7, y: 0, w: 5, h: 9 },
-  goals: { x: 0, y: 9, w: 7, h: 11 },
-  bench: { x: 7, y: 9, w: 5, h: 11 },
-  pacing: { x: 0, y: 20, w: 4, h: 7 },
-  week: { x: 4, y: 20, w: 4, h: 7 },
-  ahead: { x: 8, y: 20, w: 4, h: 7 },
-  quadrants: { x: 0, y: 27, w: 7, h: 8 },
-  ledger: { x: 7, y: 27, w: 5, h: 8 },
-  seats: { x: 0, y: 35, w: 6, h: 8 },
-  service: { x: 6, y: 35, w: 6, h: 8 },
-  restock: { x: 0, y: 43, w: 12, h: 8 },
-  writing: { x: 0, y: 51, w: 12, h: 3 },
+  // A bento: the reading is one column (1 x 1) beside the till (2 x 1), both
+  // 8 rows tall so the till's Taken / Checks rows show whole and the reading
+  // carries no empty tail; pacing and the week then share one row beneath.
+  reading: { x: 0, y: 0, w: 4, h: 8 },
+  till: { x: 4, y: 0, w: 8, h: 8 },
+  // Pacing needs 374 px at the house width (three figures, a note and the
+  // chart): 9 rows, so its body does not scroll. The week beside it takes the
+  // same 9 so the row tiles; its chart flexes to the room.
+  pacing: { x: 0, y: 8, w: 6, h: 9 },
+  week: { x: 6, y: 8, w: 6, h: 9 },
+  goals: { x: 0, y: 17, w: 7, h: 11 },
+  bench: { x: 7, y: 17, w: 5, h: 11 },
+  ahead: { x: 0, y: 28, w: 4, h: 8 },
+  quadrants: { x: 4, y: 28, w: 8, h: 8 },
+  ledger: { x: 0, y: 36, w: 4, h: 8 },
+  seats: { x: 4, y: 36, w: 4, h: 8 },
+  service: { x: 8, y: 36, w: 4, h: 8 },
+  restock: { x: 0, y: 44, w: 12, h: 8 },
+  writing: { x: 0, y: 52, w: 12, h: 3 },
 };
 
 /** Which analyses lie on a sheet nobody has arranged yet. */
 export const DEFAULT_ON: AnalysisId[] = [
   'reading',
   'till',
-  'goals',
-  'bench',
   'pacing',
   'week',
+  'goals',
+  'bench',
   'ahead',
   'quadrants',
   'ledger',
@@ -145,6 +166,35 @@ export const SHEET_COLS = 12;
 export const SHEET_ROW_HEIGHT = 34;
 export const SHEET_MARGIN: [number, number] = [14, 14];
 
+/** A cutting's height in px: the rows its slot spans, as the grid would size it. */
+export function slotHeightPx(h: number): number {
+  return h * SHEET_ROW_HEIGHT + Math.max(0, h - 1) * SHEET_MARGIN[1];
+}
+
+/**
+ * Where the house sheet's cuttings lie once vertically compacted, for the
+ * outlines drawn while the reader's own sheet is still on its way. The real
+ * grid compacts the gaps the three held-off cuttings leave, so the outlines
+ * must too, or the paper below them (the exports shelf, the footer) lands
+ * somewhere else when the sheet arrives. Pure: no cutting here asserts a figure.
+ */
+export function outlineSlots(): { id: AnalysisId; slot: Slot }[] {
+  const placed: { id: AnalysisId; slot: Slot }[] = [];
+  const order = [...DEFAULT_ON].sort(
+    (a, b) => DEFAULT_SLOTS[a].y - DEFAULT_SLOTS[b].y || DEFAULT_SLOTS[a].x - DEFAULT_SLOTS[b].x,
+  );
+  for (const id of order) {
+    const s = DEFAULT_SLOTS[id];
+    let y = 0;
+    for (const p of placed) {
+      const overlaps = p.slot.x < s.x + s.w && s.x < p.slot.x + p.slot.w;
+      if (overlaps) y = Math.max(y, p.slot.y + p.slot.h);
+    }
+    placed.push({ id, slot: { ...s, y } });
+  }
+  return DEFAULT_ON.map((id) => placed.find((p) => p.id === id)!);
+}
+
 /**
  * A cutting's floor. Named here rather than inline in `Sheet.tsx` because the
  * keyboard path (`rp-arrange.ts`) has to enforce the same one — the pointer
@@ -163,6 +213,19 @@ export const SHEET_MIN_H = 3;
  * on a narrow screen lands on the same ruling a dragged one would.
  */
 export const SHEET_BREAKPOINTS = { lg: 1200, md: 996, sm: 768, xs: 480, xxs: 0 };
+/** Below this box width the sheet is a plain one-column stack, not a grid (r74). */
+export const SHEET_STACK_BELOW = SHEET_BREAKPOINTS.sm;
+/**
+ * Whether the sheet is the one-column stack at this box width. A box that has
+ * not been measured (0) falls back to the window's width, which is known on
+ * the very first render. One predicate for the sheet, the keys and the words,
+ * so what is offered is only ever what is on screen.
+ */
+export function isStackedWidth(width: number): boolean {
+  const known = Number.isFinite(width) && width > 0;
+  const w = known ? width : typeof window === 'undefined' ? SHEET_STACK_BELOW : window.innerWidth;
+  return w < SHEET_STACK_BELOW;
+}
 export const SHEET_BREAKPOINT_COLS = {
   lg: SHEET_COLS,
   md: SHEET_COLS,
@@ -237,4 +300,24 @@ export function packSlots(ids: AnalysisId[], cols = SHEET_COLS): Record<string, 
     rowHeight = Math.max(rowHeight, h);
   }
   return slots;
+}
+
+/**
+ * The square of paper a cutting keeps when the reader changes its subject
+ * ("Show instead"). Position stays; size is never LESS than the new analysis
+ * is declared at.
+ *
+ * Why: a swap used to keep the old size whole, so the three-row writing desk
+ * swapped for the goals desk (eleven rows) left a table crushed into a strip
+ * that scrolls inside itself. A reader who made the square BIGGER than the new
+ * subject's declared size keeps their size — the sheet only ever grows a swap
+ * to the floor, it never takes room the reader gave. A wider square is pulled
+ * left so it stays on the ruling; the grid's vertical compaction moves
+ * whatever it now overlaps.
+ */
+export function swapSlot(old: Slot, to: AnalysisId, cols = SHEET_COLS): Slot {
+  const want = DEFAULT_SLOTS[to];
+  const w = Math.min(cols, Math.max(old.w, want.w));
+  const h = Math.max(old.h, want.h);
+  return { x: Math.max(0, Math.min(old.x, cols - w)), y: old.y, w, h };
 }
