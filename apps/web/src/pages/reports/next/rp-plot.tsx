@@ -826,11 +826,18 @@ const KIND_WORDS = { line: 'A line', area: 'An area', bars: 'Bars' } as const;
 export const PART_OPACITY = 0.45;
 
 
+/** A row the drawing has something to put at: a measured, projected or prior value. A gap slot (a day with no check) has none. */
+export const drawable = (d: { value?: number | null; projected?: number | null; prior?: number | null }): boolean =>
+  d.value != null || d.projected != null || d.prior != null;
+
 /**
- * At most `max` of the rows, in order: the first and last, the seam where
+ * At most `max` drawable rows, in order: the first and last, the seam where
  * measurement stops (and any row a reference line names), and the highest row
  * of each stretch between. A row kept is a real row, never an average, so a
- * tooltip still tells a day that happened.
+ * tooltip still tells a day that happened. A gap slot (no value, no projection,
+ * no prior) draws nothing, so it is never counted against `max`, never kept as
+ * an edge and never picked as a stretch's top: a house closed on Mondays keeps
+ * its Tuesdays. When the drawable rows fit, every row comes back as it was.
  *
  * With a prior drawn beside it, each stretch keeps BOTH lines' highest row:
  * keeping only the current's would draw the current at its peaks and the prior
@@ -843,19 +850,23 @@ export function thinCats<
   refs: ReadonlyArray<{ x?: string | number | null }> = [],
   max: number = MAX_DRAWN,
 ): T[] {
-  if (data.length <= max) return data as T[];
-  const must = new Set<number>([0, data.length - 1]);
+  const live = data.map((_, i) => i).filter((i) => drawable(data[i]));
+  if (live.length <= max) return data as T[];
+  const must = new Set<number>([live[0], live[live.length - 1]]);
   const named = new Set(refs.map((r) => r.x).filter((x) => x != null).map(String));
   data.forEach((d, i) => {
-    // Only the seam where measurement hands over to the projection is a must-row. A plain closed day is an
-    // ordinary row: counting every null/non-null edge made a house closed on Mondays carry 2 rows a week
-    // and overrun the cap the drawing is held to (r104 review).
-    const seam =
-      i > 0 && (data[i - 1].value == null) !== (d.value == null) && (d.projected != null || data[i - 1].projected != null);
-    if (seam || named.has(d.label)) must.add(i);
+    if (named.has(d.label)) must.add(i);
   });
-  const rest = data.map((_, i) => i).filter((i) => !must.has(i));
-  const paired = data.some((d) => d.prior != null);
+  // The seam, in drawing order: a drawable row whose drawable neighbour is measured where it is not, and only
+  // where measurement hands over to the projection. A plain closed day is an ordinary row: counting every
+  // null/non-null edge made a house closed on Mondays carry 2 rows a week and overrun the cap (r104 review).
+  live.forEach((i, k) => {
+    if (k === 0) return;
+    const j = live[k - 1];
+    if ((data[j].value == null) !== (data[i].value == null) && (data[i].projected != null || data[j].projected != null)) must.add(i);
+  });
+  const rest = live.filter((i) => !must.has(i));
+  const paired = live.some((i) => data[i].prior != null);
   const buckets = Math.max(Math.floor((max - must.size) / (paired ? 2 : 1)), 1);
   const size = Math.ceil(rest.length / buckets);
   for (let at = 0; at < rest.length; at += size) {
@@ -919,12 +930,15 @@ export function CatPlot({
   const phone = usePhone();
   const data = thinCats(all, refs, phone ? PHONE_DRAWN : MAX_DRAWN);
   const slots = new Map(all.map((d, i) => [d as object, i]));
-  const stretch = useStretch(series, (i) => (data[i] ? slots.get(data[i]) : undefined), data.length < all.length ? THINNED_HINT : STRETCH_HINT);
+  // Counted on drawable rows: a gap slot is neither drawn nor left out.
+  const liveOf = all.filter(drawable).length;
+  const drawnOf = data.filter(drawable).length;
+  const stretch = useStretch(series, (i) => (data[i] ? slots.get(data[i]) : undefined), drawnOf < liveOf ? THINNED_HINT : STRETCH_HINT);
   const band = stretchBand(stretch, all);
-  const heavy = data.length > HOLD_OVER;
+  const heavy = drawnOf > HOLD_OVER;
   const painted = useAfterPaint(heavy ? `${kind}:${data.length}` : null);
   const held = heavy && !painted;
-  const thinned = data.length < all.length;
+  const thinned = drawnOf < liveOf;
   const hasProjection = all.some((d) => d.projected != null);
   // The window just before, dashed beside the measured one. Drawn only when
   // some day of it is known; a day that is not stays a gap, never a zero.
@@ -953,7 +967,7 @@ export function CatPlot({
   const label = `${KIND_WORDS[kind]} of ${yLabel} by ${xLabel}${hasPart ? `, ${partWords}` : ''}${
     hasProjection ? `, the ${projectedLabel ?? 'projected'} part dashed` : ''
   }${hasPrior ? `, ${priorName} dashed beside it` : ''}${hiddenWords}${
-    thinned ? `, ${data.length} of ${all.length} drawn, ${THINNED_SAID}` : ''
+    thinned ? `, ${drawnOf} of ${liveOf} drawn, ${THINNED_SAID}` : ''
   }${
     series.markLabel ? `, a tick on each bar ${series.markLabel}` : ''
   }${readingOf(
@@ -965,7 +979,7 @@ export function CatPlot({
   // One line on a 375 px card: a third line, landing after the read, grew the till card (r109 CLS 0.088).
   // The caption keeps only the count (#2654); "the highest of each stretch; the table has every one" rides the
   // drawing's label for a screen reader and the caption's title for a pointer.
-  const drawnWords = `${data.length} of ${all.length}${xLabel === 'day' ? ' days' : ''} drawn`;
+  const drawnWords = `${drawnOf} of ${liveOf}${xLabel === 'day' ? ' days' : ''} drawn`;
   const captionText = `${titled(yLabel, unit)} · by ${xLabel}${zoom?.note ? ` · ${zoom.note}` : ''}${markLabel ? ` · the tick is ${markLabel}` : ''}${
     thinned ? ` · ${drawnWords}` : ''
   }`;
