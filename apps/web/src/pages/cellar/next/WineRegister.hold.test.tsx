@@ -73,14 +73,18 @@ describe('/wines holds still while the book is read', () => {
 
 describe('the held room, in the stylesheet', () => {
   const css = readFileSync(resolve(__dirname, 'cellar-next.css'), 'utf8');
-  it('holds 216px for the rail and 249px / 565px (1000-1300) / 484px for the frame, and moves nothing', () => {
+  it('holds 216px for the rail and 249px / 527px (768-1000) / 565px (1001-1366) / 603px (1367 up) for the frame, and moves nothing', () => {
     expect(css).toMatch(/\.cl-row-controls\[data-hold='true'\]\s*\{\s*min-height:\s*216px/);
     expect(css).toMatch(/max-width:\s*481px\)\s*\{[^}]*\{[^}]*\}\s*\.cl-book-hold\s*\{\s*min-height:\s*249px/);
-    expect(css).toMatch(/min-width:\s*1301px\)\s*\{\s*\.cl-book-hold\s*\{\s*min-height:\s*484px/);
+    expect(css).toMatch(/min-width:\s*768px\)\s*and\s*\(max-width:\s*1000px\)\s*\{\s*\.cl-book-hold\s*\{\s*min-height:\s*527px/);
+    expect(css).toMatch(/min-width:\s*1001px\)\s*and\s*\(max-width:\s*1366px\)\s*\{\s*\.cl-book-hold\s*\{\s*min-height:\s*565px/);
+    expect(css).toMatch(/min-width:\s*1367px\)\s*\{\s*\.cl-book-hold\s*\{\s*min-height:\s*603px/);
+    expect(css).not.toMatch(/1300px|1301px/);
+    // the rail holds its two rows from 1001 to 1366, where the options widen the selects
     expect(css).toMatch(
-      /min-width:\s*1000px\)\s*and\s*\(max-width:\s*1300px\)\s*\{\s*\.cl-book-hold\s*\{\s*min-height:\s*565px/,
+      /min-width:\s*1001px\)\s*and\s*\(max-width:\s*1366px\)\s*\{\s*\.cl-row-controls\[data-hold='true'\]\s*\{\s*min-height:\s*68px/,
     );
-    expect(css.match(/\.cl-book-hold[^{]*\{[^}]*\}|\.cl-row-controls\[data-hold[^{]*\{[^}]*\}/g)?.join('')).not.toMatch(
+    expect(css.match(/\.cl-book-hold[^{]*\{[^}]*\}|\.cl-cellar-hold[^{]*\{[^}]*\}|\.cl-row-controls\[data-hold[^{]*\{[^}]*\}/g)?.join('')).not.toMatch(
       /transition|animation/,
     );
   });
@@ -133,12 +137,22 @@ describe('the rail and the cellar note keep their room (walk p13)', () => {
     expect(css).toMatch(/\.cl-cellar-hold\s*\{\s*display:\s*flow-root;\s*min-height:\s*27px/);
     expect(css).toMatch(/max-width:\s*481px\)\s*\{\s*\.cl-cellar-hold\s*\{\s*min-height:\s*45px/);
   });
-  it('says the cellar has not answered inside the held room, and lets the room go once it has', () => {
+  it('says the cellar has not answered inside the held room, and keeps the empty slot once it has (482 up)', () => {
     const waiting = mount({ booking: false, bottles: book0, cellarKnown: false });
     expect(waiting.getByTestId('wine-cellar-hold')).toHaveTextContent('The cellar has not answered yet');
     waiting.unmount();
     const known = mount({ booking: false, bottles: book0, cellarKnown: true });
-    expect(known.queryByTestId('wine-cellar-hold')).toBeNull();
+    const slot = known.getByTestId('wine-cellar-hold');
+    expect(slot.textContent).toBe('');
+    expect(slot.getAttribute('data-settled')).toBe('true');
+    expect(css).toMatch(/max-width:\s*481px\)\s*\{\s*\.cl-cellar-hold\[data-settled='true'\]\s*\{\s*min-height:\s*0/);
+  });
+  it('holds the table frame until the cellar has answered, and not after', () => {
+    const waiting = mount({ booking: false, bottles: book0, cellarKnown: false });
+    expect(waiting.container.querySelector('.cl-book-hold')).not.toBeNull();
+    waiting.unmount();
+    const known = mount({ booking: false, bottles: book0, cellarKnown: true });
+    expect(known.container.querySelector('.cl-book-hold')).toBeNull();
   });
 });
 const book0 = [
