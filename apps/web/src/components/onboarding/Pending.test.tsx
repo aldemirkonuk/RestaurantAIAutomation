@@ -12,11 +12,8 @@ import { MenuManualEntry } from './MenuManualEntry'
 import { MenuReviewScreen } from './MenuReviewScreen'
 import { importMenu, reviewMenuItem } from '../../services/api/menus'
 
-vi.mock('../scanner/CameraCapture', () => ({
-  CameraCapture: ({ onFileUpload }: { onFileUpload: (b: string) => void }) => (
-    <button onClick={() => onFileUpload('AAAA')}>send photo</button>
-  ),
-}))
+// The menu photo is one file input since #2750; the read of the file is stubbed.
+vi.mock('../../lib/photoDataUrl', () => ({ fileToDataUrl: vi.fn(async () => 'data:image/jpeg;base64,AAAA') }))
 vi.mock('../../contexts/AuthContext', () => ({
   useAuth: () => ({ activeRole: 'owner', user: { role: 'owner' } }),
 }))
@@ -83,7 +80,9 @@ describe('the four menu waits under reduced motion', () => {
 
   it('MenuScanUpload', async () => {
     const { container } = render(<MenuScanUpload onSuccess={vi.fn()} />)
-    fireEvent.click(screen.getByText('send photo'))
+    fireEvent.change(screen.getByLabelText('Photo of the menu'), {
+      target: { files: [new File(['x'], 'menu.jpg', { type: 'image/jpeg' })] },
+    })
     await screen.findByText('Reading your menu…')
     noSpin(container)
   })
