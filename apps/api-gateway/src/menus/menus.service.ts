@@ -33,7 +33,7 @@ import { MenuReadWarning, WineExtractItem } from "./wine-extract-item.interface"
 import { itemNeedsPencil } from "./pencil-rule";
 import { flagReasonOf, isKitchenLine, lineForViewer, type LineView } from "./menu-line-view";
 import { setLineSoldOut, type SoldOutReply } from "./menu-sold-out";
-import { TILL_CACHE_MS, tillPrices, type TillPrices } from "./till-price-check";
+import { readTill, TILL_CACHE_MS, tillPrices, type TillPrices, type TillReads } from "./till-price-check";
 import { keepPrintedOptions, moneyOfMark, type PrintedOption } from "./parsers/printed-options";
 import { kindNoun, matchHouseGoods } from "./house-good-match";
 import { repriceIntoDraft, type RepriceReply } from "./menu-reprice";
@@ -1832,6 +1832,31 @@ export class MenusService {
   }
 
   /**
+   * r112 menu-g3: per house, what the till feeds said, for 10 minutes. Only the
+   * check and item-link reads are kept: the menu is read fresh on every call, so
+   * a price saved a moment ago is compared as it now is (r112 review).
+   */
+  private readonly tillCache = new Map<string, { at: number; value: TillReads }>();
+
+  /** r112 menu-g3: the till's price beside the current menu's (till-price-check.ts). Read-only; owner or manager. */
+  async tillPrices(restaurantId: string, now: Date = new Date()): Promise<TillPrices & { menuId: string | null }> {
+    const menu = await this.getMenu(restaurantId, { rawLine: false });
+    const { data, error } = await this.dbService.supabase.from("restaurants").select("currency").eq("id", restaurantId).maybeSingle();
+    if (error) throw new InternalServerErrorException(`The house's money could not be read just now. Try again (${error.message}).`);
+    const read = async (sb: Parameters<typeof readTill>[0], house: string, at: Date): Promise<TillReads> => {
+      const hit = this.tillCache.get(house);
+      if (hit && at.getTime() - hit.at < TILL_CACHE_MS) return hit.value;
+      const value = await readTill(sb, house, at);
+      this.tillCache.set(house, { at: at.getTime(), value });
+      return value;
+    };
+    return {
+      menuId: menu.menuId,
+      ...(await tillPrices(this.dbService.supabase, { house: restaurantId, lines: menu.items as never, currency: (data as { currency?: unknown } | null)?.currency }, now, read)),
+    };
+  }
+
+  /**
    * Discards one line from the active menu (ADR 0160 sec110 item 7). A soft
    * remove — `status = 'discarded'` (migration 20260922230100) — never a
    * DELETE: what it cost and who added it stays in the record, `getMenu`
@@ -1846,25 +1871,6 @@ export class MenusService {
   async setSoldOut(restaurantId: string, menuItemId: string, userId: string, soldOut: boolean): Promise<SoldOutReply> {
     const zone = await this.houseZone(restaurantId);
     return setLineSoldOut(this.dbService.supabase, { restaurantId, menuItemId, userId, soldOut, ...zone });
-  }
-
-  /** r112 menu-g3: per house and current menu, the till check for 10 minutes. */
-  private readonly tillCache = new Map<string, { at: number; value: TillPrices & { menuId: string | null } }>();
-
-  /** r112 menu-g3: the till's price beside the current menu's (till-price-check.ts). Read-only; any member. */
-  async tillPrices(restaurantId: string, now: Date = new Date()): Promise<TillPrices & { menuId: string | null }> {
-    const menu = await this.getMenu(restaurantId, { rawLine: false });
-    const key = `${restaurantId}|${menu.menuId ?? ""}`;
-    const hit = this.tillCache.get(key);
-    if (hit && now.getTime() - hit.at < TILL_CACHE_MS) return hit.value;
-    const { data, error } = await this.dbService.supabase.from("restaurants").select("currency").eq("id", restaurantId).maybeSingle();
-    if (error) throw new InternalServerErrorException(`The house's money could not be read just now. Try again (${error.message}).`);
-    const value = {
-      menuId: menu.menuId,
-      ...(await tillPrices(this.dbService.supabase, { house: restaurantId, lines: menu.items as never, currency: (data as { currency?: unknown } | null)?.currency }, now)),
-    };
-    this.tillCache.set(key, { at: now.getTime(), value });
-    return value;
   }
 
   async discardMenuItem(
