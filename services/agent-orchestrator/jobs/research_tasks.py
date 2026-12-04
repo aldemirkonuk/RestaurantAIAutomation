@@ -45,18 +45,14 @@ Threat mitigations:
 from __future__ import annotations
 
 import asyncio
-import ipaddress
 import json
 import logging
 import re
-import socket
 import time
 import unicodedata
 from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
-from urllib.parse import urlparse
 
-import httpx
 from supabase import create_client
 
 from config.settings import get_settings
@@ -91,6 +87,7 @@ from services.research_agent_helpers import (
 )
 from services.house_data_terms_gate import SERPER_HOST, outside_lookup_allowed
 from services.serper_client import serper_search
+from utils.safe_fetch import fetch_response, is_url_safe, playwright_route_guard
 from services.spend_logger import estimate_llm_cost, get_spend_logger
 
 logger = logging.getLogger(__name__)
@@ -120,17 +117,6 @@ WINE_KEYWORDS = frozenset(
     }
 )
 
-# Private IP networks for SSRF protection (T-12-05)
-_PRIVATE_NETWORKS: list[ipaddress.IPv4Network | ipaddress.IPv6Network] = [
-    ipaddress.ip_network("10.0.0.0/8"),
-    ipaddress.ip_network("172.16.0.0/12"),
-    ipaddress.ip_network("192.168.0.0/16"),
-    ipaddress.ip_network("127.0.0.0/8"),
-    ipaddress.ip_network("169.254.0.0/16"),  # link-local
-    ipaddress.ip_network("::1/128"),
-    ipaddress.ip_network("fc00::/7"),
-]
-
 # Numeric fields: use exact float comparison, not string matching
 NUMERIC_RESEARCH_FIELDS = frozenset(
     {
@@ -141,6 +127,10 @@ NUMERIC_RESEARCH_FIELDS = frozenset(
         "retail_price_avg",
     }
 )
+
+# Cap on a fetched evidence page (AI-04/AI-10): a hostile host cannot stream
+# an unbounded body into worker memory.
+_MAX_PAGE_BYTES = 2 * 1024 * 1024
 
 # URL page-text TTL (days)
 _URL_CACHE_TTL_DAYS = 7
@@ -157,41 +147,13 @@ _url_cache = BoundedLRUCache(max_size=1000)
 def _is_safe_url(url: str) -> bool:
     """
     Returns True if URL is safe to fetch.
-    Blocks non-https:// and private/loopback IP ranges.
-    Bug #8 fix: DNS resolution via socket.getaddrinfo catches DNS rebinding attacks.
+
+    Delegates to utils.safe_fetch (the one SSRF guard): https only, and every
+    address the host resolves to must be publicly routable. That covers the
+    ranges the old local list missed (0.0.0.0/8, 100.64.0.0/10, IPv4-mapped
+    IPv6). Redirect hops are re-checked by safe_fetch.fetch_response.
     """
-    try:
-        parsed = urlparse(url)
-        if parsed.scheme != "https":
-            return False
-        host = parsed.hostname or ""
-        if not host:
-            return False
-        # Bug #8 fix: resolve hostname to catch DNS rebinding (169.254.169.254, etc.)
-        try:
-            addr_infos = socket.getaddrinfo(host, None)
-            for _family, _, _, _, sockaddr in addr_infos:
-                ip_str = sockaddr[0]
-                addr = ipaddress.ip_address(ip_str)
-                for network in _PRIVATE_NETWORKS:
-                    if addr in network:
-                        logger.debug(
-                            "SSRF guard: %s resolves to private IP %s", host, ip_str
-                        )
-                        return False
-        except socket.gaierror:
-            return False  # Cannot resolve hostname — block
-        # Also check if host itself is a raw IP (before DNS)
-        try:
-            addr = ipaddress.ip_address(host)
-            for network in _PRIVATE_NETWORKS:
-                if addr in network:
-                    return False
-        except ValueError:
-            pass  # Domain name, not a raw IP — already resolved above
-        return True
-    except Exception:
-        return False
+    return is_url_safe(url, https_only=True)
 
 
 # ---------------------------------------------------------------------------
@@ -317,6 +279,8 @@ async def _fetch_with_playwright(url: str) -> str:
         async with async_playwright() as pw:
             browser = await pw.chromium.launch(headless=True)
             page = await browser.new_page()
+            # Chromium follows redirects on its own; vet every hop (AI-04).
+            await page.route("**/*", playwright_route_guard)
             await page.goto(url, timeout=15000, wait_until="networkidle")
             text = await page.inner_text("body")
             await browser.close()
@@ -411,15 +375,17 @@ async def _fetch_verify_value(
 
     if page_text is None:
         try:
-            async with httpx.AsyncClient(timeout=10.0) as client:
-                resp = await client.get(
-                    source_url,
-                    headers={"User-Agent": "WineOps-ResearchAgent/1.0"},
-                    follow_redirects=True,
-                )
-                resp.raise_for_status()
-                page_text = resp.text
-                fetch_method = "httpx"
+            # safe_fetch resolves redirects itself and re-validates every hop;
+            # the response is also size-capped (AI-04, AI-10).
+            resp = await fetch_response(
+                source_url,
+                timeout=10.0,
+                max_bytes=_MAX_PAGE_BYTES,
+                headers={"User-Agent": "WineOps-ResearchAgent/1.0"},
+                https_only=True,
+            )
+            page_text = resp.text
+            fetch_method = "httpx"
         except Exception as exc:
             logger.debug("httpx fetch failed for %s: %s", source_url, exc)
             page_text = ""

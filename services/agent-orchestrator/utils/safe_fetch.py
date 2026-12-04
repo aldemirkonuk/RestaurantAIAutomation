@@ -53,7 +53,9 @@ __all__ = [
     "SsrfBlocked",
     "assert_url_is_safe",
     "is_url_safe",
+    "fetch_response",
     "fetch_image_bytes",
+    "playwright_route_guard",
 ]
 
 # 10 MiB. Menu photographs from phone cameras land well under this; anything
@@ -107,11 +109,16 @@ def _is_public(ip: ipaddress._BaseAddress) -> bool:
     return ip.is_global
 
 
-def assert_url_is_safe(url: str) -> None:
-    """Raise SsrfBlocked unless `url` is an http(s) URL on a public address."""
+def assert_url_is_safe(url: str, *, https_only: bool = False) -> None:
+    """Raise SsrfBlocked unless `url` is an http(s) URL on a public address.
+
+    `https_only` additionally refuses plain http, for callers (the research
+    fetch-verify job) that never accept it.
+    """
     parsed = urlparse(url)
 
-    if parsed.scheme not in ("http", "https"):
+    allowed = ("https",) if https_only else ("http", "https")
+    if parsed.scheme not in allowed:
         raise SsrfBlocked(f"Refusing non-HTTP scheme: {parsed.scheme or '(none)'}")
 
     host = parsed.hostname
@@ -125,37 +132,42 @@ def assert_url_is_safe(url: str) -> None:
             )
 
 
-def is_url_safe(url: str) -> bool:
+def is_url_safe(url: str, *, https_only: bool = False) -> bool:
     """
     Boolean form of `assert_url_is_safe`, for callers that want to branch
     rather than handle an exception (and for the decision-claim check, which
     must express the whole guard as one expression).
     """
     try:
-        assert_url_is_safe(url)
+        assert_url_is_safe(url, https_only=https_only)
         return True
     except SsrfBlocked:
         return False
 
 
-async def fetch_image_bytes(
+async def fetch_response(
     url: str,
     *,
     timeout: float = DEFAULT_TIMEOUT_SECONDS,
     max_bytes: int = MAX_IMAGE_BYTES,
-) -> bytes:
+    headers: dict | None = None,
+    https_only: bool = False,
+):
     """
-    Fetch `url` with SSRF and size guards, returning the raw body.
+    Fetch `url` with SSRF and size guards, returning the httpx response.
 
-    Redirects are resolved here (not by httpx) so each hop is validated.
+    Redirects are resolved here (not by httpx) so each hop is validated; a hop
+    to a private, link-local or non-http(s) address raises SsrfBlocked. This is
+    the one guarded fetch for every URL that came from a model or a third-party
+    API (research source_url, image-search results, crawled PDF links).
     """
     import httpx
 
     current = url
     async with httpx.AsyncClient(timeout=timeout, follow_redirects=False) as client:
         for _ in range(MAX_REDIRECTS + 1):
-            assert_url_is_safe(current)
-            response = await client.get(current)
+            assert_url_is_safe(current, https_only=https_only)
+            response = await client.get(current, headers=headers)
 
             if response.is_redirect:
                 location = response.headers.get("location")
@@ -167,11 +179,44 @@ async def fetch_image_bytes(
                 continue
 
             response.raise_for_status()
-            body = response.content
-            if len(body) > max_bytes:
+            if len(response.content) > max_bytes:
                 raise SsrfBlocked(
-                    f"Image exceeds {max_bytes} byte cap ({len(body)} bytes)"
+                    f"Response exceeds {max_bytes} byte cap ({len(response.content)} bytes)"
                 )
-            return body
+            return response
 
     raise SsrfBlocked(f"Too many redirects (>{MAX_REDIRECTS})")
+
+
+async def fetch_image_bytes(
+    url: str,
+    *,
+    timeout: float = DEFAULT_TIMEOUT_SECONDS,
+    max_bytes: int = MAX_IMAGE_BYTES,
+) -> bytes:
+    """Fetch `url` with SSRF and size guards, returning the raw body."""
+    response = await fetch_response(url, timeout=timeout, max_bytes=max_bytes)
+    return response.content
+
+
+async def playwright_route_guard(route) -> None:
+    """
+    Playwright request interceptor: abort any request (including every redirect
+    hop and sub-resource) that targets a non-public address.
+
+    Install with ``await context.route("**/*", playwright_route_guard)`` (or on
+    a page). Without it Chromium follows redirects to internal hosts unchecked,
+    because the first-URL check never sees the later hops.
+    """
+    import asyncio
+
+    url = route.request.url
+    scheme = urlparse(url).scheme
+    if scheme in ("data", "blob", "about"):
+        await route.continue_()
+        return
+    # getaddrinfo blocks; keep it off the event loop.
+    if await asyncio.to_thread(is_url_safe, url):
+        await route.continue_()
+    else:
+        await route.abort("blockedbyclient")

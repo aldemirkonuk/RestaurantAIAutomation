@@ -30,6 +30,8 @@ from dataclasses import dataclass, field
 from enum import Enum
 
 import httpx
+
+from utils.safe_fetch import fetch_response
 from PIL import Image
 
 logger = logging.getLogger(__name__)
@@ -166,8 +168,10 @@ class BaseAdapter(ABC):
     async def _download_image(self, url: str) -> Optional[bytes]:
         """Download image bytes from a URL."""
         try:
-            resp = await self.client.get(url, follow_redirects=True)
-            resp.raise_for_status()
+            # URLs come from third-party API results: fetch through the SSRF
+            # guard (redirect hops re-validated, size capped), not the shared
+            # client with follow_redirects (AI-05).
+            resp = await fetch_response(url, timeout=30.0)
             content_type = resp.headers.get("content-type", "")
             if "image" in content_type or len(resp.content) > 1000:
                 return resp.content
