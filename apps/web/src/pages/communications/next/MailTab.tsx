@@ -433,7 +433,11 @@ function PersonRow({
               order {p.newestOpenOrderNumber}
             </span>
           )}
-          {p.openThreads > 1 && <span style={QUIET}>{p.openThreads} open threads</span>}
+          {typeof p.heldThreads === 'number' ? (
+            p.heldThreads > 1 && <span style={QUIET}>{p.heldThreads} threads you have</span>
+          ) : (
+            p.openThreads > 1 && <span style={QUIET}>{p.openThreads} open threads</span>
+          )}
           <UnsentChip status={p.unsentStatus} />
           <NoAnswerChip p={p} />
           <PersonHeldBy heldBy={p.heldBy} fade={!prefersReducedMotion()} />

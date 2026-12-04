@@ -257,10 +257,16 @@ export class MailHoldersService {
     return (data ?? []) as HolderRow[];
   }
 
+  /**
+   * `prefer`: the caller's own hold wins a person's row when they have one
+   * (Mine lists the people whose threads the caller has, so the row must not
+   * name someone else's newer hold on another of that person's threads).
+   */
   private async named(
     houseId: string,
     userId: string | undefined,
     personKeys: string[],
+    prefer?: string,
   ): Promise<((personKey: string, threadKey?: string) => MailHeldBy | null) | null> {
     const rows = await this.holdersOf(houseId, personKeys);
     if (rows === null) return null;
@@ -281,16 +287,48 @@ export class MailHoldersService {
     return (personKey, threadKey) => {
       const hits = live.filter((r) => r.person_key === personKey && (threadKey === undefined || r.thread_key === threadKey));
       if (hits.length === 0) return null;
-      // A person's row names the newest hold among their threads.
+      // A person's row names the newest hold among their threads; under Mine the caller's own first.
+      if (prefer) {
+        const own = hits.filter((r) => String(r.held_by) === prefer);
+        if (own.length > 0) hits.splice(0, hits.length, ...own);
+      }
       hits.sort((a, b) => (a.held_at < b.held_at ? 1 : a.held_at > b.held_at ? -1 : 0));
       return as(hits[0]);
     };
   }
 
-  async onPeople(houseId: string, userId: string | undefined, page: MailPeoplePage): Promise<MailPeoplePage> {
-    const of = await this.named(houseId, userId, page.people.map((p) => p.key));
+  /**
+   * `mine`: the list is the caller's own ("Mine"). Each row then names the
+   * caller's own hold, and carries `heldThreads`, how many of that person's
+   * threads the caller has, because `openThreads` counts every open thread.
+   */
+  async onPeople(
+    houseId: string,
+    userId: string | undefined,
+    page: MailPeoplePage,
+    mine = false,
+  ): Promise<MailPeoplePage> {
+    const prefer = mine && userId ? userId : undefined;
+    const of = await this.named(houseId, userId, page.people.map((p) => p.key), prefer);
     if (!of) return page;
-    return { ...page, people: page.people.map((p) => ({ ...p, heldBy: of(p.key) })) };
+    let counts: Map<string, number> | null = null;
+    if (prefer) {
+      const rows = await this.holdersOf(houseId, page.people.map((p) => p.key));
+      if (rows) {
+        counts = new Map();
+        for (const r of rows) {
+          if (String(r.held_by) === prefer) counts.set(r.person_key, (counts.get(r.person_key) ?? 0) + 1);
+        }
+      }
+    }
+    return {
+      ...page,
+      people: page.people.map((p) => ({
+        ...p,
+        heldBy: of(p.key),
+        ...(counts ? { heldThreads: counts.get(p.key) ?? 0 } : {}),
+      })),
+    };
   }
 
   async onThreads(houseId: string, userId: string | undefined, page: MailThreadsPage): Promise<MailThreadsPage> {
