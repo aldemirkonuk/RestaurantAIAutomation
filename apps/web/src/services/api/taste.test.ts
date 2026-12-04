@@ -133,6 +133,8 @@ describe('getTaste: unreachable and the roll-up basis', () => {
       notKnown: ['sour'],
       lineSources: [{ name: 'Gin', from: 'good' }, { name: 'Lime', from: 'class_prior' }, { name: 'Tomato', from: 'class_prior_estimate' }, { name: 'Foo', from: 'unknown' }],
       unknownNames: ['Foo'],
+      // Train B2 (car 4): the basis also carries integ/drinks' lead; none is sent here.
+      lead: null,
       unweighed: 2,
     });
   });
