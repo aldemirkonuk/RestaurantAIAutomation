@@ -237,7 +237,7 @@ describe("arming", () => {
 });
 
 describe("the two cadences", () => {
-  it("the fast sweep runs the eight event producers and opens a run row each", async () => {
+  it("the fast sweep runs the nine event producers and opens a run row each", async () => {
     const { service, ledger } = build();
     await service.runFastForTenant(TENANT, new Date("2026-09-03T12:00:00Z"));
     expect(ledger.openRun.calls.map((c: any[]) => c[1])).toEqual([
@@ -251,7 +251,7 @@ describe("the two cadences", () => {
       "mail_grant_absent",
       "mail_waiting",
     ]);
-    expect(ledger.closeRun.calls).toHaveLength(8);
+    expect(ledger.closeRun.calls).toHaveLength(9);
   });
 
   it("[REVERT-FAILS] one producer throwing does not cost the others their run", async () => {

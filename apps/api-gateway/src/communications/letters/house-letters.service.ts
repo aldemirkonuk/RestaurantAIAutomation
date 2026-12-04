@@ -1902,7 +1902,7 @@ export class HouseLettersService {
       .single();
     if (error || !data)
       throw new BadRequestException(
-        `The letter was NOT drafted — the conversation book refused the row (${error?.message ?? "no row returned"}).`,
+        `The letter was NOT drafted — it could not be saved (${error?.message ?? "no row returned"}).`,
       );
     const id = String((data as Record<string, unknown>).id);
     if (!to)

@@ -435,15 +435,17 @@
 }
 
 /* The log's first entry must not move the rail (r103 mail-8): "Nothing yet" and one entry (eyebrow, text,
-   a sub line) hold the same height, so the first line said pushes nothing. Later entries grow it as before. */
+   a sub line) hold the same height, so the first line said pushes nothing. Later entries grow it as before.
+   Train B5 seam: 56px, the one-entry height the later r106 fix (ec83516a7) measured, so this scoped rule
+   and the unscoped .mdv-counter__quiet / __saidlist below agree instead of the scoped 51px winning. */
 .mdv-counter__said .mdv-counter__quiet {
   margin: 0;
-  min-height: 51px;
+  min-height: 56px;
   box-sizing: border-box;
 }
 
 .mdv-counter__said .mdv-counter__saidlist {
-  min-height: 51px;
+  min-height: 56px;
 }
 
 .mdv-counter__quiet {

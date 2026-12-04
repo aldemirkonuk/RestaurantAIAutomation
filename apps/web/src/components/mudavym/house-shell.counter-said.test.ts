@@ -14,8 +14,8 @@ const rule = (selector: string) => {
 
 describe('the rail log', () => {
   it('reserves one entry for "Nothing yet" and for the first entry alike', () => {
-    expect(rule('.mdv-counter__said .mdv-counter__quiet')).toMatch(/min-height:\s*51px/)
-    expect(rule('.mdv-counter__said .mdv-counter__saidlist')).toMatch(/min-height:\s*51px/)
+    expect(rule('.mdv-counter__said .mdv-counter__quiet')).toMatch(/min-height:\s*56px/)
+    expect(rule('.mdv-counter__said .mdv-counter__saidlist')).toMatch(/min-height:\s*56px/)
   })
 
   it('takes the quiet line\'s own margin away so the two states do not differ by it', () => {

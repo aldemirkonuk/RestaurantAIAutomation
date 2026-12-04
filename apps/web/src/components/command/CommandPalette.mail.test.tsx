@@ -12,6 +12,8 @@ vi.mock('../../services/api/client', () => ({ apiClient: api }));
 const auth = vi.hoisted(() => ({ current: {} as Record<string, unknown> }));
 vi.mock('../../contexts/AuthContext', () => ({ useAuth: () => auth.current }));
 vi.mock('../../contexts/ToastContext', () => ({ useToast: () => ({ success: vi.fn(), error: vi.fn() }) }));
+// The palette's Goods rows (inventory g13) read through react-query; this spec is about Mail.
+vi.mock('./paletteGoods', async (orig) => ({ ...(await orig<typeof import('./paletteGoods')>()), usePaletteGoods: () => [] }));
 
 import { CommandPalette } from './CommandPalette';
 

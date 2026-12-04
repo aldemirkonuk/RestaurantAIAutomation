@@ -34,6 +34,11 @@ vi.mock('../../hooks/queries/useOrderQueries', () => ({
 vi.mock('../../hooks/queries/useInventoryQueries', () => ({
   useLowStockItems: () => ({ data: [] }),
 }))
+// The Communications count (mail) reads through react-query; this spec is about the setup entry.
+vi.mock('../../pages/communications/next/useMailWaiting', () => ({
+  SIDEBAR_WAITING_ON: 'the house',
+  useMailWaiting: () => 0,
+}))
 
 const unfinished = {
   id: null,

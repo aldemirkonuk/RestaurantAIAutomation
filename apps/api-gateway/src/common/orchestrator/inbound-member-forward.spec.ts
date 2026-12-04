@@ -88,6 +88,7 @@ function setup(world: Partial<World> = {}) {
   const prospects = {
     domainOf: (e: string) => e.split("@")[1],
     captureFromColdEmail: jest.fn(async () => ({ captured: false })),
+    holdUnattributed: jest.fn(async () => ({ captured: true })),
   };
   const bridge = new RabbitMqBridgeService(
     { get: () => undefined } as any,
@@ -239,7 +240,6 @@ describe("everyone else keeps today's path", () => {
       },
     ],
     ["mail from the Gmail mirror, not the house address", {}, { source: undefined }],
-    ["an address that resolved no house", {}, { restaurant_id: null }],
   ];
 
   it.each(cases)("%s: no intake, the prospect path runs", async (_n, world, over) => {
@@ -247,6 +247,17 @@ describe("everyone else keeps today's path", () => {
     await w.deliver(over);
     expect(w.ingest).not.toHaveBeenCalled();
     expect(w.prospects.captureFromColdEmail).toHaveBeenCalledTimes(1);
+  });
+
+  // Train B5 seam: since the mail integ (bed3a9562, "file inbound mail only under the house it
+  // was written to"), mail with no receiving house is held unattributed for the operator before
+  // the prospect path, so it is neither ingested nor captured under any house.
+  it("an address that resolved no house: no intake, held unattributed, never a prospect", async () => {
+    const w = setup();
+    await w.deliver({ restaurant_id: null });
+    expect(w.ingest).not.toHaveBeenCalled();
+    expect(w.prospects.captureFromColdEmail).not.toHaveBeenCalled();
+    expect(w.prospects.holdUnattributed).toHaveBeenCalledTimes(1);
   });
 });
 
