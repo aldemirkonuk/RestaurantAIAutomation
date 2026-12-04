@@ -9,6 +9,7 @@ import {
 } from "@nestjs/common";
 import { DatabaseService } from "../database/database.service";
 import { WholeReadError, readWholeWindow } from "../common/read-whole-window";
+import { sharedLensRead } from "./lens-shared-reads";
 import * as E from "./engine";
 
 /** A table's id as Postgres stores it; anything else cannot be one of the house's. */
@@ -220,7 +221,10 @@ export class TableAnalyticsService {
     const since = new Date(Date.now() - sinceDays * 86400000).toISOString();
     const client = this.dbService.getClient();
     try {
-      return await readWholeWindow<any>("The POS checks in this window", () =>
+      // One shared read per (house, window): table performance and the waiter
+      // lenses select the same checks, items JSON included. See lens-shared-reads.ts.
+      return await sharedLensRead(client, `pos_checks|${restaurantId}|${sinceDays}`, () =>
+        readWholeWindow<any>("The POS checks in this window", () =>
         client
           .from("pos_checks")
           .select(
@@ -233,6 +237,7 @@ export class TableAnalyticsService {
           // waiter figure inherited it.
           .eq("voided", false)
           .gte("opened_at", since),
+        ),
       );
     } catch (err: any) {
       if (!(err instanceof WholeReadError)) throw err;
@@ -342,7 +347,11 @@ export class TableAnalyticsService {
       {
         revenue: number;
         checks: number;
+        /** Checks whose total the till sent (a $0 comp is priced). */
+        pricedChecks: number;
         covers: number;
+        /** Covers on priced checks: the divisor of sales per cover. */
+        pricedCovers: number;
         wineChecks: number;
         tips: number;
         totalWithTip: number;
@@ -361,14 +370,24 @@ export class TableAnalyticsService {
       const a = agg.get(c.table_id) || {
         revenue: 0,
         checks: 0,
+        pricedChecks: 0,
         covers: 0,
+        pricedCovers: 0,
         wineChecks: 0,
         tips: 0,
         totalWithTip: 0,
       };
-      a.revenue += c.total || 0;
+      // r111 g5. A check the till sent with no total is not a $0 check: it
+      // counts as a check, but it is in no sum of money and no average's
+      // divisor. A total of 0 is a priced zero (a comped check).
+      const total = recorded(c.total);
       a.checks += 1;
       a.covers += c.covers || 0;
+      if (Number.isFinite(total)) {
+        a.revenue += total;
+        a.pricedChecks += 1;
+        a.pricedCovers += c.covers || 0;
+      }
       const items: any[] = Array.isArray(c.items) ? c.items : [];
       a.wineChecks += items.some((it) => it?.is_wine) ? 1 : 0;
       if (c.tip != null && c.total) {
@@ -380,7 +399,10 @@ export class TableAnalyticsService {
 
     const rows = shown.map((t: any) => {
       const a = agg.get(t.id);
-      const avgCheck = a && a.checks > 0 ? a.revenue / a.checks : null;
+      const avgCheck =
+        a && a.pricedChecks > 0 ? a.revenue / a.pricedChecks : null;
+      // Checks but none priced: the takings are unknown, not $0.
+      const revenue = !a ? 0 : a.pricedChecks > 0 ? a.revenue : null;
       return {
         tableId: t.id,
         label: t.label,
@@ -391,14 +413,26 @@ export class TableAnalyticsService {
         distanceToBarM: t.distance_to_bar_m,
         distanceToPoolM: t.distance_to_pool_m,
         checks: a?.checks ?? 0,
-        revenue: a?.revenue ?? 0,
+        pricedChecks: a?.pricedChecks ?? 0,
+        unpricedChecks: a ? a.checks - a.pricedChecks : 0,
+        revenue,
         covers: a?.covers ?? 0,
         avgCheck,
-        revenuePerSeat: a && t.seats > 0 ? a.revenue / t.seats : null,
+        // A ratio over the whole table: with any check unpriced the takings
+        // are only a floor, so the ratio is unknown, never extrapolated and
+        // never the priced part dressed as the whole (a table with no check
+        // at all took nothing: 0).
+        revenuePerSeat:
+          revenue !== null && (!a || a.pricedChecks === a.checks) && t.seats > 0
+            ? revenue / t.seats
+            : null,
         checkinDensity: a && t.seats > 0 ? (a.covers || 0) / t.seats : null,
         checksPerSeat: a && t.seats > 0 ? a.checks / t.seats : null,
         wineRevenuePerSeat: null as number | null, // filled when wine $ available on check
-        revenuePerCover: a && a.covers > 0 ? a.revenue / a.covers : null,
+        revenuePerCover:
+          a && a.pricedChecks > 0 && a.pricedCovers > 0
+            ? a.revenue / a.pricedCovers
+            : null,
         seatUtilization:
           a && t.seats > 0
             ? Math.min(1, (a.covers || 0) / (t.seats * Math.max(1, a.checks)))
@@ -411,7 +445,10 @@ export class TableAnalyticsService {
     });
 
     // Peer standings on avg check (tables with enough sample).
-    const eligible = rows.filter((r) => r.checks >= 3 && r.avgCheck !== null);
+    // Three PRICED checks, not three checks: the average stands on them.
+    const eligible = rows.filter(
+      (r) => r.pricedChecks >= 3 && r.avgCheck !== null,
+    );
     const standings = E.peerComparison(
       eligible.map((r) => ({ entity: r.tableId, value: r.avgCheck as number })),
     );
@@ -539,8 +576,8 @@ export class TableAnalyticsService {
 
     return {
       sinceDays,
-      tables: rows.sort(
-        (a: any, b: any) => (b.revenue ?? 0) - (a.revenue ?? 0),
+      tables: rows.sort((a: any, b: any) =>
+        byRevenueUnknownLast(a.revenue, b.revenue),
       ),
       correlations,
       drivers,
@@ -580,7 +617,11 @@ export class TableAnalyticsService {
       {
         revenue: number;
         checks: number;
+        /** Checks whose total the till sent (a $0 comp is priced). */
+        pricedChecks: number;
         covers: number;
+        /** Covers on priced checks: the divisor of sales per cover. */
+        pricedCovers: number;
         wineChecks: number;
         tips: number;
         totalWithTip: number;
@@ -598,14 +639,24 @@ export class TableAnalyticsService {
       const a = byWaiter.get(server) || {
         revenue: 0,
         checks: 0,
+        pricedChecks: 0,
         covers: 0,
+        pricedCovers: 0,
         wineChecks: 0,
         tips: 0,
         totalWithTip: 0,
       };
-      a.revenue += c.total || 0;
+      // r111 g5. A check the till sent with no total is not a $0 check: it
+      // counts as a check, but it is in no sum of money and no average's
+      // divisor. A total of 0 is a priced zero (a comped check).
+      const total = recorded(c.total);
       a.checks += 1;
       a.covers += c.covers || 0;
+      if (Number.isFinite(total)) {
+        a.revenue += total;
+        a.pricedChecks += 1;
+        a.pricedCovers += c.covers || 0;
+      }
       const items: any[] = Array.isArray(c.items) ? c.items : [];
       a.wineChecks += items.some((it) => it?.is_wine) ? 1 : 0;
       if (c.tip != null && c.total) {
@@ -613,8 +664,10 @@ export class TableAnalyticsService {
         a.totalWithTip += c.total;
       }
       byWaiter.set(server, a);
-      if (c.table_id) {
-        obs.y.push(c.total || 0);
+      // The regression learns from priced checks only: an unpriced check fed
+      // in as 0 would read as a waiter selling nothing at that table.
+      if (c.table_id && Number.isFinite(total)) {
+        obs.y.push(total);
         obs.waiter.push(server);
         obs.table.push(c.table_id);
       }
@@ -623,16 +676,21 @@ export class TableAnalyticsService {
     const waiters = Array.from(byWaiter.entries()).map(([name, a]) => ({
       name,
       checks: a.checks,
-      revenue: a.revenue,
-      avgCheck: a.checks > 0 ? a.revenue / a.checks : null,
+      pricedChecks: a.pricedChecks,
+      unpricedChecks: a.checks - a.pricedChecks,
+      revenue: a.pricedChecks > 0 ? a.revenue : null,
+      avgCheck: a.pricedChecks > 0 ? a.revenue / a.pricedChecks : null,
       wineAttachRate: a.checks > 0 ? a.wineChecks / a.checks : null,
       tipPct: a.totalWithTip > 0 ? a.tips / a.totalWithTip : null,
-      revenuePerCover: a.covers > 0 ? a.revenue / a.covers : null,
+      revenuePerCover:
+        a.pricedChecks > 0 && a.pricedCovers > 0
+          ? a.revenue / a.pricedCovers
+          : null,
     }));
 
     const standings = E.peerComparison(
       waiters
-        .filter((w) => w.checks >= 3 && w.avgCheck !== null)
+        .filter((w) => w.pricedChecks >= 3 && w.avgCheck !== null)
         .map((w) => ({ entity: w.name, value: w.avgCheck as number })),
     );
     const standingByName = new Map(standings.map((s) => [s.entity, s]));
@@ -662,8 +720,8 @@ export class TableAnalyticsService {
 
     return {
       sinceDays,
-      waiters: waiters.sort(
-        (a: any, b: any) => (b.revenue ?? 0) - (a.revenue ?? 0),
+      waiters: waiters.sort((a: any, b: any) =>
+        byRevenueUnknownLast(a.revenue, b.revenue),
       ),
       adjusted,
       ...(await this.feedStatus(restaurantId, sinceDays, checks)),
@@ -776,6 +834,15 @@ export class TableAnalyticsService {
  * A recorded number, or NaN when nothing was recorded. `Number(null)` is 0,
  * which made an unrecorded distance or seat count read as a measured zero.
  */
+/**
+ * Highest takings first; an unknown takings (checks, none priced) last, never
+ * read as $0 and never ahead of a priced row.
+ */
+function byRevenueUnknownLast(a: number | null, b: number | null): number {
+  if (a === null || b === null) return a === b ? 0 : a === null ? 1 : -1;
+  return b - a;
+}
+
 function recorded(v: unknown): number {
   if (v === null || v === undefined || v === "") return NaN;
   return Number(v);

@@ -19,8 +19,8 @@ reads that tag back with a plain GET and turns it into a verdict.
 
 WHY A RANGE, NOT "running == the sha that was pushed"
 ------------------------------------------------------
-The Vercel project that serves mudavym.com has no Ignored Build Step
-(apps/web/vercel.json carries no `ignoreCommand`), so Vercel builds EVERY
+The Vercel project that serves mudavym.com skips only non-main refs
+(apps/web/vercel.json, ADR 0407), so Vercel builds EVERY
 push to main, docs-only pushes included. When one of those builds is refused
 (the 2026-09-21 cap) or fails, production keeps the previous build. If the
 refused push touched nothing the web build reads, the served page is what it

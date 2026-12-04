@@ -41,12 +41,24 @@
   "POST /analytics/goal-scenarios/requests/:restaurantId (AnalyticsController.requestGoalScenario)": "open",
   "GET /analytics/goal-scenarios/requests (AnalyticsController.listGoalScenarioRequests)": "open",
   "GET /analytics/goals/:restaurantId (AnalyticsController.listGoals)": "open",
-  "POST /analytics/goals/:restaurantId (AnalyticsController.createGoal)": "open",
+  "POST /analytics/goals/:restaurantId (AnalyticsController.createGoal)": [
+    "owner",
+    "manager"
+  ],
   "GET /analytics/goals/:restaurantId/progress (AnalyticsController.listGoalsWithProgress)": "open",
-  "PATCH /analytics/goals/:restaurantId/:goalId (AnalyticsController.updateGoal)": "open",
-  "POST /analytics/goals/:restaurantId/:goalId/cutting-spec (AnalyticsController.proposeGoalCuttingSpec)": "open",
+  "PATCH /analytics/goals/:restaurantId/:goalId (AnalyticsController.updateGoal)": [
+    "owner",
+    "manager"
+  ],
+  "POST /analytics/goals/:restaurantId/:goalId/cutting-spec (AnalyticsController.proposeGoalCuttingSpec)": [
+    "owner",
+    "manager"
+  ],
   "GET /analytics/goals/:restaurantId/:goalId/progress (AnalyticsController.getGoalProgress)": "open",
-  "PUT /analytics/goals/:restaurantId/:goalId/status (AnalyticsController.updateGoalStatus)": "open",
+  "PUT /analytics/goals/:restaurantId/:goalId/status (AnalyticsController.updateGoalStatus)": [
+    "owner",
+    "manager"
+  ],
   "GET /analytics/consultants/:restaurantId (AnalyticsController.getConsultants)": "open",
   "PUT /analytics/consultants/:restaurantId/toggle (AnalyticsController.toggleConsultants)": "open",
   "POST /analytics/consult/:restaurantId (AnalyticsController.consult)": "open",
@@ -469,6 +481,30 @@
     "owner",
     "manager"
   ],
+  "GET /procurement/documents/:id/canonical (DocumentsController.canonicalDocument)": "open",
+  "POST /procurement/documents/:id/corrections-seal-challenge (DocumentsController.mintFieldCorrectSeal)": "open",
+  "POST /procurement/documents/:id/corrections (DocumentsController.correctField)": "open",
+  "POST /procurement/documents/:id/fields/verify-seal-challenge (DocumentsController.mintFieldVerifySeal)": "open",
+  "POST /procurement/documents/:id/fields/verify (DocumentsController.verifyFieldTick)": "open",
+  "POST /procurement/documents/door-count (DocumentsController.doorCount)": "open",
+  "POST /procurement/documents (DocumentsController.upload)": "open",
+  "GET /procurement/documents (DocumentsController.list)": "open",
+  "GET /procurement/documents/:id/price-moves (DocumentsController.priceMoves)": [
+    "owner",
+    "manager"
+  ],
+  "GET /procurement/documents/:id (DocumentsController.detail)": "open",
+  "POST /procurement/documents/:id/extraction (DocumentsController.applyExtraction)": "open",
+  "POST /procurement/documents/:id/match (DocumentsController.match)": "open",
+  "POST /procurement/documents/:id/lines/:lineId/link-item (DocumentsController.linkLineToItem)": "open",
+  "GET /procurement/documents/:id/line-mappings (DocumentsController.lineMappings)": "open",
+  "POST /procurement/documents/:id/lines/:lineId/link (DocumentsController.linkLine)": "open",
+  "POST /procurement/documents/:id/lines/:lineId/edit-seal-challenge (DocumentsController.mintLineEditSeal)": "open",
+  "PATCH /procurement/documents/:id/lines/:lineId (DocumentsController.editLine)": "open",
+  "POST /procurement/documents/:id/currency-seal-challenge (DocumentsController.mintCurrencySeal)": "open",
+  "PATCH /procurement/documents/:id/currency (DocumentsController.restateCurrency)": "open",
+  "POST /procurement/documents/:id/verify-seal-challenge (DocumentsController.mintVerifySeal)": "open",
+  "POST /procurement/documents/:id/verify (DocumentsController.verify)": "open",
   "POST /procurement/receiving/orders/:id/door (ReceivingController.door)": "open",
   "GET /procurement/receiving/orders/:id/history (ReceivingController.lineHistory)": [
     "owner",

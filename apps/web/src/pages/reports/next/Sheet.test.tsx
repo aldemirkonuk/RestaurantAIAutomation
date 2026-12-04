@@ -19,8 +19,8 @@
  * is the library's, and is exercised by using the page.
  */
 
-import { describe, expect, it, vi } from 'vitest';
-import { render } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, render } from '@testing-library/react';
 import type { ReactNode } from 'react';
 
 /** The props `Sheet` last handed the grid. */
@@ -57,7 +57,18 @@ function paint(arranging: boolean) {
   return { onMove, props: grid.props as NonNullable<typeof grid.props> };
 }
 
+const later = () =>
+  act(() => {
+    vi.advanceTimersByTime(100);
+  });
+
 describe('Sheet — the drag-to-rearrange canvas', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
   it('turns a finished drag into the moved cutting’s new slot', () => {
     const { onMove, props } = paint(true);
     expect(typeof props.onDragStop).toBe('function');
@@ -66,7 +77,7 @@ describe('Sheet — the drag-to-rearrange canvas', () => {
       { i: 'till', x: 3, y: 2, w: 5, h: 9 },
       { i: 'ledger', x: 5, y: 0, w: 7, h: 9 },
     ]);
-    expect(onMove).toHaveBeenCalledWith({
+    expect(onMove.mock.calls[0][0]).toEqual({
       till: { x: 3, y: 2, w: 5, h: 9 },
       ledger: { x: 5, y: 0, w: 7, h: 9 },
     });
@@ -79,14 +90,44 @@ describe('Sheet — the drag-to-rearrange canvas', () => {
       { i: 'till', x: 0, y: 0, w: 9, h: 14 },
       { i: 'ledger', x: 9, y: 0, w: 3, h: 9 },
     ]);
-    expect(onMove).toHaveBeenCalledWith({
+    expect(onMove.mock.calls[0][0]).toEqual({
       till: { x: 0, y: 0, w: 9, h: 14 },
       ledger: { x: 9, y: 0, w: 3, h: 9 },
     });
   });
 
+  it('writes a narrow-ruling drag back onto the wide sheet without shrinking it', () => {
+    // Found in the browser 2026-11-11: the grid hands back the layout of the
+    // ruling it draws, and on a tablet that is six columns (a phone is a plain
+    // stack since r74 and has no grid to drag). Saved as is, one
+    // drag left every cutting four twelfths wide on the desktop.
+    const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(800);
+    try {
+      const { onMove, props } = paint(true);
+      // sm (6 columns): `ledger` dragged above `till`.
+      props.onDragStop?.([
+        { i: 'ledger', x: 0, y: 0, w: 6, h: 9 },
+        { i: 'till', x: 0, y: 9, w: 6, h: 9 },
+      ]);
+      const slots = onMove.mock.calls[0][0] as Record<string, { x: number; w: number }>;
+      // Neither cutting is left six twelfths wide on the desktop.
+      expect(slots.till.w).toBeGreaterThan(6);
+      expect(slots.ledger.w).toBeGreaterThan(6);
+      expect(slots.ledger.x + slots.ledger.w).toBeLessThanOrEqual(12);
+      // The phone draws row-mates in list order, so who comes first travels too.
+      expect(onMove.mock.calls[0][1]).toEqual(['ledger', 'till']);
+    } finally {
+      width.mockRestore();
+    }
+  });
+
   it('moves and resizes only while arranging, and pins every cutting while reading', () => {
     const arranging = paint(true);
+    // r103: the page answers the tap in its first frame; the handles of ten cards mount a task later.
+    expect(grid.props?.isDraggable).toBe(false);
+    expect(grid.props?.isResizable).toBe(false);
+    later();
+    arranging.props = grid.props as NonNullable<typeof grid.props>;
     expect(arranging.props.isDraggable).toBe(true);
     expect(arranging.props.isResizable).toBe(true);
     expect(arranging.props.layouts?.lg.every((l) => l.static === false)).toBe(true);

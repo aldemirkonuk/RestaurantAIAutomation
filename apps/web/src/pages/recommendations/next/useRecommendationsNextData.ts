@@ -970,6 +970,12 @@ export function useRecommendationsNextData(): RecommendationsData {
       .get<Record<string, unknown>>(`/analytics/pos-revenue/${rid}?days=${posDays}`)
       .then(({ data }) => {
         if (cancelled) return;
+        // Staff are not shown the till (ADR 0298 decision 9): the gateway
+        // answers with every figure null. That is not a window with no
+        // records, nor a house with no till, nor a read that failed, so it is
+        // carried as `withheld` and the ribbon says the records are kept to
+        // the owner and managers (#2096; integ 2026-11-28 over #1362's
+        // "could not be read" path).
         const series = Array.isArray(data?.dailySeries)
           ? (data.dailySeries as Array<Record<string, unknown>>)
           : [];
@@ -984,6 +990,7 @@ export function useRecommendationsNextData(): RecommendationsData {
           from: typeof data?.from === 'string' ? data.from : '',
           to: typeof data?.to === 'string' ? data.to : '',
           byDay,
+          withheld: data?.salesWithheld === true,
         });
       })
       .catch((err) => {
