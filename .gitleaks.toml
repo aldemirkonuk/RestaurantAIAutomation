@@ -1,0 +1,23 @@
+# gitleaks configuration for the `secret-scan` CI job (SC-06).
+# The job scans only the commits a change adds, so this file lists the shapes
+# that are known not to be secrets, never a place to hide one.
+title = "restaurant-ai-automation"
+
+[extend]
+useDefault = true
+
+# Fake tokens in test fixtures (`eyJ...` stand-ins, `sk-test-...` and the like).
+# Scoped to the two rules that fire on such stand-ins, and to test paths only:
+# a provider-specific rule (an AWS, Stripe or GitHub key) still fires anywhere.
+[[allowlists]]
+description = "stand-in credentials in test fixtures"
+targetRules = ["jwt", "generic-api-key"]
+paths = [
+  '''(^|/)tests?/''',
+  '''(^|/)__tests__/''',
+  '''(^|/)e2e/''',
+  '''(^|/)fixtures?/''',
+  '''\.(spec|test)\.(ts|tsx|js|py)$''',
+  '''(^|/)test_[^/]+\.py$''',
+  '''(^|/)conftest[^/]*\.py$''',
+]

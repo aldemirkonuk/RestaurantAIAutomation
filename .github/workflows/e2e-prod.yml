@@ -214,10 +214,10 @@ jobs:
           fi
 
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Set up Python 3.11
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.11'
           cache: 'pip'
@@ -234,12 +234,12 @@ jobs:
       # `version:` deliberately absent — the action reads packageManager from
       # package.json (pnpm 9) and THROWS if a version is also given (ADR 0106).
       - name: Set up pnpm
-        uses: pnpm/action-setup@v6
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # pnpm/action-setup@v6
 
       - name: Set up Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: '20.x'
+          node-version: '22.x'
           cache: 'pnpm'
 
       - name: Install frontend dependencies
@@ -429,7 +429,7 @@ jobs:
         run: python3 scripts/e2e/scrub_artifacts.py --dir test-results
 
       - name: Upload test results
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always() && steps.scrub.outcome == 'success'
         with:
           name: e2e-prod-results-${{ github.run_id }}
@@ -474,7 +474,7 @@ jobs:
           steps.scrub.outcome == 'success' &&
           inputs.triggered_by_deploy == true &&
           inputs.pr_number != ''
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         env:
           PR_NUMBER: ${{ inputs.pr_number }}
           DEPLOY_URL: ${{ inputs.deploy_url }}
