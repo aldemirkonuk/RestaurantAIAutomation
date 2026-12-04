@@ -16,7 +16,7 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { UNREACHABLE_WORDS } from '../../../lib/unreachable';
-import { getTaste, tasteKeys, type AxisKey, type TasteBasis, type SubjectKind, type TasteAxis, type TasteData, type TasteEffective, type TasteRead } from '../../../services/api/taste';
+import { getTaste, tasteKeys, type AxisKey, type LineFrom, type TasteBasis, type SubjectKind, type TasteAxis, type TasteData, type TasteEffective, type TasteRead } from '../../../services/api/taste';
 import { fmtWhen } from '../../../lib/mudavym/format';
 import TasteForm from './TasteForm';
 import './taste-card.css';
@@ -57,14 +57,22 @@ export interface TasteCardProps {
 }
 
 /** One line of "Worked out from": the line's name and whose taste stood in for it. Lines with no known taste are named in the note instead. */
-const FROM_WORDS = { good: 'its own taste', class_prior: 'typical of its kind' } as const;
+const FROM_WORDS = { good: 'its own taste', class_prior: 'typical of its kind', class_prior_estimate: 'typical of its kind, an estimate' } as const;
 export const workedFromWords = (b: TasteBasis): string | null => {
-  const named = b.lineSources.filter((l): l is { name: string; from: 'good' | 'class_prior' } => l.from !== 'unknown').map((l) => `${l.name} (${FROM_WORDS[l.from]})`);
+  // An unweighed line adds nothing, so it is not a source: it is named in the not-weighed sentence instead.
+  const named = b.lineSources.filter((l): l is { name: string; from: Exclude<LineFrom, 'unknown'>; weighed?: false } => l.from !== 'unknown' && l.weighed !== false).map((l) => `${l.name} (${FROM_WORDS[l.from]})`);
   return named.length ? `Worked out from: ${named.join(', ')}.` : null;
 };
 export const unknownLinesWords = (b: TasteBasis): string | null => {
   const names = [...new Set([...b.unknownNames, ...b.lineSources.filter((l) => l.from === 'unknown').map((l) => l.name)])];
   return names.length ? `Left out because its taste is not known: ${names.join(', ')}.` : null;
+};
+
+export const unweighedLinesWords = (b: TasteBasis): string | null => {
+  if (b.unweighed <= 0) return null;
+  const names = [...new Set(b.lineSources.filter((l) => l.weighed === false).map((l) => l.name))];
+  const which = names.length > 0 ? ` (${names.join(', ')})` : '';
+  return `${b.unweighed} counted ${b.unweighed === 1 ? 'ingredient' : 'ingredients'}${which} ${b.unweighed === 1 ? 'is' : 'are'} not weighed, so ${b.unweighed === 1 ? 'it adds' : 'they add'} nothing to the taste.`;
 };
 
 export function Glyph({ shape }: { shape: MarkShape }) {
@@ -113,6 +121,8 @@ function Marks({ axis, a }: { axis: AxisKey; a: TasteAxis }) {
 
 function Row({ axis, a, e }: { axis: AxisKey; a: TasteAxis; e: TasteEffective }) {
   const [open, setOpen] = useState(false);
+  // Once the detail has been opened it stays mounted (closed, it is hidden), so closing can tween.
+  const [opened, setOpened] = useState(false);
   const band = bandOf(a.v);
   const range = rangeWords(a);
   const next = nextAction(axis, e);
@@ -140,15 +150,22 @@ function Row({ axis, a, e }: { axis: AxisKey; a: TasteAxis; e: TasteEffective })
         className="tc-more iv-focus"
         aria-expanded={open}
         aria-label={`Details for ${label}`}
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => { setOpened(true); setOpen((v) => !v); }}
       >
         {open ? 'Less' : 'More'}
       </button>
-      {open ? (
-        <p className="tc-detail iv-note" data-testid={`taste-detail-${axis}`}>
-          {a.bandOnly ? 'Not sure enough to say more than the word. ' : ''}
-          Source: {provenanceWords(a)}. {range ?? ''} {next ?? ''}
-        </p>
+      {/* The detail keeps its place once opened, so Less can close it over 140 ms
+          instead of removing it; closed it is hidden from sight and from a screen reader
+          (visibility), never drawn in the row's height. */}
+      {opened ? (
+        <div className="tc-detail-wrap" data-open={open ? 'true' : 'false'} data-testid={`taste-detail-wrap-${axis}`}>
+          <div className="tc-detail-clip">
+            <p className="tc-detail iv-note" data-testid={`taste-detail-${axis}`}>
+              {a.bandOnly ? 'Not sure enough to say more than the word. ' : ''}
+              Source: {provenanceWords(a)}. {range ?? ''} {next ?? ''}
+            </p>
+          </div>
+        </div>
       ) : null}
     </li>
   );
@@ -246,6 +263,7 @@ export default function TasteCard({ row, house, restaurantId, subject = 'good', 
   const notKnownLine = isDish && notKnownAll.length ? `Not known yet: ${notKnownAll.map(axisName).join(', ')}.` : null;
   const workedFrom = basis ? workedFromWords(basis) : null;
   const leftOut = basis ? unknownLinesWords(basis) : null;
+  const unweighed = basis ? unweighedLinesWords(basis) : null;
   const known = rows.length > 0 || conflicts.length > 0 || words.length > 0 || notKnownAll.length > 0;
   const summary = summaryFor(d);
   const done = (fresh: TasteData) => {
@@ -295,6 +313,11 @@ export default function TasteCard({ row, house, restaurantId, subject = 'good', 
           {leftOut ? (
             <p className="iv-note" data-testid="taste-left-out">
               {leftOut}
+            </p>
+          ) : null}
+          {unweighed ? (
+            <p className="iv-note" data-testid="taste-not-weighed">
+              {unweighed}
             </p>
           ) : null}
         </>

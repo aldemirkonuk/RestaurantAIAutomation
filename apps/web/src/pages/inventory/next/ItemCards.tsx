@@ -13,7 +13,7 @@
 import type { ReactNode } from 'react';
 import type { ItemFigures, ItemNutrition } from '../../../services/api/inventory';
 import { figureWords, PER } from './nutrition-words';
-import { cellMoney, EM, fmtCount, fmtPace, type HouseCurrency, type InvRow } from './useInventoryNextData';
+import { cellMoney, EM, fmtCount, fmtPace, houseNumber, sayHouseNumbers, type HouseCurrency, type InvRow } from './useInventoryNextData';
 import { fmtWhen } from '../../../lib/mudavym/format';
 import { shortDate } from '../../cellar/next/cellar-format';
 import { formatHousePercent } from '../../../lib/house-number';
@@ -71,7 +71,7 @@ const UNIT_WORDS: Record<string, [string, string]> = {
  * right after the count sheet said "now reads 1.75 kg".
  */
 function fmtScaled(n: number): string {
-  return n.toLocaleString('en-GB', { maximumFractionDigits: 3 });
+  return houseNumber(n, 3);
 }
 
 /**
@@ -196,11 +196,13 @@ interface CardProps {
   extra?: ReactNode;
   source: ReactNode;
   unread?: boolean;
+  /** The card's answered copy is a sentence, not one line: it holds the room it will fill (r99 check 3). */
+  tall?: boolean;
   open: CardId | null;
   onOpen?: (id: CardId) => void;
 }
 
-function Card({ id, figure, extra, source, unread, open, onOpen }: CardProps) {
+function Card({ id, figure, extra, source, unread, tall, open, onOpen }: CardProps) {
   const body = (
     <>
       <span className="ivd-card-k">{CARD_TITLE[id]}</span>
@@ -213,7 +215,7 @@ function Card({ id, figure, extra, source, unread, open, onOpen }: CardProps) {
   );
   if (!onOpen) {
     return (
-      <div className="ivd-card" data-testid={`ivd-card-${id}`}>
+      <div className="ivd-card" data-testid={`ivd-card-${id}`} data-hold={tall ? 'tall' : undefined}>
         {body}
       </div>
     );
@@ -223,6 +225,7 @@ function Card({ id, figure, extra, source, unread, open, onOpen }: CardProps) {
       type="button"
       className="ivd-card iv-focus"
       data-testid={`ivd-card-${id}`}
+      data-hold={tall ? 'tall' : undefined}
       aria-expanded={open === id}
       aria-controls={open === id ? 'ivd-evidence' : undefined}
       data-on={open === id}
@@ -282,6 +285,7 @@ export function usageSaid(row: InvRow, uom: string | null): string | null {
 }
 
 export default function ItemCards({ row, uom, kind, canManage, currency, figures, inside, open, onOpen }: ItemCardsProps) {
+  sayHouseNumbers(currency);
   const pace = row.analyticsReadable;
   // Only a pace that was read can say "not drawn by sales": an unread one is
   // null too, and stays unread rather than read as a measured answer.
@@ -407,9 +411,20 @@ export default function ItemCards({ row, uom, kind, canManage, currency, figures
               : 'On hand divided by usage a day.'
         }
       />
-      <Card id="cost" open={open} onOpen={onOpen} figure={cost} extra={costExtra} source={costSource} />
+      <Card
+        id="cost"
+        open={open}
+        onOpen={onOpen}
+        // A good with no costed lot is answered with the server's sentence (several lines); a costed one with a
+        // sparkline and one trend line, so only the first holds the tall room.
+        tall={canManage && row.wac === null}
+        figure={cost}
+        extra={costExtra}
+        source={costSource}
+      />
       <Card
         id="waste"
+        tall
         open={open}
         onOpen={onOpen}
         unread={figures.status === 'failed' || waste?.readable === false}

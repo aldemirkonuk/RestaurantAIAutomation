@@ -7,12 +7,13 @@ import {
   NotFoundException,
   ServiceUnavailableException,
 } from "@nestjs/common";
+import { photoUrlsOf } from "./drink-photo.service";
 import { DatabaseService } from "../database/database.service";
 import { seesHouseAmounts } from "../dashboard/amounts-for-role";
-import { BaseUnit, CostItem, recipeCost } from "./recipe-cost";
+import { BASE_UNIT_WORDS, BaseUnit, CostItem, recipeCost } from "./recipe-cost";
 import { serveNutrition, type Allergen, type AllergenStatus } from "./recipe-nutrition";
-import { CreateDishDto, UpdateDishDto } from "./dto/recipes.dto";
-import { DISH_NOT_THIS_HOUSE, RecipesService } from "./recipes.service";
+import { CreateDishDto, SetYieldDto, UpdateDishDto } from "./dto/recipes.dto";
+import { DISH_NOT_THIS_HOUSE, MAX_LINE_QTY, RecipesService } from "./recipes.service";
 import { foldName } from "./name-fold";
 import { readCurrentMenuLines } from "../menus/current-menu-lines";
 import { menuIndex, menuPriceFor, type MenuLine } from "./menu-price-match";
@@ -21,6 +22,7 @@ export const DISHES_UNREAD = "Your dishes could not be read just now. Nothing is
 export const DISH_USE_UNREAD = "Which dishes use this item could not be read just now.";
 export const DRINK_USE_UNREAD = "Which drinks use this item could not be read just now.";
 export const MENU_PRICES_UNREAD = "Your menu's prices could not be read just now, so none is shown beside your list.";
+export const DRINK_CARDS_UNREAD = "The recipe cards could not be read just now, so no book is shown rather than a shorter one.";
 export const DRINK_FIGURES_UNREAD = "Your drinks' costs could not be read just now, so none is shown.";
 export const DISH_FIGURES_UNREAD = "Your dishes' costs and allergens could not be read just now, so none is shown.";
 
@@ -33,6 +35,13 @@ export const TAKE_OFF_UNREAD = "The menu or the dishes could not be read just no
 export const DISH_NAME_NEEDED = "A dish needs a name.";
 export const DISH_NOT_SAVED = "The dish could not be saved. Nothing was changed.";
 export const DISH_NOT_REMOVED = "The dish could not be taken off your list. Nothing was changed.";
+export const YIELD_NEEDS_AMOUNT = "A batch makes an amount above zero.";
+export const YIELD_UNKNOWN_UNIT = "That unit is not one we know. Use ml, cl, l, oz, tsp, tbsp, dash, barspoon, g, kg or each.";
+export const YIELD_TOO_SMALL = "That is too small an amount to measure.";
+export const YIELD_UNREAD = "The dish or the recipes that draw it could not be read just now. Nothing was changed.";
+export const yieldTooBig = (unit: string) => `A batch makes at most ${MAX_LINE_QTY.toLocaleString("en-US")} ${unit}.`;
+export const yieldUnitInUse = (made: string) =>
+  `This is made in ${made}, and a recipe in use draws it in ${made}. Take it out of those recipes before changing what kind of unit it is made in. Nothing was changed.`;
 export const dishNameTaken = (name: string) => `A dish named "${name}" is already on your list.`;
 
 /** PostgREST answers at most this many rows a request; every read here pages past it. */
@@ -82,6 +91,8 @@ export async function inWaves<T, R>(xs: T[], read: (x: T) => Promise<R>, width =
  * 50 items are at most 700 rows, under the 1,000-row cap; the read pages anyway.
  */
 export const ALLERGEN_CHUNK = 50;
+/** Ids sent in one `in()` filter by the spec book; its lines page past the 1,000-row cap. */
+export const CARD_CHUNK = 100;
 
 /**
  * What a list row says of its allergens (r36 recipes audit, gap 8), by the
@@ -93,6 +104,50 @@ export const ALLERGEN_CHUNK = 50;
 export type RowAllergens =
   | { readable: true; status: Record<Allergen, AllergenStatus>; unstatedBy: string[] }
   | { readable: false };
+
+/** One drink's printable card (GET drinks/cards): no money at any key, for any role. */
+export interface DrinkCard {
+  cocktailId: string;
+  name: string;
+  section: string | null;
+  glass: string | null;
+  method: string | null;
+  garnish: string | null;
+  yieldServes: number;
+  version: number;
+  versionDate: string | null;
+  /**
+   * Each line as the card prints it, plus what a prep plan sums by (r109
+   * drinks-g3): the good or component it draws, its base quantity for the
+   * recipe's yield, and its usable share. Quantities only, never money.
+   */
+  lines: Array<{
+    label: string;
+    qty: number;
+    unit: string | null;
+    name: string | null;
+    role: "stocked" | "untracked" | "made";
+    inventoryId: string | null;
+    componentId: string | null;
+    qtyBase: number | null;
+    baseUnit: string | null;
+    usablePct: number | null;
+  }>;
+  allergens: RowAllergens;
+  /** The drink's photo, a 10-minute signed URL; null when it has none or the photo read failed (r110 drinks-g3). */
+  photoUrl: string | null;
+}
+
+/** A house-made component a card's made line draws, with what one batch of it makes (null while unset). */
+export interface CardComponent {
+  id: string;
+  name: string | null;
+  yieldQtyBase: number | null;
+  yieldBaseUnit: string | null;
+}
+
+/** A stored number, or null when it is absent or not a finite number. */
+const num = (v: unknown): number | null => (v == null || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
 
 type Read = PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>;
 
@@ -308,7 +363,7 @@ export class DishesService {
         this.all<any>("recipe line read", sentence, (from, to) =>
           client
             .from("recipe_lines")
-            .select("id, version_id, position, label, role, inventory_id, qty_base, base_unit, usable_pct")
+            .select("id, version_id, position, label, role, inventory_id, component_dish_id, qty_base, base_unit, usable_pct")
             .eq("restaurant_id", restaurantId)
             .in("version_id", ids)
             .order("id", { ascending: true })
@@ -348,6 +403,20 @@ export class DishesService {
       }
     }
     const allergenRows = await allergenRead;
+    // A made line is priced through its component, by the same read the drawer uses,
+    // so the list and the drawer name one cost for one drink.
+    const madeIds = [...new Set([...lines.values()].flat().map((l) => l.component_dish_id).filter(Boolean))] as string[];
+    let components = new Map<string, { name: string; perBase: number | null }>();
+    if (priced && madeIds.length) {
+      try {
+        components = await this.recipes.componentRates(restaurantId, madeIds, money, 1);
+      } catch (e) {
+        if (!opts.pricingUnread) this.failed(`${owner} component read`, e, sentence);
+        this.logger.error(`dishes: ${owner} component read failed, costs left unread: ${(e as { message?: string })?.message ?? String(e)}`);
+        opts.pricingUnread();
+        priced = false;
+      }
+    }
 
     for (const p of pointers) {
       const v = versions.get(p.versionId);
@@ -360,6 +429,7 @@ export class DishesService {
         const figured = recipeCost(
           rows.map((l) => ({
             role: l.role,
+            made: l.component_dish_id ? (components.get(l.component_dish_id) ?? null) : null,
             inventoryId: l.inventory_id,
             qtyBase: Number(l.qty_base),
             baseUnit: l.base_unit as BaseUnit,
@@ -611,6 +681,147 @@ export class DishesService {
         allergens: figures.get(d.id)?.allergens ?? null,
       })),
     };
+  }
+
+  /**
+   * Every drink with a current recipe, as one printable card each (the spec book,
+   * r108 drinks-g7): name, section, glass, method, garnish, serves, the version and
+   * its date, the lines (label, amount, unit, the shelf good or made component each
+   * names) and the allergens by the sheet's own rule (rowAllergens). NO MONEY for any
+   * role: a book is handed round, so it carries no price, no cost and no margin, the
+   * owner's too, and the answer is one for every role. Ids go in chunks of 100 and
+   * every read pages past the 1,000-row cap, scoped to the house. A failed read is a
+   * 503 with a sentence, never a shorter book (ADR 0020); a failed allergen read says
+   * so on the card and never reads as allergen-free.
+   */
+  async drinkCards(restaurantId: string): Promise<{ drinks: DrinkCard[]; components: CardComponent[] }> {
+    const client = this.db.getClient();
+    const drinks = await this.all<any>("card drink read", DRINK_CARDS_UNREAD, (from, to) =>
+      client
+        .from("cocktails")
+        .select("id, name, display_name, menu_section, glass, garnish, method")
+        .eq("restaurant_id", restaurantId)
+        .is("deleted_at", null)
+        .order("id", { ascending: true })
+        .range(from, to),
+    );
+    const pointers = (
+      await inWaves(chunks(drinks.map((d) => d.id), CARD_CHUNK), (ids) =>
+        this.all<any>("card pointer read", DRINK_CARDS_UNREAD, (from, to) =>
+          client
+            .from("recipe_current")
+            .select("cocktail_id, version_id")
+            .eq("restaurant_id", restaurantId)
+            .in("cocktail_id", ids)
+            .order("cocktail_id", { ascending: true })
+            .range(from, to),
+        ),
+      )
+    ).flat();
+    const versionIds = [...new Set(pointers.map((p) => p.version_id as string))];
+    const versions = new Map<string, any>();
+    const linesOf = new Map<string, any[]>();
+    for (const [v, l] of await inWaves(chunks(versionIds, CARD_CHUNK), (ids) =>
+      Promise.all([
+        this.all<any>("card version read", DRINK_CARDS_UNREAD, (from, to) =>
+          client
+            .from("recipe_versions")
+            .select("id, cocktail_id, version, yield_serves, method, glass, garnish, created_at")
+            .eq("restaurant_id", restaurantId)
+            .in("id", ids)
+            .order("id", { ascending: true })
+            .range(from, to),
+        ),
+        this.all<any>("card line read", DRINK_CARDS_UNREAD, (from, to) =>
+          client
+            .from("recipe_lines")
+            .select("id, version_id, position, label, role, inventory_id, component_dish_id, qty_entered, unit_code, qty_base, base_unit, usable_pct")
+            .eq("restaurant_id", restaurantId)
+            .in("version_id", ids)
+            .order("id", { ascending: true })
+            .range(from, to),
+        ),
+      ]),
+    )) {
+      for (const r of v) versions.set(r.id, r);
+      for (const r of l) linesOf.set(r.version_id, [...(linesOf.get(r.version_id) ?? []), r]);
+    }
+    const allLines = [...linesOf.values()].flat();
+    const itemIds = [...new Set(allLines.map((l) => l.inventory_id).filter(Boolean))] as string[];
+    const madeIds = [...new Set(allLines.map((l) => l.component_dish_id).filter(Boolean))] as string[];
+    const [stated, itemNames, madeNames] = await Promise.all([
+      this.allergensOf(restaurantId, itemIds, DRINK_CARDS_UNREAD),
+      inWaves(chunks(itemIds, CARD_CHUNK), (ids) =>
+        this.all<any>("card good read", DRINK_CARDS_UNREAD, (from, to) =>
+          client
+            .from("restaurant_inventory")
+            .select("id, display_name")
+            .eq("restaurant_id", restaurantId)
+            .in("id", ids)
+            .order("id", { ascending: true })
+            .range(from, to),
+        ),
+      ),
+      inWaves(chunks(madeIds, CARD_CHUNK), (ids) =>
+        this.all<any>("card component read", DRINK_CARDS_UNREAD, (from, to) =>
+          client
+            .from("dishes")
+            .select("id, name, yield_qty_base, yield_base_unit")
+            .eq("restaurant_id", restaurantId)
+            .in("id", ids)
+            .order("id", { ascending: true })
+            .range(from, to),
+        ),
+      ),
+    ]);
+    const goodName = new Map(itemNames.flat().map((r) => [r.id as string, r.display_name as string | null]));
+    const madeName = new Map(madeNames.flat().map((r) => [r.id as string, r.name as string | null]));
+    const versionOf = new Map(pointers.map((p) => [p.cocktail_id as string, p.version_id as string]));
+    const cards: DrinkCard[] = [];
+    for (const d of drinks) {
+      const v = versions.get(versionOf.get(d.id) ?? "");
+      // A pointer whose version is not this house's or not this drink's is not read as a recipe.
+      if (!v || v.cocktail_id !== d.id) continue;
+      const rows = [...(linesOf.get(v.id) ?? [])].sort((a, b) => a.position - b.position);
+      const yieldServes = Number(v.yield_serves);
+      cards.push({
+        cocktailId: d.id as string,
+        name: (d.display_name || d.name) as string,
+        section: (d.menu_section ?? null) as string | null,
+        glass: (v.glass ?? d.glass ?? null) as string | null,
+        method: (v.method ?? d.method ?? null) as string | null,
+        garnish: (v.garnish ?? d.garnish ?? null) as string | null,
+        yieldServes,
+        version: Number(v.version),
+        versionDate: (v.created_at ?? null) as string | null,
+        lines: rows.map((l) => ({
+          label: (l.label ?? "") as string,
+          qty: Number(l.qty_entered),
+          unit: (l.unit_code ?? null) as string | null,
+          name: ((l.inventory_id && goodName.get(l.inventory_id)) || (l.component_dish_id && madeName.get(l.component_dish_id)) || null) as string | null,
+          role: l.role,
+          inventoryId: (l.inventory_id ?? null) as string | null,
+          componentId: (l.component_dish_id ?? null) as string | null,
+          qtyBase: num(l.qty_base),
+          baseUnit: (l.base_unit ?? null) as string | null,
+          usablePct: l.role === "stocked" ? num(l.usable_pct) : null,
+        })),
+        allergens: rowAllergens(rows, yieldServes, stated),
+        photoUrl: null,
+      });
+    }
+    // Only components this house's lines draw, read from this house's dishes (a made line naming another house's dish finds none).
+    const components: CardComponent[] = madeNames.flat().map((r) => ({
+      id: r.id as string,
+      name: (r.name ?? null) as string | null,
+      yieldQtyBase: num(r.yield_qty_base),
+      yieldBaseUnit: (r.yield_base_unit ?? null) as string | null,
+    }));
+
+    // The photos last, in one signed batch per 100 drinks; a failed photo read prints the book without them.
+    const photos = await photoUrlsOf(client, restaurantId, cards.map((c) => c.cocktailId));
+    for (const c of cards) c.photoUrl = photos.get(c.cocktailId) ?? null;
+    return { drinks: cards, components };
   }
 
   /**
@@ -898,6 +1109,104 @@ export class DishesService {
     if (error) this.writeFailed(error, name);
     if (!data) throw new NotFoundException(DISH_NOT_THIS_HOUSE);
     return this.dishOut(data);
+  }
+
+  /**
+   * Say what one batch of a house-made component makes (ADR 0397), stored in the
+   * unit's base (700 ml is 7000 ml10). Every price that draws the component is
+   * read from this figure at the moment it is asked for, so the change prices
+   * every parent again with nothing else to write. It touches no recipe line, so
+   * the chain a component may sit in (no cycle, at most three deep) is exactly
+   * as it was. The kind of unit is not changed silently: a component some
+   * current recipe draws in millilitres is never turned into grams (the
+   * database refuses that line), so that change is refused while it is drawn.
+   */
+  async setYield(restaurantId: string, dishId: string, dto: SetYieldDto) {
+    const amount = Number(dto.amount);
+    if (!Number.isFinite(amount) || amount <= 0) throw new BadRequestException(YIELD_NEEDS_AMOUNT);
+    if (amount > MAX_LINE_QTY) throw new BadRequestException(yieldTooBig(dto.unit));
+    const client = this.db.getClient();
+
+    const dish = await client
+      .from("dishes")
+      .select("id, name, yield_base_unit")
+      .eq("id", dishId)
+      .eq("restaurant_id", restaurantId)
+      .is("deleted_at", null)
+      .maybeSingle();
+    if (dish.error) this.failed("yield dish read", dish.error, YIELD_UNREAD);
+    if (!dish.data) throw new NotFoundException(DISH_NOT_THIS_HOUSE);
+
+    const conv = await client.rpc("recipe_qty_base", { p_qty: amount, p_unit: dto.unit });
+    if (conv.error) this.failed("yield conversion", conv.error, YIELD_UNREAD);
+    const row = (Array.isArray(conv.data) ? conv.data[0] : conv.data) as { qty_base?: unknown; base_unit?: unknown } | null;
+    if (!row || row.qty_base == null || row.base_unit == null) throw new BadRequestException(YIELD_UNKNOWN_UNIT);
+    const qtyBase = Number(row.qty_base);
+    const baseUnit = row.base_unit as BaseUnit;
+    if (!(qtyBase >= 1)) throw new BadRequestException(YIELD_TOO_SMALL);
+
+    const was = (dish.data as { yield_base_unit: BaseUnit | null }).yield_base_unit;
+    if (was && was !== baseUnit && (await this.isDrawn(restaurantId, dishId))) {
+      throw new BadRequestException(yieldUnitInUse(BASE_UNIT_WORDS[was]));
+    }
+
+    const { data, error } = await client
+      .from("dishes")
+      .update({ yield_qty_base: qtyBase, yield_base_unit: baseUnit, updated_at: new Date().toISOString() })
+      .eq("id", dishId)
+      .eq("restaurant_id", restaurantId)
+      .is("deleted_at", null)
+      .select("id, name, yield_qty_base, yield_base_unit")
+      .maybeSingle();
+    // The database refuses the change too, with the lock held (a save that
+    // committed a line between the read above and this write): the same sentence.
+    if (error && (error as { hint?: string }).hint === "component_unit_in_use" && was) {
+      throw new BadRequestException(yieldUnitInUse(BASE_UNIT_WORDS[was]));
+    }
+    if (error) this.writeFailed(error, undefined);
+    if (!data) throw new NotFoundException(DISH_NOT_THIS_HOUSE);
+    return {
+      id: data.id,
+      name: data.name,
+      yield: { amount, unit: dto.unit, qtyBase: Number(data.yield_qty_base), baseUnit: data.yield_base_unit as BaseUnit },
+    };
+  }
+
+  /**
+   * Does a current recipe (a drink's or a dish's) draw this component? Old
+   * versions do not count, and neither does the recipe of a drink or dish the
+   * house has taken off its list: its pointer stays (a soft delete), but it can
+   * no longer be opened to take the line out, so it must not hold the unit.
+   */
+  private async isDrawn(restaurantId: string, dishId: string): Promise<boolean> {
+    const lines = await this.all<{ version_id: string }>("yield drawn read", YIELD_UNREAD, (from, to) =>
+      this.db
+        .getClient()
+        .from("recipe_lines")
+        .select("id, version_id")
+        .eq("restaurant_id", restaurantId)
+        .eq("component_dish_id", dishId)
+        .order("id")
+        .range(from, to),
+    );
+    const versions = [...new Set(lines.map((l) => l.version_id))];
+    const client = this.db.getClient();
+    const owners = [
+      { pointer: "recipe_current_dish", key: "dish_id", table: "dishes" },
+      { pointer: "recipe_current", key: "cocktail_id", table: "cocktails" },
+    ];
+    for (const part of chunks(versions)) {
+      for (const o of owners) {
+        const { data, error } = await client.from(o.pointer).select(`version_id, ${o.key}`).eq("restaurant_id", restaurantId).in("version_id", part);
+        if (error) this.failed("yield drawn read", error, YIELD_UNREAD);
+        const ids = [...new Set(((data ?? []) as unknown as Array<Record<string, string>>).map((p) => p[o.key]))];
+        if (!ids.length) continue;
+        const live = await client.from(o.table).select("id").eq("restaurant_id", restaurantId).is("deleted_at", null).in("id", ids);
+        if (live.error) this.failed("yield drawn read", live.error, YIELD_UNREAD);
+        if ((live.data ?? []).length) return true;
+      }
+    }
+    return false;
   }
 
   /**

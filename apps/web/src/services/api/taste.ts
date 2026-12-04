@@ -57,18 +57,21 @@ export interface TasteEffective {
 }
 
 /** Where a roll-up line's taste came from: the good's own, a typical one of its kind, or nothing known. */
-export type LineFrom = 'good' | 'class_prior' | 'unknown';
-const LINE_FROM: ReadonlySet<string> = new Set<LineFrom>(['good', 'class_prior', 'unknown']);
+export type LineFrom = 'good' | 'class_prior' | 'class_prior_estimate' | 'unknown';
+const LINE_FROM: ReadonlySet<string> = new Set<LineFrom>(['good', 'class_prior', 'class_prior_estimate', 'unknown']);
 
 /** What a worked-out (recipe) layer rests on. Absent on every other layer. */
 export interface TasteBasis {
   /** Axes the roll-up could not tell: said as "not known", never as "none". */
   notKnown: AxisKey[];
-  lineSources: Array<{ name: string; from: LineFrom }>;
+  /** `weighed: false` marks a counted line with no stated weight: it is listed but adds nothing to the taste. */
+  lineSources: Array<{ name: string; from: LineFrom; weighed?: false }>;
   /** Lines whose taste is not known at all (they add nothing). */
   unknownNames: string[];
   /** The tastes a cook would name first, strongest first (at most three, each at least medium). Null when the layer predates it (a stale layer). */
   lead: string[] | null;
+  /** Counted lines ("1 each") with no stated weight: left out of the roll-up, since a count has no weight of its own. */
+  unweighed: number;
 }
 
 export interface TasteLayer {
@@ -152,10 +155,11 @@ function parseBasis(raw: unknown): TasteBasis | null {
   const notKnown = (Array.isArray(raw.notKnown) ? raw.notKnown : []).filter((k): k is AxisKey => typeof k === 'string' && AXIS_SET.has(k));
   const lineSources = (Array.isArray(raw.lineSources) ? raw.lineSources : [])
     .filter((l): l is Record<string, unknown> => isObj(l) && typeof l.name === 'string' && l.name.trim() !== '' && typeof l.from === 'string' && LINE_FROM.has(l.from))
-    .map((l) => ({ name: l.name as string, from: l.from as LineFrom }));
+    .map((l) => ({ name: l.name as string, from: l.from as LineFrom, ...(l.weighed === false ? { weighed: false as const } : {}) }));
   const unknownNames = (Array.isArray(raw.unknownNames) ? raw.unknownNames : []).filter((n): n is string => typeof n === 'string' && n.trim() !== '');
   const lead = Array.isArray(raw.lead) ? raw.lead.filter((k): k is string => typeof k === 'string') : null;
-  return { notKnown, lineSources, unknownNames, lead };
+  const unweighed = typeof raw.unquantified === 'number' && Number.isInteger(raw.unquantified) && raw.unquantified > 0 ? raw.unquantified : 0;
+  return { notKnown, lineSources, unknownNames, lead, unweighed };
 }
 
 /** A body this file can read, or null. `layers` must be a list; `effective` may be null. */

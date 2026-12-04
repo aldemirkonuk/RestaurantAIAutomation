@@ -87,6 +87,13 @@ export interface ProcurementDocumentLine {
   free_goods_qty: number
   unit_price: number | null
   line_total: number | null
+  /**
+   * What `unit_price` is quoted per, when the paper printed a basis: the price
+   * is for `price_base_qty` of `price_base_uom` (e.g. 142 per 12 bottles).
+   * Null or 1 means per invoiced unit.
+   */
+  price_base_qty?: number | null
+  price_base_uom?: string | null
   allowance: number | null
   order_line_id: string | null
   /**
@@ -146,13 +153,19 @@ export const documentsApi = {
    * the SESSION's house, which the gateway reads from the token, never from
    * the body. It writes no stock, cost or order. Identical bytes are kept once
    * per house.
+   *
+   * The desk (proposal-receipt row 3.1 surface) files a photo, a PDF, or an
+   * e-invoice (UBL-TR XML, or the zip it came in) through this same call. The
+   * reply is passed through whole, so the strip can say every outcome the
+   * gateway names: filed, already on file (with the earlier paper), or a link
+   * it refused to make.
    */
   async upload(params: {
     contentBase64: string
     filename?: string
     mimeType?: string
     source?: 'upload' | 'photo'
-  }): Promise<UploadedPaper> {
+  }): Promise<DeskUploadReply & Pick<UploadedPaper, 'storageError'>> {
     const { data } = await apiClient.post('/procurement/documents', {
       ...params,
       source: params.source ?? 'upload',
@@ -390,7 +403,7 @@ export const documentsApi = {
       Pick<
         ProcurementDocumentLine,
         'qty' | 'description' | 'vintage' | 'uom'
-      > & { unitPrice: number | null; lineTotal: number | null }
+      > & { unitPrice: number | null; lineTotal: number | null; packSize: number }
     >,
     challenge?: string | null,
   ): Promise<{
@@ -459,6 +472,46 @@ export const documentsApi = {
       orderLineId,
     })
   },
+
+  /**
+   * What became of each file that arrived by email (proposal-receipt row 1.2):
+   * the gateway records an outcome per attachment, so a file that was not
+   * filed is named with its reason instead of simply being absent.
+   */
+  async arrivals(limit = 30): Promise<{ items: EmailArrival[]; more: boolean }> {
+    const { data } = await apiClient.get('/procurement/documents/arrivals', {
+      params: { limit },
+    })
+    return { items: data.items ?? [], more: Boolean(data.more) }
+  },
+}
+
+/** The gateway's answer to one desk upload (`POST /procurement/documents`). */
+export interface DeskUploadReply {
+  documentId: string | null
+  duplicate: boolean
+  document: {
+    docType?: string
+    docNumber?: string | null
+    warnings?: string[]
+    einvoice?: { kind: string; signed: boolean; signatureChecked: false } | null
+  } | null
+  duplicateOf?: { documentId: string; docNumber: string; reason: string }
+  linkRefused?: string[]
+  amountsWithheld?: true
+}
+
+/** One emailed attachment and what became of it. */
+export interface EmailArrival {
+  id: string
+  filename: string | null
+  mimeType: string | null
+  sizeBytes: number | null
+  arrivedAt: string
+  state: 'pending' | 'ingested' | 'duplicate' | 'failed' | 'not_a_document' | 'backlog'
+  documentId: string | null
+  reason: string | null
+  attempts: number
 }
 
 /**

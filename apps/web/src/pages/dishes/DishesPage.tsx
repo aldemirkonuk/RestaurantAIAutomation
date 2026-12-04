@@ -42,11 +42,13 @@
  * so are the dishes the current menu prints no line of, which can be taken
  * off the list together (TakeOffMenu).
  */
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { AlertTriangle, Plus } from 'lucide-react';
 import RecipeSheet from '../cellar/next/recipe/RecipeSheet';
-import { pourCostShare } from '../cellar/next/recipe/DrinkCards';
+import { ShareBasisCaption, ShareFigure, pourCostShare } from '../cellar/next/recipe/DrinkCards';
+import { useListTax } from '../cellar/next/recipe/useListTax';
+import type { ListTax } from '../cellar/next/recipe/listTax';
 import { PRICE_UNREAD, priceText, readPrice } from '../cellar/next/recipe/price-text';
 import { useHousePercent, type SayPercent } from '../cellar/next/recipe/useHousePercent';
 import type { TakeOffMenuAnswer } from '../../services/api/recipes';
@@ -76,7 +78,7 @@ export const DISH_ALLERGENS_UNREAD = 'The dishes’ allergens could not be read 
 /** Where the figures stand: being read, read, or not readable just now. */
 export type FiguresState = 'reading' | 'read' | 'unread';
 
-function cells(d: DishListRow, f: DishFigureRow | undefined, state: FiguresState, say: Say, sayPct: SayPercent) {
+function cells(d: DishListRow, f: DishFigureRow | undefined, state: FiguresState, say: Say, sayPct: SayPercent, tax: ListTax) {
   const dim = <span className="cl-dim">{EM}</span>;
   const price = d.price != null ? say(d.price) : 'No price';
   // While the figures are read the cell says so; "—" is a dish with no recipe.
@@ -89,7 +91,7 @@ function cells(d: DishListRow, f: DishFigureRow | undefined, state: FiguresState
     return { price, cost: reading('cost'), share: reading('share') };
   }
   if (state === 'unread' || !f || !f.hasRecipe) return { price, cost: dim, share: dim };
-  const share = pourCostShare(f.cost, d.price);
+  const share = pourCostShare(f.cost, d.price, tax);
   const per = f.cost?.complete ? f.cost.perServe : null;
   // `partial` counts priced lines whose invoice cost covers only part of the
   // stock (bought another way, invoiced at 0, or not yet verified).
@@ -112,7 +114,7 @@ function cells(d: DishListRow, f: DishFigureRow | undefined, state: FiguresState
       ) : (
         say(per)
       ),
-    share: 'pct' in share ? sayPct(share.pct) : 'Not known',
+    share: 'pct' in share ? <ShareFigure text={sayPct(share.pct)} tax={tax} /> : 'Not known',
   };
 }
 
@@ -123,6 +125,33 @@ function SectionList({ id, sections }: { id: string; sections: string[] }) {
         <option key={s} value={s} />
       ))}
     </datalist>
+  );
+}
+
+/**
+ * The row an opened dish's sheet sits in. It draws closed, then (after a forced style flush, so
+ * the change is seen as one) opens with the cocktail leaf's own settle (`.cl-stand`: the room is
+ * taken at once and the content settles 8 px into place, 320 ms, the house curve; none under reduced motion). `tr > td[colspan] > div` so
+ * the table stays valid. Switching from one open dish to another does not settle again, as the
+ * cocktail leaf does not; closing removes the row at once, as the cocktail leaf's content goes
+ * at once (the empty track under it has nothing to show).
+ */
+function DishLeafRow({ id, cols, settle, children }: { id: string; cols: number; settle: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(!settle);
+  const ref = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (open) return;
+    ref.current?.getBoundingClientRect();
+    setOpen(true);
+  }, [open]);
+  return (
+    <tr data-testid={`dish-leaf-${id}`}>
+      <td colSpan={cols} style={{ padding: 0 }}>
+        <div ref={ref} className="cl-stand" data-open={open ? 'true' : 'false'}>
+          <div style={{ padding: '7px 10px' }}>{children}</div>
+        </div>
+      </td>
+    </tr>
   );
 }
 
@@ -469,11 +498,16 @@ export default function DishesPage() {
   const canEdit = useCanEditRecipe();
   const sayMoney = useHouseMoney();
   const sayPct = useHousePercent();
+  const tax = useListTax();
   const say = canEdit ? sayMoney : null;
   const menu = useMenuPrices('dish', canEdit);
   const showMenu = Boolean(say && menu.byId && (menu.currentMenus ?? 0) > 0);
   const [params, setParams] = useSearchParams();
   const asked = params.get('open');
+  // The dish a link named when the page opened (the inventory drawer's "used in"
+  // lines): its sheet holds room while its recipe is read. A dish opened by a
+  // click holds none, the person's own act is not a layout shift.
+  const [fromLink] = useState(asked);
   const [allergen, setAllergen] = useState('');
   const [query, setQuery] = useState('');
   const all = dishes.data ?? [];
@@ -497,7 +531,7 @@ export default function DishesPage() {
       if (offer.length !== 1) continue;
       const cost = fig(d.id)?.cost ?? null;
       const shareText = (price: number | null) => {
-        const sh = pourCostShare(cost, price);
+        const sh = pourCostShare(cost, price, tax);
         return 'pct' in sh ? sayPct(sh.pct) : figState === 'reading' ? 'being read' : 'not known';
       };
       takeable.push({ id: d.id, name: d.name, from: d.price, to: offer[0], shareNow: shareText(d.price), shareMenu: shareText(offer[0]) });
@@ -511,6 +545,15 @@ export default function DishesPage() {
   const byDiffering = onlyDiffering && takeable.length > 0 ? filtered.filter((d) => takeIds.has(d.id)) : filtered;
   const rows = onlyOff && offMenu.length > 0 ? byDiffering.filter((d) => offIds.has(d.id)) : byDiffering;
   const openId = rows.some((d) => d.id === asked) ? asked : null;
+  // Whether a dish was open on the render before this one: a dish opened from none settles open;
+  // one opened while another was open takes its place with no second settle (the cocktail leaf's way).
+  // The dish a link named when the page opened draws open at once: its growth is not the person's act,
+  // so a tween would count as layout shift (Caesar at 1440: 0.0588 tweened, 0.0349 at once).
+  const lastOpen = useRef<string | null>(null);
+  const wasOpen = lastOpen.current !== null;
+  useEffect(() => {
+    lastOpen.current = openId;
+  });
   // A link (the inventory drawer's "used in" lines) to a dish that opens nothing
   // says why, as /cocktails does: it is not on the list, or the search or a check hides it.
   const linkNote =
@@ -536,7 +579,7 @@ export default function DishesPage() {
   const cols = (say ? 6 : 3) + (showMenu ? 1 : 0);
 
   return (
-    <div className="mudavym min-h-full" style={{ background: 'var(--paper-0)', color: 'var(--ink-1)', fontFamily: SANS }}>
+    <div className="mudavym min-h-full cl-touch" style={{ background: 'var(--paper-0)', color: 'var(--ink-1)', fontFamily: SANS }}>
       <div style={{ margin: '0 auto', maxWidth: 1200, padding: '22px 16px 40px' }} data-testid="dishes-page">
         <h1 className="cl-h1">Dishes.</h1>
         <p className="cl-said" style={{ marginTop: 8 }}>
@@ -608,7 +651,23 @@ export default function DishesPage() {
               {DISH_ALLERGENS_UNREAD}
             </p>
           ) : null}
-          {canEdit ? <NoRecipeYet bare={bareIds.length} of={all.length} noun="dishes" only={onlyBare} onOnly={setOnlyBare} /> : null}
+          {canEdit && figState === 'read' && bareIds.length > 0 ? (
+            <NoRecipeYet bare={bareIds.length} of={all.length} noun="dishes" only={onlyBare} onOnly={setOnlyBare} />
+          ) : canEdit ? (
+            // Which dishes have no recipe is known only when the figures land; the line
+            // that says so sits above the table, so its room (one line, same class) is
+            // held while they are read and KEPT once they land: NoRecipeYet takes it, or
+            // "every dish has a recipe" when none is bare, or it stays empty when the
+            // figures could not be read. Dropping it pulled the table up 31 px at ~210 ms.
+            <p
+              className="cl-said"
+              style={{ marginTop: 12, minHeight: '1lh' }}
+              aria-hidden={figState === 'read' ? undefined : 'true'}
+              data-testid={figState === 'read' ? 'every-dish-has-recipe' : 'no-recipe-yet-room'}
+            >
+              {figState === 'read' ? 'Every dish has a recipe.' : null}
+            </p>
+          ) : null}
           <div className="cl-row-controls" style={{ marginTop: 12 }}>
             <label htmlFor="dishes-search" className="cl-sr">Search this house’s dishes</label>
             <input
@@ -643,7 +702,7 @@ export default function DishesPage() {
               <tbody>
                 {rows.map((d) => {
                   const f = fig(d.id);
-                  const c = say ? cells(d, f, figState, say, sayPct) : null;
+                  const c = say ? cells(d, f, figState, say, sayPct, tax) : null;
                   return [
                     <tr
                       key={d.id}
@@ -661,7 +720,12 @@ export default function DishesPage() {
                     >
                       <td>
                         <span className="cl-serif" style={{ display: 'block', fontWeight: 600, fontSize: 13.5 }}>{d.name}</span>
-                        {figures.byId && !f?.hasRecipe ? <span className="cl-dim" style={{ fontSize: 11 }}>No recipe yet</span> : null}
+                        {/* The line's room is held on every row, said or not: the figures land
+                            after the names, and a row that grew by this line then moved every
+                            row under it (r97 register CLS). */}
+                        <span className="cl-dim" data-testid="dish-sub" style={{ display: 'block', fontSize: 11, minHeight: '1lh' }}>
+                          {figures.byId && !f?.hasRecipe ? 'No recipe yet' : null}
+                        </span>
                       </td>
                       <td>{d.section ?? <span className="cl-dim">{EM}</span>}</td>
                       {c ? <td className="cl-num" style={{ textAlign: 'right' }}>{c.price}</td> : null}
@@ -675,8 +739,7 @@ export default function DishesPage() {
                       <AllergenCell id={d.id} a={f?.allergens} />
                     </tr>,
                     d.id === openId ? (
-                      <tr key={`${d.id}-leaf`} data-testid={`dish-leaf-${d.id}`}>
-                        <td colSpan={cols}>
+                      <DishLeafRow key={`${d.id}-leaf`} id={d.id} cols={cols} settle={!wasOpen && d.id !== fromLink}>
                           {canEdit ? (
                             <DishDetails
                               key={d.id}
@@ -687,15 +750,15 @@ export default function DishesPage() {
                               say={say}
                             />
                           ) : null}
-                          <RecipeSheet dishId={d.id} />
-                        </td>
-                      </tr>
+                          <RecipeSheet dishId={d.id} holdRoom={d.id === fromLink} />
+                      </DishLeafRow>
                     ) : null,
                   ];
                 })}
               </tbody>
             </table>
           </div>
+          {canEdit ? <ShareBasisCaption tax={tax} /> : null}
           </>
         )}
       </div>

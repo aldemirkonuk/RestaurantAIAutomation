@@ -128,9 +128,11 @@ function margarita(): CocktailRecipe {
 let versions: unknown[] = [];
 let past: Record<string, unknown> = {};
 let other: CocktailRecipe | null = null;
+let taxBasis: unknown = null;
 function serve(recipe: CocktailRecipe, shelf: unknown[] = []) {
   h.get.mockImplementation(async (url: string) => {
     if (url === '/settings/currency') return { data: { restaurantId: RID, code: 'TRY', country: 'Turkey', readable: true, reason: null, statedAt: null } };
+    if (taxBasis && url === '/settings/tax-basis') return { data: taxBasis };
     if (url === `/recipes/${RID}/cocktails/${CID}`) return { data: recipe };
     if (other && url === `/recipes/${RID}/cocktails/${CID2}`) return { data: other };
     if (url === `/recipes/${RID}/shelf`) return { data: shelf };
@@ -213,8 +215,8 @@ describe('RecipeSheet', () => {
     // Order: summary line, then the sheet's cards, then the taste card.
     const sheet = screen.getByTestId('recipe-sheet');
     const pos = (el: Element) => Array.from(sheet.querySelectorAll('*')).indexOf(el);
-    expect(pos(lead)).toBeLessThan(pos(screen.getByText('Cost a serve')));
-    expect(pos(screen.getByText('Cost a serve'))).toBeLessThan(pos(card));
+    expect(pos(lead)).toBeLessThan(pos(screen.getByText('Cost per serve')));
+    expect(pos(screen.getByText('Cost per serve'))).toBeLessThan(pos(card));
   });
 
   it('how it tastes: Work it out sends this drink to the roll-up and the sheet shows what came back', async () => {
@@ -233,6 +235,39 @@ describe('RecipeSheet', () => {
     await waitFor(() => expect(h.roll).toHaveBeenCalledWith('cocktail', CID, RID));
     expect(await screen.findByTestId('taste-row-sweet')).toBeInTheDocument();
     expect(screen.getByTestId('recipe-taste-act')).toHaveTextContent('Read again');
+  });
+
+  it('how it tastes on a dish sheet: reads and works out THIS dish, not a cocktail with the same id', async () => {
+    h.taste.mockResolvedValue({ state: 'ready', data: { effective: null, layers: [] } });
+    const after = {
+      effective: { axes: { salty: { v: 5, lo: 4, hi: 6, conf: 0.5, prov: [{ kind: 'recipe', share: 1 }], bandOnly: false } }, descriptors: [], texture: [], conflicts: [] },
+      layers: [{ source: 'recipe', version: 1, method: 'computed', statedByName: null, statedAt: '2026-11-19T10:00:00Z', hasNote: false, noteText: null }],
+    };
+    h.roll.mockImplementation(async () => {
+      h.taste.mockResolvedValue({ state: 'ready', data: after });
+      return { state: 'ready', data: after };
+    });
+    const n = negroni();
+    const { cocktail, ...rest } = n;
+    const dish = { ...rest, dish: { id: CID, name: 'Kofta', section: null, price: 450, description: null } };
+    h.get.mockImplementation(async (url: string) => {
+      if (url === '/settings/currency') return { data: { restaurantId: RID, code: 'TRY', country: 'Turkey', readable: true, reason: null, statedAt: null } };
+      if (url === `/recipes/${RID}/dishes/${CID}`) return { data: dish };
+      if (url === `/recipes/${RID}/shelf`) return { data: [] };
+      if (url === `/recipes/${RID}/dishes/${CID}/versions`) return { data: [] };
+      throw new Error(`unexpected GET ${url}`);
+    });
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    render(<RecipeSheet dishId={CID} />, { wrapper: ({ children }: { children: ReactNode }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider> });
+    expect(await screen.findByTestId('recipe-taste')).toBeInTheDocument();
+    expect(h.taste).toHaveBeenCalledWith('dish', CID, RID);
+    expect(h.taste).not.toHaveBeenCalledWith('cocktail', CID, RID);
+    fireEvent.click(await screen.findByTestId('recipe-taste-act'));
+    await waitFor(() => expect(h.roll).toHaveBeenCalledWith('dish', CID, RID));
+    expect(h.roll).not.toHaveBeenCalledWith('cocktail', CID, RID);
+    expect(await screen.findByTestId('taste-row-salty')).toBeInTheDocument();
+    expect(screen.getByTestId('recipe-taste-act')).toHaveTextContent('Read again');
+    expect(screen.getByTestId('recipe-taste-line')).toBeInTheDocument();
   });
 
   it('2. 2 of 3 lines priced says so and shows no total', async () => {
@@ -277,21 +312,48 @@ describe('RecipeSheet', () => {
     expect(card.textContent).not.toMatch(/15\.0%/);
   });
 
+  it('a house whose prices include tax gets no pour cost on the listed price, and says why', async () => {
+    taxBasis = { restaurantId: RID, basis: 'prices_include_tax', readable: true };
+    try {
+      serve(negroni({ cocktail: { ...negroni().cocktail, price: 20 }, cost: { perServe: 3, perServeExact: 3, priced: 3, of: 3, complete: true } }));
+      mount();
+      const card = await screen.findByTestId('drink-card-pour-cost');
+      await waitFor(() => expect(card).toHaveAttribute('data-known', 'false'));
+      expect(card).toHaveTextContent('Your list prices include tax and no tax rate for them is recorded');
+      expect(card.textContent).not.toMatch(/15/);
+    } finally {
+      taxBasis = null;
+    }
+  });
+
+  it('a house whose prices exclude tax keeps the pour cost on the listed price, and says it holds no tax', async () => {
+    taxBasis = { restaurantId: RID, basis: 'prices_exclude_tax', readable: true };
+    try {
+      serve(negroni({ cocktail: { ...negroni().cocktail, price: 20 }, cost: { perServe: 3, perServeExact: 3, priced: 3, of: 3, complete: true } }));
+      mount();
+      const card = await screen.findByTestId('drink-card-pour-cost');
+      await waitFor(() => expect(card).toHaveTextContent('which holds no tax'));
+      expect(card).toHaveTextContent('%15,0');
+    } finally {
+      taxBasis = null;
+    }
+  });
+
   it('the cards say a complete cost, the price, and what a serve holds; a line under a cent is not free', async () => {
     serve(negroni({ cost: { perServe: 0, perServeExact: 0.004, priced: 3, of: 3, complete: true } }));
     mount();
-    expect(await screen.findByTestId('drink-card-cost')).toHaveTextContent('Under ₺0.01');
-    expect(screen.getByTestId('drink-card-price')).toHaveTextContent('₺450.00A serve, as your list has it.');
+    expect(await screen.findByTestId('drink-card-cost')).toHaveTextContent('Under ₺0,01');
+    expect(screen.getByTestId('drink-card-price')).toHaveTextContent('₺450,00A serve, as your list has it.');
     // No whatIsIn from this gateway: said as not read on both cards, never 0.
     expect(screen.getByTestId('drink-card-energy')).toHaveTextContent('Not read');
     expect(screen.getByTestId('drink-card-alcohol')).toHaveTextContent('Not read');
   });
 
-  it('3. a complete Negroni costs ₺57.00 a serve at today’s prices', async () => {
+  it('3. a complete Negroni costs ₺57,00 a serve at today’s prices', async () => {
     serve(negroni());
     mount();
     const card = await screen.findByTestId('drink-card-cost');
-    expect(card).toHaveTextContent("₺57.00At today's prices, all 3 ingredients priced.");
+    expect(card).toHaveTextContent("₺57,00At today's prices, all 3 ingredients priced.");
     expect(card.textContent).not.toMatch(/%/);
     expect(screen.queryByTestId('recipe-footer')).toBeNull();
   });
@@ -310,7 +372,7 @@ describe('RecipeSheet', () => {
     expect(url).toBe(`/recipes/${RID}/cocktails/${CID}`);
     expect(body.expectedVersionId).toBeNull();
     expect(body.lines).toEqual([
-      { role: 'stocked', inventoryId: GIN, label: 'Tanqueray gin', qty: 30, unit: 'ml' },
+      { role: 'stocked', inventoryId: GIN, label: 'Tanqueray gin', qty: 30, unit: 'ml', usablePct: null },
     ]);
   });
 
@@ -585,8 +647,8 @@ describe('RecipeSheet', () => {
   it('a manager sees the price and each line’s cost; staff see neither', async () => {
     serve(negroni());
     const { unmount } = mount();
-    await waitFor(() => expect(screen.getByTestId('drink-card-price')).toHaveTextContent('₺450.00'));
-    expect(screen.getByText('₺30.00 a serve')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId('drink-card-price')).toHaveTextContent('₺450,00'));
+    expect(screen.getByText('₺30,00 a serve')).toBeInTheDocument();
     unmount();
     h.auth = { activeRestaurantId: RID, activeRole: 'staff', user: { role: 'manager' } };
     const { container } = mount();
@@ -613,7 +675,7 @@ describe('RecipeSheet', () => {
     const [url, body] = h.put.mock.calls[0];
     expect(url).toBe(`/recipes/${RID}/cocktails/${CID2}`);
     expect(body.expectedVersionId).toBe(V9);
-    expect(body.lines).toEqual([{ role: 'stocked', inventoryId: TEQ, label: 'tequila', qty: 50, unit: 'ml' }]);
+    expect(body.lines).toEqual([{ role: 'stocked', inventoryId: TEQ, label: 'tequila', qty: 50, unit: 'ml', usablePct: null }]);
   });
 
   it('a new recipe typed for one drink does not appear on another drink with none', async () => {
@@ -757,7 +819,7 @@ describe('RecipeSheet', () => {
     fireEvent.click(save);
     await waitFor(() => expect(h.put).toHaveBeenCalledTimes(1));
     expect(h.put.mock.calls[0][1].lines).toEqual([
-      { role: 'stocked', inventoryId: null, label: 'gin', qty: 2, unit: 'oz' },
+      { role: 'stocked', inventoryId: null, label: 'gin', qty: 2, unit: 'oz', usablePct: null },
       { role: 'untracked', inventoryId: null, label: 'Orange twist garnish', qty: 1, unit: 'each' },
     ]);
   });
@@ -1074,7 +1136,7 @@ describe('RecipeSheet', () => {
     fireEvent.click(within(list).getByRole('button', { name: /Version 4/ }));
     const opened = await screen.findByTestId('recipe-past-version');
     expect(within(opened).getAllByTestId('recipe-line')).toHaveLength(3);
-    expect(opened).toHaveTextContent("Would cost ₺57.00 a serve at today's prices.");
+    expect(opened).toHaveTextContent("Would cost ₺57,00 a serve at today's prices.");
     expect(within(opened).queryByLabelText('Amount')).toBeNull();
 
     fireEvent.click(within(opened).getByRole('button', { name: 'Start from version 4' }));
@@ -1136,7 +1198,7 @@ describe('RecipeSheet', () => {
     serve(negroni({ cost: { perServe: 57, priced: 3, of: 3, complete: true, partial: 1 } }));
     mount();
     expect(await screen.findByTestId('drink-card-cost')).toHaveTextContent(
-      "₺57.00At today's prices; 1 ingredient is priced from the bottles with an invoice only.",
+      "₺57,00At today's prices; 1 ingredient is priced from the bottles with an invoice only.",
     );
   });
 
@@ -1165,7 +1227,7 @@ describe('RecipeSheet', () => {
     // The cost shown is still the saved recipe's, and says so.
     const cards = screen.getByTestId('drink-cards');
     expect(cards).toHaveTextContent("These are the saved recipe’s figures. Save to count your changes.");
-    expect(within(cards).getByTestId('drink-card-cost')).toHaveTextContent('₺57.00');
+    expect(within(cards).getByTestId('drink-card-cost')).toHaveTextContent('₺57,00');
     fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
     await waitFor(() => expect(h.put).toHaveBeenCalledTimes(1));
     const body = h.put.mock.calls[0][1];
@@ -1301,9 +1363,9 @@ describe('RecipeSheet: the cost of unsaved lines', () => {
     expect(body).toEqual({
       yieldServes: 1,
       lines: [
-        { role: 'stocked', inventoryId: GIN, qtyEntered: 30, unitCode: 'ml' },
-        { role: 'stocked', inventoryId: '55555555-5555-4555-8555-555555555555', qtyEntered: 22.5, unitCode: 'ml' },
-        { role: 'stocked', inventoryId: '66666666-6666-4666-8666-666666666666', qtyEntered: 30, unitCode: 'ml' },
+        { role: 'stocked', inventoryId: GIN, qtyEntered: 30, unitCode: 'ml', usablePct: null },
+        { role: 'stocked', inventoryId: '55555555-5555-4555-8555-555555555555', qtyEntered: 22.5, unitCode: 'ml', usablePct: null },
+        { role: 'stocked', inventoryId: '66666666-6666-4666-8666-666666666666', qtyEntered: 30, unitCode: 'ml', usablePct: null },
       ],
     });
     await waitFor(() => expect(screen.getByTestId('drink-card-cost')).toHaveTextContent("Your unsaved lines, at today's prices."));
@@ -1384,7 +1446,7 @@ describe('RecipeSheet: the cost of unsaved lines', () => {
     await waitFor(() => expect(h.post).toHaveBeenCalledTimes(1));
     const [url, body] = h.post.mock.calls[0];
     expect(url).toBe(PREVIEW_URL);
-    expect(body).toEqual({ yieldServes: 1, lines: [{ role: 'stocked', inventoryId: GIN, qtyEntered: 30, unitCode: 'ml' }] });
+    expect(body).toEqual({ yieldServes: 1, lines: [{ role: 'stocked', inventoryId: GIN, qtyEntered: 30, unitCode: 'ml', usablePct: null }] });
     await waitFor(() => expect(screen.getByTestId('drink-card-cost')).toHaveTextContent("Your unsaved lines, at today's prices."));
     expect(screen.getByTestId('drink-card-cost')).toHaveTextContent('30');
     expect(screen.getByTestId('drink-cards')).toHaveTextContent('Nothing else is counted until the recipe is saved.');
@@ -1532,5 +1594,15 @@ describe('a fresh line starts in the unit its kind measures by', () => {
     mount();
     fireEvent.click(await screen.findByRole('button', { name: 'Add an ingredient' }));
     expect(lastUnit()).toBe('ml');
+  });
+});
+
+describe('the sheet’s cards open what is in a serve (r36 recipes audit, gap 9)', () => {
+  it('the energy card moves the focus to the card below it; the margin card reads price less cost', async () => {
+    serve(negroni());
+    mount();
+    fireEvent.click(await screen.findByTestId('drink-card-energy-open'));
+    expect(document.activeElement).toBe(screen.getByTestId('recipe-whatisin-unread'));
+    expect(screen.getByTestId('drink-card-margin')).toHaveTextContent('₺393,00');
   });
 });

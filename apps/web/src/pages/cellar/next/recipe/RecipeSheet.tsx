@@ -12,8 +12,8 @@
  * at today's prices (F7), said once, on the drink's cost card (DrinkCards.tsx):
  * a figure only when every counted line is priced, otherwise how many are,
  * never a partial total dressed as the cost.
- * There is no pour-cost percentage yet: it waits for the house's tax basis
- * (F8), and a percentage of a price that includes KDV would mislead.
+ * The pour-cost card says the share of the price as the list has it, in the
+ * house's form, and that whether that price includes tax is not recorded.
  *
  * Typed lines are never replaced behind the editor's back. The app refetches
  * on focus and on mount (App.tsx: staleTime 5s, refetchOnWindowFocus), so a
@@ -78,18 +78,26 @@ import {
   type SaveRecipeBody,
   type ShelfItem,
 } from '../../../../services/api/recipes';
-import LineRow, { LineRowRead, rowName, rowQty, type DraftRow } from './LineRow';
+import LineRow, { LineRowRead, rowName, rowQty, rowUsable, USABLE_BAD, type DraftRow } from './LineRow';
 import { draftId, draftKey, dropDraft, dropDraftsForDrink, keepDraft, takeDraft, type DraftMeta } from './drafts';
 import { parseLine, parseSpec, type ProposedLine } from './parseSpec';
 import { amountWithUnit, qtyText, readsAsThousandAmbiguous } from './units';
 import DrinkCards, { type DraftCost } from './DrinkCards';
+import { useHouseKey } from './useHouseKey';
+
+import { PhotoControls, PhotoFrame } from './DrinkPhoto';
 import { useHousePercent } from './useHousePercent';
+import { useListTax } from './useListTax';
 import { useSayGrams } from './WeighBox';
 import WhatIsInAServe from './WhatIsInAServe';
-import { recipeWords, type RecipeWords } from './recipeWords';
+import YieldForm from './YieldForm';
+import { NO_COST_DIFFERENCE, costDifference, diffLines, diffMeta } from './versionDiff';
 import RecipeTaste, { RecipeTasteLine } from './RecipeTaste';
+import RecipeCard from './RecipeCard';
 import { UNREACHABLE_WORDS } from '../../../../lib/unreachable';
 import { SHEET_HOLD_ROOM } from './holdRoom';
+import { recipeWords, type RecipeWords } from './recipeWords';
+import { useHouseDate } from './useHouseDate';
 import {
   useCanEditRecipe,
   useCostPreview,
@@ -130,6 +138,7 @@ function fromServer(l: RecipeLine): DraftRow {
     key: l.id || nextKey(),
     role: l.role,
     inventoryId: l.inventoryId,
+    ...(l.role === 'made' ? { componentId: l.componentId ?? null, componentName: l.componentName ?? null } : {}),
     itemName: l.itemName,
     itemKind: l.itemKind,
     itemUom: l.itemUom ?? null,
@@ -138,6 +147,7 @@ function fromServer(l: RecipeLine): DraftRow {
     qtyText: qtyText(l.qtyEntered),
     storedQty: l.qtyEntered,
     unit: (l.unitCode as DraftRow['unit']) ?? '',
+    usablePct: l.role === 'stocked' ? (l.usablePct ?? null) : null,
     saved: {
       status: l.status,
       costPerServe: l.costPerServe,
@@ -179,8 +189,26 @@ export function fromProposal(p: ProposedRow): DraftRow {
     label: p.label,
     qtyText: qtyText(p.qty),
     unit: p.unit ?? '',
+    usablePct: null,
     saved: null,
   };
+}
+
+/**
+ * A draft kept before lines carried their usable share has none (undefined),
+ * and a save would send none, which the gateway stores as all of it. Each
+ * such line takes the share of the saved line at the same place when that
+ * line pours from the same good, else null: a share is never carried onto a
+ * different good.
+ */
+export function withSavedUsable(rows: DraftRow[], saved: RecipeLine[]): DraftRow[] {
+  if (!rows.some((r) => r.usablePct === undefined)) return rows;
+  return rows.map((r, i) => {
+    if (r.usablePct !== undefined) return r;
+    const s = saved[i];
+    const same = r.role === 'stocked' && r.inventoryId && s && s.role === 'stocked' && s.inventoryId === r.inventoryId;
+    return { ...r, usablePct: same ? (s.usablePct ?? null) : null };
+  });
 }
 
 /** Serves, glass, garnish and method of a saved version, as a draft holds them. */
@@ -237,12 +265,6 @@ function count(n: number, one: string, many: string) {
   return `${n} ${n === 1 ? one : many}`;
 }
 
-function when(iso: string): string {
-  const d = new Date(iso);
-  if (!Number.isFinite(d.getTime())) return 'at a time that was not recorded';
-  return d.toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-}
-
 const UUIDISH = /^[0-9a-f]{8}-[0-9a-f]{4}-/i;
 
 /** The old recipe box's rows exactly as they were written, for anyone to read. */
@@ -270,13 +292,17 @@ function PastVersion({
   versionId,
   onStartFrom,
   say,
+  current,
 }: {
   cocktailId: string | RecipeOwner;
   versionId: string;
   onStartFrom: ((v: RecipeVersion) => void) | null;
   say: ((n: number) => string) | null;
+  /** The version on the sheet and its cost at today's prices, to say what differs (r109 drinks-g4). */
+  current: { version: RecipeVersion; cost: CocktailRecipe['cost'] } | null;
 }) {
   const v = useRecipeVersion(cocktailId, versionId, true);
+  const sayPct = useHousePercent();
   if (v.loading) return <p className="cl-note" role="status">Reading this version…</p>;
   if (v.error || !v.data) {
     return (
@@ -286,15 +312,38 @@ function PastVersion({
     );
   }
   const { version, cost } = v.data;
+  const unit = ownerOf(cocktailId).kind === 'dish' ? 'plate' : 'serve';
   return (
     <div className="cl-rcp-past" data-testid="recipe-past-version">
       <ol className="cl-rcp-lines">
         {version.lines.map((l) => (
-          <LineRowRead key={l.id} row={fromServer(l)} />
+          <LineRowRead key={l.id} row={fromServer(l)} sayPct={sayPct} />
         ))}
       </ol>
       {say && cost?.complete && cost.perServe != null ? (
-        <p className="cl-note">Would cost {say(cost.perServe)} a {ownerOf(cocktailId).kind === 'dish' ? 'plate' : 'serve'} at today's prices.</p>
+        <p className="cl-note">Would cost {say(cost.perServe)} a {unit} at today's prices.</p>
+      ) : null}
+      {current ? (
+        <div className="cl-vdiff" data-testid="recipe-version-diff">
+          <p className="cl-note" style={{ margin: 0 }}>{`Against the current version ${current.version.version}:`}</p>
+          <ul>
+            {[...diffMeta(version, current.version, unit).map((text) => ({ kind: 'changed' as const, text })), ...diffLines(version.lines, current.version.lines)]
+              .filter((d) => d.kind !== 'same')
+              .map((d, i) => (
+                <li key={i} className="cl-vdiff-item" data-kind={d.kind}>
+                  {d.kind === 'changed' ? `Changed: ${d.text}` : d.text}
+                </li>
+              ))}
+          </ul>
+          {diffLines(version.lines, current.version.lines).every((d) => d.kind === 'same') && diffMeta(version, current.version, unit).length === 0 ? (
+            <p className="cl-note" style={{ margin: 0 }}>The same recipe as the current one.</p>
+          ) : null}
+          {say ? (
+            <p className="cl-note" style={{ margin: 0 }} data-testid="recipe-version-cost-diff">
+              {cost && current.cost ? costDifference(cost, current.cost, say, unit) : NO_COST_DIFFERENCE}
+            </p>
+          ) : null}
+        </div>
       ) : null}
       {onStartFrom ? (
         <button type="button" className="cl-btn cl-focus" style={{ marginTop: 6 }} onClick={() => onStartFrom(version)}>
@@ -316,14 +365,18 @@ function Versions({
   currentId,
   onStartFrom,
   say,
+  current,
 }: {
   cocktailId: string | RecipeOwner;
   currentId: string | null;
   onStartFrom: ((v: RecipeVersion) => void) | null;
   say: ((n: number) => string) | null;
+  current: { version: RecipeVersion; cost: CocktailRecipe['cost'] } | null;
 }) {
   const v = useRecipeVersions(cocktailId, true);
   const [open, setOpen] = useState<string | null>(null);
+  // The house's form, as its money is, not the reader's browser's (r109 walk N5).
+  const sayDate = useHouseDate();
   if (v.loading) return <p className="cl-note" role="status">Reading the earlier versions…</p>;
   if (v.error || !v.data) {
     return (
@@ -345,7 +398,7 @@ function Versions({
             onClick={() => setOpen((o) => (o === x.versionId ? null : x.versionId))}
           >
             <span className="cl-num">Version {x.version}</span>
-            <span className="cl-dim"> · {when(x.createdAt)}</span>
+            <span className="cl-dim"> · {sayDate(x.createdAt, true) ?? 'at a time that was not recorded'}</span>
             {x.authorName ? (
               <span className="cl-dim"> · {x.authorName}</span>
             ) : x.author && !UUIDISH.test(x.author) ? (
@@ -354,7 +407,7 @@ function Versions({
             <span className="cl-dim"> · {count(x.lineCount, 'ingredient', 'ingredients')}</span>
           </button>
           {open === x.versionId ? (
-            <PastVersion cocktailId={cocktailId} versionId={x.versionId} onStartFrom={onStartFrom} say={say} />
+            <PastVersion cocktailId={cocktailId} versionId={x.versionId} onStartFrom={onStartFrom} say={say} current={current} />
           ) : null}
         </li>
       ))}
@@ -393,12 +446,15 @@ export function costPreviewBody(rows: DraftRow[], serves: number): { body: Previ
   if (rows.length > MAX_LINES) return null;
   const lines: PreviewCostBody['lines'] = [];
   const labels: string[] = [];
+  // The preview prices stocked and untracked lines only: a draft with a made line keeps its saved figures.
+  if (rows.some((r) => r.role === 'made')) return null;
   for (const r of rows) {
     const q = rowQty(r);
     const whole = q !== null && q <= MAX_LINE_QTY && r.unit !== '';
     if (r.role === 'stocked') {
-      if (!whole || !r.inventoryId) return null;
-      lines.push({ role: 'stocked', inventoryId: r.inventoryId, qtyEntered: q, unitCode: r.unit });
+      const usable = rowUsable(r);
+      if (!whole || !r.inventoryId || usable === 'bad') return null;
+      lines.push({ role: 'stocked', inventoryId: r.inventoryId, qtyEntered: q, unitCode: r.unit, usablePct: usable });
       labels.push(rowName(r));
     } else if (whole) {
       lines.push({ role: 'untracked', inventoryId: null, qtyEntered: q, unitCode: r.unit });
@@ -431,6 +487,7 @@ export function whyBlocked(rows: DraftRow[], serves: number = 1, words: RecipeWo
       return `${named(i)} is more than one line can hold. The most is ${MAX_LINE_QTY.toLocaleString('en-US')} ${r.unit || 'of its unit'}.`;
     }
     if (r.unit === '') return `${named(i)} needs a unit.`;
+    if (rowUsable(r) === 'bad') return `${named(i)}: ${USABLE_BAD}`;
     if (r.role === 'stocked' && r.inventoryId && r.itemGone) {
       return `${named(i)} is linked to something ${r.itemGone} from your shelf. Link it again, or mark it not counted.`;
     }
@@ -457,6 +514,8 @@ function Sheet({ owner, holdRoom }: { owner: RecipeOwner; holdRoom: boolean }) {
   const canEdit = useCanEditRecipe();
   const sayMoney = useHouseMoney();
   const sayPct = useHousePercent();
+  const houseKey = useHouseKey();
+  const listTax = useListTax();
   const sayGrams = useSayGrams();
   const save = useSaveRecipe(owner);
   const { user, activeRestaurantId } = useAuth();
@@ -552,6 +611,16 @@ function Sheet({ owner, holdRoom }: { owner: RecipeOwner; holdRoom: boolean }) {
     if (seededFrom.current !== undefined && dirty) return;
     seed(data);
   }, [data, versionId, dirty, seed]);
+
+  // A kept draft whose lines predate the usable share takes the saved share,
+  // read from the version the draft was opened on only.
+  const savedLines = data?.current && data.current.versionId === openedFrom ? data.current.lines : null;
+  useEffect(() => {
+    if (!data) return;
+    const from = savedLines ?? [];
+    setRows((rs) => (rs ? withSavedUsable(rs, from) : rs));
+    setSetAside((rs) => (rs ? withSavedUsable(rs, from) : rs));
+  }, [data, savedLines]);
 
   const dirtyNow = useRef(dirty);
   dirtyNow.current = dirty;
@@ -676,9 +745,12 @@ function Sheet({ owner, holdRoom }: { owner: RecipeOwner; holdRoom: boolean }) {
       lines: lines.map((r) => ({
         role: r.role,
         inventoryId: r.role === 'stocked' ? r.inventoryId : null,
+        ...(r.role === 'made' ? { componentId: r.componentId ?? null } : {}),
         label: rowName(r),
         qty: rowQty(r) as number,
         unit: r.unit as string,
+        // Always sent: a line without it is saved as all of it, which wiped a share set elsewhere.
+        ...(r.role === 'stocked' ? { usablePct: rowUsable(r) as number | null } : {}),
       })),
     };
     if (m.method.trim()) body.method = m.method.trim();
@@ -746,8 +818,17 @@ function Sheet({ owner, holdRoom }: { owner: RecipeOwner; holdRoom: boolean }) {
       {/* The drink opens on its cards, then what is in a serve, then its lines
           (founder ask: a drink shows its KPI cards, then a nutrition card). */}
       <RecipeTasteLine kind={owner.kind} subjectId={cocktailId} restaurantId={activeRestaurantId ?? null} hasRecipe={(data.current?.lines.length ?? 0) > 0} />
-      <DrinkCards data={data} sayMoney={say} sayPct={sayPct} unsaved={canEdit && dirty} draftCost={draftCost} />
-      <WhatIsInAServe data={data} unsaved={canEdit && dirty} />
+      <DrinkCards
+        data={data}
+        sayMoney={say}
+        sayPct={sayPct}
+        tax={listTax}
+        unsaved={canEdit && dirty}
+        draftCost={draftCost}
+        nutritionId={`rcp-whatisin-${cocktailId}`}
+        house={houseKey}
+      />
+      <WhatIsInAServe data={data} unsaved={canEdit && dirty} id={`rcp-whatisin-${cocktailId}`} />
       <RecipeTaste
         kind={owner.kind}
         subjectId={cocktailId}
@@ -764,6 +845,16 @@ function Sheet({ owner, holdRoom }: { owner: RecipeOwner; holdRoom: boolean }) {
         </dl>
       </header>
 
+      {/* A drink's photo (r110 drinks-g3): any role sees it; an owner or manager adds, replaces or removes it. */}
+      {!isDish && (data.cocktail.photoUrl || canEdit) ? (
+        <div className="cl-rcp-photo" data-testid="recipe-photo">
+          <PhotoFrame url={data.cocktail.photoUrl} alt={data.cocktail.name} testId="recipe-photo-frame" />
+          {canEdit ? <PhotoControls cocktailId={cocktailId} hasPhoto={Boolean(data.cocktail.photoUrl)} /> : null}
+        </div>
+      ) : null}
+
+      <RecipeCard data={data} words={words} canSeeCost={money} sayMoney={sayMoney} sayPct={sayPct} tax={listTax} />
+
       {lines.length > 0 ? (
         <ol className="cl-rcp-lines">
           {lines.map((r) =>
@@ -779,7 +870,7 @@ function Sheet({ owner, holdRoom }: { owner: RecipeOwner; holdRoom: boolean }) {
                 sayGrams={sayGrams}
               />
             ) : (
-              <LineRowRead key={r.key} row={r} />
+              <LineRowRead key={r.key} row={r} sayPct={sayPct} />
             ),
           )}
         </ol>
@@ -790,6 +881,8 @@ function Sheet({ owner, holdRoom }: { owner: RecipeOwner; holdRoom: boolean }) {
           {repeated.map(([name, n]) => `${name} is on ${n} lines; a ${words.unit} takes all of them.`).join(' ')}
         </p>
       ) : null}
+
+      {canEdit && isDish ? <YieldForm dishId={owner.id} current={data.yield} /> : null}
 
       {canEdit && (lines.length > 0 || data.current) ? (
         <div className="cl-rcp-meta" data-testid="recipe-meta">
@@ -955,7 +1048,7 @@ function Sheet({ owner, holdRoom }: { owner: RecipeOwner; holdRoom: boolean }) {
             onClick={() =>
               edit((rs) => [
                 ...rs,
-                { key: nextKey(), role: 'stocked', inventoryId: null, itemName: null, itemKind: null, label: '', qtyText: '', unit: words.newLineUnit, saved: null },
+                { key: nextKey(), role: 'stocked', inventoryId: null, itemName: null, itemKind: null, label: '', qtyText: '', unit: words.newLineUnit, usablePct: null, saved: null },
               ])
             }
           >
@@ -1038,7 +1131,13 @@ function Sheet({ owner, holdRoom }: { owner: RecipeOwner; holdRoom: boolean }) {
             Earlier versions ({earlier})
           </button>
           {showVersions ? (
-            <Versions cocktailId={owner} currentId={versionId} onStartFrom={canEdit ? startFrom : null} say={say} />
+            <Versions
+              cocktailId={owner}
+              currentId={versionId}
+              onStartFrom={canEdit ? startFrom : null}
+              say={say}
+              current={data.current ? { version: data.current, cost: data.cost } : null}
+            />
           ) : null}
         </div>
       ) : null}

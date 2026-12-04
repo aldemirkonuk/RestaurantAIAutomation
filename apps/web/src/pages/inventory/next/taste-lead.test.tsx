@@ -26,7 +26,7 @@ const data = (axes: Record<string, TasteAxis>, lead: string[] | null | undefined
   effective: { axes, descriptors: [], texture: [], conflicts: [] },
   layers: [{
     source: 'recipe', version: 1, method: 'computed', statedByName: null, statedAt: null, hasNote: false, noteText: null,
-    basis: lead === undefined ? undefined : { notKnown: notKnown as never, lineSources: [], unknownNames: [], lead },
+    basis: lead === undefined ? undefined : { notKnown: notKnown as never, lineSources: [], unknownNames: [], lead, unweighed: 0 },
   }],
 });
 

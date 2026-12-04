@@ -169,7 +169,14 @@ describe("isDocumentLike", () => {
   });
 
   it("rejects unrelated file types", () => {
-    expect(isDocumentLike("application/zip", "archive.zip")).toBe(false);
+    // A zip is no longer judged by its name (PR 1043 review): what is inside
+    // decides, and the sweep records a zip with no e-invoice as not a paper.
+    expect(
+      isDocumentLike(
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "prices.xlsx",
+      ),
+    ).toBe(false);
     expect(isDocumentLike("text/calendar", "invite.ics")).toBe(false);
   });
 });
@@ -305,6 +312,16 @@ describe("DocumentExtractorService — printed price base (BT-149/BT-150)", () =
     );
     expect(d.lines[0].priceBaseUom).toBeNull();
     expect(d.warnings.join(" ")).toMatch(/magnum/);
+    // Audit D1: the glyph stays on the line, so the cost seam can refuse it.
+    expect(d.lines[0].printed?.priceBaseUom).toBe("magnum");
+  });
+
+  it("keeps an unmapped unit's glyph beside the `each` it counts as (audit D1)", () => {
+    const line = { qty: 2, uom: "kutu", packSize: 12, unitPrice: 264, lineTotal: 528 };
+    const d = svc.normalize(json({ docType: "invoice", lines: [line, { ...line, printed: { uom: "KUTU" } }] }), "test");
+    expect(d.lines.map((l) => [l.uom, l.printed?.uom])).toEqual([["each", "kutu"], ["each", "KUTU"]]);
+    // A unit that maps keeps no invented glyph.
+    expect(svc.normalize(json({ docType: "invoice", lines: [{ ...line, uom: "case" }] }), "test").lines[0].printed).toBeUndefined();
   });
 });
 

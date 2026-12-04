@@ -22,13 +22,13 @@ export interface RecipeWords {
   /** What the recipe makes: "drink" or "dish". */
   thing: 'drink' | 'dish';
   /** What a part-priced cost was priced from: "the bottles that have an invoice". */
-  stockWord: 'bottles' | 'deliveries';
+  stockWord: 'bottles' | 'goods';
   /** One of what the shelf counts, when the shelf does not say: "one bottle of gin". */
   container: 'bottle' | 'pack';
   /** The container a volume line comes out of, said when no price can be found. */
   pourFrom: string;
   /** What a volume line comes out of, in "link the item it ... from". */
-  comesFrom: 'pours' | 'comes';
+  comesFrom: 'pours from' | 'is bought as';
   /** What a paste is called: a bartender's spec, or a kitchen's recipe. */
   pasteWord: 'spec' | 'recipe';
   pastePlaceholder: string;
@@ -58,7 +58,7 @@ const DRINK: RecipeWords = {
   stockWord: 'bottles',
   container: 'bottle',
   pourFrom: 'the single bottle you pour from',
-  comesFrom: 'pours',
+  comesFrom: 'pours from',
   pasteWord: 'spec',
   pastePlaceholder: '1½ oz gin\n2 dashes Angostura\n1 egg white\nOrange twist garnish',
   garnishPlaceholder: 'Orange peel',
@@ -72,10 +72,10 @@ const DRINK: RecipeWords = {
 const DISH: RecipeWords = {
   unit: 'plate',
   thing: 'dish',
-  stockWord: 'deliveries',
+  stockWord: 'goods',
   container: 'pack',
-  pourFrom: 'the single bottle, tin or pack it comes from',
-  comesFrom: 'comes',
+  pourFrom: 'the single pack you buy it in',
+  comesFrom: 'is bought as',
   pasteWord: 'recipe',
   // Every line parses with a unit and no flag (recipeWords.test.ts holds that).
   pastePlaceholder: '250 g bread flour\n2 lemons\n100 ml olive oil\nChopped parsley garnish',

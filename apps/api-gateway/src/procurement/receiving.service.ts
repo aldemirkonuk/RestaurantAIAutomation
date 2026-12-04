@@ -167,6 +167,14 @@ export interface DoorReceiptInput {
   driverName?: string | null;
   /** What the order expected, IN THE SAME UNIT AS `countedQty`. */
   expectedQtyInCountedUom?: number | null;
+  /**
+   * ADR 0059 L3: what the paper read at the door suggested, in the counted
+   * unit, and whether the receiver sealed it unchanged. NULL on both when no
+   * reading was offered: `false` would claim a person overrode a number that
+   * was never shown.
+   */
+  suggestedQtyInCountedUom?: number | null;
+  suggestionAccepted?: boolean | null;
 }
 
 /**
@@ -295,7 +303,11 @@ export class ReceivingService {
     // synchronous, and it names the question they can answer in two seconds
     // ("cases or bottles?"). The web door client already treats 4xx as a
     // permanent refusal and surfaces it rather than retrying (`doorOutbox.ts`).
-    const uom: Uom | null = normalizeUom(input.countedUom);
+    // A weight reads (`kg`, R8) but `counted_uom` keeps the seven container
+    // units: refused here by name, never a CHECK failure on insert.
+    const read: Uom | null = normalizeUom(input.countedUom);
+    const uom: Uom | null =
+      read && (ORDER_UNIT_TYPES as readonly string[]).includes(read) ? read : null;
     if (!uom) {
       this.logger.warn(
         `door receipt refused for order ${input.orderId}: unit ` +
@@ -382,6 +394,9 @@ export class ReceivingService {
       signed_by_initials: input.signedByInitials ?? null,
       driver_name: input.driverName ?? null,
       expected_qty_bottles: expectedBottles,
+      // ADR 0059 L3 (proposal-receipt row 1.9): the door's label, kept.
+      suggested_qty: input.suggestedQtyInCountedUom ?? null,
+      suggestion_accepted: input.suggestionAccepted ?? null,
     };
 
     const { data: event, error: evErr } = await this.db

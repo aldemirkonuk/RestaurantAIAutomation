@@ -28,8 +28,9 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
+import { useSortFlip } from './useSortFlip';
 import { useSearchParams } from 'react-router-dom';
-import { AlertTriangle, Check, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { AlertTriangle, Check, Copy, Pencil, Plus, Trash2, X } from 'lucide-react';
 import {
   BOOK_LABEL,
   BOOK_ORDER,
@@ -39,18 +40,31 @@ import {
   type HouseBookId,
 } from './cellar-format';
 import RecipeSheet from './recipe/RecipeSheet';
+import RecipeBook from './recipe/RecipeBook';
+import PlanPrep from './recipe/PlanPrep';
+import LearnSpecs from './recipe/LearnSpecs';
+import { COPY_CANNOT_CARRY, COPY_RECIPE_FAILED, copyFields, copyRefused, copySaid, type CopySource } from './recipe/copyDrink';
 import MenuDrinksOffer from './MenuDrinksOffer';
+import LooseLines from './recipe/LooseLines';
+import SwapGood from './recipe/SwapGood';
+import { readingRowCount } from './readingRows';
 import { PRICE_UNREAD, priceText, readPrice } from './recipe/price-text';
-import { pourCostShare } from './recipe/DrinkCards';
+import { ShareBasisCaption, ShareFigure, marginPerServe, pourCostShare } from './recipe/DrinkCards';
+import { ExportMenu } from '../../../components/ui/ExportMenu';
+import { exportTable, type TableExportFormat } from '../../../lib/tableExport';
+import { FIRST_DIR, drinkNumbers, exportColumns, sortDrinks, stripFor, stripSaid, type SortDir, type SortKey } from './registerFigures';
+import { useListTax } from './recipe/useListTax';
+import type { ListTax } from './recipe/listTax';
 import { useCanEditRecipe, useDrinkFigures, useHouseMoney, useMenuPrices } from './recipe/useRecipe';
 import { AllergenCell, AllergenCheck, keptFor } from './recipe/ListAllergens';
-import { CostWaits, NoRecipeYet } from './recipe/ListCostWaits';
+import { CostWaits, NoCostYet, NoRecipeYet, costNotKnown } from './recipe/ListCostWaits';
 import { MENU_PRICES_UNREAD, MenuPriceCell } from './recipe/MenuPriceCell';
 import UseMenuPrice from './recipe/UseMenuPrice';
 import { useHousePercent, type SayPercent } from './recipe/useHousePercent';
 import type { DrinkFigureRow } from '../../../services/api/recipes';
 import { SHEET_HOLD_ROOM } from './recipe/holdRoom';
 import {
+  useCocktailManages,
   useCocktailRegister,
   useCocktailWrites,
   type CocktailInput,
@@ -122,12 +136,14 @@ function drinkCells(
   read: boolean,
   say: (n: number | null | undefined) => string,
   sayPct: SayPercent,
+  tax: ListTax,
 ) {
   const dim = <span className="cl-dim">{EM}</span>;
-  if (!read || !f || !f.hasRecipe) return { cost: dim, share: dim };
+  if (!read || !f || !f.hasRecipe) return { cost: dim, share: dim, margin: dim };
   const per = f.cost?.complete ? f.cost.perServe : null;
   const part = f.cost?.partial ?? 0;
-  const share = pourCostShare(f.cost, price);
+  const share = pourCostShare(f.cost, price, tax);
+  const m = marginPerServe(f.cost, price, tax);
   return {
     cost:
       per == null ? (
@@ -145,7 +161,8 @@ function drinkCells(
       ) : (
         say(per)
       ),
-    share: 'pct' in share ? sayPct(share.pct) : 'Not known',
+    share: 'pct' in share ? <ShareFigure text={sayPct(share.pct)} tax={tax} /> : 'Not known',
+    margin: 'margin' in m ? (m.margin < 0 ? `\u2212${say(-m.margin)}` : say(m.margin)) : 'Not known',
   };
 }
 
@@ -177,7 +194,10 @@ export default function CocktailRegister({
   registerLoading: boolean;
 }) {
   const { data, loading, error } = useCocktailRegister(true);
-  const { create, amend, retire } = useCocktailWrites();
+  const { create, amend, retire, copy } = useCocktailWrites();
+  // Recording, amending and retiring a cocktail are an owner's or a manager's;
+  // the gateway refuses them to staff with 403, so staff are not offered them.
+  const manages = useCocktailManages();
   // The house's money, as the drink's own cards print it: the cellar's
   // `money()` wrote $ for every house, so a lira list read "$14.00" beside
   // cards that read "₺14.00" (r7 browser check, 2026-11-12).
@@ -192,8 +212,11 @@ export default function CocktailRegister({
   const menu = useMenuPrices('drink', seesCost);
   const showMenu = Boolean(seesCost && menu.byId && (menu.currentMenus ?? 0) > 0);
   const sayPct = useHousePercent();
+  const tax = useListTax();
   const [draft, setDraft] = useState<Draft | null>(null);
   const [editId, setEditId] = useState<string | null>(null);
+  // The drink the open form is a copy of: nothing is written until Save.
+  const [copyOf, setCopyOf] = useState<CopySource | null>(null);
   // /cocktails?open=<id> opens that drink: the inventory drawer's "used in"
   // lines link here, so a good leads to the drink that uses it, and the drink
   // opens on its cards and its nutrition card.
@@ -231,6 +254,7 @@ export default function CocktailRegister({
   const [query, setQuery] = useState('');
   const [allergen, setAllergen] = useState('');
   const [onlyBare, setOnlyBare] = useState(false);
+  const [onlyUncosted, setOnlyUncosted] = useState(false);
 
   // A link to a drink this house's list does not hold is said, not ignored.
   const linkedRow = openParam ? (data?.rows ?? []).find((c) => c.id === openParam) ?? null : null;
@@ -245,8 +269,87 @@ export default function CocktailRegister({
   const byAllergen = searched.filter((c) => keptFor(figures.byId?.get(c.id)?.allergens, allergen));
   // Which drinks have no recipe: known only once the figures are read.
   const bareIds = figures.byId ? (data?.rows ?? []).filter((c) => !figures.byId?.get(c.id)?.hasRecipe).map((c) => c.id) : [];
-  const rows = seesCost && onlyBare ? byAllergen.filter((c) => bareIds.includes(c.id)) : byAllergen;
+  // Drinks with a recipe whose cost is not known (a line has no price). Said only once the figures are read.
+  const uncostedIds =
+    figures.byId && !figures.costsUnread
+      ? (data?.rows ?? []).filter((c) => {
+          const f = figures.byId?.get(c.id);
+          return Boolean(f?.hasRecipe) && costNotKnown(f?.cost);
+        }).map((c) => c.id)
+      : [];
+  // A switch narrows the list only while what it narrows by is read: unread, the list stays whole and the switch says so.
+  const listFiguresRead = Boolean(figures.byId);
+  const costsRead = listFiguresRead && !figures.costsUnread;
+  const rows = !seesCost
+    ? byAllergen
+    : onlyBare && listFiguresRead
+      ? byAllergen.filter((c) => bareIds.includes(c.id))
+      : onlyUncosted && !onlyBare && costsRead
+        ? byAllergen.filter((c) => uncostedIds.includes(c.id))
+        : byAllergen;
+  const figuresRead = Boolean(figures.byId) && !figures.costsUnread;
+  const numbersOf = (c: (typeof rows)[number]) => drinkNumbers(c.price ?? null, figures.byId?.get(c.id), figuresRead, tax);
+  const [sort, setSort] = useState<{ key: SortKey; dir: SortDir } | null>(null);
+  const bodyRef = useRef<HTMLTableSectionElement | null>(null);
+  // Rows that stay slide when a filter or the search changes the row set, as they do for a sort (r108 DD-r108-33):
+  // `before()` runs in the change, and the set's ids join the key so the layout effect runs once the new rows are drawn.
+  const flip = useSortFlip(bodyRef, `${sort?.key ?? ''}:${sort?.dir ?? ''}:${rows.map((c) => c.id).join(',')}`);
+  const slid = <T,>(set: (v: T) => void) => (v: T) => { flip.before(); set(v); };
+  const pressSort = (key: SortKey) => {
+    flip.before();
+    setSort((cur) => {
+      if (!cur || cur.key !== key) return { key, dir: FIRST_DIR[key] };
+      if (cur.dir === FIRST_DIR[key]) return { key, dir: cur.dir === 'asc' ? 'desc' : 'asc' };
+      return null;
+    });
+  };
+  const shown = sortDrinks(rows, sort?.key ?? null, sort?.dir ?? 'asc', numbersOf);
+  const strip = stripFor(rows.map(numbersOf), tax);
+  const sortHead = (key: SortKey, label: string) => (
+    <th scope="col" style={{ textAlign: 'right' }} aria-sort={sort?.key === key ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
+      <button type="button" className="cl-sort cl-focus" onClick={() => pressSort(key)} data-testid={`sort-${key}`}>
+        {label}
+        <span aria-hidden className="cl-sort-mark">{sort?.key === key ? (sort.dir === 'asc' ? '\u2191' : '\u2193') : ''}</span>
+      </button>
+    </th>
+  );
+  const exportList = (format: TableExportFormat) =>
+    exportTable({
+      format,
+      rows: shown.map((c) => ({ ...c, numbers: numbersOf(c) })),
+      columns: exportColumns(seesCost),
+      filename: 'cocktails',
+      title: 'Cocktails',
+    });
   const openShown = Boolean(openId && rows.some((x) => x.id === openId));
+  // A drink a link named opens only once the table under it has laid out: the
+  // stand first draws closed, then (after a forced style flush, so the change is
+  // seen as a change) opens with its own settle. The page then reads as one
+  // entrance, table then leaf, not a table and a leaf in the same frame. A click
+  // is the person's own act and opens at once. `steady` is the settle done (340 ms: the 320 ms settle token, plus a frame or two); the
+  // books below the leaf stay unseen until then, so they are not seen to move.
+  const [linked] = useState(Boolean(openParam));
+  const [laid, setLaid] = useState(!linked);
+  const [steady, setSteady] = useState(!linked);
+  const standRef = useRef<HTMLDivElement | null>(null);
+  const listed = !loading && Boolean(data);
+  useEffect(() => {
+    if (laid || !listed) return;
+    standRef.current?.getBoundingClientRect();
+    setLaid(true);
+  }, [laid, listed]);
+  useEffect(() => {
+    if (!laid || steady) return;
+    const t = setTimeout(() => setSteady(true), 340);
+    return () => clearTimeout(t);
+  }, [laid, steady]);
+  // The books below the list (and, by data-settling, the signature) also wait
+  // for the menu-and-till read: it lands after the list, and the ledger grows
+  // from its one-line "Reading..." to the sentence and table, which pushed the
+  // signature down as a shift (CLS 0.235 at 375, perf-p8-4). Unseen they hold
+  // their room, so the growth is out of sight; a failed read is not "loading",
+  // so it still says it failed.
+  const settling = loading || registerLoading || (linked && listed && !steady);
   // The recipe opens below the whole list, so a drink opened by a click (or a
   // link) is brought into view whenever its heading would land off the screen;
   // otherwise a click on a top row of a long list seemed to do nothing
@@ -261,6 +364,7 @@ export default function CocktailRegister({
   const submit = async () => {
     if (!draft?.name?.trim() || priceRead.bad) return;
     const { priceText: _typed, ...fields } = draft;
+    if (copyOf) return saveCopy(copyOf, priceRead.price == null ? fields : { ...fields, price: priceRead.price });
     try {
       if (editId) {
         // An amend sends the price it reads, null included: a cleared box
@@ -282,6 +386,33 @@ export default function CocktailRegister({
     }
   };
 
+  // Copy: the form opens first, on the copy's own name ("Gimlet copy") with the
+  // source's section, glass, method and garnish and no price. Nothing is written
+  // until Save; Leave it writes nothing (r107 drinks walk F6: writing first left
+  // a stray "Gimlet copy" behind a Leave it).
+  const doCopy = (c: (typeof rows)[number]) => {
+    setEditId(null);
+    setCopyOf(c);
+    changeDraft({ ...copyFields(c), priceText: '' });
+  };
+
+  // Save on a copy: the new drink, then its recipe (two writes). A refused
+  // first write leaves the form open and the list unchanged; a refused recipe
+  // keeps the drink and says so.
+  const saveCopy = async (src: CopySource, input: CocktailInput) => {
+    const from = src.display_name ?? src.name;
+    try {
+      const out = await copy.mutateAsync({ src, input });
+      setDraft(null);
+      setCopyOf(null);
+      if (out.state === 'cannot') return setSaid(COPY_CANNOT_CARRY);
+      setSaid(out.state === 'recipe_failed' ? COPY_RECIPE_FAILED : copySaid((input.name ?? '').trim(), from));
+      setOpenId(out.id);
+    } catch (e) {
+      setSaid(copyRefused(e instanceof Error ? e.message : null));
+    }
+  };
+
   const doRetire = async (id: string, name: string) => {
     try {
       await retire.mutateAsync(id);
@@ -296,7 +427,7 @@ export default function CocktailRegister({
   };
 
   return (
-    <div data-testid="cocktail-register">
+    <div className="cl-cocktails" data-testid="cocktail-register" data-settling={settling ? 'true' : undefined}>
       <div className="cl-row-controls">
         <label htmlFor="cl-ck-search" className="cl-sr">Search this house’s cocktails</label>
         <input
@@ -305,32 +436,49 @@ export default function CocktailRegister({
           type="search"
           placeholder="Search cocktail, section, method…"
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => { flip.before(); setQuery(e.target.value); }}
           style={{ minWidth: 220, flex: '1 1 220px' }}
         />
-        <button
-          type="button"
-          className="cl-btn cl-focus"
-          data-on={draft !== null && editId === null}
-          onClick={() => {
-            changeDraft(draft && editId === null ? null : {});
-            setEditId(null);
-          }}
-          style={{ marginLeft: 'auto' }}
-        >
-          <Plus size={13} aria-hidden />
-          Add a cocktail
-        </button>
+        {manages ? (
+          <button
+            type="button"
+            className="cl-btn cl-focus"
+            data-on={draft !== null && editId === null && copyOf === null}
+            onClick={() => {
+              changeDraft(draft && editId === null && copyOf === null ? null : {});
+              setEditId(null);
+              setCopyOf(null);
+            }}
+            style={{ marginLeft: 'auto' }}
+          >
+            <Plus size={13} aria-hidden />
+            Add a cocktail
+          </button>
+        ) : null}
       </div>
+      {manages ? null : (
+        <p className="cl-note" data-testid="cocktail-who-writes">
+          An owner or a manager keeps this list: adding, amending or taking a
+          cocktail off, and writing its recipe, are theirs.
+        </p>
+      )}
 
       {said ? <p className="cl-note" role="status" data-testid="cocktail-said">{said}</p> : null}
 
       {seesCost ? <MenuDrinksOffer /> : null}
+      {/* Every drink's lines with no shelf good, in one queue (r108 drinks-g9); owners and managers. */}
+      <LooseLines manages={manages} />
+      {/* Swap one good for another in every drink (r108 drinks-g10); owners and managers. */}
+      <SwapGood manages={manages} />
 
-      {draft ? (
+      {draft && manages ? (
         <div className="cl-panel" style={{ marginTop: 12 }} data-testid="cocktail-draft">
           <h3 className="cl-h2" style={{ fontSize: 19 }}>
-            {editId ? 'Amend this cocktail' : 'A cocktail on this house’s list'}
+            {editId
+              ? 'Amend this cocktail'
+              : copyOf
+                ? `A copy of “${copyOf.display_name ?? copyOf.name}”`
+                : 'A cocktail on this house’s list'}
           </h3>
           <div
             style={{
@@ -364,17 +512,17 @@ export default function CocktailRegister({
               type="button"
               className="cl-btn cl-focus"
               onClick={submit}
-              disabled={!draft.name?.trim() || priceRead.bad || create.isPending || amend.isPending}
+              disabled={!draft.name?.trim() || priceRead.bad || create.isPending || amend.isPending || copy?.isPending}
             >
               <Check size={13} aria-hidden />
-              {create.isPending || amend.isPending
+              {create.isPending || amend.isPending || copy?.isPending
                 ? 'Recording…'
-                : editId ? 'Record the amendment' : 'Put it on the list'}
+                : editId ? 'Record the amendment' : copyOf ? 'Make the copy' : 'Put it on the list'}
             </button>
             <button
               type="button"
               className="cl-btn cl-focus"
-              onClick={() => { changeDraft(null); setEditId(null); }}
+              onClick={() => { changeDraft(null); setEditId(null); setCopyOf(null); }}
             >
               <X size={13} aria-hidden />
               Leave it
@@ -387,18 +535,20 @@ export default function CocktailRegister({
         <>
           {/* The loaded page opens with the scope note (two lines) over the
               table, so the read in flight holds that same room: the note's own
-              class and height, then the table's head and three empty rows
-              (the fewest a house's list has). First paint is the loaded
+              class and height, then the table's head and as many empty rows as the
+              page already knows the list to have (one when it knows nothing;
+              readingRows.ts). First paint is the loaded
               layout, so the books below it do not move when the list lands. */}
           <p className="cl-note" role="status" style={{ minHeight: '2lh' }}>
             Reading this house’s cocktails…
           </p>
+          <div aria-hidden="true" className="cl-strip" data-testid="cocktails-strip-room" />
           <div
             aria-hidden="true"
             data-testid="cocktails-reading-room"
             style={{ marginTop: 12, overflowX: 'auto', border: '1px solid var(--paper-2)', borderRadius: 10 }}
           >
-            <table className="cl-table">
+            <table className="cl-table cl-table--drinks">
               <thead>
                 <tr>
                   <th scope="col">Cocktail</th>
@@ -411,7 +561,7 @@ export default function CocktailRegister({
                 </tr>
               </thead>
               <tbody>
-                {[0, 1, 2].map((i) => (
+                {Array.from({ length: readingRowCount(figures.byId?.size) }, (_, i) => i).map((i) => (
                   <tr key={i} style={{ cursor: 'default' }}>
                     <td>
                       <span className="cl-serif" style={{ display: 'block', fontWeight: 600, fontSize: 13.5 }}>
@@ -472,21 +622,49 @@ export default function CocktailRegister({
           {data.rows.length > 0 ? (
             <>
               {seesCost ? (
-                <NoRecipeYet bare={bareIds.length} of={data.rows.length} noun="drinks" only={onlyBare} onOnly={setOnlyBare} />
+                // The line lands when the figures do (about 225 ms in), so its room is held from the first paint:
+                // empty while they load and for a house where every drink has a recipe, never given back (r104 FAIL 14).
+                <div className="cl-said cl-norecipe-room" data-testid="no-recipe-room">
+                  <NoRecipeYet bare={bareIds.length} of={data.rows.length} noun="drinks" only={onlyBare} read={listFiguresRead} onOnly={(v) => { flip.before(); setOnlyBare(v); if (v) setOnlyUncosted(false); }} />
+                </div>
               ) : null}
-              <AllergenCheck value={allergen} onChange={setAllergen} hidden={searched.length - byAllergen.length} noun="drinks" />
+              {seesCost ? (
+                // Lands with the figures like the no-recipe line, so its room is held the same way (r107 walk F2: 31 px table shift at 1440).
+                <div className="cl-norecipe-room" data-testid="no-cost-room">
+                  <NoCostYet unknown={uncostedIds.length} of={data.rows.length} noun="drinks" only={onlyUncosted} read={costsRead} onOnly={(v) => { flip.before(); setOnlyUncosted(v); if (v) setOnlyBare(false); }} />
+                </div>
+              ) : null}
+              <AllergenCheck value={allergen} onChange={slid(setAllergen)} hidden={searched.length - byAllergen.length} noun="drinks" />
             </>
           ) : null}
 
           {rows.length === 0 ? (
             <p className="cl-said" style={{ marginTop: 12 }} data-testid="cocktails-empty">
               {data.rows.length === 0
-                ? 'This house has recorded no cocktails. That read succeeded — the list is empty, not unread. Add one above and it becomes this house’s own row, with a recipe if you want one.'
+                ? manages
+                  ? 'This house has recorded no cocktails. That read succeeded — the list is empty, not unread. Add one above and it becomes this house’s own row, with a recipe if you want one.'
+                  : 'This house has recorded no cocktails. That read succeeded — the list is empty, not unread.'
                 : 'No cocktail matches this reading.'}
             </p>
           ) : (
+            <>
+            <div className="cl-strip" data-testid="cocktails-strip">
+              <p className="cl-note" style={{ margin: 0, flex: '1 1 240px' }}>
+                {seesCost ? (
+                  !figuresRead
+                    ? 'Pour cost: not read just now.'
+                    : stripSaid(strip, sayPct)
+                ) : (
+                  `${rows.length} ${rows.length === 1 ? 'drink' : 'drinks'}`
+                )}
+              </p>
+              <ExportMenu variant="soft" size="sm" label="Export" count={rows.length} onExport={exportList} title="Export the drinks shown, in the order shown" />
+              <RecipeBook />
+              <PlanPrep />
+              <LearnSpecs />
+            </div>
             <div style={{ marginTop: 12, overflowX: 'auto', border: '1px solid var(--paper-2)', borderRadius: 10 }}>
-              <table className="cl-table">
+              <table className="cl-table cl-table--drinks">
                 <thead>
                   <tr>
                     <th scope="col">Cocktail</th>
@@ -494,22 +672,24 @@ export default function CocktailRegister({
                     <th scope="col">Method</th>
                     <th scope="col">Glass</th>
                     <th scope="col">Garnish</th>
-                    <th scope="col" style={{ textAlign: 'right' }}>Price</th>
+                    {sortHead('price', 'Price')}
                     {showMenu ? <th scope="col" style={{ textAlign: 'right' }}>Menu</th> : null}
-                    {seesCost ? <th scope="col" style={{ textAlign: 'right' }}>Cost per serve</th> : null}
-                    {seesCost ? <th scope="col" style={{ textAlign: 'right' }}>Pour cost</th> : null}
-                    <th scope="col">Allergens</th>
+                    {seesCost ? sortHead('cost', 'Cost per serve') : null}
+                    {seesCost ? sortHead('share', 'Pour cost') : null}
+                    {seesCost ? sortHead('margin', 'Margin') : null}
+                    <th scope="col" className="cl-col-allergens">Allergens</th>
                     <th scope="col" style={{ textAlign: 'right' }}>Kept</th>
                   </tr>
                 </thead>
-                <tbody>
-                  {rows.map((c) => {
+                <tbody ref={bodyRef}>
+                  {shown.map((c) => {
                     const fc = seesCost
-                      ? drinkCells(c.id, c.price ?? null, figures.byId?.get(c.id), Boolean(figures.byId) && !figures.costsUnread, money, sayPct)
+                      ? drinkCells(c.id, c.price ?? null, figures.byId?.get(c.id), figuresRead, money, sayPct, tax)
                       : null;
                     return (
                     <tr
                       key={c.id}
+                      data-row={c.id}
                       data-selected={c.id === openId}
                       tabIndex={0}
                       onClick={() => toggleOpen(c.id)}
@@ -541,6 +721,9 @@ export default function CocktailRegister({
                       {fc ? (
                         <td className="cl-num" style={{ textAlign: 'right' }} data-testid={`drink-share-${c.id}`}>{fc.share}</td>
                       ) : null}
+                      {fc ? (
+                        <td className="cl-num" style={{ textAlign: 'right' }} data-testid={`drink-margin-${c.id}`}>{fc.margin}</td>
+                      ) : null}
                       <AllergenCell id={c.id} a={figures.byId?.get(c.id)?.allergens} />
                       <td className="cl-num cl-dim" style={{ textAlign: 'right' }}>
                         {shortDate((c as { created_at?: string }).created_at)}
@@ -551,11 +734,13 @@ export default function CocktailRegister({
                 </tbody>
               </table>
             </div>
+            {seesCost ? <ShareBasisCaption tax={tax} /> : null}
+            </>
           )}
 
           {/* the leaf: recipe + the two acts a house can take on its own row */}
           {/* Only a drink the list shows opens: an id from a link or a filtered-out row leaves no empty panel. */}
-          <div className="cl-stand" data-open={openShown ? 'true' : 'false'} style={{ marginTop: openShown ? 14 : 0 }}>
+          <div ref={standRef} className="cl-stand" data-open={openShown && laid ? 'true' : 'false'} style={{ marginTop: openShown && laid ? 14 : 0 }}>
             <div>
               {openShown ? (
                 <div className="cl-panel" data-testid="cocktail-leaf" ref={leafRef}>
@@ -571,12 +756,14 @@ export default function CocktailRegister({
                               <p className="cl-said" style={{ marginTop: 4 }}>{c.description}</p>
                             ) : null}
                           </div>
+                          {manages ? (
                           <span style={{ display: 'inline-flex', gap: 6 }}>
                             <button
                               type="button"
                               className="cl-btn cl-focus"
                               onClick={() => {
                                 setEditId(c.id);
+                                setCopyOf(null);
                                 changeDraft({
                                   name: c.name,
                                   displayName: c.display_name ?? undefined,
@@ -591,6 +778,18 @@ export default function CocktailRegister({
                               <Pencil size={13} aria-hidden />
                               Amend
                             </button>
+                            {seesCost ? (
+                              <button
+                                type="button"
+                                className="cl-btn cl-focus"
+                                data-testid="cocktail-copy"
+                                disabled={copy?.isPending}
+                                onClick={() => doCopy(c)}
+                              >
+                                <Copy size={13} aria-hidden />
+                                Copy
+                              </button>
+                            ) : null}
                             {/* Two-step, not a seal: the house ceremony is
                                 rationed to the one act that spends money. */}
                             <button
@@ -608,6 +807,7 @@ export default function CocktailRegister({
                               {confirmRetire === c.id ? 'Take it off — confirm' : 'Take it off the list'}
                             </button>
                           </span>
+                          ) : null}
                         </div>
                         {/* The menu's price, offered while the drink differs from it (gap 2,
                             slice 2). Not while the drink's own form is open: a price taken
@@ -640,7 +840,7 @@ export default function CocktailRegister({
       )}
 
       {/* ── the other books ──────────────────────────────────────────────── */}
-      <section style={{ marginTop: 26 }} data-testid="cocktail-ledger">
+      <section style={{ marginTop: 26, visibility: settling ? 'hidden' : undefined }} data-testid="cocktail-ledger">
         <h2 className="cl-sec">What the rest of this house’s books say</h2>
         {registerLoading ? (
           <p className="cl-said" role="status">Reading the menu and the till…</p>
