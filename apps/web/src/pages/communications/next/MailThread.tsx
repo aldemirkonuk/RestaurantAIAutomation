@@ -34,6 +34,7 @@
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { type InfiniteData, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
+import { MailThreadHold } from './MailThreadHold';
 import { Stub } from '@/components/mudavym';
 import { ArrowLeft } from 'lucide-react';
 import { EM, MONO, SANS, SERIF, failedReadWords, fmtWhen, heldBecause } from './cm-format';
@@ -795,6 +796,8 @@ export function MailThread({
               footer="Not sent. Kept in this tab."
             />
           )}
+
+          <MailThreadHold threadKey={threadKey} personKey={head?.person?.key ?? withKey} heldBy={head?.heldBy} canDecide={canReply} />
 
           {putOffUntil && vendorWith && head && (
             <p data-testid="thread-not-now" className="flex flex-wrap items-baseline gap-2" style={{ ...QUIET, margin: 0 }}>
