@@ -32,6 +32,7 @@ class FakeRecognition {
   onend: (() => void) | null = null
   start = vi.fn()
   stop = vi.fn()
+  abort = vi.fn()
   constructor() {
     FakeRecognition.last = this
   }
@@ -124,6 +125,52 @@ describe('the first count: say the number or photograph the shelf', () => {
     act(() => FakeRecognition.last!.say('two and a half'))
     expect(field().value).toBe('')
     expect(screen.getByTestId('house-count-assist-note')).toHaveTextContent('Say one whole number up to 99')
+  })
+})
+
+describe('an answer that arrives after the person has moved on', () => {
+  const two = () =>
+    h.getInventory.mockResolvedValue([
+      { id: 'g1', wineName: 'Rakı', uom: 'bottle', lastCountedAt: null, isActive: true },
+      { id: 'g2', wineName: 'Gin', uom: 'bottle', lastCountedAt: null, isActive: true },
+    ])
+
+  it('a photo read after Next fills neither the next card nor the card left behind, and keeps the next refusal', async () => {
+    two()
+    let resolve!: (v: unknown) => void
+    h.estimateCountFromPhoto.mockReturnValue(new Promise((r) => (resolve = r)))
+    h.submitSpotCount.mockResolvedValue(undefined)
+    await page()
+    await screen.findByLabelText('Photograph the shelf')
+    await photo()
+    fireEvent.change(field(), { target: { value: '5' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+    await waitFor(() => expect(h.submitSpotCount).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(screen.getByTestId('house-count-counter')).toHaveTextContent('2 of 2'))
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Type what is on the shelf')
+    await act(async () => resolve({ suggestedQty: 7, confidence: 'high', note: 'ok' }))
+    expect(field().value).toBe('')
+    expect(screen.getByRole('alert')).toHaveTextContent('Type what is on the shelf')
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }))
+    await waitFor(() => expect(screen.getByTestId('house-count-counter')).toHaveTextContent('1 of 2'))
+    expect(field().value).toBe('5')
+    expect(h.submitSpotCount).toHaveBeenCalledTimes(1)
+  })
+
+  it('a spoken number that lands after Skip fills nothing, and the microphone is aborted', async () => {
+    two()
+    await page()
+    fireEvent.click(await screen.findByRole('button', { name: 'Say the number' }))
+    const heard = FakeRecognition.last!
+    fireEvent.click(screen.getByRole('button', { name: 'Skip' }))
+    await waitFor(() => expect(screen.getByTestId('house-count-counter')).toHaveTextContent('2 of 2'))
+    expect(heard.abort).toHaveBeenCalled()
+    act(() => heard.say('seven'))
+    expect(field().value).toBe('')
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }))
+    await waitFor(() => expect(screen.getByTestId('house-count-counter')).toHaveTextContent('1 of 2'))
+    expect(field().value).toBe('')
   })
 })
 
