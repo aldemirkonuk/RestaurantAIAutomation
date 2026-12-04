@@ -1,3 +1,5 @@
+import { PosDayImportService } from "./day-import";
+import { OrganizationsService } from "../organizations/organizations.service";
 import { Test, TestingModule } from "@nestjs/testing";
 import { HttpException, ValidationPipe } from "@nestjs/common";
 import { PosHubController } from "./pos-hub.controller";
@@ -54,6 +56,9 @@ describe("PosHubController — sale-unit review routes", () => {
         { provide: CatalogMatcherService, useValue: {} },
         { provide: PosMappingReviewService, useValue: mappingReview },
         { provide: PosHistoryImportService, useValue: {} },
+        // r112 invoices-r112-g1: the day import and its role check.
+        { provide: PosDayImportService, useValue: {} },
+        { provide: OrganizationsService, useValue: {} },
       ],
     })
       .overrideGuard(JwtAuthGuard)
