@@ -59,6 +59,18 @@ describe('Landing: the restaurant name field', () => {
     expect(go.getAttribute('href')).toBe('/register?type=new');
   });
 
+  it('the bar, the closing and the dock Start free carry the typed name too', () => {
+    mount();
+    fireEvent.change(field(), { target: { value: 'Meyhane' } });
+    const all = Array.from(document.querySelectorAll('a.ld-btn')).filter((a) => a.textContent?.includes('Start free'));
+    expect(all.length).toBe(4);
+    for (const a of all) {
+      sessionStorage.clear();
+      fireEvent.click(a);
+      expect(readLandingHouseName()).toBe('Meyhane');
+    }
+  });
+
   it('a blank field stores nothing and clears an older name, like today\'s Start free', () => {
     sessionStorage.setItem(KEY, JSON.stringify({ name: 'Old house', at: Date.now() }));
     mount();

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { classifyStock, isBelowPar } from '../inventoryStatus'
 import {
   buildGoods,
   chunks,
@@ -131,6 +132,23 @@ describe('buildGoods', () => {
 
   it('with no name column, takes nothing', () => {
     expect(buildGoods([['A']], { name: null, size: null, par: null, vendor: null, cost: null }, []).goods).toEqual([])
+  })
+})
+
+describe('par 0 versus unset (r112 onboarding-5)', () => {
+  it('a blank, a stated 0 and an unread par all go out as 0; only the unread one is reported', () => {
+    const read = readSheet('Name,Par\nRioja,\nCava,0\nPort,lots\nSherry,4\n')
+    if (!read.ok) throw new Error('sheet unread')
+    const { goods, notes } = buildGoods(read.rows, guessMapping(read.header), [])
+    expect(goods.map((g) => g.par)).toEqual([null, 0, null, 4])
+    expect(notes.parUnread).toEqual([{ row: 4, value: 'lots' }])
+    expect(toBulkLines(goods).map((l) => l.thresholdMin)).toEqual([0, 0, 0, 4])
+  })
+
+  it('a 0 is never below par at any stock, and a stated par still is (the SPA copy of the one rule)', () => {
+    for (const stock of [0, 3, 40]) expect(isBelowPar(stock, 0)).toBe(false)
+    expect(classifyStock(0, 0).key).toBe('unknown')
+    expect(isBelowPar(0, 4)).toBe(true)
   })
 })
 
