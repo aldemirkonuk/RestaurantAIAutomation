@@ -32,6 +32,8 @@ function fakeDb(tables: Tables) {
       eq: (c: string, v: unknown) => (c === "restaurant_id" && (house = v), filters.push((r) => r[c] === v), q),
       is: (c: string, v: unknown) => (filters.push((r) => (r[c] ?? null) === v), q),
       in: (c: string, vs: unknown[]) => (filters.push((r) => vs.includes(r[c])), q),
+      // restaurant_inventory.kind is NOT NULL, so a plain inequality is PostgREST's neq here.
+      neq: (c: string, v: unknown) => (filters.push((r) => r[c] !== v), q),
       order: () => q,
       range: (a: number, b: number) => ((range = [a, b]), q),
       maybeSingle: () => {
