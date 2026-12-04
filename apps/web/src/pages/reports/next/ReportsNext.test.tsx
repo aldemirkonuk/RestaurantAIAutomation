@@ -29,7 +29,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { decodeSheet, defaultSheet, encodeSheet } from './useReportsNextData';
 import { CATALOGUE } from './rp-catalogue';
@@ -582,6 +582,29 @@ describe('ReportsNext — the sheet', () => {
     arrange();
     expect(within(till).getByLabelText('Draw Through the till as')).toBeInTheDocument();
     expect(within(till).getByLabelText('Show instead of Through the till')).toBeInTheDocument();
+  });
+
+  it('[REVERT-FAILS] arranging mounts the controls of the cards on screen first and the rest a task later (r111-4)', async () => {
+    paint();
+    // A card is on screen when its box meets the viewport; the till is, every other card sits far below it.
+    const box = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const onScreen = this.getAttribute('aria-label') === 'Through the till';
+      const top = onScreen ? 100 : 5000;
+      return { top, bottom: top + 300, left: 0, right: 300, width: 300, height: 300, x: 0, y: top, toJSON: () => ({}) } as DOMRect;
+    });
+    try {
+      arrange();
+      const cards = screen.getAllByRole('region').filter((r) => r.classList.contains('rp-cut'));
+      const till = screen.getByRole('region', { name: 'Through the till' });
+      const withControls = () => cards.filter((c) => c.querySelector('.rp-cut__controls')).length;
+      expect(within(till).getByLabelText('Show instead of Through the till')).toBeInTheDocument();
+      expect(cards.length).toBeGreaterThan(1);
+      expect(withControls()).toBe(1);
+      // The task after the first paint: a loaded machine may take longer than one frame to get there.
+      await waitFor(() => expect(withControls()).toBe(cards.length), { timeout: 4000 });
+    } finally {
+      box.mockRestore();
+    }
   });
 });
 

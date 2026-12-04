@@ -125,3 +125,28 @@ export function useAfterPaint(key: string | null): boolean {
   }, [key]);
   return key !== null && done === key;
 }
+
+/**
+ * True when a card is on screen now. A node with no layout box (jsdom, a card not yet
+ * laid out) answers true, so nothing waits where nothing can be measured.
+ */
+export function onScreenNow(el: Element | null): boolean {
+  if (!el || typeof window === 'undefined') return true;
+  const r = el.getBoundingClientRect();
+  if (r.width === 0 && r.height === 0) return true;
+  return r.bottom > 0 && r.top < window.innerHeight;
+}
+
+/**
+ * Arrange entry (r111-4): a card's controls row (two selects and their options) mounts in the
+ * first frame only for a card the reader can see; the cards below the fold mount theirs a task
+ * after the first paint. Decided once per entry, from where the card sat when Arrange was
+ * tapped, so scrolling during the wait never changes which frame a card gets. No animation.
+ */
+export function useArrangeControls(arranging: boolean, root: { current: Element | null }): boolean {
+  const seen = useRef<boolean | null>(null);
+  if (!arranging) seen.current = null;
+  else if (seen.current === null) seen.current = onScreenNow(root.current);
+  const later = useAfterPaint(arranging ? 'controls' : null);
+  return arranging && (seen.current === true || later);
+}
