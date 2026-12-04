@@ -27,6 +27,7 @@
  */
 
 import { type CSSProperties, lazy, type ReactNode, Suspense, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { MailForward } from './Compose/ForwardBits';
 import { ReplyHoldsContext } from './held-words';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { Mail, MessageCircle } from 'lucide-react';
@@ -962,6 +963,7 @@ export function MailTab({
   draftedOrderIds,
   onOpenReply,
   onAnswer,
+  onForward,
   onWriteTo,
   bookFacts,
   whoIsWriting = null,
@@ -972,6 +974,8 @@ export function MailTab({
   onOpenReply: (orderId: string) => void;
   /** The page's composer, opened on a reply to a thread's newest letter (gap 3). */
   onAnswer?: (answer: MailAnswer, at?: { threadKey: string; personKey: string | null }) => void;
+  /** The page's composer, forwarding one stored letter (r112 g5). */
+  onForward?: (forward: MailForward) => void;
   /**
    * The page's composer, opened on a new letter to a vendor from the vendor's
    * person page (r107 DD-r106-8). The recipient is the vendor-book address, which
@@ -1286,6 +1290,7 @@ export function MailTab({
           draftedOrderIds={draftedOrderIds}
           onOpenReply={onOpenReply}
           onAnswer={onAnswer}
+          onForward={onForward}
           onOpenThread={(key) => go({ thread: key })}
           bookFacts={bookFacts}
           houseAddress={summary?.address?.address ?? null}
