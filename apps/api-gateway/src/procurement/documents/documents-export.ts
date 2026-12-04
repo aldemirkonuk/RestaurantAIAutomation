@@ -71,6 +71,15 @@ export function cell(v: string | null): string {
 const MONEY_COLUMNS = ["subtotal", "freight", "tax", "total"] as const;
 
 /**
+ * A credit memo's money comes off (r111 invoices-r111-2, walk F11): each of its
+ * figures is printed with a minus and its Total subtracts it, the same sign
+ * rule the lines file and purchases by category use, so the three files give
+ * one house the same Total to the cent. The row is signed too, not only the
+ * Total, so a spreadsheet's own sum of the rows still equals the Total row.
+ */
+export const paperSign = (docType: string | null): 1 | -1 => (docType === "credit_memo" ? -1 : 1);
+
+/**
  * One total per (currency, paper type). INVARIANTS: two amounts are added only
  * when both papers state the same currency (r109, DD-r109-8b) AND are the same
  * paper type (r106: an invoice is never added to its packing slip, the
@@ -87,7 +96,12 @@ export function verifiedCsv(rows: ExportRow[]): string {
   for (const r of rows) {
     const cur = (r.currency ?? "").trim().toUpperCase();
     const type = (r.doc_type ?? "").trim();
-    const cents = [r.subtotal, r.freight, r.tax, r.total].map(toCents);
+    // A credit memo comes off (r111 invoices-r111-2): its row and its type's Total are signed.
+    const sign = paperSign(r.doc_type);
+    const cents = [r.subtotal, r.freight, r.tax, r.total].map((v) => {
+      const c = toCents(v);
+      return c === null ? null : sign * c || 0;
+    });
     if (!cur) unstated += 1;
     else {
       const key = `${cur}\u0000${type}`;
@@ -204,7 +218,7 @@ export function verifiedLinesCsv(papers: LineExportPaper[]): string {
   let unstated = 0;
   for (const p of papers) {
     const cur = (p.currency ?? "").trim().toUpperCase();
-    const sign = p.doc_type === "credit_memo" ? -1 : 1;
+    const sign = paperSign(p.doc_type);
     const nets = p.lines.map((l) => toCents(l.line_total));
     const taxCents = toCents(p.tax);
     // A line whose net was not read has no tax share: its share is unknown, not

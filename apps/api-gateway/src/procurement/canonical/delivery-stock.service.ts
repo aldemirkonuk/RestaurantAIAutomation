@@ -20,6 +20,7 @@ import {
 import { CostTaxBasis, HouseTax, houseReclaims } from "../landed-cost";
 import { splitPath } from "./correctable-paths";
 import { CorrectionRowLite, movesCost, overlayCorrections } from "./correction-overlay";
+import { partRows, StoredPart } from "../documents/line-parts";
 
 /**
  * DeliveryStockService — ADR 0103 A1 + A5: stock at the door, cost at VERIFIED.
@@ -187,6 +188,8 @@ interface LineRow {
   id?: string;
   /** r110: credited price claims on this line, in its printed terms. */
   credit?: number | null;
+  /** r112: set on the line of one good of a split mixed case (`partRows`). */
+  part_no?: number | null;
 }
 
 /** The weights a house item may be kept in (`restaurant_inventory_uom_check`, ADR 0070). */
@@ -1138,14 +1141,25 @@ export class DeliveryStockService {
     const line = await this.db
       .getClient()
       .from("procurement_document_lines")
-      .select("inventory_id")
+      .select("inventory_id, line_no")
       .eq("restaurant_id", restaurantId)
       .eq("id", c.document_line_id)
       .maybeSingle();
     if (line.error)
       return { ok: false, status: 500, error: `the claimed line could not be read: ${line.error.message}. The claim stands; nothing was revalued.` };
-    const item = (line.data as { inventory_id?: string | null } | null)?.inventory_id ?? null;
-    if (!item) return none("the claimed line names no item on the shelf, so no lot's cost moves");
+    const claimed = line.data as { inventory_id?: string | null; line_no?: number | null } | null;
+    // r112 (invoices-r112-8): a claim on a mixed case split into its goods
+    // lowers the lots of every good on it, each by its part of the credit.
+    const split = await this.invoiceParts(restaurantId, [c.document_id]);
+    if (!split.ok)
+      return { ok: false, status: 500, error: `${split.error.replace(/, so no cost was posted\. Retry is safe\.$/, "")}. The claim stands; nothing was revalued.` };
+    const parts = split.value.get(`${c.document_id}:${claimed?.line_no}`) ?? [];
+    const goods = parts.length
+      ? [...new Set(parts.map((p) => p.inventoryId).filter((id): id is string => !!id))]
+      : claimed?.inventory_id
+        ? [claimed.inventory_id]
+        : [];
+    if (!goods.length) return none("the claimed line names no item on the shelf, so no lot's cost moves");
     const join = await this.db
       .getClient()
       .from("document_deliveries")
@@ -1156,7 +1170,7 @@ export class DeliveryStockService {
       return { ok: false, status: 500, error: `the deliveries this claim's paper prices could not be read: ${join.error.message}. The claim stands; nothing was revalued.` };
     const reason = `credit ${creditId} of document ${c.document_id}`;
     const out: CorrectionRecost = { costField: true, deliveries: [] };
-    const only = new Set([item]);
+    const only = new Set(goods);
     for (const deliveryId of [...new Set(((join.data ?? []) as { delivery_id: string }[]).map((r) => r.delivery_id))]) {
       const delivery = await this.deliveryFor(restaurantId, deliveryId);
       if (!delivery.ok) return delivery;
@@ -1975,6 +1989,8 @@ export class DeliveryStockService {
 
     const creditHeld = new Map<string, string>();
     const lineByKey = new Map<string, LineRow>();
+    const splitKeys = new Set<string>();
+    const splitHeld = new Set<string>();
     const invoiceLines: LineRow[] = [];
     const invoiceSet = new Set(invoiceIds);
     if (allIds.length) {
@@ -2002,6 +2018,7 @@ export class DeliveryStockService {
       papers = laid.papers;
       const rows = laid.rows.map(withStatedUnit);
       // r110 (DD-r109-29): a credited PRICE claim lowers its line's cost.
+      const foreignCredit = new Map<string, string>();
       const credited = await this.creditedPriceClaims(restaurantId, invoiceIds);
       if (!credited.ok) return credited;
       const paperMoney = new Map(papers.map((h) => [h.id, currencyOf(h.currency)]));
@@ -2011,11 +2028,45 @@ export class DeliveryStockService {
         const money = paperMoney.get(line.document_id) ?? null;
         if (c.currencies.size !== 1 || !money || !c.currencies.has(money)) {
           // A credit in another money (or none) is not subtracted unconverted.
-          if (line.inventory_id) creditHeld.set(line.inventory_id, `a credit of ${c.amount} on line ${line.line_no} is not in the invoice's money (${[...c.currencies].join(", ") || "none named"} against ${money ?? "none named"}), so it is not taken off its cost. The lot stays provisional.`);
+          const why = `a credit of ${c.amount} on line ${line.line_no} is not in the invoice's money (${[...c.currencies].join(", ") || "none named"} against ${money ?? "none named"}), so it is not taken off its cost. The lot stays provisional.`;
+          if (line.inventory_id) creditHeld.set(line.inventory_id, why);
+          // r112: on a split line it is every good's credit (held below).
+          foreignCredit.set(`${line.document_id}:${line.line_no}`, why);
           continue;
         }
         line.credit = c.amount;
       }
+      // r112 (invoices-r112-8): a MIXED CASE SPLIT INTO ITS GOODS is costed as
+      // the lines of its goods, after its credit is known, so the credit, the
+      // allowance, the deposit and the paper's charges reach each good by its
+      // part. A split that no longer fits its line holds its goods by name.
+      const split = await this.invoiceParts(restaurantId, invoiceIds);
+      if (!split.ok) return split;
+      const priced: LineRow[] = [];
+      for (const line of rows) {
+        const parts = invoiceSet.has(line.document_id) ? split.value.get(`${line.document_id}:${line.line_no}`) : undefined;
+        if (!parts?.length) {
+          priced.push(line);
+          continue;
+        }
+        splitKeys.add(`${line.document_id}:${line.line_no}`);
+        const foreign = foreignCredit.get(`${line.document_id}:${line.line_no}`);
+        if (foreign) for (const p of parts) if (p.inventoryId) creditHeld.set(p.inventoryId, foreign);
+        const laid = partRows(line, parts);
+        if (laid.ok) {
+          priced.push(...laid.rows);
+          continue;
+        }
+        // The line stays on its paper as printed, so the paper's charges are
+        // still shared over the same value; none of its goods is costed from it.
+        priced.push(line);
+        for (const id of [line.inventory_id, ...parts.map((p) => p.inventoryId)])
+          if (id) {
+            creditHeld.set(id, `${laid.reason}. The lot stays provisional.`);
+            splitHeld.add(id);
+          }
+      }
+      rows.splice(0, rows.length, ...priced);
       // R8: a weighed line is costed per one of its ITEM's unit.
       const units = await this.itemUnits(restaurantId, rows.map((l) => l.inventory_id));
       if (!units.ok) return units;
@@ -2056,6 +2107,9 @@ export class DeliveryStockService {
       landed.byItem.delete(id);
       held.set(id, why);
     }
+    // A split that no longer fits its line prices none of its goods, not even
+    // as the line's price without the paper's charges.
+    for (const id of splitHeld) lineOnly.delete(id);
     for (const [id, p] of [...lineOnly]) {
       const why = held.get(id);
       // A line price in another currency is no stand-in either (QA 15 (5)).
@@ -2087,6 +2141,9 @@ export class DeliveryStockService {
     }[]) {
       if (p.unit_price_proposed == null) continue;
       const key = `${p.document_id}:${p.line_no}`;
+      // A price agreed on a whole mixed-case line is a price for none of its
+      // goods alone; its parts are priced above (r111 g5).
+      if (splitKeys.has(key)) continue;
       const keyed = lineByKey.get(key);
       const id = keyed?.inventory_id ?? landed.paired.get(key) ?? null;
       const said = Number(p.unit_price_proposed);
@@ -2169,5 +2226,78 @@ export class DeliveryStockService {
         printed,
       },
     };
+  }
+  /**
+   * The split invoice lines of a delivery, by `document:line`, each part with
+   * the good it lands on (r111 invoices-r111-g5). A part that names only an
+   * order line lands on that order line's good. House-scoped on both reads and
+   * read a page at a time (r112: one paper may split past 1000 parts). A failed
+   * read is a 500, never "no splits" (ADR 0067), since reading it as none would
+   * price a mixed case as one good.
+   */
+  private async invoiceParts(restaurantId: string, invoiceIds: string[]): Promise<StockResult<Map<string, StoredPart[]>>> {
+    const out = new Map<string, StoredPart[]>();
+    if (!invoiceIds.length) return { ok: true, value: out };
+    type PartRow = {
+      document_id: string;
+      line_no: number;
+      part_no: number;
+      inventory_id: string | null;
+      order_line_id: string | null;
+      qty_bottles: number | string;
+      amount: number | string | null;
+    };
+    const rows: PartRow[] = [];
+    for (let from = 0; ; from += 1000) {
+      const read = await this.db
+        .getClient()
+        .from("procurement_line_parts")
+        .select("document_id, line_no, part_no, inventory_id, order_line_id, qty_bottles, amount")
+        .eq("restaurant_id", restaurantId)
+        .in("document_id", invoiceIds)
+        .order("document_id", { ascending: true })
+        .order("line_no", { ascending: true })
+        .order("part_no", { ascending: true })
+        .range(from, from + 999);
+      if (read.error)
+        return {
+          ok: false,
+          status: 500,
+          error: `the split lines of this delivery's invoice could not be read (${read.error.message}), so no cost was posted. Retry is safe.`,
+        };
+      const page = (read.data ?? []) as unknown as PartRow[];
+      rows.push(...page);
+      if (page.length < 1000) break;
+    }
+    const needGood = [...new Set(rows.filter((r) => !r.inventory_id && r.order_line_id).map((r) => r.order_line_id as string))];
+    const goodOf = new Map<string, string | null>();
+    for (let at = 0; at < needGood.length; at += 500) {
+      const items = await this.db
+        .getClient()
+        .from("procurement_order_items")
+        .select("id, inventory_id")
+        .eq("restaurant_id", restaurantId)
+        .in("id", needGood.slice(at, at + 500));
+      if (items.error)
+        return {
+          ok: false,
+          status: 500,
+          error: `the order lines of this delivery's split invoice lines could not be read (${items.error.message}), so no cost was posted. Retry is safe.`,
+        };
+      for (const i of (items.data ?? []) as { id: string; inventory_id: string | null }[]) goodOf.set(i.id, i.inventory_id ?? null);
+    }
+    for (const r of rows) {
+      const key = `${r.document_id}:${r.line_no}`;
+      const list = out.get(key) ?? [];
+      list.push({
+        partNo: r.part_no,
+        inventoryId: r.inventory_id ?? (r.order_line_id ? (goodOf.get(r.order_line_id) ?? null) : null),
+        orderLineId: r.order_line_id,
+        qtyBottles: Number(r.qty_bottles),
+        amount: r.amount,
+      });
+      out.set(key, list);
+    }
+    return { ok: true, value: out };
   }
 }

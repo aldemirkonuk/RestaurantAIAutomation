@@ -31,7 +31,7 @@
  *     classed' and the lines are counted (`linesWithoutTotal`), so the split
  *     is reported as partial, never filed under a class it may not belong to.
  */
-import { allocateSigned, toCents } from "./documents-export";
+import { allocateSigned, paperSign, toCents } from "./documents-export";
 
 export { allocateSigned };
 
@@ -145,7 +145,7 @@ export function foldPaper(
   vat: Map<string, number>;
   linesWithoutTotal: number;
 } {
-  const sign = paper.doc_type === "credit_memo" ? -1 : 1;
+  const sign = paperSign(paper.doc_type);
   const classes = emptyClasses();
   const vat = new Map<string, number>();
   let lineNet = 0;
@@ -234,7 +234,7 @@ export function purchasesByCategory(
     acc.deposits += f.deposits;
     acc.linesWithoutTotal += f.linesWithoutTotal;
     acc.total += f.total;
-    acc.taxPrinted += c0(p.tax) * (p.doc_type === "credit_memo" ? -1 : 1);
+    acc.taxPrinted += c0(p.tax) * paperSign(p.doc_type);
     for (const [k, v] of f.vat) acc.vatMap.set(k, (acc.vatMap.get(k) ?? 0) + v);
     by.set(cur, acc);
   }

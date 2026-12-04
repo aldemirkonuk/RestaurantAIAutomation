@@ -128,6 +128,8 @@ export interface CostedLine {
   discount_share: number;
   charge_share: number;
   landed_value: number;
+  /** r111: what a credited price claim took off this line, in cost terms (0 when none). */
+  credit_cost?: number;
   listed_bottles: number;
   accepted_bottles: number;
   accepted_landed_value: number;
@@ -833,6 +835,7 @@ export function landedCost(input: LandedCostInput): LandedCostResult {
       discount_share,
       charge_share,
       landed_value,
+      credit_cost,
       listed_bottles: listed,
       accepted_bottles: accepted,
       accepted_landed_value,

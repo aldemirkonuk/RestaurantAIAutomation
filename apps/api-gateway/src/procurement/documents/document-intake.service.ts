@@ -2102,12 +2102,13 @@ export class DocumentIntakeService {
     const [
       { data: docLines, error: docLinesErr },
       { data: links, error: linksErr },
+      parts,
     ] = await Promise.all([
       this.db
         .getClient()
         .from("procurement_document_lines")
         .select(
-          "id, vendor_sku, description, vintage, format_ml, qty_bottles, unit_price, order_line_id",
+          "id, line_no, vendor_sku, description, vintage, format_ml, qty_bottles, unit_price, order_line_id",
         )
         .eq("document_id", documentId)
         .eq("restaurant_id", restaurantId),
@@ -2117,7 +2118,27 @@ export class DocumentIntakeService {
         .select("order_id")
         .eq("document_id", documentId)
         .eq("restaurant_id", restaurantId),
+      // r111 invoices-r111-g5: a mixed-case line split into its goods meets
+      // its order lines through its parts, never one-to-one as a whole line.
+      this.db
+        .getClient()
+        .from("procurement_line_parts")
+        .select("line_no, order_line_id")
+        .eq("document_id", documentId)
+        .eq("restaurant_id", restaurantId),
     ]);
+    // A failed read is not "no split" (ADR 0067): read as none, the matcher
+    // would pair the whole mixed line with one good, the defect the split fixes.
+    if (parts.error)
+      throw new Error(
+        `the split lines of document ${documentId} could not be read (${parts.error.message}), so nothing was paired`,
+      );
+    const splitLineNos = new Set(
+      ((parts.data ?? []) as { line_no: number }[]).map((p) => p.line_no),
+    );
+    const partOrderLines = ((parts.data ?? []) as { order_line_id: string | null }[])
+      .map((p) => p.order_line_id)
+      .filter((x): x is string => !!x);
 
     // ADR 0020: a read that failed is not a paper with nothing to pair. The
     // check used to answer "0 written, 0 waiting" for a database that was down.
@@ -2147,10 +2168,13 @@ export class DocumentIntakeService {
       );
     if (!orderLines?.length) return empty;
 
-    const openDocLines = docLines.filter((l) => !l.order_line_id);
-    const takenOrderLines = new Set(
-      docLines.map((l) => l.order_line_id).filter(Boolean) as string[],
+    const openDocLines = docLines.filter(
+      (l) => !l.order_line_id && !splitLineNos.has(l.line_no),
     );
+    const takenOrderLines = new Set([
+      ...(docLines.map((l) => l.order_line_id).filter(Boolean) as string[]),
+      ...partOrderLines,
+    ]);
 
     const result = matchLines(
       openDocLines.map((l) => ({

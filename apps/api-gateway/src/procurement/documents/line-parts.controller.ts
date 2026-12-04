@@ -83,4 +83,16 @@ export class LinePartsController {
     assertHoldsHouseMoney(user, "line_split");
     return { parts: await this.parts.partsFor(user.restaurantId, documentId) };
   }
+
+  @Get(":id/split-choices")
+  @ApiOperation({
+    summary: "The order lines a split of this paper may name",
+    description:
+      "Every line of every order linked to this paper, in this house, with its good and ordered bottles. Owners and managers only, the same gate as the split.",
+  })
+  async splitChoices(@Param("id") documentId: string, @CurrentUser() user: AuthedUser) {
+    requireUuid(documentId, "document id");
+    assertHoldsHouseMoney(user, "line_split");
+    return { orderLines: await this.parts.splitChoices(user.restaurantId, documentId) };
+  }
 }

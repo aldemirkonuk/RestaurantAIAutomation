@@ -37,6 +37,11 @@ const api = vi.hoisted(() => ({
   verifiedFails: null as unknown,
   editLine: vi.fn(),
   linkLine: vi.fn(() => Promise.resolve()),
+  /** r111 g5: the paper's saved splits, and a failure of that read when set. */
+  parts: [] as unknown[],
+  partsFails: null as unknown,
+  lineParts: vi.fn(),
+  splitChoices: vi.fn(() => Promise.resolve({ orderLines: [] as unknown[] })),
   /** W37: rejects the order read when set; `orderOver` overrides its fields. */
   orderFails: null as unknown,
   orderOver: {} as Record<string, unknown>,
@@ -101,6 +106,11 @@ vi.mock('../../../services/api/documents', async (importOriginal) => {
       verify: api.verify,
       match: vi.fn(),
       linkLine: api.linkLine,
+      lineParts: () => {
+        api.lineParts();
+        return api.partsFails ? Promise.reject(api.partsFails) : Promise.resolve({ parts: api.parts });
+      },
+      splitChoices: api.splitChoices,
       restateCurrency: api.restateCurrency,
       sealedChanges: api.sealedChanges,
       mintVerifySeal: api.mintVerifySeal,
@@ -252,6 +262,9 @@ beforeEach(() => {
   api.restaurantId = 'rest-A';
   api.sheetLayer3 = null;
   api.linkLine.mockClear();
+  api.parts = [];
+  api.partsFails = null;
+  api.lineParts.mockClear();
   api.editLine.mockReset();
   api.editLine.mockResolvedValue({
     line: { ...line, qty: 11 },
@@ -680,6 +693,58 @@ describe('ReceiptsNext', () => {
     expect(unlink.style.display).toBe('block');
     fireEvent.click(unlink);
     await waitFor(() => expect(api.linkLine).toHaveBeenCalledWith('d1', 'l1', null));
+  });
+
+  it('r111 g5: a manager is offered Split into goods on a whole-bottle line only', async () => {
+    api.detail = {
+      document: doc({}),
+      lines: [
+        line,
+        { ...line, id: 'l2', line_no: 2, qty_bottles: 1 },
+        { ...line, id: 'l4', line_no: 4, uom: 'keg', qty_bottles: 4 },
+      ],
+      links: [],
+    };
+    render(<ReceiptsNext />, { wrapper });
+    await openFirstDoc();
+    expect(await screen.findByRole('button', { name: 'Split line 1 into goods' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Split line 2 into goods' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Split line 4 into goods' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Split line 1 into goods' }));
+    expect(await screen.findByRole('group', { name: 'Split line 1 into goods' })).toBeInTheDocument();
+    await waitFor(() => expect(api.splitChoices).toHaveBeenCalledWith('d1'));
+  });
+
+  it('r111 g5: staff are never offered a split and never read the parts', async () => {
+    api.role = 'staff';
+    api.detail = { document: doc({}), lines: [line], links: [] };
+    const { container } = render(<ReceiptsNext />, { wrapper });
+    await openFirstDoc();
+    await waitFor(() => expect(container.textContent).toContain('Albariño'));
+    expect(screen.queryByRole('button', { name: /into goods/ })).toBeNull();
+    expect(api.lineParts).not.toHaveBeenCalled();
+  });
+
+  it('r111 g5: a split line hides its own pairing and lists its parts; a failed parts read is said and offers no split', async () => {
+    api.detail = { document: doc({}), lines: [{ ...line, order_line_id: 'ol-1' }], links: [] };
+    api.parts = [
+      { lineNo: 1, partNo: 1, inventoryId: null, orderLineId: 'ol-a', qtyBottles: 6, amount: '110.40', amountSource: 'shared', allowance: null, deposit: null },
+      { lineNo: 1, partNo: 2, inventoryId: null, orderLineId: 'ol-b', qtyBottles: 6, amount: '110.40', amountSource: 'shared', allowance: null, deposit: null },
+    ];
+    const { container, unmount } = render(<ReceiptsNext />, { wrapper });
+    await openFirstDoc();
+    const cell = container.querySelector('td[data-cell="order"]')!;
+    await waitFor(() => expect(cell.textContent).toContain('split into 2 goods, each on its own order line below'));
+    expect(cell.textContent).not.toContain('ordered');
+    expect(screen.getAllByRole('listitem')).toHaveLength(2);
+    unmount();
+
+    api.parts = [];
+    api.partsFails = { response: { status: 500, data: { message: "This paper's splits could not be read (down)" } } };
+    render(<ReceiptsNext />, { wrapper });
+    await openFirstDoc();
+    expect(await screen.findByText(/This paper's splits could not be read \(down\)\. A mixed line may show as/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /into goods/ })).toBeNull();
   });
 
   it('a paired line whose order cannot be read says so, naming no wine and no id (W37)', async () => {

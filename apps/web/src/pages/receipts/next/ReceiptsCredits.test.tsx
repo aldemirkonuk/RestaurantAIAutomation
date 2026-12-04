@@ -468,6 +468,11 @@ describe('moves', () => {
       recostWords({ ok: true, costField: true, deliveries: [{ recosted: [], kept: [{ inventoryId: 'i', reason: 'Line 1 was credited 9, more than the 5 it billed' }], salesRestated: 0 }] }),
     ).toBe('The cost of its bottles is held, not lowered: Line 1 was credited 9, more than the 5 it billed.');
     expect(recostWords({ ok: true, costField: true, deliveries: [{ recosted: [], kept: [], salesRestated: 0, note: 'not verified' }] })).toMatch(/not checked yet/);
+    // F10: a checked delivery with no lot for the line: 0 recosted, 0 kept, no note
+    expect(recostWords({ ok: true, costField: true, deliveries: [{ recosted: [], kept: [], salesRestated: 0 }] })).toBe(
+      'No bottle of this line is on the shelf, so no cost changed.',
+    );
+    expect(recostWords({ ok: true, costField: true, deliveries: [] })).toBe('');
     expect(recostWords({ ok: true, costField: true, deliveries: [{ recosted: [{}], kept: [], salesRestated: 1 }] })).toMatch(/one sale already made from them was re-costed/);
     expect(recostWords({ ok: true, costField: true, deliveries: [{ recosted: [{}], kept: [], salesRestated: 0 }] })).toBe('Its bottles now cost the credited price.');
   });

@@ -375,9 +375,12 @@ export const documentsApi = {
    * carry. A refusal (403) or an unreadable book arrives in the gateway's own
    * words, never as an empty file.
    */
-  async verifiedCsv(): Promise<string> {
+  async verifiedCsv(opts: { lines?: boolean } = {}): Promise<string> {
     try {
-      const { data } = await apiClient.get<string>('/procurement/documents/export/verified.csv', {
+      // `lines` (r110 g4): one row per line with its category, rate, net,
+      // tax and deposit, and a total per money.
+      const url = `/procurement/documents/export/verified.csv${opts.lines ? '?lines=1' : ''}`
+      const { data } = await apiClient.get<string>(url, {
         responseType: 'text',
         transformResponse: [(raw: unknown) => raw],
       })
@@ -422,6 +425,22 @@ export const documentsApi = {
   }> {
     try {
       const { data } = await apiClient.get(`/procurement/documents/${id}/vendor-prices`)
+      return data
+    } catch (error) {
+      return rethrowSpoken(error)
+    }
+  },
+
+  /**
+   * What the house bought in a period, by category, per money (r110 g4,
+   * #2661). Owner and manager only; a refusal (403) and a missing period (400)
+   * arrive in the gateway's own words. Amounts are integer cents.
+   */
+  async purchasesByCategory(from: string, to: string): Promise<PurchasesByCategory> {
+    try {
+      const { data } = await apiClient.get<PurchasesByCategory>('/procurement/documents/purchases-by-category', {
+        params: { from, to },
+      })
       return data
     } catch (error) {
       return rethrowSpoken(error)
@@ -725,6 +744,88 @@ export const documentsApi = {
     })
     return { items: data.items ?? [], more: Boolean(data.more) }
   },
+
+  /**
+   * MONTH CLOSE (r112 invoices-r112-1, gateway #2804). Owners and managers
+   * read; the gateway refuses staff in words. Money is six places rounded once
+   * to a decimal string server-side, so it is printed as sent, never summed.
+   */
+  async costPeriods(from?: string, to?: string): Promise<CostPeriods> {
+    try {
+      const { data } = await apiClient.get<CostPeriods>('/procurement/cost-periods', {
+        params: { from, to },
+      })
+      return data
+    } catch (error) {
+      return rethrowSpoken(error)
+    }
+  },
+
+  /**
+   * PRICE MOVERS (r112 invoices-r112-2, gateway #2794 + #2833): what each
+   * price change cost the house over a window (from/to YYYY-MM-DD). Owners and
+   * managers; the gateway refuses staff in words. Money is exact decimal
+   * strings: print them as sent, never parseFloat and add them.
+   */
+  async priceMovers(from: string, to: string): Promise<PriceMovers> {
+    try {
+      const { data } = await apiClient.get<PriceMovers>('/procurement/documents/price-movers', {
+        params: { from, to },
+      })
+      return data
+    } catch (error) {
+      return rethrowSpoken(error)
+    }
+  },
+  /** The owner closes a month (YYYY-MM). A 403 or 409 keeps the gateway's words. */
+  async closeMonth(month: string): Promise<{
+    month: string
+    closed: true
+    salesCost: string | null
+    salesUncosted: number
+    goodsCounted: number
+  }> {
+    try {
+      const { data } = await apiClient.post('/procurement/cost-periods/close', { month })
+      return data
+    } catch (error) {
+      return rethrowSpoken(error)
+    }
+  },
+
+  /** The owner reopens the latest closed month (YYYY-MM). */
+  async reopenMonth(
+    month: string,
+  ): Promise<{ month: string; closed: false; correctionsFoldedBack: number }> {
+    try {
+      const { data } = await apiClient.post('/procurement/cost-periods/reopen', { month })
+      return data
+    } catch (error) {
+      return rethrowSpoken(error)
+    }
+  },
+
+  /**
+   * Split a mixed-case line into the goods it holds (r111 invoices-r111-g5).
+   * The parts must hold exactly the line's bottles; an empty list clears the
+   * split. The answer carries each part's money, shared to the cent.
+   */
+  async setLineParts(documentId: string, lineId: string, parts: LinePartRequest[]): Promise<{ lineNo: number; parts: LinePart[] }> {
+    const { data } = await apiClient.put(`/procurement/documents/${documentId}/lines/${lineId}/parts`, { parts })
+    return data
+  },
+
+  /** Every split line of this paper, by line then part. */
+  async lineParts(documentId: string): Promise<{ parts: LinePart[] }> {
+    const { data } = await apiClient.get(`/procurement/documents/${documentId}/parts`)
+    return data
+  },
+
+  /** The order lines a split may name: every line of every order linked to the paper. */
+  async splitChoices(documentId: string): Promise<{ orderLines: SplitChoice[] }> {
+    const { data } = await apiClient.get(`/procurement/documents/${documentId}/split-choices`)
+    return data
+  },
 }
 
 /** The gateway's answer to one desk upload (`POST /procurement/documents`). */
@@ -753,6 +854,92 @@ export interface EmailArrival {
   documentId: string | null
   reason: string | null
   attempts: number
+}
+
+/** One month of GET /procurement/cost-periods; money as exact decimal strings. */
+export interface CostPeriodMonth {
+  month: string
+  closed: boolean
+  closedAt: string | null
+  closedBy: string | null
+  salesCost: string | null
+  adjustments: string | null
+  corrections: number
+  costOfGoods: string | null
+  salesUncosted: number
+  /** "includes N corrections to closed months", else null. */
+  note: string | null
+}
+
+export interface CostPeriods {
+  /** True when the house has no usable clock; `message` says so in words. */
+  timeZoneMissing: boolean
+  message?: string
+  timeZone?: string
+  months: CostPeriodMonth[]
+  latestClosed: string | null
+  nextToClose: string | null
+  canClose: boolean
+  canReopen: boolean
+}
+
+export type PriceMoverCause = 'no_currency' | 'no_tax_basis' | 'no_price' | 'unit_differs'
+
+export interface PriceMover {
+  inventoryId: string
+  formatMl: number | null
+  name: string
+  currency: string
+  taxBasis: 'inclusive' | 'exclusive'
+  /** Exact decimal strings, e.g. "12.40" and "-3.10". */
+  first: string
+  last: string
+  impact: string
+  lines: number
+}
+
+export interface PriceMovers {
+  from: string
+  to: string
+  increases: PriceMover[]
+  decreases: PriceMover[]
+  all: PriceMover[]
+  hiddenUnderThreshold: number
+  totals: { currency: string; taxBasis: 'inclusive' | 'exclusive'; impact: string }[]
+  notCompared: { lineId: string; goodName: string; cause: PriceMoverCause }[]
+  papers?: number
+  lines?: number
+  unmapped?: number
+  creditsNotApplied?: number
+}
+
+
+/** One part of a split line, as the gateway sends it. Money is a string to the cent. */
+export interface LinePart {
+  lineNo: number
+  partNo: number
+  inventoryId: string | null
+  orderLineId: string | null
+  qtyBottles: number
+  amount: string | null
+  amountSource: 'printed' | 'shared' | null
+  allowance: string | null
+  deposit: string | null
+}
+
+export interface LinePartRequest {
+  inventoryId?: string | null
+  orderLineId?: string | null
+  qtyBottles: number
+  printedAmount?: string | null
+}
+
+export interface SplitChoice {
+  orderLineId: string
+  inventoryId: string | null
+  name: string | null
+  vintage: number | null
+  bottles: number | null
 }
 
 /**
@@ -826,4 +1013,24 @@ export interface StatementTieout {
   /** Papers left out of notOnStatement because their money is another or not known. */
   notOnStatementOtherMoney?: number
   paymentsIgnored: number
+}
+
+/** One money's purchases (gateway `purchases-by-category.ts`). Cents. */
+export interface CurrencyPurchases {
+  currency: string
+  papers: number
+  /** Every class, 0 when none bought; charges and paper tax spread in. */
+  classes: Record<string, number>
+  /** Deposits, kept out of cost. */
+  deposits: number
+  /** Σ classes + deposits: the papers' totals to the cent. */
+  total: number
+  vat: Array<{ rate: string; net: number }>
+  taxPrinted: number
+}
+export interface PurchasesByCategory {
+  currencies: CurrencyPurchases[]
+  papersWithoutCurrency: number
+  /** Checked papers with no date: they fall in no period (gateway `papersWithoutDate`). */
+  papersWithoutDate?: number
 }
