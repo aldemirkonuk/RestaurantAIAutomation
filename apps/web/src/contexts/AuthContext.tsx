@@ -43,6 +43,7 @@ import { forgetDrafts } from "../pages/cellar/next/recipe/drafts";
 import { currentQueueOwner, signOutWarning } from "../lib/queue-owner";
 import { clearRegisterDraft } from "../lib/registerDraft";
 import { offlineStorage } from "../lib/offline-storage";
+import { forgetReplyHolds } from "../pages/communications/next/held-words";
 import { ensurePersisted } from "../lib/deviceStorage";
 import { forgetWarm } from "@/pages/reports/next/rp-warm";
 
@@ -771,6 +772,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         api.defaults.headers.common["Authorization"] = `Bearer ${accessToken}`;
         if (house !== restaurantId) return false;
         clearHouseEnded();
+        forgetReplyHolds();
 
         // The token now names the new house: forget the last house's reads
         // before anything renders under the new name (PROCURE-04, MENU-01,
@@ -1198,6 +1200,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // The sign-up's mail note (OB-6) was this account's: on a shared device
       // the next person's /verify-email must not say a send of theirs failed.
       clearSignUpMail();
+      // A half-written Mail reply is this person's, in this house (r109 g2).
+      forgetReplyHolds();
       // The read cache was this session's: the next person on a shared device
       // must not see it. Cache only — unsent work is ADR 0241's to decide.
       // Bounded: IndexedDB's open has no timeout and has hung on WebKit, and a

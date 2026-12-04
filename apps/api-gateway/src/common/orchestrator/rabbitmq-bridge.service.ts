@@ -19,7 +19,19 @@ import * as amqplib from "amqplib";
 import { WebsocketGateway } from "../../websocket/websocket.gateway";
 import { DatabaseService } from "../../database/database.service";
 import { InboundResponderService } from "./inbound-responder.service";
-import { deriveTransportSignals, looksPromotional } from "./email-triage";
+import {
+  deriveTransportSignals,
+  looksPromotional,
+  senderAuthOf,
+  type SenderAuth,
+} from "./email-triage";
+import {
+  decodeEncodedWords,
+  displayLabel,
+  likeExactly,
+  parseSender,
+} from "../../communications/inbound-headers";
+import { senderUnconfirmed } from "../../communications/sender-authentication";
 import { createHash, randomUUID } from "crypto";
 import { PromotionExtractorService } from "./promotion-extractor.service";
 import { ProspectsService } from "./prospects.service";
@@ -29,6 +41,7 @@ import {
   exactLikePattern,
   senderAuthenticated,
 } from "./inbound-member-forward";
+import { canonicalMessageId } from "../../communications/rfc822-message-id";
 
 /** Mapping of RabbitMQ routing keys to handler methods */
 interface RouteHandler {
@@ -104,6 +117,18 @@ export function notificationAudience(
 ): "house" | "owner_manager" {
   return (
     (deliveredKey && NOTIFICATION_AUDIENCE_BY_KEY[deliveredKey]) || "house"
+  );
+}
+
+/** Bare, lower-cased, de-duplicated recipient addresses from an event payload. */
+function toAddressList(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return Array.from(
+    new Set(
+      value
+        .map((v) => String(v ?? "").trim().toLowerCase())
+        .filter((v) => v.includes("@")),
+    ),
   );
 }
 
@@ -665,6 +690,89 @@ export class RabbitMqBridgeService implements OnModuleInit, OnModuleDestroy {
     );
   }
 
+  /**
+   * File a team or guest message the wider reader mirrored. Refuses (and says
+   * so in the log) anything that does not name a house AND the grant that
+   * mirrored it: such a row could not be found by a revocation.
+   */
+  private async fileNonVendorMail(p: {
+    kind: "team" | "guest";
+    restaurantId: string | null;
+    mirroredByGrantId: string | null;
+    senderEmail: string;
+    from: string;
+    subject: string;
+    body: string;
+    gmailThreadId: string;
+    gmailMessageId: string;
+    messageIdHeader: string;
+    inReplyTo: string;
+    references: string;
+    receivedAt: string;
+    toAddresses: unknown;
+    transport: unknown;
+    auth: SenderAuth | null;
+  }): Promise<void> {
+    if (!p.restaurantId || !p.mirroredByGrantId) {
+      this.logger.warn(
+        `handleInboundEmail: a ${p.kind} message arrived with no house or no grant, so it was not filed`,
+      );
+      return;
+    }
+    try {
+      if (p.gmailMessageId) {
+        const { data: existing } = await this.databaseService.supabase
+          .from("procurement_conversations")
+          .select("id")
+          .eq("restaurant_id", p.restaurantId)
+          .eq("gmail_message_id", p.gmailMessageId)
+          .limit(1);
+        if (existing?.length) return;
+      }
+      const { error } = await this.databaseService.supabase
+        .from("procurement_conversations")
+        .insert({
+          order_id: null,
+          restaurant_id: p.restaurantId,
+          provider_id: null,
+          direction: "inbound",
+          channel: "email",
+          message_text: `Subject: ${p.subject}\n\n${p.body}`,
+          ai_generated: false,
+          received_at: p.receivedAt,
+          delivery_status: "delivered",
+          gmail_thread_id: p.gmailThreadId || null,
+          gmail_message_id: p.gmailMessageId || null,
+          message_id: p.messageIdHeader || null,
+          email_headers: {
+            from: p.from,
+            subject: p.subject,
+            message_id: p.messageIdHeader,
+            in_reply_to: p.inReplyTo,
+            references: p.references,
+            gmail_thread_id: p.gmailThreadId,
+            // The same stored shape a vendor row has (autoSubmitted is a boolean), so
+            // "automatic mail never counts" can see a team or guest auto-reply.
+            transport: p.transport,
+            auth: p.auth,
+          },
+          mirrored_by_grant_id: p.mirroredByGrantId,
+          kind: p.kind,
+          from_address: p.senderEmail,
+          to_addresses: toAddressList(p.toAddresses),
+        });
+      if (error) {
+        this.logger.error(
+          `handleInboundEmail: ${p.kind} insert failed — ${error.message}`,
+        );
+      }
+    } catch (err) {
+      this.logger.error(
+        `handleInboundEmail: ${p.kind} insert threw — ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+  }
+
   private async handleInboundEmail(msg: any): Promise<void> {
     const payload = msg?.payload || msg;
     // The Python email agents put correlation_id on the message envelope
@@ -675,7 +783,10 @@ export class RabbitMqBridgeService implements OnModuleInit, OnModuleDestroy {
     const correlationId: string =
       msg?.correlation_id || payload.correlation_id || randomUUID();
     const from: string = payload.from || "";
-    const subject: string = payload.subject || "";
+    // RFC 2047 (QA round 6 N-2): `=?UTF-8?B?…?=` / Q / windows-1254 subjects
+    // were stored and notified verbatim. Decoded here, the one choke point every
+    // ingest path (shared mailbox, house inbox, webhook) publishes through.
+    const subject: string = decodeEncodedWords(payload.subject || "");
     const body: string = payload.body || "";
     const attachments: Array<{
       filename: string;
@@ -684,7 +795,10 @@ export class RabbitMqBridgeService implements OnModuleInit, OnModuleDestroy {
     }> = Array.isArray(payload.attachments) ? payload.attachments : [];
     const gmailThreadId: string = payload.gmail_thread_id || "";
     const gmailMessageId: string = payload.gmail_message_id || "";
-    const messageIdHeader: string = payload.message_id_header || "";
+    // One stored shape whatever door published it (rfc822-message-id.ts): the
+    // row's message_id, its email_headers copy and the responder's In-Reply-To.
+    const messageIdHeader: string =
+      canonicalMessageId(payload.message_id_header) || "";
     const inReplyTo: string = payload.in_reply_to || "";
     const references: string = payload.references || "";
     const receivedAt: string = payload.received_at || new Date().toISOString();
@@ -696,17 +810,32 @@ export class RabbitMqBridgeService implements OnModuleInit, OnModuleDestroy {
         ? payload.headers
         : {};
     const transportSignals = deriveTransportSignals(rawHeaders, from);
+    // The sender check, kept so a letter's Details can say whether it was signed (r108 mail-gap g8).
+    // Only Gmail's own verdict is believed: the address webhook carries no
+    // receiving-server stamp of ours, so its topmost header may be the sender's.
+    const senderAuth =
+      payload.source === "inbound-domain" ? null : senderAuthOf(rawHeaders, from);
 
-    const emailMatch = from.match(/<([^>]+)>/) || [null, from.trim()];
-    const senderEmail = emailMatch[1]?.toLowerCase();
-    if (!senderEmail) return;
+    // The sender is the addr-spec a real RFC 5322 parser finds, never "the
+    // first <...>" (QA round 6 N-1): `"Sales <sales@bigdist.com>"
+    // <attacker@evil.example>` is attacker@evil.example, and a From that names
+    // no single unambiguous mailbox is attributed to nobody
+    // (`inbound-headers.ts`, which records the rule).
+    const sender = parseSender(from);
+    const senderEmail = sender?.address;
 
-    // Phase 2 — transport-derived attribution. The dedicated-domain webhook stamps the event
-    // with the restaurant it resolved from the recipient address. When present we use it as the
-    // source of truth (deterministic) and SCOPE the provider lookup to that tenant, which kills
-    // the global limit(1) cross-tenant misrouting. When absent (legacy Gmail path) we fall back
-    // to the prior behaviour: unscoped match, and triage-safe attribution for cold email.
-    const restaurantIdFromEvent: string | null = payload.restaurant_id || null;
+    // The house the letter was written to, stamped by every publisher: the
+    // house inbox (the grant's house), the dedicated-domain webhook (the
+    // recipient address) and the shared mailbox (`shared-mailbox-house.ts`).
+    // Every read below is scoped to it. An event without one is refused
+    // attribution (QA round 25): looking the sender up across every house and
+    // taking the first row filed a letter to house A under house B's vendor
+    // and order when both houses list the same vendor address. The letter is
+    // kept for the operator, unattributed, never dropped and never guessed.
+    const restaurantIdFromEvent: string | null =
+      typeof payload.restaurant_id === "string" && payload.restaurant_id.trim()
+        ? payload.restaurant_id.trim()
+        : null;
     // ADR 0118 (retention) — which reading grant mirrored this message out of a
     // person's private mailbox, or null for the shared mailbox and the
     // dedicated-domain webhook, neither of which any personal grant covers.
@@ -716,19 +845,86 @@ export class RabbitMqBridgeService implements OnModuleInit, OnModuleDestroy {
     const mirroredByGrantId: string | null =
       payload.mirrored_by_grant_id || null;
 
+    // A From that names nobody (QA round 24, item 3) is not attributed to
+    // anyone, and it is not dropped either: the letter is held in the
+    // receiving house's "Who is writing" list, or for the operator when no
+    // house is known, as one whose sender could not be read. The raw From
+    // goes with it as the label, so a person can tell who it might be.
+    if (!senderEmail) {
+      this.logger.warn(
+        "handleInboundEmail: From names no single unambiguous address; held, not attributed",
+      );
+      await this.holdLetter({
+        restaurantId: restaurantIdFromEvent,
+        heldReason: "sender_unreadable",
+        senderEmail: null,
+        senderName: rawFromLabel(from),
+        subject,
+        body,
+        attachments,
+        gmailMessageId,
+        gmailThreadId,
+      });
+      return;
+    }
+
+    if (!restaurantIdFromEvent) {
+      await this.holdUnattributed({
+        senderEmail,
+        senderName: displayLabel(sender),
+        subject,
+        body,
+        attachments,
+        gmailMessageId,
+        gmailThreadId,
+        why: payload.house_resolution || "no_house",
+      });
+      return;
+    }
+    const restaurantId: string = restaurantIdFromEvent;
+
+    // THE WIDER READING'S NON-VENDOR MAIL (`gmail_read_all`, founder delegation
+    // 2026-11-19). The reader decided `team` or `guest` from the grant's own
+    // house; a message it called a vendor goes the ordinary way below. A team or
+    // guest message is a plain conversation row: no provider, no order, no
+    // prospect, no promotion scan, no responder, no notification. It is only
+    // ever filed under a grant in a named house, so revoking that grant can find
+    // it and delete it.
+    const houseMailKind: string | null =
+      typeof payload.house_mail_kind === "string"
+        ? payload.house_mail_kind
+        : null;
+    if (houseMailKind === "team" || houseMailKind === "guest") {
+      await this.fileNonVendorMail({
+        kind: houseMailKind,
+        restaurantId: restaurantIdFromEvent,
+        mirroredByGrantId,
+        senderEmail,
+        from,
+        subject,
+        body,
+        gmailThreadId,
+        gmailMessageId,
+        messageIdHeader,
+        inReplyTo,
+        references,
+        receivedAt,
+        toAddresses: payload.to_addresses,
+        transport: transportSignals,
+        auth: senderAuth,
+      });
+      return;
+    }
+
     try {
-      // 1. Find provider by email (scoped to the attributed restaurant when we know it).
-      let providerQuery = this.databaseService.supabase
+      // 1. Find provider by email, in the receiving house only.
+      const { data: providers } = await this.databaseService.supabase
         .from("providers")
         .select("id, restaurant_id, name")
-        .ilike("contact_email", senderEmail);
-      if (restaurantIdFromEvent) {
-        providerQuery = providerQuery.eq(
-          "restaurant_id",
-          restaurantIdFromEvent,
-        );
-      }
-      const { data: providers } = await providerQuery.limit(1);
+        .eq("restaurant_id", restaurantId)
+        // Exact, never a pattern: a From of `%@%` must not reach a vendor.
+        .ilike("contact_email", likeExactly(senderEmail))
+        .limit(1);
       const provider = providers?.[0];
       if (!provider) {
         // onboarding-r110-g1 — the house's own owner or manager forwarded a
@@ -764,8 +960,9 @@ export class RabbitMqBridgeService implements OnModuleInit, OnModuleDestroy {
         const promotional = looksPromotional(subject, body);
         const looksOutreach = attachments.length > 0 || promotional;
         if (looksOutreach && !isBulkBlast) {
-          const senderName =
-            (from.match(/^\s*"?([^"<]+?)"?\s*</)?.[1] || "").trim() || null;
+          // A display name carrying an address other than the sender's own
+          // never becomes the prospect's label (QA round 6 N-1).
+          const senderName = displayLabel(sender);
           // Provenance the manager can see: WHY this was captured.
           const captureReason =
             [
@@ -790,9 +987,9 @@ export class RabbitMqBridgeService implements OnModuleInit, OnModuleDestroy {
             gmailMessageId: gmailMessageId || null,
             gmailThreadId: gmailThreadId || null,
             bodyPreview: body,
-            // Deterministic when the dedicated-domain webhook resolved the tenant; otherwise
-            // null → captureFromColdEmail falls back to triage-safe attribution.
-            restaurantId: restaurantIdFromEvent,
+            // The receiving house, always set here (an event without one
+            // was held above), so captureFromColdEmail never guesses one.
+            restaurantId,
           });
           // Digest/notify parity with promotions — only for a NEW, attributed prospect. Triage
           // rows belong to no tenant, so there is no one to notify (they are logged instead).
@@ -841,6 +1038,30 @@ export class RabbitMqBridgeService implements OnModuleInit, OnModuleDestroy {
         return;
       }
 
+      // 1b. The receiving server said this letter did not come from the
+      //     vendor's domain (QA round 24, item 2). It is held in this house,
+      //     never filed as the vendor's: a forged invoice must not reach the
+      //     order it names. Verdict: `sender-authentication.ts`.
+      if (
+        senderUnconfirmed(payload.ingress_authentication_results, senderEmail)
+      ) {
+        this.logger.warn(
+          `handleInboundEmail: the receiving server could not confirm ${senderEmail} sent this; held in house ${restaurantId}, not filed under vendor ${provider.id}`,
+        );
+        await this.holdLetter({
+          restaurantId,
+          heldReason: "sender_unconfirmed",
+          senderEmail,
+          senderName: displayLabel(sender),
+          subject,
+          body,
+          attachments,
+          gmailMessageId,
+          gmailThreadId,
+        });
+        return;
+      }
+
       // 2. Match order via the reply's gmail_thread_id, read from the thread's
       //    EARLIEST stored row (its origin).
       //
@@ -874,7 +1095,6 @@ export class RabbitMqBridgeService implements OnModuleInit, OnModuleDestroy {
       let orderId: string | null = null;
       let threadOrderId: string | null = null;
       let threadId: string | null = null;
-      let restaurantId: string = provider.restaurant_id;
       // A FAILED thread read is not "no thread" (ADR 0067). supabase-js
       // resolves a failed read with { data: null, error }, and reading that as
       // an empty thread would hand the reply to 2b, which guesses the vendor's
@@ -899,6 +1119,7 @@ export class RabbitMqBridgeService implements OnModuleInit, OnModuleDestroy {
               "id, order_id, thread_id, restaurant_id, direction, email_headers",
             )
             .eq("gmail_thread_id", gmailThreadId)
+            .eq("restaurant_id", restaurantId)
             .order("created_at", { ascending: true })
             .order("id", { ascending: true })
             .limit(1);
@@ -917,7 +1138,6 @@ export class RabbitMqBridgeService implements OnModuleInit, OnModuleDestroy {
               ? origin.order_id
               : null;
           threadId = origin.thread_id;
-          restaurantId = origin.restaurant_id || restaurantId;
         }
       }
 
@@ -943,23 +1163,16 @@ export class RabbitMqBridgeService implements OnModuleInit, OnModuleDestroy {
           .from("procurement_orders")
           .select("id, restaurant_id")
           .eq("provider_id", provider.id)
+          .eq("restaurant_id", restaurantId)
           .not("status", "in", `(${TERMINAL_ORDER_STATUSES.join(",")})`)
           .order("requested_at", { ascending: false })
           .limit(1);
         if (openOrders?.[0]) {
           orderId = openOrders[0].id;
-          restaurantId = openOrders[0].restaurant_id || restaurantId;
           this.logger.log(
             `handleInboundEmail: fallback-matched order ${orderId} for provider ${provider.id} (no gmail_thread_id hit)`,
           );
         }
-      }
-
-      if (!restaurantId) {
-        this.logger.warn(
-          "handleInboundEmail: could not determine restaurant_id",
-        );
-        return;
       }
 
       // 3. Deduplicate — skip if same gmail_message_id already stored
@@ -1000,12 +1213,16 @@ export class RabbitMqBridgeService implements OnModuleInit, OnModuleDestroy {
             message_id: messageIdHeader,
             in_reply_to: inReplyTo,
             references,
+            auth: senderAuth,
             gmail_thread_id: gmailThreadId,
             transport: transportSignals,
             ...(threadReadFailed ? { order_match: "thread_read_failed" } : {}),
           },
           confidence_score: orderId ? 1.0 : null,
           mirrored_by_grant_id: mirroredByGrantId,
+          kind: "vendor",
+          from_address: senderEmail,
+          to_addresses: toAddressList(payload.to_addresses),
         })
         .select("id")
         .single();
@@ -1153,6 +1370,122 @@ export class RabbitMqBridgeService implements OnModuleInit, OnModuleDestroy {
           `persistAttachments: failed for ${a?.filename} — ${e?.message}`,
         );
       }
+    }
+  }
+
+  /**
+   * A letter whose event names no receiving house (QA round 25): kept for
+   * the operator in the unattributed bucket (email_prospects with no house,
+   * listed by ProspectsService.listUnattributed for platform operators only),
+   * whoever wrote it. No vendor, order, notice or responder: nothing is
+   * filed against any house on its strength. Not gated on "looks like
+   * outreach": a vendor's real letter must not vanish because it was plain.
+   */
+  private async holdUnattributed(letter: {
+    senderEmail: string;
+    senderName: string | null;
+    subject: string;
+    body: string;
+    attachments: Array<{ filename: string; mime_type: string; data: string }>;
+    gmailMessageId: string;
+    gmailThreadId: string;
+    why: string;
+  }): Promise<void> {
+    try {
+      const refs = await this.persistProspectAttachments(
+        this.prospects.domainOf(letter.senderEmail),
+        letter.attachments,
+      );
+      const held = await this.prospects.holdUnattributed({
+        senderEmail: letter.senderEmail,
+        senderName: letter.senderName,
+        subject: letter.subject,
+        body: letter.body,
+        hasAttachments: letter.attachments.length > 0,
+        attachments: refs,
+        gmailMessageId: letter.gmailMessageId || null,
+        gmailThreadId: letter.gmailThreadId || null,
+        why: letter.why,
+      });
+      this.logger.warn(
+        `handleInboundEmail: no receiving house (${letter.why}); ${held.captured || held.duplicate ? "held unattributed for the operator" : "NOT held, see the prospects log"}, not filed under any house`,
+      );
+    } catch (err: any) {
+      this.logger.error(
+        `handleInboundEmail: no receiving house (${letter.why}) and holding the letter failed — ${err?.message}`,
+      );
+    }
+  }
+
+  /**
+   * A letter kept for a person and filed under no vendor (QA round 24): its
+   * sender could not be read, or the receiving server could not confirm it.
+   * One row per letter in the house's "Who is writing" list (or the
+   * operator's, with no house), with a notice to the house. Never an order,
+   * a thread, an attachment for the books or a responder.
+   */
+  private async holdLetter(letter: {
+    restaurantId: string | null;
+    heldReason: "sender_unreadable" | "sender_unconfirmed";
+    senderEmail: string | null;
+    senderName: string | null;
+    subject: string;
+    body: string;
+    attachments: Array<{ filename: string; mime_type: string; data: string }>;
+    gmailMessageId: string;
+    gmailThreadId: string;
+  }): Promise<void> {
+    try {
+      const domain = letter.senderEmail
+        ? this.prospects.domainOf(letter.senderEmail)
+        : "";
+      const refs = await this.persistProspectAttachments(
+        domain,
+        letter.attachments,
+      );
+      const held = await this.prospects.holdLetter({
+        restaurantId: letter.restaurantId,
+        heldReason: letter.heldReason,
+        senderEmail: letter.senderEmail,
+        senderName: letter.senderName,
+        subject: letter.subject,
+        body: letter.body,
+        attachments: refs,
+        gmailMessageId: letter.gmailMessageId || null,
+        gmailThreadId: letter.gmailThreadId || null,
+      });
+      if (!held.captured || !held.isNew || !letter.restaurantId) return;
+      const title =
+        letter.heldReason === "sender_unconfirmed"
+          ? `Could not confirm a letter came from ${letter.senderEmail}`
+          : "A letter whose sender could not be read";
+      const message =
+        letter.heldReason === "sender_unconfirmed"
+          ? `The receiving mail server could not confirm ${letter.senderEmail} sent "${letter.subject.slice(0, 80)}". It was not filed with that vendor. Review it in Communications, under Who is writing.`
+          : `"${letter.subject.slice(0, 80)}" arrived with a From that names no single address. It was not filed with any vendor. Review it in Communications, under Who is writing.`;
+      this.websocketGateway.emitRestaurantNotification(letter.restaurantId, {
+        id: `held-${letter.restaurantId}-${Date.now()}`,
+        title,
+        message,
+        type: "warning",
+        action_url: "/communications",
+      });
+      void this.inboundResponder.persistManagerNotification(
+        letter.restaurantId,
+        {
+          type: "prospect",
+          title,
+          message,
+          priority:
+            letter.heldReason === "sender_unconfirmed" ? "high" : "low",
+          actionUrl: "/communications",
+          metadata: { kind: "held_letter", held_reason: letter.heldReason },
+        },
+      );
+    } catch (err: any) {
+      this.logger.error(
+        `handleInboundEmail: holding a letter (${letter.heldReason}) failed — ${err?.message}`,
+      );
     }
   }
 
@@ -1358,4 +1691,17 @@ export class RabbitMqBridgeService implements OnModuleInit, OnModuleDestroy {
       subscriptions: this.isConnected ? 21 : 0, // number of route handlers
     };
   }
+}
+
+/**
+ * A From that names nobody, as a label a person can read: control characters
+ * out, whitespace folded, at most 200 characters. Shown only beside "could
+ * not read who sent it", never as a sender.
+ */
+function rawFromLabel(from: string): string | null {
+  const s = (from || "")
+    .replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return s ? s.slice(0, 200) : null;
 }

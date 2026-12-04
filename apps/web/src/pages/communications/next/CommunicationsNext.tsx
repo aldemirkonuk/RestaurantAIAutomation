@@ -5,8 +5,8 @@
  * The verdict, enforced: today's page won on at-a-glance completeness ("shows
  * basically everything"); the redesign lost on "too much text". So the page
  * leads with a three-figure glance strip (all derived from live queries, each
- * an em dash until its query answers), the conversation book is a ledger of
- * short rows — prose lives inside the expansion, never on the row — and the
+ * an em dash until its query answers), every letter in and out reads under the
+ * Mail tab (2026-11-07; it replaced the conversation book's ledger) — and the
  * founder's two named additions are built in: the channels rail makes the
  * page's integrations visible, and the template builders open inside a sheet
  * whose header says exactly what is going on (TemplateSheet).
@@ -15,8 +15,8 @@
  * "AI draft · not sent"; unknown figures are em dashes; a gateway failure is
  * said in words.
  *
- * Motions (06-pages/communications.md §1b): row expand = settle; glance and
- * hover = ink. Nothing else moves.
+ * Motions (06-pages/communications.md §1b): hover = ink. The ledger row's
+ * settle left with the book (2026-11-07). Nothing else moves.
  *
  * ── 2026-09-04, ADR 0118: the house writes its own mail ────────────────────
  * The two legacy template workshops are gone from this page. Where they were,
@@ -27,54 +27,42 @@
  * them any more.
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useAuth } from '../../../contexts/AuthContext';
+import { useSearchParams } from 'react-router-dom';
 import { PenLine, Library } from 'lucide-react';
 import { Stub, Wordmark } from '@/components/mudavym';
-import type { ProcurementHistoryItem } from '../../../hooks/queries/useConversationQueries';
-import { ink, settle } from '../../../lib/mudavym/motion';
+import { ink } from '../../../lib/mudavym/motion';
 import {
   EM,
   GE,
   MONO,
   SANS,
   SERIF,
-  draftChipText,
   failedReadsSentence,
   fmtAsOf,
-  fmtWhen,
-  heldBecause,
+  managesHouse,
   readAgainFailed,
-  sendState,
-  typeLabel,
   type FailedRead,
 } from './cm-format';
 import { TemplateSheet, type HeldTemplate } from './TemplateSheet';
-import { changedLine, heldLine, useHeldWords } from './held-words';
-import WhoIsWriting from './WhoIsWriting';
+import { changedLine, heldLine, ReplyHoldsContext, useHeldWords, useReplyHolds } from './held-words';
 import { ComposeSheet, type HeldLetter } from './Compose/ComposeSheet';
 import { DraftedReplyPanel, type DraftedReply } from './DraftedReplyPanel';
-import { QueuedPullBack } from './QueuedPullBack';
 import { LetterRequestsPanel, PILL, useLetterRequests } from './LetterRequestsPanel';
 import { useLetterSenderStanding } from './Compose/useComposeData';
 import { HouseDrafts, useHouseDrafts, type HouseDraft } from './Compose/HouseDrafts';
 import { COMMS_SERVER_WINDOWS, useCommsNextData } from './useCommsNextData';
+import { MailTab } from './MailTab';
+import { CodeHold, loaders, whoHoldPx } from './mail-code';
+import { composerLayout, type MailAnswer, mailTabLabel } from './mail-format';
+import { revealLetter } from './Compose/newer-in-thread';
+import { tabMove } from './mail-keys';
+import { useMailSummary } from './useMailData';
 
-const TYPE_LABELS: Record<string, string> = {
-  PRICE_INQUIRY: 'Price inquiry',
-  DEMAND_OFFER: 'Demand offer',
-  PROMO_INQUIRY: 'Promo inquiry',
-  WINE_INQUIRY: 'Wine inquiry',
-  COUNTER_OFFER: 'Counter offer',
-  CLARIFICATION: 'Clarification',
-  ACCEPTANCE_CONFIRM_REQUEST: 'Acceptance',
-  ESCALATION: 'Escalation',
-  ORDER_CONFIRMATION: 'Order confirmation',
-  MANUAL_REPLY: 'Manual reply',
-  // ADR 0118 — a letter the house wrote from nothing, not a reply to anything.
-  HOUSE_LETTER: 'House letter',
-};
+// Who is writing is drawn only on the Mail list, so its code is fetched when that list shows it.
+const WhoIsWriting = lazy(() => loaders.whoIsWriting());
 
 function GlanceFigure({
   label,
@@ -149,225 +137,30 @@ function GlanceFigure({
   );
 }
 
-/**
- * The lifecycle chip, and the one row it must never be shown on.
- *
- * `status` is the OUTBOUND lifecycle. An INBOUND row — a vendor's own reply —
- * carries the column DEFAULT `'DRAFT'` because the inbound writer never sets
- * `status` at all, so reading it as a lifecycle prints "AI draft · not sent"
- * over a message the vendor actually sent us. ADR 0084 put ten such rows on
- * this page (its own spec asserts they arrive), and this page had no notion of
- * direction to tell them apart with.
- *
- * So direction is checked FIRST and short-circuits: an inbound row is said as
- * received, and `status` is not consulted for it at all.
- */
-function StateChip({
-  status,
-  direction,
-  reason,
-}: {
-  status: string | null | undefined;
-  direction?: 'INBOUND' | 'OUTBOUND' | null;
-  /**
-   * The gateway's own sentence for why this closed (ADR 0099, founder
-   * 2026-09-21) — `relay_refusal_reason`, set only when `status` is
-   * `RELAY_REFUSED`. A native tooltip on the chip, so the collapsed row stays
-   * simple (the chip already says "Not sent"); the same sentence is printed
-   * in the opened row too, because a tooltip never shows on a touch screen or
-   * to a keyboard — the row is where "why" is actually readable.
-   */
-  reason?: string | null;
-}) {
-  if (direction === 'INBOUND') {
-    return (
-      <span
-        style={{
-          fontFamily: MONO,
-          fontSize: 8.5,
-          fontWeight: 600,
-          letterSpacing: '0.1em',
-          textTransform: 'uppercase',
-          padding: '2px 7px',
-          borderRadius: 4,
-          background: 'var(--seal-tint, rgba(26,94,107,.10))',
-          color: 'var(--seal-deep, #14515C)',
-          border: '1px solid transparent',
-          whiteSpace: 'nowrap',
-        }}
-      >
-        Received
-      </span>
-    );
-  }
-  const state = sendState(status);
-  const looks =
-    state === 'draft'
-      ? { text: draftChipText(status), bg: 'var(--paper-2, #EAE4D8)', fg: 'var(--ink-2, #4F473C)', dashed: true }
-      // ADR 0118. A house letter inside its undo window: a person has pressed
-      // Send and it has NOT left. Neither word already on this page would do —
-      // "AI draft" is wrong twice over, and "Sent" would be the exact overclaim
-      // the undo window exists to prevent.
-      : state === 'queued'
-        ? { text: 'Queued · not yet sent', bg: 'var(--seal-tint, rgba(26,94,107,.10))', fg: 'var(--seal-deep, #14515C)', dashed: true }
-        : state === 'cancelled'
-          ? { text: 'Pulled back', bg: 'transparent', fg: 'var(--ink-4, #665D50)', dashed: false }
-          : state === 'failed'
-            ? { text: 'Not sent', bg: 'var(--alarm-tint, rgba(155,58,42,.10))', fg: 'var(--alarm-deep, #8C3322)', dashed: false }
-      : state === 'sending'
-        ? { text: 'Sending…', bg: 'var(--paper-2, #EAE4D8)', fg: 'var(--ink-2, #4F473C)', dashed: false }
-        : state === 'sent'
-          ? { text: 'Sent', bg: 'var(--seal-tint, rgba(26,94,107,.10))', fg: 'var(--seal-deep, #14515C)', dashed: false }
-          : state === 'unconfirmed'
-            ? {
-                // Delivered, recording failed. Never the calm "Sent" seal — a
-                // human has to reconcile this against the vendor thread.
-                text: 'Sent · unconfirmed',
-                bg: 'var(--alarm-tint, rgba(155,58,42,.10))',
-                fg: 'var(--alarm-deep, #8C3322)',
-                dashed: false,
-              }
-            : state === 'closed'
-              ? { text: 'Closed', bg: 'transparent', fg: 'var(--ink-4, #665D50)', dashed: false }
-              : {
-                  // A null status is not a state to print — the row is on this
-                  // page precisely because ADR 0084 refuses to hide what it
-                  // cannot classify, so the chip says "unrecorded" rather than
-                  // borrowing a lifecycle word it has no basis for.
-                  text: status ? String(status).toLowerCase() : 'no status recorded',
-                  bg: 'transparent',
-                  fg: 'var(--ink-4, #665D50)',
-                  dashed: false,
-                };
-  return (
-    <span
-      title={reason ?? undefined}
-      style={{
-        fontFamily: MONO,
-        fontSize: 8.5,
-        fontWeight: 600,
-        letterSpacing: '0.1em',
-        textTransform: 'uppercase',
-        padding: '2px 7px',
-        borderRadius: 4,
-        background: looks.bg,
-        color: looks.fg,
-        border: looks.dashed ? '1px dashed var(--ink-3, #7C7365)' : '1px solid transparent',
-        whiteSpace: 'nowrap',
-        cursor: reason ? 'help' : undefined,
-      }}
-    >
-      {looks.text}
-    </span>
-  );
-}
-
-function LedgerRow({ item }: { item: ProcurementHistoryItem }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <div style={{ borderBottom: '1px solid var(--paper-2, #EAE4D8)' }}>
-      <button
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        aria-expanded={open}
-        className="cm-row flex w-full items-baseline gap-3 py-2.5 text-left"
-        style={{
-          border: 'none',
-          cursor: 'pointer',
-          fontFamily: SANS,
-          transition: `background ${ink.ms}ms ${ink.easing}`,
-        }}
-      >
-        <span style={{ fontFamily: MONO, fontSize: 10.5, color: 'var(--ink-4, #665D50)', minWidth: 44 }}>
-          {fmtWhen(item.sentAt ?? item.createdAt)}
-        </span>
-        <span style={{ fontWeight: 600, fontSize: 13, color: 'var(--ink-1, #211C16)' }}>
-          {item.providerName ?? EM}
-        </span>
-        <span style={{ fontSize: 12, color: 'var(--ink-2, #4F473C)' }}>
-          {typeLabel(item.emailType, TYPE_LABELS, item.direction)}
-          {item.wineName ? ` · ${item.wineName}` : ''}
-          {item.quantity !== null ? ` · ${item.quantity}` : ''}
-        </span>
-        <span className="ml-auto" />
-        <StateChip status={item.status} direction={item.direction} reason={item.relayRefusalReason} />
-      </button>
-      {/* COMMS-W23: a queued letter can be pulled back from the book, not only from the open sheet. */}
-      {item.direction !== 'INBOUND' && sendState(item.status) === 'queued' && <QueuedPullBack id={item.id} />}
-      {open && (
-        <div
-          className="pb-3 pl-14 pr-2"
-          style={{
-            fontFamily: SANS,
-            animation: `cm-settle ${settle.ms}ms ${settle.easing} both`,
-          }}
-        >
-          {item.rollingSummary && (
-            <p style={{ fontSize: 12.5, color: 'var(--ink-2, #4F473C)', maxWidth: '68ch', margin: '0 0 8px' }}>
-              {item.rollingSummary}
-            </p>
-          )}
-          <p
-            style={{
-              fontSize: 12,
-              color: 'var(--ink-2, #4F473C)',
-              whiteSpace: 'pre-wrap',
-              // COMMS-W30: a pasted link or any unbroken run wraps inside the row
-              // instead of pushing the whole page sideways.
-              overflowWrap: 'anywhere',
-              maxWidth: '68ch',
-              maxHeight: 220,
-              overflowY: 'auto',
-              margin: 0,
-              padding: '10px 12px',
-              borderRadius: 8,
-              background: 'var(--paper-1, #F3EFE6)',
-              border:
-                // Outbound only, for the same reason StateChip is: an inbound
-                // body is a message we received, never an unsent draft.
-                item.direction !== 'INBOUND' && sendState(item.status) === 'draft'
-                  ? '1px dashed var(--ink-3, #7C7365)'
-                  : '1px solid var(--paper-2, #EAE4D8)',
-            }}
-          >
-            {item.draftContent || 'No message body was recorded for this exchange.'}
-          </p>
-          {item.direction !== 'INBOUND' && item.status === 'RELAY_REFUSED' && (
-            // ADR 0099, founder 2026-09-21: the draft closed, not retried, and
-            // the manager sees why — the gateway's own sentence, verbatim.
-            <p style={{ fontSize: 12, color: 'var(--alarm-deep, #8C3322)', maxWidth: '68ch', margin: '6px 0 0', overflowWrap: 'anywhere' }}>
-              Not sent — it was refused on the way out: {item.relayRefusalReason || 'no reason was recorded with this refusal.'}
-            </p>
-          )}
-          {item.constraintFlags && item.constraintFlags.hard.length > 0 && (
-            <p style={{ fontSize: 11, color: 'var(--ink-4, #665D50)', margin: '6px 0 0' }}>
-              {heldBecause(item.constraintFlags.hard)}
-            </p>
-          )}
-          <p style={{ fontFamily: MONO, fontSize: 9.5, color: 'var(--ink-4, #665D50)', margin: '6px 0 0' }}>
-            {/* COMMS-W22: a letter about an order opens that order. */}
-            {item.orderNumber && item.orderId ? (
-              <>
-                <Link to={`/orders/${item.orderId}`} style={{ color: 'var(--seal-deep, #14515C)' }}>
-                  order {item.orderNumber}
-                </Link>
-                {' · '}
-              </>
-            ) : item.orderNumber ? (
-              `order ${item.orderNumber} · `
-            ) : (
-              ''
-            )}
-            round {item.roundCount}
-          </p>
-        </div>
-      )}
-    </div>
-  );
-}
-
 export default function CommunicationsNext() {
-  const data = useCommsNextData();
+  const [params, setParams] = useSearchParams();
+  const tabParam = params.get('tab');
+  // r107 mail-gap g4: a bare /communications opens Mail (the founder's goal: a Mail
+  // tab inside /communications), so the sidebar, the palette and a one-tap notice land
+  // where every conversation is. Only an address that names Letters opens Letters: the
+  // tab itself, or the drafted letter (`?draft=`) or the drafted reply (`?reply=`) that
+  // live there. A person, thread, setup or senders link is Mail whatever else it carries.
+  const mailLink = params.has('with') || params.has('thread') || params.has('setup') || params.has('senders');
+  const tab: 'mail' | 'letters' =
+    tabParam === 'letters'
+      ? 'letters'
+      : tabParam === 'mail' || mailLink
+        ? 'mail'
+        : params.has('draft') || params.has('reply')
+          ? 'letters'
+          : 'mail';
+  // r107 mail-gap g6: the book and the drafts are Letters' own reads. Mail's list needs
+  // neither, so a cold ?tab=mail asks for neither; a thread (its facts and its drafted
+  // reply), a person, a draft or a reply asks for them, once.
+  const lettersRead = tab === 'letters' || params.has('thread') || params.has('with') || params.has('draft') || params.has('reply');
+  const data = useCommsNextData({ enabled: lettersRead });
+  const { user, activeRole, activeRestaurantId } = useAuth();
+  const manages = managesHouse(activeRole, user?.role);
   // Letters staff asked a manager to send (founder answer 3, 2026-09-21).
   const letterStanding = useLetterSenderStanding();
   const [compose, setCompose] = useState(false);
@@ -378,8 +171,7 @@ export default function CommunicationsNext() {
   const [draftOpen, setDraftOpen] = useState<string | null>(null);
   // Drafts Mudavym wrote (ADR 0230). `?draft=<id>` is the credit claim's link
   // to its letter; it opens that draft once the drafts list has answered.
-  const houseDrafts = useHouseDrafts();
-  const [params, setParams] = useSearchParams();
+  const houseDrafts = useHouseDrafts(lettersRead);
   const [draft, setDraft] = useState<HouseDraft | null>(null);
   // COMMS-W34: words a person left a sheet with stay on a stub where it was
   // opened — "new" for Write a letter, a drafted letter by its id, "t" for the
@@ -389,6 +181,16 @@ export default function CommunicationsNext() {
   const [draftFrom, setDraftFrom] = useState<HeldLetter | null>(null);
   const [composeKey, setComposeKey] = useState(0);
   const [composeFrom, setComposeFrom] = useState<HeldLetter | null>(null);
+  // "Write a reply" in a Mail thread (r28 gap 3): the composer opens on an
+  // answer to that thread's newest letter.
+  const [answerFrom, setAnswerFrom] = useState<MailAnswer | null>(null);
+  // r109 mail-gap g2: a reply is held on its own thread, never under 'new'. Which
+  // thread the open reply sheet answers, and whether this close held its words.
+  const replies = useReplyHolds<HeldLetter, MailAnswer>(user?.userId, activeRestaurantId ?? user?.restaurantId);
+  const [replyOn, setReplyOn] = useState<{ threadKey: string; personKey: string | null } | null>(null);
+  const heldOnClose = useRef(false);
+  // A new letter to a vendor, opened from the vendor's person page in Mail (r107 DD-r106-8).
+  const [writeTo, setWriteTo] = useState<{ providerId: string } | null>(null);
   const [templateFrom, setTemplateFrom] = useState<HeldTemplate | null>(null);
   // Resume takes its own stub away, and the button with it. Focus moves to the
   // row's own opener first, so the sheet hands focus back there when it closes
@@ -408,8 +210,47 @@ export default function CommunicationsNext() {
     }
   };
   const openCompose = () => {
-    // The composer stays mounted, so a held letter is still in it.
+    // The composer stays mounted, so a held letter is still in it. A reply
+    // opened from Mail and left unwritten is not a new letter: a fresh sheet.
+    if (replyOn) {
+      // The mounted sheet holds a reply, which is its thread's: the new letter
+      // opens on its own held words, or empty.
+      setComposeFrom(letters.words('new'));
+      setAnswerFrom(null);
+      setWriteTo(null);
+      setReplyOn(null);
+      setComposeKey((k) => k + 1);
+    } else if (answerFrom || writeTo) {
+      // A reply or a write-to sheet replaced the composer that held letter A, so A
+      // lives only in the stub. With A held, Resume hands A back on a fresh sheet
+      // (dropping the stub below must not lose it); with none, it is a blank sheet.
+      setComposeFrom(letters.words('new'));
+      setAnswerFrom(null);
+      setWriteTo(null);
+      setComposeKey((k) => k + 1);
+    }
     letters.drop('new');
+    setCompose(true);
+  };
+  const openWriteTo = (providerId: string) => {
+    // A fresh sheet for the new letter: a letter held from before is left held.
+    setComposeFrom(null);
+    setAnswerFrom(null);
+    setReplyOn(null);
+    setWriteTo({ providerId });
+    setComposeKey((k) => k + 1);
+    setCompose(true);
+  };
+  const openAnswer = (a: MailAnswer, at?: { threadKey: string; personKey: string | null }) => {
+    // A reply held on this thread opens with its words (g2); otherwise a fresh
+    // sheet, and a letter held from before is left held.
+    const held = at ? replies.take(at.threadKey) : null;
+    setComposeFrom(held ? held.words : null);
+    setWriteTo(null);
+    setReplyOn(at ?? null);
+    // A held reply is asked about what is newer than the thread shown NOW (r110 g2).
+    setAnswerFrom(held ? { ...held.answer, seenThrough: a.seenThrough ?? held.answer.seenThrough } : a);
+    setComposeKey((k) => k + 1);
     setCompose(true);
   };
   const openLibrary = () => {
@@ -427,6 +268,9 @@ export default function CommunicationsNext() {
     setDraft(null);
     houseDrafts.refetch();
     if (linked) {
+      // The link was what put the page on Letters; the tab is named before it goes (g4).
+      // Only when Letters is what is showing: a letter opened from a Mail thread leaves Mail.
+      if (tab === 'letters') params.set('tab', 'letters');
       params.delete('draft');
       setParams(params, { replace: true });
     }
@@ -449,6 +293,9 @@ export default function CommunicationsNext() {
   }, [replyLinked, replyHit]);
   const dropReply = () => {
     if (!params.has('reply')) return;
+    // Name the tab only when it is Letters that shows: a reply opened from a Mail
+    // thread adds `reply=` to a Mail address, and closing it leaves Mail where it was.
+    if (tab === 'letters') params.set('tab', 'letters');
     params.delete('reply');
     setParams(params, { replace: true });
   };
@@ -461,11 +308,14 @@ export default function CommunicationsNext() {
     setParams(params, { replace: true });
   };
 
-  /* Everything waiting on a person, from the three reads that list it: letters
-     staff asked a manager to send, replies the house drafted on orders, and the
+  /* Everything not yet sent, from the three reads that list it: letters staff
+     asked a manager to send, replies the house drafted on orders, and the
      house's own drafted letters. The count is null until all three have
-     answered, so it can never undercount a list still in flight. */
-  const letterQ = useLetterRequests(letterStanding.restaurantId);
+     answered, so it can never undercount a list still in flight.
+     2026-11-12: named "To send", not "Waiting on you". Mail says "waiting on
+     you" for vendors owed a reply, and a staff member's own request waits on
+     a manager, not on them; the same words never mean two things here. */
+  const letterQ = useLetterRequests(letterStanding.restaurantId, lettersRead);
   const waitingParts = [
     letterStanding.restaurantId ? letterQ.data?.requests.length ?? null : 0,
     data.draftsKnown ? data.drafts.length : null,
@@ -478,7 +328,7 @@ export default function CommunicationsNext() {
   // COMMS-W33: every read on the page that could not be read, for the banner.
   // Each part of the page says its own reason and when its rows are from.
   const failedReads: FailedRead[] = [
-    ...(data.failed.history ? [{ name: 'the conversation book', stale: data.hasData, at: data.historyAt ?? 0 }] : []),
+    ...(data.failed.history ? [{ name: 'the letter counts', stale: data.hasData, at: data.historyAt ?? 0 }] : []),
     ...(data.failed.drafts
       ? [{ name: 'the replies the house has written', stale: data.draftsKnown, at: data.draftsAt ?? 0 }]
       : []),
@@ -490,7 +340,7 @@ export default function CommunicationsNext() {
       : []),
   ];
   const waitingAt = Math.min(
-    ...failedReads.filter((r) => r.name !== 'the conversation book' && r.stale).map((r) => r.at),
+    ...failedReads.filter((r) => r.name !== 'the letter counts' && r.stale).map((r) => r.at),
   );
   // "Try again" re-reads everything on the page; it used to re-read two of six.
   const queryClient = useQueryClient();
@@ -502,13 +352,38 @@ export default function CommunicationsNext() {
       void queryClient.invalidateQueries({ queryKey: [key] });
   };
 
+  /* Mail and Letters (founder /goal 2026-11-07). The tab is in the address so
+     a refresh, a shared link and Back keep it: `?tab=mail`, or a person
+     (`?with=`) or thread (`?thread=`) link, opens Mail, and so does a bare
+     `/communications` (r107 g4); `?tab=letters`, `?draft=` and `?reply=` open
+     Letters. Switching tabs is a
+     step Back can undo, so it pushes; opening inside Mail replaces. */
+  // The label's waiting count: read once on Letters, polled only on Mail.
+  const mailSummary = useMailSummary(tab === 'mail');
+  const showTab = (next: 'mail' | 'letters') => {
+    if (next === tab) return;
+    const p = new URLSearchParams(params);
+    if (next === 'mail') p.set('tab', 'mail');
+    else {
+      for (const k of ['with', 'thread', 'setup', 'senders']) p.delete(k);
+      // A bare address is Mail now, so Letters is named (g4).
+      p.set('tab', 'letters');
+    }
+    setParams(p);
+  };
+  const draftedOrderIds = new Set(data.drafts.map((d) => d.orderId));
+  // What the book already read about why a letter was held or refused (ADR
+  // 0099, COMMS-W22); the Mail thread shows it beside the letter it names.
+  const bookFacts = new Map(
+    data.rows.map((r) => [r.id, { relayRefusalReason: r.relayRefusalReason, constraintFlags: r.constraintFlags }]),
+  );
+
   return (
     <div
       className="mudavym min-h-screen"
       style={{ background: 'var(--paper-0, #FAF7F1)', color: 'var(--ink-1, #211C16)' }}
     >
       <style>{`
-        @keyframes cm-settle { from { transform: translateY(-4px); opacity: 0 } to { transform: none; opacity: 1 } }
         .cm-row { transition: background ${ink.ms}ms ${ink.easing} }
         .cm-row:hover { background: var(--paper-1, #F3EFE6) }
         .cm-row:focus-visible { outline: 2px solid var(--seal, #1A5E6B); outline-offset: -2px }
@@ -517,7 +392,7 @@ export default function CommunicationsNext() {
            above still governs them instead of being dead-cascaded under a
            style attribute (2026-08-31 follow-up to the wave-polish pass). */
         .cm-card { background: var(--paper-0, #FAF7F1) }
-        @media (prefers-reduced-motion: reduce) { .cm-row, [style*="cm-settle"] { animation: none !important; transition: none !important } }
+        @media (prefers-reduced-motion: reduce) { .cm-row { transition: none !important } }
       `}</style>
       <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
         <header className="mb-5 flex flex-wrap items-end justify-between gap-4">
@@ -540,10 +415,12 @@ export default function CommunicationsNext() {
               Communications
             </h1>
           </div>
-          {/* the at-a-glance strip the old page earned its keep with */}
+          {/* the at-a-glance strip the old page earned its keep with — Letters' own
+              figures, so it stands with Letters; Mail says its count in words. */}
+          {tab === 'letters' && (
           <div className="flex flex-wrap gap-6">
             <GlanceFigure
-              label="Waiting on you"
+              label="To send"
               value={waitingCount}
               failed={waitingFailed}
               at={Number.isFinite(waitingAt) ? waitingAt : 0}
@@ -556,19 +433,109 @@ export default function CommunicationsNext() {
               failed={data.failed.history}
               at={data.historyAt}
             />
+            {/* Labelled by who reads (r105 mail-1). The label says every kind
+                for an owner or manager, which is true only once #2042 (the
+                30-day count counts every kind: team and guest letters beside
+                vendors', minus automatic ones, as Mail's Today does) is on the
+                branch. On a base without #2042 the summary's in_30d counts
+                vendor letters only (20271206100000), so this PR must land after
+                #2042. Staff are never told of the other kinds, so their label
+                stays vendor-only. This supersedes the r104 mail-3 label, right
+                only while the SQL was vendor-only. */}
+            {/* Counted by the server with Mail's own rule (D6): a bounce, an
+                auto-reply or a second copy of one letter is not a reply, so the
+                two tabs give the same number for the same mail. Exact, no floor. */}
             <GlanceFigure
-              label="Replies · 30 days"
+              label={manages ? 'Letters in · 30 days' : 'Vendor replies · 30 days'}
               value={data.glance.repliesLast30}
-              floor={data.glance.sentLast30Truncated}
-              floorNote={`At least this many: the book holds only the latest ${COMMS_SERVER_WINDOWS.HISTORY_ROWS} letters, and it is full.`}
-              failed={data.failed.history}
-              at={data.historyAt}
+              failed={data.failed.mail}
+              at={data.mailAt}
             />
           </div>
+          )}
         </header>
 
+        {/* Mail and Letters. A tab is a place in the address, not a toggle.
+            A tablist: one Tab stop, Left/Right/Home/End move and select (as a
+            click does, so Back undoes it); the underline changes by a colour
+            step only, none under reduced motion (r107 mail-gap g3). */}
+        <style>{`
+          .comms-tab { transition: border-bottom-color 160ms ease-out, color 160ms ease-out }
+          @media (prefers-reduced-motion: reduce) { .comms-tab { transition: none } }
+        `}</style>
+        <nav
+          aria-label="Mail and letters"
+          data-tour="comms-tabs"
+          className="mb-5"
+          style={{ fontFamily: SANS, borderBottom: '1px solid var(--paper-2, #EAE4D8)' }}
+        >
+        <div
+          role="tablist"
+          aria-label="Mail and letters"
+          className="flex gap-1"
+          onKeyDown={(e) => {
+            if (e.metaKey || e.ctrlKey || e.altKey) return;
+            const order = ['mail', 'letters'] as const;
+            const to = tabMove(e.key, order.indexOf(tab), order.length);
+            if (to === null) return;
+            e.preventDefault();
+            showTab(order[to]);
+            document.getElementById(`comms-tab-${order[to]}`)?.focus();
+          }}
+        >
+          {(['mail', 'letters'] as const).map((t) => (
+            <button
+              key={t}
+              id={`comms-tab-${t}`}
+              type="button"
+              role="tab"
+              className="comms-tab"
+              aria-selected={tab === t}
+              aria-controls="comms-panel"
+              tabIndex={tab === t ? 0 : -1}
+              onClick={() => showTab(t)}
+              style={{
+                fontSize: 13,
+                fontWeight: 600,
+                padding: '8px 12px',
+                marginBottom: -1,
+                background: 'none',
+                border: 0,
+                borderBottom: tab === t ? '2px solid var(--seal, #1A5E6B)' : '2px solid transparent',
+                color: tab === t ? 'var(--ink-1, #211C16)' : 'var(--ink-4, #665D50)',
+                cursor: 'pointer',
+              }}
+            >
+              {t === 'mail' ? mailTabLabel(mailSummary.data ?? null) : 'Letters'}
+            </button>
+          ))}
+        </div>
+        </nav>
+
+        <div role="tabpanel" id="comms-panel" aria-labelledby={`comms-tab-${tab}`}>
+        {tab === 'mail' ? (
+          <ReplyHoldsContext.Provider value={replies}>
+          <MailTab
+            draftedOrderIds={draftedOrderIds}
+            onOpenReply={openReply}
+            onAnswer={openAnswer}
+            onWriteTo={openWriteTo}
+            bookFacts={bookFacts}
+            // ADR 0160 §113, Open item 3 (founder, 2026-09-18): senders and
+            // strangers are mail, not money. Drawn in the Mail tab since r21
+            // (2026-11-13), so Mail reaches every person who writes.
+            whoIsWriting={
+              <Suspense fallback={<CodeHold testId="who-is-writing-opening" height={whoHoldPx()}>Opening who is writing…</CodeHold>}>
+                <WhoIsWriting />
+              </Suspense>
+            }
+          />
+          </ReplyHoldsContext.Provider>
+        ) : (
+        <>
+
         {/* The banner covers EVERY source this page owns, not just the
-            conversation book. Before ADR 0083 it read `historyQ.isError`
+            letter counts. Before ADR 0083 it read `historyQ.isError`
             alone, so a failed thread index or drafts fetch rendered as a bare
             em dash — the mark ADR 0051 reserves for "has not answered".
             Extending the one banner rather than giving each figure its own
@@ -617,7 +584,7 @@ export default function CommunicationsNext() {
           </div>
         )}
 
-        <section aria-label="Waiting on you" className="mb-6">
+        <section aria-label="To send" className="mb-6">
           <h2
             style={{
               fontFamily: MONO,
@@ -629,7 +596,7 @@ export default function CommunicationsNext() {
               margin: '0 0 10px',
             }}
           >
-            Waiting on you · {waitingCount ?? EM}
+            To send · {waitingCount ?? EM}
           </h2>
           {replyLinked && !replyHit && replyOpened !== replyLinked && (data.draftsKnown || data.failed.drafts) && (
             <p
@@ -653,7 +620,7 @@ export default function CommunicationsNext() {
           {/* COMMS-W33: a zero from a read that then failed is not "nothing waiting"; the failed part says it. */}
           {waitingCount === 0 && !waitingFailed && (
             <p style={{ fontFamily: SANS, fontSize: 12.5, color: 'var(--ink-4, #665D50)', margin: 0 }}>
-              Nothing is waiting on you.
+              Nothing is waiting to be sent.
             </p>
           )}
           {letterStanding.restaurantId && (
@@ -675,7 +642,7 @@ export default function CommunicationsNext() {
               className="mb-6 rounded-xl p-4"
               style={{ fontFamily: SANS, border: '1px solid var(--paper-2, #EAE4D8)', background: 'var(--paper-1, #F3EFE6)' }}
             >
-              {/* COMMS-W36: under "Waiting on you", so one level below it; the
+              {/* COMMS-W36: under "To send", so one level below it; the
                   line it had as an h2 is kept, so only its level changed. */}
               <h3
                 style={{
@@ -813,59 +780,25 @@ export default function CommunicationsNext() {
               {/* COMMS-W31: for staff the letter may well still be a draft — it is just not theirs to open. */}
               {houseDrafts.withheld
                 ? 'The letter this link points to is opened by an owner or manager of this house.'
-                : 'The letter this link points to is no longer a draft — it was sent or discarded. The conversation book says which.'}
+                : 'The letter this link points to is no longer a draft — it was sent or discarded. Its thread under Mail says which.'}
             </p>
           )}
         </section>
 
         <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_300px]">
-          {/* ── the conversation book ─────────────────────────────────── */}
-          <section
-            aria-label="Conversation book"
-          >
-            {/* COMMS-W36 (founder: "Visible label"): the book was the one region a
-                heading list skipped. The house's small mono label, as the rail's. */}
-            <h2
-              style={{
-                fontFamily: MONO,
-                fontSize: 9.5,
-                fontWeight: 600,
-                letterSpacing: '0.14em',
-                textTransform: 'uppercase',
-                color: 'var(--ink-4, #665D50)',
-                margin: '0 0 8px',
-              }}
-            >
-              The conversation book
-            </h2>
-            {/* COMMS-W33: the book says its own failure where its rows are; it used to leave an
-                empty ruled box, with the reason only in the banner, as "status code 500". */}
-            {data.isError && (
-              <p
-                role="status"
-                data-testid="book-unread"
-                style={{ fontFamily: SANS, fontSize: 12, color: 'var(--ink-2, #4F473C)', margin: '0 0 8px' }}
+          {/* The book moved to Mail (founder /goal 2026-11-07); one line points there. */}
+          <section aria-label="Every letter">
+            <p style={{ fontFamily: SANS, fontSize: 12.5, color: 'var(--ink-2, #4F473C)', margin: 0 }}>
+              Every letter in and out, by vendor and by thread, is under{' '}
+              <button
+                type="button"
+                onClick={() => showTab('mail')}
+                style={{ background: 'none', border: 0, padding: 0, cursor: 'pointer', fontSize: 12.5, fontWeight: 600, color: 'var(--seal-deep, #14515C)' }}
               >
-                {data.hasData
-                  ? readAgainFailed(data.errorMessage, data.historyAt ?? 0, data.rows.length === 0, 'the conversation book')
-                  : `The conversation book could not be read (${data.errorMessage}). That does not mean nothing was written.`}
-              </p>
-            )}
-            {!data.hasData && !data.isError ? (
-              <p style={{ fontFamily: SANS, fontSize: 12.5, color: 'var(--ink-4, #665D50)' }}>
-                Reading the conversation book…
-              </p>
-            ) : data.rows.length === 0 && !data.isError ? (
-              <p style={{ fontFamily: SANS, fontSize: 12.5, color: 'var(--ink-4, #665D50)' }}>
-                The book is open and empty — no vendor exchanges yet.
-              </p>
-            ) : (
-              <div style={{ borderTop: '1px solid var(--paper-2, #EAE4D8)' }}>
-                {data.rows.map((item) => (
-                  <LedgerRow key={item.id} item={item} />
-                ))}
-              </div>
-            )}
+                Mail
+              </button>
+              .
+            </p>
           </section>
 
           {/* ── the channels rail: what this page is wired to ─────────── */}
@@ -923,11 +856,15 @@ export default function CommunicationsNext() {
                         // The composer is emptied by mounting a fresh one; Put it back mounts it with these words.
                         letters.discard('new');
                         setComposeFrom(null);
+                        setAnswerFrom(null);
+                        setWriteTo(null);
                         setComposeKey((k) => k + 1);
                       }}
                       onRestore={() => {
                         letters.restore('new');
                         setComposeFrom(h.words);
+                        setAnswerFrom(null);
+                        setWriteTo(null);
                         setComposeKey((k) => k + 1);
                       }}
                       footer={`${h.words.to ? `To ${h.words.to.providerName}. ` : ''}Not sent. Kept on this page until you leave it.`}
@@ -968,28 +905,64 @@ export default function CommunicationsNext() {
           </aside>
         </div>
 
-        {/* ADR 0160 §113, Open item 3 (founder, 2026-09-18): senders and
-            strangers are mail, not money — they moved here from /promotions,
-            with the hold-to-trust and add-vendor acts. */}
-        <WhoIsWriting />
+        {/* "Who is writing" moved into the Mail tab on 2026-11-13 (r21);
+            the page still mounts it, as MailTab's whoIsWriting. */}
+        </>
+        )}
+        </div>
       </div>
 
       <ComposeSheet
         key={composeKey}
         open={compose}
-        onClose={() => setCompose(false)}
-        onHold={(w) => letters.hold('new', w)}
+        onClose={() => {
+          setCompose(false);
+          // A reply closed with nothing to keep (or queued) leaves no words in the tab.
+          if (replyOn && !heldOnClose.current) replies.clear(replyOn.threadKey);
+          heldOnClose.current = false;
+        }}
+        onHold={(w) => {
+          if (replyOn && answerFrom) {
+            heldOnClose.current = true;
+            replies.hold(replyOn.threadKey, w, answerFrom, replyOn.personKey);
+          } else letters.hold('new', w);
+        }}
+        onQueued={() => {
+          if (replyOn) replies.clear(replyOn.threadKey);
+        }}
+        // "Read it first" (r110 g2): the thread is read again and the newer letter brought into view.
+        onReadNewer={(id) => {
+          void queryClient.invalidateQueries({ queryKey: ['mail-thread'] });
+          revealLetter(id);
+        }}
+        // Beside the thread, on a desktop, from Mail only: a reply is written with the letter in view.
+        layout={composerLayout(tab, composeFrom, answerFrom)}
         prefill={
           composeFrom
             ? {
-                providerId: composeFrom.to?.providerId,
+                providerId: composeFrom.to?.providerId ?? undefined,
                 to: composeFrom.to?.email ?? null,
                 subject: composeFrom.subject,
                 body: composeFrom.body,
                 insights: composeFrom.insights,
                 templateId: composeFrom.templateId,
+                answers: composeFrom.answers,
+                person: composeFrom.person,
+                answerContext: composeFrom.answerContext,
+                ...(composeFrom.answers && answerFrom?.seenThrough ? { seenThrough: answerFrom.seenThrough } : {}),
               }
-            : null
+            : answerFrom
+              ? {
+                  providerId: answerFrom.providerId ?? undefined,
+                  subject: answerFrom.subject,
+                  answers: answerFrom.answers,
+                  person: answerFrom.person,
+                  answerContext: answerFrom.context,
+                  seenThrough: answerFrom.seenThrough,
+                }
+              : writeTo
+                ? { providerId: writeTo.providerId, writeToVendor: true }
+                : null
         }
       />
       {draft && (

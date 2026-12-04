@@ -301,15 +301,32 @@
     "owner",
     "manager"
   ],
+  "POST /communications/letters/reader/check (HouseLettersController.readNow)": [
+    "owner",
+    "manager"
+  ],
+  "GET /communications/letters/signature (HouseLettersController.signature)": [
+    "owner",
+    "manager"
+  ],
+  "PUT /communications/letters/signature (HouseLettersController.saveSignature)": [
+    "owner",
+    "manager"
+  ],
   "GET /communications/letters/templates (HouseLettersController.templates)": "open",
   "POST /communications/letters/templates (HouseLettersController.upsertTemplate)": "open",
   "POST /communications/letters (HouseLettersController.queue)": "open",
   "POST /communications/letters/:id/cancel (HouseLettersController.cancel)": "open",
   "POST /communications/letters/seal-challenge (HouseLettersController.issueQueueSeal)": "open",
+  "POST /communications/letters/files (HouseLettersController.uploadFiles)": [
+    "owner",
+    "manager"
+  ],
   "GET /communications/letters/requests (HouseLettersController.requests)": "open",
   "POST /communications/letters/requests (HouseLettersController.ask)": "open",
   "POST /communications/letters/requests/:id/decline (HouseLettersController.declineRequest)": "open",
   "POST /communications/letters/requests/:id/withdraw (HouseLettersController.withdrawRequest)": "open",
+  "POST /communications/letters/preview (HouseLettersController.preview)": "open",
   "GET /conversations (ConversationsController.listConversations)": [
     "owner",
     "manager",

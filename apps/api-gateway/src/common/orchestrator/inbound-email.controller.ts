@@ -7,12 +7,15 @@ import {
   Logger,
   Post,
   Query,
+  ServiceUnavailableException,
 } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { Public } from "../../auth/decorators/public.decorator";
 import { OrchestratorService } from "./orchestrator.service";
 import { InboundAddressService } from "./inbound-address.service";
 import { htmlToText } from "../../communications/gmail-mime";
+import { decodeEncodedWords } from "../../communications/inbound-headers";
+import { canonicalMessageId } from "../../communications/rfc822-message-id";
 
 interface NormalizedInbound {
   from: string;
@@ -67,7 +70,7 @@ export class InboundEmailController {
     @Body() body: any,
     @Headers("x-inbound-secret") headerSecret?: string,
     @Query("secret") querySecret?: string,
-  ): Promise<{ status: string; restaurant_id?: string | null }> {
+  ): Promise<{ status: string; restaurant_id?: string | null; test?: true }> {
     const configured = (
       this.configService.get<string>("INBOUND_WEBHOOK_SECRET") || ""
     ).trim();
@@ -97,6 +100,37 @@ export class InboundEmailController {
         norm.recipients,
       );
 
+      // The house's own test letter (founder /goal 2026-11-07, the session's
+      // call): it proves the address works and is NOT a vendor's letter, so it
+      // is marked arrived and kept out of the vendor pipeline. Rejected:
+      // publishing it as well — it would only land in triage as noise. A
+      // letter whose code matches no open check of this house goes on below.
+      if (restaurantId) {
+        let isTest: boolean;
+        try {
+          isTest = await this.inboundAddress.noteTestLetter(
+            restaurantId,
+            norm.subject,
+            norm.from,
+          );
+        } catch (e: any) {
+          this.logger.error(
+            `inbound-email: a test letter for ${restaurantId} could not be marked arrived: ${e?.message}`,
+          );
+          // 503, not 200: the provider retries, rather than the owner being
+          // told "not arrived yet" about a letter that did arrive.
+          throw new ServiceUnavailableException(
+            "The test letter could not be recorded; send it again.",
+          );
+        }
+        if (isTest) {
+          this.logger.log(
+            `inbound-email: test letter arrived for restaurant=${restaurantId}`,
+          );
+          return { status: "ok", restaurant_id: restaurantId, test: true };
+        }
+      }
+
       // Publish the exact event shape the Gmail path publishes, plus restaurant_id + source.
       await this.orchestrator.publishEvent(
         "email.events",
@@ -123,6 +157,7 @@ export class InboundEmailController {
       );
       return { status: "ok", restaurant_id: restaurantId };
     } catch (e: any) {
+      if (e instanceof ServiceUnavailableException) throw e;
       this.logger.error(`inbound-email webhook failed: ${e?.message}`);
       return { status: "error" };
     }
@@ -159,11 +194,15 @@ export class InboundEmailController {
       }
       headerMap[name] = value;
     };
+    // Every From in the Headers array, not the last one (QA round 22, N-1):
+    // two From headers become a two-mailbox list that names nobody.
+    const fromHeaders: string[] = [];
     if (Array.isArray(b.Headers)) {
       let received = 0;
       for (const h of b.Headers) {
         if (!h?.Name) continue;
         const name = String(h.Name).toLowerCase();
+        if (name === "from") fromHeaders.push(String(h.Value ?? ""));
         if (name === "received") received++;
         else if (TRACE_HEADERS.has(name) && received >= 2) continue;
         set(name, String(h.Value ?? ""));
@@ -179,9 +218,16 @@ export class InboundEmailController {
     }
 
     const from: string =
-      b.FromFull?.Email || b.From || b.from || headerMap["from"] || "";
-    const subject: string =
-      b.Subject ?? b.subject ?? headerMap["subject"] ?? "";
+      b.FromFull?.Email ||
+      b.From ||
+      b.from ||
+      (fromHeaders.length > 1 ? fromHeaders.join(", ") : headerMap["from"]) ||
+      "";
+    // RFC 2047 words decoded (QA round 6 N-2) — Postmark's `Subject` arrives
+    // decoded, a raw `headers.subject` does not; decoding plain text is a no-op.
+    const subject: string = decodeEncodedWords(
+      b.Subject ?? b.subject ?? headerMap["subject"] ?? "",
+    );
     // [Audit of PR #435 at a229848f3, 2026-09-26: this used to fall back to
     // raw HTML (`b.HtmlBody || b.html`) with no text conversion at all, one
     // flattening step worse than gmail-mime.ts's own bug (see that file's
@@ -234,8 +280,15 @@ export class InboundEmailController {
       }))
       .filter((a) => a.data);
 
+    // The letter's own Message-ID header first. Postmark's top-level
+    // `MessageID` is Postmark's id for the delivery (a bare UUID), not the
+    // RFC 5322 id: stored as the letter's id it never matched the same letter
+    // through the Gmail door, and a reply could not name it in In-Reply-To.
+    // It stays the last resort, so a webhook retry for a letter that carries
+    // no Message-ID header still has one key.
     const messageId: string =
-      b.MessageID || b.messageId || headerMap["message-id"] || "";
+      canonicalMessageId(headerMap["message-id"] || b.messageId || b.MessageID) ||
+      "";
     const inReplyTo: string = headerMap["in-reply-to"] || b.inReplyTo || "";
     const references: string = headerMap["references"] || b.references || "";
 
