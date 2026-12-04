@@ -18,6 +18,7 @@ import { ADAPTERS } from "./pos-adapters";
 import { saleLineKeys, splitQty, fractionMl } from "./sale-line";
 import { sellRecipeLine, supabaseRecipeIo, voidRecipeLine } from "./recipe-sale";
 import {
+  COST_PARTS_CAP,
   CostSnapshot,
   SaleCostSource,
   checkMarginFromRows,
@@ -1683,33 +1684,35 @@ export class PosHubService {
           // repair fixed — the error field must be checked explicitly or a
           // failed depletion reports success silently.
           let rpcError: { message?: string } | null = null;
-          if (isVoid && (part === "fraction" || resolved.mode === "volume")) {
-            // r57 D1: a void of a pour gives back the ml that were poured, to
-            // the open bottle, and rolls a whole bottle only when the open ml
-            // reach one. It used to return `qty` WHOLE bottles (B19), so five
-            // voided glasses put five bottles back. A fraction is one pour of
-            // that share of the unit, exactly as the sale drew it. The key is
-            // the sale's key plus ":void", so a replayed void returns nothing
-            // a second time, and the house is named so the database refuses an
-            // item that is not its own (ADR 0141).
-            ({ error: rpcError } = await db.rpc("return_glass_pour", {
-              p_inventory_id: it.inventory_id,
-              p_pours: part === "fraction" ? 1 : units,
-              p_pour_ml:
-                part === "fraction"
-                  ? fractionMl(unitMl, frac)
-                  : Math.round((resolved as { ml: number }).ml),
+          if (isVoid) {
+            // A void gives back what its sale BOOKED under `key`, in the unit
+            // it was booked in -- ml of a glass or of a fraction, bottles of a
+            // bottle sale -- not by today's mapping, and at most once across
+            // every void of that sale. No booked sale is an error, never a
+            // quiet 0 (QA 8c; ADR 0011). r57's split: the whole units and the
+            // fraction were booked under their own keys, so each part is
+            // voided under its own (r109, DD-r108-21; the ml-based 10-argument
+            // overload is dropped by migration 20271230100000).
+            //
+            // ADR 0093 D5 -- THE VOID'S KEY IS NOT THE SALE'S KEY. Reusing it
+            // hit the sale's idempotent early return and moved nothing.
+            // `${key}:void` is derived from it, so a replayed void stays a
+            // no-op (pos-hub.void-idempotency.spec.ts).
+            const { data: back, error } = await db.rpc("return_glass_pour", {
               p_restaurant_id: restaurantId,
-              p_location_id: null,
-              p_source: "pos",
-              p_reason: `POS void (${label}): ${it.name}`,
+              p_inventory_id: it.inventory_id,
+              p_sale_key: key,
+              p_pours: part === "fraction" ? 1 : units,
               p_idempotency_key: `${key}:void`,
               p_occurred_at: when.at,
-            }));
-          } else if (
-            part === "fraction" ||
-            (resolved.mode === "volume" && !isVoid)
-          ) {
+            });
+            rpcError = error;
+            if (!error && Number((back as any)?.overflow_ml) > 0) {
+              this.logger.warn(
+                `Void of ${it.name}: ${(back as any).overflow_ml} ml not added back (${(back as any).reason})`,
+              );
+            }
+          } else if (part === "fraction" || resolved.mode === "volume") {
             // record_glass_pour has taken an arbitrary p_pour_ml since the
             // baseline (baseline_from_production.sql:1132); the app layer was
             // the only binary part. It is passed explicitly rather than as null
@@ -1731,41 +1734,24 @@ export class PosHubService {
               p_occurred_at: when.at,
             }));
           } else {
-            // Whole-bottle sales and their voids: a unit move is exact both
-            // ways. A void of a pour (volume mode) never comes here (r57 D1,
-            // return_glass_pour above); B19's whole-bottle over-return is gone.
-            //
-            // ADR 0093 D5 — THE VOID'S KEY IS NOT THE SALE'S KEY.
-            //
-            // `apply_stock_movement` (production definition, read 2026-09-02)
-            // opens with `SELECT id ... WHERE idempotency_key = p_idempotency_key
-            // ... IF FOUND RETURN`. Passing `idem` here — the key the SALE
-            // already wrote — therefore returned the sale's transaction id and
-            // MOVED NOTHING: a voided check stayed depleted forever, and the
-            // caller could not tell, because an idempotent hit and a real
-            // movement are the same `{ error: null }`.
-            //
-            // `${idem}:void` is derived from the sale's key rather than random,
-            // so a REPLAYED void is still idempotent — the property the sale
-            // already had, extended to the reversal.
-            //
-            // pos-hub.void-idempotency.spec.ts pins this against a mock that
-            // actually implements the early return; the older B19 tests could
-            // not see it because their mock ignores the key.
+            // Whole-bottle sales. Their voids go through return_glass_pour
+            // above, which reads what the sale booked.
             ({ error: rpcError } = await db.rpc("apply_stock_movement", {
               p_inventory_id: it.inventory_id,
               p_stock_state: "live",
-              p_delta: isVoid ? units : -units,
-              p_transaction_type: isVoid ? "return" : "sale",
+              p_delta: -units,
+              p_transaction_type: "sale",
               p_source: "pos",
-              p_reason: `POS ${isVoid ? "void" : "sale"} (${label}): ${it.name}`,
-              p_idempotency_key: isVoid ? `${key}:void` : key,
+              p_reason: `POS sale (${label}): ${it.name}`,
+              p_idempotency_key: key,
               // ADR 0141 — the house this check belongs to. `it.inventory_id`
               // comes from a `pos_item_mappings` row read for this restaurant;
               // the row belonging here does not make the item it names belong
               // here, and a mis-seeded mapping used to move another house's
               // shelf on every sale.
               p_restaurant_id: restaurantId,
+              // ADR 0281: a sale and its void are both dated by the closed_at
+              // their check carries.
               p_occurred_at: when.at,
             }));
           }
@@ -2271,17 +2257,37 @@ export class PosHubService {
           .in("id", inventoryIds),
         db
           .from("inventory_lot_rollup")
-          .select("inventory_id, live_qty, wac, has_invoice_cost, wac_qty")
+          .select("inventory_id, live_qty, wac, has_invoice_cost, wac_qty, invoice_qty")
           .eq("restaurant_id", restaurantId)
           .in("inventory_id", inventoryIds),
-        db
-          .from("inventory_lots")
-          .select(
-            "id, inventory_id, qty, unit_cost, cost_provenance, source_order_id, received_at, stock_state",
-          )
-          .eq("restaurant_id", restaurantId)
-          // pickSaleCostSource keeps live lots only
-          .in("inventory_id", inventoryIds),
+        // Every live, on-hand lot, costed or not, read per item, oldest first.
+        // An unfiltered read keeps depleted lots at qty 0 and passes
+        // PostgREST's 1000-row cap, so the parts would miss live lots and the
+        // sale would be restated over a shelf the rollup never read. One past
+        // the cap is enough to say "capped". Costed and sample lots are NOT
+        // filtered here: FIFO draws every live lot, so the oldest one must be
+        // seen even when it carries no cost, or a line drawn from it would name
+        // a younger priced lot's order and be restated by a paper that never
+        // priced it (r102 F2 names the picked lot only when it is costed).
+        Promise.all(
+          inventoryIds.map((id) =>
+            db
+              .from("inventory_lots")
+              .select(
+                "id, inventory_id, qty, unit_cost, cost_provenance, source_order_id, delivery_id, received_at, stock_state",
+              )
+              .eq("restaurant_id", restaurantId)
+              .eq("inventory_id", id)
+              .eq("stock_state", "live")
+              .gt("qty", 0)
+              .order("received_at", { ascending: true })
+              .order("id", { ascending: true })
+              .limit(COST_PARTS_CAP + 1),
+          ),
+        ).then((reads) => ({
+          data: reads.flatMap((r: any) => r.data ?? []),
+          error: reads.find((r: any) => r.error)?.error ?? null,
+        })),
       ]);
       const failed = inv.error || rollup.error || lots.error;
       if (failed) {
@@ -2320,7 +2326,7 @@ export class PosHubService {
       .getClient()
       .from("wine_consumption_log")
       .select(
-        "wine_name, quantity, volume_ml, total_revenue, cost_at_sale, cost_basis, notes, cost_source_lot_id",
+        "wine_name, quantity, volume_ml, total_revenue, cost_at_sale, cost_basis, cost_source_order_id, notes, cost_source_lot_id",
       )
       .eq("restaurant_id", restaurantId)
       .eq("source", "pos")

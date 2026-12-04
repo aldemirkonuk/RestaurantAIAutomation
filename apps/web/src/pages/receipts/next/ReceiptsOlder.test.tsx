@@ -7,13 +7,13 @@
  * removed.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { createContext, type ReactNode } from 'react';
 import type { ProcurementDocument } from '../../../services/api/documents';
 
-const api = vi.hoisted(() => ({ list: vi.fn() }));
+const api = vi.hoisted(() => ({ list: vi.fn(), listPage: vi.fn() }));
 
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({ activeRestaurantId: 'rest-A', activeRole: 'manager', user: null }),
@@ -21,7 +21,7 @@ vi.mock('@/contexts/AuthContext', () => ({
 }));
 vi.mock('../../../services/api/documents', async (importOriginal) => {
   const mod = await importOriginal<typeof import('../../../services/api/documents')>();
-  return { ...mod, documentsApi: { ...mod.documentsApi, list: api.list, houseCurrency: () => Promise.resolve(null) } };
+  return { ...mod, documentsApi: { ...mod.documentsApi, list: api.list, listPage: api.listPage, houseCurrency: () => Promise.resolve(null) } };
 });
 vi.mock('../../../services/api/receiving', () => ({
   receivingApi: { listUnverified: () => Promise.resolve({ items: [] }) },
@@ -50,8 +50,10 @@ const paper = (n: number) =>
 
 const newest = Array.from({ length: 100 }, (_, i) => paper(i + 1));
 
+let client: QueryClient;
 function wrapper({ children }: { children: ReactNode }) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client = qc;
   return (
     <MemoryRouter>
       <QueryClientProvider client={qc}>{children}</QueryClientProvider>
@@ -65,12 +67,13 @@ async function openLane() {
 
 beforeEach(() => {
   api.list.mockReset();
+  api.listPage.mockReset();
   api.list.mockImplementation((o: { status?: string; before?: string; q?: string }) => {
     if (o.status !== 'verified') return Promise.resolve([]);
-    if (o.before) return Promise.resolve([paper(101)]);
     if (o.q) return Promise.resolve([paper(150)]);
     return Promise.resolve(newest);
   });
+  api.listPage.mockImplementation(() => Promise.resolve({ items: [paper(101)], hasMore: false }));
 });
 
 describe('the verified lane past its first window', () => {
@@ -81,11 +84,46 @@ describe('the verified lane past its first window', () => {
     expect(screen.queryByText(/V-101/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Older papers' }));
     expect(await screen.findByText(/V-101/)).toBeTruthy();
-    expect(api.list).toHaveBeenCalledWith(
-      expect.objectContaining({ status: 'verified', before: newest[99].created_at }),
+    expect(api.listPage).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'verified', before: newest[99].created_at, beforeId: newest[99].id }),
     );
     // One short page later nothing is older, and the sentence goes.
     await waitFor(() => expect(screen.queryByText(/Showing the newest/)).toBeNull());
+  });
+
+  it('drops an Older page that comes back after a search changed the lane (r105)', async () => {
+    render(<ReceiptsNext />, { wrapper });
+    await openLane();
+    // Older pages are read with listPage (#2453); hold that read, not the search's.
+    let release!: (page: { items: ProcurementDocument[]; hasMore: boolean }) => void;
+    api.listPage.mockImplementationOnce(
+      () => new Promise<{ items: ProcurementDocument[]; hasMore: boolean }>((r) => (release = r)),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Older papers' }));
+    fireEvent.change(await screen.findByLabelText('Search verified papers by vendor or number'), {
+      target: { value: 'acme' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Find' }));
+    expect(await screen.findByText(/V-150/)).toBeTruthy();
+    release({ items: [paper(101)], hasMore: false });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.queryByText(/V-101/)).toBeNull();
+  });
+
+  it('forgets the Older pages when the first window is read again, so no paper falls between the lists (r105)', async () => {
+    render(<ReceiptsNext />, { wrapper });
+    await openLane();
+    fireEvent.click(await screen.findByRole('button', { name: 'Older papers' }));
+    expect(await screen.findByText(/V-101/)).toBeTruthy();
+    // #2453 scopes Older pages to the first window's ids: the re-read must move
+    // the window (a paper sealed into it) for a paper to be at risk of falling out.
+    api.list.mockImplementation((o: { status?: string; q?: string }) =>
+      Promise.resolve(o.status !== 'verified' ? [] : o.q ? [paper(150)] : [paper(0), ...newest.slice(0, 99)]),
+    );
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: ['receipts-next', 'verified'] });
+    });
+    await waitFor(() => expect(screen.queryByText(/V-101/)).toBeNull());
   });
 
   it('puts Older papers in the lane header, beside the toggle and above the list (r107)', async () => {
@@ -111,10 +149,39 @@ describe('the verified lane past its first window', () => {
     expect(api.list).toHaveBeenCalledWith(expect.objectContaining({ status: 'verified', q: 'acme' }));
   });
 
+  it('drops an older answer that lands after the search changed (r106)', async () => {
+    let land: (v: { items: ProcurementDocument[]; hasMore: boolean }) => void = () => {};
+    api.listPage.mockImplementationOnce(() => new Promise((res) => (land = res)));
+    render(<ReceiptsNext />, { wrapper });
+    await openLane();
+    fireEvent.click(await screen.findByRole('button', { name: 'Older papers' }));
+    fireEvent.change(await screen.findByLabelText('Search verified papers by vendor or number'), {
+      target: { value: 'acme' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Find' }));
+    expect(await screen.findByText(/V-150/)).toBeTruthy();
+    land({ items: [paper(101)], hasMore: false });
+    await new Promise((r) => setTimeout(r, 30));
+    // The unfiltered older paper is not drawn under the Acme search.
+    expect(screen.queryByText(/V-101/)).toBeNull();
+    expect(screen.getByText(/V-150/)).toBeTruthy();
+  });
+
+  it('a full older page the server says is the last does not offer more (exactly 100 papers)', async () => {
+    api.listPage.mockImplementationOnce(() =>
+      Promise.resolve({ items: Array.from({ length: 100 }, (_, i) => paper(200 + i)), hasMore: false }),
+    );
+    render(<ReceiptsNext />, { wrapper });
+    await openLane();
+    fireEvent.click(await screen.findByRole('button', { name: 'Older papers' }));
+    await screen.findByText(/V-200\b/);
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Older papers' })).toBeNull());
+  });
+
   it('says so when the older read fails', async () => {
     render(<ReceiptsNext />, { wrapper });
     await openLane();
-    api.list.mockImplementationOnce(() => Promise.reject(new Error('gateway is down')));
+    api.listPage.mockImplementationOnce(() => Promise.reject(new Error('gateway is down')));
     fireEvent.click(await screen.findByRole('button', { name: 'Older papers' }));
     expect(await screen.findByText(/Older papers could not be read/)).toBeTruthy();
   });
@@ -128,6 +195,62 @@ describe('the verified lane past its first window', () => {
     await screen.findByText(/V-1\b/);
     expect(screen.queryByText(/Showing the newest/)).toBeNull();
     expect(screen.queryByRole('button', { name: 'Older papers' })).toBeNull();
+  });
+});
+
+describe('the search keeps its lane (r104 reviewer)', () => {
+  const box = () => screen.getByLabelText('Search verified papers by vendor or number') as HTMLInputElement;
+  const find = (term: string) => {
+    fireEvent.change(box(), { target: { value: term } });
+    fireEvent.click(screen.getByRole('button', { name: 'Find' }));
+  };
+
+  it('the search form stays mounted, and keeps its place, while a search reads', async () => {
+    render(<ReceiptsNext />, { wrapper });
+    await openLane();
+    await screen.findByLabelText('Search verified papers by vendor or number');
+    const before = box();
+    api.list.mockImplementation((o: { status?: string; q?: string }) =>
+      o.status === 'verified' && o.q ? new Promise(() => {}) : Promise.resolve(o.status === 'verified' ? newest : []),
+    );
+    find('acme');
+    await waitFor(() => expect(api.list).toHaveBeenCalledWith(expect.objectContaining({ q: 'acme' })));
+    expect(screen.getByTestId('verified-lane')).toBeTruthy();
+    expect(box()).toBe(before);
+  });
+
+  it('a search that fails keeps the lane and the form, says so, and can be cleared', async () => {
+    render(<ReceiptsNext />, { wrapper });
+    await openLane();
+    await screen.findByLabelText('Search verified papers by vendor or number');
+    api.list.mockImplementation((o: { status?: string; q?: string }) =>
+      o.status === 'verified' && o.q
+        ? Promise.reject(Object.assign(new Error('x'), { response: { status: 500, data: { message: 'vendor search is down' } } }))
+        : Promise.resolve(o.status === 'verified' ? newest : []),
+    );
+    find('acme');
+    expect(await screen.findByText(/The verified papers could not be read: .*vendor search is down/)).toBeTruthy();
+    expect(screen.getByTestId('verified-lane')).toBeTruthy();
+    // A failed read is not "no paper matches".
+    expect(screen.queryByText(/No verified paper matches/)).toBeNull();
+    find('');
+    expect(await screen.findByText(/V-1\b/)).toBeTruthy();
+    expect(screen.queryByText(/could not be read: .*vendor search is down/)).toBeNull();
+  });
+
+  it('Older pages start over when the first window is read again (a verification invalidates it)', async () => {
+    render(<ReceiptsNext />, { wrapper });
+    await openLane();
+    fireEvent.click(await screen.findByRole('button', { name: 'Older papers' }));
+    expect(await screen.findByText(/V-101/)).toBeTruthy();
+    // The verification seals a paper into the first window (#2453's id scope).
+    api.list.mockImplementation((o: { status?: string; q?: string }) =>
+      Promise.resolve(o.status !== 'verified' ? [] : o.q ? [paper(150)] : [paper(0), ...newest.slice(0, 99)]),
+    );
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: ['receipts-next'] });
+    });
+    await waitFor(() => expect(screen.queryByText(/V-101/)).toBeNull());
   });
 });
 

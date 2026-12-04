@@ -84,6 +84,15 @@ export interface LandedCostLineInput {
   accepted_bottles: number;
   /** False for a line that is not stock (a service, a crate). Default true. */
   stocked?: boolean;
+  /**
+   * r110 (DD-r109-29): what the vendor CREDITED back on this line's price, in
+   * the line's own printed terms (a price claim is drafted from those prices,
+   * so its settlement is in them too). It comes off the line's cost after the
+   * tax treatment and the charge shares, which stay as the paper billed them.
+   * More than the line's value, or a house whose tax answers are not known,
+   * and the line's cost stays open.
+   */
+  credit?: number | null;
   /** Lines with the same key are one item: their cost per bottle is pooled. */
   item_key?: string | null;
   /**
@@ -191,6 +200,25 @@ const CHARGE_WORDS: Record<(typeof CHARGE_FIELDS)[number], string> = {
 };
 
 const m = (n: number): string => n.toFixed(2);
+/**
+ * A cost per ONE unit, said in words (r39 walk-w2 I1). Two places made a gram
+ * of flour read "0.01 a gram" and a millilitre of oil "0.00 a milliliter".
+ * The rule, for every per-unit sentence: at least two places, enough places
+ * for three significant figures, never more than the six a lot keeps
+ * (`unit_cost numeric(14,6)`), trailing zeros dropped down to two places. A
+ * bottle at 18.5 still reads "18.50"; 0.035 a gram reads "0.035". A cost the
+ * six places cannot hold reads "under 0.000001", never as nothing. Money
+ * totals stay at `m`.
+ */
+export function perUnitCost(n: number): string {
+  if (!Number.isFinite(n)) return String(n);
+  const a = Math.abs(n);
+  if (a === 0) return "0.00";
+  const places = Math.min(6, Math.max(2, 2 - Math.floor(Math.log10(a))));
+  const t = n.toFixed(places);
+  if (Number(t) === 0) return `${n < 0 ? "-" : ""}under 0.000001`;
+  return t.replace(/(\.\d\d\d*?)0+$/, "$1");
+}
 const isNum = (n: unknown): n is number =>
   typeof n === "number" && Number.isFinite(n);
 const plural = (n: number, word: string): string =>
@@ -216,6 +244,16 @@ export function unitNoun(unit: string | null | undefined): string {
       return "keg";
     case "liter":
       return "liter";
+    // A volume item is costed per one of ITS unit (r21), and a US volume
+    // line per gallon or fluid ounce (r36 R4); none of them is a bottle.
+    case "ml":
+      return "milliliter";
+    case "l":
+      return "liter";
+    case "gal":
+      return "gallon";
+    case "floz":
+      return "fluid ounce";
     default:
       return "bottle";
   }
@@ -578,6 +616,25 @@ export function landedCost(input: LandedCostInput): LandedCostResult {
     }
     const r = reconcileLineValue(line);
     if (!r.ok) return { line, kind: "unresolved", sentence: r.sentence };
+    const credit = line.credit ?? 0;
+    if (credit !== 0) {
+      if (!isNum(credit) || credit < 0)
+        return { line, kind: "unresolved", sentence: `Line ${line.line_no} has a credit that is not an amount, so its cost cannot be said.` };
+      // DD-r104-12: a credit never exceeds what the line billed.
+      if (credit > r.net + 0.005)
+        return {
+          line,
+          kind: "unresolved",
+          sentence: `Line ${line.line_no} was credited ${m(credit)}, more than the ${m(r.net)} it billed, so its cost cannot be said.`,
+        };
+      // Whether the credit is before or after tax follows the house's answer.
+      if (reclaim.reclaims == null)
+        return {
+          line,
+          kind: "unresolved",
+          sentence: `Line ${line.line_no} was credited ${m(credit)}, and ${reclaim.why ?? "the house's tax answers are not known"}, so whether that credit is before or after tax is not known and its cost stays open.`,
+        };
+    }
     const { listed_bottles: listed, accepted_bottles: accepted } = line;
     const u = unitNoun(line.unit);
     const why =
@@ -606,6 +663,24 @@ export function landedCost(input: LandedCostInput): LandedCostResult {
         kind: "unresolved",
         cause: "tax_basis",
         sentence: `Line ${line.line_no}: tax basis unknown. The paper shows tax but does not say whether its prices include it, so its cost stays open until someone reads the paper.`,
+      };
+    }
+    // r103 (same rule, next case): the basis is proven but the rate is not.
+    // Taking tax out of a price that holds it, or adding it to one that does
+    // not, needs the line's rate; costing as printed would drop the tax a
+    // keeping house paid, or keep the tax a reclaiming house gets back. A
+    // reclaiming house on a before-tax paper, or a keeping house on a
+    // tax-inside paper, needs no rate: printed is already the right figure.
+    if (
+      paperShowsTax &&
+      line.vat_rate_percent == null &&
+      ((reclaim.reclaims === true && line.price_tax_basis === "includes_tax") ||
+        (reclaim.reclaims === false && line.price_tax_basis === "excludes_tax"))
+    ) {
+      return {
+        line,
+        kind: "unresolved",
+        sentence: `Line ${line.line_no}: tax rate unknown. The paper shows tax but does not say which rate this line carries, so its cost stays open until someone reads the paper.`,
       };
     }
     const t = treatTax(
@@ -699,7 +774,10 @@ export function landedCost(input: LandedCostInput): LandedCostResult {
     const cost_value = x.tax.cost;
     const discount_share = discountCents[i] > 0 ? -discountCents[i] : 0;
     const charge_share = chargeCents[i];
-    const landed_value = cost_value + discount_share + charge_share;
+    // The credit, in cost terms: the same tax treatment as the line's value.
+    const credit = x.line.credit ?? 0;
+    const credit_cost = credit > 0 && x.net > 0 ? (credit * cost_value) / x.net : 0;
+    const landed_value = cost_value + discount_share + charge_share - credit_cost;
     const listed = x.line.listed_bottles as number;
     const accepted = x.line.accepted_bottles;
     const accepted_landed_value = (landed_value * accepted) / listed;
@@ -727,6 +805,8 @@ export function landedCost(input: LandedCostInput): LandedCostResult {
         `It carries ${m(-discount_share)} of the paper's discount, shared by line value${headerSaid(discountT)}.`,
       );
     }
+    if (credit_cost > 0)
+      said.push(`The vendor credited ${m(credit)} on this line, which comes off its cost: ${m(credit_cost)}.`);
     if ((x.line.deposit ?? 0) > 0)
       said.push(`Its deposit of ${m(x.line.deposit as number)} is not cost.`);
     if (accepted < listed) {
@@ -738,7 +818,7 @@ export function landedCost(input: LandedCostInput): LandedCostResult {
     said.push(
       perBottle == null
         ? `No ${u} was accepted, so there is no cost per ${u}.`
-        : `Landed cost ${m(perBottle)} a ${u}.`,
+        : `Landed cost ${perUnitCost(perBottle)} a ${u}.`,
     );
 
     return {
@@ -799,7 +879,7 @@ export function landedCost(input: LandedCostInput): LandedCostResult {
       basis:
         perBottle == null
           ? `No ${u} of this item was accepted from this paper.`
-          : `${plural(bottles, u)} accepted across ${plural(costed.length, "line")}, landed at ${m(value)}: ${m(perBottle)} a ${u}.`,
+          : `${plural(bottles, u)} accepted across ${plural(costed.length, "line")}, landed at ${m(value)}: ${perUnitCost(perBottle)} a ${u}.`,
     };
   });
 

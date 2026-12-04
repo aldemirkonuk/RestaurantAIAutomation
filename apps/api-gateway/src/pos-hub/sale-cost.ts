@@ -25,14 +25,33 @@ export type SaleCostBasis =
 /** Written only by restate_sale_cost, when a verified invoice moves a sale's cost. */
 export const RESTATED_BASIS = "invoice_restated";
 
+/**
+ * Written only by cost_unpriced_sales (r110 g3): a sale that sold with no cost,
+ * costed by the first paper for its good checked after it. An estimate, never
+ * 'checked': the paper is real, but it is not the delivery the sale came from.
+ */
+export const COSTED_AFTER_SALE_BASIS = "costed_after_sale";
+export const COSTED_AFTER_SALE_WORDS =
+  "costed from the first paper checked after the sale";
+
 /** The unit (one bottle) cost a sale was costed at, and where it came from. */
 export interface SaleCostSource {
   unitCost: number;
   basis: SaleCostBasis;
-  /** The oldest live costed lot: the one a pour draws from first. */
+  /**
+   * The lot FIFO draws from first, named only when that lot carries a cost.
+   * FIFO draws every live lot, costed or not, so when the oldest live lot has
+   * no cost the line is drawn from it and names nothing (r102 F2).
+   */
   lotId: string | null;
   /** The order (invoice) that lot arrived on, when it names one. */
   orderId: string | null;
+  /**
+   * Bottles still in the named lot for the lines of THIS check not yet costed.
+   * `snapshotLineCost` takes from it line by line, so it belongs to one check:
+   * `loadSaleCosts` builds a fresh source per check.
+   */
+  lotQtyLeft: number;
   /**
    * r109 g1: every live lot the unit cost was read over, so each delivery's
    * paper restates its own share of the WAC. Null when there were none, or
@@ -46,6 +65,8 @@ export interface SaleCostSource {
 /** One live lot on the shelf at sale: what a paper restates, part by part. */
 export interface CostPart {
   order_id: string | null;
+  /** The delivery that booked the lot: one order can arrive as two, each with its own paper. */
+  delivery_id: string | null;
   lot_id: string | null;
   qty: number;
   unit_cost: number;
@@ -67,6 +88,12 @@ export interface CostSnapshot {
   /** r109 g1: the shelf the unit cost was read over (restate_sale_cost v2). */
   cost_parts: CostPart[] | null;
   cost_parts_capped: boolean;
+  /**
+   * r110 g3: the row's share of one bottle, kept on EVERY row, costed or not,
+   * so a paper checked later can cost a sale that sold with no cost. Null when
+   * the bottle size is not known.
+   */
+  cost_share: number | null;
 }
 
 export const NO_COST_SNAPSHOT: CostSnapshot = {
@@ -77,7 +104,26 @@ export const NO_COST_SNAPSHOT: CostSnapshot = {
   cost_source_order_id: null,
   cost_parts: null,
   cost_parts_capped: false,
+  cost_share: null,
 };
+
+/**
+ * A line's share of one bottle: the quantity for whole bottles, ml over bottle
+ * ml for a pour, to 6 places (cost_share numeric(14,6)). Null when it cannot
+ * be told: a pour from a bottle of unknown size, or an unreadable quantity.
+ */
+export function costShareOf(
+  mode: "whole_bottle" | "volume",
+  volumeMl: number,
+  bottleMl: number | null,
+  qty: number,
+): number | null {
+  if (mode === "whole_bottle")
+    return Number.isFinite(qty) && qty >= 0 ? round6(qty) : null;
+  if (bottleMl == null || !(bottleMl > 0)) return null;
+  if (!Number.isFinite(volumeMl) || volumeMl < 0) return null;
+  return round6(volumeMl / bottleMl);
+}
 
 const round4 = (n: number) => Math.round(n * 10000) / 10000;
 // cost_unit_at_sale is a six-place column; restate_sale_cost divides by it, so a
@@ -96,6 +142,7 @@ interface LotRow {
   unit_cost?: unknown;
   cost_provenance?: unknown;
   source_order_id?: unknown;
+  delivery_id?: unknown;
   received_at?: unknown;
   stock_state?: unknown;
 }
@@ -115,49 +162,52 @@ export function pickSaleCostSource(
   if (unitCost === null || costBasis === "unknown") return null;
   let lotId: string | null = null;
   let orderId: string | null = null;
+  let lotQtyLeft = 0;
   let parts: CostPart[] | null = null;
   let partsCapped = false;
   {
-    // The oldest live costed lot is named whatever the basis: a line costed at
-    // the last price paid still came off a delivery, and the invoice that
-    // verifies that delivery restates the line (r102).
+    // The lot FIFO draws first, whatever the basis: a line costed at the last
+    // price paid still came off a delivery, and the invoice that verifies that
+    // delivery restates the line (r102). FIFO draws every live lot, costed or
+    // not, so the first one is picked over all of them and named only when it
+    // carries a cost: a line drawn from an uncosted lot names no delivery.
+    // The lots arrive unfiltered by cost (every live lot FIFO can draw, #2533),
+    // so the cap is judged over all of them and the costed ones are picked out
+    // here for the parts only, never for the naming (integration: #2533 named
+    // priced[0], the oldest PRICED lot, which re-opens r102 F2).
     const live = (lots ?? [])
-      .filter(
-        (l) =>
-          (l.stock_state ?? "live") === "live" &&
-          Number(l.qty) > 0 &&
-          l.unit_cost != null &&
-          l.cost_provenance !== "sample",
-      )
+      .filter((l) => (l.stock_state ?? "live") === "live" && Number(l.qty) > 0)
       .sort((a, b) =>
         String(a.received_at ?? "").localeCompare(String(b.received_at ?? "")),
       );
     const first = live[0];
-    if (first) {
+    if (first && first.unit_cost != null && first.cost_provenance !== "sample") {
       lotId = first.id ? String(first.id) : null;
       orderId = first.source_order_id ? String(first.source_order_id) : null;
+      lotQtyLeft = Number(first.qty);
     }
     // r109 g1: the same live lots the rollup's WAC is read over (live, priced,
     // not a sample), each with its own qty and cost. A paper replaces its own
     // order's part, so a lot spent before its paper is checked still restates.
+    // `live` above is every live lot (FIFO naming, r102 F2), costed or not; the
+    // WAC is read over the priced, non-sample ones only, so the parts are too:
+    // an uncosted lot as a part would enter the restated average at 0.
+    // The lots read stops one past the cap over EVERY live lot (#2533), so more
+    // than the cap live means the priced ones may not all have been read:
+    // capped, never a short shelf.
+    const priced = live.filter((l) => l.unit_cost != null && l.cost_provenance !== "sample");
     if (live.length > COST_PARTS_CAP) partsCapped = true;
-    else if (live.length > 0)
-      parts = live.map((l) => ({
+    else if (priced.length > 0)
+      parts = priced.map((l) => ({
         order_id: l.source_order_id ? String(l.source_order_id) : null,
+        delivery_id: l.delivery_id ? String(l.delivery_id) : null,
         lot_id: l.id ? String(l.id) : null,
         qty: Number(l.qty),
         unit_cost: Number(l.unit_cost),
         invoiced: l.cost_provenance === "invoice",
       }));
   }
-  return {
-    unitCost,
-    basis: costBasis,
-    lotId,
-    orderId,
-    parts,
-    partsCapped,
-  };
+  return { unitCost, basis: costBasis, lotId, orderId, lotQtyLeft, parts, partsCapped };
 }
 
 /** The depletion row a whole-bottle sale wrote (inventory_transactions), as read back by its key. */
@@ -225,7 +275,8 @@ export function snapshotLineCost(
   ledgerRow?: SaleLedgerRow | null,
   part: "whole" | "fraction" = "whole",
 ): CostSnapshot {
-  if (!source) return NO_COST_SNAPSHOT;
+  const cost_share = costShareOf(mode, volumeMl, bottleMl, qty);
+  if (!source) return { ...NO_COST_SNAPSHOT, cost_share };
   // The fractional share of a bottle-mode line is a pour (record_glass_pour): it
   // has no ledger row and is worded as a pour, whatever mode the line is in.
   const pour = mode === "volume" || part === "fraction";
@@ -238,7 +289,25 @@ export function snapshotLineCost(
           ? source.unitCost * qty
           : null
       : glassCostFrom(source.unitCost, volumeMl, bottleMl);
-  if (cost === null || !Number.isFinite(cost)) return NO_COST_SNAPSHOT;
+  if (cost === null || !Number.isFinite(cost))
+    return { ...NO_COST_SNAPSHOT, cost_share };
+  // A line names its delivery only when every bottle it drew came from that
+  // lot: the whole line fits in what the lot has left for this check. A line
+  // that does not fit was split across lots by FIFO, so it names none, and the
+  // lot is spent for the lines after it (r102 F2).
+  const bottles =
+    mode === "whole_bottle"
+      ? qty
+      : bottleMl && bottleMl > 0
+        ? volumeMl / bottleMl
+        : NaN;
+  let named = false;
+  if (source.lotId && Number.isFinite(bottles) && bottles <= source.lotQtyLeft) {
+    source.lotQtyLeft -= bottles;
+    named = true;
+  } else {
+    source.lotQtyLeft = 0;
+  }
   return {
     cost_at_sale: round4(cost),
     // A last-price basis keeps its word either way: a verified invoice restates it.
@@ -248,10 +317,14 @@ export function snapshotLineCost(
         ? (DRAWN_BASIS[source.basis] ?? source.basis)
         : source.basis,
     cost_unit_at_sale: drawn ? drawn.unitCost : source.unitCost,
-    cost_source_lot_id: source.lotId,
-    cost_source_order_id: source.orderId,
-    cost_parts: source.parts ?? null,
-    cost_parts_capped: source.partsCapped ?? false,
+    cost_source_lot_id: named ? source.lotId : null,
+    cost_source_order_id: named ? source.orderId : null,
+    // r109 g1: the WAC's parts, for a line costed AT the WAC. A whole-bottle
+    // line priced from its ledger row is the lots it really drew, not the
+    // shelf's average, so it keeps no parts (the r102 single-order rule).
+    cost_parts: drawn ? null : (source.parts ?? null),
+    cost_parts_capped: drawn ? false : (source.partsCapped ?? false),
+    cost_share,
   };
 }
 
@@ -266,6 +339,8 @@ export interface ConsumptionCostRow {
   total_revenue?: number | string | null;
   cost_at_sale?: number | string | null;
   cost_basis?: string | null;
+  /** Null when no single delivery is named for the line (r102 F2). */
+  cost_source_order_id?: string | null;
   notes?: string | null;
   /** The lot the line was costed from; read for its cost tax basis (F3). */
   cost_source_lot_id?: string | null;
@@ -387,6 +462,7 @@ export function checkMarginFromRows(
   const work: Work[] = [];
   let voidedLines = 0;
   let restatedLines = 0;
+  let unnamedLines = 0;
   for (const r of rows) {
     if (Number(r.quantity) === 0 && Number(r.volume_ml) === 0) {
       voidedLines++;
@@ -401,6 +477,12 @@ export function checkMarginFromRows(
     if (!costKept) costNote = "cost not kept";
     else if (rev === null) costNote = "price not kept";
     else if (restated) costNote = "cost restated to the invoice";
+    else if (r.cost_basis === COSTED_AFTER_SALE_BASIS)
+      costNote = COSTED_AFTER_SALE_WORDS;
+    else if (r.cost_source_order_id === null) {
+      unnamedLines++;
+      costNote = "no single delivery named, so a later invoice will not restate it";
+    }
     const rate = num(r.tax_rate_percent);
     work.push({
       wine: r.wine_name ?? null,
@@ -521,6 +603,10 @@ export function checkMarginFromRows(
   if (restatedLines > 0)
     parts.push(
       `${plural(restatedLines)} ${restatedLines === 1 ? "was" : "were"} restated to the invoice cost once the invoice was checked.`,
+    );
+  if (unnamedLines > 0)
+    parts.push(
+      `${unnamedLines} line${unnamedLines === 1 ? " has" : "s have"} no single delivery named, so a later invoice will not restate ${unnamedLines === 1 ? "it" : "them"}.`,
     );
   if (discountWords === DISCOUNT_NOT_STATED && lines.length > 0)
     parts.push(

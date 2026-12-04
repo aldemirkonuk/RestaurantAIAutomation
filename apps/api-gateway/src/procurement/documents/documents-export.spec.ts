@@ -1,6 +1,7 @@
 import { HttpException } from "@nestjs/common";
 import { DocumentsController } from "./documents.controller";
-import { formatCents, toCents, verifiedCsv, type ExportRow } from "./documents-export";
+import { formatCents, toCents, verifiedCsv, verifiedLinesCsv, type ExportRow } from "./documents-export";
+import { purchasesByCategory } from "./purchases-by-category";
 
 const row = (o: Partial<ExportRow> = {}): ExportRow => ({
   doc_number: "A-1", doc_date: "2026-11-01", doc_type: "invoice", vendor: "Acme",
@@ -18,7 +19,7 @@ describe("verified papers CSV: exact decimals (r106 g5)", () => {
       const expected = rows.reduce((a, r) => a + (toCents(r.total) ?? 0), 0);
       const csv = verifiedCsv(rows).trim().split("\r\n");
       const totalLine = csv[csv.length - 1].split(",");
-      expect(totalLine[0]).toBe("Total");
+      expect(totalLine[0]).toBe("Total invoice");
       expect(totalLine[8]).toBe(formatCents(expected));
       const summed = csv.slice(1, -1).reduce((a, l) => a + (toCents(l.split(",")[8]) ?? 0), 0);
       expect(summed).toBe(expected);
@@ -30,7 +31,41 @@ describe("verified papers CSV: exact decimals (r106 g5)", () => {
   it("an unprinted figure is empty, never 0; currencies never share a total; basis says not stated", () => {
     const csv = verifiedCsv([row({ freight: null }), row({ currency: "TRY", total: "5.00" })]);
     expect(csv).toContain("A-1,2026-11-01,invoice,Acme,USD,10.10,,0.30,10.40,not stated");
-    expect(csv.match(/^Total,/gm)?.length).toBe(2);
+    expect(csv.match(/^Total invoice,/gm)?.length).toBe(2);
+  });
+  it("papers of different types are never added into one total (r106 fz)", () => {
+    const csv = verifiedCsv([
+      row({ doc_number: "I-1", doc_type: "invoice", total: "1000.00" }),
+      row({ doc_number: "P-1", doc_type: "packing_slip", total: "1000.00" }),
+      row({ doc_number: "S-1", doc_type: "statement", total: "1000.00" }),
+      row({ doc_number: "C-1", doc_type: "credit_memo", total: "200.00" }),
+    ]);
+    const totals = csv.split("\r\n").filter((l) => l.startsWith("Total "));
+    expect(totals.map((l) => l.split(",")[0])).toEqual(["Total invoice", "Total packing_slip", "Total statement", "Total credit_memo"]);
+    expect(totals.map((l) => l.split(",")[8])).toEqual(["1000.00", "1000.00", "1000.00", "200.00"]);
+    expect(csv).not.toContain("3200.00");
+  });
+  it("a column no paper printed totals empty, and one some left out says how many (r106 fz)", () => {
+    const none = verifiedCsv([row({ freight: null }), row({ freight: null })]).split("\r\n").find((l) => l.startsWith("Total "))!.split(",");
+    expect(none[6]).toBe("");
+    const some = verifiedCsv([row({ total: "5.00" }), row({ total: null }), row({ total: "7.00" })]).split("\r\n").find((l) => l.startsWith("Total "))!.split(",");
+    expect(some[8]).toBe("12.00");
+    expect(some[9]).toBe("1 of 3 papers prints no total; not in this total");
+  });
+  it("a column only some papers printed totals the ones that did and says how many did not", () => {
+    // 9 TRY papers print tax, 1 is tax-inclusive and prints none; every paper prints a total.
+    const papers = Array.from({ length: 10 }, (_, i) =>
+      row({ currency: "TRY", doc_number: `T-${i}`, subtotal: null, freight: null, tax: i === 9 ? null : "1.00", total: "10.00" }),
+    );
+    const total = verifiedCsv(papers).trim().split("\r\n").pop()!;
+    expect(total).toBe("Total invoice,,,,TRY,,,9.00,100.00,1 of 10 papers prints no tax; not in this total");
+  });
+  it("an unread total is said too, and a column nobody or everybody printed needs no word", () => {
+    const papers = [row({ total: null }), row({ total: "5.00" }), row({ total: "6.00" })];
+    const total = verifiedCsv(papers).trim().split("\r\n").pop()!;
+    expect(total).toBe("Total invoice,,,,USD,30.30,,0.90,11.00,1 of 3 papers prints no total; not in this total");
+    // freight printed by none: empty, no note for it
+    expect(total).not.toContain("freight");
   });
   it("a vendor name cannot open as a formula", () => {
     expect(verifiedCsv([row({ vendor: "=HYPERLINK(1)" })])).toContain("'=HYPERLINK(1)");
@@ -46,7 +81,8 @@ describe("DocumentsController.exportVerified (r106 g5)", () => {
     eq: jest.fn((k: string, v: unknown) => (calls.push([k, v]), chain)),
     order: jest.fn(() => chain),
     in: jest.fn(() => chain),
-    range: jest.fn(() => Promise.resolve(result)),
+    or: jest.fn(() => chain),
+    limit: jest.fn(() => Promise.resolve(result)),
   };
   const ctrl = () =>
     new DocumentsController(
@@ -66,8 +102,95 @@ describe("DocumentsController.exportVerified (r106 g5)", () => {
     expect(out).toContain("A-1");
     expect(out).toContain("1.05");
   });
+  it("pages by (created_at, id) with the raw timestamp, never an offset or a Date (r106 fz)", async () => {
+    const mk = (i: number) => ({ id: `d${String(i).padStart(4, "0")}`, created_at: "2026-11-01T10:00:00.123456+00:00", currency: "USD", total: "1.00", provider_id: null, extracted: {} });
+    const pages = [Array.from({ length: 1000 }, (_, i) => mk(i)), [mk(1000)]];
+    chain.limit.mockImplementation(() => Promise.resolve({ data: pages.shift(), error: null }));
+    chain.or.mockClear(); chain.order.mockClear();
+    await ctrl().exportVerified({ userId: "u", restaurantId: "r1", role: "manager" } as any);
+    expect(chain.order).toHaveBeenCalledWith("id", { ascending: true });
+    expect(chain.or).toHaveBeenCalledTimes(1);
+    expect(chain.or.mock.calls[0][0]).toBe(
+      'created_at.gt."2026-11-01T10:00:00.123456+00:00",and(created_at.eq."2026-11-01T10:00:00.123456+00:00",id.gt."d0999")',
+    );
+    chain.limit.mockImplementation(() => Promise.resolve(result));
+  });
   it("a failed read throws a 500 in words, never an empty file", async () => {
     result = { data: null, error: { message: "boom" } };
     await expect(ctrl().exportVerified({ userId: "u", restaurantId: "r1", role: "manager" } as any)).rejects.toThrow(/no file was made/);
+  });
+});
+
+describe("the verified papers, one row per line (r110 g4, ?lines=1)", () => {
+  const paper = (o: Partial<Parameters<typeof verifiedLinesCsv>[0][number]> = {}) => ({
+    doc_number: "A-1", doc_date: "2026-11-02", doc_type: "invoice", vendor: "Acme",
+    currency: "USD", subtotal: null, freight: null, tax: "3.00", total: null,
+    lines: [
+      { line_no: 1, description: "Rioja", line_total: "20.00", deposit: "0.10", vat_rate_percent: 20, cls: "Wine" },
+      { line_no: 2, description: "Water", line_total: "10.00", vat_rate_percent: null, cls: null },
+    ],
+    ...o,
+  });
+  const rowsOf = (csv: string) => csv.trim().split("\r\n").map((l) => l.split(","));
+
+  it("gives each line its category, printed rate, net, tax share and deposit", () => {
+    const [head, a, b, total] = rowsOf(verifiedLinesCsv([paper()]));
+    expect(head.slice(7)).toEqual(["Category", "VAT rate", "Net", "Tax share", "Deposit"]);
+    expect(a.slice(5)).toEqual(["1", "Rioja", "Wine", "20%", "20.00", "2.00", "0.10"]);
+    expect(b.slice(7)).toEqual(["Not classed", "rate not printed", "10.00", "1.00", ""]);
+    // the tax shares sum to the paper's tax to the cent
+    expect(total).toEqual(["Total", "", "", "", "USD", "", "", "", "", "30.00", "3.00", "0.10"]);
+  });
+
+  it("a credit memo is negative, and two currencies are two Total rows", () => {
+    const csv = verifiedLinesCsv([
+      paper({ doc_type: "credit_memo", tax: null, lines: [{ line_no: 1, line_total: "5.00", cls: "Beer" }] }),
+      paper({ currency: "TRY", tax: null, lines: [{ line_no: 1, line_total: "100.00", cls: "Food" }] }),
+      paper({ currency: null, tax: null }),
+    ]);
+    const rows = rowsOf(csv);
+    expect(rows[1][9]).toBe("-5.00");
+    expect(rows.filter((r) => r[0] === "Total").map((r) => [r[4], r[9]])).toEqual([
+      ["USD", "-5.00"],
+      ["TRY", "100.00"],
+      ["", ""],
+    ]);
+    expect(csv).toContain("1 paper states no currency; not added up");
+  });
+});
+
+describe("the lines file says what the lines do not, and agrees with the papers file (r110 F11)", () => {
+  const base = { doc_date: "2026-11-02", doc_type: "invoice", vendor: "Acme", currency: "USD", subtotal: null };
+  // C-1: charges, tax and a total, no line total read. C-2: a header-only invoice.
+  const c1 = { ...base, doc_number: "C-1", freight: "15.00", tax: "20.00", total: "135.00", lines: [{ line_no: 1, description: "Rioja", line_total: null, cls: "Wine" }] };
+  const c2 = { ...base, doc_number: "C-2", freight: null, tax: null, total: "80.00", lines: [] as never[] };
+  const rowsOf = (csv: string) => csv.trim().split("\r\n").map((l) => l.split(","));
+  const totalRow = (csv: string) => rowsOf(csv).filter((r) => /^Total( |$)/.test(r[0]));
+
+  it("an unknown tax share is empty, never 0.00", () => {
+    const [, line] = rowsOf(verifiedLinesCsv([c1]));
+    expect(line.slice(5)).toEqual(["1", "Rioja", "Wine", "rate not printed", "", "", ""]);
+  });
+
+  it("a paper's charges get a row and a header-only paper says it has no lines", () => {
+    const rows = rowsOf(verifiedLinesCsv([c1, c2]));
+    expect(rows.find((r) => r[0] === "C-1" && r[5] === "")?.[9]).toBe("135.00");
+    const header = rows.find((r) => r[0] === "C-2");
+    expect(header?.[6]).toBe("no lines read; paper total 80.00");
+    expect(header?.[9]).toBe("80.00");
+  });
+
+  it("the lines, papers and category files give one total per currency", () => {
+    const papers = [c1, c2];
+    const [lines] = totalRow(verifiedLinesCsv(papers));
+    const linesTotal = Number(lines[9]) + Number(lines[10] || 0) + Number(lines[11] || 0);
+    const [paperTot] = totalRow(verifiedCsv(papers));
+    expect(paperTot[8]).toBe("215.00");
+    expect(linesTotal.toFixed(2)).toBe("215.00");
+    const cat = purchasesByCategory(
+      papers.map((p) => ({ id: p.doc_number, doc_type: p.doc_type, currency: p.currency, total: p.total, tax: p.tax })),
+      new Map([["C-1", [{ document_id: "C-1", line_total: null, cls: "Wine" as const }]]]),
+    );
+    expect((cat.currencies[0].total / 100).toFixed(2)).toBe("215.00");
   });
 });

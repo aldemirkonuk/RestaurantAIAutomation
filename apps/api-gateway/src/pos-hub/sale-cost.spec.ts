@@ -1,40 +1,13 @@
 import {
   COST_PARTS_CAP,
+  COSTED_AFTER_SALE_WORDS,
   NO_COST_SNAPSHOT,
+  checkMarginFromRows,
+  costShareOf,
   pickSaleCostSource,
   snapshotLineCost,
   type SaleCostSource,
 } from "./sale-cost";
-
-describe("a sale priced by an agreed lot WAC keeps that basis", () => {
-  // analytics/inventory-cost.ts reads a final, hand-agreed lot cost as
-  // "agreed_lot_wac"; SaleCostBasis lacked it (sale-cost.ts TS2322 once the
-  // r103 inventory chain met feat/g1).
-  const agreed: SaleCostSource = {
-    unitCost: 20,
-    basis: "agreed_lot_wac",
-    lotId: "lot-1",
-    orderId: null,
-  };
-
-  it("writes the basis it was costed at, on a whole bottle", () => {
-    expect(snapshotLineCost(agreed, "whole_bottle", 0, 750, 2)).toEqual({
-      cost_at_sale: 40,
-      cost_basis: "agreed_lot_wac",
-      cost_parts: null,
-      cost_parts_capped: false,
-      cost_unit_at_sale: 20,
-      cost_source_lot_id: "lot-1",
-      cost_source_order_id: null,
-    });
-  });
-
-  it("writes the basis it was costed at, on a pour", () => {
-    const s = snapshotLineCost(agreed, "volume", 150, 750, 1);
-    expect(s.cost_basis).toBe("agreed_lot_wac");
-    expect(s.cost_at_sale).toBe(4);
-  });
-});
 
 /**
  * r109 g1: a sale keeps the shelf it was costed on. restate_sale_cost v2
@@ -58,8 +31,8 @@ describe("a sale keeps the shelf it was costed on (r109 g1)", () => {
     ];
     const source = pickSaleCostSource({ last_purchase_price: 9 }, null, lots);
     expect(source?.parts).toEqual([
-      { order_id: "oa", lot_id: "a", qty: 10, unit_cost: 8, invoiced: false },
-      { order_id: "ob", lot_id: "b", qty: 12, unit_cost: 9, invoiced: false },
+      { order_id: "oa", delivery_id: null, lot_id: "a", qty: 10, unit_cost: 8, invoiced: false },
+      { order_id: "ob", delivery_id: null, lot_id: "b", qty: 12, unit_cost: 9, invoiced: false },
     ]);
     expect(source?.partsCapped).toBe(false);
     const snap = snapshotLineCost(source, "volume", 150, 750, 1);
@@ -81,7 +54,7 @@ describe("a sale keeps the shelf it was costed on (r109 g1)", () => {
     const source = pickSaleCostSource({ last_purchase_price: 9 }, rollup, lots);
     expect(source?.basis).toBe("invoice_lot_wac_partial");
     expect(source?.parts).toEqual([
-      { order_id: "o1", lot_id: "ok", qty: 4, unit_cost: 8, invoiced: true },
+      { order_id: "o1", delivery_id: null, lot_id: "ok", qty: 4, unit_cost: 8, invoiced: true },
     ]);
   });
 
@@ -90,7 +63,18 @@ describe("a sale keeps the shelf it was costed on (r109 g1)", () => {
       lot({ id: "x", qty: 2, unit_cost: 7, source_order_id: null }),
     ]);
     expect(source?.parts).toEqual([
-      { order_id: null, lot_id: "x", qty: 2, unit_cost: 7, invoiced: false },
+      { order_id: null, delivery_id: null, lot_id: "x", qty: 2, unit_cost: 7, invoiced: false },
+    ]);
+  });
+
+  it("two deliveries of one order are two parts, each naming its delivery", () => {
+    const source = pickSaleCostSource({ last_purchase_price: 35 }, null, [
+      lot({ id: "l1", qty: 2, source_order_id: "o", delivery_id: "d1", received_at: "2026-11-01" }),
+      lot({ id: "l2", qty: 3, source_order_id: "o", delivery_id: "d2", received_at: "2026-11-02" }),
+    ]);
+    expect(source?.parts?.map((p) => [p.order_id, p.delivery_id])).toEqual([
+      ["o", "d1"],
+      ["o", "d2"],
     ]);
   });
 
@@ -115,7 +99,79 @@ describe("a sale keeps the shelf it was costed on (r109 g1)", () => {
   });
 
   it("a line with no cost keeps no parts either", () => {
-    expect(snapshotLineCost(null, "volume", 150, 750, 1)).toEqual(NO_COST_SNAPSHOT);
+    expect(snapshotLineCost(null, "volume", 150, 750, 1)).toEqual({ ...NO_COST_SNAPSHOT, cost_share: 0.2 });
     expect(NO_COST_SNAPSHOT).toMatchObject({ cost_parts: null, cost_parts_capped: false });
+  });
+});
+
+describe("a sale priced by an agreed lot WAC keeps that basis", () => {
+  // analytics/inventory-cost.ts reads a final, hand-agreed lot cost as
+  // "agreed_lot_wac"; SaleCostBasis lacked it (sale-cost.ts TS2322 once the
+  // r103 inventory chain met feat/g1).
+  const agreed: SaleCostSource = {
+    unitCost: 20,
+    basis: "agreed_lot_wac",
+    lotId: "lot-1",
+    orderId: null,
+    lotQtyLeft: 2,
+    parts: null,
+    partsCapped: false,
+  };
+
+  it("writes the basis it was costed at, on a whole bottle", () => {
+    expect(snapshotLineCost({ ...agreed }, "whole_bottle", 0, 750, 2)).toEqual({
+      cost_at_sale: 40,
+      cost_basis: "agreed_lot_wac",
+      cost_unit_at_sale: 20,
+      cost_source_lot_id: "lot-1",
+      cost_source_order_id: null,
+      cost_parts: null,
+      cost_parts_capped: false,
+      cost_share: 2,
+    });
+  });
+
+  it("writes the basis it was costed at, on a pour", () => {
+    const s = snapshotLineCost(agreed, "volume", 150, 750, 1);
+    expect(s.cost_basis).toBe("agreed_lot_wac");
+    expect(s.cost_at_sale).toBe(4);
+  });
+});
+
+/**
+ * r110 g3: every new row keeps its share of one bottle, costed or not, so the
+ * first paper checked after the sale can cost a sale that sold with no cost
+ * (cost_unpriced_sales sets round(cost_share x unit cost, 4)).
+ */
+describe("a sale keeps its share of a bottle (r110 g3)", () => {
+  const source = { unitCost: 30, basis: "invoice_lot_wac" as const, lotId: "l", orderId: "o" };
+
+  it("a pour with no cost still keeps its share: 150 ml of 750 is 0.2", () => {
+    const s = snapshotLineCost(null, "volume", 150, 750, 1);
+    expect(s.cost_at_sale).toBeNull();
+    expect(s.cost_share).toBe(0.2);
+  });
+
+  it("a pour from a bottle of unknown size keeps no share, never a guessed 750", () => {
+    expect(snapshotLineCost(null, "volume", 150, null, 1).cost_share).toBeNull();
+    expect(snapshotLineCost(source, "volume", 150, null, 1)).toEqual(NO_COST_SNAPSHOT);
+    expect(costShareOf("volume", 150, 0, 1)).toBeNull();
+  });
+
+  it("whole bottles keep the quantity, and a costed row keeps its share too", () => {
+    expect(snapshotLineCost(null, "whole_bottle", 1500, 750, 2).cost_share).toBe(2);
+    expect(snapshotLineCost(source, "volume", 250, 750, 1)).toMatchObject({
+      cost_at_sale: 10,
+      cost_share: 0.333333,
+    });
+  });
+
+  it("the line says it was costed after the sale, never that it was checked", () => {
+    const m = checkMarginFromRows([
+      { wine_name: "w", quantity: 1, volume_ml: 150, total_revenue: 12, cost_at_sale: 1.554, cost_basis: "costed_after_sale" },
+    ]);
+    expect(m.lines[0].costNote).toBe(COSTED_AFTER_SALE_WORDS);
+    expect(m.lines[0].restated).toBe(false);
+    expect(m.cost).toBe(1.554);
   });
 });

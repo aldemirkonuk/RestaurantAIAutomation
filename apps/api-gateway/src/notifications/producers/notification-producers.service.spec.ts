@@ -105,6 +105,7 @@ function build(env: Record<string, any> = {}, overrides: any = {}) {
     experimentEnded as any,
     mailGrantAbsent as any,
     (overrides.menuDue ?? stub("menu_due")) as any,
+    stub("price_moved") as any,
   );
   return {
     service,
@@ -151,6 +152,7 @@ describe("arming", () => {
       "ceiling_held",
       "delivery_recorded",
       "invoice_confirmed",
+      "price_moved",
       "grant_suspended",
       "added_tool",
       "mail_grant_absent",
@@ -233,7 +235,7 @@ describe("arming", () => {
 });
 
 describe("the two cadences", () => {
-  it("the fast sweep runs the seven event producers and opens a run row each", async () => {
+  it("the fast sweep runs the eight event producers and opens a run row each", async () => {
     const { service, ledger } = build();
     await service.runFastForTenant(TENANT, new Date("2026-09-03T12:00:00Z"));
     expect(ledger.openRun.calls.map((c: any[]) => c[1])).toEqual([
@@ -241,11 +243,12 @@ describe("the two cadences", () => {
       "ceiling_held",
       "delivery_recorded",
       "invoice_confirmed",
+      "price_moved",
       "grant_suspended",
       "added_tool",
       "mail_grant_absent",
     ]);
-    expect(ledger.closeRun.calls).toHaveLength(7);
+    expect(ledger.closeRun.calls).toHaveLength(8);
   });
 
   it("[REVERT-FAILS] one producer throwing does not cost the others their run", async () => {
@@ -264,6 +267,7 @@ describe("the two cadences", () => {
       "ceiling_held",
       "delivery_recorded",
       "invoice_confirmed",
+      "price_moved",
       "grant_suspended",
       "added_tool",
       "mail_grant_absent",
@@ -310,6 +314,7 @@ describe("statusFor — what the page is allowed to say", () => {
       "ceiling_held",
       "delivery_recorded",
       "invoice_confirmed",
+      "price_moved",
       "grant_suspended",
       "added_tool",
       "mail_grant_absent",
@@ -319,10 +324,10 @@ describe("statusFor — what the page is allowed to say", () => {
       "menu_due",
     ]);
     expect(status.producers[0].nextTickAt).toBe("2026-09-03T12:15:00.000Z");
-    expect(status.producers[5].nextTickAt).toBe("2026-09-03T12:15:00.000Z");
     expect(status.producers[6].nextTickAt).toBe("2026-09-03T12:15:00.000Z");
     expect(status.producers[7].nextTickAt).toBe("2026-09-03T12:15:00.000Z");
-    expect(status.producers[9].nextTickAt).toBe("2026-09-03T13:00:00.000Z");
+    expect(status.producers[8].nextTickAt).toBe("2026-09-03T12:15:00.000Z");
+    expect(status.producers[10].nextTickAt).toBe("2026-09-03T13:00:00.000Z");
   });
 
   it("[REVERT-FAILS] one switch arms all eleven, and every producer says so while it is off", async () => {

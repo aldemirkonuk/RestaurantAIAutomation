@@ -372,6 +372,200 @@ describe("D2 — a verified invoice restates the lot instead of rivalling it", (
     expect(restate!.args.p_restaurant_id).toBe(REST);
   });
 
+  it("r102 F1 - a credit claimed back is not also charged to closed checks: 12 billed at 10 with 2 rejected restates at 10.00", async () => {
+    const { db, calls } = makeDb({ quantity: 12, bottles_total: 12 });
+
+    await service(db).verifyReceipt(REST, ORDER, USER, {
+      invoiceQuantity: 12,
+      invoiceUnitPrice: 10,
+      invoiceCurrency: "USD",
+      acceptedQuantity: 10,
+      rejectedQuantity: 2,
+      priceOverrideReason: "two broken in the case",
+    } as any);
+
+    const restate = calls.rpc.find((c) => c.name === "restate_sale_cost");
+    expect(restate).toBeDefined();
+    // (12 x 10 - the 20.00 credit) / 10 accepted. 12.00 would charge the two
+    // broken bottles to the good ones AND claim them back.
+    expect(restate!.args.p_unit_cost).toBeCloseTo(10, 10);
+    const reval = calls.rpc.find((c) => c.name === "revalue_lot");
+    expect(reval!.args.p_unit_cost).toBeCloseTo(10, 10);
+  });
+
+  it("r102 F3 - a USD order verified with an EUR price restates no closed check", async () => {
+    const { db, calls } = makeDb({ currency: "USD" });
+
+    await service(db).verifyReceipt(REST, ORDER, USER, {
+      invoiceQuantity: 10,
+      invoiceUnitPrice: 43,
+      invoiceCurrency: "EUR",
+      acceptedQuantity: 10,
+      priceOverrideReason: "vendor billed in euros",
+    } as any);
+
+    // 43 EUR over a 4.00 USD estimate would scale every closed check by about
+    // 11x. A ratio of two different currencies is not a restatement.
+    expect(calls.rpc.find((c) => c.name === "restate_sale_cost")).toBeUndefined();
+  });
+
+  it("r102 F3 - the same currency still restates", async () => {
+    const { db, calls } = makeDb({ currency: "USD" });
+
+    await service(db).verifyReceipt(REST, ORDER, USER, {
+      invoiceQuantity: 10,
+      invoiceUnitPrice: 43,
+      invoiceCurrency: "USD",
+      acceptedQuantity: 10,
+      priceOverrideReason: "fuel surcharge agreed by phone",
+    } as any);
+
+    expect(calls.rpc.find((c) => c.name === "restate_sale_cost")).toBeDefined();
+  });
+
+  it("r102 F3 - a USD order verified with an EUR price leaves the lot cost unchanged and says why", async () => {
+    const { db, calls } = makeDb({ currency: "USD" });
+    const svc = service(db);
+    const warn = jest.spyOn((svc as any).logger, "warn");
+
+    await svc.verifyReceipt(REST, ORDER, USER, {
+      invoiceQuantity: 10,
+      invoiceUnitPrice: 43,
+      invoiceCurrency: "EUR",
+      acceptedQuantity: 10,
+      priceOverrideReason: "vendor billed in euros",
+    } as any);
+
+    // 43 EUR set on a lot booked at a 4.00 USD estimate is about an 11x cost.
+    expect(calls.rpc.find((c) => c.name === "revalue_lot")).toBeUndefined();
+    expect(calls.rpc.find((c) => c.name === "restate_sale_cost")).toBeUndefined();
+    const said = warn.mock.calls.map((c) => String(c[0]));
+    expect(
+      said.some((s) =>
+        s.includes(
+          "the invoice is in EUR, the order in USD; the lot cost was not changed",
+        ),
+      ),
+    ).toBe(true);
+  });
+
+  it("r102 F3 - extra bottles on a paper in another money are booked with no cost", async () => {
+    const { db, calls } = makeDb({ currency: "USD" });
+
+    await service(db).verifyReceipt(REST, ORDER, USER, {
+      invoiceQuantity: 12,
+      invoiceUnitPrice: 43,
+      invoiceCurrency: "EUR",
+      acceptedQuantity: 12,
+      priceOverrideReason: "vendor billed in euros",
+    } as any);
+
+    const move = calls.rpc.find((c) => c.name === "apply_stock_movement");
+    expect(move).toBeDefined();
+    expect(move!.args.p_delta).toBe(2);
+    // The count still moves; the price in the wrong money does not ride along.
+    expect(move!.args.p_unit_cost).toBeNull();
+    expect(move!.args.p_cost_provenance).toBeNull();
+    expect(calls.rpc.find((c) => c.name === "revalue_lot")).toBeUndefined();
+  });
+
+  it("r102 F3 - a same-currency invoice still revalues the lot", async () => {
+    const { db, calls } = makeDb({ currency: "USD" });
+
+    await service(db).verifyReceipt(REST, ORDER, USER, {
+      invoiceQuantity: 10,
+      invoiceUnitPrice: 43,
+      invoiceCurrency: "usd",
+      acceptedQuantity: 10,
+      priceOverrideReason: "fuel surcharge agreed by phone",
+    } as any);
+
+    const reval = calls.rpc.find((c) => c.name === "revalue_lot");
+    expect(reval).toBeDefined();
+    expect(reval!.args.p_unit_cost).toBeCloseTo(43);
+  });
+
+  it("r102 F3 - an order that states no currency cannot tell, so it still revalues", async () => {
+    // Today's behaviour, kept on purpose: with no order currency there is
+    // nothing to compare the paper's money against.
+    const { db, calls } = makeDb({ currency: null });
+
+    await service(db).verifyReceipt(REST, ORDER, USER, {
+      invoiceQuantity: 10,
+      invoiceUnitPrice: 43,
+      invoiceCurrency: "EUR",
+      acceptedQuantity: 10,
+      priceOverrideReason: "vendor billed in euros",
+    } as any);
+
+    expect(calls.rpc.find((c) => c.name === "revalue_lot")).toBeDefined();
+  });
+
+  it("a free line (invoice price 0) still restates the sales, at cost 0 (r103)", async () => {
+    // Zero is an allowed invoice price (@Min(0)). The sales restatement must be
+    // asked for it, not skipped as falsy, and the function must take it: it
+    // used to raise 22023 on 0, which made the receipt impossible to verify.
+    const { db, calls } = makeDb();
+
+    await service(db).verifyReceipt(REST, ORDER, USER, {
+      invoiceQuantity: 10,
+      invoiceUnitPrice: 0,
+      invoiceCurrency: "USD",
+      acceptedQuantity: 10,
+      priceOverrideReason: "free case from the supplier",
+    } as any);
+
+    const restate = calls.rpc.find((c) => c.name === "restate_sale_cost");
+    expect(restate).toBeDefined();
+    expect(restate!.args.p_unit_cost).toBe(0);
+  });
+
+  it("verifyReceipt restates the delivery's sales a second time once the receipt is verified (r103)", async () => {
+    // A sale that read its cost before revalue_lot and inserted after the first
+    // restatement would otherwise keep the delivery's estimate for good.
+    const { db, calls } = makeDb();
+
+    await service(db).verifyReceipt(REST, ORDER, USER, {
+      invoiceQuantity: 10,
+      invoiceUnitPrice: 43,
+      invoiceCurrency: "USD",
+      acceptedQuantity: 10,
+      priceOverrideReason: "fuel surcharge agreed by phone",
+    } as any);
+
+    const restates = calls.rpc.filter((c) => c.name === "restate_sale_cost");
+    expect(restates).toHaveLength(2);
+    expect(restates[1].args).toEqual(restates[0].args);
+  });
+
+  it("the second sweep is not run for a paper in another currency than its order (r102 F3)", async () => {
+    // A USD order checked against an EUR paper: the paper's unit cost is a
+    // different money from the estimate the sales carry. The second sweep must
+    // refuse it as the first pass does, so it asks for fewer restatements than
+    // a paper in the order's own money.
+    const same = makeDb({ currency: "USD" });
+    await service(same.db).verifyReceipt(REST, ORDER, USER, {
+      invoiceQuantity: 10,
+      invoiceUnitPrice: 43,
+      invoiceCurrency: "USD",
+      acceptedQuantity: 10,
+      priceOverrideReason: "fuel surcharge agreed by phone",
+    } as any);
+    const foreign = makeDb({ currency: "USD" });
+    await service(foreign.db).verifyReceipt(REST, ORDER, USER, {
+      invoiceQuantity: 10,
+      invoiceUnitPrice: 43,
+      invoiceCurrency: "EUR",
+      acceptedQuantity: 10,
+      priceOverrideReason: "fuel surcharge agreed by phone",
+    } as any);
+
+    const count = (c: { rpc: { name: string }[] }) =>
+      c.rpc.filter((x) => x.name === "restate_sale_cost").length;
+    expect(count(same.calls)).toBe(2);
+    expect(count(foreign.calls)).toBeLessThan(count(same.calls));
+  });
+
   it("an equal-quantity price correction still reaches the lot", async () => {
     // ledgerDelta is 0 here (accepted == already stocked). Pre-fix this was the
     // silent case: no movement, so the corrected price landed nowhere at all.

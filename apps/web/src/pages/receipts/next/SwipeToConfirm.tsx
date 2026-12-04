@@ -80,14 +80,20 @@ export function SwipeToConfirm({
       .catch(() => null);
   }, [onChallenge]);
 
-  const complete = useCallback(() => {
+  /*
+   * `how` is read here, at the moment of completion, never from
+   * document.activeElement later: completing disables the handle, and Chromium
+   * blurs a disabled focused button before the (async) challenge resolves.
+   */
+  const complete = useCallback((how: 'keyboard' | 'pointer' = 'pointer') => {
     if (doneRef.current) return;
     doneRef.current = true;
     setProgress(1);
+    const info = { viaKeyboard: how === 'keyboard' };
 
     // No proof was asked for: the original behaviour, unchanged.
     if (!challengeRef.current) {
-      onConfirm(null, { viaKeyboard: viaKeyboard.current });
+      onConfirm(null, info);
       return;
     }
 
@@ -96,7 +102,7 @@ export function SwipeToConfirm({
     void pending
       .then((token) => {
         if (!token) throw new Error('no seal');
-        onConfirm(token, { viaKeyboard: viaKeyboard.current });
+        onConfirm(token, info);
       })
       .catch(() => {
         // Not sealed, and said so. The gesture completed and the confirmation
@@ -164,7 +170,7 @@ export function SwipeToConfirm({
       setProgress(p);
       if (p >= 1) {
         holdTimer.current = null;
-        complete();
+        complete('keyboard');
         return;
       }
       holdTimer.current = window.requestAnimationFrame(tick);
@@ -242,17 +248,22 @@ export function SwipeToConfirm({
           opacity: disabled && !done ? 0.5 : 1,
         }}
       >
-        {/* fill rises with the gesture */}
+        {/* Fill rises with the gesture. A full-height layer scaled from its
+            bottom edge: transform only, never height, so a drag frame is a
+            compositor write and not a layout (r102 motion-1). */}
         <div
           aria-hidden="true"
+          data-testid="swipe-fill"
           style={{
             position: 'absolute',
             left: 0,
             right: 0,
             bottom: 0,
-            height: `${Math.round(progress * 100)}%`,
+            height: '100%',
+            transformOrigin: 'bottom',
+            transform: `scaleY(${progress})`,
             background: done ? 'var(--seal, #1A5E6B)' : 'var(--seal-tint, rgba(26,94,107,.10))',
-            transition: settling && !reduced ? `height ${tuck.ms}ms ${tuck.easing}` : 'none',
+            transition: settling && !reduced ? `transform ${tuck.ms}ms ${tuck.easing}` : 'none',
           }}
         />
         <button
@@ -273,8 +284,10 @@ export function SwipeToConfirm({
           style={{
             position: 'absolute',
             left: '50%',
-            bottom: done ? TRAVEL : progress * TRAVEL,
-            transform: 'translateX(-50%)',
+            bottom: 0,
+            // Rides the finger 1:1 on translateY. On completion it sits at
+            // TRAVEL with no transition: the money moment does not ease.
+            transform: `translateX(-50%) translateY(${-(done ? TRAVEL : progress * TRAVEL)}px)`,
             width: 60,
             height: 40,
             borderRadius: 20,
@@ -286,7 +299,7 @@ export function SwipeToConfirm({
             justifyContent: 'center',
             cursor: disabled || done ? 'default' : 'grab',
             touchAction: 'none',
-            transition: settling && !reduced ? `bottom ${tuck.ms}ms ${tuck.easing}` : 'none',
+            transition: settling && !reduced && !done ? `transform ${tuck.ms}ms ${tuck.easing}` : 'none',
             fontFamily: MONO,
             fontSize: 15,
           }}
