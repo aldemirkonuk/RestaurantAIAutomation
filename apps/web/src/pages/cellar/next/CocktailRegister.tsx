@@ -289,7 +289,9 @@ export default function CocktailRegister({
   // /cocktails?gone=1 (r112 drinks-g1), owners and managers: only the drinks that pour a good /inventory has archived or
   // deleted, on their own lines or through a made line. With none left the filter lets go, so the list never empties on it.
   const goneIds = goodsRead ? (data?.rows ?? []).filter((c) => goneIn(goodsOf(c.id)).length > 0).map((c) => c.id) : [];
-  const goneOn = manages && params.get('gone') === '1' && !(goodsRead && goneIds.length === 0);
+  // Filters only on a read answer: while the goods are loading or could not be read the list shows every drink and says why.
+  const goneAsked = manages && params.get('gone') === '1';
+  const goneOn = goneAsked && goodsRead && goneIds.length > 0;
   const byGone = goneOn ? byGood.filter((c) => goneIds.includes(c.id)) : byGood;
   const byAllergen = byGone.filter((c) => keptFor(figures.byId?.get(c.id)?.allergens, allergen));
   // Which drinks have no recipe: known only once the figures are read.
@@ -704,6 +706,31 @@ export default function CocktailRegister({
                     : !goodName
                       ? 'That good is in no drink here.'
                       : ''}
+              </span>
+            </div>
+          ) : null}
+
+          {goneAsked && !goodsRead ? (
+            <div className="cl-said" style={{ marginTop: 12, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }} data-testid="cocktails-gone">
+              <button
+                type="button"
+                className="cl-btn cl-focus"
+                data-testid="cocktails-gone-clear"
+                aria-label="Remove the filter: pours a good off the shelf"
+                onClick={() => {
+                  setParams((prev) => {
+                    const kept = new URLSearchParams(prev);
+                    kept.delete('gone');
+                    return kept;
+                  }, { replace: true });
+                }}
+              >
+                Pours a good off the shelf ×
+              </button>
+              <span data-testid="cocktails-gone-note">
+                {figures.error || figures.goodsUnread
+                  ? 'Which drinks pour a good off the shelf could not be read just now, so every drink is shown.'
+                  : 'Reading which drinks pour a good off the shelf.'}
               </span>
             </div>
           ) : null}
