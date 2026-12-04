@@ -31,6 +31,8 @@ export interface RecipeLine {
   itemGone?: 'archived' | 'deleted' | null;
   qtyEntered: number;
   unitCode: string;
+  /** The usable share as saved (percent); absent from an older gateway. */
+  usablePct?: number | null;
   qtyBase: number;
   baseUnit: string;
   /** The share of what is bought that the amount is, 1 to 100 (lime 45: 45 ml juice is 100 ml bought); null is all of it. Absent from an older gateway. */
@@ -149,6 +151,8 @@ export type WhatIsIn =
       allergens: Record<string, 'contains' | 'may_contain' | 'free' | 'not_stated'>;
       /** Lines that leave an allergen unstated; absent from an older gateway. */
       allergensUnstatedBy?: string[];
+      /** Made lines counted through their component (r110 g2); absent from an older gateway. */
+      through?: Array<{ label: string; componentName: string }>;
     }
   | { readable: false; sentence: string };
 

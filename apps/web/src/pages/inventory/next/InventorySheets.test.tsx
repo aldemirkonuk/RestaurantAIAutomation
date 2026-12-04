@@ -8,11 +8,13 @@
  * driven by its keyboard path (Enter arms it, Enter again completes it).
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import type { InvRow } from './useInventoryNextData';
+import type { OnOrderLoad } from './OnOrder';
+import type { ItemOnOrder, ItemOpenOrder } from '../../../services/api/inventory';
 import type { Provider } from '../../../services/api/providers';
 
 const api = vi.hoisted(() => ({
@@ -201,11 +203,26 @@ describe('OrderSheet (INV-W20, INV-W21)', () => {
     expect(document.body.textContent).not.toMatch(/Order sent|Send it\?/);
   });
 
-  it('says how many orders are already open above the hold (r109 g1)', () => {
-    mount(<OrderSheet row={row()} onClose={() => {}} providers={ROSSI} providersError={null} restaurantId="r1" alreadyOpen={0} />);
+  it('says how many orders are already open above the hold, and which one the hold changes (r109 g1)', () => {
+    const o = (id: string, status: string, providerId: string | null) =>
+      ({ id, orderNumber: id, status, openQty: 6, unit: 'bottle', expected: null, inBookUnit: 6, providerId }) as never;
+    const place = (openOrders: never[]) =>
+      mount(<OrderSheet row={row()} onClose={() => {}} providers={ROSSI} providersError={null} restaurantId="r1" openOrders={openOrders} />);
+    place([]);
     expect(screen.queryByTestId('iv-order-already-open')).toBeNull();
-    mount(<OrderSheet row={row()} onClose={() => {}} providers={ROSSI} providersError={null} restaurantId="r1" alreadyOpen={2} />);
-    expect(screen.getByTestId('iv-order-already-open').textContent).toContain('2 already open for it.');
+    cleanup();
+    // A sent order from the same vendor is NOT changed by the hold: a second order is placed.
+    place([o('w2', 'IN_TRANSIT', 'p1')]);
+    const sent = screen.getByTestId('iv-order-already-open').textContent ?? '';
+    expect(sent).toContain('1 already open for it.');
+    expect(sent).not.toContain('changed by this hold');
+    expect(sent).toContain('1 is on its way or with another vendor; this hold places a new order.');
+    cleanup();
+    place([o('w3', 'PENDING', 'p1'), o('w4', 'PENDING', 'p9')]);
+    const text = screen.getByTestId('iv-order-already-open').textContent ?? '';
+    expect(text).toContain('2 already open for it.');
+    expect(text).toContain('1 with Enoteca Rossi is changed by this hold, not placed again.');
+    expect(text).toContain('The other 1 is on its way or with another vendor');
   });
 
   it('offers no made-up quantity when the title is at or above par', () => {
@@ -274,6 +291,116 @@ describe('OrderSheet (INV-W20, INV-W21)', () => {
     expect(document.body.textContent).toContain('shown here to read before it goes');
     expect(document.body.textContent).toContain('take order emails without review');
     expect(document.body.textContent).not.toContain('nothing goes to a vendor from this sheet');
+  });
+});
+
+describe('Order more suggests par less what is already on its way (r110 g5)', () => {
+  const o = (id: string, status: string, openQty: number, unit: string | null, inBookUnit: number | null): ItemOpenOrder => ({
+    id, orderNumber: null, status, openQty, unit, expected: null, inBookUnit,
+  });
+  const ready = (sent: ItemOpenOrder[], unsent: ItemOpenOrder[], arrivingInBookUnit: number | null): ItemOnOrder => ({
+    readable: true, source: 'x', sent, unsent, arrivingInBookUnit,
+  });
+  const gin = () => row({ name: 'Gin', stock: 4, par: 10 });
+  const walk = ready([o('a', 'IN_TRANSIT', 3, 'bottle', 3)], [o('b', 'PENDING', 6, 'bottle', 6)], 3);
+  const field = () => (screen.getByRole('textbox', { name: 'Bottles' }) as HTMLInputElement).value;
+  const said = () => screen.getByTestId('iv-order-to-par').textContent;
+  const sheet = (onOrder: OnOrderLoad) => (
+    <OrderSheet row={gin()} onClose={() => {}} providers={ROSSI} providersError={null} restaurantId="r1" onOrder={onOrder} />
+  );
+
+  it('3 IN_TRANSIT and 6 PENDING: suggests 3, and names what was taken off and what was not', () => {
+    mount(sheet(walk));
+    expect(field()).toBe('3');
+    expect(said()).toBe('3 bring it to par (10): 3 more are on their way on 1 order; 6 not yet sent are not counted.');
+  });
+
+  it('a part delivery is named, not taken off: 6 ordered, 3 counted in, still suggests par - stock', () => {
+    mount(sheet(ready([o('a', 'PARTIALLY_RECEIVED', 6, 'bottle', 6)], [], 6)));
+    expect(field()).toBe('6');
+    expect(said()).toBe('6 bring it to par (10): 1 order part delivered, not counted: what is still to come is not known from the book.');
+  });
+
+  it('an order in another unit leaves par - stock and says that order is not counted', () => {
+    mount(sheet(ready([o('a', 'IN_TRANSIT', 2, 'case', null)], [], null)));
+    expect(field()).toBe('6');
+    expect(said()).toBe('6 bring it to par (10): 2 cases on their way are not counted: one is in a unit the book does not count.');
+  });
+
+  it('5 bottles in transit and 1 case confirmed: says none of it is taken off, naming both', () => {
+    mount(sheet(ready([o('a', 'IN_TRANSIT', 5, 'bottle', 5), o('b', 'CONFIRMED', 1, 'case', null)], [], null)));
+    expect(field()).toBe('6');
+    expect(said()).toBe('6 bring it to par (10): 5 bottles + 1 case on their way are not counted: one is in a unit the book does not count.');
+  });
+
+  it('an unread onOrder says so, and the suggestion stays par - stock', () => {
+    mount(sheet('failed'));
+    expect(field()).toBe('6');
+    expect(said()).toBe('6 bring it to par (10): what is on order could not be read, so nothing on its way is taken off.');
+  });
+
+  it('is empty while the orders read, and fills once they answer', () => {
+    const qc = new QueryClient();
+    const wrap = (node: ReactNode) => (
+      <QueryClientProvider client={qc}>
+        <MemoryRouter>{node}</MemoryRouter>
+      </QueryClientProvider>
+    );
+    const { rerender } = render(wrap(sheet('reading')));
+    expect(field()).toBe('');
+    expect(said()).toBe('Reading what is on order\u2026');
+    rerender(wrap(sheet(walk)));
+    expect(field()).toBe('3');
+  });
+
+  it('never overwrites a typed value, while reading or on a later reread', () => {
+    const qc = new QueryClient();
+    const wrap = (node: ReactNode) => (
+      <QueryClientProvider client={qc}>
+        <MemoryRouter>{node}</MemoryRouter>
+      </QueryClientProvider>
+    );
+    const { rerender } = render(wrap(sheet('reading')));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Bottles' }), { target: { value: '5' } });
+    rerender(wrap(sheet(walk)));
+    expect(field()).toBe('5');
+    expect(said()).toContain('3 bring it to par (10)');
+  });
+
+  it('an untouched field follows a later reread, so it never disagrees with the sentence', () => {
+    const qc = new QueryClient();
+    const wrap = (node: ReactNode) => (
+      <QueryClientProvider client={qc}>
+        <MemoryRouter>{node}</MemoryRouter>
+      </QueryClientProvider>
+    );
+    // opens on a failed read (field 6), then a reread finds 3 on its way
+    const { rerender } = render(wrap(sheet('failed')));
+    expect(field()).toBe('6');
+    rerender(wrap(sheet(walk)));
+    expect(field()).toBe('3');
+    expect(said()).toBe('3 bring it to par (10): 3 more are on their way on 1 order; 6 not yet sent are not counted.');
+    rerender(wrap(sheet(ready([o('a', 'IN_TRANSIT', 5, 'bottle', 5)], [], 5))));
+    expect(field()).toBe('1');
+  });
+
+  it('a typed value is never moved by a later reread', () => {
+    const qc = new QueryClient();
+    const wrap = (node: ReactNode) => (
+      <QueryClientProvider client={qc}>
+        <MemoryRouter>{node}</MemoryRouter>
+      </QueryClientProvider>
+    );
+    const { rerender } = render(wrap(sheet('failed')));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Bottles' }), { target: { value: '4' } });
+    rerender(wrap(sheet(walk)));
+    expect(field()).toBe('4');
+  });
+
+  it('says when what is on its way already reaches par, and suggests nothing', () => {
+    mount(sheet(ready([o('a', 'CONFIRMED', 6, 'bottle', 6)], [], 6)));
+    expect(field()).toBe('');
+    expect(said()).toBe('With what is on its way (6 on 1 order), it reaches par (10), so there is no suggested quantity.');
   });
 });
 

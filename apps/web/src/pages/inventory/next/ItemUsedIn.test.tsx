@@ -3,7 +3,7 @@
  * group said as failed, and the unlinked group never counted in usage.
  */
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import ItemUsedIn, {
   goodShareWords,
@@ -23,6 +23,17 @@ import type { ListTax } from '../../cellar/next/recipe/listTax';
 import type { ItemDish, ItemDrink } from '../../../services/api/itemDishes';
 import type { ItemUsedIn as UsedIn } from '../../../services/api/inventory';
 
+// The swap sheet is SwapGood.test's; here only that the drawer opens it with its own good.
+vi.mock('../../cellar/next/recipe/SwapGood', () => ({
+  SwapSheet: ({ initialFrom, onClose }: { initialFrom: { name: string }; onClose: () => void }) => (
+    <div data-testid="swap-sheet">
+      swapping {initialFrom.name}
+      <button type="button" onClick={onClose}>
+        close swap
+      </button>
+    </div>
+  ),
+}));
 const EUR = { state: 'recorded', code: 'EUR' } as const;
 const ok = <T,>(lines: T[]) => ({ readable: true, lines, source: 's' });
 /** What the gateway sends when it read each drink's current recipe. */
@@ -390,6 +401,56 @@ describe('In dish recipes', () => {
   });
 });
 
+describe('Drawn by, through a house-made component (r110 g1)', () => {
+  const syrup = dish({ dishId: 's1', name: 'Simple syrup', uses: [{ label: 'Sugar', qtyEntered: 500, unitCode: 'g' }], yieldServes: 1 });
+  const owner = (kind: 'dish' | 'cocktail', id: string, name: string, q: number | null, why: 'no_yield' | 'unit_mismatch' | null = null) => ({
+    kind, id, name, perServeQtyBase: q, baseUnit: q === null ? null : ('mg' as const), why,
+    // A dish that is itself a component is read per batch, with what the batch makes.
+    ...(kind === 'dish' ? { per: 'batch' as const, makesQtyBase: 10_000, makesBaseUnit: 'ml10' as const } : { per: 'serve' as const }),
+  });
+  // A plain dish that takes the good too, listed first: nothing draws it, so no line goes under it.
+  const cake = dish({ dishId: 'c0', name: 'Almond cake' });
+  const withThrough = (through: unknown): DishesLoad => ({ status: 'ready', data: { dishes: [cake, syrup], through: through as never } });
+
+  it("lists every drink and dish that draws the component under its row, with the good a serve, each a link", () => {
+    mount(withThrough([
+      { componentId: 's1', componentName: 'Simple syrup', level: 1, owners: [owner('cocktail', 'k1', 'Daiquiri', 28_571.43), owner('cocktail', 'k2', 'Mojito', 14_285.71), owner('dish', 'b1', 'Punch batch', 142_857.14)] },
+      { componentId: 'b1', componentName: 'Punch batch', level: 2, owners: [owner('cocktail', 'k3', 'Punch', 14_285.71)] },
+    ]));
+    const line = screen.getByTestId('ivd-drawn-s1');
+    expect(line.textContent).toBe('Drawn by: Daiquiri 28.6 g a serve · Mojito 14.3 g a serve · Punch batch 142.9 g a batch (makes 1 l)');
+    expect(within(line).getByRole('link', { name: 'Daiquiri' }).getAttribute('href')).toBe('/cocktails?open=k1');
+    expect(within(line).getByRole('link', { name: 'Punch batch' }).getAttribute('href')).toBe('/dishes?open=b1');
+    expect(screen.getByTestId('ivd-drawn-b1').textContent).toBe('Punch batch is drawn by: Punch 14.3 g a serve');
+    // Under the syrup's own row, after its cards, and under no other dish's.
+    expect(screen.getByTestId('ivd-dish-s1').nextElementSibling).toBe(line);
+    expect(screen.getByTestId('ivd-dish-c0').nextElementSibling).toBe(screen.getByTestId('ivd-dish-s1'));
+  });
+
+  it('a missing amount says why, naming the component', () => {
+    mount(withThrough([{ componentId: 's1', componentName: 'Simple syrup', level: 1, owners: [owner('cocktail', 'k1', 'Daiquiri', null, 'no_yield'), owner('cocktail', 'k4', 'Sour', null, 'unit_mismatch')] }]));
+    expect(screen.getByTestId('ivd-drawn-s1').textContent).toBe(
+      'Drawn by: Daiquiri how much is not known: Simple syrup has no yield set · Sour how much is not known: it is measured in another unit than Simple syrup is made in',
+    );
+  });
+
+  it('a failed read says so, and never None; an older gateway says nothing', () => {
+    mount(withThrough(null));
+    expect(screen.getByTestId('ivd-drawn-unread').textContent).toBe('Which recipes draw this good through something the house makes could not be read.');
+    expect(recipes().textContent).not.toContain('None');
+    expect(screen.queryByTestId('ivd-drawn-s1')).toBeNull();
+    cleanup();
+    mount(ready(syrup));
+    expect(screen.queryByTestId('ivd-drawn-unread')).toBeNull();
+    expect(screen.queryByTestId('ivd-drawn-s1')).toBeNull();
+  });
+
+  it('staff read the same quantities, with no money', () => {
+    mount(withThrough([{ componentId: 's1', componentName: 'Simple syrup', level: 1, owners: [owner('cocktail', 'k1', 'Daiquiri', 28_571.43)] }]), false);
+    expect(screen.getByTestId('ivd-drawn-s1').textContent).toBe('Drawn by: Daiquiri 28.6 g a serve');
+  });
+});
+
 describe('From stock (r108 g11): how many serves the stock on hand makes', () => {
   it('says how many plates, to staff as well, since a quantity is not money', () => {
     mount(ready(dish({ servesFromStock: 23, servesWhy: null })), false);
@@ -608,6 +669,32 @@ describe('the drawer share follows the house tax basis (r103 need 2, DD-r102-32)
     );
   const food = () => screen.getByTestId('ivd-dish-d1-food-cost');
 
+  it('[REVERT-FAILS] one dish card carries From stock, This good and the tax-basis share together (r110 inventory-6 merge)', () => {
+    render(
+      <MemoryRouter>
+        <ItemUsedIn
+          dishes={ready(
+            dish({
+              servesFromStock: 23,
+              servesWhy: null,
+              goodShare: { costPerServe: 1.55, pct: 62, ofPricedPart: false, priced: 3, of: 3, unpriced: false },
+            }),
+          )}
+          onRetryDishes={vi.fn()}
+          load={load()}
+          canManage
+          currency={EUR}
+          tax={include(20)}
+          onRetry={vi.fn()}
+        />
+      </MemoryRouter>,
+    );
+    expect(screen.getByTestId('ivd-dish-d1-from-stock').textContent).toContain('Enough for 23 plates');
+    expect(screen.getByTestId('ivd-dish-d1-good-share').textContent).toContain('62%');
+    expect(food().textContent).toContain('30.0%');
+    expect(food().textContent).toContain('of the price before tax');
+  });
+
   it('a tax-inclusive house reads its food cost over the price before tax, and says so, in the plain tone', () => {
     withTax(include(20));
     // 10 on the list is 8.33 before 20 % tax: 2.5 / 8.333 = 30.0 %.
@@ -630,6 +717,26 @@ describe('the drawer share follows the house tax basis (r103 need 2, DD-r102-32)
     withTax(include(null));
     expect(food().textContent).toContain('Not known');
     expect(food().textContent).toContain('no tax rate for them is recorded');
+  });
+
+  it('an owner or manager can replace the good in every recipe from here; staff are offered nothing (r110 g4)', () => {
+    const good = { id: 'i-gin', name: 'House gin', kind: 'spirit', uom: 'bottle', bottleSizeMl: null };
+    const { rerender } = render(
+      <MemoryRouter>
+        <ItemUsedIn dishes={NO_DISHES} onRetryDishes={vi.fn()} load={load()} canManage currency={EUR} onRetry={vi.fn()} good={good} />
+      </MemoryRouter>,
+    );
+    expect(screen.queryByTestId('swap-sheet')).toBeNull();
+    fireEvent.click(screen.getByTestId('ivd-used-replace'));
+    expect(screen.getByTestId('swap-sheet')).toHaveTextContent('swapping House gin');
+    fireEvent.click(screen.getByText('close swap'));
+    expect(screen.queryByTestId('swap-sheet')).toBeNull();
+    rerender(
+      <MemoryRouter>
+        <ItemUsedIn dishes={NO_DISHES} onRetryDishes={vi.fn()} load={load()} canManage={false} currency={EUR} onRetry={vi.fn()} good={good} />
+      </MemoryRouter>,
+    );
+    expect(screen.queryByTestId('ivd-used-replace')).toBeNull();
   });
 });
 
