@@ -83,9 +83,31 @@ export function fakeDb(rows: Record<string, Row[]>, opts: { rpc?: (name: string,
   };
   const client = {
     from,
-    rpc: async (name: string, args: Row) => (rpcCalls.push({ name, args }), { data: null, error: null, ...opts.rpc?.(name, args) }),
+    rpc: async (name: string, args: Row) => (
+      rpcCalls.push({ name, args }),
+      { data: null, error: null, ...(opts.rpc ? opts.rpc(name, args) : name === "remove_dish_if_undrawn" ? fakeRemove(rows, args) : {}) }
+    ),
   };
   return { db: { getClient: () => client } as unknown as DatabaseService, rpcCalls, reads };
+}
+
+/**
+ * remove_dish_if_undrawn as the migration writes it, on the fake rows: a live
+ * dish of this house, refused while a current recipe of a live dish or drink
+ * draws it, else soft-deleted. The lock itself is measured in SQL, not here.
+ */
+export function fakeRemove(rows: Record<string, Row[]>, a: Row): { data: Array<{ outcome: string; name: string | null }> } {
+  const d = (rows.dishes ?? []).find((r) => r.id === a.p_dish && r.restaurant_id === a.p_restaurant && !r.deleted_at);
+  if (!d) return { data: [{ outcome: "missing", name: null }] };
+  const live = (t: string, id: unknown) => (rows[t] ?? []).some((r) => r.id === id && !r.deleted_at);
+  const current = new Set([
+    ...(rows.recipe_current_dish ?? []).filter((c) => live("dishes", c.dish_id)).map((c) => c.version_id),
+    ...(rows.recipe_current ?? []).filter((c) => live("cocktails", c.cocktail_id)).map((c) => c.version_id),
+  ]);
+  const drawn = (rows.recipe_lines ?? []).some((l) => l.component_dish_id === a.p_dish && l.restaurant_id === a.p_restaurant && current.has(l.version_id));
+  if (drawn) return { data: [{ outcome: "drawn", name: d.name as string }] };
+  d.deleted_at = new Date().toISOString();
+  return { data: [{ outcome: "removed", name: d.name as string }] };
 }
 
 export const line = (id: string, version: string, house: string, position: number, label: string, item: string | null, extra: Row = {}) => ({

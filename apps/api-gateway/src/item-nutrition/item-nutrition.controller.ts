@@ -4,7 +4,8 @@ import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
 import { CurrentUser } from "../auth/decorators/current-user.decorator";
 import { OrganizationsService } from "../organizations/organizations.service";
 import { ItemNutritionService, type ItemNutrition, type NutritionCoverage } from "./item-nutrition.service";
-import { SaveItemNutritionDto } from "./dto/item-nutrition.dto";
+import { PreviewAllergenReachDto, SaveItemNutritionDto } from "./dto/item-nutrition.dto";
+import type { AllergenReach, ReachChange } from "./allergen-reach";
 import { LookupItemNutritionDto } from "./dto/nutrition-lookup.dto";
 import { NutritionLookupService, type LookupAnswer } from "./nutrition-lookup.service";
 
@@ -55,6 +56,28 @@ export class ItemNutritionController {
   @ApiResponse({ status: 503, description: "Could not be read; never answered as empty" })
   read(@Param("restaurantId") restaurantId: string, @Param("itemId") itemId: string): Promise<ItemNutrition> {
     return this.nutrition.read(restaurantId, itemId);
+  }
+
+  /** r111 g3: not money, so anyone who reads the item reads its reach. */
+  @Get(":restaurantId/item/:itemId/allergen-reach")
+  @ApiOperation({ summary: "The current recipes an item's allergens reach, through components at most 3 levels" })
+  @ApiResponse({ status: 503, description: "Could not be read whole; never answered as reaching nothing" })
+  allergenReach(@Param("restaurantId") restaurantId: string, @Param("itemId") itemId: string): Promise<AllergenReach> {
+    return this.nutrition.reach(restaurantId, itemId);
+  }
+
+  /** r111 g3: what a save would change; gated like the save. */
+  @Post(":restaurantId/item/:itemId/allergen-reach/preview")
+  @HttpCode(200)
+  @ApiOperation({ summary: "Which recipes' allergens a save would change (never saved)" })
+  async previewAllergenReach(
+    @Param("restaurantId") restaurantId: string,
+    @Param("itemId") itemId: string,
+    @Body() dto: PreviewAllergenReachDto,
+    @CurrentUser() user?: SessionUser,
+  ): Promise<{ changes: ReachChange[]; unread: number; recipes: number; token: string }> {
+    await this.assertMayState(user, restaurantId);
+    return this.nutrition.previewReach(restaurantId, itemId, dto.allergens ?? []);
   }
 
   @Put(":restaurantId/item/:itemId/nutrition")

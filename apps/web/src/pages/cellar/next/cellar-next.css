@@ -1,3 +1,5 @@
+@import './recipe/recipe-bits.css';
+
 /* ============================================================
    CellarNext page styles. Every class is prefixed `cl-` and used
    only inside pages/cellar/next/**. Colours come exclusively from
@@ -163,11 +165,6 @@
 }
 
 /* ── focus: always on a paper gap, never on the seal fill (1.00:1) ─────── */
-.cl-focus:focus-visible {
-  outline: 2px solid var(--seal);
-  outline-offset: 2px;
-  border-radius: 4px;
-}
 
 /* ── register cards (the front matter of the book) ─────────────────────── */
 .cl-register {
@@ -238,9 +235,6 @@
   font-variant-numeric: tabular-nums lining-nums;
   white-space: nowrap;
 }
-.cl-dim {
-  color: var(--ink-4);
-}
 
 /* ── shelf (grid) view ─────────────────────────────────────────────────── */
 .cl-shelf {
@@ -287,47 +281,6 @@
 }
 
 /* ── controls ──────────────────────────────────────────────────────────── */
-.cl-field {
-  height: 30px;
-  padding: 0 8px;
-  border: 1px solid var(--paper-2);
-  border-radius: 7px;
-  background: var(--paper-1);
-  color: var(--ink-1);
-  font-size: 12px;
-  font-family: inherit;
-}
-.cl-field:hover {
-  border-color: var(--seal-ring);
-}
-.cl-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 30px;
-  padding: 0 11px;
-  border: 1px solid var(--paper-2);
-  border-radius: 7px;
-  background: var(--paper-1);
-  color: var(--ink-2);
-  font-size: 12px;
-  font-weight: 600;
-  font-family: inherit;
-  cursor: pointer;
-}
-.cl-btn:hover:not(:disabled) {
-  border-color: var(--seal-ring);
-  color: var(--seal-deep);
-}
-.cl-btn[data-on='true'] {
-  border-color: var(--seal-ring);
-  background: var(--seal-tint);
-  color: var(--seal-deep);
-}
-.cl-btn:disabled {
-  cursor: not-allowed;
-  opacity: 0.55;
-}
 
 /* ── reduced motion: the change still happens, it just doesn't travel ──── */
 @media (prefers-reduced-motion: reduce) {
@@ -400,13 +353,6 @@
   color: var(--ink-4);
 }
 
-/* --ink-4, not --ink-3: a caption on paper reads with --ink-4 by house
-   convention, and --ink-3 measured 4.43:1 on --paper-2 — under AA's 4.5:1
-   floor for this size text. --ink-4 is the higher-contrast token in both
-   themes (see mudavym.css's :root and dark-mode blocks), so this can only
-   raise contrast, never lower it, wherever `.cl-note` already appears. */
-.cl-note { margin: 10px 0 0; font-size: 11.5px; line-height: 1.5; color: var(--ink-4); }
-.cl-said { margin: 0; font-size: 12.5px; line-height: 1.55; color: var(--ink-2); }
 /* The registers' "how this was decided" line reads one line while the read is in flight and three
    at a phone once it settles (19px -> 58px, walk p12), which pushed the cards below it 39px. Its
    settled room is held at a phone: no motion (ADR 0112). */
@@ -489,14 +435,6 @@
   .cl-book-hold { min-height: 249px; }
 }
 @media (min-width: 1001px) { .cl-book-hold { min-height: 484px; } }
-.cl-sr {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-}
 
 /* ── the house's own record ────────────────────────────────────────────────
    A row's record, at a glance: five marks, one per book. Ink and paper only —
@@ -1011,25 +949,6 @@ textarea.cl-field {
 .cl-rcp-add { display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr); gap: 6px 8px; align-items: center; margin-top: 8px; font-size: 12px; }
 .cl-rcp-add > span, .cl-rcp-add > .cl-rcp-note { grid-column: 1 / -1; }
 @media (max-width: 480px) { .cl-rcp-add { grid-template-columns: minmax(0, 1fr); } }
-.cl-rcp-picker { margin-top: 8px; padding: 8px; border: 1px solid var(--paper-2); border-radius: 8px; background: var(--paper-0); }
-.cl-rcp-picks { list-style: none; margin: 6px 0 0; padding: 0; max-height: 220px; overflow-y: auto; }
-.cl-rcp-pick {
-  display: flex;
-  justify-content: space-between;
-  gap: 10px;
-  width: 100%;
-  padding: 7px 8px;
-  border: 0;
-  border-radius: 6px;
-  background: none;
-  color: var(--ink-1);
-  font: inherit;
-  font-size: 12.5px;
-  text-align: left;
-  cursor: pointer;
-}
-.cl-rcp-pick:hover { background: var(--seal-tint); }
-.cl-rcp-pick-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
 /* ── the drink's recipe sheet around its lines ──────────────────────────────
    --seal-deep for a cost that is whole and a save that happened, --alarm only
@@ -1344,6 +1263,32 @@ textarea.cl-field {
 @media print {
   html[data-print-prep] body > *:not(.cl-print-prep) { display: none !important; }
   html[data-print-prep] .cl-print-prep { display: block; padding: 24px; color: #000; background: #fff; font-size: 14px; line-height: 1.5; }
+}
+
+/* The house allergen chart (r112 inventory-g5). On screen it lives in a wide Sheet and
+   scrolls sideways; on paper it is drawn alone while html[data-print-chart] is set:
+   one table per section, the header row repeated on every page, a glyph beside every
+   word so a black-and-white printer keeps the meaning. No animation, no overlay. */
+.cl-chart-table th, .cl-chart-table td { font-size: 12px; white-space: nowrap; }
+.cl-chart-glyph { display: inline-block; min-width: 1ch; text-align: center; }
+.cl-print-chart { display: none; }
+@page allergen-chart { size: A4 landscape; margin: 10mm; }
+@media print {
+  html[data-print-chart] body > *:not(.cl-print-chart) { display: none !important; }
+  html[data-print-chart] .cl-print-chart {
+    display: block; page: allergen-chart; width: 100%; box-sizing: border-box;
+    color: #000; background: #fff; font-size: 9pt; line-height: 1.3;
+  }
+  .cl-print-chart h1 { font-size: 16pt; margin: 0 0 4pt; }
+  .cl-print-chart .cl-chart-section { overflow: visible !important; }
+  .cl-print-chart table { width: 100%; border-collapse: collapse; margin: 0 0 10pt; }
+  .cl-print-chart thead { display: table-header-group; }
+  .cl-print-chart tr { break-inside: avoid; }
+  .cl-print-chart caption { color: #000; font-weight: 700; text-align: left; }
+  .cl-print-chart th, .cl-print-chart td {
+    border: 0.5pt solid #000; padding: 2pt 3pt; color: #000; background: #fff;
+    font-size: 8pt; white-space: normal;
+  }
 }
 
 /* The recipe card (r104 drinks need 4): hidden on screen; drawn alone on paper

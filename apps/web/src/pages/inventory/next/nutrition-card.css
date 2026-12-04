@@ -68,7 +68,7 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .ivn-lane-step {
-    animation: ivn-lane-in 160ms cubic-bezier(0.2, 0, 0, 1) both;
+    animation: ivn-lane-in 160ms cubic-bezier(0.2, 0, 0, 1) backwards;
   }
 }
 @keyframes ivn-lane-in {

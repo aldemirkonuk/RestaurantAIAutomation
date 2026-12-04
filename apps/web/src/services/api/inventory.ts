@@ -130,8 +130,26 @@ export interface ItemActivity {
   totalOut28d: number;
   /** Bottles booked ONTO the shelf in 28d — deliveries, adjustments, returns. */
   totalIn28d: number;
+  /**
+   * The last 30 days in the house's own day (r111 g1), oldest first: what left
+   * the shelf by cause, in the good's own unit. `sold` nets voids on their own
+   * day and may be negative; `over` is a count that found more than the book.
+   */
+  days30?: ItemActivityDay[];
+  /** The house's IANA zone the days were cut in. */
+  timeZone?: string;
   /** What the door counted, in words, so an empty series is not read as silence. */
-  includes: { out: string; in: string; window: string };
+  includes: { out: string; in: string; window: string; days30?: string; other?: string[] };
+}
+
+export interface ItemActivityDay {
+  date: string;
+  sold: number;
+  wasted: number;
+  given: number;
+  short: number;
+  over: number;
+  other: number;
 }
 
 /**
@@ -707,7 +725,9 @@ export const inventoryItemKeys = {
   figures: (restaurantId: string, itemId: string) => ['inventory', 'item', restaurantId, itemId, 'figures'] as const,
   usedIn: (restaurantId: string, itemId: string) => ['inventory', 'item', restaurantId, itemId, 'used-in'] as const,
   nutrition: (restaurantId: string, itemId: string) => ['inventory', 'item', restaurantId, itemId, 'nutrition'] as const,
+  activity: (restaurantId: string, itemId: string) => ['inventory', 'item', restaurantId, itemId, 'activity'] as const,
   nutritionCoverage: (restaurantId: string) => ['inventory', restaurantId, 'nutrition', 'coverage'] as const,
+  allergenReach: (restaurantId: string, itemId: string) => ['inventory', 'item', restaurantId, itemId, 'allergen-reach'] as const,
 };
 
 export async function getItemUsedIn(itemId: string, restaurantId?: string): Promise<ItemUsedIn> {
@@ -817,6 +837,8 @@ export interface ItemNutrition {
 export interface SaveItemNutritionBody {
   figures: (Partial<NutritionFigures> & { basis: NutritionBasis; source: NutritionSource; sourceRef?: string | null }) | null;
   allergens: Array<{ allergen: Allergen; status: AllergenStatus }>;
+  /** The token of the preview the person saw for exactly these allergens (r112). */
+  reachSeen?: string;
 }
 
 export interface NutritionDraft {
@@ -865,6 +887,49 @@ export async function lookupItemNutrition(
   restaurantId?: string,
 ): Promise<NutritionLookup> {
   return (await apiClient.post<NutritionLookup>(`${nutritionPath(restaurantId, itemId)}/lookup`, by)).data;
+}
+
+/** r111 g3: the current recipes a good's allergens reach (direct, or through a component). */
+export interface ReachedRecipe {
+  kind: 'dish' | 'cocktail';
+  id: string;
+  name: string;
+  level: number;
+  through: string | null;
+  allergens: Record<Allergen, AllergenStatus> | null;
+}
+export interface AllergenReach {
+  recipes: ReachedRecipe[];
+  reach: Array<{ allergen: Allergen; status: AllergenStatus; unread: number; recipes: Array<{ kind: 'dish' | 'cocktail'; id: string; name: string; through: string | null }> }>;
+}
+export interface ReachChange {
+  kind: 'dish' | 'cocktail';
+  recipeId: string;
+  name: string;
+  allergen: Allergen;
+  before: AllergenStatus;
+  after: AllergenStatus;
+}
+export interface ReachPreview {
+  changes: ReachChange[];
+  unread: number;
+  recipes: number;
+  /** What this preview showed; a save that sends it back is refused (409) if the answer moved meanwhile (r112). */
+  token?: string;
+}
+
+export async function getAllergenReach(itemId: string, restaurantId?: string): Promise<AllergenReach> {
+  return (await apiClient.get<AllergenReach>(nutritionPath(restaurantId, itemId).replace(/\/nutrition$/, '/allergen-reach'))).data;
+}
+
+/** What saving these allergens would change; saves nothing. */
+export async function previewAllergenReach(
+  itemId: string,
+  allergens: Array<{ allergen: Allergen; status: AllergenStatus }>,
+  restaurantId?: string,
+): Promise<ReachPreview> {
+  const path = nutritionPath(restaurantId, itemId).replace(/\/nutrition$/, '/allergen-reach/preview');
+  return (await apiClient.post<ReachPreview>(path, { allergens })).data;
 }
 
 export const inventoryApi = {

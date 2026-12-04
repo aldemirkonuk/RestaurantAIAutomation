@@ -136,6 +136,19 @@ export interface ServeFigure {
   missing: string[];
 }
 
+/**
+ * A good that leaves an allergen unstated (recipe-nutrition.ts UnstatedGood):
+ * a line of the recipe, or a good inside a made line's batch (`via`, r111 g5).
+ * `inventoryId` is the stocked good to state it on; `unread` is a batch that
+ * could not be read.
+ */
+export interface UnstatedGood {
+  name: string;
+  via?: string;
+  inventoryId?: string;
+  unread?: true;
+}
+
 /** recipes.service.ts WhatIsIn. */
 export type WhatIsIn =
   | {
@@ -151,6 +164,8 @@ export type WhatIsIn =
       allergensUnstatedBy?: string[];
       /** Made lines counted through their component (r110 g2); absent from an older gateway. */
       through?: Array<{ label: string; componentName: string }>;
+      /** The same, as goods through made lines; absent from an older gateway (then the words above). */
+      allergensUnstatedGoods?: UnstatedGood[];
     }
   | { readable: false; sentence: string };
 
@@ -464,7 +479,7 @@ export type AllergenStatus = 'contains' | 'may_contain' | 'free' | 'not_stated';
  * not money. `readable: false` is a failed read, never allergen-free.
  */
 export type RowAllergens =
-  | { readable: true; status: Record<string, AllergenStatus>; unstatedBy: string[] }
+  | { readable: true; status: Record<string, AllergenStatus>; unstatedBy: string[]; unstatedGoods?: UnstatedGood[] }
   | { readable: false };
 
 /** A list row's cost a serve (or plate); null for staff, or when it could not be read. */
@@ -674,6 +689,25 @@ export type RecipeSold =
       source: string;
     }
   | { readable: false; reason: string };
+/** One recipe that draws a component: per serve, or per batch when it is itself a component; `why` when the amount is not known. */
+export interface Drawer {
+  kind: 'dish' | 'cocktail';
+  id: string;
+  name: string;
+  level: number;
+  through: string | null;
+  amount: number | null;
+  unit: 'ml10' | 'mg' | 'each_milli' | null;
+  per: 'serve' | 'batch' | null;
+  why: 'unit_mismatch' | 'no_yield' | 'no_serves' | null;
+}
+
+export interface DrawnBy {
+  dishId: string;
+  name: string;
+  drawers: Drawer[];
+  cycle: boolean;
+}
 
 export const dishesApi = {
   /** A drink's till sales over the last 30 house days; quantities only. */
@@ -785,6 +819,12 @@ export const dishesApi = {
   /** Says what one batch of a house-made component makes; owner and manager only. Every recipe that draws it is priced again. */
   async setYield(restaurantId: string, dishId: string, body: { amount: number; unit: string }): Promise<{ id: string; name: string; yield: { amount: number; unit: string; qtyBase: number; baseUnit: string } }> {
     const r = await apiClient.patch<{ id: string; name: string; yield: { amount: number; unit: string; qtyBase: number; baseUnit: string } }>(`${base(restaurantId)}/dishes/${encodeURIComponent(dishId)}/yield`, body);
+    return r.data;
+  },
+
+  /** The dishes and drinks whose current recipe draws this house-made component, up to 3 levels (r111 g2). No money. */
+  async drawnBy(restaurantId: string, dishId: string): Promise<DrawnBy> {
+    const r = await apiClient.get<DrawnBy>(`${base(restaurantId)}/dishes/${encodeURIComponent(dishId)}/drawn-by`);
     return r.data;
   },
 
