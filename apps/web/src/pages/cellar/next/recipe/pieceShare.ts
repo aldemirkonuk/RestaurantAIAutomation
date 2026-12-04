@@ -65,27 +65,41 @@ export function wholePieces(shares: number, n: number): number {
 export const pricedShare = (n: number) => Math.round(1000 / n) / 1000;
 
 /**
- * Whether the Garnish text is carried by no counted line: a counted (stocked or made) line carries it
- * when its folded label holds the whole folded garnish ("Orange twist" carries "orange twist"). A line
- * named only "Lime" does not carry "Lime wheel": that is the lime juice, not the garnish.
+ * Whether a counted line carries the Garnish text: its folded label holds the whole folded garnish ("Orange twist"
+ * carries "orange twist"), or, for a counted line in `each`, the garnish holds its whole label at word boundaries
+ * ("Orange twist, expressed" is carried by the "Orange twist" share). A line named only "Lime" in ml does not carry
+ * "Lime wheel": that is the lime juice, not the garnish; so the second way needs the unit `each`.
  */
-export function garnishUncosted(garnish: string, rows: Array<{ role: string; label: string }>): boolean {
+type Counted = { role: string; label: string; unit?: string | null };
+const wordsOf = (s: string) => fold(s).split(/[^\p{L}\p{N}]+/u).filter(Boolean).join(' ');
+function carries(r: Counted, g: string): boolean {
+  if (r.role === 'untracked') return false;
+  if (fold(r.label).includes(g)) return true;
+  const label = wordsOf(r.label);
+  return r.unit === 'each' && label !== '' && ` ${wordsOf(g)} `.includes(` ${label} `);
+}
+
+export function garnishUncosted(garnish: string, rows: Counted[]): boolean {
   const g = fold(garnish);
   if (!g) return false;
-  return !rows.some((r) => r.role !== 'untracked' && fold(r.label).includes(g));
+  return !rows.some((r) => carries(r, g));
 }
 
 /**
- * "Cost it": the rows with the garnish as a counted share line, its N still to type. A not-counted line
+ * "Cost it": the rows with the garnish as a counted share line, its N still to type. A counted line already
+ * carrying the garnish is left as it is and its key returned (nothing is appended). A not-counted line
  * already carrying the garnish (a pasted one) is turned counted in place, so it is never listed twice;
  * otherwise a line is appended. Returns the rows and the key of the line to open the shelf on.
  */
-export function costGarnish<R extends { key: string; role: string; label: string }>(
+export function costGarnish<R extends { key: string; role: string; label: string; unit?: string | null }>(
   rows: R[],
   garnish: string,
   make: (label: string) => R,
 ): { rows: R[]; key: string } {
   const g = fold(garnish);
+  // A counted line already carries it ("Orange twist" under "Orange twist, expressed"): open that one, never a second.
+  const carried = g ? rows.find((r) => carries(r, g)) : undefined;
+  if (carried) return { rows, key: carried.key };
   const pasted = rows.find((r) => r.role === 'untracked' && fold(r.label).includes(g));
   if (pasted) {
     const turned = { ...make(pasted.label), key: pasted.key };
