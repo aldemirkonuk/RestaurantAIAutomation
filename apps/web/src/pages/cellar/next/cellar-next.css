@@ -426,15 +426,39 @@
   padding: 16px 18px;
 }
 .cl-row-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+/* /wines header (walk p13): the count line is one line from first paint. At a phone it takes its own
+   row (18px held) so "Opening the book" and "500 of 500 titles · this read is capped at 500" share a
+   row and a height; wider, it sits beside the title, whose line is taller than it. No motion (ADR 0112). */
+.cl-wine-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; }
+.cl-wine-count { margin: 0; font-size: 12.5px; line-height: 18px; min-height: 18px; }
+@media (max-width: 481px) { .cl-wine-count { flex-basis: 100%; } }
+/* The cellar note's room (27px: 17px line + 10px margin; 45px where it wraps to two lines at a phone). */
+.cl-cellar-hold { display: flow-root; min-height: 27px; }
+@media (max-width: 481px) { .cl-cellar-hold { min-height: 45px; } }
 /* /wines before its book lands (walk p12): the control rail is 147px at a phone with only "Any" in each
-   select and 185px once the style options arrive, and the table frame is its 19px "Opening the book"
+   select and 216px (two-column grid) once the style options arrive, and the table frame is its 19px "Opening the book"
    line until the rows land (then 249px at a phone, 484px at a desk). Both hold their settled room
    while the read is in flight; the signature already waits on [data-settling]. No motion (ADR 0112). */
+/* The filters' own widths follow their options, so the rail re-wrapped when the book's options arrived
+   (walk p13, 375: three selects moved 29-38px). At a phone the rail is a two-column grid whose selects
+   fill their cell, so nothing re-wraps; between 482 and 1000 the row for "Load 500 more" is held. */
 @media (max-width: 481px) {
-  .cl-row-controls[data-hold='true'] { min-height: 185px; align-content: flex-start; }
+  .cl-row-controls { display: grid; grid-template-columns: 1fr 1fr; align-items: center; }
+  .cl-row-controls > input.cl-field { grid-column: 1 / -1; min-width: 0 !important; }
+  .cl-row-controls > span { min-width: 0; }
+  .cl-row-controls > span > select.cl-field { flex: 1 1 0; min-width: 0; width: 100%; }
+  .cl-row-controls > span:last-child { grid-column: 1 / -1; margin-left: 0 !important; justify-content: flex-end; flex-wrap: wrap; }
+}
+@media (min-width: 482px) and (max-width: 1000px) { .cl-row-controls { min-height: 144px; align-content: flex-start; } }
+@media (max-width: 481px) {
+  .cl-row-controls[data-hold='true'] { min-height: 216px; align-content: flex-start; }
   .cl-book-hold { min-height: 249px; }
 }
-@media (min-width: 1001px) { .cl-book-hold { min-height: 484px; } }
+/* The table frame's settled room depends on the width (walk p13, measured 1001: 484 -> 538 -> 565 in two shifts,
+   CLS 0.43; 1366 and up stays at 484, CLS 0.0007). So 1000-1300 holds the 565 it ends at and 1301 up keeps 484.
+   A floor, so a taller table still grows. No transition (ADR 0112). */
+@media (min-width: 1000px) and (max-width: 1300px) { .cl-book-hold { min-height: 565px; } }
+@media (min-width: 1301px) { .cl-book-hold { min-height: 484px; } }
 
 /* ── the house's own record ────────────────────────────────────────────────
    A row's record, at a glance: five marks, one per book. Ink and paper only —
