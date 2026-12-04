@@ -15,7 +15,7 @@ import {
   type LedgerRow,
 } from "./item-activity-days";
 
-const bar = (days: { date: string }[], date: string) => days.find((d) => d.date === date);
+const bar = <T extends { date: string }>(days: T[], date: string) => days.find((d) => d.date === date);
 
 describe("days30 in the house's own day", () => {
   it.each([

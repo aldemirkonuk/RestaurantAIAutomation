@@ -6,7 +6,9 @@
  * one. The mock implements that global early return. Every fixture is SYNTHETIC.
  */
 import { DatabaseService } from "../database/database.service";
-import { PosHubService, stockDrawKey } from "./pos-hub.service";
+import { buildDayChecks, StoredDayLine } from "./day-import";
+import { readHistoryCsv } from "./history-import";
+import { PosHubService, stockCheckId, stockLineKeys } from "./pos-hub.service";
 
 type Row = Record<string, any>;
 
@@ -77,8 +79,49 @@ describe("an imported day's draw key names the house", () => {
     expect(shelf["inv-r1"]).toBe(10);
   });
 
-  it("stockDrawKey: a day check carries the house, a till check keeps its own key", () => {
-    expect(stockDrawKey("r1", "csv_import", "day:2026-12-01", "hist:red", 0)).toBe("pos:csv_import:day:r1:2026-12-01:hist:red:0");
-    expect(stockDrawKey("r1", "square", "SQ-1", "item-1", 2)).toBe("pos:square:SQ-1:item-1:2");
+  it("stockCheckId: a day check carries the house, a till check keeps its own id", () => {
+    expect(stockCheckId("r1", "day:2026-12-01")).toBe("day:r1:2026-12-01");
+    expect(stockCheckId("r1", "SQ-1")).toBe("SQ-1");
+    expect(stockLineKeys("r1", "csv_import", "day:2026-12-01", [{ name: "House Red", external_item_id: "hist:red", line_id: "hist:red" }])).toEqual([
+      "pos:csv_import:day:r1:2026-12-01:L:hist:red",
+    ]);
+    expect(stockLineKeys("r2", "csv_import", "day:2026-12-01", [{ name: "House Red", external_item_id: "hist:red", line_id: "hist:red" }])).not.toEqual(
+      stockLineKeys("r1", "csv_import", "day:2026-12-01", [{ name: "House Red", external_item_id: "hist:red", line_id: "hist:red" }]),
+    );
+  });
+
+  // Train B4 seam: the day import's re-import guard reads what drew by key, and
+  // the stock loop books by key. Built in different PRs on different key
+  // shapes (#2912 by position, r57 D2 by line identity), they must agree.
+  const csvOf = (redNet: number) => `Date,Item,Qty,Net\n2026-12-01,House Red,10,${redNet}\n2026-12-01,Meze,3,30`;
+  const daysOf = (csv: string) =>
+    buildDayChecks(readHistoryCsv(csv, { todayDay: "2026-12-02", moneySet: true, currency: "TRY" }).sales, "UTC", new Map(), () => false);
+
+  it("the key the day import reads is the key the stock loop booked", async () => {
+    const built = daysOf(csvOf(90));
+    if ("refused" in built) throw new Error(built.refused);
+    const { db, keys } = makeGlobalKeyDb();
+    await new PosHubService(db).ingestChecks("r1", "csv_import", built.checks);
+    const stored: StoredDayLine[] = built.checks[0].items.map((i) => ({
+      external_item_id: i.externalItemId ?? null,
+      line_id: i.lineId ?? null,
+      name: i.name,
+      qty: i.qty,
+      price: i.price ?? null,
+    }));
+    const guard = stockLineKeys("r1", "csv_import", built.checks[0].externalCheckId, stored);
+    expect(keys.length).toBeGreaterThan(0);
+    for (const k of keys) expect(guard).toContain(k);
+  });
+
+  it("a day brought in again with a corrected price draws nothing twice", async () => {
+    const first = daysOf(csvOf(90));
+    const again = daysOf(csvOf(95));
+    if ("refused" in first || "refused" in again) throw new Error("refused");
+    const { db, shelf } = makeGlobalKeyDb();
+    const service = new PosHubService(db);
+    await service.ingestChecks("r1", "csv_import", first.checks);
+    await service.ingestChecks("r1", "csv_import", again.checks);
+    expect(shelf["inv-r1"]).toBe(10);
   });
 });

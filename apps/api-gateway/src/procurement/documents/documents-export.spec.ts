@@ -19,7 +19,7 @@ describe("verified papers CSV: exact decimals (r106 g5)", () => {
       const expected = rows.reduce((a, r) => a + (toCents(r.total) ?? 0), 0);
       const csv = verifiedCsv(rows).trim().split("\r\n");
       const totalLine = csv[csv.length - 1].split(",");
-      expect(totalLine[0]).toBe("Total invoice");
+      expect(totalLine[0]).toBe("Total");
       expect(totalLine[8]).toBe(formatCents(expected));
       const summed = csv.slice(1, -1).reduce((a, l) => a + (toCents(l.split(",")[8]) ?? 0), 0);
       expect(summed).toBe(expected);
@@ -31,24 +31,25 @@ describe("verified papers CSV: exact decimals (r106 g5)", () => {
   it("an unprinted figure is empty, never 0; currencies never share a total; basis says not stated", () => {
     const csv = verifiedCsv([row({ freight: null }), row({ currency: "TRY", total: "5.00" })]);
     expect(csv).toContain("A-1,2026-11-01,invoice,Acme,USD,10.10,,0.30,10.40,not stated");
-    expect(csv.match(/^Total invoice,/gm)?.length).toBe(2);
+    expect(csv.match(/^Total,/gm)?.length).toBe(2);
   });
-  it("papers of different types are never added into one total (r106 fz)", () => {
+  it("a packing slip or a statement is never added to the invoice it repeats; a credit memo comes off (r106 fz, r111-2)", () => {
     const csv = verifiedCsv([
       row({ doc_number: "I-1", doc_type: "invoice", total: "1000.00" }),
       row({ doc_number: "P-1", doc_type: "packing_slip", total: "1000.00" }),
       row({ doc_number: "S-1", doc_type: "statement", total: "1000.00" }),
       row({ doc_number: "C-1", doc_type: "credit_memo", total: "200.00" }),
     ]);
-    const totals = csv.split("\r\n").filter((l) => l.startsWith("Total "));
-    expect(totals.map((l) => l.split(",")[0])).toEqual(["Total invoice", "Total packing_slip", "Total statement", "Total credit_memo"]);
-    expect(totals.map((l) => l.split(",")[8])).toEqual(["1000.00", "1000.00", "1000.00", "200.00"]);
+    const totals = csv.split("\r\n").filter((l) => l.startsWith("Total"));
+    expect(totals.map((l) => l.split(",")[0])).toEqual(["Total", "Total packing_slip", "Total statement"]);
+    // 1000.00 billed less the 200.00 memo: what the house owes (r106 fz's own figure).
+    expect(totals.map((l) => l.split(",")[8])).toEqual(["800.00", "1000.00", "1000.00"]);
     expect(csv).not.toContain("3200.00");
   });
   it("a column no paper printed totals empty, and one some left out says how many (r106 fz)", () => {
-    const none = verifiedCsv([row({ freight: null }), row({ freight: null })]).split("\r\n").find((l) => l.startsWith("Total "))!.split(",");
+    const none = verifiedCsv([row({ freight: null }), row({ freight: null })]).split("\r\n").find((l) => l.startsWith("Total,"))!.split(",");
     expect(none[6]).toBe("");
-    const some = verifiedCsv([row({ total: "5.00" }), row({ total: null }), row({ total: "7.00" })]).split("\r\n").find((l) => l.startsWith("Total "))!.split(",");
+    const some = verifiedCsv([row({ total: "5.00" }), row({ total: null }), row({ total: "7.00" })]).split("\r\n").find((l) => l.startsWith("Total,"))!.split(",");
     expect(some[8]).toBe("12.00");
     expect(some[9]).toBe("1 of 3 papers prints no total; not in this total");
   });
@@ -58,12 +59,12 @@ describe("verified papers CSV: exact decimals (r106 g5)", () => {
       row({ currency: "TRY", doc_number: `T-${i}`, subtotal: null, freight: null, tax: i === 9 ? null : "1.00", total: "10.00" }),
     );
     const total = verifiedCsv(papers).trim().split("\r\n").pop()!;
-    expect(total).toBe("Total invoice,,,,TRY,,,9.00,100.00,1 of 10 papers prints no tax; not in this total");
+    expect(total).toBe("Total,,,,TRY,,,9.00,100.00,1 of 10 papers prints no tax; not in this total");
   });
   it("an unread total is said too, and a column nobody or everybody printed needs no word", () => {
     const papers = [row({ total: null }), row({ total: "5.00" }), row({ total: "6.00" })];
     const total = verifiedCsv(papers).trim().split("\r\n").pop()!;
-    expect(total).toBe("Total invoice,,,,USD,30.30,,0.90,11.00,1 of 3 papers prints no total; not in this total");
+    expect(total).toBe("Total,,,,USD,30.30,,0.90,11.00,1 of 3 papers prints no total; not in this total");
     // freight printed by none: empty, no note for it
     expect(total).not.toContain("freight");
   });

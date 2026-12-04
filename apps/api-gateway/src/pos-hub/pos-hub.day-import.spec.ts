@@ -271,16 +271,16 @@ describe("PosDayImportService.importDay", () => {
 
   it("(e) refuses a line whose earlier import drew a different count, read by its draw key", async () => {
     const { svc, hub } = make({
-      prior: [{ external_check_id: `day:${day}`, items: readHistoryCsv(csv, { todayDay: day, moneySet: true, currency: "TRY" }).sales.map((s) => ({ external_item_id: s.itemKey, name: s.itemName, qty: s.itemName === "Meze" ? 2 : s.qty })) }],
+      prior: [{ external_check_id: `day:${day}`, items: readHistoryCsv(csv, { todayDay: day, moneySet: true, currency: "TRY" }).sales.map((s) => ({ external_item_id: s.itemKey, line_id: s.itemKey, name: s.itemName, qty: s.itemName === "Meze" ? 2 : s.qty })) }],
       moved: [],
     });
     // Nothing drew before: the count may change.
     expect((await svc.importDay("r1", csv)).ok).toBe(true);
     const sales = readHistoryCsv(csv, { todayDay: day, moneySet: true, currency: "TRY" }).sales;
     const mezeAt = sales.findIndex((s) => s.itemName === "Meze");
-    const key = `pos:csv_import:day:r1:${day}:${sales[mezeAt].itemKey}:${mezeAt}`;
+    const key = `pos:csv_import:day:r1:${day}:L:${sales[mezeAt].itemKey}`;
     const drew = make({
-      prior: [{ external_check_id: `day:${day}`, items: sales.map((s) => ({ external_item_id: s.itemKey, name: s.itemName, qty: s.itemName === "Meze" ? 2 : s.qty })) }],
+      prior: [{ external_check_id: `day:${day}`, items: sales.map((s) => ({ external_item_id: s.itemKey, line_id: s.itemKey, name: s.itemName, qty: s.itemName === "Meze" ? 2 : s.qty })) }],
       moved: [key],
     });
     const r = await drew.svc.importDay("r1", csv);
@@ -294,9 +294,9 @@ describe("PosDayImportService.importDay", () => {
     const sales = readHistoryCsv(csv, { todayDay: day, moneySet: true, currency: "TRY" }).sales;
     const mezeAt = sales.findIndex((s) => s.itemName === "Meze");
     const glass = make({
-      prior: [{ external_check_id: `day:${day}`, items: sales.map((s) => ({ external_item_id: s.itemKey, name: s.itemName, qty: s.itemName === "Meze" ? 2 : s.qty })) }],
+      prior: [{ external_check_id: `day:${day}`, items: sales.map((s) => ({ external_item_id: s.itemKey, line_id: s.itemKey, name: s.itemName, qty: s.itemName === "Meze" ? 2 : s.qty })) }],
       moved: [],
-      poured: [`pos:csv_import:day:r1:${day}:${sales[mezeAt].itemKey}:${mezeAt}`],
+      poured: [`pos:csv_import:day:r1:${day}:L:${sales[mezeAt].itemKey}`],
     });
     const r = await glass.svc.importDay("r1", csv);
     expect(r).toMatchObject({ ok: false, status: 409 });
@@ -308,7 +308,7 @@ describe("PosDayImportService.importDay", () => {
     const names = Array.from({ length: 230 }, (_, i) => `Item ${String(i).padStart(3, "0")}`);
     const big = `Date,Item,Qty\n${names.map((n) => `${day},${n},1`).join("\n")}`;
     const sales = readHistoryCsv(big, { todayDay: day, moneySet: true, currency: "TRY" }).sales;
-    const m = make({ prior: [{ external_check_id: `day:${day}`, items: sales.map((s) => ({ external_item_id: s.itemKey, name: s.itemName, qty: s.qty })) }] });
+    const m = make({ prior: [{ external_check_id: `day:${day}`, items: sales.map((s) => ({ external_item_id: s.itemKey, line_id: s.itemKey, name: s.itemName, qty: s.qty })) }] });
     expect((await m.svc.importDay("r1", big)).ok).toBe(true);
     expect(m.keyReads.length).toBe(6);
     expect(Math.max(...m.keyReads)).toBeLessThanOrEqual(100);
@@ -321,8 +321,8 @@ describe("PosDayImportService.importDay", () => {
     await first.svc.importDay("r1", csv);
     const firstItems = ((first.hub.ingestChecks.mock.calls[0] as unknown) as any[])[2][0].items;
     const again = make({
-      prior: [{ external_check_id: `day:${day}`, items: firstItems.map((i: any) => ({ external_item_id: i.externalItemId, name: i.name, qty: i.qty })) }],
-      moved: sales.map((s, i) => `pos:csv_import:day:r1:${day}:${firstItems[i].externalItemId}:${i}`),
+      prior: [{ external_check_id: `day:${day}`, items: firstItems.map((i: any) => ({ external_item_id: i.externalItemId, line_id: i.lineId, name: i.name, qty: i.qty })) }],
+      moved: sales.map((s, i) => `pos:csv_import:day:r1:${day}:L:${firstItems[i].externalItemId}`),
     });
     expect((await again.svc.importDay("r1", csv)).ok).toBe(true);
     const againItems = ((again.hub.ingestChecks.mock.calls[0] as unknown) as any[])[2][0].items;

@@ -81,7 +81,29 @@ beforeEach(() => {
   Object.assign(URL, { createObjectURL, revokeObjectURL });
   createObjectURL.mockClear();
 });
-afterEach(() => vi.restoreAllMocks());
+
+/** setup.ts's matchMedia, put back after restoreAllMocks strips it. */
+function mockMatchMedia() {
+  vi.mocked(window.matchMedia).mockImplementation(
+    (query: string) =>
+      ({
+        matches: false,
+        media: query,
+        onchange: null,
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      }) as unknown as MediaQueryList,
+  );
+}
+afterEach(() => {
+  vi.restoreAllMocks();
+  // restoreAllMocks strips setup.ts's matchMedia, which the page's motion reads
+  // on mount (train B4 seam), so it is put back.
+  mockMatchMedia();
+});
 
 describe('the verified CSV link', () => {
   it('an owner or manager the gateway says yes to gets the link in the header, and it downloads', async () => {

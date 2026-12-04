@@ -60,7 +60,7 @@ describe("shareCredit + partRows (r112 invoices-r112-8)", () => {
       const sum = (f: "line_total" | "allowance" | "deposit" | "credit") => laid.rows.reduce((s, x) => s + cents(x[f]), 0n);
       expect([seed, sum("line_total"), sum("allowance"), sum("deposit"), sum("credit")]).toEqual([seed, totalC, allowanceC, depositC, creditC]);
       expect(laid.rows.map((x) => x.inventory_id)).toEqual(parts.map((p) => p.inventoryId));
-      expect(laid.rows.every((x) => x.part_no != null && x.uom === "bottle" && x.free_goods_qty == null)).toBe(true);
+      expect(laid.rows.every((x) => { const r = x as Record<string, unknown>; return r.part_no != null && r.uom === "bottle" && r.free_goods_qty == null; })).toBe(true);
     }
   });
 
@@ -95,7 +95,7 @@ describe("shareCredit + partRows (r112 invoices-r112-8)", () => {
 
   it("a line with no credit lays parts with no credit (null is not 0)", () => {
     const r = partRows(line, two);
-    expect(r.ok && r.rows.map((x) => [x.line_total, x.unit_price, x.credit])).toEqual([
+    expect(r.ok && r.rows.map((x) => [x.line_total, x.unit_price, (x as Record<string, unknown>).credit])).toEqual([
       ["102.00", 17, null],
       ["78.00", 13, null],
     ]);

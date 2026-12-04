@@ -10,9 +10,13 @@
  * basis per paper yet (#2029 / #1813 carry it); the column exists now so the
  * file's shape does not change when they land.
  *
- * Totals are keyed by (currency, paper type) and never net one type against
- * another; a Total column no paper printed is empty, and one some papers left
- * out says "n of m papers printed no <column>" in the basis cell.
+ * Totals are keyed by currency and by what a paper's money is: invoices and
+ * credit memos are the money owed and share one "Total" per currency, the memo
+ * coming off; every other paper type (a packing slip, a statement, an
+ * unlabelled paper) repeats money an invoice already bills and keeps a
+ * "Total <type>" row of its own, never added in. A Total column no paper
+ * printed is empty, and one some papers left out says "n of m papers printed
+ * no <column>" in the basis cell.
  */
 export interface ExportRow {
   doc_number: string | null;
@@ -80,23 +84,28 @@ const MONEY_COLUMNS = ["subtotal", "freight", "tax", "total"] as const;
 export const paperSign = (docType: string | null): 1 | -1 => (docType === "credit_memo" ? -1 : 1);
 
 /**
- * One total per (currency, paper type). INVARIANTS: two amounts are added only
- * when both papers state the same currency (r109, DD-r109-8b) AND are the same
- * paper type (r106: an invoice is never added to its packing slip, the
- * vendor's statement of it or a credit memo). A paper that states no currency
+ * One total per (currency, money kind). INVARIANTS: two amounts are added only
+ * when both papers state the same currency (r109, DD-r109-8b) AND carry the
+ * same kind of money. Invoices and credit memos are the money owed: they share
+ * one "Total" and the memo comes off (r111 invoices-r111-2), so the papers file,
+ * the lines file and purchases by category agree to the cent. Any other paper
+ * type is never added to an invoice (r106 fz: an invoice, its packing slip and
+ * the vendor's statement of it summed to 3200.00 when the house owed 800.00);
+ * each keeps its own "Total <type>" (train B4 joins the two rules). A paper that states no currency
  * is added to nothing: its money could be either, and one Total row says so in
  * words. An empty cell is never 0, and a column only SOME papers printed
  * totals the ones that did and says how many printed none (r109, #2539).
  */
 export function verifiedCsv(rows: ExportRow[]): string {
   const lines: string[] = [EXPORT_COLUMNS.join(",")];
-  type Acc = { cur: string; type: string; n: number; sum: number[]; nulls: number[] };
+  /** `type` is null for the owed money (invoices and credit memos). */
+  type Acc = { cur: string; type: string | null; n: number; sum: number[]; nulls: number[] };
   const sums = new Map<string, Acc>();
   let unstated = 0;
   for (const r of rows) {
     const cur = (r.currency ?? "").trim().toUpperCase();
     const type = (r.doc_type ?? "").trim();
-    // A credit memo comes off (r111 invoices-r111-2): its row and its type's Total are signed.
+    // A credit memo comes off (r111 invoices-r111-2): its row and the Total are signed.
     const sign = paperSign(r.doc_type);
     const cents = [r.subtotal, r.freight, r.tax, r.total].map((v) => {
       const c = toCents(v);
@@ -104,8 +113,10 @@ export function verifiedCsv(rows: ExportRow[]): string {
     });
     if (!cur) unstated += 1;
     else {
-      const key = `${cur}\u0000${type}`;
-      const s = sums.get(key) ?? { cur, type, n: 0, sum: [0, 0, 0, 0], nulls: [0, 0, 0, 0] };
+      // Invoices and credit memos are one money (owed); every other type keeps its own.
+      const owed = type === "invoice" || type === "credit_memo";
+      const key = `${cur}\u0000${owed ? "\u0001owed" : type}`;
+      const s = sums.get(key) ?? { cur, type: owed ? null : type, n: 0, sum: [0, 0, 0, 0], nulls: [0, 0, 0, 0] };
       s.n += 1;
       cents.forEach((c, i) => {
         if (c === null) s.nulls[i] += 1;
@@ -133,7 +144,7 @@ export function verifiedCsv(rows: ExportRow[]): string {
       s.nulls[i] > 0 && s.nulls[i] < s.n ? [`${s.nulls[i]} of ${s.n} papers ${s.nulls[i] === 1 ? "prints" : "print"} no ${name}; not in this total`] : [],
     );
     lines.push(
-      [`Total ${s.type || "unlabelled"}`, "", "", "", cell(s.cur), ...figures, cell(notes.join("; ") || null)].join(","),
+      [s.type === null ? "Total" : `Total ${s.type || "unlabelled"}`, "", "", "", cell(s.cur), ...figures, cell(notes.join("; ") || null)].join(","),
     );
   }
   if (unstated > 0)

@@ -15,7 +15,7 @@ import { assertInventoryBelongsToRestaurant } from "../common/tenant/assert-inve
 import { LowStockAlertsService } from "../notifications/low-stock-alerts.service";
 import { CanonicalCheck, CheckChannel } from "./pos-types";
 import { ADAPTERS } from "./pos-adapters";
-import { saleLineKeys, splitQty, fractionMl } from "./sale-line";
+import { LineIdentity, saleLineKeys, splitQty, fractionMl } from "./sale-line";
 import { sellRecipeLine, supabaseRecipeIo, voidRecipeLine } from "./recipe-sale";
 import {
   COST_PARTS_CAP,
@@ -106,15 +106,19 @@ export function stockCheckId(restaurantId: string, externalCheckId: string): str
     : externalCheckId;
 }
 
-/** #2949's per-position key, kept for its callers; the stock loop keys lines by `saleLineKeys` (r57 D2). */
-export function stockDrawKey(
+/**
+ * The depletion key of each line of one check, exactly as the stock loop books
+ * it: r57 D2's line keys (`saleLineKeys`) on the house-scoped check id. The day
+ * import reads what drew by these same keys, so there is one way to name a
+ * line's draw, not two that can drift apart.
+ */
+export function stockLineKeys(
   restaurantId: string,
   source: string,
   externalCheckId: string,
-  itemId: string,
-  lineNo: number,
-): string {
-  return `pos:${source}:${stockCheckId(restaurantId, externalCheckId)}:${itemId}:${lineNo}`;
+  items: LineIdentity[],
+): string[] {
+  return saleLineKeys(source, stockCheckId(restaurantId, externalCheckId), items);
 }
 
 /**
@@ -1595,7 +1599,7 @@ export class PosHubService {
     const decidedBefore = decidedLines(tally);
     // r57 D2: every line's key, worked out over the whole check, so a line's
     // key is the same however many lines sit before it.
-    const lineKeys = saleLineKeys(source, stockCheckId(restaurantId, check.externalCheckId), items);
+    const lineKeys = stockLineKeys(restaurantId, source, check.externalCheckId, items);
 
     for (let lineNo = 0; lineNo < items.length; lineNo++) {
       const it = items[lineNo];

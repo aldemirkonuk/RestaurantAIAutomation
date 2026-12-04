@@ -303,7 +303,7 @@ describe("the two cadences", () => {
 });
 
 describe("statusFor — what the page is allowed to say", () => {
-  it("names all eleven producers, their schedule and their next tick", async () => {
+  it("names all twelve producers, their schedule and their next tick", async () => {
     const { service } = build();
     const status = await service.statusFor(
       "rest-1",
@@ -330,16 +330,16 @@ describe("statusFor — what the page is allowed to say", () => {
     expect(status.producers[10].nextTickAt).toBe("2026-09-03T13:00:00.000Z");
   });
 
-  it("[REVERT-FAILS] one switch arms all eleven, and every producer says so while it is off", async () => {
+  it("[REVERT-FAILS] one switch arms all twelve, and every producer says so while it is off", async () => {
     const { service } = build();
     const status = await service.statusFor("rest-1");
     expect(status.armed).toBe(false);
-    expect(status.armingNote).toMatch(/arms all 11 producers/);
-    expect(status.producers).toHaveLength(11);
+    expect(status.armingNote).toMatch(/arms all 12 producers/);
+    expect(status.producers).toHaveLength(12);
     for (const p of status.producers) {
       expect(p.willWrite).toBe(false);
       expect(p.silentReason).toMatch(
-        /NOTIFICATION_PRODUCERS_ENABLED is not set.*arms all 11 producers at once/s,
+        /NOTIFICATION_PRODUCERS_ENABLED is not set.*arms all 12 producers at once/s,
       );
     }
   });

@@ -16,22 +16,26 @@
  *    refuses a day with a closed till check; `ingestChecks` refuses a till
  *    check closed inside an imported day.
  *
- * Re-importing a day draws only what did not draw before. The draw key is
- * `pos:csv_import:day:<restaurant id>:<date>:<item key>:<line no>`
- * (`stockDrawKey`, pos-hub.service.ts, B15), one per (check, line). The house is
- * in it because the key is unique across every house and the stock functions
- * return a known key's row before they look at the restaurant. Both apply_stock_movement and the consumption
- * log's unique index (20260824190000) take a known key as done. So a line's
- * key must never move: a re-import keeps the earlier lines where they were and
- * adds new ones after them, refuses a file that drops an earlier line, and
- * refuses a line that drew with a different count.
+ * Re-importing a day draws only what did not draw before. A day line's draw
+ * key is the one the stock loop books it under (`stockLineKeys`,
+ * pos-hub.service.ts, B15 and r57 D2): `pos:csv_import:day:<restaurant
+ * id>:<date>:L:<item key>`, because each day line carries its item key as its
+ * line id. The house is in it because the key is unique across every house and
+ * the stock functions return a known key's row before they look at the
+ * restaurant. The item key, not the line's place, count or price, names the
+ * line, so a corrected price or a reordered file never draws a line twice.
+ * Both apply_stock_movement and the consumption log's unique index
+ * (20260824190000) take a known key as done. A re-import still keeps the
+ * earlier lines where they were and adds new ones after them, refuses a file
+ * that drops an earlier line, and refuses a line that drew with a different
+ * count.
  */
 import { Injectable } from "@nestjs/common";
 import { DatabaseService } from "../database/database.service";
 import { resolveZone, zonedWallClockToUtc } from "../calendar/zoned-time";
 import { houseToday } from "../common/house-day";
 import { HistoryReading, HistorySale, readHistoryCsv } from "./history-import";
-import { PosHubService, PosIngestResult, stockDrawKey } from "./pos-hub.service";
+import { PosHubService, PosIngestResult, stockLineKeys } from "./pos-hub.service";
 import { CanonicalCheck, CanonicalItem } from "./pos-types";
 
 export const DAY_CHECK_PREFIX = "day:";
@@ -70,6 +74,10 @@ export interface StoredDayLine {
   external_item_id: string | null;
   name: string;
   qty: number;
+  /** The fields the line's draw key is built from (`saleLineKeys`). */
+  line_id?: string | null;
+  modifiers?: string | null;
+  price?: number | null;
 }
 
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
@@ -84,6 +92,9 @@ export function dayWindow(day: string, zone: string): { openedAt: string; closed
 const itemOf = (s: HistorySale): CanonicalItem => ({
   name: s.itemName,
   externalItemId: s.itemKey,
+  // The item key is the line's id: one line per item per day, so its draw key
+  // stays put whatever its place, count or price (r57 D2).
+  lineId: s.itemKey,
   qty: s.qty,
   // Unit price; a row with no net stays unpriced (null), never 0.
   price: s.net === null ? null : s.net / s.qty,
@@ -244,9 +255,13 @@ export class PosDayImportService {
       const lines = Array.isArray(row.items) ? (row.items as StoredDayLine[]) : [];
       prior.set(String(row.external_check_id).slice(DAY_CHECK_PREFIX.length), lines);
     }
-    const keyOf = (day: string, l: StoredDayLine, lineNo: number) =>
-      stockDrawKey(restaurantId, SOURCE, `${DAY_CHECK_PREFIX}${day}`, l.external_item_id ?? l.name, lineNo);
-    const keys = [...prior].flatMap(([day, lines]) => lines.map((l, i) => keyOf(day, l, i)));
+    // Each earlier line's key, worked out from the line as it was stored, the
+    // same way the stock loop worked it out when the line drew.
+    const keysByDay = new Map(
+      [...prior].map(([day, lines]) => [day, stockLineKeys(restaurantId, SOURCE, `${DAY_CHECK_PREFIX}${day}`, lines)] as const),
+    );
+    const keyOf = (day: string, lineNo: number) => keysByDay.get(day)?.[lineNo];
+    const keys = [...keysByDay.values()].flat();
     const drawnKeys = new Set<string>();
     // A by-the-glass line writes its key on pour_events only (record_glass_pour
     // gives its inventory_transactions row no key, and writes none when no
@@ -264,7 +279,7 @@ export class PosDayImportService {
         for (const r of (moved.data ?? []) as Array<{ idempotency_key: string }>) drawnKeys.add(r.idempotency_key);
       }
     }
-    const built = buildDayChecks(reading.sales, zone, prior, (day, l, i) => drawnKeys.has(keyOf(day, l, i)));
+    const built = buildDayChecks(reading.sales, zone, prior, (day, _l, i) => { const k = keyOf(day, i); return k !== undefined && drawnKeys.has(k); });
     if ("refused" in built) return refuse(409, built.refused);
 
     const ingest = await this.posHub.ingestChecks(restaurantId, SOURCE, built.checks);

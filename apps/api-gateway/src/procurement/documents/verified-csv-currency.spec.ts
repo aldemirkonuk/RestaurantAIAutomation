@@ -59,7 +59,7 @@ describe("verified CSV Total rows by currency (r109)", () => {
     };
     const c = new DocumentsController(
       {} as any, { getClient: () => chain } as any, {} as any, {} as any, {} as any,
-      {} as any, {} as any, {} as any, {} as any, {} as any, {} as any, {} as any,
+      {} as any, {} as any, {} as any, {} as any, {} as any, {} as any,
     );
     const out = await c.exportVerified({ userId: "u", restaurantId: "r1", role: "owner" } as any);
     expect(totals(out).map((l) => [l[4], l[8]])).toEqual([["USD", "40.50"], ["TRY", "1250.00"]]);

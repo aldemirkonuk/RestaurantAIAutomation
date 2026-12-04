@@ -144,7 +144,8 @@ describe("a sale priced by an agreed lot WAC keeps that basis", () => {
  * (cost_unpriced_sales sets round(cost_share x unit cost, 4)).
  */
 describe("a sale keeps its share of a bottle (r110 g3)", () => {
-  const source = { unitCost: 30, basis: "invoice_lot_wac" as const, lotId: "l", orderId: "o" };
+  // lotQtyLeft 0: the lot is not named, as the source behaved before it carried a count (train B4 seam).
+  const source = { unitCost: 30, basis: "invoice_lot_wac" as const, lotId: "l", orderId: "o", lotQtyLeft: 0, parts: null, partsCapped: false };
 
   it("a pour with no cost still keeps its share: 150 ml of 750 is 0.2", () => {
     const s = snapshotLineCost(null, "volume", 150, 750, 1);

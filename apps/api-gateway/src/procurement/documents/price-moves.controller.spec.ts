@@ -22,7 +22,7 @@ const hit = (r: Row, op: string, col: string, v: any) => {
 function applyPapers(papers: SimPaper[], f: [string, string, any][], limit: number, orders: string[]) {
   return papers
     .filter((p) => f.every(([op, c, v]) => c.startsWith(LN) || hit(p, op, op === "or" ? "doc_date" : c, v)))
-    .map((p) => ({
+    .map((p): SimPaper => ({
       ...p,
       procurement_document_lines: p.procurement_document_lines.filter((l) =>
         f.every(([op, c, v]) => !c.startsWith(LN) || hit(l, op, c.slice(LN.length), v)),

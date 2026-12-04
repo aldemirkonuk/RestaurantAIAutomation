@@ -1219,7 +1219,7 @@ describe("DocumentsController.list — papers filed in one instant (r105)", () =
       };
       return b;
     };
-    const controller = new DocumentsController({} as any, { getClient: () => ({ from }) } as any, ...(Array.from({ length: 9 }, () => ({})) as any[]));
+    const controller = new (DocumentsController as unknown as new (...a: any[]) => DocumentsController)({} as any, { getClient: () => ({ from }) } as any, ...(Array.from({ length: 9 }, () => ({})) as any[]));
     return controller;
   }
   const user = { userId: "u1", restaurantId: "rest-1" } as any;

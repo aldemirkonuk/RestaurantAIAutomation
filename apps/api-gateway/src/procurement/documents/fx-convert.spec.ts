@@ -30,7 +30,7 @@ function paper(rand: () => number) {
   };
   const sumC =
     lines.reduce((a, l) => a + c(l.line_total!), 0) +
-    Object.values(h).reduce((a, v) => a + (v == null ? 0 : c(v)), 0) -
+    Object.values(h).reduce<number>((a, v) => a + (v == null ? 0 : c(v)), 0) -
     (discount == null ? 0 : c(discount));
   const header: DocumentMoney = {
     subtotal: lines.reduce((a, l) => a + c(l.line_total!), 0) / 100,

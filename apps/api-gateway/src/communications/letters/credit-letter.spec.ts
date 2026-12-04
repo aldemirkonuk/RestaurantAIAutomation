@@ -608,7 +608,7 @@ describe("CreditsController drafts on → requested only", () => {
 
   it("moving a claim to requested drafts its letter and returns it", async () => {
     const { db, tables } = seed();
-    const c = new CreditsController(db, service(db));
+    const c = new CreditsController(db, service(db), {} as any);
     const out = (await c.transition(CREDIT, { to: "requested" }, user)) as Row;
     expect(out.state).toBe("requested");
     expect(out.letter).toMatchObject({ state: "drafted" });
@@ -620,7 +620,7 @@ describe("CreditsController drafts on → requested only", () => {
 
   it("writing a claim off drafts nothing", async () => {
     const { db, tables } = seed();
-    const c = new CreditsController(db, service(db));
+    const c = new CreditsController(db, service(db), {} as any);
     const out = (await c.transition(
       CREDIT,
       { to: "written_off" },
@@ -637,7 +637,7 @@ describe("CreditsController drafts on → requested only", () => {
         throw new Error("The conversation book refused the row.");
       },
     } as unknown as HouseLettersService;
-    const c = new CreditsController(db, failing);
+    const c = new CreditsController(db, failing, {} as any);
     const out = (await c.transition(CREDIT, { to: "requested" }, user)) as Row;
     expect(out.state).toBe("requested");
     expect(out.letter).toEqual({
@@ -650,7 +650,7 @@ describe("CreditsController drafts on → requested only", () => {
 
   it("the chase list names each claim's letter", async () => {
     const { db } = seed();
-    const c = new CreditsController(db, service(db));
+    const c = new CreditsController(db, service(db), {} as any);
     await c.transition(CREDIT, { to: "requested" }, user);
     const list = await c.list(user);
     expect(list.lettersError).toBeNull();
@@ -661,7 +661,7 @@ describe("CreditsController drafts on → requested only", () => {
 
   it("request-letter refuses a claim nobody has asked for yet", async () => {
     const { db } = seed();
-    const c = new CreditsController(db, service(db));
+    const c = new CreditsController(db, service(db), {} as any);
     await expect(c.requestLetter(CREDIT, user)).rejects.toThrow(
       /move it to requested first/,
     );
@@ -677,7 +677,7 @@ describe("CreditsController drafts on → requested only", () => {
     const cappedAndMissing = {
       lettersForCredits: async () => ({ byCredit: {}, capped: true }),
     } as unknown as HouseLettersService;
-    const c = new CreditsController(db, cappedAndMissing);
+    const c = new CreditsController(db, cappedAndMissing, {} as any);
     const list = await c.list(user);
     expect(list.lettersCapped).toBe(true);
     expect(list.items[0].letters).toBeNull();
@@ -701,7 +701,7 @@ describe("CreditsController drafts on → requested only", () => {
         capped: true,
       }),
     } as unknown as HouseLettersService;
-    const c = new CreditsController(db, cappedButPresent);
+    const c = new CreditsController(db, cappedButPresent, {} as any);
     const list = await c.list(user);
     expect(list.lettersCapped).toBe(true);
     expect(list.items[0].letters).toEqual([
@@ -714,7 +714,7 @@ describe("CreditsController drafts on → requested only", () => {
     const uncappedAndMissing = {
       lettersForCredits: async () => ({ byCredit: {}, capped: false }),
     } as unknown as HouseLettersService;
-    const c = new CreditsController(db, uncappedAndMissing);
+    const c = new CreditsController(db, uncappedAndMissing, {} as any);
     const list = await c.list(user);
     expect(list.lettersCapped).toBe(false);
     expect(list.items[0].letters).toEqual([]);
