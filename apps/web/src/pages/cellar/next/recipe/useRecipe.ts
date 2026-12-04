@@ -13,6 +13,7 @@
  * (gap G8) instead of waiting for a page reload.
  */
 import { useEffect, useState } from 'react';
+import { invalidateItemReads } from '../../../inventory/next/item-queries';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../../../../contexts/AuthContext';
 import { draftId, draftKey, dropDraft } from './drafts';
@@ -74,6 +75,8 @@ export function useDrinkFigures(enabled: boolean) {
     byId: q.data && !q.isError ? new Map(q.data.drinks.map((d) => [d.cocktailId, d])) : null,
     // The gateway read the drinks but could not price them: every cost is null.
     costsUnread: q.data && !q.isError ? q.data.costsUnread : false,
+    // The gateway could not read which goods the drinks pour: every drink's goods are empty, not none.
+    goodsUnread: q.data && !q.isError ? q.data.goodsUnread : false,
     loading: q.isLoading,
     error: q.isError ? reason(q.error) : null,
   };
@@ -217,7 +220,11 @@ export function useRemoveDish(dishId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: () => dishesApi.remove(activeRestaurantId as string, dishId),
-    onSuccess: () => qc.invalidateQueries({ queryKey: dishesKey(activeRestaurantId) }),
+    onSuccess: () => {
+      // A removed dish stops using its goods: their "Used in" must not stay warm.
+      invalidateItemReads(qc, activeRestaurantId);
+      return qc.invalidateQueries({ queryKey: dishesKey(activeRestaurantId) });
+    },
   });
 }
 
@@ -335,6 +342,8 @@ export function useSaveRecipe(cocktailId: string | RecipeOwner) {
     // must still clear its draft, or the leave warning fires for saved work.
     onSuccess: () => {
       dropDraft(storeKey);
+      // The goods this recipe names (and those it no longer names) change their "Used in".
+      invalidateItemReads(qc, activeRestaurantId);
       // A dish's save moves its list row too (has a recipe, its cost).
       if (ownerOf(cocktailId).kind === 'dish') void qc.invalidateQueries({ queryKey: dishesKey(activeRestaurantId) });
       // A drink's save moves its cost on the cocktail list.

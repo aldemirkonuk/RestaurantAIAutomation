@@ -1606,3 +1606,79 @@ describe('the sheet’s cards open what is in a serve (r36 recipes audit, gap 9)
     expect(screen.getByTestId('drink-card-margin')).toHaveTextContent('₺393,00');
   });
 });
+
+describe('cost the garnish (r112 drinks-g2)', () => {
+  it('a stored 1/N with no usable share opens as "1 of N"; the same amount with a usable share, or any other amount, keeps the Amount box', async () => {
+    const ORANGE = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+    const each = (label: string, qtyEntered: number, usablePct: number | null) =>
+      line({ id: `l-${label}`, label, role: 'stocked', inventoryId: ORANGE, itemName: 'Orange', itemKind: 'fruit', qtyEntered, unitCode: 'each', qtyBase: Math.round(qtyEntered * 1000), baseUnit: 'each_milli', status: 'linked', usablePct });
+    const n = negroni();
+    serve({ ...n, current: { ...n.current!, lines: [each('twist', 1 / 12, null), each('half', 0.5, 80), each('quarter', 0.25, null)] } });
+    mount();
+    const rows = await screen.findAllByTestId('recipe-line');
+    const piece = (i: number) => rows[i].querySelector('[data-testid="recipe-piece"]');
+    expect(piece(0)).not.toBeNull();
+    expect(piece(1)).toBeNull();
+    // 0.25 with no usable share is a quarter of a piece: it opens as 1 of 4.
+    expect(piece(2)).not.toBeNull();
+    expect(rows[1].querySelector('input[inputmode="decimal"]')).toHaveValue('0.5');
+  });
+
+  it('a save keeps the usable share the server holds (0.5 each at 80%), and sends none only for a line in share form', async () => {
+    const ORANGE = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+    const each = (label: string, qtyEntered: number, usablePct: number | null) =>
+      line({ id: `l-${label}`, label, role: 'stocked', inventoryId: ORANGE, itemName: 'Orange', itemKind: 'fruit', qtyEntered, unitCode: 'each', qtyBase: Math.round(qtyEntered * 1000), baseUnit: 'each_milli', status: 'linked', usablePct });
+    const n = negroni();
+    serve({ ...n, current: { ...n.current!, lines: [each('twist', 1 / 12, null), each('half', 0.5, 80), each('third', 0.3, null)] } });
+    h.put.mockResolvedValue({ data: { versionId: 'v7', version: 7, lines: [] } });
+    mount();
+    fireEvent.change(await screen.findByLabelText('Garnish'), { target: { value: 'Orange twist' } });
+    fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
+    await waitFor(() => expect(h.put).toHaveBeenCalledTimes(1));
+    const sent = h.put.mock.calls[0][1].lines;
+    expect(sent.map((l: { label: string }) => l.label)).toEqual(['twist', 'half', 'third']);
+    expect(sent[0].usablePct).toBeNull();
+    expect(sent[1].usablePct).toBe(80);
+    // Train B2 (car 5): the walk always sends a stocked line's share; null and absent both save as all of it.
+    expect(sent[2].usablePct ?? null).toBeNull();
+  });
+
+  it('a garnish costed as "Orange twist" stays costed when its text becomes "Orange twist, expressed" (nothing to cost twice)', async () => {
+    const ORANGE = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+    const n = negroni();
+    serve({ ...n, current: { ...n.current!, lines: [...n.current!.lines, line({ id: 'l-twist', label: 'Orange twist', role: 'stocked', inventoryId: ORANGE, itemName: 'Orange', itemKind: 'fruit', qtyEntered: 1 / 12, unitCode: 'each', qtyBase: 83, baseUnit: 'each_milli', status: 'linked', usablePct: null })] } });
+    mount();
+    const garnish = await screen.findByLabelText('Garnish');
+    fireEvent.change(garnish, { target: { value: 'Orange twist' } });
+    expect(screen.queryByTestId('garnish-uncosted')).toBeNull();
+    fireEvent.change(garnish, { target: { value: 'Orange twist, expressed' } });
+    expect(screen.queryByTestId('garnish-uncosted')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Cost it' })).toBeNull();
+  });
+
+  it('"Cost it" adds a counted each line named for the garnish, opens the shelf, and saves 1/N with no usable share', async () => {
+    const ORANGE = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+    serve(negroni(), [{ id: ORANGE, name: 'Orange', kind: 'fruit', uom: 'each', bottleSizeMl: null }]);
+    h.put.mockResolvedValue({ data: { versionId: 'v6', version: 6, lines: [] } });
+    mount();
+    const garnish = await screen.findByLabelText('Garnish');
+    fireEvent.change(garnish, { target: { value: 'Campari' } });
+    // A counted line already carries it: nothing is offered.
+    expect(screen.queryByTestId('garnish-uncosted')).toBeNull();
+    fireEvent.change(garnish, { target: { value: 'Orange twist' } });
+    expect(screen.getByTestId('garnish-uncosted')).toHaveTextContent('Garnish is not costed.');
+    const before = screen.getAllByTestId('recipe-line').length;
+    fireEvent.click(screen.getByRole('button', { name: 'Cost it' }));
+    expect(screen.getAllByTestId('recipe-line')).toHaveLength(before + 1);
+    expect(screen.queryByTestId('garnish-uncosted')).toBeNull();
+    expect(document.activeElement).toBe(screen.getByLabelText('1 of'));
+    fireEvent.click(await screen.findByRole('button', { name: /^Orange(?! twist)/ }));
+    fireEvent.change(screen.getByLabelText('1 of'), { target: { value: '12' } });
+    expect(screen.getByTestId('recipe-piece')).toHaveTextContent(/from one Orange$/);
+    fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
+    await waitFor(() => expect(h.put).toHaveBeenCalledTimes(1));
+    const added = h.put.mock.calls[0][1].lines.at(-1);
+    expect(added).toEqual({ role: 'stocked', inventoryId: ORANGE, label: 'Orange twist', qty: 1 / 12, unit: 'each', usablePct: null });
+    expect(h.put.mock.calls[0][1].garnish).toBe('Orange twist');
+  });
+});

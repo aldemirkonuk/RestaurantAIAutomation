@@ -6,6 +6,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import ItemUsedIn, {
+  goodShareWords,
+  SERVES_WHY,
+  servesFromStockWords,
   DRINKS_DO_NOT_DRAW,
   DRINK_RECIPES_UNREAD,
   NAMED_NOT_LINKED,
@@ -387,6 +390,76 @@ describe('In dish recipes', () => {
   });
 });
 
+describe('From stock (r108 g11): how many serves the stock on hand makes', () => {
+  it('says how many plates, to staff as well, since a quantity is not money', () => {
+    mount(ready(dish({ servesFromStock: 23, servesWhy: null })), false);
+    expect(t('from-stock')).toContain('From stock');
+    expect(t('from-stock')).toContain('Enough for 23 plates');
+  });
+
+  it('a drink says serves, and one is singular', () => {
+    mountDrinks(drinksReady(drink({ servesFromStock: 1, servesWhy: null })));
+    expect(dt('from-stock')).toContain('Enough for 1 serve');
+    expect(dt('from-stock')).not.toContain('serves');
+  });
+
+  it('not known says Not known and why in words, never 0', () => {
+    mount(ready(dish({ servesFromStock: null, servesWhy: 'pack_size_not_known' })));
+    expect(t('from-stock')).toContain('Not known');
+    expect(t('from-stock')).toContain('what one pack holds is not recorded');
+    expect(t('from-stock')).not.toMatch(/\b0\b/);
+  });
+
+  it('every reason has words', () => {
+    for (const why of ['size_not_known', 'pack_size_not_known', 'unit_mismatch', 'no_yield', 'stock_unread', 'never_counted'] as const) {
+      expect(servesFromStockWords({ servesFromStock: null, servesWhy: why }, 'dish', null).sub).toBe(SERVES_WHY[why]);
+    }
+  });
+
+  it('an empty shelf says not enough for one, and an older gateway draws no card', () => {
+    expect(servesFromStockWords({ servesFromStock: 0, servesWhy: null }, 'dish', null).value).toBe('Not enough for one plate');
+    mount(ready(dish()));
+    expect(screen.queryByTestId('ivd-dish-d1-from-stock')).toBeNull();
+  });
+
+  it('writes the count the way the house writes its numbers', () => {
+    expect(servesFromStockWords({ servesFromStock: 1250, servesWhy: null }, 'drink', 'TRY').value).toBe('Enough for 1.250 serves');
+  });
+});
+
+describe('This good (r108 g17): its share of the serve cost', () => {
+  const sh = (over = {}) => ({ costPerServe: 1.55, pct: 62, ofPricedPart: false, priced: 3, of: 3, unpriced: false, ...over });
+
+  it('a manager reads the share of the cost', () => {
+    mount(ready(dish({ goodShare: sh() })));
+    expect(t('good-share')).toContain('This good');
+    expect(t('good-share')).toContain('62%');
+    expect(t('good-share')).toContain('of the cost');
+  });
+
+  it('an incomplete serve says it is a share of the priced part, with how many lines', () => {
+    mount(ready(dish({ goodShare: sh({ ofPricedPart: true, priced: 2, of: 3, pct: 100 }) })));
+    expect(t('good-share')).toContain('of the priced part (2 of 3 lines)');
+  });
+
+  it('an unpriced line of this good says Not priced, never 0%', () => {
+    mount(ready(dish({ goodShare: sh({ unpriced: true, pct: null, costPerServe: null }) })));
+    expect(t('good-share')).toContain('Not priced');
+    expect(t('good-share')).not.toContain('0%');
+  });
+
+  it('staff see no share, even if one were sent', () => {
+    mount(ready(dish({ price: null, cost: null, goodShare: sh() })), false);
+    expect(screen.queryByTestId('ivd-dish-d1-good-share')).toBeNull();
+  });
+
+  it('a drink gets the card too, written the house way', () => {
+    mountDrinks(drinksReady(drink({ goodShare: sh({ pct: 13 }) })), { code: 'TRY' });
+    expect(dt('good-share')).toContain('%13');
+    expect(goodShareWords(sh({ pct: null }), null).value).toBe('Not known');
+  });
+});
+
 describe('the drawer share is the shared one (pourCostShare)', () => {
   const c = (over = {}) => ({ perServe: 2.5, perServeExact: 2.5, priced: 3, of: 3, complete: true, partial: 0, ...over });
   it('is the exact cost over the price, one decimal', () => {
@@ -557,5 +630,121 @@ describe('the drawer share follows the house tax basis (r103 need 2, DD-r102-32)
     withTax(include(null));
     expect(food().textContent).toContain('Not known');
     expect(food().textContent).toContain('no tax rate for them is recorded');
+  });
+});
+
+describe('the Used in block while its reads are out (r108 g16)', () => {
+  const mountUsed = (l: Parameters<typeof ItemUsedIn>[0]['load'], d: DishesLoad, dr?: DrinksLoad) =>
+    render(
+      <MemoryRouter>
+        <ItemUsedIn load={l} dishes={d} drinks={dr} canManage currency={EUR} onRetry={vi.fn()} onRetryDishes={vi.fn()} />
+      </MemoryRouter>,
+    );
+  it('opts out of scroll anchoring until the used-in, dish and drink reads have all answered', () => {
+    const first = mountUsed({ status: 'reading' }, NO_DISHES, { status: 'ready', data: { drinks: [] } } as DrinksLoad);
+    expect(screen.getByTestId('ivd-used').getAttribute('data-settling')).toBe('true');
+    first.unmount();
+    const second = mountUsed(load(), { status: 'reading' }, { status: 'ready', data: { drinks: [] } } as DrinksLoad);
+    expect(screen.getByTestId('ivd-used').getAttribute('data-settling')).toBe('true');
+    second.unmount();
+    const third = mountUsed(load(), NO_DISHES, { status: 'reading' });
+    expect(screen.getByTestId('ivd-used').getAttribute('data-settling')).toBe('true');
+    third.unmount();
+    mountUsed(load(), NO_DISHES, { status: 'ready', data: { drinks: [] } } as DrinksLoad);
+    expect(screen.getByTestId('ivd-used').getAttribute('data-settling')).toBeNull();
+  });
+  it('the stylesheet sets overflow-anchor: none on the settling block, and only there', async () => {
+    const { readFileSync } = await import('node:fs');
+    const css = readFileSync('src/pages/inventory/next/item-drawer.css', 'utf8');
+    expect(css).toMatch(/\.ivd-used\[data-settling='true'\] \{\s*overflow-anchor: none;/);
+    expect(css.match(/overflow-anchor/g)).toHaveLength(1);
+  });
+});
+
+describe('Link to this good (r109 g2)', () => {
+  const linked = () =>
+    load({
+      item: { id: 'i1', kind: 'spirit', displayName: 'Rakı' },
+      namedNotLinked: ok([{ ...line('m2', 'RAKI'), menuName: 'Bar list' }]),
+    });
+
+  it('links a named line: names the line and its menu, says what it changes, then links it', async () => {
+    const onLink = vi.fn(async () => undefined);
+    const { rerender } = render(<ItemUsedIn dishes={NO_DISHES} onRetryDishes={vi.fn()} load={linked()} canManage currency={EUR} onRetry={vi.fn()} onLink={onLink} />);
+    const named = screen.getByTestId('ivd-used-named');
+    fireEvent.click(within(named).getByRole('button', { name: 'Link to this good' }));
+    // Nothing is written by the first press: it asks first.
+    expect(onLink).not.toHaveBeenCalled();
+    const said = screen.getByTestId('ivd-link-sentence').textContent ?? '';
+    expect(said).toContain('Link “RAKI” on the menu “Bar list” to Rakı?');
+    expect(said).toContain('A menu made current later does not carry this link.');
+    fireEvent.click(within(named).getByRole('button', { name: 'Link it' }));
+    expect(onLink).toHaveBeenCalledWith('m2');
+    // The groups hold their height while the link is answered.
+    expect(screen.getByTestId('ivd-used-hold').style.minHeight).not.toBe('');
+    // The fresh Used in lands: the line is in Sold as, and the hold is let go one frame later.
+    const moved = load({ item: { id: 'i1', kind: 'spirit', displayName: 'Rakı' }, soldAs: ok([line('m1', 'Rakı, single'), line('m2', 'RAKI')]), namedNotLinked: ok([]) });
+    rerender(<ItemUsedIn dishes={NO_DISHES} onRetryDishes={vi.fn()} load={moved} canManage currency={EUR} onRetry={vi.fn()} onLink={onLink} />);
+    expect(screen.getByTestId('ivd-used-sold').textContent).toContain('RAKI');
+    await new Promise((r) => window.requestAnimationFrame(() => r(null)));
+    expect(screen.getByTestId('ivd-used-hold').style.minHeight).toBe('');
+  });
+
+  it('says a refusal under the line and links nothing; the height is let go', async () => {
+    const onLink = vi.fn(async () => {
+      throw new Error('"RAKI" is already linked to Raki yeni, so it was not linked again.');
+    });
+    render(<ItemUsedIn dishes={NO_DISHES} onRetryDishes={vi.fn()} load={linked()} canManage currency={EUR} onRetry={vi.fn()} onLink={onLink} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Link to this good' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Link it' }));
+    expect(await screen.findByRole('alert')).toHaveProperty('textContent', '"RAKI" is already linked to Raki yeni, so it was not linked again.');
+    expect(screen.getByTestId('ivd-used-hold').style.minHeight).toBe('');
+  });
+
+  it('offers no Link to staff', () => {
+    render(<ItemUsedIn dishes={NO_DISHES} onRetryDishes={vi.fn()} load={linked()} canManage={false} currency={EUR} onRetry={vi.fn()} onLink={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: 'Link to this good' })).toBeNull();
+  });
+});
+
+describe('At the till (r109 g3)', () => {
+  const till = (over: Partial<UsedIn> = {}) =>
+    load({
+      atTill: ok([
+        { id: 'b1', source: 'square', itemName: 'Gin & Tonic', category: 'Cocktails', saleUnit: 'glass' },
+        { id: 'b2', source: '*', itemName: 'Gin, bottle', category: null, saleUnit: null },
+      ]),
+      ...over,
+    });
+
+  it('lists each button as name · how it sells · which till, and says a recipe button is not listed', () => {
+    render(<ItemUsedIn dishes={NO_DISHES} onRetryDishes={vi.fn()} load={till()} canManage={false} currency={EUR} onRetry={vi.fn()} onMapTill={vi.fn()} />);
+    const g = screen.getByTestId('ivd-used-till');
+    expect(within(g).getByText('Gin & Tonic · by the glass · Square')).toBeTruthy();
+    expect(within(g).getByText('Gin, bottle · every till')).toBeTruthy();
+    expect(g.textContent).toContain('A button pointed at a recipe is not listed here');
+    // Staff see names only, and no way to change the mapping.
+    expect(within(g).queryByRole('button', { name: 'Change on Map POS buttons' })).toBeNull();
+  });
+
+  it('says no button draws the good, and for a food that a dish sale does not draw it yet', () => {
+    const food = till({ item: { id: 'i1', kind: 'food', displayName: 'Lime' }, atTill: ok([]) });
+    render(<ItemUsedIn dishes={NO_DISHES} onRetryDishes={vi.fn()} load={food} canManage currency={EUR} onRetry={vi.fn()} />);
+    const g = screen.getByTestId('ivd-used-till');
+    expect(g.textContent).toContain('No till button draws this good, so a till sale does not move it.');
+    expect(g.textContent).toContain('A dish sale does not draw its foods yet.');
+  });
+
+  it('an unread or absent group says so, never None', () => {
+    render(<ItemUsedIn dishes={NO_DISHES} onRetryDishes={vi.fn()} load={till({ atTill: { readable: false, lines: null, source: 'x' } })} canManage currency={EUR} onRetry={vi.fn()} />);
+    expect(screen.getByTestId('ivd-used-till').textContent).toContain('could not be read');
+    expect(screen.queryByTestId('ivd-used-till-none')).toBeNull();
+  });
+
+  it('a manager opens Map POS buttons from it', () => {
+    const onMapTill = vi.fn();
+    render(<ItemUsedIn dishes={NO_DISHES} onRetryDishes={vi.fn()} load={till()} canManage currency={EUR} onRetry={vi.fn()} onMapTill={onMapTill} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Change on Map POS buttons' }));
+    expect(onMapTill).toHaveBeenCalledTimes(1);
   });
 });

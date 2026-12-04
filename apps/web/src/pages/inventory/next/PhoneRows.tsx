@@ -10,11 +10,13 @@
  * An unread count is a dash, never zero. A manager still sets the price from
  * the card: the price sits beside the tap target, not inside it.
  */
-import { Fragment, type CSSProperties } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import type { useItemPrefetch } from './use-item-prefetch';
 import { HousePriceCell, type AdviceLoad } from '../command/HousePriceCell';
 import { cellMoney, fmtCount, SEVERITY_GROUP, severity, statusWord, type HouseCurrency, type InvRow } from './useInventoryNextData';
 import { NameHint } from './NameThisWine';
 import { listFigure, listUnitTail } from './ItemCards';
+import { rowOffsets, useRowWindow } from './useRowWindow';
 
 /** "12 bottles", "2.5 kg", "—": the live count in the good's unit. */
 function liveWords(row: InvRow): string {
@@ -36,10 +38,47 @@ export interface PhoneRowsProps {
   selected?: Set<string>;
   onSelect?: (id: string) => void;
   onSelectAll?: () => void;
+  /** Hover and focus handlers that warm the drawer's reads (use-item-prefetch.ts). */
+  prefetch?: ReturnType<typeof useItemPrefetch>;
+  /** A tap on the Used in chip: open the sheet at the Used in group. */
+  onUsedIn?: (id: string) => void;
 }
 
-/** The first few cards rise in one after another (28 ms apart); card 9 on is just there. */
-const STAGGER_CARDS = 8;
+/** The first few cards rise in one after another (18 ms apart, 200 ms each, the last done by 308 ms); card 7 on is just there. */
+const STAGGER_CARDS = 6;
+
+/**
+ * A card's height as drawn (inventory-next.css): the main row's 64 px, the Used in row's 44 px and the 1 px rule
+ * under it. Every card has that second row, so a list that starts from a lesser guess is re-measured the moment
+ * it is drawn, and a link to a late good then loses its window (r107 review F3). A group head's.
+ */
+const CARD_PX = 109;
+const GROUP_HEAD_PX = 40;
+
+/**
+ * "Used in 3 recipes", the table column's count on a card. It reads the same
+ * field: null is a read that failed, undefined one that has not landed, and
+ * neither is ever said as 0. A count above 0 is a 44 px tap that opens the
+ * sheet on its Used in group; 0 is plain words, there is nothing to open.
+ */
+export function UsedInChip({ row, onUsedIn }: { row: InvRow; onUsedIn?: (id: string) => void }) {
+  const n = row.usedIn;
+  if (n === null) return <span className="ivc-used ivc-used--dim" data-testid={`inv-usedin-${row.id}`}>Used in: could not be read</span>;
+  if (n === undefined) return <span className="ivc-used ivc-used--dim" data-testid={`inv-usedin-${row.id}`}>Used in: not read yet</span>;
+  const words = `Used in ${n} ${n === 1 ? 'recipe' : 'recipes'}`;
+  if (n === 0 || !onUsedIn) return <span className="ivc-used ivc-used--dim" data-testid={`inv-usedin-${row.id}`}>{words}</span>;
+  return (
+    <button
+      type="button"
+      className="ivc-used ivc-used--tap iv-focus"
+      data-testid={`inv-usedin-${row.id}`}
+      aria-label={`${words}: open where it is used`}
+      onClick={() => onUsedIn(row.id)}
+    >
+      {words}
+    </button>
+  );
+}
 
 export default function PhoneRows(props: PhoneRowsProps) {
   const { rows, thing, grouped, openId, onToggle, canManage, currency, advice, onPriceChanged } = props;
@@ -48,8 +87,69 @@ export default function PhoneRows(props: PhoneRowsProps) {
   for (const r of rows) counts[severity(r)] += 1;
   const allSelected = selecting && rows.length > 0 && rows.every((r) => props.selected!.has(r.id));
 
+  // Only the cards near the screen are drawn (r104 g2); the list stays whole.
+  // A card is at least 64 px and grows with its price control, so the height
+  // standing for the cards not drawn is the average of the ones that are.
+  const [cardPx, setCardPx] = useState(CARD_PX);
+  const offsets = useMemo(
+    () => rowOffsets(rows.length, cardPx, grouped ? GROUP_HEAD_PX : 0, (i) => grouped && (i === 0 || severity(rows[i - 1]) !== severity(rows[i]))),
+    [rows, grouped, cardPx],
+  );
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const [focusId, setFocusId] = useState<string | null>(null);
+  const focused = focusId === null ? -1 : rows.findIndex((r) => r.id === focusId);
+  const anchor = useRef(openId === null ? null : rows.findIndex((r) => r.id === openId)).current;
+  const win = useRowWindow({ n: rows.length, offsets, listRef, anchor: anchor !== null && anchor >= 0 ? anchor : null, focused });
+  const openAt = openId === null ? -1 : rows.findIndex((r) => r.id === openId);
+  const { jumpTo, start: winStart, end: winEnd } = win;
+  // A card a link named is already drawn at the first paint (the anchor above); the page is put on it
+  // before that paint, at once, so a phone is not left at the top above a blank spacer (r107 review F3).
+  useLayoutEffect(() => {
+    if (anchor === null || anchor < 0) return;
+    const el = listRef.current?.querySelector(`[data-row-id="${CSS.escape(openId as string)}"]`);
+    (el?.closest('.ivc-card') ?? el)?.scrollIntoView?.({ block: 'center', behavior: 'instant' });
+    // Only the first paint; a later open is the effect below.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    if (openAt < 0 || (openAt >= winStart && openAt < winEnd)) return;
+    jumpTo(openAt);
+    const t = window.requestAnimationFrame(() => document.querySelector(`[data-row-id="${CSS.escape(openId as string)}"]`)?.scrollIntoView?.({ block: 'center', behavior: 'instant' }));
+    return () => window.cancelAnimationFrame(t);
+    // Only a change of the opened card moves the window.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openId]);
+  useEffect(() => {
+    const cards = listRef.current?.querySelectorAll<HTMLElement>('.ivc-card');
+    if (!cards || cards.length === 0) return;
+    let sum = 0;
+    cards.forEach((c) => (sum += c.offsetHeight));
+    const avg = Math.round(sum / cards.length);
+    if (avg > 0 && Math.abs(avg - cardPx) > 2) setCardPx(avg);
+  }, [win.start, win.end, cardPx]);
+
   return (
-    <div className="ivc-list" data-testid="inventory-cards" role="group" aria-label={`The book: every ${thing} on hand`}>
+    <div
+      className="ivc-list"
+      ref={listRef}
+      onFocus={(e) => {
+        setFocusId((e.target as HTMLElement).closest?.('[data-row-id]')?.getAttribute('data-row-id') ?? null);
+        props.prefetch?.onFocusRow(e);
+      }}
+      onBlur={() => {
+        setFocusId(null);
+        props.prefetch?.onBlurRow();
+      }}
+      onPointerOver={props.prefetch?.onPointerOver}
+      onPointerOut={props.prefetch?.onPointerOut}
+      onPointerDown={props.prefetch?.onPointerDown}
+      onPointerMove={props.prefetch?.onPointerMove}
+      onPointerUp={props.prefetch?.onPointerUp}
+      onPointerCancel={props.prefetch?.onPointerCancel}
+      data-testid="inventory-cards"
+      role="group"
+      aria-label={`The book: every ${thing} on hand`}
+    >
       {canManage && advice.status === 'ready' && !advice.targetSet ? (
         <p className="ivc-target" data-testid="inventory-no-target">
           <a href="/settings?tab=target-margin">No target margin is set</a>, so no price advice is given.
@@ -61,7 +161,9 @@ export default function PhoneRows(props: PhoneRowsProps) {
           <span>Select every {thing} listed</span>
         </label>
       ) : null}
-      {rows.map((row, i) => {
+      {win.before > 0 ? <div aria-hidden="true" data-testid="inv-cards-before" style={{ height: win.before }} /> : null}
+      {rows.slice(win.start, win.end).map((row, k) => {
+        const i = win.start + k;
         const sev = severity(row);
         const startsGroup = grouped && (i === 0 || severity(rows[i - 1]) !== sev);
         const open = openId === row.id;
@@ -114,6 +216,7 @@ export default function PhoneRows(props: PhoneRowsProps) {
                   </span>
                 </span>
               </button>
+              <UsedInChip row={row} onUsedIn={props.onUsedIn} />
               <div className="ivc-price iv-num">
                 {canManage ? (
                   <HousePriceCell
@@ -136,6 +239,7 @@ export default function PhoneRows(props: PhoneRowsProps) {
           </Fragment>
         );
       })}
+      {win.after > 0 ? <div aria-hidden="true" data-testid="inv-cards-after" style={{ height: win.after }} /> : null}
     </div>
   );
 }

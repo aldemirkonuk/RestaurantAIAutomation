@@ -114,7 +114,9 @@ function row(over: Partial<InvRow> = {}): InvRow {
     costProvenance: 'invoice',
     value: 120,
     lastCountedAt: '2026-09-30T10:00:00Z',
+    rollupReadable: true,
     openMl: 0,
+    locationsReadable: true,
     zones: [{ locationId: 'z1', qty: 3 }],
     providerId: 'p1',
     providerName: 'Vinoteca',
@@ -409,6 +411,49 @@ describe('RowDropdown says what a title no zone holds reads (INV-W34)', () => {
   it('shows — when the stock itself was not read, since it cannot say which', () => {
     renderDrop({ row: row({ stock: null, zones: [] }) });
     expect(where()).toBe('—');
+  });
+});
+
+describe('RowDropdown says an open bottle or zones it could not read (G15)', () => {
+  const fact = (k: string) => {
+    const dt = within(screen.getByTestId('row-dropdown')).getByText(k);
+    return dt.nextElementSibling!.textContent;
+  };
+
+  it('a failed rollup read says the open bottle could not be read, not 0 or nothing', () => {
+    renderDrop({ row: row({ rollupReadable: false, openMl: null }) });
+    expect(fact('Open bottle')).toBe('could not be read');
+    expect(screen.getByTestId('row-dropdown').textContent).not.toContain('0 ml left');
+  });
+
+  // QA round 10b: the rollup also carries the cost; a failed read is not "no cost".
+  it('a failed rollup read says cost and margin could not be read, never —', () => {
+    renderDrop({ row: row({ rollupReadable: false, wac: null, bottle: 40 }) });
+    expect(fact('Weighted average cost')).toBe('could not be read');
+    expect(fact('Margin on your bottle price')).toBe('could not be read');
+  });
+
+  it('a failed location read says where could not be read, never "none on hand"', () => {
+    renderDrop({ row: row({ stock: 0, locationsReadable: false, zones: [] }) });
+    expect(fact('Where')).toBe('could not be read');
+  });
+
+  it('a failed rollup read says the cost and the margin could not be read, not "no cost yet" (r103)', () => {
+    renderDrop({ row: row({ rollupReadable: false, openMl: null, wac: null, value: null, costProvenance: null, bottle: 92 }) });
+    expect(fact('Weighted average cost')).toBe('could not be read');
+    const text = screen.getByTestId('row-dropdown').textContent ?? '';
+    expect(text).toContain('the lot costs could not be read');
+    expect(text).not.toContain('no cost yet');
+  });
+
+  it('a read house with no cost still says "no cost yet" on the margin (r103)', () => {
+    renderDrop({ row: row({ rollupReadable: true, wac: null, value: null, costProvenance: null, bottle: 92 }) });
+    expect(screen.getByTestId('row-dropdown').textContent).toContain('no cost yet');
+  });
+
+  it('a read, empty open bottle is not mentioned at all', () => {
+    renderDrop({ row: row({ rollupReadable: true, openMl: 0 }) });
+    expect(within(screen.getByTestId('row-dropdown')).queryByText('Open bottle')).toBeNull();
   });
 });
 
@@ -769,6 +814,9 @@ describe('the cost column says per what, and to whom (inventory r28 gaps 9, 10)'
     expect(toRow({ ...base, bottle_size_ml: 700, bottleSizeMl: 700 } as never).bottleSizeRecordedMl).toBe(700);
     // A wine the house left unsized takes the library's size, as before.
     expect(toRow({ ...base, bottle_size_ml: null, bottleSizeMl: 750 } as never, { bottleSizeMl: 1500 } as never).bottleSizeRecordedMl).toBe(1500);
+    // The pack line counts the house's size only: the library's default 750 is not a recorded size.
+    expect(toRow({ ...base, bottle_size_ml: null, bottleSizeMl: 750 } as never, { bottleSizeMl: 750 } as never).bottleSizeHouseMl).toBeNull();
+    expect(toRow({ ...base, bottle_size_ml: 375, bottleSizeMl: 375 } as never, { bottleSizeMl: 750 } as never).bottleSizeHouseMl).toBe(375);
     // A caller that sends only the camel field keeps reading it.
     expect(toRow({ ...base, bottleSizeMl: 500 } as never).bottleSizeRecordedMl).toBe(500);
   });

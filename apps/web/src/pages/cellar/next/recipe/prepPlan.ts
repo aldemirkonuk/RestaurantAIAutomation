@@ -2,8 +2,11 @@
  * Plan a shift's prep (r109 drinks-g3), pure. need = qtyBase x serves / yieldServes x 100 / usablePct.
  * Invariant: a good's total is the exact sum of its needs per (good, base unit), never across families,
  * rounded ONCE at the end and up. A stocked line with no good is never summed. Never reads on-hand stock.
+ * A share of a piece (r112 drinks-g2, stored 1/N each) is summed from its exact 1/N, not from qty_base (which
+ * holds 83/1000 for 1/12), so whole fruit is pulled rounded UP: "2 each Orange, for 20 pieces".
  */
 import type { CardComponent, DrinkCard } from '../../../../services/api/recipes';
+import { pieceN } from './pieceShare';
 
 export const SERVES_MAX = 999;
 export const SERVES_SAID = `Planned serves are a whole number from 0 to ${SERVES_MAX}.`;
@@ -33,6 +36,8 @@ export interface PullRow {
   baseUnit: string;
   base: number;
   drinks: string[];
+  /** How many shares of a piece the pull serves (1 of N lines), when any. */
+  pieces?: number;
 }
 export interface MakeRow {
   componentId: string;
@@ -86,11 +91,15 @@ export function planPrep(cards: DrinkCard[], components: CardComponent[], serves
         continue;
       }
       if (l.role === 'stocked' && l.inventoryId && amount != null) {
+        const of = l.baseUnit === 'each_milli' && l.unit === 'each' ? pieceN(l.qty) : null;
+        // The usable share applies to every stocked line, as the gateway's cost does (recipe-cost boughtPerUsed); a share made
+        // on the sheet carries none (null), so its pull is the exact 1/N.
         const share = l.usablePct != null && l.usablePct > 0 && l.usablePct <= 100 ? 100 / l.usablePct : 1;
-        const need = ((amount * n) / per) * share;
+        const need = (((of == null ? amount : 1000 / of) * n) / per) * share;
         const k = `${l.inventoryId}|${l.baseUnit}`;
         const e = pull.get(k) ?? { inventoryId: l.inventoryId, name: l.name ?? l.label, baseUnit: l.baseUnit as string, base: 0, drinks: [] };
-        pull.set(k, { ...e, base: e.base + need, drinks: addDrink(e.drinks, card.name) });
+        const pieces = of == null ? e.pieces : (e.pieces ?? 0) + n / per;
+        pull.set(k, { ...e, base: e.base + need, drinks: addDrink(e.drinks, card.name), ...(pieces != null ? { pieces } : {}) });
         continue;
       }
       if (l.role === 'made' && l.componentId && amount != null) {

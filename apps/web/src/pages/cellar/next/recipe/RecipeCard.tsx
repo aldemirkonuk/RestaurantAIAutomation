@@ -23,11 +23,12 @@ import { useAuth } from '../../../../contexts/AuthContext';
 import { useHouseDate } from './useHouseDate';
 import type { RecipeWords } from './recipeWords';
 import { MAKE_SAID, readMake, scaledCost } from './recipeScale';
-import BatchForBottle, { BATCH_START, batchAnswer, batchCost, type BatchState } from './BatchForBottle';
-import { batchAtService, batchHead, batchParts } from './recipeBatch';
-import { MEASURE_FOOT, converts, inMeasure } from './measureDialect';
-import MeasureChips, { useMeasure } from './MeasureChips';
 import { PhotoFrame, whenPhotosReady } from './DrinkPhoto';
+import { MEASURE_FOOT, converts, inMeasure } from './measureDialect';
+import { pieceAmount } from './pieceShare';
+import MeasureChips, { useMeasure } from './MeasureChips';
+import BatchForBottle, { BATCH_START, batchAnswer, batchCost, type BatchState } from './BatchForBottle';
+import { batchAtService, batchConverts, batchHead, batchParts } from './recipeBatch';
 
 const FLAG = 'data-print-card';
 
@@ -116,9 +117,9 @@ export default function RecipeCard({
   const makeRead = readMake(makeText);
   // A count that cannot be read is said, and the card is drawn for 1, never for a guess.
   const n = makeRead ?? 1;
-  const [batch, setBatch] = useState<BatchState>(BATCH_START);
   // The bar's measures (r110 drinks-g2): display only, the saved spec is never changed.
   const [measure, setMeasure] = useMeasure();
+  const [batch, setBatch] = useState<BatchState>(BATCH_START);
 
   // The flag is only ever on while this card is the thing being printed.
   useEffect(() => () => document.documentElement.removeAttribute(FLAG), []);
@@ -141,14 +142,17 @@ export default function RecipeCard({
   const glass = v.glass ?? data.cocktail.glass;
   const garnish = v.garnish ?? data.cocktail.garnish;
   const method = v.method ?? data.cocktail.method;
-  const batched = batchAnswer(v, batch);
-  const batchMoney = batchCost(batched, exact, showCost ? sayMoney : null);
   // More than one serve (a multi-serve spec, or Make N) is read at the true US ounce, not the jigger's 30 ml.
   const manyServes = n !== 1 || v.yieldServes > 1;
   // Make N is N serves of a recipe that makes yieldServes (#2174 r107f): a line is qty x N / yieldServes, in the chosen measure.
-  const servesQty = (qty: number) => (qty * n) / (v.yieldServes > 0 ? v.yieldServes : 1);
-  const amount = (l: (typeof v.lines)[number]) => inMeasure(servesQty(l.qtyEntered), l.unitCode, measure, manyServes);
+  const per1 = n / (v.yieldServes > 0 ? v.yieldServes : 1);
+  const servesQty = (qty: number) => qty * per1;
+  // A share of a piece prints as its share, scaled the same way ("4 of 12 from one"); a measure never converts it.
+  const amount = (l: (typeof v.lines)[number]) =>
+    (l.role === 'stocked' && l.unitCode === 'each' ? pieceAmount(l.qtyEntered, per1) : null) ?? inMeasure(servesQty(l.qtyEntered), l.unitCode, measure, manyServes);
   const converted = converts(v.lines.map((l) => ({ qty: servesQty(l.qtyEntered), unit: l.unitCode })), measure, manyServes);
+  const batched = batchAnswer(v, batch);
+  const batchMoney = batchCost(batched, exact, showCost ? sayMoney : null, measure);
 
   return (
     <>
@@ -193,7 +197,7 @@ export default function RecipeCard({
         ) : null}
       </div>
 
-      {isDish ? null : <BatchForBottle v={v} state={batch} setState={setBatch} cost={batchMoney} />}
+      {isDish ? null : <BatchForBottle v={v} state={batch} setState={setBatch} cost={batchMoney} measure={measure} label={{ name: data.cocktail.name, allergens: cardAllergens(data.whatIsIn) }} />}
 
       {/* Out of the app's own tree, so paper can hide everything else and leave one page (r104 walk: visibility alone left blank sheets). */}
       {createPortal(
@@ -217,13 +221,13 @@ export default function RecipeCard({
           {garnish ? <p>Garnish: {garnish}</p> : null}
           {batched?.kind === 'plan' ? (
             <div data-testid="recipe-card-batch">
-              <p><b>{batchHead(batched.plan)}</b> {batchParts(batched.plan)}</p>
-              {batchAtService(batched.plan) ? <p>{batchAtService(batched.plan)}</p> : null}
+              <p><b>{batchHead(batched.plan, measure)}</b> {batchParts(batched.plan, measure)}</p>
+              {batchAtService(batched.plan, measure) ? <p>{batchAtService(batched.plan, measure)}</p> : null}
               {batchMoney ? <p>{batchMoney}</p> : null}
             </div>
           ) : null}
           <p>{cardAllergens(data.whatIsIn)}</p>
-          {converted ? <p data-testid="recipe-card-measure-foot">{MEASURE_FOOT}</p> : null}
+          {converted || (batched?.kind === 'plan' && batchConverts(batched.plan, measure)) ? <p data-testid="recipe-card-measure-foot">{MEASURE_FOOT}</p> : null}
           {showCost ? (
             <p data-testid="recipe-card-cost">
               {n > 1 ? `Cost to make ${n} ${data.cost?.complete && exact != null ? sayMoney(scaledCost(exact, n)) : 'not known'} · ` : ''}

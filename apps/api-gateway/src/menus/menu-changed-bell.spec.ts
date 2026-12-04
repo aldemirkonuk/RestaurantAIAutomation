@@ -56,6 +56,8 @@ function build(opts: {
   jest.spyOn(s, "computePlan").mockResolvedValue({ fingerprint: "fp", lines: [] });
   jest.spyOn(s, "markMenuUploaded").mockResolvedValue(undefined);
   jest.spyOn(s, "addToInventory").mockResolvedValue({ priceSync: new Map() });
+  // The house par is read before the switch (r102 review, carried in by #2900); this suite's client has no tables.
+  jest.spyOn(s as any, "getDefaultThresholdMin").mockResolvedValue(3);
   return { service, persist, db };
 }
 

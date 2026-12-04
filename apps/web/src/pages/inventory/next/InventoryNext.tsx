@@ -20,7 +20,7 @@
  *  - ready    — the book.
  * A figure that is pending or failed is "—", never 0.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTypedInventorySubscription } from '../../../contexts/RealtimeContext';
@@ -32,31 +32,47 @@ import { ContextualInsights } from '@/components/insights/ContextualInsights';
 import { NamingUnread } from './NameThisWine';
 import { houseWordsFor } from './iv-house-words';
 import { IV_DEFAULT, KIND_CHIPS, readView, writeView, type GoodKind, type IvView } from './iv-url';
-import { StorageLocationManager } from '../../../components/inventory/StorageLocationManager';
-import { PosMappingPanel } from '../../../components/inventory/PosMappingPanel';
-import { ManualReceiptWorkspace } from '../../../components/inventory/ManualReceiptWorkspace';
-import { AutoLocatePreviewModal } from '../../../components/inventory/AutoLocatePreviewModal';
 import { computeAutoLocatePlan, type AutoLocateResult, type WineInput, type WineLocationScore } from '../../../lib/autoLocateEngine';
-import { createInventoryItem, houseFieldsOf } from '../../../services/api/inventory';
+import { createInventoryItem, getNutritionCoverage, houseFieldsOf, inventoryItemKeys } from '../../../services/api/inventory';
 import { isUnconfirmedWrite } from '../../../services/api/client';
-import { AuctionLotStart } from '../command/AuctionLotStart';
-import { MenuScannerFlow } from '../../../components/scanner/MenuScannerFlow';
 import { summarizeMenuScanPersist } from '../../../lib/menuScannerPersistence';
 import { fmtWhen } from '../../../lib/mudavym/format';
 import { queryKeys } from '../../../lib/query-keys';
-import { CellarMapView } from '../command/CellarMapView';
 import type { InventoryItem as LegacyItem } from '../useInventoryPage';
+import {
+  AuctionLotStart,
+  AutoLocatePreviewModal,
+  CellarMapView,
+  ManualReceiptWorkspace,
+  MapSuspense,
+  MenuScannerFlow,
+  NutritionLane,
+  PANEL_LOAD_FAILED,
+  PanelSuspense,
+  PosMappingPanel,
+  StorageLocationManager,
+} from './LazyPanels';
 import InventoryTable from './InventoryTable';
 import ItemDrawer from './ItemDrawer';
+import { useDataTermsSignInBusy } from '../../../hooks/queries/useDataTerms';
 import { CountBar, PhoneFilter, activeFilterCount, nextToCount } from './PhoneBook';
 import { useIsPhone } from '../../../hooks/useIsPhone';
 import CarryThis from './CarryThis';
+import { LooseFoodsChip, LooseFoodsSheet, useLooseFoods } from './LooseFoods';
 import { removeBlocked, removeTarget } from './RowDropdown';
 import { RemoveFromInventoryModal } from '../../../components/inventory/RemoveFromInventoryModal';
-import { blank, forHouse, costColumnsFor, daysSinceCountedCell, oneLine, runExport, today, valuationColumns } from './iv-export';
+import { blank, forHouse, costColumnsFor, daysSinceCountedCell, oneLine, runExport, today, valuationColumns, valueCell, wacCell } from './iv-export';
 import { COUNT_DUE_DAYS } from '../command/bits';
 import {
   CHIPS,
+  PRICE_SIGNAL_CAPPED_WORDS,
+  PRICE_SIGNAL_WORDS,
+  UNUSED_WORDS,
+  TAX_BASIS_WORDS,
+  priceSignalsCapped,
+  priceSignalsHaveBasis,
+  priceBasisUnstated,
+  priceSignalsReadable,
   chipMatch,
   EM,
   inZone,
@@ -69,10 +85,12 @@ import {
   readSentence,
   MAP_WORDS,
   mapTone,
+  SORT_LABEL,
   sortRows,
   sortWords,
   fmtCount,
   useInventoryNextData,
+  useWarmRow,
   type ChipId,
   type InvRow,
   type SortId,
@@ -178,6 +196,7 @@ function QuietLine({
 
 export default function InventoryNext() {
   const data = useInventoryNextData();
+  const warmRow = useWarmRow(data.canManage);
   const queryClient = useQueryClient();
   // INV-W38: the view is the URL (iv-url.ts), so a reload, Back or a sent
   // link keeps it, and the links other pages send here land where they say.
@@ -200,18 +219,42 @@ export default function InventoryNext() {
     else setV({ open: null });
     openedHere.current = false;
     setCountFirst(false);
+    setUsedFirst(false);
+  };
+  // Stepping to the next or previous good replaces ?open=, so Back still closes the drawer in one step.
+  const stepGood = (id: string) => {
+    setParams((cur) => writeView(cur, { ...readView(cur), open: id }), { replace: true });
+    setCountFirst(false);
+    setUsedFirst(false);
+    document.getElementById(`iv-row-${id}`)?.scrollIntoView?.({ block: 'nearest', behavior: 'auto' });
   };
   // The phone is a count mode for staff (critic c3 round 3, item 13); the Count bar opens the count itself.
   const phone = useIsPhone();
   const [countFirst, setCountFirst] = useState(false);
+  // The "Used in" count opens the drawer scrolled to where the good is used.
+  const [usedFirst, setUsedFirst] = useState(false);
   useEffect(() => {
-    if (openParam === null) openedHere.current = false;
+    if (openParam !== null) return;
+    openedHere.current = false;
+    // Browser Back closes the drawer without closeItem: the next good must not inherit
+    // the Used in scroll or the count sheet the last one was opened for.
+    setCountFirst(false);
+    setUsedFirst(false);
   }, [openParam]);
-  const [panel, setPanel] = useState<null | 'scanner' | 'locations' | 'pos' | 'receipt' | 'auction' | 'carry'>(null);
+  const [panel, setPanel] = useState<null | 'scanner' | 'locations' | 'pos' | 'receipt' | 'auction' | 'carry' | 'loosefoods'>(null);
+  // r108 g14: the goods the nutrition lane walks, fixed when it opens so a save does not reshuffle it.
+  const [lane, setLane] = useState<Array<{ id: string; name: string; kind: string }> | null>(null);
   const [autoLocate, setAutoLocate] = useState<AutoLocateResult | null>(null);
+  // A panel's file that could not load: say so, close it (ADR 0020).
+  const failPanel = useCallback(() => {
+    toast.error(PANEL_LOAD_FAILED);
+    setPanel(null);
+    setAutoLocate(null);
+  }, []);
   const [includeAssigned, setIncludeAssigned] = useState(false);
   // The delivered-order bell links to ?name-delivery=<order>; the card opens for it.
   const [naming, setNaming] = useState(() => params.has('name-delivery'));
+  const termsBusy = useDataTermsSignInBusy();
   const searchRef = useRef<HTMLInputElement>(null);
   const toolsRef = useRef<HTMLElement>(null);
   const ladder = useLadder(data.state === 'reading');
@@ -225,10 +268,12 @@ export default function InventoryNext() {
   }, [openParam, rows]);
   // A title opened by a link is brought into view once, when its row is drawn.
   const linkedOpen = useRef(openParam);
-  useEffect(() => {
+  // Before the paint and at once: a page painted at the top and then carried
+  // to a good 60,000 px down moves every row on the screen (r106 F6).
+  useLayoutEffect(() => {
     if (linkedOpen.current === null || openId === null || !rows?.some((r) => r.id === openId)) return;
     linkedOpen.current = null;
-    document.getElementById(`iv-row-${openId}`)?.scrollIntoView?.({ block: 'center' });
+    document.getElementById(`iv-row-${openId}`)?.scrollIntoView?.({ block: 'center', behavior: 'instant' });
   }, [openId, rows]);
   const zoneName = (id: string | null): string => {
     if (id === null) return 'Unassigned';
@@ -252,13 +297,60 @@ export default function InventoryNext() {
   }, []);
 
   // A chip whose count could not be read cannot hold the list (INV-W29).
-  const activeChip: ChipId = chip === 'dead' && data.paceUnread ? 'all' : chip;
+  // Price signals: only a house's own reader sees them (they are cost), only when the read answered and
+  // some good has two settled deliveries to compare (r104 g3).
+  const priceRead: 'staff' | 'unread' | 'nothing' | 'ready' = !data.canManage
+    ? 'staff'
+    : !priceSignalsReadable(rows ?? [])
+      ? (rows ?? []).length === 0
+        ? 'nothing'
+        : 'unread'
+      : priceSignalsHaveBasis(rows ?? [])
+        ? 'ready'
+        : 'nothing';
+  // r108 inventory-1: the chip names the tax basis its moves are on.
+  const priceTitle = useMemo(() => {
+    const now = Date.now();
+    const on = [...new Set((rows ?? []).filter((r) => chipMatch(r, 'price', now)).map((r) => r.settledCostTaxBasis))]
+      .filter((b): b is 'net' | 'gross_cost' => b === 'net' || b === 'gross_cost')
+      .map((b) => TAX_BASIS_WORDS[b]);
+    return on.length ? `${PRICE_SIGNAL_WORDS}. Compared here: ${on.join('; ')}.` : PRICE_SIGNAL_WORDS;
+  }, [rows]);
+  // DD-r108-36: which goods have their nutrition recorded, read whole by the
+  // gateway. Ids only, so every reader of the list sees it. Pending or failed
+  // is never "every good is missing": the chip is held, and says why.
+  const nutCov = useQuery({
+    queryKey: inventoryItemKeys.nutritionCoverage(data.rid ?? ''),
+    queryFn: () => getNutritionCoverage(data.rid as string),
+    enabled: Boolean(data.rid),
+    staleTime: 60_000,
+    retry: false,
+  });
+  // A failed re-read holds the chip even when an earlier answer is still cached:
+  // the count would otherwise stand as if it had just been read.
+  const recorded = useMemo(() => (nutCov.data && !nutCov.isError ? new Set(nutCov.data.recordedItemIds) : null), [nutCov.data, nutCov.isError]);
+  // A food or supply is a house item with its own kind (house-items, #862);
+  // every other row is a drink. The kind chips show once the house carries one.
+  const goodOf = useMemo(() => {
+    const k = new Map(data.rawItems.map((i) => [i.id, houseFieldsOf(i).kind]));
+    return (r: InvRow): GoodKind => {
+      const own = k.get(r.id) ?? r.kind;
+      return own === 'food' || own === 'supply' ? own : 'drink';
+    };
+  }, [data.rawItems]);
+  const activeChip: ChipId =
+    (chip === 'dead' && data.paceUnread) ||
+    (chip === 'price' && priceRead !== 'ready') ||
+    (chip === 'unused' && data.useCountsRead !== 'ready') ||
+    (chip === 'nutrition' && recorded === null)
+      ? 'all'
+      : chip;
   const chipCounts = useMemo(() => {
     const now = Date.now();
     const m = new Map<ChipId, number>();
-    for (const c of CHIPS) m.set(c.id, (rows ?? []).filter((r) => chipMatch(r, c.id, now)).length);
+    for (const c of CHIPS) m.set(c.id, (rows ?? []).filter((r) => chipMatch(r, c.id, now, recorded, goodOf(r))).length);
     return m;
-  }, [rows]);
+  }, [rows, recorded, goodOf]);
   const chipCount = (id: ChipId) => {
     const k = chipCounts.get(id);
     return k === undefined ? EM : fmtCount(k);
@@ -290,15 +382,6 @@ export default function InventoryNext() {
     return opts;
   }, [rows, data.libraryAnswered]);
 
-  // A food or supply is a house item with its own kind (house-items, #862);
-  // every other row is a drink. The kind chips show once the house carries one.
-  const goodOf = useMemo(() => {
-    const k = new Map(data.rawItems.map((i) => [i.id, houseFieldsOf(i).kind]));
-    return (r: InvRow): GoodKind => {
-      const own = k.get(r.id) ?? r.kind;
-      return own === 'food' || own === 'supply' ? own : 'drink';
-    };
-  }, [data.rawItems]);
   const words = useMemo(() => houseWordsFor((rows ?? []).map(goodOf)), [rows, goodOf]);
   // The exported files head the name column the way the page does.
   const nameHead = words.one === 'good' ? 'Good' : 'Title';
@@ -310,7 +393,7 @@ export default function InventoryNext() {
     return sortRows(
       rows.filter(
         (r) =>
-          chipMatch(r, activeChip, now) &&
+          chipMatch(r, activeChip, now, recorded, goodOf(r)) &&
           (kind === '' || goodOf(r) === kind) &&
           inZone(r, zone) &&
           ofType(r, type) &&
@@ -318,7 +401,7 @@ export default function InventoryNext() {
       ),
       sort,
     );
-  }, [rows, activeChip, kind, goodOf, zone, type, query, sort, locs.list]);
+  }, [rows, activeChip, kind, goodOf, zone, type, query, sort, locs.list, recorded]);
 
   // ── Row selection, ported from the legacy page (NEW-064, InventoryCommandPage.tsx:507-531).
   // Keyed by restaurant_inventory id. A house switch or a filter change empties
@@ -328,6 +411,7 @@ export default function InventoryNext() {
   useEffect(() => {
     setSelected(new Set());
   }, [data.rid, activeChip, zone, type, query, view]);
+  const visibleIds = useMemo(() => visible.map((r) => r.id), [visible]);
   const selectedRows = useMemo(() => visible.filter((r) => selected.has(r.id)), [visible, selected]);
   const toggleSelect = useCallback((id: string) => {
     setSelected((prev) => {
@@ -408,6 +492,8 @@ export default function InventoryNext() {
     retry: false,
   });
   const posOpen = posQueue.data?.summary?.open_lines ?? 0;
+  // Dish lines naming no good (r109 g4): read only for an owner or a manager.
+  const looseFoods = useLooseFoods(data.rid, data.canManage);
 
   const selBlocked = selectedRows.filter((r) => removeBlocked(r) !== null).length;
   const copySelectedNames = async () => {
@@ -588,8 +674,8 @@ export default function InventoryNext() {
         { header: 'Last counted', value: (r) => r.lastCountedAt ?? '' },
         { header: 'Velocity/day', value: (r) => (r.velocity === null ? '' : r.velocity.toFixed(2)) },
         { header: 'Runway d', value: (r) => (r.runway === null ? '' : Math.round(r.runway)) },
-        { header: 'WAC', value: (r) => blank(r.wac) },
-        { header: 'Value', value: (r) => (r.value === null ? '' : r.value.toFixed(2)) },
+        { header: 'WAC', value: wacCell },
+        { header: 'Value', value: valueCell },
         { header: 'Observation', value: (r) => countObservation(r) },
       ]),
       `inventory-count-${today()}`,
@@ -627,13 +713,48 @@ export default function InventoryNext() {
           >
             {c.label} <span className="iv-num">{EM}</span>
           </button>
-        ) : c.id === 'price' ? (
+        ) : c.id === 'unused' && data.useCountsRead !== 'ready' ? (
           <button
             key={c.id}
             type="button"
             className="iv-chip"
             disabled
-            title="Price signals need a price feed, and none is read"
+            title={
+              data.useCountsRead === 'unread'
+                ? 'Which recipes use each good could not be read, so no good can be called unused'
+                : 'Reading which recipes use each good'
+            }
+          >
+            {c.label} <span className="iv-num">{EM}</span>
+          </button>
+        ) : c.id === 'nutrition' && recorded === null ? (
+          <button
+            key={c.id}
+            type="button"
+            className="iv-chip"
+            disabled
+            data-testid="iv-chip-nutrition-unread"
+            title={
+              nutCov.isError
+                ? 'Which goods have their nutrition recorded could not be read, so none is named as missing'
+                : 'Reading which goods have their nutrition recorded'
+            }
+          >
+            {c.label} <span className="iv-num">{EM}</span>
+          </button>
+        ) : c.id === 'price' && priceRead === 'staff' ? null : c.id === 'price' && priceRead !== 'ready' ? (
+          <button
+            key={c.id}
+            type="button"
+            className="iv-chip"
+            disabled
+            title={
+              priceRead === 'unread'
+                ? 'What each delivery finally cost could not be read, so no price move can be named'
+                : (rows ?? []).some(priceBasisUnstated)
+                  ? 'Basis not stated: goods with two settled deliveries are there, but their costs are not known to hold tax the same way, so no move is named'
+                  : 'No good has two settled deliveries yet, so no price has moved to compare'
+            }
           >
             {c.label} <span className="iv-num">{EM}</span>
           </button>
@@ -644,14 +765,37 @@ export default function InventoryNext() {
             className="iv-chip iv-focus"
             aria-pressed={activeChip === c.id}
             data-on={activeChip === c.id}
+            title={
+              c.id === 'price'
+                ? priceSignalsCapped(rows ?? [])
+                  ? `${priceTitle}${priceTitle.endsWith('.') ? '' : '.'} ${PRICE_SIGNAL_CAPPED_WORDS}`
+                  : priceTitle
+                : c.id === 'unused'
+                  ? UNUSED_WORDS
+                  : undefined
+            }
             onClick={() => setV({ chip: c.id })}
           >
             {c.label} <span className="iv-num">{chipCount(c.id)}</span>
           </button>
         ),
       )}
+      {data.canManage ? <LooseFoodsChip load={looseFoods} onOpen={() => setPanel('loosefoods')} /> : null}
     </div>
   );
+  // r108 g14: "Fill what's in it" starts from the Nutrition not recorded chip; owners and managers only.
+  const laneEl =
+    activeChip === 'nutrition' && data.canManage && visible.length > 0 ? (
+      <p className="ivn-acts" data-testid="ivn-lane-open">
+        <button
+          type="button"
+          className="iv-btn iv-focus"
+          onClick={() => setLane(visible.map((r) => ({ id: r.id, name: r.name ?? `Unnamed ${words.one}`, kind: goodOf(r) })))}
+        >
+          Fill what’s in it ({fmtCount(visible.length)})
+        </button>
+      </p>
+    ) : null;
   const kindsEl = carriesGoods ? (
     <div className="iv-chips" role="group" aria-label="Kind" data-testid="inventory-kinds">
         {[{ id: '' as const, label: 'Every kind' }, ...KIND_CHIPS].map((k) => (
@@ -714,6 +858,7 @@ export default function InventoryNext() {
           { value: 'name', label: 'Name' },
           { value: 'value', label: 'Value at cost' },
           { value: 'pace', label: 'Fastest moving' },
+          { value: 'used', label: SORT_LABEL.used },
         ]}
       />
       <span className="iv-toggle" role="group" aria-label="View">
@@ -863,6 +1008,8 @@ export default function InventoryNext() {
 
             {phone ? null : kindsEl}
 
+            {laneEl}
+
             {countMode ? (
               <div className="iv-toolbar iv-toolbar--phone" data-solo="true" data-testid="inventory-toolbar">
                 {searchEl}
@@ -952,26 +1099,28 @@ export default function InventoryNext() {
 
             {view === 'map' ? (
               <div className="iv-map">
-                <CellarMapView
-                  items={visible.map(
-                    (r) =>
-                      ({
-                        inventoryId: r.id,
-                        name: r.name ?? `Unnamed ${words.one}`,
-                        liveStock: r.stock,
-                        shadowStock: r.shadow,
-                        threshold: r.par,
-                        locations: r.zones ?? [],
-                      }) as unknown as LegacyItem,
-                  )}
-                  locations={locs.list}
-                  locationsLoading={locs.loading}
-                  locationsUnavailable={locs.unavailable}
-                  onOpenInTable={(locationId) => setV({ zone: locationId, view: 'table' })}
-                  onManageLocations={() => setPanel('locations')}
-                  toneOf={mapTone}
-                  toneWords={MAP_WORDS}
-                />
+                <MapSuspense>
+                  <CellarMapView
+                    items={visible.map(
+                      (r) =>
+                        ({
+                          inventoryId: r.id,
+                          name: r.name ?? `Unnamed ${words.one}`,
+                          liveStock: r.stock,
+                          shadowStock: r.shadow,
+                          threshold: r.par,
+                          locations: r.zones ?? [],
+                        }) as unknown as LegacyItem,
+                    )}
+                    locations={locs.list}
+                    locationsLoading={locs.loading}
+                    locationsUnavailable={locs.unavailable}
+                    onOpenInTable={(locationId) => setV({ zone: locationId, view: 'table' })}
+                    onManageLocations={() => setPanel('locations')}
+                    toneOf={mapTone}
+                    toneWords={MAP_WORDS}
+                  />
+                </MapSuspense>
               </div>
             ) : visible.length === 0 ? (
               <div className="iv-none" data-testid="inventory-none-match">
@@ -1036,7 +1185,12 @@ export default function InventoryNext() {
                 onSort={(next) => setV({ sort: next })}
                 openId={openId}
                 onToggle={openItem}
+                onUsedIn={(id) => {
+                  setUsedFirst(true);
+                  openItem(id);
+                }}
                 canManage={data.canManage}
+                warm={warmRow}
                 currency={data.currency}
                 zoneName={zoneName}
                 locations={locs.list}
@@ -1114,7 +1268,7 @@ export default function InventoryNext() {
               </div>
               <p className="iv-note">
                 Exports are CSV of the {words.many} listed above. A figure that could not be read is left blank in the file,
-                never written as 0.
+                never written as 0; a cost that could not be read says so in its cell.
               </p>
             </section>
 
@@ -1151,51 +1305,76 @@ export default function InventoryNext() {
         ) : null}
       </div>
 
+      {lane ? (
+        <PanelSuspense
+          onFail={() => {
+            setLane(null);
+            failPanel();
+          }}
+        >
+          <NutritionLane
+            goods={lane}
+            restaurantId={data.rid}
+            canManage={data.canManage}
+            onClose={() => {
+              setLane(null);
+              void nutCov.refetch();
+            }}
+          />
+        </PanelSuspense>
+      ) : null}
+
       {/* ── panels reused from the legacy page ──────────────────────────── */}
       {panel === 'scanner' ? (
-        <MenuScannerFlow
-          isOpen
-          onClose={() => setPanel(null)}
-          restaurantId={data.rid ?? undefined}
-          onWinesAdded={(_wines, result) => {
-            if (result) toast.success(`Menu scan: ${summarizeMenuScanPersist(result)}`);
-            refreshStock();
-          }}
-        />
+        <PanelSuspense onFail={failPanel}>
+          <MenuScannerFlow
+            isOpen
+            onClose={() => setPanel(null)}
+            restaurantId={data.rid ?? undefined}
+            onWinesAdded={(_wines, result) => {
+              if (result) toast.success(`Menu scan: ${summarizeMenuScanPersist(result)}`);
+              refreshStock();
+            }}
+          />
+        </PanelSuspense>
       ) : null}
       {panel === 'locations' ? (
-        <StorageLocationManager
-          isOpen
-          onClose={() => setPanel(null)}
-          inventoryItems={(rows ?? []).map((r) => ({
-            id: r.id,
-            name: r.name ?? `Unnamed ${words.one}`,
-            producer: r.producer ?? '',
-            liveStock: r.stock ?? undefined,
-            shadowStock: r.shadow ?? undefined,
-          }))}
-          onSelectLocation={(location) => {
-            setV({ zone: location.id, view: 'table' });
-            setPanel(null);
-          }}
-          onLocationsChange={(updated) => locs.setLocations(updated)}
-          onAutoLocate={handleAutoLocate}
-        />
+        <PanelSuspense onFail={failPanel}>
+          <StorageLocationManager
+            isOpen
+            onClose={() => setPanel(null)}
+            inventoryItems={(rows ?? []).map((r) => ({
+              id: r.id,
+              name: r.name ?? `Unnamed ${words.one}`,
+              producer: r.producer ?? '',
+              liveStock: r.stock ?? undefined,
+              shadowStock: r.shadow ?? undefined,
+            }))}
+            onSelectLocation={(location) => {
+              setV({ zone: location.id, view: 'table' });
+              setPanel(null);
+            }}
+            onLocationsChange={(updated) => locs.setLocations(updated)}
+            onAutoLocate={handleAutoLocate}
+          />
+        </PanelSuspense>
       ) : null}
       {autoLocate ? (
-        <AutoLocatePreviewModal
-          isOpen
-          onClose={() => setAutoLocate(null)}
-          result={autoLocate}
-          allLocations={locs.list}
-          includeAssigned={includeAssigned}
-          onToggleIncludeAssigned={(val) => {
-            setIncludeAssigned(val);
-            const plan = planAutoLocate(val);
-            if (plan) setAutoLocate(plan);
-          }}
-          onConfirm={(selected) => void confirmAutoLocate(selected)}
-        />
+        <PanelSuspense onFail={failPanel}>
+          <AutoLocatePreviewModal
+            isOpen
+            onClose={() => setAutoLocate(null)}
+            result={autoLocate}
+            allLocations={locs.list}
+            includeAssigned={includeAssigned}
+            onToggleIncludeAssigned={(val) => {
+              setIncludeAssigned(val);
+              const plan = planAutoLocate(val);
+              if (plan) setAutoLocate(plan);
+            }}
+            onConfirm={(selected) => void confirmAutoLocate(selected)}
+          />
+        </PanelSuspense>
       ) : null}
       {removeSel && data.canManage ? (
         <RemoveFromInventoryModal
@@ -1211,7 +1390,9 @@ export default function InventoryNext() {
         />
       ) : null}
       {panel === 'receipt' ? (
-        <ManualReceiptWorkspace isOpen onClose={() => setPanel(null)} onSaved={refreshStock} />
+        <PanelSuspense onFail={failPanel}>
+          <ManualReceiptWorkspace isOpen onClose={() => setPanel(null)} onSaved={refreshStock} />
+        </PanelSuspense>
       ) : null}
       {panel === 'carry' ? (
         <CarryThis
@@ -1226,25 +1407,32 @@ export default function InventoryNext() {
         />
       ) : null}
       {panel === 'auction' ? (
-        <AuctionLotStart open onClose={() => setPanel(null)} onCarry={carryAuctionLot} />
+        <PanelSuspense onFail={failPanel}>
+          <AuctionLotStart open onClose={() => setPanel(null)} onCarry={carryAuctionLot} />
+        </PanelSuspense>
+      ) : null}
+      {panel === 'loosefoods' && data.canManage && data.rid && looseFoods.data ? (
+        <LooseFoodsSheet rid={data.rid} answer={looseFoods.data} onClose={() => setPanel(null)} />
       ) : null}
       {panel === 'pos' && data.canManage ? (
-        <PosMappingPanel
-          isOpen
-          onClose={() => setPanel(null)}
-          restaurantId={data.rid ?? undefined}
-          inventory={(rows ?? []).map((r) => ({
-            id: r.id,
-            wineName: r.name ?? undefined,
-            bottleSizeMl: r.bottleSizeMl,
-            pourSizeMl: r.pourMl,
-          }))}
-          onChanged={refreshStock}
-        />
+        <PanelSuspense onFail={failPanel}>
+          <PosMappingPanel
+            isOpen
+            onClose={() => setPanel(null)}
+            restaurantId={data.rid ?? undefined}
+            inventory={(rows ?? []).map((r) => ({
+              id: r.id,
+              wineName: r.name ?? undefined,
+              bottleSizeMl: r.bottleSizeMl,
+              pourSizeMl: r.pourMl,
+            }))}
+            onChanged={refreshStock}
+          />
+        </PanelSuspense>
       ) : null}
-      {openId !== null && data.state === 'ready' && rows !== null ? (
+      {/* The terms sheet cannot be dismissed (ADR 0207 §19), so a link's drawer waits for it: one overlay at a time. */}
+      {openId !== null && data.state === 'ready' && rows !== null && !termsBusy ? (
         <ItemDrawer
-          key={openId}
           row={rows.find((r) => r.id === openId) ?? null}
           house={houseFieldsOf(data.rawItems.find((i) => i.id === openId))}
           canManage={data.canManage}
@@ -1256,7 +1444,18 @@ export default function InventoryNext() {
           providersError={data.providers.error}
           restaurantId={data.rid}
           onClose={closeItem}
+          steps={{ ids: visibleIds, onStep: stepGood }}
           startWith={countFirst ? 'count' : undefined}
+          scrollToUsed={usedFirst}
+          // One overlay at a time: the drawer closes, then the house's mapping panel opens.
+          onMapTill={
+            data.canManage
+              ? () => {
+                  closeItem();
+                  setPanel('pos');
+                }
+              : undefined
+          }
         />
       ) : null}
     </div>

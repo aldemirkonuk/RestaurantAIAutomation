@@ -38,6 +38,7 @@ import { shortDate, volume } from '../../cellar/next/cellar-format';
 import { useRowRecord } from '../../cellar/next/useCellarNextData';
 import { velocity, whenItSells, type TillLine } from '../../cellar/next/rowSeries';
 import { CountSheet, OrderSheet, PourSheet, TransferSheet, WriteOffSheet } from './InventorySheets';
+import { OnOrderEvidence, openOrderCount, type OnOrderLoad } from './OnOrder';
 import { amountUnit, isPoured } from './iv-amount';
 import { fmtQty, NOT_DRAWN_BY_SALES, perUnit, usageWords as usageWordsOf } from './ItemCards';
 import { writeFailure } from './iv-failure';
@@ -117,12 +118,18 @@ export interface RowDropdownProps {
    * the costs could not be read (inventory r36, gap 9).
    */
   settled?: SettledProp;
+  /**
+   * What is already on order (the figures route's `onOrder`, or the figures
+   * read itself while it reads or after it failed). The drawer passes it; the
+   * list row does not, and draws no orders panel.
+   */
+  onOrder?: OnOrderLoad;
 }
 
 export type SettledProp = ReadonlyArray<{ receivedAt: string; unitCost: number }> | 'reading' | 'failed' | null;
 
 /** The panels the opened row draws: facts and naming, where, pace, cost, paperwork. */
-export type EvidenceSection = 'facts' | 'where' | 'pace' | 'cost' | 'paper';
+export type EvidenceSection = 'facts' | 'where' | 'pace' | 'cost' | 'paper' | 'orders';
 
 export type SheetId = 'count' | 'order' | 'writeoff' | 'transfer' | 'pour';
 
@@ -359,7 +366,9 @@ export default function RowDropdown(props: RowDropdownProps) {
   if (row.vintage !== null) head.push({ k: 'Vintage', v: String(row.vintage) });
   // open_ml is what is LEFT in the open bottle: each pour subtracts from it
   // (inventory_lots.open_bottle_ml), as the legacy row says ("ml left").
-  if (row.openMl !== null && row.openMl > 0) head.push({ k: 'Open bottle', v: `${fmtCount(row.openMl)} ml left` });
+  // G15: a failed rollup read says so; it never reads as an empty bottle.
+  if (!row.rollupReadable) head.push({ k: 'Open bottle', v: 'could not be read' });
+  else if (row.openMl !== null && row.openMl > 0) head.push({ k: 'Open bottle', v: `${fmtCount(row.openMl)} ml left` });
 
   return (
     <div
@@ -380,8 +389,9 @@ export default function RowDropdown(props: RowDropdownProps) {
 
       {has('facts') ? <NameThisWine inventoryId={row.id} currentName={row.name} restaurantId={props.restaurantId} /> : null}
 
-      {has('where') || has('pace') || has('cost') ? (
+      {has('where') || has('pace') || has('cost') || (has('orders') && 'onOrder' in props) ? (
         <div className="iv-drop-cols">
+          {has('orders') && 'onOrder' in props ? <OnOrderEvidence load={props.onOrder} /> : null}
           {has('where') ? <WhereTheCountComesFrom row={row} zoneName={zoneName} onCount={() => setSheet('count')} /> : null}
           {has('pace') ? <HowFastItPours row={row} uom={props.uom ?? null} kind={props.kind ?? null} /> : null}
           {has('cost') ? (
@@ -550,6 +560,7 @@ export default function RowDropdown(props: RowDropdownProps) {
           providersError={props.providersError}
           restaurantId={props.restaurantId}
           uom={props.uom}
+          alreadyOpen={openOrderCount(props.onOrder)}
         />
       ) : null}
       {acts && sheet === 'writeoff' && canManage ? <WriteOffSheet row={row} uom={props.uom} onClose={() => setSheet(null)} /> : null}
@@ -623,7 +634,7 @@ function WhereTheCountComesFrom({
           )}
         </KV>
         <KV k="Where">
-          {zones === null
+          {!row.locationsReadable || zones === null
             ? 'could not be read'
             : zones.length === 0
               ? (noZoneWord(row.stock) ?? EM)
@@ -857,7 +868,9 @@ function WhatItHasCost({
   const noMarginWhy =
     row.bottle === null || !(row.bottle > 0)
       ? null
-      : row.wac === null
+      : !row.rollupReadable
+        ? 'the lot costs could not be read'
+        : row.wac === null
         ? 'no cost yet'
         : oneBottle === null
           ? uom === 'ml' || uom === 'l'
@@ -893,7 +906,7 @@ function WhatItHasCost({
       <h4 className="iv-sec">What it has cost</h4>
       <dl>
         <KV k="Weighted average cost">
-          <span className="iv-num">{money(row.wac)}</span>
+          {row.rollupReadable ? <span className="iv-num">{money(row.wac)}</span> : <span className="iv-dim">could not be read</span>}
           {row.wac !== null && row.costProvenance ? <span className="iv-dim"> · {row.costProvenance === 'invoice' ? 'from invoices' : 'estimated'}</span> : null}
         </KV>
         <KV k="Last bought">{bought(last)}</KV>
@@ -922,7 +935,9 @@ function WhatItHasCost({
               </span>
             </KV>
             <KV k="Margin on your bottle price">
-              {margin === null ? (
+              {!row.rollupReadable ? (
+                <span className="iv-num">could not be read</span>
+              ) : margin === null ? (
                 <>
                   {EM}
                   {noMarginWhy ? <span className="iv-dim"> {noMarginWhy}</span> : null}

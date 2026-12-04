@@ -30,6 +30,7 @@
  * tuck on early release); row settle for the doc open; ink micro-states.
  */
 
+import { invalidateItemReads } from '../../inventory/next/item-queries';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useMudavymDesign } from '../../../lib/mudavym/useMudavymDesign';
@@ -144,6 +145,59 @@ function TieOutLine({ doc }: { doc: ProcurementDocument }) {
       The total is off by{' '}
       {doc.tie_out_delta == null ? EM : fmtMoney(Math.abs(doc.tie_out_delta), doc.currency)} from the lines.
     </span>
+  );
+}
+
+/**
+ * A paper whose cost is held because the house has not said how it treats tax
+ * says so (r107, DD-r106-23): the lots stay provisional and nothing else on the
+ * page told the reader why. Shown only to who may read it (the gateway refuses
+ * anyone else). A FAILED read says it could not read, never "nothing held".
+ */
+function HeldCostNote({ docId }: { docId: string }) {
+  const { activeRole, user } = useAuth();
+  const mayRead = canSeeCreditLedger(activeRole, user?.role);
+  const q = useQuery({
+    queryKey: ['receipts-next', 'held-costs', docId],
+    queryFn: () => documentsApi.heldCosts(docId),
+    enabled: mayRead,
+    staleTime: 60_000,
+    retry: false,
+  });
+  if (!mayRead) return null;
+  if (q.isError)
+    return (
+      <p role="status" style={{ fontSize: 11.5, color: 'var(--ink-2, #4F473C)', margin: '8px 0 0' }}>
+        Whether this paper&rsquo;s cost is held could not be read.
+      </p>
+    );
+  if (!q.data || q.data.held.length === 0) return null;
+  // The tax sentence is for a hold that IS the tax basis (r108): a paper held
+  // for a missing exchange rate or an unreadable line says the server's own reason.
+  const taxHolds = q.data.held.filter((h) => h.cause === 'tax_basis');
+  const others = q.data.held.filter((h) => h.cause !== 'tax_basis');
+  const sentences: string[] = [];
+  if (taxHolds.length > 0 && !q.data.taxBasisKnown)
+    sentences.push(
+      `Tax basis unknown \u2014 ${
+        taxHolds.length === 1
+          ? 'one item on this paper keeps a provisional cost'
+          : `${taxHolds.length} items on this paper keep a provisional cost`
+      } until the house says how it treats the tax it pays.`,
+    );
+  if (others.length > 0) {
+    const why = others[0].why.replace(/\s*The lot stays provisional\.?$/, '').trim();
+    sentences.push(
+      `${why.charAt(0).toUpperCase()}${why.slice(1)}${/[.!?]$/.test(why) ? '' : '.'}${
+        others.length > 1 ? ` ${others.length - 1} more ${others.length - 1 === 1 ? 'item is' : 'items are'} held too.` : ''
+      }`,
+    );
+  }
+  if (sentences.length === 0) return null;
+  return (
+    <p role="status" style={{ fontSize: 11.5, color: 'var(--ink-2, #4F473C)', margin: '8px 0 0' }}>
+      {sentences.join(' ')}
+    </p>
   );
 }
 
@@ -1121,6 +1175,8 @@ function DocView({ doc, onVerified }: { doc: ProcurementDocument; onVerified: (v
     mutationFn: (challenge?: string | null) => documentsApi.verify(doc.id, challenge),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['receipts-next'] });
+      // A verified paper settles costs: a warm good's figures must not predate it.
+      invalidateItemReads(qc, rid);
       onVerified(sealByKeyboard.current);
     },
   });
@@ -1380,6 +1436,7 @@ function DocView({ doc, onVerified }: { doc: ProcurementDocument; onVerified: (v
       <CardPart label="The money">
         <CurrencyBlock doc={shownDoc} onChanged={() => void detailQ.refetch()} />
         <PriceMovesNote docId={doc.id} />
+        <HeldCostNote docId={doc.id} />
       </CardPart>
 
       {/*

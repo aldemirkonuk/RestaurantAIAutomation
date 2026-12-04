@@ -413,6 +413,47 @@ export const recipesApi = {
   },
 };
 
+/** One line of a dish as the dish PUT takes it back: the loose-lines read sends it whole (r109 g4). */
+export interface LooseSaveLine extends SaveRecipeLine {
+  usablePct: number | null;
+}
+
+/** A dish's whole current version, read so it can be re-saved version-checked. */
+export interface LooseDish {
+  dishId: string;
+  name: string;
+  versionId: string;
+  yieldServes: number;
+  method: string | null;
+  glass: string | null;
+  garnish: string | null;
+  lines: LooseSaveLine[];
+}
+
+/** Every dish line of one folded name that names no good; `proposed` only when every line shares one unit family. */
+export interface LooseDishGroup {
+  key: string;
+  label: string;
+  lines: Array<{ dishId: string; index: number }>;
+  dishCount: number;
+  proposed: 'g' | 'ml' | 'each' | null;
+  shelf: ShelfItem | null;
+  sameName: number;
+}
+
+export interface LooseDishAnswer {
+  lineCount: number;
+  dishCount: number;
+  groups: LooseDishGroup[];
+  dishes: LooseDish[];
+}
+
+/** GET /recipes/:rid/drinks/loose-lines?kind=dish (owner or manager); writes nothing. */
+export async function getLooseDishLines(restaurantId: string): Promise<LooseDishAnswer> {
+  const r = await apiClient.get<LooseDishAnswer>(`${base(restaurantId)}/drinks/loose-lines`, { params: { kind: 'dish' } });
+  return r.data;
+}
+
 export type AllergenStatus = 'contains' | 'may_contain' | 'free' | 'not_stated';
 
 /**
@@ -461,6 +502,8 @@ export interface DishFigureRow {
 /** GET /recipes/:rid/drinks/figures. `costsUnread`: the pricing read failed, every cost is null. */
 export interface DrinkFiguresAnswer {
   costsUnread: boolean;
+  /** The goods read failed: every drink's goods are empty, while its recipe, allergens and costs stand. */
+  goodsUnread: boolean;
   drinks: DrinkFigureRow[];
 }
 
@@ -481,6 +524,22 @@ export interface DrinkFigureRow {
   cost: ListCost;
   /** Null when the drink has no recipe; absent from an older gateway. */
   allergens?: RowAllergens | null;
+  /**
+   * The goods the drink pours, names only (no money, every role): its own lines, then the goods of
+   * a made line one level down with `via` the component's name. Absent from an older gateway.
+   */
+  goods?: DrinkGood[];
+}
+
+/**
+ * One good a drink pours; `via` names the made component it is reached through. `gone` says the linked good
+ * is off the shelf (archived or deleted in /inventory); absent from an older gateway, read as on the shelf.
+ */
+export interface DrinkGood {
+  inventoryId: string | null;
+  name: string;
+  via: string | null;
+  gone?: 'archived' | 'deleted' | null;
 }
 
 /** One drink's printable card (GET /recipes/:rid/drinks/cards): the same for every role, no money at any key. */
@@ -601,7 +660,29 @@ export interface TakeOffMenuAnswer {
   skipped: Array<{ id: string; name: string; why: string }>;
 }
 
+/** A drink's till sales over the last 30 house days (GET .../cocktails/:id/sold; r112 inventory g2). */
+export type RecipeSold =
+  | {
+      readable: true;
+      zone: string;
+      from: string;
+      to: string;
+      days: Array<{ day: string; sold: number; given: number; unread: number }>;
+      totals: { sold: number; given: number; unread: number };
+      source: string;
+    }
+  | { readable: false; reason: string };
+
 export const dishesApi = {
+  /** A drink's till sales over the last 30 house days; quantities only. */
+  async drinkSold(restaurantId: string, cocktailId: string): Promise<RecipeSold> {
+    const r = await apiClient.get<RecipeSold>(`${base(restaurantId)}/cocktails/${encodeURIComponent(cocktailId)}/sold`);
+    // A read answer without its days is unread, never thirty empty days.
+    if (r.data?.readable === true && !Array.isArray(r.data.days)) throw new Error('The sales came back without their days.');
+    if (typeof r.data?.readable !== 'boolean') throw new Error('The sales came back in a shape this page does not read.');
+    return r.data;
+  },
+
   async list(restaurantId: string): Promise<DishListRow[]> {
     const r = await apiClient.get<DishListRow[]>(`${base(restaurantId)}/dishes`);
     return r.data;
@@ -617,9 +698,9 @@ export const dishesApi = {
 
   /** Every drink on the list with its cost a serve, in one read (r28 recipes audit, gap 9). */
   async drinkFigures(restaurantId: string): Promise<DrinkFiguresAnswer> {
-    const r = await apiClient.get<{ costsUnread?: boolean; drinks: DrinkFigureRow[] }>(`${base(restaurantId)}/drinks/figures`);
+    const r = await apiClient.get<{ costsUnread?: boolean; goodsUnread?: boolean; drinks: DrinkFigureRow[] }>(`${base(restaurantId)}/drinks/figures`);
     // An older gateway sends no flag: its costs were read, or the whole read failed.
-    return { costsUnread: r.data.costsUnread === true, drinks: r.data.drinks };
+    return { costsUnread: r.data.costsUnread === true, goodsUnread: r.data.goodsUnread === true, drinks: r.data.drinks };
   },
 
   /** Every drink with a current recipe as a printable card, in one read; no money for any role (r108 drinks-g7). */

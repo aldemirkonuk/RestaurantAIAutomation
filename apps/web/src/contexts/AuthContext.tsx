@@ -35,6 +35,7 @@ import {
   isHouseBusy,
   shareMeRead,
 } from "../lib/authMe";
+import { clearFlagSeeds } from "../lib/mudavym/flagSeed";
 import { syncManager } from "../lib/sync-manager";
 import { flushDoorOutbox } from "../lib/doorOutbox";
 import { flushSpotCountOutbox } from "../lib/spotCountOutbox";
@@ -67,6 +68,7 @@ export function forgetHouseReads(client: QueryClient | undefined): void {
   // The reports page's warm start keeps this session's reads in sessionStorage
   // (r108 g8): they are the last house's and the last person's too.
   forgetWarm();
+  clearFlagSeeds(); // the page-design answers were this house's too (perf-p10-2)
   if (!client) return;
   const cache = client.getQueryCache();
   notifyManager.batch(() => {

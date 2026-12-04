@@ -98,3 +98,19 @@ describe('the boxes', () => {
     expect([700, 750, 1000, 1750, 905].map(bottleWords)).toEqual(['70 cl', '75 cl', '1 l', '1.75 l', '905 ml']);
   });
 });
+
+describe('a share of a piece in the bottle batch (r112 drinks-g2)', () => {
+  const twist: BatchLine = { id: 'tw', name: 'Orange', qtyEntered: 1 / 12, unitCode: 'each', qtyBase: 83, baseUnit: 'each_milli' };
+  it('is left out of the bottle and added at service as its share, in every measure', () => {
+    const p = plan([...negroni, twist], 20, 1000);
+    expect(p.parts.map((x) => x.id)).toEqual(['Gin', 'Campari', 'Vermouth']);
+    expect(p.atService).toEqual([expect.objectContaining({ id: 'tw', amount: '1 of 12 from one Orange', piece: true })]);
+    expect(batchAtService(p)).toBe('Add at service, each serve: 1 of 12 from one Orange.');
+    expect(batchAtService(p, 'oz')).toBe('Add at service, each serve: 1 of 12 from one Orange.');
+    expect(batchAtService(p, 'ml')).not.toMatch(/0[.,]083/);
+  });
+  it('a whole piece in each stays an ordinary amount', () => {
+    const p = plan([...negroni, { ...twist, qtyEntered: 1, qtyBase: 1000 }], 20, 1000);
+    expect(batchAtService(p)).toBe('Add at service, each serve: Orange 1 each.');
+  });
+});

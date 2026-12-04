@@ -451,3 +451,24 @@ describe('the card prints in the bar measures (r110 drinks-g2)', () => {
     expect((await screen.findAllByLabelText('Amount'))[0]).toHaveValue('50');
   });
 });
+
+describe('the card prints a garnish share as its share (r112 drinks-g2)', () => {
+  const twist: RecipeLine = {
+    ...gin, id: 'l-tw', position: 1, inventoryId: 'oooooooo-oooo-4ooo-8ooo-oooooooooooo', label: 'Orange twist', itemName: 'Orange',
+    itemKind: 'fruit', qtyEntered: 1 / 12, unitCode: 'each', qtyBase: 83, baseUnit: 'each_milli', costPerServe: 0.05,
+  };
+  beforeEach(() => {
+    const base = h.get.getMockImplementation()!;
+    h.get.mockImplementation(async (url: string) =>
+      url === `/recipes/${RID}/cocktails/${CID}` ? { data: { ...negroni, current: { ...negroni.current!, lines: [gin, twist] } } } : base(url));
+  });
+  it('"1 of 12 from one Orange", "4 of 12" for Make 4, and never 0.083 each in any measure', async () => {
+    mount();
+    await screen.findByTestId('recipe-print');
+    expect(card()).toHaveTextContent('1 of 12 from one Orange');
+    fireEvent.change(screen.getByLabelText('Make'), { target: { value: '4' } });
+    expect(card()).toHaveTextContent('4 of 12 from one Orange');
+    expect(screen.getByTestId('recipe-make-preview')).toHaveTextContent('4 of 12 from one Orange');
+    expect(card().textContent).not.toMatch(/0[.,]33|0[.,]083/);
+  });
+});

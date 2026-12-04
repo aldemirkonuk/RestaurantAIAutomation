@@ -43,7 +43,9 @@ const open = async () => {
   await screen.findByTestId('learn-face');
 };
 const face = () => screen.getByTestId('learn-face').querySelector('h3')!.textContent;
-const key = (k: string) => fireEvent.keyDown(window, { key: k });
+// A key lands on whatever holds focus, as a person's does: the real focus state decides whether the shortcut runs (a
+// BUTTON target is skipped). The event bubbles to the window listener.
+const key = (k: string) => fireEvent.keyDown(document.activeElement ?? document.body, { key: k });
 const answer = (k: '1' | '2') => {
   key(' ');
   key(k);
@@ -187,5 +189,57 @@ describe('Learn the specs', () => {
   it('the drill buttons are 44 px tall on a phone or a coarse pointer', () => {
     const css = readFileSync(join(__dirname, '../cellar-next.css'), 'utf8').replace(/\s+/g, ' ');
     expect(css).toContain('@media (max-width: 719px), (pointer: coarse) { .cl-learn-actions button { min-height: 44px; } }');
+  });
+
+  const learnCss = () => readFileSync(join(__dirname, '../cellar-next.css'), 'utf8').replace(/\s+/g, ' ');
+  // r111 drinks-r111-8 (walk r110 L3): the next face fades on the house curve, not linear; opacity only; reduced motion has none.
+  it('the next face fades on the house curve, opacity only, and reduced motion has no animation', () => {
+    const css = learnCss();
+    expect(css).toContain('.cl-learn-face--in { animation: cl-learn-face 120ms cubic-bezier(0.16, 1, 0.3, 1) both; }');
+    expect(css).toContain('@keyframes cl-learn-face { from { opacity: 0; } to { opacity: 1; } }');
+    expect(css).toContain('@media (prefers-reduced-motion: reduce) { .cl-learn-reveal, .cl-learn-face--in { animation: none; } }');
+  });
+
+  // L4: the 1 / 2 / Space keycaps are for a keyboard; a coarse pointer does not show them.
+  it('the keycaps on the drill buttons are hidden under (pointer: coarse)', () => {
+    expect(learnCss()).toContain('@media (pointer: coarse) { .cl-learn-actions kbd { display: none; } }');
+  });
+
+  // r111 drinks-r111-g7 item 3: a screen reader says "Knew it", not "Knew it 1"; the key is announced as a shortcut.
+  it('the buttons are named without their keycap and carry aria-keyshortcuts', async () => {
+    await open();
+    const show = screen.getByRole('button', { name: 'Show the spec' });
+    expect(show).toHaveAttribute('aria-keyshortcuts', 'Space');
+    key(' ');
+    expect(screen.getByRole('button', { name: 'Knew it' })).toHaveAttribute('aria-keyshortcuts', '1');
+    expect(screen.getByRole('button', { name: 'Not yet' })).toHaveAttribute('aria-keyshortcuts', '2');
+    for (const k of document.querySelectorAll('.cl-learn-actions kbd')) expect(k).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  // r111 walk W1: the Sheet focused Close on open, the handler skips a BUTTON target, so Space clicked Close and 1 / 2 did nothing.
+  it('Space, 1 and 2 work straight after open, with focus where the open left it, and the sheet stays open', async () => {
+    await open();
+    expect(document.activeElement?.tagName).not.toBe('BUTTON');
+    key(' ');
+    expect(screen.getByTestId('learn-spec')).toHaveTextContent('Plymouth gin');
+    expect(screen.getByTestId('learn-sheet')).toBeInTheDocument();
+    key('2');
+    expect(screen.getByTestId('learn-count')).toHaveTextContent('2 of 4');
+    key(' ');
+    key('1');
+    expect(screen.getByTestId('learn-count')).toHaveTextContent('3 of 4');
+  });
+});
+
+describe('Learn prints a garnish share as its share (r112 drinks-g2)', () => {
+  it('"1 of 12 from one Orange" on the revealed spec', async () => {
+    h.get.mockImplementation(async () => ({
+      data: { drinks: [card('a', 'Alpha', { lines: [{ label: 'Orange twist', qty: 1 / 12, unit: 'each', name: 'Orange', role: 'stocked' }] })] },
+    }));
+    await open();
+    key(' ');
+    const spec = screen.getByTestId('learn-spec');
+    expect(spec).toHaveTextContent('1 of 12 from one Orange');
+    expect(spec.textContent).not.toMatch(/0[.,]083/);
   });
 });

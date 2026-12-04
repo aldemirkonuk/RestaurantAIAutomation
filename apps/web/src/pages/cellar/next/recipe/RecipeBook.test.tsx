@@ -174,26 +174,25 @@ describe('the spec book', () => {
   });
 });
 
-// r109 drinks fixer: the same race as Plan prep, where a late book of the house left behind must not print under the house now open.
-describe('the spec book across a house switch', () => {
-  it('a late read for the house switched away from prints nothing and frees the button', async () => {
-    const RID_B = '22222222-2222-4222-8222-222222222222';
-    let lateA!: (v: unknown) => void;
-    h.get.mockReset().mockImplementation((url: string) =>
-      url === '/settings/currency' ? Promise.resolve({ data: { readable: false } }) : new Promise((r) => { lateA = r; }),
+describe('the spec book prints each drink photo (r110 drinks-g3)', () => {
+  it('draws the photo eager (the book is drawn only for paper, where a lazy image is never fetched) and prints once it is decoded', async () => {
+    let decoded: () => void = () => undefined;
+    Object.defineProperty(HTMLImageElement.prototype, 'decode', { configurable: true, writable: true, value: () => new Promise<void>((res) => (decoded = res)) });
+    h.get.mockImplementation(async (url: string) =>
+      url === `/recipes/${RID}/drinks/cards`
+        ? { data: { drinks: [card('c1', 'Negroni', 'Aperitivo', { photoUrl: 'https://signed/a.webp' })] } }
+        : { data: { restaurantId: RID, code: 'GBP', country: null, readable: true, reason: null, statedAt: null } },
     );
-    const view = mount();
+    mount();
     fireEvent.click(screen.getByTestId('book-print-button'));
-    h.auth = { ...h.auth, activeRestaurantId: RID_B };
-    view.rerender(
-      <QueryClientProvider client={new QueryClient()}>
-        <RecipeBook />
-      </QueryClientProvider>,
-    );
-    await act(async () => lateA({ data: { drinks: cards } }));
+    const frame = await waitFor(() => screen.getByTestId('book-photo'));
+    const img = frame.querySelector('img')!;
+    expect(img.getAttribute('loading')).toBe('eager');
+    expect(img.getAttribute('src')).toBe('https://signed/a.webp');
     expect(window.print).not.toHaveBeenCalled();
-    expect(screen.queryByTestId('recipe-book')).toBeNull();
-    expect(screen.getByTestId('book-print-button')).not.toBeDisabled();
+    await act(async () => decoded());
+    await waitFor(() => expect(window.print).toHaveBeenCalledTimes(1));
+    delete (HTMLImageElement.prototype as { decode?: unknown }).decode;
   });
 });
 
@@ -260,24 +259,45 @@ describe('the spec book prints in the bar measures (r110 drinks-g2)', () => {
   });
 });
 
-describe('the spec book prints each drink photo (r110 drinks-g3)', () => {
-  it('draws the photo eager (the book is drawn only for paper, where a lazy image is never fetched) and prints once it is decoded', async () => {
-    let decoded: () => void = () => undefined;
-    Object.defineProperty(HTMLImageElement.prototype, 'decode', { configurable: true, writable: true, value: () => new Promise<void>((res) => (decoded = res)) });
-    h.get.mockImplementation(async (url: string) =>
-      url === `/recipes/${RID}/drinks/cards`
-        ? { data: { drinks: [card('c1', 'Negroni', 'Aperitivo', { photoUrl: 'https://signed/a.webp' })] } }
-        : { data: { restaurantId: RID, code: 'GBP', country: null, readable: true, reason: null, statedAt: null } },
+// r109 drinks fixer: the same race as Plan prep, where a late book of the house left behind must not print under the house now open.
+describe('the spec book across a house switch', () => {
+  it('a late read for the house switched away from prints nothing and frees the button', async () => {
+    const RID_B = '22222222-2222-4222-8222-222222222222';
+    let lateA!: (v: unknown) => void;
+    h.get.mockReset().mockImplementation((url: string) =>
+      url === '/settings/currency' ? Promise.resolve({ data: { readable: false } }) : new Promise((r) => { lateA = r; }),
     );
+    const view = mount();
+    fireEvent.click(screen.getByTestId('book-print-button'));
+    h.auth = { ...h.auth, activeRestaurantId: RID_B };
+    view.rerender(
+      <QueryClientProvider client={new QueryClient()}>
+        <RecipeBook />
+      </QueryClientProvider>,
+    );
+    await act(async () => lateA({ data: { drinks: cards } }));
+    expect(window.print).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('recipe-book')).toBeNull();
+    expect(screen.getByTestId('book-print-button')).not.toBeDisabled();
+  });
+});
+
+describe('the spec book prints a garnish share as its share (r112 drinks-g2)', () => {
+  it('"1 of 12 from one" beside the good, never 0.083 each', async () => {
+    const twisted = card('c8', 'Old fashioned', null, {
+      lines: [
+        { label: 'rye', qty: 60, unit: 'ml', name: 'Rye' },
+        { label: 'Orange twist', qty: 1 / 12, unit: 'each', name: 'Orange', role: 'stocked' },
+      ],
+    });
+    h.get.mockImplementation(async (url: string) => {
+      if (url === '/settings/currency') return { data: { restaurantId: RID, code: 'GBP', country: null, readable: true, reason: null, statedAt: null } };
+      if (url === `/recipes/${RID}/drinks/cards`) return { data: { drinks: [twisted] } };
+      throw new Error(`unexpected GET ${url}`);
+    });
     mount();
     fireEvent.click(screen.getByTestId('book-print-button'));
-    const frame = await waitFor(() => screen.getByTestId('book-photo'));
-    const img = frame.querySelector('img')!;
-    expect(img.getAttribute('loading')).toBe('eager');
-    expect(img.getAttribute('src')).toBe('https://signed/a.webp');
-    expect(window.print).not.toHaveBeenCalled();
-    await act(async () => decoded());
-    await waitFor(() => expect(window.print).toHaveBeenCalledTimes(1));
-    delete (HTMLImageElement.prototype as { decode?: unknown }).decode;
+    const page = await waitFor(() => screen.getByTestId('book-card'));
+    expect([...page.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['60 ml Rye', '1 of 12 from one Orange']);
   });
 });

@@ -37,6 +37,8 @@ import { recipeWords, type RecipeWords } from './recipeWords';
 import { lineShares, type ShareInput } from './lineShare';
 import TryPrice from './TryPrice';
 import { alcoholLines } from './standardDrinks';
+import { useState } from 'react';
+import { SoldDays, soldFace, type SoldState } from './DrinkSold';
 
 interface Card {
   id: string;
@@ -316,26 +318,13 @@ function nutritionCards(data: CocktailRecipe, words: RecipeWords, house: HouseKe
 /** The cards that open the full card of what is in a serve. */
 const OPENS_NUTRITION = new Set(['energy', 'alcohol']);
 
-/** The card's own face, as a button: the card's column, no button chrome, a pointer. */
-const OPEN_STYLE = {
-  display: 'flex',
-  flexDirection: 'column',
-  gap: 2,
-  width: '100%',
-  padding: 0,
-  border: 0,
-  background: 'none',
-  font: 'inherit',
-  color: 'inherit',
-  textAlign: 'left',
-  cursor: 'pointer',
-} as const;
-
 /** Moves to the card of what is in a serve and puts the focus on it. */
 function openNutrition(id: string) {
   const el = document.getElementById(id);
   if (!el) return;
-  el.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+  // 'instant', not 'smooth' or 'auto': styles/globals.css sets scroll-smooth on html, so the
+  // page would glide for 450 to 1,150 ms (measured r106), under reduced motion too (#2114).
+  el.scrollIntoView?.({ block: 'start', behavior: 'instant' });
   el.focus({ preventScroll: true });
 }
 
@@ -375,6 +364,8 @@ export default function DrinkCards({
   tax = UNSET_TAX,
   nutritionId,
   house,
+  sold,
+  saySold = (n: number) => String(Math.round(n * 10) / 10),
 }: {
   data: CocktailRecipe;
   /** Null for a role that does not see money: then no cost or price card. */
@@ -405,7 +396,16 @@ export default function DrinkCards({
   nutritionId?: string;
   /** The house's country and money code, for standard drinks; undefined while read (the line's room is held). */
   house?: HouseKey;
+  /**
+   * The till's sales over 30 house days (r112 inventory g2). Absent: no
+   * 'Sold (30 days)' card. Pressing a read card opens its days, just above
+   * the card of what is in a serve.
+   */
+  sold?: SoldState;
+  /** A count of serves in the house's number form, one decimal at most. */
+  saySold?: (n: number) => string;
 }) {
+  const [daysOpen, setDaysOpen] = useState(false);
   const isDish = data.kind === 'dish';
   const words = recipeWords(data.kind);
   const draft = unsaved && draftCost ? draftCost : null;
@@ -441,11 +441,13 @@ export default function DrinkCards({
         counted: l.role === 'stocked' || l.role === 'made',
       }));
   const shared = cost && sayMoney ? shareLines(shareItems, sayPct) : null;
+  const daysId = `${nutritionId ?? `rcp-${data.cocktail.id}`}-sold-days`;
   const cards = [
     cost,
     sayMoney ? priceCard(data, sayMoney, words) : null,
     sayMoney ? pourCostCard(shownCost, data.cocktail.price, sayPct, tax) : null,
     sayMoney ? marginCard(shownCost, data.cocktail.price, sayMoney, words, tax) : null,
+    sold ? { id: 'sold', label: 'Sold (30 days)', ...soldFace(sold, saySold) } : null,
     ingredientsCard(data),
     ...nutritionCards(data, words, house),
   ]
@@ -472,15 +474,31 @@ export default function DrinkCards({
             data-known={c.known ? 'true' : 'false'}
             data-warn={c.warn ? 'true' : 'false'}
           >
-            {nutritionId && OPENS_NUTRITION.has(c.id) ? (
+            {c.id === 'sold' && sold?.status === 'read' ? (
               <button
                 type="button"
-                className="cl-rcp-card-open cl-focus"
+                className="cl-rcp-card-btn cl-focus"
+                aria-expanded={daysOpen}
+                aria-controls={daysId}
+                title="See its days"
+                data-testid="drink-card-sold-open"
+                onClick={() => {
+                  setDaysOpen(true);
+                  // After the days are drawn: they sit just above what is in a serve.
+                  requestAnimationFrame(() => openNutrition(daysId));
+                }}
+              >
+                <CardFace c={c} />
+              </button>
+            ) : nutritionId && OPENS_NUTRITION.has(c.id) ? (
+              <button
+                type="button"
+                // .cl-rcp-card-btn: the card's column, no button chrome, 44 px to tap (#2114).
+                className="cl-rcp-card-btn cl-focus"
                 aria-controls={nutritionId}
                 title={`See what is in a ${words.unit}`}
                 data-testid={`drink-card-${c.id}-open`}
                 onClick={() => openNutrition(nutritionId)}
-                style={OPEN_STYLE}
               >
                 <CardFace c={c} />
               </button>
@@ -492,6 +510,7 @@ export default function DrinkCards({
       </ul>
       {/* Try a price (r108 g8): owners and managers, the roles that see money; staff get no money and so no box. */}
       {sayMoney ? <TryPrice cost={shownCost} sayMoney={sayMoney} sayPct={sayPct} tax={tax} isDish={isDish} /> : null}
+      {daysOpen && sold?.status === 'read' ? <SoldDays data={sold.data} id={daysId} say={saySold} /> : null}
       {shared ? (
         <div className="cl-rcp-card-said" data-testid="line-shares-block" style={{ marginTop: 8 }}>
           <span>Share of the cost a {words.unit}</span>
