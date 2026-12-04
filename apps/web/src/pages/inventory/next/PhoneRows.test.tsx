@@ -47,6 +47,8 @@ function row(over: Partial<InvRow> = {}): InvRow {
     costProvenance: 'invoice',
     value: 480,
     lastCountedAt: null,
+    rollupReadable: true,
+    locationsReadable: true,
     openMl: null,
     zones: [{ locationId: 'z1', qty: 12 }],
     providerId: null,
@@ -95,6 +97,19 @@ afterEach(() => {
 describe('/inventory on a phone', () => {
   beforeEach(() => setPhone(true));
 
+  it('a link to a late good keeps its card drawn once the first cards are measured at their real height', () => {
+    // A card with the Used in row is 109 px (64 + 44 + the rule). The window is sized for that from the first
+    // paint, so measuring the drawn cards does not move it off the good a link named.
+    const was = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight');
+    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', { configurable: true, get: () => 109 });
+    try {
+      draw(Array.from({ length: 1200 }, (_, n) => row({ id: `i${n}`, name: `Good ${n}` })), { openId: 'i1100' });
+      expect(screen.getByTestId('inv-row-i1100')).toBeTruthy();
+    } finally {
+      if (was) Object.defineProperty(HTMLElement.prototype, 'offsetHeight', was);
+    }
+  });
+
   it('draws a good as two lines in a card, not a table row', () => {
     draw([row()]);
     expect(screen.queryByTestId('inventory-table')).toBeNull();
@@ -104,10 +119,10 @@ describe('/inventory on a phone', () => {
     expect(card.textContent).toContain('92');
   });
 
-  it('animates only the first 8 cards; card 9 on renders still', () => {
+  it('animates only the first 6 cards; card 7 on renders still', () => {
     draw(Array.from({ length: 12 }, (_, n) => row({ id: `r${n}`, name: `Good ${n}` })));
-    for (let n = 0; n < 8; n += 1) expect(screen.getByTestId(`inv-row-r${n}`).hasAttribute('data-still')).toBe(false);
-    for (let n = 8; n < 12; n += 1) expect(screen.getByTestId(`inv-row-r${n}`).getAttribute('data-still')).toBe('true');
+    for (let n = 0; n < 6; n += 1) expect(screen.getByTestId(`inv-row-r${n}`).hasAttribute('data-still')).toBe(false);
+    for (let n = 6; n < 12; n += 1) expect(screen.getByTestId(`inv-row-r${n}`).getAttribute('data-still')).toBe('true');
     const css = readFileSync(resolve(process.cwd(), 'src/pages/inventory/next/inventory-next.css'), 'utf8');
     expect(css).toMatch(/\.ivc-card\[data-still='true'\]\s*\{\s*animation:\s*none;/);
   });
@@ -198,6 +213,14 @@ describe('the touch rules', () => {
     expect(cards).toMatch(/@keyframes ivc-in \{\s*from \{\s*opacity: 0;\s*transform: translateY\(6px\);/);
   });
 
+  it("what replaces a 'Reading' note arrives on a fade, and reduced motion has none", () => {
+    const drawer = here('item-drawer.css');
+    expect(drawer).toMatch(/\.ivd-arrive \{\s*[^}]*animation: ivd-ev-in 160ms/);
+    expect(drawer).toMatch(/prefers-reduced-motion: reduce\) \{\s*\.ivd-arrive \{\s*animation: none;/);
+    expect(here('NutritionCard.tsx').match(/ivn ivd-arrive/g)?.length).toBe(2);
+    expect(here('ItemUsedIn.tsx').match(/className="ivd-arrive"/g)?.length).toBe(2);
+  });
+
   it('lets the drawer be a bottom sheet at 639 px and below', () => {
     const drawer = here('item-drawer.css');
     expect(drawer).toMatch(/@media \(min-width: 640px\) and \(max-width: 767px\) \{\s*\.mdv-ovl\.mdv-ovl--sheet/);
@@ -215,5 +238,47 @@ describe('the 44 px tap rule at 640px and below (r81 walk, finding 3)', () => {
   });
   it('the row checkbox label is a 44 x 44 hit area', () => {
     expect(phone).toMatch(/\.ivc-pick\s*\{[^}]*min-width:\s*44px;[^}]*min-height:\s*44px/);
+  });
+});
+
+describe('a card says how many recipes use the good (r107 g2)', () => {
+  beforeEach(() => setPhone(true));
+  const used = (id = 'i1') => screen.getByTestId(`inv-usedin-${id}`);
+
+  it('a count is a chip that opens the sheet on its Used in group, and not the plain toggle', () => {
+    const onUsedIn = vi.fn();
+    draw([row({ usedIn: 3 })], { onUsedIn });
+    expect(used().textContent).toBe('Used in 3 recipes');
+    fireEvent.click(used());
+    expect(onUsedIn).toHaveBeenCalledWith('i1');
+    expect(toggle).not.toHaveBeenCalled();
+  });
+
+  it('one recipe is singular', () => {
+    draw([row({ usedIn: 1 })], { onUsedIn: vi.fn() });
+    expect(used().textContent).toBe('Used in 1 recipe');
+  });
+
+  it('0 is said as 0, in plain words with nothing to open', () => {
+    draw([row({ usedIn: 0 })], { onUsedIn: vi.fn() });
+    expect(used().textContent).toBe('Used in 0 recipes');
+    expect(used().tagName).not.toBe('BUTTON');
+  });
+
+  it('a read that has not landed says so and is not 0', () => {
+    draw([row({ usedIn: undefined })], { onUsedIn: vi.fn() });
+    expect(used().textContent).toBe('Used in: not read yet');
+    expect(used().textContent).not.toMatch(/\b0\b/);
+  });
+
+  it('a read that failed says it could not be read and is not 0', () => {
+    draw([row({ usedIn: null })], { onUsedIn: vi.fn() });
+    expect(used().textContent).toBe('Used in: could not be read');
+    expect(used().textContent).not.toMatch(/\b0\b/);
+  });
+
+  it('the chip is a 44 px target', () => {
+    const css = readFileSync(resolve(process.cwd(), 'src/pages/inventory/next/inventory-next.css'), 'utf8');
+    expect(css).toMatch(/\.ivc-used \{[^}]*min-height: 44px;[^}]*min-width: 44px;/);
   });
 });

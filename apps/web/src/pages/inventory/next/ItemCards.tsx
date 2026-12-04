@@ -8,7 +8,9 @@
  *
  * On hand, value, usage and days of cover come from the list row, the one
  * source the table already shows (K9). Waste, the count gap and the cost
- * trend come from GET /inventory/:rid/item/:id/figures.
+ * trend come from GET /inventory/:rid/item/:id/figures, and so does On order:
+ * what is already ordered and not yet received (r109 g1), so Order more is
+ * never pressed blind.
  */
 import type { ReactNode } from 'react';
 import type { ItemFigures, ItemNutrition } from '../../../services/api/inventory';
@@ -17,14 +19,16 @@ import { cellMoney, EM, fmtCount, fmtPace, houseNumber, sayHouseNumbers, type Ho
 import { fmtWhen } from '../../../lib/mudavym/format';
 import { shortDate } from '../../cellar/next/cellar-format';
 import { formatHousePercent } from '../../../lib/house-number';
+import { coverWithArriving, onOrderCard } from './OnOrder';
 
-export type CardId = 'onhand' | 'value' | 'usage' | 'cover' | 'cost' | 'waste' | 'gap' | 'inside';
+export type CardId = 'onhand' | 'value' | 'usage' | 'cover' | 'onorder' | 'cost' | 'waste' | 'gap' | 'inside';
 
 export const CARD_TITLE: Record<CardId, string> = {
   onhand: 'On hand',
   value: 'Value',
   usage: 'Usage a day',
   cover: 'Days of cover',
+  onorder: 'On order',
   cost: 'Cost',
   waste: 'Waste (30 days)',
   gap: 'Count gap',
@@ -299,6 +303,10 @@ export default function ItemCards({ row, uom, kind, canManage, currency, figures
   const reading = figures.status === 'reading';
   const failedWhy = figures.status === 'failed' ? `This item’s figures ${UNREAD} — ${figures.reason}.` : null;
   const money = (n: number | null) => cellMoney(n, currency);
+  const onOrderLoad = figures.status === 'ready' ? figures.data.onOrder : figures.status;
+  const onOrder = onOrderCard(onOrderLoad, uom);
+  // coverWithArriving itself refuses an unread pace: the one guard.
+  const withArriving = unsold ? null : coverWithArriving(row, onOrderLoad);
 
   const onHand =
     row.stock === null ? null : (
@@ -315,7 +323,9 @@ export default function ItemCards({ row, uom, kind, canManage, currency, figures
     cost = 'Not shown';
     costSource = 'Cost is shown to owners and managers.';
   } else {
-    if (row.wac !== null) {
+    if (row.rollupReadable === false) {
+      cost = UNREAD;
+    } else if (row.wac !== null) {
       const u = perUnit(row.wac, uom);
       cost = `${money(u.amount)} ${u.per}`;
     } else {
@@ -358,10 +368,12 @@ export default function ItemCards({ row, uom, kind, canManage, currency, figures
           id="value"
           open={open}
           onOpen={onOpen}
-          unread={row.stock === null}
+          unread={row.stock === null || row.rollupReadable === false}
           figure={row.value === null ? 'No cost yet' : money(row.value)}
           source={
-            row.value === null
+            row.rollupReadable === false
+              ? 'On hand at the average cost; the lot costs could not be read.'
+              : row.value === null
               ? 'On hand at the average cost; no received lot of this item has a cost yet.'
               : 'On hand at the average cost of what was received.'
           }
@@ -404,20 +416,25 @@ export default function ItemCards({ row, uom, kind, canManage, currency, figures
                 : 'Not enough history'
         }
         source={
-          unsold
+          (unsold
             ? 'On hand divided by usage a day; its use is measured once it has been counted twice.'
             : counted
               ? `On hand less what was used since the last count${row.usageUntil ? ` (${shortDate(row.usageUntil)})` : ''}, at its usage a day between its last counts.`
-              : 'On hand divided by usage a day.'
+              : 'On hand divided by usage a day.') + (withArriving ? ` ${withArriving}` : '')
         }
       />
+      {/* Its answer is a sentence ("2 orders: 1 on its way …"), so it holds the room it fills. */}
+      <Card id="onorder" tall open={open} onOpen={onOpen} {...onOrder} />
       <Card
         id="cost"
         open={open}
         onOpen={onOpen}
-        // A good with no costed lot is answered with the server's sentence (several lines); a costed one with a
-        // sparkline and one trend line, so only the first holds the tall room.
-        tall={canManage && row.wac === null}
+        // The gateway answers every owner's Cost card with the cost-trend sentence (COST_TREND_NOT_KEPT: points
+        // null, several lines, no sparkline), costed good or not, so it holds the tall room for all of them. Staff
+        // get no sentence and no attribute (it would reveal whether a good is costed). A cost the lot rollup could
+        // not read says so in one line and takes no tall room (r103).
+        tall={canManage && row.rollupReadable !== false}
+        unread={canManage && row.rollupReadable === false}
         figure={cost}
         extra={costExtra}
         source={costSource}

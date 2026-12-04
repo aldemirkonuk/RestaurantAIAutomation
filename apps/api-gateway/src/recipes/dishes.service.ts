@@ -11,12 +11,15 @@ import { photoUrlsOf } from "./drink-photo.service";
 import { DatabaseService } from "../database/database.service";
 import { seesHouseAmounts } from "../dashboard/amounts-for-role";
 import { BASE_UNIT_WORDS, BaseUnit, CostItem, recipeCost } from "./recipe-cost";
+import { servesFromStock, type StockItem } from "./serves-from-stock";
+import { itemShareOfServe, type PricedLine } from "./item-share-of-serve";
 import { serveNutrition, type Allergen, type AllergenStatus } from "./recipe-nutrition";
 import { CreateDishDto, SetYieldDto, UpdateDishDto } from "./dto/recipes.dto";
 import { DISH_NOT_THIS_HOUSE, MAX_LINE_QTY, RecipesService } from "./recipes.service";
 import { foldName } from "./name-fold";
 import { readCurrentMenuLines } from "../menus/current-menu-lines";
 import { menuIndex, menuPriceFor, type MenuLine } from "./menu-price-match";
+import { readSoldThrough } from "./recipe-sold-through";
 
 export const DISHES_UNREAD = "Your dishes could not be read just now. Nothing is shown rather than a wrong list.";
 export const DISH_USE_UNREAD = "Which dishes use this item could not be read just now.";
@@ -185,6 +188,8 @@ export interface DishFigures {
   allergens?: RowAllergens;
   /** Only when the caller asked for goods. */
   goods?: DrinkGood[];
+  /** Each stocked line's exact cost per serve, for a role that sees money only; never sent as is. */
+  pricedLines?: PricedLine[];
 }
 
 /**
@@ -462,6 +467,7 @@ export class DishesService {
       const rows = [...(lines.get(p.versionId) ?? [])].sort((a, b) => a.position - b.position);
       const yieldServes = v.yieldServes;
       let cost: DishFigures["cost"] = null;
+      let pricedLines: PricedLine[] | null = null;
       if (priced) {
         const figured = recipeCost(
           rows.map((l) => ({
@@ -476,6 +482,9 @@ export class DishesService {
           })),
           yieldServes,
         );
+        pricedLines = rows.flatMap((l, i) =>
+          figured.lines[i].status === "untracked" ? [] : [{ inventoryId: l.inventory_id ?? null, exact: figured.lines[i].costPerServeExact }],
+        );
         cost = {
           perServe: figured.perServe,
           perServeExact: figured.perServeExact,
@@ -486,6 +495,7 @@ export class DishesService {
         };
       }
       const figures: DishFigures = { versionId: p.versionId, yieldServes, lineCount: rows.length, cost };
+      if (pricedLines) figures.pricedLines = pricedLines;
       if (opts.allergens) figures.allergens = rowAllergens(rows, yieldServes, allergenRows);
       if (goodsOf) figures.goods = goodsOf.get(p.versionId) ?? [];
       out.set(p.ownerId, figures);
@@ -629,17 +639,20 @@ export class DishesService {
     const client = this.db.getClient();
     const item = await client
       .from("restaurant_inventory")
-      .select("id")
+      .select("id, uom, bottle_size_ml, piece_grams, ml_grams, stock_live, last_counted_at")
       .eq("id", itemId)
       .eq("restaurant_id", restaurantId)
       .maybeSingle();
     if (item.error) this.failed("item read", item.error, sentence);
     if (!item.data) throw new NotFoundException(ITEM_NOT_THIS_HOUSE);
+    // A 0 stock means an empty shelf only if it was counted or something was received.
+    const lots = await client.from("inventory_lots").select("id").eq("restaurant_id", restaurantId).eq("inventory_id", itemId).limit(1);
+    if (lots.error) this.failed("item stock read", lots.error, sentence);
 
     const used = await this.all<any>("item line read", sentence, (from, to) =>
       client
         .from("recipe_lines")
-        .select("id, version_id, position, label, qty_entered, unit_code")
+        .select("id, version_id, position, label, qty_entered, unit_code, qty_base, base_unit, usable_pct")
         .eq("restaurant_id", restaurantId)
         .eq("inventory_id", itemId)
         .order("id", { ascending: true })
@@ -670,7 +683,19 @@ export class DishesService {
             );
       for (const r of rows) current.set(r.version_id, owner === "dish" ? r.dish_id : r.cocktail_id);
     }
-    return { used, ownerIds: [...new Set(current.values())] };
+    return { item: { ...(item.data as StockItem), last_counted_at: (item.data as StockItem).last_counted_at ?? null, has_lots: (lots.data ?? []).length > 0 }, used, ownerIds: [...new Set(current.values())] };
+  }
+
+  /**
+   * How many serves the stock on hand makes of one owner's current recipe
+   * (r108 g11), from this item's own lines in it. Not money: every role.
+   */
+  private servesIn(item: StockItem, used: any[], f: DishFigures | undefined) {
+    if (!f) return { servesFromStock: null, servesWhy: null };
+    const lines = used
+      .filter((l) => l.version_id === f.versionId)
+      .map((l) => ({ qtyBase: l.qty_base, baseUnit: l.base_unit as BaseUnit, usablePct: l.usable_pct ?? null }));
+    return servesFromStock(item, lines, f.yieldServes);
   }
 
   /** This item's own lines in one owner's current version, in recipe order. */
@@ -688,7 +713,7 @@ export class DishesService {
   async dishesUsingItem(restaurantId: string, itemId: string, role: string | null | undefined) {
     const money = seesHouseAmounts(role);
     const client = this.db.getClient();
-    const { used, ownerIds } = await this.currentUses(restaurantId, itemId, "dish", DISH_USE_UNREAD);
+    const { item, used, ownerIds } = await this.currentUses(restaurantId, itemId, "dish", DISH_USE_UNREAD);
     if (!ownerIds.length) return { dishes: [] };
 
     const dishes: any[] = [];
@@ -718,6 +743,9 @@ export class DishesService {
             price: money && d.price != null ? Number(d.price) : null,
             ...this.figureFields(f),
             uses: this.usesIn(used, f),
+            ...this.servesIn(item, used, f),
+            // Money: owner and manager only (the figures carry no lines for staff).
+            goodShare: money && f?.pricedLines ? itemShareOfServe(f.pricedLines, itemId) : null,
           };
         })
         // A pointer that moved since the lines were read leaves a dish with no line of this item: not listed.
@@ -735,7 +763,7 @@ export class DishesService {
   async drinksUsingItem(restaurantId: string, itemId: string, role: string | null | undefined) {
     const money = seesHouseAmounts(role);
     const client = this.db.getClient();
-    const { used, ownerIds } = await this.currentUses(restaurantId, itemId, "cocktail", DRINK_USE_UNREAD);
+    const { item, used, ownerIds } = await this.currentUses(restaurantId, itemId, "cocktail", DRINK_USE_UNREAD);
     if (!ownerIds.length) return { drinks: [] };
 
     const drinks: any[] = [];
@@ -765,6 +793,9 @@ export class DishesService {
             price: money && d.price != null ? Number(d.price) : null,
             ...this.figureFields(f),
             uses: this.usesIn(used, f),
+            ...this.servesIn(item, used, f),
+            // Money: owner and manager only (the figures carry no lines for staff).
+            goodShare: money && f?.pricedLines ? itemShareOfServe(f.pricedLines, itemId) : null,
           };
         })
         .filter((d) => d.uses.length > 0)
@@ -822,6 +853,11 @@ export class DishesService {
         goods: figures.get(d.id)?.goods ?? [],
       })),
     };
+  }
+
+  /** Where one drink or dish is sold: current menus, till buttons, drawn by (recipe-sold-through.ts). */
+  soldThrough(restaurantId: string, kind: "drink" | "dish", id: string, role: string | null | undefined) {
+    return readSoldThrough(this.db.getClient(), restaurantId, kind, id, role);
   }
 
   /**

@@ -12,6 +12,8 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { Link, useInRouterContext } from 'react-router-dom';
 import { ArrowDown, ArrowUp, Link2, Trash2 } from 'lucide-react';
+import { inventoryHref } from '../../../../services/api/itemDishes';
+
 import type { RecipeLineRole, RecipeLineStatus, ShelfItem, StatedWeights, WeighedBy, WeightNeeded } from '../../../../services/api/recipes';
 import { amountWithUnit, qtyText, readQty, unitChoices, unitWord, type RecipeUnit } from './units';
 import ShelfPicker, { kindWords } from './ShelfPicker';
@@ -424,6 +426,8 @@ export default function LineRow({
   const words = recipeWords(kind);
   const id = useId();
   const [picking, setPicking] = useState(fresh);
+  const routed = useInRouterContext();
+
   // What the line cost a serve just before it was switched off, for 3 s, so the one tap can be undone.
   // After the 3 s the row keeps its room, unseen, until the line is edited again, so its going shifts nothing (r103 need 4).
   const [undo, setUndo] = useState<{ cost: number | null; saved: DraftRow['saved']; spent: boolean } | null>(null);
@@ -452,6 +456,11 @@ export default function LineRow({
   useEffect(() => {
     if (fresh) pieceRef.current?.focus();
   }, [fresh]);
+  // Only a line that points at a good still on the shelf can open it. Only
+  // house managers get this editable row; staff read `LineRowRead`, which
+  // has no link, so a recipe line never offers staff the drawer. (Staff CAN open it
+  // by `?open=`; the drawer withholds cost from them. Only the offer is gated.)
+  const openHref = stocked && row.inventoryId && !row.itemGone ? inventoryHref(row.inventoryId) : null;
 
   const [added, setAdded] = useState<string | null>(null);
   const pick = (item: ShelfItem, said?: string) => {
@@ -553,6 +562,14 @@ export default function LineRow({
                 <span id={`${id}-piece-said`} className="cl-sr">{PIECE_SAID}</span>
               ) : null}
             </span>
+          ) : null}
+          {openHref ? (
+            routed ? (
+              <Link to={openHref} className="cl-rcp-open cl-focus">Open in Inventory</Link>
+            ) : (
+              <a href={openHref} className="cl-rcp-open cl-focus">Open in Inventory</a>
+            )
+
           ) : null}
         </div>
 

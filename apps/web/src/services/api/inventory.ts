@@ -100,7 +100,7 @@ export function normalizeInventoryItem(
     wac: item.wac ?? undefined,
     costProvenance: item.costProvenance ?? undefined,
     lotLocationCount: item.lotLocationCount ?? undefined,
-    openMl: item.openMl ?? 0,
+    openMl: item.rollupReadable === false ? undefined : (item.openMl ?? 0),
     velocityPerDay: item.velocityPerDay ?? undefined,
     daysOfCover: item.daysOfCover ?? undefined,
     reorderPoint: item.reorderPoint ?? undefined,
@@ -113,7 +113,13 @@ export function normalizeInventoryItem(
     usageUntil: item.usageUntil ?? undefined,
     usageQty: typeof item.usageQty === 'number' ? item.usageQty : undefined,
     analyticsReadable: item.analyticsReadable ?? true,
-    locations: item.locations ?? [],
+    lastSettledCost: typeof item.lastSettledCost === 'number' ? item.lastSettledCost : undefined,
+    previousSettledCost: typeof item.previousSettledCost === 'number' ? item.previousSettledCost : undefined,
+    settledCostsReadable: item.settledCostsReadable,
+    settledCostTaxBasis:
+      item.settledCostTaxBasis === 'net' || item.settledCostTaxBasis === 'gross_cost' ? item.settledCostTaxBasis : undefined,
+    settledCostsCapped: item.settledCostsCapped,
+    locations: item.locationsReadable === false ? undefined : (item.locations ?? []),
   } as InventoryItem;
 }
 
@@ -606,7 +612,25 @@ export interface ItemFigures {
     source: string;
   };
   costTrend: { readable: boolean; points: Array<{ receivedAt: string; unitCost: number }> | null; changePct: number | null; source: string };
+  /** What is on order and not yet received: quantities only, never a price. Absent from an older gateway. */
+  onOrder?: ItemOnOrder;
 }
+
+/** One open order of a good, in its own unit; `inBookUnit` is null when that unit is not the book's. */
+export interface ItemOpenOrder {
+  id: string;
+  orderNumber: string | null;
+  status: string;
+  openQty: number;
+  unit: string | null;
+  expected: string | null;
+  inBookUnit: number | null;
+}
+
+/** Sent = confirmed, on its way or part received; `arrivingInBookUnit` sums only those, or is null. */
+export type ItemOnOrder =
+  | { readable: true; source: string; sent: ItemOpenOrder[]; unsent: ItemOpenOrder[]; arrivingInBookUnit: number | null }
+  | { readable: false; source: string; sent: null; unsent: null; arrivingInBookUnit: null };
 
 /** One group of "Used in": a failed read is `lines: null`, never [] (ADR 0067). */
 export interface ItemUsedInGroup<T> {
@@ -622,6 +646,8 @@ export interface ItemMenuLine {
   byGlassPrice: number | null;
   bottlePrice: number | null;
   linkedBy?: 'inventory_item_id' | 'wine_library_id';
+  /** The current menu the line is on (r109 g2); absent from an older gateway. */
+  menuName?: string | null;
 }
 
 /** GET /inventory/:rid/item/:id/used-in */
@@ -635,6 +661,17 @@ export interface ItemUsedIn {
   /** Optional: an older gateway does not send it. */
   inDrinkRecipes?: ItemUsedInGroup<{ cocktailId: string; name: string; label: string; qtyEntered: number; unitCode: string }>;
   namedNotLinked: ItemUsedInGroup<ItemMenuLine>;
+  /** Till buttons mapped to this good (r109 g3). Optional: an older gateway does not send it. */
+  atTill?: ItemUsedInGroup<ItemTillButton>;
+}
+
+/** One till button that draws this good on a sale. No money. */
+export interface ItemTillButton {
+  id: string;
+  source: string;
+  itemName: string;
+  category: string | null;
+  saleUnit: string | null;
 }
 
 /** Under `inventory`, so every inventory write rereads them too. */
@@ -642,12 +679,37 @@ export const inventoryItemKeys = {
   figures: (restaurantId: string, itemId: string) => ['inventory', 'item', restaurantId, itemId, 'figures'] as const,
   usedIn: (restaurantId: string, itemId: string) => ['inventory', 'item', restaurantId, itemId, 'used-in'] as const,
   nutrition: (restaurantId: string, itemId: string) => ['inventory', 'item', restaurantId, itemId, 'nutrition'] as const,
+  nutritionCoverage: (restaurantId: string) => ['inventory', restaurantId, 'nutrition', 'coverage'] as const,
 };
 
 export async function getItemUsedIn(itemId: string, restaurantId?: string): Promise<ItemUsedIn> {
   const id = restaurantId || getActiveRestaurantId();
   if (!id) throw new Error('No restaurant ID available');
   const response = await apiClient.get<ItemUsedIn>(`${INVENTORY_PATH}/${id}/item/${encodeURIComponent(itemId)}/used-in`);
+  return response.data;
+}
+
+/**
+ * POST /inventory/:rid/item/:id/used-in/link (r109 g2): link one same-named
+ * current-menu line to this good. Owner/manager only; answers the fresh Used
+ * in, or 409 (not current, another name, already linked by another good).
+ */
+export async function linkUsedInLine(itemId: string, menuItemId: string, restaurantId?: string): Promise<ItemUsedIn> {
+  const id = restaurantId || getActiveRestaurantId();
+  if (!id) throw new Error('No restaurant ID available');
+  const response = await apiClient.post<ItemUsedIn>(
+    `${INVENTORY_PATH}/${id}/item/${encodeURIComponent(itemId)}/used-in/link`,
+    { menuItemId },
+  );
+  return response.data;
+}
+
+/** GET /inventory/:rid/use-counts: how many current recipes use each good. A good no recipe uses is absent. */
+export const inventoryUseCountsKey = (restaurantId: string) => ['inventory', 'use-counts', restaurantId] as const;
+export async function getUseCounts(restaurantId?: string): Promise<{ counts: Record<string, number> }> {
+  const id = restaurantId || getActiveRestaurantId();
+  if (!id) throw new Error('No restaurant ID available');
+  const response = await apiClient.get<{ counts: Record<string, number> }>(`${INVENTORY_PATH}/${id}/use-counts`);
   return response.data;
 }
 
@@ -750,6 +812,16 @@ const nutritionPath = (restaurantId: string | undefined, itemId: string) => {
   if (!id) throw new Error('No restaurant ID available');
   return `${INVENTORY_PATH}/${id}/item/${encodeURIComponent(itemId)}/nutrition`;
 };
+
+/** DD-r108-36: which of the house's items have their nutrition recorded (ids only, read whole). */
+export interface NutritionCoverage {
+  recordedItemIds: string[];
+  houseItems: number;
+}
+
+export async function getNutritionCoverage(restaurantId: string): Promise<NutritionCoverage> {
+  return (await apiClient.get<NutritionCoverage>(`${INVENTORY_PATH}/${restaurantId}/nutrition/coverage`)).data;
+}
 
 export async function getItemNutrition(itemId: string, restaurantId?: string): Promise<ItemNutrition> {
   return (await apiClient.get<ItemNutrition>(nutritionPath(restaurantId, itemId))).data;

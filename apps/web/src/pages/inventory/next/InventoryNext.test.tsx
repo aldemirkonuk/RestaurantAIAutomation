@@ -6,20 +6,27 @@
  * real ones. Heavy panels reused from the legacy page are stubbed: they own
  * their own tests, and none of them is under test here.
  */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { useLayoutEffect, type ReactNode } from 'react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { InvRow } from './useInventoryNextData';
 import { fmtPace, MAP_WORDS, mapTone, sold30 } from './useInventoryNextData';
 
-const mock = vi.hoisted(() => ({ data: {} as Record<string, unknown>, mapProps: null as Record<string, unknown> | null }));
+const mock = vi.hoisted(() => ({ data: {} as Record<string, unknown>, mapProps: null as Record<string, unknown> | null, priceRenders: new Map<string, number>() }));
+const terms = vi.hoisted(() => ({ busy: false }));
 const exportSpy = vi.hoisted(() => vi.fn(async (_opts: unknown) => undefined));
+vi.mock('../../../hooks/queries/useDataTerms', () => ({ useDataTermsSignInBusy: () => terms.busy }));
 vi.mock('../../../lib/tableExport', () => ({ exportTable: exportSpy }));
 
 vi.mock('./useInventoryNextData', async (orig) => ({
   ...(await orig<Record<string, unknown>>()),
   useInventoryNextData: () => mock.data,
+  // The table warms a row on intent (perf p8-3); this suite has no auth or client to warm against.
+  useWarmRow: () => () => undefined,
 }));
 vi.mock('../command/CellarMapView', () => ({
   CellarMapView: (p: Record<string, unknown>) => {
@@ -28,8 +35,14 @@ vi.mock('../command/CellarMapView', () => ({
   },
 }));
 vi.mock('../command/HousePriceCell', () => ({
-  HousePriceCell: ({ bottle, money }: { bottle: number | null; money?: (n: number | null) => string }) => (
-    <span data-testid="house-price">{money ? money(bottle) : String(bottle)}</span>
+  HousePriceCell: ({ bottle, money, inventoryId }: { bottle: number | null; money?: (n: number | null) => string; inventoryId?: string }) => (
+    <span
+      data-testid="house-price"
+      ref={() => {
+        /* counted per render below */
+      }}
+      data-count={(mock.priceRenders.set(String(inventoryId), (mock.priceRenders.get(String(inventoryId)) ?? 0) + 1), '')}
+    >{money ? money(bottle) : String(bottle)}</span>
   ),
 }));
 vi.mock('../../../components/inventory/PosMappingPanel', () => ({ PosMappingPanel: () => null, default: () => null }));
@@ -68,6 +81,8 @@ vi.mock('../../../components/inventory/AutoLocatePreviewModal', () => ({
 }));
 // The ADR 0192 research list (NameThisWine.tsx) and the insights rail.
 const research = vi.hoisted(() => ({ fetch: vi.fn(async (): Promise<unknown[]> => []) }));
+// DD-r108-36: the nutrition coverage read; pending unless a test answers it.
+const nutCov = vi.hoisted(() => ({ read: vi.fn((): Promise<unknown> => new Promise(() => undefined)) }));
 const insights = vi.hoisted(() => ({ props: [] as Record<string, unknown>[] }));
 const pos = vi.hoisted(() => ({ lines: vi.fn(async (): Promise<unknown> => ({ summary: { open_lines: 0 } })) }));
 vi.mock('../../../services/api/posHub', async (orig) => ({
@@ -87,6 +102,7 @@ vi.mock('../../../services/api/inventory', async (orig) => ({
   getItemFigures: vi.fn(() => new Promise(() => undefined)),
   getItemUsedIn: vi.fn(() => new Promise(() => undefined)),
   getItemNutrition: vi.fn(() => new Promise(() => undefined)),
+  getNutritionCoverage: nutCov.read,
 }));
 vi.mock('../../../services/api/itemDishes', async (orig) => ({
   ...(await orig<Record<string, unknown>>()),
@@ -148,7 +164,9 @@ function row(over: Partial<InvRow> = {}): InvRow {
     costProvenance: 'invoice',
     value: 480,
     lastCountedAt: '2026-09-30T10:00:00Z',
+    rollupReadable: true,
     openMl: null,
+    locationsReadable: true,
     zones: [{ locationId: 'z1', qty: 12 }],
     providerId: null,
     providerName: null,
@@ -432,6 +450,160 @@ describe('chips', () => {
     expect(screen.getByTestId('inv-row-b')).toBeTruthy();
   });
 
+  it('Price signals lists the goods whose last settled delivery moved past the house default, and only those (r104 g3)', () => {
+    mock.data = data({
+      rows: [
+        row({ id: 'up', lastSettledCost: 11.2, previousSettledCost: 10, settledCostsReadable: true, settledCostTaxBasis: 'net' }),
+        row({ id: 'flat', lastSettledCost: 10.5, previousSettledCost: 10, settledCostsReadable: true, settledCostTaxBasis: 'net' }),
+        row({ id: 'one', lastSettledCost: null, previousSettledCost: null, settledCostsReadable: true }),
+      ],
+    });
+    renderPage();
+    const chips = screen.getByTestId('inventory-chips');
+    const price = within(chips).getByRole('button', { name: /^Price signals 1$/ }) as HTMLButtonElement;
+    expect(price.disabled).toBe(false);
+    expect(price.title).toMatch(/more than 10 percent/);
+    expect(price.title).toMatch(/Compared here: both before tax\./);
+    fireEvent.click(price);
+    expect(screen.getByTestId('inv-row-up')).toBeTruthy();
+    expect(screen.queryByTestId('inv-row-flat')).toBeNull();
+    expect(screen.queryByTestId('inv-row-one')).toBeNull();
+  });
+
+  it('Price signals compares two costs only when both carry the same tax basis (r108/r109 inventory-1)', () => {
+    mock.data = data({
+      rows: [
+        row({ id: 'gross', lastSettledCost: 13, previousSettledCost: 11.8, settledCostsReadable: true, settledCostTaxBasis: 'gross_cost' }),
+        row({ id: 'mixed', lastSettledCost: 11.8, previousSettledCost: 10, settledCostsReadable: true, settledCostTaxBasis: null }),
+      ],
+    });
+    renderPage();
+    const price = within(screen.getByTestId('inventory-chips')).getByRole('button', { name: /^Price signals 1$/ }) as HTMLButtonElement;
+    expect(price.title).toMatch(/Compared here: both with tax\./);
+    fireEvent.click(price);
+    expect(screen.getByTestId('inv-row-gross')).toBeTruthy();
+    expect(screen.queryByTestId('inv-row-mixed')).toBeNull();
+  });
+
+  it('two settled costs with no common tax basis say "basis not stated", never a move', () => {
+    mock.data = data({
+      rows: [row({ id: 'mixed', lastSettledCost: 11.8, previousSettledCost: 10, settledCostsReadable: true, settledCostTaxBasis: null })],
+    });
+    renderPage();
+    const price = within(screen.getByTestId('inventory-chips')).getByRole('button', { name: /Price signals/ }) as HTMLButtonElement;
+    expect(price.disabled).toBe(true);
+    expect(price.textContent).toContain('—');
+    expect(price.title).toMatch(/^Basis not stated/);
+  });
+
+  it('Price signals says its count is partial when only the newest settled deliveries were read', () => {
+    mock.data = data({
+      rows: [
+        row({
+          id: 'up',
+          lastSettledCost: 11.2,
+          previousSettledCost: 10,
+          settledCostsReadable: true,
+          settledCostsCapped: true,
+          // A move counts only when both points name the same tax basis (#2325),
+          // so the row states one. Not in this branch's InvRow yet, hence the cast.
+          ...({ settledCostTaxBasis: 'net' } as unknown as Partial<InvRow>),
+        }),
+      ],
+    });
+    renderPage();
+    const price = within(screen.getByTestId('inventory-chips')).getByRole('button', { name: /^Price signals 1$/ }) as HTMLButtonElement;
+    expect(price.title).toMatch(/newest settled deliveries were read/);
+  });
+
+  it('Price signals says it could not be read, never zero, when the settled prices did not answer', () => {
+    mock.data = data({ rows: [row({ id: 'a', settledCostsReadable: false })] });
+    renderPage();
+    const price = within(screen.getByTestId('inventory-chips')).getByRole('button', { name: /Price signals/ }) as HTMLButtonElement;
+    expect(price.disabled).toBe(true);
+    expect(price.textContent).toContain('—');
+    expect(price.title).toMatch(/could not be read/);
+  });
+
+  it('Nutrition not recorded counts and lists the goods the coverage read does not name (DD-r108-36)', async () => {
+    nutCov.read.mockResolvedValueOnce({ recordedItemIds: ['has'], houseItems: 3 });
+    mock.data = data({ rows: [row({ id: 'has' }), row({ id: 'none1' }), row({ id: 'none2' })] });
+    renderPage();
+    const chips = screen.getByTestId('inventory-chips');
+    const nut = (await within(chips).findByRole('button', { name: /^Nutrition not recorded 2$/ })) as HTMLButtonElement;
+    expect(nut.disabled).toBe(false);
+    fireEvent.click(nut);
+    expect(screen.getByTestId('inv-row-none1')).toBeTruthy();
+    expect(screen.getByTestId('inv-row-none2')).toBeTruthy();
+    expect(screen.queryByTestId('inv-row-has')).toBeNull();
+  });
+
+  it("Fill what's in it opens from the Nutrition not recorded chip for a manager, never for staff (r108 g14)", async () => {
+    for (const canManage of [true, false]) {
+      nutCov.read.mockResolvedValueOnce({ recordedItemIds: ['has'], houseItems: 2 });
+      mock.data = data({ canManage, rows: [row({ id: 'has' }), row({ id: 'none1' })] });
+      renderPage();
+      fireEvent.click(await within(screen.getByTestId('inventory-chips')).findByRole('button', { name: /^Nutrition not recorded 1$/ }));
+      if (canManage) expect(screen.getByRole('button', { name: 'Fill what’s in it (1)' })).toBeTruthy();
+      else expect(screen.queryByTestId('ivn-lane-open')).toBeNull();
+      cleanup();
+    }
+  });
+
+  it('Nutrition not recorded never counts or lists a supply: it holds nothing to state', async () => {
+    nutCov.read.mockResolvedValueOnce({ recordedItemIds: ['has'], houseItems: 3 });
+    mock.data = data({
+      rows: [row({ id: 'has' }), row({ id: 'none1' }), row({ id: 'sup', wineId: null, name: 'Napkins', type: null, kind: null })],
+      rawItems: [{ id: 'sup', kind: 'supply', uom: 'each', display_name: 'Napkins' }],
+    });
+    renderPage();
+    const chips = screen.getByTestId('inventory-chips');
+    const nut = (await within(chips).findByRole('button', { name: /^Nutrition not recorded 1$/ })) as HTMLButtonElement;
+    fireEvent.click(nut);
+    expect(screen.getByTestId('inv-row-none1')).toBeTruthy();
+    expect(screen.queryByTestId('inv-row-sup')).toBeNull();
+  });
+
+  it('Nutrition not recorded is held, not shown at its old count, when a later re-read fails', async () => {
+    nutCov.read.mockResolvedValueOnce({ recordedItemIds: ['has'], houseItems: 2 });
+    mock.data = data({ rows: [row({ id: 'has' }), row({ id: 'none1' })] });
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter>
+          <InventoryNext />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await within(screen.getByTestId('inventory-chips')).findByRole('button', { name: /^Nutrition not recorded 1$/ });
+    nutCov.read.mockRejectedValueOnce(Object.assign(new Error('status 503'), { response: { status: 503, data: {} } }));
+    await qc.invalidateQueries({ queryKey: ['inventory', 'r1', 'nutrition', 'coverage'] });
+    await waitFor(() => expect(screen.getByTestId('iv-chip-nutrition-unread')).toBeTruthy());
+    expect((screen.getByTestId('iv-chip-nutrition-unread') as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('Nutrition not recorded says it could not be read, never 0 and never every good, when the read fails', async () => {
+    nutCov.read.mockRejectedValueOnce(Object.assign(new Error('status 503'), { response: { status: 503, data: {} } }));
+    mock.data = data({ rows: [row({ id: 'a' }), row({ id: 'b' })] });
+    renderPage();
+    await waitFor(() =>
+      expect((screen.getByTestId('iv-chip-nutrition-unread') as HTMLButtonElement).title).toMatch(/could not be read/),
+    );
+    const nut = screen.getByTestId('iv-chip-nutrition-unread') as HTMLButtonElement;
+    expect(nut.disabled).toBe(true);
+    expect(nut.textContent).toContain('—');
+    expect(nut.textContent).not.toMatch(/\b[02]\b/);
+  });
+
+  it('Price signals is a cost figure: staff are not shown the chip', () => {
+    mock.data = data({
+      canManage: false,
+      rows: [row({ id: 'up', lastSettledCost: 11.2, previousSettledCost: 10, settledCostsReadable: true })],
+    });
+    renderPage();
+    expect(within(screen.getByTestId('inventory-chips')).queryByRole('button', { name: /Price signals/ })).toBeNull();
+  });
+
   it('shows the house price editor only to owners and managers', () => {
     mock.data = data({ rows: [row()], canManage: true });
     const { unmount } = renderPage();
@@ -504,12 +676,12 @@ describe('The Tools row offers only what this session can do (INV-W18)', () => {
 });
 
 describe('The Cellar map speaks the page\'s words (INV-W19)', () => {
-  it('hands the map the table\'s tint rule and the chips\' words', () => {
+  it('hands the map the table\'s tint rule and the chips\' words', async () => {
     mock.mapProps = null;
     mock.data = data({ rows: [row({ id: 'a', name: 'Barolo' })] });
     renderPage();
     fireEvent.click(screen.getByRole('button', { name: 'Cellar map' }));
-    expect(screen.getByTestId('cellar-map')).toBeTruthy();
+    expect(await screen.findByTestId('cellar-map')).toBeTruthy();
     // Re-read through the declared type: the `= null` above narrows it for tsc.
     const props = mock.mapProps as Record<string, unknown> | null;
     expect(props?.toneOf).toBe(mapTone);
@@ -895,6 +1067,17 @@ describe('a side read that did not answer is named, never read as health (INV-W2
     expect(s).toContain('This page does not read a market price yet, so the market reads unknown, not zero.');
     expect(s).not.toContain('No title has a market price');
   });
+
+  // QA round 10b: a failed rollup read is not "no cost on the books".
+  it('says the value at cost could not be read when the costs were not read', () => {
+    mock.data = data({ rows: [row({ rollupReadable: false, wac: null, value: null })] });
+    renderPage();
+    const tr = screen.getByTestId('inventory-table').querySelector('tbody tr:not(.iv-group)') as HTMLElement;
+    expect(tr.querySelector('td[data-label="Value at cost"]')!.textContent).toBe('could not be read');
+    const s = readSentence([row({ rollupReadable: false, wac: null, value: null })], { state: 'recorded', code: 'EUR' }, true);
+    expect(s).toContain('The costs could not be read');
+    expect(s).not.toContain('No title has a cost');
+  });
 });
 
 describe('counts read with grouped digits, as money does (INV-W33)', () => {
@@ -1028,7 +1211,7 @@ describe('a title no zone holds reads "none on hand" or "Unassigned" (INV-W34)',
 });
 
 describe('INV-W38 — the view is the URL', () => {
-  function renderAt(url: string, before: string[] = []) {
+  function renderAt(url: string, before: string[] = [], extra: ReactNode = null) {
     const seen = { path: '', search: '', back: () => undefined as void, replace: (_to: string) => undefined as void };
     function Probe() {
       const loc = useLocation();
@@ -1049,6 +1232,7 @@ describe('INV-W38 — the view is the URL', () => {
             <Route path="/home" element={<div data-testid="home" />} />
           </Routes>
           <Probe />
+          {extra}
         </MemoryRouter>
       </QueryClientProvider>,
     );
@@ -1090,6 +1274,23 @@ describe('INV-W38 — the view is the URL', () => {
     act(() => seen.back());
     expect(screen.queryByTestId('ivd-cards')).toBeNull();
     expect(new URLSearchParams(seen.search).has('open')).toBe(false);
+  });
+
+  it('(e2) Previous and Next good replace ?open= in place, so one Back still closes the drawer (r108 g12)', () => {
+    mock.data = data({ rows: two() });
+    const seen = renderAt('/inventory', ['/home']);
+    fireEvent.click(screen.getByTestId('inv-row-b').querySelector('button[aria-expanded]')!);
+    expect(new URLSearchParams(seen.search).get('open')).toBe('b');
+    const prev = screen.getByRole('button', { name: 'Previous good' }) as HTMLButtonElement;
+    const next = screen.getByRole('button', { name: 'Next good' }) as HTMLButtonElement;
+    // The list shows a above b, so b is the last: nothing below it.
+    expect(next.disabled).toBe(true);
+    fireEvent.click(prev);
+    expect(new URLSearchParams(seen.search).get('open')).toBe('a');
+    expect(screen.getByRole('heading', { name: 'Ankara Red' })).toBeTruthy();
+    act(() => seen.back());
+    expect(screen.queryByTestId('ivd-cards')).toBeNull();
+    expect(seen.path).toBe('/inventory');
   });
 
   it('(g) a carried food lists under Food, and the kind is kept in the URL', () => {
@@ -1193,6 +1394,29 @@ describe('INV-W38 — the view is the URL', () => {
     expect(seen.path).toBe('/home');
   });
 
+  it('(g1) after Back closes a drawer opened by its Used in count, the next good does not open scrolled to Used in', async () => {
+    mock.data = data({ rows: [row({ id: 'a', wineId: 'wa', name: 'Ankara Red', producer: 'A', usedIn: 3 }), row({ id: 'b', wineId: 'wb', name: 'Istanbul White', producer: 'B', usedIn: 2 })] });
+    const spy = vi.fn();
+    const was = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = spy;
+    try {
+      const seen = renderAt('/inventory', ['/home']);
+      const toUsed = () => spy.mock.contexts.filter((el) => (el as Element).id === 'ivd-used').length;
+      fireEvent.click(screen.getByLabelText(/Used in 3 recipes/));
+      await waitFor(() => expect(toUsed()).toBe(1));
+      // Browser Back is a history step: it drops ?open= without Close ever running.
+      act(() => seen.back());
+      expect(screen.queryByTestId('ivd-cards')).toBeNull();
+      spy.mockClear();
+      fireEvent.click(screen.getByTestId('inv-row-b').querySelector('button[aria-expanded]')!);
+      expect(screen.getByRole('heading', { name: 'Istanbul White' })).toBeTruthy();
+      await new Promise((r) => setTimeout(r, 400));
+      expect(toUsed()).toBe(0);
+    } finally {
+      Element.prototype.scrollIntoView = was;
+    }
+  });
+
   it('(g) Close on a drawer a link opened closes in place and never leaves the page', () => {
     mock.data = data({ rows: two() });
     const seen = renderAt('/inventory?open=b', ['/home']);
@@ -1227,11 +1451,54 @@ describe('INV-W38 — the view is the URL', () => {
     expect(screen.queryByTestId('ivd-evidence')).toBeNull();
   });
 
+  it("an owner who has not accepted the terms meets the sheet alone: a link's drawer waits, then opens on acceptance", () => {
+    terms.busy = true;
+    try {
+      mock.data = data({ rows: two() });
+      const seen = renderAt('/inventory?open=b');
+      expect(screen.queryByRole('heading', { name: 'Istanbul White' })).toBeNull();
+      expect(screen.queryByTestId('ivd-cards')).toBeNull();
+      // The link survives, so the drawer opens once the terms are accepted.
+      expect(new URLSearchParams(seen.search).get('open')).toBe('b');
+      cleanup();
+      terms.busy = false;
+      renderAt('/inventory?open=b');
+      expect(screen.getByRole('heading', { name: 'Istanbul White' })).toBeTruthy();
+    } finally {
+      terms.busy = false;
+    }
+  });
+
   it('opens the title a ?highlight= link names, by row id or by wine id', () => {
     mock.data = data({ rows: two() });
     renderAt('/inventory?highlight=wb');
     expect(screen.getByTestId('inv-row-b').getAttribute('aria-selected')).toBe('true');
     expect(screen.getByTestId('inv-row-a').getAttribute('aria-selected')).toBe('false');
+  });
+
+  it("a link's good is scrolled to before the layout phase ends, and at once (a passive effect fails this)", () => {
+    mock.data = data({ rows: two() });
+    const log: string[] = [];
+    const was = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element, o?: boolean | ScrollIntoViewOptions) {
+      log.push(`scroll:${this.id}:${JSON.stringify(o)}`);
+    };
+    function EndProbe() {
+      useLayoutEffect(() => {
+        log.push('layout-end');
+      }, []);
+      return null;
+    }
+    try {
+      renderAt('/inventory?open=b', [], <EndProbe />);
+      const mine = log.filter((l) => l.startsWith('scroll:iv-row-b'));
+      // The table (first paint) and this page both put the page on the row; each is at once and in the layout phase.
+      expect(mine.length).toBeGreaterThan(0);
+      expect(new Set(mine)).toEqual(new Set(['scroll:iv-row-b:{"block":"center","behavior":"instant"}']));
+      expect(log.lastIndexOf(mine[0])).toBeLessThan(log.indexOf('layout-end'));
+    } finally {
+      Element.prototype.scrollIntoView = was;
+    }
   });
 
   it('keeps what a person narrowed to in the URL, and drops it again at the default', () => {
@@ -1271,17 +1538,18 @@ describe('INV-W39 — the book has a name', () => {
 describe('the acts ported from the legacy page (founder 2026-10-31: port all 5, then flip)', () => {
   const cave = { id: 'z1', name: 'Cave', type: 'cellar', capacity: 100, currentCount: 0, temperature: '55°F', color: '#000' };
 
-  it('A delivery without an order opens the shared workspace from the empty house and from Tools, and refreshes the book when saved', () => {
+  it('A delivery without an order opens the shared workspace from the empty house and from Tools, and refreshes the book when saved', async () => {
     mock.data = data({ rows: [] });
     const first = renderPage();
     fireEvent.click(screen.getByRole('button', { name: 'A delivery without an order' }));
-    expect(screen.getByTestId('manual-receipt')).toBeTruthy();
+    expect(await screen.findByTestId('manual-receipt')).toBeTruthy();
     first.unmount();
 
     ported.receipt = null;
     mock.data = data({ rows: [row()] });
     renderPage();
     fireEvent.click(within(document.getElementById('iv-tools')!).getByRole('button', { name: 'A delivery without an order' }));
+    await screen.findByTestId('manual-receipt');
     expect(ported.receipt).not.toBeNull();
     expect(ported.receipt!.isOpen).toBe(true);
     expect(typeof ported.receipt!.onSaved).toBe('function');
@@ -1292,7 +1560,7 @@ describe('the acts ported from the legacy page (founder 2026-10-31: port all 5, 
     mock.data = data({ rows: [row()] });
     renderPage();
     fireEvent.click(within(document.getElementById('iv-tools')!).getByRole('button', { name: 'Start an auction lot' }));
-    expect(screen.getByTestId('auction-start')).toBeTruthy();
+    expect(await screen.findByTestId('auction-start')).toBeTruthy();
     const onCarry = ported.auction!.onCarry as (i: unknown) => Promise<{ inventoryId: string }>;
     const out = await onCarry({ wine: { id: 'w9' }, quantity: 6, costPerBottle: 42 });
     expect(ported.create).toHaveBeenCalledWith(
@@ -1302,11 +1570,11 @@ describe('the acts ported from the legacy page (founder 2026-10-31: port all 5, 
     expect(out).toEqual({ inventoryId: 'inv-new' });
   });
 
-  it('the auction start is reachable from the empty house too', () => {
+  it('the auction start is reachable from the empty house too', async () => {
     mock.data = data({ rows: [] });
     renderPage();
     fireEvent.click(screen.getByRole('button', { name: 'Start an auction lot' }));
-    expect(screen.getByTestId('auction-start')).toBeTruthy();
+    expect(await screen.findByTestId('auction-start')).toBeTruthy();
   });
 
   it('Auto-Locate is handed to Storage locations, plans by wine id, and assigns what the manager confirms', async () => {
@@ -1318,9 +1586,10 @@ describe('the acts ported from the legacy page (founder 2026-10-31: port all 5, 
     });
     renderPage();
     fireEvent.click(within(document.getElementById('iv-tools')!).getByRole('button', { name: 'Storage locations' }));
+    await screen.findByTestId('storage-manager');
     expect(typeof ported.slm!.onAutoLocate).toBe('function');
     act(() => (ported.slm!.onAutoLocate as () => void)());
-    expect(screen.getByTestId('auto-locate-preview')).toBeTruthy();
+    expect(await screen.findByTestId('auto-locate-preview')).toBeTruthy();
     const plan = ported.preview!.result as { assignments: { wineId: string; locationId: string; quantity: number }[] };
     expect(plan.assignments).toEqual([expect.objectContaining({ wineId: 'w1', locationId: 'z1', quantity: 3 })]);
     await act(async () => {
@@ -1331,7 +1600,7 @@ describe('the acts ported from the legacy page (founder 2026-10-31: port all 5, 
     ok.mockRestore();
   });
 
-  it('Auto-Locate waits, and says so, when what is already placed could not be read', () => {
+  it('Auto-Locate waits, and says so, when what is already placed could not be read', async () => {
     const said = vi.spyOn(toast, 'error').mockImplementation(() => '' as never);
     ported.preview = null;
     mock.data = data({
@@ -1340,13 +1609,14 @@ describe('the acts ported from the legacy page (founder 2026-10-31: port all 5, 
     });
     renderPage();
     fireEvent.click(within(document.getElementById('iv-tools')!).getByRole('button', { name: 'Storage locations' }));
+    await screen.findByTestId('storage-manager');
     act(() => (ported.slm!.onAutoLocate as () => void)());
     expect(screen.queryByTestId('auto-locate-preview')).toBeNull();
     expect(said.mock.calls[0][0]).toMatch(/^Auto-Locate waits/);
     said.mockRestore();
   });
 
-  it('Auto-Locate leaves out a title whose count was not read rather than planning it as one bottle', () => {
+  it('Auto-Locate leaves out a title whose count was not read rather than planning it as one bottle', async () => {
     const note = vi.spyOn(toast, 'message').mockImplementation(() => '' as never);
     mock.data = data({
       rows: [row({ id: 'a', wineId: 'w1', type: 'red', stock: 3, shadow: 0 }), row({ id: 'b', wineId: 'w2', stock: null })],
@@ -1354,7 +1624,9 @@ describe('the acts ported from the legacy page (founder 2026-10-31: port all 5, 
     });
     renderPage();
     fireEvent.click(within(document.getElementById('iv-tools')!).getByRole('button', { name: 'Storage locations' }));
+    await screen.findByTestId('storage-manager');
     act(() => (ported.slm!.onAutoLocate as () => void)());
+    await screen.findByTestId('auto-locate-preview');
     const plan = ported.preview!.result as { assignments: { wineId: string }[] };
     expect(plan.assignments.map((x) => x.wineId)).toEqual(['w1']);
     expect(note.mock.calls[0][0]).toMatch(/^1 title is left out of the plan/);
@@ -1603,6 +1875,14 @@ describe('the rest of the census: keys, realtime, POS queue, count-sheet notes (
     expect(screen.queryByTestId('inventory-selbar')).toBeNull();
   });
 
+  it('Cmd/Ctrl+A over 1,200 goods selects all 1,200 while the table draws a few dozen (r104 g2)', () => {
+    mock.data = data({ rows: Array.from({ length: 1200 }, (_, i) => row({ id: `bulk${i}`, wineId: `bw${i}`, name: `Good ${i}` })) });
+    renderPage();
+    expect(document.querySelectorAll('tr.iv-row').length).toBeLessThanOrEqual(80);
+    fireEvent.keyDown(document.body, { key: 'a', ctrlKey: true });
+    expect(screen.getByTestId('inventory-selbar').textContent).toMatch(/1,?200 selected/);
+  });
+
   it('the arrows step between titles and Space on a title ticks it', () => {
     mock.data = data({ rows: three() });
     renderPage();
@@ -1722,6 +2002,13 @@ describe('the legacy velocity sort and column-header sort (round 4)', () => {
     expect(screen.getByTestId('inventory-footer').textContent).toContain('sorted Name');
     fireEvent.click(screen.getByRole('button', { name: 'Title' }));
     expect(screen.getByTestId('inventory-footer').textContent).toContain('sorted Needs you first');
+  });
+
+  it('the Used in header says ascending, because the list leads with the fewest recipes (r106 walk)', () => {
+    mock.data = data({ rows: [row({ id: 'a', name: 'Beta', usedIn: 4 }), row({ id: 'b', name: 'Alpha', usedIn: 0 })] });
+    renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Used in' }));
+    expect(screen.getByRole('columnheader', { name: 'Used in' }).getAttribute('aria-sort')).toBe('ascending');
   });
 });
 
@@ -1955,5 +2242,27 @@ describe('/inventory on a phone', () => {
     renderPage();
     expect(screen.queryByTestId('inventory-count-bar')).toBeNull();
     expect(screen.getByTestId('contextual-insights')).toBeTruthy();
+  });
+});
+
+describe('the table css', () => {
+  it('lets rows off the screen skip layout, on the phone width only', () => {
+    const css = readFileSync(join(__dirname, 'inventory-next.css'), 'utf8');
+    const head = css.indexOf('@media (max-width: 640px) {');
+    expect(head).toBeGreaterThan(-1);
+    // the media block ends where its braces balance
+    let depth = 0;
+    let end = head;
+    for (let i = css.indexOf('{', head); i < css.length; i++) {
+      if (css[i] === '{') depth++;
+      if (css[i] === '}' && --depth === 0) {
+        end = i;
+        break;
+      }
+    }
+    const phone = css.slice(head, end);
+    expect(phone).toMatch(/\.iv-table tbody tr\s*\{[^}]*content-visibility:\s*auto;[^}]*contain-intrinsic-size:\s*auto 56px/);
+    // and nowhere outside it
+    expect(css.slice(0, head) + css.slice(end)).not.toMatch(/content-visibility/);
   });
 });

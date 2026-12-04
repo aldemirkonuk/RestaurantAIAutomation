@@ -5,8 +5,15 @@
  * is: menu lines linked to the item, the house's cocktails that name it, and
  * menu lines that only carry its name. The last group is never counted in
  * usage. A group whose read failed says so; it is never drawn as empty (ADR
- * 0067). No menu page links a line to an item yet, so the unlinked group says
- * what it is and offers no "Link this".
+ * 0067). An owner or manager links an unlinked line from here (r109 g2,
+ * POST …/used-in/link): "Link to this good", then a sentence naming the line,
+ * its menu and what the link changes, then "Link it". The line then moves into
+ * "Sold as", and the groups hold their height for one frame so nothing under
+ * them jumps.
+ *
+ * "At the till" (r109 g3) lists the till buttons mapped to the good, which
+ * are what move its stock on a sale: "Gin & Tonic · by the glass · Square".
+ * No money is in it, so staff see it too; a manager can open Map POS buttons.
  *
  * An empty group is said as "None" under the server's own sentence for it,
  * which names the state (no current menu, not a catalogue drink); the drawer
@@ -27,8 +34,10 @@
  * read answers, or when it fails, the drink is the used-in read's one line,
  * and a failed read says its cards could not be read, with Read again.
  */
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useInRouterContext } from 'react-router-dom';
-import type { ItemMenuLine, ItemUsedIn as UsedIn, ItemUsedInGroup } from '../../../services/api/inventory';
+import HeldReading from './HeldReading';
+import type { ItemMenuLine, ItemTillButton, ItemUsedIn as UsedIn, ItemUsedInGroup } from '../../../services/api/inventory';
 import {
   dishHref,
   type ItemDish,
@@ -36,6 +45,9 @@ import {
   type ItemDishes,
   type ItemDrink,
   type ItemDrinks,
+  type ItemGoodShare,
+  type ItemServes,
+  type ServesWhy,
 } from '../../../services/api/itemDishes';
 import { cellMoney, type HouseCurrency } from './useInventoryNextData';
 // A share in the house's form, as its money is: "%13,1" beside "₺12,00" (r23 walk).
@@ -77,9 +89,15 @@ export function fmtRecipeQty(n: number, code: string | null = null): string {
   return formatHouseNumber(n, code, { max: 2 });
 }
 
+/**
+ * A recipe's card mounts from a read that has landed, so it has nothing to
+ * wait for: it holds no height (data-settled releases the 94 px floor the
+ * drawer's own cards keep while they read), and the room under a short card is
+ * not left blank (r106 walk, a ~40 px band at 375; r107 g3).
+ */
 function DishCard({ id, title, value, sub, warn }: { id: string; title: string; value: string; sub?: string; warn?: boolean }) {
   return (
-    <div className="ivd-card" data-testid={id}>
+    <div className="ivd-card" data-testid={id} data-settled="true">
       <span className="ivd-card-k">{title}</span>
       <span className="ivd-card-v" data-warn={warn ? 'true' : undefined}>{value}</span>
       {sub ? <span className="ivd-card-s">{sub}</span> : null}
@@ -101,6 +119,46 @@ const RECIPE_WORDS = {
   drink: { per: 'Used per serve', perId: 'per-serve', cost: 'Cost per serve', share: 'Pour cost', shareId: 'pour-cost', noPrice: 'Not on the drink' },
 } as const;
 
+/** Why the serves the stock makes are not known, in the house's words; never 0. */
+export const SERVES_WHY: Record<ServesWhy, string> = {
+  size_not_known: 'the bottle size is not recorded',
+  pack_size_not_known: 'what one pack holds is not recorded',
+  unit_mismatch: 'the recipe measures it another way than the shelf counts it',
+  no_yield: 'the recipe does not say how many it makes',
+  stock_unread: 'the stock on hand could not be read',
+  never_counted: 'the stock has not been counted or received yet',
+};
+
+/**
+ * "From stock": how many serves (plates) the stock on hand makes, the
+ * theoretical use run in reverse (r108 g11). A quantity, not money, so every
+ * role sees it. Unknown is "Not known" with why, never 0; 0 is said only when
+ * the shelf holds less than one.
+ */
+export function servesFromStockWords(
+  s: ItemServes,
+  kind: 'dish' | 'drink',
+  code: string | null,
+): { value: string; sub?: string } {
+  const one = kind === 'dish' ? 'plate' : 'serve';
+  const n = s.servesFromStock;
+  if (n === null || n === undefined) return { value: 'Not known', sub: s.servesWhy ? SERVES_WHY[s.servesWhy] : undefined };
+  if (n === 0) return { value: `Not enough for one ${one}` };
+  return { value: `Enough for ${formatHouseNumber(n, code, { digits: 0 })} ${n === 1 ? one : `${one}s`}` };
+}
+
+/**
+ * "This good": its share of the serve's cost (r108 g17), so the drawer says
+ * which recipes this good drives. A share of the priced part says so; an
+ * unpriced line of this good is "Not priced", never 0 %.
+ */
+export function goodShareWords(s: ItemGoodShare, code: string | null): { value: string; sub?: string } {
+  if (s.unpriced) return { value: 'Not priced', sub: 'this good has no price yet' };
+  if (s.pct === null) return { value: 'Not known' };
+  const value = formatHousePercent(s.pct, code, { digits: 0 });
+  return { value, sub: s.ofPricedPart ? `of the priced part (${s.priced} of ${s.of} lines)` : 'of the cost' };
+}
+
 /** One dish or drink that uses the good: its name as a link, then its cards. */
 function RecipeBlock({
   kind,
@@ -115,6 +173,7 @@ function RecipeBlock({
   canManage,
   currency,
   tax,
+  serves,
 }: {
   kind: 'dish' | 'drink';
   id: string;
@@ -128,8 +187,11 @@ function RecipeBlock({
   canManage: boolean;
   currency: HouseCurrency;
   tax: ListTax;
+  serves: ItemServes & { goodShare?: ItemGoodShare | null };
 }) {
   const w = RECIPE_WORDS[kind];
+  const fromStock = serves.servesFromStock === undefined ? null : servesFromStockWords(serves, kind, currency.code);
+  const goodShare = canManage && serves.goodShare ? goodShareWords(serves.goodShare, currency.code) : null;
   const t = `ivd-${kind}-${id}`;
   const known = y !== null && y > 0;
   const perServe = known ? uses.map((u) => `${fmtRecipeQty(u.qtyEntered / y, currency.code)} ${u.unitCode}`).join(' + ') : '';
@@ -148,6 +210,7 @@ function RecipeBlock({
           value={known && perServe ? perServe : 'Not known'}
           sub={known && y > 1 ? `in a batch of ${y}` : undefined}
         />
+        {fromStock ? <DishCard id={`${t}-from-stock`} title="From stock" value={fromStock.value} sub={fromStock.sub} /> : null}
         {canManage && cost !== null ? (
           <DishCard
             id={`${t}-cost`}
@@ -156,6 +219,7 @@ function RecipeBlock({
             sub={cost.complete ? undefined : `${cost.priced} of ${cost.of} lines priced`}
           />
         ) : null}
+        {goodShare ? <DishCard id={`${t}-good-share`} title="This good" value={goodShare.value} sub={goodShare.sub} /> : null}
         {canManage ? (
           <DishCard id={`${t}-price`} title="Price" value={price !== null ? cellMoney(price, currency) : w.noPrice} />
         ) : null}
@@ -188,6 +252,7 @@ function DishBlock({ dish, canManage, currency, tax }: { dish: ItemDish; canMana
       canManage={canManage}
       currency={currency}
       tax={tax}
+      serves={dish}
     />
   );
 }
@@ -207,6 +272,7 @@ function DrinkBlock({ drink, canManage, currency, tax }: { drink: ItemDrink; can
       canManage={canManage}
       currency={currency}
       tax={tax}
+      serves={drink}
     />
   );
 }
@@ -219,6 +285,7 @@ function Group<T>({
   testid,
   hideWhenEmpty,
   unread,
+  act,
 }: {
   title: string;
   group: ItemUsedInGroup<T>;
@@ -229,6 +296,8 @@ function Group<T>({
   hideWhenEmpty?: boolean;
   /** Replaces the generic unread sentence with one that names the group. */
   unread?: string;
+  /** What a person may do with one line, drawn under it (the unlinked group's Link). */
+  act?: (l: T) => ReactNode;
 }) {
   if (!group.readable || group.lines === null) {
     return (
@@ -261,10 +330,117 @@ function Group<T>({
             <li key={v.key}>
               {v.to ? <LineLink to={v.to}>{v.text}</LineLink> : <span>{v.text}</span>}
               {v.side || v.tag ? <span className="ivd-dim">{[v.side, v.tag].filter(Boolean).join(' · ')}</span> : null}
+              {act ? act(l) : null}
+
             </li>
           );
         })}
       </ul>
+    </section>
+  );
+}
+
+/**
+ * Link one unlinked line (r109 g2): the button, then the sentence that says
+ * what linking changes, then the act. A refusal (another name, already linked
+ * by another good, no longer current) is said under it and links nothing.
+ */
+function LinkLine({ line, good, onLink }: { line: ItemMenuLine; good: string; onLink: (menuItemId: string) => Promise<void> }) {
+  const [phase, setPhase] = useState<'idle' | 'confirm' | 'busy'>('idle');
+  const [refused, setRefused] = useState<string | null>(null);
+  if (phase === 'idle') {
+    return (
+      <button type="button" className="iv-btn iv-focus ivd-link-btn" onClick={() => setPhase('confirm')}>
+        Link to this good
+      </button>
+    );
+  }
+  const menu = line.menuName ? `the menu “${line.menuName}”` : 'the current menu';
+  return (
+    <div className="ivd-link-confirm" role="group" aria-label={`Link ${line.name} to ${good}`}>
+      <p className="iv-said" data-testid="ivd-link-sentence">
+        Link “{line.name}” on {menu} to {good}? It then counts as {good} on the current menu, and a later price or name
+        correction on that line sets {good}’s menu price or name. A menu made current later does not carry this link.
+      </p>
+      {refused ? (
+        <p className="iv-note" role="alert">
+          {refused}
+        </p>
+      ) : null}
+      <button
+        type="button"
+        className="iv-btn iv-focus ivd-link-btn"
+        data-seal="true"
+        disabled={phase === 'busy'}
+        onClick={() => {
+          setPhase('busy');
+          setRefused(null);
+          onLink(line.menuItemId).catch((e: unknown) => {
+            setRefused(e instanceof Error && e.message ? e.message : 'The line could not be linked. Nothing was linked.');
+            setPhase('confirm');
+          });
+        }}
+      >
+        {phase === 'busy' ? 'Linking…' : 'Link it'}
+      </button>{' '}
+      <button type="button" className="iv-btn iv-focus ivd-link-btn" disabled={phase === 'busy'} onClick={() => setPhase('idle')}>
+        Not now
+      </button>
+    </div>
+  );
+}
+
+const TILL_WORDS: Record<string, string> = { '*': 'every till', square: 'Square', toast: 'Toast', clover: 'Clover', lightspeed: 'Lightspeed' };
+const SALE_UNIT_WORDS: Record<string, string> = { glass: 'by the glass', bottle: 'by the bottle' };
+
+/** "Gin & Tonic · by the glass · Square": the button, how it sells, which till. */
+export function tillButtonWords(b: ItemTillButton): string {
+  const till = TILL_WORDS[b.source.toLowerCase()] ?? b.source.charAt(0).toUpperCase() + b.source.slice(1);
+  return [b.itemName || 'A button with no name', b.saleUnit ? SALE_UNIT_WORDS[b.saleUnit] ?? b.saleUnit : null, till]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+export const TILL_NONE = 'No till button draws this good, so a till sale does not move it.';
+export const TILL_FOOD = 'A dish sale does not draw its foods yet.';
+export const TILL_RECIPE = 'A button pointed at a recipe is not listed here; recipes are not drawn at the till yet.';
+export const TILL_UNREAD = 'Which till buttons draw this good could not be read here.';
+
+/** The till buttons that draw this good down on a sale (r109 g3). An older gateway's absent group is unread. */
+function AtTheTill({ group, kind, onMapTill }: { group: ItemUsedInGroup<ItemTillButton> | undefined; kind: string | null; onMapTill?: () => void }) {
+  const read = !!group && group.readable && group.lines !== null;
+  const lines = read ? (group.lines ?? []) : [];
+  return (
+    <section className="ivd-used-g" data-testid="ivd-used-till">
+      <h4 className="ivd-used-h">At the till</h4>
+      {!read ? (
+        <p className="iv-note">{TILL_UNREAD}</p>
+      ) : lines.length === 0 ? (
+        <p className="iv-said" data-testid="ivd-used-till-none">
+          {TILL_NONE}
+        </p>
+      ) : (
+        <ul className="ivd-used-list">
+          {lines.map((b) => (
+            <li key={b.id}>
+              <span>{tillButtonWords(b)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {read ? (
+        <p className="iv-note">
+          {kind === 'food' ? `${TILL_FOOD} ` : ''}
+          {TILL_RECIPE}
+        </p>
+      ) : null}
+      {onMapTill ? (
+        <p className="iv-note">
+          <button type="button" className="iv-linkish iv-focus ivd-till-map" onClick={onMapTill}>
+            Change on Map POS buttons
+          </button>
+        </p>
+      ) : null}
     </section>
   );
 }
@@ -309,6 +485,8 @@ export default function ItemUsedIn({
   onRetry,
   onRetryDishes,
   onRetryDrinks,
+  onLink,
+  onMapTill,
 }: {
   load: UsedInLoad;
   dishes: DishesLoad;
@@ -321,7 +499,38 @@ export default function ItemUsedIn({
   onRetry: () => void;
   onRetryDishes: () => void;
   onRetryDrinks?: () => void;
+  /** Link an unlinked line to this good (owner/manager); resolves once the fresh Used in is in place, rejects with words. */
+  onLink?: (menuItemId: string) => Promise<void>;
+  /** Open the house's Map POS buttons (managers only; the drawer closes first). */
+  onMapTill?: () => void;
 }) {
+  // A link moves a line from the unlinked group into Sold as. The groups hold
+  // the height they had for the one frame the move is drawn in, so the dish
+  // recipes under them are not pulled up under the reader, then let go (#2284).
+  const holdRef = useRef<HTMLDivElement | null>(null);
+  const data = load.status === 'ready' ? load.data : null;
+  useEffect(() => {
+    const el = holdRef.current;
+    if (!el || el.style.minHeight === '') return;
+    const f = window.requestAnimationFrame(() => {
+      el.style.minHeight = '';
+    });
+    return () => window.cancelAnimationFrame(f);
+  }, [data]);
+  const link =
+    canManage && onLink
+      ? async (menuItemId: string) => {
+          const el = holdRef.current;
+          if (el) el.style.minHeight = `${el.offsetHeight}px`;
+          try {
+            await onLink(menuItemId);
+          } catch (e) {
+            if (el) el.style.minHeight = '';
+            throw e;
+          }
+        }
+      : null;
+
   // Menu prices are money: owners and managers only, as on every card above.
   const menu = (l: ItemMenuLine) => ({
     key: l.menuItemId,
@@ -338,7 +547,7 @@ export default function ItemUsedIn({
 
   let body;
   if (load.status === 'reading') {
-    body = <p className="iv-note">Reading where it is used…</p>;
+    body = <HeldReading say="Reading where it is used…" hold="used" />;
   } else if (load.status === 'failed') {
     body = (
       <p className="iv-note" role="alert">
@@ -374,7 +583,7 @@ export default function ItemUsedIn({
         </p>
       ) : null;
     body = (
-      <>
+      <div className="ivd-arrive">
         <Group title="Sold as" testid="ivd-used-sold" group={soldAs} line={menu} />
         {inCocktails ? (
         <Group
@@ -425,21 +634,33 @@ export default function ItemUsedIn({
           note="These lines carry this item’s name but no link to it, so they are not counted in usage."
           line={menu}
           hideWhenEmpty
+          act={link ? (l) => <LinkLine line={l} good={load.data.item.displayName ?? 'this good'} onLink={link} /> : undefined}
         />
-      </>
+        <AtTheTill group={load.data.atTill} kind={load.data.item.kind} onMapTill={canManage ? onMapTill : undefined} />
+      </div>
     );
   }
 
   return (
-    <section className="ivd-used" aria-labelledby="ivd-used-title" data-testid="ivd-used">
+    <section
+      id="ivd-used"
+      className="ivd-used"
+      aria-labelledby="ivd-used-title"
+      data-testid="ivd-used"
+      // Until its three reads have answered the block changes height; scroll anchoring must not pick one of its
+      // groups as the anchor and move the page by the distance that group travels (r107 F9 tail, r108 g16).
+      data-settling={load.status === 'reading' || dishes.status === 'reading' || drinks?.status === 'reading' ? 'true' : undefined}
+    >
       <h3 id="ivd-used-title" className="iv-sec">
         Used in
       </h3>
-      {body}
+      <div ref={holdRef} data-testid="ivd-used-hold">
+        {body}
+      </div>
       <section className="ivd-used-g" data-testid="ivd-used-recipes">
         <h4 className="ivd-used-h">In dish recipes</h4>
         {dishes.status === 'reading' ? (
-          <p className="iv-note">Reading which dishes use it…</p>
+          <HeldReading say="Reading which dishes use it…" hold="dishes" />
         ) : dishes.status === 'failed' ? (
           <p className="iv-note" role="alert">
             Which dishes use this good could not be read — {dishes.reason}.{' '}
@@ -455,7 +676,11 @@ export default function ItemUsedIn({
             <p className="iv-note">No dish&apos;s current recipe uses this good.</p>
           </>
         ) : (
-          dishes.data.dishes.map((d) => <DishBlock key={d.dishId} dish={d} canManage={canManage} currency={currency} tax={tax} />)
+          <div className="ivd-arrive">
+            {dishes.data.dishes.map((d) => (
+              <DishBlock key={d.dishId} dish={d} canManage={canManage} currency={currency} tax={tax} />
+            ))}
+          </div>
         )}
       </section>
     </section>

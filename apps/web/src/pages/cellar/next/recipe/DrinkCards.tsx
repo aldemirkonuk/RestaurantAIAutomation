@@ -316,26 +316,13 @@ function nutritionCards(data: CocktailRecipe, words: RecipeWords, house: HouseKe
 /** The cards that open the full card of what is in a serve. */
 const OPENS_NUTRITION = new Set(['energy', 'alcohol']);
 
-/** The card's own face, as a button: the card's column, no button chrome, a pointer. */
-const OPEN_STYLE = {
-  display: 'flex',
-  flexDirection: 'column',
-  gap: 2,
-  width: '100%',
-  padding: 0,
-  border: 0,
-  background: 'none',
-  font: 'inherit',
-  color: 'inherit',
-  textAlign: 'left',
-  cursor: 'pointer',
-} as const;
-
 /** Moves to the card of what is in a serve and puts the focus on it. */
 function openNutrition(id: string) {
   const el = document.getElementById(id);
   if (!el) return;
-  el.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+  // 'instant', not 'smooth' or 'auto': styles/globals.css sets scroll-smooth on html, so the
+  // page would glide for 450 to 1,150 ms (measured r106), under reduced motion too (#2114).
+  el.scrollIntoView?.({ block: 'start', behavior: 'instant' });
   el.focus({ preventScroll: true });
 }
 
@@ -475,12 +462,12 @@ export default function DrinkCards({
             {nutritionId && OPENS_NUTRITION.has(c.id) ? (
               <button
                 type="button"
-                className="cl-rcp-card-open cl-focus"
+                // .cl-rcp-card-btn: the card's column, no button chrome, 44 px to tap (#2114).
+                className="cl-rcp-card-btn cl-focus"
                 aria-controls={nutritionId}
                 title={`See what is in a ${words.unit}`}
                 data-testid={`drink-card-${c.id}-open`}
                 onClick={() => openNutrition(nutritionId)}
-                style={OPEN_STYLE}
               >
                 <CardFace c={c} />
               </button>

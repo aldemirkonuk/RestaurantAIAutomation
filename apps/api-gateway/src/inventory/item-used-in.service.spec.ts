@@ -34,6 +34,40 @@ const line = (id: string, name: string, more: Record<string, any> = {}) => ({
 });
 
 describe("ItemUsedInService (proposal I4/I11)", () => {
+  it("(r102) a catalogue drink in more than 1000 other rows still finds the house's own cocktail", async () => {
+    const { db, svc } = seed({ kind: "spirit", display_name: "Unx", beverage_id: "bev-1", master_wine_id: null });
+    db.maxRows = 1000;
+    db.tables.cocktails = [
+      { id: "c-house", restaurant_id: H, name: "Unx Sour", deleted_at: null },
+      ...Array.from({ length: 1200 }, (_, k) => ({ id: `c-other-${k}`, restaurant_id: null, name: `Other ${k}`, deleted_at: null })),
+    ];
+    db.tables.cocktail_ingredients = [
+      ...Array.from({ length: 1200 }, (_, k) => ({ id: `a-${String(k).padStart(5, "0")}`, cocktail_id: `c-other-${k}`, beverage_id: "bev-1", quantity: 10, unit: "ml" })),
+      { id: "z-house", cocktail_id: "c-house", beverage_id: "bev-1", quantity: 50, unit: "ml" },
+    ];
+    const out = await svc.usedIn(H, I);
+    expect(out.inCocktails).toMatchObject({ readable: true });
+    expect(out.inCocktails.lines).toEqual([expect.objectContaining({ cocktailId: "c-house", quantity: 50 })]);
+  });
+
+  it("(r102) a house with more than 1000 cocktails is read whole", async () => {
+    const { db, svc } = seed({ kind: "spirit", display_name: "Unx", beverage_id: "bev-1", master_wine_id: null });
+    db.maxRows = 1000;
+    db.tables.cocktails = Array.from({ length: 1100 }, (_, k) => ({ id: `c${String(k).padStart(5, "0")}`, restaurant_id: H, name: `D${k}`, deleted_at: null }));
+    db.tables.cocktail_ingredients = db.tables.cocktails.map((c, k) => ({ id: `i${String(k).padStart(5, "0")}`, cocktail_id: c.id, beverage_id: "bev-1", quantity: 5, unit: "ml" }));
+    const out = await svc.usedIn(H, I);
+    expect(out.inCocktails.lines).toHaveLength(1100);
+  });
+
+  it("(r102) one chunk of cocktails holding over 1000 matching ingredient rows is paged, not cut", async () => {
+    const { db, svc } = seed({ kind: "spirit", display_name: "Unx", beverage_id: "bev-1", master_wine_id: null });
+    db.maxRows = 1000;
+    db.tables.cocktails = Array.from({ length: 100 }, (_, k) => ({ id: `c${String(k).padStart(3, "0")}`, restaurant_id: H, name: `D${k}`, deleted_at: null }));
+    db.tables.cocktail_ingredients = Array.from({ length: 1200 }, (_, k) => ({ id: `i${String(k).padStart(5, "0")}`, cocktail_id: `c${String(k % 100).padStart(3, "0")}`, beverage_id: "bev-1", quantity: 5, unit: "ml" }));
+    const out = await svc.usedIn(H, I);
+    expect(out.inCocktails.lines).toHaveLength(1200);
+  });
+
   it("(a) lists the linked menu line and the house cocktail; a same-named unlinked line is only in namedNotLinked", async () => {
     const { db, svc } = seed({ kind: "spirit", display_name: "Unx", beverage_id: "bev-1", master_wine_id: null });
     db.tables.menu_items = [
@@ -43,8 +77,8 @@ describe("ItemUsedInService (proposal I4/I11)", () => {
       line("l-archived", "Unx", { menu_id: "menu-old", inventory_item_id: I }),
     ];
     db.tables.cocktail_ingredients = [
-      { cocktail_id: "c-house", beverage_id: "bev-1", quantity: 50, unit: "ml" },
-      { cocktail_id: "c-catalogue", beverage_id: "bev-1", quantity: 40, unit: "ml" },
+      { id: "i-1", cocktail_id: "c-house", beverage_id: "bev-1", quantity: 50, unit: "ml" },
+      { id: "i-2", cocktail_id: "c-catalogue", beverage_id: "bev-1", quantity: 40, unit: "ml" },
     ];
     db.tables.cocktails = [
       { id: "c-house", restaurant_id: H, name: "Unx Sour", deleted_at: null },
@@ -60,6 +94,45 @@ describe("ItemUsedInService (proposal I4/I11)", () => {
     ]);
     expect(out.inCocktails.lines).toEqual([{ cocktailId: "c-house", name: "Unx Sour", quantity: 50, unit: "ml" }]);
     expect(out.namedNotLinked.lines!.map((l) => l.menuItemId)).toEqual(["l-same-name"]);
+  });
+
+  it("(a3) a cocktail with a current recipe version shows none of its legacy rows; one without still shows them", async () => {
+    const { db, svc } = seed({ kind: "spirit", display_name: "Campari", beverage_id: "bev-1", master_wine_id: null });
+    db.tables.cocktails = [
+      { id: "c-rebuilt", restaurant_id: H, name: "Negroni", deleted_at: null },
+      { id: "c-legacy", restaurant_id: H, name: "Old Spritz", deleted_at: null },
+    ];
+    db.tables.cocktail_ingredients = [
+      { id: "i1", cocktail_id: "c-rebuilt", beverage_id: "bev-1", quantity: 30, unit: "ml" },
+      { id: "i2", cocktail_id: "c-legacy", beverage_id: "bev-1", quantity: 20, unit: "ml" },
+    ];
+    db.tables.recipe_current = [{ restaurant_id: H, cocktail_id: "c-rebuilt", version_id: "v-new" }];
+    const out = await svc.usedIn(H, I);
+    expect(out.inCocktails.lines).toEqual([{ cocktailId: "c-legacy", name: "Old Spritz", quantity: 20, unit: "ml" }]);
+  });
+
+  it("(a2) a house cocktail whose ingredient row is past the first 1,000 of the drink is still listed (PostgREST max_rows)", async () => {
+    const { db, svc } = seed({ kind: "spirit", display_name: "Campari", beverage_id: "bev-c", master_wine_id: null });
+    // 1,200 catalogue cocktails use Campari; the house's own is added last, after the catalogue load.
+    db.tables.cocktails = [
+      ...Array.from({ length: 1200 }, (_, k) => ({ id: `cat-${String(k).padStart(4, "0")}`, restaurant_id: null, name: `Cat ${k}`, deleted_at: null })),
+      { id: "zz-house", restaurant_id: H, name: "House Negroni", deleted_at: null },
+    ];
+    db.tables.cocktail_ingredients = [
+      ...Array.from({ length: 1200 }, (_, k) => ({ id: `ing-${String(k).padStart(4, "0")}`, cocktail_id: `cat-${String(k).padStart(4, "0")}`, beverage_id: "bev-c", quantity: 30, unit: "ml" })),
+      { id: "ing-zz", cocktail_id: "zz-house", beverage_id: "bev-c", quantity: 30, unit: "ml" },
+    ];
+    // Like PostgREST: no read returns more than 1,000 rows.
+    const real = db.from.bind(db);
+    (db as any).from = (t: string) => {
+      const q: any = real(t);
+      const then = q.then.bind(q);
+      q.then = (res: any, rej: any) => then((r: any) => res({ ...r, data: Array.isArray(r.data) ? r.data.slice(0, 1000) : r.data }), rej);
+      return q;
+    };
+    const out = await svc.usedIn(H, I);
+    expect(out.inCocktails).toMatchObject({ readable: true });
+    expect(out.inCocktails.lines).toEqual([{ cocktailId: "zz-house", name: "House Negroni", quantity: 30, unit: "ml" }]);
   });
 
   it("(a) a wine is sold by its library link, and that line is not repeated as named-not-linked", async () => {
@@ -330,12 +403,49 @@ describe("ItemUsedInService reads its groups at once (the drawer waits for the s
     for (let i = 0; i < 5; i += 1) await new Promise((r) => setImmediate(r));
     // The menu read is held; the cocktail card and recipe reads have already gone out.
     expect(started).toContain("restaurant_menus");
-    expect(started).toContain("cocktails"); // the legacy group begins with the house's cocktails
+    expect(started).toContain("cocktails");
     expect(started).toContain("recipe_lines");
     expect(started).not.toContain("menu_items");
     open();
     const out = await pending;
     expect(out.soldAs.lines!.map((l) => l.menuItemId)).toEqual(["l-linked"]);
     expect(out.inDrinkRecipes).toMatchObject({ readable: true, lines: [] });
+  });
+});
+
+describe("At the till (r109 g3)", () => {
+  const button = (id: string, more: Record<string, any> = {}) => ({
+    id, restaurant_id: H, inventory_id: I, source: "square", external_item_id: id, item_name: "Gin & Tonic",
+    category: "Cocktails", sale_unit: "glass", is_wine: false, master_wine_id: null, ...more,
+  });
+
+  it("atTill reads only this house and this good", async () => {
+    const { db, svc } = seed({ kind: "spirit", display_name: "Gin", beverage_id: null, master_wine_id: null });
+    (db.tables as any).pos_item_mappings = [
+      button("b-1"),
+      button("b-other-house", { restaurant_id: "house-2" }),
+      button("b-other-good", { inventory_id: "item-9" }),
+      button("b-unmapped", { inventory_id: null }),
+    ];
+    const out = await svc.usedIn(H, I);
+    expect(out.atTill).toEqual({
+      readable: true,
+      lines: [{ id: "b-1", source: "square", itemName: "Gin & Tonic", category: "Cocktails", saleUnit: "glass" }],
+      source: expect.any(String),
+    });
+  });
+
+  it("reads more than a page of buttons whole", async () => {
+    const { db, svc } = seed({ kind: "spirit", display_name: "Gin", beverage_id: null, master_wine_id: null });
+    (db.tables as any).pos_item_mappings = Array.from({ length: 1001 }, (_, i) => button(`b-${String(i).padStart(5, "0")}`));
+    const out = await svc.usedIn(H, I);
+    expect(out.atTill.lines).toHaveLength(1001);
+  });
+
+  it("a failed read is failed, never an empty list", async () => {
+    const { db, svc } = seed({ kind: "spirit", display_name: "Gin", beverage_id: null, master_wine_id: null });
+    db.failures.pos_item_mappings = "timeout";
+    const out = await svc.usedIn(H, I);
+    expect(out.atTill).toMatchObject({ readable: false, lines: null });
   });
 });

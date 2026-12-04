@@ -33,6 +33,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { invalidateItemReads } from '../../inventory/next/item-queries';
 import { useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../../../contexts/AuthContext';
 import { recipesApi } from '../../../services/api/recipes';
@@ -976,19 +977,27 @@ export interface RowRecordVM {
  * so a branch switch cannot show the previous house's ledger under the same
  * bottle — the exact failure the tenant-keying rule exists for.
  */
-export function useRowRecord(label: string | null) {
-  const { activeRestaurantId } = useAuth();
-  const q = useQuery({
-    queryKey: ['cellar', 'row-record', activeRestaurantId, label],
-    enabled: Boolean(activeRestaurantId) && label !== null && label.trim() !== '',
+export function rowRecordRead(restaurantId: string | null | undefined, label: string | null) {
+  return {
+    queryKey: ['cellar', 'row-record', restaurantId, label] as const,
+    enabled: Boolean(restaurantId) && label !== null && label.trim() !== '',
     queryFn: async (): Promise<RowRecordVM> => {
       const r = await apiClient.get(
-        `/beverages/${activeRestaurantId}/row-record`,
+        `/beverages/${restaurantId}/row-record`,
         { params: { label } },
       );
       return r.data as RowRecordVM;
     },
-  });
+    // A row warmed on intent (inventory, perf p8-3) is fresh when the row opens.
+    // App.tsx's `refetchOnMount: 'always'` would read it again regardless.
+    staleTime: 30_000,
+    refetchOnMount: true,
+  };
+}
+
+export function useRowRecord(label: string | null) {
+  const { activeRestaurantId } = useAuth();
+  const q = useQuery(rowRecordRead(activeRestaurantId, label));
   return {
     data: q.data ?? null,
     loading: q.isLoading || q.isFetching,
@@ -1048,6 +1057,11 @@ export function useCocktailWrites() {
     void queryClient.invalidateQueries({ queryKey: ['cellar', 'cocktails', activeRestaurantId] });
     void queryClient.invalidateQueries({ queryKey: ['cellar', 'register', activeRestaurantId] });
   };
+  // A card retired or its lines replaced changes which goods are used in a drink.
+  const invalidateUse = () => {
+    invalidate();
+    invalidateItemReads(queryClient, activeRestaurantId);
+  };
 
   const create = useMutation({
     mutationFn: async (input: CocktailInput) => {
@@ -1073,7 +1087,7 @@ export function useCocktailWrites() {
       const r = await apiClient.delete(`/cocktails/${activeRestaurantId}/${id}`);
       return r.data;
     },
-    onSuccess: invalidate,
+    onSuccess: invalidateUse,
   });
 
   /**
@@ -1098,7 +1112,8 @@ export function useCocktailWrites() {
       return { state: 'copied', id: made.id };
     },
     onSuccess: () => {
-      invalidate();
+      // A copied drink's lines are new uses of goods (invalidateUse, inventory r10x).
+      invalidateUse();
       void queryClient.invalidateQueries({ queryKey: ['recipes', activeRestaurantId ?? null] });
       void queryClient.invalidateQueries({ queryKey: ['cellar', 'cocktails', activeRestaurantId ?? null, 'figures'] });
     },

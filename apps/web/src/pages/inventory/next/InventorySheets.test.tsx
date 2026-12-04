@@ -85,7 +85,9 @@ function row(over: Partial<InvRow> = {}): InvRow {
     costProvenance: null,
     value: null,
     lastCountedAt: null,
+    rollupReadable: true,
     openMl: null,
+    locationsReadable: true,
     zones: [{ locationId: null, qty: 2 }],
     providerId: 'p1',
     providerName: 'Enoteca Rossi',
@@ -197,6 +199,13 @@ describe('OrderSheet (INV-W20, INV-W21)', () => {
     expect((screen.getByRole('textbox', { name: 'Bottles' }) as HTMLInputElement).value).toBe('4');
     expect(screen.getByRole('button', { name: /Hold to place 4 with Enoteca Rossi/ })).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/Order sent|Send it\?/);
+  });
+
+  it('says how many orders are already open above the hold (r109 g1)', () => {
+    mount(<OrderSheet row={row()} onClose={() => {}} providers={ROSSI} providersError={null} restaurantId="r1" alreadyOpen={0} />);
+    expect(screen.queryByTestId('iv-order-already-open')).toBeNull();
+    mount(<OrderSheet row={row()} onClose={() => {}} providers={ROSSI} providersError={null} restaurantId="r1" alreadyOpen={2} />);
+    expect(screen.getByTestId('iv-order-already-open').textContent).toContain('2 already open for it.');
   });
 
   it('offers no made-up quantity when the title is at or above par', () => {

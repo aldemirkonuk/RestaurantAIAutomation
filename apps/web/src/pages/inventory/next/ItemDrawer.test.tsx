@@ -3,8 +3,10 @@
  * said as failed and never 0, no money for staff, a food in its own unit.
  * The page wiring (a row opens it, Back closes it) is in InventoryNext.test.
  */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { InvRow } from './useInventoryNextData';
 import { ALLERGENS, type HouseFields, type ItemFigures, type ItemNutrition } from '../../../services/api/inventory';
@@ -80,7 +82,7 @@ const CURRENCY = /€|EUR|\$|£|₺|TRY|USD/;
 
 function open(
   r: InvRow | null,
-  opts: { canManage?: boolean; house?: HouseFields; NutritionCard?: (p: NutritionCardProps) => JSX.Element; TasteCard?: (p: NutritionCardProps) => JSX.Element; code?: string } = {},
+  opts: { canManage?: boolean; house?: HouseFields; NutritionCard?: (p: NutritionCardProps) => JSX.Element; TasteCard?: (p: NutritionCardProps) => JSX.Element; code?: string; country?: string | null } = {},
 ) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
@@ -89,7 +91,7 @@ function open(
         row={r}
         house={opts.house ?? NO_HOUSE}
         canManage={opts.canManage ?? true}
-        currency={{ state: 'recorded', code: opts.code ?? 'EUR' }}
+        currency={{ state: 'recorded', code: opts.code ?? 'EUR', country: opts.country }}
         zoneName={() => 'Cave'}
         locations={[]}
         locationsUnavailable={false}
@@ -127,10 +129,10 @@ describe('the item drawer', () => {
   });
 
 
-  it('(a) shows the eight cards, in order, from the row and the figures read', async () => {
+  it('(a) shows the nine cards (On order since r109 g1), in order, from the row and the figures read', async () => {
     open(row());
     const ids = [...screen.getByTestId('ivd-cards').querySelectorAll('[data-testid^="ivd-card-"]')].map((c) => c.getAttribute('data-testid'));
-    expect(ids).toEqual(['onhand', 'value', 'usage', 'cover', 'cost', 'waste', 'gap', 'inside'].map((k) => `ivd-card-${k}`));
+    expect(ids).toEqual(['onhand', 'value', 'usage', 'cover', 'onorder', 'cost', 'waste', 'gap', 'inside'].map((k) => `ivd-card-${k}`));
     expect(api.figures).toHaveBeenCalledWith('i1', 'r1');
     await waitFor(() => expect(screen.getByTestId('ivd-card-cost').textContent).toContain('Up 8% since August'));
     expect(screen.getByTestId('ivd-card-onhand').textContent).toContain('12 bottles');
@@ -331,7 +333,7 @@ describe('the item drawer', () => {
   });
   it('opens the item detail card, with the NutritionCard slot, from every KPI card', () => {
     open(row());
-    for (const id of ['onhand', 'value', 'usage', 'cover', 'cost', 'waste', 'gap', 'inside']) {
+    for (const id of ['onhand', 'value', 'usage', 'cover', 'onorder', 'cost', 'waste', 'gap', 'inside']) {
       const card = screen.getByTestId(`ivd-card-${id}`);
       expect(card.tagName).toBe('BUTTON');
       fireEvent.click(card);
@@ -346,6 +348,197 @@ describe('the item drawer', () => {
       fireEvent.click(card);
       expect(screen.queryByTestId('ivd-evidence')).toBeNull();
       expect(card.getAttribute('aria-controls')).toBeNull();
+    }
+  });
+
+  it('says how many dishes and drinks use the good in one line, and goes to them; says nothing while a read fails (r102 critic-4)', async () => {
+    const used = { section: null, price: 10, hasRecipe: true, yieldServes: 1, lineCount: 1, cost: null, uses: [{ label: 'Flour', qtyEntered: 5, unitCode: 'g' }] };
+    api.dishes.mockResolvedValue({ dishes: ['d1', 'd2', 'd3'].map((dishId) => ({ ...used, dishId, name: dishId })) });
+    api.drinks.mockResolvedValue({ drinks: ['k1', 'k2'].map((cocktailId) => ({ ...used, cocktailId, name: cocktailId })) });
+    // Two catalogue cocktail cards: k2 is also a recipe drink (counted once), k9 only a card (counted).
+    const group = (lines: unknown[], readable = true) => ({ readable, lines: readable ? lines : null, source: 's' });
+    const usedInData = (cards: unknown[], readable = true) => ({
+      item: { id: 'i1', kind: 'spirit', displayName: 'x' },
+      soldAs: group([]),
+      inCocktails: group(cards, readable),
+      inDrinkRecipes: group([]),
+      namedNotLinked: group([]),
+    });
+    const card = (cocktailId: string) => ({ cocktailId, name: cocktailId, quantity: 25, unit: 'ml' });
+    api.usedIn.mockResolvedValue(usedInData([card('k2'), card('k9')]));
+    const spy = vi.fn();
+    const was = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = spy;
+    try {
+      open(row());
+      const chip = await screen.findByTestId('ivd-used-chip');
+      expect(chip.textContent).toBe('Used in 3 dishes, 3 drinks');
+      fireEvent.click(chip);
+      expect(spy.mock.contexts.some((el) => (el as HTMLElement).id === 'ivd-used')).toBe(true);
+    } finally {
+      Element.prototype.scrollIntoView = was;
+    }
+    cleanup();
+    api.drinks.mockRejectedValue(new Error('down'));
+    open(row());
+    await screen.findByTestId('ivd-used');
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByTestId('ivd-used-chip')).toBeNull();
+    // The cocktail cards unread: the line would say fewer drinks than the block, so it says nothing.
+    cleanup();
+    api.drinks.mockResolvedValue({ drinks: ['k1'].map((cocktailId) => ({ ...used, cocktailId, name: cocktailId })) });
+    api.usedIn.mockResolvedValue(usedInData([], false));
+    open(row());
+    await screen.findByTestId('ivd-used');
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByTestId('ivd-used-chip')).toBeNull();
+  });
+
+  it('holds the used-in line from first paint: the slot is there reading, and settles in place as the chip, a failure or none (r103)', async () => {
+    const used = { section: null, price: 10, hasRecipe: true, yieldServes: 1, lineCount: 1, cost: null, uses: [{ label: 'Flour', qtyEntered: 5, unitCode: 'g' }] };
+    const none = { readable: true, lines: [], source: 's' };
+    const usedInNone = { item: { id: 'i1', kind: 'spirit', displayName: 'x' }, soldAs: none, inCocktails: none, inDrinkRecipes: none, namedNotLinked: none };
+    api.usedIn.mockResolvedValue(usedInNone);
+    api.dishes.mockResolvedValue({ dishes: [{ ...used, dishId: 'd1', name: 'd1' }] });
+    api.drinks.mockResolvedValue({ drinks: [] });
+    open(row());
+    // First paint: the three reads have not answered, and the line's room is already there.
+    const slot = screen.getByTestId('ivd-used-slot');
+    expect(slot.getAttribute('data-state')).toBe('reading');
+    expect(slot.textContent).toBe('Reading where it is used…');
+    expect(screen.getByTestId('ivd-cards').nextElementSibling).toBe(slot);
+    expect(screen.queryByTestId('ivd-used-chip')).toBeNull();
+    // The same element settles into the chip; it is not inserted above the cards later.
+    const chip = await screen.findByTestId('ivd-used-chip');
+    expect(screen.getByTestId('ivd-used-slot')).toBe(slot);
+    expect(slot.contains(chip)).toBe(true);
+    cleanup();
+    api.dishes.mockResolvedValue({ dishes: [] });
+    open(row());
+    await waitFor(() => expect(screen.getByTestId('ivd-used-slot').getAttribute('data-state')).toBe('none'));
+    expect(screen.getByTestId('ivd-used-slot').textContent).toBe('Not used in a dish or drink');
+    cleanup();
+    api.drinks.mockRejectedValue(new Error('down'));
+    open(row());
+    await waitFor(() => expect(screen.getByTestId('ivd-used-slot').getAttribute('data-state')).toBe('unread'));
+    expect(screen.getByTestId('ivd-used-slot').textContent).toBe('Where it is used could not be read.');
+  });
+
+  it('counts what the wine list sells as, and says an unread sold-as group is unread, not none (r102 review)', async () => {
+    const sold = { readable: true, lines: [{ name: 'House Red', bottlePrice: 40, byGlassPrice: 9 }], source: 's' };
+    const none = { readable: true, lines: [], source: 's' };
+    const base = { item: { id: 'i1', kind: 'wine', displayName: 'x' }, soldAs: sold, inCocktails: none, inDrinkRecipes: none, namedNotLinked: none };
+    api.dishes.mockResolvedValue({ dishes: [] });
+    api.drinks.mockResolvedValue({ drinks: [] });
+    // On the list, no recipe use: the block below shows "Sold as", so the line must not say none.
+    api.usedIn.mockResolvedValue(base);
+    open(row());
+    const chip = await screen.findByTestId('ivd-used-chip');
+    expect(chip.textContent).toBe('Used in 1 on the menu');
+    cleanup();
+    // The sold-as group unread: an unread group is not none.
+    api.usedIn.mockResolvedValue({ ...base, soldAs: { readable: false, lines: null, source: 's' } });
+    open(row());
+    await waitFor(() => expect(screen.getByTestId('ivd-used-slot').getAttribute('data-state')).toBe('unread'));
+    expect(screen.getByTestId('ivd-used-slot').textContent).toBe('Where it is used could not be read.');
+  });
+
+  it('the used-in slot holds 44 px in the stylesheet (r103)', () => {
+    const css = readFileSync(resolve(__dirname, 'item-drawer.css'), 'utf8');
+    expect(css).toMatch(/\.ivd-usedslot \{[^}]*min-height: 44px;/);
+  });
+
+  it('the detail card sits in a wrapper that stays mounted: data-open flips, the content mounts and goes at once (r102 motion-1)', () => {
+    open(row());
+    const wrap = screen.getByTestId('ivd-evwrap');
+    expect(wrap.getAttribute('data-open')).toBe('false');
+    expect(within(wrap).queryByTestId('ivd-evidence')).toBeNull();
+    const card = screen.getByTestId('ivd-card-onhand');
+    fireEvent.click(card);
+    expect(screen.getByTestId('ivd-evwrap')).toBe(wrap);
+    expect(wrap.getAttribute('data-open')).toBe('true');
+    expect(within(wrap).getByTestId('ivd-evidence')).toBeTruthy();
+    fireEvent.click(card);
+    expect(screen.getByTestId('ivd-evwrap')).toBe(wrap);
+    expect(wrap.getAttribute('data-open')).toBe('false');
+    expect(within(wrap).queryByTestId('ivd-evidence')).toBeNull();
+  });
+
+  it('a second card pressed while the card is open remounts the evidence (so its fade replays), moves data-on in one frame, and holds the old height for one frame (r108 g15)', async () => {
+    const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(321);
+    try {
+      open(row());
+      fireEvent.click(screen.getByTestId('ivd-card-value'));
+      const first = screen.getByTestId('ivd-evidence');
+      expect(first.getAttribute('data-card')).toBe('value');
+      expect(first.getAttribute('data-switched')).toBeNull();
+      const clip = screen.getByTestId('ivd-evwrap').firstElementChild as HTMLElement;
+      expect(clip.style.minHeight).toBe('');
+      fireEvent.click(screen.getByTestId('ivd-card-usage'));
+      const second = screen.getByTestId('ivd-evidence');
+      expect(second).not.toBe(first);
+      expect(second.getAttribute('data-card')).toBe('usage');
+      expect(second.getAttribute('data-switched')).toBe('true');
+      expect(screen.getByTestId('ivd-card-usage').getAttribute('data-on')).toBe('true');
+      expect(screen.getByTestId('ivd-card-value').getAttribute('data-on')).toBe('false');
+      expect(clip.style.minHeight).toBe('321px');
+      await waitFor(() => expect(clip.style.minHeight).toBe(''));
+      // Closing is not a switch.
+      fireEvent.click(screen.getByTestId('ivd-card-usage'));
+      fireEvent.click(screen.getByTestId('ivd-card-value'));
+      expect(screen.getByTestId('ivd-evidence').getAttribute('data-switched')).toBeNull();
+    } finally {
+      height.mockRestore();
+    }
+  });
+
+  it('brings the opened card into view only after its 200 ms open, and at once for reduced motion (r102 motion-1)', async () => {
+    const spy = vi.fn();
+    const was = Element.prototype.scrollIntoView;
+    const wasMq = window.matchMedia;
+    Element.prototype.scrollIntoView = spy;
+    try {
+      open(row());
+      fireEvent.click(screen.getByTestId('ivd-card-onhand'));
+      expect(spy).not.toHaveBeenCalled();
+      await new Promise((r) => setTimeout(r, 100));
+      expect(spy).not.toHaveBeenCalled();
+      await waitFor(() => expect(spy.mock.contexts).toContain(screen.getByTestId('ivd-evidence')));
+      spy.mockClear();
+      cleanup();
+      window.matchMedia = ((q: string) => ({ matches: q.includes('reduce'), media: q, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia;
+      open(row());
+      fireEvent.click(screen.getByTestId('ivd-card-onhand'));
+      // At once: the scroll fires on the next tick, not after the 220 ms open (waitFor would wait a second).
+      await new Promise((r) => setTimeout(r, 100));
+      expect(spy).toHaveBeenCalled();
+    } finally {
+      Element.prototype.scrollIntoView = was;
+      window.matchMedia = wasMq;
+    }
+  });
+
+  it('a card press scrolls the detail smoothly, instantly under reduced motion (r109 g7)', async () => {
+    const spy = vi.fn();
+    const was = Element.prototype.scrollIntoView;
+    const wasMq = window.matchMedia;
+    Element.prototype.scrollIntoView = spy;
+    const at = (el: Element) => spy.mock.calls.filter((_, i) => spy.mock.contexts[i] === el).map((c) => c[0]);
+    try {
+      open(row());
+      fireEvent.click(screen.getByTestId('ivd-card-onhand'));
+      await waitFor(() => expect(spy.mock.contexts).toContain(screen.getByTestId('ivd-evidence')));
+      expect(at(screen.getByTestId('ivd-evidence'))).toEqual([{ block: 'nearest', behavior: 'smooth' }]);
+      spy.mockClear();
+      cleanup();
+      window.matchMedia = ((q: string) => ({ matches: q.includes('reduce'), media: q, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia;
+      open(row());
+      fireEvent.click(screen.getByTestId('ivd-card-onhand'));
+      await waitFor(() => expect(spy.mock.contexts).toContain(screen.getByTestId('ivd-evidence')));
+      expect(at(screen.getByTestId('ivd-evidence'))).toEqual([{ block: 'nearest', behavior: 'auto' }]);
+    } finally {
+      Element.prototype.scrollIntoView = was;
+      window.matchMedia = wasMq;
     }
   });
 
@@ -389,7 +582,18 @@ describe('the item drawer', () => {
     fireEvent.click(screen.getByTestId('ivd-card-inside'));
     expect(screen.getAllByTestId('nutrition-card')).toHaveLength(1);
     expect(within(screen.getByTestId('ivd-nutrition-slot')).getByTestId('nutrition-card').textContent).toBe('Gravner Ribolla');
-    expect(seen.at(-1)).toMatchObject({ row: { id: 'i1' }, house: { kind: 'food' }, restaurantId: 'r1', canManage: true });
+    expect(seen.at(-1)).toMatchObject({ row: { id: 'i1' }, house: { kind: 'food' }, restaurantId: 'r1', canManage: true, country: null });
+  });
+
+  it('hands the NutritionCard the house country its currency read answered (r109 inventory-g5)', () => {
+    const seen: NutritionCardProps[] = [];
+    const Nutrition = (p: NutritionCardProps) => {
+      seen.push(p);
+      return <div data-testid="nutrition-card" />;
+    };
+    open(row(), { NutritionCard: Nutrition, country: 'Türkiye' });
+    fireEvent.click(screen.getByTestId('ivd-card-inside'));
+    expect(seen.at(-1)?.country).toBe('Türkiye');
   });
 
   it('says a count-gap read that failed could not be read, never "Never counted"', async () => {
@@ -576,6 +780,27 @@ describe('the first-screen taste line', () => {
       open(row());
       fireEvent.click(await screen.findByTestId('taste-line-open'));
       await waitFor(() => expect(spy.mock.contexts).toContain(screen.getByTestId('ivd-taste-slot')));
+      const slot = screen.getByTestId('ivd-taste-slot');
+      expect(spy.mock.calls.find((_, i) => spy.mock.contexts[i] === slot)?.[0]).toEqual({ block: 'nearest', behavior: 'smooth' });
+    } finally {
+      Element.prototype.scrollIntoView = was;
+    }
+  });
+
+  it('a taste ask closed before its 200 ms open does not replay on the next card (r102 review)', async () => {
+    api.taste.mockResolvedValue(profile);
+    const spy = vi.fn();
+    const was = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = spy;
+    try {
+      open(row());
+      fireEvent.click(await screen.findByTestId('taste-line-open'));
+      fireEvent.click(screen.getByRole('button', { name: 'Hide the evidence' }));
+      await new Promise((r) => setTimeout(r, 300));
+      fireEvent.click(screen.getByTestId('ivd-card-onhand'));
+      await waitFor(() => expect(spy.mock.contexts).toContain(screen.getByTestId('ivd-evidence')));
+      await new Promise((r) => setTimeout(r, 300));
+      expect(spy.mock.contexts.some((el) => (el as HTMLElement).dataset?.testid === 'ivd-taste-slot')).toBe(false);
     } finally {
       Element.prototype.scrollIntoView = was;
     }
@@ -599,18 +824,22 @@ describe('the first-screen taste line', () => {
     expect(api.taste).toHaveBeenCalledTimes(1);
   });
 
-  it('holds a one-line slot while the read is pending, then keeps it when it says no profile (r101)', async () => {
-    let answer: (v: unknown) => void = () => undefined;
-    api.taste.mockImplementation(() => new Promise((r) => (answer = r)));
-    open(row());
-    const hold = screen.getByTestId('taste-line-head-hold');
-    expect(hold.getAttribute('aria-hidden')).toBe('true');
-    expect(screen.getByTestId('ivd-head').nextElementSibling).toBe(hold);
-    answer({ state: 'ready', data: { effective: null, layers: [] } });
-    await waitFor(() => expect(api.taste).toHaveBeenCalled());
-    await new Promise((r) => setTimeout(r, 700));
-    expect(screen.getByTestId('taste-line-head-hold')).toBe(hold);
-    expect(screen.queryByTestId('taste-line-head')).toBeNull();
+  it('holds a one-line slot while the read is pending, then keeps it for good when it says no profile (r101)', async () => {
+    vi.useFakeTimers();
+    try {
+      let answer: (v: unknown) => void = () => undefined;
+      api.taste.mockImplementation(() => new Promise((r) => (answer = r)));
+      open(row());
+      const hold = screen.getByTestId('taste-line-head-hold');
+      expect(hold.getAttribute('aria-hidden')).toBe('true');
+      expect(screen.getByTestId('ivd-head').nextElementSibling).toBe(hold);
+      await act(async () => { answer({ state: 'ready', data: { effective: null, layers: [] } }); await vi.advanceTimersByTimeAsync(5000); });
+      expect(api.taste).toHaveBeenCalledTimes(1);
+      expect(screen.getByTestId('taste-line-head-hold')).toBe(hold);
+      expect(screen.queryByTestId('taste-line-head')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('a supply holds no slot', async () => {
@@ -621,15 +850,22 @@ describe('the first-screen taste line', () => {
   });
 
   it('is not there when nobody has described the good, or the house has taste notes off', async () => {
-    api.taste.mockResolvedValue({ state: 'ready', data: { effective: null, layers: [] } });
-    open(row());
-    await waitFor(() => expect(api.taste).toHaveBeenCalled());
-    expect(screen.queryByTestId('taste-line')).toBeNull();
-    cleanup();
-    api.taste.mockResolvedValue({ state: 'absent' });
-    open(row());
-    await waitFor(() => expect(api.taste).toHaveBeenCalledTimes(2));
-    expect(screen.queryByTestId('taste-line')).toBeNull();
+    for (const reply of [{ state: 'ready', data: { effective: null, layers: [] } }, { state: 'absent' }]) {
+      let answer: (v: unknown) => void = () => undefined;
+      api.taste.mockImplementationOnce(() => new Promise((r) => (answer = r)));
+      open(row());
+      expect(screen.getByTestId('taste-line-head-hold')).toBeTruthy();
+      vi.useFakeTimers();
+      try {
+        await act(async () => { answer(reply); await vi.advanceTimersByTimeAsync(50); });
+      } finally {
+        vi.useRealTimers();
+      }
+      expect(screen.queryByTestId('taste-line')).toBeNull();
+      expect(screen.queryByTestId('taste-line-head')).toBeNull();
+      expect(screen.getByTestId('taste-line-head-hold')).toBeTruthy();
+      cleanup();
+    }
   });
 
   it('says so when it could not be read', async () => {
