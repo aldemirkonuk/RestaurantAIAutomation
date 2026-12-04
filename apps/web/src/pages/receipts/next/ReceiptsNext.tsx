@@ -2257,6 +2257,12 @@ export default function ReceiptsNext() {
     data.clean.find((d) => d.id === selectedId) ??
     data.verified.find((d) => d.id === selectedId) ??
     null;
+  const opening =
+    selected !== null ||
+    (selectedId !== null &&
+      !data.documentsUnread &&
+      !data.noRestaurant &&
+      !(data.queueKnown && data.cleanKnown && data.verifiedKnown));
 
   /*
    * THE NEXT PAPER, NOT THE EMPTY PAGE (r107, DD-r106-25). A seal used to send
@@ -2667,15 +2673,24 @@ export default function ReceiptsNext() {
           `minmax(0, 1fr)`: the column is the screen's width, and the table
           scrolls inside its own box as the sheet intends.
         */}
+        {/*
+          THE DETAIL COLUMN HAS ITS SETTLED WIDTH FROM FIRST PAINT (perf-p14-2).
+          A link with `?doc=` is a document about to open: until the queue
+          answers `selected` is null, so the two-column grid drew the pane
+          narrow and centred, then jumped to the full width (CLS 0.105 at
+          1440). The layout follows the link, not the lookup, until every list
+          has answered and none holds the document, or a list could not be
+          read, when the queue must be reachable again.
+        */}
         <div
           className={
-            selected
+            opening
               ? 'grid grid-cols-1 gap-6 2xl:grid-cols-[320px_minmax(0,1fr)]'
               : 'grid grid-cols-1 gap-6 lg:grid-cols-[320px_minmax(0,1fr)]'
           }
         >
           {/* the queue */}
-          <section aria-label="Awaiting review" className={selected || heldPaneH ? 'hidden 2xl:block' : undefined}>
+          <section aria-label="Awaiting review" className={opening || heldPaneH ? 'hidden 2xl:block' : undefined}>
             {data.queueKnown && data.queue.length === 0 && !data.isError && !data.noRestaurant ? (
               <div
                 data-testid={data.lanesSettling ? 'lane-slot-queue' : undefined}
