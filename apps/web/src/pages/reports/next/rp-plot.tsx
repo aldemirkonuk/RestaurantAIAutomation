@@ -1590,9 +1590,14 @@ export function PointPlot({ series, flat = false }: { series: PointSeries; flat?
         />
         {refX != null && <ReferenceLine x={refX} {...RULE} />}
         {refY != null && <ReferenceLine y={refY} {...RULE} />}
-        {corners && <Customized component={(p: ChartGeometry) => <CornerWords at={p.offset} words={corners} />} />}
         <Scatter data={data} fill="var(--seal)" isAnimationActive={false} shape={PointMark as never} />
-        {named && <Customized component={(p: ChartGeometry) => <PointNames geometry={p} data={data} />} />}
+        {(corners || named) && (
+          <Customized
+            component={(p: ChartGeometry) => (
+              <MatrixWords geometry={p} data={data} corners={corners} named={named} refX={refX} refY={refY} />
+            )}
+          />
+        )}
       </ScatterChart>
     </Plot>
   );
@@ -1634,93 +1639,219 @@ function PointMark(props: { cx?: number; cy?: number; payload?: Point }) {
   );
 }
 
-/** The four quadrant names, tucked into the plot's own corners. */
-function CornerWords({
-  at,
-  words,
-}: {
-  at?: ChartGeometry['offset'];
-  words: NonNullable<PointSeries['corners']>;
-}) {
-  if (!at) return null;
-  const pad = 6;
-  const l = at.left + pad;
-  const r = at.left + at.width - pad;
-  const t = at.top + pad + POINT_WORD_PX;
-  const b = at.top + at.height - pad;
-  const cells: Array<[string, number, number, 'start' | 'end']> = [
-    [words.topLeft, l, t, 'start'],
-    [words.topRight, r, t, 'end'],
-    [words.bottomLeft, l, b, 'start'],
-    [words.bottomRight, r, b, 'end'],
-  ];
-  return (
-    <g className="rp-corners" aria-hidden="true">
-      {cells.map(([w, x, y, anchor]) => (
-        <text key={w} className="rp-corner" x={x} y={y} textAnchor={anchor} fontSize={POINT_WORD_PX}>
-          {w}
-        </text>
-      ))}
-    </g>
-  );
-}
-
-/** A label's box on the plot, for the overlap test. */
-interface Box {
+/** A word's or a mark's box on the plot, for the overlap test. */
+export interface Box {
   x0: number;
   y0: number;
   x1: number;
   y1: number;
 }
 const overlaps = (a: Box, b: Box) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+const within = (b: Box, r: Box) => b.x0 >= r.x0 && b.x1 <= r.x1 && b.y0 >= r.y0 && b.y1 <= r.y1;
+
+/** Half the widest mark (the star, 17px drawn in Chromium, r112 walk), rounded up: a word never starts on a mark. */
+export const MARK_R = 9;
+/** A mark's box, for the words to keep off it. */
+export const markBox = (px: number, py: number): Box => ({ x0: px - MARK_R, y0: py - MARK_R, x1: px + MARK_R, y1: py + MARK_R });
+
+/** A word's width at 11px. jsdom cannot measure text, so there a glyph is 0.6em, as the ticks are. */
+export type WordWidth = (word: string, weight?: number) => number;
+export const glyphWidth: WordWidth = (word) => word.length * POINT_WORD_PX * 0.6;
+
+/** The sheet's face, as `.rp-page` sets it (reports-next.css). */
+const SHEET_FACE = "'Plus Jakarta Sans', 'DM Sans', system-ui, sans-serif";
+
+let measureCanvas: HTMLCanvasElement | null = null;
+/**
+ * The browser's own width for a word in the sheet's face (r112 walk: Plus
+ * Jakarta Sans runs 0.75 to 1.20 of the 0.6em guess, so guessed names
+ * collided in Chromium). Falls back to the guess where there is no canvas.
+ */
+function textWidth(family: string): WordWidth {
+  if (typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent)) return glyphWidth;
+  measureCanvas ??= typeof document !== 'undefined' ? document.createElement('canvas') : null;
+  const ctx = measureCanvas?.getContext('2d');
+  if (!ctx) return glyphWidth;
+  return (word, weight = 400) => {
+    ctx.font = `${weight} ${POINT_WORD_PX}px ${family}`;
+    return ctx.measureText(word).width;
+  };
+}
+
+/** The corner words' box from their baseline: the cap height above it, the descender below. */
+const wordBox = (x: number, baseline: number, w: number, anchor: 'start' | 'end', px: number): Box => {
+  const x0 = anchor === 'start' ? x : x - w;
+  return { x0, y0: baseline - px, x1: x0 + w, y1: baseline + px * 0.25 };
+};
+
+export interface PlacedWord {
+  word: string;
+  x: number;
+  y: number;
+  anchor: 'start' | 'end';
+}
+
+/**
+ * Where each corner word goes (r112 walk: in a card, "Stars" sat on the
+ * top-right star and "Plowhorses" under two squares). Each word starts in its
+ * corner and steps inward, 8px at a time, nearest first, staying inside its
+ * own quadrant (the medians split the plot); the first spot that covers no
+ * mark and no other word wins. A word with no free spot is left out: a point
+ * is data and a corner word is only a reading aid, and the marks' shapes
+ * still say each wine's quadrant.
+ */
+export function placeCorners(
+  words: NonNullable<PointSeries['corners']>,
+  area: { left: number; top: number; width: number; height: number },
+  split: { x: number; y: number },
+  marks: ReadonlyArray<Box>,
+  measure: WordWidth = glyphWidth,
+  px: number = POINT_WORD_PX,
+): PlacedWord[] {
+  const pad = 6;
+  const step = 8;
+  const steps = 12;
+  const L = area.left;
+  const R = area.left + area.width;
+  const T = area.top;
+  const B = area.top + area.height;
+  const cells: Array<[string, 'start' | 'end', 'top' | 'bottom', Box]> = [
+    [words.topLeft, 'start', 'top', { x0: L, y0: T, x1: split.x, y1: split.y }],
+    [words.topRight, 'end', 'top', { x0: split.x, y0: T, x1: R, y1: split.y }],
+    [words.bottomLeft, 'start', 'bottom', { x0: L, y0: split.y, x1: split.x, y1: B }],
+    [words.bottomRight, 'end', 'bottom', { x0: split.x, y0: split.y, x1: R, y1: B }],
+  ];
+  const offsets: Array<[number, number]> = [];
+  for (let i = 0; i <= steps; i++) for (let j = 0; j <= steps; j++) offsets.push([i * step, j * step]);
+  offsets.sort((a, b) => a[0] + a[1] - (b[0] + b[1]) || a[1] - b[1]);
+  const taken: Box[] = [];
+  const out: PlacedWord[] = [];
+  for (const [word, anchor, edge, quad] of cells) {
+    const w = measure(word, 600) + word.length * px * 0.02; // .rp-corner: weight 600, 0.02em tracking
+    for (const [dx, dy] of offsets) {
+      const x = anchor === 'start' ? L + pad + dx : R - pad - dx;
+      const y = edge === 'top' ? T + pad + px + dy : B - pad - dy;
+      const box = wordBox(x, y, w, anchor, px);
+      if (!within(box, quad) || marks.some((m) => overlaps(m, box)) || taken.some((t) => overlaps(t, box))) continue;
+      taken.push(box);
+      out.push({ word, x, y, anchor });
+      break;
+    }
+  }
+  return out;
+}
 
 /**
  * Where each point's name goes, greedily in the series' order (the register
  * puts the fattest margin first): right of the point, else left of it, else
- * the name is skipped. A name never covers another name, and never leaves the
- * plot. jsdom cannot measure text, so a name is 0.6em a glyph, as the ticks are.
+ * the name is skipped. A name never covers another name, a mark or anything in
+ * `obstacles` (the corner words), and never leaves the plot.
  */
 export function placeNames(
   points: ReadonlyArray<{ name: string; px: number; py: number }>,
   area: { left: number; top: number; width: number; height: number },
   px: number = POINT_WORD_PX,
+  obstacles: ReadonlyArray<Box> = [],
+  measure: WordWidth = glyphWidth,
 ): Array<{ i: number; x: number; y: number; anchor: 'start' | 'end' }> {
+  const marks = points.map((p) => markBox(p.px, p.py));
   const placed: Box[] = [];
   const out: Array<{ i: number; x: number; y: number; anchor: 'start' | 'end' }> = [];
-  const gap = 6;
+  const gap = MARK_R + 3;
   points.forEach((p, i) => {
-    const w = p.name.length * px * 0.6;
-    const h = px;
+    const w = measure(p.name);
+    // The line box, not the em: at 1em, rows 12px apart passed while Chromium's boxes (14px, room for Ö and g) met.
+    const h = px * 1.3;
     for (const side of ['start', 'end'] as const) {
       const x0 = side === 'start' ? p.px + gap : p.px - gap - w;
       const box = { x0, y0: p.py - h / 2, x1: x0 + w, y1: p.py + h / 2 };
       const inside =
         box.x0 >= area.left && box.x1 <= area.left + area.width && box.y0 >= area.top && box.y1 <= area.top + area.height;
-      if (!inside || placed.some((q) => overlaps(q, box))) continue;
+      if (!inside) continue;
+      if (placed.some((q) => overlaps(q, box)) || marks.some((m) => overlaps(m, box))) continue;
+      if (obstacles.some((o) => overlaps(o, box))) continue;
       placed.push(box);
-      out.push({ i, x: side === 'start' ? box.x0 : box.x1, y: p.py + h * 0.35, anchor: side });
+      out.push({ i, x: side === 'start' ? box.x0 : box.x1, y: p.py + px * 0.35, anchor: side });
       return;
     }
   });
   return out;
 }
 
-function PointNames({ geometry, data }: { geometry: ChartGeometry; data: ReadonlyArray<Point> }) {
+/** The corner words first (four words orient every reading), then the names, which keep off the words. */
+export function placeMatrixWords(
+  points: ReadonlyArray<{ name: string; px: number; py: number }>,
+  area: { left: number; top: number; width: number; height: number },
+  split: { x: number; y: number },
+  corners: PointSeries['corners'] | undefined,
+  named: boolean,
+  measure: WordWidth = glyphWidth,
+) {
+  const marks = points.map((p) => markBox(p.px, p.py));
+  const words = corners ? placeCorners(corners, area, split, marks, measure) : [];
+  const wordBoxes = words.map((c) =>
+    wordBox(c.x, c.y, measure(c.word, 600) + c.word.length * POINT_WORD_PX * 0.02, c.anchor, POINT_WORD_PX),
+  );
+  const spots = named ? placeNames(points, area, POINT_WORD_PX, wordBoxes, measure) : [];
+  return { words, spots };
+}
+
+/** The corner words, then (full screen) the point names, each kept off the marks and off each other. */
+function MatrixWords({
+  geometry,
+  data,
+  corners,
+  named,
+  refX,
+  refY,
+}: {
+  geometry: ChartGeometry;
+  data: ReadonlyArray<Point>;
+  corners?: PointSeries['corners'];
+  named: boolean;
+  refX?: number | null;
+  refY?: number | null;
+}) {
+  // The sheet's face may land after the first paint; measure again once it has.
+  const [, fontsIn] = useState(0);
+  useEffect(() => {
+    let live = true;
+    void document.fonts?.ready.then(() => live && fontsIn(1));
+    return () => {
+      live = false;
+    };
+  }, []);
   const area = geometry.offset;
   const xs = geometry.xAxisMap ? Object.values(geometry.xAxisMap)[0] : undefined;
   const ys = geometry.yAxisMap ? Object.values(geometry.yAxisMap)[0] : undefined;
   if (!area || !xs || !ys) return null;
-  const spots = placeNames(
-    data.map((d) => ({ name: d.name, px: xs.scale(d.x), py: ys.scale(d.y) })),
-    area,
-  );
+  const measure = textWidth(SHEET_FACE);
+  const points = data.map((d) => ({ name: d.name, px: xs.scale(d.x), py: ys.scale(d.y) }));
+  const split = {
+    x: refX != null ? xs.scale(refX) : area.left + area.width / 2,
+    y: refY != null ? ys.scale(refY) : area.top + area.height / 2,
+  };
+  const { words, spots } = placeMatrixWords(points, area, split, corners, named, measure);
   return (
-    <g className="rp-point-names" aria-hidden="true">
-      {spots.map((s) => (
-        <text key={s.i} className="rp-point-name" x={s.x} y={s.y} textAnchor={s.anchor} fontSize={POINT_WORD_PX}>
-          {data[s.i].name}
-        </text>
-      ))}
+    <g aria-hidden="true">
+      {words.length > 0 && (
+        <g className="rp-corners">
+          {words.map((c) => (
+            <text key={c.word} className="rp-corner" x={c.x} y={c.y} textAnchor={c.anchor} fontSize={POINT_WORD_PX}>
+              {c.word}
+            </text>
+          ))}
+        </g>
+      )}
+      {spots.length > 0 && (
+        <g className="rp-point-names">
+          {spots.map((s) => (
+            <text key={s.i} className="rp-point-name" x={s.x} y={s.y} textAnchor={s.anchor} fontSize={POINT_WORD_PX}>
+              {data[s.i].name}
+            </text>
+          ))}
+        </g>
+      )}
     </g>
   );
 }
