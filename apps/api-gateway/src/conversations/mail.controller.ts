@@ -21,7 +21,7 @@ import {
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
 import { CurrentUser } from "../auth/decorators/current-user.decorator";
 import { MailService } from "./mail.service";
-import { MailHoldersService } from "./mail-holders.service";
+import { isDecider, MailHoldersService } from "./mail-holders.service";
 import { IsBoolean, IsOptional, IsString, IsUUID, MaxLength } from "class-validator";
 import type {
   MailAttachmentLink,
@@ -149,6 +149,11 @@ export class MailController {
     required: false,
     description: "Only this kind of person: vendor, team or guest",
   })
+  @ApiQuery({
+    name: "mine",
+    required: false,
+    description: "1 = only the people one of whose threads the caller has (owner or manager; staff 403)",
+  })
   people(
     @CurrentUser() user: AuthUser,
     @CurrentUser("role") role: string | null,
@@ -158,10 +163,16 @@ export class MailController {
     @Query("q") q?: unknown,
     @Query("kind") kind?: unknown,
     @Query("awaiting") awaiting?: string,
+    @Query("mine") mine?: string,
   ): Promise<MailPeoplePage> {
     const houseId = houseOf(user);
+    // "Mine" (r112 mail-fix): the people one of whose threads the caller has.
+    // Only an owner or a manager can have a thread, so staff are refused, not
+    // shown an empty list that reads as "nothing is yours".
+    const heldBy = mine === "1" || mine === "true" ? this.mineOf(user, role) : null;
     return this.mail
       .listPeople(houseId, role, {
+        heldBy,
         waitingOnly: waiting === "1" || waiting === "true",
         awaiting: awaiting === "1" || awaiting === "true",
         after,
@@ -171,6 +182,12 @@ export class MailController {
         kind,
       })
       .then((page) => (this.holders ? this.holders.onPeople(houseId, user?.userId, page) : page));
+  }
+
+  private mineOf(user: AuthUser, role: string | null): string {
+    if (!user?.userId) throw new ForbiddenException("This session names no person.");
+    if (!isDecider(role)) throw new ForbiddenException("Only an owner or a manager has threads of their own.");
+    return user.userId;
   }
 
   @Get("threads")
@@ -244,6 +261,15 @@ export class MailController {
     @Body() dto: MailHoldDto,
   ) {
     return this.holding.hold(houseOf(user), user?.userId, role, dto);
+  }
+
+  @Get("thread/hold/people")
+  @ApiOperation({
+    summary:
+      "The owners and managers of this house a thread can be given to, as [{userId, name}] (r112 mail-fix). Owner or manager only; staff 403.",
+  })
+  holdPeople(@CurrentUser() user: AuthUser, @CurrentUser("role") role: string | null) {
+    return this.holding.people(houseOf(user), user?.userId, role);
   }
 
   @Delete("thread/hold")

@@ -260,6 +260,8 @@ export class MailService {
       kind?: unknown;
       /** The caller does not read storedKinds (the counter's list): skip its two probe reads. */
       skipStoredKinds?: boolean;
+      /** r112 "Mine": only the people one of whose threads this person has, in this house. */
+      heldBy?: string | null;
     },
   ): Promise<MailPeoplePage> {
     const limit = clampMailLimit(opts.limit);
@@ -282,6 +284,8 @@ export class MailService {
       ...(kind ? { p_kind: kind } : {}),
       // Named only when asked, as the search is.
       ...(opts.awaiting === true ? { p_awaiting: true } : {}),
+      // Inside the SQL page, before its LIMIT, so paging holds (r112 "Mine").
+      ...(opts.heldBy ? { p_held_by: opts.heldBy } : {}),
     });
     if (error) this.failed("people", error);
     let rows = (data ?? []) as any[];
@@ -308,6 +312,8 @@ export class MailService {
             p_query: n.address,
             p_kind: n.kind,
             ...(opts.awaiting === true ? { p_awaiting: true } : {}),
+            // A name found by search is still only "mine" when it is.
+            ...(opts.heldBy ? { p_held_by: opts.heldBy } : {}),
           });
           if (res.error) this.failed("people", res.error);
           const want = `${n.kind}:${n.address}`;
