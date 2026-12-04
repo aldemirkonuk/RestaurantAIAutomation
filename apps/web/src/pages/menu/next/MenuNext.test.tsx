@@ -19,7 +19,9 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import MenuNext from './MenuNext';
 import { housePriceNote } from './menu-price-note';
-import { getMenu, discardMenuItem, addMenuItem, getMenuSheet, listMenuVersions, reviewMenuItem, type ActiveMenu, type MenuLine } from '../../../services/api/menus';
+import { getMenu, discardMenuItem, addMenuItem, getMenuSheet, getTillPrices, listMenuVersions, reviewMenuItem, type ActiveMenu, type MenuLine, type TillPrices } from '../../../services/api/menus';
+import { tillWords } from './MenuNext';
+import { formatMoney } from '@/lib/currency';
 import { settingsApi, type HouseCurrency } from '../../../services/api/settings';
 
 // ADR 0358 D2: discarding a line is an owner's or a manager's, so the page
@@ -40,6 +42,8 @@ vi.mock('../../../services/api/menus', async () => {
     addMenuItem: vi.fn(),
     getMenuSheet: vi.fn(),
     reviewMenuItem: vi.fn(),
+    // r112 menu-g3: nothing to say unless a test says otherwise.
+    getTillPrices: vi.fn().mockResolvedValue({ menuId: null, currency: 'TRY', exponent: 2, since: '', checksRead: 0, said: null, reason: null, lines: [] }),
     // The kept-menus panel (MenuVersions.tsx, its own test file) reads on
     // mount; here it answers "none kept" so this file tests the current menu.
     listMenuVersions: vi.fn().mockResolvedValue({ current: null, lastUsed: null, versions: [] }),
@@ -84,6 +88,7 @@ const mockDiscard = vi.mocked(discardMenuItem);
 const mockAdd = vi.mocked(addMenuItem);
 const mockReview = vi.mocked(reviewMenuItem);
 const mockCurrency = vi.mocked(settingsApi.houseCurrency);
+const mockTill = vi.mocked(getTillPrices);
 
 function line(over: Partial<MenuLine> = {}): MenuLine {
   return {
@@ -959,5 +964,43 @@ describe('Print the menu (r110 menu-g3)', () => {
     fireEvent.click(btn);
     expect(open).toHaveBeenCalledWith('/menu/print', '_blank');
     open.mockRestore();
+  });
+});
+
+describe('MenuNext — the till\'s price beside the menu\'s (r112 menu-g3)', () => {
+  const till = (over: Partial<TillPrices> = {}): TillPrices => ({
+    menuId: 'm', currency: 'TRY', exponent: 2, since: '2026-11-19T00:00:00Z', checksRead: 15, said: null, reason: null,
+    lines: [{ menuItemId: 'a', name: 'Kuzu incik', tillMinor: 22000, menuMinor: 21000, sales: 14, of: 15, firstSale: '2026-11-19T12:00:00Z', pairedBy: 'good' }],
+    ...over,
+  });
+
+  it('says what the till rang and what the menu says, never "wrong", for every role', async () => {
+    role = 'staff';
+    mockTill.mockResolvedValueOnce(till());
+    mockGetMenu.mockResolvedValue(menu({ items: [line({ id: 'a', name: 'Kuzu incik', bottle_price: 210 }), line({ id: 'b', name: 'Pilav' })] }));
+    mount();
+    const said = await screen.findByTestId('menu-till-price');
+    expect(said.textContent).toBe(`The till rang ${formatMoney(220, 'TRY')} on 14 of 15 sales since 19 Nov; the menu says ${formatMoney(210, 'TRY')}.`);
+    expect(said).toHaveClass('mdv-settle');
+    expect(said.textContent).not.toMatch(/wrong/i);
+    expect(screen.getAllByTestId('menu-till-price')).toHaveLength(1);
+    expect(mockTill).toHaveBeenCalledWith('r1');
+  });
+
+  it('uses the money\'s own exponent, and says when the read stopped early', () => {
+    const yen = till({ currency: 'JPY', exponent: 0, said: 'read the latest 20000 checks', lines: [{ ...till().lines[0], tillMinor: 1300, menuMinor: 1200 }] });
+    expect(tillWords(yen, 'a')).toBe(`The till rang ${formatMoney(1300, 'JPY')} on 14 of 15 sales since 19 Nov (read the latest 20000 checks); the menu says ${formatMoney(1200, 'JPY')}.`);
+    expect(tillWords(till({ exponent: null }), 'a')).toBeNull();
+    expect(tillWords(till(), 'b')).toBeNull();
+    expect(tillWords(undefined, 'a')).toBeNull();
+  });
+
+  it('the sentence arrives on menu-settle (320 ms, 6 px, house curve) and does not animate under reduced motion', () => {
+    const { readFileSync } = require('node:fs') as typeof import('node:fs');
+    const { join } = require('node:path') as typeof import('node:path');
+    const css = readFileSync(join(__dirname, 'menu-settle.css'), 'utf8');
+    expect(css).toMatch(/\.mdv-settle \{\s*animation: mdv-settle 320ms cubic-bezier\(0\.16, 1, 0\.3, 1\);/);
+    expect(css).toMatch(/translateY\(6px\)/);
+    expect(css.slice(css.indexOf('prefers-reduced-motion: reduce'))).toMatch(/\.mdv-settle \{\s*animation: none;/);
   });
 });
