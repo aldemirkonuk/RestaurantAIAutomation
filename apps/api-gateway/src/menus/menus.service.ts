@@ -1659,11 +1659,25 @@ export class MenusService {
 
     const oldValue = (menuItem as Record<string, unknown>)[dto.fieldName];
     const isPrice = PRICE_FIELDS.has(dto.fieldName);
-    let newValueTyped: string | number = dto.newValue;
+    let newValueTyped: string | number | null = dto.newValue;
     if (isPrice) {
       const price = parseMenuPrice(dto.newValue);
       if ("refused" in price) throw new BadRequestException(price.refused);
       newValueTyped = price.value;
+    } else if (dto.fieldName === "printed_name_alt") {
+      // The second printed name is stored by the read's own rule (keepNameAlt):
+      // blank, or the same name as the line's, is NONE (null), so a wrong alt
+      // can be cleared and "Lentil soup · Lentil soup" is never printed. Over
+      // the column's limit is said, never a database 500 that says "Try again".
+      const typed = String(dto.newValue ?? "").replace(/\s+/g, " ").trim();
+      if (typed.length > NAME_ALT_MAX) {
+        throw new BadRequestException(
+          `The second name can be at most ${NAME_ALT_MAX} characters; this one is ${typed.length}. Nothing was changed.`,
+        );
+      }
+      newValueTyped = keepNameAlt(menuItem.name, typed);
+    } else if (!String(dto.newValue ?? "").trim()) {
+      throw new BadRequestException("The new value is empty. Nothing was changed.");
     }
 
     const { error: updateErr } = await this.dbService.supabase
@@ -1766,7 +1780,7 @@ export class MenusService {
             oldValue !== null && oldValue !== undefined
               ? String(oldValue)
               : null,
-          new_value: String(newValueTyped),
+          new_value: newValueTyped === null ? "" : String(newValueTyped),
           reason: "Manager correction during menu import review",
           promotion_status: "pending",
         });
@@ -1782,7 +1796,7 @@ export class MenusService {
       menuItemId,
       fieldName: dto.fieldName,
       // What was stored, so a page says the price it now holds ("45,50" -> "45.5").
-      newValue: String(newValueTyped),
+      newValue: newValueTyped === null ? "" : String(newValueTyped),
       ...(priceSync !== undefined ? { priceSync, priceSyncError, priceHeld } : {}),
     };
   }
