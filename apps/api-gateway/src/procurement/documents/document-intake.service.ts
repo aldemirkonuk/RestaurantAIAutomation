@@ -1359,7 +1359,7 @@ export class DocumentIntakeService {
         "The price base and the printed literals were read but could not be " +
         "stored: this database has not applied migration 20260904120000" +
         (parsed.ettn
-          ? " or 20270717093714 (the e-invoice's ETTN stays in the read snapshot only)."
+          ? " or 20270729100900 (the e-invoice's ETTN stays in the read snapshot only)."
           : ".");
       this.logger.warn(schemaLagNote);
       ({ data, error } = await this.db
@@ -1508,7 +1508,7 @@ export class DocumentIntakeService {
       .neq("status", "superseded")
       .limit(1)
       .maybeSingle();
-    // Before migration 20270717093714 no paper can carry an ETTN, so none
+    // Before migration 20270729100900 no paper can carry an ETTN, so none
     // holds this one: that is a true "none", not a failed read.
     if (error?.code === "42703" || error?.code === "PGRST204") return null;
     if (error)
@@ -2492,7 +2492,7 @@ export class DocumentIntakeService {
    *
    * EACH ATTACHMENT IS READ ONCE, AND EACH ONE GETS AN OUTCOME
    * (proposal-receipt row 1.2, migration
-   * `20270717093713_an_emailed_attachment_is_read_once.sql`).
+   * `20270729100800_an_emailed_attachment_is_read_once.sql`).
    *
    * Now the sweep reads `pending` rows only and writes `ingest_state` on every
    * row it touches: ingested, duplicate, not_a_document, or failed with the

@@ -9,7 +9,7 @@
 --
 -- This view states the agreed cost beside the rollup instead of redefining it:
 -- `inventory_lot_rollup` is already redefined by two open migrations
--- (20270302143700, 20270303100000), and a third redefinition would silently
+-- (20270729100200, 20270303100000), and a third redefinition would silently
 -- drop one of them. Readers join this view by inventory_id.
 --
 -- Final lots only. A provisional estimate never blends into an agreed cost.

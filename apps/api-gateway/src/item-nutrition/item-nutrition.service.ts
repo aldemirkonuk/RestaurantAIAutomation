@@ -78,7 +78,7 @@ const UNREAD =
 
 /**
  * One item's nutrition and allergens (migration
- * 20270512091500_a_good_says_what_is_in_it). Every read and write names the
+ * 20270729100700_a_good_says_what_is_in_it). Every read and write names the
  * house: the item is read by id AND restaurant_id, and the write function
  * refuses an item of another house. A failed read is a 503 with a sentence,
  * never an empty card.

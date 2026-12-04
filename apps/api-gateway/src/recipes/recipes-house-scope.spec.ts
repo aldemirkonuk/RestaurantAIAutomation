@@ -336,7 +336,7 @@ describe("recipes: house A never reads, versions or saves house B's recipe (real
   describe("previewCost", () => {
     const preview = () => {
       const rows = twoHouses();
-      // recipe_qty_base for ml: tenths of a ml (migration 20270425100000:88).
+      // recipe_qty_base for ml: tenths of a ml (migration 20270729100500:88).
       const f = fakeDb(rows, (a) => ({ data: { qty_base: Math.round(Number(a.p_qty) * 10), base_unit: "ml10" } }));
       return { svc: new RecipesService(f.db), rpcCalls: f.rpcCalls };
     };

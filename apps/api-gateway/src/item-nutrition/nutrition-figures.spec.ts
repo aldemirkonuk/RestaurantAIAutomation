@@ -2,7 +2,7 @@ import { basisFor, checkWrite, figureOrNull, kcalFromAbv, type Figures } from ".
 
 /**
  * The pure rules a write passes before it reaches save_item_nutrition()
- * (migration 20270512091500_a_good_says_what_is_in_it):
+ * (migration 20270729100700_a_good_says_what_is_in_it):
  *  - an unknown figure stays null, never 0;
  *  - per 100 g vs per 100 ml: grams are bounded by the basis, ABV only per 100 ml;
  *  - energy from ABV is the database's arithmetic to the last digit.

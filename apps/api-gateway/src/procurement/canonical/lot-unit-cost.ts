@@ -357,7 +357,7 @@ function inLineBase(price: number | null, line: LotCostLine, item?: LotCostItem)
 }
 
 /**
- * What `unit_cost numeric(14,6)` keeps (#839's 20270302143700), half away from
+ * What `unit_cost numeric(14,6)` keeps (#839's 20270729100200), half away from
  * zero: six places, so posting it again is the same number and
  * `finalise_delivery_cost` stays idempotent. It is the landed path's own
  * rounding (`toLandedPrecision`), so a line-only price and an accepted proposal

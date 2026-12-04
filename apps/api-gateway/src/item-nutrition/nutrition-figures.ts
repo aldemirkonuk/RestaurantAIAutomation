@@ -1,7 +1,7 @@
 /**
  * What a good is made of — the pure half (no database, no network).
  *
- * Migration `20270512091500_a_good_says_what_is_in_it.sql` holds the rules;
+ * Migration `20270729100700_a_good_says_what_is_in_it.sql` holds the rules;
  * this file is where the gateway applies them before a write:
  *  - an unknown figure is `null`, never 0;
  *  - every figure is per 100 g or per 100 ml, and says which;

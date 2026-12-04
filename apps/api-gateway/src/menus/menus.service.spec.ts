@@ -126,7 +126,7 @@ function makeFakeSupabase(
       insert(rows: Row | Row[]) {
         const list = Array.isArray(rows) ? rows : [rows];
         // uq_restaurant_menus_one_read_of_a_file_at_a_time: one read under way
-        // per house, file and labels (migration 20270722100000).
+        // per house, file and labels (migration 20270729101100).
         const key = (r: Row) =>
           [r.restaurant_id, r.source_sha256, r.cadence ?? "", r.menu_date ?? "", r.menu_date_precision ?? ""].join("|");
         if (

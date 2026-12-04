@@ -5,7 +5,7 @@ const DRINK = "1c0ffee0-0000-4000-8000-000000000001";
 const GIN = "6e1c0000-0000-4000-8000-000000000001";
 const OTHER_HOUSE_ITEM = "6e1c0000-0000-4000-8000-000000000002";
 
-/** The database's recipe_qty_base for the units these specs use (migration 20270425100000:88). */
+/** The database's recipe_qty_base for the units these specs use (migration 20270729100500:88). */
 const FACTOR: Record<string, [number, string]> = { ml: [10, "ml10"], cl: [100, "ml10"], g: [1000, "mg"] };
 
 type Rows = Record<string, unknown[]>;

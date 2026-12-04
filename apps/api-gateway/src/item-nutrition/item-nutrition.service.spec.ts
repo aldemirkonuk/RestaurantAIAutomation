@@ -4,7 +4,7 @@ import { ItemNutritionController } from "./item-nutrition.controller";
 import { DatabaseService } from "../database/database.service";
 
 /**
- * What a good is made of (migration 20270512091500_a_good_says_what_is_in_it).
+ * What a good is made of (migration 20270729100700_a_good_says_what_is_in_it).
  * Pinned here:
  *  - tenant scope: every read filters by the caller's restaurant_id, and the
  *    write names the house to save_item_nutrition();

@@ -93,7 +93,7 @@ export type Uom = (typeof UOMS)[number];
  * Weights (R8, mail-receipts lane 2026-11-11). A cheese invoiced `3 KGM @ 450`
  * was filed as `3 each` and booked as three pieces. A line may now say `kg` or
  * `g`; `procurement_document_lines.uom` and `price_base_uom` accept them
- * (migration 20270727120000). An ORDER and the order door do not: their columns
+ * (migration 20270729101200). An ORDER and the order door do not: their columns
  * keep the seven container units (`ORDER_UNIT_TYPES`), and both refuse a weight
  * by name rather than write it into a CHECK that would fail.
  *
