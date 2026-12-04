@@ -1,4 +1,4 @@
-# fix/get-started-sends-a-manager-to-the-menu (r36 onboarding gap 5, 2026-11-13)
+## fix/get-started-sends-a-manager-to-the-menu (r36 onboarding gap 5) — FIXED, items left open below — 2026-11-13
 
 Learn & Help's "Read it now" sends every role to /get-started, and so do
 the guide links. /get-started sent a manager with a house to the desk (`/`),

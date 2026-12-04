@@ -1,4 +1,4 @@
-# fix/get-started-clock-names-the-city (r32 onboarding, 2026-11-13)
+## fix/get-started-clock-names-the-city (r32 onboarding) — FIXED, items left open below — 2026-11-13
 
 The first form named the house's clock by its IANA id. Every owner read
 "Clock · Europe/Istanbul (from the country)". An owner whose browser clock

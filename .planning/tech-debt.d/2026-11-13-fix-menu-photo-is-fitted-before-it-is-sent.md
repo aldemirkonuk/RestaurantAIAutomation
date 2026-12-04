@@ -1,4 +1,4 @@
-# fix/menu-photo-is-fitted-before-it-is-sent (r32 onboarding, 2026-11-13)
+## fix/menu-photo-is-fitted-before-it-is-sent (r32 onboarding) — FIXED, items left open below — 2026-11-13
 
 Every photo the onboarding menu step sends now goes through
 `lib/fitPhoto.ts` first. This covers the drop zone, the photo box (camera

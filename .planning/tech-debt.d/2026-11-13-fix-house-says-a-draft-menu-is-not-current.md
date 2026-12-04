@@ -1,4 +1,4 @@
-# fix/house-says-a-draft-menu-is-not-current (r36 onboarding gap 3, 2026-11-13)
+## fix/house-says-a-draft-menu-is-not-current (r36 onboarding gap 3) — FIXED, items left open below — 2026-11-13
 
 /house and /house/menu (with no first proof in this tab) said "Your menu is
 read and kept." from `menu_uploaded` alone. A menu read and kept as a draft

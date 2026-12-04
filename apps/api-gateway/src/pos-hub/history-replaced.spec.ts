@@ -2,7 +2,7 @@
  * r110 onboarding (DD-r109-22 (2), DD-r110-19): a live or csv check that lands
  * on a house-day holding imported till history replaces it, and the ingest
  * answer says so. The deletion itself is the trigger's and is pinned in
- * supabase/tests/20270302100200_a_till_day_is_counted_once_test.sql; here the
+ * supabase/tests/20290406100100_a_till_day_is_counted_once_test.sql; here the
  * words, the window and the 1000-row cap.
  */
 import { PosHubService } from "./pos-hub.service";

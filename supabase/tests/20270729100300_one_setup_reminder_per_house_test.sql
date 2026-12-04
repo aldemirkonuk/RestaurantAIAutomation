@@ -1,5 +1,5 @@
 -- One setup letter per house (DD-r108-57; migration
--- 20270303090000_one_setup_reminder_per_house.sql; r109 onboarding-r109-5).
+-- 20270729100300_one_setup_reminder_per_house.sql; r109 onboarding-r109-5).
 --
 -- Run against a database built from supabase/migrations. Everything it writes
 -- is inside one transaction that is ROLLED BACK at the end. It prints one row
