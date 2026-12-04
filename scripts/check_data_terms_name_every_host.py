@@ -257,6 +257,13 @@ EXCUSED_HOSTS: dict[str, tuple[str, str]] = {
     ),
     **_group(
         "reference",
+        "the XMP namespace URI a phone writes into a photo's APP1 segment, carried "
+        "as bytes inside the drink-photo test images (r110 drinks-g3) so the strip "
+        "is proven to drop it; never fetched, and no house data goes anywhere near it",
+        "ns.adobe.com",
+    ),
+    **_group(
+        "reference",
         "domain tables that classify a URL someone else found (source tiers, critic "
         "sources, social links); matched as strings, never fetched from these tables",
         "agriculture.gouv.fr",
