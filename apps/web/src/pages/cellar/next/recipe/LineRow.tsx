@@ -19,7 +19,7 @@ import { amountWithUnit, qtyText, readQty, unitChoices, unitWord, type RecipeUni
 import ShelfPicker, { kindWords } from './ShelfPicker';
 import { recipeWords, type RecipeKind, type RecipeWords } from './recipeWords';
 import WeighBox, { plainGrams, type SayGrams } from './WeighBox';
-import { PIECE_SAID, pieceAmount, pieceN, readPieceN } from './pieceShare';
+import { PIECE_SAID, pieceAmount, readPieceN } from './pieceShare';
 
 export interface DraftRow {
   key: string;
@@ -260,19 +260,21 @@ function Note({ note }: { note: { tone: 'warn' | 'ink'; text: string } | null })
   );
 }
 
-/** A counted line in `each` read as a share of a piece: its N while typed, or read back from the amount. */
+/**
+ * A counted line in `each` in share form: its N as typed. Only `pieceText` puts a line there (fromServer seeds it
+ * for a stored 1/N with no usable share; "Cost it" and the N box set it), never the live amount: the Amount box
+ * sets only qtyText, so typing 0.25 can pass through 0.2 without the box turning into "1 of 5" under the cursor.
+ */
 export function shareOf(row: DraftRow): { text: string; n: number | null } | null {
   if (row.role !== 'stocked' || row.unit !== 'each') return null;
-  if (row.pieceText != null) return { text: row.pieceText, n: readPieceN(row.pieceText) };
-  const n = pieceN(rowQty(row));
-  return n == null ? null : { text: String(n), n };
+  return row.pieceText != null ? { text: row.pieceText, n: readPieceN(row.pieceText) } : null;
 }
 
 function amountWords(row: DraftRow): string {
   const q = rowQty(row);
   if (q === null) return '';
   // A share of a piece: "1 of 12 from one", the good's name beside it.
-  const share = row.role === 'stocked' && row.unit === 'each' ? pieceAmount(q) : null;
+  const share = shareOf(row) ? pieceAmount(q) : null;
   if (share) return share;
   return amountWithUnit(q, row.unit);
 }
@@ -471,6 +473,9 @@ export default function LineRow({
       itemKind: item.kind,
       itemUom: item.uom,
       itemGone: null,
+      // Another good has its own usable share: the old good's does not follow the line, typed or held.
+      usablePct: null,
+      usableText: undefined,
       label: row.label.trim() ? row.label : item.name,
       saved: null,
     });

@@ -1608,6 +1608,41 @@ describe('the sheet’s cards open what is in a serve (r36 recipes audit, gap 9)
 });
 
 describe('cost the garnish (r112 drinks-g2)', () => {
+  it('a stored 1/N with no usable share opens as "1 of N"; the same amount with a usable share, or any other amount, keeps the Amount box', async () => {
+    const ORANGE = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+    const each = (label: string, qtyEntered: number, usablePct: number | null) =>
+      line({ id: `l-${label}`, label, role: 'stocked', inventoryId: ORANGE, itemName: 'Orange', itemKind: 'fruit', qtyEntered, unitCode: 'each', qtyBase: Math.round(qtyEntered * 1000), baseUnit: 'each_milli', status: 'linked', usablePct });
+    const n = negroni();
+    serve({ ...n, current: { ...n.current!, lines: [each('twist', 1 / 12, null), each('half', 0.5, 80), each('quarter', 0.25, null)] } });
+    mount();
+    const rows = await screen.findAllByTestId('recipe-line');
+    const piece = (i: number) => rows[i].querySelector('[data-testid="recipe-piece"]');
+    expect(piece(0)).not.toBeNull();
+    expect(piece(1)).toBeNull();
+    // 0.25 with no usable share is a quarter of a piece: it opens as 1 of 4.
+    expect(piece(2)).not.toBeNull();
+    expect(rows[1].querySelector('input[inputmode="decimal"]')).toHaveValue('0.5');
+  });
+
+  it('a save keeps the usable share the server holds (0.5 each at 80%), and sends none only for a line in share form', async () => {
+    const ORANGE = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+    const each = (label: string, qtyEntered: number, usablePct: number | null) =>
+      line({ id: `l-${label}`, label, role: 'stocked', inventoryId: ORANGE, itemName: 'Orange', itemKind: 'fruit', qtyEntered, unitCode: 'each', qtyBase: Math.round(qtyEntered * 1000), baseUnit: 'each_milli', status: 'linked', usablePct });
+    const n = negroni();
+    serve({ ...n, current: { ...n.current!, lines: [each('twist', 1 / 12, null), each('half', 0.5, 80), each('third', 0.3, null)] } });
+    h.put.mockResolvedValue({ data: { versionId: 'v7', version: 7, lines: [] } });
+    mount();
+    fireEvent.change(await screen.findByLabelText('Garnish'), { target: { value: 'Orange twist' } });
+    fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
+    await waitFor(() => expect(h.put).toHaveBeenCalledTimes(1));
+    const sent = h.put.mock.calls[0][1].lines;
+    expect(sent.map((l: { label: string }) => l.label)).toEqual(['twist', 'half', 'third']);
+    expect(sent[0].usablePct).toBeNull();
+    expect(sent[1].usablePct).toBe(80);
+    // Train B2 (car 5): the walk always sends a stocked line's share; null and absent both save as all of it.
+    expect(sent[2].usablePct ?? null).toBeNull();
+  });
+
   it('"Cost it" adds a counted each line named for the garnish, opens the shelf, and saves 1/N with no usable share', async () => {
     const ORANGE = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
     serve(negroni(), [{ id: ORANGE, name: 'Orange', kind: 'fruit', uom: 'each', bottleSizeMl: null }]);
