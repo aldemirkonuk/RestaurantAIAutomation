@@ -107,6 +107,23 @@ describe("the Waste card's write-offs, by reason (r110 inventory g3)", () => {
     expect(selects.some((s) => s.table === "inventory_lot_rollup")).toBe(false);
   });
 
+  // r111 (DD-r110-52's narrowing): who wrote a line off follows the drawer's own
+  // history. The count gap already names who counted to every role, so staff get
+  // the name too; a change to one must change both.
+  it("staff see who wrote each line off exactly as the count gap shows them who counted", async () => {
+    for (const view of ["staff", "shown"] as const) {
+      const { db, svc } = seed();
+      db.tables.inventory_transactions = [tx({ performed_by: "u-2" })];
+      db.tables.stock_counts = [
+        { inventory_id: I, restaurant_id: H, counted_at: ago(2), expected_qty: 10, counted_qty: 9, variance_qty: -1, counted_by: "u-1" },
+      ];
+      const { waste, countGap } = await svc.figures(H, I, view, NOW);
+      expect(countGap.last![0].by).toBe("Ayşe");
+      expect(waste.entries![0].by).toBe("Mert");
+      expect("value" in waste.entries![0]).toBe(view === "shown");
+    }
+  });
+
   it("another house's rows never count, and another house's good is refused", async () => {
     const { db, svc } = seed();
     db.tables.inventory_transactions = [
