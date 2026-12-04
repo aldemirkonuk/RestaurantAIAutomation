@@ -21,9 +21,15 @@ describe('the Used in chip box', () => {
     expect(rule).toMatch(/min-height:\s*44px;/);
     expect(rule).not.toMatch(/(^|[;\s])height:/);
   });
-  it('the empty held chip carries the same class, so it takes the same minimum', () => {
+  // 0340c9bc9 replaced the empty held chip with a slot that holds the line from first paint
+  // (reading, unread, none or the chip), so the held box is now the slot, not a second chip.
+  it('the slot that holds the line from first paint takes the same minimum, and the chip sits in it', () => {
     const tsx = readFileSync(resolve(process.cwd(), 'src/pages/inventory/next/ItemDrawer.tsx'), 'utf8');
-    expect(tsx).toMatch(/className="ivd-usedchip ivd-usedchip--held"/);
-    expect(css).not.toMatch(/\.ivd-usedchip--held\s*\{[^}]*\bheight:/);
+    const slot = (css.replace(/\/\*[\s\S]*?\*\//g, '').match(/\.ivd-usedslot\s*\{([^}]*)\}/) ?? [])[1] ?? '';
+    expect(slot).toMatch(/display:\s*flex;/);
+    expect(slot).toMatch(/min-height:\s*44px;/);
+    expect(slot).not.toMatch(/(^|[;\s])height:/);
+    expect(tsx).toMatch(/<div className="ivd-usedslot"[^>]*>\s*\{usedSlot\.state === 'chip' \? \(\s*<button\s+type="button"\s+className="ivd-usedchip /);
+    expect(tsx).not.toMatch(/ivd-usedchip--held/);
   });
 });

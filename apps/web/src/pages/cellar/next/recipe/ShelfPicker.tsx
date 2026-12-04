@@ -49,7 +49,7 @@ export default function ShelfPicker({
     <div className="cl-rcp-picker" data-testid="shelf-picker">
       <label htmlFor={`${id}-q`} className="cl-sr">Find it on your shelf</label>
       <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-        <Search size={13} aria-hidden style={{ color: 'var(--ink-3)' }} />
+        <Search size={13} aria-hidden style={{ color: 'var(--ink-4)' }} />
         <input
           id={`${id}-q`}
           className="cl-field cl-focus"
