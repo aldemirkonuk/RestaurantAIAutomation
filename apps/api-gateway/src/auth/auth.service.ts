@@ -1331,7 +1331,9 @@ export class AuthService {
             ? updateQuery.is("password_hash", null)
             : updateQuery.eq("password_hash", expectedCurrentHash);
       }
-      const { data: written, error: writeErr } = await updateQuery.select("*");
+      const { data: written, error: writeErr } = await updateQuery.select(
+        "*",
+      );
       if (writeErr) {
         this.logger.error(`${caller} failed: ${writeErr.message}`);
         throw new BadRequestException("Failed to update password");
