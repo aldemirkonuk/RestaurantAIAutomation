@@ -9,6 +9,7 @@ import {
   forwardRef,
 } from "@nestjs/common";
 import { readHouseThresholdMin } from "./house-par";
+import { readHouseMoneyCode } from "./house-stated-cost";
 import { DatabaseService } from "../database/database.service";
 import { readViewWhole } from "./read-view-whole";
 import { OrchestratorService } from "../common/orchestrator/orchestrator.service";
@@ -1575,6 +1576,12 @@ export class InventoryService {
     const housePar = dto.items.some((l) => l.thresholdMin == null)
       ? await readHouseThresholdMin(this.dbService.getClient(), restaurantId)
       : undefined;
+    // ADR 0405: the money a sheet's cost is kept in, read once and only when a
+    // createOnly line states a cost. A failed read refuses the whole request.
+    const houseMoney =
+      dto.createOnly === true && dto.items.some((l) => l.statedCost != null)
+        ? await readHouseMoneyCode(this.dbService.getClient(), restaurantId)
+        : null;
 
     for (let index = 0; index < dto.items.length; index++) {
       const line = dto.items[index];
@@ -1592,6 +1599,7 @@ export class InventoryService {
           dto.reason,
           housePar,
           dto.createOnly === true,
+          houseMoney,
         );
         // A NEW row's price goes through the one writer, by the person
         // (receiveBulkLine no longer puts it in the insert). An existing
@@ -1625,6 +1633,9 @@ export class InventoryService {
           // library, so it became this venue's own wine. Reported so the
           // receiving screen can say that rather than implying a library hit.
           venueProvisional: resolved.provisional,
+          ...(dto.createOnly === true && line.statedCost != null
+            ? { costKept: outcome.costKept === true }
+            : {}),
         });
       } catch (error: any) {
         const message =
@@ -1753,7 +1764,8 @@ export class InventoryService {
     reason?: string,
     housePar?: number,
     createOnly = false,
-  ): Promise<{ status: string; inventoryId: string }> {
+    houseMoney: string | null = null,
+  ): Promise<{ status: string; inventoryId: string; costKept?: boolean }> {
     const client = this.dbService.getClient();
     const qty = createOnly ? 0 : (line.stockLive ?? 0);
 
@@ -1766,6 +1778,7 @@ export class InventoryService {
 
     let inventoryId: string;
     let status: string;
+    let costKept = false;
 
     if (existing?.id && createOnly) {
       // A removed good is told apart from a kept one: the sheet page says
@@ -1821,6 +1834,14 @@ export class InventoryService {
       // writes them through set_house_menu_price by the person (priceOnAdd).
       if (line.storageLocationId !== undefined)
         insertData.storage_location_id = line.storageLocationId;
+      // ADR 0405: a sheet's cost, kept on the good it creates, in the house's
+      // money. Not a lot: the first count books it, once.
+      const keepsCost =
+        createOnly && line.statedCost != null && houseMoney !== null;
+      if (keepsCost) {
+        insertData.stated_cost = line.statedCost;
+        insertData.stated_cost_currency = houseMoney;
+      }
 
       // The venue's own label wins (ADR 0130). This used to read the library
       // row's name and store THAT, which is how "House White Wine" came back
@@ -1854,6 +1875,7 @@ export class InventoryService {
 
       inventoryId = created.id;
       status = "created";
+      costKept = keepsCost;
     }
 
     if (qty > 0) {
@@ -1889,7 +1911,7 @@ export class InventoryService {
       }
     }
 
-    return { status, inventoryId };
+    return { status, inventoryId, costKept };
   }
 
   async getInventorySummary(restaurantId: string) {
