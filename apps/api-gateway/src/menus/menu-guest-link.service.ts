@@ -2,6 +2,7 @@ import { randomBytes } from "crypto";
 import { Injectable, InternalServerErrorException, Logger, NotFoundException } from "@nestjs/common";
 import { DatabaseService } from "../database/database.service";
 import { MenusService, keepNameAlt } from "./menus.service";
+import { soldOutLive } from "./menu-sold-out";
 
 /**
  * The house's guest link for its current menu (r111 menu-g1, ADR 0403).
@@ -43,6 +44,8 @@ export interface GuestLine {
   marks: string[];
   /** Absent while the menu is updating: a guest is never shown a price the till may not hold. */
   prices?: GuestPrice[];
+  /** r112 menu-g1: true while the line is sold out today; then no prices are sent. Absent otherwise. */
+  soldOut?: true;
 }
 
 export interface GuestMenu {
@@ -93,6 +96,7 @@ function marksOf(v: unknown): string[] {
 export function guestSections(
   rows: Array<Record<string, unknown>>,
   withPrices: boolean,
+  now: Date = new Date(),
 ): GuestMenu["sections"] {
   const placed = rows
     .map((row, at) => ({ row, at }))
@@ -119,7 +123,9 @@ export function guestSections(
     }
     // Built field by field: nothing on the row reaches a guest unless named here.
     const line: GuestLine = { name, nameAlt: keepNameAlt(name, row.printed_name_alt), description: text(row.description), marks: marksOf(row.printed_marks) };
-    if (withPrices) line.prices = guestPrices(row);
+    // r112 menu-g1: a sold-out line stays on the menu, saying so where its prices go.
+    if (soldOutLive(row.sold_out_until, now)) line.soldOut = true;
+    else if (withPrices) line.prices = guestPrices(row);
     section.lines.push(line);
   }
   return out;

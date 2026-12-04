@@ -392,6 +392,40 @@ export class MenuVersionsController {
     return this.menusService.planFor(house, menuId, { margin });
   }
 
+  @Patch(":restaurantId/items/:id/sold-out")
+  @ApiOperation({
+    summary: "Mark a line of the current menu sold out for today, or clear the mark - any member of the house",
+    description:
+      "r112 menu-g1. Body {soldOut: boolean}. The mark ends at the house's next 05:00 (now + 12 h, said, when the house has no time zone). Setting a live mark again, or clearing no mark, writes nothing (changed: false). 404 for a line that is not this house's; 409 for a line taken off the menu or on a menu that is not current. The guest link says 'Sold out today' within its 60 s cache; the printed menu ignores the mark.",
+  })
+  @ApiResponse({ status: 403, description: "The caller is not a member of this restaurant." })
+  @ApiResponse({ status: 409, description: "The line is not on the current menu. Nothing was changed." })
+  async soldOut(
+    @CurrentUser("restaurantId") restaurantId: string,
+    @CurrentUser("userId") userId: string,
+    @Param("restaurantId", new ParseUUIDPipe()) pathHouse: string,
+    @Param("id", new ParseUUIDPipe()) id: string,
+    @Body() body: { soldOut?: unknown },
+  ) {
+    const house = this.house(restaurantId);
+    // TenantGuard already refuses a path house that is not the session's; said again here so this route never trusts the path.
+    if (pathHouse !== house) throw new ForbiddenException("That is not this session's restaurant. Nothing was changed.");
+    if (typeof body?.soldOut !== "boolean") {
+      throw new HttpException("Say soldOut: true to mark the line sold out, or false to put it back. Nothing was changed.", HttpStatus.BAD_REQUEST);
+    }
+    if (!userId) throw new ForbiddenException("Marking a line sold out names the person, and this session names nobody. Nothing was changed.");
+    // D1: any member of the house, not only an owner or manager. A role that
+    // cannot be read is not membership; it is said, never taken as a yes.
+    let role: string | null;
+    try {
+      role = await this.organizations.readRestaurantRole(userId, house);
+    } catch {
+      throw new HttpException("Who you are in this house could not be read just now, so nothing was changed. Try again.", HttpStatus.SERVICE_UNAVAILABLE);
+    }
+    if (!role) throw new ForbiddenException("Only a member of this house can mark a line sold out. Nothing was changed.");
+    return this.menusService.setSoldOut(house, id, userId, body.soldOut);
+  }
+
   @Post(":menuId/remove")
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
