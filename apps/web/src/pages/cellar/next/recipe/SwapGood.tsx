@@ -286,7 +286,9 @@ export function SwapSheet({
   const go = plans.filter((p) => !p.refused);
   const asks = shareWords(plans);
   // Saved without a cost check (r112 inventory-6): named before Confirm, and
-  // said again on each saved outcome. Confirm stays available.
+  // said again on each saved outcome. Confirm waits until every preview has
+  // answered, so a line not yet read is never saved as if it had been.
+  const reading = go.some((p) => previews[p.drink.cocktailId] === undefined);
   const unpreviewed = go.filter((p) => previews[p.drink.cocktailId]?.startsWith(UNPREVIEWED)).map((p) => p.drink);
   const confirm = async () => {
     if (!from || !to) return;
@@ -461,7 +463,7 @@ export function SwapSheet({
               {unpreviewed.length === 1 ? 'it is' : 'they are'} opened.
             </p>
           ) : null}
-          <button type="button" className="cl-btn cl-focus" data-testid="swap-confirm" disabled={!go.length || busy} onClick={() => void confirm()}>
+          <button type="button" className="cl-btn cl-focus" data-testid="swap-confirm" disabled={!go.length || busy || reading} onClick={() => void confirm()}>
             Swap in {swapIn || count(0, 'drink', 'drinks')}
           </button>
         </>
