@@ -241,7 +241,10 @@ describe("DishesService.addMenuDishes: the offer put on the list", () => {
     const { svc, inserts } = service(r, { fail: "Mercimek çorbası" });
     const out = await svc.addMenuDishes(HOUSE_A, ["Adana kebap", "Mercimek çorbası", "Baklava"]);
     expect(out.added).toEqual([]);
-    expect(out.notAdded).toEqual(["Adana kebap", "Mercimek çorbası", "Baklava"]);
+    // In the offer's order: the current menus are read menu by menu, each in its printed
+    // order (readCurrentMenuLines, r108 menu-g14), so MENU_NOW's Baklava comes before
+    // MENU_ALSO_NOW's Mercimek.
+    expect(out.notAdded).toEqual(["Adana kebap", "Baklava", "Mercimek çorbası"]);
     expect(inserts).toEqual([]);
   });
 });

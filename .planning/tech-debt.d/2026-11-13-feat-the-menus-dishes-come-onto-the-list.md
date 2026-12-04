@@ -1,4 +1,4 @@
-# feat/the-menus-dishes-come-onto-the-list (r35 onboarding, 2026-11-13)
+## feat/the-menus-dishes-come-onto-the-list (r35 onboarding) — BUILT, merged into the train 2026-12-04 — 2026-11-13
 
 r28 onboarding gap 1, slice 3, gateway half. A food house read its menu at
 /get-started and then had to type every dish again on /dishes. Two routes now
