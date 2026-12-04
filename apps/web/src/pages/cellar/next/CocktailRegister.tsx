@@ -647,7 +647,7 @@ export default function CocktailRegister({
 
           {goodParam ? (
             <div className="cl-said" style={{ marginTop: 12, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }} data-testid="cocktails-good">
-              {(goodsRead && goodName) || figures.goodsUnread ? (
+              {(goodsRead && goodName) || figures.goodsUnread || figures.error ? (
                 <button
                   type="button"
                   className="cl-btn cl-focus"
