@@ -2423,8 +2423,11 @@ export class MenusService {
     const all: Array<Record<string, any>> = [];
     let after: string | null = null;
     for (;;) {
-      const { data, error } = await this.withVersionColumns((cols) => {
-        let q = this.dbService.supabase.from("restaurant_menus").select(cols).eq("restaurant_id", restaurantId);
+      const { data, error } = await this.withVersionColumns((full) => {
+        let q = this.dbService.supabase
+          .from("restaurant_menus")
+          .select(full ? VERSION_SELECT : VERSION_SELECT_WITHOUT_WARNINGS)
+          .eq("restaurant_id", restaurantId);
         if (after) q = q.gt("id", after);
         return q.order("id", { ascending: true }).limit(PAGE_ROWS);
       });
@@ -3445,19 +3448,24 @@ export class MenusService {
     return { menuId, restored: true };
   }
 
-  /** Runs a read of a menu's row; if only `read_warnings` is missing, reads again without it. */
-  private async withVersionColumns<T extends { error: any }>(run: (cols: string) => PromiseLike<T>): Promise<T> {
-    const first = await run(VERSION_SELECT);
+  /**
+   * Runs a read of a menu's row with the full list (`full` true); if only
+   * `read_warnings` is missing, reads again without it (`full` false). The
+   * caller names both lists at its `.select(...)`, so the read-columns guard
+   * checks both (scripts/check_read_columns_exist.py, ADR 0074).
+   */
+  private async withVersionColumns<T extends { error: any }>(run: (full: boolean) => PromiseLike<T>): Promise<T> {
+    const first = await run(true);
     if (!first.error || !lacksReadWarnings(first.error)) return first;
     this.logger.warn(`restaurant_menus has no read_warnings column yet; reading the menus without it: ${first.error.message}`);
-    return run(VERSION_SELECT_WITHOUT_WARNINGS);
+    return run(false);
   }
 
   private async readVersionRow(restaurantId: string, menuId: string): Promise<Record<string, any>> {
-    const { data, error } = await this.withVersionColumns((cols) =>
+    const { data, error } = await this.withVersionColumns((full) =>
       this.dbService.supabase
         .from("restaurant_menus")
-        .select(cols)
+        .select(full ? VERSION_SELECT : VERSION_SELECT_WITHOUT_WARNINGS)
         .eq("id", menuId)
         .eq("restaurant_id", restaurantId)
         .maybeSingle(),

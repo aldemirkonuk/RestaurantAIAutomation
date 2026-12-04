@@ -303,7 +303,7 @@ export class LooseLinesService {
           all<any>(`${kind} version read`, (from, to) =>
             client
               .from("recipe_versions")
-              .select(`id, ${o.key}, yield_serves, method, glass, garnish`)
+              .select("id, cocktail_id, dish_id, yield_serves, method, glass, garnish")
               .eq("restaurant_id", restaurantId)
               .in("id", ids)
               .order("id", { ascending: true })
