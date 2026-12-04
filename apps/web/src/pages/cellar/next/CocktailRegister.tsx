@@ -875,15 +875,18 @@ export default function CocktailRegister({
                     if (!c) return null;
                     return (
                       <>
-                        <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
-                          <div style={{ flex: 1, minWidth: 0 }}>
-                            <h3 className="cl-h2" style={{ fontSize: 21 }}>{c.display_name ?? c.name}</h3>
+                        {/* The title keeps a reading width (12rem) before the acts sit
+                            beside it: on a phone the acts wrap under the title instead of
+                            squeezing it to two letters (B2 verify, 375px). */}
+                        <div data-testid="cocktail-leaf-head" style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'flex-start' }}>
+                          <div style={{ flex: '1 1 12rem', minWidth: 0 }}>
+                            <h3 className="cl-h2" style={{ fontSize: 21, overflowWrap: 'anywhere' }}>{c.display_name ?? c.name}</h3>
                             {c.description ? (
                               <p className="cl-said" style={{ marginTop: 4 }}>{c.description}</p>
                             ) : null}
                           </div>
                           {manages ? (
-                          <span style={{ display: 'inline-flex', gap: 6 }}>
+                          <span data-testid="cocktail-leaf-acts" style={{ display: 'inline-flex', flexWrap: 'wrap', gap: 6 }}>
                             <button
                               type="button"
                               className="cl-btn cl-focus"
