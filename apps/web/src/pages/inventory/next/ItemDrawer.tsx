@@ -49,7 +49,7 @@ export const CARD_EVIDENCE: Record<CardId | 'all', ReadonlyArray<EvidenceSection
   cover: ['pace', 'where'],
   onorder: ['orders', 'where'],
   cost: ['cost', 'paper'],
-  waste: ['where'],
+  waste: ['wasted', 'where'],
   gap: ['where'],
   inside: [],
   all: ['facts', 'where', 'pace', 'cost', 'paper'],
@@ -350,7 +350,8 @@ function DrawerBody(props: ItemDrawerProps & { row: InvRow; evidence: EvidenceId
         uom={house.uom}
         kind={house.kind ?? row.kind}
         sections={[]}
-        onOrder={figures.status === 'ready' ? figures.data.onOrder : figures.status}
+        // An older gateway sends no onOrder: that is unread, not a sheet handed no orders (r110 g5).
+        onOrder={figures.status === 'ready' ? (figures.data.onOrder ?? 'failed') : figures.status}
         sheet={sheet}
         onSheet={setSheet}
       />
@@ -408,7 +409,8 @@ function DrawerBody(props: ItemDrawerProps & { row: InvRow; evidence: EvidenceId
               sections={CARD_EVIDENCE[evidence]}
               actions={false}
               settled={figures.status === 'ready' ? (figures.data.costTrend.points ?? null) : figures.status}
-              onOrder={figures.status === 'ready' ? figures.data.onOrder : figures.status}
+              onOrder={figures.status === 'ready' ? (figures.data.onOrder ?? 'failed') : figures.status}
+              wasted={figures.status === 'ready' ? figures.data.waste : figures.status}
               sheet={sheet}
               onSheet={setSheet}
             />
@@ -441,6 +443,7 @@ function DrawerBody(props: ItemDrawerProps & { row: InvRow; evidence: EvidenceId
         onRetryDrinks={() => void drinksQ.refetch()}
         onLink={canManage && restaurantId ? linkLine : undefined}
         onMapTill={props.onMapTill}
+        good={{ id, name, kind: house.kind ?? row.kind, uom: house.uom ?? null, bottleSizeMl: null }}
       />
     </>
   );
@@ -470,12 +473,21 @@ export default function ItemDrawer(props: ItemDrawerProps) {
   const prevId = steps && at > 0 ? steps.ids[at - 1] : null;
   const nextId = steps && at >= 0 && at < steps.ids.length - 1 ? steps.ids[at + 1] : null;
   const stepRef = useRef<(d: 'next' | 'prev') => void>(() => {});
+  // The good a step is heading to: a change of good that is not this one (Cmd-K, a ?open= link) starts fresh.
+  const stepTo = useRef<string | null>(null);
   stepRef.current = (d) => {
     const to = d === 'next' ? nextId : prevId;
     if (to === null || !steps) return;
+    stepTo.current = to;
     setDir(d);
     steps.onStep(to);
   };
+  const rowId = row?.id ?? null;
+  useEffect(() => {
+    const stepped = stepTo.current !== null && stepTo.current === rowId;
+    stepTo.current = null;
+    if (!stepped) setEvidence(null);
+  }, [rowId]);
   useEffect(() => {
     if (!steps) return;
     const onKey = (e: KeyboardEvent) => {

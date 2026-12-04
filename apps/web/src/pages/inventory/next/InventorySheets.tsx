@@ -22,7 +22,7 @@
  *    and the same OrderCeremony as BottleLeaf.tsx:211-225 and :544-570;
  *  - Transfer and Record a pour call `transferStock` and `recordPour`.
  */
-import { useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { CountInput, HoldToApprove, Select, Sheet } from '@/components/mudavym';
@@ -38,7 +38,9 @@ import OrderCeremony from '../../cellar/next/OrderCeremony';
 import OrderLetter from './OrderLetter';
 import { useCellarSettings } from '../../cellar/next/useCellarNextData';
 import { fmtCount, suggestedToPar, type InvRow } from './useInventoryNextData';
+import { holdEffect, toParSentence, type OnOrderLoad } from './OnOrder';
 import { amountUnit, orderUnitOf, type AmountUnit } from './iv-amount';
+import type { ItemOpenOrder } from '../../../services/api/inventory';
 import { LANDED_EARLIER, SAFE_RETRY, failureReason, landedEarlier, writeFailure } from './iv-failure';
 
 /** A whole number typed as a string, or null. "2.5", "" and "-1" are null. */
@@ -681,13 +683,19 @@ export function OrderSheet({
   providersError,
   restaurantId,
   uom,
-  alreadyOpen = null,
+  openOrders = null,
+  onOrder,
 }: SheetProps & {
   providers: Provider[] | null;
   providersError: string | null;
   restaurantId: string | null;
   /** Orders for this good already open on Orders (r109 g1), said above the hold; null when not read. */
-  alreadyOpen?: number | null;
+  openOrders?: ItemOpenOrder[] | null;
+  /**
+   * What is on order: the drawer's cached figures read, or that read while it
+   * reads or after it failed (r110 g5). Absent, nothing is taken off.
+   */
+  onOrder?: OnOrderLoad;
 }) {
   const queryClient = useQueryClient();
   // The order's unit is the book's own; a good the order vocabulary cannot
@@ -701,14 +709,26 @@ export function OrderSheet({
   // book; otherwise the hold would order from a vendor nobody can see here.
   const vendorId = providers?.some((p) => p.id === picked) ? picked : '';
   // INV-W21: the suggestion to par, or nothing. A made-up 6 was a default.
-  const [qty, setQty] = useState(() => {
-    const s = suggestedToPar(row);
-    return s === null ? '' : String(s);
-  });
+  // r110 g5: less what is on its way, so the field stays empty while the
+  // orders read and is pre-filled when they answer. The pre-fill follows the
+  // sentence above it: a later reread (a failed read answered, more on its way)
+  // moves a field the person has not touched, so the field and the sentence
+  // never disagree. A value the person typed is theirs and is never overwritten.
+  const answered = onOrder !== 'reading';
+  const toPar = suggestedToPar(row, onOrder);
+  const [qty, setTyped] = useState(() => (answered && toPar !== null ? String(toPar) : ''));
+  const typedByPerson = useRef(false);
+  const setQty = (v: string) => {
+    typedByPerson.current = true;
+    setTyped(v);
+  };
+  useEffect(() => {
+    if (!answered || typedByPerson.current) return;
+    setTyped(toPar === null ? '' : String(toPar));
+  }, [answered, toPar]);
   const n = wholeNumber(qty);
   // A blocked sheet never says the count, so a null one reads as nothing (INV-W33).
   const nText = n === null ? '' : fmtCount(n);
-  const toPar = suggestedToPar(row);
 
   const recommendedIds = useMemo(() => {
     const s = new Set<string>();
@@ -737,6 +757,7 @@ export function OrderSheet({
   // Said once, on the seal; the sentence under it says what (INV-W32).
   const sealedLabel = merged ? 'Changed on Orders' : 'Placed on Orders';
   const vendorName = providers?.find((p) => p.id === vendorId)?.name ?? 'this vendor';
+  const effect = openOrders ? holdEffect(openOrders, vendorId) : null;
   const noVendors = !providersError && providers !== null && providers.length === 0;
   const blocked = orderUnit === null
     ? `This good is kept in ${unitWords.base === 'g' ? 'grams' : unitWords.base === 'ml' ? 'millilitres' : unitWords.fieldUnit}, and an order from here is placed in bottles, kegs or items, so it is not ordered from this sheet. Place it on Orders, where the vendor's own unit is written down.`
@@ -780,15 +801,7 @@ export function OrderSheet({
         </p>
       ) : (
       <>
-      <p className="iv-said">
-        {toPar !== null && row.par !== null
-          ? `${fmtCount(toPar)} bring it back to par (${fmtCount(row.par)}).`
-          : row.par === null || row.par <= 0
-            ? 'No par is set on this row, so there is no suggested quantity.'
-            : row.stock === null
-              ? 'The stock could not be read, so there is no suggested quantity.'
-              : 'It is at or above par, so there is no suggested quantity.'}
-      </p>
+      <p className="iv-said" data-testid="iv-order-to-par">{toParSentence(row, onOrder)}</p>
       <div className="iv-sheet-fields">
         <Select
           label="Vendor"
@@ -819,10 +832,15 @@ export function OrderSheet({
           ) : null}
         </p>
       ) : null}
-      {alreadyOpen !== null && alreadyOpen > 0 ? (
+      {effect && effect.total > 0 ? (
         <p className="iv-note" data-testid="iv-order-already-open">
-          {fmtCount(alreadyOpen)} already open for it. An open order with the same vendor is changed by this hold, not
-          placed again.{' '}
+          {fmtCount(effect.total)} already open for it.
+          {effect.changed > 0
+            ? ` ${fmtCount(effect.changed)} with ${vendorName} ${effect.changed === 1 ? 'is' : 'are'} changed by this hold, not placed again.`
+            : ''}
+          {effect.total - effect.changed > 0 && vendorId !== ''
+            ? ` ${effect.changed > 0 ? 'The other ' : ''}${fmtCount(effect.total - effect.changed)} ${effect.total - effect.changed === 1 ? 'is' : 'are'} on its way or with another vendor; this hold places a new order.`
+            : ''}{' '}
           <Link to="/orders" className="iv-linkish iv-focus">
             See them on Orders
           </Link>
