@@ -4,6 +4,7 @@ import {
   chunks,
   guessMapping,
   parseCsv,
+  readCost,
   readPar,
   readSheet,
   readSizeMl,
@@ -83,13 +84,14 @@ describe('guessMapping', () => {
       size: 1,
       par: 2,
       vendor: 3,
+      cost: null,
     })
-    expect(guessMapping(['Qty', 'Notes'])).toEqual({ name: null, size: null, par: null, vendor: null })
+    expect(guessMapping(['Qty', 'Notes'])).toEqual({ name: null, size: null, par: null, vendor: null, cost: null })
   })
 })
 
 describe('buildGoods', () => {
-  const mapping = { name: 0, size: 1, par: 2, vendor: 3 }
+  const mapping = { name: 0, size: 1, par: 2, vendor: 3, cost: null }
   const vendors = [{ id: 'v-1', name: 'Suvla Wines' }]
 
   it('makes one good of the same name and size; the same name in another size stays out (one size per wine)', () => {
@@ -122,30 +124,82 @@ describe('buildGoods', () => {
     expect(notes.parUnread).toEqual([{ row: 3, value: 'six' }])
     expect(notes.vendorUnknown).toEqual([{ row: 3, value: 'Nobody Ltd' }])
     expect(goods).toEqual([
-      { row: 3, name: 'Rioja', sizeMl: null, par: null, providerId: null },
-      { row: 4, name: 'Cava', sizeMl: 750, par: 3, providerId: 'v-1' },
+      { row: 3, name: 'Rioja', sizeMl: null, par: null, providerId: null, statedCost: null },
+      { row: 4, name: 'Cava', sizeMl: 750, par: 3, providerId: 'v-1', statedCost: null },
     ])
   })
 
   it('with no name column, takes nothing', () => {
-    expect(buildGoods([['A']], { name: null, size: null, par: null, vendor: null }, []).goods).toEqual([])
+    expect(buildGoods([['A']], { name: null, size: null, par: null, vendor: null, cost: null }, []).goods).toEqual([])
   })
 })
 
 describe('toBulkLines', () => {
-  it('never sends stock or a cost, and sends an unstated par as 0', () => {
+  it('never sends stock or a lot cost; a stated cost goes as statedCost only; an unstated par is 0', () => {
     const lines = toBulkLines([
-      { row: 2, name: 'Rioja', sizeMl: null, par: null, providerId: null },
-      { row: 3, name: 'Cava', sizeMl: 750, par: 3, providerId: 'v-1' },
+      { row: 2, name: 'Rioja', sizeMl: null, par: null, providerId: null, statedCost: null },
+      { row: 3, name: 'Cava', sizeMl: 750, par: 3, providerId: 'v-1', statedCost: 12.5 },
     ])
     expect(lines).toEqual([
       { wineDraft: { name: 'Rioja' }, thresholdMin: 0 },
-      { wineDraft: { name: 'Cava' }, thresholdMin: 3, bottleSizeMl: 750, providerId: 'v-1' },
+      { wineDraft: { name: 'Cava' }, thresholdMin: 3, bottleSizeMl: 750, providerId: 'v-1', statedCost: 12.5 },
     ])
     for (const l of lines) {
       expect(l).not.toHaveProperty('stockLive')
       expect(l).not.toHaveProperty('costPerBottle')
     }
+  })
+})
+
+describe('readCost (ADR 0405)', () => {
+  const read = (cell: string, code: string | null = 'EUR') => readCost(cell, code)
+  it('reads a bare cost with a dot or a comma, and the EU thousands form', () => {
+    expect(read('12')).toEqual({ stated: true, cost: 12 })
+    expect(read('12.5')).toEqual({ stated: true, cost: 12.5 })
+    expect(read('12,50')).toEqual({ stated: true, cost: 12.5 })
+    expect(read('1.234,50')).toEqual({ stated: true, cost: 1234.5 })
+    expect(read('12.345.678,9')).toEqual({ stated: true, cost: 12345678.9 })
+  })
+  it("takes the house's own code or sign at either end", () => {
+    expect(read('€12,50')).toEqual({ stated: true, cost: 12.5 })
+    expect(read('12,50 €')).toEqual({ stated: true, cost: 12.5 })
+    expect(read('eur 12.50')).toEqual({ stated: true, cost: 12.5 })
+    expect(read('12.50EUR')).toEqual({ stated: true, cost: 12.5 })
+  })
+  it('never guesses: another money, a thousands comma, three decimals, 0 or words are unread', () => {
+    for (const cell of ['$12', '12 USD', '£9', '1,234.50', '1.234', '1,234', '12.345', '0', '0,00', 'twelve', '12-', '-12', '1 234,50']) {
+      expect(read(cell)).toEqual({ stated: true, cost: null })
+    }
+  })
+  it('with no house money known, only a bare number is read', () => {
+    expect(read('12,50', null)).toEqual({ stated: true, cost: 12.5 })
+    expect(read('€12,50', null)).toEqual({ stated: true, cost: null })
+  })
+  it("'' is not stated", () => {
+    expect(read('   ')).toEqual({ stated: false })
+  })
+  it('a cost column is guessed from cost words, never from "price"', () => {
+    expect(guessMapping(['Wine', 'Cost']).cost).toBe(1)
+    expect(guessMapping(['Wine', 'Unit cost']).cost).toBe(1)
+    expect(guessMapping(['Wine', 'Price']).cost).toBeNull()
+  })
+  it('buildGoods keeps a read cost and lists an unread one; the row still goes in', () => {
+    const { goods, notes } = buildGoods(
+      [
+        ['Barolo', '18,50'],
+        ['Rioja', '$9'],
+        ['Cava', ''],
+      ],
+      { name: 0, size: null, par: null, vendor: null, cost: 1 },
+      [],
+      'EUR',
+    )
+    expect(goods.map((g) => [g.name, g.statedCost])).toEqual([
+      ['Barolo', 18.5],
+      ['Rioja', null],
+      ['Cava', null],
+    ])
+    expect(notes.costUnread).toEqual([{ row: 3, value: '$9' }])
   })
 })
 

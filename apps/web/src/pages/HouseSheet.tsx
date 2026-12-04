@@ -5,6 +5,7 @@ import { useAuth } from '../contexts/AuthContext'
 import { bulkCreateInventoryItems } from '../services/api/inventory'
 import { fetchProviders } from '../services/api/providers'
 import { getErrorStatus } from '../services/api/client'
+import { useHouseCurrencyCode } from '../hooks/queries/useHouseCurrencyCode'
 import {
   buildGoods,
   chunks,
@@ -37,6 +38,9 @@ interface Outcome {
   sameSheet: number
   /** Goods the house removed earlier: left removed. */
   removed: number
+  /** ADR 0405: created goods whose sheet cost was kept, and not kept (no house money). */
+  costsKept: number
+  costsNotKept: number
   /** Goods the gateway answered as failed. */
   failed: SheetGood[]
   /** Goods never answered: their request did not go through. */
@@ -75,6 +79,7 @@ const FIELDS: Array<{ key: keyof SheetMapping; label: string; required?: boolean
   { key: 'size', label: 'Size' },
   { key: 'par', label: 'Par' },
   { key: 'vendor', label: 'Vendor' },
+  { key: 'cost', label: 'Cost per bottle' },
 ]
 
 export default function HouseSheet() {
@@ -87,11 +92,13 @@ export default function HouseSheet() {
   const [fileName, setFileName] = useState<string | null>(null)
   const [refused, setRefused] = useState<string | null>(null)
   const [sheet, setSheet] = useState<{ header: string[]; rows: string[][] } | null>(null)
-  const [mapping, setMapping] = useState<SheetMapping>({ name: null, size: null, par: null, vendor: null })
+  const [mapping, setMapping] = useState<SheetMapping>({ name: null, size: null, par: null, vendor: null, cost: null })
   const [vendors, setVendors] = useState<Vendors>(null)
   const [sending, setSending] = useState(false)
   const inFlight = useRef(false)
   const [outcome, setOutcome] = useState<Outcome | null>(null)
+  // ADR 0405: the house's own money sign or code may stand beside a sheet's cost.
+  const houseMoney = useHouseCurrencyCode()
 
   useEffect(() => {
     if (!canBring) return
@@ -109,8 +116,8 @@ export default function HouseSheet() {
   }, [canBring, houseId])
 
   const built = useMemo(
-    () => (sheet ? buildGoods(sheet.rows, mapping, Array.isArray(vendors) ? vendors : []) : null),
-    [sheet, mapping, vendors],
+    () => (sheet ? buildGoods(sheet.rows, mapping, Array.isArray(vendors) ? vendors : [], houseMoney) : null),
+    [sheet, mapping, vendors, houseMoney],
   )
 
   if (!canBring) {
@@ -160,6 +167,8 @@ export default function HouseSheet() {
       skipped: prior?.skipped ?? 0,
       sameSheet: prior?.sameSheet ?? 0,
       removed: prior?.removed ?? 0,
+      costsKept: prior?.costsKept ?? 0,
+      costsNotKept: prior?.costsNotKept ?? 0,
       failed: [],
       notSent: [],
       oldGateway: false,
@@ -182,6 +191,8 @@ export default function HouseSheet() {
         const answered = new Set<number>()
         for (const line of answer.results) {
           answered.add(line.index)
+          if (line.status === 'created' && line.costKept === true) result.costsKept += 1
+          if (line.status === 'created' && line.costKept === false) result.costsNotKept += 1
           if (line.status === 'created') {
             result.created += 1
             if (line.inventoryId) addedHere.add(line.inventoryId)
@@ -289,6 +300,7 @@ export default function HouseSheet() {
                   <th className="py-2 pr-3 font-normal">Size</th>
                   <th className="py-2 pr-3 font-normal">Par</th>
                   <th className="py-2 font-normal">Vendor</th>
+                  {mapping.cost !== null && <th className="py-2 pl-3 font-normal">Cost</th>}
                 </tr>
               </thead>
               <tbody>
@@ -302,6 +314,11 @@ export default function HouseSheet() {
                         ? (vendors.find((v) => v.id === g.providerId)?.name ?? 'Not set')
                         : 'Not set'}
                     </td>
+                    {mapping.cost !== null && (
+                      <td className="py-2 pl-3">
+                        {g.statedCost !== null ? `${g.statedCost.toFixed(2)}${houseMoney ? ` ${houseMoney}` : ''}` : 'Not set'}
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -339,6 +356,12 @@ export default function HouseSheet() {
               {notes.parUnread.length > 0 && (
                 <li>
                   Par not a whole number, left unset: rows {notes.parUnread.map((n) => n.row).join(', ')}.
+                </li>
+              )}
+              {notes.costUnread.length > 0 && (
+                <li data-testid="sheet-cost-unread">
+                  Cost not read, left unset: rows {notes.costUnread.map((n) => n.row).join(', ')}. Write it as
+                  12,50 or 12.50, in the house&apos;s money.
                 </li>
               )}
               {notes.vendorUnknown.length > 0 && vendors !== 'unread' && (
@@ -381,6 +404,17 @@ export default function HouseSheet() {
             <p className="mt-2 text-[#6d685f]" data-testid="sheet-removed">
               {plural(outcome.removed, 'good was', 'goods were')} removed from your list earlier and {outcome.removed === 1 ? 'stays' : 'stay'} removed.
               Bring {outcome.removed === 1 ? 'it' : 'them'} back on Inventory.
+            </p>
+          )}
+          {outcome.costsKept > 0 && (
+            <p className="mt-2 text-[#6d685f]" data-testid="sheet-costs-kept">
+              {plural(outcome.costsKept, 'cost was', 'costs were')} kept; each good&apos;s first count books its cost.
+            </p>
+          )}
+          {outcome.costsNotKept > 0 && (
+            <p className="mt-2 text-[#6d685f]" data-testid="sheet-costs-not-kept">
+              The house has no money set, so {plural(outcome.costsNotKept, 'cost was', 'costs were')} not kept. Set
+              the money in Settings; the goods went in.
             </p>
           )}
           {outcome.failed.length > 0 && (

@@ -7,6 +7,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const auth = vi.hoisted(() => ({ role: 'owner' as string, houseId: 'house-1', stored: 'house-1' }))
+const money = vi.hoisted(() => ({ code: 'EUR' as string | null }))
 const { bulkCreateInventoryItems, fetchProviders } = vi.hoisted(() => ({
   bulkCreateInventoryItems: vi.fn(),
   fetchProviders: vi.fn(),
@@ -15,6 +16,7 @@ const { bulkCreateInventoryItems, fetchProviders } = vi.hoisted(() => ({
 vi.mock('../../contexts/AuthContext', () => ({ useAuth: () => ({ user: { role: auth.role, restaurantId: auth.houseId } }) }))
 vi.mock('../../components/brand/BrandMark', () => ({ BrandMark: () => <span>Mudavym</span> }))
 vi.mock('../../services/api/inventory', () => ({ bulkCreateInventoryItems }))
+vi.mock('../../hooks/queries/useHouseCurrencyCode', () => ({ useHouseCurrencyCode: () => money.code }))
 vi.mock('../../services/api/providers', () => ({ fetchProviders }))
 vi.mock('../../services/api/client', () => ({
   getActiveRestaurantId: () => auth.stored,
@@ -46,6 +48,7 @@ beforeEach(() => {
   auth.role = 'owner'
   auth.houseId = 'house-1'
   auth.stored = 'house-1'
+  money.code = 'EUR'
   fetchProviders.mockResolvedValue([{ id: '11111111-1111-1111-1111-111111111111', name: 'Suvla Wines' }])
   answer()
 })
@@ -86,7 +89,7 @@ describe('HouseSheet', () => {
     expect(await screen.findByText(/Vendor not on your vendors, left unset: rows 4/)).toBeInTheDocument()
   })
 
-  it('sends create-only lines with no stock and no cost, then says what went in', async () => {
+  it('sends create-only lines with no stock, the cost only as statedCost, then says what went in', async () => {
     answer((name) => (name === 'Rioja' ? 'skipped_existing' : 'created'))
     page()
     choose(SHEET)
@@ -104,9 +107,52 @@ describe('HouseSheet', () => {
         thresholdMin: 6,
         bottleSizeMl: 750,
         providerId: '11111111-1111-1111-1111-111111111111',
+        statedCost: 9.5,
       },
-      { wineDraft: { name: 'Rioja' }, thresholdMin: 0 },
+      { wineDraft: { name: 'Rioja' }, thresholdMin: 0, statedCost: 8 },
     ])
+    for (const l of req.items) {
+      expect(l).not.toHaveProperty('stockLive')
+      expect(l).not.toHaveProperty('costPerBottle')
+    }
+  })
+
+  it("lists a cost it could not read, in another money, and sends that good with no cost (ADR 0405)", async () => {
+    page()
+    choose(['Wine,Cost', 'Barolo,€18,50', 'Rioja,$9', 'Cava,1,234.50'].join('\n').replace('€18,50', '"€18,50"').replace('1,234.50', '"1,234.50"'))
+    expect(await screen.findByTestId('sheet-cost-unread')).toHaveTextContent('Cost not read, left unset: rows 3, 4.')
+    fireEvent.click(screen.getByRole('button', { name: 'Add 3 goods' }))
+    await screen.findByText('3 goods added to your list.')
+    const items = bulkCreateInventoryItems.mock.calls[0][0].items
+    expect(items.map((l: any) => l.statedCost)).toEqual([18.5, undefined, undefined])
+  })
+
+  it('says how many costs were kept, and when the house has no money, that they were not', async () => {
+    bulkCreateInventoryItems.mockImplementation(async (req: any) => ({
+      created: 0, stockAdded: 0, reactivated: 0, failed: 0,
+      results: req.items.map((l: any, index: number) => ({
+        index,
+        status: 'created',
+        wineName: l.wineDraft.name,
+        ...(l.statedCost !== undefined ? { costKept: l.wineDraft.name === 'Barolo' } : {}),
+      })),
+    }))
+    page()
+    choose(['Wine,Cost', 'Barolo,18', 'Rioja,9', 'Cava,'].join('\n'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Add 3 goods' }))
+    await screen.findByText('3 goods added to your list.')
+    expect(screen.getByTestId('sheet-costs-kept')).toHaveTextContent("1 cost was kept; each good's first count books its cost.")
+    expect(screen.getByTestId('sheet-costs-not-kept')).toHaveTextContent('The house has no money set, so 1 cost was not kept.')
+  })
+
+  it('with no money known on the page, a cost with a sign is unread and a bare one is still sent', async () => {
+    money.code = null
+    page()
+    choose(['Wine,Cost', 'Barolo,"€18,50"', 'Rioja,9'].join('\n'))
+    expect(await screen.findByTestId('sheet-cost-unread')).toHaveTextContent('rows 2.')
+    fireEvent.click(screen.getByRole('button', { name: 'Add 2 goods' }))
+    await screen.findByText('2 goods added to your list.')
+    expect(bulkCreateInventoryItems.mock.calls[0][0].items.map((l: any) => l.statedCost)).toEqual([undefined, 9])
   })
 
   it('uses the session house, not the stored one: cold storage still reads vendors and sends', async () => {
