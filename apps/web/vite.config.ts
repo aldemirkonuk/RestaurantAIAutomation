@@ -6,7 +6,7 @@ import { buildProvenancePlugin } from './src/lib/build-provenance'
 
 // https://vitejs.dev/config/
 // Using @vitejs/plugin-react (Babel) instead of react-swc due to SWC binary issues
-export default defineConfig({
+export default defineConfig(({ command }) => ({
   // buildProvenancePlugin writes the <meta name="mudavym:commit"> tag every
   // served page carries (ADR 0219); crawlSurface writes robots.txt, sitemaps,
   // llms.txt and each public route's served head from the built shell (ADR
@@ -19,6 +19,12 @@ export default defineConfig({
       '@wineops/ui': path.resolve(__dirname, '../../packages/ui/src'),
     },
   },
+  // BC-11: lib/websocket.tsx and contexts/RealtimeContext.tsx console.log whole
+  // socket payloads (orders, stock, report download_url). `pure` lets the
+  // production minifier drop log/info/debug calls and keeps console.error and
+  // console.warn, which error paths rely on (`drop: ['console']` would not).
+  // Dev and test keep every call.
+  esbuild: command === 'build' ? { pure: ['console.log', 'console.info', 'console.debug'] } : {},
   optimizeDeps: {
     exclude: ['lucide-react'],
   },
@@ -52,4 +58,4 @@ export default defineConfig({
       },
     },
   },
-})
+}))
