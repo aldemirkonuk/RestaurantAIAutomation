@@ -20,6 +20,7 @@ import { foldName } from "./name-fold";
 import { readCurrentMenuLines } from "../menus/current-menu-lines";
 import { menuIndex, menuPriceFor, type MenuLine } from "./menu-price-match";
 import { readSoldThrough } from "./recipe-sold-through";
+import { readRecipeSold } from "./recipe-sold";
 
 export const DISHES_UNREAD = "Your dishes could not be read just now. Nothing is shown rather than a wrong list.";
 export const DISH_USE_UNREAD = "Which dishes use this item could not be read just now.";
@@ -999,6 +1000,11 @@ export class DishesService {
     const photos = await photoUrlsOf(client, restaurantId, cards.map((c) => c.cocktailId));
     for (const c of cards) c.photoUrl = photos.get(c.cocktailId) ?? null;
     return { drinks: cards, components };
+  }
+
+  /** A drink's till sales over the last 30 house days, quantities only (recipe-sold.ts). */
+  drinkSold(restaurantId: string, cocktailId: string) {
+    return readRecipeSold(this.db.getClient() as any, restaurantId, cocktailId);
   }
 
   /**
