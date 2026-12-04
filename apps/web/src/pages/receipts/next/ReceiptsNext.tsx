@@ -1758,10 +1758,17 @@ export default function ReceiptsNext() {
     const id = focusAfterSeal.current;
     if (!id || selectedId !== id) return;
     focusAfterSeal.current = null;
+    // Below 2xl the lanes are display:none while a paper is open, and .focus()
+    // on a hidden row does nothing. Pick the row only when its lane is shown,
+    // otherwise the opened paper's pane (which takes j/k); then judge by where
+    // focus actually went (#2150), and fall back to the pane if the row refused.
     const row = document.querySelector(`[data-rc-id="${id}"]`) as HTMLElement | null;
     const lane = row?.closest('section');
     const listShown = !!row && !!lane && getComputedStyle(lane).display !== 'none';
-    (listShown ? row : detailPane.current)?.focus();
+    const target = listShown ? row : detailPane.current;
+    target?.focus();
+    if (target && document.activeElement === target) return;
+    detailPane.current?.focus();
   }, [selectedId]);
   // r110: sealing the LAST paper by keyboard dropped focus to BODY when the
   // swipe unmounted, and the pane that held the paper collapsed under the
