@@ -253,10 +253,11 @@ describe('the stock book\'s 30 days on the Usage card (r111 g1)', () => {
     const at = css.indexOf('animation: iv-ldays-in');
     const block = css.slice(css.lastIndexOf('@media', at), at);
     expect(block).toMatch(/^@media \(prefers-reduced-motion: no-preference\)\s*\{\s*\.iv-ldays\s*\{\s*$/);
-    expect(css).toContain('animation: iv-ldays-in 200ms cubic-bezier(0.16, 1, 0.3, 1) both;');
+    expect(css).toContain('animation: iv-ldays-in 200ms cubic-bezier(0.16, 1, 0.3, 1) backwards;');
     const frames = css.slice(css.indexOf('@keyframes iv-ldays-in'), css.indexOf('}', css.indexOf('to {', css.indexOf('@keyframes iv-ldays-in'))));
-    expect(frames).toMatch(/from \{\s*opacity: 0;\s*transform: scaleY\(0\.96\);/);
-    expect(frames).toMatch(/to \{\s*opacity: 1;\s*transform: scaleY\(1\);/);
+    expect(frames).toMatch(/from \{\s*transform: scaleY\(0\.96\);/);
+    expect(frames).toMatch(/to \{\s*transform: scaleY\(1\);/);
+    expect(frames).not.toMatch(/opacity/);
     expect(css).not.toMatch(/\.iv-ldays[^{]*(i|b)\s*\{[^}]*(animation|transition)/);
     expect(css).toMatch(/\.iv-ldays-box \{\s*height: 56px;/);
   });
