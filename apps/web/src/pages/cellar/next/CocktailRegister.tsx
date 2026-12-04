@@ -638,14 +638,21 @@ export default function CocktailRegister({
             </>
           ) : null}
 
+          {folded && !goodParam ? (
+            // Room is held as soon as something is typed, so the sentence never moves the rows (CLS 0).
+            <p className="cl-said" style={{ marginTop: 8, minHeight: '1.5em' }} data-testid="cocktails-search-goods-unread">
+              {figures.goodsUnread ? 'Goods were not read, so drinks are matched by name only.' : ''}
+            </p>
+          ) : null}
+
           {goodParam ? (
             <div className="cl-said" style={{ marginTop: 12, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }} data-testid="cocktails-good">
-              {goodsRead && goodName ? (
+              {(goodsRead && goodName) || figures.goodsUnread || figures.error ? (
                 <button
                   type="button"
                   className="cl-btn cl-focus"
                   data-testid="cocktails-good-chip"
-                  aria-label={`Remove the filter: pours ${goodName}`}
+                  aria-label={`Remove the filter: pours ${goodName ?? 'this good'}`}
                   onClick={() => {
                     flip.before();
                     setParams((prev) => {
@@ -655,7 +662,7 @@ export default function CocktailRegister({
                     }, { replace: true });
                   }}
                 >
-                  Pours {goodName} ×
+                  Pours {goodName ?? 'this good'} ×
                 </button>
               ) : null}
               <span data-testid="cocktails-good-note">
