@@ -1,7 +1,10 @@
 /**
  * Copy link on a thread (r112 mail-r112-g7; SOTA: Front's "Copy link to
- * conversation"). The link is the thread's own address, `?tab=mail&thread=`,
- * and never carries `with=`: a guest's address would land in a chat app.
+ * conversation"). The link is the thread's own address, `?tab=mail&thread=`.
+ * It carries `with=vendor:<uuid>` for a vendor thread (one Gmail thread sent to
+ * two vendors, or one group mail, is two threads, and the key alone opens only
+ * the first letter's vendor) and never `with=` for a team member or a guest: an
+ * address would land in a chat app.
  * Whoever opens it who may not read the thread is told the thread is not in
  * their house's mail, in the same words whether or not it exists.
  *
@@ -15,16 +18,20 @@ import { useEffect, useRef, useState } from 'react';
 
 export const COPIED_FOR_MS = 1600;
 
-/** The thread's address: the key alone, so no person's address rides along. */
-export function threadLink(threadKey: string): string {
-  return `${window.location.origin}/communications?tab=mail&thread=${encodeURIComponent(threadKey)}`;
+/**
+ * The thread's address. `vendorKey` is `vendor:<uuid>` (an id, no address) and
+ * names which vendor's thread of that key this is; no other person rides along.
+ */
+export function threadLink(threadKey: string, vendorKey: string | null = null): string {
+  const base = `${window.location.origin}/communications?tab=mail&thread=${encodeURIComponent(threadKey)}`;
+  return vendorKey ? `${base}&with=${encodeURIComponent(vendorKey)}` : base;
 }
 
-export function CopyThreadLink({ threadKey }: { threadKey: string }) {
+export function CopyThreadLink({ threadKey, vendorKey = null }: { threadKey: string; vendorKey?: string | null }) {
   const [state, setState] = useState<'idle' | 'copied' | 'refused'>('idle');
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const field = useRef<HTMLInputElement | null>(null);
-  const link = threadLink(threadKey);
+  const link = threadLink(threadKey, vendorKey);
 
   useEffect(
     () => () => {
@@ -36,7 +43,7 @@ export function CopyThreadLink({ threadKey }: { threadKey: string }) {
   useEffect(() => {
     if (timer.current) clearTimeout(timer.current);
     setState('idle');
-  }, [threadKey]);
+  }, [threadKey, vendorKey]);
   useEffect(() => {
     if (state === 'refused') field.current?.select();
   }, [state]);

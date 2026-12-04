@@ -1,12 +1,12 @@
 /**
  * Copy link on a thread (r112 mail-r112-g7), rendered for real against a
- * stubbed gateway. The link is the thread's own address and never carries
- * `with=`; "Link copied" shows for 1600 ms in a polite live region; a refused
+ * stubbed gateway. The link is the thread's own address; it carries
+ * `with=vendor:<uuid>` for a vendor and never `with=` for a team member or a guest; "Link copied" shows for 1600 ms in a polite live region; a refused
  * clipboard shows a selected read-only field; a thread the reader may not see
  * says one sentence and offers Back to Mail, the same for every reason.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 
@@ -80,16 +80,33 @@ afterEach(() => {
   Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
 });
 const clipboard = (writeText: unknown) => Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
-const LINK = `${window.location.origin}/communications?tab=mail&thread=gm%3At1`;
+const LINK = `${window.location.origin}/communications?tab=mail&thread=gm%3At1&with=${encodeURIComponent(WITH)}`;
 
 describe('Copy link on a thread', () => {
-  it('copies the thread address, never carrying with=', async () => {
+  it('a vendor thread link names the vendor by id, so a shared Gmail thread opens that vendor\'s letters', async () => {
     const write = vi.fn().mockResolvedValue(undefined);
     clipboard(write);
     mount();
     fireEvent.click(await screen.findByTestId('thread-copy-link'));
     await waitFor(() => expect(write).toHaveBeenCalledWith(LINK));
-    expect(write.mock.calls[0][0]).not.toContain('with=');
+    expect(write.mock.calls[0][0]).not.toContain('@');
+  });
+
+  it('one Gmail thread sent to two vendors copies two different links', async () => {
+    const other = 'vendor:7b000000-0000-4000-8000-000000000002';
+    const links: string[] = [];
+    for (const [id, key] of [['7b000000-0000-4000-8000-000000000001', WITH], ['7b000000-0000-4000-8000-000000000002', other]]) {
+      const write = vi.fn().mockResolvedValue(undefined);
+      clipboard(write);
+      threadNow = () => ({ ...thread(false), person: { key, kind: 'vendor', providerId: id, name: id } });
+      cleanup();
+      mount(`/communications?with=${encodeURIComponent(key)}&thread=gm%3At1`);
+      fireEvent.click(await screen.findByTestId('thread-copy-link'));
+      await waitFor(() => expect(write).toHaveBeenCalled());
+      links.push(write.mock.calls[0][0]);
+    }
+    expect(links[0]).not.toBe(links[1]);
+    expect(links[1]).toContain(`with=${encodeURIComponent(other)}`);
   });
 
   it('a guest thread link holds the key and no address of the guest', async () => {

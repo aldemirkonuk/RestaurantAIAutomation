@@ -620,7 +620,7 @@ export function MailThread({
                   order {order.number ?? EM}
                 </Link>
               )}
-              <CopyThreadLink threadKey={threadKey} />
+              <CopyThreadLink threadKey={threadKey} vendorKey={vendorWith} />
             </p>
           </header>
           {head.person && mailKindOf(head.person) !== 'vendor' && (
