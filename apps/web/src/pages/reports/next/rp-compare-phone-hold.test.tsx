@@ -217,6 +217,7 @@ describe('a thinned 365-day caption stays one line (r109)', () => {
     expect(cap.length).toBeLessThanOrEqual(44);
     expect(cap).not.toMatch(/the table has every one|highest/);
     expect(capEl.querySelector('[title]')?.getAttribute('title')).toBe(THINNED_SAID);
+    // The plot is a keyboard-read chart since r108 g2, so its label rides `.rp-plot`, not a role="img".
     expect(container.querySelector('.rp-plot')?.getAttribute('aria-label') ?? '').toContain(THINNED_SAID);
   });
 

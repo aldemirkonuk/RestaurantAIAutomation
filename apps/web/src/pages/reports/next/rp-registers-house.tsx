@@ -14,18 +14,31 @@ import { Link } from 'react-router-dom';
 import { EM, MONO, countOf, figure, moneyIn, num, ratioPct, shortLabels, figureTo } from './rp-format';
 import { FigureRow } from './rp-plot-chrome';
 import { analysis, arr, obj, str } from './rp-spec';
+import { runningShare } from './rp-pareto';
+import type { Measure, PointShape } from './rp-view';
 
 /* ────────────────────────────────────────── 6. margin against movement ── */
 
 export interface QuadrantItem {
   id: string;
   name: string;
-  velocityPerDay: number;
+  /** null when a sale carried no bottle figure: unmeasured, not 0 (r111 g3). */
+  velocityPerDay: number | null;
   /** null when the row has no recorded cost — it has NO quadrant, not "dog". */
   marginPerBottle: number | null;
   marginPct: number | null;
   quadrant: string | null;
+  /** The server's own action for the quadrant; null with no quadrant. */
+  action: string | null;
 }
+
+/** The server's quadrant, its name, and its mark (r111 g3). Never re-derived here from the medians. */
+const QUADRANT: Record<string, { name: string; shape: PointShape }> = {
+  star: { name: 'Star', shape: 'star' },
+  puzzle: { name: 'Puzzle', shape: 'diamond' },
+  plowhorse: { name: 'Plowhorse', shape: 'square' },
+  dog: { name: 'Dog', shape: 'circle' },
+};
 
 export interface QuadrantRegister {
   basis?: { velocity?: string; margin?: string };
@@ -61,10 +74,11 @@ const quadrants = analysis<QuadrantRegister>({
       items: arr(d.items).map((i) => ({
         id: str(i.id),
         name: str(i.name),
-        velocityPerDay: num(i.velocityPerDay) ?? 0,
+        velocityPerDay: num(i.velocityPerDay),
         marginPerBottle: num(i.marginPerBottle),
         marginPct: num(i.marginPct),
         quadrant: (i.quadrant ?? null) as string | null,
+        action: typeof i.action === 'string' ? i.action : null,
       })),
     };
   },
@@ -99,19 +113,34 @@ const quadrants = analysis<QuadrantRegister>({
       ranked.map((i) => i.name),
       14,
     );
+    // r111 g3: a wine with no measured movement is not plotted at 0 bottles a
+    // day (that would file it as a Dog); it is counted in a line instead.
+    const plotted = priced
+      .filter((i): i is QuadrantItem & { velocityPerDay: number } => i.velocityPerDay != null)
+      .sort((a, b) => (b.marginPerBottle as number) - (a.marginPerBottle as number));
+    const unmeasured = priced.length - plotted.length;
+    const bothRules = q.medians.velocityPerDay != null && q.medians.marginPerBottle != null;
     return {
       points: {
-        data: priced.map((i) => ({
-          x: Number(i.velocityPerDay.toFixed(3)),
-          y: Number((i.marginPerBottle as number).toFixed(2)),
-          name: i.name,
-        })),
+        data: plotted.map((i) => {
+          const quad = i.quadrant ? QUADRANT[i.quadrant] : undefined;
+          return {
+            x: Number(i.velocityPerDay.toFixed(3)),
+            y: Number((i.marginPerBottle as number).toFixed(2)),
+            name: i.name,
+            ...(quad ? { shape: quad.shape, kind: quad.name } : { kind: 'No quadrant' }),
+            ...(i.action ? { note: i.action } : {}),
+          };
+        }),
         xLabel: 'bottles/day',
         yLabel: 'margin/bottle',
         formatX: (v) => figure(v),
         formatY: (v) => money(v, 'compact'),
         refX: q.medians.velocityPerDay,
         refY: q.medians.marginPerBottle,
+        ...(bothRules
+          ? { corners: { topRight: 'Stars', topLeft: 'Puzzles', bottomRight: 'Plowhorses', bottomLeft: 'Dogs' } }
+          : {}),
       },
       cats: {
         data: ranked.map((i, k) => ({
@@ -158,6 +187,12 @@ const quadrants = analysis<QuadrantRegister>({
       figures,
       notes: [
         `Fast is right of the vertical rule, fat-margin is above the horizontal one; both rules are the engine’s own medians. ${countOf(unclassified, 'wine is', 'wines are')} off the plot for want of a recorded cost — an uncosted wine is unknown, not a dog.`,
+        ...(unmeasured > 0
+          ? [
+              `${countOf(unmeasured, 'costed wine is', 'costed wines are')} off the plot because a sale carried no bottle figure, so its movement is unmeasured, not 0. The table shows a dash.`,
+            ]
+          : []),
+        'Each point’s mark is the engine’s own filing: a star for a Star, a diamond for a Puzzle, a square for a Plowhorse, a circle for a Dog.',
       ],
       basis,
     };
@@ -455,7 +490,10 @@ export interface SeatsRegister extends PosWindow {
     zone: string | null;
     seats: number | null;
     checks: number;
-    revenue: number;
+    /** null: the table took checks and none carried a total (r111 g5). Never read as $0. */
+    revenue: number | null;
+    /** Checks the till sent with no total; null from a gateway that does not say. */
+    unpricedChecks: number | null;
     covers: number;
     avgCheck: number | null;
     revenuePerSeat: number | null;
@@ -474,7 +512,7 @@ const seats = analysis<SeatsRegister>({
   readers: ['owner', 'manager'],
   graphs: ['bars', 'combo', 'scatter', 'table'],
   graphNote:
-    'The scatter puts seats against average check, which is the question this register exists for. No line, area or heat map: tables are not a sequence and the endpoint returns no per-day grain.',
+    'The scatter puts seats against average check, which is the question this register exists for. Bars and a line can add the running share of the takings from the highest table down, at Highest only, and only when every table’s takings are known and none is below zero. No line, area or heat map: tables are not a sequence and the endpoint returns no per-day grain.',
   select: (raw) => {
     const d = obj(raw);
     return {
@@ -490,7 +528,8 @@ const seats = analysis<SeatsRegister>({
         zone: (t.zone ?? null) as string | null,
         seats: num(t.seats),
         checks: num(t.checks) ?? 0,
-        revenue: num(t.revenue) ?? 0,
+        revenue: num(t.revenue),
+        unpricedChecks: num(t.unpricedChecks),
         covers: num(t.covers) ?? 0,
         avgCheck: num(t.avgCheck),
         revenuePerSeat: num(t.revenuePerSeat),
@@ -536,12 +575,15 @@ const seats = analysis<SeatsRegister>({
       hiddenNote,
     ].filter((n): n is string => n !== null);
     const served = s.tables.filter((t) => t.checks > 0);
+    // The busiest is the first table with a known takings: a table whose
+    // checks all carry no total is unknown, not $0, and not the busiest.
+    const busiest = served.find((t) => t.revenue != null);
     const figures = [
       { label: 'Tables in the room', value: figure(s.tables.length) },
       { label: 'Tables that took a check', value: figure(served.length) },
       {
         label: 'Busiest by takings',
-        value: served.length > 0 ? served[0].label : EM,
+        value: busiest ? busiest.label : EM,
         note: 'No check has been attributed to any table',
       },
     ];
@@ -569,12 +611,42 @@ const seats = analysis<SeatsRegister>({
     const withCheck = served.filter((t) => t.avgCheck != null && t.seats != null);
     // Every table that took a check: the drawing cuts it (rp-rank.ts).
     const shownTables = served;
+    // r111 g1: the running share is over EVERY table that took a check, not
+    // the ones a card draws, so the 14th bar of 37 never reads 100%.
+    // A table with any unpriced check, or from a gateway that does not say
+    // (null), has takings that are only the priced part: not a known whole.
+    const share = runningShare(shownTables.map((t) => (t.unpricedChecks === 0 ? t.revenue : null)));
+    const shareMeasure: Measure[] = share.ok
+      ? [
+          {
+            key: 'share',
+            label: 'Running share',
+            unit: '% of takings at a table',
+            format: (v) => String(Math.round(v * 100)),
+            values: share.values,
+            tips: shownTables.map(
+              () => '(this table and every one above it; only takings the till put at a shown table)',
+            ),
+            note: `The running share adds each table’s takings to every table above it, over the takings of all ${countOf(shownTables.length, 'table', 'tables')} that took a check, drawn or not. It counts only the takings the till put at a shown table.`,
+            end: 'high',
+            domain: [0, 1],
+          },
+        ]
+      : [];
+    const shareWithheld = share.ok
+      ? null
+      : share.why === 'unknown'
+        ? `No running share: ${countOf(share.count, 'table', 'tables')} whose takings are not fully known, so there is no whole to share.`
+        : share.why === 'negative'
+          ? `No running share: ${countOf(share.count, 'table took', 'tables took')} less than nothing (refunds over sales), so a running share would pass 100%.`
+          : 'No running share: the tables that took a check took nothing, so there is no whole to share.';
     return {
       cats: {
         data: shownTables.map((t) => ({
           label: t.label,
           value: t.revenue,
           full: `${t.label}${t.zone ? ` · ${t.zone}` : ''}`,
+          ...unpricedNote(t.checks, t.unpricedChecks, t.revenue),
         })),
         rank: { cap: 14, noun: 'tables', by: 'takings', ends: true },
         xLabel: 'table',
@@ -597,6 +669,7 @@ const seats = analysis<SeatsRegister>({
             format: (v) => money(v, 'compact'),
             values: shownTables.map((t) => t.avgCheck),
           },
+          ...shareMeasure,
         ],
       },
       points: {
@@ -625,7 +698,7 @@ const seats = analysis<SeatsRegister>({
           cells: [
             t.label,
             figure(t.checks),
-            money(t.revenue, 'table'),
+            t.revenue == null ? EM : money(t.revenue, 'table'),
             money(t.avgCheck, 'table'),
             ratioPct(t.wineAttachRate),
           ],
@@ -639,11 +712,33 @@ const seats = analysis<SeatsRegister>({
             ]
           : []),
         ...roomNotes,
+        ...(shareWithheld ? [shareWithheld] : []),
       ],
       basis,
     };
   },
 });
+
+/**
+ * The tooltip sentence for a row whose checks carry no total (r111 g5). A row
+ * with no priced check has no bar (its value is null, a gap): every one of its
+ * checks carries no total. A row with some unpriced checks has a bar over the
+ * priced ones, and says how many were left out.
+ */
+export function unpricedNote(
+  checks: number,
+  unpriced: number | null,
+  revenue: number | null,
+): { note?: string } {
+  if (revenue == null) {
+    if (checks <= 0) return {};
+    return { note: `${countOf(checks, 'check carries', 'checks carry')} no total, so nothing is drawn.` };
+  }
+  if (unpriced == null || unpriced <= 0) return {};
+  return {
+    note: `${countOf(unpriced, 'check carries', 'checks carry')} no total; the takings and average are over the other ${countOf(checks - unpriced, 'check', 'checks')}.`,
+  };
+}
 
 /* ────────────────────────────────────────────────── 9. who served it ──── */
 
@@ -653,7 +748,10 @@ export interface ServiceRegister extends PosWindow {
   waiters: Array<{
     name: string;
     checks: number;
-    revenue: number;
+    /** null: the server's checks all carry no total (r111 g5). Never read as $0. */
+    revenue: number | null;
+    /** Checks the till sent with no total; null from a gateway that does not say. */
+    unpricedChecks: number | null;
     avgCheck: number | null;
     wineAttachRate: number | null;
     tipPct: number | null;
@@ -693,7 +791,8 @@ const service = analysis<ServiceRegister>({
       waiters: arr(d.waiters).map((w) => ({
         name: str(w.name),
         checks: num(w.checks) ?? 0,
-        revenue: num(w.revenue) ?? 0,
+        revenue: num(w.revenue),
+        unpricedChecks: num(w.unpricedChecks),
         avgCheck: num(w.avgCheck),
         wineAttachRate: num(w.wineAttachRate),
         tipPct: num(w.tipPct),
@@ -745,6 +844,7 @@ const service = analysis<ServiceRegister>({
           label: serverLabels[k],
           value: w.revenue,
           full: `${w.name} · ${countOf(w.checks, 'check', 'checks')}`,
+          ...unpricedNote(w.checks, w.unpricedChecks, w.revenue),
         })),
         rank: { cap: 14, noun: 'servers', by: 'takings', ends: true },
         xLabel: 'server',

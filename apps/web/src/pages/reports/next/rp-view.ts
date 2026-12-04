@@ -71,6 +71,14 @@ export interface Measure {
   tips?: Array<string | null>;
   /** One sentence printed under the drawing while this measure is drawn. */
   note?: string;
+  /**
+   * Offered only while a ranking is drawn from this end (r111 g1): a running
+   * share is a sum from the top, so it means nothing read from the bottom.
+   * Absent: offered from either end.
+   */
+  end?: 'high' | 'low';
+  /** A fixed scale for this measure's own axis (a share runs 0 to 1). Absent: the axis fits the values. */
+  domain?: [number, number];
 }
 
 export interface CatSeries {
@@ -110,10 +118,18 @@ export interface CatSeries {
   rank?: { cap: number; noun: string; by: string; ends?: boolean };
 }
 
+/** A point's mark (r111 g3): the menu-engineering quadrant, never by colour alone. */
+export type PointShape = 'star' | 'diamond' | 'square' | 'circle';
+
 export interface Point {
   x: number;
   y: number;
   name: string;
+  /** The mark, from the SERVER's own filing of the point; absent: a hollow ring (filed nowhere). */
+  shape?: PointShape;
+  /** The tip's words for what the point is ("Star") and what to do about it (the server's action). */
+  kind?: string;
+  note?: string;
 }
 
 export interface PointSeries {
@@ -124,6 +140,11 @@ export interface PointSeries {
   formatY: (v: number) => string;
   refX?: number | null;
   refY?: number | null;
+  /**
+   * The words in the four corners the rules make (r111 g3). Present only when
+   * both rules are the engine's medians: with no rule there is no corner.
+   */
+  corners?: { topRight: string; topLeft: string; bottomRight: string; bottomLeft: string };
 }
 
 /** One cell of a heat map. `value: null` means no row was recorded for it. */

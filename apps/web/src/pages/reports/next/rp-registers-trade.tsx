@@ -32,7 +32,7 @@ import {
   weekdayIndex,
 } from './rp-format';
 import { analysis, arr, obj, str } from './rp-spec';
-import type { Cat, Cell, Measure, CatSeries } from './rp-view';
+import type { Cat, CatSeries, Cell, MatrixSeries, Measure, TableSpec } from './rp-view';
 import { halfWords, readStretch, stretchWords } from './rp-stretch';
 import { TRAIL_DAYS, startsLate, trailingAverage, trendTip } from './rp-till-trend';
 import { bucketPrior, bucketTill, grainOf } from './rp-grain';
@@ -639,7 +639,7 @@ const till = analysis<TillWindow>({
         },
         stretchFrom: (a) => halfWords(shown[a] ?? ''),
       }));
-    const getMatrix = once(() => {
+    const getMatrix = once((): MatrixSeries => {
       const cols = weekColumns(w.from, w.to);
       const cells: Cell[] = [];
       for (const [date, revenue] of byDate) {
@@ -658,10 +658,10 @@ const till = analysis<TillWindow>({
         xLabel: 'week beginning',
         yLabel: 'weekday',
         unit: 'taken',
-        format: (v: number) => money(v, 'compact'),
+        format: (v) => money(v, 'compact'),
       };
     });
-    const getTable = once(() => ({
+    const getTable = once((): TableSpec => ({
         cols: [
           { key: 'day', label: 'Day' },
           { key: 'taken', label: 'Taken', numeric: true },
