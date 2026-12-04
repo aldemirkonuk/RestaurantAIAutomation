@@ -901,7 +901,7 @@ textarea.cl-field {
   margin-left: 8px;
   padding: 4px 0;
   font-size: 11.5px;
-  color: var(--ink-3);
+  color: var(--ink-4);
   text-decoration: underline;
 }
 .cl-rcp-flag { color: var(--warn); }
@@ -934,7 +934,7 @@ textarea.cl-field {
 }
 .cl-rcp-good:hover { color: var(--ink-1); }
 .cl-rcp-read .cl-rcp-good { margin-left: auto; }
-.cl-rcp-note { margin: 6px 0 0; font-size: 11.5px; line-height: 1.45; color: var(--ink-3); }
+.cl-rcp-note { margin: 6px 0 0; font-size: 11.5px; line-height: 1.45; color: var(--ink-4); }
 .cl-rcp-note-warn {
   padding: 4px 8px;
   border-radius: 6px;
@@ -1081,7 +1081,7 @@ textarea.cl-field {
 /* Round 17 D10: on a bar phone every control on the recipe sheet is a 44 px
    target, and inputs use 16 px type so iOS does not zoom the page on focus. */
 .cl-rcp-meta { display: grid; grid-template-columns: 1fr; gap: 6px; margin-top: 10px; }
-.cl-rcp-meta label { display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; color: var(--ink-3); }
+.cl-rcp-meta label { display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; color: var(--ink-4); }
 .cl-rcp-meta textarea.cl-field { height: auto; padding: 6px 8px; line-height: 1.45; }
 @media (min-width: 720px) {
   .cl-rcp-meta { grid-template-columns: 120px 1fr 1fr; }

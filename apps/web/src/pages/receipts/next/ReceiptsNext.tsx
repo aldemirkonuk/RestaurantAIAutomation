@@ -171,8 +171,10 @@ function TieOutLine({ doc }: { doc: ProcurementDocument }) {
 function HeldCostNote({ docId }: { docId: string }) {
   const { activeRole, user } = useAuth();
   const mayRead = canSeeCreditLedger(activeRole, user?.role);
+  // Scoped by the active house through a header, so the key names the house.
+  const rid = useActiveRestaurantId();
   const q = useQuery({
-    queryKey: ['receipts-next', 'held-costs', docId],
+    queryKey: ['receipts-next', 'held-costs', rid, docId],
     queryFn: () => documentsApi.heldCosts(docId),
     enabled: mayRead,
     staleTime: 60_000,
@@ -329,8 +331,11 @@ function CurrencyBlock({
   // rate the manager gives, instead of only relabelled.
   const [rate, setRate] = useState('');
   const [rateDate, setRateDate] = useState(() => new Date().toISOString().slice(0, 10));
+  // The house's money is the active house's: the key names it, so a switch
+  // never costs a paper at the last house's currency (check_windowed_figures W6).
+  const rid = useActiveRestaurantId();
   const house = useQuery({
-    queryKey: ['house-currency-for-papers'],
+    queryKey: ['house-currency-for-papers', rid],
     queryFn: () => documentsApi.houseCurrency(),
     staleTime: 5 * 60_000,
   });
@@ -1071,8 +1076,11 @@ function PriceMovesNote({ docId }: { docId: string }) {
   // owners and managers only (the gateway refuses anyone else in words).
   const { activeRole, user } = useAuth();
   const mayRead = canSeeCreditLedger(activeRole, user?.role);
+  // The gateway scopes this read by the active house through a header, so the
+  // key names the house: after a switch it never serves the last house's costs.
+  const rid = useActiveRestaurantId();
   const q = useQuery({
-    queryKey: ['receipts-next', 'price-moves', docId],
+    queryKey: ['receipts-next', 'price-moves', rid, docId],
     queryFn: () => documentsApi.priceMoves(docId),
     enabled: mayRead,
     staleTime: 60_000,
@@ -1119,8 +1127,12 @@ function PriceMovesNote({ docId }: { docId: string }) {
 function VendorPricesNote({ docId }: { docId: string }) {
   const { activeRole, user } = useAuth();
   const allowed = canSeeCreditLedger(activeRole, user?.role);
+  // The gateway scopes this read by the active house, so the key names it, as
+  // the price-moves note's does: after a switch it never serves the last
+  // house's vendor prices (check_windowed_figures.py W6).
+  const rid = useActiveRestaurantId();
   const q = useQuery({
-    queryKey: ['receipts-next', 'vendor-prices', docId],
+    queryKey: ['receipts-next', 'vendor-prices', rid, docId],
     queryFn: () => documentsApi.vendorPrices(docId),
     staleTime: 60_000,
     retry: false,
@@ -1294,7 +1306,8 @@ function DocView({ doc, onVerified }: { doc: ProcurementDocument; onVerified: (v
     // The price-move note reads the same lines and the paper's money, so it is
     // stale after any write here too: a restated money kept saying "none were
     // compared" and a newly paired line kept its old "no earlier cost" (r105).
-    void qc.invalidateQueries({ queryKey: ['receipts-next', 'price-moves', doc.id] });
+    // Keyed house first, then paper, as the note reads it (3f320b037, B1).
+    void qc.invalidateQueries({ queryKey: ['receipts-next', 'price-moves', rid, doc.id] });
     for (const k of ['canonical-document', 'canonical-document-mappings']) {
       void qc.invalidateQueries({ queryKey: [k, rid, doc.id] });
     }

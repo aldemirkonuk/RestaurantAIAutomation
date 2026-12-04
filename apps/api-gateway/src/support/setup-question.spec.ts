@@ -7,7 +7,9 @@ import { SetupQuestionDto } from "./setup-question.dto";
 /**
  * "Stuck? Ask a person" (r111 onboarding-g4, PR 1): a setup question is mailed
  * to a human. The person and the house come from the session only; three an
- * hour per person; no inbox configured is a 404 the web reads as "hide".
+ * hour per person; with no inbox configured the probe says { available: false }
+ * (a 200, so the page logs no error) and the web hides the line; an ask is
+ * then a 404.
  */
 
 function make(opts: { inbox?: string; sent?: boolean; flags?: Record<string, unknown> | null } = {}) {
@@ -39,9 +41,16 @@ const USER = {
 const ask = (text = "The menu photo will not read") => ({ step: "house-menu", text }) as SetupQuestionDto;
 
 describe("POST /support/setup-question", () => {
-  it("with no inbox configured, the route is a 404 and nothing is mailed", async () => {
+  it("with no inbox configured, the probe says unavailable, an ask is a 404, and nothing is mailed", async () => {
     const { controller, sendEmail } = make({ inbox: undefined });
-    expect(() => controller.available()).toThrow(NotFoundException);
+    expect(controller.available()).toEqual({ available: false });
+    await expect(controller.ask(USER as any, ask())).rejects.toBeInstanceOf(NotFoundException);
+    expect(sendEmail).not.toHaveBeenCalled();
+  });
+
+  it("an inbox that is not an address is no inbox", async () => {
+    const { controller, sendEmail } = make({ inbox: "not an address" });
+    expect(controller.available()).toEqual({ available: false });
     await expect(controller.ask(USER as any, ask())).rejects.toBeInstanceOf(NotFoundException);
     expect(sendEmail).not.toHaveBeenCalled();
   });

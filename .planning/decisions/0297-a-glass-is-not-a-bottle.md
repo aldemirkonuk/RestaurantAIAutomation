@@ -192,7 +192,7 @@ The POS writer never writes such a line, because it fails closed on an explicit 
      - `:96` plots it;
      - `:133` prints it.
    - It does not read `counts.unmeasured`.
-   - The fix and its test are owed as a follow-up PR; this change is at its file limit.
+   - The fix and its test are owed as a follow-up PR; this change is at its file limit. [2026-12-04, merge train B1: fixed by r111 g3 in `rp-registers-house.tsx` (a null velocity is not plotted, it is counted in a line); claim AW02-WEB-QUADRANT-NULL-VELOCITY is resolved.]
    - Until it lands, an item whose sales include a line with no bottle figure plots at 0 bottles a day on /reports, and its "No quadrant" tile counts only `counts.unclassified`. That can happen only through a `manual` or `ai_agent` line: a glass line with no millilitres or a bottle line with a negative quantity.
    - The restock register's empty answer (`:661` [2026-10-07, re-pinned at the merge of `origin/main` ca3582988: now `:700`], "Nothing is below its reorder point. That is a real answer about N wines") does not read `unassessed`. With an unassessed wine it counts that wine among the ones the answer covers; `basis.demand`, shown beside it, names the unassessed rows.
    - How many wines that touches is unmeasured. The read-only count is `SELECT restaurant_id, count(*) FROM wine_consumption_log WHERE (consumption_type = 'glass' AND (volume_ml <= 0 OR volume_ml = 'NaN'::float8 OR volume_ml = 'Infinity'::float8)) OR (consumption_type = 'bottle' AND quantity < 0) GROUP BY 1`.

@@ -340,7 +340,7 @@ export function ContextualInsights({
           </span>
           {cfg.title}
           {entityLabel ? (
-            <span className="text-[var(--ink-4,#9ca3af)] font-normal">· {entityLabel}</span>
+            <span className="text-[var(--ink-4,#665d50)] font-normal">· {entityLabel}</span>
           ) : null}
           {insights.length > 0 && (
             <span className="ci-chip px-2 py-0.5 rounded-full text-[11px] font-semibold" style={{ "--h": 75 } as CSSProperties}>
@@ -349,9 +349,9 @@ export function ContextualInsights({
           )}
         </span>
         {open ? (
-          <ChevronUp className="w-4 h-4 text-[var(--ink-4,#9ca3af)]" />
+          <ChevronUp className="w-4 h-4 text-[var(--ink-4,#665d50)]" />
         ) : (
-          <ChevronDown className="w-4 h-4 text-[var(--ink-4,#9ca3af)]" />
+          <ChevronDown className="w-4 h-4 text-[var(--ink-4,#665d50)]" />
         )}
       </button>
 
@@ -423,7 +423,7 @@ export function ContextualInsights({
                               <button
                                 onClick={() => pin(ins)}
                                 title={ins.pinned ? "Unpin" : "Pin"}
-                                className={`p-0.5 rounded-md hover:bg-[var(--paper-2,#e5e7eb)] ${ins.pinned ? "text-[var(--warn,#b45309)]" : "text-[var(--ink-4,#9ca3af)]"}`}
+                                className={`p-0.5 rounded-md hover:bg-[var(--paper-2,#e5e7eb)] ${ins.pinned ? "text-[var(--warn,#b45309)]" : "text-[var(--ink-4,#665d50)]"}`}
                               >
                                 <Pin className="w-3.5 h-3.5" />
                               </button>
@@ -436,7 +436,7 @@ export function ContextualInsights({
                                 title="Dismiss"
                                 aria-label="Dismiss"
                                 aria-expanded={reasonFor === ins.ruleKey}
-                                className="p-0.5 rounded-md text-[var(--ink-4,#9ca3af)] hover:bg-[var(--paper-2,#e5e7eb)] hover:text-[var(--ink-1,#1f2937)]"
+                                className="p-0.5 rounded-md text-[var(--ink-4,#665d50)] hover:bg-[var(--paper-2,#e5e7eb)] hover:text-[var(--ink-1,#1f2937)]"
                               >
                                 <X className="w-3.5 h-3.5" />
                               </button>
@@ -467,7 +467,7 @@ export function ContextualInsights({
                                 <p>Effect: {(Math.abs(ins.effectPct) * 100).toFixed(0)}%</p>
                               )}
                               {ins.zScore != null && <p>Signal (z): {Number(ins.zScore).toFixed(2)}</p>}
-                              <p className="font-mono text-[var(--ink-4,#9ca3af)]">[{ins.ruleKey}]</p>
+                              <p className="font-mono text-[var(--ink-4,#665d50)]">[{ins.ruleKey}]</p>
                             </div>
                           )}
                         </div>

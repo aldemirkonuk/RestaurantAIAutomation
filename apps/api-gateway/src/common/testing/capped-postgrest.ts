@@ -6,6 +6,40 @@
  */
 export type CappedRow = Record<string, any>;
 
+/**
+ * PostgREST's `or=(a.op.v,b.op.v)` filter, as a row predicate: true when any
+ * term holds. Readers that file by either of two dates (spend is filed by
+ * `delivered_at`, an order by `created_at`) send it; a stand-in that lacks it
+ * breaks the reader instead of testing it. Supports eq, neq, gt, gte, lt,
+ * lte and is.null, the operators the readers use; any other operator throws,
+ * so a new one is added here rather than silently matching nothing.
+ */
+export function postgrestOr(expr: string): (r: CappedRow) => boolean {
+  const terms = expr.split(",").map((t) => {
+    const [col, op, ...rest] = t.split(".");
+    const v = rest.join(".");
+    switch (op) {
+      case "eq":
+        return (r: CappedRow) => r[col] != null && String(r[col]) === v;
+      case "neq":
+        return (r: CappedRow) => r[col] != null && String(r[col]) !== v;
+      case "gt":
+        return (r: CappedRow) => r[col] != null && String(r[col]) > v;
+      case "gte":
+        return (r: CappedRow) => r[col] != null && String(r[col]) >= v;
+      case "lt":
+        return (r: CappedRow) => r[col] != null && String(r[col]) < v;
+      case "lte":
+        return (r: CappedRow) => r[col] != null && String(r[col]) <= v;
+      case "is":
+        if (v === "null") return (r: CappedRow) => r[col] == null;
+        break;
+    }
+    throw new Error(`postgrestOr: unsupported term "${t}"`);
+  });
+  return (r) => terms.some((f) => f(r));
+}
+
 export function cappedPostgrest(
   tables: Record<string, CappedRow[]>,
   failOn?: (table: string, call: number) => boolean,
@@ -27,6 +61,12 @@ export function cappedPostgrest(
         gte: (c: string, v: string) => keep((r) => r[c] != null && r[c] >= v),
         lte: (c: string, v: string) => keep((r) => r[c] != null && r[c] <= v),
         gt: (c: string, v: string) => keep((r) => r[c] != null && String(r[c]) > v),
+        or: (expr: string) => keep(postgrestOr(expr)),
+        maybeSingle: () =>
+          Promise.resolve({
+            data: (tables[table] ?? []).filter((r) => filters.every((f) => f(r)))[0] ?? null,
+            error: null,
+          }),
         order: (c: string) => ((orderBy = c), q),
         limit: (n: number) => ((limit = n), q),
         then: (res: any, rej: any) => {

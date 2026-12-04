@@ -9,6 +9,7 @@ import { readFileSync } from "fs";
 import { resolve } from "path";
 import { AnalyticsService } from "./analytics.service";
 import { costBasisSentence, COST_BASIS_LABEL } from "./inventory-cost";
+import { tillFigures } from "./cost-of-goods";
 
 const SNAKE = /\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b/;
 
@@ -48,6 +49,28 @@ describe("Figures of record says its working in the house's words (r111-7)", () 
     expect(out.basis.deadStock).toContain("nothing poured or sold in 90 days");
     expect(out.basis.deadStock).toContain("left blank when the house records no pouring or sales at all");
     expect(out.basis.costDerived).not.toMatch(/\b[a-z]+[A-Z][A-Za-z]*\b/);
+  });
+
+  it("[REVERT-FAILS] the owner's working for the till's ratios names no payload field and no ADR (B1 audit)", () => {
+    // The no-gate case above is the withheld path. An owner or a manager is shown
+    // tillFigures' own sentence (analytics.service passes it on as basis.costDerived).
+    const CAMEL = /\b[a-z]+[A-Z][A-Za-z]*\b/;
+    const stocks = [
+      null,
+      { value: 1000, goodsOnHand: 4, goodsOnTill: 2, uncostedOnTill: 1, idleOnTill: 1, idleOnTillValue: 400, goodsOffTill: 2, offTillValue: 150 },
+    ];
+    for (const tillStock of stocks) {
+      const t = tillFigures({ sales: null, cost: null, tillStock: tillStock as any, labor: 0, now: new Date("2026-11-28T12:00:00Z"), windowDays: 30 });
+      const said = t.basis.costDerived;
+      expect(said).not.toMatch(CAMEL);
+      expect(said).not.toMatch(SNAKE);
+      expect(said).not.toMatch(/\bADR\s*\d{3,4}\b/);
+      expect(said).not.toMatch(/\bnull\b/);
+      // The rules it states are kept.
+      expect(said).toContain("left blank under 28 days");
+      expect(said).toContain("unless every one of them on hand carries a recorded cost");
+      expect(said).toContain("feed no ratio");
+    }
   });
 
   it("[REVERT-FAILS] a window with no delivered order says blank-not-zero without a table name", async () => {

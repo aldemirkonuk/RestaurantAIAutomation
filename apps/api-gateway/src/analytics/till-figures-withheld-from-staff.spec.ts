@@ -260,12 +260,18 @@ describe.each(WITHOUT_SALES)("as %s of the house", (who) => {
 
 describe.each(["owner", "manager"] as const)("as %s of the house", (who) => {
   it("pos-revenue reads the till and its breakdown", async () => {
-    const res = await get(`/analytics/pos-revenue/${HOUSE}?days=30`, who);
+    // The breakdown is read only when asked for (`include=consumption`,
+    // r41 /reports audit gap 8); the till's figures are read either way.
+    const res = await get(`/analytics/pos-revenue/${HOUSE}?days=30&include=consumption`, who);
     expect(res.status).toBe(200);
     expect(res.body.salesWithheld).toBeUndefined();
     expect(res.body.revenue).toBe(48210.5);
     expect(res.body.consumption).toHaveLength(1);
     expect(goals.getPosRevenueWindow).toHaveBeenCalledWith(HOUSE, 30);
+    const bare = await get(`/analytics/pos-revenue/${HOUSE}?days=30`, who);
+    expect(bare.status).toBe(200);
+    expect(bare.body.revenue).toBe(48210.5);
+    expect(bare.body).not.toHaveProperty("consumption");
   });
 
   it("basket reads the checks", async () => {

@@ -194,3 +194,30 @@ describe("/auth/me on page load", () => {
     expect(meCalls()).toBe(1);
   });
 });
+
+describe("the branch list (merge train B3 walk)", () => {
+  const branchCalls = () =>
+    h.instance.get.mock.calls.filter(([url]) => url === "/api/v1/organizations/branches").length;
+  const answer = (me: typeof person) => (url: string) =>
+    Promise.resolve(url === "/api/v1/organizations/branches" ? { data: [] } : me);
+
+  it("a session whose address is not verified does not ask for it (the gateway refuses it with a 403)", async () => {
+    const unverified = { data: { ...person.data, user: { ...person.data.user, emailVerified: false } } };
+    h.instance.get.mockImplementation(answer(unverified));
+    mount();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+    expect(meCalls()).toBe(1);
+    expect(branchCalls()).toBe(0);
+  });
+
+  it("a verified session asks for it once", async () => {
+    h.instance.get.mockImplementation(answer(person));
+    mount();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+    expect(branchCalls()).toBe(1);
+  });
+});

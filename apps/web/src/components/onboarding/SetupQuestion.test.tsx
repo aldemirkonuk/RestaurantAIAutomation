@@ -38,7 +38,24 @@ beforeEach(() => {
 })
 
 describe('SetupQuestion', () => {
-  it('no inbox (404) hides the line, and its slot is still held', async () => {
+  it('no inbox ({ available: false }) hides the line, and its slot is still held', async () => {
+    apiGet.mockResolvedValue({ data: { available: false } })
+    render(<SetupQuestion step="house" />)
+    await waitFor(() => expect(apiGet).toHaveBeenCalledWith('/support/setup-question'))
+    await act(async () => {})
+    expect(line()).toBeNull()
+    expect(screen.getByTestId('setup-question').className).toContain('min-h-[44px]')
+  })
+
+  it('an answer that does not say available hides the line', async () => {
+    apiGet.mockResolvedValue({ data: {} })
+    render(<SetupQuestion step="house" />)
+    await waitFor(() => expect(apiGet).toHaveBeenCalledWith('/support/setup-question'))
+    await act(async () => {})
+    expect(line()).toBeNull()
+  })
+
+  it('a 404 (an older gateway) hides the line, and its slot is still held', async () => {
     apiGet.mockRejectedValue({ response: { status: 404 } })
     render(<SetupQuestion step="house" />)
     await waitFor(() => expect(apiGet).toHaveBeenCalledWith('/support/setup-question'))

@@ -19,8 +19,9 @@ const ASKED_THREE = 'Three questions an hour is all we can take. Try again in a 
  * the gateway mails a person with where the asker is in setup.
  *
  * The line appears only when `GET /support/setup-question` says a person can
- * be reached; a 404 (no inbox) or any failed read hides it, so nobody is
- * offered a door that goes nowhere. Its slot is held either way.
+ * be reached (`{ available: true }`); `false` (no inbox), a 404 from an older
+ * gateway, or any failed read hides it, so nobody is offered a door that goes
+ * nowhere. Its slot is held either way.
  *
  * The Panel waits while the data-terms sheet is up, so one overlay is topmost
  * (ADR 0112, DD-r108-13). It enters on the primitive's own token, has no exit
@@ -40,8 +41,8 @@ export function SetupQuestion({ step }: { step: SetupStep }) {
     let live = true
     // A throw before the request (no client) is a failed read: the line hides.
     Promise.resolve()
-      .then(() => apiClient.get('/support/setup-question'))
-      .then(() => live && setReachable(true))
+      .then(() => apiClient.get<{ available?: boolean }>('/support/setup-question'))
+      .then((res) => live && setReachable(res?.data?.available === true))
       .catch(() => live && setReachable(false))
     return () => {
       live = false

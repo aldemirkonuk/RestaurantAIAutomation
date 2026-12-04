@@ -45,7 +45,7 @@ export const uncostedWords = (n: number) => `${n} sale${n === 1 ? '' : 's'} ${n 
 const said = (e: unknown) => (e instanceof Error && e.message ? e.message : String(e));
 
 const ROW = { minHeight: 44, display: 'flex', alignItems: 'center', gap: 8 } as const;
-const quiet = { fontSize: 12, color: 'var(--ink-3, #5C5347)', fontFamily: SANS, margin: 0 } as const;
+const quiet = { fontSize: 12, color: 'var(--ink-4, #665D50)', fontFamily: SANS, margin: 0 } as const;
 
 export function ReceiptsCloseMonth() {
   const { activeRole, activeRestaurantId, user } = useAuth();
