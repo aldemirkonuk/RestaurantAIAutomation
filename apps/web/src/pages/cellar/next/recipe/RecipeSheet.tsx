@@ -82,16 +82,17 @@ import LineRow, { LineRowRead, rowName, rowQty, rowUsable, USABLE_BAD, type Draf
 import { draftId, draftKey, dropDraft, dropDraftsForDrink, keepDraft, takeDraft, type DraftMeta } from './drafts';
 import { parseLine, parseSpec, type ProposedLine } from './parseSpec';
 import { amountWithUnit, qtyText, readsAsThousandAmbiguous } from './units';
+import { costGarnish, garnishUncosted, pieceN } from './pieceShare';
 import DrinkCards, { type DraftCost } from './DrinkCards';
-import { useHouseKey } from './useHouseKey';
-
 import { PhotoControls, PhotoFrame } from './DrinkPhoto';
+import { useHouseKey } from './useHouseKey';
 import { useHousePercent } from './useHousePercent';
 import { useListTax } from './useListTax';
 import { useSayGrams } from './WeighBox';
 import WhatIsInAServe from './WhatIsInAServe';
 import YieldForm from './YieldForm';
 import { NO_COST_DIFFERENCE, costDifference, diffLines, diffMeta } from './versionDiff';
+import { useSortFlip } from '../useSortFlip';
 import RecipeTaste, { RecipeTasteLine } from './RecipeTaste';
 import RecipeCard from './RecipeCard';
 import { UNREACHABLE_WORDS } from '../../../../lib/unreachable';
@@ -542,6 +543,8 @@ function Sheet({ owner, holdRoom }: { owner: RecipeOwner; holdRoom: boolean }) {
   const [restored, setRestored] = useState(Boolean(kept?.dirty));
   // Serves, glass, garnish and method as this draft has them; null while they are the saved version's.
   const [meta, setMeta] = useState<DraftMeta | null>(kept?.meta ?? null);
+  // The line "Cost it" just added (r112 drinks-g2): it enters, opens the shelf and takes focus on its N.
+  const [freshKey, setFreshKey] = useState<string | null>(null);
   const seededFrom = useRef<string | null | undefined>(kept ? kept.openedFrom : undefined);
 
   // Write the unsaved draft through to the session store, and drop it once
@@ -642,6 +645,17 @@ function Sheet({ owner, holdRoom }: { owner: RecipeOwner; holdRoom: boolean }) {
     [draftMoney, dirty, data, rows, shownMeta.yieldServes],
   );
   const preview = useCostPreview(owner, draftBody?.body ?? null);
+
+  // Build order (r111 drinks-g1): Move up/down swaps a line with its neighbour.
+  // Only those two rows slide (FLIP by transform, the sort slide's 180 ms on the
+  // house curve), each the way it moved; under reduced motion they swap at once.
+  // Focus stays on the control that moved the line: React re-inserts one of the
+  // two nodes, which drops focus in a browser, and puts focus back after the
+  // commit itself (restoreSelection), so nothing here refocuses.
+  const linesEl = useRef<HTMLOListElement | null>(null);
+  const orderKey = (rows ?? []).map((r) => r.key).join('|');
+  const orderFlip = useSortFlip(linesEl, orderKey, { selector: 'li[data-row]' });
+  const [orderSaid, setOrderSaid] = useState('');
   const draftCost: DraftCost | null = preview && draftBody ? { cost: preview, labels: draftBody.labels } : null;
 
   // Opened from a link, the page is still arriving, so this panel holds the
@@ -669,6 +683,13 @@ function Sheet({ owner, holdRoom }: { owner: RecipeOwner; holdRoom: boolean }) {
 
   const c = data.cocktail;
   const lines = rows ?? [];
+  const costIt = () => {
+    const out = costGarnish(lines, shownMeta.garnish, (label): DraftRow => ({
+      key: nextKey(), role: 'stocked', inventoryId: null, itemName: null, itemKind: null, label, qtyText: '', pieceText: '', unit: 'each', saved: null,
+    }));
+    setFreshKey(out.key);
+    edit(() => out.rows);
+  };
   // A draft started from an earlier version shows that version's glass and garnish.
   const glass = (meta ? meta.glass || null : data.current?.glass) ?? c.glass;
   const garnish = (meta ? meta.garnish || null : data.current?.garnish) ?? c.garnish;
@@ -689,6 +710,21 @@ function Sheet({ owner, holdRoom }: { owner: RecipeOwner; holdRoom: boolean }) {
   };
   const patch = (key: string, p: Partial<DraftRow>) =>
     edit((rs) => rs.map((r) => (r.key === key ? { ...r, ...p } : r)));
+  const moveLine = (key: string, by: -1 | 1) => {
+    const i = lines.findIndex((r) => r.key === key);
+    const j = i + by;
+    if (i < 0 || j < 0 || j >= lines.length) return;
+    orderFlip.before();
+    edit((rs) => {
+      const a = rs.findIndex((r) => r.key === key);
+      const b = a + by;
+      if (a < 0 || b < 0 || b >= rs.length) return rs;
+      const next = [...rs];
+      [next[a], next[b]] = [next[b], next[a]];
+      return next;
+    });
+    setOrderSaid(`${rowName(lines[i])} is now ${j + 1} of ${lines.length}`);
+  };
 
   // A kept weight changes no version, so the seed above would not run again.
   // A clean sheet is seeded from a fresh read, unless something was typed
@@ -750,7 +786,10 @@ function Sheet({ owner, holdRoom }: { owner: RecipeOwner; holdRoom: boolean }) {
         qty: rowQty(r) as number,
         unit: r.unit as string,
         // Always sent: a line without it is saved as all of it, which wiped a share set elsewhere.
-        ...(r.role === 'stocked' ? { usablePct: rowUsable(r) as number | null } : {}),
+        // A share of a piece is already a share of what is bought: no usable share, so nothing is discounted twice.
+        ...(r.role === 'stocked'
+          ? { usablePct: r.unit === 'each' && pieceN(rowQty(r)) != null ? null : (rowUsable(r) as number | null) }
+          : {}),
       })),
     };
     if (m.method.trim()) body.method = m.method.trim();
@@ -856,8 +895,8 @@ function Sheet({ owner, holdRoom }: { owner: RecipeOwner; holdRoom: boolean }) {
       <RecipeCard data={data} words={words} canSeeCost={money} sayMoney={sayMoney} sayPct={sayPct} tax={listTax} />
 
       {lines.length > 0 ? (
-        <ol className="cl-rcp-lines">
-          {lines.map((r) =>
+        <ol className="cl-rcp-lines" ref={linesEl}>
+          {lines.map((r, i) =>
             canEdit ? (
               <LineRow
                 key={r.key}
@@ -865,15 +904,22 @@ function Sheet({ owner, holdRoom }: { owner: RecipeOwner; holdRoom: boolean }) {
                 say={say}
                 onChange={(p) => patch(r.key, p)}
                 onRemove={() => edit((rs) => rs.filter((x) => x.key !== r.key))}
+                order={{ index: i, of: lines.length, onMove: (by) => moveLine(r.key, by) }}
                 kind={owner.kind}
                 onWeighed={weighed}
                 sayGrams={sayGrams}
+                fresh={r.key === freshKey}
               />
             ) : (
               <LineRowRead key={r.key} row={r} sayPct={sayPct} />
             ),
           )}
         </ol>
+      ) : null}
+      {canEdit ? (
+        <p className="cl-sr" aria-live="polite" data-testid="recipe-order-said">
+          {orderSaid}
+        </p>
       ) : null}
 
       {canEdit && repeated.length > 0 ? (
@@ -910,6 +956,14 @@ function Sheet({ owner, holdRoom }: { owner: RecipeOwner; holdRoom: boolean }) {
             Garnish
             <input className="cl-field cl-focus" value={shownMeta.garnish} maxLength={200} placeholder={c.garnish ?? words.garnishPlaceholder} onChange={(e) => setField({ garnish: e.target.value })} />
           </label>
+          {garnishUncosted(shownMeta.garnish, lines) ? (
+            <p className="cl-note cl-rcp-garnish" data-testid="garnish-uncosted">
+              Garnish is not costed.{' '}
+              <button type="button" className="cl-btn cl-focus" onClick={costIt}>
+                Cost it
+              </button>
+            </p>
+          ) : null}
           <label className="cl-rcp-method">
             Method
             <textarea className="cl-field cl-focus" rows={2} value={shownMeta.method} maxLength={4000} placeholder={words.methodPlaceholder} onChange={(e) => setField({ method: e.target.value })} />

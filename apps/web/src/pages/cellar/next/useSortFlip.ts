@@ -3,16 +3,13 @@
  * (FLIP: First and Last measured, Inverted with a transform, then Played), 180 ms on the house curve. Only
  * `transform` moves, so nothing is laid out again. Under reduced motion no
  * animation is made at all: no slide and no fade (MOTIONS.md, ADR 0112). Only
- * rows already on the page move; one that has just arrived does not, unless `enter` is set: then
- * it fades in (opacity 0 to 1, 150 ms, ease-out), with no stagger. A removed row is simply gone.
- * A filter or the search changing the row set plays the same slide.
+ * rows already on the page move; one that has just arrived does not, and one that
+ * left is simply gone, unless `enter` is set: then a new row fades in (opacity 0 to 1, 150 ms, ease-out), no stagger. A filter or the search changing the row set plays the same slide.
  */
 import { useLayoutEffect, useRef, type RefObject } from 'react';
 import { prefersReducedMotion, settle, type MotionToken } from '../../../lib/mudavym/motion';
 
 export const SORT_FLIP: MotionToken = { easing: settle.easing, ms: 180 };
-/** When more rows than this move, none slides: a part-slide has some rows crossing others in place, so it is all or nothing (r108). */
-export const FLIP_ROW_CAP = 60;
 export const ENTER_FADE: MotionToken = { easing: 'ease-out', ms: 150 };
 
 export interface FlipOptions {
@@ -21,6 +18,8 @@ export interface FlipOptions {
   /** Fade in a row that was not there before (Plan prep's lists). */
   enter?: boolean;
 }
+/** When more rows than this move, none slides: a part-slide has some rows crossing others in place, so it is all or nothing (r108). */
+export const FLIP_ROW_CAP = 60;
 
 const pageTop = (el: Element) => el.getBoundingClientRect().top + (typeof window === 'undefined' ? 0 : window.scrollY);
 
@@ -30,17 +29,17 @@ const pageTop = (el: Element) => el.getBoundingClientRect().top + (typeof window
  * it went and plays the difference. A slide still running when the sort is
  * pressed again is cancelled BEFORE the new place is read: its transform sits
  * in both reads and would cancel out, so the new slide would start from where
- * the row was laid out, not from where it was seen, and jump by the residue.
+ * the row was laid out, not from where it was seen, and jump by the residue (r106).
  */
 export function useSortFlip(body: RefObject<HTMLElement | null>, sortKey: string, opts: FlipOptions = {}): { before: () => void } {
   const selector = opts.selector ?? 'tr[data-row]';
   const enter = opts.enter === true;
   const was = useRef<{ key: string; rows: Map<string, number> } | null>(null);
   const drawn = useRef(sortKey);
+  const running = useRef<Map<string, Animation>>(new Map());
   // Runs after every render, not only when the key changes: a snapshot is for the very next render, and
   // one that renders no row change (a search keystroke that keeps the same rows) is dropped here, so it
   // cannot play later against a different change (a refetch that adds a row).
-  const running = useRef<Map<string, Animation>>(new Map());
   useLayoutEffect(() => {
     const snap = was.current;
     was.current = null;

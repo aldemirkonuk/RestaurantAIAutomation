@@ -20,10 +20,25 @@ describe('diffLines', () => {
     expect(d).toEqual([{ kind: 'changed', text: 'Plymouth gin 50 ml, now Tanqueray gin' }, { kind: 'same', text: 'Campari 30 ml' }]);
   });
 
-  it('lines moved to another place are the same lines, not changed: pairs by what they draw, never by position alone', () => {
+  it('lines moved to another place are the same lines, not changed: pairs by what they draw, never by position alone; the move is one build-order item', () => {
     const a = [gin(50), L('Vermouth', 30, { inventoryId: 'v1', itemName: 'Vermouth' })];
     const b = [L('Vermouth', 30, { inventoryId: 'v1', itemName: 'Vermouth' }), gin(50)];
-    expect(kinds(diffLines(a, b))).toEqual(['same', 'same']);
+    expect(kinds(diffLines(a, b))).toEqual(['same', 'same', 'changed']);
+  });
+
+  it('a reorder-only version says Build order changed, earlier names to current (r111 drinks-g1)', () => {
+    const campari = () => L('Campari', 30, { inventoryId: 'c1', itemName: 'Campari' });
+    const vermouth = () => L('Vermouth', 30, { inventoryId: 'v1', itemName: 'Vermouth' });
+    const d = diffLines([gin(30), campari(), vermouth()], [campari(), gin(30), vermouth()]);
+    expect(d.filter((x) => x.kind === 'same')).toHaveLength(3);
+    expect(d.at(-1)).toEqual({ kind: 'changed', text: 'Build order changed: Plymouth gin, Campari, Vermouth → Campari, Plymouth gin, Vermouth' });
+    expect(d.filter((x) => x.text.startsWith('Build order'))).toHaveLength(1);
+  });
+
+  it('no build-order item when the paired lines keep their order, even with a line added or taken out between them', () => {
+    const campari = () => L('Campari', 30, { inventoryId: 'c1', itemName: 'Campari' });
+    const d = diffLines([gin(30), L('Soda', 90), campari()], [gin(30), campari(), L('Tonic', 60, { inventoryId: 't1', itemName: 'Tonic' })]);
+    expect(d.some((x) => x.text.startsWith('Build order'))).toBe(false);
   });
 
   it('a good on two lines pairs in position order', () => {

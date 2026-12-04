@@ -9,14 +9,15 @@
  * preview send no item for an uncounted line (the table forbids one).
  * The amount and unit rules live in `units.ts`.
  */
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { Link, useInRouterContext } from 'react-router-dom';
-import { Link2, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Link2, Trash2 } from 'lucide-react';
 import type { RecipeLineRole, RecipeLineStatus, ShelfItem, StatedWeights, WeighedBy, WeightNeeded } from '../../../../services/api/recipes';
 import { amountWithUnit, qtyText, readQty, unitChoices, unitWord, type RecipeUnit } from './units';
 import ShelfPicker, { kindWords } from './ShelfPicker';
 import { recipeWords, type RecipeKind, type RecipeWords } from './recipeWords';
 import WeighBox, { plainGrams, type SayGrams } from './WeighBox';
+import { PIECE_SAID, pieceAmount, pieceN, readPieceN } from './pieceShare';
 
 export interface DraftRow {
   key: string;
@@ -40,6 +41,11 @@ export interface DraftRow {
    * touch is never refused. Typing in the box drops it.
    */
   storedQty?: number | null;
+  /**
+   * A share of a piece as typed, the N of "1 of N from one Orange" (r112 drinks-g2): set while the line
+   * is in that form, so a half-typed N keeps the form; the amount itself is stored as 1/N.
+   */
+  pieceText?: string;
   unit: RecipeUnit | '';
   /** A stocked line's usable share, 1 to 100 (45: lime juice from whole limes); null is all of it. Undefined only on an older kept draft. */
   usablePct?: number | null;
@@ -252,9 +258,20 @@ function Note({ note }: { note: { tone: 'warn' | 'ink'; text: string } | null })
   );
 }
 
+/** A counted line in `each` read as a share of a piece: its N while typed, or read back from the amount. */
+export function shareOf(row: DraftRow): { text: string; n: number | null } | null {
+  if (row.role !== 'stocked' || row.unit !== 'each') return null;
+  if (row.pieceText != null) return { text: row.pieceText, n: readPieceN(row.pieceText) };
+  const n = pieceN(rowQty(row));
+  return n == null ? null : { text: String(n), n };
+}
+
 function amountWords(row: DraftRow): string {
   const q = rowQty(row);
   if (q === null) return '';
+  // A share of a piece: "1 of 12 from one", the good's name beside it.
+  const share = row.role === 'stocked' && row.unit === 'each' ? pieceAmount(q) : null;
+  if (share) return share;
   return amountWithUnit(q, row.unit);
 }
 
@@ -366,29 +383,47 @@ function WeighedNote({
   );
 }
 
+/**
+ * Where an editable line sits in the build order and how it moves (r111 drinks-g1):
+ * a bartender puts the lines in the order they are poured. Move up and Move down
+ * stay focusable at the ends (aria-disabled, not disabled), so focus is never
+ * dropped when a line reaches the first or last place.
+ */
+export interface LineOrder {
+  index: number;
+  of: number;
+  onMove: (by: -1 | 1) => void;
+}
+
 export default function LineRow({
   row,
   say,
   onChange,
   onRemove,
+  order,
   kind,
   onWeighed,
   sayGrams = plainGrams,
+  fresh = false,
 }: {
   row: DraftRow;
   say: ((n: number) => string) | null;
   onChange: (patch: Partial<DraftRow>) => void;
   onRemove: () => void;
+  /** The line's place in the build order; absent, no move controls are drawn. */
+  order?: LineOrder;
   /** What the recipe is for; a dish's notes and examples say plate, not serve. */
   kind?: RecipeKind;
   /** Told when a weight this line waited for, or one it was priced through, is kept. */
   onWeighed?: (itemId: string, weights: StatedWeights) => void | Promise<void>;
   /** Writes a stated weight in the house's form. */
   sayGrams?: SayGrams;
+  /** Just added by "Cost it": it enters (opacity and a 4 px rise), opens the shelf and takes focus on its N. */
+  fresh?: boolean;
 }) {
   const words = recipeWords(kind);
   const id = useId();
-  const [picking, setPicking] = useState(false);
+  const [picking, setPicking] = useState(fresh);
   // What the line cost a serve just before it was switched off, for 3 s, so the one tap can be undone.
   // After the 3 s the row keeps its room, unseen, until the line is edited again, so its going shifts nothing (r103 need 4).
   const [undo, setUndo] = useState<{ cost: number | null; saved: DraftRow['saved']; spent: boolean } | null>(null);
@@ -411,6 +446,12 @@ export default function LineRow({
   const made = row.role === 'made';
   const qty = rowQty(row);
   const usableBad = stocked && rowUsable(row) === 'bad';
+  const share = shareOf(row);
+  // A fresh line takes focus on its N once it is drawn, after the shelf it opens has taken its own.
+  const pieceRef = useRef<HTMLInputElement | null>(null);
+  useEffect(() => {
+    if (fresh) pieceRef.current?.focus();
+  }, [fresh]);
 
   const [added, setAdded] = useState<string | null>(null);
   const pick = (item: ShelfItem, said?: string) => {
@@ -427,8 +468,23 @@ export default function LineRow({
     setPicking(false);
   };
 
+  const first = !order || order.index === 0;
+  const last = !order || order.index === order.of - 1;
+  const move = (by: -1 | 1) => {
+    if (!order || (by < 0 ? first : last)) return;
+    order.onMove(by);
+  };
+  // Alt+ArrowUp/Down moves the line while focus is anywhere in it, except a unit
+  // select, where Alt+ArrowDown opens the list on Windows.
+  const onKeyDown = (e: KeyboardEvent<HTMLLIElement>) => {
+    if (!order || !e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+    if ((e.target as HTMLElement).tagName === 'SELECT') return;
+    e.preventDefault();
+    move(e.key === 'ArrowUp' ? -1 : 1);
+  };
+
   return (
-    <li className="cl-rcp-line" data-role={row.role} data-testid="recipe-line">
+    <li className={fresh ? 'cl-rcp-line cl-rcp-line--in' : 'cl-rcp-line'} data-role={row.role} data-testid="recipe-line" data-row={row.key} onKeyDown={onKeyDown}>
       <div className="cl-rcp-edit">
         <div className="cl-rcp-what">
           {stocked ? (
@@ -475,18 +531,45 @@ export default function LineRow({
               ) : null}
             </>
           )}
+          {share ? (
+            <span className="cl-rcp-piece" data-testid="recipe-piece">
+              <label htmlFor={`${id}-piece`}>1 of</label>
+              <input
+                id={`${id}-piece`}
+                className="cl-field cl-focus cl-num cl-rcp-qty"
+                inputMode="numeric"
+                value={share.text}
+                placeholder="12"
+                ref={pieceRef}
+                aria-invalid={share.n === null}
+                aria-describedby={share.n === null ? `${id}-piece-said` : undefined}
+                onChange={(e) => {
+                  const n = readPieceN(e.target.value);
+                  edit({ pieceText: e.target.value, qtyText: n ? qtyText(1 / n) : '', storedQty: n ? 1 / n : null, saved: null });
+                }}
+              />
+              <span>from one {row.itemName ?? 'piece'}</span>
+              {share.n === null ? (
+                <span id={`${id}-piece-said`} className="cl-sr">{PIECE_SAID}</span>
+              ) : null}
+            </span>
+          ) : null}
         </div>
 
-        <label htmlFor={`${id}-qty`} className="cl-sr">Amount</label>
-        <input
-          id={`${id}-qty`}
-          className="cl-field cl-focus cl-num cl-rcp-qty"
-          inputMode="decimal"
-          value={row.qtyText}
-          placeholder="30"
-          aria-invalid={qty === null}
-          onChange={(e) => edit({ qtyText: e.target.value, storedQty: null, saved: null })}
-        />
+        {share ? null : (
+          <>
+            <label htmlFor={`${id}-qty`} className="cl-sr">Amount</label>
+            <input
+              id={`${id}-qty`}
+              className="cl-field cl-focus cl-num cl-rcp-qty"
+              inputMode="decimal"
+              value={row.qtyText}
+              placeholder="30"
+              aria-invalid={qty === null}
+              onChange={(e) => edit({ qtyText: e.target.value, storedQty: null, saved: null })}
+            />
+          </>
+        )}
 
         <label htmlFor={`${id}-unit`} className="cl-sr">Unit</label>
         <select
@@ -521,6 +604,33 @@ export default function LineRow({
         >
           {made ? 'Counted from the mix' : stocked ? 'Counted from the shelf' : 'Not counted'}
         </button>
+
+        {order ? (
+          <span className="cl-rcp-order">
+            <button
+              type="button"
+              className="cl-btn cl-focus cl-rcp-move"
+              data-move="up"
+              aria-label={`Move ${rowName(row)} up`}
+              aria-keyshortcuts="Alt+ArrowUp"
+              aria-disabled={first}
+              onClick={() => move(-1)}
+            >
+              <ArrowUp size={13} aria-hidden />
+            </button>
+            <button
+              type="button"
+              className="cl-btn cl-focus cl-rcp-move"
+              data-move="down"
+              aria-label={`Move ${rowName(row)} down`}
+              aria-keyshortcuts="Alt+ArrowDown"
+              aria-disabled={last}
+              onClick={() => move(1)}
+            >
+              <ArrowDown size={13} aria-hidden />
+            </button>
+          </span>
+        ) : null}
 
         <button
           type="button"

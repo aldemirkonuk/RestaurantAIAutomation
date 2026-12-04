@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LooseDrink, LooseLines as Answer } from '../../../../services/api/recipes';
@@ -165,7 +165,7 @@ describe('swap a good in every drink (r108 drinks-g10)', () => {
     expect(most).toBe(4);
   });
 
-  it('confirm sends one PUT per drink: the version read, with only the good’s lines changed, qty and unit kept, the old good’s usable share not carried', async () => {
+  it('confirm sends one PUT per drink: the version read, with only the good’s lines changed, qty and unit kept, the usable share kept by default', async () => {
     await choose('Better gin');
     await act(async () => fireEvent.click(screen.getByTestId('swap-confirm')));
     await waitFor(() => expect(h.put).toHaveBeenCalledTimes(2));
@@ -179,22 +179,70 @@ describe('swap a good in every drink (r108 drinks-g10)', () => {
         method: null,
         glass: 'Coupe',
         garnish: null,
-        lines: [col.lines[0], { ...col.lines[1], inventoryId: 'i-gin2', label: 'Better gin', usablePct: null }],
+        lines: [col.lines[0], { ...col.lines[1], inventoryId: 'i-gin2', label: 'Better gin', usablePct: 95 }],
       }),
     );
-    expect(body.lines[1]).toMatchObject({ qty: 50, unit: 'ml', usablePct: null });
+    expect(body.lines[1]).toMatchObject({ qty: 50, unit: 'ml', usablePct: 95 });
     // The old typed name is not carried onto a line that now pours the new good; lines not swapped keep theirs.
     expect(body.lines[1].label).toBe('Better gin');
     expect(body.lines[0].label).toBe('Lime juice');
   });
 
-  it('says on each drink\'s plan line that the old good\'s usable share is not carried, and the preview prices the new good whole', async () => {
+  it('says the usable share a swapped line carries over, so keeping it is a seen choice: asked once, Keep by default, sends 95 and says so (r111 S3)', async () => {
     await choose('Better gin');
-    const notes = (await screen.findAllByTestId('swap-dropped')).map((n) => n.textContent);
-    expect(notes).toEqual(['. Gin\'s 95% usable share is not carried; set it again if the new good is not all usable.', '. Gin\'s 95% usable share is not carried; set it again if the new good is not all usable.']);
-    // The "after" preview body has no share on the swapped line; the "before" keeps it.
-    const bodies = h.post.mock.calls.filter(([u]) => u.includes('/c-neg')).map(([, b]) => b.lines[0].usablePct);
-    expect(bodies.sort()).toEqual([95, null].sort());
+    const ask = screen.getByTestId('swap-share');
+    // One question for the whole swap, not one per drink: two drinks carry Gin 95%.
+    expect(screen.getAllByTestId('swap-share')).toHaveLength(1);
+    expect(ask).toHaveTextContent('Gin 95% usable: Keep it for the new good Clear it');
+    expect(within(ask).getByRole('radio', { name: /Keep it for the new good/ })).toBeChecked();
+    expect(within(ask).getByRole('radio', { name: /Clear it/ })).not.toBeChecked();
+    // Both previews of a drink carry the share while Keep is chosen.
+    await waitFor(() => expect(h.post.mock.calls.filter(([u]) => u.includes('/c-neg')).length).toBe(2));
+    expect(h.post.mock.calls.filter(([u]) => u.includes('/c-neg')).map(([, b]) => b.lines[0].usablePct)).toEqual([95, 95]);
+    await act(async () => fireEvent.click(screen.getByTestId('swap-confirm')));
+    await waitFor(() => expect(h.put).toHaveBeenCalledTimes(2));
+    for (const [, b] of h.put.mock.calls) expect(b.lines[b.lines.length - 1]).toMatchObject({ inventoryId: 'i-gin2', usablePct: 95 });
+    expect(await screen.findByTestId('swap-share-said')).toHaveTextContent('Usable share kept for Better gin: Gin 95%.');
+  });
+
+  it('Clear sends null on the swapped lines only, prices the new good whole, and says so', async () => {
+    await choose('Better gin');
+    fireEvent.click(within(screen.getByTestId('swap-share')).getByRole('radio', { name: /Clear it/ }));
+    await waitFor(() => expect(h.post.mock.calls.filter(([u]) => u.includes('/c-neg')).map(([, b]) => b.lines[0].usablePct)).toContain(null));
+    await act(async () => fireEvent.click(screen.getByTestId('swap-confirm')));
+    await waitFor(() => expect(h.put).toHaveBeenCalledTimes(2));
+    const [, body] = h.put.mock.calls.find(([u]) => u.endsWith('/c-col'))!;
+    expect(body.lines[1]).toMatchObject({ inventoryId: 'i-gin2', usablePct: null });
+    expect(body.lines[0]).toEqual(lime);
+    expect(await screen.findByTestId('swap-share-said')).toHaveTextContent(
+      'Usable share cleared on the swapped lines (Gin 95%); Better gin is counted whole until one is set.',
+    );
+  });
+
+  it('no share, no question: a swap whose lines are all usable asks nothing and says nothing of a share', async () => {
+    const whole = drink('c-neg', 'Negroni', 'ml10');
+    whole.lines[0] = { ...whole.lines[0], usablePct: null };
+    const full = drink('c-col', 'Collins', 'ml10');
+    full.lines[0] = { ...full.lines[0], usablePct: 100 };
+    uses = answer([
+      [whole, 'ml10'],
+      [full, 'ml10'],
+    ]);
+    await choose('Better gin');
+    expect(screen.queryByTestId('swap-share')).toBeNull();
+    await act(async () => fireEvent.click(screen.getByTestId('swap-confirm')));
+    await waitFor(() => expect(h.put).toHaveBeenCalledTimes(2));
+    expect(h.put.mock.calls.find(([u]) => u.endsWith('/c-col'))![1].lines[0].usablePct).toBe(100);
+    await screen.findByTestId('swap-outcomes');
+    expect(screen.queryByTestId('swap-share-said')).toBeNull();
+  });
+
+  it('the share question is 44 px on touch and does not move', async () => {
+    const { readFileSync } = await import('node:fs');
+    const css = readFileSync(`${__dirname}/../cellar-next.css`, 'utf8').replace(/\s+/g, ' ');
+    expect(css).toContain('@media (max-width: 719px), (pointer: coarse) { .cl-swap-share label { min-height: 44px; } }');
+    const rules = css.slice(css.indexOf('.cl-swap-share {'));
+    expect(rules.slice(0, rules.indexOf('@media'))).not.toMatch(/transition|animation/);
   });
 
   it('a drink with a made line says plainly that its cost could not be previewed, and still swaps', async () => {
@@ -252,6 +300,43 @@ describe('swap a good in every drink (r108 drinks-g10)', () => {
     const out = await screen.findByTestId('swap-outcomes');
     expect(out).toHaveTextContent('Negroni: saved, House gin swapped for Better gin.');
     expect(out).toHaveTextContent('Someone saved Collins first; open it to swap this good.');
+  });
+
+  // r111 walk: the share sentence was written before the saves and shown whatever they did.
+  it('a swap whose every save is refused claims no share change: swap-share-said is absent', async () => {
+    h.put.mockReset().mockRejectedValue({ response: { status: 409, data: { message: 'stale' } } });
+    await choose('Better gin');
+    expect(screen.getByTestId('swap-share')).toBeInTheDocument();
+    await act(async () => fireEvent.click(screen.getByTestId('swap-confirm')));
+    const out = await screen.findByTestId('swap-outcomes');
+    expect(out).toHaveTextContent('Someone saved Negroni first');
+    expect(out).toHaveTextContent('Someone saved Collins first');
+    expect(screen.queryByTestId('swap-share-said')).toBeNull();
+  });
+
+  it('when only some drinks saved, the share sentence names those drinks and not the refused one', async () => {
+    h.put
+      .mockReset()
+      .mockResolvedValueOnce({ data: { versionId: 'n', version: 2, lines: [] } })
+      .mockRejectedValueOnce({ response: { status: 409, data: { message: 'stale' } } });
+    await choose('Better gin');
+    await act(async () => fireEvent.click(screen.getByTestId('swap-confirm')));
+    const said = await screen.findByTestId('swap-share-said');
+    expect(said).toHaveTextContent('Usable share kept for Better gin on Negroni: Gin 95%.');
+    expect(said).not.toHaveTextContent('Collins');
+  });
+
+  it('Clear says the same of the saved drinks only', async () => {
+    h.put
+      .mockReset()
+      .mockResolvedValueOnce({ data: { versionId: 'n', version: 2, lines: [] } })
+      .mockRejectedValueOnce({ response: { status: 409, data: { message: 'stale' } } });
+    await choose('Better gin');
+    fireEvent.click(within(screen.getByTestId('swap-share')).getByRole('radio', { name: /Clear it/ }));
+    await act(async () => fireEvent.click(screen.getByTestId('swap-confirm')));
+    expect(await screen.findByTestId('swap-share-said')).toHaveTextContent(
+      'Usable share cleared on the swapped lines of Negroni (Gin 95%); Better gin is counted whole until one is set.',
+    );
   });
 
   it('staff are offered nothing', () => {

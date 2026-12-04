@@ -74,7 +74,8 @@ export function copyRecipeBody(src: CocktailRecipe): SaveRecipeBody | null | 'ca
         unit: l.unitCode,
       };
       if (l.role === 'made') line.componentId = l.componentId as string;
-      // A line that is 45 % usable costs over what is bought; a copy that saved it as 100 % would cost less than its source (ADR 0051).
+      // A stated share is carried, or the copy would cost less than its source. With none, the key is
+      // left off: the save reads a missing share as null (all of it), which is what the source has.
       if (l.role === 'stocked' && l.usablePct != null) line.usablePct = l.usablePct;
       return line;
     }),

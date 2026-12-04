@@ -575,6 +575,10 @@
     "owner",
     "manager"
   ],
+  "PATCH /recipes/:restaurantId/dishes/:dishId/yield (DishesController.setYield)": [
+    "owner",
+    "manager"
+  ],
   "GET /recipes/:restaurantId/items/:itemId/dishes (DishesController.dishesUsingItem)": "open",
   "GET /recipes/:restaurantId/items/:itemId/drinks (DishesController.drinksUsingItem)": "open",
   "GET /recipes/:restaurantId/drinks/figures (DishesController.drinkFigures)": "open",
@@ -585,6 +589,10 @@
     "manager"
   ],
   "POST /recipes/:restaurantId/shelf/match (DishesController.matchShelf)": [
+    "owner",
+    "manager"
+  ],
+  "GET /recipes/:restaurantId/drinks/loose-lines (LooseLinesController.looseLines)": [
     "owner",
     "manager"
   ],

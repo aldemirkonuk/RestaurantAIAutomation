@@ -964,6 +964,15 @@ textarea.cl-field {
 .cl-rcp-undo[data-spent='true'] { visibility: hidden; animation: none; }
 .cl-rcp-undo-btn { background: none; border: 0; padding: 0 2px; font: inherit; text-decoration: underline; cursor: pointer; color: inherit; }
 @keyframes cl-rcp-undo-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+/* Cost the garnish (r112 drinks-g2): "1 of N from one Orange" under the good; the line "Cost it" adds enters by opacity
+   and a 4 px rise, 180 ms on the house curve. Reduced motion: none (ADR 0112). Nothing leaves with an animation. */
+.cl-rcp-piece { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; font-size: 12.5px; color: var(--ink-1); }
+.cl-rcp-piece .cl-rcp-qty { width: 56px; }
+.cl-rcp-line--in { animation: cl-rcp-line-in 180ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+@keyframes cl-rcp-line-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .cl-rcp-line--in { animation: none; } }
+.cl-rcp-garnish { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+@media (pointer: coarse), (max-width: 719px) { .cl-rcp-garnish .cl-btn, .cl-rcp-piece .cl-field { min-height: 44px; } }
 @media (prefers-reduced-motion: reduce) { .cl-rcp-undo { animation: none; } }
 /* A linked line leads to its good's drawer on /inventory. */
 .cl-rcp-good {
@@ -1094,6 +1103,7 @@ textarea.cl-field {
 @media (min-width: 720px) {
   .cl-rcp-meta { grid-template-columns: 120px 1fr 1fr; }
   .cl-rcp-meta .cl-rcp-method { grid-column: 1 / -1; }
+  .cl-rcp-meta .cl-rcp-garnish { grid-column: 1 / -1; }
 }
 .cl-rcp-proposed .cl-rcp-read { align-items: center; }
 .cl-rcp-leave { margin-left: auto; }
@@ -1222,6 +1232,20 @@ textarea.cl-field {
 @media (min-width: 641px) {
   .cl-spine-nav { min-width: 480px; justify-content: flex-end; }
 }
+
+/* The bottle label (r111 drinks-r111-g3): hidden on screen; drawn alone on its own 62 x 40 mm page while the
+   button has set html[data-print-label]. A named page, so the card and the spec book keep their own paper.
+   A print, not a motion: nothing animates, and the button has only the standard pressed state. */
+.cl-print-label { display: none; }
+@page batch-label { size: 62mm 40mm; margin: 2mm; }
+@media print {
+  html[data-print-label] body > *:not(.cl-print-label) { display: none !important; }
+  html[data-print-label] .cl-print-label {
+    display: block; page: batch-label; width: 100%; box-sizing: border-box; color: #000; background: #fff; font-size: 8.5pt; line-height: 1.25;
+  }
+  .cl-print-label h1 { font-size: 12pt; margin: 0 0 2pt; }
+  .cl-print-label p { margin: 0 0 1.5pt; }
+}
 /* The nav takes its own row from first paint at a phone. While the registers read, the spine is Wines and
    Menu, which fit beside the wordmark; when the rest land the nav wraps under it and drops the page 36 px
    (walk r109: owner 375, CLS 0.2204, nav y 75 -> 111). On its own row it is where it will be. No motion. */
@@ -1291,6 +1315,94 @@ textarea.cl-field {
    drop the page 11 px above 640 px; at 640 px and under .cl-offer-room already holds two lines. No motion. */
 @media (min-width: 641px) { .cl-loose-room { min-height: max(1lh, 30px); } }
 
+/* Learn the specs (r110 drinks-g4): the reveal is 200 ms on the house curve, the next face 120 ms on the same curve (opacity only); reduced motion has neither (ADR 0112). */
+.cl-learn { position: relative; }
+/* Focus rests on the drill so Space / 1 / 2 work (a tab-stop-less target); it is not a control, so it draws no ring. */
+.cl-learn:focus { outline: none; }
+.cl-learn h3 { margin: 4px 0; font-size: 22px; }
+.cl-learn-room { margin-top: 12px; }
+.cl-learn-probe { position: absolute; visibility: hidden; pointer-events: none; left: 0; right: 0; }
+.cl-learn-lines { margin: 0; padding-left: 18px; line-height: 1.6; }
+.cl-learn-line { margin: 8px 0 0; }
+.cl-learn-method { white-space: pre-wrap; }
+.cl-learn-actions { display: flex; gap: 8px; margin-top: 16px; }
+.cl-learn-actions kbd { margin-left: 6px; font: inherit; opacity: 0.6; }
+/* A touch screen has no keyboard: the 1 / 2 / Space keycaps are hidden under (pointer: coarse). */
+@media (pointer: coarse) { .cl-learn-actions kbd { display: none; } }
+/* On a phone or a coarse pointer the drill's buttons are 44 px tall (walk r110: 30 px at 375). The row holds one height whether it shows Show or Knew it / Not yet, so nothing moves. */
+@media (max-width: 719px), (pointer: coarse) { .cl-learn-actions button { min-height: 44px; } }
+.cl-learn-reveal { animation: cl-learn-reveal 200ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+.cl-learn-face--in { animation: cl-learn-face 120ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+@keyframes cl-learn-reveal { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes cl-learn-face { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .cl-learn-reveal, .cl-learn-face--in { animation: none; } }
+
+/* A past version against the current one (r109 drinks-g4): each difference is
+   words plus a 2px rule, never colour alone. It enters by opacity and a 4px
+   transform only (r110 drinks-g8); the toggle that opens it is the input. */
+.cl-vdiff { display: grid; gap: 4px; margin-top: 8px; animation: cl-vdiff-in 180ms cubic-bezier(0.16, 1, 0.3, 1); }
+@keyframes cl-vdiff-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .cl-vdiff { animation: none; } }
+.cl-vdiff ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 3px; }
+.cl-vdiff-item { padding-left: 8px; border-left: 2px solid var(--ink-3); font-size: 12.5px; color: var(--ink-1); }
+
+/* Batch for a bottle (r109 drinks-g2): opens at once, nothing animates. */
+.cl-rcp-batch-wrap { margin: 0 0 8px; }
+.cl-rcp-batch { display: grid; gap: 8px; margin-top: 8px; padding: 10px; border: 1px solid var(--paper-2); border-radius: 8px; animation: cl-rcp-batch-in 180ms cubic-bezier(0.16, 1, 0.3, 1); }
+/* Opens by its own toggle (input, not layout shift); closes at once. Transform and opacity only. */
+@keyframes cl-rcp-batch-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .cl-rcp-batch { animation: none; } }
+.cl-rcp-batch-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; padding: 0; border: 0; }
+.cl-rcp-batch-in { width: 72px; text-align: right; }
+.cl-rcp-batch-tick { display: inline-flex; align-items: center; gap: 6px; margin: 0; min-height: 30px; }
+.cl-rcp-batch-head { margin: 0; font-size: 12.5px; color: var(--ink-1); }
+.cl-rcp-batch .cl-btn[aria-pressed='true'] { border-color: var(--ink-2); font-weight: 600; }
+@media (max-width: 719px), (pointer: coarse) {
+  .cl-rcp-batch-tick { min-height: 44px; }
+  .cl-rcp-label-btn { min-height: 44px; }
+}
+
+/* Usable share (r109 drinks-g1); 44 px at <=719 via .cl-rcp .cl-field. */
+.cl-rcp-usable { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 6px; font-size: 12px; color: var(--ink-2); }
+.cl-rcp-usable-in { width: 72px; text-align: right; }
+.cl-rcp-usable-in[aria-invalid='true'] { border-color: var(--warn); }
+.cl-rcp-usable-bad { color: var(--warn); }
+/* The loose-lines line holds the height of its own button (30 px) from first paint, so the read landing does not
+   drop the page 11 px above 640 px; at 640 px and under .cl-offer-room already holds two lines. No motion. */
+@media (min-width: 641px) { .cl-loose-room { min-height: max(1lh, 30px); } }
+
+/* Swap a good: keep or clear a swapped line's usable share (r111 drinks-g5). 44 px on touch; no motion. */
+.cl-swap-share { border: 0; padding: 0; margin: 8px 0; display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; color: var(--ink); }
+.cl-swap-share legend { padding: 0; margin-bottom: 4px; color: var(--ink-2); }
+.cl-swap-share label { display: inline-flex; align-items: center; gap: 6px; }
+@media (max-width: 719px), (pointer: coarse) { .cl-swap-share label { min-height: 44px; } }
+
+/* Build order (r111 drinks-g1): Move up / Move down on an editable recipe line. The slide is useSortFlip's (transform only). */
+.cl-rcp-edit { grid-template-areas: 'what what what' 'qty unit unit' 'switch switch remove' 'order order order'; }
+.cl-rcp-order { grid-area: order; display: inline-flex; gap: 4px; justify-self: end; }
+.cl-rcp-move { justify-content: center; }
+.cl-rcp-move[aria-disabled='true'] { opacity: 0.4; cursor: default; }
+@media (min-width: 720px) {
+  .cl-rcp-edit { grid-template-columns: minmax(0, 1fr) 72px 92px 170px auto 34px; grid-template-areas: 'what qty unit switch order remove'; }
+}
+@media (max-width: 719px), (pointer: coarse) { .cl-rcp-move { min-width: 44px; min-height: 44px; } }
+
+/* The loose-lines line holds the height of its own button (30 px) from first paint, so the read landing does not
+   drop the page 11 px above 640 px; at 640 px and under .cl-offer-room already holds two lines. No motion. */
+@media (min-width: 641px) { .cl-loose-room { min-height: max(1lh, 30px); } }
+
+
+
+/* The owner sheets (Swap a good, Link lines to your shelf) draw in a portal, outside .cl-rcp, so the page's
+   44 px rule never reached their buttons and boxes (r111 walk W2: 30 px tall at 375). Same size, same query. */
+@media (max-width: 719px), (pointer: coarse) {
+  .cl-sheet .cl-btn,
+  .cl-sheet .cl-field,
+  .cl-sheet .cl-rcp-pick { min-height: 44px; }
+  .cl-sheet .cl-btn { padding-inline: 12px; }
+}
+
+
 /* The cocktail register's controls are a thumb's size on a phone or a touch screen (r108 walk N3, r109 drinks-4: Copy,
    Amend, Add a cocktail, Swap a good, Link them, Print the spec book were 30 px at 375, Export 36 px, and the two
    filter boxes' labels 16 px). The same 44 px as the recipe sheet's `cl-rcp-tick` above. Where a control sits in a
@@ -1315,34 +1427,6 @@ textarea.cl-field {
   .cl-loose-room { min-height: calc(1lh + 44px); }
 }
 
-/* Usable share (r109 drinks-g1); 44 px at <=719 via .cl-rcp .cl-field. */
-.cl-rcp-usable { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 6px; font-size: 12px; color: var(--ink-2); }
-.cl-rcp-usable-in { width: 72px; text-align: right; }
-.cl-rcp-usable-in[aria-invalid='true'] { border-color: var(--warn); }
-.cl-rcp-usable-bad { color: var(--warn); }
-/* Batch for a bottle (r109 drinks-g2): opens at once, nothing animates. */
-.cl-rcp-batch-wrap { margin: 0 0 8px; }
-.cl-rcp-batch { display: grid; gap: 8px; margin-top: 8px; padding: 10px; border: 1px solid var(--paper-2); border-radius: 8px; animation: cl-rcp-batch-in 180ms cubic-bezier(0.16, 1, 0.3, 1); }
-/* Opens by its own toggle (input, not layout shift); closes at once. Transform and opacity only. */
-@keyframes cl-rcp-batch-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
-@media (prefers-reduced-motion: reduce) { .cl-rcp-batch { animation: none; } }
-.cl-rcp-batch-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; padding: 0; border: 0; }
-.cl-rcp-batch-in { width: 72px; text-align: right; }
-.cl-rcp-batch-tick { display: inline-flex; align-items: center; gap: 6px; margin: 0; min-height: 30px; }
-.cl-rcp-batch-head { margin: 0; font-size: 12.5px; color: var(--ink-1); }
-.cl-rcp-batch .cl-btn[aria-pressed='true'] { border-color: var(--ink-2); font-weight: 600; }
-@media (max-width: 719px), (pointer: coarse) {
-  .cl-rcp-batch-tick { min-height: 44px; }
-}
-/* A past version against the current one (r109 drinks-g4): each difference is
-   words plus a 2px rule, never colour alone. It enters by opacity and a 4px
-   transform only (r110 drinks-g8); the toggle that opens it is the input. */
-.cl-vdiff { display: grid; gap: 4px; margin-top: 8px; animation: cl-vdiff-in 180ms cubic-bezier(0.16, 1, 0.3, 1); }
-@keyframes cl-vdiff-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
-@media (prefers-reduced-motion: reduce) { .cl-vdiff { animation: none; } }
-.cl-vdiff ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 3px; }
-.cl-vdiff-item { padding-left: 8px; border-left: 2px solid var(--ink-3); font-size: 12.5px; color: var(--ink-1); }
-
 /* The two rule notes under the headline ("The Cellar" / which view opens) are drawn once the
    registers read settles, never while it is in flight (the provisional wording was 148px at 375
    and the settled 114px, so the block shrank under the reader: walk p12, CLS 0.161). The hold is
@@ -1358,24 +1442,3 @@ textarea.cl-field {
 @media (max-width: 481px) { .cl-standing-hold { min-height: 50px; } }
 @media (max-width: 481px) { .cl-notes-hold { min-height: 114px; } }
 @media (min-width: 641px) and (max-width: 1000px) { .cl-notes-hold { min-height: 114px; } }
-
-/* The loose-lines line holds the height of its own button (30 px) from first paint, so the read landing does not
-   drop the page 11 px above 640 px; at 640 px and under .cl-offer-room already holds two lines. No motion. */
-@media (min-width: 641px) { .cl-loose-room { min-height: max(1lh, 30px); } }
-/* Learn the specs (r110 drinks-g4): the reveal is 200 ms on the house curve, the next face 120 ms; reduced motion has neither (ADR 0112). */
-.cl-learn { position: relative; }
-.cl-learn h3 { margin: 4px 0; font-size: 22px; }
-.cl-learn-room { margin-top: 12px; }
-.cl-learn-probe { position: absolute; visibility: hidden; pointer-events: none; left: 0; right: 0; }
-.cl-learn-lines { margin: 0; padding-left: 18px; line-height: 1.6; }
-.cl-learn-line { margin: 8px 0 0; }
-.cl-learn-method { white-space: pre-wrap; }
-.cl-learn-actions { display: flex; gap: 8px; margin-top: 16px; }
-.cl-learn-actions kbd { margin-left: 6px; font: inherit; opacity: 0.6; }
-/* On a phone or a coarse pointer the drill's buttons are 44 px tall (walk r110: 30 px at 375). The row holds one height whether it shows Show or Knew it / Not yet, so nothing moves. */
-@media (max-width: 719px), (pointer: coarse) { .cl-learn-actions button { min-height: 44px; } }
-.cl-learn-reveal { animation: cl-learn-reveal 200ms cubic-bezier(0.16, 1, 0.3, 1) both; }
-.cl-learn-face--in { animation: cl-learn-face 120ms linear both; }
-@keyframes cl-learn-reveal { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-@keyframes cl-learn-face { from { opacity: 0; } to { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .cl-learn-reveal, .cl-learn-face--in { animation: none; } }

@@ -13,6 +13,7 @@ import { useAuth } from '../../../../contexts/AuthContext';
 import { dishesApi, type DrinkCard, type CocktailRecipe } from '../../../../services/api/recipes';
 import { cardAllergens } from './RecipeCard';
 import { MEASURE_FOOT, converts, inMeasure } from './measureDialect';
+import { isPieceShare, pieceAmount } from './pieceShare';
 import MeasureChips, { useMeasure } from './MeasureChips';
 import { useHouseDate } from './useHouseDate';
 import { PhotoFrame, whenPhotosReady } from './DrinkPhoto';
@@ -139,7 +140,7 @@ export default function RecipeBook() {
                     <ol>
                       {c.lines.map((l, i) => (
                         <li key={i}>
-                          <b>{inMeasure(l.qty, l.unit, measure, c.yieldServes > 1)}</b> {l.name ?? l.label}
+                          <b>{(isPieceShare(l) && pieceAmount(l.qty)) || inMeasure(l.qty, l.unit, measure, c.yieldServes > 1)}</b> {l.name ?? l.label}
                         </li>
                       ))}
                     </ol>
