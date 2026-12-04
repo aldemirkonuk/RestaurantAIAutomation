@@ -310,7 +310,6 @@ export function MenuManualEntry({ onSuccess, currency }: MenuManualEntryProps) {
                     aria-label={`Remove line ${idx + 1}`}
                     onClick={() => removeRow(row._id)}
                     disabled={rows.length === 1}
-                    aria-label={`Remove line ${idx + 1}`}
                     className="inline-flex min-h-11 min-w-11 items-center justify-center p-1.5 text-gray-400 hover:text-red-500 rounded-lg hover:bg-red-50 transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
                   >
                     <Trash2 aria-hidden="true" className="w-4 h-4" />
