@@ -157,8 +157,11 @@ function TieOutLine({ doc }: { doc: ProcurementDocument }) {
 function HeldCostNote({ docId }: { docId: string }) {
   const { activeRole, user } = useAuth();
   const mayRead = canSeeCreditLedger(activeRole, user?.role);
+  // The gateway scopes this read by the active house through a header, so the
+  // key names the house, as PriceMovesNote's does (ADR 0051).
+  const rid = useActiveRestaurantId();
   const q = useQuery({
-    queryKey: ['receipts-next', 'held-costs', docId],
+    queryKey: ['receipts-next', 'held-costs', rid, docId],
     queryFn: () => documentsApi.heldCosts(docId),
     enabled: mayRead,
     staleTime: 60_000,
