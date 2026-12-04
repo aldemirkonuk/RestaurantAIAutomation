@@ -37,6 +37,8 @@ export const DAY_CHECK_PREFIX = "day:";
 const SOURCE = "csv_import";
 /** At most this many rows or lines are named in one refusal. */
 const NAMED = 5;
+/** Draw keys asked of the database in one read. */
+const KEY_CHUNK = 100;
 
 export type DayImportRefusal = {
   ok: false;
@@ -241,15 +243,22 @@ export class PosDayImportService {
     const keyOf = (day: string, l: StoredDayLine, lineNo: number) =>
       stockDrawKey(restaurantId, SOURCE, `${DAY_CHECK_PREFIX}${day}`, l.external_item_id ?? l.name, lineNo);
     const keys = [...prior].flatMap(([day, lines]) => lines.map((l, i) => keyOf(day, l, i)));
-    let drawnKeys = new Set<string>();
-    if (keys.length) {
-      const moved = await client
-        .from("inventory_transactions")
-        .select("idempotency_key")
-        .eq("restaurant_id", restaurantId)
-        .in("idempotency_key", keys);
-      if (moved.error) return refuse(422, `What the earlier import drew could not be read: ${moved.error.message}`);
-      drawnKeys = new Set(((moved.data ?? []) as Array<{ idempotency_key: string }>).map((r) => r.idempotency_key));
+    const drawnKeys = new Set<string>();
+    // A by-the-glass line writes its key on pour_events only (record_glass_pour
+    // gives its inventory_transactions row no key, and writes none when no
+    // bottle opens), so a line drew if either table holds its key. Keys are
+    // read in chunks: ~100 characters each, a long day overruns a URL, and one
+    // read is capped at 1000 rows.
+    for (const table of ["inventory_transactions", "pour_events"] as const) {
+      for (let i = 0; i < keys.length; i += KEY_CHUNK) {
+        const moved = await client
+          .from(table)
+          .select("idempotency_key")
+          .eq("restaurant_id", restaurantId)
+          .in("idempotency_key", keys.slice(i, i + KEY_CHUNK));
+        if (moved.error) return refuse(422, `What the earlier import drew could not be read: ${moved.error.message}`);
+        for (const r of (moved.data ?? []) as Array<{ idempotency_key: string }>) drawnKeys.add(r.idempotency_key);
+      }
     }
     const built = buildDayChecks(reading.sales, zone, prior, (day, l, i) => drawnKeys.has(keyOf(day, l, i)));
     if ("refused" in built) return refuse(409, built.refused);
