@@ -73,6 +73,28 @@ describe("GET /mail/thread/hold/people (r112 mail-fix)", () => {
     expect((await holders().people(HOUSE, AYSE, "manager")).map((p) => p.userId)).not.toContain(THEIRS);
   });
 
+  it("a manager whose access has ended (valid_until past) or not begun is not offered, though is_active is still true", async () => {
+    const ENDED = "aaaaaaaa-0000-4000-8000-000000000006";
+    const LATER = "aaaaaaaa-0000-4000-8000-000000000007";
+    const past = new Date(Date.now() - 86_400_000).toISOString();
+    const future = new Date(Date.now() + 86_400_000).toISOString();
+    tables.user_restaurant_access.push(
+      { user_id: ENDED, restaurant_id: HOUSE, role: "manager", is_active: true, valid_until: past },
+      { user_id: LATER, restaurant_id: HOUSE, role: "manager", is_active: true, valid_from: future },
+    );
+    tables.users.push(
+      { user_id: ENDED, name: "Ela", role: "manager", restaurant_id: HOUSE },
+      { user_id: LATER, name: "Lale", role: "manager", restaurant_id: HOUSE },
+    );
+    try {
+      const ids = (await holders().people(HOUSE, AYSE, "manager")).map((p) => p.userId);
+      expect(ids).toEqual([AYSE, DENIZ]);
+    } finally {
+      tables.user_restaurant_access.splice(-2);
+      tables.users.splice(-2);
+    }
+  });
+
   it("the controller route passes the token's house, person and role", async () => {
     const svc = { people: jest.fn().mockResolvedValue([]) };
     const c = new MailController({} as any, svc as any);
