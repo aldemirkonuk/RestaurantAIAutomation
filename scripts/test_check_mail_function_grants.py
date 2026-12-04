@@ -16,7 +16,21 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 CHECK = os.path.join(HERE, "check_mail_function_grants.py")
 MIGRATIONS = os.path.join(HERE, "..", "supabase", "migrations")
-RECREATE = "20290406103200"  # DROPs and re-CREATEs mail_other_rows(uuid, boolean, text, text)
+SIG = r"public\.mail_other_rows\(uuid, boolean, text, text\)"
+
+
+def newest_recreate():
+    """The newest migration that DROPs and re-CREATEs mail_other_rows: an older one is not the
+    function's final ACL, so a mutant there is covered by the later REVOKE and proves nothing."""
+    hits = [
+        f
+        for f in glob.glob(os.path.join(MIGRATIONS, "*.sql"))
+        if re.search(r"DROP FUNCTION (?:IF EXISTS )?" + SIG, open(f).read())
+    ]
+    return os.path.basename(max(hits))[:14]
+
+
+RECREATE = newest_recreate()
 
 
 def run(directory):
@@ -40,14 +54,15 @@ with tempfile.TemporaryDirectory() as tmp:
     # mutant 1: the re-created function is dropped from the REVOKE list
     # mutant 2: ... and from the GRANT list
     for label, pattern in (
-        ("REVOKE", r"(REVOKE ALL ON FUNCTION )public\.mail_other_rows\(uuid, boolean, text, text\),\s*"),
-        ("GRANT", r"(GRANT EXECUTE ON FUNCTION )public\.mail_other_rows\(uuid, boolean, text, text\),\s*"),
+        # In a list the name is cut out of it; alone, the whole statement goes.
+        ("REVOKE", r"(REVOKE ALL ON FUNCTION )" + SIG + r",\s*|REVOKE ALL ON FUNCTION " + SIG + r" FROM [^;]*;\n?"),
+        ("GRANT", r"(GRANT EXECUTE ON FUNCTION )" + SIG + r",\s*|GRANT EXECUTE ON FUNCTION " + SIG + r" TO [^;]*;\n?"),
     ):
         with tempfile.TemporaryDirectory() as mut:
             copy_tree(mut)
             (path,) = glob.glob(os.path.join(mut, RECREATE + "_*.sql"))
             text = open(path).read()
-            mutated = re.sub(pattern, r"\1", text)
+            mutated = re.sub(pattern, lambda m: m.group(1) or "", text)
             if mutated == text:
                 failures.append(f"{label} mutant changed nothing; the test is not testing")
                 continue
