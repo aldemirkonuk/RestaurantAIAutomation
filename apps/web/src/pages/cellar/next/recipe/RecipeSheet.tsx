@@ -89,6 +89,7 @@ import { useHouseKey } from './useHouseKey';
 import { useHousePercent } from './useHousePercent';
 import { useListTax } from './useListTax';
 import { useSayGrams } from './WeighBox';
+import { useDrinkSold, useSayServes } from './DrinkSold';
 import WhatIsInAServe from './WhatIsInAServe';
 import YieldForm from './YieldForm';
 import { NO_COST_DIFFERENCE, costDifference, diffLines, diffMeta } from './versionDiff';
@@ -517,6 +518,8 @@ function Sheet({ owner, holdRoom }: { owner: RecipeOwner; holdRoom: boolean }) {
   const sayPct = useHousePercent();
   const houseKey = useHouseKey();
   const listTax = useListTax();
+  const sold = useDrinkSold(owner.kind, owner.id);
+  const saySold = useSayServes();
   const sayGrams = useSayGrams();
   const save = useSaveRecipe(owner);
   const { user, activeRestaurantId } = useAuth();
@@ -866,6 +869,8 @@ function Sheet({ owner, holdRoom }: { owner: RecipeOwner; holdRoom: boolean }) {
         draftCost={draftCost}
         nutritionId={`rcp-whatisin-${cocktailId}`}
         house={houseKey}
+        sold={sold}
+        saySold={saySold}
       />
       <WhatIsInAServe data={data} unsaved={canEdit && dirty} id={`rcp-whatisin-${cocktailId}`} />
       <RecipeTaste
