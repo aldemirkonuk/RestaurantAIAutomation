@@ -129,6 +129,9 @@ export const KIND_BY_TYPE: Readonly<Record<string, string>> = {
   menu_read: 'Menu',
   draft_ready: 'Vendor mail',
   unknown_sender: 'Vendor mail',
+  // The menu became the house's current one, told to every member (r111
+  // menu-g5): api-gateway menus.service.ts tellMenuChanged. Its link opens /menu.
+  menu_changed: 'Menu',
   vendor_reply: 'Vendor mail',
   email_classified_operational: 'Vendor mail',
   email_classified_promo: 'Vendor mail',

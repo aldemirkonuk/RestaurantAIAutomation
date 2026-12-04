@@ -31,6 +31,7 @@ import { ReviewMenuItemDto } from "./dto/review-menu-item.dto";
 import { SetThresholdDto } from "./dto/set-threshold.dto";
 import { UpdateOnboardingProgressDto } from "./dto/update-onboarding-progress.dto";
 import { MakeMenuCurrentDto } from "./dto/make-menu-current.dto";
+import { ReplaceSectionsDto } from "./dto/replace-sections.dto";
 import { RepriceMenuDto } from "./dto/reprice-menu.dto";
 import { InboundAddressService } from "../common/orchestrator/inbound-address.service";
 
@@ -342,6 +343,19 @@ export class MenuVersionsController {
     return status.reply ? { ...status, reply: withheldRawText(status.reply, seesRawLine(role)) } : status;
   }
 
+  @Get(":menuId/changes")
+  @ApiOperation({
+    summary: "What the current menu changed from the one it replaced -- any member of the house",
+    description:
+      "r111 menu-g5. { since, diff }: since is when the menu was made current; diff holds new, changed (price), gone and not-compared lines over every line kind, or null when this menu is not the current one or replaced none. Names and menu prices only: nothing a waiter may not see. A failed read is a 500, never an empty list.",
+  })
+  async changes(
+    @CurrentUser("restaurantId") restaurantId: string,
+    @Param("menuId", new ParseUUIDPipe()) menuId: string,
+  ) {
+    return this.menusService.changesFor(this.house(restaurantId), menuId);
+  }
+
   @Get(":menuId/source")
   @ApiOperation({
     summary: "A five-minute link to the kept source file (photo, PDF or CSV) -- owner or manager only",
@@ -376,6 +390,61 @@ export class MenuVersionsController {
     // (the advice route's rule). Anyone else reads the plan with every margin null.
     const margin = userId ? await this.organizations.canManageRestaurant(userId, house) : false;
     return this.menusService.planFor(house, menuId, { margin });
+  }
+
+  @Patch(":restaurantId/items/:id/sold-out")
+  @ApiOperation({
+    summary: "Mark a line of the current menu sold out for today, or clear the mark - any member of the house",
+    description:
+      "r112 menu-g1. Body {soldOut: boolean}. The mark ends at the house's next 05:00 (now + 12 h, said, when the house has no time zone). Setting a live mark again, or clearing no mark, writes nothing (changed: false). 404 for a line that is not this house's; 409 for a line taken off the menu or on a menu that is not current. The guest link says 'Sold out today' within its 60 s cache; the printed menu ignores the mark.",
+  })
+  @ApiResponse({ status: 403, description: "The caller is not a member of this restaurant." })
+  @ApiResponse({ status: 409, description: "The line is not on the current menu. Nothing was changed." })
+  async soldOut(
+    @CurrentUser("restaurantId") restaurantId: string,
+    @CurrentUser("userId") userId: string,
+    @Param("restaurantId", new ParseUUIDPipe()) pathHouse: string,
+    @Param("id", new ParseUUIDPipe()) id: string,
+    @Body() body: { soldOut?: unknown },
+  ) {
+    const house = this.house(restaurantId);
+    // TenantGuard already refuses a path house that is not the session's; said again here so this route never trusts the path.
+    if (pathHouse !== house) throw new ForbiddenException("That is not this session's restaurant. Nothing was changed.");
+    if (typeof body?.soldOut !== "boolean") {
+      throw new HttpException("Say soldOut: true to mark the line sold out, or false to put it back. Nothing was changed.", HttpStatus.BAD_REQUEST);
+    }
+    if (!userId) throw new ForbiddenException("Marking a line sold out names the person, and this session names nobody. Nothing was changed.");
+    // D1: any member of the house, not only an owner or manager. A role that
+    // cannot be read is not membership; it is said, never taken as a yes.
+    let role: string | null;
+    try {
+      role = await this.organizations.readRestaurantRole(userId, house);
+    } catch {
+      throw new HttpException("Who you are in this house could not be read just now, so nothing was changed. Try again.", HttpStatus.SERVICE_UNAVAILABLE);
+    }
+    if (!role) throw new ForbiddenException("Only a member of this house can mark a line sold out. Nothing was changed.");
+    return this.menusService.setSoldOut(house, id, userId, body.soldOut);
+  }
+
+  @Get(":restaurantId/till-prices")
+  @ApiOperation({
+    summary: "What the till rang for each current line in the last 14 days, beside the menu's price - owner or manager, read-only",
+    description:
+      "r112 menu-g3. A line is listed only when its modal till price has >= 5 sales and >= 60% share and equals none of its glass, bottle or printed sizes. Prices are integer minor units of the house money. Comps (price <= 0) and voids/refunds (qty <= 0) and voided checks are left out. Pairs by the till's item link to the line's good, else by a name unique on both sides. Reads at most 20 pages of 1000 checks and says so. The till's checks and item links are cached per house for 10 minutes; the menu is read fresh on every call. Only a money with two minor digits is compared; any other says why in reason. Owner or manager only (403 for staff): the reply counts the house's pos_checks, which ROLE_POLICY classes as sales, and staff do not see sales (reading-data-classes.ts). Writes nothing.",
+  })
+  @ApiResponse({ status: 403, description: "The caller is not an owner or manager of this restaurant." })
+  async tillPrices(
+    @CurrentUser("restaurantId") restaurantId: string,
+    @CurrentUser("userId") userId: string,
+    @Param("restaurantId", new ParseUUIDPipe()) pathHouse: string,
+  ) {
+    const house = this.house(restaurantId);
+    // TenantGuard refuses another house's path already; said again so the read never trusts the path.
+    if (pathHouse !== house) throw new ForbiddenException("That is not this session's restaurant.");
+    // What the till rang is the house's sales (pos_checks.* is the `sales` class in ROLE_POLICY) and staff do
+    // not see sales, so this is an owner's or a manager's, the same rule the rest of the module applies.
+    await this.organizations.assertCanManageRestaurant(userId, house, "read what the till rang");
+    return this.menusService.tillPrices(house);
   }
 
   @Post(":menuId/remove")
@@ -477,6 +546,26 @@ export class MenuVersionsController {
     const house = this.house(restaurantId);
     await this.organizations.assertCanManageRestaurant(userId, house, "copy the menu into a new draft");
     return this.menusService.copyMenuIntoDraft(house, menuId, userId);
+  }
+
+  @Post(":menuId/replace-sections")
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({
+    summary: "Replace chosen sections of the current menu with a kept read's lines, as a NEW draft -- owner or manager only",
+    description:
+      "r111 menu-g4. :menuId is a kept read (a draft, not current) of this house. Makes a new draft named '<current name>, <sections> replaced': every current line whose section is not chosen (a line with no section is always kept), then every line of the read. Prices are copied unchanged; nothing existing is written; a second call makes a second draft. 400 with no section, 404 for another house's menu, 409 with no current menu or when :menuId is the current menu, 403 for staff.",
+  })
+  @ApiResponse({ status: 403, description: "The caller is not an owner or manager of this restaurant." })
+  @ApiResponse({ status: 409, description: "No current menu, or :menuId is the current menu. Nothing was made." })
+  async replaceSections(
+    @CurrentUser("restaurantId") restaurantId: string,
+    @CurrentUser("userId") userId: string,
+    @Param("menuId", new ParseUUIDPipe()) menuId: string,
+    @Body() dto: ReplaceSectionsDto,
+  ) {
+    const house = this.house(restaurantId);
+    await this.organizations.assertCanManageRestaurant(userId, house, "replace sections of the current menu");
+    return this.menusService.replaceSectionsIntoDraft(house, menuId, userId, dto?.sections ?? []);
   }
 }
 

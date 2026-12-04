@@ -23,26 +23,45 @@
   border-right: 1.5px solid currentColor;
   border-bottom: 1.5px solid currentColor;
   transform: rotate(-45deg);
-  transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 [aria-expanded='true'] > .mdv-rsrc__chev {
   transform: rotate(45deg);
 }
 
+/* A fold opens and shuts at once: the detents do not animate (MOTIONS.md) and
+   no height or grid row moves, so the lines and the PDF frame never re-lay per
+   frame. The content arrives at `ink`, opacity only, on open (ADR 0112: no exit). */
 .mdv-rsrc__fold {
-  display: grid;
-  grid-template-rows: 0fr;
-  visibility: hidden;
-  transition:
-    grid-template-rows 280ms cubic-bezier(0.16, 1, 0.3, 1),
-    visibility 0s linear 280ms;
+  display: none;
 }
 
 .mdv-rsrc__fold[data-open='true'] {
-  grid-template-rows: 1fr;
-  visibility: visible;
-  transition-delay: 0s;
+  display: block;
+}
+
+.mdv-rsrc__fold[data-open='true'] > .mdv-rsrc__fold-in,
+.mdv-rink {
+  animation: mdv-rsrc-ink 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes mdv-rsrc-ink {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* The "more look good" chevron turns on the same ink. */
+.mdv-rchev {
+  transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.mdv-rchev[data-open='true'] {
+  transform: rotate(90deg);
 }
 
 .mdv-rsrc__fold-in {
@@ -72,15 +91,19 @@
     width: min(46%, 520px);
   }
 
-  .mdv-rsrc__fold,
   .mdv-rsrc__chev {
     transition: none;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .mdv-rsrc__fold,
-  .mdv-rsrc__chev {
+  .mdv-rsrc__chev,
+  .mdv-rchev {
     transition: none;
+  }
+
+  .mdv-rsrc__fold[data-open='true'] > .mdv-rsrc__fold-in,
+  .mdv-rink {
+    animation: none;
   }
 }

@@ -45,7 +45,8 @@
 import { Fragment, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../../../contexts/AuthContext';
-import { addMenuItem, discardMenuItem, getMenu, listDiscardedMenuLines, restoreMenuItem, reviewMenuItem, type ActiveMenu, type MenuLine } from '../../../services/api/menus';
+import { addMenuItem, discardMenuItem, getMenu, listDiscardedMenuLines, restoreMenuItem, reviewMenuItem, setMenuLineSoldOut, getTillPrices, type ActiveMenu, type MenuLine, type TillPriceLine, type TillPrices } from '../../../services/api/menus';
+import './menu-settle.css';
 import { housePriceNote, priceChangeNote, type PriceChange } from './menu-price-note';
 import { MenuSheetButton } from './MenuSheetButton';
 import { MenuVersions, useKeptMenuName, useKeptMenuSource } from './MenuVersions';
@@ -54,6 +55,7 @@ import { LockedPrices } from './LockedPrices';
 import { MenuReprice } from './MenuReprice';
 import { MenuEditDraft } from './MenuEditDraft';
 import { useHouseCurrency } from './house-currency';
+import { MenuChanges } from './MenuChanges';
 import { formatMoney } from '@/lib/currency';
 import { PrintedSizes } from './PrintedSizes';
 import { housePriceHint } from '@/lib/house-number';
@@ -63,6 +65,7 @@ import { lineStatusWords } from './menu-line-status';
 import { CorrectBox, CorrectNote, correctDraftOf, planCorrection, type CorrectDraft } from './MenuLineCorrect';
 import '../../cellar/next/cellar-next.css';
 import './menu-rows.css';
+import { MenuGuestLink } from './MenuGuestLink';
 
 const EM = '—';
 
@@ -100,6 +103,20 @@ export function isKitchenMenuLine(line: MenuLine): boolean {
  * receipts: a null/unrecorded currency prints the number with "(currency not
  * recorded)" rather than assuming one.
  */
+/**
+ * r112 menu-g3: "The till rang 220 on 14 of 15 sales since 19 Nov; the menu says 210".
+ * Never "wrong": the till and the menu are both said, and nothing is written.
+ */
+export function tillWords(t: TillPrices | undefined, lineId: string): string | null {
+  if (!t || t.exponent === null) return null;
+  const hit: TillPriceLine | undefined = t.lines.find((l) => l.menuItemId === lineId);
+  if (!hit) return null;
+  const major = (minor: number) => formatMoney(minor / 10 ** (t.exponent as number), t.currency);
+  const since = new Date(hit.firstSale).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  const read = t.said ? ` (${t.said})` : '';
+  return `The till rang ${major(hit.tillMinor)} on ${hit.sales} of ${hit.of} sales since ${since}${read}; the menu says ${major(hit.menuMinor)}.`;
+}
+
 function money(v: number | null, currency: string | null): string {
   if (v === null) return EM;
   return formatMoney(v, currency);
@@ -118,6 +135,13 @@ function gatewaySaid(e: unknown): string | null {
 }
 
 /** A failed call's words for a sentence: the gateway's, or "could not be reached" for a dropped connection, never the transport's "Network Error". */
+/** r112 menu-g1: a mark is live until its end; a past or missing end is no mark. */
+export function soldOutNow(until: string | null | undefined, now: number = Date.now()): boolean {
+  if (!until) return false;
+  const t = Date.parse(until);
+  return Number.isFinite(t) && t > now;
+}
+
 function failWords(e: unknown, none: string): string {
   const sent = e as { code?: unknown; response?: unknown; message?: unknown } | null;
   if (sent?.code === 'ERR_NETWORK' && !sent.response) return 'Mudavym could not be reached just now.';
@@ -181,6 +205,8 @@ function useActiveMenu(restaurantId: string | null) {
       void queryClient.invalidateQueries({ queryKey: ['menu', 'discarded', restaurantId] });
       // The kept list counts this menu's lines too: it reads again, or it keeps saying the old count (r104 walk).
       void queryClient.invalidateQueries({ queryKey: ['menu', 'versions'] });
+      // The till's sentences sit beside the menu's lines: a line that left takes its sentence with it.
+      void queryClient.invalidateQueries({ queryKey: ['menu', 'till-prices', restaurantId] });
     },
     onSettled: async (_data, _err, itemId) => {
       setPendingIds((p) => {
@@ -211,6 +237,7 @@ function useActiveMenu(restaurantId: string | null) {
     onSuccess: () => {
       // The kept list counts this menu's lines too: an added line moves its count, as a discard does.
       void queryClient.invalidateQueries({ queryKey: ['menu', 'versions'] });
+      void queryClient.invalidateQueries({ queryKey: ['menu', 'till-prices', restaurantId] });
       void queryClient.invalidateQueries({ queryKey: key });
     },
   });
@@ -371,8 +398,12 @@ interface PriceDraft {
   bottle: string
 }
 
-function MenuRow({ line, currency, onDiscard, discarding, isNew = false, testId = 'menu-row', edit, correct }: {
+function MenuRow({ line, currency, onDiscard, discarding, isNew = false, testId = 'menu-row', showSection = true, edit, correct, soldOut, till }: {
   line: MenuLine
+  /** False when a sub-heading above the rows already says the section: the Section column would repeat it (r111 menu-r111-7). */
+  showSection?: boolean
+  /** r112 menu-g3: the sentence of what the till rang, when it differs from every printed price. */
+  till?: string | null
   /** The line was discarded and is fading out before it is removed. */
   /** The line arrived after the list was first shown: it inks in (160 ms, no wash). */
   isNew?: boolean
@@ -389,6 +420,11 @@ function MenuRow({ line, currency, onDiscard, discarding, isNew = false, testId 
     onCancel: () => void
     onSave: (draft: PriceDraft) => void
   }
+  /**
+   * r112 menu-g1: "Sold out today", for every role. `live` while the mark has not ended;
+   * the row then dims (160 ms, the pending-discard dim's curve; instant under reduced motion).
+   */
+  soldOut?: { live: boolean; saving: boolean; onToggle: () => void }
   /** Absent for a member who may not correct a line (owner or manager only). Name and section, in the row. */
   correct?: {
     open: boolean
@@ -483,16 +519,31 @@ function MenuRow({ line, currency, onDiscard, discarding, isNew = false, testId 
       className="mdv-row"
       data-state={discarding ? 'pending' : undefined}
       data-new={isNew ? 'true' : undefined}
+      data-sold-out={soldOut?.live ? 'true' : undefined}
     >
       <td>
         {correcting ? (
           <>
             <CorrectBox line={line} field="name" value={cdraft.name} onChange={(v) => setCdraft((d) => ({ ...d, name: v }))} onKeyDown={onCorrectKey} inputRef={firstCorrect} />
+            {showSection ? null : (
+              <CorrectBox line={line} field="category" value={cdraft.category} onChange={(v) => setCdraft((d) => ({ ...d, category: v }))} onKeyDown={onCorrectKey} />
+            )}
             {cplan ? <CorrectNote plan={cplan} /> : null}
           </>
         ) : (
-          line.name
-        )}
+          <>
+            {line.name}
+            {till ? (
+              <span className="cl-note mdv-line-desc mdv-settle" data-testid="menu-till-price">
+                {till}
+              </span>
+            ) : null}
+            {/* r111 menu-g3: the name in the menu's second printed language, at 12 px. */}
+            {line.printed_name_alt ? (
+              <span className="cl-note mdv-line-desc" title={line.printed_name_alt} data-testid="menu-line-name-alt">
+                {line.printed_name_alt}
+              </span>
+            ) : null}
         {/* r108 menu-g10: what the menu prints beside the line, in one line. */}
         {line.description ? (
           <span className="cl-note mdv-line-desc" title={line.description} data-testid="menu-line-description">
@@ -511,15 +562,19 @@ function MenuRow({ line, currency, onDiscard, discarding, isNew = false, testId 
             <span className="cl-note">{marksNote(line.source)}</span>
           </span>
         ) : null}
+          </>
+        )}
         <PrintedSizes sizes={line.printed_sizes} currency={currency} />
       </td>
-      <td className="cl-dim">
-        {correcting ? (
-          <CorrectBox line={line} field="category" value={cdraft.category} onChange={(v) => setCdraft((d) => ({ ...d, category: v }))} onKeyDown={onCorrectKey} />
-        ) : (
-          (line.category ?? EM)
-        )}
-      </td>
+      {showSection ? (
+        <td className="cl-dim">
+          {correcting ? (
+            <CorrectBox line={line} field="category" value={cdraft.category} onChange={(v) => setCdraft((d) => ({ ...d, category: v }))} onKeyDown={onCorrectKey} />
+          ) : (
+            (line.category ?? EM)
+          )}
+        </td>
+      ) : null}
       <td className="cl-dim">{[line.producer, line.region].filter(Boolean).join(', ') || EM}</td>
       <td className="cl-num" data-label="Glass">{editing ? box('glass') : money(line.by_glass_price, currency)}</td>
       <td className="cl-num" data-label="Bottle">{editing ? box('bottle') : money(line.bottle_price, currency)}</td>
@@ -615,6 +670,21 @@ function MenuRow({ line, currency, onDiscard, discarding, isNew = false, testId 
             </button>{' '}
           </>
         ) : null}
+        {soldOut && !editing && !correcting ? (
+          <>
+            <button
+              type="button"
+              className="cl-btn cl-focus mdv-sold-out"
+              aria-pressed={soldOut.live}
+              disabled={soldOut.saving}
+              onClick={soldOut.onToggle}
+              aria-label={soldOut.live ? `Put ${line.name} back on today` : `Mark ${line.name} sold out today`}
+              data-testid="menu-sold-out-toggle"
+            >
+              {soldOut.live ? 'Back on' : 'Sold out today'}
+            </button>{' '}
+          </>
+        ) : null}
         {onDiscard && !editing && !correcting ? (
         <button
           type="button"
@@ -661,6 +731,15 @@ export default function MenuNext() {
   const role = (activeRole ?? user?.role ?? null) as string | null;
   const canManage = role === 'owner' || role === 'manager';
   const { q, discard, add, pendingIds, failedDiscards } = useActiveMenu(activeRestaurantId);
+  // r112 menu-g3: read-only, an owner's or a manager's. What the till rang is the house's sales, which staff
+  // do not see (ROLE_POLICY, reading-data-classes.ts), so staff do not ask; the gateway refuses them too.
+  const tillQ = useQuery({
+    queryKey: ['menu', 'till-prices', activeRestaurantId],
+    queryFn: () => getTillPrices(activeRestaurantId as string),
+    enabled: Boolean(activeRestaurantId) && canManage,
+    staleTime: 10 * 60_000,
+    retry: false,
+  });
   const queryClient = useQueryClient();
   // Lines already shown. A line that turns up later is new: it enters and
   // inks in, and stays marked so a later render does not cancel the animation.
@@ -729,6 +808,23 @@ export default function MenuNext() {
   const [correcting, setCorrecting] = useState<{ id: string; saving: boolean } | null>(null);
   const [correctNote, setCorrectNote] = useState<{ lineId: string; tone: 'alert' | 'said'; text: string } | null>(null);
   const [priceNote, setPriceNote] = useState<{ lineId: string; tone: 'alert' | 'said'; text: string } | null>(null);
+  // r112 menu-g1: the line being marked or put back, and what the gateway said about it.
+  const [soldSaving, setSoldSaving] = useState<string | null>(null);
+  const [soldNote, setSoldNote] = useState<{ lineId: string; tone: 'alert' | 'said'; text: string } | null>(null);
+  const toggleSoldOut = async (line: MenuLine, live: boolean) => {
+    if (!activeRestaurantId) return;
+    setSoldSaving(line.id);
+    setSoldNote(null);
+    try {
+      const r = await setMenuLineSoldOut(activeRestaurantId, line.id, !live);
+      setSoldNote({ lineId: line.id, tone: 'said', text: `${line.name}: ${r.said}` });
+      await queryClient.invalidateQueries({ queryKey: ['menu', 'active', activeRestaurantId] });
+    } catch (err) {
+      setSoldNote({ lineId: line.id, tone: 'alert', text: `${line.name} was not changed (${failWords(err, 'no reason given')}).` });
+    } finally {
+      setSoldSaving(null);
+    }
+  };
   const lines = q.data?.items ?? [];
   // One price changed at a time, field by field (the gateway corrects one field
   // per call), and the menu is read again after, so the row shows what was stored.
@@ -758,6 +854,8 @@ export default function MenuNext() {
     const refused = changes.some((c) => 'refused' in c.result);
     setPricing(refused ? { id: line.id, saving: false } : null);
     if (changes.some((c) => !('refused' in c.result))) {
+      // The till's sentence compares with the price just stored: it reads again, or it keeps saying the old gap.
+      void queryClient.invalidateQueries({ queryKey: ['menu', 'till-prices', activeRestaurantId] });
       await queryClient.invalidateQueries({ queryKey: ['menu', 'active', activeRestaurantId] });
     }
   };
@@ -793,6 +891,12 @@ export default function MenuNext() {
     );
     if (saved > 0) await queryClient.invalidateQueries({ queryKey: ['menu', 'active', activeRestaurantId] });
   };
+
+  const tillNote = !canManage
+    ? null
+    : tillQ.isError
+      ? "The till's prices could not be read just now, so the menu's prices are not checked against what the till rang."
+      : (tillQ.data?.reason ?? null);
   const drinks = lines.filter((l) => !isKitchenMenuLine(l));
   const kitchen = lines.filter(isKitchenMenuLine);
   // r108 menu-g14: rows under their sections, in the menu's printed order. A
@@ -803,23 +907,30 @@ export default function MenuNext() {
     return groups.map((g) => (
       <Fragment key={`section:${g.section ?? ''}`}>
         <tr className="mdv-section-row" data-testid="menu-section-row">
-          <th colSpan={7} scope="colgroup" className="cl-crumb">
+          <th colSpan={6} scope="colgroup" className="cl-crumb">
             {g.section ?? 'No section'}
           </th>
         </tr>
-        {g.lines.map((line) => row(line, testId))}
+        {g.lines.map((line) => row(line, testId, false))}
       </Fragment>
     ));
   };
   // The answer to a price change sits right under its line, where the person clicked.
-  const row = (line: MenuLine, testId?: string) => (
+  const row = (line: MenuLine, testId?: string, showSection = true) => (
     <Fragment key={line.id}>
     <MenuRow
       line={line}
+      till={tillWords(tillQ.data, line.id)}
       currency={currency}
       testId={testId}
+      showSection={showSection}
       discarding={pendingIds.has(line.id)}
       isNew={fresh?.has(line.id) ?? false}
+      soldOut={{
+        live: soldOutNow(line.sold_out_until),
+        saving: soldSaving === line.id,
+        onToggle: () => void toggleSoldOut(line, soldOutNow(line.sold_out_until)),
+      }}
       onDiscard={!canManage ? undefined : () => {
         // The sentence is said at once, with the row's going; a failure takes it back.
         setBackSaid(null);
@@ -863,7 +974,7 @@ export default function MenuNext() {
     />
     {correctNote?.lineId === line.id ? (
       <tr>
-        <td colSpan={7} style={{ paddingTop: 0 }}>
+        <td colSpan={showSection ? 7 : 6} style={{ paddingTop: 0 }}>
           <p
             role={correctNote.tone === 'alert' ? 'alert' : 'status'}
             className="cl-said"
@@ -875,9 +986,18 @@ export default function MenuNext() {
         </td>
       </tr>
     ) : null}
+    {soldNote?.lineId === line.id ? (
+      <tr>
+        <td colSpan={showSection ? 7 : 6} style={{ paddingTop: 0 }}>
+          <p role={soldNote.tone === 'alert' ? 'alert' : 'status'} className="cl-said" style={{ fontSize: 12, margin: 0 }} data-testid="menu-sold-out-note">
+            {soldNote.text}
+          </p>
+        </td>
+      </tr>
+    ) : null}
     {priceNote?.lineId === line.id ? (
       <tr>
-        <td colSpan={7} style={{ paddingTop: 0 }}>
+        <td colSpan={showSection ? 7 : 6} style={{ paddingTop: 0 }}>
           <p
             role={priceNote.tone === 'alert' ? 'alert' : 'status'}
             className="cl-said"
@@ -891,11 +1011,12 @@ export default function MenuNext() {
     ) : null}
     </Fragment>
   );
-  const head = (
+  // A table whose rows sit under sub-headings drops its Section column: the heading says it.
+  const headOf = (list: MenuLine[]) => (
     <thead>
       <tr>
         <th>Name</th>
-        <th>Section</th>
+        {sectionGroups(list).length < 2 ? <th>Section</th> : null}
         <th>Producer / region</th>
         <th>Glass</th>
         <th>Bottle</th>
@@ -975,6 +1096,8 @@ export default function MenuNext() {
                 Print the menu
               </button>
             </p>
+
+            {q.data?.menuId ? <MenuChanges menuId={q.data.menuId} currency={currency} /> : null}
 
             <div style={{ marginTop: 16 }}>
               <AddItemForm
@@ -1064,7 +1187,7 @@ export default function MenuNext() {
 
             <div style={{ overflowX: 'auto', border: '1px solid var(--paper-2)', borderRadius: 10, marginTop: 16 }}>
               <table className="cl-table mdv-cards" style={{ width: '100%' }} aria-label="Drinks on the current menu">
-                {head}
+                {headOf(drinks)}
                 <tbody>
                   {drinks.length === 0 ? (
                     <tr>
@@ -1080,6 +1203,13 @@ export default function MenuNext() {
                 </tbody>
               </table>
             </div>
+            {/* A till read that failed, or a house whose money could not be compared, says so: silence here
+                would read as "every line agrees with the till" (ADR 0020). */}
+            {tillNote ? (
+              <p role="status" className="cl-said" style={{ fontSize: 12, marginTop: 6 }} data-testid="menu-till-note">
+                {tillNote}
+              </p>
+            ) : null}
             {kitchen.length > 0 ? (
               <section aria-labelledby="menu-kitchen-h" style={{ marginTop: 20 }} data-testid="menu-kitchen">
                 <h2 id="menu-kitchen-h" className="cl-crumb">
@@ -1090,7 +1220,7 @@ export default function MenuNext() {
                 </p>
                 <div style={{ overflowX: 'auto', border: '1px solid var(--paper-2)', borderRadius: 10, marginTop: 8 }}>
                   <table className="cl-table mdv-cards" style={{ width: '100%' }} aria-label="Kitchen lines on the current menu">
-                    {head}
+                    {headOf(kitchen)}
                     <tbody>{sectioned(kitchen, 'menu-kitchen-row')}</tbody>
                   </table>
                 </div>
@@ -1143,6 +1273,9 @@ export default function MenuNext() {
             {activeRestaurantId ? <LockedPrices canManage={canManage} /> : null}
 
             {activeRestaurantId ? <MenuVersions canManage={canManage} retryAbove={q.isError} /> : null}
+
+            {/* r111 menu-g1: the guest link and its QR, owners and managers only. */}
+            {activeRestaurantId ? <MenuGuestLink canManage={canManage} /> : null}
 
             <footer
               style={{

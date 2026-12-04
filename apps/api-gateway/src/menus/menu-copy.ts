@@ -18,8 +18,12 @@ import { ConflictException, InternalServerErrorException, NotFoundException } fr
 export const COPY_PAGE_ROWS = 1000;
 export const COPY_INSERT_BATCH = 500;
 
-/** The columns a line's copy must not carry over: its own id, its menu, and when it was made. */
-const NOT_COPIED = new Set(["id", "menu_id", "created_at"]);
+/**
+ * The columns a line's copy must not carry over: its own id, its menu, when it
+ * was made, and today's "sold out" mark (r112 menu-g1): a draft is a menu for
+ * another day, and the mark belongs to the current menu's service.
+ */
+export const NOT_COPIED = new Set(["id", "menu_id", "created_at", "sold_out_until", "sold_out_by"]);
 
 type Db = { from: (table: string) => any };
 
@@ -34,6 +38,24 @@ export interface CopyInput {
   name: (currentName: string | null) => string;
   /** Said when the menu is kept but not current (409). */
   notCurrent: string;
+  /**
+   * r111 menu-g4: which of the current menu's lines the draft keeps (default:
+   * every one). A line left out is simply not copied; nothing is written to it.
+   */
+  keep?: (line: Record<string, unknown>) => boolean;
+  /**
+   * r111 menu-g4: lines from another kept menu of the same house (already read,
+   * house-scoped) added after the kept ones, stripped and transformed alike.
+   */
+  extraLines?: Array<Record<string, unknown>>;
+  /**
+   * When `extraLines` came from an OLDER read, the moment of that read. The
+   * draft is then stamped with the earlier of this and the copy moment, so a
+   * price a person set after the read (but before the copy) is still "set
+   * after the read" in the plan and is listed first, never put back over
+   * silently (r111 menu-g4). It can only list more prices, never fewer.
+   */
+  readAt?: string | null;
 }
 
 export async function copyIntoDraft(
@@ -76,7 +98,8 @@ export async function copyIntoDraft(
   }
 
   const name = input.name((menu.name as string | null) ?? null);
-  const rows = lines.map((line) => {
+  const keep = input.keep ?? (() => true);
+  const rows = [...lines.filter((line) => keep(line)), ...(input.extraLines ?? [])].map((line) => {
     // The transform's fields first, then the strip: an identity transform
     // hands the line back whole, and its id, menu and birth must still go.
     const copy: Record<string, unknown> = {};
@@ -85,6 +108,8 @@ export async function copyIntoDraft(
   });
 
   const copiedAt = new Date().toISOString();
+  const readMs = input.extraLines?.length && input.readAt ? Date.parse(input.readAt) : NaN;
+  const extractedAt = Number.isFinite(readMs) && readMs < Date.parse(copiedAt) ? new Date(readMs).toISOString() : copiedAt;
   const { data: draft, error: draftErr } = await sb
     .from("restaurant_menus")
     .insert({
@@ -97,7 +122,7 @@ export async function copyIntoDraft(
       source_method: "manual",
       lines_extracted: rows.length,
       extracted_by: userId,
-      extracted_at: copiedAt,
+      extracted_at: extractedAt,
     })
     .select("id")
     .single();

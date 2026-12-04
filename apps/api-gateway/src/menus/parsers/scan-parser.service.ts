@@ -4,9 +4,11 @@ import {
   HttpStatus,
   Logger,
   ServiceUnavailableException,
+  UnprocessableEntityException,
 } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import {
+  ModelClientError,
   ModelClientService,
   ModelSpendCeilingError,
   ModelSpendLedgerUnreadableError,
@@ -50,6 +52,31 @@ export function placeOnPage(items: WineExtractItem[], within: PageRange | "docum
     // No key when not known: the import writes it as null.
     return placed === null ? rest : { ...rest, printed_page: placed };
   });
+}
+
+/**
+ * The reader's answer when the model refused the FILE, not the service (r36
+ * menu audit N3). Every failed call used to be "Menu scan service temporarily
+ * unavailable", so a phone photo past the model's 5 MB was told to try again
+ * later, and failed again. A 413, or a 400 whose message is about the image or
+ * document, is an answer about the file: it is said, with what to do, as a 422.
+ * Anything else (401/403 is the key, 429 and 5xx are the service, a timeout
+ * has no status) stays "temporarily unavailable".
+ */
+export function fileRefusal(error: unknown, isPdf: boolean): string | null {
+  if (!(error instanceof ModelClientError) || error.status === null) return null;
+  const said = (error.apiMessage ?? "").trim();
+  const aboutFile = /image|document|pdf|file|media|size|bytes|dimension|pixel|exceed|too large|too big|too long|maximum/i;
+  if (error.status !== 413 && !(error.status === 400 && aboutFile.test(said))) return null;
+  const what = isPdf ? "PDF" : "photo";
+  const theirWords = said ? ` (the reader said: ${said.slice(0, 200)})` : "";
+  const tooLarge = error.status === 413 || /size|bytes|dimension|pixel|exceed|too large|too big|too long|maximum/i.test(said);
+  if (tooLarge) {
+    return isPdf
+      ? `This PDF is too large for the menu reader${theirWords}. Divide the menu into smaller files and read each one. Nothing was read.`
+      : `This photo is too large for the menu reader${theirWords}. Take it again a little further back, or save it as a JPEG under 5 MB, and read it again. Nothing was read.`;
+  }
+  return `The menu reader could not open this ${what}${theirWords}. Send it as a JPEG, PNG or PDF. Nothing was read.`;
 }
 
 /**
@@ -121,6 +148,28 @@ const CATEGORY_VOCABULARY_CLAUSE =
   "Omit category only when the line gives no basis at all for choosing one. ";
 
 /**
+ * THE MONEY A LINE IS PRINTED IN (r36 menu audit N1). A menu's prices were
+ * taken as the house's money whatever the menu printed, so "€12" became 12 in
+ * a lira house. The reader now names the money each line's prices are printed
+ * in, as printed, and a second column when the menu prints two monies; the
+ * gateway decides what the house takes (menus/menu-money.ts) and never
+ * converts. The reader is told not to infer money from the country or the
+ * language, the same rule the invoice reader keeps for `currencySeen`.
+ */
+const MONEY_CLAUSE =
+  "currency is the money mark or code the prices you gave are printed with, " +
+  "exactly as printed (for example '₺', 'TL', '€', 'EUR', '$', '£'), whether " +
+  "it is printed beside the price or once for the whole menu or section. " +
+  "Omit currency when the menu prints no money mark or code at all; never " +
+  "infer it from the country, the language or the price's size. When a line " +
+  "prints its price in more than one money (e.g. '₺450 / €12'), give the " +
+  "first money's prices in by_glass_price and bottle_price with its currency, " +
+  "and each other money's prices in also_priced as a list of " +
+  "{ currency, by_glass_price, bottle_price } (e.g. 'Chianti ₺450 / €12' is " +
+  '{"name":"Chianti","currency":"₺","bottle_price":450,"also_priced":[{"currency":"€","bottle_price":12}]}). ' +
+  "A price is always a number, never a string with its mark. ";
+
+/**
  * r108 menu-g10. description is the line's own printed description, short.
  * printed_marks are only the marks the menu PRINTS beside the line, as
  * printed; never a mark worked out from the name (a wrong "no nuts" is a
@@ -149,6 +198,32 @@ const PRINTED_SIZES_CLAUSE =
   "ml only when the size is a volume, price as printed), and raw_text: the line exactly as printed. " +
   "Still fill by_glass_price and bottle_price exactly as you would without sizes. Omit sizes on a line with one price. ";
 
+/**
+ * r111 menu-g3. A two-language menu ("Mercimek çorbası / Lentil soup 180")
+ * keeps both printed names on one line: name is the first as printed,
+ * name_alt the other, exactly as printed. Never a translation: a line that
+ * prints one language returns no name_alt. The gateway keeps name_alt only
+ * when it differs from name (menus.service keepNameAlt) and never splits a
+ * name on " / " itself: "Pinot Gris / Grigio" is one name.
+ */
+const NAME_ALT_CLAUSE =
+  "When a line prints its name in two languages, name is the name as printed first and name_alt is the same line's " +
+  "name in the second printed language, exactly as printed; never translate, and omit name_alt when the line prints " +
+  "its name in one language only. ";
+
+/**
+ * r112 menu-g2. Options and add-ons a line prints ("add chicken +4", "choice
+ * of fries or salad") come back in options with raw_text, so the gateway can
+ * keep only labels that are on the line (printed-options.ts). Sizes stay in
+ * sizes: the clause names the split, because "Small 8 / Large 12" read as two
+ * options would never reach printed_sizes.
+ */
+const PRINTED_OPTIONS_CLAUSE =
+  "When a line prints options or add-ons (e.g. 'add chicken +4', 'choice of fries or salad', 'extra shot 1.50'), " +
+  "also return options: [{ label, price }] for every one, exactly as printed (price as printed with its sign and money " +
+  "mark, omitted when the option prints none), and raw_text: the line exactly as printed. Sizes or portions of the " +
+  "line itself go in sizes, never in options. Never add an option the menu does not print. ";
+
 /** What a dish carries. See "A DISH IS READ TOO" above. */
 const DISH_CLAUSE =
   "A dish (any food: starters, mains, sides, salads, pasta, pizza, desserts " +
@@ -164,17 +239,54 @@ const DISH_CLAUSE =
   "as a drink does (e.g. 'Çorbalar ... Mercimek çorbası 180' is " +
   '{"kind":"dish","name":"Mercimek çorbası","category":"food","section":"Çorbalar","bottle_price":180}). ';
 
+/**
+ * The fields the reader is asked to return, in the order the prompt names them
+ * (r111 menu-r111-4, r110 WALK F4). One list, so a field a PR adds is one
+ * element and its spec asserts that token: #2590 (sizes), #2619 (kind,
+ * section) and #2627 (page) each rewrote the whole literal and each spec
+ * pinned the whole list, so any two of them conflicted in three places.
+ * Changing this list changes the billed prompt: re-measure the identity
+ * agreement (above) before it is merged.
+ */
+export const PROMPT_FIELDS = [
+  "kind",
+  "name",
+  // r111 menu-g3 (#2769): the line's name in the menu's second printed language.
+  "name_alt",
+  "producer",
+  "category",
+  "section",
+  "vintage",
+  "region",
+  "grape_variety",
+  "by_glass_price",
+  "bottle_price",
+  // r36 N1: the money each line is printed in, and a second price it prints.
+  "currency",
+  "also_priced",
+  "description",
+  "printed_marks",
+  "sizes",
+  // r112 menu-g2: the options and add-ons a line prints; never a size, never a house price.
+  "options",
+  // r110 menu-g4: the page of the kept file the line is printed on.
+  "page",
+] as const;
+
 export const WINE_EXTRACTION_PROMPT =
   "You are analyzing a restaurant menu image. " +
   "Extract EVERY drink listed, not only the wines — beer, cider, sake, " +
   "spirits, whiskey, cocktails, soft drinks and non-alcoholic listings all " +
   "count, and a menu that prints them in their own sections still prints " +
   "them — and EVERY dish listed as well. For each item return JSON: " +
-  "{ kind, name, producer, category, section, vintage, region, grape_variety, by_glass_price, bottle_price, description, printed_marks, sizes, page }. " +
+  `{ ${PROMPT_FIELDS.join(", ")} }. ` +
   CATEGORY_VOCABULARY_CLAUSE +
+  NAME_ALT_CLAUSE +
   DISH_CLAUSE +
+  MONEY_CLAUSE +
   PRINTED_MARKS_CLAUSE +
   PRINTED_SIZES_CLAUSE +
+  PRINTED_OPTIONS_CLAUSE +
   // r110 menu-g4: the review opens the kept file at this page.
   "page is the 1-based page of this document the line is printed on (the first page sent is 1). " +
   "producer is the winery/estate/château name, or the brewery/distillery for " +
@@ -275,6 +387,84 @@ const PAGE_TEXT = "text/plain";
 
 export const MENU_READER_OFF =
   "The menu reader is not switched on here, so nothing was read. Type the lines in instead, or try again later.";
+
+function countOf(parts: WineExtractItem[][]): number {
+  return parts.reduce((n, p) => n + p.length, 0);
+}
+
+/** How many lines either side of a seam are compared. */
+export const SEAM_WINDOW = 3;
+
+/**
+ * A line folded for comparison: every letter and digit of any script kept,
+ * accents dropped, case and punctuation ignored. Cyrillic, Greek and Arabic
+ * names keep their letters (the old fold kept a-z0-9 only, so they folded to
+ * nothing and every such line after the first was dropped).
+ */
+function fold(v: unknown): string {
+  return String(v ?? "")
+    .normalize("NFKD")
+    .replace(/\p{M}+/gu, "")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+}
+
+/**
+ * The whole printed line as a key, or null when its name has no letter or
+ * digit to compare: such a line is never taken for a repeat.
+ */
+function lineKey(item: WineExtractItem): string | null {
+  const name = fold(item.name);
+  if (name === "") return null;
+  const price = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? String(v) : fold(v));
+  return [
+    fold(item.producer),
+    name,
+    fold(item.vintage),
+    fold(item.category),
+    price(item.by_glass_price),
+    price(item.bottle_price),
+  ].join("|");
+}
+
+/**
+ * Join the chunks of a split PDF, dropping a line only when it is the SAME
+ * printed line read twice across a seam (r36 menu audit N8).
+ *
+ * Chunks are page ranges that do not overlap, so a line can come back twice
+ * only at a page break: the last lines of one range and the first lines of the
+ * next. The old dedupe compared every line with every other on
+ * producer|name|vintage folded to a-z0-9, so it also dropped real lines: a
+ * dish ("Salad") or "House Red" printed again pages later, two sizes of one
+ * beer, and every Cyrillic, Greek or Arabic name after the first (they folded
+ * to an empty key). Now a line is dropped only when it is among the first
+ * SEAM_WINDOW lines of a chunk, its whole line (producer, name, vintage,
+ * category and both prices) equals one of the last SEAM_WINDOW lines of the
+ * chunk before, and its name has a letter or digit. A repeat kept by mistake
+ * is a line the person can see and discard; a line dropped by mistake is gone
+ * without a trace.
+ */
+export function dropSeamRepeats(parts: WineExtractItem[][]): WineExtractItem[] {
+  const out: WineExtractItem[] = [];
+  let tail = new Set<string>();
+  for (const part of parts) {
+    part.forEach((item, idx) => {
+      const key = idx < SEAM_WINDOW ? lineKey(item) : null;
+      if (key !== null && tail.has(key)) return;
+      out.push(item);
+    });
+    // An empty or failed chunk ends the seam: the next chunk's pages do not
+    // follow the ones before it.
+    tail = new Set(
+      part
+        .slice(-SEAM_WINDOW)
+        .map(lineKey)
+        .filter((k): k is string => k !== null),
+    );
+  }
+  return out;
+}
 
 @Injectable()
 export class ScanParserService {
@@ -476,7 +666,8 @@ export class ScanParserService {
     // reports truncation — the cap itself is the signal. Bounded so a
     // pathological PDF cannot recurse indefinitely.
     const MAX_SPLIT_DEPTH = 3;
-    const all: WineExtractItem[] = [];
+    // One list per chunk, in page order: a seam is between two of them.
+    const parts: WineExtractItem[][] = [];
     const failed: number[] = [];
 
     for (let i = 0; i < chunks.length; i++) {
@@ -521,10 +712,10 @@ export class ScanParserService {
             );
             // Never regress: keep whichever pass recovered more.
             if (arrival || deeper.length >= items.length) {
-              all.push(...deeper);
+              parts.push(deeper);
               warnings.push(...deeperWarnings);
             } else {
-              all.push(...items);
+              parts.push(items);
               warnings.push({ kind: "truncated", pages });
             }
             continue;
@@ -537,7 +728,7 @@ export class ScanParserService {
           throw new ServiceUnavailableException(
             "A menu page range was incomplete.",
           );
-        all.push(...items);
+        parts.push(items);
         if (truncated) warnings.push({ kind: "truncated", pages });
         else if (unreadable) warnings.push({ kind: "unreadable_reply", pages });
         this.logger.log(
@@ -549,6 +740,7 @@ export class ScanParserService {
         // Not a gap in the menu: the whole read waits and says why.
         if (err instanceof MenuReadWaitingException) throw err;
         failed.push(i + 1);
+        parts.push([]);
         warnings.push({ kind: "chunk_failed", pages });
         this.logger.error(
           `Menu chunk ${i + 1}/${chunks.length} failed: ${err?.message}`,
@@ -568,42 +760,16 @@ export class ScanParserService {
         );
       this.logger.error(
         `Menu extracted with gaps — chunk(s) ${failed.join(", ")} of ` +
-          `${chunks.length} failed; ${all.length} item(s) recovered`,
+          `${chunks.length} failed; ${countOf(parts)} item(s) recovered`,
       );
     }
 
-    const merged = this.dedupe(all);
+    const merged = dropSeamRepeats(parts);
     this.logger.log(
-      `Menu split into ${chunks.length} chunk(s): ${all.length} item(s) ` +
+      `Menu split into ${chunks.length} chunk(s): ${countOf(parts)} item(s) ` +
         `-> ${merged.length} after dedupe`,
     );
     return merged;
-  }
-
-  /**
-   * Drop repeats across chunk boundaries. A wine printed in a section header
-   * that spans a page break can legitimately appear in two chunks; the same
-   * (producer, name, vintage) twice is a seam artifact, not two wines.
-   */
-  private dedupe(items: WineExtractItem[]): WineExtractItem[] {
-    const seen = new Set<string>();
-    const out: WineExtractItem[] = [];
-    for (const item of items) {
-      const norm = (v: unknown) =>
-        String(v ?? "")
-          .toLowerCase()
-          .replace(/[^a-z0-9]+/g, " ")
-          .trim();
-      // r110 menu-g1: a dish and a drink of one name are two lines.
-      const kind = item.kind === "dish" ? "dish" : "drink";
-      const key = `${kind}|${norm(item.producer)}|${norm(item.name)}|${norm(
-        (item as any).vintage,
-      )}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      out.push(item);
-    }
-    return out;
   }
 
   private async parseOne(
@@ -729,6 +895,8 @@ export class ScanParserService {
         throw new MenuReadWaitingException(error.message);
       }
       this.logger.error(`Scan parser LLM call failed: ${error.message}`);
+      const aboutTheFile = fileRefusal(error, isPdf);
+      if (aboutTheFile !== null) throw new UnprocessableEntityException(aboutTheFile);
       throw new ServiceUnavailableException(
         "Menu scan service temporarily unavailable",
       );

@@ -31,6 +31,29 @@ describe('lineSourceCrop', () => {
   })
 })
 
+describe('saveProofItems', () => {
+  it('rewrites the stored items and leaves the page image alone', async () => {
+    const { FIRST_PROOF_KEY, FIRST_PROOF_SOURCE_KEY, readProof, saveProofItems, writeProof } =
+      await import('./firstProof')
+    sessionStorage.clear()
+    writeProof(
+      { menuId: 'm1', itemsExtracted: 1, submissionsCreated: 0, items: [] },
+      'data:image/png;base64,aaaa',
+    )
+    saveProofItems([{ menuItemId: 'a', name: 'Rioja', category: 'red' } as never])
+    expect(JSON.parse(sessionStorage.getItem(FIRST_PROOF_KEY)!).items).toHaveLength(1)
+    expect(sessionStorage.getItem(FIRST_PROOF_SOURCE_KEY)).toBe('data:image/png;base64,aaaa')
+    expect(readProof()?.menuId).toBe('m1')
+  })
+
+  it('writes nothing when there is no proof', async () => {
+    const { FIRST_PROOF_KEY, saveProofItems } = await import('./firstProof')
+    sessionStorage.clear()
+    saveProofItems([])
+    expect(sessionStorage.getItem(FIRST_PROOF_KEY)).toBeNull()
+  })
+})
+
 describe('isKitchenLine (the same test as the gateway\'s menu-line-view.ts)', () => {
   it('a known drink section wins: a dessert wine stays a drink (QA M18)', () => {
     expect(isKitchenLine({ category: 'dessert', rawText: 'Sauternes, Ch. Suduiraut, 2015' })).toBe(false)
