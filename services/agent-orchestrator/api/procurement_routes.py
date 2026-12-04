@@ -10,26 +10,16 @@ Routes:
 """
 
 import logging
-import os
-from typing import Any, Dict, Optional
+from typing import Any, Dict
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 
+from api.health_routes import verify_admin_key  # fail-closed, constant-time (AI-06)
 from config.settings import get_settings
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/v1/procurement", tags=["Procurement"])
-
-
-def verify_admin_key(x_admin_key: Optional[str] = Header(None)) -> str:
-    """Require X-Admin-Key header — same pattern as health_routes.py."""
-    expected = os.getenv("ADMIN_API_KEY", "")
-    if not x_admin_key:
-        raise HTTPException(status_code=401, detail="X-Admin-Key header required")
-    if expected and x_admin_key != expected:
-        raise HTTPException(status_code=403, detail="Invalid admin key")
-    return x_admin_key
 
 
 async def _run_draft_generation(payload: Dict[str, Any]) -> None:
