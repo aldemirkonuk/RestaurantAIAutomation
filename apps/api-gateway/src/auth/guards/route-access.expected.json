@@ -157,6 +157,14 @@
   "POST /auth/me/password (AuthController.changePassword)": "open",
   "POST /auth/request-password-reset (AuthController.requestPasswordReset)": "open",
   "POST /auth/reset-password (AuthController.resetPassword)": "open",
+  "GET /recipes/:restaurantId/dishes/from-menu (DishesController.menuDishes)": [
+    "owner",
+    "manager"
+  ],
+  "POST /recipes/:restaurantId/dishes/from-menu (DishesController.addMenuDishes)": [
+    "owner",
+    "manager"
+  ],
   "GET /auth/me/linked-providers (AuthController.getLinkedProviders)": "open",
   "POST /auth/me/link/:provider (AuthController.linkProvider)": "open",
   "DELETE /auth/me/link/:provider (AuthController.unlinkProvider)": "open",
@@ -164,6 +172,14 @@
   "DELETE /auth/me (AuthController.deleteAccount)": "open",
   "GET /auth/me/role (AuthController.getMyRole)": "open",
   "POST /auth/invite/:code/accept (AuthController.acceptInviteAsAuthed)": "open",
+  "GET /recipes/:restaurantId/drinks/from-menu (DishesController.menuDrinks)": [
+    "owner",
+    "manager"
+  ],
+  "POST /recipes/:restaurantId/drinks/from-menu (DishesController.addMenuDrinks)": [
+    "owner",
+    "manager"
+  ],
   "GET /auth/verify (AuthController.verifyToken)": "open",
   "POST /auth/register/restaurant (AuthController.registerRestaurant)": "open",
   "GET /auth/invite/:code (AuthController.getInvitePreview)": "open",

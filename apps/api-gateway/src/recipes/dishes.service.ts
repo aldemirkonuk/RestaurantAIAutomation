@@ -8,6 +8,7 @@ import {
   ServiceUnavailableException,
 } from "@nestjs/common";
 import { photoUrlsOf } from "./drink-photo.service";
+import { randomUUID } from "crypto";
 import { DatabaseService } from "../database/database.service";
 import { seesHouseAmounts } from "../dashboard/amounts-for-role";
 import { BASE_UNIT_WORDS, BaseUnit, CostItem, recipeCost } from "./recipe-cost";
@@ -21,12 +22,23 @@ import { readCurrentMenuLines } from "../menus/current-menu-lines";
 import { menuIndex, menuPriceFor, type MenuLine } from "./menu-price-match";
 import { readSoldThrough } from "./recipe-sold-through";
 import { readRecipeSold } from "./recipe-sold";
+import { menuDishesNotListed, type MenuDish } from "./menu-dishes";
+import { menuDrinksNotListed, type MenuDrink } from "./menu-drinks";
 
 export const DISHES_UNREAD = "Your dishes could not be read just now. Nothing is shown rather than a wrong list.";
 export const DISH_USE_UNREAD = "Which dishes use this item could not be read just now.";
 export const DRINK_USE_UNREAD = "Which drinks use this item could not be read just now.";
 export const MENU_PRICES_UNREAD = "Your menu's prices could not be read just now, so none is shown beside your list.";
 export const DRINK_CARDS_UNREAD = "The recipe cards could not be read just now, so no book is shown rather than a shorter one.";
+export const MENU_DISHES_UNREAD = "Your menu's dishes could not be read just now, so none is offered.";
+export const MENU_DRINKS_UNREAD = "Your menu's cocktails could not be read just now, so none is offered.";
+/**
+ * Menu dishes written in one insert (r36 recipes audit, gap 14): one awaited
+ * insert per dish made a 500-dish menu 500 round trips in one request. 100
+ * rows is a small body, and a 500-dish menu is five inserts.
+ */
+export const MENU_DISH_BATCH = 100;
+export const MENU_DRINKS_NOT_ADDED = "The menu's cocktails could not be saved just now. None was added; try again.";
 export const DRINK_FIGURES_UNREAD = "Your drinks' costs could not be read just now, so none is shown.";
 export const DISH_FIGURES_UNREAD = "Your dishes' costs and allergens could not be read just now, so none is shown.";
 
@@ -1183,6 +1195,178 @@ export class DishesService {
   }
 
   /**
+   * The current menu's dishes that have no dish of their name on the list
+   * yet (r28 onboarding audit, gap 1, slice 3; the rule is in
+   * menu-dishes.ts). The list and the menu are read at once, each paged past
+   * the 1,000-row cap. `currentMenus` 0 is "no current menu", and then
+   * nothing is offered. A failed read is a 503 with a sentence, never an
+   * empty offer.
+   */
+  async menuDishes(restaurantId: string): Promise<{ currentMenus: number; dishes: MenuDish[] }> {
+    const client = this.db.getClient();
+    const [listed, menu] = await Promise.all([
+      this.all<any>("dish list read", MENU_DISHES_UNREAD, (from, to) =>
+        client
+          .from("dishes")
+          .select("id, name")
+          .eq("restaurant_id", restaurantId)
+          .is("deleted_at", null)
+          .order("id", { ascending: true })
+          .range(from, to),
+      ),
+      readCurrentMenuLines(client, restaurantId).catch((e: unknown) => this.failed("current menu read", e, MENU_DISHES_UNREAD)),
+    ]);
+    if (menu.currentMenus === 0) return { currentMenus: 0, dishes: [] };
+    return {
+      currentMenus: menu.currentMenus,
+      dishes: menuDishesNotListed(menu.rows as unknown as MenuLine[], listed.map((d) => d.name)),
+    };
+  }
+
+  /**
+   * Puts the named menu dishes on the list, each as `createDish` would, with
+   * the menu's name, section and price. `names` are the ones the person was
+   * shown; the offer is read again here, so only a name still offered is
+   * made (one listed since, or gone from the menu, is `notOffered`). A name
+   * the database already holds (another tab, a double click) is `already`,
+   * not an error. The first other failure stops the run: what was made
+   * stays made and is said, and the rest are `notAdded`, never half-said.
+   *
+   * MENU_DISH_BATCH dishes an insert, not one insert a dish (r36 gap 14).
+   * An insert is all or nothing, so each batch is made whole, or none of it
+   * is. A batch refused for a name already listed (23505: listed since the
+   * offer was read) is put on one dish at a time, so that name is `already`
+   * and the others are made, exactly as before. Every name asked and offered
+   * ends in one of added, already or notAdded.
+   */
+  async addMenuDishes(restaurantId: string, names: string[]) {
+    const { dishes } = await this.menuDishes(restaurantId);
+    const asked = new Set(names.map(foldName));
+    const offered = new Set(dishes.map((d) => foldName(d.name)));
+    const take = dishes.filter((d) => asked.has(foldName(d.name)));
+    const added: Array<{ id: string; name: string }> = [];
+    const already: string[] = [];
+    let notAdded: string[] = [];
+    const client = this.db.getClient();
+    const stop = (at: number, d: { name: string }, why: unknown) => {
+      this.logger.error(`dishes: menu dish "${d.name}" was not added: ${(why as { message?: string })?.message ?? String(why)}`);
+      notAdded = take.slice(at).map((x) => x.name);
+    };
+    batches: for (let c = 0; c < take.length; c += MENU_DISH_BATCH) {
+      const batch = take.slice(c, c + MENU_DISH_BATCH);
+      const { data, error } = await client
+        .from("dishes")
+        .insert(batch.map((d) => this.dishRow(restaurantId, { name: d.name, section: d.section, price: d.price })))
+        .select("id, name");
+      if (!error) {
+        for (const r of (data ?? []) as Array<{ id: string; name: string }>) added.push({ id: r.id, name: r.name });
+        continue;
+      }
+      if (error.code !== "23505") {
+        stop(c, batch[0], error);
+        break;
+      }
+      for (let i = c; i < c + batch.length; i++) {
+        const d = take[i];
+        try {
+          const made = await this.createDish(restaurantId, { name: d.name, section: d.section, price: d.price });
+          added.push({ id: made.id, name: made.name });
+        } catch (e) {
+          if (e instanceof ConflictException) {
+            already.push(d.name);
+            continue;
+          }
+          stop(i, d, e);
+          break batches;
+        }
+      }
+    }
+    return {
+      added,
+      already,
+      notAdded,
+      notOffered: names.filter((n) => !offered.has(foldName(n))),
+    };
+  }
+
+  /**
+   * The current menu's cocktails that are not on the cocktail list yet, by
+   * name or shown name (r36 recipes audit, gap 3; the rule is in
+   * menu-drinks.ts). Read the way `menuDishes` reads: the list and the menu
+   * at once, each paged past the 1,000-row cap; no current menu offers
+   * nothing; a failed read is a 503 with a sentence, never an empty offer.
+   */
+  async menuDrinks(restaurantId: string): Promise<{ currentMenus: number; drinks: MenuDrink[] }> {
+    const client = this.db.getClient();
+    const [listed, menu] = await Promise.all([
+      this.all<any>("cocktail list read", MENU_DRINKS_UNREAD, (from, to) =>
+        client
+          .from("cocktails")
+          .select("id, name, display_name")
+          .eq("restaurant_id", restaurantId)
+          .is("deleted_at", null)
+          .order("id", { ascending: true })
+          .range(from, to),
+      ),
+      readCurrentMenuLines(client, restaurantId).catch((e: unknown) => this.failed("current menu read", e, MENU_DRINKS_UNREAD)),
+    ]);
+    if (menu.currentMenus === 0) return { currentMenus: 0, drinks: [] };
+    return {
+      currentMenus: menu.currentMenus,
+      drinks: menuDrinksNotListed(
+        menu.rows as unknown as MenuLine[],
+        listed.flatMap((c) => [c.name, c.display_name]),
+      ),
+    };
+  }
+
+  /**
+   * Puts the named menu cocktails on the list, with the menu's name, section
+   * and price and no recipe. The offer is read again here, so only a name
+   * still offered is made; the rest are `notOffered`.
+   *
+   * ONE INSERT, not one per drink (r36 audit gap 14 was the dishes' 500
+   * awaited inserts): a menu's drinks land together or not at all, so a
+   * failure is "none was added", never a half-made list. `cocktails` keeps no
+   * unique name, so there is no per-row conflict to sort out; a second run
+   * finds the drinks listed and offers nothing. `source` is 'menu', so a
+   * drink that came from the menu is never taken for one typed by hand.
+   */
+  async addMenuDrinks(restaurantId: string, names: string[]) {
+    const { drinks } = await this.menuDrinks(restaurantId);
+    const asked = new Set(names.map(foldName));
+    const offered = new Set(drinks.map((d) => foldName(d.name)));
+    const take = drinks.filter((d) => asked.has(foldName(d.name)));
+    const notOffered = names.filter((n) => !offered.has(foldName(n)));
+    if (take.length === 0) return { added: [], already: [], notAdded: [], notOffered };
+    const { data, error } = await this.db
+      .getClient()
+      .from("cocktails")
+      .insert(
+        take.map((d) => ({
+          // `cocktails.id` has no database default (20260817090000_cocktails.sql
+          // keeps the ids its reference rows came with), so each row names its
+          // own id, as BeveragesService's add does; without it every add was
+          // refused as a null id (r39 walk).
+          id: randomUUID(),
+          // The house comes from the guarded path, never the body.
+          restaurant_id: restaurantId,
+          name: d.name,
+          menu_section: d.section,
+          price: d.price,
+          source: "menu",
+        })),
+      )
+      .select("id, name");
+    if (error) {
+      this.logger.error(`cocktails: the menu's ${take.length} cocktails were not added: ${error.message}`);
+      throw new ServiceUnavailableException(MENU_DRINKS_NOT_ADDED);
+    }
+    const added = ((data ?? []) as Array<{ id: string; name: string }>).map((r) => ({ id: r.id, name: r.name }));
+    return { added, already: [] as string[], notAdded: [] as string[], notOffered };
+  }
+
+  /**
    * Each pasted label's shelf item, when exactly one live item of this house
    * has the same folded name (ADR 0366 item 7). Two or more is no match, and
    * says how many: guessing between them would cost the recipe wrong.
@@ -1250,19 +1434,26 @@ export class DishesService {
     return t ? t : null;
   }
 
-  async createDish(restaurantId: string, dto: CreateDishDto) {
+  /** The row a new dish is written as, by `createDish` and by the menu's batch alike. */
+  private dishRow(restaurantId: string, dto: CreateDishDto) {
     const name = (dto.name ?? "").trim().replace(/\s+/g, " ");
     if (!name) throw new BadRequestException(DISH_NAME_NEEDED);
+    return {
+      restaurant_id: restaurantId,
+      name,
+      menu_section: DishesService.text(dto.section),
+      price: dto.price ?? null,
+      description: DishesService.text(dto.description),
+    };
+  }
+
+  async createDish(restaurantId: string, dto: CreateDishDto) {
+    const row = this.dishRow(restaurantId, dto);
+    const name = row.name;
     const { data, error } = await this.db
       .getClient()
       .from("dishes")
-      .insert({
-        restaurant_id: restaurantId,
-        name,
-        menu_section: DishesService.text(dto.section),
-        price: dto.price ?? null,
-        description: DishesService.text(dto.description),
-      })
+      .insert(row)
       .select("id, name, menu_section, price, description")
       .single();
     if (error) this.writeFailed(error, name);

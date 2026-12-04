@@ -1408,7 +1408,7 @@ describe("MenusService — every menu read is kept as its own version", () => {
     expect(tables.master_wine_library_submissions).toHaveLength(0);
   });
 
-  it("a CSV line whose price is ambiguous (\"1,250\") is refused with the warning, never guessed", async () => {
+  it("a CSV line whose price is ambiguous (\"1,250\") is kept UNPRICED and said, never guessed (one reader, #2146)", async () => {
     const tables: Record<string, Row[]> = base();
     const service = makeService(tables, { wineSubmissions, csvParser: new CsvParserService() });
     const r = await service.importMenu(
@@ -1416,8 +1416,11 @@ describe("MenusService — every menu read is kept as its own version", () => {
       "user-1",
     );
     const v = tables.restaurant_menus.find((m) => m.id === r.menuId)!;
-    expect(v.lines_extracted).toBe(1);
-    expect(v.read_warnings).toEqual([{ kind: "ambiguous_price", pages: null }]);
+    expect(v.lines_extracted).toBe(2);
+    const raki = tables.menu_items.find((l) => l.name === "Raki")!;
+    expect(raki.bottle_price ?? null).toBeNull();
+    expect(tables.menu_items.find((l) => l.name === "Efes")!.bottle_price).toBe(4.5);
+    expect((r.notes ?? []).some((n) => n.reason === "two_readings")).toBe(true);
   });
 
   it("a read dish (kitchen_line true) is never sent to the library, whatever its section is called (r110 menu-g1)", async () => {
