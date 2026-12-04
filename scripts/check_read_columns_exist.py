@@ -81,7 +81,12 @@ Static string forms ARE resolved, because leaving them unreadable would have
 blinded the guard to the long multi-column selects most likely to hide a bad
 column: double/single quotes, backtick template literals with no `${}`,
 `"a, b" + "c, d"` concatenation, and a same-file `const X = "..."`. Doing so
-took the unreadable set from 26 sites to 2.
+took the unreadable set from 26 sites to 2. Added 2026-12-04 (merge train B2,
+where the menu and drinks lanes brought five new unreadable reads): a template
+whose every `${}` is a same-file string const, a `const X = ["a", "b"].join(",")`
+array, a `const X = Y.replace("a", "b")` derived from a known const, and a
+`cond ? A : B` whose two branches are both static (BOTH are checked). Each is a
+read the guard now checks instead of a read it shelved.
 
 EXIT CODES
     0  every named column exists, or is on the shrink-only debt list
@@ -358,6 +363,41 @@ CONST_RE = re.compile(
     r"""(""" + _STRING_LITERAL + r"""(?:\s*\+\s*""" + _STRING_LITERAL + r""")*)\s*;"""
 )
 STRING_PIECE_RE = re.compile(r"""(?:"([^"]*)"|'([^']*)'|`([^`$]*)`)""")
+# `const X = ["a", "b", ...].join(", ");` -- an array of plain literals joined.
+ARRAY_JOIN_CONST_RE = re.compile(
+    r"""(?:const|let|var)\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*(?::[^=]+)?=\s*\[([^\[\]]*)\]\s*\.join\(\s*"""
+    r"""(""" + _STRING_LITERAL + r""")\s*\)\s*;"""
+)
+# `const X = Y.replace("a", "b");` -- derived from a const already known.
+REPLACE_CONST_RE = re.compile(
+    r"""(?:const|let|var)\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*(?::[^=]+)?=\s*([A-Za-z_$][A-Za-z0-9_$]*)\.replace\(\s*"""
+    r"""(""" + _STRING_LITERAL + r""")\s*,\s*(""" + _STRING_LITERAL + r""")\s*\)\s*;"""
+)
+# `${NAME}` inside a template literal.
+INTERPOLATION_RE = re.compile(r"\$\{\s*([A-Za-z_$][A-Za-z0-9_$]*)\s*\}")
+
+
+def _literal_value(lit: str) -> str:
+    return "".join(a or b or c for a, b, c in STRING_PIECE_RE.findall(lit))
+
+
+def _file_consts(src: str) -> dict[str, str]:
+    """Every same-file const whose string value is statically knowable."""
+    consts = {
+        m.group(1): _literal_value(m.group(2)) for m in CONST_RE.finditer(src)
+    }
+    for m in ARRAY_JOIN_CONST_RE.finditer(src):
+        body = m.group(2)
+        items = STRING_PIECE_RE.findall(body)
+        # Every element must be a plain literal; anything else stays unknown.
+        if re.sub(STRING_PIECE_RE, "", body).strip(" \t\r\n,") != "":
+            continue
+        consts[m.group(1)] = _literal_value(m.group(3)).join(a or b or c for a, b, c in items)
+    for m in REPLACE_CONST_RE.finditer(src):
+        base = consts.get(m.group(2))
+        if base is not None:
+            consts[m.group(1)] = base.replace(_literal_value(m.group(3)), _literal_value(m.group(4)))
+    return consts
 IDENT_RE = re.compile(r"^[a-z_][a-z0-9_]*$")
 
 # A PostgREST JSON path filter: `.eq("context->>experiment_key", key)` or
@@ -413,6 +453,21 @@ def _static_string(expr: str, consts: dict[str, str]) -> str | None:
         return None
     if IDENT_RE.match(expr) or re.match(r"^[A-Z_][A-Z0-9_]*$", expr):
         return consts.get(expr)
+    # `cond ? A : B` -- both branches can run, so both are checked.
+    tern = re.match(r"^[^?:\"'`]+\?\s*([^?:]+?)\s*:\s*([^?:]+)$", expr)
+    if tern:
+        a = _static_string(tern.group(1), consts)
+        b = _static_string(tern.group(2), consts)
+        return None if a is None or b is None else f"{a}, {b}"
+    # A template's `${NAME}` is resolved when NAME is a known same-file const.
+    # A const value carrying a backtick or `$` is not substituted (it would
+    # change the template's own shape); anything left unresolved keeps its
+    # `$` and fails the template-piece match below, so it stays unreadable.
+    def _sub(m: "re.Match[str]") -> str:
+        v = consts.get(m.group(1))
+        return v if v is not None and "`" not in v and "$" not in v else m.group(0)
+
+    expr = INTERPOLATION_RE.sub(_sub, expr)
     pieces = STRING_PIECE_RE.findall(expr)
     if not pieces:
         return None
@@ -465,12 +520,7 @@ def collect(root: Path, shared) -> tuple[list[str], set[str], int, int, int]:
     for rel_root in READ_ROOTS:
         for rel, raw in shared.ts_sources(root, rel_root):
             src = shared.strip_comments(raw)
-            consts = {
-                m.group(1): "".join(
-                    a or b or c for a, b, c in STRING_PIECE_RE.findall(m.group(2))
-                )
-                for m in CONST_RE.finditer(src)
-            }
+            consts = _file_consts(src)
 
             def report(table: str, col: str, at: int, how: str) -> None:
                 if col in cols[table]:
@@ -817,6 +867,80 @@ def self_test() -> int:
                 expect("a runtime select over the ceiling", code, 1)
                 if not any("cannot resolve statically" in f for f in findings):
                     failures.append(f"unreadable read not counted: {findings}")
+            finally:
+                globals()["UNREADABLE_READ_CEILING"] = real_ceiling
+
+            # E2. the static forms added 2026-12-04 are READ, not shelved: a
+            # phantom column inside each is found, and with the ceiling at 0 a
+            # clean use of each is not counted as unreadable.
+            forms = {
+                "template over a const": (
+                    'const BASE = "id, status";\n',
+                    ".select(`${BASE}, order_number`)",
+                    ".select(`${BASE}, zzz_tmpl`)",
+                    "orders.zzz_tmpl",
+                ),
+                "array joined": (
+                    'const COLS = ["id", "status"].join(", ");\n',
+                    ".select(COLS)",
+                    None,
+                    None,
+                ),
+                "replace of a const": (
+                    'const FULL = "id, zzz_gone, status";\nconst LESS = FULL.replace(" zzz_gone,", "");\n',
+                    ".select(LESS)",
+                    None,
+                    None,
+                ),
+                "ternary of two consts": (
+                    'const A = "id, status";\nconst B = "id, order_number";\n',
+                    ".select(full ? A : B)",
+                    '.select(full ? A : "id, zzz_tern")',
+                    "orders.zzz_tern",
+                ),
+            }
+            for label, (decl, good, bad, col) in forms.items():
+                try:
+                    globals()["UNREADABLE_READ_CEILING"] = 0
+                    (root / SVC).write_text(
+                        decl + svc.replace('.select("id, order_number, status")', good),
+                        encoding="utf-8",
+                    )
+                    code, findings = run(root)
+                    expect(f"{label}, clean", code, 0)
+                    if bad is not None:
+                        (root / SVC).write_text(
+                            decl + svc.replace('.select("id, order_number, status")', bad),
+                            encoding="utf-8",
+                        )
+                        code, findings = run(root)
+                        expect(f"{label}, phantom column", code, 1)
+                        if not any(f"selects {col}" in f for f in findings):
+                            failures.append(f"{label}: phantom not reported: {findings}")
+                finally:
+                    globals()["UNREADABLE_READ_CEILING"] = real_ceiling
+            # ... and a phantom column in an array or a derived const is found.
+            for label, decl in {
+                "array joined": 'const COLS = ["id", "zzz_arr"].join(", ");\n',
+                "replace of a const": 'const FULL = "id, zzz_rep, status";\nconst LESS = FULL.replace(" status", "");\n',
+            }.items():
+                (root / SVC).write_text(
+                    decl + svc.replace('.select("id, order_number, status")', ".select(COLS)" if "COLS" in decl else ".select(LESS)"),
+                    encoding="utf-8",
+                )
+                code, findings = run(root)
+                expect(f"{label}, phantom column", code, 1)
+            # ... and a ternary with one runtime branch stays unreadable.
+            try:
+                globals()["UNREADABLE_READ_CEILING"] = 0
+                (root / SVC).write_text(
+                    'const A = "id, status";\n' + svc.replace('.select("id, order_number, status")', ".select(full ? A : cols)"),
+                    encoding="utf-8",
+                )
+                code, findings = run(root)
+                expect("a ternary with a runtime branch", code, 1)
+                if not any("cannot resolve statically" in f for f in findings):
+                    failures.append(f"half-runtime ternary not counted: {findings}")
             finally:
                 globals()["UNREADABLE_READ_CEILING"] = real_ceiling
 
