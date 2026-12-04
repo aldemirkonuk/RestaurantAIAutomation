@@ -9,6 +9,14 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactElement } from 'react'
 import { MenuReviewScreen } from './MenuReviewScreen'
 import { getMenuPlan, makeMenuCurrent } from '../../services/api/menus'
+import { formatMoney } from '../../lib/currency'
+
+vi.mock('../../hooks/queries/useHouseCurrencyCode', () => ({ useHouseCurrencyCode: () => 'TRY' }))
+/** A price as a lira house writes it: the page routes every price through formatMoney. */
+const m = (n: number) => formatMoney(n, 'TRY')
+/** The page's text as the DOM matcher reads it: Intl's no-break space read as a space. */
+const shown = (s: string) => s.replace(/\s+/g, ' ')
+
 
 // The choice goes through the plan (ADR 0193 round 3, L13), which reads with react-query.
 function render(ui: ReactElement) {
@@ -76,7 +84,7 @@ describe('MenuReviewScreen — the current-menu choice after a read', () => {
     render(<MenuReviewScreen result={RESULT} onConfirm={onConfirm} onSkip={vi.fn()} />)
     await chooseThroughThePlan()
     expect(await screen.findByText(/^This is now the current menu/)).toHaveTextContent(
-      /This is now the current menu: 2 lines, 1 price set from this menu, 1 flagged for a blank price\. 1 could not be priced: Opus One \(the price was not saved\)\./,
+      /This is now the current menu: 2 lines, 1 line priced from this menu, 1 line with a blank price, noted on the line so a manager can set it on Inventory\. 1 could not be priced: Opus One \(the price was not saved\)\./,
     )
     expect(onConfirm).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
@@ -125,8 +133,38 @@ describe('MenuReviewScreen -- a price a lock held is said too (ADR 0193 round 3,
     render(<MenuReviewScreen result={RESULT} onConfirm={onConfirm} onSkip={vi.fn()} />)
     await chooseThroughThePlan()
     expect(await screen.findByText(/^This is now the current menu/)).toHaveTextContent(
-      'Held by a lock, not changed: Barolo (bottle, locked at 95.00).',
+      shown(`Held by a lock, not changed: Barolo (bottle, locked at ${m(95)}).`),
     )
     expect(onConfirm).not.toHaveBeenCalled()
+  })
+})
+
+describe('MenuReviewScreen -- embedded in the page, on a phone and on a dark ground', () => {
+  // jsdom has no layout, so the two walked failures (r61: 508 px wide at 375, and the
+  // outline button's light ink on a white card on Charcoal) are pinned by their classes.
+  it('the action row wraps, so three actions never push the page wider than a phone', () => {
+    role = 'owner'
+    render(<MenuReviewScreen result={RESULT} onConfirm={vi.fn()} onSkip={vi.fn()} embedded />)
+    const row = screen.getByRole('button', { name: 'Skip review' }).parentElement as HTMLElement
+    expect(row.className).toContain('flex-wrap')
+    const choices = screen.getByRole('button', { name: /Keep it, not current/ }).parentElement as HTMLElement
+    expect(choices.className).toContain('flex-wrap')
+  })
+
+  it('the white card sets its own dark ink, and its outline button does not take the ground ink', () => {
+    role = 'owner'
+    render(<MenuReviewScreen result={RESULT} onConfirm={vi.fn()} onSkip={vi.fn()} embedded />)
+    const card = screen.getByTestId('menu-read-review')
+    expect(card.className).toContain('text-inkm-1')
+    expect(card.className).toContain('rounded-2xl')
+    expect(screen.getByRole('button', { name: /Keep it, not current/ }).className).toContain('text-inkm-1')
+  })
+  it('a line is two columns on a phone and four from sm up, and its columns may shrink', () => {
+    role = 'owner'
+    const item = { menuItemId: 'i1', submissionId: null, name: 'Chianti', producer: null, category: 'Red', vintage: null, region: null, grapeVariety: null, byGlassPrice: null, bottlePrice: 48, rawText: null, matched: false, needsReview: true }
+    render(<MenuReviewScreen result={{ ...RESULT, items: [item] }} onConfirm={vi.fn()} onSkip={vi.fn()} embedded />)
+    const line = screen.getByText('Chianti').closest('div[class*="grid"]') as HTMLElement
+    expect(line.className).toContain('grid-cols-2')
+    expect(line.className).toContain('sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_90px_minmax(0,1fr)]')
   })
 })

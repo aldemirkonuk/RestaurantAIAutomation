@@ -1,12 +1,19 @@
-import { useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useEffect, useMemo, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { useAuth } from '../contexts/AuthContext'
 import { BrandMark } from '../components/brand/BrandMark'
 import {
   addMenuItem,
+  getOnboardingProgress,
+  readWarningSentence,
   reviewMenuItem,
   type MenuImportReviewItem,
 } from '../services/api/menus'
 import { isKitchenLine, lineNeedsPencil, lineSourceCrop, readProof } from '../lib/firstProof'
+import { settingsApi } from '../services/api/settings'
+import { formatMoney } from '../lib/currency'
+import { formatHouseNumber } from '../lib/house-number'
+import { MenuReadNotes } from '../components/onboarding/MenuReadNotes'
 
 const sectionOrder = [
   'wine',
@@ -40,12 +47,83 @@ function sectionName(value: string) {
   return names[value] ?? value.replace(/\b\w/g, (letter) => letter.toUpperCase())
 }
 
-function price(item: MenuImportReviewItem) {
+/**
+ * The house's money, read once for the proof's prices. `read` is false until
+ * the answer is in, so a price is never said to have no currency while the
+ * currency is still being asked for.
+ */
+type HouseMoney = { read: boolean; code: string | null }
+
+/**
+ * A line's prices in the house's money: "glass ₺14,00 · bottle ₺1.250,00".
+ * It printed "1250 bottle" (r23 walk), a bare figure in a lira house. Before
+ * the answer is in, the figure stands alone; a house with no code says so.
+ */
+export function proofPrice(item: Pick<MenuImportReviewItem, 'byGlassPrice' | 'bottlePrice'>, money: HouseMoney) {
+  const say = (n: number) => (money.read ? formatMoney(n, money.code) : formatHouseNumber(n, null, { digits: 2 }))
   const parts = [
-    item.byGlassPrice != null ? `${item.byGlassPrice} glass` : null,
-    item.bottlePrice != null ? `${item.bottlePrice} bottle` : null,
+    item.byGlassPrice != null ? `glass ${say(item.byGlassPrice)}` : null,
+    item.bottlePrice != null ? `bottle ${say(item.bottlePrice)}` : null,
   ].filter(Boolean)
   return parts.join(' · ')
+}
+
+/**
+ * Read with a plain request, not react-query: the page's tests (here and in
+ * ArrivalFlow) mount it with no query client, and one read is all it needs.
+ * A failed read is "no code": the price says so, never a sign.
+ */
+function useHouseMoney(): HouseMoney {
+  const [money, setMoney] = useState<HouseMoney>({ read: false, code: null })
+  useEffect(() => {
+    let live = true
+    settingsApi
+      .houseCurrency()
+      .then((c) => live && setMoney({ read: true, code: c.readable ? (c.code ?? null) : null }))
+      .catch(() => live && setMoney({ read: true, code: null }))
+    return () => {
+      live = false
+    }
+  }, [])
+  return money
+}
+
+/**
+ * One calm line after the first proof: the way on to a working team. The
+ * invite itself is the settings team section's own sheet (no new endpoint, no
+ * motion). Shown to an owner or a manager, and only once the setup says nobody
+ * has been invited; a read that fails shows nothing, because the line is a
+ * pointer, not a fact about the house.
+ */
+function InviteYourPeople() {
+  const auth = useAuth() as { activeRole?: string | null; user?: { role?: string | null } | null } | null
+  const role = auth?.activeRole ?? auth?.user?.role ?? null
+  const mayInvite = role === 'owner' || role === 'manager'
+  const [invited, setInvited] = useState<boolean | null>(null)
+
+  useEffect(() => {
+    if (!mayInvite) return
+    let live = true
+    Promise.resolve()
+      .then(() => getOnboardingProgress())
+      .then((progress) => {
+        if (live && progress) setInvited(progress.team_member_invited)
+      })
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [mayInvite])
+
+  if (!mayInvite || invited !== false) return null
+  return (
+    <p className="mt-6 text-sm text-[#6d685f]">
+      Next:{' '}
+      <Link to="/settings?tab=team&invite=1" className="text-[#1a5e6b] underline">
+        Invite your people
+      </Link>
+    </p>
+  )
 }
 
 export default function HouseMenu() {
@@ -59,6 +137,7 @@ export default function HouseMenu() {
   const [addName, setAddName] = useState('')
   const [addSection, setAddSection] = useState('')
   const sourceImage = proof?.sourceImage ?? null
+  const money = useHouseMoney()
 
   const kitchen = items.filter(isKitchenLine)
   const drinkItems = items.filter((item) => !isKitchenLine(item))
@@ -97,6 +176,7 @@ export default function HouseMenu() {
           <BrandMark size={24} alt="Mudavym" />
           <h1 className="mt-8 font-serif text-4xl">We couldn&apos;t read this file.</h1>
           <p className="mt-4 text-[#6d685f]">Nothing was set. Try a clearer photo or a PDF of the drinks list.</p>
+          <MenuReadNotes notes={proof.notes} className="mt-4 text-sm text-[#6d685f]" />
           <button onClick={() => navigate('/get-started')} className="mt-6 text-[#1a5e6b] underline">
             Try another menu
           </button>
@@ -171,6 +251,14 @@ export default function HouseMenu() {
           <p><strong className="block font-serif text-3xl">{items.length - pencilled}</strong><span className="text-xs uppercase tracking-wider">set</span></p>
           <p><strong className="block font-serif text-3xl">{pencilled}</strong><span className="text-xs uppercase tracking-wider">pencilled</span></p>
         </div>
+        {proof.warnings?.length ? (
+          <ul data-testid="first-proof-warnings" className="mt-4 space-y-1 text-sm text-[#6d685f]">
+            {proof.warnings.map((w, i) => (
+              <li key={i}>{readWarningSentence(w)}</li>
+            ))}
+          </ul>
+        ) : null}
+        <MenuReadNotes notes={proof.notes} className="mt-4 text-sm text-[#6d685f]" />
 
         <div className="mt-12 space-y-12">
           {grouped.map(([category, rows]) => (
@@ -209,7 +297,7 @@ export default function HouseMenu() {
                             <span className="mt-1 block text-xs italic text-[#6d685f]">Needs a place</span>
                           )}
                         </span>
-                        <span className="font-mono text-sm">{price(item)}</span>
+                        <span className="font-mono text-sm">{proofPrice(item, money)}</span>
                       </button>
                       {expanded && (
                         <div className="mb-5 ml-9 grid gap-5 border-l border-dashed border-[#1a5e6b] bg-white p-5 sm:grid-cols-2">
@@ -324,6 +412,7 @@ export default function HouseMenu() {
         <button type="button" onClick={() => navigate('/house')} className="mt-10 bg-[#1a5e6b] px-6 py-3 text-white">
           Open the house
         </button>
+        <InviteYourPeople />
         </div>
         {showOriginal && sourceImage && (
           <aside className="border-l border-[#211f1b]/15 pl-6">
