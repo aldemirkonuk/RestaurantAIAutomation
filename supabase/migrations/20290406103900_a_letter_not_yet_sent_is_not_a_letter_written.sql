@@ -1,26 +1,16 @@
--- Team and guest letters follow the vendor rules, and their list is paged (r102 func-4, func-2).
+-- A letter the house has not sent is not a letter it wrote (r104 mail fixer, finding 1 on #2044).
 --
--- func-4. mail_other_rows said "every stored row is a letter". The vendor path
--- drops automatic mail (auto-replies, mailer-daemon) and keeps one row per
--- Message-ID; the bridge dedupes only by gmail_message_id, which differs per
--- mailbox. One guest letter to the owner and the manager, both mailboxes
--- connected, plus one out-of-office reply, counted 3 in and read twice on its
--- thread. mail_other_rows now gives the first row stored per (address,
--- Message-ID) and flags automatic mail; the header counts neither automatic mail
--- nor a copy, the people list and a thread read no copy, and a thread names
--- automatic mail as automatic. The same expressions as mail_letter_rows.
+-- #2044 writes a reply to a guest or a team member as an outbound row that is HOUSE_QUEUED, SENDING, SENT,
+-- HOUSE_FAILED or HOUSE_CANCELLED. The vendor path counts only SENT, AUTO_SENT, SEND_UNCONFIRMED (or no
+-- status with sent_at); the team and guest reads had no such rule, so an Undo or a failed send put the
+-- person at the top of the list with the unsent words as the last line and "you wrote last", and raised the
+-- header's out today.
 --
--- func-2. list_mail_people grouped every non-vendor row of the house on every
--- call, then applied the cursor. It now ranks the people on a narrow aggregate
--- (kind, address, newest time), applies the cursor and the limit, and builds
--- the heavy aggregates (channels, thread count, newest line) for that page only.
--- A partial index serves the grouping. Search still reads each person's words,
--- as before. Same signatures and columns as 20271204100000, so CREATE OR REPLACE
--- except mail_other_rows, whose result gains `automatic`.
-
-CREATE INDEX IF NOT EXISTS idx_procurement_conversations_house_kind_address
-  ON public.procurement_conversations (restaurant_id, kind, from_address, created_at DESC)
-  WHERE kind <> 'vendor';
+-- mail_other_rows gains `visible` (the vendor rule, mail_letter_rows.sent_or_in). The header's other_today
+-- counts visible letters only. The people list ranks, and reads last line and direction from, visible rows
+-- only. A thread's last time and direction come from visible letters (every row when none is). The thread
+-- read (mail_thread_letters_other) keeps every row: its status chips tell the truth about an unsent one.
+-- Same signatures as before except mail_other_rows (a column added: DROP and CREATE, grants re-applied).
 
 DROP FUNCTION public.mail_other_rows(uuid, boolean, text, text);
 CREATE FUNCTION public.mail_other_rows(
@@ -45,7 +35,8 @@ CREATE FUNCTION public.mail_other_rows(
   mirrored_by_grant_id uuid,
   at timestamp with time zone,
   subject text,
-  automatic boolean
+  automatic boolean,
+  visible boolean
 )
     LANGUAGE sql STABLE SECURITY INVOKER
     SET search_path = ''
@@ -63,8 +54,15 @@ WITH base AS (
            COALESCE(lower(c.direction::text) = 'inbound'
             AND ((c.email_headers->'transport'->>'autoSubmitted') = 'true'
                  OR (c.email_headers->>'from') ~* '(^|[<\s"''])(mailer-daemon|postmaster)@'), false) AS automatic,
+           -- Sent or received, never a draft, a queued, a sending, a failed or a cancelled letter: the vendor
+           -- path's rule (mail_letter_rows.sent_or_in). Without it an unsent reply counted as written.
+           COALESCE(lower(c.direction::text) = 'inbound'
+            OR (lower(c.direction::text) = 'outbound'
+                AND (c.status::text IN ('SENT', 'AUTO_SENT', 'SEND_UNCONFIRMED')
+                     OR (c.status IS NULL AND c.sent_at IS NOT NULL))), false) AS visible,
            -- The mailbox of the person's first stored row: where two copies of a letter sit on different
-           -- thread keys (a Gmail thread id belongs to one mailbox), this mailbox's copy is the letter.
+           -- thread keys (a Gmail thread id belongs to one mailbox), this mailbox's copy is the letter
+           -- (20290406103200, kept here so this redefinition does not undo it).
            first_value(c.mirrored_by_grant_id) OVER (PARTITION BY c.from_address
                                                      ORDER BY c.created_at ASC, c.id ASC) AS pref
     FROM public.procurement_conversations c
@@ -79,7 +77,7 @@ rows AS (
     SELECT b.*,
            -- One letter delivered to two mailboxes has one Message-ID: one copy is the letter, the one in
            -- the preferred mailbox first, then the first stored.
-           COALESCE(lower(b.dir) = 'inbound'
+           COALESCE(b.dir = 'inbound'
             AND NULLIF(btrim(b.message_id::text), '') IS NOT NULL
             AND row_number() OVER (PARTITION BY b.from_address, lower(btrim(b.message_id::text)),
                                                 (b.dir = 'inbound')
@@ -89,12 +87,11 @@ rows AS (
 )
 SELECT r.id, r.kind, r.from_address, r.thread_key, r.dir, r.channel, r.message_text,
        r.ai_generated, r.status, r.sent_at, r.received_at, r.created_at, r.raw_deleted_at,
-       r.mirrored_by_grant_id, r.at, r.subject, r.automatic
+       r.mirrored_by_grant_id, r.at, r.subject, r.automatic, r.visible
 FROM rows r
 WHERE NOT r.duplicate;
 $$;
 
--- The header counts letters: neither automatic mail nor a copy (copies are not returned).
 CREATE OR REPLACE FUNCTION public.mail_inbox_summary(
   p_restaurant_id uuid,
   p_withhold_house_letters boolean DEFAULT true,
@@ -142,7 +139,7 @@ BEGIN
   others AS (
       SELECT o.dir, o.at
       FROM public.mail_other_rows(p_restaurant_id, p_withhold_house_letters) o
-      WHERE NOT o.automatic
+      WHERE NOT o.automatic AND o.visible
   ),
   counted AS (
       SELECT CASE WHEN v_tz IS NULL THEN NULL ELSE
@@ -167,19 +164,19 @@ BEGIN
                                    AND o.at >= v_day_start AND o.at < v_day_end))::integer END AS in_today,
              CASE WHEN v_tz IS NULL THEN NULL ELSE
                (count(*) FILTER (WHERE o.dir = 'outbound'
-                                   AND o.at >= v_day_start AND o.at < v_day_end))::integer END AS out_today
+                                   AND o.at >= v_day_start AND o.at < v_day_end))::integer END AS out_today,
+             (count(*) FILTER (WHERE o.dir = 'inbound' AND o.at >= v_since))::integer AS in_30d
       FROM others o
   )
   SELECT p.waiting_people, p.oldest_wait_at,
          CASE WHEN v_tz IS NULL THEN NULL ELSE c.in_today + t.in_today END,
          CASE WHEN v_tz IS NULL THEN NULL ELSE c.out_today + t.out_today END,
          c.house_mailbox_last_at, c.whatsapp_last_at, c.mudavym_mail_last_at,
-         c.in_30d
+         c.in_30d + t.in_30d
   FROM people p CROSS JOIN counted c CROSS JOIN other_today t;
 END;
 $$;
 
--- The people list: rank on the narrow aggregate, page it, then build the heavy columns for the page.
 CREATE OR REPLACE FUNCTION public.list_mail_people(
   p_restaurant_id uuid,
   p_withhold_house_letters boolean DEFAULT true,
@@ -187,7 +184,8 @@ CREATE OR REPLACE FUNCTION public.list_mail_people(
   p_after_at timestamp with time zone DEFAULT NULL::timestamp with time zone,
   p_after_key text DEFAULT NULL::text,
   p_limit integer DEFAULT 50,
-  p_query text DEFAULT NULL::text
+  p_query text DEFAULT NULL::text,
+  p_kind text DEFAULT NULL::text
 ) RETURNS TABLE(
   key text,
   kind text,
@@ -226,7 +224,13 @@ ranked AS (
       AND p_withhold_house_letters IS NOT TRUE
       AND p_waiting_only IS NOT TRUE
       AND c.kind <> 'vendor'
+      AND (p_kind IS NULL OR c.kind = p_kind)
       AND c.from_address IS NOT NULL
+      -- Sent or received only: an unsent reply is not the person's last word.
+      AND (lower(c.direction::text) = 'inbound'
+           OR (lower(c.direction::text) = 'outbound'
+               AND (c.status::text IN ('SENT', 'AUTO_SENT', 'SEND_UNCONFIRMED')
+                    OR (c.status IS NULL AND c.sent_at IS NOT NULL))))
       AND NOT COALESCE(lower(c.direction::text) = 'inbound'
             AND ((c.email_headers->'transport'->>'autoSubmitted') = 'true'
                  OR (c.email_headers->>'from') ~* '(^|[<\s"''])(mailer-daemon|postmaster)@'), false)
@@ -244,17 +248,25 @@ page AS (
     LIMIT greatest(1, least(COALESCE(p_limit, 50), 500))
 ),
 others AS (
-    -- The page's people only, read through mail_other_rows (one narrow call per person, off the index): a
-    -- letter held in two mailboxes counts once, on the one thread it is kept on, and automatic mail
-    -- is no one's thread or last line.
+    -- The page's people only. A copy shares its original's thread, channel, words and direction, so none of
+    -- these aggregates needs the copy rule.
     SELECT pg.kind, pg.address, pg.key, pg.last_at,
-           (array_agg(o.id ORDER BY o.at DESC, o.id DESC))[1] AS last_id,
-           (array_agg(o.dir ORDER BY o.at DESC, o.id DESC))[1] AS last_direction,
-           count(DISTINCT o.thread_key)::integer AS threads,
-           array_agg(DISTINCT lower(o.channel)) AS channels
+           (array_agg(c.id ORDER BY at_of.at DESC, c.id DESC))[1] AS last_id,
+           (array_agg(lower(c.direction::text) ORDER BY at_of.at DESC, c.id DESC))[1] AS last_direction,
+           count(DISTINCT c.thread_key)::integer AS threads,
+           array_agg(DISTINCT lower(c.channel::text)) AS channels
     FROM page pg
-    CROSS JOIN LATERAL public.mail_other_rows(p_restaurant_id, p_withhold_house_letters, pg.kind, pg.address) o
-    WHERE NOT o.automatic
+    JOIN public.procurement_conversations c
+      ON c.restaurant_id = p_restaurant_id AND c.kind = pg.kind AND c.from_address = pg.address
+    CROSS JOIN LATERAL (SELECT COALESCE(CASE WHEN lower(c.direction::text) = 'inbound'
+                                             THEN c.received_at ELSE c.sent_at END, c.created_at) AS at) at_of
+    WHERE (lower(c.direction::text) = 'inbound'
+           OR (lower(c.direction::text) = 'outbound'
+               AND (c.status::text IN ('SENT', 'AUTO_SENT', 'SEND_UNCONFIRMED')
+                    OR (c.status IS NULL AND c.sent_at IS NOT NULL))))
+      AND NOT COALESCE(lower(c.direction::text) = 'inbound'
+            AND ((c.email_headers->'transport'->>'autoSubmitted') = 'true'
+                 OR (c.email_headers->>'from') ~* '(^|[<\s"''])(mailer-daemon|postmaster)@'), false)
     GROUP BY pg.kind, pg.address, pg.key, pg.last_at
 ),
 merged AS (
@@ -264,6 +276,7 @@ merged AS (
            v.unsent_status
     FROM public.list_mail_vendors(p_restaurant_id, p_withhold_house_letters,
            p_waiting_only, p_after_at, p_after_key, p_limit, p_query) v
+    WHERE p_kind IS NULL OR p_kind = 'vendor'
     UNION ALL
     SELECT p.key::text, p.kind, NULL::uuid, p.address, p.last_at,
            public.mail_preview(lc.message_text), p.last_direction, false,
@@ -282,7 +295,6 @@ ORDER BY m.last_at DESC, m.key COLLATE "C" ASC
 LIMIT greatest(1, least(COALESCE(p_limit, 50), 500));
 $$;
 
--- A thread of one person: a letter count that skips automatic mail, as the vendor threads do.
 CREATE OR REPLACE FUNCTION public.list_mail_threads_other(
   p_restaurant_id uuid,
   p_kind text,
@@ -306,12 +318,15 @@ CREATE OR REPLACE FUNCTION public.list_mail_threads_other(
     SET search_path = ''
     AS $$
 WITH t AS (
-    -- Letters only, as a vendor's thread: automatic mail is not counted, and does not set the thread's time or
-    -- last writer unless it is all the thread holds (then count 0 reads "Only automatic mail").
     SELECT o.thread_key, count(*) FILTER (WHERE NOT o.automatic) AS n,
            count(*) FILTER (WHERE NOT o.automatic) AS letters,
-           COALESCE(max(o.at) FILTER (WHERE NOT o.automatic), max(o.at)) AS last_at,
-           (array_agg(o.dir ORDER BY o.automatic ASC, o.at DESC, o.id DESC))[1] AS dir,
+           -- The newest letter that is a letter; the newest of all only when every row is automatic.
+           -- Sent or received only (an unsent reply is not the thread's last word); a thread with none
+           -- falls back to every row, so it still has a time.
+           COALESCE((array_agg(o.at ORDER BY o.automatic ASC, o.at DESC, o.id DESC) FILTER (WHERE o.visible))[1],
+                    (array_agg(o.at ORDER BY o.automatic ASC, o.at DESC, o.id DESC))[1]) AS last_at,
+           COALESCE((array_agg(o.dir ORDER BY o.automatic ASC, o.at DESC, o.id DESC) FILTER (WHERE o.visible))[1],
+                    (array_agg(o.dir ORDER BY o.automatic ASC, o.at DESC, o.id DESC))[1]) AS dir,
            (array_agg(o.subject ORDER BY o.at ASC, o.id ASC)
               FILTER (WHERE o.subject IS NOT NULL))[1] AS subject
     FROM public.mail_other_rows(p_restaurant_id, p_withhold_house_letters, p_kind, p_address) o
@@ -327,74 +342,5 @@ ORDER BY t.last_at DESC, t.thread_key COLLATE "C" ASC
 LIMIT greatest(1, least(COALESCE(p_limit, 50), 500));
 $$;
 
--- A thread names automatic mail as automatic, as a vendor's thread does.
-CREATE OR REPLACE FUNCTION public.mail_thread_letters_other(
-  p_restaurant_id uuid,
-  p_thread_key text,
-  p_kind text,
-  p_address text,
-  p_withhold_house_letters boolean DEFAULT true,
-  p_before_at timestamp with time zone DEFAULT NULL::timestamp with time zone,
-  p_before_id uuid DEFAULT NULL::uuid,
-  p_limit integer DEFAULT 51
-) RETURNS TABLE(
-  id uuid,
-  provider_id uuid,
-  provider_name text,
-  direction text,
-  channel text,
-  message_text text,
-  ai_generated boolean,
-  status text,
-  sent_at timestamp with time zone,
-  received_at timestamp with time zone,
-  created_at timestamp with time zone,
-  at timestamp with time zone,
-  raw_deleted_at timestamp with time zone,
-  mirrored_by_grant_id uuid,
-  thread_subject text,
-  order_id uuid,
-  order_number text,
-  order_status text,
-  automatic boolean,
-  no_reply_marked_at timestamp with time zone,
-  thread_waiting boolean
-)
-    LANGUAGE sql STABLE SECURITY INVOKER
-    SET search_path = ''
-    AS $$
-WITH mine AS (
-    SELECT o.*
-    FROM public.mail_other_rows(p_restaurant_id, p_withhold_house_letters, p_kind, p_address) o
-    WHERE o.thread_key = p_thread_key
-),
-head AS (
-    SELECT (array_agg(m.subject ORDER BY m.at ASC, m.id ASC)
-              FILTER (WHERE m.subject IS NOT NULL))[1] AS subject
-    FROM mine m
-)
-SELECT m.id, NULL::uuid, m.address, m.dir, m.channel, m.message_text, m.ai_generated,
-       m.status, m.sent_at, m.received_at, m.created_at, m.at, m.raw_deleted_at,
-       m.mirrored_by_grant_id, h.subject, NULL::uuid, NULL::text, NULL::text,
-       m.automatic, NULL::timestamptz, false
-FROM mine m
-CROSS JOIN head h
-WHERE p_before_at IS NULL
-   OR m.at < p_before_at
-   OR (m.at = p_before_at AND m.id < p_before_id)
-ORDER BY m.at DESC, m.id DESC
-LIMIT greatest(1, least(COALESCE(p_limit, 51), 501));
-$$;
-
-REVOKE ALL ON FUNCTION public.mail_other_rows(uuid, boolean, text, text),
-  public.mail_inbox_summary(uuid, boolean, text),
-  public.list_mail_people(uuid, boolean, boolean, timestamp with time zone, text, integer, text),
-  public.list_mail_threads_other(uuid, text, text, boolean, timestamp with time zone, text, integer),
-  public.mail_thread_letters_other(uuid, text, text, text, boolean, timestamp with time zone, uuid, integer)
-  FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.mail_other_rows(uuid, boolean, text, text),
-  public.mail_inbox_summary(uuid, boolean, text),
-  public.list_mail_people(uuid, boolean, boolean, timestamp with time zone, text, integer, text),
-  public.list_mail_threads_other(uuid, text, text, boolean, timestamp with time zone, text, integer),
-  public.mail_thread_letters_other(uuid, text, text, text, boolean, timestamp with time zone, uuid, integer)
-  TO service_role;
+REVOKE ALL ON FUNCTION public.mail_other_rows(uuid, boolean, text, text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.mail_other_rows(uuid, boolean, text, text) TO service_role;

@@ -5,7 +5,7 @@
  * The real MailController and MailService run; JwtAuthGuard is a stub that
  * sets request.user from test headers, and the database records each RPC and
  * answers from fixtures. Nothing leaves this process. What the search matches
- * is proven in SQL (supabase/tests/20270421143700_…_test.sql, S1–S7).
+ * is proven in SQL (supabase/tests/20290406102000_…_test.sql, S1–S7).
  */
 import { ExecutionContext, INestApplication } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";

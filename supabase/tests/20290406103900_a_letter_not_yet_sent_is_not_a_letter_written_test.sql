@@ -34,7 +34,7 @@ SELECT pg_temp.ok((SELECT last_direction FROM public.list_mail_threads_other('a1
 SELECT pg_temp.ok((SELECT count(*) FROM public.mail_thread_letters_other('a1000000-0000-4000-8000-000000000002', 'gm:jane', 'guest', 'jane@x.example', false)) = 3, 'thread-read-keeps-every-row');
 
 -- The two rules a later redefinition of mail_other_rows / list_mail_threads_other must keep (#1997 and #2526
--- land the same rules on 20271206100000; this migration re-creates both functions after it, so it carries them).
+-- land the same rules on 20290406103200; this migration re-creates both functions after it, so it carries them).
 -- Copies by one mailbox: the reply is stored first by the second grant on a different thread key; one thread of
 -- two letters, whichever mailbox polled first.
 ALTER TABLE public.procurement_conversations DROP CONSTRAINT IF EXISTS procurement_conversations_mirrored_by_grant_id_fkey;

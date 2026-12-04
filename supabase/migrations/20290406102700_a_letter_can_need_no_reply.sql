@@ -18,17 +18,17 @@
 -- caller-supplied, so a browser able to call these could mark another house's
 -- mail.
 --
--- WHY THE MARK IS A WRAPPER HERE AND NOT AN EDIT OF 20270421143700
+-- WHY THE MARK IS A WRAPPER HERE AND NOT AN EDIT OF 20290406102000
 -- ----------------------------------------------------------------
 -- This migration used to edit the_mail_list_is_read_by_person in place, adding
 -- no_reply_marked_at to mail_letter_rows' RETURNS TABLE. Two things break that:
---   * a database that already ran 20270421143700 never sees the edit, and
---   * 20270601090000, 20270610100100 and 20270620100000 CREATE OR REPLACE the
+--   * a database that already ran 20290406102000 never sees the edit, and
+--   * 20290406102100, 20290406102400 and 20290406102500 CREATE OR REPLACE the
 --     same function with the old 21-column table; Postgres refuses a changed
---     return type (42P13), so a reset died at 20270601090000, and had it not,
+--     return type (42P13), so a reset died at 20290406102100, and had it not,
 --     the newest body would have lost the mark.
--- So 20270421143700 stays as it was. This file sorts after all of them and
--- before 20271204100000 (which renames mail_letter_rows and wraps it again),
+-- So 20290406102000 stays as it was. This file sorts after all of them and
+-- before 20290406103000 (which renames mail_letter_rows and wraps it again),
 -- and puts the mark on top of whichever body is newest: the old function is
 -- renamed to mail_letter_rows_without_marks and mail_letter_rows becomes a
 -- wrapper that adds no_reply_marked_at and takes a settled letter out of

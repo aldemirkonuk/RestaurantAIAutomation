@@ -25,8 +25,8 @@ SELECT pg_temp.ok((SELECT count(*) FROM public.list_mail_people('a1000000-0000-4
 SELECT pg_temp.ok((SELECT count(*) FROM public.list_mail_people('a1000000-0000-4000-8000-000000000003', false, false, NULL, NULL, 50, 'nobody here', NULL, false)) = 0, 'a-name-nobody-has-finds-nobody');
 SELECT pg_temp.ok((SELECT count(*) FROM public.list_mail_people('a1000000-0000-4000-8000-000000000003', false, false, NULL, NULL, 50, 'x.example', NULL, false)) = 1, 'the-address-still-finds-them');
 -- This body is the last word on list_mail_people, so it keeps the rules the bodies before it set (a later
--- CREATE OR REPLACE that forgets one undoes it silently). #2494 (20271231104200): a reply the house has not
--- sent is not the person's last word. #2457 (20280106100000): a letter that did not arrive is not "No answer yet".
+-- CREATE OR REPLACE that forgets one undoes it silently). #2494 (20290406103900): a reply the house has not
+-- sent is not the person's last word. #2457 (20290406104100): a letter that did not arrive is not "No answer yet".
 INSERT INTO public.restaurants (id, name, slug, timezone) VALUES
   ('a1000000-0000-4000-8000-000000000004', 'Names I', 'names-i-test', 'UTC');
 INSERT INTO public.procurement_conversations

@@ -1,13 +1,25 @@
--- A house letter that did not arrive says so on the list (r109 mail-gap g1).
--- The house reader writes email_headers.delivery = {state, at, recipient, status, said} on the
--- house's own letter when a checked delivery notice names its Message-ID. The list's
--- unsent_status gains 'did_not_arrive': the person's newest letter is the house's, it left
--- (a visible letter: SENT, AUTO_SENT or SEND_UNCONFIRMED), and a notice said it did not arrive. A delay ('delayed') never sets it.
--- A letter that did not arrive is not "No answer yet" either: nothing reached them to answer.
--- Same arguments and same result columns, so CREATE OR REPLACE keeps the grants
--- (service_role only, 20271229100000) and list_mail_people, which reads this, is unchanged.
--- Staff see it as they see the letter itself: mail_letter_rows withholds only drafts and
--- cancelled letters from them, never a letter that left.
+-- "Mine" on the Mail list, 1 of 2: list_mail_vendors (r112 mail-fix, mail-gap g2 web).
+--
+-- WHY: 20290406104900 lets an owner or a manager take a thread, and the list
+-- could not say "the threads I have". Filtering in the gateway after the read
+-- breaks paging, because list_mail_vendors and list_mail_people each LIMIT.
+--
+-- WHAT: list_mail_vendors takes p_held_by uuid DEFAULT NULL. NULL lists as
+-- before. A value keeps a vendor only when a mail_thread_holders row of THIS
+-- house (restaurant_id = the house argument) names one of their threads as
+-- held by p_held_by. The test is inside the page CTE, before LIMIT and after
+-- the keyset, so a page is a full page of theirs. The body is copied verbatim
+-- from 20290406104000; the only changes are the parameter and the page
+-- filter. The 8-argument signature is DROPPED, never left as an overload
+-- (PostgREST would find two candidates for a named call). list_mail_people
+-- (20290406104200) still calls it with 8 arguments, which the default covers;
+-- 2 of 2 (20290406105100) passes p_held_by through.
+--
+-- The session's call (2026-11-07 /goal). Rejected: a gateway filter after the
+-- read (breaks paging), and a separate list_mail_mine (a third list body).
+-- ACCESS: service_role only; scripts/check_mail_function_grants.py reads it.
+
+DROP FUNCTION IF EXISTS public.list_mail_vendors(uuid, boolean, boolean, timestamp with time zone, text, integer, text, boolean);
 
 CREATE OR REPLACE FUNCTION public.list_mail_vendors(
   p_restaurant_id uuid,
@@ -17,7 +29,8 @@ CREATE OR REPLACE FUNCTION public.list_mail_vendors(
   p_after_key text DEFAULT NULL::text,
   p_limit integer DEFAULT 50,
   p_query text DEFAULT NULL::text,
-  p_awaiting boolean DEFAULT false
+  p_awaiting boolean DEFAULT false,
+  p_held_by uuid DEFAULT NULL::uuid
 ) RETURNS TABLE(
   key text,
   kind text,
@@ -186,6 +199,14 @@ page AS (
       AND (q.pat IS NULL
            OR pr.name::text ~* q.pat
            OR k.provider_id IN (SELECT h.provider_id FROM hits h))
+      -- "Mine" (r112): only a person one of whose threads this caller has, in
+      -- this house. Inside the page, before LIMIT, so a page is a full page of
+      -- theirs and the next page is the next of theirs.
+      AND (p_held_by IS NULL OR EXISTS (
+            SELECT 1 FROM public.mail_thread_holders h
+            WHERE h.restaurant_id = p_restaurant_id
+              AND h.person_key = k.key
+              AND h.held_by = p_held_by))
       AND (p_after_at IS NULL
            OR k.last_at < p_after_at
            OR (k.last_at = p_after_at AND k.key > (p_after_key COLLATE "C")))
@@ -215,3 +236,12 @@ LEFT JOIN public.procurement_conversations lc
   ON lc.id = p.last_id AND lc.restaurant_id = p_restaurant_id
 ORDER BY p.last_at DESC, p.key ASC;
 $$;
+
+COMMENT ON FUNCTION public.list_mail_vendors(uuid, boolean, boolean, timestamp with time zone, text, integer, text, boolean, uuid) IS
+  'One page of a house''s vendor people, newest first; p_held_by keeps the people one of whose threads '
+  'that person has in this house. (a_mail_vendor_list_shows_the_threads_i_have)';
+
+REVOKE ALL ON FUNCTION public.list_mail_vendors(uuid, boolean, boolean, timestamp with time zone, text, integer, text, boolean, uuid)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.list_mail_vendors(uuid, boolean, boolean, timestamp with time zone, text, integer, text, boolean, uuid)
+  TO service_role;

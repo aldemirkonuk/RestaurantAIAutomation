@@ -9,7 +9,7 @@
 -- transaction so the rows need no house or vendor; the rollback restores them.
 --
 -- r111 mail-gap g4: the functions now take the person key (vendor:<uuid>);
--- 20280320100000_what_each_person_has_seen_is_kept_for_every_kind.
+-- 20290406104600_what_each_person_has_seen_is_kept_for_every_kind.
 --
 -- Fidelity: run as a superuser with no RLS; synthetic rows only, production
 -- was not read.

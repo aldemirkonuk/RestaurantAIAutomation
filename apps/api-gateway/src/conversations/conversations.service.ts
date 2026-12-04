@@ -115,7 +115,7 @@ const WITHHOLD_HOUSE_CANCELLED = "status.is.null,status.neq.HOUSE_CANCELLED";
  * row written before the wider reading is `kind = 'vendor'` (the column's
  * default, and `is.null` is the same idiom as the status filters above), so
  * this withholds nothing from anyone who has no wider grant.
- * The thread list does the same inside the RPC (migration 20271202100000).
+ * The thread list does the same inside the RPC (migration 20290406102900).
  */
 const WITHHOLD_NON_VENDOR = "kind.is.null,kind.eq.vendor";
 

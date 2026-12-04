@@ -1,8 +1,8 @@
--- r112 mail-gap g6: mail_refile_guest_as_vendor. Migration 20280412100000.
+-- r112 mail-gap g6: mail_refile_guest_as_vendor. Migration 20290406104800.
 --
 -- Self-asserting: every block raises on a failure, so `psql -v ON_ERROR_STOP=1
 -- -f` or the PGlite harness stops at the first one. Run it on a database built
--- from supabase/migrations. It must FAIL on a build without 20280412100000 (no
+-- from supabase/migrations. It must FAIL on a build without 20290406104800 (no
 -- such function) and PASS with it. One transaction, rolled back.
 --
 -- What it pins:

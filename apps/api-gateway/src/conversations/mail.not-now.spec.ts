@@ -4,7 +4,7 @@
  * The real MailController and MailService run; JwtAuthGuard is replaced by a
  * stub that sets request.user, and the database records every RPC. The rule
  * itself (what is waiting, what ends it, whose thread it may be) is proven in
- * SQL, supabase/tests/20280125100000_a_thread_put_off_with_not_now_stops_waiting_test.sql.
+ * SQL, supabase/tests/20290406104300_a_thread_put_off_with_not_now_stops_waiting_test.sql.
  */
 import { ExecutionContext, INestApplication } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";

@@ -10,7 +10,7 @@
  *
  * The fake database filters by house, and its mail_thread_take keeps the
  * migration's rule (pinned on Postgres by
- * supabase/tests/20290110100000_a_mail_thread_says_who_has_it_test.sql).
+ * supabase/tests/20290406104900_a_mail_thread_says_who_has_it_test.sql).
  */
 import { BadRequestException, ConflictException, ForbiddenException } from "@nestjs/common";
 import { MailHoldersService } from "./mail-holders.service";

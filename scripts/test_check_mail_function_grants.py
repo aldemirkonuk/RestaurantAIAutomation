@@ -16,7 +16,7 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 CHECK = os.path.join(HERE, "check_mail_function_grants.py")
 MIGRATIONS = os.path.join(HERE, "..", "supabase", "migrations")
-RECREATE = "20271206100000"  # DROPs and re-CREATEs mail_other_rows(uuid, boolean, text, text)
+RECREATE = "20290406103200"  # DROPs and re-CREATEs mail_other_rows(uuid, boolean, text, text)
 
 
 def run(directory):
@@ -26,7 +26,7 @@ def run(directory):
 
 def copy_tree(dst):
     for f in glob.glob(os.path.join(MIGRATIONS, "*.sql")):
-        if os.path.basename(f)[:14] >= "20270421143700":
+        if os.path.basename(f)[:14] >= "20290406102000":
             shutil.copy(f, dst)
 
 

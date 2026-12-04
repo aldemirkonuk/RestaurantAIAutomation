@@ -1,6 +1,6 @@
 -- A re-filed guest keeps who has their threads (r112 mail review, on #2943).
 --
--- WHY. mail_refile_guest_as_vendor (20280412100000) moved the guest's letters
+-- WHY. mail_refile_guest_as_vendor (20290406104800) moved the guest's letters
 -- and the house's notes to the vendor but not the tables keyed by person that
 -- landed beside it: mail_thread_holders (#2864, who has the thread) and, once
 -- its person-key shape lands, mail_thread_seen (#2751). Olive held a guest's
@@ -16,7 +16,7 @@
 -- Each table is named only if it exists (to_regclass), so this migration needs
 -- neither table to be there. The scripts/check_refile_names_person_key_tables.py
 -- claim fails when a table with a person_key column is not named below.
--- Everything else is as 20280412100000 left it.
+-- Everything else is as 20290406104800 left it.
 
 CREATE OR REPLACE FUNCTION public.mail_refile_guest_as_vendor(
   p_restaurant_id uuid,

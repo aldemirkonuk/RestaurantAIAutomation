@@ -12,7 +12,7 @@ six more, and a new overload (a changed argument list) is a new function.
 The check is static. For every function whose name holds 'mail' or starts
 with 'house_inbox' (the mailbox reader's lease, r109: its name holds no 'mail',
 so this check passed without reading it) created in a migration at or after
-the Mail list's first (20270421143700): its latest argument-type list must be
+the Mail list's first (20290406102000): its latest argument-type list must be
 revoked from each of PUBLIC, anon and authenticated (in one REVOKE or several)
 and named by a GRANT ... TO service_role in that migration or a later one; no
 SECURITY DEFINER; no GRANT to anon, authenticated or PUBLIC.
@@ -29,7 +29,7 @@ import subprocess
 import sys
 import tempfile
 
-FIRST = "20270421143700"
+FIRST = "20290406102000"
 ROLES = {"public", "anon", "authenticated"}
 LEASE_SLUG = "_check_now_reads_the_house_mailbox_once_a_minute_at_most.sql"  # by slug: versions change at merge
 SIG = "public.house_inbox_claim_read(UUID, UUID, INTEGER, INTEGER)"

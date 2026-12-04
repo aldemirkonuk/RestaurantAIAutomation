@@ -2,7 +2,7 @@
  * Who has a Mail thread, in the thread (r111 mail-gap g2; web r112 mail-fix),
  * rendered for real against a stubbed gateway. The take, the take-over, the
  * give and the let-go are decided by the gateway (mail.hold*.spec.ts) and the
- * holder row by SQL (20290110100000 test); this pins what the screen sends and
+ * holder row by SQL (20290406104900 test); this pins what the screen sends and
  * says: the holder it was shown goes back as `expect`, staff see the name only,
  * and a 409 names who has it now.
  */

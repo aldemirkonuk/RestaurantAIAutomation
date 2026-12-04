@@ -1,9 +1,9 @@
 -- r112 mail review (on #2943): a re-filed guest keeps who has their threads.
--- Migration 20290412100200. Needs mail_thread_holders (20290110100000, #2864).
+-- Migration 20290406105300. Needs mail_thread_holders (20290406104900, #2864).
 --
 -- Self-asserting: every block raises on a failure. Run it on a database built
 -- from supabase/migrations with both. It must FAIL on a build with only
--- 20280412100000 (the holder row stays under the guest) and PASS with the
+-- 20290406104800 (the holder row stays under the guest) and PASS with the
 -- redefinition. One transaction, rolled back.
 --
 --   H1  a hold under the guest moves to the vendor, with its holder and time.

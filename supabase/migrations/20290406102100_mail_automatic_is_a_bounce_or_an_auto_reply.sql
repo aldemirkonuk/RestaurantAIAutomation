@@ -1,7 +1,7 @@
 -- Mail: "automatic" means a bounce or an auto-reply, and nothing a person wrote.
 --
 -- Audit follow-up on PR 951 (2026-11-07). mail_letter_rows (migration
--- 20270421143700_the_mail_list_is_read_by_person) called an inbound row
+-- 20290406102000_the_mail_list_is_read_by_person) called an inbound row
 -- automatic when the bridge's transport.autoSubmitted was true. That flag is
 -- the triage's broad "machine-ish" marker: it is also true for
 -- `Auto-Submitted: auto-generated` (a vendor ERP's real order confirmation or
@@ -22,7 +22,7 @@
 --
 -- Only the `automatic` expression changes; the function's shape, privileges
 -- (service_role only) and every other column are as before. A new migration
--- rather than an edit of 20270421143700 so the change is applied whatever order
+-- rather than an edit of 20290406102000 so the change is applied whatever order
 -- the mail stack's PRs merge in.
 
 CREATE OR REPLACE FUNCTION public.mail_letter_rows(

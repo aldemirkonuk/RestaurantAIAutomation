@@ -5,13 +5,13 @@
 -- and the web said "No one in this house's mail matches". list_mail_people now also matches a guest's newest
 -- From name and a team member's roster name (users by this house, or by an active access row of it).
 --
--- WHY THIS IS A MIGRATION PAST 20280106100000 (it was 20271231104300)
+-- WHY THIS IS A MIGRATION PAST 20290406104100 (it was 20271231104300)
 -- The first version ran CREATE OR REPLACE on the 8-argument list_mail_people. #2275 had already replaced that
 -- with a 9-argument one (p_awaiting), so the file created a second overload with the default grants (PUBLIC
 -- could execute it, check_mail_function_grants.py failed, and a call that omits p_awaiting matches both
--- overloads and is ambiguous). #2457's final 9-argument body (20280106100000, hit_line) then lacked the
+-- overloads and is ambiguous). #2457's final 9-argument body (20290406104100, hit_line) then lacked the
 -- name match. So: drop the 8-argument signature if a database has it, and re-create the 9-argument function
--- (same columns as 20280106100000, so CREATE OR REPLACE) with the name match folded in, for service_role only.
+-- (same columns as 20290406104100, so CREATE OR REPLACE) with the name match folded in, for service_role only.
 -- Merge this after #2275 and #2457; it needs mail_hit_line and the p_awaiting list_mail_vendors they add.
 
 DROP FUNCTION IF EXISTS public.list_mail_people(uuid, boolean, boolean, timestamp with time zone, text, integer, text, text);
@@ -81,7 +81,7 @@ ranked AS (
           OR c.status::text IN ('SENT', 'AUTO_SENT', 'SEND_UNCONFIRMED')
           OR (c.status IS NULL AND c.sent_at IS NOT NULL), false) AS letter,
         -- A letter that did not arrive did not leave: its thread says "Did not reach", so the
-        -- row must not also say "No answer yet" (#2457, 20280106100000; kept so this body does not undo it).
+        -- row must not also say "No answer yet" (#2457, 20290406104100; kept so this body does not undo it).
         COALESCE((c.status::text IN ('SENT', 'AUTO_SENT')
           OR (c.status IS NULL AND c.sent_at IS NOT NULL))
           AND (c.email_headers->'delivery'->>'state') IS DISTINCT FROM 'did_not_arrive', false) AS left_ok) at_of
@@ -91,7 +91,7 @@ ranked AS (
       AND c.kind <> 'vendor'
       AND (p_kind IS NULL OR c.kind = p_kind)
       AND c.from_address IS NOT NULL
-      -- Sent or received only: an unsent reply is not the person's last word (#2494, 20271231104200;
+      -- Sent or received only: an unsent reply is not the person's last word (#2494, 20290406103900;
       -- kept so this body does not undo it).
       AND (lower(c.direction::text) = 'inbound'
            OR (lower(c.direction::text) = 'outbound'
@@ -125,8 +125,8 @@ page AS (
 ),
 others AS (
     -- The page's people only, read through mail_other_rows (one narrow call per person, off the index): a
-    -- letter held in two mailboxes counts once, on the one thread it is kept on (20271206100000), automatic
-    -- mail is no one's thread or last line, and an unsent reply is not the last word (20271231104200).
+    -- letter held in two mailboxes counts once, on the one thread it is kept on (20290406103200), automatic
+    -- mail is no one's thread or last line, and an unsent reply is not the last word (20290406103900).
     SELECT pg.kind, pg.address, pg.key, pg.last_at, pg.awaiting_since,
            (array_agg(o.id ORDER BY o.at DESC, o.id DESC))[1] AS last_id,
            (array_agg(o.dir ORDER BY o.at DESC, o.id DESC))[1] AS last_direction,

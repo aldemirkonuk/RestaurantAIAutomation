@@ -686,7 +686,7 @@ describe("getThread: one key, two vendors", () => {
   // One Gmail thread from the house mailbox to two vendors (a `gm:` key) is
   // two threads: (V1, gm:shared) and (V2, gm:shared). Which letters belong to
   // which is decided in SQL (mail_thread_letters, proven on Postgres in
-  // supabase/tests/20270421143700_the_mail_list_is_read_by_person_test.sql);
+  // supabase/tests/20290406102000_the_mail_list_is_read_by_person_test.sql);
   // here the service must pass the person through and never widen the read.
   const V1 = VENDOR;
   const V2 = "c0000000-0000-4000-8000-000000000002";

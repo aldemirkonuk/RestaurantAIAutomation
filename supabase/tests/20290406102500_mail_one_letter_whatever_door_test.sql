@@ -109,7 +109,7 @@ DO $$ DECLARE r record; a boolean; BEGIN
   PERFORM pg_temp.ok(a, 'D4b a delivery report from the book address is still automatic');
 END $$;
 
--- D5 (kept, from 20270601090000): a DSN with no mail-server address but a
+-- D5 (kept, from 20290406102100): a DSN with no mail-server address but a
 -- delivery report flag (QA C10/C11 shapes) is not a letter.
 SELECT pg_temp.row('e5000000-0000-4000-8000-000000000000', 'd0000000-0000-4000-8000-000000000005', 'outbound', 'SENT', '2027-02-01 10:00+00', NULL, '{}');
 SELECT pg_temp.row('e5000000-0000-4000-8000-000000000001', 'd0000000-0000-4000-8000-000000000005', 'inbound', 'RECEIVED', '2027-02-01 10:05+00', '<dsn@x.example>',

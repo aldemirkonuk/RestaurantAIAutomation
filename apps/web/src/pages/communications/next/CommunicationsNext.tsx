@@ -456,7 +456,7 @@ export default function CommunicationsNext() {
                 30-day count counts every kind: team and guest letters beside
                 vendors', minus automatic ones, as Mail's Today does) is on the
                 branch. On a base without #2042 the summary's in_30d counts
-                vendor letters only (20271206100000), so this PR must land after
+                vendor letters only (20290406103200), so this PR must land after
                 #2042. Staff are never told of the other kinds, so their label
                 stays vendor-only. This supersedes the r104 mail-3 label, right
                 only while the SQL was vendor-only. */}

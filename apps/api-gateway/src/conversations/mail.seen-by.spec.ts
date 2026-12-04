@@ -3,7 +3,7 @@
  * which of the house's CURRENT owners and managers were shown it, and whether their mark reaches the
  * newest letter a person wrote in. The viewer is left out, staff marks are never shown, a staff
  * viewer gets [], and a departed manager is dropped by live membership. The SQL is proven in
- * supabase/tests/20290412100000_the_house_sees_who_has_seen_a_thread_test.sql; the database here is a
+ * supabase/tests/20290406105200_the_house_sees_who_has_seen_a_thread_test.sql; the database here is a
  * recording fake.
  */
 import { MailService } from "./mail.service";

@@ -11,7 +11,7 @@
  *     handed to it, like every vendor letter (decision 2026-11-19).
  *
  * The SQL itself (pages of 1000, other house untouched, stamps kept) is pinned
- * by supabase/tests/20280412100000_a_guest_who_is_a_vendor_is_filed_as_one_test.sql;
+ * by supabase/tests/20290406104800_a_guest_who_is_a_vendor_is_filed_as_one_test.sql;
  * here the FakeDb models it as written.
  */
 import { ForbiddenException, NotFoundException, ServiceUnavailableException, UnprocessableEntityException } from "@nestjs/common";

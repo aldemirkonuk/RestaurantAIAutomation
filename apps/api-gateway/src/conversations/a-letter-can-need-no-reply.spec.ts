@@ -11,7 +11,7 @@
  * stub that sets the request.user shape JwtStrategy.validate returns, and the
  * database records every RPC and answers from what the test sets. What may be
  * marked (this house's received letters only) is proven in SQL, in
- * supabase/tests/20270421143700_the_mail_list_is_read_by_person_test.sql NR1-NR8.
+ * supabase/tests/20290406102000_the_mail_list_is_read_by_person_test.sql NR1-NR8.
  */
 import { ExecutionContext, INestApplication } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";

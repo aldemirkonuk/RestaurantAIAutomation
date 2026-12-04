@@ -61,7 +61,7 @@ CREATE FUNCTION public.mail_thread_snoozed(
 SELECT COALESCE(public.mail_thread_snooze_state(p_until, p_known_in_at, p_last_in_at, p_set_at, p_last_out_at) = 'on', false);
 $$;
 
--- Same signature and columns as 20270421143700, so CREATE OR REPLACE keeps its grants; the body
+-- Same signature and columns as 20290406102000, so CREATE OR REPLACE keeps its grants; the body
 -- gains last_in_at and the snooze join, nothing else.
 CREATE OR REPLACE FUNCTION public.mail_thread_states(
   p_restaurant_id uuid,

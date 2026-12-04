@@ -1,7 +1,7 @@
 -- The Mail list reads the team and guest people it files.
 --
 -- WHY. A person who agreed to the wider `gmail_read_all` reading has team and
--- guest mail filed in procurement_conversations (20271202100000: kind,
+-- guest mail filed in procurement_conversations (20290406102900: kind,
 -- from_address, to_addresses, provider_id nullable). The read model of
 -- the_mail_list_is_read_by_person knew vendors only, so the Mail tab said
 -- "every conversation" over a list of vendors and its Team and Guests chips

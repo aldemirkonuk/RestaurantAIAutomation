@@ -67,7 +67,7 @@ SELECT pg_temp.ok((SELECT unsent_status FROM public.list_mail_people('71000000-0
 -- Staff see it as they see the letter (only drafts and cancelled letters are withheld from them).
 SELECT pg_temp.ok((SELECT unsent_status FROM public.list_mail_people('71000000-0000-4000-8000-000000000001', true, false, NULL, NULL, 50)
   WHERE key = 'vendor:7a000000-0000-4000-8000-000000000001') = 'did_not_arrive', 'staff-see-it-as-they-see-the-letter');
--- The grants are the ones 20271229100000 gave.
+-- The grants are the ones 20290406103600 gave.
 SELECT pg_temp.ok(NOT has_function_privilege('authenticated', 'public.list_mail_vendors(uuid, boolean, boolean, timestamp with time zone, text, integer, text, boolean)', 'EXECUTE')
   AND has_function_privilege('service_role', 'public.list_mail_vendors(uuid, boolean, boolean, timestamp with time zone, text, integer, text, boolean)', 'EXECUTE'),
   'grants-kept');

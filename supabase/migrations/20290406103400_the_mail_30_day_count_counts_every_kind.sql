@@ -1,21 +1,12 @@
--- The Mail header's "today" counts include every kind the caller may read
--- (r81 walk w1 finding 5; decision 2026-11-19).
+-- The 30-day letter count counts every kind the day's count counts (r104 mail-gap g5, walk r103 finding 2).
 --
--- mail_inbox_summary counted vendor letters only (mail_letter_rows), so a house
--- that reads every conversation (gmail_read_all) saw "Today: 0 letters in, 0
--- out" beside team and guest letters stored that very day. The people list and
--- the thread list already read every kind through mail_other_rows; the summary
--- now does too, for the same callers: mail_other_rows returns nothing when
--- p_withhold_house_letters is true, so staff still count vendors only.
---
--- What does not change, on purpose:
---   * waiting_people ("Mail · N"). It is the number of people waiting for a
---     reply, and no team or guest person is ever waiting (list_mail_people:
---     "No one of these is ever waiting"). Counting them there would make the tab
---     label disagree with the "waiting only" filter.
---   * in_30d, the Letters strip's "Replies · 30 days", which answers orders.
---   * the door times, which say whether a door is working.
--- Same signature and result columns as 20270730143700, so CREATE OR REPLACE.
+-- mail_inbox_summary added team and guest letters (`others`) to in_today and out_today but left in_30d on
+-- vendor letters only, so the Mail header read "Today: 8,997 letters in" beside "30 days: 18". One rule now:
+-- in_30d is vendor letters plus the other kinds' letters, from the same mail_other_rows (first row per
+-- address and Message-ID, automatic mail left out) that in_today uses. The function has no out_30d column;
+-- none is added (it would change the signature the gateway and the web read).
+-- Same signature and columns as 20290406103200, so CREATE OR REPLACE.
+
 CREATE OR REPLACE FUNCTION public.mail_inbox_summary(
   p_restaurant_id uuid,
   p_withhold_house_letters boolean DEFAULT true,
@@ -61,10 +52,9 @@ BEGIN
       FROM public.mail_letter_rows(p_restaurant_id, p_withhold_house_letters, NULL) l
   ),
   others AS (
-      -- A team or guest letter has no order, no vendor and no duplicate rule:
-      -- every stored row is a letter. Empty for a caller who may not read them.
       SELECT o.dir, o.at
       FROM public.mail_other_rows(p_restaurant_id, p_withhold_house_letters) o
+      WHERE NOT o.automatic
   ),
   counted AS (
       SELECT CASE WHEN v_tz IS NULL THEN NULL ELSE
@@ -89,24 +79,15 @@ BEGIN
                                    AND o.at >= v_day_start AND o.at < v_day_end))::integer END AS in_today,
              CASE WHEN v_tz IS NULL THEN NULL ELSE
                (count(*) FILTER (WHERE o.dir = 'outbound'
-                                   AND o.at >= v_day_start AND o.at < v_day_end))::integer END AS out_today
+                                   AND o.at >= v_day_start AND o.at < v_day_end))::integer END AS out_today,
+             (count(*) FILTER (WHERE o.dir = 'inbound' AND o.at >= v_since))::integer AS in_30d
       FROM others o
   )
   SELECT p.waiting_people, p.oldest_wait_at,
          CASE WHEN v_tz IS NULL THEN NULL ELSE c.in_today + t.in_today END,
          CASE WHEN v_tz IS NULL THEN NULL ELSE c.out_today + t.out_today END,
          c.house_mailbox_last_at, c.whatsapp_last_at, c.mudavym_mail_last_at,
-         c.in_30d
+         c.in_30d + t.in_30d
   FROM people p CROSS JOIN counted c CROSS JOIN other_today t;
 END;
 $$;
-
-COMMENT ON FUNCTION public.mail_inbox_summary(uuid, boolean, text) IS
-  'The Mail tab header for a house: people waiting, oldest wait, letters in/out on the '
-  'house''s own day in p_zone (NULL when no zone is known) across every kind the caller may '
-  'read, letters in over the last 30 days (vendors, the Letters strip), and the last letter '
-  'stored per door. (the_mail_summary_counts_every_kind)';
-
-REVOKE ALL ON FUNCTION public.mail_inbox_summary(uuid, boolean, text)
-  FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.mail_inbox_summary(uuid, boolean, text) TO service_role;

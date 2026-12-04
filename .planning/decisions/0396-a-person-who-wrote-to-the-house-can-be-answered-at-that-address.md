@@ -46,7 +46,7 @@ The session's call (founder delegated, /goal 2026-11-07). Rejected: a free Cc fi
 
 ## Note, 2026-12-03 (r112 mail-gap g6): a guest who is a vendor is filed as one
 
-The session's call under the 2026-11-07 delegation. An owner or a manager can say a guest is a vendor ("They are a vendor..." on the guest's Mail page). The address goes into that vendor's book first: a new vendor through the existing AddVendorPanel, or a contact added to a vendor already in the book. Then `mail_refile_guest_as_vendor` (migration 20280412100000) re-files every letter of that address in this house to kind `vendor` and that provider, and moves the house's notes from `guest:<address>` to `vendor:<id>`. The page then reopens as the vendor.
+The session's call under the 2026-11-07 delegation. An owner or a manager can say a guest is a vendor ("They are a vendor..." on the guest's Mail page). The address goes into that vendor's book first: a new vendor through the existing AddVendorPanel, or a contact added to a vendor already in the book. Then `mail_refile_guest_as_vendor` (migration 20290406104800) re-files every letter of that address in this house to kind `vendor` and that provider, and moves the house's notes from `guest:<address>` to `vendor:<id>`. The page then reopens as the vendor.
 
 - **Only kind and provider_id change.** `mirrored_by_grant_id`, the headers and the thread keys stay. Revoking the wide reading treats the re-filed letters as the vendor letters they now are: their raw mail is deleted when no vendor-only reading is consented, and they are kept and handed to that reading when one is (decision 2026-11-19, DD-r108-5). Rejected: a marker that forces deletion, which would delete mail the house now keeps under a vendor.
 - **The book is written first, and the gateway refuses a re-file under a vendor whose book lacks the address.** The reader files by the book, so later letters land with the re-filed ones. Rejected:
@@ -55,6 +55,6 @@ The session's call under the 2026-11-07 delegation. An owner or a manager can sa
 - **Pages of 1000 inside one transaction.** A failure leaves the guest whole. Rejected: gateway-driven pages, which can split one person across a guest page and a vendor page.
 - **Not moved yet: seen and "Not now" marks.** On this schema both key a vendor by provider_id, so a guest has none. When their person-key shape lands (#2750 / #2751), the function must move them too. That is open.
 - Pins:
-  - `supabase/tests/20280412100000_a_guest_who_is_a_vendor_is_filed_as_one_test.sql` (PGlite, full corpus);
+  - `supabase/tests/20290406104800_a_guest_who_is_a_vendor_is_filed_as_one_test.sql` (PGlite, full corpus);
   - `apps/api-gateway/src/conversations/mail.refile.spec.ts`;
   - `apps/web/src/pages/communications/next/MailTab.refile.test.tsx`.

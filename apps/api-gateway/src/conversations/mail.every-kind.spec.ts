@@ -2,7 +2,7 @@
  * The Mail read model reads every kind it files (r77 walk w3 finding 1): a
  * team and a guest person come back with their stored kind, a letter carries
  * who it is from and to, and anyone but the house's owner or a manager reads
- * vendors only. The SQL is proven in supabase/tests/20271204100000_*_test.sql;
+ * vendors only. The SQL is proven in supabase/tests/20290406103000_*_test.sql;
  * this proves what the service asks of it. The database is a recording fake.
  */
 import { BadRequestException, ServiceUnavailableException } from "@nestjs/common";

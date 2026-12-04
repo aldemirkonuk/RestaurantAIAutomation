@@ -1,21 +1,23 @@
--- Mail: a bounce is read from the From's own mailbox, and older auto-reply
--- markers count (QA round 24, item 3, 2026-11-07).
+-- Mail: one letter, whatever door it came through; a vendor at postmaster@
+-- is still the vendor; an MTA bounce is read by its own header (QA round 22
+-- on #946, 2026-11-11).
 --
--- 20270601090000 called a row automatic when its RAW From matched
--- (^|[<\s"'])(mailer-daemon|postmaster)@, so a display name or comment naming
--- postmaster hid a person's letter. The bridge now writes
--- transport.fromMailServer from the parsed From; this reads it.
+-- Replaces mail_letter_rows from 20290406102400 (the newest definition on the
+-- mail stack; any older file would be overwritten by it). Three changes:
 --
--- Older rows have no flag and fall back to the raw From anchored at its END:
--- mailer-daemon@ / postmaster@ must be the last address, bare or in the final
--- <...>, optionally followed by one comment. No backfill.
+--  1. The copy key strips the angle brackets and white space around a
+--     Message-ID before lower-casing: one door stores "<id@x>", another "id@x",
+--     and both are the same letter (QA B3).
+--  2. Of several copies, a copy that is NOT set aside (DISCARDED) is the
+--     letter: the first copy stored no longer wins when it is the discarded
+--     one, so the live copy is never the hidden one (QA B6).
+--  3. "From a mail server" (transport.fromMailServer, or the raw-From fallback)
+--     no longer applies when the From's own mailbox is the vendor's book
+--     address (providers.contact_email or primary_contact.email): a vendor
+--     whose real address is postmaster@ is that vendor (QA C6). A delivery
+--     report or an auto-reply flag still makes such a row automatic.
 --
--- transport.autoReplied (the bridge's flag) now also covers X-Autoreply,
--- X-Autorespond and Precedence: auto_reply; older rows keep their value.
---
--- Only `automatic` and the comment change; shape and privileges (service_role
--- only) are as before. A new migration, not an edit of 20270601090000, so it
--- lands whatever order the mail stack's PRs merge in.
+-- Shape and privileges are unchanged.
 
 CREATE OR REPLACE FUNCTION public.mail_letter_rows(
   p_restaurant_id uuid,
@@ -100,18 +102,33 @@ SELECT c.id,
              OR (c.email_headers->'transport'->>'deliveryReport') = 'true'
              -- A CASE, not ::boolean: a malformed stored value must not
              -- make the whole house's Mail list throw.
-             OR COALESCE(CASE c.email_headers->'transport'->>'fromMailServer'
-                           WHEN 'true' THEN true WHEN 'false' THEN false END,
-                         (c.email_headers->>'from') ~* '(^|<)\s*(mailer-daemon|postmaster)@[^\s<>()"]+>?\s*(\([^()]*\))?\s*$')), false) AS automatic,
+             OR (COALESCE(CASE c.email_headers->'transport'->>'fromMailServer'
+                            WHEN 'true' THEN true WHEN 'false' THEN false END,
+                          (c.email_headers->>'from') ~* '(^|<)\s*(mailer-daemon|postmaster)@[^\s<>()"]+>?\s*(\([^()]*\))?\s*$')
+                 -- The vendor's own book address is the vendor, never a
+                 -- mail server: a small shop that writes from postmaster@.
+                 AND NOT EXISTS (
+                       SELECT 1
+                       FROM (VALUES (pr.contact_email::text),
+                                    (pr.primary_contact->>'email')) v(e)
+                       WHERE NULLIF(btrim(v.e), '') IS NOT NULL
+                         AND lower(btrim(v.e)) = lower(COALESCE(
+                               substring(c.email_headers->>'from' FROM '<\s*([^<>\s]+@[^<>\s]+)\s*>[^<>]*$'),
+                               substring(c.email_headers->>'from' FROM '^\s*([^<>\s"()]+@[^<>\s"()]+)')))))), false) AS automatic,
        -- The same letter delivered twice (both doors, or a redelivery) has one
-       -- Message-ID: the first row stored is the letter, the rest are copies.
+       -- Message-ID (angle brackets and white space aside): the first row
+       -- stored that was not set aside is the letter, the rest are copies.
        COALESCE(lower(c.direction::text) = 'inbound'
-        AND NULLIF(btrim(c.message_id::text), '') IS NOT NULL
-        AND row_number() OVER (PARTITION BY c.provider_id, lower(btrim(c.message_id::text)),
+        AND NULLIF(btrim(c.message_id::text, E' \t\r\n<>'), '') IS NOT NULL
+        AND row_number() OVER (PARTITION BY c.provider_id,
+                                            lower(btrim(c.message_id::text, E' \t\r\n<>')),
                                             (lower(c.direction::text) = 'inbound'
-                                             AND NULLIF(btrim(c.message_id::text), '') IS NOT NULL)
-                               ORDER BY c.created_at ASC, c.id ASC) > 1, false) AS duplicate
+                                             AND NULLIF(btrim(c.message_id::text, E' \t\r\n<>'), '') IS NOT NULL)
+                               -- A set-aside copy never hides a live one.
+                               ORDER BY (c.status::text IS NOT DISTINCT FROM 'DISCARDED') ASC,
+                                        c.created_at ASC, c.id ASC) > 1, false) AS duplicate
 FROM public.procurement_conversations c
+LEFT JOIN public.providers pr ON pr.id = c.provider_id
 WHERE c.restaurant_id = p_restaurant_id
   AND (p_provider_id IS NULL OR c.provider_id = p_provider_id)
   AND (p_withhold_house_letters IS NOT TRUE
@@ -135,6 +152,8 @@ COMMENT ON FUNCTION public.mail_letter_rows(uuid, boolean, uuid) IS
   'or an auto-reply marked Auto-Submitted: auto-replied, X-Autoreply, X-Autorespond or '
   'Precedence: auto_reply; a bounce is read from the parsed From, never a display name; '
   'never auto-generated mail or '
-  'X-Auto-Response-Suppress) or a second copy of a letter already stored (same Message-ID); '
+  'X-Auto-Response-Suppress; a vendor writing from its own book address is never a mail server) '
+  'or a second copy of a letter already stored (same Message-ID, angle brackets aside; a '
+  'set-aside copy never hides a live one); '
   'neither is ever visible or owed. Withheld rows are removed first. The one definition '
-  'the other mail functions share (mail_automatic_reads_the_parsed_sender).';
+  'the other mail functions share (mail_one_letter_whatever_door).';

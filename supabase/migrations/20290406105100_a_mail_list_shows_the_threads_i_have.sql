@@ -1,10 +1,10 @@
 -- "Mine" on the Mail list, 2 of 2: list_mail_people (r112 mail-fix, mail-gap g2 web).
 --
 -- list_mail_people takes p_held_by uuid DEFAULT NULL, filters its team/guest
--- page with the same test as list_mail_vendors (20290115100000): a
+-- page with the same test as list_mail_vendors (20290406105000): a
 -- mail_thread_holders row of THIS house, inside the page CTE before LIMIT,
 -- and passes p_held_by to list_mail_vendors. The body is copied verbatim from
--- 20280106100100; the only changes are the parameter, the page filter and the
+-- 20290406104200; the only changes are the parameter, the page filter and the
 -- pass-through. The 9-argument signature is DROPPED, never left as an
 -- overload. A holder who is no longer an owner or a manager reads as nobody in
 -- the gateway (MailHoldersService); the gateway sends p_held_by only for the

@@ -4,7 +4,7 @@
  * until a time on the house's clock; the thread says until when, with Undo;
  * the row says "Back from Not now" once its time came. No motion anywhere.
  * The rule (what waits, what ends it) is proved in SQL
- * (20280125100000_..._test.sql) and the routes in mail.not-now.spec.ts.
+ * (20290406104300_..._test.sql) and the routes in mail.not-now.spec.ts.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
