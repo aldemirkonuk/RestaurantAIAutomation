@@ -30,7 +30,9 @@ function feed(opts: {
   const client: any = {
     from: (table: string) => {
       const b: any = {};
-      for (const m of ["select", "order", "limit", "insert", "eq", "gte", "in", "is", "gt", "neq"]) b[m] = () => b;
+      // "range": /pricing/advice reads the house a page at a time (perf p3 s7); one page under
+      // 1,000 rows ends the read, so answering every page with the whole table is one page.
+      for (const m of ["select", "order", "limit", "range", "insert", "eq", "gte", "in", "is", "gt", "neq"]) b[m] = () => b;
       b.maybeSingle = async () =>
         table === "restaurants" ? { data: opts.house, error: null } : { data: null, error: null };
       b.then = (resolve: any, reject: any) => {
