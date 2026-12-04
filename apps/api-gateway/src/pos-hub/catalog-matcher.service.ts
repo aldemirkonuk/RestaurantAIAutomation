@@ -7,7 +7,7 @@ import {
   trigramSimilarity,
 } from "../procurement/documents/line-matcher";
 import { PosHubService } from "./pos-hub.service";
-import { historyItemId, normItemName, type HistoryUsage } from "./history-pars";
+import { foldUsageItems, historyItemId, normItemName, type HistoryUsage } from "./history-pars";
 
 /**
  * Catalog matcher — SimPOS testbed plan, decisions D32-39.
@@ -237,7 +237,7 @@ export class CatalogMatcherService {
       for (const r of rows ?? []) if (r.item_name) linked.add(normItemName(r.item_name));
       if (!rows || rows.length < 1000) break;
     }
-    return (usage.items ?? [])
+    return foldUsageItems(usage.items ?? [])
       .filter((item) => !linked.has(item.item_norm))
       .map((item) => ({ externalItemId: historyItemId(item.item_norm), itemName: item.item_name }));
   }

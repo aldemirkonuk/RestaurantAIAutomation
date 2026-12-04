@@ -1,4 +1,6 @@
 import { HttpException } from "@nestjs/common";
+import { readdirSync, readFileSync } from "fs";
+import { join } from "path";
 import {
   historyItemId,
   type HistoryUsage,
@@ -9,6 +11,7 @@ import { PosHubController } from "./pos-hub.controller";
 import { CatalogMatcherService } from "./catalog-matcher.service";
 
 // The maths is pinned in history-pars.spec.ts; this pins the reads, the writes and the routes.
+const MIGRATIONS = join(__dirname, "../../../../supabase/migrations");
 const HOUSE = "11111111-1111-1111-1111-111111111111";
 
 const link = (name: string, inventory_id: string, over: Partial<UsageMapping> = {}): UsageMapping => ({
@@ -137,6 +140,41 @@ describe("r112 onboarding g1: the routes answer for the caller's own house", () 
 });
 
 describe("r112 onboarding g1: the history catalog source", () => {
+  it("a linked Turkish name is not offered again: the history row is keyed as links are", async () => {
+    const inserted: any[] = [];
+    const q = (rows: any[]): any => {
+      const o: any = {
+        select: () => o, eq: () => o, in: () => o, not: () => o, order: () => o, range: () => o,
+        maybeSingle: async () => ({ data: null, error: null }),
+        insert: async (row: any) => (inserted.push(row), { error: null }),
+        then: (r: any) => r({ data: rows, error: null }),
+      };
+      return o;
+    };
+    const client = {
+      // The old RPC keyed rows with Postgres lower(): 'efes bira'.
+      rpc: async () => ({ data: { days: 30, items: [{ item_norm: "efes bira", item_name: "EFES BİRA", sold: 5, days_sold: 3 }] }, error: null }),
+      from: (t: string) => q(t === "pos_item_mappings" ? [{ item_name: "EFES BİRA", external_item_id: "x" }] : []),
+    };
+    const db = { getClient: () => client, getRestaurantInventory: async () => [] };
+    const matcher = new CatalogMatcherService(db as any, { upsertItemMapping: jest.fn() } as any);
+    const out = await matcher.pullAndMatch(HOUSE, "history");
+    expect(out.pulled).toBe(0);
+    expect(inserted).toEqual([]);
+  });
+
+  it("the history_item_usage RPC groups by the name as written: no lower() in its group key", () => {
+    const sql = readdirSync(MIGRATIONS)
+      .filter((f) => f.endsWith(".sql"))
+      .sort()
+      .map((f) => readFileSync(join(MIGRATIONS, f), "utf8"))
+      .filter((t) => t.includes("FUNCTION public.history_item_usage"))
+      .pop()!;
+    const code = sql.split("\n").filter((l) => !l.trim().startsWith("--")).join("\n");
+    expect(code).not.toMatch(/\blower\(/i);
+    expect(code).toMatch(/GROUP BY item_name/);
+  });
+
   it("an unlinked till name becomes a pending proposal under source history", async () => {
     const inserted: any[] = [];
     const q = (rows: any[]): any => {
