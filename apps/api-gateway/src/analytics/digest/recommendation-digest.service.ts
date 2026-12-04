@@ -19,7 +19,11 @@ import {
   isWithinQuietHours,
   type QuietHours,
 } from "../../calendar/reminder-window";
-import { RecommendationsService } from "../recommendations.service";
+import {
+  RecommendationsService,
+  sourcesWithheldBy,
+} from "../recommendations.service";
+import { readerSees, registerReadable } from "../report-registers-role";
 import { AreaRoutingService } from "../../areas/area-routing.service";
 import { isAwayOn } from "../../areas/area-routing";
 import {
@@ -237,7 +241,7 @@ export class RecommendationDigestService {
     tally.subscribed = subs.length;
     if (subs.length === 0) return tally;
 
-    const members = await this.readMemberIds(tenant.id, now);
+    const members = await this.readMemberRoles(tenant.id, now);
     const memberSubs = subs.filter((s) => members.has(s.userId));
     tally.notMembers = subs.length - memberSubs.length;
     if (memberSubs.length === 0) return this.finish(tenant, tally);
@@ -351,21 +355,76 @@ export class RecommendationDigestService {
       );
     }
 
-    // ── compose once, from the engine the page reads ────────────────────────
-    const feed = await this.recommendations.getRecommendations(tenant.id, {
-      recordImpressions: false,
-    });
-    if (!feed.suppressionsReadable) {
-      throw new Error(
-        "the dismissal store could not be read, so this digest might carry entries the house already dismissed; nothing was sent and the digest stays owed for the next sweep.",
-      );
+    // ── compose per reader, from the engine the page reads (r112) ───────────
+    // The feed is read with each reader's own gates, from their role in this
+    // house: the role the page's token carries (ADR 0162). Composing once for
+    // the house mailed a staff subscriber the margin, dead-stock capital and
+    // spend rules their own page withholds. Readers whose gates agree share
+    // one read. No role (a house with no access rows) is no money register.
+    const groups = new Map<string, { gates: ReaderGates; ready: Candidate[] }>();
+    for (const c of ready) {
+      const gates = gatesForRole(members.get(c.sub.userId) ?? null);
+      const key = JSON.stringify(gates);
+      const g = groups.get(key) ?? { gates, ready: [] };
+      g.ready.push(c);
+      groups.set(key, g);
     }
+    const feeds: Array<{ group: { gates: ReaderGates; ready: Candidate[] }; feed: DigestFeed }> = [];
+    for (const group of groups.values()) {
+      const feed = await this.recommendations.getRecommendations(tenant.id, {
+        recordImpressions: false,
+        ...group.gates,
+      });
+      // Every read is checked before any letter is claimed, so an unreadable
+      // dismissal store still sends nothing to anyone in the house.
+      if (!feed.suppressionsReadable) {
+        throw new Error(
+          "the dismissal store could not be read, so this digest might carry entries the house already dismissed; nothing was sent and the digest stays owed for the next sweep.",
+        );
+      }
+      feeds.push({ group, feed });
+    }
+    for (const { group, feed } of feeds) {
+      await this.sendToReaders({
+        tenant,
+        timeZone,
+        timeZoneIsFallback,
+        house,
+        apiOrigin,
+        ready: group.ready,
+        withheld: sourcesWithheldBy(group.gates),
+        feed,
+        now,
+        tally,
+      });
+    }
+
+    if (tally.sent > 0) await this.stampLastSent(tenant.id, now);
+    return this.finish(tenant, tally);
+  }
+
+  /** One letter per reader in `ready`, from the feed their gates read. */
+  private async sendToReaders(args: {
+    tenant: ScheduledTenant;
+    timeZone: string;
+    timeZoneIsFallback: boolean;
+    house: HousePref;
+    apiOrigin: string;
+    ready: Candidate[];
+    withheld: string[];
+    feed: DigestFeed;
+    now: Date;
+    tally: DigestTally;
+  }): Promise<void> {
+    const { tenant, timeZone, timeZoneIsFallback, house, apiOrigin, ready, withheld, feed, now, tally } = args;
     const standing = feed.recommendations.filter((r) =>
       meetsUrgencyFloor(r.urgency, house.floor),
     );
-    const sourcesUnread = Array.isArray(feed.sourcesUnread)
-      ? feed.sourcesUnread
-      : [];
+    // A register withheld from this reader's role was not read on purpose:
+    // it is no gap in their letter.
+    const sourcesUnread = (
+      Array.isArray(feed.sourcesUnread) ? feed.sourcesUnread : []
+    ).filter((s) => !withheld.includes(s));
     const unreadNote = sourcesUnreadWords(sourcesUnread);
 
     const provenance = {
@@ -403,7 +462,7 @@ export class RecommendationDigestService {
       );
       tally.skippedEmpty += claimed.length;
       tally.claimedElsewhere += ready.length - claimed.length;
-      return this.finish(tenant, tally);
+      return;
     }
 
     const carried = standing.slice(0, DIGEST_ENTRY_CAP);
@@ -516,9 +575,6 @@ export class RecommendationDigestService {
         });
       }
     }
-
-    if (tally.sent > 0) await this.stampLastSent(tenant.id, now);
-    return this.finish(tenant, tally);
   }
 
   /**
@@ -722,6 +778,17 @@ export class RecommendationDigestService {
 
   /** Active members of the house. Throws on a failed read — never "nobody". */
   async readMemberIds(restaurantId: string, now: Date): Promise<Set<string>> {
+    return new Set((await this.readMemberRoles(restaurantId, now)).keys());
+  }
+
+  /**
+   * Active members of the house, each with their role in it (null: none
+   * recorded, or a house with no access rows). Throws on a failed read.
+   */
+  private async readMemberRoles(
+    restaurantId: string,
+    now: Date,
+  ): Promise<Map<string, string | null>> {
     const client = this.databaseService.getClient();
     // Every access row, revoked ones included: whether the house HAS a roster is
     // decided on all of them. Filtering `is_active` in the query made a house
@@ -729,7 +796,7 @@ export class RecommendationDigestService {
     // fallback below counted its revoked members back in (review D2, probe P-A).
     const { data, error } = await client
       .from("user_restaurant_access")
-      .select("user_id, is_active, valid_from, valid_until")
+      .select("user_id, role, is_active, valid_from, valid_until")
       .eq("restaurant_id", restaurantId);
     if (error) {
       throw new Error(
@@ -738,6 +805,7 @@ export class RecommendationDigestService {
     }
     const rows = (data ?? []) as Array<{
       user_id: string;
+      role?: string | null;
       is_active: boolean | null;
       valid_from: string | null;
       valid_until: string | null;
@@ -747,7 +815,7 @@ export class RecommendationDigestService {
       // not yet ended (`valid_until`). A row that is revoked, not yet open or
       // closed is not a member today — and a house with only such rows has no
       // members, never "fall back to whoever names it".
-      return new Set(
+      return new Map(
         rows
           .filter((r) => r.is_active === true)
           .filter(
@@ -756,7 +824,7 @@ export class RecommendationDigestService {
           .filter(
             (r) => !r.valid_until || Date.parse(r.valid_until) > now.getTime(),
           )
-          .map((r) => r.user_id),
+          .map((r) => [r.user_id, r.role ?? null] as const),
       );
     }
     // A house with no access rows at all — active or revoked — predates the
@@ -772,8 +840,12 @@ export class RecommendationDigestService {
         `users (legacy membership) could not be read: ${usersError.message}`,
       );
     }
-    return new Set(
-      ((users ?? []) as Array<{ user_id: string }>).map((u) => u.user_id),
+    // No access row, so no role in this house: the page's token would carry
+    // none either (ADR 0164), and the digest reads them no money register.
+    return new Map(
+      ((users ?? []) as Array<{ user_id: string }>).map(
+        (u) => [u.user_id, null] as const,
+      ),
     );
   }
 
@@ -1438,6 +1510,27 @@ interface MemberPrefs {
   quiet: QuietHours;
   usingDefaults: boolean;
 }
+
+/** The feed gates a reader's role opens, as the page's controller sets them. */
+interface ReaderGates {
+  withMargin: boolean;
+  withMoney: boolean;
+  withSpend: boolean;
+  /** The classes the role sees: the insight, risk and goal rules read only these (r112). */
+  sees: ReturnType<typeof readerSees>;
+}
+
+function gatesForRole(role: string | null): ReaderGates {
+  const sees = readerSees({ role });
+  return {
+    withMargin: registerReadable("menu-engineering", sees),
+    withMoney: registerReadable("financial", sees),
+    withSpend: registerReadable("cashflow", sees),
+    sees,
+  };
+}
+
+type DigestFeed = Awaited<ReturnType<RecommendationsService["getRecommendations"]>>;
 
 interface Candidate {
   sub: Subscription;

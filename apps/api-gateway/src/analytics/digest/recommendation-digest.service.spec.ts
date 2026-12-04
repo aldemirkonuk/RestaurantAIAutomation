@@ -75,15 +75,25 @@ function weekSlideInsight() {
 }
 
 interface EngineOpts {
+  /** Money fixtures that fire the dead-stock and spend rules (r112). */
+  money?: boolean;
+  /** Counts each gated read the engine makes. */
+  reads?: Record<"financial" | "cashflow" | "menu" | "advice" | "locks", number>;
   insights?: Row[];
   dispositionsReadable?: boolean;
   rejectRisk?: boolean;
 }
 
 function engine(db: FakeDb, o: EngineOpts = {}) {
+  const read = (k: keyof NonNullable<EngineOpts["reads"]>) => {
+    if (o.reads) o.reads[k]++;
+  };
   return new RecommendationsService(
     {
-      getFinancialSummary: async () => null,
+      getFinancialSummary: async () => {
+        read("financial");
+        return o.money ? { deadStockCapital: 18400, deadStockTop: [{ name: "Brunello" }] } : null;
+      },
       getRiskProfile: o.rejectRisk
         ? async () => {
             throw new Error("risk profile read failed");
@@ -92,9 +102,12 @@ function engine(db: FakeDb, o: EngineOpts = {}) {
       getInventoryScience: async () => null,
     } as any,
     {
-      getMenuEngineering: async () => null,
+      getMenuEngineering: async () => (read("menu"), null),
       getSeasonality: async () => null,
-      getCashflow: async () => null,
+      getCashflow: async () => {
+        read("cashflow");
+        return o.money ? { paceDeltaPct: 0.41, spendLast30d: 12310 } : null;
+      },
     } as any,
     {
       generate: async () => ({ insights: o.insights ?? [weekdayInsight()] }),
@@ -112,7 +125,7 @@ function engine(db: FakeDb, o: EngineOpts = {}) {
     // advise". Without it the engine rightly names "price advice" among the
     // sources it could not read, which is not what these letters are about.
     {
-      adviseHouse: async (restaurantId: string) => ({
+      adviseHouse: async (restaurantId: string) => (read("advice"), {
         restaurantId,
         generatedAt: "2026-09-17T04:00:00.000Z",
         target: { bottlePct: null, glassPct: null, bandPct: null, set: false, pourConfirmed: false, pourMl: null },
@@ -123,7 +136,7 @@ function engine(db: FakeDb, o: EngineOpts = {}) {
     } as any,
     // ADR 0193 round 3: the engine's price-lock source, answering "no locks".
     {
-      list: async (restaurantId: string) => ({
+      list: async (restaurantId: string) => (read("locks"), {
         restaurantId,
         readable: true,
         reason: null,
@@ -227,6 +240,7 @@ function seed(): FakeDb {
   ];
   db.tables.user_restaurant_access = [ANA, BORA, CEM].map((user_id) => ({
     user_id,
+    role: "manager",
     restaurant_id: HOUSE,
     is_active: true,
     valid_from: "2026-01-01T00:00:00Z",
@@ -1016,9 +1030,11 @@ describe("membership is decided on every access row, revoked ones included", () 
 
     const tally = await service.sweepTenant(TENANT, DUE_PLUS_5);
 
+    // Read as a member (not a stranger), with no role: the till's sentence is
+    // withheld from a role-less reader, so her letter is empty, not refused (r112).
     expect(tally.notMembers).toBe(0);
-    expect(tally.sent).toBe(1);
-    expect(gmail.sendEmail.mock.calls[0][0].to).toEqual(["ana@house.test"]);
+    expect(tally.skippedEmpty).toBe(1);
+    expect(gmail.sendEmail).not.toHaveBeenCalled();
   });
 });
 
@@ -1348,5 +1364,91 @@ describe("the digest pauses for a person while they are Away", () => {
     const tally = await service.sweepTenant(TENANT, DUE_PLUS_5);
     expect(tally.pausedAway).toBe(0);
     expect(gmail.sendEmail).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("each reader's letter is composed with their own role's gates (r112 reports)", () => {
+  const STAFF_SAYS = ["Brunello", "18,400", "12,310"];
+
+  function staffSubscribes(db: FakeDb, role: string | null) {
+    const row = db.tables.user_restaurant_access.find((r: Row) => r.user_id === BORA)!;
+    row.role = role;
+    db.tables.recommendation_digest_subscriptions.push({
+      id: "sub-bora",
+      restaurant_id: HOUSE,
+      user_id: BORA,
+      frequency: "daily",
+      weekday: null,
+      subscribed_at: "2026-09-02T10:00:00Z",
+      updated_at: "2026-09-02T10:00:00Z",
+      unsubscribed_at: null,
+      unsubscribed_via: null,
+    });
+    db.tables.recommendation_digest_prefs[0].digest_min_urgency = "this_month";
+  }
+  const letterTo = (gmail: Provider, email: string) => {
+    const call = gmail.sendEmail.mock.calls.find((c) => c[0].to[0] === email);
+    return call ? `${call[0].subject} ${call[0].text} ${call[0].html}` : null;
+  };
+  const rowOf = (db: FakeDb, user: string) =>
+    db.tables.recommendation_digest_sends.find((r: Row) => r.user_id === user)!;
+
+  it.each(["staff", "waiter", "", null])(
+    "[REVERT-FAILS] a %p subscriber gets no dead-stock, spend or margin rule, and the manager still does",
+    async (role) => {
+      const db = seed();
+      staffSubscribes(db, role as string | null);
+      const reads = { financial: 0, cashflow: 0, menu: 0, advice: 0, locks: 0 };
+      const { service, gmail } = build({ db, engine: { money: true, reads } });
+
+      const tally = await service.sweepTenant(TENANT, DUE_PLUS_5);
+      // The staff reader's only fired rule was the till's: withheld from the
+      // role, so no letter goes (r112 reports, the same root as #2837).
+      expect(tally.sent).toBe(1);
+
+      const manager = letterTo(gmail, "ana@house.test")!;
+      expect(manager).toContain("Brunello");
+      expect(manager).toContain(WEEKDAY_SENTENCE);
+      expect(rowOf(db, ANA).rule_keys).toEqual(
+        expect.arrayContaining(["dead_stock_capital", "spend_acceleration"]),
+      );
+
+      const staff = letterTo(gmail, "bora@house.test");
+      expect(staff).toBeNull();
+      for (const call of gmail.sendEmail.mock.calls.filter((c: any[]) => c[0].to[0] === "bora@house.test"))
+        for (const said of [...STAFF_SAYS, "$600"]) expect(JSON.stringify(call)).not.toContain(said);
+      expect(rowOf(db, BORA).rule_keys ?? []).not.toEqual(expect.arrayContaining(["sales_below_weekday_baseline"]));
+      expect(rowOf(db, BORA).rule_keys ?? []).not.toEqual(expect.arrayContaining(["dead_stock_capital"]));
+      expect(rowOf(db, BORA).rule_keys ?? []).not.toEqual(expect.arrayContaining(["spend_acceleration"]));
+
+      // One read per gate set: the manager's opens every register, the
+      // staff read makes none of the five.
+      expect(reads).toEqual({ financial: 1, cashflow: 1, menu: 1, advice: 1, locks: 1 });
+    },
+  );
+
+  it("[REVERT-FAILS] two managers share one read", async () => {
+    const db = seed();
+    staffSubscribes(db, "owner");
+    const reads = { financial: 0, cashflow: 0, menu: 0, advice: 0, locks: 0 };
+    const { service, gmail } = build({ db, engine: { money: true, reads } });
+    await service.sweepTenant(TENANT, DUE_PLUS_5);
+    expect(letterTo(gmail, "bora@house.test")).toContain("Brunello");
+    expect(reads).toEqual({ financial: 1, cashflow: 1, menu: 1, advice: 1, locks: 1 });
+  });
+
+  it("[REVERT-FAILS] a member of a house with no access rows has no role and no money register", async () => {
+    const db = seed();
+    staffSubscribes(db, "staff");
+    db.tables.user_restaurant_access = [];
+    const { service, gmail } = build({ db, engine: { money: true } });
+    await service.sweepTenant(TENANT, DUE_PLUS_5);
+    // No role reads as staff: the money rules and the till's sentence are
+    // withheld from both, so no letter goes (r112 reports).
+    for (const email of ["ana@house.test", "bora@house.test"]) {
+      const letter = letterTo(gmail, email);
+      expect(letter ?? "").not.toContain("Brunello");
+      expect(letter ?? "").not.toContain(WEEKDAY_SENTENCE);
+    }
   });
 });
