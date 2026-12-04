@@ -563,6 +563,17 @@ describe('ReportsNext — the sheet', () => {
     expect(await screen.findByText('Ruled off.')).toBeInTheDocument();
   });
 
+  it('draws the footer only after the insight read answers, so it never jumps (p16-7)', () => {
+    const b = base();
+    hook.current = { ...b, reading: { ...b.reading, loading: true, data: undefined } } as unknown as typeof b;
+    const { unmount } = paint();
+    expect(document.querySelector('.rp-foot')).toBeNull();
+    unmount();
+    hook.current = { ...b, reading: { ...b.reading, loading: false, data: undefined, failure: 'x' } } as unknown as typeof b;
+    paint();
+    expect(document.querySelector('.rp-foot')).not.toBeNull();
+  });
+
   it('carries exactly one period control, and it lives inside the cutting it governs', () => {
     paint();
     const till = screen.getByRole('region', { name: 'Through the till' });
