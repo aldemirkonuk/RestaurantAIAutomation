@@ -35,6 +35,7 @@ const MINE = { name: 'Deniz', mine: true, at: '2026-12-01T09:00:00Z', by: 'u-me'
 
 let peopleCalls: Array<Record<string, string>> = [];
 let reduced = false;
+let mineRows: unknown[] = [];
 
 function mount(role: string) {
   auth.current = { user: { role, restaurantId: 'r1', userId: 'u-me' }, activeRestaurantId: 'r1', activeRole: role };
@@ -51,6 +52,7 @@ function mount(role: string) {
 beforeEach(() => {
   peopleCalls = [];
   reduced = false;
+  mineRows = [];
   window.matchMedia = ((q: string) => ({
     matches: reduced && q.includes('reduce'), media: q, onchange: null,
     addEventListener: () => undefined, removeEventListener: () => undefined,
@@ -63,7 +65,7 @@ beforeEach(() => {
       peopleCalls.push(params);
       const people =
         params.mine === '1'
-          ? []
+          ? mineRows
           : [person(1, { heldBy: AYSE }), person(2, { heldBy: MINE }), person(3, { heldBy: null }), person(4, {})];
       return { data: { people, next: null, storedKinds: ['vendor'] } };
     }
@@ -99,6 +101,19 @@ describe('who has a thread, on line two of the Mail list', () => {
     await waitFor(() => expect(peopleCalls.some((p) => p.mine === '1')).toBe(true));
     expect(await screen.findByTestId('people-empty-mine')).toHaveTextContent('You have no threads.');
     expect(screen.queryAllByTestId('mail-person')).toHaveLength(0);
+  });
+
+  it('under Mine a row counts the threads I have, not every open one', async () => {
+    mineRows = [person(1, { heldBy: MINE, openThreads: 2, heldThreads: 1 }), person(2, { heldBy: MINE, openThreads: 4, heldThreads: 3 })];
+    mount('manager');
+    await screen.findAllByTestId('mail-person');
+    fireEvent.click(within(screen.getByRole('group', { name: 'Show' })).getByRole('button', { name: 'Mine' }));
+    await waitFor(() => expect(screen.getAllByTestId('mail-person')).toHaveLength(2));
+    const rows = screen.getAllByTestId('mail-person');
+    expect(within(rows[0]).queryByText(/open threads/)).toBeNull();
+    expect(within(rows[0]).queryByText(/threads you have/)).toBeNull();
+    expect(within(rows[1]).getByText('3 threads you have')).toBeInTheDocument();
+    expect(within(rows[1]).queryByText(/open threads/)).toBeNull();
   });
 
   it.each(['staff', 'waiter', ''])('role %p has no Mine chip', async (role) => {
