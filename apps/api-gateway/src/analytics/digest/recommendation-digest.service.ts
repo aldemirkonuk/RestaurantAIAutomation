@@ -1516,6 +1516,8 @@ interface ReaderGates {
   withMargin: boolean;
   withMoney: boolean;
   withSpend: boolean;
+  /** The classes the role sees: the insight, risk and goal rules read only these (r112). */
+  sees: readonly string[];
 }
 
 function gatesForRole(role: string | null): ReaderGates {
@@ -1524,6 +1526,7 @@ function gatesForRole(role: string | null): ReaderGates {
     withMargin: registerReadable("menu-engineering", sees),
     withMoney: registerReadable("financial", sees),
     withSpend: registerReadable("cashflow", sees),
+    sees,
   };
 }
 

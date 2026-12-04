@@ -1030,9 +1030,11 @@ describe("membership is decided on every access row, revoked ones included", () 
 
     const tally = await service.sweepTenant(TENANT, DUE_PLUS_5);
 
+    // Read as a member (not a stranger), with no role: the till's sentence is
+    // withheld from a role-less reader, so her letter is empty, not refused (r112).
     expect(tally.notMembers).toBe(0);
-    expect(tally.sent).toBe(1);
-    expect(gmail.sendEmail.mock.calls[0][0].to).toEqual(["ana@house.test"]);
+    expect(tally.skippedEmpty).toBe(1);
+    expect(gmail.sendEmail).not.toHaveBeenCalled();
   });
 });
 
@@ -1400,23 +1402,24 @@ describe("each reader's letter is composed with their own role's gates (r112 rep
       const { service, gmail } = build({ db, engine: { money: true, reads } });
 
       const tally = await service.sweepTenant(TENANT, DUE_PLUS_5);
-      expect(tally.sent).toBe(2);
+      // The staff reader's only fired rule was the till's: withheld from the
+      // role, so no letter goes (r112 reports, the same root as #2837).
+      expect(tally.sent).toBe(1);
 
       const manager = letterTo(gmail, "ana@house.test")!;
       expect(manager).toContain("Brunello");
+      expect(manager).toContain(WEEKDAY_SENTENCE);
       expect(rowOf(db, ANA).rule_keys).toEqual(
         expect.arrayContaining(["dead_stock_capital", "spend_acceleration"]),
       );
 
-      const staff = letterTo(gmail, "bora@house.test")!;
-      expect(staff).toContain(WEEKDAY_SENTENCE);
-      for (const said of STAFF_SAYS) expect(staff).not.toContain(said);
-      expect(rowOf(db, BORA).rule_keys).not.toEqual(expect.arrayContaining(["dead_stock_capital"]));
-      expect(rowOf(db, BORA).rule_keys).not.toEqual(expect.arrayContaining(["spend_acceleration"]));
-      // A register withheld from the role is no gap in the letter.
-      expect(rowOf(db, BORA).reason).toBeNull();
-      for (const name of ["financial summary", "cashflow", "menu engineering", "price advice", "price locks"])
-        expect(staff).not.toContain(name);
+      const staff = letterTo(gmail, "bora@house.test");
+      expect(staff).toBeNull();
+      for (const call of gmail.sendEmail.mock.calls.filter((c: any[]) => c[0].to[0] === "bora@house.test"))
+        for (const said of [...STAFF_SAYS, "$600"]) expect(JSON.stringify(call)).not.toContain(said);
+      expect(rowOf(db, BORA).rule_keys ?? []).not.toEqual(expect.arrayContaining(["sales_below_weekday_baseline"]));
+      expect(rowOf(db, BORA).rule_keys ?? []).not.toEqual(expect.arrayContaining(["dead_stock_capital"]));
+      expect(rowOf(db, BORA).rule_keys ?? []).not.toEqual(expect.arrayContaining(["spend_acceleration"]));
 
       // One read per gate set: the manager's opens every register, the
       // staff read makes none of the five.
@@ -1440,10 +1443,12 @@ describe("each reader's letter is composed with their own role's gates (r112 rep
     db.tables.user_restaurant_access = [];
     const { service, gmail } = build({ db, engine: { money: true } });
     await service.sweepTenant(TENANT, DUE_PLUS_5);
+    // No role reads as staff: the money rules and the till's sentence are
+    // withheld from both, so no letter goes (r112 reports).
     for (const email of ["ana@house.test", "bora@house.test"]) {
-      const letter = letterTo(gmail, email)!;
-      expect(letter).toContain(WEEKDAY_SENTENCE);
-      expect(letter).not.toContain("Brunello");
+      const letter = letterTo(gmail, email);
+      expect(letter ?? "").not.toContain("Brunello");
+      expect(letter ?? "").not.toContain(WEEKDAY_SENTENCE);
     }
   });
 });

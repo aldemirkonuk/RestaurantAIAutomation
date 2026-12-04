@@ -263,8 +263,10 @@ export function sourcesWithheldBy(gates: {
   withMargin?: boolean;
   withMoney?: boolean;
   withSpend?: boolean;
+  sees?: readonly DataClass[];
 }): string[] {
   return [
+    ...(gates.sees && !registerReadable("risk", gates.sees) ? ["risk profile"] : []),
     ...(gates.withMoney === false ? ["financial summary"] : []),
     ...(gates.withMargin === false ? ["menu engineering", "price advice", "price locks"] : []),
     ...(gates.withSpend === false ? ["cashflow"] : []),
