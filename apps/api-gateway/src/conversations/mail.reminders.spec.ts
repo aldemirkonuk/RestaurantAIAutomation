@@ -21,27 +21,40 @@ function book(rows: Record<string, any>[], fail: string | null = null) {
   const from = () => {
     const where: [string, string, unknown][] = [];
     let lim = Infinity;
-    let ord: { col: string; asc: boolean } | null = null;
+    let ord: { col: string; asc: boolean }[] = [];
+    let off = 0;
     let upd: any = null;
     const run = () => {
       let out = rows.filter((r) =>
         where.every(([op, c, v]) =>
-          op === "eq" ? path(r, c) === v : op === "in" ? (v as unknown[]).includes(path(r, c)) : String(path(r, c) ?? "") > String(v),
+          op === "eq"
+            ? path(r, c) === v
+            : op === "in"
+              ? (v as unknown[]).includes(path(r, c))
+              : op === "ilike"
+                ? String(path(r, c) ?? "").toLowerCase() === String(v).replace(/\\(.)/g, "$1").toLowerCase()
+                : String(path(r, c) ?? "") > String(v),
         ),
       );
-      if (ord) {
-        const { col, asc } = ord;
-        out = [...out].sort((a, b) => (String(path(a, col)) < String(path(b, col)) ? -1 : 1) * (asc ? 1 : -1));
-      }
-      return out.slice(0, lim);
+      out = [...out].sort((a, b) => {
+        for (const { col, asc } of ord) {
+          const x = String(path(a, col));
+          const y = String(path(b, col));
+          if (x !== y) return (x < y ? -1 : 1) * (asc ? 1 : -1);
+        }
+        return 0;
+      });
+      return out.slice(off, off + lim);
     };
     const self: any = {
       select: () => self,
       eq: (c: string, v: unknown) => (where.push(["eq", c, v]), self),
       in: (c: string, v: unknown[]) => (where.push(["in", c, v]), self),
       gt: (c: string, v: unknown) => (where.push(["gt", c, v]), self),
-      order: (col: string, o: { ascending: boolean }) => ((ord = { col, asc: o.ascending }), self),
+      ilike: (c: string, v: unknown) => (where.push(["ilike", c, v]), self),
+      order: (col: string, o: { ascending: boolean }) => (ord.push({ col, asc: o.ascending }), self),
       limit: (n: number) => ((lim = n), self),
+      range: (a: number, b: number) => ((off = a), (lim = b - a + 1), self),
       update: (body: any) => ((upd = body), self),
       maybeSingle: () => Promise.resolve(fail ? { data: null, error: { message: fail } } : { data: run()[0] ?? null, error: null }),
       then: (ok: any) => {
@@ -152,6 +165,34 @@ describe("the caller's reminders", () => {
     expect(out.map((r) => r.with)).toEqual(["guest:ayse@example.com"]);
     rows.push(inbound("I2", "2027-04-02T11:00:00+00:00", guest));
     expect(await myReminders(book(rows).db, HOUSE, PERSON, AFTER_DUE)).toEqual([]);
+  });
+
+  it("answered reminders do not use up the cap: sixty answered ones, oldest due, do not hide a silent one", async () => {
+    const rows: Record<string, any>[] = [];
+    for (let i = 0; i < 60; i++) {
+      const p = `${String(i).padStart(8, "0")}-0000-4000-8000-000000000000`;
+      const due = `2027-03-${String((i % 28) + 1).padStart(2, "0")}T07:00:00.000Z`;
+      rows.push(letter(`A${i}`, { provider_id: p }, { remind_if_silent: remindOf({ due_at: due }) }));
+      rows.push(inbound(`R${i}`, "2027-04-02T10:00:00+00:00", { provider_id: p }));
+    }
+    rows.push(letter("SILENT", {}, { remind_if_silent: remindOf({ due_at: "2027-04-03T07:00:00.000Z" }) }));
+    expect((await myReminders(book(rows).db, HOUSE, PERSON, AFTER_DUE)).map((r) => r.letterId)).toEqual(["SILENT"]);
+  });
+
+  it("a reply whose From differs only in case still ends it; an underscore is not a wildcard", async () => {
+    const guest = { provider_id: null, kind: "guest", from_address: "ayse_k@example.com" };
+    const rows = [letter("L1", guest), inbound("I1", "2027-04-02T10:00:00+00:00", { ...guest, from_address: "Ayse_K@Example.com" })];
+    expect(await myReminders(book(rows).db, HOUSE, PERSON, AFTER_DUE)).toEqual([]);
+    const other = [letter("L1", guest), inbound("I1", "2027-04-02T10:00:00+00:00", { ...guest, from_address: "ayseXk@example.com" })];
+    expect((await myReminders(book(other).db, HOUSE, PERSON, AFTER_DUE)).map((r) => r.letterId)).toEqual(["L1"]);
+  });
+
+  it("a backlog too deep to look through says so instead of returning nothing", async () => {
+    const rows = Array.from({ length: 1001 }, (_, i) => {
+      const p = `${String(i).padStart(8, "0")}-0000-4000-8000-000000000000`;
+      return [letter(`A${i}`, { provider_id: p }), inbound(`R${i}`, "2027-04-02T10:00:00+00:00", { provider_id: p })];
+    }).flat();
+    await expect(myReminders(book(rows).db, HOUSE, PERSON, AFTER_DUE)).rejects.toThrow(/too many answered/);
   });
 
   it("oldest due first", async () => {
