@@ -677,7 +677,7 @@ html .mudavym.mdv-endpaper .mdv-ep-leaf input.mdv-ep-code[class*='border-red'] {
 .mdv-spread-foot {
   margin-top: 28px;
   font-size: 14px;
-  color: var(--ink-3);
+  color: var(--ink-4);
 }
 
 html .mudavym.mdv-endpaper .mdv-spread :is(input:not([type]), input[type='text'], input[type='email'], input[type='password'], input[type='tel'], input[type='search'], input[type='url'], input[type='number']) {
@@ -774,7 +774,7 @@ html .mudavym.mdv-endpaper .mdv-spread :is(input:not([type]), input[type='text']
 }
 .mdv-spread-facts-line {
   font-size: 13px;
-  color: var(--ink-3);
+  color: var(--ink-4);
 }
 .mdv-spread-drop {
   display: flex;
@@ -801,5 +801,5 @@ html .mudavym.mdv-endpaper .mdv-spread :is(input:not([type]), input[type='text']
 .mdv-spread-drop-sub {
   margin-top: 10px;
   font-size: 14px;
-  color: var(--ink-3);
+  color: var(--ink-4);
 }

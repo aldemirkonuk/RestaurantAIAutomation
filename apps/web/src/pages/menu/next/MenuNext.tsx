@@ -204,7 +204,7 @@ function useActiveMenu(restaurantId: string | null) {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['menu', 'discarded', restaurantId] });
       // The kept list counts this menu's lines too: it reads again, or it keeps saying the old count (r104 walk).
-      void queryClient.invalidateQueries({ queryKey: ['menu', 'versions', restaurantId] });
+      void queryClient.invalidateQueries({ queryKey: ['menu', 'versions'] });
       // The till's sentences sit beside the menu's lines: a line that left takes its sentence with it.
       void queryClient.invalidateQueries({ queryKey: ['menu', 'till-prices', restaurantId] });
     },
@@ -236,7 +236,7 @@ function useActiveMenu(restaurantId: string | null) {
     },
     onSuccess: () => {
       // The kept list counts this menu's lines too: an added line moves its count, as a discard does.
-      void queryClient.invalidateQueries({ queryKey: ['menu', 'versions', restaurantId] });
+      void queryClient.invalidateQueries({ queryKey: ['menu', 'versions'] });
       void queryClient.invalidateQueries({ queryKey: ['menu', 'till-prices', restaurantId] });
       void queryClient.invalidateQueries({ queryKey: key });
     },
@@ -795,7 +795,7 @@ export default function MenuNext() {
       await restoreMenuItem(off.house as string, off.id);
       setOffList((cur) => (cur?.id === off.id ? null : cur));
       if (here()) setBackSaid({ tone: 'said', text: `${off.name} is back on the menu.` });
-      void queryClient.invalidateQueries({ queryKey: ['menu', 'versions', off.house] });
+      void queryClient.invalidateQueries({ queryKey: ['menu', 'versions'] });
       void queryClient.invalidateQueries({ queryKey: ['menu', 'discarded', off.house] });
       await queryClient.invalidateQueries({ queryKey: ['menu', 'active', off.house] });
     } catch (err) {
@@ -1059,7 +1059,7 @@ export default function MenuNext() {
                 void q.refetch();
                 // The kept-menus panel below reads from the same gateway: when
                 // it too could not be read, its sentence clears with this one.
-                void queryClient.invalidateQueries({ queryKey: ['menu', 'versions', activeRestaurantId] });
+                void queryClient.invalidateQueries({ queryKey: ['menu', 'versions'] });
               }}>
               {q.isFetching ? 'Reading…' : 'Retry'}
             </button>
