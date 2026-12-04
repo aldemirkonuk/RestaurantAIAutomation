@@ -27,6 +27,12 @@ An address that has already written to the house can be answered, and only at th
 - The vendor-book rule stands for every other letter.
 - Revisit if staff are to answer their own team's letters (today: owner or manager only) or if a person is to be written to first (today: never; there is no thread to answer).
 
+## Note, 2026-12-03 (r112 mail-gap g5): a forward may go to a member
+
+Session's call (founder delegated 2026-11-07). A stored letter may be forwarded (`forwardOf`) by an owner or a manager to a vendor in the book, as any letter, or, with no `providerId`, to the account address of a person who works in this house now (live membership, `users.email`). That widens this ADR's recipient rule for a forward only: a person is still never written to first, and a reply still goes only to the address that wrote. The server writes the body (the writer's words, then a "Forwarded letter" block read from the stored row), the seal holds `forwardOf`, and the copy is filed under that member. The original's stored files travel through the g6b path (3 files, 5 MB; over is 422 naming the files). Consent: a guest's words and address leave the house only by an owner's or manager's hold, and the composer says whose letter goes to whom ("This sends Jane's letter to Ege Balik").
+
+Rejected: forward to any address (Mudavym writes to no address it has no record of); forward as an `.eml` attachment (the recipient's mail program shows a file, not the letter, and the bytes would carry every original header, Gmail ids included); a client-built block (it could put words in a writer's mouth). Proof: `house-letters.forward.spec.ts`, `house-letter-files.forward.spec.ts`.
+
 ## Review trail
 
 - r104 mail-gap g1: gateway `a-reply-to-a-team-or-guest-letter.spec.ts` (off-thread address refused; mutation: dropping the equality check fails two cases).

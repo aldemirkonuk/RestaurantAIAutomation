@@ -128,6 +128,14 @@ export class QueueLetterDto {
   answers?: string;
 
   @ApiPropertyOptional({
+    description:
+      "Forward this house's stored letter (r112 g5; a procurement_conversations id). Owner or manager only. The recipient is a vendor in the book (providerId + to) or, with no providerId, the account address of someone who works in this house; any other address is 422. The server writes the body: these words, then a \"Forwarded letter\" block read from the stored row. Its files come from POST /communications/letters/forward-files as fileIds.",
+  })
+  @IsOptional()
+  @IsUUID()
+  forwardOf?: string;
+
+  @ApiPropertyOptional({
     type: [String],
     description:
       "Files uploaded with POST /communications/letters/files (g6b, DD-r107-11): at most 3, 5 MB together, owner or manager only. The seal holds each file's id, sha-256 and size, so a seal over other files does not queue this letter. There is no URL or path field.",

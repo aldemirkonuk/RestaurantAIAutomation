@@ -100,6 +100,7 @@ import {
 import { checkedFromSeal, plainLetterWithFiles, type CheckedAttachments, type OutboundAttachment } from "../mime-attachments";
 import { HouseLetterFilesService, type SealedFile } from "./house-letter-files.service";
 import { readHouseZone } from "../../common/house-day";
+import { forwardedBody, memberAt, readForwarded, type ForwardedLetter } from "./forward-letter";
 import { houseClockSendAt, sendAtOutOfBounds, SEND_AT_NO_ZONE, type SendAtChosen } from "./send-at";
 import { houseClockRemind, REMIND_NO_ZONE, REMIND_ROLE, type RemindIfSilent } from "./remind-if-silent";
 import type {
@@ -130,6 +131,7 @@ export function houseLetterSealArgs(
     orderId?: string | null;
     answers?: string | null;
     alsoTo?: readonly string[] | null;
+    forwardOf?: string | null;
   },
   files?: readonly SealedFile[],
 ): Record<string, unknown> {
@@ -138,6 +140,10 @@ export function houseLetterSealArgs(
   return {
     ...(cc.length ? { cc } : {}),
     ...(files?.length ? { files: files.map((f) => ({ id: f.id, sha256: f.sha256, size: f.size })) } : {}),
+    // A forward (r112 g5): the hold is over WHICH letter goes on, so a seal
+    // over the words cannot carry another stored letter. Absent otherwise, so
+    // every other letter's seal is the hash it always was.
+    ...(dto.forwardOf ? { forwardOf: dto.forwardOf } : {}),
     providerId: dto.providerId ?? null,
     // A reply to a team or guest letter has no vendor: the hold is over the
     // letter it answers too (r104 mail-gap g1).
@@ -182,6 +188,10 @@ function isAutomaticLetter(r: Record<string, any>): boolean {
     /^(mailer-daemon|postmaster)@/i.test(String(r.from_address ?? ""))
   );
 }
+
+/** A forward is an owner's or a manager's act (r112 g5), like every file it may carry. */
+const FORWARD_OWNER_MANAGER = (what: "queued" | "asked") =>
+  `Only the house's owner or a manager can forward a letter. Nothing was ${what} and nothing was sent.`;
 
 /** The role ADR 0167 already admits to a credit claim's own figures. */
 function isOwnerOrManager(role: string | null | undefined): boolean {
@@ -354,6 +364,7 @@ export class HouseLettersService {
         "A request carries the words only: an owner or a manager attaches files when they write the letter. Nothing was asked and nothing was sent.",
       );
     }
+    if (dto.forwardOf) throw new ForbiddenException(FORWARD_OWNER_MANAGER("asked"));
     if (!dto.providerId) {
       throw new UnprocessableEntityException(
         "Only the house's owner or a manager can write to a team member or a guest, so there is nothing to ask a manager about. Nothing was asked and nothing was sent.",
@@ -512,6 +523,38 @@ export class HouseLettersService {
     return { match, ...(await this.checkWords(dto)) };
   }
 
+  /**
+   * A forward's first checks (r112 g5), shared by queue and preview: an owner
+   * or a manager; it answers no letter and carries no draft, request, order or
+   * inserted figure; the stored letter is this house's (404 otherwise, the
+   * same as none) and has arrived or left.
+   */
+  private async readForward(
+    restaurantId: string,
+    dto: QueueLetterDto,
+    role: string | null | undefined,
+  ): Promise<ForwardedLetter> {
+    if (!isOwnerOrManager(role)) throw new ForbiddenException(FORWARD_OWNER_MANAGER("queued"));
+    if (dto.answers || dto.draftId || dto.requestId || dto.orderId || (dto.insights?.length ?? 0) > 0) {
+      throw new UnprocessableEntityException(
+        "A forward sends a stored letter on under your words: it answers no letter and carries no draft, request, order or inserted figure. Nothing was queued and nothing was sent.",
+      );
+    }
+    return readForwarded(this.db, restaurantId, dto.forwardOf as string);
+  }
+
+  /**
+   * A forward with no vendor goes to a member of this house, by the account
+   * address they sign in with (ADR 0396 note, r112 g5), and to nobody else.
+   */
+  private async checkMemberLetter(
+    restaurantId: string,
+    dto: QueueLetterDto,
+  ): Promise<Awaited<ReturnType<HouseLettersService["checkLetter"]>>> {
+    const member = await memberAt(this.db, restaurantId, dto.to);
+    return { match: { email: member.email, providerName: member.name ?? "" }, ...(await this.checkWords(dto)) };
+  }
+
   /** The guardrails over the letter's own words and order; blocking ones refuse it. */
   private async checkWords(
     dto: QueueLetterDto,
@@ -552,7 +595,7 @@ export class HouseLettersService {
       restaurantId: params.restaurantId,
       actorUserId: userId,
       subjectKind: "house_letter",
-      subjectId: params.dto.providerId ?? params.dto.answers ?? "",
+      subjectId: params.dto.providerId ?? params.dto.answers ?? params.dto.forwardOf ?? "",
       action: HOUSE_LETTER_ACT,
       args: houseLetterSealArgs(params.dto, files),
     });
@@ -728,7 +771,8 @@ export class HouseLettersService {
     const userId = assertNamedActor(params.userId, "previewed and nothing was sent");
     const gates = this.requireGates();
     await gates.authority.assertMaySend(userId, restaurantId, "send this letter", { canAsk: true });
-    const person = !dto.providerId;
+    const forward = dto.forwardOf ? await this.readForward(restaurantId, dto, params.role) : null;
+    const person = !dto.providerId && !forward;
     if (person) {
       if (!isOwnerOrManager(params.role)) {
         throw new ForbiddenException(
@@ -743,7 +787,9 @@ export class HouseLettersService {
     }
     let answered: Awaited<ReturnType<HouseLettersService["readAnswered"]>> | null = null;
     let to: string;
-    if (person) {
+    if (forward && !dto.providerId) {
+      to = (await this.checkMemberLetter(restaurantId, dto)).match.email;
+    } else if (person) {
       answered = await this.readAnswered(restaurantId, null, dto.answers as string, dto.to);
       await this.checkWords(dto);
       to = answered.address ?? dto.to;
@@ -788,7 +834,7 @@ export class HouseLettersService {
       subject: dto.subject,
       inReplyTo: valueOf("In-Reply-To"),
       answersAt: answered?.at ?? null,
-      body: dto.body,
+      body: forward ? forwardedBody(dto.body, forward) : dto.body,
     };
   }
 
@@ -838,7 +884,10 @@ export class HouseLettersService {
     // ── 0c. a reply to a team member or a guest (r104 mail-gap g1) ──────────
     // No vendor, so no book: the only address is the one that wrote, on the
     // letter it wrote, for an owner or a manager. Nothing is free-typed.
-    const person = !dto.providerId;
+    // A forward (r112 g5) has its own rule: its stored letter, read here, and
+    // a recipient in the book or a member of the house (step 1).
+    const forward = dto.forwardOf ? await this.readForward(restaurantId, dto, params.role) : null;
+    const person = !dto.providerId && !forward;
     if (person) {
       if (!isOwnerOrManager(params.role)) {
         throw new ForbiddenException(
@@ -928,7 +977,10 @@ export class HouseLettersService {
     // only one the letter may go to.
     let answered: Awaited<ReturnType<HouseLettersService["readAnswered"]>> | null = null;
     let checked: Awaited<ReturnType<HouseLettersService["checkLetter"]>>;
-    if (person) {
+    const toMember = Boolean(forward && !dto.providerId);
+    if (toMember) {
+      checked = await this.checkMemberLetter(restaurantId, dto);
+    } else if (person) {
       answered = await this.readAnswered(restaurantId, null, dto.answers as string, dto.to);
       checked = { match: { email: answered.address ?? dto.to, providerName: "" }, ...(await this.checkWords(dto)) };
     } else {
@@ -1001,7 +1053,7 @@ export class HouseLettersService {
       restaurantId,
       actorUserId: userId,
       subjectKind: "house_letter",
-      subjectId: dto.providerId ?? dto.answers ?? "",
+      subjectId: dto.providerId ?? dto.answers ?? dto.forwardOf ?? "",
       action: HOUSE_LETTER_ACT,
       args: houseLetterSealArgs(dto, files),
       challenge: params.challenge,
@@ -1012,7 +1064,7 @@ export class HouseLettersService {
       userId,
       restaurantId,
       act: HOUSE_LETTER_ACT,
-      subject: `house_letter:${dto.providerId ?? dto.answers}`,
+      subject: `house_letter:${dto.providerId ?? dto.answers ?? dto.forwardOf}`,
     });
 
     // The release takes the request ONCE (two managers releasing together:
@@ -1048,10 +1100,13 @@ export class HouseLettersService {
       // A reply to a team member or a guest is filed under that person, the
       // way their letters are, so the thread shows it without Gmail's sent label.
       ...(person && answered ? { kind: answered.kind, from_address: answered.address } : {}),
+      // A forward to a member is filed under that member, as their own letters are.
+      ...(toMember ? { kind: "team", from_address: match.email } : {}),
       direction: "outbound",
       channel: "email",
-      content: dto.body,
-      message_text: dto.body,
+      // A forward's body is built from the stored row, never from the client.
+      content: forward ? forwardedBody(dto.body, forward) : dto.body,
+      message_text: forward ? forwardedBody(dto.body, forward) : dto.body,
       ai_generated: false,
       status: LETTER_STATUS.QUEUED,
       scheduled_send_at: dispatchAt,
@@ -1082,6 +1137,7 @@ export class HouseLettersService {
         // The files the seal held (g6b): release compares the bytes to these.
         ...(files.length ? { files } : {}),
         template_id: dto.templateId ?? null,
+        ...(forward ? { forward_of: forward.id } : {}),
         // The staff request this release took, by its id, on the letter
         // itself: a pull-back finds the request from here even when the
         // best-effort `linkConversation` below did not land (founder,
