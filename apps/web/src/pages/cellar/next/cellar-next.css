@@ -469,6 +469,11 @@
    pushed the frame 38px). A fixed width means the options arriving re-wrap nothing, so the two-row hold above is the
    settled height. Scoped to .cl-wine-rail: the other registers' rails keep their own widths. No motion (ADR 0112). */
 @media (min-width: 1001px) and (max-width: 1366px) { .cl-row-controls.cl-wine-rail select.cl-field { width: 8.5rem; } }
+/* The wine table's On hand column keeps the room its longest cell needs from first paint, 1001-1366 (walk p16, rows
+   polled every 150 ms at 1001: the cell was a dash until the cellar read landed, then "not in the cellar" (148px)
+   took the width, Bottle went 172 -> 102 and every row 90 -> 165px, a 0.158 shift). 168px = 148 + the cell's 2 x 10px
+   padding. Scoped to .cl-col-onhand, only the wine register carries it. No motion (ADR 0112). */
+@media (min-width: 1001px) and (max-width: 1366px) { .cl-table .cl-col-onhand { width: 168px; min-width: 168px; white-space: nowrap; } }
 /* The cellar note's slot stays, empty, once the cellar has answered with nothing to say (482 up), so the table
    does not move 27px when it goes. At a phone it goes as before. */
 @media (max-width: 481px) { .cl-cellar-hold[data-settled='true'] { min-height: 0; } }
