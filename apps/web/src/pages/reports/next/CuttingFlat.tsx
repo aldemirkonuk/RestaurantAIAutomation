@@ -49,7 +49,9 @@
  *     reload and "Copy link" keep it. The drawing's slot is a resize, not a new
  *     drawing: the plot stays mounted, so `data-draw` stays `settled` and no
  *     `rp-grow` replays (DD-r99-2). Nothing animates (MOTIONS.md).
- *  8. **The page's shortcuts stay behind it.** ⌘K / Ctrl-K is the page's
+ *  8. **`V` leaves** (r112 g6): the key that opened it on the sheet (`ReportsNext.tsx`)
+ *     closes it here, by the Back path, so one press is one step of history.
+ *  9. **The page's shortcuts stay behind it.** ⌘K / Ctrl-K is the page's
  *     window-level palette key (ReportsNext.tsx); while this view is up it is
  *     stopped at `document`, which the bubble reaches before `window`, so the
  *     palette never opens unseen underneath (audit 2026-11-07).
@@ -283,6 +285,24 @@ export default function CuttingFlat({
         // window-level palette listener never hears this press.
         e.preventDefault();
         e.stopPropagation();
+        return;
+      }
+      if (
+        (e.key === 'v' || e.key === 'V') &&
+        !e.repeat &&
+        !e.defaultPrevented &&
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.altKey &&
+        !e.shiftKey
+      ) {
+        const target = e.target instanceof Element ? e.target : null;
+        if (target?.closest('input,select,textarea,[contenteditable="true"],[contenteditable=""]')) return;
+        if (openStack[openStack.length - 1] !== titleId) return;
+        // The same path as Back, so the entry it pushed is the one that goes and focus returns to the opener.
+        e.preventDefault();
+        e.stopPropagation();
+        closeRef.current();
         return;
       }
       if (

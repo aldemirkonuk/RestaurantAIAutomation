@@ -1,0 +1,191 @@
+/**
+ * V lays the focused or last-hovered cutting full screen and V again leaves (r112 g6;
+ * Grafana's panel `v`). The page is rendered with a small stub of its data layer;
+ * ReportsNext.test.tsx owns the page's own contract.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { MemoryRouter, useLocation, useNavigationType } from 'react-router-dom';
+import { CATALOGUE } from './rp-catalogue';
+
+const hook = vi.hoisted(() => ({ current: {} as Record<string, unknown> }));
+vi.mock('./useReportsNextData', async () => {
+  const actual = await vi.importActual<typeof import('./useReportsNextData')>('./useReportsNextData');
+  return { ...actual, useReportsNextData: () => hook.current };
+});
+import ReportsNext from './ReportsNext';
+
+const ok = <T,>(data: T) => ({ data, loading: false, failure: null, refetch: vi.fn() });
+const TILL = {
+  posConnected: true,
+  revenue: 4210,
+  checkCount: 96,
+  from: '2026-08-03',
+  to: '2026-09-01',
+  days: 30,
+  dailySeries: [
+    { date: '2026-08-04', revenue: 310 },
+    { date: '2026-08-11', revenue: 480 },
+  ],
+};
+const desk = { canWrite: true, readOnlyReason: null, busy: null, error: null, clearError: vi.fn(), scenarios: { loading: false, failure: null } };
+const exportDesk = { canExport: false, readOnlyReason: null, exports: [], total: 0, loading: false, listFailure: null, refetch: vi.fn() };
+
+function stub(ids: string[]) {
+  return {
+    restaurantId: 'r1',
+    goalsDesk: desk,
+    exportDesk,
+    // The integ tree's reading register is the rows themselves (ReadingRow[]), as ReportsNext.test stubs it.
+    reading: ok([]),
+    registers: {
+      reading: ok([]),
+      till: ok(TILL),
+      week: ok({
+        weekdayProfile: [{ day: 'Monday', mean: 2, stdev: 1, n: 12 }, { day: 'Friday', mean: 6, stdev: 2, n: 12 }],
+        bestDay: 'Friday',
+        worstDay: 'Monday',
+        tie: false,
+        trendPerDayPct: -0.004,
+        basis: { weekday: 'mean units per weekday over 90d', extremes: 'single weekdays' },
+      }),
+    } as Record<string, unknown>,
+    tillDays: 30,
+    setTillDays: vi.fn(),
+    sheet: {
+      cuttings: ids.map((id, i) => ({ id, slot: { x: (i % 2) * 6, y: Math.floor(i / 2) * 4, w: 6, h: 4 }, graph: CATALOGUE[id as 'till'].graphs[0] ?? 'table' })),
+    },
+    saveSheet: vi.fn(() => Promise.resolve()),
+    sheetKnown: true,
+    currency: { state: 'stated', code: 'USD' },
+    sheetUnread: null,
+    sheetStale: null,
+    refetchAll: vi.fn(),
+  };
+}
+
+function Probe() {
+  const loc = useLocation();
+  const type = useNavigationType();
+  return <output data-testid="where">{`${type} ${loc.pathname}${loc.search}`}</output>;
+}
+const where = () => screen.getByTestId('where').textContent;
+const paint = (ids = ['till', 'week']) => {
+  hook.current = stub(ids);
+  return render(
+    <MemoryRouter initialEntries={['/reports']}>
+      <ReportsNext />
+      <Probe />
+    </MemoryRouter>,
+  );
+};
+const opener = (t: string) => screen.getByRole('button', { name: `Show ${t} full screen` });
+const section = (t: string) => screen.getByRole('region', { name: t });
+const press = (target: Element | Document, init: KeyboardEventInit = {}) =>
+  fireEvent.keyDown(target, { key: 'v', ...init });
+
+beforeEach(() => {
+  vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('pointer: fine'), media: q, addEventListener() {}, removeEventListener() {} }));
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+describe('V: a cutting full screen', () => {
+  it('[REVERT-FAILS] V on a focused till pushes ?flat=till with the rpFlat state; the link says V', () => {
+    paint();
+    const b = opener('Through the till');
+    expect(b).toHaveAttribute('aria-keyshortcuts', 'v');
+    expect(b.getAttribute('title')).toBe('Show Through the till full screen (V)');
+    b.focus();
+    press(b);
+    expect(where()).toBe('PUSH /reports?flat=till');
+    expect(screen.getByRole('dialog', { name: 'Through the till' })).toBeInTheDocument();
+  });
+
+  it('[REVERT-FAILS] focus within a cutting wins over the last hover; with no focus, the last hover is the target', () => {
+    paint();
+    const till = section('Through the till');
+    const week = section(CATALOGUE.week.title);
+    act(() => {
+      fireEvent(till, new Event('pointerenter'));
+    });
+    press(document.body);
+    expect(where()).toBe('PUSH /reports?flat=till');
+    cleanup();
+    paint();
+    fireEvent(section(CATALOGUE.week.title), new Event('pointerenter'));
+    fireEvent(section('Through the till'), new Event('pointerenter'));
+    const b = opener(CATALOGUE.week.title);
+    b.focus();
+    press(b);
+    expect(where()).toBe('PUSH /reports?flat=week');
+    expect(week).toBeDefined();
+  });
+
+  it('[REVERT-FAILS] a coarse pointer does not set a hover target', () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {} }));
+    paint();
+    fireEvent(section('Through the till'), new Event('pointerenter'));
+    press(document.body);
+    expect(where()).toBe('POP /reports');
+  });
+
+  it('[REVERT-FAILS] ignored in a field, with a modifier, while arranging, and with nothing targeted', () => {
+    paint();
+    fireEvent(section('Through the till'), new Event('pointerenter'));
+    const field = document.createElement('input');
+    document.body.appendChild(field);
+    press(field);
+    const ce = document.createElement('div');
+    ce.setAttribute('contenteditable', 'true');
+    document.body.appendChild(ce);
+    press(ce);
+    for (const mod of [{ metaKey: true }, { ctrlKey: true }, { altKey: true }, { shiftKey: true }]) press(document.body, mod);
+    expect(where()).toBe('POP /reports');
+    fireEvent.click(screen.getByText('Arrange the sheet'));
+    press(document.body);
+    expect(where()).toBe('POP /reports');
+    cleanup();
+    paint();
+    press(document.body); // nothing focused or hovered
+    expect(where()).toBe('POP /reports');
+  });
+
+  it('[REVERT-FAILS] a cutting with no full-screen button (the writing desk) is left alone', () => {
+    paint(['writing']);
+    expect(screen.queryByRole('button', { name: /full screen/ })).toBeNull();
+    fireEvent(screen.getByRole('region', { name: CATALOGUE.writing.title }), new Event('pointerenter'));
+    press(document.body);
+    expect(where()).toBe('POP /reports');
+  });
+
+  it('[REVERT-FAILS] V in the cmd-K input does nothing', () => {
+    paint();
+    fireEvent(section('Through the till'), new Event('pointerenter'));
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+    const input = screen.getAllByRole('textbox')[0];
+    input.focus();
+    press(input);
+    expect(where()).toBe('POP /reports');
+  });
+
+  it('[REVERT-FAILS] V in the flat view closes it by the Back path and focus returns to the opener; not from a select', async () => {
+    paint();
+    const b = opener('Through the till');
+    b.focus();
+    press(b);
+    const dialog = screen.getByRole('dialog', { name: 'Through the till' });
+    press(within(dialog).getByRole('combobox', { name: 'Draw Through the till as' }));
+    expect(screen.queryByRole('dialog')).not.toBeNull();
+    press(document.activeElement ?? dialog, { ctrlKey: true });
+    expect(screen.queryByRole('dialog')).not.toBeNull();
+    await act(async () => {
+      press(dialog);
+    });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(where()).toBe('POP /reports'); // one history step back, not a second entry
+    expect(opener('Through the till')).toHaveFocus();
+  });
+});
