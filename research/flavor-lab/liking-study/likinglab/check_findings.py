@@ -37,7 +37,6 @@ def checks() -> list:
     X = json.loads((R / "recount.v1.json").read_text())
     NQ = json.loads((R / "null_questions.v1.json").read_text())["cases"]
     NO = json.loads((R / "null_questions_other.v1.json").read_text())["datasets"]
-    PW = json.loads((R / "tasting_power.v1.json").read_text())["sizes"]
     ED = json.loads((R / "edge.v1.json").read_text())
     MC = json.loads((R / "mechanism.v1.json").read_text())
     MD = MC["datasets"]

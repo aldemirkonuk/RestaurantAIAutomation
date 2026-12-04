@@ -1,6 +1,7 @@
 """Compact tables from a results JSON:  python3.11 -m likinglab.show_cov results/coverage_results.v1.json"""
 import json, sys
-r = json.load(open(sys.argv[1]))
+with open(sys.argv[1]) as _f:
+    r = json.load(_f)
 def tab(d, keep=None):
     qs = sorted({int(k.split('@')[1]) for k in d}); ms = sorted({k.split('@')[0] for k in d})
     print('   %-34s' % 'q:' + ' '.join(f'{q:>7}' for q in qs))

@@ -4,7 +4,8 @@ import sys
 from pathlib import Path
 
 path = sys.argv[1] if len(sys.argv) > 1 else Path(__file__).resolve().parent.parent / "results" / "dev_results.v1.json"
-r = json.load(open(path))["datasets"]
+with open(path) as _f:
+    r = json.load(_f)["datasets"]
 for n, d in r.items():
     if n == "ham":
         print("\n== ham", json.dumps(d["reliability"], default=float))
