@@ -9,8 +9,9 @@
  *  - Σ drawn qty = the file's matched qty. Every row is taken or the file is
  *    refused; the check goes through `PosHubService.ingestChecks`, the one path
  *    that draws stock and writes wine_consumption_log.
- *  - Σ net = the file's priced net. A row with no net is a line with no price
- *    (null), never 0; the check's total is the sum of the priced lines only.
+ *  - A row with no net is a line with no price (null), never 0. The check's
+ *    total is the file's net only when every line is priced; with one line
+ *    unpriced the total is null (unknown), never the smaller sum of the rest.
  *  - No day carries both the till's own checks and an imported day. This file
  *    refuses a day with a closed till check; `ingestChecks` refuses a till
  *    check closed inside an imported day.
@@ -123,8 +124,11 @@ export function buildDayChecks(
     for (const s of [...mine.values()].sort((a, b) => (a.itemKey < b.itemKey ? -1 : 1))) {
       items.push(itemOf(s));
     }
-    const priced = items.filter((i) => i.price !== null);
-    const net = priced.length
+    // The day's money is known only when every line carries a price. A sum of
+    // the priced lines alone would read as the whole day to anything that adds
+    // pos_checks.total: an unknown turned into a smaller known number.
+    // `unpricedLines` in the result says how many lines were left unpriced.
+    const net = items.every((i) => i.price !== null)
       ? Math.round(byDay.get(day)!.reduce((t, s) => t + (s.net ?? 0), 0) * 100) / 100
       : null;
     const w = dayWindow(day, zone);
