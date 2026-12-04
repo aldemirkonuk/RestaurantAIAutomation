@@ -23,6 +23,7 @@ import {
   Logger,
   ServiceUnavailableException,
 } from "@nestjs/common";
+import { isLiveMembership, type MembershipWindow } from "../common/tenant/live-membership";
 import { DatabaseService } from "../database/database.service";
 import type {
   MailHeldBy,
@@ -63,19 +64,20 @@ export class MailHoldersService {
   }
 
   /**
-   * The active owners and managers of this house, by user id, with their
-   * names: an active access row of this house, or the legacy roster
+   * The owners and managers of this house now (an access row that is live:
+   * active, started and not ended), by user id, with their names, or the legacy roster
    * (users.restaurant_id) for a person with no access row here.
    */
   async deciders(houseId: string): Promise<Map<string, string | null>> {
     const access = await this.db
       .from("user_restaurant_access")
-      .select("user_id, role, is_active")
+      .select("user_id, role, is_active, valid_from, valid_until")
       .eq("restaurant_id", houseId);
     if (access.error) this.failed("roster", access.error);
-    const rows = (access.data ?? []) as Array<{ user_id: string; role: string | null; is_active: boolean | null }>;
+    const rows = (access.data ?? []) as Array<{ user_id: string; role: string | null } & MembershipWindow>;
     const named = new Set(rows.map((r) => String(r.user_id)));
-    const ids = new Set(rows.filter((r) => r.is_active === true && isDecider(r.role)).map((r) => String(r.user_id)));
+    // Live means the one predicate the seen-by and forward readers use: active, started, not ended.
+    const ids = new Set(rows.filter((r) => isLiveMembership(r) && isDecider(r.role)).map((r) => String(r.user_id)));
     const legacy = await this.db.from("users").select("user_id, name, role").eq("restaurant_id", houseId);
     if (legacy.error) this.failed("roster", legacy.error);
     const out = new Map<string, string | null>();
