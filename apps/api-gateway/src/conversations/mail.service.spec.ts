@@ -519,6 +519,26 @@ describe("getThread", () => {
   });
 });
 
+describe("getThread: a thread the reader may not see reads the same as one that is not there (r112 mail-r112-g7)", () => {
+  // Copy link puts a thread key in an address anyone can open. Staff on a
+  // guest thread, and any reader on another house's key, must get the same
+  // page as a key that exists nowhere, so the words cannot tell them apart.
+  const GUEST = "guest:ana@example.com";
+  it("staff on a guest key, a foreign key and a missing key are one and the same page", async () => {
+    resolve = () => ({ data: [], error: null });
+    const foreign = await service().getThread(HOUSE, "owner", { key: "t-other" });
+    const missing = await service().getThread(HOUSE, "owner", { key: "t-nowhere" });
+    queries = [];
+    const staff = await service().getThread(HOUSE, "staff", { key: "t-guest", with: GUEST });
+    expect({ ...staff, key: "k" }).toEqual({ ...foreign, key: "k" });
+    expect({ ...missing, key: "k" }).toEqual({ ...foreign, key: "k" });
+    expect(staff.person).toBeNull();
+    expect(staff.messages).toEqual([]);
+    // Staff are refused before any letter is asked for.
+    expect(queries).toHaveLength(0);
+  });
+});
+
 describe("getThread: a letter's Details (r108 mail-gap g8)", () => {
   const GRANT = "e0000000-0000-4000-8000-000000000001";
   const OTHER_GRANT = "e0000000-0000-4000-8000-000000000002";

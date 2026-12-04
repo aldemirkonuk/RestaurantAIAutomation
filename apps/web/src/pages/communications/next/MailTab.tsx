@@ -1292,6 +1292,7 @@ export function MailTab({
           backLabel={withKey ? 'Back to their threads' : 'Back to everyone'}
           onBack={() => back({ thread: null })}
           onMarkedNew={() => setMarkedNew(true)}
+          onBackToMail={() => go({ thread: null, with: null }, 'replace')}
           onOpenPerson={(key) => go({ with: key, thread: null })}
           canReply={canReply}
           draftedOrderIds={draftedOrderIds}
