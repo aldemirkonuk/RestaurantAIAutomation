@@ -6,6 +6,7 @@ import { makeStubDb, StubDb } from "../team/testing/supabase-stub";
 import { PASSKEY_AUDIT_ACTIONS, PasskeysService } from "./passkeys.service";
 import { SignInCodesService } from "./sign-in-codes.service";
 import { FakeDb, SoftAuthenticator } from "./testing/passkey-harness";
+import { hashResetToken } from "../auth/reset-token";
 
 /**
  * The founder, 2026-09-26, round 6, item 37 (ADR 0229), verbatim: "Passkeys
@@ -60,7 +61,7 @@ function world() {
   db.tables.password_resets = [
     {
       id: "r1",
-      token: TOKEN,
+      token_hash: hashResetToken(TOKEN),
       user_id: USER,
       email: "m@example.com",
       expires_at: new Date(Date.now() + 60 * 60_000).toISOString(),
