@@ -1,0 +1,1 @@
+{"id": "MAIL-REFILE-NAMES-EVERY-PERSON-KEY-TABLE", "status": "resolved", "claim": "The latest mail_refile_guest_as_vendor definition names every table that has a person_key column, so a re-filed guest keeps its notes, holders and seen marks (r112 mail review on #2943).", "verify": "python3 scripts/check_refile_names_person_key_tables.py", "verified": "2026-12-04"}
