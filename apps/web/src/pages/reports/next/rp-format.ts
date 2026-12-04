@@ -59,6 +59,37 @@ export type MoneyIn = string | null | undefined | typeof READING;
  * default the compiler refuses that call, so a merge cannot hide it. Register
  * views bind it once with `moneyIn(ctx.currency)`.
  */
+/** Built once per currency and mode, never per figure (r111 reports-3: a table formats every day). */
+const MONEY_FORMATS = new Map<string, Intl.NumberFormat>();
+const TABLE_PLAIN = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/** `n.toLocaleString('en-US')`, built once: a figure or an uncurrenced amount, written in full. */
+const PLAIN = new Intl.NumberFormat('en-US');
+
+/** `formatNumber`, with its full form from the formatter built once. */
+function plain(n: number, mode: 'compact' | 'full'): string {
+  return mode === 'full' ? PLAIN.format(n) : formatNumber(n, 'compact');
+}
+
+function moneyFormat(code: string, mode: 'compact' | 'full' | 'table'): Intl.NumberFormat {
+  const key = `${code}|${mode}`;
+  let f = MONEY_FORMATS.get(key);
+  if (!f) {
+    // Throws for a code this runtime does not know; nothing is kept then, and `money` says the number.
+    f = new Intl.NumberFormat('en-US', {
+      style: 'currency',
+      currency: code,
+      currencyDisplay: 'narrowSymbol',
+      ...(mode === 'compact'
+        ? { notation: 'compact', minimumFractionDigits: 0, maximumFractionDigits: 1 }
+        : mode === 'table'
+          ? { minimumFractionDigits: 2, maximumFractionDigits: 2 }
+          : { minimumFractionDigits: 0, maximumFractionDigits: 2 }),
+    });
+    MONEY_FORMATS.set(key, f);
+  }
+  return f;
+}
+
 export function money(
   v: unknown,
   mode: 'compact' | 'full' | 'table',
@@ -68,21 +99,9 @@ export function money(
   if (n === null) return EM;
   if (typeof currency === 'object' && currency !== null) return EM;
   const code = isoCode(currency);
-  if (!code)
-    return mode === 'table'
-      ? n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-      : formatNumber(n, mode === 'compact' ? 'compact' : 'full');
+  if (!code) return mode === 'table' ? TABLE_PLAIN.format(n) : plain(n, mode);
   try {
-    return new Intl.NumberFormat('en-US', {
-      style: 'currency',
-      currency: code,
-      currencyDisplay: 'narrowSymbol',
-      ...(mode === 'compact'
-        ? { notation: 'compact', minimumFractionDigits: 0, maximumFractionDigits: 1 }
-        : mode === 'table'
-          ? { minimumFractionDigits: 2, maximumFractionDigits: 2 }
-          : { minimumFractionDigits: 0, maximumFractionDigits: 2 }),
-    }).format(n);
+    return moneyFormat(code, mode).format(n);
   } catch {
     // A well-formed code this runtime does not know: the number is still true.
     return `${formatNumber(n, mode === 'compact' ? 'compact' : 'full')} ${code}`;
@@ -97,7 +116,7 @@ export function moneyIn(currency: MoneyIn) {
 /** Plain figure, or the dash. */
 export function figure(v: unknown, mode: 'compact' | 'full' = 'full'): string {
   const n = num(v);
-  return n === null ? EM : formatNumber(n, mode);
+  return n === null ? EM : plain(n, mode);
 }
 
 /**
@@ -191,21 +210,30 @@ export function parseDateStr(s: string): Date {
   return new Date(y, (m ?? 1) - 1, d ?? 1);
 }
 
+/**
+ * One formatter, built once. `toLocaleDateString` with options builds a new
+ * Intl.DateTimeFormat on every call, and a 365-day till formats each day at
+ * least twice per drawing: that was most of a 365 window click's view build
+ * (r111 reports-3). The date is read as a calendar date in UTC, so the label
+ * never depends on the zone the page runs in.
+ */
+const SHORT_DAY = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+
 /** "Aug 28" from a YYYY-MM-DD string, for a chart axis. */
 export function shortDay(dateStr: string): string {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return dateStr;
   const held = SHORT_DAYS.get(dateStr);
   if (held !== undefined) return held;
-  // One formatter, built once: `toLocaleDateString(locale, options)` builds a
-  // new Intl formatter on every call, and a 90-day till asks for 360 labels per
-  // draw (perf p8-2). Same locale, same options, so the same words.
-  const label = SHORT_DAY.format(parseDateStr(dateStr));
+  // One formatter, built once (perf p8-2, r111 reports-3), read as a UTC
+  // calendar date so the label never depends on the page's zone; a label once
+  // made is kept, since a 90-day till asks for 360 labels per draw.
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const label = SHORT_DAY.format(new Date(Date.UTC(y, m - 1, d)));
   if (SHORT_DAYS.size >= 2000) SHORT_DAYS.clear();
   SHORT_DAYS.set(dateStr, label);
   return label;
 }
 
-const SHORT_DAY = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' });
 const SHORT_DAYS = new Map<string, string>();
 
 /* ───────────────────────────────── the engine's categories, in words ───── */
