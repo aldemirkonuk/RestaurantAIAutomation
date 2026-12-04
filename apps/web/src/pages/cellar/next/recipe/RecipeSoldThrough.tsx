@@ -92,7 +92,7 @@ function DrawnByPointer() {
             className="cl-focus cl-linkish"
             onClick={() => {
               const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-              block.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+              block.scrollIntoView({ behavior: reduce ? 'instant' : 'smooth', block: 'start' });
             }}
           >
             Drawn by

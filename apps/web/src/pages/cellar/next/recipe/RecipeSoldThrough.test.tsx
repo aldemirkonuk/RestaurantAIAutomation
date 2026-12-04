@@ -4,7 +4,7 @@
  * dish says a till button cannot sell it yet. Fixtures are synthetic.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { SoldThrough } from '../../../../services/api/recipes';
 
@@ -104,5 +104,27 @@ describe('RecipeSoldThrough', () => {
       </QueryClientProvider>,
     );
     expect(await screen.findByRole('button', { name: 'Drawn by' })).toBeTruthy();
+  });
+  it.each([
+    [true, 'instant'],
+    [false, 'smooth'],
+  ])('Drawn by scrolls with %s reduced motion as %s (auto would follow html scroll-smooth and glide)', async (reduce, behavior) => {
+    api.sold.mockResolvedValue(answer({ kind: 'dish', drawnBy: { component: true } }));
+    const was = window.matchMedia;
+    window.matchMedia = ((q: string) => ({ matches: reduce && q.includes('reduce'), media: q, addEventListener() {}, removeEventListener() {} })) as never;
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <section data-testid="recipe-sheet">
+          <RecipeSoldThrough kind="dish" id="c1" sayMoney={say} />
+          <section data-testid="drawn-by">Drawn by</section>
+        </section>
+      </QueryClientProvider>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Drawn by' }));
+    window.matchMedia = was;
+    expect(scroll).toHaveBeenCalledWith({ behavior, block: 'start' });
   });
 });
