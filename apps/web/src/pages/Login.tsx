@@ -18,6 +18,7 @@ import {
   signInWithPasskey,
 } from '../services/api/passkeys'
 import { getErrorMessage } from '../services/api/client'
+import { sameSiteReturnPath } from './authorize-integration/consent-browser'
 import {
   canRender,
   type IdentityProviderDescriptor,
@@ -121,7 +122,8 @@ export function Login() {
 
   const searchParams = new URLSearchParams(location.search)
   const redirectQuery = searchParams.get('redirect')
-  const from = redirectQuery || (location.state as { from?: { pathname: string } })?.from?.pathname || '/'
+  // BC-08: the query is attacker-writable, so only a same-origin relative path may be followed.
+  const from = sameSiteReturnPath(redirectQuery || (location.state as { from?: { pathname: string } })?.from?.pathname || null, '/')
   const prefilledEmail = searchParams.get('email') ?? ''
 
   const [email, setEmail] = useState(prefilledEmail)
