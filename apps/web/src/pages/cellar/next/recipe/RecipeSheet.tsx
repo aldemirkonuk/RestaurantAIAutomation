@@ -145,6 +145,9 @@ function fromServer(l: RecipeLine): DraftRow {
     label: l.label,
     qtyText: qtyText(l.qtyEntered),
     storedQty: l.qtyEntered,
+    // A stored 1/N with no usable share is a share of a piece; it opens in that form and stays in it while N is typed.
+    ...(l.role === 'stocked' && l.unitCode === 'each' && l.usablePct == null && pieceN(l.qtyEntered) != null ? { pieceText: String(pieceN(l.qtyEntered)) } : {}),
+    ...(l.usablePct != null ? { usablePct: l.usablePct } : {}),
     unit: (l.unitCode as DraftRow['unit']) ?? '',
     saved: {
       status: l.status,
@@ -724,8 +727,9 @@ function Sheet({ owner, holdRoom }: { owner: RecipeOwner; holdRoom: boolean }) {
         label: rowName(r),
         qty: rowQty(r) as number,
         unit: r.unit as string,
-        // A share of a piece is already a share of what is bought: no usable share, so nothing is discounted twice.
-        ...(r.role === 'stocked' && r.unit === 'each' && pieceN(rowQty(r)) != null ? { usablePct: null } : {}),
+        // A share of a piece (pieceText, set by the N box) is already a share of what is bought: no usable share, so
+        // nothing is discounted twice. Any other stocked line keeps the usable share the server holds for it.
+        ...(r.role === 'stocked' && r.unit === 'each' && r.pieceText != null ? { usablePct: null } : r.role === 'stocked' && r.usablePct != null ? { usablePct: r.usablePct } : {}),
       })),
     };
     if (m.method.trim()) body.method = m.method.trim();

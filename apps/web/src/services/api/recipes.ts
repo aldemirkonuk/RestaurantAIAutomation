@@ -31,6 +31,8 @@ export interface RecipeLine {
   itemGone?: 'archived' | 'deleted' | null;
   qtyEntered: number;
   unitCode: string;
+  /** How much of what is bought the amount is, in percent; null is all of it. Absent from an older gateway. */
+  usablePct?: number | null;
   qtyBase: number;
   baseUnit: string;
   status: RecipeLineStatus;
