@@ -98,9 +98,19 @@ function makeAuthService(userRow: Row) {
     maybeSingle: async () => ({ data: null, error: null }),
   };
 
+  // Every pair minted starts a refresh family (ADR 0406): no family exists
+  // yet, and starting one succeeds.
+  const familiesChain: any = {
+    select: () => familiesChain,
+    eq: () => familiesChain,
+    maybeSingle: async () => ({ data: null, error: null }),
+    insert: async () => ({ data: null, error: null }),
+  };
+
   const from = jest.fn((table: string) => {
     if (table === "user_roles") return rolesChain;
     if (table === "user_restaurant_access") return accessChain;
+    if (table === "auth_refresh_families") return familiesChain;
     return usersChain;
   });
 
