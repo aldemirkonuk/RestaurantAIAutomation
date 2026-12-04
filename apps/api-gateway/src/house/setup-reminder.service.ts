@@ -173,14 +173,7 @@ export class SetupReminderService {
       }
       const p = person.get(row.user_id);
       const email = typeof p?.email === "string" ? p.email.trim() : "";
-      // A house that has a menu is never written to as one that has none, whatever
-      // its flag says: the letter says "you have not put your menu in".
-      if (
-        !owns.has(`${row.user_id}:${row.restaurant_id}`) ||
-        p?.email_verified !== true ||
-        !email ||
-        hasMenu.has(row.restaurant_id)
-      ) {
+      if (!owns.has(`${row.user_id}:${row.restaurant_id}`) || p?.email_verified !== true || !email) {
         tally.skipped++;
         continue;
       }
