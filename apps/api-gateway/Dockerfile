@@ -4,7 +4,11 @@
 #
 # Railway injects $PORT at runtime (default 3000).
 
-FROM node:20-alpine AS base
+# Base images are pinned by DIGEST (SC-07): a tag moves under you, a digest does
+# not. The tag stays beside it so a human can read what it is; bump both
+# together (dependabot's docker ecosystem opens the PR).
+# node 22 is the maintained LTS line (node 20 reached end of life 2026-04-30).
+FROM node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a AS base
 RUN npm install -g pnpm@9.15.9
 
 # ── deps layer: install with frozen lockfile ──────────────────────────────────
@@ -25,17 +29,27 @@ WORKDIR /app
 COPY apps/api-gateway ./apps/api-gateway/
 RUN pnpm --filter @wineops/api-gateway build
 
+# ── production dependencies only ─────────────────────────────────────────────
+# The runtime image used to copy the BUILDER's node_modules, which carries every
+# devDependency (compiler, test runner, linters, the Nest CLI): code that never
+# runs in production but is exactly what a supply-chain advisory lands on.
+# This stage installs the same closure with --prod, so none of it ships.
+FROM base AS prod-deps
+WORKDIR /app
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY apps/api-gateway/package.json ./apps/api-gateway/
+RUN pnpm install --frozen-lockfile --prod --filter @wineops/api-gateway...
+
 # ── runtime layer (lean) ──────────────────────────────────────────────────────
-FROM node:20-alpine AS runner
+FROM node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a AS runner
 WORKDIR /app
 
-RUN npm install -g pnpm@9.15.9
-
-# Copy the entire monorepo workspace (node_modules + built dist)
-COPY --from=builder /app/package.json /app/pnpm-workspace.yaml ./
-COPY --from=builder /app/node_modules ./node_modules
-COPY --from=builder /app/apps/api-gateway/package.json ./apps/api-gateway/
-COPY --from=builder /app/apps/api-gateway/node_modules ./apps/api-gateway/node_modules
+# Production node_modules + built dist. No pnpm in this image: it only runs
+# `node dist/main`.
+COPY --from=prod-deps /app/package.json /app/pnpm-workspace.yaml ./
+COPY --from=prod-deps /app/node_modules ./node_modules
+COPY --from=prod-deps /app/apps/api-gateway/package.json ./apps/api-gateway/
+COPY --from=prod-deps /app/apps/api-gateway/node_modules ./apps/api-gateway/node_modules
 COPY --from=builder /app/apps/api-gateway/dist ./apps/api-gateway/dist
 
 # ── build provenance ──────────────────────────────────────────────────────────
@@ -61,6 +75,10 @@ ENV GIT_COMMIT_SHA=$GIT_COMMIT_SHA
 # Railway injects $PORT at runtime; NestJS default is 3000
 ENV NODE_ENV=production
 EXPOSE 3000
+
+# Run as the unprivileged `node` user that ships with the image (SC-07). The
+# gateway writes nothing to its own tree; it listens on $PORT (> 1024).
+USER node
 
 WORKDIR /app/apps/api-gateway
 CMD ["node", "dist/main"]
