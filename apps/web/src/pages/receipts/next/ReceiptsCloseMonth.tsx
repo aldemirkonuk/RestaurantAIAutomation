@@ -17,6 +17,9 @@
  *   no exit animation: the closed month leaves on refetch.
  * - A 403 or 409 prints the gateway's own sentence.
  * - Money is the gateway's exact decimal string, printed as sent.
+ * - Cost of goods counts a sale with no cost as 0 (the gateway reports how
+ *   many as `salesUncosted`). A month with such sales says so beside its
+ *   figure, under the close row before the hold, and on the closed line.
  */
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -36,6 +39,9 @@ export function monthWords(month: string): string {
   });
 }
 
+/** "3 sales have no cost", for the sales the cost of goods counts at 0. */
+export const uncostedWords = (n: number) => `${n} sale${n === 1 ? '' : 's'} ${n === 1 ? 'has' : 'have'} no cost`;
+
 const said = (e: unknown) => (e instanceof Error && e.message ? e.message : String(e));
 
 const ROW = { minHeight: 44, display: 'flex', alignItems: 'center', gap: 8 } as const;
@@ -53,7 +59,7 @@ export function ReceiptsCloseMonth() {
     enabled: canRead,
   });
   const [refusal, setRefusal] = useState<string | null>(null);
-  const [closedNow, setClosedNow] = useState<string | null>(null);
+  const [closedNow, setClosedNow] = useState<{ month: string; uncosted: number } | null>(null);
   const [reopening, setReopening] = useState(false);
 
   if (!canRead) return null;
@@ -85,17 +91,19 @@ export function ReceiptsCloseMonth() {
 
   const next = d.canClose ? d.nextToClose : null;
   const refresh = () => qc.invalidateQueries({ queryKey: key });
+  const nextRow = next ? d.months.find((m) => m.month === next) : undefined;
 
   const close = async () => {
     if (!next) return;
     setRefusal(null);
+    let done: Awaited<ReturnType<typeof documentsApi.closeMonth>>;
     try {
-      await documentsApi.closeMonth(next);
+      done = await documentsApi.closeMonth(next);
     } catch (e) {
       setRefusal(said(e));
       throw e; // the hold does not stamp a month that did not close
     }
-    setClosedNow(next);
+    setClosedNow({ month: next, uncosted: done?.salesUncosted ?? 0 });
     void refresh();
   };
 
@@ -132,9 +140,15 @@ export function ReceiptsCloseMonth() {
           />
         </div>
       )}
-      {closedNow && closedNow !== next && (
+      {nextRow && nextRow.salesUncosted > 0 && (
+        <p role="status" style={{ ...quiet, margin: '2px 0 4px' }} data-testid="close-month-uncosted">
+          Cost of goods for {monthWords(nextRow.month)} counts {nextRow.salesUncosted} sale{nextRow.salesUncosted === 1 ? '' : 's'} with no cost at 0. Closing freezes that.
+        </p>
+      )}
+      {closedNow && closedNow.month !== next && (
         <p role="status" style={{ ...quiet, ...ROW }}>
-          {monthWords(closedNow)} closed
+          {monthWords(closedNow.month)} closed
+          {closedNow.uncosted > 0 ? ` · ${uncostedWords(closedNow.uncosted)}` : ''}
         </p>
       )}
       {refusal && (
@@ -169,6 +183,7 @@ export function ReceiptsCloseMonth() {
               <span style={{ fontSize: 12, color: 'var(--ink-2, #4F473C)' }}>
                 {monthWords(m.month)} · {m.closed ? 'closed' : 'open'} · cost of goods{' '}
                 <span style={{ fontFamily: MONO }}>{m.costOfGoods ?? 'not known'}</span>
+                {m.salesUncosted > 0 && ` ${m.closed ? '' : 'so far '}· ${uncostedWords(m.salesUncosted)}`}
               </span>
               {m.note && <span style={{ ...quiet, display: 'block', fontSize: 11.5 }}>{m.note}</span>}
             </li>
