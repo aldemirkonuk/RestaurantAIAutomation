@@ -18,7 +18,7 @@ import LineRow, { LineRowRead, rowQty, type DraftRow } from './LineRow';
 
 const orange: DraftRow = {
   key: 'r1', role: 'stocked', inventoryId: 'i-orange', itemName: 'Orange', itemKind: 'fruit', label: 'Orange twist',
-  qtyText: '0.083', storedQty: 1 / 12, unit: 'each', saved: null,
+  qtyText: '0.083', storedQty: 1 / 12, pieceText: '12', unit: 'each', saved: null,
 };
 let last: DraftRow = orange;
 function Harness({ start, fresh = false }: { start: DraftRow; fresh?: boolean }) {
@@ -54,9 +54,31 @@ describe('a garnish line shares a piece', () => {
   });
 
   it('an ordinary amount in each (1.5, 0.3) keeps the amount box', () => {
-    mount(<Harness start={{ ...orange, qtyText: '0.3', storedQty: 0.3 }} />);
+    mount(<Harness start={{ ...orange, qtyText: '0.3', storedQty: 0.3, pieceText: undefined }} />);
     expect(screen.queryByTestId('recipe-piece')).toBeNull();
     expect(screen.getByLabelText('Amount')).toHaveValue('0.3');
+  });
+
+  it('typing an amount that passes through 1/N keeps the Amount box and its focus (0.25 via 0.2, 0.15 via 0.1, 0.5)', () => {
+    mount(<Harness start={{ ...orange, qtyText: '', storedQty: null, pieceText: undefined }} />);
+    for (const word of ['0.25', '0.15', '0.5']) {
+      const box = screen.getByLabelText('Amount');
+      box.focus();
+      let typed = '';
+      for (const ch of word) {
+        typed += ch;
+        fireEvent.change(screen.getByLabelText('Amount'), { target: { value: typed } });
+        expect(screen.queryByTestId('recipe-piece')).toBeNull();
+        expect(screen.getByLabelText('Amount')).toHaveValue(typed);
+      }
+      expect(rowQty(last)).toBe(Number(word));
+    }
+  });
+
+  it('an amount of 1/N with no pieceText is an ordinary amount: only pieceText puts a line in share form', () => {
+    mount(<Harness start={{ ...orange, pieceText: undefined }} />);
+    expect(screen.queryByTestId('recipe-piece')).toBeNull();
+    expect(screen.getByLabelText('Amount')).toBeInTheDocument();
   });
 
   it('a not-counted line in each is never a share', () => {
