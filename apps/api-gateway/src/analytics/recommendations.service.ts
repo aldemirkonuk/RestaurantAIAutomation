@@ -271,6 +271,25 @@ const MONEY_WITHHELD = "the financial register is not shown to this role";
 const SPEND_WITHHELD = "the spend register is not shown to this role";
 const RISK_WITHHELD = "the risk register is not shown to this role";
 
+/**
+ * The feed's source names a false gate leaves unread on purpose. The digest
+ * takes them out of its "could not read" note: a register withheld from the
+ * reader's role was not read, it did not fail (r112).
+ */
+export function sourcesWithheldBy(gates: {
+  withMargin?: boolean;
+  withMoney?: boolean;
+  withSpend?: boolean;
+  sees?: readonly DataClass[];
+}): string[] {
+  return [
+    ...(gates.sees && !registerReadable("risk", gates.sees) ? ["risk profile"] : []),
+    ...(gates.withMoney === false ? ["financial summary"] : []),
+    ...(gates.withMargin === false ? ["menu engineering", "price advice", "price locks"] : []),
+    ...(gates.withSpend === false ? ["cashflow"] : []),
+  ];
+}
+
 @Injectable()
 export class RecommendationsService {
   private readonly logger = new Logger(RecommendationsService.name);
@@ -327,16 +346,15 @@ export class RecommendationsService {
        * margin, a rank of margin (r111). The price locks' "outside your target
        * margin" count is that advice again, by lock (ADR 0193 round 3).
        * False skips all three reads, so no rule over them fires and the feed
-       * names them unread. Absent means the digest, which composes once for
-       * every subscriber and stays open (r111: owed, its subscribers are not
-       * role-checked).
+       * names them unread. Absent is open; the digest passes each reader's
+       * own gate from their role in the house (r112).
        */
       withMargin?: boolean;
       /**
        * Whether the viewer may read the financial register (money and
        * suppliers): the dead-stock rule quotes the capital locked in idle
        * bottles. False skips the read and the feed names it unread. Absent
-       * means the digest, which stays open like withMargin (owed).
+       * is open, like withMargin.
        */
       withMoney?: boolean;
       /**
