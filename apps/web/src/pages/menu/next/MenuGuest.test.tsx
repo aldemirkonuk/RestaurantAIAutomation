@@ -134,6 +134,11 @@ describe('the guest menu section heading (r112 menu-r112-8)', () => {
     expect(guestHeading('Çorbalar')).toBe('Çorbalar');
     expect(guestHeading('BBQ')).toBe('BBQ');
     expect(guestHeading(null)).toBeNull();
+    // The "i" is raised in the house's alphabet, not the guest's browser locale (r112 review of #2763).
+    expect(guestHeading('içecekler')).toBe('İçecekler');
+    expect(guestHeading('icecekler', 'TRY')).toBe('İcecekler');
+    expect(guestHeading('ice cream / iced tea', 'USD')).toBe('Ice Cream / Iced Tea');
+    expect(guestHeading('küçük tabaklar', 'TRY')).toBe('Küçük Tabaklar');
     expect(guestHeading('  ')).toBe('  ');
   });
 
