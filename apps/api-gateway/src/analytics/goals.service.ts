@@ -1156,6 +1156,8 @@ OUTPUT — respond with ONLY valid JSON, no prose, no code fence:
      * a day's takings are only an average over THESE (ADR 0020).
      */
     dailyPricedChecks?: number[];
+    /** Rows that carried a figure; `rowCount` for every metric but pos_revenue. */
+    pricedRowCount?: number;
     /** Bottles sold only: the bottle basis of the window (ADR 0297). */
     units?: UnitsLabel;
   }> {
@@ -1223,7 +1225,7 @@ OUTPUT — respond with ONLY valid JSON, no prose, no code fence:
             : "Days of stock cannot be read here: it is read from the till's sales, which reach owners and managers only.",
         );
       }
-      return { current: dio, dailySeries: [], dailyDates: [], rowCount: 1 };
+      return { current: dio, dailySeries: [], dailyDates: [], rowCount: 1, pricedRowCount: 1 };
     }
 
     // No zone, no house days: thrown HERE, outside the try below, whose catch
@@ -1267,6 +1269,8 @@ OUTPUT — respond with ONLY valid JSON, no prose, no code fence:
     const dailyChecksByDay = new Map<string, number>();
     const dailyPricedByDay = new Map<string, number>();
     let rowCount = 0;
+    // Checks that carried a total (pos_revenue only; the others count every row).
+    let pricedRows: number | null = null;
     let units: UnitsLabel | undefined;
     const add = (date: string, v: number) => {
       daily.set(date, (daily.get(date) || 0) + v);
@@ -1391,26 +1395,35 @@ OUTPUT — respond with ONLY valid JSON, no prose, no code fence:
           // The whole check total — the tender the restaurant actually booked,
           // which is the denominator a COGS ratio needs. `wine_revenue` below
           // deliberately sums only itemised wine lines and is NOT a substitute.
+          // A check with no total is unpriced, not $0: it adds nothing to the
+          // takings, but its day stays in the series with its check counted, so
+          // a day is never drawn with a revenue and no count (integ 2026-11-28 +
+          // r112 reports).
+          pricedRows = 0;
           for (const { row: c, day } of checks) {
-            add(day, Number(c.total) || 0);
+            const t = recordedTotal(c.total);
+            const priced = Number.isFinite(t);
+            add(day, priced ? t : 0);
             dailyChecksByDay.set(day, (dailyChecksByDay.get(day) || 0) + 1);
-            // A null or blank total is a check nobody priced, not a $0 one.
-            if (c.total != null && c.total !== "" && Number.isFinite(Number(c.total))) {
+            if (priced) {
+              pricedRows++;
               dailyPricedByDay.set(day, (dailyPricedByDay.get(day) || 0) + 1);
             }
           }
         } else if (metricKey === "checks") {
           for (const { day } of checks) add(day, 1);
         } else if (metricKey === "avg_check") {
-          const total = checks.reduce(
-            (s: number, { row: c }) => s + (c.total || 0),
-            0,
-          );
+          // Over the checks that carry a total: an unpriced check is no $0 sale.
+          const totals = checks
+            .map(({ row: c }) => recordedTotal(c.total))
+            .filter((t) => !Number.isNaN(t));
+          const total = totals.reduce((s: number, t) => s + t, 0);
           return {
-            current: checks.length ? total / checks.length : 0,
+            current: totals.length ? total / totals.length : 0,
             dailySeries: [],
             dailyDates: [],
             rowCount: checks.length,
+            pricedRowCount: totals.length,
           };
         } else if (metricKey === "wine_attach_rate") {
           const withWine = checks.filter(({ row: c }) =>
@@ -1460,6 +1473,7 @@ OUTPUT — respond with ONLY valid JSON, no prose, no code fence:
       dailySeries,
       dailyDates: dates,
       rowCount,
+      pricedRowCount: pricedRows ?? rowCount,
       units,
       ...(metricKey === "pos_revenue"
         ? {
@@ -1556,13 +1570,14 @@ OUTPUT — respond with ONLY valid JSON, no prose, no code fence:
       firstCheckDay,
       revenue: null,
       checkCount: null,
+      pricedCheckCount: null,
       dailySeries: [],
     };
 
     if (!connected) return { ...unread, posConnected: false };
     if (!zone || !from || !to) return { ...unread, posConnected: true };
 
-    const { current, dailySeries, dailyDates, rowCount, dailyChecks, dailyPricedChecks } =
+    const { current, dailySeries, dailyDates, rowCount, pricedRowCount, dailyChecks, dailyPricedChecks } =
       await this.computeMetricWithSeries(
         restaurantId,
         "pos_revenue",
@@ -1580,8 +1595,11 @@ OUTPUT — respond with ONLY valid JSON, no prose, no code fence:
       zoneUnset: false,
       posConnected: true,
       firstCheckDay,
-      revenue: current,
+      // Checks rang and none carried a total: the sum of nothing is not a $0
+      // day, it is takings the till did not state (r112 reports).
+      revenue: noTotals(pricedRowCount, rowCount) ? null : current,
       checkCount: rowCount,
+      pricedCheckCount: pricedRowCount ?? rowCount,
       dailySeries: dailyDates.map((date, i) => ({
         date,
         revenue: dailySeries[i] ?? 0,
@@ -1614,8 +1632,9 @@ OUTPUT — respond with ONLY valid JSON, no prose, no code fence:
       prior: {
         from: priorFrom,
         to: priorTo,
-        revenue: partial ? null : before.current,
+        revenue: partial || noTotals(before.pricedRowCount, before.rowCount) ? null : before.current,
         checkCount: partial ? null : before.rowCount,
+        pricedCheckCount: partial ? null : (before.pricedRowCount ?? before.rowCount),
         ...(partial ? { since } : {}),
         dailySeries: before.dailyDates.map((date, i) => ({
           date,
@@ -1628,6 +1647,11 @@ OUTPUT — respond with ONLY valid JSON, no prose, no code fence:
   }
 }
 
+/** Checks were read, and not one carried a total: the takings are unknown, not $0. */
+function noTotals(priced: number | undefined, rows: number): boolean {
+  return rows > 0 && (priced ?? rows) === 0;
+}
+
 /**
  * Models fence JSON even when told not to. Stripping the fence is a transport
  * concern, not a repair of the ANSWER — the values inside are still validated
@@ -1638,6 +1662,16 @@ export function stripFence(text: string): string {
     .replace(/^\s*```(?:json)?\s*/i, "")
     .replace(/\s*```\s*$/, "")
     .trim();
+}
+
+/**
+ * A check's total as a number, or NaN when the till sent none. `Number(null)`
+ * is 0, which filed a check with no total as a $0 sale: it sank the average
+ * and drew an all-unpriced day as a $0 bar. A recorded $0 (a comp) is a 0.
+ */
+function recordedTotal(v: unknown): number {
+  if (v === null || v === undefined || v === "") return NaN;
+  return Number(v);
 }
 
 /** Sales revenue for one restaurant over one closed day range. */
@@ -1674,6 +1708,12 @@ export interface PosRevenueWindow {
    */
   dailySeries: Array<{ date: string; revenue: number; checks: number; pricedChecks: number }>;
   /**
+   * Of `checkCount`, the checks that carried a total. `revenue` is the sum of
+   * these alone, so an average check divides by this, not by `checkCount`.
+   * `revenue` is null when checks were read and not one carried a total.
+   */
+  pricedCheckCount: number | null;
+  /**
    * Only with `compare=prior`: the same-length window just before this one.
    * Absent when not asked for, and when no window could be filed
    * (`posConnected: false`, `zoneUnset`).
@@ -1684,6 +1724,7 @@ export interface PosRevenueWindow {
     /** `null` when the till began inside this window (`since`): a partial sum is not the window's. */
     revenue: number | null;
     checkCount: number | null;
+    pricedCheckCount: number | null;
     /** The house day of the till's first check, set only when it falls after `from`. */
     since?: string;
     dailySeries: Array<{ date: string; revenue: number; checks: number; pricedChecks: number }>;

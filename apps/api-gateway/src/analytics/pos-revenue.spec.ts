@@ -609,6 +609,70 @@ describe("GoalsService.getPosRevenueWindow", () => {
     ]);
   });
 
+  it("a check with no total is unpriced, not a $0 sale: it is left out of the sum and the priced count, and its day keeps its count (#2840 + integ)", async () => {
+    const day = `${LA_TODAY}T19:00:00Z`;
+    const yesterday = new Date(Date.parse(day) - 86_400_000).toISOString();
+    const yDay = yesterday.slice(0, 10);
+    const { service } = makeGoals({
+      pos_checks: (call) =>
+        call === 0
+          ? [{ id: "c1" }]
+          : [
+              { total: 100, opened_at: day, closed_at: day, items: [] },
+              { total: null, opened_at: day, closed_at: day, items: [] },
+              { total: 0, opened_at: day, closed_at: day, items: [] }, // a $0 comp is priced
+              { total: null, opened_at: yesterday, closed_at: yesterday, items: [] },
+              { total: null, opened_at: yesterday, closed_at: yesterday, items: [] },
+            ],
+    });
+
+    const result = await service.getPosRevenueWindow("r1", 30);
+
+    expect(result.revenue).toBe(100);
+    expect(result.checkCount).toBe(5);
+    expect(result.pricedCheckCount).toBe(2);
+    // Yesterday rang only unpriced checks: it stays with its count and no
+    // priced check, so the page can say it was rung but not priced.
+    expect(result.dailySeries).toEqual([
+      { date: yDay, revenue: 0, checks: 2, pricedChecks: 0 },
+      { date: LA_TODAY, revenue: 100, checks: 3, pricedChecks: 2 },
+    ]);
+  });
+
+  it("[REVERT-FAILS] checks that all carry no total give takings of null, never $0 (r112 reports)", async () => {
+    const day = `${LA_TODAY}T19:00:00Z`;
+    const { service } = makeGoals({
+      pos_checks: (call) =>
+        call === 0
+          ? [{ id: "c1" }]
+          : [
+              { total: null, opened_at: day, closed_at: day, items: [] },
+              { total: null, opened_at: day, closed_at: day, items: [] },
+            ],
+    });
+
+    const result = await service.getPosRevenueWindow("r1", 30);
+
+    expect(result.revenue).toBeNull();
+    expect(result.checkCount).toBe(2);
+    expect(result.pricedCheckCount).toBe(0);
+  });
+
+  it("the avg_check goal averages over the checks that carry a total", async () => {
+    const day = `${LA_TODAY}T19:00:00Z`;
+    const { service } = makeGoals({
+      pos_checks: [
+        { total: 100, opened_at: day, closed_at: day, items: [] },
+        { total: 200, opened_at: day, closed_at: day, items: [] },
+        { total: null, opened_at: day, closed_at: day, items: [] },
+        { total: null, opened_at: day, closed_at: day, items: [] },
+      ],
+    });
+    const out = await (service as any).computeMetricWithSeries("r1", "avg_check", LA_TODAY, LA_TODAY, "America/Los_Angeles");
+    expect(out.current).toBe(150);
+    expect(out.rowCount).toBe(4);
+  });
+
   it("distinguishes 'POS connected, nothing sold this window' from 'no POS'", async () => {
     // The probe finds history; the windowed query finds nothing in range.
     const { service } = makeGoals({
