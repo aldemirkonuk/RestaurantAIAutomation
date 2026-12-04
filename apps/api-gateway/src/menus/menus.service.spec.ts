@@ -2392,7 +2392,8 @@ describe("MenusService — every menu read is kept as its own version", () => {
       for (const l of tables.menu_items) l.status = "discarded";
       const e: any = await service.makeCurrent("rest-1", read.menuId, "user-2", fp).catch((x: unknown) => x);
       expect(e).toBeInstanceOf(BadRequestException);
-      expect(String(e.message)).toMatch(/no lines left.*Nothing was changed/);
+      // The refusal's two sentences are worded by two PRs (this one: 'no lines left'; #1981: 'with no lines cannot be the current menu'); the test pins that it says so and that nothing changed.
+      expect(String(e.message)).toMatch(/(?:no lines left|with no lines).*Nothing was changed/);
       expect(tables.restaurant_menus.find((m) => m.id === "menu-old")!.status).toBe("active");
     });
 
