@@ -8,6 +8,7 @@
 import { readFileSync } from "fs";
 import { resolve } from "path";
 import { AnalyticsService } from "./analytics.service";
+import { costBasisSentence, COST_BASIS_LABEL } from "./inventory-cost";
 
 const SNAKE = /\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b/;
 
@@ -74,5 +75,37 @@ describe("Figures of record says its working in the house's words (r111-7)", () 
     // Log lines and thrown messages are for the operator, not the page; they are listed, not hidden.
     expect(named.filter((n) => !/logger|refused — this lens/.test(n))).toEqual([]);
     expect(prose("analytics.service.ts").length).toBeGreaterThan(5);
+  });
+
+  // r112-7: the scan above cannot see through a `${...}` hole, so costBasisSentence (the label it
+  // interpolates) printed "restaurant_inventory.last_purchase_price (9)" and the prose carried
+  // "(ADR 0051)". A table.column token or an ADR number is the house's words nowhere.
+  const TABLE_COLUMN = /\b[a-z][a-z0-9]*_[a-z0-9_]*\.[a-z][a-z0-9_]*\b|\b[a-z][a-z0-9]*\.[a-z0-9]+_[a-z0-9_]+\b/;
+  const ADR = /\bADR\s*\d{3,4}\b/;
+
+  it("[REVERT-FAILS] the cost basis sentence names no column and no ADR for any mix of rows", () => {
+    const cov = (byBasis: any, unpriced: number, total: number) =>
+      ({ byBasis, unpriced, total, complete: unpriced === 0 }) as any;
+    const sentences = [
+      costBasisSentence(cov({ invoice_lot_wac: 2, invoice_lot_wac_partial: 1, last_purchase_price: 9, unknown: 3 }, 3, 15)),
+      costBasisSentence(cov({ invoice_lot_wac: 4, invoice_lot_wac_partial: 0, last_purchase_price: 0, unknown: 0 }, 0, 4)),
+      ...Object.values(COST_BASIS_LABEL),
+    ];
+    for (const t of sentences) {
+      expect(t).not.toMatch(TABLE_COLUMN);
+      expect(t).not.toMatch(ADR);
+    }
+    expect(sentences[0]).toContain("the last price paid (9)");
+  });
+
+  it("[REVERT-FAILS] no sentence either analytics service writes carries an ADR number", () => {
+    const hits = ["analytics.service.ts", "advanced-analytics.service.ts"].flatMap((f) => {
+      const src = readFileSync(resolve(__dirname, f), "utf8")
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        .replace(/(^|[\s;,(){}])\/\/[^\n]*/g, "$1");
+      const lits = src.match(/"(?:[^"\\\n]|\\.)*"|`(?:[^`\\]|\\.)*`/g) ?? [];
+      return lits.filter((l) => ADR.test(l) || TABLE_COLUMN.test(l.replace(/\$\{[^{}]*\}/g, "")) && /\s—\s|basis/.test(l)).map((l) => `${f}: ${l.slice(0, 80)}`);
+    });
+    expect(hits).toEqual([]);
   });
 });

@@ -62,10 +62,10 @@ export interface ResolvedUnitCost {
 
 /** Human-readable source for each basis, for `basis` payload strings. */
 export const COST_BASIS_LABEL: Record<CostBasis, string> = {
-  invoice_lot_wac: "invoiced lot WAC (inventory_lot_rollup.wac)",
+  invoice_lot_wac: "the average price on the invoices",
   invoice_lot_wac_partial:
-    "invoiced lot WAC covering only part of the on-hand quantity (inventory_lot_rollup.wac)",
-  last_purchase_price: "restaurant_inventory.last_purchase_price",
+    "the average invoice price, covering only part of the stock on hand",
+  last_purchase_price: "the last price paid",
   unknown: "no recorded cost",
 };
 
