@@ -842,12 +842,22 @@ function PriceMovesNote({ docId }: { docId: string }) {
   // The gateway scopes this read by the active house through a header, so the
   // key names the house: after a switch it never serves the last house's costs.
   const rid = useActiveRestaurantId();
+  // The route answers the house's landed lot cost, so the server refuses it to
+  // anyone but an owner or a manager (RolesGuard, PR 2981 seam gate). Staff are
+  // never sent: asking would be refused and then read here as "could not be
+  // read", a failure that did not happen. Same rule as the embedded sheet's
+  // `mayReadCosts`; an unknown role is staff, as the server treats it.
+  const { activeRole, user } = useAuth();
+  const role = (activeRole ?? user?.role ?? '').toLowerCase();
+  const mayReadCosts = role === 'owner' || role === 'manager';
   const q = useQuery({
     queryKey: ['receipts-next', 'price-moves', rid, docId],
     queryFn: () => documentsApi.priceMoves(docId),
+    enabled: mayReadCosts,
     staleTime: 60_000,
     retry: false,
   });
+  if (!mayReadCosts) return null;
   if (q.isError)
     return (
       <p role="status" style={{ fontSize: 11.5, color: 'var(--ink-2, #4F473C)', margin: '8px 0 0' }}>
