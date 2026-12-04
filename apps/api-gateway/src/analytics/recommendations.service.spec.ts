@@ -59,17 +59,25 @@ const FINANCIAL = { deadStockCapital: 18400, deadStockTop: [{ name: "Brunello" }
 const CASHFLOW = { paceDeltaPct: 0.41, spendLast30d: 12310 };
 const MONEY_RULES = ["dead_stock_capital", "spend_acceleration"];
 
-function controllerOverRealFeed() {
-  const reads = { menu: 0, advice: 0, locks: 0, financial: 0, cashflow: 0 };
+function controllerOverRealFeed(over: { insights?: unknown[]; risk?: unknown; goals?: unknown[] } = {}) {
+  const reads = { menu: 0, advice: 0, locks: 0, financial: 0, cashflow: 0, risk: 0 };
   const svc = new RecommendationsService(
-    { getFinancialSummary: async () => (reads.financial++, FINANCIAL), getRiskProfile: async () => null, getInventoryScience: async () => null } as any,
+    { getFinancialSummary: async () => (reads.financial++, FINANCIAL), getRiskProfile: async () => (reads.risk++, over.risk ?? null), getInventoryScience: async () => null } as any,
     {
       getMenuEngineering: async () => (reads.menu++, MENU),
       getSeasonality: async () => null,
       getCashflow: async () => (reads.cashflow++, CASHFLOW),
     } as any,
-    { generate: async () => ({ insights: [] }) } as any,
-    { listGoals: async () => [] } as any,
+    { generate: async () => ({ insights: over.insights ?? [] }) } as any,
+    // The real goals service withholds a goal the role may not read as a stub (r108).
+    {
+      listGoals: async (_h: string, _s: string, gate: { goalSees?: readonly string[] } = {}) =>
+        (over.goals ?? []).map((g: any) =>
+          gate.goalSees && !gate.goalSees.includes("sales") && g.metric_key !== "days_of_inventory"
+            ? { id: g.id, withheldForRole: true }
+            : g,
+        ),
+    } as any,
     {
       readDispositions: async () => ({ map: new Map(), readable: true, problem: null }),
       viewFor: async (_h: string, _u: string, list: unknown[]) => ({ kept: list, hiddenForYou: 0, personalSnoozesReadable: true }),
@@ -83,8 +91,8 @@ function controllerOverRealFeed() {
   return { c, reads };
 }
 
-async function feedFor(role: string | undefined) {
-  const { c, reads } = controllerOverRealFeed();
+async function feedFor(role: string | undefined, over: Parameters<typeof controllerOverRealFeed>[0] = {}) {
+  const { c, reads } = controllerOverRealFeed(over);
   const out: any = await c.getRecommendations(
     HOUSE,
     undefined,
@@ -137,6 +145,40 @@ describe("the recommendations feed keeps the money registers from staff, by the 
       for (const said of ["18,400", "locked in inventory", "12,310", "Purchasing spend", "Brunello"])
         expect(body).not.toContain(said);
       expect(out.sourcesUnread).toEqual(expect.arrayContaining(["financial summary", "cashflow"]));
+    },
+  );
+});
+
+const TILL_SENTENCE = "Wednesday sales came in 40% lower than your average Wednesday ($600 vs $1.0k, over 12 past Wednesdays).";
+const WAITER_SENTENCE = "Ayşe takes $92 a check, 50% above the floor's $61.";
+const INSIGHTS = [
+  { candidateKey: "overall.revenue.vs_same_weekday", category: "sales", sentence: TILL_SENTENCE, effectPct: -0.4, subject: "Wednesday" },
+  { candidateKey: "waiter.avg_check.peer_rank", category: "staff", sentence: WAITER_SENTENCE, effectPct: 0.5 },
+];
+const RISK = { vendorConcentration: { hhi: 0.5, effectiveVendors: 2 }, revenueConcentration: { gini: 0.7 } };
+const GOALS = [
+  { id: "g-till", name: "Wine revenue", metric_key: "wine_revenue", target_value: 9000, current_value: 100, deadline: "2026-09-30", created_at: "2026-01-01" },
+];
+const INSIGHT_RULES = ["sales_below_weekday_baseline", "staff_spread"];
+const RISK_RULES = ["vendor_concentration", "revenue_concentration"];
+
+describe("the recommendations feed gives staff only the insights, risk and goals their role reads (r112 reports)", () => {
+  it.each(["owner", "manager"])("[REVERT-FAILS] %s still gets the till, server, risk and goal rules", async (role) => {
+    const { keys, reads } = await feedFor(role, { insights: INSIGHTS, risk: RISK, goals: GOALS });
+    expect(keys).toEqual(expect.arrayContaining([...INSIGHT_RULES, ...RISK_RULES, "goal_behind_g-till"]));
+    expect(reads.risk).toBe(1);
+  });
+
+  it.each(["staff", "waiter", "", undefined])(
+    "[REVERT-FAILS] %p gets no till sentence, no named server, no risk figure and no goal card",
+    async (role) => {
+      const { keys, out, reads } = await feedFor(role, { insights: INSIGHTS, risk: RISK, goals: GOALS });
+      for (const k of [...INSIGHT_RULES, ...RISK_RULES, "goal_behind_g-till"]) expect(keys).not.toContain(k);
+      expect(reads.risk).toBe(0);
+      const body = JSON.stringify(out);
+      for (const said of ["$600", "Ayşe", "$92", "HHI", "effectively", "Gini", "Wine revenue"])
+        expect(body).not.toContain(said);
+      expect(out.sourcesUnread).toEqual(expect.arrayContaining(["risk profile"]));
     },
   );
 });
