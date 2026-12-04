@@ -16,8 +16,10 @@
  *    check closed inside an imported day.
  *
  * Re-importing a day draws only what did not draw before. The draw key is
- * `pos:csv_import:day:<date>:<item key>:<line no>` (pos-hub.service.ts, B15),
- * one per (check, line), and both apply_stock_movement and the consumption
+ * `pos:csv_import:day:<restaurant id>:<date>:<item key>:<line no>`
+ * (`stockDrawKey`, pos-hub.service.ts, B15), one per (check, line). The house is
+ * in it because the key is unique across every house and the stock functions
+ * return a known key's row before they look at the restaurant. Both apply_stock_movement and the consumption
  * log's unique index (20260824190000) take a known key as done. So a line's
  * key must never move: a re-import keeps the earlier lines where they were and
  * adds new ones after them, refuses a file that drops an earlier line, and
@@ -28,7 +30,7 @@ import { DatabaseService } from "../database/database.service";
 import { resolveZone, zonedWallClockToUtc } from "../calendar/zoned-time";
 import { houseToday } from "../common/house-day";
 import { HistoryReading, HistorySale, readHistoryCsv } from "./history-import";
-import { PosHubService, PosIngestResult } from "./pos-hub.service";
+import { PosHubService, PosIngestResult, stockDrawKey } from "./pos-hub.service";
 import { CanonicalCheck, CanonicalItem } from "./pos-types";
 
 export const DAY_CHECK_PREFIX = "day:";
@@ -237,11 +239,15 @@ export class PosDayImportService {
       prior.set(String(row.external_check_id).slice(DAY_CHECK_PREFIX.length), lines);
     }
     const keyOf = (day: string, l: StoredDayLine, lineNo: number) =>
-      `pos:${SOURCE}:${DAY_CHECK_PREFIX}${day}:${l.external_item_id ?? l.name}:${lineNo}`;
+      stockDrawKey(restaurantId, SOURCE, `${DAY_CHECK_PREFIX}${day}`, l.external_item_id ?? l.name, lineNo);
     const keys = [...prior].flatMap(([day, lines]) => lines.map((l, i) => keyOf(day, l, i)));
     let drawnKeys = new Set<string>();
     if (keys.length) {
-      const moved = await client.from("inventory_transactions").select("idempotency_key").in("idempotency_key", keys);
+      const moved = await client
+        .from("inventory_transactions")
+        .select("idempotency_key")
+        .eq("restaurant_id", restaurantId)
+        .in("idempotency_key", keys);
       if (moved.error) return refuse(422, `What the earlier import drew could not be read: ${moved.error.message}`);
       drawnKeys = new Set(((moved.data ?? []) as Array<{ idempotency_key: string }>).map((r) => r.idempotency_key));
     }

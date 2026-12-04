@@ -74,6 +74,29 @@ export function inventoryVolumesFromRow(row: {
  * which holds for door receipts, counts and orders, does not hold for a POS
  * check ("No: trust the till", ADR 0281, fork F1).
  */
+/**
+ * B15: the depletion idempotency key of one check line. `inventory_transactions
+ * .idempotency_key` is unique across ALL houses, and apply_stock_movement and
+ * record_glass_pour answer a known key with the existing row before they look
+ * at the restaurant. A day brought in from the till's export is named only by
+ * its date (`day:YYYY-MM-DD`), so two houses importing the same day and item
+ * would share one key and the second house's shelf would never move. A day
+ * check's key therefore carries the house; a till check's id is the till's own
+ * and its key stays as it was.
+ */
+export function stockDrawKey(
+  restaurantId: string,
+  source: string,
+  externalCheckId: string,
+  itemId: string,
+  lineNo: number,
+): string {
+  const id = externalCheckId.startsWith("day:")
+    ? `day:${restaurantId}:${externalCheckId.slice(4)}`
+    : externalCheckId;
+  return `pos:${source}:${id}:${itemId}:${lineNo}`;
+}
+
 export const BACKDATED_AFTER_MS = 72 * 60 * 60 * 1000;
 
 /**
@@ -1521,7 +1544,13 @@ export class PosHubService {
         }
 
         // B15: depletion idempotency key.
-        const idem = `pos:${source}:${check.externalCheckId}:${it.external_item_id ?? it.name}:${lineNo}`;
+        const idem = stockDrawKey(
+          restaurantId,
+          source,
+          check.externalCheckId,
+          it.external_item_id ?? it.name,
+          lineNo,
+        );
         // Reporting label only — never arithmetic (ADR 0011).
         const label = it.sale_unit ?? resolved.mode;
 
