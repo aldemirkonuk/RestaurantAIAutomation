@@ -341,7 +341,6 @@ export function MailThread({
   onBack,
   onBackToMail,
   backLabel,
-  onMarkedNew,
   onOpenPerson,
   canReply,
   draftedOrderIds,
@@ -356,9 +355,8 @@ export function MailThread({
   threadKey: string;
   /** The person the thread was opened from (`vendor:`, `team:` or `guest:`); null reads by key alone. */
   withKey?: string | null;
-  onBack: () => void;
-  /** Said once, before going back, when "Mark as new" took: the list says so in a quiet line. */
-  onMarkedNew?: () => void;
+  /** Back to the list. `announce` is said there once, with the thread's title, when "Mark as new" took. */
+  onBack: (then?: { announce: string; title: string }) => void;
   /** Mail's own list, for a thread this reader cannot see: it clears the person too. */
   onBackToMail?: () => void;
   backLabel: string;
@@ -458,8 +456,7 @@ export function MailThread({
     if (!unseenMark || seen.isPending || unseen.isPending) return;
     unseen.mutate(unseenMark, {
       onSuccess: () => {
-        onMarkedNew?.();
-        onBack();
+        onBack({ announce: 'Marked as new', title: head?.subject ?? 'No subject' });
       },
     });
   };
@@ -601,7 +598,7 @@ export function MailThread({
       {!missing && (
       <button
         type="button"
-        onClick={onBack}
+        onClick={() => onBack()}
         className="flex items-center gap-1"
         style={{ justifySelf: 'start', background: 'none', border: 0, padding: 0, cursor: 'pointer', fontSize: 12, fontWeight: 600, color: 'var(--seal-deep, #14515C)' }}
       >
@@ -625,7 +622,7 @@ export function MailThread({
           <button
             type="button"
             data-testid="thread-missing-back"
-            onClick={onBackToMail ?? onBack}
+            onClick={onBackToMail ?? (() => onBack())}
             className="flex items-center gap-1"
             style={{ justifySelf: 'start', background: 'none', border: 0, padding: 0, cursor: 'pointer', fontSize: 12, fontWeight: 600, color: 'var(--seal-deep, #14515C)' }}
           >

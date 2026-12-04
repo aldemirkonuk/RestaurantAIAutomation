@@ -508,6 +508,7 @@ function PersonThreads({
   onOpenThread,
   onWriteTo,
   onRefiled,
+  arrivedKey = null,
 }: {
   on: WaitingOn;
   withKey: string;
@@ -517,6 +518,8 @@ function PersonThreads({
   onWriteTo?: (providerId: string) => void;
   /** Present only for an owner or a manager; a guest's page then offers "They are a vendor…" (r112 g6). */
   onRefiled?: (key: string) => void;
+  /** The thread just marked as new: its row takes `.mail-arrive` once. */
+  arrivedKey?: string | null;
 }) {
   const q = useMailThreads(withKey);
   const lookAhead = useMailLookAhead();
@@ -582,7 +585,7 @@ function PersonThreads({
                     warmMailThread();
                   }}
                   onTouchStart={() => lookAhead.thread(t.key, withKey)}
-                  className="cm-row grid w-full gap-0.5 px-1 py-2.5 text-left"
+                  className={`cm-row grid w-full gap-0.5 px-1 py-2.5 text-left${arrivedKey === t.key ? ' mail-arrive' : ''}`}
                   style={{ border: 'none', background: 'transparent', cursor: 'pointer', fontFamily: SANS }}
                 >
                   <span className="flex flex-wrap items-baseline gap-2">
@@ -1153,11 +1156,38 @@ export function MailTab({
   // One name per view, so a view change keeps the place (g2): deeper = further from the list.
   const view = setup ? 'setup' : threadKey ? `thread:${threadKey}` : withKey ? `with:${withKey}` : 'list';
   const place = useViewPlace(view, setup || threadKey ? 2 : withKey ? 1 : 0);
-  // "Mark as new" returns to the list; the list says it took. No motion. It goes when a thread or setup opens.
-  const [markedNew, setMarkedNew] = useState(false);
+  // "Mark as new" returns to the list; the list says it took, by name, in its status slot, until the
+  // view changes. The row takes `.mail-arrive` once (nothing animates under reduced motion; the words stay).
+  const [announced, setAnnounced] = useState<{ words: string; view: string; from: string } | null>(null);
+  const [arrivedKey, setArrivedKey] = useState<string | null>(null);
+  const landed = useRef(false);
   useEffect(() => {
-    if (threadKey || setup) setMarkedNew(false);
-  }, [threadKey, setup]);
+    if (!announced) return;
+    // Said until the reader moves on from the view it returns to. A browser's Back (navigate(-1)) lands a
+    // task late, so for a moment the view is still the thread's: that is not moving on, unless the list was
+    // already reached (then the thread is being opened again).
+    if (view === announced.view) {
+      landed.current = true;
+      return;
+    }
+    if (landed.current || view !== announced.from) {
+      setAnnounced(null);
+      setArrivedKey(null);
+    }
+  }, [view, announced]);
+  useEffect(() => {
+    if (!arrivedKey) return;
+    const t = setTimeout(() => setArrivedKey(null), 320 + 160);
+    return () => clearTimeout(t);
+  }, [arrivedKey]);
+  const backWithSaying = (then?: { announce: string; title: string }) => {
+    if (then) {
+      setAnnounced({ words: `${then.announce}: ${then.title}`, view: withKey ? `with:${withKey}` : 'list', from: view });
+      setArrivedKey(threadKey);
+      landed.current = false;
+    }
+    back({ thread: null });
+  };
   // Keys that are the page's, not the reader's typing: `/` finds, Escape goes back (g3).
   const keyAct = useRef<(e: KeyboardEvent) => void>(() => {});
   keyAct.current = (e) => {
@@ -1211,17 +1241,18 @@ export function MailTab({
           >
             How mail reaches the house
           </button>
-          {markedNew && !threadKey && !setup && (
-            <span data-testid="marked-new-note" role="status" style={{ fontSize: 12.5, color: 'var(--ink-2, #4F473C)' }}>
-              Marked as new.
-            </span>
-          )}
           {!setup && (
             <button type="button" data-testid="setup-link" onClick={openSetup} onPointerEnter={warmMailSetup} onFocus={warmMailSetup} style={{ ...LINK_BUTTON, fontWeight: 500 }}>
               Mail setup
             </button>
           )}
         </p>
+        {!setup && (
+          // A fixed-height slot, there before it is used, so a polite reader hears it and nothing below moves.
+          <p data-testid="mail-announce" aria-live="polite" style={{ margin: 0, minHeight: 18, fontSize: 12.5, color: 'var(--ink-2, #4F473C)' }}>
+            {announced && !threadKey ? announced.words : ''}
+          </p>
+        )}
         {!setup && (status.state === 'not_connected' || status.state === 'switched_off' || status.state === 'unproven') && (
           <button
             type="button"
@@ -1290,8 +1321,7 @@ export function MailTab({
           threadKey={threadKey}
           withKey={withKey}
           backLabel={withKey ? 'Back to their threads' : 'Back to everyone'}
-          onBack={() => back({ thread: null })}
-          onMarkedNew={() => setMarkedNew(true)}
+          onBack={backWithSaying}
           onBackToMail={() => go({ thread: null, with: null }, 'replace')}
           onOpenPerson={(key) => go({ with: key, thread: null })}
           canReply={canReply}
@@ -1310,6 +1340,7 @@ export function MailTab({
           on={on}
           withKey={withKey}
           onBack={() => back({ with: null })}
+          arrivedKey={arrivedKey}
           onOpenThread={(key) => {
             place.remember(key);
             go({ thread: key });
