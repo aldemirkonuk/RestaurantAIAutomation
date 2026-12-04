@@ -292,3 +292,10 @@ export class UpsertLetterTemplateDto {
   @MaxLength(20000)
   body: string;
 }
+
+/** The letter whose stored files a forward carries (r112 g5). */
+export class ForwardFilesDto {
+  @ApiProperty({ description: "procurement_conversations id, this house's" })
+  @IsUUID()
+  letterId: string;
+}

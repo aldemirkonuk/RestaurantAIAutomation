@@ -69,6 +69,7 @@ import {
   Logger,
   NotFoundException,
   Optional,
+  ServiceUnavailableException,
   UnprocessableEntityException,
 } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
@@ -100,7 +101,7 @@ import {
 import { checkedFromSeal, plainLetterWithFiles, type CheckedAttachments, type OutboundAttachment } from "../mime-attachments";
 import { HouseLetterFilesService, type SealedFile } from "./house-letter-files.service";
 import { readHouseZone } from "../../common/house-day";
-import { forwardedBody, memberAt, readForwarded, type ForwardedLetter } from "./forward-letter";
+import { forwardedBody, houseMembers, memberAt, readForwarded, type ForwardedLetter } from "./forward-letter";
 import { houseClockSendAt, sendAtOutOfBounds, SEND_AT_NO_ZONE, type SendAtChosen } from "./send-at";
 import { houseClockRemind, REMIND_NO_ZONE, REMIND_ROLE, type RemindIfSilent } from "./remind-if-silent";
 import type {
@@ -553,6 +554,17 @@ export class HouseLettersService {
   ): Promise<Awaited<ReturnType<HouseLettersService["checkLetter"]>>> {
     const member = await memberAt(this.db, restaurantId, dto.to);
     return { match: { email: member.email, providerName: member.name ?? "" }, ...(await this.checkWords(dto)) };
+  }
+
+  /** Who a forward may go to besides the book (r112 g5): live members' account addresses. */
+  async forwardMembers(restaurantId: string): Promise<Array<{ name: string | null; email: string }>> {
+    try {
+      return (await houseMembers(this.db, restaurantId)).map((m) => ({ name: m.name, email: m.email }));
+    } catch (err) {
+      throw new ServiceUnavailableException(
+        `Who works in this house could not be read (${err instanceof Error ? err.message : String(err)}).`,
+      );
+    }
   }
 
   /** The guardrails over the letter's own words and order; blocking ones refuse it. */
