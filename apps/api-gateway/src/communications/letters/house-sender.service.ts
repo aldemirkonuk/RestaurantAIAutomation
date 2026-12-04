@@ -447,7 +447,7 @@ export class HouseSenderService {
       ) ??
       withSend.find((r) => String(r.user_id) === userId) ??
       withSend[0];
-    return this.mailboxIdentity(base, chosen, userId, readConsented, readSwitchedOn);
+    return this.mailboxIdentity(base, chosen, userId, readConsented, readSwitchedOn, readAddresses, viewerMaySwitch);
   }
 
   /**
@@ -461,6 +461,10 @@ export class HouseSenderService {
     userId: string,
     readConsented: boolean | "unknown",
     readSwitchedOn: boolean,
+    // The read mailboxes by address, and whether the viewer may turn the
+    // reader on (null: role unknown, so the plain rule is said, no "you").
+    readAddresses: string[],
+    viewerMaySwitch: boolean | null,
   ): Promise<HouseSenderIdentity> {
     const address = (chosen.account_email as string | null) ?? null;
     const owner = String(chosen.user_id);
@@ -579,13 +583,23 @@ export class HouseSenderService {
     if (!chosen) return { identity: null, cameTo, reason: "mailbox_gone" };
     const readSwitchedOn = await isHouseInboxReadEnabled(this.db.client, restaurantId);
     const readConsented = rows.some((r) => scopesOf(r).includes(GMAIL_READ_SCOPE));
+    const readAddresses = Array.from(
+      new Set(
+        rows
+          .filter((r) => scopesOf(r).includes(GMAIL_READ_SCOPE))
+          .map((r) => (typeof r.account_email === "string" ? r.account_email.trim().toLowerCase() : ""))
+          .filter(Boolean),
+      ),
+    );
     // Proven the same mailbox only when the send grant IS the reading grant or
     // records the same address. A send grant records no address (it asks for
     // nothing but send), so (3) is the same PERSON's sending mailbox, and the
     // address their letter came to is never printed as its From line.
     const proven = chosen === read || sameAddress(chosen);
     return {
-      identity: await this.mailboxIdentity(base, chosen, userId, readConsented, readSwitchedOn),
+      // The viewer's role is not known here (queue and preview read no role),
+      // so null: the plain rule, never a "you" said to the wrong person.
+      identity: await this.mailboxIdentity(base, chosen, userId, readConsented, readSwitchedOn, readAddresses, null),
       cameTo,
       reason: proven ? "their_letter" : "same_person",
     };

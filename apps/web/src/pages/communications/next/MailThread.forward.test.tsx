@@ -18,7 +18,7 @@ import { MailTab } from './MailTab';
 
 const base = {
   direction: 'inbound', channel: 'email', text: 'Prices for December', aiGenerated: false, status: 'RECEIVED',
-  sentAt: null, receivedAt: '2026-11-06T09:00:00Z', createdAt: '2026-11-06T09:00:00Z', rawDeletedAt: null,
+  sentAt: null, receivedAt: '2026-11-06T09:00:00Z', createdAt: '2026-11-06T09:00:00Z', rawDeletedAt: null as string | null,
   automatic: false, noReplyMarkedAt: null, kind: 'vendor', fromAddress: 'ali@v.example',
   toAddresses: ['orders@house.example'], attachments: [], door: 'house_mailbox',
 };
