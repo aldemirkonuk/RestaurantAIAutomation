@@ -124,3 +124,32 @@ describe("r112 onboarding g1: the till's past sales propose pars", () => {
   });
 });
 
+describe("an item whose name links disagree is a figure that is not known, not an unlinked item", () => {
+  it("House Red as both a glass and a bottle: no figure, said in words, and not 'unmapped'", () => {
+    const out = proposePars(
+      usage(30, [["House Red", 60]]),
+      [
+        link("House Red", "g1", { external_item_id: "btn-1", sale_unit: "glass", sale_volume_ml: 150 }),
+        link("House Red", "g1", { external_item_id: "btn-2", sale_unit: "bottle" }),
+      ],
+      goodsOf(good("g1", { name: "House red" })),
+    );
+    expect(out.unmapped).toEqual([]);
+    expect(out.proposals).toEqual([]);
+    expect(out.noFigure).toEqual([
+      { name: "House red", why: expect.stringMatching(/House Red: sold under one name as both a bottle and a glass/) },
+    ]);
+  });
+
+  it("one name linked to two goods: every good it touches has no figure", () => {
+    const out = proposePars(
+      usage(30, [["Rioja", 30]]),
+      [link("Rioja", "g1"), link("Rioja", "g2")],
+      goodsOf(good("g1"), good("g2")),
+    );
+    expect(out.unmapped).toEqual([]);
+    expect(out.proposals).toEqual([]);
+    expect(out.noFigure.map((n) => n.name).sort()).toEqual(["g1", "g2"]);
+    expect(out.noFigure[0].why).toMatch(/more than one good/);
+  });
+});
