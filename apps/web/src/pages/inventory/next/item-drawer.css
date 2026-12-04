@@ -39,6 +39,10 @@
 }
 
 .ivd-card {
+  /* A card holds its answered height from the first paint, at every width (94 px: the two-column sheet and
+     the one-column phone sheet alike), so a card that says "Reading…" and then fills in does not push the
+     acts and "Used in" down (r97 M6; r98 walk: the 375 sheet shifted 0.02-0.045 without it). */
+  min-height: 94px;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -61,6 +65,16 @@ button.ivd-card:hover {
   border-color: var(--ink-2);
   background: var(--paper-0);
 }
+/* Cost (no costed lot) and Waste answer with a sentence: the room is held at its answered height, 139 px
+   in the one-column phone sheet and 153 px in the two-column sheet (r99 walk, in-sheet CLS 0.0244). */
+.ivd-card[data-hold='tall'] {
+  min-height: 139px;
+}
+@media (min-width: 768px) {
+  .ivd-card[data-hold='tall'] {
+    min-height: 153px;
+  }
+}
 .ivd-card-k {
   color: var(--ink-4);
   font-size: 11px;
@@ -71,6 +85,9 @@ button.ivd-card:hover {
   font-size: 18px;
   font-variant-numeric: tabular-nums;
   line-height: 1.3;
+}
+.ivd-card-v[data-warn='true'] {
+  color: var(--warn);
 }
 .ivd-card-v[data-unread='true'] {
   color: var(--warn);

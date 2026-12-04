@@ -151,7 +151,7 @@ export default function CellarNext({ ground, category }: CellarNextProps) {
           <Link to="/cellar" className="cl-focus" style={{ textDecoration: 'none' }}>
             <Wordmark size={13} />
           </Link>
-          <nav aria-label="Cellar registers" style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginLeft: 'auto' }}>
+          <nav aria-label="Cellar registers" className="cl-spine-nav" style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginLeft: 'auto', visibility: data.authLoading || data.registersLoading ? 'hidden' : undefined }}>
             {spine.map((id) => {
               const href = registerHref(id);
               return (
@@ -203,7 +203,7 @@ export default function CellarNext({ ground, category }: CellarNextProps) {
                 {naming.name}
                 <span style={{ color: 'var(--seal)' }}>.</span>
               </h1>
-              <p className="cl-standing" style={{ fontSize: 15.5 }}>
+              <p className="cl-standing cl-standing-hold" style={{ fontSize: 15.5 }}>
                 {data.registersLoading
                   ? 'Working out what this house keeps…'
                   : data.registers && data.registers.decidedBy !== 'unknown'
@@ -212,6 +212,12 @@ export default function CellarNext({ ground, category }: CellarNextProps) {
               </p>
               {/* The rule, on the page. A name that changes with the house has
                   to say why it changed, or it reads as a bug. */}
+              <div className="cl-notes-hold">
+              {/* Drawn once the registers read settles, never before: the provisional
+                  wording was 148px at 375 and the settled one 114px, so the notes
+                  shrank under the reader (walk p12). The hold keeps the settled room. */}
+              {data.registersLoading ? null : (
+              <>
               <p className="cl-note" data-testid="cellar-naming-rule">
                 {naming.because}
                 {' The address stays /cellar whatever this page is called.'}
@@ -223,6 +229,9 @@ export default function CellarNext({ ground, category }: CellarNextProps) {
               <p className="cl-note" data-testid="cellar-view-rule">
                 {view.because}
               </p>
+              </>
+              )}
+              </div>
               <hr className="cl-rule" style={{ margin: '16px 0 0' }} />
               <Registers data={data} />
             </>
@@ -233,14 +242,20 @@ export default function CellarNext({ ground, category }: CellarNextProps) {
           )}
         </div>
 
-        {/* ── the signature ─────────────────────────────────────────────── */}
+        {/* ── the signature ───────────────────────────────────────────────
+            Mounted from the first paint but hidden while the registers are
+            read (r90): a hidden element holds its room and is never a shift,
+            so it needs no hold-back like the sections above it (perf-p4-4). */}
         <footer
+          className="cl-signature"
           style={{
             // Kept in its place but not drawn until the page has been read: the
             // signature says what was read, so before the read it has nothing
             // to say, and a drawn line that the content then pushes down is a
-            // shift. (A hidden element holds its room and is not a shift.)
-            visibility: data.authLoading || data.registersLoading ? 'hidden' : 'visible',
+            // shift. (A hidden element holds its room and is not a shift.) A
+            // register still settling (data-settling, see cellar-next.css) hides
+            // it the same way; its rule can only win while this stays unset.
+            visibility: data.authLoading || data.registersLoading ? 'hidden' : undefined,
             marginTop: 40,
             paddingTop: 12,
             borderTop: '1px solid var(--paper-2)',

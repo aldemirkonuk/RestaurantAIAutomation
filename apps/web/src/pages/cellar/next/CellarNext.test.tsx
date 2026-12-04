@@ -45,11 +45,14 @@ import { HOUSE_SPINE } from './cellar-columns';
 
 const mock = vi.hoisted(() => ({
   current: {} as Record<string, unknown>,
+  openSeen: undefined as unknown,
   beverages: { data: null, loading: false, error: null } as Record<string, unknown>,
   cocktails: { data: null, loading: false, error: null } as Record<string, unknown>,
   register: { data: null, loading: false, error: null, refetch: () => {} } as Record<string, unknown>,
   recipe: { data: null, loading: false, error: null } as Record<string, unknown>,
   writes: {} as Record<string, unknown>,
+  // Owner/manager by default: the cocktail writes are theirs (r34 w1 F13).
+  manages: true,
   rowRecord: { data: null, loading: false, error: null } as Record<string, unknown>,
   whole: { rows: [], reads: [], loading: false, partial: false } as Record<string, unknown>,
   zones: { data: null, loading: false, error: null } as Record<string, unknown>,
@@ -82,6 +85,12 @@ vi.mock('./recipe/RecipeSheet', () => ({
     <div data-testid="recipe-sheet-mounted" data-hold-room={holdRoom ? 'true' : undefined}>{cocktailId}</div>
   ),
 }));
+// The spec book button reads the signed-in house; this page suite mounts no AuthProvider. Its own suite is
+// recipe/RecipeBook.test.tsx.
+vi.mock('./recipe/RecipeBook', () => ({ default: () => null }));
+vi.mock('./recipe/PlanPrep', () => ({ default: () => null }));
+
+vi.mock('./recipe/LearnSpecs', () => ({ default: () => null })); // own test: recipe/LearnSpecs.test.tsx
 // The cocktail list prints through the house's money (`useHouseMoney`), which
 // reads the signed-in house; this page suite mounts no AuthProvider, so the
 // house is a lira one here. Its own behaviour is CocktailRegister.recipe.test.
@@ -94,15 +103,23 @@ vi.mock('./recipe/useRecipe', async (orig) => ({
   useDrinkFigures: () => ({ byId: null, loading: false, error: null }),
   useMenuPrices: () => ({ byId: null, currentMenus: null, error: null }),
 }));
+vi.mock('./recipe/useListTax', () => ({ useListTax: () => ({ basis: 'prices_exclude_tax' }) }));
+// The loose-lines queue reads the signed-in house; its own behaviour is recipe/LooseLines.test.
+vi.mock('./recipe/LooseLines', () => ({ default: () => null }));
+vi.mock('./recipe/SwapGood', () => ({ default: () => null }));
 vi.mock('./recipe/useHousePercent', () => ({ useHousePercent: () => (p: number) => `%${p}` }));
 vi.mock('./useCellarNextData', async (orig) => ({
   ...(await orig<Record<string, unknown>>()),
-  useCellarNextData: () => mock.current,
+  useCellarNextData: (open?: unknown) => {
+    mock.openSeen = open;
+    return mock.current;
+  },
   useBeverageRegister: () => mock.beverages,
   useCocktailRegister: () => mock.cocktails,
   useRegister: () => mock.register,
   useCocktailRecipe: () => mock.recipe,
   useCocktailWrites: () => mock.writes,
+  useCocktailManages: () => mock.manages,
   useRowRecord: () => mock.rowRecord,
   useWholeCellar: () => mock.whole,
   useZones: () => mock.zones,
@@ -258,6 +275,7 @@ beforeEach(() => {
   mock.current = { ...base };
   mock.beverages = { data: null, loading: false, error: null };
   mock.cocktails = { data: null, loading: false, error: null };
+  mock.manages = true;
   mock.rowRecord = { data: null, loading: false, error: null };
   mock.whole = { rows: [], reads: [], loading: false, partial: false };
   mock.zones = { data: null, loading: false, error: null };
@@ -777,6 +795,24 @@ function registerVM(over: Record<string, unknown> = {}) {
     ...over,
   };
 }
+
+describe('CellarNext — tells the data hook which register is open (p9-3)', () => {
+  it.each([
+    ['cocktails', { category: 'cocktails' }, '/cellar', 'cocktails'],
+    ['beer', { category: 'beer' }, '/cellar', 'beer'],
+    ['a queried register', {}, '/cellar?register=whiskey', 'whiskey'],
+  ] as [string, Partial<CellarNextProps>, string, string][])('%s', (_name, props, route, want) => {
+    mock.current = { ...base, registers: readout() };
+    draw(props, route);
+    expect(mock.openSeen).toBe(want);
+  });
+
+  it('the overview opens none', () => {
+    mock.current = { ...base, registers: readout() };
+    draw();
+    expect(mock.openSeen).toBeNull();
+  });
+});
 
 describe('CellarNext — the registers that are not wines', () => {
   beforeEach(() => {
@@ -1318,7 +1354,6 @@ describe('CellarNext — the registers that are not wines', () => {
       create: { mutateAsync: vi.fn(), isPending: false },
       amend: { mutateAsync: vi.fn(), isPending: false },
       retire: { mutateAsync: vi.fn(), isPending: false },
-      setRecipe: { mutateAsync: vi.fn(), isPending: false },
     };
     mock.cocktails = {
       loading: false, error: null,
@@ -1350,7 +1385,6 @@ describe('CellarNext — the registers that are not wines', () => {
       create: { mutateAsync: vi.fn(), isPending: false },
       amend: { mutateAsync: vi.fn(), isPending: false },
       retire: { mutateAsync: vi.fn(), isPending: false },
-      setRecipe: { mutateAsync: vi.fn(), isPending: false },
     };
     mock.cocktails = {
       loading: false, error: null,
@@ -1377,7 +1411,6 @@ describe('CellarNext — the registers that are not wines', () => {
       create: { mutateAsync: vi.fn(), isPending: false },
       amend: { mutateAsync: vi.fn(), isPending: false },
       retire: { mutateAsync: vi.fn(), isPending: false },
-      setRecipe: { mutateAsync: vi.fn(), isPending: false },
     };
     const drink = (id: string, name: string) => ({
       id, name, display_name: null, menu_section: 'Aperitivo', method: 'stirred', glass: 'rocks', garnish: null, price: 18, description: null,
@@ -1415,7 +1448,6 @@ describe('CellarNext — the registers that are not wines', () => {
       create: { mutateAsync: vi.fn(), isPending: false },
       amend: { mutateAsync: vi.fn(), isPending: false },
       retire: { mutateAsync: retire, isPending: false },
-      setRecipe: { mutateAsync: vi.fn(), isPending: false },
     };
     mock.cocktails = {
       loading: false, error: null,
@@ -1448,6 +1480,124 @@ describe('CellarNext — the registers that are not wines', () => {
     expect(screen.getByTestId('cocktail-said')).toHaveTextContent(
       /dated, not deleted/,
     );
+  });
+
+  it('staff see the cocktail list and its recipe, and are offered no way to change either (r34 w1 F13)', () => {
+    mock.manages = false;
+    mock.current = { ...base, registers: readout() };
+    mock.register = { data: registerVM({ register: 'cocktails', rows: [], counts: { total: 0, houseRows: 0, matched: 0, matchedLoosely: 0, catalogueOnly: 0 } }), loading: false, error: null, refetch: () => {} };
+    mock.recipe = {
+      data: { cocktailId: 'c1', rows: [{ id: 'l1', quantity: 30, unit: 'ml', free_text: 'gin' }], count: 1, writable: true },
+      loading: false, error: null,
+    };
+    mock.writes = {
+      create: { mutateAsync: vi.fn(), isPending: false },
+      amend: { mutateAsync: vi.fn(), isPending: false },
+      retire: { mutateAsync: vi.fn(), isPending: false },
+      setRecipe: { mutateAsync: vi.fn(), isPending: false },
+    };
+    mock.cocktails = {
+      loading: false, error: null,
+      data: {
+        rows: [{
+          id: 'c1', name: 'Negroni', display_name: null, menu_section: 'Aperitivo',
+          method: 'stirred', glass: 'rocks', garnish: null, price: 18, description: null,
+        }],
+        count: 1, truncated: false, referenceRows: 55, recipesAvailable: false,
+        scopeNote: 'Only cocktails this restaurant owns.',
+      },
+    };
+    draw({ category: 'cocktails' });
+
+    expect(screen.getByText('Negroni')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Add a cocktail/ })).toBeNull();
+    expect(screen.getByTestId('cocktail-who-writes')).toHaveTextContent(
+      /An owner or a manager keeps this list/,
+    );
+
+    fireEvent.click(screen.getByText('Negroni'));
+    const leaf = screen.getByTestId('cocktail-leaf');
+    // The recipe is read, as anyone in the house may: on the chain it is the recipe sheet, which
+    // gates its own editing by `useCanEditRecipe` (the old textarea writer is retired, #1989).
+    expect(within(leaf).getByTestId('recipe-sheet-mounted')).toBeInTheDocument();
+    expect(within(leaf).queryByRole('button', { name: /^Amend$/ })).toBeNull();
+    expect(within(leaf).queryByRole('button', { name: /Take it off/ })).toBeNull();
+    expect(within(leaf).queryByRole('button', { name: /Amend the recipe/ })).toBeNull();
+    expect(within(leaf).queryByRole('button', { name: /Write the recipe/ })).toBeNull();
+  });
+
+  it('staff opening a cocktail with no recipe are not offered to write one', () => {
+    mock.manages = false;
+    mock.current = { ...base, registers: readout() };
+    mock.register = { data: registerVM({ register: 'cocktails', rows: [], counts: { total: 0, houseRows: 0, matched: 0, matchedLoosely: 0, catalogueOnly: 0 } }), loading: false, error: null, refetch: () => {} };
+    mock.recipe = { data: { cocktailId: 'c1', rows: [], count: 0, writable: true }, loading: false, error: null };
+    mock.writes = {
+      create: { mutateAsync: vi.fn(), isPending: false },
+      amend: { mutateAsync: vi.fn(), isPending: false },
+      retire: { mutateAsync: vi.fn(), isPending: false },
+      setRecipe: { mutateAsync: vi.fn(), isPending: false },
+    };
+    mock.cocktails = {
+      loading: false, error: null,
+      data: {
+        rows: [{ id: 'c1', name: 'Negroni', display_name: null, menu_section: null, method: null, glass: null, garnish: null, price: null, description: null }],
+        count: 1, truncated: false, referenceRows: 0, recipesAvailable: false, scopeNote: 'Only cocktails this restaurant owns.',
+      },
+    };
+    draw({ category: 'cocktails' });
+    fireEvent.click(screen.getByText('Negroni'));
+    const leaf = screen.getByTestId('cocktail-leaf');
+    // The recipe sheet is mounted (it gates its own editing); the register offers no writer of its own.
+    expect(within(leaf).getByTestId('recipe-sheet-mounted')).toBeInTheDocument();
+    expect(within(leaf).queryByRole('button', { name: /Write the recipe/ })).toBeNull();
+  });
+
+  it('staff on an empty list are not told to add one', () => {
+    mock.manages = false;
+    mock.current = { ...base, registers: readout() };
+    mock.register = { data: registerVM({ register: 'cocktails', rows: [], counts: { total: 0, houseRows: 0, matched: 0, matchedLoosely: 0, catalogueOnly: 0 } }), loading: false, error: null, refetch: () => {} };
+    mock.writes = {
+      create: { mutateAsync: vi.fn(), isPending: false },
+      amend: { mutateAsync: vi.fn(), isPending: false },
+      retire: { mutateAsync: vi.fn(), isPending: false },
+      setRecipe: { mutateAsync: vi.fn(), isPending: false },
+    };
+    mock.cocktails = {
+      loading: false, error: null,
+      data: { rows: [], count: 0, truncated: false, referenceRows: 0, recipesAvailable: false, scopeNote: 'Only cocktails this restaurant owns.' },
+    };
+    draw({ category: 'cocktails' });
+    expect(screen.getByTestId('cocktails-empty')).toHaveTextContent(/the list is empty, not unread\.$/);
+    expect(screen.getByTestId('cocktails-empty')).not.toHaveTextContent(/Add one above/);
+  });
+
+  it('an owner or manager is offered the two acts and the recipe sheet, and sees no staff line', () => {
+    mock.current = { ...base, registers: readout() };
+    mock.register = { data: registerVM({ register: 'cocktails', rows: [], counts: { total: 0, houseRows: 0, matched: 0, matchedLoosely: 0, catalogueOnly: 0 } }), loading: false, error: null, refetch: () => {} };
+    mock.recipe = {
+      data: { cocktailId: 'c1', rows: [{ id: 'l1', quantity: 30, unit: 'ml', free_text: 'gin' }], count: 1, writable: true },
+      loading: false, error: null,
+    };
+    mock.writes = {
+      create: { mutateAsync: vi.fn(), isPending: false },
+      amend: { mutateAsync: vi.fn(), isPending: false },
+      retire: { mutateAsync: vi.fn(), isPending: false },
+      setRecipe: { mutateAsync: vi.fn(), isPending: false },
+    };
+    mock.cocktails = {
+      loading: false, error: null,
+      data: {
+        rows: [{ id: 'c1', name: 'Negroni', display_name: null, menu_section: null, method: null, glass: null, garnish: null, price: 18, description: null }],
+        count: 1, truncated: false, referenceRows: 0, recipesAvailable: false, scopeNote: 'Only cocktails this restaurant owns.',
+      },
+    };
+    draw({ category: 'cocktails' });
+    expect(screen.queryByTestId('cocktail-who-writes')).toBeNull();
+    fireEvent.click(screen.getByText('Negroni'));
+    const leaf = screen.getByTestId('cocktail-leaf');
+    expect(within(leaf).getByRole('button', { name: /^Amend$/ })).toBeEnabled();
+    expect(within(leaf).getByRole('button', { name: /Take it off the list/ })).toBeEnabled();
+    expect(within(leaf).getByTestId('recipe-sheet-mounted')).toBeInTheDocument();
   });
 
   it('an unknown ?register value opens the overview rather than an invented register', () => {
@@ -1866,8 +2016,49 @@ describe('what this house’s book is called', () => {
     );
   });
 
-  it('an unestablished house keeps the route’s own name and claims nothing', () => {
+  it('holds the registers section frame while the readout is read (CLS)', () => {
     mock.current = { ...base, registers: null, registersLoading: true };
+    draw();
+    expect(screen.getAllByTestId('register-held')).toHaveLength(2);
+    expect(screen.getByTestId('registers-grid')).toBeInTheDocument();
+  });
+
+  it('mounts the lower sections only after the registers read settles (CLS)', () => {
+    mock.current = { ...base, registers: null, registersLoading: true };
+    draw();
+    expect(screen.queryByText('In the building tonight')).toBeNull();
+    // The signature is mounted but not drawn (r90): a hidden element holds its room and is never a shift.
+    expect((screen.getByText(/Every figure here was read/).closest('footer') as HTMLElement).style.visibility).toBe('hidden');
+  });
+
+  it('mounts the lower sections once the readout is in', () => {
+    mock.current = { ...base, registers: readout(), registersLoading: false };
+    draw();
+    expect(screen.getByText('In the building tonight')).toBeInTheDocument();
+    expect(screen.getByText(/Every figure here was read/)).toBeInTheDocument();
+  });
+
+  it('draws no held frame once the readout is in', () => {
+    mock.current = { ...base, registers: readout(), registersLoading: false };
+    draw();
+    expect(screen.queryAllByTestId('register-held')).toHaveLength(0);
+  });
+
+  it('the two rule notes are not drawn while the registers read is in flight, and are once it settles', () => {
+    mock.current = { ...base, registers: null, registersLoading: true };
+    const { unmount } = draw();
+    expect(screen.queryByTestId('cellar-naming-rule')).toBeNull();
+    expect(screen.queryByTestId('cellar-view-rule')).toBeNull();
+    expect(screen.queryByTestId('library-by-kind')).toBeNull();
+    unmount();
+    mock.current = { ...base, registers: carrying('wines'), registersLoading: false };
+    draw();
+    expect(screen.getByTestId('cellar-naming-rule')).toBeTruthy();
+    expect(screen.getByTestId('cellar-view-rule')).toBeTruthy();
+  });
+
+  it('an unestablished house keeps the route’s own name and claims nothing', () => {
+    mock.current = { ...base, registers: null, registersLoading: false };
     draw();
     expect(screen.getByTestId('cellar-headline')).toHaveTextContent('The Cellar');
     expect(screen.getByTestId('cellar-naming-rule')).toHaveTextContent(/has not been established/);
@@ -2306,10 +2497,9 @@ describe('CellarNext — first paint is the loaded layout (r90)', () => {
     create: { mutateAsync: vi.fn(), isPending: false },
     amend: { mutateAsync: vi.fn(), isPending: false },
     retire: { mutateAsync: vi.fn(), isPending: false },
-    setRecipe: { mutateAsync: vi.fn(), isPending: false },
   };
 
-  it('while the cocktail list is read it holds the table: head and three empty rows, hidden from a screen reader', () => {
+  it('while the cocktail list is read it holds the table: head and one empty row (nothing is known of the list), hidden from a screen reader', () => {
     mock.current = { ...base, registers: readout() };
     mock.register = cocktailsRegister;
     mock.writes = writes;
@@ -2318,7 +2508,7 @@ describe('CellarNext — first paint is the loaded layout (r90)', () => {
     expect(screen.getByText('Reading this house’s cocktails…')).toHaveAttribute('role', 'status');
     const room = screen.getByTestId('cocktails-reading-room');
     expect(room).toHaveAttribute('aria-hidden', 'true');
-    expect(room.querySelectorAll('tbody tr')).toHaveLength(3);
+    expect(room.querySelectorAll('tbody tr')).toHaveLength(1);
     expect(room.querySelectorAll('thead th')).toHaveLength(7);
   });
 
@@ -2377,6 +2567,6 @@ describe('CellarNext — first paint is the loaded layout (r90)', () => {
     unmount();
     mock.current = { ...base, registers: readout(), registersLoading: false };
     const read = draw();
-    expect((read.container.querySelector('footer') as HTMLElement).style.visibility).toBe('visible');
+    expect((read.container.querySelector('footer') as HTMLElement).style.visibility).toBe('');
   });
 });

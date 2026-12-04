@@ -4,10 +4,12 @@
  *
  * A counted line points at a thing on the house's shelf (F2). A line that is
  * not counted (garnish, ice, water, a top of soda) keeps its words and never
- * takes stock or costs anything, so choosing "Not counted" drops the link.
+ * takes stock or costs anything. Choosing "Not counted" keeps the link in the draft,
+ * dimmed, so one tap back (or the Undo) restores it; the save and the cost
+ * preview send no item for an uncounted line (the table forbids one).
  * The amount and unit rules live in `units.ts`.
  */
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { Link, useInRouterContext } from 'react-router-dom';
 import { Link2, Trash2 } from 'lucide-react';
 import type { RecipeLineRole, RecipeLineStatus, ShelfItem, StatedWeights, WeighedBy, WeightNeeded } from '../../../../services/api/recipes';
@@ -20,6 +22,9 @@ export interface DraftRow {
   key: string;
   role: RecipeLineRole;
   inventoryId: string | null;
+  /** A made line: the house-made component it draws, kept so a save sends it back. */
+  componentId?: string | null;
+  componentName?: string | null;
   itemName: string | null;
   itemKind: string | null;
   /** How the shelf counts the linked item; used to say why a line has no price. */
@@ -36,6 +41,10 @@ export interface DraftRow {
    */
   storedQty?: number | null;
   unit: RecipeUnit | '';
+  /** A stocked line's usable share, 1 to 100 (45: lime juice from whole limes); null is all of it. Undefined only on an older kept draft. */
+  usablePct?: number | null;
+  /** What is typed in the Usable % box, once it is touched. */
+  usableText?: string;
   /** What the server last said about this line; dropped once it is edited. */
   saved: {
     status: RecipeLineStatus;
@@ -80,6 +89,34 @@ export function weighedWords(w: WeighedBy, item: string, sayGrams: SayGrams = pl
 export function rowQty(row: DraftRow): number | null {
   if (row.storedQty != null && row.storedQty > 0 && row.qtyText === qtyText(row.storedQty)) return row.storedQty;
   return readQty(row.qtyText, row.unit);
+}
+
+export const USABLE_BAD = 'Usable share is a percent from 1 to 100.';
+
+/** A share as typed ("45", "45,5"): empty is null (all of it); 1 to 100 with two decimals at most; else 'bad'. */
+export function readUsable(text: string): number | null | 'bad' {
+  const s = text.trim();
+  if (!s) return null;
+  if (!/^\d{1,3}(?:[.,]\d{1,2})?$/.test(s)) return 'bad';
+  const n = Number(s.replace(',', '.'));
+  return n >= 1 && n <= 100 ? n : 'bad';
+}
+
+/** The line's usable share: what is typed once touched, else what was saved. Only a stocked line has one. */
+export function rowUsable(row: DraftRow): number | null | 'bad' {
+  if (row.role !== 'stocked') return null;
+  if (row.usableText !== undefined) return readUsable(row.usableText);
+  return row.usablePct ?? null;
+}
+
+/** The box's text for a saved share: "45", "45.5"; empty for all of it. */
+const usableBox = (n: number | null | undefined) => (n == null ? '' : String(n));
+
+/** "45% usable" in the house's percent form; null when the line takes all of what is bought. */
+export function usableWords(row: DraftRow, sayPct?: (points: number) => string): string | null {
+  const u = rowUsable(row);
+  if (typeof u !== 'number' || u >= 100) return null;
+  return `${sayPct ? sayPct(u) : `${u}%`} usable`;
 }
 
 export function rowName(row: DraftRow): string {
@@ -131,6 +168,13 @@ export function rowNote(
   say: ((n: number) => string) | null,
   words: RecipeWords = recipeWords('cocktail'),
 ): { tone: 'warn' | 'ink'; text: string } | null {
+  if (row.role === 'made') {
+    const mix = row.componentName ?? rowName(row);
+    if (!say || !row.saved) return null;
+    return row.saved.costPerServe != null
+      ? { tone: 'ink', text: `${costWords(row.saved, say)} a ${words.unit}, from ${mix}.` }
+      : { tone: 'warn', text: `No price yet: ${mix} is not fully priced, so this line is not either.` };
+  }
   if (row.role !== 'stocked') return null;
   if (!row.inventoryId) {
     return {
@@ -188,7 +232,7 @@ export function rowNote(
   if (basis === 'unit_mismatch') {
     return {
       tone: 'warn',
-      text: `No price: this line is ${measuredHow(row.unit)}, but ${item} is counted ${countedHow(row.itemUom)}. Change the unit, or link the item it ${words.comesFrom} from.`,
+      text: `No price: this line is ${measuredHow(row.unit)}, but ${item} is counted ${countedHow(row.itemUom)}. Change the unit, or link the item it ${words.comesFrom}.`,
     };
   }
   // A delivery checked in at the door is costed only once it is verified
@@ -242,7 +286,8 @@ export function GoodLink({ row }: { row: DraftRow }) {
 }
 
 /** A line as a staff member reads it: no inputs, no money, and no warning that is not theirs to act on. */
-export function LineRowRead({ row }: { row: DraftRow }) {
+export function LineRowRead({ row, sayPct }: { row: DraftRow; sayPct?: (points: number) => string }) {
+  const usable = usableWords(row, sayPct);
   return (
     <li className="cl-rcp-line" data-role={row.role} data-testid="recipe-line">
       <div className="cl-rcp-read">
@@ -253,6 +298,8 @@ export function LineRowRead({ row }: { row: DraftRow }) {
             <span className="cl-dim"> · {row.label}</span>
           ) : null}
           {row.role === 'untracked' ? <span className="cl-dim"> · not counted</span> : null}
+          {row.role === 'made' ? <span className="cl-dim"> · made in the house</span> : null}
+          {usable ? <span className="cl-dim" data-testid="recipe-line-usable"> · {usable}</span> : null}
         </span>
         <GoodLink row={row} />
       </div>
@@ -342,9 +389,28 @@ export default function LineRow({
   const words = recipeWords(kind);
   const id = useId();
   const [picking, setPicking] = useState(false);
+  // What the line cost a serve just before it was switched off, for 3 s, so the one tap can be undone.
+  // After the 3 s the row keeps its room, unseen, until the line is edited again, so its going shifts nothing (r103 need 4).
+  const [undo, setUndo] = useState<{ cost: number | null; saved: DraftRow['saved']; spent: boolean } | null>(null);
+  const undoOpen = undo !== null && !undo.spent;
+  useEffect(() => {
+    if (!undoOpen) return;
+    const t = setTimeout(() => setUndo((u) => (u ? { ...u, spent: true } : u)), 3000);
+    return () => clearTimeout(t);
+  }, [undoOpen]);
   const [reweighing, setReweighing] = useState(false);
+  // An edit to the line itself (not the switch) ends the undo and its room.
+  const edit = (patch: Partial<DraftRow>) => {
+    setUndo(null);
+    onChange(patch);
+  };
+  // The kept `saved` figure is for the amount the line had when it was switched off: once the amount, unit or link changes it is stale, and Undo would put back a cost for a different line.
+  useEffect(() => setUndo(null), [row.qtyText, row.unit, row.inventoryId]);
   const stocked = row.role === 'stocked';
+  // A made line draws a house-made mix: its amount and unit are edited here, what it is made from is not.
+  const made = row.role === 'made';
   const qty = rowQty(row);
+  const usableBad = stocked && rowUsable(row) === 'bad';
 
   const [added, setAdded] = useState<string | null>(null);
   const pick = (item: ShelfItem, said?: string) => {
@@ -387,7 +453,11 @@ export default function LineRow({
               )}
             </button>
           ) : null}
-          {stocked ? <GoodLink row={row} /> : (
+          {made ? (
+            <span className="cl-dim" data-testid="made-from">
+              Made in the house: {row.componentName ?? row.label}
+            </span>
+          ) : stocked ? <GoodLink row={row} /> : (
             <>
               <label htmlFor={`${id}-label`} className="cl-sr">What it is</label>
               <input
@@ -395,9 +465,14 @@ export default function LineRow({
                 className="cl-field cl-focus"
                 value={row.label}
                 placeholder={words.notCountedPlaceholder}
-                onChange={(e) => onChange({ label: e.target.value })}
+                onChange={(e) => edit({ label: e.target.value })}
                 style={{ width: '100%' }}
               />
+              {row.inventoryId ? (
+                <span className="cl-dim cl-rcp-kept" data-testid="kept-link">
+                  Linked to {row.itemName ?? 'a shelf item'} until you save; saving a line that is not counted drops its link.
+                </span>
+              ) : null}
             </>
           )}
         </div>
@@ -410,7 +485,7 @@ export default function LineRow({
           value={row.qtyText}
           placeholder="30"
           aria-invalid={qty === null}
-          onChange={(e) => onChange({ qtyText: e.target.value, storedQty: null, saved: null })}
+          onChange={(e) => edit({ qtyText: e.target.value, storedQty: null, saved: null })}
         />
 
         <label htmlFor={`${id}-unit`} className="cl-sr">Unit</label>
@@ -419,7 +494,7 @@ export default function LineRow({
           className="cl-field cl-focus cl-rcp-unit"
           value={row.unit}
           aria-invalid={row.unit === ''}
-          onChange={(e) => onChange({ unit: e.target.value as RecipeUnit | '', saved: null })}
+          onChange={(e) => edit({ unit: e.target.value as RecipeUnit | '', saved: null })}
         >
           <option value="">unit</option>
           {unitChoices(words.units, row.unit).map((u) => (
@@ -430,18 +505,21 @@ export default function LineRow({
         <button
           type="button"
           role="switch"
-          aria-checked={stocked}
+          aria-checked={stocked || made}
+          disabled={made}
           className="cl-btn cl-focus cl-rcp-switch"
           data-on={stocked}
-          onClick={() =>
-            onChange(
-              stocked
-                ? { role: 'untracked', inventoryId: null, itemName: null, itemKind: null, itemUom: null, itemGone: null, saved: null }
-                : { role: 'stocked', saved: null },
-            )
-          }
+          onClick={() => {
+            if (stocked) {
+              setUndo({ cost: row.saved?.costPerServe ?? null, saved: row.saved, spent: false });
+              onChange({ role: 'untracked', saved: null });
+            } else {
+              setUndo(null);
+              onChange({ role: 'stocked', saved: null });
+            }
+          }}
         >
-          {stocked ? 'Counted from the shelf' : 'Not counted'}
+          {made ? 'Counted from the mix' : stocked ? 'Counted from the shelf' : 'Not counted'}
         </button>
 
         <button
@@ -453,6 +531,25 @@ export default function LineRow({
           <Trash2 size={13} aria-hidden />
         </button>
       </div>
+      {stocked ? (
+        <div className="cl-rcp-usable" data-testid="recipe-line-usable-box">
+          <label htmlFor={`${id}-usable`}>Usable %</label>
+          <input
+            id={`${id}-usable`}
+            className="cl-field cl-focus cl-num cl-rcp-usable-in"
+            inputMode="decimal"
+            value={row.usableText ?? usableBox(row.usablePct)}
+            placeholder="all"
+            aria-invalid={usableBad}
+            aria-describedby={`${id}-usable-said`}
+            onChange={(e) => edit({ usableText: e.target.value, saved: null })}
+          />
+          {/* One slot for the hint and the refusal, so a bad keystroke moves nothing below it. */}
+          <span id={`${id}-usable-said`} aria-live="polite" className={usableBad ? 'cl-rcp-usable-bad' : 'cl-dim'}>
+            {usableBad ? USABLE_BAD : 'Empty is all of it.'}
+          </span>
+        </div>
+      ) : null}
       {picking ? (
         <ShelfPicker
           initial={row.inventoryId ? '' : row.label}
@@ -485,6 +582,31 @@ export default function LineRow({
           onWeighed={onWeighed}
           thing={words.thing}
         />
+      ) : null}
+      {undo && !stocked ? (
+        <p
+          className="cl-rcp-undo"
+          role="status"
+          data-testid={undo.spent ? 'not-counted-undo-room' : 'not-counted-undo'}
+          data-spent={undo.spent}
+          aria-hidden={undo.spent}
+        >
+          {say && undo.cost != null
+            ? `Not counted now: the cost drops by ${say(undo.cost)} a ${words.unit}.`
+            : 'Not counted now: the cost no longer includes this line.'}{' '}
+          <button
+            type="button"
+            className="cl-rcp-undo-btn cl-focus"
+            tabIndex={undo.spent ? -1 : undefined}
+            disabled={undo.spent}
+            onClick={() => {
+              onChange({ role: 'stocked', saved: undo.saved });
+              setUndo(null);
+            }}
+          >
+            Undo
+          </button>
+        </p>
       ) : null}
     </li>
   );

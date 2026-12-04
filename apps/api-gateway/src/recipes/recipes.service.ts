@@ -7,10 +7,11 @@ import {
   NotFoundException,
   ServiceUnavailableException,
 } from "@nestjs/common";
+import { photoUrlOf } from "./drink-photo.service";
 import { DatabaseService } from "../database/database.service";
 import { seesHouseAmounts } from "../dashboard/amounts-for-role";
 import { mergeAgreedLotCost, mergeInvoiceLotCost } from "../analytics/inventory-cost";
-import { BaseUnit, CostItem, recipeCost } from "./recipe-cost";
+import { BaseUnit, BASE_UNIT_WORDS, CostItem, componentPerBase, recipeCost } from "./recipe-cost";
 import { PreviewCostDto, SaveRecipeDto, StateWeightsDto } from "./dto/recipes.dto";
 import { FIGURE_KEYS, ItemFigures, ServeNutrition, serveNutrition } from "./recipe-nutrition";
 import { shelfSearchPattern } from "./name-fold";
@@ -23,6 +24,9 @@ const SHELF_FAILED = "We could not read the shelf just now.";
 export const NOT_THIS_VERSION = "That version is not one of this drink's.";
 export const DISH_NOT_THIS_HOUSE = "This dish is not on this house's list.";
 export const NOT_THIS_DISH_VERSION = "That version is not one of this dish's.";
+
+/** A house-made component as a line that draws it reads it: its name, its cost per base unit, the kind of unit it is made in. */
+type MadeRate = { name: string; perBase: number | null; baseUnit: BaseUnit | null };
 
 /** What a recipe belongs to (ADR 0366): a drink (`cocktails`) or a plate (`dishes`). */
 export type OwnerKind = "cocktail" | "dish";
@@ -64,6 +68,19 @@ export const MAX_LINE_QTY = 100_000;
 export const MAX_YIELD_SERVES = 1_000;
 
 /**
+ * The database's unit-mismatch refusal names the stored base units ("measured in
+ * mg, but the component is made in ml10"). Say grams, millilitres or pieces
+ * instead; the refusal itself is unchanged (a volume is never turned into a
+ * weight).
+ */
+export function sayBaseUnits(message: string): string {
+  return message.replace(
+    /is measured in (ml10|mg|each_milli), but the component is made in (ml10|mg|each_milli)/,
+    (_m, a: BaseUnit, b: BaseUnit) => `is measured in ${BASE_UNIT_WORDS[a]}, but the component is made in ${BASE_UNIT_WORDS[b]}`,
+  );
+}
+
+/**
  * The most a stated weight may be (r28 gap 7): one piece up to 50 kg (a whole
  * lamb, a wheel of cheese), one ml up to 5 g (honey is 1.4, syrups under 2).
  * A figure past these is a slip, such as grams per litre typed as grams per ml.
@@ -74,6 +91,16 @@ export const WEIGHT_NOT_THIS_HOUSE = "That good is not on this house's shelf.";
 export const WEIGHT_SAVE_FAILED = "We could not keep that weight just now. Nothing was changed.";
 
 /** A stated weight from the database (numeric arrives as a string), or null. */
+/** Ids sent in one `in()` for the component reads; the same 20 as dishes.service's ID_CHUNK (imported there, so not from there). */
+const COMPONENT_CHUNK = 20;
+/** PostgREST's row cap, which the component line read pages past. */
+const COMPONENT_PAGE = 1000;
+const chunked = <T>(xs: T[], n: number): T[][] => {
+  const out: T[][] = [];
+  for (let i = 0; i < xs.length; i += n) out.push(xs.slice(i, i + n));
+  return out;
+};
+
 function grams(v: unknown): number | null {
   if (v === null || v === undefined || v === "") return null;
   const n = Number(v);
@@ -117,7 +144,7 @@ export class RecipesService {
     const { data, error } = await this.db
       .getClient()
       .from("dishes")
-      .select("id, name, menu_section, price, description")
+      .select("id, name, menu_section, price, description, yield_qty_base, yield_base_unit")
       .eq("id", dishId)
       .eq("restaurant_id", restaurantId)
       .is("deleted_at", null)
@@ -172,6 +199,8 @@ export class RecipesService {
         price: money && dish.price != null ? Number(dish.price) : null,
         description: dish.description ?? null,
       },
+      // What one batch makes, when the house said (ADR 0397); not money, every role reads it.
+      yield: dish.yield_qty_base != null && dish.yield_base_unit ? { qtyBase: Number(dish.yield_qty_base), baseUnit: dish.yield_base_unit as BaseUnit } : null,
       current,
       cost,
       whatIsIn,
@@ -186,7 +215,7 @@ export class RecipesService {
     // The house check and the pointer reads go at once (gap 17). When the
     // check refuses another house's drink, what the other reads found is
     // dropped with the 404 and never answered.
-    const [cocktail, pointer, count, legacy] = await Promise.all([
+    const [cocktail, pointer, count, legacy, photoUrl] = await Promise.all([
       this.houseCocktail(restaurantId, cocktailId),
       client
         .from("recipe_current")
@@ -204,6 +233,8 @@ export class RecipesService {
         .select("free_text, quantity, unit, sort_order, beverages(name), master_wine_library(name)")
         .eq("cocktail_id", cocktailId)
         .order("sort_order", { ascending: true }),
+      // The drink's photo (r110 drinks-g3), for any role; a failed read is no photo, never a failed recipe.
+      photoUrlOf(client, restaurantId, cocktailId),
     ]);
     if (pointer.error) this.failed("current pointer read", pointer.error);
     if (count.error) this.failed("version count read", count.error);
@@ -235,6 +266,7 @@ export class RecipesService {
         garnish: cocktail.garnish ?? null,
         method: cocktail.method ?? null,
         description: cocktail.description ?? null,
+        photoUrl,
       },
       current,
       cost,
@@ -321,6 +353,103 @@ export class RecipesService {
   }
 
   /**
+   * What one base unit of each house-made component costs at today's prices
+   * (ADR 0397): each component's current version, priced as one batch, over what
+   * the batch makes. A component that is gone, has no recipe, is not wholly
+   * priced, or sits deeper than three levels has `perBase: null`, which prices
+   * the line that draws it as unknown, never as free. Components that use
+   * components are read one level at a time, so a loop the database already
+   * refuses could not be walked past the depth cap.
+   */
+  async componentRates(
+    restaurantId: string,
+    componentIds: string[],
+    money: boolean,
+    depth: number,
+  ): Promise<Map<string, { name: string; perBase: number | null; partial?: boolean; baseUnit?: string | null }>> {
+    const out = new Map<string, { name: string; perBase: number | null; partial?: boolean; baseUnit?: string | null }>();
+    if (!componentIds.length) return out;
+    const client = this.db.getClient();
+    // PostgREST answers at most 1,000 rows a request, silently. A list of drinks
+    // sends every made component of every drink here at once, so the reads are
+    // chunked by id and the line read is paged (r106 review 1, ADR 0020): a cut
+    // answer would price a drink from part of its mix and call it complete.
+    const dishRows: any[] = [];
+    const versionOf = new Map<string, string>();
+    for (const part of chunked(componentIds, COMPONENT_CHUNK)) {
+      const [dishes, pointers] = await Promise.all([
+        client
+          .from("dishes")
+          .select("id, name, yield_qty_base, yield_base_unit, deleted_at")
+          .eq("restaurant_id", restaurantId)
+          .in("id", part),
+        client
+          .from("recipe_current_dish")
+          .select("dish_id, version_id")
+          .eq("restaurant_id", restaurantId)
+          .in("dish_id", part),
+      ]);
+      if (dishes.error) this.failed("component read", dishes.error);
+      if (pointers.error) this.failed("component recipe read", pointers.error);
+      dishRows.push(...((dishes.data ?? []) as any[]));
+      for (const p of (pointers.data ?? []) as any[]) versionOf.set(p.dish_id as string, p.version_id as string);
+    }
+    const versionIds = [...new Set(versionOf.values())];
+    const linesOf = new Map<string, any[]>();
+    for (const part of chunked(versionIds, COMPONENT_CHUNK)) {
+      for (let from = 0; ; from += COMPONENT_PAGE) {
+        const lineRead = await client
+          .from("recipe_lines")
+          .select("version_id, role, inventory_id, component_dish_id, qty_base, base_unit, usable_pct")
+          .eq("restaurant_id", restaurantId)
+          .in("version_id", part)
+          .order("id", { ascending: true })
+          .range(from, from + COMPONENT_PAGE - 1);
+        if (lineRead.error) this.failed("component line read", lineRead.error);
+        const page = (lineRead.data ?? []) as any[];
+        for (const l of page) linesOf.set(l.version_id, [...(linesOf.get(l.version_id) ?? []), l]);
+        if (page.length < COMPONENT_PAGE) break;
+      }
+    }
+    const rows = [...linesOf.values()].flat();
+    const priceIds = [...new Set(rows.map((l) => l.inventory_id).filter(Boolean))] as string[];
+    const pricing = { items: new Map<string, any>(), lots: new Map<string, any>() };
+    for (const part of chunked(priceIds, 100)) {
+      const read = await this.readPricing(restaurantId, part, money);
+      read.items.forEach((v, k) => pricing.items.set(k, v));
+      read.lots.forEach((v, k) => pricing.lots.set(k, v));
+    }
+    const { items, lots } = pricing;
+    const inner =
+      depth >= 3
+        ? new Map<string, { name: string; perBase: number | null; partial?: boolean; baseUnit?: string | null }>()
+        : await this.componentRates(restaurantId, [...new Set(rows.map((l) => l.component_dish_id).filter(Boolean))] as string[], money, depth + 1);
+    for (const d of dishRows) {
+      const lines = linesOf.get(versionOf.get(d.id) ?? "") ?? [];
+      const batch = recipeCost(
+        lines.map((l) => ({
+          role: l.role,
+          made: l.component_dish_id ? (inner.get(l.component_dish_id) ?? null) : null,
+          inventoryId: l.inventory_id,
+          qtyBase: Number(l.qty_base),
+          baseUnit: l.base_unit as BaseUnit,
+          item: (l.inventory_id && (items.get(l.inventory_id) as CostItem)) || null,
+          lot: (l.inventory_id && lots.get(l.inventory_id)) || null,
+          usablePct: l.usable_pct ?? null,
+        })),
+        1,
+      );
+      out.set(d.id, {
+        name: d.name,
+        perBase: d.deleted_at || !lines.length ? null : componentPerBase(batch, d.yield_qty_base),
+        partial: batch.partial > 0,
+        baseUnit: (d.yield_base_unit as string | null) ?? null,
+      });
+    }
+    return out;
+  }
+
+  /**
    * One saved version as the sheet reads it: its lines linked to the house's
    * items, each line's cost at today's prices, and (for the current version)
    * what is in a serve. The version is read by its id AND the house, so a
@@ -350,7 +479,7 @@ export class RecipesService {
       versionQuery.maybeSingle(),
       client
         .from("recipe_lines")
-        .select("id, position, role, inventory_id, label, qty_entered, unit_code, qty_base, base_unit, usable_pct")
+        .select("id, position, role, inventory_id, component_dish_id, label, qty_entered, unit_code, qty_base, base_unit, usable_pct")
         .eq("version_id", versionId)
         .eq("restaurant_id", restaurantId)
         .order("position", { ascending: true }),
@@ -368,13 +497,16 @@ export class RecipesService {
     // other (r28 recipes audit, gap 17). whatIsIn never throws; a failed
     // pricing read still fails the whole sheet.
     const v = version.data as Record<string, any>;
-    const [{ items, lots }, whatIsIn] = await Promise.all([
+    const madeIds = [...new Set(rows.map((l) => l.component_dish_id).filter(Boolean))] as string[];
+    const [{ items, lots }, whatIsIn, components] = await Promise.all([
       this.readPricing(restaurantId, ids, money),
       withWhatIsIn ? this.whatIsIn(restaurantId, ids, rows, Number(v.yield_serves), kind) : Promise.resolve(null),
+      this.componentRates(restaurantId, madeIds, money, 1),
     ]);
     const priced = recipeCost(
       rows.map((l) => ({
         role: l.role,
+        made: l.component_dish_id ? (components.get(l.component_dish_id) ?? null) : null,
         inventoryId: l.inventory_id,
         qtyBase: Number(l.qty_base),
         baseUnit: l.base_unit as BaseUnit,
@@ -399,6 +531,9 @@ export class RecipesService {
           position: l.position,
           role: l.role,
           inventoryId: l.inventory_id ?? null,
+          // A made line names the component it draws (ADR 0397).
+          componentId: l.component_dish_id ?? null,
+          componentName: money ? (priced.lines[i].throughComponent ?? null) : null,
           label: l.label,
           itemName: item?.display_name ?? null,
           itemKind: item?.kind ?? null,
@@ -692,7 +827,7 @@ export class RecipesService {
             `Ingredient ${i + 1} (${l.label}): the usable share is a number of percent, from 1 to 100.`,
           );
         }
-        if (l.role === "untracked" && u !== 100) {
+        if (l.role !== "stocked" && u !== 100) {
           throw new BadRequestException(`Ingredient ${i + 1} (${l.label}) is not counted, so it has no usable share.`);
         }
       }
@@ -719,6 +854,7 @@ export class RecipesService {
       p_lines: dto.lines.map((l) => ({
         role: l.role,
         inventoryId: l.inventoryId ?? null,
+        componentId: l.componentId ?? null,
         label: l.label,
         qty: l.qty,
         unit: l.unit,
@@ -745,6 +881,7 @@ export class RecipesService {
       p_lines: dto.lines.map((l) => ({
         role: l.role,
         inventoryId: l.inventoryId ?? null,
+        componentId: l.componentId ?? null,
         label: l.label,
         qty: l.qty,
         unit: l.unit,
@@ -757,7 +894,7 @@ export class RecipesService {
   private saved(data: unknown, error: { code?: string; message: string } | null) {
     if (error) {
       if (error.code === "RCP09") throw new ConflictException(STALE_SAVE);
-      if (error.code === "RCP00") throw new BadRequestException(error.message);
+      if (error.code === "RCP00") throw new BadRequestException(sayBaseUnits(error.message));
       this.logger.error(`recipes: save failed: ${error.message}`);
       throw new InternalServerErrorException(SAVE_FAILED);
     }

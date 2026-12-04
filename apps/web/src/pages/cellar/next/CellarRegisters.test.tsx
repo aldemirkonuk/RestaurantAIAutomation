@@ -15,6 +15,8 @@ import CellarRegistersStep from './CellarRegistersStep';
 import RegisterNotice from './NeedsItemsNotice';
 import RegisterEvidenceLine from './RegisterEvidenceLine';
 import { ownRowsOf, type RegisterId } from './cellar-format';
+import { REGISTER_SOURCE } from './registerShapes';
+
 import type { CellarRegistersVM, RegisterReadoutVM } from './useCellarNextData';
 
 const ALL: RegisterId[] = [
@@ -408,5 +410,14 @@ describe('ownRowsOf', () => {
     expect(ownRowsOf({ inventoryRows: 3, menuRows: 1 })).toBe(4);
     expect(ownRowsOf({ inventoryRows: null, menuRows: null, listRows: null })).toBe(0);
     expect(ownRowsOf(undefined)).toBe(0);
+  });
+});
+
+describe('the cocktails register says old recipes are read only', () => {
+  it('names no table and no writer, and points to the recipe sheet', () => {
+    const said = REGISTER_SOURCE.cocktails.missing;
+    expect(said).not.toMatch(/cocktail_ingredients|has a writer/);
+    expect(said).toMatch(/only read/);
+    expect(said).toMatch(/recipe sheet/);
   });
 });

@@ -108,12 +108,43 @@ describe('the five states, in words', () => {
   });
 });
 
+describe('a worked-out layer says how many counted lines it did not weigh (r103 need 5)', () => {
+  const basisLayer = (basis: object) => ({ ...layer(null, 'recipe'), method: 'computed', basis });
+  const base = { notKnown: [], lineSources: [], unknownNames: [] };
+  it.each([
+    [1, '1 counted ingredient is not weighed, so it adds nothing to the taste.'],
+    [3, '3 counted ingredients are not weighed, so they add nothing to the taste.'],
+  ])('%i counted line(s)', async (n, said) => {
+    api.get.mockResolvedValue(ready({ axes: { bitter: ax(4) } }, [basisLayer({ ...base, unweighed: n }) as never]));
+    mount();
+    expect((await screen.findByTestId('taste-not-weighed')).textContent).toBe(said);
+  });
+  it('names the unweighed line in the not-weighed sentence and leaves it out of "Worked out from"', async () => {
+    const lineSources = [{ name: 'Gin', from: 'good' }, { name: 'Salt Pinch', from: 'class_prior', weighed: false }];
+    api.get.mockResolvedValue(ready({ axes: { bitter: ax(4) } }, [basisLayer({ ...base, lineSources, unweighed: 1 }) as never]));
+    mount();
+    expect((await screen.findByTestId('taste-not-weighed')).textContent).toBe(
+      '1 counted ingredient (Salt Pinch) is not weighed, so it adds nothing to the taste.',
+    );
+    const from = screen.getByTestId('taste-worked-from').textContent ?? '';
+    expect(from).toContain('Gin');
+    expect(from).not.toContain('Salt Pinch');
+  });
+  it('says nothing when every counted line was weighed', async () => {
+    api.get.mockResolvedValue(ready({ axes: { bitter: ax(4) } }, [basisLayer({ ...base, unweighed: 0 }) as never]));
+    mount();
+    await screen.findByTestId('taste-card');
+    expect(screen.queryByTestId('taste-not-weighed')).toBeNull();
+  });
+});
+
 describe('a worked-out layer says what it rests on', () => {
   const basisLayer = (basis: object) => ({ ...layer(null, 'recipe'), method: 'computed', basis });
   const basis = {
     notKnown: ['sweet', 'sour', 'salty'],
     lineSources: [{ name: 'Gin', from: 'good' }, { name: 'Lime juice', from: 'class_prior' }, { name: 'House shrub 7', from: 'unknown' }],
     unknownNames: ['House shrub 7'],
+    unweighed: 0,
   };
   it('axes not known are rows of words with no bar and never the band none; the sources and unknown lines are named', async () => {
     api.get.mockResolvedValue(ready({ axes: { bitter: ax(4) } }, [basisLayer(basis) as never]));
@@ -128,6 +159,11 @@ describe('a worked-out layer says what it rests on', () => {
     expect(screen.getByTestId('taste-worked-from').textContent).toBe('Worked out from: Gin (its own taste), Lime juice (typical of its kind).');
     expect(screen.getByTestId('taste-left-out').textContent).toBe('Left out because its taste is not known: House shrub 7.');
     expect(document.body.textContent).not.toMatch(/\d\.\d|conf/i);
+  });
+  it('a line from a class with an unverified figure is called an estimate, and the others keep their words', async () => {
+    api.get.mockResolvedValue(ready(null, [basisLayer({ ...basis, lineSources: [{ name: 'Gin', from: 'good' }, { name: 'Lime juice', from: 'class_prior' }, { name: 'Tomato', from: 'class_prior_estimate' }], unknownNames: [] }) as never]));
+    mount();
+    expect((await screen.findByTestId('taste-worked-from')).textContent).toBe('Worked out from: Gin (its own taste), Lime juice (typical of its kind), Tomato (typical of its kind, an estimate).');
   });
   it('a layer with no basis draws none of it', async () => {
     api.get.mockResolvedValue(ready({ axes: { bitter: ax(4) } }));

@@ -40,9 +40,9 @@ describe('recipeWords', () => {
     expect(recipeWords(undefined)).toBe(recipeWords('cocktail'));
   });
 
-  it("a dish line's notes say plate, dish and deliveries; a drink's are unchanged", () => {
+  it("a dish line's notes say plate, dish and goods; a drink's are unchanged", () => {
     const dish = recipeWords('dish');
-    expect(rowNote(row(), say, dish)?.text).toBe('$1.25 a plate, from the deliveries that have an invoice; some on hand have none yet.');
+    expect(rowNote(row(), say, dish)?.text).toBe('$1.25 a plate, from the goods that have an invoice; some on hand have none yet.');
     const whole = { status: 'priced', costPerServe: 1.25, costPerServeExact: 1.25, costBasis: 'invoice_lot_wac' } as unknown as DraftRow['saved'];
     expect(rowNote(row({ saved: whole }), say, dish)?.text).toBe('$1.25 a plate');
     expect(rowNote(row({ saved: whole }), say)?.text).toBe('$1.25 a serve');
@@ -53,7 +53,7 @@ describe('recipeWords', () => {
       "No price yet: your shelf doesn't say how much one pack of Olive Oil holds.",
     );
     expect(rowNote(row({ itemUom: 'case', saved: unpriced('pack_size_not_known') }), say, dish)?.text).toMatch(
-      /Link the line to the single bottle, tin or pack it comes from\.$/,
+      /Link the line to the single pack you buy it in\.$/,
     );
     // The drink default is word for word what the sheet said before the table.
     expect(rowNote(row(), say)?.text).toBe('$1.25 a serve, from the bottles that have an invoice; some on hand have none yet.');

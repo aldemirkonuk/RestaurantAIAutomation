@@ -11,7 +11,7 @@
  */
 import { apiClient } from './client';
 
-export type RecipeLineRole = 'stocked' | 'untracked';
+export type RecipeLineRole = 'stocked' | 'untracked' | 'made';
 export type RecipeLineStatus = 'linked' | 'not_linked' | 'untracked';
 
 export interface RecipeLine {
@@ -19,6 +19,9 @@ export interface RecipeLine {
   position: number;
   role: RecipeLineRole;
   inventoryId: string | null;
+  /** A made line: the house-made component it draws, and its name (money roles only). */
+  componentId?: string | null;
+  componentName?: string | null;
   label: string;
   itemName: string | null;
   itemKind: string | null;
@@ -30,6 +33,8 @@ export interface RecipeLine {
   unitCode: string;
   qtyBase: number;
   baseUnit: string;
+  /** The share of what is bought that the amount is, 1 to 100 (lime 45: 45 ml juice is 100 ml bought); null is all of it. Absent from an older gateway. */
+  usablePct?: number | null;
   status: RecipeLineStatus;
   /**
    * The line's own cost, rounded to the cent on its own: equal costs read the
@@ -163,6 +168,8 @@ export interface CocktailRecipe {
     garnish: string | null;
     method: string | null;
     description: string | null;
+    /** The drink's photo, a 10-minute signed URL (r110 drinks-g3); null or absent when it has none. */
+    photoUrl?: string | null;
   };
   current: RecipeVersion | null;
   cost: RecipeCost | null;
@@ -170,6 +177,8 @@ export interface CocktailRecipe {
   whatIsIn?: WhatIsIn | null;
   versionCount: number;
   legacyLines: LegacyRecipeLine[];
+  /** A dish: what one batch makes (ADR 0397); null until the house says. Absent on a drink. */
+  yield?: DishYield | null;
 }
 
 export interface RecipeVersionSummary {
@@ -191,17 +200,51 @@ export interface PastRecipeVersion {
 export interface SaveRecipeLine {
   role: RecipeLineRole;
   inventoryId: string | null;
+  /** A made line carries the component it draws back on save; the gateway refuses one that names nothing. */
+  componentId?: string | null;
   label: string;
   qty: number;
   unit: string;
+  /** A stocked line's usable share, 1 to 100; null is all of it. The gateway saves a missing one as null; the loose-lines queue sends it back as read, never dropped by a link. */
+  usablePct?: number | null;
+}
+
+/** GET /recipes/:rid/drinks/loose-lines (owner/manager): every counted line of a current drink recipe with no shelf good. */
+export interface LooseLineGroup {
+  key: string;
+  label: string;
+  /** `baseUnit` (ml10, mg, each_milli) is how the line is measured; absent from an older gateway. */
+  lines: Array<{ cocktailId: string; index: number; baseUnit?: string }>;
+  drinkCount: number;
+  proposed: ShelfItem | null;
+  sameName: number;
+}
+export interface LooseDrink {
+  cocktailId: string;
+  name: string;
+  versionId: string;
+  yieldServes: number;
+  method: string | null;
+  glass: string | null;
+  garnish: string | null;
+  lines: Array<Required<Pick<SaveRecipeLine, 'role' | 'inventoryId' | 'label' | 'qty' | 'unit'>> & { componentId: string | null; usablePct: number | null }>;
+}
+export interface LooseLines {
+  lineCount: number;
+  drinkCount: number;
+  /** With `linkedTo`: how many dishes' current recipes use the good too. */
+  dishCount?: number;
+  groups: LooseLineGroup[];
+  drinks: LooseDrink[];
 }
 
 export interface SaveRecipeBody {
   expectedVersionId: string | null;
   yieldServes: number;
-  method?: string;
-  glass?: string;
-  garnish?: string;
+  /** Null is "none": a whole version read back (the loose-lines queue) sends what it read. */
+  method?: string | null;
+  glass?: string | null;
+  garnish?: string | null;
   lines: SaveRecipeLine[];
 }
 
@@ -211,6 +254,8 @@ export interface PreviewCostLine {
   inventoryId: string | null;
   qtyEntered: number;
   unitCode: string;
+  /** As on a saved line, so the draft is priced as it will be saved. */
+  usablePct?: number | null;
 }
 
 export interface PreviewCostBody {
@@ -270,12 +315,30 @@ const ownerPath = (restaurantId: string, owner: string | RecipeOwner) => {
   return `${base(restaurantId)}/${o.kind === 'dish' ? 'dishes' : 'cocktails'}/${encodeURIComponent(o.id)}`;
 };
 
+/** What one batch makes, as stored: 700 ml is 7000 of ml10. */
+export interface DishYield {
+  qtyBase: number;
+  baseUnit: 'ml10' | 'mg' | 'each_milli' | string;
+}
+
 /** GET /dishes/:dishId as the gateway sends it. */
 interface DishRecipeAnswer extends Omit<CocktailRecipe, 'cocktail' | 'kind'> {
   dish: { id: string; name: string; section: string | null; price: number | null; description: string | null };
 }
 
 export const recipesApi = {
+  /** PUT a drink's photo (owner/manager); the gateway strips its metadata (r110 drinks-g3). */
+  async putPhoto(restaurantId: string, cocktailId: string, imageBase64: string): Promise<{ photoUrl: string | null }> {
+    const r = await apiClient.put<{ photoUrl: string | null }>(`/recipes/${restaurantId}/cocktails/${encodeURIComponent(cocktailId)}/photo`, { imageBase64 });
+    return r.data;
+  },
+
+  /** DELETE a drink's photo (owner/manager). */
+  async removePhoto(restaurantId: string, cocktailId: string): Promise<{ photoUrl: null }> {
+    const r = await apiClient.delete<{ photoUrl: null }>(`/recipes/${restaurantId}/cocktails/${encodeURIComponent(cocktailId)}/photo`);
+    return r.data;
+  },
+
   async get(restaurantId: string, owner: string | RecipeOwner): Promise<CocktailRecipe> {
     if (ownerOf(owner).kind === 'dish') {
       const r = await apiClient.get<DishRecipeAnswer>(ownerPath(restaurantId, owner));
@@ -308,6 +371,13 @@ export const recipesApi = {
   /** Prices an unsaved draft at today's prices. The server prices it; nothing is written. */
   async previewCost(restaurantId: string, owner: string | RecipeOwner, body: PreviewCostBody): Promise<CostPreview> {
     const r = await apiClient.post<CostPreview>(`${ownerPath(restaurantId, owner)}/cost-preview`, body);
+    return r.data;
+  },
+
+  /** Every counted line of a drink's current recipe that names no shelf good (owner/manager); writes nothing. */
+  async looseLines(restaurantId: string, linkedTo?: string): Promise<LooseLines> {
+    const q = linkedTo ? `?linkedTo=${encodeURIComponent(linkedTo)}` : '';
+    const r = await apiClient.get<LooseLines>(`${base(restaurantId)}/drinks/loose-lines${q}`);
     return r.data;
   },
 
@@ -413,6 +483,43 @@ export interface DrinkFigureRow {
   allergens?: RowAllergens | null;
 }
 
+/** One drink's printable card (GET /recipes/:rid/drinks/cards): the same for every role, no money at any key. */
+export interface DrinkCard {
+  cocktailId: string;
+  name: string;
+  section: string | null;
+  glass: string | null;
+  method: string | null;
+  garnish: string | null;
+  yieldServes: number;
+  version: number;
+  versionDate: string | null;
+  lines: Array<{
+    label: string;
+    qty: number;
+    unit: string | null;
+    name: string | null;
+    /** What a prep plan sums by (r109 drinks-g3); absent from an older gateway. Quantities only. */
+    role?: RecipeLineRole;
+    inventoryId?: string | null;
+    componentId?: string | null;
+    qtyBase?: number | null;
+    baseUnit?: string | null;
+    usablePct?: number | null;
+  }>;
+  allergens: RowAllergens;
+  /** The drink's photo, a 10-minute signed URL (r110 drinks-g3); null or absent when it has none. */
+  photoUrl?: string | null;
+}
+
+/** A house-made component a card's made line draws, with what one batch makes (null while unset). */
+export interface CardComponent {
+  id: string;
+  name: string | null;
+  yieldQtyBase: number | null;
+  yieldBaseUnit: string | null;
+}
+
 /**
  * What the house's current menu says for one dish or drink of the same name
  * (GET /recipes/:rid/menu-prices; r28 recipes audit, gap 2). `prices` are the
@@ -515,6 +622,22 @@ export const dishesApi = {
     return { costsUnread: r.data.costsUnread === true, drinks: r.data.drinks };
   },
 
+  /** Every drink with a current recipe as a printable card, in one read; no money for any role (r108 drinks-g7). */
+  async drinkCards(restaurantId: string): Promise<DrinkCard[]> {
+    const r = await apiClient.get<{ drinks: DrinkCard[] }>(`${base(restaurantId)}/drinks/cards`);
+    // An answer without its rows is unread, never an empty book.
+    if (!Array.isArray(r.data?.drinks)) throw new Error('The recipe cards came back without their rows.');
+    return r.data.drinks;
+  },
+
+  /** The same read plus components, for a prep plan; an older gateway (no line roles) is unread. */
+  async prepCards(restaurantId: string): Promise<{ drinks: DrinkCard[]; components: CardComponent[] }> {
+    const r = await apiClient.get<{ drinks: DrinkCard[]; components?: CardComponent[] }>(`${base(restaurantId)}/drinks/cards`);
+    if (!Array.isArray(r.data?.drinks) || !Array.isArray(r.data?.components)) throw new Error('The recipe cards came back without their rows.');
+    if (r.data.drinks.some((d) => d.lines.some((l) => !l.role))) throw new Error('The recipe cards came back without what a plan sums by.');
+    return { drinks: r.data.drinks, components: r.data.components };
+  },
+
   /** The current menu's price beside each dish and drink, in one read (r28 recipes audit, gap 2). */
   async menuPrices(restaurantId: string): Promise<MenuPricesAnswer> {
     const r = await apiClient.get<MenuPricesAnswer>(`${base(restaurantId)}/menu-prices`);
@@ -572,6 +695,13 @@ export const dishesApi = {
     const r = await apiClient.post<TakeOffMenuAnswer>(`${base(restaurantId)}/dishes/take-off-menu`, { ids });
     // An answer without its lists is not a result: the page must not say "done" for it.
     if (!Array.isArray(r.data?.removed) || !Array.isArray(r.data?.skipped)) throw new Error('The answer came back without saying which dishes came off.');
+    return r.data;
+  },
+
+  /** Takes the dish off the list (a soft delete); its recipe versions are kept. */
+  /** Says what one batch of a house-made component makes; owner and manager only. Every recipe that draws it is priced again. */
+  async setYield(restaurantId: string, dishId: string, body: { amount: number; unit: string }): Promise<{ id: string; name: string; yield: { amount: number; unit: string; qtyBase: number; baseUnit: string } }> {
+    const r = await apiClient.patch<{ id: string; name: string; yield: { amount: number; unit: string; qtyBase: number; baseUnit: string } }>(`${base(restaurantId)}/dishes/${encodeURIComponent(dishId)}/yield`, body);
     return r.data;
   },
 

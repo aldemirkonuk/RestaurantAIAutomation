@@ -4,7 +4,7 @@
  * card. It reads the same query as the card (same key), so the two never
  * disagree and the good is read once.
  *
- * Rules: nothing when no profile exists (and nothing while it is being read,
+ * Rules: no sentence when no profile exists (its slot stays held, r101; and nothing while it is being read,
  * or when taste notes are not switched on: the card says so); a failed read
  * says so in words and shows nothing as known (ADR 0020). No number from the
  * 0..10 scale, no confidence figure (ADR 0104).
@@ -27,8 +27,9 @@ export interface TasteSummaryProps {
    * 'foot' (default) is the line under the acts. 'head' is the phone's copy under the
    * header line, above the cards: CSS shows exactly one of the two, the other is
    * display:none (out of the tab order and the reading order). Both read the same query.
-   * While the read is pending the head copy holds a one-line 44 px slot so the cards do
-   * not move; it collapses when the read answers with nothing to say.
+   * Either copy holds its one-line slot (44 px head, 23 px foot) while the read is pending and
+   * keeps it when the answer has nothing to say: a stable sheet beats a reclaimed 44 px (r101;
+   * releasing it during the slide still shifted the cards for reduced-motion readers).
    */
   placement?: 'head' | 'foot';
 }
@@ -52,8 +53,7 @@ export default function TasteSummary({ id, restaurantId, open, onOpen, placement
     if (line) ({ sentence, kinds } = line);
   }
   if (!failed && sentence === null) {
-    if (head && q.isLoading) return <p className="tc-line tc-line--head tc-line--hold" aria-hidden="true" data-testid={`${tid}-hold`} />;
-    return null;
+    return <p className={`tc-line tc-line--${placement} tc-line--hold`} aria-hidden="true" data-testid={`${tid}-hold`} />;
   }
   const said = failed ? TASTE_LINE_FAILED : (sentence as string);
   return (
