@@ -147,8 +147,13 @@ export async function setLineSoldOut(
     said = `Back on the menu. ${GUESTS}`;
   }
 
-  // The house and the menu again on the write: the write is what must never
-  // land on another house's line, or on a line whose menu stopped being current.
+  // The house and the line's menu again on the write: the write must never land
+  // on another house's line, or on a line of a different menu than the one read.
+  // It does not check the menu's status: if another menu is made current between
+  // the read above and this write, the line of the now-archived menu is marked
+  // and the reply below is not true for that moment. Guests never see an
+  // archived menu's lines, so nothing shows; a single statement joining
+  // restaurant_menus.status = 'active' (an RPC) would close it.
   const { error: writeErr } = await sb
     .from("menu_items")
     .update({ sold_out_until: until, sold_out_by: soldOut ? userId : null })

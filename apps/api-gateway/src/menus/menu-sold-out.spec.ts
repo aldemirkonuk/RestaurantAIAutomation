@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { ConflictException, NotFoundException } from "@nestjs/common";
 import { nextServiceDayStart, setLineSoldOut, soldOutLive } from "./menu-sold-out";
 import { copyIntoDraft } from "./menu-copy";
@@ -196,6 +197,32 @@ describe("setLineSoldOut", () => {
     const { db, updates } = house({ menus: [{ id: CURRENT, restaurant_id: OTHER, status: "active" }] });
     await expect(mark(db, true, now)).rejects.toBeInstanceOf(ConflictException);
     expect(updates).toHaveLength(0);
+  });
+
+  it("the write is scoped by line, house and the menu that was read; it does not check the menu's status (so a menu made current in between is not refused)", async () => {
+    const { db, tables, updates } = house();
+    const wrapped = {
+      from(table: string) {
+        const q = (db as any).from(table);
+        if (table !== "menu_items") return q;
+        const update = q.update.bind(q);
+        // Another menu is made current after the read and before the write.
+        q.update = (set: Row) => ((tables.restaurant_menus[0].status = "archived"), update(set));
+        return q;
+      },
+    };
+    const reply = await mark(wrapped, true, now);
+    expect(reply.changed).toBe(true);
+    expect(updates).toHaveLength(1);
+    expect(tables.menu_items[0].sold_out_until).toBe("2026-12-04T02:00:00.000Z");
+  });
+
+  it("the write's comment claims only what its filter does (no 'stopped being current' guarantee)", () => {
+    const src = readFileSync(`${__dirname}/menu-sold-out.ts`, "utf8");
+    const at = src.indexOf('.from("menu_items")\n    .update(');
+    const comment = src.slice(src.lastIndexOf("// The house and the line's menu", at), at);
+    expect(comment).toContain("does not check the menu's status");
+    expect(comment).not.toContain("whose menu stopped being current");
   });
 
   it("a discarded line is a 409", async () => {
