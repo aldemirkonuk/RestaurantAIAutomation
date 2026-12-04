@@ -1,10 +1,12 @@
 import {
   Body,
   Controller,
+  ServiceUnavailableException,
   Delete,
   ForbiddenException,
   Get,
   HttpCode,
+  Optional,
   Param,
   Post,
   Query,
@@ -19,6 +21,8 @@ import {
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
 import { CurrentUser } from "../auth/decorators/current-user.decorator";
 import { MailService } from "./mail.service";
+import { MailHoldersService } from "./mail-holders.service";
+import { IsBoolean, IsOptional, IsString, IsUUID, MaxLength } from "class-validator";
 import type {
   MailAttachmentLink,
   MailNoReplyAnswer,
@@ -63,12 +67,46 @@ function houseOf(user: AuthUser | undefined): string {
  * decorator also keeps these routes out of route-access.expected.json, which
  * open PRs own.
  */
+/** POST /mail/thread/hold (r111 mail-gap g2). */
+export class MailHoldDto {
+  @IsString()
+  @MaxLength(500)
+  key!: string;
+
+  @IsString()
+  @MaxLength(330)
+  with!: string;
+
+  /** An owner or a manager of this house to give it to; the caller when absent. */
+  @IsOptional()
+  @IsUUID()
+  to?: string;
+
+  /** Take it from whoever has it now. */
+  @IsOptional()
+  @IsBoolean()
+  takeOver?: boolean;
+}
+
 @ApiTags("Mail")
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard)
 @Controller("mail")
 export class MailController {
-  constructor(private readonly mail: MailService) {}
+  constructor(
+    private readonly mail: MailService,
+    // @Optional for the specs that build this controller with MailService
+    // alone: the reads then carry no heldBy, and a take or a release is 503.
+    // ConversationsModule always supplies it.
+    @Optional() private readonly holders?: MailHoldersService,
+  ) {}
+
+  private get holding(): MailHoldersService {
+    if (!this.holders) {
+      throw new ServiceUnavailableException("Who has a thread is not wired in. Nothing was changed.");
+    }
+    return this.holders;
+  }
 
   @Get("people")
   @ApiOperation({
@@ -116,15 +154,18 @@ export class MailController {
     @Query("kind") kind?: unknown,
     @Query("awaiting") awaiting?: string,
   ): Promise<MailPeoplePage> {
-    return this.mail.listPeople(houseOf(user), role, {
-      waitingOnly: waiting === "1" || waiting === "true",
-      awaiting: awaiting === "1" || awaiting === "true",
-      after,
-      limit,
-      query: q,
-      userId: user?.userId ?? null,
-      kind,
-    });
+    const houseId = houseOf(user);
+    return this.mail
+      .listPeople(houseId, role, {
+        waitingOnly: waiting === "1" || waiting === "true",
+        awaiting: awaiting === "1" || awaiting === "true",
+        after,
+        limit,
+        query: q,
+        userId: user?.userId ?? null,
+        kind,
+      })
+      .then((page) => (this.holders ? this.holders.onPeople(houseId, user?.userId, page) : page));
   }
 
   @Get("threads")
@@ -143,12 +184,15 @@ export class MailController {
     @Query("after") after?: string,
     @Query("limit") limit?: string,
   ): Promise<MailThreadsPage> {
-    return this.mail.listThreads(houseOf(user), role, {
-      with: withKey,
-      after,
-      limit,
-      userId: user?.userId ?? null,
-    });
+    const houseId = houseOf(user);
+    return this.mail
+      .listThreads(houseId, role, {
+        with: withKey,
+        after,
+        limit,
+        userId: user?.userId ?? null,
+      })
+      .then((page) => (this.holders ? this.holders.onThreads(houseId, user?.userId, page) : page));
   }
 
   @Get("thread")
@@ -172,12 +216,42 @@ export class MailController {
     @Query("with") withKey?: string,
     @Query("before") before?: string,
   ): Promise<MailThreadPage> {
-    return this.mail.getThread(houseOf(user), role, {
-      key,
-      with: withKey,
-      before,
-      userId: user?.userId ?? null,
-    });
+    const houseId = houseOf(user);
+    return this.mail
+      .getThread(houseId, role, {
+        key,
+        with: withKey,
+        before,
+        userId: user?.userId ?? null,
+      })
+      .then((page) => (this.holders ? this.holders.onThread(houseId, user?.userId, page) : page));
+  }
+
+  @Post("thread/hold")
+  @HttpCode(200)
+  @ApiOperation({
+    summary:
+      "Take a thread, or give it to an owner or a manager of this house (r111 mail-gap g2). Owner or manager only; 409 HELD_BY_OTHER {name, at} when someone else has it, unless takeOver.",
+  })
+  hold(
+    @CurrentUser() user: AuthUser,
+    @CurrentUser("role") role: string | null,
+    @Body() dto: MailHoldDto,
+  ) {
+    return this.holding.hold(houseOf(user), user?.userId, role, dto);
+  }
+
+  @Delete("thread/hold")
+  @ApiOperation({ summary: "Nobody has this thread now (r111 mail-gap g2). Owner or manager only." })
+  @ApiQuery({ name: "key", required: true })
+  @ApiQuery({ name: "with", required: true })
+  release(
+    @CurrentUser() user: AuthUser,
+    @CurrentUser("role") role: string | null,
+    @Query("key") key?: string,
+    @Query("with") withKey?: string,
+  ) {
+    return this.holding.release(houseOf(user), role, { key, with: withKey });
   }
 
   @Post("thread/notes")

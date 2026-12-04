@@ -28,7 +28,20 @@ export type MailDoor =
   | "mudavym_mail"
   | "from_house";
 
+/**
+ * Who of the house has a thread (r111 mail-gap g2): an active owner or
+ * manager. Absent when it could not be read; null when nobody has it.
+ */
+export interface MailHeldBy {
+  name: string | null;
+  /** The caller has it. */
+  mine: boolean;
+  at: string;
+}
+
 export interface MailPersonRow {
+  /** The newest hold among this person's threads (r111 mail-gap g2). */
+  heldBy?: MailHeldBy | null;
   /** `vendor:<provider uuid>` — the `with=` value of GET /mail/threads. */
   key: string;
   kind: MailPersonKind;
@@ -106,6 +119,8 @@ export interface MailPersonRef {
 }
 
 export interface MailThreadRow {
+  /** Who of the house has this thread (r111 mail-gap g2). */
+  heldBy?: MailHeldBy | null;
   /** The `key=` value of GET /mail/thread. */
   key: string;
   subject: string | null;
@@ -274,6 +289,8 @@ export interface MailThreadNote {
 }
 
 export interface MailThreadPage {
+  /** Who of the house has this thread (r111 mail-gap g2). */
+  heldBy?: MailHeldBy | null;
   key: string;
   subject: string | null;
   person: MailPersonRef | null;
