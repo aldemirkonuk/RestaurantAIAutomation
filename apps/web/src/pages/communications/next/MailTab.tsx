@@ -106,6 +106,7 @@ import {
 import { useMailSetup } from './useMailSetup';
 import { RetryRead, useReadAgain } from './MailRetry';
 import { hasModifier, inOverlay, isTypingTarget, listMove } from './mail-keys';
+import { RemindersDue } from './RemindersDue';
 
 const SR_ONLY = { position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' } as const;
 const QUIET = { fontSize: 11.5, color: 'var(--ink-4, #665D50)' } as const;
@@ -1361,6 +1362,15 @@ export function MailTab({
             ))}
           </div>
           <ReadScope canAnswer={canReply} inboxSwitchedOff={mailboxDoor.state === 'switched_off'} storedKinds={storedKinds} />
+          {/* r112 g3: the caller's own due reminders top the "No answer yet" view. */}
+          {awaiting && !search && (
+            <RemindersDue
+              onOpenPerson={(key) => {
+                place.remember(key);
+                go({ with: key });
+              }}
+            />
+          )}
           <div
             ref={peopleRef}
             data-testid="people-hold"
