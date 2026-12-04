@@ -171,6 +171,8 @@ function useActiveMenu(restaurantId: string | null) {
       );
       // The kept list counts this menu's lines too: it reads again, or it keeps saying the old count (r104 walk).
       void queryClient.invalidateQueries({ queryKey: ['menu', 'versions'] });
+      // The till's sentences sit beside the menu's lines: a line that left takes its sentence with it.
+      void queryClient.invalidateQueries({ queryKey: ['menu', 'till-prices', restaurantId] });
       await queryClient.invalidateQueries({ queryKey: key });
     },
   });
@@ -189,7 +191,10 @@ function useActiveMenu(restaurantId: string | null) {
       if (!q.data?.menuId) throw new Error('No active menu to add to');
       return addMenuItem(q.data.menuId, fields);
     },
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: key }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['menu', 'till-prices', restaurantId] });
+      void queryClient.invalidateQueries({ queryKey: key });
+    },
   });
 
   return { q, discard, add };
@@ -544,11 +549,12 @@ export default function MenuNext() {
   const role = (activeRole ?? user?.role ?? null) as string | null;
   const canManage = role === 'owner' || role === 'manager';
   const { q, discard, add } = useActiveMenu(activeRestaurantId);
-  // r112 menu-g3: read-only, for every role; a failed read shows nothing (the menu stands on its own).
+  // r112 menu-g3: read-only, an owner's or a manager's. What the till rang is the house's sales, which staff
+  // do not see (ROLE_POLICY, reading-data-classes.ts), so staff do not ask; the gateway refuses them too.
   const tillQ = useQuery({
     queryKey: ['menu', 'till-prices', activeRestaurantId],
     queryFn: () => getTillPrices(activeRestaurantId as string),
-    enabled: Boolean(activeRestaurantId),
+    enabled: Boolean(activeRestaurantId) && canManage,
     staleTime: 10 * 60_000,
     retry: false,
   });
@@ -617,9 +623,16 @@ export default function MenuNext() {
     const refused = changes.some((c) => 'refused' in c.result);
     setPricing(refused ? { id: line.id, saving: false } : null);
     if (changes.some((c) => !('refused' in c.result))) {
+      // The till's sentence compares with the price just stored: it reads again, or it keeps saying the old gap.
+      void queryClient.invalidateQueries({ queryKey: ['menu', 'till-prices', activeRestaurantId] });
       await queryClient.invalidateQueries({ queryKey: ['menu', 'active', activeRestaurantId] });
     }
   };
+  const tillNote = !canManage
+    ? null
+    : tillQ.isError
+      ? "The till's prices could not be read just now, so the menu's prices are not checked against what the till rang."
+      : (tillQ.data?.reason ?? null);
   const drinks = lines.filter((l) => !isKitchenMenuLine(l));
   const kitchen = lines.filter(isKitchenMenuLine);
   // The answer to a price change sits right under its line, where the person clicked.
@@ -798,6 +811,13 @@ export default function MenuNext() {
                 </tbody>
               </table>
             </div>
+            {/* A till read that failed, or a house whose money could not be compared, says so: silence here
+                would read as "every line agrees with the till" (ADR 0020). */}
+            {tillNote ? (
+              <p role="status" className="cl-said" style={{ fontSize: 12, marginTop: 6 }} data-testid="menu-till-note">
+                {tillNote}
+              </p>
+            ) : null}
             {kitchen.length > 0 ? (
               <section aria-labelledby="menu-kitchen-h" style={{ marginTop: 20 }} data-testid="menu-kitchen">
                 <h2 id="menu-kitchen-h" className="cl-crumb">
