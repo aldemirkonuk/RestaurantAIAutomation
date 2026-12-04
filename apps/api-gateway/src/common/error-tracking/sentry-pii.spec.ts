@@ -288,6 +288,12 @@ describe("request.url never carries a credential (founder ruling 2026-09-21)", (
       "/api/v1/recommendations/digest/unsubscribe/TOK",
       "/api/v1/recommendations/digest/unsubscribe/<redacted>",
     ],
+    // merge train B2: the setup-reminder opt-out and the menu's guest link
+    [
+      "/api/v1/house/setup-reminder/unsubscribe/TOK",
+      "/api/v1/house/setup-reminder/unsubscribe/<redacted>",
+    ],
+    ["/api/v1/menus/guest-link/TOK", "/api/v1/menus/guest-link/<redacted>"],
     // only ONE segment goes, so the route stays legible to an on-call
     [
       "/api/v1/auth/invite/CODE/accept",

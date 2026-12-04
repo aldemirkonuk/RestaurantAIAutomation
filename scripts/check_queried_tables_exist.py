@@ -355,7 +355,24 @@ KNOWN_MISSING_FUNCTIONS: dict[str, str] = {}
 # so all twelve are already in the queried set from the map literal itself and
 # are checked against migrations there. The module is dev-only and returns 404
 # under NODE_ENV=production, so if it is ever deleted this should go back to 24.
-DYNAMIC_CEILING = 26
+# 2026-12-04, raised 26 -> 35 for NINE sites the merge train's B2 batch (the
+# menu and drinks lanes) carries. Measured 26 on origin/main a38da2218 and 43
+# on B2; eight of the seventeen were a module-level `const TABLE = "..."` in
+# two files, ambiguous repo-wide (two values for one name), so they were
+# renamed apart (ONBOARDING_PROGRESS_TABLE, SOMMELIER_CONVERSATIONS_TABLE) and
+# now resolve. The nine left each take one of a few literals named in the same
+# file, so every name they can take is already checked there:
+#   - item-use-counts.service.ts `client.from(table)`: a paged reader over a
+#     parameter its callers pass as literals.
+#   - recipe-sale.ts `client.rpc(fn, args)`: the injected reader's rpc pass-through.
+#   - house-ids.ts `client.from(table)`: `table: "providers" | "procurement_orders"`.
+#   - dishes.service.ts `from(o.pointer)` / `from(o.table)`: a loop over a
+#     two-row literal (recipe_current_dish/dishes, recipe_current/cocktails).
+#   - loose-lines.service.ts `from(o.current)` / `from(o.owners)`: the same
+#     drink/dish pair.
+#   - taste.service.ts `from(table)`: restaurant_inventory | cocktails | dishes
+#     by kind; and `from(kind === 'cocktail' ? 'recipe_current' : 'recipe_current_dish')`.
+DYNAMIC_CEILING = 35
 
 
 # ---------------------------------------------------------------------------

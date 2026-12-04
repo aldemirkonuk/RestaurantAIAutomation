@@ -257,7 +257,13 @@ export class MenuGuestLinkService {
 
     const { updating, held } = await this.carryCheck(house, menu.menuId);
 
-    const { data: r } = await this.db.supabase.from("restaurants").select("name, currency").eq("id", house).maybeSingle();
+    const { data: r, error: houseErr } = await this.db.supabase.from("restaurants").select("name, currency").eq("id", house).maybeSingle();
+    // Without the house's currency a price cannot be said honestly, so an
+    // unread house is the contract's one sentence, like every other failure here.
+    if (houseErr) {
+      this.logger.warn(`guest menu house read failed: ${houseErr.message}`);
+      throw new NotFoundException(NOT_AVAILABLE);
+    }
     const restaurant = (r ?? {}) as { name?: unknown; currency?: unknown };
     return {
       state: updating ? "updating" : "ready",

@@ -205,6 +205,10 @@ describe('request.url never carries a credential (founder ruling 2026-09-21)', (
     ['https://gw/api/v1/calendar/feed/9f3c1a.ics', 'https://gw/api/v1/calendar/feed/<redacted>'],
     // the @Public() one-click unsubscribe token
     ['https://gw/api/v1/recommendations/digest/unsubscribe/TOK', 'https://gw/api/v1/recommendations/digest/unsubscribe/<redacted>'],
+    // merge train B2: the setup-reminder opt-out, the menu's guest link, and the page it opens
+    ['https://gw/api/v1/house/setup-reminder/unsubscribe/TOK', 'https://gw/api/v1/house/setup-reminder/unsubscribe/<redacted>'],
+    ['https://gw/api/v1/menus/guest-link/TOK', 'https://gw/api/v1/menus/guest-link/<redacted>'],
+    ['https://mudavym.com/m/TOK', 'https://mudavym.com/m/<redacted>'],
     // only the ONE segment after the prefix goes, so the route stays legible
     ['https://gw/api/v1/auth/invite/CODE/accept', 'https://gw/api/v1/auth/invite/<redacted>/accept'],
     // the invite-REVOKE route: /invites/ is NOT /invite/, and it carries the SAME

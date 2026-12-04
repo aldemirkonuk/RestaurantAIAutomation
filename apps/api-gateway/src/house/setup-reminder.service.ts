@@ -50,7 +50,7 @@ interface Row {
   restaurant_id: string;
 }
 
-const TABLE = "user_onboarding_progress";
+const ONBOARDING_PROGRESS_TABLE = "user_onboarding_progress";
 
 @Injectable()
 export class SetupReminderService {
@@ -104,7 +104,7 @@ export class SetupReminderService {
 
     const client = this.databaseService.getClient();
     const { data: due, error } = await client
-      .from(TABLE)
+      .from(ONBOARDING_PROGRESS_TABLE)
       .select("id, user_id, restaurant_id")
       .eq("menu_uploaded", false)
       .eq("setup_reminder_opt_out", false)
@@ -113,7 +113,7 @@ export class SetupReminderService {
       .gt("created_at", new Date(now.getTime() - SETUP_REMINDER_UNTIL_MS).toISOString())
       .order("created_at", { ascending: true })
       .limit(SETUP_REMINDER_BATCH);
-    if (error) throw new Error(`${TABLE} could not be read: ${error.message}`);
+    if (error) throw new Error(`${ONBOARDING_PROGRESS_TABLE} could not be read: ${error.message}`);
     const rows = (due ?? []) as Row[];
     tally.candidates = rows.length;
     if (rows.length === 0) return tally;
@@ -165,7 +165,7 @@ export class SetupReminderService {
     for (const row of rows) {
       if (hasMenu.has(row.restaurant_id)) {
         tally.skipped++;
-        const heal = await client.from(TABLE).update({ menu_uploaded: true }).eq("id", row.id);
+        const heal = await client.from(ONBOARDING_PROGRESS_TABLE).update({ menu_uploaded: true }).eq("id", row.id);
         if (heal.error) {
           this.logger.warn(`SETUP_REMINDER_HEAL_FAILED row=${row.id} — ${heal.error.message}`);
         }
@@ -181,7 +181,7 @@ export class SetupReminderService {
       // One statement claims and stamps: only one instance gets the row back.
       const token = newUnsubscribeToken();
       const claim = await client
-        .from(TABLE)
+        .from(ONBOARDING_PROGRESS_TABLE)
         .update({
           setup_reminder_sent_at: now.toISOString(),
           setup_reminder_token_hash: hashUnsubscribeToken(token),
@@ -253,10 +253,10 @@ export class SetupReminderService {
     if (!row) return { kind: "unknown" };
     const { error } = await this.databaseService
       .getClient()
-      .from(TABLE)
+      .from(ONBOARDING_PROGRESS_TABLE)
       .update({ setup_reminder_opt_out: true })
       .eq("id", row.id);
-    if (error) throw new Error(`${TABLE} opt-out could not be written: ${error.message}`);
+    if (error) throw new Error(`${ONBOARDING_PROGRESS_TABLE} opt-out could not be written: ${error.message}`);
     return { kind: "stopped", houseName: await this.nameOf(row.restaurant_id) };
   }
 
@@ -264,21 +264,24 @@ export class SetupReminderService {
     if (!isWellFormedUnsubscribeToken(token)) return "malformed";
     const { data, error } = await this.databaseService
       .getClient()
-      .from(TABLE)
+      .from(ONBOARDING_PROGRESS_TABLE)
       .select("id, restaurant_id, setup_reminder_opt_out")
       .eq("setup_reminder_token_hash", hashUnsubscribeToken(token))
       .limit(1);
-    if (error) throw new Error(`${TABLE} could not be read: ${error.message}`);
+    if (error) throw new Error(`${ONBOARDING_PROGRESS_TABLE} could not be read: ${error.message}`);
     return ((data ?? [])[0] as any) ?? null;
   }
 
   private async nameOf(restaurantId: string): Promise<string> {
-    const { data } = await this.databaseService
+    const { data, error } = await this.databaseService
       .getClient()
       .from("restaurants")
       .select("name")
       .eq("id", restaurantId)
       .limit(1);
+    // The name only greets; an unread name is said as "your house", and the
+    // failure goes to the log rather than vanishing (ADR 0067).
+    if (error) this.logger.warn(`restaurants name could not be read for ${restaurantId}: ${error.message}`);
     const name = (data ?? [])[0]?.name;
     return typeof name === "string" && name.trim() ? name.trim() : "your house";
   }
