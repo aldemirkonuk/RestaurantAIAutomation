@@ -68,12 +68,14 @@ export function tabMove(key: string, current: number, count: number): number | n
 
 /**
  * The thread's own bare keys (r108 mail-r108-8): `n` goes to the next thread
- * waiting on the house, `r` writes a reply. Anything else is not ours, and
- * Escape stays the page's Back.
+ * waiting on the house, `r` writes a reply, and `u` marks the thread as new
+ * again (r111 mail-gap g5; Gmail's mark-unread, without its Shift). Anything
+ * else is not ours, and Escape stays the page's Back.
  */
-export function threadKey(key: string): 'next' | 'reply' | null {
+export function threadKey(key: string): 'next' | 'reply' | 'unseen' | null {
   if (key === 'n') return 'next';
   if (key === 'r') return 'reply';
+  if (key === 'u') return 'unseen';
   return null;
 }
 

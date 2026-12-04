@@ -57,6 +57,8 @@ import {
   notNowFailWords,
   NOT_NOW_CHOICES,
   seenMarkFor,
+  unseenFailWords,
+  unseenMarkFor,
   type MailAnswer,
   type MailMessage,
   type MailThreadsPage,
@@ -67,7 +69,7 @@ import { LetterFiles } from './LetterFiles';
 import { LetterText } from './LetterText';
 import { FadeAway, MailMotionStyles, prefersReducedMotion, useArriveFocus, useEnteringKeys } from './mail-motion';
 import { QueuedPullBack } from './QueuedPullBack';
-import { mailKeys, useHouse, useMailThread, useMarkThreadSeen, useNoReplyMark, useNotNow } from './useMailData';
+import { mailKeys, useHouse, useMailThread, useMarkThreadSeen, useMarkThreadUnseen, useNoReplyMark, useNotNow } from './useMailData';
 import { hasModifier, inOverlay, isTypingTarget, nextWaiting, threadKey as threadKeyOf } from './mail-keys';
 import { RetryRead, useReadAgain } from './MailRetry';
 import { NoteItem, NoteWriter, noteFailWords, useAddNote, useDeleteNote, withNotes } from './MailThreadNotes';
@@ -320,6 +322,7 @@ export function MailThread({
   withKey = null,
   onBack,
   backLabel,
+  onMarkedNew,
   onOpenPerson,
   canReply,
   draftedOrderIds,
@@ -334,6 +337,8 @@ export function MailThread({
   /** The person the thread was opened from (`vendor:`, `team:` or `guest:`); null reads by key alone. */
   withKey?: string | null;
   onBack: () => void;
+  /** Said once, before going back, when "Mark as new" took: the list says so in a quiet line. */
+  onMarkedNew?: () => void;
   backLabel: string;
   onOpenPerson: (key: string) => void;
   /** Owner or manager of this house; staff and an unknown role are false. */
@@ -386,6 +391,7 @@ export function MailThread({
   const qc = useQueryClient();
   const houseId = useHouse();
   const keyAct = useRef<(e: KeyboardEvent) => void>(() => {});
+  const markNewRef = useRef<() => void>(() => {});
   // `g` then a letter is the app's go-to (the provider's own 1.2 s window): the
   // second key is its, not ours.
   const gAt = useRef(0);
@@ -399,6 +405,9 @@ export function MailThread({
       e.preventDefault();
       // The reply is written on this thread, so it is held on it too (#2419 g2).
       onAnswer(answer, { threadKey, personKey: head?.person?.key ?? null });
+    } else if (act === 'unseen' && unseenMark) {
+      e.preventDefault();
+      markNewRef.current();
     } else if (act === 'next' && withKey && onOpenThread) {
       const held = qc.getQueryData<InfiniteData<MailThreadsPage>>(mailKeys.threads(houseId, withKey));
       const next = nextWaiting(held?.pages.flatMap((p) => p.threads) ?? [], threadKey);
@@ -413,6 +422,22 @@ export function MailThread({
     return () => window.removeEventListener('keydown', onKey);
   }, []);
   const noReply = useNoReplyMark();
+  // "Mark as new" (r111 mail-gap g5): the reader keeps this thread as a reminder. It goes back to the
+  // list (Gmail's way), so the page's own mark-as-seen cannot undo it on the next render; the row's
+  // New chip is there when the list is read again. Not while the opening mark is still on its way:
+  // the two would land in either order. The view change is the page's own fade, none added.
+  const unseen = useMarkThreadUnseen();
+  const unseenMark = unseenMarkFor(head);
+  const markNew = () => {
+    if (!unseenMark || seen.isPending || unseen.isPending) return;
+    unseen.mutate(unseenMark, {
+      onSuccess: () => {
+        onMarkedNew?.();
+        onBack();
+      },
+    });
+  };
+  markNewRef.current = markNew;
   // r109 mail-gap g2: a reply torn on this thread stays here, on the Stub.
   const replies = useContext(ReplyHoldsContext);
   const heldReply = canReply ? replies?.get(threadKey) : undefined;
@@ -750,6 +775,12 @@ export function MailThread({
             </p>
           )}
 
+          {unseen.isError && (
+            <p role="alert" data-testid="mark-new-failed" style={{ margin: 0, fontSize: 12, color: 'var(--alarm-deep, #8C3322)' }}>
+              {unseenFailWords(unseen.error)}
+            </p>
+          )}
+
           {heldReply && (
             <Stub
               key={`reply-${heldReply.n}`}
@@ -787,7 +818,7 @@ export function MailThread({
             </p>
           )}
 
-          {(replyOrder || answer || settleId) && (
+          {(replyOrder || answer || settleId || unseenMark) && (
             <div className="flex flex-wrap gap-2">
               {replyOrder && (
                 <button
@@ -871,6 +902,29 @@ export function MailThread({
                   }}
                 >
                   Not now
+                </button>
+              )}
+              {unseenMark && (
+                <button
+                  type="button"
+                  data-testid="thread-mark-new"
+                  className="max-sm:min-h-[44px]"
+                  onClick={markNew}
+                  disabled={unseen.isPending || seen.isPending}
+                  aria-keyshortcuts="u"
+                  title="Keep this thread as new for you, and go back to the list."
+                  style={{
+                    fontSize: 12,
+                    fontWeight: 600,
+                    padding: '6px 12px',
+                    borderRadius: 8,
+                    border: '1px solid var(--rule, rgba(33,28,22,.14))',
+                    background: 'transparent',
+                    color: 'var(--ink-2, #4F473C)',
+                    cursor: 'pointer',
+                  }}
+                >
+                  {unseen.isPending ? 'Saving…' : 'Mark as new'}
                 </button>
               )}
             </div>

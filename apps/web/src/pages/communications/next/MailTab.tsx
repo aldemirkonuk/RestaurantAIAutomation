@@ -1113,6 +1113,11 @@ export function MailTab({
   // One name per view, so a view change keeps the place (g2): deeper = further from the list.
   const view = setup ? 'setup' : threadKey ? `thread:${threadKey}` : withKey ? `with:${withKey}` : 'list';
   const place = useViewPlace(view, setup || threadKey ? 2 : withKey ? 1 : 0);
+  // "Mark as new" returns to the list; the list says it took. No motion. It goes when a thread or setup opens.
+  const [markedNew, setMarkedNew] = useState(false);
+  useEffect(() => {
+    if (threadKey || setup) setMarkedNew(false);
+  }, [threadKey, setup]);
   // Keys that are the page's, not the reader's typing: `/` finds, Escape goes back (g3).
   const keyAct = useRef<(e: KeyboardEvent) => void>(() => {});
   keyAct.current = (e) => {
@@ -1166,6 +1171,11 @@ export function MailTab({
           >
             How mail reaches the house
           </button>
+          {markedNew && !threadKey && !setup && (
+            <span data-testid="marked-new-note" role="status" style={{ fontSize: 12.5, color: 'var(--ink-2, #4F473C)' }}>
+              Marked as new.
+            </span>
+          )}
           {!setup && (
             <button type="button" data-testid="setup-link" onClick={openSetup} onPointerEnter={warmMailSetup} onFocus={warmMailSetup} style={{ ...LINK_BUTTON, fontWeight: 500 }}>
               Mail setup
@@ -1241,6 +1251,7 @@ export function MailTab({
           withKey={withKey}
           backLabel={withKey ? 'Back to their threads' : 'Back to everyone'}
           onBack={() => back({ thread: null })}
+          onMarkedNew={() => setMarkedNew(true)}
           onOpenPerson={(key) => go({ with: key, thread: null })}
           canReply={canReply}
           draftedOrderIds={draftedOrderIds}
