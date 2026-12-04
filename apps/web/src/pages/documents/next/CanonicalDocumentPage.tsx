@@ -169,11 +169,12 @@ export function CanonicalDocumentPage({ documentId, embedded = false }: Canonica
    * A paper in another money than the house costs in is held back from the
    * price comparison, and that is the CAUSE of "not compared", so the verdict
    * says it instead of stacking a second negative on it (r106 walk, finding 3).
-   * Same key as the receipts page's own note, so it is one request. Read only
+   * Same key as the receipts page's own note (house first, then paper), so it
+   * is one request. Read only
    * where that note sits (embedded); a failed read leaves the verdict as it was.
    */
   const heldQ = useQuery({
-    queryKey: ['receipts-next', 'price-moves', id],
+    queryKey: ['receipts-next', 'price-moves', rid, id],
     queryFn: () => documentsApi.priceMoves(id as string),
     enabled: !!id && embedded,
     staleTime: 60_000,
