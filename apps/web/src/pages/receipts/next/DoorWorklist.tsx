@@ -8,7 +8,10 @@
  * has its paper, or "N with no paper · oldest ... · Show". The rows open
  * under it only when the reader presses Show, so the list landing never moves
  * the queue below it (a first visit measured one 354 px shift, CLS 0.12 at
- * 1440), and the shift Show makes is the reader's own input. Nothing animates:
+ * 1440), and the shift Show makes is the reader's own input. The strip is
+ * closed on every load: a remembered "open" mounted three 44 px rows and the
+ * "and N more" line above the queue when the list answered, which is that
+ * same shift for a returning reader, so nothing is remembered. Nothing animates:
  * the line's words swap and the rows appear, so reduced motion is the same page.
  * Only a failed read says "unknown".
  *
@@ -25,26 +28,9 @@ import { SCAN_ACCEPT, resolveMimeType } from '@/lib/uploadAccept';
 
 export const DOOR_ROW_PX = 44;
 export const DOOR_ROWS_SHOWN = 3;
-export const DOOR_OPEN_KEY = 'receipts.doorWorklist.open';
 export const DOOR_ENTER_MS = 180;
 export const DOOR_STAGGER_MS = 30;
 const DOOR_EASE = 'cubic-bezier(0.16, 1, 0.3, 1)';
-
-/** The reader's own choice, remembered per viewer; a blocked store only costs the memory. */
-function readOpen(): boolean {
-  try {
-    return window.localStorage.getItem(DOOR_OPEN_KEY) === '1';
-  } catch {
-    return false;
-  }
-}
-function writeOpen(open: boolean) {
-  try {
-    window.localStorage.setItem(DOOR_OPEN_KEY, open ? '1' : '0');
-  } catch {
-    /* ignored */
-  }
-}
 
 export function ageWords(d: Pick<UnverifiedDelivery, 'severity' | 'ageHours'>): string {
   if (d.severity === 'overdue') return 'overdue';
@@ -190,7 +176,9 @@ export function DoorWorklist({
   sans: string;
   mono: string;
 }) {
-  const [open, setOpen] = useState(readOpen);
+  // Closed on every load, and never restored: rows that mounted when the list
+  // answered would push the queue down with no input from the reader (r112 fix).
+  const [open, setOpen] = useState(false);
   const reduced = useReducedMotion();
   const listId = useId();
   if (noRestaurant) return null;
@@ -216,10 +204,7 @@ export function DoorWorklist({
             type="button"
             aria-expanded={open}
             aria-controls={listId}
-            onClick={() => {
-              writeOpen(!open);
-              setOpen(!open);
-            }}
+            onClick={() => setOpen(!open)}
             style={{ minHeight: DOOR_ROW_PX, minWidth: DOOR_ROW_PX, border: 'none', background: 'transparent', padding: '0 4px', fontFamily: mono, fontSize: 11, fontWeight: 600, color: 'var(--seal-deep, #14515C)', cursor: 'pointer' }}
           >
             {open ? 'Hide' : 'Show'}

@@ -776,3 +776,67 @@ describe("DocumentExtractorService.normalize — the tax rate printed beside a l
     expect(prompt).toMatch(/never work one out from the amounts/);
   });
 });
+
+describe("DocumentExtractorService.extract — a long paper is held with a word, never half-booked (r106 g1)", () => {
+  const mk = (payload: any) =>
+    new DocumentExtractorService(
+      { get: (k: string) => (k === "ANTHROPIC_API_KEY" ? "k" : undefined) } as unknown as ConfigService,
+      { call: jest.fn().mockResolvedValue(payload) } as any,
+      { record: jest.fn(), recordVerdict: jest.fn() } as any,
+    );
+  const PNG = Buffer.from("89504e470d0a1a0a00000000", "hex").toString("base64");
+  const whole = { docType: "invoice", currency: "USD", total: 10, lines: [] };
+
+  it("a reply cut at max_tokens comes back unknown, empty, and names the cut", async () => {
+    const doc = await mk({
+      stop_reason: "max_tokens",
+      content: [{ type: "text", text: JSON.stringify(whole) }],
+    }).extract(PNG, "image/png", null);
+    expect(doc.docType).toBe("unknown");
+    expect(doc.lines).toEqual([]);
+    expect(doc.total).toBeNull();
+    expect(doc.warnings.join(" ")).toMatch(/too long to read in one pass/);
+  });
+
+  it("a finished reply (end_turn) is read as before", async () => {
+    const doc = await mk({
+      stop_reason: "end_turn",
+      content: [{ type: "text", text: JSON.stringify(whole) }],
+    }).extract(PNG, "image/png", null);
+    expect(doc.docType).toBe("invoice");
+    expect(doc.total).toBe(10);
+  });
+});
+
+describe("DocumentExtractorService — a statement's rows (r109 g5)", () => {
+  it("keeps invoice, credit and payment rows with the number as printed, unsigned, ISO day only", () => {
+    const d = svc.normalize(
+      json({
+        docType: "statement",
+        lines: [],
+        statementEntries: [
+          { docNumber: "INV-00123", docDate: "2026-11-02", amount: 312.4, kind: "invoice" },
+          { docNumber: "CR-7", docDate: "2026-11-05T00:00:00Z", amount: -40, kind: "credit" },
+          { docNumber: null, docDate: "Nov 9", amount: 500, kind: "payment" },
+          { docNumber: "X", amount: 9, kind: "balance" },
+          { docNumber: null, amount: null, kind: "invoice" },
+        ],
+      }),
+      "test",
+    );
+    expect(d.statementEntries).toEqual([
+      { docNumber: "INV-00123", docDate: "2026-11-02", amount: 312.4, kind: "invoice" },
+      { docNumber: "CR-7", docDate: "2026-11-05", amount: 40, kind: "credit" },
+      { docNumber: null, docDate: null, amount: 500, kind: "payment" },
+    ]);
+    expect(d.warnings.join(" ")).toMatch(/Dropped 2 statement row/);
+  });
+
+  it("carries no statement rows on an invoice, whatever the model returned", () => {
+    const d = svc.normalize(
+      json({ docType: "invoice", lines: [], statementEntries: [{ docNumber: "1", amount: 1, kind: "invoice" }] }),
+      "test",
+    );
+    expect(d.statementEntries).toBeUndefined();
+  });
+});

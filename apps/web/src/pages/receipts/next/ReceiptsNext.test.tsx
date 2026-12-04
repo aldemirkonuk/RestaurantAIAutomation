@@ -37,6 +37,11 @@ const api = vi.hoisted(() => ({
   verifiedFails: null as unknown,
   editLine: vi.fn(),
   linkLine: vi.fn(() => Promise.resolve()),
+  /** r111 g5: the paper's saved splits, and a failure of that read when set. */
+  parts: [] as unknown[],
+  partsFails: null as unknown,
+  lineParts: vi.fn(),
+  splitChoices: vi.fn(() => Promise.resolve({ orderLines: [] as unknown[] })),
   /** W37: rejects the order read when set; `orderOver` overrides its fields. */
   orderFails: null as unknown,
   orderOver: {} as Record<string, unknown>,
@@ -47,6 +52,7 @@ const api = vi.hoisted(() => ({
   /** The caller's role at this house, for rule 3's control. */
   role: 'manager' as 'owner' | 'manager' | 'staff' | null,
   restateCurrency: vi.fn(),
+  sealedChanges: vi.fn(),
   /**
    * The three mints (founder, 2026-09-06, batch 64: "Decide as a module: seal
    * all three"). Each returns a token the write then has to carry back; the
@@ -55,6 +61,8 @@ const api = vi.hoisted(() => ({
   mintVerifySeal: vi.fn(() => Promise.resolve('seal-verify' as string | null)),
   mintLineEditSeal: vi.fn(() => Promise.resolve('seal-edit' as string | null)),
   mintCurrencySeal: vi.fn(() => Promise.resolve('seal-currency' as string | null)),
+  /** r109 g2: the coverage strip's read; held open so it says nothing in these tests. */
+  saleCostCoverage: vi.fn(() => new Promise(() => {})),
 }));
 
 vi.mock('@/contexts/AuthContext', () => ({
@@ -98,10 +106,17 @@ vi.mock('../../../services/api/documents', async (importOriginal) => {
       verify: api.verify,
       match: vi.fn(),
       linkLine: api.linkLine,
+      lineParts: () => {
+        api.lineParts();
+        return api.partsFails ? Promise.reject(api.partsFails) : Promise.resolve({ parts: api.parts });
+      },
+      splitChoices: api.splitChoices,
       restateCurrency: api.restateCurrency,
+      sealedChanges: api.sealedChanges,
       mintVerifySeal: api.mintVerifySeal,
       mintLineEditSeal: api.mintLineEditSeal,
       mintCurrencySeal: api.mintCurrencySeal,
+      saleCostCoverage: api.saleCostCoverage,
     },
   };
 });
@@ -226,6 +241,7 @@ function wrapperAt(entry: string) {
 
 beforeEach(() => {
   window.localStorage.removeItem("receipts.doorWorklist.open");
+  api.sealedChanges.mockReset();
   api.queue = [doc({})];
   api.verified = [];
   api.clean = [];
@@ -246,6 +262,9 @@ beforeEach(() => {
   api.restaurantId = 'rest-A';
   api.sheetLayer3 = null;
   api.linkLine.mockClear();
+  api.parts = [];
+  api.partsFails = null;
+  api.lineParts.mockClear();
   api.editLine.mockReset();
   api.editLine.mockResolvedValue({
     line: { ...line, qty: 11 },
@@ -283,6 +302,20 @@ function holdToApprove(name: RegExp) {
 }
 
 describe('ReceiptsNext', () => {
+  it('r109 g2: a manager reads how exact the till cost is; staff see no strip and send no request', async () => {
+    api.saleCostCoverage.mockClear();
+    const { unmount } = render(<ReceiptsNext />, { wrapper });
+    expect(await screen.findByTestId('sale-cost-coverage')).toBeTruthy();
+    expect(api.saleCostCoverage).toHaveBeenCalledWith(7);
+    unmount();
+    api.saleCostCoverage.mockClear();
+    api.role = 'staff';
+    render(<ReceiptsNext />, { wrapper });
+    await openFirstDoc();
+    expect(screen.queryByTestId('sale-cost-coverage')).toBeNull();
+    expect(api.saleCostCoverage).not.toHaveBeenCalled();
+  });
+
   it('edits a line in place and shows the recomputed tie-out immediately', async () => {
     const { container } = render(<ReceiptsNext />, { wrapper });
     await openFirstDoc();
@@ -374,6 +407,29 @@ describe('ReceiptsNext', () => {
     expect(screen.getByText(/record a dispute leans on/)).toBeInTheDocument();
     // no ceremony on a verified document
     expect(screen.queryByText('Swipe up to confirm')).not.toBeInTheDocument();
+  });
+
+  it('shows a verified paper its seal changes to an owner or manager, and asks the gateway', async () => {
+    api.sealedChanges.mockResolvedValue({
+      status: 'verified', currency: 'EUR', orders: ['o1'], deliveries: 0, otherPapers: 0, stockValueDelta: '2', bottles: 1, salesCostDelta: '0', sales: 0, notKnown: 0,
+    });
+    api.queue = [doc({ status: 'verified' as ProcurementDocument['status'] })];
+    api.detail = { document: api.queue[0], lines: [line], links: [] };
+    render(<ReceiptsNext />, { wrapper });
+    await openFirstDoc();
+    await waitFor(() => expect(api.sealedChanges).toHaveBeenCalledWith('d1'));
+    expect(screen.getByText('What verifying its delivery changed')).toBeInTheDocument();
+  });
+
+  it('never asks for, or shows, what sealing changed to staff: no part, no refused request', async () => {
+    api.role = 'staff';
+    api.queue = [doc({ status: 'verified' as ProcurementDocument['status'] })];
+    api.detail = { document: api.queue[0], lines: [line], links: [] };
+    render(<ReceiptsNext />, { wrapper });
+    await openFirstDoc();
+    expect(api.sealedChanges).not.toHaveBeenCalled();
+    expect(screen.queryByText('What verifying its delivery changed')).toBeNull();
+    expect(screen.queryByTestId('sealed-changes')).toBeNull();
   });
 
   it('the ceremony fires verify via the keyboard hold and says what it asserts', async () => {
@@ -566,6 +622,11 @@ describe('ReceiptsNext', () => {
     await waitFor(() => expect(container.textContent).toContain('documents backend is down'));
     expect(screen.getByRole('button', { name: /Swipe up to confirm/ })).toBeDisabled();
     expect(screen.getByTestId('confirm-waits')).toHaveTextContent('They could not be read');
+    // r110: the sentence sits BELOW the handle, so it leaves without moving it.
+    expect(
+      screen.getByRole('button', { name: /Swipe up to confirm/ }).compareDocumentPosition(screen.getByTestId('confirm-waits')) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 
   it('a failed uncounted-deliveries query is surfaced, not read as a caught-up door', async () => {
@@ -585,8 +646,20 @@ describe('ReceiptsNext', () => {
     api.detail = { document: doc({ extraction_confidence: 0.82 }), lines: [line], links: [] };
     const view = render(<ReceiptsNext />, { wrapper });
     await openFirstDoc();
-    expect(await screen.findByText('The reader was 82% sure of what it read.')).toBeInTheDocument();
+    // ADR 0104 D4: an ordinary reading says nothing, and never a percentage.
+    expect(await screen.findByText('The reading')).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/\d\s*%\s*sure/);
+    expect(document.body.textContent).not.toContain('The reader');
     view.unmount();
+
+    api.detail = { document: doc({ extraction_confidence: 0.42 }), lines: [line], links: [] };
+    const weak = render(<ReceiptsNext />, { wrapper });
+    await openFirstDoc();
+    expect(
+      await screen.findByText('The reader read this with difficulty. Check the figures against the paper.'),
+    ).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/42\s*%/);
+    weak.unmount();
 
     api.detail = { document: doc({ extraction_confidence: null }), lines: [line], links: [] };
     render(<ReceiptsNext />, { wrapper });
@@ -607,7 +680,7 @@ describe('ReceiptsNext', () => {
     await waitFor(() => expect(container.textContent).toContain('Albariño'));
     // W37 (2026-10-01): no database id, no wine word, certainty as a sentence.
     const cell = container.querySelector('td[data-cell="order"]')!;
-    expect(cell.textContent).toContain("Albariño · 12 ordered · matched by the supplier's code · 97% sure of the match");
+    expect(cell.textContent).toContain("Albariño · 12 ordered · matched by the supplier's code");
     expect(cell.textContent).not.toContain('ol-abcde');
     expect(cell.textContent).not.toContain('confidence');
     // W6 (2026-10-01): the method in words, the column named for what it holds.
@@ -622,6 +695,58 @@ describe('ReceiptsNext', () => {
     await waitFor(() => expect(api.linkLine).toHaveBeenCalledWith('d1', 'l1', null));
   });
 
+  it('r111 g5: a manager is offered Split into goods on a whole-bottle line only', async () => {
+    api.detail = {
+      document: doc({}),
+      lines: [
+        line,
+        { ...line, id: 'l2', line_no: 2, qty_bottles: 1 },
+        { ...line, id: 'l4', line_no: 4, uom: 'keg', qty_bottles: 4 },
+      ],
+      links: [],
+    };
+    render(<ReceiptsNext />, { wrapper });
+    await openFirstDoc();
+    expect(await screen.findByRole('button', { name: 'Split line 1 into goods' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Split line 2 into goods' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Split line 4 into goods' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Split line 1 into goods' }));
+    expect(await screen.findByRole('group', { name: 'Split line 1 into goods' })).toBeInTheDocument();
+    await waitFor(() => expect(api.splitChoices).toHaveBeenCalledWith('d1'));
+  });
+
+  it('r111 g5: staff are never offered a split and never read the parts', async () => {
+    api.role = 'staff';
+    api.detail = { document: doc({}), lines: [line], links: [] };
+    const { container } = render(<ReceiptsNext />, { wrapper });
+    await openFirstDoc();
+    await waitFor(() => expect(container.textContent).toContain('Albariño'));
+    expect(screen.queryByRole('button', { name: /into goods/ })).toBeNull();
+    expect(api.lineParts).not.toHaveBeenCalled();
+  });
+
+  it('r111 g5: a split line hides its own pairing and lists its parts; a failed parts read is said and offers no split', async () => {
+    api.detail = { document: doc({}), lines: [{ ...line, order_line_id: 'ol-1' }], links: [] };
+    api.parts = [
+      { lineNo: 1, partNo: 1, inventoryId: null, orderLineId: 'ol-a', qtyBottles: 6, amount: '110.40', amountSource: 'shared', allowance: null, deposit: null },
+      { lineNo: 1, partNo: 2, inventoryId: null, orderLineId: 'ol-b', qtyBottles: 6, amount: '110.40', amountSource: 'shared', allowance: null, deposit: null },
+    ];
+    const { container, unmount } = render(<ReceiptsNext />, { wrapper });
+    await openFirstDoc();
+    const cell = container.querySelector('td[data-cell="order"]')!;
+    await waitFor(() => expect(cell.textContent).toContain('split into 2 goods, each on its own order line below'));
+    expect(cell.textContent).not.toContain('ordered');
+    expect(screen.getAllByRole('listitem')).toHaveLength(2);
+    unmount();
+
+    api.parts = [];
+    api.partsFails = { response: { status: 500, data: { message: "This paper's splits could not be read (down)" } } };
+    render(<ReceiptsNext />, { wrapper });
+    await openFirstDoc();
+    expect(await screen.findByText(/This paper's splits could not be read \(down\)\. A mixed line may show as/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /into goods/ })).toBeNull();
+  });
+
   it('a paired line whose order cannot be read says so, naming no wine and no id (W37)', async () => {
     api.orderFails = new Error('500');
     api.detail = {
@@ -634,10 +759,23 @@ describe('ReceiptsNext', () => {
     const cell = () => container.querySelector('td[data-cell="order"]')!;
     await waitFor(() =>
       expect(cell().textContent).toContain(
-        'paired with the order, which could not be read to name the item · matched by the description · 94% sure of the match',
+        'paired with the order, which could not be read to name the item · matched by the description',
       ),
     );
     expect(cell().textContent).not.toMatch(/wine|ol-abcde/);
+  });
+
+  it('a weakly paired line says to check it, with no percentage (ADR 0104 D4)', async () => {
+    api.detail = {
+      document: doc({}),
+      lines: [{ ...line, order_line_id: 'ol-abcdef12-9', match_method: 'description', match_confidence: 0.41 }],
+      links: [],
+    };
+    const { container } = render(<ReceiptsNext />, { wrapper });
+    await openFirstDoc();
+    const cell = () => container.querySelector('td[data-cell="order"]')!;
+    await waitFor(() => expect(cell().textContent).toContain('matched by the description · a weak match, check it'));
+    expect(cell().textContent).not.toMatch(/\d\s*%/);
   });
 
   it('a paired line with no recorded method, certainty or item name says each in words (W37)', async () => {
@@ -962,7 +1100,12 @@ describe('ReceiptsNext — papers that read cleanly reach a swipe (W44)', () => 
     api.doorPending = false;
     api.unverified = { items: [] };
     const answered = render(<ReceiptsNext />, { wrapper });
-    await waitFor(() => expect(screen.queryByText('Reading…')).toBeNull());
+    // Wait for the door read to LAND, not for "Reading…" to be absent: that is
+    // true on the first frame, before any read, and the count below would then
+    // compare the pending render with itself (r106 mutant: it passed with the
+    // unknown line drawn in both). "Caught up" is said only once the door is known.
+    expect(await screen.findByText('Nothing awaits review — the paper trail is caught up.')).toBeTruthy();
+    expect(screen.queryByText('Reading…')).toBeNull();
     expect(above(answered.container)).toBe(whilePending);
   });
 
@@ -1417,7 +1560,10 @@ describe('ReceiptsNext — a lane holds its place while it is read (r41 invoices
     await screen.findByText(/Reading the queue/);
     const rows = (slot: string) =>
       screen.getByTestId(`lane-slot-${slot}`).querySelectorAll('[style*="height: 52px"]').length;
-    expect([rows('queue'), rows('clean'), rows('verified')]).toEqual([7, 4, 6]);
+    // The verified lane lands as ONE collapsed header line, so even a house that
+    // once stored 6 (or 12) verified rows draws the header only, never a tall
+    // outline that collapses and pushes everything below it.
+    expect([rows('queue'), rows('clean'), rows('verified')]).toEqual([7, 4, 0]);
     expect(screen.getByTestId('detail-placeholder').getAttribute('style')).toContain('min-height: 41px');
     expect(container.querySelectorAll('[data-lane-outline]').length).toBe(3);
   });
@@ -1440,6 +1586,18 @@ describe('ReceiptsNext — a lane holds its place while it is read (r41 invoices
     await screen.findByText(/INV-88/);
     await waitFor(() => expect(window.localStorage.getItem('receipts.laneRows.rest-A')).not.toBeNull());
     expect(JSON.parse(window.localStorage.getItem('receipts.laneRows.rest-A') as string).queue).toBeGreaterThan(0);
+  });
+
+  it('remembers the verified lane as the header line it opens as, however many papers it holds', async () => {
+    window.localStorage.removeItem('receipts.laneRows.rest-A');
+    api.verified = Array.from({ length: 12 }, (_, i) =>
+      doc({ id: `v-${i}`, status: 'verified' as ProcurementDocument['status'] }),
+    );
+    render(<ReceiptsNext />, { wrapper });
+    await screen.findByText(/INV-88/);
+    await screen.findByText(/Verified ·/);
+    await waitFor(() => expect(window.localStorage.getItem('receipts.laneRows.rest-A')).not.toBeNull());
+    expect(JSON.parse(window.localStorage.getItem('receipts.laneRows.rest-A') as string).verified).toBe(0);
   });
 
   it('a held slot has no animation or transition, so reduced motion collapses it with none (ADR 0112)', async () => {

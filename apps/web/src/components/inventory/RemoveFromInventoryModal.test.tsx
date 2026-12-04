@@ -82,3 +82,22 @@ describe('RemoveFromInventoryModal, said per batch', () => {
     expect(screen.getByTestId('remove-keeps').textContent).toBe('Their history stays on the book — each can be added again');
   });
 });
+
+// r112 invoices walk (G15, ADR 0020): a value it could not read is said, never the price as cost.
+const open = (over: Partial<InventoryItem>) =>
+  mount([item({ inventoryId: 'i1', name: 'Barolo', liveStock: 2, shadowStock: 0, price: 40, ...over })]);
+
+describe('RemoveFromInventoryModal says a value it could not read (G15, ADR 0020)', () => {
+  it('a failed rollup read names the open bottle and value as unread, never the price as cost', () => {
+    open({ rollupReadable: false, wac: undefined, openMl: undefined })
+    const text = document.body.textContent ?? ''
+    expect(text).toContain('open bottle and value could not be read')
+    expect(text).toContain('The on-hand value could not be read')
+    expect(text).not.toContain('$80')
+  })
+
+  it('a read row still states its value', () => {
+    open({ rollupReadable: true, wac: 30 })
+    expect(document.body.textContent).toContain('$60')
+  })
+})

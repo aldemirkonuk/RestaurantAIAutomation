@@ -1016,7 +1016,7 @@ export class DeliveryService {
       })
       .join("");
     const note = cost.value.finalised.length
-      ? `Cost posted for ${cost.value.finalised.length} item(s); ${held.length} left provisional.${held.length ? ` ${why}` : ""}${paperNote}`
+      ? `Cost posted for ${cost.value.finalised.length} item(s); ${held.length} left provisional.${held.length ? ` ${why}` : ""}${cost.value.salesCosted ? ` ${cost.value.salesCosted} earlier sale(s) that sold with no cost were costed from it.` : ""}${paperNote}`
       : held.length
         ? `No cost was posted: ${held.length} item(s) stay provisional. ${why}${paperNote}`
         : "This delivery booked no stock at the door, so there was no cost to settle.";

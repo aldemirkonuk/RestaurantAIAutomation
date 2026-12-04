@@ -314,6 +314,10 @@ describe("cost at sale (P9, D4)", () => {
     basis: "invoice_lot_wac" as const,
     lotId: "lot-1",
     orderId: "ord-1",
+    lotQtyLeft: 1000,
+    // #2410 (r109 g1) widened SaleCostSource after #2523 wrote this fixture.
+    parts: null,
+    partsCapped: false,
   });
 
   it("a bottle's worth of pours costs the bottle, and a whole bottle costs one per unit", () => {
@@ -356,7 +360,7 @@ describe("cost at sale (P9, D4)", () => {
     });
   });
 
-  it("the cost source is the invoiced WAC, else the last price; the lot is the oldest costed live one", () => {
+  it("the cost source is the invoiced WAC, else the last price; the lot is named only when FIFO's first live lot is a costed one", () => {
     const lots = [
       {
         id: "new",
@@ -401,13 +405,16 @@ describe("cost at sale (P9, D4)", () => {
     ).toEqual({
       unitCost: 36,
       basis: "invoice_lot_wac",
-      lotId: "old",
-      orderId: "o1",
+      // r102 F2: FIFO draws the sample lot first (apply_stock_movement orders by
+      // received_at over every live lot with qty > 0), so no delivery is named.
+      lotId: null,
+      orderId: null,
+      lotQtyLeft: 0,
       // r109 g1: the shelf the WAC was read over, oldest first; the sample
       // and the spent lot are not on it.
       parts: [
-        { order_id: "o1", lot_id: "old", qty: 2, unit_cost: 30, invoiced: true },
-        { order_id: "o2", lot_id: "new", qty: 3, unit_cost: 40, invoiced: true },
+        { order_id: "o1", delivery_id: null, lot_id: "old", qty: 2, unit_cost: 30, invoiced: true },
+        { order_id: "o2", delivery_id: null, lot_id: "new", qty: 3, unit_cost: 40, invoiced: true },
       ],
       partsCapped: false,
     });
@@ -416,10 +423,9 @@ describe("cost at sale (P9, D4)", () => {
     ).toMatchObject({
       unitCost: 99,
       basis: "last_purchase_price",
-      // r102: the lot a pour draws from first is named under this basis too,
-      // so the invoice that verifies its delivery can restate the line.
-      lotId: "old",
-      orderId: "o1",
+      // r102 F2: still unnamed under this basis; the sample lot is drawn first.
+      lotId: null,
+      orderId: null,
     });
     expect(
       pickSaleCostSource({ last_purchase_price: 0 }, null, lots),
@@ -551,18 +557,25 @@ describe("a void gives the poured ml back (P10, D1)", () => {
       rpcs,
     };
   }
-  const ml = (rpcs: Rpc[], sign: 1 | -1) =>
-    rpcs.reduce((sum, r) => {
-      if (r.fn === "record_glass_pour" && sign === -1)
-        return sum + r.args.p_pours * r.args.p_pour_ml;
-      if (r.fn === "return_glass_pour" && sign === 1)
-        return sum + r.args.p_pours * r.args.p_pour_ml;
-      if (r.fn === "apply_stock_movement")
-        return (
-          sum + (r.args.p_delta * sign < 0 ? 0 : Math.abs(r.args.p_delta) * 750)
-        );
-      return sum;
-    }, 0);
+  // r109 (DD-r108-21): a void names the sale part it gives back and the
+  // database returns what that part BOOKED (return_glass_pour, sale-keyed;
+  // ml for a pour, bottles for a bottle sale, at most once across voids:
+  // supabase/tests/20271230100000_one_void_of_a_pour_test.sql). So the
+  // property here is on keys and counts: every part the sale wrote is voided
+  // once, under its own key, for the same count.
+  const parts = (rpcs: Rpc[]) =>
+    rpcs
+      .filter((r) => r.fn === "record_glass_pour" || r.fn === "apply_stock_movement")
+      .map((r) => [String(r.args.p_idempotency_key), r.fn === "apply_stock_movement" ? -r.args.p_delta : r.args.p_pours])
+      .sort();
+  const voided = (rpcs: Rpc[]) =>
+    rpcs
+      .filter((r) => r.fn === "return_glass_pour")
+      .map((r) => {
+        expect(r.args.p_idempotency_key).toBe(`${r.args.p_sale_key}:void`);
+        return [String(r.args.p_sale_key), r.args.p_pours];
+      })
+      .sort();
   const QTYS = [1, 2, 3, 5, 0.25, 0.5, 1.5, 2.75];
   const check = (qty: number, voided: boolean) => ({
     externalCheckId: "chk",
@@ -572,7 +585,7 @@ describe("a void gives the poured ml back (P10, D1)", () => {
     items: [{ name: "House Red", externalItemId: "w", qty, price: 40 }],
   });
 
-  it("ml returned equal ml drawn, for any quantity and either sale size", async () => {
+  it("a void gives back every part its sale booked, once, under that part's key, for any quantity and either sale size", async () => {
     const r = rng(77);
     for (let i = 0; i < 60; i++) {
       const unit = r() < 0.5 ? "glass" : "bottle";
@@ -585,16 +598,9 @@ describe("a void gives the poured ml back (P10, D1)", () => {
       const svc = new PosHubService(back.db);
       await svc.ingest("r1", "generic_webhook", [check(qty, true)]);
       await svc.ingest("r1", "generic_webhook", [check(qty, true)]);
-      const drawn = ml(sale.rpcs, -1);
-      const returned = ml(back.rpcs, 1);
-      expect({ unit, qty, returned }).toEqual({ unit, qty, returned: drawn });
-      // A void of a pour never puts whole bottles back through the unit move
-      // unless the sale drew whole bottles the same way.
-      if (unit === "glass") {
-        expect(
-          back.rpcs.filter((x) => x.fn === "apply_stock_movement"),
-        ).toHaveLength(0);
-      }
+      expect({ unit, qty, voided: voided(back.rpcs) }).toEqual({ unit, qty, voided: parts(sale.rpcs) });
+      // A void never moves stock by a unit count of its own.
+      expect(back.rpcs.filter((x) => x.fn === "apply_stock_movement")).toHaveLength(0);
     }
   });
 });

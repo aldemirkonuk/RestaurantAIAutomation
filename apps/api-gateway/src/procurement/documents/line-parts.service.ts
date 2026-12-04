@@ -210,6 +210,65 @@ export class LinePartsService {
     }
     return out;
   }
+
+  /**
+   * The order lines a split may name: every line of every order linked to this
+   * paper, in this house. Orders carry one line each today, so a mixed case
+   * meets several orders, not the first one the card reads. A failed read is a
+   * 500, never "nothing to pick" (ADR 0067); an order line past 1000 is read on
+   * the next page, never dropped.
+   */
+  async splitChoices(restaurantId: string, documentId: string): Promise<SplitChoice[]> {
+    const client = this.db.getClient();
+    const links = await client
+      .from("procurement_document_links")
+      .select("order_id")
+      .eq("document_id", documentId)
+      .eq("restaurant_id", restaurantId);
+    if (links.error)
+      throw new HttpException(
+        `This paper's orders could not be read (${links.error.message}). That is a failed read, not a paper with no orders.`,
+        HttpStatus.INTERNAL_SERVER_ERROR,
+      );
+    const orderIds = [
+      ...new Set(((links.data ?? []) as { order_id: string | null }[]).map((l) => l.order_id).filter((x): x is string => !!x)),
+    ];
+    const out: SplitChoice[] = [];
+    if (!orderIds.length) return out;
+    for (let from = 0; ; from += PARTS_PAGE) {
+      const page = await client
+        .from("procurement_order_items")
+        .select("id, inventory_id, wine_name, vintage, total_bottles")
+        .eq("restaurant_id", restaurantId)
+        .in("order_id", orderIds)
+        .order("id", { ascending: true })
+        .range(from, from + PARTS_PAGE - 1);
+      if (page.error)
+        throw new HttpException(
+          `This paper's order lines could not be read (${page.error.message}). That is a failed read, not an order with no lines.`,
+          HttpStatus.INTERNAL_SERVER_ERROR,
+        );
+      const rows = (page.data ?? []) as any[];
+      for (const r of rows)
+        out.push({
+          orderLineId: r.id,
+          inventoryId: r.inventory_id ?? null,
+          name: r.wine_name ?? null,
+          vintage: r.vintage ?? null,
+          bottles: r.total_bottles == null ? null : Number(r.total_bottles),
+        });
+      if (rows.length < PARTS_PAGE) return out;
+    }
+  }
+}
+
+/** An order line a part of a split may meet, as the review card names it. */
+export interface SplitChoice {
+  orderLineId: string;
+  inventoryId: string | null;
+  name: string | null;
+  vintage: number | null;
+  bottles: number | null;
 }
 
 /** Rows per page: PostgREST's max_rows cap, so a long paper is read whole, never cut at 1000. */

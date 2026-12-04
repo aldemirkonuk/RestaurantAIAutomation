@@ -40,8 +40,15 @@ import { createAnchorScanner, type AnchorScanner } from './anchors.scan'
 
 const WEB = join(__dirname, '..', '..', '..')
 
-/** `<tour id> <selector>` → why the scan cannot check it. Empty today. */
-const CANNOT_CHECK: Record<string, string> = {}
+/** `<tour id> <selector>` → why the scan cannot check it. */
+const CANNOT_CHECK: Record<string, string> = {
+  // #1893 moved the vendor scope tabs onto SlidingPill, which takes each tab's
+  // test id as a prop (`testId: \`scope-${s}\``), so the static scan sees only
+  // `data-testid={o.testId}`. VendorScopes.test.tsx renders both tabs by these
+  // ids, so the anchor is held at runtime instead (train B4 seam).
+  'providers [data-testid="scope-menu"]': 'SlidingPill testId prop; held by VendorScopes.test.tsx',
+  'providers [data-testid="scope-find"]': 'SlidingPill testId prop; held by VendorScopes.test.tsx',
+}
 
 /** Tours a person can still reach from a page or from Help. */
 const LIVE = (Object.keys(PAGE_TOUR_ROUTES) as PageTourId[]).filter((id) => TOUR_REGISTRY[id])

@@ -235,3 +235,70 @@ describe("GET /procurement/documents/:id/parts", () => {
     expect(code).toBe(500);
   });
 });
+
+describe("GET /procurement/documents/:id/split-choices", () => {
+  const ORDER_A = "aaaa0000-0000-4000-8000-00000000000a";
+  const ORDER_B = "bbbb0000-0000-4000-8000-00000000000b";
+  const item = (id: string, name: string) => ({ id, inventory_id: `${id.slice(0, 8)}-inv`, wine_name: name, vintage: 2022, total_bottles: 6 });
+
+  it("names every line of every order linked to the paper, in this house: a mixed case meets two orders", async () => {
+    const f = fakeDb(
+      (table) =>
+        table === "procurement_document_links"
+          ? { data: [{ order_id: ORDER_A }, { order_id: ORDER_B }, { order_id: ORDER_A }], error: null }
+          : { data: [item(MALBEC_OL, "Malbec"), item(CHARD_OL, "Chardonnay")], error: null },
+      () => ({ data: null, error: null }),
+    );
+    const out = await new LinePartsController(new LinePartsService(f.db)).splitChoices(DOC, owner);
+    expect(out.orderLines.map((o) => [o.orderLineId, o.name, o.bottles])).toEqual([
+      [MALBEC_OL, "Malbec", 6],
+      [CHARD_OL, "Chardonnay", 6],
+    ]);
+    expect(f.calls.every((c) => c.filters.restaurant_id === HOUSE)).toBe(true);
+    const items = f.calls.find((c) => c.table === "procurement_order_items")!;
+    expect(items.filters["in.order_id"]).toEqual([ORDER_A, ORDER_B]);
+  });
+
+  it("a paper linked to no order reads no order lines, and never reads the items table", async () => {
+    const f = fakeDb(() => ({ data: [], error: null }), () => ({ data: null, error: null }));
+    const out = await new LinePartsController(new LinePartsService(f.db)).splitChoices(DOC, owner);
+    expect(out.orderLines).toEqual([]);
+    expect(f.calls.some((c) => c.table === "procurement_order_items")).toBe(false);
+  });
+
+  it("reads order lines past the 1000-row cap", async () => {
+    const f = fakeDb(
+      (table, filters) => {
+        if (table === "procurement_document_links") return { data: [{ order_id: ORDER_A }], error: null };
+        const [a] = filters.range as number[];
+        return { data: Array.from({ length: a === 0 ? 1000 : 1 }, (_, i) => item(`${String(a + i).padStart(8, "0")}-x`, "x")), error: null };
+      },
+      () => ({ data: null, error: null }),
+    );
+    const out = await new LinePartsController(new LinePartsService(f.db)).splitChoices(DOC, owner);
+    expect(out.orderLines).toHaveLength(1001);
+  });
+
+  it("a failed read of the links or the items is a 500, never an empty list", async () => {
+    for (const failing of ["procurement_document_links", "procurement_order_items"]) {
+      const f = fakeDb(
+        (table) =>
+          table === failing
+            ? { data: null, error: { message: "down" } }
+            : { data: table === "procurement_document_links" ? [{ order_id: ORDER_A }] : [], error: null },
+        () => ({ data: null, error: null }),
+      );
+      const [code] = await status(new LinePartsController(new LinePartsService(f.db)).splitChoices(DOC, owner));
+      expect(code).toBe(500);
+    }
+  });
+
+  it("staff are refused before anything is read", async () => {
+    const f = fakeDb(() => ({ data: [], error: null }), () => ({ data: null, error: null }));
+    const [code] = await status(
+      new LinePartsController(new LinePartsService(f.db)).splitChoices(DOC, { ...owner, role: "staff" }),
+    );
+    expect(code).toBe(403);
+    expect(f.calls).toHaveLength(0);
+  });
+});

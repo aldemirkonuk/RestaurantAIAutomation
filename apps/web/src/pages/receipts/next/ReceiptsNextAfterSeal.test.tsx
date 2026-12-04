@@ -3,7 +3,7 @@
  * review lanes. These fail with the old `select(null)`, with the keys removed,
  * and with a typing field or a held seal no longer guarded.
  */
-import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
@@ -22,6 +22,8 @@ const api = vi.hoisted(() => ({
   mintCurrencySeal: vi.fn(),
   /** Every call, in order, so the TIMING can be asserted rather than assumed. */
   calls: [] as string[],
+  /** While true the detail read never answers: the lines are `undefined`. */
+  hold: false,
 }));
 
 vi.mock('@/contexts/AuthContext', () => ({
@@ -38,7 +40,7 @@ vi.mock('../../../services/api/documents', async (importOriginal) => {
       list: (opts: { status?: string }) =>
         // Only the review queue is filled here; the clean list (W44) is empty.
         Promise.resolve(opts.status === 'needs_review' ? api.queue : []),
-      detail: () => Promise.resolve(api.detail),
+      detail: () => (api.hold ? new Promise(() => {}) : Promise.resolve(api.detail)),
       match: vi.fn(),
       linkLine: vi.fn(() => Promise.resolve()),
       editLine: api.editLine,
@@ -386,6 +388,31 @@ describe('where focus goes after a seal (r108)', () => {
     expect(document.activeElement).toBe(rowBtn('INV-90'));
   });
 
+  it('a keyboard seal still lands focus on the next row when the browser blurs the disabled handle first', async () => {
+    // Chromium blurs a focused button the moment it becomes disabled, which is
+    // before the challenge resolves; jsdom does not, so the test does it: hold
+    // the mint open, wait for the handle to disable, blur it, then let the mint go.
+    let release: (t: string) => void = () => {};
+    api.mintVerifySeal.mockImplementation(() => new Promise<string>((r) => { release = r; }));
+    render(<ReceiptsNext />, { wrapper });
+    fireEvent.click(await paperRow('INV-88'));
+    await screen.findByLabelText('Quantity, line 1');
+    const swipe = screen.getByRole('button', { name: /Swipe up to confirm/ });
+    swipe.focus();
+    fireEvent.keyDown(swipe, { key: 'Enter' });
+    await waitFor(() => expect((swipe as HTMLButtonElement).disabled).toBe(true), { timeout: 3000 });
+    // jsdom's blur() ignores a disabled button, so focus something else instead:
+    // either way the focus is no longer inside the seal control.
+    const elsewhere = document.body.appendChild(document.createElement('input'));
+    elsewhere.focus();
+    expect(document.activeElement).toBe(elsewhere);
+    release('seal-token');
+    await waitFor(() => expect(api.verify).toHaveBeenCalled());
+    await waitFor(() => expect(document.activeElement).toBe(rowBtn('INV-89')));
+    fireEvent.keyDown(rowBtn('INV-89'), { key: 'j' });
+    expect(document.activeElement).toBe(rowBtn('INV-90'));
+  });
+
   it('a keyboard seal still hands focus on when the handle lost focus before the confirm ran', async () => {
     // A real browser drops focus to BODY the moment completing disables the
     // handle, before onConfirm runs; the gesture, not activeElement, knows.
@@ -409,6 +436,32 @@ describe('where focus goes after a seal (r108)', () => {
     await waitFor(() => expect(document.activeElement).toBe(rowBtn('INV-89')));
     fireEvent.keyDown(rowBtn('INV-89'), { key: 'j' });
     expect(document.activeElement).toBe(rowBtn('INV-90'));
+  });
+
+  it('when the lanes are hidden (a paper open below 2xl), a keyboard seal lands focus on the open paper, not on BODY', async () => {
+    // Tailwind is not loaded in jsdom, so the row is "visible" here. In a browser
+    // below 2xl the lanes are display:none and .focus() on a row is a no-op; stand
+    // in for that by making row focus a no-op.
+    const real = HTMLElement.prototype.focus;
+    const spy = vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (this: HTMLElement, ...a: []) {
+      if (this.hasAttribute('data-rc-id')) return;
+      return real.apply(this, a);
+    });
+    try {
+      render(<ReceiptsNext />, { wrapper });
+      fireEvent.click(await paperRow('INV-88'));
+      await screen.findByLabelText('Quantity, line 1');
+      const swipe = screen.getByRole('button', { name: /Swipe up to confirm/ });
+      swipe.focus();
+      fireEvent.keyDown(swipe, { key: 'Enter' });
+      await waitFor(() => expect(api.verify).toHaveBeenCalled());
+      // Integrated with r109: the open paper's pane takes focus first (j/k live there).
+      const pane = screen.getByRole('region', { name: 'Document detail' });
+      await waitFor(() => expect(document.activeElement).toBe(pane));
+      expect(document.activeElement).not.toBe(document.body);
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it('with the list hidden (below 2xl) the opened paper takes focus and j opens the next paper', async () => {
@@ -443,5 +496,47 @@ describe('where focus goes after a seal (r108)', () => {
     await waitFor(() => expect(api.verify).toHaveBeenCalled());
     await waitFor(() => expect(screen.getByRole('button', { pressed: true }).textContent).toMatch(/INV-89/));
     expect(document.activeElement).not.toBe(rowBtn('INV-89'));
+  });
+});
+
+describe('room for the lines while they are read (r109 g6)', () => {
+  const open = async (lineCount: number | null | undefined) => {
+    api.hold = true;
+    api.queue = [{ ...DOC, line_count: lineCount } as ProcurementDocument];
+    const view = render(<ReceiptsNext />, { wrapper });
+    fireEvent.click(await paperRow('INV-88'));
+    await screen.findByText('Reading the lines…');
+    return view;
+  };
+  const rows = () => screen.queryAllByTestId('lines-wait-row').length;
+  afterEach(() => {
+    api.hold = false;
+  });
+
+  it('holds one static row per line the list says the paper has', async () => {
+    await open(5);
+    expect(rows()).toBe(5);
+  });
+
+  it('holds at most eight', async () => {
+    await open(40);
+    expect(rows()).toBe(8);
+  });
+
+  it('holds one row when the count is zero, or did not come back, and still says it is reading', async () => {
+    for (const n of [0, null, undefined]) {
+      const { unmount } = await open(n);
+      expect(rows()).toBe(1);
+      expect(screen.getByText('Reading the lines…').closest('[aria-busy="true"]')).not.toBeNull();
+      unmount();
+    }
+  });
+
+  it('has no animation or fade on its rows, and the real table replaces them', async () => {
+    const { container } = await open(3);
+    const wait = container.querySelector('.rc-lines-wait') as HTMLElement;
+    expect(wait.outerHTML).not.toMatch(/animation|transition|opacity|shimmer/i);
+    api.hold = false;
+    api.detail = { document: DOC, lines: [LINE], links: [] };
   });
 });

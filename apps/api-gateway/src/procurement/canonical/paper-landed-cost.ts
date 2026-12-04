@@ -30,7 +30,7 @@
  */
 
 import { currencyCode } from "../../common/iso-4217";
-import { isMass, normalizeUom, toBottles, UOMS } from "../documents/document-types";
+import { isMass, isVolumeLineUnit, normalizeUom, toBottles, UOMS } from "../documents/document-types";
 import { LineKind } from "../documents/parsed-document";
 import {
   CostedLine,
@@ -123,6 +123,10 @@ export interface PaperLineRow {
   printed?: unknown;
   /** Counts already scaled into the item's unit (r21 volume); a free line takes that unit. */
   in_item_unit?: boolean;
+  /** r110: credited price claims on this line, in its printed terms. */
+  credit?: number | null;
+  /** r112: the line of one good of a split mixed case; never the one-line pairing. */
+  part_no?: number | null;
 }
 
 /** An invoice line and what the unit gatekeeper made of it. */
@@ -298,7 +302,7 @@ function freeLineBottles(
       reason: `its free line's unit reads ${JSON.stringify(uom)}, which is not a unit this house counts in`,
     };
   // A count the caller already put in the item's unit (r21) needs no pack.
-  if ((uom === "keg" || uom === "liter") && !r.in_item_unit)
+  if ((uom === "keg" || isVolumeLineUnit(uom)) && !r.in_item_unit)
     return {
       ok: false,
       reason: `its free line is counted in ${uom}s, and a ${uom} is not a number of bottles`,
@@ -361,6 +365,7 @@ function feed(line: PaperLine, kind: LineKind | null, key: string | null): Fed {
     line_no: n,
     allowance: num(r.allowance),
     deposit: num(r.deposit),
+    credit: num(r.credit),
     price_tax_basis: null,
     vat_rate_percent: null,
     item_key: key,
@@ -555,6 +560,9 @@ export function landDelivery(input: {
     .map(([id]) => id);
   const stockUnattached = input.lines.filter((l) => {
     if (l.row.inventory_id) return false;
+    // A part names its own good or none; a part with none is never the
+    // delivery's only priced line (r111 g5: a part is never the whole line).
+    if (l.row.part_no != null) return false;
     const k = kindOf(l.row);
     return (
       k !== "deposit" && k !== "fee" && feed(l, k, null).kind !== "not_stocked"
@@ -752,9 +760,14 @@ export function landDelivery(input: {
     const perBottle = value / bottles;
     const unitCost = toLandedPrecision(perBottle);
     if (!(unitCost > 0)) {
+      // r111 (invoices-r111-4f): a line the vendor credited back in full did
+      // not come free on the invoice; it was billed and then credited.
+      const credited = costed.some((l) => (l.credit_cost ?? 0) > 0);
       hold(
         key,
-        `its ${u}s came free on the invoice, and a lot is never booked at a cost of nothing. The lot stays provisional.`,
+        credited
+          ? `the vendor credited back everything its ${u}s cost on the invoice, so they cost nothing after the credit, and a lot is never booked at a cost of nothing. The lot stays provisional.`
+          : `its ${u}s came free on the invoice, and a lot is never booked at a cost of nothing. The lot stays provisional.`,
       );
       continue;
     }
