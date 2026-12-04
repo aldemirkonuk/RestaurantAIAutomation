@@ -468,8 +468,9 @@ describe('RowDropdown says an open bottle or zones it could not read (G15)', () 
   it('a failed rollup read says the cost and the margin could not be read, not "no cost yet" (r103)', () => {
     renderDrop({ row: row({ rollupReadable: false, openMl: null, wac: null, value: null, costProvenance: null, bottle: 92 }) });
     expect(fact('Weighted average cost')).toBe('could not be read');
-    // The margin cell itself says so (the dash-and-why form is for a read house with no cost).
-    expect(fact('Margin on your bottle price')).toBe('could not be read');
+    // The margin line says it in #2505's words, from noMarginWhy, with no dash (PR #2699, the
+    // 11-27 decision that #2505's words win); the QA 10b case above pins the same words.
+    expect(fact('Margin on your bottle price')).toBe('the lot costs could not be read');
     const text = screen.getByTestId('row-dropdown').textContent ?? '';
     expect(text).not.toContain('no cost yet');
   });

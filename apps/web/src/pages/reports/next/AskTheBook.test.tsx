@@ -73,7 +73,9 @@ describe('Ask the book reads every letter', () => {
       <AskTheBook
         open
         onClose={() => {}}
-        reading={{ data: { rows: ROWS, withheld: 0 }, loading: false, failure: null, refetch: () => {} } as never}
+        // The reading register's data is its rows (`ReadingRows`, a list that
+        // carries `withheldForRole` when the gateway kept sentences back).
+        reading={{ data: ROWS, loading: false, failure: null, refetch: () => {} } as never}
       />,
     );
     expect(screen.getByText('Team')).toBeInTheDocument();

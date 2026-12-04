@@ -69,6 +69,17 @@ describe("MenuDueProducer (DD-r108-17)", () => {
     expect(payload.metadata).toMatchObject({ menuId: "m-cur", state: "due", cadence: "monthly", daysSince: 35 });
   });
 
+  it("a manager whose membership lapsed before the sweep, or starts after it, is not told (SEC-2026-09-28)", async () => {
+    const { db, notifications, producer } = build([current()]);
+    db.tables.user_restaurant_access.push(
+      { user_id: "user-lapsed", restaurant_id: TENANT, role: "manager", is_active: true, valid_until: at(34).toISOString() },
+      { user_id: "user-early", restaurant_id: TENANT, role: "owner", is_active: true, valid_from: at(36).toISOString() },
+    );
+    await producer.sweepTenant(TENANT, ZONE, { ready: [...MEMBERS, "user-lapsed", "user-early"], deferred: [] }, at(35));
+    const [, , opts] = notifications.persistForRestaurant.calls[0];
+    expect([...opts.onlyUserIds].sort()).toEqual([MANAGER, OWNER].sort());
+  });
+
   it("rings once per state: due once, overdue once more, then nothing until another menu is current", async () => {
     const { notifications, producer } = build([current()]);
     await producer.sweepTenant(TENANT, ZONE, AUDIENCE, at(31));

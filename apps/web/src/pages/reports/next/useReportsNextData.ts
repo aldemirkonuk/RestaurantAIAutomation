@@ -80,6 +80,14 @@ export interface Register<T> {
    */
   /** `compare`: whether the kept read was the 2N compare read (#2072); it is drawn with the compare it was read with. */
   standIn?: { shownDays: number; readingDays: number; compare?: boolean };
+  /**
+   * Set while this load's read is still out and the figures in `data` are a
+   * whole read kept from an earlier load (r108 g8, rp-warm.ts), with when it
+   * was read. A row of its own rather than a query placeholder (ADR 0051 S2):
+   * a placeholder is a success in the cache's shape, so nothing downstream
+   * could tell a kept read from this load's.
+   */
+  kept?: { at: number };
 }
 
 /**
@@ -103,14 +111,20 @@ const GATEWAY_READERS: readonly HouseRole[] = ['owner', 'manager'];
 
 /**
  * Did the gateway withhold this lens from the reader's role? Its money lenses
- * answer `withheldForRole: [classes]` and the till `salesWithheld: true`
- * (ADR 0348 decision 3); either is a register written for someone else, not
- * an empty one.
+ * answer `withheldForRole: [classes]`, a whole register (Figures of record,
+ * #2204) `withheldForRole: true`, and the till `salesWithheld: true` (ADR 0348
+ * decision 3); each is a register written for someone else, not an empty one.
+ * The feed's `withheldForRole: <count>` is a number and is not this: the feed
+ * says how many sentences it kept, under the ones it shows.
  */
 export function withheldByGateway(raw: unknown): boolean {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return false;
   const d = raw as { withheldForRole?: unknown; salesWithheld?: unknown };
-  return (Array.isArray(d.withheldForRole) && d.withheldForRole.length > 0) || d.salesWithheld === true;
+  return (
+    d.withheldForRole === true ||
+    (Array.isArray(d.withheldForRole) && d.withheldForRole.length > 0) ||
+    d.salesWithheld === true
+  );
 }
 /**
  * The till windows the chips offer (one list: the chips, `tillDaysOf` and the
@@ -511,12 +525,10 @@ export function useReportsNextData(
   );
   const ownerRef = useRef(owner);
   ownerRef.current = owner;
-  /** When each kept read on screen was read, by its warm key. */
-  const warmSeen = useRef(new Map<string, number>());
-  const warmFor = (key: string) => {
+  /** A whole read kept for this person, house and role, with when it was read; undefined with none. */
+  const warmFor = (key: string): { data: unknown; at: number } | undefined => {
     const e = warmRead(owner, key);
-    if (e) warmSeen.current.set(key, e.at);
-    return e?.data;
+    return e ? { data: e.data, at: e.at } : undefined;
   };
 
   const warmKeyOf = (id: AnalysisId, days: number) => {
@@ -620,11 +632,10 @@ export function useReportsNextData(
   const readCompare = held && hw ? hw.compare : tillCompare;
 
   const results = useQueries({
-    queries: active.map((id, at) => ({
+    queries: active.map((id) => ({
       ...readOf(id, readDays, readCompare),
       enabled: !!rid && !heldBack.has(id),
       retry: 1,
-      placeholderData: () => (heldBack.has(id) ? undefined : warmFor(warmKeys[at])),
     })),
   });
 
@@ -721,6 +732,21 @@ export function useReportsNextData(
         }));
         return;
       }
+      // This load's read is still out: a whole read kept from an earlier load
+      // paints, marked as kept and stamped. A failure is never painted over.
+      if (q.isPending && !heldBack.has(id)) {
+        const warm = warmFor(warmKeys[i]);
+        if (warm) {
+          same(id, ['kept', warm.data, warm.at, q.refetch], () => ({
+            data: warm.data,
+            loading: false,
+            failure: null,
+            refetch: () => void q.refetch(),
+            kept: { at: warm.at },
+          }));
+          return;
+        }
+      }
       same(id, ['read', q.data, q.isPending, q.error, q.refetch], () => ({
         data: q.data,
         loading: q.isPending,
@@ -731,14 +757,7 @@ export function useReportsNextData(
     return map;
     // `results` is a fresh array each render; the ids and their states are what
     // actually matter, and recomputing a map of eight entries is free.
-  }, [active, results, heldBack, activeRole, rid, tillDays, tillCompare]);
-
-  /** The oldest kept read still on screen, while its register reads again; null with none. */
-  const warmAt = active.reduce<number | null>((oldest, _id, i) => {
-    if (!results[i]?.isPlaceholderData) return oldest;
-    const at = warmSeen.current.get(warmKeys[i]);
-    return at == null ? oldest : oldest == null ? at : Math.min(oldest, at);
-  }, null);
+  }, [active, results, heldBack, activeRole, rid, tillDays, tillCompare, owner]);
 
   // One small read, cached with the registers, so every money figure on the
   // sheet prints in the house's own currency rather than `$` (audit G5).
@@ -747,8 +766,6 @@ export function useReportsNextData(
     enabled: !!rid,
     staleTime: 5 * 60_000,
     retry: 1,
-    // The house's money is kept with its reads, so a warm sheet is not all dashes.
-    placeholderData: () => warmFor('currency') as Awaited<ReturnType<typeof settingsApi.houseCurrency>> | undefined,
     queryFn: async () => {
       const started = ownerRef.current;
       const c = await settingsApi.houseCurrency();
@@ -758,13 +775,26 @@ export function useReportsNextData(
       return c;
     },
   });
+  // The house's money is kept with its reads, so a warm sheet is not all dashes.
+  // Only while this load's read is out, and stamped in `warmAt` like a kept
+  // register: never a query placeholder (ADR 0051 S2), never over a failure.
+  const keptCurrency = currencyQuery.isPending && rid ? warmFor('currency') : undefined;
+  const currencyRead = (currencyQuery.data ?? keptCurrency?.data) as
+    | Awaited<ReturnType<typeof settingsApi.houseCurrency>>
+    | undefined;
   const currency = useMemo<HouseMoney>(() => {
-    const c = currencyQuery.data;
+    const c = currencyRead;
     if (c && c.readable && typeof c.code === 'string' && /^[A-Z]{3}$/.test(c.code))
       return { state: 'stated', code: c.code };
     if (c && c.readable && c.code === null) return { state: 'unstated', code: null };
     return { state: 'unread', code: null, pending: currencyQuery.isPending };
-  }, [currencyQuery.data, currencyQuery.isPending]);
+  }, [currencyRead, currencyQuery.isPending]);
+
+  /** The oldest kept read still on screen, while its register reads again; null with none. */
+  const warmAt = active.reduce<number | null>((oldest, id) => {
+    const at = registers[id]?.kept?.at;
+    return at == null ? oldest : oldest == null ? at : Math.min(oldest, at);
+  }, keptCurrency?.at ?? null);
 
   const reading = (registers.reading ?? {
     data: undefined,

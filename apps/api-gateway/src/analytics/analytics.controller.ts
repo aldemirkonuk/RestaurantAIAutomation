@@ -1408,11 +1408,25 @@ export class AnalyticsController {
     @Param("restaurantId") restaurantId: string,
     @CurrentUser() user?: { role?: string | null },
   ) {
-    return this.advanced.getOverview(
+    const sees = seesFor(user);
+    const overview = await this.advanced.getOverview(
       restaurantId,
       salesGateFor(user),
-      seesFor(user),
+      sees,
     );
+    // The overview carries the same registers by another door (r108, #2204).
+    // The service already leaves them unread for such a role; this answers
+    // them as their own routes do whatever the service returned, so the
+    // route's guarantee does not rest on one caller remembering to pass
+    // `sees`.
+    const cashHidden = lensHidden("cashflow", sees);
+    return {
+      ...overview,
+      financial: registerReadable("financial", readerSees(user))
+        ? overview.financial
+        : withheldRegister("financial"),
+      cashflow: cashHidden.length ? { withheldForRole: cashHidden } : overview.cashflow,
+    };
   }
 
   @Get("recommendations/:restaurantId")

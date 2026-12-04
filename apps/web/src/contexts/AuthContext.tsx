@@ -565,7 +565,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // IMPORTANT: preserves activeRestaurantId via the validSaved check below.
   // Do NOT reset activeRestaurantId on refresh — the validSaved check handles it correctly.
   const fetchAndSetBranches = useCallback(
-    async (fallbackRestaurantId?: string) => {
+    async (fallbackRestaurantId?: string, readList = true) => {
       const requestId = ++branchFetchSeq.current;
       const resolveJwtRestaurantId = (): string | null => {
         try {
@@ -620,29 +620,36 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
       };
 
-      try {
-        const response = await api.get("/api/v1/organizations/branches");
-        if (requestId !== branchFetchSeq.current) return;
+      // An address not yet verified is refused the list (403
+      // EMAIL_NOT_VERIFIED: the route is not one of the unverified escape
+      // hatches, ADR 0229 fork 6), so such a session does not ask: the
+      // refusal was a console error on every /verify-email load (merge train
+      // B3 walk). It takes the same fallback a failed read takes, below.
+      if (readList) {
+        try {
+          const response = await api.get("/api/v1/organizations/branches");
+          if (requestId !== branchFetchSeq.current) return;
 
-        const raw = response.data;
-        const branches: RestaurantBranch[] = Array.isArray(raw)
-          ? raw
-          : Array.isArray(raw?.data)
-            ? raw.data
-            : [];
+          const raw = response.data;
+          const branches: RestaurantBranch[] = Array.isArray(raw)
+            ? raw
+            : Array.isArray(raw?.data)
+              ? raw.data
+              : [];
 
-        if (branches.length > 0) {
-          applyBranches(branches);
-          return;
+          if (branches.length > 0) {
+            applyBranches(branches);
+            return;
+          }
+        } catch (err) {
+          console.warn(
+            "Failed to fetch branches, falling back to single restaurant:",
+            err,
+          );
         }
-      } catch (err) {
-        console.warn(
-          "Failed to fetch branches, falling back to single restaurant:",
-          err,
-        );
-      }
 
-      if (requestId !== branchFetchSeq.current) return;
+        if (requestId !== branchFetchSeq.current) return;
+      }
 
       // Prefer a previously fetched multi-location list over inventing a single stub.
       const cached = readCachedBranches();
@@ -717,7 +724,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // Public refresh — can be called after chain/location changes to update the branch switcher
   const refreshBranches = useCallback(async () => {
     if (!user?.userId) return;
-    await fetchAndSetBranches(user.restaurantId);
+    await fetchAndSetBranches(user.restaurantId, user.emailVerified !== false);
   }, [user, fetchAndSetBranches]);
 
   // Sync restaurant context when user changes
@@ -729,7 +736,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    fetchAndSetBranches(user.restaurantId);
+    fetchAndSetBranches(user.restaurantId, user.emailVerified !== false);
   }, [user, fetchAndSetBranches]);
 
   // Two quick switches race: only the LAST one may land, or an earlier

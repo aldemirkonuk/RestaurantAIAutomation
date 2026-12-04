@@ -97,7 +97,7 @@
 
 .mdv-drop__hint {
   font-size: 12.5px;
-  color: var(--ink-3);
+  color: var(--ink-4);
 }
 
 .mdv-drop__held {
@@ -123,7 +123,7 @@
   align-items: center;
   justify-content: center;
   background: var(--paper-1);
-  color: var(--ink-3);
+  color: var(--ink-4);
   font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 11px;
   letter-spacing: 0.06em;
@@ -149,7 +149,7 @@
 .mdv-drop__size,
 .mdv-drop__reading {
   font-size: 12.5px;
-  color: var(--ink-3);
+  color: var(--ink-4);
 }
 
 .mdv-drop__reading {

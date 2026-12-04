@@ -89,6 +89,12 @@ async function seasonality(lines: Array<{ date: string; qty: number }>) {
         table === "restaurant_inventory" ? Promise.resolve({ data: [], error: null }) : b;
       b.order = () => b;
       b.limit = async () => ({ data: [{ created_at: "2020-01-01T12:00:00Z" }], error: null });
+      // The house's zone (ADR 0296): weekdays are the house's. UTC, so the
+      // house's days are the UTC days this spec writes its lines on.
+      b.maybeSingle = async () => ({
+        data: table === "restaurants" ? { timezone: "UTC" } : null,
+        error: null,
+      });
       return b;
     },
   };
@@ -99,7 +105,9 @@ async function seasonality(lines: Array<{ date: string; qty: number }>) {
     {} as any,
   );
   jest.spyOn(svc as any, "loadConsumption").mockResolvedValue(
-    lines.map((l) => ({ wineId: "mw-1", inventoryId: "inv-1", qty: l.qty, how: "bottle", date: l.date })),
+    // loadConsumption's shape: `at` is the line's instant, filed on the
+    // house's day (ADR 0296); noon keeps it inside its UTC day.
+    lines.map((l) => ({ wineId: "mw-1", inventoryId: "inv-1", qty: l.qty, how: l.qty == null ? "uncounted" : "bottle", date: l.date, at: `${l.date}T12:00:00Z` })),
   );
   return (await svc.getSeasonality(RID, 90)) as any;
 }
@@ -149,7 +157,11 @@ describe("the week's shape reads only the weekdays recorded", () => {
     const out = await seasonality(byWeekday((w) => (w === "Friday" ? 8 : 3)));
     expect(out.weekdayProfile).toHaveLength(7);
     expect(out.bestDay).toBe("Friday");
-    expect(out.basis.weekday).not.toContain("left out");
+    // The standing rule sentence (#2597's words) itself says a weekday with
+    // no line "is left out of the week"; what must be absent is the clause
+    // naming weekdays that were (leftOutWords), so the sentence ends on the rule.
+    expect(out.basis.weekday).not.toMatch(/ha(?:s|ve) no consumption line in the window/);
+    expect(out.basis.weekday.endsWith("a day with no line counts as 0")).toBe(true);
   });
 
   it("a log whose lines all lack a bottle figure is flagged uncountedOnly, not left looking empty (ADR 0297)", async () => {

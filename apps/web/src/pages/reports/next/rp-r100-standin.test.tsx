@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { cloneElement, type ReactElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import Cutting from './Cutting';
 import { CATALOGUE } from './rp-catalogue';
@@ -78,9 +78,10 @@ function sheet(o: {
 const css = (f: string) => readFileSync(join(__dirname, f), 'utf8');
 
 describe('the stand-in is the same house\'s last drawing, never another house\'s', () => {
-  it('[REVERT-FAILS] a house switch then a window pick before the first read shows a skeleton, not house A', () => {
+  it('[REVERT-FAILS] a house switch then a window pick before the first read shows a skeleton, not house A', async () => {
     const { rerender, container } = render(sheet({ register: reg(till(7)), days: 7, house: 'A' }));
-    expect(container.querySelector('.rp-plot')).not.toBeNull();
+    // House A's drawing is on screen once its module arrives (rp-plot-lazy, r104 g4).
+    await waitFor(() => expect(container.querySelector('.rp-plot')).not.toBeNull());
     // House B, same URL window, first read in flight; then the reader picks 30 days.
     rerender(sheet({ register: reg(undefined, true), days: 7, house: 'B' }));
     rerender(sheet({ register: reg(undefined, true), days: 30, house: 'B' }));

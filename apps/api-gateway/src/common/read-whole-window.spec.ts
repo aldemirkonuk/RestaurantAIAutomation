@@ -189,6 +189,10 @@ function cappedDb(
         Promise.resolve().then(answer).then(resolve, reject);
       return b;
     },
+    // The till's sold-lines and cost-of-goods reads (`loadTill`, ADR 0298) are
+    // RPCs. This double holds no till: each answers no row, as a house with no
+    // POS does, so a caller who reads sales gets to the reads this file pins.
+    rpc: async (_fn: string, _args: unknown) => ({ data: null, error: null }),
   };
   const db = { getClient: () => client, supabase: client } as any;
   return { client, db, requests, writes };
@@ -521,6 +525,7 @@ describe("GoalsService — the till and goal progress read the whole window", ()
     expect(err.reason).toBe("read_failed");
   });
 
+  const OWNER_GATE = { withSales: true };
   const goal = {
     id: "g1",
     restaurant_id: "r1",
@@ -538,7 +543,9 @@ describe("GoalsService — the till and goal progress read the whole window", ()
       analytics_goals: [goal],
       restaurants,
     });
-    const out: any = await goalsOver(db).getGoalProgress("r1", "g1");
+    // An owner's read: a checks goal is the till's, and with no gate the
+    // reading is withheld (ADR 0348 item 3, an absent gate is closed).
+    const out: any = await goalsOver(db).getGoalProgress("r1", "g1", undefined, OWNER_GATE);
     expect(out.current).toBe(3313);
     const stored = writes.filter((w) => w.table === "analytics_goals");
     expect(stored).toHaveLength(1);
@@ -552,7 +559,7 @@ describe("GoalsService — the till and goal progress read the whole window", ()
       { pos_checks: { failOn: [2] } },
     );
     const err = await goalsOver(db)
-      .getGoalProgress("r1", "g1")
+      .getGoalProgress("r1", "g1", undefined, OWNER_GATE)
       .catch((e) => e);
     expect(err).toBeInstanceOf(WholeReadError);
     // Reports lane r2: the refusal is recorded, so the older stored value is
@@ -650,7 +657,14 @@ describe("AdvancedAnalyticsService — menu engineering and seasonality count ev
       wine_consumption_log: lines,
     });
     const out: any = await svc(db).getMenuEngineering("r1", 90);
-    const units = sum(out.items.map((i: any) => i.velocityPerDay * 90));
+    // Menu speed divides by the days since the house's first line when that
+    // is inside the window (#1538, observed-window.ts), not by 90: the first
+    // line here is 60 days back, so the window the basis names is shorter.
+    const named = /over (\d+) days since /.exec(out.basis.velocity);
+    expect(named).not.toBeNull();
+    const days = Number(named![1]);
+    expect(days).toBeLessThan(90);
+    const units = sum(out.items.map((i: any) => i.velocityPerDay * days));
     expect(Math.round(units)).toBe(8445);
   });
 
@@ -669,7 +683,10 @@ describe("AdvancedAnalyticsService — menu engineering and seasonality count ev
   it("a refused consumption read reaches the caller instead of an empty menu", async () => {
     const { db } = cappedDb(
       { restaurant_inventory: inventory, wine_consumption_log: lines },
-      { wine_consumption_log: { failOn: [2] } },
+      // The house's first line (`readFirstRecord`, one row) is also a read of
+      // this table, and it falls back quietly by design; failing two requests
+      // in a row puts one on a page of the window whichever is asked first.
+      { wine_consumption_log: { failOn: [2, 3] } },
     );
     const err = await svc(db)
       .getMenuEngineering("r1", 90)

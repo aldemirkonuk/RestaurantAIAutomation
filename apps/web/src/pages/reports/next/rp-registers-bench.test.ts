@@ -14,7 +14,8 @@ import { money } from './rp-format';
 const PAYLOAD = {
   cashflow: { spendLast30d: 1200, spendPrev30d: 900, paceDeltaPct: 0.3333, committedOpenOrders: 400, openOrderCount: 2 },
   seasonality: null,
-  activeGoals: [
+  // The bench reads the goals list under `goals` (rp-registers-bench sources).
+  goals: [
     { name: 'Revenue', metric_key: 'wine_revenue', unit: 'currency', baseline_value: 2400, current_value: 2600, target_value: 3000 },
     { name: 'Attach', metric_key: 'wine_attach_rate', unit: 'percent', baseline_value: 0.2, current_value: 0.24, target_value: 0.3 },
     { name: 'Cover', metric_key: 'days_of_inventory', unit: 'days', baseline_value: 30, current_value: 24, target_value: 21 },
@@ -67,7 +68,7 @@ describe('against ourselves — the table says what its columns say', () => {
   it('an unknown baseline is the dash, whatever the unit', () => {
     const r = rows({
       ...PAYLOAD,
-      activeGoals: [{ ...PAYLOAD.activeGoals[0], baseline_value: null }],
+      goals: [{ ...PAYLOAD.goals[0], baseline_value: null }],
     }).rows.find((x) => x.key === 'goal-Revenue')!;
     expect(r.cells[1]).toBe('—');
   });

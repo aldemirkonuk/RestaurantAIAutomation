@@ -309,6 +309,7 @@ describe('useInventoryNextData — open bottles and zones that could not be read
     m.items = [{ ...normalised, rollupReadable: false, locationsReadable: false }];
     const { result } = mount();
     await waitFor(() => expect(result.current.advice.status).toBe('ready'));
+    // r103 split the rollup's one line in two: the open bottles, and the lot costs (useInventoryNextData.ts).
     expect(result.current.unread).toContain('the open bottles, so open ml says it could not be read');
     expect(result.current.unread).toContain('the lot costs, so cost, value and margin say they could not be read');
     expect(result.current.unread).toContain('where each title sits, so its zones say they could not be read');

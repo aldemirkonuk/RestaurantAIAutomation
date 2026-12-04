@@ -290,7 +290,8 @@ button.ivd-card:active {
      chip and the real one made line boxes about 7 px apart (r108-7a). A minimum,
      not a fixed height: at 320-375 px with 200% text the sentence wraps past 44 px
      and must grow, not overlap the Used in section below (WCAG 1.4.4 / 1.4.10).
-     The empty held chip shares this class, so it takes the same 44 px. */
+     The line is held from first paint by .ivd-usedslot (0340c9bc9), which takes
+     the same 44 px minimum whatever it says. */
   display: flex;
   width: fit-content;
   align-items: center;

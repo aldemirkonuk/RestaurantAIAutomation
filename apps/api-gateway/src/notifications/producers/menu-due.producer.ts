@@ -25,6 +25,7 @@ import { Injectable, Logger } from "@nestjs/common";
 import { DatabaseService } from "../../database/database.service";
 import { menuDueState, type MenuDue } from "../../menus/menu-due-state";
 import { ProducerLedgerService, emptyTally, type ProducerAudience, type ProducerTally } from "./producer-ledger.service";
+import { houseMembersInRoles } from "../../common/tenant/live-membership";
 
 const PRODUCER = "menu_due";
 const AUDIENCE_ROLES = ["owner", "manager"] as const;
@@ -93,7 +94,7 @@ export class MenuDueProducer {
       tally.withheldReason = due ? "the current menu is not due yet by its own cadence." : "the current menu has no cadence (or none), so no reminder is made up.";
       return tally;
     }
-    const managers = await this.managerAudience(restaurantId, audience);
+    const managers = await this.managerAudience(restaurantId, audience, now);
     if (managers.ready.length === 0 && managers.deferred.length === 0) {
       tally.withheldReason = "no owner or manager is a member of this restaurant, so nobody could read a new menu.";
       return tally;
@@ -121,19 +122,17 @@ export class MenuDueProducer {
   }
 
   /** Owners and managers of this house only; an unreadable roster tells nobody new (never the whole house). */
-  private async managerAudience(restaurantId: string, audience: ProducerAudience): Promise<ProducerAudience> {
-    const { data, error } = await this.databaseService
-      .getClient()
-      .from("user_restaurant_access")
-      .select("user_id, role")
-      .eq("restaurant_id", restaurantId)
-      .eq("is_active", true)
-      .in("role", AUDIENCE_ROLES as unknown as string[]);
-    if (error) {
-      this.logger.error(`MENU_DUE_AUDIENCE_UNREADABLE restaurant=${restaurantId} — ${error.message}`);
+  private async managerAudience(restaurantId: string, audience: ProducerAudience, now: Date): Promise<ProducerAudience> {
+    // The one reader of "who is an owner or manager here now" (SEC-2026-09-28):
+    // a membership outside its valid_from / valid_until window is not told.
+    let members: string[];
+    try {
+      members = await houseMembersInRoles(this.databaseService.getClient(), restaurantId, AUDIENCE_ROLES, now.getTime());
+    } catch (err) {
+      this.logger.error(`MENU_DUE_AUDIENCE_UNREADABLE restaurant=${restaurantId} — ${(err as Error)?.message ?? err}`);
       return { ready: [], deferred: [] };
     }
-    const ids = new Set(((data ?? []) as { user_id: string }[]).map((r) => r.user_id));
+    const ids = new Set(members);
     return { ready: audience.ready.filter((id) => ids.has(id)), deferred: audience.deferred.filter((id) => ids.has(id)) };
   }
 }

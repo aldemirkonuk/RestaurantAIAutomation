@@ -469,6 +469,17 @@ export default function ItemDrawer(props: ItemDrawerProps) {
   useEffect(() => {
     if (shownEvidence !== evidence) setEvidence(shownEvidence);
   }, [shownEvidence, evidence]);
+  // Only a step keeps the card. A good opened some other way (another row of the list, a link) starts fresh, with no
+  // detail card left open from the good before it (3c8d32b06; r109 g6 kept it across a step only). Reset during
+  // render, so the new body mounts closed rather than carrying the old card for one frame.
+  const steppedTo = useRef<string | null>(null);
+  const [seenId, setSeenId] = useState<string | null>(row?.id ?? null);
+  const rowId = row?.id ?? null;
+  if (rowId !== seenId) {
+    setSeenId(rowId);
+    if (steppedTo.current !== rowId && evidence !== null) setEvidence(null);
+    steppedTo.current = null;
+  }
   const at = steps && row ? steps.ids.indexOf(row.id) : -1;
   const prevId = steps && at > 0 ? steps.ids[at - 1] : null;
   const nextId = steps && at >= 0 && at < steps.ids.length - 1 ? steps.ids[at + 1] : null;
@@ -480,6 +491,7 @@ export default function ItemDrawer(props: ItemDrawerProps) {
     if (to === null || !steps) return;
     stepTo.current = to;
     setDir(d);
+    steppedTo.current = to;
     steps.onStep(to);
   };
   const rowId = row?.id ?? null;

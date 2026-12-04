@@ -36,8 +36,9 @@ function makeClient(rowsByTable: Rows) {
     from: jest.fn((table: string) => {
       const builder: any = {};
       for (const m of passthrough) builder[m] = jest.fn(() => builder);
+      // The house's row (its zone, ADR 0296): weekdays are the house's.
       builder.maybeSingle = jest.fn(() =>
-        Promise.resolve({ data: null, error: null }),
+        Promise.resolve({ data: (rowsByTable[table] ?? [])[0] ?? null, error: null }),
       );
       builder.then = (resolve: any, reject: any) =>
         Promise.resolve({ data: rowsByTable[table] ?? [], error: null }).then(
@@ -50,9 +51,10 @@ function makeClient(rowsByTable: Rows) {
 }
 
 const RESTAURANT = "33333333-3333-3333-3333-333333333333";
+// A house in UTC, so its days are the UTC days the lines are written on.
 const advanced = (rows: Rows) =>
   new AdvancedAnalyticsService(
-    { getClient: () => makeClient(rows) } as any,
+    { getClient: () => makeClient({ restaurants: [{ timezone: "UTC" }], ...rows }) } as any,
     { getDemandForecast: async () => ({}) } as any,
     {} as any,
     {} as any,
