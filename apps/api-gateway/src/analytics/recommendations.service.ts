@@ -314,9 +314,13 @@ export class RecommendationsService {
        * Whether the viewer may read margin: the menu-engineering ranking and
        * the margin-to-target price advice carry each wine's margin beside its
        * price, which is the house's cost by another door (r108, ADR 0348).
-       * False skips both reads, so the rules over them do not fire and the
-       * feed names them unread. Absent means the digest, whose reader is the
-       * manager, so it stays open.
+       * The plowhorse and puzzle rules name wines above or below the median
+       * margin, a rank of margin (r111). The price locks' "outside your target
+       * margin" count is that advice again, by lock (ADR 0193 round 3).
+       * False skips all three reads, so no rule over them fires and the feed
+       * names them unread. Absent means the digest, which composes once for
+       * every subscriber and stays open (r111: owed, its subscribers are not
+       * role-checked).
        */
       withMargin?: boolean;
     } = {},
@@ -380,7 +384,9 @@ export class RecommendationsService {
         : Promise.reject(new Error("price advice is not wired into this build")),
       // A lock list that could not be read answers readable: false (L25); it
       // is turned into a rejection here so the feed names it as unread.
-      this.priceLocks
+      opts.withMargin === false
+        ? Promise.reject(new Error(MARGIN_WITHHELD))
+        : this.priceLocks
         ? this.priceLocks.list(restaurantId).then((r) => {
             if (!r.readable) throw new Error(r.reason ?? "the price locks could not be read");
             return r;
