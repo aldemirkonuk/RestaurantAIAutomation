@@ -1106,10 +1106,19 @@ export function MailTab({
   const place = useViewPlace(view, setup || threadKey ? 2 : withKey ? 1 : 0);
   // "Mark as new" returns to the list; the list says it took, by name, in its status slot, until the
   // view changes. The row takes `.mail-arrive` once (nothing animates under reduced motion; the words stay).
-  const [announced, setAnnounced] = useState<{ words: string; view: string } | null>(null);
+  const [announced, setAnnounced] = useState<{ words: string; view: string; from: string } | null>(null);
   const [arrivedKey, setArrivedKey] = useState<string | null>(null);
+  const landed = useRef(false);
   useEffect(() => {
-    if (announced && view !== announced.view) {
+    if (!announced) return;
+    // Said until the reader moves on from the view it returns to. A browser's Back (navigate(-1)) lands a
+    // task late, so for a moment the view is still the thread's: that is not moving on, unless the list was
+    // already reached (then the thread is being opened again).
+    if (view === announced.view) {
+      landed.current = true;
+      return;
+    }
+    if (landed.current || view !== announced.from) {
       setAnnounced(null);
       setArrivedKey(null);
     }
@@ -1121,8 +1130,9 @@ export function MailTab({
   }, [arrivedKey]);
   const backWithSaying = (then?: { announce: string; title: string }) => {
     if (then) {
-      setAnnounced({ words: `${then.announce}: ${then.title}`, view: withKey ? `with:${withKey}` : 'list' });
+      setAnnounced({ words: `${then.announce}: ${then.title}`, view: withKey ? `with:${withKey}` : 'list', from: view });
       setArrivedKey(threadKey);
+      landed.current = false;
     }
     back({ thread: null });
   };
