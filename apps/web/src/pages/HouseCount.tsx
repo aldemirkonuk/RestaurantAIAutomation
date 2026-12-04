@@ -8,6 +8,7 @@ import { newClientCountId, submitSpotCount } from '../lib/spotCountOutbox'
 import { prefersReducedMotion } from '../lib/mudavym/motion'
 import { notCounted, readTypedCount, shelfOrder, toCountGood, unitWord, type CountGood } from '../lib/firstCount'
 import { FirstOrders } from '../components/onboarding/FirstOrders'
+import { CountAssist } from '../components/onboarding/CountAssist'
 
 /** The incoming card (onboarding-r110-g2): 24 px and a fade, 200 ms. */
 export const CARD_ENTER = { px: 24, ms: 200, easing: 'cubic-bezier(0.16,1,0.3,1)' } as const
@@ -250,6 +251,16 @@ export default function HouseCount() {
                   <span className="text-lg text-[#6d685f]">{unitWord(good.uom)}</span>
                 </span>
               </label>
+              {houseId && (
+                <CountAssist
+                  goodId={good.id}
+                  houseId={houseId}
+                  onFill={(value) => {
+                    setRefusal(null)
+                    setTyped((t) => ({ ...t, [good.id]: value }))
+                  }}
+                />
+              )}
               {/* Held open: no shift. */}
               <p className="mt-2 min-h-[1.25rem] text-sm text-red-700" role="alert">
                 {refusal ?? ''}
