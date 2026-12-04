@@ -91,6 +91,33 @@ export function inventoryVolumesFromRow(row: {
 }
 
 /**
+ * B15: the check id a depletion key is built on. `inventory_transactions
+ * .idempotency_key` is unique across ALL houses, and apply_stock_movement and
+ * record_glass_pour answer a known key with the existing row before they look
+ * at the restaurant. A day brought in from the till's export is named only by
+ * its date (`day:YYYY-MM-DD`), so two houses importing the same day and item
+ * would share one key and the second house's shelf would never move. A day
+ * check's id therefore carries the house; a till check's id is the till's own
+ * and stays as it was (r112 invoices fix 1, #2949).
+ */
+export function stockCheckId(restaurantId: string, externalCheckId: string): string {
+  return externalCheckId.startsWith("day:")
+    ? `day:${restaurantId}:${externalCheckId.slice(4)}`
+    : externalCheckId;
+}
+
+/** #2949's per-position key, kept for its callers; the stock loop keys lines by `saleLineKeys` (r57 D2). */
+export function stockDrawKey(
+  restaurantId: string,
+  source: string,
+  externalCheckId: string,
+  itemId: string,
+  lineNo: number,
+): string {
+  return `pos:${source}:${stockCheckId(restaurantId, externalCheckId)}:${itemId}:${lineNo}`;
+}
+
+/**
  * A sale older than this when it reaches the hub is counted as back-dated in
  * the import result (`stock.backdatedOver72h`). It is still dated by its
  * check, at any age: the founder ruled that C02's "older needs a manager",
@@ -1568,7 +1595,7 @@ export class PosHubService {
     const decidedBefore = decidedLines(tally);
     // r57 D2: every line's key, worked out over the whole check, so a line's
     // key is the same however many lines sit before it.
-    const lineKeys = saleLineKeys(source, check.externalCheckId, items);
+    const lineKeys = saleLineKeys(source, stockCheckId(restaurantId, check.externalCheckId), items);
 
     for (let lineNo = 0; lineNo < items.length; lineNo++) {
       const it = items[lineNo];

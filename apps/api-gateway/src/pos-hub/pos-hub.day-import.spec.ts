@@ -167,7 +167,8 @@ function makeDb(t: {
           } else if (table === "pos_checks") data = t.prior ?? [];
           else if (table === "pos_sales_history") data = t.history ?? [];
           else if (table === "inventory_transactions")
-            data = (t.moved ?? []).filter((k) => (f.idempotency_key as string[]).includes(k)).map((k) => ({ idempotency_key: k }));
+            // A read with no house filter would see another house's draws.
+            data = f.restaurant_id !== "r1" ? [] : (t.moved ?? []).filter((k) => (f.idempotency_key as string[]).includes(k)).map((k) => ({ idempotency_key: k }));
           return Promise.resolve({ data, error: null }).then(resolve, reject);
         },
       };
@@ -258,7 +259,7 @@ describe("PosDayImportService.importDay", () => {
     expect((await svc.importDay("r1", csv)).ok).toBe(true);
     const sales = readHistoryCsv(csv, { todayDay: day, moneySet: true, currency: "TRY" }).sales;
     const mezeAt = sales.findIndex((s) => s.itemName === "Meze");
-    const key = `pos:csv_import:day:${day}:${sales[mezeAt].itemKey}:${mezeAt}`;
+    const key = `pos:csv_import:day:r1:${day}:${sales[mezeAt].itemKey}:${mezeAt}`;
     const drew = make({
       prior: [{ external_check_id: `day:${day}`, items: sales.map((s) => ({ external_item_id: s.itemKey, name: s.itemName, qty: s.itemName === "Meze" ? 2 : s.qty })) }],
       moved: [key],
@@ -277,7 +278,7 @@ describe("PosDayImportService.importDay", () => {
     const firstItems = ((first.hub.ingestChecks.mock.calls[0] as unknown) as any[])[2][0].items;
     const again = make({
       prior: [{ external_check_id: `day:${day}`, items: firstItems.map((i: any) => ({ external_item_id: i.externalItemId, name: i.name, qty: i.qty })) }],
-      moved: sales.map((s, i) => `pos:csv_import:day:${day}:${firstItems[i].externalItemId}:${i}`),
+      moved: sales.map((s, i) => `pos:csv_import:day:r1:${day}:${firstItems[i].externalItemId}:${i}`),
     });
     expect((await again.svc.importDay("r1", csv)).ok).toBe(true);
     const againItems = ((again.hub.ingestChecks.mock.calls[0] as unknown) as any[])[2][0].items;
