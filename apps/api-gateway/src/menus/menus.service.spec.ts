@@ -3622,6 +3622,23 @@ describe("MenusService — a long read that ends rings the bell of the house's o
     }
   });
 
+  it("a manager whose membership has lapsed (valid_until past) or not begun (valid_from ahead) is not told (SEC-2026-09-28)", async () => {
+    const tables = base();
+    tables.user_restaurant_access.push(
+      { user_id: "u-lapsed", restaurant_id: "rest-1", role: "manager", is_active: true, valid_until: new Date(Date.now() - 60_000).toISOString() },
+      { user_id: "u-early", restaurant_id: "rest-1", role: "owner", is_active: true, valid_from: new Date(Date.now() + 86_400_000).toISOString() },
+    );
+    const notifications = bell();
+    const service = makeService(tables, {
+      wineSubmissions,
+      notifications,
+      scanParser: { parseWithWarnings: async () => ({ items: [{ name: "Opus One", bottle_price: 62 }], warnings: [] }) },
+    });
+    const r = await service.importMenu(dto, "u-owner");
+    await service.whenRead(r.menuId);
+    expect(notifications.rows.map((n) => n.userId).sort()).toEqual(["u-manager", "u-owner"]);
+  });
+
   it("a read ended twice (another server swept it, then this one finished) writes one row per person, the one that won", async () => {
     const tables = base();
     const notifications = bell();
