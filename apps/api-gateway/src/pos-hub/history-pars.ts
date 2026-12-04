@@ -46,6 +46,11 @@ export interface UsageGood {
   id: string;
   name: string;
   bottle_size_ml: number | null;
+  /**
+   * The good's CONFIRMED pour (its own, else the house's), never the raw column:
+   * `restaurant_inventory.pour_size_ml` DEFAULTs to 150, so an unconfirmed value
+   * says nothing the house stated. null = no confirmed pour.
+   */
   pour_size_ml: number | null;
   threshold_min: number | null;
   uom: string | null;
@@ -98,6 +103,10 @@ export function bottlesPerSale(
       return { why: "its bottle size is not set, so a glass cannot be read as part of a bottle" };
     }
     return { bottles: volume.ml / size };
+  }
+  const unit = mapping.sale_unit?.trim().toLowerCase();
+  if (unit === "glass" && mapping.sale_volume_ml == null && good.pour_size_ml == null) {
+    return { why: "its pour is not confirmed, so a glass cannot be read as part of a bottle" };
   }
   return { why: "the till item's sale unit is not set (a bottle or a glass)" };
 }
