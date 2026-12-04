@@ -59,8 +59,14 @@ export class SupportService {
     return /^[^\s@]+@[^\s@]+$/.test(raw) ? raw : null;
   }
 
-  assertAvailable(): void {
-    if (!this.inbox()) throw new NotFoundException();
+  /**
+   * Whether a setup question can reach a person. The probe answers this as a
+   * plain yes or no (200), not a 404: the line is absent wherever no inbox is
+   * set, and a 404 on every onboarding page load is a console error a new
+   * owner's browser logs for nothing (merge train B3 walk, 2026-12-04).
+   */
+  isAvailable(): boolean {
+    return this.inbox() !== null;
   }
 
   async ask(asker: Asker, dto: SetupQuestionDto): Promise<{ sentTo: string }> {
