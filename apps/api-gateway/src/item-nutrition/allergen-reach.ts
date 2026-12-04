@@ -203,9 +203,13 @@ export function changesOf(before: ReachedRecipe[], after: ReachedRecipe[]): { ch
  * save sends it back; a different answer at save time means a recipe or the
  * stored allergens changed while the person was editing.
  */
-export function previewToken(p: { changes: ReachChange[]; unread: number; recipes: number }): string {
+export function previewToken(p: { changes: ReachChange[]; unread: number; recipes: number; stored?: Statement[] }): string {
   const changes = [...p.changes]
     .map((c) => [c.kind, c.recipeId, c.allergen, c.before, c.after].join(":"))
     .sort();
-  return createHash("sha256").update(JSON.stringify({ changes, unread: p.unread, recipes: p.recipes })).digest("hex").slice(0, 32);
+  // The item's own stored statements ride in the token: a good in no recipe
+  // (or one another line already decides) shows no change, so a statement
+  // another manager saved since would otherwise be overwritten unseen.
+  const stored = (p.stored ?? []).map((a) => `${a.allergen}:${a.status}`).sort();
+  return createHash("sha256").update(JSON.stringify({ changes, unread: p.unread, recipes: p.recipes, stored })).digest("hex").slice(0, 32);
 }
