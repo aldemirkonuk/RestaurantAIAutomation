@@ -77,6 +77,7 @@ import type { CatSeries, Fig, MatrixSeries, PointSeries, TableSpec } from './rp-
 import { NO_STRETCH, stretchSpan, stretchStep } from './rp-stretch';
 import { zoomAllLabel, zoomKey, zoomNote, zoomOffered, zoomSeries, zoomSpan } from './rp-zoom';
 import { nextSort, sortRows, sortable, unsortedWhy, type TableSort } from './rp-table-sort';
+import { tableBars } from './rp-table-bars';
 import type { RankEnd } from './rp-rank';
 
 /* ─────────────────────────────────────────────────── shared chrome ─────── */
@@ -1807,6 +1808,7 @@ export function DataTable({ table }: { table: TableSpec }) {
   const why = offered ? null : unsortedWhy(table);
   const on = offered && sort && sort.col < table.cols.length ? sort : null;
   const rows = sortRows(table.rows, on);
+  const bars = useMemo(() => tableBars(table), [table]);
   return (
     <div className="rp-table-wrap">
       <table className="rp-table">
@@ -1843,15 +1845,31 @@ export function DataTable({ table }: { table: TableSpec }) {
         <tbody>
           {rows.map((r) => (
             <tr key={r.key}>
-              {r.cells.map((cell, i) => (
-                <td
-                  key={table.cols[i]?.key ?? i}
-                  data-numeric={table.cols[i]?.numeric}
-                  data-unknown={cell === EM}
-                >
-                  {cell}
-                </td>
-              ))}
+              {r.cells.map((cell, i) => {
+                // r112 g4: a bar behind the figure, from zero, painted at its final width; the figure is the text.
+                const bar = bars.get(r.key)?.get(i);
+                return (
+                  <td
+                    key={table.cols[i]?.key ?? i}
+                    data-numeric={table.cols[i]?.numeric}
+                    data-unknown={cell === EM}
+                    data-bar={bar ? 'true' : undefined}
+                  >
+                    {bar ? (
+                      <>
+                        <span
+                          className="rp-cell-bar"
+                          aria-hidden="true"
+                          style={{ left: `${(bar.left * 100).toFixed(2)}%`, width: `${(bar.width * 100).toFixed(2)}%` }}
+                        />
+                        <span className="rp-cell-fig">{cell}</span>
+                      </>
+                    ) : (
+                      cell
+                    )}
+                  </td>
+                );
+              })}
             </tr>
           ))}
         </tbody>

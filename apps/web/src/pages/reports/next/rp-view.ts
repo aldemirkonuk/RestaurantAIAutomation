@@ -144,7 +144,11 @@ export interface MatrixSeries {
 }
 
 export interface TableSpec {
-  cols: Array<{ key: string; label: string; numeric?: boolean }>;
+  /**
+   * `bar` (r112 g4): draw a bar from zero behind each figure, scaled over the whole column. Only on a
+   * whole table, and never on a ratio or an average column, where a bar from zero invites a sum.
+   */
+  cols: Array<{ key: string; label: string; numeric?: boolean; bar?: true }>;
   /**
    * `raw` (r112 g3): each cell's value before it was printed, one per column, null where the cell is
    * an em dash. A table sorts by these, never by the printed strings.

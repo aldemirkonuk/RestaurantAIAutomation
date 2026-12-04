@@ -121,6 +121,10 @@ to those would put a moving cutting somewhere the announcement says it is not.
   highlight that fades. A sort is a subject change the reader asked for, and a
   row that travelled would be read as a figure changing. Reduced motion:
   nothing to remove.
+- **A cell's bar does not grow.** Bars inside a table's numeric cells (r112 g4)
+  are marks on the paper, painted at their final width from the first frame, like
+  a goal's schedule tick: no `rp-grow`, and a sort moves the row, bar and figure
+  together at once. Reduced motion: nothing to remove.
 - **Reduced motion**: the ruling, the lift, the ink states and the working
   expansion have their transitions removed outright; the skeleton sheen stops
   and the static bar remains; the two WAAPI motions land on their end state
