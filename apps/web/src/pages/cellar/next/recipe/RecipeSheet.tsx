@@ -694,7 +694,7 @@ function Sheet({ owner, holdRoom }: { owner: RecipeOwner; holdRoom: boolean }) {
       key: nextKey(), role: 'stocked', inventoryId: null, itemName: null, itemKind: null, label, qtyText: '', pieceText: '', unit: 'each', saved: null,
     }));
     setFreshKey(out.key);
-    edit(() => out.rows);
+    if (out.rows !== lines) edit(() => out.rows);
   };
   // A draft started from an earlier version shows that version's glass and garnish.
   const glass = (meta ? meta.glass || null : data.current?.glass) ?? c.glass;

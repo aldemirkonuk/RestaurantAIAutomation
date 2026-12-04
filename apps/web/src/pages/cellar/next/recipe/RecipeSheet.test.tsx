@@ -1643,6 +1643,19 @@ describe('cost the garnish (r112 drinks-g2)', () => {
     expect(sent[2].usablePct ?? null).toBeNull();
   });
 
+  it('a garnish costed as "Orange twist" stays costed when its text becomes "Orange twist, expressed" (nothing to cost twice)', async () => {
+    const ORANGE = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+    const n = negroni();
+    serve({ ...n, current: { ...n.current!, lines: [...n.current!.lines, line({ id: 'l-twist', label: 'Orange twist', role: 'stocked', inventoryId: ORANGE, itemName: 'Orange', itemKind: 'fruit', qtyEntered: 1 / 12, unitCode: 'each', qtyBase: 83, baseUnit: 'each_milli', status: 'linked', usablePct: null })] } });
+    mount();
+    const garnish = await screen.findByLabelText('Garnish');
+    fireEvent.change(garnish, { target: { value: 'Orange twist' } });
+    expect(screen.queryByTestId('garnish-uncosted')).toBeNull();
+    fireEvent.change(garnish, { target: { value: 'Orange twist, expressed' } });
+    expect(screen.queryByTestId('garnish-uncosted')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Cost it' })).toBeNull();
+  });
+
   it('"Cost it" adds a counted each line named for the garnish, opens the shelf, and saves 1/N with no usable share', async () => {
     const ORANGE = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
     serve(negroni(), [{ id: ORANGE, name: 'Orange', kind: 'fruit', uom: 'each', bottleSizeMl: null }]);
