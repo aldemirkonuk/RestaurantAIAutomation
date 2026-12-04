@@ -904,8 +904,11 @@ function PairedCell({
  * reading as "nothing moved".
  */
 function PriceMovesNote({ docId }: { docId: string }) {
+  // The gateway scopes this read by the active house through a header, so the
+  // key names the house: after a switch it never serves the last house's costs.
+  const rid = useActiveRestaurantId();
   const q = useQuery({
-    queryKey: ['receipts-next', 'price-moves', docId],
+    queryKey: ['receipts-next', 'price-moves', rid, docId],
     queryFn: () => documentsApi.priceMoves(docId),
     staleTime: 60_000,
     retry: false,

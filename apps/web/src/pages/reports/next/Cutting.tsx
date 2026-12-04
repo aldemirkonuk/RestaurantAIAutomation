@@ -664,7 +664,6 @@ function CuttingBody({
     const ro = new ResizeObserver(report);
     ro.observe(controls);
     return () => ro.disconnect();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [controlsOn, id, onControls]);
 
   // Focus goes back to the control that opened the view, however it closed.
