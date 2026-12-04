@@ -13,17 +13,18 @@ import {
   Optional,
   UnprocessableEntityException,
 } from "@nestjs/common";
+import { NotificationsService } from "../notifications/notifications.service";
+import { MENU_CHANGED_TITLE, menuChangedBody } from "./menu-changed-note";
 import { DatabaseService } from "../database/database.service";
+import { readMenuPrice } from "./parsers/menu-price";
 import {
   CsvParserService,
   type CsvRowIssue,
 } from "./parsers/csv-parser.service";
-import { readMenuPrice } from "./parsers/menu-price";
 import { ScanParserService } from "./parsers/scan-parser.service";
 import { pagesToOneFile } from "./parsers/pages-to-pdf";
 import { fetchMenuLink, htmlToMenuText, MenuLinkRefused, type FetchedMenuLink } from "./menu-url-fetch";
 import { WineSubmissionsService } from "../wines/wine-submissions.service";
-import { NotificationsService } from "../notifications/notifications.service";
 import { ImportMenuDto, type MenuCadence } from "./dto/import-menu.dto";
 import { AddMenuItemDto } from "./dto/add-menu-item.dto";
 import { ReviewMenuItemDto } from "./dto/review-menu-item.dto";
@@ -31,11 +32,16 @@ import { UpdateOnboardingProgressDto } from "./dto/update-onboarding-progress.dt
 import { MenuReadWarning, WineExtractItem } from "./wine-extract-item.interface";
 import { itemNeedsPencil } from "./pencil-rule";
 import { flagReasonOf, isKitchenLine, lineForViewer, type LineView } from "./menu-line-view";
+import { setLineSoldOut, type SoldOutReply } from "./menu-sold-out";
+import { TILL_CACHE_MS, tillPrices, type TillPrices } from "./till-price-check";
+import { keepPrintedOptions, moneyOfMark, type PrintedOption } from "./parsers/printed-options";
 import { kindNoun, matchHouseGoods } from "./house-good-match";
 import { repriceIntoDraft, type RepriceReply } from "./menu-reprice";
+import { menuDiff, type MenuDiff } from "./menu-diff";
 import { keepDescription, keepPrintedMarks } from "./parsers/printed-marks";
 import { copyIntoDraft, houseDayWords } from "./menu-copy";
 import { keepPrintedSizes, type PrintedSize } from "./parsers/printed-sizes";
+import { replaceSections } from "./menu-replace-sections";
 import {
   setHouseMenuPrice,
   setHouseMenuPrices,
@@ -280,6 +286,23 @@ export function foldMenuName(name: unknown): string {
     .trim();
 }
 
+/** The longest second name a line keeps (menu_items_printed_name_alt_len). */
+export const NAME_ALT_MAX = 200;
+
+/**
+ * The second printed name a read line keeps (r111 menu-g3): the reader's
+ * name_alt, trimmed, only when it is text, at most NAME_ALT_MAX characters,
+ * and not the same name as `name` once folded (case, Turkish I, accents,
+ * spaces). Never split out of the name and never swapped with it: a name
+ * "Pinot Gris / Grigio" with no name_alt keeps none.
+ */
+export function keepNameAlt(name: unknown, alt: unknown): string | null {
+  if (typeof alt !== "string") return null;
+  const kept = alt.replace(/\s+/g, " ").trim();
+  if (!kept || kept.length > NAME_ALT_MAX) return null;
+  return foldMenuName(kept) === foldMenuName(name) ? null : kept;
+}
+
 export interface MenuPlan {
   menuId: string;
   /** Whether this menu is already the current one (choosing it again changes nothing). */
@@ -321,6 +344,14 @@ export interface MenuPlan {
    * already current or no menu is being replaced.
    */
   notOnThisFile: NotOnThisFile[];
+  /**
+   * What this menu changes for the dishes against the menu it replaces (r111
+   * menu-g2): price was -> now, new on the menu, not on this menu, and the
+   * lines that could not be compared. Said, never decided: it is NOT in the
+   * fingerprint. Null when no menu is being replaced (none current, or this
+   * one already is).
+   */
+  kitchenChanges: MenuDiff | null;
 }
 
 /**
@@ -619,7 +650,7 @@ function menusUnreadable(error: { message?: string }): InternalServerErrorExcept
  * import's reply and the kept source file (tech-debt.d, this branch's entries).
  */
 export const LINE_SELECT =
-  "id, name, producer, category, vintage, region, country, grape_variety, by_glass_price, bottle_price, wine_library_id, inventory_item_id, source, status, review_notes, price_flag, price_flag_note, raw_extracted_text, created_at, line_no, description, printed_marks, printed_sizes, printed_page";
+  "id, name, producer, category, vintage, region, country, grape_variety, by_glass_price, bottle_price, wine_library_id, inventory_item_id, source, status, review_notes, price_flag, price_flag_note, raw_extracted_text, created_at, line_no, description, printed_marks, printed_sizes, printed_page, printed_name_alt, sold_out_until, printed_options";
 
 /** The kinds of file a menu read keeps, sniffed from the bytes, never trusted from a name. */
 function sniffMime(bytes: Buffer): { mime: string; ext: string } {
@@ -804,10 +835,14 @@ export interface MenuImportReviewItem {
   vintage: string | null;
   region: string | null;
   grapeVariety: string | null;
+  /** r111 menu-g3: the line's name in a second printed language, as kept; null when none. */
+  nameAlt?: string | null;
   byGlassPrice: number | null;
   bottlePrice: number | null;
   /** r109 menu-g3: every size the line prints, as printed; never carried to a house price. */
   printedSizes?: PrintedSize[] | null;
+  /** r112 menu-g2: the options and add-ons the line prints, as kept; never a house price. */
+  printedOptions?: PrintedOption[] | null;
   rawText: string | null;
   /** r110 menu-g4: the line's page in the kept file, or null when not known. */
   printedPage?: number | null;
@@ -872,6 +907,8 @@ export class MenusService {
     private readonly wineSubmissions: WineSubmissionsService,
     // DD-r108-18. Optional only so the specs that build the service by hand
     // keep compiling; MenusModule imports NotificationsModule, so Nest fills it.
+    // Optional so specs that build the service by hand keep compiling;
+    // MenusModule imports NotificationsModule, so Nest fills it.
     @Optional() private readonly notifications?: NotificationsService,
   ) {}
 
@@ -1243,9 +1280,11 @@ export class MenusService {
         vintage: line.vintage ?? null,
         region: line.region ?? null,
         grapeVariety: line.grape_variety ?? null,
+        nameAlt: typeof line.printed_name_alt === "string" ? line.printed_name_alt : null,
         byGlassPrice: money(line.by_glass_price),
         bottlePrice: money(line.bottle_price),
         printedSizes: keepPrintedSizes(line.printed_sizes, null).sizes,
+        printedOptions: Array.isArray(line.printed_options) ? (line.printed_options as PrintedOption[]) : null,
         printedPage: line.printed_page ?? null,
         priceFlag: line.price_flag ?? null,
         priceFlagNote: line.price_flag_note ?? null,
@@ -1803,6 +1842,31 @@ export class MenusService {
    * from a different restaurant 404s rather than silently discarding
    * someone else's line.
    */
+  /** r112 menu-g1: mark a current line sold out for today, or clear it (menu-sold-out.ts). Any member. */
+  async setSoldOut(restaurantId: string, menuItemId: string, userId: string, soldOut: boolean): Promise<SoldOutReply> {
+    const zone = await this.houseZone(restaurantId);
+    return setLineSoldOut(this.dbService.supabase, { restaurantId, menuItemId, userId, soldOut, ...zone });
+  }
+
+  /** r112 menu-g3: per house and current menu, the till check for 10 minutes. */
+  private readonly tillCache = new Map<string, { at: number; value: TillPrices & { menuId: string | null } }>();
+
+  /** r112 menu-g3: the till's price beside the current menu's (till-price-check.ts). Read-only; any member. */
+  async tillPrices(restaurantId: string, now: Date = new Date()): Promise<TillPrices & { menuId: string | null }> {
+    const menu = await this.getMenu(restaurantId, { rawLine: false });
+    const key = `${restaurantId}|${menu.menuId ?? ""}`;
+    const hit = this.tillCache.get(key);
+    if (hit && now.getTime() - hit.at < TILL_CACHE_MS) return hit.value;
+    const { data, error } = await this.dbService.supabase.from("restaurants").select("currency").eq("id", restaurantId).maybeSingle();
+    if (error) throw new InternalServerErrorException(`The house's money could not be read just now. Try again (${error.message}).`);
+    const value = {
+      menuId: menu.menuId,
+      ...(await tillPrices(this.dbService.supabase, { house: restaurantId, lines: menu.items as never, currency: (data as { currency?: unknown } | null)?.currency }, now)),
+    };
+    this.tillCache.set(key, { at: now.getTime(), value });
+    return value;
+  }
+
   async discardMenuItem(
     restaurantId: string,
     menuItemId: string,
@@ -2037,11 +2101,27 @@ export class MenusService {
 
     const oldValue = (menuItem as Record<string, unknown>)[dto.fieldName];
     const isPrice = PRICE_FIELDS.has(dto.fieldName);
-    let newValueTyped: string | number = dto.newValue;
+    // A price is read by typedMenuPrice (one reader, menu-price.ts), which says a
+    // negative first; a second printed name may be stored as none (null).
+    let newValueTyped: string | number | null = dto.newValue;
     if (isPrice) {
       const price = typedMenuPrice(dto.newValue);
       if ("refused" in price) throw new BadRequestException(price.refused);
       newValueTyped = price.value;
+    } else if (dto.fieldName === "printed_name_alt") {
+      // The second printed name is stored by the read's own rule (keepNameAlt):
+      // blank, or the same name as the line's, is NONE (null), so a wrong alt
+      // can be cleared and "Lentil soup · Lentil soup" is never printed. Over
+      // the column's limit is said, never a database 500 that says "Try again".
+      const typed = String(dto.newValue ?? "").replace(/\s+/g, " ").trim();
+      if (typed.length > NAME_ALT_MAX) {
+        throw new BadRequestException(
+          `The second name can be at most ${NAME_ALT_MAX} characters; this one is ${typed.length}. Nothing was changed.`,
+        );
+      }
+      newValueTyped = keepNameAlt(menuItem.name, typed);
+    } else if (!String(dto.newValue ?? "").trim()) {
+      throw new BadRequestException("The new value is empty. Nothing was changed.");
     }
 
     const { error: updateErr } = await this.dbService.supabase
@@ -2144,7 +2224,7 @@ export class MenusService {
             oldValue !== null && oldValue !== undefined
               ? String(oldValue)
               : null,
-          new_value: String(newValueTyped),
+          new_value: newValueTyped === null ? "" : String(newValueTyped),
           reason: "Manager correction during menu import review",
           promotion_status: "pending",
         });
@@ -2160,7 +2240,7 @@ export class MenusService {
       menuItemId,
       fieldName: dto.fieldName,
       // What was stored, so a page says the price it now holds ("45,50" -> "45.5").
-      newValue: String(newValueTyped),
+      newValue: newValueTyped === null ? "" : String(newValueTyped),
       ...(priceSync !== undefined ? { priceSync, priceSyncError, priceHeld } : {}),
     };
   }
@@ -2298,34 +2378,6 @@ export class MenusService {
     // paging stays on id). Section-then-name lost the order the menu prints.
     out.sort(byPrintedOrder);
     return out.map((row) => lineForViewer(row, view));
-  }
-
-  /**
-   * The `wine_library_id` of every live line of one menu, keyset-paged on id.
-   * The plan asks the menu being replaced one question only (which wines were
-   * on it), so it reads two columns, not `LINE_SELECT` with the whole CSV row.
-   * Same filters as `readLines` (this house, this menu, not discarded); a
-   * failed page is an error, never a shorter menu.
-   */
-  private async readWineLibraryIds(menuId: string, restaurantId: string): Promise<string[]> {
-    const out: string[] = [];
-    let after: string | null = null;
-    for (;;) {
-      let q = this.dbService.supabase
-        .from("menu_items")
-        .select("id, wine_library_id")
-        .eq("menu_id", menuId)
-        .eq("restaurant_id", restaurantId)
-        .neq("status", "discarded");
-      if (after) q = q.gt("id", after);
-      const { data, error } = await q.order("id", { ascending: true }).limit(PAGE_ROWS);
-      if (error) throw new Error(`Failed to load menu items: ${error.message}`);
-      const rows = (data ?? []) as Array<{ id: string; wine_library_id: string | null }>;
-      for (const r of rows) if (r.wine_library_id) out.push(String(r.wine_library_id));
-      if (rows.length < PAGE_ROWS) break;
-      after = String(rows[rows.length - 1].id);
-    }
-    return out;
   }
 
   // ── Menu versions (ADR 0193; founder 2026-09-21, answer 7) ────────────────
@@ -2655,6 +2707,8 @@ export class MenusService {
     const onReplaced = new Set<string>();
     // Every drink line of the menu being replaced, for "not on this file" (2d).
     const replacedLines: InsertedMenuItem[] = [];
+    // Every kitchen line of the menu being replaced, for what changes for the dishes.
+    const replacedKitchen: InsertedMenuItem[] = [];
     let replacing = false;
     if (!current) {
       const { data: actives, error: activeErr } = await client
@@ -2671,6 +2725,7 @@ export class MenusService {
           else if (line.inventory_item_id) onReplaced.add(`good:${String(line.inventory_item_id)}`);
           const row = line as unknown as InsertedMenuItem;
           if (!isKitchenItem(row)) replacedLines.push(row);
+          else replacedKitchen.push(row);
         }
       }
     }
@@ -2845,6 +2900,12 @@ export class MenusService {
       namesReason: null,
       kitchenLines,
       notOnThisFile,
+      kitchenChanges: replacing
+        ? menuDiff(
+            replacedKitchen.map((l) => ({ ...l, kind: "kitchen" as const })),
+            lines.filter((l) => isKitchenItem(l)).map((l) => ({ ...l, kind: "kitchen" as const })),
+          )
+        : null,
     };
   }
 
@@ -2953,6 +3014,11 @@ export class MenusService {
     };
     // The setup's menu step is done when a menu is the house's, not when one was read.
     await this.markMenuUploaded(restaurantId);
+    // The floor is told once, by the call that made the switch (r111 menu-g5):
+    // a second choice of the same menu answers `already_current` and tells no one.
+    if (r.outcome === "made_current") {
+      await this.tellMenuChanged(restaurantId, menuId, r.previous_menu_ids ?? [], lines, madeCurrentAt);
+    }
     // CHOOSING A CURRENT MENU AGAIN FINISHES ITS CARRY (r28 G1, r102 menu-func-2).
     // A carry cut off part-way (a deploy, a timed-out or refused price call)
     // could never be finished from any screen. One rule, one path: a menu
@@ -3041,6 +3107,92 @@ export class MenusService {
       held,
       returned,
     };
+  }
+
+  /** The diff of the menus that were current against the lines of the one that is, over every line kind. A failed read throws. */
+  private async diffAgainst(restaurantId: string, previousMenuIds: string[], lines: InsertedMenuItem[]): Promise<MenuDiff> {
+    const asDiff = (rows: InsertedMenuItem[]) =>
+      rows.map((l) => ({ ...l, kind: isKitchenItem(l) ? ("kitchen" as const) : ("drink" as const) }));
+    const before: InsertedMenuItem[] = [];
+    for (const id of previousMenuIds) {
+      before.push(...((await this.readLines(id, restaurantId)) as unknown as InsertedMenuItem[]));
+    }
+    return menuDiff(asDiff(before), asDiff(lines));
+  }
+
+  /**
+   * What the current menu changed from the one it replaced (r111 menu-g5): the
+   * menus its choice retired carry its own `made_current_at` as `retired_at`.
+   * `diff` is null when this menu is not the current one or replaced none;
+   * a failed read throws, so the page says so and never shows an empty list.
+   */
+  async changesFor(restaurantId: string, menuId: string): Promise<{ since: string | null; diff: MenuDiff | null }> {
+    const row = await this.readVersionRow(restaurantId, menuId);
+    const since = row.made_current_at ?? null;
+    if (row.status !== "active" || !since) return { since, diff: null };
+    const { data, error } = await this.dbService.supabase
+      .from("restaurant_menus")
+      .select("id")
+      .eq("restaurant_id", restaurantId)
+      .eq("status", "archived")
+      .eq("retired_at", since);
+    if (error) {
+      throw new InternalServerErrorException(`What this menu changed could not be read just now. Try again (${error.message}).`);
+    }
+    const previous = ((data ?? []) as Array<{ id: string }>).map((r) => r.id);
+    if (previous.length === 0) return { since, diff: null };
+    const lines = (await this.readLines(menuId, restaurantId)) as unknown as InsertedMenuItem[];
+    return { since, diff: await this.diffAgainst(restaurantId, previous, lines) };
+  }
+
+  /**
+   * One bell row for every active member of the house, staff included, when a
+   * menu becomes current (r111 menu-g5). Only the call that WON the status flip
+   * calls this (the caller checks `made_current`), and the group key is the new
+   * menu's id AND the moment of its choice, so a repeat of the same choice
+   * writes nothing even if it did, while an archived menu chosen AGAIN (A, B,
+   * then A: every price moves back) is a new switch and tells the house again. The people are the
+   * JWT house's own members, read here and intersected again by the funnel;
+   * the words are counts from `menuDiff` over every line kind. A house's first
+   * menu has nothing to change from and tells no one. Never rejects: a bell
+   * that cannot be written is logged and the make-current answer is unchanged.
+   */
+  private async tellMenuChanged(
+    restaurantId: string,
+    menuId: string,
+    previousMenuIds: string[],
+    lines: InsertedMenuItem[],
+    madeCurrentAt: string | null,
+  ): Promise<void> {
+    if (!this.notifications || previousMenuIds.length === 0) return;
+    try {
+      let diff: MenuDiff | null = null;
+      try {
+        diff = await this.diffAgainst(restaurantId, previousMenuIds, lines);
+      } catch (err) {
+        // Said in the bell's own words, never counts from a half read.
+        this.logger.error(`Menu ${menuId} is current, but the menu it replaced could not be read: ${(err as Error)?.message ?? err}`);
+      }
+      const people = await this.dbService.getRestaurantMemberIdsOrThrow(restaurantId);
+      if (people.length === 0) return;
+      const { inserted } = await this.notifications.persistForRestaurant(
+        restaurantId,
+        {
+          type: "menu_changed",
+          title: MENU_CHANGED_TITLE,
+          message: menuChangedBody(diff),
+          priority: "medium",
+          actionUrl: "/menu",
+          actionLabel: "Open the Menu page",
+          metadata: { menuId },
+          groupKey: `menu_changed:${menuId}:${madeCurrentAt ?? new Date().toISOString()}`,
+        },
+        { onlyUserIds: people, dedupeWithinMinutes: 60 * 24 * 365 },
+      );
+      if (inserted === 0) this.logger.warn(`Menu ${menuId} is current, but no one was told (nothing was written).`);
+    } catch (err) {
+      this.logger.error(`Menu ${menuId} is current, but the house could not be told: ${(err as Error)?.message ?? err}`);
+    }
   }
 
   /**
@@ -3202,6 +3354,15 @@ export class MenusService {
     return { ...made, timezone };
   }
 
+  /**
+   * r111 menu-g4: chosen sections of the current menu replaced by a kept
+   * read's lines, as a NEW draft (menu-replace-sections.ts). Nothing existing
+   * is written; the draft is made current through its plan.
+   */
+  async replaceSectionsIntoDraft(restaurantId: string, draftMenuId: string, userId: string, sections: readonly unknown[]) {
+    return replaceSections(this.dbService.supabase, { restaurantId, draftMenuId, userId, sections }, this.logger);
+  }
+
   async removeFailedRead(restaurantId: string, menuId: string, userId: string): Promise<{ menuId: string; removed: true }> {
     const row = await this.readVersionRow(restaurantId, menuId);
     // Already taken off (by another device a moment ago): the outcome the caller wanted is true, so say so.
@@ -3348,6 +3509,16 @@ export class MenusService {
    * (ADR 0193 round 3, L25: it used to be logged and dropped, so "read by X"
    * vanished without a word), never raw ids shown as names.
    */
+  /** r112 menu-g2: the house's money for a read line's options; a failed read keeps labels only (null). */
+  private async houseMoneyOf(restaurantId: string): Promise<string | null> {
+    const { data, error } = await this.dbService.supabase.from("restaurants").select("currency").eq("id", restaurantId).maybeSingle();
+    if (error) {
+      this.logger.warn(`The house's money could not be read for printed options: ${error.message}`);
+      return null;
+    }
+    return moneyOfMark((data as { currency?: unknown } | null)?.currency);
+  }
+
   /** The house's zone for its menu dates (houseZoneOf); a failed read is said, never a default. */
   private async houseZone(restaurantId: string): Promise<{ timezone: string | null; timezoneReason: string | null }> {
     const { data, error } = await this.dbService.supabase
@@ -3519,6 +3690,11 @@ export class MenusService {
       }
     }
 
+    // r112 menu-g2: the house's money, read once and only when a read line prints options.
+    const houseMoney =
+      method === "scan" && items.some((i) => Array.isArray(i.options) && i.options.length > 0)
+        ? await this.houseMoneyOf(restaurantId)
+        : null;
     const menuItemRows = resolved.map(({ item, masterWineId, houseItemId }, idx) => ({
       menu_id: menuId,
       restaurant_id: restaurantId,
@@ -3539,6 +3715,11 @@ export class MenusService {
       printed_sizes: keepPrintedSizes(item.sizes, item.raw_text).sizes,
       // r110 menu-g4: the page of the kept file; a CSV or typed line has none.
       printed_page: item.printed_page ?? null,
+      // r111 menu-g3: only a read prints a second name; CSV and typed lines keep none.
+      printed_name_alt: method === "scan" ? keepNameAlt(item.name, item.name_alt) : null,
+      // r112 menu-g2: only a read prints options; in the line's money, else the house's, as printed.
+      printed_options:
+        method === "scan" ? keepPrintedOptions(item.options, item.raw_text, moneyOfMark(item.currency) ?? houseMoney, item.sizes) : null,
       wine_library_id: masterWineId,
       ...(houseItemId ? { inventory_item_id: houseItemId } : {}),
       source: method,
@@ -3629,9 +3810,13 @@ export class MenusService {
         vintage: r.item.vintage ?? null,
         region: r.item.region ?? null,
         grapeVariety: r.item.grape_variety ?? null,
+        // The name kept on the row (scan only, keepNameAlt), never the reader's raw field.
+        nameAlt: (menuItemRows[idx]?.printed_name_alt as string | null | undefined) ?? null,
         byGlassPrice: r.item.by_glass_price ?? null,
         bottlePrice: r.item.bottle_price ?? null,
         printedSizes: keepPrintedSizes(r.item.sizes, r.item.raw_text).sizes,
+        // The options kept on the row, never the reader's raw field.
+        printedOptions: (menuItemRows[idx]?.printed_options as PrintedOption[] | null | undefined) ?? null,
         rawText: r.item.raw_text ?? null,
         printedPage: r.item.printed_page ?? null,
         matched: r.matched,
@@ -4156,34 +4341,38 @@ export class MenusService {
     // user_id, so an invitee who joins after the owner already uploaded a
     // menu would otherwise see "Upload your wine menu" as still pending.
     // Auto-satisfy it from the restaurant's actual state instead.
+    // The menu read and the threshold read need only the row's restaurant_id,
+    // so they start together: two waits after the row, not three.
     let menuUploaded = !!data.menu_uploaded;
-    if (!menuUploaded) {
-      const { data: activeMenu } = await this.dbService.supabase
-        .from("restaurant_menus")
-        .select("id")
-        .eq("restaurant_id", data.restaurant_id)
-        .eq("status", "active")
-        .maybeSingle();
+    const [menuRead, { data: restaurant }] = await Promise.all([
+      menuUploaded
+        ? Promise.resolve(null)
+        : this.dbService.supabase
+            .from("restaurant_menus")
+            .select("id")
+            .eq("restaurant_id", data.restaurant_id)
+            .eq("status", "active")
+            .maybeSingle(),
+      this.dbService.supabase
+        .from("restaurants")
+        .select("threshold_configured")
+        .eq("id", data.restaurant_id)
+        .maybeSingle(),
+    ]);
 
-      if (activeMenu) {
-        menuUploaded = true;
-        const { error: healErr } = await this.dbService.supabase
-          .from("user_onboarding_progress")
-          .update({ menu_uploaded: true })
-          .eq("id", data.id);
-        if (healErr) {
-          this.logger.warn(
-            `Failed to self-heal menu_uploaded for onboarding row ${data.id}: ${healErr.message}`,
-          );
-        }
+    if (menuRead?.data) {
+      menuUploaded = true;
+      const { error: healErr } = await this.dbService.supabase
+        .from("user_onboarding_progress")
+        .update({ menu_uploaded: true })
+        .eq("id", data.id);
+      if (healErr) {
+        this.logger.warn(
+          `Failed to self-heal menu_uploaded for onboarding row ${data.id}: ${healErr.message}`,
+        );
       }
     }
 
-    const { data: restaurant } = await this.dbService.supabase
-      .from("restaurants")
-      .select("threshold_configured")
-      .eq("id", data.restaurant_id)
-      .maybeSingle();
     const thresholdConfigured = !!restaurant?.threshold_configured;
 
     return {

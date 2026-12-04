@@ -159,6 +159,13 @@ describe('MenuReviewScreen -- embedded in the page, on a phone and on a dark gro
     expect(card.className).toContain('rounded-2xl')
     expect(screen.getByRole('button', { name: /Keep it, not current/ }).className).toContain('text-inkm-1')
   })
+  it('the two end buttons keep a 44 px floor on a phone (r111 menu-r111-5, walk F1: they measured 40)', () => {
+    role = 'owner'
+    render(<MenuReviewScreen result={RESULT} onConfirm={vi.fn()} onSkip={vi.fn()} embedded />)
+    expect(screen.getByRole('button', { name: /Keep it, not current/ }).className).toContain('max-sm:min-h-[44px]')
+    expect(screen.getByRole('button', { name: /Make this the current menu/ }).className).toContain('max-sm:min-h-[44px]')
+  })
+
   it('a line is two columns on a phone and four from sm up, and its columns may shrink', () => {
     role = 'owner'
     const item = { menuItemId: 'i1', submissionId: null, name: 'Chianti', producer: null, category: 'Red', vintage: null, region: null, grapeVariety: null, byGlassPrice: null, bottlePrice: 48, rawText: null, matched: false, needsReview: true }

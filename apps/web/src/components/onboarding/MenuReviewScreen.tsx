@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { AlertTriangle, Check, ChevronDown, ChevronRight, Loader2, Plus, Sparkles } from 'lucide-react'
+import { AlertTriangle, Check, ChevronRight, Loader2, Plus, Sparkles } from 'lucide-react'
 import { Button } from '../ui/button'
 import { useAuth } from '../../contexts/AuthContext'
 import {
@@ -16,11 +16,13 @@ import { MenuPlan } from '../../pages/menu/next/MenuPlan'
 import { MenuSourcePane } from '../../pages/menu/next/MenuSourcePane'
 import './menu-review-source.css'
 import { PrintedSizes } from '../../pages/menu/next/PrintedSizes'
+import '../../pages/menu/next/menu-settle.css'
 import { useHouseCurrencyCode } from '../../hooks/queries/useHouseCurrencyCode'
 import { formatMoney } from '../../lib/currency'
 import { isKitchenLine } from '../../lib/firstProof'
 import { kindNoun } from '../../pages/menu/next/menu-line-kind'
 import { useReducedMotion } from '../../lib/mudavym/motion'
+import './menu-alt-name.css'
 
 interface MenuReviewScreenProps {
   result: MenuImportResult
@@ -64,6 +66,29 @@ interface EditableCellProps {
   value: string | null
   placeholder: string
   onSave: (value: string) => Promise<void>
+  /** Mounts already open, with the cursor in the box (the "Add a second name" button). */
+  startEditing?: boolean
+}
+
+/** A file read's line has no second name to show: a quiet button opens the cell, cursor in it. */
+function AddSecondName({ onSave }: { onSave: (value: string) => Promise<void> }) {
+  const [open, setOpen] = useState(false)
+  if (open) {
+    return (
+      <div className="mdv-altink">
+        <EditableCell value={null} placeholder="Also printed as" onSave={onSave} startEditing />
+      </div>
+    )
+  }
+  return (
+    <button
+      type="button"
+      onClick={() => setOpen(true)}
+      className="w-full text-left px-2 min-h-[44px] rounded-lg text-xs text-gray-500 hover:bg-gray-100"
+    >
+      Add a second name
+    </button>
+  )
 }
 
 /** Is the primary pointer a mouse or a trackpad? A hint about keys is only for one. */
@@ -91,8 +116,8 @@ function notSavedWords(e: unknown): string {
 }
 
 /** Click-to-edit cell. Saves on blur/Enter; reverts on Escape. A save that fails says so under the cell. */
-function EditableCell({ value, placeholder, onSave }: EditableCellProps) {
-  const [editing, setEditing] = useState(false)
+function EditableCell({ value, placeholder, onSave, startEditing }: EditableCellProps) {
+  const [editing, setEditing] = useState(!!startEditing)
   const [draft, setDraft] = useState(value ?? '')
   const [saving, setSaving] = useState(false)
   const reduce = useReducedMotion()
@@ -261,10 +286,13 @@ export function MenuReviewScreen({ result, onConfirm, onSkip, embedded = false, 
 
   const updateField = async (
     menuItemId: string,
-    fieldName: 'name' | 'producer' | 'vintage' | 'region' | 'grape_variety',
+    fieldName: 'name' | 'producer' | 'vintage' | 'region' | 'grape_variety' | 'printed_name_alt',
     value: string,
   ) => {
-    await reviewMenuItem(menuItemId, fieldName, value)
+    const saved = await reviewMenuItem(menuItemId, fieldName, value)
+    // The gateway keeps the second name by the read's rule (blank, or the line's own name, is none):
+    // show what it stored, not what was typed.
+    const alt = typeof saved?.newValue === 'string' ? saved.newValue : value
     setItems((prev) =>
       prev.map((item) =>
         item.menuItemId === menuItemId
@@ -275,6 +303,7 @@ export function MenuReviewScreen({ result, onConfirm, onSkip, embedded = false, 
               vintage: fieldName === 'vintage' ? value : item.vintage,
               region: fieldName === 'region' ? value : item.region,
               grapeVariety: fieldName === 'grape_variety' ? value : item.grapeVariety,
+              nameAlt: fieldName === 'printed_name_alt' ? alt.trim() || null : item.nameAlt,
             }
           : item,
       ),
@@ -310,6 +339,8 @@ export function MenuReviewScreen({ result, onConfirm, onSkip, embedded = false, 
       setAddingLoading(false)
     }
   }
+
+  const fileRead = Array.isArray(result.notes)
 
   const row = (item: MenuImportReviewItem) => {
     const kind = kindOf(item)
@@ -353,11 +384,26 @@ export function MenuReviewScreen({ result, onConfirm, onSkip, embedded = false, 
               : 'grid grid-cols-1 gap-2 items-center'
           }
         >
-          <EditableCell
-            value={item.name}
-            placeholder={`${NAME_WORD[kind]} name`}
-            onSave={(v) => updateField(item.menuItemId, 'name', v)}
-          />
+          <div data-testid="menu-review-names">
+            <EditableCell
+              value={item.name}
+              placeholder={`${NAME_WORD[kind]} name`}
+              onSave={(v) => updateField(item.menuItemId, 'name', v)}
+            />
+            {/* r111 menu-g3: the same line's name in a second printed language, as printed. */}
+            {/* r112 menu-r112-7 + g6: a file read (the gateway sends `notes` for CSV/Excel only) can
+                never hold a second name, so its empty box is not offered; such a line gets a quiet
+                44 px button in the cell's place. A line that has one, or a scan, keeps the cell. */}
+            {item.nameAlt || !fileRead ? (
+              <EditableCell
+                value={item.nameAlt ?? null}
+                placeholder="Also printed as"
+                onSave={(v) => updateField(item.menuItemId, 'printed_name_alt', v)}
+              />
+            ) : (
+              <AddSecondName onSave={(v) => updateField(item.menuItemId, 'printed_name_alt', v)} />
+            )}
+          </div>
           {wineLike && (
             <>
               <EditableCell
@@ -401,7 +447,7 @@ export function MenuReviewScreen({ result, onConfirm, onSkip, embedded = false, 
           </p>
         ) : null}
         {item.printedSizes && item.printedSizes.length > 1 ? (
-          <div className="px-2 text-xs text-inkm-4 mt-0.5">
+          <div className="px-2 text-xs text-inkm-3 mt-1">
             <PrintedSizes sizes={item.printedSizes} currency={currency} />
           </div>
         ) : null}
@@ -473,13 +519,9 @@ export function MenuReviewScreen({ result, onConfirm, onSkip, embedded = false, 
             >
               <Check className="w-4 h-4 text-green-600" />
               {clean.length} more look good
-              {reduce ? (
-                showClean ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />
-              ) : (
-                <ChevronRight className={`w-3.5 h-3.5 transition-transform duration-150 ${showClean ? 'rotate-90' : ''}`} />
-              )}
+              <ChevronRight className="w-3.5 h-3.5 mdv-rchev" data-open={showClean} aria-hidden />
             </button>
-            {showClean && <div className="space-y-2">{clean.map(row)}</div>}
+            {showClean && <div className="space-y-2 mdv-rink">{clean.map(row)}</div>}
           </div>
         )}
 
@@ -536,10 +578,10 @@ export function MenuReviewScreen({ result, onConfirm, onSkip, embedded = false, 
             </Button>
           ) : canChoose ? (
             <div className="flex flex-wrap items-center gap-2">
-              <Button variant="outline" onClick={() => onConfirm(false)} className="border-paper-2 bg-paper-0 text-inkm-1 hover:bg-paper-1">
+              <Button variant="outline" onClick={() => onConfirm(false)} className="border-paper-2 bg-paper-0 text-inkm-1 hover:bg-paper-1 max-sm:min-h-[44px]">
                 Keep it, not current
               </Button>
-              <Button onClick={() => setPlanning(true)} disabled={planning} className="bg-seal hover:bg-seal-deep text-white">
+              <Button onClick={() => setPlanning(true)} disabled={planning} className="bg-seal hover:bg-seal-deep text-white max-sm:min-h-[44px]">
                 <Sparkles className="w-4 h-4 mr-1.5" />
                 Make this the current menu
               </Button>
@@ -567,7 +609,7 @@ export function MenuReviewScreen({ result, onConfirm, onSkip, embedded = false, 
           </div>
         )}
         {madeNote && (
-          <p role="status" className="text-xs text-inkm-2 mt-1">
+          <p role="status" className="text-xs text-inkm-2 mt-1 mdv-settle">
             {madeNote}
           </p>
         )}

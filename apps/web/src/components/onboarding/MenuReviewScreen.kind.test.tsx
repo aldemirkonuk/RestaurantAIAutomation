@@ -130,27 +130,26 @@ describe('the review names each line by its kind', () => {
 })
 
 describe('the review under reduced motion', () => {
-  it('with motion on, the chevron keeps 150 ms and turns to point down when the fold opens', () => {
+  it('the chevron is one glyph on the house ink class, and it turns (data-open) when the fold opens', () => {
     mount([dish])
     const toggle = screen.getByRole('button', { name: /more look good/ })
     const chev = () => toggle.querySelector('svg:last-of-type') as SVGElement
-    expect(chev().getAttribute('class')).toContain('duration-150')
-    expect(chev().getAttribute('class')).not.toContain('rotate-90')
+    expect(chev().getAttribute('class')).toContain('mdv-rchev')
+    expect(chev().getAttribute('class')).not.toMatch(/duration-|transition/)
+    expect(chev().getAttribute('data-open')).toBe('false')
     fireEvent.click(toggle)
-    expect(chev().getAttribute('class')).toContain('rotate-90')
+    expect(chev().getAttribute('data-open')).toBe('true')
     expect(screen.getByRole('button', { name: 'Adana Kebap' }).className).toContain('transition-colors')
   })
 
-  it('with reduce, the chevron and the cell carry no transition, and the glyph is swapped, not turned', () => {
+  it('with reduce, the cell carries no transition and the same glyph is kept: menu-review-source.css makes its turn instant', () => {
     reduceMotion(true)
     mount([dish])
     const toggle = screen.getByRole('button', { name: /more look good/ })
-    const chev = () => (toggle.querySelector('svg:last-of-type') as SVGElement).getAttribute('class') ?? ''
-    const before = toggle.innerHTML
-    expect(chev()).not.toMatch(/transition|duration|rotate/)
+    const chev = () => toggle.querySelector('svg:last-of-type') as SVGElement
+    expect(chev().getAttribute('class')).not.toMatch(/transition|duration/)
     fireEvent.click(toggle)
-    expect(chev()).not.toMatch(/transition|duration|rotate/)
-    expect(toggle.innerHTML).not.toBe(before)
+    expect(chev().getAttribute('data-open')).toBe('true')
     expect(screen.getByRole('button', { name: 'Adana Kebap' }).className).not.toMatch(/\btransition-colors\b/)
   })
 

@@ -86,13 +86,12 @@ describe('the kept menu beside the review', () => {
 describe('the layout and its motion', () => {
   it('a sticky right column of min(46%, 520px) from 900 px, a fold above the lines under it', () => {
     expect(css).toMatch(/@media \(min-width: 900px\)[\s\S]*position: sticky;[\s\S]*top: 16px;[\s\S]*width: min\(46%, 520px\)/)
-    expect(css).toMatch(/grid-template-rows 280ms cubic-bezier\(0\.16, 1, 0\.3, 1\)/)
-    expect(css).toMatch(/transform 220ms cubic-bezier\(0\.16, 1, 0\.3, 1\)/)
+    expect(css).toMatch(/transform 160ms cubic-bezier\(0\.16, 1, 0\.3, 1\)/)
   })
 
   it('under reduced motion the fold and the chevron are instant', () => {
     const block = css.slice(css.lastIndexOf('@media (prefers-reduced-motion: reduce)'))
-    expect(block).toMatch(/\.mdv-rsrc__fold,\s*\.mdv-rsrc__chev\s*\{\s*transition: none/)
+    expect(block).toMatch(/\.mdv-rsrc__chev,\s*\.mdv-rchev\s*\{\s*transition: none/)
   })
 })
 

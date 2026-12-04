@@ -15,11 +15,13 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import MenuNext from './MenuNext';
 import { housePriceNote } from './menu-price-note';
-import { getMenu, discardMenuItem, listDiscardedMenuLines, restoreMenuItem, addMenuItem, getMenuSheet, listMenuVersions, reviewMenuItem, type ActiveMenu, type MenuLine } from '../../../services/api/menus';
+import { getMenu, getMenuChanges, discardMenuItem, listDiscardedMenuLines, restoreMenuItem, addMenuItem, getTillPrices, getMenuSheet, listMenuVersions, reviewMenuItem, setMenuLineSoldOut, type ActiveMenu, type MenuLine, type TillPrices } from '../../../services/api/menus';
+import { tillWords } from './MenuNext';
+import { formatMoney } from '@/lib/currency';
 import { settingsApi, type HouseCurrency } from '../../../services/api/settings';
 
 /** Each `@media (prefers-reduced-motion: reduce)` body (a media block closes at column 0). */
@@ -47,6 +49,11 @@ vi.mock('../../../services/api/menus', async () => {
     addMenuItem: vi.fn(),
     getMenuSheet: vi.fn(),
     reviewMenuItem: vi.fn(),
+    setMenuLineSoldOut: vi.fn(),
+    // The changes fold (MenuChanges.tsx, its own test file): nothing to say here.
+    getMenuChanges: vi.fn().mockResolvedValue({ since: null, diff: null }),
+    // r112 menu-g3: nothing to say unless a test says otherwise.
+    getTillPrices: vi.fn().mockResolvedValue({ menuId: null, currency: 'TRY', exponent: 2, since: '', checksRead: 0, said: null, reason: null, lines: [] }),
     // The kept-menus panel (MenuVersions.tsx, its own test file) reads on
     // mount; here it answers "none kept" so this file tests the current menu.
     listMenuVersions: vi.fn().mockResolvedValue({ current: null, lastUsed: null, versions: [] }),
@@ -91,7 +98,9 @@ const mockDiscard = vi.mocked(discardMenuItem);
 const mockRestoreLine = vi.mocked(restoreMenuItem);
 const mockAdd = vi.mocked(addMenuItem);
 const mockReview = vi.mocked(reviewMenuItem);
+const mockSoldOut = vi.mocked(setMenuLineSoldOut);
 const mockCurrency = vi.mocked(settingsApi.houseCurrency);
+const mockTill = vi.mocked(getTillPrices);
 
 function line(over: Partial<MenuLine> = {}): MenuLine {
   return {
@@ -1013,6 +1022,80 @@ describe('MenuNext — a narrow screen gets cards, not a table to scroll (r106 m
   });
 });
 
+describe('MenuNext — the menu reads in its printed order, under its own sections (r108 menu-g14)', () => {
+  it('groups the drinks under their sections where each first appears, keeping the order the menu came in', async () => {
+    mockGetMenu.mockResolvedValue(
+      menu({
+        items: [
+          line({ id: 'r1', name: 'Syrah', category: 'Red' }),
+          line({ id: 'w1', name: 'Soave', category: 'White' }),
+          line({ id: 'r2', name: 'Barbera', category: 'Red' }),
+          line({ id: 'n1', name: 'House pour', category: null }),
+        ],
+      }),
+    );
+    mount();
+    await screen.findAllByTestId('menu-row');
+    const table = screen.getByRole('table', { name: 'Drinks on the current menu' });
+    const read = within(table)
+      .getAllByRole('row')
+      .map((r) => (r.getAttribute('data-testid') === 'menu-section-row' ? `# ${r.textContent}` : within(r).queryByText(/Syrah|Soave|Barbera|House pour/)?.textContent))
+      .filter(Boolean);
+    expect(read).toEqual(['# Red', 'Syrah', 'Barbera', '# White', 'Soave', '# No section', 'House pour']);
+  });
+
+  it('a menu of one section shows no sub-heading', async () => {
+    mockGetMenu.mockResolvedValue(menu({ items: [line({ id: 'a', category: 'Red' }), line({ id: 'b', name: 'Other', category: 'Red' })] }));
+    mount();
+    await screen.findAllByTestId('menu-row');
+    expect(screen.queryAllByTestId('menu-section-row')).toHaveLength(0);
+  });
+
+  // r111 menu-r111-7 (walk F3): a sub-heading already says the section, so its column repeats it.
+  it('the kitchen table has no Section column under sub-headings, and keeps it for one section', async () => {
+    mockGetMenu.mockResolvedValue(
+      menu({
+        items: [
+          line({ id: 'k1', name: 'Haydari', category: 'Mezeler', kitchen_line: true }),
+          line({ id: 'k2', name: 'Kebap', category: 'Mains', kitchen_line: true }),
+        ],
+      }),
+    );
+    mount();
+    await screen.findAllByTestId('menu-kitchen-row');
+    const table = screen.getByRole('table', { name: 'Kitchen lines on the current menu' });
+    expect(within(table).queryByRole('columnheader', { name: 'Section' })).toBeNull();
+    expect(within(table).getAllByTestId('menu-section-row')).toHaveLength(2);
+    const cols = (table.querySelector('thead tr') as HTMLElement).children.length;
+    for (const r of within(table).getAllByTestId('menu-kitchen-row')) expect(r.children).toHaveLength(cols);
+  });
+
+  it('a kitchen table of one section keeps its Section column', async () => {
+    mockGetMenu.mockResolvedValue(
+      menu({ items: [line({ id: 'k1', name: 'Haydari', category: 'Mezeler', kitchen_line: true }), line({ id: 'k2', name: 'Kebap', category: 'Mezeler', kitchen_line: true })] }),
+    );
+    mount();
+    await screen.findAllByTestId('menu-kitchen-row');
+    const table = screen.getByRole('table', { name: 'Kitchen lines on the current menu' });
+    expect(within(table).getByRole('columnheader', { name: 'Section' })).toBeInTheDocument();
+  });
+
+  it('a manager can still correct the section of a line when its column is gone', async () => {
+    mockGetMenu.mockResolvedValue(
+      menu({
+        items: [
+          line({ id: 'k1', name: 'Haydari', category: 'Mezeler', kitchen_line: true }),
+          line({ id: 'k2', name: 'Kebap', category: 'Mains', kitchen_line: true }),
+        ],
+      }),
+    );
+    mount();
+    const rows = await screen.findAllByTestId('menu-kitchen-row');
+    fireEvent.click(within(rows[0]).getByRole('button', { name: /^Correct/ }));
+    expect(within(rows[0]).getByDisplayValue('Mezeler')).toBeInTheDocument();
+  });
+});
+
 describe('MenuNext — the taken-off sentence is in view, and the controls are 44 px on a phone (r108 menu-3)', () => {
   const proto = Element.prototype as { scrollIntoView?: unknown };
   const had = Object.prototype.hasOwnProperty.call(proto, 'scrollIntoView');
@@ -1061,36 +1144,6 @@ describe('MenuNext — the taken-off sentence is in view, and the controls are 4
   });
 });
 
-describe('MenuNext — the menu reads in its printed order, under its own sections (r108 menu-g14)', () => {
-  it('groups the drinks under their sections where each first appears, keeping the order the menu came in', async () => {
-    mockGetMenu.mockResolvedValue(
-      menu({
-        items: [
-          line({ id: 'r1', name: 'Syrah', category: 'Red' }),
-          line({ id: 'w1', name: 'Soave', category: 'White' }),
-          line({ id: 'r2', name: 'Barbera', category: 'Red' }),
-          line({ id: 'n1', name: 'House pour', category: null }),
-        ],
-      }),
-    );
-    mount();
-    await screen.findAllByTestId('menu-row');
-    const table = screen.getByRole('table', { name: 'Drinks on the current menu' });
-    const read = within(table)
-      .getAllByRole('row')
-      .map((r) => (r.getAttribute('data-testid') === 'menu-section-row' ? `# ${r.textContent}` : within(r).queryByText(/Syrah|Soave|Barbera|House pour/)?.textContent))
-      .filter(Boolean);
-    expect(read).toEqual(['# Red', 'Syrah', 'Barbera', '# White', 'Soave', '# No section', 'House pour']);
-  });
-
-  it('a menu of one section shows no sub-heading', async () => {
-    mockGetMenu.mockResolvedValue(menu({ items: [line({ id: 'a', category: 'Red' }), line({ id: 'b', name: 'Other', category: 'Red' })] }));
-    mount();
-    await screen.findAllByTestId('menu-row');
-    expect(screen.queryAllByTestId('menu-section-row')).toHaveLength(0);
-  });
-});
-
 describe('MenuNext — a line shows what the menu prints beside it (r108 menu-g10)', () => {
   it('the description in one line with its full text in the title, and the marks as printed', async () => {
     const long = 'Red lentils, cumin and lemon, slow cooked the way the house has made it since the first winter';
@@ -1119,6 +1172,19 @@ describe('MenuNext — a line shows what the menu prints beside it (r108 menu-g1
     await screen.findAllByTestId('menu-row');
     expect(screen.queryByTestId('menu-line-description')).toBeNull();
     expect(screen.queryByTestId('menu-line-marks')).toBeNull();
+  });
+
+  it('r111 menu-g3: the name in the second printed language sits under the name at 12 px; none when the menu prints one', async () => {
+    mockGetMenu.mockResolvedValue(menu({ items: [line({ printed_name_alt: 'Lentil soup' })] }));
+    mount();
+    const alt = await screen.findByTestId('menu-line-name-alt');
+    expect(alt).toHaveTextContent('Lentil soup');
+    expect(alt).toHaveClass('mdv-line-desc');
+    cleanup();
+    mockGetMenu.mockResolvedValue(menu({ items: [line({ printed_name_alt: null })] }));
+    mount();
+    await screen.findAllByTestId('menu-row');
+    expect(screen.queryByTestId('menu-line-name-alt')).toBeNull();
   });
 
   it('the description stays one line: menu-rows.css ellipsises it', () => {
@@ -1262,5 +1328,124 @@ describe('Print the menu (r110 menu-g3)', () => {
     fireEvent.click(btn);
     expect(open).toHaveBeenCalledWith('/menu/print', '_blank');
     open.mockRestore();
+  });
+});
+
+describe('MenuNext — what changed (r111 menu-g5)', () => {
+  afterEach(() => {
+    role = 'manager';
+  });
+
+  it('shows staff the "What changed since" fold for the current menu, read-only', async () => {
+    role = 'staff';
+    vi.mocked(getMenuChanges).mockResolvedValueOnce({
+      since: '2026-11-28T10:00:00Z',
+      diff: { changed: [], added: [{ name: 'Baklava', section: null }], gone: [], notCompared: [] },
+    });
+    mockGetMenu.mockResolvedValue(menu({ menuId: 'm1', items: [line({ name: 'Raki' })] }));
+    mount();
+    fireEvent.click(await screen.findByRole('button', { name: /What changed since/ }));
+    expect(screen.getByText('New: Baklava')).toBeInTheDocument();
+    expect(vi.mocked(getMenuChanges)).toHaveBeenCalledWith('m1');
+  });
+});
+
+describe('MenuNext — "Sold out today" on a current line, for every role (r112 menu-g1)', () => {
+  const LATER = '2999-01-01T02:00:00.000Z';
+  const ENDED = '2000-01-01T02:00:00.000Z';
+
+  for (const who of ['staff', 'manager']) {
+    it(`${who}: marks a line, says until 05:00 and that guests see it within a minute, and reads the menu again`, async () => {
+      role = who;
+      mockSoldOut.mockReset();
+      mockGetMenu.mockResolvedValueOnce(menu({ items: [line({ id: 'a', name: 'Lamb shank' })] }));
+      mockGetMenu.mockResolvedValue(menu({ items: [line({ id: 'a', name: 'Lamb shank', sold_out_until: LATER })] }));
+      mockSoldOut.mockResolvedValue({ menuItemId: 'a', soldOut: true, until: LATER, changed: true, said: 'Sold out until 05:00. Guests see it within a minute.' });
+      mount();
+      const toggle = await screen.findByRole('button', { name: 'Mark Lamb shank sold out today' });
+      expect(toggle).toHaveTextContent('Sold out today');
+      expect(toggle).toHaveClass('mdv-sold-out');
+      expect(toggle).toHaveAttribute('aria-pressed', 'false');
+      fireEvent.click(toggle);
+      await waitFor(() => expect(mockSoldOut).toHaveBeenCalledWith('r1', 'a', true));
+      expect(await screen.findByTestId('menu-sold-out-note')).toHaveTextContent('Lamb shank: Sold out until 05:00. Guests see it within a minute.');
+      const back = await screen.findByRole('button', { name: 'Put Lamb shank back on today' });
+      expect(back).toHaveAttribute('aria-pressed', 'true');
+      expect(back.closest('tr')).toHaveAttribute('data-sold-out', 'true');
+    });
+  }
+
+  it('a live mark dims the row and offers Back on; an ended mark is no mark', async () => {
+    mockSoldOut.mockReset();
+    mockGetMenu.mockResolvedValue(menu({ items: [line({ id: 'a', name: 'Lamb shank', sold_out_until: LATER }), line({ id: 'b', name: 'Pilav', sold_out_until: ENDED })] }));
+    mockSoldOut.mockResolvedValue({ menuItemId: 'a', soldOut: false, until: null, changed: true, said: 'Back on the menu. Guests see it within a minute.' });
+    mount();
+    const back = await screen.findByRole('button', { name: 'Put Lamb shank back on today' });
+    expect(back.closest('tr')).toHaveAttribute('data-sold-out', 'true');
+    const pilav = screen.getByRole('button', { name: 'Mark Pilav sold out today' });
+    expect(pilav.closest('tr')).not.toHaveAttribute('data-sold-out');
+    fireEvent.click(back);
+    await waitFor(() => expect(mockSoldOut).toHaveBeenCalledWith('r1', 'a', false));
+  });
+
+  it('a refusal is said under the line in the gateway words', async () => {
+    mockSoldOut.mockReset();
+    mockGetMenu.mockResolvedValue(menu({ items: [line({ id: 'a', name: 'Lamb shank' })] }));
+    mockSoldOut.mockRejectedValue(new Error('That line is on a menu that is not the current one'));
+    mount();
+    fireEvent.click(await screen.findByRole('button', { name: 'Mark Lamb shank sold out today' }));
+    const note = await screen.findByTestId('menu-sold-out-note');
+    expect(note).toHaveAttribute('role', 'alert');
+    expect(note).toHaveTextContent('Lamb shank was not changed');
+  });
+
+  it('the dim is opacity 0.55 on the row transition (160 ms, house ink curve), none under reduced motion, and the toggle is 44 px', () => {
+    const { join } = require('node:path') as typeof import('node:path');
+    const css = readFileSync(join(__dirname, 'menu-rows.css'), 'utf8');
+    expect(css).toMatch(/\.mdv-row \{\s*transition: opacity 160ms cubic-bezier\(0\.16, 1, 0\.3, 1\);/);
+    expect(css).toMatch(/\.mdv-row\[data-sold-out='true'\] \{\s*opacity: 0\.55;\s*\}/);
+    expect(css).toMatch(/\.mdv-sold-out \{\s*min-height: 44px;\s*min-width: 44px;/);
+    const reduced = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)'));
+    expect(reduced).toMatch(/\.mdv-row \{\s*transition: none;/);
+    // No exit animation and no keyframes for the mark.
+    expect(css).not.toMatch(/sold-out[^{]*\{[^}]*animation/);
+  });
+});
+
+describe('MenuNext — the till\'s price beside the menu\'s (r112 menu-g3)', () => {
+  const till = (over: Partial<TillPrices> = {}): TillPrices => ({
+    menuId: 'm', currency: 'TRY', exponent: 2, since: '2026-11-19T00:00:00Z', checksRead: 15, said: null, reason: null,
+    lines: [{ menuItemId: 'a', name: 'Kuzu incik', tillMinor: 22000, menuMinor: 21000, sales: 14, of: 15, firstSale: '2026-11-19T12:00:00Z', pairedBy: 'good' }],
+    ...over,
+  });
+
+  it('says what the till rang and what the menu says, never "wrong", for every role', async () => {
+    role = 'staff';
+    mockTill.mockResolvedValueOnce(till());
+    mockGetMenu.mockResolvedValue(menu({ items: [line({ id: 'a', name: 'Kuzu incik', bottle_price: 210 }), line({ id: 'b', name: 'Pilav' })] }));
+    mount();
+    const said = await screen.findByTestId('menu-till-price');
+    expect(said.textContent).toBe(`The till rang ${formatMoney(220, 'TRY')} on 14 of 15 sales since 19 Nov; the menu says ${formatMoney(210, 'TRY')}.`);
+    expect(said).toHaveClass('mdv-settle');
+    expect(said.textContent).not.toMatch(/wrong/i);
+    expect(screen.getAllByTestId('menu-till-price')).toHaveLength(1);
+    expect(mockTill).toHaveBeenCalledWith('r1');
+  });
+
+  it('uses the money\'s own exponent, and says when the read stopped early', () => {
+    const yen = till({ currency: 'JPY', exponent: 0, said: 'read the latest 20000 checks', lines: [{ ...till().lines[0], tillMinor: 1300, menuMinor: 1200 }] });
+    expect(tillWords(yen, 'a')).toBe(`The till rang ${formatMoney(1300, 'JPY')} on 14 of 15 sales since 19 Nov (read the latest 20000 checks); the menu says ${formatMoney(1200, 'JPY')}.`);
+    expect(tillWords(till({ exponent: null }), 'a')).toBeNull();
+    expect(tillWords(till(), 'b')).toBeNull();
+    expect(tillWords(undefined, 'a')).toBeNull();
+  });
+
+  it('the sentence arrives on menu-settle (320 ms, 6 px, house curve) and does not animate under reduced motion', () => {
+    const { readFileSync } = require('node:fs') as typeof import('node:fs');
+    const { join } = require('node:path') as typeof import('node:path');
+    const css = readFileSync(join(__dirname, 'menu-settle.css'), 'utf8');
+    expect(css).toMatch(/\.mdv-settle \{\s*animation: mdv-settle 320ms cubic-bezier\(0\.16, 1, 0\.3, 1\);/);
+    expect(css).toMatch(/translateY\(6px\)/);
+    expect(css.slice(css.indexOf('prefers-reduced-motion: reduce'))).toMatch(/\.mdv-settle \{\s*animation: none;/);
   });
 });

@@ -92,3 +92,13 @@ describe('menuReadNoteText -- a kitchen sheet', () => {
     )
   })
 })
+
+/** r111 menu-r111-1: a bare Price column read as each line's price is said once, with the way back for glass prices. */
+describe('menuReadNoteText -- a bare price column read', () => {
+  it('says the column was read as each line\'s price and how to name a glass column', () => {
+    const said = menuReadNoteText({ row: 1, reason: 'price_column_read_as_bottle', raw: 'Price' })
+    expect(said).toMatch(/^The column "Price" was read as each line's price/)
+    expect(said).toMatch(/Glass price \/ Kadeh fiyatı/)
+    expect(said).not.toMatch(/was not read/)
+  })
+})

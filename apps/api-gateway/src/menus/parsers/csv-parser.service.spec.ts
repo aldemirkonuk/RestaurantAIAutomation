@@ -526,6 +526,93 @@ describe("CsvParserService.read: a kitchen sheet's Section and Dish (r110 menu-r
     expect(items).toHaveLength(1);
     expect(items[0]).toMatchObject({ name: "Mercimek", category: "Soups" });
   });
+});
+
+// r111 menu-r111-1 (r110 WALK F2): #1418 read a bare Price, #2596 read Section and Dish, and the two could not
+// merge, so 'Name,Section,Price' kept its section and set no price. The bare-Price read is ported onto readHeader.
+describe("CsvParserService.read: a bare Price column is the line's price (r111 menu-r111-1)", () => {
+  it("'Name,Section,Price' keeps the section AND the price, said once, not as unread", () => {
+    const { items, issues } = parser().read("Name,Section,Price\r\nMercimek,Soups,90\r\nAdana,Mains,380\r\n");
+    expect(items.map((i) => [i.name, i.category, i.bottle_price])).toEqual([
+      ["Mercimek", "Soups", 90],
+      ["Adana", "Mains", 380],
+    ]);
+    expect(issues).toEqual([{ row: 1, reason: "price_column_read_as_bottle", raw: "Price" }]);
+  });
+
+  it("a Dish sheet's bare Price is the dish's price", () => {
+    const { items } = parser().read("Section,Dish,Price\r\nMezes,Haydari,120\r\n");
+    expect(items[0]).toMatchObject({ name: "Haydari", bottle_price: 120 });
+    expect((items[0] as any).kitchen_line).toBe(true);
+  });
+
+  it("a Turkish comma-decimal sheet reads its bare Fiyat to the cent", () => {
+    const { items, issues } = parser().read("Yemek;Bölüm;Fiyat\r\nMercimek çorbası;Çorbalar;180,50\r\nKuzu tandır;Ana Yemekler;1.250,00\r\n");
+    expect(items.map((i) => i.bottle_price)).toEqual([180.5, 1250]);
+    expect(issues).toEqual([{ row: 1, reason: "price_column_read_as_bottle", raw: "Fiyat" }]);
+  });
+
+  it("a glass column beside the bare Price stays the glass price", () => {
+    const { items, issues } = parser().read("Name,Glass,Price\r\nRioja,12,48\r\n");
+    expect(items[0]).toMatchObject({ by_glass_price: 12, bottle_price: 48 });
+    expect(issues).toEqual([{ row: 1, reason: "price_column_read_as_bottle", raw: "Price" }]);
+  });
+
+  it("beside a named bottle column the bare Price is not read, never mixed in", () => {
+    const { items, issues } = parser().read("Name,Bottle,Price\r\nRioja,48,50\r\n");
+    expect(items[0].bottle_price).toBe(48);
+    expect(issues).toEqual([{ row: 1, reason: "price_column_not_read", raw: "Price" }]);
+  });
+
+  it("only the first bare price column is read; a second, and any other unread column, are said as not read", () => {
+    const { items, issues } = parser().read("Name,Price,Fiyat,Shelf\r\nRioja,48,1500,B2\r\n");
+    expect(items[0].bottle_price).toBe(48);
+    expect(issues).toEqual([
+      { row: 1, reason: "price_column_read_as_bottle", raw: "Price" },
+      { row: 1, reason: "price_column_not_read", raw: "Fiyat" },
+      { row: 1, reason: "column_not_read", raw: "Shelf" },
+    ]);
+  });
+
+  it("a price header that names something else (Market price, Bottle Size) is not a bare price", () => {
+    const { items, issues } = parser().read("Name,Market price,Bottle Size\r\nRioja,40,75\r\n");
+    expect(items[0].bottle_price).toBeUndefined();
+    expect(issues.map((i) => i.reason)).not.toContain("price_column_read_as_bottle");
+  });
+
+  it("a price header qualified in brackets (Fiyat (Alış), Price (cost)) is not the sale price, never read as the bottle", () => {
+    const tr = parser().read("Name;Fiyat (Alış);Fiyat (Satış)\r\nRakı;300;450\r\n");
+    expect(tr.items[0].bottle_price).toBeUndefined();
+    expect(tr.issues.map((i) => i.reason)).not.toContain("price_column_read_as_bottle");
+    expect(tr.issues.filter((i) => i.reason === "price_column_not_read").map((i) => i.raw)).toEqual(["Fiyat (Alış)", "Fiyat (Satış)"]);
+    const en = parser().read("Name,Price (cost),Price (menu)\r\nRioja,30,48\r\n");
+    expect(en.items[0].bottle_price).toBeUndefined();
+    expect(en.issues.map((i) => i.reason)).not.toContain("price_column_read_as_bottle");
+  });
+
+  it("a currency in brackets still leaves the price bare: Fiyat (TL) is the line's price", () => {
+    const { items, issues } = parser().read("Ad;Fiyat (TL)\r\nNarince;450\r\n");
+    expect(items[0].bottle_price).toBe(450);
+    expect(issues).toEqual([{ row: 1, reason: "price_column_read_as_bottle", raw: "Fiyat (TL)" }]);
+  });
+
+  it("an .xlsx sheet's bare Price is read the same way", async () => {
+    const ExcelJS = await import("exceljs");
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet("Menu");
+    ws.addRow(["Name", "Section", "Price"]);
+    ws.addRow(["Mercimek", "Soups", 90]);
+    const { items, issues } = await parser().readExcel(Buffer.from(await wb.xlsx.writeBuffer()).toString("base64"));
+    expect(items[0]).toMatchObject({ name: "Mercimek", category: "Soups", bottle_price: 90 });
+    expect(issues).toEqual([{ row: 1, reason: "price_column_read_as_bottle", raw: "Price" }]);
+  });
+
+  it("the exported sheet, written with decimal commas, still reads back with no note (DD-r105-17)", () => {
+    const header = "name;producer;vintage;region;grape_variety;category;by_glass_price;bottle_price";
+    const { items, issues } = parser().read(`${header}\r\nOpus One;Opus;2019;Napa;Cabernet;Reds;15,50;64,25\r\n`);
+    expect(issues).toEqual([]);
+    expect(items[0]).toMatchObject({ by_glass_price: 15.5, bottle_price: 64.25 });
+  });
 
   it("'Section,Dish,Price' reads: Dish is the name, Section the category", () => {
     const { items, issues } = parser().read("Section,Dish,Price\r\nMezes,Haydari,120\r\nMains,Adana,380\r\n");
@@ -544,10 +631,10 @@ describe("CsvParserService.read: a kitchen sheet's Section and Dish (r110 menu-r
   });
 
   it("a named column no field takes is said, never dropped in silence; a blank header is no column", () => {
-    // "Notes": a header no field takes ("Allergens" is read as printed marks once #2277 lands).
-    const { items, issues } = parser().read("Name,Notes,,Bottle\r\nOpus One,sulphites,,64\r\n");
+    // "Cellar bin": a header no field takes ("Notes" and "Allergens" are read as printed marks, r108 menu-g10).
+    const { items, issues } = parser().read("Name,Cellar bin,,Bottle\r\nOpus One,B7,,64\r\n");
     expect(items[0]).toMatchObject({ name: "Opus One", bottle_price: 64 });
-    expect(issues).toEqual([{ row: 1, reason: "column_not_read", raw: "Notes" }]);
+    expect(issues).toEqual([{ row: 1, reason: "column_not_read", raw: "Cellar bin" }]);
   });
 
   it("the sheet the menu exports reads back with no note (DD-r105-17 round trip unchanged)", () => {

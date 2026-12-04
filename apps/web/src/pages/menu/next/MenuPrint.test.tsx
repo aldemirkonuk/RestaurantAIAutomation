@@ -6,7 +6,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import MenuPrint, { printedHeading, printedPrices, printedSections } from './MenuPrint';
+import MenuPrint, { heldPrices, printedHeading, printedPrices, printedSections } from './MenuPrint';
 import { getMenu, getMenuPlan, listMenuVersions, type MenuLine } from '../../../services/api/menus';
 import { settingsApi, type HouseCurrency } from '../../../services/api/settings';
 
@@ -91,6 +91,19 @@ describe('the menu printed for the guests', () => {
     expect(within(ayran).queryByTestId('menu-print-price')).toBeNull();
     expect(ayran.textContent).not.toMatch(/0/);
     expect(within(raki).getByTestId('menu-print-price').textContent).toMatch(/1[.,]?250/);
+  });
+
+  it("r111 menu-g3: prints a line's second printed name as 'Name · Alt', and nothing for a line without one", async () => {
+    vi.mocked(getMenu).mockResolvedValue({
+      menuId: 'm1', name: null, status: 'active',
+      items: [line({ id: 'a', name: 'Mercimek çorbası', printed_name_alt: 'Lentil soup' }), line({ id: 'b', name: 'Rakı' })],
+    });
+    mount();
+    await waitFor(() => expect(print).toHaveBeenCalled());
+    const [soup, raki] = screen.getAllByTestId('menu-print-line');
+    expect(within(soup).getByTestId('menu-print-alt').textContent).toBe(' · Lentil soup');
+    expect(soup.textContent).toContain('Mercimek çorbası · Lentil soup');
+    expect(within(raki).queryByTestId('menu-print-alt')).toBeNull();
   });
 
   it('prints every line of a 1001-line menu', async () => {
@@ -185,6 +198,27 @@ describe('the menu printed for the guests', () => {
     expect(text).toMatch(/Glass .*15/);
     expect(text).toMatch(/Bottle .*70/);
     expect(text).not.toMatch(/62/);
+  });
+
+  it('a price a lock holds is printed as the till\'s, never the menu\'s (ADR 0403 item 5)', async () => {
+    vi.mocked(getMenu).mockResolvedValue({
+      menuId: 'm1', name: null, status: 'active',
+      items: [line({ id: 'a', name: 'Rakı', category: 'Spirits', bottle_price: 850 })],
+    });
+    const kind = (menuPrice: number | null, lockedPrice: number | null) => ({
+      kind: 'bottle', menuPrice, housePrice: lockedPrice, result: lockedPrice === null ? 'unchanged' : 'held_by_lock', lastSet: null,
+      lock: lockedPrice === null ? null : { lockId: 'k', lockedPrice, lockedBy: { userId: null, name: null }, lockedAt: '2026-12-01T00:00:00Z' },
+    });
+    vi.mocked(getMenuPlan).mockResolvedValue({
+      menuId: 'm1', current: true, counts: counts(), lines: [{ menuItemId: 'a', bottle: kind(850, 900), glass: kind(null, null) }],
+    } as never);
+    mount();
+    await waitFor(() => expect(print).toHaveBeenCalledTimes(1));
+    const text = screen.getByTestId('menu-print-price').textContent ?? '';
+    expect(text).toMatch(/900/);
+    expect(text).not.toMatch(/850/);
+    // A lock at the very price the menu carries changes nothing.
+    expect(heldPrices({ lines: [{ menuItemId: 'a', bottle: kind(850, 850), glass: kind(null, null) }] } as never).size).toBe(0);
   });
 
   it('a sized line whose till price is unset prints no size price', () => {

@@ -35,6 +35,8 @@ export interface MenuImportReviewItem {
   vintage: string | null
   region: string | null
   grapeVariety: string | null
+  /** r111 menu-g3: the line's name in a second printed language, as printed; absent from an older gateway. */
+  nameAlt?: string | null
   byGlassPrice: number | null
   bottlePrice: number | null
   /** Every size the line prints, as printed (r109 menu-g3); shown, never carried. */
@@ -197,6 +199,7 @@ export type EditableMenuItemField =
   | 'grape_variety'
   | 'by_glass_price'
   | 'bottle_price'
+  | 'printed_name_alt'
 
 export interface OnboardingProgress {
   id: string
@@ -363,6 +366,36 @@ export async function importMenu(
   return { ...done, pages: response.data.pages ?? done.pages }
 }
 
+/** What a link read says when the gateway's own words are not a sentence (a 404/405 router reply, a fault). */
+export const LINK_NOT_READ = 'That page could not be read. Send a photo, a PDF or a sheet of the menu instead.'
+
+/**
+ * Read a menu from a web link (DD-r108-66, r111 menu-r111-6; the client half of
+ * #2252 rebuilt on POST /menus/import-url). The gateway fetches the link inside
+ * its SSRF fence; the browser never does, so CORS never decides. The house and
+ * the person come from the session on the gateway, so no restaurantId is sent.
+ * A read that goes on in the background is waited on as a scan is.
+ */
+export async function importMenuFromUrl(url: string, labels: Pick<MenuReadLabels, 'onReading'> = {}): Promise<MenuImportResult> {
+  let reply: MenuImportResult & { reading?: true }
+  try {
+    reply = (await apiClient.post<MenuImportResult & { reading?: true }>('/menus/import-url', { url })).data
+  } catch (err) {
+    const status = (err as { response?: { status?: unknown } })?.response?.status
+    // A refusal's sentence (422 from the fence, 400 for a bad link, 403) is the
+    // gateway's own and is said as written. A 404 or 405 is the router's
+    // "Cannot POST ..." (no reader at that address) and a 5xx is a fault:
+    // neither is a sentence for the house (0b7362473, r108).
+    if (typeof status === 'number' && (status === 404 || status === 405 || status >= 500)) {
+      throw new Error(LINK_NOT_READ)
+    }
+    throw err
+  }
+  if (!reply.reading) return reply
+  labels.onReading?.(reply.menuId)
+  return waitForRead(reply.menuId)
+}
+
 /**
  * One field of one line, corrected. A price correction on the CURRENT menu also
  * moves the house's own price (ADR 0193) and says what happened in `priceSync`;
@@ -427,6 +460,8 @@ export interface MenuLine {
   line_no?: number | null
   /** The line's description as the menu prints it (r108 menu-g10); absent from an older gateway. */
   description?: string | null
+  /** r111 menu-g3: the line's name in a second printed language, as printed; absent from an older gateway. */
+  printed_name_alt?: string | null
   /**
    * Dietary or allergen marks the menu PRINTS beside the line, as printed
    * (r108 menu-g10). Never inferred; none is never "free of".
@@ -434,6 +469,8 @@ export interface MenuLine {
   printed_marks?: string[] | null
   /** Every size the line prints, as printed (r109 menu-g3); never a house price. Absent from an older gateway. */
   printed_sizes?: PrintedSize[] | null
+  /** r112 menu-g1: when the line's "sold out today" mark ends; null or past means not sold out. Absent from an older gateway. */
+  sold_out_until?: string | null
   created_at: string
   /**
    * The gateway's kitchen split (menu-line-view.ts isKitchenLine), sent to every
@@ -456,6 +493,37 @@ export interface ActiveMenu {
  * (nothing has been imported or created) — a different fact from "an empty
  * menu", and the page distinguishes them.
  */
+/** r112 menu-g3: one current line whose till price differs from every price the menu prints. */
+export interface TillPriceLine {
+  menuItemId: string
+  name: string
+  /** Integer minor units of the house money (TillPrices.exponent digits). */
+  tillMinor: number
+  menuMinor: number
+  sales: number
+  of: number
+  firstSale: string
+  pairedBy: 'good' | 'name'
+}
+
+export interface TillPrices {
+  menuId: string | null
+  currency: string | null
+  exponent: number | null
+  since: string
+  checksRead: number
+  /** "read the latest N checks" when the read stopped early. */
+  said: string | null
+  reason: string | null
+  lines: TillPriceLine[]
+}
+
+/** r112 menu-g3: what the till rang beside the menu's price (any member, read-only, cached 10 min). */
+export async function getTillPrices(restaurantId: string): Promise<TillPrices> {
+  const response = await apiClient.get<TillPrices>(`/menu-versions/${restaurantId}/till-prices`)
+  return response.data
+}
+
 export async function getMenu(restaurantId: string): Promise<ActiveMenu> {
   const response = await apiClient.get<ActiveMenu>(`/menus/${restaurantId}`)
   return response.data
@@ -465,6 +533,21 @@ export async function getMenu(restaurantId: string): Promise<ActiveMenu> {
  * Soft-removes one line (status -> 'discarded'; migration 20260922230100).
  * Never a DELETE — the row and what it cost stays in the record.
  */
+export interface SoldOutReply {
+  menuItemId: string
+  soldOut: boolean
+  until: string | null
+  changed: boolean
+  /** The gateway's own sentence: until when, and that guests see it within a minute. */
+  said: string
+}
+
+/** r112 menu-g1: mark a line of the current menu sold out for today, or put it back. Any member. */
+export async function setMenuLineSoldOut(restaurantId: string, menuItemId: string, soldOut: boolean): Promise<SoldOutReply> {
+  const response = await apiClient.patch<SoldOutReply>(`/menu-versions/${restaurantId}/items/${menuItemId}/sold-out`, { soldOut })
+  return response.data
+}
+
 export async function discardMenuItem(
   restaurantId: string,
   menuItemId: string
@@ -707,6 +790,24 @@ export interface MenuPlan {
    */
   kitchenLines?: Array<{ menuItemId: string; name: string }>
   /**
+   * What this menu changes for the dishes against the menu it replaces (r111
+   * menu-g2). Prices in integer minor units. Said only, never part of the
+   * fingerprint. Null when no menu is replaced; absent from an older gateway.
+   */
+  kitchenChanges?: {
+    changed: Array<{
+      name: string
+      section: string | null
+      priceKind: 'bottle' | 'glass'
+      wasMinor: number | null
+      nowMinor: number | null
+      how: 'moved' | 'now_priced' | 'no_longer_priced'
+    }>
+    added: Array<{ name: string; section: string | null }>
+    gone: Array<{ name: string; section: string | null }>
+    notCompared: Array<{ name: string; section: string | null; why: 'twice' | 'other_money' }>
+  } | null
+  /**
    * Wines on the menu being replaced that this menu does not carry ("not on this
    * file"). Shown only: choosing the menu leaves their price, row and locks as
    * they are (ADR 0193 L12). Optional only for an older gateway.
@@ -729,6 +830,18 @@ export interface MenuPlan {
 /** What choosing this menu would do. Nothing is written. A failed read throws. */
 export async function getMenuPlan(menuId: string): Promise<MenuPlan> {
   const response = await apiClient.get<MenuPlan>(`/menu-versions/${menuId}/plan`)
+  return response.data
+}
+
+/** What a menu changed from the one it replaced (r111 menu-g5). `diff` is null when it is not the current menu or replaced none. */
+export interface MenuChanges {
+  since: string | null
+  diff: NonNullable<MenuPlan['kitchenChanges']> | null
+}
+
+/** What the current menu changed. A failed read throws. */
+export async function getMenuChanges(menuId: string): Promise<MenuChanges> {
+  const response = await apiClient.get<MenuChanges>(`/menu-versions/${menuId}/changes`)
   return response.data
 }
 
@@ -817,6 +930,26 @@ export async function getKeptMenu(menuId: string): Promise<{ items: MenuLine[] }
   return response.data
 }
 
+/** What POST /menu-versions/:id/replace-sections made (r111 menu-g4): a NEW draft; nothing current is touched. */
+export interface ReplaceSectionsResult {
+  menuId: string
+  name: string
+  /** Lines in the new draft. */
+  lines: number
+  /** The sections replaced, as the person chose them. */
+  replaced: string[]
+}
+
+/**
+ * A new draft: the current menu without the chosen sections, plus every line
+ * of the kept read `menuId`. Owner or manager only; it becomes current only
+ * through the plan.
+ */
+export async function replaceSections(menuId: string, sections: string[]): Promise<ReplaceSectionsResult> {
+  const response = await apiClient.post<ReplaceSectionsResult>(`/menu-versions/${menuId}/replace-sections`, { sections })
+  return response.data
+}
+
 /**
  * Take a failed read off the kept list (r105 menu-6). Owner or manager; the
  * gateway retires the read (the file is kept), refuses anyone else (403) and
@@ -846,16 +979,4 @@ export async function getMenuSheet(kind: 'export' | 'sample'): Promise<string> {
   })
   if (typeof data !== 'string') throw new Error('the gateway answered without the file')
   return data
-}
-
-/**
- * Read a menu from a web link (DD-r108-55/66). The gateway fetches the page
- * itself (POST /menus/import-url); the browser never does, so CORS never
- * decides. The house comes from the session on the gateway; restaurantId is
- * sent because the route's DTO names it, as /menus/import does.
- */
-export async function importMenuFromUrl(url: string): Promise<MenuImportResult> {
-  const restaurantId = getActiveRestaurantId()
-  const response = await apiClient.post<MenuImportResult>('/menus/import-url', { restaurantId, url })
-  return response.data
 }

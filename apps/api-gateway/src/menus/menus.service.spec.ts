@@ -6,7 +6,8 @@ import {
   InternalServerErrorException,
   NotFoundException,
 } from "@nestjs/common";
-import { LINE_SELECT, MenusService, SOURCE_NOT_TAKEN, houseZoneOf } from "./menus.service";
+import { LINE_SELECT, MenusService, NAME_ALT_MAX, SOURCE_NOT_TAKEN, houseZoneOf } from "./menus.service";
+import { ReviewMenuItemDto } from "./dto/review-menu-item.dto";
 import { MEMBER_LINE_KEYS, seesRawLine } from "./menu-line-view";
 import { menuSheet } from "./menu-sheet";
 import { DatabaseService } from "../database/database.service";
@@ -344,7 +345,7 @@ describe("MenusService line reads — a line's raw line is a holder's (ADR 0145 
   const MEMBER_KEYS = [
     "id", "name", "producer", "category", "vintage", "region", "country", "grape_variety",
     "by_glass_price", "bottle_price", "wine_library_id", "inventory_item_id", "source", "status",
-    "price_flag", "price_flag_note", "created_at", "line_no", "description", "printed_marks", "printed_sizes", "printed_page",
+    "price_flag", "price_flag_note", "created_at", "line_no", "description", "printed_marks", "printed_sizes", "printed_page", "printed_name_alt", "sold_out_until", "printed_options",
   ];
   const ROOT_KEYS = ["menuId", "name", "status", "items"];
 
@@ -376,6 +377,9 @@ describe("MenusService line reads — a line's raw line is a holder's (ADR 0145 
       description: null,
       printed_marks: null,
       printed_sizes: null,
+      printed_name_alt: null,
+      sold_out_until: null,
+      printed_options: null,
       ...over,
     });
     return {
@@ -688,6 +692,49 @@ describe("MenusService.reviewMenuItem — tenant isolation and the house price (
         newValue: "x",
       } as any),
     ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  describe("the second printed name (printed_name_alt)", () => {
+    const withAlt = () => ({ ...line(), name: "Lentil soup", printed_name_alt: "Mercimek çorbası" });
+    const edit = async (newValue: string, fieldName = "printed_name_alt") => {
+      const tables = { menu_items: [withAlt()], restaurant_menus: [CURRENT()] };
+      const service = makeService(tables, { rpc: changed });
+      const result = await service.reviewMenuItem("mi-1", "user-1", "rest-1", { fieldName, newValue } as any).catch((e) => e);
+      return { tables, result };
+    };
+
+    it("a blank value clears a wrong alt: stored as none, and the page is told what was stored", async () => {
+      const { tables, result } = await edit("   ");
+      expect(tables.menu_items[0].printed_name_alt).toBeNull();
+      expect(result).toMatchObject({ fieldName: "printed_name_alt", newValue: "" });
+    });
+
+    it("an alt that is the line's own name (case, Turkish I, spaces) is stored as none, never printed twice", async () => {
+      const { tables } = await edit("  LENTIL   soup ");
+      expect(tables.menu_items[0].printed_name_alt).toBeNull();
+    });
+
+    it("a real second name is stored trimmed", async () => {
+      const { tables, result } = await edit("  Kırmızı   mercimek ");
+      expect(tables.menu_items[0].printed_name_alt).toBe("Kırmızı mercimek");
+      expect(result.newValue).toBe("Kırmızı mercimek");
+    });
+
+    it("over 200 characters is a worded 400 and nothing is written, never the column's 500", async () => {
+      const { tables, result } = await edit("a".repeat(NAME_ALT_MAX + 1));
+      expect(result).toBeInstanceOf(BadRequestException);
+      expect(result.message).toMatch(/at most 200 characters/);
+      expect(tables.menu_items[0].printed_name_alt).toBe("Mercimek çorbası");
+    });
+
+    it("the DTO lets an empty value through for this field only; any other blank field is a worded 400", async () => {
+      const { validateSync } = await import("class-validator");
+      const mk = (fieldName: string, newValue: string) => Object.assign(new ReviewMenuItemDto(), { fieldName, newValue });
+      expect(validateSync(mk("printed_name_alt", ""))).toEqual([]);
+      const { tables, result } = await edit("  ", "name");
+      expect(result).toBeInstanceOf(BadRequestException);
+      expect(tables.menu_items[0].name).toBe("Lentil soup");
+    });
   });
 
   it("a price correction on the caller's own line writes the house's bottle price as 'import', by the person on the token", async () => {
@@ -1260,6 +1307,52 @@ describe("MenusService — every menu read is kept as its own version", () => {
     master_wine_library_submissions: [] as Row[],
   });
 
+  it("r111 g3: a read keeps each line's second printed name; a spreadsheet keeps none", async () => {
+    const tables: Record<string, Row[]> = base();
+    const service = makeService(tables, {
+      wineSubmissions,
+      csvParser: new CsvParserService(),
+      scanParser: {
+        parseWithWarnings: async () => ({
+          items: [
+            { name: "Mercimek çorbası", name_alt: "Lentil soup", category: "dessert", bottle_price: 180 },
+            { name: "Pinot Gris / Grigio", bottle_price: 40 },
+            { name: "Ayran", name_alt: "AYRAN", category: "dessert", bottle_price: 25 },
+          ],
+          warnings: [],
+        }),
+      },
+    });
+    const read = await service.importMenu(
+      { method: "scan", data: { imageBase64: Buffer.from("%PDF").toString("base64") }, restaurantId: "rest-1" } as any,
+      "user-1",
+    );
+    await service.whenRead(read.menuId);
+    const alt = (name: string) => tables.menu_items.find((l) => l.name === name)?.printed_name_alt;
+    expect([alt("Mercimek çorbası"), alt("Pinot Gris / Grigio"), alt("Ayran")]).toEqual(["Lentil soup", null, null]);
+    expect(tables.menu_items.some((l) => l.name === "Grigio")).toBe(false);
+    // The review reply carries the name as kept, so the review row can show it.
+    const status = await service.readStatus("rest-1", read.menuId);
+    const said = (status.reply?.items ?? []) as Array<{ name: string; nameAlt?: string | null }>;
+    expect(said.map((i) => [i.name, i.nameAlt ?? null]).sort()).toEqual(
+      [["Ayran", null], ["Mercimek çorbası", "Lentil soup"], ["Pinot Gris / Grigio", null]],
+    );
+
+    await service.importMenu(
+      { method: "csv", data: { csvContent: "name,name_alt,bottle_price\nKünefe,Kunafa,150\n" }, restaurantId: "rest-1" } as any,
+      "user-1",
+    );
+    expect(alt("Künefe")).toBeNull();
+
+    // A typed line that carries a name_alt (a client past the DTO) keeps none either.
+    await service.importMenu(
+      { method: "manual", data: { items: [{ name: "Baklava", name_alt: "Baklawa", bottle_price: 120 }] }, restaurantId: "rest-1" } as any,
+      "user-1",
+    );
+    expect(tables.menu_items.find((l) => l.name === "Baklava")).toBeTruthy();
+    expect(alt("Baklava")).toBeNull();
+  });
+
   it("a kitchen line is never sent to the library: no library row, no submission, kept on the menu unlinked (menu walk 2026-11-11)", async () => {
     const tables: Record<string, Row[]> = base();
     const sent: string[] = [];
@@ -1477,6 +1570,19 @@ describe("MenusService — every menu read is kept as its own version", () => {
       { row: 2, reason: "two_readings", field: "bottle_price", raw: "1.250" },
       { row: 3, reason: "no_name" },
     ]);
+  });
+
+  // r111 menu-r111-1 (r110 WALK F2): a one-price sheet was kept with every line unpriced.
+  it("a 'Name,Section,Price' sheet is kept with each line's section and price, and the read says it once", async () => {
+    const tables: Record<string, Row[]> = base();
+    const service = makeService(tables, { wineSubmissions, csvParser: new CsvParserService() });
+    const r = await service.importMenu(
+      { method: "csv", data: { csvContent: "Name,Section,Price\nMercimek,Soups,\"180,50\"\n" }, restaurantId: "rest-1" } as any,
+      "user-1",
+    );
+    expect(r.notes).toEqual([{ row: 1, reason: "price_column_read_as_bottle", raw: "Price" }]);
+    const line = tables.menu_items.find((l) => l.menu_id === r.menuId && l.name === "Mercimek")!;
+    expect(line).toMatchObject({ category: "Soups", bottle_price: 180.5 });
   });
 
   it("a source that could not be stored is SAID on the version, and the read is still kept", async () => {
@@ -1885,6 +1991,27 @@ describe("MenusService — every menu read is kept as its own version", () => {
       // Once current, there is nothing it replaces.
       await choose(service, read.menuId);
       expect((await service.planFor("rest-1", read.menuId)).notOnThisFile).toEqual([]);
+    });
+
+    it("r111 g2: the plan says what changes for the dishes, and that list never moves the fingerprint", async () => {
+      const { tables, service, read } = await readThenChoose([
+        { name: "Tiramisu", category: "dessert", bottle_price: 11 },
+        { name: "Opus One", bottle_price: 64 },
+      ]);
+      tables.menu_items.push({ id: "old-t", menu_id: "menu-old", restaurant_id: "rest-1", name: "Tiramisu", category: "dessert", bottle_price: 9, status: "approved" });
+      const before = await service.planFor("rest-1", read.menuId);
+      expect(before.kitchenChanges?.changed).toEqual([
+        { name: "Tiramisu", section: "dessert", priceKind: "bottle", wasMinor: 900, nowMinor: 1100, how: "moved" },
+      ]);
+      // The old dish's price moves under the page: the list differs, the plan does not.
+      tables.menu_items.find((l) => l.id === "old-t")!.bottle_price = 10;
+      const after = await service.planFor("rest-1", read.menuId);
+      expect(after.kitchenChanges?.changed[0].wasMinor).toBe(1000);
+      expect(after.fingerprint).toBe(before.fingerprint);
+      const r = await service.makeCurrent("rest-1", read.menuId, "user-2", before.fingerprint);
+      expect(r).toBeTruthy();
+      // Once current, there is nothing it replaces.
+      expect((await service.planFor("rest-1", read.menuId)).kitchenChanges).toBeNull();
     });
 
     describe("2e: make-current writes in batches, the price still per line (L4, L27)", () => {
@@ -2947,7 +3074,7 @@ describe("MenusService — the plan before a menu is chosen, and the locks it re
     expect(plan.lines.find((l) => l.menuItemId === "n-2")!.returned).toBe(false);
   });
 
-  it("L18: the menus being replaced are read for their wine ids only, and the plan is the same", async () => {
+  it("L18: the menus being replaced are read whole (the gap needs their lines), and the plan is the same", async () => {
     const { tables, service } = setup();
     // A second active menu carries the Barolo, so it is no longer "returned";
     // a discarded line stays out of the read, as it does in readLines.
@@ -2977,10 +3104,12 @@ describe("MenusService — the plan before a menu is chosen, and the locks it re
     const by = Object.fromEntries(plan.lines.map((l) => [l.menuItemId, l]));
     expect(by["n-1"].returned).toBe(false); // on menu-old2
     expect(by["n-4"].returned).toBe(false); // not locked, so never "returned"
-    // The menu being chosen keeps its full read; each replaced menu is two columns.
+    // Both reads are full lines now.
     const replaced = selects.filter((s) => s.menuId !== "menu-new");
     expect(replaced.map((s) => s.menuId).sort()).toEqual(["menu-old", "menu-old2"]);
-    for (const s of replaced) expect(s.columns).toBe("id, wine_library_id");
+    // The gap ("not on this file") needs each replaced line whole, so the read is the full line, not two columns.
+    for (const s of replaced) expect(s.columns).toContain("wine_library_id");
+    for (const s of replaced) expect(s.columns).toContain("inventory_item_id");
     expect(selects.find((s) => s.menuId === "menu-new")!.columns).toContain("raw_extracted_text");
   });
 
@@ -4459,6 +4588,32 @@ describe("the plan's margin, for an owner or manager only (r109 menu-g4)", () =>
     const said = JSON.stringify(plan);
     expect(said).not.toContain("19.37");
     expect(said).not.toContain("marginPct");
+  });
+
+  // r112 menu-r112-4 (DD-r110-27, DD-r111-26): with a cost seeded, no key of a
+  // staff reply that names cost, margin, target or ratio holds a value, the
+  // costs are never read for staff, and the kept version reads the same.
+  it("a staff reply holds no value under any cost, margin, target or ratio key, and never reads the costs", async () => {
+    const COSTLY = /cost|margin|target|ratio|purchase/i;
+    const valued = (v: unknown, path = "$"): string[] =>
+      v && typeof v === "object"
+        ? Object.entries(v as Record<string, unknown>).flatMap(([k, x]) =>
+            COSTLY.test(k) && x !== null && x !== undefined ? [`${path}.${k}`] : valued(x, `${path}.${k}`),
+          )
+        : [];
+    const tables = house();
+    // A cost read that fails would be said in marginReason; staff must never get that far.
+    (tables as any).__readFails = [{ inventory_lot_rollup: "rollup down" }];
+    const service = makeService(tables);
+    const plan = await service.planFor("rest-1", "menu-new", { margin: false });
+    const version = await service.getVersion("rest-1", "menu-new", { rawLine: false });
+    expect(valued(plan)).toEqual([]);
+    expect(valued(version)).toEqual([]);
+    expect(plan.marginReason).toBeNull();
+    for (const said of [JSON.stringify(plan), JSON.stringify(version)]) {
+      expect(said).not.toContain("19.37");
+      expect(said).not.toMatch(/"(targetPct|marginPct|atHouseNow|atThisMenu)"/);
+    }
   });
 
   it("the fingerprint is the same with and without margin, and a cost that moves does not change it", async () => {

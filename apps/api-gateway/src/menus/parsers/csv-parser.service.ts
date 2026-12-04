@@ -23,7 +23,7 @@ const ALIASES: Array<[keyof WineExtractItem, string]> = [
     "by_glass glass glass_price by_glass_price kadeh kadeh_fiyati",
   ],
   // A bare "price"/"fiyat" is not an alias: it is read as the bottle price
-  // only where no bottle column is named (fieldMap, r28 G8).
+  // only where no bottle column is named (fieldMap, r28 G8; r111 menu-r111-1, from #1418).
   ["bottle_price", "bottle bottle_price sise sise_fiyati"],
   // r108 menu-g10: the printed description, and an explicitly named marks column
   // read as the line's printed marks (split on , ; | /). A Notes/Not column is
@@ -61,15 +61,16 @@ export interface CsvRowIssue {
     | "no_name"
     | "no_name_column"
     /**
-     * A bare `Price` / `Fiyat` header that is NOT read: the file names a bottle
-     * column too, or an earlier bare price column was read.
+     * A price header that is NOT read: it names a kind it cannot place
+     * (`Bottle Size`), or it is a bare `Price` / `Fiyat` beside a named bottle
+     * column or after an earlier bare price column that was read.
      */
     | "price_column_not_read"
     /**
      * A bare `Price` / `Fiyat` header read as each line's one price, in
      * `bottle_price`: the price a dish line keeps (#1261) and a single-price
      * drink is sold at. Said once, on the header, so a glass price can be
-     * renamed and read again (r28 G8).
+     * renamed and read again (r28 G8; r111 menu-r111-1, ported from #1418).
      */
     | "price_column_read_as_bottle"
     /** A named column no field takes (`Notes`, `Allergens`): it was not read, and that is said (r110 menu-r110-5). */
@@ -154,6 +155,22 @@ function readHeader(header: string): {
   return inner
     ? { field: KIND_FIELDS[inner], note: false }
     : { field: null, note: true };
+}
+
+/**
+ * Whether a header is a bare price: only price words and fillers (`Price`,
+ * `Fiyat (TL)`, `Fiyatı ₺`), no kind. `Bottle Size` and `Market price` are not.
+ */
+function isBarePrice(header: string): boolean {
+  // The brackets are KEPT here, unlike headerKey's own strip: `Fiyat (Alış)`
+  // and `Price (cost)` are qualified prices (a purchase price, a cost), never
+  // the sale price. Only a price word or a filler (`Fiyat (TL)`) leaves it bare.
+  const tokens = headerKey(header.replace(/[()[\]]/g, " ")).split("_").filter(Boolean);
+  return (
+    readHeader(header).note &&
+    tokens.some((t) => PRICE_WORDS.has(t)) &&
+    tokens.every((t) => PRICE_WORDS.has(t) || HEADER_FILLER.test(t))
+  );
 }
 
 /** RFC 4180 records (quoted delimiter, line break, `""`), each with its source text and first row. */
@@ -448,8 +465,10 @@ export class CsvParserService {
     map: Array<keyof WineExtractItem | null> = Array.from(headers, (h) => readHeader(h ?? "").field),
   ): number | null {
     if (map.includes("bottle_price")) return null;
+    // Train B2 (car 3): only a bare price is read (isBarePrice, r111 menu-r111-1):
+    // `Fiyat (Alış)` and `Price (cost)` are qualified prices, never the sale price.
     const at = Array.from(headers).findIndex(
-      (h, i) => map[i] === null && PRICE_WORDS.has(headerKey(h ?? "")),
+      (h, i) => map[i] === null && isBarePrice(h ?? ""),
     );
     return at === -1 ? null : at;
   }

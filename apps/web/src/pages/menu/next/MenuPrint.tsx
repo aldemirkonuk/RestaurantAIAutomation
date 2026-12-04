@@ -18,11 +18,12 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '../../../contexts/AuthContext';
-import { getMenu, getMenuPlan, listMenuVersions, type MenuLine } from '../../../services/api/menus';
+import { getMenu, getMenuPlan, listMenuVersions, type MenuLine, type MenuPlan } from '../../../services/api/menus';
 import { formatMoney } from '@/lib/currency';
 import { useHouseCurrencyRead } from './house-currency';
 import { houseDay } from './menu-clock';
 import './menu-print.css';
+import { MenuSheetLayout } from './MenuSheetLayout';
 
 type PrintSize = { label: string; ml?: number | null; price: number | string };
 /** The fields a line may carry from a newer gateway (printed place, printed sizes). */
@@ -109,6 +110,24 @@ export function printedPrices(line: PrintLine, currency: string | null): string[
   return out;
 }
 
+/**
+ * The till's price where a lock holds one the menu does not carry (plan result
+ * `held_by_lock`), by menu line id: a printed price is the till's, and the till
+ * charges the locked one (ADR 0403 item 5). Exported for the spec.
+ */
+export function heldPrices(plan: MenuPlan | undefined): Map<string, { bottle?: number; glass?: number }> {
+  const held = new Map<string, { bottle?: number; glass?: number }>();
+  for (const l of plan?.lines ?? []) {
+    for (const kind of ['bottle', 'glass'] as const) {
+      const k = l[kind];
+      if (k?.result !== 'held_by_lock' || !k.lock || k.menuPrice === null) continue;
+      if (Math.abs(k.lock.lockedPrice - k.menuPrice) < 0.005) continue;
+      held.set(l.menuItemId, { ...held.get(l.menuItemId), [kind]: k.lock.lockedPrice });
+    }
+  }
+  return held;
+}
+
 function said(err: unknown): string {
   const e = err as { response?: { data?: { message?: unknown } }; message?: string };
   const m = e?.response?.data?.message;
@@ -142,6 +161,12 @@ export default function MenuPrint() {
 
   const toCarry = plan.data ? (plan.data.counts.change ?? 0) + (plan.data.counts.new_wine ?? 0) : null;
   const lines = (menu.data?.items ?? []) as PrintLine[];
+  const held = useMemo(() => heldPrices(plan.data), [plan.data]);
+  const heldLine = (line: PrintLine): PrintLine => {
+    const lock = held.get(line.id);
+    if (!lock) return line;
+    return { ...line, ...(lock.bottle !== undefined ? { bottle_price: lock.bottle } : {}), ...(lock.glass !== undefined ? { by_glass_price: lock.glass } : {}) };
+  };
   const sections = useMemo(() => printedSections(lines), [lines]);
   const houseName = availableRestaurants?.find((r) => r.id === house)?.name ?? null;
   const since = versions.data?.current?.madeCurrentAt
@@ -204,38 +229,21 @@ export default function MenuPrint() {
           Getting the current menu ready to print…
         </p>
       ) : (
-        <article className="mdv-menu-print" aria-label="The menu, to print">
-          {sections.map((section, si) => (
-            <section key={si} className="mdv-menu-print__section">
-              {section.heading ? <h2 className="mdv-menu-print__heading">{section.heading}</h2> : null}
-              <ul className="mdv-menu-print__lines">
-                {section.lines.map((line) => {
-                  const prices = printedPrices(line, currency);
-                  const marks = (line.printed_marks ?? []).filter(Boolean);
-                  return (
-                    <li key={line.id} className="mdv-menu-print__line" data-testid="menu-print-line">
-                      <div className="mdv-menu-print__row">
-                        <span className="mdv-menu-print__name">
-                          {line.name}
-                          {marks.length > 0 ? <span className="mdv-menu-print__marks"> {marks.join(' ')}</span> : null}
-                        </span>
-                        {prices.length > 0 ? (
-                          <span className="mdv-menu-print__price" data-testid="menu-print-price">
-                            {prices.join(' · ')}
-                          </span>
-                        ) : null}
-                      </div>
-                      {line.description ? <p className="mdv-menu-print__desc">{line.description}</p> : null}
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-          ))}
-          <footer className="mdv-menu-print__foot" data-testid="menu-print-foot">
-            {`Menu of ${houseName ?? 'this house'}${since ? `, current since ${since}` : ''}.`}
-          </footer>
-        </article>
+        <MenuSheetLayout
+          label="The menu, to print"
+          sections={sections.map((section) => ({
+            heading: section.heading,
+            lines: section.lines.map((line) => ({
+              key: String(line.id),
+              name: line.name,
+              nameAlt: line.printed_name_alt ?? null,
+              marks: (line.printed_marks ?? []).filter(Boolean),
+              prices: printedPrices(heldLine(line), currency),
+              description: line.description ?? null,
+            })),
+          }))}
+          foot={`Menu of ${houseName ?? 'this house'}${since ? `, current since ${since}` : ''}.`}
+        />
       )}
     </div>
   );

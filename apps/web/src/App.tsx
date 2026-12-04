@@ -112,6 +112,8 @@ const DishesPage = lazyWithRefresh(() => import('./pages/dishes/DishesPage'))
 const MenuNext = lazyWithRefresh(() => import('./pages/menu/next/MenuNext'))
 // r110 menu-g3: the current menu laid out for the guests, to print.
 const MenuPrint = lazyWithRefresh(() => import('./pages/menu/next/MenuPrint'))
+// The guest's menu (r111 menu-g1, ADR 0403): public, outside the app shell, no sign-in.
+const MenuGuest = lazyWithRefresh(() => import('./pages/menu/next/MenuGuest'))
 const CanonicalDocumentPage = lazyWithRefresh(() => import('./pages/documents/next/CanonicalDocumentPage'))
 const GetStarted = lazyWithRefresh(() => import('./pages/GetStarted'))
 const HouseContents = lazyWithRefresh(() => import('./pages/HouseContents'))
@@ -213,6 +215,7 @@ function App() {
                 <Route path="/reset-password" element={<ResetPassword />} />
                 <Route path="/verify-email" element={<VerifyEmail />} />
                 <Route path="/invite/:code" element={<InviteLanding />} />
+                <Route path="/m/:token" element={<MenuGuest />} />
                 <Route path="/no-access" element={<NoAccess />} />
                 <Route path="/choose-house" element={<ChooseHouse />} />
                 {/* Public: linked from the auth screens and the consent page, so

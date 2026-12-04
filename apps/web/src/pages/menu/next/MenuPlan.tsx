@@ -184,6 +184,22 @@ export function marginWords(m: PlanKindMargin | null | undefined): string | null
 export const MARGIN_TAX_GAP =
   'Margins use the cost as recorded, as Inventory does. Whether that cost includes tax is not checked yet, so a margin may be off by the tax.';
 
+/**
+ * The plan with every margin taken out (r111 menu-r111-3, DD-r110-27). The
+ * gateway sends margins only to an owner or a manager (menus.controller plan,
+ * pinned in menu-price-corrections-are-role-gated.spec.ts); this is the second
+ * lock, so a reply that carries them anyway (a stale gateway, a cached plan
+ * from a manager's session on a shared tablet) never puts a cost-derived number
+ * in front of staff.
+ */
+export function withoutMargins(plan: Plan): Plan {
+  return {
+    ...plan,
+    marginReason: null,
+    lines: plan.lines.map((l) => ({ ...l, bottle: { ...l.bottle, margin: null }, glass: { ...l.glass, margin: null } })),
+  };
+}
+
 /** This menu's price would land below the house's target margin ("raise" at this menu's price). */
 export function landsBelowTarget(m: PlanKindMargin | null | undefined): boolean {
   return !!m && m.atThisMenu.state === 'raise' && m.targetPct !== null;
@@ -264,6 +280,32 @@ export function planSentence(plan: Pick<Plan, 'counts' | 'dormantLocks' | 'curre
       `${plural(plan.dormantLocks.length, 'locked price is', 'locked prices are')} not on this menu and ${plan.dormantLocks.length === 1 ? 'stays' : 'stay'} locked`,
     );
   return more.length ? `${lead} ${more.join('; ')}.` : lead;
+}
+
+/**
+ * What a new menu changes for the dishes, one sentence per line (r111
+ * menu-g2): "Mercimek çorbası: ₺180,00 -> ₺210,00", "New: …", "Not on this
+ * menu: …". A blank becoming a price is said in words, never with an arrow.
+ * Empty when no menu is replaced.
+ */
+export function kitchenChangeWords(changes: Plan['kitchenChanges'], currency: string | null = null): string[] {
+  if (!changes) return [];
+  const m = (minor: number | null) => money(minor === null ? null : minor / 100, currency);
+  const glass = (k: 'bottle' | 'glass') => (k === 'glass' ? ' (glass)' : '');
+  return [
+    ...changes.changed.map((c) =>
+      c.how === 'moved'
+        ? `${c.name}${glass(c.priceKind)}: ${m(c.wasMinor)} -> ${m(c.nowMinor)}`
+        : c.how === 'now_priced'
+          ? `${c.name}${glass(c.priceKind)}: now priced at ${m(c.nowMinor)}`
+          : `${c.name}${glass(c.priceKind)}: no longer priced`,
+    ),
+    ...changes.added.map((a) => `New: ${a.name}`),
+    ...changes.gone.map((g) => `Not on this menu: ${g.name}`),
+    ...changes.notCompared.map((n) =>
+      n.why === 'twice' ? `${n.name}: not compared (on the menu twice)` : `${n.name}: printed in another money, not compared`,
+    ),
+  ];
 }
 
 /**
@@ -503,7 +545,7 @@ function MenuPlanSheet({ menuId, canManage, onDone, onCancel }: MenuPlanProps) {
       </p>
     );
   }
-  const plan = q.data;
+  const plan = canManage ? q.data : withoutMargins(q.data);
   const replacing = orderedRows(plan.lines);
   const typedAfter = replacing.filter((r) => r.k.setAfterRead === true).length;
   const returned = plan.lines.filter((l) => l.returned);
@@ -520,6 +562,19 @@ function MenuPlanSheet({ menuId, canManage, onDone, onCancel }: MenuPlanProps) {
       <p className="cl-standing" style={{ marginTop: 6 }} data-testid="menu-plan-sentence">
         {planSentence(plan)}
       </p>
+      {(() => {
+        const words = kitchenChangeWords(plan.kitchenChanges, currency);
+        return words.length > 0 ? (
+          <div style={{ marginTop: 8 }} data-testid="menu-plan-dish-changes">
+            <p className="cl-said" style={{ margin: 0 }}>What changes for the dishes</p>
+            <ul className="cl-note" style={{ margin: '4px 0 0', paddingLeft: 18 }}>
+              {words.map((w, i) => (
+                <li key={i}>{w}</li>
+              ))}
+            </ul>
+          </div>
+        ) : null;
+      })()}
       {moved ? (
         <p role="status" className="cl-said" style={{ marginTop: 6 }} data-testid="menu-plan-moved">
           A price or a lock changed since this was shown, so nothing was changed. Here it is again.

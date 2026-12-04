@@ -53,12 +53,12 @@ const plan = (lines: PlanLine[]): Plan =>
     notOnThisFile: [],
   }) as unknown as Plan;
 
-function mount(p: Plan) {
+function mount(p: Plan, canManage = true) {
   vi.mocked(getMenuPlan).mockResolvedValue(p);
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
-      <MenuPlan menuId="menu-new" canManage onDone={() => undefined} onCancel={() => undefined} />
+      <MenuPlan menuId="menu-new" canManage={canManage} onDone={() => undefined} onCancel={() => undefined} />
     </QueryClientProvider>,
   );
 }
@@ -114,5 +114,16 @@ describe('the plan with margins', () => {
     expect(screen.queryByTestId('menu-plan-margin')).toBeNull();
     expect(screen.getByTestId('menu-plan-sentence')).not.toHaveTextContent('target margin');
     expect(screen.queryByTestId('menu-plan-margin-tax')).toBeNull();
+  });
+
+  // r111 menu-r111-3 (DD-r110-27): the second lock. A reply that carries margins to a staff page shows none.
+  it('a staff page shows no margin even when the reply carries one', async () => {
+    mount(plan([line('1', 'Chianti', margin(60, 58)), line('2', 'Barolo', margin(62, 71, 'lower'))]), false);
+    const sheet = await screen.findByTestId('menu-plan');
+    expect(screen.queryByText('Margin now / at this menu')).toBeNull();
+    expect(screen.queryByTestId('menu-plan-margin')).toBeNull();
+    expect(screen.queryByTestId('menu-plan-margin-tax')).toBeNull();
+    expect(screen.getByTestId('menu-plan-sentence')).not.toHaveTextContent('target margin');
+    expect(sheet.textContent).not.toMatch(/\d%/);
   });
 });
