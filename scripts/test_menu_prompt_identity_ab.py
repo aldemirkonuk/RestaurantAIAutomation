@@ -35,10 +35,10 @@ def test_agreement_is_pooled_multiset_jaccard():
 
 
 def test_gate_passes_when_cross_agreement_is_within_noise_of_self_agreement():
-    same = [W(str(i), "2020", 10 + i) for i in range(10)]
-    runs = {"m": {"A": run(same), "B1": run(same), "B2": run(same[:9] + [W("q", "2020", 99)])}}
+    same = [W(str(i), "2020", 10 + i) for i in range(20)]
+    runs = {"m": {"A": run(same), "B1": run(same), "B2": run(same[:19] + [W("q", "2020", 99)])}}
     r = ab.score(runs)
-    assert r["self_B1_B2"] == 9 / 11
+    assert r["self_B1_B2"] == 19 / 21
     assert r["gate"] == "PASS"
 
 
@@ -60,6 +60,37 @@ def test_a_truncated_or_missing_run_leaves_the_menu_out_and_says_so():
     r = ab.score(runs)
     assert r["menus"] == ["fine"]
     assert r["left_out_truncated_or_missing"] == ["cut", "half"]
+
+
+def test_a_new_prompt_run_that_hits_max_tokens_where_the_old_one_finished_fails_the_gate():
+    ok = [W(str(i), "2020", 10 + i) for i in range(10)]
+    runs = {
+        "cut": {"A": run(ok), "B1": run(ok, stop="max_tokens"), "B2": run(ok)},
+        "fine": {"A": run(ok), "B1": run(ok), "B2": run(ok)},
+    }
+    r = ab.score(runs)
+    assert r["new_prompt_truncated_where_old_finished"] == ["cut"]
+    assert r["gate"] == "FAIL"
+
+
+def test_a_menu_both_prompts_truncate_on_is_left_out_without_failing():
+    ok = [W(str(i), "2020", 10 + i) for i in range(10)]
+    runs = {
+        "big": {"A": run(ok, stop="max_tokens"), "B1": run(ok, stop="max_tokens"), "B2": run(ok)},
+        "fine": {"A": run(ok), "B1": run(ok), "B2": run(ok)},
+    }
+    r = ab.score(runs)
+    assert r["new_prompt_truncated_where_old_finished"] == []
+    assert r["gate"] == "PASS"
+
+
+def test_a_new_prompt_that_disagrees_with_itself_fails_even_when_it_matches_the_old_one():
+    old = [W(str(i), "2020", 10 + i) for i in range(10)]
+    b1, b2 = old[:6], old[4:]  # B1 vs B2 share 2 of 10; A vs each is 0.6 (cross 0.6 >= self 0.2 - band)
+    r = ab.score({"m": {"A": run(old), "B1": run(b1), "B2": run(b2)}})
+    assert r["self_B1_B2"] < ab.SELF_BAR - ab.NOISE_BAND
+    assert r["cross"] >= r["self_B1_B2"] - ab.NOISE_BAND
+    assert r["gate"] == "FAIL"
 
 
 def test_no_finished_menu_is_a_fail_not_a_pass():
