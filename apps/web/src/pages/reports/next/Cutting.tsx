@@ -128,9 +128,9 @@ export function TillWindowPicker({
   onChange,
   compare = false,
   onCompare,
-  onWarm,
   grain,
   onGrain,
+  onWarm,
 }: {
   days: number;
   onChange: (d: number) => void;
