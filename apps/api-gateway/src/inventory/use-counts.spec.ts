@@ -132,7 +132,8 @@ describe("ItemUseCountsService: legacy house cocktails count, as the drawer's Us
     ];
     db.tables.cocktails.push(
       { id: "c-negroni", restaurant_id: A, deleted_at: null },
-      { id: "c-old", restaurant_id: A, deleted_at: "2026-11-01T00:00:00Z" },
+      // not "c-old": the base seed already has a LIVE c-old
+      { id: "c-deleted", restaurant_id: A, deleted_at: "2026-11-01T00:00:00Z" },
       { id: "c-b-legacy", restaurant_id: B, deleted_at: null },
     );
     db.tables.cocktail_ingredients = [
@@ -143,7 +144,7 @@ describe("ItemUseCountsService: legacy house cocktails count, as the drawer's Us
       // c-sour has a current version AND a legacy list naming gin: still one drink
       { id: "i4", cocktail_id: "c-sour", beverage_id: "bev-gin", wine_id: null },
       // a deleted drink's legacy list, and another house's, count for nobody here
-      { id: "i5", cocktail_id: "c-old", beverage_id: "bev-campari", wine_id: null },
+      { id: "i5", cocktail_id: "c-deleted", beverage_id: "bev-campari", wine_id: null },
       { id: "i6", cocktail_id: "c-b-legacy", beverage_id: "bev-campari", wine_id: null },
     ];
     return { db, svc };
@@ -165,7 +166,9 @@ describe("ItemUseCountsService: legacy house cocktails count, as the drawer's Us
   it("a house with legacy drinks and no recipe lines at all still counts them", async () => {
     const { db, svc } = legacySeed();
     db.tables.recipe_lines = [];
-    expect((await svc.counts(A)).counts).toEqual({ campari: 1, vermouth: 1, gin: 1 });
+    // c-sour has a current version, so its legacy gin row is superseded (ADR 0366, #2444): the
+    // drawer's Used in no longer lists it, and the count agrees.
+    expect((await svc.counts(A)).counts).toEqual({ campari: 1, vermouth: 1 });
   });
 
   it("a failed read of the legacy lists is unread, not zero", async () => {
