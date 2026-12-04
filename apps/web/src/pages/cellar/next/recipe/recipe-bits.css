@@ -1,0 +1,102 @@
+/* The cl-* rules the recipe sheet and the Swap a good sheet carry (ShelfPicker, SwapGood).
+   Moved out of cellar-next.css unchanged, in their old order (r112 inventory g8), so /inventory,
+   which loads only inventory-next.css, can draw the swap sheet. cellar-next.css imports this first. */
+.cl-focus:focus-visible {
+  outline: 2px solid var(--seal);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.cl-dim {
+  color: var(--ink-4);
+}
+.cl-field {
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--paper-2);
+  border-radius: 7px;
+  background: var(--paper-1);
+  color: var(--ink-1);
+  font-size: 12px;
+  font-family: inherit;
+}
+.cl-field:hover {
+  border-color: var(--seal-ring);
+}
+.cl-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 11px;
+  border: 1px solid var(--paper-2);
+  border-radius: 7px;
+  background: var(--paper-1);
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+}
+.cl-btn:hover:not(:disabled) {
+  border-color: var(--seal-ring);
+  color: var(--seal-deep);
+}
+.cl-btn[data-on='true'] {
+  border-color: var(--seal-ring);
+  background: var(--seal-tint);
+  color: var(--seal-deep);
+}
+.cl-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+/* --ink-4, not --ink-3: a caption on paper reads with --ink-4 by house
+   convention, and --ink-3 measured 4.43:1 on --paper-2 — under AA's 4.5:1
+   floor for this size text. --ink-4 is the higher-contrast token in both
+   themes (see mudavym.css's :root and dark-mode blocks), so this can only
+   raise contrast, never lower it, wherever `.cl-note` already appears. */
+.cl-note { margin: 10px 0 0; font-size: 11.5px; line-height: 1.5; color: var(--ink-4); }
+.cl-said { margin: 0; font-size: 12.5px; line-height: 1.55; color: var(--ink-2); }
+.cl-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.cl-rcp-picker { margin-top: 8px; padding: 8px; border: 1px solid var(--paper-2); border-radius: 8px; background: var(--paper-0); }
+.cl-rcp-picks { list-style: none; margin: 6px 0 0; padding: 0; max-height: 220px; overflow-y: auto; }
+.cl-rcp-pick {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ink-1);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.cl-rcp-pick:hover { background: var(--seal-tint); }
+@media (max-width: 719px), (pointer: coarse) {
+  .cl-rcp-pick { min-height: 44px; }
+}
+.cl-rcp-pick-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* Swap a good: keep or clear a swapped line's usable share (r111 drinks-g5). 44 px on touch; no motion. */
+.cl-swap-share { border: 0; padding: 0; margin: 8px 0; display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; color: var(--ink); }
+.cl-swap-share legend { padding: 0; margin-bottom: 4px; color: var(--ink-2); }
+.cl-swap-share label { display: inline-flex; align-items: center; gap: 6px; }
+@media (max-width: 719px), (pointer: coarse) { .cl-swap-share label { min-height: 44px; } }
+/* The owner sheets (Swap a good, Link lines to your shelf) draw in a portal, outside .cl-rcp, so the page's
+   44 px rule never reached their buttons and boxes (r111 walk W2: 30 px tall at 375). Same size, same query. */
+@media (max-width: 719px), (pointer: coarse) {
+  .cl-sheet .cl-btn,
+  .cl-sheet .cl-field,
+  .cl-sheet .cl-rcp-pick { min-height: 44px; }
+  .cl-sheet .cl-btn { padding-inline: 12px; }
+}

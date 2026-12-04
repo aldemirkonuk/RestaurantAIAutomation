@@ -25,6 +25,7 @@ import { fmtWhen } from '../../../lib/mudavym/format';
 import { failureReason } from './iv-failure';
 import NutritionForm from './NutritionForm';
 import HeldReading from './HeldReading';
+import { ReachLines } from './AllergenReach';
 import './nutrition-card.css';
 import { allergenLines, figureWords, PER, SOURCE_WORDS } from './nutrition-words';
 import { packNutrition, packSizeMl, type PackHouse, type PackSource } from './pack-nutrition';
@@ -164,6 +165,7 @@ export default function NutritionCard({ row, house, restaurantId, canManage, cou
           <li key={l}>{l}</li>
         ))}
       </ul>
+      {restaurantId ? <ReachLines restaurantId={restaurantId} itemId={itemId} /> : null}
       {canManage ? (
         <p className="ivn-acts">
           <button type="button" className="iv-btn iv-focus" onClick={() => setEditing('edit')}>

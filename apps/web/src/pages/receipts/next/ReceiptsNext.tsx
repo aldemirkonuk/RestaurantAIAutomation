@@ -73,6 +73,7 @@ import { DOC_TYPE_LABELS, nameCarriesYear, unitWord } from '../../../components/
 import { qtyUnitWord, takesPackSize } from './lineUnits';
 import { SwipeToConfirm } from './SwipeToConfirm';
 import { readLaneRows, writeLaneRows } from './laneMemory';
+import { DoorWorklist } from './DoorWorklist';
 import {
   RECEIPTS_SERVER_WINDOWS,
   useActiveRestaurantId,
@@ -2158,39 +2159,20 @@ export default function ReceiptsNext() {
             a caught-up door: `[]`. It is now `null` until it answers, and the
             unknown says so instead of hiding behind the absent strip.
 
-            r106 (walk r105 finding 1): only a FAILED read draws the line. While
-            the read is merely PENDING it drew 36 px above the grid at ~110 ms
-            and shoved the whole page down (CLS 0.16-0.31 at 1440); the queue's
-            own "Reading…" already refuses to claim "caught up" meanwhile.
+            r106 (walk r105 finding 1): a PENDING read must not shove the page
+            down (CLS 0.16-0.31 at 1440). Since r112 the strip is one fixed 44 px
+            line in every state, so the list landing never moves the queue; its
+            rows open on Show.
         */}
-        {data.deliveriesWithoutPaper === null && data.deliveriesFailed && !data.noRestaurant && (
-          <p
-            className="mb-4"
-            style={{ fontFamily: SANS, fontSize: 12, color: 'var(--ink-4, #665D50)' }}
-          >
-            Deliveries counted at the door: unknown — that list has not answered, so this page is
-            not claiming the door is caught up.
-          </p>
-        )}
-        {data.deliveriesWithoutPaper !== null && data.deliveriesWithoutPaper.length > 0 && (
-          <div
-            className="mb-4 rounded-xl px-4 py-3"
-            style={{ fontFamily: SANS, border: '1px dashed var(--ink-3, #7C7365)', background: 'var(--paper-1, #F3EFE6)' }}
-          >
-            <span style={{ fontFamily: MONO, fontSize: 9.5, fontWeight: 600, letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--ink-4, #665D50)' }}>
-              Counted at the door, no paperwork yet
-            </span>
-            <div style={{ fontSize: 12, color: 'var(--ink-2, #4F473C)', marginTop: 4 }}>
-              {(data.deliveriesWithoutPaper ?? []).map((d) => (
-                <span key={d.orderId} style={{ marginRight: 16 }}>
-                  {/* "btl" was a wine word; the count is of whatever came in (W38). */}
-                  {d.orderNumber ?? 'an order with no number'} · {d.countedQtyBottles} counted ·{' '}
-                  {Math.round(d.ageHours)}h ago
-                </span>
-              ))}
-            </div>
-          </div>
-        )}
+        <DoorWorklist
+          items={data.deliveriesWithoutPaper}
+          failed={data.deliveriesError}
+          noRestaurant={data.noRestaurant}
+          canWrite={creditsOffered}
+          onChanged={data.refetch}
+          sans={SANS}
+          mono={MONO}
+        />
 
         {/*
           AN OPEN DOCUMENT TAKES THE WIDTH (walk-through W3, 2026-10-01). Beside

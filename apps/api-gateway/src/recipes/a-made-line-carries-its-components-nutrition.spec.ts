@@ -115,7 +115,8 @@ describe("a made line carries its component's nutrition (r110 inventory g2)", ()
     rows.recipe_lines.push(line("s2", V_SYRUP, HOUSE_A, 2, "Lemon juice", null, { role: "untracked", qty_base: 1000, base_unit: "ml10" }));
     const w = await sheet(rows);
     expect(w.figures.sugarsG).toEqual({ value: 28.57, atLeast: true, missing: ["Lemon juice in Simple syrup"] });
-    expect(w.allergensUnstatedBy).toEqual(["House syrup"]);
+    expect(w.allergensUnstatedBy).toEqual(["Lemon juice (in House syrup)"]);
+    expect(w.allergensUnstatedGoods).toEqual([{ name: "Lemon juice", via: "House syrup" }]);
     expect(w.allergens.gluten).toBe("not_stated");
   });
 
@@ -123,9 +124,18 @@ describe("a made line carries its component's nutrition (r110 inventory g2)", ()
     for (const rows of [house(), takes(house(), { component_dish_id: ORGEAT, label: "House orgeat" }), takes(house(), { component_dish_id: BATCH, label: "Sour batch", qty_base: 1000 })]) {
       const w = await sheet(rows);
       const row = await listRow(rows);
-      expect(row).toEqual({ readable: true, status: w.allergens, unstatedBy: w.allergensUnstatedBy });
+      expect(row).toEqual({ readable: true, status: w.allergens, unstatedBy: w.allergensUnstatedBy, unstatedGoods: w.allergensUnstatedGoods });
     }
     expect((await listRow(takes(house(), { component_dish_id: ORGEAT, label: "House orgeat" }))).status.tree_nuts).toBe("contains");
+  });
+
+  it("the list row and the sheet name the same good inside a batch two levels down (r111 g5)", async () => {
+    const rows = takes(house(), { component_dish_id: BATCH, label: "Sour batch", qty_base: 1000 });
+    rows.recipe_lines.push(line("s2", V_SYRUP, HOUSE_A, 2, "Lemon juice", null, { role: "untracked", qty_base: 1000, base_unit: "ml10" }));
+    const w = await sheet(rows);
+    const row = await listRow(rows);
+    expect(w.allergensUnstatedBy).toEqual(["Lemon juice (in Sour batch)"]);
+    expect(row).toEqual({ readable: true, status: w.allergens, unstatedBy: w.allergensUnstatedBy, unstatedGoods: w.allergensUnstatedGoods });
   });
 
   it("another house's allergen rows for the same good never count", async () => {
@@ -151,7 +161,8 @@ describe("a made line carries its component's nutrition (r110 inventory g2)", ()
     const w = await sheet(rows);
     expect(w.readable).toBe(true);
     expect(w.allergens.tree_nuts).toBe("contains");
-    expect(w.allergensUnstatedBy).toEqual(["House syrup"]);
+    expect(w.allergensUnstatedBy).toEqual(["Syrup (in House syrup)"]);
+    expect(w.allergensUnstatedGoods).toEqual([{ name: "Syrup", unread: true, via: "House syrup" }]);
   });
 
   it("a failed component read makes the sheet and the list row unread, never free", async () => {

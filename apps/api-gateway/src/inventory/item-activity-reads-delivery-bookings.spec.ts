@@ -69,6 +69,8 @@ describe("item activity reads what the delivery door booked", () => {
       error: null,
     };
     db.answers.inventory_transactions = { data: [], error: null };
+    // The door draws the house's own days (r111 g1); a UTC house keeps "today" as toISOString says it.
+    db.answers.restaurants = { data: { currency: "USD", timezone: "UTC" }, error: null };
     db.rpcAnswers.apply_stock_movement = { data: "txn-1", error: null };
   });
 
@@ -133,7 +135,15 @@ describe("item activity reads past 2000 movements", () => {
     const calls: { select?: string; ranges: [number, number][] } = {
       ranges: [],
     };
-    const from = () => {
+    const house = {
+      select: () => ({
+        eq: () => ({
+          maybeSingle: () => Promise.resolve({ data: { timezone: "UTC" }, error: null }),
+        }),
+      }),
+    };
+    const from = (table: string) => {
+      if (table === "restaurants") return house;
       let asc = true;
       const chain: any = {
         select: (cols: string) => {
@@ -142,8 +152,8 @@ describe("item activity reads past 2000 movements", () => {
         },
         eq: () => chain,
         gte: () => chain,
-        order: (_c: string, o: { ascending: boolean }) => {
-          asc = o.ascending;
+        order: (c: string, o: { ascending: boolean }) => {
+          if (c !== "id") asc = o.ascending;
           return chain;
         },
         limit: () => chain,
@@ -186,7 +196,7 @@ describe("item activity reads past 2000 movements", () => {
     expect(activity.totalOut28d).toBe(2500);
     const last14 = activity.daily.reduce((n, d) => n + d.out, 0);
     expect(last14).toBe(500);
-    expect(calls.select).toBe("quantity_change, transaction_type, created_at");
+    expect(calls.select).toBe("quantity_change, transaction_type, transaction_date, created_at");
     expect(calls.ranges.length).toBe(3);
     expect(activity.truncated).toBe(false);
   });

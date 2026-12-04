@@ -1,3 +1,4 @@
+import { lineGeometryForPdf } from "../canonical/pdf-line-geometry";
 import { Injectable, Logger } from "@nestjs/common";
 import { Cron } from "@nestjs/schedule";
 import { createHash } from "crypto";
@@ -1245,6 +1246,45 @@ export class DocumentIntakeService {
    * used to argue with a distributor. `verified` is never set here; only a human
    * sets that.
    */
+  /**
+   * Where each read line sits on a PDF original, kept in the intake snapshot so
+   * a rebuild-from-columns can still draw the box. PDFs only; a photo, a scan
+   * with no text layer, an ambiguous row or any failure leaves the line with no
+   * geometry, which the pane says in words. It never fails the intake and never
+   * changes a value — it only adds `geometry` to the snapshot's lines.
+   */
+  private async withLineGeometry(
+    input: IntakeInput,
+    bytes: Buffer,
+    parsed: ParsedDocument,
+  ): Promise<ParsedDocument> {
+    const isPdf =
+      (input.mimeType || "").toLowerCase() === "application/pdf" ||
+      (input.filename || "").toLowerCase().endsWith(".pdf");
+    if (!isPdf || !parsed.lines.length) return parsed;
+    try {
+      const found = await lineGeometryForPdf(
+        bytes,
+        parsed.lines.map((l) => ({
+          lineNo: l.lineNo,
+          description: l.description,
+          lineTotal: l.lineTotal,
+          printed: l.printed,
+        })),
+      );
+      if (!found) return parsed;
+      return {
+        ...parsed,
+        lines: parsed.lines.map((l) => {
+          const g = found.get(l.lineNo);
+          return g ? { ...l, geometry: g } : l;
+        }),
+      };
+    } catch {
+      return parsed;
+    }
+  }
+
   private async persist(
     input: IntakeInput,
     sha256: string,
@@ -1281,7 +1321,11 @@ export class DocumentIntakeService {
      * without CI noticing. Hoisting the cast is what makes the payload
      * checkable; it changes nothing at runtime.
      */
-    const extractedSnapshot = parsed as unknown as Record<string, unknown>;
+    const extractedSnapshot = (await this.withLineGeometry(
+      input,
+      bytes,
+      parsed,
+    )) as unknown as Record<string, unknown>;
 
     let { data, error } = await this.db
       .getClient()
@@ -1747,9 +1791,25 @@ export class DocumentIntakeService {
     orderId: string | null,
     parsed: ParsedDocument,
   ): Promise<void> {
-    if (orderId)
-      await this.link(documentId, orderId, restaurantId, "manual", 1);
-    else await this.autoLink(documentId, restaurantId, parsed);
+    if (orderId) {
+      // A manual link names an order the caller chose (r111 g2, "Attach a
+      // paper"). Both ids must be this house's: the document was just written
+      // under it, and the order is read here under it. An order of another
+      // house, or one that could not be read, links nothing; the paper stays
+      // in the queue to be matched by hand.
+      const { data: own, error: ownError } = await this.db
+        .getClient()
+        .from("procurement_orders")
+        .select("id")
+        .eq("id", orderId)
+        .eq("restaurant_id", restaurantId)
+        .maybeSingle();
+      if (ownError || !own)
+        this.logger.warn(
+          `document ${documentId} names order ${orderId}, which ${ownError ? `could not be read (${ownError.message})` : "is not this house's"}; it was not linked.`,
+        );
+      else await this.link(documentId, orderId, restaurantId, "manual", 1);
+    } else await this.autoLink(documentId, restaurantId, parsed);
 
     try {
       await this.matchDocumentLines(documentId, restaurantId);

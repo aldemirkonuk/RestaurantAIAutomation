@@ -19,7 +19,7 @@ import { B_DISH, GONE, HOUSE_A, HOUSE_B, SOUP, TART, V_TART_1, V_TART_2, fakeDb,
 
 /** Every route the controller declares, and which of them write. */
 const DECLARED = [
-  "addMenuDishes", "addMenuDrinks", "cocktailSoldThrough", "createDish", "dishesUsingItem", "dishFigures", "dishSoldThrough", "drinkCards", "drinkFigures", "drinkSold", "drinksUsingItem", "getDishRecipe", "listDishes", "listDishVersions", "matchShelf", "menuDishes", "menuDrinks", "menuPrices", "previewDishCost", "readDishVersion", "removeDish", "saveDishRecipe", "setYield", "takeMenuPrices", "takeOffMenu", "updateDish",
+  "addMenuDishes", "addMenuDrinks", "cocktailSoldThrough", "createDish", "dishesUsingItem", "dishFigures", "dishSoldThrough", "drawnBy", "drinkCards", "drinkFigures", "drinkSold", "drinksUsingItem", "getDishRecipe", "listDishes", "listDishVersions", "matchShelf", "menuDishes", "menuDrinks", "menuPrices", "previewDishCost", "readDishVersion", "removeDish", "saveDishRecipe", "setYield", "takeMenuPrices", "takeOffMenu", "updateDish",
 ];
 const WRITES = ["addMenuDishes", "addMenuDrinks", "createDish", "matchShelf", "previewDishCost", "removeDish", "saveDishRecipe", "setYield", "takeMenuPrices", "takeOffMenu", "updateDish"];
 /**

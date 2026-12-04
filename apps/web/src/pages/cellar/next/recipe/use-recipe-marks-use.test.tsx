@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
-import { useRemoveDish, useSaveRecipe } from './useRecipe';
+import { dishesKey, reason, useRemoveDish, useSaveRecipe } from './useRecipe';
 import { inventoryItemKeys } from '../../../../services/api/inventory';
 
 const api = vi.hoisted(() => ({ save: vi.fn(), remove: vi.fn() }));
@@ -45,5 +45,19 @@ describe('a recipe write marks the goods it touches stale', () => {
     const { result } = renderHook(() => useRemoveDish('d1'), { wrapper });
     await act(async () => { await result.current.mutateAsync(); });
     expect(stale(qc, usedIn)).toBe(true);
+  });
+
+  it('a refused removal reads its "Drawn by" again, so a recipe saved meanwhile shows (r112 inventory-7)', async () => {
+    api.remove.mockReset().mockRejectedValue(Object.assign(new Error('409'), { response: { status: 409, data: { message: 'Bread plate started drawing this while you were editing. Nothing was removed.' } } }));
+    const { qc, wrapper } = setup();
+    const drawnBy = [...dishesKey('r1'), 'd1', 'drawn-by'];
+    const other = [...dishesKey('r1'), 'd2', 'drawn-by'];
+    qc.setQueryData(drawnBy, { drawers: [] });
+    qc.setQueryData(other, { drawers: [] });
+    const { result } = renderHook(() => useRemoveDish('d1'), { wrapper });
+    let caught: unknown = null;
+    await act(async () => { await result.current.mutateAsync().catch((e) => { caught = e; }); });
+    expect([stale(qc, drawnBy), stale(qc, other)]).toEqual([true, false]);
+    expect(reason(caught)).toBe('Bread plate started drawing this while you were editing. Nothing was removed.');
   });
 });

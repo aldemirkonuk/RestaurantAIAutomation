@@ -166,7 +166,7 @@ describe("r112 onboarding g1: the service reads sums and pages", () => {
 describe("r112 onboarding g1: the routes answer for the caller's own house", () => {
   const history = { parProposals: jest.fn(async () => ({})), keepPars: jest.fn(), assertCanUseHistory: jest.fn() };
   const matcher = { pullAndMatch: jest.fn(async () => ({})) };
-  const controller = new PosHubController({} as any, matcher as any, {} as any, history as any);
+  const controller = new PosHubController({} as any, matcher as any, {} as any, history as any, {} as any, {} as any);
 
   it("refuses a house the session does not name", async () => {
     const req: any = { user: { userId: "u1", restaurantId: "other" } };

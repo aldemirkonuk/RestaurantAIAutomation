@@ -10,6 +10,7 @@ import { PosHubService } from "./pos-hub.service";
 import { PosMappingReviewService } from "./pos-mapping-review.service";
 import { PosHistoryImportService } from "./pos-history-import.service";
 import { TillHistoryDays } from "./history-replaced";
+import { PosDayImportService } from "./day-import";
 
 /**
  * POS Hub Module — the multiPOS foundation.
@@ -31,10 +32,12 @@ import { TillHistoryDays } from "./history-replaced";
     forwardRef(() => NotificationsModule),
     AreaRoutingModule,
     // r109 g3: the history import is owner or manager only.
+    // assertCanManageRestaurant for the day import (r112 invoices-r112-g1).
+    // OrganizationsModule imports Database, Auth and SettingsAudit only.
     OrganizationsModule,
   ],
   controllers: [PosHubController],
-  providers: [PosHubService, CatalogMatcherService, PosMappingReviewService, PosHistoryImportService, TillHistoryDays],
+  providers: [PosHubService, CatalogMatcherService, PosMappingReviewService, PosHistoryImportService, TillHistoryDays, PosDayImportService],
   exports: [PosHubService, CatalogMatcherService, PosMappingReviewService],
 })
 export class PosHubModule {}
