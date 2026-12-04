@@ -158,6 +158,15 @@ describe("MailWaitingProducer", () => {
     expect(notifications.persistForRestaurant.calls[0][2].onlyUserIds.sort()).toEqual([MANAGER, OWNER]);
   });
 
+  it("a manager whose access has lapsed is not told: the audience reads live membership, not is_active alone", async () => {
+    const since = ago(NINE, 30 * H);
+    const { db, notifications, producer } = build({ people: [fikri(since)], threads: [thread("t1", since)] });
+    const lapsed = db.tables.user_restaurant_access.find((r: any) => r.user_id === MANAGER)!;
+    lapsed.valid_until = "2020-01-01T00:00:00.000Z";
+    await producer.sweepTenant(TENANT, ZONE, AUDIENCE, NINE);
+    expect(notifications.persistForRestaurant.calls[0][2].onlyUserIds).toEqual([OWNER]);
+  });
+
   it("when who the managers are cannot be read, nobody is told", async () => {
     const since = ago(NINE, 30 * H);
     const { db, notifications, producer } = build({ people: [fikri(since)], threads: [thread("t1", since)] });
