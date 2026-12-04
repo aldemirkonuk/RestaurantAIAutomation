@@ -5,11 +5,15 @@ services:
   postgres:
     image: postgres:15-alpine
     container_name: wineops-postgres
+    # Bound to loopback (SC-09): a published port is on EVERY interface by
+    # default, and Docker's published ports bypass host firewalls like ufw.
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-wineops}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-wineops_secret}
+      # No default password is committed (SC-09). Compose refuses to start
+      # until it is set in the shell or an untracked .env (see env.example).
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in your shell or an untracked .env}
       POSTGRES_DB: ${POSTGRES_DB:-wineops}
     volumes:
       - postgres_data:/var/lib/postgresql/data
@@ -26,11 +30,11 @@ services:
     image: rabbitmq:3-management-alpine
     container_name: wineops-rabbitmq
     ports:
-      - "5672:5672"   # AMQP protocol
-      - "15672:15672" # Management UI
+      - "127.0.0.1:5672:5672"   # AMQP protocol
+      - "127.0.0.1:15672:15672" # Management UI
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-wineops}
-      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASS:-wineops_secret}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASS:?set RABBITMQ_PASS in your shell or an untracked .env}
     volumes:
       - rabbitmq_data:/var/lib/rabbitmq
     healthcheck:
@@ -45,8 +49,10 @@ services:
   redis:
     image: redis:7-alpine
     container_name: wineops-redis
+    # Redis here has no password (the apps connect without one), so loopback is
+    # the whole control: it must never be published on another interface.
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     command: redis-server --appendonly yes
     volumes:
       - redis_data:/data
@@ -81,6 +87,6 @@ networks:
 # Stop & remove volumes:   docker-compose down -v
 # 
 # Access services:
-# - PostgreSQL:     localhost:5432 (user: wineops, pass: wineops_secret)
+# - PostgreSQL:     localhost:5432 (user: wineops, pass: $POSTGRES_PASSWORD)
 # - RabbitMQ UI:    http://localhost:15672 (
 
