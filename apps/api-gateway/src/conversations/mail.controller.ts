@@ -27,6 +27,7 @@ import type {
   MailAttachmentLink,
   MailNoReplyAnswer,
   MailNotNowAnswer,
+  MailReminder,
   MailPeoplePage,
   MailSeenAnswer,
   MailSummary,
@@ -453,5 +454,27 @@ export class MailController {
       { key, with: withKey },
       false,
     );
+  }
+
+  // Remind me if silent (r112 mail-gap g3): set when a letter is queued.
+  @Get("reminders")
+  @ApiOperation({
+    summary: "The caller's own \"Remind me if silent\" letters that have had no answer yet, oldest due first",
+  })
+  reminders(
+    @CurrentUser() user: AuthUser,
+    @CurrentUser("role") role: string | null,
+  ): Promise<MailReminder[]> {
+    return this.mail.reminders(houseOf(user), role, user?.userId);
+  }
+
+  @Delete("reminders/:id")
+  @ApiOperation({ summary: "Drop one of the caller's own reminders; the letter is untouched" })
+  dropReminder(
+    @CurrentUser() user: AuthUser,
+    @CurrentUser("role") role: string | null,
+    @Param("id") id: string,
+  ): Promise<{ letterId: string; dropped: true }> {
+    return this.mail.dropReminder(houseOf(user), role, user?.userId, id);
   }
 }
