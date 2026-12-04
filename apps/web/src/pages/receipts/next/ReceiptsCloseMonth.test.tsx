@@ -158,6 +158,42 @@ describe('month close on the Verified lane', () => {
     expect(screen.getByText('includes 2 corrections to closed months')).toBeTruthy();
   });
 
+  it('an open month with uncosted sales says so beside its figure: "so far", and how many sales have no cost', async () => {
+    mount();
+    const row = (await screen.findByText(/October 2026 · open · cost of goods/)).textContent ?? '';
+    expect(row).toContain('cost of goods 981.15 so far · 3 sales have no cost');
+    // A month with none says nothing of it.
+    expect(screen.getByText(/September 2026 · closed · cost of goods/).textContent).toBe('September 2026 · closed · cost of goods 1200.40');
+  });
+
+  it('says it under the close row, before the hold, in the month about to freeze', async () => {
+    mount();
+    const note = await screen.findByTestId('close-month-uncosted');
+    expect(note.textContent).toBe('Cost of goods for October 2026 counts 3 sales with no cost at 0. Closing freezes that.');
+    const row = screen.getByTestId('close-month-row');
+    expect(row.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('says nothing when every sale has a cost, and one sale in the singular', async () => {
+    api.periods = open({ months: open().months.map((m) => ({ ...m, salesUncosted: 0 })) });
+    mount();
+    await screen.findByText(/October 2026 · open · cost of goods/);
+    expect(screen.queryByTestId('close-month-uncosted')).toBeNull();
+    expect(screen.queryByText(/no cost/)).toBeNull();
+  });
+
+  it('the closed line carries the uncosted count from the close response', async () => {
+    api.closeMonth.mockResolvedValue({ month: '2026-10', closed: true, salesCost: '980.05', salesUncosted: 1, goodsCounted: 4 });
+    // The first read has October open; the read after the close has moved on to November.
+    const after = open({ nextToClose: '2026-11', months: [open().months[0], { ...open().months[1], closed: true }] });
+    api.costPeriods.mockImplementationOnce(() => Promise.resolve(open())).mockImplementation(() => Promise.resolve(after));
+    mount();
+    const btn = await screen.findByRole('button', { name: /Close October 2026/ });
+    enter(btn);
+    enter(btn);
+    expect(await screen.findByText('October 2026 closed · 1 sale has no cost')).toBeTruthy();
+  });
+
   it('under reduced motion the hold is press-then-press and nothing animates', async () => {
     setReduced(true);
     const animateSpy = vi.fn(() => ({ cancel: vi.fn(), finished: Promise.resolve() }));
