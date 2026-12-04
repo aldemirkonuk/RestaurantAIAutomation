@@ -17,7 +17,7 @@ import { CreateDishDto, SetYieldDto, UpdateDishDto } from "./dto/recipes.dto";
 import { DISH_NOT_THIS_HOUSE, MAX_LINE_QTY, RecipesService } from "./recipes.service";
 import { foldName } from "./name-fold";
 import { readCurrentMenuLines } from "../menus/current-menu-lines";
-import { DRAWN_BY_DEPTH, DRAWN_BY_UNREAD, drawnByOf, drawnRefusal, type Drawer, type DrawnGraph, type DrawnLine } from "./component-drawn-by";
+import { DRAWN_BY_DEPTH, DRAWN_BY_UNREAD, drawnByOf, drawnMeanwhile, drawnRefusal, drawnSkipped, type Drawer, type DrawnGraph, type DrawnLine } from "./component-drawn-by";
 import { THROUGH_DEPTH, THROUGH_UNREAD, throughOf, type GraphLine, type ThroughComponent, type ThroughGraph } from "./used-in-through-a-component";
 import { menuIndex, menuPriceFor, type MenuLine } from "./menu-price-match";
 
@@ -1077,23 +1077,25 @@ export class DishesService {
       else if (menuPriceFor([d.name], "dish", own, index).found !== "none") skipped.push({ id, name: d.name, why: "A line of that name is on the current menu." });
       else toRemove.push({ id, name: d.name });
     }
-    const now = new Date().toISOString();
+    // Each goes through remove_dish_if_undrawn, as the one-dish take-off does: a
+    // component a current recipe draws is never offered by the menu check alone
+    // (it is on no menu), so the drawn check and the row lock must run here too
+    // (r112 inventory-7).
     await inWaves(toRemove, async (w) => {
-      const { data, error } = await client
-        .from("dishes")
-        .update({ deleted_at: now, updated_at: now })
-        .eq("id", w.id)
-        .eq("restaurant_id", restaurantId)
-        .is("deleted_at", null)
-        .select("id")
-        .maybeSingle();
+      const { data, error } = await client.rpc("remove_dish_if_undrawn", { p_restaurant: restaurantId, p_dish: w.id });
       if (error) {
         this.logger.error(`dishes: take off menu failed: ${error.message}`);
         skipped.push({ ...w, why: "It could not be taken off just now. It is still on your list." });
-      } else if (!data) {
-        skipped.push({ ...w, why: "It was already off your list." });
-      } else {
+        return;
+      }
+      const row = (Array.isArray(data) ? data[0] : data) as { outcome?: string } | null;
+      if (row?.outcome === "removed") {
         removed.push(w);
+      } else if (row?.outcome === "drawn") {
+        const now = await this.drawnBy(restaurantId, w.id).catch(() => null);
+        skipped.push({ ...w, why: drawnSkipped((now?.drawers ?? []).filter((d) => d.level === 1).map((d) => d.name)) });
+      } else {
+        skipped.push({ ...w, why: "It was already off your list." });
       }
     });
     const order = (x: { id: string }) => wanted.indexOf(x.id);
@@ -1295,28 +1297,26 @@ export class DishesService {
    * again, because the unique index covers live dishes only.
    */
   async removeDish(restaurantId: string, dishId: string) {
-    // A component a current recipe draws is not taken off the list (r111 g2):
-    // the recipe would keep drawing a dish nobody can open. Checked here, not
-    // by a trigger; a save that adds a drawing line between this read and the
-    // update below is not seen (stated in the PR).
+    // A component a current recipe draws is not taken off the list (r111 g2).
+    // This read names the drawers; the remove itself runs in
+    // remove_dish_if_undrawn, which locks the dish row and reads the drawing
+    // lines again after the lock (r112 inventory-7), so a save that lands in
+    // between is seen and wins.
     const direct = (await this.drawnBy(restaurantId, dishId)).drawers.filter((d) => d.level === 1);
     if (direct.length > 0) throw new ConflictException(drawnRefusal(direct.map((d) => d.name)));
-    const now = new Date().toISOString();
-    const { data, error } = await this.db
-      .getClient()
-      .from("dishes")
-      .update({ deleted_at: now, updated_at: now })
-      .eq("id", dishId)
-      .eq("restaurant_id", restaurantId)
-      .is("deleted_at", null)
-      .select("id, name")
-      .maybeSingle();
+    const { data, error } = await this.db.getClient().rpc("remove_dish_if_undrawn", { p_restaurant: restaurantId, p_dish: dishId });
     if (error) {
       this.logger.error(`dishes: remove failed: ${error.message}`);
       throw new InternalServerErrorException(DISH_NOT_REMOVED);
     }
-    if (!data) throw new NotFoundException(DISH_NOT_THIS_HOUSE);
-    return { id: data.id, name: data.name, removed: true };
+    const row = (Array.isArray(data) ? data[0] : data) as { outcome?: string; name?: string | null } | null;
+    if (row?.outcome === "drawn") {
+      const now = await this.drawnBy(restaurantId, dishId).catch(() => null);
+      const names = (now?.drawers ?? []).filter((d) => d.level === 1).map((d) => d.name);
+      throw new ConflictException(drawnMeanwhile(names));
+    }
+    if (row?.outcome !== "removed") throw new NotFoundException(DISH_NOT_THIS_HOUSE);
+    return { id: dishId, name: row.name ?? "", removed: true };
   }
 }
 

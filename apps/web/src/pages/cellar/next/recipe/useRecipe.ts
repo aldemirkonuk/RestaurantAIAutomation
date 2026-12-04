@@ -223,6 +223,10 @@ export function useRemoveDish(dishId: string) {
       invalidateItemReads(qc, activeRestaurantId);
       return qc.invalidateQueries({ queryKey: dishesKey(activeRestaurantId) });
     },
+    // A refusal (409) means a recipe draws it, perhaps one saved while the
+    // sheet was open (r112 inventory-7): its "Drawn by" is read again so the
+    // sheet shows the recipe the refusal names.
+    onError: () => qc.invalidateQueries({ queryKey: [...dishesKey(activeRestaurantId), dishId, 'drawn-by'] }),
   });
 }
 
