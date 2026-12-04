@@ -10,6 +10,7 @@ import { AuthService, JwtPayload } from "./auth.service";
 import { AuthController } from "./auth.controller";
 import { JwtStrategy } from "./strategies/jwt.strategy";
 import { SESSION_ENDED, sessionIsCurrent } from "./session-version";
+import { hashResetToken } from "./reset-token";
 import { WebsocketGateway } from "../websocket/websocket.gateway";
 import {
   asDatabaseService,
@@ -75,7 +76,7 @@ function world(user: Row = {}): StubDb {
     password_resets: [
       {
         id: "r1",
-        token: "reset-token",
+        token_hash: hashResetToken("reset-token"),
         user_id: U,
         email: "p@house.test",
         expires_at: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
