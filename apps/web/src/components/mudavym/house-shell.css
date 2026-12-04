@@ -137,6 +137,23 @@
   transition: background-color 160ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+.mdv-rail__count {
+  margin-left: auto;
+  min-width: 2ch;
+  text-align: right;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-3);
+}
+
+.mdv-rail__count {
+  margin-left: auto;
+  padding-left: 8px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-3, var(--ink-2));
+}
+
 .mdv-rail__room:hover {
   background: var(--paper-1);
   color: var(--ink-1);
@@ -417,6 +434,20 @@
   border-top: 1px solid var(--paper-2);
 }
 
+/* The log's first entry must not move the rail (r103 mail-8): "Nothing yet" and one entry (eyebrow, text,
+   a sub line) hold the same height, so the first line said pushes nothing. Later entries grow it as before.
+   Train B5 seam: 56px, the one-entry height the later r106 fix (ec83516a7) measured, so this scoped rule
+   and the unscoped .mdv-counter__quiet / __saidlist below agree instead of the scoped 51px winning. */
+.mdv-counter__said .mdv-counter__quiet {
+  margin: 0;
+  min-height: 56px;
+  box-sizing: border-box;
+}
+
+.mdv-counter__said .mdv-counter__saidlist {
+  min-height: 56px;
+}
+
 .mdv-counter__quiet {
   /* The room of one entry, so the first line of the log lands inside it (r105 walk, FAIL 14). */
   margin: 0;
@@ -465,6 +496,10 @@
   display: flex;
   align-items: center;
   gap: 10px;
+  /* "reading the registers…" (one line) becomes "read 15:38 · again in 60 s · on focus" + Read now (two lines at the
+     rail's width) at mount; holding the two-line height keeps the foot and the log above it still (r103 mail-8). */
+  min-height: 53px;
+  box-sizing: border-box;
   padding: 10px 16px 12px;
   /* Two lines held from first paint: 'read 06:07:23 · again in 60 s' lands after the first read and wraps
      the foot from 38 to 53 px, which moved the said log above it (r107 walk F4, staff 1440 CLS 0.065). */

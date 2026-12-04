@@ -44,6 +44,7 @@ import {
 } from "./delivery-item-to-name";
 import { assertInventoryBelongsToRestaurant } from "../common/tenant/assert-inventory-belongs-to-restaurant";
 import { assertProviderBelongsToRestaurant } from "../common/tenant/assert-provider-belongs-to-restaurant";
+import { canonicalMessageId } from "../communications/rfc822-message-id";
 import { EventType, SourcePage } from "../events/dto/event.dto";
 import {
   CreateOrderDto,
@@ -212,6 +213,7 @@ import {
 // no module wiring — so the one rule that decides whether a key names a bottle
 // lives in exactly one place and this file cannot drift from it.
 import { IdentityKeyRow, joinByExactKey } from "../vendor-intel/identity-join";
+import { houseFromName } from "../communications/house-from-name";
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -787,7 +789,9 @@ export class ProcurementService {
       restaurantId,
       providerId: row.provider_id || (order as any).provider_id,
       gmailThreadId: row.gmail_thread_id || null,
-      inboundRfc822MessageId: row.message_id || headers.message_id || null,
+      inboundRfc822MessageId:
+        canonicalMessageId(row.message_id) ||
+        canonicalMessageId(headers.message_id),
       inboundReferences: headers.references || null,
       inboundSubject: headers.subject || null,
       inboundAttachments: inboundAttachments.length
@@ -8017,7 +8021,9 @@ export class ProcurementService {
           gmail_thread_id: (lastInbound as any)?.gmail_thread_id || null,
           email_headers: {
             subject: inHeaders.subject || `Re: Order Request: ${wineName}`,
-            in_reply_to: (lastInbound as any)?.message_id || inHeaders.message_id || null,
+            in_reply_to:
+              canonicalMessageId((lastInbound as any)?.message_id) ||
+              canonicalMessageId(inHeaders.message_id),
             references: inHeaders.references || null,
           },
           // Written out (not `...request`): check_order_capture_contract.py
@@ -8217,7 +8223,7 @@ export class ProcurementService {
     // message_id on an outbound draft, so a value here is always a prior
     // attempt of ours.
     const outboundMessageId =
-      ((conv as any).message_id as string | null) || this.mintRfc822MessageId();
+      canonicalMessageId((conv as any).message_id) || this.mintRfc822MessageId();
     const { data: claimed } = await this.databaseService.supabase
       .from("procurement_conversations")
       .update({ status: "SENDING", message_id: outboundMessageId })
@@ -8727,10 +8733,26 @@ export class ProcurementService {
         ? (await this.inboundAddress.addressFor(params.restaurantId)) ||
           undefined
         : undefined;
+    // Gap G3 (mail software, 2026-11-11): the vendor sees the HOUSE's name in
+    // From, not "Mudavym". The letter still leaves from the deployment's
+    // mailbox: sending order mail through a house's own mailbox is held back
+    // until replies to it are read too.
+    //
+    // The session's call under the 2026-11-07 /goal. Rejected for now:
+    // sending order mail from the house's own connected mailbox (ADR 0118
+    // D1). Vendor replies would then land in that mailbox, and Mudavym reads
+    // it only when the house switched reading on and consented; for every
+    // other house the order's replies would vanish from the negotiation. That
+    // send waits for a house whose placement is `whole_conversation_here`
+    // (HouseSenderService.conversation).
+    const fromName = params.restaurantId
+      ? await houseFromName(this.databaseService.supabase, params.restaurantId)
+      : undefined;
     const result = await this.gmailService.sendEmail({
       to: [params.to],
       cc: params.cc && params.cc.length > 0 ? params.cc : undefined,
       subject: params.subject,
+      fromName,
       html: this.applyEmailPlaceholders(
         params.html,
         params.recipientFirstName,
@@ -8768,7 +8790,8 @@ export class ProcurementService {
     return {
       gmailMessageId: result.messageId,
       gmailThreadId: result.threadId,
-      rfc822MessageId: result.rfc822MessageId,
+      // One stored shape for every door (rfc822-message-id.ts).
+      rfc822MessageId: canonicalMessageId(result.rfc822MessageId) ?? undefined,
     };
   }
 
@@ -9265,7 +9288,9 @@ export class ProcurementService {
     const subject = inHeaders.subject || `Re: Order Request: ${wineName}`;
     const threadId = (lastInbound as any)?.gmail_thread_id || undefined;
     const inReplyTo =
-      (lastInbound as any)?.message_id || inHeaders.message_id || undefined;
+      canonicalMessageId((lastInbound as any)?.message_id) ||
+      canonicalMessageId(inHeaders.message_id) ||
+      undefined;
     const references = inHeaders.references || undefined;
 
     const ids = await this.sendProviderEmail({
@@ -10140,7 +10165,9 @@ export class ProcurementService {
           `Please send an order confirmation along with the expected delivery date.\n\n` +
           `Thank you!`;
         const inReplyTo: string | undefined =
-          (lastInbound as any)?.message_id || inHeaders.message_id || undefined;
+          canonicalMessageId((lastInbound as any)?.message_id) ||
+          canonicalMessageId(inHeaders.message_id) ||
+          undefined;
         const references: string | undefined =
           inHeaders.references || undefined;
         const ids = await this.sendProviderEmail({

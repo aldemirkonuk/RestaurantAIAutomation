@@ -106,6 +106,7 @@ function build(env: Record<string, any> = {}, overrides: any = {}) {
     mailGrantAbsent as any,
     (overrides.menuDue ?? stub("menu_due")) as any,
     stub("price_moved") as any,
+    (overrides.mailWaiting ?? stub("mail_waiting")) as any,
   );
   return {
     service,
@@ -156,6 +157,7 @@ describe("arming", () => {
       "grant_suspended",
       "added_tool",
       "mail_grant_absent",
+      "mail_waiting",
       // LAST, and outside the per-tenant loop. It reports cross-house figures to
       // one reader; running it inside would put them in every house's inbox.
       "experiment_ended_unnamed",
@@ -235,7 +237,7 @@ describe("arming", () => {
 });
 
 describe("the two cadences", () => {
-  it("the fast sweep runs the eight event producers and opens a run row each", async () => {
+  it("the fast sweep runs the nine event producers and opens a run row each", async () => {
     const { service, ledger } = build();
     await service.runFastForTenant(TENANT, new Date("2026-09-03T12:00:00Z"));
     expect(ledger.openRun.calls.map((c: any[]) => c[1])).toEqual([
@@ -247,8 +249,9 @@ describe("the two cadences", () => {
       "grant_suspended",
       "added_tool",
       "mail_grant_absent",
+      "mail_waiting",
     ]);
-    expect(ledger.closeRun.calls).toHaveLength(8);
+    expect(ledger.closeRun.calls).toHaveLength(9);
   });
 
   it("[REVERT-FAILS] one producer throwing does not cost the others their run", async () => {
@@ -271,6 +274,7 @@ describe("the two cadences", () => {
       "grant_suspended",
       "added_tool",
       "mail_grant_absent",
+      "mail_waiting",
     ]);
     // The failure is recorded on the run row rather than swallowed.
     const closed = ledger.closeRun.calls[0];
@@ -303,7 +307,7 @@ describe("the two cadences", () => {
 });
 
 describe("statusFor — what the page is allowed to say", () => {
-  it("names all twelve producers, their schedule and their next tick", async () => {
+  it("names all thirteen producers, their schedule and their next tick", async () => {
     const { service } = build();
     const status = await service.statusFor(
       "rest-1",
@@ -318,6 +322,7 @@ describe("statusFor — what the page is allowed to say", () => {
       "grant_suspended",
       "added_tool",
       "mail_grant_absent",
+      "mail_waiting",
       "experiment_ended_unnamed",
       "sale_record",
       "market_price",
@@ -327,19 +332,20 @@ describe("statusFor — what the page is allowed to say", () => {
     expect(status.producers[6].nextTickAt).toBe("2026-09-03T12:15:00.000Z");
     expect(status.producers[7].nextTickAt).toBe("2026-09-03T12:15:00.000Z");
     expect(status.producers[8].nextTickAt).toBe("2026-09-03T12:15:00.000Z");
+    expect(status.producers[9].nextTickAt).toBe("2026-09-03T12:15:00.000Z");
     expect(status.producers[10].nextTickAt).toBe("2026-09-03T13:00:00.000Z");
   });
 
-  it("[REVERT-FAILS] one switch arms all twelve, and every producer says so while it is off", async () => {
+  it("[REVERT-FAILS] one switch arms all thirteen, and every producer says so while it is off", async () => {
     const { service } = build();
     const status = await service.statusFor("rest-1");
     expect(status.armed).toBe(false);
-    expect(status.armingNote).toMatch(/arms all 12 producers/);
-    expect(status.producers).toHaveLength(12);
+    expect(status.armingNote).toMatch(/arms all 13 producers/);
+    expect(status.producers).toHaveLength(13);
     for (const p of status.producers) {
       expect(p.willWrite).toBe(false);
       expect(p.silentReason).toMatch(
-        /NOTIFICATION_PRODUCERS_ENABLED is not set.*arms all 12 producers at once/s,
+        /NOTIFICATION_PRODUCERS_ENABLED is not set.*arms all 13 producers at once/s,
       );
     }
   });

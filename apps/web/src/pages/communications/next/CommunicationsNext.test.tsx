@@ -11,14 +11,21 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import type { ProcurementHistoryItem } from '../../../hooks/queries/useConversationQueries';
 
+const mockAuth = vi.hoisted(() => ({ current: { user: { role: 'staff' }, activeRole: 'staff' } as Record<string, unknown> }));
+vi.mock('../../../contexts/AuthContext', () => ({ useAuth: () => mockAuth.current }));
 const mockData = vi.hoisted(() => ({ current: {} as Record<string, unknown> }));
+// What the page asked of the hook (r107 mail-gap g6).
+const mockAsked = vi.hoisted(() => ({ last: undefined as { enabled?: boolean } | undefined }));
 
 // Only the HOOK is replaced. `COMMS_SERVER_WINDOWS` passes through from the real
 // module so the strip's floor note reads the same register the guard checks —
 // a mock that restated the cap would be a second, silently-drifting copy of it.
 vi.mock('./useCommsNextData', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./useCommsNextData')>()),
-  useCommsNextData: () => mockData.current,
+  useCommsNextData: (o?: { enabled?: boolean }) => {
+    mockAsked.last = o;
+    return mockData.current;
+  },
 }));
 
 // ADR 0118 — the two legacy builders are no longer mounted from this page, so
@@ -46,15 +53,21 @@ vi.mock('./Compose/ComposeSheet', async () => {
     prefill,
     onClose,
     onHold,
+    onQueued,
   }: {
     open: boolean;
-    prefill?: { draftId?: string; subject?: string; body?: string } | null;
+    prefill?: { draftId?: string; subject?: string; body?: string; writeToVendor?: boolean; answers?: unknown } | null;
     onClose: () => void;
     onHold?: (w: typeof HELD_LETTER) => void;
+    onQueued?: () => void;
   }) {
     const [mount] = useState(() => ++composerMounts.n);
     return open ? (
-      <div data-testid="composer" data-draft={prefill?.draftId ?? ''} data-body={prefill?.body ?? ''} data-mount={mount}>
+      <div data-testid="composer" data-draft={prefill?.draftId ?? ''} data-body={prefill?.body ?? ''} data-mount={mount}
+        data-write-to={prefill?.writeToVendor ? 'true' : ''} data-answers={prefill?.answers ? 'true' : ''}>
+        <button type="button" onClick={onClose}>
+          Close empty
+        </button>
         <button
           type="button"
           onClick={() => {
@@ -63,6 +76,12 @@ vi.mock('./Compose/ComposeSheet', async () => {
           }}
         >
           Leave with words
+        </button>
+        <button type="button" onClick={() => onQueued?.()}>
+          Queue it
+        </button>
+        <button type="button" onClick={onClose}>
+          Leave unchanged
         </button>
       </div>
     ) : null;
@@ -139,13 +158,57 @@ vi.mock('./WhoIsWriting', () => ({
   default: () => <section aria-label="Who is writing" data-testid="who-is-writing" />,
 }));
 
+// The Mail tab (founder /goal 2026-11-07) is proved in MailTab.test.tsx; here it
+// is a stub that shows the props the page hands it, and the summary that names
+// the tab's waiting count is fixed per test.
+const mockMailSummary = vi.hoisted(() => ({
+  current: { data: undefined } as { data: unknown },
+}));
+vi.mock('./useMailData', () => ({
+  useMailSummary: () => mockMailSummary.current,
+}));
+vi.mock('./MailTab', () => ({
+  MailTab: ({
+    draftedOrderIds,
+    onOpenReply,
+    onAnswer,
+    onWriteTo,
+    whoIsWriting,
+  }: {
+    draftedOrderIds: ReadonlySet<string>;
+    onOpenReply: (id: string) => void;
+    onAnswer?: (a: unknown, at?: { threadKey: string; personKey: string | null }) => void;
+    onWriteTo: (providerId: string) => void;
+    whoIsWriting?: React.ReactNode;
+  }) => (
+    <section aria-label="Mail" data-testid="mail-tab-stub" data-drafted={[...draftedOrderIds].join(',')}>
+      <button type="button" onClick={() => onOpenReply([...draftedOrderIds][0] ?? '')}>
+        stub open reply
+      </button>
+      <button
+        type="button"
+        onClick={() => onAnswer?.({ providerId: 'p1', answers: 'v1', subject: 'Re: Friday' }, { threadKey: 'gm:t1', personKey: 'vendor:p1' })}
+      >
+        stub write a reply
+      </button>
+      <button type="button" onClick={() => onWriteTo('p1')}>
+        stub write to vendor
+      </button>
+      <button type="button" onClick={() => onAnswer?.({ providerId: 'p1', subject: 'Re: stock', answers: 'm1', person: null })}>
+        stub answer
+      </button>
+      {whoIsWriting}
+    </section>
+  ),
+}));
+
 import CommunicationsNext from './CommunicationsNext';
 import { communicationsTour } from '../../../guidance/content/communications';
 import { roomForAct } from '../../../lib/mudavym/counterRead';
 
 // The template sheet persists through `useTemplates` (P1), so the page tree now
 // needs a query client. A fresh one per render keeps the tests independent.
-function render(ui: React.ReactElement, at = '/communications') {
+function render(ui: React.ReactElement, at = '/communications?tab=letters') {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return rtlRender(
     <MemoryRouter initialEntries={[at]}>
@@ -180,6 +243,7 @@ function item(over: Partial<ProcurementHistoryItem>): ProcurementHistoryItem {
 const noFailures = {
   history: false,
   drafts: false,
+  mail: false,
 };
 
 const base = {
@@ -199,116 +263,42 @@ const base = {
 };
 
 beforeEach(() => {
+  mockAuth.current = { user: { role: 'staff' }, activeRole: 'staff' };
   mockData.current = { ...base };
   mockLetters.current = { data: { requests: [] }, isError: false, dataUpdatedAt: 0, refetch: () => {} };
   mockDrafts.current = { drafts: [], failed: false, error: null, refetch: () => {} };
 });
 
 describe('CommunicationsNext', () => {
+  it('says vendor replies to staff, whose 30-day figure is the vendors\' alone', () => {
+    mockAuth.current = { user: { role: 'staff' }, activeRole: 'staff' };
+    mockData.current = { ...base, glance: { draftsPending: 1, sentLast30: 9, repliesLast30: 18 } };
+    render(<CommunicationsNext />);
+    expect(screen.getByText('Vendor replies · 30 days')).toBeInTheDocument();
+    expect(screen.queryByText('Letters in · 30 days')).toBeNull();
+  });
+
   it('shows the glance strip from settled queries and EM for unanswered ones', () => {
     mockData.current = {
       ...base,
       glance: { draftsPending: 1, sentLast30: null, repliesLast30: null },
     };
     render(<CommunicationsNext />);
-    expect(screen.getByText('Replies · 30 days')).toBeInTheDocument();
+    expect(screen.getByText('Vendor replies · 30 days')).toBeInTheDocument();
+    // r104 mail-3: the 30-day figure counts vendor letters only, while the Mail
+    // header's "Today" counts every kind an owner may read, so the strip says
+    // whose letters it counts rather than showing a month smaller than a day.
+    expect(screen.queryByText('Replies · 30 days')).toBeNull();
     // COMMS-W3: no figure counts a list the page does not show
     expect(screen.queryByText('Threads')).toBeNull();
     // two unanswered figures render as em dashes, never zeros
     expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(2);
   });
 
-  it('keeps the row short and the prose inside the expansion', () => {
-    mockData.current = { ...base, rows: [item({})] };
-    render(<CommunicationsNext />);
-    expect(screen.getByText('Bodega Álvaro')).toBeInTheDocument();
-    expect(screen.queryByText(/could you hold 6/)).not.toBeInTheDocument();
-    fireEvent.click(screen.getByText('Bodega Álvaro'));
-    expect(screen.getByText(/could you hold 6/)).toBeInTheDocument();
-    // COMMS-W30: a pasted link or any unbroken run wraps inside the row, never
-    // pushing the page sideways (measured live: 1067px of sideways scroll).
-    expect(screen.getByText(/could you hold 6/).style.overflowWrap).toBe('anywhere');
-  });
-
-  it('says why a draft was held in words, never the rule code, and links its order (COMMS-W22)', () => {
-    mockData.current = {
-      ...base,
-      rows: [
-        item({
-          status: 'PENDING_APPROVAL',
-          constraintFlags: { hard: ['C-20', 'C-21', 'C-99'], annotating: [], soft_warnings: [], is_sensitive: false },
-        }),
-      ],
-    };
-    render(<CommunicationsNext />);
-    fireEvent.click(screen.getByText('Bodega Álvaro'));
-    expect(
-      screen.getByText(
-        'Held because its tone is heated, it holds personal details, and a rule this page has no words for yet.',
-      ),
-    ).toBeInTheDocument();
-    expect(screen.queryByText(/C-2[01]|C-99/)).toBeNull();
-    expect(screen.getByRole('link', { name: 'order PO-014' })).toHaveAttribute('href', '/orders/o1');
-  });
-
-  it('an order number with no order id stays plain text (COMMS-W22)', () => {
-    mockData.current = { ...base, rows: [item({ orderId: null })] };
-    render(<CommunicationsNext />);
-    fireEvent.click(screen.getByText('Bodega Álvaro'));
-    expect(screen.getByText(/order PO-014/)).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: /order PO-014/ })).toBeNull();
-  });
-
-  it('only a queued house letter carries the pull-back, without opening the row (COMMS-W23)', () => {
-    mockData.current = {
-      ...base,
-      rows: [
-        item({ id: 'q1', status: 'HOUSE_QUEUED' }),
-        item({ id: 's1', status: 'SENT' }),
-        item({ id: 'i1', status: 'HOUSE_QUEUED', direction: 'INBOUND' }),
-      ],
-    };
-    render(<CommunicationsNext />);
-    expect(screen.getAllByTestId('book-queued')).toHaveLength(1);
-  });
-
-  it('a draft can never look sent', () => {
-    mockData.current = { ...base, rows: [item({ status: 'PENDING_APPROVAL' })] };
-    render(<CommunicationsNext />);
-    expect(screen.getByText('AI draft · not sent')).toBeInTheDocument();
-    expect(screen.queryByText(/^Sent$/)).not.toBeInTheDocument();
-  });
-
-  // ADR 0099, founder 2026-09-21: a 400/403/422 relay refusal CLOSES the
-  // draft ("Close, no retry") and the manager sees why on the draft. The chip
-  // says it did not leave; the gateway's sentence is on the chip as a tooltip
-  // AND printed in the opened row, since a tooltip never shows on touch.
-  it('a relay refusal says Not sent and shows the gateway\'s sentence', () => {
-    const said =
-      "gateway refused the send: HTTP 403 — Conversation c1 is not one of this house's conversations. Nothing was sent.";
-    mockData.current = {
-      ...base,
-      rows: [item({ status: 'RELAY_REFUSED', relayRefusalReason: said })],
-    };
-    render(<CommunicationsNext />);
-    const chip = screen.getByText('Not sent');
-    expect(chip).toHaveAttribute('title', said);
-    expect(screen.queryByText(/^Sent$/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/refused on the way out/)).not.toBeInTheDocument();
-    fireEvent.click(screen.getByText('Bodega Álvaro'));
-    expect(screen.getByText(/Not sent — it was refused on the way out: gateway refused the send: HTTP 403/)).toBeInTheDocument();
-    // COMMS-W30: a long refusal reason wraps inside the row.
-    expect(screen.getByText(/refused on the way out/).style.overflowWrap).toBe('anywhere');
-    // COMMS-W27: the page's own words carry no engineer word; the reason is the server's, verbatim.
-    expect(screen.queryByText(/relay/)).toBeNull();
-  });
-
-  it('APPROVED is approval, never dispatch (the audit blocker case)', () => {
-    mockData.current = { ...base, rows: [item({ status: 'APPROVED' })] };
-    render(<CommunicationsNext />);
-    expect(screen.getByText('Approved · not sent')).toBeInTheDocument();
-    expect(screen.queryByText(/^Sent$/)).not.toBeInTheDocument();
-  });
+  // The conversation book's row tests (row short, COMMS-W22 held words and
+  // order link, COMMS-W23 pull-back, prc-02 a draft never looks sent, ADR 0099
+  // refusal sentence, APPROVED is not dispatch) moved with the book to the Mail
+  // thread on 2026-11-07: MailTab.test.tsx and mail-format.test.ts prove them.
 
   it('a truncated history window renders the sent figure as a floor', () => {
     mockData.current = {
@@ -317,6 +307,34 @@ describe('CommunicationsNext', () => {
     };
     render(<CommunicationsNext />);
     expect(screen.getByText('≥97')).toBeInTheDocument();
+    // D6: replies are the server's exact count, never a floor of the book.
+    expect(screen.queryByText('≥3')).toBeNull();
+    expect(screen.getByText('3')).toBeInTheDocument();
+  });
+
+  it('labels the 30-day figure by who reads it: owners and managers see every kind, staff vendor replies only (r105 mail-1)', () => {
+    mockData.current = { ...base, glance: { draftsPending: 1, sentLast30: null, repliesLast30: 90 } };
+    mockAuth.current = { user: { role: 'staff' }, activeRole: 'owner' };
+    const { unmount } = render(<CommunicationsNext />);
+    expect(screen.getByText('Letters in · 30 days')).toBeInTheDocument();
+    expect(screen.queryByText('Vendor replies · 30 days')).toBeNull();
+    unmount();
+    mockAuth.current = { user: { role: 'owner' }, activeRole: 'staff' };
+    render(<CommunicationsNext />);
+    expect(screen.getByText('Vendor replies · 30 days')).toBeInTheDocument();
+    expect(screen.queryByText('Letters in · 30 days')).toBeNull();
+  });
+
+  it('a failed count of letters in fails the replies figure alone (D6)', () => {
+    mockData.current = {
+      ...base,
+      glance: { draftsPending: 1, sentLast30: 9, repliesLast30: null },
+      failed: { ...noFailures, mail: true },
+      failedSources: ['the count of letters in'],
+    };
+    render(<CommunicationsNext />);
+    expect(screen.getByLabelText('Vendor replies · 30 days: could not be read')).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Sent · 30 days: could not be/i)).toBeNull();
   });
 
   // ── ADR 0118: the legacy builders are retired from the rebuilt page ───────
@@ -384,9 +402,14 @@ describe('CommunicationsNext', () => {
   });
 
   // ── ADR 0160 §113, Open item 3: senders and strangers moved here ──────────
-  it('mounts the who-is-writing section (trust and add-vendor moved here from /promotions)', () => {
+  // r21 (2026-11-13): "Who is writing" moved into the Mail tab, so the tab
+  // reaches strangers and held letters too. MailTab mounts it (MailTab.test).
+  it('Letters no longer carries "Who is writing"; Mail does', async () => {
     render(<CommunicationsNext />);
-    expect(screen.getByTestId('who-is-writing')).toBeInTheDocument();
+    expect(screen.queryByTestId('who-is-writing')).toBeNull();
+    render(<CommunicationsNext />, '/communications?tab=mail');
+    // Its code arrives when the Mail tab draws it (a lazy chunk), behind a held place.
+    expect(await within(screen.getByTestId('mail-tab-stub')).findByTestId('who-is-writing')).toBeInTheDocument();
   });
 
   /**
@@ -422,15 +445,11 @@ describe('CommunicationsNext', () => {
       isError: true,
       errorMessage: 'down',
       failed: { ...noFailures, history: true },
-      failedSources: ['the conversation book'],
+      failedSources: ['the letter counts'],
     };
     render(<CommunicationsNext />);
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'Part of this page could not be read: the conversation book. That does not mean there is nothing there.',
-    );
-    // COMMS-W33: the book says its own failure where its rows would be.
-    expect(screen.getByTestId('book-unread')).toHaveTextContent(
-      'The conversation book could not be read (down). That does not mean nothing was written.',
+      'Part of this page could not be read: the letter counts. That does not mean there is nothing there.',
     );
   });
 
@@ -461,12 +480,12 @@ describe('CommunicationsNext', () => {
     };
     render(<CommunicationsNext />);
     // the failed figure names its failure
-    expect(screen.getByLabelText('Waiting on you: could not be read')).toBeInTheDocument();
+    expect(screen.getByLabelText('To send: could not be read')).toBeInTheDocument();
     // the answered ones do not
     expect(screen.queryByLabelText(/Sent · 30 days: could not be/i)).toBeNull();
   });
 
-  it('the banner names every failed owned source, not only the conversation book', () => {
+  it('the banner names every failed owned source, not only the letter counts', () => {
     mockData.current = {
       ...base,
       glance: { draftsPending: null, sentLast30: null, repliesLast30: null },
@@ -476,12 +495,12 @@ describe('CommunicationsNext', () => {
       drafts: [],
       draftsKnown: false,
       failed: { history: true, drafts: true },
-      failedSources: ['the conversation book', 'the replies the house has written'],
+      failedSources: ['the letter counts', 'the replies the house has written'],
     };
     render(<CommunicationsNext />);
     const alert = screen.getByRole('alert');
     expect(alert).toHaveTextContent(
-      'Part of this page could not be read: the conversation book and the replies the house has written. That does not mean there is nothing there.',
+      'Part of this page could not be read: the letter counts and the replies the house has written. That does not mean there is nothing there.',
     );
     // COMMS-W33: no protocol, no bare dash standing for a word, no "in flight".
     expect(alert.querySelector('span')?.textContent).not.toMatch(/status code|in flight|—/);
@@ -505,8 +524,8 @@ describe('CommunicationsNext', () => {
     ] };
     mockData.current = { ...base, drafts: [{ id: 'a1', orderId: 'o1' }, { id: 'a2', orderId: 'o2' }] };
     render(<CommunicationsNext />);
-    expect(screen.getByText('Waiting on you · 4')).toBeInTheDocument();
-    expect(screen.getByLabelText('Waiting on you')).toContainElement(screen.getByTestId('letter-requests-stub'));
+    expect(screen.getByText('To send · 4')).toBeInTheDocument();
+    expect(screen.getByLabelText('To send')).toContainElement(screen.getByTestId('letter-requests-stub'));
   });
 
   it('says when an order’s draft stands in front of older ones (COMMS-W24)', () => {
@@ -527,67 +546,24 @@ describe('CommunicationsNext', () => {
   it('the waiting figure is unknown while any of its lists is unanswered', () => {
     mockDrafts.current = { ...mockDrafts.current, drafts: null };
     render(<CommunicationsNext />);
-    expect(screen.getByText('Waiting on you · —')).toBeInTheDocument();
-    expect(screen.queryByText('Nothing is waiting on you.')).toBeNull();
+    expect(screen.getByText('To send · —')).toBeInTheDocument();
+    expect(screen.queryByText('Nothing is waiting to be sent.')).toBeNull();
   });
 
   it('says plainly when nothing is waiting, once every list has answered', () => {
     render(<CommunicationsNext />);
-    expect(screen.getByText('Waiting on you · 0')).toBeInTheDocument();
-    expect(screen.getByText('Nothing is waiting on you.')).toBeInTheDocument();
-  });
-  // ── ADR 0084 put inbound vendor replies on this page; ADR 0083's row could
-  //    not render one. All three of these throw on the merged tree. ──────────
-  //
-  // The fixture is the shape `conversation-ledger.spec.ts` asserts the gateway
-  // returns for production's ten inbound rows: `direction: 'INBOUND'`,
-  // `outbound_email_type` NULL, and `status` the column DEFAULT 'DRAFT' that
-  // the inbound writer never sets.
-  const inbound = () =>
-    item({
-      id: 'in-0',
-      direction: 'INBOUND',
-      emailType: null,
-      status: 'DRAFT',
-      orderId: null,
-      orderNumber: null,
-      quantity: null,
-      wineName: null,
-      draftContent: 'Vendor reply number 0',
-    });
-
-  it('renders an inbound vendor reply, which has no outbound email type', () => {
-    mockData.current = { ...base, rows: [inbound()] };
-    render(<CommunicationsNext />);
-    expect(screen.getByText('Bodega Álvaro')).toBeInTheDocument();
-    expect(screen.getByText(/Vendor reply/)).toBeInTheDocument();
+    expect(screen.getByText('To send · 0')).toBeInTheDocument();
+    expect(screen.getByText('Nothing is waiting to be sent.')).toBeInTheDocument();
   });
 
-  it('never calls a vendor’s own reply an unsent AI draft', () => {
-    mockData.current = { ...base, rows: [inbound()] };
-    render(<CommunicationsNext />);
-    // 'DRAFT' is the DEFAULT on an inbound row, not a lifecycle claim about it.
-    expect(screen.queryByText('AI draft · not sent')).toBeNull();
-    expect(screen.getByText('Received')).toBeInTheDocument();
-  });
-
-  it('renders a row whose status is null, and does not invent one for it', () => {
-    // ADR 0084's deny-list admits `status.is.null` on purpose; the mapper
-    // passes it straight through as `status: row.status`.
-    mockData.current = { ...base, rows: [item({ status: null })] };
-    render(<CommunicationsNext />);
-    expect(screen.getByText('Bodega Álvaro')).toBeInTheDocument();
-    expect(screen.getByText('no status recorded')).toBeInTheDocument();
-    expect(screen.queryByText(/^Sent$/)).toBeNull();
-    expect(screen.queryByText('AI draft · not sent')).toBeNull();
-  });
-
-  it('a house draft in the book is "Drafted · not sent", never sent (ADR 0230)', () => {
-    mockData.current = { ...base, rows: [item({ status: 'HOUSE_DRAFT', emailType: 'HOUSE_LETTER' })] };
-    render(<CommunicationsNext />);
-    expect(screen.getByText('Drafted · not sent')).toBeInTheDocument();
-    expect(screen.queryByText(/^Sent$/)).toBeNull();
-    expect(screen.queryByText('AI draft · not sent')).toBeNull();
+  // 2026-11-12: Mail says "waiting on you" for vendors owed a reply. Letters
+  // counts letters not yet sent, so it never borrows those words.
+  it('Letters never says "waiting on you": that is Mail’s count of vendors owed a reply', () => {
+    mockLetters.current = { ...mockLetters.current, data: { requests: [{ id: 'r1' }] } };
+    const { container } = render(<CommunicationsNext />);
+    expect(screen.getByText('To send · 1')).toBeInTheDocument();
+    expect(container.textContent).not.toMatch(/waiting on you/i);
+    expect(container.querySelector('[aria-label*="waiting on you" i]')).toBeNull();
   });
 });
 
@@ -669,18 +645,18 @@ describe('the counter link to a waiting reply', () => {
   });
 
   // #567 audit note 2: the reader must match the link the counter builds, so
-  // this one renders roomForAct's own path, with an id that needs encoding.
-  it('opens the reply from the link the counter itself builds (roomForAct)', () => {
-    const orderId = 'o 1/é';
-    mockData.current = { ...base, drafts: [{ ...waiting, orderId }] };
+  // this one renders roomForAct's own path, with a key that needs encoding.
+  // Since r36 mail gap 7 the counter counts the vendors Mail says are waiting,
+  // and its link opens that vendor in Mail, not a drafted reply on Letters.
+  it('the counter\'s own link opens Mail on the vendor (roomForAct)', () => {
     const room = roomForAct('threads', {
-      id: 't1', vendor: null, orderNumber: null, channel: null, intent: null,
-      aiGenerated: true, createdAt: null, orderId,
+      id: 'vendor:p 1/é', vendor: null, orderNumber: null, channel: null,
+      waitingSince: null, orderId: 'o1',
     });
-    expect(room?.path).toBe(`/communications?reply=${encodeURIComponent(orderId)}`);
+    expect(room?.path).toBe(`/communications?tab=mail&with=${encodeURIComponent('vendor:p 1/é')}`);
     render(<CommunicationsNext />, room?.path ?? '');
-    expect(screen.getByText("The house's reply, drafted")).toBeInTheDocument();
-    expect(screen.queryByTestId('reply-link-missing')).toBeNull();
+    expect(screen.getByTestId('mail-tab-stub')).toBeInTheDocument();
+    expect(screen.queryByText("The house's reply, drafted")).toBeNull();
   });
 
   it('says so when that reply is no longer waiting, and the note can be put away', () => {
@@ -733,7 +709,7 @@ describe('the counter link to a waiting reply', () => {
     );
     expect(screen.getByTestId('where')).toHaveTextContent('/communications?reply=o1');
     fireEvent.click(screen.getAllByRole('button', { name: 'Leave it waiting' })[0]);
-    expect(screen.getByTestId('where')).toHaveTextContent(/^\/communications$/);
+    expect(screen.getByTestId('where')).toHaveTextContent(/^\/communications\?tab=letters$/);
   });
 
   it('says nothing while the drafts are still being read', () => {
@@ -751,7 +727,7 @@ describe('a read that fails after it answered (COMMS-W33)', () => {
   const at = AT.getTime();
   const reply = { id: 'a1', orderId: 'o1', orderNumber: 'PO-014', providerName: 'Bodega Álvaro', wineName: null, replaces: 0 };
 
-  it('the book keeps its rows and figures and says when they are from', () => {
+  it('the figures keep their values and say when they are from', () => {
     mockData.current = {
       ...base,
       rows: [item({})],
@@ -764,12 +740,8 @@ describe('a read that fails after it answered (COMMS-W33)', () => {
     render(<CommunicationsNext />);
     expect(screen.getByLabelText('Sent · 30 days: 9 as it was at 20:43. It could not be read again.')).toHaveTextContent('9');
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'Part of this page could not be read again just now: the conversation book. What you see is as it was at 20:43.',
+      'Part of this page could not be read again just now: the letter counts. What you see is as it was at 20:43.',
     );
-    expect(screen.getByTestId('book-unread')).toHaveTextContent(
-      'The conversation book could not be read again (Internal server error). This is as it was at 20:43; there may be more or fewer now.',
-    );
-    expect(screen.getByText('Bodega Álvaro')).toBeInTheDocument();
   });
 
   it('the replies it read stay openable, under a line saying when, and the figure agrees', () => {
@@ -782,13 +754,13 @@ describe('a read that fails after it answered (COMMS-W33)', () => {
     expect(screen.queryByText(/none can be opened/)).toBeNull();
     // one line under the rows, never a second one claiming there were none
     expect(screen.queryByTestId('drafts-unread')).toBeNull();
-    expect(screen.getByLabelText('Waiting on you: 1 as it was at 20:43. It could not be read again.')).toBeInTheDocument();
+    expect(screen.getByLabelText('To send: 1 as it was at 20:43. It could not be read again.')).toBeInTheDocument();
   });
 
   it('a zero that could not be read again is not "nothing waiting"', () => {
     mockData.current = { ...base, drafts: [], failed: { ...noFailures, drafts: true }, draftsError: 'boom', draftsAt: at };
     render(<CommunicationsNext />);
-    expect(screen.queryByText('Nothing is waiting on you.')).toBeNull();
+    expect(screen.queryByText('Nothing is waiting to be sent.')).toBeNull();
     expect(screen.getByTestId('drafts-unread')).toHaveTextContent(
       'The replies the house has written could not be read again (boom). At 20:43 there were none; there may be some now.',
     );
@@ -996,7 +968,7 @@ describe('what the address keeps (COMMS-W35)', () => {
     return <output data-testid="where">{l.pathname + l.search}</output>;
   }
   const qc = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const tree = (client: QueryClient, at = '/communications') => (
+  const tree = (client: QueryClient, at = '/communications?tab=letters') => (
     <MemoryRouter initialEntries={[at]}>
       <QueryClientProvider client={client}>
         <CommunicationsNext />
@@ -1014,12 +986,12 @@ describe('what the address keeps (COMMS-W35)', () => {
     mockDrafts.current = { ...mockDrafts.current, drafts: [DRAFT] };
     rtlRender(tree(qc()));
     fireEvent.click(screen.getByText('Credit request — invoice INV-77'));
-    expect(screen.getByTestId('where')).toHaveTextContent('/communications?draft=D1');
+    expect(screen.getByTestId('where')).toHaveTextContent('/communications?tab=letters&draft=D1');
     fireEvent.click(screen.getByText('Leave with words'));
-    expect(screen.getByTestId('where')).toHaveTextContent(/^\/communications$/);
+    expect(screen.getByTestId('where')).toHaveTextContent(/^\/communications\?tab=letters$/);
     // Resume writes it again; the held words still come back with it.
     fireEvent.click(screen.getByText('Resume'));
-    expect(screen.getByTestId('where')).toHaveTextContent('/communications?draft=D1');
+    expect(screen.getByTestId('where')).toHaveTextContent('/communications?tab=letters&draft=D1');
     expect(screen.getByTestId('composer').getAttribute('data-body')).toBe('Six cases, as every week.');
   });
 
@@ -1039,23 +1011,22 @@ describe('what the address keeps (COMMS-W35)', () => {
     const client = qc();
     const { rerender } = rtlRender(tree(client));
     fireEvent.click(screen.getByTestId('open-drafted-reply'));
-    expect(screen.getByTestId('where')).toHaveTextContent('/communications?reply=o1');
+    expect(screen.getByTestId('where')).toHaveTextContent('/communications?tab=letters&reply=o1');
     mockData.current = { ...base, drafts: [] };
     rerender(tree(client));
     expect(screen.queryByTestId('reply-link-missing')).toBeNull();
     mockData.current = { ...base, drafts: [waiting] };
     rerender(tree(client));
     fireEvent.click(screen.getAllByRole('button', { name: 'Leave it waiting' })[0]);
-    expect(screen.getByTestId('where')).toHaveTextContent(/^\/communications$/);
+    expect(screen.getByTestId('where')).toHaveTextContent(/^\/communications\?tab=letters$/);
   });
 });
 
 // COMMS-W36 (founder: "Page + queue shared", "Visible label"): the title names
 // its own ink, so the old Dark theme a browser may still keep (`html.dark`,
 // no control left since #576) cannot turn it pale on paper (it
-// measured 1.13:1); the two lists inside "Waiting on you" are a level below
-// it; and the conversation book, the one region a heading list skipped, has
-// the house's small label.
+// measured 1.13:1); the two lists inside "To send" are a level below
+// it; and the tabs, which replaced the book (2026-11-07), name themselves.
 describe('the outline and the title’s ink (COMMS-W36)', () => {
   beforeEach(() => {
     mockData.current = { ...base };
@@ -1067,16 +1038,14 @@ describe('the outline and the title’s ink (COMMS-W36)', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Communications' }).style.color).toBe('var(--ink-1, #211C16)');
   });
 
-  it('reads as one outline: the waiting lists under "Waiting on you", the book labelled', () => {
+  it('reads as one outline: the waiting lists under "To send", the tabs named', () => {
     mockData.current = { ...base, drafts: [{ id: 'a1', orderId: 'o1' }, { id: 'a2', orderId: 'o2' }] };
     render(<CommunicationsNext />);
     // Only its level changed: the line it had as an h2 is kept, so nothing below it moves.
     expect(screen.getByRole('heading', { level: 3, name: 'The house has written · 2 waiting' }).style.lineHeight).toBe('2rem');
     expect(screen.queryByRole('heading', { level: 2, name: /The house has written/ })).toBeNull();
-    const book = screen.getByRole('region', { name: 'Conversation book' });
-    expect(within(book).getByRole('heading', { level: 2, name: 'The conversation book' })).toBe(
-      within(book).getAllByRole('heading')[0],
-    );
+    const tabs = screen.getByRole('navigation', { name: 'Mail and letters' });
+    expect(within(tabs).getAllByRole('tab').map((b) => b.textContent)).toEqual(['Mail · —', 'Letters']);
   });
 });
 
@@ -1089,18 +1058,302 @@ describe('the tour finds every step (COMMS-W38)', () => {
     mockDrafts.current = { drafts: [], failed: false, error: null, refetch: () => {} };
   });
 
-  it('every step’s element is on the page with nothing drafted', () => {
+  it('every Letters step’s element is on the page with nothing drafted, and no Mail step’s', () => {
     const { container } = render(<CommunicationsNext />);
     expect(container.querySelector('section[aria-label="Drafts waiting"]')).toBeNull();
-    expect(communicationsTour.steps.map((s) => s.element)).toEqual([
-      'section[aria-label="Conversation book"]',
-      'section[aria-label="Waiting on you"]',
+    const found = communicationsTour.steps.map((s) => s.element).filter((el) => container.querySelector(el));
+    expect(found).toEqual([
+      'nav[aria-label="Mail and letters"]',
+      'section[aria-label="To send"]',
       '[data-tour="comms-write"]',
-      'section[aria-label="Who is writing"]',
     ]);
-    for (const step of communicationsTour.steps) {
-      expect(container.querySelector(step.element), step.element).not.toBeNull();
-    }
     expect(container.querySelector('[data-tour="comms-write"]')?.textContent).toMatch(/Write a letter/);
+  });
+
+  // r23 walk: started from Mail, the tour kept only its first step ("1/1"),
+  // because both later steps are Letters' own. Mail's steps are proved on the
+  // real tab in MailTab.test.tsx; here, Letters' steps must not be drawn on
+  // Mail, and the shared first step must be.
+  it('on Mail, the shared step is drawn and none of Letters’ steps', () => {
+    const { container } = render(<CommunicationsNext />, '/communications?tab=mail');
+    const letters = ['section[aria-label="To send"]', '[data-tour="comms-write"]'];
+    expect(container.querySelector('nav[aria-label="Mail and letters"]')).not.toBeNull();
+    for (const el of letters) expect(container.querySelector(el), el).toBeNull();
+    expect(communicationsTour.steps.map((s) => s.element)).toEqual([
+      'nav[aria-label="Mail and letters"]',
+      '[data-tour="mail-status"]',
+      'section[aria-label="People"]',
+      'section[aria-label="Who is writing"]',
+      ...letters,
+    ]);
+  });
+});
+
+// Mail and Letters (founder /goal 2026-11-07). The tab is URL state: Mail opens
+// on a click or on ?tab=mail, ?with= or ?thread=; ?draft= and ?reply= keep
+// opening on Letters exactly as before (spec h).
+describe('Mail and Letters', () => {
+  const waiting = {
+    id: 'a1',
+    orderId: 'o1',
+    orderNumber: 'PO-014',
+    wineName: 'Albariño 2022',
+    providerName: 'Bodega Álvaro',
+    providerEmail: 'v@x.example',
+    emailType: 'PRICE_INQUIRY',
+    roundCount: 1,
+    draftContent: 'Dear Bodega, could you hold 6 at $18.40?',
+    createdAt: '2026-10-01T09:00:00Z',
+    subject: 'Albariño 2022',
+  };
+  function Where() {
+    const l = useLocation();
+    return <output data-testid="where">{l.pathname + l.search}</output>;
+  }
+  const at = (url: string) =>
+    rtlRender(
+      <MemoryRouter initialEntries={[url]}>
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <CommunicationsNext />
+          <Where />
+        </QueryClientProvider>
+      </MemoryRouter>,
+    );
+  const tabs = () => within(screen.getByRole('navigation', { name: 'Mail and letters' })).getAllByRole('tab');
+  beforeEach(() => {
+    mockData.current = { ...base };
+    mockDrafts.current = { drafts: [], failed: false, error: null, refetch: () => {} };
+    mockMailSummary.current = { data: undefined };
+  });
+
+  // A letter held on Letters, then a Mail sheet (write to a vendor, or a reply) opened and
+  // closed empty: Resume on the stub must still hand back the held letter, not a blank sheet.
+  it.each([
+    ['stub write to vendor', 'data-write-to'],
+    ['stub answer', 'data-answers'],
+  ])('a held letter survives %s opened from Mail and closed empty', (opener, flag) => {
+    at('/communications?tab=letters');
+    fireEvent.click(screen.getByText('Write a letter'));
+    fireEvent.click(screen.getByText('Leave with words'));
+    expect(screen.getByRole('group', { name: 'Held here · unwritten' })).toBeInTheDocument();
+    fireEvent.click(tabs()[0]);
+    fireEvent.click(screen.getByText(opener));
+    expect(screen.getByTestId('composer').getAttribute(flag)).toBe('true');
+    fireEvent.click(screen.getByText('Close empty'));
+    fireEvent.click(tabs()[1]);
+    fireEvent.click(screen.getByText('Resume'));
+    const composer = screen.getByTestId('composer');
+    expect(composer.getAttribute('data-body')).toBe('Six cases, as every week.');
+    expect(composer.getAttribute(flag)).toBe('');
+  });
+
+  // A reply opened from a Mail thread adds `reply=` to a Mail address; closing it leaves Mail.
+  it('closing a reply opened from a Mail thread keeps the Mail tab and its person and thread', () => {
+    mockData.current = { ...base, drafts: [waiting] };
+    at('/communications?tab=mail&with=vendor:p1&thread=gm:t1');
+    fireEvent.click(screen.getByText('stub open reply'));
+    expect(screen.getByTestId('where')).toHaveTextContent(/reply=o1/);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Leave it waiting' })[0]);
+    const where = screen.getByTestId('where').textContent ?? '';
+    expect(where).toContain('tab=mail');
+    expect(where).not.toContain('tab=letters');
+    expect(where).toMatch(/with=vendor/);
+    expect(where).toMatch(/thread=gm/);
+    expect(where).not.toContain('reply=');
+    expect(screen.getByTestId('mail-tab-stub')).toBeInTheDocument();
+  });
+
+  // r107 mail-gap g4: a bare address opens Mail; only an address that names Letters opens Letters.
+  it('a bare /communications opens on Mail and fires no Letters act', () => {
+    at('/communications');
+    expect(screen.getByTestId('mail-tab-stub')).toBeInTheDocument();
+    expect(tabs()[0]).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByText('Write a letter')).toBeNull();
+    expect(screen.queryByText('Replies · 30 days')).toBeNull();
+  });
+
+  it('?tab=letters opens on Letters, with the one line that points to Mail where the book was', () => {
+    at('/communications?tab=letters');
+    expect(tabs()[1]).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByTestId('mail-tab-stub')).toBeNull();
+    expect(screen.getByRole('region', { name: 'Every letter' })).toHaveTextContent(
+      'Every letter in and out, by vendor and by thread, is under Mail.',
+    );
+    fireEvent.click(within(screen.getByRole('region', { name: 'Every letter' })).getByRole('button', { name: 'Mail' }));
+    expect(screen.getByTestId('mail-tab-stub')).toBeInTheDocument();
+    expect(screen.getByTestId('where')).toHaveTextContent('/communications?tab=mail');
+  });
+
+  // r107 mail-gap g6: Mail's list reads neither the book nor the drafts.
+  it.each([
+    ['/communications', false],
+    ['/communications?tab=mail', false],
+    ['/communications?tab=mail&setup=1', false],
+    ['/communications?tab=mail&thread=gm%3Aabc', true],
+    ['/communications?tab=mail&with=vendor%3Ap1', true],
+    ['/communications?tab=letters', true],
+    ['/communications?draft=D1', true],
+    ['/communications?reply=o1', true],
+  ])('%s asks the data hook with enabled=%s', (url, enabled) => {
+    at(url);
+    expect(mockAsked.last).toEqual({ enabled });
+  });
+
+  it('from a bare address, Letters is named in the address, so a refresh keeps it', () => {
+    at('/communications');
+    fireEvent.click(tabs()[1]);
+    expect(screen.getByTestId('where')).toHaveTextContent('/communications?tab=letters');
+    expect(tabs()[1]).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it.each([['?tab=mail'], ['?with=vendor%3Ap1'], ['?thread=gm%3Aabc'], ['?setup=1'], ['?senders=open']])('%s opens on Mail', (q) => {
+    at(`/communications${q}`);
+    expect(screen.getByTestId('mail-tab-stub')).toBeInTheDocument();
+    expect(tabs()[0]).toHaveAttribute('aria-selected', 'true');
+    // Letters' own figures and lists stand with Letters.
+    expect(screen.queryByText('Vendor replies · 30 days')).toBeNull();
+    expect(screen.queryByRole('region', { name: 'To send' })).toBeNull();
+  });
+
+  // r107 mail-gap g3: the two places are a tablist; the arrows move and select as a click does.
+  it('is a tablist with one Tab stop; ArrowRight/ArrowLeft/Home/End switch tab and the address, like a click', () => {
+    at('/communications?tab=mail');
+    expect(tabs().map((t) => t.getAttribute('tabindex'))).toEqual(['0', '-1']);
+    expect(tabs().map((t) => t.getAttribute('aria-selected'))).toEqual(['true', 'false']);
+    const list = screen.getByRole('tablist', { name: 'Mail and letters' });
+    tabs()[0].focus();
+    fireEvent.keyDown(tabs()[0], { key: 'ArrowRight' });
+    expect(tabs()[1]).toHaveAttribute('aria-selected', 'true');
+    expect(tabs().map((t) => t.getAttribute('tabindex'))).toEqual(['-1', '0']);
+    expect(document.activeElement).toBe(tabs()[1]);
+    expect(screen.getByTestId('where')).not.toHaveTextContent('tab=mail');
+    fireEvent.keyDown(list, { key: 'ArrowLeft' });
+    expect(tabs()[0]).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByTestId('where')).toHaveTextContent('/communications?tab=mail');
+    expect(document.activeElement).toBe(tabs()[0]);
+    fireEvent.keyDown(list, { key: 'End' });
+    expect(tabs()[1]).toHaveAttribute('aria-selected', 'true');
+    fireEvent.keyDown(list, { key: 'Home' });
+    expect(tabs()[0]).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', tabs()[0].id);
+  });
+
+  // Spec (h): the counter's and the credit's links still land where they did.
+  it('?reply= still opens the drafted reply on Letters', () => {
+    mockData.current = { ...base, drafts: [waiting] };
+    at('/communications?reply=o1');
+    expect(screen.queryByTestId('mail-tab-stub')).toBeNull();
+    expect(tabs()[1]).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText("The house's reply, drafted")).toBeInTheDocument();
+  });
+
+  it('?draft= still opens the drafted letter on Letters', () => {
+    mockDrafts.current = {
+      ...mockDrafts.current,
+      drafts: [
+        {
+          id: 'D1',
+          providerId: 'p1',
+          providerName: 'Bodega Álvaro',
+          orderId: null,
+          subject: 'Credit request — invoice INV-77',
+          to: 'orders@bodega.example',
+          category: 'invoice_mismatch',
+          creditId: 'c1',
+          body: 'We are asking for a credit.',
+          createdAt: '2026-09-25T09:00:00Z',
+        },
+      ],
+    };
+    at('/communications?draft=D1');
+    expect(screen.queryByTestId('mail-tab-stub')).toBeNull();
+    expect(screen.getByTestId('composer').getAttribute('data-draft')).toBe('D1');
+  });
+
+  it('the Mail label carries the waiting count, and an em dash while it is unknown', () => {
+    at('/communications');
+    expect(tabs()[0]).toHaveTextContent('Mail · —');
+  });
+
+  it('the Mail label says the count once the summary answers', () => {
+    mockMailSummary.current = {
+      data: {
+        waitingPeople: 3,
+        oldestWaitAt: null,
+        inToday: 0,
+        outToday: 0,
+        heldAtDoor: null,
+        doors: { houseMailbox: { lastStoredAt: null }, whatsapp: { lastStoredAt: null }, mudavymMail: { lastStoredAt: null } },
+        address: { configured: false, address: null },
+      },
+    };
+    at('/communications');
+    expect(tabs()[0]).toHaveTextContent('Mail · 3');
+  });
+
+  it('Letters leaves the person, thread, mail setup and the senders register behind', () => {
+    at('/communications?tab=mail&with=vendor%3Ap1&thread=gm%3Aabc&setup=1&senders=open');
+    fireEvent.click(tabs()[1]);
+    expect(screen.getByTestId('where')).toHaveTextContent(/^\/communications\?tab=letters$/);
+    expect(screen.getByText('Vendor replies · 30 days')).toBeInTheDocument();
+  });
+
+  it("hands Mail the orders that have a drafted reply, and Mail's reply act opens it", () => {
+    mockData.current = { ...base, drafts: [waiting] };
+    at('/communications?thread=gm%3Aabc');
+    expect(screen.getByTestId('mail-tab-stub').getAttribute('data-drafted')).toBe('o1');
+    fireEvent.click(screen.getByText('stub open reply'));
+    expect(screen.getByText("The house's reply, drafted")).toBeInTheDocument();
+  });
+});
+
+// r109 mail-gap g2: a reply torn in a thread is held on that thread, in this tab.
+describe('a half-written reply stays on its own thread (r109 g2)', () => {
+  const KEY = 'mail-reply:u1:r1:gm:t1';
+  const REPLY = { ...HELD_LETTER, to: null, subject: 'Re: Friday', body: 'Six cases, and the Rioja.', answers: 'v1' };
+  beforeEach(() => {
+    window.sessionStorage.clear();
+    mockAuth.current = { user: { userId: 'u1', role: 'manager', restaurantId: 'r1' }, activeRole: 'manager', activeRestaurantId: 'r1' };
+    mockHeld.current = REPLY;
+  });
+
+  it('a torn reply is held under its thread, never as a new letter, and Write a reply resumes it', () => {
+    render(<CommunicationsNext />, '/communications?tab=mail');
+    fireEvent.click(screen.getByText('stub write a reply'));
+    expect(screen.getByTestId('composer').getAttribute('data-body')).toBe('');
+    fireEvent.click(screen.getByText('Leave with words'));
+    expect(screen.queryByTestId('composer')).toBeNull();
+    expect(JSON.parse(window.sessionStorage.getItem(KEY) ?? 'null')).toMatchObject({
+      words: { body: 'Six cases, and the Rioja.' },
+      answer: { answers: 'v1' },
+      personKey: 'vendor:p1',
+    });
+    fireEvent.click(screen.getByText('stub write a reply'));
+    expect(screen.getByTestId('composer').getAttribute('data-body')).toBe('Six cases, and the Rioja.');
+    // Resumed, not let go: the words stay in the tab while the sheet is open.
+    expect(window.sessionStorage.getItem(KEY)).not.toBeNull();
+    // Write a letter opens on its own (empty) sheet, not on the reply.
+    fireEvent.click(screen.getByRole('tab', { name: /Letters/ }));
+    fireEvent.click(screen.getByText('Write a letter'));
+    expect(screen.getByTestId('composer').getAttribute('data-body')).toBe('');
+    expect(screen.queryByText(/Six cases, and the Rioja/)).toBeNull();
+  });
+
+  it('a queued reply (202) lets the words go', () => {
+    render(<CommunicationsNext />, '/communications?tab=mail');
+    fireEvent.click(screen.getByText('stub write a reply'));
+    fireEvent.click(screen.getByText('Leave with words'));
+    fireEvent.click(screen.getByText('stub write a reply'));
+    fireEvent.click(screen.getByText('Queue it'));
+    expect(window.sessionStorage.getItem(KEY)).toBeNull();
+  });
+
+  it('a reply closed with nothing to keep leaves nothing in the tab', () => {
+    render(<CommunicationsNext />, '/communications?tab=mail');
+    fireEvent.click(screen.getByText('stub write a reply'));
+    fireEvent.click(screen.getByText('Leave with words'));
+    fireEvent.click(screen.getByText('stub write a reply'));
+    fireEvent.click(screen.getByText('Leave unchanged'));
+    expect(window.sessionStorage.getItem(KEY)).toBeNull();
   });
 });

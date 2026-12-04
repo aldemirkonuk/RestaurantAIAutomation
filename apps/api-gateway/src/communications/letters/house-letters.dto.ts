@@ -1,15 +1,21 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import {
+  ArrayMaxSize,
+  ArrayMinSize,
   IsArray,
   IsEmail,
+  IsIn,
+  IsISO8601,
   IsOptional,
   IsString,
   IsUUID,
+  Matches,
   MaxLength,
   MinLength,
   ValidateNested,
 } from "class-validator";
 import { Type } from "class-transformer";
+import { SEND_AT_CHOICES, type SendAtChoice } from "./send-at";
 
 /**
  * One engine sentence, carried into the letter WHOLE.
@@ -37,10 +43,25 @@ export class InsertedInsightDto {
   sentence: string;
 }
 
-export class QueueLetterDto {
-  @ApiProperty({ description: "The provider this letter is addressed to." })
+/** The newest letter the composer showed when the reply was opened (r110 g2). */
+export class SeenThroughDto {
+  @ApiProperty({ description: "procurement_conversations id" })
   @IsUUID()
-  providerId: string;
+  id: string;
+
+  @ApiProperty({ description: "That letter's createdAt, as the thread page gave it." })
+  @IsISO8601()
+  createdAt: string;
+}
+
+export class QueueLetterDto {
+  @ApiPropertyOptional({
+    description:
+      "The provider this letter is addressed to. Absent only on a reply to a team or guest letter (then `answers` names that letter and `to` must be the address it came from).",
+  })
+  @IsOptional()
+  @IsUUID()
+  providerId?: string;
 
   @ApiProperty({
     description:
@@ -96,6 +117,105 @@ export class QueueLetterDto {
   @IsOptional()
   @IsUUID()
   requestId?: string;
+
+  @ApiPropertyOptional({
+    description:
+      "The house's letter this one answers (a procurement_conversations id), from Mail's \"Write a reply\". It must be this house's, from or to the same vendor, and have arrived or left. The reply joins its thread and carries In-Reply-To and References.",
+  })
+  @IsOptional()
+  @IsUUID()
+  answers?: string;
+
+  @ApiPropertyOptional({
+    type: [String],
+    description:
+      "Files uploaded with POST /communications/letters/files (g6b, DD-r107-11): at most 3, 5 MB together, owner or manager only. The seal holds each file's id, sha-256 and size, so a seal over other files does not queue this letter. There is no URL or path field.",
+  })
+  @IsOptional()
+  @IsArray()
+  // In the house's words, not class-validator's ("fileIds must contain no more than 3 elements").
+  @ArrayMaxSize(3, { message: "A letter can carry 3 files at most. Nothing was queued and nothing was sent." })
+  @IsUUID("4", { each: true })
+  fileIds?: string[];
+
+  @ApiPropertyOptional({
+    enum: SEND_AT_CHOICES,
+    description:
+      "A choice on the house's clock (r110 g1), never a client clock. Owners and managers only; not part of the seal.",
+  })
+  @IsOptional()
+  @IsIn(SEND_AT_CHOICES)
+  sendAt?: SendAtChoice;
+
+  @ApiPropertyOptional({
+    type: SeenThroughDto,
+    description:
+      "A reply's view of its thread when it was opened (r110 g2). A newer letter from another member, or a newer letter a person wrote in, answers 409 NEWER_IN_THREAD. Not part of the seal.",
+  })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => SeenThroughDto)
+  seenThrough?: SeenThroughDto;
+
+  @ApiPropertyOptional({
+    type: [String],
+    description: "The newer letters the writer was shown and chose to send past (\"Send mine as well\").",
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(50)
+  @IsUUID("all", { each: true })
+  acknowledged?: string[];
+}
+
+/** The address a signature is for (r110 g3): one this house sends from. */
+export class SignatureQueryDto {
+  @ApiProperty()
+  @IsEmail()
+  address: string;
+}
+
+/** A sending address's signature (r110 g3). An empty body clears it. */
+export class SaveSignatureDto {
+  @ApiProperty()
+  @IsEmail()
+  address: string;
+
+  @ApiProperty({ description: "At most 600 characters. Inserted in the composer, part of the sealed body." })
+  @IsString()
+  @MaxLength(600)
+  body: string;
+}
+
+/** One file for a letter, as bytes (base64). No URL and no path field exists. */
+export class LetterFileUploadDto {
+  @ApiProperty({ description: "The file's name as the person chose it; cut to a safe set before it reaches a header." })
+  @IsString()
+  @MinLength(1)
+  @MaxLength(255)
+  name: string;
+
+  @ApiProperty({ description: "A MIME type, type/subtype only." })
+  @IsString()
+  @MaxLength(127)
+  @Matches(/^[a-z0-9][a-z0-9.+-]*\/[a-z0-9][a-z0-9.+-]*$/i)
+  contentType: string;
+
+  @ApiProperty({ description: "The bytes, base64. The server computes the sha-256 and the size." })
+  @IsString()
+  @MinLength(1)
+  contentBase64: string;
+}
+
+export class UploadLetterFilesDto {
+  @ApiProperty({ type: [LetterFileUploadDto] })
+  @IsArray()
+  // In the house's words (r109 walk: 4 files answered "files must contain no more than 3 elements").
+  @ArrayMinSize(1, { message: "No file was sent. Nothing was uploaded." })
+  @ArrayMaxSize(3, { message: "A letter can carry 3 files at most. Nothing was uploaded." })
+  @ValidateNested({ each: true })
+  @Type(() => LetterFileUploadDto)
+  files: LetterFileUploadDto[];
 }
 
 /**

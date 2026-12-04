@@ -1,18 +1,20 @@
 # CommunicationsNext — motions, canonical
 
-Six motions from `src/lib/mudavym/motion.ts`, three of them the page's own and
+Five motions from `src/lib/mudavym/motion.ts`, two of them the page's own and
 three inherited from the overlay and hold primitives. The verdict's "too much text" critique
 applies to movement too: a page about correspondence should read like a
 well-kept book, not perform.
 
 | id | token | curve · ms | fires |
 |---|---|---|---|
-| `cm-row-settle` | `settle` | HOUSE · 320ms | a ledger row's expansion settling open (4px drop + fade); reduced-motion renders in place |
 | `cm-ink` | `ink` | HOUSE · 160ms | row + rail-button hover/focus — one paper step, nothing translates |
 | `cmp-pick` | `ink` | HOUSE · 160ms | a recipient, a template or an engine sentence taking hover/focus inside the composer — the same one paper step, so a picker in a sheet moves like a row on the page |
 | `mdv-sheet-tuck` | `tuck` | spring · 300ms | the composer and the letter library arriving from the right; owned by `components/mudavym/Sheet.tsx` (ADR 0112), listed here because this page is where it fires |
 | `mdv-panel-settle` | `settle` | HOUSE · 320ms | the trust ask and the add-vendor ask arriving as centred panels (ADR 0160 §113, sketch 113 frame 4c); owned by `components/mudavym/Sheet.tsx` (ADR 0112) |
 | `mdv-hold-pour` | `pour` | linear · 620ms | the "Hold to trust" press filling while held, then the seal; owned by `components/mudavym/HoldToApprove.tsx`. Trust is a security act, so it takes the hold; *adding a vendor* and *untrusting* are plain buttons and do not move |
+
+`cm-row-settle` retired 2026-11-07 with the conversation book: Mail's rows open by
+address and do not expand in place.
 
 Deliberate non-motions, and why each one stays still:
 
@@ -33,6 +35,11 @@ Deliberate non-motions, and why each one stays still:
   look like activity, and prc-02 exists to prevent exactly that.
 - **A refusal does not shake, flash or slide.** It appears in place, in words.
   A guardrail hit is a sentence to read, not an alarm.
+
+- **Mail moves by opacity only** (`mail-motion.tsx`): arrival settles, rows fade in, chips fade out.
+- **A folded letter unfolds in place** (`MailThread.tsx`, r108 g9): an unfolded body takes `mail-fade-in` 160 ms, opacity only; no height or translate animation, no fold-back animation, and nothing at all under reduced motion. Folding, not scrolling, puts the newest letter near the top.
+- **A house note fades in** (`MailThreadNotes.tsx`, r110 mail-gap g5): a note that arrives after the thread was drawn takes `.mail-note-in`, the `mail-fade-in` keyframes (opacity 0 to 1) over 180 ms on `cubic-bezier(0.16, 1, 0.3, 1)`. Notes already on the page when it is drawn do not animate. A deleted note leaves at once with no exit motion, and nothing moves under reduced motion.
+- **"N new letters below" appears by opacity** (`MailThread.tsx`, r108 g11): `mail-fade-in` 160 ms; no slide, no exit fade, nothing under reduced motion. Its jump is one instant `scrollIntoView` (`behavior: 'auto'`), never smooth.
 
 `prefers-reduced-motion` is honoured everywhere: `.cmp-pick` drops its
 transition, and the sheet renders at its end state with nothing scheduled at all
