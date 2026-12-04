@@ -145,8 +145,12 @@ function makeDb(t: {
   history?: Row[];
   prior?: Row[];
   moved?: string[];
+  /** Keys held only by pour_events, as a by-the-glass draw leaves them. */
+  poured?: string[];
 }) {
   const calls: string[] = [];
+  /** How many keys each draw read asked for. */
+  const keyReads: number[] = [];
   const client: any = {
     from(table: string) {
       const f: Row = {};
@@ -166,16 +170,19 @@ function makeDb(t: {
             data = (t.liveDays ?? []).filter((d) => dayWindow(d, "Europe/Istanbul").openedAt === f.gte).map(() => ({ external_check_id: "SQ-1" }));
           } else if (table === "pos_checks") data = t.prior ?? [];
           else if (table === "pos_sales_history") data = t.history ?? [];
-          else if (table === "inventory_transactions")
+          else if (table === "inventory_transactions" || table === "pour_events") {
+            keyReads.push((f.idempotency_key as string[]).length);
             // A read with no house filter would see another house's draws.
-            data = f.restaurant_id !== "r1" ? [] : (t.moved ?? []).filter((k) => (f.idempotency_key as string[]).includes(k)).map((k) => ({ idempotency_key: k }));
+            const held = table === "pour_events" ? t.poured : t.moved;
+            data = f.restaurant_id !== "r1" ? [] : (held ?? []).filter((k) => (f.idempotency_key as string[]).includes(k)).map((k) => ({ idempotency_key: k }));
+          }
           return Promise.resolve({ data, error: null }).then(resolve, reject);
         },
       };
       return q;
     },
   };
-  return { db: { getClient: () => client } as unknown as DatabaseService, calls };
+  return { db: { getClient: () => client } as unknown as DatabaseService, calls, keyReads };
 }
 
 const ingestResult = (stock: Partial<PosIngestResult["stock"]> = {}): PosIngestResult =>
@@ -198,9 +205,9 @@ describe("PosDayImportService.importDay", () => {
   const day = new Date(Date.now() - 3 * 86_400_000).toISOString().slice(0, 10);
   const csv = `Date,Item,Qty,Net Sales\n${day},Meze,3,27\n${day},Rakı,2,\n${day},Bread,1,4`;
   const make = (t: Parameters<typeof makeDb>[0]) => {
-    const { db, calls } = makeDb(t);
+    const { db, calls, keyReads } = makeDb(t);
     const hub = { ingestChecks: jest.fn(async () => ingestResult()) };
-    return { svc: new PosDayImportService(db, hub as unknown as PosHubService), hub, calls };
+    return { svc: new PosDayImportService(db, hub as unknown as PosHubService), hub, calls, keyReads };
   };
 
   it("brings a day in as one closed check through ingestChecks, and says N lines, M drawn, K not matched", async () => {
@@ -269,6 +276,31 @@ describe("PosDayImportService.importDay", () => {
     if (!r.ok) expect(r.refused).toContain(`${day} Meze: drew 2 before, this file says 3`);
     expect(drew.hub.ingestChecks).not.toHaveBeenCalled();
     expect(hub.ingestChecks).toHaveBeenCalledTimes(1);
+  });
+
+  it("(e) a by-the-glass line, whose key only pour_events holds, that changed its count on re-import is refused", async () => {
+    const sales = readHistoryCsv(csv, { todayDay: day, moneySet: true, currency: "TRY" }).sales;
+    const mezeAt = sales.findIndex((s) => s.itemName === "Meze");
+    const glass = make({
+      prior: [{ external_check_id: `day:${day}`, items: sales.map((s) => ({ external_item_id: s.itemKey, name: s.itemName, qty: s.itemName === "Meze" ? 2 : s.qty })) }],
+      moved: [],
+      poured: [`pos:csv_import:day:r1:${day}:${sales[mezeAt].itemKey}:${mezeAt}`],
+    });
+    const r = await glass.svc.importDay("r1", csv);
+    expect(r).toMatchObject({ ok: false, status: 409 });
+    if (!r.ok) expect(r.refused).toContain(`${day} Meze: drew 2 before, this file says 3`);
+    expect(glass.hub.ingestChecks).not.toHaveBeenCalled();
+  });
+
+  it("(e) reads the earlier lines' keys in chunks of at most 100, so a long day neither overruns a URL nor hits the row cap", async () => {
+    const names = Array.from({ length: 230 }, (_, i) => `Item ${String(i).padStart(3, "0")}`);
+    const big = `Date,Item,Qty\n${names.map((n) => `${day},${n},1`).join("\n")}`;
+    const sales = readHistoryCsv(big, { todayDay: day, moneySet: true, currency: "TRY" }).sales;
+    const m = make({ prior: [{ external_check_id: `day:${day}`, items: sales.map((s) => ({ external_item_id: s.itemKey, name: s.itemName, qty: s.qty })) }] });
+    expect((await m.svc.importDay("r1", big)).ok).toBe(true);
+    expect(m.keyReads.length).toBe(6);
+    expect(Math.max(...m.keyReads)).toBeLessThanOrEqual(100);
+    expect(m.keyReads.reduce((a, b) => a + b, 0)).toBe(460);
   });
 
   it("the same file again goes through the same draw keys (the hub books only what did not draw)", async () => {
