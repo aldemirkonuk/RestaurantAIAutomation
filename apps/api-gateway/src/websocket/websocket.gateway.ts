@@ -21,13 +21,14 @@ import {
   MessageBody,
   WsException,
 } from "@nestjs/websockets";
-import { Logger, Injectable, UseGuards } from "@nestjs/common";
+import { Logger, Injectable, Optional, UseGuards } from "@nestjs/common";
 import { Namespace, Server, Socket } from "socket.io";
 import { Interval } from "@nestjs/schedule";
 import { JwtService } from "@nestjs/jwt";
 import { ConfigService } from "@nestjs/config";
 import { resolveJwtSecret } from "../auth/jwt-secret";
 import { DatabaseService } from "../database/database.service";
+import { TokenBlacklistService } from "../auth/services/token-blacklist.service";
 import { sessionIsCurrent, tokenSessionVersion } from "../auth/session-version";
 import {
   houseMembersInRoles,
@@ -215,6 +216,9 @@ export class WebsocketGateway
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
     private readonly databaseService: DatabaseService,
+    // Optional so a spec that builds the gateway directly still can; Nest
+    // always wires it (websocket.module.ts).
+    @Optional() private readonly tokenBlacklist?: TokenBlacklistService,
   ) {}
 
   // Client management
@@ -247,6 +251,16 @@ export class WebsocketGateway
     const { userId, restaurantId: claimedRestaurantId, sessionVersion } =
       this.extractAuthContext(client);
     if (!userId) {
+      client.emit("error", "Unauthorized");
+      client.disconnect(true);
+      return;
+    }
+
+    // A token logout blacklisted opens no socket either, by the same check
+    // JwtAuthGuard makes on every HTTP request (ADR 0406; red-team note on
+    // AC-01: until now a logged-out token still opened a socket for the rest
+    // of its 15 minutes). A failed check refuses, as the guard's does.
+    if (await this.tokenIsBlacklisted(client)) {
       client.emit("error", "Unauthorized");
       client.disconnect(true);
       return;
@@ -361,6 +375,20 @@ export class WebsocketGateway
   // =========================================================================
   // SESSIONS (ADR 0225)
   // =========================================================================
+
+  /** Whether the handshake's token was blacklisted at logout. */
+  private async tokenIsBlacklisted(client: Socket): Promise<boolean> {
+    const token = this.extractAuthToken(client);
+    if (!token || !this.tokenBlacklist) return false;
+    try {
+      return await this.tokenBlacklist.isBlacklisted(token);
+    } catch (error) {
+      this.logger.error(
+        `⚠️ Connect could not check the token blacklist, refusing: ${error?.message || error}`,
+      );
+      return true;
+    }
+  }
 
   /**
    * Whether a token minted under `sessionVersion` still belongs to a live
