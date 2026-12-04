@@ -22,14 +22,19 @@ A line is keyed on what the menu prints, not how the model phrases it:
 between two runs of one prompt (the plan's warning), so name is not in it.
 Only priced drink lines are keyed (a dish has no producer or vintage), and a
 run that stopped at max_tokens is left out of the agreement (the service
-splits such a menu; this script does not), and said.
+splits such a menu; this script does not), and said. The exception is a menu
+where the OLD prompt finished and a NEW-prompt run hit max_tokens: that is the
+new prompt costing the reader a menu it could read, so the gate FAILS on it
+rather than leaving the menu out (raw_text is what pushed Piccolo Sogno to the cap).
 
 Agreement between two runs is the multiset Jaccard of their keys, pooled over
 the menus both runs finished: sum(|X & Y|) / sum(|X | Y|). The plan does not
 record how 0.909 was aggregated, so the GATE does not compare against 0.909
 alone: it passes when cross-prompt agreement (mean of A-B1 and A-B2) is at
-least the new prompt's self-agreement (B1-B2) minus NOISE_BAND. Both numbers
-and the 0.909 bar are printed.
+least the new prompt's self-agreement (B1-B2) minus NOISE_BAND, AND the new
+prompt's own self-agreement is not under the recorded 0.888 minus NOISE_BAND
+(otherwise a prompt that disagrees with itself passes by dragging the yardstick
+down with it). Both numbers and the 0.909 bar are printed.
 
 USE
 ---
@@ -56,7 +61,8 @@ from collections import Counter
 from pathlib import Path
 
 BAR = 0.909  # the raw_text A/B's cross-prompt agreement
-NOISE_BAND = 0.02  # cross may sit this far under self and still pass
+SELF_BAR = 0.888  # the raw_text A/B's recorded self-agreement of the new prompt (B1 vs B2)
+NOISE_BAND = 0.02  # cross may sit this far under self, and self this far under SELF_BAR, and still pass
 MODEL = "claude-haiku-4-5"  # scan-parser.service.ts, the reader's model
 MAX_TOKENS = 16000  # scan-parser.service.ts
 RUNS = ("A", "B1", "B2")
@@ -119,19 +125,31 @@ def score(runs: dict[str, dict[str, dict]]) -> dict:
         if all(r in rs and rs[r].get("stop_reason") != "max_tokens" for r in RUNS)
     }
     left_out = sorted(set(runs) - set(finished))
+    new_truncated = sorted(
+        m for m, rs in runs.items()
+        if "A" in rs and rs["A"].get("stop_reason") != "max_tokens"
+        and any(r in rs and rs[r].get("stop_reason") == "max_tokens" for r in ("B1", "B2"))
+    )
     pair = lambda a, b: agreement([(k[a], k[b]) for k in finished.values()])  # noqa: E731
     a_b1, a_b2, self_b = pair("A", "B1"), pair("A", "B2"), pair("B1", "B2")
     cross = None if a_b1 is None or a_b2 is None else (a_b1 + a_b2) / 2
     counts = {m: {r: sum(k[r].values()) for r in RUNS} for m, k in finished.items()}
-    passed = cross is not None and self_b is not None and cross >= self_b - NOISE_BAND
+    passed = (
+        cross is not None and self_b is not None
+        and cross >= self_b - NOISE_BAND
+        and self_b >= SELF_BAR - NOISE_BAND
+        and not new_truncated
+    )
     return {
         "menus": sorted(finished),
         "left_out_truncated_or_missing": left_out,
+        "new_prompt_truncated_where_old_finished": new_truncated,
         "A_B1": a_b1,
         "A_B2": a_b2,
         "cross": cross,
         "self_B1_B2": self_b,
         "bar": BAR,
+        "self_bar": SELF_BAR,
         "noise_band": NOISE_BAND,
         "priced_drink_lines": counts,
         "gate": "PASS" if passed else "FAIL",
