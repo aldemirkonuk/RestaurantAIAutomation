@@ -154,6 +154,14 @@ export function drawnRefusal(names: string[]): string {
     : `${nameList(names)} draw this; take it out of them first. Nothing was removed.`;
 }
 
+/** The reason a bulk take-off keeps a component a current recipe draws (r112 inventory-7). */
+export function drawnSkipped(names: string[]): string {
+  if (names.length === 0) return "A recipe draws it; take it out of it first.";
+  return names.length === 1
+    ? `${nameList(names)} draws it; take it out of it first.`
+    : `${nameList(names)} draw it; take it out of them first.`;
+}
+
 /**
  * The refusal a remove gets when a recipe started drawing the component after
  * the sheet's check (r112 inventory-7): the lock saw it, the dish stays.
