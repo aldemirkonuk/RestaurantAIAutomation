@@ -37,7 +37,8 @@ google-genai>=1.0.0
 google-generativeai>=0.8.0
 
 # Observability
-sentry-sdk[fastapi]>=2.0.0
+# <3: sentry-sdk 3.0 rejects send_default_pii, which main.py passes to init().
+sentry-sdk[fastapi]>=2.0.0,<3
 python-json-logger==2.0.7
 structlog==24.1.0
 

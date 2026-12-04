@@ -254,9 +254,32 @@ export function createAnchorScanner(opts: {
     return e
   }
 
-  /** `lazy(() => import('./X'))` → the import call. */
+  /**
+   * `lazy(() => import('./X'))` → the import call. Also `lazy(loadX)`, where
+   * `loadX` is a named loader (a memoised prefetch factory, r110 g5) whose own
+   * body holds exactly ONE `import()`: that import is the page. A loader with
+   * no import or with several is not followed, so the step reads as missing
+   * rather than ringing on a guess.
+   */
   function lazyImport(arg: ts.Expression): ts.CallExpression | undefined {
     const a = unwrap(arg)
+    if (ts.isIdentifier(a)) {
+      const d = declOf(checker.getSymbolAtLocation(a))
+      const fn =
+        d && ts.isFunctionDeclaration(d)
+          ? d
+          : d && ts.isVariableDeclaration(d) && d.initializer
+            ? unwrap(d.initializer)
+            : undefined
+      if (!fn || !(ts.isArrowFunction(fn) || ts.isFunctionExpression(fn) || ts.isFunctionDeclaration(fn))) return undefined
+      const found: ts.CallExpression[] = []
+      const visit = (n: ts.Node): void => {
+        if (ts.isCallExpression(n) && n.expression.kind === ts.SyntaxKind.ImportKeyword) found.push(n)
+        ts.forEachChild(n, visit)
+      }
+      if (fn.body) visit(fn.body)
+      return found.length === 1 ? found[0] : undefined
+    }
     if (!ts.isArrowFunction(a) || ts.isBlock(a.body)) return undefined
     const body = unwrap(a.body)
     return ts.isCallExpression(body) && body.expression.kind === ts.SyntaxKind.ImportKeyword ? body : undefined

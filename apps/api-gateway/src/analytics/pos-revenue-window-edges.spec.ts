@@ -48,6 +48,9 @@ function makeService(checks: Check[], zone = LA) {
     from: (table: string) => {
       const filters: Array<(r: any) => boolean> = [];
       let limit = Infinity;
+      // Honoured, as the header says: the till's first check is read
+      // `.order("opened_at").limit(1)`, unwindowed (goals.service.ts).
+      let orderBy: string | null = null;
       const b: any = {};
       const add = (f: (r: any) => boolean) => (b._f = [...(b._f ?? []), f]);
       b.select = () => b;
@@ -55,13 +58,16 @@ function makeService(checks: Check[], zone = LA) {
       b.gte = (c: string, v: string) => (add((r) => r[c] >= v), b);
       b.lte = (c: string, v: string) => (add((r) => r[c] <= v), b);
       b.gt = (c: string, v: string) => (add((r) => r[c] > v), b);
-      b.order = () => b;
+      b.order = (c: string) => ((orderBy = c), b);
       b.limit = (n: number) => ((limit = n), b);
       const rows = () => {
         if (table === "restaurants") return [{ timezone: zone, country: "US" }];
         const kept = checks
           .filter((r) => (b._f ?? filters).every((f: any) => f(r)))
-          .sort((a, c) => (a.id < c.id ? -1 : 1));
+          .sort((a: any, c: any) => {
+            const k = orderBy ?? "id";
+            return a[k] < c[k] ? -1 : a[k] > c[k] ? 1 : a.id < c.id ? -1 : 1;
+          });
         return kept.slice(0, limit);
       };
       const all = () =>
@@ -139,7 +145,11 @@ describe("the till window at its edges (DD-r106-2)", () => {
       const crossing = check(60, "2026-08-30T06:50:00Z", "2026-08-30T07:20:00Z");
       const inPrior = check(30, "2026-08-29T01:00:00Z", "2026-08-29T02:00:00Z");
       const inMain = check(20, "2026-08-31T20:00:00Z", "2026-08-31T21:00:00Z");
-      const w = await makeService([crossing, inPrior, inMain]).getPosRevenueWindow(
+      // The till rang before the prior window opened, so the prior window was
+      // wholly rung and its count is stated, not withheld as a partial one
+      // (the till's first check, `since`). Outside both windows' reads.
+      const earlier = check(5, "2026-08-20T20:00:00Z", "2026-08-20T21:00:00Z");
+      const w = await makeService([crossing, inPrior, inMain, earlier]).getPosRevenueWindow(
         "r1",
         3,
         "prior",

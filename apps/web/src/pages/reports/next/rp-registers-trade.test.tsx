@@ -470,7 +470,10 @@ describe('the money registers and the feed for staff (ADR 0348 decision 3)', () 
     const { reading } = await import('./rp-registers-trade');
     const rows = reading.select({ insights: [] }) as import('./rp-registers-trade').ReadingRows;
     expect(rows.withheldForRole).toBeUndefined();
-    expect(String(reading.view(rows, ctx).say)).toMatch(/^The engine has produced no insight/);
+    // The empty sentence ends with its next step (withStep, r36 gap 5): read
+    // the sentence itself, the first child, not the fragment's toString.
+    const say = reading.view(rows, ctx).say as { props: { children: unknown[] } };
+    expect(String(say.props.children[0])).toMatch(/^The engine has produced no insight/);
   });
 
   it('withheldByGateway reads a withheld lens and the withheld till, and nothing else', async () => {

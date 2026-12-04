@@ -581,8 +581,10 @@ describe("GoalsService.getPosRevenueWindow", () => {
     const result = await service.getPosRevenueWindow("r1", 7);
 
     expect(result.dailySeries).toEqual([
-      { date: "2026-08-31", revenue: 40, checks: 1 },
-      { date: LA_TODAY, revenue: 100, checks: 3 },
+      // Every check carried a total, so each day's priced checks are all of
+      // its checks (#2840: an average divides by the priced ones).
+      { date: "2026-08-31", revenue: 40, checks: 1, pricedChecks: 1 },
+      { date: LA_TODAY, revenue: 100, checks: 3, pricedChecks: 3 },
     ]);
     const counted = result.dailySeries.reduce((n, d) => n + (d.checks ?? 0), 0);
     expect(counted).toBe(result.checkCount);
@@ -605,7 +607,8 @@ describe("GoalsService.getPosRevenueWindow", () => {
     const result = await service.getPosRevenueWindow("r1", 7);
 
     expect(result.dailySeries).toEqual([
-      { date: LA_TODAY, revenue: 90, checks: 2 },
+      // The $0 check carried a total (a recorded 0), so it is priced too.
+      { date: LA_TODAY, revenue: 90, checks: 2, pricedChecks: 2 },
     ]);
   });
 
@@ -729,7 +732,7 @@ describe("GoalsService.getPosRevenueWindow", () => {
     expect(result.prior!.revenue).toBeCloseTo(100);
     expect(result.prior!.checkCount).toBe(2);
     // A day with no check is absent from the prior series, never a 0 row.
-    expect(result.prior!.dailySeries).toEqual([{ date: "2026-07-20", revenue: 100, checks: 2 }]);
+    expect(result.prior!.dailySeries).toEqual([{ date: "2026-07-20", revenue: 100, checks: 2, pricedChecks: 2 }]);
   });
 
   it("carries each day's check count, and the days sum to checkCount (the web's Checks and Average check need it)", async () => {
@@ -777,7 +780,7 @@ describe("GoalsService.getPosRevenueWindow", () => {
       expect(prior!.checkCount).toBeNull();
       expect(prior!.since).toBe("2026-07-14");
       // The days that were rung are still there, sparse.
-      expect(prior!.dailySeries).toEqual([{ date: "2026-07-20", revenue: 100 }]);
+      expect(prior!.dailySeries).toEqual([{ date: "2026-07-20", revenue: 100, checks: 2, pricedChecks: 2 }]);
       // The first check is the earliest by opened_at, unwindowed.
       const probe = client.calls.filter((c: any) => c.table === "pos_checks" && c.method === "order")[0];
       expect(probe.args[0]).toBe("opened_at");

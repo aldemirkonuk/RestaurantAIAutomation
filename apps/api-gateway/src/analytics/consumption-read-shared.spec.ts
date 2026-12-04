@@ -27,14 +27,21 @@ const line = (i: number) => ({
 
 function makeClient(opts: { failConsumption?: () => boolean } = {}) {
   const reads: Array<{ house: string | null; days: number | null }> = [];
-  const passthrough = ["select", "neq", "gt", "lt", "lte", "is", "or", "not", "order", "limit", "in"];
+  // The house's first line (observed-window.ts readFirstRecord, #1538) is a
+  // one-row read, `.order(created_at).limit(1)`, not a window read; it is
+  // kept apart so `reads` counts only the window reads this spec pins.
+  const firstLineReads: Array<{ house: string | null }> = [];
+  const passthrough = ["select", "neq", "gt", "lt", "lte", "is", "or", "not", "order", "in"];
   const client = {
     reads,
+    firstLineReads,
     from: jest.fn((table: string) => {
       const builder: any = {};
       let house: string | null = null;
       let days: number | null = null;
+      let oneRow = false;
       for (const m of passthrough) builder[m] = jest.fn(() => builder);
+      builder.limit = jest.fn((n: number) => ((oneRow = n === 1), builder));
       builder.eq = jest.fn((col: string, v: string) => {
         if (col === "restaurant_id") house = v;
         return builder;
@@ -46,6 +53,10 @@ function makeClient(opts: { failConsumption?: () => boolean } = {}) {
       });
       builder.maybeSingle = jest.fn(() => Promise.resolve({ data: null, error: null }));
       builder.then = (resolve: any, reject: any) => {
+        if (table === "wine_consumption_log" && oneRow && days == null) {
+          firstLineReads.push({ house });
+          return Promise.resolve({ data: [line(19)], error: null }).then(resolve, reject);
+        }
         if (table === "wine_consumption_log") {
           reads.push({ house, days });
           if (opts.failConsumption?.())
@@ -91,10 +102,12 @@ describe("one consumption read per house and window across the analytics lenses"
       analytics.getDemandForecast(R1),
     ]);
 
-    // Two windows are asked for (the 90-day lenses and the forecast's own 120),
-    // and each is read once, not once per lens.
-    expect(client.reads.map((r) => r.days).sort((a, b) => (a ?? 0) - (b ?? 0))).toEqual([90, 120]);
+    // Three windows are asked for (the 90-day lenses, the week's shape's 92,
+    // two extra days so its oldest house day is whole in any zone (ADR 0296),
+    // and the forecast's own 120), and each is read once, not once per lens.
+    expect(client.reads.map((r) => r.days).sort((a, b) => (a ?? 0) - (b ?? 0))).toEqual([90, 92, 120]);
     expect(client.reads.every((r) => r.house === R1)).toBe(true);
+    expect(client.firstLineReads.every((r) => r.house === R1)).toBe(true);
   });
 
   it("never reuses one house's rows for another", async () => {
@@ -106,7 +119,13 @@ describe("one consumption read per house and window across the analytics lenses"
       advanced.getSeasonality(R1),
       advanced.getSeasonality(R2),
     ]);
-    expect(client.reads.map((r) => r.house).sort()).toEqual([R1, R2]);
+    // Each house reads its own two windows (90 for menu speed, 92 for the
+    // week's shape), once each: no house is answered from another's rows.
+    const windowsOf = (h: string) =>
+      client.reads.filter((r) => r.house === h).map((r) => r.days).sort();
+    expect(windowsOf(R1)).toEqual([90, 92]);
+    expect(windowsOf(R2)).toEqual([90, 92]);
+    expect(client.reads).toHaveLength(4);
   });
 
   it("a refused read reaches the caller and is not kept: the next call reads again", async () => {

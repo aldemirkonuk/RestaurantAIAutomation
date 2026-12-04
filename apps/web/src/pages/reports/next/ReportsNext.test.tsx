@@ -2129,7 +2129,7 @@ describe('ReportsNext — a signed change is a fraction, printed in percent (A-0
     const view = CATALOGUE.bench.view(
       decode('bench', {
         ...BENCH,
-        activeGoals: [
+        goals: [
           {
             name: 'Days of stock under 30',
             metric_key: 'days_of_inventory',
@@ -3266,7 +3266,8 @@ describe('a till-window click redraws the till and not the other cuttings (perf-
     expect(drawnBefore.some((n) => n > 0)).toBe(true);
     const tillBefore = till.mock.calls.length;
 
-    fireEvent.click(screen.getByRole('button', { name: '90d' }));
+    // The chips say "90 days" since the one window pill (d41546ff9).
+    fireEvent.click(screen.getAllByRole('button', { name: '90 days' })[0]);
 
     expect(till.mock.calls.length).toBeGreaterThan(tillBefore);
     expect(spies.map((s) => s.mock.calls.length)).toEqual(drawnBefore);
@@ -3308,7 +3309,7 @@ describe('till window chips warm the read before the click (perf-p6-4)', () => {
         <ReportsNext ground="charcoal" />
       </MemoryRouter>,
     );
-    const chip = screen.getAllByRole('button', { name: '90d' })[0];
+    const chip = screen.getAllByRole('button', { name: '90 days' })[0];
     fireEvent.pointerEnter(chip);
     fireEvent.focus(chip);
     fireEvent.touchStart(chip);
