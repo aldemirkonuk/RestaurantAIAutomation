@@ -28,7 +28,7 @@ import { getErrorStatus } from '../../../services/api/client';
 import { failureReason, writeFailure } from './iv-failure';
 import { kcalDisagrees, macrosOver100g } from './nutrition-check';
 import { ALLERGEN_WORDS, PER } from './nutrition-words';
-import { SavePreview } from './AllergenReach';
+import { proposedSet, SavePreview, type SeenPreview } from './AllergenReach';
 
 type Key = keyof NutritionFigures;
 const FIELDS: Array<[Key, string]> = [
@@ -113,6 +113,7 @@ export default function NutritionForm({ restaurantId, itemId, data, startWithLoo
     return out;
   });
   const [draft, setDraft] = useState<NutritionDraft | null>(seeded);
+  const [seen, setSeen] = useState<SeenPreview>(null);
   const [lookupOpen, setLookupOpen] = useState(startWithLookup || (seed !== undefined && seed.kind !== 'draft'));
   const [by, setBy] = useState('');
   const [found, setFound] = useState<NutritionLookup | null>(seed && seed.kind !== 'draft' ? seed : null);
@@ -152,14 +153,24 @@ export default function NutritionForm({ restaurantId, itemId, data, startWithLoo
       void qc.invalidateQueries({ queryKey: inventoryItemKeys.allergenReach(restaurantId ?? '', itemId) });
       onDone();
     },
-    onError: (e) =>
+    onError: (e) => {
+      // A recipe or these allergens changed after the preview was read (r112):
+      // the gateway's sentence says so and the preview is read again.
+      if (getErrorStatus(e) === 409) {
+        const why = failureReason(e); // read inside a sentence: lower-case first letter, no full stop
+        setSaid(`${why.charAt(0).toUpperCase()}${why.slice(1)}.`);
+        setSeen(null);
+        void qc.invalidateQueries({ queryKey: [...inventoryItemKeys.allergenReach(restaurantId ?? '', itemId), 'preview'] });
+        return;
+      }
       setSaid(
         writeFailure(e, {
           refused: 'Nothing was saved',
           act: 'what is in it was saved',
           check: 'Close this and open the card again to see what is recorded before trying again.',
         }).text,
-      ),
+      );
+    },
   });
 
   const read = Object.fromEntries(FIELDS.map(([k]) => [k, readFigure(vals[k])])) as Record<Key, number | null | 'bad'>;
@@ -188,7 +199,10 @@ export default function NutritionForm({ restaurantId, itemId, data, startWithLoo
           ...(Object.fromEntries(FIELDS.map(([k]) => [k, read[k]])) as Record<Key, number | null>),
         }
       : null;
-    save.mutate({ figures, allergens: ALLERGENS.map((a) => ({ allergen: a, status: allergens[a] ?? 'not_stated' })) });
+    const stated = proposedSet(allergens);
+    // The preview's token goes only with the very set it was read for.
+    const reachSeen = seen && seen.key === JSON.stringify(stated) ? seen.token : undefined;
+    save.mutate({ figures, allergens: stated, ...(reachSeen ? { reachSeen } : {}) });
   };
 
   const runLookup = () => {
@@ -335,7 +349,7 @@ export default function NutritionForm({ restaurantId, itemId, data, startWithLoo
             ))}
           </div>
         </fieldset>
-        {restaurantId !== null ? <SavePreview restaurantId={restaurantId} itemId={itemId} saved={data.allergens} allergens={allergens} /> : null}
+        {restaurantId !== null ? <SavePreview restaurantId={restaurantId} itemId={itemId} saved={data.allergens} allergens={allergens} onSeen={setSeen} /> : null}
         {blocked && restaurantId !== null ? <p className="iv-note">{blocked}</p> : null}
         {warning ? (
           <p role="status" className="iv-said" data-testid="ivn-kcal-warning">

@@ -787,6 +787,8 @@ export interface ItemNutrition {
 export interface SaveItemNutritionBody {
   figures: (Partial<NutritionFigures> & { basis: NutritionBasis; source: NutritionSource; sourceRef?: string | null }) | null;
   allergens: Array<{ allergen: Allergen; status: AllergenStatus }>;
+  /** The token of the preview the person saw for exactly these allergens (r112). */
+  reachSeen?: string;
 }
 
 export interface NutritionDraft {
@@ -862,6 +864,8 @@ export interface ReachPreview {
   changes: ReachChange[];
   unread: number;
   recipes: number;
+  /** What this preview showed; a save that sends it back is refused (409) if the answer moved meanwhile (r112). */
+  token?: string;
 }
 
 export async function getAllergenReach(itemId: string, restaurantId?: string): Promise<AllergenReach> {

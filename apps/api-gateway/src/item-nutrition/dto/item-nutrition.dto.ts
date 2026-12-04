@@ -69,6 +69,12 @@ export class SaveItemNutritionDto {
   @ValidateNested({ each: true })
   @Type(() => AllergenStatementDto)
   allergens: AllergenStatementDto[];
+
+  @ApiPropertyOptional({ description: "The token of the save-impact preview the person saw (r112); a different answer now is a 409" })
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  reachSeen?: string;
 }
 
 /** r111 g3: the allergens as they would be saved, for the save-impact preview. Saves nothing. */
