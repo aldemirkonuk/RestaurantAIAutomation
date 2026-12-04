@@ -690,8 +690,8 @@ const seats = analysis<SeatsRegister>({
       table: {
         cols: [
           { key: 't', label: 'Table' },
-          { key: 'c', label: 'Checks', numeric: true },
-          { key: 'r', label: 'Taken', numeric: true },
+          { key: 'c', label: 'Checks', numeric: true, bar: true },
+          { key: 'r', label: 'Taken', numeric: true, bar: true },
           { key: 'a', label: 'Avg check', numeric: true },
           { key: 'w', label: 'Wine attach', numeric: true },
         ],
@@ -877,6 +877,8 @@ const service = analysis<ServiceRegister>({
         cols: [
           { key: 'n', label: 'Server' },
           { key: 'c', label: 'Checks', numeric: true },
+          // r112 g4: takings, the measure the bars rank, with a bar in each cell.
+          { key: 'r', label: 'Taken', numeric: true, bar: true },
           { key: 'a', label: 'Avg check', numeric: true },
           { key: 'w', label: 'Wine attach', numeric: true },
           { key: 't', label: 'Tip', numeric: true },
@@ -886,11 +888,12 @@ const service = analysis<ServiceRegister>({
           cells: [
             w.name,
             figure(w.checks),
+            money(w.revenue, 'table'),
             money(w.avgCheck, 'table'),
             ratioPct(w.wineAttachRate),
             ratioPct(w.tipPct),
           ],
-          raw: [w.name, w.checks ?? null, w.avgCheck ?? null, w.wineAttachRate ?? null, w.tipPct ?? null],
+          raw: [w.name, w.checks ?? null, w.revenue ?? null, w.avgCheck ?? null, w.wineAttachRate ?? null, w.tipPct ?? null],
         })),
         whole: s.waiters.length <= 40,
       },

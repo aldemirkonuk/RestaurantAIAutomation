@@ -731,8 +731,8 @@ const till = analysis<TillWindow>({
     const getTable = once((): TableSpec => ({
         cols: [
           { key: 'day', label: 'Day' },
-          { key: 'taken', label: 'Taken', numeric: true },
-          ...(counted ? [{ key: 'checks', label: 'Checks', numeric: true }] : []),
+          { key: 'taken', label: 'Taken', numeric: true, bar: true as const },
+          ...(counted ? [{ key: 'checks', label: 'Checks', numeric: true, bar: true as const }] : []),
         ],
         rows: w.dailySeries.map((d) => ({
           key: d.date,
