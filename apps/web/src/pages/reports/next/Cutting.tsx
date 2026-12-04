@@ -182,7 +182,7 @@ export function TillWindowPicker({
     {onCompare && compareOffered(days) && (
       <button
         type="button"
-        className="rp-mini rp-ink rp-focus rp-no-drag"
+        className="rp-mini rp-ink rp-focus rp-no-drag rp-hit"
         aria-pressed={compare}
         onClick={() => onCompare(!compare)}
       >

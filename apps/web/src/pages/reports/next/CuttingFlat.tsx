@@ -398,7 +398,7 @@ export default function CuttingFlat({
           <button
             ref={backRef}
             type="button"
-            className="rp-btn rp-ink rp-focus rp-flat__back"
+            className="rp-btn rp-ink rp-focus rp-flat__back rp-hit"
             onClick={onClose}
           >
             <ArrowLeft size={14} strokeWidth={1.8} aria-hidden />
