@@ -90,6 +90,7 @@ import { useHousePercent } from './useHousePercent';
 import { useListTax } from './useListTax';
 import { useSayGrams } from './WeighBox';
 import { useDrinkSold, useSayServes } from './DrinkSold';
+import RecipeSoldThrough from './RecipeSoldThrough';
 import WhatIsInAServe from './WhatIsInAServe';
 import YieldForm from './YieldForm';
 import { NO_COST_DIFFERENCE, costDifference, diffLines, diffMeta } from './versionDiff';
@@ -879,6 +880,7 @@ function Sheet({ owner, holdRoom }: { owner: RecipeOwner; holdRoom: boolean }) {
         saySold={saySold}
       />
       <WhatIsInAServe data={data} unsaved={canEdit && dirty} id={`rcp-whatisin-${cocktailId}`} mayEdit={canEdit} />
+      <RecipeSoldThrough kind={owner.kind} id={owner.id} sayMoney={sayMoney} />
       <RecipeTaste
         kind={owner.kind}
         subjectId={cocktailId}

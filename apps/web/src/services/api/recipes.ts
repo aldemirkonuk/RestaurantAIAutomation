@@ -709,6 +709,25 @@ export interface DrawnBy {
   cycle: boolean;
 }
 
+/** Where a drink or dish is sold (GET .../sold-through; r112 inventory g1). */
+export type SoldGroupUnread = { readable: false; reason: string };
+export interface SoldThrough {
+  kind: 'drink' | 'dish';
+  onMenu:
+    | {
+        readable: true;
+        currentMenus: number;
+        lines: Array<{ menuId: string; menuName: string | null; section: string | null; lineName: string }>;
+        /** Only for a role that sees the house's money; absent otherwise. */
+        price?: MenuPrice;
+      }
+    | SoldGroupUnread;
+  atTill:
+    | { readable: true; lines: Array<{ id: string; source: string; itemName: string; category: string | null; saleUnit: string | null }>; why?: string }
+    | SoldGroupUnread;
+  drawnBy: { component: true } | null;
+}
+
 export const dishesApi = {
   /** A drink's till sales over the last 30 house days; quantities only. */
   async drinkSold(restaurantId: string, cocktailId: string): Promise<RecipeSold> {
@@ -716,6 +735,16 @@ export const dishesApi = {
     // A read answer without its days is unread, never thirty empty days.
     if (r.data?.readable === true && !Array.isArray(r.data.days)) throw new Error('The sales came back without their days.');
     if (typeof r.data?.readable !== 'boolean') throw new Error('The sales came back in a shape this page does not read.');
+    return r.data;
+  },
+
+
+  /** Where one drink or dish is sold: current menus, till buttons, and for a component its Drawn by. */
+  async soldThrough(restaurantId: string, kind: 'drink' | 'dish', id: string): Promise<SoldThrough> {
+    const path = kind === 'drink' ? 'cocktails' : 'dishes';
+    const r = await apiClient.get<SoldThrough>(`${base(restaurantId)}/${path}/${encodeURIComponent(id)}/sold-through`);
+    // An answer without both groups is unread, never "sold nowhere".
+    if (!r.data?.onMenu || !r.data?.atTill) throw new Error('Where this is sold came back without its groups.');
     return r.data;
   },
 
