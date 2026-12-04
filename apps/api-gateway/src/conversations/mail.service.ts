@@ -30,11 +30,13 @@ import type {
   MailSummary,
   MailThreadNote,
   MailThreadPage,
+  MailSeenBy,
   MailThreadRow,
   MailThreadsPage,
 } from "./mail.types";
 import { isNotNowChoice, needsHouseClock, notNowUntil } from "./mail.not-now";
 import { alsoToCandidates, houseOwnAddresses } from "../communications/letters/also-to";
+import { houseMembersInRoles, OWNER_AND_MANAGER } from "../common/tenant/live-membership";
 
 /**
  * The server read model behind the /communications Mail tab (founder /goal
@@ -899,6 +901,12 @@ export class MailService {
           opts.userId,
         )
       : [];
+    // r112 g2: who else in the house (owners and managers) has seen this thread, newest page only.
+    const seenBy = withhold
+      ? []
+      : before
+        ? undefined
+        : await this.seenByOthers(houseId, person?.key ?? null, key, opts.userId, kept);
     return {
       key,
       subject:
@@ -949,6 +957,7 @@ export class MailService {
       notes: notes ?? [],
       notesRead: notes !== null,
       alsoTo,
+      ...(seenBy === undefined ? {} : { seenBy }),
     };
   }
 
@@ -980,6 +989,55 @@ export class MailService {
     } catch (e) {
       this.logger.error(`mail also-to read failed: ${(e as Error)?.message}`);
       return [];
+    }
+  }
+
+  /**
+   * Who else in the house has seen this thread (r112 mail-gap g2, mail_thread_seen_by): the house's
+   * CURRENT owners and managers only (live membership, read now), never the viewer, never staff.
+   * `current` says their mark reaches the thread's newest letter a person wrote in. Null when the
+   * marks or the members could not be read: the page says so, never "no one".
+   */
+  private async seenByOthers(
+    houseId: string,
+    personKey: string | null,
+    threadKey: string,
+    viewer: string | null | undefined,
+    newestFirst: any[],
+  ): Promise<MailSeenBy[] | null> {
+    if (!personKey) return [];
+    try {
+      const { data, error } = await this.db.rpc("mail_thread_seen_by", {
+        p_restaurant_id: houseId,
+        p_person_key: personKey,
+        p_thread_key: threadKey,
+      });
+      if (error) throw new Error(error.message);
+      const managers = new Set(await houseMembersInRoles(this.db, houseId, OWNER_AND_MANAGER));
+      const marks = ((data ?? []) as any[]).filter(
+        (r) => typeof r.user_id === "string" && managers.has(r.user_id) && r.user_id !== viewer && typeof r.seen_through === "string",
+      );
+      if (!marks.length) return [];
+      const { data: people, error: peopleError } = await this.db
+        .from("users")
+        .select("user_id, name, email")
+        .in("user_id", marks.map((r) => r.user_id));
+      if (peopleError) throw new Error(peopleError.message);
+      const named = new Map<string, string>();
+      for (const u of (people ?? []) as any[]) {
+        const n = typeof u.name === "string" && u.name.trim() ? u.name.trim() : typeof u.email === "string" ? u.email : "";
+        if (n) named.set(String(u.user_id), n);
+      }
+      const newest = newestFirst.find((m) => direction(m.direction) === "inbound" && m.automatic !== true);
+      const newestAt = newest ? Date.parse(String(newest.received_at ?? newest.at)) : NaN;
+      return marks.map((r) => ({
+        name: named.get(r.user_id) ?? "Someone in the house",
+        at: r.seen_through,
+        current: Number.isNaN(newestAt) || Date.parse(r.seen_through) >= newestAt,
+      }));
+    } catch (e) {
+      this.logger.error(`mail seen-by read failed: ${(e as Error)?.message}`);
+      return null;
     }
   }
 

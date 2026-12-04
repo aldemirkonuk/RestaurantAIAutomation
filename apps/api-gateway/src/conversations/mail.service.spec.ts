@@ -687,7 +687,7 @@ describe("getThread: one key, two vendors", () => {
     expect(
       queries.filter(
         (q) =>
-          !["conversation_attachments", "procurement_conversations", "mail_thread_notes"].includes(q.name),
+          !["conversation_attachments", "procurement_conversations", "mail_thread_notes", "mail_thread_seen_by"].includes(q.name),
       ),
     ).toHaveLength(1);
     expect(queries[0].payload).toMatchObject({
@@ -723,6 +723,8 @@ describe("getThread: one key, two vendors", () => {
       "conversation_attachments",
       "procurement_conversations",
       "mail_thread_notes",
+      // r112 g2: who else has seen it, for an owner.
+      "mail_thread_seen_by",
     ]);
     expect(queries[0].payload).toMatchObject({ p_provider_id: null });
     expect(page.person?.providerId).toBe(V1);

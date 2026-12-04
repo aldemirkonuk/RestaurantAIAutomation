@@ -338,6 +338,20 @@ export interface MailThreadPage {
    * manager on the newest page; absent or empty otherwise. Offered, never chosen.
    */
   alsoTo?: string[];
+  /**
+   * Who else in the house has seen this thread (r112 g2): current owners and managers, the viewer
+   * left out, on the newest page. `[]` for a staff viewer; null when it could not be read.
+   */
+  seenBy?: MailSeenBy[] | null;
+}
+
+/** One owner's or manager's mark on a thread (r112 g2). */
+export interface MailSeenBy {
+  name: string;
+  /** Through which letter's time they were shown the thread. */
+  at: string;
+  /** Their mark reaches the thread's newest letter a person wrote in. */
+  current: boolean;
 }
 
 /** The answer to POST /mail/thread/seen. */
