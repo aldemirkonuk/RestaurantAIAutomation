@@ -733,7 +733,15 @@ describe('useReportsNextData — no till window is read ahead without intent (pe
   const TILL = (d: number) => `/analytics/pos-revenue/r1?days=${d}`;
   let idle: Array<() => void>;
   function arrange() {
+    // A clean house, as the hover describe below arranges it: a warm read or a
+    // placeholder sheet left by an earlier test must not decide this one.
+    forgetWarm();
+    sessionStorage.clear();
+    auth.rid = 'r1';
     auth.role = 'owner';
+    prefs.isPlaceholderData = false;
+    prefs.error = null;
+    prefs.userId = 'u1';
     idle = [];
     (globalThis as { requestIdleCallback?: unknown }).requestIdleCallback = (fn: () => void) => idle.push(fn);
     (globalThis as { cancelIdleCallback?: unknown }).cancelIdleCallback = () => {};
@@ -756,7 +764,8 @@ describe('useReportsNextData — no till window is read ahead without intent (pe
     await waitFor(() => expect(result.current.registers.till?.loading).toBe(false));
     await new Promise((r) => setTimeout(r, 300)); // past the old 200 ms fallback timer
     expect(idle).toHaveLength(0); // nothing queued for idle time
-    expect(paths().filter((p) => p !== READING)).toEqual([TILL(30)]);
+    // The till's windows only: the house currency is a page read, not a window.
+    expect(paths().filter((p) => p.startsWith('/analytics/pos-revenue/'))).toEqual([TILL(30)]);
   });
 
   it('a hover still reads exactly the window it points at', async () => {

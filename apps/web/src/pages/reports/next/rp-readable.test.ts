@@ -16,7 +16,8 @@ const MERGED: ReadersOf = (id) =>
 describe('the sheet a role is handed is one it can read', () => {
   it('staff open on readable cuttings only, as many as the house sheet holds, desk last', () => {
     const { ids, slots } = defaultIdsFor('staff', MERGED);
-    expect(ids).toEqual(['reading', 'goals', 'week', 'ahead', 'restock', 'writing']);
+    // DEFAULT_ON's own order (week before goals since d41546ff9, the phone sheet).
+    expect(ids).toEqual(['reading', 'week', 'goals', 'ahead', 'restock', 'writing']);
     expect(ids.every((id) => readableBy(id, 'staff', MERGED))).toBe(true);
     // Packed: no cutting overlaps another.
     const cells = new Set<string>();

@@ -41,7 +41,8 @@ const series: CatSeries = {
 describe('the lazy CatPlot keeps both merged behaviours', () => {
   it('[REVERT-FAILS] draws the prior label and no more than the phone cap', async () => {
     const { container } = render(<CatPlot series={series} kind="line" />);
-    await screen.findByRole('img', { name: /the prior 365 days dashed beside it/ });
+    // A plot a key can walk is a group described as a chart (role="img" only when it has no keys).
+    await screen.findByRole('group', { name: /the prior 365 days dashed beside it/ });
     const dots = container.querySelectorAll('.recharts-line-curve').length;
     expect(dots).toBeGreaterThan(0);
     const n = Number(/(\d+) of 365/.exec(container.textContent ?? '')?.[1]);

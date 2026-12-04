@@ -30,8 +30,10 @@ const SEATS = {
   checksInWindow: 40,
   dataStatus: 'live',
   tables: [
-    { tableId: 't1', label: 'T1', seats: 4, checks: 12, revenue: 900, covers: 30, avgCheck: 75 },
-    { tableId: 't2', label: 'T2', seats: 2, checks: 3, revenue: 120, covers: 6, avgCheck: null },
+    // Every check priced (r111 g1): only then are takings a known whole, so
+    // the running share is drawn.
+    { tableId: 't1', label: 'T1', seats: 4, checks: 12, revenue: 900, covers: 30, avgCheck: 75, unpricedChecks: 0 },
+    { tableId: 't2', label: 'T2', seats: 2, checks: 3, revenue: 120, covers: 6, avgCheck: null, unpricedChecks: 0 },
   ],
 };
 

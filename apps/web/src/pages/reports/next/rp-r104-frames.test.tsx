@@ -101,6 +101,10 @@ describe('a phone draws few enough points that a long window is not held (r103 7
 
 describe('entering Arrange does not hold one urgent frame (r103 7b)', () => {
   it('[REVERT-FAILS] the Arrange tap sets the draft and the arranging flag inside a transition', () => {
-    expect(page).toMatch(/startTransition\(\(\) => \{\s*setDraft\([\s\S]*?\);\s*setArranging\(true\);\s*\}\);/);
+    // The undo history (r108 g4) writes the draft through writeDraft and clears its
+    // own past in the same transition; the draft and the flag are still inside it.
+    expect(page).toMatch(
+      /startTransition\(\(\) => \{[^}]*?(?:setDraft|writeDraft)\([\s\S]*?\);\s*setArranging\(true\);\s*\}\);/,
+    );
   });
 });

@@ -88,9 +88,10 @@ describe('Cutting on the till at 90 days', () => {
     </MemoryRouter>
   );
 
-  it('draws the chart with the working closed behind its button, formatting each day twice, not four times', () => {
+  it('draws the chart with the working closed behind its button, formatting each day twice, not four times', async () => {
     render(sheet('area'));
-    expect(screen.getByTestId('chart').getAttribute('data-points')).toBe('90');
+    // The drawing loads on demand behind its outline (r104 g4, rp-plot-lazy).
+    expect((await screen.findByTestId('chart')).getAttribute('data-points')).toBe('90');
     expect(screen.getByRole('button', { name: 'Show the working' })).toBeTruthy();
     expect(shortDaySpy.calls).toBe(180);
   });
