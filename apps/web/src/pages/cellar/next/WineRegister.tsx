@@ -355,7 +355,7 @@ export default function WineRegister({ data }: { data: CellarData }) {
       <hr className="cl-rule" style={{ margin: '14px 0' }} />
 
       {/* ── the control rail ─────────────────────────────────────────────── */}
-      <div className="cl-row-controls" data-hold={data.booking ? 'true' : undefined}>
+      <div className="cl-row-controls cl-wine-rail" data-hold={data.booking ? 'true' : undefined}>
         <label htmlFor="cl-search" className="cl-sr">
           Search the register
         </label>
