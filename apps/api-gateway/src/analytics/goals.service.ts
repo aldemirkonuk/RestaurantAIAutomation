@@ -1288,7 +1288,9 @@ OUTPUT — respond with ONLY valid JSON, no prose, no code fence:
       timezone: zone,
       zoneUnset: false,
       posConnected: true,
-      revenue: current,
+      // Checks rang and none carried a total: the sum of nothing is not a $0
+      // day, it is takings the till did not state (r112 reports).
+      revenue: noTotals(pricedRowCount, rowCount) ? null : current,
       checkCount: rowCount,
       pricedCheckCount: pricedRowCount ?? rowCount,
       dailySeries: dailyDates.map((date, i) => ({
@@ -1315,7 +1317,7 @@ OUTPUT — respond with ONLY valid JSON, no prose, no code fence:
       prior: {
         from: priorFrom,
         to: priorTo,
-        revenue: before.current,
+        revenue: noTotals(before.pricedRowCount, before.rowCount) ? null : before.current,
         checkCount: before.rowCount,
         pricedCheckCount: before.pricedRowCount ?? before.rowCount,
         dailySeries: before.dailyDates.map((date, i) => ({
@@ -1325,6 +1327,11 @@ OUTPUT — respond with ONLY valid JSON, no prose, no code fence:
       },
     };
   }
+}
+
+/** Checks were read, and not one carried a total: the takings are unknown, not $0. */
+function noTotals(priced: number | undefined, rows: number): boolean {
+  return rows > 0 && (priced ?? rows) === 0;
 }
 
 /**

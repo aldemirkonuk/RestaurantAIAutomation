@@ -414,6 +414,26 @@ describe("GoalsService.getPosRevenueWindow", () => {
     expect(result.dailySeries).toEqual([{ date: LA_TODAY, revenue: 100 }]);
   });
 
+  it("[REVERT-FAILS] checks that all carry no total give takings of null, never $0 (r112 reports)", async () => {
+    const day = `${LA_TODAY}T19:00:00Z`;
+    const { service } = makeGoals({
+      pos_checks: (call) =>
+        call === 0
+          ? [{ id: "c1" }]
+          : [
+              { total: null, opened_at: day, closed_at: day, items: [] },
+              { total: null, opened_at: day, closed_at: day, items: [] },
+            ],
+    });
+
+    const result = await service.getPosRevenueWindow("r1", 30);
+
+    expect(result.revenue).toBeNull();
+    expect(result.checkCount).toBe(2);
+    expect(result.pricedCheckCount).toBe(0);
+    expect(result.dailySeries).toEqual([]);
+  });
+
   it("the avg_check goal averages over the checks that carry a total", async () => {
     const day = `${LA_TODAY}T19:00:00Z`;
     const { service } = makeGoals({

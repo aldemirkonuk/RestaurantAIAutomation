@@ -168,6 +168,50 @@ describe('the till does not count an unpriced check as a $0 sale (r111 reports)'
   });
 });
 
+describe('the till says when takings are not known, and when two windows do not cover the same checks (r112 reports)', () => {
+  const fig = (v: ReturnType<typeof till.view>, label: string) => v.figures.find((f) => f.label === label)?.value;
+
+  it('[REVERT-FAILS] checks that all carry no total say the takings are not known, not that no check fell', () => {
+    const v = till.view(
+      read({ ...OLD_PAYLOAD, revenue: null, checkCount: 40, pricedCheckCount: 0, dailySeries: [] }),
+      ctx,
+    );
+    expect(String(v.say)).toBe('40 checks rang and none carried a total, so the takings are not known.');
+    expect(fig(v, 'Taken')).toBe('—');
+    expect(String(v.say)).not.toContain('no check fell');
+  });
+
+  // 60 days read as one: 30 shown, 30 prior. Prior had 30 unpriced of 100, the shown none.
+  const day = (n: number) => `2026-07-${String(n).padStart(2, '0')}`;
+  const series = Array.from({ length: 4 }, (_, i) => ({ date: day(i + 1), revenue: 100, checks: 10 }));
+  const doubled = (shown: { checks: number; priced: number }, whole: { checks: number; priced: number }) =>
+    till.withShown!(
+      read({
+        ...OLD_PAYLOAD,
+        from: day(1),
+        to: day(4),
+        days: 4,
+        revenue: 400,
+        checkCount: whole.checks,
+        pricedCheckCount: whole.priced,
+        dailySeries: series,
+      }),
+      read({ ...OLD_PAYLOAD, revenue: 200, checkCount: shown.checks, pricedCheckCount: shown.priced }),
+    );
+  const cctx = { days: 2, compare: true };
+
+  it('[REVERT-FAILS] a prior half with unpriced checks leaves the percentage unsaid and says why', () => {
+    const v = till.view(doubled({ checks: 20, priced: 20 }, { checks: 40, priced: 30 }), cctx);
+    expect(fig(v, 'Against the prior window')).toBe('—');
+    expect(v.notes.join(' ')).toContain('0 checks in this window and 10 checks in the prior carried no total');
+  });
+
+  it('keeps the percentage when both halves are fully priced', () => {
+    const v = till.view(doubled({ checks: 20, priced: 20 }, { checks: 40, priced: 40 }), cctx);
+    expect(fig(v, 'Against the prior window')).toBe('0.0%');
+  });
+});
+
 /** The gateway's sentence (`house-day.ts` HOUSE_ZONE_UNSET_PACE), as it arrives. */
 const NO_ZONE_PACE =
   "This house's time zone isn't set, so the deadline has no midnight on the house's clock and the pace is not judged. An owner or manager can set it in Settings, under Time zone.";
