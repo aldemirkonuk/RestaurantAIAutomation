@@ -9,6 +9,7 @@
  * the rule #1144 gave the goal.
  */
 import { AdvancedAnalyticsService } from "./advanced-analytics.service";
+import { postgrestOr } from "../common/testing/capped-postgrest";
 
 const HOUSE = "house-1";
 const NOW = new Date("2026-11-12T12:00:00Z");
@@ -21,12 +22,30 @@ function client(tables: Record<string, Row[]>, failing = new Set<string>()) {
   return {
     from(table: string) {
       const filters: ((r: Row) => boolean)[] = [];
+      // Honoured, not ignored: the spend span starts at the earliest order
+      // (firstOrderAt reads `.order(col, ascending).limit(1)`, #1616), and a
+      // no-op here handed it whichever row came first in the fixture.
+      let orderBy: string | null = null;
+      let limit = Infinity;
+      const rows = () => {
+        const all = (tables[table] ?? []).filter((r) =>
+          filters.every((f) => f(r)),
+        );
+        if (orderBy) {
+          const k = orderBy;
+          // Ascending, nulls last, as PostgREST orders by default.
+          all.sort((a, b) =>
+            a[k] == null ? 1 : b[k] == null ? -1 : String(a[k]) < String(b[k]) ? -1 : String(a[k]) > String(b[k]) ? 1 : 0,
+          );
+        }
+        return all.slice(0, limit);
+      };
       const q: any = {
         select: () => q,
         // readWholeWindow's keyset steps (reports lane r3). With no count, a
         // short page is the last one.
-        order: () => q,
-        limit: () => q,
+        order: (c: string) => ((orderBy = c), q),
+        limit: (n: number) => ((limit = n), q),
         gt: (c: string, v: string) => (
           filters.push((r) => String(r[c]) > v),
           q
@@ -40,6 +59,8 @@ function client(tables: Record<string, Row[]>, failing = new Set<string>()) {
           filters.push((r) => vs.includes(r[c])),
           q
         ),
+        // loadOrders files an order by either date (created or delivered).
+        or: (expr: string) => (filters.push(postgrestOr(expr)), q),
         maybeSingle: () =>
           Promise.resolve({
             data:
@@ -52,12 +73,7 @@ function client(tables: Record<string, Row[]>, failing = new Set<string>()) {
           Promise.resolve(
             failing.has(table)
               ? { data: null, error: { code: "57014", message: "timeout" } }
-              : {
-                  data: (tables[table] ?? []).filter((r) =>
-                    filters.every((f) => f(r)),
-                  ),
-                  error: null,
-                },
+              : { data: rows(), error: null },
           ).then(res, rej),
       };
       return q;
@@ -143,6 +159,10 @@ describe("spend pacing: an uncosted order is unknown, never $0", () => {
       delivered("a", 5, 300),
       delivered("x", 3, null),
       delivered("b", 40, 200),
+      // The records must reach back past the earlier window for it to be
+      // summed at all (purchasing-span.ts, #1616): days before the first
+      // order are unknown, not days without buying.
+      delivered("c", 100, 100),
     ]).getCashflow(HOUSE);
     expect(out.spendLast30d).toBeNull(); // was 300: the uncosted order read as $0
     expect(out.spendPrev30d).toBe(200); // a window with none is still summed

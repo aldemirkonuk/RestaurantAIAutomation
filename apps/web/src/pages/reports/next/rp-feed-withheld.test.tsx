@@ -39,7 +39,8 @@ vi.mock('./useReportExports', () => ({ useReportExports: () => ({}) }));
 
 import { useReportsNextData } from './useReportsNextData';
 import { CATALOGUE } from './rp-catalogue';
-import { failureLine, withheldSentenceWords } from './rp-format';
+import { failureLine } from './rp-format';
+import { withheldSentences, type ReadingRows } from './rp-registers-trade';
 import type { AnalysisId } from './rp-sheet';
 
 const READING = '/analytics/insights/r1?limit=40';
@@ -56,6 +57,18 @@ function wrapper() {
   return ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={qc}>{children}</QueryClientProvider>
   );
+}
+/**
+ * The words of a view's `say`, which may carry its next step as links
+ * (withStep, r36 gap 5): the sentence is read, not the element's toString.
+ */
+function words(node: unknown): string {
+  if (node == null || typeof node === 'boolean') return '';
+  if (typeof node === 'string' || typeof node === 'number') return String(node);
+  if (Array.isArray(node)) return node.map(words).join('');
+  const el = node as { type?: unknown; props?: { children?: unknown } };
+  if (typeof el.type === 'function') return words((el.type as (p: unknown) => unknown)(el.props));
+  return words(el.props?.children);
 }
 const paths = () => api.get.mock.calls.map((c) => String(c[0]));
 const mount = (showing: AnalysisId[]) =>
@@ -135,30 +148,30 @@ describe('r108 — the feed says how many sentences it kept back', () => {
   const ctx = { days: 30 };
 
   it('[REVERT-FAILS] a short feed counts what was withheld, under the sentences it kept', () => {
-    const feed = reading.select({ insights: [SENTENCE], withheldForRole: 2 }) as { rows: unknown[]; withheld: number };
-    expect(feed.withheld).toBe(2);
-    expect(feed.rows).toHaveLength(1);
+    const feed = reading.select({ insights: [SENTENCE], withheldForRole: 2 }) as ReadingRows;
+    expect(feed.withheldForRole).toBe(2);
+    expect(feed).toHaveLength(1);
     const view = reading.view(feed, ctx);
     expect(view.say).toBeUndefined();
-    expect(view.notes).toContain(withheldSentenceWords(2));
+    expect(view.notes).toContain(withheldSentences(2));
   });
 
   it('[REVERT-FAILS] a feed kept whole is not drawn as a quiet house', () => {
     const view = reading.view(reading.select({ insights: [], withheldForRole: 4 }), ctx);
-    expect(String(view.say)).toContain(withheldSentenceWords(4));
-    expect(String(view.say)).not.toMatch(/no insight for this restaurant yet/);
+    expect(words(view.say)).toContain(withheldSentences(4));
+    expect(words(view.say)).not.toMatch(/no insight for this restaurant yet/);
   });
 
   it('a holder’s feed carries no withheld sentence at all', () => {
     const view = reading.view(reading.select({ insights: [SENTENCE] }), ctx);
-    expect(view.notes.some((n) => /kept to owners and managers/.test(String(n)))).toBe(false);
+    expect(view.notes.some((n) => /written for owners and managers/.test(String(n)))).toBe(false);
     const quiet = reading.view(reading.select({ insights: [] }), ctx);
-    expect(String(quiet.say)).toMatch(/no insight for this restaurant yet/);
+    expect(words(quiet.say)).toMatch(/no insight for this restaurant yet/);
   });
 
   it('one sentence is said in the singular', () => {
-    expect(withheldSentenceWords(1)).toBe(
-      '1 sentence is about sales, money, suppliers or people, kept to owners and managers. Nothing about it is claimed here.',
+    expect(withheldSentences(1)).toBe(
+      '1 sentence is about money, the till or a named person, and is written for owners and managers.',
     );
   });
 });

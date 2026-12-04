@@ -54,6 +54,7 @@ import { readOverdueContext } from "../procurement/overdue-order-reads";
 import { HouseFrame, houseFrame } from "../common/house-frame";
 import { DataClass } from "../ask-readings/reading-data-classes";
 import { insightsForRole, lensHidden } from "./role-reads";
+import { registerReadable, withheldRegister } from "./report-registers-role";
 
 /**
  * AdvancedAnalyticsService — the second wave of catalogue features.
@@ -264,15 +265,26 @@ export class AdvancedAnalyticsService {
     const client = this.dbService.getClient();
     // Ascending order puts nulls last, so a delivery date is read when any
     // order has one.
+    // Each read names its column as a literal so the read-columns guard
+    // (ADR 0074) checks it: a column list held in a variable is a read
+    // nobody checks.
     const earliest = async (column: "created_at" | "delivered_at") => {
-      const { data, error } = await client
-        .from("procurement_orders")
-        .select(column)
-        .eq("restaurant_id", restaurantId)
-        .order(column, { ascending: true })
-        .limit(1);
+      const { data, error } =
+        column === "created_at"
+          ? await client
+              .from("procurement_orders")
+              .select("created_at")
+              .eq("restaurant_id", restaurantId)
+              .order("created_at", { ascending: true })
+              .limit(1)
+          : await client
+              .from("procurement_orders")
+              .select("delivered_at")
+              .eq("restaurant_id", restaurantId)
+              .order("delivered_at", { ascending: true })
+              .limit(1);
       if (error) throw error;
-      const v = Array.isArray(data) ? data[0]?.[column] : null;
+      const v = Array.isArray(data) ? (data[0] as Record<string, unknown> | undefined)?.[column] : null;
       return v ? String(v) : null;
     };
     try {
@@ -1099,6 +1111,10 @@ export class AdvancedAnalyticsService {
     const startedAt = Date.now();
     const menuHidden = sees ? lensHidden("menuEngineering", sees) : [];
     const cashHidden = sees ? lensHidden("cashflow", sees) : [];
+    // Figures of record are the house's cost and margin (r108, #2204): a
+    // role that may not read the register is not read it here either, and is
+    // answered as its own route answers it (`withheldRegister`).
+    const financialHidden = sees ? !registerReadable("financial", sees) : false;
     const [
       financial,
       risk,
@@ -1109,21 +1125,28 @@ export class AdvancedAnalyticsService {
       insights,
       goals,
     ] = await Promise.allSettled([
-      this.analyticsService.getFinancialSummary(restaurantId, 0, gate),
+      financialHidden
+        ? null
+        : this.analyticsService.getFinancialSummary(restaurantId, 0, gate),
       this.analyticsService.getRiskProfile(restaurantId, gate),
       this.analyticsService.getInventoryScience(restaurantId),
       menuHidden.length ? null : this.getMenuEngineering(restaurantId),
       this.getSeasonality(restaurantId),
       cashHidden.length ? null : this.getCashflow(restaurantId),
       this.insightGenerator.getStored(restaurantId, { limit: 8 }),
-      this.goalsService.listGoals(restaurantId, "active", gate),
+      // The role's own goal gate: a goal it may not read is a stub (r108).
+      this.goalsService.listGoals(
+        restaurantId,
+        "active",
+        sees ? { ...gate, goalSees: sees } : gate,
+      ),
     ]);
     const ok = (r: PromiseSettledResult<any>) =>
       r.status === "fulfilled" ? r.value : null;
     const inventoryScience = ok(invSci);
     const menuFull = ok(menu);
     return {
-      financial: ok(financial),
+      financial: financialHidden ? withheldRegister("financial") : ok(financial),
       risk: ok(risk),
       inventory: inventoryScience
         ? {

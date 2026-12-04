@@ -142,7 +142,10 @@ describe('the stylesheets', () => {
     expect(t).toMatch(/\.rp-stack__item > \.rp-cut \{\s*flex: 1 1 auto;\s*height: auto;/);
     // Text cards grow (minHeight), chart cards hold the slot (height): the split Sheet.tsx makes.
     const sheet = css('Sheet.tsx');
-    expect(sheet).toMatch(/TEXT_IDS\.has\(c\.id\)\s*\?\s*\{ minHeight: slotHeightPx\(c\.slot\.h\) \}\s*:\s*\{ height: slotHeightPx\(c\.slot\.h\) \}/);
+    // A chart card may add the till's held compare row to its slot (r107 g5); it still holds a height.
+    expect(sheet).toMatch(
+      /TEXT_IDS\.has\(c\.id\)\s*\?\s*\{ minHeight: slotHeightPx\(c\.slot\.h\) \}\s*:\s*\{ height: slotHeightPx\(c\.slot\.h\)(?: \+ \(c\.holdPx \?\? 0\))? \}/,
+    );
     // The words say it, so a later reader does not reintroduce growing chart cards.
     expect(t).toMatch(/Chart cards hold the slot as their height and scroll inside \.rp-cut__body/);
   });
