@@ -3,7 +3,7 @@
  * reader gets the fitted bare base64, and the first proof a data URL it can
  * draw (a bare string is not a URL).
  */
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { importMenu, fitPhotoForReading } = vi.hoisted(() => ({
@@ -12,16 +12,14 @@ const { importMenu, fitPhotoForReading } = vi.hoisted(() => ({
 }))
 vi.mock('../../services/api/menus', () => ({ importMenu }))
 vi.mock('../../lib/fitPhoto', () => ({ fitPhotoForReading }))
-vi.mock('../scanner/CameraCapture', () => ({
-  CameraCapture: ({ onCapture }: { onCapture: (image: string) => void }) => (
-    <button type="button" onClick={() => onCapture('/9j/WHOLE')}>
-      Take the photo
-    </button>
-  ),
-}))
+vi.mock('../../lib/photoDataUrl', () => ({ fileToDataUrl: async () => '/9j/WHOLE' }))
 
 import { MenuScanUpload } from './MenuScanUpload'
 
+const take = () =>
+  fireEvent.change(document.querySelector('input[type="file"]') as HTMLInputElement, {
+    target: { files: [new File([new Uint8Array([1])], 'menu.jpg', { type: 'image/jpeg' })] },
+  })
 const onSuccess = vi.fn()
 
 beforeEach(() => {
@@ -33,7 +31,7 @@ beforeEach(() => {
 describe('MenuScanUpload sends the photo fitted', () => {
   it('a taken photo is fitted, the reader gets the fitted base64, and the proof its data URL', async () => {
     render(<MenuScanUpload onSuccess={onSuccess} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Take the photo' }))
+    take()
     await waitFor(() => expect(onSuccess).toHaveBeenCalled())
     expect(fitPhotoForReading).toHaveBeenCalledWith('/9j/WHOLE')
     expect(importMenu).toHaveBeenCalledWith('scan', { imageBase64: '/9j/FIT' }, expect.objectContaining({ onReading: expect.any(Function) }))

@@ -10,6 +10,10 @@ export interface CountGood {
   uom: string | null
   locationId: string | null
   lastCountedAt: string | null
+  /** The good's par (threshold_min) in its own unit; null when none is set. */
+  par: number | null
+  /** The good's own vendor; null when it has none. */
+  providerId: string | null
 }
 
 type Raw = Record<string, unknown>
@@ -29,7 +33,65 @@ export function toCountGood(row: unknown): CountGood | null {
     uom: text(r.uom) ?? (unitType ? unitType.toLowerCase() : null),
     locationId: text(r.storage_location_id) ?? text(r.storageLocationId),
     lastCountedAt: text(r.lastCountedAt) ?? text(r.last_counted_at),
+    par: wholePar(r.thresholdMin ?? r.threshold_min),
+    providerId: text(r.providerId) ?? text(r.provider_id),
   }
+}
+
+/** A par is a whole number above zero; anything else is "no par". */
+function wholePar(v: unknown): number | null {
+  return typeof v === 'number' && Number.isInteger(v) && v > 0 ? v : null
+}
+
+/** One good the first count can draft an order for (onboarding-r111-g1). */
+export interface FirstOrderLine {
+  goodId: string
+  name: string
+  /** Bottles: par minus what this walk counted. */
+  qty: number
+  /** The good's vendor, or the book's only vendor; null means "pick a vendor on Orders". */
+  providerId: string | null
+}
+
+/**
+ * The first orders, from this walk's own counts (onboarding-r111-g1).
+ * qty = max(0, par - counted), in bottles. Left out: a good this walk did not
+ * count (a Skip is unknown, not 0), a good with no par, a good whose par is a
+ * default the house never chose (`parsConfigured` false), a good at qty 0, and a
+ * good counted in another unit (its par and count are not bottles, and the
+ * goods carry no pack size to turn them into bottles).
+ */
+/**
+ * The pars the system sets itself when a house has chosen none: 3 from a menu
+ * scan (restaurants.default_threshold_min ?? 3) and 6 from a bulk or manual
+ * create (inventory.service.ts). A par with one of these values is not known to
+ * be the house's own until the house has confirmed its pars
+ * (restaurants.threshold_configured).
+ */
+export const DEFAULT_PARS: readonly number[] = [3, 6]
+
+/** True when the house has not chosen its pars and this good's par is one the system set. */
+export function parIsUnchosen(par: number | null, parsConfigured: boolean): boolean {
+  return !parsConfigured && par !== null && DEFAULT_PARS.includes(par)
+}
+
+export function firstOrderLines(
+  goods: CountGood[],
+  counted: Record<string, number>,
+  onlyVendorId: string | null = null,
+  parsConfigured = true,
+): FirstOrderLine[] {
+  const lines: FirstOrderLine[] = []
+  for (const g of goods) {
+    const have = counted[g.id]
+    if (typeof have !== 'number' || g.par === null) continue
+    if (parIsUnchosen(g.par, parsConfigured)) continue
+    if (g.uom !== null && g.uom !== 'bottle') continue
+    const qty = Math.max(0, g.par - have)
+    if (qty === 0) continue
+    lines.push({ goodId: g.id, name: g.name, qty, providerId: g.providerId ?? onlyVendorId })
+  }
+  return lines
 }
 
 /** Goods no count has reached yet. A counted good drops out of a resumed walk. */

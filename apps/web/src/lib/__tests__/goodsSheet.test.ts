@@ -1,0 +1,156 @@
+import { describe, expect, it } from 'vitest'
+import {
+  buildGoods,
+  chunks,
+  guessMapping,
+  parseCsv,
+  readPar,
+  readSheet,
+  readSizeMl,
+  toBulkLines,
+} from '../goodsSheet'
+
+describe('parseCsv', () => {
+  it('reads quoted fields, doubled quotes, CRLF and a BOM', () => {
+    expect(parseCsv('﻿Name,Size\r\n"Barolo, Riserva","750 ml"\r\n"Say ""Hi""",75 cl\n')).toEqual([
+      ['Name', 'Size'],
+      ['Barolo, Riserva', '750 ml'],
+      ['Say "Hi"', '75 cl'],
+    ])
+  })
+
+  it('takes the semicolon an EU spreadsheet saves with', () => {
+    expect(parseCsv('Name;Size\nRioja;0,75 l\n')).toEqual([
+      ['Name', 'Size'],
+      ['Rioja', '0,75 l'],
+    ])
+  })
+
+  it('drops blank lines', () => {
+    expect(parseCsv('Name\n\n,\nA\n')).toEqual([['Name'], ['A']])
+  })
+})
+
+describe('readSheet', () => {
+  it('refuses a sheet over 500 goods, with its count', () => {
+    const text = 'Name\n' + Array.from({ length: 501 }, (_, i) => `Wine ${i}`).join('\n')
+    expect(readSheet(text)).toEqual({ ok: false, reason: 'too-many', rows: 501 })
+  })
+
+  it('takes exactly 500', () => {
+    const text = 'Name\n' + Array.from({ length: 500 }, (_, i) => `Wine ${i}`).join('\n')
+    const read = readSheet(text)
+    expect(read.ok && read.rows.length).toBe(500)
+  })
+
+  it('says a header with no rows, and an empty file', () => {
+    expect(readSheet('Name\n')).toEqual({ ok: false, reason: 'no-rows' })
+    expect(readSheet('')).toEqual({ ok: false, reason: 'empty' })
+  })
+})
+
+describe('readSizeMl', () => {
+  it.each([
+    ['750 ml', 750],
+    ['750ml', 750],
+    ['75 cl', 750],
+    ['0,75 l', 750],
+    ['0.75 L', 750],
+    ['1,5 l', 1500],
+    ['37.5 cl', 375],
+  ])('%s is %i ml', (cell, ml) => expect(readSizeMl(cell)).toBe(ml))
+
+  it.each(['750', 'magnum', '0.7505 l', '10 ml', '20 l', '750 oz', ''])('%s is left unset', (cell) =>
+    expect(readSizeMl(cell)).toBeNull(),
+  )
+})
+
+describe('readPar', () => {
+  it('a whole number of 0 or more', () => {
+    expect(readPar('6')).toEqual({ stated: true, par: 6 })
+    expect(readPar('0')).toEqual({ stated: true, par: 0 })
+  })
+  it('anything else is stated but unread', () => {
+    for (const cell of ['6.5', '-1', 'six', '1,000']) expect(readPar(cell)).toEqual({ stated: true, par: null })
+  })
+  it('a blank is not stated', () => expect(readPar('  ')).toEqual({ stated: false }))
+})
+
+describe('guessMapping', () => {
+  it('finds the usual headings, and leaves the rest out', () => {
+    expect(guessMapping(['Wine', 'Bottle size', 'Par level', 'Supplier', 'Qty'])).toEqual({
+      name: 0,
+      size: 1,
+      par: 2,
+      vendor: 3,
+    })
+    expect(guessMapping(['Qty', 'Notes'])).toEqual({ name: null, size: null, par: null, vendor: null })
+  })
+})
+
+describe('buildGoods', () => {
+  const mapping = { name: 0, size: 1, par: 2, vendor: 3 }
+  const vendors = [{ id: 'v-1', name: 'Suvla Wines' }]
+
+  it('makes one good of the same name and size; the same name in another size stays out (one size per wine)', () => {
+    const { goods, notes } = buildGoods(
+      [
+        ['Chianti Classico', '750 ml', '6', 'Suvla Wines'],
+        ['  chianti   CLASSICO ', '75 cl', '4', ''],
+        ['Chianti Classico', '1,5 l', '', ''],
+      ],
+      mapping,
+      vendors,
+    )
+    expect(goods.map((g) => [g.name, g.sizeMl, g.par])).toEqual([['Chianti Classico', 750, 6]])
+    expect(notes.repeats).toBe(1)
+    expect(notes.otherSize).toEqual([4])
+  })
+
+  it('lists what it could not read and never guesses it', () => {
+    const { goods, notes } = buildGoods(
+      [
+        ['', '750 ml', '6', ''],
+        ['Rioja', '750', 'six', 'Nobody Ltd'],
+        ['Cava', '750 ml', '3', 'suvla wines'],
+      ],
+      mapping,
+      vendors,
+    )
+    expect(notes.noName).toEqual([2])
+    expect(notes.sizeUnread).toEqual([{ row: 3, value: '750' }])
+    expect(notes.parUnread).toEqual([{ row: 3, value: 'six' }])
+    expect(notes.vendorUnknown).toEqual([{ row: 3, value: 'Nobody Ltd' }])
+    expect(goods).toEqual([
+      { row: 3, name: 'Rioja', sizeMl: null, par: null, providerId: null },
+      { row: 4, name: 'Cava', sizeMl: 750, par: 3, providerId: 'v-1' },
+    ])
+  })
+
+  it('with no name column, takes nothing', () => {
+    expect(buildGoods([['A']], { name: null, size: null, par: null, vendor: null }, []).goods).toEqual([])
+  })
+})
+
+describe('toBulkLines', () => {
+  it('never sends stock or a cost, and sends an unstated par as 0', () => {
+    const lines = toBulkLines([
+      { row: 2, name: 'Rioja', sizeMl: null, par: null, providerId: null },
+      { row: 3, name: 'Cava', sizeMl: 750, par: 3, providerId: 'v-1' },
+    ])
+    expect(lines).toEqual([
+      { wineDraft: { name: 'Rioja' }, thresholdMin: 0 },
+      { wineDraft: { name: 'Cava' }, thresholdMin: 3, bottleSizeMl: 750, providerId: 'v-1' },
+    ])
+    for (const l of lines) {
+      expect(l).not.toHaveProperty('stockLive')
+      expect(l).not.toHaveProperty('costPerBottle')
+    }
+  })
+})
+
+describe('chunks', () => {
+  it('splits 250 into 100, 100, 50', () => {
+    expect(chunks(Array.from({ length: 250 }, (_, i) => i)).map((c) => c.length)).toEqual([100, 100, 50])
+  })
+})

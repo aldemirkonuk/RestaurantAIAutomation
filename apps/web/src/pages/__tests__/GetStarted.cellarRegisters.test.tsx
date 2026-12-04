@@ -20,6 +20,9 @@ vi.mock('../../services/api/client', () => ({
 vi.mock('../../components/brand/BrandMark', () => ({
   BrandMark: () => <span>Mudavym</span>,
 }))
+// The setup-question line (r111 onboarding-g4) has its own suite; it reads
+// the data-terms query, which this suite renders without a QueryClient.
+vi.mock('../../components/onboarding/SetupQuestion', () => ({ SetupQuestion: () => null }))
 
 import GetStarted from '../GetStarted'
 

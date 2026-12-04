@@ -90,6 +90,7 @@ const GetStarted = lazyWithRefresh(() => import('./pages/GetStarted'))
 const HouseContents = lazyWithRefresh(() => import('./pages/HouseContents'))
 const HouseMenu = lazyWithRefresh(() => import('./pages/HouseMenu'))
 const HouseCount = lazyWithRefresh(() => import('./pages/HouseCount'))
+const HouseSheet = lazyWithRefresh(() => import('./pages/HouseSheet'))
 const DeliveryRedirect = lazyWithRefresh(() => import('./pages/receiving/DeliveryRedirect'))
 const SimposTerminalPage = lazyWithRefresh(() => import('./pages/simpos/SimposTerminalPage'))
 const SimposOrderLogPage = lazyWithRefresh(() => import('./pages/simpos/SimposOrderLogPage'))
@@ -238,6 +239,14 @@ function App() {
                   element={
                     <ProtectedRoute>
                       <HouseCount />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/house/sheet"
+                  element={
+                    <ProtectedRoute>
+                      <HouseSheet />
                     </ProtectedRoute>
                   }
                 />

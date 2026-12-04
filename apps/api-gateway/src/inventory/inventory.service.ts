@@ -1591,6 +1591,7 @@ export class InventoryService {
           source,
           dto.reason,
           housePar,
+          dto.createOnly === true,
         );
         // A NEW row's price goes through the one writer, by the person
         // (receiveBulkLine no longer puts it in the insert). An existing
@@ -1649,6 +1650,7 @@ export class InventoryService {
       stockAdded: tally("stock_added"),
       reactivated: tally("reactivated"),
       failed: tally("failed"),
+      skipped: tally("skipped_existing") + tally("skipped_removed"),
       results,
     };
 
@@ -1736,6 +1738,12 @@ export class InventoryService {
   /**
    * Applies one resolved line: creates the inventory row, revives a soft-deleted
    * one, or tops up an active one, then books the bottles as a lot.
+   *
+   * createOnly (onboarding-r111-g2, a house's own sheet): an existing row,
+   * active or removed (`skipped_removed`), is returned as `skipped_existing` before any write, and
+   * no lot is booked for a new one. The resolve step can map a differently
+   * spelt sheet name onto a wine the house already keeps, so this is the only
+   * place "never overwritten" can be kept; a client-side name check cannot.
    */
   private async receiveBulkLine(
     restaurantId: string,
@@ -1744,9 +1752,10 @@ export class InventoryService {
     source: string,
     reason?: string,
     housePar?: number,
+    createOnly = false,
   ): Promise<{ status: string; inventoryId: string }> {
     const client = this.dbService.getClient();
-    const qty = line.stockLive ?? 0;
+    const qty = createOnly ? 0 : (line.stockLive ?? 0);
 
     const { data: existing } = await client
       .from("restaurant_inventory")
@@ -1757,6 +1766,15 @@ export class InventoryService {
 
     let inventoryId: string;
     let status: string;
+
+    if (existing?.id && createOnly) {
+      // A removed good is told apart from a kept one: the sheet page says
+      // "removed; bring it back on Inventory" rather than "already on your list".
+      return {
+        status: existing.is_active ? "skipped_existing" : "skipped_removed",
+        inventoryId: existing.id,
+      };
+    }
 
     if (existing?.id) {
       const patch: Record<string, any> = {};

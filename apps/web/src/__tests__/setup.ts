@@ -82,3 +82,9 @@ global.fetch = vi.fn();
 
 // Suppress console errors during tests (optional)
 // vi.spyOn(console, 'error').mockImplementation(() => {});
+
+// "Stuck? Ask a person" (r111 onboarding-g4) sits on every signed-in setup
+// page and reads the data-terms query, which the page suites render without
+// a QueryClient. It is drawn as nothing here; its own suite
+// (SetupQuestion.test.tsx) unmocks it and pins what it does.
+vi.mock('@/components/onboarding/SetupQuestion', () => ({ SetupQuestion: () => null }));

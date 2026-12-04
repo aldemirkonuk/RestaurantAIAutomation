@@ -16,6 +16,7 @@ import { settingsApi } from '../services/api/settings'
 import { formatMoney } from '../lib/currency'
 import { formatHouseNumber } from '../lib/house-number'
 import { MenuReadNotes } from '../components/onboarding/MenuReadNotes'
+import { SetupQuestion } from '../components/onboarding/SetupQuestion'
 
 const sectionOrder = [
   'wine',
@@ -563,6 +564,9 @@ export default function HouseMenu() {
           </aside>
         )}
       </main>
+      <div className="mx-auto max-w-4xl px-5 pb-12">
+        <SetupQuestion step="house-menu" />
+      </div>
     </div>
   )
 }

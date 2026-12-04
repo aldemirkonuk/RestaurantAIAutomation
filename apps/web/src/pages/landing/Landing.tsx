@@ -23,7 +23,8 @@
  * public page (seo.test.ts).
  */
 import { CSSProperties, Fragment, MouseEvent, ReactNode, Ref, useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import { writeLandingHouseName, LANDING_NAME_MAX } from '../../lib/landingHouseName';
 import {
   ArrowRight,
   Check,
@@ -79,14 +80,16 @@ function Go({
   className = 'ld-btn',
   innerRef,
   tabIndex,
+  onGo,
 }: {
   to: string;
+  onGo?: () => void;
   className?: string;
   innerRef?: Ref<HTMLAnchorElement>;
   tabIndex?: number;
 }) {
   return (
-    <Link className={className} to={to} ref={innerRef} tabIndex={tabIndex}>
+    <Link className={className} to={to} ref={innerRef} tabIndex={tabIndex} onClick={onGo}>
       {CTA} <ArrowRight aria-hidden="true" strokeWidth={2} />
     </Link>
   );
@@ -1068,6 +1071,8 @@ export function Landing() {
   const [reduced] = useState(reducedMotion);
   const rootRef = useRef<HTMLDivElement>(null);
   const heroCtaRef = useRef<HTMLAnchorElement>(null);
+  const navigate = useNavigate();
+  const [houseName, setHouseName] = useState('');
   const closeRef = useRef<HTMLElement>(null);
   const storyRef = useRef<HTMLDivElement>(null);
   const railRef = useRef<HTMLDivElement>(null);
@@ -1262,7 +1267,27 @@ export function Landing() {
                 before anything leaves.
               </p>
               <div className="ld-cta ld-enter" style={{ '--d': 8 } as CSSProperties}>
-                <Go to={START} innerRef={heroCtaRef} />
+                <form
+                  className="ld-start"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    writeLandingHouseName(houseName);
+                    navigate(START);
+                  }}
+                >
+                  <input
+                    className="ld-start-name"
+                    type="text"
+                    name="restaurantName"
+                    autoComplete="organization"
+                    maxLength={LANDING_NAME_MAX}
+                    placeholder="Your restaurant's name"
+                    aria-label="Your restaurant's name"
+                    value={houseName}
+                    onChange={(e) => setHouseName(e.target.value)}
+                  />
+                  <Go to={START} innerRef={heroCtaRef} onGo={() => writeLandingHouseName(houseName)} />
+                </form>
                 <a className="ld-btn-ghost" href="#how" onClick={(e) => jump(e, 'how')}>
                   See it work
                 </a>
