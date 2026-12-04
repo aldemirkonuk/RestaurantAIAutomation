@@ -46,9 +46,6 @@ function client(tables: Record<string, Row[]>, failing = new Set<string>()) {
           filters.push((r) => parts.some(([c, v]) => r[c] != null && r[c] >= v));
           return q;
         },
-        order: () => q,
-        gt: () => q,
-        limit: () => q,
         maybeSingle: () =>
           Promise.resolve({
             data:
