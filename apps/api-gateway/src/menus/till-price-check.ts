@@ -13,8 +13,7 @@ import { foldMenuName } from "./menus.service";
  *   that name is unique on BOTH sides (one current line, one POS item);
  * - comps (price <= 0) and voids/refunds (qty <= 0) are left out;
  * - each ring is one sale at its unit price, in integer minor units of the
- *   house money (compared only where that has two minor digits, TRY or USD;
- *   see tillPrices);
+ *   house money (its own exponent: JPY 0, TRY 2, KWD 3);
  * - the modal price is reported only with >= 5 sales and >= 60% share, and
  *   only when it equals none of the line's glass, bottle or printed sizes.
  * The mode, not the mean: one discount moves a mean, and Toast sends the
@@ -221,36 +220,10 @@ export async function readMappings(sb: Db, house: string): Promise<Mappings> {
   return out;
 }
 
-/** What the till feeds said, kept apart from the menu so the menu is read fresh on every call. */
-export interface TillReads {
-  since: string;
-  checks: CheckRow[];
-  capped: boolean;
-  mappings: Mappings;
-}
-
-export async function readTill(sb: Db, house: string, now: Date): Promise<TillReads> {
-  const since = new Date(now.getTime() - TILL_WINDOW_DAYS * 86_400_000).toISOString();
-  const [{ checks, capped }, mappings] = await Promise.all([readTillChecks(sb, house, since), readMappings(sb, house)]);
-  return { since, checks, capped, mappings };
-}
-
-/**
- * The comparison of one read of the till against the menu lines handed in.
- * `read` is the cacheable part (checks and item links); the lines are never
- * cached, so a price saved a moment ago is compared as it now is.
- *
- * Only a money with two minor digits is compared (founder-safe, r112 review):
- * the Square and Clover adapters divide every amount by 100 whatever the
- * currency (pos-adapters.ts), so a stored yen price is 100 times too small and
- * a till check that scaled it by yen's own exponent would print a false gap.
- * Those houses are told so instead of being shown a number.
- */
 export async function tillPrices(
   sb: Db,
   input: { house: string; lines: MenuLineIn[]; currency: unknown },
   now: Date = new Date(),
-  read: (sb: Db, house: string, now: Date) => Promise<TillReads> = readTill,
 ): Promise<TillPrices> {
   const since = new Date(now.getTime() - TILL_WINDOW_DAYS * 86_400_000).toISOString();
   const currency = typeof input.currency === "string" && input.currency.trim() ? input.currency.trim().toUpperCase() : null;
@@ -258,22 +231,11 @@ export async function tillPrices(
   if (exponent === null) {
     return { currency, exponent: null, since, checksRead: 0, said: null, reason: "The house has no money set, so the till's prices cannot be read as its money.", lines: [] };
   }
-  if (exponent !== 2) {
-    return {
-      currency,
-      exponent,
-      since,
-      checksRead: 0,
-      said: null,
-      reason: `The till's prices cannot be compared in ${currency} yet: the till feeds send amounts in hundredths, and ${currency} has ${exponent === 0 ? "no" : exponent} minor digit${exponent === 1 ? "" : "s"}.`,
-      lines: [],
-    };
-  }
-  const { checks, capped, mappings, since: readSince } = await read(sb, input.house, now);
+  const [{ checks, capped }, mappings] = await Promise.all([readTillChecks(sb, input.house, since), readMappings(sb, input.house)]);
   return {
     currency,
     exponent,
-    since: readSince,
+    since,
     checksRead: checks.length,
     said: capped ? `read the latest ${checks.length} checks` : null,
     reason: null,
