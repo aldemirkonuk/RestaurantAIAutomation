@@ -1,6 +1,6 @@
 -- r109 (DD-r108-21/69): the database holds ONE return_glass_pour.
 --
--- #1263's sale-keyed function (20270307121700) gives back what the named
+-- #1263's sale-keyed function (20290406100700) gives back what the named
 -- sale BOOKED, at most once across its voids (QA 8c). #2063's ml-based
 -- 10-argument overload (20271201200000, now a no-op) is dropped wherever an
 -- earlier body applied it. The gateway voids each r57 part, whole and

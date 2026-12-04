@@ -119,7 +119,7 @@ export function isMass(u: unknown): u is MassUom {
  * the line as `each` and the door booked `10 LB` of chicken into an item kept
  * in grams as 10 g. A line may now say `lb` or `oz` (weights) and `gal` or
  * `floz` (volumes); `procurement_document_lines.uom` and `price_base_uom`
- * accept them (migration 20271114203700). The ITEM stays metric (ADR 0070):
+ * accept them (migration 20290406101100). The ITEM stays metric (ADR 0070):
  * these convert, by the exact legal definitions below, into the item's g, kg,
  * mg, ml or l, and never into bottles.
  *

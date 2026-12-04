@@ -1,4 +1,4 @@
--- #2507 x #2410: restate_sale_cost is re-created by 20271229204500 (and again
+-- #2507 x #2410: restate_sale_cost is re-created by 20290406101200 (and again
 -- by the later migrations that stack on it), and the last CREATE OR REPLACE
 -- wins. #2507's rules must survive that: a free invoice line (cost 0) is a
 -- real cost and restates; a negative or unknown cost does not; the unit is

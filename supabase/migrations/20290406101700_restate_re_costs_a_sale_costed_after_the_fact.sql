@@ -1,18 +1,18 @@
 -- restate_sale_cost also re-costs a sale costed after the fact (r110 invoices-g3 fixer).
 --
--- WHY. 20271230113000 (#2665) added 'costed_after_sale' to restate_sale_cost by
--- re-creating the whole 5-argument function, while 20280115100000 (#2532) drops
+-- WHY. 20290406101400 (#2665) added 'costed_after_sale' to restate_sale_cost by
+-- re-creating the whole 5-argument function, while 20290406101500 (#2532) drops
 -- that form and creates the 6-argument one without the basis. The two PRs touch
 -- different files, so a merge shows no clash, but the result depends on order:
 -- 2665 then 2532 leaves a function that never re-costs a sale costed after the
 -- fact; 2532 then 2665 leaves two overloads and every 5-argument call fails
 -- with 42725 (not unique).
 --
--- WHAT. One function, the 6-argument body of 20280115100000 (its p_delivery_id,
+-- WHAT. One function, the 6-argument body of 20290406101500 (its p_delivery_id,
 -- #2507's free-line and six-place rules) with rule 1 taking 'costed_after_sale'
 -- (re-costed from the row's share, word kept). The 5-argument form is dropped
 -- if it is still there, and a call with the five named arguments resolves to
--- this one through the DEFAULT. Land 20280115100000 first.
+-- this one through the DEFAULT. Land 20290406101500 first.
 
 DROP FUNCTION IF EXISTS public.restate_sale_cost(uuid, uuid, uuid, numeric, uuid);
 

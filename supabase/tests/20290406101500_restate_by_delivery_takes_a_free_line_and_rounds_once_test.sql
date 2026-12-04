@@ -1,5 +1,5 @@
--- #2507 x #2532: restate_sale_cost is re-created by 20280115100000 (after
--- 20271229204500), and the last CREATE OR REPLACE
+-- #2507 x #2532: restate_sale_cost is re-created by 20290406101500 (after
+-- 20290406101200), and the last CREATE OR REPLACE
 -- wins. #2507's rules must survive that: a free invoice line (cost 0) is a
 -- real cost and restates; a negative or unknown cost does not; the unit is
 -- rounded once to the column's six places so a retry restates nothing and

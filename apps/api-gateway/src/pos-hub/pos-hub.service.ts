@@ -1723,7 +1723,7 @@ export class PosHubService {
             // quiet 0 (QA 8c; ADR 0011). r57's split: the whole units and the
             // fraction were booked under their own keys, so each part is
             // voided under its own (r109, DD-r108-21; the ml-based 10-argument
-            // overload is dropped by migration 20271230100000).
+            // overload is dropped by migration 20290406101300).
             //
             // ADR 0093 D5 -- THE VOID'S KEY IS NOT THE SALE'S KEY. Reusing it
             // hit the sale's idempotent early return and moved nothing.

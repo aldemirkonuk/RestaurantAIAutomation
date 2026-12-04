@@ -6,7 +6,7 @@ import { LinePartsService, refusalFor } from "./line-parts.service";
  * The split's door (r111 invoices-r111-g5): who may split, what reaches the
  * database, and how the database's refusals reach the review card.
  * The composite keys themselves are proven on PGlite by
- * supabase/tests/20270303120500_a_mixed_case_line_splits_into_its_goods_test.sql (T2).
+ * supabase/tests/20290406100600_a_mixed_case_line_splits_into_its_goods_test.sql (T2).
  */
 
 const HOUSE = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";

@@ -18,8 +18,8 @@
 --    seals at once cost a row once: the first seal wins.
 --  - restate_sale_cost rule 1 also takes 'costed_after_sale', so a correction
 --    of that paper re-costs the row from its share and keeps the word. That
---    function is rebuilt in 20280115100100, on the 6-argument body of
---    20280115100000 (#2532): a second CREATE OR REPLACE here would have made a
+--    function is rebuilt in 20290406101600, on the 6-argument body of
+--    20290406101500 (#2532): a second CREATE OR REPLACE here would have made a
 --    5-argument twin that is ambiguous with it (42725) or erased by it.
 --
 -- Invariant: a costed_after_sale row has cost_at_sale = round(cost_share x u,

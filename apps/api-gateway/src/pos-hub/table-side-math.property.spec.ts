@@ -560,7 +560,7 @@ describe("a void gives the poured ml back (P10, D1)", () => {
   // r109 (DD-r108-21): a void names the sale part it gives back and the
   // database returns what that part BOOKED (return_glass_pour, sale-keyed;
   // ml for a pour, bottles for a bottle sale, at most once across voids:
-  // supabase/tests/20271230100000_one_void_of_a_pour_test.sql). So the
+  // supabase/tests/20290406101300_one_void_of_a_pour_test.sql). So the
   // property here is on keys and counts: every part the sale wrote is voided
   // once, under its own key, for the same count.
   const parts = (rpcs: Rpc[]) =>
