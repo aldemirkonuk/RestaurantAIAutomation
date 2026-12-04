@@ -20,10 +20,9 @@ export class SupportController {
   constructor(private readonly support: SupportService) {}
 
   @Get("setup-question")
-  @ApiOperation({ summary: "Whether a setup question can reach a person (404 = hide the line)" })
-  available(): { available: true } {
-    this.support.assertAvailable();
-    return { available: true };
+  @ApiOperation({ summary: "Whether a setup question can reach a person (false = hide the line)" })
+  available(): { available: boolean } {
+    return { available: this.support.isAvailable() };
   }
 
   @Post("setup-question")

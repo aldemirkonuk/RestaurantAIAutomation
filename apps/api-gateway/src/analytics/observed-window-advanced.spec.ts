@@ -95,6 +95,14 @@ async function seasonality(first: string, n: number) {
   const client: any = firstLineClient(first);
   const inner = client.from;
   client.from = (t: string) => {
+    // The house's zone (ADR 0296): UTC, so its days are this spec's UTC days.
+    if (t === "restaurants") {
+      const r: any = {};
+      r.select = () => r;
+      r.eq = () => r;
+      r.maybeSingle = async () => ({ data: { timezone: "UTC" }, error: null });
+      return r;
+    }
     if (t !== "restaurant_inventory") return inner(t);
     const b: any = {};
     b.select = () => b;
@@ -114,6 +122,8 @@ async function seasonality(first: string, n: number) {
       qty: 2,
       how: "bottle",
       date: day(n - i),
+      // loadConsumption's instant, filed on the house's day.
+      at: `${day(n - i)}T12:00:00Z`,
     })),
   );
   return svc.getSeasonality(RID, 90);

@@ -109,7 +109,9 @@ describe("cost of goods is what the till sold", () => {
     expect(t.cogsCoverage).toMatchObject({ itemsMoved: 2, itemsCosted: 2 });
     expect(t.basis.cogs).toContain("2 items");
     expect(t.basis.cogs).toContain("4.00, are named apart");
-    expect(t.basis.costDerived).toContain("settledOnEarlierSales");
+    // Said in the house's words (r111-7), never by its payload field's name.
+    expect(t.basis.costDerived).toContain("Late prices settled in the window on bottles sold before it");
+    expect(t.basis.costDerived).not.toContain("settledOnEarlierSales");
   });
 
   it("keeps the earlier-sale settlement null when the read does not name it, never 0", () => {

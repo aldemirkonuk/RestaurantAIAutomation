@@ -64,6 +64,9 @@ describe('Spend pacing: an uncosted order is unknown, never $0', () => {
 
   it('a payload from before the field (no `unread`) still draws as it did', () => {
     const v = view({ ...PACING, spendLast30d: 0, spendPrev30d: 0 });
-    expect(v.say).toMatch(/No delivered purchase order falls in either 30-day window/);
+    // The empty sentence is followed by its next step (withStep, r36 gap 5):
+    // the sentence itself is the fragment's first child.
+    const say = v.say as { props: { children: unknown[] } };
+    expect(String(say.props.children[0])).toMatch(/No delivered purchase order falls in either 30-day window/);
   });
 });

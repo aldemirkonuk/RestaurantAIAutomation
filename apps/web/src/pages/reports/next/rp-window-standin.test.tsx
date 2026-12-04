@@ -117,7 +117,9 @@ describe('a till window just picked keeps the last one on screen (r41 gap 4)', (
     expect(till.loading).toBe(false);
     expect(till.failure).toBeNull();
     expect((till.data as { revenue: number }).revenue).toBe(300);
-    expect(till.standIn).toEqual({ shownDays: 30, readingDays: 90 });
+    // `compare` says the kept read was not the 2N compare read (#2072).
+    expect(till.standIn).toMatchObject({ shownDays: 30, readingDays: 90 });
+    expect(till.standIn?.compare).toBeFalsy();
 
     await act(async () => pending[tillPath('r1', 90)].resolve(tillBody(90, 900)));
     await waitFor(() => expect(result.current.registers.till?.standIn).toBeUndefined());
@@ -284,8 +286,9 @@ describe('a cutting standing in for the window being read', () => {
       90,
     );
     const cut = screen.getByRole('region', { name: CATALOGUE.till.title });
-    expect(within(cut).getByText('the last 30 days of POS checks')).toBeInTheDocument();
-    expect(within(cut).queryByText('the last 90 days of POS checks')).toBeNull();
+    // The head's line names the days drawn, then the window being read (r100).
+    expect(within(cut).getByText('the last 30 days of POS checks · reading 90 days')).toBeInTheDocument();
+    expect(within(cut).queryByText(/the last 90 days of POS checks/)).toBeNull();
     expect(within(cut).getByRole('status')).toHaveTextContent(
       'Reading the last 90 days. Until they arrive, the figures shown are the last 30 days.',
     );

@@ -268,7 +268,7 @@ export function tillStockOf(input: {
 
 /** What the stock base of turns, days of stock and GMROI covered. */
 function tillStockSentence(t: TillStock | null): string {
-  if (t == null) return ": null, since the till's sales could not be read and the goods it reaches are unknown";
+  if (t == null) return ": left blank, since the till's sales could not be read and the goods it reaches are unknown";
   const parts = [`: ${t.goodsOnTill} of ${plural(t.goodsOnHand, "good")} on hand`];
   if (t.uncostedOnTill > 0)
     parts.push(`, ${t.uncostedOnTill} of them with no recorded cost`);
@@ -282,7 +282,7 @@ function tillStockSentence(t: TillStock | null): string {
     parts.push(
       `; the ${plural(t.goodsOffTill, "good")} the till does not reach` +
         (t.offTillValue != null ? `, ${t.offTillValue.toFixed(2)} at cost,` : "") +
-        " are left out (tillStock), since nothing they sell reaches the cost of what sold",
+        " are left out, since nothing they sell reaches the cost of what sold",
     );
   return parts.join("");
 }
@@ -458,12 +458,14 @@ export function tillFigures(input: {
     basis: {
       cogs: cogsBasis,
       revenue: revenueBasis,
+      // Printed under "Show the working" on Figures of record to an owner or a
+      // manager (r111-7): the house's words, never a payload field or an ADR.
       costDerived:
-        "grossMarginDollars, grossMargin, cogsRatio and primeCostRatio divide the cost of what the till sold by its net sales of the same items, and are null when either is; " +
-        `inventoryTurnover, daysInventoryOutstanding and gmroi annualise the span the till covers (null under ${MIN_SPAN_DAYS} days) against today's stock at cost of the goods the till reaches (mapped to a till item, or sold or moved by it in the window), which is null unless every one of them on hand carries a recorded cost (ADR 0051; a row whose invoiced cost covers only part of its bottles is valued at that cost, as the cellar's basis names)` +
+        "The gross margin, in money and as a share, the cost-of-goods ratio and the prime-cost ratio divide the cost of what the till sold by its net sales of the same items, and are left blank when either is unknown; " +
+        `stock turns, days of stock and the return on stock at cost are made yearly from the days the till covers (left blank under ${MIN_SPAN_DAYS} days), against today's stock at cost of the goods the till reaches (matched to a till item, or sold or moved by it in the window), which is left blank unless every one of them on hand carries a recorded cost (a row whose invoiced cost covers only part of its bottles is valued at that cost, as the cellar's working says)` +
         tillStockSentence(tillStock) +
         ". " +
-        "settledOnEarlierSales (late prices settled in the window on bottles sold before it), costOfCostedItems, deliveredPurchases and shelfValueAtMenuPrice keep their own names and feed no ratio.",
+        "Late prices settled in the window on bottles sold before it, the cost of the items that carry one, the delivered orders and the shelf at menu price are each said on their own and feed no ratio.",
     },
   };
 }

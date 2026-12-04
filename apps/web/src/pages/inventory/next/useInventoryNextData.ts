@@ -764,6 +764,13 @@ export function readSentence(
   currency: HouseCurrency,
   zonesReadable: boolean,
   words: HouseWords = DRINK_WORDS,
+  /**
+   * False for a reader the gateway withholds cost from (staff; the inventory
+   * route's cost interceptor, inventory-cost-for-role.ts). Their rows carry
+   * no cost because it was held back, not because the house has none, so the
+   * sentence says who sees it instead of "no cost on the books yet".
+   */
+  seesCost = true,
 ): string {
   const n = rows.length;
   const read = rows.filter((r) => r.stock !== null);
@@ -814,7 +821,11 @@ export function readSentence(
   const priced = rows.filter((r) => r.value !== null);
   // A failed lot read is not a house without costs: say so, never "no cost yet".
   const costUnread = rows.filter((r) => !r.rollupReadable).length;
-  if (priced.length === 0 && costUnread > 0) {
+  if (!seesCost) {
+    // B4 walk (2026-12-04): a staff session read "No title has a cost on the
+    // books yet" over costs that were only withheld from it.
+    parts.push(`What the ${words.place} paid for its stock is shown to owners and managers.`);
+  } else if (priced.length === 0 && costUnread > 0) {
     parts.push(
       costUnread === n
         ? `The lot costs could not be read, so the value at cost is not known.`

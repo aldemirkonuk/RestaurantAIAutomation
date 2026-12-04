@@ -19,6 +19,16 @@ const payload = (observed: unknown) => ({
   observed,
 });
 
+/**
+ * The sentence a view says. An empty history also carries its next step
+ * (withStep, r36 gap 5) after the sentence, which stays unchanged; the
+ * sentence is the fragment's first child.
+ */
+const sentenceOf = (say: unknown): unknown =>
+  say && typeof say === 'object' && 'props' in say
+    ? (say as { props: { children: unknown[] } }).props.children[0]
+    : say;
+
 const viewOf = (observed: unknown) => ahead.view(ahead.select(payload(observed)), { days: 30 });
 
 describe("the forecast in a young house says why nothing is projected", () => {
@@ -27,20 +37,20 @@ describe("the forecast in a young house says why nothing is projected", () => {
     expect(v.say).toBe(
       'Nothing is projected yet: the house has 10 days of records, and a forecast needs two of each weekday.',
     );
-    expect(v.figures.map((f) => f.note)).toEqual([
-      'Too few days of records to project from',
-      'Too few days of records to project from',
-    ]);
+    // One figure since audit G10 (7bce290a1): the model's name left the page.
+    expect(v.figures.map((f) => f.note)).toEqual(['Too few days of records to project from']);
   });
 
   it('an older house that no model fitted keeps the old sentence', () => {
     const v = viewOf({ windowDays: 120, observedDays: 120, rateDays: 120, since: null, young: false, firstRecord: 'read' });
-    expect(v.say).toBe('Nothing is projected: no model fitted this history, so no line is drawn and no total is claimed.');
+    expect(sentenceOf(v.say)).toBe(
+      'Nothing is projected: no model fitted this history, so no line is drawn and no total is claimed.',
+    );
     expect(v.figures[0].note).toBe('No model fitted this history');
   });
 
   it('a gateway that sends no observed window keeps the old sentence', () => {
-    expect(viewOf(undefined).say).toBe(
+    expect(sentenceOf(viewOf(undefined).say)).toBe(
       'Nothing is projected: no model fitted this history, so no line is drawn and no total is claimed.',
     );
   });

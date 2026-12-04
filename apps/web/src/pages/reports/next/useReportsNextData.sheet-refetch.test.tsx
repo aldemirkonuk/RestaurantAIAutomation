@@ -24,9 +24,10 @@ vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({ activeRestaurantId: 'r1', activeRole: 'owner' }),
 }));
 vi.mock('@/services/api/client', () => ({ apiClient: api }));
+// The reader is in house r1, as useAuth says: useUserPreferences asks only once there is a house (bee46ed72).
 vi.mock('@/stores/authStore', () => ({
-  useAuthStore: (pick: (s: { user: { userId: string } | null }) => unknown) =>
-    pick({ user: { userId: 'u1' } }),
+  useAuthStore: (pick: (s: { user: { userId: string; restaurantId: string } | null; activeRestaurantId: string }) => unknown) =>
+    pick({ user: { userId: 'u1', restaurantId: 'r1' }, activeRestaurantId: 'r1' }),
 }));
 // The two desks are their own seams with their own tests; held still here.
 vi.mock('./useGoalsDesk', () => ({ useGoalsDesk: () => ({}) }));

@@ -88,7 +88,7 @@ export const ACTIVE_FEATURE_FLAGS: ActiveFeatureFlagSpec[] = [
     // Settings `.select()` of every ACTIVE key cannot 42703 before the
     // migration has applied (the failure mode that blocked PR #414).
     defaultValue: false,
-    readBy: "apps/web/src/lib/mudavym/useMudavymDesign.ts:269",
+    readBy: "apps/web/src/lib/mudavym/useMudavymDesign.ts:270",
   },
   {
     key: "mudavym_design_inventory_next",
@@ -107,7 +107,7 @@ export const ACTIVE_FEATURE_FLAGS: ActiveFeatureFlagSpec[] = [
     // InventoryNext too; migration mudavym_design_inventory_next_default_on
     // moves the column default to match.]
     defaultValue: true,
-    readBy: "apps/web/src/lib/mudavym/useMudavymDesign.ts:269",
+    readBy: "apps/web/src/lib/mudavym/useMudavymDesign.ts:270",
   },
 ];
 

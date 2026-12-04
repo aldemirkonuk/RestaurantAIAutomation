@@ -722,7 +722,8 @@ export default function ReportsNext({ ground }: ReportsNextProps) {
   // chain in r108). The window and compare matter to the one register that
   // takes a window (ViewCtx says so); the desk to the goals cutting alone;
   // every other cutting gets a context that changes only with the currency.
-  // The page-level reads (sparklines, strips, the compare hold) keep `ctx`.
+  // The page-level reads of the till (its sparkline, the compare hold) keep `ctx`;
+  // every other card's page-level read uses its own context (pageCtxFor).
   const windowCtx = useMemo(
     () => ({ days: tillDays, compare: tillCompare, currency: currencyMark }),
     [tillDays, tillCompare, currencyMark],
@@ -778,9 +779,30 @@ export default function ReportsNext({ ground }: ReportsNextProps) {
     byId: {},
   });
   if (lastSparks.current.rid !== data.restaurantId) lastSparks.current = { rid: data.restaurantId, byId: {} };
+  /* Sparklines and strips read a card's own view. A till-window click renders
+     the page again, and reading every card's view again would redo each card's
+     work for a window it does not take (perf-p4-5: a click redraws the till and
+     no other). A register keeps its object until its read changes, so an
+     answer is kept against the register and the context it was read in: a
+     card that takes the window is read again on a click, the rest are not. */
+  const pageReads = useRef(new WeakMap<object, Map<string, { at: unknown; value: unknown }>>());
+  const keptRead = <T,>(reg: object | undefined, key: string, at: unknown, read: () => T): T => {
+    if (!reg) return read();
+    let byKey = pageReads.current.get(reg);
+    if (!byKey) pageReads.current.set(reg, (byKey = new Map()));
+    const hit = byKey.get(key);
+    if (hit && hit.at === at) return hit.value as T;
+    const value = read();
+    byKey.set(key, { at, value });
+    return value;
+  };
+  // A card's page-level reads use the context the card itself is drawn with.
+  const pageCtxFor = (id: AnalysisId) => (CATALOGUE[id].takesWindow ? ctx : ctxFor(id));
+
   const sparkKept = (id: (typeof SPARK_IDS)[number]): SparkSeries | null => {
     const reg = data.registers[id];
-    const s = sparkOf(id, reg, ctx);
+    const at = pageCtxFor(id);
+    const s = keptRead(reg, 'spark', at, () => sparkOf(id, reg, at));
     if (s) {
       lastSparks.current.byId[id] = s;
       return s;
@@ -809,7 +831,10 @@ export default function ReportsNext({ ground }: ReportsNextProps) {
     const fit = !editing && FIT_IDS.includes(c.id);
     // A cutting whose honest answer is a sentence folds to a strip while the
     // sheet is being READ; arranging gives every cutting its full paper back.
-    const strip = !editing && isStrip(c.id, data.registers[c.id], ctx, c.graph);
+    const stripReg = data.registers[c.id];
+    const stripAt = pageCtxFor(c.id);
+    const strip =
+      !editing && keptRead(stripReg, `strip:${c.graph ?? ''}`, stripAt, () => isStrip(c.id, stripReg, stripAt, c.graph));
     return {
     id: c.id,
     strip,

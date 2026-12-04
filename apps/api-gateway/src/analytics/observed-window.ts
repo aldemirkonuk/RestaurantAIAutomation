@@ -117,19 +117,28 @@ export function windowWords(w: ObservedWindow, what: string): string {
 }
 
 /**
+ * The feeds a first record is read from. Each `.from()` is a literal, so
+ * scripts/check_queried_tables_exist.py checks the name against the schema
+ * instead of counting it as a site it cannot read. A new feed is one entry.
+ */
+const FIRST_RECORD_FEEDS = {
+  wine_consumption_log: (client: any) => client.from("wine_consumption_log"),
+} as const;
+export type FirstRecordFeed = keyof typeof FIRST_RECORD_FEEDS;
+
+/**
  * The house's first line in `table`, read once (`order … limit 1`). A failed
  * read is reported, never thrown: the lens falls back to its whole window and
  * says so.
  */
 export async function readFirstRecord(
   client: any,
-  table: string,
+  table: FirstRecordFeed,
   restaurantId: string,
   column = "created_at",
 ): Promise<FirstRecord> {
   try {
-    const { data, error } = await client
-      .from(table)
+    const { data, error } = await FIRST_RECORD_FEEDS[table](client)
       .select(column)
       .eq("restaurant_id", restaurantId)
       .order(column, { ascending: true })
