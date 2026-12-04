@@ -54,7 +54,28 @@ const decl = (body: string, prop: 'animation' | 'transition') => {
 
 const loaded = FILES.map((f) => ({ f, css: readFileSync(f, 'utf8'), rules: parse(readFileSync(f, 'utf8')) }));
 
+// A row state that changes opacity moves through `.mdv-row`'s transition even though it declares none, so
+// the declared-value checks below cannot see it: it must be named in the register by its own selector.
+export function unregisteredRowOpacityStates(rules: Rule[], text: string): string[] {
+  return rules
+    .filter((r) => !r.reduced && !r.keyframe && /(?:^|[;\s])opacity:/.test(r.body))
+    .flatMap((r) => r.selectors)
+    .filter((s) => /^\.mdv-row\[/.test(s) && !text.includes(s));
+}
+
 describe('/menu motion register', () => {
+  it('names every .mdv-row state that dims or fades, though it declares no transition of its own', () => {
+    for (const { f, rules } of loaded) expect(unregisteredRowOpacityStates(rules, register), f).toEqual([]);
+    const sold = parse(".mdv-row[data-sold-out='true'] { opacity: 0.55; }");
+    expect(unregisteredRowOpacityStates(sold, 'no such row')).toEqual([".mdv-row[data-sold-out='true']"]);
+    expect(unregisteredRowOpacityStates(sold, register)).toEqual([]);
+  });
+
+  it('does not call a sold-out dim a non-motion: it rides the row transition', () => {
+    expect(register).not.toMatch(/dims by state, not by transition/);
+    expect(register).toMatch(/data-sold-out='true'/);
+  });
+
   it('says reduced motion is none for the whole page', () => {
     expect(register).toMatch(/none under `prefers-reduced-motion: reduce`/);
     for (const line of register.split('\n').filter((l) => /^\| `mdv-/.test(l))) {
