@@ -4375,7 +4375,7 @@ describe("Edit as a new draft: a price corrected on the current menu after the c
       reason: args.p_reason,
       menu_id: args.p_menu_id,
       effective_to: null,
-      // The version row carries both kinds as the trigger writes them (20260922230800): the plan credits
+      // The version row carries both kinds as the trigger writes them (20260922230800:297-301): the plan credits
       // each kind to whoever last changed it (#2155), so a row without them is no one's change.
       bottle_price: args.p_set_bottle ? args.p_bottle_price : (tables.restaurant_inventory.find((i) => i.id === args.p_inventory_id)?.menu_price_current ?? null),
       glass_price: args.p_set_glass ? args.p_glass_price : (tables.restaurant_inventory.find((i) => i.id === args.p_inventory_id)?.menu_price_glass ?? null),
