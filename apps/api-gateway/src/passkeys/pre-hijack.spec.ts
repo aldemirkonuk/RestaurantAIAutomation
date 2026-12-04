@@ -340,20 +340,35 @@ describe("fork 6: a reset link proves the mailbox too", () => {
       return q;
     };
 
-    await w.auth.resetPassword(TOKEN, "the owner's own password");
+    // #2480 (ADR 0229 fork 6, industry practice): the retry after the
+    // compare-and-set loses re-reads the address, finds the account has
+    // left the mailbox the link was mailed to, and refuses the whole reset.
+    const before = { ...w.db.tables.users[0] };
+    await expect(
+      w.auth.resetPassword(TOKEN, "the owner's own password"),
+    ).rejects.toThrow(/Invalid or expired reset link/);
 
     expect(w.db.tables.users[0].email_verified).toBe(false);
+    expect(w.db.tables.users[0].password_hash).toBe(before.password_hash);
   });
 
-  it("a reset link mailed to an address the account has since left sets the password but verifies nothing", async () => {
+  it("a reset link mailed to an address the account has since left is refused: it sets no password and verifies nothing", async () => {
+    // Superseded rule: this used to set the password and verify nothing.
+    // #2480 closed the hole that left open (the typo mailbox's owner sets
+    // the password, then moves the account to their own address), so the
+    // link now dies with the address it was mailed to.
     const w = world();
     await strangerRegisters(w);
     resetRow(w, "old-address@example.com");
+    const before = { ...w.account() };
 
-    await w.auth.resetPassword(TOKEN, "the owner's own password");
+    await expect(
+      w.auth.resetPassword(TOKEN, "the owner's own password"),
+    ).rejects.toThrow(/Invalid or expired reset link/);
 
     expect(w.account().email_verified).toBe(false);
-    expect(w.account().session_version).toBe(1);
+    expect(w.account().password_hash).toBe(before.password_hash);
+    expect(w.account().session_version).toBe(before.session_version);
   });
 });
 
