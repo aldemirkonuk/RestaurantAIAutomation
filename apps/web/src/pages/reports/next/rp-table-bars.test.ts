@@ -90,4 +90,16 @@ describe('on the page', () => {
     const t = s.view(s.select({ sinceDays: 30, dataStatus: 'ok', tables }), { days: 30, currency: 'USD' }).table!;
     expect(t.cols.filter((c) => c.bar).map((c) => c.label)).toEqual(['Checks', 'Taken']);
   });
+
+  it('[REVERT-FAILS] the reorder list draws no bar in Stockout risk: a probability is not scaled to its column\'s largest (r112 reports)', () => {
+    const s = CATALOGUE.restock;
+    const reorderList = [0.12, 0.08, 0.05].map((p, i) => ({
+      id: `w${i}`, name: `Wine ${i}`, onHand: 2, daysOfCover: 5, reorderPoint: 6, stockoutProbability: p,
+    }));
+    const t = s.view(s.select({ dataStatus: 'ok', skuCount: 9, reorderCount: 3, reorderList }), { days: 30, currency: 'USD' }).table!;
+    const risk = t.cols.findIndex((c) => c.label === 'Stockout risk');
+    expect(risk).toBeGreaterThan(-1);
+    expect(t.cols[risk].bar).toBeUndefined();
+    expect(tableBars(t).get('w0')?.get(risk)).toBeUndefined();
+  });
 });

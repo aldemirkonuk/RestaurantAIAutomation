@@ -800,7 +800,7 @@ const restock = analysis<RestockRegister>({
           { key: 'o', label: 'On hand', numeric: true },
           { key: 'd', label: 'Days of cover', numeric: true },
           { key: 'r', label: 'Reorder at', numeric: true },
-          { key: 'p', label: 'Stockout risk', numeric: true, bar: true },
+          { key: 'p', label: 'Stockout risk', numeric: true },
         ],
         rows: r.reorderList.map((s) => ({
           key: s.id,
