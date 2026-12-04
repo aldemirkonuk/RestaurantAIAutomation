@@ -65,7 +65,7 @@ function house(tokenHouse: string, meHouse: string) {
     if (url === "/api/v1/auth/me")
       return {
         data: {
-          user: { id: U, email: "a@b.c", restaurantId: meHouse, role: "manager" },
+          user: { userId: U, email: "a@b.c", restaurantId: meHouse, role: "manager" },
         },
       };
     if (url === "/api/v1/auth/me/role") return { data: { role: "staff" } };

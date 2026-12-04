@@ -168,7 +168,7 @@ describe('framer-motion in the entry chunk', () => {
 
   it('still finds the shell files that animate (the check is not vacuous)', () => {
     const animating = files.filter((f) => framerNames(join(SRC, f)).includes('m'))
-    expect(animating).toEqual(expect.arrayContaining(['components/layout/Sidebar.tsx', 'pages/Login.tsx']))
+    expect(animating).toEqual(expect.arrayContaining(['components/layout/Sidebar.tsx', 'components/layout/Header.tsx']))
   })
 
   it('loads the features with import(), not with the entry', () => {

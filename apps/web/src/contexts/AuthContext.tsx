@@ -686,6 +686,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // the object (same person) in the same breath as the active house changes,
   // and each swap re-ran this read (two `/auth/me/role` per new house).
   const signedInUserId = user?.userId ?? null;
+  // What `/auth/me` said about the token's house, as plain values, so this read
+  // still re-runs only when the person, the house or that answer changes.
+  const meHouseId = user?.restaurantId ?? null;
+  const meHouseRole = (user?.role as string | null | undefined) ?? null;
   useEffect(() => {
     if (!signedInUserId) {
       setActiveRole(null);
@@ -700,13 +704,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // `/auth/me` already says the role in the token's house (ADR 0164). When
     // the active house is that house, take it from there and skip the second
     // call; ask only for a house the token is not in.
-    const meRole = user.role as string | null | undefined;
     if (
-      user.restaurantId === tid &&
-      meRole &&
-      ["owner", "manager", "staff"].includes(meRole)
+      meHouseId === tid &&
+      meHouseRole &&
+      ["owner", "manager", "staff"].includes(meHouseRole)
     ) {
-      setActiveRole(meRole as "owner" | "manager" | "staff");
+      setActiveRole(meHouseRole as "owner" | "manager" | "staff");
       return;
     }
     let cancelled = false;
@@ -727,7 +730,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [signedInUserId, activeRestaurantId]);
+  }, [signedInUserId, activeRestaurantId, meHouseId, meHouseRole]);
 
   // Public refresh — can be called after chain/location changes to update the branch switcher
   const refreshBranches = useCallback(async () => {
