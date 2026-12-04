@@ -55,12 +55,14 @@ const figures = [1, 2, 3, 4].map((n) => ({ cocktailId: id(n), price: null, hasRe
 
 let reduced = false;
 let goodsUnread = false;
+let figuresFail = false;
 const animate = vi.fn();
 const realRect = HTMLElement.prototype.getBoundingClientRect;
 
 beforeEach(() => {
   reduced = false;
   goodsUnread = false;
+  figuresFail = false;
   animate.mockReset();
   (Element.prototype as unknown as { animate: unknown }).animate = animate;
   window.matchMedia = ((q: string) => ({ matches: reduced && q.includes('reduce'), media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} })) as never;
@@ -71,6 +73,7 @@ beforeEach(() => {
   };
   h.get.mockReset().mockImplementation(async (url: string) => {
     if (url === '/settings/currency') return { data: { restaurantId: RID, code: 'GBP', country: null, readable: true, reason: null, statedAt: null } };
+    if (url === `/recipes/${RID}/drinks/figures` && figuresFail) throw new Error('500');
     if (url === `/recipes/${RID}/drinks/figures`) return { data: goodsUnread ? { drinks: figures.map((f) => ({ ...f, goods: [] })), costsUnread: false, goodsUnread: true } : { drinks: figures, costsUnread: false } };
     throw new Error(`unexpected GET ${url}`);
   });
@@ -141,6 +144,16 @@ describe('find the drinks by a good', () => {
     expect(screen.getByTestId('cocktails-good-note')).not.toHaveTextContent('in no drink here');
     expect(rowIds()).toEqual([]);
     // The chip stays, so the reader can clear a filter that cannot be answered.
+    const chip = screen.getByTestId('cocktails-good-chip');
+    expect(chip).toHaveTextContent('Pours this good ×');
+    fireEvent.click(chip);
+    await waitFor(() => expect(screen.queryByTestId('cocktails-good-note')).toBeNull());
+  });
+
+  it('a failed figures read keeps the chip under ?good=, so the filter can be cleared', async () => {
+    figuresFail = true;
+    await mount(`/cocktails?good=${CAMPARI}`);
+    await waitFor(() => expect(screen.getByTestId('cocktails-good-note')).toHaveTextContent('could not be read just now, so none is shown.'));
     const chip = screen.getByTestId('cocktails-good-chip');
     expect(chip).toHaveTextContent('Pours this good ×');
     fireEvent.click(chip);
