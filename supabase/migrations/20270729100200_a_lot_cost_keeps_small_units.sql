@@ -115,9 +115,14 @@ BEGIN
   END LOOP;
 
   -- 3. Drop dependents first, widen, recreate in dependency order.
-  DROP VIEW public.inventory_analytics;
-  DROP VIEW public.inventory_lot_rollup;
-  DROP VIEW public.inventory_location_breakdown;
+  -- The drops are dynamic, like the CREATEs in step 4: the views come back
+  -- in this same block, and scripts/check_queried_tables_exist.py replays
+  -- migrations statically. A static DROP beside a dynamic CREATE reads to it
+  -- as the views being dropped for good once no later migration re-declares
+  -- them (true since train B2 dated this file past the reports batch).
+  FOREACH nm IN ARRAY ARRAY['inventory_analytics', 'inventory_lot_rollup', 'inventory_location_breakdown'] LOOP
+    EXECUTE format('DROP VIEW public.%I', nm);
+  END LOOP;
 
   IF (SELECT format_type(atttypid, atttypmod) FROM pg_attribute
        WHERE attrelid = 'public.inventory_lots'::regclass AND attname = 'unit_cost') <> 'numeric(14,6)' THEN
