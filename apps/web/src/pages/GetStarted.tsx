@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { MapPin, PenLine } from 'lucide-react'
 import { AuthSpread } from '../components/brand/AuthSpread'
@@ -25,6 +25,11 @@ import { fitPhotoForReading } from '../lib/fitPhoto'
 import { readHouseMenuStanding, type HouseMenuStanding } from '../lib/houseMenuStanding'
 import { isMapsConfigured } from '../lib/googleMaps'
 import { houseNotOpened, HOUSE_OPEN_DETAILS_LATER } from '../lib/houseOpeningWords'
+import { DraftKeptNote } from '../components/onboarding/DraftKeptNote'
+import { clearGetStartedDraft, readGetStartedDraft, writeGetStartedDraft } from '../lib/getStartedDraft'
+import { hoursFromPlace, summarizeHours } from '../lib/placeHours'
+import { writeHoursUnsaved } from '../lib/houseHoursNote'
+import { restaurantsApi, type OperatingHours } from '../services/api/restaurants'
 
 /**
  * Two steps (OB-7, proposal F6, the session's call under the 2026-11-07
@@ -122,6 +127,7 @@ function ArrivalShell({
   eyebrow = 'Opening your house',
   title,
   voice,
+  holdHeading,
   onSignOut,
   children,
 }: {
@@ -131,10 +137,22 @@ function ArrivalShell({
   /** Omitted while the entry rule or the menu read has not decided: no heading yet. */
   title?: string
   voice?: React.ReactNode
+  /** Hold the heading's room, unseen, while a read decides whether to show it. */
+  holdHeading?: boolean
   /** The way out for a signed-in person on the wrong account; absent before entry. */
   onSignOut?: () => void
   children?: React.ReactNode
 }) {
+  // A step change after arrival moves focus to the new step's heading, so a
+  // keyboard or screen-reader person lands on the page that turned. Not on
+  // mount: the poem's focus wins on arrival.
+  const prevStep = useRef<Step | null>(step)
+  const titleRef = useRef<HTMLHeadingElement>(null)
+  useEffect(() => {
+    const was = prevStep.current
+    prevStep.current = step
+    if (was && step && was !== step) titleRef.current?.focus({ preventScroll: true })
+  }, [step])
   const folio = step ? { restaurant: '01 · Your restaurant', menu: '02 · Your menu' }[step] : undefined
   return (
     <AuthSpread
@@ -145,6 +163,8 @@ function ArrivalShell({
       pageKey={step ?? 'entering'}
       title={title}
       voice={voice}
+      holdHeading={holdHeading}
+      titleRef={titleRef}
       footer={
         onSignOut ? (
           <button type="button" onClick={onSignOut} className="mdv-spread-textlink">
@@ -166,8 +186,7 @@ function ArrivalShell({
           >
             <span
               data-testid="gs-progress-fill"
-              className="mdv-spread-progress__fill"
-              style={{ width: step === 'menu' ? '100%' : '50%' }}
+              className={`mdv-spread-progress__fill${step === 'menu' ? ' mdv-spread-progress__fill--full' : ''}`}
             />
           </div>
         )}
@@ -197,13 +216,70 @@ export default function GetStarted() {
   const [rerouting, setRerouting] = useState(false)
   const [houseNotLoaded, setHouseNotLoaded] = useState(false)
   const [changingName, setChangingName] = useState(false)
-  const [restaurantName, setRestaurantName] = useState('')
-  const [address, setAddress] = useState('')
-  const [city, setCity] = useState('')
-  const [country, setCountry] = useState('')
-  const [stateProvince, setStateProvince] = useState('')
-  const [postalCode, setPostalCode] = useState('')
-  const [restaurantPhone, setRestaurantPhone] = useState('')
+  // What was typed before a reload comes back before the first paint, so
+  // restoring replays nothing and moves nothing (r107 g4).
+  const [draft] = useState(() => readGetStartedDraft(user?.userId))
+  const draftDone = useRef(false)
+  // Said once, only when a draft was actually restored (r108 g16); Start over clears it.
+  const [draftNote, setDraftNote] = useState(draft !== null)
+  const [restaurantName, setRestaurantName] = useState(draft?.restaurantName ?? '')
+  const [address, setAddress] = useState(draft?.address ?? '')
+  const [city, setCity] = useState(draft?.city ?? '')
+  const [country, setCountry] = useState(draft?.country ?? '')
+  const [stateProvince, setStateProvince] = useState(draft?.stateProvince ?? '')
+  const [postalCode, setPostalCode] = useState(draft?.postalCode ?? '')
+  const [restaurantPhone, setRestaurantPhone] = useState(draft?.restaurantPhone ?? '')
+  // The owner's money and clock picks are kept with the text (r107): a reload
+  // must not swap a deliberate USD, or "Not set yet", for the country's default.
+  const [pickedZone, setPickedZone] = useState(draft?.pickedZone ?? '')
+  const [currencyChoice, setCurrencyChoice] = useState<string | null>(draft?.currencyChoice ?? null)
+  const typed = { restaurantName, address, city, country, stateProvince, postalCode, restaurantPhone }
+  const draftNow = { ...typed, currencyChoice, pickedZone }
+  const typedRef = useRef(typed)
+  typedRef.current = typed
+  const draftRef = useRef(draftNow)
+  draftRef.current = draftNow
+  const userIdRef = useRef(user?.userId)
+  userIdRef.current = user?.userId
+  // On a hard reload the session is read after the first paint, so `user` is
+  // not there when the state above is made. When the person's id arrives, the
+  // draft is put back, but only into fields still empty: nothing typed is
+  // overwritten. Until then nothing is written, so the stored draft stays.
+  const restoredFor = useRef<string | null>(draft ? (user?.userId ?? null) : null)
+  useLayoutEffect(() => {
+    const id = user?.userId
+    if (!id || restoredFor.current === id) return
+    restoredFor.current = id
+    const late = readGetStartedDraft(id)
+    if (!late || Object.values(typedRef.current).some((v) => v.trim() !== '')) return
+    setRestaurantName(late.restaurantName)
+    setAddress(late.address)
+    setCity(late.city)
+    setCountry(late.country)
+    setStateProvince(late.stateProvince)
+    setPostalCode(late.postalCode)
+    setRestaurantPhone(late.restaurantPhone)
+    setCurrencyChoice(late.currencyChoice)
+    setPickedZone(late.pickedZone)
+    setDraftNote(true)
+  }, [user?.userId])
+  const typedKey = JSON.stringify(draftNow)
+  useEffect(() => {
+    const t = setTimeout(() => {
+      if (!draftDone.current) writeGetStartedDraft(userIdRef.current, draftRef.current)
+    }, 400)
+    return () => clearTimeout(t)
+  }, [typedKey, user?.userId])
+  useEffect(() => {
+    const flush = () => {
+      if (!draftDone.current) writeGetStartedDraft(userIdRef.current, draftRef.current)
+    }
+    window.addEventListener('pagehide', flush)
+    return () => {
+      window.removeEventListener('pagehide', flush)
+      flush()
+    }
+  }, [])
   // What the picked place said about itself (OB-7): its country code and its
   // UTC offset now. Cleared when the address is typed over, or when the
   // country is changed to another one (fix round, #1055): the clock then
@@ -212,7 +288,9 @@ export default function GetStarted() {
   const [placeOffset, setPlaceOffset] = useState<number | null>(null)
   // The picked place's own website (DD-r108-55): the menu step offers to read it.
   const [placeWebsite, setPlaceWebsite] = useState<string | null>(null)
-  const [pickedZone, setPickedZone] = useState('')
+  // The picked place's hours (r109 g1). Not kept in the draft: a reload re-picks.
+  const [placeHours, setPlaceHours] = useState<OperatingHours | null>(null)
+  const [useHours, setUseHours] = useState(true)
   const [placePoint, setPlacePoint] = useState<{
     latitude: number
     longitude: number
@@ -245,7 +323,6 @@ export default function GetStarted() {
   // onboarding, set a default from location"). The country offers a default;
   // the owner can change it or leave it unset, and a pick is undone when the
   // country changes, as the clock's is. `null` follows the country.
-  const [currencyChoice, setCurrencyChoice] = useState<string | null>(null)
   const countryCurrency = useMemo(() => currencyForCountry(country), [country])
   const currency = currencyToRecord(currencyChoice, countryCurrency)
   // An owner sent back to the menu step (/house, the setup strip, the
@@ -276,8 +353,8 @@ export default function GetStarted() {
   const pickStands = zone.source === 'pick' && zone.choices.includes(pickedZone)
   const timezone = zone.source === 'pick' ? (pickStands ? pickedZone : undefined) : zone.zone
 
-  // Warm the Maps library once the person is past the door, so the restaurant
-  // step's first suggestion does not wait on the script (r105 onboarding g3).
+  // Warm the Maps library once the person is on the restaurant step, so its
+  // first suggestion does not wait on the script (r105 onboarding g3).
   useEffect(() => {
     if (step === 'restaurant') warmPlaces()
   }, [step])
@@ -409,6 +486,8 @@ export default function GetStarted() {
     setPlaceCountryCode(place.countryCode ?? null)
     setPlaceOffset(place.utcOffsetMinutes ?? null)
     setPlaceWebsite(place.websiteUri ?? null)
+    setPlaceHours(hoursFromPlace(place.openingPeriods))
+    setUseHours(true)
     setPickedZone('')
     if (place.latitude != null && place.longitude != null) {
       setPlacePoint({
@@ -470,11 +549,22 @@ export default function GetStarted() {
         longitude: placePoint?.longitude,
         googlePlaceId: placePoint?.googlePlaceId,
       })
+      // The picked place's hours, when the person kept the box ticked. Written
+      // only once the house exists; a failure never holds the next step, and
+      // /house says it (r109 g1).
+      if (placeHours && useHours) {
+        const houseId = opened.restaurantId
+        void restaurantsApi.putOperatingHours(houseId, placeHours).catch(() => writeHoursUnsaved(houseId))
+      }
       openedHere.current = true
+      draftDone.current = true
+      clearGetStartedDraft()
       setNotice(opened.detailsLoaded ? null : HOUSE_OPEN_DETAILS_LATER)
       setStep('menu')
     } catch (cause) {
       if (getErrorStatus(cause) === 409) {
+        draftDone.current = true
+        clearGetStartedDraft()
         // An earlier press (or another tab) opened it: re-read the session
         // and route by the entry rule (F8, ADR 0265 OPEN-2).
         await stepIntoTheHouse()
@@ -582,6 +672,28 @@ export default function GetStarted() {
       if (out) navigate('/login', { replace: true })
     })
 
+  const startOver = () => {
+    setRestaurantName('')
+    setAddress('')
+    setCity('')
+    setCountry('')
+    setStateProvince('')
+    setPostalCode('')
+    setRestaurantPhone('')
+    setPlacePoint(null)
+    setCurrencyChoice(null)
+    setPickedZone('')
+    clearGetStartedDraft()
+    setDraftNote(false)
+    setTimeout(
+      () =>
+        document
+          .querySelector<HTMLInputElement>('input[aria-label="Your name"], #arrival-place, input[aria-label="Restaurant name"]')
+          ?.focus(),
+      0,
+    )
+  }
+
   // The phone's own sign-out for a QR visit keeps the house it was asked for.
   const signOutToDesk = () =>
     void logout().then((out) => {
@@ -635,18 +747,19 @@ export default function GetStarted() {
           </>
         }
       >
+        {draftNote && <DraftKeptNote onStartOver={startOver} />}
         {(changingName || !name.trim()) && (
           <label className="block">
             <span className="mdv-label">Your name · required</span>
             <input
               aria-label="Your name"
+              autoComplete="name" enterKeyHint="next"
               onKeyDown={submitOnEnter(() => void createHouse())}
               value={name}
               onChange={(event) => {
                 nameTouched.current = true
                 setName(event.target.value)
               }}
-             
             />
           </label>
         )}
@@ -678,6 +791,7 @@ export default function GetStarted() {
                 setPlacePoint(null)
                 setPlaceOffset(null)
                 setPlaceCountryCode(null)
+                setPlaceHours(null)
               }}
               onPlaceSelect={selectPlace}
               locationBias={locationBias}
@@ -690,24 +804,38 @@ export default function GetStarted() {
             <MapPin className="h-4 w-4" /> Use my location
           </button>
           {locationStatus && <p role="status">{locationStatus}</p>}
+          {placeHours && (
+            <div className="mdv-spread-facts-line">
+              <p>{summarizeHours(placeHours)}, from Google</p>
+              <label className="inline-flex min-h-11 items-center gap-3">
+                <input
+                  type="checkbox"
+                  className="h-5 w-5"
+                  checked={useHours}
+                  onChange={(e) => setUseHours(e.target.checked)}
+                />
+                <span>Use these hours</span>
+              </label>
+            </div>
+          )}
           </>
           )}
           <div className="mdv-spread-stack">
             <label className="block">
               <span className="mdv-label">Restaurant name · required</span>
-              <input aria-label="Restaurant name" onKeyDown={submitOnEnter(() => void createHouse())} value={restaurantName} onChange={(e) => setRestaurantName(e.target.value)} />
+              <input aria-label="Restaurant name" autoComplete="section-house organization" enterKeyHint="next" onKeyDown={submitOnEnter(() => void createHouse())} value={restaurantName} onChange={(e) => setRestaurantName(e.target.value)} />
             </label>
             <label className="block">
               <span className="mdv-label">Address · required</span>
-              <input aria-label="Address" onKeyDown={submitOnEnter(() => void createHouse())} value={address} onChange={(e) => { setAddress(e.target.value); setPlacePoint(null) }} />
+              <input aria-label="Address" autoComplete="section-house address-line1" enterKeyHint="next" onKeyDown={submitOnEnter(() => void createHouse())} value={address} onChange={(e) => { setAddress(e.target.value); setPlacePoint(null) }} />
             </label>
             <label className="block">
               <span className="mdv-label">Restaurant phone · optional</span>
-              <input aria-label="Restaurant phone" onKeyDown={submitOnEnter(() => void createHouse())} value={restaurantPhone} onChange={(e) => setRestaurantPhone(e.target.value)} />
+              <input aria-label="Restaurant phone" autoComplete="off" inputMode="tel" enterKeyHint="next" onKeyDown={submitOnEnter(() => void createHouse())} value={restaurantPhone} onChange={(e) => setRestaurantPhone(e.target.value)} />
             </label>
             <label className="block">
               <span className="mdv-label">City · required</span>
-              <input aria-label="City" onKeyDown={submitOnEnter(() => void createHouse())} value={city} onChange={(e) => setCity(e.target.value)} />
+              <input aria-label="City" autoComplete="section-house address-level2" enterKeyHint="next" onKeyDown={submitOnEnter(() => void createHouse())} value={city} onChange={(e) => setCity(e.target.value)} />
             </label>
             <div>
               <label htmlFor="arrival-country" className="mdv-label">Country · required</label>
@@ -798,12 +926,15 @@ export default function GetStarted() {
         eyebrow="Next"
         title="Your menu"
         voice="A photo, a file, or a few typed lines. Mudavym sets it out as the house's own list, and you check it on the next page."
+        holdHeading
       >
         {/* r103: the menu step it gives way to stands 378 px tall and opens
             under its own heading; holding both keeps the page still when the
             read lands (CLS 0.30 at 375 px under reduced motion, r102 check 5;
             0.10 after the height alone, r103 walk: the heading arrived 124 px
-            higher than the line it replaced). */}
+            higher than the line it replaced). The heading and its upload line
+            are held unseen and aria-hidden: a current menu is moved on to
+            /house, and must not be told to upload one (r41 gap 9). */}
         <p
           role="status"
           data-testid="menu-standing-reading"

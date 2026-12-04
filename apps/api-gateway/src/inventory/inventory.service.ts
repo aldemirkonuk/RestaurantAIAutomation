@@ -1875,10 +1875,12 @@ export class InventoryService {
   }
 
   async getInventorySummary(restaurantId: string) {
-    const rawInventory =
-      await this.dbService.getRestaurantInventory(restaurantId);
+    // Neither read needs the other's answer, so they are asked together.
+    const [rawInventory, rawLowStock] = await Promise.all([
+      this.dbService.getRestaurantInventory(restaurantId),
+      this.dbService.getLowStockItems(restaurantId),
+    ]);
     const inventory = rawInventory ?? [];
-    const rawLowStock = await this.dbService.getLowStockItems(restaurantId);
     const lowStock = rawLowStock ?? [];
 
     const totalItems = inventory.length;
@@ -2178,11 +2180,15 @@ export class InventoryService {
             restaurant_id: restaurantId,
             inventory_id: itemId,
             wine_id: oldItem?.master_wine_id || null,
-            old_stock_live: oldItem?.stock_live ?? 0,
+            // Unread old row: null, not 0 -- a made-up old count is as wrong
+            // as a made-up par.
+            old_stock_live: oldItem?.stock_live ?? null,
             new_stock_live: dto.stockLive,
-            old_shadow_stock: oldItem?.shadow_stock ?? 0,
+            old_shadow_stock: oldItem?.shadow_stock ?? null,
             new_shadow_stock: dto.shadowStock ?? oldItem?.shadow_stock ?? 0,
-            threshold_min: oldItem?.threshold_min ?? 6,
+            // r104 (ADR 0372): the old row can be unread; a made-up 6 here told
+            // the Buffer Manager a par nobody set. Unknown goes out as null.
+            threshold_min: oldItem?.threshold_min ?? null,
             source: "manual_override",
             timestamp: new Date().toISOString(),
           },

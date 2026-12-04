@@ -37,12 +37,17 @@
  * charcoal, System shows whatever this device resolves to (read when System is
  * picked) — while the page behind stays on Paper until Save.
  *
+ * NEVER ON TOP OF THE INVITE SHEET. `/settings?invite=1` holds Team's invite
+ * sheet open; while that param is in the address this waits, and asks once the
+ * sheet has closed and dropped it (`opensInviteSheet`, r109).
+ *
  * WHERE IT IS MOUNTED: once, in `components/layout/DashboardLayout.tsx`, beside
  * `DataTermsSignInGate` — see that file.
  */
 
 import { useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
+import { opensInviteSheet } from '../../lib/opensInviteSheet';
 import { Panel } from './Sheet';
 import { opensItemDrawer } from '../../lib/opensItemDrawer';
 import { useOwnTurn } from './useOwnTurn';
@@ -77,8 +82,11 @@ function FirstChoiceAsk({ ground }: { ground: GroundState }) {
   // sheet, which then cannot be answered until the drawer closes. So it waits,
   // like it waits for the terms: the drawer closes, the question comes. No new
   // motion; it arrives on `Panel`'s own `settle`.
+  // The invite sheet (`/settings?invite=1`) is an ask the person made; this one
+  // waits under it the same way, and comes once it has closed (r109).
   const { pathname, search } = useLocation();
   const itemDrawerOpen = opensItemDrawer(pathname, search);
+  const inviteOpen = opensInviteSheet(pathname, search);
   const [phase, setPhase] = useState<Phase>('ask');
   const [picked, setPicked] = useState<GroundSetting>('paper');
   const firstRef = useRef<HTMLInputElement>(null);
@@ -87,6 +95,7 @@ function FirstChoiceAsk({ ground }: { ground: GroundState }) {
   const open = useOwnTurn(
     !termsBusy &&
     !itemDrawerOpen &&
+    !inviteOpen &&
       (phase === 'saving' || phase === 'failed' || (phase === 'ask' && ground.source === 'default')),
   );
 

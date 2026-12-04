@@ -4,6 +4,7 @@ import { CameraCapture } from '../scanner/CameraCapture'
 import { importMenu, readRefusalWords, type MenuImportSuccess } from '../../services/api/menus'
 import { getActiveRestaurantId } from '../../services/api/client'
 import { fitPhotoForReading } from '../../lib/fitPhoto'
+import { Pending } from '@/components/onboarding/Pending'
 import { writeMenuReading } from '../../lib/houseMenuReading'
 
 /** How long a background read runs before the owner is offered the house (r109 g4). */
@@ -28,6 +29,10 @@ export function MenuScanUpload({ onSuccess, onGoOn }: MenuScanUploadProps) {
   // Once the owner went on, the read's ending belongs to /house and the bell:
   // it must not pull them back to the proof, nor say a word here.
   const wentOn = useRef(false)
+  // The wait on the current read. It stops when the owner goes on or leaves the
+  // page, so no poll runs on for a person who is no longer looking.
+  const wait = useRef<AbortController | null>(null)
+  useEffect(() => () => wait.current?.abort(), [])
 
   // Keyed on whether a way on exists, not on the callback: a parent's new
   // arrow on each render must not restart the three seconds.
@@ -48,6 +53,9 @@ export function MenuScanUpload({ onSuccess, onGoOn }: MenuScanUploadProps) {
     setError(null)
     setReading(null)
     setOffer(false)
+    wait.current?.abort()
+    const mine = new AbortController()
+    wait.current = mine
     // The house the photo is sent for: importMenu posts this same id.
     const houseId = getActiveRestaurantId()
     try {
@@ -57,15 +65,15 @@ export function MenuScanUpload({ onSuccess, onGoOn }: MenuScanUploadProps) {
       const result = await importMenu(
         'scan',
         { imageBase64: photo.base64 },
-        { onReading: (menuId) => setReading(houseId ? { houseId, menuId } : null) },
+        { onReading: (menuId) => setReading(houseId ? { houseId, menuId } : null), signal: mine.signal },
       )
-      if (wentOn.current) return
+      if (wentOn.current || mine.signal.aborted) return
       onSuccess(result, { image: photo.dataUrl })
     } catch (e: any) {
-      if (wentOn.current) return
+      if (wentOn.current || mine.signal.aborted) return
       setError(readRefusalWords(e, 'The menu was not read. Please try again.'))
     } finally {
-      if (!wentOn.current) {
+      if (!wentOn.current && !mine.signal.aborted) {
         setLoading(false)
         setReading(null)
         setOffer(false)
@@ -76,6 +84,7 @@ export function MenuScanUpload({ onSuccess, onGoOn }: MenuScanUploadProps) {
   const goOn = () => {
     if (!reading || !onGoOn) return
     wentOn.current = true
+    wait.current?.abort()
     writeMenuReading({ ...reading, at: Date.now() })
     onGoOn()
   }
@@ -83,12 +92,12 @@ export function MenuScanUpload({ onSuccess, onGoOn }: MenuScanUploadProps) {
   if (loading) {
     return (
       <div className="flex flex-col items-center justify-center py-16 gap-4">
-        <div className="w-12 h-12 rounded-full border-4 border-[#1A5E6B]/20 border-t-[#1A5E6B] animate-spin motion-reduce:animate-none" />
-        <p className="text-gray-600 font-medium">Reading your menu…</p>
+        <Pending size="lg" className="flex-col gap-4 text-[#1A5E6B] font-medium" label="Reading your menu…" />
+        <p className="text-sm text-gray-400">This usually takes 10–20 seconds</p>
         {offer && reading ? (
           <>
             <p className="max-w-xs text-center text-sm text-gray-600">
-              This can take a minute. Go on to your house; we will ring when it is read.
+              This can take a minute. Go on to your house; it says there when the menu is read.
             </p>
             <button
               type="button"

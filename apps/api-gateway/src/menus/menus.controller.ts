@@ -576,31 +576,69 @@ export class OnboardingController {
   constructor(
     private readonly menusService: MenusService,
     private readonly inboundAddress: InboundAddressService,
+    private readonly organizations: OrganizationsService,
   ) {}
 
   @Get("progress")
-  @ApiOperation({ summary: "Get the authenticated user's onboarding progress" })
-  async getProgress(@CurrentUser() user: { userId: string }) {
-    return this.menusService.getOnboardingProgress(user.userId);
+  @ApiOperation({
+    summary: "The setup of the house this session is in",
+    description:
+      "Read from the house's own tables every time: a menu read, a menu made current, a supplier, an invite (or, while there is none, the person's own \"No team yet\": no_team_yet). A GET writes nothing. activated = the house has a current menu with a live line. next_steps (goods_listed, goods_counted = an active good someone has counted, mailbox_connected, mailbox_sends = a live Gmail grant to send, mailbox_reads = a live Gmail reading grant AND the house's reading switch on, invoice: none/waiting/checked, money_set = the house states its money) lead past the menu to the house's costs; they never decide completed_at or activated, and a fact whose read failed is null, not false. 404 when the session is in no house.",
+  })
+  async getProgress(
+    @CurrentUser() user: { userId: string; restaurantId?: string },
+  ) {
+    return this.menusService.getOnboardingProgress(
+      user.userId,
+      user.restaurantId,
+    );
   }
 
   @Patch("progress")
-  @ApiOperation({ summary: "Update onboarding progress fields" })
+  @ApiOperation({
+    summary: "The person's own setup answers: put the checklist away, or \"No team yet\"",
+    description:
+      "Only the person's own answers are written: checklist_dismissed, and no_team_yet (true stamps no_team_yet_at, which settles the team step while the house has no invite; false takes it back). menu_uploaded, vendor_added and team_member_invited are read from the house and a body that names them changes nothing. Answers the progress read.",
+  })
   async updateProgress(
     @Body() dto: UpdateOnboardingProgressDto,
-    @CurrentUser() user: { userId: string },
+    @CurrentUser() user: { userId: string; restaurantId?: string },
   ) {
-    return this.menusService.updateOnboardingProgress(user.userId, dto);
+    return this.menusService.updateOnboardingProgress(
+      user.userId,
+      user.restaurantId,
+      dto,
+    );
   }
 
   @Patch("threshold")
   @ApiOperation({
     summary:
-      "Set the restaurant's default low-stock threshold (get-started step 3)",
+      "Set the house's default low-stock threshold (an owner or a manager, in the session's house)",
   })
-  async setThreshold(@Body() dto: SetThresholdDto) {
+  async setThreshold(
+    @Body() dto: SetThresholdDto,
+    @CurrentUser() user: { userId: string; restaurantId?: string },
+  ) {
+    // The house is the session's. A body that names another house is refused,
+    // never followed (it used to be taken from the body alone).
+    if (!user.restaurantId) {
+      throw new ForbiddenException(
+        "This session is in no house, so no threshold was set.",
+      );
+    }
+    if (dto.restaurantId && dto.restaurantId !== user.restaurantId) {
+      throw new ForbiddenException(
+        "That is not the house this session is in. No threshold was set.",
+      );
+    }
+    await this.organizations.assertCanManageRestaurant(
+      user.userId,
+      user.restaurantId,
+      "set the low-stock threshold",
+    );
     return this.menusService.setDefaultThreshold(
-      dto.restaurantId,
+      user.restaurantId,
       dto.thresholdMin,
     );
   }

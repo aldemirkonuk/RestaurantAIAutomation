@@ -9,7 +9,7 @@
  * 8. /house asked `/settings/currency` beside the setup read, which already
  *    carries `next_steps.money_set`.
  */
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -63,6 +63,29 @@ describe('/house waits for its setup read before asking for a vendor (gap 1)', (
     expect(screen.getByText('Looking at your menu…')).toBeInTheDocument()
   })
 
+  it('reserves no guessed height and holds the rows below while the read is out (r108)', async () => {
+    // jsdom has no layout. The 327 px pin fitted only the "ask" outcome: a house
+    // with a vendor (80 px) collapsed it and the rows below jumped up ~220 px.
+    const read = pending<unknown>()
+    getOnboardingProgress.mockReturnValue(read.promise)
+    at(<HouseContents />)
+    expect(screen.getByTestId('house-vendor-reading').className).not.toMatch(/min-h-/)
+    expect(screen.queryByText(/Costs come from the invoices/)).toBeNull()
+    expect(screen.queryByText(/Which drinks the house pours/)).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Go to the desk' })).toBeNull()
+    read.resolve({ vendor_added: true, menu_uploaded: true, menu_current: true })
+    expect(await screen.findByText(/Your vendor is saved\./)).toBeInTheDocument()
+    expect(screen.getByText(/Costs come from the invoices/)).toBeInTheDocument()
+    expect(screen.getByText(/Which drinks the house pours/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Go to the desk' })).toBeInTheDocument()
+  })
+
+  it('a failed read releases the rows below too', async () => {
+    getOnboardingProgress.mockRejectedValue(new Error('offline'))
+    at(<HouseContents />)
+    expect(await screen.findByText(/Costs come from the invoices/)).toBeInTheDocument()
+  })
+
   it('a house with a vendor never shows the form, before or after the read', async () => {
     const read = pending<unknown>()
     getOnboardingProgress.mockReturnValue(read.promise)
@@ -108,7 +131,10 @@ describe('/house never takes a failed read for "no menu" (gap 2)', () => {
       .mockRejectedValueOnce(new Error('busy'))
       .mockResolvedValueOnce({ menu_uploaded: true, menu_current: true, vendor_added: true })
     at(<HouseContents />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Look again' }))
+    // The setup read failing also fails the house's standing, which has its own
+    // "Look again" (#2644): this is the menu row's, so it is asked for there.
+    const menuRow = await screen.findByTestId('house-menu-unread')
+    fireEvent.click(within(menuRow).getByRole('button', { name: 'Look again' }))
     expect(await screen.findByText(/Your menu is the current one\./)).toBeInTheDocument()
     expect(getOnboardingProgress).toHaveBeenCalledTimes(2)
     expect(screen.queryByTestId('house-menu-unread')).toBeNull()

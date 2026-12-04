@@ -344,6 +344,23 @@ export interface LoginCredentials {
   lastHouses?: unknown;
 }
 
+/**
+ * The mailer's own one-minute wait between two resends, said as a 429 whose
+ * body carries the seconds left (`retryAfter`, as the rate-limit guard does),
+ * so the web page can count down from it without reading a header a
+ * cross-origin page may not see (r105 onboarding review).
+ */
+function resendWait(secondsLeft: number): HttpException {
+  return new HttpException(
+    {
+      statusCode: HttpStatus.TOO_MANY_REQUESTS,
+      message: "Please wait 1 minute before resending",
+      retryAfter: Math.max(1, Math.ceil(secondsLeft)),
+    },
+    HttpStatus.TOO_MANY_REQUESTS,
+  );
+}
+
 /** "Google", "Google and Microsoft", "Google, Microsoft and Apple". */
 /** The `auth_time` of a sign-in happening now, in seconds (ADR 0229). */
 export function signedInNow(nowMs: number = Date.now()): number {
@@ -1269,6 +1286,23 @@ export class AuthService {
         );
       }
 
+      // A reset link is for the address it was mailed to. When the account
+      // has moved to another address since (changeUnverifiedEmail), the link
+      // went to a mailbox that is no longer the account's, so it must not
+      // set the password. The check is inside the loop so a retry after a
+      // version race re-reads the address too.
+      if (
+        provedEmail !== undefined &&
+        (typeof current.email !== "string" ||
+          current.email.trim().toLowerCase() !== proved)
+      ) {
+        this.logger.warn(
+          `${caller}: a reset for ${userId} was mailed to an address that is ` +
+            "no longer the account's; refusing it",
+        );
+        throw new BadRequestException("Invalid or expired reset link");
+      }
+
       const from = sessionVersionOf(current);
       // ADR 0229 fork 6 (item 67): a reset link proves the mailbox it was
       // mailed to, as an emailed code does, so when that is still the
@@ -1297,9 +1331,7 @@ export class AuthService {
             ? updateQuery.is("password_hash", null)
             : updateQuery.eq("password_hash", expectedCurrentHash);
       }
-      const { data: written, error: writeErr } = await updateQuery.select(
-        "*",
-      );
+      const { data: written, error: writeErr } = await updateQuery.select("*");
       if (writeErr) {
         this.logger.error(`${caller} failed: ${writeErr.message}`);
         throw new BadRequestException("Failed to update password");
@@ -1648,12 +1680,13 @@ export class AuthService {
   }
 
   /**
-   * Opens the house row for the signed-in /get-started route
-   * (`createFirstHouse`). A place another house already holds opens the house
+   * Opens the house row for `createFirstHouse`. On the signed-in
+   * /get-started route a place another house already holds opens the house
    * anyway, with its pin and without the place id -- the founder, 2026-10-02:
-   * "Open it, keep the pin (Recommended)". The public register route does not
-   * come here: it refuses a held place and says so (the founder, 2026-10-08,
-   * OPEN-1: "Refuse, say it exists (Recommended)"; see registerRestaurant).
+   * "Open it, keep the pin (Recommended)". The public register route
+   * (`registerRestaurant`) comes here too, with `refuseHeldPlace`: it refuses
+   * a held place and says so (the founder, 2026-10-08, OPEN-1: "Refuse, say
+   * it exists (Recommended)"), by throwing PlaceAlreadyAHouse.
    * Whether one house per place is a rule at all is still OPEN (ADR 0265).
    *
    * On this route nothing tells a held place from a free one, the time taken
@@ -1672,6 +1705,7 @@ export class AuthService {
   private async insertHouseRow(
     placeId: string | undefined,
     insert: (googlePlaceId: string | undefined) => PromiseLike<HouseRowAnswer>,
+    refuseHeldPlace = false,
   ): Promise<HouseRowAnswer> {
     let keep = placeId;
     if (placeId) {
@@ -1686,10 +1720,14 @@ export class AuthService {
           held.error,
           "the place was not looked up",
         );
-      if (held.data) keep = undefined;
+      if (held.data) {
+        if (refuseHeldPlace) throw new PlaceAlreadyAHouse();
+        keep = undefined;
+      }
     }
     let answer = await insert(keep);
     if (keep && isSharedPlace(answer.error)) {
+      if (refuseHeldPlace) throw new PlaceAlreadyAHouse();
       keep = undefined;
       answer = await insert(undefined);
     }
@@ -1708,11 +1746,17 @@ export class AuthService {
     dto: RegisterAccountDto,
   ): Promise<TokenPair & { verificationMail: VerificationMail }> {
     const email = dto.email.toLowerCase().trim();
+    // bcrypt runs on the libuv pool, so starting it here lets it work while
+    // the address lookup is on the wire. The no-op catch only keeps a throw
+    // before the await below (an address already taken, a failed lookup) from
+    // being an unhandled rejection; the await still sees the real error.
+    const hashing = bcrypt.hash(dto.password, this.SALT_ROUNDS);
+    hashing.catch(() => undefined);
     if (await this.emailAlreadyRegistered(email)) {
       throw new BadRequestException("Email already registered");
     }
 
-    const passwordHash = await bcrypt.hash(dto.password, this.SALT_ROUNDS);
+    const passwordHash = await hashing;
     const { data: user, error } = await this.databaseService.supabase
       .from("users")
       .insert({
@@ -1811,6 +1855,7 @@ export class AuthService {
     userId: string,
     dto: CreateFirstHouseDto,
     authTime: number | null = null,
+    refuseHeldPlace = false,
   ): Promise<TokenPair & { restaurantId: string }> {
     const { data: user, error: userReadError } =
       await this.databaseService.supabase
@@ -1824,6 +1869,34 @@ export class AuthService {
       throw new ForbiddenException("Verify your email before creating a house");
     if (user.restaurant_id)
       throw new ConflictException("This account already has a house");
+    // `users.restaurant_id` is only the house the account signed up into. A
+    // person who joined by invite before proving the address holds a
+    // membership (active, or held until they accept it, ADR 0229 fork 13)
+    // with `restaurant_id` null; opening a first house for them would make
+    // them owner of a stray tenant and leave the invitation unaccepted. A row
+    // that ended (left, or removed) does not count: that person may open one.
+    const { data: member, error: memberErr } =
+      await this.databaseService.supabase
+        .from("user_restaurant_access")
+        .select("id")
+        .eq("user_id", userId)
+        .or("is_active.eq.true,held_since.not.is.null")
+        .limit(1)
+        .maybeSingle();
+    if (memberErr) {
+      this.logger.error(
+        `createFirstHouse could not read ${userId}'s memberships: ${memberErr.message}`,
+      );
+      throw new ServiceUnavailableException(
+        "Could not check your houses right now. Nothing was opened; try again.",
+      );
+    }
+    if (member)
+      throw new ConflictException({
+        message:
+          "This account already belongs to a house, or has one waiting for it",
+        code: "ALREADY_IN_A_HOUSE",
+      });
 
     let orgId: string | null = null;
     let restaurantId: string | null = null;
@@ -1870,7 +1943,11 @@ export class AuthService {
           .select("id")
           .single();
       const { data: restaurant, error: restaurantError } =
-        await this.insertHouseRow(coords.google_place_id, insertRow);
+        await this.insertHouseRow(
+          coords.google_place_id,
+          insertRow,
+          refuseHeldPlace,
+        );
       if (restaurantError || !restaurant)
         throw houseWriteError(
           "restaurant",
@@ -1968,22 +2045,32 @@ export class AuthService {
       throw new ForbiddenException(
         "A house opens only for an address that is verified. Sign up, verify the address, then open the house.",
       );
-    return this.createFirstHouse(user.user_id, {
-      restaurantName: dto.restaurantName,
-      address: dto.address,
-      city: dto.city,
-      country: dto.country,
-      stateProvince: dto.stateProvince,
-      postalCode: dto.postalCode,
-      neighborhood: dto.neighborhood,
-      restaurantEmail: dto.restaurantEmail,
-      restaurantPhone: dto.phone,
-      timezone: dto.timezone,
-      currency: dto.currency,
-      latitude: dto.latitude,
-      longitude: dto.longitude,
-      googlePlaceId: dto.googlePlaceId,
-    });
+    // The password was just proved, so this is an interactive sign-in: the
+    // pair carries auth_time, as `signIn` does, and a passkey can be added
+    // without a second proof. A held place is refused, not opened without its
+    // id (F-006 OPEN-1). This door sends no onboarding email: the caller
+    // already holds a verified account.
+    return this.createFirstHouse(
+      user.user_id,
+      {
+        restaurantName: dto.restaurantName,
+        address: dto.address,
+        city: dto.city,
+        country: dto.country,
+        stateProvince: dto.stateProvince,
+        postalCode: dto.postalCode,
+        neighborhood: dto.neighborhood,
+        restaurantEmail: dto.restaurantEmail,
+        restaurantPhone: dto.phone,
+        timezone: dto.timezone,
+        currency: dto.currency,
+        latitude: dto.latitude,
+        longitude: dto.longitude,
+        googlePlaceId: dto.googlePlaceId,
+      },
+      signedInNow(),
+      true,
+    );
   }
 
   /**
@@ -3285,7 +3372,7 @@ export class AuthService {
     const { data: verif, error: verifError } =
       await this.databaseService.supabase
         .from("email_verifications")
-        .select("id, expires_at, verified_at, user_id")
+        .select("id, expires_at, verified_at, user_id, email")
         .eq("token", token)
         .maybeSingle();
 
@@ -3318,7 +3405,13 @@ export class AuthService {
       );
     }
 
-    const user = await this.verifyEmailProvedByLink(verif.user_id);
+    // Second argument: the address an emailed CODE proved (the code path's, not
+    // a link's). The link's own address is the third.
+    const user = await this.verifyEmailProvedByLink(
+      verif.user_id,
+      null,
+      typeof verif.email === "string" ? verif.email : null,
+    );
 
     await this.databaseService.supabase
       .from("email_verifications")
@@ -3421,9 +3514,10 @@ export class AuthService {
    * requested undid items 73 and 78 at once (the ADR 0090 audit of PR #479 at
    * 09b712d29).
    *
-   * Both writes are compare-and-set on `email_verified = false` and the
-   * session version read just before, so a code, a reset or another click
-   * racing this one makes it miss and re-read (three tries). A row already
+   * Both writes are compare-and-set on `email_verified = false`, the session
+   * version and the address read just before, so a code, a reset, an address
+   * move or another click racing this one makes it miss and re-read (three
+   * tries). A row already
    * verified is returned as it is. A failed write verifies nothing: 503, and
    * the link is not spent.
    *
@@ -3436,7 +3530,12 @@ export class AuthService {
    */
   private async verifyEmailProvedByLink(
     userId: string,
+    // The address an emailed code proved (the code path passes it; a link
+    // has none). The link's own address is the THIRD argument, so it can
+    // never be read as a proved address.
     provedEmail: string | null = null,
+    // The address the LINK was mailed to.
+    linkEmail: string | null = null,
   ): Promise<any> {
     for (let attempt = 0; attempt < 3; attempt++) {
       const { data: row, error: readErr } = await this.databaseService.supabase
@@ -3453,6 +3552,21 @@ export class AuthService {
         );
       }
       if (!row) throw new BadRequestException("User not found");
+      // A link proves the mailbox it was mailed to. When the account has
+      // moved to another address since (changeUnverifiedEmail), a link for
+      // the old one proves nothing about the new one, even if it was
+      // inserted after the move voided the rows (a resend racing the move).
+      if (
+        linkEmail !== null &&
+        String(row.email ?? "").trim().toLowerCase() !==
+          linkEmail.trim().toLowerCase()
+      ) {
+        throw new BadRequestException({
+          message:
+            "This link was sent to an address this account no longer uses. Use the newest email we sent.",
+          code: "LINK_FOR_OLD_ADDRESS",
+        });
+      }
       if (row.email_verified === true) return row;
 
       const lapsed =
@@ -3476,6 +3590,7 @@ export class AuthService {
         .eq("user_id", userId)
         .eq("email_verified", false)
         .eq("session_version", from)
+        .eq("email", row.email)
         .select("*")
         .maybeSingle();
       if (error) {
@@ -3594,11 +3709,8 @@ export class AuthService {
         const lastActivity = new Date(
           recent.last_resent_at ?? recent.created_at,
         ).getTime();
-        if ((Date.now() - lastActivity) / 1000 < 60) {
-          throw new BadRequestException(
-            "Please wait 1 minute before resending",
-          );
-        }
+        const since = (Date.now() - lastActivity) / 1000;
+        if (since < 60) throw resendWait(60 - since);
       }
 
       // queueEmailVerification inserts the row and sends in one step, and
@@ -3609,9 +3721,7 @@ export class AuthService {
     if (verif.last_resent_at) {
       const secondsSinceLast =
         (Date.now() - new Date(verif.last_resent_at).getTime()) / 1000;
-      if (secondsSinceLast < 60) {
-        throw new BadRequestException("Please wait 1 minute before resending");
-      }
+      if (secondsSinceLast < 60) throw resendWait(60 - secondsSinceLast);
     }
 
     await this.databaseService.supabase
@@ -3712,13 +3822,34 @@ export class AuthService {
       );
     }
 
+    // A reset link mailed to the old address must die with it: otherwise
+    // whoever owns that mailbox can still set the password after the move.
+    // Fail closed, like the verification links above.
+    const { error: resetVoidErr } = await this.databaseService.supabase
+      .from("password_resets")
+      .update({ used_at: new Date().toISOString() })
+      .eq("user_id", userId)
+      .is("used_at", null);
+    if (resetVoidErr) {
+      this.logger.error(
+        `changeUnverifiedEmail could not void ${userId}'s old reset links: ${resetVoidErr.message}`,
+      );
+      throw new ServiceUnavailableException(
+        "Could not change the address right now. Please try again.",
+      );
+    }
+
+    // The move also ends every session minted under the old address; the
+    // pair returned below is minted under the new version.
+    const fromVersion = sessionVersionOf(row);
     const { data: written, error: writeErr } =
       await this.databaseService.supabase
         .from("users")
-        .update({ email })
+        .update({ email, session_version: fromVersion + 1 })
         .eq("user_id", userId)
         .eq("email", row.email)
         .eq("email_verified", false)
+        .eq("session_version", fromVersion)
         .select("*")
         .maybeSingle();
     if (writeErr) {
@@ -3742,6 +3873,7 @@ export class AuthService {
       });
     }
 
+    this.websocketGateway?.endStaleSessions(userId, sessionVersionOf(written));
     await this.queueEmailVerification(userId, email);
     const tokens = await this.generateTokens(
       written,

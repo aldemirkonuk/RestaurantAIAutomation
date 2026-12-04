@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { BrandMark } from '../components/brand/BrandMark'
 import { KeepOnPhone } from '../components/onboarding/KeepOnPhone'
+import { HouseCountRow } from '../components/onboarding/HouseCountRow'
+import { HouseInvoiceAddress } from '../components/onboarding/HouseInvoiceAddress'
 import {
   addCustomProvider,
   addProviderFromCatalogue,
@@ -12,10 +14,16 @@ import { getActiveRestaurantId, getErrorStatus, isUnconfirmedWrite } from '../se
 import { getOnboardingProgress } from '../services/api/menus'
 import { proofStanding, readProof, type ProofStanding } from '../lib/firstProof'
 import { menuKept, moneySetIn, type MenuStandingRead } from '../lib/menuKept'
+import { HOUSE_ROWS, houseStanding } from '../lib/houseStanding'
 import { settingsApi } from '../services/api/settings'
 import { documentsApi } from '../services/api/documents'
-import { skipFolio } from '../services/api/arrival'
+import { readEvidenceRecorded, skipFolio } from '../services/api/arrival'
 import { useAuth } from '../contexts/AuthContext'
+import { countryByName } from '../lib/countries'
+import { readHoursUnsaved } from '../lib/houseHoursNote'
+import { InvoiceProposal } from '../components/onboarding/InvoiceProposal'
+import { readLastInvoice, writeLastInvoice } from '../lib/houseLastInvoice'
+import { TillHistory } from '../components/onboarding/TillHistory'
 import { readMenuReading } from '../lib/houseMenuReading'
 import { MenuReadingLine } from '../components/onboarding/MenuReadingLine'
 
@@ -70,7 +78,13 @@ function vendorNotSaved(cause: unknown, name: string): string {
     return `We could not tell whether ${name} was saved: the connection dropped. Look on Vendors before adding it again.`
   }
   const status = getErrorStatus(cause)
-  if (status === 409) return `${name} is already on your vendors.`
+  if (status === 409) {
+    // The gateway names the vendor it already holds (a folded match: "ege  supply"
+    // against "Ege Supply"), so the sentence names that one, not what was typed.
+    const held = (cause as { response?: { data?: { existingName?: unknown } } })?.response?.data?.existingName
+    const known = typeof held === 'string' && held.trim() !== '' ? held.trim() : name
+    return `${known} is already on your vendors.`
+  }
   if (status === 400 || status === 422) return 'That name could not be saved as it is. Try it shorter, or add the vendor on Vendors.'
   if (status === 401 || status === 403) return 'This account cannot add vendors to this house. An owner or a manager can.'
   return `We could not add ${name} just now. Try again, or add it on Vendors.`
@@ -82,12 +96,15 @@ export default function HouseContents() {
   // a staff skip would be refused for good, and said as a passing failure.
   const { user } = useAuth()
   const canSkip = user?.role === 'owner' || user?.role === 'manager'
+  // r109 g1: the hours taken from the Places pick did not save on opening.
+  const [hoursUnsaved] = useState(() => readHoursUnsaved(user?.restaurantId))
   const proof = readProof()
   const standing = proof ? proofStanding(proof.items) : null
   // r109 g4: the menu the owner left reading on get-started, for this house
   // only (a note another house left is never read as this one's).
   const [menuReading] = useState(() => readMenuReading(user?.restaurantId || getActiveRestaurantId()))
   const [supplier, setSupplier] = useState('')
+  const vendorInput = useRef<HTMLInputElement>(null)
   const [supplierEmail, setSupplierEmail] = useState('')
   const email = vendorEmail(supplierEmail)
   const [saving, setSaving] = useState(false)
@@ -97,42 +114,60 @@ export default function HouseContents() {
   const [savedAs, setSavedAs] = useState<{ name: string; email: string } | null>(null)
   // g13: the supplier ask meets the curated catalogue as the name is typed.
   // Curated rows only (the gateway's match never returns registry rows or
-  // another house's custom providers); a failed match resolves to [] and shows no list.
+  // another house's custom providers). A match that could not be asked (null) says so (ADR 0020);
+  // it is never shown as "no match".
   const [matches, setMatches] = useState<VendorMatchCandidate[]>([])
+  const [matchFailed, setMatchFailed] = useState(false)
   const [listOpen, setListOpen] = useState(false)
   const countryRead = useRef<Promise<string | undefined> | null>(null)
+  // The house's ISO country, read once. The typeahead and the invoice proposal
+  // both match the catalogue inside it, so a house is never offered another
+  // country's vendor. undefined = unknown (the read failed or none is set).
+  const readCountry = useCallback(() => {
+    countryRead.current ??= (async () => {
+      try {
+        const money = await settingsApi.houseCurrency()
+        // The house stores its country as written ("Turkey"); the catalogue keys on the ISO code ("TR").
+        return countryByName(money?.country)?.code ?? undefined
+      } catch {
+        return undefined
+      }
+    })()
+    return countryRead.current
+  }, [])
+  // The name an invoice prefilled into the vendor box: its typeahead stays shut
+  // until the person types something else.
+  const prefilled = useRef<string | null>(null)
   useEffect(() => {
     const typed = supplier.trim()
-    if (typed.length < 2) {
+    if (typed.length < 2 || typed === prefilled.current) {
       setMatches([])
+      setMatchFailed(false)
       return
     }
     let live = true
     const timer = setTimeout(() => {
-      countryRead.current ??= (async () => {
-        try {
-          const money = await settingsApi.houseCurrency()
-          return money?.country ?? undefined
-        } catch {
-          return undefined
-        }
-      })()
-      void countryRead.current
+      void readCountry()
         .then((country) => matchVendorCatalogue(typed, undefined, country))
         .then((rows) => {
           if (!live) return
+          setMatchFailed(!Array.isArray(rows))
           setMatches(Array.isArray(rows) ? rows.slice(0, 5) : [])
           setListOpen(true)
         })
         .catch(() => {
-          if (live) setMatches([])
+          if (live) {
+            setMatches([])
+            setMatchFailed(true)
+            setListOpen(true)
+          }
         })
     }, 250)
     return () => {
       live = false
       clearTimeout(timer)
     }
-  }, [supplier])
+  }, [supplier, readCountry])
   const [error, setError] = useState<string | null>(null)
   // The supplier asked here is on the house's row (vendor_added), not in this
   // page's state: after a reload it asked "Who supplies you?" again (walk
@@ -157,17 +192,29 @@ export default function HouseContents() {
   // read says nothing, never "not set". r41 onboarding gap 8: the setup read
   // carries that fact (`next_steps.money_set`, #1593), so the money is asked
   // on its own only when the setup read did not answer it.
-  const [moneyUnset, setMoneyUnset] = useState(false)
+  // null = not read (or the read failed): never counted as unset (ADR 0020).
+  const [moneySet, setMoneySet] = useState<boolean | null>(null)
+  const moneyUnset = moneySet === false
+  // A read that FAILED is its own state, never a read still in progress and
+  // never "not set" (ADR 0020): the standing line says so and offers a retry.
+  const [moneyFailed, setMoneyFailed] = useState(false)
+  const [progressFailed, setProgressFailed] = useState(false)
   const [readCount, setReadCount] = useState(0)
   useEffect(() => {
     let live = true
+    setMoneyFailed(false)
+    setProgressFailed(false)
     const askMoney = () =>
       settingsApi
         .houseCurrency()
         .then((money) => {
-          if (live && money?.readable === true && money.code == null) setMoneyUnset(true)
+          if (!live) return
+          if (money?.readable === true) setMoneySet(money.code != null)
+          else setMoneyFailed(true)
         })
-        .catch(() => {})
+        .catch(() => {
+          if (live) setMoneyFailed(true)
+        })
     getOnboardingProgress()
       .then((progress) => {
         if (!live) return
@@ -175,14 +222,39 @@ export default function HouseContents() {
         setMenuStanding(menuKept(progress))
         const moneySet = moneySetIn(progress)
         if (moneySet === null) void askMoney()
-        else setMoneyUnset(!moneySet)
+        else setMoneySet(moneySet)
       })
       .catch(() => {
         if (!live) return
+        setProgressFailed(true)
         setVendorRead((now) => (now === 'on-book' ? now : 'ask'))
         setMenuStanding('unread')
         void askMoney()
       })
+    return () => {
+      live = false
+    }
+  }, [readCount])
+  // The invoice row's own read: the opening book's recorded skip or post, or
+  // any document the house holds. Both answering "none" is "not yet"; either
+  // failing without the other proving it is a failed read.
+  const [invoiceRead, setInvoiceRead] = useState<'reading' | 'set' | 'unset' | 'failed'>('reading')
+  useEffect(() => {
+    let live = true
+    setInvoiceRead('reading')
+    const book = readEvidenceRecorded().then(
+      (recorded) => recorded,
+      () => null,
+    )
+    const held = documentsApi.list({ limit: 1 }).then(
+      (documents) => (Array.isArray(documents) ? documents.length > 0 : null),
+      () => null,
+    )
+    void Promise.all([book, held]).then(([recorded, hasDocument]) => {
+      if (!live) return
+      if (recorded === true || hasDocument === true) setInvoiceRead('set')
+      else setInvoiceRead(recorded === false && hasDocument === false ? 'unset' : 'failed')
+    })
     return () => {
       live = false
     }
@@ -197,7 +269,9 @@ export default function HouseContents() {
   // on its way is ignored. Nothing is read back: proposing registers from the
   // paper is ADR 0144's known gap, and the row says so. Skippable, and the
   // skip is recorded on the house's opening book (`evidence`).
-  const [paper, setPaper] = useState<PaperState>('ask')
+  // r109 g2: the paper kept for this tab and house, so its seller is proposed after a reload.
+  const [lastDoc, setLastDoc] = useState(() => readLastInvoice(user?.restaurantId))
+  const [paper, setPaper] = useState<PaperState>(() => (lastDoc ? 'sent' : 'ask'))
   const paperSending = useRef(false)
   const sendPaper = async (file: File | undefined) => {
     if (!file || paperSending.current) return
@@ -209,7 +283,11 @@ export default function HouseContents() {
     setPaper('sending')
     try {
       const contentBase64 = await fileBase64(file)
-      await documentsApi.upload({ contentBase64, filename: file.name, mimeType: file.type || undefined, source: 'upload' })
+      const uploaded = await documentsApi.upload({ contentBase64, filename: file.name, mimeType: file.type || undefined, source: 'upload' })
+      if (uploaded?.documentId) {
+        writeLastInvoice(user?.restaurantId, uploaded.documentId)
+        setLastDoc(uploaded.documentId)
+      }
       setPaper('sent')
     } catch (cause) {
       paperSending.current = false
@@ -224,6 +302,36 @@ export default function HouseContents() {
       setPaper('skip-unrecorded')
     }
   }
+
+  // The four the house counts. The invoice is set by this visit's send or skip,
+  // or by what the house's book and documents say.
+  const vendorSet =
+    saved || vendorRead === 'on-book'
+      ? true
+      : progressFailed
+        ? 'failed'
+        : vendorRead === 'reading'
+          ? null
+          : false
+  const menuSet =
+    menuStanding === 'current'
+      ? true
+      : menuStanding === 'draft' || menuStanding === 'none'
+        ? false
+        : menuStanding === 'unread'
+          ? 'failed'
+          : null
+  const invoiceSet =
+    paper === 'sent' || paper === 'skipped' || invoiceRead === 'set'
+      ? true
+      : invoiceRead === 'unset'
+        ? false
+        : invoiceRead === 'failed'
+          ? 'failed'
+          : null
+  const moneyRead = moneySet !== null ? moneySet : moneyFailed ? 'failed' : null
+  const standingNow = houseStanding([menuSet, vendorSet, invoiceSet, moneyRead])
+  const houseIsSet = standingNow.kind === 'counted' && standingNow.set === HOUSE_ROWS
 
   const saveSupplier = async () => {
     if (!supplier.trim() || email === null) return
@@ -269,6 +377,43 @@ export default function HouseContents() {
         <p className="font-mono text-xs uppercase tracking-[0.16em] text-[#1a5e6b]">The house is open</p>
         <h1 className="mt-3 font-serif text-5xl">Your house.</h1>
         <p className="mt-4 text-[#6d685f]">One thing at a time. The rest can wait.</p>
+
+        {standingNow.kind === 'failed' ? (
+          <p className="mt-8 font-serif text-xl text-[#6d685f]" role="status" data-testid="house-standing">
+            We could not read all of your house just now.{' '}
+            <button
+              type="button"
+              onClick={lookAgain}
+              className="font-sans text-sm text-[#1a5e6b] underline underline-offset-4"
+            >
+              Look again
+            </button>
+          </p>
+        ) : standingNow.kind === 'reading' ? (
+          <p className="mt-8 font-serif text-xl text-[#b7b2a8]" role="status" data-testid="house-standing">
+            Looking at your house…
+          </p>
+        ) : (
+          <div className="mt-8" data-testid="house-standing">
+            <p className="font-serif text-xl" role="status">
+              {houseIsSet ? 'The house is set.' : `${standingNow.set} of ${HOUSE_ROWS} set`}
+            </p>
+            <div className="relative mt-3 h-px bg-[#211f1b]/15" aria-hidden="true">
+              <span
+                data-testid="house-standing-fill"
+                className="absolute inset-0 origin-left bg-[#1a5e6b] transition-transform duration-[240ms] [transition-timing-function:cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none rtl:origin-right"
+                style={{ transform: `scaleX(${standingNow.set / HOUSE_ROWS})` }}
+              />
+              {[1, 2, 3].map((gap) => (
+                <span
+                  key={gap}
+                  className="absolute inset-y-0 w-1 -translate-x-1/2 bg-[#fbfaf7]"
+                  style={{ left: `${(gap * 100) / HOUSE_ROWS}%` }}
+                />
+              ))}
+            </div>
+          </div>
+        )}
 
         <div className="mt-12 divide-y divide-[#211f1b]/15 border-y border-[#211f1b]/15">
           <div className="py-6">
@@ -335,7 +480,7 @@ export default function HouseContents() {
             ) : (
               <p className="mt-2 font-serif text-2xl text-[#6d685f]">
                 No menu read yet.{' '}
-                <Link to="/get-started" className="font-sans text-sm text-[#1a5e6b] underline underline-offset-4">
+                <Link to="/get-started" className="inline-flex min-h-11 items-center font-sans text-sm text-[#1a5e6b] underline underline-offset-4">
                   Read your menu
                 </Link>
               </p>
@@ -360,7 +505,11 @@ export default function HouseContents() {
               )}
             </div>
           ) : vendorRead === 'reading' ? (
-            <p className="py-6 font-serif text-2xl text-[#b7b2a8]" role="status" data-testid="house-vendor-reading">
+            <p
+              className="py-6 font-serif text-2xl text-[#b7b2a8]"
+              role="status"
+              data-testid="house-vendor-reading"
+            >
               Looking for your vendor…
             </p>
           ) : vendorRead === 'on-book' ? (
@@ -385,6 +534,7 @@ export default function HouseContents() {
                   <span className="font-serif text-2xl">Who is your first vendor?</span>
                   <input
                     aria-label="Vendor"
+                    ref={vendorInput}
                     role="combobox"
                     aria-expanded={listOpen && matches.length > 0}
                     aria-controls="house-vendor-matches"
@@ -398,13 +548,28 @@ export default function HouseContents() {
                         setListOpen(false)
                       }
                     }}
+                    // The failure note has no controls, so leaving the box closes it: a phone
+                    // keyboard has no Escape. The rows are buttons and must survive the blur
+                    // their own press causes, so only the note closes here.
+                    onBlur={() => {
+                      if (matchFailed) setListOpen(false)
+                    }}
                     placeholder="Their name"
-                    className="mt-3 block w-full border-b border-[#211f1b]/25 bg-transparent pb-2 text-lg outline-none"
+                    className="mt-3 block min-h-11 w-full border-b border-[#211f1b]/25 bg-transparent pb-2 text-lg outline-none"
                   />
                 </label>
                 {/* An overlay, not an in-flow list: a list landing after the keystroke would shift the form (CLS).
                     It fades in under motion, appears at once under reduced motion, and has no exit (ADR 0112). */}
-                {listOpen && matches.length > 0 && (
+                {listOpen && matchFailed && (
+                  <p
+                    role="status"
+                    data-testid="house-vendor-match-failed"
+                    className="pointer-events-none absolute left-0 right-0 top-full z-10 flex min-h-11 items-center border border-[#211f1b]/15 bg-white px-3 py-2 text-base text-[#6d685f] shadow-sm"
+                  >
+                    We could not check the catalogue. Type it as your own.
+                  </p>
+                )}
+                {listOpen && !matchFailed && matches.length > 0 && (
                   <ul
                     id="house-vendor-matches"
                     role="listbox"
@@ -443,7 +608,7 @@ export default function HouseContents() {
                   value={supplierEmail}
                   onChange={(event) => setSupplierEmail(event.target.value)}
                   placeholder="orders@vendor.com"
-                  className="mt-2 block w-full border-b border-[#211f1b]/25 bg-transparent pb-2 text-lg outline-none"
+                  className="mt-2 block min-h-11 w-full border-b border-[#211f1b]/25 bg-transparent pb-2 text-lg outline-none"
                 />
               </label>
               {email === null && (
@@ -467,18 +632,47 @@ export default function HouseContents() {
             </form>
           )}
 
+          {/* r108: the rows below wait for the vendor read. The slot above is one
+              line while it is out and 80 to 330 px after, by outcome; nothing is
+              reserved for a guess, so nothing under it can move. */}
+          {vendorRead !== 'reading' && (
+            <>
           {/* r36 gap 8: the checklist calls the first invoice the way to the
               house's costs, so it is not said here as "not required". The
               drop (DD-r108-10) sends the paper to Receipts; the link stays. */}
           <div className="py-6 font-serif text-2xl">
             <span className="block text-xs uppercase tracking-[0.12em] text-[#1a5e6b]">Next · for your costs</span>
             {paper === 'sent' ? (
-              <p className="mt-2" role="status">
-                Your last invoice is on Receipts.{' '}
-                <Link to="/receipts" className="font-sans text-sm text-[#1a5e6b] underline underline-offset-4">
-                  See it on Receipts
-                </Link>
-              </p>
+              <>
+                <p className="mt-2" role="status">
+                  Your last invoice is on Receipts.{' '}
+                  <Link to="/receipts" className="font-sans text-sm text-[#1a5e6b] underline underline-offset-4">
+                    See it on Receipts
+                  </Link>
+                </p>
+                {lastDoc && (
+                  <InvoiceProposal
+                    docId={lastDoc}
+                    vendorOpen={vendorRead === 'ask' && !saved}
+                    moneyUnset={moneyUnset}
+                    busy={saving}
+                    readCountry={readCountry}
+                    onPrefill={(name) => {
+                      // The read lands seconds to minutes after the drop. Write
+                      // only into an empty box, and take the focus only when
+                      // nothing else holds it: someone typing the vendor's email
+                      // or a menu line must keep their keystrokes.
+                      const box = vendorInput.current
+                      if (!box || box.value.trim()) return
+                      prefilled.current = name.trim()
+                      setSupplier(name)
+                      const held = document.activeElement
+                      if (!held || held === document.body) box.focus()
+                    }}
+                    onPick={(row) => void pickRow(row)}
+                  />
+                )}
+              </>
             ) : paper === 'sending' ? (
               <p className="mt-2 text-[#6d685f]" role="status">Sending your last invoice…</p>
             ) : paper === 'skipped' ? (
@@ -534,7 +728,7 @@ export default function HouseContents() {
             )}
             <span className="mt-2 block">
               Costs come from the invoices you check. Read your last one on{' '}
-              <Link to="/receipts" className="underline underline-offset-4">
+              <Link to="/receipts" className="inline-flex min-h-11 items-center underline underline-offset-4">
                 Receipts
               </Link>
               .
@@ -550,6 +744,24 @@ export default function HouseContents() {
             )}
           </div>
 
+          {hoursUnsaved && (
+            <p className="py-6 font-serif text-2xl" role="status" data-testid="house-hours-unsaved">
+              Your opening hours from Google were not saved.{' '}
+              <Link to="/settings?tab=hours" className="font-sans text-sm text-[#1a5e6b] underline underline-offset-4">
+                Set them in Settings
+              </Link>
+            </p>
+          )}
+
+          {/* r109 g3: owner or manager only, as the gateway route is. */}
+          {canSkip && <TillHistory houseId={user?.restaurantId} />}
+
+          {/* onboarding-r110-g2: the first stock count, shelf by shelf. */}
+          <HouseCountRow />
+
+          {/* onboarding-r110-g1: forward an invoice here and it lands on Receipts. */}
+          <HouseInvoiceAddress />
+
           <KeepOnPhone />
 
           <p className="py-6 font-serif text-2xl text-[#b7b2a8]">
@@ -558,19 +770,26 @@ export default function HouseContents() {
             <button
               type="button"
               onClick={() => navigate('/settings?tab=cellar')}
-              className="mt-2 font-sans text-sm underline underline-offset-4"
+              className="mt-2 inline-flex min-h-11 items-center font-sans text-sm underline underline-offset-4"
             >
               Set it in Settings
             </button>
           </p>
+            </>
+          )}
         </div>
 
+        {vendorRead !== 'reading' && (
         <Link
           to="/"
-          className="mt-10 inline-block bg-[#1a5e6b] px-5 py-2.5 text-white"
+          data-testid="house-go-to-desk"
+          className={`mt-10 inline-block px-5 py-2.5 ${
+            houseIsSet ? 'bg-[#1a5e6b] text-white' : 'border border-[#211f1b]/25 text-[#211f1b]'
+          }`}
         >
           Go to the desk
         </Link>
+        )}
       </main>
     </div>
   )
