@@ -10,6 +10,8 @@
  * - Staff never call: the block renders nothing and the read is not made.
  * - Money is the gateway's exact decimal string with its currency code,
  *   printed as sent: never parseFloat, never added here.
+ * - A credit in another currency is not taken off a price (the gateway counts
+ *   them in `creditsNotApplied`); the sheet says how many, under the totals.
  * - No count-up, no entrance, no exit animation: rows are text.
  */
 import { useState } from 'react';
@@ -159,6 +161,13 @@ export function ReceiptsPriceMovers({ today }: { today?: Date } = {}) {
               </li>
             ))}
           </ul>
+          {(d.creditsNotApplied ?? 0) > 0 && (
+            <p role="status" style={quiet} data-testid="credits-not-applied">
+              {d.creditsNotApplied === 1
+                ? '1 credit is in another money and is not taken off these prices.'
+                : `${d.creditsNotApplied} credits are in another money and are not taken off these prices.`}
+            </p>
+          )}
           <p style={heading}>Every good compared</p>
           <ul aria-label="Every good compared" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
             {d.all.map((m) => <MoverRow key={`${m.inventoryId}|${m.formatMl}|${m.currency}|${m.taxBasis}`} m={m} />)}
