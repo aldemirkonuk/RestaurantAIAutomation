@@ -26,13 +26,43 @@ describe("CORS allow-list", () => {
     expect(isOriginAllowed("https://dev.mudavym.com", prodEnv)).toBe(true);
   });
 
-  it("still allows Vercel deployment URLs", () => {
+  it("does not trust arbitrary *.vercel.app origins in production (P-07)", () => {
+    // Anyone can publish a vercel.app site; with credentials:true the API
+    // must not reflect it. A specific preview host is listed via FRONTEND_URL.
+    expect(isOriginAllowed("https://attacker-x.vercel.app", prodEnv)).toBe(false);
     expect(
-      isOriginAllowed(
-        "https://restaurant-ai-automation-web.vercel.app",
-        prodEnv,
-      ),
+      isOriginAllowed("https://restaurant-ai-automation-web.vercel.app", prodEnv),
+    ).toBe(false);
+    expect(
+      isOriginAllowed("https://my-preview.vercel.app", {
+        NODE_ENV: "production",
+        FRONTEND_URL: "https://my-preview.vercel.app",
+      } as NodeJS.ProcessEnv),
     ).toBe(true);
+  });
+
+  it("does not trust LAN or localhost origins in production (P-07)", () => {
+    for (const o of [
+      "http://192.168.1.5:80",
+      "http://10.0.0.7:3000",
+      "http://localhost:3000",
+      "http://localhost:5173",
+      "http://127.0.0.1:5173",
+    ]) {
+      expect(isOriginAllowed(o, prodEnv)).toBe(false);
+    }
+  });
+
+  it("keeps Vercel previews, LAN and localhost working outside production", () => {
+    const dev = { NODE_ENV: "development" } as NodeJS.ProcessEnv;
+    for (const o of [
+      "https://foo-git-branch.vercel.app",
+      "http://192.168.1.5:5173",
+      "http://10.0.0.7:5173",
+      "http://localhost:5173",
+    ]) {
+      expect(isOriginAllowed(o, dev)).toBe(true);
+    }
   });
 
   it("still honours FRONTEND_URL as an additional, comma-separated source", () => {
