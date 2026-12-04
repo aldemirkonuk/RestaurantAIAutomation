@@ -34,7 +34,7 @@ const VIEWPORTS = [
  */
 async function watchShift(page: Page) {
   await page.addInitScript(() => {
-    ;(window as unknown as { __cls: number }).__cls = 0
+    Object.assign(window, { __cls: 0 })
     new PerformanceObserver((list) => {
       for (const e of list.getEntries() as unknown as Array<{ value: number }>)
         (window as unknown as { __cls: number }).__cls += e.value

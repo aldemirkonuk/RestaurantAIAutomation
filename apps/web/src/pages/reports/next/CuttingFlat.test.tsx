@@ -487,8 +487,11 @@ describe('Fill the screen (r109 g1)', () => {
     fsEl = null;
     Object.defineProperty(document, 'fullscreenEnabled', { configurable: true, value: true });
     Object.defineProperty(document, 'fullscreenElement', { configurable: true, get: () => fsEl });
+    const enter = (el: Element) => {
+      fsEl = el;
+    };
     request.mockImplementation(function (this: Element) {
-      fsEl = this;
+      enter(this);
       document.dispatchEvent(new Event('fullscreenchange'));
       return Promise.resolve();
     });
