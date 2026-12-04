@@ -1517,7 +1517,7 @@ interface ReaderGates {
   withMoney: boolean;
   withSpend: boolean;
   /** The classes the role sees: the insight, risk and goal rules read only these (r112). */
-  sees: readonly string[];
+  sees: ReturnType<typeof readerSees>;
 }
 
 function gatesForRole(role: string | null): ReaderGates {
