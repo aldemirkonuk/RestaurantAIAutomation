@@ -15,7 +15,8 @@
  */
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { getTaste, tasteKeys, type AxisKey, type SubjectKind, type TasteAxis, type TasteData, type TasteEffective, type TasteRead } from '../../../services/api/taste';
+import { UNREACHABLE_WORDS } from '../../../lib/unreachable';
+import { getTaste, tasteKeys, type AxisKey, type TasteBasis, type SubjectKind, type TasteAxis, type TasteData, type TasteEffective, type TasteRead } from '../../../services/api/taste';
 import { fmtWhen } from '../../../lib/mudavym/format';
 import TasteForm from './TasteForm';
 import './taste-card.css';
@@ -31,7 +32,7 @@ import {
   provenanceWords,
   rangeWords,
   sourceWords,
-  summaryLine,
+  summaryFor,
   type MarkShape,
 } from './taste-words';
 
@@ -54,6 +55,17 @@ export interface TasteCardProps {
   /** What an empty profile says (default: nobody has described it). */
   emptyWords?: string;
 }
+
+/** One line of "Worked out from": the line's name and whose taste stood in for it. Lines with no known taste are named in the note instead. */
+const FROM_WORDS = { good: 'its own taste', class_prior: 'typical of its kind' } as const;
+export const workedFromWords = (b: TasteBasis): string | null => {
+  const named = b.lineSources.filter((l): l is { name: string; from: 'good' | 'class_prior' } => l.from !== 'unknown').map((l) => `${l.name} (${FROM_WORDS[l.from]})`);
+  return named.length ? `Worked out from: ${named.join(', ')}.` : null;
+};
+export const unknownLinesWords = (b: TasteBasis): string | null => {
+  const names = [...new Set([...b.unknownNames, ...b.lineSources.filter((l) => l.from === 'unknown').map((l) => l.name)])];
+  return names.length ? `Left out because its taste is not known: ${names.join(', ')}.` : null;
+};
 
 export function Glyph({ shape }: { shape: MarkShape }) {
   const common = { width: 14, height: 14, viewBox: '0 0 14 14', 'aria-hidden': true, focusable: false } as const;
@@ -147,17 +159,25 @@ function Footer({ d }: { d: TasteData }) {
   const f = footerFacts(d);
   const when = f.latest ? `, ${fmtWhen(f.latest)}` : '';
   const count = `${f.sources} ${f.sources === 1 ? 'source' : 'sources'}`;
-  const who = f.names.length ? `Stated by ${f.names.length > 1 ? `${f.names.slice(0, -1).join(', ')} and ${f.names[f.names.length - 1]}` : f.names[0]}` : 'Stated';
+  const sources = [...new Set(d.layers.map((l) => l.source))];
+  const who = f.names.length
+    ? `Stated by ${f.names.length > 1 ? `${f.names.slice(0, -1).join(', ')} and ${f.names[f.names.length - 1]}` : f.names[0]}`
+    : sources.length === 1 && sources[0] !== 'house' ? sourceWords(sources[0]) : 'Stated';
+  // One layer, worked out from the recipe: the list below says where it came
+  // from and when, so the footer would say the same thing twice.
+  const recipeOnly = d.layers.length === 1 && d.layers[0].source === 'recipe';
   return (
     <>
-      <p className="iv-note" data-testid="taste-footer">
-        {who}
-        {when}, {count}.
-      </p>
+      {recipeOnly ? null : (
+        <p className="iv-note" data-testid="taste-footer">
+          {who}
+          {when}, {count}.
+        </p>
+      )}
       <ul className="tc-layers" data-testid="taste-layers">
         {d.layers.map((l, i) => (
           <li key={i}>
-            {l.statedByName ? `${l.statedByName}: ` : ''}
+            {l.statedByName && l.source === 'house' ? `${l.statedByName}: ` : ''}
             {sourceWords(l.source)}
             {l.statedAt ? `, ${fmtWhen(l.statedAt)}` : ''}
             {l.noteText ? <q className="tc-note">{l.noteText}</q> : l.hasNote ? ' (with a note)' : ''}
@@ -186,7 +206,7 @@ export default function TasteCard({ row, house, restaurantId, subject = 'good', 
     return (
       <div className="tc" data-testid="taste-card" data-state="failed">
         <p role="alert" className="iv-said iv-said-alarm" data-testid="taste-failed">
-          {TASTE_FAILED}
+          {q.data?.state === 'failed' && q.data.reason === UNREACHABLE_WORDS ? UNREACHABLE_WORDS : TASTE_FAILED}
         </p>
         <button type="button" className="iv-btn iv-focus" onClick={() => void q.refetch()}>
           Try again
@@ -212,11 +232,22 @@ export default function TasteCard({ row, house, restaurantId, subject = 'good', 
   }
   const d = q.data.data;
   const e = d.effective;
-  const rows = e ? knownAxes(e) : [];
+  // A dish has no alcohol line to be unknown about, and its unknown tastes are one quiet line, not a row each. A cocktail keeps its rows.
+  const isDish = subject === 'dish';
+  // A dish whose alcohol only reads "none" (a salad, a grill) draws no alcohol row; one that cooks with wine keeps it.
+  const rows = (e ? knownAxes(e) : []).filter(([k, a]) => !(isDish && k === 'alcohol' && bandOf(a.v) === 'none'));
   const conflicts = e?.conflicts ?? [];
   const words = e ? [...e.descriptors, ...e.texture].map(descriptorWord).filter((w): w is string => w !== null) : [];
-  const known = rows.length > 0 || conflicts.length > 0 || words.length > 0;
-  const summary = e ? summaryLine(e) : null;
+  // A worked-out layer says which axes it could not tell. Those are said as "not known", never as a band.
+  const basis = d.layers.find((l) => l.basis)?.basis ?? null;
+  const shown = new Set(rows.map(([k]) => k));
+  const notKnownAll = (basis?.notKnown ?? []).filter((k) => !shown.has(k) && !(isDish && k === 'alcohol'));
+  const notKnown = isDish ? [] : notKnownAll;
+  const notKnownLine = isDish && notKnownAll.length ? `Not known yet: ${notKnownAll.map(axisName).join(', ')}.` : null;
+  const workedFrom = basis ? workedFromWords(basis) : null;
+  const leftOut = basis ? unknownLinesWords(basis) : null;
+  const known = rows.length > 0 || conflicts.length > 0 || words.length > 0 || notKnownAll.length > 0;
+  const summary = summaryFor(d);
   const done = (fresh: TasteData) => {
     qc.setQueryData<TasteRead>(key, { state: 'ready', data: fresh });
     void qc.invalidateQueries({ queryKey: key });
@@ -224,7 +255,7 @@ export default function TasteCard({ row, house, restaurantId, subject = 'good', 
   };
   return (
     <div className="tc" data-testid="taste-card" data-state={known ? 'ready' : 'empty'}>
-      {known && e ? (
+      {known ? (
         <>
           {summary ? (
             <p className="tc-summary" data-testid="taste-summary">
@@ -237,8 +268,13 @@ export default function TasteCard({ row, house, restaurantId, subject = 'good', 
             </p>
           ) : null}
           <ul className="tc-rows" data-testid="taste-rows">
-            {rows.map(([k, a]) => (
-              <Row key={k} axis={k} a={a} e={e} />
+            {e ? rows.map(([k, a]) => <Row key={k} axis={k} a={a} e={e} />) : null}
+            {notKnown.map((k) => (
+              <li key={k} className="tc-row tc-notknown" data-testid={`taste-notknown-${k}`}>
+                <span className="tc-label">{AXIS_LABEL[k]}</span>
+                <span className="tc-bar tc-bar-none" aria-hidden="true" />
+                <span className="tc-band">not known</span>
+              </li>
             ))}
             {conflicts.map((c) => (
               <li key={c.axis} className="tc-row tc-conflict" data-testid={`taste-conflict-${c.axis}`}>
@@ -246,6 +282,21 @@ export default function TasteCard({ row, house, restaurantId, subject = 'good', 
               </li>
             ))}
           </ul>
+          {notKnownLine ? (
+            <p className="iv-note" data-testid="taste-notknown-line">
+              {notKnownLine}
+            </p>
+          ) : null}
+          {workedFrom ? (
+            <p className="iv-note" data-testid="taste-worked-from">
+              {workedFrom}
+            </p>
+          ) : null}
+          {leftOut ? (
+            <p className="iv-note" data-testid="taste-left-out">
+              {leftOut}
+            </p>
+          ) : null}
         </>
       ) : (
         <p className="iv-note" data-testid="taste-empty">

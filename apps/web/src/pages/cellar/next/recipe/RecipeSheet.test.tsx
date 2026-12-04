@@ -25,6 +25,8 @@ const h = vi.hoisted(() => ({
   put: vi.fn(),
   post: vi.fn(),
   auth: {} as Record<string, unknown>,
+  taste: vi.fn(),
+  roll: vi.fn(),
 }));
 
 vi.mock('../../../../services/api/client', () => ({
@@ -35,6 +37,12 @@ vi.mock('../../../../services/api/client', () => ({
   },
 }));
 vi.mock('../../../../contexts/AuthContext', () => ({ useAuth: () => h.auth }));
+// How it tastes has its own suite (RecipeTaste.test.tsx); here the route is simply not switched on.
+vi.mock('../../../../services/api/taste', async (orig) => ({
+  ...(await orig<Record<string, unknown>>()),
+  getTaste: h.taste,
+  rollupTaste: h.roll,
+}));
 
 import RecipeSheet, { fromProposal, LEGACY_NOTE, NEWER_SENTENCE, RESTORED_SENTENCE, SET_ASIDE_SENTENCE, STALE_SENTENCE } from './RecipeSheet';
 import { draftKey, forgetDrafts, keepDraft } from './drafts';
@@ -153,6 +161,8 @@ beforeEach(() => {
   h.get.mockReset();
   h.put.mockReset();
   h.post.mockReset();
+  h.taste.mockReset().mockResolvedValue({ state: 'absent' });
+  h.roll.mockReset();
   versions = [];
   past = {};
   other = null;
@@ -183,6 +193,48 @@ function leaveReturnValue(): unknown {
 }
 
 describe('RecipeSheet', () => {
+  it('how it tastes: a one-line summary opens the sheet, then the cards, then the taste card with its action', async () => {
+    h.taste.mockResolvedValue({
+      state: 'ready',
+      data: {
+        effective: { axes: { sour: { v: 7, lo: 6, hi: 8, conf: 0.55, prov: [{ kind: 'recipe', share: 1 }], bandOnly: false } }, descriptors: [], texture: [], conflicts: [] },
+        layers: [{ source: 'recipe', version: 1, method: 'computed', statedByName: null, statedAt: '2026-11-19T10:00:00Z', hasNote: false, noteText: null }],
+      },
+    });
+    serve(negroni());
+    mount();
+    const lead = await screen.findByTestId('recipe-taste-line');
+    expect(lead).toHaveTextContent('How it tastes');
+    expect(lead).toHaveTextContent(/sour/i);
+    expect(h.taste).toHaveBeenCalledWith('cocktail', CID, RID);
+    const card = await screen.findByTestId('recipe-taste');
+    expect(card).toHaveTextContent('Worked out from the recipe');
+    expect(screen.getByTestId('recipe-taste-act')).toHaveTextContent('Read again');
+    // Order: summary line, then the sheet's cards, then the taste card.
+    const sheet = screen.getByTestId('recipe-sheet');
+    const pos = (el: Element) => Array.from(sheet.querySelectorAll('*')).indexOf(el);
+    expect(pos(lead)).toBeLessThan(pos(screen.getByText('Cost a serve')));
+    expect(pos(screen.getByText('Cost a serve'))).toBeLessThan(pos(card));
+  });
+
+  it('how it tastes: Work it out sends this drink to the roll-up and the sheet shows what came back', async () => {
+    h.taste.mockResolvedValue({ state: 'ready', data: { effective: null, layers: [] } });
+    const after = {
+      effective: { axes: { sweet: { v: 6, lo: 5, hi: 7, conf: 0.55, prov: [{ kind: 'recipe', share: 1 }], bandOnly: false } }, descriptors: [], texture: [], conflicts: [] },
+      layers: [{ source: 'recipe', version: 1, method: 'computed', statedByName: null, statedAt: '2026-11-19T10:00:00Z', hasNote: false, noteText: null }],
+    };
+    h.roll.mockImplementation(async () => {
+      h.taste.mockResolvedValue({ state: 'ready', data: after });
+      return { state: 'ready', data: after };
+    });
+    serve(negroni());
+    mount();
+    fireEvent.click(await screen.findByTestId('recipe-taste-act'));
+    await waitFor(() => expect(h.roll).toHaveBeenCalledWith('cocktail', CID, RID));
+    expect(await screen.findByTestId('taste-row-sweet')).toBeInTheDocument();
+    expect(screen.getByTestId('recipe-taste-act')).toHaveTextContent('Read again');
+  });
+
   it('2. 2 of 3 lines priced says so and shows no total', async () => {
     serve(
       negroni({
@@ -487,13 +539,34 @@ describe('RecipeSheet', () => {
     expect(await screen.findByTestId('recipe-unread')).toHaveTextContent('could not be read');
   });
 
+  it('an answered failure still says its reason in the re-read banner', async () => {
+    serve(negroni());
+    const { qc } = mount();
+    await screen.findAllByLabelText('Amount');
+    h.get.mockRejectedValue(new Error('boom'));
+    await refocus(qc);
+    expect(await screen.findByTestId('recipe-reread-failed')).toHaveTextContent('could not be read again just now (boom)');
+  });
+
+  it('a first read with no answer at all says the house could not be reached, not "Network Error"', async () => {
+    h.get.mockRejectedValue(Object.assign(new Error('Network Error'), { code: 'ERR_NETWORK' }));
+    mount();
+    const unread = await screen.findByTestId('recipe-unread');
+    expect(unread).toHaveTextContent('Mudavym could not be reached just now.');
+    expect(unread).toHaveTextContent('unread, not absent');
+    expect(unread.textContent).not.toMatch(/Network Error/);
+  });
+
   it('a failed re-read says so and keeps the typed lines on the sheet', async () => {
     serve(negroni());
     const { qc } = mount();
     fireEvent.change((await screen.findAllByLabelText('Amount'))[0], { target: { value: '45' } });
-    h.get.mockRejectedValue(new Error('Network Error'));
+    h.get.mockRejectedValue(Object.assign(new Error('Network Error'), { code: 'ERR_NETWORK' }));
     await refocus(qc);
-    expect(await screen.findByTestId('recipe-reread-failed')).toHaveTextContent('could not be read again just now (Network Error)');
+    const banner = await screen.findByTestId('recipe-reread-failed');
+    expect(banner).toHaveTextContent('Mudavym could not be reached just now.');
+    expect(banner.textContent).not.toMatch(/Network Error/);
+    expect(banner).toHaveTextContent('What is shown is the last read.');
     expect(screen.getAllByTestId('recipe-line')).toHaveLength(3);
     expect(amount(0)).toBe('45');
   });
@@ -1164,6 +1237,22 @@ describe('RecipeSheet', () => {
     serve(negroni({ current: { ...n.current!, lines: [linked('gin', 30, GIN), { ...linked('gin', 15, GIN), id: 'gin-2' }] } }));
     mount();
     expect(await screen.findByTestId('recipe-repeated')).toHaveTextContent('gin is on 2 lines; a serve takes all of them.');
+  });
+
+  it('opened from a link, the panel holds the screen\'s room while the recipe is read; opened by a click it holds none (r90)', async () => {
+    serve(negroni());
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    const wrap = ({ children }: { children: ReactNode }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider>;
+    const linked = render(<RecipeSheet cocktailId={CID} holdRoom />, { wrapper: wrap });
+    expect(screen.getByText('Reading the recipe…').style.minHeight).toBe('calc(100vh - 56px)');
+    await screen.findByTestId('recipe-sheet');
+    expect(screen.queryByText('Reading the recipe…')).toBeNull();
+    linked.unmount();
+    const qc2 = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    const wrap2 = ({ children }: { children: ReactNode }) => <QueryClientProvider client={qc2}>{children}</QueryClientProvider>;
+    render(<RecipeSheet cocktailId={CID} />, { wrapper: wrap2 });
+    expect(screen.getByText('Reading the recipe…').style.minHeight).toBe('');
+    await screen.findByTestId('recipe-sheet');
   });
 });
 
