@@ -66,7 +66,7 @@ import { cannotDraw, drawnRegister, type LastRead } from './rp-strip';
 import { naturalPx } from './rp-fit';
 import { Grip, PlacingBar } from './Placing';
 import RuledOff from './RuledOff';
-import CuttingFlat, { FLAT_PARAM, type FlatStep } from './CuttingFlat';
+import CuttingFlat, { FLAT_PARAM, ONLY_PARAM, type FlatStep } from './CuttingFlat';
 import type { ArrangeApi } from './rp-arrange';
 import type { ComboPick } from './rp-combo';
 import { ranked, type RankEnd } from './rp-rank';
@@ -867,6 +867,8 @@ export default function Cutting(props: CuttingProps) {
     }
     const next = new URLSearchParams(r.params);
     next.delete(FLAT_PARAM);
+    // `&only=drawing` belongs to the flat view; it does not outlive it on the sheet's address.
+    next.delete(ONLY_PARAM);
     r.setParams(next, { replace: true });
   }, [id]);
   // Previous and Next in the sheet's read order (#2297). A step replaces this entry, never adds one, so Back

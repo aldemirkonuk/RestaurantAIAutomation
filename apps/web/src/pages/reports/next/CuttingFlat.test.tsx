@@ -7,10 +7,12 @@
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
+import { MemoryRouter, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
+import { forgetRisen } from './rp-draw';
 import { openStack } from '@/components/mudavym/overlayState';
 import { AuthContext } from '@/contexts/AuthContext';
 import Cutting from './Cutting';
+import { flatShareUrl } from './CuttingFlat';
 import { Working } from './rp-plot';
 import { CATALOGUE } from './rp-catalogue';
 import { readsRegister } from './rp-spec';
@@ -67,7 +69,9 @@ function Harness({
   initialArranging = false,
   onGraph,
   onDays = vi.fn(),
+  flatOrder,
 }: {
+  flatOrder?: AnalysisId[];
   id: AnalysisId;
   register?: Register<unknown>;
   initialGraph?: GraphType;
@@ -97,6 +101,7 @@ function Harness({
         onSwap={vi.fn()}
         onRemove={vi.fn()}
         onDays={onDays}
+        flatOrder={flatOrder}
       />
     </>
   );
@@ -752,5 +757,141 @@ describe('Copy link (r109 g5)', () => {
     const dialog = screen.getByRole('dialog', { name: 'Through the till' });
     expect(dialog.querySelector('.rp-cut__window')?.textContent).not.toContain(' · Antalya');
     expect(dialog.querySelector('.rp-cut__window')?.textContent?.startsWith('Antalya')).toBe(false);
+  });
+});
+
+function StateProbe() {
+  const loc = useLocation();
+  const type = useNavigationType();
+  return <output data-testid="nav">{`${type} ${JSON.stringify(loc.state)}`}</output>;
+}
+
+describe('just the drawing (r112 g5)', () => {
+  const cssBlock = (sel: string) => {
+    const at = FLAT_CSS.indexOf(sel);
+    expect(at).toBeGreaterThan(-1);
+    return FLAT_CSS.slice(at, FLAT_CSS.indexOf('}', at));
+  };
+  const open = () => {
+    paint(<Harness id="till" register={answered(TILL)} flatOrder={['till', 'week']} />, ['/reports?flat=till']);
+    return screen.getByRole('dialog', { name: 'Through the till' });
+  };
+  const toggle = (d: HTMLElement) => within(d).getByRole('button', { name: 'Just the drawing' });
+
+  it('[REVERT-FAILS] the 44px toggle sets data-only and the URL, says why, and shows it all again', () => {
+    const d = open();
+    expect(d).not.toHaveAttribute('data-only');
+    expect(toggle(d)).toHaveAttribute('aria-pressed', 'false');
+    expect(toggle(d)).toHaveClass('rp-flat__fill'); // min-height 44px in the stylesheet
+    expect(cssBlock('.rp-flat__fill {')).toMatch(/min-height: 44px/);
+    expect(d.querySelector('.rp-dl')).not.toBeNull();
+    fireEvent.click(toggle(d));
+    expect(d).toHaveAttribute('data-only', 'drawing');
+    expect(toggle(d)).toHaveAttribute('aria-pressed', 'true');
+    expect(where()).toBe('/reports?flat=till&only=drawing');
+    expect(within(d).getByText('Figures and working hidden; D shows them')).toBeInTheDocument();
+    expect(within(d).queryByText(/^This view is not saved/)).toBeNull();
+    fireEvent.click(toggle(d));
+    expect(d).not.toHaveAttribute('data-only');
+    expect(where()).toBe('/reports?flat=till');
+    expect(within(d).getByText(/^This view is not saved/)).toBeInTheDocument();
+  });
+
+  it('[REVERT-FAILS] the stylesheet hides what follows the slot and makes the slot the viewport less the head', () => {
+    expect(cssBlock(".rp-flat[data-only='drawing'] .rp-flat__slot ~ * {")).toMatch(/display: none/);
+    const slot = cssBlock(".rp-flat[data-only='drawing'] {");
+    expect(slot).toMatch(/calc\(100dvh - var\(--rp-flat-head\) - 44px - env\(safe-area-inset-top\) - env\(safe-area-inset-bottom\)\)/);
+    expect(cssBlock(".rp-flat[data-only='drawing'] .rp-flat__slot {")).toMatch(/flex: 1 1 var\(--rp-flat-slot\)/);
+    // No transition and no animation on the mode (MOTIONS.md non-motion).
+    expect(FLAT_CSS.match(/data-only[^{]*\{[^}]*(transition|animation)/)).toBeNull();
+  });
+
+  it('[REVERT-FAILS] toggling keeps the rpFlat entry: Back leaves in one press; a cold &only=drawing opens in the mode and closing drops it', async () => {
+    paint(
+      <>
+        <Harness id="till" register={answered(TILL)} flatOrder={['till', 'week']} />
+        <StateProbe />
+      </>,
+    );
+    fireEvent.click(opener('Through the till'));
+    const d = screen.getByRole('dialog', { name: 'Through the till' });
+    fireEvent.click(toggle(d)); // replace, with the entry's rpFlat state kept
+    expect(screen.getByTestId('nav').textContent).toBe('REPLACE {"rpFlat":"till"}');
+    fireEvent.click(within(d).getByRole('button', { name: 'Back to the sheet' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(where()).toBe('/reports');
+  });
+
+  it('[REVERT-FAILS] a cold ?flat=till&only=drawing opens in the mode; closing it drops both', async () => {
+    paint(<Harness id="till" register={answered(TILL)} />, ['/reports?flat=till&only=drawing']);
+    const d = screen.getByRole('dialog', { name: 'Through the till' });
+    expect(d).toHaveAttribute('data-only', 'drawing');
+    expect(toggle(d)).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(within(d).getByRole('button', { name: 'Back to the sheet' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(where()).toBe('/reports');
+  });
+
+  it('[REVERT-FAILS] D toggles; not from a select or an input, not with a modifier, not under another overlay', () => {
+    const d = open();
+    fireEvent.keyDown(d, { key: 'd' });
+    expect(d).toHaveAttribute('data-only', 'drawing');
+    fireEvent.keyDown(d, { key: 'D' });
+    expect(d).not.toHaveAttribute('data-only');
+    fireEvent.keyDown(within(d).getByRole('combobox', { name: 'Draw Through the till as' }), { key: 'd' });
+    expect(d).not.toHaveAttribute('data-only');
+    const input = document.createElement('input');
+    d.appendChild(input);
+    fireEvent.keyDown(input, { key: 'd' });
+    expect(d).not.toHaveAttribute('data-only');
+    fireEvent.keyDown(d, { key: 'd', ctrlKey: true });
+    fireEvent.keyDown(d, { key: 'd', metaKey: true });
+    expect(d).not.toHaveAttribute('data-only');
+    openStack.push('another-overlay');
+    fireEvent.keyDown(d, { key: 'd' });
+    openStack.pop();
+    expect(d).not.toHaveAttribute('data-only');
+  });
+
+  it('[REVERT-FAILS] Next keeps only=drawing, and Copy link carries it', () => {
+    const d = open();
+    fireEvent.click(toggle(d));
+    fireEvent.click(within(d).getByRole('button', { name: /^Next: / }));
+    expect(where()).toMatch(/flat=week/);
+    expect(where()).toMatch(/only=drawing/);
+    expect(flatShareUrl('https://x.test', '?flat=week&only=drawing&house=h1')).toBe(
+      'https://x.test/reports?flat=week&only=drawing',
+    );
+  });
+
+  it('[REVERT-FAILS] the resize leaves the plot mounted and settled: no rp-grow replay (DD-r99-2)', async () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {} }));
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(private cb: (e: Array<{ isIntersecting: boolean }>) => void) {}
+        observe() {
+          this.cb([{ isIntersecting: true }]);
+        }
+        disconnect() {}
+        unobserve() {}
+      },
+    );
+    forgetRisen();
+    try {
+      paint(<Harness id="till" register={answered(TILL)} initialGraph="bars" />, ['/reports?flat=till']);
+      const d = screen.getByRole('dialog', { name: 'Through the till' });
+      const drawing = () => d.querySelector('.rp-plot') as HTMLElement;
+      await waitFor(() => expect(drawing()).toHaveAttribute('data-draw', 'settled'), { timeout: 2000 });
+      const node = drawing();
+      fireEvent.click(toggle(d));
+      expect(drawing()).toBe(node);
+      expect(drawing()).toHaveAttribute('data-draw', 'settled');
+      fireEvent.click(toggle(d));
+      expect(drawing()).toBe(node);
+      expect(drawing()).toHaveAttribute('data-draw', 'settled');
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
