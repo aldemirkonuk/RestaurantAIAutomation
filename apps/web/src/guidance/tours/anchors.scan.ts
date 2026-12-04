@@ -262,6 +262,31 @@ export function createAnchorScanner(opts: {
     return ts.isCallExpression(body) && body.expression.kind === ts.SyntaxKind.ImportKeyword ? body : undefined
   }
 
+  /**
+   * `lazy(() => import('./X').then((m) => ({ default: m.Name })))` → the import
+   * call and `Name`: a named page loaded lazily (App.tsx's /inventory and
+   * /register pages, r18 bundle walk).
+   */
+  function lazyNamedImport(arg: ts.Expression): { imp: ts.CallExpression; name: string } | undefined {
+    const a = unwrap(arg)
+    if (!ts.isArrowFunction(a) || ts.isBlock(a.body)) return undefined
+    const call = unwrap(a.body)
+    if (!ts.isCallExpression(call) || !ts.isPropertyAccessExpression(call.expression)) return undefined
+    if (call.expression.name.text !== 'then' || !call.arguments[0]) return undefined
+    const imp = unwrap(call.expression.expression)
+    if (!ts.isCallExpression(imp) || imp.expression.kind !== ts.SyntaxKind.ImportKeyword) return undefined
+    const cb = unwrap(call.arguments[0])
+    if (!ts.isArrowFunction(cb) || ts.isBlock(cb.body)) return undefined
+    const obj = unwrap(cb.body)
+    if (!ts.isObjectLiteralExpression(obj)) return undefined
+    for (const p of obj.properties) {
+      if (!ts.isPropertyAssignment(p) || p.name.getText() !== 'default') continue
+      const v = unwrap(p.initializer)
+      if (ts.isPropertyAccessExpression(v)) return { imp, name: v.name.text }
+    }
+    return undefined
+  }
+
   function fnOfDecl(d: ts.Declaration | undefined, depth: number): ts.SignatureDeclaration | null {
     if (!d || depth > 8) return null
     if (ts.isFunctionDeclaration(d) && d.body) return d
@@ -282,6 +307,12 @@ export function createAnchorScanner(opts: {
         const mod = checker.getSymbolAtLocation(imp.arguments[0])
         const dflt = mod && checker.getExportsOfModule(mod).find((s) => s.escapedName === 'default')
         return fnOfDecl(declOf(dflt), depth + 1)
+      }
+      const named = lazyNamedImport(e.arguments[0])
+      if (named && named.imp.arguments[0]) {
+        const mod = checker.getSymbolAtLocation(named.imp.arguments[0])
+        const sym = mod && checker.getExportsOfModule(mod).find((s) => s.escapedName === named.name)
+        return fnOfDecl(declOf(sym), depth + 1)
       }
     }
     return null

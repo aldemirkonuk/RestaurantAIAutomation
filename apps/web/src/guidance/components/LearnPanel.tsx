@@ -1,4 +1,6 @@
 import { createPortal } from 'react-dom'
+import { useContext, useState } from 'react'
+import { QueryClientContext } from '@tanstack/react-query'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import {
@@ -11,12 +13,19 @@ import {
   RotateCcw,
 } from 'lucide-react'
 import type { RefObject } from 'react'
-import type { OnboardingProgress } from '../../services/api/menus'
+import { updateOnboardingProgress, type OnboardingProgress } from '../../services/api/menus'
 import { cn } from '../../lib/utils'
 import { useGuidanceOptional } from '../GuidanceProvider'
 import { PAGE_TOUR_IDS, PAGE_TOUR_ROUTES, type PageTourId } from '../types'
 import { TOUR_LABELS } from '../tours/registry'
 import { trackGuidance } from '../analytics'
+
+/**
+ * Mail setup, in the Mail tab: both Gmail permissions and the reading switch
+ * are there, and Google's permission returns to it. A gateway or page that
+ * has no Mail tab yet opens /communications as before.
+ */
+const MAIL_SETUP = '/communications?tab=mail&setup=1'
 
 interface LearnPanelProps {
   progress: OnboardingProgress | null
@@ -24,6 +33,12 @@ interface LearnPanelProps {
   anchorRef: RefObject<HTMLButtonElement | null>
   onClose: () => void
   onDismissChecklist?: () => void
+  /**
+   * Learn & Help only: show the steps to the house's costs while one is not
+   * done. The Sidebar passes it for an owner or a manager, never for staff
+   * (they cannot check invoices or connect the house's mail).
+   */
+  showNextSteps?: boolean
 }
 
 export function LearnPanel({
@@ -32,6 +47,7 @@ export function LearnPanel({
   anchorRef,
   onClose,
   onDismissChecklist,
+  showNextSteps = false,
 }: LearnPanelProps) {
   const navigate = useNavigate()
   const location = useLocation()
@@ -57,25 +73,65 @@ export function LearnPanel({
     onClose()
   }
 
-  const tasks = [
+  // "No team yet" (r36 onboarding gap 12): a house run by its owner alone
+  // never finished setup, which waited for an invite. Saved here, not
+  // through a prop, so the Sidebar and the shell's rail both offer it.
+  const queryClient = useContext(QueryClientContext)
+  const [noTeamSaving, setNoTeamSaving] = useState<'idle' | 'saving' | 'failed'>('idle')
+  const sayNoTeamYet = async () => {
+    setNoTeamSaving('saving')
+    try {
+      await updateOnboardingProgress({ no_team_yet: true })
+      setNoTeamSaving('idle')
+      await queryClient?.invalidateQueries({ queryKey: ['onboarding-progress'] })
+    } catch {
+      setNoTeamSaving('failed')
+    }
+  }
+  const noTeamYet = !progress?.team_member_invited && progress?.no_team_yet === true
+
+  const tasks: Array<{
+    id: string
+    label: string
+    done: boolean
+    note?: string
+    cta: null | { label: string; onClick: () => void }
+    alt?: { label: string; onClick: () => void; busy: boolean; failed: boolean }
+  }> = [
     {
       id: 'account',
       label: 'Create your account',
       done: true,
-      cta: null as null | { label: string; onClick: () => void },
+      cta: null,
     },
-    {
-      id: 'menu',
-      label: 'Upload your wine menu',
-      done: !!progress?.menu_uploaded,
-      cta: {
-        label: 'Upload Now',
-        onClick: () => {
-          navigate('/get-started')
-          onClose()
+    // Done = a CURRENT menu (OB-1: a read menu kept as a draft gives no
+    // stock and no prices). A read-but-not-current menu names that step and
+    // leads to /menu, where an owner or a manager chooses the current menu.
+    progress?.menu_uploaded && !progress?.menu_current
+      ? {
+          id: 'menu',
+          label: 'Make your menu the current one',
+          done: false,
+          cta: {
+            label: 'Choose it',
+            onClick: () => {
+              navigate('/menu')
+              onClose()
+            },
+          },
+        }
+      : {
+          id: 'menu',
+          label: 'Read your menu',
+          done: !!progress?.menu_current,
+          cta: {
+            label: 'Read it now',
+            onClick: () => {
+              navigate('/get-started')
+              onClose()
+            },
+          },
         },
-      },
-    },
     {
       id: 'vendor',
       label: 'Add your first vendor',
@@ -91,7 +147,10 @@ export function LearnPanel({
     {
       id: 'team',
       label: 'Invite a team member',
-      done: !!progress?.team_member_invited,
+      done: !!progress?.team_member_invited || noTeamYet,
+      ...(noTeamYet
+        ? { note: 'You said there is no team yet. Invite someone in Settings › Team when they join.' }
+        : {}),
       cta: {
         label: 'Send Invite',
         onClick: () => {
@@ -99,10 +158,160 @@ export function LearnPanel({
           onClose()
         },
       },
+      // Only offered when the gateway knows the answer.
+      ...(progress && 'no_team_yet' in progress
+        ? {
+            alt: {
+              label: 'No team yet',
+              onClick: () => void sayNoTeamYet(),
+              busy: noTeamSaving === 'saving',
+              failed: noTeamSaving === 'failed',
+            },
+          }
+        : {}),
     },
   ]
 
   const completedCount = tasks.filter((t) => t.done).length
+
+  // After the menu (r28 onboarding gap 3): the steps that lead to the
+  // house's costs. Read from the house (next_steps); none of them is part of
+  // setup, so they are not in the count above. `null` = that read failed: the
+  // step is said as not read, never ticked and never called not done.
+  const next = progress?.next_steps
+  const go = (path: string) => () => {
+    navigate(path)
+    onClose()
+  }
+  // The count step (r36 onboarding gap 1). Making the first menu current
+  // puts every drink on the list at stock 0 with nobody having counted it,
+  // so "on the list" is not "counted": the step ticks on goods_counted. An
+  // older gateway sends no goods_counted; then the step names what it can
+  // read (on the list), never "counted".
+  const counted = next?.goods_counted
+  const goodsStep =
+    counted === undefined
+      ? {
+          label: 'Put your first goods on the list',
+          why: 'Stock, and what runs low, are read from it.',
+          fact: next?.goods_listed ?? null,
+        }
+      : next?.goods_listed === true && counted !== true
+        ? {
+            label: 'Count the goods on your list',
+            why: 'Your menu put them on the list. Until one is counted, its stock is not known.',
+            fact: counted,
+          }
+        : {
+            label: 'Count your first goods',
+            why: 'Stock, and what runs low, are read from the count.',
+            fact: counted,
+          }
+  // The mailbox step (r36 mail gap 4, onboarding gap 2). Orders never leave
+  // from the house's mailbox: they leave from Mudavym's, in the house's name.
+  // What the house's own Gmail does is two things, each with its own grant:
+  // a letter written in Mail leaves from it (sending), and what the house's
+  // vendors send to it comes into Mail (reading, which also needs the
+  // house's switch). The founder's condition for the send grant is the whole
+  // conversation here, so the step is done when both hold, and an open step
+  // names the half that is missing. It leads to Mail setup, where both
+  // grants and the switch are, and where Google's permission returns to.
+  // An older gateway sends no reading fact: the step then says only what
+  // sending does and ticks on it, as before.
+  const sends =
+    next?.mailbox_sends === undefined ? (next?.mailbox_connected ?? null) : next.mailbox_sends
+  const reads = next?.mailbox_reads
+  const mailStep: { label: string; why: string; done: boolean; unread: boolean } =
+    reads === undefined
+      ? {
+          label: "Connect the house's Gmail",
+          why: "Letters you write to vendors in Mail leave from the house's own address.",
+          done: sends === true,
+          unread: sends === null,
+        }
+      : sends === true && reads === true
+        ? { label: "Connect the house's Gmail", why: '', done: true, unread: false }
+        : sends === null || reads === null
+          ? { label: "Connect the house's Gmail", why: '', done: false, unread: true }
+          : sends === true
+            ? {
+                label: "Let Mail read the house's Gmail",
+                why: "Letters you write in Mail leave from the house's address, but what vendors send to it is not read yet, so their answers do not come into Mail.",
+                done: false,
+                unread: false,
+              }
+            : reads === true
+              ? {
+                  label: "Let letters leave from the house's Gmail",
+                  why: "What your vendors send to the house's address comes into Mail, but a letter you write there cannot leave from it yet.",
+                  done: false,
+                  unread: false,
+                }
+              : {
+                  label: "Connect the house's Gmail",
+                  why: "Then letters you write to vendors in Mail leave from the house's address, and what they send to it comes into Mail.",
+                  done: false,
+                  unread: false,
+                }
+  const nextSteps: Array<{
+    id: string
+    label: string
+    why: string
+    done: boolean
+    unread: boolean
+    cta: { label: string; onClick: () => void }
+  }> = next
+    ? [
+        {
+          id: 'goods',
+          label: goodsStep.label,
+          why: goodsStep.why,
+          done: goodsStep.fact === true,
+          unread: goodsStep.fact === null,
+          cta: { label: 'Count the first goods', onClick: go('/inventory') },
+        },
+        {
+          id: 'mailbox',
+          ...mailStep,
+          cta: { label: 'Set it up', onClick: go(MAIL_SETUP) },
+        },
+        // r36 onboarding gap 6: with no money set, an invoice that names none
+        // and comes with no order puts no cost on. Shown only when the house
+        // answered that it states none (never on a failed read or an older
+        // gateway), and before the invoice it holds up.
+        ...(next.money_set === false
+          ? [
+              {
+                id: 'money',
+                label: "Set the house's money",
+                why: 'An invoice that names no money waits for it before its costs go on.',
+                done: false,
+                unread: false,
+                cta: { label: 'Set it', onClick: go('/settings?tab=currency') },
+              },
+            ]
+          : []),
+        {
+          id: 'invoice',
+          label: next.invoice === 'waiting' ? 'Check the invoice that came in' : 'Check your first invoice',
+          why: 'Costs come from the invoices you check.',
+          done: next.invoice === 'checked',
+          unread: next.invoice === null,
+          cta: {
+            label: next.invoice === 'waiting' ? 'Check it' : 'Open Receipts',
+            onClick: go('/receipts'),
+          },
+        },
+      ]
+    : []
+  // After setup (r32): once the menu, a vendor and an invite are in, or the
+  // checklist is put away, the panel is Learn & Help, and the steps to the
+  // costs used to go with the checklist. An owner or a manager keeps them
+  // there until each is done.
+  const nextStepsShown =
+    mode === 'get-started'
+      ? nextSteps.length > 0
+      : showNextSteps && nextSteps.some((step) => !step.done)
   const rect = anchorRef.current?.getBoundingClientRect()
   const isNarrow = typeof window !== 'undefined' && window.innerWidth < 768
   const top = rect ? Math.min(rect.top, window.innerHeight - 420) : 80
@@ -134,7 +343,7 @@ export function LearnPanel({
           </h3>
           <p className="text-xs text-gray-400">
             {mode === 'get-started'
-              ? `${completedCount}/4 complete`
+              ? `${completedCount}/${tasks.length} complete`
               : 'Replay tours & recover tips'}
           </p>
         </div>
@@ -169,6 +378,9 @@ export function LearnPanel({
                   >
                     {task.label}
                   </p>
+                  {task.done && task.note && (
+                    <p className="text-xs text-gray-500 mt-0.5">{task.note}</p>
+                  )}
                   {!task.done && task.cta && (
                     <button
                       onClick={task.cta.onClick}
@@ -176,6 +388,67 @@ export function LearnPanel({
                     >
                       {task.cta.label} →
                     </button>
+                  )}
+                  {!task.done && task.alt && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={task.alt.onClick}
+                        disabled={task.alt.busy}
+                        className="ml-3 text-xs text-gray-500 hover:text-gray-700 font-medium mt-0.5 disabled:opacity-60"
+                      >
+                        {task.alt.busy ? 'Keeping your answer…' : task.alt.label}
+                      </button>
+                      {task.alt.failed && (
+                        <p role="alert" className="text-xs text-red-600 mt-0.5">
+                          Your answer was not kept. Try again.
+                        </p>
+                      )}
+                    </>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {nextStepsShown && (
+          <div className="space-y-1" data-testid="setup-next-steps">
+            <p className="px-2 mb-1 text-[11px] font-semibold uppercase tracking-wider text-gray-400">
+              {mode === 'get-started' ? 'Then, to see your costs' : 'To see your costs'}
+            </p>
+            {nextSteps.map((step) => (
+              <div
+                key={step.id}
+                data-step={step.id}
+                className="flex items-start gap-3 p-2 rounded-lg hover:bg-gray-50 transition-colors"
+              >
+                {step.done ? (
+                  <CheckCircle2 className="w-5 h-5 text-green-500 flex-shrink-0 mt-0.5" aria-label="Done" />
+                ) : (
+                  <Circle className="w-5 h-5 text-gray-300 flex-shrink-0 mt-0.5" aria-hidden />
+                )}
+                <div className="flex-1 min-w-0">
+                  <p
+                    className={cn(
+                      'text-sm font-medium',
+                      step.done ? 'text-gray-400 line-through' : 'text-gray-700',
+                    )}
+                  >
+                    {step.label}
+                  </p>
+                  {!step.done && (
+                    <>
+                      <p className="text-xs text-gray-500 mt-0.5">
+                        {step.unread ? 'Not read just now, so not shown as done or not done.' : step.why}
+                      </p>
+                      <button
+                        onClick={step.cta.onClick}
+                        className="text-xs text-[#1A5E6B] hover:text-[#14515C] font-medium mt-0.5"
+                      >
+                        {step.cta.label} →
+                      </button>
+                    </>
                   )}
                 </div>
               </div>
@@ -217,7 +490,9 @@ export function LearnPanel({
           <button
             type="button"
             onClick={() => {
-              navigate('/get-started?tab=use')
+              // /get-started is the owner's first-house form, not a guide:
+              // the guides are on /help ("How this works").
+              navigate('/help')
               onClose()
             }}
             className="w-full flex items-center gap-2 px-2 py-2 rounded-lg hover:bg-gray-50 text-left text-sm text-gray-700"

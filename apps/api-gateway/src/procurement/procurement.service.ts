@@ -1156,6 +1156,21 @@ export class ProcurementService {
       existing = existingRows?.[0] as any | undefined;
     }
 
+    // A `draftOnly` press (the first count's "draft these") only wants an open
+    // order to exist. When one already does, whatever status it is in (APPROVED,
+    // a standing recurrence parent, PARTIALLY_RECEIVED), it is the house's order
+    // and the press carries no unit and no price, so folding it in would turn
+    // "5 cases at 18" into "4 bottles at 0" without a word. Return it as it is.
+    if (existing && dto.providerId && dto.draftOnly === true) {
+      return this.mapOrderRow({
+        ...existing,
+        wine_name:
+          existing.inventory?.wine_name ||
+          (existing.inventory as any)?.wine?.name ||
+          null,
+      } as ProcurementOrderRow);
+    }
+
     if (existing && dto.providerId) {
       const { data: updated, error: updateError } =
         await this.databaseService.supabase
@@ -1366,7 +1381,16 @@ export class ProcurementService {
     // delivered and invoiced. That is the single most damaging thing this
     // method could do, and before `alreadyFulfilled` existed the retroactive
     // path had no way to say "do not".
-    if (dto.providerId && this.orchestratorService && !fulfilled) {
+    //
+    // Never for a `draftOnly` order either (r111 onboarding-g1). The first
+    // stock count drafts the house's first orders for a person to look at on
+    // Orders; the draft the orchestrator stages here is the one that can go to
+    // the vendor on its own (AUTO_SEND), which is exactly what "Nothing is
+    // sent" promises will not happen. Only a stated `true` skips it (the DTO's
+    // @IsBoolean refuses anything else), so an order that omits the flag keeps
+    // today's behaviour.
+    const draftOnly = dto.draftOnly === true;
+    if (dto.providerId && this.orchestratorService && !fulfilled && !draftOnly) {
       // Resolve provider name and restaurant name in parallel.
       let resolvedProviderName = "";
       let resolvedRestaurantName = "";

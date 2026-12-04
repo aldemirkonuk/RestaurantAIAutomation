@@ -160,7 +160,8 @@ describe('the review under reduced motion', () => {
     const input = document.querySelector('input') as HTMLInputElement
     fireEvent.change(input, { target: { value: 'Barolo Riserva' } })
     fireEvent.blur(input)
-    return document.querySelector('svg.lucide-loader-circle, svg.lucide-loader2, button:disabled svg') as SVGElement
+    // The saving cell's wait is the onboarding <Pending> ring (no raw animate-spin in onboarding).
+    return document.querySelector('[data-pending-ring], svg.lucide-loader-circle, svg.lucide-loader2, button:disabled svg') as SVGElement
   }
 
   it('with motion on, a cell being saved shows a spinning loader', () => {

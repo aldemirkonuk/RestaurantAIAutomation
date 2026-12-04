@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { AlertTriangle, Check, ChevronRight, Loader2, Plus, Sparkles } from 'lucide-react'
+import { AlertTriangle, Check, ChevronRight, Plus, Sparkles } from 'lucide-react'
 import { Button } from '../ui/button'
 import { useAuth } from '../../contexts/AuthContext'
 import {
@@ -17,6 +17,7 @@ import { MenuSourcePane } from '../../pages/menu/next/MenuSourcePane'
 import './menu-review-source.css'
 import { PrintedSizes } from '../../pages/menu/next/PrintedSizes'
 import '../../pages/menu/next/menu-settle.css'
+import { Pending } from '@/components/onboarding/Pending'
 import { useHouseCurrencyCode } from '../../hooks/queries/useHouseCurrencyCode'
 import { formatMoney } from '../../lib/currency'
 import { isKitchenLine } from '../../lib/firstProof'
@@ -166,7 +167,7 @@ function EditableCell({ value, placeholder, onSave, startEditing }: EditableCell
         className={`w-full text-left px-2 py-1 rounded-lg hover:bg-paper-1 text-sm ${reduce ? '' : 'transition-colors motion-reduce:transition-none'} disabled:opacity-50 max-sm:min-h-[44px]`}
       >
         {saving ? (
-          <Loader2 className={`w-3.5 h-3.5 ${reduce ? '' : 'animate-spin'} text-inkm-3`} />
+          <Pending className="text-inkm-3" label="Saving…" />
         ) : value ? (
           <span className="text-inkm-1">{value}</span>
         ) : (

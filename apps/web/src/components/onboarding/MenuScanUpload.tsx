@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
-import { RotateCcw } from 'lucide-react'
-import { CameraCapture } from '../scanner/CameraCapture'
+import { useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { importMenu, readRefusalWords, type MenuImportSuccess } from '../../services/api/menus'
 import { getActiveRestaurantId } from '../../services/api/client'
 import { fitPhotoForReading } from '../../lib/fitPhoto'
+import { Pending } from '@/components/onboarding/Pending'
 import { writeMenuReading } from '../../lib/houseMenuReading'
+import { fileToDataUrl } from '../../lib/photoDataUrl'
+import { elapsedWords, READING_TICK_MS } from './MenuReadingLine'
 
 /** How long a background read runs before the owner is offered the house (r109 g4). */
 export const GO_ON_AFTER_MS = 3000
@@ -28,6 +29,10 @@ export function MenuScanUpload({ onSuccess, onGoOn }: MenuScanUploadProps) {
   // Once the owner went on, the read's ending belongs to /house and the bell:
   // it must not pull them back to the proof, nor say a word here.
   const wentOn = useRef(false)
+  // The wait on the current read. It stops when the owner goes on or leaves the
+  // page, so no poll runs on for a person who is no longer looking.
+  const wait = useRef<AbortController | null>(null)
+  useEffect(() => () => wait.current?.abort(), [])
 
   // Keyed on whether a way on exists, not on the callback: a parent's new
   // arrow on each render must not restart the three seconds.
@@ -41,6 +46,48 @@ export function MenuScanUpload({ onSuccess, onGoOn }: MenuScanUploadProps) {
   // "Retry" that only cleared the message left the owner to take the
   // photo again, with nothing said).
   const [lastImage, setLastImage] = useState<string | null>(null)
+  // A failed read puts its words where the eye and a screen reader are: focus
+  // moves to the failure line (a focus move draws nothing, so reduced motion
+  // has nothing to switch off).
+  const failureRef = useRef<HTMLParagraphElement | null>(null)
+  useEffect(() => {
+    if (error) failureRef.current?.focus({ preventScroll: false })
+  }, [error])
+
+  // How long this read has run, said every ten seconds once it passes ten.
+  // Drawn aria-hidden: the polite status line is the only thing spoken.
+  const [since, setSince] = useState<number | null>(null)
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (!loading) return
+    const start = Date.now()
+    setSince(start)
+    setNow(start)
+    const tick = setInterval(() => setNow(Date.now()), READING_TICK_MS)
+    return () => clearInterval(tick)
+  }, [loading])
+  const elapsed = loading && since !== null ? elapsedWords(now - since) : null
+
+  // One input for the photo. It carries no `capture`: that makes iOS and
+  // Android open only the camera, and the button says "take or choose". Without
+  // it the phone offers Take Photo and the library. A PDF or a sheet goes by
+  // "Send a file".
+  const pickRef = useRef<HTMLInputElement | null>(null)
+  const onPick = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+    let image: string
+    try {
+      image = await fileToDataUrl(file)
+    } catch {
+      // The earlier photo is not this one: no "send again" for it.
+      setLastImage(null)
+      setError('That photo could not be opened. Please choose it again.')
+      return
+    }
+    await handleImage(image)
+  }
 
   const handleImage = async (imageBase64: string) => {
     setLastImage(imageBase64)
@@ -48,6 +95,9 @@ export function MenuScanUpload({ onSuccess, onGoOn }: MenuScanUploadProps) {
     setError(null)
     setReading(null)
     setOffer(false)
+    wait.current?.abort()
+    const mine = new AbortController()
+    wait.current = mine
     // The house the photo is sent for: importMenu posts this same id.
     const houseId = getActiveRestaurantId()
     try {
@@ -57,15 +107,15 @@ export function MenuScanUpload({ onSuccess, onGoOn }: MenuScanUploadProps) {
       const result = await importMenu(
         'scan',
         { imageBase64: photo.base64 },
-        { onReading: (menuId) => setReading(houseId ? { houseId, menuId } : null) },
+        { onReading: (menuId) => setReading(houseId ? { houseId, menuId } : null), signal: mine.signal },
       )
-      if (wentOn.current) return
+      if (wentOn.current || mine.signal.aborted) return
       onSuccess(result, { image: photo.dataUrl })
     } catch (e: any) {
-      if (wentOn.current) return
+      if (wentOn.current || mine.signal.aborted) return
       setError(readRefusalWords(e, 'The menu was not read. Please try again.'))
     } finally {
-      if (!wentOn.current) {
+      if (!wentOn.current && !mine.signal.aborted) {
         setLoading(false)
         setReading(null)
         setOffer(false)
@@ -76,6 +126,7 @@ export function MenuScanUpload({ onSuccess, onGoOn }: MenuScanUploadProps) {
   const goOn = () => {
     if (!reading || !onGoOn) return
     wentOn.current = true
+    wait.current?.abort()
     writeMenuReading({ ...reading, at: Date.now() })
     onGoOn()
   }
@@ -83,12 +134,15 @@ export function MenuScanUpload({ onSuccess, onGoOn }: MenuScanUploadProps) {
   if (loading) {
     return (
       <div className="flex flex-col items-center justify-center py-16 gap-4">
-        <div className="w-12 h-12 rounded-full border-4 border-[#1A5E6B]/20 border-t-[#1A5E6B] animate-spin motion-reduce:animate-none" />
-        <p className="text-gray-600 font-medium">Reading your menu…</p>
+        <Pending size="lg" className="flex-col gap-4 text-[#1A5E6B] font-medium" label="Reading your menu…" />
+        {/* The slot is held, so the words arriving move nothing. */}
+        <p aria-hidden="true" className="min-h-5 text-sm text-gray-400">
+          {elapsed ? `${elapsed} so far` : ''}
+        </p>
         {offer && reading ? (
           <>
             <p className="max-w-xs text-center text-sm text-gray-600">
-              This can take a minute. Go on to your house; we will ring when it is read.
+              This can take a minute. Go on to your house; it says there when the menu is read.
             </p>
             <button
               type="button"
@@ -98,44 +152,42 @@ export function MenuScanUpload({ onSuccess, onGoOn }: MenuScanUploadProps) {
               Go on to the house
             </button>
           </>
-        ) : (
-          <p className="text-sm text-gray-400">This usually takes 10–20 seconds</p>
-        )}
+        ) : null}
       </div>
     )
   }
 
   return (
-    <div className="rounded-2xl border border-gray-200 bg-gray-50 p-4">
+    <div className="mdv-spread-stack">
       {error && (
-        <div className="mb-4 flex items-center gap-3 p-3 bg-red-50 border border-red-200 rounded-xl text-sm text-red-700">
-          <RotateCcw className="w-4 h-4 flex-shrink-0" />
-          <span>{error}</span>
+        <div>
+          <p ref={failureRef} role="alert" tabIndex={-1} className="mdv-alert">
+            {error}
+          </p>
           {lastImage && (
-            <button
-              type="button"
-              onClick={() => void handleImage(lastImage)}
-              className="ml-auto shrink-0 text-xs underline hover:no-underline"
-            >
+            <button type="button" onClick={() => void handleImage(lastImage)} className="mdv-spread-textlink">
               Send this photo again
             </button>
           )}
         </div>
       )}
-      <div className="rounded-xl overflow-hidden bg-white min-h-[400px]">
-        <CameraCapture
-          onCapture={handleImage}
-          onFileUpload={handleImage}
-          enableLiveDetection={false}
-          useCameraModal={true}
-          heading="Photograph the menu"
-          intro="Take a photo of the printed menu, or choose a photo or a PDF of it. Mudavym reads every line, drinks and dishes."
-          showPipeline={false}
-        />
+      <input
+        ref={pickRef}
+        type="file"
+        accept="image/*"
+        aria-label="Photo of the menu"
+        onChange={(event) => void onPick(event)}
+        className="hidden"
+      />
+      <div>
+        <h3 className="mdv-spread-drop-title mb-2">Photograph the menu</h3>
+        <p className="mdv-spread-drop-sub mb-4">
+          Take a photo of the printed menu, or choose one. Mudavym reads every line, drinks and dishes.
+        </p>
+        <button type="button" onClick={() => pickRef.current?.click()} className="mdv-btn mdv-btn--seal w-full min-h-11">
+          Take or choose a photo
+        </button>
       </div>
-      <p className="mt-3 text-xs text-center text-gray-400">
-        Take a photo with your camera or upload an image of your printed menu
-      </p>
     </div>
   )
 }

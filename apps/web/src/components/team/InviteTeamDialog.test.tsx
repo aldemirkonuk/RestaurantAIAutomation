@@ -13,8 +13,10 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { InviteTeamDialog } from './InviteTeamDialog'
 import { apiClient } from '../../services/api/client'
+import { toast } from 'sonner'
 import { claimMudavymShell, resetMudavymShell } from '../../lib/mudavym/shellGround'
 
 vi.mock('../../services/api/client', () => ({
@@ -34,18 +36,20 @@ const INVITE = {
   inviteUrl: 'https://app.mudavym.com/invite/AB12CD34',
 }
 
-function draw(shellOn: boolean, opts: { anchored?: boolean } = {}) {
+function draw(shellOn: boolean, opts: { anchored?: boolean; client?: QueryClient } = {}) {
   if (shellOn) claimMudavymShell(Symbol('page'), 'paper')
   const anchor = document.createElement('button')
   document.body.appendChild(anchor)
   const onClose = vi.fn()
   const view = render(
-    <InviteTeamDialog
-      open
-      onClose={onClose}
-      restaurantId="rest-1"
-      anchorRef={opts.anchored ? { current: anchor } : undefined}
-    />,
+    <QueryClientProvider client={opts.client ?? new QueryClient()}>
+      <InviteTeamDialog
+        open
+        onClose={onClose}
+        restaurantId="rest-1"
+        anchorRef={opts.anchored ? { current: anchor } : undefined}
+      />
+    </QueryClientProvider>,
   )
   return { ...view, onClose }
 }
@@ -138,5 +142,83 @@ describe('with a Mudavym page on screen', () => {
     fireEvent.click(screen.getAllByRole('button', { name: 'Generate Invite Link' })[0])
     await waitFor(() => expect(screen.getAllByText('AB12CD34').length).toBeGreaterThan(0))
     expect(screen.getAllByText(/It expires Sep 11, 2026\./).length).toBeGreaterThan(0)
+  })
+})
+
+describe('least privilege and an honest copy (QA round 4 H3)', () => {
+  const setClipboard = (writeText: unknown) =>
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: writeText === undefined ? undefined : { writeText } })
+
+  it('mints a staff invite when the picker is left alone, on both branches', async () => {
+    draw(true, { anchored: true })
+    fireEvent.click(screen.getByRole('button', { name: 'Generate Invite Link' }))
+    await waitFor(() => expect(vi.mocked(apiClient.post)).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(apiClient.post).mock.calls[0][1]).toMatchObject({ role: 'staff' })
+
+    resetMudavymShell()
+    draw(false)
+    fireEvent.click(screen.getAllByRole('button', { name: 'Generate Invite Link' })[0])
+    await waitFor(() => expect(vi.mocked(apiClient.post)).toHaveBeenCalledTimes(2))
+    expect(vi.mocked(apiClient.post).mock.calls[1][1]).toMatchObject({ role: 'staff' })
+  })
+
+  it('a cancelled dialog opens again on Staff', async () => {
+    draw(true, { anchored: true })
+    fireEvent.change(screen.getByLabelText('Role'), { target: { value: 'manager' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect((screen.getByLabelText('Role') as HTMLSelectElement).value).toBe('staff')
+  })
+
+  it('says copied only once the browser copied', async () => {
+    vi.mocked(toast.success).mockReset()
+    vi.mocked(toast.error).mockReset()
+    const writeText = vi.fn(async () => undefined)
+    setClipboard(writeText)
+    draw(true, { anchored: true })
+    fireEvent.click(screen.getByRole('button', { name: 'Generate Invite Link' }))
+    fireEvent.click(await screen.findByRole('button', { name: /Copy/ }))
+    await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1))
+    expect(writeText).toHaveBeenCalledWith(INVITE.inviteUrl)
+    expect(screen.getByRole('button', { name: /Copied!/ })).toBeInTheDocument()
+  })
+
+  it('a refused or missing clipboard says the link was not copied', async () => {
+    for (const clipboard of [vi.fn(async () => { throw new Error('denied') }), undefined]) {
+      resetMudavymShell()
+      vi.mocked(toast.success).mockReset()
+      vi.mocked(toast.error).mockReset()
+      setClipboard(clipboard)
+      const view = draw(true, { anchored: true })
+      fireEvent.click(screen.getByRole('button', { name: 'Generate Invite Link' }))
+      fireEvent.click(await screen.findByRole('button', { name: /Copy/ }))
+      await waitFor(() => expect(toast.error).toHaveBeenCalledWith('The link was not copied. Select it and copy it by hand.'))
+      expect(toast.success).not.toHaveBeenCalled()
+      expect(screen.queryByRole('button', { name: /Copied!/ })).toBeNull()
+      view.unmount()
+    }
+  })
+})
+
+describe('the house setup learns of an invite at once', () => {
+  const generate = () => fireEvent.click(screen.getAllByRole('button', { name: 'Generate Invite Link' })[0])
+
+  it('an invite that was made asks the setup read again', async () => {
+    const client = new QueryClient()
+    client.setQueryData(['onboarding-progress'], { team_member_invited: false })
+    draw(false, { client })
+    expect(client.getQueryState(['onboarding-progress'])?.isInvalidated).toBe(false)
+    generate()
+    await waitFor(() => expect(screen.getByText(INVITE.inviteUrl)).toBeInTheDocument())
+    expect(client.getQueryState(['onboarding-progress'])?.isInvalidated).toBe(true)
+  })
+
+  it('an invite that was refused leaves the setup read as it was', async () => {
+    vi.mocked(apiClient.post).mockRejectedValue(new Error('no'))
+    const client = new QueryClient()
+    client.setQueryData(['onboarding-progress'], { team_member_invited: false })
+    draw(false, { client })
+    generate()
+    await waitFor(() => expect(toast.error).toHaveBeenCalled())
+    expect(client.getQueryState(['onboarding-progress'])?.isInvalidated).toBe(false)
   })
 })

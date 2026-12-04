@@ -30,14 +30,15 @@ beforeEach(() => {
 const page = () => render(<MemoryRouter><HouseContents /></MemoryRouter>)
 
 describe('HouseContents', () => {
-  it('leads to the desk from the header mark and from "Go to the desk"', () => {
+  it('leads to the desk from the header mark and from "Go to the desk"', async () => {
     page()
     expect(screen.getByRole('link', { name: 'Mudavym, the desk' })).toHaveAttribute('href', '/')
-    expect(screen.getByRole('link', { name: 'Go to the desk' })).toHaveAttribute('href', '/')
+    expect(await screen.findByRole('link', { name: 'Go to the desk' })).toHaveAttribute('href', '/')
   })
 
-  it('never says an invoice is kept, and points to Receipts', () => {
+  it('never says an invoice is kept, and points to Receipts', async () => {
     page()
+    await screen.findByRole('link', { name: 'Receipts' })
     expect(document.body.textContent).not.toMatch(/kept for later/i)
     expect(screen.queryByLabelText('Last invoice later')).toBeNull()
     expect(screen.getByRole('link', { name: 'Receipts' })).toHaveAttribute('href', '/receipts')
@@ -86,6 +87,22 @@ describe('HouseContents', () => {
       const alert = await refuse(status(409, 'duplicate key value violates unique constraint "providers_name_key"'))
       expect(alert.textContent).toMatch(/^Suvla is already on your vendors\./)
       expect(alert.textContent).not.toMatch(/constraint/)
+    })
+
+    it('a folded duplicate names the vendor the house already keeps, not the typed spelling', async () => {
+      const cause = Object.assign(new Error('Request failed'), {
+        response: { status: 409, data: { message: 'A vendor with this name is already on this house.', existingId: 'p-1', existingName: 'Suvla Wines' } },
+      })
+      const alert = await refuse(cause)
+      expect(alert.textContent).toMatch(/^Suvla Wines is already on your vendors\./)
+    })
+
+    it('a duplicate refusal without a stored name falls back to the typed one', async () => {
+      const cause = Object.assign(new Error('Request failed'), {
+        response: { status: 409, data: { message: 'conflict', existingName: '   ' } },
+      })
+      const alert = await refuse(cause)
+      expect(alert.textContent).toMatch(/^Suvla is already on your vendors\./)
     })
 
     it('a session that may not add vendors is told who can', async () => {
@@ -218,9 +235,9 @@ describe('HouseContents: the vendor address and the invoice', () => {
     expect(addCustomProvider).not.toHaveBeenCalled()
   })
 
-  it('says the invoice leads to the costs, never "not required"', () => {
+  it('says the invoice leads to the costs, never "not required"', async () => {
     page()
-    expect(screen.getByText('Next · for your costs')).toBeInTheDocument()
+    expect(await screen.findByText('Next · for your costs')).toBeInTheDocument()
     expect(screen.getByText(/Costs come from the invoices you check\./)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Receipts' })).toHaveAttribute('href', '/receipts')
     const row = screen.getByText('Next · for your costs').closest('div')!

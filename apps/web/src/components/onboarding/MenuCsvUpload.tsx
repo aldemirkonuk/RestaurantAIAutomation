@@ -14,6 +14,7 @@ import {
   isTabular,
   resetFileInput,
 } from '../../lib/uploadAccept'
+import { Pending } from '@/components/onboarding/Pending'
 
 interface MenuCsvUploadProps {
   onSuccess: MenuImportSuccess
@@ -61,6 +62,12 @@ export function MenuCsvUpload({ onSuccess, droppedFiles }: MenuCsvUploadProps) {
   const [queue, setQueue] = useState<File[]>([])
   const [progress, setProgress] = useState<{ done: number; total: number; current: string } | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const errorRef = useRef<HTMLDivElement>(null)
+  // A refusal is said aloud and focus goes to it: the button that was pressed
+  // is gone by then, and focus would otherwise fall to the page body.
+  useEffect(() => {
+    if (error) errorRef.current?.focus()
+  }, [error])
 
   const parseCsvPreview = (text: string) => {
     const lines = text.split(/\r?\n/).filter((l) => l.trim())
@@ -310,7 +317,7 @@ export function MenuCsvUpload({ onSuccess, droppedFiles }: MenuCsvUploadProps) {
       />
 
       {error && (
-        <div className="mb-4 flex items-center gap-3 p-3 bg-red-50 border border-red-200 rounded-xl text-sm text-red-700">
+        <div ref={errorRef} role="alert" tabIndex={-1} className="mb-4 flex items-center gap-3 p-3 bg-red-50 border border-red-200 rounded-xl text-sm text-red-700">
           <RotateCcw className="w-4 h-4 flex-shrink-0" />
           <span>{error}</span>
         </div>
@@ -351,7 +358,7 @@ export function MenuCsvUpload({ onSuccess, droppedFiles }: MenuCsvUploadProps) {
                 <span className="text-xs text-gray-500">({estimatedTotal} rows detected)</span>
               )}
             </div>
-            <button onClick={resetFile} className="text-xs text-gray-400 hover:text-gray-600 underline">
+            <button onClick={resetFile} className="-my-3.5 inline-flex min-h-11 items-center px-2 -mx-2 text-xs text-gray-400 hover:text-gray-600 underline">
               {queue.length > 0 ? 'Clear files' : 'Change file'}
             </button>
           </div>
@@ -408,12 +415,14 @@ export function MenuCsvUpload({ onSuccess, droppedFiles }: MenuCsvUploadProps) {
             className="w-full bg-[#1A5E6B] hover:bg-[#14515C] text-white"
           >
             {loading ? (
-              <span className="flex items-center gap-2">
-                <span className="w-4 h-4 rounded-full border-2 border-white/30 border-t-white animate-spin" />
-                {progress
-                  ? `Importing ${progress.done + 1} of ${progress.total} — ${progress.current}`
-                  : 'Importing...'}
-              </span>
+              <Pending
+                className="text-white"
+                label={
+                  progress
+                    ? `Importing ${progress.done + 1} of ${progress.total} — ${progress.current}`
+                    : 'Importing...'
+                }
+              />
             ) : queue.length > 0 ? (
               `Import ${queue.length + 1} files`
             ) : isExcelFile || isScanFile ? (

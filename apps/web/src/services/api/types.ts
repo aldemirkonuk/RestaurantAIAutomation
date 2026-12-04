@@ -208,6 +208,8 @@ export interface BulkInventoryLine {
   menuPriceGlass?: number;
   /** This house's own bottle price — never the wine library's reference price. ADR 0193: stored in `restaurant_inventory.menu_price_current` (one bottle-price column); changed by a manager on /inventory or by a menu update. */
   menuPriceBottle?: number;
+  /** ADR 0405, createOnly only: the cost per unit a house's sheet states; the gateway keeps it in the house's money. */
+  statedCost?: number;
 }
 
 export interface BulkCreateInventoryRequest {
@@ -215,12 +217,16 @@ export interface BulkCreateInventoryRequest {
   /** Free-text provenance for the audit trail, e.g. 'menu_scan' or 'manual_receipt'. */
   source?: string;
   reason?: string;
+  /** onboarding-r111-g2: create new goods only; a kept good is skipped untouched and no stock is booked. */
+  createOnly?: boolean;
 }
 
 export interface BulkInventoryLineResult {
   index: number;
   /** `stock_added` = the wine was already in inventory, so the quantity was appended to it. */
-  status: 'created' | 'stock_added' | 'reactivated' | 'failed';
+  /** `skipped_existing` = a createOnly line for a good the house already keeps, left as it is. */
+  /** `skipped_removed` = a createOnly line for a good the house removed; it stays removed. */
+  status: 'created' | 'stock_added' | 'reactivated' | 'failed' | 'skipped_existing' | 'skipped_removed';
   inventoryId?: string;
   masterWineId?: string;
   wineName: string;
@@ -228,6 +234,8 @@ export interface BulkInventoryLineResult {
   libraryMatched?: boolean;
   libraryTier?: number | null;
   error?: string;
+  /** ADR 0405, only on a line that stated a cost: kept on the good it created, or not. */
+  costKept?: boolean;
 }
 
 export interface BulkCreateInventoryResult {
@@ -235,6 +243,8 @@ export interface BulkCreateInventoryResult {
   stockAdded: number;
   reactivated: number;
   failed: number;
+  /** createOnly lines left alone; absent from a gateway before onboarding-r111-g2. */
+  skipped?: number;
   results: BulkInventoryLineResult[];
 }
 
