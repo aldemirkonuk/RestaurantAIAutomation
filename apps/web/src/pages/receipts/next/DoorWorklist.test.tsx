@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { receivingApi } from '../../../services/api/receiving';
-import { DOOR_OPEN_KEY, DOOR_ROW_PX, DoorWorklist, ageWords, doorLineWords, doorRowText } from './DoorWorklist';
+import { DOOR_ROW_PX, DoorWorklist, ageWords, doorLineWords, doorRowText } from './DoorWorklist';
 import type { UnverifiedDelivery } from '../../../services/api/receiving';
 
 const row = (o: Partial<UnverifiedDelivery> = {}): UnverifiedDelivery => ({
@@ -156,28 +156,30 @@ describe('door worklist rows (r110 invoices-g2)', () => {
     expect(screen.queryAllByTestId('door-row')).toHaveLength(0);
   });
 
-  it('the expanded state is remembered per viewer, and a blocked store only costs the memory', () => {
-    window.localStorage.removeItem(DOOR_OPEN_KEY);
-    const a = draw(five());
-    show();
-    expect(window.localStorage.getItem(DOOR_OPEN_KEY)).toBe('1');
-    a.unmount();
+  it('a viewer who once left the strip open still gets one fixed line: the rows never mount when the list answers', () => {
+    // The key an earlier build wrote; nothing reads it now.
+    window.localStorage.setItem('receipts.doorWorklist.open', '1');
+    const { rerender } = render(<DoorWorklist items={null} failed={false} noRestaurant={false} sans="x" mono="y" />);
+    const strip = screen.getByTestId('door-strip');
+    const line = screen.getByTestId('door-line');
+    expect(line.style.height).toBe(`${DOOR_ROW_PX}px`);
+    const before = strip.getBoundingClientRect().height;
+    const childrenBefore = strip.children.length;
+    rerender(<DoorWorklist items={five()} failed={false} noRestaurant={false} sans="x" mono="y" />);
+    expect(screen.queryAllByTestId('door-row')).toHaveLength(0);
+    expect(screen.queryByText(/and \d+ more/)).toBeNull();
+    expect(strip.children.length).toBe(childrenBefore);
+    expect(strip.getBoundingClientRect().height).toBe(before);
+    expect(screen.getByRole('button', { name: 'Show' }).getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('pressing Show and Hide stores nothing, so a blocked store costs nothing either', () => {
+    const set = vi.spyOn(Storage.prototype, 'setItem');
     draw(five());
+    show();
     expect(screen.getAllByTestId('door-row')).toHaveLength(3);
     fireEvent.click(screen.getByRole('button', { name: 'Hide' }));
-    expect(window.localStorage.getItem(DOOR_OPEN_KEY)).toBe('0');
-    cleanup();
-    const get = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
-      throw new Error('blocked');
-    });
-    const set = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
-      throw new Error('blocked');
-    });
-    draw(five());
-    expect(screen.queryAllByTestId('door-row')).toHaveLength(0);
-    expect(() => show()).not.toThrow();
-    expect(screen.getAllByTestId('door-row')).toHaveLength(3);
-    get.mockRestore();
+    expect(set).not.toHaveBeenCalled();
     set.mockRestore();
   });
 });
