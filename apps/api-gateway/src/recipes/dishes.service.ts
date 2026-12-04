@@ -17,7 +17,7 @@ import { CreateDishDto, SetYieldDto, UpdateDishDto } from "./dto/recipes.dto";
 import { DISH_NOT_THIS_HOUSE, MAX_LINE_QTY, RecipesService } from "./recipes.service";
 import { foldName } from "./name-fold";
 import { readCurrentMenuLines } from "../menus/current-menu-lines";
-import { DRAWN_BY_DEPTH, DRAWN_BY_UNREAD, drawnByOf, drawnMeanwhile, drawnRefusal, type Drawer, type DrawnGraph, type DrawnLine } from "./component-drawn-by";
+import { DRAWN_BY_DEPTH, DRAWN_BY_UNREAD, drawnByOf, drawnMeanwhile, drawnRefusal, drawnSkipped, type Drawer, type DrawnGraph, type DrawnLine } from "./component-drawn-by";
 import { THROUGH_DEPTH, THROUGH_UNREAD, throughOf, type GraphLine, type ThroughComponent, type ThroughGraph } from "./used-in-through-a-component";
 import { menuIndex, menuPriceFor, type MenuLine } from "./menu-price-match";
 
@@ -1077,23 +1077,25 @@ export class DishesService {
       else if (menuPriceFor([d.name], "dish", own, index).found !== "none") skipped.push({ id, name: d.name, why: "A line of that name is on the current menu." });
       else toRemove.push({ id, name: d.name });
     }
-    const now = new Date().toISOString();
+    // Each goes through remove_dish_if_undrawn, as the one-dish take-off does: a
+    // component a current recipe draws is never offered by the menu check alone
+    // (it is on no menu), so the drawn check and the row lock must run here too
+    // (r112 inventory-7).
     await inWaves(toRemove, async (w) => {
-      const { data, error } = await client
-        .from("dishes")
-        .update({ deleted_at: now, updated_at: now })
-        .eq("id", w.id)
-        .eq("restaurant_id", restaurantId)
-        .is("deleted_at", null)
-        .select("id")
-        .maybeSingle();
+      const { data, error } = await client.rpc("remove_dish_if_undrawn", { p_restaurant: restaurantId, p_dish: w.id });
       if (error) {
         this.logger.error(`dishes: take off menu failed: ${error.message}`);
         skipped.push({ ...w, why: "It could not be taken off just now. It is still on your list." });
-      } else if (!data) {
-        skipped.push({ ...w, why: "It was already off your list." });
-      } else {
+        return;
+      }
+      const row = (Array.isArray(data) ? data[0] : data) as { outcome?: string } | null;
+      if (row?.outcome === "removed") {
         removed.push(w);
+      } else if (row?.outcome === "drawn") {
+        const now = await this.drawnBy(restaurantId, w.id).catch(() => null);
+        skipped.push({ ...w, why: drawnSkipped((now?.drawers ?? []).filter((d) => d.level === 1).map((d) => d.name)) });
+      } else {
+        skipped.push({ ...w, why: "It was already off your list." });
       }
     });
     const order = (x: { id: string }) => wanted.indexOf(x.id);
