@@ -1,4 +1,4 @@
-# fix/house-vendor-takes-an-email (r36 onboarding gaps 2 and 8, /house half, 2026-11-13)
+## fix/house-vendor-takes-an-email (r36 onboarding gaps 2 and 8, /house half) — FIXED, items left open below — 2026-11-13
 
 /house asked for the first vendor by name ("A name is enough"). A vendor
 with no address cannot be sent an order by mail, and the house's mailbox

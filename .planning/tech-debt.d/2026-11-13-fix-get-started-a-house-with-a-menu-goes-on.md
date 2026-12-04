@@ -1,4 +1,4 @@
-# fix/get-started-a-house-with-a-menu-goes-on (r32 onboarding, 2026-11-13)
+## fix/get-started-a-house-with-a-menu-goes-on (r32 onboarding) — FIXED, items left open below — 2026-11-13
 
 An owner who comes back to /get-started is no longer offered "One last step
 · Your menu" when the house's menu is already current: the page reads

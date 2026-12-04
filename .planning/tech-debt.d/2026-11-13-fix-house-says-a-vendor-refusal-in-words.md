@@ -1,4 +1,4 @@
-# fix/house-says-a-vendor-refusal-in-words (r32 onboarding, 2026-11-13)
+## fix/house-says-a-vendor-refusal-in-words (r32 onboarding) — FIXED, items left open below — 2026-11-13
 
 /house printed the gateway's own `message` when a vendor was not added. A
 validation refusal is an array of field notes, and a database refusal names a

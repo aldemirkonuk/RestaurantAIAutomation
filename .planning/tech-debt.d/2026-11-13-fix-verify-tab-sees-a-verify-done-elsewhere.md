@@ -1,4 +1,4 @@
-# fix/verify-tab-sees-a-verify-done-elsewhere (r36 onboarding gaps 4 and 3, 2026-11-13)
+## fix/verify-tab-sees-a-verify-done-elsewhere (r36 onboarding gaps 4 and 3) — FIXED, items left open below — 2026-11-13
 
 An owner who signs up on the laptop and opens the verification link on the
 phone left the laptop tab on "Check your email" for good: it never asked
