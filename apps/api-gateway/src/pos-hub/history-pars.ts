@@ -1,0 +1,199 @@
+import { createHash } from "crypto";
+import { resolveSaleVolume } from "./pos-hub.service";
+
+/**
+ * r112 onboarding g1: the till's past sales propose each good's par.
+ *
+ * Pure, so the arithmetic is tested without a database. The invariant: a
+ * proposed par is a week of what the house sold, in the good's own bottles,
+ * from figures the house stated. Where any input is unknown (a till item with
+ * no unit, a good with no bottle size, a good counted in another unit) the
+ * good gets NO figure, never a guess (decision B36, ADR 0011): a low guess
+ * empties the shelf, a high one ties up money, and neither says it guessed.
+ */
+
+/** Fewer days than this is too little to say what a week looks like. */
+export const PAR_MIN_HISTORY_DAYS = 14;
+/** A par covers this many days of sales. */
+export const PAR_COVER_DAYS = 7;
+
+/** The till item's name, the way history-import.ts keys it. */
+export const normItemName = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
+
+/** The id a history item carries as a catalog item: its name, not its day. */
+export function historyItemId(itemNorm: string): string {
+  return `hist-item:${createHash("sha256").update(itemNorm).digest("hex")}`;
+}
+
+export interface HistoryUsage {
+  /** D: days in the window holding any history row. */
+  days: number;
+  first_day?: string | null;
+  last_day?: string | null;
+  items: Array<{ item_norm: string; item_name: string; sold: number | string; days_sold: number }>;
+}
+
+export interface UsageMapping {
+  source: string | null;
+  external_item_id: string | null;
+  item_name: string | null;
+  inventory_id: string | null;
+  sale_unit: string | null;
+  sale_volume_ml: number | null;
+}
+
+export interface UsageGood {
+  id: string;
+  name: string;
+  bottle_size_ml: number | null;
+  pour_size_ml: number | null;
+  threshold_min: number | null;
+  uom: string | null;
+}
+
+export interface ParProposal {
+  inventoryId: string;
+  name: string;
+  /** Bottles sold per 7 days, to one decimal. */
+  soldPerWeek: number;
+  proposedPar: number;
+  currentPar: number | null;
+  /** The till's names this good was sold under. */
+  tillNames: string[];
+}
+
+export interface ParProposalsAnswer {
+  days: number;
+  firstDay: string | null;
+  lastDay: string | null;
+  /** In words: how the figures were read, or why none were. */
+  said: string;
+  proposals: ParProposal[];
+  /** Till items linked to no good of this house. */
+  unmapped: Array<{ itemName: string; externalItemId: string }>;
+  /** Goods that sold but whose figure is not known, each with why. */
+  noFigure: Array<{ name: string; why: string }>;
+}
+
+/** Round off float dust before a ceiling, so 14.000000001 is 14. */
+const settle = (n: number) => Math.round(n * 1e6) / 1e6;
+
+/** One sale of a till item, in the good's bottles; null when not known. */
+export function bottlesPerSale(
+  mapping: Pick<UsageMapping, "sale_unit" | "sale_volume_ml">,
+  good: UsageGood,
+): { bottles: number } | { why: string } {
+  if (good.uom !== null && good.uom !== "bottle") {
+    return { why: `it is counted in ${good.uom}, not bottles` };
+  }
+  const volume = resolveSaleVolume(mapping.sale_volume_ml, mapping.sale_unit, {
+    bottleMl: good.bottle_size_ml,
+    pourMl: good.pour_size_ml,
+    menuPrice: null,
+  });
+  if (volume.mode === "whole_bottle") return { bottles: 1 };
+  if (volume.mode === "volume") {
+    const size = Number(good.bottle_size_ml);
+    if (!Number.isFinite(size) || size <= 0) {
+      return { why: "its bottle size is not set, so a glass cannot be read as part of a bottle" };
+    }
+    return { bottles: volume.ml / size };
+  }
+  return { why: "the till item's sale unit is not set (a bottle or a glass)" };
+}
+
+/** Which of this house's goods a till item was sold as, with the mapping that says so. */
+function mappingFor(
+  itemNorm: string,
+  byHistoryId: Map<string, UsageMapping>,
+  byName: Map<string, UsageMapping[]>,
+): UsageMapping | null {
+  const own = byHistoryId.get(historyItemId(itemNorm));
+  if (own) return own;
+  const named = byName.get(itemNorm) ?? [];
+  const shapes = new Set(named.map((m) => `${m.inventory_id}|${m.sale_unit ?? ""}|${m.sale_volume_ml ?? ""}`));
+  // Two links that disagree on the good or the unit: no figure is safer than a pick.
+  return shapes.size === 1 ? named[0] : null;
+}
+
+export function proposePars(
+  usage: HistoryUsage,
+  mappings: UsageMapping[],
+  goods: Map<string, UsageGood>,
+): ParProposalsAnswer {
+  const days = Math.max(0, Math.trunc(Number(usage.days) || 0));
+  const answer: ParProposalsAnswer = {
+    days,
+    firstDay: usage.first_day ?? null,
+    lastDay: usage.last_day ?? null,
+    said: "",
+    proposals: [],
+    unmapped: [],
+    noFigure: [],
+  };
+  if (days < PAR_MIN_HISTORY_DAYS) {
+    answer.said =
+      days === 0
+        ? "No till sales are in yet, so no par is proposed."
+        : `${days} ${days === 1 ? "day" : "days"} of sales is too few to propose a par; ${PAR_MIN_HISTORY_DAYS} are needed.`;
+    return answer;
+  }
+
+  const byHistoryId = new Map<string, UsageMapping>();
+  const byName = new Map<string, UsageMapping[]>();
+  for (const m of mappings) {
+    if (!m.inventory_id || !goods.has(m.inventory_id)) continue; // not this house's good (ADR 0141)
+    if (m.external_item_id && m.external_item_id.startsWith("hist-item:")) {
+      byHistoryId.set(m.external_item_id, m);
+      continue;
+    }
+    if (!m.item_name) continue;
+    const key = normItemName(m.item_name);
+    byName.set(key, [...(byName.get(key) ?? []), m]);
+  }
+
+  const bottles = new Map<string, number>();
+  const names = new Map<string, string[]>();
+  const blocked = new Map<string, string>();
+  for (const item of usage.items) {
+    const sold = Number(item.sold);
+    if (!Number.isFinite(sold) || sold <= 0) continue;
+    const mapping = mappingFor(item.item_norm, byHistoryId, byName);
+    if (!mapping || !mapping.inventory_id) {
+      answer.unmapped.push({ itemName: item.item_name, externalItemId: historyItemId(item.item_norm) });
+      continue;
+    }
+    const good = goods.get(mapping.inventory_id)!;
+    names.set(good.id, [...(names.get(good.id) ?? []), item.item_name]);
+    const per = bottlesPerSale(mapping, good);
+    if ("why" in per) {
+      // One item with no figure leaves the whole good unknown: the rest would understate it.
+      if (!blocked.has(good.id)) blocked.set(good.id, `${item.item_name}: ${per.why}`);
+      continue;
+    }
+    bottles.set(good.id, (bottles.get(good.id) ?? 0) + sold * per.bottles);
+  }
+
+  for (const [id, why] of blocked) {
+    answer.noFigure.push({ name: goods.get(id)!.name, why });
+  }
+  for (const [id, total] of bottles) {
+    if (blocked.has(id) || total <= 0) continue;
+    const good = goods.get(id)!;
+    const perWeek = settle((total / days) * PAR_COVER_DAYS);
+    const par = Math.ceil(perWeek);
+    if (par <= 0) continue; // never a par of 0
+    answer.proposals.push({
+      inventoryId: id,
+      name: good.name,
+      soldPerWeek: Math.round(perWeek * 10) / 10,
+      proposedPar: par,
+      currentPar: good.threshold_min,
+      tillNames: names.get(id) ?? [],
+    });
+  }
+  answer.proposals.sort((a, b) => a.name.localeCompare(b.name));
+  answer.unmapped.sort((a, b) => a.itemName.localeCompare(b.itemName));
+  answer.said = `A week of what you sold over ${days} days.`;
+  return answer;
+}
