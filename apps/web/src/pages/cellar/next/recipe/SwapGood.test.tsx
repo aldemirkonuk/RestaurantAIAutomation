@@ -118,6 +118,12 @@ function mount(manages = true) {
   );
 }
 
+/** Confirm waits for every cost preview (r112), so a click waits for it to be enabled. */
+async function confirmWhenRead() {
+  await waitFor(() => expect(screen.getByTestId('swap-confirm')).not.toBeDisabled());
+  await act(async () => fireEvent.click(screen.getByTestId('swap-confirm')));
+}
+
 async function choose(toName: string) {
   mount();
   fireEvent.click(screen.getByTestId('swap-open'));
@@ -153,7 +159,7 @@ describe('swap a good in every drink (r108 drinks-g10)', () => {
     expect(plan).toHaveTextContent('Negroni: not swapped: counted in pieces');
     expect(plan).toHaveTextContent('Collins: not swapped: counted in pieces');
     expect(screen.getByTestId('swap-confirm')).toHaveTextContent('Swap in 1 drink');
-    await act(async () => fireEvent.click(screen.getByTestId('swap-confirm')));
+    await confirmWhenRead();
     await waitFor(() => expect(h.put).toHaveBeenCalledTimes(1));
     expect(h.put.mock.calls[0][0]).toBe(`/recipes/${RID}/cocktails/c-gim`);
     // The refused drinks are never priced or sent.
@@ -188,7 +194,7 @@ describe('swap a good in every drink (r108 drinks-g10)', () => {
 
   it('confirm sends one PUT per drink: the version read, with only the good’s lines changed, qty, unit and usable share kept', async () => {
     await choose('Better gin');
-    await act(async () => fireEvent.click(screen.getByTestId('swap-confirm')));
+    await confirmWhenRead();
     await waitFor(() => expect(h.put).toHaveBeenCalledTimes(2));
     const col = uses.drinks.find((d) => d.cocktailId === 'c-col')!;
     const [url, body] = h.put.mock.calls.find(([u]) => u.endsWith('/c-col'))!;
@@ -221,7 +227,7 @@ describe('swap a good in every drink (r108 drinks-g10)', () => {
       .mockResolvedValueOnce({ data: { versionId: 'n', version: 2, lines: [] } })
       .mockRejectedValueOnce({ response: { status: 409, data: { message: 'stale' } } });
     await choose('Better gin');
-    await act(async () => fireEvent.click(screen.getByTestId('swap-confirm')));
+    await confirmWhenRead();
     const out = await screen.findByTestId('swap-outcomes');
     expect(out).toHaveTextContent('Negroni: saved, House gin swapped for Better gin.');
     expect(out).toHaveTextContent('Someone saved Collins first; open it to swap this good.');
@@ -273,7 +279,7 @@ describe('replace a good in dishes too, from the drawer (r110 inventory g4)', ()
     expect(h.post.mock.calls.map(([u]) => u)).toEqual([`/recipes/${RID}/dishes/d-tart/cost-preview`, `/recipes/${RID}/dishes/d-tart/cost-preview`]);
     expect(screen.getByTestId('swap-confirm')).toHaveTextContent('Swap in 1 dish');
     const spy = vi.spyOn(qc, 'invalidateQueries');
-    await act(async () => fireEvent.click(screen.getByTestId('swap-confirm')));
+    await confirmWhenRead();
     await waitFor(() => expect(h.put).toHaveBeenCalledTimes(1));
     const [url, body] = h.put.mock.calls[0];
     expect(url).toBe(`/recipes/${RID}/dishes/d-tart`);
@@ -295,6 +301,17 @@ describe('replace a good in dishes too, from the drawer (r110 inventory g4)', ()
     expect(keys).toEqual(expect.arrayContaining([JSON.stringify(['inventory', 'item', RID]), JSON.stringify(['recipes', RID, 'dishes'])]));
   });
 
+  it('a saved swap marks the list’s use counts stale, so "Not in any recipe" is asked again (r111)', async () => {
+    await to('Better gin');
+    await waitFor(() => expect(screen.getByTestId('swap-confirm')).toHaveTextContent('Swap in 1 dish'));
+    const spy = vi.spyOn(qc, 'invalidateQueries');
+    await confirmWhenRead();
+    await waitFor(() => expect(h.put).toHaveBeenCalledTimes(1));
+    await screen.findByTestId('swap-outcomes');
+    const keys = spy.mock.calls.map(([f]) => JSON.stringify((f as { queryKey?: unknown }).queryKey));
+    expect(keys).toContain(JSON.stringify(['inventory', 'use-counts', RID]));
+  });
+
   it('a dish line measured another way than the new good is refused, and never sent', async () => {
     const plan = await to('Limes');
     expect(plan).toHaveTextContent('Gin tart: not swapped: counted in pieces');
@@ -305,7 +322,7 @@ describe('replace a good in dishes too, from the drawer (r110 inventory g4)', ()
   it('someone saving the dish first is said, and the dish is left as it is', async () => {
     h.put.mockReset().mockRejectedValueOnce({ response: { status: 409, data: { message: 'stale' } } });
     await to('Better gin');
-    await act(async () => fireEvent.click(screen.getByTestId('swap-confirm')));
+    await confirmWhenRead();
     expect(await screen.findByTestId('swap-outcomes')).toHaveTextContent('Someone saved Gin tart first; open it to swap this good.');
   });
 
@@ -315,9 +332,44 @@ describe('replace a good in dishes too, from the drawer (r110 inventory g4)', ()
     const plan = await to('Better gin');
     expect(screen.getByTestId('swap-dishes')).toHaveTextContent('1 dish uses it. Gin jelly: the recipe could not be read, so it is not changed.');
     await waitFor(() => expect(plan).toHaveTextContent('Gin tart: its cost could not be previewed'));
-    await act(async () => fireEvent.click(screen.getByTestId('swap-confirm')));
+    await confirmWhenRead();
     await waitFor(() => expect(h.put).toHaveBeenCalledTimes(1));
     expect(h.put.mock.calls[0][1].lines[2]).toEqual({ role: 'made', inventoryId: null, label: 'Syrup', qty: 20, unit: 'ml', componentId: 'd-syrup', usablePct: null });
+  });
+
+  it('a plan line whose cost cannot be previewed is named before Confirm, Confirm still saves it, and the outcome says its cost is not read (r112)', async () => {
+    dishRecipe = { 'd-tart': dishAnswer('d-tart', 'Gin tart', [...tartLines(), dishLine({ role: 'made', inventoryId: null, componentId: 'd-syrup', label: 'Syrup', qtyEntered: 20, unitCode: 'ml', usablePct: null, baseUnit: 'ml10' })]) };
+    const plan = await to('Better gin');
+    await waitFor(() => expect(plan).toHaveTextContent('Gin tart: its cost could not be previewed'));
+    expect(screen.getByTestId('swap-unpreviewed')).toHaveTextContent('Gin tart: its cost after the swap could not be previewed. Confirm still saves it');
+    expect(screen.getByTestId('swap-confirm')).not.toBeDisabled();
+    await confirmWhenRead();
+    await waitFor(() => expect(h.put).toHaveBeenCalledTimes(1));
+    expect(await screen.findByTestId('swap-outcomes')).toHaveTextContent('Gin tart: saved, House gin swapped for Better gin. Its cost after the swap is not read.');
+  });
+
+  it('Confirm waits until every cost preview has answered, so a save never skips the unread note (r112)', async () => {
+    let release: () => void = () => {};
+    const held = new Promise<void>((r) => (release = r));
+    const post = h.post.getMockImplementation()!;
+    h.post.mockImplementation(async (url: string, body: never) => (await held, post(url, body)));
+    const plan = await to('Better gin');
+    expect(plan).toHaveTextContent('reading its cost');
+    expect(screen.getByTestId('swap-confirm')).toBeDisabled();
+    fireEvent.click(screen.getByTestId('swap-confirm'));
+    expect(h.put).not.toHaveBeenCalled();
+    release();
+    await waitFor(() => expect(plan).toHaveTextContent('Gin tart: cost a serve'));
+    expect(screen.getByTestId('swap-confirm')).not.toBeDisabled();
+  });
+
+  it('a priced plan line carries no warning and no unread words', async () => {
+    const plan = await to('Better gin');
+    await waitFor(() => expect(plan).toHaveTextContent('Gin tart: cost a serve'));
+    expect(screen.queryByTestId('swap-unpreviewed')).toBeNull();
+    await confirmWhenRead();
+    const out = await screen.findByTestId('swap-outcomes');
+    expect(out).not.toHaveTextContent('not read');
   });
 
   it('the dishes are still offered when the drinks could not be read', async () => {

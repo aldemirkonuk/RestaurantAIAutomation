@@ -34,6 +34,7 @@ import {
 import { getItemDishes } from '../../../../services/api/itemDishes';
 import { useHouseMoney, dishesKey, drinkFiguresKey, recipeKey } from './useRecipe';
 import ShelfPicker from './ShelfPicker';
+import { invalidateItemReads } from '../../../inventory/next/item-queries';
 import { count, linkBody, looseLinesKey, saveEach, type LinkOutcome } from './linkLines';
 
 type Family = 'ml10' | 'mg' | 'each_milli';
@@ -54,6 +55,9 @@ export function previewBody(b: SaveRecipeBody): PreviewCostBody | null {
     lines: b.lines.map((l) => ({ role: l.role, inventoryId: l.inventoryId, qtyEntered: l.qty, unitCode: l.unit, usablePct: l.usablePct ?? null })),
   };
 }
+
+/** A plan line whose cost before or after could not be previewed (a made line, or the preview failed). */
+export const UNPREVIEWED = 'its cost could not be previewed';
 
 /** A previewed cost a serve: the figure when every line is priced, else how many are; never a partial sum. */
 export function costWords(c: CostPreview | null | undefined, say: (n: number) => string): string {
@@ -117,6 +121,7 @@ export function SwapSheet({ onClose, initialFrom = null }: { onClose: () => void
   const [to, setTo] = useState<ShelfItem | null>(null);
   const [same, setSame] = useState(false);
   const [previews, setPreviews] = useState<Record<string, string>>({});
+  const [costUnread, setCostUnread] = useState<ReadonlySet<string>>(new Set());
   const [outcomes, setOutcomes] = useState<LinkOutcome[]>([]);
   const [busy, setBusy] = useState(false);
   const uses = useQuery({
@@ -187,7 +192,7 @@ export function SwapSheet({ onClose, initialFrom = null }: { onClose: () => void
       const out: Record<string, string> = {};
       go.forEach((p, i) => {
         const [a, b] = [r[2 * i], r[2 * i + 1]];
-        out[p.drink.cocktailId] = a && b ? `cost a serve ${costWords(a, say)} -> ${costWords(b, say)}` : 'its cost could not be previewed';
+        out[p.drink.cocktailId] = a && b ? `cost a serve ${costWords(a, say)} -> ${costWords(b, say)}` : UNPREVIEWED;
       });
       setPreviews(out);
     });
@@ -198,9 +203,15 @@ export function SwapSheet({ onClose, initialFrom = null }: { onClose: () => void
   }, [plans, rid]);
 
   const go = plans.filter((p) => !p.refused);
+  // Saved without a cost check (r112 inventory-6): named before Confirm, and
+  // said again on each saved outcome. Confirm waits until every preview has
+  // answered, so a line not yet read is never saved as if it had been.
+  const reading = go.some((p) => previews[p.drink.cocktailId] === undefined);
+  const unpreviewed = go.filter((p) => previews[p.drink.cocktailId] === UNPREVIEWED).map((p) => p.drink);
   const confirm = async () => {
     if (!from || !to) return;
     setBusy(true);
+    setCostUnread(new Set(unpreviewed.map((d) => d.cocktailId)));
     const out = await saveEach(
       rid,
       go.map(({ owner, drink, body }) => ({ owner, drink, body })),
@@ -216,6 +227,8 @@ export function SwapSheet({ onClose, initialFrom = null }: { onClose: () => void
       qc.invalidateQueries({ queryKey: dishesKey(activeRestaurantId) }),
       // The drawer's Used in, its dishes and drinks, and the item's figures.
       qc.invalidateQueries({ queryKey: ['inventory', 'item', rid] }),
+      // The list's use counts: a swap moves every use off one good and onto another.
+      invalidateItemReads(qc, rid),
       ...out.filter((o) => o.ok).map((o) => qc.invalidateQueries({ queryKey: recipeKey(activeRestaurantId, ownerOf.get(o.cocktailId) ?? o.cocktailId) })),
     ]);
   };
@@ -296,7 +309,14 @@ export function SwapSheet({ onClose, initialFrom = null }: { onClose: () => void
               </li>
             ))}
           </ul>
-          <button type="button" className="cl-btn cl-focus" data-testid="swap-confirm" disabled={!go.length || busy} onClick={() => void confirm()}>
+          {unpreviewed.length ? (
+            <p className="cl-note" role="status" data-testid="swap-unpreviewed">
+              {unpreviewed.map((d) => d.name).join(', ')}: {unpreviewed.length === 1 ? 'its' : 'their'} cost after the swap could not be
+              previewed. Confirm still saves {unpreviewed.length === 1 ? 'it' : 'them'}; what a serve costs is not read until{' '}
+              {unpreviewed.length === 1 ? 'it is' : 'they are'} opened.
+            </p>
+          ) : null}
+          <button type="button" className="cl-btn cl-focus" data-testid="swap-confirm" disabled={!go.length || busy || reading} onClick={() => void confirm()}>
             Swap in {swapIn || count(0, 'drink', 'drinks')}
           </button>
         </>
@@ -306,6 +326,7 @@ export function SwapSheet({ onClose, initialFrom = null }: { onClose: () => void
           {outcomes.map((o) => (
             <li key={o.cocktailId} data-ok={o.ok ? 'true' : 'false'}>
               {o.said}
+              {o.ok && costUnread.has(o.cocktailId) ? ' Its cost after the swap is not read.' : ''}
             </li>
           ))}
         </ul>
