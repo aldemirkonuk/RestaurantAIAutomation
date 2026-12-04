@@ -4349,6 +4349,14 @@ export class MenusService {
     }
   }
 
+  /**
+   * The person's setup record, or `null` when they have none. No row is an
+   * answer, not an error: a person who never started setup (an invitee, an
+   * account made before the record existed) has nothing to show, and the web
+   * reads `null` as exactly that. It used to be a 404 on every page's cold
+   * load, which the browser logs as a failed request on every route. A failed
+   * read still throws (ADR 0067): only a read that found no row is `null`.
+   */
   async getOnboardingProgress(userId: string) {
     const { data, error } = await this.dbService.supabase
       .from("user_onboarding_progress")
@@ -4357,10 +4365,7 @@ export class MenusService {
       .maybeSingle();
 
     if (error) throw error;
-    if (!data)
-      throw new NotFoundException(
-        "Onboarding progress not found for this user",
-      );
+    if (!data) return null;
 
     // Restaurant-scoped self-heal: user_onboarding_progress is keyed by
     // user_id, so an invitee who joins after the owner already uploaded a
@@ -4444,6 +4449,11 @@ export class MenusService {
 
     // Auto-set completed_at when all three tasks become true
     const current = await this.getOnboardingProgress(userId);
+    // Nothing to update: the write still says so (the read no longer does).
+    if (!current)
+      throw new NotFoundException(
+        "Onboarding progress not found for this user",
+      );
     const merged = { ...current, ...updates };
     if (
       merged.menu_uploaded &&
