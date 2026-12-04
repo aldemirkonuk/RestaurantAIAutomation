@@ -8,6 +8,10 @@ import {
 } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
 import { ConfigService } from "@nestjs/config";
+import { JwtService } from "@nestjs/jwt";
+import { resolveClientIp } from "./client-ip";
+import { IS_PUBLIC_KEY } from "../../auth/decorators/public.decorator";
+import { resolveJwtSecret } from "../../auth/jwt-secret";
 
 /**
  * Rate limit configuration
@@ -143,6 +147,8 @@ export class RateLimitGuard implements CanActivate {
     this.cleanupInterval = setInterval(() => {
       this.store.cleanup();
     }, 60000);
+    // Never keep the process (or a test run) alive just to sweep a Map.
+    this.cleanupInterval.unref?.();
   }
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -163,7 +169,11 @@ export class RateLimitGuard implements CanActivate {
     const config = this.getRateLimitConfig(handler, classRef, request);
 
     // Generate rate limit key
-    const key = this.generateKey(request, config.keyPrefix);
+    const key = this.generateKey(
+      request,
+      config.keyPrefix,
+      this.verifiedIdentity(request, handler, classRef),
+    );
 
     // Check rate limit
     const result = this.store.check(key, config.limit, config.windowSeconds);
@@ -241,34 +251,79 @@ export class RateLimitGuard implements CanActivate {
   }
 
   /**
-   * Generate rate limit key.
+   * Who a signed-in caller is, for bucketing only (AC-02 / AC-03, 2026-12).
    *
-   * MEASURED 2026-09-12, and worth knowing before reading the branches below:
-   * **in practice this always keys on the IP.** This guard is registered as an
-   * `APP_GUARD` in `app.module.ts`, Nest runs global guards before
-   * controller-level ones, and `JwtAuthGuard` is controller-level everywhere in
-   * this gateway — so `request.user` is undefined every time this runs, on
-   * every route, authenticated or not.
+   * This guard is global, so it runs before the controller-level
+   * `JwtAuthGuard` and `request.user` is never set here (measured 2026-09-12;
+   * the audit found the same). Without an identity every signed-in person
+   * behind the same address shares one budget, and behind Vercel's egress that
+   * is every visitor to mudavym.com. So the bearer token is verified HERE,
+   * signature and expiry only, no database read, and its `sub` and house id
+   * key the bucket. A token that does not verify is ignored and the caller
+   * falls into the address bucket exactly as before, so a forged token buys
+   * nothing.
    *
-   * That is not a fault to fix here. An IP is the only handle that exists
-   * before authentication, and being the layer that can see an unauthenticated
-   * caller is this guard's job. The two authenticated branches are kept because
-   * they are correct for any future call site that runs this guard AFTER
-   * authentication (`@UseGuards(JwtAuthGuard, RateLimitGuard)` on a controller),
-   * and they cost nothing when they do not fire.
-   *
-   * `userId` is spelled correctly here as of this reading. It previously read
-   * `request.user?.id`, which no strategy in this gateway ever sets — the JWT,
-   * Google and Microsoft strategies all return `userId` — so even a call site
-   * that DID run this guard after authentication would have silently fallen
-   * through to the restaurant branch. That was invisible precisely because the
-   * global registration meant neither branch was reachable anyway.
-   *
-   * For a per-person or per-house limit on an authenticated route, use
-   * `AuthedRateLimitGuard` in this folder, which is listed after `JwtAuthGuard`
-   * and fails closed if it ever is not.
+   * `@Public()` routes are never keyed this way. They are the ones a stranger
+   * hits (login, register, password reset, sign-in-methods, refresh), and a
+   * stranger can attach any valid token of their own: keying them per user
+   * would let one person with many accounts mint a fresh login budget per
+   * account.
    */
-  private generateKey(request: any, prefix?: string): string {
+  private verifiedIdentity(
+    request: any,
+    handler: any,
+    classRef: any,
+  ): { userId?: string; restaurantId?: string } | null {
+    const isPublic = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, [
+      handler,
+      classRef,
+    ]);
+    if (isPublic) return null;
+
+    const authorization = request.headers?.authorization;
+    if (typeof authorization !== "string") return null;
+    const match = /^Bearer\s+(\S+)$/i.exec(authorization.trim());
+    if (!match) return null;
+
+    try {
+      const payload: any = this.jwt.verify(match[1], {
+        secret: this.jwtSecret(),
+      });
+      if (typeof payload?.sub !== "string" || !payload.sub) return null;
+      return {
+        userId: payload.sub,
+        restaurantId:
+          typeof payload.restaurantId === "string"
+            ? payload.restaurantId
+            : undefined,
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  private readonly jwt = new JwtService({});
+  private secret?: string;
+  private jwtSecret(): string {
+    this.secret ??= resolveJwtSecret(
+      this.configService.get<string>("JWT_SECRET"),
+    );
+    return this.secret;
+  }
+
+  /**
+   * Generate rate limit key. A verified identity (see `verifiedIdentity`)
+   * wins; otherwise the caller's address (`resolveClientIp`).
+   *
+   * For a per-person or per-house limit with its own, tighter rules on an
+   * authenticated route, use `AuthedRateLimitGuard` in this folder, which is
+   * listed after `JwtAuthGuard` and fails closed if it ever is not.
+   */
+  private generateKey(
+    request: any,
+    prefix?: string,
+    identity?: { userId?: string; restaurantId?: string } | null,
+  ): string {
     const parts: string[] = [];
 
     // Add prefix
@@ -276,18 +331,18 @@ export class RateLimitGuard implements CanActivate {
       parts.push(prefix);
     }
 
+    const user = identity ?? request.user;
     // Add user ID if authenticated
-    if (request.user?.userId) {
-      parts.push(`user:${request.user.userId}`);
+    if (user?.userId) {
+      parts.push(`user:${user.userId}`);
     }
     // Add restaurant ID if available
-    else if (request.user?.restaurantId) {
-      parts.push(`restaurant:${request.user.restaurantId}`);
+    else if (user?.restaurantId) {
+      parts.push(`restaurant:${user.restaurantId}`);
     }
     // Fall back to IP
     else {
-      const ip = this.getClientIp(request);
-      parts.push(`ip:${ip}`);
+      parts.push(`ip:${resolveClientIp(request)}`);
     }
 
     // Add route
@@ -295,18 +350,5 @@ export class RateLimitGuard implements CanActivate {
     parts.push(`route:${route}`);
 
     return parts.join(":");
-  }
-
-  /**
-   * Get client IP address
-   */
-  private getClientIp(request: any): string {
-    return (
-      request.headers["x-forwarded-for"]?.split(",")[0]?.trim() ||
-      request.headers["x-real-ip"] ||
-      request.connection?.remoteAddress ||
-      request.ip ||
-      "unknown"
-    );
   }
 }
