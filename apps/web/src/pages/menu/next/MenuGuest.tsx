@@ -40,20 +40,30 @@ const KNOWN_HEADINGS: Record<string, string> = {
  * sheet says it ("Red wine"). Same names as the owner's drinks page (HouseMenu `sectionName`);
  * any other all-lowercase heading gets each word's first letter raised. Written for any
  * alphabet (the owner's `\b\w` rule splits "çorba"); a heading with a capital in it is
- * printed as typed ("BBQ", "Çorbalar").
+ * printed as typed ("BBQ", "Çorbalar"). The letter is raised in the house's alphabet, never
+ * the guest's browser locale: Turkish and Azeri raise "i" to "İ", so a word with a Turkish
+ * letter in it, or a heading of a house whose money is the lira or the manat, is raised
+ * with that rule; every other heading is raised the English way, on any phone.
  */
-export function guestHeading(heading: string | null): string | null {
+const DOTTED_I_MONEY = new Set(['TRY', 'AZN']);
+const TURKISH_LETTER = /[çğıöşüÇĞİÖŞÜ]/;
+
+export function guestHeading(heading: string | null, currency: string | null = null): string | null {
   const typed = heading?.trim();
   if (!typed) return heading;
   const known = KNOWN_HEADINGS[typed];
   if (known) return known;
   if (typed !== typed.toLocaleLowerCase()) return typed;
-  return typed.replace(/(^|[\s/&-])(\p{L})/gu, (_, gap: string, letter: string) => gap + letter.toLocaleUpperCase());
+  const houseDotted = currency !== null && DOTTED_I_MONEY.has(currency.toUpperCase());
+  return typed.replace(/(^|[\s/&-])(\p{L}[^\s/&-]*)/gu, (_, gap: string, word: string) => {
+    const locale = houseDotted || TURKISH_LETTER.test(word) ? 'tr' : 'en';
+    return gap + word.charAt(0).toLocaleUpperCase(locale) + word.slice(1);
+  });
 }
 
 export function sheetOf(menu: GuestMenu): SheetSection[] {
   return menu.sections.map((section, si) => ({
-    heading: guestHeading(section.heading),
+    heading: guestHeading(section.heading, menu.currency),
     lines: section.lines.map((line, li) => ({
       key: `${si}-${li}`,
       name: line.name,
