@@ -129,6 +129,12 @@ export interface TillWindow {
   /** null — never 0 — when no POS has ever landed a check. */
   revenue: number | null;
   checkCount: number | null;
+  /**
+   * Of `checkCount`, the checks that carried a total: the takings are the sum
+   * of these alone, so the average divides by them. null/undefined from a
+   * gateway that does not say, and then every check is taken as priced.
+   */
+  pricedCheckCount?: number | null;
   from: string;
   to: string;
   days: number;
@@ -147,12 +153,16 @@ export interface TillWindow {
    * carries no per-day checks). Undefined: not read (compare off); null: that read failed.
    */
   shownChecks?: number | null;
+  /** Only when comparing: `pricedCheckCount` of that same N-day read. */
+  shownPriced?: number | null;
   /** Only when comparing: the same-length window just before, cut from the same read (see `splitTill`). Null otherwise. */
   prior: {
     from: string;
     to: string;
     revenue: number | null;
     dailySeries: Array<{ date: string; revenue: number | null }>;
+    /** Checks of the prior half with no total (the doubled read less the shown read); null when the shown read is missing. */
+    unpriced?: number | null;
   } | null;
 }
 
@@ -287,6 +297,14 @@ export function splitTill(w: TillWindow, days: number): TillWindow {
   const win = w.dailySeries.filter((d) => mine.has(d.date));
   const was = w.dailySeries.filter((d) => theirs.has(d.date));
   const from = span[span.length - days];
+  // The prior half is the doubled read less the N-day read the card shows, so
+  // its unpriced checks are known whenever both reads are (r112 reports).
+  const wholeUnpriced =
+    w.checkCount != null ? w.checkCount - (w.pricedCheckCount ?? w.checkCount) : null;
+  const shownUnpriced =
+    w.shownChecks != null ? w.shownChecks - (w.shownPriced ?? w.shownChecks) : null;
+  const priorUnpriced =
+    wholeUnpriced != null && shownUnpriced != null ? wholeUnpriced - shownUnpriced : null;
   return {
     ...w,
     from,
@@ -297,6 +315,7 @@ export function splitTill(w: TillWindow, days: number): TillWindow {
       w.shownChecks !== undefined
         ? w.shownChecks
         : win.length > 0 && win.every((d) => d.checks != null) ? win.reduce((a, d) => a + (d.checks ?? 0), 0) : win.length === 0 ? 0 : null,
+    pricedCheckCount: w.shownChecks !== undefined ? (w.shownPriced ?? null) : null,
     prior:
       before.length === days
         ? {
@@ -304,6 +323,7 @@ export function splitTill(w: TillWindow, days: number): TillWindow {
             to: before[before.length - 1],
             revenue: sumKnown(was.map((d) => d.revenue)),
             dailySeries: was.map((d) => ({ date: d.date, revenue: d.revenue })),
+            unpriced: priorUnpriced,
           }
         : null,
   };
@@ -345,7 +365,11 @@ const till = analysis<TillWindow>({
   // when compare is off (same key, so cached), never from the doubled read's days.
   shownPath: (rid, ctx) =>
     ctx.compare && compareOffered(ctx.days) ? `/analytics/pos-revenue/${rid}?days=${ctx.days}` : null,
-  withShown: (w, shown) => ({ ...w, shownChecks: shown ? shown.checkCount : null }),
+  withShown: (w, shown) => ({
+    ...w,
+    shownChecks: shown ? shown.checkCount : null,
+    shownPriced: shown ? (shown.pricedCheckCount ?? null) : null,
+  }),
   takesWindow: true,
   select: (raw) => {
     const d = obj(raw);
@@ -354,6 +378,7 @@ const till = analysis<TillWindow>({
       salesWithheld: d.salesWithheld === true,
       revenue: num(d.revenue),
       checkCount: num(d.checkCount),
+      pricedCheckCount: num(d.pricedCheckCount),
       from: str(d.from),
       to: str(d.to),
       days: num(d.days) ?? 0,
@@ -406,10 +431,34 @@ const till = analysis<TillWindow>({
         notes: [],
         basis: [],
       };
+    // The takings are the sum of the checks that carried a total, so the
+    // average divides by those, never by every check (an unpriced check is no
+    // $0 sale). A gateway that does not say how many were priced is read as
+    // all of them.
+    const priced = w.pricedCheckCount ?? w.checkCount;
     const avg =
-      w.revenue != null && w.checkCount != null && w.checkCount > 0
-        ? w.revenue / w.checkCount
-        : null;
+      w.revenue != null && priced != null && priced > 0 ? w.revenue / priced : null;
+    const unpriced =
+      w.checkCount != null && priced != null && priced < w.checkCount ? w.checkCount - priced : 0;
+    const pricedNotes: ReactNode[] =
+      unpriced > 0 && priced != null && w.checkCount != null
+        ? [
+            `Taken is over ${figure(priced)} of ${figure(w.checkCount)} checks: ${countOf(unpriced, 'check carried', 'checks carried')} no total, so the takings and the average check leave ${unpriced === 1 ? 'it' : 'them'} out.`,
+          ]
+        : [];
+    // Checks rang and not one carried a total: the takings are not known, and
+    // the card must not read that as a day the till rang nothing (r112 reports).
+    if (w.revenue == null && w.checkCount != null && w.checkCount > 0 && priced === 0)
+      return {
+        say: `${countOf(w.checkCount, 'check rang', 'checks rang')} and ${w.checkCount === 1 ? 'it carried no total' : 'none carried a total'}, so the takings are not known.`,
+        figures: [
+          { label: 'Taken', value: EM, note: 'No check in this window carried a total' },
+          { label: 'Checks', value: figure(w.checkCount) },
+          { label: 'Average check', value: EM, note: 'Needs checks that carry a total' },
+        ],
+        notes: [],
+        basis: [],
+      };
     const figures = [
       { label: 'Taken', value: money(w.revenue), note: 'No POS revenue recorded' },
       { label: 'Checks', value: figure(w.checkCount) },
@@ -429,7 +478,7 @@ const till = analysis<TillWindow>({
       return {
         say: 'The till answered, and no check fell inside this window.',
         figures,
-        notes: [],
+        notes: pricedNotes,
         basis,
       };
 
@@ -442,8 +491,16 @@ const till = analysis<TillWindow>({
     const shown = span.length > 0 ? span : w.dailySeries.map((d) => d.date);
     const prior = ctx.compare ? priorSlots(w, shown) : null;
     if (ctx.compare && w.prior) {
+      // Two sums over different coverage are not a rise or a fall: a check with
+      // no total in either window leaves the percentage unsaid (r112 reports).
+      const priorUnpriced = w.prior.unpriced ?? 0;
+      const uneven = unpriced > 0 || priorUnpriced > 0;
+      if (uneven)
+        pricedNotes.push(
+          `The change against the prior window is not stated: ${countOf(unpriced, 'check', 'checks')} in this window and ${countOf(priorUnpriced, 'check', 'checks')} in the prior carried no total, so the two takings do not cover the same checks.`,
+        );
       const pct =
-        w.revenue != null && w.prior.revenue != null && w.prior.revenue > 0
+        !uneven && w.revenue != null && w.prior.revenue != null && w.prior.revenue > 0
           ? ((w.revenue - w.prior.revenue) / w.prior.revenue) * 100
           : null;
       figures.push(
@@ -566,7 +623,7 @@ const till = analysis<TillWindow>({
         return getTable();
       },
       figures,
-      notes: [],
+      notes: pricedNotes,
       basis,
     };
   },
