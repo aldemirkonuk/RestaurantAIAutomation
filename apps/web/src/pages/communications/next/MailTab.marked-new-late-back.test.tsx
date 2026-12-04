@@ -6,10 +6,9 @@
  * nothing here: its own alert stays on the thread.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { MAIL_MOTION_CSS } from './mail-motion';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 
 // A browser's Back lands a task after the call, not inside it: make navigate(-1) do the same.
 vi.mock('react-router-dom', async (orig) => {
@@ -22,7 +21,6 @@ vi.mock('react-router-dom', async (orig) => {
     },
   };
 });
-void useNavigate;
 
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 const who = vi.hoisted(() => ({ role: 'manager' }));
