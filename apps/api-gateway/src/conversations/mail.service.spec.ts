@@ -110,6 +110,15 @@ function person(i: number) {
 }
 
 describe("listPeople", () => {
+  it("says a letter with no channel came by mail, once, and never hands the page a null", async () => {
+    resolve = () => ({
+      data: [{ ...person(6), channels: [null, "email", "WhatsApp", ""] }],
+      error: null,
+    });
+    const page = await service().listPeople(HOUSE, "owner", {});
+    expect(page.people[0].channels).toEqual(["email", "whatsapp"]);
+  });
+
   it("keeps a vendor whose only letter has not left, and names its state (HARM 1)", async () => {
     resolve = () => ({
       data: [
@@ -510,6 +519,26 @@ describe("getThread", () => {
   });
 });
 
+describe("getThread: a thread the reader may not see reads the same as one that is not there (r112 mail-r112-g7)", () => {
+  // Copy link puts a thread key in an address anyone can open. Staff on a
+  // guest thread, and any reader on another house's key, must get the same
+  // page as a key that exists nowhere, so the words cannot tell them apart.
+  const GUEST = "guest:ana@example.com";
+  it("staff on a guest key, a foreign key and a missing key are one and the same page", async () => {
+    resolve = () => ({ data: [], error: null });
+    const foreign = await service().getThread(HOUSE, "owner", { key: "t-other" });
+    const missing = await service().getThread(HOUSE, "owner", { key: "t-nowhere" });
+    queries = [];
+    const staff = await service().getThread(HOUSE, "staff", { key: "t-guest", with: GUEST });
+    expect({ ...staff, key: "k" }).toEqual({ ...foreign, key: "k" });
+    expect({ ...missing, key: "k" }).toEqual({ ...foreign, key: "k" });
+    expect(staff.person).toBeNull();
+    expect(staff.messages).toEqual([]);
+    // Staff are refused before any letter is asked for.
+    expect(queries).toHaveLength(0);
+  });
+});
+
 describe("getThread: a letter's Details (r108 mail-gap g8)", () => {
   const GRANT = "e0000000-0000-4000-8000-000000000001";
   const OTHER_GRANT = "e0000000-0000-4000-8000-000000000002";
@@ -678,7 +707,7 @@ describe("getThread: one key, two vendors", () => {
     expect(
       queries.filter(
         (q) =>
-          !["conversation_attachments", "procurement_conversations", "mail_thread_notes"].includes(q.name),
+          !["conversation_attachments", "procurement_conversations", "mail_thread_notes", "mail_thread_seen_by"].includes(q.name),
       ),
     ).toHaveLength(1);
     expect(queries[0].payload).toMatchObject({
@@ -714,6 +743,8 @@ describe("getThread: one key, two vendors", () => {
       "conversation_attachments",
       "procurement_conversations",
       "mail_thread_notes",
+      // r112 g2: who else has seen it, for an owner.
+      "mail_thread_seen_by",
     ]);
     expect(queries[0].payload).toMatchObject({ p_provider_id: null });
     expect(page.person?.providerId).toBe(V1);

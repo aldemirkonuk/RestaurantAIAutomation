@@ -28,7 +28,22 @@ export type MailDoor =
   | "mudavym_mail"
   | "from_house";
 
+/**
+ * Who of the house has a thread (r111 mail-gap g2): an active owner or
+ * manager. Absent when it could not be read; null when nobody has it.
+ */
+export interface MailHeldBy {
+  name: string | null;
+  /** The caller has it. */
+  mine: boolean;
+  at: string;
+  /** The holder's user id: what a take-over or a release names as the person the caller saw. */
+  by: string;
+}
+
 export interface MailPersonRow {
+  /** The newest hold among this person's threads (r111 mail-gap g2). */
+  heldBy?: MailHeldBy | null;
   /** `vendor:<provider uuid>` — the `with=` value of GET /mail/threads. */
   key: string;
   kind: MailPersonKind;
@@ -49,6 +64,8 @@ export interface MailPersonRow {
   waitingSince: string | null;
   /** Threads that are waiting or whose order is not closed. */
   openThreads: number;
+  /** Under Mine only: how many of this person's threads the caller has (`openThreads` counts all). */
+  heldThreads?: number;
   channels: string[];
   newestOpenOrderId: string | null;
   newestOpenOrderNumber: string | null;
@@ -106,6 +123,8 @@ export interface MailPersonRef {
 }
 
 export interface MailThreadRow {
+  /** Who of the house has this thread (r111 mail-gap g2). */
+  heldBy?: MailHeldBy | null;
   /** The `key=` value of GET /mail/thread. */
   key: string;
   subject: string | null;
@@ -274,6 +293,8 @@ export interface MailThreadNote {
 }
 
 export interface MailThreadPage {
+  /** Who of the house has this thread (r111 mail-gap g2). */
+  heldBy?: MailHeldBy | null;
   key: string;
   subject: string | null;
   person: MailPersonRef | null;
@@ -314,6 +335,25 @@ export interface MailThreadPage {
   notes: MailThreadNote[];
   /** False when the notes could not be read: say so, never "no notes". */
   notesRead: boolean;
+  /**
+   * The others the letter a reply answers went to (r112 g1), for an owner or a
+   * manager on the newest page; absent or empty otherwise. Offered, never chosen.
+   */
+  alsoTo?: string[];
+  /**
+   * Who else in the house has seen this thread (r112 g2): current owners and managers, the viewer
+   * left out, on the newest page. `[]` for a staff viewer; null when it could not be read.
+   */
+  seenBy?: MailSeenBy[] | null;
+}
+
+/** One owner's or manager's mark on a thread (r112 g2). */
+export interface MailSeenBy {
+  name: string;
+  /** Through which letter's time they were shown the thread. */
+  at: string;
+  /** Their mark reaches the thread's newest letter a person wrote in. */
+  current: boolean;
 }
 
 /** The answer to POST /mail/thread/seen. */
@@ -389,3 +429,6 @@ export interface MailSummary {
     address: string | null;
   };
 }
+
+/** GET /mail/reminders (r112 g3): one of the caller's "Remind me if silent" letters, still unanswered. */
+export type { SilentReminder as MailReminder } from "./mail.reminders";

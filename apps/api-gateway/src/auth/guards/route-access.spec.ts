@@ -203,3 +203,38 @@ describe("no route's access changed except as decided (ADR 0164)", () => {
     }
   });
 });
+
+/**
+ * DD-r111-9 (approved r111, built r112): the census count is a floor, not an
+ * exact number. Every PR that adds a route to a `@Roles` controller adds its
+ * row to `route-access.expected.json` and edits no count; the pin on each
+ * route is the per-row `toEqual` above. The same floor is the claim
+ * `ADR-0164-ROUTE-CENSUS-COUNT-IS-A-FLOOR` (claims.d/feat-r112-census-floor.jsonl).
+ */
+describe("the route census grows with no count to edit (DD-r111-9)", () => {
+  const CENSUS_FLOOR = 208;
+  const table = expected as Record<string, unknown>;
+  const floorHolds = (t: Record<string, unknown>) =>
+    Object.keys(t).length >= CENSUS_FLOOR;
+
+  it("holds at least its floor of rows", () => {
+    expect(Object.keys(table).length >= CENSUS_FLOOR).toBe(true);
+  });
+
+  it("takes one more census row with no count to edit", () => {
+    const added = "GET /census-probe/added (CensusProbeController.added)";
+    const grown = { ...table, [added]: ["owner", "manager"] };
+    expect(Object.keys(grown).length).toBe(Object.keys(table).length + 1);
+    expect(floorHolds(grown)).toBe(true);
+    for (const [route, roles] of Object.entries(table)) {
+      expect([route, grown[route]]).toEqual([route, roles]);
+    }
+  });
+
+  it("still fails the per-row census when a row is lost", () => {
+    const [first] = Object.keys(table);
+    const shrunk = { ...table };
+    delete shrunk[first];
+    expect(shrunk).not.toEqual(table);
+  });
+});

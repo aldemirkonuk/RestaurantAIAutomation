@@ -27,13 +27,15 @@
  */
 
 import { type CSSProperties, lazy, type ReactNode, Suspense, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { MailForward } from './Compose/ForwardBits';
 import { ReplyHoldsContext } from './held-words';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { Mail, MessageCircle } from 'lucide-react';
 import { useAuth } from '../../../contexts/AuthContext';
 import { EM, MONO, SANS, failedReadWords, fmtWhen, managesHouse } from './cm-format';
 import { IntakeHealthSheet } from './IntakeHealthSheet';
-import { FadeAway, MailMotionStyles, enterDelay, useArriveFocus, useEnteringKeys, useViewPlace } from './mail-motion';
+import { FadeAway, MailMotionStyles, enterDelay, prefersReducedMotion, useArriveFocus, useEnteringKeys, useViewPlace } from './mail-motion';
+import { PersonHeldBy } from './PersonHeldBy';
 import type { LetterFacts } from './MailThread';
 import { CODE_HOLD_PANEL_PX, CodeHold, loaders, warmMailSetup, warmMailThread, whoSlotPx } from './mail-code';
 
@@ -105,6 +107,8 @@ import {
 import { useMailSetup } from './useMailSetup';
 import { RetryRead, useReadAgain } from './MailRetry';
 import { hasModifier, inOverlay, isTypingTarget, listMove } from './mail-keys';
+import { RemindersDue } from './RemindersDue';
+import { TheyAreAVendor } from './GuestIsVendor';
 
 const SR_ONLY = { position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' } as const;
 const QUIET = { fontSize: 11.5, color: 'var(--ink-4, #665D50)' } as const;
@@ -434,7 +438,11 @@ function PersonRow({
               order {p.newestOpenOrderNumber}
             </span>
           )}
-          {p.openThreads > 1 && <span style={QUIET}>{p.openThreads} open threads</span>}
+          {typeof p.heldThreads === 'number' ? (
+            p.heldThreads > 1 && <span style={QUIET}>{p.heldThreads} threads you have</span>
+          ) : (
+            p.openThreads > 1 && <span style={QUIET}>{p.openThreads} open threads</span>
+          )}
           <UnsentChip status={p.unsentStatus} />
           <NoAnswerChip p={p} />
           {p.backFromNotNow && (
@@ -442,6 +450,7 @@ function PersonRow({
               {BACK_FROM_NOT_NOW}
             </span>
           )}
+          <PersonHeldBy heldBy={p.heldBy} fade={!prefersReducedMotion()} />
         </span>
         {term && p.hitLine ? (
           // The words that matched, in the newest letter that holds them: the term is marked, nothing animates.
@@ -502,6 +511,8 @@ function PersonThreads({
   onBack,
   onOpenThread,
   onWriteTo,
+  onRefiled,
+  arrivedKey = null,
 }: {
   on: WaitingOn;
   withKey: string;
@@ -509,6 +520,10 @@ function PersonThreads({
   onOpenThread: (key: string) => void;
   /** Present only for an owner or a manager; a vendor person page then offers "Write to". */
   onWriteTo?: (providerId: string) => void;
+  /** Present only for an owner or a manager; a guest's page then offers "They are a vendor…" (r112 g6). */
+  onRefiled?: (key: string) => void;
+  /** The thread just marked as new: its row takes `.mail-arrive` once. */
+  arrivedKey?: string | null;
 }) {
   const q = useMailThreads(withKey);
   const lookAhead = useMailLookAhead();
@@ -554,6 +569,9 @@ function PersonThreads({
               Write to {person.name ?? 'this vendor'}
             </button>
           ) : null}
+          {onRefiled && mailKindOf(person) === 'guest' ? (
+            <TheyAreAVendor withKey={withKey} name={person.name} houseName={null} onRefiled={onRefiled} />
+          ) : null}
           <ul style={{ listStyle: 'none', margin: 0, padding: 0, borderTop: '1px solid var(--paper-2, #EAE4D8)' }}>
             {threads.map((t) => (
               <li key={t.key} style={{ borderBottom: '1px solid var(--paper-2, #EAE4D8)' }}>
@@ -571,7 +589,7 @@ function PersonThreads({
                     warmMailThread();
                   }}
                   onTouchStart={() => lookAhead.thread(t.key, withKey)}
-                  className="cm-row grid w-full gap-0.5 px-1 py-2.5 text-left"
+                  className={`cm-row grid w-full gap-0.5 px-1 py-2.5 text-left${arrivedKey === t.key ? ' mail-arrive' : ''}`}
                   style={{ border: 'none', background: 'transparent', cursor: 'pointer', fontFamily: SANS }}
                 >
                   <span className="flex flex-wrap items-baseline gap-2">
@@ -625,6 +643,7 @@ function People({
   on,
   waitingOnly,
   awaiting = false,
+  mine = false,
   kind,
   readsEverything,
   canReply,
@@ -646,6 +665,8 @@ function People({
   waitingOnly: boolean;
   /** Only the people the house wrote to who have not answered (r108 mail-gap g7). */
   awaiting?: boolean;
+  /** Only the people one of whose threads the reader has (r112 mail-fix, g2). */
+  mine?: boolean;
   /** Which kind of conversation the list is narrowed to. */
   kind: MailKindFilter;
   /** The house said yes to reading every conversation. */
@@ -666,12 +687,12 @@ function People({
   /** Which kinds the house holds stored mail from, so the scope line can speak for the rows. */
   onStoredKinds: (kinds: string[] | null) => void;
 }) {
-  const q = useMailPeople(waitingOnly, search, kind, awaiting);
+  const q = useMailPeople(waitingOnly, search, kind, awaiting, mine);
   const lookAhead = useMailLookAhead();
   const pages = q.data?.pages ?? [];
   // The gateway filters by kind; the same narrowing here keeps an older gateway, which ignores `kind`, right.
   const people = pages.flatMap((p) => p.people).filter((p) => kind === 'all' || mailKindOf(p) === kind);
-  const listIdentity = `${kind}|${waitingOnly ? 'w' : awaiting ? 'n' : 'a'}|${search}`;
+  const listIdentity = `${kind}|${waitingOnly ? 'w' : awaiting ? 'n' : mine ? 'm' : 'a'}|${search}`;
   const ready = Boolean(q.data) && !q.isPlaceholderData;
   const entering = useEnteringKeys(
     people.map((p) => p.key),
@@ -688,7 +709,7 @@ function People({
   }, [storedKey, onStoredKinds]);
   const house = useHouse();
   // Remember the unfiltered first-page count so the next cold load draws that many bars: a kind's page is shorter.
-  const settled = Boolean(q.data) && !q.isPlaceholderData && !waitingOnly && !awaiting && !search && kind === 'all';
+  const settled = Boolean(q.data) && !q.isPlaceholderData && !waitingOnly && !awaiting && !mine && !search && kind === 'all';
   const firstPageCount = pages[0]?.people.length ?? 0;
   useEffect(() => {
     if (settled) rememberRowCount(house, firstPageCount);
@@ -731,6 +752,10 @@ function People({
         // More people are still to be read: not "none" (ADR 0020).
         <p data-testid="people-partial-kind" role="status" style={{ margin: 0, fontSize: 12.5, color: 'var(--ink-2, #4F473C)', maxWidth: '68ch' }}>
           {kindPartialWords(kind)}
+        </p>
+      ) : people.length === 0 && mine ? (
+        <p data-testid="people-empty-mine" role="status" style={{ margin: 0, fontSize: 12.5, color: 'var(--ink-2, #4F473C)', maxWidth: '68ch' }}>
+          You have no threads. Open one and choose Take it, or ask to be given one.
         </p>
       ) : people.length === 0 && awaiting ? (
         <p data-testid="people-empty-awaiting" role="status" style={{ margin: 0, fontSize: 12.5, color: 'var(--ink-2, #4F473C)', maxWidth: '68ch' }}>
@@ -952,6 +977,7 @@ export function MailTab({
   draftedOrderIds,
   onOpenReply,
   onAnswer,
+  onForward,
   onWriteTo,
   bookFacts,
   whoIsWriting = null,
@@ -962,6 +988,8 @@ export function MailTab({
   onOpenReply: (orderId: string) => void;
   /** The page's composer, opened on a reply to a thread's newest letter (gap 3). */
   onAnswer?: (answer: MailAnswer, at?: { threadKey: string; personKey: string | null }) => void;
+  /** The page's composer, forwarding one stored letter (r112 g5). */
+  onForward?: (forward: MailForward) => void;
   /**
    * The page's composer, opened on a new letter to a vendor from the vendor's
    * person page (r107 DD-r106-8). The recipient is the vendor-book address, which
@@ -987,9 +1015,11 @@ export function MailTab({
   const [params, setParams] = useSearchParams();
   // Which people the list shows: everyone, those waiting on the house, or (r108 mail-gap g7) those who
   // have not answered the house. The last is the house's own letters, so owners and managers only.
-  const [show, setShow] = useState<'all' | 'waiting' | 'awaiting'>('all');
+  const [show, setShow] = useState<'all' | 'waiting' | 'awaiting' | 'mine'>('all');
   const waitingOnly = show === 'waiting';
   const awaiting = show === 'awaiting' && canReply;
+  // r112 mail-fix (g2): staff hold no threads, and the gateway refuses them Mine (403).
+  const mine = show === 'mine' && canReply;
   const [storedKinds, setStoredKinds] = useState<string[] | null>(null);
   const [kind, setKind] = useState<MailKindFilter>('all');
   const readAll = useReadAllGrants(canReply);
@@ -1081,6 +1111,10 @@ export function MailTab({
   }, [headerSettled, headerHouse, status.words, status.state]);
   const withKey = params.get('with');
   const threadKey = params.get('thread');
+  // r111 mail-gap g6: an order's answers lead here with `order=<id>`. Once the person's threads are
+  // read, the thread that names that order opens; with none (or a stale address) the person page stays.
+  const orderParam = params.get('order');
+  const orderQ = useMailThreads(orderParam && withKey && !threadKey ? withKey : null);
   const setup = params.get('setup') === '1';
 
   const addressWith = (set: Record<string, string | null>) => {
@@ -1098,6 +1132,19 @@ export function MailTab({
     const next = addressWith(set);
     setParams(next, how === 'push' ? { state: { mailFrom: sameAddress(addressWith({})) } } : { replace: true });
   };
+  useEffect(() => {
+    if (!orderParam) return;
+    // An address with no person to look in, or already on a thread, has nothing to resolve.
+    if (!withKey || threadKey) {
+      go({ order: null }, 'replace');
+      return;
+    }
+    // Wait for a read that is settled: a held list may be older than the order's letters. A failed
+    // read keeps the address, so "Try again" on the person page can still lead to the thread.
+    if (!orderQ.data || orderQ.isFetching || orderQ.isError) return;
+    const hit = orderQ.data.pages.flatMap((p) => p.threads).find((t) => t.orderId === orderParam);
+    go(hit ? { thread: hit.key, order: null } : { order: null }, 'replace');
+  }, [orderParam, withKey, threadKey, orderQ.data, orderQ.isFetching, orderQ.isError]); // eslint-disable-line react-hooks/exhaustive-deps
   // In-app Back names a place ("Everyone", "their threads"), so it goes
   // there. It steps the history only when the entry behind is that very
   // place, so it piles up no entries; otherwise (a link opened cold, or a
@@ -1113,6 +1160,38 @@ export function MailTab({
   // One name per view, so a view change keeps the place (g2): deeper = further from the list.
   const view = setup ? 'setup' : threadKey ? `thread:${threadKey}` : withKey ? `with:${withKey}` : 'list';
   const place = useViewPlace(view, setup || threadKey ? 2 : withKey ? 1 : 0);
+  // "Mark as new" returns to the list; the list says it took, by name, in its status slot, until the
+  // view changes. The row takes `.mail-arrive` once (nothing animates under reduced motion; the words stay).
+  const [announced, setAnnounced] = useState<{ words: string; view: string; from: string } | null>(null);
+  const [arrivedKey, setArrivedKey] = useState<string | null>(null);
+  const landed = useRef(false);
+  useEffect(() => {
+    if (!announced) return;
+    // Said until the reader moves on from the view it returns to. A browser's Back (navigate(-1)) lands a
+    // task late, so for a moment the view is still the thread's: that is not moving on, unless the list was
+    // already reached (then the thread is being opened again).
+    if (view === announced.view) {
+      landed.current = true;
+      return;
+    }
+    if (landed.current || view !== announced.from) {
+      setAnnounced(null);
+      setArrivedKey(null);
+    }
+  }, [view, announced]);
+  useEffect(() => {
+    if (!arrivedKey) return;
+    const t = setTimeout(() => setArrivedKey(null), 320 + 160);
+    return () => clearTimeout(t);
+  }, [arrivedKey]);
+  const backWithSaying = (then?: { announce: string; title: string }) => {
+    if (then) {
+      setAnnounced({ words: `${then.announce}: ${then.title}`, view: withKey ? `with:${withKey}` : 'list', from: view });
+      setArrivedKey(threadKey);
+      landed.current = false;
+    }
+    back({ thread: null });
+  };
   // Keys that are the page's, not the reader's typing: `/` finds, Escape goes back (g3).
   const keyAct = useRef<(e: KeyboardEvent) => void>(() => {});
   keyAct.current = (e) => {
@@ -1172,6 +1251,12 @@ export function MailTab({
             </button>
           )}
         </p>
+        {!setup && (
+          // A fixed-height slot, there before it is used, so a polite reader hears it and nothing below moves.
+          <p data-testid="mail-announce" aria-live="polite" style={{ margin: 0, minHeight: 18, fontSize: 12.5, color: 'var(--ink-2, #4F473C)' }}>
+            {announced && !threadKey ? announced.words : ''}
+          </p>
+        )}
         {!setup && (status.state === 'not_connected' || status.state === 'switched_off' || status.state === 'unproven') && (
           <button
             type="button"
@@ -1240,12 +1325,14 @@ export function MailTab({
           threadKey={threadKey}
           withKey={withKey}
           backLabel={withKey ? 'Back to their threads' : 'Back to everyone'}
-          onBack={() => back({ thread: null })}
+          onBack={backWithSaying}
+          onBackToMail={() => go({ thread: null, with: null }, 'replace')}
           onOpenPerson={(key) => go({ with: key, thread: null })}
           canReply={canReply}
           draftedOrderIds={draftedOrderIds}
           onOpenReply={onOpenReply}
           onAnswer={onAnswer}
+          onForward={onForward}
           onOpenThread={(key) => go({ thread: key })}
           bookFacts={bookFacts}
           houseAddress={summary?.address?.address ?? null}
@@ -1257,11 +1344,13 @@ export function MailTab({
           on={on}
           withKey={withKey}
           onBack={() => back({ with: null })}
+          arrivedKey={arrivedKey}
           onOpenThread={(key) => {
             place.remember(key);
             go({ thread: key });
           }}
           onWriteTo={canReply ? onWriteTo : undefined}
+          onRefiled={canReply ? (key) => go({ with: key, thread: null }, 'replace') : undefined}
         />
       ) : (
         <>
@@ -1297,7 +1386,7 @@ export function MailTab({
             )}
           </div>
           <div className="flex flex-wrap gap-2" role="group" aria-label="Show">
-            <Chip on={!waitingOnly && !awaiting} onClick={() => setShow('all')}>
+            <Chip on={!waitingOnly && !awaiting && !mine} onClick={() => setShow('all')}>
               All
             </Chip>
             <Chip on={waitingOnly} onClick={() => setShow('waiting')}>
@@ -1306,6 +1395,11 @@ export function MailTab({
             {canReply && (
               <Chip on={awaiting} onClick={() => setShow('awaiting')}>
                 {NO_ANSWER_CHIP}
+              </Chip>
+            )}
+            {canReply && (
+              <Chip on={mine} onClick={() => setShow('mine')}>
+                Mine
               </Chip>
             )}
           </div>
@@ -1317,6 +1411,15 @@ export function MailTab({
             ))}
           </div>
           <ReadScope canAnswer={canReply} inboxSwitchedOff={mailboxDoor.state === 'switched_off'} storedKinds={storedKinds} />
+          {/* r112 g3: the caller's own due reminders top the "No answer yet" view. */}
+          {awaiting && !search && (
+            <RemindersDue
+              onOpenPerson={(key) => {
+                place.remember(key);
+                go({ with: key });
+              }}
+            />
+          )}
           <div
             ref={peopleRef}
             data-testid="people-hold"
@@ -1326,6 +1429,7 @@ export function MailTab({
             on={on}
             waitingOnly={waitingOnly}
             awaiting={awaiting}
+            mine={mine}
             kind={kind}
             readsEverything={readAll.reads}
             canReply={canReply}

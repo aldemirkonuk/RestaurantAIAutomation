@@ -52,6 +52,7 @@ import {
   SaveSignatureDto,
   SignatureQueryDto,
   UploadLetterFilesDto,
+  ForwardFilesDto,
   UpsertLetterTemplateDto,
 } from "./house-letters.dto";
 import { HouseLetterFilesService } from "./house-letter-files.service";
@@ -80,11 +81,15 @@ export class HouseLettersController {
     description:
       "`kind: none` means no letter may be sent and says why; `kind: unknown` means the read failed and is NOT the same answer. `conversation.where` states the whole thing in four words: `whole_conversation_here`, `letters_leave_only`, `replies_arrive_only`, `shared_mailbox` (plus `unknown` for a failed read), and `conversation.words` says it in a sentence.",
   })
-  async senderIdentity(@CurrentUser() user: TokenUser) {
+  async senderIdentity(@CurrentUser() user: TokenUser & { role?: string | null }) {
     // `userId`, never `id`: JwtStrategy.validate has no `id`, and reading one
     // made `mine` false for every caller, so nobody's own grant was preferred.
     const { userId, restaurantId } = houseActor(user);
-    const identity = await this.sender.resolve(restaurantId, userId);
+    // The role IN THIS HOUSE (jwt.strategy.ts: house_role, never users.role),
+    // so the sentence says to an owner that the reading switch is theirs.
+    const identity = await this.sender.resolve(restaurantId, userId, {
+      role: user?.role ?? null,
+    });
     return {
       ...identity,
       // Whether THIS person's hold sends (ADR 0175 D10; 2026-09-21) — read
@@ -229,6 +234,44 @@ export class HouseLettersController {
   ) {
     const { userId, restaurantId } = houseActor(user);
     return this.letters.issueQueueSeal({ restaurantId, userId, dto, role });
+  }
+
+  /**
+   * Who a forward may go to besides the book (r112 g5, ADR 0396 note): the
+   * account address of each person who works in this house now. Owner or
+   * manager, the only people who may forward.
+   */
+  @Get("forward-members")
+  @UseGuards(RolesGuard)
+  @Roles("owner", "manager")
+  @ApiOperation({ summary: "The members a letter may be forwarded to; owner or manager only" })
+  async forwardMembers(@CurrentUser() user: TokenUser) {
+    return { members: await this.letters.forwardMembers(houseActor(user).restaurantId) };
+  }
+
+  /**
+   * A forward's files (r112 g5): the stored files of this house's letter,
+   * copied into the letter-files bucket so they travel as `fileIds`. Owner or
+   * manager. 422 names the files over 3 or 5 MB; `removed` names files the
+   * retention rule took.
+   */
+  @Post("forward-files")
+  @UseGuards(RolesGuard)
+  @Roles("owner", "manager")
+  @ApiOperation({ summary: "Copy a stored letter's files for a forward; owner or manager only" })
+  @ApiResponse({ status: 403, description: "The caller is not an owner or a manager" })
+  @ApiResponse({ status: 404, description: "No such letter in this house" })
+  @ApiResponse({ status: 422, description: "The files are over 3 or 5 MB; doNotFit names them" })
+  async forwardFiles(
+    @CurrentUser() user: TokenUser,
+    @Body() dto: ForwardFilesDto,
+    @CurrentUser("role") role?: string | null,
+  ) {
+    const { userId, restaurantId } = houseActor(user);
+    if (!this.files) {
+      throw new ServiceUnavailableException("Files could not be copied (not wired into the composer). Nothing was copied.");
+    }
+    return this.files.forwardFiles({ restaurantId, userId, role, letterId: dto.letterId });
   }
 
   /**

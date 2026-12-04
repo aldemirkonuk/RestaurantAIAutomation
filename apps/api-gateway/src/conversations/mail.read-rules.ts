@@ -153,6 +153,23 @@ export function mailDoorOf(row: {
   return "mudavym_mail";
 }
 
+/**
+ * The channels a person's letters came by, as the list shows them. The column
+ * is nullable (a letter from before it existed was mail), and the SQL's
+ * array_agg keeps a NULL as an element, which the page cannot say a word for.
+ * A missing or blank channel is mail, and each channel appears once.
+ */
+export function mailChannelsOf(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const out: string[] = [];
+  for (const c of raw) {
+    const name =
+      typeof c === "string" && c.trim() !== "" ? c.trim().toLowerCase() : "email";
+    if (!out.includes(name)) out.push(name);
+  }
+  return out;
+}
+
 export function mailDirectionOf(v: unknown): "inbound" | "outbound" | null {
   const d = typeof v === "string" ? v.toLowerCase() : "";
   return d === "inbound" || d === "outbound" ? d : null;
@@ -208,6 +225,20 @@ export function newToYou(
   if (Number.isNaN(last)) return false;
   if (Number.isNaN(seen)) return true;
   return last > seen;
+}
+
+/**
+ * The person key a seen mark is kept under (r111 mail-gap g4):
+ * `vendor:<uuid>`, `team:<address>` or `guest:<address>`, lower-cased; null
+ * for anything else, so a key the list never drew (or a null provider) is
+ * never sent to the marks.
+ */
+export function seenKeyOf(raw: unknown): string | null {
+  const s = typeof raw === "string" ? raw.trim() : "";
+  const vendor = PERSON_KEY_RE.exec(s)?.[1];
+  if (vendor) return `vendor:${vendor.toLowerCase()}`;
+  const other = otherPersonOf(s);
+  return other ? `${other.kind}:${other.address}` : null;
 }
 
 /** The team or guest person a `with=` names, or null when it names none. */

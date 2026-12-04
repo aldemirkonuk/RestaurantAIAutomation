@@ -16,6 +16,7 @@ import {
 } from "class-validator";
 import { Type } from "class-transformer";
 import { SEND_AT_CHOICES, type SendAtChoice } from "./send-at";
+import { REMIND_CHOICES, type RemindChoice } from "./remind-if-silent";
 
 /**
  * One engine sentence, carried into the letter WHOLE.
@@ -127,6 +128,14 @@ export class QueueLetterDto {
   answers?: string;
 
   @ApiPropertyOptional({
+    description:
+      "Forward this house's stored letter (r112 g5; a procurement_conversations id). Owner or manager only. The recipient is a vendor in the book (providerId + to) or, with no providerId, the account address of someone who works in this house; any other address is 422. The server writes the body: these words, then a \"Forwarded letter\" block read from the stored row. Its files come from POST /communications/letters/forward-files as fileIds.",
+  })
+  @IsOptional()
+  @IsUUID()
+  forwardOf?: string;
+
+  @ApiPropertyOptional({
     type: [String],
     description:
       "Files uploaded with POST /communications/letters/files (g6b, DD-r107-11): at most 3, 5 MB together, owner or manager only. The seal holds each file's id, sha-256 and size, so a seal over other files does not queue this letter. There is no URL or path field.",
@@ -139,6 +148,17 @@ export class QueueLetterDto {
   fileIds?: string[];
 
   @ApiPropertyOptional({
+    type: [String],
+    description:
+      "Also write to (r112 mail-gap g1, an ADR 0396 note): the people the answered letter, or the newest letter a person wrote on its thread, went to, as stored. Owners and managers only, a reply only, at most 10. Any other address answers 422; the house's own addresses are never among them. Part of the seal.",
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(10, { message: "A reply can copy 10 people at most. Nothing was queued and nothing was sent." })
+  @IsEmail({}, { each: true, message: "Only the people their letter went to can be copied. Nothing was queued and nothing was sent." })
+  alsoTo?: string[];
+
+  @ApiPropertyOptional({
     enum: SEND_AT_CHOICES,
     description:
       "A choice on the house's clock (r110 g1), never a client clock. Owners and managers only; not part of the seal.",
@@ -146,6 +166,15 @@ export class QueueLetterDto {
   @IsOptional()
   @IsIn(SEND_AT_CHOICES)
   sendAt?: SendAtChoice;
+
+  @ApiPropertyOptional({
+    enum: REMIND_CHOICES,
+    description:
+      "Remind the sender if the person has not written back by 09:00 on the house's clock, counted from the day the letter leaves (r112 g3). Owners and managers only; not part of the seal.",
+  })
+  @IsOptional()
+  @IsIn(REMIND_CHOICES)
+  remindIfSilent?: RemindChoice;
 
   @ApiPropertyOptional({
     type: SeenThroughDto,
@@ -262,4 +291,11 @@ export class UpsertLetterTemplateDto {
   @MinLength(1)
   @MaxLength(20000)
   body: string;
+}
+
+/** The letter whose stored files a forward carries (r112 g5). */
+export class ForwardFilesDto {
+  @ApiProperty({ description: "procurement_conversations id, this house's" })
+  @IsUUID()
+  letterId: string;
 }

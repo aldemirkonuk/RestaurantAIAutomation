@@ -117,6 +117,7 @@ describe("See it as it leaves: the headers and body the send would write", () =>
     await expect(run).resolves.toEqual({
       from: { name: null, address: "siparis@lokanta.example" },
       to: "fikri@fikritarim.com",
+      cc: [],
       replyTo: null,
       subject: "Re: Order PO-12",
       inReplyTo: "<v-1@fikritarim.com>",

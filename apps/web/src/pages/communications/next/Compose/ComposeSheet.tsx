@@ -60,11 +60,22 @@ import {
 } from './useComposeData';
 import type { AnsweredLetter } from '../mail-format';
 import { RecipientField, type Recipient } from './RecipientField';
+import { AlsoToField, othersOnTheirLetter } from './AlsoToField';
 import { InsightPicker } from './InsightPicker';
 import { MailMotionStyles } from '../mail-motion';
 import { SenderLine } from './SenderLine';
 import { type LetterFile, MailFilePicker } from './MailFilePicker';
+import {
+  ForwardBelow,
+  ForwardMemberPick,
+  forwardSendsLine,
+  forwardSubject,
+  useForwardFiles,
+  useForwardMembers,
+  type MailForward,
+} from './ForwardBits';
 import { leavesAt, type SendAtChoice, type SendAtChosen, SendAtMenu } from './SendAtMenu';
+import { RemindField, type RemindChoice } from './RemindField';
 import { NEWER_CSS, newerFrom, type NewerItem, newerLine, type SeenThrough } from './newer-in-thread';
 
 const ICON = { size: 13, strokeWidth: 1.75 } as const;
@@ -98,6 +109,8 @@ function validatorSentence(e: unknown): string | null {
 type AsItLeaves = {
   from: { name: string | null; address: string | null };
   to: string;
+  /** The people copied (r112 g1); absent from an older gateway. */
+  cc?: string[];
   replyTo: string | null;
   subject: string;
   inReplyTo: string | null;
@@ -145,6 +158,8 @@ export interface HeldLetter {
   person?: { address: string; name: string | null };
   /** The letter being answered, so a held reply comes back still showing it. */
   answerContext?: AnsweredLetter;
+  /** A held forward comes back still a forward of that letter (r112 g5). */
+  forward?: MailForward;
 }
 
 export interface ComposeSheetProps {
@@ -202,6 +217,13 @@ export interface ComposeSheetProps {
     answerContext?: AnsweredLetter;
     /** The newest letter the thread showed when this reply was opened (r110 g2). */
     seenThrough?: SeenThrough;
+    /** The others their letter went to, as the thread page offered them (r112 g1). Off until chosen. */
+    alsoTo?: string[];
+    /**
+     * Forward this stored letter (r112 g5): to the book or to someone who works here. The gateway
+     * writes it below the words; its files are copied for an owner or a manager.
+     */
+    forward?: MailForward;
   } | null;
   /** "Read it first" (r110 g2): the page brings that letter into view. */
   onReadNewer?: (letterId: string) => void;
@@ -217,6 +239,7 @@ export interface ComposeSheetProps {
 export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDiscarded, onReadNewer, layout = 'overlay' }: ComposeSheetProps) {
   const data = useComposeData(open);
   const person = prefill?.person ?? null;
+  const forward = prefill?.forward ?? null;
   const [to, setTo] = useState<Recipient | null>(
     person ? { providerId: null, providerName: person.name ?? '', email: person.address } : null,
   );
@@ -248,7 +271,13 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
     replyChosen.current = true;
     setTo({ providerId: hit.providerId, providerName: hit.providerName, email: hit.email });
   }, [to, replyVendor, data.book]);
-  const [subject, setSubject] = useState(prefill?.subject ?? '');
+  // r112 g1: off by default; on, every offered person is kept until taken off.
+  const [copyOthers, setCopyOthers] = useState(false);
+  const [dropped, setDropped] = useState<string[]>([]);
+  const answering = !!answers && (to?.providerId ?? null) === (prefill?.providerId ?? null);
+  const others = answering && !draftId ? othersOnTheirLetter(prefill?.alsoTo, to?.email) : [];
+  const alsoTo = others.filter((a) => !dropped.includes(a));
+  const [subject, setSubject] = useState(prefill?.subject ?? (forward ? forwardSubject(forward.subject) : ''));
   const [body, setBody] = useState(prefill?.body ?? '');
   // r110 g3: the signature block this sheet put in. null: it owns none (held words, a draft, edited).
   const [sigBlock, setSigBlock] = useState<string | null>(() => (prefill?.body === undefined && !draftId ? '' : null));
@@ -258,6 +287,8 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
   const [chosen, setChosen] = useState<InsightSentence[]>(prefill?.insights ?? []);
   const [templateId, setTemplateId] = useState<string>(prefill?.templateId ?? '');
   const [send, setSend] = useState<SendState>({ kind: 'idle' });
+  // Remind me if silent (r112 g3): a key on the house's clock, not part of the seal.
+  const [remind, setRemind] = useState<RemindChoice | null>(null);
   // g6b step 3: the files this letter carries (uploaded, by id) and whether an upload is in flight.
   const [files, setFiles] = useState<LetterFile[]>([]);
   const [uploading, setUploading] = useState(false);
@@ -308,6 +339,10 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
   // Files are an owner's or a manager's (the gateway's files route and seal refuse anyone else),
   // read from the gateway's own standing, never from a grant: a staff grantee sends words only.
   const mayAttach = maySend && (standing?.basis === 'owner' || standing?.basis === 'manager');
+  // A forward (r112 g5): the original's files, and the members it may go to.
+  const forwardFilesNote = useForwardFiles(forward, mayAttach, setFiles);
+  const forwardMembers = useForwardMembers(Boolean(forward) && mayAttach);
+  const sendsLine = forwardSendsLine(forward, to);
   const canAsk =
     mayAsk &&
     to !== null &&
@@ -336,7 +371,9 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
       prefill?.baseline ??
       (draftId
         ? { subject: prefill?.subject ?? '', body: prefill?.body ?? '', to: prefill?.to ?? null }
-        : { subject: '', body: '', to: null }),
+        : forward
+          ? { subject: forwardSubject(forward.subject), body: '', to: null }
+          : { subject: '', body: '', to: null }),
   );
   const gone =
     send.kind === 'queueing' ||
@@ -368,6 +405,7 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
         answers,
         ...(person ? { person } : {}),
         ...(answers && prefill?.answerContext ? { answerContext: prefill.answerContext } : {}),
+        ...(forward ? { forward } : {}),
       });
     onClose();
   };
@@ -416,9 +454,14 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
             })),
             // Inside the letter, so the seal is minted over the same ids the queue sends.
             fileIds: mayAttach && files.length ? files.map((f) => f.id) : undefined,
+            // The people the writer chose to copy (r112 g1): sealed with the rest.
+            alsoTo: copyOthers && alsoTo.length ? alsoTo : undefined,
+            // A forward names the stored letter; the gateway writes it below these words.
+            forwardOf: forward?.letterId,
           }
         : null,
-    [to, subject, body, draftId, templateId, chosen, answers, prefill?.providerId, mayAttach, files],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [to, subject, body, draftId, templateId, chosen, answers, prefill?.providerId, mayAttach, files, forward, copyOthers, alsoTo.join('\n')],
   );
 
   // A preview is of THESE words: any change to the letter takes it down, so it
@@ -497,6 +540,7 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
       }>('/communications/letters', {
         ...letter,
         ...(sendAt ? { sendAt } : {}),
+        ...(remind ? { remindIfSilent: remind } : {}),
         // A reply says what it saw (r110 g2); the seal is over the words alone.
         ...(letter.answers && prefill?.seenThrough ? { seenThrough: prefill.seenThrough } : {}),
         ...(acknowledged?.length ? { acknowledged } : {}),
@@ -526,7 +570,7 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
         guardrails: guardrailsFrom(e),
       });
     }
-  }, [to, letter, mint, data, onQueued, prefill?.seenThrough]);
+  }, [to, letter, mint, data, onQueued, prefill?.seenThrough, remind]);
 
   /** Ask an owner or a manager to send this exact letter. Nothing is queued. */
   const ask = useCallback(async () => {
@@ -599,9 +643,9 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
       layout={layout}
       // A reply opens with the cursor in the letter, a new letter in To (r109 mail-gap g3).
       initialFocusRef={isReply ? bodyRef : toRef}
-      label={draftId ? 'A drafted letter from the house, not sent' : isReply ? replyLabel : 'Write a letter from the house'}
-      eyebrow={draftId ? 'Drafted · not sent' : isReply ? replyEyebrow : 'The house writes'}
-      title={draftId ? 'A drafted letter' : isReply ? replyTitle : 'A letter from the house'}
+      label={draftId ? 'A drafted letter from the house, not sent' : isReply ? replyLabel : forward ? `Forward ${forward.writer}'s letter from the house` : 'Write a letter from the house'}
+      eyebrow={draftId ? 'Drafted · not sent' : isReply ? replyEyebrow : forward ? (forward.at ? `Forwards the letter of ${fmtDay(forward.at)}` : 'Forwards a letter') : 'The house writes'}
+      title={draftId ? 'A drafted letter' : isReply ? replyTitle : forward ? 'Forward a letter' : 'A letter from the house'}
     >
       <style>{`
         .cmp-pick { transition: background ${ink.ms}ms ${ink.easing}, border-color ${ink.ms}ms ${ink.easing} }
@@ -623,6 +667,17 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
           onChange={setTo}
           onBookChanged={data.refetchQueued}
           fixed={person ?? undefined}
+        />
+
+        {forward && !to && mayAttach && (
+          <ForwardMemberPick members={forwardMembers.members} failed={forwardMembers.failed} onChoose={setTo} />
+        )}
+        <AlsoToField
+          offered={others}
+          on={copyOthers}
+          chosen={alsoTo}
+          onToggle={setCopyOthers}
+          onRemove={(a) => setDropped((d) => [...d, a])}
         />
 
         {/* the house's templates */}
@@ -757,6 +812,8 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
           />
         </div>
 
+        {forward && <ForwardBelow forward={forward} filesNote={forwardFilesNote} />}
+
         {mayAttach && (
           <MailFilePicker
             files={files}
@@ -827,6 +884,12 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
                 </dd>
                 <dt style={{ color: 'var(--ink-4, #665D50)' }}>To</dt>
                 <dd style={{ margin: 0, color: 'var(--ink-1, #211C16)' }}>{see.letter.to}</dd>
+                {see.letter.cc && see.letter.cc.length > 0 && (
+                  <>
+                    <dt style={{ color: 'var(--ink-4, #665D50)' }}>Cc</dt>
+                    <dd style={{ margin: 0, color: 'var(--ink-1, #211C16)' }}>{see.letter.cc.join(', ')}</dd>
+                  </>
+                )}
                 <dt style={{ color: 'var(--ink-4, #665D50)' }}>Reply-To</dt>
                 <dd style={{ margin: 0, color: 'var(--ink-1, #211C16)' }}>{see.letter.replyTo ?? 'The From address'}</dd>
                 <dt style={{ color: 'var(--ink-4, #665D50)' }}>Subject</dt>
@@ -997,6 +1060,11 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
         )}
 
         {/* ── Send ────────────────────────────────────────────────────────── */}
+        {sendsLine && (
+          <p data-testid="forward-sends" style={{ margin: 0, fontSize: 12.5, fontWeight: 600, color: 'var(--ink-1, #211C16)' }}>
+            {sendsLine}
+          </p>
+        )}
         <div
           className="flex flex-wrap items-center gap-3 pt-1"
           style={{ borderTop: '1px solid var(--paper-2, #EAE4D8)' }}
@@ -1054,6 +1122,10 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
               own letter, on the click ceremony; the gateway refuses it else. */}
           {!mayAsk && ceremony !== 'seal' && (standing?.basis === 'owner' || standing?.basis === 'manager') && (
             <SendAtMenu disabled={!canSend} onChoose={(choice) => void queue(undefined, choice)} />
+          )}
+          {/* Remind me if silent (r112 g3): an owner's or a manager's own letter, either ceremony. */}
+          {!mayAsk && (standing?.basis === 'owner' || standing?.basis === 'manager') && send.kind !== 'queued' && (
+            <RemindField value={remind} disabled={send.kind === 'queueing'} onChange={setRemind} />
           )}
           {draftId && send.kind !== 'queued' && discarded === null && (
             <button

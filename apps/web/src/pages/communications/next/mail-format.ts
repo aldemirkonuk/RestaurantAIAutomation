@@ -212,6 +212,13 @@ export interface MailPersonRow {
   hitLine?: string | null;
   /** A thread of theirs put off with "Not now" came back and waits (r110). Absent from an older gateway. */
   backFromNotNow?: boolean;
+  /**
+   * Who has one of this person's threads (r111 mail-gap g2): the newest hold. Null when nobody
+   * has one; absent when the holders could not be read or from an older gateway (nothing drawn).
+   */
+  heldBy?: MailHeldBy | null;
+  /** Under Mine only: how many of this person's threads the caller has. */
+  heldThreads?: number;
 }
 
 export interface MailPeoplePage {
@@ -446,6 +453,24 @@ export interface MailThreadNote {
   mine: boolean;
 }
 
+/**
+ * Who of the house has a thread (r111 mail-gap g2): an active owner or
+ * manager. Absent when it could not be read; null when nobody has it.
+ */
+export interface MailHeldBy {
+  name: string | null;
+  /** The caller has it. */
+  mine: boolean;
+  at: string;
+  /** The holder's user id: what a take-over or a release names as the person the caller saw. */
+  by: string;
+}
+
+/** "Ayşe has it", "You have it", or the plain rule when the holder has no name. */
+export function heldByWords(h: MailHeldBy): string {
+  return h.mine ? 'You have it' : `${h.name ?? 'Someone in the house'} has it`;
+}
+
 export interface MailThreadPage {
   key: string;
   subject: string | null;
@@ -468,6 +493,18 @@ export interface MailThreadPage {
   notes?: MailThreadNote[];
   /** False when the notes could not be read: never "no notes". */
   notesRead?: boolean;
+  /** Who of the house has this thread (r111 g2); absent when unread, null when nobody. */
+  heldBy?: MailHeldBy | null;
+  /**
+   * The others the letter a reply answers went to (r112 mail-gap g1), offered to an owner or a
+   * manager on the newest page; never chosen for them. Absent from an older gateway.
+   */
+  alsoTo?: string[];
+  /**
+   * Who else in the house has seen it (r112 g2): current owners and managers, the reader left out.
+   * [] for staff; null when it could not be read; absent from an older gateway or an older page.
+   */
+  seenBy?: { name: string; at: string; current: boolean }[] | null;
 }
 
 export interface MailSummary {
@@ -501,6 +538,27 @@ export interface MailboxReader {
    * address. null or absent (an older gateway): not known, and no claim.
    */
   bookAddresses?: number | null;
+  /**
+   * With more than one reading mailbox the gateway reports the weakest one
+   * (a failing read first, then a never-read one, then the longest ago) and
+   * how many there are. `mailbox` is its address, or null when not known.
+   * Both absent (an older gateway) or `mailboxes` below 2: nothing is named.
+   */
+  mailbox?: string | null;
+  mailboxes?: number | null;
+}
+
+/**
+ * Which mailbox a trouble line is about, when the house has more than one
+ * (r36 mail gap 3, web half). One mailbox needs no naming; with two or more,
+ * the status speaks for the weakest and has to say so, or a failing mailbox
+ * reads as the house's only one.
+ */
+export function weakestMailboxNote(reader: MailboxReader): string {
+  const n = reader.mailboxes ?? 0;
+  if (!Number.isFinite(n) || n < 2) return '';
+  const who = typeof reader.mailbox === 'string' ? reader.mailbox.trim() : '';
+  return `the weakest of your ${n} mailboxes${who ? `: ${who}` : ''}`;
 }
 
 /** What a connected mailbox with an empty vendor book needs, in the house's words (r36 mail gap 5). */
@@ -710,8 +768,10 @@ export function houseMailboxStatus(
   if (!reader.enabled) {
     return { state: 'switched_off', words: 'Connected, but reading is switched off for this house.', tone: 'warn' };
   }
+  const weakest = weakestMailboxNote(reader);
+  const aboutWeakest = weakest ? ` That is ${weakest}.` : '';
   if (reader.lastError) {
-    return { state: 'failing', words: readErrorWords(reader.lastError), tone: 'alarm' };
+    return { state: 'failing', words: `${readErrorWords(reader.lastError)}${aboutWeakest}`, tone: 'alarm' };
   }
   // A failing read speaks first; then an empty book, which no read can fix
   // (r36 mail gap 5). Only an exact 0 counts: an older gateway sends none.
@@ -720,13 +780,13 @@ export function houseMailboxStatus(
   }
   const last = at(reader.lastReadAt);
   if (last === null) {
-    return { state: 'cannot_tell', words: 'Cannot tell yet: no read has been recorded.', tone: 'ink' };
+    return { state: 'cannot_tell', words: `Cannot tell yet: no read has been recorded.${aboutWeakest}`, tone: 'ink' };
   }
   const gap = opts.now - last;
   if (gap <= READING_WITHIN_MIN * MIN) {
     return { state: 'reading', words: `Reading. Last read ${shortSpan(gap)} ago.`, tone: 'seal' };
   }
-  return { state: 'behind', words: `Behind: last read ${shortSpan(gap)} ago.`, tone: 'warn' };
+  return { state: 'behind', words: `Behind: last read ${shortSpan(gap)} ago.${aboutWeakest}`, tone: 'warn' };
 }
 
 /**
@@ -888,7 +948,7 @@ export function mailStatusLine(
   const lastRead = at(reader?.lastReadAt);
   const mailboxNote =
     mailbox.state === 'behind' && lastRead !== null
-      ? `your mailbox was last read ${ago(lastRead)} ago`
+      ? `your mailbox was last read ${ago(lastRead)} ago${reader && weakestMailboxNote(reader) ? ` (${weakestMailboxNote(reader)})` : ''}`
       : mailbox.state === 'switched_off'
         ? 'reading your mailbox is switched off'
         : mailbox.state === 'nothing_to_read'
@@ -1401,10 +1461,12 @@ export interface MailAnswer {
   person?: { kind: 'team' | 'guest'; address: string; name: string | null };
   /** The newest letter the thread showed, any direction (r110 g2): the queue asks about anything after it. */
   seenThrough?: { id: string; createdAt: string };
+  /** The others their letter went to (r112 g1), as the thread page offered them. */
+  alsoTo?: string[];
 }
 
 export function answerFor(
-  head: Pick<MailThreadPage, 'subject' | 'person'> | null,
+  head: Pick<MailThreadPage, 'subject' | 'person' | 'alsoTo'> | null,
   letters: readonly MailMessage[],
 ): MailAnswer | null {
   const providerId = head?.person?.providerId ?? null;
@@ -1446,6 +1508,7 @@ export function answerFor(
     ...(!providerId && kind !== 'vendor'
       ? { person: { kind, address, name: head?.person?.name ?? null } }
       : {}),
+    ...(head?.alsoTo?.length ? { alsoTo: head.alsoTo } : {}),
   };
 }
 
@@ -1558,6 +1621,14 @@ export function notNowFailWords(err: unknown, putting: boolean): string {
     : 'It could not be taken back just now; it still holds. Try again.';
 }
 
+/** Why "Mark as new" did not take, in the house's words (r111 mail-gap g5). A failed act says so. */
+export function unseenFailWords(err: unknown): string {
+  const status = (err as { response?: { status?: unknown } } | null)?.response?.status;
+  if (typeof status !== 'number') return 'No answer. Check the connection; the thread was not marked as new.';
+  if (status === 404) return 'That thread has no letter from them to mark as new. Nothing was changed.';
+  return 'It could not be marked as new just now, so nothing changed. Try again.';
+}
+
 /** The word on a row that is new to the person reading it (r36 mail gap 6). */
 export const NEW_TO_YOU = 'New';
 
@@ -1606,6 +1677,21 @@ export function seenMarkFor(head: Pick<MailThreadPage, 'key' | 'person' | 'messa
   const newestIn = head.messages.filter((m) => m.direction === 'inbound').slice(-1)[0];
   if (!newestIn) return null;
   return { key: head.key, with: head.person.key, through: letterAt(newestIn) };
+}
+
+
+/**
+ * What POST /mail/thread/unseen is told (r111 mail-gap g5): the thread and its
+ * person, nothing of time (the house works out the letter). Offered only when
+ * the thread's newest letter came in, because a thread whose newest letter is
+ * the house's own never draws a New chip, so marking it would show nothing.
+ * Null when the page names no person or the newest letter went out.
+ */
+export function unseenMarkFor(head: Pick<MailThreadPage, 'key' | 'person' | 'messages'> | null): { key: string; with: string } | null {
+  if (!head?.person) return null;
+  const newest = head.messages[head.messages.length - 1];
+  if (!newest || newest.direction !== 'inbound') return null;
+  return { key: head.key, with: head.person.key };
 }
 
 

@@ -1,10 +1,12 @@
 import {
   Body,
   Controller,
+  ServiceUnavailableException,
   Delete,
   ForbiddenException,
   Get,
   HttpCode,
+  Optional,
   Param,
   Post,
   Query,
@@ -19,10 +21,14 @@ import {
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
 import { CurrentUser } from "../auth/decorators/current-user.decorator";
 import { MailService } from "./mail.service";
+import { isDecider, MailHoldersService } from "./mail-holders.service";
+import { IsBoolean, IsOptional, IsString, IsUUID, MaxLength } from "class-validator";
+import type { RefileResult } from "./mail.refile";
 import type {
   MailAttachmentLink,
   MailNoReplyAnswer,
   MailNotNowAnswer,
+  MailReminder,
   MailPeoplePage,
   MailSeenAnswer,
   MailSummary,
@@ -63,12 +69,51 @@ function houseOf(user: AuthUser | undefined): string {
  * decorator also keeps these routes out of route-access.expected.json, which
  * open PRs own.
  */
+/** POST /mail/thread/hold (r111 mail-gap g2). */
+export class MailHoldDto {
+  @IsString()
+  @MaxLength(500)
+  key!: string;
+
+  @IsString()
+  @MaxLength(330)
+  with!: string;
+
+  /** An owner or a manager of this house to give it to; the caller when absent. */
+  @IsOptional()
+  @IsUUID()
+  to?: string;
+
+  /** Take it from whoever has it now. */
+  @IsOptional()
+  @IsBoolean()
+  takeOver?: boolean;
+
+  /** The holder the caller was shown (heldBy.by); a take-over moves it only from them. */
+  @IsOptional()
+  @IsUUID()
+  expect?: string;
+}
+
 @ApiTags("Mail")
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard)
 @Controller("mail")
 export class MailController {
-  constructor(private readonly mail: MailService) {}
+  constructor(
+    private readonly mail: MailService,
+    // @Optional for the specs that build this controller with MailService
+    // alone: the reads then carry no heldBy, and a take or a release is 503.
+    // ConversationsModule always supplies it.
+    @Optional() private readonly holders?: MailHoldersService,
+  ) {}
+
+  private get holding(): MailHoldersService {
+    if (!this.holders) {
+      throw new ServiceUnavailableException("Who has a thread is not wired in. Nothing was changed.");
+    }
+    return this.holders;
+  }
 
   @Get("people")
   @ApiOperation({
@@ -106,6 +151,11 @@ export class MailController {
     required: false,
     description: "Only this kind of person: vendor, team or guest",
   })
+  @ApiQuery({
+    name: "mine",
+    required: false,
+    description: "1 = only the people one of whose threads the caller has (owner or manager; staff 403)",
+  })
   people(
     @CurrentUser() user: AuthUser,
     @CurrentUser("role") role: string | null,
@@ -115,16 +165,31 @@ export class MailController {
     @Query("q") q?: unknown,
     @Query("kind") kind?: unknown,
     @Query("awaiting") awaiting?: string,
+    @Query("mine") mine?: string,
   ): Promise<MailPeoplePage> {
-    return this.mail.listPeople(houseOf(user), role, {
-      waitingOnly: waiting === "1" || waiting === "true",
-      awaiting: awaiting === "1" || awaiting === "true",
-      after,
-      limit,
-      query: q,
-      userId: user?.userId ?? null,
-      kind,
-    });
+    const houseId = houseOf(user);
+    // "Mine" (r112 mail-fix): the people one of whose threads the caller has.
+    // Only an owner or a manager can have a thread, so staff are refused, not
+    // shown an empty list that reads as "nothing is yours".
+    const heldBy = mine === "1" || mine === "true" ? this.mineOf(user, role) : null;
+    return this.mail
+      .listPeople(houseId, role, {
+        heldBy,
+        waitingOnly: waiting === "1" || waiting === "true",
+        awaiting: awaiting === "1" || awaiting === "true",
+        after,
+        limit,
+        query: q,
+        userId: user?.userId ?? null,
+        kind,
+      })
+      .then((page) => (this.holders ? this.holders.onPeople(houseId, user?.userId, page, heldBy !== null) : page));
+  }
+
+  private mineOf(user: AuthUser, role: string | null): string {
+    if (!user?.userId) throw new ForbiddenException("This session names no person.");
+    if (!isDecider(role)) throw new ForbiddenException("Only an owner or a manager has threads of their own.");
+    return user.userId;
   }
 
   @Get("threads")
@@ -143,12 +208,15 @@ export class MailController {
     @Query("after") after?: string,
     @Query("limit") limit?: string,
   ): Promise<MailThreadsPage> {
-    return this.mail.listThreads(houseOf(user), role, {
-      with: withKey,
-      after,
-      limit,
-      userId: user?.userId ?? null,
-    });
+    const houseId = houseOf(user);
+    return this.mail
+      .listThreads(houseId, role, {
+        with: withKey,
+        after,
+        limit,
+        userId: user?.userId ?? null,
+      })
+      .then((page) => (this.holders ? this.holders.onThreads(houseId, user?.userId, page) : page));
   }
 
   @Get("thread")
@@ -172,12 +240,53 @@ export class MailController {
     @Query("with") withKey?: string,
     @Query("before") before?: string,
   ): Promise<MailThreadPage> {
-    return this.mail.getThread(houseOf(user), role, {
-      key,
-      with: withKey,
-      before,
-      userId: user?.userId ?? null,
-    });
+    const houseId = houseOf(user);
+    return this.mail
+      .getThread(houseId, role, {
+        key,
+        with: withKey,
+        before,
+        userId: user?.userId ?? null,
+      })
+      .then((page) => (this.holders ? this.holders.onThread(houseId, user?.userId, page) : page));
+  }
+
+  @Post("thread/hold")
+  @HttpCode(200)
+  @ApiOperation({
+    summary:
+      "Take a thread, or give it to an owner or a manager of this house (r111 mail-gap g2). Owner or manager only; 409 HELD_BY_OTHER {name, at, by} when someone else has it; takeOver needs `expect`, the holder the caller was shown.",
+  })
+  hold(
+    @CurrentUser() user: AuthUser,
+    @CurrentUser("role") role: string | null,
+    @Body() dto: MailHoldDto,
+  ) {
+    return this.holding.hold(houseOf(user), user?.userId, role, dto);
+  }
+
+  @Get("thread/hold/people")
+  @ApiOperation({
+    summary:
+      "The owners and managers of this house a thread can be given to, as [{userId, name}] (r112 mail-fix). Owner or manager only; staff 403.",
+  })
+  holdPeople(@CurrentUser() user: AuthUser, @CurrentUser("role") role: string | null) {
+    return this.holding.people(houseOf(user), user?.userId, role);
+  }
+
+  @Delete("thread/hold")
+  @ApiOperation({ summary: "Nobody has this thread now (r111 mail-gap g2). Owner or manager only." })
+  @ApiQuery({ name: "key", required: true })
+  @ApiQuery({ name: "with", required: true })
+  @ApiQuery({ name: "expect", required: false, description: "The holder the caller was shown; the caller when absent" })
+  release(
+    @CurrentUser() user: AuthUser,
+    @CurrentUser("role") role: string | null,
+    @Query("key") key?: string,
+    @Query("with") withKey?: string,
+    @Query("expect") expect?: string,
+  ) {
+    return this.holding.release(houseOf(user), user?.userId, role, { key, with: withKey, expect });
   }
 
   @Post("thread/notes")
@@ -211,6 +320,20 @@ export class MailController {
     return this.mail.deleteNote(houseOf(user), user?.userId, id);
   }
 
+  @Post("people/refile")
+  @HttpCode(200)
+  @ApiOperation({
+    summary:
+      "They are a vendor (r112 mail-gap g6): file one guest's letters and notes in this house under a vendor whose book holds their address; owners and managers only",
+  })
+  refileGuest(
+    @CurrentUser() user: AuthUser,
+    @CurrentUser("role") role: string | null,
+    @Body() body?: { address?: unknown; providerId?: unknown },
+  ): Promise<RefileResult> {
+    return this.mail.refileGuest(houseOf(user), role, body ?? {});
+  }
+
   @Post("thread/seen")
   @HttpCode(200)
   @ApiOperation({
@@ -218,7 +341,7 @@ export class MailController {
       "Keep this thread as read by the caller, through the newest letter the screen showed (r36 mail gap 6)",
   })
   @ApiQuery({ name: "key", required: true })
-  @ApiQuery({ name: "with", required: true, description: "vendor:<provider uuid>" })
+  @ApiQuery({ name: "with", required: true, description: "vendor:<provider uuid>, team:<address> or guest:<address>" })
   @ApiQuery({
     name: "through",
     required: true,
@@ -226,6 +349,7 @@ export class MailController {
   })
   markSeen(
     @CurrentUser() user: AuthUser,
+    @CurrentUser("role") role: string | null,
     @Query("key") key?: string,
     @Query("with") withKey?: string,
     @Query("through") through?: string,
@@ -234,7 +358,7 @@ export class MailController {
       key,
       with: withKey,
       through,
-    });
+    }, role);
   }
 
   @Get("summary")
@@ -259,6 +383,23 @@ export class MailController {
     @Param("id") id: string,
   ): Promise<MailAttachmentLink> {
     return this.mail.attachmentLink(houseOf(user), role, id);
+  }
+
+  @Post("thread/unseen")
+  @HttpCode(200)
+  @ApiOperation({
+    summary:
+      "Mark this thread as new again for the caller only: their mark goes to just before the thread's newest inbound letter (r111 mail-gap g5)",
+  })
+  @ApiQuery({ name: "key", required: true })
+  @ApiQuery({ name: "with", required: true, description: "vendor:<provider uuid>, team:<address> or guest:<address>" })
+  markUnseen(
+    @CurrentUser() user: AuthUser,
+    @CurrentUser("role") role: string | null,
+    @Query("key") key?: string,
+    @Query("with") withKey?: string,
+  ): Promise<MailSeenAnswer> {
+    return this.mail.markUnseen(houseOf(user), user?.userId, { key, with: withKey }, role);
   }
 
   @Post("letters/:id/no-reply-needed")
@@ -328,5 +469,27 @@ export class MailController {
       { key, with: withKey },
       false,
     );
+  }
+
+  // Remind me if silent (r112 mail-gap g3): set when a letter is queued.
+  @Get("reminders")
+  @ApiOperation({
+    summary: "The caller's own \"Remind me if silent\" letters that have had no answer yet, oldest due first",
+  })
+  reminders(
+    @CurrentUser() user: AuthUser,
+    @CurrentUser("role") role: string | null,
+  ): Promise<MailReminder[]> {
+    return this.mail.reminders(houseOf(user), role, user?.userId);
+  }
+
+  @Delete("reminders/:id")
+  @ApiOperation({ summary: "Drop one of the caller's own reminders; the letter is untouched" })
+  dropReminder(
+    @CurrentUser() user: AuthUser,
+    @CurrentUser("role") role: string | null,
+    @Param("id") id: string,
+  ): Promise<{ letterId: string; dropped: true }> {
+    return this.mail.dropReminder(houseOf(user), role, user?.userId, id);
   }
 }

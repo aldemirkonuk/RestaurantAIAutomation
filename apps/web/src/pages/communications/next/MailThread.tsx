@@ -34,9 +34,11 @@
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { type InfiniteData, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
+import { MailThreadHold } from './MailThreadHold';
 import { Stub } from '@/components/mudavym';
 import { ArrowLeft } from 'lucide-react';
 import { EM, MONO, SANS, SERIF, failedReadWords, fmtWhen, heldBecause } from './cm-format';
+import { CopyThreadLink } from './CopyThreadLink';
 import {
   addressLine,
   answerFor,
@@ -57,17 +59,21 @@ import {
   notNowFailWords,
   NOT_NOW_CHOICES,
   seenMarkFor,
+  unseenFailWords,
+  unseenMarkFor,
   type MailAnswer,
   type MailMessage,
   type MailThreadsPage,
   threadHeading,
 } from './mail-format';
+import type { MailForward } from './Compose/ForwardBits';
 import { heldLine, ReplyHoldsContext } from './held-words';
 import { LetterFiles } from './LetterFiles';
 import { LetterText } from './LetterText';
 import { FadeAway, MailMotionStyles, prefersReducedMotion, useArriveFocus, useEnteringKeys } from './mail-motion';
 import { QueuedPullBack } from './QueuedPullBack';
-import { mailKeys, useHouse, useMailThread, useMarkThreadSeen, useNoReplyMark, useNotNow } from './useMailData';
+import { SeenByLine } from './SeenByLine';
+import { mailKeys, useHouse, useMailThread, useMarkThreadSeen, useMarkThreadUnseen, useNoReplyMark, useNotNow } from './useMailData';
 import { hasModifier, inOverlay, isTypingTarget, nextWaiting, threadKey as threadKeyOf } from './mail-keys';
 import { RetryRead, useReadAgain } from './MailRetry';
 import { NoteItem, NoteWriter, noteFailWords, useAddNote, useDeleteNote, withNotes } from './MailThreadNotes';
@@ -103,8 +109,11 @@ function Letter({
   house,
   unfolded,
   onWriteAgain,
+  onForward,
 }: {
   m: MailMessage;
+  /** Set for an owner or manager: Forward this letter (r112 g5). Shown on a letter that arrived or left. */
+  onForward?: () => void;
   /** Opened from a fold by the reader: it fades in once (opacity only, none under reduced motion). */
   unfolded?: boolean;
   vendor: string;
@@ -190,6 +199,17 @@ function Letter({
             style={{ minHeight: 44, margin: '-14px 0', background: 'none', border: 0, padding: '0 6px', cursor: 'pointer', fontSize: 12, fontWeight: 600, color: 'var(--seal-deep, #14515C)' }}
           >
             Details
+          </button>
+        )}
+        {onForward && (inbound || m.sentAt) && !m.rawDeletedAt && (
+          <button
+            type="button"
+            data-testid="letter-forward"
+            onClick={onForward}
+            className="inline-flex items-center"
+            style={{ minHeight: 44, margin: '-14px 0', background: 'none', border: 0, padding: '0 6px', cursor: 'pointer', fontSize: 12, fontWeight: 600, color: 'var(--seal-deep, #14515C)' }}
+          >
+            Forward
           </button>
         )}
       </div>
@@ -319,12 +339,14 @@ export function MailThread({
   threadKey,
   withKey = null,
   onBack,
+  onBackToMail,
   backLabel,
   onOpenPerson,
   canReply,
   draftedOrderIds,
   onOpenReply,
   onAnswer,
+  onForward,
   onOpenThread,
   bookFacts,
   houseAddress = null,
@@ -333,7 +355,10 @@ export function MailThread({
   threadKey: string;
   /** The person the thread was opened from (`vendor:`, `team:` or `guest:`); null reads by key alone. */
   withKey?: string | null;
-  onBack: () => void;
+  /** Back to the list. `announce` is said there once, with the thread's title, when "Mark as new" took. */
+  onBack: (then?: { announce: string; title: string }) => void;
+  /** Mail's own list, for a thread this reader cannot see: it clears the person too. */
+  onBackToMail?: () => void;
   backLabel: string;
   onOpenPerson: (key: string) => void;
   /** Owner or manager of this house; staff and an unknown role are false. */
@@ -346,6 +371,8 @@ export function MailThread({
    * thread and its person are named, so a reply held here resumes (r109 g2).
    */
   onAnswer?: (answer: MailAnswer, at?: { threadKey: string; personKey: string | null }) => void;
+  /** Opens the composer forwarding one stored letter (r112 g5); owner or manager only. */
+  onForward?: (forward: MailForward) => void;
   /** Opens another thread of the same person (the `n` key). */
   onOpenThread?: (key: string) => void;
   bookFacts?: ReadonlyMap<string, LetterFacts>;
@@ -365,6 +392,8 @@ export function MailThread({
     .slice()
     .reverse()
     .flatMap((p) => p.messages);
+  // A thread the reader may not see reads as one that is not there: the page says no more.
+  const missing = !again.failed && !!q.data && (!head || (!head.person && letters.length === 0));
   // The first letter's words name a thread with no subject, but only once the oldest page is in:
   // while older letters are unloaded, the first one held is not the thread's first.
   const heading = threadHeading(
@@ -386,6 +415,7 @@ export function MailThread({
   const qc = useQueryClient();
   const houseId = useHouse();
   const keyAct = useRef<(e: KeyboardEvent) => void>(() => {});
+  const markNewRef = useRef<() => void>(() => {});
   // `g` then a letter is the app's go-to (the provider's own 1.2 s window): the
   // second key is its, not ours.
   const gAt = useRef(0);
@@ -399,6 +429,9 @@ export function MailThread({
       e.preventDefault();
       // The reply is written on this thread, so it is held on it too (#2419 g2).
       onAnswer(answer, { threadKey, personKey: head?.person?.key ?? null });
+    } else if (act === 'unseen' && unseenMark) {
+      e.preventDefault();
+      markNewRef.current();
     } else if (act === 'next' && withKey && onOpenThread) {
       const held = qc.getQueryData<InfiniteData<MailThreadsPage>>(mailKeys.threads(houseId, withKey));
       const next = nextWaiting(held?.pages.flatMap((p) => p.threads) ?? [], threadKey);
@@ -413,6 +446,21 @@ export function MailThread({
     return () => window.removeEventListener('keydown', onKey);
   }, []);
   const noReply = useNoReplyMark();
+  // "Mark as new" (r111 mail-gap g5): the reader keeps this thread as a reminder. It goes back to the
+  // list (Gmail's way), so the page's own mark-as-seen cannot undo it on the next render; the row's
+  // New chip is there when the list is read again. Not while the opening mark is still on its way:
+  // the two would land in either order. The view change is the page's own fade, none added.
+  const unseen = useMarkThreadUnseen();
+  const unseenMark = unseenMarkFor(head);
+  const markNew = () => {
+    if (!unseenMark || seen.isPending || unseen.isPending) return;
+    unseen.mutate(unseenMark, {
+      onSuccess: () => {
+        onBack({ announce: 'Marked as new', title: head?.subject ?? 'No subject' });
+      },
+    });
+  };
+  markNewRef.current = markNew;
   // r109 mail-gap g2: a reply torn on this thread stays here, on the Stub.
   const replies = useContext(ReplyHoldsContext);
   const heldReply = canReply ? replies?.get(threadKey) : undefined;
@@ -503,6 +551,21 @@ export function MailThread({
   // No motion: the choices and the line appear and go at once (ADR 0112).
   const notNow = useNotNow();
   const [choosing, setChoosing] = useState(false);
+  const notNowOpenRef = useRef<HTMLButtonElement | null>(null);
+  // r112 mail-r112-8: with the Not now choices open, Escape closes them and nothing else; the page's
+  // own Escape (Back) comes on the next press. Capture phase, so it runs first and marks the key
+  // handled. Not while typing or in a dialog. No motion: the choices just go.
+  useEffect(() => {
+    if (!choosing) return;
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || hasModifier(e) || isTypingTarget(e.target) || inOverlay(e.target)) return;
+      e.preventDefault();
+      setChoosing(false);
+      notNowOpenRef.current?.focus();
+    };
+    window.addEventListener('keydown', onEsc, true);
+    return () => window.removeEventListener('keydown', onEsc, true);
+  }, [choosing]);
   const vendorWith =
     head?.person?.kind === 'vendor' && head.person.providerId ? `vendor:${head.person.providerId}` : null;
   const canPutOff = Boolean(settleId && vendorWith);
@@ -532,15 +595,17 @@ export function MailThread({
     <section aria-label="Thread" className="mail-thread grid gap-3" style={{ fontFamily: SANS }}>
       <style>{MAIL_THREAD_PAGE_CSS}</style>
       <MailMotionStyles />
+      {!missing && (
       <button
         type="button"
-        onClick={onBack}
+        onClick={() => onBack()}
         className="flex items-center gap-1"
         style={{ justifySelf: 'start', background: 'none', border: 0, padding: 0, cursor: 'pointer', fontSize: 12, fontWeight: 600, color: 'var(--seal-deep, #14515C)' }}
       >
         <ArrowLeft size={13} strokeWidth={1.75} aria-hidden />
         {backLabel}
       </button>
+      )}
 
       {again.failed ? (
         <p role="alert" data-testid="thread-unread" style={{ margin: 0, fontSize: 12.5, color: 'var(--ink-2, #4F473C)' }}>
@@ -550,9 +615,21 @@ export function MailThread({
       ) : !q.data ? (
         <p style={{ margin: 0, fontSize: 12.5, color: 'var(--ink-4, #665D50)' }}>Reading the thread…</p>
       ) : !head || (!head.person && letters.length === 0) ? (
-        <p role="status" data-testid="thread-missing" style={{ margin: 0, fontSize: 12.5, color: 'var(--ink-2, #4F473C)' }}>
-          This thread is not in this house's mail.
-        </p>
+        <div className="grid gap-2">
+          <p role="status" data-testid="thread-missing" style={{ margin: 0, fontSize: 12.5, color: 'var(--ink-2, #4F473C)' }}>
+            This thread is not in your house's mail.
+          </p>
+          <button
+            type="button"
+            data-testid="thread-missing-back"
+            onClick={onBackToMail ?? (() => onBack())}
+            className="flex items-center gap-1"
+            style={{ justifySelf: 'start', background: 'none', border: 0, padding: 0, cursor: 'pointer', fontSize: 12, fontWeight: 600, color: 'var(--seal-deep, #14515C)' }}
+          >
+            <ArrowLeft size={13} strokeWidth={1.75} aria-hidden />
+            Back to Mail
+          </button>
+        </div>
       ) : (
         <>
           <header className="grid gap-1">
@@ -582,6 +659,8 @@ export function MailThread({
                 </span>
               )}
             </h2>
+            {/* r112 g2: who else in the house has seen it; the slot is held from first paint. */}
+            {canReply && <SeenByLine seenBy={head.seenBy} />}
             <p className="flex flex-wrap items-baseline gap-2" style={{ margin: 0, fontSize: 12, color: 'var(--ink-2, #4F473C)' }}>
               {head.person ? (
                 <button
@@ -600,6 +679,7 @@ export function MailThread({
                   order {order.number ?? EM}
                 </Link>
               )}
+              <CopyThreadLink threadKey={threadKey} vendorKey={vendorWith} />
             </p>
           </header>
           {head.person && mailKindOf(head.person) !== 'vendor' && (
@@ -673,6 +753,18 @@ export function MailThread({
                   takingBack={noReply.isPending && noReply.variables?.marked === false}
                   house={house}
                   onWriteAgain={answer ? () => onAnswer?.(answer, at) : undefined}
+                  onForward={
+                    canReply && onForward
+                      ? () =>
+                          onForward({
+                            letterId: r.m.id,
+                            subject: head?.subject ?? null,
+                            at: r.m.receivedAt ?? r.m.sentAt,
+                            kind: r.m.kind ?? 'vendor',
+                            writer: r.m.direction === 'inbound' ? vendor : 'The house',
+                          })
+                      : undefined
+                  }
                 />
               ) : r.kind === 'fold' ? (
                 <FoldedLetter key={r.m.id} m={r.m} vendor={vendor} onOpen={() => unfold([r.m.id])} />
@@ -750,6 +842,12 @@ export function MailThread({
             </p>
           )}
 
+          {unseen.isError && (
+            <p role="alert" data-testid="mark-new-failed" style={{ margin: 0, fontSize: 12, color: 'var(--alarm-deep, #8C3322)' }}>
+              {unseenFailWords(unseen.error)}
+            </p>
+          )}
+
           {heldReply && (
             <Stub
               key={`reply-${heldReply.n}`}
@@ -764,6 +862,8 @@ export function MailThread({
               footer="Not sent. Kept in this tab."
             />
           )}
+
+          <MailThreadHold threadKey={threadKey} personKey={head?.person?.key ?? withKey} heldBy={head?.heldBy} canDecide={canReply} />
 
           {putOffUntil && vendorWith && head && (
             <p data-testid="thread-not-now" className="flex flex-wrap items-baseline gap-2" style={{ ...QUIET, margin: 0 }}>
@@ -787,7 +887,7 @@ export function MailThread({
             </p>
           )}
 
-          {(replyOrder || answer || settleId) && (
+          {(replyOrder || answer || settleId || unseenMark) && (
             <div className="flex flex-wrap gap-2">
               {replyOrder && (
                 <button
@@ -856,6 +956,7 @@ export function MailThread({
                 <button
                   type="button"
                   data-testid="thread-not-now-open"
+                  ref={notNowOpenRef}
                   className="max-sm:min-h-[44px]"
                   aria-expanded={choosing}
                   onClick={() => setChoosing((v) => !v)}
@@ -871,6 +972,29 @@ export function MailThread({
                   }}
                 >
                   Not now
+                </button>
+              )}
+              {unseenMark && (
+                <button
+                  type="button"
+                  data-testid="thread-mark-new"
+                  className="max-sm:min-h-[44px]"
+                  onClick={markNew}
+                  disabled={unseen.isPending || seen.isPending}
+                  aria-keyshortcuts="u"
+                  title="Keep this thread as new for you, and go back to the list."
+                  style={{
+                    fontSize: 12,
+                    fontWeight: 600,
+                    padding: '6px 12px',
+                    borderRadius: 8,
+                    border: '1px solid var(--rule, rgba(33,28,22,.14))',
+                    background: 'transparent',
+                    color: 'var(--ink-2, #4F473C)',
+                    cursor: 'pointer',
+                  }}
+                >
+                  {unseen.isPending ? 'Saving…' : 'Mark as new'}
                 </button>
               )}
             </div>

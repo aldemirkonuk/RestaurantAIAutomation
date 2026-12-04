@@ -59,8 +59,8 @@ export function useHouse(): string {
 
 export const mailKeys = {
   summary: (house: string) => ['mail-summary', house] as const,
-  people: (house: string, waitingOnly: boolean, search = '', kind: MailKindFilter = 'all', awaiting = false) =>
-    ['mail-people', house, waitingOnly, search, kind, awaiting] as const,
+  people: (house: string, waitingOnly: boolean, search = '', kind: MailKindFilter = 'all', awaiting = false, mine = false) =>
+    ['mail-people', house, waitingOnly, search, kind, awaiting, mine] as const,
   threads: (house: string, withKey: string) => ['mail-threads', house, withKey] as const,
   thread: (house: string, key: string, withKey: string) => ['mail-thread', house, key, withKey] as const,
 };
@@ -77,8 +77,17 @@ export function useMailSummary(poll: boolean) {
   });
 }
 
-async function fetchPeoplePage(waitingOnly: boolean, search: string, kind: MailKindFilter, after: string | null, awaiting = false) {
+async function fetchPeoplePage(
+  waitingOnly: boolean,
+  search: string,
+  kind: MailKindFilter,
+  after: string | null,
+  awaiting = false,
+  mine = false,
+) {
   const params: Record<string, string> = {};
+  // r112 mail-fix (g2): only the people one of whose threads the reader has; the gateway filters in SQL.
+  if (mine) params.mine = '1';
   if (waitingOnly) params.waiting = '1';
   // r108 mail-gap g7: the people the house wrote to who have not answered.
   if (awaiting) params.awaiting = '1';
@@ -187,16 +196,18 @@ export function useMailListsFollowSummary(summary: MailSummary | null | undefine
  * searches, so a person past the first page is found too. While a new term
  * is read, the last list stays on screen instead of "Reading the mail…".
  */
-export function useMailPeople(waitingOnly: boolean, search = '', kind: MailKindFilter = 'all', awaiting = false) {
+export function useMailPeople(waitingOnly: boolean, search = '', kind: MailKindFilter = 'all', awaiting = false, mine = false) {
   const house = useHouse();
   return useInfiniteQuery<MailPeoplePage>({
-    queryKey: mailKeys.people(house, waitingOnly, search, kind, awaiting),
+    queryKey: mailKeys.people(house, waitingOnly, search, kind, awaiting, mine),
     initialPageParam: null as string | null,
     // The last list stands in only within one kind and one show (r108 g7): another kind's pages narrowed to this kind
     // leave nothing, and everyone's list standing in under "No answer yet" would say all of them owe the house a reply.
     placeholderData: (previous, previousQuery) =>
-      previousQuery?.queryKey[4] === kind && previousQuery?.queryKey[5] === awaiting ? previous : undefined,
-    queryFn: ({ pageParam }) => fetchPeoplePage(waitingOnly, search, kind, pageParam ? String(pageParam) : null, awaiting),
+      previousQuery?.queryKey[4] === kind && previousQuery?.queryKey[5] === awaiting && previousQuery?.queryKey[6] === mine
+        ? previous
+        : undefined,
+    queryFn: ({ pageParam }) => fetchPeoplePage(waitingOnly, search, kind, pageParam ? String(pageParam) : null, awaiting, mine),
     getNextPageParam: (last) => last.next ?? undefined,
     enabled: Boolean(house),
     staleTime: 15_000,
@@ -485,13 +496,15 @@ export function useNotNow() {
  * failed mark changes nothing on screen: the row stays "New", which is the
  * side to err on.
  */
-export function useMarkThreadSeen() {
+/**
+ * "Mark as new" (r111 mail-gap g5): this reader keeps the thread as new again.
+ * The lists behind are read again so the row's New chip is there on return.
+ */
+export function useMarkThreadUnseen() {
   const house = useHouse();
   const qc = useQueryClient();
-  return useMutation<unknown, unknown, SeenMark>({
-    mutationFn: async (mark) =>
-      (await apiClient.post('/mail/thread/seen', undefined, { params: { key: mark.key, with: mark.with, through: mark.through } }))
-        .data,
+  return useMutation<unknown, unknown, { key: string; with: string }>({
+    mutationFn: async (mark) => (await apiClient.post('/mail/thread/unseen', undefined, { params: { key: mark.key, with: mark.with } })).data,
     onSuccess: () => {
       for (const root of ['mail-people', 'mail-threads']) {
         void qc.invalidateQueries({ queryKey: [root, house] });
@@ -499,3 +512,41 @@ export function useMarkThreadSeen() {
     },
   });
 }
+
+export function useMarkThreadSeen() {
+  const house = useHouse();
+  const qc = useQueryClient();
+  return useMutation<unknown, unknown, SeenMark>({
+    mutationFn: async (mark) => {
+      // Opening a thread again in the same session sends nothing when the
+      // gateway already kept this very mark; the mark is idempotent, so this
+      // only saves the round trip and the two list reads that follow it.
+      const id = seenId(house, mark);
+      const kept = keptMarks(qc);
+      if (kept.has(id)) return NOT_SENT;
+      const res = await apiClient.post('/mail/thread/seen', undefined, {
+        params: { key: mark.key, with: mark.with, through: mark.through },
+      });
+      kept.add(id);
+      return res.data;
+    },
+    onSuccess: (sent) => {
+      // Nothing was sent, so nothing on screen can have changed.
+      if (sent === NOT_SENT) return;
+      for (const root of ['mail-people', 'mail-threads']) {
+        void qc.invalidateQueries({ queryKey: [root, house] });
+      }
+    },
+  });
+}
+
+const NOT_SENT = Symbol('mark already kept');
+
+/** Marks the gateway kept, per query client (so per session, never shared across tests or users). */
+const KEPT_MARKS = new WeakMap<object, Set<string>>();
+function keptMarks(qc: object): Set<string> {
+  let set = KEPT_MARKS.get(qc);
+  if (!set) KEPT_MARKS.set(qc, (set = new Set()));
+  return set;
+}
+const seenId = (house: string, m: SeenMark) => `${house}|${m.with}|${m.key}|${m.through}`;

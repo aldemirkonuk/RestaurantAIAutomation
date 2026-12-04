@@ -30,10 +30,20 @@ import type {
   MailSummary,
   MailThreadNote,
   MailThreadPage,
+  MailSeenBy,
   MailThreadRow,
   MailThreadsPage,
 } from "./mail.types";
 import { isNotNowChoice, needsHouseClock, notNowUntil } from "./mail.not-now";
+import { alsoToCandidates, houseOwnAddresses } from "../communications/letters/also-to";
+import { houseMembersInRoles, OWNER_AND_MANAGER } from "../common/tenant/live-membership";
+import {
+  dropReminder,
+  myReminders,
+  REMIND_NOT_YOURS,
+  REMIND_READ_FAILED,
+  type SilentReminder,
+} from "./mail.reminders";
 
 /**
  * The server read model behind the /communications Mail tab (founder /goal
@@ -63,6 +73,7 @@ import {
   clampMailLimit,
   decodeMailCursor,
   encodeMailCursor,
+  mailChannelsOf,
   mailDirectionOf as direction,
   mailDoorOf,
   mailKindFilterOf,
@@ -70,6 +81,7 @@ import {
   mailSearchOf,
   mailSeenThroughOf,
   newToYou,
+  seenKeyOf,
   otherPersonOf,
   fromDisplayName,
   otherPersonRef,
@@ -85,6 +97,7 @@ import {
   vendorName,
   writeThreadNote,
 } from "./mail.thread-notes";
+import { refileGuestAsVendor, type RefileResult } from "./mail.refile";
 
 function emptyThread(key: string): MailThreadPage {
   return {
@@ -142,6 +155,10 @@ export const SEEN_NOT_FOUND = "That thread is not in this house's mail.";
 export const SEEN_NO_PERSON = "This session names no person, so nothing can be kept as seen.";
 export const SEEN_FAILED =
   "What you have read could not be kept just now. The letters are unchanged.";
+export const UNSEEN_NOT_FOUND =
+  "That thread has no letter from them in this house's mail to mark as new.";
+export const UNSEEN_FAILED =
+  "That thread could not be marked as new just now. Nothing was changed.";
 
 const CONNECTED_MAILBOX = "a connected mailbox";
 
@@ -254,6 +271,8 @@ export class MailService {
       kind?: unknown;
       /** The caller does not read storedKinds (the counter's list): skip its two probe reads. */
       skipStoredKinds?: boolean;
+      /** r112 "Mine": only the people one of whose threads this person has, in this house. */
+      heldBy?: string | null;
     },
   ): Promise<MailPeoplePage> {
     const limit = clampMailLimit(opts.limit);
@@ -276,6 +295,8 @@ export class MailService {
       ...(kind ? { p_kind: kind } : {}),
       // Named only when asked, as the search is.
       ...(opts.awaiting === true ? { p_awaiting: true } : {}),
+      // Inside the SQL page, before its LIMIT, so paging holds (r112 "Mine").
+      ...(opts.heldBy ? { p_held_by: opts.heldBy } : {}),
     });
     if (error) this.failed("people", error);
     let rows = (data ?? []) as any[];
@@ -302,6 +323,8 @@ export class MailService {
             p_query: n.address,
             p_kind: n.kind,
             ...(opts.awaiting === true ? { p_awaiting: true } : {}),
+            // A name found by search is still only "mine" when it is.
+            ...(opts.heldBy ? { p_held_by: opts.heldBy } : {}),
           });
           if (res.error) this.failed("people", res.error);
           const want = `${n.kind}:${n.address}`;
@@ -328,12 +351,16 @@ export class MailService {
     }
     const page = rows.slice(0, limit);
     const last = page[page.length - 1];
+    // Keyed by the row's own person key (r111 mail-gap g4): a team or guest row
+    // has no provider_id, and String(null) in the uuid[] once failed the whole
+    // read, so every row on the page lost its New mark.
     const seen = await this.seenByPerson(
       houseId,
       opts.userId,
       page
         .filter((r) => direction(r.last_direction) === "inbound")
-        .map((r) => String(r.provider_id)),
+        .map((r) => seenKeyOf(r.key))
+        .filter((k): k is string => k !== null),
     );
     const snoozes = await this.snoozesOf(
       houseId,
@@ -369,13 +396,13 @@ export class MailService {
           waiting: r.waiting === true,
           waitingSince: r.waiting_since ?? null,
           openThreads: Number(r.open_threads ?? 0),
-          channels: Array.isArray(r.channels) ? r.channels : [],
+          channels: mailChannelsOf(r.channels),
           newestOpenOrderId: r.newest_open_order_id ?? null,
           newestOpenOrderNumber: r.newest_open_order_number ?? null,
           newToYou: newToYou(
             direction(r.last_direction),
             r.last_at,
-            seen.through.get(String(r.provider_id)),
+            seen.through.get(seenKeyOf(r.key) ?? ""),
             seen.known,
           ),
           unsentStatus:
@@ -656,19 +683,16 @@ export class MailService {
     const rows = (threadsRes.data ?? []) as any[];
     const page = rows.slice(0, limit);
     const last = page[page.length - 1];
-    // The seen marks are kept per vendor (mail_thread_seen.provider_id); a team
-    // or guest person has none, so their threads say nothing new rather than
-    // asking the table for provider_id = undefined.
-    const seen = other
-      ? { known: false, through: new Map<string, string>() }
-      : await this.seenByThread(
-          houseId,
-          opts.userId,
-          providerId!,
-          page
-            .filter((t) => direction(t.last_direction) === "inbound")
-            .map((t) => String(t.thread_key)),
-        );
+    // The seen marks are kept per person key (r111 mail-gap g4), so a team or
+    // guest person's threads say what is new as a vendor's do.
+    const seen = await this.seenByThread(
+      houseId,
+      opts.userId,
+      other ? `${other.kind}:${other.address}` : `vendor:${providerId}`,
+      page
+        .filter((t) => direction(t.last_direction) === "inbound")
+        .map((t) => String(t.thread_key)),
+    );
     const snoozes = other
       ? new Map<string, MailNotNow>()
       : await this.snoozesOf(houseId, page.length ? [providerId!] : []);
@@ -871,6 +895,7 @@ export class MailService {
     // The notes between this page's letters: from its oldest letter (or the
     // thread's start on the oldest page) up to the newer page's oldest.
     const notePerson = notePersonKeyOf(person?.key);
+    const alsoTo = withhold || before ? [] : await this.alsoToOf(houseId, kept, who, other?.address ?? null);
     const notes = notePerson
       ? await readThreadNotes(
           this.db,
@@ -884,6 +909,12 @@ export class MailService {
           opts.userId,
         )
       : [];
+    // r112 g2: who else in the house (owners and managers) has seen this thread, newest page only.
+    const seenBy = withhold
+      ? []
+      : before
+        ? undefined
+        : await this.seenByOthers(houseId, person?.key ?? null, key, opts.userId, kept);
     return {
       key,
       subject:
@@ -933,7 +964,89 @@ export class MailService {
       notNow,
       notes: notes ?? [],
       notesRead: notes !== null,
+      alsoTo,
+      ...(seenBy === undefined ? {} : { seenBy }),
     };
+  }
+
+  /**
+   * "Also write to the others on their letter" (r112 g1): the people the letter
+   * a reply would answer went to, as stored, minus the house's own addresses and
+   * the person already in To. The letter is the one the composer picks: on a team
+   * or guest thread the newest one a person wrote in; on a vendor thread the
+   * newest mail letter that arrived or left. The queue checks the same rule
+   * again; a failed read offers no one rather than guessing.
+   */
+  private async alsoToOf(
+    houseId: string,
+    newestFirst: any[],
+    who: Map<string, { from: string | null; to: string[] }>,
+    personAddress: string | null,
+  ): Promise<string[]> {
+    const mail = (m: any) => !m.channel || String(m.channel).toLowerCase() === "email";
+    const pick = newestFirst.find((m) =>
+      personAddress
+        ? mail(m) && direction(m.direction) === "inbound" && m.automatic !== true
+        : mail(m) && (direction(m.direction) === "inbound" || Boolean(m.sent_at)),
+    );
+    const stored = pick ? who.get(pick.id)?.to ?? [] : [];
+    if (!stored.length) return [];
+    try {
+      const house = await houseOwnAddresses(this.db, houseId);
+      return alsoToCandidates([stored], [personAddress, who.get(pick.id)?.from ?? null], house);
+    } catch (e) {
+      this.logger.error(`mail also-to read failed: ${(e as Error)?.message}`);
+      return [];
+    }
+  }
+
+  /**
+   * Who else in the house has seen this thread (r112 mail-gap g2, mail_thread_seen_by): the house's
+   * CURRENT owners and managers only (live membership, read now), never the viewer, never staff.
+   * `current` says their mark reaches the thread's newest letter a person wrote in. Null when the
+   * marks or the members could not be read: the page says so, never "no one".
+   */
+  private async seenByOthers(
+    houseId: string,
+    personKey: string | null,
+    threadKey: string,
+    viewer: string | null | undefined,
+    newestFirst: any[],
+  ): Promise<MailSeenBy[] | null> {
+    if (!personKey) return [];
+    try {
+      const { data, error } = await this.db.rpc("mail_thread_seen_by", {
+        p_restaurant_id: houseId,
+        p_person_key: personKey,
+        p_thread_key: threadKey,
+      });
+      if (error) throw new Error(error.message);
+      const managers = new Set(await houseMembersInRoles(this.db, houseId, OWNER_AND_MANAGER));
+      const marks = ((data ?? []) as any[]).filter(
+        (r) => typeof r.user_id === "string" && managers.has(r.user_id) && r.user_id !== viewer && typeof r.seen_through === "string",
+      );
+      if (!marks.length) return [];
+      const { data: people, error: peopleError } = await this.db
+        .from("users")
+        .select("user_id, name, email")
+        .in("user_id", marks.map((r) => r.user_id));
+      if (peopleError) throw new Error(peopleError.message);
+      const named = new Map<string, string>();
+      for (const u of (people ?? []) as any[]) {
+        const n = typeof u.name === "string" && u.name.trim() ? u.name.trim() : typeof u.email === "string" ? u.email : "";
+        if (n) named.set(String(u.user_id), n);
+      }
+      const newest = newestFirst.find((m) => direction(m.direction) === "inbound" && m.automatic !== true);
+      const newestAt = newest ? Date.parse(String(newest.received_at ?? newest.at)) : NaN;
+      return marks.map((r) => ({
+        name: named.get(r.user_id) ?? "Someone in the house",
+        at: r.seen_through,
+        current: Number.isNaN(newestAt) || Date.parse(r.seen_through) >= newestAt,
+      }));
+    } catch (e) {
+      this.logger.error(`mail seen-by read failed: ${(e as Error)?.message}`);
+      return null;
+    }
   }
 
   /**
@@ -994,6 +1107,19 @@ export class MailService {
       throw new ForbiddenException(NOTE_NOT_YOURS_TO_WRITE);
     }
     return writeThreadNote(this.db, houseId, userId, opts);
+  }
+
+  /**
+   * "They are a vendor..." (r112 mail-gap g6): file one guest's letters in this
+   * house under a vendor whose book now holds their address. Owners and
+   * managers only (mail.refile.ts).
+   */
+  refileGuest(
+    houseId: string,
+    callerRole: string | null | undefined,
+    body: { address?: unknown; providerId?: unknown },
+  ): Promise<RefileResult> {
+    return refileGuestAsVendor(this.db, houseId, callerRole, body);
   }
 
   /** Delete a note: the writer's own only, whatever their role now. */
@@ -1262,9 +1388,10 @@ export class MailService {
   }
 
   /**
-   * Per vendor, the newest letter this person was shown over that vendor's
-   * threads (r36 mail gap 6), for the vendors whose newest letter came in:
-   * only those can be new. One row per vendor, so a page never reads more
+   * Per person, the newest letter this reader was shown over that person's
+   * threads (r36 mail gap 6), for the people whose newest letter came in:
+   * only those can be new. Keyed by the list's person key (vendor, team or
+   * guest; r111 mail-gap g4). One row per person, so a page never reads more
    * than a page. A failed read is logged and leaves `known` false, so the
    * page still answers and says nothing about what is new; the list matters
    * more than the mark.
@@ -1272,17 +1399,17 @@ export class MailService {
   private async seenByPerson(
     houseId: string,
     userId: string | null | undefined,
-    providerIds: string[],
+    personKeys: string[],
   ): Promise<{ known: boolean; through: Map<string, string> }> {
     const through = new Map<string, string>();
     if (typeof userId !== "string" || !UUID_RE.test(userId)) {
       return { known: false, through };
     }
-    if (providerIds.length === 0) return { known: true, through };
+    if (personKeys.length === 0) return { known: true, through };
     const { data, error } = await this.db.rpc("mail_seen_through_by_person", {
       p_restaurant_id: houseId,
       p_user_id: userId,
-      p_provider_ids: [...new Set(providerIds)],
+      p_person_keys: [...new Set(personKeys)],
     });
     if (error) {
       this.logger.error(`mail seen read failed: ${error.message}`);
@@ -1290,17 +1417,17 @@ export class MailService {
     }
     for (const r of (data ?? []) as any[]) {
       if (typeof r.seen_through === "string") {
-        through.set(String(r.provider_id), r.seen_through);
+        through.set(String(r.person_key), r.seen_through);
       }
     }
     return { known: true, through };
   }
 
-  /** The same, per thread of one vendor: one row per thread key on the page. */
+  /** The same, per thread of one person: one row per thread key on the page. */
   private async seenByThread(
     houseId: string,
     userId: string | null | undefined,
-    providerId: string,
+    personKey: string,
     threadKeys: string[],
   ): Promise<{ known: boolean; through: Map<string, string> }> {
     const through = new Map<string, string>();
@@ -1313,7 +1440,7 @@ export class MailService {
       .select("thread_key, seen_through")
       .eq("restaurant_id", houseId)
       .eq("user_id", userId)
-      .eq("provider_id", providerId)
+      .eq("person_key", personKey)
       .in("thread_key", [...new Set(threadKeys)]);
     if (error) {
       this.logger.error(`mail seen read failed: ${error.message}`);
@@ -1339,24 +1466,30 @@ export class MailService {
     houseId: string,
     userId: string | null | undefined,
     opts: { key?: unknown; with?: unknown; through?: unknown },
+    callerRole?: string | null,
   ): Promise<MailSeenAnswer> {
     const key = typeof opts.key === "string" ? opts.key.trim() : "";
     if (!key || key.length > 500) {
       throw new BadRequestException("Name the thread to open.");
     }
-    const withKey = typeof opts.with === "string" ? opts.with.trim() : "";
-    const providerId = PERSON_KEY_RE.exec(withKey)?.[1]?.toLowerCase();
-    if (!providerId) {
+    // A vendor, team or guest person (r111 mail-gap g4): the key the list drew.
+    const personKey = seenKeyOf(opts.with);
+    if (!personKey) {
       throw new BadRequestException("Name the thread's person.");
     }
     const through = mailSeenThroughOf(opts.through);
     if (typeof userId !== "string" || !UUID_RE.test(userId)) {
       throw new ForbiddenException(SEEN_NO_PERSON);
     }
+    // A caller who reads vendors only is told a team or guest thread is not
+    // there, exactly as GET /mail/threads answers them, and nothing is kept.
+    if (!personKey.startsWith("vendor:") && withholdsHouseLetters(callerRole)) {
+      throw new NotFoundException(SEEN_NOT_FOUND);
+    }
     const { data, error } = await this.db.rpc("mail_thread_mark_seen", {
       p_restaurant_id: houseId,
       p_user_id: userId,
-      p_provider_id: providerId,
+      p_person_key: personKey,
       p_thread_key: key,
       p_through: through,
     });
@@ -1368,7 +1501,52 @@ export class MailService {
     if (typeof kept !== "string") {
       throw new NotFoundException(SEEN_NOT_FOUND);
     }
-    return { key, with: `vendor:${providerId}`, seenThrough: kept };
+    return { key, with: personKey, seenThrough: kept };
+  }
+
+  /**
+   * POST /mail/thread/unseen (r111 mail-gap g5): this reader keeps this thread
+   * as new again, "Mark as unread". The mark is personal, so every reader may
+   * make it for the people they may read (staff, vendors only); it writes the
+   * token's own row and no one else's. The SQL puts the mark just before the
+   * thread's newest inbound letter; a thread with none, or not this house's,
+   * is a 404 and nothing is written. The house and the reader are the token's.
+   */
+  async markUnseen(
+    houseId: string,
+    userId: string | null | undefined,
+    opts: { key?: unknown; with?: unknown },
+    callerRole?: string | null,
+  ): Promise<MailSeenAnswer> {
+    const key = typeof opts.key === "string" ? opts.key.trim() : "";
+    if (!key || key.length > 500) {
+      throw new BadRequestException("Name the thread to open.");
+    }
+    const personKey = seenKeyOf(opts.with);
+    if (!personKey) {
+      throw new BadRequestException("Name the thread's person.");
+    }
+    if (typeof userId !== "string" || !UUID_RE.test(userId)) {
+      throw new ForbiddenException(SEEN_NO_PERSON);
+    }
+    if (!personKey.startsWith("vendor:") && withholdsHouseLetters(callerRole)) {
+      throw new NotFoundException(SEEN_NOT_FOUND);
+    }
+    const { data, error } = await this.db.rpc("mail_thread_mark_unseen", {
+      p_restaurant_id: houseId,
+      p_user_id: userId,
+      p_person_key: personKey,
+      p_thread_key: key,
+    });
+    if (error) {
+      this.logger.error(`mail unseen mark failed: ${error.message}`);
+      throw new ServiceUnavailableException(UNSEEN_FAILED);
+    }
+    const kept = Array.isArray(data) ? data[0] : data;
+    if (typeof kept !== "string") {
+      throw new NotFoundException(UNSEEN_NOT_FOUND);
+    }
+    return { key, with: personKey, seenThrough: kept };
   }
 
   /**
@@ -1488,6 +1666,47 @@ export class MailService {
       }
     }
     return out;
+  }
+
+  /**
+   * GET /mail/reminders (r112 g3): the caller's own "Remind me if silent"
+   * letters that are still unanswered, oldest due first. A staff member sets
+   * none, so has none; a failed read is a 503, never "no reminders".
+   */
+  async reminders(
+    houseId: string,
+    callerRole: string | null | undefined,
+    userId: string | null | undefined,
+    nowMs: number = Date.now(),
+  ): Promise<SilentReminder[]> {
+    if (withholdsHouseLetters(callerRole) || !userId) return [];
+    try {
+      return await myReminders(this.db, houseId, userId, nowMs);
+    } catch (err) {
+      this.logger.error(`mail reminders read failed: ${err instanceof Error ? err.message : String(err)}`);
+      throw new ServiceUnavailableException(REMIND_READ_FAILED);
+    }
+  }
+
+  /** DELETE /mail/reminders/:id (r112 g3): drop one of the caller's own reminders. */
+  async dropReminder(
+    houseId: string,
+    callerRole: string | null | undefined,
+    userId: string | null | undefined,
+    letterId: string,
+  ): Promise<{ letterId: string; dropped: true }> {
+    if (withholdsHouseLetters(callerRole) || !userId || !UUID_RE.test(letterId ?? "")) {
+      throw new NotFoundException(REMIND_NOT_YOURS);
+    }
+    let ok: boolean;
+    try {
+      ok = await dropReminder(this.db, houseId, userId, letterId);
+    } catch (err) {
+      this.logger.error(`mail reminder drop failed: ${err instanceof Error ? err.message : String(err)}`);
+      throw new ServiceUnavailableException(REMIND_READ_FAILED);
+    }
+    if (!ok) throw new NotFoundException(REMIND_NOT_YOURS);
+    return { letterId, dropped: true };
   }
 
   /**
