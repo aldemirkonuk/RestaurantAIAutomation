@@ -536,6 +536,7 @@
     "owner",
     "manager"
   ],
+  "POST /procurement/receiving/unverified/:orderId/invoice-request (ReceivingController.askForInvoice)": "open",
   "GET /procurement/receiving/orders/:id/received (ReceivingController.receivedSoFar)": "open",
   "GET /procurement/receiving/queue (ReceivingController.queue)": [
     "owner",
@@ -576,6 +577,7 @@
     "manager"
   ],
   "GET /recipes/:restaurantId/dishes/:dishId (DishesController.getDishRecipe)": "open",
+  "GET /recipes/:restaurantId/dishes/:dishId/drawn-by (DishesController.drawnBy)": "open",
   "GET /recipes/:restaurantId/dishes/:dishId/versions (DishesController.listDishVersions)": "open",
   "GET /recipes/:restaurantId/dishes/:dishId/versions/:versionId (DishesController.readDishVersion)": "open",
   "PUT /recipes/:restaurantId/dishes/:dishId (DishesController.saveDishRecipe)": [

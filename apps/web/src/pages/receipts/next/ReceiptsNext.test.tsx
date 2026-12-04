@@ -941,7 +941,8 @@ describe('ReceiptsNext — papers that read cleanly reach a swipe (W44)', () => 
     api.clean = [];
     api.unverifiedFails = new Error('receiving endpoint 500');
     render(<ReceiptsNext />, { wrapper });
-    expect(await screen.findByText(/Deliveries counted at the door: unknown/)).toBeTruthy();
+    // The door strip says it in DoorWorklist's words now (r112 invoices-r112-5).
+    expect(await screen.findByText(/At the door: unknown/)).toBeTruthy();
   });
 
   it('pending then an empty answer: the same nodes sit above the grid, so its top never moves (r106 CLS)', async () => {

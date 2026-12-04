@@ -87,3 +87,16 @@
   .cl-rcp-pick { min-height: 44px; }
 }
 .cl-rcp-pick-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* Swap a good: keep or clear a swapped line's usable share (r111 drinks-g5). 44 px on touch; no motion. */
+.cl-swap-share { border: 0; padding: 0; margin: 8px 0; display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; color: var(--ink); }
+.cl-swap-share legend { padding: 0; margin-bottom: 4px; color: var(--ink-2); }
+.cl-swap-share label { display: inline-flex; align-items: center; gap: 6px; }
+@media (max-width: 719px), (pointer: coarse) { .cl-swap-share label { min-height: 44px; } }
+/* The owner sheets (Swap a good, Link lines to your shelf) draw in a portal, outside .cl-rcp, so the page's
+   44 px rule never reached their buttons and boxes (r111 walk W2: 30 px tall at 375). Same size, same query. */
+@media (max-width: 719px), (pointer: coarse) {
+  .cl-sheet .cl-btn,
+  .cl-sheet .cl-field,
+  .cl-sheet .cl-rcp-pick { min-height: 44px; }
+  .cl-sheet .cl-btn { padding-inline: 12px; }
+}

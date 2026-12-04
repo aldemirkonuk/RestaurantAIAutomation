@@ -14,6 +14,7 @@ describe("POST /pos-hub/import/:restaurantId/day", () => {
       {} as PosHubService,
       {} as any,
       {} as any,
+      {} as any,
       { importDay } as unknown as PosDayImportService,
       { assertCanManageRestaurant: assert } as unknown as OrganizationsService,
     );

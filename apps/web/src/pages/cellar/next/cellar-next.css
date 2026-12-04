@@ -1215,6 +1215,32 @@ textarea.cl-field {
   .cl-spine-nav { min-width: 480px; justify-content: flex-end; }
 }
 
+/* The house allergen chart (r112 inventory-g5). On screen it lives in a wide Sheet and
+   scrolls sideways; on paper it is drawn alone while html[data-print-chart] is set:
+   one table per section, the header row repeated on every page, a glyph beside every
+   word so a black-and-white printer keeps the meaning. No animation, no overlay. */
+.cl-chart-table th, .cl-chart-table td { font-size: 12px; white-space: nowrap; }
+.cl-chart-glyph { display: inline-block; min-width: 1ch; text-align: center; }
+.cl-print-chart { display: none; }
+@page allergen-chart { size: A4 landscape; margin: 10mm; }
+@media print {
+  html[data-print-chart] body > *:not(.cl-print-chart) { display: none !important; }
+  html[data-print-chart] .cl-print-chart {
+    display: block; page: allergen-chart; width: 100%; box-sizing: border-box;
+    color: #000; background: #fff; font-size: 9pt; line-height: 1.3;
+  }
+  .cl-print-chart h1 { font-size: 16pt; margin: 0 0 4pt; }
+  .cl-print-chart .cl-chart-section { overflow: visible !important; }
+  .cl-print-chart table { width: 100%; border-collapse: collapse; margin: 0 0 10pt; }
+  .cl-print-chart thead { display: table-header-group; }
+  .cl-print-chart tr { break-inside: avoid; }
+  .cl-print-chart caption { color: #000; font-weight: 700; text-align: left; }
+  .cl-print-chart th, .cl-print-chart td {
+    border: 0.5pt solid #000; padding: 2pt 3pt; color: #000; background: #fff;
+    font-size: 8pt; white-space: normal;
+  }
+}
+
 /* The bottle label (r111 drinks-r111-g3): hidden on screen; drawn alone on its own 62 x 40 mm page while the
    button has set html[data-print-label]. A named page, so the card and the spec book keep their own paper.
    A print, not a motion: nothing animates, and the button has only the standard pressed state. */
@@ -1262,32 +1288,6 @@ textarea.cl-field {
 @media print {
   html[data-print-prep] body > *:not(.cl-print-prep) { display: none !important; }
   html[data-print-prep] .cl-print-prep { display: block; padding: 24px; color: #000; background: #fff; font-size: 14px; line-height: 1.5; }
-}
-
-/* The house allergen chart (r112 inventory-g5). On screen it lives in a wide Sheet and
-   scrolls sideways; on paper it is drawn alone while html[data-print-chart] is set:
-   one table per section, the header row repeated on every page, a glyph beside every
-   word so a black-and-white printer keeps the meaning. No animation, no overlay. */
-.cl-chart-table th, .cl-chart-table td { font-size: 12px; white-space: nowrap; }
-.cl-chart-glyph { display: inline-block; min-width: 1ch; text-align: center; }
-.cl-print-chart { display: none; }
-@page allergen-chart { size: A4 landscape; margin: 10mm; }
-@media print {
-  html[data-print-chart] body > *:not(.cl-print-chart) { display: none !important; }
-  html[data-print-chart] .cl-print-chart {
-    display: block; page: allergen-chart; width: 100%; box-sizing: border-box;
-    color: #000; background: #fff; font-size: 9pt; line-height: 1.3;
-  }
-  .cl-print-chart h1 { font-size: 16pt; margin: 0 0 4pt; }
-  .cl-print-chart .cl-chart-section { overflow: visible !important; }
-  .cl-print-chart table { width: 100%; border-collapse: collapse; margin: 0 0 10pt; }
-  .cl-print-chart thead { display: table-header-group; }
-  .cl-print-chart tr { break-inside: avoid; }
-  .cl-print-chart caption { color: #000; font-weight: 700; text-align: left; }
-  .cl-print-chart th, .cl-print-chart td {
-    border: 0.5pt solid #000; padding: 2pt 3pt; color: #000; background: #fff;
-    font-size: 8pt; white-space: normal;
-  }
 }
 
 /* The recipe card (r104 drinks need 4): hidden on screen; drawn alone on paper
@@ -1379,12 +1379,6 @@ textarea.cl-field {
    drop the page 11 px above 640 px; at 640 px and under .cl-offer-room already holds two lines. No motion. */
 @media (min-width: 641px) { .cl-loose-room { min-height: max(1lh, 30px); } }
 
-/* Swap a good: keep or clear a swapped line's usable share (r111 drinks-g5). 44 px on touch; no motion. */
-.cl-swap-share { border: 0; padding: 0; margin: 8px 0; display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; color: var(--ink); }
-.cl-swap-share legend { padding: 0; margin-bottom: 4px; color: var(--ink-2); }
-.cl-swap-share label { display: inline-flex; align-items: center; gap: 6px; }
-@media (max-width: 719px), (pointer: coarse) { .cl-swap-share label { min-height: 44px; } }
-
 /* Build order (r111 drinks-g1): Move up / Move down on an editable recipe line. The slide is useSortFlip's (transform only). */
 .cl-rcp-edit { grid-template-areas: 'what what what' 'qty unit unit' 'switch switch remove' 'order order order'; }
 .cl-rcp-order { grid-area: order; display: inline-flex; gap: 4px; justify-self: end; }
@@ -1401,14 +1395,6 @@ textarea.cl-field {
 
 
 
-/* The owner sheets (Swap a good, Link lines to your shelf) draw in a portal, outside .cl-rcp, so the page's
-   44 px rule never reached their buttons and boxes (r111 walk W2: 30 px tall at 375). Same size, same query. */
-@media (max-width: 719px), (pointer: coarse) {
-  .cl-sheet .cl-btn,
-  .cl-sheet .cl-field,
-  .cl-sheet .cl-rcp-pick { min-height: 44px; }
-  .cl-sheet .cl-btn { padding-inline: 12px; }
-}
 
 
 /* The cocktail register's controls are a thumb's size on a phone or a touch screen (r108 walk N3, r109 drinks-4: Copy,

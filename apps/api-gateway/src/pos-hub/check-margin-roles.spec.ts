@@ -17,6 +17,9 @@ function build() {
     { getCheckMargin } as any,
     {} as any,
     {} as any,
+    {} as any,
+    {} as any,
+    {} as any,
   );
   return { controller, getCheckMargin };
 }

@@ -23,7 +23,6 @@ import { CatalogMatcherService, HISTORY_SOURCE } from "./catalog-matcher.service
 import { PosHubService } from "./pos-hub.service";
 import { PosDayImportService } from "./day-import";
 import { OrganizationsService } from "../organizations/organizations.service";
-import { CurrentUser } from "../auth/decorators/current-user.decorator";
 import { PosMappingReviewService } from "./pos-mapping-review.service";
 import { PosHistoryImportService } from "./pos-history-import.service";
 import { bellNoteForTill } from "./refused-checks-note";

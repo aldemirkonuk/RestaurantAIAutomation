@@ -226,7 +226,7 @@ describe('swap a good in every drink (r108 drinks-g10)', () => {
     // Both previews of a drink carry the share while Keep is chosen.
     await waitFor(() => expect(h.post.mock.calls.filter(([u]) => u.includes('/c-neg')).length).toBe(2));
     expect(h.post.mock.calls.filter(([u]) => u.includes('/c-neg')).map(([, b]) => b.lines[0].usablePct)).toEqual([95, 95]);
-    await act(async () => fireEvent.click(screen.getByTestId('swap-confirm')));
+    await confirmWhenRead();
     await waitFor(() => expect(h.put).toHaveBeenCalledTimes(2));
     for (const [, b] of h.put.mock.calls) expect(b.lines[b.lines.length - 1]).toMatchObject({ inventoryId: 'i-gin2', usablePct: 95 });
     expect(await screen.findByTestId('swap-share-said')).toHaveTextContent('Usable share kept for Better gin: Gin 95%.');
@@ -236,7 +236,7 @@ describe('swap a good in every drink (r108 drinks-g10)', () => {
     await choose('Better gin');
     fireEvent.click(within(screen.getByTestId('swap-share')).getByRole('radio', { name: /Clear it/ }));
     await waitFor(() => expect(h.post.mock.calls.filter(([u]) => u.includes('/c-neg')).map(([, b]) => b.lines[0].usablePct)).toContain(null));
-    await act(async () => fireEvent.click(screen.getByTestId('swap-confirm')));
+    await confirmWhenRead();
     await waitFor(() => expect(h.put).toHaveBeenCalledTimes(2));
     const [, body] = h.put.mock.calls.find(([u]) => u.endsWith('/c-col'))!;
     expect(body.lines[1]).toMatchObject({ inventoryId: 'i-gin2', usablePct: null });
@@ -257,7 +257,7 @@ describe('swap a good in every drink (r108 drinks-g10)', () => {
     ]);
     await choose('Better gin');
     expect(screen.queryByTestId('swap-share')).toBeNull();
-    await act(async () => fireEvent.click(screen.getByTestId('swap-confirm')));
+    await confirmWhenRead();
     await waitFor(() => expect(h.put).toHaveBeenCalledTimes(2));
     expect(h.put.mock.calls.find(([u]) => u.endsWith('/c-col'))![1].lines[0].usablePct).toBe(100);
     await screen.findByTestId('swap-outcomes');
@@ -266,7 +266,8 @@ describe('swap a good in every drink (r108 drinks-g10)', () => {
 
   it('the share question is 44 px on touch and does not move', async () => {
     const { readFileSync } = await import('node:fs');
-    const css = readFileSync(`${__dirname}/../cellar-next.css`, 'utf8').replace(/\s+/g, ' ');
+    // The rule moved into recipe-bits.css with the sheet's other cl-* rules (r112 inventory g8).
+    const css = readFileSync(`${__dirname}/recipe-bits.css`, 'utf8').replace(/\s+/g, ' ');
     expect(css).toContain('@media (max-width: 719px), (pointer: coarse) { .cl-swap-share label { min-height: 44px; } }');
     const rules = css.slice(css.indexOf('.cl-swap-share {'));
     expect(rules.slice(0, rules.indexOf('@media'))).not.toMatch(/transition|animation/);
@@ -278,7 +279,7 @@ describe('swap a good in every drink (r108 drinks-g10)', () => {
     await choose('Better gin');
     await waitFor(() => expect(screen.getByTestId('swap-plan')).toHaveTextContent('Mai Tai: its cost could not be previewed: a line is made in the house'));
     expect(h.post).not.toHaveBeenCalled();
-    await act(async () => fireEvent.click(screen.getByTestId('swap-confirm')));
+    await confirmWhenRead();
     await waitFor(() => expect(h.put).toHaveBeenCalledTimes(1));
     expect(h.put.mock.calls[0][1].lines[0]).toEqual(made);
   });
@@ -292,7 +293,7 @@ describe('swap a good in every drink (r108 drinks-g10)', () => {
       if (url.includes('loose-lines')) await held;
       return was(url);
     });
-    await act(async () => fireEvent.click(screen.getByTestId('swap-confirm')));
+    await confirmWhenRead();
     await waitFor(() => expect(h.put).toHaveBeenCalledTimes(2));
     expect(screen.getByTestId('swap-confirm')).toBeDisabled();
     fireEvent.click(screen.getByTestId('swap-confirm'));
@@ -308,7 +309,7 @@ describe('swap a good in every drink (r108 drinks-g10)', () => {
       if (url.includes('loose-lines')) throw Object.assign(new Error('503'), { response: { status: 503, data: {} } });
       return was(url);
     });
-    await act(async () => fireEvent.click(screen.getByTestId('swap-confirm')));
+    await confirmWhenRead();
     await waitFor(() => expect(h.put).toHaveBeenCalledTimes(2));
     await screen.findByTestId('swap-reread-failed');
     expect(screen.getByTestId('swap-reread-failed')).toHaveTextContent('The drinks could not be read again; close and reopen before the next swap.');
@@ -334,7 +335,7 @@ describe('swap a good in every drink (r108 drinks-g10)', () => {
     h.put.mockReset().mockRejectedValue({ response: { status: 409, data: { message: 'stale' } } });
     await choose('Better gin');
     expect(screen.getByTestId('swap-share')).toBeInTheDocument();
-    await act(async () => fireEvent.click(screen.getByTestId('swap-confirm')));
+    await confirmWhenRead();
     const out = await screen.findByTestId('swap-outcomes');
     expect(out).toHaveTextContent('Someone saved Negroni first');
     expect(out).toHaveTextContent('Someone saved Collins first');
@@ -347,7 +348,7 @@ describe('swap a good in every drink (r108 drinks-g10)', () => {
       .mockResolvedValueOnce({ data: { versionId: 'n', version: 2, lines: [] } })
       .mockRejectedValueOnce({ response: { status: 409, data: { message: 'stale' } } });
     await choose('Better gin');
-    await act(async () => fireEvent.click(screen.getByTestId('swap-confirm')));
+    await confirmWhenRead();
     const said = await screen.findByTestId('swap-share-said');
     expect(said).toHaveTextContent('Usable share kept for Better gin on Negroni: Gin 95%.');
     expect(said).not.toHaveTextContent('Collins');
@@ -360,7 +361,7 @@ describe('swap a good in every drink (r108 drinks-g10)', () => {
       .mockRejectedValueOnce({ response: { status: 409, data: { message: 'stale' } } });
     await choose('Better gin');
     fireEvent.click(within(screen.getByTestId('swap-share')).getByRole('radio', { name: /Clear it/ }));
-    await act(async () => fireEvent.click(screen.getByTestId('swap-confirm')));
+    await confirmWhenRead();
     expect(await screen.findByTestId('swap-share-said')).toHaveTextContent(
       'Usable share cleared on the swapped lines of Negroni (Gin 95%); Better gin is counted whole until one is set.',
     );
@@ -383,6 +384,8 @@ describe('Confirm holds while a swap is saving, and keeps its words (r110 drinks
   it('Confirm is off from the first click until the save answers, before any read is asked for', async () => {
     await choose('Better gin');
     const confirm = () => screen.getByTestId('swap-confirm') as HTMLButtonElement;
+    // Confirm first waits for the cost previews (r112 inventory-6); the hold under test starts at the click.
+    await waitFor(() => expect(confirm()).not.toBeDisabled());
     const words = confirm().textContent;
     let release: (v: unknown) => void = () => {};
     const held = new Promise((r) => (release = r));

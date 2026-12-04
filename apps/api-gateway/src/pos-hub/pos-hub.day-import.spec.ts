@@ -189,6 +189,7 @@ const ingestResult = (stock: Partial<PosIngestResult["stock"]> = {}): PosIngestR
     stock: { lines: 3, notStock: 0, booked: 1, alreadyBooked: 1, queued: { unmapped: 1, no_sale_volume: 0 }, failed: 0, ...stock } as any,
     bellNote: null,
     refusedImportedDay: 0,
+    historyReplaced: null,
   }) as PosIngestResult;
 
 describe("PosDayImportService.importDay", () => {

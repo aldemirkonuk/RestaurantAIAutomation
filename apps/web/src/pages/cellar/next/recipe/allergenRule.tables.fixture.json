@@ -17,7 +17,8 @@
       "lupin": "free",
       "molluscs": "free"
     },
-    "unstatedBy": []
+    "unstatedBy": [],
+    "unstatedGoods": []
   },
   "partial": {
     "readable": true,
@@ -39,6 +40,12 @@
     },
     "unstatedBy": [
       "Lemon juice"
+    ],
+    "unstatedGoods": [
+      {
+        "name": "Lemon juice",
+        "inventoryId": "a0000000-0000-4000-8000-000000000003"
+      }
     ]
   },
   "unread": {
