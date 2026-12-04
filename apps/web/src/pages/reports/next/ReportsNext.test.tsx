@@ -37,6 +37,7 @@ import { ranked } from './rp-rank';
 import { DEFAULT_ON, DEFAULT_SLOTS, SHEET_MIN_H, SHEET_MIN_W } from './rp-sheet';
 import { heldBackFailure } from './rp-format';
 import { isStrip, STRIP_ROWS } from './rp-strip';
+import { withheldSentences } from './rp-registers-trade';
 
 /**
  * The two registers added in the fourth pass decode heavily on the way in
@@ -892,6 +893,23 @@ describe('ReportsNext — the palette never fabricates', () => {
         /insight register could not be read \(gateway down\)/,
       ),
     ).toBeInTheDocument();
+  });
+
+  it('[REVERT-FAILS] a feed kept whole from this role says so, in the opening and in Ask the book (r108)', () => {
+    // Restored after the #2209 merge took #2204's ReadingRows and dropped this
+    // case: a feed the gateway keeps whole from staff is not a quiet house.
+    const held = ok(CATALOGUE.reading.select({ insights: [], withheldForRole: 3 }));
+    hook.current = { ...base(), reading: held, registers: { ...base().registers, reading: held } } as never;
+    paint();
+    const said = withheldSentences(3);
+    expect(within(screen.getByRole('banner')).getByText(said)).toBeInTheDocument();
+    expect(screen.queryByText('The engine has nothing to say about this restaurant yet.')).toBeNull();
+    // Not day 1 either: the house has sentences, just none for this role.
+    expect(screen.queryByTestId('rp-opening-step')).toBeNull();
+    fireEvent.click(screen.getByText('Ask the book ⌘K'));
+    const dialog = screen.getByRole('dialog', { name: 'Ask the book' });
+    expect(within(dialog).getByText(said)).toBeInTheDocument();
+    expect(within(dialog).queryByText(/no sentence for this restaurant yet/)).toBeNull();
   });
 });
 

@@ -151,6 +151,21 @@ describe("no route's access changed except as decided (ADR 0164)", () => {
     // RecipesController (ADR 0360, F13) names owner AND manager on its one
     // write, the recipe save; its three reads stay "open" (staff read a
     // recipe without money, which the service withholds, not the guard).
+    // DocumentsController is the PR 2981 seam gate's fix (2026-12-04, B1):
+    // `GET :id/price-moves` answers the house's landed lot cost
+    // (`inventory_lots.unit_cost`) and carried only `JwtAuthGuard`, so it now
+    // carries RolesGuard + @Roles("owner", "manager") on the method, the
+    // receiving queue's pattern. Its other 20 routes are recorded "open"
+    // because the class guard is `JwtAuthGuard` alone (the delivery door is
+    // staff's); the money writes among them refuse non-holders inside the
+    // handler (`assertHoldsHouseMoney`, pinned by documents.money-gate.spec.ts),
+    // which this table does not measure. Pinned end to end by
+    // procurement/documents/price-moves-needs-a-manager.spec.ts.
+    // B2 (merge train, 2026-12-04) carries three more DocumentsController
+    // reads, all recorded "open" for the same reason: `arrivals` (file
+    // names and outcomes, no money), and `export/verified.csv` and
+    // `:id/held-costs`, which refuse a non-holder in the handler
+    // (`holdsHouseMoney`). 23 of its 24 rows are open.
     expect(controllersWithRoles()).toEqual([
       "analytics/analytics.controller.ts",
       "ask-ai/ask-ai.controller.ts",
@@ -168,6 +183,7 @@ describe("no route's access changed except as decided (ADR 0164)", () => {
       "inventory-ledger/inventory-ledger.controller.ts",
       "price-index/price-index.controller.ts",
       "procurement/documents/credits.controller.ts",
+      "procurement/documents/documents.controller.ts",
       "procurement/receiving.controller.ts",
       "promotions/promotions.controller.ts",
       "recipes/dishes.controller.ts",

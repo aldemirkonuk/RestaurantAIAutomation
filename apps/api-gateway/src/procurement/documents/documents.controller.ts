@@ -20,6 +20,8 @@ import {
   ApiTags,
 } from "@nestjs/swagger";
 import { JwtAuthGuard } from "../../auth/guards/jwt-auth.guard";
+import { RolesGuard } from "../../auth/guards/roles.guard";
+import { Roles } from "../../auth/decorators/roles.decorator";
 import { CurrentUser } from "../../auth/decorators/current-user.decorator";
 import { DatabaseService } from "../../database/database.service";
 import { DocumentIntakeService } from "./document-intake.service";
@@ -167,6 +169,11 @@ function requireUuid(value: string, label: string): void {
  * (`assertHoldsHouseMoney`, `document-money-gate.ts`) before any seal is
  * minted, redeemed or read. The upload answers a non-holder with the door's
  * keys only and `amountsWithheld: true`.
+ *
+ * One read is refused on the route itself: `GET :id/price-moves` answers the
+ * house's landed lot cost, so it carries `RolesGuard` + `@Roles("owner",
+ * "manager")` on the method, the receiving queue's pattern. The class guard
+ * is still `JwtAuthGuard` alone.
  *
  * NOT COVERED, for every caller staff included:
  * - The upload still pairs. `ingest` → `linkAndMatch` links the document to a
@@ -1675,7 +1682,19 @@ export class DocumentsController {
     };
   }
 
+  /**
+   * The answer carries the house's landed lot cost (`inventory_lots.unit_cost`)
+   * for every mapped good on the paper, so it is an owner's or a manager's
+   * read, refused on the server, not only hidden on the page (PR 2981 seam
+   * gate, 2026-12-04). Before this the route carried only the class
+   * `JwtAuthGuard`, and both web callers asked for it whatever the role.
+   * `RolesGuard` is exact (ADR 0164): staff, a role-less session and `admin`
+   * get 403 before the handler reads anything. Pinned by
+   * `price-moves-needs-a-manager.spec.ts` and `route-access.expected.json`.
+   */
   @Get(":id/price-moves")
+  @UseGuards(RolesGuard)
+  @Roles("owner", "manager")
   @ApiOperation({
     summary: "Lines whose cost moved against the good's last invoiced cost",
     description:
