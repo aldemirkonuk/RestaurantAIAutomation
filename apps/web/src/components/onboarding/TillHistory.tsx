@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { getErrorStatus, isUnconfirmedWrite } from '../../services/api/client'
 import { importTillHistory, type TillHistoryAnswer } from '../../services/api/posHub'
+import { TillPars } from './TillPars'
 
 /** The gateway's limit for a till export (history-import.ts HISTORY_MAX_BYTES). */
 export const TILL_EXPORT_MAX_BYTES = 5 * 1024 * 1024
@@ -35,6 +36,7 @@ export function TillHistory({ houseId }: { houseId: string | null | undefined })
   // time is the page's own advice, so a second export must have somewhere to go.
   const [answer, setAnswer] = useState<TillHistoryAnswer | null>(null)
   const sending = useRef(false)
+  const [reads, setReads] = useState(0)
 
   const send = async (file: File | undefined) => {
     if (!file || sending.current || !houseId) return
@@ -50,6 +52,7 @@ export function TillHistory({ houseId }: { houseId: string | null | undefined })
         setState({ kind: 'refused', words: read.fileRefused })
       } else {
         setAnswer(read)
+        setReads((n) => n + 1)
         setState({ kind: 'ask' })
       }
     } catch (cause) {
@@ -69,7 +72,7 @@ export function TillHistory({ houseId }: { houseId: string | null | undefined })
 
   return (
     <div className="py-6 font-serif text-2xl" data-testid="house-till-history">
-      <span className="block text-xs uppercase tracking-[0.12em] text-[#1a5e6b]">Optional · for your counts</span>
+      <span className="block text-xs uppercase tracking-[0.12em] text-[#1a5e6b]">Optional · for your counts and pars</span>
       <span className="mt-2 block">Your till&apos;s last 90 days</span>
       {answer && state.kind !== 'reading' && (
         <div className="mt-2 font-sans text-base" role="status">
@@ -117,6 +120,8 @@ export function TillHistory({ houseId }: { houseId: string | null | undefined })
               {line}
             </p>
           ))}
+          {/* Read again after each export: a second month changes D and every figure. */}
+          {houseId && answer.daysRead > 0 && <TillPars key={reads} houseId={houseId} />}
         </div>
       )}
       {state.kind === 'reading' ? (

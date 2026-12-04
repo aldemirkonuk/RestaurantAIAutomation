@@ -14,6 +14,8 @@ export interface CountGood {
   par: number | null
   /** The good's own vendor; null when it has none. */
   providerId: string | null
+  /** The house itself stated this par (restaurant_inventory.par_stated_at), e.g. kept from its till. */
+  parStated?: boolean
 }
 
 type Raw = Record<string, unknown>
@@ -35,6 +37,7 @@ export function toCountGood(row: unknown): CountGood | null {
     lastCountedAt: text(r.lastCountedAt) ?? text(r.last_counted_at),
     par: wholePar(r.thresholdMin ?? r.threshold_min),
     providerId: text(r.providerId) ?? text(r.provider_id),
+    parStated: text(r.parStatedAt) !== null || text(r.par_stated_at) !== null,
   }
 }
 
@@ -70,9 +73,13 @@ export interface FirstOrderLine {
  */
 export const DEFAULT_PARS: readonly number[] = [3, 6]
 
-/** True when the house has not chosen its pars and this good's par is one the system set. */
-export function parIsUnchosen(par: number | null, parsConfigured: boolean): boolean {
-  return !parsConfigured && par !== null && DEFAULT_PARS.includes(par)
+/**
+ * True when the house has not chosen its pars and this good's par is one the
+ * system set. A par the house stated itself (kept from its till's sales,
+ * r112 onboarding g1) is chosen whatever its value.
+ */
+export function parIsUnchosen(par: number | null, parsConfigured: boolean, parStated = false): boolean {
+  return !parsConfigured && !parStated && par !== null && DEFAULT_PARS.includes(par)
 }
 
 export function firstOrderLines(
@@ -85,7 +92,7 @@ export function firstOrderLines(
   for (const g of goods) {
     const have = counted[g.id]
     if (typeof have !== 'number' || g.par === null) continue
-    if (parIsUnchosen(g.par, parsConfigured)) continue
+    if (parIsUnchosen(g.par, parsConfigured, g.parStated)) continue
     if (g.uom !== null && g.uom !== 'bottle') continue
     const qty = Math.max(0, g.par - have)
     if (qty === 0) continue
