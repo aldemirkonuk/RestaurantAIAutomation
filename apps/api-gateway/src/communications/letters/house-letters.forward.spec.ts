@@ -22,6 +22,7 @@ const GONE = "eeeeeeee-0000-4000-8000-eeeeeeeeeeee";
 const LETTER = "11111111-0000-4000-8000-111111111111";
 const THEIRS = "22222222-0000-4000-8000-222222222222";
 const UNSENT = "33333333-0000-4000-8000-333333333333";
+const DELETED = "55555555-0000-4000-8000-555555555555";
 const VENDOR = "44444444-0000-4000-8000-444444444444";
 const MB = 1024 * 1024;
 
@@ -38,6 +39,12 @@ function build() {
         email_headers: { from: "Jane Doe <jane@guest.example>", subject: "Peanuts" },
       },
       { id: THEIRS, restaurant_id: OTHER, direction: "inbound", message_text: "not yours", email_headers: {} },
+      {
+        id: DELETED, restaurant_id: HOUSE, provider_id: null, kind: "guest", from_address: "jane@guest.example", to_addresses: [],
+        direction: "inbound", sent_at: null, received_at: "2025-01-03T10:00:00.000Z", created_at: "2025-01-03T10:00:01.000Z",
+        raw_deleted_at: "2026-12-01T00:00:00.000Z",
+        message_text: "[The raw mail was deleted on 2026-12-01 ...]", email_headers: {},
+      },
       { id: UNSENT, restaurant_id: HOUSE, direction: "outbound", sent_at: null, status: "QUEUED", message_text: "x", email_headers: {} },
     ],
     providers: [{ id: VENDOR, restaurant_id: HOUSE, name: "Ege Balik", contact_email: "orders@ege.example", primary_contact: null, deleted_at: null }],
@@ -123,6 +130,12 @@ describe("forwarding a letter (r112 g5)", () => {
     const t = build();
     await expect(t.queue({ to: "chef@lokanta.example", forwardOf: THEIRS })).rejects.toThrow(NotFoundException);
     await expect(t.queue({ to: "chef@lokanta.example", forwardOf: UNSENT })).rejects.toThrow(/has not left the house/);
+  });
+
+  it("a letter whose words mail retention deleted is 422 and nothing is queued", async () => {
+    const t = build();
+    await expect(t.queue({ to: "chef@lokanta.example", forwardOf: DELETED })).rejects.toThrow(/deleted under the house's mail retention/);
+    expect(t.outbound()).toHaveLength(0);
   });
 
   it("staff are refused (403) on the send and on the ask; a forward answers no letter", async () => {

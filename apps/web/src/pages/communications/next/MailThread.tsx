@@ -196,7 +196,7 @@ function Letter({
             Details
           </button>
         )}
-        {onForward && (inbound || m.sentAt) && (
+        {onForward && (inbound || m.sentAt) && !m.rawDeletedAt && (
           <button
             type="button"
             data-testid="letter-forward"
