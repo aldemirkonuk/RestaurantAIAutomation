@@ -56,6 +56,9 @@ export interface HistoryReading {
   netForeignCount: number;
   /** A refusal of the whole file, in words. When set, `sales` is empty. */
   fileRefused: string | null;
+  /** Of `refusedCount`: rows whose quantity is below 0 (a refund or a void), and rows of exactly 0. */
+  negativeQty: number;
+  zeroQty: number;
 }
 
 const norm = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
@@ -181,7 +184,7 @@ export function readHistoryCsv(
   opts: { todayDay: string; moneySet: boolean; currency?: string | null },
 ): HistoryReading {
   const empty = (fileRefused: string): HistoryReading => ({
-    sales: [], rowsRead: 0, days: 0, refused: [], refusedCount: 0, netDropped: false, netForeign: [], netForeignCount: 0, fileRefused,
+    sales: [], rowsRead: 0, days: 0, refused: [], refusedCount: 0, netDropped: false, netForeign: [], netForeignCount: 0, fileRefused, negativeQty: 0, zeroQty: 0,
   });
   if (Buffer.byteLength(text, "utf8") > HISTORY_MAX_BYTES) {
     return empty("The file is over 5 MB. Export fewer days, or one report per month.");
@@ -214,6 +217,8 @@ export function readHistoryCsv(
     if (refused.length < HISTORY_MAX_NAMED) refused.push(what);
   };
   const byKey = new Map<string, HistorySale>();
+  let negativeQty = 0;
+  let zeroQty = 0;
   let netDropped = false;
   const netForeign: string[] = [];
   let netForeignCount = 0;
@@ -243,6 +248,8 @@ export function readHistoryCsv(
       continue;
     }
     if (qty <= 0) {
+      if (qty < 0) negativeQty++;
+      else zeroQty++;
       refuse(`${said}: not read, the quantity is 0 or less (a refund or a void)`);
       continue;
     }
@@ -310,5 +317,7 @@ export function readHistoryCsv(
     netForeign,
     netForeignCount,
     fileRefused: null,
+    negativeQty,
+    zeroQty,
   };
 }
