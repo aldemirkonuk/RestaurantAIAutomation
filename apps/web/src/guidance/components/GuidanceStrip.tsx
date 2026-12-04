@@ -1,4 +1,4 @@
-import { motion } from 'framer-motion'
+import { m } from 'framer-motion'
 import { useReducedMotion } from '../../lib/mudavym/motion'
 import { cn } from '../../lib/utils'
 
@@ -38,7 +38,7 @@ export function GuidanceStrip({
   // ADR 0112: reduced motion is no animation at all, the opacity fade included.
   const reduced = useReducedMotion()
   return (
-    <motion.div
+    <m.div
       role="region"
       aria-label={ariaLabel}
       aria-live="polite"
@@ -90,6 +90,6 @@ export function GuidanceStrip({
           {bodyId ? <span id={bodyId} className="sr-only">{body}</span> : null}
         </div>
       </div>
-    </motion.div>
+    </m.div>
   )
 }
