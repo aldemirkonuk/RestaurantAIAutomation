@@ -9,6 +9,7 @@
 import { useEffect, useId, useState } from 'react';
 import { AlertTriangle, Search } from 'lucide-react';
 import type { ShelfItem } from '../../../../services/api/recipes';
+import './recipe-bits.css';
 import { useShelf } from './useRecipe';
 import AddToShelf from './AddToShelf';
 import type { RecipeUnit } from './units';

@@ -19,7 +19,7 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import '../cellar-next.css';
+import './recipe-bits.css';
 import { Sheet } from '../../../../components/mudavym/Sheet';
 import { useAuth } from '../../../../contexts/AuthContext';
 import {
