@@ -25,6 +25,18 @@
     width: 28px;
     height: 28px;
   }
+  /* Full screen at phone width (r111-6): a thumb target is 44 px high. The height is padding on the control's
+     own box, so its type stays the size it was; nothing moves or fades. */
+  .rp-flat .rp-flat__back,
+  .rp-flat .rp-mini,
+  .rp-flat .rp-working-toggle {
+    min-height: 44px;
+    padding-top: 10px;
+    padding-bottom: 10px;
+  }
+  .rp-flat .rp-flat__back {
+    min-width: 44px;
+  }
 }
 
 /* z-index: the shell tops out at 45 (house-offline-banner.css), house
