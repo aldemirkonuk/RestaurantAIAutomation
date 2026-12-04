@@ -544,6 +544,7 @@ describe("CsvParserService.read: a kitchen sheet's Section and Dish (r110 menu-r
   });
 
   it("a named column no field takes is said, never dropped in silence; a blank header is no column", () => {
+    // "Notes": a header no field takes ("Allergens" is read as printed marks once #2277 lands).
     const { items, issues } = parser().read("Name,Notes,,Bottle\r\nOpus One,sulphites,,64\r\n");
     expect(items[0]).toMatchObject({ name: "Opus One", bottle_price: 64 });
     expect(issues).toEqual([{ row: 1, reason: "column_not_read", raw: "Notes" }]);
