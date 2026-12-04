@@ -47,6 +47,8 @@ import { CurrentUser } from "../auth/decorators/current-user.decorator";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
 import { NonProductionGuard } from "./guards/non-production.guard";
 import { ingressAuthenticationResults } from "./sender-authentication";
+import { PlatformOperatorGuard } from "../common/orchestrator/platform-operator.service";
+import { ForceGmailFetchDto } from "./dto/force-gmail-fetch.dto";
 import { assertInventoryBelongsToRestaurant } from "../common/tenant/assert-inventory-belongs-to-restaurant";
 import { houseFromName } from "./house-from-name";
 import {
@@ -1358,7 +1360,10 @@ export class CommunicationsController {
   // push, so it has no OIDC token to present — it falls under the class-level
   // JwtAuthGuard. The web UI (useForceFetchReplies) already sends a Bearer JWT.
   // Left reachable in production on purpose: recovering missed vendor replies
-  // after a redeploy resets the historyId is a real production need.
+  // after a redeploy resets the historyId is a real production need. It acts on
+  // the PLATFORM's shared inbox, so it is for platform operators, not any member
+  // of any house (P-11); no web UI calls it.
+  @UseGuards(PlatformOperatorGuard)
   @Post("/webhooks/gmail/force-fetch")
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
@@ -1366,7 +1371,7 @@ export class CommunicationsController {
     description:
       "Directly queries Gmail INBOX for messages in the last N minutes and routes them through the email parsing pipeline. Use after missed pushes.",
   })
-  async forceGmailFetch(@Body() body?: { minutesBack?: number }): Promise<any> {
+  async forceGmailFetch(@Body() body?: ForceGmailFetchDto): Promise<any> {
     if (!this.gmailWatchService.isReady()) {
       return { status: "error", error: "Gmail Watch not configured" };
     }
