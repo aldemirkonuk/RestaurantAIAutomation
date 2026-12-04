@@ -1682,13 +1682,35 @@ export class AuthService {
   }
 
   /**
-   * Opens the house row for `createFirstHouse`. On the signed-in
-   * /get-started route a place another house already holds opens the house
-   * anyway, with its pin and without the place id -- the founder, 2026-10-02:
-   * "Open it, keep the pin (Recommended)". The public register route
-   * (`registerRestaurant`) comes here too, with `refuseHeldPlace`: it refuses
-   * a held place and says so (the founder, 2026-10-08, OPEN-1: "Refuse, say
-   * it exists (Recommended)"), by throwing PlaceAlreadyAHouse.
+   * Whether another house already holds this place. A failed look-up is a
+   * plain refusal (houseWriteError), never read as "free".
+   */
+  private async placeIsHeld(placeId: string): Promise<boolean> {
+    const held = await this.databaseService.supabase
+      .from("restaurants")
+      .select("id")
+      .eq("google_place_id", placeId)
+      .maybeSingle();
+    if (held.error)
+      throw houseWriteError(
+        "place look-up",
+        held.error,
+        "the place was not looked up",
+      );
+    return !!held.data;
+  }
+
+  /**
+   * Opens the house row for `createFirstHouse`. On the signed-in /get-started
+   * route a place another house already holds opens the house anyway, with its
+   * pin and without the place id -- the founder, 2026-10-02: "Open it, keep the
+   * pin (Recommended)". The public register route opens its house through
+   * `createFirstHouse` too since DD-r104-6 PR 2, but with `refuseHeldPlace`:
+   * it refuses a held place and says so (the founder, 2026-10-08, OPEN-1:
+   * "Refuse, say it exists (Recommended)"). Its look-up runs in
+   * `createFirstHouse` before anything is written, so here a refusing caller
+   * only meets the race: a place taken after its look-up is refused the same
+   * way, never re-inserted without the id.
    * Whether one house per place is a rule at all is still OPEN (ADR 0265).
    *
    * On this route nothing tells a held place from a free one, the time taken
@@ -1709,27 +1731,15 @@ export class AuthService {
     insert: (googlePlaceId: string | undefined) => PromiseLike<HouseRowAnswer>,
     refuseHeldPlace = false,
   ): Promise<HouseRowAnswer> {
-    let keep = placeId;
-    if (placeId) {
-      const held = await this.databaseService.supabase
-        .from("restaurants")
-        .select("id")
-        .eq("google_place_id", placeId)
-        .maybeSingle();
-      if (held.error)
-        throw houseWriteError(
-          "place look-up",
-          held.error,
-          "the place was not looked up",
-        );
-      if (held.data) {
-        if (refuseHeldPlace) throw new PlaceAlreadyAHouse();
-        keep = undefined;
-      }
+    if (refuseHeldPlace) {
+      const answer = await insert(placeId);
+      if (placeId && isSharedPlace(answer.error)) throw new PlaceAlreadyAHouse();
+      return answer;
     }
+    let keep = placeId;
+    if (placeId && (await this.placeIsHeld(placeId))) keep = undefined;
     let answer = await insert(keep);
     if (keep && isSharedPlace(answer.error)) {
-      if (refuseHeldPlace) throw new PlaceAlreadyAHouse();
       keep = undefined;
       answer = await insert(undefined);
     }
@@ -1857,7 +1867,7 @@ export class AuthService {
     userId: string,
     dto: CreateFirstHouseDto,
     authTime: number | null = null,
-    refuseHeldPlace = false,
+    opts: { refuseHeldPlace?: boolean } = {},
   ): Promise<TokenPair & { restaurantId: string }> {
     const { data: user, error: userReadError } =
       await this.databaseService.supabase
@@ -1902,7 +1912,14 @@ export class AuthService {
 
     let orgId: string | null = null;
     let restaurantId: string | null = null;
+    const refuseHeldPlace = opts.refuseHeldPlace === true;
     try {
+      // The public register route refuses a held place before anything is
+      // written (the founder, 2026-10-08, F-006 OPEN-1); see insertHouseRow.
+      const placeId = this.coordinateColumns(dto).google_place_id;
+      if (refuseHeldPlace && placeId && (await this.placeIsHeld(placeId)))
+        throw new PlaceAlreadyAHouse();
+
       const { data: org, error: orgError } = await this.databaseService.supabase
         .from("organizations")
         .insert({ name: `${dto.restaurantName} Group`, owner_id: userId })
@@ -1945,11 +1962,7 @@ export class AuthService {
           .select("id")
           .single();
       const { data: restaurant, error: restaurantError } =
-        await this.insertHouseRow(
-          coords.google_place_id,
-          insertRow,
-          refuseHeldPlace,
-        );
+        await this.insertHouseRow(coords.google_place_id, insertRow, refuseHeldPlace);
       if (restaurantError || !restaurant)
         throw houseWriteError(
           "restaurant",
@@ -2019,7 +2032,11 @@ export class AuthService {
           .from("organizations")
           .delete()
           .eq("id", orgId);
-      throw refuseHouseOpening("createFirstHouse", error, this.logger);
+      throw refuseHouseOpening(
+        refuseHeldPlace ? "registerRestaurant" : "createFirstHouse",
+        error,
+        this.logger,
+      );
     }
   }
 
@@ -2047,11 +2064,6 @@ export class AuthService {
       throw new ForbiddenException(
         "A house opens only for an address that is verified. Sign up, verify the address, then open the house.",
       );
-    // The password was just proved, so this is an interactive sign-in: the
-    // pair carries auth_time, as `signIn` does, and a passkey can be added
-    // without a second proof. A held place is refused, not opened without its
-    // id (F-006 OPEN-1). This door sends no onboarding email: the caller
-    // already holds a verified account.
     return this.createFirstHouse(
       user.user_id,
       {
@@ -2070,8 +2082,12 @@ export class AuthService {
         longitude: dto.longitude,
         googlePlaceId: dto.googlePlaceId,
       },
+      // The password was just proved, so this is an interactive sign-in: the
+      // pair carries auth_time, as `signIn` does, and a passkey can be added
+      // without a second proof (car 6, ccd497369).
       signedInNow(),
-      true,
+      // A held place is refused on this door (F-006 OPEN-1), never opened without its id.
+      { refuseHeldPlace: true },
     );
   }
 

@@ -837,6 +837,53 @@ describe("registerRestaurant (DD-r104-6 PR 2: one door, one rule)", () => {
     expect(tables).not.toContain("users");
   });
 
+  // The founder, 2026-10-08, F-006 OPEN-1 (verbatim "Refuse, say it exists
+  // (Recommended)"): this door refuses a held place. DD-r104-6 PR 2 routed it
+  // through createFirstHouse, which opens a held place without its id (the
+  // /get-started ruling); these three restore the /register ruling there
+  // (merge train B2, 2026-12-04), through createFirstHouse's refuseHeldPlace.
+  it("refuses a held place before writing anything, and says the house exists (F1, OPEN-1)", async () => {
+    const run = proved(makeService({}, HELD));
+    const exception = await refusal(run.svc.registerRestaurant(REGISTRATION));
+    expectPlain(exception, ConflictException, HOUSE_ALREADY_AT_PLACE);
+    expect(exception.getStatus()).toBe(409);
+    expect(run.inserts).toEqual([]);
+    expect(run.deletes).toEqual([]);
+    expect(JSON.stringify(exception.getResponse())).not.toContain("ChIJ");
+  });
+
+  it("opens a free place with its id (F1b)", async () => {
+    const run = proved(makeService());
+    await run.svc.registerRestaurant(REGISTRATION);
+    expect(run.restaurantRows()).toHaveLength(1);
+    expect(run.restaurantRows()[0].google_place_id).toBe("ChIJ-held");
+  });
+
+  it("refuses a place taken after the look-up the same way, never re-inserts it, and rolls back (F1c)", async () => {
+    const run = proved(
+      makeService({
+        single: { restaurants: [{ error: PLACE_HELD }] },
+      }),
+    );
+    const exception = await refusal(run.svc.registerRestaurant(REGISTRATION));
+    expectPlain(exception, ConflictException, HOUSE_ALREADY_AT_PLACE);
+    expect(run.restaurantRows()).toHaveLength(1);
+    expect(run.deletes).toEqual([
+      { table: "organizations", col: "id", v: "org-1" },
+    ]);
+  });
+
+  it("writes nothing when the place cannot be looked up, and says so plainly (F1d)", async () => {
+    const run = proved(
+      makeService({
+        maybeSingle: { restaurants: [{ data: null, error: NO_ANSWER }] },
+      }),
+    );
+    const exception = await refusal(run.svc.registerRestaurant(REGISTRATION));
+    expectPlain(exception, InternalServerErrorException, HOUSE_NOT_OPENED);
+    expect(run.inserts).toEqual([]);
+  });
+
   it("refuses an unverified address in the same words as an unknown one, and writes nothing", async () => {
     const unverified = proved(makeService(), false);
     const unknown = makeService();
@@ -866,14 +913,16 @@ describe("registerRestaurant (DD-r104-6 PR 2: one door, one rule)", () => {
     ]);
   });
 
+  // Car 6 (ccd497369) refused here after the org insert and rolled it back;
+  // B2's fix (F1 above) looks the place up before anything is written, so
+  // the held place now leaves nothing to roll back.
   it("refuses a place another house holds, and says so (F-006 OPEN-1)", async () => {
     const run = proved(makeService({}, HELD));
     const exception = await refusal(run.svc.registerRestaurant(REGISTRATION));
     expectPlain(exception, ConflictException, HOUSE_ALREADY_AT_PLACE);
     expect(run.restaurantRows()).toEqual([]);
-    expect(run.deletes).toEqual([
-      { table: "organizations", col: "id", v: "org-1" },
-    ]);
+    expect(run.inserts).toEqual([]);
+    expect(run.deletes).toEqual([]);
   });
 
   it("refuses a place taken between the look-up and the insert", async () => {
