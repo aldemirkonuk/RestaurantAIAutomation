@@ -139,11 +139,6 @@ function notCounted(o: Extract<ItemOnOrder, { readable: true }>): string[] {
       `${words} on ${total === 1 ? 'its' : 'their'} way ${isAre(total)} not counted: ${other === 1 ? 'one is' : `${fmtCount(other)} are`} in a unit the book does not count`,
     );
   }
-  const part = o.sent.filter((x) => x.status === 'PARTIALLY_RECEIVED');
-  if (o.arrivingInBookUnit !== null && part.length > 0) {
-    const k = distinct(part);
-    out.push(`${plural(k, 'order', 'orders')} part delivered, not counted: what is still to come is not known from the book`);
-  }
   const k = distinct(o.unsent);
   if (k > 0) {
     const inBook = o.unsent.every((x) => x.inBookUnit !== null);
@@ -174,7 +169,7 @@ export function toParSentence(row: InvRow, load: OnOrderLoad): string {
     return `${fmtCount(plain)} bring it to par (${par}): what is on order could not be read, so nothing on its way is taken off.`;
   }
   const arriving = countedArriving(load);
-  const k = distinct(load.sent.filter((x) => x.status !== 'PARTIALLY_RECEIVED'));
+  const k = distinct(load.sent);
   const rest = notCounted(load);
   const toPar = suggestedToPar(row, load);
   const onWay = `${fmtCount(arriving)} more ${isAre(arriving)} on ${arriving === 1 ? 'its' : 'their'} way on ${plural(k, 'order', 'orders')}`;
