@@ -958,12 +958,10 @@ function WhatItHasCost({
               </span>
             </KV>
             <KV k="Margin on your bottle price">
-              {!row.rollupReadable ? (
-                <span className="iv-num">could not be read</span>
-              ) : margin === null ? (
+              {margin === null ? (
                 <>
-                  {EM}
-                  {noMarginWhy ? <span className="iv-dim"> {noMarginWhy}</span> : null}
+                  {row.rollupReadable ? EM : null}
+                  {noMarginWhy ? <span className="iv-dim">{row.rollupReadable ? ' ' : ''}{noMarginWhy}</span> : null}
                 </>
               ) : (
                 <>
