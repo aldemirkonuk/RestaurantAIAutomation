@@ -9,7 +9,7 @@ const STAGGER_CAP = 6;
 export const MAIL_MOTION_CSS = `
   @keyframes mail-fade-in { from { opacity: 0 } to { opacity: 1 } }
   @keyframes mail-fade-out { from { opacity: 1 } to { opacity: 0 } }
-  @keyframes mail-ink-step { from { color: var(--ink-3, #7C7365) } }
+  @keyframes mail-ink-step { from { color: var(--ink-4, #665D50) } }
   .mail-fade-in { animation: mail-fade-in ${INK_MS}ms ease-out both }
   .mail-fade-out { animation: mail-fade-out ${INK_MS}ms ease-out both; pointer-events: none }
   .mail-arrive { animation: mail-fade-in ${SETTLE_MS}ms ease-out both, mail-ink-step ${INK_MS}ms ease-out both }

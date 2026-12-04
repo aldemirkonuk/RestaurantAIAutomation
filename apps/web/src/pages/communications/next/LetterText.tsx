@@ -24,7 +24,7 @@ const TOGGLE: CSSProperties = {
   padding: '2px 0',
   font: 'inherit',
   fontSize: 11.5,
-  color: 'var(--ink-3, #7C7365)',
+  color: 'var(--ink-4, #665D50)',
   textDecoration: 'underline',
   textUnderlineOffset: 2,
   cursor: 'pointer',
@@ -43,7 +43,7 @@ export function LetterText({ text }: { text: string }) {
         {quotedToggleWords(open, split.quotedLines)}
       </button>
       {open && (
-        <p data-testid="letter-quoted" style={{ ...WORDS, color: 'var(--ink-3, #7C7365)' }}>
+        <p data-testid="letter-quoted" style={{ ...WORDS, color: 'var(--ink-4, #665D50)' }}>
           {split.quoted}
         </p>
       )}

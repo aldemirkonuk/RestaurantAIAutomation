@@ -180,7 +180,7 @@ export function MailFilePicker({
                 aria-label={`Remove ${f.name}`}
                 disabled={disabled || busy}
                 onClick={() => onChange(files.filter((x) => x.id !== f.id))}
-                style={{ minHeight: 44, minWidth: 44, border: 0, background: 'transparent', color: 'var(--ink-3, #4F4639)', fontSize: 12, cursor: 'pointer' }}
+                style={{ minHeight: 44, minWidth: 44, border: 0, background: 'transparent', color: 'var(--ink-4, #665D50)', fontSize: 12, cursor: 'pointer' }}
               >
                 Remove
               </button>
