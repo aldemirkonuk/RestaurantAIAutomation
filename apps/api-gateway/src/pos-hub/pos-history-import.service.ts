@@ -14,6 +14,11 @@ import {
   type UsageGood,
   type UsageMapping,
 } from "./history-pars";
+import {
+  confirmedPourFrom,
+  confirmedWinePourFrom,
+  readHouseTargetMargin,
+} from "../pricing/target-margin.service";
 
 /** PostgREST answers at most this many rows a read; reads past it are paged. */
 const PAGE = 1000;
@@ -263,11 +268,18 @@ export class PosHistoryImportService {
       if (!data || data.length < PAGE) break;
     }
     const ids = [...new Set(mappings.map((m) => m.inventory_id).filter((id): id is string => !!id))];
+    // A pour counts only when an owner or manager confirmed it (the wine's own, else the
+    // house's), as the margin advice reads it: the column DEFAULTs to 150 (ADR 0193 F7).
+    const house = await readHouseTargetMargin(client, restaurantId);
+    if (house.error !== null) {
+      throw new ServiceUnavailableException("The house's confirmed pour could not be read just now, so no par is proposed.");
+    }
+    const housePour = confirmedPourFrom(house.row);
     const goods = new Map<string, UsageGood>();
     for (let i = 0; i < ids.length; i += ID_CHUNK) {
       const { data, error: goodsError } = await client
         .from("restaurant_inventory")
-        .select("id, wine_name, bottle_size_ml, pour_size_ml, threshold_min, uom")
+        .select("id, wine_name, bottle_size_ml, pour_size_ml, pour_size_confirmed_by, pour_size_confirmed_at, threshold_min, uom")
         .eq("restaurant_id", restaurantId)
         .in("id", ids.slice(i, i + ID_CHUNK));
       if (goodsError) {
@@ -278,7 +290,7 @@ export class PosHistoryImportService {
           id: g.id,
           name: g.wine_name ?? "",
           bottle_size_ml: g.bottle_size_ml ?? null,
-          pour_size_ml: g.pour_size_ml ?? null,
+          pour_size_ml: confirmedWinePourFrom(g) ?? housePour,
           threshold_min: g.threshold_min ?? null,
           uom: g.uom ?? null,
         });

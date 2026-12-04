@@ -39,6 +39,7 @@ function fakeClient(tables: Record<string, any[]>, usageAnswer: HistoryUsage) {
       in: (c: string, v: any[]) => (state.filters.push([c, v]), q),
       not: () => q,
       order: () => q,
+      maybeSingle: async () => ({ data: (tables[table] ?? [])[0] ?? null, error: null }),
       range: (a: number, b: number) => ((state.range = [a, b]), q),
       then: (resolve: any) => {
         let rows = tables[table] ?? [];
@@ -78,6 +79,54 @@ describe("r112 onboarding g1: the service reads sums and pages", () => {
     expect(client.rpc).toHaveBeenCalledWith("history_item_usage", { p_restaurant_id: HOUSE });
     expect(calls.some((c) => c.table === "pos_sales_history")).toBe(false);
     expect(out.proposals[0]).toEqual(expect.objectContaining({ proposedPar: 14, currentPar: 6, name: "Rioja" }));
+  });
+
+  describe("a glass's pour is read only when the house confirmed it (the column DEFAULTs to 150)", () => {
+    const glass = link("Rioja glass", "g1", { sale_unit: "glass", sale_volume_ml: null });
+    const row = (over: Record<string, unknown>) => ({
+      id: "g1", wine_name: "Rioja", bottle_size_ml: 750, pour_size_ml: 150, threshold_min: 3, uom: "bottle",
+      pour_size_confirmed_by: null, pour_size_confirmed_at: null, ...over,
+    });
+    const sold = usage(30, [["Rioja glass", 500]]);
+
+    it("pour 150 with no confirmation, no stated volume: no proposal, and it says why", async () => {
+      const { svc } = service({ pos_item_mappings: [glass], restaurant_inventory: [row({})] }, sold);
+      const out = await svc.parProposals("u1", HOUSE);
+      expect(out.proposals).toEqual([]);
+      expect(out.noFigure).toEqual([{ name: "Rioja", why: expect.stringContaining("not confirmed") }]);
+    });
+
+    it("the wine's own confirmed pour is used: 175 ml gives 28, not 24", async () => {
+      const { svc } = service(
+        { pos_item_mappings: [glass], restaurant_inventory: [row({ pour_size_ml: 175, pour_size_confirmed_by: "u9", pour_size_confirmed_at: "2026-11-01T00:00:00Z" })] },
+        sold,
+      );
+      const out = await svc.parProposals("u1", HOUSE);
+      expect(out.proposals[0].proposedPar).toBe(28);
+    });
+
+    it("an unconfirmed wine pour falls back to the house's confirmed pour, never to 150", async () => {
+      const { svc } = service(
+        {
+          pos_item_mappings: [glass],
+          restaurant_inventory: [row({})],
+          restaurants: [{ default_pour_ml: 250, pour_size_confirmed_by: "u9", pour_size_confirmed_at: "2026-11-01T00:00:00Z" }],
+        },
+        sold,
+      );
+      const out = await svc.parProposals("u1", HOUSE);
+      // 500 x 250 / 750 = 166.67 bottles over 30 days, x 7 = 38.9 -> 39.
+      expect(out.proposals[0].proposedPar).toBe(39);
+    });
+
+    it("an unconfirmed house pour (the database's 150) is not a pour either", async () => {
+      const { svc } = service(
+        { pos_item_mappings: [glass], restaurant_inventory: [row({})], restaurants: [{ default_pour_ml: 150, pour_size_confirmed_by: null, pour_size_confirmed_at: null }] },
+        sold,
+      );
+      const out = await svc.parProposals("u1", HOUSE);
+      expect(out.proposals).toEqual([]);
+    });
   });
 
   it("pages the mappings past the 1,000-row cap", async () => {
