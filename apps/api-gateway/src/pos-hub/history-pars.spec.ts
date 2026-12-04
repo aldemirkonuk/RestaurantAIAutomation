@@ -1,6 +1,7 @@
 import {
   PAR_MIN_HISTORY_DAYS,
   historyItemId,
+  normItemName,
   proposePars,
   type HistoryUsage,
   type UsageGood,
@@ -151,5 +152,44 @@ describe("an item whose name links disagree is a figure that is not known, not a
     expect(out.proposals).toEqual([]);
     expect(out.noFigure.map((n) => n.name).sort()).toEqual(["g1", "g2"]);
     expect(out.noFigure[0].why).toMatch(/more than one good/);
+  });
+});
+
+describe("a Turkish name keeps one key between the till's history and its links", () => {
+  // Postgres lower('EFES BİRA 50cl') is 'efes bira 50cl'; JavaScript's is 'efes bi̇ra 50cl'.
+  // The old RPC keyed rows with the SQL form while links were keyed in JavaScript.
+  it("a linked 'EFES BİRA' gets its par even when the history row carries SQL's lower-case key", () => {
+    const out = proposePars(
+      { days: 30, items: [{ item_norm: "efes bira 50cl", item_name: "EFES BİRA 50cl", sold: 60, days_sold: 30 }] },
+      [link("EFES BİRA 50cl", "g1")],
+      goodsOf(good("g1")),
+    );
+    expect(out.unmapped).toEqual([]);
+    expect(out.proposals[0]).toEqual(expect.objectContaining({ inventoryId: "g1", proposedPar: 14 }));
+  });
+
+  it("rows that differ only in case are one item, summed", () => {
+    const out = proposePars(
+      {
+        days: 30,
+        items: [
+          { item_name: "Rioja", sold: 30, days_sold: 20 },
+          { item_name: "RIOJA", sold: 30, days_sold: 25 },
+        ],
+      },
+      [link("Rioja", "g1")],
+      goodsOf(good("g1")),
+    );
+    expect(out.proposals[0].proposedPar).toBe(14);
+    expect(out.proposals[0].tillNames).toHaveLength(1);
+  });
+
+  it("the name id of an unlinked item is the folded name, whatever case the till wrote", () => {
+    const out = proposePars(
+      { days: 30, items: [{ item_name: "BİRA", sold: 10, days_sold: 5 }] },
+      [],
+      goodsOf(good("g1")),
+    );
+    expect(out.unmapped).toEqual([{ itemName: "BİRA", externalItemId: historyItemId(normItemName("BİRA")) }]);
   });
 });

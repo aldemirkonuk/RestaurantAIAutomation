@@ -30,7 +30,35 @@ export interface HistoryUsage {
   days: number;
   first_day?: string | null;
   last_day?: string | null;
-  items: Array<{ item_norm: string; item_name: string; sold: number | string; days_sold: number }>;
+  /** One row per name AS WRITTEN (the RPC no longer folds case); foldUsageItems keys them. */
+  items: Array<{ item_norm?: string; item_name: string; sold: number | string; days_sold: number }>;
+}
+
+/**
+ * The usage rows keyed the one way links are: by normItemName of the written
+ * name. Case is folded here and nowhere else (Postgres lower() and JS
+ * toLowerCase disagree on the Turkish dotted capital I), so a linked name and
+ * its history row meet. Rows that differ only in case or spacing are summed;
+ * days_sold keeps the larger count, since distinct days cannot be added.
+ */
+export function foldUsageItems(
+  items: HistoryUsage["items"],
+): Array<{ item_norm: string; item_name: string; sold: number; days_sold: number }> {
+  const folded = new Map<string, { item_norm: string; item_name: string; sold: number; days_sold: number }>();
+  for (const it of items ?? []) {
+    const key = normItemName(it.item_name ?? "");
+    const sold = Number(it.sold);
+    const days = Number(it.days_sold) || 0;
+    const have = folded.get(key);
+    if (!have) {
+      folded.set(key, { item_norm: key, item_name: it.item_name, sold: Number.isFinite(sold) ? sold : 0, days_sold: days });
+      continue;
+    }
+    if (Number.isFinite(sold)) have.sold += sold;
+    have.days_sold = Math.max(have.days_sold, days);
+    if (it.item_name < have.item_name) have.item_name = it.item_name;
+  }
+  return [...folded.values()];
 }
 
 export interface UsageMapping {
@@ -179,7 +207,7 @@ export function proposePars(
   const bottles = new Map<string, number>();
   const names = new Map<string, string[]>();
   const blocked = new Map<string, string>();
-  for (const item of usage.items) {
+  for (const item of foldUsageItems(usage.items)) {
     const sold = Number(item.sold);
     if (!Number.isFinite(sold) || sold <= 0) continue;
     const { mapping, disagree } = mappingFor(item.item_norm, byHistoryId, byName);
