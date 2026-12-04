@@ -702,12 +702,20 @@ export class AuthController {
   async switchRestaurant(
     @Req() req: Request & { user: any },
     @Body() body: { restaurantId: string },
+    @Headers("authorization") authorization?: string,
   ) {
+    // ADR 0406: the switch stays in the session this access token belongs
+    // to. JwtAuthGuard verified this same header before here.
     const tokens = await this.authService.switchRestaurant(
       req.user.userId,
       body.restaurantId,
       req.user.devBypass === true,
       req.user.authTime ?? null,
+      this.authService.familyIdOfAccessToken(
+        authorization?.startsWith("Bearer ")
+          ? authorization.substring("Bearer ".length)
+          : undefined,
+      ),
     );
     return { success: true, ...tokens };
   }
