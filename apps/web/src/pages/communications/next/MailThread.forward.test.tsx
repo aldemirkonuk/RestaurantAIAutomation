@@ -28,6 +28,8 @@ const LETTERS = [
   { ...base, id: 'q1', door: 'from_house', direction: 'outbound', status: 'QUEUED', sentAt: null, receivedAt: null, createdAt: '2026-11-06T11:00:00Z' },
 ];
 
+let shown = LETTERS;
+
 function mount(onForward = vi.fn()) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
@@ -45,6 +47,7 @@ const asRole = (role: string) => {
 };
 
 beforeEach(() => {
+  shown = LETTERS;
   asRole('owner');
   api.get.mockReset();
   api.get.mockImplementation(async (url: string) => {
@@ -52,7 +55,7 @@ beforeEach(() => {
       return {
         data: {
           key: 'gm:t1', subject: 'Prices', person: { key: 'vendor:p1', kind: 'vendor', providerId: 'p1', name: 'Ali' },
-          order: null, messages: LETTERS, before: null, waiting: false, attachmentsRead: true,
+          order: null, messages: shown, before: null, waiting: false, attachmentsRead: true,
         },
       };
     if (url === '/mail/summary')
@@ -81,6 +84,18 @@ describe('Forward on a letter', () => {
     expect(onForward).toHaveBeenCalledWith({ letterId: 'in1', subject: 'Prices', at: '2026-11-06T09:00:00Z', kind: 'vendor', writer: 'Ali' });
     fireEvent.click(within(byId('out1')).getByRole('button', { name: 'Forward' }));
     expect(onForward).toHaveBeenLastCalledWith(expect.objectContaining({ letterId: 'out1', at: '2026-11-06T10:00:00Z', writer: 'The house' }));
+  });
+
+  it('has none on a letter whose words mail retention deleted, and keeps it on the one beside it', async () => {
+    shown = [
+      { ...base, id: 'in1' },
+      { ...base, id: 'del1', text: '', rawDeletedAt: '2026-12-01T00:00:00Z', receivedAt: '2026-11-06T12:00:00Z', createdAt: '2026-11-06T12:00:00Z' },
+    ];
+    mount();
+    const rows = await screen.findAllByTestId('mail-letter');
+    const byId = (id: string) => rows.find((r) => r.getAttribute('data-letter-id') === id)!;
+    expect(within(byId('del1')).queryByTestId('letter-forward')).toBeNull();
+    expect(within(byId('in1')).getByTestId('letter-forward')).toBeInTheDocument();
   });
 
   it('staff see no Forward', async () => {

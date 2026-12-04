@@ -59,7 +59,7 @@ export async function readForwarded(db: Db, restaurantId: string, id: string): P
   const { data, error } = await db.client
     .from("procurement_conversations")
     .select(
-      "id, restaurant_id, provider_id, kind, from_address, to_addresses, direction, status, sent_at, received_at, created_at, message_text, content, email_headers",
+      "id, restaurant_id, provider_id, kind, from_address, to_addresses, direction, status, sent_at, received_at, created_at, raw_deleted_at, message_text, content, email_headers",
     )
     .eq("id", id)
     .eq("restaurant_id", restaurantId)
@@ -75,6 +75,13 @@ export async function readForwarded(db: Db, restaurantId: string, id: string): P
   if (!inbound && !row.sent_at) {
     throw new UnprocessableEntityException(
       "That letter has not left the house, so there is nothing to forward yet. Nothing was queued and nothing was sent.",
+    );
+  }
+  // Mail retention replaced the words with its own sentence and emptied the
+  // headers: forwarding it would send the house's notice as if it were the letter.
+  if (row.raw_deleted_at) {
+    throw new UnprocessableEntityException(
+      "Its words were deleted under the house's mail retention; there is nothing to forward. Nothing was queued and nothing was sent.",
     );
   }
   const h = (row.email_headers ?? {}) as Record<string, unknown>;
