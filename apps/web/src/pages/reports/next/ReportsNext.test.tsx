@@ -704,7 +704,7 @@ describe('ReportsNext — the subject is the reader’s too', () => {
     expect(saved.cuttings.some((c) => c.id === 'quadrants')).toBe(false);
   });
 
-  it('offers the whole catalogue, and refuses to show the same register twice', () => {
+  it('offers the whole catalogue; one already on the sheet trades places, never twice (r112 g2)', () => {
     paint();
     arrange();
     const quad = screen.getByRole('region', { name: 'Margin against movement' });
@@ -716,8 +716,9 @@ describe('ReportsNext — the subject is the reader’s too', () => {
     expect(options).toHaveLength(13);
     expect(options.map((o) => o.value)).toEqual(expect.arrayContaining(['goals', 'bench']));
     const already = options.find((o) => o.value === 'till');
-    expect(already?.disabled).toBe(true);
-    expect(already?.textContent).toContain('already on the sheet');
+    expect(already?.disabled).toBe(false);
+    expect(already?.textContent).toBe('Through the till: trade places');
+    expect(options.find((o) => o.value === 'quadrants')?.textContent).toBe('Margin against movement');
     expect(options.find((o) => o.value === 'service')?.disabled).toBe(false);
   });
 
@@ -3351,6 +3352,52 @@ describe('ReportsNext — arranging keeps an undo history (r108 g4)', () => {
     expect(screen.getByRole('region', { name: 'Margin against movement' })).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'The room' })).toBeNull();
     expect(document.querySelector('[data-undone]')?.textContent).toMatch(/^Undone\. Margin against movement is back where it was\./);
+    await ruleItOff();
+    expect(savedCuttings()).toEqual(defaultSheet().cuttings);
+  });
+
+  it('[REVERT-FAILS] trade places: the till and the reading exchange squares, the select keeps focus, one Undo puts both back (r112 g2)', async () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    // The frame after the trade is run by hand, so the test never waits on jsdom's frame clock.
+    const frames: FrameRequestCallback[] = [];
+    const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => frames.push(cb));
+    paint();
+    arrange();
+    const till = screen.getByRole('region', { name: 'Through the till' });
+    const select = within(till).getByLabelText('Show instead of Through the till') as HTMLSelectElement;
+    select.focus();
+    fireEvent.change(select, { target: { value: 'reading' } });
+    // Both are still on the sheet, each with its own drawing; nothing was swapped out.
+    expect(screen.getByRole('region', { name: 'Through the till' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'The reading' })).toBeInTheDocument();
+    expect(select.value).toBe('till');
+    expect(document.querySelector('[data-traded]')?.textContent).toMatch(
+      /^Through the till and the reading traded places\. Through the till is now at .+; the reading is now at .+\.$/,
+    );
+    expect(frames.length).toBeGreaterThan(0);
+    act(() => frames.splice(0).forEach((f) => f(0)));
+    raf.mockRestore();
+    expect(document.activeElement).toBe(select);
+    expect(scroll).toHaveBeenCalledWith({ block: 'nearest' });
+    expect(undoButton()).toHaveAccessibleName('Undo: The reading and through the till back where they were');
+    await ruleItOff();
+    const traded = savedCuttings();
+    expect(traded.find((c) => c.id === 'till')?.slot).toEqual(DEFAULT_SLOTS.reading);
+    expect(traded.find((c) => c.id === 'reading')?.slot).toEqual(DEFAULT_SLOTS.till);
+    expect(traded.findIndex((c) => c.id === 'till')).toBe(DEFAULT_ON.indexOf('reading'));
+    // @ts-expect-error jsdom has no scrollIntoView; put it back as it was.
+    delete Element.prototype.scrollIntoView;
+  });
+
+  it('[REVERT-FAILS] a trade is one step: one Undo restores both squares', async () => {
+    paint();
+    arrange();
+    const till = screen.getByRole('region', { name: 'Through the till' });
+    fireEvent.change(within(till).getByLabelText('Show instead of Through the till'), { target: { value: 'reading' } });
+    fireEvent.click(undoButton());
+    expect(undoButton()).toBeDisabled();
+    expect(document.querySelector('[data-undone]')?.textContent).toBe('Undone. The reading and through the till are back where they were.');
     await ruleItOff();
     expect(savedCuttings()).toEqual(defaultSheet().cuttings);
   });

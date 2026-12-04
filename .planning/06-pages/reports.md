@@ -77,7 +77,13 @@ persistence.
   house's books are in the comparison.
 - **Per cutting: "Show instead"** — change which analysis occupies that square
   of paper, keeping its position and size. An analysis already on the sheet is
-  offered but disabled (a duplicate is not a comparison).
+  offered as "<title>: trade places" (r112 g2, amended 2026-12-03; it was
+  offered but disabled): choosing it exchanges the two squares exactly (x, y,
+  w, h and list position, so the phone stack swaps too), each keeping its own
+  drawing, as one Undo step, with no motion. A duplicate is still never made:
+  a duplicate is not a comparison. Rejected: a third "Trade places" control
+  (more chrome), swap-on-drag (fights the vertical compaction), and growing to
+  the default size (`swapSlot`, the #1770 overlap class).
 - **Per cutting: "Draw as"** — line · bars · area · heat map · scatter · table ·
   one figure, **offered only where the drawing is true of that register's data**
   (the week's shape has no heat map; figures of record has no bars), with one

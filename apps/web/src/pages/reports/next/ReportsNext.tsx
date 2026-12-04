@@ -59,7 +59,7 @@ import { compareOffered, tillAnswersCompare } from './rp-registers-trade';
 import { GRAIN_PARAM, grainOf, type Grain } from './rp-grain';
 import Cutting, { COMPARE_PARAM, COMPARE_PRIOR, DAYS_PARAM, DEFAULT_TILL_DAYS, tillDaysOf } from './Cutting';
 import { ArrangeAnnouncer, ArrangeHelp } from './Placing';
-import { useArrange, projectCuttings } from './rp-arrange';
+import { projectCuttings, tradePlaces, tradedWords, useArrange } from './rp-arrange';
 import { isUndoKey, pushStep, undoLabel, undoneWords, type UndoStep } from './rp-undo';
 import { readsRegister } from './rp-spec';
 import { CATALOGUE, defaultGraph } from './rp-catalogue';
@@ -239,6 +239,8 @@ export default function ReportsNext({ ground }: ReportsNextProps) {
   draftRef.current = draft;
   const [past, setPast] = useState<UndoStep[]>([]);
   const [undone, setUndone] = useState('');
+  /** "The till and the room traded places. …" (r112 g2), replaced by the next step. */
+  const [traded, setTraded] = useState('');
   const writeDraft = useCallback((next: SheetState) => {
     draftRef.current = next;
     setDraft(next);
@@ -252,6 +254,7 @@ export default function ReportsNext({ ground }: ReportsNextProps) {
       if (next === d) return;
       setPast((p) => pushStep(p, { sheet: d, id }, next));
       setUndone('');
+      setTraded('');
       writeDraft(next);
     },
     [writeDraft],
@@ -561,19 +564,31 @@ export default function ReportsNext({ ground }: ReportsNextProps) {
    *  true of the new data, and the square grows to the new analysis's declared
    *  size if it is smaller (`swapSlot`) so the new subject is not crushed. */
   const onSwap = useCallback(
-    (from: AnalysisId, to: AnalysisId) =>
-      edit((d) =>
-        from === to || d.cuttings.some((c) => c.id === to)
-          ? d
-          : {
-              cuttings: d.cuttings.map((c) =>
-                c.id === from ? { id: to, slot: swapSlot(c.slot, to), graph: defaultGraph(to) } : c,
-              ),
-            },
+    (from: AnalysisId, to: AnalysisId) => {
+      if (from === to) return;
+      if (draftRef.current?.cuttings.some((c) => c.id === to)) {
+        // r112 g2: an analysis already on the sheet trades places with this one.
+        // One step (id null: the step is about both), so one Undo puts both back.
+        edit((d) => ({ cuttings: tradePlaces(d.cuttings, from, to) }), null);
+        const now = draftRef.current;
+        if (now) {
+          setTraded(
+            tradedWords(now.cuttings, { id: from, title: CATALOGUE[from].title }, { id: to, title: CATALOGUE[to].title }, arrange.cols),
+          );
+        }
+        return;
+      }
+      edit(
+        (d) => ({
+          cuttings: d.cuttings.map((c) =>
+            c.id === from ? { id: to, slot: swapSlot(c.slot, to), graph: defaultGraph(to) } : c,
+          ),
+        }),
         // Undoing a swap brings back the cutting that was swapped out.
         from,
-      ),
-    [edit],
+      );
+    },
+    [edit, arrange.cols],
   );
 
   const onGraph = useCallback(
@@ -1062,6 +1077,9 @@ export default function ReportsNext({ ground }: ReportsNextProps) {
       <ArrangeAnnouncer message={arrange.message} />
       <div className="rp-sr-only" aria-live="polite" aria-atomic="true" data-undone>
         {undone}
+      </div>
+      <div className="rp-sr-only" aria-live="polite" aria-atomic="true" data-traded>
+        {traded}
       </div>
 
       <AskTheBook open={asking} onClose={() => setAsking(false)} reading={data.reading} />

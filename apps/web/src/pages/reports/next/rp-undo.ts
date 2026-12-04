@@ -75,11 +75,26 @@ function subject(step: UndoStep, now: SheetState): { id: AnalysisId; kind: 'back
   return { id, kind: 'back' };
 }
 
+/** A trade of places (r112 g2): the same cuttings, and exactly two on each other's squares. */
+function tradedPair(step: UndoStep, now: SheetState): [AnalysisId, AnalysisId] | null {
+  const before = step.sheet.cuttings;
+  if (step.id != null || before.length !== now.cuttings.length) return null;
+  const is = new Map(now.cuttings.map((c) => [c.id, c]));
+  const changed = before.filter((c) => !is.has(c.id) || !sameCutting(c, is.get(c.id)!));
+  if (changed.length !== 2 || changed.some((c) => !is.has(c.id))) return null;
+  const [a, b] = changed;
+  return sameSlot(is.get(a.id)!.slot, b.slot) && sameSlot(is.get(b.id)!.slot, a.slot) ? [a.id, b.id] : null;
+}
+
+const lowerFirst = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
+
 /**
  * "Undo: Goals back where it was" — the Undo button's name. A cutting's place is said the way the
  * page says it everywhere else, never as grid units ("column 1 of 12, row 18", r110 walk P2).
  */
 export function undoLabel(step: UndoStep, now: SheetState, titleOf: TitleOf): string {
+  const pair = tradedPair(step, now);
+  if (pair) return `Undo: ${titleOf(pair[0])} and ${lowerFirst(titleOf(pair[1]))} back where they were`;
   const s = subject(step, now);
   if (!s) return 'Undo: the sheet as it was';
   const title = titleOf(s.id);
@@ -90,6 +105,9 @@ export function undoLabel(step: UndoStep, now: SheetState, titleOf: TitleOf): st
 
 /** The live region's sentence once the undo is done. */
 export function undoneWords(step: UndoStep, now: SheetState, titleOf: TitleOf): string {
+  const pair = tradedPair(step, now);
+  if (pair)
+    return `Undone. ${titleOf(pair[0])} and ${lowerFirst(titleOf(pair[1]))} are back where they were.`;
   const s = subject(step, now);
   if (!s) return 'Undone. The sheet is back as it was.';
   const title = titleOf(s.id);

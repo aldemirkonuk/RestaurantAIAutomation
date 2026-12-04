@@ -10,8 +10,9 @@
  *
  *   **Show instead** — which analysis occupies this square of paper. The list
  *   is the catalogue (`rp-catalogue.tsx`), which holds only analyses the
- *   gateway actually serves. An analysis already on the sheet is offered but
- *   disabled, because two cuttings showing the same register is a duplicate,
+ *   gateway actually serves. An analysis already on the sheet is offered as
+ *   "<title>: trade places" (r112 g2): choosing it exchanges the two squares
+ *   exactly, because two cuttings showing the same register is a duplicate,
  *   not a comparison.
  *
  *   **Draw as** — how that analysis is drawn. The options are the ones that are
@@ -773,13 +774,25 @@ function CuttingBody({
               className="rp-select rp-focus"
               aria-label={`Show instead of ${spec.title}`}
               value={id}
-              onChange={(e) => onSwap(e.target.value as AnalysisId)}
+              onChange={(e) => {
+                const to = e.target.value as AnalysisId;
+                const el = e.currentTarget;
+                const trade = swapOptions.some((o) => o.id === to && o.taken);
+                onSwap(to);
+                // A trade moves this select into the other square: keep focus on it and bring it
+                // into view at once, never smoothly (r112 g2, no motion on a subject change).
+                if (trade)
+                  requestAnimationFrame(() => {
+                    if (document.activeElement !== el) el.focus({ preventScroll: true });
+                    el.scrollIntoView?.({ block: 'nearest' });
+                  });
+              }}
             >
               {swapOptions.map((o) => (
-                <option key={o.id} value={o.id} disabled={o.taken && o.id !== id}>
+                <option key={o.id} value={o.id}>
                   {CATALOGUE[o.id].title}
                   {o.held ?? ''}
-                  {o.taken && o.id !== id ? ' (already on the sheet)' : ''}
+                  {o.taken && o.id !== id ? ': trade places' : ''}
                 </option>
               ))}
             </select>
