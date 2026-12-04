@@ -2036,6 +2036,9 @@ describe('what this house’s book is called', () => {
     draw();
     expect(screen.getByText('In the building tonight')).toBeInTheDocument();
     expect(screen.getByText(/Every figure here was read/)).toBeInTheDocument();
+    expect(
+      (screen.getByText(/Every figure here was read/).closest('footer') as HTMLElement).style.visibility,
+    ).toBe('');
   });
 
   it('draws no held frame once the readout is in', () => {
