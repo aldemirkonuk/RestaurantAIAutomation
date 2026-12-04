@@ -1104,6 +1104,17 @@ describe('a side read that did not answer is named, never read as health (INV-W2
     expect(s).toContain('The lot costs could not be read');
     expect(s).not.toContain('No title has a cost');
   });
+
+  // B4 walk (2026-12-04): the gateway withholds cost from staff; withheld is not "none yet".
+  it('[REVERT-FAILS] a reader cost is withheld from is told who sees it, never "no cost on the books yet"', () => {
+    const withheld = [row({ wac: null, value: null })];
+    const s = readSentence(withheld, { state: 'recorded', code: 'EUR' }, true, undefined, false);
+    expect(s).toContain('What the cellar paid for its stock is shown to owners and managers.');
+    expect(s).not.toContain('has a cost on the books');
+    expect(s).not.toContain('At cost the');
+    // The same rows read by an owner still say plainly that no cost is recorded.
+    expect(readSentence(withheld, { state: 'recorded', code: 'EUR' }, true)).toContain('No title has a cost on the books yet');
+  });
 });
 
 describe('counts read with grouped digits, as money does (INV-W33)', () => {
