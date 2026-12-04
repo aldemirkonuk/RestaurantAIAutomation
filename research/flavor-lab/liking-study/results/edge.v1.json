@@ -1,0 +1,951 @@
+{
+ "what": "List choice: the k most popular items against the k that leave the fewest guests without something they like, both chosen from 80% of people and scored on the rest.",
+ "reps": 10,
+ "list_choice": {
+  "cocktail": {
+   "people": 100,
+   "items": 16,
+   "by_k": [
+    {
+     "k": 2,
+     "lists_differ_share_of_splits": 0.0,
+     "popular_list": {
+      "liking_of_best_item": 7.82,
+      "share_with_their_favourite": 0.53
+     },
+     "gain_in_liking_points": 0.0,
+     "gain_in_liking_points_range": [
+      0.0,
+      0.0
+     ],
+     "gain_in_liking_sd_units": 0.0,
+     "gain_in_share_with_favourite": 0.0,
+     "gain_in_share_with_favourite_range": [
+      0.0,
+      0.0
+     ]
+    },
+    {
+     "k": 3,
+     "lists_differ_share_of_splits": 0.24,
+     "popular_list": {
+      "liking_of_best_item": 8.067,
+      "share_with_their_favourite": 0.6509999999999999
+     },
+     "gain_in_liking_points": -0.042,
+     "gain_in_liking_points_range": [
+      -0.076,
+      -0.010975000000000132
+     ],
+     "gain_in_liking_sd_units": -0.019128374587504163,
+     "gain_in_share_with_favourite": -0.023,
+     "gain_in_share_with_favourite_range": [
+      -0.045,
+      -0.001999999999999999
+     ]
+    }
+   ]
+  },
+  "chocolate": {
+   "people": 222,
+   "items": 6,
+   "by_k": [
+    {
+     "k": 2,
+     "lists_differ_share_of_splits": 0.72,
+     "popular_list": {
+      "liking_of_best_item": 6.796396396396397,
+      "share_with_their_favourite": 0.45630630630630625
+     },
+     "gain_in_liking_points": 0.23108108108108108,
+     "gain_in_liking_points_range": [
+      0.06801801801801804,
+      0.3941554054054054
+     ],
+     "gain_in_liking_sd_units": 0.10000646035338807,
+     "gain_in_share_with_favourite": 0.09774774774774773,
+     "gain_in_share_with_favourite_range": [
+      0.04368243243243243,
+      0.15451576576576567
+     ]
+    },
+    {
+     "k": 3,
+     "lists_differ_share_of_splits": 0.92,
+     "popular_list": {
+      "liking_of_best_item": 7.367117117117117,
+      "share_with_their_favourite": 0.6333333333333333
+     },
+     "gain_in_liking_points": 0.13693693693693695,
+     "gain_in_liking_points_range": [
+      0.004054054054054062,
+      0.2581081081081081
+     ],
+     "gain_in_liking_sd_units": 0.05926308761682257,
+     "gain_in_share_with_favourite": 0.06576576576576576,
+     "gain_in_share_with_favourite_range": [
+      0.016655405405405402,
+      0.11532657657657652
+     ]
+    }
+   ]
+  },
+  "carrot": {
+   "people": 103,
+   "items": 12,
+   "by_k": [
+    {
+     "k": 2,
+     "lists_differ_share_of_splits": 0.66,
+     "popular_list": {
+      "liking_of_best_item": 5.699029126213592,
+      "share_with_their_favourite": 0.5631067961165048
+     },
+     "gain_in_liking_points": -0.09029126213592234,
+     "gain_in_liking_points_range": [
+      -0.188373786407767,
+      0.010679611650485442
+     ],
+     "gain_in_liking_sd_units": -0.076906693324467,
+     "gain_in_share_with_favourite": -0.05533980582524271,
+     "gain_in_share_with_favourite_range": [
+      -0.11167475728155342,
+      -0.0009708737864077625
+     ]
+    },
+    {
+     "k": 3,
+     "lists_differ_share_of_splits": 0.82,
+     "popular_list": {
+      "liking_of_best_item": 5.86116504854369,
+      "share_with_their_favourite": 0.6368932038834951
+     },
+     "gain_in_liking_points": -0.0009708737864077656,
+     "gain_in_liking_points_range": [
+      -0.08058252427184466,
+      0.08446601941747572
+     ],
+     "gain_in_liking_sd_units": -0.0008269536916609342,
+     "gain_in_share_with_favourite": -0.015533980582524271,
+     "gain_in_share_with_favourite_range": [
+      -0.06893203883495146,
+      0.03983009708737852
+     ]
+    }
+   ]
+  },
+  "apple": {
+   "people": 60,
+   "items": 12,
+   "by_k": [
+    {
+     "k": 2,
+     "lists_differ_share_of_splits": 0.48,
+     "popular_list": {
+      "liking_of_best_item": 76.96666666666667,
+      "share_with_their_favourite": 0.38999999999999996
+     },
+     "gain_in_liking_points": -0.35,
+     "gain_in_liking_points_range": [
+      -2.2067083333333333,
+      1.4867083333333326
+     ],
+     "gain_in_liking_sd_units": -0.012999200028904825,
+     "gain_in_share_with_favourite": -0.025,
+     "gain_in_share_with_favourite_range": [
+      -0.058333333333333334,
+      0.00670833333333311
+     ]
+    },
+    {
+     "k": 3,
+     "lists_differ_share_of_splits": 0.96,
+     "popular_list": {
+      "liking_of_best_item": 80.70833333333333,
+      "share_with_their_favourite": 0.5233333333333333
+     },
+     "gain_in_liking_points": 0.52,
+     "gain_in_liking_points_range": [
+      -2.21875,
+      3.3673749999999965
+     ],
+     "gain_in_liking_sd_units": 0.01931309718580146,
+     "gain_in_share_with_favourite": -0.020000000000000004,
+     "gain_in_share_with_favourite_range": [
+      -0.11,
+      0.07337499999999977
+     ]
+    }
+   ]
+  },
+  "bread": {
+   "people": 161,
+   "items": 6,
+   "by_k": [
+    {
+     "k": 2,
+     "lists_differ_share_of_splits": 0.0,
+     "popular_list": {
+      "liking_of_best_item": 7.763975155279503,
+      "share_with_their_favourite": 0.7950310559006211
+     },
+     "gain_in_liking_points": 0.0,
+     "gain_in_liking_points_range": [
+      0.0,
+      0.0
+     ],
+     "gain_in_liking_sd_units": 0.0,
+     "gain_in_share_with_favourite": 0.0,
+     "gain_in_share_with_favourite_range": [
+      0.0,
+      0.0
+     ]
+    },
+    {
+     "k": 3,
+     "lists_differ_share_of_splits": 0.92,
+     "popular_list": {
+      "liking_of_best_item": 7.857142857142857,
+      "share_with_their_favourite": 0.8757763975155279
+     },
+     "gain_in_liking_points": 0.006832298136645966,
+     "gain_in_liking_points_range": [
+      -0.062127329192546585,
+      0.07701863354037267
+     ],
+     "gain_in_liking_sd_units": 0.004114124000263257,
+     "gain_in_share_with_favourite": -0.011180124223602485,
+     "gain_in_share_with_favourite_range": [
+      -0.059006211180124224,
+      0.03602484472049689
+     ]
+    }
+   ]
+  },
+  "ham": {
+   "people": 81,
+   "items": 4,
+   "by_k": [
+    {
+     "k": 2,
+     "lists_differ_share_of_splits": 0.8,
+     "popular_list": {
+      "liking_of_best_item": 6.8129629629629616,
+      "share_with_their_favourite": 0.5345679012345679
+     },
+     "gain_in_liking_points": 0.3845679012345679,
+     "gain_in_liking_points_range": [
+      0.12958333333333338,
+      0.65
+     ],
+     "gain_in_liking_sd_units": 0.18215386352008256,
+     "gain_in_share_with_favourite": 0.11975308641975307,
+     "gain_in_share_with_favourite_range": [
+      -0.003703703703703684,
+      0.2395370370370369
+     ]
+    },
+    {
+     "k": 3,
+     "lists_differ_share_of_splits": 0.52,
+     "popular_list": {
+      "liking_of_best_item": 7.469135802469136,
+      "share_with_their_favourite": 0.8641975308641975
+     },
+     "gain_in_liking_points": -0.08148148148148149,
+     "gain_in_liking_points_range": [
+      -0.14382716049382716,
+      -0.021604938271604937
+     ],
+     "gain_in_liking_sd_units": -0.038594398049198876,
+     "gain_in_share_with_favourite": -0.10123456790123456,
+     "gain_in_share_with_favourite_range": [
+      -0.16669753086419756,
+      -0.03580246913580248
+     ]
+    }
+   ]
+  },
+  "coffee4": {
+   "people": 3744,
+   "items": 4,
+   "by_k": [
+    {
+     "k": 2,
+     "lists_differ_share_of_splits": 1.0,
+     "popular_list": {
+      "liking_of_best_item": 4.002136752136752,
+      "share_with_their_favourite": 0.6493055555555556
+     },
+     "gain_in_liking_points": 0.14449786324786323,
+     "gain_in_liking_points_range": [
+      0.11083066239316239,
+      0.18055555555555555
+     ],
+     "gain_in_liking_sd_units": 0.11700432800961168,
+     "gain_in_share_with_favourite": 0.01201923076923077,
+     "gain_in_share_with_favourite_range": [
+      -0.008019497863247863,
+      0.032852564102564104
+     ]
+    },
+    {
+     "k": 3,
+     "lists_differ_share_of_splits": 0.22,
+     "popular_list": {
+      "liking_of_best_item": 4.394604700854702,
+      "share_with_their_favourite": 0.8375801282051281
+     },
+     "gain_in_liking_points": -0.0009348290598290599,
+     "gain_in_liking_points_range": [
+      -0.004327590811965813,
+      0.0023243856837606804
+     ],
+     "gain_in_liking_sd_units": -0.0007569596081952697,
+     "gain_in_share_with_favourite": -0.0003472222222222224,
+     "gain_in_share_with_favourite_range": [
+      -0.003178418803418804,
+      0.0023778044871794837
+     ]
+    }
+   ]
+  },
+  "wine": {
+   "people": 251,
+   "items": 4,
+   "by_k": [
+    {
+     "k": 2,
+     "lists_differ_share_of_splits": 0.3,
+     "popular_list": {
+      "liking_of_best_item": 5.703984063745019,
+      "share_with_their_favourite": 0.7745019920318725
+     },
+     "gain_in_liking_points": -0.025896414342629487,
+     "gain_in_liking_points_range": [
+      -0.05698207171314741,
+      0.0035856573705179287
+     ],
+     "gain_in_liking_sd_units": -0.018649405281189663,
+     "gain_in_share_with_favourite": -0.021912350597609563,
+     "gain_in_share_with_favourite_range": [
+      -0.0398406374501992,
+      -0.004382470119521913
+     ]
+    },
+    {
+     "k": 3,
+     "lists_differ_share_of_splits": 0.06,
+     "popular_list": {
+      "liking_of_best_item": 5.940239043824701,
+      "share_with_their_favourite": 0.9322709163346613
+     },
+     "gain_in_liking_points": -0.006374501992031873,
+     "gain_in_liking_points_range": [
+      -0.01195219123505976,
+      -0.001195219123505976
+     ],
+     "gain_in_liking_sd_units": -0.004590622838446685,
+     "gain_in_share_with_favourite": -0.00597609561752988,
+     "gain_in_share_with_favourite_range": [
+      -0.010756972111553785,
+      -0.0015936254980079682
+     ]
+    }
+   ]
+  },
+  "beer": {
+   "people": 150,
+   "items": 6,
+   "by_k": [
+    {
+     "k": 2,
+     "lists_differ_share_of_splits": 0.0,
+     "popular_list": {
+      "liking_of_best_item": 5.613333333333333,
+      "share_with_their_favourite": 0.6266666666666667
+     },
+     "gain_in_liking_points": 0.0,
+     "gain_in_liking_points_range": [
+      0.0,
+      0.0
+     ],
+     "gain_in_liking_sd_units": 0.0,
+     "gain_in_share_with_favourite": 0.0,
+     "gain_in_share_with_favourite_range": [
+      0.0,
+      0.0
+     ]
+    },
+    {
+     "k": 3,
+     "lists_differ_share_of_splits": 1.0,
+     "popular_list": {
+      "liking_of_best_item": 5.806666666666667,
+      "share_with_their_favourite": 0.72
+     },
+     "gain_in_liking_points": 0.12,
+     "gain_in_liking_points_range": [
+      0.0,
+      0.25333333333333335
+     ],
+     "gain_in_liking_sd_units": 0.06810419171839924,
+     "gain_in_share_with_favourite": 0.05333333333333334,
+     "gain_in_share_with_favourite_range": [
+      -0.02,
+      0.12666666666666668
+     ]
+    }
+   ]
+  },
+  "spirits": {
+   "people": 103,
+   "items": 4,
+   "by_k": [
+    {
+     "k": 2,
+     "lists_differ_share_of_splits": 0.8,
+     "popular_list": {
+      "liking_of_best_item": 6.519417475728155,
+      "share_with_their_favourite": 0.7310679611650487
+     },
+     "gain_in_liking_points": -0.02718446601941747,
+     "gain_in_liking_points_range": [
+      -0.14271844660194175,
+      0.0825242718446602
+     ],
+     "gain_in_liking_sd_units": -0.011803345043644602,
+     "gain_in_share_with_favourite": -0.016504854368932034,
+     "gain_in_share_with_favourite_range": [
+      -0.07961165048543689,
+      0.046626213592232894
+     ]
+    },
+    {
+     "k": 3,
+     "lists_differ_share_of_splits": 0.56,
+     "popular_list": {
+      "liking_of_best_item": 6.800000000000001,
+      "share_with_their_favourite": 0.8689320388349514
+     },
+     "gain_in_liking_points": -0.013592233009708741,
+     "gain_in_liking_points_range": [
+      -0.10002427184466019,
+      0.06504854368932038
+     ],
+     "gain_in_liking_sd_units": -0.005901672521822304,
+     "gain_in_share_with_favourite": 0.007766990291262134,
+     "gain_in_share_with_favourite_range": [
+      -0.039805825242718446,
+      0.05533980582524272
+     ]
+    }
+   ]
+  },
+  "rtd": {
+   "people": 186,
+   "items": 5,
+   "by_k": [
+    {
+     "k": 2,
+     "lists_differ_share_of_splits": 0.74,
+     "popular_list": {
+      "liking_of_best_item": 7.711290322580646,
+      "share_with_their_favourite": 0.5053763440860215
+     },
+     "gain_in_liking_points": -0.10601612903225807,
+     "gain_in_liking_points_range": [
+      -0.25930403225806453,
+      0.06113440860215035
+     ],
+     "gain_in_liking_sd_units": -0.04674663984119458,
+     "gain_in_share_with_favourite": -0.07903225806451612,
+     "gain_in_share_with_favourite_range": [
+      -0.1435483870967742,
+      -0.012365591397849464
+     ]
+    },
+    {
+     "k": 3,
+     "lists_differ_share_of_splits": 0.44,
+     "popular_list": {
+      "liking_of_best_item": 8.082327956989248,
+      "share_with_their_favourite": 0.6870967741935484
+     },
+     "gain_in_liking_points": 0.09062903225806453,
+     "gain_in_liking_points_range": [
+      0.014367473118279578,
+      0.1718934139784946
+     ],
+     "gain_in_liking_sd_units": 0.039961869658857806,
+     "gain_in_share_with_favourite": 0.017204301075268814,
+     "gain_in_share_with_favourite_range": [
+      -0.023118279569892475,
+      0.05807795698924724
+     ]
+    }
+   ]
+  },
+  "coffee27": {
+   "people": 118,
+   "items": 27,
+   "by_k": [
+    {
+     "k": 2,
+     "lists_differ_share_of_splits": 0.66,
+     "popular_list": {
+      "liking_of_best_item": 7.026271186440678,
+      "share_with_their_favourite": 0.288135593220339
+     },
+     "gain_in_liking_points": -0.014406779661016946,
+     "gain_in_liking_points_range": [
+      -0.09237288135593219,
+      0.06186440677966101
+     ],
+     "gain_in_liking_sd_units": -0.008284550616908292,
+     "gain_in_share_with_favourite": -0.02033898305084746,
+     "gain_in_share_with_favourite_range": [
+      -0.04830508474576271,
+      0.00593220338983051
+     ]
+    },
+    {
+     "k": 3,
+     "lists_differ_share_of_splits": 0.98,
+     "popular_list": {
+      "liking_of_best_item": 7.3305084745762725,
+      "share_with_their_favourite": 0.38813559322033897
+     },
+     "gain_in_liking_points": -0.00593220338983051,
+     "gain_in_liking_points_range": [
+      -0.08135593220338981,
+      0.06951271186440668
+     ],
+     "gain_in_liking_sd_units": -0.0034112855481387098,
+     "gain_in_share_with_favourite": -0.006779661016949149,
+     "gain_in_share_with_favourite_range": [
+      -0.04661016949152542,
+      0.030529661016949046
+     ]
+    }
+   ]
+  },
+  "multicat:16 products": {
+   "people": 422,
+   "items": 16,
+   "by_k": [
+    {
+     "k": 2,
+     "lists_differ_share_of_splits": 0.12,
+     "popular_list": {
+      "liking_of_best_item": 7.158293838862559,
+      "share_with_their_favourite": 0.42985781990521327
+     },
+     "gain_in_liking_points": 0.052606635071090056,
+     "gain_in_liking_points_range": [
+      0.031042654028436024,
+      0.07465047393364926
+     ],
+     "gain_in_liking_sd_units": 0.02231329333500696,
+     "gain_in_share_with_favourite": 0.020379146919431282,
+     "gain_in_share_with_favourite_range": [
+      0.012796208530805687,
+      0.02819905213270142
+     ]
+    },
+    {
+     "k": 3,
+     "lists_differ_share_of_splits": 1.0,
+     "popular_list": {
+      "liking_of_best_item": 7.489336492890995,
+      "share_with_their_favourite": 0.5324644549763032
+     },
+     "gain_in_liking_points": 0.09763033175355451,
+     "gain_in_liking_points_range": [
+      0.024152843601895728,
+      0.16872630331753555
+     ],
+     "gain_in_liking_sd_units": 0.041410256099202104,
+     "gain_in_share_with_favourite": 0.0575829383886256,
+     "gain_in_share_with_favourite_range": [
+      0.02203791469194313,
+      0.0933649289099526
+     ]
+    }
+   ]
+  },
+  "multicat:Chocolate": {
+   "people": 424,
+   "items": 4,
+   "by_k": [
+    {
+     "k": 2,
+     "lists_differ_share_of_splits": 0.0,
+     "popular_list": {
+      "liking_of_best_item": 6.75,
+      "share_with_their_favourite": 0.7735849056603774
+     },
+     "gain_in_liking_points": 0.0,
+     "gain_in_liking_points_range": [
+      0.0,
+      0.0
+     ],
+     "gain_in_liking_sd_units": 0.0,
+     "gain_in_share_with_favourite": 0.0,
+     "gain_in_share_with_favourite_range": [
+      0.0,
+      0.0
+     ]
+    },
+    {
+     "k": 3,
+     "lists_differ_share_of_splits": 1.0,
+     "popular_list": {
+      "liking_of_best_item": 6.922169811320755,
+      "share_with_their_favourite": 0.8962264150943396
+     },
+     "gain_in_liking_points": 0.0660377358490566,
+     "gain_in_liking_points_range": [
+      -0.018867924528301886,
+      0.16037735849056603
+     ],
+     "gain_in_liking_sd_units": 0.029606121320771884,
+     "gain_in_share_with_favourite": -0.007075471698113208,
+     "gain_in_share_with_favourite_range": [
+      -0.05188679245283019,
+      0.03773584905660377
+     ]
+    }
+   ]
+  },
+  "multicat:Crisp": {
+   "people": 427,
+   "items": 4,
+   "by_k": [
+    {
+     "k": 2,
+     "lists_differ_share_of_splits": 0.46,
+     "popular_list": {
+      "liking_of_best_item": 6.826697892271663,
+      "share_with_their_favourite": 0.765807962529274
+     },
+     "gain_in_liking_points": -0.046604215456674467,
+     "gain_in_liking_points_range": [
+      -0.1011768149882904,
+      0.010772833723653395
+     ],
+     "gain_in_liking_sd_units": -0.019370151160101826,
+     "gain_in_share_with_favourite": -0.015456674473067915,
+     "gain_in_share_with_favourite_range": [
+      -0.042862997658079625,
+      0.014285714285714285
+     ]
+    },
+    {
+     "k": 3,
+     "lists_differ_share_of_splits": 0.0,
+     "popular_list": {
+      "liking_of_best_item": 7.173302107728337,
+      "share_with_their_favourite": 0.9765807962529274
+     },
+     "gain_in_liking_points": 0.0,
+     "gain_in_liking_points_range": [
+      0.0,
+      0.0
+     ],
+     "gain_in_liking_sd_units": 0.0,
+     "gain_in_share_with_favourite": 0.0,
+     "gain_in_share_with_favourite_range": [
+      0.0,
+      0.0
+     ]
+    }
+   ]
+  },
+  "multicat:Guacamole": {
+   "people": 436,
+   "items": 4,
+   "by_k": [
+    {
+     "k": 2,
+     "lists_differ_share_of_splits": 0.92,
+     "popular_list": {
+      "liking_of_best_item": 6.801605504587156,
+      "share_with_their_favourite": 0.721788990825688
+     },
+     "gain_in_liking_points": 0.18922018348623854,
+     "gain_in_liking_points_range": [
+      0.05526949541284403,
+      0.32849197247706396
+     ],
+     "gain_in_liking_sd_units": 0.07810995048237783,
+     "gain_in_share_with_favourite": 0.08555045871559633,
+     "gain_in_share_with_favourite_range": [
+      0.03323967889908257,
+      0.13991972477064213
+     ]
+    },
+    {
+     "k": 3,
+     "lists_differ_share_of_splits": 0.0,
+     "popular_list": {
+      "liking_of_best_item": 7.3463302752293576,
+      "share_with_their_favourite": 0.9610091743119266
+     },
+     "gain_in_liking_points": 0.0,
+     "gain_in_liking_points_range": [
+      0.0,
+      0.0
+     ],
+     "gain_in_liking_sd_units": 0.0,
+     "gain_in_share_with_favourite": 0.0,
+     "gain_in_share_with_favourite_range": [
+      0.0,
+      0.0
+     ]
+    }
+   ]
+  },
+  "multicat:IceTea": {
+   "people": 436,
+   "items": 4,
+   "by_k": [
+    {
+     "k": 2,
+     "lists_differ_share_of_splits": 0.0,
+     "popular_list": {
+      "liking_of_best_item": 6.68348623853211,
+      "share_with_their_favourite": 0.7798165137614679
+     },
+     "gain_in_liking_points": 0.0,
+     "gain_in_liking_points_range": [
+      0.0,
+      0.0
+     ],
+     "gain_in_liking_sd_units": 0.0,
+     "gain_in_share_with_favourite": 0.0,
+     "gain_in_share_with_favourite_range": [
+      0.0,
+      0.0
+     ]
+    },
+    {
+     "k": 3,
+     "lists_differ_share_of_splits": 0.0,
+     "popular_list": {
+      "liking_of_best_item": 6.919724770642202,
+      "share_with_their_favourite": 0.9197247706422018
+     },
+     "gain_in_liking_points": 0.0,
+     "gain_in_liking_points_range": [
+      0.0,
+      0.0
+     ],
+     "gain_in_liking_sd_units": 0.0,
+     "gain_in_share_with_favourite": 0.0,
+     "gain_in_share_with_favourite_range": [
+      0.0,
+      0.0
+     ]
+    }
+   ]
+  }
+ },
+ "who_gains_coffee4": {
+  "shuffled_scores_crowd_favourite_by_roast_answer": {
+   "Dark": {
+    "mean": 0.528030303030303,
+    "lowest": 0.5017316017316017,
+    "highest": 0.5506493506493506
+   },
+   "Medium": {
+    "mean": 0.5357134818816115,
+    "lowest": 0.5279090704478956,
+    "highest": 0.5465901417960837
+   },
+   "Light": {
+    "mean": 0.5332542506919732,
+    "lowest": 0.5204626334519573,
+    "highest": 0.5458679319889285
+   }
+  },
+  "roast_level": {
+   "Dark": {
+    "people": 385,
+    "share_of_people": 0.10283119658119658,
+    "crowd_favourite_score": 0.312192118226601,
+    "crowd_favourite_range": [
+     0.2865081602523405,
+     0.33780502592376216
+    ],
+    "with_question_score": 0.6901477832512315,
+    "lift": 0.3779556650246305,
+    "top_pick_crowd": -0.4621695533272562,
+    "top_pick_with_question": 0.36408386508659984
+   },
+   "Medium": {
+    "people": 1481,
+    "share_of_people": 0.3955662393162393,
+    "crowd_favourite_score": 0.43394465474481136,
+    "crowd_favourite_range": [
+     0.41798012099296106,
+     0.44961450216815235
+    ],
+    "with_question_score": 0.6192664143062263,
+    "lift": 0.18532175956141494,
+    "top_pick_crowd": -0.17511289513296538,
+    "top_pick_with_question": 0.24724034119417962
+   },
+   "Light": {
+    "people": 1686,
+    "share_of_people": 0.45032051282051283,
+    "crowd_favourite_score": 0.7166179611104867,
+    "crowd_favourite_range": [
+     0.704037358736499,
+     0.7287977776037884
+    ],
+    "with_question_score": 0.7301562324379004,
+    "lift": 0.013538271327413698,
+    "top_pick_crowd": 0.5070242656449553,
+    "top_pick_with_question": 0.5449765857811835
+   }
+  },
+  "style": {
+   "Chocolatey": {
+    "people": 603,
+    "share_of_people": 0.16105769230769232,
+    "crowd_favourite_score": 0.353324889170361,
+    "crowd_favourite_range": [
+     0.33103203889554045,
+     0.3751607808119215
+    ],
+    "with_question_score": 0.640563647878404,
+    "lift": 0.28723875870804305,
+    "top_pick_crowd": -0.3412887828162291,
+    "top_pick_with_question": 0.2687350835322196
+   },
+   "Bold": {
+    "people": 185,
+    "share_of_people": 0.04941239316239316,
+    "crowd_favourite_score": 0.35389004149377595,
+    "crowd_favourite_range": [
+     0.31459108959570364,
+     0.3950054326204837
+    ],
+    "with_question_score": 0.6503112033195021,
+    "lift": 0.29642116182572614,
+    "top_pick_crowd": -0.3825242718446602,
+    "top_pick_with_question": 0.31145631067961166
+   },
+   "Nutty": {
+    "people": 284,
+    "share_of_people": 0.07585470085470085,
+    "crowd_favourite_score": 0.3720315717227179,
+    "crowd_favourite_range": [
+     0.3386667389150359,
+     0.405808928734566
+    ],
+    "with_question_score": 0.6163349347975292,
+    "lift": 0.24430336307481132,
+    "top_pick_crowd": -0.36547231270358305,
+    "top_pick_with_question": 0.21745928338762216
+   },
+   "Full Bodied": {
+    "people": 451,
+    "share_of_people": 0.12045940170940171,
+    "crowd_favourite_score": 0.37515099223468507,
+    "crowd_favourite_range": [
+     0.34753630838652544,
+     0.40340856033376593
+    ],
+    "with_question_score": 0.618334771354616,
+    "lift": 0.24318377911993094,
+    "top_pick_crowd": -0.3360927152317881,
+    "top_pick_with_question": 0.20753311258278145
+   },
+   "Caramalized": {
+    "people": 268,
+    "share_of_people": 0.07158119658119658,
+    "crowd_favourite_score": 0.44121190644932673,
+    "crowd_favourite_range": [
+     0.40571319768855607,
+     0.47553274572756593
+    ],
+    "with_question_score": 0.5865343727852587,
+    "lift": 0.14532246633593193,
+    "top_pick_crowd": -0.25925925925925924,
+    "top_pick_with_question": 0.17860082304526748
+   },
+   "Sweet": {
+    "people": 281,
+    "share_of_people": 0.0750534188034188,
+    "crowd_favourite_score": 0.5394736842105263,
+    "crowd_favourite_range": [
+     0.5040210451532079,
+     0.5761769832389829
+    ],
+    "with_question_score": 0.5850991114149009,
+    "lift": 0.04562542720437457,
+    "top_pick_crowd": 0.05141388174807198,
+    "top_pick_with_question": 0.1455012853470437
+   },
+   "Bright": {
+    "people": 335,
+    "share_of_people": 0.08947649572649573,
+    "crowd_favourite_score": 0.6576678240740741,
+    "crowd_favourite_range": [
+     0.6261290240933393,
+     0.688706216322212
+    ],
+    "with_question_score": 0.6652777777777777,
+    "lift": 0.0076099537037036535,
+    "top_pick_crowd": 0.2951841359773371,
+    "top_pick_with_question": 0.3390368271954674
+   },
+   "Floral": {
+    "people": 180,
+    "share_of_people": 0.04807692307692308,
+    "crowd_favourite_score": 0.672193074501574,
+    "crowd_favourite_range": [
+     0.6339062459223884,
+     0.7096455099970145
+    ],
+    "with_question_score": 0.6776495278069254,
+    "lift": 0.005456453305351494,
+    "top_pick_crowd": 0.4028056112224449,
+    "top_pick_with_question": 0.3675350701402806
+   },
+   "Juicy": {
+    "people": 258,
+    "share_of_people": 0.06891025641025642,
+    "crowd_favourite_score": 0.7870639534883721,
+    "crowd_favourite_range": [
+     0.763667002117809,
+     0.8102584432589194
+    ],
+    "with_question_score": 0.7890261627906977,
+    "lift": 0.0019622093023256015,
+    "top_pick_crowd": 0.7138964577656676,
+    "top_pick_with_question": 0.7024523160762943
+   },
+   "Fruity": {
+    "people": 898,
+    "share_of_people": 0.23985042735042736,
+    "crowd_favourite_score": 0.7940155658392932,
+    "crowd_favourite_range": [
+     0.7806024523582566,
+     0.8069735437461518
+    ],
+    "with_question_score": 0.7943836769036601,
+    "lift": 0.0003681110643668495,
+    "top_pick_crowd": 0.7423191278493558,
+    "top_pick_with_question": 0.7417641228939544
+   }
+  }
+ },
+ "who_gains_summary": {
+  "people_with_an_answer_counted": 3552,
+  "people_served_worse_than_a_coin_flip_by_the_crowd_favourite": 1866,
+  "share": 0.5253378378378378
+ }
+}
