@@ -1016,8 +1016,7 @@ textarea.cl-field {
   .cl-rcp .cl-btn,
   .cl-rcp .cl-linkish,
   .cl-rcp-link,
-  .cl-rcp-good,
-  .cl-rcp-pick { min-height: 44px; }
+  .cl-rcp-good { min-height: 44px; }
   .cl-rcp .cl-field { font-size: 16px; }
   .cl-rcp .cl-btn { font-size: 14px; }
   .cl-rcp-edit { grid-template-columns: 1fr 88px 108px; }

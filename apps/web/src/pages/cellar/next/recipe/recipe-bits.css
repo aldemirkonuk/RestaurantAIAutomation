@@ -83,4 +83,7 @@
   cursor: pointer;
 }
 .cl-rcp-pick:hover { background: var(--seal-tint); }
+@media (max-width: 719px), (pointer: coarse) {
+  .cl-rcp-pick { min-height: 44px; }
+}
 .cl-rcp-pick-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
