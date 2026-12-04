@@ -217,6 +217,8 @@ export interface MailPersonRow {
    * has one; absent when the holders could not be read or from an older gateway (nothing drawn).
    */
   heldBy?: MailHeldBy | null;
+  /** Under Mine only: how many of this person's threads the caller has. */
+  heldThreads?: number;
 }
 
 export interface MailPeoplePage {

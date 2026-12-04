@@ -183,7 +183,7 @@ export class MailController {
         userId: user?.userId ?? null,
         kind,
       })
-      .then((page) => (this.holders ? this.holders.onPeople(houseId, user?.userId, page) : page));
+      .then((page) => (this.holders ? this.holders.onPeople(houseId, user?.userId, page, heldBy !== null) : page));
   }
 
   private mineOf(user: AuthUser, role: string | null): string {

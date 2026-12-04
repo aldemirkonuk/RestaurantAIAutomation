@@ -237,4 +237,17 @@ describe("the reads say who has it", () => {
     const people = await svc.onPeople(HOUSE, AYSE, { people: [{ key: V }, { key: "guest:jane@example.com" }], next: null, storedKinds: [] } as any);
     expect(people.people.map((p: any) => p.heldBy?.name ?? null)).toEqual(["Deniz", null]);
   });
+
+  it("under Mine the row names the caller's own hold and counts only the caller's threads, not a newer hold of someone else's", async () => {
+    // Ayşe holds t:one (Monday); Deniz takes t:two of the same person (Tuesday).
+    const { svc } = fake({ holders: [held(AYSE, "t:one", HOUSE, "2026-12-01T09:00:00Z"), held(DENIZ, "t:two", HOUSE, "2026-12-02T09:00:00Z")] });
+    const page = { people: [{ key: V, openThreads: 2 }], next: null, storedKinds: [] } as any;
+    const mine = await svc.onPeople(HOUSE, AYSE, page, true);
+    expect(mine.people[0].heldBy).toMatchObject({ name: "Ayşe", mine: true });
+    expect((mine.people[0] as any).heldThreads).toBe(1);
+    // Without Mine: the newest hold of the person, and no count of the caller's.
+    const all = await svc.onPeople(HOUSE, AYSE, page);
+    expect(all.people[0].heldBy).toMatchObject({ name: "Deniz", mine: false });
+    expect((all.people[0] as any).heldThreads).toBeUndefined();
+  });
 });

@@ -64,6 +64,8 @@ export interface MailPersonRow {
   waitingSince: string | null;
   /** Threads that are waiting or whose order is not closed. */
   openThreads: number;
+  /** Under Mine only: how many of this person's threads the caller has (`openThreads` counts all). */
+  heldThreads?: number;
   channels: string[];
   newestOpenOrderId: string | null;
   newestOpenOrderNumber: string | null;
