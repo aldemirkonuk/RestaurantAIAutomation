@@ -309,17 +309,22 @@ export class MenuVersionsController {
 
   @Get(":restaurantId/till-prices")
   @ApiOperation({
-    summary: "What the till rang for each current line in the last 14 days, beside the menu's price - any member, read-only",
+    summary: "What the till rang for each current line in the last 14 days, beside the menu's price - owner or manager, read-only",
     description:
-      "r112 menu-g3. A line is listed only when its modal till price has >= 5 sales and >= 60% share and equals none of its glass, bottle or printed sizes. Prices are integer minor units of the house money. Comps (price <= 0) and voids/refunds (qty <= 0) and voided checks are left out. Pairs by the till's item link to the line's good, else by a name unique on both sides. Reads at most 20 pages of 1000 checks and says so. Cached per house for 10 minutes. Writes nothing.",
+      "r112 menu-g3. A line is listed only when its modal till price has >= 5 sales and >= 60% share and equals none of its glass, bottle or printed sizes. Prices are integer minor units of the house money. Comps (price <= 0) and voids/refunds (qty <= 0) and voided checks are left out. Pairs by the till's item link to the line's good, else by a name unique on both sides. Reads at most 20 pages of 1000 checks and says so. The till's checks and item links are cached per house for 10 minutes; the menu is read fresh on every call. Only a money with two minor digits is compared; any other says why in reason. Owner or manager only (403 for staff): the reply counts the house's pos_checks, which ROLE_POLICY classes as sales, and staff do not see sales (reading-data-classes.ts). Writes nothing.",
   })
+  @ApiResponse({ status: 403, description: "The caller is not an owner or manager of this restaurant." })
   async tillPrices(
     @CurrentUser("restaurantId") restaurantId: string,
+    @CurrentUser("userId") userId: string,
     @Param("restaurantId", new ParseUUIDPipe()) pathHouse: string,
   ) {
     const house = this.house(restaurantId);
     // TenantGuard refuses another house's path already; said again so the read never trusts the path.
     if (pathHouse !== house) throw new ForbiddenException("That is not this session's restaurant.");
+    // What the till rang is the house's sales (pos_checks.* is the `sales` class in ROLE_POLICY) and staff do
+    // not see sales, so this is an owner's or a manager's, the same rule the rest of the module applies.
+    await this.organizations.assertCanManageRestaurant(userId, house, "read what the till rang");
     return this.menusService.tillPrices(house);
   }
 
