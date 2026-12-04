@@ -92,7 +92,9 @@ export function planPrep(cards: DrinkCard[], components: CardComponent[], serves
       }
       if (l.role === 'stocked' && l.inventoryId && amount != null) {
         const of = l.baseUnit === 'each_milli' && l.unit === 'each' ? pieceN(l.qty) : null;
-        const share = of == null && l.usablePct != null && l.usablePct > 0 && l.usablePct <= 100 ? 100 / l.usablePct : 1;
+        // The usable share applies to every stocked line, as the gateway's cost does (recipe-cost boughtPerUsed); a share made
+        // on the sheet carries none (null), so its pull is the exact 1/N.
+        const share = l.usablePct != null && l.usablePct > 0 && l.usablePct <= 100 ? 100 / l.usablePct : 1;
         const need = (((of == null ? amount : 1000 / of) * n) / per) * share;
         const k = `${l.inventoryId}|${l.baseUnit}`;
         const e = pull.get(k) ?? { inventoryId: l.inventoryId, name: l.name ?? l.label, baseUnit: l.baseUnit as string, base: 0, drinks: [] };
