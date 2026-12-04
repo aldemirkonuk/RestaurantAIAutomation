@@ -18,6 +18,8 @@ import type { StorageLocation } from '../../../hooks/useStorageLocations';
 import ItemCards, { CARD_TITLE, type CardId, type FiguresLoad, type InsideLoad } from './ItemCards';
 import ItemUsedIn, { type DishesLoad, type DrinksLoad, type UsedInLoad } from './ItemUsedIn';
 import WhatIsInIt from './NutritionCard';
+import HowItTastes from './TasteCard';
+import TasteSummary from './TasteSummary';
 import RowDropdown, { type EvidenceSection, type SheetId } from './RowDropdown';
 import { failureReason } from './iv-failure';
 import { noZoneWord, typeLabel, type HouseCurrency, type InvRow } from './useInventoryNextData';
@@ -93,19 +95,33 @@ export interface ItemDrawerProps {
   onClose: () => void;
   /** NutritionCard slot: what mounts in the detail card a KPI card opens. */
   NutritionCard?: ComponentType<NutritionCardProps>;
+  /** TasteCard slot: how it tastes, mounted directly after the nutrition card. */
+  TasteCard?: ComponentType<NutritionCardProps>;
+  /** A sheet to open with the drawer: the staff "Count" bar opens it on the count. */
+  startWith?: SheetId;
 }
 
 export default function ItemDrawer(props: ItemDrawerProps) {
   const { row, house, canManage, currency, zoneName, restaurantId, onClose } = props;
   const NutritionCard = props.NutritionCard ?? WhatIsInIt;
+  const TasteCard = props.TasteCard ?? HowItTastes;
   const [evidence, setEvidence] = useState<CardId | 'all' | null>(null);
   // One sheet for the drawer: the evidence's "Record a count" opens the sheet the acts own.
-  const [sheet, setSheet] = useState<SheetId | null>(null);
+  const [sheet, setSheet] = useState<SheetId | null>(props.startWith ?? null);
   const detailRef = useRef<HTMLElement | null>(null);
+  const tasteRef = useRef<HTMLDivElement | null>(null);
+  // The first-screen taste line opens the evidence and brings the taste card into view.
+  const [wantTaste, setWantTaste] = useState(false);
   // On a phone the detail card opens below the fold: bring it into view.
   useEffect(() => {
     if (evidence !== null) detailRef.current?.scrollIntoView?.({ block: 'nearest' });
   }, [evidence]);
+  useEffect(() => {
+    if (wantTaste && evidence !== null) {
+      tasteRef.current?.scrollIntoView?.({ block: 'nearest' });
+      setWantTaste(false);
+    }
+  }, [wantTaste, evidence]);
   const id = row?.id ?? '';
   // A supply (napkins, foil) is not eaten or drunk: it has no nutrition or
   // allergens to state, so the drawer neither reads nor offers them.
@@ -209,7 +225,6 @@ export default function ItemDrawer(props: ItemDrawerProps) {
       title={name}
       spine={name}
       wide
-      detents={['full']}
       className="iv-drawer"
       // The body's side gutter: without it the head, the evidence and "Used in"
       // sat flush on the sheet's edge (browser walk 2026-11-11).
@@ -218,6 +233,18 @@ export default function ItemDrawer(props: ItemDrawerProps) {
       <p className="ivd-head" data-testid="ivd-head">
         {head}
       </p>
+      {hasContents ? (
+        <TasteSummary
+          id={id}
+          restaurantId={restaurantId}
+          placement="head"
+          open={evidence !== null}
+          onOpen={() => {
+            setEvidence('all');
+            setWantTaste(true);
+          }}
+        />
+      ) : null}
       <ItemCards
         row={row}
         uom={house.uom}
@@ -246,6 +273,17 @@ export default function ItemDrawer(props: ItemDrawerProps) {
         sheet={sheet}
         onSheet={setSheet}
       />
+      {hasContents ? (
+        <TasteSummary
+          id={id}
+          restaurantId={restaurantId}
+          open={evidence !== null}
+          onOpen={() => {
+            setEvidence('all');
+            setWantTaste(true);
+          }}
+        />
+      ) : null}
       <p className="ivd-evbar">
         <button
           type="button"
@@ -282,6 +320,7 @@ export default function ItemDrawer(props: ItemDrawerProps) {
               kind={house.kind ?? row.kind}
               sections={CARD_EVIDENCE[evidence]}
               actions={false}
+              settled={figures.status === 'ready' ? (figures.data.costTrend.points ?? null) : figures.status}
               sheet={sheet}
               onSheet={setSheet}
             />
@@ -290,6 +329,12 @@ export default function ItemDrawer(props: ItemDrawerProps) {
             <div className="ivd-nutrition" data-slot="NutritionCard" data-testid="ivd-nutrition-slot">
               {evidence !== 'inside' ? <h4 className="ivd-used-h">{CARD_TITLE.inside}</h4> : null}
               <NutritionCard row={row} house={house} restaurantId={restaurantId} canManage={canManage} />
+            </div>
+          ) : null}
+          {hasContents ? (
+            <div ref={tasteRef} className="ivd-taste" data-slot="TasteCard" data-testid="ivd-taste-slot">
+              <h4 className="ivd-used-h">How it tastes</h4>
+              <TasteCard row={row} house={house} restaurantId={restaurantId} canManage={canManage} />
             </div>
           ) : null}
         </section>

@@ -13,7 +13,7 @@
  * chrome is capped and the table sorts by severity (dossier E §1).
  *
  * FOUR STATES, NEVER BLURRED (ADRs 0020, 0067, 0149):
- *  - reading  — nothing for 400ms, then "Reading the cellar…", then after 12s
+ *  - reading  — nothing for 400ms, then "Reading the stock…" over the shape of the list, then after 12s
  *               "Still reading…" (the HousePageLoader ladder);
  *  - failed   — "The stock could not be read." and nothing else is claimed;
  *  - empty    — the read answered with no titles: the first-steps card;
@@ -30,7 +30,8 @@ import { Select } from '@/components/mudavym';
 import { DeliveriesToName } from '@/components/mudavym/DeliveriesToName';
 import { ContextualInsights } from '@/components/insights/ContextualInsights';
 import { NamingUnread } from './NameThisWine';
-import { KIND_CHIPS, readView, writeView, type GoodKind, type IvView } from './iv-url';
+import { houseWordsFor } from './iv-house-words';
+import { IV_DEFAULT, KIND_CHIPS, readView, writeView, type GoodKind, type IvView } from './iv-url';
 import { StorageLocationManager } from '../../../components/inventory/StorageLocationManager';
 import { PosMappingPanel } from '../../../components/inventory/PosMappingPanel';
 import { ManualReceiptWorkspace } from '../../../components/inventory/ManualReceiptWorkspace';
@@ -47,10 +48,12 @@ import { CellarMapView } from '../command/CellarMapView';
 import type { InventoryItem as LegacyItem } from '../useInventoryPage';
 import InventoryTable from './InventoryTable';
 import ItemDrawer from './ItemDrawer';
+import { CountBar, PhoneFilter, activeFilterCount, nextToCount } from './PhoneBook';
+import { useIsPhone } from '../../../hooks/useIsPhone';
 import CarryThis from './CarryThis';
 import { removeBlocked, removeTarget } from './RowDropdown';
 import { RemoveFromInventoryModal } from '../../../components/inventory/RemoveFromInventoryModal';
-import { blank, daysSinceCountedCell, oneLine, runExport, today, valuationColumns } from './iv-export';
+import { blank, forHouse, costColumnsFor, daysSinceCountedCell, oneLine, runExport, today, valuationColumns } from './iv-export';
 import { COUNT_DUE_DAYS } from '../command/bits';
 import {
   CHIPS,
@@ -196,7 +199,11 @@ export default function InventoryNext() {
     if (openedHere.current) navigate(-1);
     else setV({ open: null });
     openedHere.current = false;
+    setCountFirst(false);
   };
+  // The phone is a count mode for staff (critic c3 round 3, item 13); the Count bar opens the count itself.
+  const phone = useIsPhone();
+  const [countFirst, setCountFirst] = useState(false);
   useEffect(() => {
     if (openParam === null) openedHere.current = false;
   }, [openParam]);
@@ -292,6 +299,9 @@ export default function InventoryNext() {
       return own === 'food' || own === 'supply' ? own : 'drink';
     };
   }, [data.rawItems]);
+  const words = useMemo(() => houseWordsFor((rows ?? []).map(goodOf)), [rows, goodOf]);
+  // The exported files head the name column the way the page does.
+  const nameHead = words.one === 'good' ? 'Good' : 'Title';
   const carriesGoods = kind !== '' || (rows ?? []).some((r) => goodOf(r) !== 'drink');
   const visible = useMemo(() => {
     if (!rows) return [];
@@ -402,7 +412,7 @@ export default function InventoryNext() {
   const selBlocked = selectedRows.filter((r) => removeBlocked(r) !== null).length;
   const copySelectedNames = async () => {
     // One line per name: a newline inside a name would split it into two on paste.
-    const names = selectedRows.map((r) => oneLine(r.name ?? 'Unnamed title')).join('\n');
+    const names = selectedRows.map((r) => oneLine(r.name ?? `Unnamed ${words.one}`)).join('\n');
     try {
       if (!navigator.clipboard) throw new Error('no clipboard');
       await navigator.clipboard.writeText(names);
@@ -449,7 +459,7 @@ export default function InventoryNext() {
       const saleType = sale.get(r.id);
       wines.push({
         id: r.wineId,
-        name: r.name ?? 'Unnamed title',
+        name: r.name ?? `Unnamed ${words.one}`,
         type: r.type ?? '',
         liveStock: r.stock,
         shadowStock: r.shadow,
@@ -551,7 +561,7 @@ export default function InventoryNext() {
   const exportCountSheet = () =>
     runExport<InvRow>(
       visible,
-      [
+      forHouse(words.one === 'good', [
         {
           header: 'Location',
           value: (r) => {
@@ -562,7 +572,7 @@ export default function InventoryNext() {
             return noZoneWord(r.stock) ?? '';
           },
         },
-        { header: 'Title', value: (r) => r.name ?? '' },
+        { header: nameHead, value: (r) => r.name ?? '' },
         { header: 'Producer', value: (r) => r.producer ?? '' },
         { header: 'Vintage', value: (r) => blank(r.vintage) },
         { header: 'Type', value: (r) => (r.type === null ? '' : typeLabel(r.type)) },
@@ -581,12 +591,12 @@ export default function InventoryNext() {
         { header: 'WAC', value: (r) => blank(r.wac) },
         { header: 'Value', value: (r) => (r.value === null ? '' : r.value.toFixed(2)) },
         { header: 'Observation', value: (r) => countObservation(r) },
-      ],
+      ]),
       `inventory-count-${today()}`,
       'Inventory count sheet',
     );
 
-  const valuation = valuationColumns(data.currency.code ?? null);
+  const valuation = valuationColumns(data.currency.code ?? null, nameHead);
 
   const exportValuation = () =>
     runExport(visible, valuation, `inventory-valuation-${today()}`, 'Inventory valuation');
@@ -602,11 +612,126 @@ export default function InventoryNext() {
   const verifyOrder = params.get('verify');
   if (verifyOrder) return <Navigate to={`/receiving?order=${encodeURIComponent(verifyOrder)}`} replace />;
 
+  const countMode = phone && !data.canManage;
+  const clearAll = () => setV({ chip: IV_DEFAULT.chip, kind: IV_DEFAULT.kind, zone: '', type: '', sort: IV_DEFAULT.sort, view: IV_DEFAULT.view });
+  const chipsEl = (
+    <div className="iv-chips" role="group" aria-label="Show only" data-testid="inventory-chips">
+      {CHIPS.map((c) =>
+        c.id === 'dead' && data.paceUnread ? (
+          <button
+            key={c.id}
+            type="button"
+            className="iv-chip"
+            disabled
+            title="Whether a title is dead stock could not be read: the selling pace did not answer"
+          >
+            {c.label} <span className="iv-num">{EM}</span>
+          </button>
+        ) : c.id === 'price' ? (
+          <button
+            key={c.id}
+            type="button"
+            className="iv-chip"
+            disabled
+            title="Price signals need a price feed, and none is read"
+          >
+            {c.label} <span className="iv-num">{EM}</span>
+          </button>
+        ) : (
+          <button
+            key={c.id}
+            type="button"
+            className="iv-chip iv-focus"
+            aria-pressed={activeChip === c.id}
+            data-on={activeChip === c.id}
+            onClick={() => setV({ chip: c.id })}
+          >
+            {c.label} <span className="iv-num">{chipCount(c.id)}</span>
+          </button>
+        ),
+      )}
+    </div>
+  );
+  const kindsEl = carriesGoods ? (
+    <div className="iv-chips" role="group" aria-label="Kind" data-testid="inventory-kinds">
+        {[{ id: '' as const, label: 'Every kind' }, ...KIND_CHIPS].map((k) => (
+          <button
+            key={k.id || 'all'}
+            type="button"
+            className="iv-chip iv-focus"
+            aria-pressed={kind === k.id}
+            data-on={kind === k.id}
+            onClick={() => setV({ kind: k.id })}
+          >
+            {k.label}
+          </button>
+        ))}
+      </div>
+  ) : null;
+  const searchEl = (
+    <label className="iv-search">
+      <span className="iv-sr">{words.search}</span>
+      <input
+        ref={searchRef}
+        type="search"
+        className="iv-field iv-focus"
+        placeholder={words.search}
+        value={query}
+        onChange={(e) => setV({ q: e.target.value })}
+      />
+      <span className="iv-hint">
+        accents ignored<span className="iv-key"> · /</span>
+      </span>
+    </label>
+  );
+  const controlsEl = (
+    <>
+      <Select
+        label="Zone"
+        value={zone}
+        onChange={(v) => setV({ zone: v })}
+        placeholder="All"
+        disabled={locs.unavailable || locs.loading}
+        options={[
+          ...locs.list.map((l) => ({ value: l.id, label: l.name })),
+          { value: 'none', label: 'Unassigned' },
+        ]}
+      />
+      <Select
+        label="Type"
+        value={type}
+        onChange={(v) => setV({ type: v })}
+        placeholder="All"
+        disabled={!data.libraryAnswered}
+        options={typeOptions}
+      />
+      <Select
+        label="Sort"
+        value={sort}
+        onChange={(v) => setV({ sort: (v || 'needs') as SortId })}
+        options={[
+          { value: 'needs', label: 'Needs you first' },
+          { value: 'name', label: 'Name' },
+          { value: 'value', label: 'Value at cost' },
+          { value: 'pace', label: 'Fastest moving' },
+        ]}
+      />
+      <span className="iv-toggle" role="group" aria-label="View">
+        <button type="button" className="iv-btn iv-focus" aria-pressed={view === 'table'} data-on={view === 'table'} onClick={() => setV({ view: 'table' })}>
+          Table
+        </button>
+        <button type="button" className="iv-btn iv-focus" aria-pressed={view === 'map'} data-on={view === 'map'} onClick={() => setV({ view: 'map' })}>
+          {words.map}
+        </button>
+      </span>
+    </>
+  );
+
   return (
     <div className="mudavym iv-page min-h-full" style={{ background: 'var(--paper-0)', color: 'var(--ink-1)', fontFamily: SANS }}>
       <div className="iv-wrap">
         <p className="iv-crumb">
-          The cellar · Inventory
+          {rows === null ? 'Inventory' : `The ${words.place} · Inventory`}
           {data.state === 'ready' && rows !== null
             ? crumb
               ? ` · last count ${fmtWhen(crumb)}`
@@ -618,9 +743,21 @@ export default function InventoryNext() {
         {data.state === 'reading' ? (
           <div role="status" aria-live="polite" data-testid="inventory-reading">
             {ladder === 'silent' ? null : (
-              <p className="iv-said" style={{ marginTop: 8 }}>
-                {ladder === 'slow' ? 'Still reading — this is taking longer than usual.' : 'Reading the cellar…'}
-              </p>
+              <>
+                <p className="iv-said" style={{ marginTop: 8 }}>
+                  {ladder === 'slow' ? 'Still reading — this is taking longer than usual.' : 'Reading the stock…'}
+                </p>
+                {/* The list's place is held with empty bars, so the page does not jump when it arrives. */}
+                <div className="iv-skel" aria-hidden="true" data-testid="inventory-reading-shape">
+                  {Array.from({ length: 8 }, (_, i) => (
+                    <div key={i} className="iv-skel-row">
+                      <span className="iv-skel-bar iv-skel-name" />
+                      <span className="iv-skel-bar iv-skel-mid" />
+                      <span className="iv-skel-bar iv-skel-short" />
+                    </div>
+                  ))}
+                </div>
+              </>
             )}
           </div>
         ) : data.state === 'nohouse' ? (
@@ -632,7 +769,7 @@ export default function InventoryNext() {
           <div role="alert" data-testid="inventory-failed">
             <p className="iv-lead">The stock could not be read.</p>
             <p className="iv-said">
-              The stock list did not answer, so this page claims nothing: not zero titles, and not an empty cellar.
+              The stock list did not answer, so this page claims nothing: not a count of zero, and not an empty list.
             </p>
             <button type="button" className="iv-btn iv-focus" style={{ marginTop: 10 }} onClick={data.refetch}>
               Read again
@@ -708,9 +845,11 @@ export default function InventoryNext() {
         ) : rows !== null ? (
           /* ── the book ───────────────────────────────────────────────── */
           <>
-            <p className="iv-read" data-testid="inventory-read-sentence">
-              {readSentence(rows, data.currency, !locs.unavailable)}
-            </p>
+            {countMode ? null : (
+              <p className="iv-read" data-testid="inventory-read-sentence">
+                {readSentence(rows, data.currency, !locs.unavailable, words)}
+              </p>
+            )}
             {data.stale ? (
               <p className="iv-note" role="status">
                 The last re-read of the stock failed, so these figures are from the read before it.{' '}
@@ -720,113 +859,49 @@ export default function InventoryNext() {
               </p>
             ) : null}
 
-            <div className="iv-chips" role="group" aria-label="Show only" data-testid="inventory-chips">
-              {CHIPS.map((c) =>
-                c.id === 'dead' && data.paceUnread ? (
-                  <button
-                    key={c.id}
-                    type="button"
-                    className="iv-chip"
-                    disabled
-                    title="Whether a title is dead stock could not be read: the selling pace did not answer"
-                  >
-                    {c.label} <span className="iv-num">{EM}</span>
-                  </button>
-                ) : c.id === 'price' ? (
-                  <button
-                    key={c.id}
-                    type="button"
-                    className="iv-chip"
-                    disabled
-                    title="Price signals need a price feed, and none is read"
-                  >
-                    {c.label} <span className="iv-num">{EM}</span>
-                  </button>
-                ) : (
-                  <button
-                    key={c.id}
-                    type="button"
-                    className="iv-chip iv-focus"
-                    aria-pressed={activeChip === c.id}
-                    data-on={activeChip === c.id}
-                    onClick={() => setV({ chip: c.id })}
-                  >
-                    {c.label} <span className="iv-num">{chipCount(c.id)}</span>
-                  </button>
-                ),
-              )}
-            </div>
+            {phone ? null : chipsEl}
 
-            {carriesGoods ? (
-              <div className="iv-chips" role="group" aria-label="Kind" data-testid="inventory-kinds">
-                {[{ id: '' as const, label: 'Every kind' }, ...KIND_CHIPS].map((k) => (
-                  <button
-                    key={k.id || 'all'}
-                    type="button"
-                    className="iv-chip iv-focus"
-                    aria-pressed={kind === k.id}
-                    data-on={kind === k.id}
-                    onClick={() => setV({ kind: k.id })}
-                  >
-                    {k.label}
-                  </button>
-                ))}
+            {phone ? null : kindsEl}
+
+            {countMode ? (
+              <div className="iv-toolbar iv-toolbar--phone" data-solo="true" data-testid="inventory-toolbar">
+                {searchEl}
               </div>
-            ) : null}
-
+            ) : phone ? (
+              <div className="iv-toolbar iv-toolbar--phone" data-testid="inventory-toolbar">
+                {searchEl}
+                <PhoneFilter active={activeFilterCount({ chip: activeChip, kind, zone, type, sort, view })} onClear={clearAll}>
+                  {(close) => (
+                  <>
+                  <div>
+                    <h3 className="iv-sec">Show only</h3>
+                    {chipsEl}
+                  </div>
+                  {kindsEl}
+                  {controlsEl}
+                  <div className="iv-row-controls">
+                    <button
+                      type="button"
+                      className="iv-btn iv-focus"
+                      onClick={() => {
+                        close();
+                        setTimeout(showTools, 0);
+                      }}
+                    >
+                      Tools
+                    </button>
+                    <Link to="/wines" className="iv-btn iv-focus" data-seal="true">
+                      Add a bottle
+                    </Link>
+                  </div>
+                  </>
+                  )}
+                </PhoneFilter>
+              </div>
+            ) : (
             <div className="iv-toolbar" data-testid="inventory-toolbar">
-              <label className="iv-search">
-                <span className="iv-sr">Search titles, producers, grapes</span>
-                <input
-                  ref={searchRef}
-                  type="search"
-                  className="iv-field iv-focus"
-                  placeholder="Search titles, producers, grapes"
-                  value={query}
-                  onChange={(e) => setV({ q: e.target.value })}
-                />
-                <span className="iv-hint">
-                  accents ignored<span className="iv-key"> · /</span>
-                </span>
-              </label>
-              <Select
-                label="Zone"
-                value={zone}
-                onChange={(v) => setV({ zone: v })}
-                placeholder="All"
-                disabled={locs.unavailable || locs.loading}
-                options={[
-                  ...locs.list.map((l) => ({ value: l.id, label: l.name })),
-                  { value: 'none', label: 'Unassigned' },
-                ]}
-              />
-              <Select
-                label="Type"
-                value={type}
-                onChange={(v) => setV({ type: v })}
-                placeholder="All"
-                disabled={!data.libraryAnswered}
-                options={typeOptions}
-              />
-              <Select
-                label="Sort"
-                value={sort}
-                onChange={(v) => setV({ sort: (v || 'needs') as SortId })}
-                options={[
-                  { value: 'needs', label: 'Needs you first' },
-                  { value: 'name', label: 'Name' },
-                  { value: 'value', label: 'Value at cost' },
-                  { value: 'pace', label: 'Fastest moving' },
-                ]}
-              />
-              <span className="iv-toggle" role="group" aria-label="View">
-                <button type="button" className="iv-btn iv-focus" aria-pressed={view === 'table'} data-on={view === 'table'} onClick={() => setV({ view: 'table' })}>
-                  Table
-                </button>
-                <button type="button" className="iv-btn iv-focus" aria-pressed={view === 'map'} data-on={view === 'map'} onClick={() => setV({ view: 'map' })}>
-                  Cellar map
-                </button>
-              </span>
+              {searchEl}
+              {controlsEl}
               <button type="button" className="iv-btn iv-focus" onClick={showTools}>
                 Tools
               </button>
@@ -834,6 +909,7 @@ export default function InventoryNext() {
                 Add a bottle
               </Link>
             </div>
+            )}
             {data.unread.length > 0 ? (
               <p className="iv-note" data-testid="inv-unread">
                 {data.unread.length === 1 ? 'One read did not answer: ' : 'Some reads did not answer: '}
@@ -844,6 +920,8 @@ export default function InventoryNext() {
               </p>
             ) : null}
 
+            {countMode ? null : (
+              <>
             <QuietLine {...data.waiting} naming={naming} onName={() => setNaming((v) => !v)} />
             {naming ? <DeliveriesToName items={nameable} /> : null}
             {posQueue.isError ? (
@@ -868,7 +946,9 @@ export default function InventoryNext() {
             {/* The insights rail: the legacy page's only mount
                 (InventoryCommandPage.tsx:1087), same props. Its one-tap acts
                 are live since #483. */}
-            <ContextualInsights host="inventory" defaultOpen={false} className="iv-insights" />
+            {phone ? null : <ContextualInsights host="inventory" defaultOpen={false} className="iv-insights" />}
+              </>
+            )}
 
             {view === 'map' ? (
               <div className="iv-map">
@@ -877,7 +957,7 @@ export default function InventoryNext() {
                     (r) =>
                       ({
                         inventoryId: r.id,
-                        name: r.name ?? 'Unnamed title',
+                        name: r.name ?? `Unnamed ${words.one}`,
                         liveStock: r.stock,
                         shadowStock: r.shadow,
                         threshold: r.par,
@@ -896,8 +976,8 @@ export default function InventoryNext() {
             ) : visible.length === 0 ? (
               <div className="iv-none" data-testid="inventory-none-match">
                 <p className="iv-said">
-                  No title matches {filtered ? 'this search and these filters' : 'here'}; {fmtCount(rows.length)}{' '}
-                  {rows.length === 1 ? 'title is' : 'titles are'} on the books.
+                  No {words.one} matches {filtered ? 'this search and these filters' : 'here'}; {fmtCount(rows.length)}{' '}
+                  {rows.length === 1 ? `${words.one} is` : `${words.many} are`} on the books.
                 </p>
                 {filtered ? (
                   <button type="button" className="iv-btn iv-focus" onClick={clearFilters}>
@@ -908,13 +988,13 @@ export default function InventoryNext() {
             ) : (
               <>
               {selected.size > 0 ? (
-                <div className="iv-selbar" role="group" aria-label="What to do with the selected titles" data-testid="inventory-selbar">
+                <div className="iv-selbar" role="group" aria-label={`What to do with the selected ${words.many}`} data-testid="inventory-selbar">
                   <span className="iv-selbar-n">{fmtCount(selectedRows.length)} selected</span>
                   <button
                     type="button"
                     className="iv-btn iv-focus"
                     onClick={() =>
-                      void runExport(selectedRows, valuation, `inventory-selected-${today()}`, 'Inventory selection')
+                      void runExport(selectedRows, costColumnsFor(valuation, data.canManage), `inventory-selected-${today()}`, 'Inventory selection')
                     }
                   >
                     Export selected
@@ -938,16 +1018,17 @@ export default function InventoryNext() {
                   </button>
                   {data.canManage && selBlocked > 0 ? (
                     <p className="iv-note" id="iv-selbar-why" data-testid="selbar-remove-blocked">
-                      Remove waits: {fmtCount(selBlocked)} selected {selBlocked === 1 ? 'title' : 'titles'} cannot be
+                      Remove waits: {fmtCount(selBlocked)} selected {selBlocked === 1 ? words.one : words.many} cannot be
                       zeroed first. Open {selBlocked === 1 ? 'it' : 'each'} and look under More to see why.
                     </p>
                   ) : null}
                 </div>
               ) : null}
               <InventoryTable
-                selected={selected}
-                onSelect={toggleSelect}
-                onSelectAll={selectAllVisible}
+                thing={words.one}
+                selected={countMode ? undefined : selected}
+                onSelect={countMode ? undefined : toggleSelect}
+                onSelectAll={countMode ? undefined : selectAllVisible}
                 rows={visible}
                 libraryUnread={!data.libraryAnswered}
                 grouped={sort === 'needs'}
@@ -971,14 +1052,26 @@ export default function InventoryNext() {
               />
               </>
             )}
+            {countMode && rows !== null && view !== 'map' && visible.length > 0 ? (
+              <CountBar
+                next={nextToCount(visible)}
+                onCount={(r) => {
+                  setCountFirst(true);
+                  openItem(r.id);
+                }}
+              />
+            ) : null}
+            {phone && !countMode ? <ContextualInsights host="inventory" defaultOpen={false} className="iv-insights" /> : null}
             <NamingUnread />
             {zoneUnread > 0 ? (
               <p className="iv-note">
-                {zoneUnread} {zoneUnread === 1 ? 'title whose zones' : 'titles whose zones'} could not be read{' '}
+                {zoneUnread} {zoneUnread === 1 ? `${words.one} whose zones` : `${words.many} whose zones`} could not be read{' '}
                 {zoneUnread === 1 ? 'is' : 'are'} not shown under this zone.
               </p>
             ) : null}
 
+            {countMode ? null : (
+              <>
             {/* ── tools ──────────────────────────────────────────────── */}
             <section ref={toolsRef} id="iv-tools" className="iv-tools" aria-labelledby="iv-tools-h">
               <h2 id="iv-tools-h" className="iv-sec">
@@ -1020,14 +1113,14 @@ export default function InventoryNext() {
                     house every time. A cross-house export is gateway work (F-10). */}
               </div>
               <p className="iv-note">
-                Exports are CSV of the titles listed above. A figure that could not be read is left blank in the file,
+                Exports are CSV of the {words.many} listed above. A figure that could not be read is left blank in the file,
                 never written as 0.
               </p>
             </section>
 
             <p className="iv-footer" data-testid="inventory-footer">
-              {visible.length === rows.length ? `All ${fmtCount(rows.length)}` : fmtCount(visible.length)} of {fmtCount(rows.length)} titles are
-              listed{filterWords ? ` (${filterWords})` : ''}, {sortWords(sort, visible)}.
+              {visible.length === rows.length ? `All ${fmtCount(rows.length)}` : fmtCount(visible.length)} of {fmtCount(rows.length)} {words.many} are
+              listed{filterWords ? ` (${filterWords})` : ''}, {sortWords(sort, visible, words)}.
               {filtered && visible.length > 0 ? (
                 <>
                   {' '}
@@ -1038,7 +1131,7 @@ export default function InventoryNext() {
                 </>
               ) : null}
               {data.currency.state === 'recorded' ? ` Money is shown in the house’s currency, ${data.currency.code}.` : ''}{' '}
-              Market reads — in every title's details because this page does not read a market price yet.
+              Market reads — in every {words.one}'s details because this page does not read a market price yet.
               {data.unread.length > 0 || data.stale
                 ? ' Not every read answered; each one that did not is named above the table.'
                 : data.pending.length > 0
@@ -1052,6 +1145,8 @@ export default function InventoryNext() {
                 Dead stock tip: feature slow movers by the glass this weekend.
               </p>
             ) : null}
+              </>
+            )}
           </>
         ) : null}
       </div>
@@ -1074,7 +1169,7 @@ export default function InventoryNext() {
           onClose={() => setPanel(null)}
           inventoryItems={(rows ?? []).map((r) => ({
             id: r.id,
-            name: r.name ?? 'Unnamed title',
+            name: r.name ?? `Unnamed ${words.one}`,
             producer: r.producer ?? '',
             liveStock: r.stock ?? undefined,
             shadowStock: r.shadow ?? undefined,
@@ -1161,6 +1256,7 @@ export default function InventoryNext() {
           providersError={data.providers.error}
           restaurantId={data.rid}
           onClose={closeItem}
+          startWith={countFirst ? 'count' : undefined}
         />
       ) : null}
     </div>
