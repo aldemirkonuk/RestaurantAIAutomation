@@ -116,6 +116,11 @@ to those would put a moving cutting somewhere the announcement says it is not.
   tick and the rule are marks on the paper, painted where they are from the
   first frame, so a bar rising past its tick reads as the bar, never the
   schedule, moving. Reduced motion: nothing to remove.
+- **A table sort re-orders at once.** A sortable Table drawing (r112 g3) puts its
+  rows in the new order in the same frame as the press: no FLIP, no slide, no
+  highlight that fades. A sort is a subject change the reader asked for, and a
+  row that travelled would be read as a figure changing. Reduced motion:
+  nothing to remove.
 - **Reduced motion**: the ruling, the lift, the ink states and the working
   expansion have their transitions removed outright; the skeleton sheen stops
   and the static bar remains; the two WAAPI motions land on their end state

@@ -539,6 +539,33 @@ html[data-mudavym-ground='charcoal'] .rp-tip {
   padding: 2px 6px 3px 0;
   border-bottom: 1px solid var(--paper-2);
 }
+/* A sortable header (r112 g3): the whole cell is the button; no motion, the rows re-order at once. */
+.rp-th-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  width: 100%;
+  min-height: 24px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.rp-table th[data-numeric='true'] .rp-th-sort {
+  justify-content: flex-end;
+}
+.rp-table th[aria-sort] .rp-th-sort {
+  color: var(--ink-1);
+}
+.rp-th-sort__mark {
+  display: inline-block;
+  min-width: 1ch;
+}
 .rp-table td {
   padding: 3px 6px 3px 0;
   border-bottom: 1px solid var(--paper-2);
@@ -581,6 +608,10 @@ html[data-mudavym-ground='charcoal'] .rp-tip {
    least 44 px square takes the press, so the control keeps the height and padding it had and nothing around it
    moves. min-height on the control was tried and rejected: it brought back the head and till-card shift. */
 @media (pointer: coarse) {
+  /* A sortable table header (r112 g3) is its own control, not a full-screen one: it takes the 44px itself. */
+  .rp-th-sort {
+    min-height: 44px;
+  }
   .rp-hit {
     position: relative;
   }

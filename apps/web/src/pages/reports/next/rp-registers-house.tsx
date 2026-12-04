@@ -173,7 +173,9 @@ const quadrants = analysis<QuadrantRegister>({
             money(i.marginPerBottle, 'table'),
             i.quadrant ?? EM,
           ],
+          raw: [i.name, i.velocityPerDay ?? null, i.marginPerBottle ?? null, i.quadrant ?? null],
         })),
+        whole: q.items.length <= 40,
         more:
           [
             q.items.length > 40 ? `Showing 40 of ${figure(q.items.length)}, in the register’s own order.` : null,
@@ -702,7 +704,9 @@ const seats = analysis<SeatsRegister>({
             money(t.avgCheck, 'table'),
             ratioPct(t.wineAttachRate),
           ],
+          raw: [t.label, t.checks ?? null, t.revenue ?? null, t.avgCheck ?? null, t.wineAttachRate ?? null],
         })),
+        whole: s.tables.length <= 40,
       },
       figures,
       notes: [
@@ -886,7 +890,9 @@ const service = analysis<ServiceRegister>({
             ratioPct(w.wineAttachRate),
             ratioPct(w.tipPct),
           ],
+          raw: [w.name, w.checks ?? null, w.avgCheck ?? null, w.wineAttachRate ?? null, w.tipPct ?? null],
         })),
+        whole: s.waiters.length <= 40,
       },
       figures,
       notes: [
@@ -1018,7 +1024,10 @@ const restock = analysis<RestockRegister>({
             figure(s.reorderPoint),
             ratioPct(s.stockoutProbability, 0),
           ],
+          raw: [s.name, s.onHand ?? null, s.daysOfCover ?? null, s.reorderPoint ?? null, s.stockoutProbability ?? null],
         })),
+        // The riskiest few of a longer list are a part: not sorted, and its headers say why.
+        whole: r.reorderCount <= r.reorderList.length,
         more:
           r.reorderCount > r.reorderList.length
             ? `${figure(r.reorderCount)} wines are below their reorder point; the ${figure(r.reorderList.length)} at the highest risk are listed.`
