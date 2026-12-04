@@ -418,7 +418,14 @@ export class TableAnalyticsService {
         revenue,
         covers: a?.covers ?? 0,
         avgCheck,
-        revenuePerSeat: revenue !== null && t.seats > 0 ? revenue / t.seats : null,
+        // A ratio over the whole table: with any check unpriced the takings
+        // are only a floor, so the ratio is unknown, never extrapolated and
+        // never the priced part dressed as the whole (a table with no check
+        // at all took nothing: 0).
+        revenuePerSeat:
+          revenue !== null && (!a || a.pricedChecks === a.checks) && t.seats > 0
+            ? revenue / t.seats
+            : null,
         checkinDensity: a && t.seats > 0 ? (a.covers || 0) / t.seats : null,
         checksPerSeat: a && t.seats > 0 ? a.checks / t.seats : null,
         wineRevenuePerSeat: null as number | null, // filled when wine $ available on check

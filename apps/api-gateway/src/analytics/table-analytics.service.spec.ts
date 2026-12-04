@@ -216,7 +216,33 @@ describe("TableAnalyticsService — a check with no total is unpriced, not $0 (r
     expect(t.avgCheck).toBe(75);
     // 150 over the 4 covers on priced checks, not over all 8.
     expect(t.revenuePerCover).toBe(37.5);
-    expect(t.revenuePerSeat).toBe(37.5);
+    // 150 is only a floor for a table with an unpriced check: no per-seat figure.
+    expect(t.revenuePerSeat).toBeNull();
+  });
+
+  it("[REVERT-FAILS] a table with one unpriced check has no revenue per seat and is left out of that correlation's pairs", async () => {
+    const tables = [1, 2, 3, 4, 5].map((i) => ({
+      id: `t${i}`,
+      label: `T${i}`,
+      seats: 4,
+      distance_to_kitchen_m: i * 2,
+    }));
+    const checks = tables.flatMap((t, i) =>
+      [0, 1, 2].map((k) => check({ id: `${t.id}-${k}`, table_id: t.id, total: 100 + i * 25 + k * 5 })),
+    );
+    // T5 gets a fourth check that carries no total: its 3 priced checks make it eligible, its takings a floor.
+    checks.push(check({ id: "t5-x", table_id: "t5", total: null }));
+    const { service } = makeService({ restaurant_tables: [ok(tables)], pos_checks: [ok(checks)] });
+    const out: any = await service.getTablePerformance("r1", 90);
+    const t5 = out.tables.find((r: any) => r.label === "T5");
+    expect(t5.revenue).toBeGreaterThan(0);
+    expect(t5.revenuePerSeat).toBeNull();
+    const pairs = (measure: string) =>
+      out.correlations.find((c: any) => c.measure === measure && c.attribute === "distance to kitchen")?.n;
+    expect(pairs("revenue per seat")).toBe(4);
+    expect(pairs("average check")).toBe(5);
+    // A table with none unpriced still has its figure.
+    expect(out.tables.find((r: any) => r.label === "T1").revenuePerSeat).toBeGreaterThan(0);
   });
 
   it("[REVERT-FAILS] a table whose checks all carry no total has an unknown revenue, and it sorts last", async () => {
