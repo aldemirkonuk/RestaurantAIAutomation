@@ -47,5 +47,52 @@ export interface WineExtractItem {
   grape_variety?: string; // e.g. 'Pinot Noir', 'Chardonnay'
   by_glass_price?: number;
   bottle_price?: number;
+  /**
+   * The money the two prices above are printed in, as printed: an ISO code or
+   * a mark ("₺", "€", "$"). Absent when the menu prints none. Read by
+   * menus/menu-money.ts; nothing converts (r36 menu audit N1).
+   */
+  currency?: string;
+  /** The same line's prices in each other money the menu prints ("₺450 / €12"). */
+  also_priced?: Array<{ currency?: string; by_glass_price?: number; bottle_price?: number }>;
   raw_text?: string; // original text line from scan/csv
+  // r108 menu-g10: the line's printed description, and the dietary or
+  // allergen marks the menu PRINTS beside it (never inferred). A mark is kept
+  // only when it appears in raw_text (parsers/printed-marks.ts).
+  description?: string;
+  printed_marks?: string[];
+  // r109 menu-g3: every size the line prints, as printed. Shown beside the
+  // line, never carried into a house price (parsers/printed-sizes.ts).
+  sizes?: Array<{ label: string; ml?: number | null; price: number | string }>;
+  // r110 menu-g1: what the reader says the line is. A 'dish' is mapped by
+  // scan-parser readDishesOf to a kitchen line (kitchen_line true, category
+  // a kitchen section, its one price in bottle_price); no kind is a drink.
+  kind?: "drink" | "dish";
+  // The dish's printed section heading, as the reader returned it.
+  section?: string;
+  // Set only by readDishesOf. The import honours it before its own test.
+  kitchen_line?: boolean;
+  // r110 menu-g4: the page the reader says the line is printed on, 1-based
+  // within the document it was SENT (a chunk of a long PDF starts at 1).
+  page?: number;
+  // The line's page in the whole kept file, worked out by scan-parser
+  // placeOnPage; null when not known. CSV and typed lines never set it.
+  printed_page?: number | null;
+}
+
+/**
+ * Why a scan read may hold fewer lines than the file (ADR 0213 #17).
+ * `truncated`: the reply was cut off and could not be split further;
+ * `chunk_failed`: a page range errored;
+ * `page_cap`: pages past the 120-page cap were not sent (`pages` = the dropped range);
+ * `unreadable_reply`: the model answered with something that is not a list of lines.
+ * `ambiguous_price`: a sheet line whose price ("1,250") could be read two ways was refused, not guessed.
+ * `size_price_unread`: `count` printed sizes had a price that did not read and were left off (r109 menu-g3).
+ * `pages` (1-based) is null when no narrower range is known. Stored on
+ * `restaurant_menus.read_warnings`.
+ */
+export interface MenuReadWarning {
+  kind: "truncated" | "chunk_failed" | "page_cap" | "unreadable_reply" | "ambiguous_price" | "size_price_unread";
+  pages: { first: number; last: number } | null;
+  count?: number;
 }
