@@ -1,5 +1,12 @@
+import * as bcrypt from "bcrypt";
+import { JwtService } from "@nestjs/jwt";
 import { AuthService } from "./auth.service";
 import { BadRequestException } from "@nestjs/common";
+import {
+  asDatabaseService,
+  makeStubDb,
+} from "../team/testing/supabase-stub";
+import { hashResetToken } from "./reset-token";
 
 /**
  * v3.0 task 20 — password reset (request + reset-password).
@@ -157,8 +164,8 @@ describe("AuthService#requestPasswordReset — enumeration safety", () => {
 
     expect(gmail.sendEmail).toHaveBeenCalledTimes(1);
     const html = (gmail.sendEmail as jest.Mock).mock.calls[0][0].html as string;
-    expect(html).toContain(
-      'href="https://mudavym.com/reset-password?token=tok-1"',
+    expect(html).toMatch(
+      /href="https:\/\/mudavym\.com\/reset-password\?token=[0-9a-f-]{36}"/,
     );
     // The raw comma-joined string must never leak into a mailed reset link.
     expect(html).not.toContain(",https://www.mudavym.com");
@@ -243,134 +250,167 @@ describe("AuthService#requestPasswordReset — enumeration safety", () => {
   });
 });
 
-describe("AuthService#resetPassword", () => {
-  function makeResetPasswordService(row: any, updateError: any = null) {
-    const resetsSelectChain: any = {
-      select: () => resetsSelectChain,
-      eq: () => resetsSelectChain,
-      maybeSingle: jest.fn().mockResolvedValue({ data: row, error: null }),
-    };
-    const resetsUpdateChain: any = {
-      update: () => resetsUpdateChain,
-      eq: () => resetsUpdateChain,
-      is: () => Promise.resolve({ error: null }),
-    };
-    // ADR 0225: the password write reads the users row, then writes the
-    // new hash and session_version + 1 in one compare-and-set update.
-    const userRow = { user_id: "u1", session_version: 0 };
-    const usersChain: any = {
-      select: () => ({
-        eq: () => ({
-          maybeSingle: async () => ({ data: userRow, error: null }),
-        }),
-      }),
-      update: () => ({
-        eq: () => ({
-          eq: () => ({
-            select: async () =>
-              updateError
-                ? { data: null, error: updateError }
-                : { data: [{ ...userRow, session_version: 1 }], error: null },
-          }),
-        }),
-      }),
-    };
-    // ADR 0229 (round 7, item 44): a reset keeps every passkey and mails the
-    // account the ones that still sign it in; it only READS user_passkeys.
-    // This account has none; founder-round-six.spec.ts drives the real notice.
-    const passkeysChain: any = {
-      select: () => passkeysChain,
-      eq: () => passkeysChain,
-      is: () => passkeysChain,
-      order: () => Promise.resolve({ data: [], error: null }),
-    };
+/**
+ * AC-06: the token is stored as sha256, and consumed atomically BEFORE the
+ * password is written. These run against the in-memory database the passkey
+ * specs use, whose filters are real, so "two requests, one token" is a real
+ * race and not a canned answer.
+ */
+describe("AuthService#resetPassword — hashed token, atomic single use (AC-06)", () => {
+  const USER = "11111111-1111-4111-8111-111111111111";
+  const TOKEN = "44444444-4444-4444-8444-444444444444";
+  const OLD_HASH = bcrypt.hashSync("the old password", 4);
 
-    const from = jest.fn((table: string) => {
-      if (table === "user_passkeys") return passkeysChain;
-      if (table === "password_resets") {
-        return {
-          select: resetsSelectChain.select,
-          update: resetsUpdateChain.update,
-        };
-      }
-      if (table === "users") return usersChain;
-      return usersChain;
+  function world(rowOverrides: Record<string, unknown> = {}) {
+    const db = makeStubDb({
+      users: [
+        {
+          user_id: USER,
+          email: "ada@x.com",
+          name: "Ada",
+          password_hash: OLD_HASH,
+          session_version: 0,
+        },
+      ],
+      user_passkeys: [],
+      password_resets: [
+      {
+        id: "r1",
+        token_hash: hashResetToken(TOKEN),
+        user_id: USER,
+        email: "ada@x.com",
+        expires_at: new Date(Date.now() + 60 * 60_000).toISOString(),
+        used_at: null,
+        ...rowOverrides,
+      },
+      ],
     });
-
-    const databaseService = { supabase: { from } } as any;
-    const jwtService = {
-      sign: jest.fn(),
-      verify: jest.fn(),
-      decode: jest.fn(),
-    } as any;
-    const configService = { get: jest.fn().mockReturnValue(undefined) } as any;
-    const tokenBlacklist = { blacklistToken: jest.fn() } as any;
-    const gmail = { sendEmail: jest.fn() } as any;
-
-    return new AuthService(
-      jwtService,
-      configService,
-      databaseService,
-      tokenBlacklist,
-      gmail,
+    const gmail = { sendEmail: jest.fn(async () => ({ success: true })) };
+    const svc = new AuthService(
+      new JwtService({}),
+      { get: () => undefined } as any,
+      asDatabaseService(db),
+      { isBlacklisted: async () => false } as any,
+      gmail as any,
     );
+    return { db, svc, gmail };
   }
 
   it("rejects a token that does not exist", async () => {
-    const svc = makeResetPasswordService(null);
+    const { svc } = world();
     await expect(
-      svc.resetPassword("bad-token", "newpassword1"),
-    ).rejects.toThrow(BadRequestException);
+      svc.resetPassword("99999999-9999-4999-8999-999999999999", "newpassword1"),
+    ).rejects.toThrow("Invalid or expired reset link");
   });
 
-  it("rejects a token that has already been used", async () => {
-    const svc = makeResetPasswordService({
-      id: "r1",
-      user_id: "u1",
-      expires_at: new Date(Date.now() + 60_000).toISOString(),
-      used_at: new Date().toISOString(),
-    });
-    await expect(
-      svc.resetPassword("used-token", "newpassword1"),
-    ).rejects.toThrow("already been used");
-  });
-
-  it("rejects an expired token", async () => {
-    const svc = makeResetPasswordService({
-      id: "r1",
-      user_id: "u1",
-      expires_at: new Date(Date.now() - 60_000).toISOString(),
-      used_at: null,
-    });
-    await expect(
-      svc.resetPassword("expired-token", "newpassword1"),
-    ).rejects.toThrow("expired");
-  });
-
-  it("accepts a live, unused token and updates the password", async () => {
-    const svc = makeResetPasswordService({
-      id: "r1",
-      user_id: "u1",
-      expires_at: new Date(Date.now() + 60_000).toISOString(),
-      used_at: null,
-    });
-    await expect(
-      svc.resetPassword("good-token", "newpassword1"),
-    ).resolves.toBeUndefined();
-  });
-
-  it("surfaces a DB failure on the password update as a BadRequestException", async () => {
-    const svc = makeResetPasswordService(
-      {
-        id: "r1",
-        user_id: "u1",
-        expires_at: new Date(Date.now() + 60_000).toISOString(),
-        used_at: null,
-      },
-      { message: "db down" },
+  it("does not match on the stored token column: only its hash opens the row", async () => {
+    const { svc } = world({ token: TOKEN, token_hash: hashResetToken("other") });
+    await expect(svc.resetPassword(TOKEN, "newpassword1")).rejects.toThrow(
+      BadRequestException,
     );
-    await expect(
-      svc.resetPassword("good-token", "newpassword1"),
-    ).rejects.toThrow(BadRequestException);
+  });
+
+  it("rejects a token that has already been used, with its own message", async () => {
+    const { svc } = world({ used_at: new Date().toISOString() });
+    await expect(svc.resetPassword(TOKEN, "newpassword1")).rejects.toThrow(
+      "already been used",
+    );
+  });
+
+  it("rejects an expired token, with its own message, and leaves it unconsumed", async () => {
+    const { svc, db } = world({
+      expires_at: new Date(Date.now() - 60_000).toISOString(),
+    });
+    await expect(svc.resetPassword(TOKEN, "newpassword1")).rejects.toThrow(
+      "This reset link has expired",
+    );
+    expect(db.tables.password_resets[0].used_at).toBeNull();
+  });
+
+  it("accepts a live token, sets the password, and spends the token", async () => {
+    const { svc, db } = world();
+    await expect(svc.resetPassword(TOKEN, "newpassword1")).resolves.toBeUndefined();
+    expect(db.tables.password_resets[0].used_at).not.toBeNull();
+    expect(
+      bcrypt.compareSync("newpassword1", db.tables.users[0].password_hash),
+    ).toBe(true);
+  });
+
+  it("spends the token BEFORE the password is written", async () => {
+    const { svc, db } = world();
+    let usedAtWhenPasswordWritten: unknown = "never written";
+    const real = (svc as any).setPasswordEndingSessions.bind(svc);
+    jest
+      .spyOn(svc as any, "setPasswordEndingSessions")
+      .mockImplementation(async (...args: any[]) => {
+        usedAtWhenPasswordWritten = db.tables.password_resets[0].used_at;
+        return real(...args);
+      });
+    await svc.resetPassword(TOKEN, "newpassword1");
+    expect(usedAtWhenPasswordWritten).not.toBeNull();
+    expect(usedAtWhenPasswordWritten).not.toBe("never written");
+  });
+
+  it("lets exactly one of two concurrent requests with the same token set a password", async () => {
+    const { svc, db } = world();
+    const writes: string[] = [];
+    const real = (svc as any).setPasswordEndingSessions.bind(svc);
+    jest
+      .spyOn(svc as any, "setPasswordEndingSessions")
+      .mockImplementation(async (...args: any[]) => {
+        writes.push(String(args[1]));
+        return real(...args);
+      });
+    const results = await Promise.allSettled([
+      svc.resetPassword(TOKEN, "first-password-1"),
+      svc.resetPassword(TOKEN, "second-password-2"),
+    ]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(results.filter((r) => r.status === "rejected")).toHaveLength(1);
+    expect(writes).toHaveLength(1);
+    expect(db.tables.password_resets[0].used_at).not.toBeNull();
+  });
+
+  it("gives the link back when the password write fails, so a transient fault does not burn it", async () => {
+    const { svc, db } = world();
+    db.errors["users:update"] = { message: "db down" };
+    await expect(svc.resetPassword(TOKEN, "newpassword1")).rejects.toThrow(
+      BadRequestException,
+    );
+    delete db.errors["users:update"];
+    expect(db.tables.password_resets[0].used_at).toBeNull();
+    await expect(svc.resetPassword(TOKEN, "newpassword1")).resolves.toBeUndefined();
+  });
+
+  it("still retires every other pending link for the user once one succeeds", async () => {
+    const { svc, db } = world();
+    db.tables.password_resets.push({
+      id: "r2",
+      token_hash: hashResetToken("55555555-5555-4555-8555-555555555555"),
+      user_id: USER,
+      email: "ada@x.com",
+      expires_at: new Date(Date.now() + 60_000).toISOString(),
+      used_at: null,
+    });
+    await svc.resetPassword(TOKEN, "newpassword1");
+    expect(db.tables.password_resets.every((r: any) => r.used_at)).toBe(true);
+  });
+
+  it("requestPasswordReset stores only the hash, and mails the token whose hash it stored", async () => {
+    const { svc, db, gmail } = world();
+    db.tables.password_resets = [];
+    await svc.requestPasswordReset("ada@x.com", "1.2.3.4");
+    expect(db.tables.password_resets).toHaveLength(1);
+    const row = db.tables.password_resets[0];
+    // The column default (now() + 1 hour) is the database's, not the stub's.
+    row.expires_at = new Date(Date.now() + 60 * 60_000).toISOString();
+    expect(row.token ?? null).toBeNull();
+    expect(row.token_hash).toMatch(/^[0-9a-f]{64}$/);
+    const html: string = (gmail.sendEmail.mock.calls[0] as any)[0].html;
+    const mailed = /reset-password\?token=([0-9a-f-]{36})/.exec(html)?.[1];
+    expect(mailed).toBeDefined();
+    expect(hashResetToken(mailed!)).toBe(row.token_hash);
+    // And that mailed token works end to end.
+    await expect(svc.resetPassword(mailed!, "newpassword1")).resolves.toBeUndefined();
   });
 });
