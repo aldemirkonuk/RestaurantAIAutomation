@@ -25,6 +25,9 @@ const REGISTER_CLASSES: Readonly<Record<string, readonly DataClass[]>> = {
   // marginPerBottle is menu price minus lot WAC: against the price staff
   // already know it is the house's cost per bottle (r108 reports review).
   "menu-engineering": ["money", "suppliers"],
+  // Vendor concentration is the order book's spend share, revenue concentration
+  // and the daily-revenue VaR read the till (r112 reports).
+  risk: ["suppliers", "sales"],
 };
 
 /**
