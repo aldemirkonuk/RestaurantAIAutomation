@@ -20,6 +20,9 @@ import { DATA_CLASSES, DataClass, policyFor } from "../ask-readings/reading-data
 const REGISTER_CLASSES: Readonly<Record<string, readonly DataClass[]>> = {
   financial: ["money", "suppliers"],
   cashflow: ["money", "suppliers"],
+  // Vendor concentration is the order book's spend share, revenue concentration
+  // and the daily-revenue VaR read the till (r112 reports).
+  risk: ["suppliers", "sales"],
 };
 
 /**

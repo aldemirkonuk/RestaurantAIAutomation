@@ -1437,6 +1437,14 @@ export class AnalyticsController {
           // neither the menu ranking (plowhorse, puzzle), the price advice nor
           // the lock review's off-target count (r108, r111, ADR 0348).
           withMargin: registerReadable("menu-engineering", readerSees(user)),
+          // Likewise the capital locked in idle stock and the purchasing pace:
+          // the financial and cashflow registers staff are refused by their
+          // own routes (r111).
+          withMoney: registerReadable("financial", readerSees(user)),
+          withSpend: registerReadable("cashflow", readerSees(user)),
+          // The insight-derived rules, the risk profile and the goals read
+          // only what the role sees, as /insights does (r112 reports).
+          sees: readerSees(user),
           // The person's own snoozes (ADR 0191 round 3) hide cards from them
           // alone; the digest calls this service with no viewer.
           viewerId: actorOf(user).userId,

@@ -322,7 +322,16 @@ describe("ReportCuttingReader reads what the /reports page reads (OD-81)", () =>
         [RID, { withSales }],
         [RID, "finance", user.userId, { withSales }],
         // Margin per wine follows the menu ranking's door (r108, ADR 0348).
-        [RID, { includeHidden: false, withSales, withMargin: registerReadable("menu-engineering", readerSees(user)), viewerId: user.userId }],
+        // Money, spend and the role's own register list follow the same doors (r111, r112 reports).
+        [RID, {
+          includeHidden: false,
+          withSales,
+          withMargin: registerReadable("menu-engineering", readerSees(user)),
+          withMoney: registerReadable("financial", readerSees(user)),
+          withSpend: registerReadable("cashflow", readerSees(user)),
+          sees: readerSees(user),
+          viewerId: user.userId,
+        }],
       ]);
     }
   });
