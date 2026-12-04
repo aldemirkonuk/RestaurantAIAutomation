@@ -62,6 +62,25 @@ describe('pieceShare', () => {
     expect(garnishUncosted('  ', [])).toBe(false);
   });
 
+  it('a counted each line is also carried by a longer garnish that holds its whole label ("Orange twist, expressed")', () => {
+    const twist = { role: 'stocked', label: 'Orange twist', unit: 'each' };
+    expect(garnishUncosted('Orange twist, expressed', [twist])).toBe(false);
+    expect(garnishUncosted('Flamed ORANGE  twist', [twist])).toBe(false);
+    // a word boundary, not a prefix: "Orange twisted" does not hold the word "twist"
+    expect(garnishUncosted('Orange twisted', [twist])).toBe(true);
+    // a Lime juice line in ml is the juice, not the garnish
+    expect(garnishUncosted('Lime juice wheel', [{ role: 'stocked', label: 'Lime juice', unit: 'ml' }])).toBe(true);
+    expect(garnishUncosted('Orange twist, expressed', [{ ...twist, role: 'untracked' }])).toBe(true);
+  });
+
+  it('Cost it appends nothing when a counted each line already carries the garnish; it returns that line', () => {
+    const make = (label: string) => ({ key: 'new', role: 'stocked', label, unit: 'each' });
+    const rows = [{ key: 't', role: 'stocked', label: 'Orange twist', unit: 'each' }];
+    const out = costGarnish(rows, 'Orange twist, expressed', make);
+    expect(out.rows).toBe(rows);
+    expect(out.key).toBe('t');
+  });
+
   it('Cost it appends a line, or turns a pasted not-counted one counted in place', () => {
     let n = 0;
     const make = (label: string) => ({ key: `new${++n}`, role: 'stocked', label, unit: 'each' });
