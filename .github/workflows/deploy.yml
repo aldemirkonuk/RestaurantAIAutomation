@@ -35,7 +35,7 @@ permissions:
 # amendment; founder, 2026-09-30, verbatim: "Approve all + widen
 # (Recommended)"). scripts/check_deploy_own_pushes.py holds this.
 env:
-  NODE_VERSION: "20.x"
+  NODE_VERSION: "22.x"
 
 jobs:
   # A GATE THAT DID NOT RUN MUST NOT LOOK LIKE A GATE THAT PASSED.
@@ -215,7 +215,7 @@ jobs:
       # this service should be running" step below — it walks `git log` back
       # from the audited sha looking for the last commit that touched the
       # gateway's own watched paths, which a shallow clone would not have.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           fetch-depth: 0
@@ -404,7 +404,7 @@ jobs:
       # alone did not, so `pnpm install`/`pnpm run build` below could build a
       # different commit than the one deploy-audit.json then records this
       # stage's result against.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           # fetch-depth: 0 (full history), carried from main (#445): scripts/
@@ -413,9 +413,9 @@ jobs:
           # clone cannot answer.
           fetch-depth: 0
 
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # pnpm/action-setup@v6
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: pnpm
@@ -588,7 +588,7 @@ jobs:
           EOF
           cat deploy-audit.json
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: deploy-audit-${{ github.run_id }}
           path: deploy-audit.json
@@ -623,13 +623,23 @@ jobs:
     runs-on: ubuntu-latest
     if: github.event_name == 'workflow_dispatch' && inputs.mode == 'rollback-guide'
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
 
+      # The dispatch input reaches the shell through `env:`, never by
+      # interpolating `${{ }}` into the script (SC-08: a crafted value such as
+      # `x"; curl ...; "` would otherwise run as shell). It is then checked
+      # to be a bare git revision before it is printed.
       - name: Print revert steps
+        env:
+          INPUT_ROLLBACK_TARGET_SHA: ${{ inputs.rollback_target_sha }}
         run: |
-          TARGET="${{ inputs.rollback_target_sha }}"
+          TARGET="$INPUT_ROLLBACK_TARGET_SHA"
+          if [ -n "$TARGET" ] && ! printf '%s' "$TARGET" | grep -Eq '^[0-9a-fA-F]{7,40}$'; then
+            echo "::error::rollback_target_sha must be a 7-40 character hex commit SHA"
+            exit 2
+          fi
           if [ -z "$TARGET" ]; then
             TARGET="$(git rev-parse HEAD~1)"
             echo "No rollback_target_sha provided — defaulting to previous commit: $TARGET"
