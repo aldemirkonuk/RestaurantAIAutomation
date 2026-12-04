@@ -186,3 +186,114 @@ describe("TableAnalyticsService — an empty POS window is not an empty feed (A-
     );
   });
 });
+
+/**
+ * r111 g5 — a check the till sent with no total is not a $0 check. Before,
+ * `a.revenue += c.total || 0; a.checks += 1` folded it in as zero, so a table
+ * with checks of 100, 50 and no total averaged 50 instead of 75, a register
+ * with no priced check read "$0", and that $0 row sorted above nothing.
+ */
+describe("TableAnalyticsService — a check with no total is unpriced, not $0 (r111 g5)", () => {
+  const T = (id: string, label: string) => ({ id, label, seats: 4 });
+
+  it("[REVERT-FAILS] a table with 100, 50 and no total averages 75 over its 2 priced checks", async () => {
+    const { service } = makeService({
+      restaurant_tables: [ok([T("t1", "T1")])],
+      pos_checks: [
+        ok([
+          check({ id: "a", total: 100, covers: 2 }),
+          check({ id: "b", total: 50, covers: 2 }),
+          check({ id: "c", total: null, covers: 4 }),
+        ]),
+      ],
+    });
+    const out: any = await service.getTablePerformance("r1", 90);
+    const t = out.tables[0];
+    expect(t.checks).toBe(3);
+    expect(t.pricedChecks).toBe(2);
+    expect(t.unpricedChecks).toBe(1);
+    expect(t.revenue).toBe(150);
+    expect(t.avgCheck).toBe(75);
+    // 150 over the 4 covers on priced checks, not over all 8.
+    expect(t.revenuePerCover).toBe(37.5);
+    expect(t.revenuePerSeat).toBe(37.5);
+  });
+
+  it("[REVERT-FAILS] a table whose checks all carry no total has an unknown revenue, and it sorts last", async () => {
+    const { service } = makeService({
+      restaurant_tables: [ok([T("t1", "T1"), T("t2", "T2"), T("t3", "T3")])],
+      pos_checks: [
+        ok([
+          check({ id: "a", table_id: "t1", total: null }),
+          check({ id: "b", table_id: "t1", total: undefined }),
+          check({ id: "c", table_id: "t2", total: 0 }),
+        ]),
+      ],
+    });
+    const out: any = await service.getTablePerformance("r1", 90);
+    const byLabel = Object.fromEntries(out.tables.map((r: any) => [r.label, r]));
+    expect(byLabel.T1.revenue).toBeNull();
+    expect(byLabel.T1.avgCheck).toBeNull();
+    expect(byLabel.T1.revenuePerSeat).toBeNull();
+    expect(byLabel.T1.revenuePerCover).toBeNull();
+    expect(byLabel.T1.unpricedChecks).toBe(2);
+    // A $0 total is a priced zero (a comped check), not unknown.
+    expect(byLabel.T2.revenue).toBe(0);
+    expect(byLabel.T2.avgCheck).toBe(0);
+    expect(byLabel.T2.pricedChecks).toBe(1);
+    // A table with no check at all took nothing: 0, not unknown.
+    expect(byLabel.T3.revenue).toBe(0);
+    expect(out.tables.map((r: any) => r.label)).toEqual(["T2", "T3", "T1"]);
+  });
+
+  it("[REVERT-FAILS] a server with 100, 50 and no total averages 75; a server with no priced check sorts last with no revenue", async () => {
+    const { service } = makeService({
+      pos_checks: [
+        ok([
+          check({ id: "a", server_name: "Unknown", total: null }),
+          check({ id: "b", server_name: "Unknown", total: null }),
+          check({ id: "c", server_name: "Maya", total: 100, covers: 1 }),
+          check({ id: "d", server_name: "Maya", total: 50, covers: 1 }),
+          check({ id: "e", server_name: "Maya", total: null, covers: 6 }),
+          check({ id: "f", server_name: "Ali", total: 10 }),
+        ]),
+      ],
+    });
+    const out: any = await service.getWaiterPerformance("r1", 90);
+    expect(out.waiters.map((w: any) => w.name)).toEqual([
+      "Maya",
+      "Ali",
+      "Unknown",
+    ]);
+    const maya = out.waiters[0];
+    expect(maya.avgCheck).toBe(75);
+    expect(maya.revenue).toBe(150);
+    expect(maya.revenuePerCover).toBe(75);
+    expect(maya.pricedChecks).toBe(2);
+    expect(maya.unpricedChecks).toBe(1);
+    const unknown = out.waiters[2];
+    expect(unknown.revenue).toBeNull();
+    expect(unknown.avgCheck).toBeNull();
+    expect(unknown.checks).toBe(2);
+  });
+
+  it("standings need three PRICED checks: three checks with one unpriced earn no rank", async () => {
+    const { service } = makeService({
+      pos_checks: [
+        ok([
+          check({ id: "a", server_name: "Maya", total: 100 }),
+          check({ id: "b", server_name: "Maya", total: 50 }),
+          check({ id: "c", server_name: "Maya", total: null }),
+          check({ id: "d", server_name: "Ali", total: 10 }),
+          check({ id: "e", server_name: "Ali", total: 20 }),
+          check({ id: "f", server_name: "Ali", total: 30 }),
+        ]),
+      ],
+    });
+    const out: any = await service.getWaiterPerformance("r1", 90);
+    const maya = out.waiters.find((w: any) => w.name === "Maya");
+    const ali = out.waiters.find((w: any) => w.name === "Ali");
+    expect(maya.rank).toBeNull();
+    expect(ali.rank).not.toBeNull();
+  });
+});
