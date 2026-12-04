@@ -1096,7 +1096,6 @@ textarea.cl-field {
   .cl-rcp .cl-linkish,
   .cl-rcp-link,
   .cl-rcp-good,
-  .cl-rcp-pick,
   .cl-rcp-tick { min-height: 44px; }
   .cl-rcp .cl-field { font-size: 16px; }
   .cl-rcp .cl-btn { font-size: 14px; }

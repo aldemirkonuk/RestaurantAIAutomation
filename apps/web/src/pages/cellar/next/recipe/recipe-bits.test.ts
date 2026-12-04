@@ -30,6 +30,13 @@ describe.each(modules)('%s carries the cl-* rules it uses', (file) => {
   });
 });
 
+describe('the swap sheet picker rows stay 44 px to tap on /inventory (r112 inventory g8)', () => {
+  it('recipe-bits.css carries the touch min-height under its own media query', () => {
+    const bits = read('recipe-bits.css');
+    expect(bits).toMatch(/@media \(max-width: 719px\), \(pointer: coarse\) \{\s*\.cl-rcp-pick \{ min-height: 44px; \}\s*\}/);
+  });
+});
+
 describe('the moved rules live once', () => {
   const cellar = read('../cellar-next.css');
   it('cellar-next.css pulls them in first and no longer defines the cl-btn family', () => {
