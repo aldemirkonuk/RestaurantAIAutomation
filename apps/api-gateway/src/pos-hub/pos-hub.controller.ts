@@ -16,7 +16,7 @@ import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
 import { Public } from "../auth/decorators/public.decorator";
 import { ApiHeader, ApiOperation, ApiParam, ApiTags } from "@nestjs/swagger";
 import { Request } from "express";
-import { CatalogMatcherService } from "./catalog-matcher.service";
+import { CatalogMatcherService, HISTORY_SOURCE } from "./catalog-matcher.service";
 import { PosHubService } from "./pos-hub.service";
 import { PosMappingReviewService } from "./pos-mapping-review.service";
 import { PosHistoryImportService } from "./pos-history-import.service";
@@ -174,6 +174,63 @@ export class PosHubController {
     const userId = req.user?.userId;
     if (!userId) throw new HttpException("Sign in to bring the till's sales in.", HttpStatus.UNAUTHORIZED);
     return this.history.importHistory(userId, restaurantId, body?.csv);
+  }
+
+  /**
+   * r112 onboarding g1: a week of what the house sold, per good, as a proposed
+   * par ("a week of what you sold over D days"). Owner or manager of the
+   * caller's own house only; nothing is written.
+   */
+  @Get("history/:restaurantId/par-proposals")
+  @ApiOperation({ summary: "Pars proposed from the till's past sales (a week of what was sold)" })
+  async historyParProposals(
+    @Req() req: Request & { user?: { userId?: string; restaurantId?: string } },
+    @Param("restaurantId") restaurantId: string,
+  ) {
+    const userId = this.historyCaller(req, restaurantId);
+    return this.history.parProposals(userId, restaurantId);
+  }
+
+  /** "Keep these": the ticked pars, stamped as the house's own. */
+  @Post("history/:restaurantId/pars")
+  @ApiOperation({ summary: "Keep the ticked pars proposed from the till's past sales" })
+  async keepHistoryPars(
+    @Req() req: Request & { user?: { userId?: string; restaurantId?: string } },
+    @Param("restaurantId") restaurantId: string,
+    @Body() body: { items?: unknown },
+  ) {
+    const userId = this.historyCaller(req, restaurantId);
+    return this.history.keepPars(userId, restaurantId, body?.items);
+  }
+
+  /** The till's past item names no good is linked to become match proposals. */
+  @Post("history/:restaurantId/match")
+  @ApiOperation({ summary: "Queue the till's unlinked past item names as match proposals" })
+  async matchHistoryItems(
+    @Req() req: Request & { user?: { userId?: string; restaurantId?: string } },
+    @Param("restaurantId") restaurantId: string,
+  ) {
+    const userId = this.historyCaller(req, restaurantId);
+    await this.history.assertCanUseHistory(userId, restaurantId, "link the till's past items to your goods");
+    return this.catalogMatcher.pullAndMatch(restaurantId, HISTORY_SOURCE);
+  }
+
+  /**
+   * The signed-in caller, for their own house only: the house in the path must
+   * be the one the session names (houseOf), so a manager of one house cannot
+   * read or set another's pars by changing the URL.
+   */
+  private historyCaller(
+    req: Request & { user?: { userId?: string; restaurantId?: string } },
+    restaurantId: string,
+  ): string {
+    const userId = req.user?.userId;
+    if (!userId) throw new HttpException("Sign in to read the till's sales.", HttpStatus.UNAUTHORIZED);
+    const house = req.user?.restaurantId;
+    if (!house || house !== restaurantId) {
+      throw new HttpException("This session is for another house.", HttpStatus.FORBIDDEN);
+    }
+    return userId;
   }
 
   @Get("mappings/:restaurantId")
