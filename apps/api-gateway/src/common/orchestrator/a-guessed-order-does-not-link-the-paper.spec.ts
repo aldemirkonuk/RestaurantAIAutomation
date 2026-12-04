@@ -606,10 +606,24 @@ describe("a failed thread read is not an empty thread, and does not become a gue
 });
 
 describe("document intake's linking, which this change leaves as it was", () => {
-  function intakeWorld(orderByNumber: Record<string, string>) {
+  function intakeWorld(
+    orderByNumber: Record<string, string>,
+    houseOrders: string[] = [THREAD_ORDER],
+  ) {
     const client = answeringClient((table, calls, inserted) => {
       if (inserted) return { data: null, error: null };
       if (table === "procurement_orders") {
+        // An order is this house's when the read names the house; a read by
+        // id (a thread hit, r111 g2) is answered only for the house's orders.
+        const inHouse = calls.some(
+          (c) => c[0] === "eq" && c[1] === "restaurant_id" && c[2] === HOUSE,
+        );
+        const byId = calls.find((c) => c[0] === "eq" && c[1] === "id");
+        if (byId)
+          return {
+            data: inHouse && houseOrders.includes(String(byId[2])) ? { id: byId[2] } : null,
+            error: null,
+          };
         const n = calls.find((c) => c[0] === "eq" && c[1] === "order_number");
         const id = n ? orderByNumber[String(n[2])] : undefined;
         return { data: id ? { id } : null, error: null };
@@ -668,5 +682,12 @@ describe("document intake's linking, which this change leaves as it was", () => 
         confidence: 1,
       }),
     ]);
+  });
+
+  it("an order the house does not hold is not linked, even when named", async () => {
+    const w = intakeWorld({}, []);
+    await w.linkAndMatch(THREAD_ORDER, null);
+
+    expect(w.client.inserts["procurement_document_links"]).toBeUndefined();
   });
 });
