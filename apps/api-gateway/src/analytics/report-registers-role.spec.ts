@@ -98,7 +98,10 @@ describe("financial and cashflow routes", () => {
       const fin: any = await c.getFinancial(HOUSE, undefined, { role } as never);
       const cash: any = await c.getCashflow(HOUSE, { role } as never);
       expect(fin).toEqual({ withheldForRole: true, register: "financial" });
-      expect(cash).toEqual({ withheldForRole: true, register: "cashflow" });
+      // Spend pacing answers as the money lenses do (role-reads.ts
+      // `withheldLens`, the shape the page's `withheldByGateway` reads): the
+      // classes the role does not see, and no figure.
+      expect(cash).toEqual({ restaurantId: HOUSE, withheldForRole: ["money", "suppliers"] });
       expect(JSON.stringify([fin, cash])).not.toMatch(/41200|18800|9100|3300/);
       expect(analyticsService.getFinancialSummary).not.toHaveBeenCalled();
       expect(advanced.getCashflow).not.toHaveBeenCalled();
@@ -114,7 +117,8 @@ describe("financial and cashflow routes", () => {
   it("[REVERT-FAILS] the overview carries neither register to staff, and both to a manager", async () => {
     const staff: any = await controller().c.getOverview(HOUSE, { role: "staff" } as never);
     expect(staff.financial).toEqual({ withheldForRole: true, register: "financial" });
-    expect(staff.cashflow).toEqual({ withheldForRole: true, register: "cashflow" });
+    expect(staff.cashflow).toEqual({ withheldForRole: ["money", "suppliers"] });
+    expect(JSON.stringify([staff.financial, staff.cashflow])).not.toMatch(/41200|18800|9100|3300/);
     const mgr: any = await controller().c.getOverview(HOUSE, { role: "manager" } as never);
     expect(mgr.financial).toEqual(FIN);
     expect(mgr.cashflow).toEqual(CASH);
@@ -137,7 +141,9 @@ describe("goals", () => {
     const c = controller().c as any;
     c.goalsService = goalsService();
     const out: any[] = await c.listGoals(HOUSE, "active", { role: "manager" });
-    expect(out).toEqual(GOALS);
+    // As it was, plus each metric's unit (r28 gap 6); an unknown key says none.
+    const UNITS: Record<string, string | null> = { g1: "currency", g2: "days", g3: null };
+    expect(out).toEqual(GOALS.map((g) => ({ ...g, unit: UNITS[g.id] })));
   });
 
   it("[REVERT-FAILS] a withheld goal is never computed and is counted; a manager's list is computed in full", async () => {

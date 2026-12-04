@@ -17,6 +17,7 @@ import {
   type HouseZone,
 } from "../common/house-day";
 import { goalReadingWithheldFor, isSalesGatedGoal } from "./sales-gated-goals";
+import { goalsForRole } from "./report-registers-role";
 import {
   figureOrNull,
   goalSchedule,
@@ -295,9 +296,26 @@ export class GoalsService {
     const { data, error } =
       status === "all" ? await q : await q.eq("status", status);
     if (error) throw new Error(error.message);
-    return (data || []).map((g: any) =>
-      GoalsService.presentGoalRow(g, gate),
-    );
+    // Each goal carries its metric's unit (r28 gap 6), so the bench and its
+    // export print a baseline as money, a percent or days rather than a bare
+    // number. The bench used to read the overview's `activeGoals`, which
+    // carried it; since it reads this list (audit G9) the list must. A key
+    // outside the catalogue says no unit (null) instead of borrowing one.
+    const rows = (data || []).map((g: any) => ({
+      ...GoalsService.presentGoalRow(g, gate),
+      unit: GoalsService.SUPPORTED_METRICS[g?.metric_key]?.unit ?? null,
+    }));
+    // A role that may not read a goal's metric (`goalSees`, the caller's
+    // ROLE_POLICY row, set on every role-facing route) is handed the goal's
+    // id and the fact that it is withheld, never its name, target or reading:
+    // a name can carry an amount (r108, #2204). `listGoalsWithProgress` and
+    // the recommendations feed (#2837) count and drop these stubs. A caller
+    // with only a sales gate (the producers, the exports) is answered by
+    // `presentGoalRow` above, as before. Restored at the B1 train: the
+    // integ union kept the stub's readers and dropped this writer.
+    if (!gate.goalSees) return rows;
+    const { readable, withheld } = goalsForRole(rows, gate.goalSees);
+    return withheld.length === 0 ? rows : [...readable, ...withheld];
   }
 
   /**
@@ -686,6 +704,11 @@ export class GoalsService {
         : readHouseZone(this.dbService.getClient(), restaurantId),
     ]);
     if (error || !goal) throw new Error(error?.message || "Goal not found");
+    // A goal whose metric this role may not read is answered as withheld
+    // before any figure is computed, with no name or target (r108, #2204;
+    // the same stub `listGoals` hands such a role).
+    if (gate.goalSees && goalsForRole([goal], gate.goalSees).withheld.length > 0)
+      return { goal: { id: goal.id, withheldForRole: true }, withheldForRole: true };
     // ADR 0348 item 3: a reading this caller may not read is not computed,
     // not recorded and not sent (`withheldProgress`).
     const withheldForRole = goalReadingWithheldFor(goal.metric_key, gate);
