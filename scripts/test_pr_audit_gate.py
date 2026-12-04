@@ -1149,9 +1149,10 @@ def test_trivy_action_is_pinned_to_the_v0_36_0_commit_not_its_tag_object():
     text = (WORKFLOWS_DIR / "ci.yml").read_text()
     assert not re.search(r"uses:\s*aquasecurity/trivy-action@", text), "trivy-action is back in ci.yml"
     assert "a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8" not in text  # the tag object, not the commit
-    installs = re.findall(r"aquasecurity/setup-trivy@(\S+)\n\s+with:\n\s+version: (\S+)", text)
+    installs = re.findall(r"aquasecurity/setup-trivy@(\S+)(?: +# *\S+)?\n\s+with:\n\s+version: (\S+)", text)
     assert len(installs) == 1, f"expected one setup-trivy step with a version, found {installs!r}"
-    assert re.fullmatch(r"v\d+\.\d+\.\d+", installs[0][0]), installs
+    # a release tag, or (SC-08) the full commit sha that tag names
+    assert re.fullmatch(r"v\d+\.\d+\.\d+|[0-9a-f]{40}", installs[0][0]), installs
     assert re.fullmatch(r"v\d+\.\d+\.\d+", installs[0][1]), installs
 
 
@@ -1202,7 +1203,7 @@ def test_deploy_stage3_checkout_pins_the_audited_ref():
     text = (WORKFLOWS_DIR / "deploy.yml").read_text()
     m = re.search(r"verify-frontend:.*?(?=\n  [a-zA-Z_-]+:\n)", text, re.S)
     assert m, "the verify-frontend job was not found"
-    checkout = re.search(r"uses:\s*actions/checkout@\S+\n(?:\s+with:\n(?:\s{8,}\S.*\n)*)?", m.group(0))
+    checkout = re.search(r"uses:\s*actions/checkout@\S+(?:[ \t]+#[^\n]*)?\n(?:\s+with:\n(?:\s{8,}\S.*\n)*)?", m.group(0))
     assert checkout and "ref:" in checkout.group(0), (
         f"verify-frontend's checkout step has no ref: {checkout.group(0) if checkout else '(no with: block)'!r}")
     assert "github.event.workflow_run.head_sha" in checkout.group(0)

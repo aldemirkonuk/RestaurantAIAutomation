@@ -7,7 +7,10 @@
 #   docker-compose up -d
 #
 # Access: http://localhost:8080
-# Default admin: admin@wineops.ai / wineops2026
+# Admin: admin@wineops.ai / the LABEL_STUDIO_PASSWORD you set (see .env.example).
+# No password is committed (SC-09): compose refuses to start until
+# LABEL_STUDIO_PASSWORD and LS_POSTGRES_PASSWORD are set in your shell or an
+# untracked docker/label-studio/.env.
 #
 # Data is persisted in ./data volume.
 
@@ -16,20 +19,20 @@ services:
     image: heartexlabs/label-studio:latest
     container_name: wineops-label-studio
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     environment:
       - LABEL_STUDIO_LOCAL_FILES_SERVING_ENABLED=true
       - LABEL_STUDIO_LOCAL_FILES_DOCUMENT_ROOT=/label-studio/files
       - DJANGO_DB=default
       - POSTGRE_NAME=labelstudio
       - POSTGRE_USER=labelstudio
-      - POSTGRE_PASSWORD=labelstudio_pass
+      - POSTGRE_PASSWORD=${LS_POSTGRES_PASSWORD:?set LS_POSTGRES_PASSWORD in docker/label-studio/.env}
       - POSTGRE_PORT=5432
       - POSTGRE_HOST=postgres
       # Disable signup for security
       - LABEL_STUDIO_DISABLE_SIGNUP_WITHOUT_LINK=true
       - LABEL_STUDIO_USERNAME=admin@wineops.ai
-      - LABEL_STUDIO_PASSWORD=wineops2026
+      - LABEL_STUDIO_PASSWORD=${LABEL_STUDIO_PASSWORD:?set LABEL_STUDIO_PASSWORD in docker/label-studio/.env}
     volumes:
       - ls-data:/label-studio/data
       - ../../datasets:/label-studio/files/datasets:ro
@@ -43,7 +46,7 @@ services:
     container_name: wineops-label-studio-db
     environment:
       - POSTGRES_USER=labelstudio
-      - POSTGRES_PASSWORD=labelstudio_pass
+      - POSTGRES_PASSWORD=${LS_POSTGRES_PASSWORD:?set LS_POSTGRES_PASSWORD in docker/label-studio/.env}
       - POSTGRES_DB=labelstudio
     volumes:
       - pg-data:/var/lib/postgresql/data

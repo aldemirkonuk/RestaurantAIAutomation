@@ -23,12 +23,16 @@ on:
       - "scripts/watch_loops.py"
   workflow_dispatch:
 
+# Least privilege (SC-08): read-only token; nothing here writes to the repo.
+permissions:
+  contents: read
+
 jobs:
   watch:
     name: Dated rules and loop activation
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Report
         # Never fails a pull request. A dated rule firing is information for a
