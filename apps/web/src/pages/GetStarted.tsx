@@ -22,6 +22,8 @@ import { zoneForPlace } from '../lib/zoneForPlace'
 import { zoneLabel } from '../lib/zoneLabel'
 import { writeProof } from '../lib/firstProof'
 import { fitPhotoForReading } from '../lib/fitPhoto'
+import { readDroppedMenu } from '../lib/menuDrop'
+import { isPhoto } from '../lib/menuPhotos'
 import { readHouseMenuStanding, type HouseMenuStanding } from '../lib/houseMenuStanding'
 import { isMapsConfigured } from '../lib/googleMaps'
 import { houseNotOpened, HOUSE_OPEN_DETAILS_LATER } from '../lib/houseOpeningWords'
@@ -533,10 +535,12 @@ export default function GetStarted() {
   }
 
   /**
-   * One dropped photo is read at once. Anything else dropped (a PDF, a
-   * spreadsheet, a CSV, several files) used to open the file box with the
-   * file thrown away and not a word said (r28 onboarding gap 11); it is now
-   * staged there, named, with "Import the menu", as if picked.
+   * One dropped photo is read at once. Several dropped photos are the pages of
+   * one menu and go up as one read (#2076): the file box would read each as its
+   * own menu, one after another. Anything else dropped (a PDF, a spreadsheet, a
+   * CSV, a mix) used to open the file box with the file thrown away and not a
+   * word said (r28 onboarding gap 11); it is now staged there, named, with
+   * "Import the menu", as if picked.
    */
   const ingestDrop = (files: File[]) => {
     if (files.length === 0) return
@@ -548,9 +552,47 @@ export default function GetStarted() {
       void ingestDroppedImage(files[0])
       return
     }
+    if (files.length > 1 && files.every(isPhoto)) {
+      if (menuMethod === 'file') chooseMethod(null)
+      void ingestDroppedPhotos(files)
+      return
+    }
     setError(null)
     setDroppedFiles(files)
     setMenuMethod('file')
+  }
+
+  /**
+   * Several dropped photos, redrawn and sent as the pages of one menu. When
+   * this browser cannot redraw them (readDroppedMenu says `files`), the file
+   * box takes them, as before, and sends each as it is; a refusal (too many
+   * pages, too heavy together) is said in its own words.
+   */
+  const ingestDroppedPhotos = async (files: File[]) => {
+    setSaving(true)
+    setError(null)
+    try {
+      const out = await readDroppedMenu(files)
+      if (out.kind === 'refused') {
+        setError(out.words)
+        return
+      }
+      if (out.kind === 'files') {
+        setDroppedFiles(out.files)
+        setMenuMethod('file')
+        return
+      }
+      const result = await importMenu(
+        'scan',
+        out.pages.length === 1 ? { imageBase64: out.pages[0] } : { images: out.pages },
+      )
+      // The proof draws a data URL; the pages are bare JPEG base64.
+      menuRead(result, { image: `data:image/jpeg;base64,${out.pages[0]}` })
+    } catch (cause) {
+      setError(photoNotRead(cause))
+    } finally {
+      setSaving(false)
+    }
   }
 
   const ingestDroppedImage = async (file: File) => {

@@ -46,10 +46,36 @@ describe('the first-menu drop zone (r105 g4)', () => {
     expect(out).toEqual({ kind: 'pages', pages: ['page:IMG_1.jpg'] })
   })
 
-  it('a photo that cannot be opened is refused in the words of the error', async () => {
+  it('photos this browser cannot redraw go to the file reader, every one kept, not refused', async () => {
     h.photosToPages.mockRejectedValue(new Error('x.heic could not be opened in this browser.'))
-    const out = await readDroppedMenu([file('x.heic', 'image/heic')])
-    expect(out).toEqual({ kind: 'refused', words: 'x.heic could not be opened in this browser.' })
+    const a = file('x.heic', 'image/heic')
+    const b = file('y.heic', 'image/heic')
+    const out = await readDroppedMenu([a, b])
+    expect(out).toEqual({ kind: 'files', files: [a, b] })
+  })
+
+  it('eleven photos are all read: the file box\'s ten is not a page limit', async () => {
+    const eleven = Array.from({ length: 11 }, (_, i) => file(`p${i}.jpg`, 'image/jpeg'))
+    const out = await readDroppedMenu(eleven)
+    expect(h.photosToPages).toHaveBeenCalledWith(eleven)
+    expect(out.kind).toBe('pages')
+    expect((out as { pages: string[] }).pages).toHaveLength(11)
+  })
+
+  it('a photo with a file that is not a menu goes to the file box whole, never read in part', async () => {
+    const photo = file('p.jpg', 'image/jpeg')
+    const junk = file('notes.exe', 'application/x-msdownload')
+    const out = await readDroppedMenu([photo, junk])
+    expect(out).toEqual({ kind: 'files', files: [photo, junk] })
+    expect(h.photosToPages).not.toHaveBeenCalled()
+  })
+
+  it('too many pages together are refused in words, not sent', async () => {
+    h.photosToPages.mockImplementation(async (files: File[]) => files.map(() => 'p'))
+    const many = Array.from({ length: 21 }, (_, i) => file(`p${i}.jpg`, 'image/jpeg'))
+    const out = await readDroppedMenu(many)
+    expect(out.kind).toBe('refused')
+    expect((out as { words: string }).words).toMatch(/at most 20 pages/)
   })
 
   it('a file that is not a menu is refused with a sentence', async () => {
