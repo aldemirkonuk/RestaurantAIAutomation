@@ -20,19 +20,27 @@ const WORDS: Record<string, number> = {
   sixty: 60, seventy: 70, eighty: 80, ninety: 90,
 }
 
+/** Words that may sit beside a spoken count: "forty-two bottles", "twenty and five". */
+const FILLERS = new Set(['and', 'bottle', 'bottles'])
+
 /** A whole number from 0 to 99, said in digits or English words; null for anything else. */
 export function readSpokenCount(transcript: string): number | null {
   const said = transcript.trim().toLowerCase()
   if (!said) return null
   // "two and a half", "2.5", "1/2": not a whole count.
   if (/\d\s*[.,/]\s*\d|half|quarter|point/.test(said)) return null
+  // Number words this reader does not do: a wrong count is worse than a typed one.
+  if (/\b(hundred|thousand|dozen|million|minus|negative)\b|(^|\s)[-\u2212]\s*\d/.test(said)) return null
   const digits = said.match(/\d+/g)
   if (digits) {
     if (digits.length !== 1) return null
     const n = Number(digits[0])
     return n <= SPOKEN_MAX ? n : null
   }
-  const words = said.replace(/[^a-z\s-]/g, ' ').split(/[\s-]+/).filter((w) => w in WORDS)
+  const tokens = said.replace(/[^a-z\s-]/g, ' ').split(/[\s-]+/).filter(Boolean)
+  // Any word that is neither a number word nor a filler means this is not a plain count.
+  if (tokens.some((w) => !(w in WORDS) && !FILLERS.has(w))) return null
+  const words = tokens.filter((w) => w in WORDS)
   if (words.length === 0 || words.length > 2) return null
   const [a, b] = words.map((w) => WORDS[w])
   if (b === undefined) return a

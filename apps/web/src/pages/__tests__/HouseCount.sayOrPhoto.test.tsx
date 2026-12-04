@@ -185,6 +185,15 @@ describe('readSpokenCount', () => {
     ['three and a half', null],
     ['five twenty', null],
     ['1 and 2', null],
+    ['one hundred', null],
+    ['a hundred and twenty', null],
+    ['twelve hundred', null],
+    ['two dozen', null],
+    ['minus three', null],
+    ['a thousand', null],
+    ['2 dozen', null],
+    ['-3', null],
+    ['twenty and five', 25],
     ['', null],
   ])('%s -> %s', (said, n) => {
     expect(readSpokenCount(said)).toBe(n)
