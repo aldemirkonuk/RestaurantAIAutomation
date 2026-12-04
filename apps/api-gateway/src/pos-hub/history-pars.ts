@@ -111,18 +111,33 @@ export function bottlesPerSale(
   return { why: "the till item's sale unit is not set (a bottle or a glass)" };
 }
 
-/** Which of this house's goods a till item was sold as, with the mapping that says so. */
+/**
+ * Which of this house's goods a till item was sold as, with the mapping that
+ * says so. `disagree` is set when its name links name more than one good or
+ * unit: such an item is linked, just not to one thing, so it is no figure
+ * (said with its own reason), never "linked to no good" (the Link sheet skips
+ * a name some mapping links, so it could not be fixed from there).
+ */
 function mappingFor(
   itemNorm: string,
   byHistoryId: Map<string, UsageMapping>,
   byName: Map<string, UsageMapping[]>,
-): UsageMapping | null {
+): { mapping: UsageMapping | null; disagree?: { goodIds: string[]; why: string } } {
   const own = byHistoryId.get(historyItemId(itemNorm));
-  if (own) return own;
+  if (own) return { mapping: own };
   const named = byName.get(itemNorm) ?? [];
   const shapes = new Set(named.map((m) => `${m.inventory_id}|${m.sale_unit ?? ""}|${m.sale_volume_ml ?? ""}`));
+  if (shapes.size <= 1) return { mapping: named[0] ?? null };
   // Two links that disagree on the good or the unit: no figure is safer than a pick.
-  return shapes.size === 1 ? named[0] : null;
+  const goodIds = [...new Set(named.map((m) => m.inventory_id!))];
+  const units = [...new Set(named.map((m) => (m.sale_unit?.trim() || "no unit").toLowerCase()))].sort();
+  const why =
+    goodIds.length > 1
+      ? "sold under one name that is linked to more than one good, so no par is proposed"
+      : units.length > 1
+        ? `sold under one name as both ${units.map((u) => (/^[aeiou]/.test(u) ? "an " : "a ") + u).join(" and ")}, so no par is proposed`
+        : "sold under one name with more than one volume, so no par is proposed";
+  return { mapping: null, disagree: { goodIds, why } };
 }
 
 export function proposePars(
@@ -167,7 +182,14 @@ export function proposePars(
   for (const item of usage.items) {
     const sold = Number(item.sold);
     if (!Number.isFinite(sold) || sold <= 0) continue;
-    const mapping = mappingFor(item.item_norm, byHistoryId, byName);
+    const { mapping, disagree } = mappingFor(item.item_norm, byHistoryId, byName);
+    if (disagree) {
+      for (const id of disagree.goodIds) {
+        names.set(id, [...(names.get(id) ?? []), item.item_name]);
+        if (!blocked.has(id)) blocked.set(id, `${item.item_name}: ${disagree.why}`);
+      }
+      continue;
+    }
     if (!mapping || !mapping.inventory_id) {
       answer.unmapped.push({ itemName: item.item_name, externalItemId: historyItemId(item.item_norm) });
       continue;
