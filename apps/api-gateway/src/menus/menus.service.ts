@@ -61,6 +61,7 @@ import {
   FEATURE_FLAGS_TABLE,
   SETTINGS_ROW_FLAG_NAME,
 } from "../settings/feature-flag-registry";
+import { houseMembersInRoles } from "../common/tenant/live-membership";
 
 const FREE_TIER_MANUAL_LIMIT = 25;
 
@@ -1379,18 +1380,17 @@ export class MenusService {
   ): Promise<void> {
     if (!this.notifications) return;
     try {
-      const { data, error } = await this.dbService.supabase
-        .from("user_restaurant_access")
-        .select("user_id, role")
-        .eq("restaurant_id", restaurantId)
-        .eq("is_active", true)
-        .in("role", READ_ENDED_AUDIENCE as unknown as string[]);
-      if (error) {
+      // Who is an owner or manager here right now: the one reader of that
+      // (SEC-2026-09-28), so a membership past its valid_until, or not yet
+      // started, is not told either.
+      let people: string[];
+      try {
+        people = await houseMembersInRoles(this.dbService.supabase, restaurantId, READ_ENDED_AUDIENCE);
+      } catch (err) {
         // An unreadable roster tells nobody, never the whole house.
-        this.logger.error(`Menu read ${menuId} ended, but who to tell could not be read: ${error.message}`);
+        this.logger.error(`Menu read ${menuId} ended, but who to tell could not be read: ${(err as Error)?.message ?? err}`);
         return;
       }
-      const people = new Set(((data ?? []) as Array<{ user_id?: string | null }>).map((r) => r.user_id).filter((id): id is string => !!id));
       const note = readEndedNote(outcome);
       for (const userId of people) {
         try {
