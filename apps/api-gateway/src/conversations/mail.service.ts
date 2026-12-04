@@ -34,6 +34,7 @@ import type {
   MailThreadsPage,
 } from "./mail.types";
 import { isNotNowChoice, needsHouseClock, notNowUntil } from "./mail.not-now";
+import { alsoToCandidates, houseOwnAddresses } from "../communications/letters/also-to";
 
 /**
  * The server read model behind the /communications Mail tab (founder /goal
@@ -884,6 +885,7 @@ export class MailService {
     // The notes between this page's letters: from its oldest letter (or the
     // thread's start on the oldest page) up to the newer page's oldest.
     const notePerson = notePersonKeyOf(person?.key);
+    const alsoTo = withhold || before ? [] : await this.alsoToOf(houseId, kept, who, other?.address ?? null);
     const notes = notePerson
       ? await readThreadNotes(
           this.db,
@@ -946,7 +948,39 @@ export class MailService {
       notNow,
       notes: notes ?? [],
       notesRead: notes !== null,
+      alsoTo,
     };
+  }
+
+  /**
+   * "Also write to the others on their letter" (r112 g1): the people the letter
+   * a reply would answer went to, as stored, minus the house's own addresses and
+   * the person already in To. The letter is the one the composer picks: on a team
+   * or guest thread the newest one a person wrote in; on a vendor thread the
+   * newest mail letter that arrived or left. The queue checks the same rule
+   * again; a failed read offers no one rather than guessing.
+   */
+  private async alsoToOf(
+    houseId: string,
+    newestFirst: any[],
+    who: Map<string, { from: string | null; to: string[] }>,
+    personAddress: string | null,
+  ): Promise<string[]> {
+    const mail = (m: any) => !m.channel || String(m.channel).toLowerCase() === "email";
+    const pick = newestFirst.find((m) =>
+      personAddress
+        ? mail(m) && direction(m.direction) === "inbound" && m.automatic !== true
+        : mail(m) && (direction(m.direction) === "inbound" || Boolean(m.sent_at)),
+    );
+    const stored = pick ? who.get(pick.id)?.to ?? [] : [];
+    if (!stored.length) return [];
+    try {
+      const house = await houseOwnAddresses(this.db, houseId);
+      return alsoToCandidates([stored], [personAddress, who.get(pick.id)?.from ?? null], house);
+    } catch (e) {
+      this.logger.error(`mail also-to read failed: ${(e as Error)?.message}`);
+      return [];
+    }
   }
 
   /**

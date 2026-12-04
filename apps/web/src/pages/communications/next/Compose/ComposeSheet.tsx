@@ -60,6 +60,7 @@ import {
 } from './useComposeData';
 import type { AnsweredLetter } from '../mail-format';
 import { RecipientField, type Recipient } from './RecipientField';
+import { AlsoToField, othersOnTheirLetter } from './AlsoToField';
 import { InsightPicker } from './InsightPicker';
 import { MailMotionStyles } from '../mail-motion';
 import { SenderLine } from './SenderLine';
@@ -98,6 +99,8 @@ function validatorSentence(e: unknown): string | null {
 type AsItLeaves = {
   from: { name: string | null; address: string | null };
   to: string;
+  /** The people copied (r112 g1); absent from an older gateway. */
+  cc?: string[];
   replyTo: string | null;
   subject: string;
   inReplyTo: string | null;
@@ -202,6 +205,8 @@ export interface ComposeSheetProps {
     answerContext?: AnsweredLetter;
     /** The newest letter the thread showed when this reply was opened (r110 g2). */
     seenThrough?: SeenThrough;
+    /** The others their letter went to, as the thread page offered them (r112 g1). Off until chosen. */
+    alsoTo?: string[];
   } | null;
   /** "Read it first" (r110 g2): the page brings that letter into view. */
   onReadNewer?: (letterId: string) => void;
@@ -248,6 +253,12 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
     replyChosen.current = true;
     setTo({ providerId: hit.providerId, providerName: hit.providerName, email: hit.email });
   }, [to, replyVendor, data.book]);
+  // r112 g1: off by default; on, every offered person is kept until taken off.
+  const [copyOthers, setCopyOthers] = useState(false);
+  const [dropped, setDropped] = useState<string[]>([]);
+  const answering = !!answers && (to?.providerId ?? null) === (prefill?.providerId ?? null);
+  const others = answering && !draftId ? othersOnTheirLetter(prefill?.alsoTo, to?.email) : [];
+  const alsoTo = others.filter((a) => !dropped.includes(a));
   const [subject, setSubject] = useState(prefill?.subject ?? '');
   const [body, setBody] = useState(prefill?.body ?? '');
   // r110 g3: the signature block this sheet put in. null: it owns none (held words, a draft, edited).
@@ -416,9 +427,12 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
             })),
             // Inside the letter, so the seal is minted over the same ids the queue sends.
             fileIds: mayAttach && files.length ? files.map((f) => f.id) : undefined,
+            // The people the writer chose to copy (r112 g1): sealed with the rest.
+            alsoTo: copyOthers && alsoTo.length ? alsoTo : undefined,
           }
         : null,
-    [to, subject, body, draftId, templateId, chosen, answers, prefill?.providerId, mayAttach, files],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [to, subject, body, draftId, templateId, chosen, answers, prefill?.providerId, mayAttach, files, copyOthers, alsoTo.join('\n')],
   );
 
   // A preview is of THESE words: any change to the letter takes it down, so it
@@ -625,6 +639,14 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
           fixed={person ?? undefined}
         />
 
+        <AlsoToField
+          offered={others}
+          on={copyOthers}
+          chosen={alsoTo}
+          onToggle={setCopyOthers}
+          onRemove={(a) => setDropped((d) => [...d, a])}
+        />
+
         {/* the house's templates */}
         <div>
           <label
@@ -827,6 +849,12 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
                 </dd>
                 <dt style={{ color: 'var(--ink-4, #665D50)' }}>To</dt>
                 <dd style={{ margin: 0, color: 'var(--ink-1, #211C16)' }}>{see.letter.to}</dd>
+                {see.letter.cc && see.letter.cc.length > 0 && (
+                  <>
+                    <dt style={{ color: 'var(--ink-4, #665D50)' }}>Cc</dt>
+                    <dd style={{ margin: 0, color: 'var(--ink-1, #211C16)' }}>{see.letter.cc.join(', ')}</dd>
+                  </>
+                )}
                 <dt style={{ color: 'var(--ink-4, #665D50)' }}>Reply-To</dt>
                 <dd style={{ margin: 0, color: 'var(--ink-1, #211C16)' }}>{see.letter.replyTo ?? 'The From address'}</dd>
                 <dt style={{ color: 'var(--ink-4, #665D50)' }}>Subject</dt>

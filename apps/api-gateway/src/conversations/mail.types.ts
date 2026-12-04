@@ -333,6 +333,11 @@ export interface MailThreadPage {
   notes: MailThreadNote[];
   /** False when the notes could not be read: say so, never "no notes". */
   notesRead: boolean;
+  /**
+   * The others the letter a reply answers went to (r112 g1), for an owner or a
+   * manager on the newest page; absent or empty otherwise. Offered, never chosen.
+   */
+  alsoTo?: string[];
 }
 
 /** The answer to POST /mail/thread/seen. */
