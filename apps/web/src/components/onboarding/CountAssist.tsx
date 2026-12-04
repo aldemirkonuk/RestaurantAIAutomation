@@ -46,6 +46,7 @@ type Recognition = {
   interimResults: boolean
   start: () => void
   stop: () => void
+  abort: () => void
   onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null
   onerror: (() => void) | null
   onend: (() => void) | null
@@ -83,6 +84,9 @@ export function CountAssist({
   const [reading, setReading] = useState(false)
   const [note, setNote] = useState<string | null>(null)
   const recognition = useRef<Recognition | null>(null)
+  // Which good the card is on, as a number that changes with it. An answer started on one good
+  // is dropped once the person has moved to another, even if they come back to the first.
+  const run = useRef(0)
   const canSpeak = speechCtor() !== null
 
   useEffect(() => {
@@ -99,10 +103,14 @@ export function CountAssist({
     }
   }, [houseId])
 
-  // A new good starts with no note, and no microphone left open.
+  // A new good starts with no note, and no microphone left open. abort(), not stop(): stop() still
+  // delivers the audio already captured, and that answer belongs to the card just left.
   useEffect(() => {
     setNote(null)
-    return () => recognition.current?.stop()
+    return () => {
+      run.current += 1
+      recognition.current?.abort()
+    }
   }, [goodId])
 
   if (!accepted) return null
@@ -110,11 +118,13 @@ export function CountAssist({
   const listen = () => {
     const Ctor = speechCtor()
     if (!Ctor || listening) return
+    const mine = run.current
     const r = new Ctor()
     r.lang = navigator.language || 'en-US'
     r.continuous = false
     r.interimResults = false
     r.onresult = (event) => {
+      if (run.current !== mine) return
       const heard = event.results?.[0]?.[0]?.transcript ?? ''
       const n = readSpokenCount(heard)
       if (n === null) {
@@ -124,7 +134,9 @@ export function CountAssist({
         setNote(null)
       }
     }
-    r.onerror = () => setNote('Nothing was heard. Type the count, or try again.')
+    r.onerror = () => {
+      if (run.current === mine) setNote('Nothing was heard. Type the count, or try again.')
+    }
     r.onend = () => setListening(false)
     recognition.current = r
     setNote(null)
@@ -134,10 +146,12 @@ export function CountAssist({
 
   const photograph = async (file: File | undefined) => {
     if (!file || reading) return
+    const mine = run.current
     setReading(true)
     setNote(null)
     try {
       const guess = await estimateCountFromPhoto(goodId, await toBase64(file), houseId)
+      if (run.current !== mine) return
       if (guess.suggestedQty === null || guess.confidence === 'low') {
         setNote(guess.note || 'The photo could not be counted. Type the count.')
       } else {
@@ -145,7 +159,7 @@ export function CountAssist({
         setNote('Open bottles count as whole here; check it.')
       }
     } catch {
-      setNote('The photo could not be read just now. Type the count.')
+      if (run.current === mine) setNote('The photo could not be read just now. Type the count.')
     } finally {
       setReading(false)
     }
