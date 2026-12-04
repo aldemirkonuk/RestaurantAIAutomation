@@ -32,7 +32,7 @@ import Cutting from './Cutting';
 import { CATALOGUE } from './rp-catalogue';
 import { ANALYSIS_IDS } from './rp-sheet';
 import type { ArrangeApi } from './rp-arrange';
-import { CatPlot, THINNED_SAID } from './rp-plot';
+import { CatPlot, STRETCH_HINT, THINNED_HINT, THINNED_SAID } from './rp-plot';
 import { COMPARE_ANSWER_PX, COMPARE_GRID_ROWS } from './rp-fit';
 import { slotHeightPx } from './rp-sheet';
 import { daysBetween, tillAnswersCompare, till } from './rp-registers-trade';
@@ -226,6 +226,36 @@ describe('a thinned 365-day caption stays one line (r109)', () => {
     const { container } = render(<MemoryRouter><CatPlot series={short} kind="bars" /></MemoryRouter>);
     expect(container.querySelector('.rp-plot-cap')?.textContent).toBe('Taken · by day');
     expect(container.querySelector('.rp-plot-cap [title]')).toBeNull();
+  });
+});
+
+describe('the reserved stretch line carries the thinning at 365 (r111-8)', () => {
+  const offered = (n: number): CatSeries => ({
+    data: Array.from({ length: n }, (_, i) => ({ label: `d${i + 1}`, value: 100 + ((i * 37) % 91) })),
+    xLabel: 'day', yLabel: 'taken', unit: 'taken', format: String,
+    stretch: () => 'a stretch', stretchFrom: () => 'a first day',
+  });
+  const line = (n: number) => {
+    const { container } = render(<MemoryRouter><CatPlot series={offered(n)} kind="bars" /></MemoryRouter>);
+    return container.querySelector('.rp-stretch') as HTMLElement;
+  };
+
+  it('[REVERT-FAILS] a thinned drawing says what it left out on the 20 px line it already reserves', () => {
+    const el = line(365);
+    expect(el.textContent).toBe(THINNED_HINT);
+    expect(el.textContent).toContain(THINNED_SAID);
+    expect(el.textContent).toContain(STRETCH_HINT);
+    expect(el.getAttribute('title')).toBe(THINNED_HINT);
+    expect(el.getAttribute('data-state')).toBe('hint');
+  });
+
+  it('an unthinned drawing keeps the plain hint, and both sit in the same reserved slot', () => {
+    const short = line(30);
+    expect(short.textContent).toBe(STRETCH_HINT);
+    expect(short.className).toBe(line(365).className);
+    const css = readFileSync(join(__dirname, 'reports-next.css'), 'utf8');
+    // One fixed height at every window, so the card is the same height at 30 and 365 and the read moves nothing.
+    expect(css).toMatch(/\.rp-stretch \{\s*flex: 0 0 20px;\s*height: 20px;[^}]*white-space: nowrap;/);
   });
 });
 
