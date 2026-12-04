@@ -114,6 +114,23 @@ describe("the save re-checks the preview the person saw", () => {
     expect(saves(rpcCalls)).toBe(0);
   });
 
+  it("a good in no recipe: another manager stating an allergen after the preview is still a 409", async () => {
+    const rows = house();
+    const SALT = "f1000000-0000-4000-8000-000000000003";
+    rows.restaurant_inventory.push({ id: SALT, restaurant_id: HOUSE_A, name: "Salt" });
+    rows.item_allergens.push(...states(SALT, HOUSE_A));
+    const { svc, rpcCalls } = service(rows);
+    const body = (reachSeen?: string) => ({ figures: undefined, allergens: [{ allergen: "sesame", status: "contains" }], reachSeen }) as never;
+    const seen = await svc.previewReach(HOUSE_A, SALT, [{ allergen: "sesame", status: "contains" }]);
+    expect(seen.recipes).toBe(0);
+    expect(seen.changes).toEqual([]);
+    // Manager B states sesame may-contain after A's sheet was read.
+    for (const r of rows.item_allergens) if (r.inventory_id === SALT && r.allergen === "sesame") r.status = "may_contain";
+    const err = await svc.save(HOUSE_A, SALT, "u1", "Ayla", body(seen.token)).catch((e) => e);
+    expect(err).toBeInstanceOf(ConflictException);
+    expect(saves(rpcCalls)).toBe(0);
+  });
+
   it("nothing changed: the save goes", async () => {
     const { svc, rpcCalls } = service(house());
     const seen = await svc.previewReach(HOUSE_A, FLOUR, allFree());
@@ -142,5 +159,10 @@ describe("the save re-checks the preview the person saw", () => {
     const b = { ...a, recipeId: "r2", name: "B" };
     expect(previewToken({ changes: [a, b], unread: 0, recipes: 2 })).toBe(previewToken({ changes: [b, a], unread: 0, recipes: 2 }));
     expect(previewToken({ changes: [a, b], unread: 0, recipes: 2 })).not.toBe(previewToken({ changes: [a, b], unread: 1, recipes: 2 }));
+    const stored = (status: string) => [{ allergen: "sesame", status }];
+    expect(previewToken({ changes: [], unread: 0, recipes: 0, stored: stored("free") })).not.toBe(previewToken({ changes: [], unread: 0, recipes: 0, stored: stored("contains") }));
+    expect(previewToken({ changes: [], unread: 0, recipes: 0, stored: [...stored("free"), { allergen: "milk", status: "free" }] })).toBe(
+      previewToken({ changes: [], unread: 0, recipes: 0, stored: [{ allergen: "milk", status: "free" }, ...stored("free")] }),
+    );
   });
 });

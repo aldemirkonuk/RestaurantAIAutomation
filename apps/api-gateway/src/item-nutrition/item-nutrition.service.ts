@@ -320,12 +320,14 @@ export class ItemNutritionService {
       seen.add(a.allergen);
     }
     const g = await this.reachGraph(restaurantId, itemId);
+    const own = await this.db.from("item_allergens").select("allergen, status").eq("restaurant_id", restaurantId).eq("inventory_id", itemId);
+    if (own.error) this.reachFailed(restaurantId, itemId, own.error.message);
     const proposed = allergens.filter((a) => a.status !== "not_stated").map((a) => ({ allergen: a.allergen, status: a.status }));
     const [before, after] = await Promise.all([
       recipeAllergens(this.db, restaurantId, g, null),
       recipeAllergens(this.db, restaurantId, g, { inventoryId: itemId, allergens: proposed }),
     ]);
     const out = { ...changesOf(before, after), recipes: after.length };
-    return { ...out, token: previewToken(out) };
+    return { ...out, token: previewToken({ ...out, stored: (own.data ?? []) as Statement[] }) };
   }
 }
