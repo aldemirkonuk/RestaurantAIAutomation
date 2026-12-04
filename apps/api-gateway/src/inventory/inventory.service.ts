@@ -656,7 +656,7 @@ export class InventoryService {
       client
         .from("restaurant_inventory")
         .select(
-          `*, master_wine_library (*), restaurants (default_pour_ml, measurement_unit)`,
+          `*, master_wine_library (*), restaurants!restaurant_inventory_restaurant_id_fkey (default_pour_ml, measurement_unit)`,
         )
         .eq("restaurant_id", restaurantId)
         .eq("id", inventoryId)
@@ -762,7 +762,7 @@ export class InventoryService {
       client
         .from("restaurant_inventory")
         .select(
-          `*, master_wine_library (*), restaurants (default_pour_ml, measurement_unit)`,
+          `*, master_wine_library (*), restaurants!restaurant_inventory_restaurant_id_fkey (default_pour_ml, measurement_unit)`,
         )
         .eq("restaurant_id", restaurantId)
         .eq("id", inventoryId)
@@ -946,7 +946,7 @@ export class InventoryService {
       client
         .from("restaurant_inventory")
         .select(
-          `*, master_wine_library (*), restaurants (default_pour_ml, measurement_unit)`,
+          `*, master_wine_library (*), restaurants!restaurant_inventory_restaurant_id_fkey (default_pour_ml, measurement_unit)`,
         )
         .eq("restaurant_id", restaurantId)
         .eq("id", inventoryId)
@@ -1232,7 +1232,7 @@ export class InventoryService {
         `
         *,
         master_wine_library (bottle_size_ml),
-        restaurants (default_pour_ml, measurement_unit)
+        restaurants!restaurant_inventory_restaurant_id_fkey (default_pour_ml, measurement_unit)
       `,
       )
       .eq("restaurant_id", restaurantId)
@@ -1313,7 +1313,7 @@ export class InventoryService {
           })
           .eq("id", existing.id)
           .select(
-            `*, master_wine_library (name, bottle_size_ml), restaurants (default_pour_ml, measurement_unit)`,
+            `*, master_wine_library (name, bottle_size_ml), restaurants!restaurant_inventory_restaurant_id_fkey (default_pour_ml, measurement_unit)`,
           )
           .single();
 
@@ -1363,7 +1363,7 @@ export class InventoryService {
         const { data: freshReact } = await client
           .from("restaurant_inventory")
           .select(
-            `*, master_wine_library (*), restaurants (default_pour_ml, measurement_unit)`,
+            `*, master_wine_library (*), restaurants!restaurant_inventory_restaurant_id_fkey (default_pour_ml, measurement_unit)`,
           )
           .eq("id", existing.id)
           .single();
@@ -1426,7 +1426,7 @@ export class InventoryService {
         `
         *,
         master_wine_library (name, bottle_size_ml),
-        restaurants (default_pour_ml, measurement_unit)
+        restaurants!restaurant_inventory_restaurant_id_fkey (default_pour_ml, measurement_unit)
       `,
       )
       .single();
@@ -1474,7 +1474,7 @@ export class InventoryService {
     const { data: fresh } = await client
       .from("restaurant_inventory")
       .select(
-        `*, master_wine_library (*), restaurants (default_pour_ml, measurement_unit)`,
+        `*, master_wine_library (*), restaurants!restaurant_inventory_restaurant_id_fkey (default_pour_ml, measurement_unit)`,
       )
       .eq("id", data.id)
       .single();
@@ -2132,7 +2132,7 @@ export class InventoryService {
         `
         *,
         master_wine_library (*),
-        restaurants (default_pour_ml, measurement_unit)
+        restaurants!restaurant_inventory_restaurant_id_fkey (default_pour_ml, measurement_unit)
       `,
       )
       .eq("restaurant_id", restaurantId)
@@ -2339,7 +2339,7 @@ export class InventoryService {
         `
         *,
         master_wine_library (bottle_size_ml),
-        restaurants (default_pour_ml, measurement_unit)
+        restaurants!restaurant_inventory_restaurant_id_fkey (default_pour_ml, measurement_unit)
       `,
       )
       .single();
@@ -2443,7 +2443,7 @@ export class InventoryService {
           vintage,
           bottle_size_ml
         ),
-        restaurants (default_pour_ml, measurement_unit)
+        restaurants!restaurant_inventory_restaurant_id_fkey (default_pour_ml, measurement_unit)
       `,
       )
       .eq("restaurant_id", restaurantId)
@@ -2536,7 +2536,7 @@ export class InventoryService {
         `
         *,
         master_wine_library (bottle_size_ml),
-        restaurants (default_pour_ml, measurement_unit)
+        restaurants!restaurant_inventory_restaurant_id_fkey (default_pour_ml, measurement_unit)
       `,
       )
       .single();
