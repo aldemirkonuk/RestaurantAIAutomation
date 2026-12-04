@@ -48,7 +48,7 @@ export function signed(s: string): string {
 }
 
 const said = (e: unknown) => (e instanceof Error && e.message ? e.message : String(e));
-const quiet = { fontSize: 12, color: 'var(--ink-3, #5C5347)', fontFamily: SANS, margin: 0 } as const;
+const quiet = { fontSize: 12, color: 'var(--ink-4, #665D50)', fontFamily: SANS, margin: 0 } as const;
 const heading = {
   fontFamily: MONO,
   fontSize: 9,
@@ -65,7 +65,7 @@ function MoverRow({ m }: { m: PriceMover }) {
       style={{ minHeight: 44, display: 'flex', alignItems: 'center', gap: 8, borderTop: '1px solid var(--paper-2, #EAE4D8)' }}
     >
       <span style={{ flex: 1, fontSize: 12, color: 'var(--ink-2, #4F473C)' }}>{m.name}</span>
-      <span style={{ fontFamily: MONO, fontSize: 11.5, color: 'var(--ink-3, #5C5347)' }}>
+      <span style={{ fontFamily: MONO, fontSize: 11.5, color: 'var(--ink-4, #665D50)' }}>
         {m.first} → {m.last}
       </span>
       <span style={{ fontFamily: MONO, fontSize: 12, color: 'var(--ink-1, #211C16)' }}>

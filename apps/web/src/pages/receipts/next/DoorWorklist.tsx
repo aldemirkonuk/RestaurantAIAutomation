@@ -141,7 +141,7 @@ function DoorRowActions({ d, canWrite, onChanged }: { d: UnverifiedDelivery; can
         </button>
       )}
       {said && (
-        <span role="status" style={{ fontSize: 12, color: 'var(--ink-3, #7C7365)', flexBasis: '100%' }}>
+        <span role="status" style={{ fontSize: 12, color: 'var(--ink-4, #665D50)', flexBasis: '100%' }}>
           {said}
         </span>
       )}

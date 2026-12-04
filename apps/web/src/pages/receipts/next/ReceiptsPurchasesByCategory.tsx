@@ -95,7 +95,7 @@ function MoneyBlock({ c }: { c: CurrencyPurchases }) {
         </p>
       )}
       {vat.length > 0 && (
-        <p style={{ fontSize: 11.5, color: 'var(--ink-3, #7C7365)', margin: '4px 0 0' }}>
+        <p style={{ fontSize: 11.5, color: 'var(--ink-4, #665D50)', margin: '4px 0 0' }}>
           Line nets by VAT rate: {vat.map((v) => `${v.rate === 'rate not printed' ? 'rate not printed' : `${v.rate}%`} ${cents(v.net)}`).join(' · ')}.
           {c.taxPrinted !== 0 && ` Tax printed on the papers: ${cents(c.taxPrinted)}.`}
         </p>
@@ -193,13 +193,13 @@ export function PurchasesByCategoryRow({ allowed }: { allowed: boolean }) {
           )}
           {data?.currencies.map((c) => <MoneyBlock key={c.currency} c={c} />)}
           {data && data.papersWithoutCurrency > 0 && (
-            <p style={{ fontSize: 11.5, color: 'var(--ink-3, #7C7365)' }}>
+            <p style={{ fontSize: 11.5, color: 'var(--ink-4, #665D50)' }}>
               {data.papersWithoutCurrency} checked {data.papersWithoutCurrency === 1 ? 'paper states' : 'papers state'} no money, so{' '}
               {data.papersWithoutCurrency === 1 ? 'it is' : 'they are'} added to none of these.
             </p>
           )}
           {data && !!data.papersWithoutDate && data.papersWithoutDate > 0 && (
-            <p data-testid="purchases-undated" style={{ fontSize: 11.5, color: 'var(--ink-3, #7C7365)' }}>
+            <p data-testid="purchases-undated" style={{ fontSize: 11.5, color: 'var(--ink-4, #665D50)' }}>
               {data.papersWithoutDate} checked {data.papersWithoutDate === 1 ? 'paper has' : 'papers have'} no date, so{' '}
               {data.papersWithoutDate === 1 ? 'it is' : 'they are'} in no period.
             </p>
@@ -210,7 +210,7 @@ export function PurchasesByCategoryRow({ allowed }: { allowed: boolean }) {
             </button>
           )}
           {data && data.currencies.length > 1 && (
-            <p style={{ fontSize: 11.5, color: 'var(--ink-3, #7C7365)' }}>Each money is its own total; they are never added together.</p>
+            <p style={{ fontSize: 11.5, color: 'var(--ink-4, #665D50)' }}>Each money is its own total; they are never added together.</p>
           )}
         </div>
       )}
