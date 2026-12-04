@@ -208,12 +208,21 @@ describe('RecipeSheet', () => {
     mount();
     const card = await screen.findByTestId('drink-card-cost');
     expect(card).toHaveAttribute('data-known', 'false');
-    expect(card).toHaveTextContent('Cost a serve');
+    expect(card).toHaveTextContent('Cost per serve');
     expect(card).toHaveTextContent('Not known');
     expect(card).toHaveTextContent('2 of 3 ingredients priced; no price yet for sweet vermouth.');
     // 30 + 15 of the priced lines is never shown as the drink's cost.
     expect(card.textContent).not.toMatch(/₺|45/);
     expect(screen.getByTestId('drink-card-ingredients')).toHaveTextContent('3 from your shelf.');
+  });
+
+  it('the pour cost is written the lira way in a lira house (r28 recipes audit, gap 15)', async () => {
+    serve(negroni({ cocktail: { ...negroni().cocktail, price: 20 }, cost: { perServe: 3, perServeExact: 3, priced: 3, of: 3, complete: true } }));
+    mount();
+    const card = await screen.findByTestId('drink-card-pour-cost');
+    // 3 over 20 is 15 %; the currency is read once and the share follows it.
+    await waitFor(() => expect(card).toHaveTextContent('%15,0'));
+    expect(card.textContent).not.toMatch(/15\.0%/);
   });
 
   it('the cards say a complete cost, the price, and what a serve holds; a line under a cent is not free', async () => {
@@ -487,6 +496,17 @@ describe('RecipeSheet', () => {
     expect(await screen.findByTestId('recipe-reread-failed')).toHaveTextContent('could not be read again just now (Network Error)');
     expect(screen.getAllByTestId('recipe-line')).toHaveLength(3);
     expect(amount(0)).toBe('45');
+  });
+
+  it('r36 gap 1: a line priced at what its good last cost carries its bought day onto the sheet', async () => {
+    const base = negroni();
+    const at = new Date().getFullYear() + '-03-07T09:00:00Z';
+    const lines = base.current!.lines.map((l, i) =>
+      i === 1 ? { ...l, costPerServe: 4, costBasis: 'last_known_lot_cost', boughtAt: at } : l,
+    );
+    serve(negroni({ current: { ...base.current!, lines } }));
+    mount();
+    expect(await screen.findByText(/at what Campari last cost \(bought 7 Mar\)/)).toBeInTheDocument();
   });
 
   it('a manager sees the price and each line’s cost; staff see neither', async () => {
@@ -1388,5 +1408,40 @@ describe('a pasted line proposes its shelf item by exact name (ADR 0366 item 7)'
     expect(fromProposal({ ...p, link: { status: 'linked', item: BOLS } })).toMatchObject({ inventoryId: GIN, itemName: 'Bols Gin', itemUom: 'bottle' });
     expect(fromProposal({ ...p, link: { status: 'same-name', n: 2 } }).inventoryId).toBeNull();
     expect(fromProposal({ ...p, link: { status: 'looking' } }).inventoryId).toBeNull();
+  });
+});
+
+describe('a fresh line starts in the unit its kind measures by', () => {
+  function mountDish() {
+    h.get.mockImplementation(async (url: string) => {
+      if (url === '/settings/currency') return { data: { restaurantId: RID, code: 'TRY', country: 'Turkey', readable: true, reason: null, statedAt: null } };
+      if (url === `/recipes/${RID}/dishes/${CID}`) {
+        const { cocktail, ...rest } = EMPTY;
+        return { data: { ...rest, dish: { id: cocktail.id, name: 'Lemon Tart', section: null, price: null, description: null } } };
+      }
+      if (url === `/recipes/${RID}/shelf`) return { data: [] };
+      if (url === `/recipes/${RID}/dishes/${CID}/versions`) return { data: [] };
+      throw new Error(`unexpected GET ${url}`);
+    });
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    const wrap = ({ children }: { children: ReactNode }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider>;
+    return render(<RecipeSheet dishId={CID} />, { wrapper: wrap });
+  }
+  const lastUnit = () => {
+    const units = document.querySelectorAll<HTMLSelectElement>('select.cl-rcp-unit');
+    return units[units.length - 1].value;
+  };
+
+  it('a dish line starts in grams', async () => {
+    mountDish();
+    fireEvent.click(await screen.findByRole('button', { name: 'Add an ingredient' }));
+    expect(lastUnit()).toBe('g');
+  });
+
+  it('a drink line still starts in ml', async () => {
+    serve(EMPTY);
+    mount();
+    fireEvent.click(await screen.findByRole('button', { name: 'Add an ingredient' }));
+    expect(lastUnit()).toBe('ml');
   });
 });

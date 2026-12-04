@@ -17,8 +17,10 @@
  * is still open (ADR 0359, #784), so the card says the % is of the price as
  * the list has it, and that whether that price includes tax is not recorded.
  */
+import type { SayPercent } from './useHousePercent';
 import type { CocktailRecipe, CostPreview, RecipeCost, RecipeLine } from '../../../../services/api/recipes';
 import { alcoholGrams, figureAmount, figureUnknown, names } from './WhatIsInAServe';
+import { recipeWords, type RecipeWords } from './recipeWords';
 
 interface Card {
   id: string;
@@ -43,23 +45,34 @@ export interface DraftCost {
   labels: string[];
 }
 
-function costCard(cost: RecipeCost | null, missing: string, sayMoney: (n: number) => string, draft: boolean, dish = false): Card | null {
+function costCard(
+  cost: RecipeCost | null,
+  missing: string,
+  sayMoney: (n: number) => string,
+  draft: boolean,
+  words: RecipeWords,
+): Card | null {
   if (!cost) return null;
-  const base = { id: 'cost', label: 'Cost a serve' };
+  const base = { id: 'cost', label: 'Cost per serve' };
   if (cost.complete && cost.perServe != null) {
     const exact = cost.perServeExact ?? null;
     const figure = cost.perServe === 0 && exact != null && exact > 0 ? `Under ${sayMoney(0.01)}` : sayMoney(cost.perServe);
     const part = cost.partial ?? 0;
+    const last = cost.lastBought ?? 0;
     const lead = draft ? "Your unsaved lines, at today's prices" : "At today's prices";
     const priced = draft ? '' : cost.of === 1 ? ', its one ingredient priced' : `, all ${cost.of} ingredients priced`;
+    const notes = [
+      part > 0 ? `${count(part, 'ingredient is', 'ingredients are')} priced from the ${words.stockWord} with an invoice only` : null,
+      // Nothing of it on hand is priced: the figure is what it last cost (r36 gap 1).
+      last > 0
+        ? `${count(last, 'ingredient is priced at what it last cost', 'ingredients are priced at what they last cost')}, with none priced on hand`
+        : null,
+    ].filter((n): n is string => n !== null);
     return {
       ...base,
       figure,
       known: true,
-      said:
-        part > 0
-          ? `${lead}; ${count(part, 'ingredient is', 'ingredients are')} priced from the ${dish ? 'goods' : 'bottles'} with an invoice only.`
-          : `${lead}${priced}.`,
+      said: notes.length ? `${lead}; ${notes.join('; ')}.` : `${lead}${priced}.`,
     };
   }
   if (cost.of === 0) {
@@ -74,11 +87,10 @@ function costCard(cost: RecipeCost | null, missing: string, sayMoney: (n: number
   };
 }
 
-function priceCard(data: CocktailRecipe, sayMoney: (n: number) => string): Card {
-  const unit = data.kind === 'dish' ? 'plate' : 'serve';
+function priceCard(data: CocktailRecipe, sayMoney: (n: number) => string, words: RecipeWords): Card {
   const price = data.cocktail.price;
   return price != null
-    ? { id: 'price', label: 'Price', figure: sayMoney(price), known: true, said: `A ${unit}, as your list has it.` }
+    ? { id: 'price', label: 'Price', figure: sayMoney(price), known: true, said: `A ${words.unit}, as your list has it.` }
     : { id: 'price', label: 'Price', figure: 'No price', known: false, said: 'Your list has no price for it.' };
 }
 
@@ -86,7 +98,7 @@ function priceCard(data: CocktailRecipe, sayMoney: (n: number) => string): Card 
 export const POUR_COST_BASIS = 'Of the price as your list has it; whether that price includes tax is not recorded.';
 
 /**
- * Cost a serve over the price, as a % to one decimal; or what is missing.
+ * Cost per serve over the price, as a % to one decimal; or what is missing.
  * Only a complete cost and a price above 0 make a %: a partial cost would
  * read as a cheaper pour than the real one (ADR 0051).
  */
@@ -100,11 +112,14 @@ export function pourCostShare(cost: RecipeCost | null, price: number | null): { 
   return { pct: Math.round((exact / price) * 1000) / 10 };
 }
 
-function pourCostCard(cost: RecipeCost | null, price: number | null): Card {
+/** A share in the reader's own form, for a caller that does not know the house's. */
+const readerPercent: SayPercent = (points) => `${points.toFixed(1)}%`;
+
+function pourCostCard(cost: RecipeCost | null, price: number | null, sayPct: SayPercent): Card {
   const share = pourCostShare(cost, price);
   const base = { id: 'pour-cost', label: 'Pour cost' };
   return 'pct' in share
-    ? { ...base, figure: `${share.pct.toFixed(1)}%`, known: true, said: POUR_COST_BASIS }
+    ? { ...base, figure: sayPct(share.pct), known: true, said: POUR_COST_BASIS }
     : { ...base, figure: 'Not known', known: false, said: `${capital(share.missing.join(' and '))}.` };
 }
 
@@ -129,11 +144,11 @@ function ingredientsCard(data: CocktailRecipe): Card | null {
   };
 }
 
-function nutritionCards(data: CocktailRecipe): Card[] {
+function nutritionCards(data: CocktailRecipe, words: RecipeWords): Card[] {
   const w = data.whatIsIn;
   if (!data.current) return [];
   if (!w || !w.readable) {
-    const said = `What is in a ${data.kind === 'dish' ? 'plate' : 'serve'} could not be read here, so it is not shown as known.`;
+    const said = `What is in a ${words.unit} could not be read here, so it is not shown as known.`;
     return [
       { id: 'energy', label: 'Energy a serve', figure: 'Not read', known: false, said },
       { id: 'alcohol', label: 'Pure alcohol a serve', figure: 'Not read', known: false, said },
@@ -171,7 +186,7 @@ function nutritionCards(data: CocktailRecipe): Card[] {
 }
 
 /** A dish says plate and food cost, and has no alcohol card (ADR 0366). */
-const DISH_LABELS: Record<string, string> = { cost: 'Cost a plate', 'pour-cost': 'Food cost', energy: 'Energy a plate' };
+const DISH_LABELS: Record<string, string> = { cost: 'Cost per plate', 'pour-cost': 'Food cost', energy: 'Energy a plate' };
 
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -180,6 +195,7 @@ export default function DrinkCards({
   sayMoney,
   unsaved,
   draftCost,
+  sayPct = readerPercent,
 }: {
   data: CocktailRecipe;
   /** Null for a role that does not see money: then no cost or price card. */
@@ -191,8 +207,15 @@ export default function DrinkCards({
    * enough to price: then the cost card keeps the saved recipe's figure.
    */
   draftCost?: DraftCost | null;
+  /**
+   * Writes the pour/food cost share in the house's form ("%18,7" in a lira
+   * house), as /dishes and the inventory drawer write it (r28 recipes audit,
+   * gap 15). The reader's own form when not given.
+   */
+  sayPct?: SayPercent;
 }) {
   const isDish = data.kind === 'dish';
+  const words = recipeWords(data.kind);
   const draft = unsaved && draftCost ? draftCost : null;
   // A drink never saved has no saved figures; its only card is the draft's
   // cost (and the list's price), once its lines are whole enough to price.
@@ -207,20 +230,20 @@ export default function DrinkCards({
           names(draft.cost.lines.flatMap((l, i) => (l.status !== 'untracked' && l.costPerServe == null ? [draft.labels[i] ?? 'a line'] : []))),
           sayMoney,
           true,
-          isDish,
+          words,
         )
       : data.current
-        ? costCard(data.cost, unpricedNames(data.current.lines), sayMoney, false, isDish)
+        ? costCard(data.cost, unpricedNames(data.current.lines), sayMoney, false, words)
         : null;
   const cards = [
     cost,
-    sayMoney ? priceCard(data, sayMoney) : null,
-    sayMoney ? pourCostCard(shownCost, data.cocktail.price) : null,
+    sayMoney ? priceCard(data, sayMoney, words) : null,
+    sayMoney ? pourCostCard(shownCost, data.cocktail.price, sayPct) : null,
     ingredientsCard(data),
-    ...nutritionCards(data),
+    ...nutritionCards(data, words),
   ]
     .filter((c): c is Card => c !== null)
-    .filter((c) => !isDish || c.id !== 'alcohol')
+    .filter((c) => words.alcohol || c.id !== 'alcohol')
     .map((c) => (isDish && DISH_LABELS[c.id] ? { ...c, label: DISH_LABELS[c.id] } : c));
   return (
     <section className="cl-rcp-kpis" data-testid="drink-cards" aria-label={isDish ? 'This dish in figures' : 'This drink in figures'}>
