@@ -1419,8 +1419,9 @@ describe('MenuNext — the till\'s price beside the menu\'s (r112 menu-g3)', () 
     ...over,
   });
 
-  it('says what the till rang and what the menu says, never "wrong", for every role', async () => {
-    role = 'staff';
+  it('says what the till rang and what the menu says, never "wrong", to an owner or a manager', async () => {
+    role = 'manager';
+    mockTill.mockClear();
     mockTill.mockResolvedValueOnce(till());
     mockGetMenu.mockResolvedValue(menu({ items: [line({ id: 'a', name: 'Kuzu incik', bottle_price: 210 }), line({ id: 'b', name: 'Pilav' })] }));
     mount();
@@ -1430,6 +1431,55 @@ describe('MenuNext — the till\'s price beside the menu\'s (r112 menu-g3)', () 
     expect(said.textContent).not.toMatch(/wrong/i);
     expect(screen.getAllByTestId('menu-till-price')).toHaveLength(1);
     expect(mockTill).toHaveBeenCalledWith('r1');
+  });
+
+  it('staff are not shown what the till rang and make no till call: it counts the house\'s sales, which staff do not see', async () => {
+    role = 'staff';
+    mockTill.mockClear();
+    mockTill.mockResolvedValue(till());
+    mockGetMenu.mockResolvedValue(menu({ items: [line({ id: 'a', name: 'Kuzu incik', bottle_price: 210 })] }));
+    mount();
+    await screen.findAllByTestId('menu-row');
+    await new Promise((r) => setTimeout(r, 30));
+    expect(mockTill).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('menu-till-price')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('menu-till-note')).not.toBeInTheDocument();
+  });
+
+  it('a till read that failed says so, instead of looking like a till that agrees', async () => {
+    role = 'manager';
+    mockTill.mockClear();
+    mockTill.mockRejectedValueOnce(new Error('Request failed with status code 500'));
+    mockGetMenu.mockResolvedValue(menu({ items: [line({ id: 'a', name: 'Kuzu incik', bottle_price: 210 })] }));
+    mount();
+    const note = await screen.findByTestId('menu-till-note');
+    expect(note).toHaveTextContent("The till's prices could not be read just now");
+    expect(screen.queryByTestId('menu-till-price')).not.toBeInTheDocument();
+  });
+
+  it('a house whose money could not be compared says the gateway\'s reason', async () => {
+    role = 'manager';
+    mockTill.mockClear();
+    mockTill.mockResolvedValueOnce(till({ currency: null, exponent: null, lines: [], reason: 'The house has no money set, so the till\'s prices cannot be read as its money.' }));
+    mockGetMenu.mockResolvedValue(menu({ items: [line({ id: 'a', name: 'Kuzu incik', bottle_price: 210 })] }));
+    mount();
+    expect(await screen.findByTestId('menu-till-note')).toHaveTextContent('The house has no money set');
+  });
+
+  it('a price saved from this page reads the till again, so the sentence never compares with the old price', async () => {
+    role = 'manager';
+    mockTill.mockClear();
+    mockTill.mockResolvedValue(till());
+    mockGetMenu.mockResolvedValue(menu({ items: [line({ id: 'a', name: 'Kuzu incik', bottle_price: 210, by_glass_price: null })] }));
+    mockReview.mockResolvedValue({ menuItemId: 'a', fieldName: 'bottle_price', newValue: '220', priceSync: 'changed', priceSyncError: null, priceHeld: [] });
+    mount();
+    await screen.findByTestId('menu-till-price');
+    expect(mockTill).toHaveBeenCalledTimes(1);
+    fireEvent.click(await screen.findByRole('button', { name: 'Change the price of Kuzu incik' }));
+    fireEvent.change(screen.getByLabelText('Bottle price of Kuzu incik'), { target: { value: '220' } });
+    fireEvent.click(screen.getByTestId('menu-price-save'));
+    await screen.findByTestId('menu-price-note');
+    await waitFor(() => expect(mockTill).toHaveBeenCalledTimes(2));
   });
 
   it('uses the money\'s own exponent, and says when the read stopped early', () => {
