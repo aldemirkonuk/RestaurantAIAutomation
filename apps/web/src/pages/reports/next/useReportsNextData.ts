@@ -103,14 +103,20 @@ const GATEWAY_READERS: readonly HouseRole[] = ['owner', 'manager'];
 
 /**
  * Did the gateway withhold this lens from the reader's role? Its money lenses
- * answer `withheldForRole: [classes]` and the till `salesWithheld: true`
- * (ADR 0348 decision 3); either is a register written for someone else, not
- * an empty one.
+ * answer `withheldForRole: [classes]`, a whole register (Figures of record,
+ * #2204) `withheldForRole: true`, and the till `salesWithheld: true` (ADR 0348
+ * decision 3); each is a register written for someone else, not an empty one.
+ * The feed's `withheldForRole: <count>` is a number and is not this: the feed
+ * says how many sentences it kept, under the ones it shows.
  */
 export function withheldByGateway(raw: unknown): boolean {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return false;
   const d = raw as { withheldForRole?: unknown; salesWithheld?: unknown };
-  return (Array.isArray(d.withheldForRole) && d.withheldForRole.length > 0) || d.salesWithheld === true;
+  return (
+    d.withheldForRole === true ||
+    (Array.isArray(d.withheldForRole) && d.withheldForRole.length > 0) ||
+    d.salesWithheld === true
+  );
 }
 /**
  * The till windows the chips offer (one list: the chips, `tillDaysOf` and the

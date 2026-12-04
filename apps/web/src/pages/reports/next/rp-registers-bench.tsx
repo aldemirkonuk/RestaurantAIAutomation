@@ -136,7 +136,11 @@ export const bench = analysis<BenchRegister>({
         mean: num(w.mean),
         n: num(w.n),
       })),
-      goals: arr(d.goals).map((g) => ({
+      // A goal the gateway kept whole from this role (#2204 stub: no name,
+      // no target) is not compared with a baseline it never sent.
+      goals: arr(d.goals)
+        .filter((g) => g.withheldForRole !== true)
+        .map((g) => ({
         name: str(g.name) || 'Untitled goal',
         metricKey: str(g.metric_key),
         baseline: num(g.baseline_value),
