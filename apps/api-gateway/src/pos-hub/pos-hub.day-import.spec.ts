@@ -57,9 +57,20 @@ describe("buildDayChecks", () => {
       ["hist:a", 2, null],
       ["hist:b", 3, 9],
     ]);
-    // Σ net = the file's priced net only.
-    expect(d1.total).toBe(27);
-    expect(d1.subtotal).toBe(27);
+    // One line is unpriced, so the day's money is unknown, not the smaller 27.
+    expect(d1.total).toBeNull();
+    expect(d1.subtotal).toBeNull();
+    // The day whose every line is priced carries the sum.
+    expect(out.checks[1].total).toBe(9);
+  });
+
+  it("a day with every line priced totals them; one unpriced line among them makes the total unknown", () => {
+    const all = buildDayChecks([sale("2026-11-20", "a", 2, 10), sale("2026-11-20", "b", 3, 30.25)], "UTC", new Map(), never);
+    if (!("checks" in all)) throw new Error(all.refused);
+    expect([all.checks[0].subtotal, all.checks[0].total]).toEqual([40.25, 40.25]);
+    const some = buildDayChecks([sale("2026-11-20", "a", 2, 40), sale("2026-11-20", "b", 1, null)], "UTC", new Map(), never);
+    if (!("checks" in some)) throw new Error(some.refused);
+    expect([some.checks[0].subtotal, some.checks[0].total]).toEqual([null, null]);
   });
 
   it("a day with no priced line has no total, not 0", () => {
@@ -210,7 +221,8 @@ describe("PosDayImportService.importDay", () => {
     expect([rid, source]).toEqual(["r1", "csv_import"]);
     expect(checks).toHaveLength(1);
     expect(checks[0].externalCheckId).toBe(`day:${day}`);
-    expect(checks[0].total).toBe(31);
+    // Rakı has no net, so the day's money is unknown, not the 31 the priced lines add to.
+    expect(checks[0].total).toBeNull();
   });
 
   it("(d) refuses a house with no time zone, before reading the file", async () => {
