@@ -9,6 +9,8 @@
 
 import { describe, expect, it } from 'vitest';
 import { transformWithEsbuild } from 'vite';
+// The app tsconfig references vite.config.ts as a separate project with no declaration output (TS6305); the real config is imported on purpose.
+// @ts-expect-error TS6305
 import viteConfig from '../../vite.config';
 
 type ConfigFn = (env: { command: 'build' | 'serve'; mode: string }) => { esbuild?: Record<string, unknown> };
