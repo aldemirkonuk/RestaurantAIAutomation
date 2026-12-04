@@ -550,6 +550,20 @@ describe('CommunicationsNext', () => {
     expect(screen.queryByText('Nothing is waiting to be sent.')).toBeNull();
   });
 
+  it('holds the room of the "Nothing is waiting" line while the count is unread, and lets go once it lands (p15-2)', () => {
+    mockDrafts.current = { ...mockDrafts.current, drafts: null };
+    const { unmount } = render(<CommunicationsNext />);
+    const held = screen.getByRole('region', { name: 'To send' });
+    expect(held).toHaveAttribute('data-hold', 'true');
+    expect(held.style.minHeight).toBe('62px');
+    unmount();
+    mockDrafts.current = { ...mockDrafts.current, drafts: [] };
+    render(<CommunicationsNext />);
+    const settled = screen.getByRole('region', { name: 'To send' });
+    expect(settled).not.toHaveAttribute('data-hold');
+    expect(settled.style.minHeight).toBe('');
+  });
+
   it('says plainly when nothing is waiting, once every list has answered', () => {
     render(<CommunicationsNext />);
     expect(screen.getByText('To send · 0')).toBeInTheDocument();

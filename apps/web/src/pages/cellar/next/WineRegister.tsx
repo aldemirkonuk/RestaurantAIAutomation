@@ -338,31 +338,24 @@ export default function WineRegister({ data }: { data: CellarData }) {
         </Link>{' '}
         · register
       </p>
-      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: 12 }}>
+      <div className="cl-wine-head">
         <h1 className="cl-h1">Wines</h1>
-        <p className="cl-dim" style={{ margin: 0, fontSize: 12.5 }}>
+        {/* One line from first paint: the words swap in place, the line keeps its row
+            and its height (walk p13, /wines CLS 0.23 at a phone: this line wrapped under
+            the title and a button joined it when the book landed capped). The cap notice
+            stays; "Load more" lives in the rail below. */}
+        <p className="cl-dim cl-wine-count" data-testid="wine-register-count">
           {shown === null
             ? 'Opening the book…'
             : `${shown.length.toLocaleString('en-US')} of ${(bottles?.length ?? 0).toLocaleString('en-US')} titles`}
           {data.bookTruncated ? ` · this read is capped at ${data.bookLimit.toLocaleString('en-US')}` : ''}
         </p>
-        {data.bookTruncated ? (
-          <button
-            type="button"
-            className="cl-btn cl-focus"
-            disabled={data.loadingMoreBook}
-            onClick={data.loadMoreBook}
-            data-testid="wine-register-load-more"
-          >
-            {data.loadingMoreBook ? 'Reading more…' : `Load ${BOOK_READ_LIMIT} more`}
-          </button>
-        ) : null}
       </div>
 
       <hr className="cl-rule" style={{ margin: '14px 0' }} />
 
       {/* ── the control rail ─────────────────────────────────────────────── */}
-      <div className="cl-row-controls" data-hold={data.booking ? 'true' : undefined}>
+      <div className="cl-row-controls cl-wine-rail" data-hold={data.booking ? 'true' : undefined}>
         <label htmlFor="cl-search" className="cl-sr">
           Search the register
         </label>
@@ -426,6 +419,17 @@ export default function WineRegister({ data }: { data: CellarData }) {
           ]}
         />
         <span style={{ display: 'inline-flex', gap: 4, marginLeft: 'auto' }}>
+          {data.bookTruncated ? (
+            <button
+              type="button"
+              className="cl-btn cl-focus"
+              disabled={data.loadingMoreBook}
+              onClick={data.loadMoreBook}
+              data-testid="wine-register-load-more"
+            >
+              {data.loadingMoreBook ? 'Reading more…' : `Load ${BOOK_READ_LIMIT} more`}
+            </button>
+          ) : null}
           <button type="button" className="cl-btn cl-focus" onClick={() => setScanning(true)}>
             Read a menu
           </button>
@@ -519,8 +523,18 @@ export default function WineRegister({ data }: { data: CellarData }) {
           </button>
         </div>
       ) : null}
-      {!data.cellarKnown && !data.cellarError && bottles ? (
-        <p className="cl-note">The cellar has not answered yet — every “on hand” reads {EM} until it does.</p>
+      {/* The cellar note keeps its room from first paint, while the book is read and while the
+          cellar has not answered, so its arrival moves nothing (walk p13). */}
+      {data.booking || !data.cellarError ? (
+        <div
+          className="cl-cellar-hold"
+          data-testid="wine-cellar-hold"
+          data-settled={!data.booking && data.cellarKnown ? 'true' : undefined}
+        >
+          {!data.cellarKnown && !data.cellarError && bottles ? (
+            <p className="cl-note">The cellar has not answered yet — every “on hand” reads {EM} until it does.</p>
+          ) : null}
+        </div>
       ) : null}
       {data.cellarError ? (
         <p role="status" className="cl-note">
@@ -607,7 +621,10 @@ export default function WineRegister({ data }: { data: CellarData }) {
         </div>
       ) : (
         /* ── the register itself ──────────────────────────────────────── */
-        <div style={{ marginTop: 14 }}>
+        <div
+          style={{ marginTop: 14 }}
+          className={!data.booking && !data.cellarKnown && !data.cellarError && shown !== null && shown.length > 0 ? 'cl-book-hold' : undefined}
+        >
           {shown === null ? (
             <div className={data.booking ? 'cl-book-hold' : undefined}>
               <p className="cl-said cl-dim">{data.bookError ? 'The register is unread.' : 'Opening the book…'}</p>
@@ -649,7 +666,11 @@ export default function WineRegister({ data }: { data: CellarData }) {
                 <thead>
                   <tr>
                     {COLUMNS.map((c) => (
-                      <th key={c.id} style={{ textAlign: c.kind === 'figure' ? 'right' : 'left' }}>
+                      <th
+                        key={c.id}
+                        className={c.id === 'onhand' ? 'cl-col-onhand' : undefined}
+                        style={{ textAlign: c.kind === 'figure' ? 'right' : 'left' }}
+                      >
                         <button
                           type="button"
                           className="cl-focus"
@@ -702,7 +723,7 @@ export default function WineRegister({ data }: { data: CellarData }) {
                       <td className="cl-num cl-dim" style={{ textAlign: 'right' }}>
                         {money(b.marketPrice)}
                       </td>
-                      <td className="cl-num" style={{ textAlign: 'right' }}>
+                      <td className="cl-num cl-col-onhand" style={{ textAlign: 'right' }}>
                         {!data.cellarKnown ? (
                           <span className="cl-dim">{EM}</span>
                         ) : b.cellar ? (

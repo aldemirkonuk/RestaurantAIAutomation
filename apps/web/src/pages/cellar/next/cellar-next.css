@@ -426,15 +426,57 @@
   padding: 16px 18px;
 }
 .cl-row-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+/* /wines header (walk p13): the count line is one line from first paint. At a phone it takes its own
+   row (18px held) so "Opening the book" and "500 of 500 titles · this read is capped at 500" share a
+   row and a height; wider, it sits beside the title, whose line is taller than it. No motion (ADR 0112). */
+.cl-wine-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; }
+.cl-wine-count { margin: 0; font-size: 12.5px; line-height: 18px; min-height: 18px; }
+@media (max-width: 481px) { .cl-wine-count { flex-basis: 100%; } }
+/* The cellar note's room (27px: 17px line + 10px margin; 45px where it wraps to two lines at a phone). */
+.cl-cellar-hold { display: flow-root; min-height: 27px; }
+@media (max-width: 481px) { .cl-cellar-hold { min-height: 45px; } }
 /* /wines before its book lands (walk p12): the control rail is 147px at a phone with only "Any" in each
-   select and 185px once the style options arrive, and the table frame is its 19px "Opening the book"
+   select and 216px (two-column grid) once the style options arrive, and the table frame is its 19px "Opening the book"
    line until the rows land (then 249px at a phone, 484px at a desk). Both hold their settled room
    while the read is in flight; the signature already waits on [data-settling]. No motion (ADR 0112). */
+/* The filters' own widths follow their options, so the rail re-wrapped when the book's options arrived
+   (walk p13, 375: three selects moved 29-38px). At a phone the rail is a two-column grid whose selects
+   fill their cell, so nothing re-wraps; between 482 and 1000 the row for "Load 500 more" is held. */
 @media (max-width: 481px) {
-  .cl-row-controls[data-hold='true'] { min-height: 185px; align-content: flex-start; }
+  .cl-row-controls { display: grid; grid-template-columns: 1fr 1fr; align-items: center; }
+  .cl-row-controls > input.cl-field { grid-column: 1 / -1; min-width: 0 !important; }
+  .cl-row-controls > span { min-width: 0; }
+  .cl-row-controls > span > select.cl-field { flex: 1 1 0; min-width: 0; width: 100%; }
+  .cl-row-controls > span:last-child { grid-column: 1 / -1; margin-left: 0 !important; justify-content: flex-end; flex-wrap: wrap; }
+}
+@media (min-width: 482px) and (max-width: 1000px) { .cl-row-controls { min-height: 144px; align-content: flex-start; } }
+@media (max-width: 481px) {
+  .cl-row-controls[data-hold='true'] { min-height: 216px; align-content: flex-start; }
   .cl-book-hold { min-height: 249px; }
 }
-@media (min-width: 1001px) { .cl-book-hold { min-height: 484px; } }
+/* The table frame's settled room by width (walk p14, cls3 sweep of main + #2703; the frame is held until the
+   cellar has answered too, because the column's "not in the cellar" lands 27px later):
+   768-1000 ends at 527, 1001-1366 at 565, 1367 up at 603 (1440 and 1920 measured 576 -> 603). A floor, so a
+   taller table still grows. #2703's 1300 breakpoint was wrong: at 1366 the frame went 484 -> 538 -> 565. No transition (ADR 0112). */
+@media (min-width: 768px) and (max-width: 1000px) { .cl-book-hold { min-height: 527px; } }
+@media (min-width: 1001px) and (max-width: 1366px) { .cl-book-hold { min-height: 565px; } }
+@media (min-width: 1367px) { .cl-book-hold { min-height: 603px; } }
+/* From 1001 to 1366 the rail wraps to a second row (38px = 30 + 8 gap) once the filters' options widen the
+   selects; 1440 stays on one row. So the rail holds two rows from first paint across that band. */
+@media (min-width: 1001px) and (max-width: 1366px) { .cl-row-controls[data-hold='true'] { min-height: 68px; align-content: flex-start; } }
+/* The wine rail's selects have one width from 1001 to 1366 (walk p15, rect probe at 1100: the rail went 68 -> 106px
+   at ~2.5 s because each select widened to its longest option once the book's styles arrived, and the third row
+   pushed the frame 38px). A fixed width means the options arriving re-wrap nothing, so the two-row hold above is the
+   settled height. Scoped to .cl-wine-rail: the other registers' rails keep their own widths. No motion (ADR 0112). */
+@media (min-width: 1001px) and (max-width: 1366px) { .cl-row-controls.cl-wine-rail select.cl-field { width: 8.5rem; } }
+/* The wine table's On hand column keeps the room its longest cell needs from first paint, 1001-1366 (walk p16, rows
+   polled every 150 ms at 1001: the cell was a dash until the cellar read landed, then "not in the cellar" (148px)
+   took the width, Bottle went 172 -> 102 and every row 90 -> 165px, a 0.158 shift). 168px = 148 + the cell's 2 x 10px
+   padding. Scoped to .cl-col-onhand, only the wine register carries it. No motion (ADR 0112). */
+@media (min-width: 1001px) and (max-width: 1366px) { .cl-table .cl-col-onhand { width: 168px; min-width: 168px; white-space: nowrap; } }
+/* The cellar note's slot stays, empty, once the cellar has answered with nothing to say (482 up), so the table
+   does not move 27px when it goes. At a phone it goes as before. */
+@media (max-width: 481px) { .cl-cellar-hold[data-settled='true'] { min-height: 0; } }
 
 /* ── the house's own record ────────────────────────────────────────────────
    A row's record, at a glance: five marks, one per book. Ink and paper only —

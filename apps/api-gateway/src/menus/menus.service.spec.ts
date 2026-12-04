@@ -487,6 +487,35 @@ describe("MenusService line reads — a line's raw line is a holder's (ADR 0145 
     expect(JSON.stringify(r)).not.toContain("38.50");
   });
 
+  it("getVersion starts the lines read before the row read settles (p14-s3)", async () => {
+    const { service } = house();
+    const s: any = service;
+    let releaseRow: (v: unknown) => void = () => undefined;
+    const realRow = s.readVersionRow.bind(s);
+    s.readVersionRow = (...a: unknown[]) => new Promise((res) => { releaseRow = () => res(realRow(...a)); });
+    const readLines = jest.spyOn(s, "readLines");
+    const pending = service.getVersion("rest-1", "menu-1");
+    await Promise.resolve();
+    expect(readLines).toHaveBeenCalledTimes(1);
+    expect(readLines).toHaveBeenCalledWith("menu-1", "rest-1", { rawLine: false });
+    releaseRow(undefined);
+    expect((await pending).items.length).toBe(3);
+  });
+
+  it("getVersion: a foreign id is still the 404 first, with the lines read scoped to the house and no unhandled rejection (p14-s3)", async () => {
+    const { service } = house();
+    const s: any = service;
+    const readLines = jest.spyOn(s, "readLines").mockRejectedValue(new Error("lines down"));
+    await expect(service.getVersion("rest-2", "menu-1")).rejects.toBeInstanceOf(NotFoundException);
+    expect(readLines).toHaveBeenCalledWith("menu-1", "rest-2", { rawLine: false });
+  });
+
+  it("getVersion: a lines failure still surfaces when the row is fine (p14-s3)", async () => {
+    const { service } = house();
+    jest.spyOn(service as any, "readLines").mockRejectedValue(new Error("lines down"));
+    await expect(service.getVersion("rest-1", "menu-1")).rejects.toThrow("lines down");
+  });
+
   it("the plan and the current-menu union never carry the raw line", async () => {
     const { service } = house();
     expect(JSON.stringify(await service.planFor("rest-1", "menu-1"))).not.toContain("38.50");
