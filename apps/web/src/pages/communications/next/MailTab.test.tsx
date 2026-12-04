@@ -179,11 +179,12 @@ describe('the list', () => {
     expect(within(rows[1]).queryByRole('img', { name: 'waiting on you' })).toBeNull();
     expect(within(rows[0]).getByRole('img', { name: 'mail' })).toBeInTheDocument();
     expect(screen.getByTestId('stored-kinds')).toHaveTextContent('is under Who is writing, below, only when it carries an attachment or reads as an offer');
-    // Three chips: All, Waiting on you, and (r108 mail-gap g7, owner and manager only) No answer yet.
+    // Four chips: All, Waiting on you, and (owner and manager only) No answer yet (r108 g7) and Mine (r112 g2).
     expect(within(screen.getByRole('group', { name: 'Show' })).getAllByRole('button').map((b) => b.textContent)).toEqual([
       'All',
       'Waiting on you',
       'No answer yet',
+      'Mine',
     ]);
   });
 

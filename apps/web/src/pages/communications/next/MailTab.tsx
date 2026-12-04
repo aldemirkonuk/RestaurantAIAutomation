@@ -33,7 +33,8 @@ import { Mail, MessageCircle } from 'lucide-react';
 import { useAuth } from '../../../contexts/AuthContext';
 import { EM, MONO, SANS, failedReadWords, fmtWhen, managesHouse } from './cm-format';
 import { IntakeHealthSheet } from './IntakeHealthSheet';
-import { FadeAway, MailMotionStyles, enterDelay, useArriveFocus, useEnteringKeys, useViewPlace } from './mail-motion';
+import { FadeAway, MailMotionStyles, enterDelay, prefersReducedMotion, useArriveFocus, useEnteringKeys, useViewPlace } from './mail-motion';
+import { PersonHeldBy } from './PersonHeldBy';
 import type { LetterFacts } from './MailThread';
 import { CODE_HOLD_PANEL_PX, CodeHold, loaders, warmMailSetup, warmMailThread, whoSlotPx } from './mail-code';
 
@@ -442,6 +443,7 @@ function PersonRow({
               {BACK_FROM_NOT_NOW}
             </span>
           )}
+          <PersonHeldBy heldBy={p.heldBy} fade={!prefersReducedMotion()} />
         </span>
         {term && p.hitLine ? (
           // The words that matched, in the newest letter that holds them: the term is marked, nothing animates.
@@ -625,6 +627,7 @@ function People({
   on,
   waitingOnly,
   awaiting = false,
+  mine = false,
   kind,
   readsEverything,
   canReply,
@@ -646,6 +649,8 @@ function People({
   waitingOnly: boolean;
   /** Only the people the house wrote to who have not answered (r108 mail-gap g7). */
   awaiting?: boolean;
+  /** Only the people one of whose threads the reader has (r112 mail-fix, g2). */
+  mine?: boolean;
   /** Which kind of conversation the list is narrowed to. */
   kind: MailKindFilter;
   /** The house said yes to reading every conversation. */
@@ -666,12 +671,12 @@ function People({
   /** Which kinds the house holds stored mail from, so the scope line can speak for the rows. */
   onStoredKinds: (kinds: string[] | null) => void;
 }) {
-  const q = useMailPeople(waitingOnly, search, kind, awaiting);
+  const q = useMailPeople(waitingOnly, search, kind, awaiting, mine);
   const lookAhead = useMailLookAhead();
   const pages = q.data?.pages ?? [];
   // The gateway filters by kind; the same narrowing here keeps an older gateway, which ignores `kind`, right.
   const people = pages.flatMap((p) => p.people).filter((p) => kind === 'all' || mailKindOf(p) === kind);
-  const listIdentity = `${kind}|${waitingOnly ? 'w' : awaiting ? 'n' : 'a'}|${search}`;
+  const listIdentity = `${kind}|${waitingOnly ? 'w' : awaiting ? 'n' : mine ? 'm' : 'a'}|${search}`;
   const ready = Boolean(q.data) && !q.isPlaceholderData;
   const entering = useEnteringKeys(
     people.map((p) => p.key),
@@ -688,7 +693,7 @@ function People({
   }, [storedKey, onStoredKinds]);
   const house = useHouse();
   // Remember the unfiltered first-page count so the next cold load draws that many bars: a kind's page is shorter.
-  const settled = Boolean(q.data) && !q.isPlaceholderData && !waitingOnly && !awaiting && !search && kind === 'all';
+  const settled = Boolean(q.data) && !q.isPlaceholderData && !waitingOnly && !awaiting && !mine && !search && kind === 'all';
   const firstPageCount = pages[0]?.people.length ?? 0;
   useEffect(() => {
     if (settled) rememberRowCount(house, firstPageCount);
@@ -731,6 +736,10 @@ function People({
         // More people are still to be read: not "none" (ADR 0020).
         <p data-testid="people-partial-kind" role="status" style={{ margin: 0, fontSize: 12.5, color: 'var(--ink-2, #4F473C)', maxWidth: '68ch' }}>
           {kindPartialWords(kind)}
+        </p>
+      ) : people.length === 0 && mine ? (
+        <p data-testid="people-empty-mine" role="status" style={{ margin: 0, fontSize: 12.5, color: 'var(--ink-2, #4F473C)', maxWidth: '68ch' }}>
+          You have no threads. Open one and choose Take it, or ask to be given one.
         </p>
       ) : people.length === 0 && awaiting ? (
         <p data-testid="people-empty-awaiting" role="status" style={{ margin: 0, fontSize: 12.5, color: 'var(--ink-2, #4F473C)', maxWidth: '68ch' }}>
@@ -987,9 +996,11 @@ export function MailTab({
   const [params, setParams] = useSearchParams();
   // Which people the list shows: everyone, those waiting on the house, or (r108 mail-gap g7) those who
   // have not answered the house. The last is the house's own letters, so owners and managers only.
-  const [show, setShow] = useState<'all' | 'waiting' | 'awaiting'>('all');
+  const [show, setShow] = useState<'all' | 'waiting' | 'awaiting' | 'mine'>('all');
   const waitingOnly = show === 'waiting';
   const awaiting = show === 'awaiting' && canReply;
+  // r112 mail-fix (g2): staff hold no threads, and the gateway refuses them Mine (403).
+  const mine = show === 'mine' && canReply;
   const [storedKinds, setStoredKinds] = useState<string[] | null>(null);
   const [kind, setKind] = useState<MailKindFilter>('all');
   const readAll = useReadAllGrants(canReply);
@@ -1325,7 +1336,7 @@ export function MailTab({
             )}
           </div>
           <div className="flex flex-wrap gap-2" role="group" aria-label="Show">
-            <Chip on={!waitingOnly && !awaiting} onClick={() => setShow('all')}>
+            <Chip on={!waitingOnly && !awaiting && !mine} onClick={() => setShow('all')}>
               All
             </Chip>
             <Chip on={waitingOnly} onClick={() => setShow('waiting')}>
@@ -1334,6 +1345,11 @@ export function MailTab({
             {canReply && (
               <Chip on={awaiting} onClick={() => setShow('awaiting')}>
                 {NO_ANSWER_CHIP}
+              </Chip>
+            )}
+            {canReply && (
+              <Chip on={mine} onClick={() => setShow('mine')}>
+                Mine
               </Chip>
             )}
           </div>
@@ -1354,6 +1370,7 @@ export function MailTab({
             on={on}
             waitingOnly={waitingOnly}
             awaiting={awaiting}
+            mine={mine}
             kind={kind}
             readsEverything={readAll.reads}
             canReply={canReply}

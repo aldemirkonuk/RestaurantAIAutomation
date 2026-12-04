@@ -212,6 +212,11 @@ export interface MailPersonRow {
   hitLine?: string | null;
   /** A thread of theirs put off with "Not now" came back and waits (r110). Absent from an older gateway. */
   backFromNotNow?: boolean;
+  /**
+   * Who has one of this person's threads (r111 mail-gap g2): the newest hold. Null when nobody
+   * has one; absent when the holders could not be read or from an older gateway (nothing drawn).
+   */
+  heldBy?: MailHeldBy | null;
 }
 
 export interface MailPeoplePage {

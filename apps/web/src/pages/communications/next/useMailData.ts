@@ -59,8 +59,8 @@ export function useHouse(): string {
 
 export const mailKeys = {
   summary: (house: string) => ['mail-summary', house] as const,
-  people: (house: string, waitingOnly: boolean, search = '', kind: MailKindFilter = 'all', awaiting = false) =>
-    ['mail-people', house, waitingOnly, search, kind, awaiting] as const,
+  people: (house: string, waitingOnly: boolean, search = '', kind: MailKindFilter = 'all', awaiting = false, mine = false) =>
+    ['mail-people', house, waitingOnly, search, kind, awaiting, mine] as const,
   threads: (house: string, withKey: string) => ['mail-threads', house, withKey] as const,
   thread: (house: string, key: string, withKey: string) => ['mail-thread', house, key, withKey] as const,
 };
@@ -77,8 +77,17 @@ export function useMailSummary(poll: boolean) {
   });
 }
 
-async function fetchPeoplePage(waitingOnly: boolean, search: string, kind: MailKindFilter, after: string | null, awaiting = false) {
+async function fetchPeoplePage(
+  waitingOnly: boolean,
+  search: string,
+  kind: MailKindFilter,
+  after: string | null,
+  awaiting = false,
+  mine = false,
+) {
   const params: Record<string, string> = {};
+  // r112 mail-fix (g2): only the people one of whose threads the reader has; the gateway filters in SQL.
+  if (mine) params.mine = '1';
   if (waitingOnly) params.waiting = '1';
   // r108 mail-gap g7: the people the house wrote to who have not answered.
   if (awaiting) params.awaiting = '1';
@@ -187,16 +196,18 @@ export function useMailListsFollowSummary(summary: MailSummary | null | undefine
  * searches, so a person past the first page is found too. While a new term
  * is read, the last list stays on screen instead of "Reading the mail…".
  */
-export function useMailPeople(waitingOnly: boolean, search = '', kind: MailKindFilter = 'all', awaiting = false) {
+export function useMailPeople(waitingOnly: boolean, search = '', kind: MailKindFilter = 'all', awaiting = false, mine = false) {
   const house = useHouse();
   return useInfiniteQuery<MailPeoplePage>({
-    queryKey: mailKeys.people(house, waitingOnly, search, kind, awaiting),
+    queryKey: mailKeys.people(house, waitingOnly, search, kind, awaiting, mine),
     initialPageParam: null as string | null,
     // The last list stands in only within one kind and one show (r108 g7): another kind's pages narrowed to this kind
     // leave nothing, and everyone's list standing in under "No answer yet" would say all of them owe the house a reply.
     placeholderData: (previous, previousQuery) =>
-      previousQuery?.queryKey[4] === kind && previousQuery?.queryKey[5] === awaiting ? previous : undefined,
-    queryFn: ({ pageParam }) => fetchPeoplePage(waitingOnly, search, kind, pageParam ? String(pageParam) : null, awaiting),
+      previousQuery?.queryKey[4] === kind && previousQuery?.queryKey[5] === awaiting && previousQuery?.queryKey[6] === mine
+        ? previous
+        : undefined,
+    queryFn: ({ pageParam }) => fetchPeoplePage(waitingOnly, search, kind, pageParam ? String(pageParam) : null, awaiting, mine),
     getNextPageParam: (last) => last.next ?? undefined,
     enabled: Boolean(house),
     staleTime: 15_000,
