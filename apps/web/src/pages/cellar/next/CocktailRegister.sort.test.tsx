@@ -25,7 +25,8 @@ vi.mock('../../../contexts/AuthContext', () => ({
 }));
 vi.mock('./recipe/useListTax', () => ({ useListTax: () => ({ basis: 'prices_exclude_tax' }) }));
 vi.mock('./recipe/RecipeSheet', () => ({ default: () => <div data-testid="sheet" /> }));
-vi.mock('../../../lib/tableExport', () => ({ exportTable: (o: unknown) => h.exported(o) }));
+// warmExportLibraries is what ExportMenu calls on hover (#2551); a mock without it throws there.
+vi.mock('../../../lib/tableExport', () => ({ exportTable: (o: unknown) => h.exported(o), warmExportLibraries: () => {} }));
 const base = { display_name: null, menu_section: null, method: null, glass: null, garnish: null };
 vi.mock('./useCellarNextData', () => ({
   useCocktailRegister: () => ({
