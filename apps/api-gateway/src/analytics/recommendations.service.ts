@@ -19,6 +19,9 @@ import {
   withFiring,
 } from "./insights/suppression";
 import { WEEKDAY_NAMES } from "./engine";
+import { insightsForRole } from "./insights/insight-feed-role";
+import { registerReadable } from "./report-registers-role";
+import type { DataClass } from "../ask-readings/reading-data-classes";
 import {
   MarginAdviceService,
   type HouseAdvice,
@@ -249,6 +252,7 @@ const MARGIN_WITHHELD = "margin is not shown to this role";
 // dead-stock and spend-acceleration rules that quote them are withheld too (r111).
 const MONEY_WITHHELD = "the financial register is not shown to this role";
 const SPEND_WITHHELD = "the spend register is not shown to this role";
+const RISK_WITHHELD = "the risk register is not shown to this role";
 
 /**
  * The feed's source names a false gate leaves unread on purpose. The digest
@@ -339,6 +343,14 @@ export class RecommendationsService {
        * quotes the purchasing pace and the 30-day spend. False skips the read.
        */
       withSpend?: boolean;
+      /**
+       * The data classes the viewer's role sees. Present: the insight-derived
+       * rules read only the sentences that role may read (insightsForRole), the
+       * risk profile is read only by a role that sees suppliers and sales, and
+       * a goal on a metric the role may not read raises nothing. Absent means
+       * the digest, which stays open (owed, r112).
+       */
+      sees?: readonly DataClass[];
     } = {},
   ): Promise<{
     recommendations: Recommendation[];
@@ -380,9 +392,11 @@ export class RecommendationsService {
         : this.analyticsService.getFinancialSummary(restaurantId, 0, {
             withSales: opts.withSales === true,
           }),
-      this.analyticsService.getRiskProfile(restaurantId, {
-        withSales: opts.withSales === true,
-      }),
+      opts.sees && !registerReadable("risk", opts.sees)
+        ? Promise.reject(new Error(RISK_WITHHELD))
+        : this.analyticsService.getRiskProfile(restaurantId, {
+            withSales: opts.withSales === true,
+          }),
       this.analyticsService.getInventoryScience(restaurantId),
       opts.withMargin === false
         ? Promise.reject(new Error(MARGIN_WITHHELD))
@@ -394,6 +408,7 @@ export class RecommendationsService {
       this.insightGenerator.generate(restaurantId, { maxPerCategory: 4 }),
       this.goalsService.listGoals(restaurantId, "active", {
         withSales: opts.withSales === true,
+        ...(opts.sees ? { goalSees: opts.sees } : {}),
       }),
       opts.withMargin === false
         ? Promise.reject(new Error(MARGIN_WITHHELD))
@@ -467,8 +482,12 @@ export class RecommendationsService {
       menu: ok(menu),
       seasonality: ok(seasonality),
       cashflow: ok(cashflow),
-      insights: ok(insightsRes)?.insights ?? [],
-      goals: ok(goals) ?? [],
+      // A role reads the sentences of the classes it sees (ADR 0348), the same
+      // rule the /insights route applies; a goal stub is a withheld goal.
+      insights: opts.sees
+        ? insightsForRole(ok(insightsRes)?.insights ?? [], opts.sees).kept
+        : (ok(insightsRes)?.insights ?? []),
+      goals: ((ok(goals) ?? []) as any[]).filter((g) => !g?.withheldForRole),
       priceAdvice: ok(priceAdviceRes) as HouseAdvice | null,
       priceLocks: ok(priceLocksRes) as LockReadout | null,
     };

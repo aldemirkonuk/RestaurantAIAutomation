@@ -1412,6 +1412,9 @@ export class AnalyticsController {
           // own routes (r111).
           withMoney: registerReadable("financial", readerSees(user)),
           withSpend: registerReadable("cashflow", readerSees(user)),
+          // The insight-derived rules, the risk profile and the goals read
+          // only what the role sees, as /insights does (r112 reports).
+          sees: readerSees(user),
           // The person's own snoozes (ADR 0191 round 3) hide cards from them
           // alone; the digest calls this service with no viewer.
           viewerId: actorOf(user).userId,
