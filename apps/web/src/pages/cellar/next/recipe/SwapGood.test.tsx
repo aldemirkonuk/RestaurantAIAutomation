@@ -428,7 +428,9 @@ describe('replace a good in dishes too, from the drawer (r110 inventory g4)', ()
 
   it('previews a dish through the dish cost-preview route, and saves it with one PUT: the version read, only the good changed', async () => {
     const plan = await to('Better gin');
-    await waitFor(() => expect(plan).toHaveTextContent('Gin tart: cost a serve ₺2,55 -> ₺2,91, keeps usable 90%'));
+    await waitFor(() => expect(plan).toHaveTextContent('Gin tart: cost a serve ₺2,55 -> ₺2,91'));
+    // The drinks side's usable-share choice (r112) replaced the per-line "keeps usable" words; a dish line asks it too.
+    expect(screen.getByTestId('swap-share')).toHaveTextContent('Gin 90% usable: Keep it for the new good Clear it');
     expect(h.post.mock.calls.map(([u]) => u)).toEqual([`/recipes/${RID}/dishes/d-tart/cost-preview`, `/recipes/${RID}/dishes/d-tart/cost-preview`]);
     expect(screen.getByTestId('swap-confirm')).toHaveTextContent('Swap in 1 dish');
     const spy = vi.spyOn(qc, 'invalidateQueries');
