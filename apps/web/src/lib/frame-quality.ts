@@ -10,9 +10,11 @@
 
 export const FRAME_LONG_SIDE = 512
 /**
- * Variance of the Laplacian below this reads as blurred. Pinned between the
- * fixtures: a 5 px checkerboard measures ~15,900 sharp and ~500 after a 5 px
- * box blur, at 512 px on the long side.
+ * Variance of the Laplacian, over the edge-bearing tiles, below this reads as
+ * blurred. Pinned between the synthetic fixtures at 512 px on the long side: a
+ * 5 px checkerboard measures ~15,900 sharp and ~500 after a 5 px box blur, and
+ * a sharp sparse invoice (blank paper with a few lines of print) scores far
+ * above the line however few lines it has. Not yet measured on real photos.
  */
 export const BLUR_VARIANCE_BELOW = 1000
 /** Mean luma (0-255) below this reads as dark. */
@@ -63,22 +65,51 @@ export function scaledSize(w: number, h: number): { width: number; height: numbe
   return { width: Math.max(1, Math.round(w * k)), height: Math.max(1, Math.round(h * k)) }
 }
 
+/** Tiles the blur score is read over, in pixels at 512 px on the long side. */
+export const BLUR_TILE = 32
+/** The share of tiles, sharpest edges first, the blur score is read from. */
+export const BLUR_TILE_SHARE = 0.1
+
+/**
+ * Variance of the Laplacian over the edge-bearing tiles only.
+ *
+ * A whole-frame variance is diluted by blank paper: a perfectly sharp invoice
+ * with six lines of print scored 666 and was called blurry. So the frame is cut
+ * into 32 px tiles, each tile gets its own variance, and the score is the mean
+ * of the top 10% of tiles (at least one). A frame with real edges anywhere is
+ * scored on those edges; a frame whose very best tiles are soft is soft.
+ * Tiles with under a quarter of a tile's pixels (the ragged edge) are left out
+ * unless nothing else is left.
+ */
 function laplacianVariance(grey: ArrayLike<number>, w: number, h: number): number {
   if (w < 3 || h < 3) return 0
-  let sum = 0
-  let sumSq = 0
-  let n = 0
+  const tilesX = Math.ceil(w / BLUR_TILE)
+  const tilesY = Math.ceil(h / BLUR_TILE)
+  const sum = new Float64Array(tilesX * tilesY)
+  const sumSq = new Float64Array(tilesX * tilesY)
+  const count = new Float64Array(tilesX * tilesY)
   for (let y = 1; y < h - 1; y++) {
     for (let x = 1; x < w - 1; x++) {
       const i = y * w + x
       const l = grey[i - 1] + grey[i + 1] + grey[i - w] + grey[i + w] - 4 * grey[i]
-      sum += l
-      sumSq += l * l
-      n++
+      const t = Math.floor(y / BLUR_TILE) * tilesX + Math.floor(x / BLUR_TILE)
+      sum[t] += l
+      sumSq[t] += l * l
+      count[t]++
     }
   }
-  const mean = sum / n
-  return sumSq / n - mean * mean
+  const all: { v: number; n: number }[] = []
+  for (let t = 0; t < count.length; t++) {
+    if (count[t] === 0) continue
+    const mean = sum[t] / count[t]
+    all.push({ v: sumSq[t] / count[t] - mean * mean, n: count[t] })
+  }
+  const whole = all.filter((x) => x.n >= (BLUR_TILE * BLUR_TILE) / 4)
+  const scored = (whole.length ? whole : all).map((x) => x.v).sort((a, b) => b - a)
+  const keep = Math.max(1, Math.ceil(scored.length * BLUR_TILE_SHARE))
+  let top = 0
+  for (let k = 0; k < keep; k++) top += scored[k]
+  return top / keep
 }
 
 /**
