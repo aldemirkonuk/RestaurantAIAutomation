@@ -139,6 +139,15 @@ export function App() { return <><Route path="/p" element={<Here />} /><Route pa
     expect(p.check('section#there').status).toBe('missing')
   })
 
+  it('reads a lazy page whose factory lifts a named export into default', () => {
+    const app = `import { lazy } from 'react'
+const Named = lazyWithRefresh(() => import('./Named').then((m) => ({ default: m.Named })))
+export function App() { return <Route path="/p" element={<Named />} /> }`
+    const p = page(app, { 'Named.tsx': `export function Named() { return <section id="named" /> }` })
+    expect(p.check('section#named').status).toBe('rings')
+    expect(p.check('section#other').status).toBe('missing')
+  })
+
   it('reads a layout route through its index child, the page its outlet draws', () => {
     const app = `export function App() { return <Route path="/p" element={<Door />}><Route index element={<section id="page" />} /></Route> }`
     const p = page(app, {})
