@@ -97,6 +97,7 @@ import {
   vendorName,
   writeThreadNote,
 } from "./mail.thread-notes";
+import { refileGuestAsVendor, type RefileResult } from "./mail.refile";
 
 function emptyThread(key: string): MailThreadPage {
   return {
@@ -1106,6 +1107,19 @@ export class MailService {
       throw new ForbiddenException(NOTE_NOT_YOURS_TO_WRITE);
     }
     return writeThreadNote(this.db, houseId, userId, opts);
+  }
+
+  /**
+   * "They are a vendor..." (r112 mail-gap g6): file one guest's letters in this
+   * house under a vendor whose book now holds their address. Owners and
+   * managers only (mail.refile.ts).
+   */
+  refileGuest(
+    houseId: string,
+    callerRole: string | null | undefined,
+    body: { address?: unknown; providerId?: unknown },
+  ): Promise<RefileResult> {
+    return refileGuestAsVendor(this.db, houseId, callerRole, body);
   }
 
   /** Delete a note: the writer's own only, whatever their role now. */
