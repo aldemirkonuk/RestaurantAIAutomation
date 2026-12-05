@@ -1,4 +1,5 @@
 import { DocumentsController } from "./documents.controller";
+import { LISTED_AMOUNT_COLUMNS } from "./document-money-gate";
 import { gzipSync } from "node:zlib";
 
 /**
@@ -102,7 +103,8 @@ const docLines = (id: string) =>
     line_total: 289,
   }));
 
-const user = { userId: "u1", restaurantId: "rest-1" } as any;
+/** An owner: the rows' amounts are the house's money (staff: see the last describe). */
+const user = { userId: "u1", restaurantId: "rest-1", role: "owner" } as any;
 
 describe("DocumentsController.list — view=summary (r41 invoices gap 2)", () => {
   it("leaves the parsed paper and the EDI text off each row", async () => {
@@ -174,5 +176,40 @@ describe("DocumentsController.list — view=summary (r41 invoices gap 2)", () =>
       `list of 100: full ${kb(full)} KB (${gz(full)} KB gz), summary ${kb(summary)} KB (${gz(summary)} KB gz)`,
     );
     expect(Buffer.byteLength(summary) * 10).toBeLessThan(Buffer.byteLength(full));
+  });
+});
+
+describe("DocumentsController.list — staff see the papers, not their amounts (B4 merge, 2026-12-05)", () => {
+  const read = (role: string | null, view?: string) =>
+    listControllerWith({
+      procurement_documents: { data: [syntheticPaper("d1")], error: null },
+      procurement_document_lines: { data: docLines("d1"), error: null },
+    }).list({ userId: "u1", restaurantId: "rest-1", role } as any, "needs_review", undefined, undefined, undefined, view);
+
+  it.each(["staff", null, "server"])(
+    "[REVERT-FAILS] %s: every amount column is withheld and the paper's money is cut to the door's keys",
+    async (role) => {
+      for (const view of [undefined, "summary"]) {
+        const out: any = await read(role, view);
+        expect(out.amountsWithheld).toBe(true);
+        const item = out.items[0] as Record<string, unknown>;
+        for (const col of LISTED_AMOUNT_COLUMNS) expect(item).not.toHaveProperty(col);
+        const text = JSON.stringify(item);
+        for (const figure of ["8670", "8669", "144.5", "289", "TDS*"]) expect(text).not.toContain(figure);
+        // Free text and the verdict stay: the founder's line is amounts (ADR 0257, W22/G6).
+        expect(item.vendorName).toBe("SYNTHETIC DISTRIBUTOR CO.");
+        expect(item.ties_out).toBe(true);
+        expect(item.currency).toBe("USD");
+      }
+    },
+  );
+
+  it.each(["owner", "manager"])("%s: the amounts are kept and nothing is marked withheld", async (role) => {
+    const out: any = await read(role);
+    expect(out).not.toHaveProperty("amountsWithheld");
+    const item = out.items[0] as Record<string, unknown>;
+    expect(item.total).toBe(8670);
+    expect(item.tie_out_delta).toBe(0);
+    expect(item).toHaveProperty("raw_payload");
   });
 });

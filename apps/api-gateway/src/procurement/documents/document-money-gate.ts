@@ -129,3 +129,44 @@ export function doorEchoOf(
     );
   return doc;
 }
+
+/**
+ * The amount columns of a listed `procurement_documents` row (B4 merge-train
+ * verify, 2026-12-05: /receipts showed staff every paper's total in its lanes,
+ * because `GET /procurement/documents` sent `select *` to every role).
+ *
+ * The founder's line for staff is AMOUNTS, not free text (ADR 0257, DASH-W22
+ * and G6: staff will later see their own tables' money, so nothing beyond the
+ * amount fields is hardened). So this is a list of the money columns and the
+ * two that carry money as text: `raw_payload` (the EDI or e-invoice the paper
+ * came as) and `printed` (the literal glyphs a paper printed for each money
+ * field). `extracted` is cut to the door's keys by `doorEchoOf`, the upload's
+ * own rule. `ties_out` stays: it says whether the lines add up, not by how much.
+ */
+export const LISTED_AMOUNT_COLUMNS = [
+  "subtotal",
+  "freight",
+  "fuel_surcharge",
+  "split_case_fee",
+  "delivery_fee",
+  "deposit_total",
+  "tax",
+  "other_charges",
+  "discount_total",
+  "total",
+  "computed_lines_total",
+  "tie_out_delta",
+  "raw_payload",
+  "printed",
+] as const;
+
+/**
+ * One listed row as a non-holder may read it, in place. Keys are OMITTED, not
+ * nulled (see `doorEchoOf`): a null total reads as "the paper printed none",
+ * and this is a claim about the reader. The list says so at its root with
+ * `amountsWithheld: true`.
+ */
+export function withholdListedAmounts(row: Record<string, unknown>): void {
+  for (const column of LISTED_AMOUNT_COLUMNS) delete row[column];
+  if ("extracted" in row) row.extracted = doorEchoOf(row.extracted as object | null);
+}

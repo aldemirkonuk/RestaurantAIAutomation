@@ -94,6 +94,7 @@ import {
   assertHoldsHouseMoney,
   doorEchoOf,
   holdsHouseMoney,
+  withholdListedAmounts,
 } from "./document-money-gate";
 
 /**
@@ -1945,8 +1946,14 @@ export class DocumentsController {
     // r41 gap 2: the summary view leaves the paper off each row, after every
     // field above was derived from it (list-summary.ts).
     if (wantsSummary(view)) items.forEach(leaveOutThePaper);
+    // B4 verify (2026-12-05): staff saw every paper's total in /receipts'
+    // lanes. A session that does not hold the house's money gets each row
+    // without its amounts, and the list says so at its root.
+    const holder = holdsHouseMoney(user?.role ?? null);
+    if (!holder) items.forEach((row) => withholdListedAmounts(row as Record<string, unknown>));
+    const withheld = holder ? {} : { amountsWithheld: true as const };
 
-    if (!orderId) return { items, hasMore, nextBefore, nextBeforeId };
+    if (!orderId) return { items, hasMore, nextBefore, nextBeforeId, ...withheld };
 
     const { data: order, error: orderError } = await orderRead!;
     // A FAILED READ IS NOT AN ORDER WITHOUT A CURRENCY (ADR 0067). The screen
@@ -1955,6 +1962,7 @@ export class DocumentsController {
     if (orderError)
       return {
         items,
+        ...withheld,
         order: {
           id: orderId,
           currency: null,
@@ -1971,6 +1979,7 @@ export class DocumentsController {
     } | null;
     return {
       items,
+      ...withheld,
       order: {
         id: orderId,
         currency: orderRow?.currency ?? null,
@@ -2027,7 +2036,7 @@ export class DocumentsController {
     type O = { id: string; provider_id: string | null; delivered_at: string | null; currency: string | null };
     let orders: O[] = [];
     let names = new Map<string, string>();
-    let papers = new Map<string, { state: "in_review" | "checked"; documentId: string }>();
+    const papers = new Map<string, { state: "in_review" | "checked"; documentId: string }>();
     try {
       orders = (await Promise.all(chunks(orderIds).map((xs) => readEveryPage<O>((f, t) => client.from("procurement_orders").select("id, provider_id, delivered_at, currency").eq("restaurant_id", rid).in("id", xs).order("id", { ascending: true }).range(f, t))))).flat();
       const providerIds = [...new Set(orders.map((o) => o.provider_id).filter((x): x is string => !!x))];
@@ -2096,7 +2105,9 @@ export class DocumentsController {
     if (!paper)
       throw new HttpException("This paper is not one of this house's, so no change is shown.", HttpStatus.NOT_FOUND);
     // Lot and sale costs are the house's money; the figures are spoken in it.
-    const { data: house } = await client.from("restaurants").select("currency").eq("id", rid).maybeSingle();
+    // B4 merge verify: a failed read is said, never spoken as "no currency".
+    const { data: house, error: houseErr } = await client.from("restaurants").select("currency").eq("id", rid).maybeSingle();
+    if (houseErr) throw fail("The house's currency", houseErr);
     const currency = ((house as { currency?: string | null } | null)?.currency ?? "").trim().toUpperCase() || null;
     const { data: links, error: linkErr } = await client
       .from("procurement_document_links")

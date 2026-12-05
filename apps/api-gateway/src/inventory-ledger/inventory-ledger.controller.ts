@@ -295,6 +295,9 @@ export class InventoryLedgerController {
         endDate,
       );
     } catch (error) {
+      // A refusal the service spoke (a missing or unreadable date: 400; a
+      // window it could not read whole: 503) keeps its own status and words.
+      if (error instanceof HttpException) throw error;
       this.logger.error({
         message: "Get summary failed",
         error: error.message,

@@ -140,7 +140,7 @@ const CanonicalDocumentPage = lazy(() =>
 const TYPE_LABELS: Record<string, string> = DOC_TYPE_LABELS;
 const typeLabel = (t: string) => TYPE_LABELS[t] ?? TYPE_LABELS.unknown;
 
-function TieOutLine({ doc }: { doc: ProcurementDocument }) {
+function TieOutLine({ doc, seesAmounts = true }: { doc: ProcurementDocument; seesAmounts?: boolean }) {
   // In words, not as a meter reading (walk-through W23, 2026-10-01).
   if (doc.ties_out === null)
     return (
@@ -152,6 +152,14 @@ function TieOutLine({ doc }: { doc: ProcurementDocument }) {
     return (
       <span style={{ fontSize: 12, color: 'var(--seal-deep, #14515C)' }}>
         The lines add up to the stated total.
+      </span>
+    );
+  // B4 verify: by how much is the house's money; staff are told only that it
+  // does not add up (the gateway withholds the figure from them).
+  if (!seesAmounts)
+    return (
+      <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--ink-1, #211C16)' }}>
+        The total does not match the lines.
       </span>
     );
   return (
@@ -1647,7 +1655,7 @@ function DocView({ doc, onVerified }: { doc: ProcurementDocument; onVerified: (v
 
       <CardPart label="The reading" first>
         <p style={{ fontSize: 12, color: 'var(--ink-4, #665D50)', margin: 0 }}>
-          <TieOutLine doc={shownTieOut} />
+          <TieOutLine doc={shownTieOut} seesAmounts={canSeeCreditLedger(activeRole, user?.role)} />
         </p>
         {/*
           HOW GOOD THE READING IS, in words and only where it changes what a
@@ -1697,7 +1705,7 @@ function DocView({ doc, onVerified }: { doc: ProcurementDocument; onVerified: (v
                 happened to bill in — a claim nobody made, and exactly wrong
                 on a cross-currency order.
               */}
-              {typeof orderQ.data.totalCost === 'number'
+              {typeof orderQ.data.totalCost === 'number' && canSeeCreditLedger(activeRole, user?.role)
                 ? ` · ordered ${fmtMoney(orderQ.data.totalCost, null)}`
                 : ''}
               {(linkedOrderIds?.length ?? 0) > 1
@@ -2426,7 +2434,9 @@ export default function ReceiptsNext() {
         {typeLabel(d.doc_type)} · {d.doc_number || EM}
       </span>
       <span style={{ display: 'block', fontSize: 11, color: 'var(--ink-4, #665D50)' }}>
-        {fmtDate(d.doc_date)} · {fmtMoney(d.total, d.currency)} ·{' '}
+        {/* B4 verify: a paper's total is the house's money; staff see the
+            row without it (the gateway sends them none, amountsWithheld). */}
+        {fmtDate(d.doc_date)} · {creditsOffered ? <>{fmtMoney(d.total, d.currency)} ·{' '}</> : null}
         {/* The reading's own words (W23), short (walk-through W26). */}
         {d.ties_out === null ? 'no stated total' : d.ties_out ? 'adds up' : 'does not add up'}
       </span>
@@ -2841,7 +2851,8 @@ export default function ReceiptsNext() {
                         }}
                       >
                         <span style={{ display: 'block', fontSize: 12, color: 'var(--ink-2, #4F473C)' }}>
-                          {typeLabel(d.doc_type)} · {d.doc_number || EM} · {fmtDate(d.doc_date)} · {fmtMoney(d.total, d.currency)}
+                          {typeLabel(d.doc_type)} · {d.doc_number || EM} · {fmtDate(d.doc_date)}
+                          {creditsOffered ? <> · {fmtMoney(d.total, d.currency)}</> : null}
                         </span>
                       </button>
                     ))}

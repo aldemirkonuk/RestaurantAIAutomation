@@ -76,6 +76,17 @@ export function KpiRow({ stats, pendingCount, lowStockCount, seesAmounts = true 
 
   const wines = s ? s.totalWines : null;
   const bottles = s ? s.totalBottles : null;
+  // B4 verify: the bottle figure sums drinks kept in bottles only. A gateway
+  // that says how many goods are in other units gets them named under it,
+  // never added in (2,000 g of flour is not 2,000 bottles).
+  const otherUnits = s && typeof s.itemsInOtherUnits === 'number' ? s.itemsInOtherUnits : 0;
+  const inBottles = s && typeof s.itemsInBottles === 'number' ? s.itemsInBottles : null;
+  const cellarSub =
+    wines == null
+      ? undefined
+      : otherUnits > 0
+        ? `across ${formatNumber(inBottles ?? wines - otherUnits)} in bottles; ${formatNumber(otherUnits)} kept in other units not added in`
+        : `across ${formatNumber(wines)} ${wines === 1 ? 'item' : 'items'}`;
   // Deployed gateways predating the honest rename still send the spend
   // figures as `todaySales`/`monthSales` (same numbers, old misnomer — see
   // the DashboardStats doc comment in services/api/types.ts). Read both.
@@ -108,7 +119,7 @@ export function KpiRow({ stats, pendingCount, lowStockCount, seesAmounts = true 
         label="In the cellar"
         value={bottles}
         format={(n) => formatNumber(Math.round(n))}
-        sub={wines != null ? `across ${formatNumber(wines)} ${wines === 1 ? 'item' : 'items'}` : undefined}
+        sub={cellarSub}
         to="/inventory"
         loading={loading}
       />

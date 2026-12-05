@@ -996,7 +996,8 @@ describe("DocumentsController.list — the verdict as the rule gives it now (wal
       procurement_documents: { data: [storedRow], error: null },
       procurement_document_lines: { data: [lineRow], error: null },
     });
-    const out = await controller.list({ userId: "u1", restaurantId: "rest-1" } as any, "needs_review");
+    // A manager: the delta is an amount, withheld from staff (B4 merge, 2026-12-05).
+    const out = await controller.list({ userId: "u1", restaurantId: "rest-1", role: "manager" } as any, "needs_review");
     const item = out.items[0] as Record<string, unknown>;
     expect(item.ties_out).toBe(true);
     expect(item.tie_out_delta).toBe(0);
@@ -1008,7 +1009,8 @@ describe("DocumentsController.list — the verdict as the rule gives it now (wal
       procurement_documents: { data: [storedRow], error: null },
       procurement_document_lines: { data: null, error: { message: "boom" } },
     });
-    const out = await controller.list({ userId: "u1", restaurantId: "rest-1" } as any, "needs_review");
+    // A manager: the delta is an amount, withheld from staff (B4 merge, 2026-12-05).
+    const out = await controller.list({ userId: "u1", restaurantId: "rest-1", role: "manager" } as any, "needs_review");
     const item = out.items[0] as Record<string, unknown>;
     expect(item.ties_out).toBe(false);
     expect(item.tie_out_delta).toBe(8.63);
