@@ -55,6 +55,7 @@ import { PosHubController } from "./pos-hub.controller";
 import { PosHubService } from "./pos-hub.service";
 import { CatalogMatcherService } from "./catalog-matcher.service";
 import { PosMappingReviewService } from "./pos-mapping-review.service";
+import { PosHistoryImportService } from "./pos-history-import.service";
 import { checkMarginFromRows } from "./sale-cost";
 
 const SECRET = "test-secret-for-check-margin-needs-a-manager";
@@ -166,6 +167,9 @@ beforeAll(async () => {
       { provide: PosHubService, useValue: posHub },
       { provide: CatalogMatcherService, useValue: {} },
       { provide: PosMappingReviewService, useValue: {} },
+      // Batch B3 (#2910) gave the controller the till-history service; this
+      // spec asks none of its routes.
+      { provide: PosHistoryImportService, useValue: {} },
     ],
   }).compile();
   app = moduleRef.createNestApplication({ logger: false });
