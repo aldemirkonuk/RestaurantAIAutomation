@@ -14,7 +14,12 @@ import { excelFormatMark, headerMoneyMark } from "./price-mark";
  *     20,000-character `((((…` header took about a second.
  * A request may carry 15 MB (main.ts), so each was a way to hold the gateway.
  *
- * The bound is generous (a linear read of these takes tens of ms here); the
+ * Only shapes that were quadratic are timed: each takes tens of ms on the fix
+ * and seconds or more on the pre-fix code, so a slow runner cannot flip either
+ * verdict. Wide and long sheets (columns, rows, unclosed quotes per row) were
+ * already linear and are not timed here: their cost is real work, and a wall
+ * clock bound on it failed on CI (1.8 s for 100,000 columns under load). The
+ * bound is generous (a linear read of these takes tens of ms here); the
  * pre-fix code takes seconds on the quote run and minutes on the headers.
  * PRE-FIX PROOF: with readRecords back on `cell.trim() === ""`, the quote-run
  * cases exceed the bound; with headerKey back on its expression, the header
@@ -46,9 +51,6 @@ describe("CsvParserService.read is linear in the sheet's size", () => {
     ["a price header of 60,000 '[' and a money mark", "Name,Fiyat " + "[".repeat(60_000) + "$\nWine,1\n"],
     ["a header of 60,000 '( ' pairs", "Name," + "( ".repeat(60_000) + "\nWine,1\n"],
     ["a quoted header of 60,000 '(' over line breaks", 'Name,"' + "(\n".repeat(60_000) + '"\nWine,1\n'],
-    ["100,000 columns", "Name," + "Price,".repeat(100_000) + "\nWine\n"],
-    ["200,000 rows", "Name,Price\n" + "Wine,1\n".repeat(200_000)],
-    ["200,000 rows each opening a quote it never closes", "Name,Price\n" + 'Wine,"1\n'.repeat(200_000)],
   ])("%s reads in well under a second", (_name, csv) => {
     const ms = timed(() => read(csv));
     expect(ms).toBeLessThan(BOUND_MS);
