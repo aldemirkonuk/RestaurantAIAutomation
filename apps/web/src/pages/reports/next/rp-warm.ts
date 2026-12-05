@@ -56,6 +56,39 @@ interface Mirror {
   entries: Map<string, Kept>;
 }
 
+/*
+ * A list that carries a property of its own besides its items (the reading's
+ * `withheldForRole`, rp-registers-trade `ReadingRows`) is kept as
+ * `{ "~warm-list": items, "~warm-props": props }` and put back together when it
+ * is read. Plain JSON keeps only an array's items, so staff whose every
+ * sentence is withheld were shown "no insight yet" from the warm copy until the
+ * register read again (merge train B1).
+ */
+const LIST = '~warm-list';
+const PROPS = '~warm-props';
+const INDEX = /^(?:0|[1-9]\d*)$/;
+
+function keepListProps(_key: string, value: unknown): unknown {
+  if (!Array.isArray(value)) return value;
+  let props: Record<string, unknown> | null = null;
+  for (const k of Object.keys(value)) {
+    if (INDEX.test(k)) continue;
+    (props ??= {})[k] = (value as unknown as Record<string, unknown>)[k];
+  }
+  // A copy, so the replacer meets a plain list on the way down and stops.
+  return props ? { [LIST]: [...value], [PROPS]: props } : value;
+}
+
+function reviveListProps(_key: string, value: unknown): unknown {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return value;
+  const o = value as Record<string, unknown>;
+  const keys = Object.keys(o);
+  if (keys.length !== 2 || !Array.isArray(o[LIST])) return value;
+  const props = o[PROPS];
+  if (props === null || typeof props !== 'object' || Array.isArray(props)) return value;
+  return Object.assign(o[LIST] as unknown[], props);
+}
+
 /** undefined: not read from the store yet this page load; null: nothing kept. */
 let mirror: Mirror | null | undefined;
 let pending: ReturnType<typeof setTimeout> | null = null;
@@ -115,7 +148,7 @@ export function warmRead(owner: WarmOwner | null, key: string, now = Date.now())
   if (!e || now - e.at > WARM_MAX_AGE_MS || now < e.at) return undefined;
   if (!e.parsed) {
     try {
-      e.data = JSON.parse(e.text);
+      e.data = JSON.parse(e.text, reviveListProps);
       e.parsed = true;
     } catch {
       m.entries.delete(key);
@@ -161,7 +194,7 @@ export function warmWrite(owner: WarmOwner | null, key: string, data: unknown, n
   if (!owner || !session()) return;
   let text: string;
   try {
-    text = JSON.stringify(data);
+    text = JSON.stringify(data, keepListProps);
   } catch {
     return;
   }

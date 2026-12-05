@@ -1,5 +1,5 @@
 import { ForbiddenException, NotFoundException } from "@nestjs/common";
-import { MODULE_METADATA } from "@nestjs/common/constants";
+import { HEADERS_METADATA, MODULE_METADATA } from "@nestjs/common/constants";
 import { MenuGuestLinkService, NOT_AVAILABLE, guestSections, newGuestToken } from "./menu-guest-link.service";
 import { MenuGuestLinkController, PublicMenuController } from "./menu-guest-link.controller";
 import { MenusController } from "./menus.controller";
@@ -273,5 +273,13 @@ describe("the guest menu link (r111 menu-g1)", () => {
     const list = Reflect.getMetadata(MODULE_METADATA.CONTROLLERS, MenusModule) as unknown[];
     expect(list.indexOf(MenuGuestLinkController)).toBeLessThan(list.indexOf(MenusController));
     expect(list).toContain(PublicMenuController);
+  });
+
+  it("the guest reply is never cached, so a turned-off or replaced link stops at once (ADR 0403 item 2)", () => {
+    // `public, max-age=60` let a browser or any shared cache keep serving a
+    // revoked link's menu for up to a minute.
+    const headers = Reflect.getMetadata(HEADERS_METADATA, PublicMenuController.prototype.read) as Array<{ name: string; value: string }>;
+    const cache = headers.filter((h) => h.name.toLowerCase() === "cache-control");
+    expect(cache).toEqual([{ name: "Cache-Control", value: "no-store" }]);
   });
 });

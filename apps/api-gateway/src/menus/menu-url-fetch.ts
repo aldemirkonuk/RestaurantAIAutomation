@@ -406,7 +406,7 @@ export function htmlToMenuText(html: string): string {
   });
   return s
     .split("\n")
-    .map((line) => line.replace(/[ \t ]+/g, " ").trim())
+    .map((line) => line.replace(/[ \t\u00a0]+/g, " ").trim())
     .filter((line) => line.length > 0)
     .join("\n");
 }

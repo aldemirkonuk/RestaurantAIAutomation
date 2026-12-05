@@ -44,7 +44,7 @@ from scripts.simulate.detection import looks_like_wine  # noqa: E402
 from scripts.simulate.hours import is_open_at  # noqa: E402
 from scripts.simulate.mappings import build_mappings  # noqa: E402
 from scripts.simulate.payloads import canonical_check  # noqa: E402
-from scripts.simulate.payloads import line_idempotency_key  # noqa: E402
+from scripts.simulate.payloads import sale_line_keys  # noqa: E402
 from scripts.simulate.service import FOOD_ITEMS, WineList  # noqa: E402
 
 MENU = REPO_ROOT / "datasets" / "sim" / "menus" / "bistro.json"
@@ -57,6 +57,8 @@ CANNED_DAY = REPO_ROOT / "datasets" / "sim" / "fixtures" / "scenario-canned-day.
 POS_HUB_SERVICE = (
     REPO_ROOT / "apps" / "api-gateway" / "src" / "pos-hub" / "pos-hub.service.ts"
 )
+#: Where `saleLineKeys` — the depletion idempotency key (r57 D2) — lives.
+POS_SALE_LINE = REPO_ROOT / "apps" / "api-gateway" / "src" / "pos-hub" / "sale-line.ts"
 
 #: A Wednesday. The bistro fixture is open 12:00-23:00 on it, and closed on
 #: Monday — which is what makes both `closed_day` and everything else testable
@@ -190,28 +192,28 @@ def test_queued_lines_carry_no_idempotency_key(menu_items, hours, wine_list):
 
 
 def test_every_line_key_equals_what_the_receiver_computes(menu_items, hours, wine_list):
+    """Each keyed line carries `saleLineKeys` computed over its WHOLE check."""
     expected = build(menu_items, hours, wine_list, "random")[2]
     checked = 0
     for check in expected["checks"]:
+        keys = sale_line_keys(check["external_check_id"], check["lines"])
         for line in check["lines"]:
             if line["idempotency_key"] is None:
                 continue
-            assert line["idempotency_key"] == line_idempotency_key(
-                check["external_check_id"],
-                line["external_item_id"],
-                line["name"],
-                line["line_no"],
-            )
+            assert line["idempotency_key"] == keys[line["line_no"]]
             checked += 1
     assert checked > 0, "no keyed lines — the assertion would be vacuous"
 
 
-def test_line_no_indexes_every_item_food_included(menu_items, hours, wine_list):
-    """`applyStockEffects` loops over the FULL item list and skips food inside it.
+def test_line_no_indexes_every_item_and_the_key_never_names_it(
+    menu_items, hours, wine_list
+):
+    """`line_no` still counts every item, food included; the key does not use it.
 
-    A wine on a check whose first two lines are food is line 2. Numbering wine
-    lines from zero would predict keys the hub never writes — and the duplicate
-    scenario would then look like a bug in the product.
+    r57 D2: a key that named the position renumbered every later line when a
+    re-sent check dropped an earlier one, and each renumbered line depleted a
+    second time. The key is the item, its modifiers, its unit price and its
+    occurrence among identical lines.
     """
     expected = build(menu_items, hours, wine_list, "random")[2]
     saw_wine_after_food = False
@@ -224,19 +226,94 @@ def test_line_no_indexes_every_item_food_included(menu_items, hours, wine_list):
             if not line["is_wine"]:
                 seen_food = True
             elif seen_food and line["idempotency_key"]:
-                assert line["idempotency_key"].endswith(f":{line['line_no']}")
+                assert re.search(r":#\d+\Z", line["idempotency_key"])
                 assert line["line_no"] > 0
                 saw_wine_after_food = True
     assert saw_wine_after_food, "no check has wine after food — assertion vacuous"
 
 
+def test_dropping_an_earlier_line_keeps_every_later_key():
+    """The D2 property itself: a re-send without line 0 renumbers nothing."""
+    lines = [
+        {"external_item_id": "food-1", "name": "Burger", "price": 18.0},
+        {"external_item_id": "w-1", "name": "Barolo", "price": 16.5},
+        {"external_item_id": "w-1", "name": "Barolo", "price": 16.5},
+    ]
+    full = sale_line_keys("chk", lines)
+    resent = sale_line_keys("chk", lines[1:])
+    assert full[1:] == resent
+    assert len(set(full)) == 3, "two identical glasses must still be two keys"
+
+
+#: Produced by running the real `saleLineKeys` (sale-line.ts, transpiled with
+#: the repo's TypeScript) on these inputs, 2026-12-04. The edges are the ones a
+#: careless port gets wrong: an exact binary tie (0.03125 — JavaScript rounds it
+#: up, Python's `format` to even), -0, a blank line id, a null item id, a null
+#: price, an empty-string item id (`??` keeps it), modifiers, the occurrence
+#: count, and a non-generic source.
+_TS_KEY_VECTORS = [
+    (
+        "generic_webhook",
+        "chk-1",
+        [
+            {"name": "Burger", "external_item_id": "f-1", "price": 18},
+            {"name": "Barolo glass", "external_item_id": "w-1", "price": 16.5},
+            {"name": "Barolo glass", "external_item_id": "w-1", "price": 16.5},
+            {"name": "Barolo glass", "external_item_id": "w-1", "price": 0.03125},
+            {"name": "No id wine", "external_item_id": None, "price": None},
+            {"name": "Line id", "external_item_id": "w-2", "price": 12, "line_id": " L-77 "},
+            {"name": "Blank id", "external_item_id": "w-3", "price": 12, "line_id": "  "},
+            {"name": "Mods", "external_item_id": "w-4", "price": -0.0, "modifiers": "a,b"},
+            {"name": "Neg", "external_item_id": "w-5", "price": -2.00005},
+            {"name": "Tie", "external_item_id": "w-6", "price": 1.00005},
+        ],
+        [
+            "pos:generic_webhook:chk-1:f-1||18.0000:#0",
+            "pos:generic_webhook:chk-1:w-1||16.5000:#0",
+            "pos:generic_webhook:chk-1:w-1||16.5000:#1",
+            "pos:generic_webhook:chk-1:w-1||0.0313:#0",
+            "pos:generic_webhook:chk-1:No id wine||np:#0",
+            "pos:generic_webhook:chk-1:L:L-77",
+            "pos:generic_webhook:chk-1:w-3||12.0000:#0",
+            "pos:generic_webhook:chk-1:w-4|a,b|0.0000:#0",
+            "pos:generic_webhook:chk-1:w-5||-2.0000:#0",
+            "pos:generic_webhook:chk-1:w-6||1.0001:#0",
+        ],
+    ),
+    (
+        "square",
+        "sq-9",
+        [
+            {"name": "Rose", "external_item_id": "", "price": 9.99},
+            {"name": "Rose", "external_item_id": "", "price": 9.99},
+        ],
+        ["pos:square:sq-9:||9.9900:#0", "pos:square:sq-9:||9.9900:#1"],
+    ),
+]
+
+
+@pytest.mark.parametrize("source,check_id,lines,keys", _TS_KEY_VECTORS)
+def test_key_mirror_reproduces_the_typescript_output(source, check_id, lines, keys):
+    assert sale_line_keys(check_id, lines, source=source) == keys
+
+
 def test_key_template_matches_the_typescript_source():
     """A drifted key silently stops deduping. Kept in lockstep, like WINE_WORDS."""
-    source = POS_HUB_SERVICE.read_text()
-    assert (
-        "`pos:${source}:${check.externalCheckId}:${it.external_item_id ?? it.name}:${lineNo}`"
-        in source
-    ), "the depletion idempotency key in pos-hub.service.ts no longer matches payloads.line_idempotency_key"
+    sale_line = POS_SALE_LINE.read_text()
+    for fragment in (
+        "if (lineId) return `pos:${source}:${checkId}:L:${lineId}`;",
+        ': Number(it.price).toFixed(4);',
+        '? "np"',
+        "const same = `${it.external_item_id ?? it.name}|${it.modifiers ?? \"\"}|${price}`;",
+        "return `pos:${source}:${checkId}:${same}:#${nth}`;",
+    ):
+        assert fragment in sale_line, (
+            f"saleLineKeys in sale-line.ts no longer contains {fragment!r}; "
+            "payloads.sale_line_keys must change with it"
+        )
+    service = POS_HUB_SERVICE.read_text()
+    assert "saleLineKeys(source, check.externalCheckId, items)" in service
+    assert "const idem = lineKeys[lineNo];" in service
 
 
 def test_sale_volume_mirror_still_matches_the_typescript_constants():

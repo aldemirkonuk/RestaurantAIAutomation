@@ -4,6 +4,7 @@ import { MenuPriceReason, priceDoesNotFit, readMenuPrice } from "./menu-price";
 import { looksLikeLegendMark, splitMarks } from "./printed-marks";
 import { cellMoneyMark, differentMoney, excelFormatMark, headerMoneyMark, oneMoneyOf } from "./price-mark";
 import { isKitchenLine } from "../menu-line-view";
+import { ROUND_AND_SQUARE, bracketGroups, replaceBracketGroups } from "./bracket-groups";
 
 // Aliases by field, against `headerKey`: "Şişe Fiyatı (TL)" is `sise_fiyati`.
 const ALIASES: Array<[keyof WineExtractItem, string]> = [
@@ -113,8 +114,8 @@ const HEADER_FILLER =
 type Rec = { cells: string[]; raw: string; row: number };
 
 function headerKey(header: string): string {
-  return header
-    .replace(/\(.*?\)|\[.*?\]/g, " ")
+  // As `.replace(/\(.*?\)|\[.*?\]/g, " ")`, in linear time (bracket-groups.ts).
+  return replaceBracketGroups(header, ROUND_AND_SQUARE, " ", true)
     .replace(/\u0131/g, "i")
     .normalize("NFKD")
     .replace(/[\u0300-\u036f]/g, "")
@@ -149,8 +150,8 @@ function readHeader(header: string): {
       : { field: null, note: true };
   }
   if (!hasPrice) return { field: null, note: false };
-  const inner = (header.match(/\(([^)]*)\)|\[([^\]]*)\]/g) ?? [])
-    .map((g) => kindOf(headerKey(g.slice(1, -1)).split("_")))
+  const inner = bracketGroups(header, ROUND_AND_SQUARE)
+    .map((g) => kindOf(headerKey(g.inner).split("_")))
     .find(Boolean);
   return inner
     ? { field: KIND_FIELDS[inner], note: false }
@@ -173,8 +174,14 @@ function isBarePrice(header: string): boolean {
   );
 }
 
-/** RFC 4180 records (quoted delimiter, line break, `""`), each with its source text and first row. */
-function readRecords(
+/** One whitespace character, as String.prototype.trim removes it. */
+const WHITESPACE = /^\s$/;
+
+/**
+ * RFC 4180 records (quoted delimiter, line break, `""`), each with its source text and first row.
+ * Exported for its parity spec only.
+ */
+export function readRecords(
   text: string,
   delimiter: string,
   opts: { lineBound?: boolean; firstRow?: number } = {},
@@ -182,6 +189,11 @@ function readRecords(
   const records: Rec[] = [];
   let cells: string[] = [];
   let cell = "";
+  // Whether `cell` so far is whitespace only (what `cell.trim() === ""` said).
+  // Kept per character: trimming the growing cell at every quote was quadratic
+  // on a cell like `a"""…` (merge train B2 gate). `\s` is exactly the set
+  // String.prototype.trim removes.
+  let blank = true;
   let inQuotes = false;
   let start = 0;
   let row = opts.firstRow ?? 1;
@@ -192,6 +204,11 @@ function readRecords(
     records.push({ cells, raw: text.slice(start, end), row: startRow });
     cells = [];
     cell = "";
+    blank = true;
+  };
+  const add = (s: string) => {
+    cell += s;
+    if (blank && !WHITESPACE.test(s)) blank = false;
   };
 
   for (let i = 0; i < text.length; i++) {
@@ -202,19 +219,20 @@ function readRecords(
     if (inQuotes) {
       if (ch === '"') {
         if (text[i + 1] === '"') {
-          cell += '"';
+          add('"');
           i++;
         } else inQuotes = false;
       } else {
         if (ch === "\n" || (ch === "\r" && text[i + 1] !== "\n")) row++;
-        cell += ch;
+        add(ch);
       }
-    } else if (ch === '"' && cell.trim() === "") {
+    } else if (ch === '"' && blank) {
       cell = "";
       inQuotes = true;
     } else if (ch === delimiter) {
       cells.push(cell);
       cell = "";
+      blank = true;
     } else if (ch === "\r" || ch === "\n") {
       endRecord(i);
       if (ch === "\r" && text[i + 1] === "\n") i++;
@@ -222,7 +240,7 @@ function readRecords(
       start = i + 1;
       startRow = row;
     } else {
-      cell += ch;
+      add(ch);
     }
   }
   // A quote that never closes would swallow the rest of the file into one
@@ -278,10 +296,11 @@ export class CsvParserService {
     issues: CsvRowIssue[];
   } {
     // A string by type, not by trust: the body is user-supplied, and an
-    // object with a forged `.length` must never drive the record loop.
-    const text = (
-      typeof csvContent === "string" ? csvContent : String(csvContent ?? "")
-    ).replace(/^\uFEFF/, "");
+    // object with a forged `.length` must never drive the record loop. Not a
+    // string is not a file's text, so nothing is read (the import refuses it
+    // before this; the guard is the parser's own).
+    if (typeof csvContent !== "string") return { items: [], issues: [] };
+    const text = csvContent.replace(/^\uFEFF/, "");
     const read = readAllRecords(text, sniffDelimiter(text));
     const records = read.records.filter((r) =>
       r.cells.some((c) => c.trim().length > 0),

@@ -20,7 +20,7 @@ export function HouseCountRow() {
       setLeft('unread')
       return
     }
-    ;(async () => {
+    void (async () => {
       try {
         const rows = await getInventory(houseId)
         const goods = (Array.isArray(rows) ? rows : []).map(toCountGood).filter((g): g is CountGood => g !== null)

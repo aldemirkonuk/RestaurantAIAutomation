@@ -33,6 +33,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Panel } from '@/components/mudavym/Sheet';
 import { categoryLabel, failureLine } from './rp-format';
 import type { ReadingRow, Register } from './useReportsNextData';
+import { withheldSentences, type ReadingRows } from './rp-registers-trade';
 
 /** Question scaffolding carries no signal — dropping it lets "why did tuesday
  *  dip?" match on `tuesday`, instead of failing on `why`. */
@@ -148,7 +149,10 @@ export function AskTheBook({ open, onClose, reading }: AskTheBookProps) {
         ) : results.length === 0 ? (
           <p className="rp-quiet">
             {(reading.data ?? []).length === 0
-              ? 'The engine has produced no sentence for this restaurant yet.'
+              ? // A feed kept whole from this role is not an empty one (#2209, r108).
+                ((reading.data as ReadingRows | undefined)?.withheldForRole ?? 0) > 0
+                ? withheldSentences((reading.data as ReadingRows).withheldForRole!)
+                : 'The engine has produced no sentence for this restaurant yet.'
               : `Nothing the engine has said mentions that. It has ${(reading.data ?? []).length} sentences in total.`}
           </p>
         ) : (

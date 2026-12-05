@@ -83,6 +83,7 @@ import ast
 import re
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
@@ -580,6 +581,10 @@ NAMED_WITHOUT_CODE: dict[str, str] = {
 # --------------------------------------------------------------------------
 
 
+#: One quoted JS string on a line: its quote, its body, the same quote.
+STRING_LITERAL_RE = re.compile(r"""(["'`])((?:\\.|(?!\1)[^\\\n])*)\1""")
+
+
 def strip_js_comments(src: str) -> str:
     """Blank out // and /* */ comments, keeping strings, templates and regex
     literals intact and every newline in place (so line numbers survive)."""
@@ -859,7 +864,10 @@ def scan(repo: Path):
         else:
             code = strip_js_comments(src)
             for lineno, line in enumerate(code.split("\n"), 1):
-                for m in re.finditer(r"""(["'`])((?:\\.|(?!\1).)*)\1""", line):
+                # A backslash is only ever the start of an escape (`\\.`): were it
+                # also a plain character, `"\a\a\a…` would have 2^n readings
+                # and an unclosed quote would backtrack through every one.
+                for m in STRING_LITERAL_RE.finditer(line):
                     for h in hosts_in(m.group(2)):
                         add(hosts, h, f"{relp}:{lineno}")
             for m in JS_IMPORT_RE.finditer(code):
@@ -1229,6 +1237,14 @@ def self_test() -> int:
         ok = got == 2
         failures += not ok
         print(f"  {'ok ' if ok else 'BAD'} terms list missing: exit {got} (want 2)")
+    # An unclosed quote before a run of escapes: the string pattern once read
+    # each backslash two ways and took 2^n steps (measured: 0.6 s at 22, 20 s at 26).
+    started = time.monotonic()
+    found = [m.group(2) for m in STRING_LITERAL_RE.finditer('"' + "\\a" * 26 + " 'x'")]
+    took = time.monotonic() - started
+    ok = took < 1.0 and found == ["x"]
+    failures += not ok
+    print(f"  {'ok ' if ok else 'BAD'} unclosed quote before 26 escapes: {took:.3f}s, read {found!r}")
     print("SELF-TEST " + ("PASS" if failures == 0 else f"FAIL ({failures})"))
     return 0 if failures == 0 else 1
 

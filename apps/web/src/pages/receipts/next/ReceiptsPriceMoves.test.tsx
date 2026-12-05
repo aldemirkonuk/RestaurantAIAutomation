@@ -14,7 +14,7 @@ const api = vi.hoisted(() => ({
   moves: vi.fn(),
   restate: vi.fn(),
   seal: vi.fn(() => Promise.resolve('seal-currency' as string | null)),
-  role: 'manager' as string,
+  role: 'manager' as string | null,
 }));
 
 vi.mock('@/contexts/AuthContext', () => ({
@@ -193,8 +193,8 @@ describe('the check card on a cost that moved', () => {
     expect(screen.queryByLabelText('Costs that moved')).toBeNull();
   });
 
-  it('staff never ask and see no price move (r109: the gateway refuses them)', async () => {
-    api.role = 'staff';
+  it.each(['staff', null])('as %s the card never asks and shows no price move (r109; PR 2981: the gateway refuses them)', async (role) => {
+    api.role = role;
     api.moves.mockResolvedValue({ thresholdPct: 10, lines: [moved] });
     render(<ReceiptsNext />, { wrapper });
     await openFirstDoc();

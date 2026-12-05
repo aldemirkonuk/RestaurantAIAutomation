@@ -35,7 +35,7 @@ const UBL_ROOTS = new Set(["Invoice", "DespatchAdvice"]);
 
 /** Cheap sniff on the first bytes: an XML file whose root is a UBL paper. */
 export function looksLikeUbl(text: string): boolean {
-  const head = text.slice(0, 4000).replace(/^﻿/, "");
+  const head = text.slice(0, 4000).replace(/^\uFEFF/, "");
   if (!/^\s*(<\?xml[^>]*\?>\s*)?(<!--[\s\S]*?-->\s*)*</.test(head)) return false;
   return (
     /<([A-Za-z0-9_-]+:)?(Invoice|DespatchAdvice)[\s>]/.test(head) &&

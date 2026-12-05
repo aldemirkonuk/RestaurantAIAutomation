@@ -24,7 +24,6 @@ function fakeDb(opts: { goods?: Row[]; dishesMissing?: boolean; failFirstInsertW
   };
   const from = (table: string) => {
     const filters: Array<[string, any]> = [];
-    let rows: () => Row[];
     let limit = Infinity;
     let orderDesc: string | null = null;
     const api: any = {

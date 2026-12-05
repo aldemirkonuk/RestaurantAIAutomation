@@ -28,8 +28,6 @@ function lineNoteText(n: MenuReadNote): string {
       return `Line ${n.row}: the ${field} ${raw} has no number, so it was left blank.`
     case 'unreadable':
       return `Line ${n.row}: the ${field} ${raw} could not be read as a price, so it was left blank.`
-    case 'negative':
-      return `Line ${n.row}: the ${field} ${raw} is below zero, so it was left blank.`
     case 'more_cells_than_header':
       return `Line ${n.row} has more cells than the header, so its prices were left blank. A price written 12,50 in a comma file needs quotes: "12,50".`
     case 'unclosed_quote':
@@ -53,8 +51,14 @@ function lineNoteText(n: MenuReadNote): string {
     case 'price_column_read_as_bottle':
       // r111 menu-r111-1 (from #1418): the one bare price column is read, as each line's price.
       return `The column ${raw} was read as each line's price: a drink's bottle price, a dish's price. If it holds glass prices, name it Glass price / Kadeh fiyatı and read the file again.`
-    default:
+    default: {
+      // Every reason this build knows has its own sentence above; a reason
+      // added to MenuReadNote without one fails the type check here. A newer
+      // gateway's reason still reads as this plain line at run time.
+      const unhandled: never = n.reason
+      void unhandled
       return `Line ${n.row} was not read whole.`
+    }
   }
 }
 
