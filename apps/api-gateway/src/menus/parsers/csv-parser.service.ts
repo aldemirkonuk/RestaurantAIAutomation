@@ -278,10 +278,11 @@ export class CsvParserService {
     issues: CsvRowIssue[];
   } {
     // A string by type, not by trust: the body is user-supplied, and an
-    // object with a forged `.length` must never drive the record loop.
-    const text = (
-      typeof csvContent === "string" ? csvContent : String(csvContent ?? "")
-    ).replace(/^\uFEFF/, "");
+    // object with a forged `.length` must never drive the record loop. Not a
+    // string is not a file's text, so nothing is read (the import refuses it
+    // before this; the guard is the parser's own).
+    if (typeof csvContent !== "string") return { items: [], issues: [] };
+    const text = csvContent.replace(/^\uFEFF/, "");
     const read = readAllRecords(text, sniffDelimiter(text));
     const records = read.records.filter((r) =>
       r.cells.some((c) => c.trim().length > 0),
