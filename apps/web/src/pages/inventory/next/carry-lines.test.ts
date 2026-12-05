@@ -4,7 +4,7 @@
  * sent, and the whole result said in words.
  */
 import { describe, expect, it } from 'vitest';
-import { CARRIED_ONCE, inTurns, carryManySummary, readCarryLines } from './carry-lines';
+import { CARRIED_ONCE, inTurns, carryManySummary, readCarryLines, splitNameAndPar } from './carry-lines';
 
 describe('readCarryLines', () => {
   it('reads one good a line, drops blank lines and bullets, and keeps each line number', () => {
@@ -109,5 +109,59 @@ describe('inTurns', () => {
       called += 1;
     });
     expect(called).toBe(0);
+  });
+});
+
+/**
+ * B4 merge-train verify (2026-12-05): the name/par split was a regex that
+ * backtracked quadratically on a line of tabs (100k tabs: 5.4 s on every
+ * keystroke). The scan that replaced it must answer exactly what the pattern
+ * answered, and in linear time.
+ */
+describe('splitNameAndPar', () => {
+  // The retired pattern, kept here as the oracle only.
+  const ORACLE = /^(.*?\S)\s*(?:,|\t)\s*(\d.*)$/;
+  const oracle = (s: string) => {
+    const m = ORACLE.exec(s);
+    return m ? { name: m[1], par: m[2] } : null;
+  };
+
+  it('answers what the retired pattern answered, on every short line over the awkward alphabet', () => {
+    // Every string up to length 5 over the characters the pattern treats
+    // differently: a letter, a figure, the two separators, plain and odd
+    // spaces, and the line breaks `.` does not cross.
+    const alphabet = ['a', '1', ',', '\t', ' ', '\u00a0', '\r', '\u2028'];
+    let checked = 0;
+    const walk = (prefix: string, depth: number) => {
+      expect([prefix, splitNameAndPar(prefix)]).toEqual([prefix, oracle(prefix)]);
+      checked += 1;
+      if (depth === 0) return;
+      for (const ch of alphabet) walk(prefix + ch, depth - 1);
+    };
+    walk('', 5);
+    expect(checked).toBe(37449);
+  });
+
+  it('answers what the retired pattern answered on longer random lines', () => {
+    const alphabet = 'ab 1,\t\u00a09.';
+    let seed = 7;
+    const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+    for (let n = 0; n < 3000; n++) {
+      let s = '';
+      const len = 1 + Math.floor(rnd() * 24);
+      for (let i = 0; i < len; i++) s += alphabet[Math.floor(rnd() * alphabet.length)];
+      expect([s, splitNameAndPar(s)]).toEqual([s, oracle(s)]);
+    }
+  });
+
+  it('reads a pasted line of 200k tabs, or of spaces and tabs, without freezing', () => {
+    const lines = ['\t'.repeat(200_000), ' \t'.repeat(100_000), `a${'\t'.repeat(200_000)}b`, `a${', '.repeat(100_000)}`];
+    const t0 = performance.now();
+    for (const l of lines) expect(splitNameAndPar(l)).toBeNull();
+    const rows = readCarryLines(lines.join('\n'), 'g', new Set());
+    // The old pattern took 5.4 s on 100k tabs alone; linear is a few ms.
+    expect(performance.now() - t0).toBeLessThan(1000);
+    // The two all-blank lines trim to nothing and are dropped, as before.
+    expect(rows.length).toBe(2);
   });
 });

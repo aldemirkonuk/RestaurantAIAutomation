@@ -33,11 +33,72 @@ export interface CarryLine {
 
 /** A leading bullet or list number a pasted list carries: "- ", "• ", "3. ", "3) ". */
 const BULLET = /^(?:[-*•·]\s+|\d{1,3}[.)]\s+)/;
+/** A line break `.` would not cross: the ones `split(/\r?\n/)` leaves inside a line. */
+const BREAK = /[\r\u2028\u2029]/;
+const SPACE = /\s/;
+
 /**
  * A name, then a par after the first comma or tab that is followed by a figure:
  * "Tomatoes, cherry, 2,5 kg" is "Tomatoes, cherry" with a par of 2,5 kg.
+ *
+ * ONE PASS, NO REGEX (B4 merge-train verify, 2026-12-05). This was
+ * `/^(.*?\S)\s*(?:,|\t)\s*(\d.*)$/`, and a tab is both `\s` and the separator,
+ * so a pasted line of tabs with no comma backtracked quadratically: 100k tabs
+ * froze the sheet for 5.4 s, and it re-reads the whole paste on every
+ * keystroke. This scan answers what that pattern answered (the spec runs the
+ * two side by side), in time linear in the line: the name ends at the last
+ * non-space before the first comma or tab whose next non-space is a digit, and
+ * the par is everything from that digit on. A run of spaces and tabs is walked
+ * once, because every tab in it reaches the same next non-space.
  */
-const WITH_PAR = /^(.*?\S)\s*(?:,|\t)\s*(\d.*)$/;
+export function splitNameAndPar(line: string): { name: string; par: string } | null {
+  let firstBreak = -1;
+  let lastBreak = -1;
+  for (let i = 0; i < line.length; i++) {
+    if (BREAK.test(line[i])) {
+      if (firstBreak < 0) firstBreak = i;
+      lastBreak = i;
+    }
+  }
+  let lastSolid = -1;
+  /** A split at a separator whose next non-space is at `j`, given the name so far. */
+  const at = (j: number): { name: string; par: string } | null => {
+    if (lastSolid < 0 || j >= line.length || line[j] < '0' || line[j] > '9') return null;
+    // Neither half may hold a break: `.` does not cross one.
+    if ((firstBreak >= 0 && firstBreak < lastSolid) || lastBreak >= j) return null;
+    return { name: line.slice(0, lastSolid + 1), par: line.slice(j) };
+  };
+  let i = 0;
+  while (i < line.length) {
+    const c = line[i];
+    if (c !== ',' && c !== '\t') {
+      if (!SPACE.test(c)) lastSolid = i;
+      i++;
+      continue;
+    }
+    let j = i + 1;
+    let tabInRun = false;
+    while (j < line.length && SPACE.test(line[j])) {
+      if (line[j] === '\t') tabInRun = true;
+      j++;
+    }
+    const hit = at(j);
+    if (hit) return hit;
+    // A comma is part of the name if it is not the split; a tab after it in the
+    // same run then splits with the comma as the name's last character.
+    if (c === ',') {
+      lastSolid = i;
+      if (tabInRun) {
+        const again = at(j);
+        if (again) return again;
+      }
+    }
+    // Every separator between i and j is a tab with this same j and this same
+    // name, so it answers what was just answered: walk the run once.
+    i = j;
+  }
+  return null;
+}
 
 /** The pasted text as lines to carry, each with its par and what stands in its way. */
 export function readCarryLines(text: string, uom: CarryManyUom, listed: ReadonlySet<string>): CarryLine[] {
@@ -48,9 +109,9 @@ export function readCarryLines(text: string, uom: CarryManyUom, listed: Readonly
     // Runs of spaces become one; a tab is kept, since it may part a name from its par.
     const cleaned = raw.trim().replace(BULLET, '').replace(/[ \u00a0]+/g, ' ').trim();
     if (cleaned === '') return;
-    const m = WITH_PAR.exec(cleaned);
-    const name = (m ? m[1] : cleaned).replace(/\s+/g, ' ').trim();
-    const typedPar = m ? m[2].trim() : null;
+    const m = splitNameAndPar(cleaned);
+    const name = (m ? m.name : cleaned).replace(/\s+/g, ' ').trim();
+    const typedPar = m ? m.par.trim() : null;
     let par: number | null = null;
     let problem: string | null = null;
     if (name.length > NAME_MAX) {
