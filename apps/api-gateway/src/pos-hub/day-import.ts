@@ -268,10 +268,12 @@ export class PosDayImportService {
     // bottle opens), so a line drew if either table holds its key. Keys are
     // read in chunks: ~100 characters each, a long day overruns a URL, and one
     // read is capped at 1000 rows.
-    for (const table of ["inventory_transactions", "pour_events"] as const) {
+    // Each table named as a literal, so check_queried_tables_exist.py can
+    // resolve both reads (B4 merge, 2026-12-05).
+    const drawnIn = [() => client.from("inventory_transactions"), () => client.from("pour_events")];
+    for (const fromTable of drawnIn) {
       for (let i = 0; i < keys.length; i += KEY_CHUNK) {
-        const moved = await client
-          .from(table)
+        const moved = await fromTable()
           .select("idempotency_key")
           .eq("restaurant_id", restaurantId)
           .in("idempotency_key", keys.slice(i, i + KEY_CHUNK));

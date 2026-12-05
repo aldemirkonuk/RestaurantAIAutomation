@@ -107,7 +107,7 @@ function readings(token: string): number[] {
 }
 
 const stripCurrency = (s: string) =>
-  s.replace(/[^\d.,\-]/g, " ").trim().split(/\s+/).filter(Boolean);
+  s.replace(/[^\d.,-]/g, " ").trim().split(/\s+/).filter(Boolean);
 
 /** Does this row print the line's amount? Prefers the paper's own glyphs. */
 function rowHasAmount(row: TextRow, line: GeometryLine): boolean {
