@@ -134,6 +134,25 @@ describe('roomForAct — an act opens the record it names (DASH-W16e)', () => {
   });
 });
 
+describe("an order's total on the counter is the house's money (B5 walk)", () => {
+  const order = {
+    id: 'o-1', orderNumber: 'ORD-1', vendor: 'Grand River Imports', wine: 'Local Check Brut NV',
+    quantity: 12, unitType: 'bottle', total: 456, status: 'pending', requestedAt: T,
+  };
+  const house = { house: { currency: { state: 'recorded', code: 'TRY' } } } as never;
+  it('an owner or manager reads the total in the house currency', () => {
+    expect(actLine('orders', order, house).detail).toMatch(/^12 bottle · .*456/);
+  });
+  it('[REVERT-FAILS] a total the gateway withheld says so: never "not stated", never a figure', () => {
+    const line = actLine('orders', { ...order, total: null, totalWithheld: true }, house);
+    expect(line.detail).toBe('12 bottle · the total is for an owner or a manager');
+    expect(line.detail).not.toMatch(/not stated|\d{3}|TRY/);
+  });
+  it('a total that is simply not stated still says so', () => {
+    expect(actLine('orders', { ...order, total: null }, house).detail).toBe('12 bottle · total not stated');
+  });
+});
+
 describe('a vendor waiting reads as Mail says it (r36 mail gap 7)', () => {
   const row = { id: 'vendor:v-1', vendor: 'Revel Wine', orderNumber: 'ORD-3', orderId: 'o-3', channel: 'email', waitingSince: '2026-09-21T07:00:00Z' };
   it('names the vendor, the order, and that the house owes the reply', () => {

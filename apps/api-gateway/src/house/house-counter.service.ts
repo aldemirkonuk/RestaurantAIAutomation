@@ -6,6 +6,7 @@ import {
   ServiceUnavailableException,
 } from "@nestjs/common";
 import { DatabaseService } from "../database/database.service";
+import { holdsHouseMoney } from "../procurement/documents/document-money-gate";
 import { MailService } from "../conversations/mail.service";
 import { ProcurementService } from "../procurement/procurement.service";
 import { ReceivingService } from "../procurement/receiving.service";
@@ -159,6 +160,9 @@ export class HouseCounterService {
       throw new ForbiddenException("This session names no restaurant.");
     }
     const manager = mayManage(role);
+    // An order's total is the house's money (B5 walk: staff saw "TRY 456" on
+    // the rail's "On the counter"). Staff still read the queue, without it.
+    const money = holdsHouseMoney(role);
 
     const plans: Record<
       CounterRegisterKey,
@@ -183,7 +187,8 @@ export class HouseCounterService {
               wine: o.wineName ?? null,
               quantity: typeof o.quantity === "number" ? o.quantity : null,
               unitType: o.unitType ?? null,
-              total: typeof o.totalCost === "number" ? o.totalCost : null,
+              total: money && typeof o.totalCost === "number" ? o.totalCost : null,
+              ...(money ? {} : { totalWithheld: true as const }),
               status: String(o.status),
               requestedAt: o.requestedAt ?? null,
             })),

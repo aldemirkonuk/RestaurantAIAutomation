@@ -245,6 +245,30 @@ describe("the counter answers per register (answered)", () => {
     const orders = reg(await svc.read(HOUSE, USER, "owner"), "orders");
     if (orders.state !== "answered") throw new Error("not answered");
     expect((orders.rows[0] as any).total).toBe(100);
+    expect(orders.rows[0]).not.toHaveProperty("totalWithheld");
+  });
+
+  it.each(["staff", null] as const)(
+    "[REVERT-FAILS] %s reads the orders register without any order's total (B5 walk)",
+    async (role) => {
+      const { svc } = build();
+      const orders = reg(await svc.read(HOUSE, USER, role), "orders");
+      if (orders.state !== "answered") throw new Error("not answered");
+      expect(orders.rows.length).toBeGreaterThan(0);
+      for (const r of orders.rows as any[]) {
+        expect(r.total).toBeNull();
+        expect(r.totalWithheld).toBe(true);
+      }
+      expect(JSON.stringify(orders.rows)).not.toMatch(/"total":\d/);
+    },
+  );
+
+  it("a manager reads the totals", async () => {
+    const { svc } = build();
+    const orders = reg(await svc.read(HOUSE, USER, "manager"), "orders");
+    if (orders.state !== "answered") throw new Error("not answered");
+    expect((orders.rows[0] as any).total).toBe(100);
+    expect(orders.rows[0]).not.toHaveProperty("totalWithheld");
   });
 
   it("an empty register that WAS read answers zero — a real zero stays a zero", async () => {
