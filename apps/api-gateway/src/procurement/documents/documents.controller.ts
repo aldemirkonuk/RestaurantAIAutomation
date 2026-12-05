@@ -94,8 +94,11 @@ import {
   assertHoldsHouseMoney,
   doorEchoOf,
   holdsHouseMoney,
+  withholdCanonicalAmounts,
+  withholdCorrectionAmounts,
   withholdLineAmounts,
   withholdListedAmounts,
+  withholdSpineDocumentAmounts,
 } from "./document-money-gate";
 
 /**
@@ -573,7 +576,8 @@ export class DocumentsController {
     summary: "One document as the canonical Mudavym document (ADR 0104)",
     description:
       "The three-layer canonical object, the delivery spine it sits on, the other documents on those deliveries, and a one-hour signed link to the original. READ-ONLY: no corrections, no claims, no writes of any kind. " +
-      "A read that FAILED is reported in `failedRead` and the affected field is null — never an empty array, which would render as 'this document is on no delivery' (ADR 0067). `deliveries: []` is a real answer and means exactly that.",
+      "A read that FAILED is reported in `failedRead` and the affected field is null — never an empty array, which would render as 'this document is on no delivery' (ADR 0067). `deliveries: []` is a real answer and means exactly that. " +
+      "Open to every signed-in person at the house, because the door frame counts a paper's lines from it. A session that does not hold the house's money gets every amount blanked (`value: null`, no `as_printed`) with the shape kept, the spine documents without `total`, correction-log values on amounts blanked, money verdicts without their figures, and `amountsWithheld: true` at the root.",
   })
   async canonicalDocument(
     @Param("id") id: string,
@@ -652,8 +656,25 @@ export class DocumentsController {
         )
       : null;
 
+    /**
+     * B4 verify 3 (2026-12-05): this read sent staff every price, tax and total
+     * on the paper while `GET :id` withheld them. Same rule as that route and
+     * the list (`holdsHouseMoney`), cut in `document-money-gate.ts`: the
+     * canonical object keeps its shape with the amounts blanked, the spine's
+     * documents lose their totals, a correction on an amount loses its values,
+     * and the root says `amountsWithheld: true`. The read stays open to staff,
+     * because the door frame counts a paper's lines from it (r24).
+     */
+    const holder = holdsHouseMoney(user?.role ?? null);
+    const spineFor = (rows: typeof deliveries) =>
+      holder || !rows
+        ? rows
+        : rows.map((d) => ({ ...d, documents: d.documents.map(withholdSpineDocumentAmounts) }));
+    const shownSiblings = holder || !siblings ? siblings : siblings.map(withholdSpineDocumentAmounts);
+    const shownLog = log.ok ? (holder ? log.value : log.value.map(withholdCorrectionAmounts)) : null;
+
     return {
-      canonical: built.value,
+      canonical: holder ? built.value : withholdCanonicalAmounts(built.value),
       /**
        * The paper's and the house's money codes, as /price-moves compares them
        * (trimmed, upper-cased). NULL is "not known or not read", never a match.
@@ -665,8 +686,8 @@ export class DocumentsController {
       // NULL means the read failed and `failedRead` says so. An empty array
       // means the reads succeeded and this document is on no delivery — the
       // page then collapses the spine and shows the sheet alone.
-      deliveries,
-      siblings,
+      deliveries: spineFor(deliveries),
+      siblings: shownSiblings,
       /**
        * ADR 0104 D5. NULL means the log could not be read and `failedRead` says
        * so; `[]` means the reads succeeded and nobody has corrected or verified
@@ -674,7 +695,7 @@ export class DocumentsController {
        * render as "this document has never been touched", which is the sentence
        * a vendor dispute gets argued from.
        */
-      corrections: log.ok ? log.value : null,
+      corrections: shownLog,
       original: {
         ...original,
         contentType: (row?.content_type as string) ?? null,
@@ -697,6 +718,7 @@ export class DocumentsController {
       // a schema lag, a partial failure. Absent when there is nothing to say.
       ...(built.notes?.length ? { notes: built.notes } : {}),
       ...(failedRead.length ? { failedRead } : {}),
+      ...(holder ? {} : { amountsWithheld: true as const }),
     };
   }
 
