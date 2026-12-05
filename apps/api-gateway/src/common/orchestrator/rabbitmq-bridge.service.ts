@@ -1717,6 +1717,8 @@ export class RabbitMqBridgeService implements OnModuleInit, OnModuleDestroy {
  */
 function rawFromLabel(from: string): string | null {
   const s = (from || "")
+    // Control characters are what this strips.
+    // eslint-disable-next-line no-control-regex
     .replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, " ")
     .replace(/\s+/g, " ")
     .trim();

@@ -187,6 +187,7 @@ function scan(value: string): { syntax: string; simple: boolean } {
 /** RFC 5322 folding: CRLF (or a bare LF) followed by white space. */
 const FOLD = /\r?\n(?=[ \t])/g;
 /** Any C0 control except TAB, and DEL — left after unfolding, it is injection. */
+// eslint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u0008\u000A-\u001F\u007F]/;
 
 /**

@@ -2027,7 +2027,7 @@ export class DocumentsController {
     type O = { id: string; provider_id: string | null; delivered_at: string | null; currency: string | null };
     let orders: O[] = [];
     let names = new Map<string, string>();
-    let papers = new Map<string, { state: "in_review" | "checked"; documentId: string }>();
+    const papers = new Map<string, { state: "in_review" | "checked"; documentId: string }>();
     try {
       orders = (await Promise.all(chunks(orderIds).map((xs) => readEveryPage<O>((f, t) => client.from("procurement_orders").select("id, provider_id, delivered_at, currency").eq("restaurant_id", rid).in("id", xs).order("id", { ascending: true }).range(f, t))))).flat();
       const providerIds = [...new Set(orders.map((o) => o.provider_id).filter((x): x is string => !!x))];

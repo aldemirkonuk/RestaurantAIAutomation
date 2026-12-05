@@ -105,6 +105,7 @@ describe("the bridge: a From that names nobody is held, never dropped", () => {
       }),
     );
     const label = events.find((e) => e[0] === "held")?.[1].senderName;
+    // eslint-disable-next-line no-control-regex
     expect(label).not.toMatch(/[\u0000-\u001f]/);
   });
 });
