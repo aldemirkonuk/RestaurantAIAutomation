@@ -1229,10 +1229,18 @@ function CardPart({ label, first = false, children }: { label: string; first?: b
  */
 // Measured: 1440 wide -> 21.5 px header + 36.25 px a row; 375 -> 118.25 px a row, no header.
 export const LINES_WAIT_ROW_PX = { wide: 36.25, phone: 118.25 } as const;
+/**
+ * A row the reader may split from (r111 g5: an owner or manager on a paper still
+ * open to edits) carries one more line under the order line, held whether or not
+ * its button has shown yet. Measured the same way as the plain row: 1440 wide ->
+ * 42 px a row (same 21.5 px header); 375 -> 134.25 px a row.
+ */
+export const LINE_ACTION_SLOT_PX = 14;
+export const LINES_WAIT_ROW_ACT_PX = { wide: 42, phone: 134.25 } as const;
 export const LINES_WAIT_HEAD_PX = 21.5;
 export const LINES_WAIT_MAX_ROWS = 8;
 
-export function LinesWait({ count }: { count: number | null | undefined }) {
+export function LinesWait({ count, actions = false }: { count: number | null | undefined; actions?: boolean }) {
   const rows = count && count > 0 ? Math.min(count, LINES_WAIT_MAX_ROWS) : 1;
   return (
     <div className="rc-lines-wait" aria-busy="true">
@@ -1251,7 +1259,7 @@ export function LinesWait({ count }: { count: number | null | undefined }) {
       </p>
       <div className="rc-lines-wait-head" aria-hidden="true" />
       {Array.from({ length: rows }, (_, i) => (
-        <div key={i} className="rc-lines-wait-row" data-testid="lines-wait-row" aria-hidden="true" />
+        <div key={i} className={actions ? 'rc-lines-wait-row rc-lines-wait-act' : 'rc-lines-wait-row'} data-testid="lines-wait-row" aria-hidden="true" />
       ))}
     </div>
   );
@@ -1872,7 +1880,7 @@ function DocView({ doc, onVerified }: { doc: ProcurementDocument; onVerified: (v
               </button>
             </div>
           ) : lines === undefined ? (
-            <LinesWait count={doc.line_count} />
+            <LinesWait count={doc.line_count} actions={editable && splitOffered} />
           ) : lines.length === 0 ? (
             <p style={{ fontSize: 12, color: 'var(--ink-2, #4F473C)' }}>
               No lines were extracted from this document.
@@ -2013,27 +2021,36 @@ function DocView({ doc, onVerified }: { doc: ProcurementDocument; onVerified: (v
                             Unlink
                           </button>
                         )}
-                        {editable && splitOffered && partsQ.isSuccess && parts.length === 0 && splitting !== l.id && splittable(l) && (
-                          <button
-                            type="button"
-                            onClick={() => setSplitting(l.id)}
-                            aria-label={`Split line ${l.line_no} into goods`}
-                            style={{
-                              display: 'block',
-                              marginTop: 2,
-                              border: 'none',
-                              background: 'transparent',
-                              padding: 0,
-                              fontFamily: MONO,
-                              fontSize: 9.5,
-                              fontWeight: 600,
-                              textDecoration: 'underline',
-                              color: 'var(--seal-deep, #14515C)',
-                              cursor: 'pointer',
-                            }}
-                          >
-                            Split into goods
-                          </button>
+                        {/* The split's line is held on every row the reader may split from,
+                            whether or not the button shows yet: it waits on the parts read,
+                            which can land after the lines, and on the line's own shape. A
+                            button arriving late would push the seal and the money down under
+                            the reader; LinesWait holds the same room (LINES_WAIT_ROW_ACT_PX). */}
+                        {editable && splitOffered && (
+                          <div data-testid="line-split-slot" style={{ marginTop: 2, height: LINE_ACTION_SLOT_PX, lineHeight: `${LINE_ACTION_SLOT_PX}px` }}>
+                            {partsQ.isSuccess && parts.length === 0 && splitting !== l.id && splittable(l) && (
+                              <button
+                                type="button"
+                                onClick={() => setSplitting(l.id)}
+                                aria-label={`Split line ${l.line_no} into goods`}
+                                style={{
+                                  display: 'block',
+                                  border: 'none',
+                                  background: 'transparent',
+                                  padding: 0,
+                                  fontFamily: MONO,
+                                  fontSize: 9.5,
+                                  lineHeight: 'inherit',
+                                  fontWeight: 600,
+                                  textDecoration: 'underline',
+                                  color: 'var(--seal-deep, #14515C)',
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                Split into goods
+                              </button>
+                            )}
+                          </div>
                         )}
                       </td>
                     </tr>
@@ -2463,6 +2480,7 @@ export default function ReceiptsNext() {
         .rc-lines-wait { position: relative }
         .rc-lines-wait-head { height: ${LINES_WAIT_HEAD_PX}px }
         .rc-lines-wait-row { height: ${LINES_WAIT_ROW_PX.wide}px; background: var(--paper-2, #EAE4D8); box-shadow: inset 0 1px 0 var(--paper-0, #FAF7F1) }
+        .rc-lines-wait-row.rc-lines-wait-act { height: ${LINES_WAIT_ROW_ACT_PX.wide}px }
         /* W35: on a phone each line of THE LINES is a short block: the name, then
            Qty, Unit and Total side by side under their own words, then the order
            line, so the total is never past the edge. Screen only. */
@@ -2471,6 +2489,7 @@ export default function ReceiptsNext() {
           .rc-order-wait { min-height: 38px }
           .rc-lines-wait-head { display: none }
           .rc-lines-wait-row { height: ${LINES_WAIT_ROW_PX.phone}px }
+          .rc-lines-wait-row.rc-lines-wait-act { height: ${LINES_WAIT_ROW_ACT_PX.phone}px }
           .rc-lines, .rc-lines tbody { display: block; width: 100% }
           .rc-lines thead { display: none }
           .rc-lines tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 8px; row-gap: 6px; padding: 8px 0 }

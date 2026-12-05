@@ -68,6 +68,15 @@ async function mock(page: Page, counts: number[], detailDelay: number) {
     if (path === '/procurement/documents' && req.method() === 'GET') {
       return json({ items: url.searchParams.get('status') === 'needs_review' ? queue : [] })
     }
+    // The till's cost strip above the lanes (r109 g2) has its own read, and the
+    // detail route below would take `sale-cost-coverage` for a paper id: answer
+    // it in its own shape, a quiet week with nothing to say.
+    if (path === '/procurement/documents/sale-cost-coverage') {
+      return json({
+        days: Number(url.searchParams.get('days') ?? 7), currency: 'EUR', food: '0.00', total: '0.00', checked: '0.00',
+        partial: '0.00', estimate: '0.00', other: '0.00', sales: 0, notKept: 0, voided: 0, estimateDeliveries: [],
+      })
+    }
     const one = path.match(/^\/procurement\/documents\/([^/]+)$/)
     if (one && req.method() === 'GET') {
       await new Promise((r) => setTimeout(r, detailDelay))
