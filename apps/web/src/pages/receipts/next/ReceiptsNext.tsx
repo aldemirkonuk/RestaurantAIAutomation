@@ -2279,8 +2279,26 @@ export default function ReceiptsNext() {
    * is also why it cannot fight the reader: the click and the query string
    * are the same act.
    */
-  const selectedId = searchParams.get('doc');
+  const urlDocId = searchParams.get('doc');
+  /*
+   * THE CHOICE LANDS WITH THE CLICK (B4, r110 F1 under load). The router writes
+   * `?doc=` inside a transition (v7_startTransition), and a transition yields to
+   * any urgent update. After a seal, the queue's refetch (the sealed paper gone)
+   * is such an update: on a busy device it committed while `?doc=` still named
+   * the sealed paper, so for a moment nothing was selected, the pane fell to
+   * "not in this house's queue", the held sheet unmounted and lost its floor,
+   * and the next paper's sheet then pushed the swipe 1361 px down (CLS 0.94 at
+   * 375 on CI). The choice is now held here, urgently, until the address
+   * catches up; the URL stays the selection (ADR 0160) and wins on any change
+   * of its own (Back, a shared link).
+   */
+  const [chosen, setChosen] = useState<{ id: string | null } | null>(null);
+  useEffect(() => {
+    setChosen(null);
+  }, [urlDocId]);
+  const selectedId = chosen ? chosen.id : urlDocId;
   const select = (id: string | null) => {
+    setChosen({ id });
     const params = new URLSearchParams(searchParams);
     if (id) params.set('doc', id);
     else params.delete('doc');
