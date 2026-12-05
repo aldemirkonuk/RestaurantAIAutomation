@@ -26,6 +26,10 @@ function world(opts: {
   failRepliesRead?: boolean;
   failStray?: boolean;
   windowDays?: number;
+  /** Fail the window sweep's read of the house's own replies to people (`id, sent_at, ...`). */
+  failOwnRepliesRead?: boolean;
+  /** Fail every read of `integration_oauth_connections`. */
+  failConnectionsRead?: boolean;
 }) {
   const tables: Record<string, Row[]> = {
     procurement_conversations: opts.rows,
@@ -44,8 +48,9 @@ function world(opts: {
     let jsonIn = false;
     let jsonIs = false;
     let ordered = false;
+    let columns = "";
     const b: any = {};
-    b.select = () => b;
+    b.select = (c?: string) => ((columns = c ?? ""), b);
     b.eq = (c: string, v: unknown) => (filters.push((r) => val(r, c) === v), b);
     b.in = (c: string, v: unknown[]) => {
       if (c.includes("->>")) jsonIn = true;
@@ -65,6 +70,17 @@ function world(opts: {
       let hit = rows.filter((r) => filters.every((f) => f(r)));
       if (opts.failRepliesRead && table === "procurement_conversations" && mode === "select" && jsonIn) {
         return Promise.resolve({ data: null, error: { message: "timeout" } }).then(resolve);
+      }
+      if (
+        opts.failOwnRepliesRead &&
+        table === "procurement_conversations" &&
+        mode === "select" &&
+        columns.startsWith("id, sent_at")
+      ) {
+        return Promise.resolve({ data: null, error: { message: "replies timeout" } }).then(resolve);
+      }
+      if (opts.failConnectionsRead && table === "integration_oauth_connections") {
+        return Promise.resolve({ data: null, error: { message: "connections timeout" } }).then(resolve);
       }
       if (opts.failStray && table === "procurement_conversations" && mode === "select" && jsonIs) {
         return Promise.resolve({ data: null, error: { message: "stray timeout" } }).then(resolve);
@@ -293,5 +309,87 @@ describe("revoking gmail_read_all and the replies to the letters it read", () =>
       await revoke(db);
       expect(tables.procurement_conversations.filter((r) => r.mirrored_by_grant_id === "vendor-only")).toHaveLength(1001);
     });
+  });
+});
+
+/**
+ * THE WINDOW SWEEP AND THE HOUSE'S OWN REPLIES TO PEOPLE (r106, #2153). While a
+ * wide reading (`gmail_read_all`) is live, the house's own outbound replies to a
+ * team member or a guest run out with the retention window, on the letter's own
+ * clock (`sent_at`, else `created_at`). They carry no grant stamp, so only
+ * `readOwnRepliesToPeople` finds them. Restored after the #2159 merge
+ * (43fdad7ba) dropped the whole spec that covered it; the revoke-path tests of
+ * that spec stay gone, because #2159 replaced by-kind revocation with
+ * by-provenance (above).
+ */
+describe("the window sweep and the house's own replies to people", () => {
+  const now = Date.now();
+  const days = (n: number) => new Date(now - n * 86_400_000).toISOString();
+  const noArchive = { settingsFor: async () => ({ armed: false, mode: "none", says: "" }) } as any;
+  const sweep = (db: DatabaseService) => new RawMailRetentionService(db, undefined, noArchive).sweepHouse(HOUSE);
+  const wide = [{ id: "live", restaurant_id: HOUSE, integration_id: "gmail_read_all", revoked_at: null }];
+  const sent = (id: string, kind: string, at: number, over: Row = {}) =>
+    row(id, { kind, direction: "outbound", status: "SENT", sent_at: days(at), created_at: days(at), ...over });
+  const people = () => [
+    sent("guest-old", "guest", 200),
+    // never sent: the clock falls back to when the row was written
+    row("team-old-unsent", { kind: "team", direction: "outbound", status: "HOUSE_FAILED", sent_at: null, created_at: days(150) }),
+    // sent recently, written long ago: `sent_at` is the clock, so it stays
+    sent("team-sent-late", "team", 5, { created_at: days(300) }),
+    sent("guest-recent", "guest", 5),
+    sent("vendor-reply", "vendor", 200),
+    sent("other-house-old", "guest", 200, { restaurant_id: "other" }),
+  ];
+
+  it("deletes the expired replies to a guest or a team member and keeps a recent one, a vendor reply and another house's", async () => {
+    const { db, tables } = world({ rows: people(), connections: wide, windowDays: 100 });
+    const run = await sweep(db);
+    expect(run.error).toBeNull();
+    expect(left(tables).sort()).toEqual(["guest-recent", "other-house-old", "team-sent-late", "vendor-reply"].sort());
+    const vendor = tables.procurement_conversations.find((r) => r.id === "vendor-reply")!;
+    expect(vendor.raw_deleted_at).toBeNull();
+  });
+
+  it("leaves every reply alone when the house has no wide reading on", async () => {
+    const { db, tables } = world({ rows: people(), windowDays: 100 });
+    const run = await sweep(db);
+    expect(run.error).toBeNull();
+    expect(left(tables).sort()).toEqual(people().map((r) => r.id).sort());
+  });
+
+  it("a revoked wide reading is not a live one", async () => {
+    const { db, tables } = world({
+      rows: people(),
+      connections: [{ ...wide[0], revoked_at: days(1) }],
+      windowDays: 100,
+    });
+    await sweep(db);
+    expect(left(tables)).toContain("guest-old");
+  });
+
+  it("says when the replies could not be read, and deletes nothing", async () => {
+    const { db, tables } = world({ rows: people(), connections: wide, windowDays: 100, failOwnRepliesRead: true });
+    const run = await sweep(db);
+    expect(run.error).toMatch(/replies to team members and guests could not be read: replies timeout/);
+    expect(run.deleted).toBe(0);
+    expect(left(tables).sort()).toEqual(people().map((r) => r.id).sort());
+  });
+
+  it("says when whether a wide reading is on could not be read, and does not treat that as a no", async () => {
+    const { db, tables } = world({ rows: people(), connections: wide, windowDays: 100, failConnectionsRead: true });
+    const run = await sweep(db);
+    expect(run.error).toMatch(/Whether this house has a wide reading on could not be read \(connections timeout\)/);
+    // not looked at in this run: nothing of theirs went
+    expect(left(tables)).toContain("guest-old");
+    expect(left(tables)).toContain("team-old-unsent");
+  });
+
+  it("finds every expired reply past the 1,000-row page, not the first 1,000", async () => {
+    const many = Array.from({ length: 1001 }, (_, i) => sent(`bulk-${String(i).padStart(4, "0")}`, "guest", 200));
+    const { db, tables } = world({ rows: [...many, sent("guest-recent", "guest", 5)], connections: wide, windowDays: 100 });
+    const run = await sweep(db);
+    expect(run.error).toBeNull();
+    expect(left(tables)).toEqual(["guest-recent"]);
+    expect(run.deleted).toBe(1001);
   });
 });
