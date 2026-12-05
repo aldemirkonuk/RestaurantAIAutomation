@@ -94,6 +94,7 @@ import {
   assertHoldsHouseMoney,
   doorEchoOf,
   holdsHouseMoney,
+  withholdLineAmounts,
   withholdListedAmounts,
 } from "./document-money-gate";
 
@@ -2787,7 +2788,7 @@ export class DocumentsController {
         }
       : null;
 
-    return {
+    const out = {
       document: {
         ...doc,
         imageUrl,
@@ -2796,10 +2797,18 @@ export class DocumentsController {
         filedAtReason: fxError
           ? `The rate this paper was filed at could not be read (${fxError.message}).`
           : null,
-      },
-      lines: lines ?? [],
+      } as Record<string, unknown>,
+      lines: (lines ?? []) as Record<string, unknown>[],
       links: links ?? [],
     };
+    // B4 verify 2 (2026-12-05): the list withholds a paper's amounts from a
+    // session that does not hold the house's money, and this read by id gave
+    // them all back. Same rule, same columns, and the lines' prices with them;
+    // the answer says so at its root, as the list does.
+    if (holdsHouseMoney(user?.role ?? null)) return out;
+    withholdListedAmounts(out.document);
+    out.lines.forEach(withholdLineAmounts);
+    return { ...out, amountsWithheld: true as const };
   }
 
   /**

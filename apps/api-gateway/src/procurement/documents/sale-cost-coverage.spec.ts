@@ -94,6 +94,24 @@ describe("GET /procurement/documents/sale-cost-coverage (r109 g2)", () => {
     expect(out.estimateDeliveries).toEqual([]);
   });
 
+  it("[REVERT-FAILS] counts drinks by the units rung on a line, not one per row (B4 walk)", async () => {
+    // One line of three glasses is three drinks; a line of two with no cost is
+    // two drinks not kept. A row count said 1 and 1 here, understating both.
+    const c = controllerWith(
+      base({
+        wine_consumption_log: [
+          sale("7.50", "invoice_lot_wac", { quantity: 3, volume_ml: 450 }),
+          sale(null, null, { quantity: 2, volume_ml: 300 }),
+          sale("4", "last_purchase_price", { quantity: 4, volume_ml: 600, cost_source_order_id: "o1" }),
+          sale("0", "last_purchase_price", { quantity: 0, volume_ml: 0, cost_source_order_id: "o1" }),
+        ],
+      }),
+    );
+    const out: any = await c.saleCostCoverage(owner, "7");
+    expect(out).toMatchObject({ sales: 7, notKept: 2, voided: 1, total: "11.50" });
+    expect(out.estimateDeliveries).toEqual([expect.objectContaining({ orderId: "o1", cost: "4.00", sales: 4 })]);
+  });
+
   it("reads only the window and only this house", async () => {
     const c = controllerWith(
       base({

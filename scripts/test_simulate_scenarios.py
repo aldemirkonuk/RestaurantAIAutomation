@@ -312,7 +312,15 @@ def test_key_template_matches_the_typescript_source():
             "payloads.sale_line_keys must change with it"
         )
     service = POS_HUB_SERVICE.read_text()
-    assert "saleLineKeys(source, check.externalCheckId, items)" in service
+    # B15 (r112): the stock loop keys a line on the HOUSE-scoped check id.
+    # stockCheckId rewrites only a till-export day check (`day:YYYY-MM-DD`);
+    # a till's own check id passes through unchanged. The simulator's ids are
+    # uuid5s, never `day:`, so payloads.sale_line_keys(external_check_id, ...)
+    # is still the exact key — these four fragments pin that contract.
+    assert "return saleLineKeys(source, stockCheckId(restaurantId, externalCheckId), items);" in service
+    assert "const lineKeys = stockLineKeys(restaurantId, source, check.externalCheckId, items);" in service
+    assert 'return externalCheckId.startsWith("day:")' in service
+    assert "    : externalCheckId;" in service
     assert "const idem = lineKeys[lineNo];" in service
 
 

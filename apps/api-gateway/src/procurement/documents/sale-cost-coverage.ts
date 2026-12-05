@@ -10,6 +10,12 @@
  *
  * Voided lines (quantity 0 and volume 0) sold nothing and are left out.
  * Figures are integer micro-units from the decimal text, spoken back exactly.
+ *
+ * Counts are DRINKS, not rows: one row is one till line, and its `quantity` is
+ * the integer count of units rung on it (pos-hub writes max(1, ceil(qty))). A
+ * line of three glasses is three drinks sold, so `sales`, `notKept` and each
+ * delivery's `sales` add the line's units, never 1 per row (B4 walk). `voided`
+ * stays a count of lines: a voided line rang no units to count.
  */
 import { microText, toMicro } from "./sealed-changes";
 
@@ -50,6 +56,16 @@ export interface Coverage {
 
 const isVoid = (r: CoverageRow) => Number(r.quantity ?? 0) === 0 && Number(r.volume_ml ?? 0) === 0;
 
+/**
+ * The drinks one non-void line sold. The column is NOT NULL and at least 1 as
+ * written; a row that somehow reads blank, zero or not a number still sold
+ * something (it is not void), so it is one drink, never zero and never dropped.
+ */
+export function drinksOn(r: CoverageRow): number {
+  const q = Number(r.quantity);
+  return Number.isFinite(q) && q >= 1 ? Math.ceil(q) : 1;
+}
+
 export function summariseCoverage(
   rows: CoverageRow[],
   describe: (orderId: string | null) => Omit<EstimateDelivery, "orderId" | "cost" | "sales">,
@@ -67,13 +83,14 @@ export function summariseCoverage(
       voided++;
       continue;
     }
+    const units = drinksOn(r);
     if (r.cost_at_sale == null || r.cost_at_sale === "") {
-      notKept++;
+      notKept += units;
       continue;
     }
     const m = toMicro(r.cost_at_sale);
     const b = String(r.cost_basis ?? "");
-    sales++;
+    sales += units;
     if ((CHECKED_BASES as readonly string[]).includes(b)) checked += m;
     else if ((PARTIAL_BASES as readonly string[]).includes(b)) partial += m;
     else if ((ESTIMATE_BASES as readonly string[]).includes(b)) {
@@ -81,7 +98,7 @@ export function summariseCoverage(
       const k = r.cost_source_order_id ?? null;
       const e = byOrder.get(k) ?? { cost: 0n, sales: 0 };
       e.cost += m;
-      e.sales++;
+      e.sales += units;
       byOrder.set(k, e);
     } else other += m;
   }

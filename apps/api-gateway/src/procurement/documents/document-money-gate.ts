@@ -170,3 +170,29 @@ export function withholdListedAmounts(row: Record<string, unknown>): void {
   for (const column of LISTED_AMOUNT_COLUMNS) delete row[column];
   if ("extracted" in row) row.extracted = doorEchoOf(row.extracted as object | null);
 }
+
+/**
+ * The amount columns of a `procurement_document_lines` row (B4 merge-train
+ * verify 2, 2026-12-05: `GET /procurement/documents/:id` sent `select *` of the
+ * paper AND its lines to every role, so a staff session read by id every price
+ * the list had just withheld from it).
+ *
+ * Same line as `LISTED_AMOUNT_COLUMNS`: amounts, not free text (ADR 0257,
+ * DASH-W22/G6). `unit_price`, `line_total`, `allowance` and `deposit` are the
+ * line's money; `printed` is the literal glyphs the paper printed for them.
+ * Kept: quantities, units, pack sizes, the price BASIS (`price_base_qty`,
+ * `price_base_uom`: "per 1 kg" says how the paper prices, not how much) and
+ * the pairing columns the review card reads.
+ */
+export const LINE_AMOUNT_COLUMNS = [
+  "unit_price",
+  "line_total",
+  "allowance",
+  "deposit",
+  "printed",
+] as const;
+
+/** One document line as a non-holder may read it, in place; keys OMITTED, not nulled. */
+export function withholdLineAmounts(row: Record<string, unknown>): void {
+  for (const column of LINE_AMOUNT_COLUMNS) delete row[column];
+}
