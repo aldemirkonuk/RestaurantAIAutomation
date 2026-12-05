@@ -11,9 +11,10 @@ import { createContext, type ReactNode } from 'react';
 import type { ProcurementDocument } from '../../../services/api/documents';
 
 const api = vi.hoisted(() => ({ moves: vi.fn() }));
+const ROLE = vi.hoisted(() => ({ current: 'manager' as string | null }));
 
 vi.mock('@/contexts/AuthContext', () => ({
-  useAuth: () => ({ activeRestaurantId: 'rest-A', activeRole: 'manager', user: null }),
+  useAuth: () => ({ activeRestaurantId: 'rest-A', activeRole: ROLE.current, user: null }),
   AuthContext: createContext<{ activeRestaurantId: string | null } | null>(null),
 }));
 vi.mock('../../../services/api/documents', async (importOriginal) => {
@@ -128,6 +129,7 @@ const moved = {
 
 beforeEach(() => {
   api.moves.mockReset();
+  ROLE.current = 'manager';
 });
 
 describe('the check card on a cost that moved', () => {
@@ -175,6 +177,20 @@ describe('the check card on a cost that moved', () => {
     expect(screen.queryByText(/against its last invoiced cost/)).toBeNull();
     expect(screen.queryByLabelText('Costs that moved')).toBeNull();
   });
+
+  it.each(['staff', null])(
+    'as %s the card never asks for the landed costs the server keeps from them (PR 2981)',
+    async (role) => {
+      ROLE.current = role;
+      api.moves.mockResolvedValue({ thresholdPct: 10, lines: [moved] });
+      render(<ReceiptsNext />, { wrapper });
+      await openFirstDoc();
+      expect(api.moves).not.toHaveBeenCalled();
+      expect(screen.queryByText(/against its last invoiced cost/)).toBeNull();
+      // A refusal that was never asked for is not reported as a failed read.
+      expect(screen.queryByText(/earlier costs could not be read/)).toBeNull();
+    },
+  );
 
   it('says the comparison could not be made when the read fails', async () => {
     api.moves.mockImplementation(() =>

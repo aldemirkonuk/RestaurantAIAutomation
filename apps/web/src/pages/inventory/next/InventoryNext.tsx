@@ -992,7 +992,7 @@ export default function InventoryNext() {
           <>
             {countMode ? null : (
               <p className="iv-read" data-testid="inventory-read-sentence">
-                {readSentence(rows, data.currency, !locs.unavailable, words)}
+                {readSentence(rows, data.currency, !locs.unavailable, words, goodOf)}
               </p>
             )}
             {data.stale ? (
@@ -1206,7 +1206,7 @@ export default function InventoryNext() {
               />
               </>
             )}
-            {countMode && rows !== null && view !== 'map' && visible.length > 0 ? (
+            {countMode && view !== 'map' && visible.length > 0 ? (
               <CountBar
                 next={nextToCount(visible)}
                 onCount={(r) => {

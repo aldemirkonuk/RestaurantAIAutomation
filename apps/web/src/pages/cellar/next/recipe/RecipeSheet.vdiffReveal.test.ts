@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
+/** Every regex metacharacter escaped, backslash included: the text matches as written. */
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 const css = readFileSync(resolve(__dirname, '../cellar-next.css'), 'utf8');
-const rule = (sel: string) => css.match(new RegExp(`(?:^|\\n)${sel.replace(/[.]/g, '\\.')} \\{([^}]*)\\}`))?.[1] ?? '';
+const rule = (sel: string) => css.match(new RegExp(`(?:^|\\n)${escapeRe(sel)} \\{([^}]*)\\}`))?.[1] ?? '';
 const frames = css.match(/@keyframes cl-vdiff-in \{(.*)\}\n/)?.[1] ?? '';
 
 describe('the version diff reveal (r110 drinks-g8)', () => {

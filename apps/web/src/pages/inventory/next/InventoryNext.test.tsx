@@ -2133,6 +2133,32 @@ describe('readSentence in a house of goods', () => {
     expect(s).not.toMatch(/bottle|title/);
   });
 
+  it('sums only bottled drinks in a mixed house and names the goods kept in other units (B2 walk: 3,706 "bottles", 149 real)', () => {
+    const rows = [
+      row({ id: 'w', stock: 149, uom: null }),
+      food('sugar', { kind: 'food', stock: 2000, uom: 'g' }),
+      food('syrup', { kind: 'food', stock: 1500, uom: 'ml' }),
+      food('lemons', { kind: 'food', stock: 40, uom: 'each' }),
+      food('flour', { kind: 'food', stock: 10, uom: 'kg' }),
+      food('oil', { kind: 'food', stock: 4, uom: 'l' }),
+      food('napkins', { kind: 'supply', stock: 3, uom: 'pack' }),
+    ];
+    const s = readSentence(rows, cur, false);
+    expect(s).toContain('7 titles, 149 bottles on the 1 kept in bottles (6 kept in other units are not added in).');
+    expect(s).not.toMatch(/3[,.]706/);
+  });
+
+  it('keeps a food row with no unit out of the bottle sum when the page says it is food', () => {
+    const rows = [row({ id: 'w', stock: 12, uom: 'bottle' }), food('salt', { stock: 900, uom: null })];
+    const goodOf = (r: InvRow) => (r.id === 'salt' ? ('food' as const) : ('drink' as const));
+    expect(readSentence(rows, cur, false, undefined, goodOf)).toContain('2 titles, 12 bottles on the 1 kept in bottles (1 kept in other units is not added in).');
+  });
+
+  it('says no bottles were summed when none of the read rows is kept in bottles', () => {
+    const rows = [row({ id: 'k', stock: 2, uom: 'keg' }), row({ id: 'u', stock: null })];
+    expect(readSentence(rows, cur, false)).toContain('2 titles, none kept in bottles (1 could not be read; 1 kept in other units is not added in).');
+  });
+
   it('says the money in goods, at the stock room', async () => {
     const { GOODS_WORDS } = await import('./iv-house-words');
     const s = readSentence([food('a', { stock: 5, value: 12 })], cur, true, GOODS_WORDS);

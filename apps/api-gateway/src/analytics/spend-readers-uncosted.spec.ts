@@ -95,28 +95,6 @@ function order(over: Row): Row {
   };
 }
 
-function service(
-  restaurants: Row[],
-  orders: Row[],
-  answers: Row[] = [],
-  failing = new Set<string>(),
-) {
-  const db = client(
-    {
-      restaurants,
-      procurement_orders: orders,
-      procurement_order_arrival_answers: answers,
-    },
-    failing,
-  );
-  return new AdvancedAnalyticsService(
-    { getClient: () => db } as any,
-    {} as any,
-    {} as any,
-    {} as any,
-  );
-}
-
 function service(orders: Row[]) {
   const db = client({ restaurants: [{ id: HOUSE, timezone: "Europe/Istanbul" }], procurement_orders: orders });
   return new AdvancedAnalyticsService(

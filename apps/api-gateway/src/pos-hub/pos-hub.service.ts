@@ -1721,7 +1721,8 @@ export class PosHubService {
               }
             }
           } else {
-            if (!rpcError) booked();
+            // The RPC succeeded (a failure returned above), so the return is booked.
+            booked();
             // A voided line never happened (r56): the sale's consumption row
             // goes to nothing along with its stock, or velocity, revenue and
             // top sellers keep counting a glass nobody drank.

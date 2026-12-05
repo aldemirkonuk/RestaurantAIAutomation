@@ -10,8 +10,11 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
+/** Every regex metacharacter escaped, backslash included: the text matches as written. */
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 const css = readFileSync(resolve(__dirname, 'cellar-next.css'), 'utf8');
-const rule = (sel: string) => css.match(new RegExp(`${sel.replace(/[.[\]()>*']/g, '\\$&')} \\{[^}]*\\}`))?.[0] ?? '';
+const rule = (sel: string) => css.match(new RegExp(`${escapeRe(sel)} \\{[^}]*\\}`))?.[0] ?? '';
 const settle = rule(".cl-stand[data-open='true'] > * > *");
 const keyframes = css.match(/@keyframes cl-stand-settle \{[\s\S]*?\n\}\n/)?.[0] ?? '';
 const reduced = css.match(/@media \(prefers-reduced-motion: reduce\) \{[^@]*?\.cl-stand\[data-open='true'\] > \* > \* \{[^}]*\}/)?.[0] ?? '';

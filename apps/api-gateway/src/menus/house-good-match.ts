@@ -57,8 +57,24 @@ export interface MatchableLine {
 const PAGE_ROWS = 1000;
 const ID_CHUNK = 150;
 
-const SIZE_TAIL = /[\s,(]*(\d+(?:[.,]\d+)?)\s*(ml|cl|lt|l|litre|liter)\.?\)?\s*$/i;
-const YEAR_TAIL = /[\s,(]*\b((?:19|20)\d{2})\)?\s*$/;
+// A size or a year at the END of a name, matched on the name read backwards.
+// The forward patterns (`[\s,(]*(\d+…)\s*(ml|…)\)?\s*$`) are unanchored at the
+// start, so the engine retried them from every position: quadratic on a long
+// pasted cell. Reversed and anchored at `^`, each is tried once, in linear
+// time, and finds the same tail — the leftmost forward start is the end of the
+// longest reversed match, because every quantifier here is greedy.
+const SIZE_TAIL_REVERSED = /^\s*\)?\.?(ertil|retil|lm|lc|tl|l)\s*(\d+(?:[.,]\d+)?)[\s,(]*/i;
+const YEAR_TAIL_REVERSED = /^\s*\)?(\d{2}(?:91|02))\b[\s,(]*/;
+
+/** Reversed by UTF-16 unit, so `s.length - match.length` is an index into `s`. */
+const reversed = (s: string): string => s.split("").reverse().join("");
+
+/** A tail of `s` matched by a reversed pattern: where it starts in `s`, and its groups read forwards. */
+function tail(s: string, pattern: RegExp): { index: number; groups: string[] } | null {
+  const m = pattern.exec(reversed(s));
+  if (!m) return null;
+  return { index: s.length - m[0].length, groups: m.slice(1).map(reversed) };
+}
 
 function toMl(amount: string, unit: string): number | null {
   const n = Number(amount.replace(",", "."));
@@ -84,15 +100,15 @@ export function nameParts(raw: string | null | undefined): { key: string; vintag
   let sizeMl: number | null = null;
   // "X 2019 75cl" and "X 75cl 2019" both happen: up to one of each, either order.
   for (let pass = 0; pass < 2; pass++) {
-    const size = sizeMl === null ? SIZE_TAIL.exec(s) : null;
+    const size = sizeMl === null ? tail(s, SIZE_TAIL_REVERSED) : null;
     if (size) {
-      sizeMl = toMl(size[1], size[2]);
+      sizeMl = toMl(size.groups[1], size.groups[0]);
       s = s.slice(0, size.index);
       continue;
     }
-    const year = vintage === null ? YEAR_TAIL.exec(s) : null;
+    const year = vintage === null ? tail(s, YEAR_TAIL_REVERSED) : null;
     if (year) {
-      vintage = year[1];
+      vintage = year.groups[0];
       s = s.slice(0, year.index);
       continue;
     }

@@ -132,6 +132,8 @@ reads as *"nothing to report"* forever.
 | Fixed on `fix/swallowed-read-errors-and-guard` | 8 | 5 |
 | **Remaining, baselined and non-growing** | **191 of 215** | 42 |
 
+> **142 as of 2026-12-04, on merge-train B2 (`train/02-menu-drinks`) merged with `origin/main` `a38da2218`** (`check_read_errors_not_swallowed.py` on that tree: 2053 files scanned, 142 sites, 142 baselined, 0 allowlisted, PASS). The menu lanes made four baselined reads bind their error (`menus.service.ts` restaurant_menus/activeMenu, restaurants/data, restaurants/restaurant; `document-intake.service.ts` procurement_documents/seen), so those rows are retired; the two reads the lanes added (`setup-reminder.service.ts` nameOf, `menu-guest-link.service.ts` the house read) bind theirs at the merge. Re-measure before citing.
+
 > **146 as of 2026-11-07, on #801 (`fix/inventory-par-zero-stays-zero`)** (`check_read_errors_not_swallowed.py` on that tree: 1749 files scanned, 146 sites, 146 baselined, 0 allowlisted, PASS). `fetchLotRollup` and `fetchLocationBreakdown` in `inventory.service.ts` now read their views through `readViewWhole` (`apps/api-gateway/src/inventory/read-view-whole.ts`), which pages to the end, binds each page's error and throws, so `inventory_lot_rollup/data` and `inventory_location_breakdown/data` are retired. Re-measure before citing.
 
 > **146 as of 2026-11-07, on #827**: the rollup and breakdown reads throw on error (header `total_sites` left at 148). Re-measure before citing.

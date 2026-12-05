@@ -157,8 +157,11 @@ function TieOutLine({ doc }: { doc: ProcurementDocument }) {
 function HeldCostNote({ docId }: { docId: string }) {
   const { activeRole, user } = useAuth();
   const mayRead = canSeeCreditLedger(activeRole, user?.role);
+  // The gateway scopes this read by the active house through a header, so the
+  // key names the house, as PriceMovesNote's does (ADR 0051).
+  const rid = useActiveRestaurantId();
   const q = useQuery({
-    queryKey: ['receipts-next', 'held-costs', docId],
+    queryKey: ['receipts-next', 'held-costs', rid, docId],
     queryFn: () => documentsApi.heldCosts(docId),
     enabled: mayRead,
     staleTime: 60_000,
@@ -907,12 +910,22 @@ function PriceMovesNote({ docId }: { docId: string }) {
   // The gateway scopes this read by the active house through a header, so the
   // key names the house: after a switch it never serves the last house's costs.
   const rid = useActiveRestaurantId();
+  // The route answers the house's landed lot cost, so the server refuses it to
+  // anyone but an owner or a manager (RolesGuard, PR 2981 seam gate). Staff are
+  // never sent: asking would be refused and then read here as "could not be
+  // read", a failure that did not happen. Same rule as the embedded sheet's
+  // `mayReadCosts`; an unknown role is staff, as the server treats it.
+  const { activeRole, user } = useAuth();
+  const role = (activeRole ?? user?.role ?? '').toLowerCase();
+  const mayReadCosts = role === 'owner' || role === 'manager';
   const q = useQuery({
     queryKey: ['receipts-next', 'price-moves', rid, docId],
     queryFn: () => documentsApi.priceMoves(docId),
+    enabled: mayReadCosts,
     staleTime: 60_000,
     retry: false,
   });
+  if (!mayReadCosts) return null;
   if (q.isError)
     return (
       <p role="status" style={{ fontSize: 11.5, color: 'var(--ink-2, #4F473C)', margin: '8px 0 0' }}>
@@ -1769,7 +1782,11 @@ export default function ReceiptsNext() {
   const allLanesKnown = data.queueKnown && data.cleanKnown && data.verifiedKnown;
   const rememberedQueue = data.queue.length;
   const rememberedClean = data.clean.length;
-  const rememberedVerified = data.verified.length;
+  // The verified lane opens COLLAPSED to one header line (showVerified starts
+  // false), so what it held is not what it will draw: remembering its rows drew
+  // an outline ~600px tall that collapsed when the read landed and moved
+  // everything below it. Its slot is the header only.
+  const rememberedVerified = 0;
   useEffect(() => {
     if (!allLanesKnown || data.isError) return;
     writeLaneRows(laneRid, {
@@ -1846,10 +1863,17 @@ export default function ReceiptsNext() {
     const id = focusAfterSeal.current;
     if (!id || selectedId !== id) return;
     focusAfterSeal.current = null;
+    // Below 2xl the lanes are display:none while a paper is open, and .focus()
+    // on a hidden row does nothing. Pick the row only when its lane is shown,
+    // otherwise the opened paper's pane (which takes j/k); then judge by where
+    // focus actually went (#2150), and fall back to the pane if the row refused.
     const row = document.querySelector(`[data-rc-id="${id}"]`) as HTMLElement | null;
     const lane = row?.closest('section');
     const listShown = !!row && !!lane && getComputedStyle(lane).display !== 'none';
-    (listShown ? row : detailPane.current)?.focus();
+    const target = listShown ? row : detailPane.current;
+    target?.focus();
+    if (target && document.activeElement === target) return;
+    detailPane.current?.focus();
   }, [selectedId]);
   // r110: sealing the LAST paper by keyboard dropped focus to BODY when the
   // swipe unmounted, and the pane that held the paper collapsed under the
@@ -2288,7 +2312,7 @@ export default function ReceiptsNext() {
 
             {(data.verifiedReading || (data.lanesSettling && data.verifiedKnown && data.verified.length === 0)) && (
               <div style={{ marginTop: 16 }}>
-                <LaneOutline rows={remembered?.verified ?? 0} heading slot="verified" />
+                <LaneOutline rows={0} heading slot="verified" />
               </div>
             )}
 

@@ -592,7 +592,7 @@ export function ReadMenuForm({ canManage, onRead, onReadStart, onReadEnd, onRead
               Read it again
             </button>
           ) : null}
-          {reviewing && result ? (
+          {reviewing ? (
             <MenuReviewScreen
               embedded
               result={result}

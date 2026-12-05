@@ -160,7 +160,6 @@ export interface MenuReadNote {
     | 'too_large'
     | 'too_precise'
     | 'unreadable'
-    | 'negative'
     | 'more_cells_than_header'
     | 'unclosed_quote'
   field?: string
@@ -666,10 +665,16 @@ export async function restoreMenuItem(
   return response.data
 }
 
+/**
+ * The person's setup record, or `null` when they have none. The gateway answers
+ * a person with no record 200 with an empty body (it was a 404, logged by the
+ * browser on every page's cold load); an older gateway's 404 still reads as
+ * `null`, so either gateway gives the same answer here.
+ */
 export async function getOnboardingProgress(): Promise<OnboardingProgress | null> {
   try {
-    const response = await apiClient.get<OnboardingProgress>('/onboarding/progress')
-    return response.data
+    const response = await apiClient.get<OnboardingProgress | '' | null>('/onboarding/progress')
+    return response.data || null
   } catch (error: any) {
     if (error?.response?.status === 404) return null
     throw error

@@ -156,11 +156,11 @@ describe("readUblTr — the e-invoice, field by field", () => {
     const extra = `<cac:InvoiceLine><cbc:ID>3</cbc:ID><cbc:InvoicedQuantity unitCode="MTR">3</cbc:InvoicedQuantity><cbc:LineExtensionAmount>0</cbc:LineExtensionAmount><cac:Item><cbc:Name>SYN</cbc:Name></cac:Item></cac:InvoiceLine><cac:InvoiceLine><cbc:ID>4</cbc:ID><cbc:InvoicedQuantity unitCode="CS">1</cbc:InvoicedQuantity><cbc:LineExtensionAmount>0</cbc:LineExtensionAmount><cac:Item><cbc:Name>SYN</cbc:Name></cac:Item></cac:InvoiceLine>`;
     const doc = readUblTr(invoice({ extraLine: extra }));
     expect(doc.lines[2].uom).toBe("each");
-    expect(doc.lines[2].printed.uom).toBe("MTR");
-    expect(doc.lines[0].printed.uom).toBeUndefined(); // C62
-    expect(doc.lines[1].printed.uom).toBeUndefined(); // BX
+    expect(doc.lines[2].printed!.uom).toBe("MTR");
+    expect(doc.lines[0].printed!.uom).toBeUndefined(); // C62
+    expect(doc.lines[1].printed!.uom).toBeUndefined(); // BX
     expect(doc.lines[3].uom).toBe("case");
-    expect(doc.lines[3].printed.uom).toBeUndefined(); // CS
+    expect(doc.lines[3].printed!.uom).toBeUndefined(); // CS
   });
 
   it("reads an e-despatch (e-İrsaliye) as a delivery note with no money", () => {
@@ -236,7 +236,7 @@ describe("a weighed e-Fatura line books by weight (R8, browser walk 2026-11-12)"
     const doc = readUblTr(invoice({ extraLine: kgLine(3, "3", "KGM", "450", "1350") + kgLine(4, "750", "GRM", "0.5", "375") }));
     expect(doc.lines[2]).toMatchObject({ uom: "kg", qty: 3, qtyBottles: 3, priceBaseUom: null });
     expect(doc.lines[3]).toMatchObject({ uom: "g", qty: 750, qtyBottles: 750 });
-    expect(doc.lines[2].printed.uom).toBeUndefined();
+    expect(doc.lines[2].printed!.uom).toBeUndefined();
     expect(doc.warnings.join(" ")).not.toMatch(/KGM|GRM|kilogram|gram/);
   });
 

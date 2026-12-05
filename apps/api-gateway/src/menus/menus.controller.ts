@@ -396,7 +396,7 @@ export class MenuVersionsController {
   @ApiOperation({
     summary: "Mark a line of the current menu sold out for today, or clear the mark - any member of the house",
     description:
-      "r112 menu-g1. Body {soldOut: boolean}. The mark ends at the house's next 05:00 (now + 12 h, said, when the house has no time zone). Setting a live mark again, or clearing no mark, writes nothing (changed: false). 404 for a line that is not this house's; 409 for a line taken off the menu or on a menu that is not current. The guest link says 'Sold out today' within its 60 s cache; the printed menu ignores the mark.",
+      "r112 menu-g1. Body {soldOut: boolean}. The mark ends at the house's next 05:00 (now + 12 h, said, when the house has no time zone). Setting a live mark again, or clearing no mark, writes nothing (changed: false). 404 for a line that is not this house's; 409 for a line taken off the menu or on a menu that is not current. The guest link says 'Sold out today' on its next read (the guest reply is not cached); the printed menu ignores the mark.",
   })
   @ApiResponse({ status: 403, description: "The caller is not a member of this restaurant." })
   @ApiResponse({ status: 409, description: "The line is not on the current menu. Nothing was changed." })
