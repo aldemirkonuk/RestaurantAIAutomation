@@ -85,9 +85,10 @@ COLUMN_DEFAULT_POUR_ML = 150.0
 #: `restaurant_inventory.sale_type` column DEFAULT.
 COLUMN_DEFAULT_SALE_TYPE = "bottle"
 
-#: Mirrors the two plausibility bounds in pos-hub.service.ts:28-30.
+#: Mirrors the lower plausibility bound `resolveSaleVolume` applies in
+#: pos-hub.service.ts. The upper bound there (30 000ml) is checked only when a
+#: mapping is saved, never when a sale is resolved, so it has no mirror here.
 MIN_PLAUSIBLE_SALE_ML = 10
-MAX_PLAUSIBLE_SALE_ML = 30000
 
 #: Every `expect` value an expectation may carry. The verifier switches on these.
 EXPECT_VALUES = (
@@ -1499,21 +1500,23 @@ def build_void_after_close(ctx: ScenarioContext) -> ScenarioOutcome:
             "wine": lines[0].name,
             "posts": ["close (voided=false)", "void (voided=true), same check id"],
             "known_risks": [
-                # Measured on the SQL, 2026-09-02, not assumed:
-                # applyStockEffects computes ONE idempotency key per (check,
-                # item, line_no) and uses it for both the sale and the void.
-                # apply_stock_movement's first act is
+                # Re-read on the hub 2026-12-04, not assumed. apply_stock_movement's
+                # first act is
                 #   SELECT id FROM inventory_transactions WHERE idempotency_key = $1
                 #   IF FOUND THEN RETURN
-                # (baseline_from_production.sql:302-305), and the sale wrote a row
-                # with that key. So the void of a WHOLE-BOTTLE line is likely to be
-                # deduped against its own sale and return nothing. Recorded as the
-                # risk, not as the expectation — the verifier decides.
-                "the void reuses the sale's idempotency key, and apply_stock_movement "
-                "returns early on a key it has already seen (baseline:302-305), so the "
-                "return may be silently deduped against the sale it is reversing",
-                "B19: a void of a by-the-glass line returns WHOLE BOTTLES, because "
-                "record_glass_pour has no reversal mode",
+                # (baseline_from_production.sql:302-305). The 2026-09-02 reading
+                # (the void reused the sale's key and was deduped against it) and
+                # B19 (a voided glass returned whole bottles) are both fixed in
+                # r57: a void now writes under the sale's key plus ":void", and a
+                # pour is given back through return_glass_pour (D1). What is left
+                # is the dependency, recorded as the risk — the verifier decides.
+                (
+                    "the void is kept apart from its sale only by the ':void' suffix "
+                    "on the sale's idempotency key; apply_stock_movement returns early "
+                    "on a key it has already seen (baseline:302-305), so a void "
+                    "written without it would be silently deduped against the sale "
+                    "it is reversing"
+                ),
             ],
         },
     )
