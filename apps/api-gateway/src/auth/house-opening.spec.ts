@@ -596,7 +596,13 @@ describe("createFirstHouse", () => {
       "restaurants:select(id):maybeSingle",
       "restaurants:insert(id):single",
     ]);
-    expect(JSON.stringify(heldAnswer)).toBe(JSON.stringify(freeAnswer));
+    // The session ids (ADR 0406) are random per call, free or held alike.
+    const sessionIds = (answer: unknown) =>
+      JSON.stringify(answer).replace(
+        /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g,
+        "<session-id>",
+      );
+    expect(sessionIds(heldAnswer)).toBe(sessionIds(freeAnswer));
     expect(JSON.parse(freeAnswer.accessToken)).toMatchObject({
       role: "owner",
       restaurantId: "rest-1",
