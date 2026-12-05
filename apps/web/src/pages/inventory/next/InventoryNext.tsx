@@ -1206,7 +1206,7 @@ export default function InventoryNext() {
               />
               </>
             )}
-            {countMode && rows !== null && view !== 'map' && visible.length > 0 ? (
+            {countMode && view !== 'map' && visible.length > 0 ? (
               <CountBar
                 next={nextToCount(visible)}
                 onCount={(r) => {

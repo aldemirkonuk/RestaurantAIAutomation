@@ -1466,7 +1466,6 @@ def main() -> int:
             print(f"== merge-aware mode against '{args.base}': CANNOT CHECK")
             print(f"   {exc}")
             blocked.append(f"--base '{args.base}': {exc}")
-            pr_files, pr_skipped = [], []
         else:
             print(
                 f"== merge-aware: this PR adds {len(pr_files)} migration file(s) "

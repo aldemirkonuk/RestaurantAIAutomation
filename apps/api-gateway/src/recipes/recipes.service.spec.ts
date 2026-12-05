@@ -40,7 +40,7 @@ describe("RecipesService.saveRecipe: one rpc, the whole save", () => {
     expect(client.rpc).toHaveBeenCalledTimes(1);
     expect(client.rpc.mock.calls[0][0]).toBe("save_recipe_version");
     expect(client.rpc.mock.calls[0][1]).toMatchObject({ p_restaurant: HOUSE, p_cocktail: DRINK, p_expected_version: null, p_author: "u1" });
-    expect(calls.filter((c) => /from:|\.(insert|update|delete|upsert)$/.test(c))).toEqual([]);
+    expect(calls.filter((c) => c.startsWith("from:") || /\.(?:insert|update|delete|upsert)$/.test(c))).toEqual([]);
   });
 
   const status = async (rpc: Res) => {

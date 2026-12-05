@@ -316,7 +316,7 @@ export default function ItemCards({ row, uom, kind, canManage, currency, figures
       </>
     );
 
-  let cost: ReactNode = EM;
+  let cost: ReactNode;
   let costSource: ReactNode;
   let costExtra: ReactNode = null;
   if (!canManage) {
