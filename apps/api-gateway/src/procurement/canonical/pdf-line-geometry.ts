@@ -221,6 +221,34 @@ process.stdout.write(JSON.stringify(pages));
 /** A PDF that takes longer than this to read is treated as unreadable. */
 export const PDF_READ_TIMEOUT_MS = 10_000;
 
+/** The child's V8 heap, in MB: a hostile PDF dies there, not in the box. */
+export const PDF_READ_HEAP_MB = 256;
+
+/** More text than this from one PDF is not an invoice: the child is killed. */
+export const PDF_READ_MAX_STDOUT_BYTES = 16 * 1024 * 1024;
+
+/** At most this many PDFs are read at once; the rest wait their turn. */
+export const PDF_READ_MAX_CONCURRENT = 2;
+
+let pdfReadsRunning = 0;
+const pdfReadQueue: Array<() => void> = [];
+
+async function withPdfReadSlot<T>(run: () => Promise<T>): Promise<T> {
+  if (pdfReadsRunning >= PDF_READ_MAX_CONCURRENT) {
+    await new Promise<void>((resolve) => pdfReadQueue.push(resolve));
+  } else {
+    pdfReadsRunning++;
+  }
+  try {
+    return await run();
+  } finally {
+    const next = pdfReadQueue.shift();
+    // The slot passes straight to the next waiter, so the count stays right.
+    if (next) next();
+    else pdfReadsRunning--;
+  }
+}
+
 /** Every page's text rows, or null when the bytes are not a readable PDF. */
 export async function readPdfRows(
   bytes: Uint8Array,
@@ -231,35 +259,57 @@ export async function readPdfRows(
   } catch {
     return null;
   }
-  const stdout = await new Promise<string | null>((resolve) => {
-    // The child parses an untrusted PDF, so it gets nothing the gateway holds:
-    // no process.env (SUPABASE_SERVICE_ROLE_KEY lives there) beyond PATH, and
-    // no eval or new Function, which closes the code-generation route a pdfjs
-    // bug would use to read the key anyway.
-    const child = spawn(
-      process.execPath,
-      [
-        "--disallow-code-generation-from-strings",
-        "--input-type=module",
-        "-e",
-        CHILD,
-        entry,
-      ],
-      {
-        stdio: ["pipe", "pipe", "ignore"],
-        timeout: PDF_READ_TIMEOUT_MS,
-        env: { PATH: process.env.PATH ?? "" },
-      },
-    );
-    const out: Buffer[] = [];
-    child.stdout.on("data", (d: Buffer) => out.push(d));
-    child.on("error", () => resolve(null));
-    child.on("close", (code) =>
-      resolve(code === 0 ? Buffer.concat(out).toString("utf8") : null),
-    );
-    child.stdin.on("error", () => undefined);
-    child.stdin.end(Buffer.from(bytes));
-  });
+  const stdout = await withPdfReadSlot(
+    () =>
+      new Promise<string | null>((resolve) => {
+        // The child parses an untrusted PDF, so it gets nothing the gateway
+        // holds: no process.env (SUPABASE_SERVICE_ROLE_KEY lives there) beyond
+        // PATH, and no eval or new Function, which closes the code-generation
+        // route a pdfjs bug would use to read the key anyway. Its heap, its
+        // output and the number running at once are capped, so a hostile PDF
+        // cannot take the gateway's memory with it.
+        const child = spawn(
+          process.execPath,
+          [
+            `--max-old-space-size=${PDF_READ_HEAP_MB}`,
+            "--disallow-code-generation-from-strings",
+            "--input-type=module",
+            "-e",
+            CHILD,
+            entry,
+          ],
+          {
+            stdio: ["pipe", "pipe", "ignore"],
+            timeout: PDF_READ_TIMEOUT_MS,
+            env: { PATH: process.env.PATH ?? "" },
+          },
+        );
+        const out: Buffer[] = [];
+        let size = 0;
+        let overflowed = false;
+        child.stdout.on("data", (d: Buffer) => {
+          if (overflowed) return;
+          size += d.length;
+          if (size > PDF_READ_MAX_STDOUT_BYTES) {
+            overflowed = true;
+            out.length = 0;
+            child.kill("SIGKILL");
+            return;
+          }
+          out.push(d);
+        });
+        child.on("error", () => resolve(null));
+        child.on("close", (code) =>
+          resolve(
+            code === 0 && !overflowed
+              ? Buffer.concat(out).toString("utf8")
+              : null,
+          ),
+        );
+        child.stdin.on("error", () => undefined);
+        child.stdin.end(Buffer.from(bytes));
+      }),
+  );
   if (!stdout) return null;
   try {
     const pages = JSON.parse(stdout) as Array<{

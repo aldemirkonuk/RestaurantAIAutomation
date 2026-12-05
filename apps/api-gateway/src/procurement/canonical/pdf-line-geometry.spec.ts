@@ -10,9 +10,14 @@ jest.mock("node:child_process", () => {
   const actual = jest.requireActual("node:child_process");
   return { ...actual, spawn: jest.fn(actual.spawn) };
 });
+import type { ChildProcess } from "node:child_process";
 import {
+  PDF_READ_HEAP_MB,
+  PDF_READ_MAX_CONCURRENT,
+  PDF_READ_MAX_STDOUT_BYTES,
   lineGeometryForPdf,
   matchLineGeometry,
+  readPdfRows,
   rowsFromItems,
   type GeometryLine,
 } from "./pdf-line-geometry";
@@ -127,6 +132,7 @@ describe("the pdfjs child holds none of the gateway's secrets", () => {
       expect(Object.keys(opts.env ?? { UNSET: "" })).toEqual(["PATH"]);
       expect(Object.keys(opts.env ?? {}).some((k) => k.startsWith("SUPABASE_"))).toBe(false);
       expect(args).toContain("--disallow-code-generation-from-strings");
+      expect(args).toContain(`--max-old-space-size=${PDF_READ_HEAP_MB}`);
       // what the child really sees, with those options
       const seen = childProcess.spawnSync(process.execPath, ["-e", "process.stdout.write(Object.keys(process.env).join())"], { env: opts.env });
       expect(String(seen.stdout)).not.toMatch(/SUPABASE/);
@@ -135,6 +141,50 @@ describe("the pdfjs child holds none of the gateway's secrets", () => {
       if (had === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY;
       else process.env.SUPABASE_SERVICE_ROLE_KEY = had;
     }
+  });
+});
+
+describe("a hostile PDF cannot take the gateway's memory", () => {
+  const actual = jest.requireActual("node:child_process") as typeof childProcess;
+  const spy = childProcess.spawn as unknown as jest.Mock;
+  afterEach(() => {
+    spy.mockReset();
+    spy.mockImplementation(actual.spawn);
+  });
+
+  it("kills a child whose output passes the cap and reads it as unreadable", async () => {
+    let child: ChildProcess | undefined;
+    spy.mockImplementationOnce((_cmd: string, _args: string[], opts: object) => {
+      // Stands in for pdfjs: more text than any invoice, then a clean exit.
+      child = actual.spawn(
+        process.execPath,
+        ["-e", `process.stdout.write("x".repeat(${PDF_READ_MAX_STDOUT_BYTES + 1024}))`],
+        opts as Parameters<typeof actual.spawn>[2],
+      );
+      return child;
+    });
+    expect(await readPdfRows(await fixture())).toBeNull();
+    expect(child?.signalCode).toBe("SIGKILL");
+  });
+
+  it(`runs at most ${PDF_READ_MAX_CONCURRENT} children at once and still reads every paper`, async () => {
+    let live = 0;
+    let peak = 0;
+    spy.mockImplementation((...a: Parameters<typeof actual.spawn>) => {
+      const c = actual.spawn(...a);
+      live++;
+      peak = Math.max(peak, live);
+      c.on("close", () => live--);
+      return c;
+    });
+    const bytes = await fixture();
+    const all = await Promise.all(
+      Array.from({ length: PDF_READ_MAX_CONCURRENT + 3 }, () => readPdfRows(bytes)),
+    );
+    expect(all.every((rows) => rows !== null && rows.length > 0)).toBe(true);
+    expect(spy).toHaveBeenCalledTimes(PDF_READ_MAX_CONCURRENT + 3);
+    expect(peak).toBeLessThanOrEqual(PDF_READ_MAX_CONCURRENT);
+    expect(peak).toBeGreaterThan(0);
   });
 });
 

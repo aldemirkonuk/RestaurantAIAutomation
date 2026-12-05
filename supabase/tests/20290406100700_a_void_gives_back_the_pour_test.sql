@@ -180,4 +180,13 @@ begin
   assert (r->>'returned_bottles')::int = 0 and pg_temp.ml(it) = 1500, format('V11 FAIL phantom %s ml', pg_temp.ml(it));
 end $$;
 
+-- V12 only the gateway may void: anon and authenticated cannot execute it, service_role can.
+do $$
+declare f text := 'public.return_glass_pour(uuid, uuid, text, integer, text, timestamp with time zone)';
+begin
+  assert not has_function_privilege('anon', f, 'execute'), 'V12 FAIL anon can void';
+  assert not has_function_privilege('authenticated', f, 'execute'), 'V12 FAIL authenticated can void';
+  assert has_function_privilege('service_role', f, 'execute'), 'V12 FAIL service_role cannot void';
+end $$;
+
 rollback;

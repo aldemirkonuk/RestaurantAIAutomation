@@ -180,6 +180,12 @@ COMMENT ON FUNCTION public.return_glass_pour(uuid, uuid, text, integer, text, ti
   'of a bottle sale), at most once across every void of that sale; no booked sale is an error (P0002). '
   'B19 superseded (ADR 0011).';
 
+-- The same lockdown main gave the ml-based definition (20271201200000): only
+-- the gateway's service_role may void a pour. A new signature starts with
+-- PUBLIC EXECUTE, so without these anon and authenticated could call it.
+REVOKE ALL ON FUNCTION public.return_glass_pour(uuid, uuid, text, integer, text, timestamp with time zone) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.return_glass_pour(uuid, uuid, text, integer, text, timestamp with time zone) TO service_role;
+
 -- Self-check: one sale-keyed INVOKER definition, guards kept.
 DO $$
 BEGIN
