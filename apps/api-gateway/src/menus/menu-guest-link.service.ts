@@ -131,7 +131,11 @@ export function guestSections(
   return out;
 }
 
-/** How long a house's carry check is kept: the same 60 s the public route's Cache-Control already allows. */
+/**
+ * How long a house's carry check is kept. Only the plan is kept: the link row
+ * is read on every request, so a turned-off link still stops at once (the
+ * reply itself is `no-store`).
+ */
 const CARRY_MEMO_MS = 60_000;
 
 /** What the plan says about a house's current menu, for a guest: still to carry, and the prices a lock holds. */
