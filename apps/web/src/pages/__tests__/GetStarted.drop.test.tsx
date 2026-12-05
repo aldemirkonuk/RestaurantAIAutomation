@@ -33,6 +33,16 @@ vi.mock('../../components/onboarding/MenuCsvUpload', () => ({
   ),
 }))
 vi.mock('../../components/onboarding/MenuScanUpload', () => ({ MenuScanUpload: () => null }))
+// jsdom cannot draw a photo, so by default the pages fail to redraw as they do
+// in a browser without a canvas; a test that wants drawn pages says so.
+const pages = vi.hoisted(() => ({ draw: null as null | ((files: File[]) => Promise<string[]>) }))
+vi.mock('../../lib/menuPhotos', async (orig) => {
+  const real = await orig<typeof import('../../lib/menuPhotos')>()
+  return {
+    ...real,
+    photosToPages: (files: File[]) => (pages.draw ? pages.draw(files) : Promise.reject(new Error('cannot draw'))),
+  }
+})
 vi.mock('../../components/onboarding/MenuManualEntry', () => ({ MenuManualEntry: () => null }))
 
 import GetStarted from '../GetStarted'
@@ -44,6 +54,7 @@ const drop = async (files: File[]) =>
 
 beforeEach(() => {
   vi.clearAllMocks()
+  pages.draw = null
   auth.user = owner
   importMenu.mockResolvedValue({ menuId: 'm-1', items: [] })
   sessionStorage.clear()
@@ -68,13 +79,36 @@ describe('GetStarted keeps what is dropped', () => {
     expect(await screen.findByTestId('file-box')).toHaveTextContent('wines.xlsx')
   })
 
-  it('two dropped photos go to the file box together, not one read and one lost', async () => {
+  it('two dropped photos this browser cannot redraw go to the file box together, not one read and one lost', async () => {
     render(page())
     await drop([
       new File(['a'], 'page-1.jpg', { type: 'image/jpeg' }),
       new File(['b'], 'page-2.jpg', { type: 'image/jpeg' }),
     ])
     expect(await screen.findByTestId('file-box')).toHaveTextContent('page-1.jpg + page-2.jpg')
+    expect(importMenu).not.toHaveBeenCalled()
+  })
+
+  it('several dropped photos are one menu: one read carrying every page, in order (#2076)', async () => {
+    pages.draw = async (files) => files.map((f) => `JPEG-${f.name}`)
+    render(page())
+    await drop([
+      new File(['a'], 'page-1.jpg', { type: 'image/jpeg' }),
+      new File(['b'], 'page-2.jpg', { type: 'image/jpeg' }),
+      new File(['c'], 'page-3.jpg', { type: 'image/jpeg' }),
+    ])
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/house/menu', { replace: true }))
+    expect(importMenu).toHaveBeenCalledTimes(1)
+    expect(importMenu).toHaveBeenCalledWith('scan', { images: ['JPEG-page-1.jpg', 'JPEG-page-2.jpg', 'JPEG-page-3.jpg'] })
+    expect(sessionStorage.getItem('mudavym:first-proof-source')).toBe('data:image/jpeg;base64,JPEG-page-1.jpg')
+    expect(screen.queryByTestId('file-box')).toBeNull()
+  })
+
+  it('too many dropped photos are refused in words, and nothing is read', async () => {
+    pages.draw = async (files) => files.map(() => 'p')
+    render(page())
+    await drop(Array.from({ length: 21 }, (_, i) => new File(['x'], `p${i}.jpg`, { type: 'image/jpeg' })))
+    expect(await screen.findByText(/at most 20 pages/)).toBeTruthy()
     expect(importMenu).not.toHaveBeenCalled()
   })
 

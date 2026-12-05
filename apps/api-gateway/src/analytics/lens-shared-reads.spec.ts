@@ -102,7 +102,7 @@ describe("one read per house and window across the report lenses", () => {
 
 describe("sharedLensRead", () => {
   it("keeps an answer for LENS_MEMO_MS and no longer", async () => {
-    let t = 1_000;
+    const t = 1_000;
     const c = {};
     const load = jest.fn(async () => [1]);
     await sharedLensRead(c, "k", load, () => t);

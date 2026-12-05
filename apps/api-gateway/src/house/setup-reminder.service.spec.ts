@@ -31,7 +31,10 @@ class Query implements PromiseLike<{ data: Rec[] | null; error: null }> {
   in(k: string, v: unknown[]) { this.filters.push((r) => v.includes(r[k])); return this; }
   order() { return this; }
   limit(n: number) { this.max = n; return this; }
-  then<A, B>(ok?: (v: { data: Rec[] | null; error: null }) => A, bad?: (e: unknown) => B) {
+  then<A = { data: Rec[] | null; error: null }, B = never>(
+    ok?: ((v: { data: Rec[] | null; error: null }) => A | PromiseLike<A>) | null,
+    bad?: ((e: unknown) => B | PromiseLike<B>) | null,
+  ): PromiseLike<A | B> {
     if (!this.patch) this.beforeRead?.(this.table);
     const hit = (this.tables[this.table] ?? []).filter((r) => this.filters.every((f) => f(r))).slice(0, this.max);
     if (this.patch) for (const r of hit) Object.assign(r, this.patch);

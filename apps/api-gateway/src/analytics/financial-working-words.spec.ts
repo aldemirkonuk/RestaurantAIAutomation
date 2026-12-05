@@ -88,7 +88,7 @@ describe("Figures of record says its working in the house's words (r111-7)", () 
       const src = readFileSync(resolve(__dirname, file), "utf8")
         .replace(/\/\*[\s\S]*?\*\//g, "")
         .replace(/(^|[\s;,(){}])\/\/[^\n]*/g, "$1");
-      const lits = src.match(/"(?:[^"\\\n]|\\.)*"|`(?:[^`\\]|\\.)*`/g) ?? [];
+      const lits: string[] = src.match(/"(?:[^"\\\n]|\\.)*"|`(?:[^`\\]|\\.)*`/g) ?? [];
       // A sentence has a space and a letter pair after it; a column list ("id, wine_name, …") is a query.
       return lits
         .map((l) => l.replace(/\$\{[^{}]*\}/g, "${}"))
@@ -126,7 +126,7 @@ describe("Figures of record says its working in the house's words (r111-7)", () 
       const src = readFileSync(resolve(__dirname, f), "utf8")
         .replace(/\/\*[\s\S]*?\*\//g, "")
         .replace(/(^|[\s;,(){}])\/\/[^\n]*/g, "$1");
-      const lits = src.match(/"(?:[^"\\\n]|\\.)*"|`(?:[^`\\]|\\.)*`/g) ?? [];
+      const lits: string[] = src.match(/"(?:[^"\\\n]|\\.)*"|`(?:[^`\\]|\\.)*`/g) ?? [];
       return lits.filter((l) => ADR.test(l) || TABLE_COLUMN.test(l.replace(/\$\{[^{}]*\}/g, "")) && /\s—\s|basis/.test(l)).map((l) => `${f}: ${l.slice(0, 80)}`);
     });
     expect(hits).toEqual([]);

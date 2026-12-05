@@ -107,6 +107,38 @@ describe('the warm store', () => {
     expect(warmRead(OWNER, 'till', T0)).toBeUndefined();
   });
 
+  it('[REVERT-FAILS] a list that carries a count of its own keeps it across a reload (the reading\'s withheldForRole)', () => {
+    // CATALOGUE.reading selects an array with `withheldForRole` riding on it
+    // (rp-registers-trade ReadingRows). JSON keeps an array's items and drops
+    // any other property, so staff whose every sentence is withheld read "no
+    // insight yet" from the warm copy until the register read again.
+    const allHeld = Object.assign([] as { sentence: string }[], { withheldForRole: 3 });
+    const someHeld = Object.assign([{ sentence: 'Prosecco sold out twice.' }], { withheldForRole: 2 });
+    warmWrite(OWNER, 'reading', allHeld, T0);
+    warmWrite(OWNER, 'reading-2', someHeld, T0);
+    warmWrite(OWNER, 'nested', { rows: someHeld, plain: [1, 2] }, T0);
+    reload();
+    const a = warmRead(OWNER, 'reading', T0)!.data as typeof allHeld;
+    expect(Array.isArray(a)).toBe(true);
+    expect(a).toHaveLength(0);
+    expect(a.withheldForRole).toBe(3);
+    const b = warmRead(OWNER, 'reading-2', T0)!.data as typeof someHeld;
+    expect(Array.isArray(b)).toBe(true);
+    expect([...b]).toEqual([{ sentence: 'Prosecco sold out twice.' }]);
+    expect(b.withheldForRole).toBe(2);
+    const c = warmRead(OWNER, 'nested', T0)!.data as { rows: typeof someHeld; plain: number[] };
+    expect(c.rows.withheldForRole).toBe(2);
+    expect(c.plain).toEqual([1, 2]);
+    expect(Object.keys(c.plain)).toEqual(['0', '1']);
+  });
+
+  it('a plain object that happens to look like the kept-list wrapper reads back as it was written', () => {
+    const odd = { '~warm-list': [1], '~warm-props': { x: 1 }, other: true };
+    warmWrite(OWNER, 'odd', odd, T0);
+    reload();
+    expect(warmRead(OWNER, 'odd', T0)!.data).toEqual(odd);
+  });
+
   it('[REVERT-FAILS] says when the kept read was read', () => {
     const at = new Date(2026, 10, 27, 14, 2).getTime();
     expect(warmWords(at)).toBe('Read at 14:02, reading again');

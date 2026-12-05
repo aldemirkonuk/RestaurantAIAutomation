@@ -23,7 +23,6 @@ import { makeMockDb, makeMockNotifications, MockDb } from "./delivery-mock";
 const REST = "rest-1";
 const DEL = "del-1";
 const ITEM = "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee";
-const ITEM2 = "ffffffff-ffff-ffff-ffff-ffffffffffff";
 
 const deliveryRow = (over: Record<string, unknown> = {}) => ({
   id: DEL,

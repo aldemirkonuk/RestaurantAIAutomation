@@ -55,7 +55,7 @@ from scripts.simulate.hours import (
     service_windows,
 )
 from scripts.simulate.hours import to_json as hours_to_json
-from scripts.simulate.payloads import GENERIC_SOURCE, line_idempotency_key
+from scripts.simulate.payloads import GENERIC_SOURCE, sale_line_keys
 from scripts.simulate.service import (
     DINNER_CURVE,
     FOOD_ITEMS,
@@ -85,9 +85,10 @@ COLUMN_DEFAULT_POUR_ML = 150.0
 #: `restaurant_inventory.sale_type` column DEFAULT.
 COLUMN_DEFAULT_SALE_TYPE = "bottle"
 
-#: Mirrors the two plausibility bounds in pos-hub.service.ts:28-30.
+#: Mirrors the lower plausibility bound `resolveSaleVolume` applies in
+#: pos-hub.service.ts. The upper bound there (30 000ml) is checked only when a
+#: mapping is saved, never when a sale is resolved, so it has no mirror here.
 MIN_PLAUSIBLE_SALE_ML = 10
-MAX_PLAUSIBLE_SALE_ML = 30000
 
 #: Every `expect` value an expectation may carry. The verifier switches on these.
 EXPECT_VALUES = (
@@ -907,9 +908,9 @@ def _wine_line(
         line.unresolved_reason = resolved.reason
         return line
 
-    line.idempotency_key = line_idempotency_key(
-        check_id, item.external_item_id, item.name, line_no
-    )
+    # Provisional: the key's occurrence count depends on the lines around this
+    # one, so `_renumber` recomputes it once the whole check is assembled.
+    line.idempotency_key = _line_keys([line], check_id)[0]
     if voided:
         # B19: every void goes through `apply_stock_movement` with a POSITIVE
         # delta of `qty`, whatever the sale's mode was.
@@ -926,21 +927,40 @@ def _wine_line(
     return line
 
 
-def _renumber(lines: list[PlannedLine], check_id: str) -> list[PlannedLine]:
-    """Fix `line_no` and every key derived from it after assembling a check.
+def _line_keys(lines: list[PlannedLine], check_id: str) -> list[str]:
+    """`saleLineKeys` over these lines, in order — what the hub will write."""
+    return sale_line_keys(
+        check_id,
+        [
+            {
+                "external_item_id": line.external_item_id,
+                "name": line.name,
+                "price": line.price,
+            }
+            for line in lines
+        ],
+        source=GENERIC_SOURCE,
+    )
 
-    Line order is decided when the check is assembled, and the idempotency key
-    embeds the index over ALL items — so a key computed while a line was being
-    built is only correct if nothing was inserted before it. Recomputing here
-    means a scenario can compose its lines in any order without silently
-    predicting keys the hub will never write.
+
+def _renumber(lines: list[PlannedLine], check_id: str) -> list[PlannedLine]:
+    """Fix `line_no` and every key derived from the whole check, once assembled.
+
+    The hub keys a line by its item, unit price and its occurrence among
+    identical lines over ALL items of the check, food included (r57 D2) — so a
+    key computed while a line was being built is only right if no identical
+    line sits before it. Recomputing here means a scenario can compose its
+    lines in any order without silently predicting keys the hub never writes.
+
+    Only lines that reach an RPC keep a key: food never enters the stock
+    branch, and an unmapped or unresolvable line is queued in
+    `pos_unresolved_lines` first. Those keep `None`, not a key nothing writes.
     """
+    keys = _line_keys(lines, check_id)
     for index, line in enumerate(lines):
         line.line_no = index
         if line.idempotency_key is not None:
-            line.idempotency_key = line_idempotency_key(
-                check_id, line.external_item_id, line.name, index
-            )
+            line.idempotency_key = keys[index]
     return lines
 
 
@@ -1480,21 +1500,23 @@ def build_void_after_close(ctx: ScenarioContext) -> ScenarioOutcome:
             "wine": lines[0].name,
             "posts": ["close (voided=false)", "void (voided=true), same check id"],
             "known_risks": [
-                # Measured on the SQL, 2026-09-02, not assumed:
-                # applyStockEffects computes ONE idempotency key per (check,
-                # item, line_no) and uses it for both the sale and the void.
-                # apply_stock_movement's first act is
+                # Re-read on the hub 2026-12-04, not assumed. apply_stock_movement's
+                # first act is
                 #   SELECT id FROM inventory_transactions WHERE idempotency_key = $1
                 #   IF FOUND THEN RETURN
-                # (baseline_from_production.sql:302-305), and the sale wrote a row
-                # with that key. So the void of a WHOLE-BOTTLE line is likely to be
-                # deduped against its own sale and return nothing. Recorded as the
-                # risk, not as the expectation — the verifier decides.
-                "the void reuses the sale's idempotency key, and apply_stock_movement "
-                "returns early on a key it has already seen (baseline:302-305), so the "
-                "return may be silently deduped against the sale it is reversing",
-                "B19: a void of a by-the-glass line returns WHOLE BOTTLES, because "
-                "record_glass_pour has no reversal mode",
+                # (baseline_from_production.sql:302-305). The 2026-09-02 reading
+                # (the void reused the sale's key and was deduped against it) and
+                # B19 (a voided glass returned whole bottles) are both fixed in
+                # r57: a void now writes under the sale's key plus ":void", and a
+                # pour is given back through return_glass_pour (D1). What is left
+                # is the dependency, recorded as the risk — the verifier decides.
+                (
+                    "the void is kept apart from its sale only by the ':void' suffix "
+                    "on the sale's idempotency key; apply_stock_movement returns early "
+                    "on a key it has already seen (baseline:302-305), so a void "
+                    "written without it would be silently deduped against the sale "
+                    "it is reversing"
+                ),
             ],
         },
     )
@@ -1555,7 +1577,7 @@ def build_duplicate_webhook(ctx: ScenarioContext) -> ScenarioOutcome:
         params={
             "post_count": 2,
             "expected_depletions": 1,
-            "dedupe_key_shape": "pos:<source>:<check>:<item>:<line_no>",
+            "dedupe_key_shape": "pos:<source>:<check>:<item>|<modifiers>|<price>:#<nth>",
         },
     )
 

@@ -108,8 +108,47 @@ ALLOWLIST: dict[str, str] = {
     "apps/web/src/pages/landing/Landing.tsx": "the public landing's your-numbers calculator, read by a stranger with no house and so no house currency; the reader sets their own hourly rate, in dollars, for the US market",
     "apps/web/src/pages/landing/Landing.test.tsx": "asserts the dollar figure the calculator prints from the reader's own rate",
     "apps/web/src/pages/story/Story.test.tsx": "asserts the story's invented sample invoice ($32.40 held), which is in dollars by the page's own sample label",
+    # The /reports and /receipts rebuild's tests (merge-train B1, 2026-12-04).
+    # A cutting's view takes the house's money from its context
+    # (`{ days, currency }`: the code useReportsNextData reads from the house,
+    # or the unstated mark); these fixtures STATE that code so the money
+    # assertions have a premise. The views never pin one. Test files only.
+    "apps/web/src/pages/receipts/next/ReceiptsOlder.test.tsx": "a fixture document that states its own currency, as ReceiptsNext.test.tsx's does",
+    "apps/web/src/pages/reports/next/rp-compare-checks.test.tsx": "a view context that states the house's currency, so the cutting's money can be asserted to print the stated code",
+    "apps/web/src/pages/reports/next/rp-compare.test.tsx": "a view context that states the house's currency, so the cutting's money can be asserted to print the stated code",
+    "apps/web/src/pages/reports/next/rp-flat-zoom.test.tsx": "a view context that states the house's currency, so the cutting's money can be asserted to print the stated code",
+    "apps/web/src/pages/reports/next/rp-goal-bullet.test.tsx": "a view context that states the house's currency, so the cutting's money can be asserted to print the stated code",
+    "apps/web/src/pages/reports/next/rp-matrix.test.tsx": "a view context that states the house's currency, so the cutting's money can be asserted to print the stated code",
+    "apps/web/src/pages/reports/next/rp-plot-keys.test.tsx": "a test-local axis formatter for a plot primitive that takes its format from the caller; plus a view context that states the house's currency",
+    "apps/web/src/pages/reports/next/rp-plot.test.tsx": "a test-local axis formatter for a plot primitive that takes its format from the caller; plus a view context that states the house's currency",
+    "apps/web/src/pages/reports/next/rp-rank-bars.test.tsx": "a view context that states the house's currency, so the cutting's money can be asserted to print the stated code",
+    "apps/web/src/pages/reports/next/rp-room-pareto.test.tsx": "a view context that states the house's currency, so the cutting's money can be asserted to print the stated code",
+    "apps/web/src/pages/reports/next/rp-stretch-plot.test.tsx": "a view context that states the house's currency, so the cutting's money can be asserted to print the stated code",
+    "apps/web/src/pages/reports/next/rp-stretch.test.ts": "a view context that states the house's currency, so the cutting's money can be asserted to print the stated code",
+    "apps/web/src/pages/reports/next/rp-table-bars.test.ts": "a view context that states the house's currency, so the cutting's money can be asserted to print the stated code",
+    "apps/web/src/pages/reports/next/rp-table-sort-dom.test.tsx": "a view context that states the house's currency, so the cutting's money can be asserted to print the stated code",
+    "apps/web/src/pages/reports/next/rp-tick-origin.test.tsx": "a test-local axis formatter for a plot primitive that takes its format from the caller",
+    "apps/web/src/pages/reports/next/rp-till-withheld.test.tsx": "a view context that states the house's currency, so the cutting's money can be asserted to print the stated code",
+    "apps/web/src/pages/reports/next/rp-unpriced-rows.test.ts": "a view context that states the house's currency, so the cutting's money can be asserted to print the stated code",
+    "apps/web/src/pages/reports/next/rp-zoom.test.ts": "a view context that states the house's currency, so the cutting's money can be asserted to print the stated code",
+    "apps/web/src/pages/reports/next/useReportsNextData.test.tsx": "the mocked /settings/currency answer: the house states its currency, so the hook's stated branch is exercised",
+    # The menu and drinks lanes' tests (merge-train B2, 2026-12-04). The drink
+    # cards, the try-a-price line and the dish words take their money
+    # formatter from the caller (`say` / `sayMoney`); these tests pass a
+    # test-local one, or a house fixture that STATES its currency. Test files only.
+    "apps/web/src/pages/__tests__/GetStarted.currency.test.tsx": "asserts the house is opened with the currency the person chose in the test (USD picked from the list), not a default",
+    "apps/web/src/pages/cellar/next/recipe/DrinkCards.shares.test.tsx": "a test-local money formatter handed to cards that take their format from the caller",
+    "apps/web/src/pages/cellar/next/recipe/DrinkCards.test.tsx": "a test-local money formatter handed to cards that take their format from the caller; plus a house fixture that states its currency",
+    "apps/web/src/pages/cellar/next/recipe/TryPrice.test.tsx": "a test-local money formatter handed to tryPriceSaid, which takes its format from the caller",
+    "apps/web/src/pages/cellar/next/recipe/dish-words.test.tsx": "a test-local money formatter handed to the dish words, which take their format from the caller",
+    "apps/web/src/pages/cellar/next/recipe/recipeWords.test.ts": "a test-local money formatter handed to the recipe words, which take their format from the caller",
     # The symbol map is keyed BY currency and returns '' for an unknown one.
     "apps/web/src/components/documents/canonical-format.ts": "symbol lookup keyed by the document's own currency; unknown renders unsymboled",
+    # Onboarding (merge-train B3, 2026-12-05). The house-contents proof test
+    # gives the document ROW a stated currency (USD) and asserts the page never
+    # prints it: the money is named only from the extracted currency. The
+    # literal is the premise the assertion refutes. Test file only.
+    "apps/web/src/pages/__tests__/HouseContents.proposal.test.tsx": "the document row states USD so the test can assert the page names the money only from the extracted currency, never from the row column",
 }
 
 TEST_HINTS = (".test.", ".spec.", "__tests__", "stories")

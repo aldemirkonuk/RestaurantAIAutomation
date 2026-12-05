@@ -49,6 +49,7 @@ import { queryKeys } from '../../../lib/query-keys';
 import { pendingSpotCountCount, watchSpotCountOutbox } from '../../../lib/spotCountOutbox';
 import { num, text } from '../../cellar/next/cellar-format';
 import { DRINK_WORDS, type HouseWords } from './iv-house-words';
+import type { GoodKind } from './iv-url';
 import { rowRecordRead } from '../../cellar/next/useCellarNextData';
 import type { MapTone } from '../command/CellarMapView';
 import type { InventoryItem as LegacyItem } from '../useInventoryPage';
@@ -750,6 +751,20 @@ function plural(n: number, one: string, many: string): string {
   return `${fmtCount(n)} ${n === 1 ? one : many}`;
 }
 
+/** A row's good kind from the row alone: food and supply say so, every other row is a drink. */
+export function ownGoodKind(r: InvRow): GoodKind {
+  return r.kind === 'food' || r.kind === 'supply' ? r.kind : 'drink';
+}
+
+/**
+ * True when a row's stock is a count of bottles: a drink whose unit is a
+ * bottle, or none recorded (a drink with no unit is in bottles, see `uom`).
+ * Grams, millilitres, each, packs, cases and kegs are not bottles.
+ */
+export function countsInBottles(r: InvRow, goodOf: (r: InvRow) => GoodKind = ownGoodKind): boolean {
+  return goodOf(r) === 'drink' && (r.uom === undefined || r.uom === null || r.uom === 'bottle');
+}
+
 /** Bottles at 1.5 days of cover or less that are not already out. */
 export function dryTomorrow(row: InvRow): boolean {
   return row.standing !== 'out' && row.runway !== null && row.runway < 1.5;
@@ -764,6 +779,7 @@ export function readSentence(
   currency: HouseCurrency,
   zonesReadable: boolean,
   words: HouseWords = DRINK_WORDS,
+  goodOf: (r: InvRow) => GoodKind = ownGoodKind,
   /**
    * False for a reader the gateway withholds cost from (staff; the inventory
    * route's cost interceptor, inventory-cost-for-role.ts). Their rows carry
@@ -774,7 +790,12 @@ export function readSentence(
 ): string {
   const n = rows.length;
   const read = rows.filter((r) => r.stock !== null);
-  const bottles = read.reduce((sum, r) => sum + Math.max(0, r.stock ?? 0), 0);
+  // Only a drink kept in bottles adds to the bottle sum. A mixed house's
+  // 2,000 g of sugar or 4 l of syrup is not 2,004 bottles (B2 walk: 3,706
+  // "bottles" where 149 were bottles); those rows are named, never summed.
+  const bottled = read.filter((r) => countsInBottles(r, goodOf));
+  const otherUnits = read.length - bottled.length;
+  const bottles = bottled.reduce((sum, r) => sum + Math.max(0, r.stock ?? 0), 0);
   const zoneIds = new Set<string>();
   for (const r of rows) for (const z of r.zones ?? []) if (z.locationId !== null && z.qty > 0) zoneIds.add(z.locationId);
   const parts: string[] = [];
@@ -790,13 +811,20 @@ export function readSentence(
         : read.length < n
           ? `${count}, ${fmtCount(read.length)} with stock read (${fmtCount(n - read.length)} could not be read)`
           : count;
-  } else {
+  } else if (otherUnits === 0) {
     first =
       read.length === 0
         ? `${count}; no ${words.one}'s stock could be read, so the bottle count is unknown`
         : read.length < n
           ? `${count}, ${plural(bottles, 'bottle', 'bottles')} on the ${fmtCount(read.length)} whose stock was read (${fmtCount(n - read.length)} could not be read)`
           : `${count}, ${plural(bottles, 'bottle', 'bottles')}`;
+  } else {
+    const others = `${fmtCount(otherUnits)} kept in other units ${otherUnits === 1 ? 'is' : 'are'} not added in`;
+    const unread = read.length < n ? `${fmtCount(n - read.length)} could not be read; ` : '';
+    first =
+      bottled.length === 0
+        ? `${count}, none kept in bottles (${unread}${others})`
+        : `${count}, ${plural(bottles, 'bottle', 'bottles')} on the ${fmtCount(bottled.length)} kept in bottles (${unread}${others})`;
   }
   if (zonesReadable && zoneIds.size > 0) first += ` across ${plural(zoneIds.size, 'zone', 'zones')}`;
   parts.push(`${first}.`);

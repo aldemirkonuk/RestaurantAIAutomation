@@ -965,8 +965,17 @@ export class MenusService {
         sourceBytes = Buffer.from(dto.data.fileBase64, "base64");
         sourceMime = sniffMime(sourceBytes);
       } else {
-        ({ items, issues: notes } = this.csvParser.read(dto.data.csvContent!));
-        sourceBytes = Buffer.from(dto.data.csvContent!, "utf8");
+        // `data` is checked only as an object, so its fields arrive as sent.
+        // The file's text must be text: an array or an object here would be
+        // read as something else, and `Buffer.from` sizes a buffer by an
+        // object's own `length`.
+        const csv: unknown = dto.data.csvContent;
+        if (typeof csv !== "string")
+          throw new BadRequestException(
+            "A spreadsheet is sent as its text (data.csvContent) or as the file (data.fileBase64). Nothing was read.",
+          );
+        ({ items, issues: notes } = this.csvParser.read(csv));
+        sourceBytes = Buffer.from(csv, "utf8");
         sourceMime = { mime: "text/csv", ext: "csv" };
       }
     } else {
@@ -4726,7 +4735,7 @@ export class MenusService {
     // The person's own answers: putting the checklist away, and "No team
     // yet" on the invite step (true stamps when it was said, false takes it
     // back). Both go in one write of the person's row.
-    const answers: Record<string, unknown> = {};
+    const answers: { checklist_dismissed?: boolean; no_team_yet_at?: string | null } = {};
     if (dto.checklist_dismissed !== undefined) {
       answers.checklist_dismissed = dto.checklist_dismissed;
     }
@@ -4767,7 +4776,11 @@ export class MenusService {
           .insert({
             user_id: userId,
             restaurant_id: restaurantId,
-            ...dismissed,
+            // Named, not spread, so the capture guard can read the columns
+            // (check_order_capture_contract.py). An answer not given is
+            // undefined, which the JSON body leaves out, as the spread did.
+            checklist_dismissed: dismissed.checklist_dismissed,
+            no_team_yet_at: dismissed.no_team_yet_at,
           });
         if (inserted.error?.code === "23505") {
           const again = await updateOwn();

@@ -171,7 +171,8 @@ function TieOutLine({ doc }: { doc: ProcurementDocument }) {
 function HeldCostNote({ docId }: { docId: string }) {
   const { activeRole, user } = useAuth();
   const mayRead = canSeeCreditLedger(activeRole, user?.role);
-  // Scoped by the active house through a header, so the key names the house.
+  // The gateway scopes this read by the active house through a header, so the
+  // key names the house, as PriceMovesNote's does (ADR 0051).
   const rid = useActiveRestaurantId();
   const q = useQuery({
     queryKey: ['receipts-next', 'held-costs', rid, docId],
@@ -1079,6 +1080,10 @@ function PriceMovesNote({ docId }: { docId: string }) {
   // The gateway scopes this read by the active house through a header, so the
   // key names the house: after a switch it never serves the last house's costs.
   const rid = useActiveRestaurantId();
+  // The server refuses this route to anyone but an owner or a manager
+  // (RolesGuard, PR 2981 seam gate), so staff are never sent: asking would be
+  // refused and then read here as "could not be read", a failure that did not
+  // happen. `mayRead` above is that rule; an unknown role is staff.
   const q = useQuery({
     queryKey: ['receipts-next', 'price-moves', rid, docId],
     queryFn: () => documentsApi.priceMoves(docId),
@@ -2875,7 +2880,6 @@ export default function ReceiptsNext() {
                 <button
                   type="button"
                   onClick={() => select(null)}
-                  data-rc-back=""
                   className="rc-ink mb-3 2xl:hidden"
                   style={{
                     fontFamily: SANS,

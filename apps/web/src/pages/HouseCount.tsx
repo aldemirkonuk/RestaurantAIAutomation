@@ -69,7 +69,7 @@ export default function HouseCount() {
       setLoad({ kind: 'failed' })
       return
     }
-    ;(async () => {
+    void (async () => {
       try {
         const [rows, names] = await Promise.all([getInventory(houseId), readLocationNames(houseId)])
         const goods = (Array.isArray(rows) ? rows : []).map(toCountGood).filter((g): g is CountGood => g !== null)

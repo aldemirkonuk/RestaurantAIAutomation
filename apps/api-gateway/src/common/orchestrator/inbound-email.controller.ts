@@ -139,7 +139,10 @@ export class InboundEmailController {
     // otherwise make `headerMap[name]` read an inherited function for a header
     // we never received. Reads below (`headerMap["from"]` etc.) then treat
     // that as a present value.
-    const headerMap: Record<string, string> = Object.create(null);
+    // Collected in a Map (header names are sender-written; a Map never
+    // writes a sender-chosen property name onto an object), then copied onto
+    // the null-prototype record the reads below and the event payload use.
+    const received = new Map<string, string>();
     // Trace headers keep their FIRST occurrence (onboarding-r110-g1). The
     // receiving server prepends its own verdict (Postmark: Received-SPF,
     // X-Spam-Tests), so a later copy is one the sender wrote, and letting it
@@ -151,21 +154,21 @@ export class InboundEmailController {
     const set = (name: string, value: string) => {
       if (TRACE_HEADERS.has(name)) {
         if (ambiguous.has(name)) return;
-        if (name in headerMap) {
-          delete headerMap[name];
+        if (received.has(name)) {
+          received.delete(name);
           ambiguous.add(name);
           return;
         }
       }
-      headerMap[name] = value;
+      received.set(name, value);
     };
     if (Array.isArray(b.Headers)) {
-      let received = 0;
+      let hops = 0;
       for (const h of b.Headers) {
         if (!h?.Name) continue;
         const name = String(h.Name).toLowerCase();
-        if (name === "received") received++;
-        else if (TRACE_HEADERS.has(name) && received >= 2) continue;
+        if (name === "received") hops++;
+        else if (TRACE_HEADERS.has(name) && hops >= 2) continue;
         set(name, String(h.Value ?? ""));
       }
     }
@@ -177,6 +180,10 @@ export class InboundEmailController {
       for (const [k, v] of Object.entries(b.headers))
         set(k.toLowerCase(), String(v ?? ""));
     }
+    const headerMap: Record<string, string> = Object.assign(
+      Object.create(null),
+      Object.fromEntries(received),
+    );
 
     const from: string =
       b.FromFull?.Email || b.From || b.from || headerMap["from"] || "";

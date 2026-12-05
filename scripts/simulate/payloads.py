@@ -40,6 +40,9 @@ payload the handler reads as empty, which then triggers the polling saga.
 
 from __future__ import annotations
 
+import math
+from collections.abc import Mapping, Sequence
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
 from scripts.simulate.service import Check
@@ -181,36 +184,75 @@ def idempotency_key(check: Check) -> str:
 GENERIC_SOURCE = "generic_webhook"
 
 
-def line_idempotency_key(
+#: Price token `saleLineKeys` writes when a line carries no readable price.
+NO_PRICE = "np"
+
+
+def _js_to_fixed_4(value: float) -> str:
+    """`Number(value).toFixed(4)`, exactly.
+
+    JavaScript picks the LARGER candidate on an exact tie of the binary value
+    (0.03125 -> "0.0313"), where Python's `format` rounds half to even
+    ("0.0312"). `Decimal(float)` is the exact binary value, and ROUND_HALF_UP
+    rounds away from zero, which is what `toFixed` does after taking the sign.
+    `-0` prints without its sign in JavaScript.
+    """
+    if value == 0:
+        value = 0.0
+    return str(Decimal(value).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP))
+
+
+def sale_line_keys(
     external_check_id: str,
-    external_item_id: str | None,
-    name: str,
-    line_no: int,
+    lines: Sequence[Mapping[str, Any]],
     *,
     source: str = GENERIC_SOURCE,
-) -> str:
-    """The key `applyStockEffects` computes for ONE LINE of a check.
+) -> list[str]:
+    """The idempotency key of EVERY line of one check, in line order.
 
-    Verbatim from `pos-hub.service.ts` (`applyStockEffects`, decision B15):
+    Mirrors `saleLineKeys` in `apps/api-gateway/src/pos-hub/sale-line.ts`
+    (r57 decision D2), which `applyStockEffects` calls once per check and reads
+    as `lineKeys[lineNo]`:
 
-        const idem = `pos:${source}:${check.externalCheckId}:${it.external_item_id ?? it.name}:${lineNo}`;
+        if (lineId) return `pos:${source}:${checkId}:L:${lineId}`;
+        const same = `${it.external_item_id ?? it.name}|${it.modifiers ?? ""}|${price}`;
+        return `pos:${source}:${checkId}:${same}:#${nth}`;
 
-    Two properties are load-bearing and neither is obvious:
+    Three properties are load-bearing:
 
-    * `lineNo` indexes **every** item on the check, food included. The loop
-      `for (let lineNo = 0; lineNo < items.length; lineNo++)` runs over the full
-      item list and only `continue`s past non-wine lines, so the wine on a check
-      whose first two lines are food is line 2, not line 0. An expectation that
-      numbered wine lines from zero would predict keys the hub never writes.
+    * The line's POSITION is not part of the key. A check re-sent with an
+      earlier line removed keeps every later line's key, so it is not depleted
+      a second time (the defect D2 closed).
+    * `nth` counts identical lines (same item, modifiers and unit price) over
+      the WHOLE check, food included, because `saleLineKeys` runs over the full
+      item list before the wine-only loop starts.
     * It is NOT `payloads.idempotency_key`. That function is the *Toast*
       envelope key (`<order_guid>:OrderCompleted`), one per check, computed by
-      `process_toast_webhook` on the other ingress entirely. The two live in the
-      same module because the same simulated check drives both doors, and
-      confusing them is why this one has its own name and its own test.
+      `process_toast_webhook` on the other ingress entirely.
 
-    Only lines that actually reach an RPC get a key: food never enters the
-    branch, and an unmapped or unresolvable line is queued in
-    `pos_unresolved_lines` before `idem` is computed. So an expectation records
-    `null` for those, not a key nothing will ever write.
+    Each line may carry `line_id`, `external_item_id`, `name`, `modifiers` and
+    `price`; a missing key reads as the adapter's null.
     """
-    return f"pos:{source}:{external_check_id}:{external_item_id or name}:{line_no}"
+    seen: dict[str, int] = {}
+    keys: list[str] = []
+    for line in lines:
+        raw_id = line.get("line_id")
+        line_id = "" if raw_id is None else str(raw_id).strip()
+        if line_id:
+            keys.append(f"pos:{source}:{external_check_id}:L:{line_id}")
+            continue
+        raw_price = line.get("price")
+        price = (
+            NO_PRICE
+            if raw_price is None or math.isnan(float(raw_price))
+            else _js_to_fixed_4(float(raw_price))
+        )
+        item = line.get("external_item_id")
+        if item is None:
+            item = line.get("name")
+        modifiers = line.get("modifiers")
+        same = f"{item}|{'' if modifiers is None else modifiers}|{price}"
+        nth = seen.get(same, 0)
+        seen[same] = nth + 1
+        keys.append(f"pos:{source}:{external_check_id}:{same}:#{nth}")
+    return keys

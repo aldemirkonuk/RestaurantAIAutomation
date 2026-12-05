@@ -15,6 +15,9 @@ import type { ReactElement } from 'react'
 import { MenuReviewScreen } from './MenuReviewScreen'
 import { getMenuPlan, makeMenuCurrent } from '../../services/api/menus'
 
+/** Every regex metacharacter escaped, backslash included: the text matches as written. */
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
 vi.mock('../../hooks/queries/useHouseCurrencyCode', () => ({ useHouseCurrencyCode: () => 'TRY' }))
 vi.mock('../../contexts/AuthContext', () => ({ useAuth: () => ({ activeRole: 'owner', user: { role: 'owner' } }) }))
 vi.mock('../../services/api/menus', async () => {
@@ -48,7 +51,7 @@ afterEach(() => {
 
 describe('the review folds on the house tokens', () => {
   it('the source chevron turns on ink at 160 ms and no old duration remains', () => {
-    expect(css).toMatch(new RegExp(`\\.mdv-rsrc__chev \\{[^}]*transition: transform 160ms ${INK.replace(/[()]/g, '\\$&')}`))
+    expect(css).toMatch(new RegExp(`\\.mdv-rsrc__chev \\{[^}]*transition: transform 160ms ${escapeRe(INK)}`))
     expect(css).not.toMatch(/220ms|280ms/)
     expect(tsx).not.toMatch(/duration-150/)
   })

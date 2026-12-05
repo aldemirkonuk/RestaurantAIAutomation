@@ -55,7 +55,10 @@ export class MenuGuestLinkController {
 
 /**
  * What a guest sees (r111 menu-g1). No sign-in; the house comes only from the
- * link row the token names. 60 a minute per address, cached for 60 s.
+ * link row the token names. 60 a minute per address. Never cached
+ * (`no-store`): a link the owner turns off or replaces stops opening the menu
+ * at once (ADR 0403 item 2), and a shared or browser cache would keep serving
+ * it for as long as it was allowed to (merge train B2 gate).
  */
 @ApiTags("public")
 @Controller("public/menus")
@@ -65,7 +68,7 @@ export class PublicMenuController {
   @Get(":token")
   @Public()
   @RateLimit({ limit: 60, windowSeconds: 60, keyPrefix: "public-menu" })
-  @Header("Cache-Control", "public, max-age=60")
+  @Header("Cache-Control", "no-store")
   @ApiOperation({
     summary: "The house's current menu for a guest: house name, sections, lines, printed marks and prices in the house money",
     description:

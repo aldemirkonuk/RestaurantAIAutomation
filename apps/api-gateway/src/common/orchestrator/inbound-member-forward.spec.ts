@@ -7,6 +7,8 @@ import { RabbitMqBridgeService } from "./rabbitmq-bridge.service";
 import { aligned, senderAuthenticated } from "./inbound-member-forward";
 import { MemberForwardIntakeService } from "../../procurement/documents/member-forward-intake.service";
 import { DocumentIntakeService } from "../../procurement/documents/document-intake.service";
+import { InboundEmailController } from "./inbound-email.controller";
+import { createHash } from "crypto";
 
 const HOUSE = "11111111-1111-4111-8111-111111111111";
 const OTHER_HOUSE = "99999999-9999-4999-8999-999999999999";
@@ -100,8 +102,7 @@ function setup(world: Partial<World> = {}) {
   (bridge as any).persistProspectAttachments = jest.fn(async () => []);
   const seen = new Map<string, string>();
   const ingest = jest.fn(async (input: any) => {
-    const sha = require("crypto")
-      .createHash("sha256")
+    const sha = createHash("sha256")
       .update(input.buffer)
       .digest("hex");
     const dup = seen.has(sha);
@@ -311,7 +312,6 @@ describe("intake's own sha256 lookup answers a repeat as a duplicate", () => {
 
 describe("the webhook keeps the receiving server's own verdict", () => {
   it("a Received-SPF the sender wrote further down cannot replace the first", () => {
-    const { InboundEmailController } = require("./inbound-email.controller");
     const c = new InboundEmailController({} as any, {} as any, {} as any);
     const norm = (c as any).normalizePayload({
       From: "owner@gmail.com",
@@ -343,7 +343,6 @@ describe("a sender-written Authentication-Results proves nothing", () => {
     { Name: "Authentication-Results", Value: forged },
   ];
   const norm = (Headers: unknown[]) => {
-    const { InboundEmailController } = require("./inbound-email.controller");
     const c = new InboundEmailController({} as any, {} as any, {} as any);
     return (c as any).normalizePayload({ From: "owner@gmail.com", Headers }).headers;
   };

@@ -14,6 +14,8 @@ import {
   UseGuards,
 } from "@nestjs/common";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
+import { RolesGuard } from "../auth/guards/roles.guard";
+import { Roles } from "../auth/decorators/roles.decorator";
 import { Public } from "../auth/decorators/public.decorator";
 import { CurrentUser } from "../auth/decorators/current-user.decorator";
 import { holdsHouseMoney } from "../procurement/documents/document-money-gate";
@@ -500,7 +502,19 @@ export class PosHubController {
     }
   }
 
+  /**
+   * A check's cost and margin are the house's purchase side, so this read is
+   * an owner's or a manager's (the line `seesHouseAmounts` draws: staff see
+   * counts, not money). `RolesGuard` is exact (ADR 0164): staff, a role-less
+   * session and `admin` get 403 before any consumption row is read. The class
+   * guard stays `JwtAuthGuard` alone, so no other pos-hub route changes.
+   * Found by the B2 merge-train walk (2026-12-04): a staff session read
+   * revenue 12, cost 3.5, margin 8.5, marginPct 70.8 here. Pinned by
+   * `check-margin-needs-a-manager.spec.ts` and `route-access.expected.json`.
+   */
   @Get("check-margin/:restaurantId/:checkId")
+  @UseGuards(RolesGuard)
+  @Roles("owner", "manager")
   @ApiOperation({
     summary: "A check's wine cost and margin, from the cost kept when each line sold",
     description:

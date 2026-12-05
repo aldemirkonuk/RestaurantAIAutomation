@@ -4,7 +4,6 @@
  */
 import { ForbiddenException } from "@nestjs/common";
 import {
-  HISTORY_CHUNK,
   PosHistoryImportService,
   houseDay,
 } from "./pos-history-import.service";

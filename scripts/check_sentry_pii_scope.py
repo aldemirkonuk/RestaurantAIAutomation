@@ -650,7 +650,35 @@ def _decorator_block(lines: list[str], i: int) -> str:
     return "\n".join(lines[start : end + 1])
 
 
-_CONTROLLER_RE = re.compile(r"""@Controller\(\s*["']([^"']*)["']""")
+_CONTROLLER_RE = re.compile(r"""@Controller\(([^)]*)\)""")
+_CONTROLLER_LITERAL_RE = re.compile(r"""\s*["']([^"']*)["']\s*""")
+
+
+def _controller_bases(text: str) -> list[tuple[int, str | None]]:
+    """(0-based line, base path) for every `@Controller(...)` in a file, in order.
+
+    A route belongs to the class decorated by the NEAREST `@Controller` above
+    it. The first version read only the FIRST `@Controller` in the file and
+    used it as the base for every route, so a second class in the same file
+    (menu-guest-link.controller.ts: `menus/guest-link`, then `public/menus`)
+    was checked under the wrong path, and a prefix guarding a route that does
+    not exist passed green while the real token route went unguarded (merge
+    train B2's gate found it). Comments are masked first so a doc mention of
+    `@Controller("x")` is not taken for a class. `@Controller()` is base "".
+    A non-literal argument is base None: unreadable, and refused by the caller
+    if a @Public() parameter route sits under it.
+    """
+    masked = _mask_noncode(text)
+    found: list[tuple[int, str | None]] = []
+    for m in _CONTROLLER_RE.finditer(masked):
+        arg = m.group(1)
+        if not arg.strip():
+            base: str | None = ""
+        else:
+            lit = _CONTROLLER_LITERAL_RE.fullmatch(arg)
+            base = "/" + lit.group(1).strip("/") if lit else None
+        found.append((_line_of(masked, m.start()) - 1, base))
+    return found
 
 
 def check_public_path_params(repo: Path) -> tuple[list[str], int]:
@@ -668,8 +696,7 @@ def check_public_path_params(repo: Path) -> tuple[list[str], int]:
     checked = 0
     for f in controllers:
         text = f.read_text(encoding="utf-8")
-        cm = _CONTROLLER_RE.search(text)
-        base = "/" + cm.group(1).strip("/") if cm else ""
+        bases = _controller_bases(text)
         lines = text.splitlines()
         # A @Public() method whose route argument is not a quoted literal cannot
         # be read by this scan. Refuse rather than skip: skipping leaves the
@@ -697,6 +724,16 @@ def check_public_path_params(repo: Path) -> tuple[list[str], int]:
             if not params:
                 continue
             checked += 1
+            owners = [b for at, b in bases if at < i]
+            base = owners[-1] if owners else ""
+            if base is None:
+                failures.append(
+                    f"{f.relative_to(repo)}:{i + 1}: @Public() route {route!r} "
+                    f"sits under a @Controller() whose path is not a quoted "
+                    f"literal, which this check cannot read. Use a string "
+                    f"literal so the full route is auditable."
+                )
+                continue
             full = (base + "/" + route.strip("/")).replace("//", "/")
             covered = any(pfx.rstrip("/") + "/" in full + "/" for pfx in prefixes)
             unclassified = [
@@ -724,7 +761,13 @@ def _token_path_prefixes(repo: Path) -> set[str]:
     m = re.search(
         r"TOKEN_PATH_PREFIXES\s*=\s*\[(.*?)\]", f.read_text(encoding="utf-8"), re.S
     )
-    return set(re.findall(r"""['"](/[^'"]*)['"]""", m.group(1))) if m else set()
+    if not m:
+        return set()
+    # Trailing // comments removed first, as check_sentry_token_routes.py does:
+    # a prefix QUOTED in a comment (`// was '/public/menus/'`) is not in the
+    # list, and must not read as covering a route.
+    body = re.sub(r"//[^\n]*", "", m.group(1))
+    return set(re.findall(r"""['"](/[^'"]*)['"]""", body))
 
 
 _FIXTURE_LISTS_TS = """
@@ -861,6 +904,85 @@ def _self_test_containers() -> list[str]:
     return failures
 
 
+_FIXTURE_TWO_CONTROLLERS_TS = """
+/**
+ * Mentions `@Controller("decoy")` in prose, which must not count.
+ */
+@Controller("menus/guest-link")
+@UseGuards(JwtAuthGuard)
+export class OwnerController {
+  @Get()
+  async get() {}
+}
+
+@Controller("public/menus")
+export class GuestController {
+  @Get(":token")
+  @Public()
+  async read(@Param("token") token: string) {}
+}
+"""
+
+_FIXTURE_UNREADABLE_CONTROLLER_TS = """
+@Controller(SHARE_BASE)
+export class ShareController {
+  @Get(":token")
+  @Public()
+  async read() {}
+}
+"""
+
+
+def _self_test_two_controllers() -> list[str]:
+    """Two controllers in one file: each route takes its OWN class's base.
+
+    The pre-fix scan used the file's first @Controller for every route, so the
+    prefixes merge train B2 shipped at a05dec6ce (`/guest-link/`, `/m/`) passed
+    while the real route, /public/menus/:token, was unguarded. The fixed scan
+    must fail on those prefixes and pass once `/public/menus/` is listed.
+    """
+    failures: list[str] = []
+    cases = (
+        ("a05dec6ce prefixes", _FIXTURE_TWO_CONTROLLERS_TS, "'/guest-link/', '/m/'", True),
+        ("fixed prefixes", _FIXTURE_TWO_CONTROLLERS_TS, "'/public/menus/', '/m/'", False),
+        ("unreadable controller", _FIXTURE_UNREADABLE_CONTROLLER_TS, "'/public/menus/'", True),
+        (
+            "prefix only quoted in a comment",
+            _FIXTURE_TWO_CONTROLLERS_TS,
+            "'/m/', // not '/public/menus/'",
+            True,
+        ),
+    )
+    with tempfile.TemporaryDirectory() as tmp:
+        for label, controller, prefixes, expect_fail in cases:
+            root = Path(tmp) / label.replace(" ", "-")
+            ctl = root / "apps/api-gateway/src/menus/x.controller.ts"
+            web = root / "apps/web/src/lib/error-tracking.ts"
+            ctl.parent.mkdir(parents=True)
+            web.parent.mkdir(parents=True)
+            ctl.write_text(controller, encoding="utf-8")
+            web.write_text(
+                f"const TOKEN_PATH_PREFIXES = [\n  {prefixes}\n] as const\n",
+                encoding="utf-8",
+            )
+            problems, checked = check_public_path_params(root)
+            if checked == 0:
+                failures.append(f"[two controllers: {label}] found nothing to check")
+            if bool(problems) != expect_fail:
+                failures.append(
+                    f"[two controllers: {label}] expected "
+                    f"{'a failure' if expect_fail else 'no failure'}, got {problems}"
+                )
+            if expect_fail and label.startswith("a05") and not any(
+                "/public/menus/:token" in pr for pr in problems
+            ):
+                failures.append(
+                    f"[two controllers: {label}] failed, but not on the real "
+                    f"route /public/menus/:token: {problems}"
+                )
+    return failures
+
+
 def _self_test() -> int:
     """Run each check against the pre-fix source and assert it fires."""
     global REPO
@@ -924,6 +1046,7 @@ def _self_test() -> int:
 
     REPO = real_repo
     failures.extend(_self_test_containers())
+    failures.extend(_self_test_two_controllers())
 
     if failures:
         print("FAIL — the guard does not behave as documented:")

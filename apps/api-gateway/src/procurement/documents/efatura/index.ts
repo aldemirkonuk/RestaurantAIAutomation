@@ -85,7 +85,7 @@ export function readEinvoiceFile(
   if (!looksLikeUbl(head)) {
     // An XML file the house sent as an invoice but that is not UBL is said,
     // not passed to the model as if it were a photo.
-    return xmlNamed && /^\s*(﻿)?</.test(head)
+    return xmlNamed && /^\s*(\uFEFF)?</.test(head)
       ? {
           kind: "refused",
           reason:

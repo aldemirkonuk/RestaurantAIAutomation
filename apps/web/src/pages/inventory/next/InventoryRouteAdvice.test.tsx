@@ -28,7 +28,7 @@ function useAdvice() {
   return useQuery({ queryKey: ['pricing-advice', 'r1'], queryFn: advice, staleTime: 30_000, retry: 1 });
 }
 vi.mock('./InventoryNext', () => ({
-  default: () => {
+  default: function InventoryNext() {
     useAdvice();
     return <main data-testid="next" />;
   },
