@@ -40,6 +40,7 @@ import type {
   SeenMark,
 } from './mail-format';
 import { READ_ALL_ID } from './mail-format';
+import { MAIL_INTAKE_ROUTE_LIVE } from './mail-intake-route';
 import { headWentBack, mergePeopleHead, mergeThreadHead, mergeThreadsHead } from './mail-merge';
 
 export const MAIL_POLL_MS = 30_000;
@@ -383,8 +384,10 @@ export function useStopReadingAll() {
 const intakeKey = (house: string) => ['mail-intake', house] as const;
 
 /**
- * GET /communications/letters/intake, read only while the intake sheet is open.
- * A 404 or 403 (route not deployed yet, or staff) is `absent`, which the sheet
+ * GET /communications/letters/intake, read only while the intake sheet is open
+ * and only once the gateway serves it (`MAIL_INTAKE_ROUTE_LIVE`; until then
+ * nothing is asked and the record is `absent`).
+ * A 404 or 403 (route not deployed, or staff) is `absent`, which the sheet
  * words as it always did; any other error is `failed`, which it never words as
  * "none". While the read is pending the sheet shows `absent`'s words.
  */
@@ -393,7 +396,7 @@ export function useMailIntake(enabled: boolean): IntakeRead {
   const q = useQuery<MailIntakeResponse>({
     queryKey: intakeKey(house),
     queryFn: async () => (await apiClient.get<MailIntakeResponse>('/communications/letters/intake')).data,
-    enabled: Boolean(house) && enabled,
+    enabled: Boolean(house) && enabled && MAIL_INTAKE_ROUTE_LIVE,
     retry: false,
     staleTime: 15_000,
   });
