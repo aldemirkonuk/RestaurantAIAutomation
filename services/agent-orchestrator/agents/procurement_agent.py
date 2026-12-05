@@ -93,6 +93,7 @@ off unless VOICE_ORDER_CALLS_ENABLED=true. Enforcement lives in PlivoVoiceClient
 here. See services/plivo_voice_client.py.
 """
 
+import re
 from typing import Dict, List, Any, Optional, TYPE_CHECKING
 from datetime import datetime
 
@@ -975,6 +976,43 @@ class ProcurementAgent(BaseAgent):
             self.logger.warning(f"_find_alternative_providers failed: {e}")
             return []
 
+    # A negated confirmation ("cannot confirm", "unable to accept", "we won't
+    # be able to honour") must be read as a refusal, not matched on the verb.
+    _NEGATED_CONFIRMATION = re.compile(
+        r"\b(?:cannot|can't|can not|couldn't|could not|unable to|not able to|"
+        r"won't|will not|wouldn't|would not|don't|do not|didn't|did not|"
+        r"not|never|unfortunately|regret to|no longer)\b(?:\W+\w+){0,4}?\W+"
+        r"(?:confirm\w*|accept\w*|approv\w*|agree\w*|honou?r\w*|fulfil\w*|"
+        r"supply|ship|deliver\w*)\b"
+    )
+    _CONFIRM_WORDS = re.compile(
+        r"\b(?:confirm(?:ed|s)?|approved|agreed|accept(?:ed|s)?|deal|"
+        r"order confirmed)\b"
+    )
+    _REJECT_WORDS = re.compile(r"\b(?:cancel\w*|reject\w*|unable|sorry|cannot)\b")
+    _UNAVAILABLE_WORDS = re.compile(r"\b(?:unavailable|out of stock|sold out)\b")
+
+    @classmethod
+    def _classify_vendor_email_intent(cls, text: str) -> str:
+        """Keyword intent for a vendor email. Refusals are tested first.
+
+        Order matters: the old code tested the confirm verbs before the refusal
+        words, so "we cannot confirm this order" confirmed it (AI-02). Whole-word
+        matches stop "undeal"-style substring hits.
+        """
+        text = text.lower()
+        if cls._NEGATED_CONFIRMATION.search(text) or cls._REJECT_WORDS.search(text):
+            return "rejection"
+        if cls._UNAVAILABLE_WORDS.search(text):
+            return "unavailable"
+        if cls._CONFIRM_WORDS.search(text):
+            return "confirmed"
+        if any(
+            w in text for w in ["price", "cost", "quote", "offer", "$", "per bottle"]
+        ):
+            return "price_update"
+        return "unknown"
+
     async def _handle_vendor_email_response(self, message: Dict[str, Any]) -> None:
         """Handle a vendor email response routed by EmailParsingAgent.
 
@@ -992,39 +1030,11 @@ class ProcurementAgent(BaseAgent):
 
         text = f"{subject} {body}".lower()
 
-        # Map email text to response_type
-        response_type = "unknown"
+        response_type = self._classify_vendor_email_intent(text)
+        # A price is never lifted from free text (AI-02): the keyword path only
+        # classifies intent; any figure a vendor states reaches a human through
+        # the structured extraction path, not a `$` regex over the email.
         parsed_price = None
-        if any(
-            w in text
-            for w in [
-                "confirm",
-                "approved",
-                "agreed",
-                "accept",
-                "deal",
-                "order confirmed",
-            ]
-        ):
-            response_type = "confirmed"
-        elif any(w in text for w in ["cancel", "reject", "unable", "sorry", "cannot"]):
-            response_type = "rejection"
-        elif any(w in text for w in ["unavailable", "out of stock", "sold out"]):
-            response_type = "unavailable"
-        elif any(
-            w in text for w in ["price", "cost", "quote", "offer", "$", "per bottle"]
-        ):
-            response_type = "price_update"
-
-            # Try to extract a price
-            import re
-
-            price_match = re.search(r"\$\s*(\d+(?:\.\d{1,2})?)", text)
-            if price_match:
-                try:
-                    parsed_price = float(price_match.group(1))
-                except ValueError:
-                    pass
 
         self.logger.info(
             f"Vendor email for order {order_id}: detected response_type={response_type}"
