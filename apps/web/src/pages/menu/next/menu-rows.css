@@ -1,0 +1,175 @@
+/* /menu rows: a pending discard dims; a discarded row leaves at once (the
+   page's own copy drops it, no exit hold); a new line inks in. The arrival is
+   the house's `ink` (cubic-bezier(0.16, 1, 0.3, 1) at 160 ms), opacity only,
+   as `mdv-stub-ink` is: no slide and no seal-tint wash, the seal being kept for
+   commitment (MOTIONS.md "No stamp"). Rows are not overlays, so ADR 0112's
+   no-exit-animation rule is untouched (r102 menu-motion-4, DD-r102-9/DD-r103-7). */
+.mdv-row {
+  transition: opacity 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.mdv-row[data-state='pending'] {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+.mdv-row[data-new='true'] {
+  animation: mdv-row-ink 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* r112 menu-g1: a line sold out today dims on the same transition (opacity only,
+   160 ms, the house ink curve) and stays usable: its "Back on" is in the row.
+   Reduced motion: the .mdv-row transition below is none, so the dim is instant. */
+.mdv-row[data-sold-out='true'] {
+  opacity: 0.55;
+}
+
+/* The toggle is a 44 px target on every width, not only under 600 px. */
+.mdv-sold-out {
+  min-height: 44px;
+  min-width: 44px;
+}
+
+@keyframes mdv-row-ink {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mdv-row {
+    transition: none;
+  }
+
+  .mdv-row[data-new='true'] {
+    animation: none;
+  }
+}
+
+/* Below 600 px a table of 5-7 columns is wider than the page: its actions (Change
+   price, Discard, Make current) sat past the edge of a scroller. Each line and each
+   kept menu is a stacked card instead, its actions 44 px high. Layout only: no
+   animation or transition is added (reduced motion changes nothing here). */
+@media (max-width: 599px) {
+  .mdv-cards,
+  .mdv-cards tbody,
+  .mdv-cards tr,
+  .mdv-cards td {
+    display: block;
+    width: auto;
+  }
+
+  /* The column heads are said once by the row's own words; kept for assistive tech. */
+  .mdv-cards thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  .mdv-cards tr {
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--paper-2);
+  }
+
+  .mdv-cards td {
+    padding: 2px 0;
+    border: 0;
+    text-align: left;
+  }
+
+  .mdv-cards td:empty {
+    display: none;
+  }
+
+  .mdv-cards td[data-label]::before {
+    content: attr(data-label) ': ';
+    opacity: 0.7;
+  }
+
+  .mdv-cards .mdv-acts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 8px;
+    white-space: normal !important;
+  }
+
+  .mdv-cards .cl-btn {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
+
+/* r108 menu-g10: a line's printed description in one line, its full text in
+   the title; its printed marks as plain chips. Layout only, no motion. */
+.mdv-line-desc {
+  display: block;
+  max-width: 36ch;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 12px;
+}
+
+.mdv-line-marks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+  font-size: 11px;
+}
+
+/* r108 menu-g14: a section's sub-heading inside the menu's table. */
+.mdv-section-row th {
+  text-align: left;
+  padding: 14px 12px 6px;
+  border-bottom: 1px solid var(--paper-2);
+}
+
+@media (max-width: 599px) {
+  .mdv-cards .mdv-section-row th {
+    display: block;
+  }
+}
+
+/* r110 menu-r110-5: every printed size of a line, as printed, under its name.
+   Layout only, no motion. */
+.mdv-line-sizes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  margin-top: 4px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Touch targets under 600 px (r107 walk finding 4): Put back, Put it back, the sheet download,
+   Add to menu and Add details were 18-30 px high. 44 px, centred; nothing else about them
+   moves. */
+@media (max-width: 599px) {
+  .mdv-touch {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    min-width: 44px;
+    max-width: 100%;
+    white-space: normal;
+    text-align: left;
+  }
+}
+
+/* The add form's fields and the version's date are 44 px on a phone (r109 walk: 19-30 px). Static. */
+@media (max-width: 599px) {
+  .mdv-touch-field {
+    min-height: 44px;
+    box-sizing: border-box;
+  }
+}

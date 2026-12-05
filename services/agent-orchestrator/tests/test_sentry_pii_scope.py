@@ -193,6 +193,18 @@ def test_scrub_lists_match_the_typescript_runtimes():
             "/api/v1/recommendations/digest/unsubscribe/TOK",
             "/api/v1/recommendations/digest/unsubscribe/<redacted>",
         ),
+        # merge train B2: the setup-reminder opt-out, the guest menu's token on its
+        # REAL public route (@Controller("public/menus") + @Get(":token")), and the
+        # web page it opens; the owner's /menus/guest-link takes no token and an
+        # ordinary /menus/<house id> is not a credential, so both stay legible
+        (
+            "/api/v1/house/setup-reminder/unsubscribe/TOK",
+            "/api/v1/house/setup-reminder/unsubscribe/<redacted>",
+        ),
+        ("/api/v1/public/menus/TOK", "/api/v1/public/menus/<redacted>"),
+        ("https://mudavym.com/m/TOK", "https://mudavym.com/m/<redacted>"),
+        ("/api/v1/menus/guest-link", "/api/v1/menus/guest-link"),
+        ("/api/v1/menus/1111", "/api/v1/menus/1111"),
         # only ONE segment goes, so the route stays legible to an on-call
         ("/api/v1/auth/invite/CODE/accept", "/api/v1/auth/invite/<redacted>/accept"),
         ("/invite/SECRET?x=1", "/invite/<redacted>"),

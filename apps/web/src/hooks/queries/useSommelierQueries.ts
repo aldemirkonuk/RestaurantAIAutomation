@@ -19,11 +19,11 @@ export interface SommelierConversation {
   updated_at: string
 }
 
-const TABLE = 'sommelier_conversations'
+const SOMMELIER_CONVERSATIONS_TABLE = 'sommelier_conversations'
 
 async function fetchConversations(userId: string): Promise<SommelierConversation[]> {
   const { data, error } = await supabase
-    .from(TABLE)
+    .from(SOMMELIER_CONVERSATIONS_TABLE)
     .select('*')
     .eq('user_id', userId)
     .order('updated_at', { ascending: false })
@@ -40,7 +40,7 @@ async function upsertConversation(
   conv: Omit<SommelierConversation, 'created_at' | 'updated_at'>,
 ): Promise<SommelierConversation> {
   const { data, error } = await supabase
-    .from(TABLE)
+    .from(SOMMELIER_CONVERSATIONS_TABLE)
     .upsert(
       { ...conv, updated_at: new Date().toISOString() },
       { onConflict: 'id' },
@@ -53,7 +53,7 @@ async function upsertConversation(
 }
 
 async function deleteConversation(id: string): Promise<void> {
-  const { error } = await supabase.from(TABLE).delete().eq('id', id)
+  const { error } = await supabase.from(SOMMELIER_CONVERSATIONS_TABLE).delete().eq('id', id)
   if (error) throw error
 }
 

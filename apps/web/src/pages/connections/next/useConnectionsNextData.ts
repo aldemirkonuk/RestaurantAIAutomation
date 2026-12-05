@@ -711,12 +711,12 @@ export function useConnectionsNextData() {
     queryFn: async (): Promise<ArchiveVM> => {
       const { data } = await apiClient.get<{ archive: ArchiveVM }>(
         '/communications/archive',
-      )
-      return data.archive
+      );
+      return data.archive;
     },
     enabled: on,
     staleTime: 60_000,
-  })
+  });
 
   /* read 9 — the distributors measured for THIS house's own state (ADR 0126).
      `/me` rather than `/catalog`: the register holds entries for jurisdictions
@@ -890,6 +890,8 @@ export function useConnectionsNextData() {
       documentId: string | null;
       duplicate: boolean;
       document: { docType?: string; warnings?: string[] } | null;
+      /** Set when this vendor's same-numbered paper is already on file. */
+      duplicateOf?: { documentId: string; docNumber: string };
       catalog?: CatalogueAdmissionVM;
     }> => {
       const { data } = await apiClient.post('/procurement/documents', {

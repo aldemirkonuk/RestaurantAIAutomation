@@ -30,6 +30,7 @@
  * tuck on early release); row settle for the doc open; ink micro-states.
  */
 
+import { invalidateItemReads } from '../../inventory/next/item-queries';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useMudavymDesign } from '../../../lib/mudavym/useMudavymDesign';
@@ -68,7 +69,8 @@ import {
   sentence,
   serverMessage,
 } from './rc2-format';
-import { DOC_TYPE_LABELS, nameCarriesYear } from '../../../components/documents/canonical-format';
+import { DOC_TYPE_LABELS, nameCarriesYear, unitWord } from '../../../components/documents/canonical-format';
+import { qtyUnitWord, takesPackSize } from './lineUnits';
 import { SwipeToConfirm } from './SwipeToConfirm';
 import { readLaneRows, writeLaneRows } from './laneMemory';
 import {
@@ -76,6 +78,7 @@ import {
   useActiveRestaurantId,
   useReceiptsNextData,
 } from './useReceiptsNextData';
+import { ReceiptsIntake } from './ReceiptsIntake';
 
 // The credit ledger is this page's second lane (ADR 0149 row 22). `/credits`
 // lands here as `?tab=credits`. Until 2026-09-25 that tab lazy-loaded the
@@ -142,6 +145,62 @@ function TieOutLine({ doc }: { doc: ProcurementDocument }) {
       The total is off by{' '}
       {doc.tie_out_delta == null ? EM : fmtMoney(Math.abs(doc.tie_out_delta), doc.currency)} from the lines.
     </span>
+  );
+}
+
+/**
+ * A paper whose cost is held because the house has not said how it treats tax
+ * says so (r107, DD-r106-23): the lots stay provisional and nothing else on the
+ * page told the reader why. Shown only to who may read it (the gateway refuses
+ * anyone else). A FAILED read says it could not read, never "nothing held".
+ */
+function HeldCostNote({ docId }: { docId: string }) {
+  const { activeRole, user } = useAuth();
+  const mayRead = canSeeCreditLedger(activeRole, user?.role);
+  // The gateway scopes this read by the active house through a header, so the
+  // key names the house, as PriceMovesNote's does (ADR 0051).
+  const rid = useActiveRestaurantId();
+  const q = useQuery({
+    queryKey: ['receipts-next', 'held-costs', rid, docId],
+    queryFn: () => documentsApi.heldCosts(docId),
+    enabled: mayRead,
+    staleTime: 60_000,
+    retry: false,
+  });
+  if (!mayRead) return null;
+  if (q.isError)
+    return (
+      <p role="status" style={{ fontSize: 11.5, color: 'var(--ink-2, #4F473C)', margin: '8px 0 0' }}>
+        Whether this paper&rsquo;s cost is held could not be read.
+      </p>
+    );
+  if (!q.data || q.data.held.length === 0) return null;
+  // The tax sentence is for a hold that IS the tax basis (r108): a paper held
+  // for a missing exchange rate or an unreadable line says the server's own reason.
+  const taxHolds = q.data.held.filter((h) => h.cause === 'tax_basis');
+  const others = q.data.held.filter((h) => h.cause !== 'tax_basis');
+  const sentences: string[] = [];
+  if (taxHolds.length > 0 && !q.data.taxBasisKnown)
+    sentences.push(
+      `Tax basis unknown \u2014 ${
+        taxHolds.length === 1
+          ? 'one item on this paper keeps a provisional cost'
+          : `${taxHolds.length} items on this paper keep a provisional cost`
+      } until the house says how it treats the tax it pays.`,
+    );
+  if (others.length > 0) {
+    const why = others[0].why.replace(/\s*The lot stays provisional\.?$/, '').trim();
+    sentences.push(
+      `${why.charAt(0).toUpperCase()}${why.slice(1)}${/[.!?]$/.test(why) ? '' : '.'}${
+        others.length > 1 ? ` ${others.length - 1} more ${others.length - 1 === 1 ? 'item is' : 'items are'} held too.` : ''
+      }`,
+    );
+  }
+  if (sentences.length === 0) return null;
+  return (
+    <p role="status" style={{ fontSize: 11.5, color: 'var(--ink-2, #4F473C)', margin: '8px 0 0' }}>
+      {sentences.join(' ')}
+    </p>
   );
 }
 
@@ -451,12 +510,15 @@ function EditCell({
   ariaLabel,
   locked,
   nullable = true,
+  validate,
   onCommit,
 }: {
   value: number | null;
   ariaLabel: string;
   locked: boolean;
   nullable?: boolean;
+  /** Refuses a figure the field cannot hold (a pack of 0.5), in place. */
+  validate?: (n: number) => boolean;
   onCommit: (next: number | null) => void;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
@@ -470,7 +532,11 @@ function EditCell({
   const commit = () => {
     if (draft === null) return;
     const parsed = parseCell(draft);
-    if (parsed === 'invalid' || (parsed === null && !nullable)) {
+    if (
+      parsed === 'invalid' ||
+      (parsed === null && !nullable) ||
+      (parsed !== null && validate && !validate(parsed))
+    ) {
       setBad(true);
       return;
     }
@@ -713,6 +779,8 @@ export function PaperPane({
 const EDITABLE_FIELDS = [
   // `head` is the column's word, which a phone prints above each figure (W35).
   { key: 'qty', patch: 'qty', label: 'Quantity', head: 'Qty', nullable: false },
+  // Only on a line counted in cases, packs or split cases (`takesPackSize`).
+  { key: 'pack_size', patch: 'packSize', label: 'Bottles per case', head: 'Per', nullable: false },
   { key: 'unit_price', patch: 'unitPrice', label: 'Unit price', head: 'Unit', nullable: true },
   { key: 'line_total', patch: 'lineTotal', label: 'Line total', head: 'Total', nullable: true },
 ] as const;
@@ -1123,6 +1191,8 @@ function DocView({ doc, onVerified }: { doc: ProcurementDocument; onVerified: (v
     mutationFn: (challenge?: string | null) => documentsApi.verify(doc.id, challenge),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['receipts-next'] });
+      // A verified paper settles costs: a warm good's figures must not predate it.
+      invalidateItemReads(qc, rid);
       onVerified(sealByKeyboard.current);
     },
   });
@@ -1382,6 +1452,7 @@ function DocView({ doc, onVerified }: { doc: ProcurementDocument; onVerified: (v
       <CardPart label="The money">
         <CurrencyBlock doc={shownDoc} onChanged={() => void detailQ.refetch()} />
         <PriceMovesNote docId={doc.id} />
+        <HeldCostNote docId={doc.id} />
       </CardPart>
 
       {/*
@@ -1438,6 +1509,7 @@ function DocView({ doc, onVerified }: { doc: ProcurementDocument; onVerified: (v
                   <tr role="row" style={{ fontFamily: MONO, fontSize: 9, letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--ink-4, #665D50)' }}>
                     <th role="columnheader" style={{ textAlign: 'left', padding: '4px 6px' }}>Line</th>
                     <th role="columnheader" style={{ textAlign: 'right', padding: '4px 6px' }}>Qty</th>
+                    <th role="columnheader" style={{ textAlign: 'right', padding: '4px 6px' }}>Per</th>
                     <th role="columnheader" style={{ textAlign: 'right', padding: '4px 6px' }}>Unit</th>
                     <th role="columnheader" style={{ textAlign: 'right', padding: '4px 6px' }}>Total</th>
                     <th role="columnheader" style={{ textAlign: 'left', padding: '4px 6px' }}>Order line</th>
@@ -1451,6 +1523,10 @@ function DocView({ doc, onVerified }: { doc: ProcurementDocument; onVerified: (v
                         {l.vintage && !nameCarriesYear(l.description, l.vintage) ? ` · ${l.vintage}` : ''}
                       </td>
                       {EDITABLE_FIELDS.map((f) => {
+                        // A bottle line has no pack to say: an empty cell, not an input.
+                        if (f.key === 'pack_size' && !takesPackSize(l.uom)) {
+                          return <td key={f.key} role="cell" data-cell={f.key} style={{ padding: '5px 6px' }} />;
+                        }
                         const k = `${l.id}:${f.key}`;
                         const was = k in originals ? originals[k] : undefined;
                         const changed = was !== undefined && was !== l[f.key];
@@ -1461,15 +1537,33 @@ function DocView({ doc, onVerified }: { doc: ProcurementDocument; onVerified: (v
                               ariaLabel={`${f.label}, line ${l.line_no}`}
                               locked={!editable}
                               nullable={f.nullable}
+                              /* A pack is a whole count of at least one bottle. */
+                              validate={f.key === 'pack_size' ? (n) => Number.isInteger(n) && n >= 1 : undefined}
                               onCommit={(v) => {
                                 if (v === null && !f.nullable) return;
                                 commitEdit(l, f.key, f.patch, v);
                               }}
                             />
+                            {f.key === 'qty' && l.uom && (
+                              <span
+                                data-testid="line-unit"
+                                style={{ marginLeft: 4, fontSize: 10.5, color: 'var(--ink-4, #665D50)' }}
+                              >
+                                {qtyUnitWord(l.uom, l.qty)}
+                              </span>
+                            )}
+                            {f.key === 'unit_price' && l.price_base_qty != null && l.price_base_qty !== 1 && (
+                              <div
+                                data-testid="line-price-base"
+                                style={{ fontSize: 9.5, color: 'var(--ink-4, #665D50)', marginTop: 2 }}
+                              >
+                                per {l.price_base_qty} {unitWord(l.price_base_uom ?? l.uom, l.price_base_qty)}
+                              </div>
+                            )}
                             {changed && (
                               <div style={{ fontFamily: MONO, fontSize: 9.5, color: 'var(--ink-4, #665D50)', marginTop: 2 }}>
                                 <span>
-                                  extracted {was == null ? EM : f.key === 'qty' ? was : fmtMoney(was, shownDoc.currency)}
+                                  extracted {was == null ? EM : f.key === 'qty' || f.key === 'pack_size' ? was : fmtMoney(was, shownDoc.currency)}
                                 </span>{' '}
                                 <button
                                   type="button"
@@ -1701,6 +1795,7 @@ export default function ReceiptsNext() {
       verified: rememberedVerified,
     });
   }, [allLanesKnown, data.isError, laneRid, rememberedQueue, rememberedClean, rememberedVerified]);
+  const rid = useActiveRestaurantId();
   const [searchParams, setSearchParams] = useSearchParams();
   const { activeRole, user } = useAuth();
   const creditsOffered = canSeeCreditLedger(activeRole, user?.role);
@@ -1927,6 +2022,7 @@ export default function ReceiptsNext() {
           .rc-lines tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 8px; row-gap: 6px; padding: 8px 0 }
           .rc-lines td { display: block; min-width: 0; max-width: none !important; padding: 0 !important; text-align: left !important }
           .rc-lines td[data-cell="line"], .rc-lines td[data-cell="order"] { grid-column: 1 / -1 }
+          .rc-lines td[data-cell="pack_size"]:not([data-label]) { display: none }
           .rc-lines td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 2px; font-family: ${MONO}; font-size: 9px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-4, #665D50) }
           .rc-lines input { max-width: 100% }
         }
@@ -2048,6 +2144,8 @@ export default function ReceiptsNext() {
             this is not an empty queue.
           </div>
         )}
+
+        <ReceiptsIntake rid={rid} onOpen={(id) => select(id)} />
 
         {data.isError && (
           <div

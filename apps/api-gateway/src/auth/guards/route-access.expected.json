@@ -60,6 +60,7 @@
     "manager"
   ],
   "GET /analytics/consultants/:restaurantId (AnalyticsController.getConsultants)": "open",
+  "GET /recipes/:restaurantId/items/:itemId/drinks (DishesController.drinksUsingItem)": "open",
   "PUT /analytics/consultants/:restaurantId/toggle (AnalyticsController.toggleConsultants)": "open",
   "POST /analytics/consult/:restaurantId (AnalyticsController.consult)": "open",
   "GET /analytics/menu-engineering/:restaurantId (AnalyticsController.getMenuEngineering)": "open",
@@ -67,6 +68,10 @@
   "GET /analytics/seasonality/:restaurantId (AnalyticsController.getSeasonality)": "open",
   "GET /analytics/cashflow/:restaurantId (AnalyticsController.getCashflow)": "open",
   "GET /analytics/wine/:restaurantId/:masterWineId (AnalyticsController.getWine360)": "open",
+  "DELETE /recipes/:restaurantId/dishes/:dishId (DishesController.removeDish)": [
+    "owner",
+    "manager"
+  ],
   "GET /analytics/pos-revenue/:restaurantId (AnalyticsController.getPosRevenue)": "open",
   "GET /analytics/overview/:restaurantId (AnalyticsController.getOverview)": "open",
   "GET /analytics/recommendations/:restaurantId (AnalyticsController.getRecommendations)": "open",
@@ -74,6 +79,7 @@
   "POST /analytics/recommendations/:restaurantId/bulk-action (AnalyticsController.bulkRecommendationAction)": "open",
   "GET /analytics/recommendations/:restaurantId/actions (AnalyticsController.listRecommendationActions)": "open",
   "GET /analytics/recommendations/:restaurantId/snoozed-for-me (AnalyticsController.listSnoozedForMe)": "open",
+  "GET /recipes/:restaurantId/drinks/figures (DishesController.drinkFigures)": "open",
   "POST /analytics/recommendations/:restaurantId/snoozed-for-me/wake (AnalyticsController.wakeForMe)": "open",
   "GET /analytics/recommendations/:restaurantId/history (AnalyticsController.recommendationHistory)": "open",
   "GET /analytics/exclusions/:restaurantId (AnalyticsController.listDayExclusions)": "open",
@@ -132,6 +138,7 @@
     "null"
   ],
   "POST /auth/login (AuthController.login)": "open",
+  "GET /recipes/:restaurantId/menu-prices (DishesController.menuPrices)": "open",
   "POST /auth/dev-bypass-login (AuthController.devBypassLogin)": "open",
   "POST /auth/register (AuthController.register)": "open",
   "POST /auth/register/account (AuthController.registerAccount)": "open",
@@ -139,6 +146,10 @@
   "POST /auth/register/house (AuthController.createFirstHouse)": "open",
   "POST /auth/oauth/google (AuthController.loginWithGoogle)": "open",
   "POST /auth/oauth/microsoft (AuthController.loginWithMicrosoft)": "open",
+  "PUT /recipes/:restaurantId/items/:itemId/weights (RecipesController.stateWeights)": [
+    "owner",
+    "manager"
+  ],
   "POST /auth/refresh (AuthController.refresh)": "open",
   "POST /auth/logout (AuthController.logout)": "open",
   "GET /auth/me (AuthController.getProfile)": "open",
@@ -146,6 +157,14 @@
   "POST /auth/me/password (AuthController.changePassword)": "open",
   "POST /auth/request-password-reset (AuthController.requestPasswordReset)": "open",
   "POST /auth/reset-password (AuthController.resetPassword)": "open",
+  "GET /recipes/:restaurantId/dishes/from-menu (DishesController.menuDishes)": [
+    "owner",
+    "manager"
+  ],
+  "POST /recipes/:restaurantId/dishes/from-menu (DishesController.addMenuDishes)": [
+    "owner",
+    "manager"
+  ],
   "GET /auth/me/linked-providers (AuthController.getLinkedProviders)": "open",
   "POST /auth/me/link/:provider (AuthController.linkProvider)": "open",
   "DELETE /auth/me/link/:provider (AuthController.unlinkProvider)": "open",
@@ -153,6 +172,14 @@
   "DELETE /auth/me (AuthController.deleteAccount)": "open",
   "GET /auth/me/role (AuthController.getMyRole)": "open",
   "POST /auth/invite/:code/accept (AuthController.acceptInviteAsAuthed)": "open",
+  "GET /recipes/:restaurantId/drinks/from-menu (DishesController.menuDrinks)": [
+    "owner",
+    "manager"
+  ],
+  "POST /recipes/:restaurantId/drinks/from-menu (DishesController.addMenuDrinks)": [
+    "owner",
+    "manager"
+  ],
   "GET /auth/verify (AuthController.verifyToken)": "open",
   "POST /auth/register/restaurant (AuthController.registerRestaurant)": "open",
   "GET /auth/invite/:code (AuthController.getInvitePreview)": "open",
@@ -163,11 +190,34 @@
   "POST /auth/join (AuthController.joinViaInvite)": "open",
   "POST /auth/verify-email (AuthController.verifyEmail)": "open",
   "POST /auth/resend-verification (AuthController.resendVerification)": "open",
+  "POST /auth/change-unverified-email (AuthController.changeUnverifiedEmail)": "open",
   "POST /auth/switch-restaurant (AuthController.switchRestaurant)": "open",
+  "GET /recipes/:restaurantId/dishes/figures (DishesController.dishFigures)": "open",
   "GET /auth/houses (AuthController.houses)": "open",
   "POST /auth/held-memberships/accept (AuthController.acceptHeldMembership)": "open",
   "GET /auth/check-email (AuthController.checkEmail)": "open",
   "POST /auth/sign-in-methods (AuthController.signInMethods)": "open",
+  "GET /beverages/:restaurantId (BeveragesController.listBeverages)": "open",
+  "GET /cocktails/:restaurantId (BeveragesController.listCocktails)": "open",
+  "GET /beverages/:restaurantId/registers/:register (BeveragesController.readRegister)": "open",
+  "GET /beverages/:restaurantId/row-record (BeveragesController.readRowRecord)": "open",
+  "POST /cocktails/:restaurantId (BeveragesController.createCocktail)": [
+    "owner",
+    "manager"
+  ],
+  "PATCH /cocktails/:restaurantId/:cocktailId (BeveragesController.updateCocktail)": [
+    "owner",
+    "manager"
+  ],
+  "DELETE /cocktails/:restaurantId/:cocktailId (BeveragesController.deleteCocktail)": [
+    "owner",
+    "manager"
+  ],
+  "GET /cocktails/:restaurantId/:cocktailId/ingredients (BeveragesController.readIngredients)": "open",
+  "PUT /cocktails/:restaurantId/:cocktailId/ingredients (BeveragesController.setIngredients)": [
+    "owner",
+    "manager"
+  ],
   "GET /commodity-index/status (CommodityController.status)": [
     "owner",
     "manager"
@@ -429,6 +479,25 @@
     "admin",
     "null"
   ],
+  "GET /pos-hub/providers (PosHubController.getProviders)": "open",
+  "GET /pos-hub/status/:restaurantId (PosHubController.getStatus)": "open",
+  "POST /pos-hub/webhook/:provider/:restaurantId (PosHubController.webhook)": "open",
+  "POST /pos-hub/import/:restaurantId (PosHubController.importChecks)": "open",
+  "GET /pos-hub/mappings/:restaurantId (PosHubController.listMappings)": "open",
+  "POST /pos-hub/mappings/:restaurantId (PosHubController.upsertMapping)": "open",
+  "GET /pos-hub/mappings/:restaurantId/sale-unit-review (PosHubController.saleUnitReview)": "open",
+  "POST /pos-hub/mappings/:restaurantId/sale-unit (PosHubController.setSaleUnitBatch)": "open",
+  "POST /pos-hub/mappings/:restaurantId/:mappingId/sale-unit (PosHubController.setSaleUnit)": "open",
+  "POST /pos-hub/catalog-match/:restaurantId (PosHubController.catalogMatch)": "open",
+  "GET /pos-hub/catalog-match/:restaurantId/proposals (PosHubController.listProposals)": "open",
+  "POST /pos-hub/catalog-match/:restaurantId/proposals/approve (PosHubController.approveProposals)": "open",
+  "POST /pos-hub/catalog-match/:restaurantId/proposals/:proposalId/approve (PosHubController.approveProposal)": "open",
+  "POST /pos-hub/catalog-match/:restaurantId/proposals/:proposalId/reject (PosHubController.rejectProposal)": "open",
+  "GET /pos-hub/unresolved/:restaurantId (PosHubController.listUnresolved)": "open",
+  "GET /pos-hub/check-margin/:restaurantId/:checkId (PosHubController.checkMargin)": [
+    "owner",
+    "manager"
+  ],
   "GET /price-index/status (PriceIndexController.status)": [
     "owner",
     "manager"
@@ -505,6 +574,9 @@
   "PATCH /procurement/documents/:id/currency (DocumentsController.restateCurrency)": "open",
   "POST /procurement/documents/:id/verify-seal-challenge (DocumentsController.mintVerifySeal)": "open",
   "POST /procurement/documents/:id/verify (DocumentsController.verify)": "open",
+  "GET /procurement/documents/arrivals (DocumentsController.arrivals)": "open",
+  "GET /procurement/documents/export/verified.csv (DocumentsController.exportVerified)": "open",
+  "GET /procurement/documents/:id/held-costs (DocumentsController.heldCosts)": "open",
   "POST /procurement/receiving/orders/:id/door (ReceivingController.door)": "open",
   "GET /procurement/receiving/orders/:id/history (ReceivingController.lineHistory)": [
     "owner",
@@ -528,6 +600,71 @@
     "owner",
     "manager"
   ],
+  "GET /recipes/:restaurantId/dishes (DishesController.listDishes)": "open",
+  "POST /recipes/:restaurantId/dishes (DishesController.createDish)": [
+    "owner",
+    "manager"
+  ],
+  "POST /recipes/:restaurantId/dishes/take-menu-prices (DishesController.takeMenuPrices)": [
+    "owner",
+    "manager"
+  ],
+  "POST /recipes/:restaurantId/dishes/take-off-menu (DishesController.takeOffMenu)": [
+    "owner",
+    "manager"
+  ],
+  "PATCH /recipes/:restaurantId/dishes/:dishId (DishesController.updateDish)": [
+    "owner",
+    "manager"
+  ],
+  "PATCH /recipes/:restaurantId/dishes/:dishId/yield (DishesController.setYield)": [
+    "owner",
+    "manager"
+  ],
+  "GET /recipes/:restaurantId/dishes/:dishId (DishesController.getDishRecipe)": "open",
+  "GET /recipes/:restaurantId/dishes/:dishId/versions (DishesController.listDishVersions)": "open",
+  "GET /recipes/:restaurantId/dishes/:dishId/versions/:versionId (DishesController.readDishVersion)": "open",
+  "PUT /recipes/:restaurantId/dishes/:dishId (DishesController.saveDishRecipe)": [
+    "owner",
+    "manager"
+  ],
+  "POST /recipes/:restaurantId/dishes/:dishId/cost-preview (DishesController.previewDishCost)": [
+    "owner",
+    "manager"
+  ],
+  "GET /recipes/:restaurantId/items/:itemId/dishes (DishesController.dishesUsingItem)": "open",
+  "GET /recipes/:restaurantId/drinks/cards (DishesController.drinkCards)": "open",
+  "GET /recipes/:restaurantId/cocktails/:cocktailId/sold-through (DishesController.cocktailSoldThrough)": "open",
+  "GET /recipes/:restaurantId/dishes/:dishId/sold-through (DishesController.dishSoldThrough)": "open",
+  "GET /recipes/:restaurantId/cocktails/:cocktailId/sold (DishesController.drinkSold)": "open",
+  "GET /recipes/:restaurantId/drinks/loose-lines (LooseLinesController.looseLines)": [
+    "owner",
+    "manager"
+  ],
+  "POST /recipes/:restaurantId/shelf/match (DishesController.matchShelf)": [
+    "owner",
+    "manager"
+  ],
+  "PUT /recipes/:restaurantId/cocktails/:cocktailId/photo (DrinkPhotoController.put)": [
+    "owner",
+    "manager"
+  ],
+  "DELETE /recipes/:restaurantId/cocktails/:cocktailId/photo (DrinkPhotoController.remove)": [
+    "owner",
+    "manager"
+  ],
+  "GET /recipes/:restaurantId/cocktails/:cocktailId (RecipesController.getRecipe)": "open",
+  "GET /recipes/:restaurantId/cocktails/:cocktailId/versions (RecipesController.listVersions)": "open",
+  "PUT /recipes/:restaurantId/cocktails/:cocktailId (RecipesController.saveRecipe)": [
+    "owner",
+    "manager"
+  ],
+  "POST /recipes/:restaurantId/cocktails/:cocktailId/cost-preview (RecipesController.previewCost)": [
+    "owner",
+    "manager"
+  ],
+  "GET /recipes/:restaurantId/cocktails/:cocktailId/versions/:versionId (RecipesController.readVersion)": "open",
+  "GET /recipes/:restaurantId/shelf (RecipesController.shelf)": "open",
   "POST /reports/exports (ReportExportsController.request)": [
     "owner",
     "manager"

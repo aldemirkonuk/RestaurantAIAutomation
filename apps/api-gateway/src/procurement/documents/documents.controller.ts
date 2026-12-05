@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Header,
   Headers,
   HttpException,
   HttpStatus,
@@ -24,6 +25,8 @@ import { Roles } from "../../auth/decorators/roles.decorator";
 import { CurrentUser } from "../../auth/decorators/current-user.decorator";
 import { DatabaseService } from "../../database/database.service";
 import { DocumentIntakeService } from "./document-intake.service";
+import { houseIdsFor } from "./house-ids";
+import { verifiedCsv, type ExportRow } from "./documents-export";
 import {
   ApplyExtractionDto,
   CorrectFieldDto,
@@ -38,6 +41,7 @@ import {
 import { DeliverySpineService } from "../canonical/delivery-spine.service";
 import { DocumentCorrectionService } from "../canonical/document-correction.service";
 import { createHash } from "node:crypto";
+import { composePages, ComposePagesError } from "./compose-pages";
 import { looksLikeEdi832 } from "../../distributor-feed/parse-edi832";
 import { DISTRIBUTORS } from "../../distributor-feed/distributor-feed.registry";
 import { CatalogIngestService } from "../../distributor-feed/catalog-ingest.service";
@@ -903,9 +907,19 @@ export class DocumentsController {
       };
     }
 
+    // Row 1.3 at the door too: the count and the delivery it creates carry a
+    // vendor and an order only when they are this house's.
+    const ids =
+      body.providerId || body.orderId
+        ? await houseIdsFor(this.db.getClient(), user.restaurantId, {
+            providerId: body.providerId ?? null,
+            orderId: body.orderId ?? null,
+          })
+        : { providerId: null, orderId: null, refused: [] as string[] };
+
     const result = await this.intake.recordDoorCount({
       restaurantId: user.restaurantId,
-      providerId: body.providerId ?? null,
+      providerId: ids.providerId,
       countedBy: user.userId,
       countedAt: body.countedAt ?? null,
       lines: body.lines,
@@ -958,8 +972,8 @@ export class DocumentsController {
         user.restaurantId,
         user.userId,
         {
-          orderId: body.orderId ?? null,
-          providerId: body.providerId ?? null,
+          orderId: ids.orderId,
+          providerId: ids.providerId,
           jurisdiction: body.jurisdiction ?? null,
           deliveredAt: body.countedAt ?? null,
           documents: [{ documentId: result.documentId, role: "door_count" }],
@@ -1041,6 +1055,7 @@ export class DocumentsController {
       // 0 = compared, and nothing differed. The two are never the same answer.
       differsOnLines,
       ...(result.storageError ? { storageError: result.storageError } : {}),
+      ...(ids.refused.length ? { linkRefused: ids.refused } : {}),
     };
   }
 
@@ -1048,7 +1063,7 @@ export class DocumentsController {
   @ApiOperation({
     summary: "Upload or photograph a vendor document",
     description:
-      "Accepts base64 content for a PDF, image or EDI file. Classifies it (invoice / packing slip / credit memo / EDI 832 price list), extracts lines, and stores it for review. Writes no stock, cost or orders. Identical content is deduplicated per restaurant, so the same invoice arriving by email and by photo is one document. " +
+      "Accepts base64 content for a PDF, image, EDI file, or e-invoice (UBL-TR XML, or a zip holding one, read field by field and kept once per ETTN). Classifies it (invoice / packing slip / credit memo / EDI 832 price list), extracts lines, and stores it for review. Writes no stock, cost or orders. Identical content is deduplicated per restaurant, so the same invoice arriving by email and by photo is one document. " +
       "AN EDI 832 PRICE CATALOGUE IS ALSO ADMITTED HERE (ADR 0126, batch 56) rather than at a door of its own: it is stored as a `price_list`, and when `distributorKey` names a measured distributor its lines are read against the price-code meanings a manager of this house has stated. The per-line outcome comes back in `catalog` — what was priced, and for each refused line the reason and the code that refused it. There is never a bare row count. The upload is open to every signed-in person at the house, because it is the delivery door. A session that does not hold the house's money gets `document` cut down to the keys the door reads (`docType`, `docNumber`, and per line `lineNo`, `qty`, `uom`, `packSize`, `qtyBottles`) and `amountsWithheld: true` at the root; owners and managers get the whole parse.",
   })
   async upload(
@@ -1056,25 +1071,60 @@ export class DocumentsController {
     @CurrentUser() user: AuthedUser,
   ) {
     let buffer: Buffer;
-    try {
-      buffer = Buffer.from(body.contentBase64, "base64");
-    } catch {
-      throw new HttpException(
-        "contentBase64 is not valid base64",
-        HttpStatus.BAD_REQUEST,
-      );
+    let filename = body.filename ?? null;
+    let mimeType = body.mimeType ?? null;
+    if (body.pages !== undefined) {
+      // ONE PAPER, MANY PAGES (r108 g13): the pages become one PDF here, so the
+      // extractor and the dedup index see one paper, not one per photograph.
+      if (body.contentBase64 !== undefined)
+        throw new HttpException(
+          "Send either contentBase64 or pages, not both.",
+          HttpStatus.BAD_REQUEST,
+        );
+      try {
+        buffer = await composePages(
+          body.pages.map((p) => Buffer.from(p, "base64")),
+        );
+      } catch (e) {
+        if (e instanceof ComposePagesError)
+          throw new HttpException(e.message, HttpStatus.BAD_REQUEST);
+        throw e;
+      }
+      filename = filename ?? "paper.pdf";
+      mimeType = "application/pdf";
+    } else {
+      try {
+        buffer = Buffer.from(body.contentBase64 ?? "", "base64");
+      } catch {
+        throw new HttpException(
+          "contentBase64 is not valid base64",
+          HttpStatus.BAD_REQUEST,
+        );
+      }
     }
     if (!buffer.length)
       throw new HttpException("Document is empty", HttpStatus.BAD_REQUEST);
 
+    // Proposal-receipt row 1.3: a vendor or order id from the body is kept
+    // only when it is this house's. A foreign one is dropped and said; the
+    // paper itself is never refused for it (`house-ids.ts`).
+    const ids =
+      body.providerId || body.orderId
+        ? await houseIdsFor(this.db.getClient(), user.restaurantId, {
+            providerId: body.providerId ?? null,
+            orderId: body.orderId ?? null,
+          })
+        : { providerId: null, orderId: null, refused: [] as string[] };
+
     const result = await this.intake.ingest({
       restaurantId: user.restaurantId,
-      providerId: body.providerId ?? null,
-      orderId: body.orderId ?? null,
-      source: body.source ?? "upload",
+      providerId: ids.providerId,
+      orderId: ids.orderId,
+      source: body.source ?? (body.pages ? "photo" : "upload"),
+
       buffer,
-      filename: body.filename ?? null,
-      mimeType: body.mimeType ?? null,
+      filename,
+      mimeType,
       sourceRef: `user:${user.userId}`,
     });
 
@@ -1120,6 +1170,14 @@ export class DocumentsController {
       // included. Omitting a refusal would leave the caller unable to tell
       // `unresolved` from "resolution never ran".
       ...(result.vendor ? { vendor: result.vendor } : {}),
+      // Proposal-receipt §3 row 1.4: a paper whose number this vendor already
+      // has on file names the earlier paper, beside `duplicate: true`; a stamp
+      // that did not land says so. Never "vendor matched, duplicate false".
+      ...(result.duplicateOf ? { duplicateOf: result.duplicateOf } : {}),
+      ...(result.vendorStampError
+        ? { vendorStampError: result.vendorStampError }
+        : {}),
+      ...(ids.refused.length ? { linkRefused: ids.refused } : {}),
     };
   }
 
@@ -1286,6 +1344,7 @@ export class DocumentsController {
    */
   private async vendorNamesFor(
     rows: Record<string, unknown>[],
+    restaurantId: string,
   ): Promise<Map<string, string | null>> {
     const providerIds = [
       ...new Set(
@@ -1300,7 +1359,11 @@ export class DocumentsController {
         .getClient()
         .from("providers")
         .select("id, name, company_name")
-        .in("id", providerIds);
+        .in("id", providerIds)
+        // Only this house's vendor rows name a row (row 1.3): a provider id a
+        // paper carries from before the house check never prints another
+        // house's vendor name.
+        .eq("restaurant_id", restaurantId);
       if (error)
         this.logger.warn(
           `List: vendors could not be read (${error.message}); rows name the vendor the paper carried.`,
@@ -1323,6 +1386,109 @@ export class DocumentsController {
       );
     }
     return out;
+  }
+
+  /**
+   * WHAT BECAME OF EACH EMAILED FILE (proposal-receipt rows 1.2 and 3.6).
+   *
+   * One row per attachment that reached this house's mail, newest first, with
+   * the outcome the intake sweep recorded: added (a document), already on
+   * file (the paper that holds it), not a paper, could not be read (why), or
+   * waiting. Declared before `:id` so "arrivals" is never read as an id.
+   *
+   * No money is on it: a file name, when it came, and what happened to it.
+   * The list is capped and says so (`more`), never a silent 1,000-row cut.
+   */
+  @Get("arrivals")
+  @ApiOperation({
+    summary: "What became of each file emailed to this house",
+  })
+  @ApiQuery({ name: "limit", required: false })
+  async arrivals(
+    @CurrentUser() user: AuthedUser,
+    @Query("limit") limit?: string,
+  ) {
+    const n = Math.min(Math.max(Number(limit) || 50, 1), 200);
+    const { data, error } = await this.db
+      .getClient()
+      .from("conversation_attachments")
+      .select(
+        "id, filename, mime_type, size_bytes, created_at, ingest_state, ingested_document_id, last_ingest_reason, ingest_attempts, provider_id",
+      )
+      .eq("restaurant_id", user.restaurantId)
+      .order("created_at", { ascending: false })
+      .limit(n + 1);
+    if (error)
+      throw new HttpException(
+        `The emailed files could not be read: ${error.message}`,
+        HttpStatus.SERVICE_UNAVAILABLE,
+      );
+    const rows = (data ?? []) as Record<string, unknown>[];
+    return {
+      items: rows.slice(0, n).map((r) => ({
+        id: r.id,
+        filename: r.filename,
+        mimeType: r.mime_type ?? null,
+        sizeBytes: r.size_bytes ?? null,
+        arrivedAt: r.created_at,
+        state: r.ingest_state,
+        documentId: r.ingested_document_id ?? null,
+        reason: r.last_ingest_reason ?? null,
+        attempts: r.ingest_attempts ?? 0,
+      })),
+      more: rows.length > n,
+    };
+  }
+
+  @Get("export/verified.csv")
+  @Header("Content-Type", "text/csv; charset=utf-8")
+  @Header("Content-Disposition", 'attachment; filename="verified-papers.csv"')
+  @ApiOperation({
+    summary:
+      "Every verified paper of this house as one CSV (managers: money roles only)",
+  })
+  async exportVerified(@CurrentUser() user: AuthedUser): Promise<string> {
+    // The role before any read: a person who may not see house money gets a
+    // refusal in words, not an empty file.
+    if (!holdsHouseMoney(user.role ?? null))
+      throw new HttpException(
+        "The papers' money is for the people who keep the books here; ask a manager for the export.",
+        HttpStatus.FORBIDDEN,
+      );
+    // Paged past the list's 200-row cap so the file holds the whole book.
+    const PAGE = 1000;
+    const rows: Record<string, unknown>[] = [];
+    for (let from = 0; ; from += PAGE) {
+      const { data, error } = await this.db
+        .getClient()
+        .from("procurement_documents")
+        .select("*")
+        .eq("restaurant_id", user.restaurantId)
+        .eq("status", "verified")
+        .order("created_at", { ascending: true })
+        .range(from, from + PAGE - 1);
+      if (error)
+        throw new HttpException(
+          `The verified papers could not be read, so no file was made: ${error.message}`,
+          HttpStatus.INTERNAL_SERVER_ERROR,
+        );
+      rows.push(...((data ?? []) as Record<string, unknown>[]));
+      if ((data ?? []).length < PAGE) break;
+    }
+    const names = await this.vendorNamesFor(rows, user.restaurantId);
+    const out: ExportRow[] = rows.map((r) => ({
+      doc_number: (r.doc_number as string | null) ?? null,
+      doc_date: (r.doc_date as string | null) ?? null,
+      doc_type: (r.doc_type as string | null) ?? null,
+      vendor: names.get(r.id as string) ?? null,
+      currency: (r.currency as string | null) ?? null,
+      subtotal: (r.subtotal as number | null) ?? null,
+      freight: (r.freight as number | null) ?? null,
+      tax: (r.tax as number | null) ?? null,
+      total: (r.total as number | null) ?? null,
+    }));
+    return verifiedCsv(out);
+
   }
 
   @Get()
@@ -1461,7 +1627,10 @@ export class DocumentsController {
      */
     const [verdicts, vendorNames] = await Promise.all([
       this.tieOutsAsRuledNow((data ?? []) as Record<string, unknown>[]),
-      this.vendorNamesFor((data ?? []) as Record<string, unknown>[]),
+      this.vendorNamesFor(
+        (data ?? []) as Record<string, unknown>[],
+        user.restaurantId,
+      ),
     ]);
     const items = (data ?? []).map((row) => ({
       ...(row as Record<string, unknown>),
@@ -1752,6 +1921,10 @@ export class DocumentsController {
       revision: applied.revision,
       // ADR 0104 D15 — what resolving the vendor answered on this read.
       ...(applied.vendor ? { vendor: applied.vendor } : {}),
+      ...(applied.duplicateOf ? { duplicateOf: applied.duplicateOf } : {}),
+      ...(applied.vendorStampError
+        ? { vendorStampError: applied.vendorStampError }
+        : {}),
     };
   }
 
@@ -1817,6 +1990,24 @@ export class DocumentsController {
         );
       throw new HttpException(msg, HttpStatus.INTERNAL_SERVER_ERROR);
     }
+  }
+
+  @Get(":id/held-costs")
+  @ApiOperation({
+    summary: "Which items on this paper could not be costed, and whether the house's tax basis is why",
+    description:
+      "The items whose landed cost the delivery holds (the lot stays provisional), each with its sentence, and `taxBasisKnown`: false when the house has not said how it treats the tax it pays. Owners and managers only: a cost is desk work. A document that is not this house's is a 404, the same as one that does not exist; an unreadable step is a 500 in words, never an empty list.",
+  })
+  async heldCosts(@Param("id") id: string, @CurrentUser() user: AuthedUser) {
+    requireUuid(id, "document id");
+    if (!holdsHouseMoney(user?.role ? String(user.role).trim() : null))
+      throw new HttpException(
+        "What a paper's cost is held for is desk work, so it is an owner's or a manager's to read. Ask a manager or an owner of this house.",
+        HttpStatus.FORBIDDEN,
+      );
+    const read = await this.deliveryStock.heldCostsOfDocument(user.restaurantId, id);
+    if (!read.ok) throw new HttpException(read.error, read.status);
+    return read.value;
   }
 
   @Get(":id/line-mappings")

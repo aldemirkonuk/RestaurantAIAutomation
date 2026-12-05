@@ -117,6 +117,14 @@ export interface ParsedLine {
   priceBaseUom: Uom | null;
 
   /**
+   * BT-152 — the tax rate printed BESIDE THIS LINE, a percentage (10 for a
+   * till receipt's "%10"). Null or absent when the line prints none; never a
+   * rate taken from the tax rows or from the country. Read by the landed cost
+   * only when the rates make the paper's own tax (paper-tax-facts.ts).
+   */
+  vatRatePercent?: number | null;
+
+  /**
    * The literal glyphs the document printed, keyed by the field they belong to
    * (`qty`, `unitPrice`, `lineTotal`, `allowance`, `deposit`).
    *
@@ -151,6 +159,28 @@ export interface ParsedDocument {
   /** An 810 cites the 856/850 it bills for; following that chain self-assembles a delivery. */
   referencesDocNumber?: string | null;
   poNumber?: string | null;
+
+  /**
+   * The e-invoice's own number (ETTN, UBL `cbc:UUID`), read from the e-Fatura,
+   * e-Arşiv or e-İrsaliye FILE. Unique per house: the same ETTN again is the
+   * same paper (ADR 0261 W43). NULL for every paper not read from that file.
+   */
+  ettn?: string | null;
+  /**
+   * What the e-invoice file said about itself, for the screen's origin words
+   * ("From the e-invoice file"). `signatureChecked` is false on every read
+   * today: the file's XAdES signature is NOT verified (proposal row 3.3 /
+   * ADR 0104 D14 owes that), and the screen says so rather than implying it.
+   */
+  einvoice?: {
+    kind: "e-fatura" | "e-arsiv" | "e-irsaliye";
+    profile: string | null;
+    typeCode: string | null;
+    signed: boolean;
+    signatureChecked: false;
+  } | null;
+  /** Despatch notes (irsaliye numbers) the paper cites, for linking later. */
+  despatchRefs?: string[];
 
   vendorName?: string | null;
   /** Vendor's own account number for this restaurant, when stated. */

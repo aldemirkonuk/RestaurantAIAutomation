@@ -1,0 +1,109 @@
+/* The review beside the menu it was read from (r109 g6). The pane is content,
+   not an overlay: it opens with no transition at 900 px and wider; under 900 it
+   is a fold above the lines. Reduced motion is instant (ADR 0112). */
+
+.mdv-rsrc {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+}
+
+.mdv-rsrc__pane {
+  width: 100%;
+  max-width: 42rem;
+}
+
+.mdv-rsrc__chev {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 8px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+[aria-expanded='true'] > .mdv-rsrc__chev {
+  transform: rotate(45deg);
+}
+
+/* A fold opens and shuts at once: the detents do not animate (MOTIONS.md) and
+   no height or grid row moves, so the lines and the PDF frame never re-lay per
+   frame. The content arrives at `ink`, opacity only, on open (ADR 0112: no exit). */
+.mdv-rsrc__fold {
+  display: none;
+}
+
+.mdv-rsrc__fold[data-open='true'] {
+  display: block;
+}
+
+.mdv-rsrc__fold[data-open='true'] > .mdv-rsrc__fold-in,
+.mdv-rink {
+  animation: mdv-rsrc-ink 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes mdv-rsrc-ink {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* The "more look good" chevron turns on the same ink. */
+.mdv-rchev {
+  transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.mdv-rchev[data-open='true'] {
+  transform: rotate(90deg);
+}
+
+.mdv-rsrc__fold-in {
+  min-height: 0;
+  overflow: hidden;
+}
+
+@media (min-width: 900px) {
+  .mdv-rsrc {
+    flex-direction: row;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 24px;
+    max-width: 78rem;
+  }
+
+  .mdv-rsrc__lines {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .mdv-rsrc__pane {
+    position: sticky;
+    top: 16px;
+    order: 2;
+    flex: none;
+    width: min(46%, 520px);
+  }
+
+  .mdv-rsrc__chev {
+    transition: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mdv-rsrc__chev,
+  .mdv-rchev {
+    transition: none;
+  }
+
+  .mdv-rsrc__fold[data-open='true'] > .mdv-rsrc__fold-in,
+  .mdv-rink {
+    animation: none;
+  }
+}
