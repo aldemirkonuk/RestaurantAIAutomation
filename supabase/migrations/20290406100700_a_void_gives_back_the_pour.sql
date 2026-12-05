@@ -10,14 +10,13 @@ ALTER TABLE public.pour_events ADD COLUMN returns_sale_key text;
 CREATE INDEX pour_events_returns_sale_key_idx ON public.pour_events (inventory_id, returns_sale_key)
   WHERE returns_sale_key IS NOT NULL;
 
--- One return_glass_pour. Production already holds #2063's ml-based 10-argument
--- overload (20271201200000, applied there): drop it before this one is made, or
--- the unqualified COMMENT and the 1/1 self-check below meet two definitions and
--- the migration aborts on deploy (merge train B4: the main-shaped template
--- build failed here with 'function name is not unique').
-DROP FUNCTION IF EXISTS public.return_glass_pour(
-  uuid, integer, integer, uuid, uuid, text, uuid, text, text, timestamptz);
-
+-- #2063's ml-based 10-argument overload (20271201200000) is applied on
+-- production and main's gateway calls it for fraction voids. It is KEPT here:
+-- migrations apply on merge, before the gateway that stops calling it is
+-- deployed, so dropping it now would lose every pour void in that window
+-- (merge-train B4 gate). The two overloads cannot be confused: this one is
+-- the only one with p_sale_key, the old one the only one with p_pour_ml. A
+-- follow-up migration drops the old one once the new gateway is live.
 CREATE FUNCTION public.return_glass_pour(
     p_restaurant_id uuid,
     p_inventory_id uuid,
@@ -176,12 +175,12 @@ BEGIN
 END;
 $$;
 
-COMMENT ON FUNCTION public.return_glass_pour IS
+COMMENT ON FUNCTION public.return_glass_pour(uuid, uuid, text, integer, text, timestamp with time zone) IS
   'A void gives back what its sale booked, in the unit it was booked in (ml of a glass sale, bottles '
   'of a bottle sale), at most once across every void of that sale; no booked sale is an error (P0002). '
   'B19 superseded (ADR 0011).';
 
--- Self-check: one INVOKER definition, guards kept.
+-- Self-check: one sale-keyed INVOKER definition, guards kept.
 DO $$
 BEGIN
   IF (SELECT count(*) FILTER (WHERE NOT p.prosecdef AND p.prorettype = 'jsonb'::regtype
@@ -191,7 +190,8 @@ BEGIN
             AND position('ERRCODE = ''P0002''' in p.prosrc) > 0
             AND position('returns_sale_key = p_sale_key' in p.prosrc) > 0) || '/' || count(*)
         FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
-       WHERE n.nspname = 'public' AND p.proname = 'return_glass_pour') <> '1/1' THEN
+       WHERE n.nspname = 'public' AND p.proname = 'return_glass_pour'
+         AND 'p_sale_key' = ANY (p.proargnames)) <> '1/1' THEN
     RAISE EXCEPTION 'return_glass_pour self-check failed';
   END IF;
 END;
