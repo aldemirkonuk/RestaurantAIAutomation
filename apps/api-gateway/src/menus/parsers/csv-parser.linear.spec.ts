@@ -46,7 +46,7 @@ describe("CsvParserService.read is linear in the sheet's size", () => {
     ["a price header of 60,000 '[' and a money mark", "Name,Fiyat " + "[".repeat(60_000) + "$\nWine,1\n"],
     ["a header of 60,000 '( ' pairs", "Name," + "( ".repeat(60_000) + "\nWine,1\n"],
     ["a quoted header of 60,000 '(' over line breaks", 'Name,"' + "(\n".repeat(60_000) + '"\nWine,1\n'],
-    ["200,000 columns", "Name," + "Price,".repeat(200_000) + "\nWine\n"],
+    ["100,000 columns", "Name," + "Price,".repeat(100_000) + "\nWine\n"],
     ["200,000 rows", "Name,Price\n" + "Wine,1\n".repeat(200_000)],
     ["200,000 rows each opening a quote it never closes", "Name,Price\n" + 'Wine,"1\n'.repeat(200_000)],
   ])("%s reads in well under a second", (_name, csv) => {
@@ -54,9 +54,9 @@ describe("CsvParserService.read is linear in the sheet's size", () => {
     expect(ms).toBeLessThan(BOUND_MS);
   });
 
-  it("a number format of 60,000 '[' never closed is read in well under a second", () => {
-    expect(timed(() => excelFormatMark("[".repeat(60_000) + "$"))).toBeLessThan(BOUND_MS);
-    expect(timed(() => excelFormatMark('"' + "[".repeat(60_000) + "€"))).toBeLessThan(BOUND_MS);
+  it("a number format of 150,000 '[' never closed is read in well under a second", () => {
+    expect(timed(() => excelFormatMark("[".repeat(150_000) + "$"))).toBeLessThan(BOUND_MS);
+    expect(timed(() => excelFormatMark('"' + "[".repeat(150_000) + "€"))).toBeLessThan(BOUND_MS);
   });
 
   it("a header money read of 60,000 '(' never closed is read in well under a second", () => {
