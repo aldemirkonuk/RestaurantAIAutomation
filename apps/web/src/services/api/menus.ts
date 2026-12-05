@@ -160,7 +160,6 @@ export interface MenuReadNote {
     | 'too_large'
     | 'too_precise'
     | 'unreadable'
-    | 'negative'
     | 'more_cells_than_header'
     | 'unclosed_quote'
   field?: string

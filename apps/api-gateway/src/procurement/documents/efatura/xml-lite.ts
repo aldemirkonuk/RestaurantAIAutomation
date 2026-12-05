@@ -56,7 +56,7 @@ const ATTR_RE = /([^\s=/>]+)\s*=\s*("([^"]*)"|'([^']*)')/g;
 
 /** Parse a whole document; throws `XmlRefused` with a sentence on bad input. */
 export function parseXml(xml: string): XmlElement {
-  const src = xml.replace(/^﻿/, "");
+  const src = xml.replace(/^\uFEFF/, "");
   if (/<!DOCTYPE/i.test(src))
     throw new XmlRefused(
       "The file declares a DOCTYPE, which an e-invoice never needs; it was not read.",

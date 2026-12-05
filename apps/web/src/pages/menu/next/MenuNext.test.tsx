@@ -15,6 +15,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import MenuNext from './MenuNext';
@@ -1400,7 +1401,6 @@ describe('MenuNext — "Sold out today" on a current line, for every role (r112 
   });
 
   it('the dim is opacity 0.55 on the row transition (160 ms, house ink curve), none under reduced motion, and the toggle is 44 px', () => {
-    const { join } = require('node:path') as typeof import('node:path');
     const css = readFileSync(join(__dirname, 'menu-rows.css'), 'utf8');
     expect(css).toMatch(/\.mdv-row \{\s*transition: opacity 160ms cubic-bezier\(0\.16, 1, 0\.3, 1\);/);
     expect(css).toMatch(/\.mdv-row\[data-sold-out='true'\] \{\s*opacity: 0\.55;\s*\}/);
@@ -1491,8 +1491,6 @@ describe('MenuNext — the till\'s price beside the menu\'s (r112 menu-g3)', () 
   });
 
   it('the sentence arrives on menu-settle (320 ms, 6 px, house curve) and does not animate under reduced motion', () => {
-    const { readFileSync } = require('node:fs') as typeof import('node:fs');
-    const { join } = require('node:path') as typeof import('node:path');
     const css = readFileSync(join(__dirname, 'menu-settle.css'), 'utf8');
     expect(css).toMatch(/\.mdv-settle \{\s*animation: mdv-settle 320ms cubic-bezier\(0\.16, 1, 0\.3, 1\);/);
     expect(css).toMatch(/translateY\(6px\)/);
