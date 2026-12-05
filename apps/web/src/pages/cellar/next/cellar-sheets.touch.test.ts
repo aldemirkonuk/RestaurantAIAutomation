@@ -4,8 +4,10 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-const css = readFileSync(join(__dirname, 'cellar-next.css'), 'utf8');
 const read = (f: string) => readFileSync(join(__dirname, f), 'utf8');
+// The .cl-sheet rule moved into recipe-bits.css with the swap sheet's other cl-* rules (r112 inventory g8), which
+// cellar-next.css imports first, so the rule is read from both.
+const css = read('cellar-next.css') + read('recipe/recipe-bits.css');
 
 describe('owner sheets are a thumb target on a phone or a coarse pointer', () => {
   it('the touch @media block gives .cl-sheet buttons, boxes and picks a 44 px floor', () => {

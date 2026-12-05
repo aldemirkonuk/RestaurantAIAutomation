@@ -14,11 +14,14 @@ import { seesHouseAmounts } from "../dashboard/amounts-for-role";
 import { BASE_UNIT_WORDS, BaseUnit, CostItem, recipeCost } from "./recipe-cost";
 import { servesFromStock, type StockItem } from "./serves-from-stock";
 import { itemShareOfServe, type PricedLine } from "./item-share-of-serve";
-import { serveNutrition, type Allergen, type AllergenStatus } from "./recipe-nutrition";
+import { serveNutrition, type Allergen, type AllergenStatus, type MadeComponent, type UnstatedGood } from "./recipe-nutrition";
+import { madeLineNutrition, toInput } from "./made-line-nutrition";
 import { CreateDishDto, SetYieldDto, UpdateDishDto } from "./dto/recipes.dto";
 import { DISH_NOT_THIS_HOUSE, MAX_LINE_QTY, RecipesService } from "./recipes.service";
 import { foldName } from "./name-fold";
 import { readCurrentMenuLines } from "../menus/current-menu-lines";
+import { DRAWN_BY_DEPTH, DRAWN_BY_UNREAD, drawnByOf, drawnMeanwhile, drawnRefusal, drawnSkipped, type Drawer, type DrawnGraph, type DrawnLine } from "./component-drawn-by";
+import { THROUGH_DEPTH, THROUGH_UNREAD, throughOf, type GraphLine, type ThroughComponent, type ThroughGraph } from "./used-in-through-a-component";
 import { menuIndex, menuPriceFor, type MenuLine } from "./menu-price-match";
 import { readSoldThrough } from "./recipe-sold-through";
 import { readRecipeSold } from "./recipe-sold";
@@ -118,7 +121,7 @@ export const CARD_CHUNK = 100;
  * (readable false) and never reads as allergen-free.
  */
 export type RowAllergens =
-  | { readable: true; status: Record<Allergen, AllergenStatus>; unstatedBy: string[] }
+  | { readable: true; status: Record<Allergen, AllergenStatus>; unstatedBy: string[]; unstatedGoods: UnstatedGood[] }
   | { readable: false };
 
 /** One drink's printable card (GET drinks/cards): no money at any key, for any role. */
@@ -426,8 +429,18 @@ export class DishesService {
     const items = new Map<string, any>();
     const lots = new Map<string, any>();
     const itemIds = [...new Set([...lines.values()].flat().map((l) => l.inventory_id).filter(Boolean))] as string[];
-    // The allergens are read beside the pricing, never after it.
+    // The allergens are read beside the pricing, never after it; a made line's
+    // through its component, by the sheet's own helper (r110 g2). A failed
+    // component read leaves only the recipes with a made line unread.
     const allergenRead = opts.allergens ? this.allergensOf(restaurantId, itemIds, sentence) : Promise.resolve(null);
+    const madeOfLines = [...new Set([...lines.values()].flat().map((l) => l.component_dish_id).filter(Boolean))] as string[];
+    const madeAllergenRead: Promise<Map<string, MadeComponent> | null> =
+      opts.allergens && madeOfLines.length
+        ? madeLineNutrition(client, restaurantId, madeOfLines, { figures: false }).catch((e) => {
+            this.logger.error(`dishes: ${owner} component allergen read failed: ${(e as Error).message}`);
+            return null;
+          })
+        : Promise.resolve(new Map());
     let priced = money;
     if (money) {
       let reads: Array<{ items: Map<string, any>; lots: Map<string, any> }> = [];
@@ -458,6 +471,7 @@ export class DishesService {
         opts.goodsUnread();
       }
     }
+    const madeAllergens = await madeAllergenRead;
     // A made line is priced through its component, by the same read the drawer uses,
     // so the list and the drawer name one cost for one drink.
     const madeIds = [...new Set([...lines.values()].flat().map((l) => l.component_dish_id).filter(Boolean))] as string[];
@@ -509,7 +523,7 @@ export class DishesService {
       }
       const figures: DishFigures = { versionId: p.versionId, yieldServes, lineCount: rows.length, cost };
       if (pricedLines) figures.pricedLines = pricedLines;
-      if (opts.allergens) figures.allergens = rowAllergens(rows, yieldServes, allergenRows);
+      if (opts.allergens) figures.allergens = rowAllergens(rows, yieldServes, allergenRows, madeAllergens);
       if (goodsOf) figures.goods = goodsOf.get(p.versionId) ?? [];
       out.set(p.ownerId, figures);
     }
@@ -720,6 +734,256 @@ export class DishesService {
   }
 
   /**
+   * Every current recipe that draws this good through a house-made component
+   * (r110 inventory g1): the good's lines in a dish's current version, where
+   * that dish is drawn by another current version, then up that chain at most
+   * THROUGH_DEPTH levels with a visited set. Every read is this house's and
+   * paged; the amounts are `throughOf`'s.
+   */
+  async componentUsesOfItem(restaurantId: string, itemId: string): Promise<ThroughComponent[]> {
+    const client = this.db.getClient();
+    const S = THROUGH_UNREAD;
+    const good = await this.all<GraphLine & { id: string }>("through good line read", S, (from, to) =>
+      client
+        .from("recipe_lines")
+        .select("id, version_id, qty_base, base_unit")
+        .eq("restaurant_id", restaurantId)
+        .eq("inventory_id", itemId)
+        .order("id", { ascending: true })
+        .range(from, to),
+    );
+    const g: ThroughGraph = {
+      nodeVersion: new Map(),
+      goodLines: new Map(),
+      madeLines: new Map(),
+      ownerOf: new Map(),
+      levelOf: new Map(),
+      dishes: new Map(),
+      drinks: new Map(),
+      serves: new Map(),
+    };
+    for (const l of good) g.goodLines.set(l.version_id, [...(g.goodLines.get(l.version_id) ?? []), l]);
+    // Which of those versions is a dish's current one: the candidates for a component.
+    const owners = await this.currentOwners(restaurantId, [...g.goodLines.keys()], S, false);
+    for (const [version, o] of owners) if (o.kind === "dish") g.nodeVersion.set(o.id, version);
+
+    let frontier = [...g.nodeVersion.keys()];
+    const visited = new Set(frontier);
+    for (let level = 1; level <= THROUGH_DEPTH && frontier.length; level++) {
+      for (const c of frontier) g.levelOf.set(c, level);
+      const drawing = (
+        await inWaves(chunks(frontier), (ids) =>
+          this.all<GraphLine & { id: string }>("through drawing line read", S, (from, to) =>
+            client
+              .from("recipe_lines")
+              .select("id, version_id, component_dish_id, qty_base, base_unit")
+              .eq("restaurant_id", restaurantId)
+              .in("component_dish_id", ids)
+              .order("id", { ascending: true })
+              .range(from, to),
+          ),
+        )
+      ).flat();
+      const now = await this.currentOwners(restaurantId, [...new Set(drawing.map((l) => l.version_id))], S, true);
+      const next: string[] = [];
+      for (const l of drawing) {
+        const o = now.get(l.version_id);
+        if (!o) continue; // an older version: not what the house makes now
+        g.ownerOf.set(l.version_id, o);
+        g.madeLines.set(l.version_id, [...(g.madeLines.get(l.version_id) ?? []), l]);
+        if (o.kind === "dish" && !visited.has(o.id)) {
+          visited.add(o.id);
+          next.push(o.id);
+          g.nodeVersion.set(o.id, l.version_id);
+        }
+      }
+      frontier = next;
+    }
+    // Nothing current draws any of them: each is a plain dish, and there is no "through" (throughOf drops them too).
+    if (g.ownerOf.size === 0) return [];
+
+    const dishIds = [...new Set([...g.nodeVersion.keys(), ...[...g.ownerOf.values()].filter((o) => o.kind === "dish").map((o) => o.id)])];
+    const drinkIds = [...new Set([...g.ownerOf.values()].filter((o) => o.kind === "cocktail").map((o) => o.id))];
+    const [dishRows, drinkRows, versionRows] = await Promise.all([
+      inWaves(chunks(dishIds), (ids) =>
+        this.all<any>("through dish read", S, (from, to) =>
+          client
+            .from("dishes")
+            .select("id, name, yield_qty_base, yield_base_unit")
+            .eq("restaurant_id", restaurantId)
+            .is("deleted_at", null)
+            .in("id", ids)
+            .order("id", { ascending: true })
+            .range(from, to),
+        ),
+      ),
+      inWaves(chunks(drinkIds), (ids) =>
+        this.all<any>("through drink read", S, (from, to) =>
+          client
+            .from("cocktails")
+            .select("id, name, display_name")
+            .eq("restaurant_id", restaurantId)
+            .is("deleted_at", null)
+            .in("id", ids)
+            .order("id", { ascending: true })
+            .range(from, to),
+        ),
+      ),
+      inWaves(chunks([...g.ownerOf.keys()]), (ids) =>
+        this.all<any>("through version read", S, (from, to) =>
+          client
+            .from("recipe_versions")
+            .select("id, yield_serves")
+            .eq("restaurant_id", restaurantId)
+            .in("id", ids)
+            .order("id", { ascending: true })
+            .range(from, to),
+        ),
+      ),
+    ]);
+    for (const d of dishRows.flat()) {
+      g.dishes.set(d.id, {
+        name: d.name,
+        yieldQtyBase: d.yield_qty_base == null ? null : Number(d.yield_qty_base),
+        yieldBaseUnit: d.yield_base_unit ?? null,
+      });
+    }
+    for (const d of drinkRows.flat()) g.drinks.set(d.id, (d.display_name as string | null)?.trim() || d.name);
+    for (const v of versionRows.flat()) g.serves.set(v.id, v.yield_serves == null ? null : Number(v.yield_serves));
+    return throughOf(g);
+  }
+
+  /**
+   * Drawn by (r111 g2): the live dishes and drinks whose CURRENT recipe draws
+   * this component, walked up to DRAWN_BY_DEPTH levels. Every read is this
+   * house's, paged and chunked. Quantities only: every role reads it.
+   */
+  async drawnBy(restaurantId: string, dishId: string): Promise<{ dishId: string; name: string; drawers: Drawer[]; cycle: boolean }> {
+    const client = this.db.getClient();
+    const S = DRAWN_BY_UNREAD;
+    const { data: target, error } = await client
+      .from("dishes")
+      .select("id, name")
+      .eq("id", dishId)
+      .eq("restaurant_id", restaurantId)
+      .is("deleted_at", null)
+      .maybeSingle();
+    if (error) this.failed("drawn-by dish read", error, S);
+    if (!target) throw new NotFoundException(DISH_NOT_THIS_HOUSE);
+
+    const g: DrawnGraph = { target: dishId, drawing: new Map(), ownerOf: new Map(), dishes: new Map(), drinks: new Map(), serves: new Map() };
+    let frontier = [dishId];
+    const visited = new Set(frontier);
+    for (let level = 1; level <= DRAWN_BY_DEPTH && frontier.length; level++) {
+      const lines = (
+        await inWaves(chunks(frontier), (ids) =>
+          this.all<DrawnLine & { id: string }>("drawn-by line read", S, (from, to) =>
+            client
+              .from("recipe_lines")
+              .select("id, version_id, component_dish_id, qty_base, base_unit")
+              .eq("restaurant_id", restaurantId)
+              .in("component_dish_id", ids)
+              .order("id", { ascending: true })
+              .range(from, to),
+          ),
+        )
+      ).flat();
+      const now = await this.currentOwners(restaurantId, [...new Set(lines.map((l) => l.version_id))], S, true);
+      const next: string[] = [];
+      for (const l of lines) {
+        const o = now.get(l.version_id);
+        if (!o || !l.component_dish_id) continue; // an older version: not what the house makes now
+        g.ownerOf.set(l.version_id, o);
+        g.drawing.set(l.component_dish_id, [...(g.drawing.get(l.component_dish_id) ?? []), l]);
+        if (o.kind === "dish" && !visited.has(o.id)) {
+          visited.add(o.id);
+          next.push(o.id);
+        }
+      }
+      frontier = next;
+    }
+    if (g.ownerOf.size === 0) return { dishId, name: target.name, drawers: [], cycle: false };
+
+    const dishIds = [...new Set([dishId, ...[...g.ownerOf.values()].filter((o) => o.kind === "dish").map((o) => o.id)])];
+    const drinkIds = [...new Set([...g.ownerOf.values()].filter((o) => o.kind === "cocktail").map((o) => o.id))];
+    const [dishRows, drinkRows, versionRows] = await Promise.all([
+      inWaves(chunks(dishIds), (ids) =>
+        this.all<any>("drawn-by dish read", S, (from, to) =>
+          client
+            .from("dishes")
+            .select("id, name, yield_qty_base, yield_base_unit")
+            .eq("restaurant_id", restaurantId)
+            .is("deleted_at", null)
+            .in("id", ids)
+            .order("id", { ascending: true })
+            .range(from, to),
+        ),
+      ),
+      inWaves(chunks(drinkIds), (ids) =>
+        this.all<any>("drawn-by drink read", S, (from, to) =>
+          client
+            .from("cocktails")
+            .select("id, name, display_name")
+            .eq("restaurant_id", restaurantId)
+            .is("deleted_at", null)
+            .in("id", ids)
+            .order("id", { ascending: true })
+            .range(from, to),
+        ),
+      ),
+      inWaves(chunks([...g.ownerOf.keys()]), (ids) =>
+        this.all<any>("drawn-by version read", S, (from, to) =>
+          client
+            .from("recipe_versions")
+            .select("id, yield_serves")
+            .eq("restaurant_id", restaurantId)
+            .in("id", ids)
+            .order("id", { ascending: true })
+            .range(from, to),
+        ),
+      ),
+    ]);
+    for (const d of dishRows.flat())
+      g.dishes.set(d.id, { name: d.name, yieldQtyBase: d.yield_qty_base == null ? null : Number(d.yield_qty_base), yieldBaseUnit: d.yield_base_unit ?? null });
+    for (const d of drinkRows.flat()) g.drinks.set(d.id, (d.display_name as string | null)?.trim() || d.name);
+    for (const v of versionRows.flat()) g.serves.set(v.id, v.yield_serves == null ? null : Number(v.yield_serves));
+    return { dishId, name: target.name, ...drawnByOf(g) };
+  }
+
+  /** Who owns each version now: a dish (recipe_current_dish), and with `drinks` a house drink (recipe_current). */
+  private async currentOwners(restaurantId: string, versionIds: string[], sentence: string, drinks: boolean) {
+    const client = this.db.getClient();
+    const out = new Map<string, { kind: "dish" | "cocktail"; id: string }>();
+    await inWaves(chunks(versionIds), async (ids) => {
+      const [dishPtrs, drinkPtrs] = await Promise.all([
+        this.all<any>("through dish pointer read", sentence, (from, to) =>
+          client
+            .from("recipe_current_dish")
+            .select("dish_id, version_id")
+            .eq("restaurant_id", restaurantId)
+            .in("version_id", ids)
+            .order("dish_id", { ascending: true })
+            .range(from, to),
+        ),
+        drinks
+          ? this.all<any>("through drink pointer read", sentence, (from, to) =>
+              client
+                .from("recipe_current")
+                .select("cocktail_id, version_id")
+                .eq("restaurant_id", restaurantId)
+                .in("version_id", ids)
+                .order("cocktail_id", { ascending: true })
+                .range(from, to),
+            )
+          : Promise.resolve([] as any[]),
+      ]);
+      for (const r of dishPtrs) out.set(r.version_id, { kind: "dish", id: r.dish_id });
+      for (const r of drinkPtrs) out.set(r.version_id, { kind: "cocktail", id: r.cocktail_id });
+    });
+    return out;
+  }
+
+  /**
    * The dishes whose CURRENT recipe links this item (ADR 0366 item 5), each
    * with its figures and the item's own lines in it.
    */
@@ -744,8 +1008,16 @@ export class DishesService {
         )),
       );
     }
-    const figures = await this.figures(restaurantId, dishes.map((d) => d.id), money, DISH_USE_UNREAD);
+    // The recipes that draw it through a component it is in (r110 g1): a failed read is null, said, never "none".
+    const [figures, through] = await Promise.all([
+      this.figures(restaurantId, dishes.map((d) => d.id), money, DISH_USE_UNREAD),
+      this.componentUsesOfItem(restaurantId, itemId).catch((e) => {
+        if (e instanceof ServiceUnavailableException) return null;
+        throw e;
+      }),
+    ]);
     return {
+      through,
       dishes: dishes
         .map((d) => {
           const f = figures.get(d.id);
@@ -1171,23 +1443,25 @@ export class DishesService {
       else if (menuPriceFor([d.name], "dish", own, index).found !== "none") skipped.push({ id, name: d.name, why: "A line of that name is on the current menu." });
       else toRemove.push({ id, name: d.name });
     }
-    const now = new Date().toISOString();
+    // Each goes through remove_dish_if_undrawn, as the one-dish take-off does: a
+    // component a current recipe draws is never offered by the menu check alone
+    // (it is on no menu), so the drawn check and the row lock must run here too
+    // (r112 inventory-7).
     await inWaves(toRemove, async (w) => {
-      const { data, error } = await client
-        .from("dishes")
-        .update({ deleted_at: now, updated_at: now })
-        .eq("id", w.id)
-        .eq("restaurant_id", restaurantId)
-        .is("deleted_at", null)
-        .select("id")
-        .maybeSingle();
+      const { data, error } = await client.rpc("remove_dish_if_undrawn", { p_restaurant: restaurantId, p_dish: w.id });
       if (error) {
         this.logger.error(`dishes: take off menu failed: ${error.message}`);
         skipped.push({ ...w, why: "It could not be taken off just now. It is still on your list." });
-      } else if (!data) {
-        skipped.push({ ...w, why: "It was already off your list." });
-      } else {
+        return;
+      }
+      const row = (Array.isArray(data) ? data[0] : data) as { outcome?: string } | null;
+      if (row?.outcome === "removed") {
         removed.push(w);
+      } else if (row?.outcome === "drawn") {
+        const now = await this.drawnBy(restaurantId, w.id).catch(() => null);
+        skipped.push({ ...w, why: drawnSkipped((now?.drawers ?? []).filter((d) => d.level === 1).map((d) => d.name)) });
+      } else {
+        skipped.push({ ...w, why: "It was already off your list." });
       }
     });
     const order = (x: { id: string }) => wanted.indexOf(x.id);
@@ -1590,22 +1864,26 @@ export class DishesService {
    * again, because the unique index covers live dishes only.
    */
   async removeDish(restaurantId: string, dishId: string) {
-    const now = new Date().toISOString();
-    const { data, error } = await this.db
-      .getClient()
-      .from("dishes")
-      .update({ deleted_at: now, updated_at: now })
-      .eq("id", dishId)
-      .eq("restaurant_id", restaurantId)
-      .is("deleted_at", null)
-      .select("id, name")
-      .maybeSingle();
+    // A component a current recipe draws is not taken off the list (r111 g2).
+    // This read names the drawers; the remove itself runs in
+    // remove_dish_if_undrawn, which locks the dish row and reads the drawing
+    // lines again after the lock (r112 inventory-7), so a save that lands in
+    // between is seen and wins.
+    const direct = (await this.drawnBy(restaurantId, dishId)).drawers.filter((d) => d.level === 1);
+    if (direct.length > 0) throw new ConflictException(drawnRefusal(direct.map((d) => d.name)));
+    const { data, error } = await this.db.getClient().rpc("remove_dish_if_undrawn", { p_restaurant: restaurantId, p_dish: dishId });
     if (error) {
       this.logger.error(`dishes: remove failed: ${error.message}`);
       throw new InternalServerErrorException(DISH_NOT_REMOVED);
     }
-    if (!data) throw new NotFoundException(DISH_NOT_THIS_HOUSE);
-    return { id: data.id, name: data.name, removed: true };
+    const row = (Array.isArray(data) ? data[0] : data) as { outcome?: string; name?: string | null } | null;
+    if (row?.outcome === "drawn") {
+      const now = await this.drawnBy(restaurantId, dishId).catch(() => null);
+      const names = (now?.drawers ?? []).filter((d) => d.level === 1).map((d) => d.name);
+      throw new ConflictException(drawnMeanwhile(names));
+    }
+    if (row?.outcome !== "removed") throw new NotFoundException(DISH_NOT_THIS_HOUSE);
+    return { id: dishId, name: row.name ?? "", removed: true };
   }
 }
 
@@ -1618,19 +1896,15 @@ export function rowAllergens(
   rows: any[],
   yieldServes: number,
   stated: Map<string, Array<{ allergen: string; status: string }>> | null,
+  made: Map<string, MadeComponent> | null = new Map(),
 ): RowAllergens {
   if (!stated) return { readable: false };
+  // A made line's allergens are its component's: unread components leave the row unread, never free.
+  if (!made && rows.some((l) => l.role === "made")) return { readable: false };
+  const none = new Map();
   const sum = serveNutrition(
-    rows.map((l) => ({
-      label: l.label ?? "",
-      role: l.role,
-      inventoryId: l.inventory_id ?? null,
-      qtyBase: Number(l.qty_base),
-      baseUnit: l.base_unit as BaseUnit,
-      figures: null,
-      allergens: (l.inventory_id && stated.get(l.inventory_id)) || [],
-    })),
+    rows.map((l) => toInput(l, none, none, stated, (id) => made?.get(id) ?? null)),
     yieldServes,
   );
-  return { readable: true, status: sum.allergens, unstatedBy: sum.allergensUnstatedBy };
+  return { readable: true, status: sum.allergens, unstatedBy: sum.allergensUnstatedBy, unstatedGoods: sum.allergensUnstatedGoods };
 }

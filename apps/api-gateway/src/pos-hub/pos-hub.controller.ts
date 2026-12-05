@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  ForbiddenException,
   Get,
   Headers,
   HttpException,
@@ -16,10 +17,14 @@ import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
 import { RolesGuard } from "../auth/guards/roles.guard";
 import { Roles } from "../auth/decorators/roles.decorator";
 import { Public } from "../auth/decorators/public.decorator";
+import { CurrentUser } from "../auth/decorators/current-user.decorator";
+import { holdsHouseMoney } from "../procurement/documents/document-money-gate";
 import { ApiHeader, ApiOperation, ApiParam, ApiTags } from "@nestjs/swagger";
 import { Request } from "express";
 import { CatalogMatcherService, HISTORY_SOURCE } from "./catalog-matcher.service";
 import { PosHubService } from "./pos-hub.service";
+import { PosDayImportService } from "./day-import";
+import { OrganizationsService } from "../organizations/organizations.service";
 import { PosMappingReviewService } from "./pos-mapping-review.service";
 import { PosHistoryImportService } from "./pos-history-import.service";
 import { bellNoteForTill } from "./refused-checks-note";
@@ -62,6 +67,8 @@ export class PosHubController {
     private readonly catalogMatcher: CatalogMatcherService,
     private readonly mappingReview: PosMappingReviewService,
     private readonly history: PosHistoryImportService,
+    private readonly dayImport: PosDayImportService,
+    private readonly organizations: OrganizationsService,
   ) {}
 
   @Get("providers")
@@ -129,6 +136,30 @@ export class PosHubController {
         HttpStatus.BAD_REQUEST,
       );
     }
+  }
+
+  @Post("import/:restaurantId/day")
+  @ApiOperation({
+    summary: "Bring in a day's sales from the till's item-sales export",
+    description:
+      "Body: {csv}. Each house day becomes one closed check `day:YYYY-MM-DD` that draws stock like a till check (r112 invoices-r112-g1). Owner or manager only.",
+  })
+  async importDay(
+    @Param("restaurantId") restaurantId: string,
+    @CurrentUser("userId") userId: string,
+    @Body() body: { csv?: unknown },
+  ) {
+    // The role check comes first, awaited: a day draws stock.
+    await this.organizations.assertCanManageRestaurant(
+      userId,
+      restaurantId,
+      "bring in a day's sales from the till's export",
+    );
+    const result = await this.dayImport.importDay(restaurantId, body?.csv);
+    if (!result.ok) {
+      throw new HttpException({ message: result.refused }, result.status);
+    }
+    return { ...result, ingest: { ...result.ingest, bellNote: bellNoteForTill(result.ingest.bellNote) } };
   }
 
   @Post("import/:restaurantId")
@@ -494,7 +525,17 @@ export class PosHubController {
   async checkMargin(
     @Param("restaurantId") restaurantId: string,
     @Param("checkId") checkId: string,
+    @CurrentUser() user: { role?: string | null },
   ) {
+    // A check's cost and margin is the house's money: the same gate as the
+    // vendor-prices and sealed-changes reads. Refused before any read, so a
+    // staff call costs no database call. The house itself is JwtAuthGuard's
+    // assertTenantMatch (path :restaurantId against the token).
+    if (!holdsHouseMoney(user?.role ?? null)) {
+      throw new ForbiddenException(
+        "A check's cost and margin is the house's money, so an owner or a manager reads it.",
+      );
+    }
     try {
       return await this.posHub.getCheckMargin(restaurantId, checkId);
     } catch (error) {

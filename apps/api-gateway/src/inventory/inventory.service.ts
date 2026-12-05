@@ -2,12 +2,14 @@ import {
   Injectable,
   Logger,
   HttpException,
+  BadRequestException,
   ConflictException,
   HttpStatus,
   Optional,
   Inject,
   forwardRef,
 } from "@nestjs/common";
+import { bucketActivity, houseZoneOrRefuse, readLedgerPages, type LedgerRow } from "./item-activity-days";
 import { readHouseThresholdMin } from "./house-par";
 import { readHouseMoneyCode } from "./house-stated-cost";
 import { DatabaseService } from "../database/database.service";
@@ -40,6 +42,7 @@ import {
   type SettledRow,
 } from "./settled-price-moves";
 
+import { POUR_MAX_ML, POUR_MIN_ML } from "../pricing/target-margin.service";
 import {
   CreateInventoryItemDto,
   UpdateInventoryItemDto,
@@ -54,6 +57,8 @@ const SETTLED_PAGE = 1000;
 const SETTLED_READ_PAGES = 5;
 
 const ML_PER_OZ = 29.5735;
+/** A house item id's shape; anything else is refused before it reaches Postgres. */
+const UUID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function roundOz(ml: number): number {
   return Math.round((ml / ML_PER_OZ) * 10) / 10;
@@ -653,7 +658,7 @@ export class InventoryService {
       client
         .from("restaurant_inventory")
         .select(
-          `*, master_wine_library (*), restaurants (default_pour_ml, measurement_unit)`,
+          `*, master_wine_library (*), restaurants!restaurant_inventory_restaurant_id_fkey (default_pour_ml, measurement_unit)`,
         )
         .eq("restaurant_id", restaurantId)
         .eq("id", inventoryId)
@@ -693,15 +698,28 @@ export class InventoryService {
     performedBy?: string | null,
   ) {
     const client = this.dbService.getClient();
-    // pour_events.idempotency_key is now mandatory (spine repair, decision
-    // A12): a full unique constraint on a nullable column meant every
-    // key-less manual pour after the first collided on a duplicate NULL.
-    // Prefer the caller's key (stable across an offline retry); fall back to
-    // a server-generated one so this endpoint never 500s for a caller that
-    // hasn't been updated to send one yet — it simply loses retry-dedupe.
+    // pour_events.idempotency_key is mandatory (spine repair, decision A12),
+    // and only the CALLER's key survives a retry: a key minted here was new on
+    // every attempt, so a retried pour poured twice (recipes walk G19). A pour
+    // without one is refused before anything moves. Every in-repo caller sends
+    // one (apps/web services/api/inventory.ts recordPour mints it client-side).
     const idempotencyKey =
-      dto.idempotencyKey ??
-      `pour:${inventoryId}:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
+      typeof dto.idempotencyKey === "string" ? dto.idempotencyKey.trim() : "";
+    if (!idempotencyKey) {
+      throw new BadRequestException(
+        "A pour needs an idempotencyKey so a retry cannot pour twice. Nothing was poured.",
+      );
+    }
+    // Call F12: a pour is 10 to 500 ml, the house pour's own bounds. 10 lets a
+    // 20-25 ml spirit measure through and stops a 1 ml typo.
+    if (dto.pourMl !== undefined && dto.pourMl !== null) {
+      const ml = dto.pourMl;
+      if (!Number.isInteger(ml) || ml < POUR_MIN_ML || ml > POUR_MAX_ML) {
+        throw new BadRequestException(
+          `A pour is a whole number of ml between ${POUR_MIN_ML} and ${POUR_MAX_ML}; ${String(ml)} is not. Nothing was poured.`,
+        );
+      }
+    }
     // ADR 0141, Correction 2026-09-12. This path takes an inventory id from
     // the URL and hands it to a SQL wrapper that derives the house from the
     // item itself, so without this check a caller could move another
@@ -746,7 +764,7 @@ export class InventoryService {
       client
         .from("restaurant_inventory")
         .select(
-          `*, master_wine_library (*), restaurants (default_pour_ml, measurement_unit)`,
+          `*, master_wine_library (*), restaurants!restaurant_inventory_restaurant_id_fkey (default_pour_ml, measurement_unit)`,
         )
         .eq("restaurant_id", restaurantId)
         .eq("id", inventoryId)
@@ -930,7 +948,7 @@ export class InventoryService {
       client
         .from("restaurant_inventory")
         .select(
-          `*, master_wine_library (*), restaurants (default_pour_ml, measurement_unit)`,
+          `*, master_wine_library (*), restaurants!restaurant_inventory_restaurant_id_fkey (default_pour_ml, measurement_unit)`,
         )
         .eq("restaurant_id", restaurantId)
         .eq("id", inventoryId)
@@ -1122,125 +1140,107 @@ export class InventoryService {
   }
 
   /**
-   * Activity for one inventory item, powering the row-expansion insight cards:
-   *   - daily: depletion per day for the last 14 days (velocity chart)
-   *   - heat:  7x8 matrix (Mon..Sun x 4pm..11pm) of depletion counts over the
-   *            last 28 days (busy-hours heatmap)
-   * Sourced from the inventory_transactions ledger; only outbound movements
-   * (sales, pours, negative adjustments) count as depletion.
+   * Activity for one inventory item, powering the row-expansion insight cards
+   * and the Usage card's 30-day evidence:
+   *   - daily:  depletion per house day for the last 14 days (velocity chart)
+   *   - heat:   7x8 matrix (Mon..Sun x 4pm..11pm, house clock) of depletion
+   *             over the last 28 days (busy-hours heatmap)
+   *   - days30: the last 30 house days, what left the shelf split by cause
+   *             (sold, written off, given away, found short, found over, other)
+   * Days and hours are the HOUSE's (restaurants.timezone, r111 g1); a house
+   * with no known zone is refused in words, never drawn in UTC.
    */
   async getItemActivity(restaurantId: string, itemId: string) {
     const client = this.dbService.getClient();
-    const since = new Date();
-    since.setDate(since.getDate() - 28);
 
-    // Newest first, in pages, until the 28-day window is spent. One read capped
-    // at 2000 ascending rows silently dropped the NEWEST days of a pour-heavy
-    // good from the 14-day chart. Only the three columns the sums use travel.
+    const { data: house, error: houseError } = await client
+      .from("restaurants")
+      .select("timezone")
+      .eq("id", restaurantId)
+      .maybeSingle();
+    if (houseError) {
+      throw new Error(
+        `this house's time zone could not be read (${houseError.message}), so the days of item ${itemId}'s movements cannot be drawn.`,
+      );
+    }
+    const timeZone = houseZoneOrRefuse((house as { timezone?: unknown } | null)?.timezone);
+
+    const now = new Date();
+    // 31 days back covers the first of the 30 house days in any zone.
+    const since = new Date(now.getTime() - 31 * 24 * 3600 * 1000);
+
+    // Newest first, in pages, until the window is spent. One read capped at
+    // 2000 ascending rows silently dropped the NEWEST days of a pour-heavy
+    // good. Only the columns the sums use travel; id breaks ties so a page
+    // edge never repeats or skips a row that shares its moment.
     const PAGE = 1000;
-    const MAX_PAGES = 50; // 50,000 movements in 28 days; past it the door says so.
-    const data: any[] = [];
-    let truncated = false;
-    for (let page = 0; ; page++) {
-      const { data: rows, error } = await client
-        .from("inventory_transactions")
-        .select("quantity_change, transaction_type, created_at")
-        .eq("restaurant_id", restaurantId)
-        .eq("inventory_id", itemId)
-        .gte("created_at", since.toISOString())
-        .order("created_at", { ascending: false })
-        .range(page * PAGE, page * PAGE + PAGE - 1);
+    const MAX_PAGES = 50; // 50,000 movements in 31 days; past it the door says so.
+    const read = await readLedgerPages<LedgerRow>(
+      async (from, to) => {
+        const { data, error } = await client
+          .from("inventory_transactions")
+          .select("quantity_change, transaction_type, transaction_date, created_at")
+          .eq("restaurant_id", restaurantId)
+          .eq("inventory_id", itemId)
+          .gte("transaction_date", since.toISOString())
+          .order("transaction_date", { ascending: false })
+          .order("id", { ascending: false })
+          .range(from, to);
+        return { data: (data as LedgerRow[]) ?? null, error };
+      },
+      PAGE,
+      MAX_PAGES,
+    );
 
-      // A FAILED READ IS NOT AN EMPTY LEDGER (ADR 0067). Returning zeroes here
-      // made an outage indistinguishable from a shelf nothing had moved on.
-      if (error) {
-        this.logger.error(
-          `getItemActivity ledger query failed: ${error.message}`,
-        );
-        throw new Error(
-          `the movement history of item ${itemId} could not be read (${error.message}). Nothing is claimed about this shelf — an empty chart here would mean "nothing moved", which is not what we know.`,
-        );
-      }
-      const got = (rows as any[]) || [];
-      data.push(...got);
-      if (got.length < PAGE) break;
-      if (page + 1 >= MAX_PAGES) {
-        truncated = true;
-        break;
-      }
+    // A FAILED READ IS NOT AN EMPTY LEDGER (ADR 0067). Returning zeroes here
+    // made an outage indistinguishable from a shelf nothing had moved on.
+    if (read.error) {
+      this.logger.error(`getItemActivity ledger query failed: ${read.error.message}`);
+      throw new Error(
+        `the movement history of item ${itemId} could not be read (${read.error.message}). Nothing is claimed about this shelf — an empty chart here would mean "nothing moved", which is not what we know.`,
+      );
     }
 
-    const dayKey = (d: Date) => d.toISOString().slice(0, 10);
-    const outMap = new Map<string, number>();
-    const inMap = new Map<string, number>();
-    // heat[dow][slot]: dow 0=Mon..6=Sun, slot 0..7 = 16:00..23:00. Depletion
-    // only — the heatmap answers "when do we pour this", and a truck arriving
-    // at 17:00 is not a busy hour.
-    const heat: number[][] = Array.from({ length: 7 }, () => Array(8).fill(0));
-    let totalOut = 0;
-    let totalIn = 0;
-
-    const fourteenDaysAgo = new Date();
-    fourteenDaysAgo.setDate(fourteenDaysAgo.getDate() - 14);
-
-    for (const row of data) {
-      const qty = Number(row.quantity_change ?? 0);
-      if (!Number.isFinite(qty) || qty === 0) continue;
-      const type = String(row.transaction_type || "").toLowerCase();
-      // Sign is the classifier. The type list stays only because some depletion
-      // writers record a positive magnitude; dropping it would move numbers
-      // that were already being reported correctly.
-      const isOut = qty < 0 || ["sale", "pour", "glass_pour"].includes(type);
-      const magnitude = Math.abs(qty);
-      const ts = new Date(row.created_at);
-      const k = dayKey(ts);
-
-      if (isOut) {
-        totalOut += magnitude;
-        if (ts >= fourteenDaysAgo)
-          outMap.set(k, (outMap.get(k) ?? 0) + magnitude);
-        const dow = (ts.getDay() + 6) % 7; // Mon=0
-        const slot = ts.getHours() - 16;
-        if (slot >= 0 && slot < 8) heat[dow][slot] += magnitude;
-      } else {
-        // EVERY inbound writer, named or not: a delivery booking
-        // (`reference_type = 'delivery'`, `transaction_type = 'purchase'`), a
-        // manual adjustment, a transfer in. Before 2026-09-06 this branch did
-        // not exist and a booked delivery left no trace on this door at all.
-        totalIn += magnitude;
-        if (ts >= fourteenDaysAgo)
-          inMap.set(k, (inMap.get(k) ?? 0) + magnitude);
-      }
-    }
-
-    // Dense 14-day series (zero-filled) so the chart has a stable x-axis.
-    const daily: Array<{ date: string; out: number; in: number }> = [];
-    for (let i = 13; i >= 0; i--) {
-      const d = new Date();
-      d.setDate(d.getDate() - i);
-      const k = dayKey(d);
-      daily.push({ date: k, out: outMap.get(k) ?? 0, in: inMap.get(k) ?? 0 });
-    }
-
+    const b = bucketActivity(read.rows, timeZone, now);
     return {
-      daily,
-      heat,
-      totalOut28d: totalOut,
-      totalIn28d: totalIn,
-      // True only past 50,000 movements in 28 days: the oldest ones are then
+      daily: b.daily,
+      heat: b.heat,
+      totalOut28d: b.totalOut28d,
+      totalIn28d: b.totalIn28d,
+      days30: b.days30,
+      timeZone,
+      // True only past 50,000 movements in 31 days: the oldest ones are then
       // missing from the totals, and the door says so rather than staying quiet.
-      truncated,
+      truncated: read.truncated,
       // The door SAYS what it counted. A zeroed series means "these movements
       // did not happen", never "this kind of movement is not looked at".
       includes: {
         out: "movements off the shelf: any negative quantity_change, plus sale/pour/glass_pour rows recorded as a positive magnitude",
         in: "movements onto the shelf: any other positive quantity_change, including deliveries booked at the door (reference_type 'delivery'), manual adjustments and transfers in",
-        window: "28 days for the totals, the last 14 days for the daily series",
+        window: "28 days for the totals, the last 14 house days for the daily series, the last 30 house days for days30",
+        days30:
+          "sale = sold (voids net on their own day, so a day may be negative); waste = written off; comp = given away; adjustment, correction and reconciliation = found short or found over by sign; purchase, return, transfer and initial are not drawn",
+        other: b.otherTypes,
       },
     };
   }
 
+  /**
+   * One house item (B4 merge-train verify, 2026-12-05). A missing item was a
+   * 500 ("Cannot coerce the result to a single JSON object", `.single()` on no
+   * row) and a malformed id another ("invalid input syntax for type uuid"),
+   * both measured on the local stack. An id that is not a uuid is now a 400
+   * and an item this house does not hold a 404, each in words; only a failed
+   * read is a 500. The library's `name` is read too, so a titled wine with no
+   * house alias no longer answers `wineName: null`.
+   */
   async getInventoryItem(restaurantId: string, itemId: string) {
+    if (!UUID_SHAPE.test(itemId ?? "")) {
+      throw new HttpException(
+        `"${String(itemId ?? "").slice(0, 40)}" is not an item id, so nothing was read.`,
+        HttpStatus.BAD_REQUEST,
+      );
+    }
     const client = this.dbService.getClient();
 
     const { data, error } = await client
@@ -1248,16 +1248,27 @@ export class InventoryService {
       .select(
         `
         *,
-        master_wine_library (bottle_size_ml),
-        restaurants (default_pour_ml, measurement_unit)
+        master_wine_library (bottle_size_ml, name),
+        restaurants!restaurant_inventory_restaurant_id_fkey (default_pour_ml, measurement_unit)
       `,
       )
       .eq("restaurant_id", restaurantId)
       .eq("id", itemId)
-      .single();
+      .maybeSingle();
 
-    if (error) throw error;
-    return data ? this.mapInventoryItem(data) : null;
+    if (error) {
+      throw new HttpException(
+        `The item could not be read: ${error.message}`,
+        HttpStatus.INTERNAL_SERVER_ERROR,
+      );
+    }
+    if (!data) {
+      throw new HttpException(
+        "This house holds no item with that id.",
+        HttpStatus.NOT_FOUND,
+      );
+    }
+    return this.mapInventoryItem(data);
   }
 
   /**
@@ -1330,7 +1341,7 @@ export class InventoryService {
           })
           .eq("id", existing.id)
           .select(
-            `*, master_wine_library (name, bottle_size_ml), restaurants (default_pour_ml, measurement_unit)`,
+            `*, master_wine_library (name, bottle_size_ml), restaurants!restaurant_inventory_restaurant_id_fkey (default_pour_ml, measurement_unit)`,
           )
           .single();
 
@@ -1380,7 +1391,7 @@ export class InventoryService {
         const { data: freshReact } = await client
           .from("restaurant_inventory")
           .select(
-            `*, master_wine_library (*), restaurants (default_pour_ml, measurement_unit)`,
+            `*, master_wine_library (*), restaurants!restaurant_inventory_restaurant_id_fkey (default_pour_ml, measurement_unit)`,
           )
           .eq("id", existing.id)
           .single();
@@ -1443,7 +1454,7 @@ export class InventoryService {
         `
         *,
         master_wine_library (name, bottle_size_ml),
-        restaurants (default_pour_ml, measurement_unit)
+        restaurants!restaurant_inventory_restaurant_id_fkey (default_pour_ml, measurement_unit)
       `,
       )
       .single();
@@ -1491,7 +1502,7 @@ export class InventoryService {
     const { data: fresh } = await client
       .from("restaurant_inventory")
       .select(
-        `*, master_wine_library (*), restaurants (default_pour_ml, measurement_unit)`,
+        `*, master_wine_library (*), restaurants!restaurant_inventory_restaurant_id_fkey (default_pour_ml, measurement_unit)`,
       )
       .eq("id", data.id)
       .single();
@@ -2149,7 +2160,7 @@ export class InventoryService {
         `
         *,
         master_wine_library (*),
-        restaurants (default_pour_ml, measurement_unit)
+        restaurants!restaurant_inventory_restaurant_id_fkey (default_pour_ml, measurement_unit)
       `,
       )
       .eq("restaurant_id", restaurantId)
@@ -2356,7 +2367,7 @@ export class InventoryService {
         `
         *,
         master_wine_library (bottle_size_ml),
-        restaurants (default_pour_ml, measurement_unit)
+        restaurants!restaurant_inventory_restaurant_id_fkey (default_pour_ml, measurement_unit)
       `,
       )
       .single();
@@ -2460,7 +2471,7 @@ export class InventoryService {
           vintage,
           bottle_size_ml
         ),
-        restaurants (default_pour_ml, measurement_unit)
+        restaurants!restaurant_inventory_restaurant_id_fkey (default_pour_ml, measurement_unit)
       `,
       )
       .eq("restaurant_id", restaurantId)
@@ -2553,7 +2564,7 @@ export class InventoryService {
         `
         *,
         master_wine_library (bottle_size_ml),
-        restaurants (default_pour_ml, measurement_unit)
+        restaurants!restaurant_inventory_restaurant_id_fkey (default_pour_ml, measurement_unit)
       `,
       )
       .single();

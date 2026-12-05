@@ -1,3 +1,4 @@
+import { lineGeometryForPdf } from "../canonical/pdf-line-geometry";
 import { Injectable, Logger } from "@nestjs/common";
 import { Cron } from "@nestjs/schedule";
 import { createHash } from "crypto";
@@ -15,6 +16,7 @@ import {
   type RefilePlan,
   type RefileSource,
 } from "./invoice-currency";
+import { filedAtSentence } from "./fx-convert";
 import { applyTieOut, ParsedDocument, ParsedLine } from "./parsed-document";
 import { readSnapshot } from "../canonical/from-document-rows";
 import { LineMatch, matchLines, MatchLinesResult } from "./line-matcher";
@@ -181,6 +183,9 @@ export interface ExternalExtractionResult {
   vendorStampError?: string;
 }
 
+/** How many link writes the pairing check keeps in flight at once. */
+const LINK_WRITE_GROUP = 8;
+
 @Injectable()
 export class DocumentIntakeService {
   private readonly logger = new Logger(DocumentIntakeService.name);
@@ -251,6 +256,8 @@ export class DocumentIntakeService {
       filename?: string | null;
       mimeType?: string | null;
     } | null;
+    /** The paper this count is of (r24); its lines keep the paper's line numbers. */
+    countedFor?: string | null;
   }): Promise<IntakeResult> {
     if (!input.lines.length)
       return {
@@ -391,6 +398,8 @@ export class DocumentIntakeService {
       ...(parsed as unknown as Record<string, unknown>),
       countedAt,
       countedBy: input.countedBy,
+      // The paper read back by its own sheet to say what each line received.
+      countedFor: input.countedFor ?? null,
       note: input.note ?? null,
       // ADR 0103 D3's second route to AGREED reads this. Absent means nobody
       // signed, which is a fact about the door, not a missing field.
@@ -1245,6 +1254,45 @@ export class DocumentIntakeService {
    * used to argue with a distributor. `verified` is never set here; only a human
    * sets that.
    */
+  /**
+   * Where each read line sits on a PDF original, kept in the intake snapshot so
+   * a rebuild-from-columns can still draw the box. PDFs only; a photo, a scan
+   * with no text layer, an ambiguous row or any failure leaves the line with no
+   * geometry, which the pane says in words. It never fails the intake and never
+   * changes a value — it only adds `geometry` to the snapshot's lines.
+   */
+  private async withLineGeometry(
+    input: IntakeInput,
+    bytes: Buffer,
+    parsed: ParsedDocument,
+  ): Promise<ParsedDocument> {
+    const isPdf =
+      (input.mimeType || "").toLowerCase() === "application/pdf" ||
+      (input.filename || "").toLowerCase().endsWith(".pdf");
+    if (!isPdf || !parsed.lines.length) return parsed;
+    try {
+      const found = await lineGeometryForPdf(
+        bytes,
+        parsed.lines.map((l) => ({
+          lineNo: l.lineNo,
+          description: l.description,
+          lineTotal: l.lineTotal,
+          printed: l.printed,
+        })),
+      );
+      if (!found) return parsed;
+      return {
+        ...parsed,
+        lines: parsed.lines.map((l) => {
+          const g = found.get(l.lineNo);
+          return g ? { ...l, geometry: g } : l;
+        }),
+      };
+    } catch {
+      return parsed;
+    }
+  }
+
   private async persist(
     input: IntakeInput,
     sha256: string,
@@ -1281,7 +1329,11 @@ export class DocumentIntakeService {
      * without CI noticing. Hoisting the cast is what makes the payload
      * checkable; it changes nothing at runtime.
      */
-    const extractedSnapshot = parsed as unknown as Record<string, unknown>;
+    const extractedSnapshot = (await this.withLineGeometry(
+      input,
+      bytes,
+      parsed,
+    )) as unknown as Record<string, unknown>;
 
     let { data, error } = await this.db
       .getClient()
@@ -1747,9 +1799,25 @@ export class DocumentIntakeService {
     orderId: string | null,
     parsed: ParsedDocument,
   ): Promise<void> {
-    if (orderId)
-      await this.link(documentId, orderId, restaurantId, "manual", 1);
-    else await this.autoLink(documentId, restaurantId, parsed);
+    if (orderId) {
+      // A manual link names an order the caller chose (r111 g2, "Attach a
+      // paper"). Both ids must be this house's: the document was just written
+      // under it, and the order is read here under it. An order of another
+      // house, or one that could not be read, links nothing; the paper stays
+      // in the queue to be matched by hand.
+      const { data: own, error: ownError } = await this.db
+        .getClient()
+        .from("procurement_orders")
+        .select("id")
+        .eq("id", orderId)
+        .eq("restaurant_id", restaurantId)
+        .maybeSingle();
+      if (ownError || !own)
+        this.logger.warn(
+          `document ${documentId} names order ${orderId}, which ${ownError ? `could not be read (${ownError.message})` : "is not this house's"}; it was not linked.`,
+        );
+      else await this.link(documentId, orderId, restaurantId, "manual", 1);
+    } else await this.autoLink(documentId, restaurantId, parsed);
 
     try {
       await this.matchDocumentLines(documentId, restaurantId);
@@ -2031,12 +2099,16 @@ export class DocumentIntakeService {
       unmatchedOrderLineIds: [],
     };
 
-    const [{ data: docLines }, { data: links }] = await Promise.all([
+    const [
+      { data: docLines, error: docLinesErr },
+      { data: links, error: linksErr },
+      parts,
+    ] = await Promise.all([
       this.db
         .getClient()
         .from("procurement_document_lines")
         .select(
-          "id, vendor_sku, description, vintage, format_ml, qty_bottles, unit_price, order_line_id",
+          "id, line_no, vendor_sku, description, vintage, format_ml, qty_bottles, unit_price, order_line_id",
         )
         .eq("document_id", documentId)
         .eq("restaurant_id", restaurantId),
@@ -2046,12 +2118,43 @@ export class DocumentIntakeService {
         .select("order_id")
         .eq("document_id", documentId)
         .eq("restaurant_id", restaurantId),
+      // r111 invoices-r111-g5: a mixed-case line split into its goods meets
+      // its order lines through its parts, never one-to-one as a whole line.
+      this.db
+        .getClient()
+        .from("procurement_line_parts")
+        .select("line_no, order_line_id")
+        .eq("document_id", documentId)
+        .eq("restaurant_id", restaurantId),
     ]);
+    // A failed read is not "no split" (ADR 0067): read as none, the matcher
+    // would pair the whole mixed line with one good, the defect the split fixes.
+    if (parts.error)
+      throw new Error(
+        `the split lines of document ${documentId} could not be read (${parts.error.message}), so nothing was paired`,
+      );
+    const splitLineNos = new Set(
+      ((parts.data ?? []) as { line_no: number }[]).map((p) => p.line_no),
+    );
+    const partOrderLines = ((parts.data ?? []) as { order_line_id: string | null }[])
+      .map((p) => p.order_line_id)
+      .filter((x): x is string => !!x);
+
+    // ADR 0020: a read that failed is not a paper with nothing to pair. The
+    // check used to answer "0 written, 0 waiting" for a database that was down.
+    if (docLinesErr)
+      throw new Error(
+        `The lines on this paper could not be read: ${docLinesErr.message}`,
+      );
+    if (linksErr)
+      throw new Error(
+        `The order this paper is linked to could not be read: ${linksErr.message}`,
+      );
 
     const orderIds = (links ?? []).map((l) => l.order_id);
     if (!docLines?.length || !orderIds.length) return empty;
 
-    const { data: orderLines } = await this.db
+    const { data: orderLines, error: orderLinesErr } = await this.db
       .getClient()
       .from("procurement_order_items")
       .select(
@@ -2059,12 +2162,19 @@ export class DocumentIntakeService {
       )
       .eq("restaurant_id", restaurantId)
       .in("order_id", orderIds);
+    if (orderLinesErr)
+      throw new Error(
+        `The lines on the order could not be read: ${orderLinesErr.message}`,
+      );
     if (!orderLines?.length) return empty;
 
-    const openDocLines = docLines.filter((l) => !l.order_line_id);
-    const takenOrderLines = new Set(
-      docLines.map((l) => l.order_line_id).filter(Boolean) as string[],
+    const openDocLines = docLines.filter(
+      (l) => !l.order_line_id && !splitLineNos.has(l.line_no),
     );
+    const takenOrderLines = new Set([
+      ...(docLines.map((l) => l.order_line_id).filter(Boolean) as string[]),
+      ...partOrderLines,
+    ]);
 
     const result = matchLines(
       openDocLines.map((l) => ({
@@ -2090,29 +2200,53 @@ export class DocumentIntakeService {
         })),
     );
 
-    for (const m of result.applied) {
-      const { error } = await this.db
-        .getClient()
-        .from("procurement_document_lines")
-        .update({
-          order_line_id: m.orderLineId,
-          match_confidence: m.confidence,
-          match_method: m.method,
-          // ADR 0059. The same two numbers, written a second time into columns
-          // nothing else may touch. match_confidence/match_method are LIVE
-          // STATE and a human confirmation legitimately overwrites them; these
-          // are the proposal, and the proposal is what used to be destroyed at
-          // the exact instant the pair became a label.
-          proposed_confidence: m.confidence,
-          proposed_method: m.method,
-        })
-        .eq("id", m.documentLineId)
-        .eq("restaurant_id", restaurantId);
-      if (error)
-        this.logger.warn(
-          `failed to link document line ${m.documentLineId}: ${error.message}`,
-        );
+    // A pairing whose save failed was NOT written. Reporting it as written told
+    // the person the record held a link it did not; it goes back to them as a
+    // pairing still waiting for their confirmation.
+    //
+    // The writes go out in bounded groups, not one after another: the scan's
+    // answer waited for every link in turn. Each group settles before the next
+    // starts, and the outcomes are read back in the matcher's order, so the
+    // saved list and the failure sentences come out as they did one at a time.
+    const saved: LineMatch[] = [];
+    for (let at = 0; at < result.applied.length; at += LINK_WRITE_GROUP) {
+      const group = result.applied.slice(at, at + LINK_WRITE_GROUP);
+      const outcomes = await Promise.all(
+        group.map(async (m) => {
+          const { error } = await this.db
+            .getClient()
+            .from("procurement_document_lines")
+            .update({
+              order_line_id: m.orderLineId,
+              match_confidence: m.confidence,
+              match_method: m.method,
+              // ADR 0059. The same two numbers, written a second time into columns
+              // nothing else may touch. match_confidence/match_method are LIVE
+              // STATE and a human confirmation legitimately overwrites them; these
+              // are the proposal, and the proposal is what used to be destroyed at
+              // the exact instant the pair became a label.
+              proposed_confidence: m.confidence,
+              proposed_method: m.method,
+            })
+            .eq("id", m.documentLineId)
+            .eq("restaurant_id", restaurantId);
+          return error;
+        }),
+      );
+      group.forEach((m, i) => {
+        const error = outcomes[i];
+        if (error) {
+          this.logger.warn(
+            `failed to link document line ${m.documentLineId}: ${error.message}`,
+          );
+          result.suggested.push({
+            ...m,
+            reason: `${m.reason} It could not be saved just now; confirm it to try again.`,
+          });
+        } else saved.push(m);
+      });
     }
+    result.applied = saved;
 
     // ADR 0059. Everything the matcher considered and did not write, recorded
     // before anyone answers. These are the near-misses: the negative class of
@@ -2826,6 +2960,7 @@ export class DocumentIntakeService {
   async planRefileForCurrency(
     documentId: string,
     restaurantId: string,
+    fx?: { rate: number } | null,
   ): Promise<{
     plan: RefilePlan | null;
     previousTotal: number | null;
@@ -2883,6 +3018,7 @@ export class DocumentIntakeService {
         },
         lines: lines ?? [],
         extracted: row.extracted,
+        fx: fx ?? null,
       }),
       previousTotal: typeof row.total === "number" ? row.total : null,
       previousCurrency:
@@ -2946,6 +3082,7 @@ export class DocumentIntakeService {
     documentId: string,
     restaurantId: string,
     currency: string,
+    fx?: { rate: number; from: string; rateDate: string } | null,
   ): Promise<{
     snapshotReadable: boolean;
     /** Which reading the figures came from, or `null` when nothing was written. */
@@ -2960,6 +3097,7 @@ export class DocumentIntakeService {
     const { plan, previousTotal } = await this.planRefileForCurrency(
       documentId,
       restaurantId,
+      fx,
     );
 
     if (!plan)
@@ -2983,8 +3121,13 @@ export class DocumentIntakeService {
       (l) => l.unit_price != null || l.line_total != null,
     ).length;
 
-    const sentence =
-      refilingSentence({
+    const sentence = fx
+      ? `Costed in ${currency}: the paper's figures were CONVERTED from ${fx.from}, ${filedAtSentence(fx.from, currency, fx.rate, fx.rateDate)}. ` +
+        (plan.document.total == null
+          ? "The document states no total"
+          : `Its total is now ${plan.document.total.toFixed(2)} ${currency}`) +
+        `, with ${pricedLines} of ${plan.lines.length} line${plan.lines.length === 1 ? "" : "s"} priced. The figures came from ${plan.sourceSaid}.`
+      : refilingSentence({
         previous: null,
         next: currency,
         // WHAT was put back and WHAT was kept, part by part (2026-09-11, audit
@@ -2998,7 +3141,8 @@ export class DocumentIntakeService {
         documentTotal: plan.document.total,
         lineCount: plan.lines.length,
         pricedLines,
-      }) + ` The figures came from ${plan.sourceSaid}.`;
+      }) +
+      ` The figures came from ${plan.sourceSaid}.`;
 
     // Inline literal, never a spread: `check_order_capture_contract.py` can
     // only read a write whose column names are literal, and a payload it

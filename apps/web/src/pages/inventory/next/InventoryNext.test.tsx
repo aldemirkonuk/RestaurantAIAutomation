@@ -111,7 +111,7 @@ vi.mock('../../../services/api/itemDishes', async (orig) => ({
 }));
 vi.mock('./RowDropdown', async (orig) => ({
   ...(await orig<Record<string, unknown>>()),
-  default: () => <tr data-testid="row-dropdown" />,
+  default: () => <div data-testid="row-dropdown" />,
 }));
 // The shared remove modal owns its own tests; here only what the page hands it.
 const removeModal = vi.hoisted(() => ({ props: null as Record<string, unknown> | null }));
@@ -675,6 +675,32 @@ describe('The Tools row offers only what this session can do (INV-W18)', () => {
   });
 });
 
+describe('Count many (inventory r36 gap 6)', () => {
+  it('Tools counts the listed titles, each in its own unit', () => {
+    mock.data = data({
+      canManage: false,
+      rows: [row({ id: 'a', name: 'Barolo' }), row({ id: 'f', name: 'Flour', kind: 'food', type: null })],
+      rawItems: [{ id: 'f', kind: 'food', uom: 'g' }],
+    });
+    renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Count the listed titles' }));
+    expect(screen.getAllByText('Count the 2 listed titles').length).toBeGreaterThan(0);
+    expect(screen.getByRole('textbox', { name: /^Barolo/ })).toBeTruthy();
+    fireEvent.change(screen.getByRole('textbox', { name: /^Flour/ }), { target: { value: '2.5' } });
+    expect(document.body.textContent).toContain('Reads as 2.5 kg.');
+  });
+
+  it('the selection bar counts only the selected titles', () => {
+    mock.data = data({ rows: [row({ id: 'a', name: 'Alpha' }), row({ id: 'b', name: 'Beta' })] });
+    renderPage();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Beta' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Count selected' }));
+    expect(screen.getAllByText('Count the selected title').length).toBeGreaterThan(0);
+    expect(screen.getByRole('textbox', { name: /^Beta/ })).toBeTruthy();
+    expect(screen.queryByRole('textbox', { name: /^Alpha/ })).toBeNull();
+  });
+});
+
 describe('The Cellar map speaks the page\'s words (INV-W19)', () => {
   it('hands the map the table\'s tint rule and the chips\' words', async () => {
     mock.mapProps = null;
@@ -1078,6 +1104,17 @@ describe('a side read that did not answer is named, never read as health (INV-W2
     expect(s).toContain('The lot costs could not be read');
     expect(s).not.toContain('No title has a cost');
   });
+
+  // B4 walk (2026-12-04): the gateway withholds cost from staff; withheld is not "none yet".
+  it('[REVERT-FAILS] a reader cost is withheld from is told who sees it, never "no cost on the books yet"', () => {
+    const withheld = [row({ wac: null, value: null })];
+    const s = readSentence(withheld, { state: 'recorded', code: 'EUR' }, true, undefined, undefined, false);
+    expect(s).toContain('What the cellar paid for its stock is shown to owners and managers.');
+    expect(s).not.toContain('has a cost on the books');
+    expect(s).not.toContain('At cost the');
+    // The same rows read by an owner still say plainly that no cost is recorded.
+    expect(readSentence(withheld, { state: 'recorded', code: 'EUR' }, true)).toContain('No title has a cost on the books yet');
+  });
 });
 
 describe('counts read with grouped digits, as money does (INV-W33)', () => {
@@ -1207,6 +1244,19 @@ describe('a title no zone holds reads "none on hand" or "Unassigned" (INV-W34)',
     const loc = file.columns.find((c) => c.header === 'Location')!;
     const byId = Object.fromEntries(file.rows.map((r) => [r.id, loc.value(r)]));
     expect(byId).toEqual({ cave: 'Cave', loose: 'Unassigned', split: 'Cave', nolots: 'Unassigned', empty: 'none on hand', unread: '', unreadloose: 'Unassigned' });
+  });
+});
+
+describe('N-12 — the view pill and the row that eases open', () => {
+  it('draws Table / Cellar map as one sliding pill', () => {
+    mock.data = data({ rows: [row({ id: 'a', name: 'Barolo' })] });
+    renderPage();
+    const view = screen.getByRole('group', { name: 'View' });
+    expect(view).toHaveClass('mdv-pill');
+    expect(view.querySelectorAll('.mdv-pill__thumb')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Table' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'Cellar map' }));
+    expect(screen.getByRole('button', { name: 'Cellar map' })).toHaveAttribute('aria-pressed', 'true');
   });
 });
 
@@ -1347,6 +1397,34 @@ describe('INV-W38 — the view is the URL', () => {
     mock.data = data({ rows: two(), canManage: false });
     renderAt('/inventory');
     expect(screen.queryByRole('button', { name: 'Carry a food or supply' })).toBeNull();
+  });
+
+  // Inventory r40: a list of goods, one a line, from Tools or from Carry this.
+  it('offers Carry many to an owner or manager, from Tools and from Carry this, leaving out what is listed', () => {
+    mock.data = data({ rows: two(), canManage: true });
+    renderAt('/inventory');
+    fireEvent.click(screen.getByRole('button', { name: 'Carry many at once' }));
+    expect(screen.getAllByText('Goods the library does not hold').length).toBeGreaterThan(0);
+    const listed = two()[0].name as string;
+    fireEvent.change(screen.getByRole('textbox', { name: 'The list' }), { target: { value: `${listed}\nLemons` } });
+    expect(document.body.textContent).toContain('Already on the list; left out.');
+    expect(screen.getByRole('button', { name: 'Carry 1 good' })).toBeTruthy();
+  });
+
+  it('Carry this hands a list over to Carry many', () => {
+    mock.data = data({ rows: two(), canManage: true });
+    renderAt('/inventory');
+    fireEvent.click(screen.getByRole('button', { name: 'Carry a food or supply' }));
+    const link = screen.getByTestId('ivc-many').querySelector('button') as HTMLButtonElement;
+    fireEvent.click(link);
+    expect(screen.queryByTestId('ivc-many')).toBeNull();
+    expect(screen.getByRole('textbox', { name: 'The list' })).toBeTruthy();
+  });
+
+  it('offers no Carry many to staff', () => {
+    mock.data = data({ rows: two(), canManage: false });
+    renderAt('/inventory');
+    expect(screen.queryByRole('button', { name: 'Carry many at once' })).toBeNull();
   });
 
   // Inventory r28, gap 6: a mapping decides what a sale takes off the shelf.
@@ -2034,6 +2112,28 @@ describe('a house of goods is not a cellar', () => {
     expect(screen.getByTestId('inventory-footer').textContent).toContain('All 2 of 2 goods are listed');
     expect(text).not.toMatch(/cellar|titles|every title/i);
     expect(screen.getByRole('table', { name: 'The book: every good on hand' })).toBeTruthy();
+  });
+
+  it('counts and selects "the listed goods" in a house of goods, and says titles with one drink', () => {
+    mock.data = data({ rows: [flour(), sugar()], rawItems: goods });
+    const view = renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Count the listed goods' }));
+    expect(screen.getAllByText('Count the 2 listed goods').length).toBeGreaterThan(0);
+    view.unmount();
+    mock.data = data({ rows: [flour(), sugar()], rawItems: goods });
+    renderPage();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Bread Flour' }));
+    expect(screen.getByRole('checkbox', { name: 'Select every listed good' })).toBeTruthy();
+    expect(screen.queryByRole('checkbox', { name: /every listed title/ })).toBeNull();
+  });
+
+  it('a house with one drink keeps the drink words on those buttons (the goods words need no drink at all)', () => {
+    mock.data = data({ rows: [row({ id: 'a', name: 'Ankara Red' }), flour()], rawItems: [goods[0]] });
+    renderPage();
+    expect(screen.getByRole('button', { name: 'Count the listed titles' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Bread Flour' }));
+    expect(screen.getByRole('checkbox', { name: 'Select every listed title' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Count the listed goods' })).toBeNull();
   });
 
   it('says the no-match line in goods', () => {

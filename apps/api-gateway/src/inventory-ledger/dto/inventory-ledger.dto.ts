@@ -338,23 +338,36 @@ export class TransactionSummaryResponseDto {
   @ApiProperty()
   period: string;
 
-  @ApiProperty()
-  totalIn: number;
+  /** The one unit every movement in the window is in; null when they differ. */
+  @ApiProperty({ nullable: true, type: String })
+  unit: string | null;
 
-  @ApiProperty()
-  totalOut: number;
+  /** Null when the window holds more than one unit (see `byUnit`). */
+  @ApiProperty({ nullable: true, type: Number })
+  totalIn: number | null;
 
-  @ApiProperty()
-  netChange: number;
+  @ApiProperty({ nullable: true, type: Number })
+  totalOut: number | null;
+
+  @ApiProperty({ nullable: true, type: Number })
+  netChange: number | null;
 
   @ApiProperty()
   transactionCount: number;
 
+  /** The sums per unit (house item `uom`; "unknown" when it could not be read). */
   @ApiProperty()
-  byType: Record<string, { count: number; quantity: number }>;
+  byUnit: Record<
+    string,
+    { count: number; totalIn: number; totalOut: number; netChange: number }
+  >;
+
+  /** `quantity` is null for a type whose movements are in more than one unit. */
+  @ApiProperty()
+  byType: Record<string, { count: number; quantity: number | null }>;
 
   @ApiProperty()
-  bySource: Record<string, { count: number; quantity: number }>;
+  bySource: Record<string, { count: number; quantity: number | null }>;
 }
 
 // ============================================================================

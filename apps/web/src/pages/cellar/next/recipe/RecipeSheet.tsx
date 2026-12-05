@@ -90,10 +90,12 @@ import { useHousePercent } from './useHousePercent';
 import { useListTax } from './useListTax';
 import { useSayGrams } from './WeighBox';
 import { useDrinkSold, useSayServes } from './DrinkSold';
+import RecipeSoldThrough from './RecipeSoldThrough';
 import WhatIsInAServe from './WhatIsInAServe';
 import YieldForm from './YieldForm';
 import { NO_COST_DIFFERENCE, costDifference, diffLines, diffMeta } from './versionDiff';
 import { useSortFlip } from '../useSortFlip';
+import DrawnBy from './DrawnBy';
 import RecipeTaste, { RecipeTasteLine } from './RecipeTaste';
 import RecipeCard from './RecipeCard';
 import { UNREACHABLE_WORDS } from '../../../../lib/unreachable';
@@ -877,7 +879,8 @@ function Sheet({ owner, holdRoom }: { owner: RecipeOwner; holdRoom: boolean }) {
         sold={sold}
         saySold={saySold}
       />
-      <WhatIsInAServe data={data} unsaved={canEdit && dirty} id={`rcp-whatisin-${cocktailId}`} />
+      <WhatIsInAServe data={data} unsaved={canEdit && dirty} id={`rcp-whatisin-${cocktailId}`} mayEdit={canEdit} />
+      <RecipeSoldThrough kind={owner.kind} id={owner.id} sayMoney={sayMoney} />
       <RecipeTaste
         kind={owner.kind}
         subjectId={cocktailId}
@@ -939,6 +942,7 @@ function Sheet({ owner, holdRoom }: { owner: RecipeOwner; holdRoom: boolean }) {
       ) : null}
 
       {canEdit && isDish ? <YieldForm dishId={owner.id} current={data.yield} /> : null}
+      {isDish && data.yield ? <DrawnBy dishId={owner.id} /> : null}
 
       {canEdit && (lines.length > 0 || data.current) ? (
         <div className="cl-rcp-meta" data-testid="recipe-meta">

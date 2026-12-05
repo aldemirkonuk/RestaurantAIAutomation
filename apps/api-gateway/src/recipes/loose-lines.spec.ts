@@ -426,6 +426,19 @@ describe("loose lines: who reads them", () => {
     expect(linked).toEqual([B]);
   });
 
+  // r111: the base's dish path and #2264's linkedTo meet here. A good's dishes are
+  // GET /items/:id/dishes, so ?kind=dish never takes a linkedTo; a drink still does.
+  it("?kind=dish with ?linkedTo= is a 400 and reads nothing; ?kind=dish alone is the dish queue", async () => {
+    calls.length = 0;
+    linked.length = 0;
+    expect((await get("manager", `?kind=dish&linkedTo=${B}`)).status).toBe(400);
+    expect(calls).toEqual([]);
+    expect((await get("manager", "?kind=dish")).status).toBe(200);
+    expect(calls).toEqual([`dish:${A}`]);
+    expect((await get("manager", `?kind=drink&linkedTo=${B}`)).status).toBe(200);
+    expect(linked).toEqual([B]);
+  });
+
   it("refuses staff with 403 and never reaches the service", async () => {
     calls.length = 0;
     expect((await get("staff")).status).toBe(403);

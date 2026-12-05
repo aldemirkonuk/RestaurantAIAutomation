@@ -5,7 +5,7 @@ import { DishesController } from "./dishes.controller";
 import { DishesService, TAKE_OFF_UNREAD } from "./dishes.service";
 import { RecipesService, DISH_NOT_THIS_HOUSE } from "./recipes.service";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
-import { B_DISH, HOUSE_A, HOUSE_B, SOUP, TART, fakeDb, twoHouses, type Row } from "./dishes.testing";
+import { B_DISH, HOUSE_A, HOUSE_B, SOUP, TART, V_SOUP, fakeDb, twoHouses, type Row } from "./dishes.testing";
 
 /**
  * g2 menu gap: a dish the new menu no longer prints stayed live on /dishes
@@ -107,6 +107,18 @@ describe("take the dishes the menu does not print off the list (g2 menu gap)", (
     };
     await expect(svc.takeOffMenu(HOUSE_A, [STEW])).rejects.toEqual(new ServiceUnavailableException(TAKE_OFF_UNREAD));
     expect(live(r, STEW)).toBe(true);
+  });
+
+  it("a component a current recipe draws is offered by the menu check but kept, and says who draws it (r112 inventory-7)", async () => {
+    const r = rows();
+    // Lamb stew is on no menu line, but Bread soup's current recipe draws it.
+    r.recipe_lines.push({ id: "l-stew", version_id: V_SOUP, restaurant_id: HOUSE_A, position: 9, role: "component", inventory_id: null, component_dish_id: STEW, qty_base: 1, base_unit: "mg" });
+    const { svc, fake } = service(r);
+    const out = await svc.takeOffMenu(HOUSE_A, [STEW, GONE]);
+    expect(out.removed).toEqual([{ id: GONE, name: "Fish pie" }]);
+    expect(out.skipped).toEqual([{ id: STEW, name: "Lamb stew", why: "Bread soup draws it; take it out of it first." }]);
+    expect(live(r, STEW)).toBe(true);
+    expect(fake.rpcCalls.map((c) => c.name)).toEqual(["remove_dish_if_undrawn", "remove_dish_if_undrawn"]);
   });
 
   it("the same dish named twice is taken off once", async () => {

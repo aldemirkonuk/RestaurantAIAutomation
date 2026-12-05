@@ -459,3 +459,85 @@ describe("doorEchoOf is an allowlist", () => {
     expect(doorEchoOf(null)).toBeNull();
   });
 });
+
+/**
+ * GET :id (B4 merge-train verify 2, 2026-12-05). The list withheld a paper's
+ * amounts from staff while this read by id sent the row and its lines whole,
+ * so any staff session could read every price by opening a paper.
+ */
+describe("GET /procurement/documents/:id answers a non-holder without the amounts", () => {
+  const PAPER = {
+    id: DOC,
+    restaurant_id: HOUSE,
+    status: "needs_review",
+    doc_number: "INV-9",
+    vendor_name_raw: "Vinoteca",
+    currency: "USD",
+    storage_path: null,
+    subtotal: 100,
+    tax: 8,
+    total: 108,
+    tie_out_delta: 0,
+    ties_out: true,
+    printed: { total: "$108.00" },
+    raw_payload: "<Invoice>108.00</Invoice>",
+    extracted: { docType: "invoice", docNumber: "INV-9", total: 108, lines: [{ lineNo: 1, qty: 12, uom: "bottle", unitPrice: 9 }] },
+  };
+  const LINES = [
+    {
+      id: LINE, document_id: DOC, line_no: 1, description: "Etna Rosso", qty: 12, uom: "bottle", pack_size: 1,
+      qty_bottles: 12, unit_price: 9, line_total: 108, allowance: 2, deposit: 0.6, printed: { unit_price: "9.00" },
+      price_base_qty: 1, price_base_uom: "bottle", order_line_id: null, inventory_id: null,
+    },
+  ];
+  /** A read-only db: each table answers its fixture, whatever the chain. */
+  function detailHarness() {
+    const answer: Record<string, unknown> = {
+      procurement_documents: { data: structuredClone(PAPER), error: null },
+      procurement_document_lines: { data: structuredClone(LINES), error: null },
+      procurement_document_links: { data: [], error: null },
+      procurement_document_currency_changes: { data: [], error: null },
+    };
+    const db = {
+      getClient: () => ({
+        from: (table: string) => {
+          const b: any = {};
+          for (const op of ["select", "eq", "order", "limit"]) b[op] = () => b;
+          b.maybeSingle = () => Promise.resolve(answer[table]);
+          b.then = (res: any, rej: any) => Promise.resolve(answer[table]).then(res, rej);
+          return b;
+        },
+        storage: { from: () => ({ createSignedUrl: () => Promise.resolve({ data: null, error: null }) }) },
+      }),
+    };
+    return harness(undefined, db).controller;
+  }
+
+  it("[REVERT-FAILS] leaves out the paper's and its lines' amounts for staff and any non-holder, and says so", async () => {
+    for (const u of NON_HOLDERS) {
+      const res: any = await detailHarness().detail(DOC, u as never);
+      expect(res.amountsWithheld).toBe(true);
+      for (const k of ["subtotal", "tax", "total", "tie_out_delta", "printed", "raw_payload"])
+        expect(res.document).not.toHaveProperty(k);
+      expect(res.document.extracted).toEqual({
+        docType: "invoice", docNumber: "INV-9", lines: [{ lineNo: 1, qty: 12, uom: "bottle" }],
+      });
+      for (const k of ["unit_price", "line_total", "allowance", "deposit", "printed"])
+        expect(res.lines[0]).not.toHaveProperty(k);
+      // What the review card and the door still need stays.
+      expect(res.document).toMatchObject({ doc_number: "INV-9", status: "needs_review", ties_out: true, currency: "USD" });
+      expect(res.lines[0]).toMatchObject({ line_no: 1, description: "Etna Rosso", qty: 12, uom: "bottle", price_base_qty: 1 });
+      expect(res.links).toEqual([]);
+    }
+  });
+
+  it("gives an owner, a manager and an admin the whole paper and its lines, with no withheld marker", async () => {
+    for (const u of HOLDERS) {
+      const res: any = await detailHarness().detail(DOC, u as never);
+      expect("amountsWithheld" in res).toBe(false);
+      expect(res.document).toMatchObject({ total: 108, tax: 8, printed: { total: "$108.00" } });
+      expect(res.document.extracted.total).toBe(108);
+      expect(res.lines[0]).toMatchObject({ unit_price: 9, line_total: 108, allowance: 2, deposit: 0.6 });
+    }
+  });
+});

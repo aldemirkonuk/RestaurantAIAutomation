@@ -19,8 +19,8 @@
  *    new gateway route and the recomputed tie-out lands in the same response.
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useMutation, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
 import { documentsApi, type ProcurementDocument } from '../../../services/api/documents';
 import { receivingApi, type UnverifiedDelivery } from '../../../services/api/receiving';
@@ -113,6 +113,8 @@ export interface ReceiptsNextData {
   verifiedCapped: boolean;
   /** The search applied to the verified lane ('' = none). */
   verifiedTerm: string;
+  /** Why the verified read failed, in words; null when it did not. */
+  verifiedError: string | null;
   setVerifiedTerm: (term: string) => void;
   /** More, older verified papers exist that are not on the page yet. */
   verifiedHasOlder: boolean;
@@ -125,6 +127,8 @@ export interface ReceiptsNextData {
   /** The door read FAILED (not merely pending); a pending read must not draw a line above the grid. */
   deliveriesFailed: boolean;
   deliveriesKnown: boolean;
+  /** The list failed. Only a failure says "unknown"; a pending read says nothing. */
+  deliveriesError: boolean;
   isError: boolean;
   /** One sentence per query that failed, so a dead endpoint is never silent. */
   failures: string[];
@@ -185,13 +189,11 @@ export function useReceiptsNextData(): ReceiptsNextData {
   const [verifiedTerm, setVerifiedTerm] = useState('');
   const [older, setOlder] = useState<{
     rows: ProcurementDocument[];
-    lastLen: number | null;
+    /** The server's answer after the last older page; null until one was read. */
+    hasMore: boolean | null;
     busy: boolean;
     error: string | null;
-  }>({ rows: [], lastLen: null, busy: false, error: null });
-  useEffect(() => {
-    setOlder({ rows: [], lastLen: null, busy: false, error: null });
-  }, [rid, verifiedTerm]);
+  }>({ rows: [], hasMore: null, busy: false, error: null });
   const verifiedQ = useQuery<ProcurementDocument[]>({
     queryKey: ['receipts-next', 'verified', rid, verifiedTerm || null],
     queryFn: () =>
@@ -202,7 +204,22 @@ export function useReceiptsNextData(): ReceiptsNextData {
       }),
     enabled,
     staleTime: 60_000,
+    // A new term changes the key. Without this the answer vanished while the
+    // search read, and the whole lane, search form included, unmounted with it.
+    placeholderData: keepPreviousData,
   });
+  // Older pages belong to ONE (house, search, first window). Any change drops
+  // what was loaded and any read still in flight: an answer for the old scope
+  // would otherwise be drawn under the new one (another house's papers, papers
+  // unfiltered by the search), and a first window that moved (a paper sealed
+  // into it) would leave the paper it pushed out in neither list (r106).
+  const firstKey = (verifiedQ.data ?? []).map((d) => d.id).join(',');
+  const scope = `${rid ?? ''}\u0000${verifiedTerm}\u0000${firstKey}`;
+  const scopeRef = useRef(scope);
+  scopeRef.current = scope;
+  useEffect(() => {
+    setOlder({ rows: [], hasMore: null, busy: false, error: null });
+  }, [scope]);
   const cleanQ = useQuery<ProcurementDocument[]>({
     queryKey: ['receipts-next', 'clean', rid],
     queryFn: () =>
@@ -258,23 +275,31 @@ export function useReceiptsNextData(): ReceiptsNextData {
   const queue = queueQ.data ?? [];
   const firstWindow = verifiedQ.data ?? [];
   const verified = useMemo(() => [...firstWindow, ...older.rows], [firstWindow, older.rows]);
-  const lastPageLen = older.lastLen ?? firstWindow.length;
-  const verifiedHasOlder = lastPageLen >= RECEIPTS_SERVER_WINDOWS.VERIFIED_ITEMS;
+  // The first window carries no server flag, so a full window is the hint;
+  // every older page carries the server's own answer.
+  const verifiedHasOlder =
+    older.hasMore ?? firstWindow.length >= RECEIPTS_SERVER_WINDOWS.VERIFIED_ITEMS;
   const loadOlderVerified = useCallback(() => {
     const last = verified[verified.length - 1];
     if (!last?.created_at) return;
+    const asked = scopeRef.current;
     setOlder((o) => ({ ...o, busy: true, error: null }));
     documentsApi
-      .list({
+      .listPage({
         status: 'verified',
         limit: RECEIPTS_SERVER_WINDOWS.VERIFIED_ITEMS,
         q: verifiedTerm || undefined,
         before: last.created_at,
+        beforeId: last.id,
       })
-      .then((rows) =>
-        setOlder((o) => ({ rows: [...o.rows, ...rows], lastLen: rows.length, busy: false, error: null })),
-      )
-      .catch((e) => setOlder((o) => ({ ...o, busy: false, error: msg(e) })));
+      .then((page) => {
+        if (scopeRef.current !== asked) return;
+        setOlder((o) => ({ rows: [...o.rows, ...page.items], hasMore: page.hasMore, busy: false, error: null }));
+      })
+      .catch((e) => {
+        if (scopeRef.current !== asked) return;
+        setOlder((o) => ({ ...o, busy: false, error: msg(e) }));
+      });
   }, [verified, verifiedTerm]);
   // `direction` comes back from the list's `select("*")` but is not on the
   // shared client type, so it is read here rather than widened there (W44).
@@ -302,6 +327,7 @@ export function useReceiptsNextData(): ReceiptsNextData {
     verifiedCount: verifiedQ.data === undefined ? null : verified.length,
     verifiedCapped: verifiedHasOlder,
     verifiedTerm,
+    verifiedError: verifiedQ.isError ? msg(verifiedQ.error) : null,
     setVerifiedTerm,
     verifiedHasOlder,
     loadOlderVerified,
@@ -310,6 +336,7 @@ export function useReceiptsNextData(): ReceiptsNextData {
     deliveriesWithoutPaper: unverifiedQ.data === undefined ? null : unverifiedQ.data.items ?? [],
     deliveriesKnown: unverifiedQ.data !== undefined,
     deliveriesFailed: unverifiedQ.isError,
+    deliveriesError: unverifiedQ.isError,
     isError: failures.length > 0,
     failures,
     errorMessage: failures.join('; ') || 'unknown error',

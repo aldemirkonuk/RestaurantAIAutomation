@@ -44,6 +44,7 @@ import { ReceivingController } from "./receiving.controller";
 import { ReceivingService } from "./receiving.service";
 import { CreditsController } from "./documents/credits.controller";
 import { HouseLettersService } from "../communications/letters/house-letters.service";
+import { DeliveryStockService } from "./canonical/delivery-stock.service";
 
 const HOUSE = "12823c23-277c-5ae9-b49b-e17d33704e04";
 
@@ -102,6 +103,9 @@ describe("receiving queue and credit ledger: owner or manager only (ADR 0167)", 
         // Not exercised here: no test in this file reaches requestLetter, which
         // is what CreditsController uses this for. It only needs to satisfy DI.
         { provide: HouseLettersService, useValue: {} },
+        // #2601: a credit moved to credited re-costs its lots. No test here
+        // reaches a transition handler, so it only needs to satisfy DI.
+        { provide: DeliveryStockService, useValue: {} },
       ],
     })
       // Authentication is not what is under test; the role a request carries is.
@@ -254,7 +258,10 @@ describe("the gate is on the right handlers and only those (metadata)", () => {
       (n) => n !== "queue" && n !== "lineHistory",
     );
     // If this list is empty the test is looking at nothing.
+    // askForInvoice (r111 g2) checks owner/manager inside the handler so the
+    // refusal is in words; receiving-invoice-request.spec pins that check.
     expect(others.sort()).toEqual([
+      "askForInvoice",
       "door",
       "receivedSoFar",
       "unverified",

@@ -60,6 +60,7 @@ const inv = vi.hoisted(() => ({
   reconcile: vi.fn(),
   del: vi.fn(),
   research: vi.fn(async (): Promise<unknown[]> => []),
+  activity: vi.fn(async () => ({ daily: [], heat: [], totalOut28d: 0, totalIn28d: 0, days30: [], includes: { out: '', in: '', window: '' } })),
 }));
 vi.mock('../../../services/api/inventory', async (orig) => ({
   ...(await orig<Record<string, unknown>>()),
@@ -67,6 +68,7 @@ vi.mock('../../../services/api/inventory', async (orig) => ({
   reconcileItem: inv.reconcile,
   deleteInventoryItem: inv.del,
   fetchHouseItemResearch: inv.research,
+  getItemActivity: inv.activity,
 }));
 const tableExport = vi.hoisted(() => ({ exportTable: vi.fn().mockResolvedValue(undefined) }));
 vi.mock('../../../lib/tableExport', () => ({ exportTable: tableExport.exportTable }));
@@ -245,20 +247,11 @@ describe('RowDropdown pour note (INV-W9)', () => {
     reads.record = {};
   });
 
-  it('with a pace on the books, never says the title was never rung up', () => {
+  it('with no till day bars, reads the stock book\'s days and never says the title was never rung up (r111 g1)', () => {
     renderDrop({ row: row({ velocity: 0.3, runway: 15 }) });
-    const note = screen.getByTestId('velocity-none');
-    expect(note.textContent).toBe(
-      'That pace is the last 30 days of sales on the books. The day-by-day chart is not drawn for this title yet.',
-    );
-    expect(screen.getByTestId('row-dropdown').textContent).not.toMatch(/never rung/i);
-  });
-
-  it('with a pace of zero, says there were no sales in 30 days', () => {
-    renderDrop({ row: row({ velocity: 0, runway: null }) });
-    expect(screen.getByTestId('velocity-none').textContent).toBe(
-      'No day-by-day chart either: no sales on the books in the last 30 days.',
-    );
+    expect(screen.getByTestId('ledger-days-note').textContent).toBe('Reading the stock book…');
+    expect(screen.queryByTestId('velocity-none')).toBeNull();
+    expect(screen.getByTestId('row-dropdown').textContent).not.toMatch(/never rung|not drawn for this/i);
   });
 
   it('with an unreadable till book, says it could not be read', () => {
@@ -356,6 +349,40 @@ describe('RowDropdown head facts (INV-W13, W16, W17)', () => {
   });
 });
 
+describe('Suggested to par reads what is on its way, as the Order more sheet does (r110 g5)', () => {
+  const toPar = () => {
+    const k = within(screen.getByTestId('row-dropdown')).getByText('Suggested to par');
+    return k.parentElement!.textContent!.replace('Suggested to par', '').trim();
+  };
+  const sent = (qty: number, unit: string, inBookUnit: number | null) => ({
+    id: 'a', orderNumber: null, status: 'IN_TRANSIT', openQty: qty, unit, expected: null, inBookUnit,
+  });
+  const gin = row({ stock: 4, par: 10 });
+
+  it('takes off what is on its way, keeps par - stock for an unread or other-unit order, and waits while reading', () => {
+    const a = renderDrop({ row: gin, onOrder: { readable: true, source: 'x', sent: [sent(3, 'bottle', 3)], unsent: [], arrivingInBookUnit: 3 } });
+    expect(toPar()).toBe('3 (less 3 on its way)');
+    a.unmount();
+    const b = renderDrop({ row: gin, onOrder: { readable: true, source: 'x', sent: [sent(2, 'case', null)], unsent: [], arrivingInBookUnit: null } });
+    expect(toPar()).toBe('6 (nothing on its way is counted: an order is in another unit)');
+    b.unmount();
+    const c = renderDrop({ row: gin, onOrder: 'failed' });
+    expect(toPar()).toBe('6 (what is on order could not be read)');
+    c.unmount();
+    const d = renderDrop({ row: gin, onOrder: 'reading' });
+    expect(toPar()).toBe('reading what is on order');
+    d.unmount();
+    renderDrop({ row: gin, onOrder: { readable: true, source: 'x', sent: [sent(6, 'bottle', 6)], unsent: [], arrivingInBookUnit: 6 } });
+    expect(toPar()).toBe('none, with what is on its way');
+  });
+
+  it('hands the Order more sheet the same load, so the sheet suggests the same 3', async () => {
+    renderDrop({ row: gin, onOrder: { readable: true, source: 'x', sent: [sent(3, 'bottle', 3)], unsent: [], arrivingInBookUnit: 3 } });
+    fireEvent.click(screen.getByRole('button', { name: 'Order more' }));
+    expect((await screen.findByTestId('iv-order-to-par')).textContent).toBe('3 bring it to par (10): 3 more are on their way on 1 order.');
+  });
+});
+
 describe('RowDropdown counts read with grouped digits, as money does (INV-W33)', () => {
   it('groups par, the suggestion, zones, the open bottle, the 30-day sales and the runway', () => {
     renderDrop({
@@ -430,7 +457,7 @@ describe('RowDropdown says an open bottle or zones it could not read (G15)', () 
   it('a failed rollup read says cost and margin could not be read, never —', () => {
     renderDrop({ row: row({ rollupReadable: false, wac: null, bottle: 40 }) });
     expect(fact('Weighted average cost')).toBe('could not be read');
-    expect(fact('Margin on your bottle price')).toBe('could not be read');
+    expect(fact('Margin on your bottle price')).toBe('the lot costs could not be read');
   });
 
   it('a failed location read says where could not be read, never "none on hand"', () => {
@@ -441,8 +468,9 @@ describe('RowDropdown says an open bottle or zones it could not read (G15)', () 
   it('a failed rollup read says the cost and the margin could not be read, not "no cost yet" (r103)', () => {
     renderDrop({ row: row({ rollupReadable: false, openMl: null, wac: null, value: null, costProvenance: null, bottle: 92 }) });
     expect(fact('Weighted average cost')).toBe('could not be read');
-    // QA 10b's margin line answers an unread rollup first, with the same words as the cost above it.
-    expect(fact('Margin on your bottle price')).toBe('could not be read');
+    // The margin line says it in #2505's words, from noMarginWhy, with no dash (PR #2699, the
+    // 11-27 decision that #2505's words win); the QA 10b case above pins the same words.
+    expect(fact('Margin on your bottle price')).toBe('the lot costs could not be read');
     const text = screen.getByTestId('row-dropdown').textContent ?? '';
     expect(text).not.toContain('no cost yet');
   });

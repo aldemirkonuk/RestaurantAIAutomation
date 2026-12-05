@@ -9,6 +9,7 @@
 import { useEffect, useId, useState } from 'react';
 import { AlertTriangle, Search } from 'lucide-react';
 import type { ShelfItem } from '../../../../services/api/recipes';
+import './recipe-bits.css';
 import { useShelf } from './useRecipe';
 import AddToShelf from './AddToShelf';
 import type { RecipeUnit } from './units';
@@ -86,7 +87,7 @@ export default function ShelfPicker({
           {(shelf.data ?? []).map((item) => (
             <li key={item.id}>
               <button type="button" className="cl-rcp-pick cl-focus" onClick={() => onPick(item)}>
-                <span className="cl-rcp-pick-name">{item.name}</span>
+                <span className="cl-rcp-pick-name">{item.name}</span>{' '}
                 <span className="cl-dim">{kindWords(item.kind)}</span>
               </button>
             </li>

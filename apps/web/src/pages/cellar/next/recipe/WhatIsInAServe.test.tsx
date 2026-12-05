@@ -1,6 +1,8 @@
 import { render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
-import type { CocktailRecipe, WhatIsIn } from '../../../../services/api/recipes';
+import type { CocktailRecipe, UnstatedGood, WhatIsIn } from '../../../../services/api/recipes';
+import { allergenSentence } from './ListAllergens';
 import WhatIsInAServe from './WhatIsInAServe';
 import { ALLERGEN_KEYS } from './allergenRule';
 
@@ -103,5 +105,109 @@ describe('WhatIsInAServe', () => {
     render(<WhatIsInAServe data={recipe(readable({ allergens: all14, allergensUnstatedBy: [] }))} unsaved={false} />);
     expect(screen.getByTestId('recipe-whatisin-allergens-free')).toBeInTheDocument();
     expect(screen.queryByTestId('recipe-whatisin-allergens-unstated')).toBeNull();
+  });
+
+  it('says a made line is counted through House orgeat, and why its figures are not when there is no yield (r110 g2)', () => {
+    const { unmount } = render(
+      <WhatIsInAServe
+        data={recipe(
+          readable({
+            allergens: { tree_nuts: 'contains' },
+            through: [{ label: 'House orgeat', componentName: 'House orgeat' }],
+            notCounted: [{ label: 'House orgeat', why: 'House orgeat has no yield set, so its figures are not counted; its allergens are' }],
+          }),
+        )}
+        unsaved={false}
+      />,
+    );
+    expect(screen.getByTestId('recipe-whatisin-through').textContent).toBe('Counted through House orgeat, as the house makes it.');
+    expect(screen.getByTestId('recipe-whatisin-allergens').textContent).toContain('Contains tree nuts');
+    expect(screen.getByTestId('recipe-whatisin-notcounted').textContent).toBe(
+      'Not counted: House orgeat (House orgeat has no yield set, so its figures are not counted; its allergens are).',
+    );
+    unmount();
+    render(
+      <WhatIsInAServe
+        data={recipe(readable({ through: [{ label: 'House syrup', componentName: 'Simple syrup' }, { label: 'House orgeat', componentName: 'House orgeat' }] }))}
+        unsaved={false}
+      />,
+    );
+    expect(screen.getByTestId('recipe-whatisin-through').textContent).toBe(
+      'Counted through Simple syrup (for House syrup); House orgeat, as the house makes them.',
+    );
+  });
+
+  it('says nothing of a component when no line is made, or the gateway is older', () => {
+    const { unmount } = render(<WhatIsInAServe data={recipe(readable({ through: [] }))} unsaved={false} />);
+    expect(screen.queryByTestId('recipe-whatisin-through')).toBeNull();
+    unmount();
+    render(<WhatIsInAServe data={recipe(readable())} unsaved={false} />);
+    expect(screen.queryByTestId('recipe-whatisin-through')).toBeNull();
+  });
+});
+
+describe('the good inside a batch that says nothing (r111 g5)', () => {
+  const gin: UnstatedGood = { name: 'House London Dry Gin', via: 'House infused gin', inventoryId: 'gin-1' };
+  const martini = (goods: UnstatedGood[], words = ['House London Dry Gin (in House infused gin)']) =>
+    recipe(readable({ allergens: { milk: 'not_stated' }, allergensUnstatedBy: words, allergensUnstatedGoods: goods }));
+  const said = () => screen.getByTestId('recipe-whatisin-allergens-unstated').textContent;
+
+  it('names the gin via the batch, and an owner or manager opens it in Inventory to fill it', () => {
+    render(
+      <MemoryRouter>
+        <WhatIsInAServe data={martini([gin])} unsaved={false} mayEdit />
+      </MemoryRouter>,
+    );
+    expect(said()).toBe('No allergen can be ruled out: House London Dry Gin (in House infused gin) does not say what it contains.');
+    expect(screen.getByRole('link', { name: 'House London Dry Gin' })).toHaveAttribute('href', '/inventory?open=gin-1');
+  });
+
+  it('staff read the same words with no link', () => {
+    render(
+      <MemoryRouter>
+        <WhatIsInAServe data={martini([gin])} unsaved={false} />
+      </MemoryRouter>,
+    );
+    expect(said()).toBe('No allergen can be ruled out: House London Dry Gin (in House infused gin) does not say what it contains.');
+    expect(screen.queryByRole('link')).toBeNull();
+  });
+
+  it('an untracked good has nothing to open; a batch names two, then and N more', () => {
+    const stock = ['Carrot', 'Onion', 'Celery', 'Leek'].map((name) => ({ name, via: 'House lamb stock' }));
+    render(<WhatIsInAServe data={martini([{ name: 'Lemon juice' }, ...stock])} unsaved={false} mayEdit />);
+    expect(said()).toBe('No allergen can be ruled out: Lemon juice, Carrot, Onion and 2 more (in House lamb stock) do not say what they contain.');
+    expect(screen.queryByTestId('recipe-whatisin-unstated-good')).toBeNull();
+  });
+
+  it('a batch that could not be read still says so, and is never a link', () => {
+    render(
+      <MemoryRouter>
+        <WhatIsInAServe data={martini([gin, { name: 'Their syrup', unread: true, inventoryId: 'x' }])} unsaved={false} mayEdit />
+      </MemoryRouter>,
+    );
+    expect(said()).toBe(
+      'No allergen can be ruled out: House London Dry Gin (in House infused gin) does not say what it contains; Their syrup could not be read.',
+    );
+    expect(screen.getAllByRole('link')).toHaveLength(1);
+  });
+
+  it('two goods of one batch are two goods: they do not say', () => {
+    const stock = ['Carrot', 'Onion'].map((name) => ({ name, via: 'House lamb stock' }));
+    render(<WhatIsInAServe data={martini(stock)} unsaved={false} />);
+    expect(said()).toBe('No allergen can be ruled out: Carrot, Onion (in House lamb stock) do not say what they contain.');
+  });
+
+  it('an older gateway sends only words, and they are said as before', () => {
+    render(<WhatIsInAServe data={recipe(readable({ allergens: {}, allergensUnstatedBy: ['Campari', 'Campari'] }))} unsaved={false} />);
+    expect(said()).toBe('No allergen can be ruled out: Campari does not say what it contains.');
+  });
+
+  it('the /dishes list column and the sheet name the same good for the same dish', () => {
+    const stockCeleriac: UnstatedGood = { name: 'Celeriac', via: 'Lamb jus', inventoryId: 'c-1' };
+    const words = ['Celeriac (in Lamb jus)'];
+    render(<WhatIsInAServe data={martini([stockCeleriac], words)} unsaved={false} />);
+    const cell = allergenSentence({ readable: true, status: { milk: 'not_stated' }, unstatedBy: words, unstatedGoods: [stockCeleriac] });
+    expect(cell).toBe('Not known: Celeriac (in Lamb jus) says nothing');
+    expect(said()).toContain('Celeriac (in Lamb jus) does not say');
   });
 });

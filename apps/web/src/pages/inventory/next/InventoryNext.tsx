@@ -59,6 +59,8 @@ import { CountBar, PhoneFilter, activeFilterCount, nextToCount } from './PhoneBo
 import { useIsPhone } from '../../../hooks/useIsPhone';
 import CarryThis from './CarryThis';
 import { LooseFoodsChip, LooseFoodsSheet, useLooseFoods } from './LooseFoods';
+import CountMany from './CountMany';
+import CarryMany from './CarryMany';
 import { removeBlocked, removeTarget } from './RowDropdown';
 import { RemoveFromInventoryModal } from '../../../components/inventory/RemoveFromInventoryModal';
 import { blank, forHouse, costColumnsFor, daysSinceCountedCell, oneLine, runExport, today, valuationColumns, valueCell, wacCell } from './iv-export';
@@ -96,6 +98,7 @@ import {
   type SortId,
   type Waiting,
 } from './useInventoryNextData';
+import { SlidingPill } from '../../../components/mudavym/SlidingPill';
 import './inventory-next.css';
 
 const SANS = "'DM Sans', system-ui, sans-serif";
@@ -408,6 +411,14 @@ export default function InventoryNext() {
   // it, so an action never reaches a row the person can no longer see.
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const [removeSel, setRemoveSel] = useState<InvRow[] | null>(null);
+  // Count many (inventory r36 gap 6): the listed or the selected titles, one box each.
+  const [counting, setCounting] = useState<{ rows: InvRow[]; what: string } | null>(null);
+  // Carry many (inventory r40): a pasted list of goods, one a line.
+  const [carryingMany, setCarryingMany] = useState(false);
+  const uomOf = useMemo(() => {
+    const u = new Map(data.rawItems.map((i) => [i.id, houseFieldsOf(i).uom]));
+    return (r: InvRow) => u.get(r.id) ?? null;
+  }, [data.rawItems]);
   useEffect(() => {
     setSelected(new Set());
   }, [data.rid, activeChip, zone, type, query, view]);
@@ -861,14 +872,16 @@ export default function InventoryNext() {
           { value: 'used', label: SORT_LABEL.used },
         ]}
       />
-      <span className="iv-toggle" role="group" aria-label="View">
-        <button type="button" className="iv-btn iv-focus" aria-pressed={view === 'table'} data-on={view === 'table'} onClick={() => setV({ view: 'table' })}>
-          Table
-        </button>
-        <button type="button" className="iv-btn iv-focus" aria-pressed={view === 'map'} data-on={view === 'map'} onClick={() => setV({ view: 'map' })}>
-          {words.map}
-        </button>
-      </span>
+      <SlidingPill<'table' | 'map'>
+        ariaLabel="View"
+        className="iv-view-pill"
+        value={view === 'map' ? 'map' : 'table'}
+        onChange={(next) => setV({ view: next })}
+        options={[
+          { value: 'table', label: 'Table' },
+          { value: 'map', label: words.map },
+        ]}
+      />
     </>
   );
 
@@ -992,7 +1005,7 @@ export default function InventoryNext() {
           <>
             {countMode ? null : (
               <p className="iv-read" data-testid="inventory-read-sentence">
-                {readSentence(rows, data.currency, !locs.unavailable, words, goodOf)}
+                {readSentence(rows, data.currency, !locs.unavailable, words, goodOf, data.canManage)}
               </p>
             )}
             {data.stale ? (
@@ -1151,6 +1164,18 @@ export default function InventoryNext() {
                   <button type="button" className="iv-btn iv-focus" onClick={() => void copySelectedNames()}>
                     Copy names
                   </button>
+                  <button
+                    type="button"
+                    className="iv-btn iv-focus"
+                    onClick={() =>
+                      setCounting({
+                        rows: selectedRows,
+                        what: selectedRows.length === 1 ? 'the selected title' : `the ${fmtCount(selectedRows.length)} selected titles`,
+                      })
+                    }
+                  >
+                    Count selected
+                  </button>
                   {data.canManage ? (
                     <button
                       type="button"
@@ -1240,8 +1265,26 @@ export default function InventoryNext() {
                     Carry a food or supply
                   </button>
                 ) : null}
+                {data.canManage ? (
+                  <button type="button" className="iv-btn iv-focus" onClick={() => setCarryingMany(true)}>
+                    Carry many at once
+                  </button>
+                ) : null}
                 <button type="button" className="iv-btn iv-focus" onClick={() => setPanel('locations')}>
                   Storage locations
+                </button>
+                <button
+                  type="button"
+                  className="iv-btn iv-focus"
+                  disabled={visible.length === 0}
+                  onClick={() =>
+                    setCounting({
+                      rows: visible,
+                      what: visible.length === 1 ? `the listed ${words.one}` : `the ${fmtCount(visible.length)} listed ${words.many}`,
+                    })
+                  }
+                >
+                  Count the listed {words.many}
                 </button>
                 {/* A mapping decides what a sale takes off the shelf: a manager's,
                     as the gateway now says too (inventory r28, gap 6). */}
@@ -1394,10 +1437,18 @@ export default function InventoryNext() {
           <ManualReceiptWorkspace isOpen onClose={() => setPanel(null)} onSaved={refreshStock} />
         </PanelSuspense>
       ) : null}
+      {counting ? <CountMany rows={counting.rows} uomOf={uomOf} what={counting.what} onClose={() => setCounting(null)} /> : null}
+      {carryingMany ? (
+        <CarryMany restaurantId={data.rid} listedNames={(rows ?? []).map((r) => r.name)} onClose={() => setCarryingMany(false)} />
+      ) : null}
       {panel === 'carry' ? (
         <CarryThis
           restaurantId={data.rid}
           onClose={() => setPanel(null)}
+          onMany={() => {
+            setPanel(null);
+            setCarryingMany(true);
+          }}
           onCarried={(item) => {
             setPanel(null);
             refreshStock();

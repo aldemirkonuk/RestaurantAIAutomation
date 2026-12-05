@@ -398,6 +398,43 @@ def _file_consts(src: str) -> dict[str, str]:
         if base is not None:
             consts[m.group(1)] = base.replace(_literal_value(m.group(3)), _literal_value(m.group(4)))
     return consts
+
+
+# `import { A, B as C } from "./x"` -- a relative, named import (type-only
+# imports name no value and are skipped).
+NAMED_IMPORT_RE = re.compile(
+    r"""import\s+(?!type\b)\{([^}]*)\}\s*from\s*["'](\.{1,2}/[^"']+)["']"""
+)
+
+
+def _imported_consts(root: Path, rel: str, src: str, strip) -> dict[str, str]:
+    """Static string consts this file imports by name from a relative module.
+
+    Added 2026-12-04 (merge train B4): the price-moved bell and the last
+    printed prices read `procurement_document_lines` with OVERLAY_LINE_COLUMNS,
+    one list kept in corrections-read.ts so every overlay read selects the
+    same columns. Shelving those reads as unreadable would leave them
+    unchecked; resolving the import checks them against the migrations.
+    Only a const the exporting file states statically is resolved.
+    """
+    out: dict[str, str] = {}
+    here = (root / rel).parent
+    for m in NAMED_IMPORT_RE.finditer(src):
+        target = (here / m.group(2)).resolve()
+        cands = [target.with_suffix(".ts"), target / "index.ts"]
+        path = next((c for c in cands if c.is_file()), None)
+        if path is None:
+            continue
+        theirs = _file_consts(strip(path.read_text(encoding="utf-8")))
+        for spec in m.group(1).split(","):
+            spec = spec.strip()
+            if not spec or spec.startswith("type "):
+                continue
+            name, _, alias = spec.partition(" as ")
+            name, alias = name.strip(), (alias.strip() or name.strip())
+            if name in theirs:
+                out[alias] = theirs[name]
+    return out
 IDENT_RE = re.compile(r"^[a-z_][a-z0-9_]*$")
 
 # A PostgREST JSON path filter: `.eq("context->>experiment_key", key)` or
@@ -520,7 +557,8 @@ def collect(root: Path, shared) -> tuple[list[str], set[str], int, int, int]:
     for rel_root in READ_ROOTS:
         for rel, raw in shared.ts_sources(root, rel_root):
             src = shared.strip_comments(raw)
-            consts = _file_consts(src)
+            # Same-file consts win over an imported name they shadow.
+            consts = {**_imported_consts(root, rel, src, shared.strip_comments), **_file_consts(src)}
 
             def report(table: str, col: str, at: int, how: str) -> None:
                 if col in cols[table]:
@@ -930,6 +968,29 @@ def self_test() -> int:
                 )
                 code, findings = run(root)
                 expect(f"{label}, phantom column", code, 1)
+            # ... and a const imported by name from a relative module is read
+            # (2026-12-04, B4): a clean list passes with the ceiling at 0, and
+            # a phantom column in the exporting file is found at the read.
+            shared_cols = root / "apps/api-gateway/src/orders/order-columns.ts"
+            for label, cols_text, want in (
+                ("an imported const, clean", "id, status", 0),
+                ("an imported const, phantom column", "id, zzz_imported", 1),
+            ):
+                try:
+                    globals()["UNREADABLE_READ_CEILING"] = 0
+                    shared_cols.write_text(f'export const ORDER_COLS =\n  "{cols_text}";\n', encoding="utf-8")
+                    (root / SVC).write_text(
+                        'import { ORDER_COLS as COLS_IN } from "./order-columns";\n'
+                        + svc.replace('.select("id, order_number, status")', ".select(COLS_IN)"),
+                        encoding="utf-8",
+                    )
+                    code, findings = run(root)
+                    expect(label, code, want)
+                    if want == 1 and not any("selects orders.zzz_imported" in f for f in findings):
+                        failures.append(f"{label}: phantom not reported: {findings}")
+                finally:
+                    globals()["UNREADABLE_READ_CEILING"] = real_ceiling
+                    shared_cols.unlink(missing_ok=True)
             # ... and a ternary with one runtime branch stays unreadable.
             try:
                 globals()["UNREADABLE_READ_CEILING"] = 0

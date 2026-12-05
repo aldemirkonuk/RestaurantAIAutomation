@@ -15,12 +15,15 @@ import { assertInventoryBelongsToRestaurant } from "../common/tenant/assert-inve
 import { LowStockAlertsService } from "../notifications/low-stock-alerts.service";
 import { CanonicalCheck, CheckChannel } from "./pos-types";
 import { ADAPTERS } from "./pos-adapters";
-import { saleLineKeys, splitQty, fractionMl } from "./sale-line";
+import { LineIdentity, saleLineKeys, splitQty, fractionMl } from "./sale-line";
 import { sellRecipeLine, supabaseRecipeIo, voidRecipeLine } from "./recipe-sale";
 import {
+  COST_PARTS_CAP,
   CostSnapshot,
   SaleCostSource,
   checkMarginFromRows,
+  type CheckFacts,
+  type HouseTaxBasis,
   pickSaleCostSource,
   snapshotLineCost,
   type SaleLedgerRow,
@@ -85,6 +88,37 @@ export function inventoryVolumesFromRow(row: {
     pourMl: positive(row?.pour_size_ml),
     menuPrice: positive(row?.menu_price_current),
   };
+}
+
+/**
+ * B15: the check id a depletion key is built on. `inventory_transactions
+ * .idempotency_key` is unique across ALL houses, and apply_stock_movement and
+ * record_glass_pour answer a known key with the existing row before they look
+ * at the restaurant. A day brought in from the till's export is named only by
+ * its date (`day:YYYY-MM-DD`), so two houses importing the same day and item
+ * would share one key and the second house's shelf would never move. A day
+ * check's id therefore carries the house; a till check's id is the till's own
+ * and stays as it was (r112 invoices fix 1, #2949).
+ */
+export function stockCheckId(restaurantId: string, externalCheckId: string): string {
+  return externalCheckId.startsWith("day:")
+    ? `day:${restaurantId}:${externalCheckId.slice(4)}`
+    : externalCheckId;
+}
+
+/**
+ * The depletion key of each line of one check, exactly as the stock loop books
+ * it: r57 D2's line keys (`saleLineKeys`) on the house-scoped check id. The day
+ * import reads what drew by these same keys, so there is one way to name a
+ * line's draw, not two that can drift apart.
+ */
+export function stockLineKeys(
+  restaurantId: string,
+  source: string,
+  externalCheckId: string,
+  items: LineIdentity[],
+): string[] {
+  return saleLineKeys(source, stockCheckId(restaurantId, externalCheckId), items);
 }
 
 /**
@@ -747,6 +781,50 @@ export function tallyChannels(
   };
 }
 
+/** What one ingest did, per check and per line (ADR 0281). */
+export interface PosIngestResult {
+  provider: string;
+  received: number;
+  upserted: number;
+  /** Checks per channel this import named (ADR 0302). */
+  channels: ChannelTally;
+  wineItemsDetected: number;
+  /**
+   * Checks not imported because their closed_at was present and not read
+   * (ADR 0281, founder ruling F4): no pos_checks row, no stock, no
+   * consumption, and not counted in `upserted`, `wineItemsDetected` or
+   * `stock`. errors[] names the first 50 and counts the rest. Every other
+   * check received is upserted or named in errors[] as not stored.
+   */
+  refusedUnreadableDate: number;
+  errors: string[];
+  /**
+   * What the import did to stock (ADR 0281). Before this, a refused or
+   * skipped stock write was only logged and the result read as a clean
+   * import: 811 back-filled pours moved nothing with no word here (A-029).
+   */
+  stock: StockTally;
+  /**
+   * The one bell note for this import's refused checks (ADR 0281, amended
+   * 2026-10-05). Null when nothing was refused, so no note was due;
+   * otherwise whether it was filed, to how many bells, and why not.
+   */
+  bellNote: RefusedChecksNote | null;
+  /**
+   * Closed checks refused because their house day was already brought in from
+   * a till's day export (r112 invoices-r112-g1): a day carries the till's own
+   * checks or one imported day, never both. Named in errors[].
+   */
+  refusedImportedDay: number;
+  /**
+   * Days whose imported till history these checks replaced (DD-r110-19):
+   * the trigger deleted it in each check's transaction, so the day is
+   * counted once. Null when nothing was replaced, or when the history
+   * counts could not be read (logged; the deletion does not depend on it).
+   */
+  historyReplaced: HistoryReplaced | null;
+}
+
 /**
  * PosHubService — the unified ingestion pipeline and the single POS door for
  * stock writes (SimPOS testbed plan, decision B13).
@@ -1006,42 +1084,7 @@ export class PosHubService {
     restaurantId: string,
     providerKey: string,
     payload: unknown,
-  ): Promise<{
-    provider: string;
-    received: number;
-    upserted: number;
-    /** Checks per channel this import named (ADR 0302). */
-    channels: ChannelTally;
-    wineItemsDetected: number;
-    /**
-     * Checks not imported because their closed_at was present and not read
-     * (ADR 0281, founder ruling F4): no pos_checks row, no stock, no
-     * consumption, and not counted in `upserted`, `wineItemsDetected` or
-     * `stock`. errors[] names the first 50 and counts the rest. Every other
-     * check received is upserted or named in errors[] as not stored.
-     */
-    refusedUnreadableDate: number;
-    errors: string[];
-    /**
-     * What the import did to stock (ADR 0281). Before this, a refused or
-     * skipped stock write was only logged and the result read as a clean
-     * import: 811 back-filled pours moved nothing with no word here (A-029).
-     */
-    stock: StockTally;
-    /**
-     * The one bell note for this import's refused checks (ADR 0281, amended
-     * 2026-10-05). Null when nothing was refused, so no note was due;
-     * otherwise whether it was filed, to how many bells, and why not.
-     */
-    bellNote: RefusedChecksNote | null;
-    /**
-     * Days whose imported till history these checks replaced (DD-r110-19):
-     * the trigger deleted it in each check's transaction, so the day is
-     * counted once. Null when nothing was replaced, or when the history
-     * counts could not be read (logged; the deletion does not depend on it).
-     */
-    historyReplaced: HistoryReplaced | null;
-  }> {
+  ): Promise<PosIngestResult> {
     const provider = PROVIDER_BY_KEY[providerKey];
     if (!provider) throw new Error(`Unknown POS provider '${providerKey}'`);
     const adapter = ADAPTERS[providerKey];
@@ -1050,7 +1093,20 @@ export class PosHubService {
         `Provider '${providerKey}' is ${provider.status} — no adapter yet. Use 'generic_webhook' or 'csv_import' to bridge it today.`,
       );
 
-    const checks = adapter.normalize(payload);
+    return this.ingestChecks(restaurantId, providerKey, adapter.normalize(payload));
+  }
+
+  /**
+   * The ingest pipeline for checks already in the canonical shape. `ingest`
+   * normalises a provider's payload into it; the day import (r112
+   * invoices-r112-g1, `day-import.ts`) builds its checks itself, so a line
+   * with no net stays unpriced (price null) rather than the adapter's 0.
+   */
+  async ingestChecks(
+    restaurantId: string,
+    providerKey: string,
+    checks: CanonicalCheck[],
+  ): Promise<PosIngestResult> {
     const errors: string[] = [];
     const stock = new StockReport();
     if (!checks.length)
@@ -1065,6 +1121,7 @@ export class PosHubService {
         stock: stock.tally,
         bellNote: null,
         historyReplaced: null,
+        refusedImportedDay: 0,
       };
 
     const [mappingLookup, tableLookup] = await Promise.all([
@@ -1092,6 +1149,10 @@ export class PosHubService {
     const client = this.dbService.getClient();
     const historyDays = this.tillHistory ? historyWindow(checks) : null;
     const historyBefore = historyDays && this.tillHistory ? await this.tillHistory.read(restaurantId, historyDays) : null;
+    // r112 invoices-r112-g1: a day brought in from a till's day export holds
+    // that day's sales; a till check closed inside it would count them twice.
+    const importedDay = await this.importedDayWindows(restaurantId, checks);
+    let refusedImportedDay = 0;
 
     for (const check of checks) {
       try {
@@ -1115,6 +1176,14 @@ export class PosHubService {
             errors.push(
               `${check.externalCheckId}: not imported, ${CLOSED_AT_NOT_READABLE} (closed_at was ${quoteClosedAt(check.closedAt)})`,
             );
+          }
+          continue;
+        }
+        const inDay = importedDay.refuse(check);
+        if (inDay) {
+          refusedImportedDay++;
+          if (refusedImportedDay <= MAX_REFUSED_CHECK_LINES) {
+            errors.push(`${check.externalCheckId}: not imported, ${inDay}`);
           }
           continue;
         }
@@ -1231,6 +1300,70 @@ export class PosHubService {
       stock: t,
       bellNote,
       historyReplaced: await this.historyReplacedBy(restaurantId, historyDays, historyBefore),
+      refusedImportedDay,
+    };
+  }
+
+  /**
+   * The imported days (`day:YYYY-MM-DD`, source csv_import) whose window could
+   * hold one of these closed till checks, in ONE read per batch. The window is
+   * the day check's own opened_at..closed_at (the house's local 00:00 and
+   * 23:59:59), so no zone is read here. Candidates are the UTC date of each
+   * closed_at and the dates either side, which covers every zone.
+   *
+   * Fails closed: when the read fails, every closed till check in the batch
+   * is refused in words, since storing it could count a day twice.
+   */
+  async importedDayWindows(
+    restaurantId: string,
+    checks: CanonicalCheck[],
+  ): Promise<{ refuse: (c: CanonicalCheck) => string | null }> {
+    const live = checks.filter(
+      (c) => c.closedAt && !String(c.externalCheckId).startsWith("day:"),
+    );
+    const ids = new Set<string>();
+    for (const c of live) {
+      const t = Date.parse(String(c.closedAt));
+      if (!Number.isFinite(t)) continue;
+      for (const shift of [-1, 0, 1]) {
+        ids.add(`day:${new Date(t + shift * 86_400_000).toISOString().slice(0, 10)}`);
+      }
+    }
+    if (ids.size === 0) return { refuse: () => null };
+    const read = await this.dbService
+      .getClient()
+      .from("pos_checks")
+      .select("external_check_id, opened_at, closed_at")
+      .eq("restaurant_id", restaurantId)
+      .eq("source", "csv_import")
+      .in("external_check_id", [...ids]);
+    if (read?.error) {
+      const why = `whether its day was already brought in from a day export could not be read (${read.error.message}), so it was not stored`;
+      return {
+        refuse: (c) =>
+          c.closedAt && !String(c.externalCheckId).startsWith("day:") ? why : null,
+      };
+    }
+    const windows = ((read?.data ?? []) as Array<{
+      external_check_id: string;
+      opened_at: string | null;
+      closed_at: string | null;
+    }>)
+      .map((r) => ({
+        day: String(r.external_check_id).slice(4),
+        from: Date.parse(String(r.opened_at)),
+        to: Date.parse(String(r.closed_at)),
+      }))
+      .filter((w) => Number.isFinite(w.from) && Number.isFinite(w.to));
+    return {
+      refuse: (c) => {
+        if (!c.closedAt || String(c.externalCheckId).startsWith("day:")) return null;
+        const t = Date.parse(String(c.closedAt));
+        const w = windows.find((x) => t >= x.from && t <= x.to + 999);
+        return w
+          ? `${w.day} was already brought in from the till's day export, and one day never carries both`
+          : null;
+      },
     };
   }
 
@@ -1466,7 +1599,7 @@ export class PosHubService {
     const decidedBefore = decidedLines(tally);
     // r57 D2: every line's key, worked out over the whole check, so a line's
     // key is the same however many lines sit before it.
-    const lineKeys = saleLineKeys(source, check.externalCheckId, items);
+    const lineKeys = stockLineKeys(restaurantId, source, check.externalCheckId, items);
 
     for (let lineNo = 0; lineNo < items.length; lineNo++) {
       const it = items[lineNo];
@@ -1582,33 +1715,37 @@ export class PosHubService {
           // repair fixed — the error field must be checked explicitly or a
           // failed depletion reports success silently.
           let rpcError: { message?: string } | null = null;
-          if (isVoid && (part === "fraction" || resolved.mode === "volume")) {
-            // r57 D1: a void of a pour gives back the ml that were poured, to
-            // the open bottle, and rolls a whole bottle only when the open ml
-            // reach one. It used to return `qty` WHOLE bottles (B19), so five
-            // voided glasses put five bottles back. A fraction is one pour of
-            // that share of the unit, exactly as the sale drew it. The key is
-            // the sale's key plus ":void", so a replayed void returns nothing
-            // a second time, and the house is named so the database refuses an
-            // item that is not its own (ADR 0141).
-            ({ error: rpcError } = await db.rpc("return_glass_pour", {
-              p_inventory_id: it.inventory_id,
-              p_pours: part === "fraction" ? 1 : units,
-              p_pour_ml:
-                part === "fraction"
-                  ? fractionMl(unitMl, frac)
-                  : Math.round((resolved as { ml: number }).ml),
+          if (isVoid) {
+            // A void gives back what its sale BOOKED under `key`, in the unit
+            // it was booked in -- ml of a glass or of a fraction, bottles of a
+            // bottle sale -- not by today's mapping, and at most once across
+            // every void of that sale. No booked sale is an error, never a
+            // quiet 0 (QA 8c; ADR 0011). r57's split: the whole units and the
+            // fraction were booked under their own keys, so each part is
+            // voided under its own (r109, DD-r108-21). The ml-based 10-argument
+            // overload is KEPT through the deploy window, because the previous
+            // gateway still calls it until this one is live (20290406100700).
+            // Its drop is owed: tech-debt.d/2026-12-05-train-04-inventory-invoices.md.
+            //
+            // ADR 0093 D5 -- THE VOID'S KEY IS NOT THE SALE'S KEY. Reusing it
+            // hit the sale's idempotent early return and moved nothing.
+            // `${key}:void` is derived from it, so a replayed void stays a
+            // no-op (pos-hub.void-idempotency.spec.ts).
+            const { data: back, error } = await db.rpc("return_glass_pour", {
               p_restaurant_id: restaurantId,
-              p_location_id: null,
-              p_source: "pos",
-              p_reason: `POS void (${label}): ${it.name}`,
+              p_inventory_id: it.inventory_id,
+              p_sale_key: key,
+              p_pours: part === "fraction" ? 1 : units,
               p_idempotency_key: `${key}:void`,
               p_occurred_at: when.at,
-            }));
-          } else if (
-            part === "fraction" ||
-            (resolved.mode === "volume" && !isVoid)
-          ) {
+            });
+            rpcError = error;
+            if (!error && Number((back as any)?.overflow_ml) > 0) {
+              this.logger.warn(
+                `Void of ${it.name}: ${(back as any).overflow_ml} ml not added back (${(back as any).reason})`,
+              );
+            }
+          } else if (part === "fraction" || resolved.mode === "volume") {
             // record_glass_pour has taken an arbitrary p_pour_ml since the
             // baseline (baseline_from_production.sql:1132); the app layer was
             // the only binary part. It is passed explicitly rather than as null
@@ -1630,41 +1767,24 @@ export class PosHubService {
               p_occurred_at: when.at,
             }));
           } else {
-            // Whole-bottle sales and their voids: a unit move is exact both
-            // ways. A void of a pour (volume mode) never comes here (r57 D1,
-            // return_glass_pour above); B19's whole-bottle over-return is gone.
-            //
-            // ADR 0093 D5 — THE VOID'S KEY IS NOT THE SALE'S KEY.
-            //
-            // `apply_stock_movement` (production definition, read 2026-09-02)
-            // opens with `SELECT id ... WHERE idempotency_key = p_idempotency_key
-            // ... IF FOUND RETURN`. Passing `idem` here — the key the SALE
-            // already wrote — therefore returned the sale's transaction id and
-            // MOVED NOTHING: a voided check stayed depleted forever, and the
-            // caller could not tell, because an idempotent hit and a real
-            // movement are the same `{ error: null }`.
-            //
-            // `${idem}:void` is derived from the sale's key rather than random,
-            // so a REPLAYED void is still idempotent — the property the sale
-            // already had, extended to the reversal.
-            //
-            // pos-hub.void-idempotency.spec.ts pins this against a mock that
-            // actually implements the early return; the older B19 tests could
-            // not see it because their mock ignores the key.
+            // Whole-bottle sales. Their voids go through return_glass_pour
+            // above, which reads what the sale booked.
             ({ error: rpcError } = await db.rpc("apply_stock_movement", {
               p_inventory_id: it.inventory_id,
               p_stock_state: "live",
-              p_delta: isVoid ? units : -units,
-              p_transaction_type: isVoid ? "return" : "sale",
+              p_delta: -units,
+              p_transaction_type: "sale",
               p_source: "pos",
-              p_reason: `POS ${isVoid ? "void" : "sale"} (${label}): ${it.name}`,
-              p_idempotency_key: isVoid ? `${key}:void` : key,
+              p_reason: `POS sale (${label}): ${it.name}`,
+              p_idempotency_key: key,
               // ADR 0141 — the house this check belongs to. `it.inventory_id`
               // comes from a `pos_item_mappings` row read for this restaurant;
               // the row belonging here does not make the item it names belong
               // here, and a mis-seeded mapping used to move another house's
               // shelf on every sale.
               p_restaurant_id: restaurantId,
+              // ADR 0281: a sale and its void are both dated by the closed_at
+              // their check carries.
               p_occurred_at: when.at,
             }));
           }
@@ -2171,17 +2291,37 @@ export class PosHubService {
           .in("id", inventoryIds),
         db
           .from("inventory_lot_rollup")
-          .select("inventory_id, live_qty, wac, has_invoice_cost, wac_qty")
+          .select("inventory_id, live_qty, wac, has_invoice_cost, wac_qty, invoice_qty")
           .eq("restaurant_id", restaurantId)
           .in("inventory_id", inventoryIds),
-        db
-          .from("inventory_lots")
-          .select(
-            "id, inventory_id, qty, unit_cost, cost_provenance, source_order_id, received_at, stock_state",
-          )
-          .eq("restaurant_id", restaurantId)
-          // pickSaleCostSource keeps live lots only
-          .in("inventory_id", inventoryIds),
+        // Every live, on-hand lot, costed or not, read per item, oldest first.
+        // An unfiltered read keeps depleted lots at qty 0 and passes
+        // PostgREST's 1000-row cap, so the parts would miss live lots and the
+        // sale would be restated over a shelf the rollup never read. One past
+        // the cap is enough to say "capped". Costed and sample lots are NOT
+        // filtered here: FIFO draws every live lot, so the oldest one must be
+        // seen even when it carries no cost, or a line drawn from it would name
+        // a younger priced lot's order and be restated by a paper that never
+        // priced it (r102 F2 names the picked lot only when it is costed).
+        Promise.all(
+          inventoryIds.map((id) =>
+            db
+              .from("inventory_lots")
+              .select(
+                "id, inventory_id, qty, unit_cost, cost_provenance, source_order_id, delivery_id, received_at, stock_state",
+              )
+              .eq("restaurant_id", restaurantId)
+              .eq("inventory_id", id)
+              .eq("stock_state", "live")
+              .gt("qty", 0)
+              .order("received_at", { ascending: true })
+              .order("id", { ascending: true })
+              .limit(COST_PARTS_CAP + 1),
+          ),
+        ).then((reads) => ({
+          data: reads.flatMap((r: any) => r.data ?? []),
+          error: reads.find((r: any) => r.error)?.error ?? null,
+        })),
       ]);
       const failed = inv.error || rollup.error || lots.error;
       if (failed) {
@@ -2220,7 +2360,7 @@ export class PosHubService {
       .getClient()
       .from("wine_consumption_log")
       .select(
-        "wine_name, quantity, volume_ml, total_revenue, cost_at_sale, cost_basis, notes",
+        "wine_name, quantity, volume_ml, total_revenue, cost_at_sale, cost_basis, cost_source_order_id, notes, cost_source_lot_id",
       )
       .eq("restaurant_id", restaurantId)
       .eq("source", "pos")
@@ -2235,7 +2375,93 @@ export class PosHubService {
       const at = n.indexOf(":", 4);
       return at > 0 && n.startsWith(`${externalCheckId}:`, at + 1);
     });
-    return { externalCheckId, ...checkMarginFromRows(rows) };
+    const facts = await this.readCheckFacts(restaurantId, externalCheckId);
+    if (facts.taxBasis) await this.readCostTaxBasis(restaurantId, rows);
+    return { externalCheckId, ...checkMarginFromRows(rows, facts) };
+  }
+
+  /**
+   * What the check itself says (r110 g5): its subtotal after discounts, every
+   * line at the price rung (food too, comped at 0), and the house's tax basis.
+   * A failed read throws (ADR 0020). A column the schema does not have yet
+   * (42703: restaurants.tax_basis before #1459) means no house could have
+   * stated it, so it reads as unset. No till states a check's tax to the hub
+   * today (CanonicalCheck has no tax field), so statedTax is null.
+   */
+  private async readCheckFacts(
+    restaurantId: string,
+    externalCheckId: string,
+  ): Promise<CheckFacts> {
+    const db = this.dbService.getClient();
+    const [check, house] = await Promise.all([
+      db
+        .from("pos_checks")
+        .select("subtotal, items, voided")
+        .eq("restaurant_id", restaurantId)
+        .eq("external_check_id", externalCheckId),
+      db.from("restaurants").select("tax_basis").eq("id", restaurantId),
+    ]);
+    if (check.error)
+      throw new Error(
+        `The check could not be read (${check.error.message}); no margin is shown.`,
+      );
+    if (house.error && house.error.code !== "42703")
+      throw new Error(
+        `The house's tax basis could not be read (${house.error.message}); no margin is shown.`,
+      );
+    const basis = house.error ? null : (house.data ?? [])[0]?.tax_basis;
+    const taxBasis: HouseTaxBasis =
+      basis === "prices_include_tax" || basis === "prices_exclude_tax"
+        ? basis
+        : null;
+    const found = (check.data ?? []) as any[];
+    // Two tills with the same check id: which subtotal is this one's is not
+    // known, so none is used.
+    if (found.length !== 1)
+      return { subtotal: null, rungTotal: null, statedTax: null, taxBasis };
+    const c = found[0];
+    const S = c.subtotal == null ? null : Number(c.subtotal);
+    let G: number | null = 0;
+    if (c.voided === true) G = 0;
+    else
+      for (const it of Array.isArray(c.items) ? c.items : []) {
+        if (it?.comped === true) continue;
+        const price = it?.price == null ? null : Number(it.price);
+        const qty = Number(it?.qty);
+        if (price === null || !Number.isFinite(price) || !Number.isFinite(qty)) {
+          G = null;
+          break;
+        }
+        G += price * qty;
+      }
+    return {
+      subtotal: S !== null && Number.isFinite(S) ? S : null,
+      rungTotal: G,
+      statedTax: null,
+      taxBasis,
+    };
+  }
+
+  /** Each costed line's lot cost_tax_basis (F3); 42703 = not stated anywhere. */
+  private async readCostTaxBasis(restaurantId: string, rows: any[]) {
+    const ids = [
+      ...new Set(rows.map((r) => r.cost_source_lot_id).filter(Boolean)),
+    ];
+    if (!ids.length) return;
+    const { data, error } = await this.dbService
+      .getClient()
+      .from("inventory_lots")
+      .select("id, cost_tax_basis")
+      .eq("restaurant_id", restaurantId)
+      .in("id", ids);
+    if (error && error.code !== "42703")
+      throw new Error(
+        `The lots' cost tax basis could not be read (${error.message}); no margin is shown.`,
+      );
+    const byId = new Map(
+      ((error ? [] : data) ?? []).map((l: any) => [l.id, l.cost_tax_basis]),
+    );
+    for (const r of rows) r.cost_tax_basis = byId.get(r.cost_source_lot_id) ?? null;
   }
 
   async upsertItemMapping(restaurantId: string, mapping: any) {

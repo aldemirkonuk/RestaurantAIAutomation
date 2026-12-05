@@ -482,6 +482,7 @@
   "GET /pos-hub/providers (PosHubController.getProviders)": "open",
   "GET /pos-hub/status/:restaurantId (PosHubController.getStatus)": "open",
   "POST /pos-hub/webhook/:provider/:restaurantId (PosHubController.webhook)": "open",
+  "POST /pos-hub/import/:restaurantId/day (PosHubController.importDay)": "open",
   "POST /pos-hub/import/:restaurantId (PosHubController.importChecks)": "open",
   "POST /pos-hub/import/:restaurantId/history (PosHubController.importHistory)": "open",
   "GET /pos-hub/history/:restaurantId/par-proposals (PosHubController.historyParProposals)": "open",
@@ -561,15 +562,25 @@
   "POST /procurement/documents/:id/fields/verify (DocumentsController.verifyFieldTick)": "open",
   "POST /procurement/documents/door-count (DocumentsController.doorCount)": "open",
   "POST /procurement/documents (DocumentsController.upload)": "open",
+  "GET /procurement/documents/arrivals (DocumentsController.arrivals)": "open",
+  "GET /procurement/documents/purchases-by-category (DocumentsController.purchasesByCategory)": "open",
+  "GET /procurement/documents/export/verified.csv/allowed (DocumentsController.exportVerifiedAllowed)": "open",
+  "GET /procurement/documents/export/verified.csv (DocumentsController.exportVerified)": "open",
   "GET /procurement/documents (DocumentsController.list)": "open",
+  "GET /procurement/documents/sale-cost-coverage (DocumentsController.saleCostCoverage)": "open",
+  "GET /procurement/documents/:id/changes (DocumentsController.sealedChanges)": "open",
+  "GET /procurement/documents/price-movers (DocumentsController.priceMoversInWindow)": "open",
   "GET /procurement/documents/:id/price-moves (DocumentsController.priceMoves)": [
     "owner",
     "manager"
   ],
+  "GET /procurement/documents/:id/vendor-prices (DocumentsController.vendorPrices)": "open",
+  "GET /procurement/documents/:id/statement-tieout (DocumentsController.statementTieout)": "open",
   "GET /procurement/documents/:id (DocumentsController.detail)": "open",
   "POST /procurement/documents/:id/extraction (DocumentsController.applyExtraction)": "open",
   "POST /procurement/documents/:id/match (DocumentsController.match)": "open",
   "POST /procurement/documents/:id/lines/:lineId/link-item (DocumentsController.linkLineToItem)": "open",
+  "GET /procurement/documents/:id/held-costs (DocumentsController.heldCosts)": "open",
   "GET /procurement/documents/:id/line-mappings (DocumentsController.lineMappings)": "open",
   "POST /procurement/documents/:id/lines/:lineId/link (DocumentsController.linkLine)": "open",
   "POST /procurement/documents/:id/lines/:lineId/edit-seal-challenge (DocumentsController.mintLineEditSeal)": "open",
@@ -578,14 +589,12 @@
   "PATCH /procurement/documents/:id/currency (DocumentsController.restateCurrency)": "open",
   "POST /procurement/documents/:id/verify-seal-challenge (DocumentsController.mintVerifySeal)": "open",
   "POST /procurement/documents/:id/verify (DocumentsController.verify)": "open",
-  "GET /procurement/documents/arrivals (DocumentsController.arrivals)": "open",
-  "GET /procurement/documents/export/verified.csv (DocumentsController.exportVerified)": "open",
-  "GET /procurement/documents/:id/held-costs (DocumentsController.heldCosts)": "open",
   "POST /procurement/receiving/orders/:id/door (ReceivingController.door)": "open",
   "GET /procurement/receiving/orders/:id/history (ReceivingController.lineHistory)": [
     "owner",
     "manager"
   ],
+  "POST /procurement/receiving/unverified/:orderId/invoice-request (ReceivingController.askForInvoice)": "open",
   "GET /procurement/receiving/orders/:id/received (ReceivingController.receivedSoFar)": "open",
   "GET /procurement/receiving/queue (ReceivingController.queue)": [
     "owner",
@@ -626,6 +635,7 @@
     "manager"
   ],
   "GET /recipes/:restaurantId/dishes/:dishId (DishesController.getDishRecipe)": "open",
+  "GET /recipes/:restaurantId/dishes/:dishId/drawn-by (DishesController.drawnBy)": "open",
   "GET /recipes/:restaurantId/dishes/:dishId/versions (DishesController.listDishVersions)": "open",
   "GET /recipes/:restaurantId/dishes/:dishId/versions/:versionId (DishesController.readDishVersion)": "open",
   "PUT /recipes/:restaurantId/dishes/:dishId (DishesController.saveDishRecipe)": [

@@ -132,6 +132,19 @@ ALLOWLIST: dict[str, str] = {
     "apps/web/src/pages/reports/next/rp-unpriced-rows.test.ts": "a view context that states the house's currency, so the cutting's money can be asserted to print the stated code",
     "apps/web/src/pages/reports/next/rp-zoom.test.ts": "a view context that states the house's currency, so the cutting's money can be asserted to print the stated code",
     "apps/web/src/pages/reports/next/useReportsNextData.test.tsx": "the mocked /settings/currency answer: the house states its currency, so the hook's stated branch is exercised",
+    # The inventory and invoices lanes' receipts tests (merge-train B4,
+    # 2026-12-05). Each fixture is a paper, a coverage answer or a movers
+    # answer that STATES the currency the gateway sends with it, so the money
+    # assertions have a premise; the views print the stated code and never pin
+    # one. Test files only, as B1's ReceiptsOlder.test.tsx.
+    "apps/web/src/pages/receipts/next/ReceiptsCoverage.test.tsx": "the coverage answer states the house's currency, as the gateway sends it, so the card can be asserted to print the stated code",
+    "apps/web/src/pages/receipts/next/ReceiptsPriceMovers.test.tsx": "the movers answer states each good's and each total's currency, as the gateway sends it, so the panel can be asserted to print the stated code and never add across codes",
+    "apps/web/src/pages/receipts/next/ReceiptsPurchasesByCategory.test.tsx": "the purchases answer states the house's currency, so the card's figures can be asserted in the stated code",
+    "apps/web/src/pages/receipts/next/ReceiptsSeal.test.tsx": "fixture documents that state their own currency, as ReceiptsNext.test.tsx's do",
+    "apps/web/src/pages/receipts/next/ReceiptsSealedChanges.sales.test.tsx": "the sealed-changes answer states the paper's currency, so the changes can be asserted to print the stated code",
+    "apps/web/src/pages/receipts/next/ReceiptsSealedChanges.test.tsx": "the sealed-changes answer states the paper's currency, so the changes can be asserted to print the stated code",
+    "apps/web/src/pages/receipts/next/ReceiptsStatementTieout.test.tsx": "the statement and its papers state their own currency, as the gateway sends them, so the tie-out can be asserted to compare only within one stated code",
+    "apps/web/src/pages/receipts/next/ReceiptsVerifiedCsv.test.tsx": "a fixture document that states its own currency, so the export can be asserted to carry the stated code",
     # The menu and drinks lanes' tests (merge-train B2, 2026-12-04). The drink
     # cards, the try-a-price line and the dish words take their money
     # formatter from the caller (`say` / `sayMoney`); these tests pass a

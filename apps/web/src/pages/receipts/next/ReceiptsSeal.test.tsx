@@ -38,6 +38,7 @@ const api = vi.hoisted(() => ({
   mintVerifySeal: vi.fn(),
   mintLineEditSeal: vi.fn(),
   mintCurrencySeal: vi.fn(),
+  house: vi.fn(() => Promise.resolve<string | null>('USD')),
   /** Every call, in order, so the TIMING can be asserted rather than assumed. */
   calls: [] as string[],
 }));
@@ -65,6 +66,7 @@ vi.mock('../../../services/api/documents', async (importOriginal) => {
       mintVerifySeal: api.mintVerifySeal,
       mintLineEditSeal: api.mintLineEditSeal,
       mintCurrencySeal: api.mintCurrencySeal,
+      houseCurrency: api.house,
     },
   };
 });
@@ -258,6 +260,106 @@ describe('the seal is minted when the gesture begins, not by the write', () => {
     expect(api.calls).toEqual(['mintCurrencySeal', 'restateCurrency']);
   });
 
+  it('costs the paper in the house money at the rate a manager gives, sealed over the house code', async () => {
+    api.restateCurrency.mockImplementationOnce(() => {
+      api.calls.push('restateCurrency');
+      return Promise.resolve({
+        currency: 'USD',
+        previousCurrency: 'EUR',
+        sentence: 'Costed in USD: filed at 1 TRY = 0.0295 USD on 20 Nov.',
+        moneyRefiled: true,
+        linesRefiled: 1,
+        lineFailures: [],
+        filedAt: { sentence: 'filed at 1 TRY = 0.0295 USD on 20 Nov' },
+      });
+    });
+    render(<ReceiptsNext />, { wrapper });
+    await openFirstDoc();
+    openCurrencyChanger();
+    fireEvent.change(screen.getByLabelText('Currency this invoice is denominated in'), {
+      target: { value: 'TRY' },
+    });
+    fireEvent.change(await screen.findByLabelText('How many USD one TRY is worth'), {
+      target: { value: '0.0295' },
+    });
+    fireEvent.change(screen.getByLabelText('The day that rate is from'), {
+      target: { value: '2026-11-20' },
+    });
+    holdToApprove(/Hold to file this invoice in USD at 1 TRY = 0.0295 USD/);
+    await waitFor(() => expect(api.restateCurrency).toHaveBeenCalled());
+    expect(api.mintCurrencySeal).toHaveBeenCalledWith('d1', 'USD');
+    expect(api.restateCurrency.mock.calls[0][0]).toBe('d1');
+    expect(api.restateCurrency.mock.calls[0][1]).toBe('USD');
+    expect(api.restateCurrency.mock.calls[0][4]).toEqual({
+      fromCurrency: 'TRY',
+      rate: 0.0295,
+      rateDate: '2026-11-20',
+    });
+    expect(await screen.findByText(/filed at 1 TRY = 0\.0295 USD on 20 Nov/)).toBeTruthy();
+  });
+
+  it('after a reload the card still says what rate the paper was filed at', async () => {
+    api.detail = {
+      document: {
+        ...DOC,
+        currency: 'USD',
+        filedAt: {
+          from: 'TRY',
+          to: 'USD',
+          rate: 0.0295,
+          rateDate: '2026-11-20',
+          sentence: 'filed at 1 TRY = 0.0295 USD on 20 Nov',
+        },
+      },
+      lines: [LINE],
+      links: [],
+    };
+    render(<ReceiptsNext />, { wrapper });
+    await openFirstDoc();
+    expect(await screen.findByText(/Costed at 1 TRY = 0\.0295 USD on 20 Nov\./)).toBeTruthy();
+    expect(screen.queryByText(/Costed filed/)).toBeNull();
+  });
+
+  it('a rate that could not be read is said, not left out', async () => {
+    api.detail = {
+      document: { ...DOC, filedAtReason: 'The rate this paper was filed at could not be read (boom).' },
+      lines: [LINE],
+      links: [],
+    };
+    render(<ReceiptsNext />, { wrapper });
+    await openFirstDoc();
+    expect(await screen.findByText(/could not be read \(boom\)/)).toBeTruthy();
+  });
+
+  it("offers the paper's own filed money as the one to convert from when it is not the house's", async () => {
+    render(<ReceiptsNext />, { wrapper });
+    await openFirstDoc();
+    openCurrencyChanger();
+    const picker = screen.getByLabelText('Currency this invoice is denominated in') as HTMLSelectElement;
+    await screen.findByLabelText('Currency this invoice is denominated in');
+    await waitFor(() => expect([...picker.options].map((o) => o.value)).toContain('EUR'));
+    fireEvent.change(picker, { target: { value: 'EUR' } });
+    fireEvent.change(await screen.findByLabelText('How many USD one EUR is worth'), {
+      target: { value: '1.08' },
+    });
+    holdToApprove(/Hold to file this invoice in USD at 1 EUR = 1.08 USD/);
+    await waitFor(() => expect(api.restateCurrency).toHaveBeenCalled());
+    expect(api.restateCurrency.mock.calls[0][4]).toMatchObject({ fromCurrency: 'EUR', rate: 1.08 });
+  });
+
+  it('without a rate it only relabels, as before', async () => {
+    render(<ReceiptsNext />, { wrapper });
+    await openFirstDoc();
+    openCurrencyChanger();
+    fireEvent.change(screen.getByLabelText('Currency this invoice is denominated in'), {
+      target: { value: 'TRY' },
+    });
+    holdToApprove(/Hold to file this invoice in TRY/);
+    await waitFor(() => expect(api.restateCurrency).toHaveBeenCalled());
+    expect(api.restateCurrency.mock.calls[0][1]).toBe('TRY');
+    expect(api.restateCurrency.mock.calls[0][4]).toBeUndefined();
+  });
+
   it('mints the verify seal BEFORE the confirmation is sent', async () => {
     render(<ReceiptsNext />, { wrapper });
     await openFirstDoc();
@@ -266,6 +368,35 @@ describe('the seal is minted when the gesture begins, not by the write', () => {
     });
     await waitFor(() => expect(api.verify).toHaveBeenCalled(), { timeout: 3000 });
     expect(api.calls).toEqual(['mintVerifySeal', 'verify']);
+  });
+});
+
+describe('the house setup learns of a checked invoice at once', () => {
+  const setupAsked = (spy: { mock: { calls: unknown[][] } }) =>
+    spy.mock.calls.some(([f]) => JSON.stringify((f as { queryKey?: unknown })?.queryKey) === '["onboarding-progress"]');
+  const swipe = () =>
+    fireEvent.keyDown(screen.getByRole('button', { name: /Swipe up to confirm/ }), { key: ' ' });
+
+  it('an invoice that was checked asks the setup read again', async () => {
+    const reread = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
+    render(<ReceiptsNext />, { wrapper });
+    await openFirstDoc();
+    swipe();
+    await waitFor(() => expect(api.verify).toHaveBeenCalled(), { timeout: 3000 });
+    await waitFor(() => expect(setupAsked(reread)).toBe(true));
+    reread.mockRestore();
+  });
+
+  it('one the gateway refused does not', async () => {
+    const reread = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
+    api.verify.mockRejectedValue(new Error('refused'));
+    render(<ReceiptsNext />, { wrapper });
+    await openFirstDoc();
+    swipe();
+    await waitFor(() => expect(api.verify).toHaveBeenCalled(), { timeout: 3000 });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(setupAsked(reread)).toBe(false);
+    reread.mockRestore();
   });
 });
 
@@ -385,7 +516,7 @@ describe('SwipeToConfirm carries the same onChallenge contract as HoldToApprove'
     fireEvent.keyDown(screen.getByRole('button', { name: /Swipe up to confirm/ }), {
       key: ' ',
     });
-    await waitFor(() => expect(onConfirm).toHaveBeenCalledWith(null, expect.objectContaining({ viaKeyboard: true })), { timeout: 3000 });
+    await waitFor(() => expect(onConfirm).toHaveBeenCalledWith(null, { viaKeyboard: true }), { timeout: 3000 });
   });
 });
 
@@ -405,7 +536,7 @@ describe('completing the swipe lands the seal and then a quiet loading sign', ()
     fireEvent.keyDown(screen.getByRole('button', { name: /Swipe up to confirm/ }), {
       key: ' ',
     });
-    await waitFor(() => expect(onConfirm).toHaveBeenCalledWith(null, expect.objectContaining({ viaKeyboard: true })), { timeout: 3000 });
+    await waitFor(() => expect(onConfirm).toHaveBeenCalledWith(null, { viaKeyboard: true }), { timeout: 3000 });
     expect(screen.getByTestId('swipe-seal')).toBeInTheDocument();
     expect(screen.getByText('Confirming…')).toBeInTheDocument();
     // The house loader's ladder: a confirm faster than 400ms shows no sign.
@@ -442,3 +573,19 @@ describe('completing the swipe lands the seal and then a quiet loading sign', ()
  * Deleted at the ADR 0149 cutover (CUTOVER-MANIFEST-2026-09-28.md, group
  * `receipts`): `ReceiptsPage.tsx` is gone, so there is no second verify
  * path left to hold to the seal. Sections 1-3 above hold the only one. */
+
+/* ─── 5. Reduced motion has no ink tween (r108 g16, ADR 0112) ───────────
+ * `.rc-ink` carries a 160 ms background/border transition; the reduce rule
+ * must name it, or a person who asked for no motion still sees it tween. */
+import pageSource from './ReceiptsNext.tsx?raw';
+
+describe('reduced motion: the ink tween is off', () => {
+  it('names .rc-ink inside the prefers-reduced-motion block, with transition: none', () => {
+    const block = /@media \(prefers-reduced-motion: reduce\) \{([^}]*)\}/.exec(pageSource);
+    expect(block).not.toBeNull();
+    const [selectors, body] = (block as RegExpExecArray)[1].split('{');
+    expect(selectors).toContain('.rc-ink');
+    expect(body).toContain('transition: none');
+    expect(body).toContain('animation: none');
+  });
+});

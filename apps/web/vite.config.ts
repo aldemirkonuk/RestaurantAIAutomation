@@ -51,6 +51,14 @@ export default defineConfig({
         // lucide icons, so that whole 1 MB group loaded on every page.
         // Rollup now puts chart code in the chunks of the pages that draw
         // charts (r18 bundle walk, 2026-11-13; vite.chunks.test.ts).
+        // No chart library is named here. A manualChunks entry pulls the
+        // package AND everything it imports into one chunk, and the entry
+        // imports `ui` statically, so the `@tremor/react` that used to sit in
+        // this list carried recharts (~615 KB), lodash and date-fns into the
+        // JS every visitor downloads, landing page included, although only
+        // the Reports page draws a chart (2026-11-07 bundle QA, H1). Left out,
+        // Rollup keeps them with the lazy page that imports them.
+        // `bundle-first-paint.test.ts` pins this.
         manualChunks: {
           vendor: ['react', 'react-dom', 'react-router-dom'],
         },

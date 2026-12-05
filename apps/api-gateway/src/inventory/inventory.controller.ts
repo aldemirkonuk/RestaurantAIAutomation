@@ -29,6 +29,7 @@ import {
   UnmappedToastItemResponseDto,
   CreateAuctionLotRecordDto,
   AuctionLotRecordResponseDto,
+  RecordPourDto,
 } from "./dto/inventory.dto";
 import { AuctionLotRecordsService } from "./auction-lot-records.service";
 import { WithholdCostFromStaffInterceptor } from "./inventory-cost-for-role";
@@ -273,6 +274,9 @@ export class InventoryController {
     try {
       return await this.inventoryService.getInventoryItem(restaurantId, itemId);
     } catch (error) {
+      // The service's 400 (not an id) and 404 (no such item here) keep their
+      // status; before, every one of them left this route as a 500.
+      if (error instanceof HttpException) throw error;
       throw new HttpException(
         error.message || "Failed to fetch inventory item",
         HttpStatus.INTERNAL_SERVER_ERROR,
@@ -501,15 +505,7 @@ export class InventoryController {
   async recordPour(
     @Param("restaurantId") restaurantId: string,
     @Param("itemId") itemId: string,
-    @Body()
-    dto: {
-      pours?: number;
-      pourMl?: number | null;
-      locationId?: string | null;
-      source?: string;
-      reason?: string;
-      idempotencyKey?: string | null;
-    },
+    @Body() dto: RecordPourDto,
     @CurrentUser() user?: { userId?: string },
   ) {
     try {

@@ -183,8 +183,28 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
+
+/** setup.ts's matchMedia, put back after restoreAllMocks strips it. */
+function mockMatchMedia() {
+  vi.mocked(window.matchMedia).mockImplementation(
+    (query: string) =>
+      ({
+        matches: false,
+        media: query,
+        onchange: null,
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      }) as unknown as MediaQueryList,
+  );
+}
 afterEach(() => {
   vi.restoreAllMocks();
+  // restoreAllMocks strips setup.ts's matchMedia; the receive workspace reads
+  // prefers-reduced-motion on mount (train B4 seam), so it is put back.
+  mockMatchMedia();
 });
 
 describe('InventoryCommandPage — a failed read is an error, not an empty success', () => {

@@ -70,6 +70,12 @@ function makeDb(opts: DbOpts = {}) {
         select: () => q,
         eq: () => q,
         in: async () => ({ data: [], error: null }),
+        // the sale-cost lots read is filtered, ordered and limited at the source
+        gt: () => q,
+        not: () => q,
+        neq: () => q,
+        order: () => q,
+        limit: () => q,
         upsert: async (row: Row) => {
           if (table === "pos_checks") calls.checks.push(row);
           return { error: null };
@@ -389,10 +395,9 @@ describe("ingest dates stock and consumption by the check (A-007 / A-009)", () =
     ]);
 
     expect(calls.rpc).toHaveLength(1);
-    expect(calls.rpc[0].args).toMatchObject({
-      p_transaction_type: "return",
-      p_delta: 1,
-      p_occurred_at: AT,
+    expect(calls.rpc[0]).toMatchObject({
+      fn: "return_glass_pour",
+      args: { p_pours: 1, p_occurred_at: AT },
     });
     expect(calls.consumption).toHaveLength(0);
   });
