@@ -2,8 +2,8 @@
 --
 -- #1263's sale-keyed function (20290406100700) gives back what the named
 -- sale BOOKED, at most once across its voids (QA 8c). #2063's ml-based
--- 10-argument overload (20271201200000, now a no-op) is dropped wherever an
--- earlier body applied it. The gateway voids each r57 part, whole and
+-- 10-argument overload (20271201200000) is dropped by 20290406100700; this
+-- drop is kept as a guard and the check below proves one definition is left. The gateway voids each r57 part, whole and
 -- fraction, under its own sale key (pos-hub.service.ts).
 
 DROP FUNCTION IF EXISTS public.return_glass_pour(

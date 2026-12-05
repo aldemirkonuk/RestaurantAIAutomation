@@ -10,6 +10,14 @@ ALTER TABLE public.pour_events ADD COLUMN returns_sale_key text;
 CREATE INDEX pour_events_returns_sale_key_idx ON public.pour_events (inventory_id, returns_sale_key)
   WHERE returns_sale_key IS NOT NULL;
 
+-- One return_glass_pour. Production already holds #2063's ml-based 10-argument
+-- overload (20271201200000, applied there): drop it before this one is made, or
+-- the unqualified COMMENT and the 1/1 self-check below meet two definitions and
+-- the migration aborts on deploy (merge train B4: the main-shaped template
+-- build failed here with 'function name is not unique').
+DROP FUNCTION IF EXISTS public.return_glass_pour(
+  uuid, integer, integer, uuid, uuid, text, uuid, text, text, timestamptz);
+
 CREATE FUNCTION public.return_glass_pour(
     p_restaurant_id uuid,
     p_inventory_id uuid,
