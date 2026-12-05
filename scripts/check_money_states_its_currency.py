@@ -114,6 +114,19 @@ ALLOWLIST: dict[str, str] = {
     # or the unstated mark); these fixtures STATE that code so the money
     # assertions have a premise. The views never pin one. Test files only.
     "apps/web/src/pages/receipts/next/ReceiptsOlder.test.tsx": "a fixture document that states its own currency, as ReceiptsNext.test.tsx's does",
+    # The receipts money cards' tests (merge-train B5, 2026-12-05). Each
+    # literal is a field of a mocked gateway answer (coverage, price movers,
+    # purchases by category, sealed changes, statement tie-out, the verified
+    # CSV, the seal sheet's paper) that STATES its own currency, as the
+    # gateway's answers do; the cards print the stated code. Test files only.
+    "apps/web/src/pages/receipts/next/ReceiptsCoverage.test.tsx": "a mocked gateway answer that states its own currency, so the card can be asserted to print the stated code",
+    "apps/web/src/pages/receipts/next/ReceiptsPriceMovers.test.tsx": "a mocked gateway answer that states its own currency, so the card can be asserted to print the stated code",
+    "apps/web/src/pages/receipts/next/ReceiptsPurchasesByCategory.test.tsx": "a mocked gateway answer that states its own currency, so the card can be asserted to print the stated code",
+    "apps/web/src/pages/receipts/next/ReceiptsSeal.test.tsx": "a mocked gateway answer that states its own currency, so the card can be asserted to print the stated code",
+    "apps/web/src/pages/receipts/next/ReceiptsSealedChanges.sales.test.tsx": "a mocked gateway answer that states its own currency, so the card can be asserted to print the stated code",
+    "apps/web/src/pages/receipts/next/ReceiptsSealedChanges.test.tsx": "a mocked gateway answer that states its own currency, so the card can be asserted to print the stated code",
+    "apps/web/src/pages/receipts/next/ReceiptsStatementTieout.test.tsx": "a mocked gateway answer that states its own currency, so the card can be asserted to print the stated code",
+    "apps/web/src/pages/receipts/next/ReceiptsVerifiedCsv.test.tsx": "a mocked gateway answer that states its own currency, so the card can be asserted to print the stated code",
     "apps/web/src/pages/reports/next/rp-compare-checks.test.tsx": "a view context that states the house's currency, so the cutting's money can be asserted to print the stated code",
     "apps/web/src/pages/reports/next/rp-compare.test.tsx": "a view context that states the house's currency, so the cutting's money can be asserted to print the stated code",
     "apps/web/src/pages/reports/next/rp-flat-zoom.test.tsx": "a view context that states the house's currency, so the cutting's money can be asserted to print the stated code",
