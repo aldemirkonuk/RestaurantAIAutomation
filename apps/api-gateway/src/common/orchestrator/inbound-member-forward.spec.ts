@@ -37,6 +37,8 @@ const acc = (role: string, house = HOUSE, valid_until: string | null = null) => 
 interface World {
   users: Row[];
   access: Row[];
+  /** Tables whose read resolves with an error, as supabase-js reports one. */
+  failed?: string[];
 }
 
 /** A supabase client that filters rows by the calls the bridge makes. */
@@ -72,7 +74,11 @@ function client(world: World) {
       };
     }
     chain.then = (res: any, rej: any) =>
-      Promise.resolve({ data: rows(), error: null }).then(res, rej);
+      Promise.resolve(
+        world.failed?.includes(table)
+          ? { data: null, error: { message: "statement timeout" } }
+          : { data: rows(), error: null },
+      ).then(res, rej);
     return chain;
   };
   return { from, chains };
@@ -247,6 +253,15 @@ describe("everyone else keeps today's path", () => {
     await w.deliver(over);
     expect(w.ingest).not.toHaveBeenCalled();
     expect(w.prospects.captureFromColdEmail).toHaveBeenCalledTimes(1);
+  });
+
+  // A failed vendor read is not "no such vendor" (ADR 0051): the house's own vendor must not
+  // be captured as a stranger's prospect, so the letter is not filed and the log says why.
+  it("a vendor read that failed: neither a prospect nor an intake", async () => {
+    const w = setup({ users: [], failed: ["providers"] });
+    await w.deliver();
+    expect(w.ingest).not.toHaveBeenCalled();
+    expect(w.prospects.captureFromColdEmail).not.toHaveBeenCalled();
   });
 
   // Train B5 seam: since the mail integ (bed3a9562, "file inbound mail only under the house it

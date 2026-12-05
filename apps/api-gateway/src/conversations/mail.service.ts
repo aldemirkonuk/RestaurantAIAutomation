@@ -658,18 +658,27 @@ export class MailService {
         .or(WITHHOLD_HOUSE_DRAFT)
         .or(WITHHOLD_HOUSE_CANCELLED);
     }
+    const threadArgs = {
+      p_restaurant_id: houseId,
+      p_withhold_house_letters: withhold,
+      p_after_at: after?.at ?? null,
+      p_after_key: after?.key ?? null,
+      p_limit: limit + 1,
+    };
+    // Each function named as a literal, so the schema guard checks both
+    // (scripts/check_queried_tables_exist.py).
     const [personRes, threadsRes] = await Promise.all([
       personQuery.limit(1),
-      this.db.rpc(other ? "list_mail_threads_other" : "list_mail_threads", {
-        p_restaurant_id: houseId,
-        ...(other
-          ? { p_kind: other.kind, p_address: other.address }
-          : { p_provider_id: providerId }),
-        p_withhold_house_letters: withhold,
-        p_after_at: after?.at ?? null,
-        p_after_key: after?.key ?? null,
-        p_limit: limit + 1,
-      }),
+      other
+        ? this.db.rpc("list_mail_threads_other", {
+            ...threadArgs,
+            p_kind: other.kind,
+            p_address: other.address,
+          })
+        : this.db.rpc("list_mail_threads", {
+            ...threadArgs,
+            p_provider_id: providerId,
+          }),
     ]);
     if (personRes.error) this.failed("person", personRes.error);
     if (threadsRes.error) this.failed("threads", threadsRes.error);
@@ -781,21 +790,27 @@ export class MailService {
     // One read: the page, newest first by each letter's own time (received
     // for inbound, sent for outbound), keyset-paged on (at, id). The function
     // returns explicit columns: never email_headers, Gmail ids or message_id.
+    const letterArgs = {
+      p_restaurant_id: houseId,
+      p_thread_key: key,
+      p_withhold_house_letters: withhold,
+      p_before_at: before?.at ?? null,
+      p_before_id: before?.key ?? null,
+      p_limit: MAIL_THREAD_PAGE + 1,
+    };
+    // Each function named as a literal, so the schema guard checks both
+    // (scripts/check_queried_tables_exist.py).
     const readLetters = (who: typeof other) =>
-      this.db.rpc(
-        who ? "mail_thread_letters_other" : "mail_thread_letters",
-        {
-          p_restaurant_id: houseId,
-          p_thread_key: key,
-          ...(who
-            ? { p_kind: who.kind, p_address: who.address }
-            : { p_provider_id: providerId ?? null }),
-          p_withhold_house_letters: withhold,
-          p_before_at: before?.at ?? null,
-          p_before_id: before?.key ?? null,
-          p_limit: MAIL_THREAD_PAGE + 1,
-        },
-      );
+      who
+        ? this.db.rpc("mail_thread_letters_other", {
+            ...letterArgs,
+            p_kind: who.kind,
+            p_address: who.address,
+          })
+        : this.db.rpc("mail_thread_letters", {
+            ...letterArgs,
+            p_provider_id: providerId ?? null,
+          });
     let { data, error } = await readLetters(other);
     if (error) this.failed("thread", error);
     // A KEY ALONE OPENS EVERY KIND THE CALLER MAY READ. A deep link, a

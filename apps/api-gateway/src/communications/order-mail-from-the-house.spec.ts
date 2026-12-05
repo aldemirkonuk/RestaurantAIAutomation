@@ -16,7 +16,7 @@ import { houseFromName } from "./house-from-name";
 import { ProcurementService } from "../procurement/procurement.service";
 import { CommunicationsController } from "./communications.controller";
 
-type Rows = { branding?: any; house?: any; throws?: boolean };
+type Rows = { branding?: any; house?: any; throws?: boolean; failed?: string[] };
 
 /** A supabase-shaped reader over two tables; records which house was asked. */
 function db(rows: Rows) {
@@ -31,10 +31,14 @@ function db(rows: Rows) {
           asked.push([table, col, val]);
           return q;
         },
-        maybeSingle: async () => ({
-          data: table === "restaurant_branding" ? rows.branding ?? null : rows.house ?? null,
-          error: null,
-        }),
+        // supabase-js resolves a failed read with { data: null, error }.
+        maybeSingle: async () =>
+          rows.failed?.includes(table)
+            ? { data: null, error: { message: "permission denied" } }
+            : {
+                data: table === "restaurant_branding" ? rows.branding ?? null : rows.house ?? null,
+                error: null,
+              },
       };
       return q;
     },
@@ -58,6 +62,15 @@ describe("houseFromName (G3)", () => {
     expect(await houseFromName(db({}), "r-1")).toBeUndefined();
     expect(await houseFromName(db({ throws: true }), "r-1")).toBeUndefined();
     expect(await houseFromName(db({ house: { name: "x" } }), "")).toBeUndefined();
+  });
+
+  it("reads the house's own name when the display name's read failed, and says nothing when that read fails", async () => {
+    const brandingFailed = db({ house: { name: "Meyhouse" }, failed: ["restaurant_branding"] });
+    expect(await houseFromName(brandingFailed, "r-1")).toBe("Meyhouse");
+    expect(brandingFailed.asked[1]).toEqual(["restaurants", "id", "r-1"]);
+    expect(
+      await houseFromName(db({ branding: { display_name: " " }, failed: ["restaurants"] }), "r-1"),
+    ).toBeUndefined();
   });
 });
 

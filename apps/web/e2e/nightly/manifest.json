@@ -124,10 +124,10 @@
       "legacy": "none",
       "source": "apps/web/src/pages/communications/next",
       "empty": [
-        "no vendor exchanges yet"
+        "No one has written to this house yet"
       ],
       "failed_read": [
-        "The conversation book could not be read"
+        "The people this house has mail with could not be read"
       ]
     },
     {
