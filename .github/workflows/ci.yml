@@ -1214,7 +1214,14 @@ jobs:
         run: pnpm run lint
 
       - name: Type check
-        run: pnpm run type-check
+        # 2026-12-05: the gateway tsc died with a V8 heap OOM (exit 134) on
+        # main twice (B1, B2 merges). A red first CI run makes Railway skip
+        # the gateway deploy, and a rerun does not restart it — B2 stayed
+        # off production that way. Give each tsc a 4 GB heap and run at
+        # most two packages at once so the runner's RAM is not the limit.
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+        run: pnpm run type-check --concurrency=2
 
       - name: No dependency directory is tracked in git
         run: ./scripts/check_no_vendored_deps.py
