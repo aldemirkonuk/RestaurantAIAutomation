@@ -1,4 +1,5 @@
 import { currencyCode } from "../../common/iso-4217";
+import { ROUND_AND_SQUARE, bracketGroups, replaceBracketGroups } from "./bracket-groups";
 
 /**
  * The money a menu FILE names for a price (r40, r36 menu audit N1 for CSV and
@@ -83,13 +84,17 @@ export function cellMoneyMark(raw: unknown): string | null {
  */
 export function headerMoneyMark(header: unknown): string | null {
   const h = String(header ?? "");
-  for (const m of h.matchAll(/\(([^)]*)\)|\[([^\]]*)\]/g)) {
-    const inside = (m[1] ?? m[2] ?? "").trim();
+  // As `/\(([^)]*)\)|\[([^\]]*)\]/g`, in linear time (bracket-groups.ts).
+  for (const g of bracketGroups(h, ROUND_AND_SQUARE)) {
+    const inside = g.inner.trim();
     if (isMoneyMark(inside)) return inside;
   }
-  const mark = /US\$|[₺€£¥₹₽₴₾₪$]/.exec(h.replace(/\(([^)]*)\)|\[([^\]]*)\]/g, " "));
+  const mark = /US\$|[₺€£¥₹₽₴₾₪$]/.exec(replaceBracketGroups(h, ROUND_AND_SQUARE, " "));
   return mark ? mark[0] : null;
 }
+
+/** A number format's `[…]` locale tags and `"…"` literals. */
+const SQUARE_AND_QUOTE: Readonly<Record<string, string>> = { "[": "]", '"': '"' };
 
 /**
  * The money an Excel number format prints: `[$€-x-euro2] #,##0.00`,
@@ -107,6 +112,7 @@ export function excelFormatMark(numFmt: unknown): string | null {
     const t = m[1].trim();
     if (isMoneyMark(t)) return t;
   }
-  const bare = /US\$|[₺€£¥₹₽₴₾₪$]/.exec(numFmt.replace(/\[[^\]]*\]|"[^"]*"/g, ""));
+  // As `numFmt.replace(/\[[^\]]*\]|"[^"]*"/g, "")`, in linear time (bracket-groups.ts).
+  const bare = /US\$|[₺€£¥₹₽₴₾₪$]/.exec(replaceBracketGroups(numFmt, SQUARE_AND_QUOTE, ""));
   return bare ? bare[0] : null;
 }
