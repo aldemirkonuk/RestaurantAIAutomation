@@ -68,6 +68,7 @@ vi.mock('../../components/onboarding/MenuManualEntry', () => ({
 }))
 
 import GetStarted from '../GetStarted'
+import { countryByName } from '../../lib/countries'
 
 const page = () => <MemoryRouter><GetStarted /></MemoryRouter>
 
@@ -131,7 +132,10 @@ describe('GetStarted: a typed country the list does not know', () => {
     fill('usa')
     press()
     await screen.findByRole('heading', { name: 'Your menu' })
-    expect(createFirstHouse).toHaveBeenCalledWith(expect.objectContaining({ country: 'usa', currency: 'USD' }))
+    // The money is the table's own for the country, read rather than pinned.
+    const money = countryByName('United States')?.currency
+    expect(money).toBeTruthy()
+    expect(createFirstHouse).toHaveBeenCalledWith(expect.objectContaining({ country: 'usa', currency: money }))
   })
 
   it('a picked place passes even where the list has no row for its country', async () => {
