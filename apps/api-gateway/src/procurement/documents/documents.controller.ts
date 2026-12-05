@@ -1018,7 +1018,10 @@ export class DocumentsController {
         user.restaurantId,
         body.forDocumentId,
         body.lines,
-        body.orderId ?? null,
+        // The house-checked order, never the body's raw id: a paper with no
+        // linked order takes this one as its own, so another house's order
+        // id would otherwise land on this house's delivery (row 1.3).
+        ids.orderId,
       );
       if (!read.ok) throw new HttpException(read.error, read.status);
       paper = read.value;

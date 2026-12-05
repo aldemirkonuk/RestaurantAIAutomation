@@ -680,11 +680,12 @@ DROP_FUNCTION_RE = re.compile(
     re.I,
 )
 # A function is one OVERLOAD per argument list, not one name (B4 merge train,
-# 2026-12-05). 20290406101300 drops a 10-argument return_glass_pour overload
-# that no replayed migration still creates (20271201200000 became a no-op);
-# read by name alone, that DROP took the 6-argument function 20290406100700
-# creates with it, and the guard said no migration defines a function the
-# local stack shows defined. The replay now keeps an argument-type signature
+# 2026-12-05). The batch first dropped main's 10-argument return_glass_pour
+# overload beside the 6-argument one 20290406100700 creates; read by name
+# alone, that DROP took the 6-argument function with it, and the guard said no
+# migration defines a function the local stack shows defined. (The drop is now
+# deferred past the deploy window, tech-debt.d/2026-12-05-train-04-inventory-
+# invoices.md; it will land as its own migration and hit the same case.) The replay now keeps an argument-type signature
 # per CREATE and resolves a DROP that names an argument list as Postgres does,
 # erring only toward "dropped": see _drop_overload.
 _PG_TYPE_ALIASES = {

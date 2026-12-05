@@ -25,7 +25,10 @@ merged after B4's gateway is live (B5). Check that
    raises undefined_function") checks in
    `supabase/tests/20290406101300_one_void_of_a_pour_test.sql`. Their
    pre-20f223a8f text is at `git show 2c1f94053:supabase/tests/20290406101300_one_void_of_a_pour_test.sql`.
-3. Confirm the live gateway has no `p_pour_ml` call (`apps/api-gateway/src/pos-hub/pos-hub.service.ts`).
+3. Confirm the live gateway makes no `return_glass_pour` call that passes
+   `p_pour_ml` (`apps/api-gateway/src/pos-hub/pos-hub.service.ts`). A plain grep
+   for `p_pour_ml` is not enough: `record_glass_pour` still takes it, rightly
+   (`pos-hub.service.ts`, `toast.service.ts`).
 
 **Severity:** low while open. A dead overload stays callable by `service_role`
 only. If this is never closed, the ml-based path stays a second way to void
