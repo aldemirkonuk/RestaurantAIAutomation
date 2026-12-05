@@ -122,7 +122,7 @@ TOKEN_PATH_PREFIXES = (
     "/calendar/feed/",
     "/digest/unsubscribe/",
     "/setup-reminder/unsubscribe/",  # setup-reminder opt-out token (merge train B2)
-    "/guest-link/",  # GET /menus/guest-link/:token, a house menu's guest link (B2)
+    "/public/menus/",  # GET /public/menus/:token, a house menu's guest link (B2)
     "/m/",  # the web page that link opens, /m/:token (B2)
 )
 

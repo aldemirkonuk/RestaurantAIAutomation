@@ -147,7 +147,7 @@ const TOKEN_PATH_PREFIXES = [
   '/calendar/feed/', // @Public() iCal feed — a tenant-wide 64-char bearer
   '/digest/unsubscribe/', // @Public() one-click unsubscribe token
   '/setup-reminder/unsubscribe/', // @Public() setup-reminder opt-out token (merge train B2)
-  '/guest-link/', // @Public() GET /menus/guest-link/:token, a house menu's guest link (B2)
+  '/public/menus/', // @Public() GET /public/menus/:token, a house menu's guest link (B2)
   '/m/', // the web page that link opens, /m/:token (B2)
 ] as const
 

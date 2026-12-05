@@ -293,7 +293,13 @@ describe("request.url never carries a credential (founder ruling 2026-09-21)", (
       "/api/v1/house/setup-reminder/unsubscribe/TOK",
       "/api/v1/house/setup-reminder/unsubscribe/<redacted>",
     ],
-    ["/api/v1/menus/guest-link/TOK", "/api/v1/menus/guest-link/<redacted>"],
+    // the guest menu's token rides the REAL public route, PublicMenuController's
+    // @Controller("public/menus") + @Get(":token"); the owner's /menus/guest-link
+    // takes no token and must stay legible, as must an ordinary /menus/<house id>
+    ["/api/v1/public/menus/TOK", "/api/v1/public/menus/<redacted>"],
+    ["https://gw/api/v1/public/menus/TOK?x=1", "https://gw/api/v1/public/menus/<redacted>"],
+    ["/api/v1/menus/guest-link", "/api/v1/menus/guest-link"],
+    ["/api/v1/menus/1111", "/api/v1/menus/1111"],
     // only ONE segment goes, so the route stays legible to an on-call
     [
       "/api/v1/auth/invite/CODE/accept",

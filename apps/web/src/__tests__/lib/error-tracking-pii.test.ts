@@ -207,7 +207,12 @@ describe('request.url never carries a credential (founder ruling 2026-09-21)', (
     ['https://gw/api/v1/recommendations/digest/unsubscribe/TOK', 'https://gw/api/v1/recommendations/digest/unsubscribe/<redacted>'],
     // merge train B2: the setup-reminder opt-out, the menu's guest link, and the page it opens
     ['https://gw/api/v1/house/setup-reminder/unsubscribe/TOK', 'https://gw/api/v1/house/setup-reminder/unsubscribe/<redacted>'],
-    ['https://gw/api/v1/menus/guest-link/TOK', 'https://gw/api/v1/menus/guest-link/<redacted>'],
+    // the guest menu's token rides the REAL public route MenuGuest.tsx fetches,
+    // `${API}/public/menus/<token>`; the owner's /menus/guest-link takes no token
+    // and stays legible, as does an ordinary /menus/<house id>
+    ['https://gw/api/v1/public/menus/TOK', 'https://gw/api/v1/public/menus/<redacted>'],
+    ['https://gw/api/v1/menus/guest-link', 'https://gw/api/v1/menus/guest-link'],
+    ['https://gw/api/v1/menus/1111', 'https://gw/api/v1/menus/1111'],
     ['https://mudavym.com/m/TOK', 'https://mudavym.com/m/<redacted>'],
     // only the ONE segment after the prefix goes, so the route stays legible
     ['https://gw/api/v1/auth/invite/CODE/accept', 'https://gw/api/v1/auth/invite/<redacted>/accept'],
