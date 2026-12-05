@@ -25,6 +25,7 @@ import { PageQualityHint } from './PageQualityHint';
 import { usePageQuality } from './usePageQuality';
 import { formatBytes } from '../../lib/uploadAccept';
 import { isPhoto } from '../../lib/menuPhotos';
+import { imagePreviewUrl } from '../../lib/imagePreviewUrl';
 import './drop-zone.css';
 
 export interface DropZoneProps {
@@ -75,13 +76,9 @@ export function useCoarsePointer(): boolean {
 function Thumb({ file, turn = 0 }: { file: File; turn?: Turn }) {
   const [src, setSrc] = useState<string | null>(null);
   useEffect(() => {
-    if (!file.type.startsWith('image/') || typeof URL.createObjectURL !== 'function') {
-      setSrc(null);
-      return undefined;
-    }
-    const url = URL.createObjectURL(file);
+    const url = imagePreviewUrl(file);
     setSrc(url);
-    return () => URL.revokeObjectURL?.(url);
+    return url ? () => URL.revokeObjectURL?.(url) : undefined;
   }, [file]);
   return src ? (
     <img className="mdv-drop__thumb" src={src} alt="" style={turn ? { transform: `rotate(${turn}deg)` } : undefined} />
