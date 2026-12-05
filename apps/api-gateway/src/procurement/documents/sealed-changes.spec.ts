@@ -3,7 +3,7 @@ import { CHANGES_PAGE, toMicro } from "./sealed-changes";
 
 /** A stand-in db that APPLIES eq / in / neq / range, so a dropped filter or a stopped page fails a test. */
 type Row = Record<string, any>;
-function controllerWith(tables: Record<string, Row[]>) {
+function controllerWith(tables: Record<string, Row[]>, failing: Record<string, string> = {}) {
   const reads: { table: string; f: [string, string, any][] }[] = [];
   const db = {
     getClient: () => ({
@@ -19,7 +19,10 @@ function controllerWith(tables: Record<string, Row[]>) {
         b.order = () => b;
         for (const op of ["eq", "neq", "in"]) b[op] = (c: string, v: any) => (f.push([op, c, v]), b);
         b.range = (a: number, z: number) => ((range = [a, z]), b);
-        b.maybeSingle = () => (reads.push({ table, f }), Promise.resolve({ data: rows()[0] ?? null, error: null }));
+        b.maybeSingle = () => (
+          reads.push({ table, f }),
+          Promise.resolve(failing[table] ? { data: null, error: { message: failing[table] } } : { data: rows()[0] ?? null, error: null })
+        );
         b.then = (res: any, rej: any) => {
           reads.push({ table, f });
           const all = rows();
@@ -66,6 +69,15 @@ describe("GET /procurement/documents/:id/changes — what sealing changed (r108 
     expect(out.bottles).toBe(3);
     const off = toMicro(out.stockValueDelta) - toMicro("10.00");
     expect(Number(off < 0n ? -off : off)).toBeLessThanOrEqual(3 * 0.5);
+  });
+
+  it("[REVERT-FAILS] a house whose currency could not be read is a 500 in words, never figures with no money", async () => {
+    // Before this the read's error was discarded, so a refused read answered
+    // the sealed changes with currency null (check_read_errors_not_swallowed.py).
+    const c = controllerWith(base({ inventory_lot_revaluations: [reval(2, "10", "12")] }), { restaurants: "permission denied" });
+    await expect(c.sealedChanges("d1", owner)).rejects.toThrow(
+      "The house's currency could not be read, so no change is shown: permission denied",
+    );
   });
 
   it("counts a prior cost that was not known and leaves it out of the figure", async () => {

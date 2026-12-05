@@ -2096,7 +2096,9 @@ export class DocumentsController {
     if (!paper)
       throw new HttpException("This paper is not one of this house's, so no change is shown.", HttpStatus.NOT_FOUND);
     // Lot and sale costs are the house's money; the figures are spoken in it.
-    const { data: house } = await client.from("restaurants").select("currency").eq("id", rid).maybeSingle();
+    // A failed read is a 500 in words, never figures with no money (ADR 0051).
+    const { data: house, error: houseErr } = await client.from("restaurants").select("currency").eq("id", rid).maybeSingle();
+    if (houseErr) throw fail("The house's currency", houseErr);
     const currency = ((house as { currency?: string | null } | null)?.currency ?? "").trim().toUpperCase() || null;
     const { data: links, error: linkErr } = await client
       .from("procurement_document_links")
