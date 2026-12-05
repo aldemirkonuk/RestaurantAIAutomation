@@ -55,7 +55,7 @@ from scripts.simulate.hours import (
     service_windows,
 )
 from scripts.simulate.hours import to_json as hours_to_json
-from scripts.simulate.payloads import GENERIC_SOURCE, line_idempotency_key
+from scripts.simulate.payloads import GENERIC_SOURCE, sale_line_keys
 from scripts.simulate.service import (
     DINNER_CURVE,
     FOOD_ITEMS,
@@ -907,9 +907,9 @@ def _wine_line(
         line.unresolved_reason = resolved.reason
         return line
 
-    line.idempotency_key = line_idempotency_key(
-        check_id, item.external_item_id, item.name, line_no
-    )
+    # Provisional: the key's occurrence count depends on the lines around this
+    # one, so `_renumber` recomputes it once the whole check is assembled.
+    line.idempotency_key = _line_keys([line], check_id)[0]
     if voided:
         # B19: every void goes through `apply_stock_movement` with a POSITIVE
         # delta of `qty`, whatever the sale's mode was.
@@ -926,21 +926,40 @@ def _wine_line(
     return line
 
 
-def _renumber(lines: list[PlannedLine], check_id: str) -> list[PlannedLine]:
-    """Fix `line_no` and every key derived from it after assembling a check.
+def _line_keys(lines: list[PlannedLine], check_id: str) -> list[str]:
+    """`saleLineKeys` over these lines, in order — what the hub will write."""
+    return sale_line_keys(
+        check_id,
+        [
+            {
+                "external_item_id": line.external_item_id,
+                "name": line.name,
+                "price": line.price,
+            }
+            for line in lines
+        ],
+        source=GENERIC_SOURCE,
+    )
 
-    Line order is decided when the check is assembled, and the idempotency key
-    embeds the index over ALL items — so a key computed while a line was being
-    built is only correct if nothing was inserted before it. Recomputing here
-    means a scenario can compose its lines in any order without silently
-    predicting keys the hub will never write.
+
+def _renumber(lines: list[PlannedLine], check_id: str) -> list[PlannedLine]:
+    """Fix `line_no` and every key derived from the whole check, once assembled.
+
+    The hub keys a line by its item, unit price and its occurrence among
+    identical lines over ALL items of the check, food included (r57 D2) — so a
+    key computed while a line was being built is only right if no identical
+    line sits before it. Recomputing here means a scenario can compose its
+    lines in any order without silently predicting keys the hub never writes.
+
+    Only lines that reach an RPC keep a key: food never enters the stock
+    branch, and an unmapped or unresolvable line is queued in
+    `pos_unresolved_lines` first. Those keep `None`, not a key nothing writes.
     """
+    keys = _line_keys(lines, check_id)
     for index, line in enumerate(lines):
         line.line_no = index
         if line.idempotency_key is not None:
-            line.idempotency_key = line_idempotency_key(
-                check_id, line.external_item_id, line.name, index
-            )
+            line.idempotency_key = keys[index]
     return lines
 
 
@@ -1555,7 +1574,7 @@ def build_duplicate_webhook(ctx: ScenarioContext) -> ScenarioOutcome:
         params={
             "post_count": 2,
             "expected_depletions": 1,
-            "dedupe_key_shape": "pos:<source>:<check>:<item>:<line_no>",
+            "dedupe_key_shape": "pos:<source>:<check>:<item>|<modifiers>|<price>:#<nth>",
         },
     )
 
