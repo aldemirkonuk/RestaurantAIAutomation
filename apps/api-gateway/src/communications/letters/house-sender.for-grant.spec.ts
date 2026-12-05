@@ -8,7 +8,8 @@
  * guess. The filtering fake database, so the house and revocation filters
  * are what refuse.
  */
-import { HouseSenderService, GMAIL_SEND_SCOPE, GMAIL_READ_SCOPE } from "./house-sender.service";
+import { HouseSenderService, GMAIL_SEND_SCOPE } from "./house-sender.service";
+import { GMAIL_READ_SCOPE } from "../inbox/house-inbox-flag";
 import { fakeDb } from "../mail-setup/fake-db.testing";
 
 const HOUSE = "aaaaaaaa-0000-4000-8000-aaaaaaaaaaaa";

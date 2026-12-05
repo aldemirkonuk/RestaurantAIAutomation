@@ -151,7 +151,7 @@ describe("a reply may also go to the people their letter went to", () => {
   it("a reply that copies no one is sealed and stored exactly as before", async () => {
     const { p, inserts } = run([guestLetter()]);
     await p;
-    expect(redeem.mock.calls[0][0].args).not.toHaveProperty("cc");
+    expect((redeem.mock.calls[0][0] as { args: unknown }).args).not.toHaveProperty("cc");
     expect(inserts[0]).not.toHaveProperty("to_addresses");
     expect(inserts[0].email_headers).not.toHaveProperty("cc");
   });
