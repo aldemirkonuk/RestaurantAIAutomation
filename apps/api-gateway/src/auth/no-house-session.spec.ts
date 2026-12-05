@@ -65,6 +65,8 @@ describe("a session in no house (ADR 0164, R4)", () => {
       "GET /auth/me/linked-providers",
       "GET /auth/verify",
       "GET /organizations/branches",
+      // r111 onboarding-g4 (#2734): "Stuck? Ask a person" on /get-started, before any house.
+      "GET /support/setup-question",
       "PATCH /auth/me",
       // r104 gap 2: an unverified account with no house can fix its address.
       "POST /auth/change-unverified-email",
@@ -80,6 +82,7 @@ describe("a session in no house (ADR 0164, R4)", () => {
       // ADR 0229 fork 12 (item 81): the link now needs a session, which may
       // name no house (a held joiner verifying).
       "POST /auth/verify-email",
+      "POST /support/setup-question",
     ]);
   });
 

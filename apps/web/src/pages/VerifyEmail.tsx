@@ -3,15 +3,17 @@ import { usePublicDesign } from '../lib/mudavym/publicDesign'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useSearchParams, Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
-import { Mail, CheckCircle, Loader2, AlertCircle } from 'lucide-react'
+import { Mail, CheckCircle, AlertCircle } from 'lucide-react'
 import { AuthShell, AuthCard } from '../components/brand/AuthShell'
 import { Button } from '../components/ui'
 import { toast } from 'sonner'
+import { Pending } from '@/components/onboarding/Pending'
 import { getOnboardingProgress } from '../services/api/menus'
 import { apiClient, getErrorMessage } from '../services/api/client'
-import { prefetchWhenIdle } from '../lib/stepPrefetch'
-import { tokenHouse } from '../lib/houseMemory'
+import { tokenClaims, tokenHouse } from '../lib/houseMemory'
+import { SetupQuestion } from '../components/onboarding/SetupQuestion'
 import { afterVerifyIn } from '../lib/afterVerifyIn'
+import { prefetchWhenIdle } from '../lib/stepPrefetch'
 import {
   CODE_REFUSAL_SENTENCE,
   clearSignUpMail,
@@ -26,13 +28,17 @@ import {
   type VerificationMail,
   type VerificationResendAnswer,
 } from '../lib/verificationMail'
+import { WrongAddress } from '../components/auth/WrongAddress'
 import { inboxLinkFor } from '../lib/mailProvider'
 import { RESEND_WAIT_SECONDS, retryAfterSeconds, useResendCooldown } from '../lib/useResendCooldown'
 
 type SessionPair = { accessToken: string; refreshToken: string }
-import { WrongAddress } from '../components/auth/WrongAddress'
 
 const POLL_FIRST_MS = 5_000
+// DD-r108-14: a session read that failed after the address verified asks again
+// by itself 2 s, then 4 s, then 8 s later (only while the tab is visible), then
+// stops; "Try again" and "Sign in" stay on the plate either way.
+const SESSION_RETRY_MS = [2000, 4000, 8000] as const
 /**
  * Reads in a row that may fail before the waiting tab says so (ADR 0020). A
  * 429 is said on the first one: the sentence already says the page keeps trying.
@@ -40,20 +46,32 @@ const POLL_FIRST_MS = 5_000
 const POLL_TROUBLE_AFTER = 2
 const POLL_TROUBLE_SENTENCE =
   'We cannot check just now whether this address was verified. This page keeps trying; you can also reload it.'
+/**
+ * Said instead, once the timer has stopped, whether or not the reads failed (r107:
+ * never "keeps trying" while it does not; r106: after ten healthy reads the tab
+ * still says "Check your email" for good if verified elsewhere with no focus). Shorter than the sentence above, so the hidden
+ * copy of that one still holds the room.
+ */
+const POLL_STOPPED_SENTENCE =
+  'This page has stopped checking. Reload it, or sign in, once you have verified.'
 
 /**
  * The poll's line, with its room held from the first paint. The live region is
  * always there and the words are put into it in place; a hidden copy of the
  * sentence sets the height, so nothing below moves when it is said (r106).
  */
-function PollSlot({ trouble, className }: { trouble: boolean; className: string }) {
+function PollSlot({ trouble, stopped, className }: { trouble: boolean; stopped: boolean; className: string }) {
   return (
     <div data-testid="verify-poll-slot" style={{ display: 'grid' }}>
       <p aria-hidden="true" className={className} style={{ gridArea: '1 / 1', visibility: 'hidden' }}>
         {POLL_TROUBLE_SENTENCE}
       </p>
       <p role="status" className={className} style={{ gridArea: '1 / 1' }}>
-        {trouble ? <span data-testid="verify-poll-trouble">{POLL_TROUBLE_SENTENCE}</span> : null}
+        {stopped ? (
+          <span data-testid="verify-poll-stopped">{POLL_STOPPED_SENTENCE}</span>
+        ) : trouble ? (
+          <span data-testid="verify-poll-trouble">{POLL_TROUBLE_SENTENCE}</span>
+        ) : null}
       </p>
     </div>
   )
@@ -79,7 +97,7 @@ export function VerifyEmail() {
   const publicDesign = usePublicDesign()
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
-  const { user, loading, logout, signInWithSession } = useAuth()
+  const { user, loading, logout, signInWithSession, refreshUser } = useAuth()
   const [verifying, setVerifying] = useState(false)
   const [resending, setResending] = useState(false)
   const [verified, setVerified] = useState(false)
@@ -87,8 +105,6 @@ export function VerifyEmail() {
   const [lastResent, setLastResent] = useState<Date | null>(null)
   const [lastTried, setLastTried] = useState<Date | null>(null)
   const [refusal, setRefusal] = useState<'sign-in' | 'other-account' | null>(null)
-  // The next page is get-started: have it ready while the person reads this one.
-  useEffect(() => prefetchWhenIdle(['get-started']), [])
   // OB-6: the code box (F3: "the tab that signed up takes the code").
   const [code, setCode] = useState('')
   const [codeBusy, setCodeBusy] = useState(false)
@@ -109,7 +125,12 @@ export function VerifyEmail() {
   // The address is verified but the session read after it failed (ADR 0020:
   // a failed read says it failed). The pair is kept for "Try again".
   const [sessionReadFailed, setSessionReadFailed] = useState(false)
+  // Counts failed reads, so each one schedules the next automatic ask even
+  // when React batches the false/true pair of a fast failure into one render.
+  const [sessionFailures, setSessionFailures] = useState(0)
   const verifiedPair = useRef<SessionPair | null>(null)
+  // The next page is get-started: have it ready while the person reads this one.
+  useEffect(() => prefetchWhenIdle(['get-started']), [])
   // The plate's height while the page still waits. The verified state is a
   // single line and would shrink the column and let the shell re-centre it, a
   // jump (CLS 0.13 at 375 px, reduced motion). Holding the waiting height as a
@@ -130,6 +151,24 @@ export function VerifyEmail() {
   // without the password, the sign-in page's emailed code proves the address
   // and (ADR 0229 fork 6) removes a password they never set.
   const mustSignIn = Boolean(token) && ((!loading && !user) || refusal === 'sign-in')
+  // A session is stored but its first /auth/me read failed (a 429 right after
+  // sign-up): read it again, a few times and slower each time, so the code box,
+  // Resend and the poll below come back instead of "Sign in to resend".
+  useEffect(() => {
+    if (token || loading || user || !localStorage.getItem('accessToken')) return
+    let cancelled = false
+    let timer: number | undefined
+    const waits = [1000, 3000, 8000, 20000]
+    const attempt = async (i: number) => {
+      if (cancelled || (await refreshUser()) || i >= waits.length) return
+      timer = window.setTimeout(() => void attempt(i + 1), waits[i])
+    }
+    timer = window.setTimeout(() => void attempt(0), waits[0])
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
+  }, [token, loading, user, refreshUser])
   const alreadyVerified = Boolean(token) && user?.emailVerified === true && !verified
 
   /**
@@ -147,6 +186,7 @@ export function VerifyEmail() {
       await signInWithSession(pair)
     } catch {
       setSessionReadFailed(true)
+      setSessionFailures((n) => n + 1)
       return
     }
     // Verified: the sign-up's mail note (OB-6) has nothing left to say, and
@@ -168,13 +208,23 @@ export function VerifyEmail() {
   // and after a reload it had no code box, no way on, and a Resend that the
   // gateway answers 409. Once the house says the address is verified, this
   // tab moves on by itself through the same finish as the link and the code.
-  // Only this page's own session is used: the pair already stored here.
+  // Only a session of the person waiting here is used: the pair already
+  // stored, and only when its token names this tab's own user. Another tab can
+  // store a different account's pair, and that one must neither be moved on
+  // with nor be reported as this address verified.
   const movedOn = useRef(false)
   const moveOnWithThisSession = () => {
     if (movedOn.current || verified) return
     const accessToken = localStorage.getItem('accessToken')
     const refreshToken = localStorage.getItem('refreshToken')
     if (!accessToken || !refreshToken) return
+    const storedFor = tokenClaims(accessToken)?.sub
+    if (!user?.userId || storedFor !== user.userId) {
+      setError(
+        'You signed in to a different account in another tab. This one is still waiting: sign in to it again to finish verifying.',
+      )
+      return
+    }
     movedOn.current = true
     void finishVerified({ accessToken, refreshToken })
   }
@@ -190,8 +240,10 @@ export function VerifyEmail() {
   // timer after 10 minutes. A hidden tab asks nothing. No motion is added.
   const waiting = !token && !loading && Boolean(user) && user?.emailVerified !== true && !verified
   const [pollTrouble, setPollTrouble] = useState(false)
+  const [pollStopped, setPollStopped] = useState(false)
   useEffect(() => {
     if (!waiting) return
+    setPollStopped(false)
     let live = true
     const began = Date.now()
     let delay = POLL_FIRST_MS
@@ -218,7 +270,10 @@ export function VerifyEmail() {
       schedule()
     }
     const schedule = () => {
-      if (Date.now() - began + delay > POLL_GIVE_UP_MS) return
+      if (Date.now() - began + delay > POLL_GIVE_UP_MS) {
+        if (live) setPollStopped(true)
+        return
+      }
       timer = window.setTimeout(tick, delay)
     }
     const onShown = () => void ask()
@@ -305,6 +360,32 @@ export function VerifyEmail() {
   const retrySession = () => {
     if (verifiedPair.current) void finishVerified(verifiedPair.current)
   }
+
+  // The failed read asks again by itself (SESSION_RETRY_MS). A hidden tab
+  // holds its turn until it is shown; nothing moves on screen (ADR 0112).
+  const sessionAutoRetries = useRef(0)
+  useEffect(() => {
+    if (!sessionReadFailed) return
+    const n = sessionAutoRetries.current
+    if (n >= SESSION_RETRY_MS.length) return
+    let live = true
+    const fire = () => {
+      if (!live) return
+      if (document.visibilityState === 'hidden') {
+        document.addEventListener('visibilitychange', fire, { once: true })
+        return
+      }
+      sessionAutoRetries.current = n + 1
+      retrySession()
+    }
+    const timer = window.setTimeout(fire, SESSION_RETRY_MS[n])
+    return () => {
+      live = false
+      window.clearTimeout(timer)
+      document.removeEventListener('visibilitychange', fire)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sessionReadFailed, sessionFailures])
 
   const signOutThenSignIn = () =>
     void logout().then((out) => {
@@ -400,7 +481,8 @@ export function VerifyEmail() {
   // The code box: signed in, no link in the URL, not yet verified (F3). A
   // signed-out person keeps today's sign-in path and sees no box.
   const canTypeCode = !token && !loading && Boolean(user) && user?.emailVerified !== true
-  const inbox = inboxLinkFor(user?.email)
+  // A mail the mailer failed to send is in no inbox: no button to open one.
+  const inbox = mailState === 'not_sent' ? null : inboxLinkFor(user?.email)
   const mailTrouble = mailState === 'not_sent' || mailState === 'unconfirmed'
 
   const codeBox = canTypeCode ? (
@@ -519,6 +601,9 @@ export function VerifyEmail() {
                 <button className="mdv-btn mdv-btn--seal" onClick={retrySession}>
                   Try again
                 </button>
+                <Link className="mdv-link mdv-pub__verified" to="/login">
+                  Sign in
+                </Link>
               </>
             ) : (
               <p role="status">Your address is verified. Opening your workspace…</p>
@@ -544,7 +629,7 @@ export function VerifyEmail() {
                   {mailState === 'unconfirmed' ? 'confirmed' : 'sent'}.
                 </p>
               )}
-              {waiting && <PollSlot trouble={pollTrouble} className="mdv-note" />}
+              {waiting && <PollSlot trouble={pollTrouble} stopped={pollStopped} className="mdv-note" />}
               {token ? (
                 linkGate ?? (
                   <>
@@ -623,7 +708,7 @@ export function VerifyEmail() {
                         Sign in to resend
                       </Link>
                       <p className="mdv-note">After you verify, sign in to continue.</p>
-                      <Link className="mdv-link" to="/login">
+                      <Link className="mdv-link mdv-pub__verified" to="/login">
                         I verified it, sign in
                       </Link>
                     </>
@@ -631,7 +716,12 @@ export function VerifyEmail() {
                   {user && (
                     <WrongAddress
                       signInWithSession={signInWithSession}
-                      onChanged={() => setLastResent(new Date())}
+                      onChanged={() => {
+                    // The old address's answer is not the new one's: nothing of it stays.
+                    setLastTried(null)
+                    setMailState(null)
+                    setLastResent(new Date())
+                  }}
                     />
                   )}
                   {lastResent && (
@@ -673,6 +763,12 @@ export function VerifyEmail() {
               <Button className="w-full" size="lg" onClick={retrySession}>
                 Try again
               </Button>
+              <Link
+                to="/login"
+                className="inline-flex min-h-[44px] items-center justify-center text-sm font-medium text-wine-700 underline"
+              >
+                Sign in
+              </Link>
             </>
           )}
         </AuthCard>
@@ -723,7 +819,7 @@ export function VerifyEmail() {
           </p>
         )}
 
-        {waiting && <PollSlot trouble={pollTrouble} className="mb-4 text-sm text-gray-600 text-center" />}
+        {waiting && <PollSlot trouble={pollTrouble} stopped={pollStopped} className="mb-4 text-sm text-gray-600 text-center" />}
 
         <div className="space-y-3 my-6">
           {(mailState === 'not_sent' ? [] : [
@@ -760,11 +856,7 @@ export function VerifyEmail() {
             >
               {verifying ? (
                 <>
-                  <Loader2
-                    className="w-4 h-4 animate-spin mr-2"
-                    strokeWidth={1.75}
-                  />
-                  Verifying...
+                  <Pending label="Verifying..." />
                 </>
               ) : (
                 'Verify My Email'
@@ -805,11 +897,7 @@ export function VerifyEmail() {
             >
               {resending ? (
                 <>
-                  <Loader2
-                    className="w-4 h-4 animate-spin mr-2"
-                    strokeWidth={1.75}
-                  />
-                  Resending...
+                  <Pending label="Resending..." />
                 </>
               ) : (
                 'Resend Verification Email'
@@ -819,7 +907,12 @@ export function VerifyEmail() {
               <div className="text-center">
                 <WrongAddress
                   signInWithSession={signInWithSession}
-                  onChanged={() => setLastResent(new Date())}
+                  onChanged={() => {
+                    // The old address's answer is not the new one's: nothing of it stays.
+                    setLastTried(null)
+                    setMailState(null)
+                    setLastResent(new Date())
+                  }}
                 />
               </div>
             )}
@@ -840,6 +933,7 @@ export function VerifyEmail() {
             Back to Sign In
           </Link>
         </div>
+        <SetupQuestion step="verify-email" />
       </AuthCard>
     </AuthShell>
   )

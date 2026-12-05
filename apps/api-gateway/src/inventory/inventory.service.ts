@@ -9,6 +9,7 @@ import {
   forwardRef,
 } from "@nestjs/common";
 import { readHouseThresholdMin } from "./house-par";
+import { readHouseMoneyCode } from "./house-stated-cost";
 import { DatabaseService } from "../database/database.service";
 import { readViewWhole } from "./read-view-whole";
 import { OrchestratorService } from "../common/orchestrator/orchestrator.service";
@@ -1575,6 +1576,12 @@ export class InventoryService {
     const housePar = dto.items.some((l) => l.thresholdMin == null)
       ? await readHouseThresholdMin(this.dbService.getClient(), restaurantId)
       : undefined;
+    // ADR 0405: the money a sheet's cost is kept in, read once and only when a
+    // createOnly line states a cost. A failed read refuses the whole request.
+    const houseMoney =
+      dto.createOnly === true && dto.items.some((l) => l.statedCost != null)
+        ? await readHouseMoneyCode(this.dbService.getClient(), restaurantId)
+        : null;
 
     for (let index = 0; index < dto.items.length; index++) {
       const line = dto.items[index];
@@ -1591,6 +1598,8 @@ export class InventoryService {
           source,
           dto.reason,
           housePar,
+          dto.createOnly === true,
+          houseMoney,
         );
         // A NEW row's price goes through the one writer, by the person
         // (receiveBulkLine no longer puts it in the insert). An existing
@@ -1624,6 +1633,9 @@ export class InventoryService {
           // library, so it became this venue's own wine. Reported so the
           // receiving screen can say that rather than implying a library hit.
           venueProvisional: resolved.provisional,
+          ...(dto.createOnly === true && line.statedCost != null
+            ? { costKept: outcome.costKept === true }
+            : {}),
         });
       } catch (error: any) {
         const message =
@@ -1649,6 +1661,7 @@ export class InventoryService {
       stockAdded: tally("stock_added"),
       reactivated: tally("reactivated"),
       failed: tally("failed"),
+      skipped: tally("skipped_existing") + tally("skipped_removed"),
       results,
     };
 
@@ -1736,6 +1749,12 @@ export class InventoryService {
   /**
    * Applies one resolved line: creates the inventory row, revives a soft-deleted
    * one, or tops up an active one, then books the bottles as a lot.
+   *
+   * createOnly (onboarding-r111-g2, a house's own sheet): an existing row,
+   * active or removed (`skipped_removed`), is returned as `skipped_existing` before any write, and
+   * no lot is booked for a new one. The resolve step can map a differently
+   * spelt sheet name onto a wine the house already keeps, so this is the only
+   * place "never overwritten" can be kept; a client-side name check cannot.
    */
   private async receiveBulkLine(
     restaurantId: string,
@@ -1744,9 +1763,11 @@ export class InventoryService {
     source: string,
     reason?: string,
     housePar?: number,
-  ): Promise<{ status: string; inventoryId: string }> {
+    createOnly = false,
+    houseMoney: string | null = null,
+  ): Promise<{ status: string; inventoryId: string; costKept?: boolean }> {
     const client = this.dbService.getClient();
-    const qty = line.stockLive ?? 0;
+    const qty = createOnly ? 0 : (line.stockLive ?? 0);
 
     const { data: existing } = await client
       .from("restaurant_inventory")
@@ -1757,6 +1778,16 @@ export class InventoryService {
 
     let inventoryId: string;
     let status: string;
+    let costKept = false;
+
+    if (existing?.id && createOnly) {
+      // A removed good is told apart from a kept one: the sheet page says
+      // "removed; bring it back on Inventory" rather than "already on your list".
+      return {
+        status: existing.is_active ? "skipped_existing" : "skipped_removed",
+        inventoryId: existing.id,
+      };
+    }
 
     if (existing?.id) {
       const patch: Record<string, any> = {};
@@ -1803,6 +1834,14 @@ export class InventoryService {
       // writes them through set_house_menu_price by the person (priceOnAdd).
       if (line.storageLocationId !== undefined)
         insertData.storage_location_id = line.storageLocationId;
+      // ADR 0405: a sheet's cost, kept on the good it creates, in the house's
+      // money. Not a lot: the first count books it, once.
+      const keepsCost =
+        createOnly && line.statedCost != null && houseMoney !== null;
+      if (keepsCost) {
+        insertData.stated_cost = line.statedCost;
+        insertData.stated_cost_currency = houseMoney;
+      }
 
       // The venue's own label wins (ADR 0130). This used to read the library
       // row's name and store THAT, which is how "House White Wine" came back
@@ -1836,6 +1875,7 @@ export class InventoryService {
 
       inventoryId = created.id;
       status = "created";
+      costKept = keepsCost;
     }
 
     if (qty > 0) {
@@ -1871,14 +1911,16 @@ export class InventoryService {
       }
     }
 
-    return { status, inventoryId };
+    return { status, inventoryId, costKept };
   }
 
   async getInventorySummary(restaurantId: string) {
-    const rawInventory =
-      await this.dbService.getRestaurantInventory(restaurantId);
+    // Neither read needs the other's answer, so they are asked together.
+    const [rawInventory, rawLowStock] = await Promise.all([
+      this.dbService.getRestaurantInventory(restaurantId),
+      this.dbService.getLowStockItems(restaurantId),
+    ]);
     const inventory = rawInventory ?? [];
-    const rawLowStock = await this.dbService.getLowStockItems(restaurantId);
     const lowStock = rawLowStock ?? [];
 
     const totalItems = inventory.length;
@@ -2178,11 +2220,15 @@ export class InventoryService {
             restaurant_id: restaurantId,
             inventory_id: itemId,
             wine_id: oldItem?.master_wine_id || null,
-            old_stock_live: oldItem?.stock_live ?? 0,
+            // Unread old row: null, not 0 -- a made-up old count is as wrong
+            // as a made-up par.
+            old_stock_live: oldItem?.stock_live ?? null,
             new_stock_live: dto.stockLive,
-            old_shadow_stock: oldItem?.shadow_stock ?? 0,
+            old_shadow_stock: oldItem?.shadow_stock ?? null,
             new_shadow_stock: dto.shadowStock ?? oldItem?.shadow_stock ?? 0,
-            threshold_min: oldItem?.threshold_min ?? 6,
+            // r104 (ADR 0372): the old row can be unread; a made-up 6 here told
+            // the Buffer Manager a par nobody set. Unknown goes out as null.
+            threshold_min: oldItem?.threshold_min ?? null,
             source: "manual_override",
             timestamp: new Date().toISOString(),
           },

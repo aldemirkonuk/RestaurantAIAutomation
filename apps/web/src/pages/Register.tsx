@@ -1,9 +1,12 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
+import { DraftKeptNote } from '../components/onboarding/DraftKeptNote'
+import { clearRegisterDraft, readRegisterDraft, writeRegisterDraft, type RegisterDraft } from '../lib/registerDraft'
 import { useNavigate, useSearchParams, useLocation, Link } from 'react-router-dom'
+import { readLandingHouseName } from '../lib/landingHouseName'
 import { readInviteMailSecret } from '../lib/inviteMailSecret'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useAuth } from '../contexts/AuthContext'
-import { Wine, ArrowRight, ArrowLeft, Check, X, Loader2, AlertCircle, Mail, Lock, User } from 'lucide-react'
+import { AlertCircle, ArrowLeft, ArrowRight, Check, Lock, Mail, User, Wine, X } from 'lucide-react'
 import { BrandMark } from '../components/brand/BrandMark'
 import { EndpaperShell } from '../components/brand/EndpaperShell'
 import { Button } from '../components/ui'
@@ -12,12 +15,44 @@ import { prefersReducedMotion } from '../lib/mudavym/motion'
 import { usePublicDesign } from '../lib/mudavym/publicDesign'
 import { GoogleSignInButton } from '../components/auth/GoogleSignInButton'
 import '../components/brand/auth-house.css'
+import { Pending } from '@/components/onboarding/Pending'
 
 /** Height the valid-invite card takes (16 px gap included), measured in the r102 walk at 375 px. */
 const INVITE_CARD_ROOM_PX = 142
 
 /** ADR 0112 / DD-r102-3: reduced motion is no animation, opacity fades included. */
 const dur = (seconds: number) => (prefersReducedMotion() ? 0 : seconds)
+
+/**
+ * The line under the email field. Its slot is always there, one text line tall,
+ * so "Email is available" arriving 500 ms after blur moves nothing below it
+ * (r108 walk: it used to push the password box down 20 px). There is no exit
+ * animation, and the entrance is not drawn at all under reduced motion (ADR 0112).
+ * A taken email's longer line may wrap; the slot grows for it, which is a
+ * correction the person is waiting for, not a surprise.
+ */
+function EmailAvailabilityLine({ check, on }: { check: EmailAvailability; on: boolean }) {
+  const enter = prefersReducedMotion() ? false : { opacity: 0, y: -4 }
+  const to = { opacity: 1, y: 0, transition: { duration: dur(0.18), ease: 'easeOut' as const } }
+  return (
+    <div className="mt-1 min-h-5" data-testid="email-availability-slot">
+      {check.available === false && check.error && (
+        <motion.div initial={enter} animate={to} className="flex items-center gap-2 text-sm text-red-600">
+          <AlertCircle className="w-4 h-4 flex-shrink-0" />
+          <span>{check.error}</span>
+          <Link to="/login" className={on ? 'text-seal hover:text-seal-deep font-medium underline' : 'text-wine-600 hover:text-wine-700 font-medium underline'}>
+            Sign in
+          </Link>
+        </motion.div>
+      )}
+      {check.available === true && (
+        <motion.p initial={enter} animate={to} className={on ? 'text-xs leading-5 !text-seal' : 'text-xs leading-5 text-green-600'}>
+          Email is available
+        </motion.p>
+      )}
+    </div>
+  )
+}
 
 /*
  * THE HOUSE PATH (ADR 0133 §Decision 1). `usePublicDesign()` is the public
@@ -84,6 +119,14 @@ export function Register() {
     if (searchParams.get('invite') || type === 'join') return 'join'
     return 'create'
   })
+  // A draft typed before a reload or a trip to /verify-email and back. Read
+  // once, before the first paint, so restoring replays nothing and moves nothing.
+  const [draft] = useState(() => readRegisterDraft(path))
+  const draftDone = useRef(false)
+  // The note says a draft was kept; Start over (below) clears it and the fields.
+  const [draftNote, setDraftNote] = useState(draft !== null)
+  // The name typed on the landing page; only a new house's sign-up says it (r111 g3).
+  const [landingName] = useState(() => (path === 'create' ? readLandingHouseName() : null))
   const [pathAStep, setPathAStep] = useState<PathAStep>(1)
     const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -97,16 +140,56 @@ export function Register() {
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   // Path A account fields
-  const [joinName, setJoinName] = useState('')
-  const [joinEmail, setJoinEmail] = useState('')
+  const [joinName, setJoinName] = useState(path === 'join' ? draft?.name ?? '' : '')
+  const [joinEmail, setJoinEmail] = useState(path === 'join' ? draft?.email ?? '' : '')
   const [joinPassword, setJoinPassword] = useState('')
   const [joinConfirm, setJoinConfirm] = useState('')
 
   // Path B account fields
-  const [createName, setCreateName] = useState('')
-  const [createEmail, setCreateEmail] = useState('')
+  const [createName, setCreateName] = useState(path === 'create' ? draft?.name ?? '' : '')
+  const [createEmail, setCreateEmail] = useState(path === 'create' ? draft?.email ?? '' : '')
   const [createPassword, setCreatePassword] = useState('')
   const [createConfirm, setCreateConfirm] = useState('')
+
+  // Write what was typed, 400 ms after the last key, and again as the page
+  // goes away. Only the allow-listed non-secret fields reach registerDraft.
+  // The restaurant form is gone from this page (the house is opened on
+  // /get-started), so the restaurant fields of the draft stay empty.
+  const typed: RegisterDraft = {
+    mode: path,
+    name: path === 'join' ? joinName : createName,
+    email: path === 'join' ? joinEmail : createEmail,
+    restaurantName: '',
+    address: '',
+    city: '',
+    country: '',
+    postalCode: '',
+    phone: '',
+  }
+  const typedRef = useRef(typed)
+  typedRef.current = typed
+  const typedKey = JSON.stringify(typed)
+  useEffect(() => {
+    const t = setTimeout(() => {
+      if (!draftDone.current) writeRegisterDraft(typedRef.current)
+    }, 400)
+    return () => clearTimeout(t)
+  }, [typedKey])
+  useEffect(() => {
+    const flush = () => {
+      if (!draftDone.current) writeRegisterDraft(typedRef.current)
+    }
+    window.addEventListener('pagehide', flush)
+    return () => {
+      window.removeEventListener('pagehide', flush)
+      flush()
+    }
+  }, [])
+  /** The sign-up went through: the draft has done its work. */
+  const finishDraft = () => {
+    draftDone.current = true
+    clearRegisterDraft()
+  }
 
   // Email availability checking state
   const [joinEmailCheck, setJoinEmailCheck] = useState<EmailAvailability>({ checking: false, available: null, error: null })
@@ -158,6 +241,15 @@ export function Register() {
     }, 400)
   }, [checkEmailAvailability])
 
+  // A check still waiting on its 400 ms must not fire after the page is left:
+  // the sign-up press probes at once, then moves on to /verify-email.
+  useEffect(
+    () => () => {
+      if (emailDebounceRef.current) clearTimeout(emailDebounceRef.current)
+    },
+    [],
+  )
+
   // Auto-route from URL params on mount (D-09):
   // ?invite=CODE  → Path A (join) with code pre-filled
   // ?type=join    → Path A (join), no code pre-filled
@@ -175,12 +267,15 @@ export function Register() {
     }
   }, [searchParams])
 
-  // Inline invite validation — debounced 400ms (D-08)
+  // Inline invite validation — debounced 400ms (D-08).
+  // The check follows the code in the box (r102 review): a code change drops
+  // the previous code's card at once, and an answer that belongs to an older
+  // code is ignored, so it can never put its house on the newer code.
   useEffect(() => {
-    if (inviteCode.length !== 8) {
-      setInvitePreview(null)
-      return
-    }
+    let live = true
+    setInvitePreview(null)
+    setValidating(false)
+    if (inviteCode.length !== 8) return
     if (debounceRef.current) clearTimeout(debounceRef.current)
     debounceRef.current = setTimeout(async () => {
       setValidating(true)
@@ -188,14 +283,15 @@ export function Register() {
         const { data } = await apiClient.get<InvitePreview>(
           `/auth/invite/${inviteCode.toUpperCase()}`,
         )
-        setInvitePreview(data)
+        if (live) setInvitePreview(data)
       } catch {
-        setInvitePreview({ valid: false, reason: 'not_found' })
+        if (live) setInvitePreview({ valid: false, reason: 'not_found' })
       } finally {
-        setValidating(false)
+        if (live) setValidating(false)
       }
     }, 400)
     return () => {
+      live = false
       if (debounceRef.current) clearTimeout(debounceRef.current)
     }
   }, [inviteCode])
@@ -207,7 +303,7 @@ export function Register() {
       <button
         type="button"
         onClick={() => navigate('/register')}
-        className={on ? 'flex items-center gap-1 text-sm text-inkm-3 hover:text-inkm-4 mb-6' : 'flex items-center gap-1 text-sm text-gray-400 hover:text-gray-600 mb-6'}
+        className={on ? 'flex min-h-11 items-center gap-1 text-sm text-inkm-3 hover:text-inkm-4 mb-6' : 'flex min-h-11 items-center gap-1 text-sm text-gray-400 hover:text-gray-600 mb-6'}
       >
         <ArrowLeft className="w-4 h-4" /> Back
       </button>
@@ -287,7 +383,7 @@ export function Register() {
           {/* Status icon */}
           {validating && (
             <div className="absolute right-4 top-1/2 -translate-y-1/2">
-              <Loader2 className={on ? 'w-5 h-5 text-inkm-3 animate-spin motion-reduce:animate-none' : 'w-5 h-5 text-gray-400 animate-spin motion-reduce:animate-none'} />
+              <Pending decorative size="md" className={on ? 'text-inkm-3' : 'text-gray-400'} />
             </div>
           )}
           {!validating && invitePreview?.valid === true && (
@@ -301,13 +397,22 @@ export function Register() {
             </div>
           )}
         </div>
+        {/* The ring in the box is decorative; under reduced motion these words are the whole signal. */}
+        {validating && (
+          <Pending className={on ? 'mt-2 text-xs text-inkm-3' : 'mt-2 text-xs text-gray-500'} label="Checking the code…" />
+        )}
       </div>
 
       {/* r103: the card that arrives after the preview read pushed Continue from
-          451 to 593 px (CLS 0.02 at 375). While the read is out, its room is held. */}
-      {inviteCode.length === 8 && invitePreview === null && (
-        <div aria-hidden data-testid="invite-card-room" style={{ minHeight: INVITE_CARD_ROOM_PX }} />
-      )}
+          451 to 593 px (CLS 0.02 at 375). The card and the invalid note share
+          one slot that holds the card's room from the eighth character until
+          the next keystroke, so a used or unknown code (a note of about 48 px)
+          does not pull Continue up with no input. */}
+      <div
+        aria-hidden={invitePreview === null ? true : undefined}
+        data-testid="invite-card-room"
+        style={inviteCode.length === 8 ? { minHeight: INVITE_CARD_ROOM_PX } : undefined}
+      >
       {/* Trust card (valid) */}
       <AnimatePresence>
         {invitePreview?.valid === true && (
@@ -376,6 +481,7 @@ export function Register() {
           </motion.div>
         )}
       </AnimatePresence>
+      </div>
 
       <Button
         className={on ? `w-full h-12 motion-reduce:transition-none ${HOUSE_BUTTON}` : 'w-full h-12 motion-reduce:transition-none'}
@@ -408,6 +514,7 @@ export function Register() {
         password: joinPassword,
         ...(inviteMailSecret ? { emailSecret: inviteMailSecret } : {}),
       })
+      finishDraft()
       navigate('/', { replace: true })
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to join restaurant')
@@ -421,7 +528,7 @@ export function Register() {
       <button
         type="button"
         onClick={() => setPathAStep(1)}
-        className={on ? 'flex items-center gap-1 text-sm text-inkm-3 hover:text-inkm-4 mb-4' : 'flex items-center gap-1 text-sm text-gray-400 hover:text-gray-600 mb-4'}
+        className={on ? 'flex min-h-11 items-center gap-1 text-sm text-inkm-3 hover:text-inkm-4 mb-4' : 'flex min-h-11 items-center gap-1 text-sm text-gray-400 hover:text-gray-600 mb-4'}
       >
         <ArrowLeft className="w-4 h-4" /> Back
       </button>
@@ -448,6 +555,7 @@ export function Register() {
             <User className={on ? 'absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-inkm-3' : 'absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400'} />
             <input
               id="join-name"
+              autoComplete="name" enterKeyHint="next"
               type="text"
               value={joinName}
               onChange={(e) => setJoinName(e.target.value)}
@@ -464,6 +572,7 @@ export function Register() {
             <Mail className={on ? 'absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-inkm-3' : 'absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400'} />
             <input
               id="join-email"
+              autoComplete="email" inputMode="email" autoCapitalize="none" spellCheck={false} enterKeyHint="next"
               type="email"
               value={joinEmail}
               onChange={(e) => {
@@ -485,7 +594,7 @@ export function Register() {
             {/* Status icon */}
             {joinEmailCheck.checking && (
               <div className="absolute right-3 top-1/2 -translate-y-1/2">
-                <Loader2 className={on ? 'w-4 h-4 text-inkm-3 animate-spin motion-reduce:animate-none' : 'w-4 h-4 text-gray-400 animate-spin motion-reduce:animate-none'} />
+                <Pending decorative className={on ? 'text-inkm-3' : 'text-gray-400'} />
               </div>
             )}
             {!joinEmailCheck.checking && joinEmailCheck.available === true && (
@@ -499,33 +608,7 @@ export function Register() {
               </div>
             )}
           </div>
-          {/* Availability message */}
-          <AnimatePresence mode="wait">
-            {joinEmailCheck.available === false && joinEmailCheck.error && (
-              <motion.div
-                initial={{ opacity: 0, y: -4 }}
-                animate={{ opacity: 1, y: 0, transition: { duration: dur(0.18), ease: 'easeOut' } }}
-                exit={{ opacity: 0, y: -4, transition: { duration: dur(0.13), ease: 'easeIn' } }}
-                className="mt-2 flex items-center gap-2 text-sm text-red-600"
-              >
-                <AlertCircle className="w-4 h-4 flex-shrink-0" />
-                <span>{joinEmailCheck.error}</span>
-                <Link to="/login" className={on ? 'text-seal hover:text-seal-deep font-medium underline' : 'text-wine-600 hover:text-wine-700 font-medium underline'}>
-                  Sign in
-                </Link>
-              </motion.div>
-            )}
-            {joinEmailCheck.available === true && (
-              <motion.p
-                initial={{ opacity: 0, y: -4 }}
-                animate={{ opacity: 1, y: 0, transition: { duration: dur(0.18), ease: 'easeOut' } }}
-                exit={{ opacity: 0, y: -4, transition: { duration: dur(0.13), ease: 'easeIn' } }}
-                className={on ? 'mt-1 text-xs !text-seal' : 'mt-1 text-xs text-green-600'}
-              >
-                Email is available
-              </motion.p>
-            )}
-          </AnimatePresence>
+          <EmailAvailabilityLine check={joinEmailCheck} on={on} />
         </div>
 
         {/* Password */}
@@ -535,6 +618,7 @@ export function Register() {
             <Lock className={on ? 'absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-inkm-3' : 'absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400'} />
             <input
               id="join-password"
+              autoComplete="new-password" enterKeyHint="next"
               type="password"
               value={joinPassword}
               onChange={(e) => setJoinPassword(e.target.value)}
@@ -552,6 +636,7 @@ export function Register() {
             <Lock className={on ? 'absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-inkm-3' : 'absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400'} />
             <input
               id="join-confirm-password"
+              autoComplete="new-password" enterKeyHint="done"
               type="password"
               value={joinConfirm}
               onChange={(e) => setJoinConfirm(e.target.value)}
@@ -585,13 +670,11 @@ export function Register() {
       >
         {loading ? (
           <>
-            <Loader2 className="w-4 h-4 animate-spin motion-reduce:animate-none mr-2" />
-            Joining...
+            <Pending label="Joining..." />
           </>
         ) : joinEmailCheck.checking ? (
           <>
-            <Loader2 className="w-4 h-4 animate-spin motion-reduce:animate-none mr-2" />
-            Checking email…
+            <Pending label="Checking email…" />
           </>
         ) : (
           'Join Restaurant'
@@ -606,7 +689,7 @@ export function Register() {
       <button
         type="button"
         onClick={() => navigate('/register')}
-        className={on ? 'flex items-center gap-1 text-sm text-inkm-3 hover:text-inkm-4 mb-4' : 'flex items-center gap-1 text-sm text-gray-400 hover:text-gray-600 mb-4'}
+        className={on ? 'flex min-h-11 items-center gap-1 text-sm text-inkm-3 hover:text-inkm-4 mb-4' : 'flex min-h-11 items-center gap-1 text-sm text-gray-400 hover:text-gray-600 mb-4'}
       >
         <ArrowLeft className="w-4 h-4" /> Back
       </button>
@@ -629,6 +712,7 @@ export function Register() {
             <User className={on ? 'absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-inkm-3' : 'absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400'} />
             <input
               id="create-name"
+              autoComplete="name" enterKeyHint="next"
               type="text"
               value={createName}
               onChange={(e) => setCreateName(e.target.value)}
@@ -645,6 +729,7 @@ export function Register() {
             <Mail className={on ? 'absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-inkm-3' : 'absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400'} />
             <input
               id="create-email"
+              autoComplete="email" inputMode="email" autoCapitalize="none" spellCheck={false} enterKeyHint="next"
               type="email"
               value={createEmail}
               onChange={(e) => {
@@ -666,7 +751,7 @@ export function Register() {
             {/* Status icon */}
             {createEmailCheck.checking && (
               <div className="absolute right-3 top-1/2 -translate-y-1/2">
-                <Loader2 className={on ? 'w-4 h-4 text-inkm-3 animate-spin motion-reduce:animate-none' : 'w-4 h-4 text-gray-400 animate-spin motion-reduce:animate-none'} />
+                <Pending decorative className={on ? 'text-inkm-3' : 'text-gray-400'} />
               </div>
             )}
             {!createEmailCheck.checking && createEmailCheck.available === true && (
@@ -680,33 +765,7 @@ export function Register() {
               </div>
             )}
           </div>
-          {/* Availability message */}
-          <AnimatePresence mode="wait">
-            {createEmailCheck.available === false && createEmailCheck.error && (
-              <motion.div
-                initial={{ opacity: 0, y: -4 }}
-                animate={{ opacity: 1, y: 0, transition: { duration: dur(0.18), ease: 'easeOut' } }}
-                exit={{ opacity: 0, y: -4, transition: { duration: dur(0.13), ease: 'easeIn' } }}
-                className="mt-2 flex items-center gap-2 text-sm text-red-600"
-              >
-                <AlertCircle className="w-4 h-4 flex-shrink-0" />
-                <span>{createEmailCheck.error}</span>
-                <Link to="/login" className={on ? 'text-seal hover:text-seal-deep font-medium underline' : 'text-wine-600 hover:text-wine-700 font-medium underline'}>
-                  Sign in
-                </Link>
-              </motion.div>
-            )}
-            {createEmailCheck.available === true && (
-              <motion.p
-                initial={{ opacity: 0, y: -4 }}
-                animate={{ opacity: 1, y: 0, transition: { duration: dur(0.18), ease: 'easeOut' } }}
-                exit={{ opacity: 0, y: -4, transition: { duration: dur(0.13), ease: 'easeIn' } }}
-                className={on ? 'mt-1 text-xs !text-seal' : 'mt-1 text-xs text-green-600'}
-              >
-                Email is available
-              </motion.p>
-            )}
-          </AnimatePresence>
+          <EmailAvailabilityLine check={createEmailCheck} on={on} />
         </div>
 
         {/* Password */}
@@ -716,6 +775,7 @@ export function Register() {
             <Lock className={on ? 'absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-inkm-3' : 'absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400'} />
             <input
               id="create-password"
+              autoComplete="new-password" enterKeyHint="next"
               type="password"
               value={createPassword}
               onChange={(e) => setCreatePassword(e.target.value)}
@@ -733,6 +793,7 @@ export function Register() {
             <Lock className={on ? 'absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-inkm-3' : 'absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400'} />
             <input
               id="create-confirm-password"
+              autoComplete="new-password" enterKeyHint="done"
               type="password"
               value={createConfirm}
               onChange={(e) => setCreateConfirm(e.target.value)}
@@ -778,6 +839,7 @@ export function Register() {
               email: createEmail,
               password: createPassword,
             })
+            finishDraft()
             navigate('/verify-email', { replace: true })
           } catch (err: unknown) {
             setError(err instanceof Error ? err.message : 'Registration failed')
@@ -788,8 +850,7 @@ export function Register() {
       >
         {createEmailCheck.checking ? (
           <>
-            <Loader2 className="w-4 h-4 animate-spin motion-reduce:animate-none mr-2" />
-            Checking email…
+            <Pending label="Checking email…" />
           </>
         ) : (
           <>Create account <ArrowRight className="w-4 h-4 ml-1" /></>
@@ -802,7 +863,12 @@ export function Register() {
       </div>
       <GoogleSignInButton
         mode="register"
-        onSuccess={() => navigate('/get-started', { replace: true })}
+        onSuccess={() => {
+          // The sign-up went through: the typed name and email must not stay
+          // behind for the next person at this till (r107 g2).
+          finishDraft()
+          navigate('/get-started', { replace: true })
+        }}
         onError={setError}
       />
     </div>
@@ -811,9 +877,24 @@ export function Register() {
   // Single step key — AnimatePresence fires ONLY when the user actually navigates between steps
   const stepKey = `${path}-${path === 'join' ? pathAStep : 1}`
 
+  const startOver = () => {
+    setJoinName('')
+    setJoinEmail('')
+    setCreateName('')
+    setCreateEmail('')
+    clearRegisterDraft()
+    setDraftNote(false)
+    // The first field of the step the note sat on.
+    setTimeout(() => document.getElementById(path === 'join' ? 'join-name' : 'create-name')?.focus(), 0)
+  }
+  // Said on the step that holds the restored name: the create step (its only
+  // step since #1930), join step 2.
+  const noteHere = draftNote && (path === 'join' ? pathAStep === 2 : path === 'create')
+
   const content = (() => {
-    if (path === 'join') return pathAStep === 1 ? pathAStep1() : pathAStep2()
-    if (path === 'create') return pathBStep1()
+    const note = noteHere ? <DraftKeptNote onStartOver={startOver} /> : null
+    if (path === 'join') return pathAStep === 1 ? pathAStep1() : <>{note}{pathAStep2()}</>
+    if (path === 'create') return <>{note}{pathBStep1()}</>
   })()
 
   // sketch 118 · Direction B, the founder's pick (2026-09-19; ADR 0149 row 35,
@@ -846,7 +927,7 @@ export function Register() {
     return {
       ...voice,
       folio: 'Register',
-      title: 'Who keeps this book?',
+      title: landingName ? `Create the account for ${landingName}` : 'Who keeps this book?',
       lede: 'Name, email, and a password — or continue with Google. The house comes after you verify.',
     }
   }
@@ -889,7 +970,9 @@ export function Register() {
           >
             <BrandMark size={34} />
           </motion.div>
-          <h1 className="text-3xl font-semibold tracking-tight text-gray-900 mb-2">Join Mudavym</h1>
+          <h1 className="text-3xl font-semibold tracking-tight text-gray-900 mb-2">
+            {landingName ? `Create the account for ${landingName}` : 'Join Mudavym'}
+          </h1>
           <p className="text-[15px] text-gray-500">Transform your restaurant&apos;s wine operations</p>
         </div>
 

@@ -1,0 +1,171 @@
+import { useCallback, useEffect, useState } from 'react'
+import { PosMappingPanel } from '../inventory/PosMappingPanel'
+import { getInventory } from '../../services/api/inventory'
+import {
+  getHistoryParProposals,
+  keepHistoryPars,
+  matchHistoryItems,
+  type HistoryParProposals,
+} from '../../services/api/posHub'
+
+type Inventory = Array<{ id: string; wineName?: string; wine_name?: string; bottleSizeMl?: number | null; pourSizeMl?: number | null }>
+
+/**
+ * r112 onboarding g1: after the till's sales are in, a week of what each good
+ * sold is offered as its par. Nothing is written until the owner ticks a good
+ * and presses "Keep these"; a kept par is the house's own (par_stated_at), so
+ * the first orders read it as chosen even at 3 or 6. No motion.
+ */
+export function TillPars({ houseId }: { houseId: string }) {
+  const [read, setRead] = useState<HistoryParProposals | null>(null)
+  const [failed, setFailed] = useState<string | null>(null)
+  const [ticked, setTicked] = useState<Set<string>>(new Set())
+  const [saying, setSaying] = useState<string | null>(null)
+  const [keeping, setKeeping] = useState(false)
+  const [linking, setLinking] = useState<Inventory | null>(null)
+
+  const load = useCallback(async () => {
+    try {
+      setRead(await getHistoryParProposals(houseId))
+      setFailed(null)
+    } catch {
+      setFailed('The pars could not be read just now.')
+    }
+  }, [houseId])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  const keep = async () => {
+    if (!read || keeping) return
+    const items = read.proposals
+      .filter((p) => ticked.has(p.inventoryId))
+      .map((p) => ({ inventoryId: p.inventoryId, par: p.proposedPar }))
+    if (items.length === 0) return
+    setKeeping(true)
+    try {
+      const out = await keepHistoryPars(houseId, items)
+      const failedNames = out.failed.map((f) => read.proposals.find((p) => p.inventoryId === f.inventoryId)?.name ?? 'A good')
+      setSaying(
+        `${out.kept} ${out.kept === 1 ? 'par' : 'pars'} kept.` +
+          (failedNames.length ? ` Not kept: ${failedNames.join(', ')}.` : ''),
+      )
+      setTicked(new Set())
+      await load()
+    } catch {
+      setSaying('The pars were not kept just now. Try again.')
+    } finally {
+      setKeeping(false)
+    }
+  }
+
+  const link = async () => {
+    try {
+      await matchHistoryItems(houseId)
+      const rows = await getInventory(houseId)
+      setLinking(Array.isArray(rows) ? (rows as Inventory) : [])
+    } catch {
+      setSaying("The till's items could not be linked just now. Try again.")
+    }
+  }
+
+  if (failed) return <p className="mt-3 font-sans text-sm text-red-700" role="alert">{failed}</p>
+  if (!read) return null
+
+  const toggle = (id: string) =>
+    setTicked((was) => {
+      const next = new Set(was)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+
+  return (
+    <div className="mt-4 font-sans text-base" data-testid="house-till-pars">
+      <p className="text-sm text-[#6d685f]">{read.said}</p>
+      {read.proposals.length > 0 && (
+        <>
+          <table className="mt-2 w-full text-left text-sm">
+            <thead>
+              <tr className="text-xs uppercase tracking-[0.08em] text-[#6d685f]">
+                <th className="py-1 font-normal"><span className="sr-only">Keep</span></th>
+                <th className="py-1 font-normal">Good</th>
+                <th className="py-1 text-right font-normal">Sold per week</th>
+                <th className="py-1 text-right font-normal">Proposed par</th>
+                <th className="py-1 text-right font-normal">Par now</th>
+              </tr>
+            </thead>
+            <tbody>
+              {read.proposals.map((p) => (
+                <tr key={p.inventoryId} className="border-t border-[#211f1b]/10">
+                  <td className="py-1 pr-2">
+                    <input
+                      type="checkbox"
+                      className="h-5 w-5"
+                      aria-label={`Keep a par of ${p.proposedPar} for ${p.name}`}
+                      checked={ticked.has(p.inventoryId)}
+                      onChange={() => toggle(p.inventoryId)}
+                    />
+                  </td>
+                  <td className="py-1">{p.name}</td>
+                  <td className="py-1 text-right tabular-nums">{p.soldPerWeek}</td>
+                  <td className="py-1 text-right tabular-nums">{p.proposedPar}</td>
+                  <td className="py-1 text-right tabular-nums">{p.currentPar ?? 'none'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <div className="mt-3 flex flex-wrap gap-3">
+            <button
+              type="button"
+              className="min-h-11 px-3 text-sm underline"
+              onClick={() => setTicked(new Set(read.proposals.map((p) => p.inventoryId)))}
+            >
+              Tick all
+            </button>
+            <button
+              type="button"
+              className="min-h-11 bg-[#211f1b] px-4 text-sm text-white disabled:opacity-40"
+              disabled={ticked.size === 0 || keeping}
+              onClick={() => void keep()}
+            >
+              Keep these
+            </button>
+          </div>
+        </>
+      )}
+      {read.noFigure.length > 0 && (
+        <div className="mt-3 text-sm text-[#6d685f]" data-testid="house-till-pars-nofigure">
+          <p>No par for these, because a figure is missing:</p>
+          <ul className="mt-1 list-disc pl-5">
+            {read.noFigure.map((n) => (
+              <li key={n.name}>{n.name} ({n.why})</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {read.unmapped.length > 0 && (
+        <p className="mt-3 text-sm">
+          {read.unmapped.length} of the till&apos;s items are linked to no good yet.{' '}
+          <button type="button" className="min-h-11 underline" onClick={() => void link()}>
+            Link them
+          </button>
+        </p>
+      )}
+      {saying && <p className="mt-2 text-sm" role="status">{saying}</p>}
+      {linking && (
+        <PosMappingPanel
+          isOpen
+          restaurantId={houseId}
+          inventory={linking}
+          onClose={() => {
+            setLinking(null)
+            void load()
+          }}
+          onChanged={() => void load()}
+        />
+      )}
+    </div>
+  )
+}

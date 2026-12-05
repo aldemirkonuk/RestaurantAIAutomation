@@ -144,6 +144,11 @@ ALLOWLIST: dict[str, str] = {
     "apps/web/src/pages/cellar/next/recipe/recipeWords.test.ts": "a test-local money formatter handed to the recipe words, which take their format from the caller",
     # The symbol map is keyed BY currency and returns '' for an unknown one.
     "apps/web/src/components/documents/canonical-format.ts": "symbol lookup keyed by the document's own currency; unknown renders unsymboled",
+    # Onboarding (merge-train B3, 2026-12-05). The house-contents proof test
+    # gives the document ROW a stated currency (USD) and asserts the page never
+    # prints it: the money is named only from the extracted currency. The
+    # literal is the premise the assertion refutes. Test file only.
+    "apps/web/src/pages/__tests__/HouseContents.proposal.test.tsx": "the document row states USD so the test can assert the page names the money only from the extracted currency, never from the row column",
 }
 
 TEST_HINTS = (".test.", ".spec.", "__tests__", "stories")

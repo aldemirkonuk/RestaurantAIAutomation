@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react'
 import path from 'path'
 import { crawlSurface } from './src/lib/seo/vite-plugin'
 import { buildProvenancePlugin } from './src/lib/build-provenance'
+import { landingPreloadPlugin } from './src/lib/landing-preload'
 
 // https://vitejs.dev/config/
 // Using @vitejs/plugin-react (Babel) instead of react-swc due to SWC binary issues
@@ -12,7 +13,7 @@ export default defineConfig({
   // llms.txt and each public route's served head from the built shell (ADR
   // 0158), reading dist/index.html AFTER Vite has already written it with the
   // commit tag in place (see build-provenance.ts's own note on hook order).
-  plugins: [react(), buildProvenancePlugin(), crawlSurface()],
+  plugins: [react(), buildProvenancePlugin(), landingPreloadPlugin(), crawlSurface()],
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),
@@ -45,9 +46,13 @@ export default defineConfig({
     sourcemap: false,
     rollupOptions: {
       output: {
+        // Only the React core is grouped by hand. A `ui` group (Tremor,
+        // framer-motion, lucide-react) used to sit here: the shell imports
+        // lucide icons, so that whole 1 MB group loaded on every page.
+        // Rollup now puts chart code in the chunks of the pages that draw
+        // charts (r18 bundle walk, 2026-11-13; vite.chunks.test.ts).
         manualChunks: {
           vendor: ['react', 'react-dom', 'react-router-dom'],
-          ui: ['@tremor/react', 'framer-motion', 'lucide-react'],
         },
       },
     },

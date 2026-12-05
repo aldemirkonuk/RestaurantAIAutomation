@@ -182,6 +182,8 @@ export interface MenuReadLabels {
   onReading?: (menuId: string) => void
   /** The share of the file the server has received, 0 to 1 (null when the size is unknown). */
   onUploadProgress?: (share: number | null) => void
+  /** Stops the wait on a background read (the person went on, or left the page); the read itself goes on. */
+  signal?: AbortSignal
 }
 
 export type MenuImportSuccess = (
@@ -200,19 +202,72 @@ export type EditableMenuItemField =
   | 'bottle_price'
   | 'printed_name_alt'
 
+/**
+ * The setup of the house the session is in (OB-1). The house facts are read
+ * from the house's own tables on every GET; only `checklist_dismissed` is the
+ * person's own. An invitee with no row of their own still gets the house's
+ * facts (id null), never a 404.
+ */
 export interface OnboardingProgress {
-  id: string
+  /** The person's own row, or null when they have none yet (most invitees). */
+  id: string | null
   user_id: string
   restaurant_id: string
+  /** A kept menu (not archived) with at least one live line. */
   menu_uploaded: boolean
+  /** The house's CURRENT menu has at least one live line. */
+  menu_current: boolean
   vendor_added: boolean
   team_member_invited: boolean
+  /** This person answered "No team yet" and the house has no invite. Absent from an older gateway. */
+  no_team_yet?: boolean
   checklist_dismissed: boolean
+  /** When the last of current menu, supplier and invite (or, with none, this person's "No team yet") held; null while one is missing (derived, not remembered). */
   completed_at: string | null
-  /** Whether restaurants.default_threshold_min has been explicitly confirmed. */
+  /** Reported only; it no longer gates activation (no screen sets it). */
   threshold_configured: boolean
-  /** menu_uploaded AND threshold_configured — the soft-gate "done enough" signal. */
+  /** The house has a current menu with a live line: stock and prices come from it. */
   activated: boolean
+  /**
+   * What leads past the menu to the house's costs (r28 gap 3). Never part of
+   * setup: they decide neither `completed_at` nor `activated`. `null` = that
+   * read failed (not "not done"). Absent from an older gateway.
+   */
+  next_steps?: OnboardingNextSteps
+}
+
+export interface OnboardingNextSteps {
+  /** An active good on the house's list. */
+  goods_listed: boolean | null
+  /**
+   * An active good someone has counted. The first current menu puts its
+   * drinks on the list uncounted, so this, not goods_listed, is the count
+   * step. Absent from an older gateway.
+   */
+  goods_counted?: boolean | null
+  /** A live Gmail grant held for this house (sending or reading). */
+  mailbox_connected: boolean | null
+  /**
+   * A live Gmail grant to send, held for this house: a letter written in
+   * Mail leaves from the house's address. Orders do not (they leave from
+   * Mudavym's mailbox in the house's name). Absent from an older gateway.
+   */
+  mailbox_sends?: boolean | null
+  /**
+   * The house's mailbox is read: a live Gmail reading grant held for this
+   * house AND its reading switch on. Then what the house's vendors send to
+   * that address comes into Mail. Absent from an older gateway; null when
+   * its read failed.
+   */
+  mailbox_reads?: boolean | null
+  /** "checked" once an invoice is verified, "waiting" while one is in, else "none". */
+  invoice: 'none' | 'waiting' | 'checked' | null
+  /**
+   * The house states its money. With none, an invoice that names no money
+   * and comes with no order puts no cost on. Absent from an older gateway;
+   * null when its read failed.
+   */
+  money_set?: boolean | null
 }
 
 type MenuImportData =
@@ -247,8 +302,11 @@ export interface MenuReadStatus {
   reply: MenuImportResult | null
 }
 
-export async function readMenuStatus(menuId: string): Promise<MenuReadStatus> {
-  const response = await apiClient.get<MenuReadStatus>(`/menu-versions/${menuId}/read`)
+export async function readMenuStatus(menuId: string, signal?: AbortSignal): Promise<MenuReadStatus> {
+  const response = await apiClient.get<MenuReadStatus>(
+    `/menu-versions/${menuId}/read`,
+    ...(signal ? [{ signal }] : []),
+  )
   return response.data
 }
 
@@ -286,20 +344,39 @@ function pollIsRefused(err: unknown): boolean {
 /** Wait on a background read until it is done or failed. Exported for tests. */
 export async function waitForRead(
   menuId: string,
-  opts: { sleep?: (ms: number) => Promise<void>; now?: () => number } = {},
+  opts: { sleep?: (ms: number) => Promise<void>; now?: () => number; signal?: AbortSignal } = {},
 ): Promise<MenuImportResult> {
-  const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)))
+  const { signal } = opts
+  // An abort ends the wait, not the read: the server goes on, and /house asks after it.
+  const stopIfAborted = () => {
+    if (signal?.aborted) throw new DOMException('The wait on the read was stopped.', 'AbortError')
+  }
+  const sleep =
+    opts.sleep ??
+    ((ms: number) =>
+      new Promise<void>((resolve) => {
+        const done = () => {
+          clearTimeout(timer)
+          signal?.removeEventListener('abort', done)
+          resolve()
+        }
+        const timer = setTimeout(done, ms)
+        signal?.addEventListener('abort', done, { once: true })
+      }))
   const now = opts.now ?? Date.now
   const started = now()
   let missed = 0
   for (let i = 0; ; i++) {
     // Quick at first (a one-page photo takes seconds), then every few seconds.
+    stopIfAborted()
     await sleep(i < 10 ? 1500 : 4000)
+    stopIfAborted()
     let status: MenuReadStatus
     try {
-      status = await readMenuStatus(menuId)
+      status = await readMenuStatus(menuId, signal)
       missed = 0
     } catch (err) {
+      stopIfAborted()
       // A refusal is said at once (the caller shows the gateway's words).
       if (pollIsRefused(err)) throw err
       // A missed poll is not the read's failure, but many in a row end the wait.
@@ -314,6 +391,7 @@ export async function waitForRead(
       }
       continue
     }
+    stopIfAborted()
     if (status.state === 'done') {
       return status.reply ?? { menuId, itemsExtracted: 0, submissionsCreated: 0, items: [], warnings: status.warnings }
     }
@@ -361,7 +439,7 @@ export async function importMenu(
   // is cut off by the client's 30-second timeout.
   if (!response.data.reading) return response.data
   labels.onReading?.(response.data.menuId)
-  const done = await waitForRead(response.data.menuId)
+  const done = await waitForRead(response.data.menuId, { signal: labels.signal })
   return { ...done, pages: response.data.pages ?? done.pages }
 }
 

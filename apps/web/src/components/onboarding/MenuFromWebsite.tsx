@@ -73,7 +73,13 @@ export function MenuFromWebsite({
     // noValidate: the browser's own URL check refuses a bare domain ("meyhane.com.tr") in
     // silence, and the offer above has just said it will read it; httpsAddress is the check.
     <form onSubmit={read} noValidate data-testid="menu-website" className="mdv-spread-website">
-      <label htmlFor={id} className="mdv-spread-drop-sub">
+      {/* A 44 px tap that keeps the room the line always took, whatever its line height: 15 px
+          of padding above and below, taken back by the margins (10 px margin-top before). */}
+      <label
+        htmlFor={id}
+        className="mdv-spread-drop-sub"
+        style={{ paddingTop: 15, paddingBottom: 15, marginTop: -5, marginBottom: -15 }}
+      >
         Or the menu on your website
       </label>
       <input
