@@ -46,9 +46,21 @@ vi.mock('./useNotificationsNextData', async () => {
  * states get their own cases at the end of this file.
  */
 const mockMarket = vi.hoisted(() => ({ current: {} as Record<string, unknown> }));
+/**
+ * The house role the page reads (merge train B5): the price boxes are an
+ * owner's or a manager's, so every case below is a manager's page unless it
+ * sets ROLE itself.
+ */
+const ROLE = vi.hoisted(() => ({ current: 'manager' as string | null }));
+/** How many times each price box's own read hook ran (a mounted box reads). */
+const PRICE_READS = vi.hoisted(() => ({ market: 0, index: 0, commodity: 0 }));
+vi.mock('@/contexts/AuthContext', () => ({
+  useAuth: () => ({ activeRestaurantId: 'r1', activeRole: ROLE.current, user: null }),
+}));
+
 vi.mock('./useMarketPrice', () => ({
   MARKET_POLL_MS: 60_000,
-  useMarketPrice: () => mockMarket.current,
+  useMarketPrice: () => (PRICE_READS.market++, mockMarket.current),
 }));
 
 /**
@@ -61,7 +73,7 @@ vi.mock('./useMarketPrice', () => ({
 const mockIndex = vi.hoisted(() => ({ current: {} as Record<string, unknown> }));
 vi.mock('./useHouseIndex', () => ({
   INDEX_POLL_MS: 300_000,
-  useHouseIndex: () => mockIndex.current,
+  useHouseIndex: () => (PRICE_READS.index++, mockIndex.current),
 }));
 
 /**
@@ -74,7 +86,7 @@ vi.mock('./useHouseIndex', () => ({
 const mockCommodity = vi.hoisted(() => ({ current: {} as Record<string, unknown> }));
 vi.mock('./useHouseCommodity', () => ({
   COMMODITY_POLL_MS: 300_000,
-  useHouseCommodity: () => mockCommodity.current,
+  useHouseCommodity: () => (PRICE_READS.commodity++, mockCommodity.current),
 }));
 
 /**
@@ -183,6 +195,10 @@ function draw() {
 }
 
 beforeEach(() => {
+  ROLE.current = 'manager';
+  PRICE_READS.market = 0;
+  PRICE_READS.index = 0;
+  PRICE_READS.commodity = 0;
   Object.values(spies).forEach((s) => s.mockClear());
   mockData.current = base([]);
   mockMarket.current = { ...EMPTY_MARKET };
@@ -935,5 +951,26 @@ describe('NotificationsNext — a till’s refused checks (ADR 0281, founder F7)
     expect(tally.textContent).toMatch(/^Connections\s*2\s*\/\s*2$/);
     expect(within(rail).queryByText('Other')).not.toBeInTheDocument();
     expect(within(rail).queryByText('Vendor mail')).not.toBeInTheDocument();
+  });
+});
+
+describe('NotificationsNext — the price boxes are an owner\'s or a manager\'s (merge train B5)', () => {
+  it.each(['owner', 'manager'])('a %s sees both boxes, and each reads', (role) => {
+    ROLE.current = role;
+    draw();
+    expect(screen.getByRole('region', { name: 'Cheaper than lately' })).toBeInTheDocument();
+    expect(PRICE_READS.market).toBeGreaterThan(0);
+    expect(PRICE_READS.index).toBeGreaterThan(0);
+    expect(PRICE_READS.commodity).toBeGreaterThan(0);
+  });
+
+  // The server refuses these three reads to staff (@Roles owner, manager); a
+  // staff page that asked drew three 403s. An unknown role is staff.
+  it.each(['staff', null])('role %s: no price box, and none of the three reads is asked', (role) => {
+    ROLE.current = role;
+    draw();
+    expect(screen.queryByRole('region', { name: 'Cheaper than lately' })).toBeNull();
+    expect(screen.queryByText(/could not be read/i)).toBeNull();
+    expect(PRICE_READS).toEqual({ market: 0, index: 0, commodity: 0 });
   });
 });
