@@ -184,6 +184,17 @@ function scan(value: string): { syntax: string; simple: boolean } {
   return { syntax: out, simple: !quoted && depth === 0 && !nested };
 }
 
+/**
+ * The longest From (unfolded) believed to name one mailbox: four full RFC 5322
+ * lines (998 characters each) and change. Longer attributes to nobody
+ * (CodeQL js/loop-bound-injection on B5, 2026-12-06, the session's call): the
+ * value also arrives from a manager's sender-trust request, the body cap is
+ * 15 MB, and `scan`, `addressparser` and the shape checks each walk all of it.
+ * Rejected: no cap (the walk stays as long as the request), and a `typeof`
+ * check (bounds nothing, and turns away callers that hand a non-string).
+ */
+const SENDER_HEADER_MAX = 4096;
+
 /** RFC 5322 folding: CRLF (or a bare LF) followed by white space. */
 const FOLD = /\r?\n(?=[ \t])/g;
 /** Any C0 control except TAB, and DEL — left after unfolding, it is injection. */
@@ -281,7 +292,7 @@ export function addressesIn(header: string | null | undefined): string[] {
  */
 export function parseSender(header: string | null | undefined): Mailbox | null {
   const value = (header ?? "").toString().replace(FOLD, "").trim();
-  if (!value || CONTROL.test(value)) return null;
+  if (!value || value.length > SENDER_HEADER_MAX || CONTROL.test(value)) return null;
   const { syntax, simple } = scan(value);
   const shaped = simple ? singleMailboxShape(syntax) : null;
   if (!shaped) return null;
@@ -300,7 +311,21 @@ export function senderAddress(
   return parseSender(header)?.address ?? null;
 }
 
-const BARE_DOMAIN = /^[^\s@<>()",;:]+\.[^\s@<>()",;:]+$/;
+/**
+ * Characters a bare domain never holds. A bare domain is a run of anything
+ * else with a `.` that is neither its first nor its last character. Tested as
+ * one class plus an `indexOf`, never as `^[^…]+\.[^…]+$`: that pattern can split
+ * `!.!.!.…` at any dot and took time quadratic in the value (CodeQL
+ * js/polynomial-redos on B5: 20 000 `!.` pairs, 570 ms; the sender-trust body
+ * reaches it).
+ */
+const NOT_IN_DOMAIN = /[\s@<>()",;:]/;
+
+function isBareDomain(s: string): boolean {
+  if (NOT_IN_DOMAIN.test(s)) return false;
+  const dot = s.indexOf(".", 1);
+  return dot !== -1 && dot < s.length - 1;
+}
 
 /**
  * A sender address as a PostgREST `ilike` value that matches that address
@@ -335,7 +360,7 @@ export function senderDomain(emailOrDomain: string | null | undefined): string {
   const s = (emailOrDomain ?? "").toString().trim().toLowerCase();
   if (!s) return "";
   if (!s.includes("@") && !s.includes("<")) {
-    return BARE_DOMAIN.test(s) ? s : "";
+    return isBareDomain(s) ? s : "";
   }
   const address = senderAddress(s);
   return address ? address.slice(address.lastIndexOf("@") + 1) : "";
