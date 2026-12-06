@@ -14,12 +14,10 @@ create function pg_temp.ml() returns bigint language sql as $$
 do $$
 declare r jsonb; before bigint;
 begin
-  -- O1: one sale-keyed definition. The ml-based overload stays until the
-  -- post-deploy follow-up drops it (merge-train B4 deploy window); that
-  -- migration's test restores "exactly one" and O5's "the ml call is gone".
-  if (select count(*) from pg_proc where proname = 'return_glass_pour'
-       and 'p_sale_key' = any (proargnames)) <> 1 then
-    raise exception 'O1: expected one sale-keyed return_glass_pour, got %', (select count(*) from pg_proc where proname = 'return_glass_pour' and 'p_sale_key' = any (proargnames));
+  -- O1: one definition, the sale-keyed one (strict again since
+  -- 20290406105500 dropped the ml-based overload B4 kept for its deploy window).
+  if (select count(*) from pg_proc where proname = 'return_glass_pour') <> 1 then
+    raise exception 'O1: expected one return_glass_pour, got %', (select count(*) from pg_proc where proname = 'return_glass_pour');
   end if;
 
   insert into public.restaurants (id, name, slug) values (pg_temp.h(), 'OV test house', 'ov-test-house');
@@ -59,13 +57,12 @@ begin
   if coalesce((r->>'returned_ml')::int, -1) <> 0 then raise exception 'O4: the fraction gave back again: %', r; end if;
   if pg_temp.ml() <> before then raise exception 'O4: the shelf moved to % ml', pg_temp.ml(); end if;
 
-  -- O5 (deploy window): the ml-based call shape still answers, so a void
-  -- from the gateway that is live while these migrations apply is not lost.
-  -- The follow-up drop migration flips this back to "gone" (42883).
-  if not exists (select 1 from pg_proc where proname = 'return_glass_pour'
-                  and 'p_pour_ml' = any (proargnames)) then
-    raise exception 'O5: the ml-based overload main''s gateway calls is missing';
-  end if;
+  -- O5: the ml-based call shape is gone (42883), so nothing can return by ml.
+  begin
+    perform public.return_glass_pour(p_inventory_id => pg_temp.it(), p_pours => 1, p_pour_ml => 375,
+      p_restaurant_id => pg_temp.h(), p_idempotency_key => 'ov:ml');
+    raise exception 'O5: the ml-based overload still answers';
+  exception when undefined_function then null; end;
 end $$;
 
 rollback;
