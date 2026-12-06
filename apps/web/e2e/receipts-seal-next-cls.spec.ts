@@ -138,13 +138,48 @@ async function sealThenNext(page: Page, width: number, reduced: boolean, counts:
         }
       }
     }).observe({ type: 'layout-shift', buffered: false })
+    // The next paper's wait rows live only as long as its detail read (300 ms
+    // here). Under CPU x6 the two polls below (the pressed row, then the rows)
+    // can straddle that whole life: B5 CI waited 120 s for rows that had come
+    // and gone. So the page itself notes the first moment the next paper is
+    // open with its wait rows on screen, and where the handle stood then.
+    //
+    // Where it stands is its painted top less any translation still running on
+    // it or its ancestors: the opening card settles in from -4 px (rc-settle,
+    // 320 ms, about as long as the wait rows live), and a rect read inside that
+    // entrance measured the entrance, not a shift. At rest this is the plain
+    // rect, to the sub-pixel. The handle must also stay the same element: a
+    // card remounted when its lines land would replay that entrance, and a
+    // measure that sets the entrance aside could no longer see it.
+    const layoutTop = (el: HTMLElement) => {
+      let y = el.getBoundingClientRect().top + window.scrollY
+      for (let n: HTMLElement | null = el; n; n = n.parentElement) {
+        const t = getComputedStyle(n).transform
+        if (t && t !== 'none') y -= new DOMMatrixReadOnly(t).m42
+      }
+      return y
+    }
+    const handle = () => Array.from(document.querySelectorAll('button')).find((el) => /Swipe up to confirm/.test(el.getAttribute('aria-label') ?? '')) ?? null
+    const g = window as unknown as { __layoutTop: (el: HTMLElement) => number; __waitAt?: { top: number }; __waitHandle?: Element }
+    g.__layoutTop = layoutTop
+    const seen = new MutationObserver(() => {
+      const opened = document.querySelector('button[data-rc-id][aria-pressed="true"]')?.textContent?.includes('INV-89')
+      const row = document.querySelector('[data-testid="lines-wait-row"]')
+      const b = handle()
+      if (!opened || !row || row.getBoundingClientRect().height <= 0 || !b) return
+      g.__waitAt = { top: layoutTop(b) }
+      g.__waitHandle = b
+      seen.disconnect()
+    })
+    seen.observe(document.body, { subtree: true, childList: true, attributes: true })
   })
   await page.keyboard.down('Space')
   await expect(page.locator('button[data-rc-id][aria-pressed="true"]')).toContainText('INV-89', { timeout: 15000 })
   await page.keyboard.up('Space')
-  await page.getByTestId('lines-wait-row').first().waitFor()
-  const swipeTop = () => swipe.evaluate((el) => el.getBoundingClientRect().top + window.scrollY)
-  const topBefore = await swipeTop()
+  // The wait rows were on screen (no time limit beyond the test's, as before),
+  // and the handle is measured from the moment they appeared.
+  const { top: topBefore } = (await (await page.waitForFunction(() => (window as unknown as { __waitAt?: { top: number } }).__waitAt)).jsonValue()) as { top: number }
+  const swipeTop = () => swipe.evaluate((el) => (window as unknown as { __layoutTop: (e: HTMLElement) => number }).__layoutTop(el as HTMLElement))
   await page.getByLabel('Quantity, line 1', { exact: true }).waitFor({ timeout: 10000 })
   await page.waitForTimeout(1200)
   const topAfter = await swipeTop()
@@ -155,6 +190,7 @@ async function sealThenNext(page: Page, width: number, reduced: boolean, counts:
   expect(cls).toBeLessThan(0.05)
   // The handle the reader is about to use stays where it was while the lines land.
   expect(Math.abs(topAfter - topBefore)).toBeLessThanOrEqual(2)
+  expect(await swipe.evaluate((el) => el === (window as unknown as { __waitHandle?: Element }).__waitHandle)).toBe(true)
 }
 
 for (const delay of [300, 1200]) {
