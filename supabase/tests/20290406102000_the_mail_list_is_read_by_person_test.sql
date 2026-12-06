@@ -300,7 +300,7 @@ END $$;
 
 -- A4: today's letters in are the reply, the confirmation and the price list.
 DO $$ DECLARE s record; BEGIN
-  SELECT * INTO s FROM public.mail_inbox_summary('44444444-4444-4444-8444-444444444444', true);
+  SELECT * INTO s FROM public.mail_inbox_summary('44444444-4444-4444-8444-444444444444', true, 'UTC');
   PERFORM pg_temp.ok(s.in_today = 3, 'A4 in_today counts the three letters, not the report (got ' || s.in_today || ')');
   PERFORM pg_temp.ok(s.waiting_people = 3, 'A4b three people waiting (got ' || s.waiting_people || ')');
 END $$;
@@ -361,7 +361,7 @@ END $$;
 
 -- P9: the house is waiting on the five letters, never on the three bounces.
 DO $$ DECLARE s record; BEGIN
-  SELECT * INTO s FROM public.mail_inbox_summary('55555555-5555-4555-8555-555555555555', true);
+  SELECT * INTO s FROM public.mail_inbox_summary('55555555-5555-4555-8555-555555555555', true, 'UTC');
   PERFORM pg_temp.ok(s.in_today = 5, 'P9 in_today counts the five letters, not the bounces (got ' || s.in_today || ')');
 END $$;
 
@@ -375,92 +375,92 @@ END $$;
 -- 10:30, before V8's marks). V10 has one thread (q1 in 07:00). House H5 has V8's key too (z1).
 ALTER TABLE public.mail_letter_no_reply_marks DROP CONSTRAINT IF EXISTS mail_letter_no_reply_marks_restaurant_id_fkey;
 INSERT INTO public.restaurants (id, name, slug, timezone) VALUES
-  ('44444444-4444-4444-8444-444444444444', 'No reply house', 'no-reply-house-test', 'UTC');
+  ('48484848-4848-4848-8848-484848484848', 'No reply house', 'no-reply-house-test', 'UTC');
 INSERT INTO public.procurement_conversations
   (id, restaurant_id, provider_id, direction, channel, message_text, status, thread_key, received_at, sent_at, created_at, email_headers) VALUES
-  ('e8000000-0000-4000-8000-000000000001', '44444444-4444-4444-8444-444444444444', 'c0000000-0000-4000-8000-000000000008',
+  ('e8000000-0000-4000-8000-000000000001', '48484848-4848-4848-8848-484848484848', 'c0000000-0000-4000-8000-000000000008',
    'inbound', 'email', 'Can you confirm?', 'RECEIVED', 'gm:nr', '2027-02-01 09:00+00', NULL, '2027-02-01 09:00+00', '{}'),
-  ('e8000000-0000-4000-8000-000000000002', '44444444-4444-4444-8444-444444444444', 'c0000000-0000-4000-8000-000000000008',
+  ('e8000000-0000-4000-8000-000000000002', '48484848-4848-4848-8848-484848484848', 'c0000000-0000-4000-8000-000000000008',
    'outbound', 'email', 'Confirmed', 'SENT', 'gm:nr', NULL, '2027-02-01 10:00+00', '2027-02-01 10:00+00', '{}'),
-  ('e8000000-0000-4000-8000-000000000003', '44444444-4444-4444-8444-444444444444', 'c0000000-0000-4000-8000-000000000008',
+  ('e8000000-0000-4000-8000-000000000003', '48484848-4848-4848-8848-484848484848', 'c0000000-0000-4000-8000-000000000008',
    'inbound', 'email', 'Thanks!', 'RECEIVED', 'gm:nr', '2027-02-01 11:00+00', NULL, '2027-02-01 11:00+00', '{}'),
-  ('e8000000-0000-4000-8000-000000000004', '44444444-4444-4444-8444-444444444444', 'c0000000-0000-4000-8000-000000000008',
+  ('e8000000-0000-4000-8000-000000000004', '48484848-4848-4848-8848-484848484848', 'c0000000-0000-4000-8000-000000000008',
    'inbound', 'email', 'See you Friday', 'RECEIVED', 'gm:nr', '2027-02-01 11:00+00', NULL, '2027-02-01 11:00+00', '{}'),
-  ('e8000000-0000-4000-8000-0000000000a1', '44444444-4444-4444-8444-444444444444', 'c0000000-0000-4000-8000-000000000008',
+  ('e8000000-0000-4000-8000-0000000000a1', '48484848-4848-4848-8848-484848484848', 'c0000000-0000-4000-8000-000000000008',
    'inbound', 'email', 'Another question', 'RECEIVED', 'gm:other', '2027-02-01 08:00+00', NULL, '2027-02-01 08:00+00', '{}'),
-  ('e9000000-0000-4000-8000-000000000001', '44444444-4444-4444-8444-444444444444', 'c0000000-0000-4000-8000-000000000009',
+  ('e9000000-0000-4000-8000-000000000001', '48484848-4848-4848-8848-484848484848', 'c0000000-0000-4000-8000-000000000009',
    'inbound', 'email', 'Other vendor, same key', 'RECEIVED', 'gm:nr', '2027-02-01 10:30+00', NULL, '2027-02-01 10:30+00', '{}'),
-  ('ea000000-0000-4000-8000-000000000001', '44444444-4444-4444-8444-444444444444', 'c0000000-0000-4000-8000-00000000000a',
+  ('ea000000-0000-4000-8000-000000000001', '48484848-4848-4848-8848-484848484848', 'c0000000-0000-4000-8000-00000000000a',
    'inbound', 'email', 'Price list', 'RECEIVED', 'gm:v10', '2027-02-01 07:00+00', NULL, '2027-02-01 07:00+00', '{}'),
   ('e5000000-0000-4000-8000-000000000001', '55555555-5555-4555-8555-555555555555', 'c0000000-0000-4000-8000-000000000008',
    'inbound', 'email', 'Other house', 'RECEIVED', 'gm:nr', '2027-02-01 13:00+00', NULL, '2027-02-01 13:00+00', '{}');
 
 -- NR1: before any mark the thread waits since n3, the first letter after n2.
 DO $$ DECLARE r record; s record; BEGIN
-  SELECT * INTO r FROM public.mail_thread_states('44444444-4444-4444-8444-444444444444', true, NULL)
+  SELECT * INTO r FROM public.mail_thread_states('48484848-4848-4848-8848-484848484848', true, NULL)
    WHERE provider_id = 'c0000000-0000-4000-8000-000000000008' AND thread_key = 'gm:nr';
   PERFORM pg_temp.ok(r.waiting AND r.waiting_since = '2027-02-01 11:00+00', 'NR1 unmarked thread waits since n3');
-  SELECT * INTO s FROM public.mail_inbox_summary('44444444-4444-4444-8444-444444444444', true, 'UTC');
+  SELECT * INTO s FROM public.mail_inbox_summary('48484848-4848-4848-8848-484848484848', true, 'UTC');
   PERFORM pg_temp.ok(s.waiting_people = 3, 'NR1b three people wait (got ' || s.waiting_people || ')');
 END $$;
 
 -- NR2: what may be marked: only a letter of this house that it received.
 DO $$ BEGIN
-  PERFORM pg_temp.ok(public.mail_letter_mark_no_reply('44444444-4444-4444-8444-444444444444',
+  PERFORM pg_temp.ok(public.mail_letter_mark_no_reply('48484848-4848-4848-8848-484848484848',
     'e8000000-0000-4000-8000-000000000002') = 'not_received', 'NR2 a letter the house sent cannot be marked');
-  PERFORM pg_temp.ok(public.mail_letter_mark_no_reply('44444444-4444-4444-8444-444444444444',
+  PERFORM pg_temp.ok(public.mail_letter_mark_no_reply('48484848-4848-4848-8848-484848484848',
     'e5000000-0000-4000-8000-000000000001') = 'not_found', 'NR2b another house''s letter is not found');
-  PERFORM pg_temp.ok(public.mail_letter_mark_no_reply('44444444-4444-4444-8444-444444444444',
+  PERFORM pg_temp.ok(public.mail_letter_mark_no_reply('48484848-4848-4848-8848-484848484848',
     'e0000000-0000-4000-8000-0000000000ff') = 'not_found', 'NR2c an unknown letter is not found');
   PERFORM pg_temp.ok(NOT EXISTS (SELECT 1 FROM public.mail_letter_no_reply_marks), 'NR2d no refused mark was written');
 END $$;
 
 -- NR3: marking n3 settles n3 and the earlier n1, never n4 (same time, after it).
 DO $$ DECLARE r record; o record; BEGIN
-  PERFORM pg_temp.ok(public.mail_letter_mark_no_reply('44444444-4444-4444-8444-444444444444',
+  PERFORM pg_temp.ok(public.mail_letter_mark_no_reply('48484848-4848-4848-8848-484848484848',
     'e8000000-0000-4000-8000-000000000003', 'b0000000-0000-4000-8000-0000000000aa') = 'marked', 'NR3 n3 marked');
   SELECT bool_or(owes) FILTER (WHERE id = 'e8000000-0000-4000-8000-000000000001') AS n1,
          bool_or(owes) FILTER (WHERE id = 'e8000000-0000-4000-8000-000000000003') AS n3,
          bool_or(owes) FILTER (WHERE id = 'e8000000-0000-4000-8000-000000000004') AS n4
-    INTO o FROM public.mail_letter_rows('44444444-4444-4444-8444-444444444444', true, NULL);
+    INTO o FROM public.mail_letter_rows('48484848-4848-4848-8848-484848484848', true, NULL);
   PERFORM pg_temp.ok(o.n1 IS FALSE AND o.n3 IS FALSE, 'NR3b n1 and n3 owe nothing');
   PERFORM pg_temp.ok(o.n4, 'NR3c n4, after n3 in the thread''s order, still owes');
-  SELECT * INTO r FROM public.mail_thread_states('44444444-4444-4444-8444-444444444444', true, NULL)
+  SELECT * INTO r FROM public.mail_thread_states('48484848-4848-4848-8848-484848484848', true, NULL)
    WHERE provider_id = 'c0000000-0000-4000-8000-000000000008' AND thread_key = 'gm:nr';
   PERFORM pg_temp.ok(r.waiting, 'NR3d the thread still waits on n4');
 END $$;
 
 -- NR4: marking n4 too settles the thread, and only that thread.
 DO $$ DECLARE r record; p record; v9 boolean; s record; tw boolean; BEGIN
-  PERFORM pg_temp.ok(public.mail_letter_mark_no_reply('44444444-4444-4444-8444-444444444444',
+  PERFORM pg_temp.ok(public.mail_letter_mark_no_reply('48484848-4848-4848-8848-484848484848',
     'e8000000-0000-4000-8000-000000000004') = 'marked', 'NR4 n4 marked');
-  PERFORM pg_temp.ok(public.mail_letter_mark_no_reply('44444444-4444-4444-8444-444444444444',
+  PERFORM pg_temp.ok(public.mail_letter_mark_no_reply('48484848-4848-4848-8848-484848484848',
     'e8000000-0000-4000-8000-000000000004') = 'marked', 'NR4b marking twice is still marked');
   PERFORM pg_temp.ok((SELECT count(*) FROM public.mail_letter_no_reply_marks) = 2, 'NR4c one mark per letter');
-  SELECT * INTO r FROM public.mail_thread_states('44444444-4444-4444-8444-444444444444', true, NULL)
+  SELECT * INTO r FROM public.mail_thread_states('48484848-4848-4848-8848-484848484848', true, NULL)
    WHERE provider_id = 'c0000000-0000-4000-8000-000000000008' AND thread_key = 'gm:nr';
   PERFORM pg_temp.ok(r.waiting IS FALSE AND r.waiting_since IS NULL, 'NR4d the thread no longer waits');
   PERFORM pg_temp.ok(r.message_count = 4 AND r.last_direction = 'inbound', 'NR4e its letters are all still there');
-  SELECT * INTO p FROM public.list_mail_people('44444444-4444-4444-8444-444444444444', true)
+  SELECT * INTO p FROM public.list_mail_people('48484848-4848-4848-8848-484848484848', true)
    WHERE provider_id = 'c0000000-0000-4000-8000-000000000008';
   PERFORM pg_temp.ok(p.waiting AND p.waiting_since = '2027-02-01 08:00+00', 'NR4f V8''s other thread still waits');
-  SELECT waiting INTO v9 FROM public.mail_thread_states('44444444-4444-4444-8444-444444444444', true, NULL)
+  SELECT waiting INTO v9 FROM public.mail_thread_states('48484848-4848-4848-8848-484848484848', true, NULL)
    WHERE provider_id = 'c0000000-0000-4000-8000-000000000009' AND thread_key = 'gm:nr';
   PERFORM pg_temp.ok(v9, 'NR4g another vendor under the same key still waits');
-  SELECT DISTINCT thread_waiting INTO tw FROM public.mail_thread_letters('44444444-4444-4444-8444-444444444444', 'gm:nr',
+  SELECT DISTINCT thread_waiting INTO tw FROM public.mail_thread_letters('48484848-4848-4848-8848-484848484848', 'gm:nr',
     'c0000000-0000-4000-8000-000000000008', true);
   PERFORM pg_temp.ok(tw IS FALSE, 'NR4h the thread page says it is not waiting');
-  PERFORM pg_temp.ok((SELECT count(*) FROM public.mail_thread_letters('44444444-4444-4444-8444-444444444444', 'gm:nr',
+  PERFORM pg_temp.ok((SELECT count(*) FROM public.mail_thread_letters('48484848-4848-4848-8848-484848484848', 'gm:nr',
     'c0000000-0000-4000-8000-000000000008', true) WHERE no_reply_marked_at IS NOT NULL) = 2, 'NR4i the page names the two marked letters');
 END $$;
 
 -- NR5: marking V10's only letter takes V10 off the header count.
 DO $$ DECLARE s record; BEGIN
-  PERFORM public.mail_letter_mark_no_reply('44444444-4444-4444-8444-444444444444', 'ea000000-0000-4000-8000-000000000001');
-  SELECT * INTO s FROM public.mail_inbox_summary('44444444-4444-4444-8444-444444444444', true, 'UTC');
+  PERFORM public.mail_letter_mark_no_reply('48484848-4848-4848-8848-484848484848', 'ea000000-0000-4000-8000-000000000001');
+  SELECT * INTO s FROM public.mail_inbox_summary('48484848-4848-4848-8848-484848484848', true, 'UTC');
   PERFORM pg_temp.ok(s.waiting_people = 2, 'NR5 the header counts two waiting (got ' || s.waiting_people || ')');
   PERFORM pg_temp.ok(s.oldest_wait_at = '2027-02-01 08:00+00', 'NR5b the oldest wait is no longer V10''s');
-  PERFORM pg_temp.ok((SELECT count(*) FROM public.list_mail_people('44444444-4444-4444-8444-444444444444', true, true)
+  PERFORM pg_temp.ok((SELECT count(*) FROM public.list_mail_people('48484848-4848-4848-8848-484848484848', true, true)
     WHERE provider_id = 'c0000000-0000-4000-8000-00000000000a') = 0, 'NR5c V10 is off the waiting list');
 END $$;
 
@@ -468,19 +468,19 @@ END $$;
 -- same vendor and key, and a later H4 letter still waits.
 INSERT INTO public.procurement_conversations
   (id, restaurant_id, provider_id, direction, channel, message_text, status, thread_key, received_at, sent_at, created_at, email_headers) VALUES
-  ('e8000000-0000-4000-8000-000000000005', '44444444-4444-4444-8444-444444444444', 'c0000000-0000-4000-8000-000000000008',
+  ('e8000000-0000-4000-8000-000000000005', '48484848-4848-4848-8848-484848484848', 'c0000000-0000-4000-8000-000000000008',
    'inbound', 'email', 'One more thing', 'RECEIVED', 'gm:nr', '2027-02-01 12:30+00', NULL, '2027-02-01 12:30+00', '{}'),
   -- A letter the house has queued but not sent is newer, and answers nothing yet.
-  ('e8000000-0000-4000-8000-000000000006', '44444444-4444-4444-8444-444444444444', 'c0000000-0000-4000-8000-000000000008',
+  ('e8000000-0000-4000-8000-000000000006', '48484848-4848-4848-8848-484848484848', 'c0000000-0000-4000-8000-000000000008',
    'outbound', 'email', 'Let me check', 'HOUSE_QUEUED', 'gm:nr', NULL, NULL, '2027-02-01 12:45+00', '{}');
 DO $$ DECLARE r record; tw boolean; BEGIN
   PERFORM pg_temp.ok(public.mail_letter_mark_no_reply('55555555-5555-4555-8555-555555555555',
     'e5000000-0000-4000-8000-000000000001') = 'marked', 'NR6 the other house marks its own letter');
-  SELECT * INTO r FROM public.mail_thread_states('44444444-4444-4444-8444-444444444444', true, NULL)
+  SELECT * INTO r FROM public.mail_thread_states('48484848-4848-4848-8848-484848484848', true, NULL)
    WHERE provider_id = 'c0000000-0000-4000-8000-000000000008' AND thread_key = 'gm:nr';
   PERFORM pg_temp.ok(r.waiting AND r.waiting_since = '2027-02-01 12:30+00',
     'NR6b a letter after the mark waits again, from that letter, whatever another house marked');
-  SELECT DISTINCT thread_waiting INTO tw FROM public.mail_thread_letters('44444444-4444-4444-8444-444444444444', 'gm:nr',
+  SELECT DISTINCT thread_waiting INTO tw FROM public.mail_thread_letters('48484848-4848-4848-8848-484848484848', 'gm:nr',
     'c0000000-0000-4000-8000-000000000008', false);
   PERFORM pg_temp.ok(tw, 'NR6c the thread page says it waits again, a queued letter after it or not');
 END $$;
@@ -489,13 +489,13 @@ END $$;
 DO $$ DECLARE o record; BEGIN
   PERFORM pg_temp.ok(public.mail_letter_unmark_no_reply('55555555-5555-4555-8555-555555555555',
     'e8000000-0000-4000-8000-000000000004') = 'not_found', 'NR7 another house cannot take H4''s mark back');
-  PERFORM pg_temp.ok(public.mail_letter_unmark_no_reply('44444444-4444-4444-8444-444444444444',
+  PERFORM pg_temp.ok(public.mail_letter_unmark_no_reply('48484848-4848-4848-8848-484848484848',
     'e8000000-0000-4000-8000-000000000004') = 'unmarked', 'NR7b n4''s mark taken back');
-  PERFORM pg_temp.ok(public.mail_letter_unmark_no_reply('44444444-4444-4444-8444-444444444444',
+  PERFORM pg_temp.ok(public.mail_letter_unmark_no_reply('48484848-4848-4848-8848-484848484848',
     'e8000000-0000-4000-8000-000000000004') = 'not_marked', 'NR7c twice: nothing to take back');
   SELECT bool_or(owes) FILTER (WHERE id = 'e8000000-0000-4000-8000-000000000003') AS n3,
          bool_or(owes) FILTER (WHERE id = 'e8000000-0000-4000-8000-000000000004') AS n4
-    INTO o FROM public.mail_letter_rows('44444444-4444-4444-8444-444444444444', true, NULL);
+    INTO o FROM public.mail_letter_rows('48484848-4848-4848-8848-484848484848', true, NULL);
   PERFORM pg_temp.ok(o.n4 AND o.n3 IS FALSE, 'NR7d n4 owes again; n3''s own mark still holds');
   PERFORM pg_temp.ok((SELECT count(*) FROM public.mail_letter_no_reply_marks
     WHERE conversation_id = 'e5000000-0000-4000-8000-000000000001') = 1, 'NR7e the other house''s mark is untouched');
@@ -650,7 +650,7 @@ DO $$ DECLARE ks text[]; BEGIN
   PERFORM pg_temp.ok(public.mail_fold('İSTANBUL Çığ Şöför') = 'istanbul cig sofor', 'S7 the fold reads Turkish letters as plain ones');
   PERFORM pg_temp.ok(NOT has_function_privilege('anon', 'public.mail_fold(text)', 'EXECUTE'), 'S7b the fold is not granted to anon');
   PERFORM pg_temp.ok(NOT has_function_privilege('authenticated',
-    'public.list_mail_people(uuid, boolean, boolean, timestamp with time zone, text, integer, text, text, boolean)', 'EXECUTE'),
+    'public.list_mail_people(uuid, boolean, boolean, timestamp with time zone, text, integer, text, text, boolean, uuid)', 'EXECUTE'),
     'S7c the searching list is not granted to authenticated');
 END $$;
 
