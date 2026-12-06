@@ -350,8 +350,12 @@ export interface MailThreadPage {
 /** One owner's or manager's mark on a thread (r112 g2). */
 export interface MailSeenBy {
   name: string;
-  /** Through which letter's time they were shown the thread. */
-  at: string;
+  /**
+   * When they were last shown the thread (mail_thread_seen.updated_at), never the
+   * time of the letter they were shown through. Null when the database did not
+   * say: the line then names them without a time rather than claim one.
+   */
+  at: string | null;
   /** Their mark reaches the thread's newest letter a person wrote in. */
   current: boolean;
 }

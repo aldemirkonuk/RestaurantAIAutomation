@@ -14,7 +14,8 @@ import { MailMotionStyles } from './mail-motion';
 
 export interface SeenBy {
   name: string;
-  at: string;
+  /** When they were last shown the thread; null when the gateway could not say (then no time is printed). */
+  at: string | null;
   current: boolean;
 }
 
@@ -23,7 +24,10 @@ export function seenByWords(seenBy: readonly SeenBy[] | null | undefined): strin
   if (seenBy === undefined) return '';
   if (seenBy === null) return 'Who else has seen this could not be read.';
   if (!seenBy.length) return 'No one else has opened this yet.';
-  return `Seen by ${seenBy.map((s) => (s.current ? `${s.name} ${fmtWhen(s.at)}` : `${s.name}, before the newest letter`)).join(' · ')}`;
+  // The time printed is when they saw it (B5 post-sync walk: it was the newest letter's date).
+  return `Seen by ${seenBy
+    .map((s) => (s.current ? (s.at ? `${s.name} ${fmtWhen(s.at)}` : s.name) : `${s.name}, before the newest letter`))
+    .join(' · ')}`;
 }
 
 export function SeenByLine({ seenBy }: { seenBy: readonly SeenBy[] | null | undefined }) {

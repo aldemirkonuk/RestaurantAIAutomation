@@ -504,7 +504,7 @@ export interface MailThreadPage {
    * Who else in the house has seen it (r112 g2): current owners and managers, the reader left out.
    * [] for staff; null when it could not be read; absent from an older gateway or an older page.
    */
-  seenBy?: { name: string; at: string; current: boolean }[] | null;
+  seenBy?: { name: string; at: string | null; current: boolean }[] | null;
 }
 
 export interface MailSummary {

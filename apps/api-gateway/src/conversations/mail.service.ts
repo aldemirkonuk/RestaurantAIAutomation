@@ -1055,7 +1055,8 @@ export class MailService {
       const newestAt = newest ? Date.parse(String(newest.received_at ?? newest.at)) : NaN;
       return marks.map((r) => ({
         name: named.get(r.user_id) ?? "Someone in the house",
-        at: r.seen_through,
+        // When they saw it; seen_through is only the letter it reached (B5 post-sync walk).
+        at: typeof r.seen_at === "string" ? r.seen_at : null,
         current: Number.isNaN(newestAt) || Date.parse(r.seen_through) >= newestAt,
       }));
     } catch (e) {
