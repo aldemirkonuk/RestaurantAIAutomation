@@ -2511,7 +2511,9 @@ export class HouseLettersService {
     const { restaurantId } = params;
     const userId = assertNamedActor(params.userId, "saved");
     const name = await this.ownSendingAddress(restaurantId, userId, params.address);
-    const body = (params.body ?? "").replace(/\s+$/, "");
+    // trimEnd strips exactly `\s`; `/\s+$/` retried from every space of a run
+    // and took time quadratic in the body (CodeQL js/polynomial-redos, B5).
+    const body = (params.body ?? "").trimEnd();
     if (body.length > MAIL_SIGNATURE_MAX) {
       throw new BadRequestException(`A signature is at most ${MAIL_SIGNATURE_MAX} characters. Nothing was saved.`);
     }
