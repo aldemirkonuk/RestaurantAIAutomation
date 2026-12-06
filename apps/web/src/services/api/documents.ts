@@ -60,8 +60,11 @@ export interface SaleCostCoverage {
   partial: string
   estimate: string
   other: string
+  /** Drinks sold with a cost kept: the units rung on each line, not a count of lines. */
   sales: number
+  /** Drinks sold whose cost was not kept (units, as above). */
   notKept: number
+  /** Voided till lines (a count of lines; they rang no units). */
   voided: number
   estimateDeliveries: {
     orderId: string | null
@@ -324,6 +327,8 @@ export const documentsApi = {
     document: ProcurementDocument
     lines: ProcurementDocumentLine[]
     links: unknown[]
+    /** Set when this session does not hold the house's money: the paper's and its lines' amounts are left out. */
+    amountsWithheld?: true
   }> {
     const { data } = await apiClient.get(`/procurement/documents/${id}`)
     return data

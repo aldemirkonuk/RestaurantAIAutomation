@@ -540,6 +540,31 @@ it('keys every read by the house, so a house switch reads afresh (ADR 0051, RECE
     expect(screen.queryByTestId('correct-field')).toBeNull()
   })
 
+  it('says the amounts are withheld from this reader, and offers no correction or tick (B4 verify 3)', async () => {
+    const r = response({ amountsWithheld: true })
+    // The gateway's cut: the envelope stays, its value and glyphs do not.
+    const lines = (r.canonical.layer1 as { lines: { netPrice: Record<string, unknown> }[] }).lines
+    lines[0].netPrice = { ...lines[0].netPrice, value: null }
+    delete lines[0].netPrice.as_printed
+    documentMock.mockResolvedValue(r)
+    mount()
+    await waitFor(() => expect(screen.getByTestId('amounts-withheld')).toBeTruthy())
+    expect(screen.getByTestId('amounts-withheld').textContent).toMatch(/kept for the house.s owners and managers/)
+    const cells = await screen.findAllByLabelText(/Where Unit price, line 1 came from/)
+    fireEvent.focus(cells[0])
+    expect(screen.queryByTestId('correct-field')).toBeNull()
+    expect(screen.queryByTestId('verify-field')).toBeNull()
+    // The goods are still on the sheet.
+    expect(screen.getAllByTestId('sheet-line').length).toBeGreaterThan(0)
+  })
+
+  it('a reader who holds the money sees no withheld line', async () => {
+    documentMock.mockResolvedValue(response())
+    mount()
+    await screen.findAllByTestId('sheet-line')
+    expect(screen.queryByTestId('amounts-withheld')).toBeNull()
+  })
+
   it('opens the tick as its OWN hold, never the correction form', async () => {
     documentMock.mockResolvedValue(response())
     verifyMock.mockResolvedValue({ revision: 2, entry: {}, document: {} })

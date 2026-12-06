@@ -4,23 +4,27 @@
  *
  * WHY THIS EXISTS
  * ---------------
- * The route answers, for every mapped line on a paper, the good's printed
- * price per bottle on the house's newest OTHER verified paper next to this
- * paper's (r108 g15, `last-printed-prices.ts`; before r108 it was the good's
- * landed lot cost). Either way it is the house's money. It carried only the class-level `JwtAuthGuard`, which checks the house and
+ * The route answers, for every mapped line on a paper, the good's last
+ * printed price per bottle on another verified paper of the house (r108 g15;
+ * before the B4 merge it was `inventory_lots.unit_cost`) next to the paper's
+ * price.
+ * It carried only the class-level `JwtAuthGuard`, which checks the house and
  * never the role, and both web callers (the receipts money card and the
  * embedded document sheet) asked for it whatever the role. Any staff login of
- * the house could read the house's buying prices through it.
+ * the house could read the house's landed costs through it.
  *
  * Everything on the request path is real: `DocumentsController` and its
  * decorators, `JwtAuthGuard`, passport verifying a token signed with
  * @nestjs/jwt, `JwtStrategy`, `RolesGuard`, `AuthService.validateJwtPayload`
  * reading the caller's access row, and the handler itself reading a
  * filter-honouring stub database. So an admitted call is the handler's own
- * answer, and a refused one is a call that never read a paper or a line. The
- * one read the generic stub cannot model (the earlier papers with their lines
- * embedded) is answered by `withPriceBasis` below, from fixture rows, with the
- * house, the paper and the goods filters honoured.
+ * answer, and a refused one is a call that never read a paper or a line.
+ *
+ * One seam is replaced, and only one: the read of the good's earlier papers
+ * (`readLastPrintedPrices`, behind the controller's `lastPrintedPrices`). It
+ * is a PostgREST embedded `!inner` join the shared stub cannot answer, and it
+ * has its own spec (`last-printed-prices.spec.ts`). The spy records every call,
+ * so a refused caller is also shown never to reach it (B4 merge, 2026-12-05).
  *
  * Tests marked [REVERT-FAILS] fail with the route's `@UseGuards(RolesGuard)`
  * and `@Roles("owner", "manager")` removed (checked 2026-12-04).
@@ -55,14 +59,14 @@ import { DeliveryService } from "../canonical/delivery.service";
 import { DeliveryStockService } from "../canonical/delivery-stock.service";
 import { LineMappingService } from "../canonical/line-mapping.service";
 import { SealChallengeService } from "../../common/seal/seal-challenge.service";
+import type { Earlier } from "./last-printed-prices";
+import { perBottlePrinted, type PerBottle } from "./price-move";
 
 const SECRET = "test-secret-for-price-moves-needs-a-manager";
 const HOUSE_A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const HOUSE_B = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const DOC = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
 const GOOD = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
-const EARLIER = "dddddddd-dddd-4ddd-8ddd-000000000001";
-const ELSEWHERE = "dddddddd-dddd-4ddd-8ddd-00000000000b";
 
 const PEOPLE = {
   staff: "11111111-1111-4111-8111-111111111111",
@@ -102,106 +106,10 @@ const HANDLER_TABLES = [
   "procurement_documents",
   "restaurants",
   "procurement_document_lines",
-  "document_corrections",
-  "inventory_lots",
 ];
-
-/** The basis read's columns hold this embed (last-printed-prices.ts). */
-const BASIS_EMBED = "procurement_document_lines!inner(";
-
-/**
- * Verified papers the basis read may answer from. House B's paper comes first
- * and is cheaper, so a basis read that dropped both house filters (the
- * paper's and the embedded line's) would say "was 1.00", never "was 10.00".
- */
-const EARLIER_PAPERS = [
-  {
-    id: ELSEWHERE,
-    restaurant_id: HOUSE_B,
-    status: "verified",
-    currency: "USD",
-    verified_at: "2026-11-02T00:00:00Z",
-    doc_date: "2026-11-02",
-    provider_id: "vendor-b",
-    procurement_document_lines: [
-      { inventory_id: GOOD, restaurant_id: HOUSE_B, line_total: 1, qty: 1, uom: "bottle" },
-    ],
-  },
-  {
-    id: EARLIER,
-    restaurant_id: HOUSE_A,
-    status: "verified",
-    currency: "USD",
-    verified_at: "2026-11-01T00:00:00Z",
-    doc_date: "2026-11-01",
-    provider_id: "vendor-a",
-    procurement_document_lines: [
-      { inventory_id: GOOD, restaurant_id: HOUSE_A, line_total: 10, qty: 1, uom: "bottle" },
-    ],
-  },
-];
-
-/**
- * `readLastPrintedPrices` reads earlier papers with their lines embedded and
- * filtered (`!inner`, `not in`), which the generic stub does not model. That
- * one read is answered here, recorded in `db.ops` like any other, honouring
- * what a gate test depends on: the house, "never this paper", "verified", the
- * money, and the goods asked for. Every other read stays the generic stub's.
- */
-function withPriceBasis(db: StubDb): StubDb {
-  const plain = db.supabase.from.bind(db.supabase);
-  db.supabase.from = (table: string) => {
-    const builder = plain(table);
-    if (table !== "procurement_documents") return builder;
-    const select = builder.select.bind(builder);
-    builder.select = (columns?: string, opts?: unknown) =>
-      columns?.includes(BASIS_EMBED) ? basisRead(db, columns) : select(columns, opts);
-    return builder;
-  };
-  return db;
-}
-
-function basisRead(db: StubDb, columns: string) {
-  const top: [string, string, unknown][] = [];
-  const lines: [string, string, unknown][] = [];
-  let limit = Infinity;
-  const chain: any = {};
-  for (const op of ["eq", "neq", "ilike", "in", "gt", "gte", "lt", "not", "or"]) {
-    chain[op] = (column: string, a?: unknown, b?: unknown) => {
-      const v = op === "not" ? [a, b] : a;
-      (column.startsWith("procurement_document_lines.") ? lines : top).push([op, column, v]);
-      return chain;
-    };
-  }
-  chain.order = () => chain;
-  chain.limit = (n: number) => ((limit = n), chain);
-  const holds = (row: Record<string, any>, [op, col, v]: [string, string, any]) => {
-    const x = row[col.replace("procurement_document_lines.", "")];
-    if (op === "eq") return x === v;
-    if (op === "neq") return x !== v;
-    if (op === "ilike") return String(x).toLowerCase() === String(v).toLowerCase();
-    if (op === "in") return (v as unknown[]).includes(x);
-    if (op === "gt") return Number(x) > Number(v);
-    return true; // gte/lt/not/or narrow further; this fixture never needs them.
-  };
-  chain.then = (res: (v: unknown) => unknown, rej?: (e: unknown) => unknown) => {
-    db.ops.push({ table: "procurement_documents", op: "select", filters: [], columns });
-    const data = EARLIER_PAPERS.filter((p) => top.every((f) => holds(p, f)))
-      .map((p) => ({
-        ...p,
-        procurement_document_lines: p.procurement_document_lines.filter((l) =>
-          lines.every((f) => holds(l, f)),
-        ),
-      }))
-      .filter((p) => p.procurement_document_lines.length > 0)
-      .slice(0, limit);
-    return Promise.resolve({ data, error: null }).then(res, rej);
-  };
-  return chain;
-}
 
 function world(): StubDb {
-  return withPriceBasis(makeStubDb({
+  return makeStubDb({
     users: (Object.keys(PEOPLE) as Who[]).map((who) => ({
       user_id: PEOPLE[who],
       email: `${who}@house.test`,
@@ -218,7 +126,7 @@ function world(): StubDb {
     })),
     restaurants: [{ id: HOUSE_A, currency: "USD" }],
     procurement_documents: [
-      { id: DOC, restaurant_id: HOUSE_A, currency: "USD", status: "pending_review" },
+      { id: DOC, restaurant_id: HOUSE_A, currency: "USD" },
     ],
     procurement_document_lines: [
       {
@@ -229,12 +137,12 @@ function world(): StubDb {
         description: "Albariño 2022",
         uom: "bottle",
         unit_price: 11.8,
-        line_total: 11.8,
         qty: 1,
+        line_total: 11.8,
         inventory_id: GOOD,
       },
     ],
-  }));
+  });
 }
 
 let app: INestApplication;
@@ -249,9 +157,17 @@ const tokenFor = (who: Who) =>
     restaurantId: HOUSE_OF[who],
   });
 const ORIGINAL_SECRET = process.env.JWT_SECRET;
+/** The good's last other verified paper printed it at 10.00 a bottle. */
+const EARLIER = new Map<string, Earlier>([
+  [GOOD, { price: perBottlePrinted({ line_total: 10, qty_bottles: null, qty: 1, uom: "bottle" }) as PerBottle, formatMl: null }],
+]);
+let earlierRead: jest.SpyInstance;
 
 beforeAll(async () => {
   process.env.JWT_SECRET = SECRET;
+  earlierRead = jest
+    .spyOn(DocumentsController.prototype as any, "lastPrintedPrices")
+    .mockImplementation(async () => EARLIER);
   db = world();
   const auth = new AuthService(
     new JwtService({}),
@@ -292,6 +208,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  earlierRead?.mockRestore();
   await app?.close();
   if (ORIGINAL_SECRET === undefined) delete process.env.JWT_SECRET;
   else process.env.JWT_SECRET = ORIGINAL_SECRET;
@@ -299,6 +216,7 @@ afterAll(async () => {
 
 beforeEach(() => {
   db.ops.length = 0;
+  earlierRead.mockClear();
 });
 
 async function priceMoves(who: Who) {
@@ -316,29 +234,31 @@ const handlerReads = () =>
 
 describe("price moves are refused to anyone who does not hold the house's money", () => {
   it.each(["staff", "unroled", "demoted"] as const)(
-    "[REVERT-FAILS] %s: 403 from RolesGuard, and no paper or line is read",
+    "[REVERT-FAILS] %s: 403 from RolesGuard, and no paper, line or earlier price is read",
     async (who) => {
       const res = await priceMoves(who);
       expect(res.status).toBe(403);
       expect(res.body?.message).toBe("Forbidden resource");
       expect(JSON.stringify(res.body)).not.toContain("10.00");
       expect(handlerReads()).toEqual([]);
+      expect(earlierRead).not.toHaveBeenCalled();
     },
   );
 
   it("an owner of another house passes the role gate but is told the paper is not theirs", async () => {
     // The house is the token's, never the request's: house B's owner holds
     // money at house B, so RolesGuard admits them, and the handler scopes the
-    // paper to house B and answers 404 in words before any line is read.
+    // paper to house B and answers 404 in words before any lot is read.
     const res = await priceMoves("ownerOfB");
     expect(res.status).toBe(404);
     expect(res.body?.message).toMatch(/not one of this house's/);
     expect(handlerReads()).toEqual(["procurement_documents"]);
+    expect(earlierRead).not.toHaveBeenCalled();
   });
 });
 
 describe.each(["owner", "manager"] as const)("as %s of the house", (who) => {
-  it("reads the price move, answered by the handler from this house's last other verified paper", async () => {
+  it("reads the price move, answered by the handler from this house's earlier paper", async () => {
     const res = await priceMoves(who);
     expect(res.status).toBe(200);
     expect(res.body.lines[0]).toMatchObject({
@@ -346,11 +266,14 @@ describe.each(["owner", "manager"] as const)("as %s of the house", (who) => {
       moved: true,
       sentence: "was 10.00, now 11.80, up 18 percent",
     });
-    expect(handlerReads()).toContain("procurement_document_lines");
-    const basis = db.ops.filter(
-      (op) => op.table === "procurement_documents" && op.columns?.includes(BASIS_EMBED),
-    );
-    expect(basis.length).toBeGreaterThan(0);
+    expect(handlerReads()).toEqual([
+      "procurement_documents",
+      "restaurants",
+      "procurement_document_lines",
+    ]);
+    expect(earlierRead).toHaveBeenCalledTimes(1);
+    const [paperId, currency, goods, house] = earlierRead.mock.calls[0];
+    expect([paperId, currency, goods, house]).toEqual([DOC, "USD", [GOOD], HOUSE_A]);
   });
 });
 

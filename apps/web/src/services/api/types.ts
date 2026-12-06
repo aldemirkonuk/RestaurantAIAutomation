@@ -675,7 +675,12 @@ export interface ToastSalesResponse {
 
 export interface DashboardStats {
   totalWines: number;
+  /** Stock of the drinks kept in bottles only (B4: other units are not added in). */
   totalBottles: number;
+  /** Goods whose stock is a count of bottles; absent from a gateway older than B4. */
+  itemsInBottles?: number;
+  /** Goods kept in another unit (g, ml, each, keg...), counted but not summed. */
+  itemsInOtherUnits?: number;
   totalVolumeMl: number;
   totalVolumeOz: number;
   lowStockItems: number;

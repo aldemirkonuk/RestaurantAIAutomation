@@ -172,8 +172,8 @@ beforeAll(async () => {
       // Batch B3 (#2910) gave the controller the till-history service; this
       // spec asks none of its routes.
       { provide: PosHistoryImportService, useValue: {} },
-      // Batch B5 (2854b18b8) gave it the day-import route, which needs both of
-      // these; this spec asks neither.
+      // Batch B4 gave it the one-day till import and the house's organisation
+      // read (POST /pos-hub/import/:restaurantId/day); this spec asks neither.
       { provide: PosDayImportService, useValue: {} },
       { provide: OrganizationsService, useValue: {} },
     ],

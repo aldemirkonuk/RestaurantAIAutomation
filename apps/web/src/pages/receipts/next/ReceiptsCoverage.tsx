@@ -40,7 +40,7 @@ export function coverageSentence(c: SaleCostCoverage): string {
     parts.push(`${m(c.estimate)} on an estimate from ${plural(c.estimateDeliveries.length, 'delivery', 'deliveries')}`);
   if (n(c.other) !== 0) parts.push(`${m(c.other)} on a basis this page does not name`);
   const tail = parts.length > 1 ? `${parts.slice(0, -1).join(', ')}, ${parts[parts.length - 1]}` : parts[0];
-  const lost = c.notKept > 0 ? ` ${plural(c.notKept, 'sale kept no cost and is', 'sales kept no cost and are')} not in it.` : '';
+  const lost = c.notKept > 0 ? ` ${plural(c.notKept, 'drink kept no cost and is', 'drinks kept no cost and are')} not in it.` : '';
   return `Last ${c.days} days the till's drinks cost ${m(c.total)}: ${tail}.${lost}`;
 }
 

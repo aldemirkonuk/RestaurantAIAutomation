@@ -94,6 +94,11 @@ import {
   assertHoldsHouseMoney,
   doorEchoOf,
   holdsHouseMoney,
+  withholdCanonicalAmounts,
+  withholdCorrectionAmounts,
+  withholdLineAmounts,
+  withholdListedAmounts,
+  withholdSpineDocumentAmounts,
 } from "./document-money-gate";
 
 /**
@@ -571,7 +576,8 @@ export class DocumentsController {
     summary: "One document as the canonical Mudavym document (ADR 0104)",
     description:
       "The three-layer canonical object, the delivery spine it sits on, the other documents on those deliveries, and a one-hour signed link to the original. READ-ONLY: no corrections, no claims, no writes of any kind. " +
-      "A read that FAILED is reported in `failedRead` and the affected field is null — never an empty array, which would render as 'this document is on no delivery' (ADR 0067). `deliveries: []` is a real answer and means exactly that.",
+      "A read that FAILED is reported in `failedRead` and the affected field is null — never an empty array, which would render as 'this document is on no delivery' (ADR 0067). `deliveries: []` is a real answer and means exactly that. " +
+      "Open to every signed-in person at the house, because the door frame counts a paper's lines from it. A session that does not hold the house's money gets every amount blanked (`value: null`, no `as_printed`) with the shape kept, the spine documents without `total`, correction-log values on amounts blanked, money verdicts without their figures, and `amountsWithheld: true` at the root.",
   })
   async canonicalDocument(
     @Param("id") id: string,
@@ -650,8 +656,25 @@ export class DocumentsController {
         )
       : null;
 
+    /**
+     * B4 verify 3 (2026-12-05): this read sent staff every price, tax and total
+     * on the paper while `GET :id` withheld them. Same rule as that route and
+     * the list (`holdsHouseMoney`), cut in `document-money-gate.ts`: the
+     * canonical object keeps its shape with the amounts blanked, the spine's
+     * documents lose their totals, a correction on an amount loses its values,
+     * and the root says `amountsWithheld: true`. The read stays open to staff,
+     * because the door frame counts a paper's lines from it (r24).
+     */
+    const holder = holdsHouseMoney(user?.role ?? null);
+    const spineFor = (rows: typeof deliveries) =>
+      holder || !rows
+        ? rows
+        : rows.map((d) => ({ ...d, documents: d.documents.map(withholdSpineDocumentAmounts) }));
+    const shownSiblings = holder || !siblings ? siblings : siblings.map(withholdSpineDocumentAmounts);
+    const shownLog = log.ok ? (holder ? log.value : log.value.map(withholdCorrectionAmounts)) : null;
+
     return {
-      canonical: built.value,
+      canonical: holder ? built.value : withholdCanonicalAmounts(built.value),
       /**
        * The paper's and the house's money codes, as /price-moves compares them
        * (trimmed, upper-cased). NULL is "not known or not read", never a match.
@@ -663,8 +686,8 @@ export class DocumentsController {
       // NULL means the read failed and `failedRead` says so. An empty array
       // means the reads succeeded and this document is on no delivery — the
       // page then collapses the spine and shows the sheet alone.
-      deliveries,
-      siblings,
+      deliveries: spineFor(deliveries),
+      siblings: shownSiblings,
       /**
        * ADR 0104 D5. NULL means the log could not be read and `failedRead` says
        * so; `[]` means the reads succeeded and nobody has corrected or verified
@@ -672,7 +695,7 @@ export class DocumentsController {
        * render as "this document has never been touched", which is the sentence
        * a vendor dispute gets argued from.
        */
-      corrections: log.ok ? log.value : null,
+      corrections: shownLog,
       original: {
         ...original,
         contentType: (row?.content_type as string) ?? null,
@@ -695,6 +718,7 @@ export class DocumentsController {
       // a schema lag, a partial failure. Absent when there is nothing to say.
       ...(built.notes?.length ? { notes: built.notes } : {}),
       ...(failedRead.length ? { failedRead } : {}),
+      ...(holder ? {} : { amountsWithheld: true as const }),
     };
   }
 
@@ -994,7 +1018,10 @@ export class DocumentsController {
         user.restaurantId,
         body.forDocumentId,
         body.lines,
-        body.orderId ?? null,
+        // The house-checked order, never the body's raw id: a paper with no
+        // linked order takes this one as its own, so another house's order
+        // id would otherwise land on this house's delivery (row 1.3).
+        ids.orderId,
       );
       if (!read.ok) throw new HttpException(read.error, read.status);
       paper = read.value;
@@ -1945,8 +1972,14 @@ export class DocumentsController {
     // r41 gap 2: the summary view leaves the paper off each row, after every
     // field above was derived from it (list-summary.ts).
     if (wantsSummary(view)) items.forEach(leaveOutThePaper);
+    // B4 verify (2026-12-05): staff saw every paper's total in /receipts'
+    // lanes. A session that does not hold the house's money gets each row
+    // without its amounts, and the list says so at its root.
+    const holder = holdsHouseMoney(user?.role ?? null);
+    if (!holder) items.forEach((row) => withholdListedAmounts(row as Record<string, unknown>));
+    const withheld = holder ? {} : { amountsWithheld: true as const };
 
-    if (!orderId) return { items, hasMore, nextBefore, nextBeforeId };
+    if (!orderId) return { items, hasMore, nextBefore, nextBeforeId, ...withheld };
 
     const { data: order, error: orderError } = await orderRead!;
     // A FAILED READ IS NOT AN ORDER WITHOUT A CURRENCY (ADR 0067). The screen
@@ -1955,6 +1988,7 @@ export class DocumentsController {
     if (orderError)
       return {
         items,
+        ...withheld,
         order: {
           id: orderId,
           currency: null,
@@ -1971,6 +2005,7 @@ export class DocumentsController {
     } | null;
     return {
       items,
+      ...withheld,
       order: {
         id: orderId,
         currency: orderRow?.currency ?? null,
@@ -2096,7 +2131,7 @@ export class DocumentsController {
     if (!paper)
       throw new HttpException("This paper is not one of this house's, so no change is shown.", HttpStatus.NOT_FOUND);
     // Lot and sale costs are the house's money; the figures are spoken in it.
-    // A failed read is a 500 in words, never figures with no money (ADR 0051).
+    // B4 merge verify: a failed read is said, never spoken as "no currency".
     const { data: house, error: houseErr } = await client.from("restaurants").select("currency").eq("id", rid).maybeSingle();
     if (houseErr) throw fail("The house's currency", houseErr);
     const currency = ((house as { currency?: string | null } | null)?.currency ?? "").trim().toUpperCase() || null;
@@ -2778,7 +2813,7 @@ export class DocumentsController {
         }
       : null;
 
-    return {
+    const out = {
       document: {
         ...doc,
         imageUrl,
@@ -2787,10 +2822,18 @@ export class DocumentsController {
         filedAtReason: fxError
           ? `The rate this paper was filed at could not be read (${fxError.message}).`
           : null,
-      },
-      lines: lines ?? [],
+      } as Record<string, unknown>,
+      lines: (lines ?? []) as Record<string, unknown>[],
       links: links ?? [],
     };
+    // B4 verify 2 (2026-12-05): the list withholds a paper's amounts from a
+    // session that does not hold the house's money, and this read by id gave
+    // them all back. Same rule, same columns, and the lines' prices with them;
+    // the answer says so at its root, as the list does.
+    if (holdsHouseMoney(user?.role ?? null)) return out;
+    withholdListedAmounts(out.document);
+    out.lines.forEach(withholdLineAmounts);
+    return { ...out, amountsWithheld: true as const };
   }
 
   /**

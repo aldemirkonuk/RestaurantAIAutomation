@@ -172,7 +172,12 @@ export class DashboardSummaryDto {
 
 export class DashboardStatsDto {
   @ApiProperty() totalWines: number;
+  /** Stock of the drinks kept in bottles only; other units are not added in. */
   @ApiProperty() totalBottles: number;
+  @ApiProperty({ description: "Goods whose stock is a count of bottles (totalBottles sums these)" })
+  itemsInBottles: number;
+  @ApiProperty({ description: "Goods kept in another unit (g, ml, each, keg...), counted but not added to totalBottles" })
+  itemsInOtherUnits: number;
   @ApiProperty() totalVolumeMl: number;
   @ApiProperty() totalVolumeOz: number;
   @ApiProperty() lowStockItems: number;

@@ -691,57 +691,115 @@ DROP_FUNCTION_RE = re.compile(
     r"\bDROP\s+FUNCTION\s+(?:IF\s+EXISTS\s+)?(?:\"?public\"?\.)?\"?([a-zA-Z_][a-zA-Z0-9_]*)\"?",
     re.I,
 )
+# A function is one OVERLOAD per argument list, not one name (B4 merge train,
+# 2026-12-05). The batch first dropped main's 10-argument return_glass_pour
+# overload beside the 6-argument one 20290406100700 creates; read by name
+# alone, that DROP took the 6-argument function with it, and the guard said no
+# migration defines a function the local stack shows defined. (The drop is now
+# deferred past the deploy window, tech-debt.d/2026-12-05-train-04-inventory-
+# invoices.md; it will land as its own migration and hit the same case.) The replay now keeps an argument-type signature
+# per CREATE and resolves a DROP that names an argument list as Postgres does,
+# erring only toward "dropped": see _drop_overload.
+_PG_TYPE_ALIASES = {
+    "int": "integer", "int4": "integer", "int8": "bigint", "int2": "smallint",
+    "bool": "boolean", "float8": "double precision", "float4": "real",
+    "decimal": "numeric", "varchar": "character varying", "char": "character",
+    "timestamptz": "timestamp with time zone",
+    "timestamp": "timestamp without time zone",
+    "timetz": "time with time zone", "time": "time without time zone",
+}
+_PG_MULTIWORD_TYPES = (
+    "double precision", "timestamp with time zone", "timestamp without time zone",
+    "time with time zone", "time without time zone", "character varying", "bit varying",
+)
+_PG_ARG_MODES = ("in", "out", "inout", "variadic")
 
 
-def _paren_args(stmt: str, start: int) -> str | None:
-    """The text inside the argument list that opens at `start` (after white
-    space), or None when no list follows -- `DROP FUNCTION f;` names no
-    signature and drops every overload."""
-    i = start
-    while i < len(stmt) and stmt[i].isspace():
+def _split_top_level(text: str) -> list[str]:
+    parts, depth, cur = [], 0, []
+    for ch in text:
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+        if ch == "," and depth == 0:
+            parts.append("".join(cur))
+            cur = []
+        else:
+            cur.append(ch)
+    if "".join(cur).strip():
+        parts.append("".join(cur))
+    return parts
+
+
+def _arg_list_after(stmt: str, pos: int) -> str | None:
+    """The text inside the parentheses that open at or after `pos`, or None."""
+    i = pos
+    while i < len(stmt) and stmt[i] in " \t\r\n\"":
         i += 1
     if i >= len(stmt) or stmt[i] != "(":
         return None
-    depth, quote = 0, False
+    depth = 0
     for j in range(i, len(stmt)):
-        c = stmt[j]
-        if quote:
-            quote = c != "'"
-        elif c == "'":
-            quote = True
-        elif c in "([":
+        if stmt[j] == "(":
             depth += 1
-        elif c in ")]":
+        elif stmt[j] == ")":
             depth -= 1
             if depth == 0:
                 return stmt[i + 1 : j]
     return None
 
 
-def _arity(args: str) -> int:
-    """How many arguments identify the overload: top-level commas, OUT ones
-    left out (PostgreSQL ignores them in a function's identity, so a DROP
-    lists none of them)."""
-    parts: list[str] = []
-    depth, quote, cur = 0, False, ""
-    for c in args:
-        if quote:
-            quote = c != "'"
-        elif c == "'":
-            quote = True
-        elif c in "([":
-            depth += 1
-        elif c in ")]":
-            depth -= 1
-        elif c == "," and depth == 0:
-            parts.append(cur)
-            cur = ""
-            continue
-        cur += c
-    parts.append(cur)
-    return sum(
-        1 for a in parts if a.strip() and a.split()[0].upper() != "OUT"
-    )
+def _signature(args: str) -> tuple[str, ...] | None:
+    """The identity argument types of an argument list, normalised; None if unreadable."""
+    sig: list[str] = []
+    for raw in _split_top_level(args):
+        part = re.split(r"\s+(?:default\b|=)", raw.strip(), maxsplit=1, flags=re.I)[0]
+        part = re.sub(r"\s+", " ", part.strip().lower())
+        if not part:
+            return None
+        words = part.split(" ")
+        mode = "in"
+        if words[0] in _PG_ARG_MODES:
+            mode = words.pop(0)
+        if not words:
+            return None
+        rest = " ".join(words)
+        if not any(rest.startswith(t) for t in _PG_MULTIWORD_TYPES) and len(words) > 1:
+            rest = " ".join(words[1:])  # the first word is the argument's name
+        rest = re.sub(r"\s*\([^)]*\)", "", rest).strip().split(".")[-1].strip('"')
+        array = rest.endswith("[]")
+        base = rest[:-2].strip() if array else rest
+        base = _PG_TYPE_ALIASES.get(base, base)
+        if not re.match(r"^[a-z_][a-z0-9_ ]*$", base):
+            return None
+        if mode != "out":
+            sig.append(base + ("[]" if array else ""))
+    return tuple(sig)
+
+
+def _drop_overload(sigs: dict, name: str, args: str | None) -> None:
+    """Replay `DROP FUNCTION name[(args)]` the way Postgres resolves it.
+
+    No argument list, or one this cannot read: every overload goes (the
+    behaviour before overloads were tracked). A list matching a known
+    overload: that one goes. A list whose ARGUMENT COUNT matches no known
+    overload: nothing goes -- no alias normalisation can change a count, so
+    Postgres has no such function either and `IF EXISTS` makes it a no-op.
+    Same count, different types: every overload goes, since an alias this
+    does not normalise could be hiding a real match. Every doubt resolves
+    toward "dropped", so the guard can only ever fail more, never pass more.
+    """
+    known = sigs.get(name)
+    if not known:
+        return
+    sig = _signature(args) if args is not None else None
+    if sig is None:
+        known.clear()
+    elif sig in known:
+        known.discard(sig)
+    elif any(k is None or len(k) == len(sig) for k in known):
+        known.clear()
 
 
 # Non-public schemas are not PostgREST's `public` namespace and are skipped.
@@ -764,15 +822,7 @@ def declared_relations(
     undoes them.
     """
     relations: set[str] = set()
-    # Each function name's live overloads, by arity. A DROP that names a
-    # signature drops THAT overload, not the name: 20290406101300 drops the
-    # 10-argument return_glass_pour and keeps the 6-argument one, and a
-    # name-only set read that as "no return_glass_pour" (B5, 2026-12-05).
-    # Arity is the identity used because it can be read without a type
-    # parser; two overloads of one arity are dropped together, which can only
-    # report a missing function, never hide one. None is a CREATE whose list
-    # could not be read.
-    overloads: dict[str, set[int | None]] = {}
+    sigs: dict[str, set] = {}
     files = sorted(p for p in migrations.glob("*.sql") if p.name not in exclude)
     for f in files:
         text = strip_sql_comments(f.read_text(encoding="utf-8", errors="replace"))
@@ -798,23 +848,13 @@ def declared_relations(
                     if re.match(r"^[a-zA-Z_][a-zA-Z0-9_]*$", name):
                         relations.discard(name.lower())
             for m in CREATE_FUNCTION_RE.finditer(stmt):
-                args = _paren_args(stmt, m.end())
-                overloads.setdefault(m.group(1).lower(), set()).add(
-                    None if args is None else _arity(args)
+                args = _arg_list_after(stmt, m.end())
+                sigs.setdefault(m.group(1).lower(), set()).add(
+                    _signature(args) if args is not None else None
                 )
             for m in DROP_FUNCTION_RE.finditer(stmt):
-                name = m.group(1).lower()
-                args = _paren_args(stmt, m.end())
-                live = overloads.get(name, set())
-                if args is None:
-                    live.clear()
-                else:
-                    n = _arity(args)
-                    # An unreadable CREATE may be this overload: drop it too.
-                    live.discard(n if n in live else None)
-                if not live:
-                    overloads.pop(name, None)
-    functions = {name for name, live in overloads.items() if live}
+                _drop_overload(sigs, m.group(1).lower(), _arg_list_after(stmt, m.end()))
+    functions = {name for name, known in sigs.items() if known}
     return relations, functions, len(files)
 
 
@@ -1445,6 +1485,44 @@ def self_test() -> int:  # noqa: PLR0915  (a flat list of cases reads better her
             check("an unresolvable base raises rather than exempting nothing", raised)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
+
+    # -- D. a DROP FUNCTION names one overload, not a name (B4, 2026-12-05) ---
+    print("\n== D. function overloads in the migration replay")
+    otmp = pathlib.Path(tempfile.mkdtemp(prefix="cqte-overload-"))
+    try:
+        def fns_after(*sql: str) -> set[str]:
+            for old in otmp.glob("*.sql"):
+                old.unlink()
+            for i, text in enumerate(sql):
+                (otmp / f"2026010100000{i}_m.sql").write_text(text, encoding="utf-8")
+            return declared_relations(otmp)[1]
+
+        two = (
+            "create function public.f(p_a uuid, p_b int default 1) returns void as $$ begin end $$ language plpgsql;\n"
+            "create function public.f(uuid, integer, text) returns void as $$ begin end $$ language plpgsql;\n"
+        )
+        check(
+            "dropping one of two overloads by its argument types keeps the name",
+            "f" in fns_after(two, "drop function if exists public.f(uuid, integer, text);\n"),
+        )
+        check(
+            "dropping both overloads removes the name (the case above discriminates)",
+            "f" not in fns_after(two, "drop function public.f(uuid, integer, text);\ndrop function public.f(uuid, int4);\n"),
+        )
+        check(
+            "a DROP with no argument list removes every overload",
+            "f" not in fns_after(two, "drop function if exists public.f;\n"),
+        )
+        check(
+            "a DROP of an argument count no overload has is a no-op, as in Postgres",
+            "f" in fns_after(two, "drop function if exists public.f(uuid, uuid, uuid, uuid);\n"),
+        )
+        check(
+            "same count, unmatched types: the doubt resolves toward 'dropped'",
+            "f" not in fns_after(two, "drop function if exists public.f(text, text, text);\n"),
+        )
+    finally:
+        shutil.rmtree(otmp, ignore_errors=True)
 
     print()
     if failures:

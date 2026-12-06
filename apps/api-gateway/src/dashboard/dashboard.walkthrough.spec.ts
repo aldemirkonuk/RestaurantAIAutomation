@@ -430,4 +430,50 @@ describe("DashboardService — the founder walk-through, 2026-10-01", () => {
       );
     });
   });
+
+  describe("B4 verify (2026-12-05) — 'In the cellar' adds only goods kept in bottles", () => {
+    const row = (id: string, over: Record<string, unknown>) => ({
+      id,
+      stock_live: 0,
+      bottle_size_ml: 750,
+      kind: "wine",
+      uom: "bottle",
+      ...over,
+    });
+
+    it("[REVERT-FAILS] 2,000 g of flour and 12 bottles read 12 bottles, with the flour counted apart", async () => {
+      db.getClient.mockReturnValue(
+        makeClient({
+          restaurants: CHICAGO,
+          restaurant_inventory: [
+            row("w1", { stock_live: 12 }),
+            row("f1", { kind: "food", uom: "g", stock_live: 2000, bottle_size_ml: null }),
+            row("s1", { kind: "supply", uom: "each", stock_live: 40, bottle_size_ml: null }),
+          ],
+        }),
+      );
+      const stats: any = await service.getStats("r1");
+      expect(stats.totalBottles).toBe(12);
+      expect(stats.totalVolumeMl).toBe(9000);
+      expect(stats.itemsInBottles).toBe(1);
+      expect(stats.itemsInOtherUnits).toBe(2);
+      expect(stats.totalWines).toBe(3);
+    });
+
+    it("a drink kept by the litre or the keg is not a bottle either", async () => {
+      db.getClient.mockReturnValue(
+        makeClient({
+          restaurants: CHICAGO,
+          restaurant_inventory: [
+            row("w1", { stock_live: 6 }),
+            row("k1", { kind: "beer", uom: "keg", stock_live: 3 }),
+            row("l1", { kind: "spirit", uom: "ml", stock_live: 700 }),
+          ],
+        }),
+      );
+      const stats: any = await service.getStats("r1");
+      expect(stats.totalBottles).toBe(6);
+      expect(stats.itemsInOtherUnits).toBe(2);
+    });
+  });
 });

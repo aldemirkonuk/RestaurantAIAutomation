@@ -280,6 +280,26 @@ describe('VerdictBlock (ADR 0104 D4)', () => {
     expect(container.textContent).toMatch(/no arithmetic to check/)
   })
 
+  it('names no amount to a reader the amounts are withheld from, and never says "off by 0,00" (B4 verify 3)', () => {
+    const d = doc()
+    d.layer3.lines = [adjudicated({ verdict: 'short_ship', received: 10, billed: 12, moneyAtRisk: null })]
+    d.layer1.totals = { ...totals(), taxInclusiveAmount: env<number>(null) }
+    d.layer3.tiesOut = false
+    d.layer3.tieOutDeltaCents = null
+    const { container, getByTestId } = render(<VerdictBlock doc={d} states={['RECONCILING']} amountsWithheld />)
+    const text = container.textContent ?? ''
+    expect(text).toMatch(/billed 12 bottles, received 10 bottles/)
+    expect(getByTestId('money-at-risk').textContent).toBe('the amount at risk is for owners and managers')
+    expect(text).not.toMatch(/not yet computed/)
+    expect(text).not.toMatch(/\bbilled —/)
+    expect(text).not.toMatch(/· ·/)
+    expect(getByTestId('tie-out-sentence').textContent).toBe('The lines do not add up to the stated total.')
+    // And a reader who holds the money but whose delta was never measured is
+    // not told "off by ₺0,00" either.
+    const { getAllByTestId } = render(<VerdictBlock doc={d} />)
+    expect(getAllByTestId('tie-out-sentence')[1].textContent).not.toMatch(/off by/)
+  })
+
   it('keeps the untestable tie-out separate from a passing one', () => {
     const d = doc()
     d.layer3.tiesOut = null

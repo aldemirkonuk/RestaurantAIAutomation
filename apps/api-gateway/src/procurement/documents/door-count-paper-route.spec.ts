@@ -98,6 +98,26 @@ describe("door count of a paper (r24)", () => {
     expect(h.calls.record).toEqual([]);
   });
 
+  it("another house's order named for a paper with no linked order never reaches the delivery", async () => {
+    const FOREIGN = "0ccccccc-cccc-4ccc-8ccc-cccccccccccc";
+    const h = harness();
+    h.db.answers.procurement_document_links = { data: [], error: null };
+    // houseIdsFor counts the order within this house: none.
+    h.db.answers.procurement_orders = { data: null, error: null, count: 0 };
+    const out = (await h.controller.doorCount(body({ orderId: FOREIGN }), user as never)) as Record<string, unknown>;
+    expect(h.calls.create[0]).toMatchObject({ orderId: null });
+    expect(JSON.stringify(h.calls.create)).not.toContain(FOREIGN);
+    expect(out.countedFor).toEqual({ documentId: PAPER, orderId: null });
+  });
+
+  it("this house's own order named for a paper with no linked order is kept", async () => {
+    const h = harness();
+    h.db.answers.procurement_document_links = { data: [], error: null };
+    h.db.answers.procurement_orders = { data: null, error: null, count: 1 };
+    await h.controller.doorCount(body({ orderId: ORDER }), user as never);
+    expect(h.calls.create[0]).toMatchObject({ orderId: ORDER });
+  });
+
   it("a count with no paper is recorded as before, with the body's own lines", async () => {
     const h = harness();
     await h.controller.doorCount(

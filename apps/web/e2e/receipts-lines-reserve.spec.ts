@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { mockAuthState } from './auth.setup'
+import { mockAuthState, MOCK_USER } from './auth.setup'
 
 /**
  * The Lines card holds room for the lines before they arrive (r109 g6, r108
@@ -9,7 +9,10 @@ import { mockAuthState } from './auth.setup'
  *
  * Two checks, in a real browser (jsdom has no layout):
  *   1. GEOMETRY: at 1440 and 375 the placeholder is as tall as the real table
- *      for 1..8 lines, so the row constants in ReceiptsNext.tsx stay true.
+ *      for 1..8 lines, so the row constants in ReceiptsNext.tsx stay true. The
+ *      mock user is an owner on an open paper, so every row carries the split's
+ *      line (r111 g5, LINES_WAIT_ROW_ACT_PX); a staff reader, who is offered no
+ *      split, checks the plain rows (LINES_WAIT_ROW_PX).
  *   2. SEAL -> NEXT PAPER at 375, reduced motion: the layout-shift sum while the
  *      next paper's lines arrive is 0.01 or less, and the swipe handle's top
  *      does not move.
@@ -27,7 +30,7 @@ const line = (i: number) => ({
   line_total: 220.8, order_line_id: null, allowance: null,
 })
 
-async function mock(page: Page, counts: number[]) {
+async function mock(page: Page, counts: number[], role?: string) {
   let queue = counts.map((c, i) => doc('d' + (i + 1), 'INV-' + (88 + i), c))
   await page.route('**/api/v1/**', async (route) => {
     const req = route.request()
@@ -35,9 +38,18 @@ async function mock(page: Page, counts: number[]) {
     const path = url.pathname.replace(/^.*\/api\/v1/, '')
     const json = (body: unknown, status = 200) =>
       route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
-    if (path.endsWith('/auth/me')) return route.fallback()
+    if (path.endsWith('/auth/me')) return role ? json({ user: { ...MOCK_USER, role } }) : route.fallback()
     if (path === '/procurement/documents' && req.method() === 'GET') {
       return json({ items: url.searchParams.get('status') === 'needs_review' ? queue : [] })
+    }
+    // The till's cost strip above the lanes (r109 g2) has its own read, and the
+    // detail route below would take `sale-cost-coverage` for a paper id: answer
+    // it in its own shape, a quiet week with nothing to say.
+    if (path === '/procurement/documents/sale-cost-coverage') {
+      return json({
+        days: Number(url.searchParams.get('days') ?? 7), currency: 'EUR', food: '0.00', total: '0.00', checked: '0.00',
+        partial: '0.00', estimate: '0.00', other: '0.00', sales: 0, notKept: 0, voided: 0, estimateDeliveries: [],
+      })
     }
     const one = path.match(/^\/procurement\/documents\/([^/]+)$/)
     if (one && req.method() === 'GET') {
@@ -91,6 +103,23 @@ for (const width of [1440, 375]) {
       expect(Math.abs(waitH - realH)).toBeLessThanOrEqual(1)
     })
   }
+}
+
+for (const width of [1440, 375]) {
+  test(`staff, offered no split: the placeholder is as tall as the plain lines: ${width} px, 3 line(s)`, async ({ page }) => {
+    test.setTimeout(60000)
+    await open(page, width, true)
+    await mock(page, [3], 'staff')
+    await startPage(page)
+    await page.locator('button[data-rc-id]', { hasText: 'INV-88' }).click()
+    await page.getByTestId('lines-wait-row').first().waitFor({ timeout: 15000 })
+    const waitH = await page.locator('.rc-lines-wait').evaluate((el) => el.getBoundingClientRect().height)
+    await page.getByLabel('Quantity, line 1').waitFor({ timeout: 10000 })
+    const realH = await page.locator('table.rc-lines').evaluate((el) => (el.parentElement as HTMLElement).getBoundingClientRect().height)
+    console.log(`GEOMETRY staff ${width} n=3: wait ${waitH} real ${realH}`)
+    expect(await page.getByTestId('line-split-slot').count()).toBe(0)
+    expect(Math.abs(waitH - realH)).toBeLessThanOrEqual(1)
+  })
 }
 
 test('a seal by hold, then the next paper opens with no layout shift: 375, reduced motion', async ({ page }) => {
