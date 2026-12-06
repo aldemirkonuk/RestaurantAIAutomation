@@ -28,6 +28,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 
 FIRST = "20290406102000"
 ROLES = {"public", "anon", "authenticated"}
@@ -55,11 +56,11 @@ def self_test():
                 bad.append(f"{label}: no single migration ends in {LEASE_SLUG}")
                 continue
             q = found[0]
-            s = open(q).read()
+            s = Path(q).read_text()
             if s.count(a) != 1:
                 bad.append(f"{label}: the line to break is not in {os.path.basename(q)} exactly once")
                 continue
-            open(q, "w").write(s.replace(a, b))
+            Path(q).write_text(s.replace(a, b))
             if not run(d).startswith("FAIL -- "):
                 bad.append(f"{label}: still PASSes")
         finally:
@@ -107,7 +108,7 @@ granted = {}
 problems = []
 for f in files:
     v = os.path.basename(f)[:14]
-    t = strip(open(f).read())
+    t = strip(Path(f).read_text())
     # Events run in the order they stand in the file. Postgres runs a migration
     # top to bottom, and `DROP FUNCTION x; CREATE FUNCTION x` is the pattern that
     # resets the function's ACL to the default (EXECUTE for PUBLIC and for
@@ -168,7 +169,7 @@ for k, v in sorted(created.items()):
 # security on, every privilege revoked from PUBLIC, anon and authenticated,
 # and never granted back to them by a later migration.
 MAIL_TABLES = ("mail_thread_holders",)
-alltext = {os.path.basename(f)[:14]: strip(open(f).read()) for f in files}
+alltext = {os.path.basename(f)[:14]: strip(Path(f).read_text()) for f in files}
 for table in MAIL_TABLES:
     made = [v for v, t in alltext.items() if re.search(rf"CREATE\s+TABLE(?:\s+IF\s+NOT\s+EXISTS)?\s+public\.{table}\b", t, re.I)]
     if not made:
