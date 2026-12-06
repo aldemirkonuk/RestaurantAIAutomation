@@ -14,7 +14,6 @@ import type { ChildProcess } from "node:child_process";
 import {
   PDF_READ_HEAP_MB,
   PDF_READ_MAX_CONCURRENT,
-  PDF_READ_MAX_STDOUT_BYTES,
   lineGeometryForPdf,
   matchLineGeometry,
   readPdfRows,
@@ -155,10 +154,13 @@ describe("a hostile PDF cannot take the gateway's memory", () => {
   it("kills a child whose output passes the cap and reads it as unreadable", async () => {
     let child: ChildProcess | undefined;
     spy.mockImplementationOnce((_cmd: string, _args: string[], opts: object) => {
-      // Stands in for pdfjs: more text than any invoice, then a clean exit.
+      // Stands in for pdfjs: text without end. It never exits on its own (each
+      // write queues the next from its callback), so the only way it ends is the
+      // cap's SIGKILL. A child that wrote 16 MB + 1 KB and exited could be gone
+      // before the kill landed, and CI read signalCode null on that race.
       child = actual.spawn(
         process.execPath,
-        ["-e", `process.stdout.write("x".repeat(${PDF_READ_MAX_STDOUT_BYTES + 1024}))`],
+        ["-e", 'const b = "x".repeat(65536); const w = () => process.stdout.write(b, w); w();'],
         opts as Parameters<typeof actual.spawn>[2],
       );
       return child;
