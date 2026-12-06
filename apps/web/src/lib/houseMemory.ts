@@ -235,27 +235,36 @@ export function foldEmail(email: string): string {
     .toLowerCase();
 }
 
-function readSignInDevices(): Record<string, string> {
+/**
+ * The tokens this device holds, by folded email, oldest first. A Map, not a
+ * plain object (CodeQL js/remote-property-injection on B5, 2026-12-06, the
+ * session's call): the email comes from the sign-in form or `?email=`, and on
+ * an object the key `__proto__` reads back `Object.prototype` — a non-string
+ * sent as `signInDevice` — and is never stored. A Map has no inherited keys.
+ * Rejected: `Object.create(null)` (the same fix, but every reader must know
+ * the object is special) and refusing `__proto__`-like keys (a list to keep).
+ */
+function readSignInDevices(): Map<string, string> {
+  const out = new Map<string, string>();
   try {
     const raw = window.localStorage.getItem(SIGN_IN_DEVICES_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw);
+    if (!raw) return out;
+    const parsed: unknown = JSON.parse(raw);
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
-      return {};
-    const out: Record<string, string> = {};
+      return out;
     for (const [k, v] of Object.entries(parsed)) {
-      if (typeof v === "string") out[k] = v;
+      if (typeof v === "string") out.set(k, v);
     }
     return out;
   } catch {
-    return {};
+    return out;
   }
 }
 
 /** The token this device holds for exactly this email, if any. */
 export function signInDeviceFor(email: string | null | undefined): string | null {
   if (!email) return null;
-  return readSignInDevices()[foldEmail(email)] ?? null;
+  return readSignInDevices().get(foldEmail(email)) ?? null;
 }
 
 /** Remember the token a login returned for this email; keeps the newest five. */
@@ -263,9 +272,10 @@ export function rememberSignInDevice(email: string, token: unknown): void {
   if (!email || typeof token !== "string" || !token) return;
   try {
     const all = readSignInDevices();
-    delete all[foldEmail(email)];
-    all[foldEmail(email)] = token;
-    const newest = Object.entries(all).slice(-SIGN_IN_DEVICES_KEPT);
+    const key = foldEmail(email);
+    all.delete(key);
+    all.set(key, token);
+    const newest = [...all].slice(-SIGN_IN_DEVICES_KEPT);
     window.localStorage.setItem(
       SIGN_IN_DEVICES_KEY,
       JSON.stringify(Object.fromEntries(newest)),
