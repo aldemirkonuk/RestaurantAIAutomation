@@ -121,6 +121,7 @@ describe('useCommsNextData — every cache bucket names the tenant (P2)', () => 
 const LABELS = {
   history: 'the conversation book',
   drafts: 'the replies the house has written',
+  mail: 'the count of letters in',
 } as const;
 
 /** Route each owned source to its own client so one can fail alone. */
@@ -135,6 +136,9 @@ function sources(fail: Partial<Record<keyof typeof LABELS, boolean>>) {
     if (url.includes('/procurement/conversations/active')) {
       return fail.drafts ? Promise.reject(new Error('drafts 500')) : Promise.resolve({ data: [] });
     }
+    if (url === '/mail/summary') {
+      return fail.mail ? Promise.reject(new Error('mail 503')) : Promise.resolve({ data: { inLast30: 0 } });
+    }
     return Promise.resolve({ data: {} });
   });
 }
@@ -148,7 +152,7 @@ describe('useCommsNextData — ADR 0083 amended 2026-09-25 and 2026-10-01: two o
 
     await waitFor(() => expect(result.current.glance.draftsPending).toBe(0));
     await waitFor(() => expect(result.current.hasData).toBe(true));
-    expect(result.current.glance.repliesLast30).toBe(0);
+    await waitFor(() => expect(result.current.glance.repliesLast30).toBe(0));
 
     expect(mockListSchedules).not.toHaveBeenCalled();
     const urls = [...mockAxiosGet.mock.calls, ...mockApiGet.mock.calls].map((c) => String(c[0]));
@@ -162,7 +166,7 @@ describe('useCommsNextData — ADR 0083 amended 2026-09-25 and 2026-10-01: two o
     expect(result.current.failedSources).toEqual([]);
   });
 
-  for (const source of ['history', 'drafts'] as const) {
+  for (const source of ['history', 'drafts', 'mail'] as const) {
     it(`a real failure of ${LABELS[source]} alone is still named (ADR 0051: never swallowed)`, async () => {
       auth('active-rest-B');
       sources({ [source]: true });
@@ -191,20 +195,21 @@ describe('useCommsNextData — ADR 0083 amended 2026-09-25 and 2026-10-01: two o
     expect(result.current.failedSources).toEqual([]);
   });
 
-  it('exposes a failed state for every one of the two owned queries (P4)', async () => {
+  it('exposes a failed state for every one of the three queries (P4)', async () => {
     auth('active-rest-B');
-    sources({ history: true, drafts: true });
+    sources({ history: true, drafts: true, mail: true });
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const { result } = renderHook(() => useCommsNextData(), { wrapper: wrapper(qc) });
 
     await waitFor(() => expect(result.current.failed.history).toBe(true));
     await waitFor(() => expect(result.current.failed.drafts).toBe(true));
-    expect(result.current.failedSources).toEqual([LABELS.history, LABELS.drafts]);
-    expect(Object.keys(result.current.failed).sort()).toEqual(['drafts', 'history']);
+    await waitFor(() => expect(result.current.failed.mail).toBe(true));
+    expect(result.current.failedSources).toEqual([LABELS.history, LABELS.drafts, LABELS.mail]);
+    expect(Object.keys(result.current.failed).sort()).toEqual(['drafts', 'history', 'mail']);
   });
 });
 
-describe('useCommsNextData — the two 30-day figures split the book by direction (COMMS-W3)', () => {
+describe('useCommsNextData — sent is the book figure, replies are the Mail count (COMMS-W3, D6)', () => {
   const row = (over: Record<string, unknown>) => ({
     id: String(Math.random()),
     direction: 'OUTBOUND',
@@ -214,7 +219,7 @@ describe('useCommsNextData — the two 30-day figures split the book by directio
     ...over,
   });
 
-  it('counts vendor replies as replies and never as sent', async () => {
+  it('counts sent from the book, and replies as the server counts letters in, never the book inbound rows', async () => {
     auth('active-rest-B');
     const old = new Date(Date.now() - 40 * 86_400_000).toISOString();
     mockAxiosGet.mockImplementation((url: string) =>
@@ -229,13 +234,37 @@ describe('useCommsNextData — the two 30-day figures split the book by directio
           })
         : Promise.resolve({ data: [] }),
     );
-    mockApiGet.mockResolvedValue({ data: [] });
+    // Mail counted 4 letters in over 30 days: a bounce, an auto-reply and a
+    // second copy are not among them, whatever the book holds (D6: the strip
+    // read 7 beside Mail's 4 when it counted the book's inbound rows).
+    mockApiGet.mockImplementation((url: string) =>
+      Promise.resolve({ data: url === '/mail/summary' ? { inLast30: 4 } : [] }),
+    );
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const { result } = renderHook(() => useCommsNextData(), { wrapper: wrapper(qc) });
 
     await waitFor(() => expect(result.current.hasData).toBe(true));
     expect(result.current.glance.sentLast30).toBe(1);
-    expect(result.current.glance.repliesLast30).toBe(2);
+    await waitFor(() => expect(result.current.glance.repliesLast30).toBe(4));
+  });
+});
+
+// Today is inside the 30 days, so a 30-day count below today's is a broken count. It is
+// unknown (ADR 0020), never today's figure standing in as the 30-day one: that states a
+// floor as the number. #2478 replaced #2055's substitution with null.
+// Integration call (2026-11-27, #2055 x #2478): today is inside the 30 days, so a 30-day
+// count below today's is a broken count. #2478 says it is unknown; #2055 put today in its
+// place, which states a floor as the figure. The integration keeps #2478.
+describe('useCommsNextData — the 30-day figure is never below today (r104 mail-gap g5)', () => {
+  it('says unknown when a server counted the 30 days narrower than the day', async () => {
+    mockApiGet.mockImplementation((url: string) =>
+      Promise.resolve({ data: url === '/mail/summary' ? { inLast30: 18, inToday: 8997 } : [] }),
+    );
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { result } = renderHook(() => useCommsNextData(), { wrapper: wrapper(qc) });
+    // The summary has landed (so null below is the verdict, not the loading state).
+    await waitFor(() => expect(qc.getQueryCache().findAll().some((q) => (q.state.data as { inToday?: number } | undefined)?.inToday === 8997)).toBe(true));
+    await waitFor(() => expect(result.current.glance.repliesLast30).toBeNull());
   });
 });
 
@@ -264,5 +293,49 @@ describe('useCommsNextData — one waiting draft per order (COMMS-W24)', () => {
       ['other', 0],
     ]);
     expect(result.current.glance.draftsPending).toBe(2);
+  });
+});
+
+// r107 mail-gap g6: Mail's list reads neither the book nor the drafts.
+describe('useCommsNextData — enabled (r107 mail-gap g6)', () => {
+  const urls = () => [...mockAxiosGet.mock.calls, ...mockApiGet.mock.calls].map(([u]) => String(u));
+  const history = () => urls().filter((u) => u.includes('/conversations/history'));
+  const active = () => urls().filter((u) => u.includes('/conversations/active'));
+
+  it('asks for neither the history nor the active drafts while disabled', async () => {
+    auth('active-rest-B');
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    renderHook(() => useCommsNextData({ enabled: false }), { wrapper: wrapper(qc) });
+    await waitFor(() => expect(urls().some((u) => u.includes('/mail/summary'))).toBe(true));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(history()).toHaveLength(0);
+    expect(active()).toHaveLength(0);
+  });
+
+  it('asks for each exactly once when it turns on, and by default', async () => {
+    auth('active-rest-B');
+    mockApiGet.mockImplementation((url: string) =>
+      Promise.resolve({ data: String(url).includes('/mail/summary') ? { configured: false } : [] }),
+    );
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { rerender } = renderHook(({ on }: { on: boolean }) => useCommsNextData({ enabled: on }), {
+      wrapper: wrapper(qc),
+      initialProps: { on: false },
+    });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(history()).toHaveLength(0);
+    rerender({ on: true });
+    await waitFor(() => expect(history()).toHaveLength(1));
+    await waitFor(() => expect(active()).toHaveLength(1));
+    rerender({ on: true });
+    expect(history()).toHaveLength(1);
+    expect(active()).toHaveLength(1);
+
+    mockAxiosGet.mockClear();
+    mockApiGet.mockClear();
+    const qc2 = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    renderHook(() => useCommsNextData(), { wrapper: wrapper(qc2) });
+    await waitFor(() => expect(history()).toHaveLength(1));
+    await waitFor(() => expect(active()).toHaveLength(1));
   });
 });

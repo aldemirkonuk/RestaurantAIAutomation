@@ -19,6 +19,7 @@
  */
 
 import { htmlToText as sharedHtmlToText } from "../common/html/html-to-text";
+import { senderAddress } from "./inbound-headers";
 
 /** Gmail's MIME tree; only the fields these walkers touch. */
 export interface GmailPayloadPart {
@@ -152,20 +153,81 @@ export function htmlToText(html: string): string {
  * The address inside a `From:` header, lowercased — `"Acme Wines"
  * <sales@acme.example>` becomes `sales@acme.example`.
  *
- * The bridge does this inline (`rabbitmq-bridge.service.ts:560-562`) to find the
- * provider. The reader needs the identical answer to decide whether a message
- * is admissible AT ALL, so the two must not be two regexes: an address the
- * reader admitted and the bridge then parsed differently would be a message let
- * through one gate and matched to the wrong vendor at the next.
+ * The bridge finds the provider with the identical answer
+ * (`inbound-headers.ts senderAddress`). The reader needs it to decide whether a
+ * message is admissible AT ALL, so the two must not be two parsers: an address
+ * the reader admitted and the bridge then parsed differently would be a
+ * message let through one gate and matched to the wrong vendor at the next.
  *
- * Returns null rather than a guess when there is no address to find.
+ * Returns null rather than a guess when there is no single, unambiguous
+ * address to find. [QA round 6 N-1, 2026-11-07: this used to take the first
+ * `<...>` in the header, so `"Sales <sales@bigdist.com>"
+ * <attacker@evil.example>` was admitted as the vendor.]
  */
 export function addressInFromHeader(from: string | null | undefined): string | null {
-  const raw = (from ?? "").trim();
-  if (!raw) return null;
-  const angled = /<([^>]+)>/.exec(raw);
-  const candidate = (angled ? angled[1] : raw).trim().toLowerCase();
-  return candidate.includes("@") ? candidate : null;
+  return senderAddress(from);
+}
+
+/**
+ * Every `From` header of a message, joined as one list. A message with two
+ * From headers is then two mailboxes and `senderAddress` names nobody.
+ * [QA round 22, N-1, 2026-11-07: `headerValue` returns the first From and
+ * the bridge's header map keeps the last, so a forger who sent two chose
+ * which one each reader believed.]
+ */
+export function fromHeader(
+  headers:
+    | Array<{ name?: string | null; value?: string | null }>
+    | null
+    | undefined,
+): string {
+  return (headers ?? [])
+    .filter((h) => (h?.name ?? "").toLowerCase() === "from")
+    .map((h) => h?.value ?? "")
+    .join(", ");
+}
+
+/**
+ * Every bare address in a `To` / `Cc` header value, lower-cased and de-duplicated.
+ *
+ * `"Doe, Jane" <jane@x.com>, bob@y.com` has a comma inside a quoted display
+ * name, so the header is not split on commas. An address is whatever sits in
+ * angle brackets, or a bare token containing an `@` when there are none.
+ */
+export function addressesInHeader(value: string | null | undefined): string[] {
+  const raw = (value ?? "").trim();
+  if (!raw) return [];
+  const found: string[] = [];
+  const angled = /<([^<>\s]+@[^<>\s]+)>/g;
+  let m: RegExpExecArray | null;
+  while ((m = angled.exec(raw)) !== null) found.push(m[1].toLowerCase());
+  const rest = raw.replace(/"[^"]*"/g, " ").replace(/<[^<>]*>/g, " ");
+  for (const token of rest.split(/[\s,;]+/)) {
+    if (/^[^\s@]+@[^\s@]+$/.test(token)) found.push(token.toLowerCase());
+  }
+  return Array.from(new Set(found));
+}
+
+/**
+ * Gmail's `payload.headers` as the lower-cased map an inbound event carries.
+ * A repeated header keeps its last value, as before, except the sender check
+ * (r108 mail-gap g8): Gmail writes its own Authentication-Results at the top,
+ * and any further down came with the letter, so anyone could have written
+ * them. The first one is the receiving server's and is the one kept.
+ */
+const FIRST_WINS = new Set(["authentication-results", "arc-authentication-results"]);
+
+export function inboundHeaderMap(
+  headers: Array<{ name?: string | null; value?: string | null }> | null | undefined,
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const h of headers ?? []) {
+    if (!h?.name || !h.value) continue;
+    const name = h.name.toLowerCase();
+    if (FIRST_WINS.has(name) && name in out) continue;
+    out[name] = h.value;
+  }
+  return out;
 }
 
 /** Case-insensitive header lookup over Gmail's `payload.headers` array. */

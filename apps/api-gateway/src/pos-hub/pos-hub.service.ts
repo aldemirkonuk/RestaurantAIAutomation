@@ -1723,9 +1723,8 @@ export class PosHubService {
             // quiet 0 (QA 8c; ADR 0011). r57's split: the whole units and the
             // fraction were booked under their own keys, so each part is
             // voided under its own (r109, DD-r108-21). The ml-based 10-argument
-            // overload is KEPT through the deploy window, because the previous
-            // gateway still calls it until this one is live (20290406100700).
-            // Its drop is owed: tech-debt.d/2026-12-05-train-04-inventory-invoices.md.
+            // overload, kept through B4's deploy window, is dropped by
+            // 20290406105500; `p_sale_key` is the only form left.
             //
             // ADR 0093 D5 -- THE VOID'S KEY IS NOT THE SALE'S KEY. Reusing it
             // hit the sale's idempotent early return and moved nothing.

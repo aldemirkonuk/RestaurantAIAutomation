@@ -1,4 +1,17 @@
-## Two `return_glass_pour` definitions live side by side until B4's gateway is deployed — OPEN — 2026-12-05
+## Two `return_glass_pour` definitions live side by side until B4's gateway is deployed — RESOLVED 2026-12-06 (B5) — 2026-12-05
+
+**Resolved** on merge-train B5 (`train/05-mail`), in the commit that adds
+`supabase/migrations/20290406105500_a_void_gives_back_by_its_sale_only.sql`
+(`git log --format=%h -1 -- <that file>`). Step 3 first: on `origin/main` 2382ed1b8
+and on B5, the only `return_glass_pour` calls are `pos-hub.service.ts` and
+`toast.service.ts`, both passing `p_sale_key` and no `p_pour_ml` (the B3 gateway,
+96d624325, still passed `p_pour_ml`). Step 1: the migration drops the 10-argument
+form and asserts exactly one sale-keyed definition remains. Step 2: O1 and O5 of
+`20290406101300_one_void_of_a_pour_test.sql` are 2c1f94053's text again (one
+comment line added). Proof: `pgtest.sh lane` on a template from 2382ed1b8, in
+the B5 evidence dir (`merge-train/B5/verify.md`). Precondition carried in the
+migration's header: the live gateway must be 2382ed1b8 or later when B5's
+migrations apply (Railway reported it live 2026-12-05 17:29Z).
 
 Merge-train batch B4 (PR #2984) adds the sale-keyed void
 `return_glass_pour(uuid, uuid, text, integer, text, timestamptz)` in
@@ -34,7 +47,18 @@ merged after B4's gateway is live (B5). Check that
 only. If this is never closed, the ml-based path stays a second way to void
 that is not capped at once per sale.
 
-## `record_glass_pour` is executable by anon and authenticated — OPEN — 2026-12-05
+## `record_glass_pour` is executable by anon and authenticated — RESOLVED 2026-12-06 (B5) — 2026-12-05
+
+**Resolved** on merge-train B5, in the commit that adds
+`supabase/migrations/20290406105600_only_the_gateway_records_a_pour.sql`. Callers
+checked first: the gateway calls it through `DatabaseService` (built with
+`SUPABASE_SERVICE_ROLE_KEY`) in `inventory.service.ts`, `pos-hub.service.ts` and
+`toast.service.ts`; the one SQL caller, `record_recipe_draw`, is INVOKER and
+service_role-only; `apps/web` and `apps/mobile` make no Supabase `rpc` call. The
+migration revokes EXECUTE from PUBLIC, anon and authenticated, grants it to
+service_role and self-checks with `has_function_privilege`;
+`supabase/tests/20290406105600_only_the_gateway_records_a_pour_test.sql` pins it
+(privilege reads only, no denied call).
 
 Found while verifying B4's grants. This is already true on main and B4 does not
 change it. On a database built from `origin/main` 96d624325,

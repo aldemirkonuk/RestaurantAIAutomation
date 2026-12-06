@@ -91,6 +91,26 @@ import {
 export const GMAIL_SEND_DEFINITION = INTEGRATION_DEFINITIONS.gmail_send;
 
 /**
+ * The house-inbox switch as an owner sees it: the label of its row in
+ * Settings (apps/web/src/pages/settings/next/FeaturesSection.tsx, "Read this
+ * house's mailbox"). The sentence names this, never the flag key
+ * (HOUSE_INBOX_FLAG), which is a column name nobody in a restaurant reads.
+ */
+export const HOUSE_INBOX_SWITCH_LABEL = "Read this house's mailbox";
+
+/**
+ * Whether a person with this house role may turn the switch on: owners and
+ * managers, the same rule PUT /settings/feature-flags enforces
+ * (assertManagerOrOwner). `null` when no role was given, so the sentence
+ * falls back to the rule itself rather than guessing at the reader.
+ */
+export function mayTurnTheReaderOn(role: string | null | undefined): boolean | null {
+  if (typeof role !== "string" || role.trim() === "") return null;
+  const r = role.trim().toLowerCase();
+  return r === "owner" || r === "manager";
+}
+
+/**
  * The Gmail scope that permits sending as the granting account.
  *
  * Asserted against the catalogue in the spec rather than trusted: this constant
@@ -156,6 +176,15 @@ export interface HouseConversationState {
     /** The flag whose value `switchedOn` is, named so it can be found. */
     switch: string;
   };
+  /**
+   * Does a vendor's answer to a letter written here reach Mail? (r36 mail
+   * audit, gap 1.) True when the answer comes back to the house's Mudavym
+   * address, or to a sending mailbox known to be the one that is read;
+   * false when it goes back to a sending mailbox nothing reads; null when it
+   * is not known or no letter written here can leave. Absent on a gateway
+   * that predates it. The composer warns before Send only on `false`.
+   */
+  answerReachesMail: boolean | null;
 }
 
 export interface HouseSenderIdentity {
@@ -205,8 +234,10 @@ export class HouseSenderService {
   ) {}
 
   private deploymentMailbox(): string {
+    // Must agree with gmail.service.ts (`||`): a variable set but empty still
+    // sends from the default, so the page must name that address, never nobody.
     return (
-      this.config.get<string>("GMAIL_SENDER_EMAIL") ??
+      (this.config.get<string>("GMAIL_SENDER_EMAIL") ?? "").trim() ||
       "notifications@mudavym.com"
     );
   }
@@ -262,12 +293,19 @@ export class HouseSenderService {
    *
    * `userId` is the person asking. It is used only to attribute a grant the
    * house may use; it never widens what the house may do.
+   *
+   * `viewer.role` is the asker's role in this house, when the caller has it
+   * (the sender read does; the dispatcher does not). It changes only who the
+   * sentence says may turn the reading switch on (r21 walk D3: an owner was
+   * told "An owner or a manager can turn it on", about a switch they hold).
    */
   async resolve(
     restaurantId: string,
     userId: string,
+    viewer: { role?: string | null } = {},
   ): Promise<HouseSenderIdentity> {
     const base = this.base();
+    const viewerMaySwitch = mayTurnTheReaderOn(viewer.role);
 
     // BOTH axes come from ONE read of the same rows. The house's Google grants
     // answer "may a letter leave?" and "may a reply be read?" together, and
@@ -275,11 +313,16 @@ export class HouseSenderService {
     const { data, error } = await this.db.client
       .from("integration_oauth_connections")
       .select(
-        "id, user_id, integration_id, provider, account_email, scopes, restaurant_id, revoked_at",
+        "id, user_id, integration_id, provider, account_email, scopes, restaurant_id, revoked_at, connected_at",
       )
       .eq("restaurant_id", restaurantId)
       .eq("provider", "google")
-      .is("revoked_at", null);
+      .is("revoked_at", null)
+      // Oldest grant first (gap G11): with no house choice and no grant of
+      // the asker's own, "the house's first live one" was whatever order
+      // Postgres returned, so two reads could name two different mailboxes.
+      .order("connected_at", { ascending: true })
+      .order("id", { ascending: true });
 
     const rows = error
       ? []
@@ -287,6 +330,17 @@ export class HouseSenderService {
     const scopesOf = (r: Record<string, unknown>): string[] =>
       Array.isArray(r.scopes) ? (r.scopes as string[]) : [];
     const withSend = rows.filter((r) => scopesOf(r).includes(GMAIL_SEND_SCOPE));
+    // Which mailboxes are read, by the address their grant recorded (r36 mail
+    // audit, gap 3): the setup words name them rather than saying "this
+    // house's mailbox" of whichever one it is.
+    const readAddresses = Array.from(
+      new Set(
+        rows
+          .filter((r) => scopesOf(r).includes(GMAIL_READ_SCOPE))
+          .map((r) => (typeof r.account_email === "string" ? r.account_email.trim().toLowerCase() : ""))
+          .filter(Boolean),
+      ),
+    );
     const readConsented: boolean | "unknown" = error
       ? "unknown"
       : rows.some((r) => scopesOf(r).includes(GMAIL_READ_SCOPE));
@@ -314,7 +368,9 @@ export class HouseSenderService {
           sendGranted: true,
           sendAddress: `siparis@${domain}`,
           readConsented,
+          readAddresses,
           readSwitchedOn,
+          viewerMaySwitch,
           deploymentAddress: base.deployment.address,
         }),
       };
@@ -327,26 +383,7 @@ export class HouseSenderService {
       this.logger.error(
         `House sender could not be resolved for ${restaurantId}: ${error.message}`,
       );
-      return {
-        ...base,
-        kind: "unknown",
-        address: null,
-        sendable: false,
-        ceremony: "none",
-        undoMs: null,
-        words: `Which mailbox this house sends from could not be read (${error.message}), so no letter may be queued. This is a failed read, not an empty answer — the house may well have a mailbox connected.`,
-        grant: null,
-        missing: [
-          "The connections register could not be read; retry before concluding anything about this house.",
-        ],
-        conversation: this.conversation({
-          sendGranted: "unknown",
-          sendAddress: null,
-          readConsented: "unknown",
-          readSwitchedOn,
-          deploymentAddress: base.deployment.address,
-        }),
-      };
+      return this.unreadable(base, error.message, readSwitchedOn);
     }
 
     if (withSend.length === 0) {
@@ -375,16 +412,60 @@ export class HouseSenderService {
           sendGranted: false,
           sendAddress: null,
           readConsented,
+          readAddresses,
           readSwitchedOn,
+          viewerMaySwitch,
           deploymentAddress: base.deployment.address,
         }),
       };
     }
 
-    // Prefer the asking person's own grant, so the letter leaves from the
-    // mailbox they expect; otherwise the house's first live sending grant.
+    // The house's own choice comes first: an owner or manager picked which
+    // connected mailbox the house's letters leave from (the Mail setup page).
+    // A choice that points at a grant which no longer sends is ignored, so a
+    // revoked mailbox never strands the house. A choice that could not be
+    // READ is not ignored: which address a vendor sees is the point, so the
+    // answer is "could not be read", never a quiet guess.
+    const houseChoice = await this.houseChoice(restaurantId);
+    if (houseChoice.failed) {
+      this.logger.error(
+        `House sender choice could not be read for ${restaurantId}: ${houseChoice.failed}`,
+      );
+      return this.unreadable(base, houseChoice.failed, readSwitchedOn);
+    }
+    // A choice counts only when the person who made it is the person whose
+    // mailbox it is (QA round 26, #973; the session's call under the
+    // 2026-11-07 /goal). Consenting to "this house's own letters may leave
+    // from my mailbox" is not consenting to being made the house's ONE line by
+    // somebody else. chooseSender refuses that; this is the second wall, for a
+    // row that got past it.
+    // Otherwise prefer the asking person's own grant, so the letter leaves
+    // from the mailbox they expect; otherwise the house's first live one.
     const chosen =
-      withSend.find((r) => String(r.user_id) === userId) ?? withSend[0];
+      withSend.find(
+        (r) => String(r.id) === houseChoice.connectionId && String(r.user_id) === houseChoice.chosenBy,
+      ) ??
+      withSend.find((r) => String(r.user_id) === userId) ??
+      withSend[0];
+    return this.mailboxIdentity(base, chosen, userId, readConsented, readSwitchedOn, readAddresses, viewerMaySwitch);
+  }
+
+  /**
+   * The house-mailbox identity for one live, send-scoped grant: the shape
+   * `resolve` gives, shared by `forGrant` so the two can never word the same
+   * mailbox two ways.
+   */
+  private async mailboxIdentity(
+    base: Pick<HouseSenderIdentity, "deployment" | "subdomain" | "missing">,
+    chosen: Record<string, unknown>,
+    userId: string,
+    readConsented: boolean | "unknown",
+    readSwitchedOn: boolean,
+    // The read mailboxes by address, and whether the viewer may turn the
+    // reader on (null: role unknown, so the plain rule is said, no "you").
+    readAddresses: string[],
+    viewerMaySwitch: boolean | null,
+  ): Promise<HouseSenderIdentity> {
     const address = (chosen.account_email as string | null) ?? null;
     const owner = String(chosen.user_id);
     const mine = owner === userId;
@@ -421,6 +502,237 @@ export class HouseSenderService {
         sendGranted: true,
         sendAddress: address,
         readConsented,
+        readAddresses,
+        readSwitchedOn,
+        viewerMaySwitch,
+        deploymentAddress: base.deployment.address,
+      }),
+    };
+  }
+
+  /**
+   * The mailbox a reply leaves from when it answers a letter that came in
+   * through one of this house's own mailboxes (r111 mail-gap g1, amending
+   * ADR 0118's one-sender rule for replies only): the address their letter
+   * came to, so the vendor sees the address they wrote to and the thread does
+   * not split.
+   *
+   * `mirroredGrantId` is the grant that read the letter in
+   * (procurement_conversations.mirrored_by_grant_id). That is a READ grant:
+   * gmail_read and gmail_send are separate rows, and the send row records no
+   * address (it asks for nothing but send). So the same mailbox is, in order:
+   *   1. the read grant itself, when it also carries the send scope;
+   *   2. a live send grant of this house held by the same person whose
+   *      recorded address is the read grant's;
+   *   3. the one live send grant of this house that person holds with no
+   *      address recorded.
+   * Two or more of (3) with no (2) is "ambiguous": the house's own choice
+   * then stands and the composer says why. Never a guess between mailboxes.
+   * (1) and (2) answer "their_letter"; (3) answers "same_person", because a
+   * send grant records no address and nothing proves it is the same mailbox.
+   *
+   * Returns null identity with a reason whenever the house's own choice must
+   * stand instead; never throws.
+   */
+  async forGrant(
+    restaurantId: string,
+    userId: string,
+    mirroredGrantId: string,
+  ): Promise<
+    | { identity: HouseSenderIdentity; cameTo: string | null; reason: "their_letter" | "same_person" }
+    | { identity: null; cameTo: string | null; reason: "mailbox_gone" | "ambiguous" | "unreadable" | "subdomain" }
+  > {
+    const base = this.base();
+    if (base.subdomain.provisioned) return { identity: null, cameTo: null, reason: "subdomain" };
+    const { data, error } = await this.db.client
+      .from("integration_oauth_connections")
+      .select(
+        "id, user_id, integration_id, provider, account_email, scopes, restaurant_id, revoked_at, connected_at",
+      )
+      .eq("restaurant_id", restaurantId)
+      .eq("provider", "google")
+      .is("revoked_at", null)
+      .order("connected_at", { ascending: true })
+      .order("id", { ascending: true });
+    if (error) return { identity: null, cameTo: null, reason: "unreadable" };
+    const rows = (data ?? []) as unknown as Record<string, unknown>[];
+    const scopesOf = (r: Record<string, unknown>): string[] =>
+      Array.isArray(r.scopes) ? (r.scopes as string[]) : [];
+    const read = rows.find((r) => String(r.id) === mirroredGrantId);
+    if (!read) return { identity: null, cameTo: null, reason: "mailbox_gone" };
+    const cameTo = typeof read.account_email === "string" && read.account_email.trim()
+      ? read.account_email.trim()
+      : null;
+    const sameAddress = (r: Record<string, unknown>) =>
+      cameTo !== null &&
+      typeof r.account_email === "string" &&
+      r.account_email.trim().toLowerCase() === cameTo.toLowerCase();
+    const send = rows.filter(
+      (r) => scopesOf(r).includes(GMAIL_SEND_SCOPE) && String(r.user_id) === String(read.user_id),
+    );
+    let chosen: Record<string, unknown> | undefined = scopesOf(read).includes(GMAIL_SEND_SCOPE)
+      ? read
+      : send.find(sameAddress);
+    if (!chosen) {
+      const unrecorded = send.filter(
+        (r) => typeof r.account_email !== "string" || !r.account_email.trim(),
+      );
+      if (unrecorded.length > 1) return { identity: null, cameTo, reason: "ambiguous" };
+      chosen = unrecorded[0];
+    }
+    if (!chosen) return { identity: null, cameTo, reason: "mailbox_gone" };
+    const readSwitchedOn = await isHouseInboxReadEnabled(this.db.client, restaurantId);
+    const readConsented = rows.some((r) => scopesOf(r).includes(GMAIL_READ_SCOPE));
+    const readAddresses = Array.from(
+      new Set(
+        rows
+          .filter((r) => scopesOf(r).includes(GMAIL_READ_SCOPE))
+          .map((r) => (typeof r.account_email === "string" ? r.account_email.trim().toLowerCase() : ""))
+          .filter(Boolean),
+      ),
+    );
+    // Proven the same mailbox only when the send grant IS the reading grant or
+    // records the same address. A send grant records no address (it asks for
+    // nothing but send), so (3) is the same PERSON's sending mailbox, and the
+    // address their letter came to is never printed as its From line.
+    const proven = chosen === read || sameAddress(chosen);
+    return {
+      // The viewer's role is not known here (queue and preview read no role),
+      // so null: the plain rule, never a "you" said to the wrong person.
+      identity: await this.mailboxIdentity(base, chosen, userId, readConsented, readSwitchedOn, readAddresses, null),
+      cameTo,
+      reason: proven ? "their_letter" : "same_person",
+    };
+  }
+
+  /**
+   * The grant this house chose to send from, or null when it chose none.
+   * `failed` carries the reason when the choice could not be read.
+   */
+  private async houseChoice(
+    restaurantId: string,
+  ): Promise<{ connectionId: string | null; chosenBy: string | null; failed: string | null }> {
+    try {
+      const { data, error } = await this.db.client
+        .from("house_mail_sender_choice")
+        .select("connection_id, chosen_by")
+        .eq("restaurant_id", restaurantId)
+        .maybeSingle();
+      if (error) return { connectionId: null, chosenBy: null, failed: error.message };
+      const row = data as Record<string, unknown> | null;
+      const id = row?.connection_id;
+      const by = row?.chosen_by;
+      return {
+        connectionId: typeof id === "string" ? id : null,
+        chosenBy: typeof by === "string" ? by : null,
+        failed: null,
+      };
+    } catch (e) {
+      return {
+        connectionId: null,
+        chosenBy: null,
+        failed: e instanceof Error ? e.message : "the read threw",
+      };
+    }
+  }
+
+  /**
+   * Every address a letter of this house may leave from (r110 g3), lower
+   * case: the sender the house resolves to, and each live grant that may
+   * send. A read that fails throws: "not one of ours" is never a guess.
+   */
+  async sendsFrom(restaurantId: string, userId: string): Promise<Set<string>> {
+    const out = new Set<string>();
+    const identity = await this.resolve(restaurantId, userId);
+    if (identity.sendable && identity.address) out.add(identity.address.trim().toLowerCase());
+    const { data, error } = await this.db.client
+      .from("integration_oauth_connections")
+      .select("account_email, scopes, restaurant_id")
+      .eq("restaurant_id", restaurantId)
+      .eq("provider", "google")
+      .is("revoked_at", null);
+    if (error) throw new Error(`The addresses this house sends from could not be read (${error.message}).`);
+    for (const r of (data ?? []) as Record<string, unknown>[]) {
+      if (r.restaurant_id !== restaurantId || typeof r.account_email !== "string") continue;
+      if (Array.isArray(r.scopes) && (r.scopes as string[]).includes(GMAIL_SEND_SCOPE)) out.add(r.account_email.trim().toLowerCase());
+    }
+    return out;
+  }
+
+  /**
+   * The grant a QUEUED letter was pinned to, re-read at send time (QA round
+   * 26, #973). A letter leaves from the mailbox it was queued under or not at
+   * all: this never falls back to the house's current rule, because the
+   * writer approved one address and a vendor must not see another.
+   *
+   * Throws plain words when the grant is gone, no longer sends, or could not
+   * be read; the dispatcher records them as the letter's failure, which the
+   * manager sees.
+   */
+  async pinned(
+    restaurantId: string,
+    connectionId: string,
+    queuedAddress: string | null,
+  ): Promise<{ address: string | null; grant: NonNullable<HouseSenderIdentity["grant"]> }> {
+    const named = queuedAddress ? ` (${queuedAddress})` : "";
+    let row: Record<string, unknown> | null = null;
+    try {
+      const { data, error } = await this.db.client
+        .from("integration_oauth_connections")
+        .select("id, user_id, integration_id, account_email, scopes")
+        .eq("id", connectionId)
+        .eq("restaurant_id", restaurantId)
+        .eq("provider", "google")
+        .is("revoked_at", null)
+        .maybeSingle();
+      if (error) throw new Error(error.message);
+      row = (data as Record<string, unknown> | null) ?? null;
+    } catch {
+      throw new Error(
+        `The mailbox this letter was queued to leave from${named} could not be read, so it was not sent, and not from another mailbox either. Write it again to try once more.`,
+      );
+    }
+    const scopes = Array.isArray(row?.scopes) ? (row!.scopes as string[]) : [];
+    if (!row || !scopes.includes(GMAIL_SEND_SCOPE)) {
+      throw new Error(
+        `The mailbox this letter was queued to leave from${named} can no longer send for this house, so it was not sent, and not from another mailbox either. Write it again to send it from the mailbox the house uses now.`,
+      );
+    }
+    const accountEmail = (row.account_email as string | null) ?? null;
+    return {
+      address: accountEmail,
+      grant: {
+        connectionId: String(row.id),
+        integrationId: String(row.integration_id),
+        accountEmail,
+        personUserId: String(row.user_id),
+      },
+    };
+  }
+
+  /** The identity when what it rests on could not be read: never "none". */
+  private unreadable(
+    base: Pick<HouseSenderIdentity, "deployment" | "subdomain" | "missing">,
+    reason: string,
+    readSwitchedOn: boolean,
+  ): HouseSenderIdentity {
+    return {
+      ...base,
+      kind: "unknown",
+      address: null,
+      sendable: false,
+      ceremony: "none",
+      undoMs: null,
+      words: `Which mailbox this house sends from could not be read (${reason}), so no letter may be queued. This is a failed read, not an empty answer — the house may well have a mailbox connected.`,
+      grant: null,
+      missing: [
+        "The connections register could not be read; retry before concluding anything about this house.",
+      ],
+      conversation: this.conversation({
+        sendGranted: "unknown",
+        sendAddress: null,
+        readConsented: "unknown",
+        readAddresses: [],
         readSwitchedOn,
         deploymentAddress: base.deployment.address,
       }),
@@ -449,16 +761,26 @@ export class HouseSenderService {
     sendGranted: boolean | "unknown";
     sendAddress: string | null;
     readConsented: boolean | "unknown";
+    /** Addresses of the live reading grants, lowercased; empty when none recorded one. */
+    readAddresses: string[];
     readSwitchedOn: boolean;
+    /** May the person reading this sentence turn the switch on? `null`: not known. */
+    viewerMaySwitch?: boolean | null;
     deploymentAddress: string;
   }): HouseConversationState {
     const {
       sendGranted,
       sendAddress,
       readConsented,
+      readAddresses,
       readSwitchedOn,
+      viewerMaySwitch = null,
       deploymentAddress,
     } = params;
+    // Does the deployment take mail at a Mudavym address? Then a letter this
+    // house writes carries Reply-To to it (HouseLettersService.replyAddress),
+    // and so does an order letter (ProcurementService.sendProviderEmail).
+    const door = Boolean((this.config.get<string>("INBOUND_EMAIL_DOMAIN") || "").trim());
 
     const sending = { granted: sendGranted };
     const receiving = {
@@ -471,9 +793,10 @@ export class HouseSenderService {
       return {
         where: "unknown",
         words:
-          "Where this house's conversation lives could not be read, so neither half is stated. This is a failed read, not an answer: the house may well have both a sending and a reading grant. Retry before concluding anything.",
+          "Which mailbox this house's letters use could not be read just now, so nothing is said about it. This is a failed read, not an answer: the house may well have both mailbox connections. Try again before concluding anything.",
         sending,
         receiving,
+        answerReachesMail: null,
       };
     }
 
@@ -481,43 +804,94 @@ export class HouseSenderService {
     // The reason reading is off, when a person has in fact agreed to it. Said
     // in the same breath, because "connect the reading grant" is useless advice
     // to a house that already has one.
+    // In the house's words (r21, 2026-11-13): the switch is named by its
+    // Settings label, never by its flag key, and the Connections page by its
+    // name, never by its path. `receiving.switch` still carries the key.
+    // Who may turn it on is said to the person reading (r21 walk D3): the
+    // switch is owners' and managers' (settings.controller.ts PUT
+    // feature-flags, assertManagerOrOwner), so they are told it is theirs,
+    // and anybody else is told whom to ask. Unknown keeps the plain rule.
+    const whoSwitches =
+      viewerMaySwitch === true
+        ? "You can turn it on there."
+        : viewerMaySwitch === false
+          ? "Only an owner or a manager can turn it on; ask one of them."
+          : "An owner or a manager can turn it on.";
     const readCaveat = readConsented
-      ? ` Somebody here has consented to reading, but ${HOUSE_INBOX_FLAG} is off for this restaurant, so nothing is being read; the consent is not the switch.`
-      : ` Connect "${INTEGRATION_DEFINITIONS.gmail_read.label}" on /connections — it asks for one permission and reads only mail from the vendors already in this house's book.`;
+      ? ` Somebody here has consented to reading, but the house's "${HOUSE_INBOX_SWITCH_LABEL}" switch in Settings is off, so nothing is being read; the consent is not the switch. ${whoSwitches}`
+      : ` Connect "${INTEGRATION_DEFINITIONS.gmail_read.label}" on the Connections page — it asks for one permission and reads only mail from the vendors already in this house's book.`;
     const from = sendAddress ? ` ${sendAddress}` : " this house's own mailbox";
+    // Where a vendor's answer to a letter written here goes (r36 mail audit,
+    // gaps 1 and 3). Said from what the send does, never from the grants
+    // alone: with a Mudavym address the answer comes back there; without
+    // one it goes to the mailbox the letter left from.
+    const orderLine = ` Order letters leave from ${deploymentAddress}, the address every restaurant on this deployment shares, with this house's name on them, and their answers are filed in the book too.`;
+    const doorAnswer =
+      " A vendor's answer to a letter written here comes back to this house's Mudavym address and is filed in this house's book, where everyone who works here can read it.";
 
     if (sendGranted && reading) {
+      // Which mailbox is read, by name, and whether it is the one letters
+      // leave from. A sending grant records no address, so "the same
+      // mailbox" is said only when both addresses are known and equal.
+      const sendKey = sendAddress ? sendAddress.trim().toLowerCase() : null;
+      const same = sendKey !== null && readAddresses.includes(sendKey);
+      const readName = readAddresses.length
+        ? readAddresses.join(", ")
+        : "the mailbox connected for reading";
+      const which = same
+        ? ` Mail is read from ${readName}, the same mailbox letters leave from.`
+        : sendKey && readAddresses.length
+          ? ` Letters leave from ${sendAddress}; mail is read from ${readName}, a different mailbox.`
+          : ` Letters leave from${from}; mail is read from ${readName}.${sendKey ? "" : " Whether that is the mailbox letters leave from is not recorded, because the sending connection asks only to send and Google does not tell it its own address."}`;
+      const answer = door
+        ? doorAnswer
+        : same
+          ? " A vendor's answer comes back to that same mailbox and is filed in this house's book, where everyone who works here can read it."
+          : " A vendor's answer goes back to the mailbox its letter left from, so it shows in Mail only when that mailbox is one being read.";
       return {
         where: "whole_conversation_here",
-        words: `The whole conversation is on this house's mailbox. Letters leave from${from}, and a vendor's reply comes back to the same mailbox and is filed in this house's book, where everyone who works here can read it. Nothing about this house's vendor mail passes through ${deploymentAddress}, the address every restaurant on this deployment shares.`,
+        words: `${same && !door ? "The whole conversation is on this house's mailbox." : "This house sends and reads its own vendor mail."}${which}${answer}${orderLine}`,
         sending,
         receiving,
+        // Two known, different addresses is "false"; an unrecorded sending
+        // address is not: that mailbox may well be the one read.
+        answerReachesMail: door || same ? true : sendKey && readAddresses.length ? false : null,
       };
     }
 
     if (sendGranted && !reading) {
+      const answer = door
+        ? `${doorAnswer} A letter a vendor starts on its own and sends to that mailbox is not read.`
+        : " A vendor's answer goes back to that mailbox, and nothing reads it, so the answer will not show in Mail.";
       return {
         where: "letters_leave_only",
-        words: `Half of it. Letters leave from${from}, so a vendor sees this house's own address — but replies still arrive through ${deploymentAddress}, the mailbox every restaurant on this deployment shares, and are filed from there.${readCaveat}`,
+        words: `Letters written here leave from${from}, so a vendor sees this house's own address.${answer}${orderLine}${readCaveat}`,
         sending,
         receiving,
+        answerReachesMail: door,
       };
     }
 
     if (!sendGranted && reading) {
       return {
         where: "replies_arrive_only",
-        words: `The other half. A vendor's reply to this house is read from its own mailbox and filed in the book, so nothing arrives only in one person's inbox — but no letter may leave from it, because nobody here has consented to sending. Connect "${GMAIL_SEND_DEFINITION.label}" on /connections; it asks for one permission, to send, and cannot read a single message.`,
+        words: `A vendor's reply to this house is read from its own mailbox and filed in the book, so nothing arrives only in one person's inbox — but no letter may leave from it, because nobody here has consented to sending. Order letters leave from ${deploymentAddress}, the address every restaurant on this deployment shares, and a letter written here to a vendor cannot leave until a mailbox is connected for sending. Connect "${GMAIL_SEND_DEFINITION.label}" on the Connections page; it asks for one permission, to send, and cannot read a single message.`,
         sending,
         receiving,
+        answerReachesMail: null,
       };
     }
 
     return {
       where: "shared_mailbox",
-      words: `Neither half is on this house's mailbox. No letter may leave at all, and a vendor's reply arrives through ${deploymentAddress} — the address every restaurant on this deployment shares — and is filed from there. Two separate connections put the conversation here, and each asks for one thing: "${GMAIL_SEND_DEFINITION.label}" and "${INTEGRATION_DEFINITIONS.gmail_read.label}".${readConsented ? readCaveat : ""}`,
+      // r12 walk (2026-11-12): this used to open "Neither half is on this
+      // house's mailbox. No letter may leave at all". Order letters do leave,
+      // from the shared address (85026e4f3), so "at all" was broader than
+      // the code; only a letter the house writes to a vendor is held.
+      words: `Nothing runs through a mailbox of this house's own yet. Order letters leave from ${deploymentAddress}, the address every restaurant on this deployment shares, and a letter written here to a vendor cannot leave until a mailbox is connected. A vendor's answer to an order ${door ? "comes back to this house's Mudavym address" : `arrives at ${deploymentAddress}`} and is filed in this house's book. Two connections move this onto your own mailbox, and each asks for one thing: "${GMAIL_SEND_DEFINITION.label}" and "${INTEGRATION_DEFINITIONS.gmail_read.label}".${readConsented ? readCaveat : ""}`,
       sending,
       receiving,
+      answerReachesMail: null,
     };
   }
 }

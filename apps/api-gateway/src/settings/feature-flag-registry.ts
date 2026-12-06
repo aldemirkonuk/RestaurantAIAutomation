@@ -58,7 +58,7 @@ export const ACTIVE_FEATURE_FLAGS: ActiveFeatureFlagSpec[] = [
     // flipping that on existing restaurants would silently stop vendor replies
     // being analysed at all.
     defaultValue: true,
-    readBy: "common/orchestrator/inbound-responder.service.ts:1028",
+    readBy: 'common/orchestrator/inbound-responder.service.ts#.select("enable_ai_negotiation")',
   },
   {
     key: "enable_ai_autonomous_send",
@@ -66,7 +66,7 @@ export const ACTIVE_FEATURE_FLAGS: ActiveFeatureFlagSpec[] = [
     // leaves for a vendor with no human approval. A restaurant gets that only
     // by deliberately asking for it.
     defaultValue: false,
-    readBy: "common/orchestrator/inbound-responder.service.ts:1052",
+    readBy: 'common/orchestrator/inbound-responder.service.ts#.select("enable_ai_autonomous_send")',
   },
   {
     key: "enable_house_inbox_read",
@@ -77,7 +77,7 @@ export const ACTIVE_FEATURE_FLAGS: ActiveFeatureFlagSpec[] = [
     // fails-closed: no row, a read error or a thrown client all mean OFF
     // (communications/inbox/house-inbox.service.ts `isEnabled`).
     defaultValue: false,
-    readBy: "communications/inbox/house-inbox.service.ts:339",
+    readBy: "communications/inbox/house-inbox.service.ts#if (!(await this.isEnabled(restaurantId)))",
   },
   {
     key: "mudavym_design_arrival",

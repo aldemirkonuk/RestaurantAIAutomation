@@ -277,17 +277,88 @@ def check_features_section_anchor() -> list[str]:
     return bad
 
 
+KEY_RE = re.compile(r"^\s*key:\s*([\"'])([^\"']+)\1", re.M)
+READBY_RE = re.compile(r"readBy:\s*(?:\"([^\"]*)\"|'([^']*)')")
+
+
+def parse_active_entries(active_src: str) -> list[tuple[str, str | None]]:
+    """One (key, readBy-or-None) per `key:` entry, either quote style.
+
+    Each entry is the text from its `key:` to the next `key:`, so a readBy is
+    paired only with its own key. (The first version of this guard paired a key
+    with the NEXT entry's readBy when the quote style differed, and dropped the
+    entries in between without a word: a 3-of-5 PASS.) A readBy that does not
+    parse comes back as None, which main() turns into CANNOT CHECK.
+    """
+    marks = list(KEY_RE.finditer(active_src))
+    out: list[tuple[str, str | None]] = []
+    for i, m in enumerate(marks):
+        end = marks[i + 1].start() if i + 1 < len(marks) else len(active_src)
+        r = READBY_RE.search(active_src[m.start():end])
+        out.append((m.group(2), (r.group(1) if r.group(1) is not None else r.group(2)) if r else None))
+    return out
+
+
+def check_anchor(key: str, read_by: str, root: Path = ROOT) -> list[str]:
+    """Problems with one readBy anchor; exits 2 when it cannot be checked.
+
+    Two shapes: `path:line[,line...]` (every cited line must hold a gate) and
+    `path#needle` (the needle must occur in the file, and at least one line
+    holding it must hold a gate, so the anchor survives line drift but not the
+    gate's removal).
+    """
+    needle = None
+    if "#" in read_by:
+        rel, needle = read_by.split("#", 1)
+        lines: list[int] = []
+        if not needle:
+            return [f"{key}: readBy '{read_by}' has an empty needle after #"]
+    else:
+        m = re.match(r"^(.*):(\d+(?:,\d+)*)$", read_by)
+        if not m:
+            return [f"{key}: readBy '{read_by}' is not path:line or path#needle"]
+        rel, lines = m.group(1), [int(n) for n in m.group(2).split(",")]
+    target = root / ("apps/api-gateway/src/" + rel if not rel.startswith("apps/") else rel)
+    if not target.is_file():
+        fail_cannot_check(f"{key}: anchor file {target} not found")
+    content = target.read_text(encoding="utf-8").splitlines()
+    pattern = next((p for f, p in GATE_PATTERNS if f.search(str(target))), None)
+    if pattern is None:
+        fail_cannot_check(
+            f"{key}: no gate pattern registered for {target.name} — add one to GATE_PATTERNS"
+        )
+    bad: list[str] = []
+    if needle is not None:
+        hits = [ln for ln in content if needle in ln]
+        if not hits:
+            bad.append(f"{key}: {rel} no longer contains {needle!r}")
+        elif not any(pattern.search(ln) for ln in hits):
+            bad.append(f"{key}: {rel} contains {needle!r} but no such line holds the expected gate")
+        return bad
+    for line_no in lines:
+        if line_no < 1 or line_no > len(content):
+            bad.append(f"{key}: {rel}:{line_no} is past EOF ({len(content)} lines)")
+        elif not pattern.search(content[line_no - 1]):
+            bad.append(
+                f"{key}: {rel}:{line_no} does not contain the expected gate "
+                f"(line reads: {content[line_no - 1].strip()[:80]!r})"
+            )
+    return bad
+
+
 def main() -> None:
     if not REGISTRY.is_file():
         fail_cannot_check(f"registry not found at {REGISTRY}")
     src = REGISTRY.read_text(encoding="utf-8")
     active = src.split("INACTIVE_FEATURE_FLAGS")[0]
 
-    entries = re.findall(
-        r'key:\s*"([^"]+)"[\s\S]*?readBy:\s*"([^"]+)"', active
-    )
-    if not entries:
+    parsed = parse_active_entries(active)
+    if not parsed:
         fail_cannot_check("no ACTIVE entries with readBy found — registry shape changed?")
+    unparsed = [k for k, r in parsed if r is None]
+    if unparsed:
+        fail_cannot_check(f"ACTIVE entries with no parseable readBy: {', '.join(unparsed)}")
+    entries = [(k, r) for k, r in parsed if r is not None]
 
     active_keys = {key for key, _ in entries}
     bad: list[str] = []
@@ -295,31 +366,7 @@ def main() -> None:
     bad.extend(check_every_page_reachable(active_keys))
     bad.extend(check_features_section_anchor())
     for key, read_by in entries:
-        # "path:line" or "path:line1,line2,..."
-        m = re.match(r"^(.*):(\d+(?:,\d+)*)$", read_by)
-        if not m:
-            bad.append(f"{key}: readBy '{read_by}' is not path:line")
-            continue
-        rel, lines = m.group(1), [int(n) for n in m.group(2).split(",")]
-        target = ROOT / ("apps/api-gateway/src/" + rel if not rel.startswith("apps/") else rel)
-        if not target.is_file():
-            fail_cannot_check(f"{key}: anchor file {target} not found")
-        content = target.read_text(encoding="utf-8").splitlines()
-        pattern = next(
-            (p for f, p in GATE_PATTERNS if f.search(str(target))), None
-        )
-        if pattern is None:
-            fail_cannot_check(
-                f"{key}: no gate pattern registered for {target.name} — add one to GATE_PATTERNS"
-            )
-        for line_no in lines:
-            if line_no < 1 or line_no > len(content):
-                bad.append(f"{key}: {rel}:{line_no} is past EOF ({len(content)} lines)")
-            elif not pattern.search(content[line_no - 1]):
-                bad.append(
-                    f"{key}: {rel}:{line_no} does not contain the expected gate "
-                    f"(line reads: {content[line_no - 1].strip()[:80]!r})"
-                )
+        bad.extend(check_anchor(key, read_by))
 
     if bad:
         print(f"FAIL -- {len(bad)} stale readBy anchor(s):")

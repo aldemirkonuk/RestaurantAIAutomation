@@ -60,6 +60,7 @@ import {
   TriangleAlert,
 } from 'lucide-react';
 import { Seal, Wordmark } from '@/components/mudavym';
+import { useAuth } from '@/contexts/AuthContext';
 import { animate, ink, settle, springs, tally, useReducedMotion } from '@/lib/mudavym';
 import type { Notification } from '@/services/api/notifications';
 import BookRow from './BookRow';
@@ -171,6 +172,16 @@ export interface NotificationsNextProps {
 
 export default function NotificationsNext({ ground }: NotificationsNextProps) {
   const data = useNotificationsNextData();
+  // The two price boxes state the house's buying position, and the server
+  // keeps that to owners and managers: GET /vendor-intel/below-average,
+  // /price-index/me and /commodity-index/me are @Roles("owner", "manager").
+  // A staff member's page asked anyway and drew three 403s as failed reads
+  // (merge train B5 walk). The boxes are mounted, and so read, only for an
+  // owner or a manager; an unknown role is staff, as the server treats it
+  // (the receipts money card's rule, B1 3fd6f69c9).
+  const { activeRole, user } = useAuth();
+  const houseRole = (activeRole ?? user?.role ?? '').toLowerCase();
+  const mayReadPrices = houseRole === 'owner' || houseRole === 'manager';
   /** The held low-stock queue — its own read, its own three states. */
   const held = useHeldLowStock();
   const location = useLocation();
@@ -768,9 +779,9 @@ export default function NotificationsNext({ ground }: NotificationsNextProps) {
               )}
             </section>
 
-            <MarketPricePanel />
+            {mayReadPrices && <MarketPricePanel />}
 
-            <MarketIndexPanel />
+            {mayReadPrices && <MarketIndexPanel />}
 
             <section
               aria-labelledby="nt-live"

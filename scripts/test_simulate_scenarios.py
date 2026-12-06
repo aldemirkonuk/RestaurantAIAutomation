@@ -196,6 +196,9 @@ def test_every_line_key_equals_what_the_receiver_computes(menu_items, hours, win
     expected = build(menu_items, hours, wine_list, "random")[2]
     checked = 0
     for check in expected["checks"]:
+        # stockCheckId rewrites only a "day:" id (pos-hub.service.ts); the
+        # mirror below is exact only while the simulator never sends one.
+        assert not str(check["external_check_id"]).startswith("day:")
         keys = sale_line_keys(check["external_check_id"], check["lines"])
         for line in check["lines"]:
             if line["idempotency_key"] is None:

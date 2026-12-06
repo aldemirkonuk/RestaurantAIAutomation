@@ -22,10 +22,15 @@ import {
   Get,
   Headers,
   HttpCode,
+  HttpException,
   HttpStatus,
+  Optional,
   Param,
   ParseUUIDPipe,
   Post,
+  Put,
+  Query,
+  ServiceUnavailableException,
   UseGuards,
 } from "@nestjs/common";
 import { ApiOperation, ApiResponse, ApiTags } from "@nestjs/swagger";
@@ -41,7 +46,16 @@ import { HouseSenderService } from "./house-sender.service";
 import { HouseLettersCron } from "./house-letters.cron";
 import { HouseInboxCron } from "../inbox/house-inbox.cron";
 import { HouseInboxService } from "../inbox/house-inbox.service";
-import { DeclineLetterRequestDto, QueueLetterDto, UpsertLetterTemplateDto } from "./house-letters.dto";
+import {
+  DeclineLetterRequestDto,
+  QueueLetterDto,
+  SaveSignatureDto,
+  SignatureQueryDto,
+  UploadLetterFilesDto,
+  ForwardFilesDto,
+  UpsertLetterTemplateDto,
+} from "./house-letters.dto";
+import { HouseLetterFilesService } from "./house-letter-files.service";
 import { houseActor, type TokenUser } from "./house-letters.actor";
 
 @ApiTags("Communications")
@@ -54,6 +68,7 @@ export class HouseLettersController {
     private readonly cron: HouseLettersCron,
     private readonly inboxCron: HouseInboxCron,
     private readonly inbox: HouseInboxService,
+    @Optional() private readonly files?: HouseLetterFilesService,
   ) {}
 
   @Get("sender")
@@ -66,11 +81,15 @@ export class HouseLettersController {
     description:
       "`kind: none` means no letter may be sent and says why; `kind: unknown` means the read failed and is NOT the same answer. `conversation.where` states the whole thing in four words: `whole_conversation_here`, `letters_leave_only`, `replies_arrive_only`, `shared_mailbox` (plus `unknown` for a failed read), and `conversation.words` says it in a sentence.",
   })
-  async senderIdentity(@CurrentUser() user: TokenUser) {
+  async senderIdentity(@CurrentUser() user: TokenUser & { role?: string | null }) {
     // `userId`, never `id`: JwtStrategy.validate has no `id`, and reading one
     // made `mine` false for every caller, so nobody's own grant was preferred.
     const { userId, restaurantId } = houseActor(user);
-    const identity = await this.sender.resolve(restaurantId, userId);
+    // The role IN THIS HOUSE (jwt.strategy.ts: house_role, never users.role),
+    // so the sentence says to an owner that the reading switch is theirs.
+    const identity = await this.sender.resolve(restaurantId, userId, {
+      role: user?.role ?? null,
+    });
     return {
       ...identity,
       // Whether THIS person's hold sends (ADR 0175 D10; 2026-09-21) — read
@@ -87,6 +106,29 @@ export class HouseLettersController {
       },
       categories: LETTER_CATEGORIES,
     };
+  }
+
+  @Post("reader/check")
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(RolesGuard)
+  @Roles("owner", "manager")
+  @ApiOperation({
+    summary:
+      "'Check now': read this house's connected mailbox once, sooner than the 5-minute run (DD-r106-9)",
+    description:
+      "Owner or manager only. At most once a minute per grant, held in house_inbox_cursors, never in process memory; a read already in progress is left alone, so a press that overlaps the 5-minute run files each message once. Same grants, same scope and the same vendor-book bound as the run. 429, with retryAfterSeconds in the body, when pressed inside the minute.",
+  })
+  async readNow(@CurrentUser() user: TokenUser) {
+    const { restaurantId } = houseActor(user);
+    const result = await this.inbox.readNow(restaurantId);
+    if (result.outcome === "too_soon") {
+      throw new HttpException(
+        { statusCode: HttpStatus.TOO_MANY_REQUESTS, message: result.says, retryAfterSeconds: result.retryAfterSeconds },
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+    // The per-grant outcomes stay on the server: they name connection ids.
+    return { outcome: result.outcome, mirrored: result.mirrored, says: result.says };
   }
 
   @Get("book")
@@ -135,6 +177,28 @@ export class HouseLettersController {
     return this.letters.discardDraft({ restaurantId, id });
   }
 
+  @Get("signature")
+  @UseGuards(RolesGuard)
+  @Roles("owner", "manager")
+  @ApiOperation({
+    summary: "The signature for one address this house sends from (r110 g3); 404 for any other address",
+  })
+  async signature(@CurrentUser() user: TokenUser, @Query() q: SignatureQueryDto) {
+    const { userId, restaurantId } = houseActor(user);
+    return this.letters.signature(restaurantId, userId, q.address);
+  }
+
+  @Put("signature")
+  @UseGuards(RolesGuard)
+  @Roles("owner", "manager")
+  @ApiOperation({
+    summary: "Save the signature for one address this house sends from (r110 g3); an empty body clears it",
+  })
+  async saveSignature(@CurrentUser() user: TokenUser, @Body() dto: SaveSignatureDto) {
+    const { userId, restaurantId } = houseActor(user);
+    return this.letters.saveSignature({ restaurantId, userId, address: dto.address, body: dto.body });
+  }
+
   @Get("templates")
   @ApiOperation({ summary: "The house's letter templates" })
   async templates(@CurrentUser() user: TokenUser) {
@@ -162,9 +226,76 @@ export class HouseLettersController {
   @Post("seal-challenge")
   @ApiOperation({ summary: "Mint the one-time seal a composer letter's queue has to carry back" })
   @ApiResponse({ status: 403, description: "The caller is not an owner, a manager or a grantee" })
-  async issueQueueSeal(@CurrentUser() user: TokenUser, @Body() dto: QueueLetterDto) {
+  async issueQueueSeal(
+    @CurrentUser() user: TokenUser,
+    @Body() dto: QueueLetterDto,
+    // Last, like queue's: files are owner/manager only (g6b).
+    @CurrentUser("role") role?: string | null,
+  ) {
     const { userId, restaurantId } = houseActor(user);
-    return this.letters.issueQueueSeal({ restaurantId, userId, dto });
+    return this.letters.issueQueueSeal({ restaurantId, userId, dto, role });
+  }
+
+  /**
+   * Who a forward may go to besides the book (r112 g5, ADR 0396 note): the
+   * account address of each person who works in this house now. Owner or
+   * manager, the only people who may forward.
+   */
+  @Get("forward-members")
+  @UseGuards(RolesGuard)
+  @Roles("owner", "manager")
+  @ApiOperation({ summary: "The members a letter may be forwarded to; owner or manager only" })
+  async forwardMembers(@CurrentUser() user: TokenUser) {
+    return { members: await this.letters.forwardMembers(houseActor(user).restaurantId) };
+  }
+
+  /**
+   * A forward's files (r112 g5): the stored files of this house's letter,
+   * copied into the letter-files bucket so they travel as `fileIds`. Owner or
+   * manager. 422 names the files over 3 or 5 MB; `removed` names files the
+   * retention rule took.
+   */
+  @Post("forward-files")
+  @UseGuards(RolesGuard)
+  @Roles("owner", "manager")
+  @ApiOperation({ summary: "Copy a stored letter's files for a forward; owner or manager only" })
+  @ApiResponse({ status: 403, description: "The caller is not an owner or a manager" })
+  @ApiResponse({ status: 404, description: "No such letter in this house" })
+  @ApiResponse({ status: 422, description: "The files are over 3 or 5 MB; doNotFit names them" })
+  async forwardFiles(
+    @CurrentUser() user: TokenUser,
+    @Body() dto: ForwardFilesDto,
+    @CurrentUser("role") role?: string | null,
+  ) {
+    const { userId, restaurantId } = houseActor(user);
+    if (!this.files) {
+      throw new ServiceUnavailableException("Files could not be copied (not wired into the composer). Nothing was copied.");
+    }
+    return this.files.forwardFiles({ restaurantId, userId, role, letterId: dto.letterId });
+  }
+
+  /**
+   * Files for a letter not yet written (g6b, DD-r107-11). Owner or manager;
+   * bytes only. The server computes each file's sha-256 and size and stores it
+   * at `<restaurant_id>/<uuid>` in the private bucket; the ids go back in
+   * `fileIds` on the seal and the queue.
+   */
+  @Post("files")
+  @UseGuards(RolesGuard)
+  @Roles("owner", "manager")
+  @ApiOperation({ summary: "Upload up to 3 files (5 MB in all) for a letter; owner or manager only" })
+  @ApiResponse({ status: 403, description: "The caller is not an owner or a manager" })
+  @ApiResponse({ status: 422, description: "Over 3 files or 5 MB, or an empty file" })
+  async uploadFiles(
+    @CurrentUser() user: TokenUser,
+    @Body() dto: UploadLetterFilesDto,
+    @CurrentUser("role") role?: string | null,
+  ) {
+    const { userId, restaurantId } = houseActor(user);
+    if (!this.files) {
+      throw new ServiceUnavailableException("Files could not be stored (not wired into the composer). Nothing was uploaded.");
+    }
+    return { files: await this.files.upload({ restaurantId, userId, role, files: dto.files }) };
   }
 
   /**
@@ -219,6 +350,24 @@ export class HouseLettersController {
   ) {
     const { userId, restaurantId } = houseActor(user);
     return this.letters.withdrawRequest({ restaurantId, userId, requestId: id });
+  }
+
+  /**
+   * "See it as it leaves": the header block and body the send would write, for the letter the
+   * composer holds. Same guards as `queue`; queues nothing and writes nothing (r109 mail-gap g6).
+   */
+  @Post("preview")
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: "Show the letter as it would leave: headers and body. Queues nothing, writes nothing." })
+  @ApiResponse({ status: 200, description: "The header block and the body, as the send would write them." })
+  @ApiResponse({ status: 422, description: "A header the send would refuse, or a guardrail: the body carries the sentence." })
+  async preview(
+    @CurrentUser() user: TokenUser,
+    @Body() dto: QueueLetterDto,
+    @CurrentUser("role") role?: string | null,
+  ) {
+    const { userId, restaurantId } = houseActor(user);
+    return this.letters.preview({ restaurantId, userId, dto, role });
   }
 
   @Post()

@@ -201,8 +201,12 @@ HAS_CLIENT_RE = re.compile(
 MIGRATIONS_DIR = "supabase/migrations"
 
 # Test files describe fixtures, not production queries. A spec that mocks
-# `.from("whatever")` is not evidence the schema needs `whatever`.
-TS_SKIP_RE = re.compile(r"(\.spec\.tsx?$|\.test\.tsx?$|/__tests__/|/__mocks__/|/e2e/)")
+# `.from("whatever")` is not evidence the schema needs `whatever`. A
+# `*.testing.ts` file is a spec's shared fake (the gateway names them so, six
+# on 2026-12-05) and is skipped for the same reason: dishes.testing.ts's fake
+# `rpc(name, args)` answering `opts.rpc(name, args)` read as an unresolvable
+# rpc call site.
+TS_SKIP_RE = re.compile(r"(\.spec\.tsx?$|\.test\.tsx?$|\.testing\.tsx?$|/__tests__/|/__mocks__/|/e2e/)")
 PY_SKIP_RE = re.compile(r"(/tests?/|/venv/|/__pycache__/|/site-packages/|_test\.py$|^test_)")
 
 # Sanity floor for the SQL parse. The baseline alone defines 172 tables; if this
@@ -372,7 +376,15 @@ KNOWN_MISSING_FUNCTIONS: dict[str, str] = {}
 #     drink/dish pair.
 #   - taste.service.ts `from(table)`: restaurant_inventory | cocktails | dishes
 #     by kind; and `from(kind === 'cocktail' ? 'recipe_current' : 'recipe_current_dish')`.
-DYNAMIC_CEILING = 35
+# 2026-12-05, raised 35 -> 36 for ONE site the merge train's B5 batch carries
+# (measured 37 on B5 at 64cf370d7; the 37th, dishes.testing.ts `.rpc(name)`,
+# was a spec's fake and left the count when `*.testing.ts` joined the skipped
+# test files above):
+#   - pos-hub/day-import.ts `client.from(table)`: a loop over the literal
+#     tuple ["inventory_transactions", "pour_events"] as const, because a
+#     till line drew stock if EITHER table holds its key; both names are
+#     literals in the same statement and are queried literally elsewhere.
+DYNAMIC_CEILING = 36
 
 
 # ---------------------------------------------------------------------------
@@ -1238,6 +1250,39 @@ def self_test() -> int:  # noqa: PLR0915  (a flat list of cases reads better her
             and nfiles == SELFTEST_BASE_FILES + 1,
             f"{len(full_rels)} rels, {len(full_fns)} fns, {nfiles} files",
         )
+        # A DROP that names one overload's signature keeps the others.
+        ov = tmp / "overloads"
+        ov.mkdir()
+        (ov / "20260101000000_two.sql").write_text(
+            "create function public.give_back(p_a uuid, p_b text, p_c int default 1, out p_d int) "
+            "returns int as $$ begin p_d := 1; end $$ language plpgsql;\n"
+            "create function public.give_back(uuid, integer, integer, uuid) "
+            "returns void as $$ begin end $$ language plpgsql;\n"
+            "create function public.only_one(p uuid, q numeric(10,2)) "
+            "returns void as $$ begin end $$ language plpgsql;\n",
+            encoding="utf-8",
+        )
+        (ov / "20260101000001_drop.sql").write_text(
+            "drop function if exists public.give_back(uuid, integer, integer, uuid);\n"
+            "drop function public.only_one(uuid, numeric(10,2));\n",
+            encoding="utf-8",
+        )
+        _r, ov_fns, _n = declared_relations(ov)
+        check(
+            "a DROP naming one overload keeps the other; naming the only one drops the name",
+            "give_back" in ov_fns and "only_one" not in ov_fns,
+            f"fns={sorted(ov_fns)}",
+        )
+        (ov / "20260101000002_drop_all.sql").write_text(
+            "drop function public.give_back;\n", encoding="utf-8"
+        )
+        _r, ov_fns, _n = declared_relations(ov)
+        check(
+            "a DROP naming no signature drops every overload",
+            "give_back" not in ov_fns,
+            f"fns={sorted(ov_fns)}",
+        )
+
         rels, fns, used, skipped = introduced_relations(
             mig, [f"{MIGRATIONS_DIR}/20260902190000_pr.sql"]
         )

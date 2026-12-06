@@ -36,13 +36,13 @@ export function houseDraftsKey(restaurantId: string) {
   return ['house-letter-drafts', restaurantId] as const;
 }
 
-export function useHouseDrafts() {
+export function useHouseDrafts(enabled = true) {
   const { user, activeRestaurantId, activeRole } = useAuth();
   const restaurantId = activeRestaurantId ?? user?.restaurantId ?? '';
   const qc = useQueryClient();
   // COMMS-W31: the gateway lists these for an owner or manager only. A staff
   // member's page used to ask anyway, and every visit drew "Forbidden
-  // resource." in red and left "Waiting on you" unknowable. Now staff are not
+  // resource." in red and left "To send" unknowable. Now staff are not
   // asked about letters that are not theirs to open: nothing here waits on
   // them. A refusal that still comes back (a role changed mid-visit) is the
   // same fact, said the same way, never a failure.
@@ -53,7 +53,7 @@ export function useHouseDrafts() {
       const { data } = await apiClient.get<{ drafts: HouseDraft[] }>('/communications/letters/drafts');
       return data.drafts ?? [];
     },
-    enabled: !!restaurantId && manages,
+    enabled: !!restaurantId && manages && enabled,
     staleTime: 15_000,
   });
   const refused = (q.error as { response?: { status?: number } } | null)?.response?.status === 403;
@@ -99,7 +99,7 @@ export function HouseDrafts({
       <h3
         style={{
           fontFamily: MONO,
-          fontSize: 9,
+          fontSize: 11,
           fontWeight: 600,
           letterSpacing: '0.14em',
           textTransform: 'uppercase',

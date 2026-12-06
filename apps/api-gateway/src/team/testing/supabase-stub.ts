@@ -129,6 +129,7 @@ class Builder implements PromiseLike<any> {
   private headOnly = false;
   private orderBy: { column: string; ascending: boolean } | null = null;
   private limitTo: number | null = null;
+  private offsetFrom = 0;
   private recorded: RecordedOp | null = null;
   private upsertOpts: {
     onConflict?: string;
@@ -253,6 +254,16 @@ class Builder implements PromiseLike<any> {
   }
   limit(n: number) {
     this.limitTo = n;
+    return this;
+  }
+  /**
+   * PostgREST's `Range: from-to`, both ends inclusive, as supabase-js sends
+   * it. Without it a paged read (`corrections-read.ts`) threw a TypeError in
+   * the stub, which a route answers as a bare 500.
+   */
+  range(from: number, to: number) {
+    this.offsetFrom = from;
+    this.limitTo = to - from + 1;
     return this;
   }
 
@@ -399,6 +410,7 @@ class Builder implements PromiseLike<any> {
           : (a[column] > b[column] ? 1 : -1) * (ascending ? 1 : -1),
       );
     }
+    if (this.offsetFrom) out = out.slice(this.offsetFrom);
     if (this.limitTo != null) out = out.slice(0, this.limitTo);
     const cap = this.db.rowCap?.[this.table];
     if (cap != null) out = out.slice(0, cap);
