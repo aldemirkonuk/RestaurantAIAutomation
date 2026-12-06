@@ -594,7 +594,8 @@ describe("inbound headers stay linear on hostile input (CodeQL, B5, 2026-12-06)"
     for (let n = 0; n < 20000; n++) {
       let value = "";
       const length = 1 + (next() % 10);
-      for (let i = 0; i < length; i++) value += alphabet[next() % alphabet.length];
+      for (let i = 0; i < length; i++)
+        value += alphabet[next() % alphabet.length];
       const s = value.trim().toLowerCase();
       const expected = !s ? "" : pattern.test(s) ? s : "";
       expect([value, senderDomain(value)]).toEqual([value, expected]);

@@ -52,7 +52,11 @@ export function canonicalMessageId(value: unknown): string | null {
   let open = value.indexOf("<");
   while (open !== -1) {
     let close = open + 1;
-    while (close < value.length && value[close] !== "<" && value[close] !== ">") {
+    while (
+      close < value.length &&
+      value[close] !== "<" &&
+      value[close] !== ">"
+    ) {
       close += 1;
     }
     if (close === value.length) break;

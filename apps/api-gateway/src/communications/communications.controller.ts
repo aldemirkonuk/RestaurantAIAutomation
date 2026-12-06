@@ -1406,9 +1406,12 @@ export class CommunicationsController {
       for (const id of ids) {
         const fullMsg = await this.gmailWatchService.getMessage(id);
         if (!fullMsg) continue;
-        if ((await this.relayInboundGmail(fullMsg, senderEmail, "force-fetch")) === "published") {
-          processed++;
-        }
+        const relayed = await this.relayInboundGmail(
+          fullMsg,
+          senderEmail,
+          "force-fetch",
+        );
+        if (relayed === "published") processed++;
       }
 
       // Update historyId to current so next push notification works correctly
@@ -1451,8 +1454,7 @@ export class CommunicationsController {
     const messageId =
       headers.find((h) => h.name?.toLowerCase() === "message-id")?.value || "";
     const inReplyTo =
-      headers.find((h) => h.name?.toLowerCase() === "in-reply-to")?.value ||
-      "";
+      headers.find((h) => h.name?.toLowerCase() === "in-reply-to")?.value || "";
     const references =
       headers.find((h) => h.name?.toLowerCase() === "references")?.value || "";
 

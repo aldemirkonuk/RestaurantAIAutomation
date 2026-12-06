@@ -292,7 +292,8 @@ export function addressesIn(header: string | null | undefined): string[] {
  */
 export function parseSender(header: string | null | undefined): Mailbox | null {
   const value = (header ?? "").toString().replace(FOLD, "").trim();
-  if (!value || value.length > SENDER_HEADER_MAX || CONTROL.test(value)) return null;
+  if (!value || value.length > SENDER_HEADER_MAX || CONTROL.test(value))
+    return null;
   const { syntax, simple } = scan(value);
   const shaped = simple ? singleMailboxShape(syntax) : null;
   if (!shaped) return null;

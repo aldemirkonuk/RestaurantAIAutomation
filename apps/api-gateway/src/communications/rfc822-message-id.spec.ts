@@ -65,14 +65,18 @@ describe("canonicalMessageId reads the value in linear time (CodeQL js/polynomia
   };
 
   it("gives the same answer as the old patterns on 20 000 short values", () => {
-    const alphabet = ["<", ">", " ", "\t", "\r\n", "\u00a0", "a", "@", '"', "!"];
+    const alphabet = '<> \t\r\n\u00a0a@"!'.split("");
     let seed = 20261206;
     const next = () => (seed = (seed * 1103515245 + 12345) % 2147483648);
     for (let n = 0; n < 20000; n++) {
       let value = "";
       const length = next() % 13;
-      for (let i = 0; i < length; i++) value += alphabet[next() % alphabet.length];
-      expect([value, canonicalMessageId(value)]).toEqual([value, regexReading(value)]);
+      for (let i = 0; i < length; i++)
+        value += alphabet[next() % alphabet.length];
+      expect([value, canonicalMessageId(value)]).toEqual([
+        value,
+        regexReading(value),
+      ]);
     }
   });
 
