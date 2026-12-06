@@ -55,6 +55,40 @@ describe("canonicalMessageId", () => {
   });
 });
 
+describe("canonicalMessageId reads the value in linear time (CodeQL js/polynomial-redos, B5)", () => {
+  // The patterns it replaced, kept here only as the oracle for short values.
+  const regexReading = (value: string): string | null => {
+    const bracketed = value.match(/<([^<>]*[^<>\s][^<>]*)>/);
+    if (bracketed) return `<${bracketed[1].replace(/^\s+|\s+$/g, "")}>`;
+    const bare = value.replace(/^[\s<>]+|[\s<>]+$/g, "").match(/^[^<>\s]+/);
+    return bare ? `<${bare[0]}>` : null;
+  };
+
+  it("gives the same answer as the old patterns on 20 000 short values", () => {
+    const alphabet = ["<", ">", " ", "\t", "\r\n", "\u00a0", "a", "@", '"', "!"];
+    let seed = 20261206;
+    const next = () => (seed = (seed * 1103515245 + 12345) % 2147483648);
+    for (let n = 0; n < 20000; n++) {
+      let value = "";
+      const length = next() % 13;
+      for (let i = 0; i < length; i++) value += alphabet[next() % alphabet.length];
+      expect([value, canonicalMessageId(value)]).toEqual([value, regexReading(value)]);
+    }
+  });
+
+  it.each([
+    ["an unclosed `<` then 200 000 `!`", "<" + "!".repeat(200_000)],
+    ["200 000 spaces inside brackets", "<x" + " ".repeat(200_000) + "x>"],
+    ["200 000 tabs between two bare runs", "x" + "\t".repeat(200_000) + "x"],
+    ["100 000 `<!` pairs", "<!".repeat(100_000)],
+  ])("%s finishes in well under a second", (_name, value) => {
+    // The old patterns took 221 ms on 20 000 `!` and grow with the square.
+    const started = Date.now();
+    canonicalMessageId(value);
+    expect(Date.now() - started).toBeLessThan(250);
+  });
+});
+
 describe("the stored shape on the wire", () => {
   it("a bare stored id was dropped from In-Reply-To; its stored shape is kept", () => {
     // The defect: threadingHeader keeps only <...> tokens.
