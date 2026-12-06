@@ -335,6 +335,31 @@ describe('sealing the last paper (r110 F5)', () => {
     await waitFor(() => expect(screen.queryByLabelText('Quantity, line 1')).toBeNull());
     expect(pane.style.minHeight).toBe('654px');
   });
+
+  // B5 ci1: a sheet that answered mid-seal grew 48 -> 210 px and carried the
+  // handle down under the reader (CLS 0.17 at 375 on CI). From the gesture's
+  // start the sheet keeps its height; a released hold lets it go.
+  it('the formatted sheet holds its height while the seal is held, and lets go when the hold is released', async () => {
+    const was = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight');
+    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', { configurable: true, get: () => 210 });
+    try {
+      api.queue = [DOC];
+      render(<ReceiptsNext />, { wrapper });
+      fireEvent.click(await paperRow('INV-88'));
+      await screen.findByLabelText('Quantity, line 1');
+      const sheet = screen.getByLabelText('Formatted document');
+      expect(sheet.style.height).toBe('');
+      const swipe = screen.getByRole('button', { name: /Swipe up to confirm/ });
+      fireEvent.keyDown(swipe, { key: 'Enter' });
+      await waitFor(() => expect(sheet.style.height).toBe('210px'));
+      expect(sheet.style.overflow).toBe('hidden');
+      fireEvent.keyUp(swipe, { key: 'Enter' });
+      await waitFor(() => expect(sheet.style.height).toBe(''));
+      expect(api.verify).not.toHaveBeenCalled();
+    } finally {
+      if (was) Object.defineProperty(HTMLElement.prototype, 'offsetHeight', was);
+    }
+  });
 });
 
 describe('j and k in the review lane', () => {

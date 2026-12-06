@@ -1275,7 +1275,7 @@ export function LinesWait({ count, actions = false }: { count: number | null | u
  * failure), so the swap itself is still instant (ADR 0112) and nothing under it
  * moves. The query is DocView's own (same key), so this is no second request.
  */
-function HeldSheet({ docId, children }: { docId: string; children: ReactNode }) {
+function HeldSheet({ docId, still = false, children }: { docId: string; still?: boolean; children: ReactNode }) {
   const rid = useActiveRestaurantId();
   const q = useQuery({
     queryKey: ['canonical-document', rid, docId],
@@ -1300,19 +1300,47 @@ function HeldSheet({ docId, children }: { docId: string; children: ReactNode }) 
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
+  /*
+   * HELD STILL UNDER A SEAL (B5 ci1). While the swipe below is being held, and
+   * until its write answers, the sheet keeps the height it had when the gesture
+   * began: a sheet that answered mid-seal (its lazy chunk, its refused read's
+   * retry a second later) grew 48 -> 210 px and carried the card and the handle
+   * down under the reader (CLS 0.17 at 375 on CI). What lands meanwhile is
+   * clipped, not lost: an abandoned or failed seal lets go, and a sealed paper
+   * leaves. Measured before paint, so the hold itself moves nothing.
+   */
+  const [stillH, setStillH] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    setStillH(still && box.current ? box.current.offsetHeight : null);
+  }, [still]);
   return (
     <div
       ref={box}
       aria-label="Formatted document"
       className="mb-6"
-      style={answered || !seen.current ? undefined : { minHeight: seen.current }}
+      style={
+        still && stillH !== null
+          ? { height: stillH, overflow: 'hidden' }
+          : answered || !seen.current
+            ? undefined
+            : { minHeight: seen.current }
+      }
     >
       {children}
     </div>
   );
 }
 
-function DocView({ doc, onVerified }: { doc: ProcurementDocument; onVerified: (viaKeyboard: boolean) => void }) {
+function DocView({
+  doc,
+  onVerified,
+  onSealing,
+}: {
+  doc: ProcurementDocument;
+  onVerified: (viaKeyboard: boolean) => void;
+  /** A seal gesture began (true), or it ended without a seal (false). See HeldSheet. */
+  onSealing?: (on: boolean) => void;
+}) {
   const qc = useQueryClient();
   const rid = useActiveRestaurantId();
   const { activeRole, user } = useAuth();
@@ -1567,6 +1595,8 @@ function DocView({ doc, onVerified }: { doc: ProcurementDocument; onVerified: (v
       void qc.invalidateQueries({ queryKey: ['onboarding-progress'] });
       onVerified(sealByKeyboard.current);
     },
+    // The paper stays: the sheet above it may move again.
+    onError: () => onSealing?.(false),
   });
   // r109: a keyboard seal hands its focus on (the swipe unmounts, and focus
   // would fall to BODY). The gesture itself says it was a keyboard hold; the
@@ -2193,6 +2223,7 @@ function DocView({ doc, onVerified }: { doc: ProcurementDocument; onVerified: (v
               assertion="Confirms this transcription matches the paper. It does not accept charges or touch stock. A one-time seal is taken when the gesture starts."
               disabled={verify.isPending || lines === undefined}
               onChallenge={() => documentsApi.mintVerifySeal(doc.id)}
+              onGesture={onSealing}
               onConfirm={(challenge, how) => {
                 sealByKeyboard.current = !!how?.viaKeyboard;
                 verify.mutate(challenge);
@@ -2368,6 +2399,8 @@ export default function ReceiptsNext() {
   // sealed paper's id is kept so the count of what still waits (the number the
   // lane header shows) can leave it out whether or not the queue has refetched.
   const [heldSealedId, setHeldSealedId] = useState<string | null>(null);
+  // The paper whose seal is being held: its formatted sheet keeps its height (HeldSheet).
+  const [stillFor, setStillFor] = useState<string | null>(null);
   useEffect(() => {
     if (selectedId) {
       setHeldPaneH(null);
@@ -2962,13 +2995,15 @@ export default function ReceiptsNext() {
                 >
                   Skip to the review card
                 </a>
-                <HeldSheet docId={selected.id}>
+                <HeldSheet docId={selected.id} still={stillFor === selected.id}>
                   <Suspense fallback={null}>
                     <CanonicalDocumentPage documentId={selected.id} embedded />
                   </Suspense>
                 </HeldSheet>
-                <DocView key={selected.id} doc={selected} onVerified={(viaKeyboard) => {
+                <DocView key={selected.id} doc={selected} onSealing={(on) => setStillFor(on ? selected.id : null)} onVerified={(viaKeyboard) => {
                     const next = nextAfter(selected.id);
+                    // Lands in the same render as the swap below, so the sheet lets go as the paper leaves.
+                    setStillFor(null);
                     if (viaKeyboard && next) focusAfterSeal.current = next;
                     if (!next) {
                       focusAfterLast.current = viaKeyboard;
