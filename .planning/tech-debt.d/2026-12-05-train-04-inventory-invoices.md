@@ -47,7 +47,18 @@ merged after B4's gateway is live (B5). Check that
 only. If this is never closed, the ml-based path stays a second way to void
 that is not capped at once per sale.
 
-## `record_glass_pour` is executable by anon and authenticated — OPEN — 2026-12-05
+## `record_glass_pour` is executable by anon and authenticated — RESOLVED 2026-12-06 (B5) — 2026-12-05
+
+**Resolved** on merge-train B5, in the commit that adds
+`supabase/migrations/20290406105600_only_the_gateway_records_a_pour.sql`. Callers
+checked first: the gateway calls it through `DatabaseService` (built with
+`SUPABASE_SERVICE_ROLE_KEY`) in `inventory.service.ts`, `pos-hub.service.ts` and
+`toast.service.ts`; the one SQL caller, `record_recipe_draw`, is INVOKER and
+service_role-only; `apps/web` and `apps/mobile` make no Supabase `rpc` call. The
+migration revokes EXECUTE from PUBLIC, anon and authenticated, grants it to
+service_role and self-checks with `has_function_privilege`;
+`supabase/tests/20290406105600_only_the_gateway_records_a_pour_test.sql` pins it
+(privilege reads only, no denied call).
 
 Found while verifying B4's grants. This is already true on main and B4 does not
 change it. On a database built from `origin/main` 96d624325,
