@@ -84,6 +84,26 @@ describe("uploading a letter's files", () => {
     ).rejects.toThrow(/did not arrive whole/);
   });
 
+  it("refuses a long run of `=` padding in well under a second (CodeQL js/polynomial-redos, B5)", async () => {
+    // `/=+$/` took 797 ms on 20 000 `=` and grows with the square; 15 MB is the body cap.
+    const t = build();
+    const started = Date.now();
+    await expect(
+      t.files.upload({ restaurantId: HOUSE, userId: OWNER, role: "owner", files: [{ name: "a.pdf", contentType: "application/pdf", contentBase64: "=".repeat(200_000) + "a" }] }),
+    ).rejects.toThrow(/did not arrive whole/);
+    expect(Date.now() - started).toBeLessThan(250);
+    expect(t.bucket.size).toBe(0);
+  });
+
+  it("still takes whole base64, with or without trailing padding, as before", async () => {
+    const t = build();
+    const [f] = await t.files.upload({ restaurantId: HOUSE, userId: OWNER, role: "owner", files: [{ name: "a.pdf", contentType: "application/pdf", contentBase64: b64("%PDF a") }] });
+    expect(f).toMatchObject({ size: 6, sha256: sha("%PDF a") });
+    await expect(
+      t.files.upload({ restaurantId: HOUSE, userId: OWNER, role: "owner", files: [{ name: "b.pdf", contentType: "application/pdf", contentBase64: b64("%PDF a") + "==" }] }),
+    ).resolves.toHaveLength(1);
+  });
+
   it("the route is owner/manager only, and the body has no URL or path field", () => {
     expect(Reflect.getMetadata(ROLES_KEY, HouseLettersController.prototype.uploadFiles)).toEqual(["owner", "manager"]);
     const dto = plainToInstance(UploadLetterFilesDto, {

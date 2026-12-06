@@ -102,11 +102,23 @@ export interface UploadedLetterFile {
 
 const sha256 = (b: Buffer) => createHash("sha256").update(b).digest("hex");
 
+/**
+ * The text without its trailing `=` padding. A loop, not `/=+$/`: that pattern
+ * retries from every `=` of a long run and took time quadratic in the upload
+ * (CodeQL js/polynomial-redos on B5, 2026-12-06: 20 000 `=` and one letter,
+ * 797 ms; the body cap is 15 MB).
+ */
+function withoutPadding(text: string): string {
+  let end = text.length;
+  while (end > 0 && text.charCodeAt(end - 1) === 0x3d) end -= 1;
+  return text.slice(0, end);
+}
+
 /** Strict base64: what decodes must encode back to the same text. */
 function decode(text: string, name: string): Buffer {
   const clean = String(text ?? "").replace(/\s+/g, "");
   const bytes = Buffer.from(clean, "base64");
-  if (!clean || bytes.toString("base64").replace(/=+$/, "") !== clean.replace(/=+$/, "")) {
+  if (!clean || withoutPadding(bytes.toString("base64")) !== withoutPadding(clean)) {
     throw new BadRequestException(`The file ${safeFilename(name)} did not arrive whole. Nothing was uploaded.`);
   }
   return bytes;

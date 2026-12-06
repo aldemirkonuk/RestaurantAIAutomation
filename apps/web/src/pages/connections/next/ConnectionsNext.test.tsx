@@ -723,7 +723,9 @@ describe('no operator internals in front of a restaurant user', () => {
       /GMAIL_SENDER_EMAIL/,
       /payment_methods/,
       /vendor_portal_pages/,
-      /googleapis\.com/,
+      // A substring, not a regex: this is text that must not be on the page,
+      // never a URL check (CodeQL js/regex/missing-regexp-anchor, B5).
+      'googleapis.com',
       /Set once for every house/,
       /invocation (on|off)/,
       /POST \/procurement/,

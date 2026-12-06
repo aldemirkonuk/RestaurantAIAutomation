@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CHECK = os.path.join(HERE, "check_mail_function_grants.py")
@@ -25,7 +26,7 @@ def newest_recreate():
     hits = [
         f
         for f in glob.glob(os.path.join(MIGRATIONS, "*.sql"))
-        if re.search(r"DROP FUNCTION (?:IF EXISTS )?" + SIG, open(f).read())
+        if re.search(r"DROP FUNCTION (?:IF EXISTS )?" + SIG, Path(f).read_text())
     ]
     return os.path.basename(max(hits))[:14]
 
@@ -61,12 +62,12 @@ with tempfile.TemporaryDirectory() as tmp:
         with tempfile.TemporaryDirectory() as mut:
             copy_tree(mut)
             (path,) = glob.glob(os.path.join(mut, RECREATE + "_*.sql"))
-            text = open(path).read()
+            text = Path(path).read_text()
             mutated = re.sub(pattern, lambda m: m.group(1) or "", text)
             if mutated == text:
                 failures.append(f"{label} mutant changed nothing; the test is not testing")
                 continue
-            open(path, "w").write(mutated)
+            Path(path).write_text(mutated)
             code, out = run(mut)
             if code == 0 or "mail_other_rows" not in out:
                 failures.append(f"a re-created function missing from the {label} must FAIL naming it, got rc={code}: {out[:200]}")
