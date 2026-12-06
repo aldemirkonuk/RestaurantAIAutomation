@@ -933,13 +933,25 @@ export class RabbitMqBridgeService implements OnModuleInit, OnModuleDestroy {
         // Exact, never a pattern: a From of `%@%` must not reach a vendor.
         .ilike("contact_email", likeExactly(senderEmail))
         .limit(1);
-      // A failed vendor read is not "no such vendor" (ADR 0051): the path below
+      // A failed vendor read is not "no such vendor" (ADR 0067): the path below
       // would capture the house's own vendor as a stranger's prospect and ring
-      // the house about it. The letter is not filed, and the log says why.
+      // the house about it. The bridge acks every message, so returning here
+      // would lose the letter for good; it is held for the operator instead,
+      // unattributed and naming the house, like a letter with no house.
       if (providersError) {
         this.logger.error(
-          `handleInboundEmail: the vendor read for house ${restaurantId} failed, so the letter from ${senderEmail} was not filed — ${providersError.message}`,
+          `handleInboundEmail: the vendor read for house ${restaurantId} failed; the letter from ${senderEmail} is held for the operator, not filed — ${providersError.message}`,
         );
+        await this.holdUnattributed({
+          senderEmail,
+          senderName: displayLabel(sender),
+          subject,
+          body,
+          attachments,
+          gmailMessageId,
+          gmailThreadId,
+          why: `vendor_read_failed:${restaurantId}`,
+        });
         return;
       }
       const provider = providers?.[0];

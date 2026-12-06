@@ -256,13 +256,18 @@ describe("everyone else keeps today's path", () => {
     expect(w.prospects.captureFromColdEmail).toHaveBeenCalledTimes(1);
   });
 
-  // A failed vendor read is not "no such vendor" (ADR 0051): the house's own vendor must not
-  // be captured as a stranger's prospect, so the letter is not filed and the log says why.
-  it("a vendor read that failed: neither a prospect nor an intake", async () => {
+  // A failed vendor read is not "no such vendor" (ADR 0067): the house's own vendor must not
+  // be captured as a stranger's prospect. The bridge acks every message, so the letter is held
+  // for the operator (naming the house) rather than dropped.
+  it("a vendor read that failed: neither a prospect nor an intake, held for the operator", async () => {
     const w = setup({ users: [], failed: ["providers"] });
     await w.deliver();
     expect(w.ingest).not.toHaveBeenCalled();
     expect(w.prospects.captureFromColdEmail).not.toHaveBeenCalled();
+    expect(w.prospects.holdUnattributed).toHaveBeenCalledTimes(1);
+    expect(w.prospects.holdUnattributed).toHaveBeenCalledWith(
+      expect.objectContaining({ why: expect.stringMatching(/^vendor_read_failed:/) }),
+    );
   });
 
   // Train B5 seam: since the mail integ (bed3a9562, "file inbound mail only under the house it
