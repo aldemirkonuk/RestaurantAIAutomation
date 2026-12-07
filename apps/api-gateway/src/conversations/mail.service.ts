@@ -15,6 +15,7 @@ import { readHouseZone, type HouseZone } from "../common/house-day";
 import type {
   MailAttachment,
   MailAttachmentLink,
+  MailPersonFiles,
   MailFiledFromHeld,
   MailDelivery,
   MailMessage,
@@ -35,6 +36,7 @@ import type {
   MailThreadsPage,
 } from "./mail.types";
 import { isNotNowChoice, needsHouseClock, notNowUntil } from "./mail.not-now";
+import { readPersonFiles } from "./mail.person-files";
 import { alsoToCandidates, houseOwnAddresses } from "../communications/letters/also-to";
 import { houseMembersInRoles, OWNER_AND_MANAGER } from "../common/tenant/live-membership";
 import {
@@ -1401,6 +1403,16 @@ export class MailService {
       url,
       expiresInSeconds: ATTACHMENT_LINK_SECONDS,
     };
+  }
+
+  /** GET /mail/person/files: one page of the files a person's letters carried (r113 g2). */
+  async personFiles(
+    houseId: string,
+    callerRole: string | null | undefined,
+    withRaw: unknown,
+    beforeRaw: unknown,
+  ): Promise<MailPersonFiles> {
+    return readPersonFiles(this.db, houseId, callerRole, withRaw, beforeRaw);
   }
 
   /**

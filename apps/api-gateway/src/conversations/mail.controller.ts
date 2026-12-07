@@ -26,6 +26,7 @@ import { IsBoolean, IsOptional, IsString, IsUUID, MaxLength } from "class-valida
 import type { RefileResult } from "./mail.refile";
 import type {
   MailAttachmentLink,
+  MailPersonFiles,
   MailNoReplyAnswer,
   MailNotNowAnswer,
   MailReminder,
@@ -383,6 +384,31 @@ export class MailController {
     @Param("id") id: string,
   ): Promise<MailAttachmentLink> {
     return this.mail.attachmentLink(houseOf(user), role, id);
+  }
+
+  @Get("person/files")
+  @ApiOperation({
+    summary:
+      "Every file one person's letters carried in this house, newest first, 50 a page (r113 mail-gap g2)",
+  })
+  @ApiQuery({
+    name: "with",
+    required: true,
+    description:
+      "vendor:<provider uuid>, or team:/guest:<address> (owner or manager only). Any person this caller may not read, or this house has no mail with, is 404 in the same words.",
+  })
+  @ApiQuery({
+    name: "before",
+    required: false,
+    description: "The `next` link of the page before: the files older than its last one.",
+  })
+  personFiles(
+    @CurrentUser() user: AuthUser,
+    @CurrentUser("role") role: string | null,
+    @Query("with") withKey?: string,
+    @Query("before") before?: string,
+  ): Promise<MailPersonFiles> {
+    return this.mail.personFiles(houseOf(user), role, withKey, before);
   }
 
   @Post("thread/unseen")

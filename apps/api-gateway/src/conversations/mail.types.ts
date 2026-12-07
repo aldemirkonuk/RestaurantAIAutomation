@@ -271,6 +271,28 @@ export interface MailAttachmentLink {
   expiresInSeconds: number;
 }
 
+/** One file on a person's Files list (GET /mail/person/files, r113 g2). */
+export interface MailPersonFile extends MailAttachment {
+  /** When the file was stored, else its letter's time: the list's order. */
+  at: string | null;
+  /** The letter that carried it: its thread is one tap away. */
+  letter: {
+    id: string;
+    at: string | null;
+    direction: "inbound" | "outbound";
+    threadKey: string | null;
+  };
+}
+
+/** One page of a person's files, newest first; `next` is the next page's link. */
+export interface MailPersonFiles {
+  key: string;
+  /** The house's time zone, for the letters' dates; null when unset. */
+  zone: string | null;
+  files: MailPersonFile[];
+  next: string | null;
+}
+
 export interface MailOrderRef {
   id: string;
   number: string | null;
