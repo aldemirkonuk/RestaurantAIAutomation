@@ -310,11 +310,16 @@ export default function ReportsNext({ ground }: ReportsNextProps) {
   const tillLast = useRef<LastRead>(null);
 
   /* r113 g1: a sheet that will draw a chart asks for the chart module now, not after the registers answer.
-     A sheet of only reading, goals or the writing desk never fetches it. Not on rail intent. */
+     A sheet of only reading, goals or the writing desk never fetches it. Not on rail intent. Asked once, when
+     the sheet is KNOWN: until the saved sheet answers, `data.sheet` is the role's default, which draws charts
+     whatever the reader saved, so a cold load would fetch the module for a sheet that is then replaced. */
+  const preloaded = useRef(false);
   useEffect(() => {
+    if (!data.sheetKnown || preloaded.current) return;
+    preloaded.current = true;
     if (sheetDraws(data.sheet.cuttings)) preloadDrawings();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- first mount only: the sheet the page opens with
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on the render where the sheet becomes known
+  }, [data.sheetKnown]);
 
   /* One quiet entrance for the opening line — settle, 6px, once. */
   useEffect(() => {

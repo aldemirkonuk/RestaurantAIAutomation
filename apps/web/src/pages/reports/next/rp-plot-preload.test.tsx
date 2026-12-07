@@ -60,6 +60,49 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe('the drawing module is asked for once the sheet is known (cold load)', () => {
+  const chart = [{ id: 'till', graph: 'line' }];
+  const readingOnly = [
+    { id: 'till', graph: 'table' },
+    { id: 'week', graph: 'figure' },
+  ];
+  async function cold() {
+    const { default: ReportsNext } = await import('./ReportsNext');
+    hook.current = { ...stub(chart), sheetKnown: false };
+    const view = render(
+      <MemoryRouter initialEntries={['/reports']}>
+        <ReportsNext />
+      </MemoryRouter>,
+    );
+    return (known: { id: string; graph: string }[]) => {
+      hook.current = stub(known);
+      view.rerender(
+        <MemoryRouter initialEntries={['/reports']}>
+          <ReportsNext />
+        </MemoryRouter>,
+      );
+    };
+  }
+
+  it('[REVERT-FAILS] a saved table-only sheet that replaces the default fetches nothing', async () => {
+    const answer = await cold();
+    await new Promise((r) => setTimeout(r, 30));
+    expect(mod.asked, 'the default sheet draws charts, but it is not the reader\'s sheet').toBe(0);
+    answer(readingOnly);
+    await new Promise((r) => setTimeout(r, 30));
+    expect(mod.asked).toBe(0);
+  });
+
+  it('[REVERT-FAILS] a saved chart sheet asks once, when it becomes known', async () => {
+    const answer = await cold();
+    answer(chart);
+    await vi.waitFor(() => expect(mod.asked).toBe(1));
+    answer(chart);
+    await new Promise((r) => setTimeout(r, 30));
+    expect(mod.asked).toBe(1);
+  });
+});
+
 describe('the drawing module is fetched with the data, not after it', () => {
   it('[REVERT-FAILS] a sheet with a line cutting asks for the module while every register is still loading', async () => {
     await paint([{ id: 'till', graph: 'line' }]);
