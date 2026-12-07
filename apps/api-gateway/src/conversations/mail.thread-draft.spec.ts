@@ -54,6 +54,7 @@ function build(opts: {
   flagError?: unknown;
   key?: string | undefined;
   messages?: any[];
+  person?: { key: string } | null;
   reply?: string;
   modelError?: Error;
 } = {}) {
@@ -62,6 +63,7 @@ function build(opts: {
     getThread: jest.fn(async () => ({
       key: THREAD.key,
       subject: "Delivery Friday",
+      person: opts.person === undefined ? undefined : opts.person,
       messages: opts.messages ?? [letter(1), letter(2), letter(3)],
     })),
   };
@@ -165,6 +167,24 @@ describe("POST /mail/thread/draft (r113 mail, DD-r112-19)", () => {
     await svc.draft(HOUSE, "44444444-4444-4444-8444-444444444444", "owner", THREAD, 5_001);
     await svc.draft(HOUSE, USER, "owner", { ...THREAD, with: "guest:a@b.test" }, 5_002);
     expect(model.call).toHaveBeenCalledTimes(3);
+  });
+
+  it("is one slot per person however `with` is spelled, or left out (a double submit is one call)", async () => {
+    const { svc, model } = build({ person: { key: THREAD.with } });
+    await svc.draft(HOUSE, USER, "owner", THREAD, 1_000);
+    for (const w of [THREAD.with.toUpperCase(), `  ${THREAD.with} `, undefined]) {
+      const e = await refusal(svc.draft(HOUSE, USER, "owner", { key: THREAD.key, with: w }, 2_000));
+      expect(e.getStatus()).toBe(429);
+    }
+    expect(model.call).toHaveBeenCalledTimes(1);
+  });
+
+  it("holds the same without a person on the page: an upper-cased `with` is the same slot", async () => {
+    const { svc, model } = build();
+    await svc.draft(HOUSE, USER, "owner", THREAD, 1_000);
+    const e = await refusal(svc.draft(HOUSE, USER, "owner", { ...THREAD, with: ` ${THREAD.with.toUpperCase()}` }, 2_000));
+    expect(e.getStatus()).toBe(429);
+    expect(model.call).toHaveBeenCalledTimes(1);
   });
 
   it("names commitment phrases as notices and never blocks on them", async () => {

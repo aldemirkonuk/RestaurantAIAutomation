@@ -21,6 +21,7 @@ import { COMMITMENT_PATTERNS } from "../common/orchestrator/commitment-patterns"
 import { SETTINGS_ROW_FLAG_NAME } from "../settings/feature-flag-registry";
 import { isDecider } from "./mail-holders.service";
 import { MailService } from "./mail.service";
+import { seenKeyOf } from "./mail.read-rules";
 import type { MailMessage } from "./mail.types";
 
 /**
@@ -148,7 +149,10 @@ export class MailThreadDraftService {
     }
 
     // Taken before the call, so a double tap is one call, not two.
-    const slot = `${userId}|${houseId}|${String(thread.with ?? "")}|${page.key}`;
+    // Keyed on the person the thread opened for, not on `with` as typed: getThread trims it and reads
+    // it case-insensitively, so every spelling (or none) of one person must share one slot.
+    const person = String(page.person?.key ?? seenKeyOf(thread.with) ?? "").toLowerCase();
+    const slot = `${userId}|${houseId}|${person}|${page.key}`;
     const last = this.asked.get(slot);
     if (last !== undefined && now - last < DRAFT_WINDOW_MS) {
       throw new HttpException(DRAFT_TOO_SOON, HttpStatus.TOO_MANY_REQUESTS);
