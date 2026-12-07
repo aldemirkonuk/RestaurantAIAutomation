@@ -45,6 +45,7 @@ import {
  *   GET  /pos-hub/providers                      registry + coverage summary
  *   GET  /pos-hub/status/:restaurantId           ingestion stats by source
  *   POST /pos-hub/webhook/:provider/:restaurantId   push path (webhooks/middleware)
+ *   POST /pos-hub/webhook/:provider/:restaurantId/dry-run   signed test: read, never written
  *   POST /pos-hub/keys/:restaurantId             owner mints (or rotates) the house's till key
  *   POST /pos-hub/import/:restaurantId           batch import (canonical JSON)
  *   GET/POST /pos-hub/mappings/:restaurantId     pos_item_mappings CRUD
@@ -115,17 +116,7 @@ export class PosHubController {
     // The provider and restaurant from the path are passed as the identity the
     // key is resolved for AND (on a scoped secret) signed over, so a signature
     // minted for one tenant cannot authenticate another's payload.
-    if (
-      !this.posHub.verifyWebhookSignature(request.rawBody, signature, {
-        provider,
-        restaurantId,
-      })
-    ) {
-      throw new HttpException(
-        "Webhook signature verification failed",
-        HttpStatus.UNAUTHORIZED,
-      );
-    }
+    await this.assertSigned(provider, restaurantId, signature, request);
     try {
       const result = await this.posHub.ingest(restaurantId, provider, payload);
       // ADR 0281 (amended 2026-10-05): the till is told whether its refusals
@@ -138,6 +129,54 @@ export class PosHubController {
         error.message || "Ingestion failed",
         HttpStatus.BAD_REQUEST,
       );
+    }
+  }
+
+  /**
+   * The house's own key (r114 onboarding-r114-g1) is read first, then the env
+   * rungs (PosHubService.resolveWebhookSecret). Fails closed on every path.
+   */
+  private async assertSigned(
+    provider: string,
+    restaurantId: string,
+    signature: string | undefined,
+    request: RawBodyRequest<Request>,
+  ): Promise<void> {
+    const house = await this.webhookKeys.houseKey(restaurantId);
+    if (
+      !this.posHub.verifyWebhookSignature(
+        request.rawBody,
+        signature,
+        { provider, restaurantId },
+        house,
+      )
+    ) {
+      throw new HttpException(
+        "Webhook signature verification failed",
+        HttpStatus.UNAUTHORIZED,
+      );
+    }
+  }
+
+  @Public() // authenticated by HMAC signature, not JWT
+  @Post("webhook/:provider/:restaurantId/dry-run")
+  @ApiOperation({
+    summary: "Check a signed till payload without writing it",
+    description:
+      "Same signature as the webhook. Reads the payload and the house's till links and answers {checks, lines, linked, unlinked}. Writes no check, moves no stock.",
+  })
+  async webhookDryRun(
+    @Param("provider") provider: string,
+    @Param("restaurantId") restaurantId: string,
+    @Body() payload: unknown,
+    @Headers("x-pos-hub-signature") signature: string | undefined,
+    @Req() request: RawBodyRequest<Request>,
+  ) {
+    await this.assertSigned(provider, restaurantId, signature, request);
+    try {
+      return await this.posHub.dryRun(restaurantId, provider, payload);
+    } catch (error) {
+      throw new HttpException(error.message || "Could not read it", HttpStatus.BAD_REQUEST);
     }
   }
 
