@@ -601,6 +601,38 @@ export async function getTillPrices(restaurantId: string): Promise<TillPrices> {
   return response.data
 }
 
+/** r113 menu-g1: a till name and how many times it rang in the window. */
+export interface TillName {
+  name: string
+  rings: number
+}
+
+/** r113 menu-g1: what the till says about the current menu (owner or manager, read-only). */
+export interface TillCoverage {
+  menuId: string | null
+  timezone: string | null
+  timezoneReason: string | null
+  /** Why nothing was compared (no current menu); null when it was. */
+  reason: string | null
+  since: string
+  checksRead: number
+  said: string | null
+  tillOnly: TillName[]
+  tillOnlyMore: number
+  notCompared: TillName[]
+  notComparedMore: number
+  /** null when no line could be judged (the read stopped early); notRungWhy says why. */
+  notRung: Array<{ menuItemId: string; name: string; kind: 'kitchen' | 'drink' }> | null
+  judgedKinds: Array<'kitchen' | 'drink'>
+  unjudgedKinds: Array<'kitchen' | 'drink'>
+  notRungWhy: string | null
+}
+
+export async function getTillCoverage(restaurantId: string): Promise<TillCoverage> {
+  const response = await apiClient.get<TillCoverage>(`/menu-versions/${restaurantId}/till-coverage`)
+  return response.data
+}
+
 export async function getMenu(restaurantId: string): Promise<ActiveMenu> {
   const response = await apiClient.get<ActiveMenu>(`/menus/${restaurantId}`)
   return response.data
