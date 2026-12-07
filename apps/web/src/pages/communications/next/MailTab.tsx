@@ -103,6 +103,7 @@ import {
   useHouse,
   useMailSummary,
   useMailThreads,
+  useHouseZone,
 } from './useMailData';
 import { useMailSetup } from './useMailSetup';
 import { RetryRead, useReadAgain } from './MailRetry';
@@ -357,6 +358,7 @@ const NO_NAME = {
 function PersonRow({
   p,
   on,
+  zone = null,
   onOpen,
   onLook,
   enterPlace,
@@ -365,6 +367,8 @@ function PersonRow({
 }: {
   p: MailPersonRow;
   on: WaitingOn;
+  /** The house's time zone, null for the browser's (r36 mail gap 13). */
+  zone?: string | null;
   onOpen: () => void;
   onLook: () => void;
   /** The search term, '' for none: with one, a row that has the words shows them marked. */
@@ -414,7 +418,7 @@ function PersonRow({
             </span>
           )}
           <span className="ml-auto" style={{ fontFamily: MONO, fontSize: 12, color: 'var(--ink-4, #665D50)', flex: 'none' }}>
-            {fmtWhen(p.lastAt)}
+            {fmtWhen(p.lastAt, { zone })}
           </span>
         </span>
         {/* Line two is quiet: what kind, by what road, which order, how many threads, unsent. */}
@@ -526,6 +530,7 @@ function PersonThreads({
   arrivedKey?: string | null;
 }) {
   const q = useMailThreads(withKey);
+  const zone = useHouseZone();
   const lookAhead = useMailLookAhead();
   const pages = q.data?.pages ?? [];
   const person = pages[0]?.person ?? null;
@@ -602,7 +607,7 @@ function PersonThreads({
                       <span style={{ fontFamily: MONO, fontSize: 11, color: 'var(--ink-2, #4F473C)' }}>order {t.orderNumber}</span>
                     )}
                     <span className="ml-auto" style={{ fontFamily: MONO, fontSize: 12, color: 'var(--ink-4, #665D50)' }}>
-                      {fmtWhen(t.lastAt)}
+                      {fmtWhen(t.lastAt, { zone })}
                     </span>
                   </span>
                   <span data-testid="mail-thread-count" style={{ fontSize: 12, color: 'var(--ink-2, #4F473C)' }}>
@@ -611,7 +616,7 @@ function PersonThreads({
                     {t.backFromNotNow ? (
                       <span data-testid="thread-back-from-not-now"> · {BACK_FROM_NOT_NOW}</span>
                     ) : t.notNowUntil ? (
-                      <span data-testid="thread-not-now-until"> · Not now until {fmtWhen(t.notNowUntil)}</span>
+                      <span data-testid="thread-not-now-until"> · Not now until {fmtWhen(t.notNowUntil, { zone })}</span>
                     ) : null}
                   </span>
                 </button>
@@ -687,6 +692,7 @@ function People({
   /** Which kinds the house holds stored mail from, so the scope line can speak for the rows. */
   onStoredKinds: (kinds: string[] | null) => void;
 }) {
+  const zone = useHouseZone();
   const q = useMailPeople(waitingOnly, search, kind, awaiting, mine);
   const lookAhead = useMailLookAhead();
   const pages = q.data?.pages ?? [];
@@ -800,6 +806,7 @@ function People({
               key={p.key}
               p={p}
               on={on}
+              zone={zone}
               onOpen={() => onOpenPerson(p.key)}
               onLook={() => lookAhead.threads(p.key)}
               enterPlace={entering.get(p.key)}

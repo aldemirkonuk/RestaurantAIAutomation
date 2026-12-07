@@ -150,7 +150,7 @@ function Letter({
         <span data-letter-name={m.id} tabIndex={-1} style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--ink-1, #211C16)', outline: 'none' }}>
           {inbound ? vendor : 'The house'}
         </span>
-        <span style={{ fontFamily: MONO, fontSize: 12, color: 'var(--ink-4, #665D50)' }}>{fmtWhen(letterAt(m))}</span>
+        <span style={{ fontFamily: MONO, fontSize: 12, color: 'var(--ink-4, #665D50)' }}>{fmtWhen(letterAt(m), { zone: house.zone ?? null, withTime: true })}</span>
         {look.chip && (
           <span
             data-testid="letter-chip"
@@ -289,7 +289,7 @@ function Letter({
       {look.queued && <QueuedPullBack id={m.id} />}
       <FadeAway block show={Boolean(inbound && m.noReplyMarkedAt)}>
         <p data-testid="letter-no-reply" className="flex flex-wrap items-baseline gap-2" style={{ ...QUIET, margin: 0 }}>
-          <span>Marked as needing no reply, {fmtWhen(m.noReplyMarkedAt)}.</span>
+          <span>Marked as needing no reply, {fmtWhen(m.noReplyMarkedAt, { zone: house.zone ?? null })}.</span>
           {onTakeBack && (
             <button
               type="button"
@@ -321,14 +321,14 @@ const FOLD_BUTTON = {
 } as const;
 
 /** One earlier letter, folded to a single 44 px row. */
-function FoldedLetter({ m, vendor, onOpen }: { m: MailMessage; vendor: string; onOpen: () => void }) {
+function FoldedLetter({ m, vendor, zone = null, onOpen }: { m: MailMessage; vendor: string; zone?: string | null; onOpen: () => void }) {
   return (
     <li data-testid="mail-letter-folded" data-letter-id={m.id} style={{ listStyle: 'none' }}>
       <button type="button" aria-expanded={false} onClick={onOpen} className="flex items-baseline gap-2" style={FOLD_BUTTON}>
         <span style={{ fontWeight: 600, color: 'var(--ink-1, #211C16)', whiteSpace: 'nowrap' }}>
           {m.direction === 'inbound' ? vendor : 'The house'}
         </span>
-        <span style={{ fontFamily: MONO, fontSize: 12, color: 'var(--ink-4, #665D50)', whiteSpace: 'nowrap' }}>{fmtWhen(letterAt(m))}</span>
+        <span style={{ fontFamily: MONO, fontSize: 12, color: 'var(--ink-4, #665D50)', whiteSpace: 'nowrap' }}>{fmtWhen(letterAt(m), { zone, withTime: true })}</span>
         <span style={{ minWidth: 0, flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{foldedLine(m)}</span>
       </button>
     </li>
@@ -767,7 +767,7 @@ export function MailThread({
                   }
                 />
               ) : r.kind === 'fold' ? (
-                <FoldedLetter key={r.m.id} m={r.m} vendor={vendor} onOpen={() => unfold([r.m.id])} />
+                <FoldedLetter key={r.m.id} m={r.m} vendor={vendor} zone={house.zone ?? null} onOpen={() => unfold([r.m.id])} />
               ) : (
                 <li key={`stack-${r.ms[0]!.id}`} data-testid="mail-letter-stack" style={{ listStyle: 'none' }}>
                   <button
@@ -867,7 +867,7 @@ export function MailThread({
 
           {putOffUntil && vendorWith && head && (
             <p data-testid="thread-not-now" className="flex flex-wrap items-baseline gap-2" style={{ ...QUIET, margin: 0 }}>
-              <span>Not now until {fmtWhen(putOffUntil)}.</span>
+              <span>Not now until {fmtWhen(putOffUntil, { zone: house.zone ?? null })}.</span>
               <button
                 type="button"
                 data-testid="thread-not-now-undo"
