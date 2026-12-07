@@ -471,8 +471,8 @@ export function tillButtonWords(b: ItemTillButton): string {
 }
 
 export const TILL_NONE = 'No till button draws this good, so a till sale does not move it.';
-export const TILL_FOOD = 'A dish sale does not draw its foods yet.';
-export const TILL_RECIPE = 'A button pointed at a recipe is not listed here; recipes are not drawn at the till yet.';
+export const TILL_FOOD = 'A dish sale draws its foods once its till button names the dish, on Map POS buttons.';
+export const TILL_RECIPE = 'A button pointed at a drink recipe or a dish draws this good through that recipe and is not listed here.';
 export const TILL_UNREAD = 'Which till buttons draw this good could not be read here.';
 
 /** The till buttons that draw this good down on a sale (r109 g3). An older gateway's absent group is unread. */

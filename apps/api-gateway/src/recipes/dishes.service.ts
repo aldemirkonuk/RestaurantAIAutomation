@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   InternalServerErrorException,
   Logger,
@@ -11,7 +12,7 @@ import { photoUrlsOf } from "./drink-photo.service";
 import { randomUUID } from "crypto";
 import { DatabaseService } from "../database/database.service";
 import { seesHouseAmounts } from "../dashboard/amounts-for-role";
-import { BASE_UNIT_WORDS, BaseUnit, CostItem, recipeCost } from "./recipe-cost";
+import { BASE_UNIT_WORDS, BaseUnit, CostItem, recipeCost, type TriedCost } from "./recipe-cost";
 import { servesFromStock, type StockItem } from "./serves-from-stock";
 import { itemShareOfServe, type PricedLine } from "./item-share-of-serve";
 import { serveNutrition, type Allergen, type AllergenStatus, type MadeComponent, type UnstatedGood } from "./recipe-nutrition";
@@ -49,6 +50,9 @@ export const DISH_FIGURES_UNREAD = "Your dishes' costs and allergens could not b
 export type RecipeOwner = "dish" | "cocktail";
 export const SHELF_MATCH_UNREAD = "The shelf could not be read just now, so no line is linked for you.";
 export const ITEM_NOT_THIS_HOUSE = "This item is not on this house's shelf.";
+export const TRY_COST_REFUSED = "A cost to try is a number above zero, in the good's own unit. Nothing was priced.";
+export const TRY_COST_MONEY = "Trying a cost is for an owner or a manager: it shows what each recipe costs.";
+export const TRY_COST_UNREAD = "The recipes this good is in could not be priced just now, so no cost is tried.";
 export const TAKE_PRICES_UNREAD = "The menu or the dishes could not be read just now. No price was changed.";
 export const TAKE_OFF_UNREAD = "The menu or the dishes could not be read just now. No dish was taken off.";
 export const DISH_NAME_NEEDED = "A dish needs a name.";
@@ -358,6 +362,8 @@ export class DishesService {
        * recipes, the allergens or the costs that were read.
        */
       goodsUnread?: () => void;
+      /** Price one good at a cost the owner is trying, at every level (r113 g4); nothing is stored. */
+      tried?: TriedCost;
     } = {},
   ): Promise<Map<string, DishFigures>> {
     const client = this.db.getClient();
@@ -484,7 +490,7 @@ export class DishesService {
     let components = new Map<string, { name: string; perBase: number | null }>();
     if (priced && madeIds.length) {
       try {
-        components = await this.recipes.componentRates(restaurantId, madeIds, money, 1);
+        components = await this.recipes.componentRates(restaurantId, madeIds, money, 1, opts.tried);
       } catch (e) {
         if (!opts.pricingUnread) this.failed(`${owner} component read`, e, sentence);
         this.logger.error(`dishes: ${owner} component read failed, costs left unread: ${(e as { message?: string })?.message ?? String(e)}`);
@@ -514,6 +520,7 @@ export class DishesService {
             usablePct: l.usable_pct ?? null,
           })),
           yieldServes,
+          opts.tried,
         );
         pricedLines = rows.flatMap((l, i) =>
           figured.lines[i].status === "untracked" ? [] : [{ inventoryId: l.inventory_id ?? null, exact: figured.lines[i].costPerServeExact }],
@@ -737,6 +744,87 @@ export class DishesService {
       .filter((l) => f && l.version_id === f.versionId)
       .sort((a, b) => a.position - b.position)
       .map((l) => ({ label: l.label, qtyEntered: Number(l.qty_entered), unitCode: l.unit_code }));
+  }
+
+  /**
+   * Try a cost (r113 g4, DD-r112-62): every current drink and dish that uses
+   * this good, directly or through a house-made component (up to
+   * THROUGH_DEPTH, visited set), priced twice: at the house's own costs and
+   * with the good at `unitCost` a unit of its own uom. Nothing is stored. An
+   * unknown line on either side makes that side `complete: false` with no
+   * cost, never a smaller one. Owner and manager only; the list price is the
+   * dish's or drink's own, and the cost share is taken by the page with the
+   * house's tax basis (listTax), so no tax rule is ported here.
+   */
+  async tryCost(restaurantId: string, itemId: string, rawUnitCost: unknown, role: string | null | undefined) {
+    if (!seesHouseAmounts(role)) throw new ForbiddenException(TRY_COST_MONEY);
+    const text = typeof rawUnitCost === "string" ? rawUnitCost.trim() : "";
+    const unitCost = /^\d{1,9}(\.\d{1,6})?$/.test(text) ? Number(text) : Number.NaN;
+    if (!(unitCost > 0)) throw new BadRequestException(TRY_COST_REFUSED);
+    const S = TRY_COST_UNREAD;
+    const [dishUses, drinkUses] = await Promise.all([
+      this.currentUses(restaurantId, itemId, "dish", S),
+      this.currentUses(restaurantId, itemId, "cocktail", S),
+    ]);
+    const via = new Map<string, "direct" | "component">();
+    const ids = { dish: new Set<string>(dishUses.ownerIds), cocktail: new Set<string>(drinkUses.ownerIds) };
+    for (const id of [...ids.dish, ...ids.cocktail]) via.set(id, "direct");
+    for (const c of await this.componentUsesOfItem(restaurantId, itemId)) {
+      for (const o of c.owners) {
+        ids[o.kind].add(o.id);
+        if (!via.has(o.id)) via.set(o.id, "component");
+      }
+    }
+    const client = this.db.getClient();
+    const named = async (kind: "dish" | "cocktail") => {
+      const rows: any[] = [];
+      for (const part of chunks([...ids[kind]])) {
+        rows.push(
+          ...(await this.all<any>(`${kind} name read`, S, (from, to) =>
+            client
+              .from(kind === "dish" ? "dishes" : "cocktails")
+              .select(kind === "dish" ? "id, name, price" : "id, name, display_name, price")
+              .eq("restaurant_id", restaurantId)
+              .is("deleted_at", null)
+              .in("id", part)
+              .order("id", { ascending: true })
+              .range(from, to),
+          )),
+        );
+      }
+      return rows;
+    };
+    const tried: TriedCost = { inventoryId: itemId, unitCost };
+    const side = (f: DishFigures | undefined) =>
+      f?.cost
+        ? { perServe: f.cost.perServe, perServeExact: f.cost.perServeExact, complete: f.cost.complete, priced: f.cost.priced, of: f.cost.of }
+        : { perServe: null, perServeExact: null, complete: false, priced: 0, of: 0 };
+    const priced = async (kind: "dish" | "cocktail") => {
+      const rows = await named(kind);
+      const owners = rows.map((r) => r.id as string);
+      const [before, after] = await Promise.all([
+        this.figures(restaurantId, owners, true, S, kind),
+        this.figures(restaurantId, owners, true, S, kind, { tried }),
+      ]);
+      return rows
+        .filter((r) => before.has(r.id))
+        .map((r) => ({
+          kind: kind === "dish" ? ("dish" as const) : ("drink" as const),
+          id: r.id as string,
+          name: ((r.display_name as string | null)?.trim() || r.name) as string,
+          price: r.price != null ? Number(r.price) : null,
+          via: via.get(r.id) ?? "direct",
+          before: side(before.get(r.id)),
+          after: side(after.get(r.id)),
+        }));
+    };
+    const [dishes, drinks] = await Promise.all([priced("dish"), priced("cocktail")]);
+    return {
+      unitCost,
+      uom: (dishUses.item as { uom?: string | null }).uom ?? null,
+      stored: false as const,
+      recipes: [...drinks, ...dishes].sort((a, b) => a.name.localeCompare(b.name) || a.kind.localeCompare(b.kind)),
+    };
   }
 
   /**

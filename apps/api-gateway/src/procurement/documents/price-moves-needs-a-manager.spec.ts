@@ -59,6 +59,7 @@ import { DeliveryService } from "../canonical/delivery.service";
 import { DeliveryStockService } from "../canonical/delivery-stock.service";
 import { LineMappingService } from "../canonical/line-mapping.service";
 import { SealChallengeService } from "../../common/seal/seal-challenge.service";
+import { RecipesService } from "../../recipes/recipes.service";
 import type { Earlier } from "./last-printed-prices";
 import { perBottlePrinted, type PerBottle } from "./price-move";
 
@@ -198,6 +199,7 @@ beforeAll(async () => {
       { provide: DeliveryStockService, useValue: {} },
       { provide: LineMappingService, useValue: {} },
       { provide: SealChallengeService, useValue: {} },
+      { provide: RecipesService, useValue: {} },
     ],
   }).compile();
   app = moduleRef.createNestApplication({ logger: false });

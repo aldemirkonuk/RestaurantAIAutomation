@@ -829,17 +829,18 @@ describe('At the till (r109 g3)', () => {
     const g = screen.getByTestId('ivd-used-till');
     expect(within(g).getByText('Gin & Tonic · by the glass · Square')).toBeTruthy();
     expect(within(g).getByText('Gin, bottle · every till')).toBeTruthy();
-    expect(g.textContent).toContain('A button pointed at a recipe is not listed here');
+    expect(g.textContent).toContain('A button pointed at a drink recipe or a dish draws this good through that recipe and is not listed here.');
     // Staff see names only, and no way to change the mapping.
     expect(within(g).queryByRole('button', { name: 'Change on Map POS buttons' })).toBeNull();
   });
 
-  it('says no button draws the good, and for a food that a dish sale does not draw it yet', () => {
+  it('says no button draws the good, and for a food that a dish sale draws it once the button names the dish (ADR 0412)', () => {
     const food = till({ item: { id: 'i1', kind: 'food', displayName: 'Lime' }, atTill: ok([]) });
     render(<ItemUsedIn dishes={NO_DISHES} onRetryDishes={vi.fn()} load={food} canManage currency={EUR} onRetry={vi.fn()} />);
     const g = screen.getByTestId('ivd-used-till');
     expect(g.textContent).toContain('No till button draws this good, so a till sale does not move it.');
-    expect(g.textContent).toContain('A dish sale does not draw its foods yet.');
+    expect(g.textContent).toContain('A dish sale draws its foods once its till button names the dish, on Map POS buttons.');
+    expect(g.textContent).not.toContain('yet');
   });
 
   it('an unread or absent group says so, never None', () => {
