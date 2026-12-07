@@ -535,7 +535,7 @@ function PersonThreads({
   const arrive = useArriveFocus();
   return (
     <section aria-label="Threads" className="grid gap-3" style={{ fontFamily: SANS }}>
-      <button type="button" onClick={onBack} style={{ ...LINK_BUTTON, justifySelf: 'start' }}>
+      <button type="button" onClick={onBack} className="mail-act" style={{ ...LINK_BUTTON, justifySelf: 'start' }}>
         ← Everyone
       </button>
       {again.failed ? (
@@ -564,6 +564,7 @@ function PersonThreads({
               type="button"
               data-testid="mail-write-to"
               onClick={() => onWriteTo(person.providerId as string)}
+              className="mail-act"
               style={{ ...LINK_BUTTON, justifySelf: 'start' }}
             >
               Write to {person.name ?? 'this vendor'}
@@ -623,6 +624,7 @@ function PersonThreads({
               type="button"
               onClick={() => void q.fetchNextPage()}
               disabled={q.isFetchingNextPage}
+              className="mail-act"
               style={{ ...LINK_BUTTON, justifySelf: 'start' }}
             >
               {q.isFetchingNextPage ? 'Reading older threads…' : 'Show older threads'}
@@ -744,7 +746,7 @@ function People({
       ) : people.length === 0 && search ? (
         <p data-testid="search-empty" role="status" style={{ margin: 0, fontSize: 12.5, color: 'var(--ink-2, #4F473C)', maxWidth: '68ch', overflowWrap: 'anywhere' }}>
           {searchEmptyWords(search, { waitingOnly, on })}{' '}
-          <button type="button" data-testid="search-clear-empty" onClick={onClearSearch} style={LINK_BUTTON}>
+          <button type="button" data-testid="search-clear-empty" onClick={onClearSearch} className="mail-act mail-act-inline" style={LINK_BUTTON}>
             Clear the search
           </button>
         </p>
@@ -769,7 +771,7 @@ function People({
         <p data-testid="people-empty" style={{ margin: 0, fontSize: 12.5, color: 'var(--ink-2, #4F473C)', maxWidth: '68ch' }}>
           {emptyListWords(reader, summary, { waitingOnly, on, reading })}{' '}
           {!waitingOnly && (
-            <button type="button" data-testid="empty-setup" onClick={onSetup} onPointerEnter={warmMailSetup} onFocus={warmMailSetup} style={LINK_BUTTON}>
+            <button type="button" data-testid="empty-setup" onClick={onSetup} onPointerEnter={warmMailSetup} onFocus={warmMailSetup} className="mail-act mail-act-inline" style={LINK_BUTTON}>
               {setupWords}
             </button>
           )}
@@ -819,6 +821,7 @@ function People({
           type="button"
           onClick={() => void q.fetchNextPage()}
           disabled={q.isFetchingNextPage}
+          className="mail-act"
           style={{ ...LINK_BUTTON, justifySelf: 'start' }}
         >
           {q.isFetchingNextPage ? 'Reading older people…' : 'Show older people'}
@@ -901,13 +904,14 @@ function ReadScope({ canAnswer, inboxSwitchedOff, storedKinds }: { canAnswer: bo
             data-testid="read-all-stop"
             disabled={stop.isPending}
             onClick={() => stop.mutate({ connectionIds: grants.liveIds })}
+            className="mail-act"
             style={LINK_BUTTON}
           >
             {stop.isPending ? 'Stopping…' : 'Stop reading every conversation'}
           </button>
         )}
         {canAnswer && !all && offered && !open && (
-          <button type="button" data-testid="read-all-offer" onClick={() => setOpen(true)} style={LINK_BUTTON}>
+          <button type="button" data-testid="read-all-offer" onClick={() => setOpen(true)} className="mail-act" style={LINK_BUTTON}>
             {READ_ALL_OFFER}
           </button>
         )}
@@ -920,7 +924,7 @@ function ReadScope({ canAnswer, inboxSwitchedOff, storedKinds }: { canAnswer: bo
               type="button"
               data-testid="read-scope-open-switch"
               onClick={() => navigate('/settings?tab=features')}
-              className="max-md:min-h-[44px]"
+              className="mail-act max-md:min-h-[44px]"
               style={LINK_BUTTON}
             >
               Open the switch in Settings
@@ -958,7 +962,7 @@ function ReadScope({ canAnswer, inboxSwitchedOff, storedKinds }: { canAnswer: bo
             >
               Review and agree
             </button>
-            <button type="button" data-testid="read-all-decline" onClick={() => setOpen(false)} style={LINK_BUTTON}>
+            <button type="button" data-testid="read-all-decline" onClick={() => setOpen(false)} className="mail-act" style={LINK_BUTTON}>
               Not now
             </button>
           </div>
@@ -1241,12 +1245,13 @@ export function MailTab({
             type="button"
             data-testid="intake-line"
             onClick={() => setSheet(true)}
+            className="mail-act"
             style={{ ...LINK_BUTTON, fontWeight: 500, textDecoration: 'underline', textUnderlineOffset: 3 }}
           >
             How mail reaches the house
           </button>
           {!setup && (
-            <button type="button" data-testid="setup-link" onClick={openSetup} onPointerEnter={warmMailSetup} onFocus={warmMailSetup} style={{ ...LINK_BUTTON, fontWeight: 500 }}>
+            <button type="button" data-testid="setup-link" onClick={openSetup} onPointerEnter={warmMailSetup} onFocus={warmMailSetup} className="mail-act" style={{ ...LINK_BUTTON, fontWeight: 500 }}>
               Mail setup
             </button>
           )}
@@ -1380,7 +1385,7 @@ export function MailTab({
               }}
             />
             {typed && (
-              <button type="button" data-testid="search-clear" onClick={clearSearch} style={LINK_BUTTON}>
+              <button type="button" data-testid="search-clear" onClick={clearSearch} className="mail-act" style={LINK_BUTTON}>
                 Clear
               </button>
             )}
