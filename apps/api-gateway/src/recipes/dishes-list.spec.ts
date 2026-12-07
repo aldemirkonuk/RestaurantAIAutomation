@@ -1,7 +1,7 @@
 import { NotFoundException } from "@nestjs/common";
 import { DishesService, dishNameTaken } from "./dishes.service";
 import { RecipesService } from "./recipes.service";
-import { B_DISH, GONE, HOUSE_A, TART, V_TART_2, fakeDb, twoHouses, figuredDishes } from "./dishes.testing";
+import { B_DISH, GONE, HOUSE_A, SOUP, TART, V_TART_2, fakeDb, twoHouses, figuredDishes } from "./dishes.testing";
 
 /**
  * A house's dish list, and adding and changing a dish (ADR 0366), through the
@@ -31,6 +31,21 @@ describe("dishes: the list", () => {
     const { dishes } = services();
     const out = await figuredDishes(dishes, HOUSE_A, "staff");
     expect(out.every((d) => d.price === null && d.cost === null)).toBe(true);
+  });
+
+  it("says what one batch makes for a dish with a yield, null for a plate, to every role; price stays withheld from staff", async () => {
+    const rows = twoHouses();
+    rows.dishes.find((d) => d.id === SOUP)!.yield_qty_base = 2000;
+    rows.dishes.find((d) => d.id === SOUP)!.yield_base_unit = "ml";
+    rows.dishes.find((d) => d.id === SOUP)!.price = 6;
+    const { dishes } = services(rows);
+    const owner = await dishes.listDishes(HOUSE_A, "owner");
+    expect(owner.find((d) => d.name === "Bread soup")).toMatchObject({ madeBatch: { qtyBase: 2000, baseUnit: "ml" }, price: 6 });
+    expect(owner.find((d) => d.name === "Lemon tart")!.madeBatch).toBeNull();
+    const staff = await dishes.listDishes(HOUSE_A, "staff");
+    expect(staff.find((d) => d.name === "Bread soup")).toMatchObject({ madeBatch: { qtyBase: 2000, baseUnit: "ml" }, price: null });
+    // another house's yield never reaches this list
+    expect(JSON.stringify(owner)).not.toMatch(/B-ONLY/);
   });
 
   it("reads past the 1,000-row cap: 1,005 dishes are 1,005 dishes", async () => {

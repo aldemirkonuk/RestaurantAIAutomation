@@ -20,10 +20,13 @@
 import { CHIPS, type ChipId, type SortId } from './useInventoryNextData';
 
 export type GoodKind = 'drink' | 'food' | 'supply';
-export const KIND_CHIPS: { id: GoodKind; label: string }[] = [
+/** The kind chips: the three kinds of good on the shelf, and the house's made components, which are not goods. */
+export type KindFilter = GoodKind | 'made';
+export const KIND_CHIPS: { id: KindFilter; label: string }[] = [
   { id: 'drink', label: 'Drinks' },
   { id: 'food', label: 'Food' },
   { id: 'supply', label: 'Supplies' },
+  { id: 'made', label: 'Made here' },
 ];
 
 export interface IvView {
@@ -34,7 +37,7 @@ export interface IvView {
   sort: SortId;
   view: 'table' | 'map';
   /** What kind of good: '' every kind, else a drink, a food or a supply (KIND_CHIPS). */
-  kind: '' | GoodKind;
+  kind: '' | KindFilter;
   /** A row id, or a wine id from ?highlight= until the rows resolve it. */
   open: string | null;
 }
