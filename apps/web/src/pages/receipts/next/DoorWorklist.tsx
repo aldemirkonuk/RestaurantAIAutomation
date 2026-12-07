@@ -24,7 +24,7 @@
 import { useId, useRef, useState } from 'react';
 import { useReducedMotion } from '../../../lib/mudavym/motion';
 import { receivingApi, type UnverifiedDelivery } from '../../../services/api/receiving';
-import { SCAN_ACCEPT, resolveMimeType } from '@/lib/uploadAccept';
+import { SCAN_ACCEPT, fitPaperPhoto, resolveMimeType } from '@/lib/uploadAccept';
 
 export const DOOR_ROW_PX = 44;
 export const DOOR_ROWS_SHOWN = 3;
@@ -48,18 +48,6 @@ export function doorRowText(d: UnverifiedDelivery): string {
   const base = `${vendorWords(d)} · ${d.orderNumber ?? 'an order with no number'} · ${d.countedQtyBottles} counted · ${ageWords(d)}`;
   if (!d.papers) return base;
   return `${base} · ${d.papers === 1 ? 'a paper is' : `${d.papers} papers are`} in, not checked yet`;
-}
-
-function toBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const r = String(reader.result);
-      resolve(r.slice(r.indexOf(',') + 1));
-    };
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(file);
-  });
 }
 function errorWords(e: unknown): string {
   const any = e as { response?: { data?: { message?: unknown } }; message?: string };
@@ -88,10 +76,11 @@ function DoorRowActions({ d, canWrite, onChanged }: { d: UnverifiedDelivery; can
   async function attach(file: File) {
     setBusy('attach');
     try {
+      const paper = await fitPaperPhoto(file);
       const res = await receivingApi.uploadDocument({
-        contentBase64: await toBase64(file),
-        filename: file.name,
-        mimeType: resolveMimeType(file),
+        contentBase64: paper.base64,
+        filename: paper.filename,
+        mimeType: paper.mimeType ?? resolveMimeType(file),
         orderId: d.orderId,
         source: 'upload',
       });
