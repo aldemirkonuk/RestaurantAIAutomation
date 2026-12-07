@@ -9,7 +9,7 @@ import {
   Inject,
   forwardRef,
 } from "@nestjs/common";
-import { bucketActivity, houseZoneOrRefuse, readLedgerPages, splitBySource, type LedgerRow, type SourceSplit } from "./item-activity-days";
+import { bucketActivity, houseZoneOrRefuse, pouredBy, readLedgerPages, splitBySource, type LedgerRow, type PourDraw, type PouredBy, type SourceSplit } from "./item-activity-days";
 import { readHouseThresholdMin } from "./house-par";
 import { readHouseMoneyCode } from "./house-stated-cost";
 import { DatabaseService } from "../database/database.service";
@@ -1138,7 +1138,7 @@ export class InventoryService {
       async (from, to) => {
         const { data, error } = await client
           .from("inventory_transactions")
-          .select("quantity_change, transaction_type, transaction_date, created_at, metadata")
+          .select("quantity_change, transaction_type, transaction_date, created_at, metadata, idempotency_key")
           .eq("restaurant_id", restaurantId)
           .eq("inventory_id", itemId)
           .gte("transaction_date", since.toISOString())
@@ -1161,7 +1161,13 @@ export class InventoryService {
     }
 
     const b = bucketActivity(read.rows, timeZone, now);
-    const split = await this.nameDrinks(restaurantId, splitBySource(read.rows, timeZone, now, read.truncated));
+    const bySource = splitBySource(read.rows, timeZone, now, read.truncated);
+    // A bottle opened by pours has no single drink; which drinks drew its ml is
+    // read from recipe_draws, only when the split has such a line.
+    const drew = bySource.groups.some((g) => g.kind === "poured")
+      ? await this.readPourDraws(restaurantId, itemId, since)
+      : { by: [] as PouredBy[], readable: true };
+    const split = await this.nameDrinks(restaurantId, bySource, drew);
     return {
       daily: b.daily,
       heat: b.heat,
@@ -1192,8 +1198,8 @@ export class InventoryService {
    * (deleted, or not this house's) reads null and the door says so in words;
    * a failed read leaves every name unread (readable:false), never the raw id.
    */
-  private async nameDrinks(restaurantId: string, split: SourceSplit) {
-    const ids = [...new Set(split.groups.map((g) => g.cocktailId).filter((id): id is string => !!id))];
+  private async nameDrinks(restaurantId: string, split: SourceSplit, drew: { by: PouredBy[]; readable: boolean }) {
+    const ids = [...new Set([...split.groups, ...drew.by].map((g) => g.cocktailId).filter((id): id is string => !!id))];
     let names = new Map<string, string>();
     let namesReadable = true;
     if (ids.length > 0) {
@@ -1217,7 +1223,29 @@ export class InventoryService {
       ...split,
       namesReadable,
       groups: split.groups.map((g) => (g.cocktailId ? { ...g, name: names.get(g.cocktailId) || null } : g)),
+      // The drinks that drew a poured good's ml (net of voids); null when unread.
+      pouredBy: drew.readable ? drew.by.map((g) => (g.cocktailId ? { ...g, name: names.get(g.cocktailId) || null } : g)) : null,
     };
+  }
+
+  /** The ml each drink drew from a good through pours in the 31 days read; readable:false on a failed read or a cut-short one. */
+  private async readPourDraws(restaurantId: string, itemId: string, since: Date) {
+    const read = await readLedgerPages<PourDraw>(async (from, to) => {
+      const { data, error } = await this.dbService
+        .getClient()
+        .from("recipe_draws")
+        .select("cocktail_id, units, units_returned")
+        .eq("restaurant_id", restaurantId)
+        .eq("inventory_id", itemId)
+        .eq("via", "pour")
+        .gte("occurred_at", since.toISOString())
+        .order("occurred_at", { ascending: false })
+        .order("draw_key", { ascending: false })
+        .range(from, to);
+      return { data: (data as PourDraw[]) ?? null, error };
+    });
+    if (read.error) this.logger.error(`getItemActivity recipe_draws query failed: ${read.error.message}`);
+    return { by: pouredBy(read.rows), readable: !read.error && !read.truncated };
   }
 
   /**

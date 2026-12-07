@@ -28,8 +28,10 @@ export type LedgerRow = {
   transaction_type?: unknown;
   transaction_date?: string | null;
   created_at?: string | null;
-  /** Read only by splitBySource: the recipe draw's cocktail_id / recipe_version_id and a sale's sale_key. */
+  /** Read only by splitBySource: the recipe draw's cocktail_id / recipe_version_id and a void's sale_key. */
   metadata?: unknown;
+  /** Read only by splitBySource: a whole-bottle POS sale keeps its sale key HERE, with no metadata. */
+  idempotency_key?: string | null;
 };
 
 export type DayBar = {
@@ -210,32 +212,61 @@ export function bucketActivity(rows: LedgerRow[], timeZone: string, now: Date): 
 
 /* ── Where it went (r113 inventory g1) ─────────────────────────────────────
  * The same 30 house days, split by WHAT took the stock rather than by day.
- *   sale row with metadata.cocktail_id        -> that drink   (record_recipe_draw,
- *                                                20271020110000:191)
+ *   sale row with metadata.cocktail_id        -> that drink   (record_recipe_draw's
+ *                                                via 'book' branch, 20271020110000:191)
  *   sale row with recipe_version_id, no drink  -> a dish's recipe (none on main
  *                                                yet; never "sold as itself")
+ *   sale row written by record_glass_pour      -> poured: {pours, pour_ml, bottles_opened}
+ *                                                and NO cocktail_id or key
+ *                                                (20290406101000:155). A bottle opened by
+ *                                                pours has no single drink, so it is never
+ *                                                "sold as itself"; the drinks that drew its
+ *                                                ml come from recipe_draws (pouredBy).
  *   any other sale row                         -> sold as itself at the till
  *                                                (an old positive void nets here)
  *   waste / comp / count fixes / other types   -> written off / given / short / over / other
  *   'return' with metadata.sale_key            -> nets the group of the sale row
- *                                                carrying that key; a key with no
- *                                                sale in the window goes to its own
- *                                                group, never dropped
+ *                                                carrying that key (metadata.sale_key, else
+ *                                                the idempotency_key a whole-bottle POS sale
+ *                                                keeps); a pour void (bottles_folded /
+ *                                                bottles_restored) nets poured, since a pour
+ *                                                sale row carries no key; any other key with
+ *                                                no sale in the window goes to its own group,
+ *                                                never dropped
  * Every qty is what LEFT the shelf, so found over is negative and a void gives
  * back. INVARIANT: total = sum of groups (withheld when the read was truncated), and the sale groups sum to
  * (minus every sale row) minus (every keyed void) in the window. Ledger
  * quantity, not recipe_draws.exact_micro, so the split adds up to the bars.
  */
-export type SourceKind = "drink" | "dish" | "till" | "void_before_window" | "wasted" | "given" | "short" | "over" | "other";
+export type SourceKind = "drink" | "dish" | "poured" | "till" | "void_before_window" | "wasted" | "given" | "short" | "over" | "other";
 export type SourceGroup = { kind: SourceKind; cocktailId?: string; qty: number };
 /** `total` is null when the read was cut short: the oldest movements are missing, so no sum is claimed. */
 export type SourceSplit = { total: number | null; groups: SourceGroup[]; truncated: boolean };
+
+/** A recipe_draws row of a good drawn in ml (via 'pour'), as the door reads it. */
+export type PourDraw = { cocktail_id?: string | null; units?: unknown; units_returned?: unknown };
+/** What drinks drew the ml of a poured good. No cocktailId = a dish's recipe. ml is net of voids. */
+export type PouredBy = { cocktailId?: string; ml: number };
+
+/** The ml each drink drew through pours, net of what its voids gave back; a dish's recipes share one line. */
+export function pouredBy(draws: PourDraw[]): PouredBy[] {
+  const by = new Map<string, PouredBy>();
+  for (const d of draws) {
+    const ml = Number(d.units ?? 0) - Number(d.units_returned ?? 0);
+    if (!Number.isFinite(ml)) continue;
+    const id = textOf(d.cocktail_id);
+    const cur = by.get(id ?? "") ?? (id ? { cocktailId: id, ml: 0 } : { ml: 0 });
+    cur.ml += ml;
+    by.set(id ?? "", cur);
+  }
+  return [...by.values()].filter((g) => g.ml !== 0).sort((a, b) => b.ml - a.ml || (a.cocktailId ?? "").localeCompare(b.cocktailId ?? ""));
+}
 
 const metaOf = (row: LedgerRow): Record<string, unknown> =>
   row.metadata && typeof row.metadata === "object" && !Array.isArray(row.metadata) ? (row.metadata as Record<string, unknown>) : {};
 const textOf = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : null);
 
-const KIND_ORDER: SourceKind[] = ["drink", "dish", "till", "void_before_window", "wasted", "given", "short", "over", "other"];
+const KIND_ORDER: SourceKind[] = ["drink", "dish", "poured", "till", "void_before_window", "wasted", "given", "short", "over", "other"];
 
 export function splitBySource(rows: LedgerRow[], timeZone: string, now: Date, truncated = false): SourceSplit {
   const clock = houseClock(timeZone);
@@ -250,6 +281,7 @@ export function splitBySource(rows: LedgerRow[], timeZone: string, now: Date, tr
     const drink = textOf(meta.cocktail_id);
     if (drink) return [`drink:${drink}`, { kind: "drink", cocktailId: drink }];
     if (textOf(meta.recipe_version_id)) return ["dish", { kind: "dish" }];
+    if (meta.bottles_opened !== undefined) return ["poured", { kind: "poured" }];
     return ["till", { kind: "till" }];
   };
 
@@ -265,7 +297,7 @@ export function splitBySource(rows: LedgerRow[], timeZone: string, now: Date, tr
     const type = String(row.transaction_type || "").toLowerCase();
     const meta = metaOf(row);
     inWindow.push({ row, qty, type, meta });
-    const key = textOf(meta.sale_key);
+    const key = textOf(meta.sale_key) ?? textOf(row.idempotency_key);
     if (type === "sale" && key && !byKey.has(key)) byKey.set(key, saleGroup(meta));
   }
 
@@ -279,6 +311,7 @@ export function splitBySource(rows: LedgerRow[], timeZone: string, now: Date, tr
       if (!key) continue; // a return to the vendor is not a void
       const sale = byKey.get(key);
       if (sale) add(sale[0], sale[1], out);
+      else if (meta.bottles_folded !== undefined || meta.bottles_restored !== undefined) add("poured", { kind: "poured" }, out);
       else add("void_before_window", { kind: "void_before_window" }, out);
     } else {
       const cause = causeOf(type, qty);

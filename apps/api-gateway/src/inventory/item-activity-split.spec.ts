@@ -3,14 +3,18 @@
  * what took the stock. The rows below are shaped as the writers write them:
  * record_recipe_draw's sale row carries {cocktail_id, recipe_version_id,
  * sale_key} (20271020110000:191); its void is a 'return' carrying {sale_key}
- * (20271020120000:131); a till button's own sale row carries no cocktail_id.
+ * (20271020120000:131); a whole-bottle POS sale carries its key in idempotency_key
+ * with no metadata (pos-hub.service.ts:1764); a glass pour's sale row is
+ * record_glass_pour's {pours, pour_ml, bottles_opened} with NO key and NO
+ * cocktail_id (20290406101000:155), and its void is a 'return' keyed by the
+ * pour's key (20290406100700:156).
  *
  * INVARIANT pinned in every case: total = sum of groups, and the sale groups
  * sum to (minus every sale row) minus (every keyed void) in the window.
  */
 import { DatabaseService } from "../database/database.service";
 import { InventoryService } from "./inventory.service";
-import { splitBySource, type LedgerRow, type SourceSplit } from "./item-activity-days";
+import { pouredBy, splitBySource, type LedgerRow, type SourceSplit } from "./item-activity-days";
 
 const NOW = new Date("2026-12-07T12:00:00Z");
 const TZ = "Europe/Istanbul";
@@ -23,8 +27,8 @@ const rows: LedgerRow[] = [
   { quantity_change: -2, transaction_type: "sale", ...at("2026-12-05T20:00:00Z"), metadata: { cocktail_id: NEGRONI, recipe_version_id: "v1", sale_key: "k-a" } },
   { quantity_change: -1, transaction_type: "sale", ...at("2026-12-06T20:00:00Z"), metadata: { cocktail_id: NEGRONI, recipe_version_id: "v1", sale_key: "k-b" } },
   { quantity_change: -3, transaction_type: "sale", ...at("2026-12-06T21:00:00Z"), metadata: { cocktail_id: SPRITZ, recipe_version_id: "v2", sale_key: "k-c" } },
-  // a till button sold the gin itself (no recipe)
-  { quantity_change: -4, transaction_type: "sale", ...at("2026-12-04T19:00:00Z"), metadata: { pours: 1, pour_ml: 50, bottles_opened: 4 } },
+  // a till button sold the gin itself, whole bottles, no recipe: the key rides the column
+  { quantity_change: -4, transaction_type: "sale", ...at("2026-12-04T19:00:00Z"), idempotency_key: "k-bottle" },
   // the Negroni of k-b was voided: its draw comes back as a keyed return
   { quantity_change: 1, transaction_type: "return", ...at("2026-12-06T22:00:00Z"), metadata: { sale_key: "k-b", voids: "k-b:r:x:book" } },
   // a void whose sale is older than the 30 days
@@ -48,7 +52,7 @@ function saleInvariant(rs: LedgerRow[], s: SourceSplit) {
     .filter((r) => r.transaction_type === "return" && (r.metadata as { sale_key?: string } | undefined)?.sale_key)
     .reduce((n, r) => n + Number(r.quantity_change), 0);
   const saleGroups = s.groups
-    .filter((g) => ["drink", "dish", "till", "void_before_window"].includes(g.kind))
+    .filter((g) => ["drink", "dish", "poured", "till", "void_before_window"].includes(g.kind))
     .reduce((n, g) => n + g.qty, 0);
   expect(saleGroups).toBe(sold - voidsBack);
   if (s.total !== null) expect(s.total).toBe(s.groups.reduce((n, g) => n + g.qty, 0));
@@ -105,6 +109,50 @@ describe("splitBySource: what took the stock, over the same 30 house days", () =
     expect(qty(s, "till")).toBeUndefined();
   });
 
+  it("a whole-bottle sale keyed in idempotency_key is netted by its same-night void, not sent to 'before the window'", () => {
+    const rs: LedgerRow[] = [
+      { quantity_change: -3, transaction_type: "sale", ...at("2026-12-05T20:00:00Z"), idempotency_key: "k-bottle" },
+      { quantity_change: 1, transaction_type: "return", ...at("2026-12-05T21:00:00Z"), metadata: { sale_key: "k-bottle" } },
+    ];
+    const s = splitBySource(rs, TZ, NOW);
+    expect(qty(s, "till")).toBe(2);
+    expect(qty(s, "void_before_window")).toBeUndefined();
+    saleInvariant(rs, s);
+  });
+
+  it("record_glass_pour's sale row (no cocktail_id, no key) is 'poured', never 'sold as itself at the till'", () => {
+    const rs: LedgerRow[] = [
+      { quantity_change: -2, transaction_type: "sale", ...at("2026-12-05T20:00:00Z"), metadata: { pours: 40, pour_ml: 45, bottles_opened: 2 } },
+    ];
+    const s = splitBySource(rs, TZ, NOW);
+    expect(qty(s, "poured")).toBe(2);
+    expect(qty(s, "till")).toBeUndefined();
+    expect(qty(s, "drink")).toBeUndefined();
+    saleInvariant(rs, s);
+  });
+
+  it("a pour void (return_glass_pour / reverse_recipe_draw) nets poured; the sale row has no key to find", () => {
+    const rs: LedgerRow[] = [
+      { quantity_change: -3, transaction_type: "sale", ...at("2026-12-05T20:00:00Z"), metadata: { pours: 60, pour_ml: 45, bottles_opened: 3 } },
+      { quantity_change: 1, transaction_type: "return", ...at("2026-12-05T21:00:00Z"), metadata: { pours: 20, pour_ml: 45, bottles_folded: 1, sale_key: "k-pour" } },
+      { quantity_change: 1, transaction_type: "return", ...at("2026-12-05T22:00:00Z"), metadata: { sale_key: "k-r", voids: "k-r:r:i:pour", ml_returned: 700, bottles_restored: 1 } },
+    ];
+    const s = splitBySource(rs, TZ, NOW);
+    expect(qty(s, "poured")).toBe(1); // 3 opened, 1 folded back by each void
+    expect(qty(s, "void_before_window")).toBeUndefined();
+    saleInvariant(rs, s);
+  });
+
+  it("names which drinks drew a poured good's ml, net of their voids; a dish's recipes share one line", () => {
+    const by = pouredBy([
+      { cocktail_id: NEGRONI, units: 1500 },
+      { cocktail_id: NEGRONI, units: 500, units_returned: 100 },
+      { cocktail_id: null, units: 300 },
+      { cocktail_id: SPRITZ, units: 90, units_returned: 90 },
+    ]);
+    expect(by).toEqual([{ cocktailId: NEGRONI, ml: 1900 }, { ml: 300 }]);
+  });
+
   it("a truncated read withholds the total but still lists the groups it read", () => {
     const s = splitBySource(rows, TZ, NOW, true);
     expect(s.truncated).toBe(true);
@@ -114,7 +162,7 @@ describe("splitBySource: what took the stock, over the same 30 house days", () =
 });
 
 describe("the activity door names the drinks in this house only", () => {
-  function door(cocktails: { data: unknown; error: unknown }, ledger: LedgerRow[], pageFull = false) {
+  function door(cocktails: { data: unknown; error: unknown }, ledger: LedgerRow[], pageFull = false, draws?: { data: unknown; error: unknown }) {
     const filters: Array<[string, string, unknown]> = [];
     const client = {
       from: (t: string) => {
@@ -143,6 +191,17 @@ describe("the activity door names the drinks in this house only", () => {
           });
           return q;
         }
+        if (t === "recipe_draws") {
+          const q: Record<string, unknown> = {};
+          Object.assign(q, {
+            select: () => q,
+            eq: (c: string, v: unknown) => (filters.push([t, c, v]), q),
+            gte: () => q,
+            order: () => q,
+            range: (from: number) => Promise.resolve(draws && from === 0 ? draws : { data: [], error: null }),
+          });
+          return q;
+        }
         throw new Error(`unexpected table ${t}`);
       },
     };
@@ -159,6 +218,25 @@ describe("the activity door names the drinks in this house only", () => {
     expect(a.split.groups.find((g) => g.cocktailId === NEGRONI)?.name).toBe("Negroni");
     // SPRITZ is another house's (or deleted): the read did not return it
     expect(a.split.groups.find((g) => g.cocktailId === SPRITZ)?.name).toBeNull();
+  });
+
+  it("a poured good's drinks come from this house's recipe_draws; a failed read says they are unread, never none", async () => {
+    const pour: LedgerRow[] = [{ quantity_change: -2, transaction_type: "sale", ...at("2026-12-05T20:00:00Z"), metadata: { pours: 40, pour_ml: 45, bottles_opened: 2 } }];
+    type Door = { split: { groups: Array<{ kind: string }>; pouredBy: Array<{ cocktailId?: string; ml: number; name?: string | null }> | null } };
+    const ok = door(
+      { data: [{ id: NEGRONI, name: "negroni", display_name: "Negroni" }], error: null },
+      pour,
+      false,
+      { data: [{ cocktail_id: NEGRONI, units: 1800, units_returned: null }], error: null },
+    );
+    const a = (await ok.svc.getItemActivity("house-a", "item-1")) as Door;
+    expect(a.split.groups.map((g) => g.kind)).toEqual(["poured"]);
+    expect(a.split.pouredBy).toEqual([{ cocktailId: NEGRONI, ml: 1800, name: "Negroni" }]);
+    expect(ok.filters).toContainEqual(["recipe_draws", "restaurant_id", "house-a"]);
+    expect(ok.filters).toContainEqual(["recipe_draws", "inventory_id", "item-1"]);
+    const down = door({ data: [], error: null }, pour, false, { data: null, error: { message: "down" } });
+    const b = (await down.svc.getItemActivity("house-a", "item-1")) as Door;
+    expect(b.split.pouredBy).toBeNull();
   });
 
   it("a failed name read says the names are unread", async () => {
