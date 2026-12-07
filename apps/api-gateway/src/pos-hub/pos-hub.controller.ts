@@ -272,7 +272,12 @@ export class PosHubController {
     return this.posHub.listItemMappings(restaurantId);
   }
 
+  // What a button draws off the shelf (a wine, a cocktail, now any dish's foods)
+  // is a decision for an owner or a manager; a staff token wrote it freely
+  // before (r113 inventory review). RolesGuard is exact (ADR 0164).
   @Post("mappings/:restaurantId")
+  @UseGuards(RolesGuard)
+  @Roles("owner", "manager")
   @ApiOperation({
     summary: "Create/update a POS item mapping",
     description:
@@ -332,6 +337,8 @@ export class PosHubController {
   }
 
   @Post("mappings/:restaurantId/sale-unit")
+  @UseGuards(RolesGuard)
+  @Roles("owner", "manager")
   @ApiOperation({
     summary: "Record sale units for many mappings in one pass",
     description:
@@ -355,6 +362,8 @@ export class PosHubController {
   }
 
   @Post("mappings/:restaurantId/:mappingId/sale-unit")
+  @UseGuards(RolesGuard)
+  @Roles("owner", "manager")
   @ApiOperation({
     summary: "Record the sale unit for one mapping",
     description:
