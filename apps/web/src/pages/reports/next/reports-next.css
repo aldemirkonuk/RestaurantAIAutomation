@@ -580,6 +580,11 @@ html[data-mudavym-ground='charcoal'] .rp-tip {
   background: transparent;
   border: 1px dashed var(--paper-2);
 }
+/* Net refunds, as the grid draws them: palest, edged in dashed seal. */
+.rp-heat-key__sw[data-net-negative='true'] {
+  margin-left: 8px;
+  border: 1px dashed var(--seal);
+}
 
 /* ── the plain register, as rows ───────────────────────────────────────── */
 .rp-table-wrap {
