@@ -147,10 +147,86 @@ describe('the guest menu at /m/:token', () => {
       expect(io.opts?.rootMargin).toBe('-50% 0px -50% 0px');
       const chips = screen.getAllByRole('button');
       expect(chips[0]).toHaveAttribute('aria-current', 'true');
+      act(() => {
+        window.dispatchEvent(new Event('scroll'));
+      });
       act(() => io.cb([{ target: document.getElementById('mdv-gsec-2')!, isIntersecting: true }]));
       expect(chips[2]).toHaveAttribute('aria-current', 'true');
       expect(chips[0]).not.toHaveAttribute('aria-current');
       expect(screen.getByTestId('menu-guest-bar-line').style.transform).toMatch(/^translateX\(.*\) scaleX\(.*\)$/);
+    });
+
+    // r114 menu-7 (a): the observer's first report names the section on the middle line of a page that fits the screen.
+    it('keeps the first chip active until the page is scrolled, whatever the observer first says', async () => {
+      stubs(false);
+      openGuest(200, three);
+      await screen.findByTestId('menu-guest-bar');
+      const chips = screen.getAllByRole('button');
+      act(() => io.cb([{ target: document.getElementById('mdv-gsec-1')!, isIntersecting: true }]));
+      expect(chips[0]).toHaveAttribute('aria-current', 'true');
+      expect(chips[1]).not.toHaveAttribute('aria-current');
+    });
+
+    // r114 menu-7 (b): a smooth scroll crosses every section, and a short last section never reaches the middle.
+    it('a tap holds its chip while the scroll goes on, and lets go once the page has been still', async () => {
+      stubs(false);
+      openGuest(200, three);
+      const tatlilar = await screen.findByRole('button', { name: 'Tatlılar' });
+      vi.useFakeTimers();
+      try {
+        fireEvent.click(tatlilar);
+        const chips = screen.getAllByRole('button');
+        expect(chips[2]).toHaveAttribute('aria-current', 'true');
+        // The scroll passes Kırmızı and, at the end, lands with another section on the middle line.
+        for (const id of ['mdv-gsec-1', 'mdv-gsec-0']) {
+          act(() => {
+            window.dispatchEvent(new Event('scroll'));
+            io.cb([{ target: document.getElementById(id)!, isIntersecting: true }]);
+            vi.advanceTimersByTime(100);
+          });
+          expect(chips[2]).toHaveAttribute('aria-current', 'true');
+        }
+        act(() => {
+          vi.advanceTimersByTime(200);
+        });
+        act(() => io.cb([{ target: document.getElementById('mdv-gsec-1')!, isIntersecting: true }]));
+        expect(chips[1]).toHaveAttribute('aria-current', 'true');
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    // r114 menu-7 (c): chips cut off at an edge fade there; nothing fades when they all fit.
+    it('marks the edge that has more chips, from where the bar is scrolled', async () => {
+      stubs(false);
+      const dims = { scrollWidth: 600, clientWidth: 375 };
+      const sw = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollWidth');
+      const cw = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth');
+      Object.defineProperty(HTMLElement.prototype, 'scrollWidth', { configurable: true, get: () => dims.scrollWidth });
+      Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => dims.clientWidth });
+      try {
+        openGuest(200, three);
+        const bar = await screen.findByTestId('menu-guest-bar');
+        expect(bar).toHaveAttribute('data-fade-right', 'true');
+        expect(bar).not.toHaveAttribute('data-fade-left');
+        act(() => {
+          bar.scrollLeft = 225;
+          bar.dispatchEvent(new Event('scroll'));
+        });
+        expect(bar).toHaveAttribute('data-fade-left', 'true');
+        expect(bar).not.toHaveAttribute('data-fade-right');
+        cleanup();
+        dims.scrollWidth = 375;
+        openGuest(200, three);
+        const fits = await screen.findByTestId('menu-guest-bar');
+        expect(fits).not.toHaveAttribute('data-fade-left');
+        expect(fits).not.toHaveAttribute('data-fade-right');
+      } finally {
+        if (sw) Object.defineProperty(HTMLElement.prototype, 'scrollWidth', sw);
+        else delete (HTMLElement.prototype as unknown as Record<string, unknown>).scrollWidth;
+        if (cw) Object.defineProperty(HTMLElement.prototype, 'clientWidth', cw);
+        else delete (HTMLElement.prototype as unknown as Record<string, unknown>).clientWidth;
+      }
     });
   });
 
