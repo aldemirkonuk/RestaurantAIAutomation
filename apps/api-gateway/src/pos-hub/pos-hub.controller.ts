@@ -162,6 +162,30 @@ export class PosHubController {
     return { ...result, ingest: { ...result.ingest, bellNote: bellNoteForTill(result.ingest.bellNote) } };
   }
 
+  @Post("import/:restaurantId/day-report/:documentId")
+  @ApiOperation({
+    summary: "Bring in a day from a paper read as the till's Z or PLU report",
+    description:
+      "No body. The paper must be this house's and read as doc_type sales_report. Its lines must tie to the report's printed item total within 0.01 x (lines + 1), or it is held with words (422). A report that ties goes through the CSV day import with every one of its guards (r113 invoices-r113-7). Owner or manager only.",
+  })
+  async importDayReport(
+    @Param("restaurantId") restaurantId: string,
+    @Param("documentId") documentId: string,
+    @CurrentUser("userId") userId: string,
+  ) {
+    // The role check comes first, awaited: a day draws stock.
+    await this.organizations.assertCanManageRestaurant(
+      userId,
+      restaurantId,
+      "bring in a day's sales from the till's report",
+    );
+    const result = await this.dayImport.importDayFromReport(restaurantId, documentId);
+    if (!result.ok) {
+      throw new HttpException({ message: result.refused }, result.status);
+    }
+    return { ...result, ingest: { ...result.ingest, bellNote: bellNoteForTill(result.ingest.bellNote) } };
+  }
+
   @Post("import/:restaurantId")
   @ApiOperation({
     summary: "Batch-import historical checks",

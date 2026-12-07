@@ -37,6 +37,8 @@ import { houseToday } from "../common/house-day";
 import { HistoryReading, HistorySale, readHistoryCsv } from "./history-import";
 import { PosHubService, PosIngestResult, stockLineKeys } from "./pos-hub.service";
 import { CanonicalCheck, CanonicalItem } from "./pos-types";
+import { salesReportCsv, salesReportTieOut, storedSalesReport } from "./sales-report";
+import type { ParsedSalesReport } from "../procurement/documents/parsed-document";
 
 export const DAY_CHECK_PREFIX = "day:";
 const SOURCE = "csv_import";
@@ -47,8 +49,12 @@ const KEY_CHUNK = 100;
 
 export type DayImportRefusal = {
   ok: false;
-  /** 409: the house's own records disagree with the file; 422: the file or the house cannot be read. */
-  status: 409 | 422;
+  /**
+   * 409: the house's own records disagree with the file (or the paper is not a
+   * till report); 422: the file, the report or the house cannot be read, or the
+   * report does not tie to its total; 404: the paper is not this house's.
+   */
+  status: 404 | 409 | 422;
   refused: string;
 };
 
@@ -303,5 +309,44 @@ export class PosDayImportService {
       unpricedLines: built.checks.reduce((n, c) => n + c.items.filter((i) => i.price === null).length, 0),
       ingest,
     };
+  }
+
+  /**
+   * r113 invoices-r113-7: a paper read as the till's Z or PLU report. The paper
+   * is read inside this house first (another house's paper is "not found"),
+   * then its stored reading goes through `importDayFromLines`. Nothing is
+   * written to the paper.
+   */
+  async importDayFromReport(restaurantId: string, documentId: string): Promise<DayImportResult> {
+    const refuse = (status: 404 | 409 | 422, refused: string): DayImportRefusal => ({ ok: false, status, refused });
+    const paper = await this.db
+      .getClient()
+      .from("procurement_documents")
+      .select("id, doc_type, extracted")
+      .eq("id", documentId)
+      .eq("restaurant_id", restaurantId)
+      .maybeSingle();
+    if (paper.error) return refuse(422, `The paper could not be read, so nothing was brought in: ${paper.error.message}`);
+    if (!paper.data) return refuse(404, "This paper is not one of this house's, so nothing was brought in.");
+    const p = paper.data as { doc_type?: string | null; extracted?: unknown };
+    if (p.doc_type !== "sales_report")
+      return refuse(409, `This paper was read as ${p.doc_type ?? "no kind"}, not the till's sales report, so it brings in no day.`);
+    const report = storedSalesReport((p.extracted as { salesReport?: unknown } | null)?.salesReport);
+    if (!report) return refuse(422, "This paper holds no till report as read, so there is nothing to bring in.");
+    return this.importDayFromLines(restaurantId, report);
+  }
+
+  /**
+   * The report's lines into the day, only when they tie to the total the
+   * report prints for them; held with words otherwise. A report that ties is
+   * written as the till's item-sales CSV and brought in by `importDay`, so
+   * every guard of the CSV door applies and the draw keys are the ones a CSV
+   * of the same day would carry (the session's call, r113: one row reader,
+   * not a second one for lines that could drift from it).
+   */
+  async importDayFromLines(restaurantId: string, report: ParsedSalesReport): Promise<DayImportResult> {
+    const tie = salesReportTieOut(report);
+    if (!tie.ok) return { ok: false, status: 422, refused: tie.held };
+    return this.importDay(restaurantId, salesReportCsv(report));
   }
 }
