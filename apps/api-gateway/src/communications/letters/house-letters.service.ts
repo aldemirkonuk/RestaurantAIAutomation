@@ -889,12 +889,17 @@ export class HouseLettersService {
     }
     const address = identity.address ?? identity.grant?.accountEmail ?? "";
     const cc = await this.checkAlsoTo(restaurantId, dto, params.role, answered, to, address);
+    // The Reply-To the send writes (the house's Mudavym address, #1531), read by
+    // the same call, so the preview never says "The From address" for a letter
+    // whose answers go to Mail.
+    const replyTo = await this.replyAddress(restaurantId);
     let lines: string[];
     try {
       lines = buildLetterHeaders({
         from: address,
         to,
         ...(cc.length ? { cc } : {}),
+        ...(replyTo ? { replyTo } : {}),
         subject: dto.subject,
         ...(answered?.inReplyTo ? { inReplyTo: answered.inReplyTo } : {}),
         ...(answered?.references ? { references: answered.references } : {}),

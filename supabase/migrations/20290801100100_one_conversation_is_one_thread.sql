@@ -38,8 +38,8 @@
 -- it connects letters by the same two links, and in each connected set that
 -- carries more than one key it writes one key on every letter: "gm:<thread>"
 -- of the set's earliest letter that has a Gmail thread, else the earliest
--- letter's key. Sets with one key are not touched. It runs once below and
--- stays (service role only), so it can be run again for letters written by
+-- letter's key. Sets with one key are not touched. It runs once (in
+-- a_thread_keeps_its_notes_when_its_key_moves) and stays (service role only), so it can be run again for letters written by
 -- two writers at the same moment, which can still miss each other.
 --
 -- Not done here: a letter whose Message-ID was stored in an odd shape before
@@ -354,11 +354,6 @@ BEGIN
 END
 $$;
 
-DO $$
-DECLARE r record;
-BEGIN
-  SELECT * INTO r FROM public.mail_threads_rejoin();
-  RAISE NOTICE 'one_conversation_is_one_thread: % letter(s) rekeyed, % thread(s) joined',
-    r.letters_rekeyed, r.threads_joined;
-END
-$$;
+-- The run over the rows already stored is in
+-- a_thread_keeps_its_notes_when_its_key_moves, after the trigger that carries
+-- a thread's notes, holder and Not now to the key it joins.
