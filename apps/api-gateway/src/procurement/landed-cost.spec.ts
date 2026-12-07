@@ -819,6 +819,91 @@ describe("landedCost: per-truck charges shared by bottles (r112 invoices-r112-g5
     expect(b.charge_share).toBe(22);
   });
 
+  // r113 (invoices-r113-2): the credit chain and the bottles pool on one paper.
+  it("a credited line on a bottles paper: freight by bottles, then the credit off in cost terms", () => {
+    const lines = cheapDear();
+    lines[1] = { ...lines[1], credit: 120 };
+    const r = byBottles({ freight: 44 }, lines, DOES_NOT_RECLAIM);
+    const [a, b] = r.lines.map(costed);
+    // The truck charge is shared as the paper billed it: 22.00 each.
+    expect(a.charge_share).toBe(22);
+    expect(b.charge_share).toBe(22);
+    expect(a.credit_cost ?? 0).toBe(0);
+    expect(b.credit_cost).toBe(120);
+    expect(a.landed_value).toBe(142);
+    expect(b.landed_value).toBe(1102);
+    expect(b.landed_cost_per_bottle as number).toBeCloseTo(1102 / 6, 6);
+    expect(b.basis).toContain("22.00 of the paper's freight, shared by bottles");
+    expect(b.basis).toContain("The vendor credited 120.00 on this line");
+    // To the cent: stock 1320.00 + freight 44.00 - credit 120.00.
+    expect(Math.round((a.landed_value + b.landed_value) * 100)).toBe(124400);
+  });
+
+  it("a credit with a house whose tax answers are unknown holds the paper, bottles or not", () => {
+    const lines = cheapDear();
+    lines[1] = { ...lines[1], credit: 120 };
+    const r = byBottles({ freight: 44 }, lines, UNSET);
+    expect(r.lines.every((l) => l.status === "unresolved")).toBe(true);
+    expect(open(r.lines[1]).unresolved).toContain("before or after tax is not known");
+  });
+
+  // Property (r113): with credits and a discount too, every line's landed
+  // value adds back to the paper to the cent, and a credit never moves a share.
+  it("2000 seeded papers with credits and a discount: the landed values add back to the paper", () => {
+    let seed = 11;
+    const rnd = () => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return seed / 2147483648;
+    };
+    const cents = (n: number) => Math.round(n * 100);
+    let checked = 0;
+    for (let k = 0; k < 2000; k++) {
+      const n = 1 + Math.floor(rnd() * 6);
+      const plain = Array.from({ length: n }, (_, i) => {
+        const bottles = 1 + Math.floor(rnd() * 48);
+        const price = rnd() < 0.15 ? 0 : Math.round(rnd() * 50000) / 100;
+        const total = Math.round(price * bottles * 100) / 100;
+        return line({
+          line_no: i + 1,
+          qty: bottles,
+          unit_price: price,
+          line_total: total,
+          listed_bottles: bottles,
+          accepted_bottles: bottles,
+        });
+      });
+      const credited = plain.map((l) =>
+        rnd() < 0.4 ? { ...l, credit: Math.round(rnd() * (l.line_total as number) * 100) / 100 } : l,
+      );
+      const stock = plain.reduce((s, l) => s + cents(l.line_total as number), 0);
+      const h: Partial<LandedCostHeader> = {
+        freight: Math.round(rnd() * 9999) / 100,
+        split_case_fee: rnd() < 0.3 ? Math.round(rnd() * 999) / 100 : null,
+        other_charges: rnd() < 0.5 ? Math.round(rnd() * 999) / 100 : null,
+        discount_total: rnd() < 0.5 ? Math.round(rnd() * stock * 0.2) / 100 : null,
+      };
+      const r = byBottles(h, credited, DOES_NOT_RECLAIM);
+      const r0 = byBottles(h, plain, DOES_NOT_RECLAIM);
+      if (r.lines.some((l) => l.status !== "costed")) continue;
+      checked++;
+      const got = r.lines.map(costed);
+      const before = r0.lines.map(costed);
+      const charges = cents(h.freight ?? 0) + cents(h.split_case_fee ?? 0) + cents(h.other_charges ?? 0);
+      const credit = credited.reduce((s, l) => s + cents(l.credit ?? 0), 0);
+      // A credit never moves a share: the shares are as the paper billed them.
+      got.forEach((l, i) => {
+        expect(l.charge_share).toBe(before[i].charge_share);
+        expect(l.discount_share).toBe(before[i].discount_share);
+      });
+      expect(got.reduce((s, l) => s + cents(l.charge_share), 0)).toBe(charges);
+      expect(got.reduce((s, l) => s + cents(-l.discount_share), 0)).toBe(cents(h.discount_total ?? 0));
+      expect(cents(got.reduce((s, l) => s + l.landed_value, 0))).toBe(
+        stock + charges - cents(h.discount_total ?? 0) - credit,
+      );
+    }
+    expect(checked).toBeGreaterThan(1500);
+  });
+
   // Property: whatever the paper, the shares add back to each pool to the cent.
   it("2000 seeded papers: the truck pool and the value pool each add back to the cent", () => {
     let seed = 7;
