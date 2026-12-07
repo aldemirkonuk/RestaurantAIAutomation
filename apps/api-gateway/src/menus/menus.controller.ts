@@ -33,6 +33,7 @@ import { UpdateOnboardingProgressDto } from "./dto/update-onboarding-progress.dt
 import { MakeMenuCurrentDto } from "./dto/make-menu-current.dto";
 import { ReplaceSectionsDto } from "./dto/replace-sections.dto";
 import { RepriceMenuDto } from "./dto/reprice-menu.dto";
+import { TillPriceDraftDto } from "./dto/till-price-draft.dto";
 import { InboundAddressService } from "../common/orchestrator/inbound-address.service";
 
 /** The two fields of a menu line that are prices (ADR 0193). */
@@ -546,6 +547,27 @@ export class MenuVersionsController {
     const house = this.house(restaurantId);
     await this.organizations.assertCanManageRestaurant(userId, house, "copy the menu into a new draft");
     return this.menusService.copyMenuIntoDraft(house, menuId, userId);
+  }
+
+  @Post(":restaurantId/till-prices/draft")
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({
+    summary: "Put the till's prices for the ticked lines into a NEW draft -- owner or manager only",
+    description:
+      "r113 menu-g2. Body {menuId, lineIds}. The server reads the till's prices again (never from the client) and copies the current menu into a new draft named 'Till prices, <house day>' (sold-out marks are not copied). A ticked line takes the till's price only when it has exactly one price (bottle or glass, no printed sizes); every other ticked line is copied as it is and listed in skipped with the reason. Nothing else changes, and the house's prices move only when the draft is made current through its plan. 403 for staff or another house's path, 404 for another house's menu, 409 when menuId is not the current menu, when the house's money has no two minor digits, or when no ticked line can take a price.",
+  })
+  @ApiResponse({ status: 403, description: "The caller is not an owner or manager of this restaurant." })
+  @ApiResponse({ status: 409, description: "Not the current menu, a money the till cannot be compared in, or no line can take a price. Nothing was made." })
+  async tillPricesIntoDraft(
+    @CurrentUser("restaurantId") restaurantId: string,
+    @CurrentUser("userId") userId: string,
+    @Param("restaurantId", new ParseUUIDPipe()) pathHouse: string,
+    @Body() dto: TillPriceDraftDto,
+  ) {
+    const house = this.house(restaurantId);
+    if (pathHouse !== house) throw new ForbiddenException("That is not this session's restaurant.");
+    await this.organizations.assertCanManageRestaurant(userId, house, "put the till's prices into a draft");
+    return this.menusService.tillPricesIntoDraft(house, userId, { menuId: dto.menuId, lineIds: dto.lineIds });
   }
 
   @Post(":menuId/replace-sections")
