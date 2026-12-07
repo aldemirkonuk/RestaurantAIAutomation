@@ -1356,9 +1356,10 @@ describe('MenuNext — what changed (r111 menu-g5)', () => {
       since: '2026-11-28T10:00:00Z',
       diff: { changed: [], added: [{ name: 'Baklava', section: null }], gone: [], notCompared: [] },
     });
-    mockGetMenu.mockResolvedValue(menu({ menuId: 'm1', items: [line({ name: 'Raki' })] }));
+    mockGetMenu.mockResolvedValue({ ...menu({ menuId: 'm1', items: [line({ name: 'Raki' })] }), changedSince: '2026-11-28T10:00:00Z' });
     mount();
     fireEvent.click(await screen.findByRole('button', { name: /What changed since/ }));
+    await screen.findByText('New: Baklava');
     expect(screen.getByText('New: Baklava')).toBeInTheDocument();
     expect(vi.mocked(getMenuChanges)).toHaveBeenCalledWith('m1');
   });

@@ -577,6 +577,10 @@ export interface ActiveMenu {
   name: string | null
   status: string | null
   items: MenuLine[]
+  /** r113 menu-r113-g7: when this menu replaced an older one (the changes cue); null when it replaced none. */
+  changedSince?: string | null
+  /** True when the gateway could not tell: the cue says so in words. */
+  changedSinceUnread?: boolean
 }
 
 /**
