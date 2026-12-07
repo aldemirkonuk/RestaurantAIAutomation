@@ -104,7 +104,11 @@ export interface PaperHeaderRow {
   /** `procurement_documents.currency`: the vendor's money, as the paper says. */
   currency?: string | null;
   /** `extracted->lines`: the intake snapshot, read for each line's kind and printed tax rate. */
-  extracted_lines?: unknown;
+  extracted_lines?: unknown;  /**
+   * `procurement_documents.charge_share_rule` (r112 g5): `bottles` shares the
+   * per-truck charges by bottles; anything else (absent, `value`) by value.
+   */
+  charge_share_rule?: string | null;
 }
 
 /** The columns of one `procurement_document_lines` row this file reads. */
@@ -681,6 +685,7 @@ export function landDelivery(input: {
       })),
     );
     const result = landedCost({
+      charge_share_rule: row.charge_share_rule === "bottles" ? "bottles" : "value",
       header: {
         ...header(row),
         charges_tax_basis: facts.basis,
