@@ -12,6 +12,7 @@
  */
 
 import { useState } from 'react';
+import { FilePreviewSheet, mayPreview } from './FilePreview';
 import { Paperclip } from 'lucide-react';
 import { apiClient } from '../../../services/api/client';
 import { fmtWhen } from './cm-format';
@@ -24,13 +25,17 @@ interface Link {
   filename: string;
 }
 
-function FileRow({ f }: { f: MailAttachment }) {
+export function FileRow({ f, onPreview }: { f: MailAttachment; onPreview?: () => void }) {
   const [opening, setOpening] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   const [blocked, setBlocked] = useState<Link | null>(null);
   const facts = [fileKindWords(f.mimeType), fileSizeWords(f.sizeBytes)].filter(Boolean).join(', ');
 
   const open = async () => {
+    if (onPreview) {
+      onPreview();
+      return;
+    }
     setFailed(null);
     setBlocked(null);
     setOpening(true);
@@ -93,12 +98,18 @@ function FileRow({ f }: { f: MailAttachment }) {
 }
 
 export function LetterFiles({ files }: { files: readonly MailAttachment[] | undefined }) {
+  const [shown, setShown] = useState<number | null>(null);
   if (!files || files.length === 0) return null;
+  // Previous / next move between this letter's files that can be shown, in the letter's order.
+  const showable = files.filter(mayPreview);
   return (
-    <ul data-testid="letter-files" aria-label="Files with this letter" className="grid gap-1" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
-      {files.map((f) => (
-        <FileRow key={f.id} f={f} />
-      ))}
-    </ul>
+    <>
+      <ul data-testid="letter-files" aria-label="Files with this letter" className="grid gap-1" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
+        {files.map((f) => (
+          <FileRow key={f.id} f={f} onPreview={mayPreview(f) ? () => setShown(showable.indexOf(f)) : undefined} />
+        ))}
+      </ul>
+      <FilePreviewSheet files={showable} index={shown} onIndex={setShown} onClose={() => setShown(null)} />
+    </>
   );
 }
