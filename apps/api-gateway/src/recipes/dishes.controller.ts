@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Put, UseGuards } from "@nestjs/common";
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Put, Query, UseGuards } from "@nestjs/common";
 import { ApiOperation, ApiTags } from "@nestjs/swagger";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
 import { RolesGuard } from "../auth/guards/roles.guard";
@@ -206,6 +206,19 @@ export class DishesController {
     @CurrentUser() user: { role?: string } | undefined,
   ) {
     return this.dishes.dishesUsingItem(restaurantId, itemId, user?.role);
+  }
+
+  @Get(":restaurantId/items/:itemId/try-cost")
+  @UseGuards(RolesGuard)
+  @Roles("owner", "manager")
+  @ApiOperation({ summary: "Every recipe using a good, priced at the house's costs and at a cost to try a unit of the good (owner/manager); stores nothing" })
+  tryCost(
+    @Param("restaurantId", ParseUUIDPipe) restaurantId: string,
+    @Param("itemId", ParseUUIDPipe) itemId: string,
+    @Query("unitCost") unitCost: string | undefined,
+    @CurrentUser() user: { role?: string } | undefined,
+  ) {
+    return this.dishes.tryCost(restaurantId, itemId, unitCost, user?.role);
   }
 
   @Get(":restaurantId/items/:itemId/drinks")
