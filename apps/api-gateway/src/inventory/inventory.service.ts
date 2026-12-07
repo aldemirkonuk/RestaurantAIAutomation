@@ -9,7 +9,7 @@ import {
   Inject,
   forwardRef,
 } from "@nestjs/common";
-import { bucketActivity, houseZoneOrRefuse, readLedgerPages, type LedgerRow } from "./item-activity-days";
+import { bucketActivity, houseZoneOrRefuse, readLedgerPages, splitBySource, type LedgerRow, type SourceSplit } from "./item-activity-days";
 import { readHouseThresholdMin } from "./house-par";
 import { readHouseMoneyCode } from "./house-stated-cost";
 import { DatabaseService } from "../database/database.service";
@@ -1138,7 +1138,7 @@ export class InventoryService {
       async (from, to) => {
         const { data, error } = await client
           .from("inventory_transactions")
-          .select("quantity_change, transaction_type, transaction_date, created_at")
+          .select("quantity_change, transaction_type, transaction_date, created_at, metadata")
           .eq("restaurant_id", restaurantId)
           .eq("inventory_id", itemId)
           .gte("transaction_date", since.toISOString())
@@ -1161,12 +1161,15 @@ export class InventoryService {
     }
 
     const b = bucketActivity(read.rows, timeZone, now);
+    const split = await this.nameDrinks(restaurantId, splitBySource(read.rows, timeZone, now, read.truncated));
     return {
       daily: b.daily,
       heat: b.heat,
       totalOut28d: b.totalOut28d,
       totalIn28d: b.totalIn28d,
       days30: b.days30,
+      // Where it went (r113 g1): the same 30 days by what took the stock.
+      split,
       timeZone,
       // True only past 50,000 movements in 31 days: the oldest ones are then
       // missing from the totals, and the door says so rather than staying quiet.
@@ -1181,6 +1184,39 @@ export class InventoryService {
           "sale = sold (voids net on their own day, so a day may be negative); waste = written off; comp = given away; adjustment, correction and reconciliation = found short or found over by sign; purchase, return, transfer and initial are not drawn",
         other: b.otherTypes,
       },
+    };
+  }
+
+  /**
+   * Names the drinks of a split, read in THIS house only. A drink that is gone
+   * (deleted, or not this house's) reads null and the door says so in words;
+   * a failed read leaves every name unread (readable:false), never the raw id.
+   */
+  private async nameDrinks(restaurantId: string, split: SourceSplit) {
+    const ids = [...new Set(split.groups.map((g) => g.cocktailId).filter((id): id is string => !!id))];
+    let names = new Map<string, string>();
+    let namesReadable = true;
+    if (ids.length > 0) {
+      const { data, error } = await this.dbService
+        .getClient()
+        .from("cocktails")
+        .select("id, name, display_name")
+        .eq("restaurant_id", restaurantId)
+        .is("deleted_at", null)
+        .in("id", ids);
+      if (error) namesReadable = false;
+      else
+        names = new Map(
+          ((data as Array<{ id: string; name?: string | null; display_name?: string | null }>) ?? []).map((c) => [
+            c.id,
+            (c.display_name || c.name || "").trim(),
+          ]),
+        );
+    }
+    return {
+      ...split,
+      namesReadable,
+      groups: split.groups.map((g) => (g.cocktailId ? { ...g, name: names.get(g.cocktailId) || null } : g)),
     };
   }
 

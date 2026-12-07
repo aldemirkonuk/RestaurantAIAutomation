@@ -196,7 +196,7 @@ describe("item activity reads past 2000 movements", () => {
     expect(activity.totalOut28d).toBe(2500);
     const last14 = activity.daily.reduce((n, d) => n + d.out, 0);
     expect(last14).toBe(500);
-    expect(calls.select).toBe("quantity_change, transaction_type, transaction_date, created_at");
+    expect(calls.select).toBe("quantity_change, transaction_type, transaction_date, created_at, metadata");
     expect(calls.ranges.length).toBe(3);
     expect(activity.truncated).toBe(false);
   });

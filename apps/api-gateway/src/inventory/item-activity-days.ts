@@ -28,6 +28,8 @@ export type LedgerRow = {
   transaction_type?: unknown;
   transaction_date?: string | null;
   created_at?: string | null;
+  /** Read only by splitBySource: the recipe draw's cocktail_id / recipe_version_id and a sale's sale_key. */
+  metadata?: unknown;
 };
 
 export type DayBar = {
@@ -204,4 +206,88 @@ export function bucketActivity(rows: LedgerRow[], timeZone: string, now: Date): 
     days30: keys30.map((k) => bars.get(k)!),
     otherTypes: [...otherTypes].sort(),
   };
+}
+
+/* ── Where it went (r113 inventory g1) ─────────────────────────────────────
+ * The same 30 house days, split by WHAT took the stock rather than by day.
+ *   sale row with metadata.cocktail_id        -> that drink   (record_recipe_draw,
+ *                                                20271020110000:191)
+ *   sale row with recipe_version_id, no drink  -> a dish's recipe (none on main
+ *                                                yet; never "sold as itself")
+ *   any other sale row                         -> sold as itself at the till
+ *                                                (an old positive void nets here)
+ *   waste / comp / count fixes / other types   -> written off / given / short / over / other
+ *   'return' with metadata.sale_key            -> nets the group of the sale row
+ *                                                carrying that key; a key with no
+ *                                                sale in the window goes to its own
+ *                                                group, never dropped
+ * Every qty is what LEFT the shelf, so found over is negative and a void gives
+ * back. INVARIANT: total = sum of groups (withheld when the read was truncated), and the sale groups sum to
+ * (minus every sale row) minus (every keyed void) in the window. Ledger
+ * quantity, not recipe_draws.exact_micro, so the split adds up to the bars.
+ */
+export type SourceKind = "drink" | "dish" | "till" | "void_before_window" | "wasted" | "given" | "short" | "over" | "other";
+export type SourceGroup = { kind: SourceKind; cocktailId?: string; qty: number };
+/** `total` is null when the read was cut short: the oldest movements are missing, so no sum is claimed. */
+export type SourceSplit = { total: number | null; groups: SourceGroup[]; truncated: boolean };
+
+const metaOf = (row: LedgerRow): Record<string, unknown> =>
+  row.metadata && typeof row.metadata === "object" && !Array.isArray(row.metadata) ? (row.metadata as Record<string, unknown>) : {};
+const textOf = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : null);
+
+const KIND_ORDER: SourceKind[] = ["drink", "dish", "till", "void_before_window", "wasted", "given", "short", "over", "other"];
+
+export function splitBySource(rows: LedgerRow[], timeZone: string, now: Date, truncated = false): SourceSplit {
+  const clock = houseClock(timeZone);
+  const window = new Set(lastHouseDays(clock(now).date, 30));
+  const groups = new Map<string, SourceGroup>();
+  const add = (key: string, g: Omit<SourceGroup, "qty">, out: number) => {
+    const cur = groups.get(key) ?? { ...g, qty: 0 };
+    cur.qty += out;
+    groups.set(key, cur);
+  };
+  const saleGroup = (meta: Record<string, unknown>): [string, Omit<SourceGroup, "qty">] => {
+    const drink = textOf(meta.cocktail_id);
+    if (drink) return [`drink:${drink}`, { kind: "drink", cocktailId: drink }];
+    if (textOf(meta.recipe_version_id)) return ["dish", { kind: "dish" }];
+    return ["till", { kind: "till" }];
+  };
+
+  const inWindow: Array<{ row: LedgerRow; qty: number; type: string; meta: Record<string, unknown> }> = [];
+  // Which group a sale key's sale went to, over the window's sale rows only:
+  // a void whose sale is older than the 30 days has nothing here to net.
+  const byKey = new Map<string, [string, Omit<SourceGroup, "qty">]>();
+  for (const row of rows) {
+    const qty = Number(row.quantity_change ?? 0);
+    if (!Number.isFinite(qty) || qty === 0) continue;
+    const ts = rowInstant(row);
+    if (!ts || !window.has(clock(ts).date)) continue;
+    const type = String(row.transaction_type || "").toLowerCase();
+    const meta = metaOf(row);
+    inWindow.push({ row, qty, type, meta });
+    const key = textOf(meta.sale_key);
+    if (type === "sale" && key && !byKey.has(key)) byKey.set(key, saleGroup(meta));
+  }
+
+  for (const { qty, type, meta } of inWindow) {
+    const out = -qty;
+    if (type === "sale") {
+      const [k, g] = saleGroup(meta);
+      add(k, g, out);
+    } else if (type === "return") {
+      const key = textOf(meta.sale_key);
+      if (!key) continue; // a return to the vendor is not a void
+      const sale = byKey.get(key);
+      if (sale) add(sale[0], sale[1], out);
+      else add("void_before_window", { kind: "void_before_window" }, out);
+    } else {
+      const cause = causeOf(type, qty);
+      if (cause && cause !== "sold") add(cause, { kind: cause }, out);
+    }
+  }
+
+  const list = [...groups.values()]
+    .filter((g) => g.qty !== 0)
+    .sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) || b.qty - a.qty || (a.cocktailId ?? "").localeCompare(b.cocktailId ?? ""));
+  return { total: truncated ? null : list.reduce((n, g) => n + g.qty, 0), groups: list, truncated };
 }
