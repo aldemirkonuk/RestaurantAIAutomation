@@ -157,8 +157,13 @@ describe('Plan prep', () => {
       const browserDay = new Date();
       const old = `mudavym.prepPlan.v1:${RID}:${browserDay.getFullYear()}-${String(browserDay.getMonth() + 1).padStart(2, '0')}-${String(browserDay.getDate()).padStart(2, '0')}`;
       window.localStorage.setItem(old, JSON.stringify({ n: '6' }));
+      // A slow zone answer is the CI case: the ask is made, but the answer lands after a fixed number of ticks. Wait for the answer itself.
+      h.get.mockImplementation(async (url: string) => {
+        if (url === '/settings/time-zone') await new Promise((r) => setTimeout(r, 60));
+        return ask(url);
+      });
       mount('staff');
-      await waitFor(() => expect(h.get).toHaveBeenCalledWith('/settings/time-zone'));
+      await waitFor(() => expect(qc.getQueryData(['settings', 'time-zone', RID])).toBeTruthy());
       await act(async () => {});
       fireEvent.click(screen.getByTestId('prep-open'));
       expect(((await screen.findByLabelText('Negroni')) as HTMLInputElement).value).toBe('6');
