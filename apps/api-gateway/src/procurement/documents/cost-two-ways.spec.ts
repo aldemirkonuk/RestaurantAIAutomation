@@ -167,6 +167,11 @@ describe("a closed month's cost of goods two ways (r114 invoices-r114-3)", () =>
     expect(reads.find((x) => x.table === "restaurants")?.eq).toContainEqual(["id", HOUSE]);
   });
 
+  it("TW11: a deposit on a paper is not cost: purchases are its classes, not its total", async () => {
+    const { c, as } = october({ procurement_documents: [paper("d1", "invoice", 512)], procurement_document_lines: [{ ...line("l1", "d1", 500), deposit: 12 }] });
+    expect((await c.twoWays(as("manager"), "2026-10")).books?.purchases).toBe("500.00");
+  });
+
   it("TW10: millionths round to cents once, half away from zero", () => {
     expect(microToCents(toMicro("12.375000")!)).toBe("12.38");
     expect(microToCents(toMicro("-12.375000")!)).toBe("-12.38");
