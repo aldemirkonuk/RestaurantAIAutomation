@@ -5,7 +5,9 @@
  * arrange maths is pinned in `rp-arrange.test.ts` and THIS file pins what only
  * a browser can: cards that never overlap after a swap, a page that never
  * scrolls sideways, a swap that moves nothing else (layout shift), and a
- * layout that survives a reload.
+ * layout that survives a reload. r113 g7 adds the other two ways cards change
+ * places: "Show instead" an analysis already on the sheet (trade places) and
+ * one that is not (a change of subject, after which the sheet closes the gap).
  *
  * It needs the real gateway: run it against the local stack
  * (`p4-scratch/local-stack.sh up <worktree>`, web on 127.0.0.1:3410, which
@@ -42,12 +44,18 @@ async function watchShift(page: Page) {
   })
 }
 
-const cards = (page: Page) => page.locator('.react-grid-item')
+/**
+ * One card selector for both layouts: the grid's items at 768 px and up, the
+ * stack's items below it (`Sheet.tsx` mounts the Grid only when not stacked, so
+ * at 375 no `.react-grid-item` exists).
+ */
+const CARD = '.rp-sheet .react-grid-item, .rp-stack > .rp-stack__item'
+const cards = (page: Page) => page.locator(CARD)
 
 /** Titles in reading order: top to bottom, then left to right. */
 async function order(page: Page): Promise<string[]> {
-  return page.evaluate(() =>
-    Array.from(document.querySelectorAll('.react-grid-item'))
+  return page.evaluate((card) =>
+    Array.from(document.querySelectorAll(card))
       .map((el) => {
         const r = el.getBoundingClientRect()
         // The heading is on the card in both modes; the grip only while arranging.
@@ -56,6 +64,7 @@ async function order(page: Page): Promise<string[]> {
       })
       .sort((a, b) => a.y - b.y || a.x - b.x)
       .map((c) => c.name),
+    CARD,
   )
 }
 
@@ -92,6 +101,25 @@ async function open(page: Page, width: number, height: number) {
 async function cls(page: Page): Promise<number> {
   return page.evaluate(() => (window as unknown as { __cls: number }).__cls)
 }
+
+/** Every card's box, keyed by its heading, so a trade can be compared exactly. */
+async function boxes(page: Page): Promise<Record<string, string>> {
+  return page.evaluate((card) =>
+    Object.fromEntries(
+      Array.from(document.querySelectorAll(card)).map((el) => {
+        const r = el.getBoundingClientRect()
+        const name = el.querySelector('h2.rp-cut__title')?.textContent?.trim() ?? ''
+        return [name, [r.left, r.top, r.width, r.height].map(Math.round).join(',')]
+      }),
+    ),
+    CARD,
+  )
+}
+
+const lowerFirst = (t: string) => t.charAt(0).toLowerCase() + t.slice(1)
+
+/** The "Show instead" select of the cutting titled `title`. */
+const swapSelect = (page: Page, title: string) => page.getByLabel(`Show instead of ${title}`, { exact: true })
 
 for (const vp of VIEWPORTS) {
   test.describe(`at ${vp.name}`, () => {
@@ -142,6 +170,76 @@ for (const vp of VIEWPORTS) {
       await expectSound(page, vp.width)
       expect((await order(page)).slice().sort()).toEqual(before.slice().sort())
       expect(await cls(page), 'the drag shifted the page').toBeLessThan(0.02)
+    })
+
+    test('Show instead on an analysis already on the sheet trades places: no overlap, no sideways scroll, no shift, focus kept, both named, one Undo restores both', async ({ page }) => {
+      await open(page, vp.width, vp.height)
+      await expectSound(page, vp.width)
+      const before = await order(page)
+      const boxesBefore = await boxes(page)
+      const a = before[0]
+      const select = swapSelect(page, a)
+      // The option for a cutting already on the sheet says what choosing it does.
+      const tradeOption = select.locator('option', { hasText: ': trade places' }).first()
+      const label = (await tradeOption.textContent()) ?? ''
+      // A held analysis carries " (owners and managers)" before the colon.
+      const b = label.replace(/: trade places$/, '').replace(/ \([^)]*\)$/, '')
+      expect(before, 'the option named a cutting that is not on the sheet').toContain(b)
+      const shiftBefore = await cls(page)
+
+      await select.focus()
+      await select.selectOption(await tradeOption.getAttribute('value') ?? '')
+
+      // Both cuttings stay on the sheet and exchange squares; nothing is swapped out.
+      await expect.poll(() => order(page)).not.toEqual(before)
+      const after = await order(page)
+      expect(after.slice().sort()).toEqual(before.slice().sort())
+      const boxesAfter = await boxes(page)
+      expect(boxesAfter[a], `${a} did not take ${b}'s square`).toBe(boxesBefore[b])
+      expect(boxesAfter[b], `${b} did not take ${a}'s square`).toBe(boxesBefore[a])
+      await expectSound(page, vp.width)
+      expect(await cls(page) - shiftBefore, 'a trade moved something it should not').toBeLessThan(0.02)
+
+      // The select travelled with its cutting, and still has the focus (frame-late, so poll).
+      await expect
+        .poll(() => page.evaluate(() => document.activeElement?.getAttribute('aria-label')))
+        .toBe(`Show instead of ${a}`)
+
+      // The live line names both cuttings, and says where each now is.
+      const said = page.locator('[data-traded]')
+      await expect(said).toContainText(`${a} and ${lowerFirst(b)} traded places.`)
+      await expect(said).toContainText(`${a} is now at`)
+      await expect(said).toContainText(`${lowerFirst(b)} is now at`)
+
+      // One Undo puts both back, to the pixel.
+      await page.getByRole('button', { name: /^Undo/ }).click()
+      await expect.poll(() => order(page)).toEqual(before)
+      expect(await boxes(page)).toEqual(boxesBefore)
+      await expectSound(page, vp.width)
+      await expect(page.locator('[data-undone]')).toContainText('are back where they were')
+    })
+
+    test('Show instead on an analysis that is not on the sheet changes the subject and leaves no overlap after the sheet closes up', async ({ page }) => {
+      await open(page, vp.width, vp.height)
+      const before = await order(page)
+      const a = before[0]
+      const select = swapSelect(page, a)
+      const current = await select.inputValue()
+      // An analysis that is not on the sheet: no ": trade places" on it, and not this one.
+      const options = await select.locator('option').evaluateAll((os) =>
+        os.map((o) => ({ value: (o as HTMLOptionElement).value, text: o.textContent ?? '' })),
+      )
+      const away = options.find((o) => o.value !== current && !o.text.includes(': trade places'))
+      test.skip(!away, 'every analysis is already on the sheet: nothing to change the subject to')
+
+      await select.selectOption(away!.value)
+
+      // The square now shows a different subject, and the old one is off the sheet.
+      await expect.poll(() => order(page)).not.toContain(a)
+      const after = await order(page)
+      expect(after, 'a change of subject adds or drops a card').toHaveLength(before.length)
+      expect(after).toContain(away!.text.replace(/ \([^)]*\)$/, ''))
+      await expectSound(page, vp.width)
     })
   })
 }
