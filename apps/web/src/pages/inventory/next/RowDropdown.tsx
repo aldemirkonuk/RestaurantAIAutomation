@@ -27,6 +27,7 @@ import { Popover } from '@/components/mudavym';
 import { RemoveFromInventoryModal } from '../../../components/inventory/RemoveFromInventoryModal';
 import { reconcileItem, updateInventoryItem, type ItemActivityDay } from '../../../services/api/inventory';
 import { activityQuery } from './item-queries';
+import { WhereItWent } from './WhereItWent';
 import { queryKeys } from '../../../lib/query-keys';
 import type { InventoryItem } from '../useInventoryPage';
 import type { ProcurementDocument } from '../../../services/api/documents';
@@ -837,6 +838,8 @@ function HowFastItPours({
             </p>
           ) : null}
           <LedgerDays restaurantId={restaurantId ?? ''} id={row.id} uom={uom} thing={thing} />
+          {/* Where it went (r113 g1): the same read, split by what took it. */}
+          <WhereItWent restaurantId={restaurantId ?? ''} id={row.id} uom={uom} food={kind === 'food'} />
         </>
       ) : (
         <>

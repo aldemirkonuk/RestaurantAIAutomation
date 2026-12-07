@@ -1650,3 +1650,23 @@ html .iv-page .iv-field {
 .iv-loose-list { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 14px; }
 .iv-loose-row { display: grid; gap: 6px; }
 .iv-loose-row .iv-btn { justify-self: start; min-height: 44px; }
+/* Where it went (r113 g1): rows under the 30-day bars. No motion of its own —
+   it rides the evidence panel's ivd-ev-in entrance; numbers snap. */
+.iv-wherewent-list {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+}
+.iv-wherewent-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 24px;
+  align-items: center;
+}
+@media (pointer: coarse) {
+  .iv-wherewent-list li {
+    min-height: 44px;
+  }
+}
