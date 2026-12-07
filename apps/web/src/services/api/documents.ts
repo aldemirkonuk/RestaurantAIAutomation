@@ -465,6 +465,20 @@ export const documentsApi = {
   },
 
   /**
+   * The deposits each vendor holds for the house, one figure per money (r113
+   * g5, gateway `deposits-held.ts`). Owner and manager only; a refusal arrives
+   * in the gateway's own words. Amounts are integer cents.
+   */
+  async depositsHeld(): Promise<DepositsHeld> {
+    try {
+      const { data } = await apiClient.get<DepositsHeld>('/procurement/documents/deposits-held')
+      return data
+    } catch (error) {
+      return rethrowSpoken(error)
+    }
+  },
+
+  /**
    * Whether this session may take the verified CSV, in the gateway's own
    * money-role answer (r108). Anything but a plain yes reads as no, so a
    * failed or older gateway shows no link rather than one that refuses.
@@ -1035,6 +1049,23 @@ export interface StatementTieout {
   /** Papers left out of notOnStatement because their money is another or not known. */
   notOnStatementOtherMoney?: number
   paymentsIgnored: number
+}
+
+/** What one vendor holds in one money (gateway `deposits-held.ts`). Cents. */
+export interface VendorDeposits {
+  vendorId: string | null
+  /** null when the papers name no vendor. */
+  vendor: string | null
+  currency: string
+  /** Deposits paid less deposits credited back. */
+  held: number
+  /** CRV paid: back only if the house redeems the containers. */
+  crv: number
+  papers: number
+}
+export interface DepositsHeld {
+  vendors: VendorDeposits[]
+  papersWithoutCurrency: number
 }
 
 /** One money's purchases (gateway `purchases-by-category.ts`). Cents. */
