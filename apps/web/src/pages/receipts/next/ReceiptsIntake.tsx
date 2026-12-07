@@ -31,6 +31,8 @@ import {
 import {
   MAX_UPLOAD_BYTES,
   SCAN_ACCEPT,
+  fitPaperPhoto,
+  fittedWords,
   isScannable,
   resetFileInput,
   resolveMimeType,
@@ -52,14 +54,6 @@ function mimeFor(file: File): string {
   if (/\.xml$/i.test(file.name)) return 'application/xml';
   if (/\.zip$/i.test(file.name)) return 'application/zip';
   return resolveMimeType(file);
-}
-
-async function toBase64(file: File): Promise<string> {
-  const buf = new Uint8Array(await file.arrayBuffer());
-  let bin = '';
-  for (let i = 0; i < buf.length; i += 0x8000)
-    bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
-  return btoa(bin);
 }
 
 export type FileOutcome =
@@ -112,6 +106,8 @@ export function ReceiptsIntake(props: {
   // many files joined the queue after it.
   const [outcomes, setOutcomes] = useState<Array<FileOutcome & { key: number }>>([]);
   const [skipped, setSkipped] = useState<string[]>([]);
+  // Words for a photo that was fitted before it went (a text swap, no motion).
+  const [fitNote, setFitNote] = useState<Record<number, string>>({});
   const [busy, setBusy] = useState(false);
   const queue = useRef<Array<{ key: number; file: File }>>([]);
   const draining = useRef(false);
@@ -137,10 +133,13 @@ export function ReceiptsIntake(props: {
         settle(key, { name: f.name, kind: 'sending' });
         let out: FileOutcome;
         try {
+          const paper = await fitPaperPhoto(f);
+          const said = fittedWords(paper);
+          if (said) setFitNote((prev) => ({ ...prev, [key]: said }));
           const reply = await documentsApi.upload({
-            contentBase64: await toBase64(f),
-            filename: f.name,
-            mimeType: mimeFor(f),
+            contentBase64: paper.base64,
+            filename: paper.filename,
+            mimeType: paper.mimeType ?? mimeFor(f),
           });
           out = outcomeOf(f.name, reply);
         } catch (e) {
@@ -283,6 +282,7 @@ export function ReceiptsIntake(props: {
                   )}
                 </>
               )}
+              {fitNote[o.key] && o.kind !== 'waiting' && <span style={quiet}> {fitNote[o.key]}</span>}
               {(o.kind === 'filed' || o.kind === 'on_file') &&
                 o.linkRefused.map((r) => (
                   <span key={r} style={{ ...quiet, display: 'block' }}>

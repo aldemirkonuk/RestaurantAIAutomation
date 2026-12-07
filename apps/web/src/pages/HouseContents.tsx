@@ -26,21 +26,13 @@ import { InvoiceProposal } from '../components/onboarding/InvoiceProposal'
 import { readLastInvoice, writeLastInvoice } from '../lib/houseLastInvoice'
 import { TillHistory } from '../components/onboarding/TillHistory'
 import { readMenuReading } from '../lib/houseMenuReading'
+import { fitPaperPhoto } from '../lib/uploadAccept'
 import { MenuReadingLine } from '../components/onboarding/MenuReadingLine'
 
 /** The web's per-file limit for a paper (main.ts body limit carries 10 MB). */
 const PAPER_MAX_BYTES = 10 * 1024 * 1024
 
 type PaperState = 'ask' | 'sending' | 'sent' | 'failed' | 'unconfirmed' | 'too-big' | 'skipped' | 'skip-unrecorded'
-
-function fileBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => resolve(String(reader.result).replace(/^data:[^,]*,/, ''))
-    reader.onerror = () => reject(reader.error)
-    reader.readAsDataURL(file)
-  })
-}
 
 /** The menu row's sentence for the first proof (r28 gap 6: never "in ink" over no drink). */
 function proofSaid(standing: ProofStanding): string {
@@ -283,8 +275,13 @@ export default function HouseContents() {
     paperSending.current = true
     setPaper('sending')
     try {
-      const contentBase64 = await fileBase64(file)
-      const uploaded = await documentsApi.upload({ contentBase64, filename: file.name, mimeType: file.type || undefined, source: 'upload' })
+      const paper = await fitPaperPhoto(file)
+      const uploaded = await documentsApi.upload({
+        contentBase64: paper.base64,
+        filename: paper.filename,
+        mimeType: paper.mimeType ?? (file.type || undefined),
+        source: 'upload',
+      })
       if (uploaded?.documentId) {
         writeLastInvoice(user?.restaurantId, uploaded.documentId)
         setLastDoc(uploaded.documentId)
