@@ -332,10 +332,18 @@ export class HouseLettersService {
    * A failure here never stops the letter: it leaves without a Reply-To, as
    * every house letter did before, and the log says why.
    */
-  private async replyAddress(restaurantId: string): Promise<string | null> {
+  private async replyAddress(
+    restaurantId: string,
+    mode: "send" | "preview" = "send",
+  ): Promise<string | null> {
     if (!this.inboundAddress) return null;
     try {
-      const address = await this.inboundAddress.addressFor(restaurantId);
+      // The preview is a read: it shows the address the house has and never
+      // makes one (QA M-12). The send makes it on first use.
+      const address =
+        mode === "preview"
+          ? await this.inboundAddress.activeAddress(restaurantId)
+          : await this.inboundAddress.addressFor(restaurantId);
       return typeof address === "string" && address.trim() ? address.trim() : null;
     } catch (err) {
       this.logger.error(
@@ -891,8 +899,9 @@ export class HouseLettersService {
     const cc = await this.checkAlsoTo(restaurantId, dto, params.role, answered, to, address);
     // The Reply-To the send writes (the house's Mudavym address, #1531), read by
     // the same call, so the preview never says "The From address" for a letter
-    // whose answers go to Mail.
-    const replyTo = await this.replyAddress(restaurantId);
+    // whose answers go to Mail. A read: a house with no address yet shows none
+    // (the send makes one), and the preview never provisions.
+    const replyTo = await this.replyAddress(restaurantId, "preview");
     let lines: string[];
     try {
       lines = buildLetterHeaders({

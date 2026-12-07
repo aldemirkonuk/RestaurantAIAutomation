@@ -56,6 +56,23 @@ export class InboundAddressService {
     return addressesIn(raw);
   }
 
+  /**
+   * The active inbound address for a restaurant, or null. A READ: it never
+   * provisions (QA M-12, a read never provisions), so a preview can show the
+   * Reply-To without making one.
+   */
+  async activeAddress(restaurantId: string): Promise<string | null> {
+    if (!this.domain() || !restaurantId) return null;
+    const { data } = await this.databaseService.supabase
+      .from("restaurant_inbound_addresses")
+      .select("address")
+      .eq("restaurant_id", restaurantId)
+      .eq("is_active", true)
+      .limit(1)
+      .maybeSingle();
+    return (data as any)?.address ?? null;
+  }
+
   /** The active inbound address for a restaurant, provisioning one on first use. */
   async addressFor(restaurantId: string): Promise<string | null> {
     if (!this.domain() || !restaurantId) return null;
