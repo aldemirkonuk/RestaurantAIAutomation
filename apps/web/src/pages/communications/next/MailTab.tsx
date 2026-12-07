@@ -103,12 +103,14 @@ import {
   useHouse,
   useMailSummary,
   useMailThreads,
+  useMailPerson,
 } from './useMailData';
 import { useMailSetup } from './useMailSetup';
 import { RetryRead, useReadAgain } from './MailRetry';
 import { hasModifier, inOverlay, isTypingTarget, listMove } from './mail-keys';
 import { RemindersDue } from './RemindersDue';
 import { TheyAreAVendor } from './GuestIsVendor';
+import { MailPersonCard } from './MailPersonCard';
 
 const SR_ONLY = { position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' } as const;
 const QUIET = { fontSize: 11.5, color: 'var(--ink-4, #665D50)' } as const;
@@ -513,6 +515,7 @@ function PersonThreads({
   onWriteTo,
   onRefiled,
   arrivedKey = null,
+  mayReadHouseAddresses = false,
 }: {
   on: WaitingOn;
   withKey: string;
@@ -524,8 +527,12 @@ function PersonThreads({
   onRefiled?: (key: string) => void;
   /** The thread just marked as new: its row takes `.mail-arrive` once. */
   arrivedKey?: string | null;
+  /** An owner or a manager: the "Who they are" block reads the house's own addresses (r113 g1). */
+  mayReadHouseAddresses?: boolean;
 }) {
   const q = useMailThreads(withKey);
+  // Asked with the threads, not after them, so "Who they are" is usually there with the h2.
+  useMailPerson(withKey);
   const lookAhead = useMailLookAhead();
   const pages = q.data?.pages ?? [];
   const person = pages[0]?.person ?? null;
@@ -559,6 +566,7 @@ function PersonThreads({
             tabIndex={-1} style={{ margin: 0, fontSize: 16, fontWeight: 600, color: 'var(--ink-1, #211C16)', overflowWrap: 'anywhere', outline: 'none' }}>
             {person.name ?? 'A vendor with no name on file'} <span style={QUIET}>{KIND_WORD[mailKindOf(person)]}</span>
           </h2>
+          <MailPersonCard withKey={withKey} kind={mailKindOf(person)} mayReadHouseAddresses={mayReadHouseAddresses} />
           {onWriteTo && mailKindOf(person) === 'vendor' && person.providerId ? (
             <button
               type="button"
@@ -1351,6 +1359,7 @@ export function MailTab({
           }}
           onWriteTo={canReply ? onWriteTo : undefined}
           onRefiled={canReply ? (key) => go({ with: key, thread: null }, 'replace') : undefined}
+          mayReadHouseAddresses={canReply}
         />
       ) : (
         <>
