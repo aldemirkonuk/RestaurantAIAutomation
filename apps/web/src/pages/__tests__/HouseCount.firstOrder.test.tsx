@@ -166,7 +166,7 @@ describe('the first count end screen drafts the first orders', () => {
 
 describe('a count the outbox is still holding', () => {
   it('is drafted from the number typed, and the page says it has not reached Mudavym', async () => {
-    // Alpha was counted with no signal: the server has not got it when the end reads.
+    // Alpha was counted offline: the server lacks it at the end.
     getInventory.mockReset()
     getInventory.mockResolvedValueOnce(SHELF).mockResolvedValue([SHELF[0], ...AFTER.slice(1)])
     submitSpotCount.mockImplementation(async (e: { itemId: string }) => ({ synced: e.itemId !== 'g-a' }))

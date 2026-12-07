@@ -77,8 +77,7 @@ export default function HouseCount() {
   const [marks, setMarks] = useState<Record<string, Mark>>({})
   const [refusal, setRefusal] = useState<string | null>(null)
   const [writing, setWriting] = useState(false)
-  // Counts the outbox took but the server has not: the end reads the server, so
-  // these are laid over what it says, and the page says they have not arrived.
+  // Counts the outbox holds, not the server: laid over its on-hand at the end.
   const [queued, setQueued] = useState<Record<string, number>>({})
   // A key per good and number, made at the tap and reused on a retry of the
   // same number; a new number gets a new key, or the server keeps the first.
@@ -205,10 +204,8 @@ export default function HouseCount() {
       })
       const waiting = sent?.synced === false
       setQueued((q) => {
-        if (waiting) return { ...q, [good.id]: read.qty }
-        if (!(good.id in q)) return q
-        const { [good.id]: _arrived, ...rest } = q
-        return rest
+        const { [good.id]: _was, ...rest } = q
+        return waiting ? { ...rest, [good.id]: read.qty } : rest
       })
       setMarks((m) => ({ ...m, [good.id]: 'counted' }))
       go(index + 1, 'next')
@@ -299,7 +296,7 @@ export default function HouseCount() {
                     {Object.keys(queued).length === 1
                       ? '1 count is saved on this phone and has not reached Mudavym yet.'
                       : `${Object.keys(queued).length} counts are saved on this phone and have not reached Mudavym yet.`}{' '}
-                    The orders below include them.
+                    The orders include them.
                   </p>
                 ) : null}
                 <TodaysOrders goods={fresh} queued={queued} />
