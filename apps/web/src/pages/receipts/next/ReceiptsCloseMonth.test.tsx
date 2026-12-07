@@ -138,12 +138,13 @@ describe('the empty months fold into one line (r113 invoices g8)', () => {
   });
 
   it('an open month with cost, or a correction, is never folded', async () => {
-    api.periods = open({ months: [zero('2026-07'), { ...zero('2026-08'), costOfGoods: '5.00' }, { ...zero('2026-09'), adjustments: '1.10', costOfGoods: '1.10' }] });
+    api.periods = open({ months: [zero('2026-07'), { ...zero('2026-08'), costOfGoods: '5.00' }, { ...zero('2026-09'), adjustments: '1.10', costOfGoods: '1.10' }, { ...zero('2026-10'), salesUncosted: 2 }] });
     mount();
     await screen.findByRole('list', { name: 'Cost of goods by month' });
     expect(screen.getByRole('button', { name: /1 earlier month with no cost of goods · Show/ })).toBeTruthy();
     expect(screen.getByText(/August 2026 · open/)).toBeTruthy();
     expect(screen.getByText(/September 2026 · open/)).toBeTruthy();
+    expect(screen.getByText(/October 2026 · open/)).toBeTruthy();
   });
 });
 
