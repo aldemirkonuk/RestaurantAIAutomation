@@ -22,6 +22,10 @@ import { setMenuLineSoldOut } from '../../../services/api/menus';
 import { failureReason } from './iv-failure';
 
 export const UNDO_MS = 8000;
+
+/** Out: the book at or below 0, or under a day of cover. An unread figure is not "out". */
+export const isOut = (row: { stock: number | null; runway: number | null }): boolean =>
+  (row.stock !== null && row.stock <= 0) || (row.runway !== null && row.runway < 1);
 export const NOT_KNOWN_ELSE = 'Whether a dish or drink can be made without it is not known here.';
 
 type Outcome = 'marked' | 'already' | 'offmenu' | 'gone' | 'failed' | 'putback';

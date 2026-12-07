@@ -15,7 +15,7 @@ const api = vi.hoisted(() => ({ reach: vi.fn(), soldOut: vi.fn() }));
 vi.mock('../../../services/api/inventory', async (orig) => ({ ...(await orig<Record<string, unknown>>()), getItemMenuReach: api.reach }));
 vi.mock('../../../services/api/menus', async (orig) => ({ ...(await orig<Record<string, unknown>>()), setMenuLineSoldOut: api.soldOut }));
 
-import OutStillOnMenu, { NOT_KNOWN_ELSE, UNDO_MS, summaryOf } from './OutStillOnMenu';
+import OutStillOnMenu, { NOT_KNOWN_ELSE, UNDO_MS, isOut, summaryOf } from './OutStillOnMenu';
 
 const line = (id: string, over: Partial<MenuReach['lines'][number]> = {}) => ({
   menuItemId: id,
@@ -124,6 +124,16 @@ describe('Out, still on the menu', () => {
     api.reach.mockRejectedValue(httpError(500));
     draw();
     await waitFor(() => expect(screen.getByTestId('ivd-outreach-unread').textContent).toMatch(/could not be read/));
+  });
+
+  it('out is a book at or below 0 or under a day of cover; an unread figure is not out', () => {
+    expect(isOut({ stock: 0, runway: null })).toBe(true);
+    expect(isOut({ stock: -2, runway: 5 })).toBe(true);
+    expect(isOut({ stock: 3, runway: 0.9 })).toBe(true);
+    expect(isOut({ stock: 3, runway: 1 })).toBe(false);
+    expect(isOut({ stock: null, runway: null })).toBe(false);
+    const drawer = readFileSync(join(__dirname, 'ItemDrawer.tsx'), 'utf8');
+    expect(drawer).toMatch(/outReach=\{[\s\S]*out: isOut\(row\)/);
   });
 
   it('the summary words', () => {

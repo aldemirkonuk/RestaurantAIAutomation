@@ -16,6 +16,7 @@ import type { Provider } from '../../../services/api/providers';
 import type { StorageLocation } from '../../../hooks/useStorageLocations';
 import ItemCards, { CARD_TITLE, type CardId, type FiguresLoad, type InsideLoad } from './ItemCards';
 import { useListTaxFor } from '../../cellar/next/recipe/useListTax';
+import { isOut } from './OutStillOnMenu';
 import ItemUsedIn, { type DishesLoad, type DrinksLoad, type UsedInLoad } from './ItemUsedIn';
 import WhatIsInIt from './NutritionCard';
 import HowItTastes from './TasteCard';
@@ -447,7 +448,7 @@ function DrawerBody(props: ItemDrawerProps & { row: InvRow; evidence: EvidenceId
         // r113 g3: out = the book at or below 0, or under a day of cover. Never marked by itself.
         outReach={
           restaurantId
-            ? { restaurantId, itemId: id, out: (row.stock !== null && row.stock <= 0) || (row.runway !== null && row.runway < 1) }
+            ? { restaurantId, itemId: id, out: isOut(row) }
             : undefined
         }
       />
