@@ -4,7 +4,7 @@
  *
  * The orchestrator's copy of the rule is pinned by
  * services/agent-orchestrator/tests/test_rfc822_message_id.py with the same
- * table; the SQL backfill by supabase/tests/20270625100000_*_test.sql (both on
+ * table; the SQL backfill by supabase/tests/*_mail_message_id_one_shape_test.sql (both on
  * the stacked follow-up branch fix/mail-message-id-backfill).
  */
 

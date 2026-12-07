@@ -1,7 +1,7 @@
 /**
  * A letter's Message-ID has one stored shape, `<id>` (rfc822-message-id.ts).
  *
- * Rows written before 20270625100000 may still hold a bare id, and
+ * Rows written before mail_message_id_one_shape may still hold a bare id, and
  * threadingHeader (mime-headers.ts) keeps only `<...>` tokens, so every
  * procurement reader that hands a stored id to a reply's In-Reply-To reads it
  * in the stored shape, and every write of a sent letter's id stores it.

@@ -16,7 +16,7 @@
  *
  * The orchestrator has the same rule in
  * `services/agent-orchestrator/services/rfc822_message_id.py` and
- * the backfill `20270625100000` has it in SQL (both land in the stacked
+ * the backfill `mail_message_id_one_shape` has it in SQL (both land in the stacked
  * follow-up branch fix/mail-message-id-backfill). Change all three together.
  */
 
