@@ -173,6 +173,65 @@ export function houseDayOf(
   return formatterFor(zone).format(t);
 }
 
+/**
+ * Where a check sits on the house's clock: its house day, that day's weekday
+ * (0 = Monday .. 6 = Sunday) and the hour (0-23) its filing instant read.
+ *
+ * The same instant `houseDayOf` files a check by (closed, else opened: ADR
+ * 0296), read in ONE `formatToParts` call, so the day is always the day
+ * `houseDayOf` gives and the hour is the hour of that same instant. A check
+ * opened 23:50 and closed 00:20 sits at hour 0 of the next day, as the till
+ * files it. The weekday is the calendar weekday of that house date, so a
+ * weekday can never disagree with the day. On the night the clock goes back,
+ * both 01:xx instants read hour 1, so that hour holds both.
+ *
+ * Null when the check has no usable time.
+ */
+export interface HouseSlot {
+  day: string;
+  weekday: number;
+  hour: number;
+}
+
+const SLOT_FORMATTERS = new Map<string, Intl.DateTimeFormat>();
+
+function slotFormatterFor(zone: string): Intl.DateTimeFormat {
+  let f = SLOT_FORMATTERS.get(zone);
+  if (!f) {
+    f = new Intl.DateTimeFormat("en-CA", {
+      timeZone: zone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      hourCycle: "h23",
+    });
+    SLOT_FORMATTERS.set(zone, f);
+  }
+  return f;
+}
+
+export function houseSlotOf(check: CheckTimes, zone: string): HouseSlot | null {
+  const instant = checkInstant(check);
+  if (!instant) return null;
+  const t = new Date(instant);
+  if (Number.isNaN(t.getTime())) return null;
+  let y = "";
+  let m = "";
+  let d = "";
+  let h = "";
+  for (const p of slotFormatterFor(zone).formatToParts(t)) {
+    if (p.type === "year") y = p.value;
+    else if (p.type === "month") m = p.value;
+    else if (p.type === "day") d = p.value;
+    else if (p.type === "hour") h = p.value;
+  }
+  const day = `${y}-${m}-${d}`;
+  // getUTCDay: 0 = Sunday; the house's week starts on Monday.
+  const weekday = (new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7;
+  return { day, weekday, hour: Number(h) % 24 };
+}
+
 /** Today on the house's clock. */
 export function houseToday(zone: string, now: Date = new Date()): string {
   return formatterFor(zone).format(now);
