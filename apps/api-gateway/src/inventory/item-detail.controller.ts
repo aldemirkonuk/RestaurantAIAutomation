@@ -15,11 +15,12 @@ import { OrganizationsService } from "../organizations/organizations.service";
 import { ItemUsedInService } from "./item-used-in.service";
 import { ItemUseCountsService } from "./item-use-counts.service";
 import { ItemFiguresService, MoneyView } from "./item-figures.service";
+import { MenuReachService } from "./menu-reach.service";
 import { HouseItemService } from "./house-item.service";
 import { CreateHouseItemDto, LinkMenuLineDto } from "./dto/house-item.dto";
 
 /** Registered by InventoryModule beside this controller. */
-export const ITEM_DETAIL_PROVIDERS = [ItemUsedInService, ItemUseCountsService, ItemFiguresService, HouseItemService];
+export const ITEM_DETAIL_PROVIDERS = [ItemUsedInService, ItemUseCountsService, ItemFiguresService, HouseItemService, MenuReachService];
 
 /**
  * The /inventory item drawer's reads (proposal §3 I4/I10/I11) and "carry
@@ -36,6 +37,7 @@ export class ItemDetailController {
     private readonly houseItems: HouseItemService,
     private readonly organizations: OrganizationsService,
     private readonly useCounts: ItemUseCountsService,
+    private readonly menuReach: MenuReachService,
   ) {}
 
   /** Money is owner/manager only; a role that cannot be read shows none. */
@@ -64,6 +66,23 @@ export class ItemDetailController {
       if (error instanceof HttpException) throw error;
       throw new HttpException(
         error.message || "Where this item is used could not be read",
+        HttpStatus.INTERNAL_SERVER_ERROR,
+      );
+    }
+  }
+
+  @Get(":restaurantId/item/:itemId/menu-reach")
+  @ApiOperation({
+    summary:
+      "The current menu lines that need this good (linked, through a drink or dish recipe, or through a made component), each with its sold-out mark. Any member; no money.",
+  })
+  async menuReachOf(@Param("restaurantId") restaurantId: string, @Param("itemId") itemId: string) {
+    try {
+      return await this.menuReach.reach(restaurantId, itemId);
+    } catch (error) {
+      if (error instanceof HttpException) throw error;
+      throw new HttpException(
+        error.message || "Which menu lines need this good could not be read",
         HttpStatus.INTERNAL_SERVER_ERROR,
       );
     }

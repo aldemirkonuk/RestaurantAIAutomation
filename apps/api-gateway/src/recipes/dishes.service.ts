@@ -1045,6 +1045,45 @@ export class DishesService {
    * it, so the drawer gives a drink the cards it gives a dish. A catalogue
    * cocktail (no restaurant_id) or a deleted one is not this house's drink.
    */
+  /**
+   * The dishes and drinks whose CURRENT recipe uses this good, and the recipes
+   * that draw it through a made component (r113 inventory g3, menu reach):
+   * names only, no figures and no money. Each group is read on its own; a
+   * group that could not be read is null, never [] (ADR 0067). An item not of
+   * this house is a 404 from the first read.
+   */
+  async ownersOfItem(restaurantId: string, itemId: string) {
+    const client = this.db.getClient();
+    const named = async (owner: RecipeOwner, sentence: string) => {
+      const { ownerIds } = await this.currentUses(restaurantId, itemId, owner, sentence);
+      const out: Array<{ id: string; names: string[] }> = [];
+      for (const ids of chunks(ownerIds)) {
+        const rows = await this.all<any>(`${owner} name read`, sentence, (from, to) =>
+          client
+            .from(owner === "dish" ? "dishes" : "cocktails")
+            .select(owner === "dish" ? "id, name" : "id, name, display_name")
+            .eq("restaurant_id", restaurantId)
+            .is("deleted_at", null)
+            .in("id", ids)
+            .order("id", { ascending: true })
+            .range(from, to),
+        );
+        for (const r of rows) out.push({ id: r.id, names: [r.display_name, r.name].filter((n): n is string => typeof n === "string" && !!n.trim()) });
+      }
+      return out;
+    };
+    const unread = (e: unknown) => {
+      if (e instanceof NotFoundException) throw e;
+      return null;
+    };
+    const [dishes, drinks, through] = await Promise.all([
+      named("dish", DISH_USE_UNREAD).catch(unread),
+      named("cocktail", DRINK_USE_UNREAD).catch(unread),
+      this.componentUsesOfItem(restaurantId, itemId).catch(unread),
+    ]);
+    return { dishes, drinks, through };
+  }
+
   async drinksUsingItem(restaurantId: string, itemId: string, role: string | null | undefined) {
     const money = seesHouseAmounts(role);
     const client = this.db.getClient();
