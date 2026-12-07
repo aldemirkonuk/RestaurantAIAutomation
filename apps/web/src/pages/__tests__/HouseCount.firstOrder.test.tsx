@@ -164,6 +164,29 @@ describe('the first count end screen drafts the first orders', () => {
   })
 })
 
+describe('a count the outbox is still holding', () => {
+  it('is drafted from the number typed, and the page says it has not reached Mudavym', async () => {
+    // Alpha was counted with no signal: the server has not got it when the end reads.
+    getInventory.mockReset()
+    getInventory.mockResolvedValueOnce(SHELF).mockResolvedValue([SHELF[0], ...AFTER.slice(1)])
+    submitSpotCount.mockImplementation(async (e: { itemId: string }) => ({ synced: e.itemId !== 'g-a' }))
+    page('owner')
+    await walk()
+    expect(screen.getByTestId('house-count-queued').textContent).toContain('1 count is saved on this phone and has not reached Mudavym yet.')
+    expect(screen.getByText("2 goods are under par from today's counts.")).toBeTruthy()
+    await press('Draft the orders')
+    await waitFor(() => expect(screen.getByText('2 drafted.')).toBeTruthy())
+    expect(posted().map((b) => [b.inventoryId, b.quantity])).toEqual([['g-a', 4], ['g-b', 3]])
+  })
+
+  it('says nothing about the phone when every count arrived', async () => {
+    submitSpotCount.mockResolvedValue({ synced: true })
+    page('owner')
+    await walk()
+    expect(screen.queryByTestId('house-count-queued')).toBeNull()
+  })
+})
+
 describe('pars the house never chose draft nothing', () => {
   it('threshold_configured false: par 6 goods are left out, a par of 4 still drafts, and the page says so', async () => {
     getOnboardingProgress.mockResolvedValue({ threshold_configured: false })

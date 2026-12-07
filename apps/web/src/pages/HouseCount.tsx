@@ -77,6 +77,9 @@ export default function HouseCount() {
   const [marks, setMarks] = useState<Record<string, Mark>>({})
   const [refusal, setRefusal] = useState<string | null>(null)
   const [writing, setWriting] = useState(false)
+  // Counts the outbox took but the server has not: the end reads the server, so
+  // these are laid over what it says, and the page says they have not arrived.
+  const [queued, setQueued] = useState<Record<string, number>>({})
   // A key per good and number, made at the tap and reused on a retry of the
   // same number; a new number gets a new key, or the server keeps the first.
   const keys = useRef<Record<string, { qty: number; id: string }>>({})
@@ -194,11 +197,18 @@ export default function HouseCount() {
     keys.current[good.id] = { qty: read.qty, id: clientCountId }
     setWriting(true)
     try {
-      await submitSpotCount({
+      const sent = await submitSpotCount({
         itemId: good.id,
         itemLabel: good.name,
         restaurantId: houseId,
         body: { countedQty: read.qty, clientCountId, reason: 'First count' },
+      })
+      const waiting = sent?.synced === false
+      setQueued((q) => {
+        if (waiting) return { ...q, [good.id]: read.qty }
+        if (!(good.id in q)) return q
+        const { [good.id]: _arrived, ...rest } = q
+        return rest
       })
       setMarks((m) => ({ ...m, [good.id]: 'counted' }))
       go(index + 1, 'next')
@@ -283,7 +293,17 @@ export default function HouseCount() {
                 We could not read today&apos;s counts just now, so no order is drafted.
               </p>
             ) : fresh ? (
-              <TodaysOrders goods={fresh} />
+              <>
+                {Object.keys(queued).length > 0 ? (
+                  <p className="mt-3 text-sm text-[#6d685f]" data-testid="house-count-queued">
+                    {Object.keys(queued).length === 1
+                      ? '1 count is saved on this phone and has not reached Mudavym yet.'
+                      : `${Object.keys(queued).length} counts are saved on this phone and have not reached Mudavym yet.`}{' '}
+                    The orders below include them.
+                  </p>
+                ) : null}
+                <TodaysOrders goods={fresh} queued={queued} />
+              </>
             ) : null}
             <Link to="/house" className="mt-8 inline-block bg-[#1a5e6b] px-5 py-2.5 text-white">
               Back to your house
@@ -377,7 +397,9 @@ export default function HouseCount() {
 }
 
 /** First orders from the server's on-hand of the goods counted today (bottles only, in firstOrderLines). */
-function TodaysOrders({ goods }: { goods: CountGood[] }) {
+function TodaysOrders({ goods, queued = {} }: { goods: CountGood[]; queued?: Record<string, number> }) {
   const today = todaysOnHand(goods)
+  // A count still in the outbox is this walk's own newest word on that good.
+  for (const g of goods) if (g.id in queued) today[g.id] = queued[g.id]
   return <FirstOrders goods={goods.filter((g) => g.id in today)} counted={today} />
 }
