@@ -6,7 +6,7 @@
  * and nothing here animates on its own (it rides ivd-ev-in; numbers snap).
  */
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { MemoryRouter } from 'react-router-dom';
@@ -19,7 +19,7 @@ vi.mock('../../../services/api/inventory', async (orig) => ({
   getItemActivity: inv.activity,
 }));
 
-import { WhereItWent, DISH_NOT_DRAWN } from './WhereItWent';
+import { WhereItWent, NO_DISH_SALE } from './WhereItWent';
 
 const NEGRONI = 'c0c0c0c0-0000-0000-0000-000000000001';
 const GONE = 'c0c0c0c0-0000-0000-0000-000000000002';
@@ -84,15 +84,42 @@ describe('Where it went', () => {
     expect(box.textContent).not.toMatch(/in the last 30 days/);
   });
 
-  it('a food says a dish sale does not draw its foods yet; a drink good does not', async () => {
+  it('a food whose split has no dish says so about these 30 days, and never that dishes do not draw', async () => {
     const food = await draw({ total: 0, truncated: false, groups: [] }, true);
-    expect(food.textContent).toContain(DISH_NOT_DRAWN);
+    expect(food.textContent).toContain(NO_DISH_SALE);
+    expect(food.textContent).not.toContain('does not draw');
     expect(food.textContent).toContain('nothing left the shelf in these 30 days');
+  });
+
+  it('a food a dish drew is never told that no dish sale took it', async () => {
+    const food = await draw({ total: 460, truncated: false, groups: [{ kind: 'dish', qty: 460 }] }, true);
+    expect(food.textContent).toContain("Through a dish's recipe");
+    expect(food.textContent).not.toContain(NO_DISH_SALE);
+    expect(food.textContent).not.toContain('does not draw');
   });
 
   it('a drink good is not told about dishes', async () => {
     const drink = await draw({ total: 0, truncated: false, groups: [] }, false);
-    expect(drink.textContent).not.toContain(DISH_NOT_DRAWN);
+    expect(drink.textContent).not.toContain(NO_DISH_SALE);
+  });
+
+  it('a bottle opened by pours is not "sold at the till"; the drinks that drew its ml sit under it, unread is said', async () => {
+    const box = await draw({
+      total: 3,
+      truncated: false,
+      namesReadable: true,
+      groups: [{ kind: 'poured', qty: 3 }],
+      pouredBy: [{ cocktailId: NEGRONI, name: 'Negroni', ml: 1800 }, { ml: 300 }, { cocktailId: GONE, name: null, ml: 90 }],
+    });
+    expect(box.textContent).toContain('Opened for pours (a bottle has no single drink)');
+    expect(box.textContent).not.toContain('Sold as itself at the till');
+    expect(screen.getByRole('link', { name: 'Negroni' }).getAttribute('href')).toBe(`/cocktails?open=${NEGRONI}`);
+    expect(screen.getByTestId('poured-by').textContent).toContain("A dish's recipes");
+    expect(screen.getByTestId('poured-by').textContent).toContain('A drink no longer on the list');
+    expect(screen.getByTestId('poured-by').textContent).toContain('1.8 l poured');
+    cleanup();
+    const unread = await draw({ total: 3, truncated: false, namesReadable: true, groups: [{ kind: 'poured', qty: 3 }], pouredBy: null });
+    expect(unread.textContent).toContain('Which drinks drew it could not be read');
   });
 
   it('has no motion of its own: no animation or transition on its rows, and the drawer renders it beside the 30-day bars', () => {

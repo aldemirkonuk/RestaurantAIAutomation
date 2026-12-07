@@ -146,6 +146,8 @@ export interface ItemActivity {
     groups: ItemActivitySplitGroup[];
     truncated: boolean;
     namesReadable?: boolean;
+    /** The drinks that drew a poured good's ml, net of voids; no cocktailId = a dish's recipes; null when unread. */
+    pouredBy?: Array<{ cocktailId?: string; name?: string | null; ml: number }> | null;
   };
   /** The house's IANA zone the days were cut in. */
   timeZone?: string;
@@ -154,7 +156,7 @@ export interface ItemActivity {
 }
 
 export interface ItemActivitySplitGroup {
-  kind: 'drink' | 'dish' | 'till' | 'void_before_window' | 'wasted' | 'given' | 'short' | 'over' | 'other';
+  kind: 'drink' | 'dish' | 'poured' | 'till' | 'void_before_window' | 'wasted' | 'given' | 'short' | 'over' | 'other';
   cocktailId?: string;
   /** This house's name for the drink; null when it is gone. */
   name?: string | null;
