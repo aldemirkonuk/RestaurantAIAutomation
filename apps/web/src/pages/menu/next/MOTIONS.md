@@ -17,6 +17,7 @@ No menu entry uses `linear` or `ease-in-out`.
 | `mdv-rsrc-ink` | `ink` | `cubic-bezier(0.16, 1, 0.3, 1)` · 160ms | the review's source fold content (`.mdv-rsrc__fold-in`) and the "more look good" list (`.mdv-rink`) arrive opacity only. The fold itself opens at once: detents do not animate, no height or grid row moves. | none |
 | `mdv-rsrc-chev` | `ink` | `cubic-bezier(0.16, 1, 0.3, 1)` · 160ms | the fold's chevron (`.mdv-rsrc__chev`) turns; at 900 px and wider it does not turn at all. | none |
 | `mdv-rchev` | `ink` | `cubic-bezier(0.16, 1, 0.3, 1)` · 160ms | the "more look good" chevron (`.mdv-rchev`) turns a quarter. | none |
+| `mdv-drop-pages` | `settle` | `cubic-bezier(0.16, 1, 0.3, 1)` · 240ms | a long file's background read (r113 menu-g6): once the server says its page count, the drop zone's kept stage says "Read pages 1-12 of 40" over a 3 px track (`.mdv-drop__bar--pages`, in `components/mudavym/drop-zone.css`, registered there too) whose fill steps by `transform: scaleX(done/total)`, transform only. The kept stage's three dots are not drawn once a number exists; while the count is unknown there is no bar and the dots stay. | none |
 
 ## Deliberate non-motions
 

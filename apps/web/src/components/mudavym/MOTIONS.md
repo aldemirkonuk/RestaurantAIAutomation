@@ -139,3 +139,18 @@ Deliberate non-motions:
 The page that owns a mark owns that mark's motion — `/recommendations` draws
 bars into the cell slot and gives them none either.
 `prefers-reduced-motion` drops every transition in `day-strip.css`.
+
+## The file drop zone's read stages (registered r113, 2026-12-07)
+
+`DropZone` (`drop-zone.css`) says where a read stands. Recorded as the CSS has it;
+only the pages bar is new (r113 menu-g6).
+
+| id | token | curve / ms | fires |
+|---|---|---|---|
+| `mdv-drop-send` | (none) | `linear`, 160ms | Sending: the upload bar (`.mdv-drop__bar i`) follows the bytes sent, `transform: scaleX` only. |
+| `mdv-drop-dots` | (none) | `ease-in-out`, 1.2 s, infinite | Kept, reading: three dots (`.mdv-drop__dots i`) pulse in opacity, 160 ms apart, while the server reads and has said no page count. |
+| `mdv-drop-pages` | `settle` | `cubic-bezier(0.16, 1, 0.3, 1)`, 240ms | Kept, reading, with a count: "Read pages 1-12 of 40" over a 3 px track (`.mdv-drop__bar--pages i`), `transform: scaleX(done/total)`; the dots are not drawn. No count, no bar. |
+
+`prefers-reduced-motion` drops every one of them: no transition on either bar
+(each step is drawn at once), no pulse (the dots stand at 0.7 while there is no
+count, and are not drawn once there is one), and no stage crossfade.
