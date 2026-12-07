@@ -78,7 +78,8 @@ describe('Where it went', () => {
   });
 
   it('a truncated read withholds the total and says so', async () => {
-    const box = await draw({ total: null, truncated: true, namesReadable: true, groups: [{ kind: 'till', qty: 30 }] });
+    // Even a door that sent a figure with a truncated read is not believed.
+    const box = await draw({ total: 30, truncated: true, namesReadable: true, groups: [{ kind: 'till', qty: 30 }] });
     expect(box.textContent).toContain('only the newest 50,000 movements were read, so no total is claimed');
     expect(box.textContent).not.toMatch(/in the last 30 days/);
   });
@@ -87,6 +88,11 @@ describe('Where it went', () => {
     const food = await draw({ total: 0, truncated: false, groups: [] }, true);
     expect(food.textContent).toContain(DISH_NOT_DRAWN);
     expect(food.textContent).toContain('nothing left the shelf in these 30 days');
+  });
+
+  it('a drink good is not told about dishes', async () => {
+    const drink = await draw({ total: 0, truncated: false, groups: [] }, false);
+    expect(drink.textContent).not.toContain(DISH_NOT_DRAWN);
   });
 
   it('has no motion of its own: no animation or transition on its rows, and the drawer renders it beside the 30-day bars', () => {
