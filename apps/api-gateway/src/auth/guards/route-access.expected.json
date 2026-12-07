@@ -605,6 +605,10 @@
   "POST /procurement/documents/:id/extraction (DocumentsController.applyExtraction)": "open",
   "POST /procurement/documents/:id/match (DocumentsController.match)": "open",
   "POST /procurement/documents/:id/lines/:lineId/link-item (DocumentsController.linkLineToItem)": "open",
+  "GET /procurement/documents/:id/recipe-impact (DocumentsController.recipeImpact)": [
+    "owner",
+    "manager"
+  ],
   "GET /procurement/documents/:id/held-costs (DocumentsController.heldCosts)": "open",
   "GET /procurement/documents/:id/line-mappings (DocumentsController.lineMappings)": "open",
   "POST /procurement/documents/:id/lines/:lineId/link (DocumentsController.linkLine)": "open",
