@@ -7,7 +7,7 @@
  * form asks nothing.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ALLERGENS, inventoryItemKeys, type ItemNutrition } from '../../../services/api/inventory';
@@ -145,6 +145,9 @@ describe('the form previews what a save would change', () => {
     form();
     setGluten('free');
     await screen.findByTestId('ivn-preview');
+    // The preview tells the form its token from an effect that runs after the commit that drew it; on a loaded runner the
+    // click could land first (red on #2995's CI: reachSeen undefined). Let that effect and the render it causes finish.
+    await act(async () => {});
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(api.save).toHaveBeenCalledTimes(1));
     expect(api.save.mock.calls[0][1].reachSeen).toBe('t-free');
