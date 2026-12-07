@@ -1,0 +1,196 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { HoldToApprove } from '../mudavym/HoldToApprove'
+import { isUnconfirmedWrite } from '../../services/api/client'
+import {
+  getPosStatus,
+  getTillKey,
+  mintTillKey,
+  tillWebhookUrl,
+  type MintedTillKey,
+  type TillKeyState,
+} from '../../services/api/posHub'
+
+/** How often the first-sale line asks, and for how long, while the page is seen. */
+export const TILL_POLL_MS = 10_000
+export const TILL_WAIT_MS = 15 * 60_000
+const SOURCE = 'generic_webhook'
+
+export const SAMPLE_CHECK = JSON.stringify(
+  [
+    {
+      externalCheckId: 'T-1001',
+      openedAt: '2029-10-10T19:40:00Z',
+      closedAt: '2029-10-10T20:14:00Z',
+      items: [{ name: 'House Red, glass', qty: 2, price: 9 }],
+    },
+  ],
+  null,
+  2,
+)
+
+const hhmm = (d: Date) => d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
+const tap = 'inline-flex min-h-11 min-w-11 items-center font-sans text-sm underline underline-offset-4'
+
+function CopyButton({ text, what }: { text: string; what: string }) {
+  const [said, setSaid] = useState<string | null>(null)
+  return (
+    <button
+      type="button"
+      className={tap}
+      onClick={() =>
+        navigator.clipboard
+          .writeText(text)
+          .then(() => setSaid('Copied'))
+          .catch(() => setSaid('Could not copy; select it by hand'))
+      }
+    >
+      {said ?? `Copy the ${what}`}
+    </button>
+  )
+}
+
+type Line = { kind: 'waiting' } | { kind: 'arrived'; at: string } | { kind: 'quiet' }
+
+/**
+ * /house, the till row (r114 onboarding-r114-g1): "Send sales as they happen".
+ * Owner only (the caller draws it for the owner; the gateway refuses anyone
+ * else). The key is shown once, then the line waits for the first sale. No
+ * spinner and no tween: the line swaps its words in a reserved slot, the same
+ * with reduced motion.
+ */
+export function TillLive({ houseId }: { houseId: string }) {
+  const [key, setKey] = useState<TillKeyState | null>(null)
+  const [minted, setMinted] = useState<MintedTillKey | null>(null)
+  const [failed, setFailed] = useState<string | null>(null)
+  const [line, setLine] = useState<Line>({ kind: 'waiting' })
+  const [round, setRound] = useState(0)
+  const baseline = useRef<number | null>(null)
+
+  useEffect(() => {
+    getTillKey(houseId).then(setKey, () => setFailed("We could not read whether the till has a key. Try again later."))
+  }, [houseId])
+
+  const mint = useCallback(async () => {
+    setFailed(null)
+    try {
+      const made = await mintTillKey(houseId)
+      baseline.current = null
+      setLine({ kind: 'waiting' })
+      setMinted(made)
+      setRound((n) => n + 1)
+    } catch (cause) {
+      setFailed(
+        isUnconfirmedWrite(cause)
+          ? 'We could not tell whether a key was made: the connection dropped. Read this row again before trying.'
+          : 'The key was not made. Nothing changed; try again.',
+      )
+      throw new Error('not made')
+    }
+  }, [houseId])
+
+  // The first-sale line: asks every 10 s while the page is seen, for 15 minutes.
+  useEffect(() => {
+    if (!minted) return
+    let stopped = false
+    const started = Date.now()
+    const ask = async () => {
+      if (stopped || document.visibilityState !== 'visible') return
+      if (Date.now() - started >= TILL_WAIT_MS) {
+        stopped = true
+        setLine({ kind: 'quiet' })
+        return
+      }
+      try {
+        const status = await getPosStatus(houseId)
+        const n = status.sources?.find((s) => s.source === SOURCE)?.checks ?? 0
+        if (baseline.current === null) baseline.current = n
+        else if (n > baseline.current) {
+          stopped = true
+          setLine({ kind: 'arrived', at: hhmm(new Date()) })
+        }
+      } catch {
+        // A failed ask leaves the line as it was; the next one may answer.
+      }
+    }
+    void ask()
+    const timer = setInterval(() => void ask(), TILL_POLL_MS)
+    return () => {
+      stopped = true
+      clearInterval(timer)
+    }
+  }, [minted, houseId, round])
+
+  const hold = (
+    <HoldToApprove
+      label="Hold to make a new key"
+      approvedLabel="New key made"
+      onApprove={mint}
+      copy={{
+        armed: 'Enter again to make a new key',
+        armedHint: 'Press Enter again to make a new key. The old one stops within a minute. Esc cancels.',
+        pending: 'Making the key…',
+        unconfirmed: 'No new key.',
+      }}
+    />
+  )
+
+  return (
+    <div className="py-6 font-serif text-2xl" data-testid="house-till-live">
+      <span className="block text-xs uppercase tracking-[0.12em] text-[#1a5e6b]">Optional · the till, live</span>
+      <span className="mt-2 block">Send sales as they happen</span>
+      {failed && (
+        <p role="alert" className="mt-2 font-sans text-sm text-red-700">
+          {failed}
+        </p>
+      )}
+      {!minted && key && !key.exists && (
+        <button type="button" className={tap} onClick={() => void mint().catch(() => undefined)}>
+          Make the till&apos;s key
+        </button>
+      )}
+      {!minted && key?.exists && (
+        <div className="mt-2 font-sans text-base">
+          <p>
+            The till has its own key since {new Date(key.rotatedAt ?? key.createdAt ?? '').toLocaleDateString()}. We
+            keep only a locked copy. Lost it? Make a new one; the old one stops within a minute.
+          </p>
+          <div className="mt-2">{hold}</div>
+        </div>
+      )}
+      {minted && (
+        <div className="mt-2 font-sans text-base" data-testid="house-till-key">
+          <p>Put these in the till&apos;s webhook settings. The key is shown this once.</p>
+          <p className="mt-2 break-all font-mono text-sm">{tillWebhookUrl(minted.path)}</p>
+          <CopyButton text={tillWebhookUrl(minted.path)} what="address" />
+          <p className="mt-2 break-all font-mono text-sm" data-testid="house-till-secret">
+            {minted.secret}
+          </p>
+          <CopyButton text={minted.secret} what="key" />
+          <p className="mt-2 text-sm text-[#6d685f]">
+            Sign each sale: {minted.signing}. A sale looks like this:
+          </p>
+          <pre className="mt-1 overflow-x-auto text-xs">{SAMPLE_CHECK}</pre>
+          <CopyButton text={SAMPLE_CHECK} what="sample" />
+          <p className="mt-2 min-h-6 text-sm" role="status" data-testid="house-till-first-sale">
+            {line.kind === 'waiting' && 'Waiting for the first sale'}
+            {line.kind === 'arrived' && `First sale arrived ${line.at}`}
+            {line.kind === 'quiet' && 'No sale has arrived in 15 minutes.'}
+          </p>
+          {line.kind === 'quiet' && (
+            <button
+              type="button"
+              className={tap}
+              onClick={() => {
+                setLine({ kind: 'waiting' })
+                setRound((n) => n + 1)
+              }}
+            >
+              Look again
+            </button>
+          )}
+          <div className="mt-2">{hold}</div>
+        </div>
+      )}
+    </div>
+  )
+}

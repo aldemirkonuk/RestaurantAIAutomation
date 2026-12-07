@@ -4,7 +4,14 @@ import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const h = vi.hoisted(() => ({ importTillHistory: vi.fn(), role: 'owner' as string }))
-vi.mock('../../services/api/posHub', () => ({ importTillHistory: h.importTillHistory }))
+// r114 onboarding-r114-g1: the owner's till row also asks whether the till has a key.
+vi.mock('../../services/api/posHub', () => ({
+  importTillHistory: h.importTillHistory,
+  getTillKey: vi.fn().mockResolvedValue({ exists: false, provider: null, createdAt: null, rotatedAt: null }),
+  mintTillKey: vi.fn(),
+  getPosStatus: vi.fn(),
+  tillWebhookUrl: (path: string) => path,
+}))
 vi.mock('../../services/api/documents', () => ({ documentsApi: { upload: vi.fn(), list: vi.fn().mockResolvedValue([]) } }))
 vi.mock('../../services/api/arrival', () => ({ skipFolio: vi.fn(), readEvidenceRecorded: vi.fn().mockResolvedValue(false) }))
 vi.mock('../../services/api/vendors', () => ({ addCustomProvider: vi.fn() }))

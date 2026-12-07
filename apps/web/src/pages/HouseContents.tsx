@@ -25,6 +25,7 @@ import { readHoursUnsaved } from '../lib/houseHoursNote'
 import { InvoiceProposal } from '../components/onboarding/InvoiceProposal'
 import { readLastInvoice, writeLastInvoice } from '../lib/houseLastInvoice'
 import { TillHistory } from '../components/onboarding/TillHistory'
+import { TillLive } from '../components/onboarding/TillLive'
 import { readMenuReading } from '../lib/houseMenuReading'
 import { MenuReadingLine } from '../components/onboarding/MenuReadingLine'
 
@@ -766,6 +767,9 @@ export default function HouseContents() {
 
           {/* r109 g3: owner or manager only, as the gateway route is. */}
           {canSkip && <TillHistory houseId={user?.restaurantId} />}
+
+          {/* r114 onboarding-r114-g1: the owner keys the till; the gateway refuses anyone else. */}
+          {user?.role === 'owner' && user.restaurantId && <TillLive houseId={user.restaurantId} />}
 
           {/* onboarding-r110-g2: the first stock count, shelf by shelf. */}
           <HouseCountRow />

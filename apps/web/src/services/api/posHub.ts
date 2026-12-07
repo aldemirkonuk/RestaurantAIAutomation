@@ -72,6 +72,38 @@ export async function getPosStatus(
   return data;
 }
 
+// r114 onboarding-r114-g1: the house's own till key (owner only). The secret
+// comes back once, from the mint; the read says only whether one exists.
+export interface TillKeyState {
+  exists: boolean;
+  provider: string | null;
+  createdAt: string | null;
+  rotatedAt: string | null;
+}
+export interface MintedTillKey {
+  provider: string;
+  /** Under the gateway's /api/v1 base. */
+  path: string;
+  secret: string;
+  rotated: boolean;
+  signing: string;
+}
+
+export async function getTillKey(restaurantId: string): Promise<TillKeyState> {
+  const { data } = await apiClient.get<TillKeyState>(`/pos-hub/keys/${restaurantId}`);
+  return data;
+}
+
+export async function mintTillKey(restaurantId: string): Promise<MintedTillKey> {
+  const { data } = await apiClient.post<MintedTillKey>(`/pos-hub/keys/${restaurantId}`);
+  return data;
+}
+
+/** The webhook's full address: the gateway base this app already calls, then the path. */
+export function tillWebhookUrl(path: string): string {
+  return `${apiClient.defaults.baseURL ?? ""}${path}`;
+}
+
 // ===========================================================================
 // The mapping surface (POS lens defects 1-2).
 //

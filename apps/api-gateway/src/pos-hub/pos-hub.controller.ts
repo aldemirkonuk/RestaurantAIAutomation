@@ -47,6 +47,7 @@ import {
  *   POST /pos-hub/webhook/:provider/:restaurantId   push path (webhooks/middleware)
  *   POST /pos-hub/webhook/:provider/:restaurantId/dry-run   signed test: read, never written
  *   POST /pos-hub/keys/:restaurantId             owner mints (or rotates) the house's till key
+ *   GET  /pos-hub/keys/:restaurantId             owner: whether the house holds a key (never the secret)
  *   POST /pos-hub/import/:restaurantId           batch import (canonical JSON)
  *   GET/POST /pos-hub/mappings/:restaurantId     pos_item_mappings CRUD
  *   GET  /pos-hub/mappings/:restaurantId/sale-unit-review   rows missing a unit, with evidence
@@ -187,6 +188,20 @@ export class PosHubController {
    * session's own (JwtAuthGuard's tenant match, checked again here).
    * Pinned by pos-webhook-keys.spec.ts and route-access.expected.json.
    */
+  @Get("keys/:restaurantId")
+  @UseGuards(RolesGuard)
+  @Roles("owner")
+  @ApiOperation({ summary: "Whether the house holds a till key, and since when (never the secret)" })
+  async describeKey(
+    @Param("restaurantId") restaurantId: string,
+    @CurrentUser() user: { restaurantId?: string; role?: string | null },
+  ) {
+    if (user?.role !== "owner" || user?.restaurantId !== restaurantId) {
+      throw new ForbiddenException("The owner of this house reads its till key.");
+    }
+    return this.webhookKeys.describe(restaurantId);
+  }
+
   @Post("keys/:restaurantId")
   @UseGuards(RolesGuard)
   @Roles("owner")

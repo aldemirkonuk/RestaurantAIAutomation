@@ -215,6 +215,23 @@ describe("the key is shown once and kept encrypted", () => {
   });
 });
 
+describe("the owner reads whether a key exists, never the key", () => {
+  const read = async (who: Who) => {
+    const res = await fetch(`${base}/pos-hub/keys/${HOUSE_A}`, { headers: { authorization: `Bearer ${tokenFor(who)}` } });
+    return { status: res.status, text: await res.text() };
+  };
+  it("[REVERT-FAILS] manager 403; owner reads exists false, then true with no secret in the body", async () => {
+    expect((await read("manager")).status).toBe(403);
+    expect(JSON.parse((await read("owner")).text)).toMatchObject({ exists: false });
+    const { secret } = (await mint("owner")).body;
+    const after = await read("owner");
+    expect(after.status).toBe(200);
+    expect(JSON.parse(after.text)).toMatchObject({ exists: true, provider: "generic_webhook", rotatedAt: null });
+    expect(after.text).not.toContain(secret);
+    expect(after.text).not.toContain("v1.");
+  });
+});
+
 describe("the house's key is the first rung", () => {
   it("[REVERT-FAILS] with a house key, the provider-wide env key no longer signs that house", async () => {
     process.env[ENV] = "env-secret";
