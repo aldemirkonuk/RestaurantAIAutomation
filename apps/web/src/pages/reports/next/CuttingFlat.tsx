@@ -87,7 +87,8 @@ let landscapeHeld = false;
 /** `&only=drawing`: the figures, notes and working are hidden and the drawing takes the screen. */
 export const ONLY_PARAM = 'only';
 
-/** The only parts of the page address a shared link carries: what is open and how it is read. */
+/** The only parts of the page address a shared link carries: what is open and how it is read.
+ * The till window is `days` (`?days=90`); a `window` param is not read anywhere, so it is not carried. */
 const SHARE_PARAMS = [FLAT_PARAM, 'days', 'compare', 'grain', ONLY_PARAM] as const;
 
 /**

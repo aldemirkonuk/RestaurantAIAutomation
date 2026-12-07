@@ -3,10 +3,21 @@
  * Grafana's panel `v`). The page is rendered with a small stub of its data layer;
  * ReportsNext.test.tsx owns the page's own contract.
  */
+import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, useLocation, useNavigationType } from 'react-router-dom';
 import { CATALOGUE } from './rp-catalogue';
+import { DataTermsAcceptSheet } from '@/components/settings/DataTermsAcceptSheet';
+
+const terms = vi.hoisted(() => ({
+  accept: vi.fn(async () => ({ accepted: true, version: 1, switchTurnedOn: true, audited: true, auditReason: null })),
+}));
+vi.mock('@/services/api/dataTerms', () => ({
+  issueDataTermsSealChallenge: async () => 'terms-seal-token',
+  acceptDataTerms: () => terms.accept(),
+}));
+vi.mock('@/hooks/queries/useDataTerms', () => ({ useInvalidateDataTerms: () => async () => {} }));
 
 const hook = vi.hoisted(() => ({ current: {} as Record<string, unknown> }));
 vi.mock('./useReportsNextData', async () => {
@@ -187,5 +198,73 @@ describe('V: a cutting full screen', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(where()).toBe('POP /reports'); // one history step back, not a second entry
     expect(opener('Through the till')).toHaveFocus();
+  });
+});
+
+// r114 reports-8: the sign-in gate puts a non-dismissable terms sheet on the overlay stack over /reports.
+// V (and D, inside full screen) must do nothing under it, must not accept it, and must work once it is accepted.
+describe('V and D with the data-terms sheet over the page (owner, first visit)', () => {
+  const READOUT = {
+    readable: true,
+    reason: null,
+    version: 1,
+    digest: 'a'.repeat(64),
+    statements: [{ key: 'responsibility', kind: 'term', text: 'The house remains responsible for its own records.', evidence: [] }],
+    subprocessors: [],
+    changedSince: {},
+    acceptance: null,
+    current: false,
+    jev: { enabled: false, effective: false, pausedBecause: null },
+  };
+  function GatedPage() {
+    const [accepted, setAccepted] = useState(false);
+    return (
+      <>
+        <ReportsNext />
+        {!accepted && (
+          <DataTermsAcceptSheet
+            readout={READOUT as never}
+            dismissable={false}
+            onClose={() => {}}
+            onAccepted={() => setAccepted(true)}
+          />
+        )}
+        <Probe />
+      </>
+    );
+  }
+  const holdAccept = () => {
+    const btn = screen.getByRole('button', { name: /hold to accept/i });
+    fireEvent.keyDown(btn, { key: 'Enter' });
+    fireEvent.keyDown(btn, { key: 'Enter' });
+  };
+
+  it('[REVERT-FAILS] V does nothing while the sheet is up, then opens full screen once it is accepted, and D works inside', async () => {
+    hook.current = stub(['till', 'week']);
+    terms.accept.mockClear();
+    render(
+      <MemoryRouter initialEntries={['/reports']}>
+        <GatedPage />
+      </MemoryRouter>,
+    );
+    // A target exists (the last hover), so only the overlay stack can be what stops V: the sheet keeps focus.
+    fireEvent(section('Through the till'), new Event('pointerenter'));
+    press(document.body);
+    expect(where()).toBe('POP /reports');
+    // V did not accept the terms, and the sheet is still the one thing in front.
+    expect(terms.accept).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: /hold to accept/i })).toBeInTheDocument();
+
+    holdAccept();
+    await vi.waitFor(() => expect(screen.queryByRole('button', { name: /hold to accept/i })).toBeNull());
+    expect(terms.accept).toHaveBeenCalledTimes(1);
+
+    press(document.body);
+    expect(where()).toBe('PUSH /reports?flat=till');
+    const dialog = screen.getByRole('dialog', { name: 'Through the till' });
+    fireEvent.keyDown(dialog, { key: 'd' });
+    expect(where()).toMatch(/only=drawing/);
+    fireEvent.keyDown(dialog, { key: 'v' });
+    expect(screen.queryByRole('dialog', { name: 'Through the till' })).toBeNull();
   });
 });
