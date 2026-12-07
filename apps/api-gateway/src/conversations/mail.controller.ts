@@ -22,6 +22,7 @@ import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
 import { CurrentUser } from "../auth/decorators/current-user.decorator";
 import { MailService } from "./mail.service";
 import { isDecider, MailHoldersService } from "./mail-holders.service";
+import { MailThreadDraftService, type MailThreadDraft } from "./mail.thread-draft";
 import { IsBoolean, IsOptional, IsString, IsUUID, MaxLength } from "class-validator";
 import type { RefileResult } from "./mail.refile";
 import type {
@@ -106,6 +107,8 @@ export class MailController {
     // alone: the reads then carry no heldBy, and a take or a release is 503.
     // ConversationsModule always supplies it.
     @Optional() private readonly holders?: MailHoldersService,
+    // @Optional for the same reason: without it, a draft is 503 in words.
+    @Optional() private readonly drafts?: MailThreadDraftService,
   ) {}
 
   private get holding(): MailHoldersService {
@@ -263,6 +266,28 @@ export class MailController {
     @Body() dto: MailHoldDto,
   ) {
     return this.holding.hold(houseOf(user), user?.userId, role, dto);
+  }
+
+  // Draft a reply (r113 mail, DD-r112-19). The answer only prefills the
+  // composer: nothing is queued, sent or stored. Owner or manager only.
+  @Post("thread/draft")
+  @HttpCode(200)
+  @ApiOperation({
+    summary:
+      "Write a reply to this thread for the composer to show; nothing is queued, sent or stored (r113 mail)",
+  })
+  @ApiQuery({ name: "key", required: true })
+  @ApiQuery({ name: "with", required: false, description: "vendor:<provider uuid>, team:<address> or guest:<address>" })
+  draftReply(
+    @CurrentUser() user: AuthUser,
+    @CurrentUser("role") role: string | null,
+    @Query("key") key?: string,
+    @Query("with") withKey?: string,
+  ): Promise<MailThreadDraft> {
+    if (!this.drafts) {
+      throw new ServiceUnavailableException("Drafting is not wired in. Nothing was written.");
+    }
+    return this.drafts.draft(houseOf(user), user?.userId, role, { key, with: withKey });
   }
 
   @Get("thread/hold/people")
