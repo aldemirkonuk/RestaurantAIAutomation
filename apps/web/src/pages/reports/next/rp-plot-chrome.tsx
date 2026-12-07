@@ -5,13 +5,23 @@
  * recharts to parse (r104 g4); `rp-plot.tsx` re-exports them unchanged.
  */
 
-import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
+import {
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react';
 import { turn } from '@/lib/mudavym';
 import { EM, failureLine, type Failure } from './rp-format';
 import { workingLines } from './rp-working-words';
 import type { Fig, MatrixSeries, TableSpec } from './rp-view';
 import { nextSort, sortRows, sortable, unsortedWhy, type TableSort } from './rp-table-sort';
 import { tableBars } from './rp-table-bars';
+import { heatCellWords, heatKey, heatMax, heatNetNegative, heatOpacity, heatStep, heatT } from './rp-heat-key';
 import type { RankEnd } from './rp-rank';
 
 /* ───────────────────────────────────────────── the four honest states ──── */
@@ -185,67 +195,201 @@ export function BigFigure({ fig, window }: { fig: Fig; window: string }) {
  * The heat map — a real table, for the reasons in this file's header.
  *
  * The ramp is one hue: the seal at an opacity proportional to the cell's share
- * of the largest cell. A cell with NO recorded row is left as blank paper with
- * a hairline, because "nobody rang anything up" and "the quietest service of
- * the quarter" must not look like each other.
+ * of the largest cell, clamped to [0, 1] (rp-heat-key.ts), and stated in a
+ * "Less to More" key under the grid. A cell with NO recorded row is left as
+ * blank paper with a hairline, because "nobody rang anything up" and "the
+ * quietest service of the quarter" must not look like each other; a day of net
+ * refunds is drawn palest with a dashed seal edge.
+ *
+ * It is an APG grid (r113 g3): one tab stop with a roving tabindex, the arrows
+ * move a cell, Home and End go to the row's ends, and Escape hides the tip. The
+ * tip is the house `.rp-tip`, shown on a fine-pointer hover, a tap and focus,
+ * and its words are the cell's accessible name.
  */
 export function HeatGrid({ series }: { series: MatrixSeries }) {
   const { rows, cols, cells, xLabel, yLabel, unit, format } = series;
   const byKey = new Map(cells.map((c) => [`${c.row}|${c.col}`, c]));
-  const known = cells.map((c) => c.value).filter((v): v is number => v != null);
-  const max = known.length > 0 ? Math.max(...known) : 0;
+  const values = cells.map((c) => c.value);
+  const max = heatMax(values);
+  const key = heatKey(values, format, unit);
+  const keyId = useId();
+  const tableRef = useRef<HTMLTableElement>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const [active, setActive] = useState<At>({ r: 0, c: 0 });
+  const [tip, setTip] = useState<At | null>(null);
+  const [place, setPlace] = useState<CSSProperties>({});
+  const r0 = Math.min(active.r, rows.length - 1);
+  const c0 = Math.min(active.c, cols.length - 1);
+
+  const words = (r: number, c: number): string => {
+    const cell = byKey.get(`${rows[r]}|${cols[c]}`);
+    return heatCellWords(cell ? cell.title : `${rows[r]}, ${xLabel} ${cols[c]}`, cell?.value ?? null, format, unit);
+  };
+  const cellAt = (r: number, c: number) =>
+    tableRef.current?.querySelector<HTMLElement>(`td[data-r="${r}"][data-c="${c}"]`) ?? null;
+
+  // The tip sits under its cell (over it in the lower rows), inside the scroller so it scrolls with the cell.
+  useLayoutEffect(() => {
+    const wrap = wrapRef.current;
+    const td = tip ? cellAt(tip.r, tip.c) : null;
+    if (!wrap || !td || !tip) return;
+    const w = wrap.getBoundingClientRect();
+    const b = td.getBoundingClientRect();
+    const x = b.left - w.left + wrap.scrollLeft + b.width / 2;
+    const above = tip.r >= rows.length / 2;
+    const share = Math.min(Math.max(x / Math.max(1, wrap.scrollWidth), 0), 1);
+    setPlace({
+      left: x,
+      top: above ? b.top - w.top + wrap.scrollTop - 4 : b.bottom - w.top + wrap.scrollTop + 4,
+      // Left-anchored at the left edge, right-anchored at the right, so it never spills sideways.
+      transform: `translate(-${Math.round(share * 100)}%, ${above ? '-100%' : '0'})`,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tip?.r, tip?.c, rows.length]);
+
+  const moveTo = (at: At) => {
+    setActive(at);
+    setTip(at);
+    cellAt(at.r, at.c)?.focus();
+  };
+  const onKeyDown = (e: KeyboardEvent<HTMLTableElement>) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const at = atOf(e.target);
+    if (!at) return;
+    if (e.key === 'Escape') {
+      // Hides the tip, and only the tip: with no tip showing, Escape reaches full screen and closes it.
+      if (!tip) return;
+      e.preventDefault();
+      setTip(null);
+      return;
+    }
+    const next = heatStep(at, e.key, rows.length, cols.length);
+    // At an edge nothing moves and the key is left alone; OWN_ARROWS (CuttingFlat) keeps it from stepping the view.
+    if (!next) return;
+    e.preventDefault();
+    moveTo(next);
+  };
+
   return (
-    <div className="rp-heat-wrap">
-      <table className="rp-heat">
-        <caption className="rp-cap" style={{ textAlign: 'left', paddingBottom: 4 }}>
-          {yLabel} against {xLabel}, in {unit}. A blank cell is a day with nothing recorded, not a
-          day of nothing.
-        </caption>
-        <thead>
-          <tr>
-            <th scope="col" className="rp-heat__corner">
-              <span className="rp-eyebrow">{yLabel}</span>
-            </th>
-            {cols.map((c) => (
-              <th key={c} scope="col" className="rp-heat__col">
-                {c}
+    <div className="rp-heat-box">
+      <div className="rp-heat-wrap rp-heat-tips" ref={wrapRef}>
+        <table
+          className="rp-heat"
+          role="grid"
+          aria-describedby={keyId}
+          ref={tableRef}
+          onKeyDown={onKeyDown}
+          onFocus={(e) => {
+            const at = atOf(e.target);
+            if (at) {
+              setActive(at);
+              setTip(at);
+            }
+          }}
+          onBlur={(e) => {
+            if (!(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget))) setTip(null);
+          }}
+          onClick={(e) => {
+            const at = atOf(e.target);
+            if (at) moveTo(at);
+          }}
+          onPointerOver={(e) => {
+            if (e.pointerType !== 'mouse') return;
+            const at = atOf(e.target);
+            if (at) setTip(at);
+          }}
+          onPointerLeave={(e) => {
+            if (e.pointerType !== 'mouse') return;
+            const focused = document.activeElement;
+            setTip(e.currentTarget.contains(focused) ? atOf(focused) : null);
+          }}
+        >
+          <caption className="rp-cap" style={{ textAlign: 'left', paddingBottom: 4 }}>
+            {yLabel} against {xLabel}, in {unit}. A blank cell is a day with nothing recorded, not a
+            day of nothing.
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col" className="rp-heat__corner">
+                <span className="rp-eyebrow">{yLabel}</span>
               </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r) => (
-            <tr key={r}>
-              <th scope="row" className="rp-heat__row">
-                {r}
-              </th>
-              {cols.map((c) => {
-                const cell = byKey.get(`${r}|${c}`);
-                const v = cell?.value ?? null;
-                const t = v == null || max <= 0 ? 0 : v / max;
-                return (
-                  <td
-                    key={c}
-                    className="rp-heat__cell"
-                    data-blank={v == null}
-                    title={cell ? `${cell.title} — ${heatWords(v, format, unit)}` : undefined}
-                    aria-label={cell ? `${cell.title}, ${heatWords(v, format, unit)}` : undefined}
-                  >
-                    <span style={{ opacity: v == null ? 0 : 0.1 + 0.9 * t }} />
-                  </td>
-                );
-              })}
+              {cols.map((c) => (
+                <th key={c} scope="col" className="rp-heat__col">
+                  {c}
+                </th>
+              ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {rows.map((r, ri) => (
+              <tr key={r}>
+                <th scope="row" className="rp-heat__row">
+                  {r}
+                </th>
+                {cols.map((c, ci) => {
+                  const v = byKey.get(`${r}|${c}`)?.value ?? null;
+                  return (
+                    <td
+                      key={c}
+                      className="rp-heat__cell"
+                      data-r={ri}
+                      data-c={ci}
+                      data-blank={v == null}
+                      data-net-negative={heatNetNegative(v) || undefined}
+                      tabIndex={ri === r0 && ci === c0 ? 0 : -1}
+                      aria-label={words(ri, ci)}
+                    >
+                      <span style={{ opacity: v == null ? 0 : heatOpacity(heatT(v, max)) }} />
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {tip && tip.r < rows.length && tip.c < cols.length && (
+          <div className="rp-tip rp-heat-tip" aria-hidden="true" style={place}>
+            {words(tip.r, tip.c)}
+          </div>
+        )}
+      </div>
+      {key.shown ? (
+        <p className="rp-heat-key" id={keyId}>
+          <span className="rp-sr-only">
+            Shading runs from {key.low} {unit}, palest, to {key.high} {unit}, darkest. A dashed square is a day
+            with nothing recorded.
+          </span>
+          <span className="rp-heat-key__row" aria-hidden="true">
+            <span>Less</span>
+            <span className="rp-heat-key__fig">{key.low}</span>
+            {key.stops.map((t) => (
+              <span key={t} className="rp-heat-key__sw" data-t={t}>
+                <span style={{ opacity: heatOpacity(t) }} />
+              </span>
+            ))}
+            <span className="rp-heat-key__fig">{key.high}</span>
+            <span>More</span>
+            <span className="rp-heat-key__sw" data-blank="true" />
+            <span>Nothing recorded</span>
+          </span>
+        </p>
+      ) : (
+        <p className="rp-note rp-heat-key" id={keyId}>
+          {key.why}
+        </p>
+      )}
     </div>
   );
 }
 
-/** A heat cell's figure in words; a cell with no value is "nothing recorded", never a formatted null. */
-function heatWords(v: number | null, format: (n: number) => string, unit: string): string {
-  return v == null ? 'nothing recorded' : `${format(v)} ${unit}`;
+interface At {
+  r: number;
+  c: number;
+}
+
+function atOf(target: EventTarget | null): At | null {
+  const td = target instanceof Element ? target.closest<HTMLElement>('td[data-r]') : null;
+  return td ? { r: Number(td.dataset.r), c: Number(td.dataset.c) } : null;
 }
 
 /** The plain register: rows as they are, already formatted, dashes intact. */
