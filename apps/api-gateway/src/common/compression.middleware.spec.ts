@@ -87,4 +87,90 @@ describe("compressionMiddleware", () => {
     expect(r.headers["content-encoding"]).toBeUndefined();
     expect(r.body.equals(png)).toBe(true);
   });
+
+  it("never encodes a range answer: a 206, or any answer naming a Content-Range", async () => {
+    for (const status of [206, 200]) {
+      const r = await call((_q, res) => {
+        res.statusCode = status;
+        res.setHeader("Content-Type", "application/json");
+        res.setHeader("Content-Range", `bytes 0-${big.length - 1}/${big.length * 2}`);
+        res.end(big);
+      }, "gzip");
+      expect(r.status).toBe(status);
+      expect(r.headers["content-encoding"]).toBeUndefined();
+      expect(r.headers["content-range"]).toBe(`bytes 0-${big.length - 1}/${big.length * 2}`);
+      expect(r.body.toString()).toBe(big);
+    }
+  });
+
+  // A handler that ends twice used to have its second body sent ahead of the
+  // encoded one, and then zlib's callback threw ERR_HTTP_HEADERS_SENT outside
+  // any handler: an uncaught exception, which ends the process.
+  it("a second end while the body encodes is dropped, never sent and never thrown", async () => {
+    const r = await call((_q, res) => {
+      res.setHeader("Content-Type", "application/json");
+      res.end(big);
+      res.end('{"second":true}');
+      res.write("late");
+    }, "gzip");
+    expect(r.status).toBe(200);
+    expect(r.headers["content-encoding"]).toBe("gzip");
+    expect(gunzipSync(r.body).toString()).toBe(big);
+  });
+
+  it("headers that went out while the body encoded get the plain body, not a throw", async () => {
+    const r = await call((_q, res) => {
+      res.setHeader("Content-Type", "application/json");
+      res.end(big);
+      res.flushHeaders();
+    }, "gzip");
+    expect(r.headers["content-encoding"]).toBeUndefined();
+    expect(r.body.toString()).toBe(big);
+  });
+
+  it("headers already out before the body are left alone", async () => {
+    const r = await call((_q, res) => {
+      res.setHeader("Content-Type", "application/json");
+      res.flushHeaders();
+      res.end(big);
+    }, "gzip");
+    expect(r.headers["content-encoding"]).toBeUndefined();
+    expect(r.body.toString()).toBe(big);
+  });
+
+  it("a failed encode sends the plain body", async () => {
+    // The module object the middleware calls through (an `import * as` copy
+    // would not be the one it reads `gzip` from).
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const zlib = require("zlib") as typeof import("zlib");
+    const spy = jest
+      .spyOn(zlib, "gzip")
+      .mockImplementation(((_b: unknown, cb: (e: Error | null, z?: Buffer) => void) => cb(new Error("zlib down"))) as never);
+    try {
+      const r = await call(json, "gzip");
+      expect(r.headers["content-encoding"]).toBeUndefined();
+      expect(Number(r.headers["content-length"])).toBe(big.length);
+      expect(r.body.toString()).toBe(big);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("keeps the 304 and the ETag rules: weak ETag on an encoded body, a 304 untouched", async () => {
+    const tagged = await call((_q, res) => {
+      res.setHeader("Content-Type", "application/json");
+      res.setHeader("ETag", '"abc"');
+      res.end(big);
+    }, "gzip");
+    expect(tagged.headers["etag"]).toBe('W/"abc"');
+    const notModified = await call((_q, res) => {
+      res.statusCode = 304;
+      res.setHeader("Content-Type", "application/json");
+      res.setHeader("ETag", '"abc"');
+      res.end();
+    }, "gzip");
+    expect(notModified.status).toBe(304);
+    expect(notModified.headers["content-encoding"]).toBeUndefined();
+    expect(notModified.headers["etag"]).toBe('"abc"');
+  });
 });
