@@ -179,6 +179,46 @@ describe("bulk receive, createOnly", () => {
     const errors = await validate(bad);
     expect(errors.map((e) => e.property)).toContain("createOnly");
   });
+  // onboarding-r113-1 (walk r112 F1): a par the sheet states is the house's own.
+  describe("a par the sheet states is stamped as the house's (par_stated_at)", () => {
+    const parOf = (thresholdMin?: number) => ({
+      wineDraft: { name: "Pinot Noir" },
+      ...(thresholdMin !== undefined ? { thresholdMin } : {}),
+    });
+    const create = (items: object[], createOnly = true) =>
+      service.bulkCreateInventoryItems(RESTAURANT, { items, createOnly, source: "sheet" } as any);
+
+    it("a stated par of 6 (a system default value) is stamped on the new good", async () => {
+      await create([parOf(6)]);
+      expect(inserts[0].threshold_min).toBe(6);
+      expect(typeof inserts[0].par_stated_at).toBe("string");
+      expect(Number.isNaN(Date.parse(inserts[0].par_stated_at))).toBe(false);
+    });
+
+    it("a par the sheet did not read (sent as 0) stays unstated", async () => {
+      await create([parOf(0)]);
+      expect(inserts[0]).not.toHaveProperty("par_stated_at");
+    });
+
+    it("a line with no par takes the house's par, which is not the sheet's: unstated", async () => {
+      await create([parOf()]);
+      expect(inserts[0].threshold_min).toBe(6);
+      expect(inserts[0]).not.toHaveProperty("par_stated_at");
+    });
+
+    it("the plain receive door (not createOnly) stamps nothing (control)", async () => {
+      await create([parOf(6)], false);
+      expect(inserts[0]).not.toHaveProperty("par_stated_at");
+    });
+
+    it("a good the house already keeps is skipped, so its par_stated_at is left as it was", async () => {
+      existingRow = { id: "inv-old", is_active: true };
+      await create([parOf(6)]);
+      expect(updates).toEqual([]);
+      expect(inserts).toEqual([]);
+    });
+  });
+
   // r112 onboarding-5: the sheet sends a par it did not read as 0, not as the
   // door's 6. Pin what 0 does, and does not do, downstream.
   describe("a par of 0 from the sheet", () => {
