@@ -465,6 +465,8 @@ export function MailThread({
   // r109 mail-gap g2: a reply torn on this thread stays here, on the Stub.
   const replies = useContext(ReplyHoldsContext);
   const heldReply = canReply ? replies?.get(threadKey) : undefined;
+  // Discarded words are not taken by the page (`take` skips them), so only live kept words stand in the way of a draft.
+  const keptWords = Boolean(heldReply && !heldReply.discarded);
   const writeReplyRef = useRef<HTMLButtonElement | null>(null);
   const at = { threadKey, personKey: head?.person?.key ?? null };
   // "Draft a reply" (r113, DD-r112-19): the words come back and the composer opens holding them.
@@ -940,7 +942,14 @@ export function MailThread({
                   Write a reply
                 </button>
               )}
-              {answer && (
+              {answer && keptWords && (
+                // Kept words open the composer in place of a draft (the page takes them), so a draft would
+                // spend an allowance-gated model call and then be dropped. Say what to do first instead.
+                <span data-testid="draft-held-note" style={{ ...QUIET, alignSelf: 'center' }}>
+                  Resume or discard your kept words to draft a reply.
+                </span>
+              )}
+              {answer && !keptWords && (
                 <button
                   type="button"
                   data-testid="draft-thread-reply"
