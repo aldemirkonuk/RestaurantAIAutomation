@@ -11,7 +11,7 @@
  * page never writes a basis of its own.
  */
 
-import { unevenWords } from './rp-bridge';
+import { bridgeOf, unevenWords } from './rp-bridge';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { withStep } from './rp-next-step';
@@ -462,7 +462,8 @@ const till = analysis<TillWindow>({
   // The till's takings are a sales figure (ADR 0298 decision 9, ADR 0348):
   // staff keep the page, and this register is held back for them, never asked.
   readers: ['owner', 'manager'],
-  graphs: ['area', 'line', 'bars', 'combo', 'heatmap', 'table', 'figure'],
+  // 'bridge' ("What moved it", r114 g2) is offered only while compare is on (Cutting.tsx `offered`).
+  graphs: ['area', 'line', 'bars', 'combo', 'bridge', 'heatmap', 'table', 'figure'],
   graphNote:
     'This is the one register with a date on every row, so it is the one that can be a heat map: weekday against week. Bars and a line put each day’s takings beside its checks or its average check, each on its own axis, or beside the average trading day of the 7 days to it, on the takings’ own axis. No scatter — a day’s checks and its takings move together by construction, so a scatter would only draw that.',
   // With compare on, the card's Checks and Average come from the N-day read it shows
@@ -749,6 +750,8 @@ const till = analysis<TillWindow>({
             ? `${w.dailySeries.length} of the ${w.days} days in the window rang up a check; the rest are absent rather than zero.`
             : undefined,
       }));
+    // "What moved it" (r114 g2): the same whole days and the same refusals as "Against the prior window".
+    const bridge = ctx.compare && compareOffered(ctx.days) ? bridgeOf(w, unpriced, (v) => money(v, 'compact')) : undefined;
     return {
       get cats() {
         return getCats();
@@ -756,6 +759,7 @@ const till = analysis<TillWindow>({
       get matrix() {
         return getMatrix();
       },
+      ...(bridge ? { bridge } : {}),
       get table() {
         return getTable();
       },
