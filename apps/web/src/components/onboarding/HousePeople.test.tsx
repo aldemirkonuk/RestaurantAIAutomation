@@ -119,11 +119,26 @@ describe('Your people', () => {
     expect(share).toHaveBeenCalledWith({ title: 'Join our house on Mudavym', url: 'https://m.test/invite/AAAA2222' })
   })
 
-  it('a duplicate and a member are said, not invited', async () => {
+  it('a duplicate of an invited line says it was sent once', async () => {
     apiPost.mockResolvedValue({
       data: {
         results: [
-          { line: 0, email: 'a@x.com', status: 'already_member' },
+          { line: 0, email: 'a@x.com', status: 'invited', inviteUrl: 'https://m.test/invite/AAAA2222', invitationEmail: 'sent' },
+          { line: 1, email: 'a@x.com', status: 'duplicate', sameAsLine: 0 },
+        ],
+      },
+    })
+    render(<HousePeople houseId="r1" role="owner" />)
+    await fillTwo()
+    await press('Send')
+    expect(screen.getAllByTestId('house-people-slot')[1].textContent).toBe('Same address as line 1: sent once.')
+  })
+
+  it('a duplicate of a line that was not invited never says it was sent', async () => {
+    apiPost.mockResolvedValue({
+      data: {
+        results: [
+          { line: 0, email: 'a@x.com', status: 'refused', reason: 'Not as owner.' },
           { line: 1, email: 'a@x.com', status: 'duplicate', sameAsLine: 0 },
         ],
       },
@@ -132,8 +147,16 @@ describe('Your people', () => {
     await fillTwo()
     await press('Send')
     const slots = screen.getAllByTestId('house-people-slot')
-    expect(slots[0].textContent).toBe('a@x.com is already in your house.')
-    expect(slots[1].textContent).toBe('Same address as line 1: sent once.')
+    expect(slots[1].textContent).toBe('Same address as line 1, which was not invited.')
+    expect(slots[1].textContent).not.toMatch(/sent once/)
+  })
+
+  it('a member is said, not invited', async () => {
+    apiPost.mockResolvedValue({ data: { results: [{ line: 0, email: 'a@x.com', status: 'already_member' }] } })
+    render(<HousePeople houseId="r1" role="owner" />)
+    await fillTwo()
+    await press('Send')
+    expect(screen.getAllByTestId('house-people-slot')[0].textContent).toBe('a@x.com is already in your house.')
   })
 
   it('Add another stops at 20 lines', async () => {

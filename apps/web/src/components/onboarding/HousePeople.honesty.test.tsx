@@ -70,6 +70,15 @@ describe('Your people tells the truth about each line', () => {
     expect(screen.getByRole('button', { name: 'Copy the invite for down@x.com' })).toBeTruthy()
   })
 
+  it('a repeat of a line that was not emailed never says sent once', async () => {
+    apiPost.mockResolvedValue({
+      data: { results: [invited(0, 'a@x.com', 'not_sent'), { line: 1, email: 'a@x.com', status: 'duplicate', sameAsLine: 0 }] },
+    })
+    await lines('a@x.com', 'a@x.com')
+    await press('Send')
+    expect(screen.getAllByTestId('house-people-slot')[1].textContent).toBe('Same address as line 1: one link, on line 1.')
+  })
+
   it('a line that is not an address blocks Send, is named by its number and gets the focus', async () => {
     await lines('good@x.com', 'chef@kitchen', 'also@x.com')
     await press('Send')
