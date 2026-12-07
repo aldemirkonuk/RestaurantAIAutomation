@@ -351,8 +351,8 @@ export function PosMappingPanel({
               POS buttons → stock
             </h2>
             <p className="text-xs text-gray-500 mt-0.5">
-              Confirm which wine each POS button is, and how much one sale
-              removes. Both are needed before a sale can move a bottle.
+              Confirm what each POS button sells (a wine, a drink or a dish), and
+              how much one sale removes. Both are needed before a sale can move stock.
             </p>
           </div>
           <div className="flex items-center gap-2">

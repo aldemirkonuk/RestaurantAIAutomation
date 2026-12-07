@@ -94,6 +94,12 @@ describe("PosMappingPanel", () => {
     expect(screen.getByText(/44/)).toBeInTheDocument();
   });
 
+  it("says a button can be a wine, a drink or a dish, not only a wine", async () => {
+    render(<PosMappingPanel isOpen onClose={() => {}} inventory={inventory} />);
+    expect(await screen.findByText(/Confirm what each POS button sells \(a wine, a drink or a dish\)/)).toBeInTheDocument();
+    expect(screen.queryByText(/which wine each POS button is/)).toBeNull();
+  });
+
   it("sends the sale unit AND volume with the approval", async () => {
     const user = userEvent.setup();
     render(<PosMappingPanel isOpen onClose={() => {}} inventory={inventory} />);
