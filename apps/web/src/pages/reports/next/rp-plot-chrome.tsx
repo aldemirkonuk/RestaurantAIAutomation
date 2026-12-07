@@ -6,6 +6,7 @@
  */
 
 import {
+  useEffect,
   useId,
   useLayoutEffect,
   useMemo,
@@ -23,6 +24,7 @@ import { nextSort, sortRows, sortable, unsortedWhy, type TableSort } from './rp-
 import { tableBars } from './rp-table-bars';
 import { heatCellWords, heatKey, heatMax, heatNetNegative, heatOpacity, heatStep, heatT } from './rp-heat-key';
 import type { RankEnd } from './rp-rank';
+import { heatFit, ROW_HEAD, type HeatFit } from './rp-heat-fit';
 
 /* ───────────────────────────────────────────── the four honest states ──── */
 
@@ -218,6 +220,9 @@ export function HeatGrid({ series }: { series: MatrixSeries }) {
   const [active, setActive] = useState<At>({ r: 0, c: 0 });
   const [tip, setTip] = useState<At | null>(null);
   const [place, setPlace] = useState<CSSProperties>({});
+  // r113 g2: laid flat, the cells fill the slot (rp-heat-fit.ts). On the card nothing is measured or set.
+  const [fit, setFit] = useState<HeatFit | null>(null);
+  const [nCols, nRows] = [cols.length, rows.length];
   const r0 = Math.min(active.r, rows.length - 1);
   const c0 = Math.min(active.c, cols.length - 1);
 
@@ -246,6 +251,25 @@ export function HeatGrid({ series }: { series: MatrixSeries }) {
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tip?.r, tip?.c, rows.length]);
+
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el || !el.closest('.rp-flat__slot') || typeof ResizeObserver === 'undefined') return;
+    // offsetWidth/Height include the scrollbars, so one appearing cannot resize what is being measured.
+    const measure = () => setFit(heatFit({ width: el.offsetWidth, height: el.offsetHeight, cols: nCols, rows: nRows }));
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [nCols, nRows]);
+  const fitted = fit
+    ? ({
+        '--rp-heat-w': `${fit.w}px`,
+        '--rp-heat-h': `${fit.h}px`,
+        '--rp-heat-head': `${ROW_HEAD}px`,
+        width: fit.tableWidth,
+      } as CSSProperties)
+    : undefined;
 
   const moveTo = (at: At) => {
     setActive(at);
@@ -277,6 +301,8 @@ export function HeatGrid({ series }: { series: MatrixSeries }) {
         role="grid"
         aria-describedby={keyId}
         ref={tableRef}
+        data-fitted={fit ? 'true' : undefined}
+        style={fitted}
         onKeyDown={onKeyDown}
         onFocus={(e) => {
           const at = atOf(e.target);
@@ -312,9 +338,11 @@ export function HeatGrid({ series }: { series: MatrixSeries }) {
             <th scope="col" className="rp-heat__corner">
               <span className="rp-eyebrow">{yLabel}</span>
             </th>
-            {cols.map((c) => (
+            {cols.map((c, i) => (
               <th key={c} scope="col" className="rp-heat__col">
-                {c}
+                <span className="rp-heat__label" data-thin={fit && i % fit.every !== 0 ? 'true' : undefined}>
+                  {c}
+                </span>
               </th>
             ))}
           </tr>
