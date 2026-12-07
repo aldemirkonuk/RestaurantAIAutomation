@@ -3,7 +3,7 @@
  * Invariant: a good's total is the exact sum of its needs per (good, base unit), never across families,
  * rounded ONCE at the end and up. A stocked line with no good is never summed. Never reads on-hand stock.
  * A share of a piece (r112 drinks-g2, stored 1/N each) is summed from its exact 1/N, not from qty_base (which
- * holds 83/1000 for 1/12), so whole fruit is pulled rounded UP: "2 each Orange, for 20 pieces".
+ * holds 83/1000 for 1/12), so whole fruit is pulled rounded UP: "2 each Orange, for 20 serves at 1 of 12".
  */
 import type { CardComponent, DrinkCard } from '../../../../services/api/recipes';
 import { pieceN } from './pieceShare';
@@ -36,8 +36,10 @@ export interface PullRow {
   baseUnit: string;
   base: number;
   drinks: string[];
-  /** How many shares of a piece the pull serves (1 of N lines), when any. */
+  /** How many SERVES the pull is for on 1 of N lines, when any (a serve takes one 1/N share, not a whole piece). */
   pieces?: number;
+  /** The N of those 1 of N lines when every one agrees; null when two drinks cut it differently. */
+  shareOf?: number | null;
 }
 export interface MakeRow {
   componentId: string;
@@ -99,7 +101,8 @@ export function planPrep(cards: DrinkCard[], components: CardComponent[], serves
         const k = `${l.inventoryId}|${l.baseUnit}`;
         const e = pull.get(k) ?? { inventoryId: l.inventoryId, name: l.name ?? l.label, baseUnit: l.baseUnit as string, base: 0, drinks: [] };
         const pieces = of == null ? e.pieces : (e.pieces ?? 0) + n / per;
-        pull.set(k, { ...e, base: e.base + need, drinks: addDrink(e.drinks, card.name), ...(pieces != null ? { pieces } : {}) });
+        const shareOf = of == null ? e.shareOf : e.pieces == null || e.shareOf === of ? of : null;
+        pull.set(k, { ...e, base: e.base + need, drinks: addDrink(e.drinks, card.name), ...(pieces != null ? { pieces, shareOf } : {}) });
         continue;
       }
       if (l.role === 'made' && l.componentId && amount != null) {

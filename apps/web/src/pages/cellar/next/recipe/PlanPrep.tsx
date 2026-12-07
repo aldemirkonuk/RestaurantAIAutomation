@@ -33,7 +33,7 @@ function PlanSaid({ plan, canEdit, refs }: { plan: PrepPlan; canEdit: boolean; r
           {plan.pull.map((r, i) => (
             <li key={ids.pull[i]} data-row={ids.pull[i]}>
               <b className="cl-num">{pullWords(r.base, r.baseUnit)}</b> {r.name}
-              {r.pieces ? `, for ${Math.round(r.pieces * 1000) / 1000} ${r.pieces === 1 ? 'piece' : 'pieces'}` : ''}{' '}
+              {r.pieces ? `, for ${Math.round(r.pieces * 1000) / 1000} ${r.pieces === 1 ? 'serve' : 'serves'}${r.shareOf ? ` at 1 of ${r.shareOf}` : ''}` : ''}{' '}
               <span className="cl-dim">· {r.drinks.join(', ')}</span>
             </li>
           ))}
