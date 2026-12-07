@@ -1023,6 +1023,10 @@ export default function CommunicationsNext() {
                       answerContext: answerFrom.context,
                       seenThrough: answerFrom.seenThrough,
                       alsoTo: answerFrom.alsoTo,
+                      // "Draft a reply" (r113): the written words, unsent, and what in them reads as a promise.
+                      ...(answerFrom.drafted
+                        ? { subject: answerFrom.drafted.subject, body: answerFrom.drafted.body, draftNotices: answerFrom.drafted.notices }
+                        : {}),
                     }
                   : writeTo
                     ? { providerId: writeTo.providerId, writeToVendor: true }

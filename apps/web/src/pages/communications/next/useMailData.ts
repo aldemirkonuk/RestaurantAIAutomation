@@ -40,7 +40,7 @@ import type {
   NotNowChoice,
   SeenMark,
 } from './mail-format';
-import { READ_ALL_ID } from './mail-format';
+import { READ_ALL_ID, type MailThreadDraft } from './mail-format';
 import { MAIL_INTAKE_ROUTE_LIVE } from './mail-intake-route';
 import { headWentBack, mergePeopleHead, mergeThreadHead, mergeThreadsHead } from './mail-merge';
 
@@ -476,6 +476,19 @@ export function useNoReplyMark() {
         void qc.invalidateQueries({ queryKey: [root, house] });
       }
       return qc.invalidateQueries({ queryKey: ['mail-thread', house] });
+    },
+  });
+}
+
+/**
+ * POST /mail/thread/draft (r113 mail, DD-r112-19): a reply written for the
+ * composer to show. Nothing is queued, sent or stored, so nothing is read again.
+ */
+export function useThreadDraft() {
+  return useMutation<MailThreadDraft, unknown, { key: string; with: string | null }>({
+    mutationFn: async ({ key, with: withKey }) => {
+      const params = withKey ? { key, with: withKey } : { key };
+      return (await apiClient.post<MailThreadDraft>('/mail/thread/draft', undefined, { params })).data;
     },
   });
 }
