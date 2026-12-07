@@ -37,6 +37,7 @@ import {
   type MakeCurrentResult,
   type MenuCadence,
   type MenuImportResult,
+  type MenuReadProgress,
   type MenuReadWarning,
   type MenuVersion,
   // Integration 2026-11-27: #2508 dropped this import (its setQueryData was its only use); DueSentence (r104) still names it.
@@ -51,7 +52,7 @@ import { MenuReplaceSections, offersReplace } from './MenuReplaceSections';
 import { formatMoney } from '../../../lib/currency';
 import { useHouseCurrencyCode } from '../../../hooks/queries/useHouseCurrencyCode';
 import { MenuReviewScreen } from '../../../components/onboarding/MenuReviewScreen';
-import { DropZone } from '../../../components/mudavym/DropZone';
+import { DropZone, pagesReadWords } from '../../../components/mudavym/DropZone';
 import { MenuSheetButton } from './MenuSheetButton';
 import { MenuLinkRead } from './MenuLinkRead';
 import { deviceClockNote, houseDay, houseMoment } from './menu-clock';
@@ -382,6 +383,8 @@ export function ReadMenuForm({ canManage, onRead, onReadStart, onReadEnd, onRead
   const [reviewed, setReviewed] = useState(false);
   const [details, setDetails] = useState(false);
   const [readingId, setReadingId] = useState<string | null>(null);
+  // The pages the server has read of a long file, once it says its count (r113 menu-g6).
+  const [readPages, setReadPages] = useState<MenuReadProgress | null>(null);
   // The share of the file the server has received; never goes back (r102 menu-motion-2).
   const [sent, setSent] = useState(0);
   const currency = useHouseCurrencyCode();
@@ -400,6 +403,7 @@ export function ReadMenuForm({ canManage, onRead, onReadStart, onReadEnd, onRead
       }
       if (shape.problem) throw new Error(shape.problem);
       setReadingId(null);
+      setReadPages(null);
       setSent(0);
       const labels = {
         onUploadProgress: (share: number | null) => {
@@ -413,6 +417,7 @@ export function ReadMenuForm({ canManage, onRead, onReadStart, onReadEnd, onRead
           // The kept version shows in the list at once, as "being read".
           onRead(menuId);
         },
+        onReadProgress: (p: MenuReadProgress | null) => setReadPages(p),
       };
       if (shape.kind === 'csv') return importMenu('csv', { csvContent: await files[0].text() }, labels);
       if (shape.kind === 'sheet') return importMenu('csv', { fileBase64: await fileToBase64(files[0]) }, labels);
@@ -432,6 +437,7 @@ export function ReadMenuForm({ canManage, onRead, onReadStart, onReadEnd, onRead
       setPlanning(false);
       setReviewed(false);
       setReadingId(null);
+      setReadPages(null);
       onRead();
       onReadDone?.(r);
     },
@@ -485,6 +491,7 @@ export function ReadMenuForm({ canManage, onRead, onReadStart, onReadEnd, onRead
           // sent, is being read, not sent (r103 review: it sat on a full "Sending" bar for the whole server-side read).
           stage={readingId ? 'kept' : sent >= 1 ? 'reading' : 'sending'}
           sent={sent}
+          pages={readPages ? { done: readPages.pagesDone, total: readPages.pagesTotal } : null}
           accept="image/*,application/pdf,.csv,.xlsx,.xls"
           multiple
           inputLabel="Menu to read"
@@ -544,6 +551,7 @@ export function ReadMenuForm({ canManage, onRead, onReadStart, onReadEnd, onRead
       <div data-testid="menu-read-said-room" style={{ minHeight: 44 }}>
       {read.isPending && readingId && !viaLink ? (
         <p role="status" className="cl-said" style={{ marginTop: 8 }} data-testid="menu-read-reading">
+          {readPages ? `${pagesReadWords(readPages.pagesDone, readPages.pagesTotal)}. ` : null}
           The file is kept and the server is reading it. A long menu can take a few minutes; you can leave this page,
           and the read shows in the list below when it is done.
         </p>

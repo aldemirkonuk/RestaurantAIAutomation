@@ -7,7 +7,9 @@
  *   dragging  a file is held over the box: the seal edge, a tint, and the
  *             box breathes (scale 1.01, 1.6 s)
  *   held      the file's thumbnail, name and size; "Change" and "Clear"
- *   reading   the thumbnail settles to a reading state with a three-dot pulse
+ *   reading   the thumbnail settles to a reading state with a three-dot pulse;
+ *             once the server says its page count (r113 menu-g6) the dots
+ *             stop and "Read pages 1-12 of 40" rides a 3 px determinate bar
  *
  * On a touch device the camera is the first thing offered: a full-width 56 px
  * primary button, and photos taken add to the pages already held.
@@ -43,6 +45,12 @@ export interface DropZoneProps {
    */
   stage?: 'sending' | 'kept' | 'reading';
   sent?: number;
+  /**
+   * The pages the server has read, once it knows the count (r113 menu-g6):
+   * the `kept` stage then says them over a determinate bar instead of the
+   * dots. Null or absent (the count is unknown): the dots, and no bar.
+   */
+  pages?: { done: number; total: number } | null;
   accept: string;
   multiple?: boolean;
   /** The accessible name of the file input. */
@@ -53,6 +61,13 @@ export interface DropZoneProps {
   /** A page's quarter turns, by its index, drawn on the thumbnail and applied when the pages are sent. */
   turns?: Record<number, Turn>;
   onTurn?: (index: number, turn: Turn) => void;
+}
+
+/** "Read pages 1-12 of 40"; "Reading 40 pages" before the first chunk is done. */
+export function pagesReadWords(done: number, total: number): string {
+  if (done <= 0) return `Reading ${total} page${total === 1 ? '' : 's'}`;
+  if (done === 1) return `Read page 1 of ${total}`;
+  return `Read pages 1-${done} of ${total}`;
 }
 
 /** Is the primary pointer a finger? Read once and followed. */
@@ -96,6 +111,7 @@ export function DropZone({
   reading = false,
   stage = 'reading',
   sent = 0,
+  pages = null,
   accept,
   multiple = false,
   inputLabel,
@@ -227,6 +243,13 @@ export function DropZone({
                         Sending
                         <span className="mdv-drop__bar" aria-hidden>
                           <i style={{ transform: `scaleX(${Math.min(1, Math.max(0, sent))})` }} />
+                        </span>
+                      </>
+                    ) : stage === 'kept' && pages && pages.total >= 1 ? (
+                      <>
+                        {pagesReadWords(pages.done, pages.total)}
+                        <span className="mdv-drop__bar mdv-drop__bar--pages" aria-hidden data-testid="drop-pages-bar">
+                          <i style={{ transform: `scaleX(${Math.min(1, Math.max(0, pages.done / pages.total))})` }} />
                         </span>
                       </>
                     ) : (

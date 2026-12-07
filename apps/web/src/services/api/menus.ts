@@ -184,6 +184,8 @@ export interface MenuReadLabels {
   onUploadProgress?: (share: number | null) => void
   /** Stops the wait on a background read (the person went on, or left the page); the read itself goes on. */
   signal?: AbortSignal
+  /** Told on each poll of a background read: the pages done, or null while the count is unknown. */
+  onReadProgress?: (progress: MenuReadProgress | null) => void
 }
 
 export type MenuImportSuccess = (
@@ -293,6 +295,16 @@ export function readRefusalWords(err: unknown, fallback: string): string {
   return [head, ...tail].join(' ')
 }
 
+/**
+ * The pages a long background read has done (r113 menu-g6): the server's own
+ * page chunks, never the upload's bytes. `pagesDone` never goes back within
+ * one `pagesTotal`; a read that restarts as a finer split says its new count.
+ */
+export interface MenuReadProgress {
+  pagesDone: number
+  pagesTotal: number
+}
+
 /** Where a background read stands (`GET /menu-versions/:id/read`). */
 export interface MenuReadStatus {
   menuId: string
@@ -300,6 +312,18 @@ export interface MenuReadStatus {
   failure: string | null
   warnings: MenuReadWarning[]
   reply: MenuImportResult | null
+  /** Only while reading, and only when the server knows the page count (an older gateway sends none). */
+  progress?: MenuReadProgress | null
+}
+
+/** A progress the page can draw: whole pages, a count of at least one, never more done than the count. */
+export function readProgressOf(v: unknown): MenuReadProgress | null {
+  const p = v as { pagesDone?: unknown; pagesTotal?: unknown } | null | undefined
+  const done = p?.pagesDone
+  const total = p?.pagesTotal
+  if (!Number.isInteger(done) || !Number.isInteger(total)) return null
+  if ((total as number) < 1 || (done as number) < 0 || (done as number) > (total as number)) return null
+  return { pagesDone: done as number, pagesTotal: total as number }
 }
 
 export async function readMenuStatus(menuId: string, signal?: AbortSignal): Promise<MenuReadStatus> {
@@ -344,7 +368,12 @@ function pollIsRefused(err: unknown): boolean {
 /** Wait on a background read until it is done or failed. Exported for tests. */
 export async function waitForRead(
   menuId: string,
-  opts: { sleep?: (ms: number) => Promise<void>; now?: () => number; signal?: AbortSignal } = {},
+  opts: {
+    sleep?: (ms: number) => Promise<void>
+    now?: () => number
+    signal?: AbortSignal
+    onProgress?: (progress: MenuReadProgress | null) => void
+  } = {},
 ): Promise<MenuImportResult> {
   const { signal } = opts
   // An abort ends the wait, not the read: the server goes on, and /house asks after it.
@@ -398,6 +427,7 @@ export async function waitForRead(
     if (status.state === 'failed') {
       throw new MenuReadFailed(menuId, status.failure ?? 'The read failed and gave no reason.', status.warnings)
     }
+    opts.onProgress?.(readProgressOf(status.progress))
     if (now() - started > READ_WAIT_MS) {
       throw new MenuReadFailed(
         menuId,
@@ -439,7 +469,10 @@ export async function importMenu(
   // is cut off by the client's 30-second timeout.
   if (!response.data.reading) return response.data
   labels.onReading?.(response.data.menuId)
-  const done = await waitForRead(response.data.menuId, { signal: labels.signal })
+  const done = await waitForRead(response.data.menuId, {
+    signal: labels.signal,
+    ...(labels.onReadProgress ? { onProgress: labels.onReadProgress } : {}),
+  })
   return { ...done, pages: response.data.pages ?? done.pages }
 }
 

@@ -193,3 +193,32 @@ describe('waitForRead can be stopped (r110 g4)', () => {
     expect(get).toHaveBeenCalledWith('/menu-versions/m1/read', { signal: stop.signal })
   })
 })
+
+describe('the pages a long read has done (r113 menu-g6)', () => {
+  it('each reading poll says the server\'s pages, or null when the count is unknown or not whole', async () => {
+    const reply = { menuId: 'm1', itemsExtracted: 3, submissionsCreated: 0, items: [], warnings: [] }
+    get
+      .mockResolvedValueOnce(status('reading'))
+      .mockResolvedValueOnce(status('reading', { progress: { pagesDone: 12, pagesTotal: 40 } }))
+      .mockResolvedValueOnce(status('reading', { progress: { pagesDone: 41, pagesTotal: 40 } }))
+      .mockResolvedValueOnce(status('reading', { progress: { pagesDone: '3', pagesTotal: 40 } }))
+      .mockResolvedValueOnce(status('done', { reply, progress: { pagesDone: 40, pagesTotal: 40 } }))
+    const said: unknown[] = []
+    await expect(waitForRead('m1', { sleep: noSleep, onProgress: (p) => said.push(p) })).resolves.toEqual(reply)
+    expect(said).toEqual([null, { pagesDone: 12, pagesTotal: 40 }, null, null])
+  })
+
+  it('importMenu passes the caller\'s onReadProgress to the wait', async () => {
+    post.mockResolvedValueOnce({ data: { menuId: 'm1', reading: true } })
+    get
+      .mockResolvedValueOnce(status('reading', { progress: { pagesDone: 0, pagesTotal: 14 } }))
+      .mockResolvedValueOnce(status('done', { reply: { menuId: 'm1', itemsExtracted: 1, submissionsCreated: 0, items: [] } }))
+    vi.useFakeTimers()
+    const said: unknown[] = []
+    const run = importMenu('scan', { imageBase64: 'AAAA' }, { onReadProgress: (p) => said.push(p) })
+    await vi.runAllTimersAsync()
+    await run
+    vi.useRealTimers()
+    expect(said).toEqual([{ pagesDone: 0, pagesTotal: 14 }])
+  })
+})
