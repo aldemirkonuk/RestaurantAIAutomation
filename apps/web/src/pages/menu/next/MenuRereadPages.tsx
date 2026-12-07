@@ -42,14 +42,14 @@ function reasonOf(err: unknown): string {
   return typeof said === 'string' && said ? said : `The pages were not read again (${err instanceof Error ? err.message : 'no reason given'}).`;
 }
 
-export function MenuRereadPages({ menuId }: { menuId: string }) {
+export function MenuRereadPages({ menuId, pollMs = POLL_MS }: { menuId: string; /** For tests. */ pollMs?: number }) {
   const queryClient = useQueryClient();
   const [refused, setRefused] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
   const status = useQuery({
     queryKey: ['menu', 'reread', menuId],
     queryFn: () => getMenuReread(menuId),
-    refetchInterval: (q) => (q.state.data?.state === 'reading' ? POLL_MS : false),
+    refetchInterval: (q) => (q.state.data?.state === 'reading' ? pollMs : false),
   });
   const r = status.data;
   // A re-read that has just ended: the list's warnings and line count are stale.

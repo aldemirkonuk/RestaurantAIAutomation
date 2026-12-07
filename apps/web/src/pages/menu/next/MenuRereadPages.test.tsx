@@ -55,6 +55,20 @@ describe('MenuRereadPages', () => {
     expect(spy).toHaveBeenCalledWith({ queryKey: ['menu', 'versions'] });
   });
 
+  it('asks again while it reads, and stops asking once it has ended', async () => {
+    vi.mocked(getMenuReread).mockResolvedValueOnce({ ...NONE, state: 'reading' }).mockResolvedValue(DONE);
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MenuRereadPages menuId="m1" pollMs={20} />
+      </QueryClientProvider>,
+    );
+    expect((await screen.findByTestId('menu-reread-said')).textContent).toBe('Read pages 7-9 again: 1 line added, 1 already on the draft.');
+    const asked = vi.mocked(getMenuReread).mock.calls.length;
+    expect(asked).toBe(2);
+    await new Promise((r) => setTimeout(r, 80));
+    expect(vi.mocked(getMenuReread).mock.calls.length).toBe(asked);
+  });
+
   it('a refusal is said in the gateway words', async () => {
     vi.mocked(getMenuReread).mockResolvedValue(NONE);
     vi.mocked(rereadMenuPages).mockRejectedValue({ response: { status: 409, data: { message: 'This menu is still being read. Wait for the read to finish, then read its missed pages again. Nothing was read.' } } });
