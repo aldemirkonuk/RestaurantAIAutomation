@@ -163,12 +163,28 @@ export type ListSold =
       to: string;
       drinks: Record<string, ListDrinkSold>;
       totals: { sold: number; given: number; unreadLines: number };
+      /**
+       * The house days in the window with at least one closed, unvoided check of this house (`recipe_open_days`).
+       * `recent` holds only days with a sale, so a day absent from it is 0 ONLY when it is in this list; a day
+       * the till never synced, or the house was shut, is in neither. null: the days could not be read, and a
+       * caller must not average over a day it cannot tell is a real 0.
+       */
+      openDays: string[] | null;
       source: string;
     }
   | { readable: false; reason: string };
 
 export const LIST_SOLD_UNREAD = "The till's sales for the list could not be read just now. Try again in a moment.";
 const LIST_PAGE = 1000;
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** The house days in a window that have a closed, unvoided check, oldest first; null when they could not be read. */
+export async function readOpenDays(client: Client, restaurantId: string, zone: string, from: string, to: string): Promise<string[] | null> {
+  const { data, error } = await client.rpc("recipe_open_days", { p_restaurant: restaurantId, p_zone: zone, p_from: from, p_to: to });
+  if (error || !Array.isArray(data) || !data.every((d) => typeof d === "string" && DATE.test(d))) return null;
+  return [...(data as string[])].sort();
+}
 
 /**
  * Every drink on the house's list with its last 30 house days (r113 drinks-g1, the list's KPI cards and g3's
@@ -206,6 +222,9 @@ export async function readListSold(client: Client, restaurantId: string, now: Da
   } catch {
     throw new ServiceUnavailableException(LIST_SOLD_UNREAD);
   }
+
+  // A failed read of the open days is null, never an empty list: the cards stay, the prep suggestion says why it is withheld.
+  const openDays = await readOpenDays(client, restaurantId, z.zone, from, to).catch(() => null);
 
   const r = (n: number) => Math.round(n * 1000) / 1000;
   const drinks: Record<string, ListDrinkSold> = {};
@@ -245,6 +264,7 @@ export async function readListSold(client: Client, restaurantId: string, now: Da
     to,
     drinks,
     totals: { sold: r(totals.sold), given: r(totals.given), unreadLines: totals.unreadLines },
+    openDays,
     source: SOLD_SOURCE,
   };
 }

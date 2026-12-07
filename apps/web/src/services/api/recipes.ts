@@ -708,6 +708,8 @@ export type ListSold =
       to: string;
       drinks: Record<string, ListDrinkSold>;
       totals: { sold: number; given: number; unreadLines: number };
+      /** House days in the window with at least one closed, unvoided check; a day with no cell counts as 0 only when it is here. null: not read. */
+      openDays: string[] | null;
       source: string;
     }
   | { readable: false; reason: string };

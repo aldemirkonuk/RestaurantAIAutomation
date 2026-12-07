@@ -8,7 +8,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import type { DrinkCard, ListDrinkSold, ListSold } from '../../../../services/api/recipes';
-import { NOT_READ, filledSaid, sameDays, suggestServes } from './prepFromSold';
+import { DAYS_NOT_READ, NOT_READ, filledSaid, sameDays, suggestServes } from './prepFromSold';
 import { planKey } from './prepPlan';
 
 const RID = '11111111-1111-4111-8111-111111111111';
@@ -28,6 +28,7 @@ const read: Extract<ListSold, { readable: true }> = {
   from: '2026-11-06',
   to: D,
   totals: { sold: 0, given: 0, unreadLines: 0 },
+  openDays: ['2026-11-07', '2026-11-14', '2026-11-21', '2026-11-28'],
   source: '',
   drinks: {
     // 11 (10 sold + 1 given), 12, 11, 9: 43 / 4 = 10.75, up to 11. A Friday's 50 is not a Saturday.
@@ -62,13 +63,29 @@ describe('the suggestion', () => {
     expect(got.get('gone')).toEqual({ why: 'not suggested: its sales were not read' });
   });
 
+  it('leaves a day the till never synced out of the mean instead of reading it as 0', () => {
+    // The Saturday sold 10 on 11-28 and 11-21; 11-14 and 11-07 were never synced (no check, so no cell).
+    const gap = { ...read, drinks: { g: drink({ recent: [['2026-11-28', 10, 0, 0], ['2026-11-21', 10, 0, 0]] }) }, openDays: ['2026-11-21', '2026-11-28'] };
+    expect(suggestServes(['g'], gap, D).get('g')).toEqual({ serves: 10, days: 2 });
+    // The same cells with every Saturday open DID sell 0 on the others: (10 + 10 + 0 + 0) / 4 = 5.
+    const real = { ...gap, openDays: ['2026-11-07', '2026-11-14', '2026-11-21', '2026-11-28'] };
+    expect(suggestServes(['g'], real, D).get('g')).toEqual({ serves: 5, days: 4 });
+  });
+
+  it('with fewer than 2 open days, or the open days unread, it withholds in words', () => {
+    const one = { ...read, drinks: { g: drink({ recent: [['2026-11-28', 10, 0, 0]] }) }, openDays: ['2026-11-28'] };
+    expect(suggestServes(['g'], one, D).get('g')).toEqual({ why: 'not suggested: fewer than 2 Saturdays with till sales' });
+    const unread = { ...read, openDays: null };
+    expect(suggestServes(['n'], unread, D).get('n')).toEqual({ why: DAYS_NOT_READ });
+  });
+
   it('is capped at 999', () => {
     const big = { ...read, drinks: { b: drink({ recent: [['2026-11-28', 5000, 0, 0], ['2026-11-21', 5000, 0, 0]] }) } };
     expect(suggestServes(['b'], big, D).get('b')).toEqual({ serves: 999, days: 4 });
   });
 
   it('says what it did once', () => {
-    expect(filledSaid(7, D)).toBe('Filled 7 drinks from the last 4 Saturdays: the average, rounded up.');
+    expect(filledSaid(7, D)).toBe('Filled 7 drinks from the last 4 Saturdays, counting those with till sales: the average, rounded up.');
   });
 });
 
@@ -112,7 +129,7 @@ describe('Fill from what sold', () => {
     expect(screen.getByLabelText('Typed')).toHaveValue('3');
     expect(screen.getByLabelText('Unread')).toHaveValue('');
     expect(screen.getByTestId('prep-why-u')).toHaveTextContent(NOT_READ);
-    expect(screen.getByTestId('prep-fill-said')).toHaveTextContent('Filled 2 drinks from the last 4 Saturdays: the average, rounded up.');
+    expect(screen.getByTestId('prep-fill-said')).toHaveTextContent('Filled 2 drinks from the last 4 Saturdays, counting those with till sales: the average, rounded up.');
     // The plan is kept under the house and its day, as typed serves are.
     expect(JSON.parse(window.localStorage.getItem(planKey(RID, D)) ?? '{}')).toEqual({ n: '11', s: '6', t: '3' });
   });

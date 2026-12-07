@@ -41,17 +41,21 @@ const sales = {
   [STRAY]: { "2026-06-20": [3, 0, 0] },
 };
 
-function run(r = rows(), answer: { data?: unknown; error?: unknown } = { data: sales }) {
-  const fake = fakeDb(r, { rpc: () => answer });
+const OPEN = ["2026-06-10", "2026-06-20", "2026-06-21", "2026-07-01"];
+
+function run(r = rows(), answer: { data?: unknown; error?: unknown } = { data: sales }, open: { data?: unknown; error?: unknown } = { data: OPEN }) {
+  const fake = fakeDb(r, { rpc: (name) => (name === "recipe_open_days" ? open : answer) });
   return { client: fake.db.getClient() as any, rpcCalls: fake.rpcCalls, db: fake.db };
 }
 
 describe("every drink's sales on the list (r113 drinks-g1)", () => {
-  it("asks once, for the house's own 30 days ending today in its zone", async () => {
+  it("asks for the sales and the open days, once each, for the house's own 30 days ending today in its zone", async () => {
     const { client, rpcCalls } = run();
     const out = await readListSold(client, HOUSE_A, NOW);
+    const args = { p_restaurant: HOUSE_A, p_zone: "Europe/Istanbul", p_from: "2026-06-02", p_to: "2026-07-01" };
     expect(rpcCalls).toEqual([
-      { name: "recipe_sales_by_day", args: { p_restaurant: HOUSE_A, p_zone: "Europe/Istanbul", p_from: "2026-06-02", p_to: "2026-07-01" } },
+      { name: "recipe_sales_by_day", args },
+      { name: "recipe_open_days", args },
     ]);
     if (!out.readable) throw new Error(out.reason);
     expect([out.from, out.to]).toEqual(["2026-06-02", "2026-07-01"]);
@@ -63,6 +67,21 @@ describe("every drink's sales on the list (r113 drinks-g1)", () => {
     expect(Object.keys(out.drinks).sort()).toEqual([SOUR, SPRITZ]);
     // 2 - 1 (the 06-01 cell is outside the window) + 0.1 + 0.2, kept to the thousandth.
     expect(out.totals).toEqual({ sold: 1.3, given: 1, unreadLines: 1 });
+  });
+
+  it("names the house days the till had checks on, so a day with no cell is not read as a drink selling 0", async () => {
+    const out = await readListSold(run(rows(), { data: sales }, { data: ["2026-07-01", "2026-06-10", "2026-06-20"] }).client, HOUSE_A, NOW);
+    if (!out.readable) throw new Error(out.reason);
+    expect(out.openDays).toEqual(["2026-06-10", "2026-06-20", "2026-07-01"]);
+  });
+
+  it("open days that cannot be read are null, never an empty list, and never fail the list", async () => {
+    for (const open of [{ data: null, error: { message: "no such function" } }, { data: { a: 1 } }, { data: ["2026-06-10", "tuesday"] }]) {
+      const out = await readListSold(run(rows(), { data: sales }, open).client, HOUSE_A, NOW);
+      if (!out.readable) throw new Error(out.reason);
+      expect(out.openDays).toBeNull();
+      expect(Object.keys(out.drinks).sort()).toEqual([SOUR, SPRITZ]);
+    }
   });
 
   it("each drink carries its sums, its house day added and only the days with something on them", async () => {
