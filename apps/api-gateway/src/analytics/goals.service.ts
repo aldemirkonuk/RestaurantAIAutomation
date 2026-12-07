@@ -32,6 +32,7 @@ import {
   unitsLabel,
 } from "./consumption-units";
 import { UncostedOrdersError, orderCostOrNull } from "./order-cost";
+import { UnpricedChecksError } from "./check-average";
 import {
   ModelClientService,
   NfEventRef,
@@ -439,7 +440,9 @@ export class GoalsService {
         gate,
       );
     } catch (err) {
-      if (!(err instanceof UncostedOrdersError)) throw err;
+      // Likewise an average check with no priced check behind it: not known,
+      // stored unread with why, never a baseline of 0 (r113 reports-2).
+      if (!(err instanceof UncostedOrdersError) && !(err instanceof UnpricedChecksError)) throw err;
       baseline = null;
       baselineUnread = err.message;
     }
@@ -1440,9 +1443,11 @@ OUTPUT — respond with ONLY valid JSON, no prose, no code fence:
           const totals = checks
             .map(({ row: c }) => recordedTotal(c.total))
             .filter((t) => !Number.isNaN(t));
+          // With none, the average is not known, not 0 (r113 reports-2).
+          if (totals.length === 0) throw new UnpricedChecksError(checks.length);
           const total = totals.reduce((s: number, t) => s + t, 0);
           return {
-            current: totals.length ? total / totals.length : 0,
+            current: total / totals.length,
             dailySeries: [],
             dailyDates: [],
             rowCount: checks.length,
@@ -1485,6 +1490,8 @@ OUTPUT — respond with ONLY valid JSON, no prose, no code fence:
       if (err instanceof UncountedConsumptionError) throw err;
       // And for a spend that would rest on an order with no recorded cost.
       if (err instanceof UncostedOrdersError) throw err;
+      // And for an average check with no priced check behind it.
+      if (err instanceof UnpricedChecksError) throw err;
       this.logger.warn(`computeMetric(${metricKey}) failed: ${err?.message}`);
     }
 

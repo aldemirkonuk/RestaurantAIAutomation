@@ -77,6 +77,15 @@ describe('seats, service and restock offer bars and a line', () => {
     expect(plan?.rows.map((r) => r.line)).toEqual([75, null]);
   });
 
+  it('[REVERT-FAILS] the room offers no running share when any table has an unpriced check', () => {
+    const partly = { ...SEATS, tables: [SEATS.tables[0], { ...SEATS.tables[1], unpricedChecks: 1 }] };
+    const view = seats.view(seats.select(partly) as never, ctx);
+    expect(view.cats?.measures?.map((m) => m.key)).toEqual(['checks', 'avg']);
+    expect(view.notes).toContain(
+      'No running share: 1 table whose takings are not fully known, so there is no whole to share.',
+    );
+  });
+
   it('the servers: checks beside the average check, a missing average a gap', () => {
     const view = service.view(service.select(SERVICE) as never, ctx);
     const ms = view.cats?.measures ?? [];

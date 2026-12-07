@@ -105,6 +105,7 @@ function makeClient(rowsByTable: Rows, errors: Record<string, string> = {}) {
     "order",
     "limit",
     "in",
+    "insert",
   ];
   const perTableCalls = new Map<string, number>();
   const client = {
@@ -674,6 +675,90 @@ describe("GoalsService.getPosRevenueWindow", () => {
     const out = await (service as any).computeMetricWithSeries("r1", "avg_check", LA_TODAY, LA_TODAY, "America/Los_Angeles");
     expect(out.current).toBe(150);
     expect(out.rowCount).toBe(4);
+  });
+
+  describe("an average check with no priced check is not known, never 0 (r113 reports-2)", () => {
+    const day = `${LA_TODAY}T19:00:00Z`;
+    const unpriced = [
+      { total: null, opened_at: day, closed_at: day, items: [] },
+      { total: null, opened_at: day, closed_at: day, items: [] },
+    ];
+    const avgGoal = {
+      id: "g-avg",
+      restaurant_id: "r1",
+      name: "Average check",
+      metric_key: "avg_check",
+      target_value: 60,
+      baseline_value: 55,
+      current_value: 58,
+      current_unread: null,
+      direction: "at_least",
+      period: "custom",
+      deadline: "2026-12-31",
+      created_at: `${LA_TODAY}T15:00:00Z`,
+    };
+    // A reader the reading is for: an owner's gate sees the till (ADR 0348 item 3).
+    const SEES = { withSales: true };
+    const goalUpdates = (client: any) =>
+      client.calls.filter((c: any) => c.table === "analytics_goals" && c.method === "update").map((c: any) => c.args[0]);
+
+    it("[REVERT-FAILS] every check unpriced: the reading is refused with why, not 0", async () => {
+      const { service } = makeGoals({ pos_checks: unpriced });
+      await expect(
+        (service as any).computeMetricWithSeries("r1", "avg_check", LA_TODAY, LA_TODAY, LA),
+      ).rejects.toThrow(
+        "The average check is not known: none of the 2 checks in this window carries a total, so an average would read 0 rather than true. It is read once the till sends a check's total.",
+      );
+    });
+
+    it("[REVERT-FAILS] no check in the window: not known either, said in its own words", async () => {
+      const { service } = makeGoals({ pos_checks: [] });
+      await expect(
+        (service as any).computeMetricWithSeries("r1", "avg_check", LA_TODAY, LA_TODAY, LA),
+      ).rejects.toThrow(/no check closed in this window, and an average over no checks is not 0/);
+    });
+
+    it("[REVERT-FAILS] the goal's stored reading records the refusal and writes no 0", async () => {
+      const { service, client } = makeGoals({ analytics_goals: [avgGoal], pos_checks: unpriced });
+      await expect(service.getGoalProgress("r1", "g-avg", undefined, SEES)).rejects.toThrow(
+        /average check is not known/,
+      );
+      const patches = goalUpdates(client);
+      expect(patches).toHaveLength(1);
+      expect(patches[0].current_unread).toMatch(/average check is not known/);
+      expect(patches[0]).not.toHaveProperty("current_value");
+    });
+
+    it("[REVERT-FAILS] the goals list says it could not be scored, with the sentence, and no current", async () => {
+      const { service } = makeGoals({ analytics_goals: [avgGoal], pos_checks: unpriced });
+      const list: any = await service.listGoalsWithProgress("r1", "active", SEES);
+      expect(list.goals).toHaveLength(1);
+      expect(list.goals[0]).toMatchObject({ unreadable: true, zoneUnset: false });
+      expect(list.goals[0].reason).toMatch(/^The average check is not known: none of the 2 checks/);
+      expect(list.goals[0].goal.current_value).toBeNull();
+      expect(list.goals[0]).not.toHaveProperty("progressPct");
+    });
+
+    it("[REVERT-FAILS] a goal set over unpriced checks stores no baseline and says why", async () => {
+      const { service, client } = makeGoals({ pos_checks: unpriced });
+      await service.createGoal(
+        "r1",
+        { name: "Average check", metricKey: "avg_check", targetValue: 60 },
+        SEES,
+      );
+      const insert = client.calls.find((c: any) => c.table === "analytics_goals" && c.method === "insert");
+      expect(insert?.args[0]).toMatchObject({ baseline_value: null, current_value: null });
+      expect(insert?.args[0].current_unread).toMatch(/^The average check is not known/);
+    });
+
+    it("one priced check is enough: the average is over it alone", async () => {
+      const { service } = makeGoals({
+        pos_checks: [...unpriced, { total: 42, opened_at: day, closed_at: day, items: [] }],
+      });
+      const out = await (service as any).computeMetricWithSeries("r1", "avg_check", LA_TODAY, LA_TODAY, LA);
+      expect(out.current).toBe(42);
+      expect(out.pricedRowCount).toBe(1);
+    });
   });
 
   it("distinguishes 'POS connected, nothing sold this window' from 'no POS'", async () => {

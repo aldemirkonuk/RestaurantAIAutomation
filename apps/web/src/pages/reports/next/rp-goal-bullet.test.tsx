@@ -56,6 +56,23 @@ describe('goals as bullet bars', () => {
     expect(v.figures.find((f) => f.label === 'Could not be scored')!.value).toBe('1');
   });
 
+  it('[REVERT-FAILS] an average check that is not known draws no bar, no 0, and says why (r113 reports-2)', () => {
+    // The gateway's refusal when every check in the window is unpriced (check-average.ts).
+    const why =
+      "The average check is not known: none of the 2 checks in this window carries a total, so an average would read 0 rather than true. It is read once the till sends a check's total.";
+    const unknown = {
+      goal: { id: 'avg', name: 'Average check', metric_key: 'avg_check', direction: 'at_least', deadline: '2026-12-31', period: 'custom', current_value: null },
+      unreadable: true,
+      reason: why,
+      zoneUnset: false,
+    };
+    const v = view([entry('a'), unknown]);
+    expect(v.cats!.data.map((d) => d.full)).toEqual(['Goal a']);
+    expect(v.figures.find((f) => f.label === 'Could not be scored')!.value).toBe('1');
+    const row = v.table!.rows.find((r) => r.key === 'avg')!;
+    expect(row.cells[1]).toBe('—');
+  });
+
   it('[REVERT-FAILS] no deadline gives no tick, and the tip says why', () => {
     const v = view([entry('n', { expectedByNow: null, onTrack: null, daysLeft: null }, { deadline: null })]);
     expect(cat(v, 'Goal n').mark).toBeNull();
