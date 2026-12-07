@@ -9,6 +9,10 @@ import {
 import { PosHubService } from "./pos-hub.service";
 import { foldUsageItems, historyItemId, normItemName, type HistoryUsage } from "./history-pars";
 
+// Top of the trigram band: above any near-name sibling (0.88), below the SKU
+// (0.97) and external-id (0.99) tiers.
+const EXACT_NAME_CONFIDENCE = 0.89;
+
 /**
  * Catalog matcher — SimPOS testbed plan, decisions D32-39.
  *
@@ -380,10 +384,12 @@ export class CatalogMatcherService {
       itemSize != null && invSize != null && itemSize !== invSize;
     const substitution = vintageDiffers || sizeDiffers;
 
-    // An exact normalised name is a full match and outranks a near-name
-    // sibling (r113 walk F3); it is still a proposal, never an auto-map.
+    // An exact normalised name is the top of the trigram band, so it outranks
+    // a near-name sibling (r113 walk F3) but never the till's own id (0.99)
+    // or a vendor SKU (0.97): decision 33's tier order. Still only a proposal.
     const exactName = ni.normalized === nv.normalized && ni.normalized !== "";
-    const base = exactName && !substitution ? 1 : Math.min(0.88, textScore);
+    const base =
+      exactName && !substitution ? EXACT_NAME_CONFIDENCE : Math.min(0.88, textScore);
     const confidence = substitution ? base * 0.85 : base;
     if (confidence < SUGGEST_THRESHOLD) return null;
 

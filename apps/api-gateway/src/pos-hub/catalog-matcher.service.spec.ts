@@ -182,7 +182,7 @@ describe("CatalogMatcherService.pullAndMatch", () => {
     expect(summary.proposed).toHaveLength(1);
     expect(summary.proposed[0].method).toBe("trigram");
     // r113: an exact normalised name is a full match; it is still only a proposal.
-    expect(summary.proposed[0].confidence).toBe(1);
+    expect(summary.proposed[0].confidence).toBe(0.89);
     expect(upsertItemMapping).not.toHaveBeenCalled();
   });
 
@@ -196,11 +196,36 @@ describe("CatalogMatcherService.pullAndMatch", () => {
       );
       const summary = await service.pullAndMatch(RESTAURANT_ID, "simpos");
       expect(summary.proposed).toHaveLength(1);
-      expect(summary.proposed[0].confidence).toBe(1);
+      expect(summary.proposed[0].confidence).toBe(0.89);
       expect(upsertItemMapping).not.toHaveBeenCalled();
       expect(summary.autoMapped).toHaveLength(0);
     }
   });
+
+  it.each([
+    ["pos_sku", { pos_sku: "ext-1" }, "external_id"],
+    ["vendor sku", { sku: "ext-1" }, "sku"],
+  ])(
+    "the till's own %s beats a good named exactly like the item (decision 33 tier order)",
+    async (_label, ids, _tier) => {
+      const byId = inv({ id: "inv-a", wine_name: "Cellar Pick", master_wine_library: { producer: null, vintage: null }, ...ids });
+      const byName = inv({ id: "inv-b", wine_name: "Walk Rioja", master_wine_library: { producer: null, vintage: null } });
+      for (const rows of [[byId, byName], [byName, byId]]) {
+        const { service, upsertItemMapping } = makeService(
+          rows,
+          [posItem({ wine_name: "Walk Rioja", producer: null, vintage: null })],
+        );
+        const summary = await service.pullAndMatch(RESTAURANT_ID, "simpos");
+        expect(summary.proposed).toHaveLength(0);
+        expect(summary.autoMapped).toHaveLength(1);
+        expect(summary.autoMapped[0].inventoryId).toBe("inv-a");
+        expect(upsertItemMapping).toHaveBeenCalledWith(
+          RESTAURANT_ID,
+          expect.objectContaining({ inventory_id: "inv-a" }),
+        );
+      }
+    },
+  );
 
   it("an exact name of a different vintage is a substitution, not 100", async () => {
     const { service } = makeService(
