@@ -11,6 +11,8 @@ import { PosMappingReviewService } from "./pos-mapping-review.service";
 import { PosHistoryImportService } from "./pos-history-import.service";
 import { TillHistoryDays } from "./history-replaced";
 import { PosDayImportService } from "./day-import";
+import { FloorAutoPaid } from "../floor/floor-auto-paid";
+import { WebsocketModule } from "../websocket/websocket.module";
 
 /**
  * POS Hub Module — the multiPOS foundation.
@@ -35,9 +37,12 @@ import { PosDayImportService } from "./day-import";
     // assertCanManageRestaurant for the day import (r112 invoices-r112-g1).
     // OrganizationsModule imports Database, Auth and SettingsAudit only.
     OrganizationsModule,
+    // ADR 0353 (r113 g7): the auto-Paid word and figure. WebsocketModule
+    // imports Config and Jwt only, so it joins no cycle.
+    WebsocketModule,
   ],
   controllers: [PosHubController],
-  providers: [PosHubService, CatalogMatcherService, PosMappingReviewService, PosHistoryImportService, TillHistoryDays, PosDayImportService],
+  providers: [PosHubService, CatalogMatcherService, PosMappingReviewService, PosHistoryImportService, TillHistoryDays, PosDayImportService, FloorAutoPaid],
   exports: [PosHubService, CatalogMatcherService, PosMappingReviewService],
 })
 export class PosHubModule {}

@@ -46,6 +46,7 @@ import {
   historyWindow,
   sayHistoryReplaced,
 } from "./history-replaced";
+import { FloorAutoPaid } from "../floor/floor-auto-paid";
 
 /**
  * `record_glass_pour` COALESCEs a missing `bottle_size_ml` to 750 before it
@@ -907,6 +908,10 @@ export class PosHubService {
     // replaced. Optional: the trigger deletes that history either way.
     @Optional()
     private readonly tillHistory?: TillHistoryDays,
+    // ADR 0353 (r113 g7): a closed till check marks its seating Paid.
+    // Optional: the floor is a side effect of an import, never a precondition.
+    @Optional()
+    private readonly autoPaid?: FloorAutoPaid,
   ) {}
 
   getProviders() {
@@ -1256,6 +1261,11 @@ export class PosHubService {
               when,
             );
           }
+          // ADR 0353: after the upsert, on the STORED row (the hook reads it;
+          // ADR 0303's trigger may have moved table_id). Not awaited, and it
+          // never throws: it must not fail, slow or refuse the ingest.
+          if (check.closedAt && this.autoPaid)
+            void this.autoPaid.afterCheck(restaurantId, providerKey, check.externalCheckId);
         }
       } catch (err: any) {
         errors.push(`${check.externalCheckId}: ${err?.message}`);
