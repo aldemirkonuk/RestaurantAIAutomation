@@ -625,7 +625,25 @@ export interface WasteEntry {
 }
 
 /** GET /inventory/:rid/item/:id/figures. Money fields are null for anyone but an owner or manager. */
+/**
+ * When to order (r113 g2), from the terms the house STATED for the good's usual
+ * vendor, cut in the house's zone. Never a default lead time. No money field.
+ */
+export type ItemOrderBy =
+  | {
+      readable: true;
+      vendorName: string | null;
+      runOutDate: string | null;
+      orderBy: string | null;
+      deliveryDate: string | null;
+      basis: 'weekdays' | 'lead' | 'none';
+      said: string | null;
+    }
+  | { readable: false; said: string };
+
 export interface ItemFigures {
+  /** Absent from an older gateway. */
+  orderBy?: ItemOrderBy;
   waste: {
     readable: boolean;
     qty30d: number | null;

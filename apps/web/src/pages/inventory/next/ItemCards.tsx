@@ -307,6 +307,9 @@ export default function ItemCards({ row, uom, kind, canManage, currency, figures
   const onOrder = onOrderCard(onOrderLoad, uom);
   // coverWithArriving itself refuses an unread pace: the one guard.
   const withArriving = unsold ? null : coverWithArriving(row, onOrderLoad);
+  // When to order (r113 g2): the gateway's sentence from the vendor's STATED
+  // terms, cut in the house's zone. No motion; absent from an older gateway.
+  const orderBySaid = unsold || !f?.orderBy?.said ? null : f.orderBy.said;
 
   const onHand =
     row.stock === null ? null : (
@@ -420,7 +423,9 @@ export default function ItemCards({ row, uom, kind, canManage, currency, figures
             ? 'On hand divided by usage a day; its use is measured once it has been counted twice.'
             : counted
               ? `On hand less what was used since the last count${row.usageUntil ? ` (${shortDate(row.usageUntil)})` : ''}, at its usage a day between its last counts.`
-              : 'On hand divided by usage a day.') + (withArriving ? ` ${withArriving}` : '')
+              : 'On hand divided by usage a day.') +
+          (withArriving ? ` ${withArriving}` : '') +
+          (orderBySaid ? ` ${orderBySaid}` : '')
         }
       />
       {/* Its answer is a sentence ("2 orders: 1 on its way …"), so it holds the room it fills. */}
