@@ -16,6 +16,7 @@ import { MenuPlan } from '../../pages/menu/next/MenuPlan'
 import { MenuSourcePane } from '../../pages/menu/next/MenuSourcePane'
 import './menu-review-source.css'
 import { PrintedSizes } from '../../pages/menu/next/PrintedSizes'
+import { optionsWords } from '../../pages/menu/next/printed-options-words'
 import '../../pages/menu/next/menu-settle.css'
 import { Pending } from '@/components/onboarding/Pending'
 import { useHouseCurrencyCode } from '../../hooks/queries/useHouseCurrencyCode'
@@ -445,6 +446,11 @@ export function MenuReviewScreen({ result, onConfirm, onSkip, embedded = false, 
         {item.rawText ? (
           <p className="px-2 text-xs text-inkm-4 mt-0.5" data-testid="review-line-raw">
             Read as: {item.rawText}
+          </p>
+        ) : null}
+        {optionsWords(item.printedOptions, currency) ? (
+          <p className="px-2 text-xs text-inkm-3 mt-0.5 cl-note" data-testid="menu-review-options">
+            {optionsWords(item.printedOptions, currency)}
           </p>
         ) : null}
         {item.printedSizes && item.printedSizes.length > 1 ? (

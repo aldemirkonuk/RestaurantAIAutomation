@@ -9,6 +9,8 @@ import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { formatMoney } from '@/lib/currency';
 import { MenuSheetLayout, type SheetSection } from './MenuSheetLayout';
+import { optionsWords } from './printed-options-words';
+import type { PrintedOption } from '../../../services/api/menus';
 
 const API = `${import.meta.env.VITE_API_GATEWAY_URL || 'http://localhost:4000'}/api/v1`;
 
@@ -20,7 +22,7 @@ interface GuestMenu {
   currency: string | null;
   sections: Array<{
     heading: string | null;
-    lines: Array<{ name: string; nameAlt?: string | null; description: string | null; marks: string[]; prices?: Array<{ label: string | null; amount: number }>; soldOut?: boolean }>;
+    lines: Array<{ name: string; nameAlt?: string | null; description: string | null; marks: string[]; prices?: Array<{ label: string | null; amount: number }>; soldOut?: boolean; options?: PrintedOption[] }>;
   }>;
 }
 
@@ -76,6 +78,11 @@ export function sheetOf(menu: GuestMenu): SheetSection[] {
           ? (line.prices ?? []).map((p) => `${p.label ? `${p.label} ` : ''}${formatMoney(p.amount, menu.currency)}`)
           : [],
       description: line.description,
+      // r113 menu-g2b: the gateway sends a delta only while the line's prices go; say none otherwise too.
+      options: optionsWords(
+        menu.state === 'ready' && line.soldOut !== true ? line.options : line.options?.map((o) => ({ ...o, delta_minor: null })),
+        menu.currency,
+      ),
     })),
   }));
 }
