@@ -693,7 +693,7 @@ export default function InventoryNext() {
       'Inventory count sheet',
     );
 
-  const valuation = valuationColumns(data.currency.code ?? null, nameHead);
+  const valuation = valuationColumns(data.currency.code ?? null, nameHead, !words.bottles);
 
   const exportValuation = () =>
     runExport(visible, valuation, `inventory-valuation-${today()}`, 'Inventory valuation');

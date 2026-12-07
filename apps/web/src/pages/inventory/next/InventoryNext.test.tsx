@@ -2175,6 +2175,18 @@ describe('a house of goods is not a cellar', () => {
     }
   });
 
+  it('a mixed house keeps the drink-only columns in its valuation and its selection export (r113)', async () => {
+    exportSpy.mockClear();
+    mock.data = data({ rows: [row({ id: 'a', name: 'Ankara Red' }), flour()], rawItems: [goods[0]] });
+    renderPage();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Export valuation' }));
+    });
+    const cols = (exportSpy.mock.calls[0][0] as { columns: { header: string }[] }).columns.map((c) => c.header);
+    expect(cols).toContain('Good');
+    expect(cols).toEqual(expect.arrayContaining(['Producer', 'Your bottle price', 'Your glass price']));
+  });
+
   it('leaves the drink-only columns out of a house of goods\' files, keeps them with one drink', async () => {
     exportSpy.mockClear();
     mock.data = data({ rows: [flour(), sugar()], rawItems: goods });
