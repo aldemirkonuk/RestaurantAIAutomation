@@ -14,6 +14,12 @@ vi.mock('./useReportsNextData', async () => {
   return { ...actual, useReportsNextData: () => hook.current };
 });
 import ReportsNext from './ReportsNext';
+import { CommandProvider } from '@/components/command/CommandProvider';
+
+vi.mock('@/components/command/LazyCommandPalette', () => ({
+  LazyCommandPalette: ({ open }: { open: boolean }) => (open ? <div role="dialog" aria-label="Command palette" /> : null),
+}));
+vi.mock('@/components/command/RecentlyViewed', () => ({ RecentlyViewed: () => null }));
 
 const ok = <T,>(data: T) => ({ data, loading: false, failure: null, refetch: vi.fn() });
 const TILL = {
@@ -161,10 +167,10 @@ describe('V: a cutting full screen', () => {
     expect(where()).toBe('POP /reports');
   });
 
-  it('[REVERT-FAILS] V in the cmd-K input does nothing', () => {
+  it('[REVERT-FAILS] V in the Ask-the-book input does nothing', () => {
     paint();
     fireEvent(section('Through the till'), new Event('pointerenter'));
-    fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Ask the book' }));
     const input = screen.getAllByRole('textbox')[0];
     input.focus();
     press(input);
@@ -187,5 +193,45 @@ describe('V: a cutting full screen', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(where()).toBe('POP /reports'); // one history step back, not a second entry
     expect(opener('Through the till')).toHaveFocus();
+  });
+});
+
+describe('⌘K on /reports is the house palette (r113 g6)', () => {
+  const paintInHouse = () => {
+    hook.current = stub(['till', 'week']);
+    return render(
+      <MemoryRouter initialEntries={['/reports']}>
+        <CommandProvider>
+          <ReportsNext />
+        </CommandProvider>
+      </MemoryRouter>,
+    );
+  };
+
+  it('[REVERT-FAILS] the button says Ask the book and carries no key the page cannot answer to', () => {
+    paintInHouse();
+    const b = screen.getByRole('button', { name: 'Ask the book' });
+    expect(b.textContent).not.toMatch(/⌘|Ctrl/);
+    expect(b.getAttribute('aria-keyshortcuts')).toBeNull();
+  });
+
+  it('[REVERT-FAILS] inside a CommandProvider, ⌘K opens the global palette and never Ask the book', () => {
+    paintInHouse();
+    // A real key lands on the body, where the provider's window capture listener takes it.
+    fireEvent.keyDown(document.body, { key: 'k', metaKey: true });
+    expect(screen.getByRole('dialog', { name: 'Command palette' })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Ask the book' })).toBeNull();
+    fireEvent.keyDown(document.body, { key: 'k', metaKey: true });
+    expect(screen.queryByRole('dialog', { name: 'Command palette' })).toBeNull();
+    // At the window itself the capture and bubble listeners both run: the page must keep none of its own.
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+    expect(screen.getByRole('dialog', { name: 'Command palette' })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Ask the book' })).toBeNull();
+  });
+
+  it('[REVERT-FAILS] the button still opens Ask the book', () => {
+    paintInHouse();
+    fireEvent.click(screen.getByRole('button', { name: 'Ask the book' }));
+    expect(screen.getByRole('dialog', { name: 'Ask the book' })).toBeInTheDocument();
   });
 });

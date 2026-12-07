@@ -316,18 +316,6 @@ export default function ReportsNext({ ground }: ReportsNextProps) {
     }
   }, []);
 
-  /* ⌘K / Ctrl-K opens the palette. Escape is handled inside it. */
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        setAsking((v) => !v);
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
-
   /* V lays the cutting you are on full screen, and V again leaves (Grafana's panel `v`; r112 g6). The
      cutting is the one with focus within, else the last one the pointer entered (a fine pointer only).
      It presses that cutting's own full-screen button, so the entry, its `rpFlat` state, Back and the
@@ -974,7 +962,7 @@ export default function ReportsNext({ ground }: ReportsNextProps) {
                 Ruled off.
               </span>
             )}
-            <Action tour="reports-ask" onClick={() => setAsking(true)}>Ask the book ⌘K</Action>
+            <Action tour="reports-ask" onClick={() => setAsking(true)}>Ask the book</Action>
             {arranging ? (
               <>
                 <Action

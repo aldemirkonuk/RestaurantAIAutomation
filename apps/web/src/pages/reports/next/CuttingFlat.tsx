@@ -35,7 +35,7 @@
  *     element** (`document.documentElement`, which outlives any one cutting's
  *     dialog, so a Previous / Next step keeps the screen and the lock; the fixed
  *     `.rp-flat` layer already covers the viewport, and the focus trap, the
- *     scroll lock and the held ⌘K stay exactly as they are). Shown only where `document.fullscreenEnabled` and
+ *     scroll lock stay exactly as they are). Shown only where `document.fullscreenEnabled` and
  *     `requestFullscreen` exist, so none on iPhone Safari. A phone held upright
  *     asks for landscape once it is in (`screen.orientation.lock`, silently
  *     declined where refused). The browser's first Escape leaves its full
@@ -51,10 +51,9 @@
  *     `rp-grow` replays (DD-r99-2). Nothing animates (MOTIONS.md).
  *  8. **`V` leaves** (r112 g6): the key that opened it on the sheet (`ReportsNext.tsx`)
  *     closes it here, by the Back path, so one press is one step of history.
- *  9. **The page's shortcuts stay behind it.** ⌘K / Ctrl-K is the page's
- *     window-level palette key (ReportsNext.tsx); while this view is up it is
- *     stopped at `document`, which the bubble reaches before `window`, so the
- *     palette never opens unseen underneath (audit 2026-11-07).
+ *  9. **⌘K is the house's, not the page's.** The house `CommandProvider` takes ⌘K / Ctrl-K on
+ *     `window` in the capture phase and stops it there, so neither this view nor the page ever
+ *     hears it (r113 g6). The page keeps no ⌘K listener of its own: "Ask the book" is its button.
  */
 
 import {
@@ -272,7 +271,7 @@ export default function CuttingFlat({
   }, [anchorRef]);
 
   // Focus in, the house's counted scroll lock, a place on the overlay stack,
-  // Escape out when on top, and the page's ⌘K held back.
+  // and Escape out when on top.
   useEffect(() => {
     // The button the reader came by, if it is still there (an end has one fewer); else Back.
     const wanted = initialFocus === 'prev' ? prevRef.current : initialFocus === 'next' ? nextRef.current : null;
@@ -280,13 +279,6 @@ export default function CuttingFlat({
     const release = lockBodyScroll();
     openStack.push(titleId);
     const onKey = (e: globalThis.KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-        // `document` runs before `window` in the bubble phase, so the page's
-        // window-level palette listener never hears this press.
-        e.preventDefault();
-        e.stopPropagation();
-        return;
-      }
       if (
         (e.key === 'v' || e.key === 'V') &&
         !e.repeat &&
