@@ -156,7 +156,9 @@ describe('framer-motion in the entry chunk', () => {
     }
     return names
   }
-  const ALLOWED = new Set(['m', 'AnimatePresence', 'LazyMotion', 'MotionConfig', 'useReducedMotion'])
+  // PresenceContext is a bare React context (no features): motionRecovery.tsx
+  // provides it to draw the page still when the features cannot load.
+  const ALLOWED = new Set(['m', 'AnimatePresence', 'LazyMotion', 'MotionConfig', 'PresenceContext', 'useReducedMotion'])
 
   it('the entry imports only the light framer-motion names', () => {
     const heavy = files
@@ -176,6 +178,13 @@ describe('framer-motion in the entry chunk', () => {
     const app = readFileSync(join(SRC, 'App.tsx'), 'utf8')
     expect(app).toMatch(/<LazyMotion features=\{loadMotionFeatures\}>/)
     expect(app).toMatch(/import\('\.\/lib\/motionFeatures'\)/)
+  })
+
+  it('answers a failed features load: the loader goes through recovery and the app can be drawn still', () => {
+    const app = readFileSync(join(SRC, 'App.tsx'), 'utf8')
+    expect(app).toMatch(/recoverMotionFeatures\(import\('\.\/lib\/motionFeatures'\)/)
+    expect(app).toMatch(/<StillWhenMotionFails stopped=\{motion\.stopped\}>\s*<App \/>/)
+    expect(files).toContain('lib/motionRecovery.tsx')
   })
 })
 

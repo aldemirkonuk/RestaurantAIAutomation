@@ -20,6 +20,18 @@ export function isStaleChunkError(err: unknown): boolean {
   )
 }
 
+/**
+ * A stale chunk after a deploy reloads the page once (the flag stops a loop
+ * when the new deploy is stale too). True when it reloaded: the caller then
+ * waits for the reload instead of rendering.
+ */
+export function reloadOnceForStaleChunk(err: unknown): boolean {
+  if (!isStaleChunkError(err) || sessionStorage.getItem('chunk_reload')) return false
+  sessionStorage.setItem('chunk_reload', '1')
+  window.location.reload()
+  return true
+}
+
 export function lazyWithRefresh<T extends ComponentType<any>>(
   factory: () => Promise<{ default: T }>
 ) {
@@ -31,9 +43,7 @@ export function lazyWithRefresh<T extends ComponentType<any>>(
         return mod
       })
       .catch((err: Error) => {
-        if (isStaleChunkError(err) && !sessionStorage.getItem('chunk_reload')) {
-          sessionStorage.setItem('chunk_reload', '1')
-          window.location.reload()
+        if (reloadOnceForStaleChunk(err)) {
           // Return a never-resolving promise so React doesn't render anything
           return new Promise<never>(() => {})
         }
