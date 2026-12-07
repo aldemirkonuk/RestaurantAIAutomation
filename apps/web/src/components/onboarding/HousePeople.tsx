@@ -7,7 +7,7 @@ type Person = { email: string; role: Role }
 
 /** One line's answer from POST /auth/invite/batch (the gateway's InviteBatchOutcome). */
 export type BatchLine =
-  | { line: number; email: string | null; status: 'invited'; inviteUrl: string }
+  | { line: number; email: string | null; status: 'invited'; inviteUrl: string; invitationEmail?: unknown }
   | { line: number; email: string | null; status: 'duplicate'; sameAsLine: number }
   | { line: number; email: string | null; status: 'already_member' }
   | { line: number; email: string | null; status: 'refused' | 'failed'; reason: string }
@@ -17,6 +17,34 @@ export const RESULT_ENTER = { ms: 160, easing: 'ease-out' } as const
 export const MAX_PEOPLE = 20
 
 const ROLE_WORDS: Record<Role, string> = { owner: 'Owner', manager: 'Manager', staff: 'Staff' }
+
+/**
+ * r114-2 (ADR 0020): the line says what the mailer answered. Only `sent` is
+ * "Emailed"; `not_sent`, every `rate_limited*` and anything unknown (an older
+ * gateway sends none) is "Not emailed", because the person has nothing yet.
+ */
+export const NOT_EMAILED = 'Not emailed. Send this link yourself.'
+
+/**
+ * The address check before Send, kept as close to the gateway's `@IsEmail`
+ * as a pattern can be: one @, no spaces, a dotted domain ending in two or
+ * more letters. A line the gateway still refuses is mapped back by number.
+ */
+const EMAIL_SHAPE = /^[^\s@]+@(?:[a-z0-9-]+\.)+[a-z]{2,}$/i
+export function badLines(people: { email: string }[]): number[] {
+  return people.flatMap((p, i) => (p.email.trim() && !EMAIL_SHAPE.test(p.email.trim()) ? [i] : []))
+}
+export function sayBadLines(lines: number[]): string {
+  const n = lines.map((i) => i + 1)
+  if (n.length === 1) return `Line ${n[0]} is not an email address.`
+  return `Lines ${n.slice(0, -1).join(', ')} and ${n[n.length - 1]} are not email addresses.`
+}
+/** A gateway 400 names `people.N.email`; never print the field path. */
+function linesFromRefusal(e: unknown): number[] {
+  const msg = (e as { response?: { data?: { message?: unknown } } })?.response?.data?.message
+  const text = Array.isArray(msg) ? msg.join('\n') : typeof msg === 'string' ? msg : String((e as Error)?.message ?? '')
+  return [...new Set([...text.matchAll(/people\.(\d+)\.email/g)].map((m) => Number(m[1])))].sort((a, b) => a - b)
+}
 
 function ResultLine({ result, onCopy }: { result: BatchLine; onCopy: (url: string) => Promise<boolean> }) {
   const el = useRef<HTMLParagraphElement | null>(null)
@@ -31,9 +59,19 @@ function ResultLine({ result, onCopy }: { result: BatchLine; onCopy: (url: strin
   const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function'
   let body: ReactNode
   if (result.status === 'invited') {
+    const emailed = result.invitationEmail === 'sent'
     body = (
       <>
-        <span className="min-w-0 truncate">{result.email ? `Invited ${result.email}` : 'A link for one person'}</span>
+        {result.email === null ? (
+          <span className="min-w-0 truncate">A link for one person</span>
+        ) : emailed ? (
+          <span className="min-w-0 truncate">{`Emailed ${result.email}`}</span>
+        ) : (
+          <span className="flex min-w-0 flex-col" data-testid="house-people-not-emailed">
+            <span className="truncate">{result.email}</span>
+            <span className="text-[#8a4b12]">{NOT_EMAILED}</span>
+          </span>
+        )}
         {copied === 'no' ? <span className="select-all break-all text-xs text-[#6d685f]">{result.inviteUrl}</span> : null}
         <button
           type="button"
@@ -116,8 +154,18 @@ export function HousePeople({ houseId, role }: { houseId: string | null | undefi
     }
   }
 
+  const refuseLines = (lines: number[]) => {
+    setRefusal(sayBadLines(lines))
+    document.getElementById(`house-people-email-${lines[0]}`)?.focus()
+  }
+
   const send = async () => {
     if (sending) return
+    const bad = badLines(people)
+    if (bad.length > 0) {
+      refuseLines(bad)
+      return
+    }
     setSending(true)
     setRefusal(null)
     try {
@@ -128,7 +176,9 @@ export function HousePeople({ houseId, role }: { houseId: string | null | undefi
       setResults(Array.isArray(data?.results) ? data.results : [])
       setAsked((n) => n + 1)
     } catch (e) {
-      setRefusal(getErrorMessage(e) || 'No invite was sent. Try Send again.')
+      const lines = linesFromRefusal(e)
+      if (lines.length > 0) refuseLines(lines)
+      else setRefusal(getErrorMessage(e) || 'No invite was sent. Try Send again.')
     } finally {
       setSending(false)
     }
@@ -140,7 +190,7 @@ export function HousePeople({ houseId, role }: { houseId: string | null | undefi
   return (
     <section className="py-6" data-testid="house-people">
       <h2 className="font-serif text-2xl">Your people</h2>
-      <p className="mt-1 text-sm text-[#6d685f]">We email each address its invite.</p>
+      <p className="mt-1 text-sm text-[#6d685f]">We email each address we can; if one is not sent, its line says so.</p>
       <fieldset disabled={locked || sending} className="mt-3">
         <legend className="sr-only">The people to invite</legend>
         <ul>
@@ -148,6 +198,7 @@ export function HousePeople({ houseId, role }: { houseId: string | null | undefi
             <li key={i} className="border-b border-[#211f1b]/10 py-1">
               <span className="flex flex-wrap items-center gap-2">
                 <input
+                  id={`house-people-email-${i}`}
                   type="email"
                   aria-label={`Email of person ${i + 1}`}
                   placeholder="Email (or leave it for a link)"

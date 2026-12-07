@@ -27,7 +27,7 @@ beforeEach(() => {
   apiPost.mockResolvedValue({
     data: {
       results: [
-        { line: 0, email: 'a@x.com', status: 'invited', inviteUrl: 'https://m.test/invite/AAAA2222' },
+        { line: 0, email: 'a@x.com', status: 'invited', inviteUrl: 'https://m.test/invite/AAAA2222', invitationEmail: 'sent' },
         { line: 1, email: 'boss@x.com', status: 'refused', reason: 'As manager of this house you can invite someone as manager or staff, not as owner.' },
       ],
     },
@@ -70,7 +70,7 @@ describe('Your people', () => {
 
   it('says the consent line and the book: n joined, m waiting', async () => {
     render(<HousePeople houseId="r1" role="owner" />)
-    expect(screen.getByText('We email each address its invite.')).toBeTruthy()
+    expect(screen.getByText('We email each address we can; if one is not sent, its line says so.')).toBeTruthy()
     await waitFor(() => expect(screen.getByTestId('house-people-book').textContent).toBe('2 joined, 1 waiting'))
     expect(apiGet).toHaveBeenCalledWith('/restaurants/r1/members')
     expect(apiGet).toHaveBeenCalledWith('/restaurants/r1/invites')
@@ -102,7 +102,7 @@ describe('Your people', () => {
     await fillTwo()
     await press('Send')
     const slots = screen.getAllByTestId('house-people-slot')
-    expect(slots[0].textContent).toContain('Invited a@x.com')
+    expect(slots[0].textContent).toContain('Emailed a@x.com')
     expect(slots[1].textContent).toContain('not as owner')
     await press('Copy the invite for a@x.com')
     expect(writeText).toHaveBeenCalledWith('https://m.test/invite/AAAA2222')
