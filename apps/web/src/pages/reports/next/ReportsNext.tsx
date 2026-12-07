@@ -92,6 +92,7 @@ import { readingAge, withheldSentences, type ReadingRows } from './rp-registers-
 import { FIT_IDS, fittedRows, controlRows, COMPARE_ANSWER_PX, COMPARE_GRID_ROWS } from './rp-fit';
 import { isStrip, sparkOf, SPARK_IDS, STRIP_ROWS, type SparkSeries, drawnRegister, type LastRead } from './rp-strip';
 import { Spark } from './rp-spark';
+import { preloadDrawings } from './rp-plot-lazy';
 import type { ComboPick } from './rp-combo';
 import ExportsShelf from './ExportsShelf';
 import Sheet, { type SheetCutting } from './Sheet';
@@ -105,6 +106,12 @@ export interface ReportsNextProps {
 
 /** The page's whole action vocabulary: four buttons, down from the legacy
  *  page's edit mode + add block + preset + reset + spotlight + export menu. */
+/** The drawings the lazy chart module serves; reading, goals, tables, figures and heat maps are not among them. */
+const CHART_GRAPHS: ReadonlySet<GraphType> = new Set<GraphType>(['line', 'area', 'bars', 'combo', 'scatter']);
+function sheetDraws(cuttings: readonly { id: AnalysisId; graph?: GraphType }[]): boolean {
+  return cuttings.some((c) => CHART_GRAPHS.has(c.graph ?? defaultGraph(c.id)));
+}
+
 function Action({
   children,
   onClick,
@@ -301,6 +308,13 @@ export default function ReportsNext({ ground }: ReportsNextProps) {
   }, []);
   const headRef = useRef<HTMLElement | null>(null);
   const tillLast = useRef<LastRead>(null);
+
+  /* r113 g1: a sheet that will draw a chart asks for the chart module now, not after the registers answer.
+     A sheet of only reading, goals or the writing desk never fetches it. Not on rail intent. */
+  useEffect(() => {
+    if (sheetDraws(data.sheet.cuttings)) preloadDrawings();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- first mount only: the sheet the page opens with
+  }, []);
 
   /* One quiet entrance for the opening line — settle, 6px, once. */
   useEffect(() => {
