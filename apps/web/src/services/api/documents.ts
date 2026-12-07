@@ -276,7 +276,10 @@ export const documentsApi = {
    */
   async upload(
     params: {
-      contentBase64: string
+      /** One file's bytes; OR `pages`, never both. */
+      contentBase64?: string
+      /** 2 to 10 photos of one paper, base64 JPEG/PNG in page order; the gateway composes one PDF. */
+      pages?: string[]
       filename?: string
       mimeType?: string
       source?: 'upload' | 'photo'
