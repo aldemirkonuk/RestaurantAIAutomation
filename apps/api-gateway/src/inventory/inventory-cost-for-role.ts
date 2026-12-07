@@ -85,6 +85,13 @@ export const COST_FIELDS: ReadonlySet<string> = new Set([
   // are not figures and stay, as costReadable does.
   "lastSettledCost",
   "previousSettledCost",
+  // r114 inventory-3: a sale's kept cost and whether tax is inside it
+  // (wine_consumption_log.cost_at_sale / cost_tax_basis, 20291002100000). The
+  // basis says what the cost holds, so it leaves with the cost, as cost_basis does.
+  "cost_at_sale",
+  "costAtSale",
+  "cost_tax_basis",
+  "costTaxBasis",
 ]);
 
 function isPlainObject(v: unknown): v is Record<string, unknown> {
