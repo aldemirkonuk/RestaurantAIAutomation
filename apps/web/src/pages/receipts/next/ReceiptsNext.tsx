@@ -75,6 +75,7 @@ import {
 import { DOC_TYPE_LABELS, nameCarriesYear, unitWord } from '../../../components/documents/canonical-format';
 import { qtyUnitWord, takesPackSize } from './lineUnits';
 import { SwipeToConfirm } from './SwipeToConfirm';
+import { ReceiptsSalesReport } from './ReceiptsSalesReport';
 import { SealedChangesPart } from './ReceiptsSealedChanges';
 import { ReceiptsCoverage } from './ReceiptsCoverage';
 import { PurchasesByCategoryRow } from './ReceiptsPurchasesByCategory';
@@ -1189,6 +1190,24 @@ function StatementTieoutPart({ docId }: { docId: string }) {
   );
 }
 
+/**
+ * r114 invoices-5: a paper read as the till's report brings its day in. Owners
+ * and managers only, like the route; staff never see it.
+ */
+function SalesReportPart({ doc }: { doc: ProcurementDocument }) {
+  const { activeRole, activeRestaurantId, user } = useAuth();
+  if (!canSeeCreditLedger(activeRole, user?.role)) return null;
+  return (
+    <CardPart label="Till report">
+      <ReceiptsSalesReport
+        docId={doc.id}
+        extracted={(doc as { extracted?: unknown }).extracted}
+        restaurantId={activeRestaurantId ?? null}
+      />
+    </CardPart>
+  );
+}
+
 function CardPart({ label, first = false, children }: { label: string; first?: boolean; children: ReactNode }) {
   return (
     <div
@@ -1873,6 +1892,7 @@ function DocView({
         </CardPart>
       )}
       {doc.doc_type === 'statement' && <StatementTieoutPart docId={doc.id} />}
+      {doc.doc_type === 'sales_report' && <SalesReportPart doc={doc} />}
 
       {/*
         The paper is no longer beside these lines: the sheet above brings it on
@@ -2207,8 +2227,10 @@ function DocView({
         </div>
       </CardPart>
 
-      {/* the ceremony — verify asserts the transcription, nothing more */}
-      {editable && (
+      {/* the ceremony — verify asserts the transcription, nothing more. A till
+          report is not a bill and is never verified (r114 N-4): the server
+          refuses it in words, so the handle is not offered. */}
+      {editable && doc.doc_type !== 'sales_report' && (
         <CardPart label="Confirm">
           <div className="mt-2">
             {/*

@@ -365,6 +365,17 @@ describe("DocumentsController — the five write acts carry a redeemed seal", ()
     expect(statusOf(h)).toBe("needs_review");
   });
 
+  it("r114 N-4: refuses to mint or spend a verify seal on a till report, in words, and verifies nothing", async () => {
+    const h = build();
+    (h.tables.procurement_documents[0] as Row).doc_type = "sales_report";
+    await expect(h.controller.mintVerifySeal(DOC, manager as never)).rejects.toThrow(/till's report of a day's sales, not a bill/);
+    await expect(h.controller.verify(DOC, manager as never, "any")).rejects.toMatchObject({ status: 409 });
+    expect(statusOf(h)).toBe("needs_review");
+    // An invoice beside it still mints.
+    (h.tables.procurement_documents[0] as Row).doc_type = "invoice";
+    await expect(mintVerify(h)).resolves.toBeTruthy();
+  });
+
   it("refuses a line correction with no seal, and does not edit the line", async () => {
     const h = build();
     await expect(

@@ -26,6 +26,7 @@ const TYPE_LABELS: Record<ProcurementDocument['doc_type'], string> = {
   credit_memo: 'Credit memo',
   purchase_order: 'Purchase order',
   statement: 'Statement',
+  sales_report: 'Till report',
   unknown: 'Document',
 }
 

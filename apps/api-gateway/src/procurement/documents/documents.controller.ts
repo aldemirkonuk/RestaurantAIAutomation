@@ -112,7 +112,16 @@ import {
  * module and this list cannot drift apart in silence.
  */
 export const DOCUMENT_SEAL_DOC_COLUMNS =
-  "id, status, currency, doc_number, doc_date, total, freight, fuel_surcharge, split_case_fee, delivery_fee, deposit_total, tax, other_charges, discount_total";
+  "id, status, doc_type, currency, doc_number, doc_date, total, freight, fuel_surcharge, split_case_fee, delivery_fee, deposit_total, tax, other_charges, discount_total";
+
+/**
+ * r114 N-4: a till report (doc_type sales_report, #3025) is not a bill. It has
+ * no purchase lines, so verifying it posts nothing, but a "verified" till
+ * report reads as a paper someone stood behind as a purchase. `doc_type` is
+ * read with the seal columns only to refuse it here; it is not hashed.
+ */
+export const TILL_REPORT_NOT_VERIFIED =
+  "This paper is the till's report of a day's sales, not a bill, so it is not verified and nothing was sealed. Bring its day in from the till report on this paper instead.";
 
 /** The line columns a verify seal is taken over. See above for why it is here. */
 export const DOCUMENT_SEAL_LINE_COLUMNS =
@@ -344,6 +353,10 @@ export class DocumentsController {
         HttpStatus.INTERNAL_SERVER_ERROR,
       );
     if (!doc) throw new HttpException("Not found", HttpStatus.NOT_FOUND);
+    // Both the mint and the write read these args, so a till report is refused
+    // before any seal is issued, in words (r114 N-4).
+    if ((doc as { doc_type?: unknown }).doc_type === "sales_report")
+      throw new HttpException(TILL_REPORT_NOT_VERIFIED, HttpStatus.CONFLICT);
 
     const { data: lines, error: linesError } = await client
       .from("procurement_document_lines")
