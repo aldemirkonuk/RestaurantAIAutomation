@@ -83,6 +83,12 @@ const clipboard = (writeText: unknown) => Object.defineProperty(navigator, 'clip
 const LINK = `${window.location.origin}/communications?tab=mail&thread=gm%3At1&with=${encodeURIComponent(WITH)}`;
 
 describe('Copy link on a thread', () => {
+  it('is a 44 px target on a phone, like every other button in the tab (r113 mail-r113-6)', async () => {
+    mount();
+    const b = await screen.findByTestId('thread-copy-link');
+    expect(b.className).toContain('max-md:min-h-[44px]');
+  });
+
   it('a vendor thread link names the vendor by id, so a shared Gmail thread opens that vendor\'s letters', async () => {
     const write = vi.fn().mockResolvedValue(undefined);
     clipboard(write);
