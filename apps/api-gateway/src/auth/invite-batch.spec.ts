@@ -124,6 +124,18 @@ describe("POST /auth/invite/batch", () => {
     expect(mailed).toHaveBeenCalledTimes(1);
   });
 
+  it("a first line that was refused does not make the next line a duplicate", async () => {
+    const { svc, written } = makeService({ access: iAm("manager") });
+    const { results } = await svc.generateInviteBatch(ME, HOUSE, [
+      { email: "a@x.com", role: "owner" },
+      { email: "a@x.com", role: "staff" },
+      { email: "a@x.com", role: "manager" },
+    ]);
+    expect(results.map((r) => r.status)).toEqual(["refused", "invited", "duplicate"]);
+    expect(results[2]).toMatchObject({ sameAsLine: 1 });
+    expect(written().map((i) => [i.target_email, i.role])).toEqual([["a@x.com", "staff"]]);
+  });
+
   it("an address already in the house is reported, not invited", async () => {
     const { svc, written } = makeService({
       access: [...iAm("owner"), { user_id: "u-2", restaurant_id: HOUSE, role: "staff", is_active: true }],
