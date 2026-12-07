@@ -143,11 +143,11 @@ describe("GET /menu-versions/:restaurantId/till-coverage is an owner's or a mana
 });
 
 describe("MenusService.tillCoverage", () => {
-  function setup(madeCurrentAt: string | null = OLD) {
+  function setup(madeCurrentAt: string | null = OLD, over: { createdAt?: string; items?: CoverLineIn[]; checks?: unknown[] } = {}) {
     const reads: string[] = [];
     const ranges: Array<[number, number]> = [];
     const gtes: string[] = [];
-    const checks = ring("Lamb shank special", 6);
+    const checks = over.checks ?? ring("Lamb shank special", 6);
     const from = (table: string) => {
       reads.push(table);
       const q: any = {
@@ -156,13 +156,13 @@ describe("MenusService.tillCoverage", () => {
         gte: (_c: string, v: string) => (gtes.push(v), q),
         order: () => q,
         range: (a: number, b: number) => (ranges.push([a, b]), q),
-        maybeSingle: async () => ({ data: table === "restaurants" ? { timezone: "Europe/Istanbul" } : { made_current_at: madeCurrentAt }, error: null }),
+        maybeSingle: async () => ({ data: table === "restaurants" ? { timezone: "Europe/Istanbul" } : { made_current_at: madeCurrentAt, created_at: over.createdAt ?? OLD }, error: null }),
         then: (res: (v: unknown) => unknown) => Promise.resolve({ data: table === "pos_checks" ? checks : [], error: null }).then(res),
       };
       return q;
     };
     const svc = new MenusService({ supabase: { from } } as any, undefined as any, undefined as any, undefined as any);
-    jest.spyOn(svc, "getMenu").mockImplementation(async () => ({ menuId: "m1", items: [wine("w1", "Barolo")] }) as never);
+    jest.spyOn(svc, "getMenu").mockImplementation(async () => ({ menuId: "m1", items: over.items ?? [wine("w1", "Barolo")] }) as never);
     return { svc, reads, ranges, gtes };
   }
 
@@ -177,6 +177,23 @@ describe("MenusService.tillCoverage", () => {
     expect(reads.filter((t) => t === "pos_checks")).toHaveLength(1);
     await svc.tillCoverage(HOUSE, new Date(NOW.getTime() + 10 * 60_000));
     expect(reads.filter((t) => t === "pos_checks")).toHaveLength(2);
+  });
+
+  it("a menu with no made_current_at (current before ADR 0193) is judged from its created_at, not skipped", async () => {
+    const items = [wine("w1", "Barolo"), wine("w2", "Chianti")];
+    const { svc } = setup(null, { items, checks: ring("Barolo", 6) });
+    const out = await svc.tillCoverage(HOUSE, NOW);
+    expect(out.notRung?.map((l) => l.name)).toEqual(["Chianti"]);
+    expect(out.judgedLines).toBe(2);
+    expect(out.unknownAge).toBe(0);
+  });
+
+  it("a menu whose start is wholly unknown says no line could be judged", async () => {
+    const lines = [wine("w1", "Barolo"), wine("w2", "Chianti")];
+    const out = run(lines, ring("Barolo", 6), { madeCurrentAt: null });
+    expect(out.notRung).toEqual([]);
+    expect(out.judgedLines).toBe(0);
+    expect(out.unknownAge).toBe(2);
   });
 
   it("writes nothing", async () => {

@@ -1508,7 +1508,7 @@ describe('MenuNext — what the till says about this menu (r113 menu-g1)', () =>
   const reply = {
     menuId: 'm1', timezone: 'Europe/Istanbul', timezoneReason: null, reason: null, since: '2026-11-09T12:00:00.000Z', checksRead: 40, said: null,
     tillOnly: [{ name: 'Lamb shank special', rings: 14 }], tillOnlyMore: 0, notCompared: [], notComparedMore: 0,
-    notRung: [{ menuItemId: 'b', name: 'Chianti', kind: 'drink' as const }], judgedKinds: ['drink' as const], unjudgedKinds: [], notRungWhy: null,
+    notRung: [{ menuItemId: 'b', name: 'Chianti', kind: 'drink' as const }], judgedKinds: ['drink' as const], unjudgedKinds: [], notRungWhy: null, judgedLines: 2, unknownAge: 0,
   };
 
   it('an owner sees the fold under the table, and it reads the till only when opened', async () => {

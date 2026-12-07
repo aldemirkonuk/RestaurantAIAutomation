@@ -17,7 +17,9 @@ import { mappingKey, readMappings, readTillChecks, type CheckRow, type Mappings,
  *   rang at least one paired line of that kind: a till that rings only drinks
  *   does not make every dish "not rung". Never for a line on the menu fewer
  *   than 14 days (the later of the line's created_at and the menu's
- *   made_current_at; an unknown age is not judged). Never when the read
+ *   made_current_at; an unknown age is not judged, and the fold says when no
+ *   line could be judged). The service falls back to the menu row's created_at
+ *   when made_current_at is NULL: only menus from before ADR 0193 have none. Never when the read
  *   stopped at the page cap: an older ring could be the one that was missed.
  *
  * The pairing is till-price-check's: a till line pairs by
@@ -63,6 +65,10 @@ export interface TillCoverage {
   /** Kinds on the menu that were NOT judged: the till rang none of them. */
   unjudgedKinds: CoverKind[];
   notRungWhy: string | null;
+  /** Lines of a judged kind that have been on the menu long enough to be called not rung. 0 means "not rung" is empty for want of lines to judge, not because every line rang. */
+  judgedLines: number;
+  /** Lines of a judged kind whose start is not known, so they are not judged. */
+  unknownAge: number;
 }
 
 function kindOf(line: CoverLineIn): CoverKind {
@@ -166,6 +172,8 @@ export function tillCoverage(input: {
 
   let notRung: TillCoverage["notRung"] = null;
   let notRungWhy: string | null = null;
+  let judgedLines = 0;
+  let unknownAge = 0;
   if (input.capped) {
     notRungWhy = `The read stopped at the latest ${checksRead} checks, so a line that rang before them could be missed: no line is called not rung.`;
   } else {
@@ -174,11 +182,16 @@ export function tillCoverage(input: {
     notRung = [];
     for (const l of lines) {
       const kind = kindOf(l);
-      if (touched.has(String(l.id)) || !rungKinds.has(kind)) continue;
+      if (!rungKinds.has(kind)) continue;
       const lineFrom = moment(l.created_at);
       // An unknown age is not judged: a line that might be new is never called not rung.
-      if (lineFrom === null || menuFrom === null) continue;
+      if (lineFrom === null || menuFrom === null) {
+        unknownAge++;
+        continue;
+      }
       if (Math.max(lineFrom, menuFrom) > floor) continue;
+      judgedLines++;
+      if (touched.has(String(l.id))) continue;
       notRung.push({ menuItemId: String(l.id), name: String(l.name), kind });
     }
     notRung.sort((a, b) => a.name.localeCompare(b.name));
@@ -198,6 +211,8 @@ export function tillCoverage(input: {
     judgedKinds: [...judgedKinds],
     unjudgedKinds: [...unjudgedKinds],
     notRungWhy,
+    judgedLines,
+    unknownAge,
   };
 }
 
