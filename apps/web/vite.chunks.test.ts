@@ -12,6 +12,7 @@ describe('the build config', () => {
   it('groups only the React core by hand, nothing a page imports alone', () => {
     const output = viteConfig.build?.rollupOptions?.output
     const chunks = (Array.isArray(output) ? output[0] : output)?.manualChunks
-    expect(chunks).toEqual({ vendor: ['react', 'react-dom', 'react-router-dom'] })
+    // react-router-dom is NOT here: the diner's page (guest.html) shares `vendor` and must not carry a router.
+    expect(chunks).toEqual({ vendor: ['react', 'react-dom', 'react/jsx-runtime'] })
   })
 })
