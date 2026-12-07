@@ -1360,7 +1360,11 @@ export class MailService {
       .eq("id", file.conversation_id)
       .eq("restaurant_id", houseId);
     if (withholdsHouseLetters(callerRole)) {
+      // r114 mail-r113-6: the same letters mail_thread_letters shows this
+      // caller, so a vendor letter only. A team or guest letter's file is
+      // "not in this house's mail" to staff, as its thread is.
       letterQuery = letterQuery
+        .eq("kind", "vendor")
         .or(WITHHOLD_HOUSE_DRAFT)
         .or(WITHHOLD_HOUSE_CANCELLED);
     }
