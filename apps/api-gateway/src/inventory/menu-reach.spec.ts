@@ -140,6 +140,13 @@ describe("menu reach: the current lines that need a good", () => {
     expect(dishes.ownersOfItem).not.toHaveBeenCalled();
   });
 
+  it("a dish is matched to the kitchen's line of its name, a drink to the bar's (menuHits' side)", async () => {
+    const twin = { id: "m-salmon-bar", menu_id: "menu-1", name: "Gin-cured salmon", category: "Cocktails", bottle_price: null, by_glass_price: 9, line_no: 6 };
+    const { svc } = harness({ "menu_items:lines": { data: [...menuRows, twin], error: null } });
+    const r = await svc.reach(HOUSE, GIN, NOW);
+    expect(r.lines.filter((l) => l.via === "dish").map((l) => l.menuItemId)).toEqual(["m-salmon"]);
+  });
+
   it("a line reached twice is listed once, by its most direct way", () => {
     const m = mergeReach([
       { menuItemId: "x", name: "Negroni", via: "component", throughName: "Negroni (through Cordial)" },
