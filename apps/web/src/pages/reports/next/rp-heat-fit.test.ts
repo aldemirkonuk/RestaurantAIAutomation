@@ -28,6 +28,11 @@ describe('heatFit', () => {
     expect(heatFit({ width: 1376, height: 300, cols: 12, rows: 40 }).h).toBe(CELL_MIN);
   });
 
+  it('[REVERT-FAILS] the height budget is the slot less the head, the caption and the key', () => {
+    // (400 - 18 - 36 - 28) / 7 - 2 = 43.4
+    expect(heatFit({ width: 1376, height: 400, cols: 5, rows: 7 }).h).toBe(43);
+  });
+
   it('thins the column labels to what fits the pitch, and counts the whole grid', () => {
     const f = heatFit({ width: 1376, height: 812, cols: 53, rows: 7 });
     expect(f.every).toBe(2); // a 44 px label over a 25 px pitch
