@@ -885,12 +885,6 @@ export function MailThread({
             </p>
           )}
 
-          {drafting.isError && (
-            <p role="alert" data-testid="draft-failed" style={{ margin: 0, fontSize: 12, color: 'var(--alarm-deep, #8C3322)' }}>
-              {draftFailWords(drafting.error)}
-            </p>
-          )}
-
           {notNow.isError && (
             <p role="alert" data-testid="not-now-failed" style={{ margin: 0, fontSize: 12, color: 'var(--alarm-deep, #8C3322)' }}>
               {notNowFailWords(notNow.error, notNow.variables?.choice != null)}
@@ -1035,6 +1029,14 @@ export function MailThread({
                 </button>
               )}
             </div>
+          )}
+
+          {/* Below the action row, not above it: a failure arriving above would push the buttons 32 px
+              down under the cursor (r113 walk F-B). No fade: nothing moves, nothing animates. */}
+          {drafting.isError && (
+            <p role="alert" data-testid="draft-failed" style={{ margin: 0, fontSize: 12, color: 'var(--alarm-deep, #8C3322)' }}>
+              {draftFailWords(drafting.error)}
+            </p>
           )}
 
           {canPutOff && choosing && vendorWith && head && (
