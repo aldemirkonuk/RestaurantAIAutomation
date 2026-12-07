@@ -34,7 +34,8 @@ import { MenuReadWarning, WineExtractItem } from "./wine-extract-item.interface"
 import { itemNeedsPencil } from "./pencil-rule";
 import { flagReasonOf, isKitchenLine, lineForViewer, type LineView } from "./menu-line-view";
 import { setLineSoldOut, type SoldOutReply } from "./menu-sold-out";
-import { readTill, TILL_CACHE_MS, tillPrices, type TillPrices, type TillReads } from "./till-price-check";
+import { compareTillPrices, readTill, TILL_CACHE_MS, tillPrices, type TillPrices, type TillReads } from "./till-price-check";
+import { tillPricesIntoDraft, type TillDraftReply } from "./till-price-draft";
 import { keepPrintedOptions, moneyOfMark, type PrintedOption } from "./parsers/printed-options";
 import { kindNoun, matchHouseGoods } from "./house-good-match";
 import { repriceIntoDraft, type RepriceReply } from "./menu-reprice";
@@ -3400,6 +3401,28 @@ export class MenusService {
     );
     // The house's zone rides along so the page says the copy moment on the house's clock.
     return { ...made, timezone };
+  }
+
+  /**
+   * r113 menu-g2: the ticked lines' till prices put into a NEW draft
+   * (till-price-draft.ts). The till is read again here (cached 10 minutes,
+   * the same read the page's sentences came from); no price is taken from the
+   * caller. Nothing on the current menu or the house is written.
+   */
+  async tillPricesIntoDraft(restaurantId: string, userId: string, dto: { menuId: string; lineIds: string[] }): Promise<TillDraftReply> {
+    const till = await this.tillPrices(restaurantId);
+    const reads = this.tillCache.get(restaurantId)?.value ?? null;
+    const exponent = till.exponent;
+    const probe =
+      reads && exponent !== null
+        ? (lines: Parameters<typeof compareTillPrices>[0]["lines"]) => compareTillPrices({ house: restaurantId, lines, checks: reads.checks, mappings: reads.mappings, exponent })
+        : null;
+    const { timezone } = await this.houseZone(restaurantId);
+    return tillPricesIntoDraft(
+      this.dbService.supabase,
+      { restaurantId, userId, menuId: dto.menuId, lineIds: dto.lineIds, till, probe, timezone },
+      this.logger,
+    );
   }
 
   /**
