@@ -1,18 +1,9 @@
 /**
- * "Made here" (r113 inventory g4): the house's made components -- the dishes
- * with a yield, a syrup, a stock, a batch mix -- on their own table beside the
- * goods. They are not goods: nothing here is counted on the shelf, so the view
- * never enters goods totals, the count sheet or an export. What a component is
- * made from is what is counted.
- *
- * Reads, each said when it fails (ADR 0020): the dish list (which dishes have a
- * yield), the dishes' figures (allergens, and the cost for an owner or manager),
- * and each component's drawn-by (how many recipes draw it). A read that did not
- * answer says so in its cell; it is never read as none.
- *
- * Pressing a row opens the component's recipe sheet in the stock Sheet, over
- * this page. Its entrance is the Sheet's own; there is no exit animation and no
- * row stagger here.
+ * "Made here" (r113 inventory g4): the house's made components (dishes with a
+ * yield) on their own table beside the goods. They are not goods: never rows,
+ * so never in goods totals, the count sheet or an export. A read that fails
+ * says so in its cell (ADR 0020). A row opens the component's recipe in the
+ * stock Sheet: its own entrance, no exit animation, no row stagger.
  */
 import { lazy, Suspense } from 'react';
 import { useQueries, useQuery } from '@tanstack/react-query';
@@ -46,7 +37,7 @@ export function useMadeList(rid: string | null) {
   });
 }
 
-/** One batch's yield in words: 2,000 ml is 2 l; a unit the house has no word for says its base unit. */
+/** One batch's yield in words: 2,000 ml is 2 l. */
 export function sayBatch(b: { qtyBase: number; baseUnit: string }): string {
   if (b.baseUnit === 'ml' && b.qtyBase >= 1000) return `${fmtCount(b.qtyBase / 1000)} l`;
   if (b.baseUnit === 'g' && b.qtyBase >= 1000) return `${fmtCount(b.qtyBase / 1000)} kg`;
