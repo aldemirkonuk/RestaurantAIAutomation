@@ -74,3 +74,23 @@ describe("componentRates options (r114 invoices-6)", () => {
     expect(batch(out.get(PUNCH)?.perBase)).toBeCloseTo(0.342857, 6);
   });
 });
+
+describe("a drink's sheet under a paper prices its made components with the paper (r114 invoices-6)", () => {
+  const SOUR = "c0000000-0000-4000-8000-0000000000e1";
+  const V_SOUR = "e0000000-0000-4000-8000-0000000000e1";
+  const withSour = () => {
+    const rows = withPunch();
+    rows.recipe_versions.push({ id: V_SOUR, restaurant_id: HOUSE_A, cocktail_id: SOUR, owner_kind: "cocktail", version: 1, yield_serves: 1, created_at: "2026-12-01" });
+    rows.recipe_lines.push(
+      line("c1", V_SOUR, HOUSE_A, 1, "Syrup", null, { role: "made", component_dish_id: SYRUP, qty_entered: 70, unit_code: "ml", qty_base: 700, base_unit: "ml10" }),
+    );
+    return rows;
+  };
+
+  it("70 ml of the syrup costs 0.20 with the sugar at the paper's 5.00, and is Not known without it", async () => {
+    const recipes = new RecipesService(fakeDb(withSour()).db);
+    // Syrup batch: 0.5 kg at 2.00 + 0.2 kg at 5.00 = 2.00 for 700 ml; 70 ml of it is 0.20.
+    expect(await recipes.cocktailCostUnder(HOUSE_A, SOUR, V_SOUR, SUGAR_AT_5)).toMatchObject({ perServe: 0.2, complete: true });
+    expect((await recipes.cocktailCostUnder(HOUSE_A, SOUR, V_SOUR)).perServe).toBeNull();
+  });
+});
