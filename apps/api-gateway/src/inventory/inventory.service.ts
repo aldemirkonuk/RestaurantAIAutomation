@@ -2032,8 +2032,12 @@ export class InventoryService {
     // desync from lots and get clobbered by the projection trigger on the next lot change.
     const updateData: Record<string, any> = {};
     if (dto.providerId !== undefined) updateData.provider_id = dto.providerId;
-    if (dto.thresholdMin !== undefined)
+    if (dto.thresholdMin !== undefined) {
       updateData.threshold_min = dto.thresholdMin;
+      // A par a person typed is the house's own (r113 g5): firstCount keeps it
+      // even at the system default of 3 or 6.
+      updateData.par_stated_at = new Date().toISOString();
+    }
     if (dto.thresholdMax !== undefined)
       updateData.threshold_max = dto.thresholdMax;
     if (dto.toastItemGuid !== undefined)
