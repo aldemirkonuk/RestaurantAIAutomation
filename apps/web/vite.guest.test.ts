@@ -34,6 +34,8 @@ function closure(entry: string): { files: Set<string>; bare: Set<string> } {
     const text = readFileSync(file, 'utf8');
     const from = /^\s*(?:import|export)\b[^;'"]*?\bfrom\s*['"]([^'"]+)['"]|^\s*import\s+['"]([^'"]+)['"]/gm;
     for (const m of text.matchAll(from)) {
+      // A type-only import is erased by the build: it puts nothing in the diner's page.
+      if (/^\s*(?:import|export)\s+type\b/.test(m[0])) continue;
       const spec = m[1] ?? m[2];
       const next = resolveImport(file, spec);
       if (next) walk(next);
