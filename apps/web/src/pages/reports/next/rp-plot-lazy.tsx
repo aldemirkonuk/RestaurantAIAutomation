@@ -31,6 +31,15 @@ function load(): Promise<Mod> {
   return loading;
 }
 
+/**
+ * r113 g1: start fetching the drawing module while the register data is still on its way, so a cold
+ * load runs route chunk and data beside the plot chunk, not one after another. A failed preload is
+ * swallowed: the Drawing asks again itself (and shows its own retry), exactly as before.
+ */
+export function preloadDrawings(): void {
+  load().catch(() => undefined);
+}
+
 const DID_NOT_ARRIVE: Failure = {
   status: null,
   message: 'the chart code did not arrive',
