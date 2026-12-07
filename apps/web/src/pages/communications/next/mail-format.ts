@@ -331,6 +331,12 @@ export interface MailMessage {
   /** The addresses the letter went to. Absent from a gateway that predates it. */
   toAddresses?: string[] | null;
   /**
+   * r114 mail-r113-8: who the letter copied, apart from To. Null when it is not
+   * known and for staff (toAddresses then holds To and Cc together); empty when
+   * it copied nobody. Absent from a gateway that predates it.
+   */
+  ccAddresses?: string[] | null;
+  /**
    * The files the letter carried (r28 mail gap 13). Absent from a gateway
    * that predates them: read as none known, never as "carried none".
    */
