@@ -10,14 +10,13 @@
  *
  * `days30` splits what left the shelf by cause, so a good's Usage card can say
  * sold apart from written off, given away and count corrections:
- *   sale                                -> sold   (sold may go negative, never clamped)
- *   return from the POS                 -> sold   (a void is written as a positive
- *                                          'return' with source 'pos'; it nets on
- *                                          ITS day, so a voided check is not sold)
+ *   sale out / void back (saleMove)     -> sold   (a void nets on ITS day, so a day
+ *                                          may go negative; never clamped)
+ *   a positive 'sale' row               -> other  (no writer makes one; not a void)
  *   waste                               -> wasted
  *   comp                                -> given
  *   adjustment, correction, reconciliation -> short (negative) / over (positive)
- *   purchase, return (not POS), transfer, initial -> not on the out chart
+ *   purchase, return out (negative), transfer, initial -> not on the out chart
  *   anything else                       -> other, and its type is named
  * A day is keyed on `transaction_date` (when the movement happened, e.g. a POS
  * sale dated by its check), falling back to `created_at`.
@@ -27,7 +26,6 @@ import { resolveZone } from "../calendar/zoned-time";
 export type LedgerRow = {
   quantity_change?: unknown;
   transaction_type?: unknown;
-  source?: unknown;
   transaction_date?: string | null;
   created_at?: string | null;
   /** Read only by splitBySource: the recipe draw's cocktail_id / recipe_version_id and a void's sale_key. */
@@ -51,11 +49,33 @@ type Cause = Exclude<keyof DayBar, "date">;
 const OFF_CHART = new Set(["purchase", "return", "transfer", "initial"]);
 const COUNT_FIX = new Set(["adjustment", "correction", "reconciliation"]);
 
+/**
+ * THE sold-less-voids rule (r114 inventory-6, DD-r114-53). Every reader of a
+ * good's sales from the ledger nets with THIS, so the Usage card's figure, its
+ * bars and Where it went cannot disagree on which rows are sold or voided:
+ *   'sale'   with quantity_change < 0  -> a sale  (stock out)
+ *   'return' with quantity_change > 0  -> a void  (stock back), whatever its
+ *                                         source; its metadata.sale_key only
+ *                                         says WHICH sale it undoes
+ *   anything else                      -> neither
+ * It is the rule the Usage card's own figure already uses:
+ * inventory_analytics.sold_30d = out_30d - back_30d
+ * (20270802100000_days_of_stock_from_real_use.sql:81-84), which is also the
+ * pace behind days of cover and reorder. Every void writer on main writes
+ * exactly this row ('return', source 'pos', +qty, {sale_key}: 20271020120000
+ * :127/:159, 20290406100700:101/:153). A positive 'sale' row (an old void form
+ * no writer makes) is NOT a void here, as it is not in sold_30d.
+ */
+export function saleMove(type: string, qty: number): "sale" | "void" | null {
+  if (type === "sale" && qty < 0) return "sale";
+  if (type === "return" && qty > 0) return "void";
+  return null;
+}
+
 /** Which bar a movement belongs to, or null when it is not on the out chart. */
-export function causeOf(type: string, qty: number, source?: unknown): Cause | null {
-  if (type === "sale") return "sold";
-  // The POS writes a void as a positive 'return' (source 'pos'); it undoes a sale.
-  if (type === "return" && source === "pos") return "sold";
+export function causeOf(type: string, qty: number): Cause | null {
+  if (saleMove(type, qty)) return "sold";
+  if (type === "sale") return "other";
   if (type === "waste") return "wasted";
   if (type === "comp") return "given";
   if (COUNT_FIX.has(type)) return qty < 0 ? "short" : "over";
@@ -182,7 +202,7 @@ export function bucketActivity(rows: LedgerRow[], timeZone: string, now: Date): 
 
     const bar = bars.get(at.date);
     if (bar) {
-      const cause = causeOf(type, qty, row.source);
+      const cause = causeOf(type, qty);
       if (cause === "over") bar.over += qty;
       else if (cause) bar[cause] -= qty;
       if (cause === "other") otherTypes.add(type || "(no type)");
@@ -226,20 +246,22 @@ export function bucketActivity(rows: LedgerRow[], timeZone: string, now: Date): 
  *                                                pours has no single drink, so it is never
  *                                                "sold as itself"; the drinks that drew its
  *                                                ml come from recipe_draws (pouredBy).
- *   any other sale row                         -> sold as itself at the till
- *                                                (an old positive void nets here)
+ *   any other sale row (out)                   -> sold as itself at the till
+ *   a positive sale row                        -> other (not a void: saleMove)
  *   waste / comp / count fixes / other types   -> written off / given / short / over / other
- *   'return' with metadata.sale_key            -> nets the group of the sale row
+ *   a void (saleMove: a positive 'return')     -> nets the group of the sale row
  *                                                carrying that key (metadata.sale_key, else
  *                                                the idempotency_key a whole-bottle POS sale
  *                                                keeps); a pour void (bottles_folded /
  *                                                bottles_restored) nets poured, since a pour
- *                                                sale row carries no key; any other key with
- *                                                no sale in the window goes to its own group,
- *                                                never dropped
+ *                                                sale row carries no key; a void with no key,
+ *                                                or no sale in the window, goes to its own
+ *                                                group, never dropped
+ *   a return out (negative)                    -> nothing (to the vendor)
  * Every qty is what LEFT the shelf, so found over is negative and a void gives
- * back. INVARIANT: total = sum of groups (withheld when the read was truncated), and the sale groups sum to
- * (minus every sale row) minus (every keyed void) in the window. Ledger
+ * back. INVARIANT: total = sum of groups (withheld when the read was truncated), and the sale groups
+ * (drink, dish, poured, till, void_before_window) sum to sold less voids by
+ * saleMove, the same figure as the days30 sold bars and inventory_analytics.sold_30d. Ledger
  * quantity, not recipe_draws.exact_micro, so the split adds up to the bars.
  */
 export type SourceKind = "drink" | "dish" | "poured" | "till" | "void_before_window" | "wasted" | "given" | "short" | "over" | "other";
@@ -302,21 +324,25 @@ export function splitBySource(rows: LedgerRow[], timeZone: string, now: Date, tr
     const meta = metaOf(row);
     inWindow.push({ row, qty, type, meta });
     const key = textOf(meta.sale_key) ?? textOf(row.idempotency_key);
-    if (type === "sale" && key && !byKey.has(key)) byKey.set(key, saleGroup(meta));
+    if (saleMove(type, qty) === "sale" && key && !byKey.has(key)) byKey.set(key, saleGroup(meta));
   }
 
   for (const { qty, type, meta } of inWindow) {
     const out = -qty;
-    if (type === "sale") {
+    const move = saleMove(type, qty);
+    if (move === "sale") {
       const [k, g] = saleGroup(meta);
       add(k, g, out);
-    } else if (type === "return") {
+    } else if (move === "void") {
+      // A void with no key, or whose sale is not in the window, is its own
+      // group: never dropped, never another drink's.
       const key = textOf(meta.sale_key);
-      if (!key) continue; // a return to the vendor is not a void
-      const sale = byKey.get(key);
+      const sale = key ? byKey.get(key) : undefined;
       if (sale) add(sale[0], sale[1], out);
       else if (meta.bottles_folded !== undefined || meta.bottles_restored !== undefined) add("poured", { kind: "poured" }, out);
       else add("void_before_window", { kind: "void_before_window" }, out);
+    } else if (type === "return") {
+      continue; // a return out to the vendor: not a void, not on the chart
     } else {
       const cause = causeOf(type, qty);
       if (cause && cause !== "sold") add(cause, { kind: cause }, out);

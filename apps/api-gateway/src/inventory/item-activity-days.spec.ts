@@ -9,6 +9,7 @@ import { InventoryService } from "./inventory.service";
 import {
   bucketActivity,
   causeOf,
+  saleMove,
   houseZoneOrRefuse,
   lastHouseDays,
   readLedgerPages,
@@ -90,28 +91,34 @@ describe("days30 in the house's own day", () => {
     expect(read.truncated).toBe(true);
   });
 
-  it("a POS void is a positive 'return' row with source 'pos': it nets on its own day, sold goes negative, never clamped", () => {
+  it("a void is a positive 'return' row: it nets on its own day, sold goes negative, never clamped", () => {
     const rows: LedgerRow[] = [
-      { quantity_change: -3, transaction_type: "sale", source: "pos", transaction_date: "2026-11-19T17:00:00Z" },
-      { quantity_change: 1, transaction_type: "return", source: "pos", transaction_date: "2026-11-20T09:00:00Z" },
+      { quantity_change: -3, transaction_type: "sale", transaction_date: "2026-11-19T17:00:00Z" },
+      { quantity_change: 1, transaction_type: "return", transaction_date: "2026-11-20T09:00:00Z" },
     ];
     const b = bucketActivity(rows, "Europe/Istanbul", new Date("2026-11-21T12:00:00Z"));
     expect(bar(b.days30, "2026-11-19")?.sold).toBe(3);
     expect(bar(b.days30, "2026-11-20")?.sold).toBe(-1);
   });
 
-  it("a sale and its void the same day net to nothing sold; a non-POS return stays off the chart", () => {
+  it("sold is the Usage figure's own rule (saleMove): sales out less every positive return; a return out and a positive sale row are not voids (r114 inventory-6)", () => {
     const rows: LedgerRow[] = [
-      { quantity_change: -2, transaction_type: "sale", source: "pos", transaction_date: "2026-12-02T10:00:00Z" },
-      { quantity_change: 2, transaction_type: "return", source: "pos", transaction_date: "2026-12-02T10:05:00Z" },
-      { quantity_change: 5, transaction_type: "return", source: "manual", transaction_date: "2026-12-02T11:00:00Z" },
+      { quantity_change: -2, transaction_type: "sale", transaction_date: "2026-12-02T10:00:00Z" },
+      { quantity_change: 2, transaction_type: "return", transaction_date: "2026-12-02T10:05:00Z" },
+      { quantity_change: 5, transaction_type: "return", transaction_date: "2026-12-02T11:00:00Z" },
+      { quantity_change: -6, transaction_type: "return", transaction_date: "2026-12-02T12:00:00Z" },
+      { quantity_change: 1, transaction_type: "sale", transaction_date: "2026-12-02T13:00:00Z" },
     ];
     const b = bucketActivity(rows, "Europe/Istanbul", new Date("2026-12-03T09:00:00Z"));
-    expect(bar(b.days30, "2026-12-02")?.sold).toBe(0);
-    expect(b.days30.reduce((n, d) => n + d.sold + d.other, 0)).toBe(0);
-    expect(causeOf("return", 2, "pos")).toBe("sold");
-    expect(causeOf("return", 2, "manual")).toBeNull();
-    expect(causeOf("return", 2)).toBeNull();
+    expect(bar(b.days30, "2026-12-02")?.sold).toBe(-5);
+    expect(bar(b.days30, "2026-12-02")?.other).toBe(-1);
+    expect(b.otherTypes).toEqual(["sale"]);
+    expect(saleMove("sale", -2)).toBe("sale");
+    expect(saleMove("return", 2)).toBe("void");
+    expect(saleMove("return", -6)).toBeNull();
+    expect(saleMove("sale", 1)).toBeNull();
+    expect(causeOf("return", -6)).toBeNull();
+    expect(causeOf("sale", 1)).toBe("other");
   });
 
   it("an Antalya house and a UTC house put a 23:30 UTC sale on different days, and the heat hours follow the house clock", () => {
