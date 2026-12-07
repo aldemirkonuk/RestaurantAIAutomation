@@ -82,10 +82,7 @@ export class PaperSplitService {
           ? "This paper is marked paid, so it stays one paper. Nothing was split."
           : `This paper is ${p.verified_at ? "verified" : String(p.status)}, so it stays one paper. Nothing was split.`,
       );
-    // The children are made unlinked. A bundle that is matched to a delivery
-    // (or to an order) keeps pricing that delivery as one combined paper once it
-    // is superseded, and checking a child would seal nothing. Until the links
-    // can be moved, it is not split.
+    // The children are made unlinked, so a matched bundle is not split yet.
     for (const [table, what] of [
       ["document_deliveries", "delivery"],
       ["procurement_document_links", "order"],
@@ -138,10 +135,8 @@ export class PaperSplitService {
       };
     };
     const parts: SplitPart[] = [];
-    // A range that prints the bundle's OWN (house, vendor, type, number) hits
-    // the number index, and the intake answers with the bundle itself as the
-    // earlier paper. Nothing was filed for it. It is filed again once the
-    // bundle is superseded, which frees the number.
+    // A range that prints the bundle's own number comes back as the bundle:
+    // nothing was filed. It is filed again once the bundle is superseded.
     const aboutBundle: number[] = [];
     for (let i = 0; i < ranges.length; i++) {
       const part = await fileRange(i);
