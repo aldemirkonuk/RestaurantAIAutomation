@@ -89,12 +89,13 @@ describe('the menu printed for the guests', () => {
         line({ id: 'c', name: 'Barolo', category: 'red', bottle_price: 1300, line_no: 2 }),
         line({ id: 'd', name: 'Cola', category: 'soft drink', bottle_price: 60, line_no: 3 }),
         line({ id: 'e', name: 'Izgara', category: 'ızgara çeşitleri', bottle_price: 300, line_no: 4, kitchen_line: true }),
+        line({ id: 'f', name: 'Meze', category: 'ilk yemekler', bottle_price: 120, line_no: 5, kitchen_line: true }),
       ],
     });
     mount();
     await waitFor(() => expect(print).toHaveBeenCalledTimes(1));
     expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
-      'Çorbalar', 'White wine', 'Red wine', 'Soft drinks', 'Izgara Çeşitleri',
+      'Çorbalar', 'White wine', 'Red wine', 'Soft drinks', 'Izgara Çeşitleri', 'İlk Yemekler',
     ]);
   });
 
