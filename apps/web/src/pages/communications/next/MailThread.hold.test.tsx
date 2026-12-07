@@ -153,6 +153,34 @@ describe('who has a Mail thread, in the thread', () => {
     );
   });
 
+  it('the open "Give to…" list has a Cancel, and Escape closes only that list wherever focus is (r113 mail-r113-6)', async () => {
+    heldNow = AYSE;
+    mount();
+    const give = await screen.findByTestId('thread-give');
+    fireEvent.click(give);
+    await screen.findByRole('list', { name: 'Give this thread to' });
+    fireEvent.click(screen.getByTestId('thread-give-cancel'));
+    expect(screen.queryByRole('list', { name: 'Give this thread to' })).toBeNull();
+    expect(screen.queryByTestId('thread-give-cancel')).toBeNull();
+    expect(document.activeElement).toBe(give);
+    // Escape with focus on the Give button itself (not inside the list) closes it, and does not leave the thread.
+    fireEvent.click(give);
+    await screen.findByRole('list', { name: 'Give this thread to' });
+    const outer = vi.fn();
+    document.addEventListener('keydown', outer);
+    fireEvent.keyDown(give, { key: 'Escape' });
+    document.removeEventListener('keydown', outer);
+    expect(screen.queryByRole('list', { name: 'Give this thread to' })).toBeNull();
+    expect(outer).not.toHaveBeenCalled();
+    expect(api.post).not.toHaveBeenCalled();
+    // With no list open, Escape is not swallowed.
+    const again = vi.fn();
+    document.addEventListener('keydown', again);
+    fireEvent.keyDown(give, { key: 'Escape' });
+    document.removeEventListener('keydown', again);
+    expect(again).toHaveBeenCalled();
+  });
+
   it('giving a thread nobody has sends no take-over', async () => {
     api.post.mockResolvedValue({ data: { key: 'gm:t1', with: 'vendor:p1', heldBy: AYSE } });
     mount();
