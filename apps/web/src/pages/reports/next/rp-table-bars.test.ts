@@ -119,7 +119,7 @@ describe('where the bar sits (r113-6)', () => {
     expect(rule(".rp-table td[data-bar='true']")).toMatch(/padding-bottom:\s*9px/);
   });
 
-  it('[REVERT-FAILS] 264..303 stay a zero-based scale: the smallest is 87% of the largest, as the figures say', () => {
+  it('264..303 stay a zero-based scale: the smallest is 87% of the largest, as the figures say', () => {
     const d = barDomain([264, 280, 303]);
     expect(cellBar(264, d)!.width).toBeCloseTo(264 / 303, 9);
     expect(cellBar(264, d)!.left).toBe(0);
