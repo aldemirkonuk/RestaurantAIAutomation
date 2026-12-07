@@ -100,6 +100,9 @@ class _Query:
         return SimpleNamespace(data=rows)
 
 
+HOUSE = "house-1"
+
+
 def _agent(rows):
     store = {"rows": rows, "inserted": [], "queries": []}
     agent = EmailParsingAgent.__new__(EmailParsingAgent)
@@ -115,9 +118,13 @@ async def test_a_bracketed_in_reply_to_finds_a_row_stored_bare():
     agent, store = _agent(
         [{"id": "row-1", "order_id": "o-1", "thread_id": "t-1", "message_id": "v1@x"}]
     )
-    match = await agent._match_by_headers("<v1@x>", "")
+    match = await agent._match_by_headers("<v1@x>", "", HOUSE)
     assert match == {"order_id": "o-1", "thread_id": "t-1", "parent_id": "row-1"}
-    assert store["queries"][0] == [("in", "message_id", ["<v1@x>", "v1@x"])]
+    # The lookup is held to the letter's own house before the id is matched.
+    assert store["queries"][0] == [
+        ("eq", "restaurant_id", HOUSE),
+        ("in", "message_id", ["<v1@x>", "v1@x"]),
+    ]
 
 
 @pytest.mark.asyncio
@@ -125,7 +132,7 @@ async def test_a_bare_reference_finds_a_row_stored_bracketed():
     agent, _ = _agent(
         [{"id": "row-2", "order_id": "o-2", "thread_id": "t-2", "message_id": "<v2@x>"}]
     )
-    match = await agent._match_by_headers("", "<root@x> v2@x")
+    match = await agent._match_by_headers("", "<root@x> v2@x", HOUSE)
     assert match["parent_id"] == "row-2"
 
 
@@ -137,7 +144,6 @@ async def test_the_parsed_letter_is_stored_in_the_canonical_shape():
         "_match_by_headers",
         "_match_by_context",
         "_find_provider_by_email",
-        "_get_restaurant_id",
         "_generate_thread_summary",
     ):
         setattr(agent, name, AsyncMock(return_value=None))
@@ -149,6 +155,7 @@ async def test_the_parsed_letter_is_stored_in_the_canonical_shape():
             "body": "Fine.",
             "message_id_header": " jo-1@vendor.example ",
             "in_reply_to": "<house-1@wineops.ai>",
+            "restaurant_id": HOUSE,
         }
     )
     row = store["inserted"][0]
