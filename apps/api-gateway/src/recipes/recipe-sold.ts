@@ -162,7 +162,13 @@ export type ListSold =
       from: string;
       to: string;
       drinks: Record<string, ListDrinkSold>;
+      /**
+       * Over EVERY drink this house has recorded, retired ones too (their checks are the house's). `sold` counts a
+       * drink that nets below zero from refunds as 0, the rule the pour card uses, so the two cards agree.
+       */
       totals: { sold: number; given: number; unreadLines: number };
+      /** Serves (same rule) of retired drinks: in `totals`, in no entry of `drinks`, left out of the pour cost. */
+      retiredSold: number;
       source: string;
     }
   | { readable: false; reason: string };
@@ -174,8 +180,9 @@ const LIST_PAGE = 1000;
  * Every drink on the house's list with its last 30 house days (r113 drinks-g1, the list's KPI cards and g3's
  * prep from what sold). The SAME reader as one drink's card (`readHouseZone` + `readSalesByDay`): one
  * `recipe_sales_by_day` call returns every drink as one jsonb, so no sale is cut at 1,000 rows; the list's
- * own drinks are read page by page. Only this house's drinks that are not retired are answered, so a sale
- * stamped with a drink since retired (or any id the house does not hold) is never counted.
+ * own drinks are read page by page. `drinks` answers only this house's drinks that are not retired; a retired
+ * drink's sales are still the house's, so they are in `totals` and named in `retiredSold`. An id the house does
+ * not hold is never counted.
  *
  * No zone is `{ readable: false }`, never UTC. A database read that fails is a 503 with a sentence, never 0.
  */
@@ -185,17 +192,16 @@ export async function readListSold(client: Client, restaurantId: string, now: Da
   const to = houseDate(now, z.zone);
   const from = addDays(to, -(SOLD_DAYS - 1));
 
-  const list: Array<{ id: string; created_at: string | null }> = [];
+  const list: Array<{ id: string; created_at: string | null; deleted_at: string | null }> = [];
   for (let at = 0; ; at += LIST_PAGE) {
     const { data, error } = await client
       .from("cocktails")
-      .select("id, created_at")
+      .select("id, created_at, deleted_at")
       .eq("restaurant_id", restaurantId)
-      .is("deleted_at", null)
       .order("id", { ascending: true })
       .range(at, at + LIST_PAGE - 1);
     if (error) throw new ServiceUnavailableException(LIST_SOLD_UNREAD);
-    const rows = (data ?? []) as Array<{ id: string; created_at: string | null }>;
+    const rows = (data ?? []) as Array<{ id: string; created_at: string | null; deleted_at: string | null }>;
     list.push(...rows);
     if (rows.length < LIST_PAGE) break;
   }
@@ -210,6 +216,7 @@ export async function readListSold(client: Client, restaurantId: string, now: Da
   const r = (n: number) => Math.round(n * 1000) / 1000;
   const drinks: Record<string, ListDrinkSold> = {};
   const totals = { sold: 0, given: 0, unreadLines: 0 };
+  let retiredSold = 0;
   for (const row of list) {
     const mine = sales.get(row.id) ?? new Map<string, DayCell>();
     const recent: ListDrinkSold["recent"] = [];
@@ -226,6 +233,15 @@ export async function readListSold(client: Client, restaurantId: string, now: Da
       given += cell[1];
       unread += cell[2];
     }
+    // One rule for a drink that nets below zero from refunds: it counts 0 in the total, as on the pour card.
+    const serves = Math.max(sold, 0);
+    totals.sold += serves;
+    totals.given += given;
+    totals.unreadLines += unread;
+    if (row.deleted_at) {
+      retiredSold += serves;
+      continue;
+    }
     const created = row.created_at ? new Date(row.created_at) : null;
     drinks[row.id] = {
       sold: r(sold),
@@ -234,9 +250,6 @@ export async function readListSold(client: Client, restaurantId: string, now: Da
       added: created && Number.isFinite(created.getTime()) ? houseDate(created, z.zone) : null,
       recent,
     };
-    totals.sold += sold;
-    totals.given += given;
-    totals.unreadLines += unread;
   }
   return {
     readable: true,
@@ -245,6 +258,7 @@ export async function readListSold(client: Client, restaurantId: string, now: Da
     to,
     drinks,
     totals: { sold: r(totals.sold), given: r(totals.given), unreadLines: totals.unreadLines },
+    retiredSold: r(retiredSold),
     source: SOLD_SOURCE,
   };
 }

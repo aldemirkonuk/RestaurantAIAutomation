@@ -707,7 +707,10 @@ export type ListSold =
       from: string;
       to: string;
       drinks: Record<string, ListDrinkSold>;
+      /** Over every drink the house has recorded, retired ones too; a drink netting below zero counts 0. */
       totals: { sold: number; given: number; unreadLines: number };
+      /** Serves of retired drinks: in `totals`, in no entry of `drinks`. */
+      retiredSold: number;
       source: string;
     }
   | { readable: false; reason: string };
