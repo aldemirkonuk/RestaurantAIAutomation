@@ -42,7 +42,7 @@ function Outline() {
   return <div className="rp-plot-outline" role="status" aria-label="Drawing the chart" />;
 }
 
-function drawing<K extends 'CatPlot' | 'ComboPlot' | 'PointPlot' | 'FlatCats'>(name: K) {
+function drawing<K extends 'CatPlot' | 'ComboPlot' | 'PointPlot' | 'FlatCats' | 'BridgePlot'>(name: K) {
   return function Drawing(props: ComponentProps<Mod[K]>) {
     const [mod, setMod] = useState<Mod | null>(loaded);
     const [failed, setFailed] = useState(false);
@@ -75,3 +75,5 @@ export const ComboPlot = drawing('ComboPlot');
 export const PointPlot = drawing('PointPlot');
 /** Full screen's drawing with "Draw only these days" (r110 g1, #2624): recharts too, so it waits like the rest. */
 export const FlatCats = drawing('FlatCats');
+/** "What moved it" (r114 g2): the weekday bridge, recharts too. */
+export const BridgePlot = drawing('BridgePlot');

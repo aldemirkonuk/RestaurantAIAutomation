@@ -24,6 +24,7 @@
  *     than resting them on the floor at zero.
  */
 
+import type { BridgeAnswer } from './rp-bridge';
 import type { ReactNode } from 'react';
 
 /** One point of a categorical or dated series. `null` is a gap, never a zero. */
@@ -206,6 +207,12 @@ export interface AnalysisView {
   points?: PointSeries;
   matrix?: MatrixSeries;
   table?: TableSpec;
+  /**
+   * "What moved it" (r114 g2): the change against the compared window, weekday by
+   * weekday, or the sentence saying why it is not broken down. Absent when nothing
+   * is compared, and then the drawing is not offered.
+   */
+  bridge?: BridgeAnswer;
   /** Replaces the table rendering for an analysis whose rows are not a grid. */
   node?: ReactNode;
   figures: Fig[];

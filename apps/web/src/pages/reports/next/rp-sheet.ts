@@ -58,6 +58,7 @@ export const GRAPH_TYPES = [
   'scatter',
   'table',
   'figure',
+  'bridge',
 ] as const;
 
 export type GraphType = (typeof GRAPH_TYPES)[number];
@@ -76,6 +77,7 @@ export const GRAPH_LABEL: Record<GraphType, string> = {
   scatter: 'Scatter',
   table: 'Table',
   figure: 'One figure',
+  bridge: 'What moved it',
 };
 
 export interface Slot {
