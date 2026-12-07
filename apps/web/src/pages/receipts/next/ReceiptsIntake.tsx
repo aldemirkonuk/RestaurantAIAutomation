@@ -282,8 +282,9 @@ export function ReceiptsIntake(props: {
     if (!joined.length) return;
     const rows = joined.map((i) => ({ key: i.key, name: itemName(i), kind: 'waiting' as const }));
     // A new batch on an idle strip replaces the last batch's list; a batch
-    // dropped while filing joins the list being filed.
-    const joinsRunningBatch = draining.current;
+    // dropped while filing, or while earlier papers wait for a signal, joins
+    // the list being filed.
+    const joinsRunningBatch = draining.current || queue.current.length > 0;
     if (!joinsRunningBatch) kept.current.clear();
     setOutcomes((prev) => (joinsRunningBatch ? [...prev, ...rows] : rows));
     queue.current.push(...joined);
