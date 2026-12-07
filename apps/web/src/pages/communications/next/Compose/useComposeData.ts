@@ -29,6 +29,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../../../../contexts/AuthContext';
 import { apiClient } from '../../../../services/api/client';
 import { readSignature, signatureKey, type SignatureRead } from '../MailSignature';
+import { useLetterSenderRead } from '../letter-sender-read';
 
 export interface SenderIdentity {
   kind: 'house_mailbox' | 'mudavym_subdomain' | 'none' | 'unknown';
@@ -166,19 +167,9 @@ export function useComposeData(enabled = true) {
   const restaurantId = activeRestaurantId ?? user?.restaurantId ?? '';
   const queryClient = useQueryClient();
 
-  const senderQ = useQuery<SenderIdentity>({
-    queryKey: ['house-letter-sender', restaurantId],
-    queryFn: async () => {
-      const { data } = await apiClient.get<SenderIdentity>('/communications/letters/sender');
-      return data;
-    },
-    staleTime: 60_000,
-    // Ask once the house is known: the key carries it, so a read made before
-    // the session answered was a second request under a new key (perf-p1-5).
-    enabled: enabled && Boolean(restaurantId),
-    // App.tsx's global 'always' would override the staleTime above.
-    refetchOnMount: true,
-  });
+  // The one sender read (letter-sender-read.ts): asked once the house is
+  // known, since the key carries it (perf-p1-5).
+  const senderQ = useLetterSenderRead(restaurantId, { enabled: enabled && Boolean(restaurantId) });
 
   // r110 g3: the signature of the address letters leave from; the server answers owners and managers only.
   const sigAddress = senderQ.data?.sendable ? (senderQ.data.address ?? '').toLowerCase() : '';
@@ -323,17 +314,7 @@ export function useLetterSenderStanding(): {
 } {
   const { user, activeRestaurantId } = useAuth();
   const restaurantId = activeRestaurantId ?? user?.restaurantId ?? '';
-  const senderQ = useQuery<SenderIdentity>({
-    queryKey: ['house-letter-sender', restaurantId],
-    queryFn: async () => {
-      const { data } = await apiClient.get<SenderIdentity>('/communications/letters/sender');
-      return data;
-    },
-    staleTime: 60_000,
-    // App.tsx's global 'always' would override the staleTime above.
-    refetchOnMount: true,
-    enabled: Boolean(restaurantId),
-  });
+  const senderQ = useLetterSenderRead(restaurantId, { enabled: Boolean(restaurantId) });
   const standing = senderQ.data?.sendOrAsk;
   return {
     restaurantId,
