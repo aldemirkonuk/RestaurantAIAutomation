@@ -386,8 +386,19 @@ export function tillFigures(input: {
       itemsNotInHouse: items.length - mine.length,
     };
     const total = mine.reduce((s, i) => s + num(i.sales), 0);
+    // Lines that name a stocked item. Read only when the read counts its
+    // lines: an older read without the count keeps the sum (r114 reports-1).
+    const readLines = num(sales.lines);
+    const stockedLines = Number.isFinite(readLines)
+      ? readLines - salesCoverage.unmappedLines - salesCoverage.unreadableLines
+      : null;
     if (salesCoverage.checks === 0) {
       revenueBasis = `net till sales of stocked items (${windowDays}d) — null: no closed check in the window`;
+    } else if (stockedLines === 0) {
+      // Checks closed and not one line named a stocked item: the till's
+      // buttons are not matched to goods, so a sum over the matched lines is
+      // a sum over none. $0 would say the house sold no stock (r114 reports-1).
+      revenueBasis = `net till sales of stocked items (${windowDays}d) — null: ${plural(salesCoverage.checks, "check")} closed and no till line names a stocked item, so what the stock sold is not known. It is read once the till's items are matched to goods`;
     } else if (salesCoverage.unreadableLines > 0) {
       revenueBasis = `net till sales of stocked items (${windowDays}d) — null: ${plural(salesCoverage.unreadableLines, "till line")} could not be read, so a total would be a floor`;
     } else if (!Number.isFinite(total)) {

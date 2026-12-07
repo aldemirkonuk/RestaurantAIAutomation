@@ -639,7 +639,7 @@ function writeLedger(payload: unknown): ExportDoc {
     figures: [
       // Cost-math lane 3.1: what sold and what it cost come from the till;
       // what was bought keeps its own name and feeds no ratio.
-      f("Sold, net (365d)", figure(d.revenue, withheld ?? "No closed check, or a till line could not be read"), "money"),
+      f("Sold, net (365d)", figure(d.revenue, withheld ?? "No closed check, no till line names a stocked item, or a till line could not be read"), "money"),
       f("What it cost (365d)", figure(d.cogs, withheld ?? costGap ?? "The till moved no stocked item, or its movements could not be read"), "money"),
       f("Kept", figure(d.grossMarginDollars, both), "money"),
       f("Kept, of sales", figure(d.grossMargin, both), "ratio"),
