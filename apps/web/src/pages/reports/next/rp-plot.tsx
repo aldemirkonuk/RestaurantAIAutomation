@@ -74,7 +74,7 @@ import {
 import { tipMotion, useAfterPaint, useDrawIn } from './rp-draw';
 import { EM, MONO } from './rp-format';
 import { choose, planCombo, type ComboPick, type ComboPlan, type ComboRow } from './rp-combo';
-import type { CatSeries, Point, PointSeries } from './rp-view';
+import type { Cat, CatSeries, Point, PointSeries, Ref } from './rp-view';
 import { NO_STRETCH, stretchSpan, stretchStep } from './rp-stretch';
 import { zoomAllLabel, zoomKey, zoomNote, zoomOffered, zoomSeries, zoomSpan } from './rp-zoom';
 
@@ -333,9 +333,12 @@ function Plot({
   legend,
   zoom,
   settled = false,
+  across = false,
 }: {
   children: ReactNode;
   label: string;
+  /** Ranked bars drawn across (r112 g1): Up and Down walk the rows too. */
+  across?: boolean;
   /** The series buttons, when the drawing carries two or more (r109 g4). */
   legend?: ReactNode;
   /** The slot is drawn, the drawing is not yet (`useAfterPaint`): a heavy plot's first frame. */
@@ -364,7 +367,8 @@ function Plot({
   const [hidden, setHidden] = useState(false);
   const tip = useMemo(() => ({ say: setSaid, hidden }), [hidden]);
   const onKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') setHidden(false);
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || (across && (e.key === 'ArrowUp' || e.key === 'ArrowDown')))
+      setHidden(false);
     else if (e.key === 'Escape' && said !== '' && !hidden) {
       // The tip was showing: this Escape is for it. The full-screen view reads `defaultPrevented`, so it stays up.
       e.preventDefault();
@@ -879,6 +883,236 @@ export function thinCats<
   return [...must].sort((a, b) => a - b).map((i) => data[i]);
 }
 
+/* ─────────────────────────────────── ranked bars drawn across (r112 g1) ───── */
+
+/**
+ * A ranking of 30 rows or fewer is drawn across, so every name reads. Upright,
+ * the category axis kept its first and last label and thinned the middle
+ * (`tickInterval`), and the room's ten tables lost every other name (WALK-r111
+ * finding 6). Across, each row has its own line for its name. Time series never
+ * draw across (they carry no `rank`), nor do a till's stretch or a goal's
+ * bullet ticks, and more than 30 rows (full screen) stay upright.
+ */
+export const ACROSS_MAX = 30;
+
+/** The name column never takes more than this share of the plot; a longer name ends in an ellipsis. */
+export const ACROSS_LABEL_SHARE = 0.4;
+
+/** A bar's figure is printed at its end only when its band is at least this tall (px). */
+export const ACROSS_VALUE_BAND = 16;
+
+/** recharts' own height for a number axis under the plot. */
+const X_AXIS_PX = 30;
+
+export function drawsAcross(series: CatSeries, kind: 'line' | 'area' | 'bars', drawn: number): boolean {
+  return kind === 'bars' && series.rank != null && drawn <= ACROSS_MAX && !series.markLabel && series.stretch == null;
+}
+
+/** The name column: the longest name at tick size, capped at 40% of the plot's width. */
+export function acrossLabelWidth(labels: ReadonlyArray<string>, plotWidth: number): number {
+  const longest = labels.reduce((n, l) => Math.max(n, l.length), 0);
+  return Math.max(24, Math.min(Math.ceil(longest * TICK_GLYPH_PX) + 8, Math.floor(plotWidth * ACROSS_LABEL_SHARE)));
+}
+
+/** A name cut to its column, ending in an ellipsis; the whole name is in the tick's title and the tip. */
+export function fitLabel(label: string, width: number): string {
+  const room = Math.max(2, Math.floor((width - 8) / TICK_GLYPH_PX));
+  return label.length <= room ? label : `${label.slice(0, room - 1).trimEnd()}\u2026`;
+}
+
+/** The number axis always takes in 0, so a bar runs from zero and a negative one runs left from it. */
+export const ACROSS_DOMAIN = [(lo: number) => Math.min(0, lo), (hi: number) => Math.max(0, hi)] as const;
+
+/**
+ * The same axis with room for a negative bar's figure. A negative bar's value
+ * label is anchored 'end' at its tip and runs LEFT, and the most negative bar
+ * reaches the domain's low end, which is the plot's left edge: the figure would
+ * be drawn over the names on the axis. The low end is moved out so the lowest tip
+ * stands `share` of the plot's width in from the edge, a share the figure fills.
+ */
+export function acrossDomainWithRoom(values: ReadonlyArray<number>, share: number): [number, number] {
+  const lo = Math.min(0, ...values);
+  const hi = Math.max(0, ...values);
+  if (lo >= 0) return [0, hi];
+  const f = Math.min(0.5, Math.max(0, share));
+  return [(lo - f * hi) / (1 - f), hi];
+}
+
+const ACROSS_CLASS = 'rp-bar--x';
+
+function AcrossTick(props: {
+  x?: number;
+  y?: number;
+  payload?: { value?: unknown; index?: number };
+  room: number;
+  fulls: ReadonlyArray<string>;
+}) {
+  const { x = 0, y = 0, payload, room, fulls } = props;
+  const name = String(payload?.value ?? '');
+  const shown = fitLabel(name, room);
+  const full = fulls[payload?.index ?? -1] ?? name;
+  return (
+    <text
+      x={x}
+      y={y}
+      dy="0.32em"
+      textAnchor="end"
+      className="rp-across-tick"
+      fill="var(--ink-3)"
+      fontSize={TICK_PX}
+      fontFamily={MONO}
+    >
+      {shown !== name && <title>{full}</title>}
+      {shown}
+    </text>
+  );
+}
+
+type AcrossRow = Cat & { shown: number | null; isProjected: boolean };
+
+/**
+ * The bars, across. ResponsiveContainer hands this its size, so the name
+ * column and the value labels are fitted to the real plot. recharts 2.15's
+ * keyboard layer walks only an upright chart (AccessibilityManager returns
+ * early for `layout="vertical"`), so the walk is kept here: focus reads rank 1,
+ * Down or Right the next row, Up or Left the one before, through the Tooltip's
+ * `defaultIndex`, which is the same tip and the same spoken line a pointer gets.
+ */
+function AcrossBars({
+  width = 0,
+  height = 0,
+  rows,
+  format,
+  refs,
+  prior,
+  tip,
+}: {
+  width?: number;
+  height?: number;
+  rows: AcrossRow[];
+  format: (v: number) => string;
+  refs: ReadonlyArray<Ref>;
+  prior: boolean;
+  tip: ReactNode;
+}) {
+  const [kbd, setKbd] = useState<number | null>(null);
+  const room = acrossLabelWidth(
+    rows.map((r) => r.label),
+    width,
+  );
+  const band = (height - MARGIN.top - MARGIN.bottom - X_AXIS_PX) / Math.max(rows.length, 1);
+  const labelled = band >= ACROSS_VALUE_BAND;
+  const values = rows.map((r) => r.shown).filter((v): v is number => typeof v === 'number');
+  const valueRoom = labelled && values.length > 0 ? gutterFor(values.map(format)) : 0;
+  const margin = {
+    top: MARGIN.top,
+    bottom: MARGIN.bottom,
+    right: labelled ? valueRoom : 12,
+    left: MARGIN.left,
+  };
+  // A negative figure runs left from its tip: its room is inside the domain, not
+  // outside the axis, where it would sit over the names (acrossDomainWithRoom).
+  const plotPx = Math.max(1, width - margin.left - margin.right - room);
+  const domain = labelled && values.some((v) => v < 0) ? acrossDomainWithRoom(values, valueRoom / plotPx) : ACROSS_DOMAIN;
+  const last = rows.length - 1;
+  const onKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    const step = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1 : 0;
+    if (step === 0 || last < 0) return;
+    e.preventDefault();
+    setKbd((k) => Math.min(last, Math.max(0, (k ?? 0) + step)));
+  };
+  return (
+    <div
+      className="rp-across"
+      style={{ width, height }}
+      onKeyDown={onKeyDown}
+      onFocus={() => setKbd((k) => k ?? 0)}
+      onMouseMove={kbd != null ? () => setKbd(null) : undefined}
+    >
+      <BarChart accessibilityLayer layout="vertical" width={width} height={height} data={rows} margin={margin}>
+        <CartesianGrid horizontal={false} {...GRID} />
+        <XAxis
+          type="number"
+          {...AXIS}
+          domain={domain as unknown as [never, never]}
+          tickFormatter={(v: number) => format(v)}
+          minTickGap={26}
+        />
+        <YAxis
+          type="category"
+          dataKey="label"
+          {...AXIS}
+          width={room}
+          interval={0}
+          tick={<AcrossTick room={room} fulls={rows.map((r) => r.full ?? r.label)} />}
+        />
+        <Tooltip
+          wrapperStyle={tipWrapper(room)}
+          {...tipMotion()}
+          filterNull={false}
+          cursor={{ fill: 'var(--seal-tint)' }}
+          content={tip as never}
+          {...(kbd != null ? { defaultIndex: kbd } : {})}
+        />
+        {refs.map((r) => (
+          <ReferenceLine
+            key={r.label}
+            x={r.y ?? undefined}
+            y={r.x ?? undefined}
+            {...(r.x != null ? SEAM : RULE)}
+            label={{ value: r.label, position: 'insideTopRight', fill: 'var(--ink-4)', fontSize: TICK_PX, fontFamily: MONO }}
+          />
+        ))}
+        <Bar dataKey="shown" radius={[0, 3, 3, 0]} isAnimationActive={false}>
+          {labelled && (
+            <LabelList
+              dataKey="shown"
+              position="right"
+              className="rp-bar-value"
+              formatter={(v: unknown) => (typeof v === 'number' ? format(v) : '')}
+              style={{ fontFamily: MONO, fontSize: TICK_PX, fontVariantNumeric: 'tabular-nums', fill: 'var(--ink-2)' }}
+            />
+          )}
+          {rows.map((r, i) => {
+            const cls = [ACROSS_CLASS, negClass(r.shown)].filter(Boolean).join(' ');
+            return r.isProjected ? (
+              <Cell
+                key={`${i}:${r.label}`}
+                fill="var(--seal-tint)"
+                stroke="var(--seal-deep)"
+                strokeDasharray="3 2"
+                data-projected="true"
+                className={cls}
+                style={stagger(i, rows.length)}
+              />
+            ) : (
+              <Cell
+                key={`${i}:${r.label}`}
+                fill="var(--seal)"
+                fillOpacity={r.part ? PART_OPACITY : undefined}
+                data-projected="false"
+                data-part={r.part ? 'true' : undefined}
+                className={cls}
+                style={stagger(i, rows.length)}
+              />
+            );
+          })}
+        </Bar>
+        {prior && (
+          <Bar
+            dataKey="prior"
+            fill="transparent"
+            stroke="var(--seal-deep)"
+            strokeDasharray="3 2"
+            radius={[0, 3, 3, 0]}
+            isAnimationActive={false}
+            data-prior="true"
+          />
+        )}
+      </BarChart>
+    </div>
+  );
+}
 /** More drawn points than this (a 365-day till: 124 bars) mount a frame after the tap, not in it. */
 export const HOLD_OVER = 100;
 
@@ -1083,6 +1317,19 @@ export function CatPlot({
             : null,
       isProjected: d.value == null && d.projected != null,
     }));
+    if (drawsAcross(series, kind, rows.length)) {
+      return (
+        <Plot label={label} caption={caption} held={held} legend={legend} zoom={zoom} settled={settled} across>
+          <AcrossBars
+            rows={rows}
+            format={format}
+            refs={refs ?? []}
+            prior={hasPrior && lg.on('prior')}
+            tip={<Tip unit={unit} format={format} projectedLabel={projectedLabel} priorLabel={priorLabel} />}
+          />
+        </Plot>
+      );
+    }
     const labelled = rows.length <= LABEL_BARS_MAX;
     return (
       <Plot label={label} caption={caption} held={held} stretch={stretch} legend={legend} zoom={zoom} settled={settled}>

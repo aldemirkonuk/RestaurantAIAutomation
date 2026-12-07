@@ -36,6 +36,7 @@ to those would put a moving cutting somewhere the announcement says it is not.
 | `rp-working` | `turn` | `cubic-bezier(.32,.72,0,1)` · 420ms | "Show the working" — the server's own `basis` sentences revealing on `grid-template-rows: 0fr → 1fr`. Deliberately the slow token: this is the "show the working" page-turn, not a disclosure toggle |
 | `rp-ask` | `settle` | `cubic-bezier(.16,1,.3,1)` · 320ms | the ⌘K palette panel arriving; opacity + 6px from above. **Since 2026-09-04 this is the house `Panel`'s own `settle`** (`components/mudavym/Sheet.tsx`, ADR 0112) — same token, same 6px, run by the primitive rather than by this page's `animate()` call |
 | `rp-grow` | `settle` | `cubic-bezier(.16,1,.3,1)` · 360ms, stagger swept inside 160ms (`min(40ms, 160ms / (N-1))` a bar) | a bar chart's bars rising from the baseline, **once per cutting and drawing** per page session (`rp-draw.ts`: `pending` → `drawn` → `settled`), so the last bar is in by 520ms for any N. A resize, rotate, remount, or switch back to the same drawing paints `settled`, with no animation; `still` under reduced motion. transform only |
+| `rp-grow-x` | `settle` | `cubic-bezier(.16,1,.3,1)` · 360ms, stagger swept inside 160ms (`min(40ms, 160ms / (N-1))` a bar) | ranked bars drawn **across** (r112 g1: `kind` bars, a `rank`, 30 rows or fewer; `.rp-bar--x`) growing from the zero line along x: `scaleX` from `transform-origin: 0% 50%`, or `100% 50%` for a bar below zero, so it runs left from zero. The same `rp-draw` state as `rp-grow` (once per cutting and drawing per page session; a resize or remount paints `settled`), the last bar in by 520ms; `still` and none under reduced motion. transform only |
 | `rp-sheen` | — (not a `motion.ts` token) | `cubic-bezier(.45,0,.55,1)` · 1.9s loop | skeleton bars while a register is genuinely in flight — including the moment after a cutting is swapped to another analysis and its first read is on the wire. Same treatment and timing as the dashboard's `skel-sheen`; kept identical on purpose so "in flight" looks the same everywhere. **Never** shown for an unknown — that is the static em dash |
 | `rp-tip-in` | — (ease-out, not a token) | `ease-out` · 120ms | the hover detail (`.rp-tip`) arriving beside the pointer; opacity only. Kept short and off the house curve on purpose: it follows the pointer, so a longer settle would trail it. Nothing under reduced motion |
 | `rp-value-in` | — (ease-out, not a token) | `ease-out` · 160ms, delay 360ms | a bar's value label (`.rp-bar-value`) appearing once its bar has risen (after `rp-grow`'s 360ms); opacity only; shown at once under reduced motion |
@@ -130,6 +131,11 @@ to those would put a moving cutting somewhere the announcement says it is not.
   are marks on the paper, painted at their final width from the first frame, like
   a goal's schedule tick: no `rp-grow`, and a sort moves the row, bar and figure
   together at once. Reduced motion: nothing to remove.
+- **Across or upright is a layout, never a turn.** A ranking of 30 rows or fewer
+  is drawn across (`rp-grow-x`); the same ranking in full screen with more rows is
+  drawn upright. Each drawing arrives as itself: no rotation, no tween between the
+  two, and the keyboard walk (Up and Down, or Left and Right) moves the tip as
+  the pointer does, with `rp-tip-in` only.
 - **Reduced motion**: the ruling, the lift, the ink states and the working
   expansion have their transitions removed outright; the skeleton sheen stops
   and the static bar remains; the two WAAPI motions land on their end state
