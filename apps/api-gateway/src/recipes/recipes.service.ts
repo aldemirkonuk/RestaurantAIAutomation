@@ -95,6 +95,12 @@ function grams(v: unknown): number | null {
 }
 
 /**
+ * r113: per good, an `inventory_lot_invoice_cost` row to price with instead of
+ * the live one (invoice_wac, invoice_qty, settled_qty, stock_qty).
+ */
+export type LotCostSimulation = ReadonlyMap<string, Record<string, unknown>>;
+
+/**
  * A cocktail's recipe: the current version, its lines linked to house items,
  * and its cost per serve at today's prices (ADR 0360). Writes go through ONE
  * rpc, `save_recipe_version`, which is the whole save in one transaction.
@@ -280,7 +286,7 @@ export class RecipesService {
    * last purchase price, else unknown. Before this the recipe read the rollup
    * alone, so a good costed only by hand read as unknown here and only here.
    */
-  async readPricing(restaurantId: string, ids: string[], money: boolean) {
+  async readPricing(restaurantId: string, ids: string[], money: boolean, simulate?: LotCostSimulation) {
     const client = this.db.getClient();
     const items = new Map<string, any>();
     const lots = new Map<string, any>();
@@ -335,6 +341,14 @@ export class RecipesService {
       for (const l of (lotRead.data ?? []) as any[]) lots.set(l.inventory_id, l);
       mergeAgreedLotCost(lots, agreedRead.data as Array<Record<string, unknown>> | null);
       if (money) mergeInvoiceLotCost(lots, ids, invoiceRead.data as Array<Record<string, unknown>> | null);
+      // r113 (DD-r111-34): a what-if replaces only the invoice-cost row of the
+      // goods it names, after the same reads and merges, so a drink is priced
+      // through the one derivation with or without it.
+      if (money && simulate)
+        for (const id of ids) {
+          const row = simulate.get(id);
+          if (row) lots.set(id, { ...lots.get(id), inventory_id: id, invoice_cost_read: true, ...row });
+        }
     }
     return { items, lots };
   }
@@ -355,6 +369,8 @@ export class RecipesService {
     depth: number,
     /** A cost to try for one good, carried down every level (r113 g4); absent: the house's own costs. */
     tried?: TriedCost | null,
+    /** A paper's lot costs to price with instead of the shelf's (r113 recipe impact); absent: the shelf's. */
+    simulate?: LotCostSimulation,
   ): Promise<Map<string, { name: string; perBase: number | null; partial?: boolean; baseUnit?: string | null }>> {
     const out = new Map<string, { name: string; perBase: number | null; partial?: boolean; baseUnit?: string | null }>();
     if (!componentIds.length) return out;
@@ -404,7 +420,7 @@ export class RecipesService {
     const priceIds = [...new Set(rows.map((l) => l.inventory_id).filter(Boolean))] as string[];
     const pricing = { items: new Map<string, any>(), lots: new Map<string, any>() };
     for (const part of chunked(priceIds, 100)) {
-      const read = await this.readPricing(restaurantId, part, money);
+      const read = await this.readPricing(restaurantId, part, money, simulate);
       read.items.forEach((v, k) => pricing.items.set(k, v));
       read.lots.forEach((v, k) => pricing.lots.set(k, v));
     }
@@ -412,7 +428,7 @@ export class RecipesService {
     const inner =
       depth >= 3
         ? new Map<string, { name: string; perBase: number | null; partial?: boolean; baseUnit?: string | null }>()
-        : await this.componentRates(restaurantId, [...new Set(rows.map((l) => l.component_dish_id).filter(Boolean))] as string[], money, depth + 1, tried);
+        : await this.componentRates(restaurantId, [...new Set(rows.map((l) => l.component_dish_id).filter(Boolean))] as string[], money, depth + 1, tried, simulate);
     for (const d of dishRows) {
       const lines = linesOf.get(versionOf.get(d.id) ?? "") ?? [];
       const batch = recipeCost(
@@ -456,6 +472,7 @@ export class RecipesService {
     withWhatIsIn: boolean,
     owner?: RecipeOwner,
     kind: OwnerKind = owner?.kind ?? "cocktail",
+    simulate?: LotCostSimulation,
   ): Promise<{ version: Record<string, unknown>; cost: Record<string, unknown> | null; whatIsIn: WhatIsIn | null }> {
     const client = this.db.getClient();
     let versionQuery = client
@@ -489,9 +506,9 @@ export class RecipesService {
     const v = version.data as Record<string, any>;
     const madeIds = [...new Set(rows.map((l) => l.component_dish_id).filter(Boolean))] as string[];
     const [{ items, lots }, whatIsIn, components] = await Promise.all([
-      this.readPricing(restaurantId, ids, money),
+      this.readPricing(restaurantId, ids, money, simulate),
       withWhatIsIn ? this.whatIsIn(restaurantId, ids, rows, Number(v.yield_serves), kind) : Promise.resolve(null),
-      this.componentRates(restaurantId, madeIds, money, 1),
+      this.componentRates(restaurantId, madeIds, money, 1, null, simulate),
     ]);
     const priced = recipeCost(
       rows.map((l) => ({
@@ -581,6 +598,29 @@ export class RecipesService {
     await this.houseDish(restaurantId, dishId);
     const { version, cost } = await this.versionBody(restaurantId, versionId, money, false, { kind: "dish", id: dishId });
     return { version, cost };
+  }
+
+  /**
+   * r113 (DD-r111-34): what one saved cocktail version costs a serve, read
+   * exactly as its sheet reads it (`versionBody`), with the invoice cost of
+   * some goods replaced by a what-if. With no what-if it is the sheet's own
+   * figure, which is what the receipts preview pins itself to.
+   */
+  async cocktailCostUnder(
+    restaurantId: string,
+    cocktailId: string,
+    versionId: string,
+    simulate?: LotCostSimulation,
+  ): Promise<{ perServe: number | null; perServeExact: number | null; complete: boolean; priced: number; of: number }> {
+    const { cost } = await this.versionBody(restaurantId, versionId, true, false, { kind: "cocktail", id: cocktailId }, "cocktail", simulate);
+    const c = (cost ?? {}) as Record<string, unknown>;
+    return {
+      perServe: (c.perServe as number | null) ?? null,
+      perServeExact: (c.perServeExact as number | null) ?? null,
+      complete: c.complete === true,
+      priced: Number(c.priced ?? 0),
+      of: Number(c.of ?? 0),
+    };
   }
 
   /**
