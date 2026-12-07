@@ -447,6 +447,24 @@ export class MenuVersionsController {
     return this.menusService.tillPrices(house);
   }
 
+  @Get(":restaurantId/till-coverage")
+  @ApiOperation({
+    summary: "What the till rang in the last 28 days that no current line has, and the current lines it has not rung - owner or manager, read-only",
+    description:
+      "r113 menu-g1. tillOnly: till names with >= 5 rings (qty > 0, price > 0, not-voided checks) that pair with no current line by its good or its name, top 10 by rings, tillOnlyMore counts the rest. notCompared: a name ambiguous on either side, never called missing. notRung: current lines with no paired ring, judged only for a kind (kitchen or drink) the till rang at least one paired line of, never for a line on the menu under 14 days, and null (with notRungWhy) when the read stopped at 20 pages of 1000 checks. The till's reads are cached per house for 10 minutes. Owner or manager only (403 for staff): pos_checks are sales under ROLE_POLICY. Writes nothing.",
+  })
+  @ApiResponse({ status: 403, description: "The caller is not an owner or manager of this restaurant." })
+  async tillCoverage(
+    @CurrentUser("restaurantId") restaurantId: string,
+    @CurrentUser("userId") userId: string,
+    @Param("restaurantId", new ParseUUIDPipe()) pathHouse: string,
+  ) {
+    const house = this.house(restaurantId);
+    if (pathHouse !== house) throw new ForbiddenException("That is not this session's restaurant.");
+    await this.organizations.assertCanManageRestaurant(userId, house, "read what the till rang");
+    return this.menusService.tillCoverage(house);
+  }
+
   @Post(":menuId/remove")
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
