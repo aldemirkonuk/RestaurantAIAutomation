@@ -12,6 +12,7 @@ import { ConsultantsService } from "./consultants.service";
 import { InsightGeneratorService } from "./insights/insight-generator.service";
 import { InsightSchedulerService } from "./insights/insight-scheduler.service";
 import { DayExclusionsService } from "./insights/day-exclusions.service";
+import { LEVEL_NO_START_PACE } from "./check-average";
 import { DatabaseService } from "../database/database.service";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
 import { IS_PUBLIC_KEY } from "../auth/decorators/public.decorator";
@@ -711,6 +712,15 @@ describe("GoalsService.getPosRevenueWindow", () => {
       );
     });
 
+    it("[REVERT-FAILS] exactly one unpriced check: says it carries NO total, not that it carries one", async () => {
+      const { service } = makeGoals({ pos_checks: unpriced.slice(0, 1) });
+      await expect(
+        (service as any).computeMetricWithSeries("r1", "avg_check", LA_TODAY, LA_TODAY, LA),
+      ).rejects.toThrow(
+        "The average check is not known: the one check in this window carries no total, so an average would read 0 rather than true. It is read once the till sends a check's total.",
+      );
+    });
+
     it("[REVERT-FAILS] no check in the window: not known either, said in its own words", async () => {
       const { service } = makeGoals({ pos_checks: [] });
       await expect(
@@ -749,6 +759,26 @@ describe("GoalsService.getPosRevenueWindow", () => {
       const insert = client.calls.find((c: any) => c.table === "analytics_goals" && c.method === "insert");
       expect(insert?.args[0]).toMatchObject({ baseline_value: null, current_value: null });
       expect(insert?.args[0].current_unread).toMatch(/^The average check is not known/);
+    });
+
+    it("[REVERT-FAILS] a level goal set with no baseline says why its deadline has no pace", async () => {
+      const { service } = makeGoals({
+        analytics_goals: [{ ...avgGoal, baseline_value: null, current_value: null }],
+        pos_checks: [{ total: 50, opened_at: day, closed_at: day, items: [] }],
+      });
+      const out: any = await service.getGoalProgress("r1", "g-avg", undefined, SEES);
+      expect(out).toMatchObject({ current: 50, onTrack: null, expectedByNow: null });
+      expect(out.paceUnread).toBe(LEVEL_NO_START_PACE);
+    });
+
+    it("a level goal with a baseline keeps its pace and sends no reason", async () => {
+      const { service } = makeGoals({
+        analytics_goals: [avgGoal],
+        pos_checks: [{ total: 50, opened_at: day, closed_at: day, items: [] }],
+      });
+      const out: any = await service.getGoalProgress("r1", "g-avg", undefined, SEES);
+      expect(out.paceUnread).toBeNull();
+      expect(out.onTrack).not.toBeNull();
     });
 
     it("one priced check is enough: the average is over it alone", async () => {

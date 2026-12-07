@@ -32,7 +32,7 @@ import {
   unitsLabel,
 } from "./consumption-units";
 import { UncostedOrdersError, orderCostOrNull } from "./order-cost";
-import { UnpricedChecksError } from "./check-average";
+import { LEVEL_NO_START_PACE, UnpricedChecksError } from "./check-average";
 import {
   ModelClientService,
   NfEventRef,
@@ -794,6 +794,16 @@ export class GoalsService {
     // An unknown target is no progress, never 0% (the desk draws no bar).
     const progressPct = score.progressPct;
     const { daysLeft, expectedByNow, onTrack } = score;
+    // A level set with no baseline has no start to pace from, and nothing
+    // backfills one (r113 reports-2): say so rather than leave the pace blank.
+    if (
+      goal.deadline &&
+      !paceUnread &&
+      goalShape(goal.metric_key) === "level" &&
+      figureOrNull(goal.baseline_value) === null &&
+      onTrack === null
+    )
+      paceUnread = LEVEL_NO_START_PACE;
     let projected: number | null = null;
     if (scheduled && daysLeft !== null) {
       // Projection: Holt trend on the cumulative series → deadline. Levels
