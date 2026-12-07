@@ -2,7 +2,7 @@
  * r111 menu-g1: the guest's menu at /m/:token, and the owner's Guest link fold on /menu.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { formatMoney } from '@/lib/currency';
@@ -86,6 +86,72 @@ describe('the guest menu at /m/:token', () => {
     expect(screen.getAllByTestId('menu-print-sold-out')).toHaveLength(1);
     expect(pilav.textContent).toContain(formatMoney(120, 'TRY'));
     expect(pilav).not.toHaveTextContent('Sold out');
+  });
+
+  describe('the section bar (r113 menu-r113-g4)', () => {
+    const three = {
+      ...ready,
+      sections: ['Çorbalar', 'Kırmızı', 'Tatlılar'].map((heading) => ({
+        heading,
+        lines: [{ name: `${heading} line`, description: null, marks: [], prices: [{ label: null, amount: 10 }] }],
+      })),
+    };
+    let io: { cb: (e: Array<{ target: Element; isIntersecting: boolean }>) => void; opts: IntersectionObserverInit | undefined };
+    let scrolled: Array<{ id: string; arg: ScrollIntoViewOptions }>;
+    function stubs(reduced: boolean) {
+      scrolled = [];
+      Element.prototype.scrollIntoView = function (this: Element, arg?: boolean | ScrollIntoViewOptions) {
+        scrolled.push({ id: this.id, arg: arg as ScrollIntoViewOptions });
+      };
+      vi.stubGlobal('matchMedia', (q: string) => ({ matches: reduced && q.includes('reduce'), media: q, addEventListener() {}, removeEventListener() {} }));
+      vi.stubGlobal(
+        'IntersectionObserver',
+        class {
+          constructor(cb: typeof io.cb, opts?: IntersectionObserverInit) {
+            io = { cb, opts };
+          }
+          observe() {}
+          disconnect() {}
+        },
+      );
+    }
+
+    it('shows nothing under three sections and a chip per section from three', async () => {
+      stubs(false);
+      openGuest(200, ready);
+      await screen.findByTestId('menu-print-foot');
+      expect(screen.queryByTestId('menu-guest-bar')).toBeNull();
+      cleanup();
+      openGuest(200, three);
+      await screen.findByTestId('menu-guest-bar');
+      expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Çorbalar', 'Kırmızı', 'Tatlılar']);
+      expect(document.querySelectorAll('.mdv-menu-print__section[id]')).toHaveLength(3);
+    });
+
+    it('a tap scrolls to its section, smooth normally and at once under reduced motion', async () => {
+      stubs(false);
+      openGuest(200, three);
+      fireEvent.click(await screen.findByRole('button', { name: 'Kırmızı' }));
+      expect(scrolled).toEqual([{ id: 'mdv-gsec-1', arg: { behavior: 'smooth', block: 'start' } }]);
+      cleanup();
+      stubs(true);
+      openGuest(200, three);
+      fireEvent.click(await screen.findByRole('button', { name: 'Tatlılar' }));
+      expect(scrolled).toEqual([{ id: 'mdv-gsec-2', arg: { behavior: 'auto', block: 'start' } }]);
+    });
+
+    it('the section crossing the middle marks its chip aria-current, and the observer watches the middle line', async () => {
+      stubs(false);
+      openGuest(200, three);
+      await screen.findByTestId('menu-guest-bar');
+      expect(io.opts?.rootMargin).toBe('-50% 0px -50% 0px');
+      const chips = screen.getAllByRole('button');
+      expect(chips[0]).toHaveAttribute('aria-current', 'true');
+      act(() => io.cb([{ target: document.getElementById('mdv-gsec-2')!, isIntersecting: true }]));
+      expect(chips[2]).toHaveAttribute('aria-current', 'true');
+      expect(chips[0]).not.toHaveAttribute('aria-current');
+      expect(screen.getByTestId('menu-guest-bar-line').style.transform).toMatch(/^translateX\(.*\) scaleX\(.*\)$/);
+    });
   });
 
   it('a link that opens no menu says the one sentence', async () => {

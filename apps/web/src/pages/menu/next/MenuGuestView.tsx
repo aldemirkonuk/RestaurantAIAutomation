@@ -7,12 +7,16 @@
  * shell and with no sign-in: it reads `GET /public/menus/:token` with a plain fetch that
  * sends no cookie and no token, and shows the house's current menu through the same layout
  * the printed menu uses. While the house is still carrying prices the gateway sends none,
- * and the page says the menu is being updated. No motion.
+ * and the page says the menu is being updated. Its one motion is the section bar's underline
+ * (MenuGuestBar, r113 menu-r113-g4).
  */
 import { useEffect, useState } from 'react';
 import { formatMoney } from '@/lib/currency';
 import { MenuSheetLayout, type SheetSection } from './MenuSheetLayout';
+import { MenuGuestBar } from './MenuGuestBar';
 import { guestHeading } from './menu-heading';
+
+const ANCHOR = 'mdv-gsec';
 
 const API = `${import.meta.env.VITE_API_GATEWAY_URL || 'http://localhost:4000'}/api/v1`;
 
@@ -88,7 +92,9 @@ export function MenuGuestView({ token }: { token: string | undefined }) {
               The menu is being updated, so prices are not shown just now. Ask your server for a price.
             </p>
           ) : null}
+          <MenuGuestBar headings={sheetOf(read.menu).map((s) => s.heading)} prefix={ANCHOR} />
           <MenuSheetLayout
+            anchorPrefix={ANCHOR}
             label="The menu"
             sections={sheetOf(read.menu)}
             foot={`Menu of ${read.menu.house.name ?? 'this house'}. It is the house's current menu.`}
