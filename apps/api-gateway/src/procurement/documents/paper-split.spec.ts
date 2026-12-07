@@ -18,7 +18,7 @@ const widths = async (b: Buffer) => (await PDFDocument.load(new Uint8Array(b))).
 
 type Row = Record<string, any>;
 
-function makeDb(t: { paper?: Row | null; paperOf?: string; file?: Buffer | null; supersede?: Row[] }) {
+function makeDb(t: { paper?: Row | null; paperOf?: string; file?: Buffer | null; supersede?: Row[]; links?: Record<string, Row[] | { error: string }> }) {
   const updates: Array<{ patch: Row; filters: Row }> = [];
   const reads: string[] = [];
   const client: any = {
@@ -35,6 +35,7 @@ function makeDb(t: { paper?: Row | null; paperOf?: string; file?: Buffer | null;
         select: () => q,
         update: (p: Row) => ((patch = p), q),
         eq: (c: string, v: any) => ((f[c] = v), q),
+        limit: () => q,
         in: (c: string, v: any) => ((f[`in:${c}`] = v), q),
         is: (c: string, v: any) => ((f[`is:${c}`] = v), q),
         not: (c: string, op: string, v: any) => ((f[`not:${c}`] = `${op} ${v}`), q),
@@ -45,6 +46,9 @@ function makeDb(t: { paper?: Row | null; paperOf?: string; file?: Buffer | null;
         },
         then: (resolve: any, reject: any) => {
           if (patch) updates.push({ patch, filters: { ...f } });
+          const link = !patch ? t.links?.[table] : undefined;
+          if (link && "error" in link) return Promise.resolve({ data: null, error: { message: link.error } }).then(resolve, reject);
+          if (link) return Promise.resolve({ data: link, error: null }).then(resolve, reject);
           const data = patch && patch.status === "superseded" ? (t.supersede ?? [{ id: "doc1" }]) : null;
           return Promise.resolve({ data, error: null }).then(resolve, reject);
         },
@@ -167,6 +171,26 @@ describe("PaperSplitService.split", () => {
   ])("a checked, paid or replaced paper is 409 (%o)", async (over, words) => {
     const m = await make({ paper: paper(over) });
     expect(await m.svc.split("r1", "doc1", twoPapers)).toEqual({ ok: false, status: 409, refused: words });
+    expect(m.ingest).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["document_deliveries", "This paper is matched to a delivery. Detach it from the delivery before splitting, so the papers are not priced twice. Nothing was split."],
+    ["procurement_document_links", "This paper is matched to an order. Detach it from the order before splitting, so the papers are not priced twice. Nothing was split."],
+  ])("a bundle linked through %s is 409 in words, and nothing is filed or written", async (table, words) => {
+    const m = await make({ paper: paper(), links: { [table]: [{ document_id: "doc1" }] } });
+    expect(await m.svc.split("r1", "doc1", twoPapers)).toEqual({ ok: false, status: 409, refused: words });
+    expect(m.ingest).not.toHaveBeenCalled();
+    expect(m.updates).toEqual([]);
+  });
+
+  it("a link that cannot be read is 502 and says so", async () => {
+    const m = await make({ paper: paper(), links: { document_deliveries: { error: "timeout" } } });
+    expect(await m.svc.split("r1", "doc1", twoPapers)).toEqual({
+      ok: false,
+      status: 502,
+      refused: "The paper's delivery link could not be read, so nothing was split: timeout",
+    });
     expect(m.ingest).not.toHaveBeenCalled();
   });
 

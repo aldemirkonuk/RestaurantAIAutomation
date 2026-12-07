@@ -29,7 +29,8 @@ const SETTLED = new Set(["verified", "superseded", "rejected"]);
  *     house's paper is "not found", the same as one that does not exist.
  *  2. A checked, paid, superseded or rejected paper is 409: what it posted, or
  *     what was paid against it, stays where it is.
- *  3. An image, or a file that is not a PDF, is 422.
+ *  3. A paper matched to a delivery or an order is 409 until it is detached.
+ *     An image, or a file that is not a PDF, is 422.
  *  4. Each range becomes a PDF and goes through the normal intake (sha256
  *     dedup, extraction, vendor stamp). The children carry
  *     `split_from_document_id`; a child whose bytes were already on file is
@@ -81,6 +82,19 @@ export class PaperSplitService {
           ? "This paper is marked paid, so it stays one paper. Nothing was split."
           : `This paper is ${p.verified_at ? "verified" : String(p.status)}, so it stays one paper. Nothing was split.`,
       );
+    // The children are made unlinked. A bundle that is matched to a delivery
+    // (or to an order) keeps pricing that delivery as one combined paper once it
+    // is superseded, and checking a child would seal nothing. Until the links
+    // can be moved, it is not split.
+    for (const [table, what] of [
+      ["document_deliveries", "delivery"],
+      ["procurement_document_links", "order"],
+    ] as const) {
+      const links = await client.from(table).select("document_id").eq("document_id", documentId).limit(1);
+      if (links.error) return refuse(502, `The paper's ${what} link could not be read, so nothing was split: ${links.error.message}`);
+      if ((links.data ?? []).length > 0)
+        return refuse(409, `This paper is matched to ${what === "delivery" ? "a delivery" : "an order"}. Detach it from the ${what} before splitting, so the papers are not priced twice. Nothing was split.`);
+    }
     if ((p.content_type ?? "").toLowerCase().startsWith("image/"))
       return refuse(422, "This paper is a photograph, one page, so there is nothing to split. Only a PDF of several papers splits.");
     if (!p.storage_path) return refuse(422, "No original file was stored for this paper, so it cannot be split.");
@@ -102,8 +116,9 @@ export class PaperSplitService {
       throw e;
     }
 
+    const ranges = read.ranges;
     const fileRange = async (i: number): Promise<SplitPart> => {
-      const { from, to } = read.ranges[i];
+      const { from, to } = ranges[i];
       const r = await this.intake.ingest({
         restaurantId,
         providerId: p.provider_id,
@@ -128,7 +143,7 @@ export class PaperSplitService {
     // earlier paper. Nothing was filed for it. It is filed again once the
     // bundle is superseded, which frees the number.
     const aboutBundle: number[] = [];
-    for (let i = 0; i < read.ranges.length; i++) {
+    for (let i = 0; i < ranges.length; i++) {
       const part = await fileRange(i);
       if (part.documentId === documentId) {
         aboutBundle.push(i);
@@ -191,7 +206,7 @@ export class PaperSplitService {
         );
       };
       for (const i of aboutBundle) {
-        const { from, to } = read.ranges[i];
+        const { from, to } = ranges[i];
         let again: SplitPart;
         try {
           again = await fileRange(i);
