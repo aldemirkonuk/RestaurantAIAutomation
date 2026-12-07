@@ -91,7 +91,7 @@ function preview(
     role?: string;
     assertMaySend?: () => Promise<unknown>;
     book?: Record<string, unknown[]>;
-    inbound?: { addressFor: jest.Mock };
+    inbound?: { addressFor: jest.Mock; activeAddress?: jest.Mock };
   } = {},
 ) {
   const { db, inserts } = stub({ ...BOOK, ...(opts.book ?? {}), procurement_conversations: answered });
@@ -140,18 +140,34 @@ describe("See it as it leaves: the headers and body the send would write", () =>
   });
 
   it("shows the Reply-To the send writes: the house's Mudavym address (#1531)", async () => {
-    const inbound = { addressFor: jest.fn().mockResolvedValue("r-1a2b3c4d@in.mudavym.example") };
+    const inbound = {
+      addressFor: jest.fn(),
+      activeAddress: jest.fn().mockResolvedValue("r-1a2b3c4d@in.mudavym.example"),
+    };
     const { run } = preview([theirLetter()], {}, { inbound });
     const seen = await run;
-    expect(inbound.addressFor).toHaveBeenCalledWith(HOUSE);
+    expect(inbound.activeAddress).toHaveBeenCalledWith(HOUSE);
+    // QA M-12: the preview is a read and never provisions an address.
+    expect(inbound.addressFor).not.toHaveBeenCalled();
     expect(seen.replyTo).toBe("r-1a2b3c4d@in.mudavym.example");
     expect(seen.from.address).toBe("siparis@lokanta.example");
   });
 
   it("an address that cannot be read shows no Reply-To, as the send then writes none", async () => {
-    const inbound = { addressFor: jest.fn().mockRejectedValue(new Error("connection reset")) };
+    const inbound = {
+      addressFor: jest.fn(),
+      activeAddress: jest.fn().mockRejectedValue(new Error("connection reset")),
+    };
     const { run } = preview([theirLetter()], {}, { inbound });
     expect((await run).replyTo).toBeNull();
+  });
+
+  it("a house with no address yet shows no Reply-To and makes none (a read never provisions)", async () => {
+    const inbound = { addressFor: jest.fn(), activeAddress: jest.fn().mockResolvedValue(null) };
+    const { run, inserts } = preview([theirLetter()], {}, { inbound });
+    expect((await run).replyTo).toBeNull();
+    expect(inbound.addressFor).not.toHaveBeenCalled();
+    expect(inserts).toHaveLength(0);
   });
 
   it("a new letter answers nothing: no In-Reply-To, no date", async () => {
