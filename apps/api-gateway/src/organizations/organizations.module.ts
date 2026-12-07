@@ -4,6 +4,7 @@ import { AuthModule } from "../auth/auth.module";
 import { SettingsAuditModule } from "../settings-audit/settings-audit.module";
 import { OrganizationsController } from "./organizations.controller";
 import { OrganizationsService } from "./organizations.service";
+import { StartHouseFromService } from "./start-house-from.service";
 
 /**
  * `SettingsAuditModule` is imported for ADR 0289: a house's state or country
@@ -14,7 +15,7 @@ import { OrganizationsService } from "./organizations.service";
 @Module({
   imports: [DatabaseModule, AuthModule, SettingsAuditModule],
   controllers: [OrganizationsController],
-  providers: [OrganizationsService],
+  providers: [OrganizationsService, StartHouseFromService],
   exports: [OrganizationsService],
 })
 export class OrganizationsModule {}
