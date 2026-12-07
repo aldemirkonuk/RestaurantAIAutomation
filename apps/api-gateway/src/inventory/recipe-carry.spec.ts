@@ -55,6 +55,11 @@ describe("carryWaiting: what a recipe drew and On hand does not show yet", () =>
     ).toEqual(none);
   });
 
+  it("a pour remainder stays unsaid even once the good's unit books from that base", () => {
+    // Was a bottle (ml10 poured), now kept by the litre (ml10 booked).
+    expect(carryWaiting([{ via: "pour", base_unit: "ml10", carry_micro: 5 * M }], { uom: "l", bottleSizeMl: null }).said).toBeNull();
+  });
+
   it("a row left under an old measure stays still and is not said", () => {
     // The good moved from l to kg: its ml10 row no longer comes off this good.
     expect(carryWaiting([{ via: "book", base_unit: "ml10", carry_micro: 3_500 * M }], kg).said).toBeNull();
