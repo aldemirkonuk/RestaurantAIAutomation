@@ -1,18 +1,24 @@
 -- The Mail people list asks for a search hit's words only when there is a search (r113 mail-r113-4,
 -- DD-r112-15).
 --
--- Measured on fixlane-pg (PG 17) at origin/main b13c9091d with sw-walk/r112/mail-fix-bench/seed.sql
--- (40 vendors x 300 letters, 12,000 rows; work_mem 4MB): list_mail_people took 1,193-1,341 ms while
--- list_mail_vendors, which it wraps, took 255 ms. Bisected with the body under a generic plan (how a
--- SQL function runs it): without the hit-line join 254-260 ms, with it 980-1,219 ms. The join's
--- `q.pat IS NOT NULL` sat below a Function Scan, so mail_letter_rows ran once per row of the page.
+-- Measured on fixlane-pg (PG 17.6; the local Supabase image also runs with jit = on) at origin/main
+-- b13c9091d with sw-walk/r112/mail-fix-bench/seed.sql (40 vendors x 300 letters, 12,000 rows; work_mem
+-- 4MB): list_mail_people took 876-2,256 ms while list_mail_vendors, which it wraps, took 255 ms.
 --
--- r112's brief named a "WITH matched" search CTE in mail_thread_states as the waste: that CTE is the
--- thread-state base (every letter of the house, the copy rule applied), not a search, and is needed
--- with or without a query, so it is left as it is.
+-- The cause is JIT, not work. Under the generic plan a SQL function runs, the hit-line LEFT JOIN LATERAL
+-- (a mail_letter_rows Function Scan per page row, estimated at 1,000 rows each) put the plan's estimated
+-- cost at 623,716, past jit_inline_above_cost and jit_optimize_above_cost (500,000). EXPLAIN of the
+-- prepared body: "JIT: Functions: 108 ... Total 1334.741 ms" of 1,789 ms, while the lateral itself was
+-- never executed (its one-time filter held). r112's brief blamed a "WITH matched" search CTE; that CTE is
+-- mail_thread_states' base, needed with or without a query, and is left as it is.
 --
--- This re-creates 20290406105700's body byte for byte except the hit line: the LEFT JOIN LATERAL
--- becomes a scalar subquery under CASE WHEN q.pat IS NULL. Same signature, columns and grants.
+-- Two changes, everything else 20290406105700's body byte for byte:
+--   1. The hit line is a scalar subquery under CASE WHEN q.pat IS NULL (a CASE never evaluates its
+--      ELSE), not a lateral join: estimated cost 62,375, under jit_above_cost, so no JIT at all.
+--   2. The function switches JIT off for itself: a page of 50 rows gains nothing from compiling 108
+--      functions, and the next body that adds a join must not fall off the same cliff silently.
+-- Output: md5 of row_to_json identical for 128 combinations of p_kind x waiting x awaiting x withhold
+-- x query (PR body). Same signature, columns and grants.
 -- ACCESS: service_role only; scripts/check_mail_function_grants.py reads it.
 
 CREATE OR REPLACE FUNCTION public.list_mail_people(
@@ -46,6 +52,7 @@ CREATE OR REPLACE FUNCTION public.list_mail_people(
 )
     LANGUAGE sql STABLE SECURITY INVOKER
     SET search_path = ''
+    SET jit = off
     AS $$
 WITH q AS (
     SELECT public.mail_search_pattern(p_query) AS pat
@@ -164,10 +171,8 @@ SELECT m.key, m.kind, m.provider_id, m.name, m.last_at, m.last_line,
        m.last_direction, m.waiting, m.waiting_since, m.open_threads,
        m.channels, m.newest_open_order_id, m.newest_open_order_number,
        m.unsent_status, m.awaiting_since,
-       -- Asked only when a search names words (r113 mail-r113-4): as a lateral join the per-vendor
-       -- mail_letter_rows call ran for every row of the page under the function's generic plan even
-       -- with no search, about 18 ms each (720 of the call's ~980 ms at 12K letters). A CASE does not
-       -- evaluate its ELSE, so with no search nothing is read; with one, the same query as before.
+       -- Asked only when a search names words (r113 mail-r113-4): a CASE never evaluates its ELSE,
+       -- and as a scalar subquery the per-row read no longer inflates the plan's cost into JIT.
        CASE WHEN q.pat IS NULL THEN NULL::text ELSE (
          SELECT h.hit_line FROM (
         SELECT public.mail_hit_line(x.message_text, q.pat) AS hit_line
