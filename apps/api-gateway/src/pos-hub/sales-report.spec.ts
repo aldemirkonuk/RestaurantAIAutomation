@@ -48,6 +48,19 @@ describe("salesReportTieOut: |Σ net − printed| ≤ 0.01 × (lines + 1)", () =
     expect(salesReportTieOut(r).ok).toBe(false);
   });
 
+  it("a quantity misread so the amounts still tie (2 read as 12) is held when the report prints its item count", () => {
+    const misread = report({ lines: [{ name: "Efes", qty: 12, net: 14 }, { name: "Bread", qty: 1, net: 4 }], printedTotal: 18, printedQtyTotal: 3 });
+    expect(salesReportTieOut(misread)).toEqual({
+      ok: false,
+      held: "The quantities add up to 13 and the report prints 3. A count was likely misread, so the report is held.",
+    });
+    expect(salesReportTieOut({ ...misread, lines: [{ name: "Efes", qty: 2, net: 14 }, { name: "Bread", qty: 1, net: 4 }] }).ok).toBe(true);
+    expect(salesReportTieOut({ ...misread, lines: [{ name: "Efes", qty: null, net: 14 }, { name: "Bread", qty: 1, net: 4 }] })).toMatchObject({
+      ok: false,
+      held: expect.stringContaining("1 of 2 lines have no quantity read"),
+    });
+  });
+
   it("holds a report whose total, a line's amount, its day or every line was not read", () => {
     expect(salesReportTieOut(report({ printedTotal: null }))).toEqual({
       ok: false,
@@ -100,6 +113,8 @@ describe("storedSalesReport: the stored reading or nothing", () => {
     expect(storedSalesReport({ ...report(), printedTotal: "71.50" })).toBeNull();
     expect(storedSalesReport({ ...report(), lines: [{ name: "Meze", qty: "3", net: 27 }] })).toBeNull();
     expect(storedSalesReport({ ...report(), lines: "Meze" })).toBeNull();
+    expect(storedSalesReport({ ...report(), printedQtyTotal: 6 })).toEqual(report({ printedQtyTotal: 6 }));
+    expect(storedSalesReport({ ...report(), printedQtyTotal: "6" })).toBeNull();
     expect(storedSalesReport(undefined)).toBeNull();
   });
 });

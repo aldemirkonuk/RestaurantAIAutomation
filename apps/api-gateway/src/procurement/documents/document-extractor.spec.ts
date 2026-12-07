@@ -857,6 +857,7 @@ describe("DocumentExtractorService — the till's Z or PLU report (r113 invoices
           reportDate: "2026-11-20",
           lines: [{ name: "Meze", qty: 3, net: 27 }, { name: null, qty: "2", net: null }],
           printedTotal: "31.00",
+          printedQtyTotal: "5",
         },
       }),
       "test",
@@ -867,6 +868,7 @@ describe("DocumentExtractorService — the till's Z or PLU report (r113 invoices
       reportDate: "2026-11-20",
       lines: [{ name: "Meze", qty: 3, net: 27 }, { name: null, qty: 2, net: null }],
       printedTotal: 31,
+      printedQtyTotal: 5,
     });
   });
 
