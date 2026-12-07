@@ -45,7 +45,8 @@ describe("tillCoverage: names the till uses that no current line has", () => {
   });
 
   it("an ambiguous name goes to notCompared and is never called missing", () => {
-    const twoTillItems = run([], [...ring("Ayran", 3, { externalItemId: "a" }), ...ring("Ayran", 3, { externalItemId: "b" })]);
+    // Two till items under one name that a current line has: it cannot say which item is the line.
+    const twoTillItems = run([wine("w9", "Ayran")], [...ring("Ayran", 3, { externalItemId: "a" }), ...ring("Ayran", 3, { externalItemId: "b" })]);
     expect(twoTillItems.tillOnly).toEqual([]);
     expect(twoTillItems.notCompared).toEqual([{ name: "Ayran", rings: 6 }]);
     const twoLines = run([wine("w1", "House red"), wine("w2", "House red"), wine("w3", "Barolo"), wine("w4", "Chianti")], [...ring("House red", 7), ...ring("Barolo", 1)]);
@@ -53,6 +54,12 @@ describe("tillCoverage: names the till uses that no current line has", () => {
     expect(twoLines.notCompared).toEqual([{ name: "House red", rings: 7 }]);
     // Drinks are judged (Barolo rang), yet neither House red is called not rung: the rings could be either one's.
     expect(twoLines.notRung?.map((l) => l.name)).toEqual(["Chianti"]);
+  });
+
+  it("a till name with no current line is tillOnly even when rung under more than one till id", () => {
+    const out = run([wine("w1", "Barolo")], [...ring("Efes", 7, { externalItemId: "a" }), ...ring("Efes", 5, { externalItemId: "b" })]);
+    expect(out.tillOnly).toEqual([{ name: "Efes", rings: 12 }]);
+    expect(out.notCompared).toEqual([]);
   });
 
   it("keeps the top 10 by rings and counts the rest", () => {
