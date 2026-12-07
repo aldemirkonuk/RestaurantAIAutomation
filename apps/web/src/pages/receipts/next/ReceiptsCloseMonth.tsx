@@ -25,7 +25,8 @@ import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
 import { HoldToApprove } from '../../../components/mudavym/HoldToApprove';
-import { documentsApi } from '../../../services/api/documents';
+import { documentsApi, type CostPeriodMonth } from '../../../services/api/documents';
+import { useReducedMotion } from '../../../lib/mudavym/motion';
 import { MONO, SANS } from './rc2-format';
 
 /** "2026-10" -> "October 2026", on no clock but the month's own name. */
@@ -41,6 +42,14 @@ export function monthWords(month: string): string {
 
 /** "3 sales have no cost", for the sales the cost of goods counts at 0. */
 export const uncostedWords = (n: number) => `${n} sale${n === 1 ? '' : 's'} ${n === 1 ? 'has' : 'have'} no cost`;
+
+/** An open month with nothing in it: no cost, no sale without a cost, no correction, no note. */
+export const isEmptyMonth = (m: CostPeriodMonth) =>
+  !m.closed && m.costOfGoods === '0.00' && m.salesUncosted === 0 && m.adjustments === '0.00' && !m.note;
+
+const MONTH_ENTER_MS = 160;
+const MONTH_STAGGER_MS = 30;
+const MONTH_STAGGER_CAP = 6;
 
 const said = (e: unknown) => (e instanceof Error && e.message ? e.message : String(e));
 
@@ -61,6 +70,8 @@ export function ReceiptsCloseMonth() {
   const [refusal, setRefusal] = useState<string | null>(null);
   const [closedNow, setClosedNow] = useState<{ month: string; uncosted: number } | null>(null);
   const [reopening, setReopening] = useState(false);
+  const [showEmpty, setShowEmpty] = useState(false);
+  const reduced = useReducedMotion();
 
   if (!canRead) return null;
 
@@ -121,6 +132,9 @@ export function ReceiptsCloseMonth() {
     }
   };
 
+  const emptyCount = d.months.filter(isEmptyMonth).length;
+  let revealed = 0;
+
   return (
     <div data-testid="close-month" style={{ fontFamily: SANS, padding: '4px 8px' }}>
       {next && (
@@ -178,8 +192,39 @@ export function ReceiptsCloseMonth() {
       )}
       {d.months.length > 0 && (
         <ul style={{ listStyle: 'none', margin: '4px 0 0', padding: 0 }} aria-label="Cost of goods by month">
-          {d.months.map((m) => (
-            <li key={m.month} style={{ padding: '4px 0', borderTop: '1px solid var(--paper-2, #EAE4D8)' }}>
+          {!showEmpty && emptyCount > 0 && (
+            <li style={{ borderTop: '1px solid var(--paper-2, #EAE4D8)' }}>
+              <button
+                type="button"
+                onClick={() => setShowEmpty(true)}
+                style={{
+                  ...ROW,
+                  width: '100%',
+                  border: 'none',
+                  background: 'transparent',
+                  padding: 0,
+                  fontSize: 12,
+                  color: 'var(--ink-2, #4F473C)',
+                  cursor: 'pointer',
+                  textAlign: 'left',
+                }}
+              >
+                {emptyCount} earlier month{emptyCount === 1 ? '' : 's'} with no cost of goods ·{' '}
+                <span style={{ fontWeight: 600, color: 'var(--seal-deep, #14515C)' }}>Show</span>
+              </button>
+            </li>
+          )}
+          {showEmpty && <style>{`@keyframes rc-month-in { from { opacity: 0 } to { opacity: 1 } }`}</style>}
+          {d.months.map((m) => {
+            if (!showEmpty && isEmptyMonth(m)) return null;
+            // Revealed rows fade in (opacity only), 30 ms apart, the first 6 only.
+            const at = showEmpty && isEmptyMonth(m) ? revealed++ : -1;
+            const animation =
+              at >= 0 && at < MONTH_STAGGER_CAP && !reduced
+                ? `rc-month-in ${MONTH_ENTER_MS}ms cubic-bezier(0.16, 1, 0.3, 1) ${at * MONTH_STAGGER_MS}ms both`
+                : undefined;
+            return (
+            <li key={m.month} style={{ padding: '4px 0', borderTop: '1px solid var(--paper-2, #EAE4D8)', animation }}>
               <span style={{ fontSize: 12, color: 'var(--ink-2, #4F473C)' }}>
                 {monthWords(m.month)} · {m.closed ? 'closed' : 'open'} · cost of goods{' '}
                 <span style={{ fontFamily: MONO }}>{m.costOfGoods ?? 'not known'}</span>
@@ -187,7 +232,8 @@ export function ReceiptsCloseMonth() {
               </span>
               {m.note && <span style={{ ...quiet, display: 'block', fontSize: 11.5 }}>{m.note}</span>}
             </li>
-          ))}
+            );
+          })}
         </ul>
       )}
     </div>
