@@ -57,12 +57,22 @@ describe("every drink's sales on the list (r113 drinks-g1)", () => {
     expect([out.from, out.to]).toEqual(["2026-06-02", "2026-07-01"]);
   });
 
-  it("answers only this house's drinks on the list: a retired drink, another house's and a stray id are never counted", async () => {
+  it("answers only this house's drinks on the list, but totals every drink the house has: a retired drink's sales are the house's", async () => {
     const out = await readListSold(run().client, HOUSE_A, NOW);
     if (!out.readable) throw new Error(out.reason);
+    // Another house's drink and a stray id are never counted; the retired drink is not on the list.
     expect(Object.keys(out.drinks).sort()).toEqual([SOUR, SPRITZ]);
-    // 2 - 1 (the 06-01 cell is outside the window) + 0.1 + 0.2, kept to the thousandth.
-    expect(out.totals).toEqual({ sold: 1.3, given: 1, unreadLines: 1 });
+    // 2 - 1 (the 06-01 cell is outside the window) + 0.1 + 0.2, plus the retired drink's 5, kept to the thousandth.
+    expect(out.totals).toEqual({ sold: 6.3, given: 1, unreadLines: 1 });
+    expect(out.retiredSold).toBe(5);
+  });
+
+  it("one rule for a drink that nets below zero from refunds: it counts 0 in the total, never a negative", async () => {
+    const out = await readListSold(run(rows(), { data: { [SOUR]: { "2026-06-10": [-3, 0, 0] }, [SPRITZ]: { "2026-06-20": [4, 0, 0] } } }).client, HOUSE_A, NOW);
+    if (!out.readable) throw new Error(out.reason);
+    expect(out.drinks[SOUR].sold).toBe(-3);
+    expect(out.totals.sold).toBe(4);
+    expect(out.retiredSold).toBe(0);
   });
 
   it("each drink carries its sums, its house day added and only the days with something on them", async () => {
