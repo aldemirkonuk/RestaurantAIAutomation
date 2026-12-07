@@ -124,7 +124,7 @@ export default function HouseSheet() {
     return (
       <Page>
         <p className="font-serif text-2xl">An owner or a manager brings the house&apos;s list.</p>
-        <Link to="/house" className="mt-6 inline-block font-sans text-sm underline underline-offset-4">
+        <Link to="/house" className="mt-6 inline-flex min-h-11 items-center font-sans text-sm underline underline-offset-4">
           Back to your house
         </Link>
       </Page>
@@ -440,11 +440,11 @@ export default function HouseSheet() {
               {sending ? 'Adding…' : 'Try those again'}
             </button>
           )}
-          <p className="mt-6 flex gap-6 text-sm">
-            <Link to="/inventory" className="underline underline-offset-4">
+          <p className="mt-6 flex flex-wrap gap-x-6 text-sm">
+            <Link to="/inventory" className="inline-flex min-h-11 items-center underline underline-offset-4">
               See them on Inventory
             </Link>
-            <Link to="/house" className="underline underline-offset-4">
+            <Link to="/house" className="inline-flex min-h-11 items-center underline underline-offset-4">
               Back to your house
             </Link>
           </p>

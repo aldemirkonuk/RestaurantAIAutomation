@@ -204,7 +204,9 @@ export default function HouseCount() {
   }
 
   const counted = Object.values(marks).filter((m) => m === 'counted').length
-  const progress = goods.length > 0 ? Math.min(index, goods.length) / goods.length : 0
+  // r114 W9: after a reload the walk holds only what is left, so what was counted before still counts toward k of n.
+  const before = load.kind === 'read' ? Math.max(0, load.total - goods.length) : 0
+  const progress = goods.length > 0 ? (before + Math.min(index, goods.length)) / (before + goods.length) : 0
 
   return (
     <div className="min-h-screen bg-[#fbfaf7] text-[#211f1b]">
@@ -249,7 +251,7 @@ export default function HouseCount() {
                 : shelf === null
                   ? 'Every good is counted.'
                   : 'This shelf is counted.'}{' '}
-              <Link to="/house" className="font-sans text-sm underline underline-offset-4">
+              <Link to="/house" className="inline-flex min-h-11 items-center font-sans text-sm underline underline-offset-4">
                 Back to your house
               </Link>
             </p>
@@ -281,7 +283,7 @@ export default function HouseCount() {
             {shelf === null ? <ShareCount shelves={shelvesOf(load.all, load.names)} /> : null}
             {/* The counter snaps: a count is a fact. */}
             <p className="font-mono text-xs uppercase tracking-[0.16em] text-[#1a5e6b]" data-testid="house-count-counter">
-              {index + 1} of {goods.length}
+              {before + index + 1} of {before + goods.length}
             </p>
             <div className="mt-2 h-px w-full bg-[#211f1b]/10" aria-hidden="true">
               <div

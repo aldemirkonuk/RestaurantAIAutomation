@@ -23,7 +23,8 @@ export function TillLinkSheet({
 }: {
   houseId: string
   goods: LinkGood[]
-  onClose: () => void
+  /** `said` is set when the sheet closes itself after a link, so the pars can say it. */
+  onClose: (said?: string) => void
   onChanged: () => void
 }) {
   const [rows, setRows] = useState<PosMatchProposal[] | null>(null)
@@ -75,9 +76,14 @@ export function TillLinkSheet({
         // 750 ml pour, a glass as an unconfirmed 150). null lets the good decide.
         .map((p) => ({ proposal_id: p.id, sale_unit: sizes[p.id] ?? null, sale_volume_ml: null }))
       const out = await approveProposals(items, houseId)
-      setSaying(
-        `${out.approved} linked.` + (out.failed > 0 ? ` ${out.failed} could not be linked just now. Try again.` : ''),
-      )
+      const said = `${out.approved} linked.` + (out.failed > 0 ? ` ${out.failed} could not be linked just now. Try again.` : '')
+      if (out.failed === 0 && out.approved > 0) {
+        // r114: everything ticked is linked, so the sheet goes (no exit
+        // animation, ADR 0112) and the pars under it say what changed.
+        onClose(said)
+        return
+      }
+      setSaying(said)
       setTicked(new Set())
       setSizes({})
       await load()
@@ -128,7 +134,7 @@ export function TillLinkSheet({
               Tick each till item that is the good beside it, and say how much one sale takes off the shelf.
             </p>
           </div>
-          <button type="button" className="min-h-11 min-w-11 px-3 text-sm underline" onClick={onClose}>
+          <button type="button" className="min-h-11 min-w-11 px-3 text-sm underline" onClick={() => onClose()}>
             Close
           </button>
         </div>
