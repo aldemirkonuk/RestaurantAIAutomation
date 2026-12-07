@@ -153,7 +153,7 @@ export function FilePreviewSheet({
   if (!f || index === null) return null;
   const many = files.length > 1;
   return (
-    <Sheet open onClose={onClose} label={`File: ${f.filename}`} eyebrow="Mail" title={f.filename} detents={FULL}>
+    <Sheet open onClose={onClose} label={`${f.filename}, shown here as the letter carried it. Closing it changes nothing.`} eyebrow="Mail" title={f.filename} detents={FULL}>
       <div data-testid="file-preview" className="grid gap-3" style={{ padding: '4px 16px 24px' }}>
         {shown.state === 'reading' && <p style={{ margin: 0, fontSize: 12.5, color: 'var(--ink-4, #665D50)' }}>Reading the file…</p>}
         {shown.state === 'shown' &&
