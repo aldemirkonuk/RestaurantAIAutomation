@@ -641,9 +641,19 @@ export type ItemOrderBy =
     }
   | { readable: false; said: string };
 
+/**
+ * What recipe sales drew below one whole unit, still waiting to come off On
+ * hand (r114 inventory-8, recipe_draw_carry). A quantity, no money field.
+ */
+export type ItemCarry =
+  | { readable: true; waiting: { amount: number; unit: string } | null; said: string | null }
+  | { readable: false; said: string };
+
 export interface ItemFigures {
   /** Absent from an older gateway. */
   orderBy?: ItemOrderBy;
+  /** Absent from an older gateway. */
+  carry?: ItemCarry;
   waste: {
     readable: boolean;
     qty30d: number | null;
