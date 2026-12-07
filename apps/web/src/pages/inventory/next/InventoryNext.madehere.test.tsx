@@ -173,7 +173,7 @@ function answers() {
       },
       {
         dishId: STOCK, price: null, hasRecipe: true, yieldServes: 10, lineCount: 3,
-        cost: { perServe: null, perServeExact: null, priced: 1, of: 3, complete: false, partial: 0 },
+        cost: { perServe: 0.3, perServeExact: 0.3, priced: 1, of: 3, complete: false, partial: 0 },
         allergens: { readable: true, status: {}, unstatedBy: ['bones'] },
       },
     ],
