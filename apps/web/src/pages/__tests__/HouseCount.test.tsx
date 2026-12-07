@@ -278,14 +278,14 @@ describe('the house comes from the session', () => {
     stored.id = null
     getInventory.mockResolvedValue([good('a', 'A')])
     render(<MemoryRouter><HouseCountRow /></MemoryRouter>)
-    expect(await screen.findByRole('link')).not.toHaveTextContent('could not count')
+    expect(await screen.findByRole('link', { name: /Count what is on the shelf/ })).not.toHaveTextContent('could not count')
     expect(getInventory).toHaveBeenCalledWith('r1')
   })
 
   it('a stale foreign key is never asked by the row either', async () => {
     stored.id = 'other-account-house'
     render(<MemoryRouter><HouseCountRow /></MemoryRouter>)
-    await screen.findByRole('link')
+    await screen.findByRole('link', { name: /Count what is on the shelf/ })
     expect(JSON.stringify(getInventory.mock.calls)).not.toContain('other-account-house')
     expect(getInventory).toHaveBeenCalledWith('r1')
   })
@@ -293,7 +293,7 @@ describe('the house comes from the session', () => {
   it('the row says it could not count the goods when the read failed, and reads the session house', async () => {
     getInventory.mockRejectedValueOnce(new Error('503'))
     render(<MemoryRouter><HouseCountRow /></MemoryRouter>)
-    expect(await screen.findByRole('link')).toHaveTextContent('We could not count your goods just now')
+    expect(await screen.findByRole('link', { name: /Count what is on the shelf/ })).toHaveTextContent('We could not count your goods just now')
     expect(getInventory).toHaveBeenCalledWith('r1')
   })
 })
@@ -301,7 +301,7 @@ describe('the house comes from the session', () => {
 describe('the /house row', () => {
   it('names the goods not counted yet and opens /house/count', async () => {
     render(<MemoryRouter><HouseCountRow /></MemoryRouter>)
-    const link = await screen.findByRole('link')
+    const link = await screen.findByRole('link', { name: /Count what is on the shelf/ })
     expect(link).toHaveTextContent('Count what is on the shelf · 5 goods, not counted yet')
     expect(link).toHaveAttribute('href', '/house/count')
   })

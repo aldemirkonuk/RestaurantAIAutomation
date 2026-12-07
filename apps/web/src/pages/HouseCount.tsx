@@ -2,7 +2,6 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { Link, useSearchParams } from 'react-router-dom'
 import { BrandMark } from '../components/brand/BrandMark'
 import { getInventory } from '../services/api/inventory'
-import { apiClient } from '../services/api/client'
 import { useAuth } from '../contexts/AuthContext'
 import { newClientCountId, submitSpotCount } from '../lib/spotCountOutbox'
 import { prefersReducedMotion } from '../lib/mudavym/motion'
@@ -20,6 +19,7 @@ import {
 } from '../lib/firstCount'
 import { FirstOrders } from '../components/onboarding/FirstOrders'
 import { CountAssist } from '../components/onboarding/CountAssist'
+import { ShareCount, readLocationNames } from '../components/onboarding/ShareCount'
 
 /** The incoming card (onboarding-r110-g2): 24 px and a fade, 200 ms. */
 export const CARD_ENTER = { px: 24, ms: 200, easing: 'cubic-bezier(0.16,1,0.3,1)' } as const
@@ -34,19 +34,6 @@ type Load =
   | { kind: 'foreign' }
   | { kind: 'read'; goods: CountGood[]; total: number; all: CountGood[]; names: Map<string, string> }
 type Mark = 'counted' | 'skipped'
-
-async function readLocationNames(houseId: string): Promise<Map<string, string>> {
-  const names = new Map<string, string>()
-  try {
-    const { data } = await apiClient.get(`/storage-locations/${houseId}`)
-    for (const l of Array.isArray(data) ? data : []) {
-      if (typeof l?.id === 'string' && typeof l?.name === 'string' && l.name.trim()) names.set(l.id, l.name.trim())
-    }
-  } catch {
-    // Names only order the walk; without them it still groups by shelf.
-  }
-  return names
-}
 
 /**
  * /house/count — the first stock count, one good per card, shelf to sheet
@@ -291,6 +278,7 @@ export default function HouseCount() {
           </div>
         ) : good ? (
           <>
+            {shelf === null ? <ShareCount shelves={shelvesOf(load.all, load.names)} /> : null}
             {/* The counter snaps: a count is a fact. */}
             <p className="font-mono text-xs uppercase tracking-[0.16em] text-[#1a5e6b]" data-testid="house-count-counter">
               {index + 1} of {goods.length}
