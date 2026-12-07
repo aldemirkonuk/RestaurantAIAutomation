@@ -44,6 +44,7 @@ Deliberate non-motions, and why each one stays still:
 - **"N new letters below" appears by opacity** (`MailThread.tsx`, r108 g11): `mail-fade-in` 160 ms; no slide, no exit fade, nothing under reduced motion. Its jump is one instant `scrollIntoView` (`behavior: 'auto'`), never smooth.
 - **"Remind me if no answer" does not move** (`Compose/RemindField.tsx`, r112 mail-gap g3): a native select, drawn by the platform. **Due reminders fade in** (`RemindersDue.tsx`): the block takes `mail-fade-in` 160 ms when the read lands; a dropped row leaves at once; nothing under reduced motion.
 - **"Who they are" fills a held slot** (`MailPersonCard.tsx`, r113 mail-gap g1): the block under a person's h2 holds its usual height from first paint (`personCardReservePx`, by kind and role). An answer there when the h2 paints does not animate; one that lands later takes `mail-fade-in` 160 ms, opacity only; nothing exits, nothing under reduced motion.
+- **A file shown in Mail swaps, never slides** (`FilePreview.tsx`, r113 mail-gap g6): a picture or PDF opens in the shared Sheet, whose entrance is Sheet's own; previous / next replace the file at once, with no slide, fade or carousel; closing has no exit motion; nothing of its own to stop under reduced motion.
 
 `prefers-reduced-motion` is honoured everywhere: `.cmp-pick` drops its
 transition, and the sheet renders at its end state with nothing scheduled at all
