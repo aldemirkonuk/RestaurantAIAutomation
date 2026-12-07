@@ -353,11 +353,16 @@ export function HeatGrid({ series }: { series: MatrixSeries }) {
       )}
     </div>
   );
+  // The key names the refund mark only when the grid draws one: a dashed seal
+  // edge must not read as the pale dashed "nothing recorded" square.
+  const anyRefund = values.some(heatNetNegative);
   const keyLine = key.shown ? (
     <p className="rp-heat-key" id={keyId}>
       <span className="rp-sr-only">
-        Shading runs from {key.low} {unit}, palest, to {key.high} {unit}, darkest. A dashed square is a day
-        with nothing recorded.
+        Shading runs from {key.low} {unit}, palest, to {key.high} {unit}, darkest.{' '}
+        {anyRefund
+          ? 'A pale dashed square is a day with nothing recorded; a dashed square with a coloured edge is a day when refunds outran takings.'
+          : 'A dashed square is a day with nothing recorded.'}
       </span>
       <span className="rp-heat-key__row" aria-hidden="true">
         <span>Less</span>
@@ -371,6 +376,12 @@ export function HeatGrid({ series }: { series: MatrixSeries }) {
         <span>More</span>
         <span className="rp-heat-key__sw" data-blank="true" />
         <span>Nothing recorded</span>
+        {anyRefund && (
+          <>
+            <span className="rp-heat-key__sw" data-net-negative="true" />
+            <span>Net refunds</span>
+          </>
+        )}
       </span>
     </p>
   ) : (

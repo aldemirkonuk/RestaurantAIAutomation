@@ -92,12 +92,27 @@ describe('the heat grid', () => {
     expect(css).toMatch(/\.rp-heat__cell\[data-net-negative='true'\] \{\s*border: 1px dashed var\(--seal\);/);
   });
 
-  it('draws the key Less to More with its end figures and a Nothing recorded swatch', () => {
+  it('draws the key Less to More with its end figures, a Nothing recorded swatch, and Net refunds when a day has them', () => {
     const { container } = render(<HeatGrid series={SERIES} />);
     const key = container.querySelector('.rp-heat-key__row') as HTMLElement;
-    expect(key.textContent).toBe('Less$0$100MoreNothing recorded');
+    expect(key.textContent).toBe('Less$0$100MoreNothing recordedNet refunds');
     expect(key.querySelectorAll('.rp-heat-key__sw[data-t]')).toHaveLength(5);
     expect(key.querySelector('.rp-heat-key__sw[data-blank="true"]')).not.toBeNull();
+    expect(key.querySelector('.rp-heat-key__sw[data-net-negative="true"]')).not.toBeNull();
+    expect(screen.getByRole('grid')).toHaveAccessibleDescription(
+      'Shading runs from $0 taken, palest, to $100 taken, darkest. A pale dashed square is a day with nothing recorded; a dashed square with a coloured edge is a day when refunds outran takings.',
+    );
+    const css = readFileSync(resolve(__dirname, 'reports-next.css'), 'utf8');
+    expect(css).toMatch(/\.rp-heat-key__sw\[data-net-negative='true'\] \{[^}]*border: 1px dashed var\(--seal\);/);
+  });
+
+  it('names no refund mark when no day is net negative', () => {
+    const { container } = render(
+      <HeatGrid series={series({ 'Mon|Aug 3': 0, 'Mon|Aug 17': 100, 'Tue|Aug 3': null })} />,
+    );
+    const key = container.querySelector('.rp-heat-key__row') as HTMLElement;
+    expect(key.textContent).toBe('Less$0$100MoreNothing recorded');
+    expect(key.querySelector('[data-net-negative]')).toBeNull();
     expect(screen.getByRole('grid')).toHaveAccessibleDescription(
       'Shading runs from $0 taken, palest, to $100 taken, darkest. A dashed square is a day with nothing recorded.',
     );
