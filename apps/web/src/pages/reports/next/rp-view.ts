@@ -154,6 +154,8 @@ export interface Cell {
   value: number | null;
   /** What the cell is, in words, for its tooltip and its accessible name. */
   title: string;
+  /** Why a null cell has no figure, when it is not "nothing recorded" (r114 g1: takings not known). */
+  absent?: string;
 }
 
 export interface MatrixSeries {
