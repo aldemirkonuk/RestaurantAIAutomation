@@ -776,6 +776,13 @@ export default function CocktailRegister({
                 >
                   Pours a good off the shelf ({goneIds.length})
                 </button>
+              ) : manages ? (
+                // The chip lands with the goods read, and the buttons after it moved by its width (r113 drinks-2: CLS 0.055
+                // against 0.005, Export x889 to x248). A manager's room for it is held from first paint, invisible and
+                // inert; a house with no good off the shelf keeps the gap rather than give it back.
+                <span className="cl-btn cl-gone-room" aria-hidden="true" data-testid="cocktails-gone-room">
+                  Pours a good off the shelf (0)
+                </span>
               ) : null}
               <ExportMenu variant="soft" size="sm" label="Export" count={rows.length} onExport={exportList} title="Export the drinks shown, in the order shown" />
               <RecipeBook />

@@ -224,6 +224,12 @@
    170, which shifted the columns beside it (r108 walk N2: staff at 1440, CLS 0.054 in 6 of 12 runs, over the 0.05 line).
    A floor, so a longer sentence still wraps inside it. No transition, and none under reduced motion (ADR 0112). */
 .cl-table--drinks th.cl-col-allergens { width: 170px; min-width: 170px; }
+/* A "Not known: A, B say nothing" cell is two lines at most (a 12.5 px line is 17 px, two and the cell's 14 px padding
+   are inside the row's 53 px), so a house with no allergen statements does not grow its rows from 53 to 90 px when the
+   figures land (r113 drinks-3: CLS 0.02 at 1440). The cell's title and the sheet carry the whole sentence. */
+.cl-allergen-unknown { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+/* The chip's room, held for a manager before the goods read says whether any good is off the shelf. */
+.cl-gone-room { visibility: hidden; pointer-events: none; }
 .cl-table tbody tr:hover td {
   background: var(--paper-1);
 }
@@ -1457,6 +1463,12 @@ textarea.cl-field {
   }
   .cl-strip { min-height: 44px; }
   .cl-loose-room { min-height: 44px; }
+  /* r113 drinks-5: the search box (343 x 30), the allergen check's select (128 x 30), the two "only" boxes (13 x 13) and the
+     sort heads (15 high) were under a thumb. The labels already hold 44 px; the box inside is 24. */
+  .cl-cocktails #cl-ck-search,
+  .cl-allergen-check .cl-field,
+  .cl-cocktails .cl-table th .cl-sort { min-height: 44px; }
+  .cl-cocktails .cl-norecipe-room input[type='checkbox'] { width: 24px; height: 24px; }
 }
 @media (max-width: 640px) {
   .cl-strip { min-height: 92px; }
