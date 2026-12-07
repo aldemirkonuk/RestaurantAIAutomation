@@ -33,7 +33,6 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { Mail, MessageCircle } from 'lucide-react';
 import { useAuth } from '../../../contexts/AuthContext';
 import { EM, MONO, SANS, failedReadWords, fmtWhen, managesHouse } from './cm-format';
-import { IntakeHealthSheet } from './IntakeHealthSheet';
 import { FadeAway, MailMotionStyles, enterDelay, prefersReducedMotion, useArriveFocus, useEnteringKeys, useViewPlace } from './mail-motion';
 import { PersonHeldBy } from './PersonHeldBy';
 import type { LetterFacts } from './MailThread';
@@ -44,6 +43,8 @@ import { CODE_HOLD_PANEL_PX, CodeHold, loaders, warmMailSetup, warmMailThread, w
 const MailThread = lazy(() => loaders.thread().then((m) => ({ default: m.MailThread })));
 // The setup page is read only after its entry is clicked, so its code is too.
 const MailSetup = lazy(() => loaders.setup().then((m) => ({ default: m.MailSetup })));
+// The intake sheet is looked at rarely, so it loads when first asked for (r56 mail).
+const IntakeHealthSheet = lazy(() => import('./IntakeHealthSheet').then((m) => ({ default: m.IntakeHealthSheet })));
 import {
   BACK_FROM_NOT_NOW,
   MAIL_KIND_FILTERS,
@@ -1072,6 +1073,9 @@ export function MailTab({
     return () => clearTimeout(t);
   }, [peopleSettled, whoOn]);
   const searchRef = useRef<HTMLInputElement>(null);
+  // Mounted from the first time it is asked for, and kept, so closing still plays.
+  const [sheetLoaded, setSheetLoaded] = useState(false);
+  if (sheet && !sheetLoaded) setSheetLoaded(true);
   const location = useLocation();
   const navigate = useNavigate();
   const summaryQ = useMailSummary(true);
@@ -1466,20 +1470,24 @@ export function MailTab({
       )}
       </div>
 
-      <IntakeHealthSheet
-        open={sheet}
-        onClose={() => setSheet(false)}
-        summary={summary}
-        summaryFailed={summaryQ.isError}
-        reader={reader}
-        readerFailed={readerFailed}
-        sender={senderQ.data ?? null}
-        senderFailed={senderQ.isError}
-        conversationWords={senderQ.data?.conversation?.words ?? null}
-        intake={intake}
-        now={now}
-        canCheck={canReply}
-      />
+      {sheetLoaded && (
+        <Suspense fallback={null}>
+          <IntakeHealthSheet
+            open={sheet}
+            onClose={() => setSheet(false)}
+            summary={summary}
+            summaryFailed={summaryQ.isError}
+            reader={reader}
+            readerFailed={readerFailed}
+            sender={senderQ.data ?? null}
+            senderFailed={senderQ.isError}
+            conversationWords={senderQ.data?.conversation?.words ?? null}
+            intake={intake}
+            now={now}
+            canCheck={canReply}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }
