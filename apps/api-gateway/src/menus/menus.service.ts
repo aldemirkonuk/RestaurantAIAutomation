@@ -34,6 +34,7 @@ import { MenuReadWarning, WineExtractItem } from "./wine-extract-item.interface"
 import { itemNeedsPencil } from "./pencil-rule";
 import { flagReasonOf, isKitchenLine, lineForViewer, type LineView } from "./menu-line-view";
 import { setLineSoldOut, type SoldOutReply } from "./menu-sold-out";
+import { readProgressOf, readProgressWriter } from "./menu-read-progress";
 import { compareTillPrices, readTill, TILL_CACHE_MS, tillPrices, type TillPrices, type TillReads } from "./till-price-check";
 import { tillPricesIntoDraft, type TillDraftReply } from "./till-price-draft";
 import { COVER_WINDOW_DAYS, readTillCoverage, tillCoverage, type TillCoverage } from "./till-coverage";
@@ -1330,11 +1331,15 @@ export class MenusService {
     pageText?: string,
   ): Promise<void> {
     const sb = this.dbService.supabase;
+    // r113 menu-g6: pages done of a split read, stored as each chunk ends (menu-read-progress.ts).
+    const progress = readProgressWriter(sb, menuId, restaurantId, this.logger);
     try {
       const { items, warnings } =
         pageText != null
           ? await this.scanParser.parseTextWithWarnings(pageText, restaurantId)
-          : await this.scanParser.parseWithWarnings(file, restaurantId);
+          : await this.scanParser.parseWithWarnings(file, restaurantId, progress.say);
+      // The last page's write lands before the read's end is written, so it never trails the end.
+      await progress.settled();
       if (items.length === 0) {
         const ended = await this.endRead(menuId, { read_state: "failed", read_failure: EMPTY_SCAN_FAILED, read_warnings: warnings });
         if (ended === "ended") await this.tellReadEnded(menuId, restaurantId, { state: "failed" });
@@ -1523,11 +1528,13 @@ export class MenusService {
     failure: string | null;
     warnings: MenuReadWarning[];
     reply: MenuImportReply | null;
+    /** r113 menu-g6: pages done of a split read while it goes on; null when the count is not known or the read ended. */
+    progress: { pagesDone: number; pagesTotal: number } | null;
   }> {
     await this.sweepStaleReads(restaurantId);
     const { data, error } = await this.dbService.supabase
       .from("restaurant_menus")
-      .select("id, read_state, read_failure, read_warnings, read_reply")
+      .select("id, read_state, read_failure, read_warnings, read_reply, read_progress")
       .eq("id", menuId)
       .eq("restaurant_id", restaurantId)
       .maybeSingle();
@@ -1540,6 +1547,7 @@ export class MenusService {
       failure: row.read_failure ?? null,
       warnings: Array.isArray(row.read_warnings) ? row.read_warnings.filter((w: unknown) => w && typeof w === "object") : [],
       reply: row.read_reply && typeof row.read_reply === "object" ? (row.read_reply as MenuImportReply) : null,
+      progress: row.read_state === "reading" ? readProgressOf(row.read_progress) : null,
     };
   }
 
