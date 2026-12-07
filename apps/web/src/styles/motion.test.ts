@@ -105,6 +105,12 @@ describe('the press on every other control', () => {
     expect(CSS).not.toMatch(/\.mudavym :is\(button[^{]*\):active[^{]*\{[^}]*transform/);
   });
 
+  it('runs no animation on the scrim under reduced motion (ADR 0112: no opacity fade either)', () => {
+    const reduce = CSS.slice(CSS.indexOf('@media (prefers-reduced-motion: reduce)'));
+    expect(squash(reduce)).toMatch(/\.mdv-ovl\[data-scrim='on'\]\.mdv-ovl__scrim\{animation:none;/);
+    expect(reduce).not.toMatch(/mdv-ovl__scrim[^}]*animation-duration/);
+  });
+
   it('drops the scale under reduced motion', () => {
     const reduce = CSS.slice(CSS.indexOf('@media (prefers-reduced-motion: reduce)'));
     expect(squash(reduce)).toMatch(/:active:not\([^)]*\)\{scale:none;\}/);
