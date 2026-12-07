@@ -176,5 +176,10 @@ export function stackedNotificationLabel(
   ) {
     return `${count} wines below par`;
   }
+  // r113 menu-r113-4c: the menu's own lines carry their sentence in `message`
+  // ("4 prices changed"); the title alone ("The menu changed") did not say it.
+  if (n.type === "menu_changed" || n.type === "menu_read") {
+    return n.message?.trim() || null;
+  }
   return null;
 }
