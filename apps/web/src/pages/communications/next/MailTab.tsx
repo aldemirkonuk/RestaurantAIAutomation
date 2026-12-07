@@ -107,7 +107,8 @@ import {
 import { useMailSetup } from './useMailSetup';
 import { RetryRead, useReadAgain } from './MailRetry';
 import { hasModifier, inOverlay, isTypingTarget, listMove } from './mail-keys';
-import { RemindersDue } from './RemindersDue';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { RemindersDue, remindersQueryOptions } from './RemindersDue';
 import { TheyAreAVendor } from './GuestIsVendor';
 
 const SR_ONLY = { position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' } as const;
@@ -652,6 +653,7 @@ function People({
   reader,
   summary,
   reading,
+  holdForReminders,
   onOpenPerson,
   onSetup,
   setupWords,
@@ -680,6 +682,8 @@ function People({
   summary: Parameters<typeof emptyListWords>[1];
   /** Which of the two reads is still in flight (not failed). */
   reading: { reader: boolean; summary: boolean };
+  /** No answer yet: the reminders read is still out, so the placeholder stays up and the block and list land together. */
+  holdForReminders: boolean;
   onOpenPerson: (key: string) => void;
   onSetup: () => void;
   /** setupLinkWords(canReply): staff are not told to set up what they cannot change. */
@@ -739,7 +743,7 @@ function People({
           are none.{' '}
           <RetryRead testId="people-read-again" busy={again.busy} onClick={again.onPress} onRetry={() => void q.refetch()} />
         </p>
-      ) : !q.data ? (
+      ) : !q.data || holdForReminders ? (
         <PeoplePlaceholder rows={readLastRowCount(house)} heldHeight={readLastListHeight(house)} />
       ) : people.length === 0 && search ? (
         <p data-testid="search-empty" role="status" style={{ margin: 0, fontSize: 12.5, color: 'var(--ink-2, #4F473C)', maxWidth: '68ch', overflowWrap: 'anywhere' }}>
@@ -840,12 +844,14 @@ function sameAddress(p: URLSearchParams): string {
   return q.toString();
 }
 
-function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: string }) {
+function Chip({ on, onClick, onWarm, children }: { on: boolean; onClick: () => void; onWarm?: () => void; children: string }) {
   return (
     <button
       type="button"
       aria-pressed={on}
       onClick={onClick}
+      onPointerEnter={onWarm}
+      onFocus={onWarm}
       className="mail-chip max-md:inline-flex max-md:min-h-[44px] max-md:items-center"
       style={{
         fontSize: 12,
@@ -1102,6 +1108,10 @@ export function MailTab({
     (senderQ.isSuccess || senderQ.isError) &&
     (Boolean(setupQ.data) || setupQ.isError);
   const headerHouse = useHouse();
+  const queryClient = useQueryClient();
+  // r113 g8: in No answer yet the list waits for the reminders read, so the block and the list paint together.
+  const remindersQ = useQuery({ ...remindersQueryOptions(headerHouse), enabled: Boolean(headerHouse) && awaiting && !search });
+  const holdForReminders = awaiting && !search && Boolean(headerHouse) && remindersQ.isPending;
   const headerHeld = useMemo(() => readLastHeaderHeight(headerHouse), [headerHouse]);
   useEffect(() => {
     const el = headerRef.current;
@@ -1393,7 +1403,11 @@ export function MailTab({
               {waitingChipWords(on)}
             </Chip>
             {canReply && (
-              <Chip on={awaiting} onClick={() => setShow('awaiting')}>
+              <Chip
+                on={awaiting}
+                onClick={() => setShow('awaiting')}
+                onWarm={() => void queryClient.prefetchQuery(remindersQueryOptions(headerHouse)).catch(() => {})}
+              >
                 {NO_ANSWER_CHIP}
               </Chip>
             )}
@@ -1437,6 +1451,7 @@ export function MailTab({
             onClearSearch={clearSearch}
             reader={reader}
             summary={summary}
+            holdForReminders={holdForReminders}
             reading={{ reader: senderQ.isPending, summary: summaryQ.isPending }}
             onOpenPerson={(key) => {
               place.remember(key);
