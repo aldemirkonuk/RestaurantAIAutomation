@@ -173,6 +173,39 @@
 .rp-flat__slot .rp-plot {
   min-height: 0;
 }
+/* r113 g2: the heat map fills the slot. Its cell size comes from rp-heat-fit.ts as custom
+   properties on the table; the card's .rp-heat rules (17 by 15, 9px) are left alone. The labels
+   are 12px here, every n-th column's label is drawn and the rest stay in the page for a reader
+   of the table, and a fixed layout keeps the grid the width the fit says it is. */
+.rp-flat .rp-heat {
+  font-size: 12px;
+}
+.rp-flat .rp-heat[data-fitted='true'] {
+  table-layout: fixed;
+  max-width: none;
+}
+.rp-flat .rp-heat[data-fitted='true'] .rp-heat__corner {
+  width: var(--rp-heat-head);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rp-flat .rp-heat[data-fitted='true'] .rp-heat__col {
+  width: var(--rp-heat-w);
+  padding: 0;
+  overflow: visible;
+}
+.rp-flat .rp-heat[data-fitted='true'] .rp-heat__cell {
+  width: var(--rp-heat-w);
+  height: var(--rp-heat-h);
+}
+.rp-flat .rp-heat__label[data-thin='true'] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
 /* "Draw only these days" (r110 g1): the drawing and its 44 px row share the
    slot's column, so the row is reserved whether or not a button is in it and
    a stretch that offers the zoom moves nothing. No transition: the zoomed

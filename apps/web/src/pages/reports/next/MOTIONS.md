@@ -90,7 +90,10 @@ to those would put a moving cutting somewhere the announcement says it is not.
   look like something happening, which is exactly the confusion the dashed
   forecast run exists to prevent.
 - **The heat map does not ramp in.** Its cells are painted at their final
-  opacity; a wave across the calendar would read as time passing.
+  opacity; a wave across the calendar would read as time passing. Full screen
+  sizes the cells to its slot (r113 g2) and re-sizes them when the slot does: a
+  resize, with no ramp, and no transition on the cell size, so the grid is never
+  seen between two sizes. Reduced motion: nothing to remove.
 - **The seal never takes wax here.** It appears once, pressed **dry**
   (`<Seal pressed color="var(--paper-2)" />`) beside "Ruled off." after the
   arrangement is saved. Arranging your own sheet is a routine, private act;
