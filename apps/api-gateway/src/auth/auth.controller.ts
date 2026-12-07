@@ -37,6 +37,7 @@ import {
 import { CreateFirstHouseDto } from "./dto/create-first-house.dto";
 import { JoinViaInviteDto } from "./dto/join-via-invite.dto";
 import { InviteDto } from "./dto/invite.dto";
+import { InviteBatchDto } from "./dto/invite-batch.dto";
 import { UpdateProfileDto } from "./dto/update-profile.dto";
 import { ChangePasswordDto } from "./dto/change-password.dto";
 import { LinkProviderDto } from "./dto/link-provider.dto";
@@ -592,6 +593,32 @@ export class AuthController {
       req.user.userId,
       dto.restaurantId,
       dto,
+    );
+    return { success: true, ...result };
+  }
+
+  /**
+   * Bring several people at once from /house (onboarding-r113-g2): 1 to 20
+   * lines of `{ email?, role }`, with the same guards as `POST /auth/invite`.
+   * The service refuses a house the caller holds no role in (403), applies
+   * ADR 0162 per line, sends a duplicate address once, reports an existing
+   * member instead of inviting them, and answers each line on its own.
+   * `invite/:code/accept` has three segments, so the two paths never meet.
+   */
+  @Post("invite/batch")
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles("owner", "manager")
+  async generateInviteBatch(
+    @Req() req: Request & { user: any },
+    @Body() dto: InviteBatchDto,
+  ) {
+    this.logger.log(
+      `Batch invite (${dto.people?.length ?? 0}) by user ${req.user.userId} for restaurant ${dto.restaurantId}`,
+    );
+    const result = await this.authService.generateInviteBatch(
+      req.user.userId,
+      dto.restaurantId,
+      dto.people,
     );
     return { success: true, ...result };
   }
