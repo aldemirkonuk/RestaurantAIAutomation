@@ -343,6 +343,35 @@ export class MenuVersionsController {
     return status.reply ? { ...status, reply: withheldRawText(status.reply, seesRawLine(role)) } : status;
   }
 
+  @Post(":menuId/read-pages")
+  @HttpCode(HttpStatus.ACCEPTED)
+  @ApiOperation({
+    summary: "Read a draft's missed pages again, into the same draft -- owner or manager only",
+    description:
+      "r114 menu (DD-r113-26). No body. Reads again, from the kept file, only the page ranges the draft's read said it missed (a cut-off reply, a failed range, a reply that was not a list), in the background; GET read-pages says where it stands. A line the draft already has (name, producer, vintage, bottle and glass price) is not added twice. The covered warnings go, and what the re-read missed is added. The draft's other lines are never removed: a failed re-read removes only the lines it added. 404 for another house's menu; 409 in words for the current or a put-away menu, a menu still being read or already being read again, missed pages that name no page range, or a menu with no kept file; 403 for staff.",
+  })
+  @ApiResponse({ status: 403, description: "The caller is not an owner or manager of this restaurant." })
+  @ApiResponse({ status: 409, description: "Not a draft, still being read, being read again, no page range, or no kept file. Nothing was read." })
+  async rereadPages(
+    @CurrentUser("restaurantId") restaurantId: string,
+    @CurrentUser("userId") userId: string,
+    @Param("menuId", new ParseUUIDPipe()) menuId: string,
+  ) {
+    const house = this.house(restaurantId);
+    await this.organizations.assertCanManageRestaurant(userId, house, "read a menu's missed pages again");
+    return this.menusService.rereadMissedPages(house, userId, menuId);
+  }
+
+  @Get(":menuId/read-pages")
+  @ApiOperation({
+    summary: "Where the re-read of a draft's missed pages stands -- any member of the house",
+    description:
+      "r114 menu. state reading | done | failed | none; missed: the page ranges a re-read would read now; unranged: missed-page warnings with no range; outcome: the last re-read's pages, lines added, lines already on the draft, and its failure in words. 404 for another house's menu.",
+  })
+  async rereadPagesStatus(@CurrentUser("restaurantId") restaurantId: string, @Param("menuId", new ParseUUIDPipe()) menuId: string) {
+    return this.menusService.rereadStatus(this.house(restaurantId), menuId);
+  }
+
   @Get(":menuId/changes")
   @ApiOperation({
     summary: "What the current menu changed from the one it replaced -- any member of the house",
