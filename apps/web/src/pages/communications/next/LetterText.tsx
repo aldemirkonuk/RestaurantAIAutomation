@@ -6,6 +6,7 @@
  * The rule for where the cut falls is in quoted-history.ts.
  */
 import { useMemo, useState, type CSSProperties } from 'react';
+import { FindableWords } from './FindableWords';
 import { LINKS_PER_LETTER, tokenizeLetter, type LetterPiece } from './letter-links';
 import { quotedToggleWords, splitQuotedHistory } from './quoted-history';
 
@@ -88,6 +89,9 @@ export function LetterText({ text }: { text: string }) {
       <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} style={TOGGLE}>
         {quotedToggleWords(open, split.quotedLines)}
       </button>
+      {!open && split.quoted !== null && (
+        <FindableWords text={split.quoted} onMatch={() => setOpen(true)} testId="quoted-findable" />
+      )}
       {open && (
         <p data-testid="letter-quoted" style={{ ...WORDS, color: 'var(--ink-4, #665D50)' }}>
           <Pieces pieces={quoted?.pieces ?? []} />
