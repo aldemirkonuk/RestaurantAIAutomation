@@ -7,6 +7,7 @@ import { PosHistoryImportService } from "./pos-history-import.service";
 import { PosHubService } from "./pos-hub.service";
 import { CatalogMatcherService } from "./catalog-matcher.service";
 import { PosMappingReviewService } from "./pos-mapping-review.service";
+import { PosWebhookKeysService } from "./pos-webhook-keys.service";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
 import { IS_PUBLIC_KEY } from "../auth/decorators/public.decorator";
 import {
@@ -59,6 +60,8 @@ describe("PosHubController — sale-unit review routes", () => {
         // r112 invoices-r112-g1: the day import and its role check.
         { provide: PosDayImportService, useValue: {} },
         { provide: OrganizationsService, useValue: {} },
+        // r114 onboarding-r114-g1: no house key, so the env rungs decide.
+        { provide: PosWebhookKeysService, useValue: { houseKey: async () => null } },
       ],
     })
       .overrideGuard(JwtAuthGuard)
