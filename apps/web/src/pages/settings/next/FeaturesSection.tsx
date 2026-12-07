@@ -170,7 +170,9 @@ export default function FeaturesSection({ data }: { data: SettingsNextData }) {
               consequence={
                 <>
                   AI reads vendor replies, works out what they mean, and drafts your answer. Off stops it reading and
-                  answering vendor email entirely — including the switch above.
+                  answering vendor email entirely — including the switch above. On also lets an owner or a manager
+                  press &ldquo;Draft a reply&rdquo; in Mail: that sends the thread&rsquo;s newest letters to our model
+                  provider to write the words, and nothing is sent to the vendor until a person presses Send.
                 </>
               }
               control={

@@ -220,6 +220,11 @@ export interface ComposeSheetProps {
     /** The others their letter went to, as the thread page offered them (r112 g1). Off until chosen. */
     alsoTo?: string[];
     /**
+     * "Draft a reply" wrote the words above (r113, DD-r112-19). These are the phrases in them that
+     * could read as a promise to buy: said here, never a block, since nothing leaves before Send.
+     */
+    draftNotices?: string[];
+    /**
      * Forward this stored letter (r112 g5): to the book or to someone who works here. The gateway
      * writes it below the words; its files are copied for an owner or a manager.
      */
@@ -792,6 +797,15 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
           >
             The letter
           </label>
+          {prefill?.draftNotices !== undefined && (
+            <p data-testid="compose-drafted" role="note" style={{ margin: '0 0 6px', fontSize: 11.5, lineHeight: 1.45, color: 'var(--ink-2, #4F473C)', maxWidth: '60ch' }}>
+              {prefill.draftNotices.length
+                ? `Written for you; read it before sending. It says ${prefill.draftNotices
+                    .map((n) => `\u201c${n}\u201d`)
+                    .join(', ')}, which a vendor could read as a promise to buy.`
+                : 'Written for you; read it before sending. Nothing leaves until you press Send.'}
+            </p>
+          )}
           <textarea
             id="cmp-body"
             ref={bodyRef}
