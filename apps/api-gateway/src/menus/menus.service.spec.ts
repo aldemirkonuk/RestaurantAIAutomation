@@ -1710,6 +1710,27 @@ describe("MenusService — every menu read is kept as its own version", () => {
     expect(version.read_state).toBe("done");
   });
 
+  it("r113 menu-g6: a split scan stores its pages done on the version as each chunk ends", async () => {
+    const tables: Record<string, Row[]> = base();
+    let seen: unknown = "not read";
+    const service = makeService(tables, {
+      wineSubmissions,
+      scanParser: {
+        parseWithWarnings: async (_f: string, _h: string, say?: (p: { pagesDone: number; pagesTotal: number }) => void) => {
+          say?.({ pagesDone: 0, pagesTotal: 14 });
+          say?.({ pagesDone: 6, pagesTotal: 14 });
+          await new Promise((r) => setTimeout(r, 0));
+          seen = tables.restaurant_menus.find((m) => m.read_state === "reading")?.read_progress;
+          return { items: [{ name: "Opus One", bottle_price: 62 }], warnings: [] };
+        },
+      },
+    });
+    const pdf = Buffer.from("%PDF-1.7 fake").toString("base64");
+    const r = await service.importMenu({ method: "scan", data: { imageBase64: pdf }, restaurantId: "rest-1" } as any, "user-1");
+    await service.whenRead(r.menuId);
+    expect(seen).toEqual({ pagesDone: 6, pagesTotal: 14 });
+  });
+
   // Proposal-menu step 1c: ADR 0213 #17 and ADR 0193 item 7.
   it("a partial scan keeps WHICH pages it could not read, on the version and in the finished read", async () => {
     const tables: Record<string, Row[]> = {

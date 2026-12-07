@@ -28,6 +28,24 @@ import {
 
 type PageRange = { first: number; last: number };
 
+/**
+ * r113 menu-g6: pages of a split read that are done, of how many. Said after
+ * each sequential chunk (a failed chunk is done too: it was tried). Never for
+ * an unsplit read or a photo, where no page count is known.
+ */
+export type ReadProgress = { pagesDone: number; pagesTotal: number };
+export type ReadProgressSink = (p: ReadProgress) => void;
+
+/** Calls the sink and never lets it break the read. */
+function tell(sink: ReadProgressSink | undefined, p: ReadProgress): void {
+  if (!sink) return;
+  try {
+    sink(p);
+  } catch {
+    /* progress is a courtesy: a failed say never stops the read */
+  }
+}
+
 /** The highest page a line may name (the printed_page column's check). */
 export const MAX_PRINTED_PAGE = 200;
 
@@ -480,9 +498,10 @@ export class ScanParserService {
   async parseWithWarnings(
     imageBase64: string,
     restaurantId?: string,
+    onProgress?: ReadProgressSink,
   ): Promise<{ items: WineExtractItem[]; warnings: MenuReadWarning[] }> {
     const warnings: MenuReadWarning[] = [];
-    const items = await this.parse(imageBase64, restaurantId, false, warnings);
+    const items = await this.parse(imageBase64, restaurantId, false, warnings, onProgress);
     return { items, warnings };
   }
 
@@ -528,8 +547,9 @@ export class ScanParserService {
     restaurantId?: string,
     arrival = false,
     warnings: MenuReadWarning[] = [],
+    onProgress?: ReadProgressSink,
   ): Promise<WineExtractItem[]> {
-    const items = await this.parseRaw(imageBase64, restaurantId, arrival, warnings);
+    const items = await this.parseRaw(imageBase64, restaurantId, arrival, warnings, onProgress);
     return keepSizesOf(readDishesOf(items), warnings);
   }
 
@@ -538,6 +558,7 @@ export class ScanParserService {
     restaurantId?: string,
     arrival = false,
     warnings: MenuReadWarning[] = [],
+    onProgress?: ReadProgressSink,
   ): Promise<WineExtractItem[]> {
     const apiKey = this.configService.get<string>("ANTHROPIC_API_KEY");
     if (!apiKey) {
@@ -574,6 +595,7 @@ export class ScanParserService {
           arrival,
           warnings,
           ranges,
+          onProgress,
         );
     }
 
@@ -624,6 +646,7 @@ export class ScanParserService {
     this.logger.log(
       `Menu truncated on a single request — retrying as ${chunks.length} page-range chunk(s)`,
     );
+    // The split restarts the read with a page count: the new total is said.
     const retried = await this.parseChunks(
       chunks,
       restaurantId,
@@ -631,6 +654,7 @@ export class ScanParserService {
       arrival,
       retryWarnings,
       ranges,
+      onProgress,
     );
     // Keep whichever run recovered more; a split should always win, but never
     // return less than the first attempt already proved was extractable.
@@ -659,7 +683,15 @@ export class ScanParserService {
     arrival = false,
     warnings: MenuReadWarning[] = [],
     ranges: PageRange[] = [],
+    onProgress?: ReadProgressSink,
   ): Promise<WineExtractItem[]> {
+    // r113 menu-g6: the top-level split knows the page count; a finer split
+    // inside one chunk only says its pages done, never a new total.
+    const pagesTotal = ranges.length > 0 ? ranges[ranges.length - 1].last : null;
+    if (depth === 0 && pagesTotal !== null) tell(onProgress, { pagesDone: 0, pagesTotal });
+    const doneThrough = (pages: PageRange | null) => {
+      if (pages) tell(onProgress, { pagesDone: pages.last, pagesTotal: pagesTotal ?? pages.last });
+    };
     // Splitting once is not always enough. RL Restaurant packs ~27 wines per
     // page, so even a 6-page chunk overflows the output cap. Rather than guess
     // a page size that survives the densest menu, halve again whenever a chunk
@@ -709,6 +741,8 @@ export class ScanParserService {
                     last: r.last + pages.first - 1,
                   }))
                 : [],
+              // The finer pages are said against the whole file's count.
+              onProgress && pagesTotal !== null ? (p) => tell(onProgress, { pagesDone: p.pagesDone, pagesTotal }) : undefined,
             );
             // Never regress: keep whichever pass recovered more.
             if (arrival || deeper.length >= items.length) {
@@ -745,6 +779,9 @@ export class ScanParserService {
         this.logger.error(
           `Menu chunk ${i + 1}/${chunks.length} failed: ${err?.message}`,
         );
+      } finally {
+        // Tried is done: a failed range is said in the warnings, not left as "still reading".
+        doneThrough(pages);
       }
     }
 
