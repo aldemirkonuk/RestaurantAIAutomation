@@ -47,6 +47,9 @@ export interface ApartRow {
   invoice_qty: number | string | null;
   invoice_value: number | string | null;
   settled_qty: number | string | null;
+  /** Units final with a unit cost, and what they cost: the agreed view's own terms. */
+  agreed_qty?: number | string | null;
+  agreed_value?: number | string | null;
 }
 
 export interface SealPrice {
@@ -73,20 +76,38 @@ export function round6(n: number): number {
 export function simulatedInvoiceRow(
   rows: ApartRow[],
   prices: SealPrice[],
-): { invoice_wac: number | null; invoice_qty: number; settled_qty: number; stock_qty: number } {
+): {
+  invoice_wac: number | null;
+  invoice_qty: number;
+  settled_qty: number;
+  stock_qty: number;
+  has_agreed_cost: boolean;
+  agreed_wac: number | null;
+} {
   const num = (v: unknown) => (v == null ? 0 : Number(v));
   const rest = rows.find((r) => r.delivery_id == null);
   let stock = num(rest?.stock_qty);
   let invoiced = num(rest?.invoice_qty);
   let value = num(rest?.invoice_value);
   let settled = num(rest?.settled_qty);
+  let agreed = num(rest?.agreed_qty);
+  let agreedValue = num(rest?.agreed_value);
   for (const r of rows) {
     if (r.delivery_id == null) continue;
     const units = num(r.stock_qty);
     const price = prices.find((p) => p.deliveryId === r.delivery_id);
     stock += units;
-    if (!price) continue;
+    if (!price) {
+      // Not re-costed: what was already agreed stays.
+      agreed += num(r.agreed_qty);
+      agreedValue += num(r.agreed_value);
+      continue;
+    }
     const cost = round6(price.unitCost);
+    // Sealing makes every unit final at the price, whatever its provenance: that is
+    // an agreed cost even when it is not an invoiced one.
+    agreed += units;
+    agreedValue += units * cost;
     if (price.provenance === "invoice" && cost > 0) {
       invoiced += units;
       value += units * cost;
@@ -98,6 +119,8 @@ export function simulatedInvoiceRow(
     invoice_qty: invoiced,
     settled_qty: settled,
     stock_qty: stock,
+    has_agreed_cost: agreed > 0,
+    agreed_wac: agreed > 0 ? round6(agreedValue / agreed) : null,
   };
 }
 
