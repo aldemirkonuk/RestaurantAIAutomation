@@ -21,6 +21,7 @@
  * A day is keyed on `transaction_date` (when the movement happened, e.g. a POS
  * sale dated by its check), falling back to `created_at`.
  */
+import { UnprocessableEntityException } from "@nestjs/common";
 import { resolveZone } from "../calendar/zoned-time";
 
 export type LedgerRow = {
@@ -67,7 +68,8 @@ export function houseZoneOrRefuse(zone: unknown): string {
     typeof zone === "string" && zone.trim()
       ? `"${zone.trim()}" is not a time zone this server knows`
       : "this house has no time zone set";
-  throw new Error(
+  // 422, not a bare Error: a house with no zone is a setting to fix, not a server fault, and the card reads the message.
+  throw new UnprocessableEntityException(
     `The days of this good's movements cannot be drawn: ${said}. A day is the house's own day, so it is not guessed as UTC; set the house's time zone in Settings.`,
   );
 }
