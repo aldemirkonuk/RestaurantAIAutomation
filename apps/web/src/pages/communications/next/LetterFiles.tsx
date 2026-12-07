@@ -11,7 +11,7 @@
  * anyway, the address is shown as a link to click.
  */
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { FilePreviewSheet, mayPreview } from './FilePreview';
 import { Paperclip } from 'lucide-react';
 import { apiClient } from '../../../services/api/client';
@@ -25,7 +25,7 @@ interface Link {
   filename: string;
 }
 
-export function FileRow({ f, onPreview }: { f: MailAttachment; onPreview?: () => void }) {
+export function FileRow({ f, onPreview, children }: { f: MailAttachment; onPreview?: () => void; children?: ReactNode }) {
   const [opening, setOpening] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   const [blocked, setBlocked] = useState<Link | null>(null);
@@ -93,6 +93,7 @@ export function FileRow({ f, onPreview }: { f: MailAttachment; onPreview?: () =>
           (this link works for five minutes).
         </span>
       )}
+      {children}
     </li>
   );
 }
