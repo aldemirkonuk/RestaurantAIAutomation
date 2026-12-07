@@ -274,16 +274,29 @@ export const documentsApi = {
    * gateway names: filed, already on file (with the earlier paper), or a link
    * it refused to make.
    */
-  async upload(params: {
-    contentBase64: string
-    filename?: string
-    mimeType?: string
-    source?: 'upload' | 'photo'
-  }): Promise<DeskUploadReply & Pick<UploadedPaper, 'storageError'>> {
-    const { data } = await apiClient.post('/procurement/documents', {
-      ...params,
-      source: params.source ?? 'upload',
-    })
+  async upload(
+    params: {
+      contentBase64: string
+      filename?: string
+      mimeType?: string
+      source?: 'upload' | 'photo'
+    },
+    /** 0..1 of the bytes sent so far; the read that follows is not part of it. */
+    onProgress?: (sent: number) => void,
+  ): Promise<DeskUploadReply & Pick<UploadedPaper, 'storageError'>> {
+    // 150 s covers the gateway's 120 s read (document-extractor.service.ts)
+    // with margin: the intake reads before it files, so the client's default
+    // 30 s reported a long invoice as "not filed" when it was.
+    const { data } = await apiClient.post(
+      '/procurement/documents',
+      { ...params, source: params.source ?? 'upload' },
+      {
+        timeout: 150_000,
+        onUploadProgress: (e) => {
+          if (onProgress && e.total) onProgress(Math.min(1, e.loaded / e.total))
+        },
+      },
+    )
     return data
   },
 
