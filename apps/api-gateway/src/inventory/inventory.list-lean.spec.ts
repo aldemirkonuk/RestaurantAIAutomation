@@ -196,6 +196,7 @@ describe("InventoryService.getRestaurantInventory lean list", () => {
         markupRatio: 2.5,
         glassesPerBottle: 8,
         glassesPerBottleOverride: 8,
+        storage_location_id: "loc",
       });
       const r1 = out[1]; // everything null
       for (const c of [
@@ -204,6 +205,7 @@ describe("InventoryService.getRestaurantInventory lean list", () => {
         "markup_ratio",
         "negotiated_price",
         "menu_section",
+        "storage_location_id",
       ]) {
         expect(r1).not.toHaveProperty(c);
       }
