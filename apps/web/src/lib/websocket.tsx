@@ -25,6 +25,7 @@ import type { Socket } from 'socket.io-client'
 import { toast } from 'sonner'
 import { useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../contexts/AuthContext'
+import { errorTracking } from './error-tracking'
 import { queryKeys } from './query-keys'
 import { onSessionRenewed } from './sessionRenewed'
 
@@ -906,9 +907,21 @@ export function WebSocketProvider({
 
     let cancelled = false
     let close: (() => void) | undefined
-    void import('socket.io-client').then(({ io }) => {
-      if (!cancelled) close = open(io)
-    })
+    import('socket.io-client').then(
+      ({ io }) => {
+        if (!cancelled) close = open(io)
+      },
+      (err: unknown) => {
+        // No socket client, no live updates; never an unhandled rejection.
+        // Pages still read over HTTP. A new token, person or house runs this
+        // effect again, and that run fetches the client again.
+        const error = err instanceof Error ? err : new Error(String(err))
+        errorTracking.captureException(error, { type: 'socket_client_unavailable' })
+        if (cancelled) return
+        setConnectionState(ConnectionState.ERROR)
+        setLastError(`The live connection could not load: ${error.message}`)
+      },
+    )
     return () => {
       cancelled = true
       close?.()
