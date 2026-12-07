@@ -114,6 +114,8 @@ export async function tillPricesIntoDraft(
     till: TillPrices & { menuId: string | null };
     probe: ((lines: MenuLineIn[]) => TillPriceLine[]) | null;
     timezone: string | null;
+    /** r114: the device's zone, only for the draft's name when the house has none (the page then says it uses the device clock). */
+    deviceZone?: string | null;
     now?: Date;
   },
   log: { error: (m: string) => void } = { error: () => undefined },
@@ -147,7 +149,9 @@ export async function tillPricesIntoDraft(
 
   const changed: TillDraftChange[] = [];
   const skipped = [...plan.skipped];
-  const day = houseDayWords(input.now ?? new Date(), input.timezone);
+  // r114: with no house zone the page says its dates are on this device's clock, so the name's
+  // day is on that clock too, never a UTC day beside it. No usable zone at all still says UTC.
+  const day = houseDayWords(input.now ?? new Date(), input.timezone ?? input.deviceZone ?? null);
   const made = await copyIntoDraft(
     sb,
     {

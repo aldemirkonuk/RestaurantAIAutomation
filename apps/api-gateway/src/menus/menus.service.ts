@@ -3409,7 +3409,7 @@ export class MenusService {
    * the same read the page's sentences came from); no price is taken from the
    * caller. Nothing on the current menu or the house is written.
    */
-  async tillPricesIntoDraft(restaurantId: string, userId: string, dto: { menuId: string; lineIds: string[] }): Promise<TillDraftReply> {
+  async tillPricesIntoDraft(restaurantId: string, userId: string, dto: { menuId: string; lineIds: string[]; deviceZone?: string | null }): Promise<TillDraftReply> {
     const till = await this.tillPrices(restaurantId);
     const reads = this.tillCache.get(restaurantId)?.value ?? null;
     const exponent = till.exponent;
@@ -3420,7 +3420,7 @@ export class MenusService {
     const { timezone } = await this.houseZone(restaurantId);
     return tillPricesIntoDraft(
       this.dbService.supabase,
-      { restaurantId, userId, menuId: dto.menuId, lineIds: dto.lineIds, till, probe, timezone },
+      { restaurantId, userId, menuId: dto.menuId, lineIds: dto.lineIds, till, probe, timezone, deviceZone: dto.deviceZone ?? null },
       this.logger,
     );
   }

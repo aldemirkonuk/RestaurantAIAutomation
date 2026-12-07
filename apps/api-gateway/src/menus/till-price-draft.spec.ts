@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, NotFoundExc
 import { MenuVersionsController } from "./menus.controller";
 import { OrganizationsService } from "../organizations/organizations.service";
 import { NOT_COPIED } from "./menu-copy";
-import { SKIP_AGREES, SKIP_GONE, SKIP_SIZES, SKIP_TWO_PRICES, SKIP_UNPAIRED, tillPricesIntoDraft } from "./till-price-draft";
+import { SKIP_AGREES, SKIP_GONE, SKIP_MOVED, SKIP_SIZES, SKIP_TWO_PRICES, SKIP_UNPAIRED, tillPricesIntoDraft } from "./till-price-draft";
 import { TillPriceDraftDto } from "./dto/till-price-draft.dto";
 import type { TillPriceLine, TillPrices } from "./till-price-check";
 
@@ -182,6 +182,59 @@ describe("tillPricesIntoDraft", () => {
     expect(err.message).toBe(`${reason} Nothing was made.`);
   });
 
+  it("r114: with no house zone the draft is named on the device's clock the page says it uses, never a UTC day", async () => {
+    // 05:00 UTC on 8 Dec is 21:00 on 7 Dec in Los Angeles.
+    const late = new Date("2026-12-08T05:00:00Z");
+    const onDevice = await run([line(1)], [tillLine(1, 22050)], [id(1)], { body: { timezone: null, deviceZone: "America/Los_Angeles", now: late } });
+    expect(onDevice.reply.name).toBe("Till prices, 7 Dec 2026");
+    expect(onDevice.reply.timezone).toBeNull();
+    // The house's own zone always wins over the device's.
+    const house = await run([line(1)], [tillLine(1, 22050)], [id(1)], { body: { timezone: "Europe/Istanbul", deviceZone: "America/Los_Angeles", now: late } });
+    expect(house.reply.name).toBe("Till prices, 8 Dec 2026");
+    // No usable zone at all still says which clock: UTC.
+    const none = await run([line(1)], [tillLine(1, 22050)], [id(1)], { body: { timezone: null, deviceZone: null, now: late } });
+    expect(none.reply.name).toBe("Till prices, 8 Dec 2026 UTC");
+  });
+
+  it("r114: a line whose price moves between the plan and the copy is copied as it now is, and said (SKIP_MOVED)", async () => {
+    const f = fakeDb({ restaurant_menus: [menuRow()], menu_items: [line(1), line(2)] });
+    // A concurrent writer: right after the plan's read of the ticked lines, Wine 1's bottle moves 210 -> 230.
+    const from = f.db.from.bind(f.db);
+    let reads = 0;
+    (f.db as { from: (t: string) => any }).from = (table: string) => {
+      const q = from(table);
+      if (table !== "menu_items") return q;
+      const then = q.then.bind(q);
+      q.then = (resolve: (v: unknown) => unknown) =>
+        then((v: unknown) => {
+          if (++reads === 1) f.tables.menu_items[0] = { ...f.tables.menu_items[0], bottle_price: 230 };
+          return resolve(v);
+        });
+      return q;
+    };
+    const reply = await tillPricesIntoDraft(f.db, {
+      restaurantId: HOUSE,
+      userId: "u-1",
+      menuId: CURRENT,
+      lineIds: [id(1), id(2)],
+      till: till([tillLine(1, 22050), tillLine(2, 22050)]),
+      probe: null,
+      timezone: "Europe/Istanbul",
+      now: new Date("2026-12-07T09:00:00Z"),
+    });
+    expect(reads).toBeGreaterThanOrEqual(2);
+    expect(reply.changed).toEqual([{ menuItemId: id(2), name: "Wine 2", field: "bottle_price", from: 210, to: 220.5 }]);
+    expect(reply.skipped).toEqual([{ menuItemId: id(1), name: "Wine 1", why: SKIP_MOVED }]);
+    const copied = f.writes.find((w) => w.table === "menu_items")!.rows;
+    // Wine 1 keeps the price a person just set, never the till's; Wine 2 takes the till's.
+    expect(copied.map((r) => [r.name, r.bottle_price])).toEqual([
+      ["Wine 1", 230],
+      ["Wine 2", 220.5],
+    ]);
+    // The current menu is not written.
+    expect(f.tables.menu_items.filter((r) => r.menu_id === CURRENT).map((r) => r.bottle_price)).toEqual([230, 210]);
+  });
+
   it("another house's menu is 404, and nothing is made", async () => {
     const err = await run([line(1)], [tillLine(1, 22000)], [id(1)], { menus: [menuRow({ restaurant_id: OTHER })] }).catch((e) => e);
     expect(err).toBeInstanceOf(NotFoundException);
@@ -211,7 +264,9 @@ describe("POST /menu-versions/:restaurantId/till-prices/draft", () => {
   it("an owner's ids reach the service; staff are refused in words and nothing is made", async () => {
     const owner = make("owner");
     await owner.c.tillPricesIntoDraft(HOUSE, "u-1", HOUSE, { menuId: CURRENT, lineIds: [id(1)] });
-    expect(owner.svc).toHaveBeenCalledWith(HOUSE, "u-1", { menuId: CURRENT, lineIds: [id(1)] });
+    expect(owner.svc).toHaveBeenCalledWith(HOUSE, "u-1", { menuId: CURRENT, lineIds: [id(1)], deviceZone: null });
+    await owner.c.tillPricesIntoDraft(HOUSE, "u-1", HOUSE, { menuId: CURRENT, lineIds: [id(1)], deviceZone: "America/Los_Angeles" });
+    expect(owner.svc).toHaveBeenLastCalledWith(HOUSE, "u-1", { menuId: CURRENT, lineIds: [id(1)], deviceZone: "America/Los_Angeles" });
     const staff = make("staff");
     const err = await staff.c.tillPricesIntoDraft(HOUSE, "u-1", HOUSE, { menuId: CURRENT, lineIds: [id(1)] }).catch((e) => e);
     expect(err).toBeInstanceOf(ForbiddenException);
@@ -232,5 +287,9 @@ describe("POST /menu-versions/:restaurantId/till-prices/draft", () => {
     await expect(pipe.transform({ menuId: CURRENT, lineIds: ["x"] }, meta)).rejects.toBeInstanceOf(BadRequestException);
     await expect(pipe.transform({ menuId: CURRENT, lineIds: [id(1)], prices: [1] }, meta)).rejects.toBeInstanceOf(BadRequestException);
     await expect(pipe.transform({ menuId: CURRENT, lineIds: [id(1)] }, meta)).resolves.toEqual({ menuId: CURRENT, lineIds: [id(1)] });
+    // r114: a device zone is a short IANA name, nothing else.
+    await expect(pipe.transform({ menuId: CURRENT, lineIds: [id(1)], deviceZone: "America/Los_Angeles" }, meta)).resolves.toEqual({ menuId: CURRENT, lineIds: [id(1)], deviceZone: "America/Los_Angeles" });
+    await expect(pipe.transform({ menuId: CURRENT, lineIds: [id(1)], deviceZone: "x'; drop" }, meta)).rejects.toBeInstanceOf(BadRequestException);
+    await expect(pipe.transform({ menuId: CURRENT, lineIds: [id(1)], deviceZone: "A".repeat(65) }, meta)).rejects.toBeInstanceOf(BadRequestException);
   });
 });

@@ -1,5 +1,5 @@
 import { ApiProperty } from "@nestjs/swagger";
-import { ArrayMaxSize, ArrayMinSize, IsArray, IsUUID } from "class-validator";
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsOptional, IsString, IsUUID, Matches, MaxLength } from "class-validator";
 import { TILL_DRAFT_MAX_LINES } from "../till-price-draft";
 
 /**
@@ -18,4 +18,15 @@ export class TillPriceDraftDto {
   @ArrayMaxSize(TILL_DRAFT_MAX_LINES)
   @IsUUID("all", { each: true })
   lineIds: string[];
+
+  @ApiProperty({
+    required: false,
+    description:
+      "r114: the device's IANA zone. Used only to name the draft when the house has no zone, so the name's day is on the clock the page says it uses (ADR 0067); never a price, never stored as the house's zone.",
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  @Matches(/^[A-Za-z0-9_+\-/]+$/)
+  deviceZone?: string;
 }
