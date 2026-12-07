@@ -281,8 +281,16 @@ export interface ProcurementHistoryItem {
   roundCount: number
   createdAt: string
   sentAt: string
-  /** `content ?? message_text ?? null` — the gateway may genuinely have none. */
+  /**
+   * `content ?? message_text ?? null` — the gateway may genuinely have none.
+   * CLIPPED to 240 characters in this list when `bodyClipped` is true. No
+   * screen prints a body from this list today (the Letters tab counts rows); a
+   * screen that does needs a whole-letter route built with it (none exists
+   * yet), and must never print this one.
+   */
   draftContent: string | null
+  /** True when `draftContent` or `rollingSummary` was cut short in this list. */
+  bodyClipped?: boolean
   constraintFlags: {
     hard: string[]
     annotating: string[]

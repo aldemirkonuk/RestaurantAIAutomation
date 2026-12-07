@@ -109,7 +109,13 @@ async function mock(page: Page, counts: number[], detailDelay: number) {
  * (r110 walk F1 pinned the collapse to this gap), 1200 ms a slow one. Both must
  * hold the same ceiling, 8 cells each.
  */
-async function sealThenNext(page: Page, width: number, reduced: boolean, counts: number[], delay: number, cpuSlowdown = 1) {
+async function sealThenNext(page: Page, width: number, reduced: boolean, counts: number[], delay: number, cpuSlowdown = 1, sheetChunkDelay = 0) {
+  if (sheetChunkDelay > 0) {
+    await page.route('**/CanonicalDocumentPage*', async (route) => {
+      await new Promise((r) => setTimeout(r, sheetChunkDelay))
+      await route.fallback()
+    })
+  }
   await page.setViewportSize({ width, height: width === 375 ? 812 : 900 })
   await page.emulateMedia({ reducedMotion: reduced ? 'reduce' : 'no-preference' })
   if (cpuSlowdown > 1) {
@@ -123,6 +129,18 @@ async function sealThenNext(page: Page, width: number, reduced: boolean, counts:
   await page.locator('button[data-rc-id]', { hasText: 'INV-88' }).click()
   const swipe = page.getByRole('button', { name: /Swipe up to confirm/ })
   await expect(swipe).toBeEnabled({ timeout: 15000 })
+  // The first paper's formatted sheet is on screen before the seal begins: the
+  // room the next paper holds is the outgoing sheet's measured height
+  // (HeldSheet), so this check needs that height to exist. The swipe is ready
+  // as soon as the lines are; the sheet is a lazy chunk with its own read, and
+  // on a cold CI dev server it can still be on the wire. A seal begun then
+  // holds the unlanded frame (B5's seal hold, correctly), there is no sheet
+  // height to hand on, and the next paper's sheet lands under the new card:
+  // B6 run 47740382267 moved the handle 842.4375 px at 375 (the sheet's 1408
+  // less the 566 px first-paint frame); main's code moves it 1408 px the same
+  // way when the chunk is held back by hand. That is the cold-chunk race, not
+  // the swap this file measures, and no floor can know a sheet that never drew.
+  await expect(page.getByLabel('Formatted document')).toContainText('INV-88', { timeout: 15000 })
   await swipe.focus()
   await page.evaluate(() => {
     const w = window as unknown as { __cls: number; __src: string[] }
@@ -219,3 +237,15 @@ for (const width of [375, 1440]) {
     await sealThenNext(page, width, false, [3, 1, 5], 300, 6)
   })
 }
+
+/**
+ * The cold-chunk race of B6 run 47740382267, made to happen every time: the
+ * formatted sheet's lazy chunk is held back 1500 ms, longer than the swipe
+ * takes to be ready. The seal must wait for the first paper's sheet (see the
+ * wait in sealThenNext); a seal begun over the unlanded frame moved the handle
+ * 842.4375 px at 375, every run.
+ */
+test('seal then next paper, the sheet\'s chunk late (1500 ms): reduced 375 px, 1 -> 5 lines, detail 300 ms', async ({ page }) => {
+  test.setTimeout(90000)
+  await sealThenNext(page, 375, true, [1, 5, 3], 300, 1, 1500)
+})

@@ -3,6 +3,8 @@ import { lazyWithRefresh } from './lib/lazyWithRefresh'
 
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { LazyMotion } from 'framer-motion'
+import { StillWhenMotionFails, recoverMotionFeatures } from './lib/motionRecovery'
 import { AppToaster } from './components/mudavym/AppToaster'
 import { AuthProvider } from './contexts/AuthContext'
 import { GroundChoiceSync } from './lib/mudavym/GroundChoiceSync'
@@ -147,6 +149,14 @@ const queryClient = new QueryClient({
     },
   },
 })
+
+// The shell animates with `m` components; their features arrive after the
+// first paint instead of riding in the entry chunk (lib/motionFeatures.ts).
+// The fetch starts as this module runs, before the first render asks for it.
+// A failed fetch reloads once if the chunk is stale, else the page is drawn
+// still (lib/motionRecovery.tsx): never left at the components' `initial`.
+const motion = recoverMotionFeatures(import('./lib/motionFeatures').then((mod) => mod.default))
+const loadMotionFeatures = motion.features
 
 function App() {
   return (
@@ -619,4 +629,14 @@ function App() {
   )
 }
 
-export default App
+function AppWithMotion() {
+  return (
+    <LazyMotion features={loadMotionFeatures}>
+      <StillWhenMotionFails stopped={motion.stopped}>
+        <App />
+      </StillWhenMotionFails>
+    </LazyMotion>
+  )
+}
+
+export default AppWithMotion

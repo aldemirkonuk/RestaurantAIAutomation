@@ -603,7 +603,15 @@ export default function CommunicationsNext() {
           </div>
         )}
 
-        <section aria-label="To send" className="mb-6">
+        {/* p15-2: while the count is unread the section holds the room its "Nothing is waiting to be sent." line
+            will take (32 -> 62 px measured at 375), so the page below does not drop when the count lands.
+            Held only while the read is in flight; a failed read lets go, as it never draws the line. */}
+        <section
+          aria-label="To send"
+          className="mb-6"
+          data-hold={waitingCount === null && !waitingFailed ? 'true' : undefined}
+          style={waitingCount === null && !waitingFailed ? { minHeight: 62 } : undefined}
+        >
           <h2
             style={{
               fontFamily: MONO,

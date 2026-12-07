@@ -482,6 +482,26 @@ interface ProcurementOrderRow {
 }
 
 /**
+ * How much of a letter's body the Letters list carries per row (perf p4 s6).
+ * No screen prints a list body today, so nothing shows a clipped letter as if
+ * it were whole; a screen that prints one needs a whole-letter read (with
+ * ADR 0167's role gate) built alongside it.
+ */
+export const HISTORY_LIST_CLIP_CHARS = 240;
+
+function isClipped(text: string | null): boolean {
+  return text !== null && text.length > HISTORY_LIST_CLIP_CHARS;
+}
+
+function clipForList(text: string | null): string | null {
+  if (!isClipped(text)) return text;
+  let end = HISTORY_LIST_CLIP_CHARS;
+  const last = (text as string).charCodeAt(end - 1);
+  if (last >= 0xd800 && last <= 0xdbff) end -= 1; // never split a surrogate pair
+  return (text as string).slice(0, end);
+}
+
+/**
  * Flatten a `provider:provider_id(name)` embed to a name or an explicit null.
  *
  * PostgREST returns a to-one embed as an object, `null` when the parent's FK is
@@ -10708,9 +10728,16 @@ export class ProcurementService {
       // for this exchange" about ten messages whose bodies were recorded.
       // `getActiveConversations` and `getOrderConversations` have always read
       // the pair; this method was the odd one out.
-      draftContent: row.content ?? row.message_text ?? null,
+      // The list ships a CLIPPED body and summary (perf p4 s6): 100 letters
+      // with whole bodies was the heaviest part of this read, and the page only
+      // prints no body from this list. `bodyClipped` says a clip happened; no
+      // whole-letter read exists yet — it comes back with the screen that needs it.
+      draftContent: clipForList(row.content ?? row.message_text ?? null),
+      bodyClipped:
+        isClipped(row.content ?? row.message_text ?? null) ||
+        isClipped(row.rolling_summary ?? null),
       constraintFlags: row.constraint_flags,
-      rollingSummary: row.rolling_summary,
+      rollingSummary: clipForList(row.rolling_summary ?? null),
       // The relay gateway's own sentence for a RELAY_REFUSED row (ADR 0099,
       // founder 2026-09-21). Null for every other status — the column is
       // scoped to that status by

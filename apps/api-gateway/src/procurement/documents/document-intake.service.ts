@@ -3250,14 +3250,33 @@ export class DocumentIntakeService {
   }> {
     const client = this.db.getClient();
 
-    const { data: doc, error: docErr } = await client
-      .from("procurement_documents")
-      .select(
-        "id, status, total, freight, fuel_surcharge, split_case_fee, delivery_fee, deposit_total, tax, other_charges, discount_total, extracted",
-      )
-      .eq("id", documentId)
-      .eq("restaurant_id", restaurantId)
-      .maybeSingle();
+    // Capture the line as it stands, so a verify that lands mid-edit can be
+    // answered by restoring it (the TOCTOU window below). The document read
+    // and this one do not depend on each other, so they go out together; the
+    // errors are still raised in the old order below (document, then the
+    // patch, then a missing line).
+    const LINE_COLS =
+      "id, line_no, qty, uom, pack_size, qty_bottles, free_goods_qty, unit_price, line_total, allowance, description, vintage, vendor_sku, order_line_id";
+    const [
+      { data: doc, error: docErr },
+      { data: before, error: beforeErr },
+    ] = await Promise.all([
+      client
+        .from("procurement_documents")
+        .select(
+          "id, status, total, freight, fuel_surcharge, split_case_fee, delivery_fee, deposit_total, tax, other_charges, discount_total, extracted",
+        )
+        .eq("id", documentId)
+        .eq("restaurant_id", restaurantId)
+        .maybeSingle(),
+      client
+        .from("procurement_document_lines")
+        .select(LINE_COLS)
+        .eq("id", lineId)
+        .eq("document_id", documentId)
+        .eq("restaurant_id", restaurantId)
+        .maybeSingle(),
+    ]);
     if (docErr) throw new Error(docErr.message);
     if (!doc) throw new Error("NOT_FOUND");
     if (doc.status !== "needs_review" && doc.status !== "received")
@@ -3306,17 +3325,6 @@ export class DocumentIntakeService {
     if (patch.vendorSku !== undefined) update.vendor_sku = patch.vendorSku;
     if (Object.keys(update).length === 0) throw new Error("EMPTY_PATCH");
 
-    // Capture the line as it stands, so a verify that lands mid-edit can be
-    // answered by restoring it (the TOCTOU window below).
-    const LINE_COLS =
-      "id, line_no, qty, uom, pack_size, qty_bottles, free_goods_qty, unit_price, line_total, allowance, description, vintage, vendor_sku, order_line_id";
-    const { data: before, error: beforeErr } = await client
-      .from("procurement_document_lines")
-      .select(LINE_COLS)
-      .eq("id", lineId)
-      .eq("document_id", documentId)
-      .eq("restaurant_id", restaurantId)
-      .maybeSingle();
     if (beforeErr) throw new Error(beforeErr.message);
     if (!before) throw new Error("NOT_FOUND");
 
@@ -3352,40 +3360,76 @@ export class DocumentIntakeService {
     // we wrote, restore the captured line (verify never touches lines, so the
     // restore leaves pre-edit lines under a verified document — consistent)
     // and refuse the edit.
-    const { data: statusNow } = await client
-      .from("procurement_documents")
-      .select("status")
-      .eq("id", documentId)
-      .eq("restaurant_id", restaurantId)
-      .maybeSingle();
-    if (
-      statusNow &&
-      statusNow.status !== "needs_review" &&
-      statusNow.status !== "received"
-    ) {
-      // Restore ONLY the columns this edit touched — a whole-row snapshot
-      // write-back would silently revert a concurrent edit's already-200'd
-      // correction, and rewriting order_line_id without its match_confidence/
-      // match_method companions strands a pairing (Opus correctness review,
-      // DEFECT 3).
+    // The status re-read and the all-lines read are independent of each
+    // other, so they go out together. The tie-out recompute below is dropped
+    // unread when the re-read says the document was verified.
+    const [
+      { data: statusNow, error: statusErr },
+      { data: allLines, error: allErr },
+    ] = await Promise.all([
+        client
+          .from("procurement_documents")
+          .select("status")
+          .eq("id", documentId)
+          .eq("restaurant_id", restaurantId)
+          .maybeSingle(),
+        client
+          .from("procurement_document_lines")
+          .select("qty, unit_price, line_total, allowance")
+          .eq("document_id", documentId)
+          .eq("restaurant_id", restaurantId),
+      ]);
+    // Restore ONLY the columns this edit touched — a whole-row snapshot
+    // write-back would silently revert a concurrent edit's already-200'd
+    // correction, and rewriting order_line_id without its match_confidence/
+    // match_method companions strands a pairing (Opus correctness review,
+    // DEFECT 3). Answers whether the line was put back.
+    const restoreLine = async (): Promise<boolean> => {
       const beforeRow = before as Record<string, unknown>;
       const restore: Record<string, unknown> = {};
       for (const col of Object.keys(update)) restore[col] = beforeRow[col];
-      await client
+      const { error: restoreErr } = await client
         .from("procurement_document_lines")
         .update(restore)
         .eq("id", lineId)
         .eq("document_id", documentId)
         .eq("restaurant_id", restaurantId);
+      if (restoreErr) {
+        this.logger.error(
+          `editLine: could not restore line ${lineId} of document ` +
+            `${documentId}: ${restoreErr.message}`,
+        );
+        return false;
+      }
+      return true;
+    };
+    // A failed re-read is not "still awaiting review": a verify may have
+    // landed between the two statements, and carrying on would write the
+    // tie-out onto a sealed paper. The edit is taken back and refused, and the
+    // sentence says whether taking it back worked (merge train B6: the re-read
+    // went into a Promise.all and its error was dropped).
+    if (statusErr) {
+      this.logger.error(
+        `editLine: could not re-read the status of document ${documentId}: ` +
+          statusErr.message,
+      );
+      const restored = await restoreLine();
+      throw new Error(
+        restored
+          ? "The paper could not be re-checked after the edit, so the edit was taken back. Try again."
+          : "The paper could not be re-checked after the edit, and the line could not be put back. Reopen the paper before editing again.",
+      );
+    }
+    if (
+      statusNow &&
+      statusNow.status !== "needs_review" &&
+      statusNow.status !== "received"
+    ) {
+      await restoreLine();
       throw new Error(`NOT_EDITABLE:${statusNow.status}`);
     }
 
     // Recompute the tie-out over ALL lines with the one rule extraction uses.
-    const { data: allLines, error: allErr } = await client
-      .from("procurement_document_lines")
-      .select("qty, unit_price, line_total, allowance")
-      .eq("document_id", documentId)
-      .eq("restaurant_id", restaurantId);
     if (allErr) throw new Error(allErr.message);
 
     const recomputed = applyTieOut({

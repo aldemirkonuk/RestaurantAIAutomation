@@ -176,6 +176,8 @@ export function useComposeData(enabled = true) {
     // Ask once the house is known: the key carries it, so a read made before
     // the session answered was a second request under a new key (perf-p1-5).
     enabled: enabled && Boolean(restaurantId),
+    // App.tsx's global 'always' would override the staleTime above.
+    refetchOnMount: true,
   });
 
   // r110 g3: the signature of the address letters leave from; the server answers owners and managers only.
@@ -199,6 +201,8 @@ export function useComposeData(enabled = true) {
     },
     staleTime: 60_000,
     enabled: enabled && Boolean(restaurantId),
+    // App.tsx's global 'always' would override the staleTime above.
+    refetchOnMount: true,
   });
 
   const templatesQ = useQuery<LetterTemplate[]>({
@@ -211,6 +215,8 @@ export function useComposeData(enabled = true) {
     },
     staleTime: 60_000,
     enabled: enabled && Boolean(restaurantId),
+    // App.tsx's global 'always' would override the staleTime above.
+    refetchOnMount: true,
   });
 
   const queuedQ = useQuery<QueuedLetter[]>({
@@ -324,6 +330,8 @@ export function useLetterSenderStanding(): {
       return data;
     },
     staleTime: 60_000,
+    // App.tsx's global 'always' would override the staleTime above.
+    refetchOnMount: true,
     enabled: Boolean(restaurantId),
   });
   const standing = senderQ.data?.sendOrAsk;

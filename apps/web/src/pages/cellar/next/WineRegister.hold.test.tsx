@@ -73,12 +73,121 @@ describe('/wines holds still while the book is read', () => {
 
 describe('the held room, in the stylesheet', () => {
   const css = readFileSync(resolve(__dirname, 'cellar-next.css'), 'utf8');
-  it('holds 185px for the rail and 249px / 484px for the frame, and moves nothing', () => {
-    expect(css).toMatch(/\.cl-row-controls\[data-hold='true'\]\s*\{\s*min-height:\s*185px/);
+  it('holds 216px for the rail and 249px / 527px (768-1000) / 565px (1001-1366) / 603px (1367 up) for the frame, and moves nothing', () => {
+    expect(css).toMatch(/\.cl-row-controls\[data-hold='true'\]\s*\{\s*min-height:\s*216px/);
     expect(css).toMatch(/max-width:\s*481px\)\s*\{[^}]*\{[^}]*\}\s*\.cl-book-hold\s*\{\s*min-height:\s*249px/);
-    expect(css).toMatch(/min-width:\s*1001px\)\s*\{\s*\.cl-book-hold\s*\{\s*min-height:\s*484px/);
-    expect(css.match(/\.cl-book-hold[^{]*\{[^}]*\}|\.cl-row-controls\[data-hold[^{]*\{[^}]*\}/g)?.join('')).not.toMatch(
+    expect(css).toMatch(/min-width:\s*768px\)\s*and\s*\(max-width:\s*1000px\)\s*\{\s*\.cl-book-hold\s*\{\s*min-height:\s*527px/);
+    expect(css).toMatch(/min-width:\s*1001px\)\s*and\s*\(max-width:\s*1366px\)\s*\{\s*\.cl-book-hold\s*\{\s*min-height:\s*565px/);
+    expect(css).toMatch(/min-width:\s*1367px\)\s*\{\s*\.cl-book-hold\s*\{\s*min-height:\s*603px/);
+    expect(css).not.toMatch(/1300px|1301px/);
+    // the rail holds its two rows from 1001 to 1366, where the options widen the selects
+    expect(css).toMatch(
+      /min-width:\s*1001px\)\s*and\s*\(max-width:\s*1366px\)\s*\{\s*\.cl-row-controls\[data-hold='true'\]\s*\{\s*min-height:\s*68px/,
+    );
+    expect(css.match(/\.cl-book-hold[^{]*\{[^}]*\}|\.cl-cellar-hold[^{]*\{[^}]*\}|\.cl-row-controls\[data-hold[^{]*\{[^}]*\}/g)?.join('')).not.toMatch(
       /transition|animation/,
     );
+  });
+});
+
+describe('the count line keeps one shape from first paint (walk p13)', () => {
+  const book = [
+    { id: 'b1', name: 'Local Cab', producer: 'P', vintage: 2019, format_ml: 750, qty: 1, par: 0, style: 'red', country: 'US', region: 'MI', cellars: [] },
+  ];
+  it('is the same element, in the header, before and after the book lands capped', () => {
+    const before = mount({ booking: true });
+    const el1 = before.container.querySelector('[data-testid="wine-register-count"]');
+    expect(el1).toHaveTextContent('Opening the book…');
+    expect(el1?.closest('.cl-wine-head')).not.toBeNull();
+    before.unmount();
+    const after = mount({ booking: false, bottles: book, bookTruncated: true });
+    const el2 = after.container.querySelector('[data-testid="wine-register-count"]');
+    expect(el2?.className).toBe(el1?.className);
+    expect(el2?.closest('.cl-wine-head')).not.toBeNull();
+    expect(el2).toHaveTextContent('this read is capped at 500');
+  });
+  it('keeps "Load more" in the control rail, never in the header', () => {
+    const { container } = mount({ booking: false, bottles: book, bookTruncated: true });
+    const btn = screen.getByTestId('wine-register-load-more');
+    expect(btn.closest('.cl-row-controls')).not.toBeNull();
+    expect(btn.closest('.cl-wine-head')).toBeNull();
+    expect(container.querySelector('.cl-wine-head')?.querySelectorAll('button')).toHaveLength(0);
+  });
+  it('holds the line at 18px, on its own row at a phone, and moves nothing', () => {
+    const css = readFileSync(resolve(__dirname, 'cellar-next.css'), 'utf8');
+    expect(css).toMatch(/\.cl-wine-count\s*\{[^}]*min-height:\s*18px/);
+    expect(css).toMatch(/max-width:\s*481px\)\s*\{\s*\.cl-wine-count\s*\{\s*flex-basis:\s*100%/);
+    expect(css.match(/\.cl-wine-head[^{]*\{[^}]*\}|\.cl-wine-count[^{]*\{[^}]*\}/g)?.join('')).not.toMatch(/transition|animation/);
+  });
+});
+
+describe('the rail and the cellar note keep their room (walk p13)', () => {
+  const css = readFileSync(resolve(__dirname, 'cellar-next.css'), 'utf8');
+  it('is a two-column grid at a phone, so the options arriving re-wrap nothing', () => {
+    expect(css).toMatch(/max-width:\s*481px\)\s*\{\s*\.cl-row-controls\s*\{\s*display:\s*grid;\s*grid-template-columns:\s*1fr 1fr/);
+  });
+  it('holds 144px between 482 and 1000 so "Load more" joins without a new row', () => {
+    expect(css).toMatch(/min-width:\s*482px\)\s*and\s*\(max-width:\s*1000px\)\s*\{\s*\.cl-row-controls\s*\{\s*min-height:\s*144px/);
+  });
+  it('holds the cellar note room from first paint, empty until the book lands, 27px / 45px', () => {
+    const { container } = mount({ booking: true });
+    const hold = container.querySelector('[data-testid="wine-cellar-hold"]');
+    expect(hold).not.toBeNull();
+    expect(hold?.textContent).toBe('');
+    expect(css).toMatch(/\.cl-cellar-hold\s*\{\s*display:\s*flow-root;\s*min-height:\s*27px/);
+    expect(css).toMatch(/max-width:\s*481px\)\s*\{\s*\.cl-cellar-hold\s*\{\s*min-height:\s*45px/);
+  });
+  it('says the cellar has not answered inside the held room, and keeps the empty slot once it has (482 up)', () => {
+    const waiting = mount({ booking: false, bottles: book0, cellarKnown: false });
+    expect(waiting.getByTestId('wine-cellar-hold')).toHaveTextContent('The cellar has not answered yet');
+    waiting.unmount();
+    const known = mount({ booking: false, bottles: book0, cellarKnown: true });
+    const slot = known.getByTestId('wine-cellar-hold');
+    expect(slot.textContent).toBe('');
+    expect(slot.getAttribute('data-settled')).toBe('true');
+    expect(css).toMatch(/max-width:\s*481px\)\s*\{\s*\.cl-cellar-hold\[data-settled='true'\]\s*\{\s*min-height:\s*0/);
+  });
+  it('holds the table frame until the cellar has answered, and not after', () => {
+    const waiting = mount({ booking: false, bottles: book0, cellarKnown: false });
+    expect(waiting.container.querySelector('.cl-book-hold')).not.toBeNull();
+    waiting.unmount();
+    const known = mount({ booking: false, bottles: book0, cellarKnown: true });
+    expect(known.container.querySelector('.cl-book-hold')).toBeNull();
+  });
+});
+const book0 = [
+  { id: 'b1', name: 'Local Cab', producer: 'P', vintage: 2019, format_ml: 750, qty: 1, par: 0, style: 'red', country: 'US', region: 'MI', cellars: [] },
+];
+
+describe('the wine rail keeps its row count across the book read (p15-1)', () => {
+  const css = readFileSync(resolve(__dirname, 'cellar-next.css'), 'utf8');
+  it('marks only the wine register rail', () => {
+    const { container } = mount({ booking: true });
+    expect(container.querySelector('.cl-row-controls')).toHaveClass('cl-wine-rail');
+  });
+  it('gives the rail selects one width from 1001 to 1366, scoped to the wine rail, with the two-row hold kept', () => {
+    expect(css).toMatch(
+      /min-width:\s*1001px\)\s*and\s*\(max-width:\s*1366px\)\s*\{\s*\.cl-row-controls\.cl-wine-rail select\.cl-field\s*\{\s*width:\s*8\.5rem/,
+    );
+    expect(css).not.toMatch(/(^|\n)\s*\.cl-row-controls select\.cl-field/);
+    expect(css).toMatch(/\.cl-row-controls\[data-hold='true'\]\s*\{\s*min-height:\s*68px/);
+    expect(css.match(/\.cl-wine-rail[^{]*\{[^}]*\}/g)?.join('')).not.toMatch(/transition|animation/);
+  });
+});
+
+describe('the On hand column keeps its width before the cellar read lands (p16-2)', () => {
+  const css = readFileSync(resolve(__dirname, 'cellar-next.css'), 'utf8');
+  it('marks the header and every cell while the cellar read is pending', () => {
+    const bottle = { id: 'w1', name: 'Barolo', producer: 'P', grape: null, style: 'Red', vintage: 2015, region: null, country: 'IT', bottleSizeMl: 750, listPrice: 90, marketPrice: null, cellar: null };
+    const { container } = mount({ booking: false, cellarKnown: false, bottles: [bottle] });
+    expect(container.querySelector('th.cl-col-onhand')).toHaveTextContent('On hand');
+    expect(container.querySelectorAll('td.cl-col-onhand')).toHaveLength(1);
+    expect(container.querySelector('td.cl-col-onhand')).toHaveTextContent('\u2014');
+  });
+  it('gives the column one width from 1001 to 1366, scoped, with no motion', () => {
+    expect(css).toMatch(
+      /min-width:\s*1001px\)\s*and\s*\(max-width:\s*1366px\)\s*\{\s*\.cl-table \.cl-col-onhand\s*\{\s*width:\s*168px;\s*min-width:\s*168px/,
+    );
+    expect(css.match(/\.cl-col-onhand[^{]*\{[^}]*\}/g)?.join('')).not.toMatch(/transition|animation/);
   });
 });

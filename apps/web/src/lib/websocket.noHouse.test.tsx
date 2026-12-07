@@ -4,7 +4,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render } from '@testing-library/react'
+import { render, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { io } from 'socket.io-client'
 import { WebSocketProvider } from './websocket'
@@ -47,15 +47,18 @@ beforeEach(() => {
 })
 
 describe('WebSocketProvider without a house', () => {
-  it('opens no socket for a signed-in person in no house', () => {
+  // The socket client is imported when a socket is opened (perf p7, #2302), so
+  // the open lands a tick after mount; the no-house case waits the same tick.
+  it('opens no socket for a signed-in person in no house', async () => {
     house = null
     mount()
+    await new Promise((r) => setTimeout(r, 50))
     expect(io).not.toHaveBeenCalled()
   })
 
-  it('opens a socket once a house exists', () => {
+  it('opens a socket once a house exists', async () => {
     house = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
     mount()
-    expect(io).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(io).toHaveBeenCalledTimes(1))
   })
 })

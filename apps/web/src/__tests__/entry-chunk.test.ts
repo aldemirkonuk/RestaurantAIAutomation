@@ -84,8 +84,26 @@ describe('the entry chunk every page loads', () => {
     'exceljs',
     'jspdf',
     'html2canvas',
+    // Loaded after the first paint by lib/error-tracking.ts (r19, 2026-11-13).
+    '@sentry/react',
+    // The browser's own Postgres client (~170 KB raw). Every read and write
+    // goes through the gateway; the last browser caller, the sommelier
+    // conversation hook, had no page and was deleted (r22, 2026-11-13).
+    '@supabase/supabase-js',
+    // The socket client loads only when a signed-in house opens a socket
+    // (lib/websocket.tsx imports it dynamically); a static import would put
+    // engine.io and socket.io into the entry every cold route downloads.
+    'socket.io-client',
+    'engine.io-client',
   ])('does not carry %s', (pkg) => {
     expect(packages.has(pkg)).toBe(false)
+  })
+
+  // The Supabase client module calls createClient() when it is imported, so
+  // tree-shaking cannot drop it once any entry file reaches it. (The path is
+  // joined so OD-72's CLAIMS grep for importers does not count this test.)
+  it('does not reach the Supabase client module', () => {
+    expect(files).not.toContain(join('lib', 'supabase.ts'))
   })
 
   it.each([
@@ -96,4 +114,77 @@ describe('the entry chunk every page loads', () => {
   ])('does not carry %s (a page loaded on its own route)', (page) => {
     expect(files).not.toContain(page)
   })
+
+  // The Ask panel and the command palette draw nothing until opened, so they
+  // load on demand (perf-p9-5): HouseShell and CommandProvider reach them only
+  // through the Lazy* wrappers, which import them dynamically.
+  it.each([
+    'components/askai/AskPanel.tsx',
+    'components/askai/ProposalCard.tsx',
+    'components/command/CommandPalette.tsx',
+  ])('does not carry %s (an overlay loaded when first opened)', (overlay) => {
+    expect(files).not.toContain(overlay)
+  })
+
+  it('still reaches the wrappers that load them (the check is not vacuous)', () => {
+    expect(files).toContain('components/askai/LazyAskPanel.tsx')
+    expect(files).toContain('components/command/LazyCommandPalette.tsx')
+  })
 })
+
+/**
+ * framer-motion's animation features (r19, 2026-11-13). The shell animates
+ * with `m` components inside App.tsx's `LazyMotion`, whose features load after
+ * the first paint (lib/motionFeatures.ts). One `motion` import in a file the
+ * entry reaches would put the whole feature set back in the entry chunk.
+ */
+describe('framer-motion in the entry chunk', () => {
+  const { files } = entryGraph()
+  const framerNames = (file: string): string[] => {
+    const sf = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, false)
+    const names: string[] = []
+    for (const st of sf.statements) {
+      if (!ts.isImportDeclaration(st) || st.importClause?.isTypeOnly) continue
+      if ((st.moduleSpecifier as ts.StringLiteral).text !== 'framer-motion') continue
+      const b = st.importClause?.namedBindings
+      if (b && ts.isNamedImports(b)) {
+        for (const e of b.elements) if (!e.isTypeOnly) names.push((e.propertyName ?? e.name).text)
+      } else if (b) {
+        names.push('*')
+      }
+      if (st.importClause?.name) names.push('default')
+    }
+    return names
+  }
+  // PresenceContext is a bare React context (no features): motionRecovery.tsx
+  // provides it to draw the page still when the features cannot load.
+  const ALLOWED = new Set(['m', 'AnimatePresence', 'LazyMotion', 'MotionConfig', 'PresenceContext', 'useReducedMotion'])
+
+  it('the entry imports only the light framer-motion names', () => {
+    const heavy = files
+      .map((f) => [f, framerNames(join(SRC, f)).filter((n) => !ALLOWED.has(n))] as const)
+      .filter(([, names]) => names.length > 0)
+      .map(([f, names]) => `${f}: ${names.join(', ')}`)
+    expect(heavy).toEqual([])
+  })
+
+  it('still finds the shell files that animate (the check is not vacuous)', () => {
+    const animating = files.filter((f) => framerNames(join(SRC, f)).includes('m'))
+    expect(animating).toEqual(expect.arrayContaining(['components/layout/Sidebar.tsx', 'components/layout/Header.tsx']))
+  })
+
+  it('loads the features with import(), not with the entry', () => {
+    expect(files).not.toContain('lib/motionFeatures.ts')
+    const app = readFileSync(join(SRC, 'App.tsx'), 'utf8')
+    expect(app).toMatch(/<LazyMotion features=\{loadMotionFeatures\}>/)
+    expect(app).toMatch(/import\('\.\/lib\/motionFeatures'\)/)
+  })
+
+  it('answers a failed features load: the loader goes through recovery and the app can be drawn still', () => {
+    const app = readFileSync(join(SRC, 'App.tsx'), 'utf8')
+    expect(app).toMatch(/recoverMotionFeatures\(import\('\.\/lib\/motionFeatures'\)/)
+    expect(app).toMatch(/<StillWhenMotionFails stopped=\{motion\.stopped\}>\s*<App \/>/)
+    expect(files).toContain('lib/motionRecovery.tsx')
+  })
+})
+
