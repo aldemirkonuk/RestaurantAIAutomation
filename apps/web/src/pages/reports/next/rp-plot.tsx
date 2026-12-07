@@ -923,6 +923,21 @@ export function fitLabel(label: string, width: number): string {
 /** The number axis always takes in 0, so a bar runs from zero and a negative one runs left from it. */
 export const ACROSS_DOMAIN = [(lo: number) => Math.min(0, lo), (hi: number) => Math.max(0, hi)] as const;
 
+/**
+ * The same axis with room for a negative bar's figure. A negative bar's value
+ * label is anchored 'end' at its tip and runs LEFT, and the most negative bar
+ * reaches the domain's low end, which is the plot's left edge: the figure would
+ * be drawn over the names on the axis. The low end is moved out so the lowest tip
+ * stands `share` of the plot's width in from the edge, a share the figure fills.
+ */
+export function acrossDomainWithRoom(values: ReadonlyArray<number>, share: number): [number, number] {
+  const lo = Math.min(0, ...values);
+  const hi = Math.max(0, ...values);
+  if (lo >= 0) return [0, hi];
+  const f = Math.min(0.5, Math.max(0, share));
+  return [(lo - f * hi) / (1 - f), hi];
+}
+
 const ACROSS_CLASS = 'rp-bar--x';
 
 function AcrossTick(props: {
@@ -993,8 +1008,12 @@ function AcrossBars({
     top: MARGIN.top,
     bottom: MARGIN.bottom,
     right: labelled ? valueRoom : 12,
-    left: labelled && values.some((v) => v < 0) ? valueRoom : MARGIN.left,
+    left: MARGIN.left,
   };
+  // A negative figure runs left from its tip: its room is inside the domain, not
+  // outside the axis, where it would sit over the names (acrossDomainWithRoom).
+  const plotPx = Math.max(1, width - margin.left - margin.right - room);
+  const domain = labelled && values.some((v) => v < 0) ? acrossDomainWithRoom(values, valueRoom / plotPx) : ACROSS_DOMAIN;
   const last = rows.length - 1;
   const onKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
     const step = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1 : 0;
@@ -1015,7 +1034,7 @@ function AcrossBars({
         <XAxis
           type="number"
           {...AXIS}
-          domain={ACROSS_DOMAIN as unknown as [never, never]}
+          domain={domain as unknown as [never, never]}
           tickFormatter={(v: number) => format(v)}
           minTickGap={26}
         />
