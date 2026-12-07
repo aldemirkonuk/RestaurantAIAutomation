@@ -17,11 +17,13 @@ No menu entry uses `linear` or `ease-in-out`.
 | `mdv-rsrc-ink` | `ink` | `cubic-bezier(0.16, 1, 0.3, 1)` · 160ms | the review's source fold content (`.mdv-rsrc__fold-in`) and the "more look good" list (`.mdv-rink`) arrive opacity only. The fold itself opens at once: detents do not animate, no height or grid row moves. | none |
 | `mdv-rsrc-chev` | `ink` | `cubic-bezier(0.16, 1, 0.3, 1)` · 160ms | the fold's chevron (`.mdv-rsrc__chev`) turns; at 900 px and wider it does not turn at all. | none |
 | `mdv-rchev` | `ink` | `cubic-bezier(0.16, 1, 0.3, 1)` · 160ms | the "more look good" chevron (`.mdv-rchev`) turns a quarter. | none |
+| `mdv-gbar-line` | `ink` | `cubic-bezier(0.16, 1, 0.3, 1)` · 200ms | the guest section bar's one underline (`.mdv-gbar__line`, r113 menu-r113-g4, `menu-guest-bar.css`) moves to the active chip by translateX and scaleX. It follows DOM order, so a right-to-left page moves it the reading way. | none |
 
 ## Deliberate non-motions
 
-- The guest page (`/m/:token`), the printed menu, the guest-link box and the sold-out
-  toggle have no motion.
+- The guest page (`/m/:token`) has one motion, the section bar's underline (`mdv-gbar-line`).
+  The printed menu, the guest-link box and the sold-out toggle have no motion, and the bar
+  is hidden when printed.
 - Under 600 px the cards (`.mdv-cards`) are layout only: no animation or transition.
 - The reserved room under the table (`.mdv-reserve`) is a min-height, not an animation.
 - No overlay on this page has an exit animation (ADR 0112).
