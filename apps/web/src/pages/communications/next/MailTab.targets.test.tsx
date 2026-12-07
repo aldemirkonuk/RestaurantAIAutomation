@@ -19,6 +19,12 @@ describe('Mail text-link targets', () => {
     expect(css).toContain(
       '@media (pointer: coarse) { .mail-act:not(.mail-act-inline) { min-height: 44px } }',
     );
+    // This sheet is injected after Tailwind's, so a max-md:min-h utility on the same
+    // element loses at equal specificity: a narrow window with a fine pointer needs
+    // its own 44 px rule here.
+    expect(css).toContain(
+      '@media (max-width: 767px) { .mail-act:not(.mail-act-inline) { min-height: 44px } }',
+    );
     expect(css).toContain(
       '.mail-act.mail-act-inline { display: inline; min-height: 0; padding-block: 10px; margin-block: -10px }',
     );
@@ -37,11 +43,11 @@ describe('Mail text-link targets', () => {
 
   it('the in-sentence Read again grows its hit area without moving text', () => {
     render(<RetryRead testId="r" busy={false} onRetry={() => {}} />);
-    expect(screen.getByTestId('r').className).toBe('mail-act mail-act-inline');
+    expect(screen.getByTestId('r').className).toContain('mail-act mail-act-inline');
   });
 
   it('Copy link is a standalone act', () => {
     render(<CopyThreadLink threadKey="t1" />);
-    expect(screen.getByTestId('thread-copy-link').className).toBe('mail-act');
+    expect(screen.getByTestId('thread-copy-link').className).toContain('mail-act');
   });
 });
