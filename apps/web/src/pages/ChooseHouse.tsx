@@ -446,8 +446,8 @@ export function ChooseHouse() {
             }
             className={
               on
-                ? "font-medium text-seal underline underline-offset-4 hover:text-seal-deep"
-                : "font-medium text-wine-600 underline underline-offset-4 hover:text-wine-700"
+                ? "inline-flex min-h-11 items-center font-medium text-seal underline underline-offset-4 hover:text-seal-deep"
+                : "inline-flex min-h-11 items-center font-medium text-wine-600 underline underline-offset-4 hover:text-wine-700"
             }
           >
             Sign out

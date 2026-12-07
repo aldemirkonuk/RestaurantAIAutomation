@@ -492,7 +492,7 @@ export default function HouseContents() {
           {canSkip && (
             <p className="py-6 font-serif text-2xl" data-testid="house-sheet-row">
               Already keep a list?{' '}
-              <Link to="/house/sheet" className="font-sans text-sm text-[#1a5e6b] underline underline-offset-4">
+              <Link to="/house/sheet" className="inline-flex min-h-11 items-center font-sans text-sm text-[#1a5e6b] underline underline-offset-4">
                 Bring the sheet
               </Link>
             </p>
@@ -794,7 +794,7 @@ export default function HouseContents() {
         <Link
           to="/"
           data-testid="house-go-to-desk"
-          className={`mt-10 inline-block px-5 py-2.5 ${
+          className={`mt-10 inline-flex min-h-11 items-center px-5 py-2.5 ${
             houseIsSet ? 'bg-[#1a5e6b] text-white' : 'border border-[#211f1b]/25 text-[#211f1b]'
           }`}
         >
