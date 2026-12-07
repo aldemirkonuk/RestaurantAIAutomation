@@ -1,8 +1,4 @@
-/**
- * The heat map in the hand (r113 g3): one tab stop, arrows walk the cells,
- * the house tip says what the cell's accessible name says, and inside full
- * screen the arrows walk the grid rather than stepping to the next cutting.
- */
+/** The heat map in the hand (r113 g3): APG grid walk, the house tip, the key, and full screen's arrows. */
 import { createRef } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
@@ -62,6 +58,7 @@ describe('the heat grid', () => {
   it("the tip is the house .rp-tip and its text is the cell's accessible name, on focus, tap and a mouse hover", () => {
     const { container } = render(<HeatGrid series={SERIES} />);
     const all = cells(container);
+    fireEvent.pointerOver(all[1], { pointerType: 'touch' }); // a finger passing is not a hover
     expect(tip(container)).toBeNull();
     fireEvent.focus(all[0]);
     expect(tip(container)).toHaveClass('rp-tip');
@@ -71,12 +68,6 @@ describe('the heat grid', () => {
     expect(tip(container)?.textContent).toBe(all[2].getAttribute('aria-label'));
     fireEvent.pointerOver(all[1], { pointerType: 'mouse' });
     expect(tip(container)?.textContent).toBe(all[1].getAttribute('aria-label'));
-  });
-
-  it('a touch passing over a cell does not raise the tip; only the tap does', () => {
-    const { container } = render(<HeatGrid series={SERIES} />);
-    fireEvent.pointerOver(cells(container)[1], { pointerType: 'touch' });
-    expect(tip(container)).toBeNull();
   });
 
   it('Escape hides the tip and is kept; with no tip it is left for full screen', () => {
@@ -151,7 +142,6 @@ describe('inside full screen', () => {
     fireEvent.keyDown(all[2], { key: 'ArrowRight' }); // the right end
     expect(document.activeElement).toBe(all[2]);
     expect(go).not.toHaveBeenCalled();
-    // The view still steps from outside the grid.
     fireEvent.keyDown(document.body, { key: 'ArrowRight' });
     expect(go).toHaveBeenCalledWith('next');
   });

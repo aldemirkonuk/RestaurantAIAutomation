@@ -270,114 +270,118 @@ export function HeatGrid({ series }: { series: MatrixSeries }) {
     moveTo(next);
   };
 
+  const grid = (
+    <div className="rp-heat-wrap rp-heat-tips" ref={wrapRef}>
+      <table
+        className="rp-heat"
+        role="grid"
+        aria-describedby={keyId}
+        ref={tableRef}
+        onKeyDown={onKeyDown}
+        onFocus={(e) => {
+          const at = atOf(e.target);
+          if (at) {
+            setActive(at);
+            setTip(at);
+          }
+        }}
+        onBlur={(e) => {
+          if (!(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget))) setTip(null);
+        }}
+        onClick={(e) => {
+          const at = atOf(e.target);
+          if (at) moveTo(at);
+        }}
+        onPointerOver={(e) => {
+          if (e.pointerType !== 'mouse') return;
+          const at = atOf(e.target);
+          if (at) setTip(at);
+        }}
+        onPointerLeave={(e) => {
+          if (e.pointerType !== 'mouse') return;
+          const focused = document.activeElement;
+          setTip(e.currentTarget.contains(focused) ? atOf(focused) : null);
+        }}
+      >
+        <caption className="rp-cap" style={{ textAlign: 'left', paddingBottom: 4 }}>
+          {yLabel} against {xLabel}, in {unit}. A blank cell is a day with nothing recorded, not a
+          day of nothing.
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col" className="rp-heat__corner">
+              <span className="rp-eyebrow">{yLabel}</span>
+            </th>
+            {cols.map((c) => (
+              <th key={c} scope="col" className="rp-heat__col">
+                {c}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r, ri) => (
+            <tr key={r}>
+              <th scope="row" className="rp-heat__row">
+                {r}
+              </th>
+              {cols.map((c, ci) => {
+                const v = byKey.get(`${r}|${c}`)?.value ?? null;
+                return (
+                  <td
+                    key={c}
+                    className="rp-heat__cell"
+                    data-r={ri}
+                    data-c={ci}
+                    data-blank={v == null}
+                    data-net-negative={heatNetNegative(v) || undefined}
+                    tabIndex={ri === r0 && ci === c0 ? 0 : -1}
+                    aria-label={words(ri, ci)}
+                  >
+                    <span style={{ opacity: v == null ? 0 : heatOpacity(heatT(v, max)) }} />
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {tip && tip.r < rows.length && tip.c < cols.length && (
+        <div className="rp-tip rp-heat-tip" aria-hidden="true" style={place}>
+          {words(tip.r, tip.c)}
+        </div>
+      )}
+    </div>
+  );
+  const keyLine = key.shown ? (
+    <p className="rp-heat-key" id={keyId}>
+      <span className="rp-sr-only">
+        Shading runs from {key.low} {unit}, palest, to {key.high} {unit}, darkest. A dashed square is a day
+        with nothing recorded.
+      </span>
+      <span className="rp-heat-key__row" aria-hidden="true">
+        <span>Less</span>
+        <span className="rp-heat-key__fig">{key.low}</span>
+        {key.stops.map((t) => (
+          <span key={t} className="rp-heat-key__sw" data-t={t}>
+            <span style={{ opacity: heatOpacity(t) }} />
+          </span>
+        ))}
+        <span className="rp-heat-key__fig">{key.high}</span>
+        <span>More</span>
+        <span className="rp-heat-key__sw" data-blank="true" />
+        <span>Nothing recorded</span>
+      </span>
+    </p>
+  ) : (
+    <p className="rp-note rp-heat-key" id={keyId}>
+      {key.why}
+    </p>
+  );
   return (
     <div className="rp-heat-box">
-      <div className="rp-heat-wrap rp-heat-tips" ref={wrapRef}>
-        <table
-          className="rp-heat"
-          role="grid"
-          aria-describedby={keyId}
-          ref={tableRef}
-          onKeyDown={onKeyDown}
-          onFocus={(e) => {
-            const at = atOf(e.target);
-            if (at) {
-              setActive(at);
-              setTip(at);
-            }
-          }}
-          onBlur={(e) => {
-            if (!(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget))) setTip(null);
-          }}
-          onClick={(e) => {
-            const at = atOf(e.target);
-            if (at) moveTo(at);
-          }}
-          onPointerOver={(e) => {
-            if (e.pointerType !== 'mouse') return;
-            const at = atOf(e.target);
-            if (at) setTip(at);
-          }}
-          onPointerLeave={(e) => {
-            if (e.pointerType !== 'mouse') return;
-            const focused = document.activeElement;
-            setTip(e.currentTarget.contains(focused) ? atOf(focused) : null);
-          }}
-        >
-          <caption className="rp-cap" style={{ textAlign: 'left', paddingBottom: 4 }}>
-            {yLabel} against {xLabel}, in {unit}. A blank cell is a day with nothing recorded, not a
-            day of nothing.
-          </caption>
-          <thead>
-            <tr>
-              <th scope="col" className="rp-heat__corner">
-                <span className="rp-eyebrow">{yLabel}</span>
-              </th>
-              {cols.map((c) => (
-                <th key={c} scope="col" className="rp-heat__col">
-                  {c}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r, ri) => (
-              <tr key={r}>
-                <th scope="row" className="rp-heat__row">
-                  {r}
-                </th>
-                {cols.map((c, ci) => {
-                  const v = byKey.get(`${r}|${c}`)?.value ?? null;
-                  return (
-                    <td
-                      key={c}
-                      className="rp-heat__cell"
-                      data-r={ri}
-                      data-c={ci}
-                      data-blank={v == null}
-                      data-net-negative={heatNetNegative(v) || undefined}
-                      tabIndex={ri === r0 && ci === c0 ? 0 : -1}
-                      aria-label={words(ri, ci)}
-                    >
-                      <span style={{ opacity: v == null ? 0 : heatOpacity(heatT(v, max)) }} />
-                    </td>
-                  );
-                })}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {tip && tip.r < rows.length && tip.c < cols.length && (
-          <div className="rp-tip rp-heat-tip" aria-hidden="true" style={place}>
-            {words(tip.r, tip.c)}
-          </div>
-        )}
-      </div>
-      {key.shown ? (
-        <p className="rp-heat-key" id={keyId}>
-          <span className="rp-sr-only">
-            Shading runs from {key.low} {unit}, palest, to {key.high} {unit}, darkest. A dashed square is a day
-            with nothing recorded.
-          </span>
-          <span className="rp-heat-key__row" aria-hidden="true">
-            <span>Less</span>
-            <span className="rp-heat-key__fig">{key.low}</span>
-            {key.stops.map((t) => (
-              <span key={t} className="rp-heat-key__sw" data-t={t}>
-                <span style={{ opacity: heatOpacity(t) }} />
-              </span>
-            ))}
-            <span className="rp-heat-key__fig">{key.high}</span>
-            <span>More</span>
-            <span className="rp-heat-key__sw" data-blank="true" />
-            <span>Nothing recorded</span>
-          </span>
-        </p>
-      ) : (
-        <p className="rp-note rp-heat-key" id={keyId}>
-          {key.why}
-        </p>
-      )}
+      {grid}
+      {keyLine}
     </div>
   );
 }

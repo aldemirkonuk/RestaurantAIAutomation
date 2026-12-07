@@ -1,13 +1,8 @@
 /**
- * The heat map's shading and its key (r113 g3). Pure, so the rule a reader
- * sees in the key is the rule every cell is shaded by.
- *
- * The ramp is linear from 0 to the largest known cell: t = v / max, clamped to
- * [0, 1]. A cell at or below 0 sits at t = 0, the palest shade, and a cell
- * below 0 (a day of net refunds) is MARKED rather than given a hue of its own:
- * such days are rare, and a second hue would need a diverging key the reader
- * can misread as "good" and "bad". Before this, `0.1 + 0.9 * v / max` with a
- * negative v fell under 0.1 and drew a refund day fainter than an empty one.
+ * The heat map's shading and its key (r113 g3), pure so the key states the rule
+ * every cell is shaded by: t = v / max, clamped to [0, 1]. A day below 0 (net
+ * refunds) sits at t = 0 and is marked, not given a hue: such days are rare, and
+ * `0.1 + 0.9 * v / max` used to draw one fainter than an empty-handed 0.
  */
 
 /** Where the key's five swatches sit on the ramp. */
@@ -40,11 +35,7 @@ export type HeatKey =
   | { shown: true; low: string; high: string; stops: readonly number[] }
   | { shown: false; why: string };
 
-/**
- * The key, or the sentence for why there is none. With nothing above 0 there
- * is no top for the shading to run to, so a "Less to More" key would promise a
- * difference the cells do not show.
- */
+/** The key, or why there is none: with nothing above 0 the shading has no top to run to. */
 export function heatKey(values: readonly (number | null)[], format: (n: number) => string, unit: string): HeatKey {
   const known = values.filter((v): v is number => v != null && Number.isFinite(v));
   const max = heatMax(known);
@@ -67,11 +58,7 @@ export function heatCellWords(
   return heatNetNegative(v) ? `${name}, ${format(v)} ${unit}, net refunds` : `${name}, ${format(v)} ${unit}`;
 }
 
-/**
- * Where a key moves the grid's one tab stop (APG grid): an arrow by one cell,
- * Home and End to the row's ends. Null when nothing moves, at an edge or for any
- * other key, so the caller leaves the key alone.
- */
+/** Where a key moves the grid's tab stop (APG grid); null at an edge or for any other key. */
 export function heatStep(
   at: { r: number; c: number },
   key: string,

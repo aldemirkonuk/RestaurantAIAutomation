@@ -1,7 +1,4 @@
-/**
- * The heat map's ramp and key (r113 g3). The key promises "Less to More" from
- * format(0) to format(max); every cell must be shaded by that same rule.
- */
+/** The heat map's ramp and key (r113 g3): every cell is shaded by the rule the key states. */
 import { describe, expect, it } from 'vitest';
 import { KEY_STOPS, heatCellWords, heatKey, heatMax, heatNetNegative, heatOpacity, heatStep, heatT } from './rp-heat-key';
 
@@ -21,15 +18,9 @@ describe('the ramp', () => {
     expect(heatOpacity(heatT(-50, 100))).toBeGreaterThan(0);
   });
 
-  it('unknown is 0 and not marked; no top means every cell is 0', () => {
-    expect(heatT(null, 100)).toBe(0);
+  it('unknown is 0 and unmarked, no top means 0, and over the top is held at 1', () => {
+    expect([heatT(null, 100), heatT(40, 0), heatT(40, -10), heatT(150, 100)]).toEqual([0, 0, 0, 1]);
     expect(heatNetNegative(null)).toBe(false);
-    expect(heatT(40, 0)).toBe(0);
-    expect(heatT(40, -10)).toBe(0);
-  });
-
-  it('a figure above the top is held at 1', () => {
-    expect(heatT(150, 100)).toBe(1);
   });
 });
 
