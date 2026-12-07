@@ -44,12 +44,18 @@ async function watchShift(page: Page) {
   })
 }
 
-const cards = (page: Page) => page.locator('.react-grid-item')
+/**
+ * One card selector for both layouts: the grid's items at 768 px and up, the
+ * stack's items below it (`Sheet.tsx` mounts the Grid only when not stacked, so
+ * at 375 no `.react-grid-item` exists).
+ */
+const CARD = '.rp-sheet .react-grid-item, .rp-stack > .rp-stack__item'
+const cards = (page: Page) => page.locator(CARD)
 
 /** Titles in reading order: top to bottom, then left to right. */
 async function order(page: Page): Promise<string[]> {
-  return page.evaluate(() =>
-    Array.from(document.querySelectorAll('.react-grid-item'))
+  return page.evaluate((card) =>
+    Array.from(document.querySelectorAll(card))
       .map((el) => {
         const r = el.getBoundingClientRect()
         // The heading is on the card in both modes; the grip only while arranging.
@@ -58,6 +64,7 @@ async function order(page: Page): Promise<string[]> {
       })
       .sort((a, b) => a.y - b.y || a.x - b.x)
       .map((c) => c.name),
+    CARD,
   )
 }
 
@@ -97,14 +104,15 @@ async function cls(page: Page): Promise<number> {
 
 /** Every card's box, keyed by its heading, so a trade can be compared exactly. */
 async function boxes(page: Page): Promise<Record<string, string>> {
-  return page.evaluate(() =>
+  return page.evaluate((card) =>
     Object.fromEntries(
-      Array.from(document.querySelectorAll('.react-grid-item')).map((el) => {
+      Array.from(document.querySelectorAll(card)).map((el) => {
         const r = el.getBoundingClientRect()
         const name = el.querySelector('h2.rp-cut__title')?.textContent?.trim() ?? ''
         return [name, [r.left, r.top, r.width, r.height].map(Math.round).join(',')]
       }),
     ),
+    CARD,
   )
 }
 
