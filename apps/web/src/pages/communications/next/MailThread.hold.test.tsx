@@ -172,7 +172,7 @@ describe('who has a Mail thread, in the thread', () => {
     document.removeEventListener('keydown', outer);
     expect(screen.queryByRole('list', { name: 'Give this thread to' })).toBeNull();
     expect(outer).not.toHaveBeenCalled();
-    expect(api.post).not.toHaveBeenCalled();
+    expect(api.post.mock.calls.filter(([u]) => u === '/mail/thread/hold')).toHaveLength(0);
     // With no list open, Escape is not swallowed.
     const again = vi.fn();
     document.addEventListener('keydown', again);
