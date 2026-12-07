@@ -7,8 +7,8 @@ import { render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { RecipeImpact } from '../../../services/api/documents';
 
-const api = vi.hoisted(() => ({ impact: vi.fn() }));
-vi.mock('./useReceiptsNextData', () => ({ useActiveRestaurantId: () => 'rest-A' }));
+const api = vi.hoisted(() => ({ impact: vi.fn(), rid: 'rest-A' }));
+vi.mock('./useReceiptsNextData', () => ({ useActiveRestaurantId: () => api.rid }));
 vi.mock('../../../services/api/documents', async (importOriginal) => {
   const mod = await importOriginal<typeof import('../../../services/api/documents')>();
   return { ...mod, documentsApi: { ...mod.documentsApi, recipeImpact: api.impact } };
@@ -27,15 +27,18 @@ const answer = (over: Partial<RecipeImpact> = {}): RecipeImpact => ({
 
 function mount() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+  const ui = () => (
     <QueryClientProvider client={client}>
       <RecipeImpactNote docId="doc-1" />
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
+  const r = render(ui());
+  return { ...r, again: () => r.rerender(ui()) };
 }
 
 beforeEach(() => {
   api.impact.mockReset();
+  api.rid = 'rest-A';
 });
 
 describe('what a paper says it moves', () => {
@@ -92,6 +95,17 @@ describe('what a paper says it moves', () => {
     await screen.findByText("No drink's current recipe uses a good on this paper.");
     expect(screen.queryByRole('list')).toBeNull();
     expect(screen.getByText(SCOPE)).toBeTruthy();
+  });
+});
+
+describe('whose house', () => {
+  it('a house switch reads again: the key names the house, so another house never serves this one', async () => {
+    api.impact.mockResolvedValue(answer());
+    const { again } = mount();
+    await waitFor(() => expect(api.impact).toHaveBeenCalledTimes(1));
+    api.rid = 'rest-B';
+    again();
+    await waitFor(() => expect(api.impact).toHaveBeenCalledTimes(2));
   });
 });
 
