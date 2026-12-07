@@ -46,13 +46,13 @@
 -- #1032 (e.g. "junk <a@b> <c@d>") is not found by an answer; the lookup takes
 -- "<id>" and "id".
 
-CREATE OR REPLACE FUNCTION public.mail_bare_message_id(p text)
+CREATE OR REPLACE FUNCTION public.mail_bare_message_id(p_id text)
 RETURNS text
 LANGUAGE sql
 IMMUTABLE
 SET search_path = public, pg_temp
 AS $$
-  SELECT NULLIF(btrim(p, E'<> \t\r\n'), '')
+  SELECT NULLIF(btrim(p_id, E'<> \t\r\n'), '')
 $$;
 
 COMMENT ON FUNCTION public.mail_bare_message_id(text) IS
@@ -321,6 +321,35 @@ BEGIN
   END IF;
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'service_role') THEN
     EXECUTE 'GRANT EXECUTE ON FUNCTION public.mail_threads_rejoin() TO service_role';
+  END IF;
+END
+$$;
+
+-- The three helpers are service role only, like every Mail function
+-- (MAIL-READ-FUNCTIONS-SERVICE-ROLE-ONLY, scripts/check_mail_function_grants.py).
+-- mail_joined_thread_key takes a house as an argument and reads that house's
+-- letters, so a caller holding the browser's key could name any house. The
+-- trigger calls it as the writer of procurement_conversations, and only the
+-- service role writes that table (OD-72 revoked the client table grants).
+REVOKE ALL ON FUNCTION public.mail_bare_message_id(text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.mail_answered_message_ids(jsonb) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.mail_joined_thread_key(uuid, uuid, text, jsonb) FROM PUBLIC;
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+    EXECUTE 'REVOKE ALL ON FUNCTION public.mail_bare_message_id(text) FROM anon';
+    EXECUTE 'REVOKE ALL ON FUNCTION public.mail_answered_message_ids(jsonb) FROM anon';
+    EXECUTE 'REVOKE ALL ON FUNCTION public.mail_joined_thread_key(uuid, uuid, text, jsonb) FROM anon';
+  END IF;
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+    EXECUTE 'REVOKE ALL ON FUNCTION public.mail_bare_message_id(text) FROM authenticated';
+    EXECUTE 'REVOKE ALL ON FUNCTION public.mail_answered_message_ids(jsonb) FROM authenticated';
+    EXECUTE 'REVOKE ALL ON FUNCTION public.mail_joined_thread_key(uuid, uuid, text, jsonb) FROM authenticated';
+  END IF;
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'service_role') THEN
+    EXECUTE 'GRANT EXECUTE ON FUNCTION public.mail_bare_message_id(text) TO service_role';
+    EXECUTE 'GRANT EXECUTE ON FUNCTION public.mail_answered_message_ids(jsonb) TO service_role';
+    EXECUTE 'GRANT EXECUTE ON FUNCTION public.mail_joined_thread_key(uuid, uuid, text, jsonb) TO service_role';
   END IF;
 END
 $$;
