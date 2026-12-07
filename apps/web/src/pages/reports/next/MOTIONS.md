@@ -91,6 +91,14 @@ to those would put a moving cutting somewhere the announcement says it is not.
   forecast run exists to prevent.
 - **The heat map does not ramp in.** Its cells are painted at their final
   opacity; a wave across the calendar would read as time passing.
+- **The heat map's tip is the plot's tip; its key and focus are still** (r113
+  g3). A fine-pointer hover, a tap or the keyboard's focus shows the house
+  `.rp-tip` under the cell with `rp-tip-in`'s 120 ms opacity, and under reduced
+  motion none. Moving between cells moves the one mounted tip at once, with no
+  re-fade and no travel, as the pointer's does on a plot; Escape hides it at
+  once. The Less-to-More key and a net-refund day's dashed edge are paint, from
+  the first frame. Arrows walk the grid, so `.rp-heat` is in full screen's
+  OWN_ARROWS and Left or Right in the grid never steps the view.
 - **The seal never takes wax here.** It appears once, pressed **dry**
   (`<Seal pressed color="var(--paper-2)" />`) beside "Ruled off." after the
   arrangement is saved. Arranging your own sheet is a routine, private act;
