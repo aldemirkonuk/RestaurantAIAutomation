@@ -24,19 +24,16 @@ import { MailService } from "./mail.service";
 import type { MailMessage } from "./mail.types";
 
 /**
- * "Draft a reply" on any thread (r113 mail, DD-r112-19).
- *
- * The answer only prefills the composer. This file never queues, never sends
- * and never writes a draft row: its one database read is the house's switch,
- * and the thread is read through MailService.getThread, so the same house and
- * role rules that open a thread decide what the model sees.
+ * "Draft a reply" on any thread (r113 mail, DD-r112-19). The answer only prefills the composer:
+ * never queued, sent or stored. The thread is read through MailService.getThread, so the rules
+ * that open a thread decide what the model sees.
  */
 
 /** The model the inbound responder drafts with (inbound-responder.service.ts:36). */
 const DRAFT_MODEL = "claude-haiku-4-5";
 /** The newest letters the model reads, no more. */
 export const DRAFT_LETTERS = 10;
-/** Each letter's words are cut here, so one long letter cannot crowd out the rest. */
+/** Each letter's words are cut here. */
 const LETTER_CHARS = 4000;
 /** One draft per thread per person in this window. */
 export const DRAFT_WINDOW_MS = 30_000;
@@ -58,14 +55,11 @@ export const DRAFT_NOT_FOUND = "That thread is not in this house's mail.";
 export interface MailThreadDraft {
   subject: string;
   body: string;
-  /**
-   * Phrases in the draft that could read as a promise to buy (the OD-44
-   * list). Shown to the writer; never a block, since nothing is sent here.
-   */
+  /** OD-44 phrases in the draft: shown, never a block, as nothing is sent here. */
   notices: string[];
 }
 
-/** Takes any marker a letter carries out, so a letter cannot close the data block. */
+/** A letter cannot close the data block. */
 function defuse(text: string): string {
   return text.replace(/<<\/?\s*UNTRUSTED[A-Z_]*\s*>>/gi, "[marker removed]");
 }
@@ -192,11 +186,7 @@ export class MailThreadDraftService {
     return { subject: replySubject(page.subject), body, notices: commitmentNotices(body) };
   }
 
-  /**
-   * The house's `enable_ai_negotiation`, by the inbound responder's rule: no
-   * settings row means on. Unlike the responder, an unreadable switch refuses:
-   * this call spends on a person's tap, so a doubt is a no.
-   */
+  /** `enable_ai_negotiation` by the responder's rule (no row = on); unreadable refuses, as a tap spends. */
   private async switchedOn(houseId: string): Promise<boolean> {
     const { data, error } = await this.database.supabase
       .from("restaurant_feature_flags")

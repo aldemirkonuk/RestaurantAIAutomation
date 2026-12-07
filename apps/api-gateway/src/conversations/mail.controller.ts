@@ -268,13 +268,11 @@ export class MailController {
     return this.holding.hold(houseOf(user), user?.userId, role, dto);
   }
 
-  // Draft a reply (r113 mail, DD-r112-19). The answer only prefills the
-  // composer: nothing is queued, sent or stored. Owner or manager only.
+  // Draft a reply (r113 mail, DD-r112-19): owner or manager; prefills only.
   @Post("thread/draft")
   @HttpCode(200)
   @ApiOperation({
-    summary:
-      "Write a reply to this thread for the composer to show; nothing is queued, sent or stored (r113 mail)",
+    summary: "A reply written for the composer; nothing is queued, sent or stored",
   })
   @ApiQuery({ name: "key", required: true })
   @ApiQuery({ name: "with", required: false, description: "vendor:<provider uuid>, team:<address> or guest:<address>" })
