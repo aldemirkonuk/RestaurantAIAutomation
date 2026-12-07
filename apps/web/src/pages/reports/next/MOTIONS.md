@@ -77,6 +77,13 @@ to those would put a moving cutting somewhere the announcement says it is not.
   the dialog it lands on appears at once, without the `rp-flat-in` arrival an
   opening plays (`data-stepped`), and the one it leaves is gone. No slide, no cross-fade, no count on the marker. It is a
   subject change, and the reader pressed the button that named the subject.
+- **A cutting laid beside appears at once** (r113 g5, `&beside=`). Picking one
+  in "Lay beside" adds its pane in the same frame, and "Nothing" removes it: no
+  slide, no split that opens, no fade. It is a subject change the reader named.
+  The pane draws through the card's own `rp-draw` key, so a cutting that has
+  already risen on its card paints settled, and one that has not yet risen does
+  so once, as on the card. Stepping the main cutting leaves the pane where it is.
+  Reduced motion: nothing to remove.
 - **The keyboard's tooltip moves no differently from the pointer's.** Left and Right
   walk the same `.rp-tip` that hovering moves, so it keeps `rp-tip-in`'s 120 ms
   opacity and, under reduced motion, none. Escape hides it at once; nothing fades
