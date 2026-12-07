@@ -655,6 +655,34 @@ export async function getTillCoverage(restaurantId: string): Promise<TillCoverag
   return response.data
 }
 
+/** r113 menu-g2: a ticked line the server copied as it is, and why. */
+export interface TillDraftSkip {
+  menuItemId: string
+  name: string | null
+  why: string
+}
+
+/** r113 menu-g2: what `POST /menu-versions/:restaurantId/till-prices/draft` answers. */
+export interface TillPriceDraft {
+  /** The NEW draft; the current menu is not touched. */
+  menuId: string
+  name: string
+  lines: number
+  copiedAt: string
+  timezone: string | null
+  changed: Array<{ menuItemId: string; name: string; field: 'bottle_price' | 'by_glass_price'; from: number; to: number }>
+  skipped: TillDraftSkip[]
+}
+
+/**
+ * r113 menu-g2: the ticked lines' till prices into a new draft. Only ids are
+ * sent: the server reads the till's prices again and never takes one from here.
+ */
+export async function tillPricesIntoDraft(restaurantId: string, body: { menuId: string; lineIds: string[] }): Promise<TillPriceDraft> {
+  const response = await apiClient.post<TillPriceDraft>(`/menu-versions/${restaurantId}/till-prices/draft`, body)
+  return response.data
+}
+
 export async function getMenu(restaurantId: string): Promise<ActiveMenu> {
   const response = await apiClient.get<ActiveMenu>(`/menus/${restaurantId}`)
   return response.data

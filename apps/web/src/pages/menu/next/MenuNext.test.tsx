@@ -1560,3 +1560,40 @@ describe('MenuNext — what the till says about this menu (r113 menu-g1)', () =>
     expect(cover).not.toHaveBeenCalled();
   });
 });
+
+describe('MenuNext — the till prices into a new draft (r113 menu-g2)', () => {
+  const till = (): TillPrices => ({
+    menuId: 'm1', currency: 'TRY', exponent: 2, since: '2026-11-19T00:00:00Z', checksRead: 15, said: null, reason: null,
+    lines: [{ menuItemId: 'a', name: 'Kuzu incik', tillMinor: 22000, menuMinor: 21000, sales: 14, of: 15, firstSale: '2026-11-19T12:00:00Z', pairedBy: 'good' }],
+  });
+  afterEach(() => {
+    role = 'manager';
+  });
+
+  it('offers a tick beside each till sentence with nothing ticked, and the button waits for one', async () => {
+    role = 'owner';
+    mockTill.mockResolvedValue(till());
+    mockGetMenu.mockResolvedValue(menu({ items: [line({ id: 'a', name: 'Kuzu incik', bottle_price: 210 }), line({ id: 'b', name: 'Pilav' })] }));
+    mount();
+    await screen.findByTestId('menu-till-price');
+    const ticks = screen.getAllByTestId('menu-till-pick');
+    expect(ticks).toHaveLength(1);
+    expect(ticks[0]).not.toBeChecked();
+    const go = screen.getByRole('button', { name: 'Make a draft with these till prices' });
+    expect(go).toBeDisabled();
+    fireEvent.click(ticks[0]);
+    expect(ticks[0]).toBeChecked();
+    expect(go).toBeEnabled();
+  });
+
+  it('staff get no tick and no button', async () => {
+    role = 'staff';
+    mockTill.mockResolvedValue(till());
+    mockGetMenu.mockResolvedValue(menu({ items: [line({ id: 'a', name: 'Kuzu incik', bottle_price: 210 })] }));
+    mount();
+    await screen.findAllByTestId('menu-row');
+    await new Promise((r) => setTimeout(r, 30));
+    expect(screen.queryByTestId('menu-till-pick')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('menu-till-draft')).not.toBeInTheDocument();
+  });
+});

@@ -54,6 +54,7 @@ import { MenuSourcePane } from './MenuSourcePane';
 import { LockedPrices } from './LockedPrices';
 import { MenuReprice } from './MenuReprice';
 import { MenuTillCoverage } from './MenuTillCoverage';
+import { MenuTillDraft } from './MenuTillDraft';
 import { MenuEditDraft } from './MenuEditDraft';
 import { useHouseCurrency } from './house-currency';
 import { MenuChanges } from './MenuChanges';
@@ -403,12 +404,14 @@ interface PriceDraft {
   bottle: string
 }
 
-function MenuRow({ line, currency, onDiscard, discarding, isNew = false, testId = 'menu-row', showSection = true, edit, correct, soldOut, till }: {
+function MenuRow({ line, currency, onDiscard, discarding, isNew = false, testId = 'menu-row', showSection = true, edit, correct, soldOut, till, tillPick }: {
   line: MenuLine
   /** False when a sub-heading above the rows already says the section: the Section column would repeat it (r111 menu-r111-7). */
   showSection?: boolean
   /** r112 menu-g3: the sentence of what the till rang, when it differs from every printed price. */
   till?: string | null
+  /** r113 menu-g2: the tick that puts this line's till price into a new draft; absent for staff. */
+  tillPick?: { checked: boolean; onToggle: () => void } | null
   /** The line was discarded and is fading out before it is removed. */
   /** The line arrived after the list was first shown: it inks in (160 ms, no wash). */
   isNew?: boolean
@@ -542,6 +545,12 @@ function MenuRow({ line, currency, onDiscard, discarding, isNew = false, testId 
               <span className="cl-note mdv-line-desc mdv-settle" data-testid="menu-till-price">
                 {till}
               </span>
+            ) : null}
+            {till && tillPick ? (
+              <label className="cl-note" style={{ display: 'flex', gap: 6, alignItems: 'center', minHeight: 44, fontSize: 12 }}>
+                <input type="checkbox" checked={tillPick.checked} onChange={tillPick.onToggle} data-testid="menu-till-pick" />
+                Use the till&apos;s price in a new draft
+              </label>
             ) : null}
             {/* r111 menu-g3: the name in the menu's second printed language, at 12 px. */}
             {line.printed_name_alt ? (
@@ -752,6 +761,15 @@ export default function MenuNext() {
     retry: false,
   });
   const queryClient = useQueryClient();
+  // r113 menu-g2: the lines ticked to take the till's price in a new draft. Nothing is pre-ticked.
+  const [tillPicked, setTillPicked] = useState<Set<string>>(() => new Set());
+  const toggleTillPick = (id: string) =>
+    setTillPicked((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
   // Lines already shown. A line that turns up later is new: it enters and
   // inks in, and stays marked so a later render does not cancel the animation.
   // The first list, and a change of house, animate nothing.
@@ -932,6 +950,7 @@ export default function MenuNext() {
     <MenuRow
       line={line}
       till={tillWords(tillQ.data, line.id)}
+      tillPick={canManage ? { checked: tillPicked.has(line.id), onToggle: () => toggleTillPick(line.id) } : null}
       currency={currency}
       testId={testId}
       showSection={showSection}
@@ -1223,6 +1242,15 @@ export default function MenuNext() {
             ) : null}
             {/* r113 menu-g1: the till's names no line has, and the lines it has not rung. Sales: managers only. */}
             {canManage && activeRestaurantId && q.data?.menuId ? <MenuTillCoverage restaurantId={activeRestaurantId} /> : null}
+            {/* r113 menu-g2: the ticked lines' till prices into a new draft, made current only through its plan. */}
+            {canManage && activeRestaurantId && q.data?.menuId && (tillQ.data?.lines.length ?? 0) > 0 ? (
+              <MenuTillDraft
+                restaurantId={activeRestaurantId}
+                menuId={q.data.menuId}
+                picked={(tillQ.data?.lines ?? []).map((l) => l.menuItemId).filter((id) => tillPicked.has(id))}
+                onMade={() => setTillPicked(new Set())}
+              />
+            ) : null}
             {kitchen.length > 0 ? (
               <section aria-labelledby="menu-kitchen-h" style={{ marginTop: 20 }} data-testid="menu-kitchen">
                 <h2 id="menu-kitchen-h" className="cl-crumb">
