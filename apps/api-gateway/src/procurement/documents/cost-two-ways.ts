@@ -10,24 +10,11 @@
  *           close; the closing count is this month's.
  *   difference = books - till.
  *
- * The session's calls (recorded in BUILD-invoices-fix-r114.md):
- * - The counts are said to be taken at close, with the moment, and the sales
- *   that fell between a month edge and a count are costed and named: sales after
- *   month end and before this count raise the books figure; sales after month
- *   start and before the opening count lower it. Goods received in those gaps are
- *   named, not costed: the door books no cost (#861), so they cannot be priced
- *   at the moment of the count. Rejected: rebuilding month-end stock from the
- *   ledger (not derivable, the r111 g3 brief's own rejection).
- * - Purchases are the verified invoices and credit memos dated in the month,
- *   by the one purchases reader (readPurchasesByCategory: classes, so deposits
- *   are out and credits negative), in the house's currency only. Rejected:
- *   dating by verification. The purchases card already dates by the paper, and
- *   a second rule would make two "purchases in October" disagree.
- * - A sale with no cost reads "no cost", never 0. The till figure is given as
- *   what it holds, the count of sales it leaves out is said, and the difference
- *   is withheld. The same holds for a count with unpriced units, a month with
- *   no opening count, and a paper in another money or none.
- * - Money is summed in six-place integers (BigInt) and rounded to cents once.
+ * The session's calls, with the rejected alternatives, are in the commit and
+ * BUILD-invoices-fix-r114.md: counts said to be taken at close and the gap
+ * sales costed; gap receipts named, not costed (the door books no cost, #861);
+ * purchases by paper date through readPurchasesByCategory, house money only;
+ * no cost is never 0, and any part that is not whole withholds the difference.
  */
 import { readPurchasesByCategory } from "./purchases-by-category";
 

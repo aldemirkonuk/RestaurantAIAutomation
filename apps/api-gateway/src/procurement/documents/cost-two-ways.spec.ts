@@ -1,9 +1,4 @@
-/**
- * r114 invoices-r114-3 (DD-r113-35): a closed month's cost of goods two ways.
- * The counts are taken at close, not month end, and the answer says so; a sale
- * with no cost is "no cost", never 0; a count holding a good that is not a wine
- * (master_wine_id null, #3036) is valued like any other.
- */
+/** r114 invoices-r114-3 (DD-r113-35): a closed month's cost of goods two ways. */
 import { HttpException } from "@nestjs/common";
 import { CostPeriodsController } from "./cost-periods.controller";
 import { microToCents, toMicro } from "./cost-two-ways";
