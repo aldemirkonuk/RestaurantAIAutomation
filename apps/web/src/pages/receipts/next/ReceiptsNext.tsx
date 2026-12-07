@@ -76,6 +76,7 @@ import { DOC_TYPE_LABELS, nameCarriesYear, unitWord } from '../../../components/
 import { qtyUnitWord, takesPackSize } from './lineUnits';
 import { SwipeToConfirm } from './SwipeToConfirm';
 import { SealedChangesPart } from './ReceiptsSealedChanges';
+import { RecipeImpactNote, recipeImpactKey } from './ReceiptsRecipeImpact';
 import { ReceiptsCoverage } from './ReceiptsCoverage';
 import { PurchasesByCategoryRow } from './ReceiptsPurchasesByCategory';
 import { readLaneRows, writeLaneRows } from './laneMemory';
@@ -1360,6 +1361,8 @@ function DocView({
     // compared" and a newly paired line kept its old "no earlier cost" (r105).
     // Keyed house first, then paper, as the note reads it (3f320b037, B1).
     void qc.invalidateQueries({ queryKey: ['receipts-next', 'price-moves', rid, doc.id] });
+    // The drink preview prices the same lines (r114 invoices-r114-4).
+    void qc.invalidateQueries({ queryKey: recipeImpactKey(rid, doc.id) });
     for (const k of ['canonical-document', 'canonical-document-mappings']) {
       void qc.invalidateQueries({ queryKey: [k, rid, doc.id] });
     }
@@ -1862,6 +1865,9 @@ function DocView({
           }}
         />
         <PriceMovesNote docId={doc.id} />
+        {/* r114 invoices-r114-4: which drinks' cost sealing it moves. Before the
+            seal only, and only for the role PriceMovesNote shows money to. */}
+        {doc.status !== 'verified' && canSeeCreditLedger(activeRole, user?.role) && <RecipeImpactNote docId={doc.id} />}
         <HeldCostNote docId={doc.id} />
         <VendorPricesNote docId={doc.id} />
       </CardPart>

@@ -12,6 +12,7 @@ import type { ProcurementDocument } from '../../../services/api/documents';
 
 const api = vi.hoisted(() => ({
   moves: vi.fn(),
+  impact: vi.fn(),
   restate: vi.fn(),
   seal: vi.fn(() => Promise.resolve('seal-currency' as string | null)),
   role: 'manager' as string | null,
@@ -30,6 +31,7 @@ vi.mock('../../../services/api/documents', async (importOriginal) => {
       list: (opts: { status?: string }) => Promise.resolve(opts.status === 'needs_review' ? [DOC_REF.current] : []),
       detail: () => Promise.resolve({ document: DOC_REF.current, lines: [LINE_REF.current], links: [] }),
       priceMoves: api.moves,
+      recipeImpact: api.impact,
       restateCurrency: api.restate,
       mintCurrencySeal: api.seal,
       houseCurrency: () => Promise.resolve(null),
@@ -144,6 +146,14 @@ beforeEach(() => {
     linesRefiled: 1,
     lineFailures: [],
   });
+  api.impact.mockReset();
+  api.impact.mockResolvedValue({
+    drinks: [{ cocktailId: 'c1', name: 'Spritz', goods: ['g1'], before: 1, after: 1.2, change: 0.2, sentence: 'Spritz: a serve goes from 1.00 to 1.20 (+0.20).' }],
+    held: [],
+    sentence: 'Sealing this paper moves the cost a serve of 1 of the 1 drink that use its goods.',
+    scope: 'scope words',
+  });
+  DOC_REF.current = DOC;
   api.role = 'manager';
 });
 
@@ -255,5 +265,50 @@ describe('who is shown a landed cost', () => {
     expect(api.moves).not.toHaveBeenCalled();
     expect(screen.queryByText(/was 10\.00/)).toBeNull();
     expect(screen.queryByText(/could not be read, so no price was compared/)).toBeNull();
+  });
+});
+
+describe('which drinks sealing it moves (r114 invoices-r114-4)', () => {
+  it('a manager on a paper not yet verified is shown it, under the money card', async () => {
+    api.moves.mockResolvedValue({ thresholdPct: 10, lines: [] });
+    render(<ReceiptsNext />, { wrapper });
+    await openFirstDoc();
+    expect(await screen.findByText('Spritz: a serve goes from 1.00 to 1.20 (+0.20).')).toBeTruthy();
+    expect(api.impact).toHaveBeenCalledWith('d1');
+  });
+
+  it('a staff session is never asked for it', async () => {
+    api.role = 'staff';
+    render(<ReceiptsNext />, { wrapper });
+    await openFirstDoc();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(api.impact).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('recipe-impact')).toBeNull();
+  });
+
+  it('a verified paper does not ask: the seal has already moved what it moves', async () => {
+    DOC_REF.current = { ...DOC, status: 'verified' };
+    api.moves.mockResolvedValue({ thresholdPct: 10, lines: [] });
+    render(<ReceiptsNext />, { wrapper });
+    fireEvent.click(
+      await screen.findByText((_, el) => el?.tagName === 'SPAN' && /Invoice · INV-88/.test(el.textContent ?? '')),
+    );
+    await waitFor(() => expect(api.moves).toHaveBeenCalled());
+    expect(api.impact).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('recipe-impact')).toBeNull();
+  });
+
+  it('is read again after the money is restated, as the price-moves note is', async () => {
+    api.moves.mockResolvedValue({ thresholdPct: 10, lines: [] });
+    render(<ReceiptsNext />, { wrapper });
+    await openFirstDoc();
+    await waitFor(() => expect(api.impact).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Change the currency' }));
+    fireEvent.change(screen.getByLabelText('Currency this invoice is denominated in'), { target: { value: 'TRY' } });
+    const control = screen.getByRole('button', { name: /Hold to file this invoice in TRY/ });
+    fireEvent.keyDown(control, { key: 'Enter' });
+    fireEvent.keyDown(control, { key: 'Enter' });
+    await waitFor(() => expect(api.restate).toHaveBeenCalled());
+    await waitFor(() => expect(api.impact).toHaveBeenCalledTimes(2));
   });
 });
