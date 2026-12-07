@@ -482,7 +482,15 @@ export default function DrinkCards({
                 aria-controls={daysId}
                 title="See its days"
                 data-testid="drink-card-sold-open"
-                onClick={() => {
+                onClick={(e) => {
+                  // A second press closes the days: unmounted, no exit animation (ADR 0112).
+                  // The open jump put focus on the days box, so focus goes back to this card.
+                  if (daysOpen) {
+                    const btn = e.currentTarget;
+                    setDaysOpen(false);
+                    btn.focus();
+                    return;
+                  }
                   setDaysOpen(true);
                   // After the days are drawn: they sit just above what is in a serve.
                   requestAnimationFrame(() => openNutrition(daysId));
