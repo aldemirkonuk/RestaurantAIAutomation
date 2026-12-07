@@ -35,7 +35,10 @@ const SETTLED = new Set(["verified", "superseded", "rejected"]);
  *     `split_from_document_id`; a child whose bytes were already on file is
  *     reported and left as it was.
  *  5. Only when every range was filed is the bundle marked superseded, and
- *     only if it is still unsettled. Its bytes are never deleted (TTK 82). A
+ *     only if it is still unsettled. A range that prints the bundle's own
+ *     number comes back from the intake as the bundle itself: it is filed
+ *     after the bundle is superseded (which frees the number), and if that
+ *     fails the bundle is put back. Its bytes are never deleted (TTK 82). A
  *     range that failed leaves the bundle as it was, and the same split sent
  *     again finds the papers already made by their bytes.
  */
@@ -99,8 +102,7 @@ export class PaperSplitService {
       throw e;
     }
 
-    const parts: SplitPart[] = [];
-    for (let i = 0; i < read.ranges.length; i++) {
+    const fileRange = async (i: number): Promise<SplitPart> => {
       const { from, to } = read.ranges[i];
       const r = await this.intake.ingest({
         restaurantId,
@@ -112,13 +114,26 @@ export class PaperSplitService {
         mimeType: "application/pdf",
         sourceRef: `split:${documentId}:${from}-${to}`,
       });
-      parts.push({
+      return {
         from,
         to,
         documentId: r.documentId,
         alreadyOnFile: !!r.duplicate,
         error: r.error ?? (r.documentId ? null : "the intake filed no paper"),
-      });
+      };
+    };
+    const parts: SplitPart[] = [];
+    // A range that prints the bundle's OWN (house, vendor, type, number) hits
+    // the number index, and the intake answers with the bundle itself as the
+    // earlier paper. Nothing was filed for it. It is filed again once the
+    // bundle is superseded, which frees the number.
+    const aboutBundle: number[] = [];
+    for (let i = 0; i < read.ranges.length; i++) {
+      const part = await fileRange(i);
+      if (part.documentId === documentId) {
+        aboutBundle.push(i);
+        parts.push({ from: part.from, to: part.to, documentId: null, alreadyOnFile: false, error: null });
+      } else parts.push(part);
     }
 
     // The new children name the bundle they came from. A paper that was
@@ -161,6 +176,42 @@ export class PaperSplitService {
       return refuse(502, `The papers were filed, and this one could not be marked as replaced by them: ${sup.error.message}`, parts);
     if (!sup.data || sup.data.length === 0)
       return refuse(409, "The papers were filed, and this one was checked or paid while it was being split, so it was left as it was.", parts);
+    if (aboutBundle.length) {
+      const putBack = async (why: string): Promise<SplitResult> => {
+        const back = await client
+          .from("procurement_documents")
+          .update({ status: p.status })
+          .eq("id", documentId)
+          .eq("restaurant_id", restaurantId)
+          .eq("status", "superseded");
+        return refuse(
+          502,
+          `${why} ${back.error ? `This paper could not be put back either (${back.error.message}), so it needs a look.` : "The paper was left as it was."} Send the same split again.`,
+          parts,
+        );
+      };
+      for (const i of aboutBundle) {
+        const { from, to } = read.ranges[i];
+        let again: SplitPart;
+        try {
+          again = await fileRange(i);
+        } catch (e) {
+          return putBack(`Pages ${from} to ${to}: ${e instanceof Error ? e.message : String(e)}.`);
+        }
+        parts[i] = again;
+        if (again.error || again.documentId === documentId)
+          return putBack(`Pages ${from} to ${to}: ${again.error ?? "they could not be filed apart from this paper"}.`);
+        if (again.documentId && !again.alreadyOnFile) {
+          const stamp = await client
+            .from("procurement_documents")
+            .update({ split_from_document_id: documentId })
+            .eq("restaurant_id", restaurantId)
+            .eq("id", again.documentId)
+            .is("split_from_document_id", null);
+          if (stamp.error) return putBack(`Pages ${from} to ${to} were filed but could not be marked as split from this paper: ${stamp.error.message}.`);
+        }
+      }
+    }
     return { ok: true, parentId: documentId, parts, parentSuperseded: true };
   }
 }
