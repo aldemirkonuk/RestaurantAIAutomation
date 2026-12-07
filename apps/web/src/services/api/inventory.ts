@@ -136,10 +136,29 @@ export interface ItemActivity {
    * day and may be negative; `over` is a count that found more than the book.
    */
   days30?: ItemActivityDay[];
+  /**
+   * Where it went (r113 g1): the same 30 days by what took the stock. Each
+   * qty is what LEFT the shelf (found over and a void are negative); `total`
+   * is null when the read was cut short.
+   */
+  split?: {
+    total: number | null;
+    groups: ItemActivitySplitGroup[];
+    truncated: boolean;
+    namesReadable?: boolean;
+  };
   /** The house's IANA zone the days were cut in. */
   timeZone?: string;
   /** What the door counted, in words, so an empty series is not read as silence. */
   includes: { out: string; in: string; window: string; days30?: string; other?: string[] };
+}
+
+export interface ItemActivitySplitGroup {
+  kind: 'drink' | 'dish' | 'till' | 'void_before_window' | 'wasted' | 'given' | 'short' | 'over' | 'other';
+  cocktailId?: string;
+  /** This house's name for the drink; null when it is gone. */
+  name?: string | null;
+  qty: number;
 }
 
 export interface ItemActivityDay {

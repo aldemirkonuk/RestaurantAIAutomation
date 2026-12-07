@@ -1,0 +1,75 @@
+/**
+ * Where it went (r113 inventory g1): the Usage card's 30 house days split by
+ * WHAT took the stock: each drink recipe, the till selling the good itself,
+ * written off, given away, found short and found over. A void nets the drink
+ * (or till) its sale went to; a void of a sale before the window is its own
+ * line. Quantities are the stock book's, so the lines add up to the bars.
+ *
+ * Motion: the rows ride the evidence panel's own entrance (ivd-ev-in, 160 ms);
+ * nothing here animates on its own and numbers snap (a figure that tweens
+ * reads as moving stock).
+ */
+import { useQuery } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
+import { activityQuery } from './item-queries';
+import { fmtQty } from './ItemCards';
+import { drinkHref } from './ItemUsedIn';
+import type { ItemActivitySplitGroup } from '../../../services/api/inventory';
+
+const WORD: Record<Exclude<ItemActivitySplitGroup['kind'], 'drink'>, string> = {
+  dish: "Through a dish's recipe",
+  till: 'Sold as itself at the till',
+  void_before_window: 'Given back by a void, sale before the window',
+  wasted: 'Written off',
+  given: 'Given away',
+  short: 'Found short',
+  over: 'Found over',
+  other: 'Other movements',
+};
+
+export const DISH_NOT_DRAWN = 'A dish sale does not draw its foods yet, so dishes are not in this split.';
+
+export function WhereItWent({ restaurantId, id, uom, food }: { restaurantId: string; id: string; uom: string | null; food: boolean }) {
+  const q = useQuery(activityQuery(restaurantId, id));
+  const split = q.data?.split;
+  // The bars' own panel says pending / unread; a door without the split stays quiet.
+  if (!split) return null;
+  const { groups, total, truncated, namesReadable } = split;
+  return (
+    <div className="iv-wherewent" data-testid="where-it-went">
+      <p className="iv-note">
+        <strong>Where it went</strong>
+        {groups.length === 0
+          ? ' — nothing left the shelf in these 30 days.'
+          : truncated || total === null
+            ? ' — only the newest 50,000 movements were read, so no total is claimed.'
+            : ` — ${fmtQty(total, uom)} in the last 30 days.`}
+      </p>
+      {groups.length > 0 ? (
+        <ul className="iv-wherewent-list">
+          {groups.map((g) => (
+            <li key={g.kind === 'drink' ? `drink:${g.cocktailId}` : g.kind} data-kind={g.kind}>
+              <span>
+                {g.kind === 'drink' && g.cocktailId ? (
+                  g.name ? (
+                    <Link className="iv-linkish iv-focus" to={drinkHref(g.cocktailId)}>
+                      {g.name}
+                    </Link>
+                  ) : namesReadable === false ? (
+                    'A drink whose name could not be read'
+                  ) : (
+                    'A drink no longer on the list'
+                  )
+                ) : (
+                  WORD[g.kind as keyof typeof WORD]
+                )}
+              </span>
+              <span className="iv-num">{fmtQty(g.qty, uom)}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {food ? <p className="iv-note">{DISH_NOT_DRAWN}</p> : null}
+    </div>
+  );
+}
