@@ -53,6 +53,7 @@ import { MenuVersions, useKeptMenuName, useKeptMenuSource } from './MenuVersions
 import { MenuSourcePane } from './MenuSourcePane';
 import { LockedPrices } from './LockedPrices';
 import { MenuReprice } from './MenuReprice';
+import { MenuTillCoverage } from './MenuTillCoverage';
 import { MenuEditDraft } from './MenuEditDraft';
 import { useHouseCurrency } from './house-currency';
 import { MenuChanges } from './MenuChanges';
@@ -1220,6 +1221,8 @@ export default function MenuNext() {
                 {tillNote}
               </p>
             ) : null}
+            {/* r113 menu-g1: the till's names no line has, and the lines it has not rung. Sales: managers only. */}
+            {canManage && activeRestaurantId && q.data?.menuId ? <MenuTillCoverage restaurantId={activeRestaurantId} /> : null}
             {kitchen.length > 0 ? (
               <section aria-labelledby="menu-kitchen-h" style={{ marginTop: 20 }} data-testid="menu-kitchen">
                 <h2 id="menu-kitchen-h" className="cl-crumb">

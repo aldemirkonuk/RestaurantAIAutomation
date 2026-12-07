@@ -20,7 +20,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import MenuNext from './MenuNext';
 import { housePriceNote } from './menu-price-note';
-import { getMenu, getMenuChanges, discardMenuItem, listDiscardedMenuLines, restoreMenuItem, addMenuItem, getTillPrices, getMenuSheet, listMenuVersions, reviewMenuItem, setMenuLineSoldOut, type ActiveMenu, type MenuLine, type TillPrices } from '../../../services/api/menus';
+import { getTillCoverage, getMenu, getMenuChanges, discardMenuItem, listDiscardedMenuLines, restoreMenuItem, addMenuItem, getTillPrices, getMenuSheet, listMenuVersions, reviewMenuItem, setMenuLineSoldOut, type ActiveMenu, type MenuLine, type TillPrices } from '../../../services/api/menus';
 import { tillWords } from './MenuNext';
 import { formatMoney } from '@/lib/currency';
 import { settingsApi, type HouseCurrency } from '../../../services/api/settings';
@@ -55,6 +55,8 @@ vi.mock('../../../services/api/menus', async () => {
     getMenuChanges: vi.fn().mockResolvedValue({ since: null, diff: null }),
     // r112 menu-g3: nothing to say unless a test says otherwise.
     getTillPrices: vi.fn().mockResolvedValue({ menuId: null, currency: 'TRY', exponent: 2, since: '', checksRead: 0, said: null, reason: null, lines: [] }),
+    // r113 menu-g1: the till coverage fold (MenuTillCoverage.tsx, its own test file).
+    getTillCoverage: vi.fn(),
     // The kept-menus panel (MenuVersions.tsx, its own test file) reads on
     // mount; here it answers "none kept" so this file tests the current menu.
     listMenuVersions: vi.fn().mockResolvedValue({ current: null, lastUsed: null, versions: [] }),
@@ -1519,5 +1521,42 @@ describe('MenuNext — the till\'s price beside the menu\'s (r112 menu-g3)', () 
     expect(css).toMatch(/\.mdv-settle \{\s*animation: mdv-settle 320ms cubic-bezier\(0\.16, 1, 0\.3, 1\);/);
     expect(css).toMatch(/translateY\(6px\)/);
     expect(css.slice(css.indexOf('prefers-reduced-motion: reduce'))).toMatch(/\.mdv-settle \{\s*animation: none;/);
+  });
+});
+
+describe('MenuNext — what the till says about this menu (r113 menu-g1)', () => {
+  const cover = vi.mocked(getTillCoverage);
+  afterEach(() => {
+    role = 'manager';
+  });
+  const reply = {
+    menuId: 'm1', timezone: 'Europe/Istanbul', timezoneReason: null, reason: null, since: '2026-11-09T12:00:00.000Z', checksRead: 40, said: null,
+    tillOnly: [{ name: 'Lamb shank special', rings: 14 }], tillOnlyMore: 0, notCompared: [], notComparedMore: 0,
+    notRung: [{ menuItemId: 'b', name: 'Chianti', kind: 'drink' as const }], judgedKinds: ['drink' as const], unjudgedKinds: [], notRungWhy: null,
+  };
+
+  it('an owner sees the fold under the table, and it reads the till only when opened', async () => {
+    role = 'owner';
+    cover.mockReset();
+    cover.mockResolvedValue(reply);
+    mockGetMenu.mockResolvedValue(menu({ items: [line({ id: 'a', name: 'Barolo' })] }));
+    mount();
+    const fold = await screen.findByRole('button', { name: /What the till says about this menu/ });
+    expect(cover).not.toHaveBeenCalled();
+    fireEvent.click(fold);
+    expect(await screen.findByText(/no current line has that name or its good: Lamb shank special \(14\)/)).toBeInTheDocument();
+    expect(screen.getByText('Not rung since 9 Nov: Chianti.')).toBeInTheDocument();
+    expect(cover).toHaveBeenCalledWith('r1');
+  });
+
+  it('staff are not shown the fold and make no call: it counts the house\'s sales', async () => {
+    role = 'staff';
+    cover.mockReset();
+    mockGetMenu.mockResolvedValue(menu({ items: [line({ id: 'a', name: 'Barolo' })] }));
+    mount();
+    await screen.findAllByTestId('menu-row');
+    await new Promise((r) => setTimeout(r, 30));
+    expect(screen.queryByTestId('menu-till-coverage')).not.toBeInTheDocument();
+    expect(cover).not.toHaveBeenCalled();
   });
 });
