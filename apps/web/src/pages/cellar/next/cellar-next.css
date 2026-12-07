@@ -1222,6 +1222,14 @@ textarea.cl-field {
    same loading and loaded, so the table under it does not move when the list lands. */
 .cl-strip { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 10px; min-height: 36px; }
 @media (max-width: 640px) { .cl-strip { min-height: 84px; } }
+/* The list's KPI cards (r113 drinks-g1), above the table. Held from first paint at their final geometry: every card
+   reads "Reading..." at the figure's own size and line, and its sentence keeps three lines, so the figures landing move
+   nothing. Values snap; no transition, no entry animation, and none under reduced motion (ADR 0112). */
+.cl-kpi { margin-top: 12px; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+.cl-kpi .cl-rcp-card { min-height: 104px; }
+.cl-kpi .cl-rcp-card-fig,
+.cl-kpi .cl-rcp-card[data-known='false'] .cl-rcp-card-fig { font-size: 18px; line-height: 23px; min-height: 23px; }
+.cl-kpi .cl-rcp-card-said { min-height: calc(3 * 1.4em); }
 .cl-sort { background: none; border: 0; padding: 0; font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; cursor: pointer; }
 .cl-sort-mark { display: inline-block; width: 1.1ch; text-align: left; margin-left: 3px; }
 

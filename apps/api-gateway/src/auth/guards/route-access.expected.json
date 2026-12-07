@@ -676,6 +676,7 @@
   "GET /recipes/:restaurantId/cocktails/:cocktailId/sold-through (DishesController.cocktailSoldThrough)": "open",
   "GET /recipes/:restaurantId/dishes/:dishId/sold-through (DishesController.dishSoldThrough)": "open",
   "GET /recipes/:restaurantId/cocktails/:cocktailId/sold (DishesController.drinkSold)": "open",
+  "GET /recipes/:restaurantId/cocktails/sold (RecipesController.listSold)": "open",
   "GET /recipes/:restaurantId/drinks/loose-lines (LooseLinesController.looseLines)": [
     "owner",
     "manager"

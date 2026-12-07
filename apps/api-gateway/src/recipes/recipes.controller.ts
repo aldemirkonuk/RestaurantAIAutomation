@@ -19,6 +19,16 @@ import { PreviewCostDto, SaveRecipeDto, ShelfQueryDto, StateWeightsDto } from ".
 export class RecipesController {
   constructor(private readonly recipes: RecipesService) {}
 
+  // Declared BEFORE `cocktails/:cocktailId`: Nest registers a controller's routes in the order they are written, and
+  // that route would otherwise take "sold" for a drink id and refuse it as not a uuid (r113 drinks-g1).
+  @Get(":restaurantId/cocktails/sold")
+  @ApiOperation({
+    summary: "Every drink on the house's list with its till sales over the last 30 house days: sold, given, unread lines; quantities only",
+  })
+  listSold(@Param("restaurantId", ParseUUIDPipe) restaurantId: string) {
+    return this.recipes.listSold(restaurantId);
+  }
+
   @Get(":restaurantId/cocktails/:cocktailId")
   @ApiOperation({ summary: "A drink's current recipe, its lines and its cost per serve at today's prices" })
   getRecipe(

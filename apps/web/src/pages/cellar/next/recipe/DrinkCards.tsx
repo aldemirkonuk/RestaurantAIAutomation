@@ -40,7 +40,7 @@ import { alcoholLines } from './standardDrinks';
 import { useState } from 'react';
 import { SoldDays, soldFace, type SoldState } from './DrinkSold';
 
-interface Card {
+export interface Card {
   id: string;
   label: string;
   figure: string;
@@ -331,7 +331,8 @@ function openNutrition(id: string) {
 /** A dish says plate and food cost, and has no alcohol card (ADR 0366). */
 const DISH_LABELS: Record<string, string> = { cost: 'Cost per plate', 'pour-cost': 'Food cost', energy: 'Energy a plate' };
 
-function CardFace({ c }: { c: Card }) {
+/** One card's face; the list's KPI cards (ListKpiCards.tsx) draw the same face. */
+export function CardFace({ c }: { c: Card }) {
   return (
     <>
       <span className="cl-rcp-card-label">{c.label}</span>
