@@ -68,7 +68,13 @@ describe('the suggestion', () => {
   });
 
   it('says what it did once', () => {
-    expect(filledSaid(7, D)).toBe('Filled 7 drinks from the last 4 Saturdays: the average, rounded up.');
+    expect(filledSaid(7, D)).toBe('Filled 7 drinks from the last 4 Saturdays: the average, a day with no checks counting as 0, rounded up.');
+  });
+
+  it('counts only the drinks that had sales to fill, and names the ones that had none (r114 drinks-7)', () => {
+    expect(filledSaid(1, D, 1)).toBe('Filled 1 drink from the last 4 Saturdays: the average, a day with no checks counting as 0, rounded up. 1 had no sales to go on and shows 0.');
+    expect(filledSaid(6, D, 2)).toMatch(/ 2 had no sales to go on and show 0\.$/);
+    expect(filledSaid(0, D, 3)).toMatch(/^Filled 0 drinks /);
   });
 });
 
@@ -112,9 +118,25 @@ describe('Fill from what sold', () => {
     expect(screen.getByLabelText('Typed')).toHaveValue('3');
     expect(screen.getByLabelText('Unread')).toHaveValue('');
     expect(screen.getByTestId('prep-why-u')).toHaveTextContent(NOT_READ);
-    expect(screen.getByTestId('prep-fill-said')).toHaveTextContent('Filled 2 drinks from the last 4 Saturdays: the average, rounded up.');
+    expect(screen.getByTestId('prep-fill-said')).toHaveTextContent('Filled 2 drinks from the last 4 Saturdays: the average, a day with no checks counting as 0, rounded up.');
     // The plan is kept under the house and its day, as typed serves are.
     expect(JSON.parse(window.localStorage.getItem(planKey(RID, D)) ?? '{}')).toEqual({ n: '11', s: '6', t: '3' });
+  });
+
+  it('a drink that poured nothing is typed 0 but is not counted as filled', async () => {
+    h.get.mockImplementation(async (url: string) => {
+      if (url === `/recipes/${RID}/cocktails/sold`) return { data: read };
+      if (url === '/settings/time-zone') return { data: { restaurantId: RID, zone: 'UTC', readable: true } };
+      if (url === '/settings/currency') return { data: { restaurantId: RID, code: 'GBP', country: null, readable: true, reason: null, statedAt: null } };
+      return { data: { drinks: [card('n', 'Negroni'), card('z', 'Zero')], components: [] } };
+    });
+    await open();
+    fireEvent.click(screen.getByTestId('prep-fill'));
+    expect(screen.getByLabelText('Negroni')).toHaveValue('11');
+    expect(screen.getByLabelText('Zero')).toHaveValue('0');
+    expect(screen.getByTestId('prep-fill-said')).toHaveTextContent(
+      'Filled 1 drink from the last 4 Saturdays: the average, a day with no checks counting as 0, rounded up. 1 had no sales to go on and shows 0.',
+    );
   });
 
   it('Clear takes back the filled boxes and nothing typed', async () => {

@@ -62,7 +62,12 @@ export function suggestServes(ids: string[], read: Read, d: string): Map<string,
   return out;
 }
 
-/** "Filled 7 drinks from the last 4 Saturdays: the average, rounded up." */
-export function filledSaid(n: number, d: string): string {
-  return `Filled ${n} ${n === 1 ? 'drink' : 'drinks'} from the last ${SAME_DAYS} ${weekdayOf(d)}s: the average, rounded up.`;
+/**
+ * "Filled 7 drinks from the last 4 Saturdays: the average, a day with no checks counting as 0, rounded up." `n` counts the
+ * drinks that had sales to go on; `none` those that poured nothing on those days and were typed 0 ("1 had no sales to go on and
+ * shows 0."). The rule is said in the line because a quiet day pulls the average down and the round-up pushes it back.
+ */
+export function filledSaid(n: number, d: string, none = 0): string {
+  const base = `Filled ${n} ${n === 1 ? 'drink' : 'drinks'} from the last ${SAME_DAYS} ${weekdayOf(d)}s: the average, a day with no checks counting as 0, rounded up.`;
+  return none > 0 ? `${base} ${none} had no sales to go on and ${none === 1 ? 'shows' : 'show'} 0.` : base;
 }

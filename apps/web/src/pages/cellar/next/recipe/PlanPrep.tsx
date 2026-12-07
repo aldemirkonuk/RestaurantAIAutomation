@@ -184,7 +184,8 @@ export default function PlanPrep() {
     }
     setFilled(put);
     setHeld(got);
-    setFillSaid(filledSaid(Object.keys(put).length, day));
+    const none = Object.values(put).filter((v) => v === '0').length;
+    setFillSaid(filledSaid(Object.keys(put).length - none, day, none));
     write(next);
   };
   const clearFilled = () => {
