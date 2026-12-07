@@ -3363,8 +3363,10 @@ export class DocumentIntakeService {
     // The status re-read and the all-lines read are independent of each
     // other, so they go out together. The tie-out recompute below is dropped
     // unread when the re-read says the document was verified.
-    const [{ data: statusNow }, { data: allLines, error: allErr }] =
-      await Promise.all([
+    const [
+      { data: statusNow, error: statusErr },
+      { data: allLines, error: allErr },
+    ] = await Promise.all([
         client
           .from("procurement_documents")
           .select("status")
@@ -3377,25 +3379,53 @@ export class DocumentIntakeService {
           .eq("document_id", documentId)
           .eq("restaurant_id", restaurantId),
       ]);
-    if (
-      statusNow &&
-      statusNow.status !== "needs_review" &&
-      statusNow.status !== "received"
-    ) {
-      // Restore ONLY the columns this edit touched — a whole-row snapshot
-      // write-back would silently revert a concurrent edit's already-200'd
-      // correction, and rewriting order_line_id without its match_confidence/
-      // match_method companions strands a pairing (Opus correctness review,
-      // DEFECT 3).
+    // Restore ONLY the columns this edit touched — a whole-row snapshot
+    // write-back would silently revert a concurrent edit's already-200'd
+    // correction, and rewriting order_line_id without its match_confidence/
+    // match_method companions strands a pairing (Opus correctness review,
+    // DEFECT 3). Answers whether the line was put back.
+    const restoreLine = async (): Promise<boolean> => {
       const beforeRow = before as Record<string, unknown>;
       const restore: Record<string, unknown> = {};
       for (const col of Object.keys(update)) restore[col] = beforeRow[col];
-      await client
+      const { error: restoreErr } = await client
         .from("procurement_document_lines")
         .update(restore)
         .eq("id", lineId)
         .eq("document_id", documentId)
         .eq("restaurant_id", restaurantId);
+      if (restoreErr) {
+        this.logger.error(
+          `editLine: could not restore line ${lineId} of document ` +
+            `${documentId}: ${restoreErr.message}`,
+        );
+        return false;
+      }
+      return true;
+    };
+    // A failed re-read is not "still awaiting review": a verify may have
+    // landed between the two statements, and carrying on would write the
+    // tie-out onto a sealed paper. The edit is taken back and refused, and the
+    // sentence says whether taking it back worked (merge train B6: the re-read
+    // went into a Promise.all and its error was dropped).
+    if (statusErr) {
+      this.logger.error(
+        `editLine: could not re-read the status of document ${documentId}: ` +
+          statusErr.message,
+      );
+      const restored = await restoreLine();
+      throw new Error(
+        restored
+          ? "The paper could not be re-checked after the edit, so the edit was taken back. Try again."
+          : "The paper could not be re-checked after the edit, and the line could not be put back. Reopen the paper before editing again.",
+      );
+    }
+    if (
+      statusNow &&
+      statusNow.status !== "needs_review" &&
+      statusNow.status !== "received"
+    ) {
+      await restoreLine();
       throw new Error(`NOT_EDITABLE:${statusNow.status}`);
     }
 

@@ -21,6 +21,8 @@ function harness(opts: {
   doc?: Record<string, unknown> | null;
   before?: Record<string, unknown> | null;
   statusNow?: string;
+  statusErr?: string;
+  restoreErr?: string;
 }) {
   const log: string[] = [];
   const writes: Array<{ key: Key; value: unknown }> = [];
@@ -35,13 +37,16 @@ function harness(opts: {
   const statusNow = opts.statusNow ?? "needs_review";
   let updates = 0;
 
-  const run = (key: Key, data: unknown) => {
+  const run = (key: Key, data: unknown, error: string | null = null) => {
     log.push(`start:${key}`);
-    return new Promise<{ data: unknown; error: null }>((resolve) =>
-      setTimeout(() => {
-        log.push(`end:${key}`);
-        resolve({ data, error: null });
-      }, 5),
+    return new Promise<{ data: unknown; error: { message: string } | null }>(
+      (resolve) =>
+        setTimeout(() => {
+          log.push(`end:${key}`);
+          resolve(
+            error ? { data: null, error: { message: error } } : { data, error: null },
+          );
+        }, 5),
     );
   };
 
@@ -78,7 +83,7 @@ function harness(opts: {
           }
           return cols.startsWith("id, status")
             ? run("doc.read", doc)
-            : run("doc.status", { status: statusNow });
+            : run("doc.status", { status: statusNow }, opts.statusErr ?? null);
         }
         if (op === "update") {
           updates += 1;
@@ -86,7 +91,7 @@ function harness(opts: {
             return run("line.update", { ...(before as object), ...(value as object) });
           }
           writes.push({ key: "line.restore", value });
-          return run("line.restore", null);
+          return run("line.restore", null, opts.restoreErr ?? null);
         }
         return cols.startsWith("qty, unit_price")
           ? run("lines.all", [{ qty: 2, unit_price: 50, line_total: 100, allowance: null }])
@@ -177,5 +182,25 @@ describe("editLine keeps its error precedence", () => {
     await expect(edit(h)).rejects.toThrow("NOT_EDITABLE:verified");
     expect(h.writes.map((w) => w.key)).toEqual(["line.restore"]);
     expect(h.writes[0].value).toEqual({ qty: 2, qty_bottles: 2 });
+  });
+
+  // Merge train B6: the status re-read went into a Promise.all and its error
+  // was dropped, so a failed re-read read as "still awaiting review" and the
+  // tie-out was written onto a paper that may have been sealed meanwhile.
+  it("a failed status re-read takes the edit back and writes no tie-out", async () => {
+    const h = harness({ statusErr: "connection reset" });
+    await expect(edit(h)).rejects.toThrow(
+      "The paper could not be re-checked after the edit, so the edit was taken back. Try again.",
+    );
+    expect(h.writes.map((w) => w.key)).toEqual(["line.restore"]);
+    expect(h.writes[0].value).toEqual({ qty: 2, qty_bottles: 2 });
+  });
+
+  it("says so when the take-back itself fails", async () => {
+    const h = harness({ statusErr: "connection reset", restoreErr: "timeout" });
+    await expect(edit(h)).rejects.toThrow(
+      "The paper could not be re-checked after the edit, and the line could not be put back. Reopen the paper before editing again.",
+    );
+    expect(h.writes.map((w) => w.key)).toEqual(["line.restore"]);
   });
 });
