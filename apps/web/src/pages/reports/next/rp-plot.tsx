@@ -76,7 +76,7 @@ import { EM, MONO } from './rp-format';
 import { choose, planCombo, type ComboPick, type ComboPlan, type ComboRow } from './rp-combo';
 import type { CatSeries, Point, PointSeries } from './rp-view';
 import { NO_STRETCH, stretchSpan, stretchStep } from './rp-stretch';
-import { zoomAllLabel, zoomKey, zoomNote, zoomOffered, zoomSeries, zoomSpan } from './rp-zoom';
+import { zoomAllLabel, zoomKey, zoomNote, zoomOffered, zoomSeries, zoomSpan, zoomStep } from './rp-zoom';
 
 // Re-exported so `./rp-plot` still names everything; the chart-free parts live
 // in `rp-plot-chrome.tsx`, which the page loads without recharts.
@@ -358,6 +358,16 @@ function Plot({
   useEffect(() => {
     if (focusAll) allRef.current?.focus();
   }, [focusAll]);
+  // r113 g4: a step replaces the drawing, so the button that was pressed is a new element; it takes focus back
+  // (or All, when the step reached that edge and the pressed button is now disabled).
+  const earlierRef = useRef<HTMLButtonElement>(null);
+  const laterRef = useRef<HTMLButtonElement>(null);
+  const stepFocus = zoom?.step?.focus ?? null;
+  useEffect(() => {
+    if (!stepFocus) return;
+    const to = stepFocus === 'earlier' ? earlierRef.current : laterRef.current;
+    (to && !to.disabled ? to : allRef.current)?.focus();
+  }, [stepFocus]);
   const span = stretch?.state === 'read' ? stretch.span : null;
   const drawOnly = zoom?.onDraw && span && span[1] > span[0] ? span : null;
   const [said, setSaid] = useState('');
@@ -423,6 +433,22 @@ function Plot({
               {zoom.all.label}
             </button>
           )}
+          {zoom.step && (
+            <>
+              <button ref={earlierRef} type="button" className="rp-zoom__step rp-chip rp-focus" disabled={!zoom.step.earlier} onClick={zoom.step.earlier ?? undefined}>
+                {`‹ Earlier ${zoom.step.n} days`}
+              </button>
+              <button ref={laterRef} type="button" className="rp-zoom__step rp-chip rp-focus" disabled={!zoom.step.later} onClick={zoom.step.later ?? undefined}>
+                {`Later ${zoom.step.n} days ›`}
+              </button>
+              <span className="rp-zoom__track" aria-hidden="true" data-testid="rp-zoom-track">
+                <span
+                  className="rp-zoom__band"
+                  style={{ left: `${zoom.step.band[0] * 100}%`, width: `${(zoom.step.band[1] - zoom.step.band[0]) * 100}%` }}
+                />
+              </span>
+            </>
+          )}
           {drawOnly && (
             <button
               type="button"
@@ -448,6 +474,12 @@ export interface PlotZoom {
   note?: string;
   /** Zoomed: the way back, and whether it takes focus (it does, right after the zoom). */
   all?: { label: string; onAll: () => void; focus: boolean };
+  /**
+   * Zoomed (r113 g4): move the span by its own length. `earlier` / `later` are null at that edge (the button is
+   * disabled); `band` is the span's share of the window, `lo/n` to `(hi+1)/n`, for the 6 px overview track;
+   * `focus` names the button just pressed, which the replaced drawing hands focus back to.
+   */
+  step?: { n: number; earlier: (() => void) | null; later: (() => void) | null; band: [number, number]; focus: 'earlier' | 'later' | null };
 }
 
 type FlatKind = 'line' | 'area' | 'bars' | 'combo';
@@ -472,7 +504,7 @@ export function FlatCats({
   onPick?: (p: ComboPick) => void;
 }) {
   const key = zoomKey(series, kind);
-  const [z, setZ] = useState<{ key: string; lo: number; hi: number } | null>(null);
+  const [z, setZ] = useState<{ key: string; lo: number; hi: number; via?: 'earlier' | 'later' } | null>(null);
   // Changed once a zoom has been drawn: every later drawing in this view is a replacement, painted at rest.
   const [replaced, setReplaced] = useState<string | null>(null);
   const wrap = useRef<HTMLDivElement>(null);
@@ -493,6 +525,12 @@ export function FlatCats({
     setReplaced(key);
   };
   const shown = zoom ? zoomSeries(series, zoom.lo, zoom.hi) : series;
+  const stepTo = (dir: -1 | 1) => {
+    if (!zoom) return null;
+    const next = zoomStep(series, zoom.lo, zoom.hi, dir);
+    if (!next) return null;
+    return () => setZ({ key, lo: next[0], hi: next[1], via: dir < 0 ? 'earlier' : 'later' });
+  };
   const plotZoom: PlotZoom = zoom
     ? {
         onDraw: drawOnly(zoom.lo),
@@ -504,6 +542,13 @@ export function FlatCats({
             backFocus.current = true;
             setZ(null);
           },
+        },
+        step: {
+          n: zoom.hi - zoom.lo + 1,
+          earlier: stepTo(-1),
+          later: stepTo(1),
+          band: [zoom.lo / series.data.length, (zoom.hi + 1) / series.data.length],
+          focus: zoom.via ?? null,
         },
       }
     : { onDraw: drawOnly(0) };

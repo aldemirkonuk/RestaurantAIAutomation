@@ -29,6 +29,19 @@ export function zoomSpan(series: CatSeries, a: number, b: number): [number, numb
 }
 
 /**
+ * One step along the window (r113 g4; Grafana's time-range pan, which moves by one full span): the same
+ * number of days, the span's own length earlier (`dir` -1) or later (+1). At an edge it clamps so the
+ * span keeps its length; null when the span already sits on that edge (the button is disabled).
+ */
+export function zoomStep(series: CatSeries, lo: number, hi: number, dir: -1 | 1): [number, number] | null {
+  const n = hi - lo + 1;
+  const last = series.data.length - 1;
+  if (n < ZOOM_MIN_DAYS || lo < 0 || hi > last) return null;
+  if (dir < 0) return lo <= 0 ? null : [Math.max(0, lo - n), Math.max(0, lo - n) + n - 1];
+  return hi >= last ? null : [Math.min(last, hi + n) - n + 1, Math.min(last, hi + n)];
+}
+
+/**
  * The series cut to slots `lo..hi`, inclusive. Each Cat keeps its own `prior`
  * and `projected`, so the compare stays aligned day by day; each measure is
  * sliced the same way; the stretch callbacks are re-indexed by `+lo`, so slot
