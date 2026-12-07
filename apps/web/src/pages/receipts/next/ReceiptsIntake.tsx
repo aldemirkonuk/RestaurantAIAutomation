@@ -21,7 +21,7 @@
  * again" line — the person would have to find the same files a second time.
  */
 
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   documentsApi,
@@ -58,7 +58,10 @@ function mimeFor(file: File): string {
 
 export type FileOutcome =
   | { name: string; kind: 'waiting' }
-  | { name: string; kind: 'sending' }
+  /** sent: 0..1 of the bytes up; 1 means the gateway is reading the paper. */
+  | { name: string; kind: 'sending'; sent?: number }
+  | { name: string; kind: 'offline' }
+  | { name: string; kind: 'lost' }
   | { name: string; kind: 'filed'; documentId: string; note: string | null; linkRefused: string[] }
   | { name: string; kind: 'on_file'; documentId: string | null; reason: string; linkRefused: string[] }
   | { name: string; kind: 'refused'; reason: string };
@@ -112,6 +115,9 @@ export function ReceiptsIntake(props: {
   const queue = useRef<Array<{ key: number; file: File }>>([]);
   const draining = useRef(false);
   const nextKey = useRef(0);
+  // Files are held in memory only (invoice images on a shared tablet are a
+  // consent question); a row that lost its answer keeps its File here.
+  const kept = useRef(new Map<number, File>());
   const [over, setOver] = useState(false);
   const [showArrivals, setShowArrivals] = useState(false);
 
@@ -130,21 +136,39 @@ export function ReceiptsIntake(props: {
     try {
       for (let next = queue.current.shift(); next; next = queue.current.shift()) {
         const { key, file: f } = next;
+        if (!navigator.onLine) {
+          // No signal: the queue waits instead of failing; 'online' resumes it.
+          const held = [next, ...queue.current];
+          for (const h of held) settle(h.key, { name: h.file.name, kind: 'offline' });
+          queue.current = held;
+          break;
+        }
         settle(key, { name: f.name, kind: 'sending' });
         let out: FileOutcome;
         try {
           const paper = await fitPaperPhoto(f);
           const said = fittedWords(paper);
           if (said) setFitNote((prev) => ({ ...prev, [key]: said }));
-          const reply = await documentsApi.upload({
-            contentBase64: paper.base64,
-            filename: paper.filename,
-            mimeType: paper.mimeType ?? mimeFor(f),
-          });
+          const reply = await documentsApi.upload(
+            {
+              contentBase64: paper.base64,
+              filename: paper.filename,
+              mimeType: paper.mimeType ?? mimeFor(f),
+            },
+            (sent) => settle(key, { name: f.name, kind: 'sending', sent }),
+          );
           out = outcomeOf(f.name, reply);
         } catch (e) {
-          out = { name: f.name, kind: 'refused', reason: failureReason(e) };
+          // A lost answer is not a refusal: the gateway reads before it files,
+          // so the paper may be filed already. Keep the File; a resend of the
+          // same bytes is answered 'already on file' by the sha256 dedupe.
+          out =
+            failureReason(e) === 'no answer came back'
+              ? { name: f.name, kind: 'lost' }
+              : { name: f.name, kind: 'refused', reason: failureReason(e) };
         }
+        if (out.kind === 'lost') kept.current.set(key, f);
+        else kept.current.delete(key);
         settle(key, out);
       }
     } finally {
@@ -153,6 +177,23 @@ export function ReceiptsIntake(props: {
       void qc.invalidateQueries({ queryKey: ['receipts-next'] });
     }
   }, [qc]);
+
+  useEffect(() => {
+    const resume = () => {
+      if (queue.current.length > 0) void drain();
+    };
+    window.addEventListener('online', resume);
+    return () => window.removeEventListener('online', resume);
+  }, [drain]);
+
+  const sendAgain = (key: number) => {
+    const f = kept.current.get(key);
+    if (!f) return;
+    kept.current.delete(key);
+    setOutcomes((prev) => prev.map((o) => (o.key === key ? { name: f.name, kind: 'waiting', key } : o)));
+    queue.current.push({ key, file: f });
+    void drain();
+  };
 
   const take = (files: FileList | File[] | null) => {
     if (!rid) return;
@@ -171,6 +212,7 @@ export function ReceiptsIntake(props: {
     // A new batch on an idle strip replaces the last batch's list; a batch
     // dropped while filing joins the list being filed.
     const joinsRunningBatch = draining.current;
+    if (!joinsRunningBatch) kept.current.clear();
     setOutcomes((prev) => (joinsRunningBatch ? [...prev, ...rows] : rows));
     queue.current.push(...joined);
     void drain();
@@ -261,7 +303,46 @@ export function ReceiptsIntake(props: {
               <strong style={{ fontWeight: 600 }}>{o.name}</strong>
               {' — '}
               {o.kind === 'waiting' && 'waiting to be filed'}
-              {o.kind === 'sending' && 'filing…'}
+              {o.kind === 'sending' &&
+                (o.sent === undefined ? (
+                  'filing…'
+                ) : o.sent < 1 ? (
+                  <>
+                    sending {Math.round(o.sent * 100)}%
+                    <span
+                      role="progressbar"
+                      aria-label={`Sending ${o.name}`}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={Math.round(o.sent * 100)}
+                      style={{
+                        display: 'block',
+                        height: 2,
+                        marginTop: 2,
+                        background: 'var(--seal, #1A5E6B)',
+                        transformOrigin: 'left',
+                        // A value display, not an animation: no transition, so reduced motion is identical.
+                        transform: `scaleX(${o.sent})`,
+                      }}
+                    />
+                  </>
+                ) : (
+                  'reading the paper…'
+                ))}
+              {o.kind === 'offline' && 'waiting for a signal'}
+              {o.kind === 'lost' && (
+                <>
+                  No answer came back. It may already be filed; Send again is safe.{' '}
+                  <button
+                    type="button"
+                    className="rc-ink"
+                    onClick={() => sendAgain(o.key)}
+                    style={{ ...linkStyle, minWidth: 44, minHeight: 44, padding: '0 8px' }}
+                  >
+                    Send again
+                  </button>
+                </>
+              )}
               {o.kind === 'refused' && <>not filed: {o.reason}</>}
               {o.kind === 'filed' && (
                 <>
