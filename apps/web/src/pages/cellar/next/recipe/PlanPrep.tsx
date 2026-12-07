@@ -2,6 +2,8 @@
  * Plan prep on /cocktails (r109 drinks-g3), any role: serves per drink in, pull list and batches out
  * (prepPlan.ts). No money, no on-hand stock. The house Sheet carries the motion (ADR 0112); paper
  * under html[data-print-prep]. An editor gets a link into a drink to link a line naming no good.
+ * "Fill from what sold" (r113 drinks-g3, any role, quantities only) types each drink's same-weekday average into the
+ * EMPTY boxes only (prepFromSold.ts); a typed number is never overwritten, and "Clear the filled boxes" undoes it.
  */
 import { useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
@@ -13,6 +15,8 @@ import { dishesApi, type CardComponent, type DrinkCard } from '../../../../servi
 import { useCanEditRecipe } from './useRecipe';
 import { useHouseDate, useHouseZone } from './useHouseDate';
 import { useSortFlip } from '../useSortFlip';
+import { useListSold } from './listSold';
+import { filledSaid, suggestServes, type Suggestion } from './prepFromSold';
 import {
   SERVES_SAID, houseDay, keepPlan, localDay, makeWords, planKey, planPrep, pullWords, readPlan, readServes, rowIds, type PrepPlan,
 } from './prepPlan';
@@ -101,6 +105,11 @@ export default function PlanPrep() {
   const browserKey = planKey(activeRestaurantId, localDay());
   const [texts, setTexts] = useState<Record<string, string>>(() => readPlan(key, browserKey));
   const [printing, setPrinting] = useState(false);
+  // What "Fill from what sold" typed, so Clear takes back only those; and each drink it left empty, with why.
+  const [filled, setFilled] = useState<Record<string, string>>({});
+  const [held, setHeld] = useState<Map<string, Suggestion> | null>(null);
+  const [fillSaid, setFillSaid] = useState('');
+  const sold = useListSold(open);
   // One number per ask: an answer counts only if it is still the latest ask for the house still open. The component does not
   // remount on a house switch, so a slow read for the house left behind would otherwise land on the house now open.
   const ask = useRef(0);
@@ -126,6 +135,9 @@ export default function PlanPrep() {
   const start = async () => {
     setOpen(true);
     setTexts(readPlan(key, browserKey));
+    setFilled({});
+    setHeld(null);
+    setFillSaid('');
     if (!activeRestaurantId) return;
     setRead('reading');
     const mine = ++ask.current;
@@ -149,14 +161,43 @@ export default function PlanPrep() {
     make: useSortFlip(lists.make, order.make.join('\n'), FLIP),
     notLinked: useSortFlip(lists.notLinked, order.notLinked.join('\n'), FLIP),
   };
-  const type = (cid: string, t: string) => {
-    const next = { ...texts, [cid]: t };
+  const write = (next: Record<string, string>) => {
     if (read && typeof read === 'object') {
       const after = rowIds(planPrep(read.drinks, read.components, servesOf(next)));
       for (const k of ['pull', 'make', 'notLinked'] as const) if (after[k].join('\n') !== order[k].join('\n')) flips[k].before();
     }
     setTexts(next);
     keepPlan(key, next);
+  };
+  const type = (cid: string, t: string) => write({ ...texts, [cid]: t });
+  // Only an empty box is filled; a number the person typed (or a box they have since changed) is theirs.
+  const day = sold.status === 'read' ? houseDay(sold.data.zone) : houseDay(zone);
+  const fill = () => {
+    if (sold.status !== 'read' || !(read && typeof read === 'object')) return;
+    const got = suggestServes(drinks.map((d) => d.cocktailId), sold.data, day);
+    const next = { ...texts };
+    const put: Record<string, string> = {};
+    for (const d of drinks) {
+      const g = got.get(d.cocktailId);
+      if (!g || !('serves' in g) || (texts[d.cocktailId] ?? '').trim() !== '') continue;
+      next[d.cocktailId] = put[d.cocktailId] = String(g.serves);
+    }
+    setFilled(put);
+    setHeld(got);
+    setFillSaid(filledSaid(Object.keys(put).length, day));
+    write(next);
+  };
+  const clearFilled = () => {
+    const next = { ...texts };
+    for (const [cid, t] of Object.entries(filled)) if (next[cid] === t) next[cid] = '';
+    setFilled({});
+    setHeld(null);
+    setFillSaid('');
+    write(next);
+  };
+  const why = (cid: string) => {
+    const g = held?.get(cid);
+    return g && 'why' in g && (texts[cid] ?? '').trim() === '' ? g.why : null;
   };
 
   return (
@@ -187,6 +228,21 @@ export default function PlanPrep() {
             <p className="cl-note">No drink has a saved recipe yet, so there is nothing to plan.</p>
           ) : (
             <div className="cl-prep" data-testid="prep-sheet">
+              {/* Held from first paint: the button reads disabled until the sales land, and its line keeps its room. */}
+              <div className="cl-prep-fill">
+                {Object.keys(filled).length ? (
+                  <button type="button" className="cl-btn cl-focus" onClick={clearFilled} data-testid="prep-clear-filled">
+                    Clear the filled boxes
+                  </button>
+                ) : (
+                  <button type="button" className="cl-btn cl-focus" onClick={fill} disabled={sold.status !== 'read'} data-testid="prep-fill">
+                    Fill from what sold
+                  </button>
+                )}
+                <p className="cl-note" role="status" data-testid="prep-fill-said">
+                  {sold.status === 'unread' ? `What sold could not be read: ${sold.reason}` : fillSaid}
+                </p>
+              </div>
               <ol className="cl-prep-drinks">
                 {drinks.map((d) => {
                   const t = texts[d.cocktailId] ?? '';
@@ -203,7 +259,9 @@ export default function PlanPrep() {
                         aria-invalid={bad}
                         onChange={(e) => type(d.cocktailId, e.target.value)}
                       />
-                      <span className="cl-dim">{bad ? SERVES_SAID : 'serves'}</span>
+                      <span className="cl-dim" data-testid={`prep-why-${d.cocktailId}`}>
+                        {bad ? SERVES_SAID : why(d.cocktailId) ? `serves · ${why(d.cocktailId)}` : 'serves'}
+                      </span>
                     </li>
                   );
                 })}
