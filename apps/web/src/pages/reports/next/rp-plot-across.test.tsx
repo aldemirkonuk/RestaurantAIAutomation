@@ -62,6 +62,19 @@ describe('ranked bars draw across', () => {
     expect(num(bars[0], 'width')).toBeGreaterThan(num(bars[13], 'width'));
   });
 
+  it('[REVERT-FAILS] the room\'s ten table names are all written at a 375 sheet width (r113-1)', () => {
+    const names = Array.from({ length: 10 }, (_, i) => `Table ${i + 1}`);
+    const series: CatSeries = {
+      ...ranked(desc(10)),
+      data: names.map((n, i) => ({ label: n, full: n, value: 1400 - i * 90 })),
+    };
+    const { container } = render(<CatPlot series={series} kind="bars" />);
+    const shown = [...container.querySelectorAll('.recharts-yAxis .recharts-cartesian-axis-tick')].map(
+      (t) => t.textContent,
+    );
+    expect(shown).toEqual(names);
+  });
+
   it('[REVERT-FAILS] a negative bar starts at the zero x and runs left from it', () => {
     const { container } = render(<CatPlot series={ranked([100, 40, -50])} kind="bars" />);
     const bars = across(container);
