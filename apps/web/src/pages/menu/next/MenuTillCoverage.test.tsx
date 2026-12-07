@@ -30,6 +30,8 @@ const BASE: TillCoverage = {
   judgedKinds: ['drink'],
   unjudgedKinds: [],
   notRungWhy: null,
+  judgedLines: 3,
+  unknownAge: 0,
 };
 
 function renderIt() {
@@ -69,6 +71,13 @@ describe('coverageWords', () => {
     // A till that paired no line at all never claims every line rang.
     const none = coverageWords({ ...BASE, notRung: [], judgedKinds: [], unjudgedKinds: ['drink'] });
     expect(none.some((x) => x.startsWith('Every line'))).toBe(false);
+  });
+
+  it('says no line could be judged when none has been on the menu 14 days, instead of saying every line rang', () => {
+    const w = coverageWords({ ...BASE, notRung: [], judgedLines: 0, unknownAge: 2 });
+    expect(w).toContain('No line has been on the menu 14 days yet (or its start is not known), so none is called not rung.');
+    expect(w.some((x) => x.startsWith('Every line'))).toBe(false);
+    expect(coverageWords({ ...BASE, notRung: [], judgedLines: 3 }).some((x) => x.startsWith('Every line on the menu for 14 days'))).toBe(true);
   });
 
   it(`shows at most ${NOT_RUNG_SHOWN} lines not rung and counts the rest`, () => {
