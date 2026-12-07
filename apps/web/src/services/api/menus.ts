@@ -26,6 +26,17 @@ export interface PrintedSize {
   price: number
 }
 
+/**
+ * One option or add-on a menu line prints (r112 menu-g2, kept by the gateway;
+ * shown from r113). `delta_minor` is integer minor units of the house money,
+ * null when no price is printed or it was in another money. Never a house price.
+ */
+export interface PrintedOption {
+  label: string
+  delta_minor: number | null
+  price_kind: 'add' | 'replace' | null
+}
+
 export interface MenuImportReviewItem {
   menuItemId: string
   submissionId: string | null
@@ -41,6 +52,8 @@ export interface MenuImportReviewItem {
   bottlePrice: number | null
   /** Every size the line prints, as printed (r109 menu-g3); shown, never carried. */
   printedSizes?: PrintedSize[] | null
+  /** r113 menu-g2b: the options the line prints, as kept; shown, never carried. Absent from an older gateway. */
+  printedOptions?: PrintedOption[] | null
   rawText: string | null
   /** r110 menu-g4: the line's page in the kept file; absent or null when not known. */
   printedPage?: number | null
@@ -546,6 +559,8 @@ export interface MenuLine {
   printed_marks?: string[] | null
   /** Every size the line prints, as printed (r109 menu-g3); never a house price. Absent from an older gateway. */
   printed_sizes?: PrintedSize[] | null
+  /** r113 menu-g2b: the options the line prints, as kept; never a house price. Absent from an older gateway. */
+  printed_options?: PrintedOption[] | null
   /** r112 menu-g1: when the line's "sold out today" mark ends; null or past means not sold out. Absent from an older gateway. */
   sold_out_until?: string | null
   created_at: string

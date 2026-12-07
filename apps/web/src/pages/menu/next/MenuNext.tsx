@@ -58,6 +58,7 @@ import { useHouseCurrency } from './house-currency';
 import { MenuChanges } from './MenuChanges';
 import { formatMoney } from '@/lib/currency';
 import { PrintedSizes } from './PrintedSizes';
+import { optionsWords } from './printed-options-words';
 import { housePriceHint } from '@/lib/house-number';
 import { Wordmark } from '@/components/mudavym';
 import { isKitchenLine } from '../../../lib/firstProof';
@@ -548,6 +549,12 @@ function MenuRow({ line, currency, onDiscard, discarding, isNew = false, testId 
         {line.description ? (
           <span className="cl-note mdv-line-desc" title={line.description} data-testid="menu-line-description">
             {line.description}
+          </span>
+        ) : null}
+        {/* r113 menu-g2b: the options the menu prints, read-only, in one line. */}
+        {optionsWords(line.printed_options, currency) ? (
+          <span className="cl-note mdv-line-desc" data-testid="menu-line-options">
+            {optionsWords(line.printed_options, currency)}
           </span>
         ) : null}
         {line.printed_marks && line.printed_marks.length > 0 ? (

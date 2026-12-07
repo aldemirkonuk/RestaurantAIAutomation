@@ -1188,6 +1188,19 @@ describe('MenuNext — a line shows what the menu prints beside it (r108 menu-g1
     expect(screen.queryByTestId('menu-line-name-alt')).toBeNull();
   });
 
+  it('r113 menu-g2b: the options the menu prints sit under the line in one 12 px line; none when it prints none', async () => {
+    mockGetMenu.mockResolvedValue(menu({ items: [line({ printed_options: [{ label: 'add cheddar', delta_minor: 4000, price_kind: 'add' }, { label: 'no onion', delta_minor: null, price_kind: null }] })] }));
+    mount();
+    const said = await screen.findByTestId('menu-line-options');
+    expect(said.textContent).toMatch(/^Options: add cheddar \+.*40.*, no onion$/);
+    expect(said).toHaveClass('mdv-line-desc');
+    cleanup();
+    mockGetMenu.mockResolvedValue(menu({ items: [line({ printed_options: null })] }));
+    mount();
+    await screen.findAllByTestId('menu-row');
+    expect(screen.queryByTestId('menu-line-options')).toBeNull();
+  });
+
   it('the description stays one line: menu-rows.css ellipsises it', () => {
     const css = readFileSync(`${__dirname}/menu-rows.css`, 'utf8');
     expect(css).toMatch(/\.mdv-line-desc\s*\{[^}]*white-space:\s*nowrap[^}]*text-overflow:\s*ellipsis/);

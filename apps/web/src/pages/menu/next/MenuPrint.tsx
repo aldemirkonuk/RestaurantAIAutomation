@@ -21,6 +21,7 @@ import { useAuth } from '../../../contexts/AuthContext';
 import { getMenu, getMenuPlan, listMenuVersions, type MenuLine, type MenuPlan } from '../../../services/api/menus';
 import { formatMoney } from '@/lib/currency';
 import { useHouseCurrencyRead } from './house-currency';
+import { optionsWords } from './printed-options-words';
 import { houseDay } from './menu-clock';
 import { guestHeading } from './menu-heading';
 import './menu-print.css';
@@ -230,6 +231,7 @@ export default function MenuPrint() {
               marks: (line.printed_marks ?? []).filter(Boolean),
               prices: printedPrices(heldLine(line), currency),
               description: line.description ?? null,
+              options: optionsWords(line.printed_options, currency),
             })),
           }))}
           foot={`Menu of ${houseName ?? 'this house'}${since ? `, current since ${since}` : ''}.`}
