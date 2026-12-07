@@ -54,8 +54,8 @@ that prints it, behind the same role gate.
 ## OD-72 row still names sommelier_conversations' deleted browser consumer — OPEN — 2026-12-06
 
 B6 deleted the last browser reader of `sommelier_conversations`
-(`useSommelierQueries.ts`), but the OD-72 row in
-`.planning/decisions/OPEN-DECISIONS.md:159` still counts it as a browser
+(`useSommelierQueries.ts`), but the register row
+OD-72 (`.planning/decisions/OPEN-DECISIONS.md:159`) still counts it as a browser
 consumer, which is why that table kept anon/authenticated DML. Fix: a
 migration revoking `anon`/`authenticated` DML on `sommelier_conversations`
 (with its own `DO $$` assertion, the OD-72/73 shape) and the row updated.
