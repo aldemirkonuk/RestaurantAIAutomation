@@ -2,7 +2,7 @@ import { NotFoundException } from "@nestjs/common";
 import { DishesService } from "./dishes.service";
 import { RecipesService } from "./recipes.service";
 import { menuIndex, menuPriceFor } from "./menu-price-match";
-import { DISH_NO_TILL, readSoldThrough } from "./recipe-sold-through";
+import { readSoldThrough } from "./recipe-sold-through";
 import { HOUSE_A, HOUSE_B, TART, SOUP, B_DISH, fakeDb, twoHouses, type Row } from "./dishes.testing";
 
 /**
@@ -171,9 +171,9 @@ describe("where a recipe is sold (r112 inventory g1)", () => {
     expect(owner.onMenu).toMatchObject({ price: { found: "one", prices: [9, 12], agrees: true } });
   });
 
-  it("a dish says a till button cannot sell it yet; a component points at Drawn by", async () => {
+  it("an unmapped dish says no till button sells it; a component points at Drawn by", async () => {
     const tart = await read(rows(), "dish", TART);
-    expect(tart.atTill).toEqual({ readable: true, lines: [], why: DISH_NO_TILL });
+    expect(tart.atTill).toEqual({ readable: true, lines: [] });
     expect(tart.drawnBy).toBeNull();
     expect(tart.onMenu).toMatchObject({ readable: true, lines: [{ menuName: "Dinner", section: "Desserts" }] });
     const syrup = await read(rows(), "dish", SYRUP);
@@ -182,6 +182,30 @@ describe("where a recipe is sold (r112 inventory g1)", () => {
     expect(soup.onMenu).toMatchObject({ readable: true, lines: [] });
     const drink = await read(rows(), "drink", SOUR);
     expect(drink.drawnBy).toBeNull();
+  });
+
+  it("a dish mapped to till buttons lists them, this house's only, for every role and with no money (r114 inventory-2)", async () => {
+    const r = rows();
+    r.pos_item_mappings.push(
+      mapping(5, HOUSE_A, null, { dish_id: TART, item_name: "BTN-TART", category: "Kitchen", sale_unit: null }),
+      mapping(6, HOUSE_A, null, { dish_id: TART, item_name: "TART SLICE", source: "toast" }),
+      mapping(7, HOUSE_A, null, { dish_id: SOUP, item_name: "SOUP" }),
+      mapping(8, HOUSE_B, null, { dish_id: TART, item_name: "B-SECRET tart" }),
+      mapping(9, HOUSE_A, TART, { item_name: "cocktail column, same id" }),
+    );
+    for (const role of ["owner", "staff"]) {
+      const tart = await read(r, "dish", TART, role);
+      expect(tart.atTill).toEqual({
+        readable: true,
+        lines: [
+          { id: expect.stringMatching(/5$/), source: "square", itemName: "BTN-TART", category: "Kitchen", saleUnit: null },
+          { id: expect.stringMatching(/6$/), source: "toast", itemName: "TART SLICE", category: "Bar", saleUnit: "serve" },
+        ],
+      });
+      expect(JSON.stringify(tart.atTill)).not.toMatch(/price|cost|B-SECRET|why/);
+    }
+    const failed = await readSoldThrough(failing(r, "pos_item_mappings") as any, HOUSE_A, "dish", TART, "owner");
+    expect(failed.atTill).toEqual({ readable: false, reason: expect.stringContaining("The till buttons could not be read") });
   });
 
   it("a house with no current menu says so as a count, not as an empty menu", async () => {
