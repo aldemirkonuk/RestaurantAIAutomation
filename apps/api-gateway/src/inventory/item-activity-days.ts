@@ -10,13 +10,14 @@
  *
  * `days30` splits what left the shelf by cause, so a good's Usage card can say
  * sold apart from written off, given away and count corrections:
- *   sale                                -> sold   (a void is a positive sale
- *                                          row and nets on ITS day; sold may go
- *                                          negative and is never clamped)
+ *   sale                                -> sold   (sold may go negative, never clamped)
+ *   return from the POS                 -> sold   (a void is written as a positive
+ *                                          'return' with source 'pos'; it nets on
+ *                                          ITS day, so a voided check is not sold)
  *   waste                               -> wasted
  *   comp                                -> given
  *   adjustment, correction, reconciliation -> short (negative) / over (positive)
- *   purchase, return, transfer, initial -> not on the out chart
+ *   purchase, return (not POS), transfer, initial -> not on the out chart
  *   anything else                       -> other, and its type is named
  * A day is keyed on `transaction_date` (when the movement happened, e.g. a POS
  * sale dated by its check), falling back to `created_at`.
@@ -26,6 +27,7 @@ import { resolveZone } from "../calendar/zoned-time";
 export type LedgerRow = {
   quantity_change?: unknown;
   transaction_type?: unknown;
+  source?: unknown;
   transaction_date?: string | null;
   created_at?: string | null;
   /** Read only by splitBySource: the recipe draw's cocktail_id / recipe_version_id and a void's sale_key. */
@@ -50,8 +52,10 @@ const OFF_CHART = new Set(["purchase", "return", "transfer", "initial"]);
 const COUNT_FIX = new Set(["adjustment", "correction", "reconciliation"]);
 
 /** Which bar a movement belongs to, or null when it is not on the out chart. */
-export function causeOf(type: string, qty: number): Cause | null {
+export function causeOf(type: string, qty: number, source?: unknown): Cause | null {
   if (type === "sale") return "sold";
+  // The POS writes a void as a positive 'return' (source 'pos'); it undoes a sale.
+  if (type === "return" && source === "pos") return "sold";
   if (type === "waste") return "wasted";
   if (type === "comp") return "given";
   if (COUNT_FIX.has(type)) return qty < 0 ? "short" : "over";
@@ -178,7 +182,7 @@ export function bucketActivity(rows: LedgerRow[], timeZone: string, now: Date): 
 
     const bar = bars.get(at.date);
     if (bar) {
-      const cause = causeOf(type, qty);
+      const cause = causeOf(type, qty, row.source);
       if (cause === "over") bar.over += qty;
       else if (cause) bar[cause] -= qty;
       if (cause === "other") otherTypes.add(type || "(no type)");
