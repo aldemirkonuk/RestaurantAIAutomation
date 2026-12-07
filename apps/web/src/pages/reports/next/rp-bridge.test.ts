@@ -91,6 +91,15 @@ describe('the bridge nets to the change, whole days only', () => {
   });
 });
 
+describe('a weekday is counted by the calendar, not by the checks', () => {
+  it('[REVERT-FAILS] a Wednesday the till rang nothing on is still one of the window’s Wednesdays', () => {
+    const w = input();
+    const sparse = { ...w, dailySeries: w.dailySeries.filter((d) => d.date !== '2026-09-09') };
+    const b = ok(bridgeOf(sparse, 0));
+    expect(b.bars.find((x) => x.key === 'Wed')?.note).toBe('5 Wednesdays now, 4 before');
+  });
+});
+
 describe('refused in a sentence, never drawn', () => {
   it('[REVERT-FAILS] uneven coverage gives the till’s own sentence', () => {
     expect(bridgeOf(input(), 2)).toEqual({ refused: unevenWords(2, 0) });
