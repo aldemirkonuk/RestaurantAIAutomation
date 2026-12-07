@@ -131,7 +131,7 @@ export const INTEGRATION_DEFINITIONS: Record<
       doesNotRead:
         "Anything else in your Drive. `drive.file` cannot see a document this app did not create, so there is no list, no search and no read of your own files.",
       landsIn:
-        "Nothing from Drive is copied into Mudavym. The grant is used to WRITE exports out; the connected address is stored on `integration_oauth_connections.account_email`, and the tokens beside it are AES-256-GCM encrypted. If this restaurant chooses to keep its own copy of its vendor mail, THAT is written out through this same grant: every vendor reply mirrored into the restaurant's conversation book - the message body, its headers and any attachment - is written into a `Mudavym mail archive` folder in this Drive as one file per reply. It is off unless a manager or owner turns it on for the restaurant, and the restaurant's own /connections page names whose Drive it goes to.",
+        "Nothing from Drive is copied into Mudavym. The grant is used to WRITE exports out; the connected address is stored on `integration_oauth_connections.account_email`, and the tokens beside it are AES-256-GCM encrypted. If this restaurant chooses to keep its own copy of its vendor mail, THAT is written out through this same grant: every vendor reply mirrored into the restaurant's Mail - the message body, its headers and any attachment - is written into a `Mudavym mail archive` folder in this Drive as one file per reply. It is off unless a manager or owner turns it on for the restaurant, and the restaurant's own /connections page names whose Drive it goes to.",
       visibleTo:
         "You, on /profile. A manager or owner of a restaurant this grant is recorded against sees that it exists and whose it is, and may stop the house using it — they can never read your Drive through it and can never revoke it for you.",
       keptFor:
@@ -192,7 +192,7 @@ export const INTEGRATION_DEFINITIONS: Record<
       doesNotRead:
         "Your mailbox, in every sense — inbox, sent, drafts, labels, filters, settings and contacts. Not even the address it sends from: Gmail stamps that itself, which is why the sender line names the person who consented rather than an address.",
       landsIn:
-        "The letters this house writes, on `procurement_conversations`, alongside the vendor replies already there. The letter is written before it is sent and is readable in this house's conversation book from the moment it is queued.",
+        "The letters this house writes, on `procurement_conversations`, alongside the vendor replies already there. The letter is written before it is sent and is readable in this house's Mail from the moment it is queued.",
       visibleTo:
         "Everyone who works in this restaurant, because a letter to a vendor is the house's record and a second manager must be able to pull one back inside its two-minute window. Nobody outside this restaurant.",
       keptFor:
@@ -238,7 +238,7 @@ export const INTEGRATION_DEFINITIONS: Record<
     label: "Gmail — reading vendor replies only",
     providerLabel: "Google",
     description:
-      "Lets a vendor's reply to this house land in the house's own conversation book, instead of arriving in a mailbox only you can see.",
+      "Lets a vendor's reply to this house land in the house's own Mail, instead of arriving in a mailbox only you can see.",
     scopes: [
       {
         scope: "https://www.googleapis.com/auth/gmail.readonly",
@@ -260,7 +260,7 @@ export const INTEGRATION_DEFINITIONS: Record<
       doesNotRead:
         "Every other message in your mailbox. Mail from an address that is not in the book is never fetched (the from: filter) and, if Gmail's fuzzy sender matching returns one anyway, it is discarded on arrival without its body being stored, logged or shown. Nothing that arrived before you consented is ever read: the cursor starts at the moment the grant is switched on.",
       landsIn:
-        "This restaurant's conversation book — `procurement_conversations` — through the same path a reply to the shared mailbox already takes, so a house-mailbox reply and a shared-mailbox reply are the same kind of row. Attachments land in the private `vendor-attachments` store.",
+        "This restaurant's Mail — `procurement_conversations` — through the same path a reply to the shared mailbox already takes, so a house-mailbox reply and a shared-mailbox reply are the same kind of row. Attachments land in the private `vendor-attachments` store.",
       visibleTo:
         "Everyone who works in this restaurant, which is the point of the grant: a vendor reply stops being private to whoever's inbox it happened to reach. Nobody outside this restaurant, and no other restaurant on this deployment. You can disconnect at any time, and a manager can stop the house using the grant without touching it — either one stops the reading on the next run.",
       keptFor:
@@ -289,14 +289,14 @@ export const INTEGRATION_DEFINITIONS: Record<
     label: "Gmail — reading every conversation",
     providerLabel: "Google",
     description:
-      "Lets this house's conversation book show every conversation in your mailbox from the moment you connect: vendors, team and guests.",
+      "Lets this house's Mail show every conversation in your mailbox from the moment you connect: vendors, team and guests.",
     scopes: [
       {
         scope: "https://www.googleapis.com/auth/gmail.readonly",
         label:
           "Reads every conversation in this mailbox: vendors, team and guests",
         reason:
-          "Unlike the vendor-only connection, nothing narrows this one to the vendor book: every message that arrives after you connect, outside Gmail's Promotions, Social, Forums and Updates tabs, is filed in this house's conversation book (a vendor in the book is read wherever it lands), marked as a vendor, a team member or a guest. It can never send, label, archive or delete anything, and it never looks at mail that arrived before you connected.",
+          "Unlike the vendor-only connection, nothing narrows this one to the vendor book: every message that arrives after you connect, outside Gmail's Promotions, Social, Forums and Updates tabs, is filed in this house's Mail (a vendor in the book is read wherever it lands), marked as a vendor, a team member or a guest. It can never send, label, archive or delete anything, and it never looks at mail that arrived before you connected.",
       },
     ],
     notRequested: [
@@ -313,7 +313,7 @@ export const INTEGRATION_DEFINITIONS: Record<
       doesNotRead:
         "Anything older than the moment you connected, spam, trash, Gmail's Promotions, Social, Forums and Updates tabs (except a vendor in the book), your drafts, filters, settings, contacts and chat. Nothing is ever changed in your mailbox.",
       landsIn:
-        "This restaurant's conversation book, `procurement_conversations`, with who it was from and who it was sent to. A vendor's reply takes the same path a shared-mailbox reply takes; a team or guest message is filed with no order and no vendor, and never starts an automatic reply.",
+        "This restaurant's Mail, `procurement_conversations`, with who it was from and who it was sent to. A vendor's reply takes the same path a shared-mailbox reply takes; a team or guest message is filed with no order and no vendor, and never starts an automatic reply.",
       visibleTo:
         "Vendor mail: everyone who works in this restaurant. Team and guest mail: the restaurant's owner and managers only. Nobody outside this restaurant, and no other restaurant on this deployment. You can disconnect at any time, and a manager can stop the house using the grant without touching it; either one stops the reading on the next run.",
       keptFor:

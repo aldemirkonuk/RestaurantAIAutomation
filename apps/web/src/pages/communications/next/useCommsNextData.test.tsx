@@ -119,7 +119,7 @@ describe('useCommsNextData — every cache bucket names the tenant (P2)', () => 
 });
 
 const LABELS = {
-  history: 'the conversation book',
+  history: 'the letter counts',
   drafts: 'the replies the house has written',
   mail: 'the count of letters in',
 } as const;
