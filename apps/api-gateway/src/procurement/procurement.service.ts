@@ -483,7 +483,8 @@ interface ProcurementOrderRow {
 
 /**
  * How much of a letter's body the Letters list carries per row (perf p4 s6).
- * The rest is read with `getConversationLetter` when the row opens.
+ * The whole letter is `getConversationLetter`; no screen prints a list body
+ * today, so nothing shows a clipped letter as if it were whole.
  */
 export const HISTORY_LIST_CLIP_CHARS = 240;
 
@@ -10728,8 +10729,8 @@ export class ProcurementService {
       // the pair; this method was the odd one out.
       // The list ships a CLIPPED body and summary (perf p4 s6): 100 letters
       // with whole bodies was the heaviest part of this read, and the page only
-      // prints a body when a row is opened. `bodyClipped` says a clip happened;
-      // the whole text is read by `getConversationLetter` when the row opens.
+      // prints no body from this list. `bodyClipped` says a clip happened; a
+      // screen that prints a body reads it whole from `getConversationLetter`.
       draftContent: clipForList(row.content ?? row.message_text ?? null),
       bodyClipped:
         isClipped(row.content ?? row.message_text ?? null) ||
@@ -10751,7 +10752,7 @@ export class ProcurementService {
 
   /**
    * The whole words of ONE letter in the book (perf p4 s6): what the list
-   * clips, read when its row opens. Same exclusions as `getConversationHistory`
+   * clips. No screen calls it yet; it is the read a body-printing screen uses. Same exclusions as `getConversationHistory`
    * (a HOUSE_DRAFT / HOUSE_CANCELLED letter must not read through this route
    * either, ADR 0167), same tenant scope. A failed read throws; an unknown or
    * hidden id is a 404, never an empty letter.
