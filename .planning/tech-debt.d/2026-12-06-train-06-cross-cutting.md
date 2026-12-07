@@ -22,3 +22,94 @@ Fix: teach the guard the array shape (pair each `{ … }` element with its
 and add a self-test case for the shape.
 
 **Severity:** medium (a guard that reads a hidden defect as a fixed one).
+
+## editLine: a failed status re-read answers 500, and NOT_EDITABLE ignores the restore result — OPEN — 2026-12-06
+
+`apps/api-gateway/src/procurement/documents/document-intake.service.ts:3406-3429`
+(B6). When editLine's status re-read fails, the edit is taken back and the
+caller gets an HTTP 500; the honest answer is 503 (try again, nothing changed)
+or 409 (the document moved under you). On the `NOT_EDITABLE` path (`:3429`)
+the restore's own result is not read, so a restore that failed still reads as
+"nothing changed". Fix: map the failed re-read to 503, read the restore result
+on both paths, and say a failed restore in the answer.
+
+**Severity:** low (wrong status class; a silent failed restore is the real risk).
+
+## GET procurement/conversations/history/:id: no caller, no role gate, raw DB error — OPEN — 2026-12-06
+
+`apps/api-gateway/src/procurement/procurement.controller.ts:1375` ships in B6
+with no web caller. Staff can read sent credit-claim letters on both the list
+and this route, outside ADR 0167's ledger refusal for staff (a role gate is
+owed on both), and its 500 forwards the raw database error message to the
+browser. Fix: gate list + route to manager/owner as ADR 0167 does, answer a
+failed read in words without the driver's message, or drop the route until a
+caller exists.
+
+**Severity:** medium (staff read money letters outside the ledger rule).
+
+## OD-72 row still names sommelier_conversations' deleted browser consumer — OPEN — 2026-12-06
+
+B6 deleted the last browser reader of `sommelier_conversations`
+(`useSommelierQueries.ts`), but the OD-72 row in
+`.planning/decisions/OPEN-DECISIONS.md:159` still counts it as a browser
+consumer, which is why that table kept anon/authenticated DML. Fix: a
+migration revoking `anon`/`authenticated` DML on `sommelier_conversations`
+(with its own `DO $$` assertion, the OD-72/73 shape) and the row updated.
+
+**Severity:** medium (a client grant with no client).
+
+## Receipts credits queries refetch on every mount — OPEN — 2026-12-06
+
+`apps/web/src/pages/receipts/next/useReceiptsNextData.ts:407` (and the other
+credits reads) inherit `refetchOnMount: 'always'` from `apps/web/src/App.tsx`'s
+QueryClient, so every visit re-reads credits it already holds. Fix: opt these
+queries out (`refetchOnMount: true` with a `staleTime`), as other heavy
+read-mostly lists do.
+
+**Severity:** low (perf).
+
+## Receipts: seal-before-sheet-loads race — OPEN — 2026-12-06
+
+Still open after B6; see `2026-12-06-train-05-mail.md` ("sealing before the
+first sheet has loaded jumps the page"). B6's e2e now seals only after the
+first sheet has landed, which makes the test honest but leaves the product race.
+Consider starting the sheet chunk's load when the receipts list mounts (or on
+row hover), so the seal cannot outrun it.
+
+**Severity:** low (layout shift on an early seal).
+
+## /wines at 375 px: tab-row layout shift up to 0.10, intermittent — OPEN — 2026-12-06
+
+Pre-existing, measured during the B6 gate: the register tab row
+(`apps/web/src/pages/cellar/next/CellarNext.tsx:154`, `.cl-spine-nav`) is
+hidden while auth/registers load and wraps differently once shown, scoring a
+CLS of up to 0.10 at 375 px on some loads. Fix: reserve the row's height
+(min-height for one wrapped row at 375) instead of `visibility: hidden` alone.
+
+**Severity:** low (CLS at the "needs improvement" line).
+
+## Post-deploy check owed: does Vercel pass the gateway's gzip through? — OPEN — 2026-12-06
+
+B6 adds gzip in the gateway (`apps/api-gateway/src/common/compression.middleware.ts`).
+Whether the Vercel rewrite in front of Railway forwards `Content-Encoding: gzip`
+(and does not double-encode or strip it) is unverified. After deploy:
+`curl -sI -H 'accept-encoding: gzip' https://mudavym.com/api/<a large JSON read>`
+must show `content-encoding: gzip` and `vary: Accept-Encoding`, and the body
+must gunzip to valid JSON.
+
+**Severity:** low (a missed saving, or at worst a broken body; check once).
+
+## Motion features failed: the page is drawn still, but later presence children are not — OPEN — 2026-12-06
+
+`apps/web/src/lib/motionRecovery.tsx` (B6 gate fix) draws every `m` component
+at its animation's end when the motion-features chunk cannot load (and was not
+a stale chunk, or the one reload did not help). It does that through a root
+`PresenceContext` with `initial: false`. A nested `AnimatePresence` provides
+its own context to children it adds after its first render, so a dropdown
+opened later in that degraded state (Sidebar, Header, SyncStatus,
+RestaurantBranchSwitcher) still mounts at its `initial` (opacity 0). The
+sign-in card and the shell itself are covered. Fix if it is ever seen: give
+those four `AnimatePresence` blocks a still-aware `initial` or swap their `m`
+for plain elements when still.
+
+**Severity:** low (only after a non-stale features failure).
