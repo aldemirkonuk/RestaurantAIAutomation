@@ -1141,8 +1141,11 @@ export function InventoryCommandPage() {
           </button>
         )}
         {/* POS lens defect 1: the only entry point to the mapping surface. A
-            failed read says so instead of rendering a reassuring zero. */}
-        {(posQueueUnavailable || (posQueue?.summary.open_lines ?? 0) > 0) && (
+            failed read says so instead of rendering a reassuring zero. Linking
+            a till button decides what a sale draws, an owner's or a manager's
+            write (r113 onboarding-r113-7): staff are not offered a panel the
+            gateway would refuse. */}
+        {canEditPrice && (posQueueUnavailable || (posQueue?.summary.open_lines ?? 0) > 0) && (
           <button
             onClick={() => setShowPosMapping(true)}
             className={cn(
