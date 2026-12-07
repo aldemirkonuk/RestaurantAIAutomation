@@ -101,6 +101,19 @@ function grams(v: unknown): number | null {
 export type LotCostSimulation = ReadonlyMap<string, Record<string, unknown>>;
 
 /**
+ * How `componentRates` prices, carried down every level of components as one
+ * value (r114 invoices-6). Two optional trailing parameters, added by two
+ * branches, met in one signature and a caller passed one in the other's place;
+ * named fields cannot be shifted that way.
+ */
+export interface ComponentRateOptions {
+  /** A cost to try for one good (r113 g4); absent: the house's own costs. */
+  tried?: TriedCost | null;
+  /** A paper's lot costs to price with instead of the shelf's (r113 recipe impact); absent: the shelf's. */
+  simulate?: LotCostSimulation;
+}
+
+/**
  * A cocktail's recipe: the current version, its lines linked to house items,
  * and its cost per serve at today's prices (ADR 0360). Writes go through ONE
  * rpc, `save_recipe_version`, which is the whole save in one transaction.
@@ -367,10 +380,7 @@ export class RecipesService {
     componentIds: string[],
     money: boolean,
     depth: number,
-    /** A cost to try for one good, carried down every level (r113 g4); absent: the house's own costs. */
-    tried?: TriedCost | null,
-    /** A paper's lot costs to price with instead of the shelf's (r113 recipe impact); absent: the shelf's. */
-    simulate?: LotCostSimulation,
+    opts: ComponentRateOptions = {},
   ): Promise<Map<string, { name: string; perBase: number | null; partial?: boolean; baseUnit?: string | null }>> {
     const out = new Map<string, { name: string; perBase: number | null; partial?: boolean; baseUnit?: string | null }>();
     if (!componentIds.length) return out;
@@ -420,7 +430,7 @@ export class RecipesService {
     const priceIds = [...new Set(rows.map((l) => l.inventory_id).filter(Boolean))] as string[];
     const pricing = { items: new Map<string, any>(), lots: new Map<string, any>() };
     for (const part of chunked(priceIds, 100)) {
-      const read = await this.readPricing(restaurantId, part, money, simulate);
+      const read = await this.readPricing(restaurantId, part, money, opts.simulate);
       read.items.forEach((v, k) => pricing.items.set(k, v));
       read.lots.forEach((v, k) => pricing.lots.set(k, v));
     }
@@ -428,7 +438,7 @@ export class RecipesService {
     const inner =
       depth >= 3
         ? new Map<string, { name: string; perBase: number | null; partial?: boolean; baseUnit?: string | null }>()
-        : await this.componentRates(restaurantId, [...new Set(rows.map((l) => l.component_dish_id).filter(Boolean))] as string[], money, depth + 1, tried, simulate);
+        : await this.componentRates(restaurantId, [...new Set(rows.map((l) => l.component_dish_id).filter(Boolean))] as string[], money, depth + 1, opts);
     for (const d of dishRows) {
       const lines = linesOf.get(versionOf.get(d.id) ?? "") ?? [];
       const batch = recipeCost(
@@ -443,7 +453,7 @@ export class RecipesService {
           usablePct: l.usable_pct ?? null,
         })),
         1,
-        tried,
+        opts.tried,
       );
       out.set(d.id, {
         name: d.name,
@@ -508,7 +518,7 @@ export class RecipesService {
     const [{ items, lots }, whatIsIn, components] = await Promise.all([
       this.readPricing(restaurantId, ids, money, simulate),
       withWhatIsIn ? this.whatIsIn(restaurantId, ids, rows, Number(v.yield_serves), kind) : Promise.resolve(null),
-      this.componentRates(restaurantId, madeIds, money, 1, null, simulate),
+      this.componentRates(restaurantId, madeIds, money, 1, { simulate }),
     ]);
     const priced = recipeCost(
       rows.map((l) => ({

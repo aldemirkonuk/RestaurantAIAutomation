@@ -484,7 +484,7 @@ export class DishesService {
     let components = new Map<string, { name: string; perBase: number | null }>();
     if (priced && madeIds.length) {
       try {
-        components = await this.recipes.componentRates(restaurantId, madeIds, money, 1, opts.tried);
+        components = await this.recipes.componentRates(restaurantId, madeIds, money, 1, { tried: opts.tried });
       } catch (e) {
         if (!opts.pricingUnread) this.failed(`${owner} component read`, e, sentence);
         this.logger.error(`dishes: ${owner} component read failed, costs left unread: ${(e as { message?: string })?.message ?? String(e)}`);
