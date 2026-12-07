@@ -11,6 +11,7 @@ import {
   HOUSE_ZONE_UNSET_PACE,
   houseDayBounds,
   houseDayOf,
+  houseSlotOf,
   houseToday,
   readHouseZone,
   shiftHouseDay,
@@ -1163,6 +1164,14 @@ OUTPUT — respond with ONLY valid JSON, no prose, no code fence:
      * withheld sentence below.
      */
     gate: SalesGate = {},
+    /**
+     * `pos_revenue` only. `hoursBefore` asks for the weekday x hour grid
+     * (`hourGrid`, `tradingDays`) over the window's days BEFORE that house
+     * date. The till passes its today: a day still trading would count as a
+     * whole one of its weekday and pull that weekday's later hours down.
+     * Goal sweeps never ask, so they never pay for it.
+     */
+    opts: { hoursBefore?: string } = {},
   ): Promise<{
     current: number;
     dailySeries: number[];
@@ -1183,6 +1192,10 @@ OUTPUT — respond with ONLY valid JSON, no prose, no code fence:
     pricedRowCount?: number;
     /** Bottles sold only: the bottle basis of the window (ADR 0297). */
     units?: UnitsLabel;
+    /** Only with `opts.hoursBefore`: see `PosRevenueWindow.hourGrid`. */
+    hourGrid?: PosHourCell[];
+    /** Only with `opts.hoursBefore`: see `PosRevenueWindow.tradingDays`. */
+    tradingDays?: number[];
   }> {
     /**
      * Days of stock, before everything else, and deliberately OUTSIDE the
@@ -1289,6 +1302,11 @@ OUTPUT — respond with ONLY valid JSON, no prose, no code fence:
     };
 
     const daily = new Map<string, number>();
+    const hours =
+      metricKey === "pos_revenue" && opts.hoursBefore
+        ? new Map<number, PosHourCell>()
+        : null;
+    const tradedOn: Array<Set<string>> = Array.from({ length: 7 }, () => new Set());
     const dailyChecksByDay = new Map<string, number>();
     const dailyPricedByDay = new Map<string, number>();
     let rowCount = 0;
@@ -1432,6 +1450,23 @@ OUTPUT — respond with ONLY valid JSON, no prose, no code fence:
               pricedRows++;
               dailyPricedByDay.set(day, (dailyPricedByDay.get(day) || 0) + 1);
             }
+            // The same check, on the same instant, by hour (ADR 0296): its
+            // slot's day IS `day`, so the grid sums to the days it covers.
+            if (hours && day < (opts.hoursBefore as string)) {
+              const slot = houseSlotOf(c, zone);
+              if (!slot) continue;
+              const key = slot.weekday * 24 + slot.hour;
+              const cell =
+                hours.get(key) ??
+                { weekday: slot.weekday, hour: slot.hour, revenue: 0, checks: 0, pricedChecks: 0 };
+              cell.checks++;
+              if (priced) {
+                cell.revenue += t;
+                cell.pricedChecks++;
+              }
+              hours.set(key, cell);
+              tradedOn[slot.weekday].add(day);
+            }
           }
         } else if (metricKey === "checks") {
           for (const { day } of checks) add(day, 1);
@@ -1502,6 +1537,14 @@ OUTPUT — respond with ONLY valid JSON, no prose, no code fence:
         ? {
             dailyChecks: dates.map((d) => dailyChecksByDay.get(d) || 0),
             dailyPricedChecks: dates.map((d) => dailyPricedByDay.get(d) || 0),
+          }
+        : {}),
+      ...(hours
+        ? {
+            hourGrid: Array.from(hours.keys())
+              .sort((a, b) => a - b)
+              .map((k) => hours.get(k) as PosHourCell),
+            tradingDays: tradedOn.map((s) => s.size),
           }
         : {}),
     };
@@ -1600,14 +1643,27 @@ OUTPUT — respond with ONLY valid JSON, no prose, no code fence:
     if (!connected) return { ...unread, posConnected: false };
     if (!zone || !from || !to) return { ...unread, posConnected: true };
 
-    const { current, dailySeries, dailyDates, rowCount, pricedRowCount, dailyChecks, dailyPricedChecks } =
-      await this.computeMetricWithSeries(
-        restaurantId,
-        "pos_revenue",
-        from,
-        to,
-        zone,
-      );
+    const {
+      current,
+      dailySeries,
+      dailyDates,
+      rowCount,
+      pricedRowCount,
+      dailyChecks,
+      dailyPricedChecks,
+      hourGrid,
+      tradingDays,
+    } = await this.computeMetricWithSeries(
+      restaurantId,
+      "pos_revenue",
+      from,
+      to,
+      zone,
+      {},
+      // The weekday x hour grid ("When the till rings") over the window's
+      // whole days: today is still trading.
+      { hoursBefore: to },
+    );
 
     const window: PosRevenueWindow = {
       restaurantId,
@@ -1629,6 +1685,8 @@ OUTPUT — respond with ONLY valid JSON, no prose, no code fence:
         checks: dailyChecks?.[i] ?? 0,
         pricedChecks: dailyPricedChecks?.[i] ?? 0,
       })),
+      hourGrid: hourGrid ?? [],
+      tradingDays: tradingDays ?? [0, 0, 0, 0, 0, 0, 0],
     };
     if (compare !== "prior") return window;
 
@@ -1697,6 +1755,22 @@ function recordedTotal(v: unknown): number {
   return Number(v);
 }
 
+/**
+ * One weekday x hour cell of the till: the checks filed (ADR 0296) in that
+ * hour of that weekday across the window's whole days. `revenue` sums the
+ * `pricedChecks` alone; a cell with `pricedChecks < checks` has takings that
+ * are not known, and a reader says so rather than drawing the partial sum.
+ */
+export interface PosHourCell {
+  /** 0 = Monday .. 6 = Sunday, of the check's house day. */
+  weekday: number;
+  /** 0-23 on the house's clock. */
+  hour: number;
+  revenue: number;
+  checks: number;
+  pricedChecks: number;
+}
+
 /** Sales revenue for one restaurant over one closed day range. */
 export interface PosRevenueWindow {
   restaurantId: string;
@@ -1736,6 +1810,20 @@ export interface PosRevenueWindow {
    * `revenue` is null when checks were read and not one carried a total.
    */
   pricedCheckCount: number | null;
+  /**
+   * The weekday x hour grid of the window's WHOLE days (`from` up to the day
+   * before `to`; today is still trading), sparse: only cells with a check,
+   * at most 168, ordered Monday 00 first. Its revenues sum to the window's
+   * revenue less today's. Absent on an unread window (no POS, no zone) and
+   * never sent to staff (the withheld reply has no grid).
+   */
+  hourGrid?: PosHourCell[];
+  /**
+   * Per weekday (0 = Monday), how many of the grid's days had at least one
+   * check: the divisor of a weekday's mean. A weekday with 0 has no trading
+   * day in the window, which is not a weekday that sold nothing.
+   */
+  tradingDays?: number[];
   /**
    * Only with `compare=prior`: the same-length window just before this one.
    * Absent when not asked for, and when no window could be filed
