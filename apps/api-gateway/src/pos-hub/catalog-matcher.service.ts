@@ -140,7 +140,13 @@ export class CatalogMatcherService {
 
       const best = this.matchOne(item, candidates);
 
-      if (best && !best.ambiguous && best.confidence >= AUTO_MATCH_THRESHOLD) {
+      // Text alone never auto-maps, whatever it scores (an exact name is 1).
+      if (
+        best &&
+        !best.ambiguous &&
+        best.method !== "trigram" &&
+        best.confidence >= AUTO_MATCH_THRESHOLD
+      ) {
         await this.posHub.upsertItemMapping(restaurantId, {
           source: salesSourceFor(source),
           external_item_id: item.externalItemId,
@@ -374,7 +380,10 @@ export class CatalogMatcherService {
       itemSize != null && invSize != null && itemSize !== invSize;
     const substitution = vintageDiffers || sizeDiffers;
 
-    const base = Math.min(0.88, textScore);
+    // An exact normalised name is a full match and outranks a near-name
+    // sibling (r113 walk F3); it is still a proposal, never an auto-map.
+    const exactName = ni.normalized === nv.normalized && ni.normalized !== "";
+    const base = exactName && !substitution ? 1 : Math.min(0.88, textScore);
     const confidence = substitution ? base * 0.85 : base;
     if (confidence < SUGGEST_THRESHOLD) return null;
 
