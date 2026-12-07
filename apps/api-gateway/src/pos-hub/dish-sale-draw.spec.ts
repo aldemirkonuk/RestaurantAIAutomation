@@ -194,6 +194,17 @@ describe("a dish sale draws its foods (ADR 0412)", () => {
     expect(res.stock.queued.unmapped).toBe(1);
   });
 
+  it("a plate with a house-made component queues loudly and draws none of it, never part-way", async () => {
+    const made = { version_id: VERSION, position: 5, role: "made", inventory_id: null, label: "House tomato sauce", qty_base: 80_000, base_unit: "mg" };
+    for (const lines of [[made], [{ version_id: VERSION, position: 1, role: "stocked", inventory_id: FLOUR, label: "Flour", qty_base: 500_000, base_unit: "mg" }, made]]) {
+      const t = makeDb({ tables: { recipe_lines: lines }, rpc: () => booked });
+      const res = await new PosHubService(t.db).ingest(R, "generic_webhook", [sale()]);
+      expect(t.recipeCalls()).toHaveLength(0);
+      expect(queued(t)[0].raw.unresolved_detail).toContain("House tomato sauce: made_component");
+      expect(res.stock.booked).toBe(0);
+    }
+  });
+
   it("a removed dish draws nothing even though its recipe is kept", async () => {
     const t = makeDb({
       tables: { dishes: [{ id: TART, restaurant_id: R, deleted_at: "2026-12-01T00:00:00Z" }] },
