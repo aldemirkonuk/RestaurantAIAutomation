@@ -1414,7 +1414,7 @@ describe('MenuNext — "Sold out today" on a current line, for every role (r112 
 
 describe('MenuNext — the till\'s price beside the menu\'s (r112 menu-g3)', () => {
   const till = (over: Partial<TillPrices> = {}): TillPrices => ({
-    menuId: 'm', currency: 'TRY', exponent: 2, since: '2026-11-19T00:00:00Z', checksRead: 15, said: null, reason: null,
+    menuId: 'm', currency: 'TRY', exponent: 2, since: '2026-11-19T00:00:00Z', checksRead: 15, said: null, reason: null, timezone: 'Europe/Istanbul',
     lines: [{ menuItemId: 'a', name: 'Kuzu incik', tillMinor: 22000, menuMinor: 21000, sales: 14, of: 15, firstSale: '2026-11-19T12:00:00Z', pairedBy: 'good' }],
     ...over,
   });
@@ -1488,6 +1488,16 @@ describe('MenuNext — the till\'s price beside the menu\'s (r112 menu-g3)', () 
     expect(tillWords(till({ exponent: null }), 'a')).toBeNull();
     expect(tillWords(till(), 'b')).toBeNull();
     expect(tillWords(undefined, 'a')).toBeNull();
+  });
+
+  it('r113: "since" is the house\'s day, never the browser\'s, and says so when the device\'s clock stands in', () => {
+    // 22:30 UTC on 19 Nov is 01:30 on 20 Nov in Istanbul and 14:30 on 19 Nov in Los Angeles.
+    const late = (timezone: string | null | undefined) => till({ timezone, lines: [{ ...till().lines[0], firstSale: '2026-11-19T22:30:00Z' }] });
+    expect(tillWords(late('Europe/Istanbul'), 'a')).toContain('sales since 20 Nov;');
+    expect(tillWords(late('America/Los_Angeles'), 'a')).toContain('sales since 19 Nov;');
+    for (const zone of [null, undefined, 'Mars/Olympus']) {
+      expect(tillWords(late(zone), 'a')).toMatch(/sales since (19|20) Nov on this device's clock;/);
+    }
   });
 
   it('the sentence arrives on menu-settle (320 ms, 6 px, house curve) and does not animate under reduced motion', () => {

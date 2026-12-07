@@ -1887,6 +1887,27 @@ describe("MenusService — every menu read is kept as its own version", () => {
       await expect(x.service.makeCurrent("rest-1", x.read.menuId, "user-2", before.fingerprint)).resolves.toMatchObject({ outcome: "made_current" });
     });
 
+    it("r113 menu-r113-7: a line's printed options never reach the plan, its fingerprint or the carry", async () => {
+      const x = await readThenChoose([{ name: "Opus One", bottle_price: 64, by_glass_price: 15 }]);
+      const planOf = async () => {
+        const p = await x.service.planFor("rest-1", x.read.menuId);
+        return { fingerprint: p.fingerprint, lines: p.lines, counts: p.counts };
+      };
+      x.tables.menu_items[0].printed_options = null;
+      const without = await planOf();
+      x.tables.menu_items[0].printed_options = [
+        { label: "add cheddar", delta_minor: 98700, price_kind: "add" },
+        { label: "large", delta_minor: 55500, price_kind: "replace" },
+      ];
+      const withOptions = await planOf();
+      expect(withOptions).toEqual(without);
+      await choose(x.service, x.read.menuId);
+      const price = x.calls.filter(([fn]) => fn === "set_house_menu_price");
+      expect(price).toHaveLength(1);
+      expect(price[0][1]).toMatchObject({ p_bottle_price: 64, p_glass_price: 15 });
+      expect(JSON.stringify(x.calls)).not.toMatch(/987|555|cheddar|large/);
+    });
+
     it("a kitchen line stays on the menu and is carried nowhere: not in the plan's prices, no house row, no price", async () => {
       const { calls, tables, service, read } = await readThenChoose([
         { name: "Opus One", bottle_price: 64, by_glass_price: 15 },
