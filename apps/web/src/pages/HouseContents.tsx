@@ -27,6 +27,7 @@ import { readLastInvoice, writeLastInvoice } from '../lib/houseLastInvoice'
 import { TillHistory } from '../components/onboarding/TillHistory'
 import { readMenuReading } from '../lib/houseMenuReading'
 import { MenuReadingLine } from '../components/onboarding/MenuReadingLine'
+import { StartFromHouse } from '../components/onboarding/StartFromHouse'
 
 /** The web's per-file limit for a paper (main.ts body limit carries 10 MB). */
 const PAPER_MAX_BYTES = 10 * 1024 * 1024
@@ -415,6 +416,14 @@ export default function HouseContents() {
             </div>
           </div>
         )}
+
+        {/* r114-4: an empty house can start from another of the owner's. */}
+        <StartFromHouse
+          houseId={user?.restaurantId || getActiveRestaurantId()}
+          role={user?.role}
+          empty={menuStanding === 'none'}
+          onStarted={lookAgain}
+        />
 
         <div className="mt-12 divide-y divide-[#211f1b]/15 border-y border-[#211f1b]/15">
           <div className="py-6">
