@@ -934,6 +934,28 @@ export async function listMenuVersions(): Promise<MenuVersions> {
   return response.data
 }
 
+/** Where the re-read of a draft's missed pages stands (r114, `GET /menu-versions/:menuId/read-pages`). */
+export interface MenuReread {
+  menuId: string
+  state: 'reading' | 'done' | 'failed' | 'none'
+  /** The page ranges a re-read would read now. */
+  missed: Array<{ first: number; last: number }>
+  /** Missed-page warnings that name no page, so cannot be re-read by page. */
+  unranged: number
+  outcome: { at: string | null; pages: Array<{ first: number; last: number }>; added: number; same: number; failure: string | null } | null
+}
+
+/** Read a draft's missed pages again, into the same draft (owner or manager). Runs on the server; poll `getMenuReread`. */
+export async function rereadMenuPages(menuId: string): Promise<MenuReread> {
+  const response = await apiClient.post<MenuReread>(`/menu-versions/${menuId}/read-pages`)
+  return response.data
+}
+
+export async function getMenuReread(menuId: string): Promise<MenuReread> {
+  const response = await apiClient.get<MenuReread>(`/menu-versions/${menuId}/read-pages`)
+  return response.data
+}
+
 /** A five-minute link to a kept menu's source file. 404 (with why) when none was kept. */
 export async function getMenuSourceUrl(
   menuId: string
