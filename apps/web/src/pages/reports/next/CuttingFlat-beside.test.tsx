@@ -5,7 +5,7 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { MemoryRouter, useLocation } from 'react-router-dom';
+import { MemoryRouter, useLocation, useNavigationType } from 'react-router-dom';
 import Cutting from './Cutting';
 import { flatShareUrl } from './CuttingFlat';
 import { CATALOGUE } from './rp-catalogue';
@@ -41,7 +41,7 @@ const ORDER: AnalysisId[] = ['till', 'week', 'seats'];
 
 function Probe() {
   const loc = useLocation();
-  return <output data-testid="where">{`${loc.pathname}${loc.search}`}</output>;
+  return <output data-testid="where" data-nav={useNavigationType()}>{`${loc.pathname}${loc.search}`}</output>;
 }
 
 function paint(entries: string[], regs: Partial<Record<AnalysisId, Register<unknown>>> = {}) {
@@ -104,6 +104,7 @@ describe('Lay beside (r113 g5)', () => {
     fireEvent.change(select, { target: { value: 'seats' } });
     fireEvent.click(within(dialog()).getByRole('button', { name: 'Back to the sheet' }));
     expect(where()).toBe('/reports');
+    expect(screen.getByTestId('where')).toHaveAttribute('data-nav', 'POP');
   });
 
   it("a cold link opens both, and the pane is the card's own body over the same register, with no read of its own", () => {
@@ -131,6 +132,7 @@ describe('Lay beside (r113 g5)', () => {
     fireEvent.click(within(dialog()).getByRole('button', { name: `Previous: ${titleOf('till')}` }));
     expect(where()).toBe('/reports?flat=till');
     expect(within(dialog()).queryByRole('region', { name: /^Beside: / })).toBeNull();
+    expect(within(dialog()).queryByText(/^The link asked/)).toBeNull(); // dropped by the step, not refused
   });
 
   it('an id not on the sheet, or the open one, is dropped in place and said politely', () => {

@@ -282,7 +282,6 @@ export default function CuttingFlat({
       () => setManual(true),
     );
   };
-  const holdTabRef = useRef<(e: globalThis.KeyboardEvent) => void>(() => {});
   const closeRef = useRef(onClose);
   const stepRef = useRef(step);
   useEffect(() => {
@@ -305,12 +304,6 @@ export default function CuttingFlat({
     const release = lockBodyScroll();
     openStack.push(titleId);
     const onKey = (e: globalThis.KeyboardEvent) => {
-      // The pane beside is portalled from its own card, so its keys reach React there, not this dialog's
-      // onKeyDown: Tab is held inside the dialog from here instead (r113 g5).
-      if (e.key === 'Tab' && e.target instanceof Element && e.target.closest('.rp-flat__beside')) {
-        holdTabRef.current(e);
-        return;
-      }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         // `document` runs before `window` in the bubble phase, so the page's
         // window-level palette listener never hears this press.
@@ -445,7 +438,7 @@ export default function CuttingFlat({
   };
 
   /** Tab and Shift+Tab wrap inside the dialog. */
-  const holdTab = (e: Pick<KeyboardEvent<HTMLDivElement>, 'key' | 'shiftKey' | 'preventDefault'>) => {
+  const holdTab = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key !== 'Tab' || !rootRef.current) return;
     const items = tabbables(rootRef.current);
     if (items.length === 0) {
@@ -464,7 +457,6 @@ export default function CuttingFlat({
       first.focus();
     }
   };
-  holdTabRef.current = holdTab;
 
   return createPortal(
     <div
