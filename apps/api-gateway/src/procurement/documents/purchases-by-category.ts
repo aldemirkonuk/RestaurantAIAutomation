@@ -30,8 +30,13 @@
  *     of a paper has no total, the paper's unexplained residual goes to 'Not
  *     classed' and the lines are counted (`linesWithoutTotal`), so the split
  *     is reported as partial, never filed under a class it may not belong to.
+ *  8. A line that IS a deposit (lineKind 'deposit', from the intake snapshot
+ *     keyed on line_no, with a person's kind correction laid over it) is
+ *     deposits, never a goods class (r113 g5). `depositsOfPaper` is the one
+ *     rule, shared with the deposits-held reader.
  */
 import { allocateSigned, paperSign, toCents } from "./documents-export";
+import { snapshotLineKinds } from "../canonical/from-document-rows";
 
 export { allocateSigned };
 
@@ -101,6 +106,8 @@ export interface LineIn {
   vat_rate_percent?: number | string | null;
   /** The class of the good the line is linked to; null = not linked. */
   cls: PurchaseClass | null;
+  /** lineKind ('goods' | 'deposit' | 'fee'); absent or null = goods. */
+  kind?: string | null;
 }
 
 export interface CurrencyPurchases {
@@ -131,6 +138,78 @@ export interface PurchasesByCategory {
 export const PURCHASE_DOC_TYPES = ["invoice", "credit_memo"] as const;
 
 const c0 = (v: unknown) => toCents(v as number | string | null) ?? 0;
+
+/** California's CRV and its kin: paid at the till, back only if redeemed. */
+export const CRV_WORDS = /\bcrv\b|container redemption|redemption value/i;
+
+/**
+ * One paper's deposits in cents, unsigned (the caller applies the paper's
+ * sign). The rule, one place:
+ *  - per-line deposit columns when any goods line carries one, PLUS every
+ *    deposit-kind line's total (the extractor nulls `deposit` on such a line,
+ *    so no cent is counted twice);
+ *  - else, when deposit-kind lines exist: the header deposit_total when the
+ *    paper prints one (the paper states the deposit as a line AND as a
+ *    subtotal row, and the mapper takes the subtotal: canonical-invariants
+ *    `deposits_coded_and_excluded`), else the lines' sum;
+ *  - else the header deposit_total.
+ * `crv` is the part of it named CRV on a deposit-kind line; it is not held by
+ * the vendor.
+ */
+export function depositsOfPaper(
+  paper: Pick<PaperIn, "deposit_total">,
+  lines: Array<Pick<LineIn, "line_total" | "deposit" | "kind" | "description">>,
+): { deposits: number; crv: number } {
+  let cols = 0;
+  let anyCol = false;
+  let kindSum = 0;
+  let crv = 0;
+  let anyKind = false;
+  for (const l of lines) {
+    if (l.kind === "deposit") {
+      anyKind = true;
+      const v = c0(l.line_total);
+      kindSum += v;
+      if (CRV_WORDS.test(l.description ?? "")) crv += v;
+    } else if (l.deposit != null && l.deposit !== "") {
+      anyCol = true;
+      cols += c0(l.deposit);
+    }
+  }
+  const head = toCents(paper.deposit_total as number | string | null);
+  const deposits = anyCol
+    ? cols + kindSum
+    : anyKind
+      ? (head ?? kindSum)
+      : (head ?? 0);
+  return { deposits, crv };
+}
+
+/**
+ * line_no -> lineKind per paper: the intake snapshot (`extracted.lines`,
+ * keyed on lineNo), with each `lines[n].lineKind` correction laid over it,
+ * newest revision last. `lines[n]` is the n-th line by line_no, as the
+ * canonical read numbers them (correction-overlay.ts).
+ */
+export function lineKindsOf(
+  extracted: unknown,
+  lineNos: number[],
+  corrections: Array<{ revision: number | string; kind?: string | null; field_path: string; after: unknown }>,
+): Map<number, string> {
+  const kinds: Map<number, string> = new Map(snapshotLineKinds(extracted));
+  const ordered = [...lineNos].sort((a, b) => a - b);
+  const laid = corrections
+    .filter((c) => c.kind == null || c.kind === "correction")
+    .sort((a, b) => Number(a.revision) - Number(b.revision));
+  for (const c of laid) {
+    const m = /^lines\[(\d+)\]\.lineKind$/.exec(c.field_path);
+    if (!m) continue;
+    const at = ordered[Number(m[1])];
+    const v = String((c.after as { value?: unknown } | null)?.value ?? "").toLowerCase();
+    if (at !== undefined && (v === "goods" || v === "deposit" || v === "fee")) kinds.set(at, v);
+  }
+  return kinds;
+}
 const emptyClasses = () =>
   Object.fromEntries(CLASSES.map((k) => [k, 0])) as Record<PurchaseClass, number>;
 
@@ -149,18 +228,14 @@ export function foldPaper(
   const classes = emptyClasses();
   const vat = new Map<string, number>();
   let lineNet = 0;
-  let lineDeposits = 0;
-  let anyLineDeposit = false;
   let linesWithoutTotal = 0;
   for (const l of lines) {
     if (toCents(l.line_total as number | string | null) === null) linesWithoutTotal++;
     const net = c0(l.line_total);
-    const cls = l.cls ?? "Not classed";
-    classes[cls] += net;
-    lineNet += net;
-    if (l.deposit != null && l.deposit !== "") {
-      anyLineDeposit = true;
-      lineDeposits += c0(l.deposit);
+    // a deposit-kind line is deposits (invariant 8), never a goods class
+    if (l.kind !== "deposit") {
+      classes[l.cls ?? "Not classed"] += net;
+      lineNet += net;
     }
     const r = l.vat_rate_percent;
     const rate =
@@ -169,7 +244,7 @@ export function foldPaper(
         : String(Number(r));
     vat.set(rate, (vat.get(rate) ?? 0) + net);
   }
-  const deposits = anyLineDeposit ? lineDeposits : c0(paper.deposit_total);
+  const { deposits } = depositsOfPaper(paper, lines);
   const printedTotal = toCents(paper.total as number | string | null);
   const residual =
     printedTotal !== null
@@ -316,6 +391,7 @@ export async function readPurchasesByCategory(
     restaurantId,
     papers.map((p) => p.id),
   );
+  await laySnapshotKinds(db, papers as unknown as Array<{ id: string; extracted?: unknown }>, linesByPaper);
   return {
     ...purchasesByCategory(papers, linesByPaper),
     papersLeftOut: [...leftOut.entries()]
@@ -325,6 +401,47 @@ export async function readPurchasesByCategory(
     to,
     papersWithoutDate,
   };
+}
+
+/**
+ * Gives each line its lineKind (invariant 8): the papers' intake snapshots
+ * with their kind corrections laid over. Corrections are read by paper id
+ * (the ids are this house's papers already); `lineKindsOf` keeps only the
+ * `lines[n].lineKind` paths.
+ */
+export async function laySnapshotKinds(
+  db: Client,
+  papers: Array<{ id: string; extracted?: unknown }>,
+  linesByPaper: Map<string, LineIn[]>,
+): Promise<void> {
+  const ids = papers.filter((p) => (linesByPaper.get(p.id) ?? []).length).map((p) => p.id);
+  const corr = new Map<string, Array<{ revision: number; kind: string | null; field_path: string; after: unknown }>>();
+  for (const part of chunks(ids)) {
+    const rows = await pagedAll(
+      () =>
+        db
+          .from("document_corrections")
+          .select("id, document_id, revision, kind, field_path, after")
+          .in("document_id", part)
+          .order("id", { ascending: true }),
+      "The papers' line-kind corrections",
+    );
+    for (const c of rows) {
+      const list = corr.get(c.document_id as string) ?? [];
+      list.push(c as unknown as { revision: number; kind: string | null; field_path: string; after: unknown });
+      corr.set(c.document_id as string, list);
+    }
+  }
+  for (const p of papers) {
+    const lines = linesByPaper.get(p.id);
+    if (!lines?.length) continue;
+    const kinds = lineKindsOf(
+      p.extracted,
+      lines.map((l) => Number(l.line_no ?? 0)),
+      corr.get(p.id) ?? [],
+    );
+    for (const l of lines) l.kind = kinds.get(Number(l.line_no ?? 0)) ?? null;
+  }
 }
 
 /**
