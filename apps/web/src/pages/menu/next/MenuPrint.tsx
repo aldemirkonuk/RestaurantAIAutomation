@@ -23,6 +23,7 @@ import { formatMoney } from '@/lib/currency';
 import { useHouseCurrencyRead } from './house-currency';
 import { optionsWords } from './printed-options-words';
 import { houseDay } from './menu-clock';
+import { guestHeading } from './menu-heading';
 import './menu-print.css';
 import { MenuSheetLayout } from './MenuSheetLayout';
 
@@ -36,36 +37,25 @@ export interface PrintSection {
 }
 
 /**
- * The words a scanned line's `category` may hold (the gateway's MENU_CATEGORY_VOCABULARY, which the prompt
- * asks for instead of the printed heading) and the heading each prints under. A heading the house typed or
- * its sheet named ("Çorbalar", "Tatlılar") is not in this list and prints as it is.
- */
-const VOCABULARY_HEADINGS: Record<string, string> = {
-  red: 'Red', white: 'White', rose: 'Rosé', sparkling: 'Sparkling', orange: 'Orange', dessert: 'Dessert',
-  fortified: 'Fortified', beer: 'Beer', cider: 'Cider', sake: 'Sake', cocktail: 'Cocktails', spirit: 'Spirits',
-  whiskey: 'Whiskey', 'soft drink': 'Soft drinks', 'non-alcoholic': 'Non-alcoholic',
-};
-
-/**
  * The heading a line prints under, or null for none. `category` is a vocabulary word for a scanned line and
  * "food" for a read dish whose section did not read as kitchen: those printed as `red`, `rose`, `food` (r110
  * review R7). A vocabulary word is shown as a heading, "food" prints no heading rather than the word, and the
  * printed section itself is not kept on a line (it would need a column), so a dish prints in the untitled group.
  */
-export function printedHeading(category: string | null | undefined): string | null {
+export function printedHeading(category: string | null | undefined, currency: string | null = null): string | null {
   const raw = (category ?? '').trim();
   if (!raw) return null;
   const key = raw.toLocaleLowerCase('en');
   if (key === 'food') return null;
-  if (raw === key && key in VOCABULARY_HEADINGS) return VOCABULARY_HEADINGS[key];
-  return raw;
+  // r113 menu-r113-6: the very words the guest link uses (menu-heading.ts), so one menu reads the same on paper.
+  return guestHeading(raw, currency);
 }
 
 /**
  * The lines in printed order, grouped under their sections in the order each section is
  * first printed. A line with no section joins an untitled one. Exported for the spec.
  */
-export function printedSections(lines: PrintLine[]): PrintSection[] {
+export function printedSections(lines: PrintLine[], currency: string | null = null): PrintSection[] {
   const placed = lines
     .map((line, at) => ({ line, at }))
     .sort((a, b) => {
@@ -79,7 +69,7 @@ export function printedSections(lines: PrintLine[]): PrintSection[] {
   const out: PrintSection[] = [];
   const index = new Map<string, PrintSection>();
   for (const { line } of placed) {
-    const heading = printedHeading(line.category);
+    const heading = printedHeading(line.category, currency);
     const key = heading?.toLocaleLowerCase('tr') ?? '';
     let section = index.get(key);
     if (!section) {
@@ -168,7 +158,7 @@ export default function MenuPrint() {
     if (!lock) return line;
     return { ...line, ...(lock.bottle !== undefined ? { bottle_price: lock.bottle } : {}), ...(lock.glass !== undefined ? { by_glass_price: lock.glass } : {}) };
   };
-  const sections = useMemo(() => printedSections(lines), [lines]);
+  const sections = useMemo(() => printedSections(lines, currency), [lines, currency]);
   const houseName = availableRestaurants?.find((r) => r.id === house)?.name ?? null;
   const since = versions.data?.current?.madeCurrentAt
     ? houseDay(versions.data.current.madeCurrentAt, versions.data.timezone ?? null)

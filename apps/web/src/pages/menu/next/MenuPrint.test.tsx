@@ -81,6 +81,25 @@ describe('the menu printed for the guests', () => {
     expect(screen.getByTestId('menu-print-foot')).toHaveTextContent('Menu of Meyhouse, current since 2026-11-21.');
   });
 
+  it('prints headings as the guest link says them: red -> Red wine, a Turkish heading raised in Turkish (r113 menu-r113-6)', async () => {
+    vi.mocked(getMenu).mockResolvedValue({
+      menuId: 'm1', name: null, status: 'active',
+      items: [
+        line({ id: 'a', name: 'Mercimek', category: 'çorbalar', bottle_price: 180, line_no: 0, kitchen_line: true }),
+        line({ id: 'b', name: 'Soave', category: 'white', bottle_price: 900, line_no: 1 }),
+        line({ id: 'c', name: 'Barolo', category: 'red', bottle_price: 1300, line_no: 2 }),
+        line({ id: 'd', name: 'Cola', category: 'soft drink', bottle_price: 60, line_no: 3 }),
+        line({ id: 'e', name: 'Izgara', category: 'ızgara çeşitleri', bottle_price: 300, line_no: 4, kitchen_line: true }),
+        line({ id: 'f', name: 'Meze', category: 'ilk yemekler', bottle_price: 120, line_no: 5, kitchen_line: true }),
+      ],
+    });
+    mount();
+    await waitFor(() => expect(print).toHaveBeenCalledTimes(1));
+    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
+      'Çorbalar', 'White wine', 'Red wine', 'Soft drinks', 'Izgara Çeşitleri', 'İlk Yemekler',
+    ]);
+  });
+
   it('prints a line with no price with no price, never 0', async () => {
     vi.mocked(getMenu).mockResolvedValue({
       menuId: 'm1', name: null, status: 'active',
@@ -255,7 +274,7 @@ describe('the menu printed for the guests', () => {
 
   // r110 review R7: a scanned line's category is a vocabulary word and a read dish's is "food", never the printed heading.
   it('heads a scanned wine by its vocabulary word as a heading, and a plain dish by no heading at all', () => {
-    expect(['red', 'rose', 'soft drink', 'non-alcoholic'].map(printedHeading)).toEqual(['Red', 'Rosé', 'Soft drinks', 'Non-alcoholic']);
+    expect(['red', 'rose', 'soft drink', 'non-alcoholic'].map((c) => printedHeading(c))).toEqual(['Red wine', 'Rosé', 'Soft drinks', 'Non-Alcoholic']);
     expect(printedHeading('food')).toBeNull();
     expect(printedHeading('Çorbalar')).toBe('Çorbalar');
     expect(printedHeading('Red')).toBe('Red');
@@ -267,7 +286,7 @@ describe('the menu printed for the guests', () => {
     ] as never);
     expect(s.map((x) => [x.heading, x.lines.map((l) => l.name)])).toEqual([
       [null, ['Mercimek', 'Künefe']],
-      ['Red', ['Kalecik']],
+      ['Red wine', ['Kalecik']],
     ]);
   });
 });

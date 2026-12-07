@@ -136,3 +136,18 @@ describe('/menu motion register', () => {
     }
   });
 });
+
+describe('row actions cell holds its height (r113 menu-r113-4b)', () => {
+  const css = readFileSync(join(here, 'menu-rows.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  it('gives td.mdv-acts a fixed 62 px floor outside the stacked-card layout, no animation', () => {
+    const base = css.slice(0, css.indexOf('@media (max-width: 599px)'));
+    const rule = /(^|\})\s*\.mdv-acts\s*\{([^}]*)\}/.exec(base);
+    expect(rule, 'a bare .mdv-acts rule before the card media query').not.toBeNull();
+    expect(rule![2]).toMatch(/height:\s*62px/);
+    expect(rule![2]).not.toMatch(/transition|animation/);
+  });
+  it('lets the stacked card size itself again', () => {
+    const cards = /\.mdv-cards \.mdv-acts\s*\{([^}]*)\}/.exec(css);
+    expect(cards![1]).toMatch(/height:\s*auto/);
+  });
+});

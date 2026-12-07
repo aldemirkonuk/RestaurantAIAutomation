@@ -33,6 +33,21 @@ function renderIt() {
 }
 
 describe('MenuChanges', () => {
+  it('holds its 44 px and gap from first paint, before the read settles, and keeps them after (r113 menu-r113-4a)', async () => {
+    let settle!: (v: { since: string; diff: typeof DIFF }) => void;
+    vi.mocked(getMenuChanges).mockReturnValue(new Promise((r) => (settle = r)));
+    renderIt();
+    const room = screen.getByTestId('menu-changes-room');
+    expect(room.style.minHeight).toBe('44px');
+    expect(room.style.marginTop).toBe('10px');
+    expect(screen.queryByTestId('menu-changes')).toBeNull();
+    expect(screen.queryByRole('button')).toBeNull();
+    settle({ since: '2026-11-28T10:00:00Z', diff: DIFF });
+    await screen.findByRole('button', { name: /What changed since/ });
+    expect(screen.getByTestId('menu-changes-room')).toBe(room);
+    expect(room.style.minHeight).toBe('44px');
+  });
+
   it('is shut at first, names the day, and lists the diff when opened', async () => {
     vi.mocked(getMenuChanges).mockResolvedValue({ since: '2026-11-28T10:00:00Z', diff: DIFF });
     renderIt();
@@ -61,7 +76,7 @@ describe('MenuChanges', () => {
     await waitFor(() => expect(getMenuChanges).toHaveBeenCalled());
     await new Promise((r) => setTimeout(r, 0));
     expect(container.querySelector('[data-testid="menu-changes"]')).toBeNull();
-    expect(container).toBeEmptyDOMElement();
+    expect(screen.getByTestId('menu-changes-room')).toBeEmptyDOMElement();
     expect(screen.queryByRole('alert')).toBeNull();
   });
 

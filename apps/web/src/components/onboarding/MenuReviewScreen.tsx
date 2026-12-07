@@ -70,6 +70,8 @@ interface EditableCellProps {
   onSave: (value: string) => Promise<void>
   /** Mounts already open, with the cursor in the box (the "Add a second name" button). */
   startEditing?: boolean
+  /** A saved value printed at 12 px muted (the second name), as /menu's table row does. */
+  muted?: boolean
 }
 
 /** A file read's line has no second name to show: a quiet button opens the cell, cursor in it. */
@@ -118,7 +120,7 @@ function notSavedWords(e: unknown): string {
 }
 
 /** Click-to-edit cell. Saves on blur/Enter; reverts on Escape. A save that fails says so under the cell. */
-function EditableCell({ value, placeholder, onSave, startEditing }: EditableCellProps) {
+function EditableCell({ value, placeholder, onSave, startEditing, muted }: EditableCellProps) {
   const [editing, setEditing] = useState(!!startEditing)
   const [draft, setDraft] = useState(value ?? '')
   const [saving, setSaving] = useState(false)
@@ -170,7 +172,7 @@ function EditableCell({ value, placeholder, onSave, startEditing }: EditableCell
         {saving ? (
           <Pending className="text-inkm-3" label="Saving…" />
         ) : value ? (
-          <span className="text-inkm-1">{value}</span>
+          <span className={muted ? 'text-xs text-inkm-3' : 'text-inkm-1'}>{value}</span>
         ) : (
           <span className="text-inkm-3 italic">{placeholder}</span>
         )}
@@ -401,6 +403,7 @@ export function MenuReviewScreen({ result, onConfirm, onSkip, embedded = false, 
                 value={item.nameAlt ?? null}
                 placeholder="Also printed as"
                 onSave={(v) => updateField(item.menuItemId, 'printed_name_alt', v)}
+                muted
               />
             ) : (
               <AddSecondName onSave={(v) => updateField(item.menuItemId, 'printed_name_alt', v)} />
