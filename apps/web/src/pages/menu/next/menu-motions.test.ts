@@ -174,6 +174,15 @@ describe('guest section bar (r113 menu-r113-g4)', () => {
     expect(body('.mdv-gbar__line', true)).toMatch(/transition:\s*none/);
   });
 
+  it('fades a cut-off edge with a still gradient mask: no transition, no animation, none to turn off (r114 menu-7)', () => {
+    for (const side of ['right', 'left']) {
+      expect(body(`.mdv-gbar[data-fade-${side}='true']`)).toMatch(/mask-image:\s*linear-gradient\(/);
+    }
+    expect(body(".mdv-gbar[data-fade-left='true'][data-fade-right='true']")).toMatch(/mask-image:\s*linear-gradient\(to right, transparent/);
+    expect(css).not.toMatch(/animation\s*:|@keyframes|transition:[^;]*mask/);
+    expect([...css.matchAll(/transition:/g)]).toHaveLength(2);
+  });
+
   it('is hidden when printed', () => {
     expect(css).toMatch(/@media print\s*\{\s*\.mdv-gbar\s*\{\s*display:\s*none/);
   });
