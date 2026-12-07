@@ -18,6 +18,7 @@ vi.mock('../../../contexts/AuthContext', () => ({ useAuth: () => auth.current })
 vi.mock('./QueuedPullBack', () => ({ QueuedPullBack: () => null }));
 
 import { MailTab } from './MailTab';
+import { MAIL_MOTION_CSS } from './mail-motion';
 import type { MailMessage } from './mail-format';
 
 const THANKS: MailMessage = {
@@ -83,6 +84,19 @@ const clipboard = (writeText: unknown) => Object.defineProperty(navigator, 'clip
 const LINK = `${window.location.origin}/communications?tab=mail&thread=gm%3At1&with=${encodeURIComponent(WITH)}`;
 
 describe('Copy link on a thread', () => {
+  it('is a 44 px target on a phone, like every other button in the tab (r113 mail-r113-6)', async () => {
+    mount();
+    const b = await screen.findByTestId('thread-copy-link');
+    expect(b.className).toContain('max-md:min-h-[44px]');
+    // That utility alone loses to the later-injected .mail-act { min-height: 24px } (walk r113 F-A, 54x24 at 375):
+    // the button is a standalone .mail-act, and the injected sheet carries the narrow 44 px rule for exactly that.
+    expect(b.className).toContain('mail-act');
+    expect(b.matches('.mail-act:not(.mail-act-inline)')).toBe(true);
+    expect(MAIL_MOTION_CSS).toContain(
+      '@media (max-width: 767px) { .mail-act:not(.mail-act-inline) { min-height: 44px } }',
+    );
+  });
+
   it('a vendor thread link names the vendor by id, so a shared Gmail thread opens that vendor\'s letters', async () => {
     const write = vi.fn().mockResolvedValue(undefined);
     clipboard(write);
