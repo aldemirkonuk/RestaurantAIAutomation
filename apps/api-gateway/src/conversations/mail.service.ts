@@ -197,6 +197,20 @@ export function deliveryOf(
   };
 }
 
+/**
+ * Who a stored letter copied (r114 mail-r113-8). The bridge keeps an inbound
+ * letter's Cc as `email_headers.cc`; the composer keeps a house letter's the
+ * same way, and only when it copied someone, so a letter the composer wrote
+ * (`written_by`) with no list copied nobody. Anything else is not known.
+ */
+export function storedCcOf(r: { direction?: unknown; cc?: unknown; written_by?: unknown }): string[] | null {
+  if (Array.isArray(r.cc)) {
+    return r.cc.filter((a): a is string => typeof a === "string" && a.includes("@")).map((a) => a.trim().toLowerCase());
+  }
+  if (r.cc == null && direction(r.direction) === "outbound" && typeof r.written_by === "string") return [];
+  return null;
+}
+
 export function letterDetailsOf(
   m: { direction?: string | null; channel?: string | null; mirrored_by_grant_id?: string | null },
   who: { grant: string | null; auth: unknown; from?: string | null } | undefined,
@@ -957,6 +971,7 @@ export class MailService {
             kind: who.get(m.id)?.kind ?? "vendor",
             fromAddress: who.get(m.id)?.from ?? null,
             toAddresses: who.get(m.id)?.to ?? [],
+            ccAddresses: withhold ? null : (who.get(m.id)?.cc ?? null),
             automatic: m.automatic === true,
             noReplyMarkedAt:
               typeof m.no_reply_marked_at === "string"
@@ -1159,13 +1174,14 @@ export class MailService {
         auth: unknown;
         delivery: unknown;
         filed: unknown;
+        cc: string[] | null;
       }
     >();
     if (!letterIds.length) return out;
     const { data, error } = await this.db
       .from("procurement_conversations")
       .select(
-        "id, kind, from_address, to_addresses, mirrored_by_grant_id, auth:email_headers->auth, delivery:email_headers->delivery, filed:email_headers->filed_from_held",
+        "id, kind, direction, from_address, to_addresses, mirrored_by_grant_id, auth:email_headers->auth, delivery:email_headers->delivery, filed:email_headers->filed_from_held, cc:email_headers->cc, written_by:email_headers->written_by",
       )
       .eq("restaurant_id", houseId)
       .in("id", letterIds);
@@ -1182,6 +1198,7 @@ export class MailService {
         auth: r.auth ?? null,
         delivery: r.delivery ?? null,
         filed: r.filed ?? null,
+        cc: storedCcOf(r),
       });
     }
     return out;

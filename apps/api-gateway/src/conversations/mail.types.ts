@@ -182,6 +182,14 @@ export interface MailMessage {
   /** To and Cc; empty on a letter stored before they were kept. */
   toAddresses: string[];
   /**
+   * r114 mail-r113-8: who was copied, kept apart from To. Null when it is not
+   * known (a letter stored before Mail kept it, mail that came by the address
+   * webhook) and for a caller whose house letters are withheld (staff), who
+   * reads the house's addresses only as To and Cc together. Empty when the
+   * letter copied nobody. `toAddresses` still holds To and Cc together.
+   */
+  ccAddresses: string[] | null;
+  /**
    * Mail a machine wrote — an auto-reply or a bounce. Shown on the thread,
    * never counted as a letter, never the reason anyone is waiting (M-5).
    */
