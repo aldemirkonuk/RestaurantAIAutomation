@@ -18,7 +18,7 @@ export const MAX_PEOPLE = 20
 
 const ROLE_WORDS: Record<Role, string> = { owner: 'Owner', manager: 'Manager', staff: 'Staff' }
 
-function ResultLine({ result, onCopy }: { result: BatchLine; onCopy: (url: string) => Promise<boolean> }) {
+function ResultLine({ result, first, onCopy }: { result: BatchLine; first?: BatchLine; onCopy: (url: string) => Promise<boolean> }) {
   const el = useRef<HTMLParagraphElement | null>(null)
   const [copied, setCopied] = useState<'yes' | 'no' | null>(null)
   useLayoutEffect(() => {
@@ -56,7 +56,9 @@ function ResultLine({ result, onCopy }: { result: BatchLine; onCopy: (url: strin
       </>
     )
   } else if (result.status === 'duplicate') {
-    body = <span>{`Same address as line ${result.sameAsLine + 1}: sent once.`}</span>
+    // Worded from the first line's real outcome: "sent once" only if it was.
+    const n = result.sameAsLine + 1
+    body = <span>{first && first.status !== 'invited' ? `Same address as line ${n}, which was not invited.` : `Same address as line ${n}: sent once.`}</span>
   } else if (result.status === 'already_member') {
     body = <span>{`${who} is already in your house.`}</span>
   } else {
@@ -177,7 +179,14 @@ export function HousePeople({ houseId, role }: { houseId: string | null | undefi
               </span>
               {/* Held open: the answer lands without moving the page. */}
               <div className="min-h-[44px]" data-testid="house-people-slot">
-                {byLine.has(i) ? <ResultLine result={byLine.get(i)!} onCopy={copy} /> : null}
+                {byLine.has(i) ? <ResultLine
+                    result={byLine.get(i)!}
+                    first={(() => {
+                      const r = byLine.get(i)!
+                      return r.status === 'duplicate' ? byLine.get(r.sameAsLine) : undefined
+                    })()}
+                    onCopy={copy}
+                  /> : null}
               </div>
             </li>
           ))}
