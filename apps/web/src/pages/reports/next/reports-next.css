@@ -603,16 +603,20 @@ html[data-mudavym-ground='charcoal'] .rp-tip {
 .rp-table td[data-unknown='true'] {
   color: var(--ink-4);
 }
-/* Bars inside numeric cells (r112 g4): a seal-tint bar from zero behind the
-   figure, painted at its final width with no motion. --ink-1 on the tint is
-   12.7:1 at its lowest in light (on --paper-1) and 11.4:1 in dark. */
+/* Bars inside numeric cells (r112 g4): a seal-tint bar from zero, painted at
+   its final width with no motion. r113-6: the bar is a 4 px strip UNDER the
+   figure, in the cell's own bottom padding, so a long bar never runs behind
+   the number (a $38,075.78 over a near-full bar read half on, half off). The
+   scale stays zero-based: a bar from a column's minimum would show a small
+   gap as a large one. */
 .rp-table td[data-bar='true'] {
   position: relative;
+  padding-bottom: 9px;
 }
 .rp-cell-bar {
   position: absolute;
-  top: 2px;
-  bottom: 2px;
+  bottom: 3px;
+  height: 4px;
   background: var(--seal-tint);
   border-radius: 2px;
   pointer-events: none;
