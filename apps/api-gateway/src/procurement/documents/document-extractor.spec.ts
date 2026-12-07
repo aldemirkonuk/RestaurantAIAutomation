@@ -840,3 +840,45 @@ describe("DocumentExtractorService — a statement's rows (r109 g5)", () => {
     expect(d.statementEntries).toBeUndefined();
   });
 });
+
+describe("DocumentExtractorService — the till's Z or PLU report (r113 invoices-r113-7)", () => {
+  it("names sales_report as a kind of paper and asks for its day, lines and printed item total", () => {
+    expect(SYSTEM_PROMPT).toContain('"sales_report"');
+    expect(SYSTEM_PROMPT).toContain('"salesReport"');
+    expect(SYSTEM_PROMPT).toContain("one of these thirteen");
+  });
+
+  it("keeps every line as read, an unread value null and the row kept, and never makes purchase lines of them", () => {
+    const d = svc.normalize(
+      json({
+        docType: "sales_report",
+        lines: [{ description: "Meze", qty: 3, unitPrice: 9, lineTotal: 27, uom: "each" }],
+        salesReport: {
+          reportDate: "2026-11-20",
+          lines: [{ name: "Meze", qty: 3, net: 27 }, { name: null, qty: "2", net: null }],
+          printedTotal: "31.00",
+        },
+      }),
+      "test",
+    );
+    expect(d.docType).toBe("sales_report");
+    expect(d.lines).toEqual([]);
+    expect(d.salesReport).toEqual({
+      reportDate: "2026-11-20",
+      lines: [{ name: "Meze", qty: 3, net: 27 }, { name: null, qty: 2, net: null }],
+      printedTotal: 31,
+    });
+  });
+
+  it("a day that is not an ISO date is not read, and says so", () => {
+    const d = svc.normalize(json({ docType: "sales_report", lines: [], salesReport: { reportDate: "20 Kas", lines: [], printedTotal: null } }), "test");
+    expect(d.salesReport?.reportDate).toBeNull();
+    expect(d.warnings.join(" ")).toMatch(/The report's day "20 Kas" is not an ISO date/);
+  });
+
+  it("carries no till report on an invoice, whatever the model returned", () => {
+    const d = svc.normalize(json({ docType: "invoice", lines: [], salesReport: { reportDate: "2026-11-20", lines: [], printedTotal: 1 } }), "test");
+    expect(d.salesReport).toBeUndefined();
+  });
+});
+

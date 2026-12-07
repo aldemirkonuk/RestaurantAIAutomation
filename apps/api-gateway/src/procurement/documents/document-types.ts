@@ -32,6 +32,13 @@
  *   price_list        a vendor price sheet.
  *   portal_export     a CSV or PDF pulled from a distributor portal.
  *
+ * One more arrived with r113 invoices-r113-7 (migration
+ * 20290616100000_a_till_report_is_a_paper.sql, widening the CHECK again):
+ *
+ *   sales_report      the till's own Z or PLU report: a day's item sales. Not a
+ *                     purchase. Its lines sit in `extracted.salesReport`, and a
+ *                     confirm brings them in through the day import.
+ *
  * The extractor emits all twelve as of the slice-1 gap fix: the prompt names
  * each with a one-line definition and `DocumentExtractorService.coerceDocType`
  * accepts every literal in this list. `unknown` REMAINS the fallback, with its
@@ -51,6 +58,7 @@ export const DOC_TYPES = [
   "informal_note",
   "price_list",
   "portal_export",
+  "sales_report",
 ] as const;
 export type DocType = (typeof DOC_TYPES)[number];
 

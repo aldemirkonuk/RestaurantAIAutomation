@@ -158,6 +158,26 @@ export interface ParsedStatementEntry {
   kind: "invoice" | "credit" | "payment";
 }
 
+/**
+ * r113 invoices-r113-7: one item line of the till's Z or PLU report, as read.
+ * A value the reader could not read is null, never 0 and never dropped: the
+ * day import refuses the report in words rather than bring in a smaller day.
+ */
+export interface ParsedSalesReportLine {
+  name: string | null;
+  qty: number | null;
+  net: number | null;
+}
+
+/** The till's own end-of-day item-sales report (docType "sales_report" only). */
+export interface ParsedSalesReport {
+  /** The house day the report covers, ISO, or null when not printed or not read. */
+  reportDate: string | null;
+  lines: ParsedSalesReportLine[];
+  /** The total the report prints for these item lines, or null. */
+  printedTotal: number | null;
+}
+
 export interface ParsedDocument {
   docType: DocType;
   /** Vendor's own number — what their AR desk quotes on the phone. */
@@ -335,6 +355,13 @@ export interface ParsedDocument {
    * papers by `statement-tieout.ts`; nothing here marks anything paid.
    */
   statementEntries?: ParsedStatementEntry[];
+
+  /**
+   * r113 invoices-r113-7: the till's Z or PLU report, for docType
+   * "sales_report" only. Its item lines are never purchase `lines` (those stay
+   * empty), so nothing about a sales report is costed, matched or sealed.
+   */
+  salesReport?: ParsedSalesReport;
 
   lines: ParsedLine[];
 
