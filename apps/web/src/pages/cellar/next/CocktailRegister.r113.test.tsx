@@ -72,4 +72,12 @@ describe('the register reaches a thumb on touch (drinks-5)', () => {
   it('adds no motion', () => {
     expect(touch).not.toMatch(/transition|animation|opacity/);
   });
+  // r114 drinks-7: iOS Safari zooms the page when a field under 16 px is focused, and the register's own scope class was missing.
+  it('the register root carries the shared touch scope, so a thumb-size button and field follow the dish register', () => {
+    expect(tsx).toMatch(/<div className="cl-cocktails cl-touch" data-testid="cocktail-register"/);
+    expect(css).toMatch(/@media \(max-width: 640px\) \{\s*\.cl-touch \.cl-btn,\s*\.cl-touch \.cl-field \{\s*height: 44px;/);
+  });
+  it('the search box and the allergen select are 16 px on touch, so focusing one does not zoom the page', () => {
+    expect(touch).toMatch(/\.cl-cocktails #cl-ck-search,\s*\.cl-allergen-check \.cl-field \{ font-size: 16px; \}/);
+  });
 });

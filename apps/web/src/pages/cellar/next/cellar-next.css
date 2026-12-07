@@ -1469,6 +1469,9 @@ textarea.cl-field {
   .cl-allergen-check .cl-field,
   .cl-cocktails .cl-table th .cl-sort { min-height: 44px; }
   .cl-cocktails .cl-norecipe-room input[type='checkbox'] { width: 24px; height: 24px; }
+  /* r114 drinks-7: under 16 px iOS Safari zooms the page on focus. */
+  .cl-cocktails #cl-ck-search,
+  .cl-allergen-check .cl-field { font-size: 16px; }
 }
 @media (max-width: 640px) {
   .cl-strip { min-height: 92px; }

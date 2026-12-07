@@ -13,7 +13,7 @@ const touch = css.match(/@media \(max-width: 719px\), \(pointer: coarse\) \{\s*\
 
 describe('the register is scoped, and its buttons and labels are 44 px on touch', () => {
   it('the register root carries the scope class', () => {
-    expect(tsx).toMatch(/<div className="cl-cocktails" data-testid="cocktail-register"/);
+    expect(tsx).toMatch(/<div className="cl-cocktails cl-touch" data-testid="cocktail-register"/);
   });
 
   it('every .cl-btn and the Export button are 44 px at <=719px or a coarse pointer', () => {
