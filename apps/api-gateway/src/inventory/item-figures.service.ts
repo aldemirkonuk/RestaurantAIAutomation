@@ -2,7 +2,9 @@ import { Injectable } from "@nestjs/common";
 import { DatabaseService } from "../database/database.service";
 import { readPeople } from "../pricing/price-locks";
 import { readHouseItem } from "./item-used-in.service";
-import { readOnOrder } from "./item-on-order";
+import { readOnOrder, type OnOrder } from "./item-on-order";
+import { houseZoneOrRefuse } from "./item-activity-days";
+import { orderByOf, type OrderBy, type StatedTerms } from "./order-by";
 
 /** Whether this caller sees money: owner/manager, anyone else, or a role read that failed. */
 export type MoneyView = "shown" | "staff" | "unread";
@@ -239,6 +241,80 @@ export class ItemFiguresService {
     // What is already on order and not yet received: quantities only, no price (r109 g1).
     const onOrder = await readOnOrder(client, restaurantId, itemId);
 
-    return { waste, countGap, costTrend: COST_TREND_NOT_KEPT, onOrder };
+    // When to order, from the vendor's STATED terms (r113 g2). Its own failure
+    // is its own: the other figures still answer.
+    let orderBy: OrderBy | { readable: false; said: string };
+    try {
+      orderBy = await this.orderBy(client, restaurantId, itemId, onOrder, now);
+    } catch (e) {
+      orderBy = { readable: false, said: `When to order could not be worked out: ${(e as Error).message}` };
+    }
+
+    return { waste, countGap, costTrend: COST_TREND_NOT_KEPT, onOrder, orderBy };
+  }
+
+  /**
+   * The good's usual vendor (restaurant_inventory.provider_id), its runway (the
+   * Days of cover figure, inventory_analytics.days_of_cover, the list's one
+   * source) and the terms THIS house stated for that vendor. Never
+   * providers.lead_time_days or custom_lead_time_days: a default is not a term.
+   */
+  private async orderBy(
+    client: DatabaseService["supabase"],
+    restaurantId: string,
+    itemId: string,
+    onOrder: OnOrder,
+    now: Date,
+  ): Promise<OrderBy> {
+    const fail = (what: string, e: { message: string }) => new Error(`${what} could not be read (${e.message}).`);
+    const item = await client
+      .from("restaurant_inventory")
+      .select("provider_id")
+      .eq("id", itemId)
+      .eq("restaurant_id", restaurantId)
+      .maybeSingle();
+    if (item.error) throw fail("the good's vendor", item.error);
+    const providerId: string | null = item.data?.provider_id ?? null;
+
+    const house = await client.from("restaurants").select("timezone").eq("id", restaurantId).maybeSingle();
+    if (house.error) throw fail("the house's time zone", house.error);
+    const timeZone = houseZoneOrRefuse(house.data?.timezone);
+
+    const pace = await client
+      .from("inventory_analytics")
+      .select("days_of_cover, velocity_per_day")
+      .eq("inventory_id", itemId)
+      .eq("restaurant_id", restaurantId)
+      .maybeSingle();
+    if (pace.error) throw fail("the selling pace", pace.error);
+    let runway = num(pace.data?.days_of_cover);
+    const velocity = num(pace.data?.velocity_per_day);
+    // The card's "with what is on its way" rule (OnOrder.tsx coverWithArriving).
+    const arriving = onOrder.readable ? (onOrder.arrivingInBookUnit ?? 0) : 0;
+    const arrivingCounted = arriving > 0 && runway !== null && velocity !== null && velocity > 0;
+    if (arrivingCounted) runway = (runway as number) + arriving / (velocity as number);
+
+    let vendorName: string | null = null;
+    let terms: StatedTerms | null = null;
+    if (providerId) {
+      const p = await client.from("providers").select("name").eq("id", providerId).maybeSingle();
+      if (p.error) throw fail("the vendor's name", p.error);
+      vendorName = (p.data?.name as string | undefined)?.trim() || "the usual vendor";
+      const t = await client
+        .from("restaurant_vendor_terms")
+        .select("delivery_weekdays, order_cutoff_time, order_cutoff_offset_days, lead_time_days")
+        .eq("restaurant_id", restaurantId)
+        .eq("provider_id", providerId)
+        .maybeSingle();
+      if (t.error) throw fail(`${vendorName}'s terms`, t.error);
+      if (t.data)
+        terms = {
+          deliveryWeekdays: Array.isArray(t.data.delivery_weekdays) ? t.data.delivery_weekdays.map(Number) : null,
+          cutoffTime: t.data.order_cutoff_time ?? null,
+          cutoffOffsetDays: num(t.data.order_cutoff_offset_days),
+          leadTimeDays: num(t.data.lead_time_days),
+        };
+    }
+    return orderByOf({ now, timeZone, runwayDays: runway, vendorName, terms, arrivingCounted });
   }
 }
