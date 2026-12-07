@@ -1318,6 +1318,9 @@ textarea.cl-field {
 
 /* Plan prep (r109 drinks-g3): nothing here animates. */
 .cl-prep { display: grid; gap: 10px; }
+/* Fill from what sold (r113 drinks-g3): the button and its line hold their room from first paint (two lines). */
+.cl-prep-fill { display: grid; gap: 4px; justify-items: start; }
+.cl-prep-fill .cl-note { margin: 0; min-height: 2lh; }
 .cl-prep-drinks { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .cl-prep-drinks li { display: grid; grid-template-columns: minmax(0, 1fr) 72px auto; align-items: center; gap: 8px; font-size: 13px; }
 .cl-prep-in { width: 72px; text-align: right; }
