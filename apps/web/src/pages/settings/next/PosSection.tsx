@@ -155,86 +155,8 @@ export function PosSection({ data }: { data: SettingsNextData }) {
           );
         }}
       </Register>
-      {data.canManage && data.restaurantId ? <DayImportRow restaurantId={data.restaurantId} /> : null}
       <TillTablesOpener data={data} />
     </>
-  );
-}
-
-/* ── A day's sales from the till's export (r113 invoices-r113-6) ────────── */
-
-/** What `POST /pos-hub/import/:rid/day` answers when it took the day. */
-export interface DayImportAnswer {
-  said: string;
-  zeroRows: number;
-}
-
-async function readText(file: File): Promise<string> {
-  if (typeof file.text === 'function') return file.text();
-  return new Promise((resolve, reject) => {
-    const r = new FileReader();
-    r.onload = () => resolve(String(r.result ?? ''));
-    r.onerror = () => reject(r.error ?? new Error('the file could not be read'));
-    r.readAsText(file);
-  });
-}
-
-/** The status line after a day was taken: the server's words, then the rows of 0 once. */
-export function dayImportLine(a: DayImportAnswer): string {
-  const zero = a.zeroRows > 0 ? ` · ${a.zeroRows} ${a.zeroRows === 1 ? 'row' : 'rows'} with a count of 0 left out` : '';
-  return `${a.said}${zero}`;
-}
-
-/**
- * Owner or manager only (the caller mounts it behind `canManage`, the gateway
- * refuses anyone else). The import draws stock like a till check and writes
- * each line's cost at sale, so the row says so before the file is chosen.
- * The status line is a plain text swap: no motion under any setting (ADR 0112).
- */
-export function DayImportRow({ restaurantId }: { restaurantId: string }) {
-  const [busy, setBusy] = useState(false);
-  const [line, setLine] = useState('');
-
-  const choose = async (input: HTMLInputElement) => {
-    const file = input.files?.[0];
-    if (!file) return;
-    setBusy(true);
-    setLine('Reading the file…');
-    try {
-      const csv = await readText(file);
-      const { data } = await apiClient.post<DayImportAnswer>(`/pos-hub/import/${restaurantId}/day`, { csv });
-      setLine(dayImportLine(data));
-    } catch (e) {
-      setLine(getErrorMessage(e));
-    } finally {
-      setBusy(false);
-      input.value = '';
-    }
-  };
-
-  return (
-    <Row
-      label="Import a day's sales"
-      consequence={
-        <>
-          The till's item-sales export (.csv). Each day in it becomes one closed check that draws stock like a till
-          check and records what each line cost at sale. A day that already has the till's own checks is refused.
-        </>
-      }
-      control={
-        <input
-          type="file"
-          accept=".csv,text/csv"
-          aria-label="Import a day's sales"
-          disabled={busy}
-          onChange={(e) => void choose(e.currentTarget)}
-          className="st-focus"
-          style={{ ...fieldStyle, minHeight: 44, maxWidth: 240 }}
-        />
-      }
-    >
-      <p aria-live="polite" data-testid="day-import-status" style={quiet}>{line}</p>
-    </Row>
   );
 }
 
