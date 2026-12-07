@@ -537,7 +537,7 @@ export function FlatCats({
         note: zoomNote(series, zoom.lo, zoom.hi),
         all: {
           label: zoomAllLabel(series),
-          focus: !zoom.via,
+          focus: true,
           onAll: () => {
             backFocus.current = true;
             setZ(null);
