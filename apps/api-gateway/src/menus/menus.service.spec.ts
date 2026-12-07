@@ -5151,7 +5151,10 @@ describe("MenusService.importMenuFromUrl -- a menu read from a link (r110 menu-r
       await service.whenRead(first.menuId);
       (tables as any).__noColumn = [{ restaurant_menus: "source_url" }];
       for (const m of tables.restaurant_menus) delete m.source_url; // the fake returns whole rows; a database without the column has none
+      const warn = jest.spyOn((service as any).logger, "warn");
       const list = await service.listVersions("rest-1");
+      // The full list names source_url (so the missing column is met), and the second read leaves it out.
+      expect(warn).toHaveBeenCalledWith(expect.stringMatching(/column restaurant_menus\.source_url does not exist/));
       expect(list.versions.map((v) => v.menuId)).toContain(first.menuId);
       expect(list.versions.every((v) => v.sourceHost === null)).toBe(true);
     });
