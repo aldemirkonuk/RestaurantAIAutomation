@@ -177,6 +177,15 @@ describe("a food button names the dish it sells (ADR 0412)", () => {
     expect(listDishes).toHaveBeenCalledWith("r1");
   });
 
+  it("a staff session is offered no dish to name: the server refuses the write", async () => {
+    getUnresolvedLines.mockResolvedValue(queue({ items: [tart] }));
+    listDishes.mockResolvedValue(dishes);
+    render(<PosMappingPanel isOpen onClose={vi.fn()} restaurantId="r1" inventory={inventory} canNameDish={false} />);
+    expect(await screen.findByText("Lemon tart")).toBeTruthy();
+    expect(screen.queryByRole("combobox", { name: "Dish sold by Lemon tart" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Name the dish" })).toBeNull();
+  });
+
   it("a dishes read that fails says so and offers no dish", async () => {
     getUnresolvedLines.mockResolvedValue(queue({ items: [tart] }));
     listDishes.mockRejectedValue(new Error("connection reset"));

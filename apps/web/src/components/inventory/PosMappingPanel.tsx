@@ -65,6 +65,11 @@ interface Props {
   }>;
   /** Called after any write that could have moved stock into a mappable state. */
   onChanged?: () => void;
+  /**
+   * False for a staff session: the mapping write is an owner's or a manager's
+   * (the server refuses it), so the panel offers no dish to name. Defaults to true.
+   */
+  canNameDish?: boolean;
 }
 
 /**
@@ -103,6 +108,7 @@ export function PosMappingPanel({
   restaurantId,
   inventory,
   onChanged,
+  canNameDish = true,
 }: Props) {
   const [proposals, setProposals] =
     useState<LoadState<PosMatchProposal[]>>(emptyState);
@@ -637,7 +643,7 @@ export function PosMappingPanel({
                           </div>
                         ) : null}
                       </div>
-                      {dishes.data && dishes.data.length > 0 && !named ? (
+                      {canNameDish && dishes.data && dishes.data.length > 0 && !named ? (
                         <div className="flex items-center gap-1">
                           <select
                             aria-label={`Dish sold by ${g.item_name}`}
