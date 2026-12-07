@@ -45,6 +45,12 @@ export default defineConfig({
     // still write and ship the file. `false` stops generating it.
     sourcemap: false,
     rollupOptions: {
+      // r113 menu-r113-5: two pages. The app shell, and the diner's `/m/:token` page
+      // (guest.html), which loads no router, auth or app shell.
+      input: {
+        index: path.resolve(__dirname, 'index.html'),
+        guest: path.resolve(__dirname, 'guest.html'),
+      },
       output: {
         // Only the React core is grouped by hand. A `ui` group (Tremor,
         // framer-motion, lucide-react) used to sit here: the shell imports
@@ -60,7 +66,7 @@ export default defineConfig({
         // Rollup keeps them with the lazy page that imports them.
         // `bundle-first-paint.test.ts` pins this.
         manualChunks: {
-          vendor: ['react', 'react-dom', 'react-router-dom'],
+          vendor: ['react', 'react-dom', 'react/jsx-runtime'],
         },
       },
     },
