@@ -131,4 +131,68 @@ describe("Figures of record says its working in the house's words (r111-7)", () 
     });
     expect(hits).toEqual([]);
   });
+
+  // r113-8: the scan above reads a template literal with its `${...}` holes blanked, so a sentence
+  // carried in a string INSIDE a hole ("unitCost and marginPerBottle are null (ADR 0051)") was never
+  // looked at, and a camelCase field name has no underscore for TABLE_COLUMN to catch. Both gaps
+  // are closed here: nested literals are read, and a field name or response path is a hit.
+  const FIELD_NAME = /\b[a-z]+[A-Z][A-Za-z]*\b|\w\[\]\.\w|\b(?:counts|medians)\.\w/;
+  // Reads every string and template literal, nested ones too, and returns the prose of each with
+  // its holes blanked. A regex cannot do this: a backtick inside a hole ends the outer match.
+  const proseOf = (src: string): string[] => {
+    const out: string[] = [];
+    const code = (i: number, stopAtBrace: boolean): number => {
+      let depth = 0;
+      while (i < src.length) {
+        const c = src[i];
+        if (c === '"' || c === "'") {
+          let j = i + 1;
+          while (j < src.length && src[j] !== c && src[j] !== "\n") j += src[j] === "\\" ? 2 : 1;
+          if (c === '"') out.push(src.slice(i, j + 1));
+          i = j + 1;
+        } else if (c === "`") i = template(i);
+        else if (c === "{") (depth++, i++);
+        else if (c === "}") {
+          if (stopAtBrace && depth === 0) return i + 1;
+          depth--;
+          i++;
+        } else i++;
+      }
+      return i;
+    };
+    const template = (i: number): number => {
+      let prose = "`";
+      i++;
+      while (i < src.length && src[i] !== "`") {
+        if (src[i] === "\\") (prose += src.slice(i, i + 2), (i += 2));
+        else if (src[i] === "$" && src[i + 1] === "{") i = code(i + 2, true);
+        else prose += src[i++];
+      }
+      out.push(prose + "`");
+      return i + 1;
+    };
+    code(0, false);
+    return out;
+  };
+
+  it("[REVERT-FAILS] the nested-literal reader sees a sentence inside a template hole", () => {
+    const lit = '`${label}${x == null ? " \u2014 unitCost and marginPerBottle are null (ADR 0051)" : ""}`';
+    const seen = proseOf(lit).join("|");
+    expect(proseOf("`a ${b ? `c ${d}` : \"e\"} f`")).toEqual(["`c `", '"e"', "`a  f`"]);
+    expect(seen).toMatch(FIELD_NAME);
+    expect(seen).toMatch(ADR);
+    expect("a plain sentence about the last price paid").not.toMatch(FIELD_NAME);
+  });
+
+  it("[REVERT-FAILS] no sentence either analytics service writes names a field or a response path", () => {
+    const hits = ["analytics.service.ts", "advanced-analytics.service.ts"].flatMap((f) => {
+      const src = readFileSync(resolve(__dirname, f), "utf8")
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        .replace(/(^|[\s;,(){}])\/\/[^\n]*/g, "$1");
+      return proseOf(src)
+        .filter((t) => /\s/.test(t.slice(1, -1)) && (FIELD_NAME.test(t) || ADR.test(t)))
+        .map((t) => `${f}: ${t.slice(0, 90)}`);
+    });
+    expect(hits).toEqual([]);
+  });
 });
