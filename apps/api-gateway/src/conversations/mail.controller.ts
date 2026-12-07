@@ -30,6 +30,7 @@ import type {
   MailNotNowAnswer,
   MailReminder,
   MailPeoplePage,
+  MailPersonCard,
   MailSeenAnswer,
   MailSummary,
   MailThreadNote,
@@ -217,6 +218,25 @@ export class MailController {
         userId: user?.userId ?? null,
       })
       .then((page) => (this.holders ? this.holders.onThreads(houseId, user?.userId, page) : page));
+  }
+
+  @Get("person")
+  @ApiOperation({
+    summary:
+      "Who one person is (r113 mail-gap g1): the addresses they write from and to, and for a vendor the book contacts and open orders",
+  })
+  @ApiQuery({
+    name: "with",
+    required: true,
+    description:
+      "vendor:<provider uuid>, or team:/guest:<address> (owner or manager only). Any person this caller may not read, or this house has no mail with, is 404 in the same words.",
+  })
+  person(
+    @CurrentUser() user: AuthUser,
+    @CurrentUser("role") role: string | null,
+    @Query("with") withKey?: string,
+  ): Promise<MailPersonCard> {
+    return this.mail.personCard(houseOf(user), role, withKey);
   }
 
   @Get("thread")

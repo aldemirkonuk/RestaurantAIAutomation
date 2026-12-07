@@ -23,6 +23,7 @@ import type {
   MailNotNowAnswer,
   MailOrderRef,
   MailPeoplePage,
+  MailPersonCard,
   MailPersonKind,
   MailPersonRef,
   MailPersonRow,
@@ -98,6 +99,7 @@ import {
   writeThreadNote,
 } from "./mail.thread-notes";
 import { refileGuestAsVendor, type RefileResult } from "./mail.refile";
+import { readPersonCard } from "./mail.person";
 
 function emptyThread(key: string): MailThreadPage {
   return {
@@ -741,6 +743,15 @@ export class MailService {
           ? encodeMailCursor(last.last_at, last.thread_key)
           : null,
     };
+  }
+
+  /** "Who they are" on a person page (r113 mail-gap g1); see mail.person.ts. */
+  personCard(
+    houseId: string,
+    callerRole: string | null | undefined,
+    withKey: unknown,
+  ): Promise<MailPersonCard> {
+    return readPersonCard(this.db, houseId, callerRole, withKey);
   }
 
   async getThread(
