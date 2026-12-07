@@ -11,21 +11,34 @@
  */
 
 import { Link } from 'react-router-dom';
-import { FigureRow } from './rp-plot';
-import { EM, MONO, countOf, figure, money, num, ratioPct } from './rp-format';
+import { EM, MONO, countOf, figure, moneyIn, num, ratioPct, shortLabels, figureTo } from './rp-format';
+import { FigureRow } from './rp-plot-chrome';
 import { analysis, arr, obj, str } from './rp-spec';
+import { runningShare } from './rp-pareto';
+import type { Measure, PointShape } from './rp-view';
 
 /* ────────────────────────────────────────── 6. margin against movement ── */
 
 export interface QuadrantItem {
   id: string;
   name: string;
-  velocityPerDay: number;
+  /** null when a sale carried no bottle figure: unmeasured, not 0 (r111 g3). */
+  velocityPerDay: number | null;
   /** null when the row has no recorded cost — it has NO quadrant, not "dog". */
   marginPerBottle: number | null;
   marginPct: number | null;
   quadrant: string | null;
+  /** The server's own action for the quadrant; null with no quadrant. */
+  action: string | null;
 }
+
+/** The server's quadrant, its name, and its mark (r111 g3). Never re-derived here from the medians. */
+const QUADRANT: Record<string, { name: string; shape: PointShape }> = {
+  star: { name: 'Star', shape: 'star' },
+  puzzle: { name: 'Puzzle', shape: 'diamond' },
+  plowhorse: { name: 'Plowhorse', shape: 'square' },
+  dog: { name: 'Dog', shape: 'circle' },
+};
 
 export interface QuadrantRegister {
   basis?: { velocity?: string; margin?: string };
@@ -41,6 +54,9 @@ const quadrants = analysis<QuadrantRegister>({
   answers: 'Which wines earn their place: margin against how fast they move',
   window: () => 'the list as it stands, against 90 days of movement',
   path: (rid) => `/analytics/menu-engineering/${rid}`,
+  // Margin is money and movement against price is sales (ADR 0348): staff
+  // keep the page, and this register is held back for them, never asked.
+  readers: ['owner', 'manager'],
   graphs: ['scatter', 'bars', 'table'],
   graphNote:
     'The scatter is the only drawing that shows both measures at once; bars and the table rank on margin alone. No line or area — these are wines, not a sequence, and joining them would draw a trend through an alphabet.',
@@ -58,14 +74,16 @@ const quadrants = analysis<QuadrantRegister>({
       items: arr(d.items).map((i) => ({
         id: str(i.id),
         name: str(i.name),
-        velocityPerDay: num(i.velocityPerDay) ?? 0,
+        velocityPerDay: num(i.velocityPerDay),
         marginPerBottle: num(i.marginPerBottle),
         marginPct: num(i.marginPct),
         quadrant: (i.quadrant ?? null) as string | null,
+        action: typeof i.action === 'string' ? i.action : null,
       })),
     };
   },
-  view: (q) => {
+  view: (q, ctx) => {
+    const money = moneyIn(ctx.currency);
     const unclassified = q.counts.unclassified ?? 0;
     const priced = q.items.filter((i) => i.marginPerBottle != null);
     const basis = [q.basis?.velocity, q.basis?.margin];
@@ -90,26 +108,47 @@ const quadrants = analysis<QuadrantRegister>({
     const ranked = [...priced].sort(
       (a, b) => (b.marginPerBottle as number) - (a.marginPerBottle as number),
     );
+    // Every priced wine, highest margin first: the drawing cuts it (rp-rank.ts), ties kept at the edge.
+    const wineLabels = shortLabels(
+      ranked.map((i) => i.name),
+      14,
+    );
+    // r111 g3: a wine with no measured movement is not plotted at 0 bottles a
+    // day (that would file it as a Dog); it is counted in a line instead.
+    const plotted = priced
+      .filter((i): i is QuadrantItem & { velocityPerDay: number } => i.velocityPerDay != null)
+      .sort((a, b) => (b.marginPerBottle as number) - (a.marginPerBottle as number));
+    const unmeasured = priced.length - plotted.length;
+    const bothRules = q.medians.velocityPerDay != null && q.medians.marginPerBottle != null;
     return {
       points: {
-        data: priced.map((i) => ({
-          x: Number(i.velocityPerDay.toFixed(3)),
-          y: Number((i.marginPerBottle as number).toFixed(2)),
-          name: i.name,
-        })),
+        data: plotted.map((i) => {
+          const quad = i.quadrant ? QUADRANT[i.quadrant] : undefined;
+          return {
+            x: Number(i.velocityPerDay.toFixed(3)),
+            y: Number((i.marginPerBottle as number).toFixed(2)),
+            name: i.name,
+            ...(quad ? { shape: quad.shape, kind: quad.name } : { kind: 'No quadrant' }),
+            ...(i.action ? { note: i.action } : {}),
+          };
+        }),
         xLabel: 'bottles/day',
         yLabel: 'margin/bottle',
         formatX: (v) => figure(v),
         formatY: (v) => money(v, 'compact'),
         refX: q.medians.velocityPerDay,
         refY: q.medians.marginPerBottle,
+        ...(bothRules
+          ? { corners: { topRight: 'Stars', topLeft: 'Puzzles', bottomRight: 'Plowhorses', bottomLeft: 'Dogs' } }
+          : {}),
       },
       cats: {
-        data: ranked.slice(0, 12).map((i) => ({
-          label: i.name.length > 14 ? `${i.name.slice(0, 13)}…` : i.name,
+        data: ranked.map((i, k) => ({
+          label: wineLabels[k],
           value: i.marginPerBottle,
           full: i.name,
         })),
+        rank: { cap: 12, noun: 'wines', by: 'margin', ends: true },
         xLabel: 'wine',
         yLabel: 'margin/bottle',
         unit: 'margin per bottle',
@@ -134,15 +173,28 @@ const quadrants = analysis<QuadrantRegister>({
             money(i.marginPerBottle, 'table'),
             i.quadrant ?? EM,
           ],
+          raw: [i.name, i.velocityPerDay ?? null, i.marginPerBottle ?? null, i.quadrant ?? null],
         })),
+        whole: q.items.length <= 40,
         more:
-          unclassified > 0
-            ? `${countOf(unclassified, 'wine has', 'wines have')} no quadrant because no cost was ever recorded for them.`
-            : undefined,
+          [
+            q.items.length > 40 ? `Showing 40 of ${figure(q.items.length)}, in the register’s own order.` : null,
+            unclassified > 0
+              ? `${countOf(unclassified, 'wine has', 'wines have')} no quadrant because no cost was ever recorded for them.`
+              : null,
+          ]
+            .filter((m): m is string => m !== null)
+            .join(' ') || undefined,
       },
       figures,
       notes: [
         `Fast is right of the vertical rule, fat-margin is above the horizontal one; both rules are the engine’s own medians. ${countOf(unclassified, 'wine is', 'wines are')} off the plot for want of a recorded cost — an uncosted wine is unknown, not a dog.`,
+        ...(unmeasured > 0
+          ? [
+              `${countOf(unmeasured, 'costed wine is', 'costed wines are')} off the plot because a sale carried no bottle figure, so its movement is unmeasured, not 0. The table shows a dash.`,
+            ]
+          : []),
+        'Each point’s mark is the engine’s own filing: a star for a Star, a diamond for a Puzzle, a square for a Plowhorse, a circle for a Dog.',
       ],
       basis,
     };
@@ -154,71 +206,197 @@ const quadrants = analysis<QuadrantRegister>({
 export interface LedgerRegister {
   basis?: Record<string, string>;
   costCoverage?: { total: number; priced: number; unpriced: number; complete: boolean };
+  /** Cost-math lane 3.1: how much of what sold carries its cost. */
+  cogsCoverage?: {
+    itemsMoved: number;
+    itemsCosted: number;
+    bottlesUncosted: number;
+  } | null;
+  salesWithheld?: boolean;
   inventoryValue: number | null;
+  /**
+   * The stock base of turns, days of inventory and GMROI: the goods the till
+   * reaches (reports lane r2). Null without sales or an unread till.
+   */
+  tillStock: {
+    value: number | null;
+    goodsOnHand: number;
+    goodsOnTill: number;
+    uncostedOnTill: number;
+    /** Of those the till sells, how many sold nothing in the window: counted, and named. */
+    idleOnTill: number;
+    idleOnTillValue: number | null;
+    goodsOffTill: number;
+    offTillValue: number | null;
+  } | null;
   cogs: number | null;
+  cogsSettledAfterSale: number | null;
+  /** Late prices settled in the window on bottles sold before it: not in cogs, feeds no ratio. */
+  settledOnEarlierSales: number | null;
+  /** While cogs is withheld: the exact cost of the items whose every bottle is costed. Feeds no ratio. */
+  costOfCostedItems: { amount: number; items: number; of: number } | null;
   revenue: number | null;
+  grossMarginDollars: number | null;
   grossMargin: number | null;
   cogsRatio: number | null;
   inventoryTurnover: number | null;
   daysInventoryOutstanding: number | null;
   gmroi: number | null;
+  deliveredPurchases: number | null;
   deadStockCapital: number | null;
 }
 
 const ledger = analysis<LedgerRegister>({
   title: 'Figures of record',
   register: 'financial register',
-  answers: 'What the cellar is worth, and how hard that capital is working',
-  window: () => '365 days of COGS; the cellar as it stands today',
+  answers: 'What sold, what it cost, what was kept, and how hard the cellar works',
+  window: () => '365 days of the till; the cellar as it stands today',
   path: (rid) => `/analytics/financial/${rid}`,
+  // The register's cost and margin are the house's money (ADR 0348, r108):
+  // staff keep the page, not these figures, and the card says so.
+  readers: ['owner', 'manager'],
   graphs: ['table', 'figure'],
   graphNote:
-    'No bars, line or area: these eight figures are in four different units — money, a ratio, a count of turns, a count of days — and one axis across them would compare dollars with days.',
+    'No bars, line or area: these figures are in four different units — money, a ratio, a count of turns, a count of days — and one axis across them would compare dollars with days.',
   select: (raw) => {
     const d = obj(raw);
+    const cg = d.cogsCoverage == null ? null : obj(d.cogsCoverage);
+    const kp = d.costOfCostedItems == null ? null : obj(d.costOfCostedItems);
+    const kpAmount = kp ? num(kp.amount) : null;
+    const ts = d.tillStock == null ? null : obj(d.tillStock);
     return {
       basis: d.basis as Record<string, string>,
       costCoverage: d.costCoverage as LedgerRegister['costCoverage'],
+      cogsCoverage: cg
+        ? {
+            itemsMoved: num(cg.itemsMoved) ?? 0,
+            itemsCosted: num(cg.itemsCosted) ?? 0,
+            bottlesUncosted: num(cg.bottlesUncosted) ?? 0,
+          }
+        : null,
+      salesWithheld: d.salesWithheld === true,
       inventoryValue: num(d.inventoryValue),
+      tillStock: ts
+        ? {
+            value: num(ts.value),
+            goodsOnHand: num(ts.goodsOnHand) ?? 0,
+            goodsOnTill: num(ts.goodsOnTill) ?? 0,
+            uncostedOnTill: num(ts.uncostedOnTill) ?? 0,
+            idleOnTill: num(ts.idleOnTill) ?? 0,
+            idleOnTillValue: num(ts.idleOnTillValue),
+            goodsOffTill: num(ts.goodsOffTill) ?? 0,
+            offTillValue: num(ts.offTillValue),
+          }
+        : null,
       cogs: num(d.cogs),
+      cogsSettledAfterSale: num(d.cogsSettledAfterSale),
+      settledOnEarlierSales: num(d.settledOnEarlierSales),
+      costOfCostedItems:
+        kp && kpAmount != null
+          ? { amount: kpAmount, items: num(kp.items) ?? 0, of: num(kp.of) ?? 0 }
+          : null,
       revenue: num(d.revenue),
+      grossMarginDollars: num(d.grossMarginDollars),
       grossMargin: num(d.grossMargin),
       cogsRatio: num(d.cogsRatio),
       inventoryTurnover: num(d.inventoryTurnover),
       daysInventoryOutstanding: num(d.daysInventoryOutstanding),
       gmroi: num(d.gmroi),
+      deliveredPurchases: num(d.deliveredPurchases),
       deadStockCapital: num(d.deadStockCapital),
     };
   },
-  view: (f) => {
+  view: (f, ctx) => {
+    const money = moneyIn(ctx.currency);
     const cc = f.costCoverage;
+    const cg = f.cogsCoverage;
+    const withheld = 'Owners and managers see the till’s figures';
+    const costGap =
+      cg && cg.itemsMoved > 0 && cg.itemsCosted < cg.itemsMoved
+        ? `Cost known for ${figure(cg.itemsCosted)} of ${figure(cg.itemsMoved)} items sold`
+        : undefined;
     const figures = [
+      {
+        label: 'Sold, net (365d)',
+        value: money(f.revenue),
+        note: f.salesWithheld ? withheld : 'No closed check, or a till line could not be read',
+      },
+      {
+        label: 'What it cost (365d)',
+        value: money(f.cogs),
+        note: f.salesWithheld ? withheld : (costGap ?? 'The till moved no stocked item, or its movements could not be read'),
+      },
+      {
+        label: 'Kept',
+        value: money(f.grossMarginDollars),
+        note: 'Needs what sold and what it cost',
+      },
+      { label: 'Kept, of sales', value: ratioPct(f.grossMargin), note: 'Needs what sold and what it cost' },
+      { label: 'Cost of sales', value: ratioPct(f.cogsRatio), note: 'Needs what sold and what it cost' },
       {
         label: 'Cellar at cost',
         value: money(f.inventoryValue),
         note: 'Not every on-hand row carries a recorded cost',
       },
+      { label: 'Inventory turns', value: figureTo(f.inventoryTurnover, 2), note: 'Needs the till’s goods at cost, what it cost, and 28 days of the till' },
+      { label: 'Days of inventory', value: figureTo(f.daysInventoryOutstanding, 1), note: 'Needs the till’s goods at cost, what it cost, and 28 days of the till' },
+      { label: 'GMROI', value: figureTo(f.gmroi, 2), note: 'Needs the till’s goods at cost, what was kept, and 28 days of the till' },
       {
-        label: 'Cost of goods (365d)',
-        value: money(f.cogs),
-        note: 'No delivered order came back for the window — which is either no buying or a read that failed',
+        label: 'Bought (365d)',
+        value: money(f.deliveredPurchases),
+        note: 'No delivered order came back, or one carries no recorded cost',
       },
-      {
-        label: 'Sell-price valuation',
-        value: money(f.revenue),
-        note: 'No inventory row came back',
-      },
-      { label: 'Gross margin', value: ratioPct(f.grossMargin), note: 'Needs a complete cost basis' },
-      { label: 'COGS ratio', value: ratioPct(f.cogsRatio) },
-      { label: 'Inventory turns', value: figure(f.inventoryTurnover) },
-      { label: 'Days of inventory', value: figure(f.daysInventoryOutstanding) },
-      { label: 'GMROI', value: figure(f.gmroi) },
       {
         label: 'Capital sitting still',
         value: money(f.deadStockCapital),
         note: 'No movement signal recorded, or an idle row has no cost',
       },
     ];
+    const notes: string[] = [];
+    if (costGap)
+      notes.push(
+        `${costGap}; ${figure(cg!.bottlesUncosted)} bottle${cg!.bottlesUncosted === 1 ? '' : 's'} left or came back with no invoice cost yet, so what it cost reads ${EM} rather than a smaller number.`,
+      );
+    // The known part, by name and apart: exact for those items, not what it
+    // cost, and divided into nothing (batch review 2026-11-11, finding 2).
+    const kp = f.costOfCostedItems;
+    if (costGap && kp && kp.items > 0)
+      notes.push(
+        `The ${figure(kp.items)} of ${figure(kp.of)} items sold whose every bottle carries its cost came to ${money(kp.amount)} at cost. That is not the cost of everything sold, and no figure above divides by it.`,
+      );
+    if (f.cogsSettledAfterSale != null && f.cogsSettledAfterSale !== 0)
+      notes.push(`${money(f.cogsSettledAfterSale)} of what it cost is late prices on this window’s sales, settled when invoices were verified after the bottles sold.`);
+    if (f.settledOnEarlierSales != null && f.settledOnEarlierSales !== 0)
+      notes.push(
+        `${money(f.settledOnEarlierSales)} of late prices was settled in this window on bottles sold before it. It is not in what it cost: those sales are not in this window’s sales.`,
+      );
+    // Turns, days and GMROI divide by the goods the till reaches, not the
+    // whole cellar: a good the till cannot sell has no cost of what sold to
+    // set against it (reports lane r2). Said whenever some are left out.
+    const ts = f.tillStock;
+    if (ts && ts.goodsOffTill > 0)
+      notes.push(
+        `Inventory turns, days of inventory and GMROI count the ${figure(ts.goodsOnTill)} of ${figure(ts.goodsOnHand)} goods on hand the till sells. The ${figure(ts.goodsOffTill)} not on the till${ts.offTillValue != null ? `, ${money(ts.offTillValue)} at cost,` : ''} ${ts.goodsOffTill === 1 ? 'is' : 'are'} left out: nothing ${ts.goodsOffTill === 1 ? 'it sells reaches' : 'they sell reaches'} what it cost.`,
+      );
+    if (ts && ts.uncostedOnTill > 0)
+      notes.push(
+        `${figure(ts.uncostedOnTill)} of the ${figure(ts.goodsOnTill)} goods on hand the till sells carry no recorded cost, so inventory turns, days of inventory and GMROI read ${EM}.`,
+      );
+    // A mapped good that sold nothing stays in the base, since the till can
+    // sell it; named so a long days of inventory reads for what it is.
+    if (ts && ts.idleOnTill > 0)
+      notes.push(
+        `${figure(ts.idleOnTill)} of the ${figure(ts.goodsOnTill)} goods on hand the till sells sold nothing in this window${ts.idleOnTillValue != null ? ` (${money(ts.idleOnTillValue)} at cost)` : ''}. ${ts.idleOnTill === 1 ? 'It is' : 'They are'} counted: the till can sell ${ts.idleOnTill === 1 ? 'it' : 'them'}, so ${ts.idleOnTill === 1 ? 'it lengthens' : 'they lengthen'} days of inventory.`,
+      );
+    // Only the cellar-based figures wait on the cellar's cost; what sold,
+    // what it cost and what was kept come from the till (finding 3).
+    if (cc && !cc.complete)
+      notes.push(
+        cc.total === 0
+          ? `No on-hand good carries a recorded cost, so the cellar at cost reads ${EM} rather than a total assembled from nothing.`
+          : `${figure(cc.priced)} of ${figure(cc.total)} on-hand goods carry a recorded cost, so the cellar at cost reads ${EM} rather than a total assembled from part of the cellar.`,
+      );
+    notes.push('Before tax. Bought is what was bought, not what sold: it feeds no ratio.');
     return {
       // The "table" of this register IS its figures — one label, one figure of
       // record — so it is rendered as the figure list rather than as a grid
@@ -231,18 +409,12 @@ const ledger = analysis<LedgerRegister>({
         </dl>
       ),
       figures,
-      notes:
-        cc && !cc.complete
-          ? [
-              cc.total === 0
-                ? `No on-hand wine carries a recorded cost, so every cost-derived figure above reads ${EM} rather than a total assembled from nothing.`
-                : `${figure(cc.priced)} of ${figure(cc.total)} on-hand wines carry a recorded cost, so every cost-derived figure above reads ${EM} rather than a total assembled from part of the cellar.`,
-            ]
-          : [],
+      notes,
       basis: [
         f.basis?.revenue,
         f.basis?.cogs,
         f.basis?.inventoryValue,
+        f.basis?.deliveredPurchases,
         f.basis?.deadStock,
         f.basis?.costDerived,
       ],
@@ -320,7 +492,10 @@ export interface SeatsRegister extends PosWindow {
     zone: string | null;
     seats: number | null;
     checks: number;
-    revenue: number;
+    /** null: the table took checks and none carried a total (r111 g5). Never read as $0. */
+    revenue: number | null;
+    /** Checks the till sent with no total; null from a gateway that does not say. */
+    unpricedChecks: number | null;
     covers: number;
     avgCheck: number | null;
     revenuePerSeat: number | null;
@@ -337,9 +512,9 @@ const seats = analysis<SeatsRegister>({
   path: (rid) => `/analytics/table-performance/${rid}?sinceDays=90`,
   // The endpoint's @Roles (ADR 0348): staff keep the page, not this register.
   readers: ['owner', 'manager'],
-  graphs: ['bars', 'scatter', 'table'],
+  graphs: ['bars', 'combo', 'scatter', 'table'],
   graphNote:
-    'The scatter puts seats against average check, which is the question this register exists for. No line, area or heat map: tables are not a sequence and the endpoint returns no per-day grain.',
+    'The scatter puts seats against average check, which is the question this register exists for. Bars and a line can add the running share of the takings from the highest table down, at Highest only, and only when every table’s takings are known and none is below zero. No line, area or heat map: tables are not a sequence and the endpoint returns no per-day grain.',
   select: (raw) => {
     const d = obj(raw);
     return {
@@ -355,7 +530,8 @@ const seats = analysis<SeatsRegister>({
         zone: (t.zone ?? null) as string | null,
         seats: num(t.seats),
         checks: num(t.checks) ?? 0,
-        revenue: num(t.revenue) ?? 0,
+        revenue: num(t.revenue),
+        unpricedChecks: num(t.unpricedChecks),
         covers: num(t.covers) ?? 0,
         avgCheck: num(t.avgCheck),
         revenuePerSeat: num(t.revenuePerSeat),
@@ -364,9 +540,10 @@ const seats = analysis<SeatsRegister>({
       })),
     };
   },
-  view: (s) => {
+  view: (s, ctx) => {
+    const money = moneyIn(ctx.currency);
     const basis = [
-      `Non-voided pos_checks the till attributed to a shown table over the last ${s.sinceDays} days.`,
+      `Checks that were not voided, that the till put at a shown table, over the last ${s.sinceDays} days.`,
       s.dataStatus ? `Feed: ${s.dataStatus}.` : null,
     ];
     // ADR 0303: tables are learned from the till, so nothing is drawn. A check
@@ -400,12 +577,15 @@ const seats = analysis<SeatsRegister>({
       hiddenNote,
     ].filter((n): n is string => n !== null);
     const served = s.tables.filter((t) => t.checks > 0);
+    // The busiest is the first table with a known takings: a table whose
+    // checks all carry no total is unknown, not $0, and not the busiest.
+    const busiest = served.find((t) => t.revenue != null);
     const figures = [
       { label: 'Tables in the room', value: figure(s.tables.length) },
       { label: 'Tables that took a check', value: figure(served.length) },
       {
         label: 'Busiest by takings',
-        value: served.length > 0 ? served[0].label : EM,
+        value: busiest ? busiest.label : EM,
         note: 'No check has been attributed to any table',
       },
     ];
@@ -431,17 +611,68 @@ const seats = analysis<SeatsRegister>({
       };
     }
     const withCheck = served.filter((t) => t.avgCheck != null && t.seats != null);
+    // Every table that took a check: the drawing cuts it (rp-rank.ts).
+    const shownTables = served;
+    // r111 g1: the running share is over EVERY table that took a check, not
+    // the ones a card draws, so the 14th bar of 37 never reads 100%.
+    // A table with any unpriced check, or from a gateway that does not say
+    // (null), has takings that are only the priced part: not a known whole.
+    const share = runningShare(shownTables.map((t) => (t.unpricedChecks === 0 ? t.revenue : null)));
+    const shareMeasure: Measure[] = share.ok
+      ? [
+          {
+            key: 'share',
+            label: 'Running share',
+            unit: '% of takings at a table',
+            format: (v) => String(Math.round(v * 100)),
+            values: share.values,
+            tips: shownTables.map(
+              () => '(this table and every one above it; only takings the till put at a shown table)',
+            ),
+            note: `The running share adds each table’s takings to every table above it, over the takings of all ${countOf(shownTables.length, 'table', 'tables')} that took a check, drawn or not. It counts only the takings the till put at a shown table.`,
+            end: 'high',
+            domain: [0, 1],
+          },
+        ]
+      : [];
+    const shareWithheld = share.ok
+      ? null
+      : share.why === 'unknown'
+        ? `No running share: ${countOf(share.count, 'table', 'tables')} whose takings are not fully known, so there is no whole to share.`
+        : share.why === 'negative'
+          ? `No running share: ${countOf(share.count, 'table took', 'tables took')} less than nothing (refunds over sales), so a running share would pass 100%.`
+          : 'No running share: the tables that took a check took nothing, so there is no whole to share.';
     return {
       cats: {
-        data: served.slice(0, 14).map((t) => ({
+        data: shownTables.map((t) => ({
           label: t.label,
           value: t.revenue,
           full: `${t.label}${t.zone ? ` · ${t.zone}` : ''}`,
+          ...unpricedNote(t.checks, t.unpricedChecks, t.revenue),
         })),
+        rank: { cap: 14, noun: 'tables', by: 'takings', ends: true },
         xLabel: 'table',
         yLabel: 'taken',
         unit: 'taken',
         format: (v) => money(v, 'compact'),
+        measureLabel: 'Taken',
+        measures: [
+          {
+            key: 'checks',
+            label: 'Checks',
+            unit: 'checks',
+            format: (v) => figure(v),
+            values: shownTables.map((t) => t.checks),
+          },
+          {
+            key: 'avg',
+            label: 'Average check',
+            unit: 'per check',
+            format: (v) => money(v, 'compact'),
+            values: shownTables.map((t) => t.avgCheck),
+          },
+          ...shareMeasure,
+        ],
       },
       points: {
         data: withCheck.map((t) => ({
@@ -459,8 +690,8 @@ const seats = analysis<SeatsRegister>({
       table: {
         cols: [
           { key: 't', label: 'Table' },
-          { key: 'c', label: 'Checks', numeric: true },
-          { key: 'r', label: 'Taken', numeric: true },
+          { key: 'c', label: 'Checks', numeric: true, bar: true },
+          { key: 'r', label: 'Taken', numeric: true, bar: true },
           { key: 'a', label: 'Avg check', numeric: true },
           { key: 'w', label: 'Wine attach', numeric: true },
         ],
@@ -469,11 +700,13 @@ const seats = analysis<SeatsRegister>({
           cells: [
             t.label,
             figure(t.checks),
-            money(t.revenue, 'table'),
+            t.revenue == null ? EM : money(t.revenue, 'table'),
             money(t.avgCheck, 'table'),
             ratioPct(t.wineAttachRate),
           ],
+          raw: [t.label, t.checks ?? null, t.revenue ?? null, t.avgCheck ?? null, t.wineAttachRate ?? null],
         })),
+        whole: s.tables.length <= 40,
       },
       figures,
       notes: [
@@ -483,11 +716,33 @@ const seats = analysis<SeatsRegister>({
             ]
           : []),
         ...roomNotes,
+        ...(shareWithheld ? [shareWithheld] : []),
       ],
       basis,
     };
   },
 });
+
+/**
+ * The tooltip sentence for a row whose checks carry no total (r111 g5). A row
+ * with no priced check has no bar (its value is null, a gap): every one of its
+ * checks carries no total. A row with some unpriced checks has a bar over the
+ * priced ones, and says how many were left out.
+ */
+export function unpricedNote(
+  checks: number,
+  unpriced: number | null,
+  revenue: number | null,
+): { note?: string } {
+  if (revenue == null) {
+    if (checks <= 0) return {};
+    return { note: `${countOf(checks, 'check carries', 'checks carry')} no total, so nothing is drawn.` };
+  }
+  if (unpriced == null || unpriced <= 0) return {};
+  return {
+    note: `${countOf(unpriced, 'check carries', 'checks carry')} no total; the takings and average are over the other ${countOf(checks - unpriced, 'check', 'checks')}.`,
+  };
+}
 
 /* ────────────────────────────────────────────────── 9. who served it ──── */
 
@@ -497,12 +752,26 @@ export interface ServiceRegister extends PosWindow {
   waiters: Array<{
     name: string;
     checks: number;
-    revenue: number;
+    /** null: the server's checks all carry no total (r111 g5). Never read as $0. */
+    revenue: number | null;
+    /** Checks the till sent with no total; null from a gateway that does not say. */
+    unpricedChecks: number | null;
     avgCheck: number | null;
     wineAttachRate: number | null;
     tipPct: number | null;
     revenuePerCover: number | null;
   }>;
+}
+
+/**
+ * How well the table-adjusted fit explains the servers' checks, in words
+ * (ADR 0104). `r2` is the server's 0–1 fit; the number stays in the API.
+ */
+export function fitWords(r2: number | null): string {
+  if (r2 == null || !Number.isFinite(r2)) return EM;
+  if (r2 >= 0.5) return 'The tables explain much of it; the ranking holds';
+  if (r2 >= 0.2) return 'The tables explain some of it; read the ranking loosely';
+  return 'The tables explain little; the ranking is rough';
 }
 
 const service = analysis<ServiceRegister>({
@@ -513,9 +782,9 @@ const service = analysis<ServiceRegister>({
   path: (rid) => `/analytics/waiters/${rid}?sinceDays=90`,
   // The endpoint's @Roles (ADR 0348): staff keep the page, not this register.
   readers: ['owner', 'manager'],
-  graphs: ['bars', 'table'],
+  graphs: ['bars', 'combo', 'table'],
   graphNote:
-    'Bars rank one measure; the table carries all five. No scatter — the endpoint publishes no second axis a server can be placed on without a fixed effect, and its own adjusted model is a fit, not a coordinate.',
+    'Bars rank one measure, and bars and a line sets it beside checks or the average check; the table carries all five. No scatter — the endpoint publishes no second axis a server can be placed on without a fixed effect, and its own adjusted model is a fit, not a coordinate.',
   select: (raw) => {
     const d = obj(raw);
     const adj = d.adjusted ? obj(d.adjusted) : null;
@@ -526,7 +795,8 @@ const service = analysis<ServiceRegister>({
       waiters: arr(d.waiters).map((w) => ({
         name: str(w.name),
         checks: num(w.checks) ?? 0,
-        revenue: num(w.revenue) ?? 0,
+        revenue: num(w.revenue),
+        unpricedChecks: num(w.unpricedChecks),
         avgCheck: num(w.avgCheck),
         wineAttachRate: num(w.wineAttachRate),
         tipPct: num(w.tipPct),
@@ -534,17 +804,18 @@ const service = analysis<ServiceRegister>({
       })),
     };
   },
-  view: (s) => {
+  view: (s, ctx) => {
+    const money = moneyIn(ctx.currency);
     const basis = [
-      `Non-voided pos_checks grouped by server name over the last ${s.sinceDays} days.`,
+      `Checks that were not voided, grouped by the server the till named, over the last ${s.sinceDays} days.`,
       s.dataStatus ? `Feed: ${s.dataStatus}.` : null,
       s.adjusted?.method ?? null,
     ];
     const figures = [
       { label: 'Servers with a check', value: figure(s.waiters.length) },
       {
-        label: 'Table-adjusted fit (R²)',
-        value: s.adjusted?.r2 == null ? EM : ratioPct(s.adjusted.r2, 2),
+        label: 'Allowing for the tables',
+        value: fitWords(s.adjusted?.r2 ?? null),
         note: 'Needs 10 checks across at least two tables before a server can be separated from their section',
       },
     ];
@@ -565,22 +836,49 @@ const service = analysis<ServiceRegister>({
         basis,
       };
     }
+    // Every server with a check: the drawing cuts it (rp-rank.ts).
+    const shownServers = s.waiters;
+    const serverLabels = shortLabels(
+      shownServers.map((w) => w.name),
+      12,
+    );
     return {
       cats: {
-        data: s.waiters.slice(0, 14).map((w) => ({
-          label: w.name.length > 12 ? `${w.name.slice(0, 11)}…` : w.name,
+        data: shownServers.map((w, k) => ({
+          label: serverLabels[k],
           value: w.revenue,
           full: `${w.name} · ${countOf(w.checks, 'check', 'checks')}`,
+          ...unpricedNote(w.checks, w.unpricedChecks, w.revenue),
         })),
+        rank: { cap: 14, noun: 'servers', by: 'takings', ends: true },
         xLabel: 'server',
         yLabel: 'taken',
         unit: 'taken',
         format: (v) => money(v, 'compact'),
+        measureLabel: 'Taken',
+        measures: [
+          {
+            key: 'checks',
+            label: 'Checks',
+            unit: 'checks',
+            format: (v) => figure(v),
+            values: shownServers.map((w) => w.checks),
+          },
+          {
+            key: 'avg',
+            label: 'Average check',
+            unit: 'per check',
+            format: (v) => money(v, 'compact'),
+            values: shownServers.map((w) => w.avgCheck),
+          },
+        ],
       },
       table: {
         cols: [
           { key: 'n', label: 'Server' },
           { key: 'c', label: 'Checks', numeric: true },
+          // r112 g4: takings, the measure the bars rank, with a bar in each cell.
+          { key: 'r', label: 'Taken', numeric: true, bar: true },
           { key: 'a', label: 'Avg check', numeric: true },
           { key: 'w', label: 'Wine attach', numeric: true },
           { key: 't', label: 'Tip', numeric: true },
@@ -590,11 +888,14 @@ const service = analysis<ServiceRegister>({
           cells: [
             w.name,
             figure(w.checks),
+            money(w.revenue, 'table'),
             money(w.avgCheck, 'table'),
             ratioPct(w.wineAttachRate),
             ratioPct(w.tipPct),
           ],
+          raw: [w.name, w.checks ?? null, w.revenue ?? null, w.avgCheck ?? null, w.wineAttachRate ?? null, w.tipPct ?? null],
         })),
+        whole: s.waiters.length <= 40,
       },
       figures,
       notes: [
@@ -623,44 +924,15 @@ export interface RestockRegister {
   }>;
 }
 
-/**
- * The first `n` bars, extended through every row tied with bar `n` (ADR 0272).
- *
- * The register arrives highest risk first, and a plain `slice(0, 14)` drew
- * some wines of a tie and dropped the rest by row order — a ranking the data
- * did not make. A tie is the same computed risk, to within floating-point
- * noise (one part in a billion, the gateway's own `sameValue`); two risks that
- * merely PRINT alike (26.8% and 26.9%, both "27%") are not tied.
- *
- * A tie at 0% is never extended, as on the gateway's cut: it is the wines with
- * no demand and nothing on hand, a group with no risk to rank and no height to
- * draw, and extending through it drew every one of them.
- */
-function barsKeepingTies(
-  rows: RestockRegister['reorderList'],
-  n: number,
-): RestockRegister['reorderList'] {
-  if (rows.length <= n) return rows;
-  const same = (a: number | null, b: number | null) =>
-    a == null || b == null
-      ? a == null && b == null
-      : Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b));
-  const edge = rows[n - 1].stockoutProbability;
-  if (edge == null || edge <= 0 || same(edge, 0)) return rows.slice(0, n);
-  let end = n;
-  while (end < rows.length && same(rows[end].stockoutProbability, edge)) end++;
-  return rows.slice(0, end);
-}
-
 const restock = analysis<RestockRegister>({
   title: 'What to buy back',
   register: 'reorder register',
   answers: 'What is about to run out, and how likely it is to run out first',
   window: () => 'demand over the last 90 days, at the service level in the params',
   path: (rid) => `/analytics/inventory-science/${rid}`,
-  graphs: ['table', 'bars'],
+  graphs: ['table', 'bars', 'combo'],
   graphNote:
-    'The table is first because a reorder list is read row by row, not skimmed as a shape. Bars rank the same rows by stockout probability. No line, area or scatter: this is a list at one moment, not a series.',
+    'The table is first because a reorder list is read row by row, not skimmed as a shape. Bars rank the same rows by stockout probability, and bars and a line sets the days of cover beside them. No line, area or scatter: this is a list at one moment, not a series.',
   select: (raw) => {
     const d = obj(raw);
     const p = obj(d.params);
@@ -706,17 +978,37 @@ const restock = analysis<RestockRegister>({
         notes: [],
         basis,
       };
+    // Every row below its reorder point, highest risk first: the drawing cuts
+    // it with ties kept and never extends a tie at 0% (rp-rank.ts, ADR 0272).
+    const restock = r.reorderList;
+    const restockLabels = shortLabels(
+      restock.map((s) => s.name),
+      12,
+    );
     return {
       cats: {
-        data: barsKeepingTies(r.reorderList, 14).map((s) => ({
-          label: s.name.length > 12 ? `${s.name.slice(0, 11)}…` : s.name,
+        data: restock.map((s, k) => ({
+          label: restockLabels[k],
           value: s.stockoutProbability,
           full: `${s.name} · ${figure(s.onHand)} on hand`,
         })),
+        // Caption only: the lowest stockout risk answers nothing.
+        rank: { cap: 14, noun: 'wines', by: 'stockout risk' },
         xLabel: 'wine',
         yLabel: 'stockout risk',
         unit: 'chance of running out before the delivery',
         format: (v) => ratioPct(v, 0),
+        measureLabel: 'Stockout risk',
+        measures: [
+          {
+            key: 'cover',
+            label: 'Days of cover',
+            unit: 'days',
+            format: (v) => figure(v),
+            // Every row, cut with the bars (rankSlice), so the line sits on the same wines.
+            values: restock.map((s) => s.daysOfCover),
+          },
+        ],
       },
       table: {
         cols: [
@@ -735,7 +1027,10 @@ const restock = analysis<RestockRegister>({
             figure(s.reorderPoint),
             ratioPct(s.stockoutProbability, 0),
           ],
+          raw: [s.name, s.onHand ?? null, s.daysOfCover ?? null, s.reorderPoint ?? null, s.stockoutProbability ?? null],
         })),
+        // The riskiest few of a longer list are a part: not sorted, and its headers say why.
+        whole: r.reorderCount <= r.reorderList.length,
         more:
           r.reorderCount > r.reorderList.length
             ? `${figure(r.reorderCount)} wines are below their reorder point; the ${figure(r.reorderList.length)} at the highest risk are listed.`

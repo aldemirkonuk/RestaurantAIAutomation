@@ -30,7 +30,8 @@ export interface InventoryItem {
   restaurantId: string;
   wineId: string;
   providerId?: string;
-  stockLive: number;
+  /** null = the gateway did not say. Never read as 0: that is "none on hand". */
+  stockLive: number | null;
   physicalStock?: number;
   shadowStock?: number;
   thresholdMin: number;
@@ -74,6 +75,17 @@ export interface InventoryItem {
   deadStock?: boolean;
   daysSinceSale?: number;
   /**
+   * Where velocityPerDay comes from (inventory_analytics, migration
+   * days_of_stock_from_real_use): 'sales' when the till drew it in 90 days,
+   * 'counts' when two counts measured it (a food or supply the till never
+   * draws), absent when neither. usageQty was used between usageSince and
+   * usageUntil, in the good's own unit.
+   */
+  usageSource?: 'sales' | 'counts';
+  usageSince?: string;
+  usageUntil?: string;
+  usageQty?: number;
+  /**
    * False means the `inventory_analytics` join itself could not be read for
    * this batch — a failed read, told apart from a row with genuinely no
    * analytics yet (`velocityPerDay`/`daysSinceSale` both `undefined` with
@@ -82,6 +94,19 @@ export interface InventoryItem {
    * behaviour, never worse than it was).
    */
   analyticsReadable?: boolean;
+  /** The unit costs of the last two settled deliveries (a cost figure: it travels with `wac`). Absent = fewer than two settled. */
+  lastSettledCost?: number;
+  previousSettledCost?: number;
+  /** Whether both settled costs hold tax the same way (r108). Absent = mixed or not stated: not compared. */
+  settledCostTaxBasis?: 'net' | 'gross_cost';
+  /** False = the settled-price read failed, so "no price move" is unknown, not none. Absent = from before this field. */
+  settledCostsReadable?: boolean;
+  /** False: the lot-rollup read failed, so openMl is unknown, not 0 (G15). Absent = true. */
+  rollupReadable?: boolean;
+  /** False: the location-breakdown read failed, so locations is unknown, not [] (G15). Absent = true. */
+  locationsReadable?: boolean;
+  /** True = only the newest settled deliveries were read, so a good whose earlier delivery fell outside may be missing from Price signals. */
+  settledCostsCapped?: boolean;
   locations?: WineLocationBreakdown[];
 }
 
@@ -183,6 +208,8 @@ export interface BulkInventoryLine {
   menuPriceGlass?: number;
   /** This house's own bottle price — never the wine library's reference price. ADR 0193: stored in `restaurant_inventory.menu_price_current` (one bottle-price column); changed by a manager on /inventory or by a menu update. */
   menuPriceBottle?: number;
+  /** ADR 0405, createOnly only: the cost per unit a house's sheet states; the gateway keeps it in the house's money. */
+  statedCost?: number;
 }
 
 export interface BulkCreateInventoryRequest {
@@ -190,12 +217,16 @@ export interface BulkCreateInventoryRequest {
   /** Free-text provenance for the audit trail, e.g. 'menu_scan' or 'manual_receipt'. */
   source?: string;
   reason?: string;
+  /** onboarding-r111-g2: create new goods only; a kept good is skipped untouched and no stock is booked. */
+  createOnly?: boolean;
 }
 
 export interface BulkInventoryLineResult {
   index: number;
   /** `stock_added` = the wine was already in inventory, so the quantity was appended to it. */
-  status: 'created' | 'stock_added' | 'reactivated' | 'failed';
+  /** `skipped_existing` = a createOnly line for a good the house already keeps, left as it is. */
+  /** `skipped_removed` = a createOnly line for a good the house removed; it stays removed. */
+  status: 'created' | 'stock_added' | 'reactivated' | 'failed' | 'skipped_existing' | 'skipped_removed';
   inventoryId?: string;
   masterWineId?: string;
   wineName: string;
@@ -203,6 +234,8 @@ export interface BulkInventoryLineResult {
   libraryMatched?: boolean;
   libraryTier?: number | null;
   error?: string;
+  /** ADR 0405, only on a line that stated a cost: kept on the good it created, or not. */
+  costKept?: boolean;
 }
 
 export interface BulkCreateInventoryResult {
@@ -210,6 +243,8 @@ export interface BulkCreateInventoryResult {
   stockAdded: number;
   reactivated: number;
   failed: number;
+  /** createOnly lines left alone; absent from a gateway before onboarding-r111-g2. */
+  skipped?: number;
   results: BulkInventoryLineResult[];
 }
 
@@ -640,7 +675,12 @@ export interface ToastSalesResponse {
 
 export interface DashboardStats {
   totalWines: number;
+  /** Stock of the drinks kept in bottles only (B4: other units are not added in). */
   totalBottles: number;
+  /** Goods whose stock is a count of bottles; absent from a gateway older than B4. */
+  itemsInBottles?: number;
+  /** Goods kept in another unit (g, ml, each, keg...), counted but not summed. */
+  itemsInOtherUnits?: number;
   totalVolumeMl: number;
   totalVolumeOz: number;
   lowStockItems: number;

@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { createContext, type ReactNode } from 'react';
@@ -25,6 +25,10 @@ const api = vi.hoisted(() => ({
   listFails: null as unknown,
   /** Holds the clean-papers read (`status = received`) open forever when set (W48). */
   cleanPending: false,
+  /** Holds the review-queue and verified-book reads open until `gate` opens (P8). */
+  queuePending: false,
+  verifiedPending: false,
+  gate: Promise.resolve() as Promise<void>,
   /** Holds the door-count read open forever when set (W50b). */
   doorPending: false,
   /** Rejects only the clean-papers read when set (W49). */
@@ -33,6 +37,11 @@ const api = vi.hoisted(() => ({
   verifiedFails: null as unknown,
   editLine: vi.fn(),
   linkLine: vi.fn(() => Promise.resolve()),
+  /** r111 g5: the paper's saved splits, and a failure of that read when set. */
+  parts: [] as unknown[],
+  partsFails: null as unknown,
+  lineParts: vi.fn(),
+  splitChoices: vi.fn(() => Promise.resolve({ orderLines: [] as unknown[] })),
   /** W37: rejects the order read when set; `orderOver` overrides its fields. */
   orderFails: null as unknown,
   orderOver: {} as Record<string, unknown>,
@@ -43,6 +52,7 @@ const api = vi.hoisted(() => ({
   /** The caller's role at this house, for rule 3's control. */
   role: 'manager' as 'owner' | 'manager' | 'staff' | null,
   restateCurrency: vi.fn(),
+  sealedChanges: vi.fn(),
   /**
    * The three mints (founder, 2026-09-06, batch 64: "Decide as a module: seal
    * all three"). Each returns a token the write then has to carry back; the
@@ -51,6 +61,8 @@ const api = vi.hoisted(() => ({
   mintVerifySeal: vi.fn(() => Promise.resolve('seal-verify' as string | null)),
   mintLineEditSeal: vi.fn(() => Promise.resolve('seal-edit' as string | null)),
   mintCurrencySeal: vi.fn(() => Promise.resolve('seal-currency' as string | null)),
+  /** r109 g2: the coverage strip's read; held open so it says nothing in these tests. */
+  saleCostCoverage: vi.fn(() => new Promise(() => {})),
 }));
 
 vi.mock('@/contexts/AuthContext', () => ({
@@ -78,6 +90,10 @@ vi.mock('../../../services/api/documents', async (importOriginal) => {
             ? Promise.reject(api.verifiedFails)
           : opts.status === 'received' && api.cleanPending
             ? new Promise<never>(() => {})
+          : opts.status === 'needs_review' && api.queuePending
+            ? api.gate.then(() => api.queue)
+          : opts.status === 'verified' && api.verifiedPending
+            ? api.gate.then(() => api.verified)
             : Promise.resolve(
               opts.status === 'verified'
                 ? api.verified
@@ -90,10 +106,17 @@ vi.mock('../../../services/api/documents', async (importOriginal) => {
       verify: api.verify,
       match: vi.fn(),
       linkLine: api.linkLine,
+      lineParts: () => {
+        api.lineParts();
+        return api.partsFails ? Promise.reject(api.partsFails) : Promise.resolve({ parts: api.parts });
+      },
+      splitChoices: api.splitChoices,
       restateCurrency: api.restateCurrency,
+      sealedChanges: api.sealedChanges,
       mintVerifySeal: api.mintVerifySeal,
       mintLineEditSeal: api.mintLineEditSeal,
       mintCurrencySeal: api.mintCurrencySeal,
+      saleCostCoverage: api.saleCostCoverage,
     },
   };
 });
@@ -217,6 +240,8 @@ function wrapperAt(entry: string) {
 }
 
 beforeEach(() => {
+  window.localStorage.removeItem("receipts.doorWorklist.open");
+  api.sealedChanges.mockReset();
   api.queue = [doc({})];
   api.verified = [];
   api.clean = [];
@@ -228,12 +253,18 @@ beforeEach(() => {
   api.unverifiedFails = null;
   api.listFails = null;
   api.cleanPending = false;
+  api.queuePending = false;
+  api.verifiedPending = false;
+  api.gate = Promise.resolve();
   api.doorPending = false;
   api.cleanFails = null;
   api.verifiedFails = null;
   api.restaurantId = 'rest-A';
   api.sheetLayer3 = null;
   api.linkLine.mockClear();
+  api.parts = [];
+  api.partsFails = null;
+  api.lineParts.mockClear();
   api.editLine.mockReset();
   api.editLine.mockResolvedValue({
     line: { ...line, qty: 11 },
@@ -271,6 +302,20 @@ function holdToApprove(name: RegExp) {
 }
 
 describe('ReceiptsNext', () => {
+  it('r109 g2: a manager reads how exact the till cost is; staff see no strip and send no request', async () => {
+    api.saleCostCoverage.mockClear();
+    const { unmount } = render(<ReceiptsNext />, { wrapper });
+    expect(await screen.findByTestId('sale-cost-coverage')).toBeTruthy();
+    expect(api.saleCostCoverage).toHaveBeenCalledWith(7);
+    unmount();
+    api.saleCostCoverage.mockClear();
+    api.role = 'staff';
+    render(<ReceiptsNext />, { wrapper });
+    await openFirstDoc();
+    expect(screen.queryByTestId('sale-cost-coverage')).toBeNull();
+    expect(api.saleCostCoverage).not.toHaveBeenCalled();
+  });
+
   it('edits a line in place and shows the recomputed tie-out immediately', async () => {
     const { container } = render(<ReceiptsNext />, { wrapper });
     await openFirstDoc();
@@ -290,6 +335,68 @@ describe('ReceiptsNext', () => {
     await waitFor(() => expect(container.textContent).toContain('off by $210.10'));
   });
 
+  describe('a printed price basis is said under the unit price', () => {
+    it('reads "per 12 bottles" on a line priced per twelve, and nothing on a plain line', async () => {
+      const based = { ...line, id: 'l4', line_no: 1, uom: 'bottle', qty: 12, pack_size: 1, qty_bottles: 12, unit_price: 142, line_total: 142, price_base_qty: 12, price_base_uom: 'bottle' };
+      const plain = { ...line, id: 'l5', line_no: 2, uom: 'bottle', qty: 3, pack_size: 1, qty_bottles: 3 };
+      api.detail = { document: doc({}), lines: [based, plain], links: [] };
+      render(<ReceiptsNext />, { wrapper });
+      await openFirstDoc();
+      const notes = screen.getAllByTestId('line-price-base');
+      expect(notes).toHaveLength(1);
+      expect(notes[0].textContent).toBe('per 12 bottles');
+    });
+  });
+
+  describe('a case line takes its bottles per case', () => {
+    const caseLine = { ...line, id: 'l2', line_no: 1, description: 'SYN Zeytinyağı koli', uom: 'case', qty: 2, pack_size: 1, qty_bottles: 2 };
+    const bottleLine = { ...line, id: 'l3', line_no: 2, description: 'SYN Domates', uom: 'bottle', qty: 10, pack_size: 1, qty_bottles: 10 };
+
+    it('shows the unit word after the quantity, and a pack cell only on a case line', async () => {
+      api.detail = { document: doc({}), lines: [caseLine, bottleLine], links: [] };
+      render(<ReceiptsNext />, { wrapper });
+      await openFirstDoc();
+      const units = screen.getAllByTestId('line-unit').map((n) => n.textContent);
+      expect(units).toEqual(['cases', 'bottles']);
+      expect(screen.getByLabelText('Bottles per case, line 1')).toBeTruthy();
+      expect(screen.queryByLabelText('Bottles per case, line 2')).toBeNull();
+      // The phone prints each figure under its head (W35): the pack carries "Per".
+      expect((screen.getByLabelText('Bottles per case, line 1').closest('td') as HTMLElement).dataset.label).toBe('Per');
+    });
+
+    it('commits 6 as a sealed packSize edit', async () => {
+      api.detail = { document: doc({}), lines: [caseLine, bottleLine], links: [] };
+      render(<ReceiptsNext />, { wrapper });
+      await openFirstDoc();
+      const pack = screen.getByLabelText('Bottles per case, line 1');
+      fireEvent.change(pack, { target: { value: '6' } });
+      fireEvent.blur(pack);
+      expect(await screen.findByText(/Nothing has been written yet/)).toBeTruthy();
+      expect(api.editLine).not.toHaveBeenCalled();
+      holdToApprove(/Hold to seal this correction/);
+      await waitFor(() =>
+        expect(api.mintLineEditSeal).toHaveBeenCalledWith('d1', 'l2', { packSize: 6 }),
+      );
+      await waitFor(() =>
+        expect(api.editLine).toHaveBeenCalledWith('d1', 'l2', { packSize: 6 }, 'seal-edit'),
+      );
+    });
+
+    it('refuses a pack that is not a whole number of at least one, and stages nothing', async () => {
+      api.detail = { document: doc({}), lines: [caseLine], links: [] };
+      render(<ReceiptsNext />, { wrapper });
+      await openFirstDoc();
+      const pack = screen.getByLabelText('Bottles per case, line 1');
+      for (const bad of ['0', '2.5', '-3']) {
+        fireEvent.change(pack, { target: { value: bad } });
+        fireEvent.blur(pack);
+        expect(pack.getAttribute('aria-invalid')).toBe('true');
+      }
+      expect(screen.queryByText(/Nothing has been written yet/)).toBeNull();
+      expect(api.editLine).not.toHaveBeenCalled();
+    });
+  });
+
   it('locks the lines of a verified document, with the reason in words', async () => {
     api.queue = [doc({ status: 'verified' as ProcurementDocument['status'] })];
     api.detail = { document: api.queue[0], lines: [line], links: [] };
@@ -300,6 +407,29 @@ describe('ReceiptsNext', () => {
     expect(screen.getByText(/record a dispute leans on/)).toBeInTheDocument();
     // no ceremony on a verified document
     expect(screen.queryByText('Swipe up to confirm')).not.toBeInTheDocument();
+  });
+
+  it('shows a verified paper its seal changes to an owner or manager, and asks the gateway', async () => {
+    api.sealedChanges.mockResolvedValue({
+      status: 'verified', currency: 'EUR', orders: ['o1'], deliveries: 0, otherPapers: 0, stockValueDelta: '2', bottles: 1, salesCostDelta: '0', sales: 0, notKnown: 0,
+    });
+    api.queue = [doc({ status: 'verified' as ProcurementDocument['status'] })];
+    api.detail = { document: api.queue[0], lines: [line], links: [] };
+    render(<ReceiptsNext />, { wrapper });
+    await openFirstDoc();
+    await waitFor(() => expect(api.sealedChanges).toHaveBeenCalledWith('d1'));
+    expect(screen.getByText('What verifying its delivery changed')).toBeInTheDocument();
+  });
+
+  it('never asks for, or shows, what sealing changed to staff: no part, no refused request', async () => {
+    api.role = 'staff';
+    api.queue = [doc({ status: 'verified' as ProcurementDocument['status'] })];
+    api.detail = { document: api.queue[0], lines: [line], links: [] };
+    render(<ReceiptsNext />, { wrapper });
+    await openFirstDoc();
+    expect(api.sealedChanges).not.toHaveBeenCalled();
+    expect(screen.queryByText('What verifying its delivery changed')).toBeNull();
+    expect(screen.queryByTestId('sealed-changes')).toBeNull();
   });
 
   it('the ceremony fires verify via the keyboard hold and says what it asserts', async () => {
@@ -317,11 +447,12 @@ describe('ReceiptsNext', () => {
 
   it('deliveries without paperwork share the surface', async () => {
     api.unverified = {
-      items: [{ orderId: 'o9', orderNumber: 'PO-9', countedQtyBottles: 24, countedAt: '', ageHours: 5, severity: 'fresh' }],
+      items: [{ orderId: 'o9', orderNumber: 'PO-9', providerId: 'p1', providerName: 'Acme Wines', countedQtyBottles: 24, countedAt: '', ageHours: 5, severity: 'fresh' }],
     };
     render(<ReceiptsNext />, { wrapper });
-    expect(await screen.findByText(/Counted at the door, no paperwork yet/)).toBeInTheDocument();
-    expect(screen.getByText(/PO-9 · 24 counted · 5h ago/)).toBeInTheDocument();
+    expect(await screen.findByText('At the door: 1 with no paper · oldest today')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Show' }));
+    expect(screen.getByText('Acme Wines · PO-9 · 24 counted · today')).toBeInTheDocument();
   });
 
   it('the door strip says neither "btl" nor a slice of the order id (W38)', async () => {
@@ -329,7 +460,8 @@ describe('ReceiptsNext', () => {
       items: [{ orderId: 'o9abcdef-1234', orderNumber: null, countedQtyBottles: 6, countedAt: '', ageHours: 2, severity: 'fresh' }],
     };
     const { container } = render(<ReceiptsNext />, { wrapper });
-    expect(await screen.findByText(/an order with no number · 6 counted · 2h ago/)).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: 'Show' }));
+    expect(await screen.findByText(/an order with no number · 6 counted · today/)).toBeInTheDocument();
     expect(container.textContent).not.toContain('btl');
     expect(container.textContent).not.toContain('o9abcdef');
   });
@@ -490,6 +622,11 @@ describe('ReceiptsNext', () => {
     await waitFor(() => expect(container.textContent).toContain('documents backend is down'));
     expect(screen.getByRole('button', { name: /Swipe up to confirm/ })).toBeDisabled();
     expect(screen.getByTestId('confirm-waits')).toHaveTextContent('They could not be read');
+    // r110: the sentence sits BELOW the handle, so it leaves without moving it.
+    expect(
+      screen.getByRole('button', { name: /Swipe up to confirm/ }).compareDocumentPosition(screen.getByTestId('confirm-waits')) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 
   it('a failed uncounted-deliveries query is surfaced, not read as a caught-up door', async () => {
@@ -499,6 +636,8 @@ describe('ReceiptsNext', () => {
     await waitFor(() =>
       expect(container.textContent).toContain('the deliveries counted at the door'),
     );
+    // only a failure says unknown (r110 g2)
+    expect(await screen.findByText(/At the door: unknown/)).toBeTruthy();
   });
 
   /* ─── R4 — the confidence the screen asks trust in ────────────────────── */
@@ -507,8 +646,20 @@ describe('ReceiptsNext', () => {
     api.detail = { document: doc({ extraction_confidence: 0.82 }), lines: [line], links: [] };
     const view = render(<ReceiptsNext />, { wrapper });
     await openFirstDoc();
-    expect(await screen.findByText('The reader was 82% sure of what it read.')).toBeInTheDocument();
+    // ADR 0104 D4: an ordinary reading says nothing, and never a percentage.
+    expect(await screen.findByText('The reading')).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/\d\s*%\s*sure/);
+    expect(document.body.textContent).not.toContain('The reader');
     view.unmount();
+
+    api.detail = { document: doc({ extraction_confidence: 0.42 }), lines: [line], links: [] };
+    const weak = render(<ReceiptsNext />, { wrapper });
+    await openFirstDoc();
+    expect(
+      await screen.findByText('The reader read this with difficulty. Check the figures against the paper.'),
+    ).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/42\s*%/);
+    weak.unmount();
 
     api.detail = { document: doc({ extraction_confidence: null }), lines: [line], links: [] };
     render(<ReceiptsNext />, { wrapper });
@@ -529,7 +680,7 @@ describe('ReceiptsNext', () => {
     await waitFor(() => expect(container.textContent).toContain('Albariño'));
     // W37 (2026-10-01): no database id, no wine word, certainty as a sentence.
     const cell = container.querySelector('td[data-cell="order"]')!;
-    expect(cell.textContent).toContain("Albariño · 12 ordered · matched by the supplier's code · 97% sure of the match");
+    expect(cell.textContent).toContain("Albariño · 12 ordered · matched by the supplier's code");
     expect(cell.textContent).not.toContain('ol-abcde');
     expect(cell.textContent).not.toContain('confidence');
     // W6 (2026-10-01): the method in words, the column named for what it holds.
@@ -544,6 +695,58 @@ describe('ReceiptsNext', () => {
     await waitFor(() => expect(api.linkLine).toHaveBeenCalledWith('d1', 'l1', null));
   });
 
+  it('r111 g5: a manager is offered Split into goods on a whole-bottle line only', async () => {
+    api.detail = {
+      document: doc({}),
+      lines: [
+        line,
+        { ...line, id: 'l2', line_no: 2, qty_bottles: 1 },
+        { ...line, id: 'l4', line_no: 4, uom: 'keg', qty_bottles: 4 },
+      ],
+      links: [],
+    };
+    render(<ReceiptsNext />, { wrapper });
+    await openFirstDoc();
+    expect(await screen.findByRole('button', { name: 'Split line 1 into goods' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Split line 2 into goods' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Split line 4 into goods' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Split line 1 into goods' }));
+    expect(await screen.findByRole('group', { name: 'Split line 1 into goods' })).toBeInTheDocument();
+    await waitFor(() => expect(api.splitChoices).toHaveBeenCalledWith('d1'));
+  });
+
+  it('r111 g5: staff are never offered a split and never read the parts', async () => {
+    api.role = 'staff';
+    api.detail = { document: doc({}), lines: [line], links: [] };
+    const { container } = render(<ReceiptsNext />, { wrapper });
+    await openFirstDoc();
+    await waitFor(() => expect(container.textContent).toContain('Albariño'));
+    expect(screen.queryByRole('button', { name: /into goods/ })).toBeNull();
+    expect(api.lineParts).not.toHaveBeenCalled();
+  });
+
+  it('r111 g5: a split line hides its own pairing and lists its parts; a failed parts read is said and offers no split', async () => {
+    api.detail = { document: doc({}), lines: [{ ...line, order_line_id: 'ol-1' }], links: [] };
+    api.parts = [
+      { lineNo: 1, partNo: 1, inventoryId: null, orderLineId: 'ol-a', qtyBottles: 6, amount: '110.40', amountSource: 'shared', allowance: null, deposit: null },
+      { lineNo: 1, partNo: 2, inventoryId: null, orderLineId: 'ol-b', qtyBottles: 6, amount: '110.40', amountSource: 'shared', allowance: null, deposit: null },
+    ];
+    const { container, unmount } = render(<ReceiptsNext />, { wrapper });
+    await openFirstDoc();
+    const cell = container.querySelector('td[data-cell="order"]')!;
+    await waitFor(() => expect(cell.textContent).toContain('split into 2 goods, each on its own order line below'));
+    expect(cell.textContent).not.toContain('ordered');
+    expect(screen.getAllByRole('listitem')).toHaveLength(2);
+    unmount();
+
+    api.parts = [];
+    api.partsFails = { response: { status: 500, data: { message: "This paper's splits could not be read (down)" } } };
+    render(<ReceiptsNext />, { wrapper });
+    await openFirstDoc();
+    expect(await screen.findByText(/This paper's splits could not be read \(down\)\. A mixed line may show as/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /into goods/ })).toBeNull();
+  });
+
   it('a paired line whose order cannot be read says so, naming no wine and no id (W37)', async () => {
     api.orderFails = new Error('500');
     api.detail = {
@@ -556,10 +759,23 @@ describe('ReceiptsNext', () => {
     const cell = () => container.querySelector('td[data-cell="order"]')!;
     await waitFor(() =>
       expect(cell().textContent).toContain(
-        'paired with the order, which could not be read to name the item · matched by the description · 94% sure of the match',
+        'paired with the order, which could not be read to name the item · matched by the description',
       ),
     );
     expect(cell().textContent).not.toMatch(/wine|ol-abcde/);
+  });
+
+  it('a weakly paired line says to check it, with no percentage (ADR 0104 D4)', async () => {
+    api.detail = {
+      document: doc({}),
+      lines: [{ ...line, order_line_id: 'ol-abcdef12-9', match_method: 'description', match_confidence: 0.41 }],
+      links: [],
+    };
+    const { container } = render(<ReceiptsNext />, { wrapper });
+    await openFirstDoc();
+    const cell = () => container.querySelector('td[data-cell="order"]')!;
+    await waitFor(() => expect(cell().textContent).toContain('matched by the description · a weak match, check it'));
+    expect(cell().textContent).not.toMatch(/\d\s*%/);
   });
 
   it('a paired line with no recorded method, certainty or item name says each in words (W37)', async () => {
@@ -769,6 +985,49 @@ describe('ReceiptsNext — formatted sheet on the right', () => {
   });
 });
 
+describe('ReceiptsNext — the formatted document holds its room (perf-p13-2, CLS)', () => {
+  it('draws the frame with its held height, and the document lands inside it', async () => {
+    const { container } = render(<ReceiptsNext />, { wrapper });
+    fireEvent.click(await screen.findByText((_, el) => el?.tagName === 'SPAN' && /Invoice · INV-88/.test(el.textContent ?? '')));
+    // Synchronously after the click: the frame is drawn at once with its held
+    // height, whether or not the lazy chunk has resolved (a cached chunk makes
+    // the fallback line unobservable here, so the class and the rule are what
+    // is pinned).
+    const frame = container.querySelector('[aria-label="Formatted document"]')!;
+    expect(frame.className).toContain('rc-fmt-hold');
+    const css = [...container.querySelectorAll('style')].map((x) => x.textContent).join('');
+    expect(css).toMatch(/\.rc-fmt-hold \{ min-height: 566px \}/);
+    expect(css).toMatch(/min-width: 640px\) \{ \.rc-fmt-hold \{ min-height: 674px \}/);
+    // The document is then drawn inside the same frame.
+    const sheet = await screen.findByTestId('formatted-document');
+    expect(frame.contains(sheet)).toBe(true);
+  });
+});
+
+describe('ReceiptsNext — the detail column has its settled width from first paint (perf-p14-2, CLS)', () => {
+  const grid = (c: HTMLElement) => c.querySelector('[aria-label="Document detail"]')!.parentElement!;
+
+  it('a ?doc= link draws the one-column layout before the queue has answered, and keeps it', async () => {
+    const { container } = render(<ReceiptsNext />, { wrapper: wrapperAt('/receipts?doc=d1') });
+    expect(grid(container).className).toContain('2xl:grid-cols-[320px_minmax(0,1fr)]');
+    expect(grid(container).className).not.toContain('lg:grid-cols-[320px');
+    await screen.findByLabelText('Quantity, line 1');
+    expect(grid(container).className).not.toContain('lg:grid-cols-[320px');
+  });
+
+  it('a link that names nothing here gives the queue its column back once every list has answered', async () => {
+    const { container } = render(<ReceiptsNext />, { wrapper: wrapperAt('/receipts?doc=not-a-document') });
+    await screen.findByTestId('doc-not-here');
+    expect(grid(container).className).toContain('lg:grid-cols-[320px');
+  });
+
+  it('with no link the two-column layout is unchanged', async () => {
+    const { container } = render(<ReceiptsNext />, { wrapper });
+    await screen.findByText((_, el) => el?.tagName === 'SPAN' && /Invoice · INV-88/.test(el.textContent ?? ''));
+    expect(grid(container).className).toContain('lg:grid-cols-[320px');
+  });
+});
+
 describe('ReceiptsNext — ?doc=<id> opens that document', () => {
   it('opens the document named in the query string, without a click', async () => {
     render(<ReceiptsNext />, { wrapper: wrapperAt('/receipts?doc=d1') });
@@ -848,11 +1107,49 @@ describe('ReceiptsNext — papers that read cleanly reach a swipe (W44)', () => 
     api.clean = [];
     api.doorPending = true;
     const { container } = render(<ReceiptsNext />, { wrapper });
-    expect(await screen.findByText(/Deliveries counted at the door: unknown/)).toBeTruthy();
     expect(await screen.findByText('Reading…')).toBeTruthy();
-    // The door's own line says "not claiming the door is caught up"; the
-    // queue's sentence must not claim the paper trail is.
+    // r106: a pending read is not a failure and moves nothing (CLS). A read still
+    // in flight says reading (r112 F9), and the queue's sentence must not claim
+    // the paper trail is caught up.
+    expect(screen.queryByText(/Deliveries counted at the door: unknown/)).toBeNull();
+    expect(screen.queryByText(/At the door: unknown/)).toBeNull();
+    expect(screen.getByText('At the door: reading…')).toBeTruthy();
     expect(container.textContent).not.toMatch(/paper trail is caught up/);
+  });
+
+  it('a FAILED door read still says unknown (ADR 0020); a pending one draws no line above the grid (r106 CLS)', async () => {
+    api.queue = [];
+    api.clean = [];
+    api.unverifiedFails = new Error('receiving endpoint 500');
+    render(<ReceiptsNext />, { wrapper });
+    // The door strip says it in DoorWorklist's words now (r112 invoices-r112-5).
+    expect(await screen.findByText(/At the door: unknown/)).toBeTruthy();
+  });
+
+  it('pending then an empty answer: the same nodes sit above the grid, so its top never moves (r106 CLS)', async () => {
+    api.queue = [];
+    api.clean = [];
+    const above = (container: HTMLElement) => {
+      const g = container.querySelector('.grid.grid-cols-1');
+      let n = 0;
+      for (let e = g?.previousElementSibling; e; e = e.previousElementSibling) n++;
+      return n;
+    };
+    api.doorPending = true;
+    const pending = render(<ReceiptsNext />, { wrapper });
+    await screen.findByText('Reading…');
+    const whilePending = above(pending.container);
+    pending.unmount();
+    api.doorPending = false;
+    api.unverified = { items: [] };
+    const answered = render(<ReceiptsNext />, { wrapper });
+    // Wait for the door read to LAND, not for "Reading…" to be absent: that is
+    // true on the first frame, before any read, and the count below would then
+    // compare the pending render with itself (r106 mutant: it passed with the
+    // unknown line drawn in both). "Caught up" is said only once the door is known.
+    expect(await screen.findByText('Nothing awaits review — the paper trail is caught up.')).toBeTruthy();
+    expect(screen.queryByText('Reading…')).toBeNull();
+    expect(above(answered.container)).toBe(whilePending);
   });
 
   it('says "caught up" once the clean read lands empty (W48)', async () => {
@@ -956,7 +1253,8 @@ describe('ReceiptsNext — a correction refreshes the sheet above it', () => {
     );
     // The sheet's keys name the house (W47), so the refresh must name it too:
     // a house-less prefix would no longer reach the sheet's buckets.
-    expect(spy).toHaveBeenCalledWith({ queryKey: ['canonical-document-items', 'rest-A', 'd1'] });
+    // The goods list is keyed by the house alone (r41 gap 1), so its refresh is too.
+    expect(spy).toHaveBeenCalledWith({ queryKey: ['canonical-document-items', 'rest-A'] });
     expect(spy).toHaveBeenCalledWith({ queryKey: ['canonical-document-mappings', 'rest-A', 'd1'] });
   });
 });
@@ -1183,7 +1481,7 @@ describe('ReceiptsNext — at phone width', () => {
     expect(row.getAttribute('role')).toBe('row');
     const cells = [...row.querySelectorAll('td')];
     expect(cells.every((td) => td.getAttribute('role') === 'cell')).toBe(true);
-    expect(cells.map((td) => td.dataset.cell)).toEqual(['line', 'qty', 'unit_price', 'line_total', 'order']);
+    expect(cells.map((td) => td.dataset.cell)).toEqual(['line', 'qty', 'pack_size', 'unit_price', 'line_total', 'order']);
     expect(cells.filter((td) => td.dataset.label).map((td) => td.dataset.label)).toEqual([
       'Qty',
       'Unit',
@@ -1243,5 +1541,129 @@ describe('ReceiptsNext — every paper type in words (W44)', () => {
     const { container } = render(<ReceiptsNext />, { wrapper });
     await screen.findByText((_, el) => el?.tagName === 'SPAN' && /^Document · SYN-X-1$/.test(el.textContent ?? ''));
     expect(container.textContent).not.toContain('a_new_kind');
+  });
+});
+
+describe('ReceiptsNext — a lane holds its place while it is read (r41 invoices gap P8)', () => {
+  const outlines = (c: HTMLElement) => c.querySelectorAll('[data-lane-outline]').length;
+
+  it('every lane holds a place while its read is on the way, and none once they land', async () => {
+    let open!: () => void;
+    api.gate = new Promise<void>((r) => (open = r));
+    api.queuePending = true;
+    api.verifiedPending = true;
+    const { container } = render(<ReceiptsNext />, { wrapper });
+    await screen.findByText(/Reading the queue/);
+    // all three reads are in flight on a cold load: the queue's, the clean papers' and the verified book's
+    expect(outlines(container)).toBe(3);
+    await act(async () => {
+      open();
+    });
+    await waitFor(() => expect(outlines(container)).toBe(0));
+    expect(await screen.findByText(/INV-88/)).toBeTruthy();
+  });
+
+  it('a lane that answers empty keeps its slot until the last read lands, then lets go once (r104 g5)', async () => {
+    let open!: () => void;
+    api.gate = new Promise<void>((r) => (open = r));
+    api.verifiedPending = true; // the verified book is the slow read
+    const { container } = render(<ReceiptsNext />, { wrapper });
+    await screen.findByText(/INV-88/); // the queue and the clean papers have landed (clean: empty)
+    expect(screen.getByTestId('lane-slot-clean')).toBeTruthy();
+    expect(screen.getByTestId('lane-slot-verified')).toBeTruthy();
+    await act(async () => {
+      open();
+    });
+    await waitFor(() => expect(outlines(container)).toBe(0));
+  });
+
+  it('an empty queue says it is still reading, and holds its height, until every read has landed', async () => {
+    api.queue = [];
+    let open!: () => void;
+    api.gate = new Promise<void>((r) => (open = r));
+    api.verifiedPending = true;
+    const { container } = render(<ReceiptsNext />, { wrapper });
+    await screen.findByText('Reading…'); // the queue answered empty; the verified book has not
+    expect(screen.getByTestId('lane-slot-queue').getAttribute('style')).toContain('min-height: 156px');
+    expect(screen.queryByText(/the paper trail is caught up/)).toBeNull();
+    await act(async () => {
+      open();
+    });
+    expect(await screen.findByText(/the paper trail is caught up/)).toBeTruthy();
+    expect(screen.queryByTestId('lane-slot-queue')).toBeNull();
+    expect(outlines(container)).toBe(0);
+  });
+
+  it('a warm reload draws each lane at the rows it held last time, so the lists that land do not push (r105)', async () => {
+    window.localStorage.setItem('receipts.laneRows.rest-A', JSON.stringify({ queue: 7, clean: 4, verified: 6 }));
+    api.gate = new Promise<void>(() => {});
+    api.queuePending = true;
+    api.verifiedPending = true;
+    const { container } = render(<ReceiptsNext />, { wrapper });
+    await screen.findByText(/Reading the queue/);
+    const rows = (slot: string) =>
+      screen.getByTestId(`lane-slot-${slot}`).querySelectorAll('[style*="height: 52px"]').length;
+    // The verified lane lands as ONE collapsed header line, so even a house that
+    // once stored 6 (or 12) verified rows draws the header only, never a tall
+    // outline that collapses and pushes everything below it.
+    expect([rows('queue'), rows('clean'), rows('verified')]).toEqual([7, 4, 0]);
+    expect(screen.getByTestId('detail-placeholder').getAttribute('style')).toContain('min-height: 41px');
+    expect(container.querySelectorAll('[data-lane-outline]').length).toBe(3);
+  });
+
+  it('with nothing remembered, or storage that throws, the outlines keep their old guess', async () => {
+    window.localStorage.removeItem('receipts.laneRows.rest-A');
+    api.gate = new Promise<void>(() => {});
+    api.queuePending = true;
+    api.verifiedPending = true;
+    render(<ReceiptsNext />, { wrapper });
+    await screen.findByText(/Reading the queue/);
+    const rows = (slot: string) =>
+      screen.getByTestId(`lane-slot-${slot}`).querySelectorAll('[style*="height: 52px"]').length;
+    expect([rows('queue'), rows('clean'), rows('verified')]).toEqual([3, 1, 0]);
+  });
+
+  it('remembers what the lanes held once all three have landed', async () => {
+    window.localStorage.removeItem('receipts.laneRows.rest-A');
+    render(<ReceiptsNext />, { wrapper });
+    await screen.findByText(/INV-88/);
+    await waitFor(() => expect(window.localStorage.getItem('receipts.laneRows.rest-A')).not.toBeNull());
+    expect(JSON.parse(window.localStorage.getItem('receipts.laneRows.rest-A') as string).queue).toBeGreaterThan(0);
+  });
+
+  it('remembers the verified lane as the header line it opens as, however many papers it holds', async () => {
+    window.localStorage.removeItem('receipts.laneRows.rest-A');
+    api.verified = Array.from({ length: 12 }, (_, i) =>
+      doc({ id: `v-${i}`, status: 'verified' as ProcurementDocument['status'] }),
+    );
+    render(<ReceiptsNext />, { wrapper });
+    await screen.findByText(/INV-88/);
+    await screen.findByText(/Verified ·/);
+    await waitFor(() => expect(window.localStorage.getItem('receipts.laneRows.rest-A')).not.toBeNull());
+    expect(JSON.parse(window.localStorage.getItem('receipts.laneRows.rest-A') as string).verified).toBe(0);
+  });
+
+  it('a held slot has no animation or transition, so reduced motion collapses it with none (ADR 0112)', async () => {
+    api.gate = new Promise<void>(() => {});
+    api.verifiedPending = true;
+    const { container } = render(<ReceiptsNext />, { wrapper });
+    await screen.findByTestId('lane-slot-verified');
+    const html = container.querySelector('[data-lane-outline]')!.outerHTML;
+    expect(html).not.toMatch(/animation|transition/i);
+  });
+
+  it('a lane whose read failed draws no outline, it says the failure', async () => {
+    api.cleanFails = new Error('boom');
+    api.verifiedFails = new Error('boom');
+    const { container } = render(<ReceiptsNext />, { wrapper });
+    await screen.findByText(/papers that read cleanly/);
+    expect(outlines(container)).toBe(0);
+  });
+
+  it('with no house selected nothing is asked, so nothing holds a place', async () => {
+    api.restaurantId = null;
+    const { container } = render(<ReceiptsNext />, { wrapper });
+    await screen.findByText(/No restaurant is selected/);
+    expect(outlines(container)).toBe(0);
   });
 });

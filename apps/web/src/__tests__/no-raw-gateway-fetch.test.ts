@@ -45,6 +45,10 @@ const ALLOWLIST: Array<{ path: string; why: string }> = [
     path: 'contexts/OnboardingContext.tsx',
     why: '/api/v1/onboarding/* is the Python agent-orchestrator, not the gateway.',
   },
+  {
+    path: 'pages/menu/next/MenuGuest.tsx',
+    why: 'the guest menu (GET /public/menus/:token, r111) is read by a stranger holding a link: anonymous on purpose (credentials omit, no bearer, so a signed-in owner opening their own link reads what a guest reads), and a refusal is the page saying the link is gone, never the 401 refresh-and-redirect to /login.',
+  },
 ]
 
 /** `/api/v1/studio/*` is served by the orchestrator — apps/api-gateway has no studio module. */

@@ -19,6 +19,49 @@ export const LAST_HOUSE_KEY = "mudavym.lastHouse.v1";
  * `LAST_HOUSE_KEY`: kept across sign-out, a hash of the email only. */
 export const EMAIL_INDEX_KEY = "mudavym.lastHouse.emailIndex.v1";
 
+/**
+ * Known-device tokens for the login rate limit (QA round 19, #906): a JSON map
+ * of folded email to the `signInDevice` a password login returned. A device
+ * credential for rate limiting only, never a session, so sign-out keeps it.
+ */
+export const SIGN_IN_DEVICES_KEY = "mudavym.signInDevices";
+const SIGN_IN_DEVICES_KEPT = 5;
+
+/** Folded the way the gateway folds an account (NFKC, no zero-width, trim, lower-case). */
+export function foldEmail(email: string): string {
+  return email
+    .normalize("NFKC")
+    .replace(/[\u200B-\u200D\u2060\uFEFF]/g, "")
+    .trim()
+    .toLowerCase();
+}
+
+export function parseSignInDevices(raw: string | null): Record<string, string> {
+  try {
+    const parsed = raw ? JSON.parse(raw) : null;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    const out: Record<string, string> = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      if (typeof v === "string") out[k] = v;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+/** The map with this email's token set as the newest, at most five kept. */
+export function withSignInDevice(
+  all: Record<string, string>,
+  email: string,
+  token: string,
+): Record<string, string> {
+  const next = { ...all };
+  delete next[foldEmail(email)];
+  next[foldEmail(email)] = token;
+  return Object.fromEntries(Object.entries(next).slice(-SIGN_IN_DEVICES_KEPT));
+}
+
 export interface HouseUse {
   houseId: string;
   usedAt: number;
@@ -198,5 +241,52 @@ export function orderHouses(
       ...byName.filter((h) => h.id !== lastOpenedId),
     ],
     lastOpenedId,
+  };
+}
+
+/**
+ * A membership waiting for the person to accept it (ADR 0229 fork 13): an
+ * invite join granted it before their address was proved, so it grants
+ * nothing until they say yes. `membershipId` is what acceptance names.
+ */
+export interface HeldHouse extends HouseSummary {
+  membershipId: string;
+  role: "owner" | "manager" | "staff" | null;
+}
+
+/**
+ * What `GET /auth/houses` answered: the houses the person holds and the
+ * memberships waiting for them. `null` when the body is not that shape, so a
+ * caller says the read failed instead of treating silence as "no houses"
+ * (ADR 0020). An older gateway sends no `held`: nothing is waiting.
+ */
+export function readHouseAnswer(
+  body: unknown,
+): { houses: HouseSummary[]; held: HeldHouse[] } | null {
+  if (!body || typeof body !== "object") return null;
+  const { houses, held } = body as { houses?: unknown; held?: unknown };
+  if (!Array.isArray(houses)) return null;
+  const summary = (v: unknown): HouseSummary | null => {
+    const h = v as Partial<HouseSummary> | null;
+    return h && typeof h.id === "string" && typeof h.name === "string"
+      ? { id: h.id, name: h.name, city: typeof h.city === "string" ? h.city : null }
+      : null;
+  };
+  const roles = ["owner", "manager", "staff"] as const;
+  const waiting: HeldHouse[] = [];
+  for (const v of Array.isArray(held) ? held : []) {
+    const base = summary(v);
+    const m = v as { membershipId?: unknown; role?: unknown };
+    if (base && typeof m.membershipId === "string") {
+      waiting.push({
+        ...base,
+        membershipId: m.membershipId,
+        role: roles.find((r) => r === m.role) ?? null,
+      });
+    }
+  }
+  return {
+    houses: houses.map(summary).filter((h): h is HouseSummary => h !== null),
+    held: waiting,
   };
 }

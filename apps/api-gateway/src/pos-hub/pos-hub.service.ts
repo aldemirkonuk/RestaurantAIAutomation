@@ -7,10 +7,27 @@ import {
 } from "@nestjs/common";
 import * as crypto from "crypto";
 import { DatabaseService } from "../database/database.service";
+import {
+  assertCocktailBelongsToRestaurant,
+  cocktailIdOf,
+} from "./cocktail-link";
 import { assertInventoryBelongsToRestaurant } from "../common/tenant/assert-inventory-belongs-to-restaurant";
 import { LowStockAlertsService } from "../notifications/low-stock-alerts.service";
 import { CanonicalCheck, CheckChannel } from "./pos-types";
 import { ADAPTERS } from "./pos-adapters";
+import { LineIdentity, saleLineKeys, splitQty, fractionMl } from "./sale-line";
+import { sellRecipeLine, supabaseRecipeIo, voidRecipeLine } from "./recipe-sale";
+import {
+  COST_PARTS_CAP,
+  CostSnapshot,
+  SaleCostSource,
+  checkMarginFromRows,
+  type CheckFacts,
+  type HouseTaxBasis,
+  pickSaleCostSource,
+  snapshotLineCost,
+  type SaleLedgerRow,
+} from "./sale-cost";
 import {
   PROVIDER_BY_KEY,
   POS_PROVIDERS,
@@ -23,6 +40,12 @@ import {
   type RefusedCheck,
   type RefusedChecksNote,
 } from "./refused-checks-note";
+import {
+  HistoryReplaced,
+  TillHistoryDays,
+  historyWindow,
+  sayHistoryReplaced,
+} from "./history-replaced";
 
 /**
  * `record_glass_pour` COALESCEs a missing `bottle_size_ml` to 750 before it
@@ -65,6 +88,37 @@ export function inventoryVolumesFromRow(row: {
     pourMl: positive(row?.pour_size_ml),
     menuPrice: positive(row?.menu_price_current),
   };
+}
+
+/**
+ * B15: the check id a depletion key is built on. `inventory_transactions
+ * .idempotency_key` is unique across ALL houses, and apply_stock_movement and
+ * record_glass_pour answer a known key with the existing row before they look
+ * at the restaurant. A day brought in from the till's export is named only by
+ * its date (`day:YYYY-MM-DD`), so two houses importing the same day and item
+ * would share one key and the second house's shelf would never move. A day
+ * check's id therefore carries the house; a till check's id is the till's own
+ * and stays as it was (r112 invoices fix 1, #2949).
+ */
+export function stockCheckId(restaurantId: string, externalCheckId: string): string {
+  return externalCheckId.startsWith("day:")
+    ? `day:${restaurantId}:${externalCheckId.slice(4)}`
+    : externalCheckId;
+}
+
+/**
+ * The depletion key of each line of one check, exactly as the stock loop books
+ * it: r57 D2's line keys (`saleLineKeys`) on the house-scoped check id. The day
+ * import reads what drew by these same keys, so there is one way to name a
+ * line's draw, not two that can drift apart.
+ */
+export function stockLineKeys(
+  restaurantId: string,
+  source: string,
+  externalCheckId: string,
+  items: LineIdentity[],
+): string[] {
+  return saleLineKeys(source, stockCheckId(restaurantId, externalCheckId), items);
 }
 
 /**
@@ -310,6 +364,18 @@ export interface StockTally {
   consumptionNotWritten: number;
   /** Lines this import booked whose check closed more than 72 hours ago. */
   backdatedOver72h: number;
+  /**
+   * Lines that moved stock but came with no price from the till (r57 D5):
+   * booked at the menu price for a bottle and with no revenue for a pour,
+   * and said so rather than booked as a comp.
+   */
+  priceNotSent: number;
+  /**
+   * Consumption rows booked with no cost (r57 D4): the house has recorded no
+   * cost for the item, or the cost lookup failed. They read as "cost not kept"
+   * on the check, never as a cost of 0.
+   */
+  costNotKept: number;
 }
 
 type StockFailureKind = "stock" | "queue" | "consumption";
@@ -353,6 +419,8 @@ export class StockReport {
     failed: 0,
     consumptionNotWritten: 0,
     backdatedOver72h: 0,
+    priceNotSent: 0,
+    costNotKept: 0,
   };
 
   private readonly groups = new Map<
@@ -451,6 +519,33 @@ export type SaleVolume =
 
 /** A sale volume that resolved — i.e. one that may touch stock. */
 export type ResolvedSaleVolume = Exclude<SaleVolume, { mode: "unresolved" }>;
+
+/**
+ * The unit price a till line's consumption row books (r56).
+ *
+ * The price the till rang is the price, and a rung zero is a zero: a comped
+ * glass took no money (ADR 0105 D5), so its row says none. This used to read
+ * `Number(price) || menuPrice`, which turned every comp into a sale at the
+ * item's full BOTTLE price, and a comped glass into a bottle's worth of revenue.
+ * Only a price that is not a number falls back, and only for a whole bottle:
+ * the bottle's menu price is not what a pour sells for. An absent price is
+ * null from every adapter (r57 D5), so a till that sent none books the menu
+ * price and the import says so; it is never read as a comp.
+ */
+export function consumptionUnitPrice(
+  price: unknown,
+  mode: "whole_bottle" | "volume",
+  menuPrice: number | null,
+  comped = false,
+): number | null {
+  // r57 D5: only a till that says outright the line was comped makes it one.
+  if (comped) return 0;
+  if (price !== null && price !== undefined && price !== "") {
+    const n = Number(price);
+    if (Number.isFinite(n)) return n;
+  }
+  return mode === "whole_bottle" ? menuPrice : null;
+}
 
 /**
  * Resolve one line's depletion, in the order locked by ADR 0011:
@@ -686,6 +781,50 @@ export function tallyChannels(
   };
 }
 
+/** What one ingest did, per check and per line (ADR 0281). */
+export interface PosIngestResult {
+  provider: string;
+  received: number;
+  upserted: number;
+  /** Checks per channel this import named (ADR 0302). */
+  channels: ChannelTally;
+  wineItemsDetected: number;
+  /**
+   * Checks not imported because their closed_at was present and not read
+   * (ADR 0281, founder ruling F4): no pos_checks row, no stock, no
+   * consumption, and not counted in `upserted`, `wineItemsDetected` or
+   * `stock`. errors[] names the first 50 and counts the rest. Every other
+   * check received is upserted or named in errors[] as not stored.
+   */
+  refusedUnreadableDate: number;
+  errors: string[];
+  /**
+   * What the import did to stock (ADR 0281). Before this, a refused or
+   * skipped stock write was only logged and the result read as a clean
+   * import: 811 back-filled pours moved nothing with no word here (A-029).
+   */
+  stock: StockTally;
+  /**
+   * The one bell note for this import's refused checks (ADR 0281, amended
+   * 2026-10-05). Null when nothing was refused, so no note was due;
+   * otherwise whether it was filed, to how many bells, and why not.
+   */
+  bellNote: RefusedChecksNote | null;
+  /**
+   * Closed checks refused because their house day was already brought in from
+   * a till's day export (r112 invoices-r112-g1): a day carries the till's own
+   * checks or one imported day, never both. Named in errors[].
+   */
+  refusedImportedDay: number;
+  /**
+   * Days whose imported till history these checks replaced (DD-r110-19):
+   * the trigger deleted it in each check's transaction, so the day is
+   * counted once. Null when nothing was replaced, or when the history
+   * counts could not be read (logged; the deletion does not depend on it).
+   */
+  historyReplaced: HistoryReplaced | null;
+}
+
 /**
  * PosHubService — the unified ingestion pipeline and the single POS door for
  * stock writes (SimPOS testbed plan, decision B13).
@@ -694,9 +833,10 @@ export function tallyChannels(
  * keyword heuristic) → table/server resolution → UPSERT pos_checks → stock
  * depletion via apply_stock_movement/record_glass_pour for closed checks only
  * (decision B18). Idempotent on (restaurant_id, source, external_check_id)
- * for the check row, and on `pos:{source}:{externalCheckId}:{externalItemId}
- * :{lineNo}` (decision B15) for every stock write, so webhook replays and
- * re-imports are safe.
+ * for the check row, and for every stock write on the provider's line id, or
+ * `pos:{source}:{externalCheckId}:{item}|{modifiers}|{price}:#{occurrence}`
+ * (decision B15, line identity r57 D2: never the line's position), so webhook
+ * replays and re-imports are safe.
  */
 @Injectable()
 export class PosHubService {
@@ -763,6 +903,10 @@ export class PosHubService {
     // ADR 0218: Away applies to that note. Database only, so no cycle.
     @Optional()
     private readonly areaRouting?: AreaRoutingService,
+    // DD-r110-19: names the days whose imported till history a check
+    // replaced. Optional: the trigger deletes that history either way.
+    @Optional()
+    private readonly tillHistory?: TillHistoryDays,
   ) {}
 
   getProviders() {
@@ -940,35 +1084,7 @@ export class PosHubService {
     restaurantId: string,
     providerKey: string,
     payload: unknown,
-  ): Promise<{
-    provider: string;
-    received: number;
-    upserted: number;
-    /** Checks per channel this import named (ADR 0302). */
-    channels: ChannelTally;
-    wineItemsDetected: number;
-    /**
-     * Checks not imported because their closed_at was present and not read
-     * (ADR 0281, founder ruling F4): no pos_checks row, no stock, no
-     * consumption, and not counted in `upserted`, `wineItemsDetected` or
-     * `stock`. errors[] names the first 50 and counts the rest. Every other
-     * check received is upserted or named in errors[] as not stored.
-     */
-    refusedUnreadableDate: number;
-    errors: string[];
-    /**
-     * What the import did to stock (ADR 0281). Before this, a refused or
-     * skipped stock write was only logged and the result read as a clean
-     * import: 811 back-filled pours moved nothing with no word here (A-029).
-     */
-    stock: StockTally;
-    /**
-     * The one bell note for this import's refused checks (ADR 0281, amended
-     * 2026-10-05). Null when nothing was refused, so no note was due;
-     * otherwise whether it was filed, to how many bells, and why not.
-     */
-    bellNote: RefusedChecksNote | null;
-  }> {
+  ): Promise<PosIngestResult> {
     const provider = PROVIDER_BY_KEY[providerKey];
     if (!provider) throw new Error(`Unknown POS provider '${providerKey}'`);
     const adapter = ADAPTERS[providerKey];
@@ -977,7 +1093,20 @@ export class PosHubService {
         `Provider '${providerKey}' is ${provider.status} — no adapter yet. Use 'generic_webhook' or 'csv_import' to bridge it today.`,
       );
 
-    const checks = adapter.normalize(payload);
+    return this.ingestChecks(restaurantId, providerKey, adapter.normalize(payload));
+  }
+
+  /**
+   * The ingest pipeline for checks already in the canonical shape. `ingest`
+   * normalises a provider's payload into it; the day import (r112
+   * invoices-r112-g1, `day-import.ts`) builds its checks itself, so a line
+   * with no net stays unpriced (price null) rather than the adapter's 0.
+   */
+  async ingestChecks(
+    restaurantId: string,
+    providerKey: string,
+    checks: CanonicalCheck[],
+  ): Promise<PosIngestResult> {
     const errors: string[] = [];
     const stock = new StockReport();
     if (!checks.length)
@@ -991,6 +1120,8 @@ export class PosHubService {
         errors: ["No recognizable checks in payload"],
         stock: stock.tally,
         bellNote: null,
+        historyReplaced: null,
+        refusedImportedDay: 0,
       };
 
     const [mappingLookup, tableLookup] = await Promise.all([
@@ -1016,6 +1147,12 @@ export class PosHubService {
     let refusedUnreadableDate = 0;
     const refusedChecks: RefusedCheck[] = [];
     const client = this.dbService.getClient();
+    const historyDays = this.tillHistory ? historyWindow(checks) : null;
+    const historyBefore = historyDays && this.tillHistory ? await this.tillHistory.read(restaurantId, historyDays) : null;
+    // r112 invoices-r112-g1: a day brought in from a till's day export holds
+    // that day's sales; a till check closed inside it would count them twice.
+    const importedDay = await this.importedDayWindows(restaurantId, checks);
+    let refusedImportedDay = 0;
 
     for (const check of checks) {
       try {
@@ -1042,6 +1179,14 @@ export class PosHubService {
           }
           continue;
         }
+        const inDay = importedDay.refuse(check);
+        if (inDay) {
+          refusedImportedDay++;
+          if (refusedImportedDay <= MAX_REFUSED_CHECK_LINES) {
+            errors.push(`${check.externalCheckId}: not imported, ${inDay}`);
+          }
+          continue;
+        }
         const items = check.items.map((it) => {
           const mapped = this.resolveWine(it.name, it.externalItemId, mappings);
           const is_wine =
@@ -1052,10 +1197,14 @@ export class PosHubService {
             external_item_id: it.externalItemId ?? null,
             category: it.category ?? mapped.category ?? null,
             qty: it.qty,
-            price: it.price,
+            price: it.price ?? null,
+            line_id: it.lineId ?? null,
+            modifiers: it.modifiers ?? null,
+            comped: it.comped === true,
             is_wine,
             master_wine_id: it.master_wine_id ?? mapped.masterWineId ?? null,
             inventory_id: mapped.inventoryId,
+            cocktail_id: mapped.cocktailId,
             sale_unit: mapped.saleUnit,
             sale_volume_ml: mapped.saleVolumeMl,
           };
@@ -1150,7 +1299,87 @@ export class PosHubService {
       errors,
       stock: t,
       bellNote,
+      historyReplaced: await this.historyReplacedBy(restaurantId, historyDays, historyBefore),
+      refusedImportedDay,
     };
+  }
+
+  /**
+   * The imported days (`day:YYYY-MM-DD`, source csv_import) whose window could
+   * hold one of these closed till checks, in ONE read per batch. The window is
+   * the day check's own opened_at..closed_at (the house's local 00:00 and
+   * 23:59:59), so no zone is read here. Candidates are the UTC date of each
+   * closed_at and the dates either side, which covers every zone.
+   *
+   * Fails closed: when the read fails, every closed till check in the batch
+   * is refused in words, since storing it could count a day twice.
+   */
+  async importedDayWindows(
+    restaurantId: string,
+    checks: CanonicalCheck[],
+  ): Promise<{ refuse: (c: CanonicalCheck) => string | null }> {
+    const live = checks.filter(
+      (c) => c.closedAt && !String(c.externalCheckId).startsWith("day:"),
+    );
+    const ids = new Set<string>();
+    for (const c of live) {
+      const t = Date.parse(String(c.closedAt));
+      if (!Number.isFinite(t)) continue;
+      for (const shift of [-1, 0, 1]) {
+        ids.add(`day:${new Date(t + shift * 86_400_000).toISOString().slice(0, 10)}`);
+      }
+    }
+    if (ids.size === 0) return { refuse: () => null };
+    const read = await this.dbService
+      .getClient()
+      .from("pos_checks")
+      .select("external_check_id, opened_at, closed_at")
+      .eq("restaurant_id", restaurantId)
+      .eq("source", "csv_import")
+      .in("external_check_id", [...ids]);
+    if (read?.error) {
+      const why = `whether its day was already brought in from a day export could not be read (${read.error.message}), so it was not stored`;
+      return {
+        refuse: (c) =>
+          c.closedAt && !String(c.externalCheckId).startsWith("day:") ? why : null,
+      };
+    }
+    const windows = ((read?.data ?? []) as Array<{
+      external_check_id: string;
+      opened_at: string | null;
+      closed_at: string | null;
+    }>)
+      .map((r) => ({
+        day: String(r.external_check_id).slice(4),
+        from: Date.parse(String(r.opened_at)),
+        to: Date.parse(String(r.closed_at)),
+      }))
+      .filter((w) => Number.isFinite(w.from) && Number.isFinite(w.to));
+    return {
+      refuse: (c) => {
+        if (!c.closedAt || String(c.externalCheckId).startsWith("day:")) return null;
+        const t = Date.parse(String(c.closedAt));
+        const w = windows.find((x) => t >= x.from && t <= x.to + 999);
+        return w
+          ? `${w.day} was already brought in from the till's day export, and one day never carries both`
+          : null;
+      },
+    };
+  }
+
+  private async historyReplacedBy(
+    restaurantId: string,
+    window: { from: string; to: string } | null,
+    before: Map<string, number> | null,
+  ): Promise<HistoryReplaced | null> {
+    if (!window || !this.tillHistory) return null;
+    const after = before && before.size > 0 ? await this.tillHistory.read(restaurantId, window) : before;
+    if (!before || !after) {
+      this.logger.warn(`POS ingest r=${restaurantId}: till-history day counts not read; replaced days not named`);
+      return null;
+    }
+    const replaced = sayHistoryReplaced(before, after);
+    return replaced.daysCount > 0 ? replaced : null;
   }
 
   // =========================================================================
@@ -1178,7 +1407,7 @@ export class PosHubService {
       .getClient()
       .from("pos_item_mappings")
       .select(
-        "external_item_id, item_name, category, is_wine, master_wine_id, inventory_id, sale_unit, sale_volume_ml",
+        "external_item_id, item_name, category, is_wine, master_wine_id, inventory_id, cocktail_id, sale_unit, sale_volume_ml",
       )
       .eq("restaurant_id", restaurantId)
       .in("source", [source, "*"]);
@@ -1255,6 +1484,7 @@ export class PosHubService {
     masterWineId: string | null;
     category: string | null;
     inventoryId: string | null;
+    cocktailId: string | null;
     saleUnit: string | null;
     saleVolumeMl: number | null;
   } {
@@ -1275,6 +1505,7 @@ export class PosHubService {
         masterWineId: byName.master_wine_id ?? null,
         category: byName.category ?? null,
         inventoryId: byName.inventory_id ?? null,
+        cocktailId: byName.cocktail_id ?? null,
         saleUnit: (byName.sale_unit as string | null) ?? null,
         saleVolumeMl:
           byName.sale_volume_ml == null ? null : Number(byName.sale_volume_ml),
@@ -1286,6 +1517,7 @@ export class PosHubService {
       masterWineId: null,
       category: null,
       inventoryId: null,
+      cocktailId: null,
       saleUnit: null,
       saleVolumeMl: null,
     };
@@ -1303,9 +1535,13 @@ export class PosHubService {
       name: string;
       external_item_id: string | null;
       qty: number;
-      price: number;
+      price: number | null;
+      line_id?: string | null;
+      modifiers?: string | null;
+      comped?: boolean;
       is_wine: boolean;
       inventory_id: string | null;
+      cocktail_id?: string | null;
       sale_unit: string | null;
       sale_volume_ml: number | null;
     }>,
@@ -1347,11 +1583,23 @@ export class PosHubService {
       ),
     ]);
     const inventories = inventoryRead.volumes;
+    // r57 D4: what each wine costs now, read once per check, so each line's
+    // consumption row can keep the cost it sold at.
+    const costRead = await this.loadSaleCosts(restaurantId, [
+      ...new Set(
+        items
+          .filter((it) => it.is_wine && it.inventory_id)
+          .map((it) => it.inventory_id as string),
+      ),
+    ]);
     // queueUnresolvedLine counts its own outcome into this check's report, so
     // the three queue call sites below stay exactly as they were.
     STOCK_REPORTS.set(check, report);
     tally.lines += items.length;
     const decidedBefore = decidedLines(tally);
+    // r57 D2: every line's key, worked out over the whole check, so a line's
+    // key is the same however many lines sit before it.
+    const lineKeys = stockLineKeys(restaurantId, source, check.externalCheckId, items);
 
     for (let lineNo = 0; lineNo < items.length; lineNo++) {
       const it = items[lineNo];
@@ -1362,10 +1610,30 @@ export class PosHubService {
       // with no is_wine filter. Do not read this line as "food is discarded" —
       // it isn't; only stock depletion (which food has no inventory row for)
       // is skipped here. See .planning/BEVERAGE_CATALOGUE_PLAN.md register A11.
+      //
+      // A button that names a drink recipe (pos_item_mappings.cocktail_id)
+      // draws that recipe's goods, wine or not. A dish has no recipe link yet.
+      if (it.cocktail_id) {
+        await this.applyRecipeLine(
+          restaurantId,
+          source,
+          check,
+          it as typeof it & { cocktail_id: string },
+          lineKeys[lineNo],
+          isVoid,
+          when.at,
+          report,
+          affected,
+          booked,
+        );
+        continue;
+      }
       if (!it.is_wine) continue;
 
-      const qty = Math.max(0, Math.round(Number(it.qty) || 0));
-      if (qty <= 0) continue;
+      // r57 D3: a fractional quantity (Clover by measure, 0.5) keeps its
+      // fraction. `qty` is the whole units; `frac` the share of one more.
+      const { whole: qty, frac } = splitQty(it.qty);
+      if (qty <= 0 && frac <= 0) continue;
 
       try {
         if (!it.inventory_id) {
@@ -1421,103 +1689,139 @@ export class PosHubService {
           continue;
         }
 
-        // B15: depletion idempotency key.
-        const idem = `pos:${source}:${check.externalCheckId}:${it.external_item_id ?? it.name}:${lineNo}`;
+        // B15 / r57 D2: depletion idempotency key. The provider's line id, or
+        // the item + modifiers + price + occurrence; never the line position.
+        const idem = lineKeys[lineNo];
         // Reporting label only — never arithmetic (ADR 0011).
         const label = it.sale_unit ?? resolved.mode;
+        // What one whole unit holds, for the fractional part (r57 D3).
+        const unitMl =
+          resolved.mode === "volume"
+            ? resolved.ml
+            : (inv?.bottleMl ?? RPC_DEFAULT_BOTTLE_ML);
+        // Said once per line: the till sent no price (r57 D5).
+        let priceNoted = false;
 
-        // supabase-js resolves RPC failures as { error } rather than
-        // throwing, so — as in the receiving-door bug this plan's spine
-        // repair fixed — the error field must be checked explicitly or a
-        // failed depletion reports success silently.
-        let rpcError: { message?: string } | null = null;
-        if (resolved.mode === "volume" && !isVoid) {
-          // record_glass_pour has taken an arbitrary p_pour_ml since the
-          // baseline (baseline_from_production.sql:1132); the app layer was
-          // the only binary part. It is passed explicitly rather than as null
-          // so the ml that moves stock and the ml written to the consumption
-          // log are the same number, decided here.
-          ({ error: rpcError } = await db.rpc("record_glass_pour", {
-            p_inventory_id: it.inventory_id,
-            p_pours: qty,
-            p_pour_ml: Math.round(resolved.ml),
-            p_location_id: null,
-            p_source: "pos",
-            p_reason: `POS sale (${label}): ${it.name}`,
-            p_idempotency_key: idem,
-            // ADR 0281: dated by the check, not by its arrival.
-            p_occurred_at: when.at,
-          }));
-        } else {
-          // Whole-bottle sales, and every void.
-          //
-          // B19 (unchanged, and wrong — see ADR 0011 Consequences): a partial-
-          // volume void returns `qty` WHOLE BOTTLES because record_glass_pour
-          // has no reversal mode. Voiding 5 glasses returns 5 bottles. Left as
-          // it is because B19 is a recorded decision; superseding it is the
-          // founder's call, not this change's.
-          //
-          // ADR 0093 D5 — THE VOID'S KEY IS NOT THE SALE'S KEY.
-          //
-          // `apply_stock_movement` (production definition, read 2026-09-02)
-          // opens with `SELECT id ... WHERE idempotency_key = p_idempotency_key
-          // ... IF FOUND RETURN`. Passing `idem` here — the key the SALE
-          // already wrote — therefore returned the sale's transaction id and
-          // MOVED NOTHING: a voided check stayed depleted forever, and the
-          // caller could not tell, because an idempotent hit and a real
-          // movement are the same `{ error: null }`.
-          //
-          // `${idem}:void` is derived from the sale's key rather than random,
-          // so a REPLAYED void is still idempotent — the property the sale
-          // already had, extended to the reversal.
-          //
-          // pos-hub.void-idempotency.spec.ts pins this against a mock that
-          // actually implements the early return; the older B19 tests could
-          // not see it because their mock ignores the key.
-          ({ error: rpcError } = await db.rpc("apply_stock_movement", {
-            p_inventory_id: it.inventory_id,
-            p_stock_state: "live",
-            p_delta: isVoid ? qty : -qty,
-            p_transaction_type: isVoid ? "return" : "sale",
-            p_source: "pos",
-            p_reason: `POS ${isVoid ? "void" : "sale"} (${label}): ${it.name}`,
-            p_idempotency_key: isVoid ? `${idem}:void` : idem,
-            // ADR 0141 — the house this check belongs to. `it.inventory_id`
-            // comes from a `pos_item_mappings` row read for this restaurant;
-            // the row belonging here does not make the item it names belong
-            // here, and a mis-seeded mapping used to move another house's
-            // shelf on every sale.
-            p_restaurant_id: restaurantId,
-            // ADR 0281: a sale and its void are both dated by the closed_at
-            // their check carries. A void lands on the sale's day only when
-            // the till re-sends the sale's closed_at on it; a till that
-            // stamps the void with its own time dates the return then.
-            p_occurred_at: when.at,
-          }));
-        }
+        // One stock write and its consumption row. The whole units and the
+        // fractional share of one more each have their own key, so a replay of
+        // either is a no-op.
+        const book = async (
+          part: "whole" | "fraction",
+          units: number,
+          key: string,
+        ) => {
+          // supabase-js resolves RPC failures as { error } rather than
+          // throwing, so — as in the receiving-door bug this plan's spine
+          // repair fixed — the error field must be checked explicitly or a
+          // failed depletion reports success silently.
+          let rpcError: { message?: string } | null = null;
+          if (isVoid) {
+            // A void gives back what its sale BOOKED under `key`, in the unit
+            // it was booked in -- ml of a glass or of a fraction, bottles of a
+            // bottle sale -- not by today's mapping, and at most once across
+            // every void of that sale. No booked sale is an error, never a
+            // quiet 0 (QA 8c; ADR 0011). r57's split: the whole units and the
+            // fraction were booked under their own keys, so each part is
+            // voided under its own (r109, DD-r108-21). The ml-based 10-argument
+            // overload, kept through B4's deploy window, is dropped by
+            // 20290406105500; `p_sale_key` is the only form left.
+            //
+            // ADR 0093 D5 -- THE VOID'S KEY IS NOT THE SALE'S KEY. Reusing it
+            // hit the sale's idempotent early return and moved nothing.
+            // `${key}:void` is derived from it, so a replayed void stays a
+            // no-op (pos-hub.void-idempotency.spec.ts).
+            const { data: back, error } = await db.rpc("return_glass_pour", {
+              p_restaurant_id: restaurantId,
+              p_inventory_id: it.inventory_id,
+              p_sale_key: key,
+              p_pours: part === "fraction" ? 1 : units,
+              p_idempotency_key: `${key}:void`,
+              p_occurred_at: when.at,
+            });
+            rpcError = error;
+            if (!error && Number((back as any)?.overflow_ml) > 0) {
+              this.logger.warn(
+                `Void of ${it.name}: ${(back as any).overflow_ml} ml not added back (${(back as any).reason})`,
+              );
+            }
+          } else if (part === "fraction" || resolved.mode === "volume") {
+            // record_glass_pour has taken an arbitrary p_pour_ml since the
+            // baseline (baseline_from_production.sql:1132); the app layer was
+            // the only binary part. It is passed explicitly rather than as null
+            // so the ml that moves stock and the ml written to the consumption
+            // log are the same number, decided here. A fraction is one pour of
+            // that share of the unit, in a bottle sale as in a glass sale.
+            ({ error: rpcError } = await db.rpc("record_glass_pour", {
+              p_inventory_id: it.inventory_id,
+              p_pours: part === "fraction" ? 1 : units,
+              p_pour_ml:
+                part === "fraction"
+                  ? fractionMl(unitMl, frac)
+                  : Math.round((resolved as { ml: number }).ml),
+              p_location_id: null,
+              p_source: "pos",
+              p_reason: `POS sale (${label}): ${it.name}`,
+              p_idempotency_key: key,
+              // ADR 0281: dated by the check, not by its arrival.
+              p_occurred_at: when.at,
+            }));
+          } else {
+            // Whole-bottle sales. Their voids go through return_glass_pour
+            // above, which reads what the sale booked.
+            ({ error: rpcError } = await db.rpc("apply_stock_movement", {
+              p_inventory_id: it.inventory_id,
+              p_stock_state: "live",
+              p_delta: -units,
+              p_transaction_type: "sale",
+              p_source: "pos",
+              p_reason: `POS sale (${label}): ${it.name}`,
+              p_idempotency_key: key,
+              // ADR 0141 — the house this check belongs to. `it.inventory_id`
+              // comes from a `pos_item_mappings` row read for this restaurant;
+              // the row belonging here does not make the item it names belong
+              // here, and a mis-seeded mapping used to move another house's
+              // shelf on every sale.
+              p_restaurant_id: restaurantId,
+              // ADR 0281: a sale and its void are both dated by the closed_at
+              // their check carries.
+              p_occurred_at: when.at,
+            }));
+          }
 
-        if (rpcError) {
-          this.logger.warn(
-            `Stock effect failed for ${it.name} (${label}) on check ${check.externalCheckId}: ${rpcError.message}`,
-          );
-          tally.failed++;
-          report.noteFailure(
-            "stock",
-            it.name,
-            rpcError.message,
-            check.externalCheckId,
-          );
-        } else {
-          affected.add(it.inventory_id);
+          if (rpcError) {
+            this.logger.warn(
+              `Stock effect failed for ${it.name} (${label}) on check ${check.externalCheckId}: ${rpcError.message}`,
+            );
+            tally.failed++;
+            report.noteFailure(
+              "stock",
+              it.name,
+              rpcError.message,
+              check.externalCheckId,
+            );
+            return;
+          } else {
+            affected.add(it.inventory_id as string);
+          }
           if (!isVoid) {
+            const partQty = part === "fraction" ? frac : units;
+            if (it.price === null || it.price === undefined) {
+              if (!it.comped && !priceNoted) {
+                priceNoted = true;
+                tally.priceNotSent++;
+              }
+            }
             const consumption = await this.recordConsumption(
               restaurantId,
               it,
               resolved,
               inv,
-              qty,
-              idem,
+              partQty,
+              key,
+              costRead.costs.get(it.inventory_id as string) ?? null,
+              () => tally.costNotKept++,
               when.at,
+              part,
             );
             if (consumption === "already") {
               // The consumption row under this key exists, so an earlier
@@ -1536,9 +1840,26 @@ export class PosHubService {
               }
             }
           } else {
+            // The RPC succeeded (a failure returned above), so the return is booked.
             booked();
+            // A voided line never happened (r56): the sale's consumption row
+            // goes to nothing along with its stock, or velocity, revenue and
+            // top sellers keep counting a glass nobody drank.
+            if (!(await this.voidConsumption(restaurantId, key))) {
+              tally.consumptionNotWritten++;
+              report.noteFailure(
+                "consumption",
+                it.name,
+                "the stock came back; the sale's consumption row could not be cleared, see the gateway log",
+                check.externalCheckId,
+              );
+            }
           }
-        }
+        };
+
+        if (qty > 0) await book("whole", qty, idem);
+        if (frac > 0)
+          await book("fraction", 1, qty > 0 ? `${idem}:frac` : idem);
       } catch (err: any) {
         this.logger.warn(
           `Stock effect threw for ${it.name} on check ${check.externalCheckId}: ${err?.message}`,
@@ -1575,6 +1896,84 @@ export class PosHubService {
     return tally;
   }
 
+  /** One recipe line: book its draw, or give it back on a void (recipe-sale.ts decides). */
+  private async applyRecipeLine(
+    restaurantId: string,
+    source: string,
+    check: CanonicalCheck,
+    it: {
+      name: string;
+      external_item_id: string | null;
+      qty: number;
+      price: number | null;
+      comped?: boolean;
+      cocktail_id: string;
+    },
+    saleKey: string,
+    isVoid: boolean,
+    occurredAt: string,
+    report: StockReport,
+    affected: Set<string>,
+    booked: () => void,
+  ): Promise<void> {
+    const io = supabaseRecipeIo(this.dbService.getClient());
+    try {
+      if (isVoid) {
+        const out = await voidRecipeLine(io, { restaurantId, saleKey, occurredAt });
+        if (out.kind === "returned") {
+          booked();
+          out.inventoryIds.forEach((i) => affected.add(i));
+        } else if (out.kind === "queue") {
+          await this.queueUnresolvedLine(restaurantId, source, check, it, {
+            reason: out.reason,
+            mappedInventoryId: null,
+            detail: out.detail,
+          });
+        } else if (out.kind === "failed") {
+          this.noteRecipeFailure(report, check, it.name, out.message);
+        }
+        return;
+      }
+      if (!(it.qty > 0)) return;
+      const out = await sellRecipeLine(io, {
+        restaurantId,
+        cocktailId: it.cocktail_id,
+        saleKey,
+        serves: it.qty,
+        occurredAt,
+      });
+      if (out.kind === "booked") {
+        booked();
+        out.inventoryIds.forEach((i) => affected.add(i));
+      } else if (out.kind === "replay") {
+        report.tally.alreadyBooked++;
+      } else if (out.kind === "queue") {
+        await this.queueUnresolvedLine(restaurantId, source, check, it, {
+          reason: out.reason,
+          mappedInventoryId: null,
+          detail: out.detail,
+        });
+      } else {
+        this.noteRecipeFailure(report, check, it.name, out.message);
+      }
+    } catch (err: any) {
+      this.noteRecipeFailure(report, check, it.name, err?.message ?? String(err));
+    }
+  }
+
+  private noteRecipeFailure(
+    report: StockReport,
+    check: CanonicalCheck,
+    name: string,
+    message: string,
+  ): void {
+    this.logger.warn(
+      `Recipe draw failed for ${name} on check ${check.externalCheckId}: ${message}`,
+    );
+    report.tally.failed++;
+    report.noteFailure("stock", name, message, check.externalCheckId);
+  }
+
   /**
    * Queue a line the pipeline refused to act on (decision B20, extended by
    * ADR 0011).
@@ -1603,7 +2002,8 @@ export class PosHubService {
       name: string;
       external_item_id: string | null;
       qty: number;
-      price: number;
+      price: number | null;
+      comped?: boolean;
     },
     opts: {
       reason: "unmapped" | "no_sale_volume";
@@ -1647,6 +2047,50 @@ export class PosHubService {
   }
 
   /**
+   * Zero the consumption row a voided line booked when it sold (r56).
+   *
+   * Zeroed, not deleted: the partial unique index on (restaurant_id, notes)
+   * keeps the key, so a replay of the sale after its void finds the row
+   * (23505, "already") instead of booking the line a second time. A void
+   * with no earlier sale row matches nothing and is not an error. Every
+   * reader sums quantity, volume and revenue, so a zero row counts as nothing.
+   * Returns false only when the database refused the write.
+   */
+  private async voidConsumption(
+    restaurantId: string,
+    idempotencyKey: string,
+  ): Promise<boolean> {
+    try {
+      const { error } = await this.dbService
+        .getClient()
+        .from("wine_consumption_log")
+        .update({
+          quantity: 0,
+          volume_ml: 0,
+          total_revenue: 0,
+          cost_at_sale: 0,
+        })
+        .eq("restaurant_id", restaurantId)
+        .eq("source", "pos")
+        .eq("notes", idempotencyKey);
+      if (error) {
+        this.logger.error(
+          `wine_consumption_log void FAILED for key=${idempotencyKey} ` +
+            `(r=${restaurantId}): ${error.message} [${error.code ?? "no-code"}] — ` +
+            `the voided sale still counts as consumption.`,
+        );
+        return false;
+      }
+      return true;
+    } catch (err: any) {
+      this.logger.warn(
+        `Consumption void failed for key=${idempotencyKey}: ${err?.message}`,
+      );
+      return false;
+    }
+  }
+
+  /**
    * Mirror a depleting POS sale into `wine_consumption_log`.
    *
    * That table is the demand series behind essentially all of the
@@ -1669,14 +2113,18 @@ export class PosHubService {
     item: {
       name: string;
       qty: number;
-      price: number;
+      price: number | null;
+      comped?: boolean;
       inventory_id: string | null;
     },
     resolved: ResolvedSaleVolume,
     inv: InventoryVolumes | null,
     qty: number,
     idempotencyKey: string,
+    costSource: SaleCostSource | null,
+    onCostNotKept: () => void,
     occurredAt: string,
+    part: "whole" | "fraction" = "whole",
   ): Promise<"logged" | "already" | "failed"> {
     if (!item.inventory_id) return "failed";
     try {
@@ -1695,7 +2143,12 @@ export class PosHubService {
           ? resolved.ml * qty
           : (inv?.bottleMl ?? RPC_DEFAULT_BOTTLE_ML) * qty;
       const unit = resolved.mode === "volume" ? "glass" : "bottle";
-      const unitPrice = Number(item.price) || inv?.menuPrice || null;
+      const unitPrice = consumptionUnitPrice(
+        item.price,
+        resolved.mode,
+        inv?.menuPrice ?? null,
+        item.comped === true,
+      );
 
       // Idempotent from 2026-08-24, matching the stock write it follows.
       //
@@ -1727,15 +2180,50 @@ export class PosHubService {
       // logged and nothing else noticed. The honest shape is a plain INSERT
       // with the partial unique index as the backstop: a replay raises 23505,
       // which is the idempotent no-op the upsert was meant to be.
+      // r105: a whole-bottle line reads the row apply_stock_movement just
+      // wrote under this key, so the line costs what the lots it drew cost.
+      // A pour has no such row (record_glass_pour writes no draws) and stays
+      // on the recorded WAC. A failed read says so and falls back to the WAC
+      // the line was costed at before; it is never silently a different cost.
+      let ledgerRow: SaleLedgerRow | null = null;
+      if (resolved.mode === "whole_bottle" && part === "whole" && costSource) {
+        const { data, error: ledgerError } = await db
+          .from("inventory_transactions")
+          .select("quantity_change, unit_cost, cost_total, unpriced_qty")
+          .eq("restaurant_id", restaurantId)
+          .eq("idempotency_key", idempotencyKey)
+          .maybeSingle();
+        if (ledgerError) {
+          this.logger.warn(
+            `Sale ledger row unreadable for ${item.name} (key=${idempotencyKey}): ${ledgerError.message}; the line is costed at the recorded cost instead.`,
+          );
+        } else {
+          ledgerRow = (data as SaleLedgerRow | null) ?? null;
+        }
+      }
+      const snapshot: CostSnapshot = snapshotLineCost(
+        costSource,
+        resolved.mode,
+        volumeMl,
+        inv?.bottleMl ?? null,
+        qty,
+        ledgerRow,
+        part,
+      );
       const { error } = await db.from("wine_consumption_log").insert({
         restaurant_id: restaurantId,
         inventory_id: item.inventory_id,
         wine_name: item.name,
         consumption_type: unit,
-        quantity: qty,
+        // the column is an integer count of units rung; the volume and the
+        // revenue beside it carry the exact fraction (r57 D3)
+        quantity: Math.max(1, Math.ceil(qty)),
         volume_ml: volumeMl,
         unit_price: unitPrice,
         total_revenue: unitPrice != null ? unitPrice * qty : null,
+        // r57 D4: what the line cost when it sold, kept on the row so a later
+        // invoice never moves a closed check's margin. Null = not kept.
+        ...snapshot,
         source: "pos",
         notes: idempotencyKey,
         // ADR 0281: the sale's instant, not the import's. Both columns, because
@@ -1769,6 +2257,7 @@ export class PosHubService {
         );
         return "failed";
       }
+      if (snapshot.cost_at_sale === null) onCostNotKept();
       return "logged";
     } catch (err: any) {
       this.logger.warn(
@@ -1776,6 +2265,202 @@ export class PosHubService {
       );
       return "failed";
     }
+  }
+
+  /**
+   * What each wine costs now, for the consumption rows of one check (r57 D4):
+   * the recorded unit cost by the rule every margin reader uses, and the lot
+   * it came from. An item with no recorded cost is simply absent from the
+   * map; a failed read leaves the map empty AND says so, so a whole check
+   * booked without costs is never mistaken for a check of free wine.
+   */
+  private async loadSaleCosts(
+    restaurantId: string,
+    inventoryIds: string[],
+  ): Promise<{ costs: Map<string, SaleCostSource>; error: string | null }> {
+    const costs = new Map<string, SaleCostSource>();
+    if (!inventoryIds.length) return { costs, error: null };
+    try {
+      const db = this.dbService.getClient();
+      const [inv, rollup, lots] = await Promise.all([
+        db
+          .from("restaurant_inventory")
+          .select("id, last_purchase_price")
+          .eq("restaurant_id", restaurantId)
+          .in("id", inventoryIds),
+        db
+          .from("inventory_lot_rollup")
+          .select("inventory_id, live_qty, wac, has_invoice_cost, wac_qty, invoice_qty")
+          .eq("restaurant_id", restaurantId)
+          .in("inventory_id", inventoryIds),
+        // Every live, on-hand lot, costed or not, read per item, oldest first.
+        // An unfiltered read keeps depleted lots at qty 0 and passes
+        // PostgREST's 1000-row cap, so the parts would miss live lots and the
+        // sale would be restated over a shelf the rollup never read. One past
+        // the cap is enough to say "capped". Costed and sample lots are NOT
+        // filtered here: FIFO draws every live lot, so the oldest one must be
+        // seen even when it carries no cost, or a line drawn from it would name
+        // a younger priced lot's order and be restated by a paper that never
+        // priced it (r102 F2 names the picked lot only when it is costed).
+        Promise.all(
+          inventoryIds.map((id) =>
+            db
+              .from("inventory_lots")
+              .select(
+                "id, inventory_id, qty, unit_cost, cost_provenance, source_order_id, delivery_id, received_at, stock_state",
+              )
+              .eq("restaurant_id", restaurantId)
+              .eq("inventory_id", id)
+              .eq("stock_state", "live")
+              .gt("qty", 0)
+              .order("received_at", { ascending: true })
+              .order("id", { ascending: true })
+              .limit(COST_PARTS_CAP + 1),
+          ),
+        ).then((reads) => ({
+          data: reads.flatMap((r: any) => r.data ?? []),
+          error: reads.find((r: any) => r.error)?.error ?? null,
+        })),
+      ]);
+      const failed = inv.error || rollup.error || lots.error;
+      if (failed) {
+        this.logger.error(
+          `sale cost lookup failed for ${inventoryIds.length} item(s) (r=${restaurantId}): ` +
+            `${failed.message} — this check's consumption rows are booked with no cost ` +
+            `("cost not kept") rather than a cost of 0.`,
+        );
+        return { costs, error: failed.message ?? "cost lookup failed" };
+      }
+      for (const id of inventoryIds) {
+        const source = pickSaleCostSource(
+          (inv.data || []).find((r: any) => r.id === id) ?? null,
+          (rollup.data || []).find((r: any) => r.inventory_id === id) ?? null,
+          (lots.data || []).filter((r: any) => r.inventory_id === id),
+        );
+        if (source) costs.set(id, source);
+      }
+      return { costs, error: null };
+    } catch (err: any) {
+      this.logger.error(
+        `sale cost lookup threw (r=${restaurantId}): ${err?.message}`,
+      );
+      return { costs, error: err?.message ?? "cost lookup failed" };
+    }
+  }
+
+  /**
+   * A check's cost of goods and margin, from the cost each line kept when it
+   * sold (r57 D4). Never reads a lot: a later invoice cannot move it. A read
+   * that fails throws, so the screen says the read failed rather than showing
+   * a check with no cost (ADR 0020).
+   */
+  async getCheckMargin(restaurantId: string, externalCheckId: string) {
+    const { data, error } = await this.dbService
+      .getClient()
+      .from("wine_consumption_log")
+      .select(
+        "wine_name, quantity, volume_ml, total_revenue, cost_at_sale, cost_basis, cost_source_order_id, notes, cost_source_lot_id",
+      )
+      .eq("restaurant_id", restaurantId)
+      .eq("source", "pos")
+      .like("notes", `pos:%:${externalCheckId.replace(/[\\%_]/g, "\\$&")}:%`);
+    if (error)
+      throw new Error(
+        `The check's wine lines could not be read (${error.message}); no margin is shown.`,
+      );
+    // The like narrows; the prefix decides. `pos:<source>:<check id>:`.
+    const rows = (data || []).filter((r: any) => {
+      const n = String(r.notes ?? "");
+      const at = n.indexOf(":", 4);
+      return at > 0 && n.startsWith(`${externalCheckId}:`, at + 1);
+    });
+    const facts = await this.readCheckFacts(restaurantId, externalCheckId);
+    if (facts.taxBasis) await this.readCostTaxBasis(restaurantId, rows);
+    return { externalCheckId, ...checkMarginFromRows(rows, facts) };
+  }
+
+  /**
+   * What the check itself says (r110 g5): its subtotal after discounts, every
+   * line at the price rung (food too, comped at 0), and the house's tax basis.
+   * A failed read throws (ADR 0020). A column the schema does not have yet
+   * (42703: restaurants.tax_basis before #1459) means no house could have
+   * stated it, so it reads as unset. No till states a check's tax to the hub
+   * today (CanonicalCheck has no tax field), so statedTax is null.
+   */
+  private async readCheckFacts(
+    restaurantId: string,
+    externalCheckId: string,
+  ): Promise<CheckFacts> {
+    const db = this.dbService.getClient();
+    const [check, house] = await Promise.all([
+      db
+        .from("pos_checks")
+        .select("subtotal, items, voided")
+        .eq("restaurant_id", restaurantId)
+        .eq("external_check_id", externalCheckId),
+      db.from("restaurants").select("tax_basis").eq("id", restaurantId),
+    ]);
+    if (check.error)
+      throw new Error(
+        `The check could not be read (${check.error.message}); no margin is shown.`,
+      );
+    if (house.error && house.error.code !== "42703")
+      throw new Error(
+        `The house's tax basis could not be read (${house.error.message}); no margin is shown.`,
+      );
+    const basis = house.error ? null : (house.data ?? [])[0]?.tax_basis;
+    const taxBasis: HouseTaxBasis =
+      basis === "prices_include_tax" || basis === "prices_exclude_tax"
+        ? basis
+        : null;
+    const found = (check.data ?? []) as any[];
+    // Two tills with the same check id: which subtotal is this one's is not
+    // known, so none is used.
+    if (found.length !== 1)
+      return { subtotal: null, rungTotal: null, statedTax: null, taxBasis };
+    const c = found[0];
+    const S = c.subtotal == null ? null : Number(c.subtotal);
+    let G: number | null = 0;
+    if (c.voided === true) G = 0;
+    else
+      for (const it of Array.isArray(c.items) ? c.items : []) {
+        if (it?.comped === true) continue;
+        const price = it?.price == null ? null : Number(it.price);
+        const qty = Number(it?.qty);
+        if (price === null || !Number.isFinite(price) || !Number.isFinite(qty)) {
+          G = null;
+          break;
+        }
+        G += price * qty;
+      }
+    return {
+      subtotal: S !== null && Number.isFinite(S) ? S : null,
+      rungTotal: G,
+      statedTax: null,
+      taxBasis,
+    };
+  }
+
+  /** Each costed line's lot cost_tax_basis (F3); 42703 = not stated anywhere. */
+  private async readCostTaxBasis(restaurantId: string, rows: any[]) {
+    const ids = [
+      ...new Set(rows.map((r) => r.cost_source_lot_id).filter(Boolean)),
+    ];
+    if (!ids.length) return;
+    const { data, error } = await this.dbService
+      .getClient()
+      .from("inventory_lots")
+      .select("id, cost_tax_basis")
+      .eq("restaurant_id", restaurantId)
+      .in("id", ids);
+    if (error && error.code !== "42703")
+      throw new Error(
+        `The lots' cost tax basis could not be read (${error.message}); no margin is shown.`,
+      );
+    const byId = new Map(
+      ((error ? [] : data) ?? []).map((l: any) => [l.id, l.cost_tax_basis]),
+    );
+    for (const r of rows) r.cost_tax_basis = byId.get(r.cost_source_lot_id) ?? null;
   }
 
   async upsertItemMapping(restaurantId: string, mapping: any) {
@@ -1833,6 +2518,10 @@ export class PosHubService {
       saleVolumeMl = n;
     }
 
+    // A till button may name its drink recipe instead of a shelf item
+    // (inventory r28 gap 1, slice 2): one or the other, never both.
+    const cocktailId = cocktailIdOf(mapping);
+
     const row = {
       restaurant_id: restaurantId,
       source: mapping.source || "*",
@@ -1842,6 +2531,7 @@ export class PosHubService {
       is_wine: mapping.is_wine === true,
       master_wine_id: mapping.master_wine_id ?? null,
       inventory_id: mapping.inventory_id ?? null,
+      cocktail_id: cocktailId,
       sale_unit: saleUnit,
       sale_volume_ml: saleVolumeMl,
       updated_at: new Date().toISOString(),
@@ -1862,6 +2552,14 @@ export class PosHubService {
         restaurantId,
         row.inventory_id,
         "upsertItemMapping",
+        this.logger,
+      );
+    }
+    if (row.cocktail_id) {
+      await assertCocktailBelongsToRestaurant(
+        this.dbService.getClient(),
+        restaurantId,
+        row.cocktail_id,
         this.logger,
       );
     }

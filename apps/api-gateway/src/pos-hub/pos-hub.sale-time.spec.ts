@@ -70,6 +70,12 @@ function makeDb(opts: DbOpts = {}) {
         select: () => q,
         eq: () => q,
         in: async () => ({ data: [], error: null }),
+        // the sale-cost lots read is filtered, ordered and limited at the source
+        gt: () => q,
+        not: () => q,
+        neq: () => q,
+        order: () => q,
+        limit: () => q,
         upsert: async (row: Row) => {
           if (table === "pos_checks") calls.checks.push(row);
           return { error: null };
@@ -389,10 +395,9 @@ describe("ingest dates stock and consumption by the check (A-007 / A-009)", () =
     ]);
 
     expect(calls.rpc).toHaveLength(1);
-    expect(calls.rpc[0].args).toMatchObject({
-      p_transaction_type: "return",
-      p_delta: 1,
-      p_occurred_at: AT,
+    expect(calls.rpc[0]).toMatchObject({
+      fn: "return_glass_pour",
+      args: { p_pours: 1, p_occurred_at: AT },
     });
     expect(calls.consumption).toHaveLength(0);
   });
@@ -524,6 +529,8 @@ describe("ingest says what it did to stock (A-029)", () => {
       failed: 0,
       consumptionNotWritten: 0,
       backdatedOver72h: 0,
+      priceNotSent: 0,
+      costNotKept: 1,
     });
     expect(res.errors).toEqual([]);
   });
@@ -551,6 +558,8 @@ describe("ingest says what it did to stock (A-029)", () => {
       booked: 0,
       alreadyBooked: 1,
       backdatedOver72h: 0,
+      priceNotSent: 0,
+      costNotKept: 0,
     });
     expect(again.errors).toEqual([]);
   });
@@ -681,6 +690,8 @@ describe("a closed_at the import does not read is refused, not imported (ADR 028
     failed: 0,
     consumptionNotWritten: 0,
     backdatedOver72h: 0,
+    priceNotSent: 0,
+    costNotKept: 0,
   };
 
   /** One check with a bottle and a glass line, so both RPCs would run. */
@@ -787,6 +798,8 @@ describe("a closed_at the import does not read is refused, not imported (ADR 028
       lines: 1,
       booked: 1,
       backdatedOver72h: 1,
+      priceNotSent: 0,
+      costNotKept: 1,
     });
     expect(calls.rpc).toHaveLength(1);
     expect(calls.consumption).toHaveLength(1);

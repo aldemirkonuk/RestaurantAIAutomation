@@ -54,7 +54,7 @@
  * confident about something it did not read.
  */
 
-import { useContext, useMemo, useState } from 'react'
+import { useContext, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Wordmark } from '@/components/mudavym'
@@ -156,16 +156,57 @@ export function CanonicalDocumentPage({ documentId, embedded = false }: Canonica
    * id. A FAILED read here leaves the names unknown and the shelf rows fall
    * back to the id — the proposal itself still stands, because the memory and
    * the item list are two different facts.
+   *
+   * The key names the house and NOT the paper (r41 invoices audit, gap 1): it
+   * is the house's whole list of goods, the same for every paper, and keying it
+   * by the paper read that whole list again for every paper opened. Papers in
+   * one house now share one read per minute; a write here still refreshes it
+   * (ReceiptsNext `refreshSheet`), and a paper naming a good the shared list
+   * does not have reads it again once (`namesAGoodTheListLacks` below).
    */
+  /**
+   * A paper in another money than the house costs in is held back from the
+   * price comparison, and that is the CAUSE of "not compared", so the verdict
+   * says it instead of stacking a second negative on it (r106 walk, finding 3).
+   * The two codes come with the sheet's own read, for every role (r110 F2): a
+   * code is not money, and /price-moves (which speaks landed cost) is never
+   * asked from here, so staff get the cause and no 403. That route holds every
+   * line back exactly when the two known codes differ, so this is its verdict.
+   * Said only where the receipts note sits (embedded). An unknown code says
+   * nothing; a failed read is in failedRead.
+   */
+  const money = q.data?.money
+  const foreignMoney =
+    embedded &&
+    money?.paperCurrency &&
+    money?.houseCurrency &&
+    money.paperCurrency !== money.houseCurrency &&
+    (q.data?.canonical.layer1.lines.length ?? 0) > 0
+      ? `Prices are in ${money.paperCurrency} and the house costs in ${money.houseCurrency}, so none were compared against earlier costs.`
+      : null
+
   const itemsQ = useQuery({
-    queryKey: ['canonical-document-items', rid, id],
+    queryKey: ['canonical-document-items', rid],
     queryFn: () => getInventory(),
     staleTime: 60_000,
   })
   const itemName = (inventoryId: string): string | null => {
     const it = (itemsQ.data ?? []).find((x) => x.id === inventoryId)
-    if (!it) return null
-    if (!it.wineName) return null
+    if (!it) {
+      // Never the raw id. A failed read and a read still on its way are said
+      // as what they are; only a finished read that lacks the id falls to the
+      // shelf row's own "does not name" wording.
+      if (itemsQ.isError) return 'an item (the names could not be loaded)'
+      if (itemsQ.isPending) return 'an item (its name is loading)'
+      return null
+    }
+    if (!it.wineName) {
+      // A food or supply good has no wine name; the house's own name for it
+      // is the row's `display_name` (the gateway sends the raw row). A bottle
+      // size or vintage is a wine fact, so none is added to it.
+      const own = (it as { display_name?: string | null }).display_name
+      return typeof own === 'string' && own.trim() ? own.trim() : null
+    }
     const vintage = it.wineVintage ? ` ${it.wineVintage}` : ''
     const size = it.bottleSizeMl ? ` · ${it.bottleSizeMl} ml` : ''
     return `${it.wineName}${vintage}${size}`
@@ -211,6 +252,28 @@ export function CanonicalDocumentPage({ documentId, embedded = false }: Canonica
   const fetchedAt = q.dataUpdatedAt || Date.now()
   const res = q.data
   const doc = res?.canonical
+
+  /**
+   * The shared list was read before this paper opened, and this paper names a
+   * good it does not have — one added since (a pairing on another paper, a new
+   * good on /inventory). Read the list again, ONCE: a list read after the
+   * paper opened is final for this paper, so a good the list will never hold
+   * (one taken off the shelves) cannot make it read in a loop.
+   */
+  const openedAt = useMemo(() => Date.now(), [id])
+  const namesAGoodTheListLacks =
+    !!doc &&
+    !!itemsQ.data &&
+    !itemsQ.isFetching &&
+    itemsQ.dataUpdatedAt < openedAt &&
+    doc.layer2.lines.some((l) =>
+      [l.inventoryId, l.proposedInventoryId].some(
+        (gid) => !!gid && !itemsQ.data!.some((x) => x.id === gid),
+      ),
+    )
+  useEffect(() => {
+    if (namesAGoodTheListLacks) void itemsQ.refetch()
+  }, [namesAGoodTheListLacks])
 
   /**
    * The delivery this document sits on — the FIRST one, and only when there is
@@ -470,6 +533,26 @@ export function CanonicalDocumentPage({ documentId, embedded = false }: Canonica
         </p>
       ) : null}
 
+      {/* B4 verify 3: the blank prices below are about who is reading, not
+          about the paper, and the page says so before anyone reads them. */}
+      {res.amountsWithheld ? (
+        <p
+          data-testid="amounts-withheld"
+          style={{
+            fontSize: 10.5,
+            lineHeight: 1.4,
+            color: 'var(--ink-2, #4F473C)',
+            border: '1px dashed var(--paper-2, #EAE4D8)',
+            borderRadius: 8,
+            padding: '6px 10px',
+            marginBottom: 8,
+          }}
+        >
+          Prices, tax and totals on this paper are kept for the house&rsquo;s owners and managers. The goods, the
+          counts and the original are here.
+        </p>
+      ) : null}
+
       {res.failedRead?.length ? (
         <p
           role="alert"
@@ -523,7 +606,7 @@ export function CanonicalDocumentPage({ documentId, embedded = false }: Canonica
       )}
 
       {/* B on top — the verdict, before anything else. */}
-      <VerdictBlock doc={doc} states={states} />
+      <VerdictBlock doc={doc} states={states} foreignMoney={foreignMoney} amountsWithheld={!!res.amountsWithheld} />
 
       {/* C's spine — collapsed at ≤ 2 documents, absent at none. */}
       <div style={{ marginTop: 10 }}>
@@ -650,14 +733,25 @@ export function CanonicalDocumentPage({ documentId, embedded = false }: Canonica
               selectedLine={selectedLine}
               onSelectLine={(i) => setSelectedLine(i)}
               corrections={res.corrections}
-              onCorrect={(path, label) => {
-                setWriteError(null)
-                setCorrecting({ path, label })
-              }}
-              onVerify={(path, label) => {
-                setWriteError(null)
-                setTicking({ path, label })
-              }}
+              /* Correcting and ticking a field are an owner's or a manager's
+                 acts (the gateway refuses anyone else in words); a reader the
+                 amounts are withheld from is not offered them. */
+              onCorrect={
+                res.amountsWithheld
+                  ? undefined
+                  : (path, label) => {
+                      setWriteError(null)
+                      setCorrecting({ path, label })
+                    }
+              }
+              onVerify={
+                res.amountsWithheld
+                  ? undefined
+                  : (path, label) => {
+                      setWriteError(null)
+                      setTicking({ path, label })
+                    }
+              }
               onLinkItem={linkItem}
               itemName={itemName}
               itemVintage={itemVintage}

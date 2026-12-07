@@ -7,6 +7,7 @@ import {
   trigramSimilarity,
 } from "../procurement/documents/line-matcher";
 import { PosHubService } from "./pos-hub.service";
+import { foldUsageItems, historyItemId, normItemName, type HistoryUsage } from "./history-pars";
 
 /**
  * Catalog matcher — SimPOS testbed plan, decisions D32-39.
@@ -61,6 +62,13 @@ type MatchMethod = "external_id" | "sku" | "trigram";
 const SALES_SOURCE_BY_PULL_SOURCE: Record<string, string> = {
   simpos: "generic_webhook",
 };
+
+/**
+ * r112 onboarding g1: the till's past sales (pos_sales_history) as a catalog.
+ * Its items are names, keyed by name not by day (historyItemId), and a mapping
+ * of one is read by the par proposals only: no live check carries that id.
+ */
+export const HISTORY_SOURCE = "history";
 
 function salesSourceFor(pullSource: string): string {
   return SALES_SOURCE_BY_PULL_SOURCE[pullSource] ?? pullSource;
@@ -184,9 +192,10 @@ export class CatalogMatcherService {
     restaurantId: string,
     source: string,
   ): Promise<PosCatalogPullItem[]> {
+    if (source === HISTORY_SOURCE) return this.pullHistoryCatalog(restaurantId);
     if (source !== "simpos") {
       throw new Error(
-        `Catalog pull for source '${source}' is not implemented — only 'simpos' is wired in this testbed.`,
+        `Catalog pull for source '${source}' is not implemented — only 'simpos' and 'history' are wired.`,
       );
     }
     const db = this.dbService.getClient();
@@ -203,6 +212,34 @@ export class CatalogMatcherService {
       vintage: row.vintage ?? null,
       sizeMl: row.size_ml ?? null,
     }));
+  }
+
+  /**
+   * The till's past item names, summed in SQL (never raw rows: 90 days x 300
+   * items is past the 1,000-row cap). A name some mapping already links to a
+   * good, by any source, is left out: the par proposals read it already.
+   */
+  private async pullHistoryCatalog(restaurantId: string): Promise<PosCatalogPullItem[]> {
+    const db = this.dbService.getClient();
+    const { data, error } = await db.rpc("history_item_usage", { p_restaurant_id: restaurantId });
+    if (error) throw new Error(error.message);
+    const usage = (data ?? { items: [] }) as HistoryUsage;
+    const linked = new Set<string>();
+    for (let from = 0; ; from += 1000) {
+      const { data: rows, error: mapError } = await db
+        .from("pos_item_mappings")
+        .select("item_name")
+        .eq("restaurant_id", restaurantId)
+        .not("inventory_id", "is", null)
+        .order("id", { ascending: true })
+        .range(from, from + 999);
+      if (mapError) throw new Error(mapError.message);
+      for (const r of rows ?? []) if (r.item_name) linked.add(normItemName(r.item_name));
+      if (!rows || rows.length < 1000) break;
+    }
+    return foldUsageItems(usage.items ?? [])
+      .filter((item) => !linked.has(item.item_norm))
+      .map((item) => ({ externalItemId: historyItemId(item.item_norm), itemName: item.item_name }));
   }
 
   // ===========================================================================
@@ -238,14 +275,22 @@ export class CatalogMatcherService {
     source: string,
   ): Promise<Set<string>> {
     const db = this.dbService.getClient();
-    const { data, error } = await db
-      .from("pos_item_mappings")
-      .select("external_item_id")
-      .eq("restaurant_id", restaurantId)
-      .in("source", [source, "*"])
-      .not("inventory_id", "is", null);
-    if (error) throw new Error(error.message);
-    return new Set((data || []).map((r: any) => r.external_item_id));
+    // A button mapped to a drink recipe (cocktail_id, inventory r28 gap 1
+    // slice 2) is mapped too: auto-map must never overwrite it with a shelf
+    // item it happens to match by name. Two reads, one per link, so each keeps
+    // its own server-side filter.
+    const mapped = new Set<string>();
+    for (const col of ["inventory_id", "cocktail_id"] as const) {
+      const { data, error } = await db
+        .from("pos_item_mappings")
+        .select("external_item_id")
+        .eq("restaurant_id", restaurantId)
+        .in("source", [source, "*"])
+        .not(col, "is", null);
+      if (error) throw new Error(error.message);
+      for (const r of data || []) mapped.add((r as any).external_item_id);
+    }
+    return mapped;
   }
 
   // ===========================================================================

@@ -15,6 +15,7 @@ import {
 } from "@nestjs/common";
 import { Interval } from "@nestjs/schedule";
 import { currencyCode, isIso4217 } from "../common/iso-4217";
+import { moneyIn } from "../common/money-in";
 import { DatabaseService } from "../database/database.service";
 import { EventsService } from "../events/events.service";
 import { InventoryLedgerService } from "../inventory-ledger/inventory-ledger.service";
@@ -44,6 +45,7 @@ import {
 } from "./delivery-item-to-name";
 import { assertInventoryBelongsToRestaurant } from "../common/tenant/assert-inventory-belongs-to-restaurant";
 import { assertProviderBelongsToRestaurant } from "../common/tenant/assert-provider-belongs-to-restaurant";
+import { canonicalMessageId } from "../communications/rfc822-message-id";
 import { EventType, SourcePage } from "../events/dto/event.dto";
 import {
   CreateOrderDto,
@@ -212,6 +214,7 @@ import {
 // no module wiring — so the one rule that decides whether a key names a bottle
 // lives in exactly one place and this file cannot drift from it.
 import { IdentityKeyRow, joinByExactKey } from "../vendor-intel/identity-join";
+import { houseFromName } from "../communications/house-from-name";
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -380,6 +383,11 @@ export function describeConfirmedOrderTerms(input: {
   finalPrice: number | null;
   /** The line's stated price unit, when it has one. NULL keeps phase 0's sentence. */
   statedPriceUnit?: StatedPriceUnit | null;
+  /**
+   * The money the price is in (the agreement line's own currency). NULL prints
+   * the figure bare: a dollar sign here told a lira vendor a price in dollars.
+   */
+  currency?: string | null;
 }): string {
   const unit = (input.unitType ?? "").trim() || "unit";
   const isBottle = unit === "bottle";
@@ -396,13 +404,14 @@ export function describeConfirmedOrderTerms(input: {
     ? describeAgreedPrice({
         price: input.finalPrice,
         stated: input.statedPriceUnit,
+        say: (n) => moneyIn(n, input.currency),
       })
     : null;
 
   const priceLine = statedPrice
     ? ` at ${statedPrice}`
     : input.finalPrice != null
-      ? ` at $${Number(input.finalPrice).toFixed(2)} per ${unit}`
+      ? ` at ${moneyIn(Number(input.finalPrice), input.currency)} per ${unit}`
       : "";
 
   // Nothing to ask about when the unit IS the bottle, or when the pack is known.
@@ -470,6 +479,26 @@ interface ProcurementOrderRow {
    * column list has not learned the order names no currency.
    */
   currency?: string | null;
+}
+
+/**
+ * How much of a letter's body the Letters list carries per row (perf p4 s6).
+ * No screen prints a list body today, so nothing shows a clipped letter as if
+ * it were whole; a screen that prints one needs a whole-letter read (with
+ * ADR 0167's role gate) built alongside it.
+ */
+export const HISTORY_LIST_CLIP_CHARS = 240;
+
+function isClipped(text: string | null): boolean {
+  return text !== null && text.length > HISTORY_LIST_CLIP_CHARS;
+}
+
+function clipForList(text: string | null): string | null {
+  if (!isClipped(text)) return text;
+  let end = HISTORY_LIST_CLIP_CHARS;
+  const last = (text as string).charCodeAt(end - 1);
+  if (last >= 0xd800 && last <= 0xdbff) end -= 1; // never split a surrogate pair
+  return (text as string).slice(0, end);
 }
 
 /**
@@ -597,6 +626,22 @@ export interface NeverArrivedCreditClaimResult {
     currency: string | null;
     state: string;
   };
+}
+
+/**
+ * r102 F3: the paper's currency and the order's, when BOTH are stated and they
+ * differ. Then the paper's unit cost is a different money from the estimate it
+ * would replace, and no lot or closed check may be set to it. Null when they
+ * agree, or when either side states nothing: an order with no currency cannot
+ * tell, so that case keeps today's behaviour.
+ */
+function statedCurrenciesDiffer(currencies?: {
+  invoice?: string | null;
+  order?: string | null;
+}): { invoice: string; order: string } | null {
+  const invoice = currencies?.invoice?.trim().toUpperCase() || null;
+  const order = currencies?.order?.trim().toUpperCase() || null;
+  return invoice && order && invoice !== order ? { invoice, order } : null;
 }
 
 @Injectable()
@@ -771,7 +816,9 @@ export class ProcurementService {
       restaurantId,
       providerId: row.provider_id || (order as any).provider_id,
       gmailThreadId: row.gmail_thread_id || null,
-      inboundRfc822MessageId: row.message_id || headers.message_id || null,
+      inboundRfc822MessageId:
+        canonicalMessageId(row.message_id) ||
+        canonicalMessageId(headers.message_id),
       inboundReferences: headers.references || null,
       inboundSubject: headers.subject || null,
       inboundAttachments: inboundAttachments.length
@@ -1115,6 +1162,9 @@ export class ProcurementService {
       ProcurementOrderStatus.CONFIRMED,
       ProcurementOrderStatus.IN_TRANSIT,
       ProcurementOrderStatus.DELIVERED,
+      // A part delivery's remainder is a backorder the supplier owes: a hold
+      // to the same vendor must not rewrite its quantity (r110 inventory fix).
+      ProcurementOrderStatus.PARTIALLY_RECEIVED,
       ProcurementOrderStatus.COMPLETED,
       ProcurementOrderStatus.CANCELLED,
       ProcurementOrderStatus.REJECTED,
@@ -1154,6 +1204,21 @@ export class ProcurementService {
       }
 
       existing = existingRows?.[0] as any | undefined;
+    }
+
+    // A `draftOnly` press (the first count's "draft these") only wants an open
+    // order to exist. When one already does, whatever status it is in (APPROVED,
+    // a standing recurrence parent, PARTIALLY_RECEIVED), it is the house's order
+    // and the press carries no unit and no price, so folding it in would turn
+    // "5 cases at 18" into "4 bottles at 0" without a word. Return it as it is.
+    if (existing && dto.providerId && dto.draftOnly === true) {
+      return this.mapOrderRow({
+        ...existing,
+        wine_name:
+          existing.inventory?.wine_name ||
+          (existing.inventory as any)?.wine?.name ||
+          null,
+      } as ProcurementOrderRow);
     }
 
     if (existing && dto.providerId) {
@@ -1366,7 +1431,16 @@ export class ProcurementService {
     // delivered and invoiced. That is the single most damaging thing this
     // method could do, and before `alreadyFulfilled` existed the retroactive
     // path had no way to say "do not".
-    if (dto.providerId && this.orchestratorService && !fulfilled) {
+    //
+    // Never for a `draftOnly` order either (r111 onboarding-g1). The first
+    // stock count drafts the house's first orders for a person to look at on
+    // Orders; the draft the orchestrator stages here is the one that can go to
+    // the vendor on its own (AUTO_SEND), which is exactly what "Nothing is
+    // sent" promises will not happen. Only a stated `true` skips it (the DTO's
+    // @IsBoolean refuses anything else), so an order that omits the flag keeps
+    // today's behaviour.
+    const draftOnly = dto.draftOnly === true;
+    if (dto.providerId && this.orchestratorService && !fulfilled && !draftOnly) {
       // Resolve provider name and restaurant name in parallel.
       let resolvedProviderName = "";
       let resolvedRestaurantName = "";
@@ -5761,7 +5835,11 @@ export class ProcurementService {
     orderId: string,
     userId: string,
     match: MatchResult,
-    order?: { provider_id?: string | null; currency?: string | null } | null,
+    order?: {
+      provider_id?: string | null;
+      currency?: string | null;
+      inventory_id?: string | null;
+    } | null,
   ): Promise<void> {
     try {
       const claim = draftClaimFromMatch(match);
@@ -5785,6 +5863,21 @@ export class ProcurementService {
       };
       if (order?.currency) insertRow.currency = order.currency;
 
+      // A price claim names the invoice line it is about. The credit re-cost
+      // (DD-r109-29) acts only on a claim that carries document_id and
+      // document_line_id; without them a credited price claim changes no cost.
+      if (claim.reason === "price_variance" && order?.inventory_id) {
+        const at = await this.invoiceLineOfOrder(
+          restaurantId,
+          orderId,
+          order.inventory_id,
+        );
+        if (at) {
+          insertRow.document_id = at.documentId;
+          insertRow.document_line_id = at.lineId;
+        }
+      }
+
       const { error } = await this.databaseService.supabase
         .from("procurement_credits")
         .insert(insertRow);
@@ -5798,6 +5891,55 @@ export class ProcurementService {
         );
     } catch (err: any) {
       this.logger.warn(`openCreditClaim threw for ${orderId}: ${err?.message}`);
+    }
+  }
+
+  /**
+   * The one invoice line this order's item was billed on: order -> its
+   * deliveries -> the papers attached as invoice -> the lines of this item.
+   * Exactly one line or nothing: two lines for the item are not a guess to
+   * make, and a failed read is logged and leaves the claim unlinked (the
+   * credit re-cost then says "the claim names no invoice line", ADR 0020).
+   */
+  private async invoiceLineOfOrder(
+    restaurantId: string,
+    orderId: string,
+    inventoryId: string,
+  ): Promise<{ documentId: string; lineId: string } | null> {
+    try {
+      const db = this.databaseService.supabase;
+      const deliveries = await db
+        .from("deliveries")
+        .select("id")
+        .eq("restaurant_id", restaurantId)
+        .eq("order_id", orderId);
+      if (deliveries.error) throw new Error(deliveries.error.message);
+      const deliveryIds = ((deliveries.data ?? []) as { id: string }[]).map((d) => d.id);
+      if (!deliveryIds.length) return null;
+      const attached = await db
+        .from("document_deliveries")
+        .select("document_id")
+        .in("delivery_id", deliveryIds)
+        .eq("role", "invoice");
+      if (attached.error) throw new Error(attached.error.message);
+      const docIds = [
+        ...new Set(((attached.data ?? []) as { document_id: string }[]).map((r) => r.document_id)),
+      ];
+      if (!docIds.length) return null;
+      const lines = await db
+        .from("procurement_document_lines")
+        .select("id, document_id")
+        .eq("restaurant_id", restaurantId)
+        .in("document_id", docIds)
+        .eq("inventory_id", inventoryId);
+      if (lines.error) throw new Error(lines.error.message);
+      const rows = (lines.data ?? []) as { id: string; document_id: string }[];
+      return rows.length === 1 ? { documentId: rows[0].document_id, lineId: rows[0].id } : null;
+    } catch (err: any) {
+      this.logger.warn(
+        `invoiceLineOfOrder failed for order ${orderId}; the claim opens without a line: ${err?.message}`,
+      );
+      return null;
     }
   }
 
@@ -6001,6 +6143,10 @@ export class ProcurementService {
     reason: string,
     unitCost?: number | null,
     userId?: string | null,
+    // r102 F3: the paper's currency and the order's. When both are stated and
+    // differ, the unit cost is a different money from the estimate it would
+    // be set against, so no lot takes it and no closed check is restated.
+    currencies?: { invoice?: string | null; order?: string | null },
   ): Promise<void> {
     // TENANCY. `apply_stock_movement` derives restaurant_id from the inventory
     // row it is pointed at, not from the caller — so an id this method does not
@@ -6025,6 +6171,22 @@ export class ProcurementService {
       `verifyReceipt on order ${orderId}`,
       this.logger,
     );
+
+    // A PRICE IN ANOTHER MONEY IS NOT A COST (r102 F3). A USD 12.50 estimate
+    // revalued to a TRY 400 paper is a 32x cost on every bottle left and on
+    // every closed check. One guard, ahead of every write that takes the
+    // price: the lot keeps its cost, no closed check is restated, and extra
+    // bottles are booked with no cost (the column's 'estimated') rather than
+    // at a number in the wrong money. The count still moves.
+    const foreignMoney = statedCurrenciesDiffer(currencies);
+    if (foreignMoney && unitCost != null) {
+      this.logger.warn(
+        `verifyReceipt for ${inventoryId} on order ${orderId}: the invoice is in ${foreignMoney.invoice}, ` +
+          `the order in ${foreignMoney.order}; the lot cost was not changed and no closed check was restated` +
+          (delta > 0 ? `, and the ${delta} extra bottles were booked with no cost.` : "."),
+      );
+      unitCost = null;
+    }
 
     // QUANTITY FIRST, THEN PRICE. The two are separate writes because they are
     // separate facts: `apply_stock_movement` only ever creates or consumes
@@ -6175,7 +6337,114 @@ export class ProcurementService {
           bottlesRevalued: (receipt as any)?.bottles_revalued ?? 0,
         });
       }
+
+      // THE SALES ALREADY RUNG UP FROM THIS DELIVERY (r102). A pour sold
+      // before the paper was checked kept the delivery's estimate on its own
+      // row, and revaluing the lot does not reach it. Restate those rows to
+      // the invoice's cost, keeping the old figure in an audit row. It runs
+      // even when no live lot is left: that is exactly the case where every
+      // bottle was already poured and sold. Idempotent, so a retry is safe.
+      // A paper in another money never gets here: the guard above cleared
+      // unitCost before the first write.
+      const { data: restated, error: restateError } =
+        await this.databaseService.supabase.rpc("restate_sale_cost", {
+          p_restaurant_id: restaurantId,
+          p_inventory_id: inventoryId,
+          p_source_order_id: orderId,
+          p_unit_cost: unitCost,
+          p_performed_by: userId ?? null,
+        });
+      if (restateError) {
+        this.logger.error(
+          `verifyReceipt could not restate sales for ${inventoryId} on order ${orderId}: ${restateError.message}`,
+        );
+        throw new UnprocessableEntityException(
+          `The price was corrected but the sales already rung up from this delivery were not restated, for item ${inventoryId}: ${restateError.message}`,
+        );
+      }
+      const salesRestated = (restated as any)?.rows_restated ?? 0;
+      // r109 g1: a sale with over 20 lots on the shelf is never restated.
+      const salesCapped = (restated as any)?.rows_capped ?? 0;
+      if (salesCapped > 0) {
+        this.logger.warn(
+          `verifyReceipt left ${salesCapped} sale(s) of ${inventoryId} unrestated on order ${orderId}: ` +
+            `more than 20 lots were on the shelf when they sold, so their cost stays as it was read.`,
+        );
+      }
+      if (salesRestated > 0) {
+        this.logger.log({
+          message: "Receipt verification restated sales",
+          orderId,
+          inventoryId,
+          unitCost,
+          salesRestated,
+        });
+      }
+
+      // r110 g3: the sales of this good that sold with NO cost are costed by
+      // the first checked paper for it, under their own basis word.
+      await this.costUnpricedSales(restaurantId, inventoryId, orderId, unitCost, userId);
     }
+  }
+
+  /**
+   * Cost the sales of one good that sold with no cost (r110 g3), from this
+   * checked paper's per-bottle landed cost. Only in the house's own currency:
+   * a paper in another currency, or one whose currency or the house's is not
+   * stated, costs nothing here and says why (DD-r105-19). Never converted.
+   * First seal wins in cost_unpriced_sales; a failure throws like the restate.
+   */
+  async costUnpricedSales(
+    restaurantId: string,
+    inventoryId: string,
+    orderId: string,
+    unitCost: number,
+    userId?: string | null,
+  ): Promise<{ rowsCosted: number; refused: string | null }> {
+    const db = this.databaseService.supabase;
+    const [order, house] = await Promise.all([
+      db
+        .from("procurement_orders")
+        .select("currency")
+        .eq("id", orderId)
+        .eq("restaurant_id", restaurantId),
+      db.from("restaurants").select("currency").eq("id", restaurantId),
+    ]);
+    if (order.error || house.error)
+      throw new UnprocessableEntityException(
+        `The paper's currency could not be read, so the sales of item ${inventoryId} that sold with no cost were not costed: ${(order.error ?? house.error)?.message}`,
+      );
+    const paper = String((order.data ?? [])[0]?.currency ?? "").trim().toUpperCase();
+    const home = String((house.data ?? [])[0]?.currency ?? "").trim().toUpperCase();
+    if (!paper || !home || paper !== home) {
+      const refused =
+        !paper || !home
+          ? "the paper's or the house's currency is not stated, so the sales that sold with no cost were not costed from it"
+          : `a paper in ${paper} costs nothing in a ${home} house, so the sales that sold with no cost were not costed from it`;
+      this.logger.warn(`verifyReceipt order ${orderId}, item ${inventoryId}: ${refused}`);
+      return { rowsCosted: 0, refused };
+    }
+    const { data, error } = await db.rpc("cost_unpriced_sales", {
+      p_restaurant_id: restaurantId,
+      p_inventory_id: inventoryId,
+      p_order_id: orderId,
+      p_unit_cost: unitCost,
+      p_performed_by: userId ?? null,
+    });
+    if (error)
+      throw new UnprocessableEntityException(
+        `The price was corrected but the sales of item ${inventoryId} that sold with no cost were not costed: ${error.message}`,
+      );
+    const rowsCosted = (data as any)?.rows_costed ?? 0;
+    if (rowsCosted > 0)
+      this.logger.log({
+        message: "Receipt verification costed sales that sold with no cost",
+        orderId,
+        inventoryId,
+        unitCost,
+        rowsCosted,
+      });
+    return { rowsCosted, refused: null };
   }
 
   /**
@@ -6323,7 +6592,45 @@ export class ProcurementService {
           receivingPriceNeedsACurrency(body.invoiceUnitPrice),
         );
 
-      const held = await this.heldInvoiceForOrder(restaurantId, orderId);
+    }
+
+    // The four reads below need only the order row, so they start together
+    // (perf p8 s5: about three round trips saved per verify) and are awaited in
+    // the order they used to run, so the first refusal is the same one as
+    // before: the held-invoice 409, then the ledger 503. Reads only; every
+    // write below stays serial. A read that rejects while an earlier one is
+    // being awaited must not surface as an unhandled rejection.
+    const heldRead =
+      body.invoiceUnitPrice != null
+        ? this.heldInvoiceForOrder(restaurantId, orderId)
+        : null;
+    // The immutable ledger states bottles and retains receipts after stock is
+    // consumed. It is also what "received" MEANS (ADR 0192), so the correction
+    // below is measured against the same number every screen shows.
+    const bookedRead =
+      hasMatchFields && orderRow.inventory_id
+        ? readBookedOrderBottles(
+            this.databaseService.supabase,
+            restaurantId,
+            orderId,
+            orderRow.inventory_id,
+          )
+        : Promise.resolve(0);
+    // The order's own unit, which every comparison below is anchored to. It was
+    // sitting on the row this method already reads and was never looked at:
+    // `computeMatch` got `quantity` as a bare number, so an order placed in
+    // cases of 12 and invoiced in bottles produced a confident wrong verdict.
+    const unitsRead = this.resolveOrderMatchUnits(
+      restaurantId,
+      orderId,
+      orderRow as any,
+    );
+    const agreedRead = this.readAgreedLine(restaurantId, orderId);
+    for (const read of [heldRead, bookedRead, unitsRead, agreedRead])
+      read?.catch(() => undefined);
+
+    if (heldRead) {
+      const held = await heldRead;
       if (held)
         throw new ConflictException(
           receivingPriceRefusal({
@@ -6334,29 +6641,10 @@ export class ProcurementService {
         );
     }
 
-    // The immutable ledger states bottles and retains receipts after stock is
-    // consumed. It is also what "received" MEANS (ADR 0192), so the correction
-    // below is measured against the same number every screen shows.
-    const stockedQtyInBottles =
-      hasMatchFields && orderRow.inventory_id
-        ? await readBookedOrderBottles(
-            this.databaseService.supabase,
-            restaurantId,
-            orderId,
-            orderRow.inventory_id,
-          )
-        : 0;
+    const stockedQtyInBottles = await bookedRead;
     const orderedQty = (orderRow as any).quantity ?? 0;
 
-    // The order's own unit, which every comparison below is anchored to. It was
-    // sitting on the row this method already reads and was never looked at:
-    // `computeMatch` got `quantity` as a bare number, so an order placed in
-    // cases of 12 and invoiced in bottles produced a confident wrong verdict.
-    const orderUnits = await this.resolveOrderMatchUnits(
-      restaurantId,
-      orderId,
-      orderRow as any,
-    );
+    const orderUnits = await unitsRead;
 
     // THE AGREED PRICE, IN THE UNIT THE COMPARISON IS IN — ADR 0119 phase 2.
     //
@@ -6380,7 +6668,7 @@ export class ProcurementService {
     //                                    the confident wrong verdict this
     //                                    module exists to end; `null` reads as
     //                                    "not evaluated", which is true.
-    const agreedLine = await this.readAgreedLine(restaurantId, orderId);
+    const agreedLine = await agreedRead;
     const headerPrice =
       (orderRow as any).final_price ??
       (orderRow as any).negotiated_price ??
@@ -6679,6 +6967,10 @@ export class ProcurementService {
         // really cost rather than what we expected it to.
         match.effectiveUnitCost,
         userId,
+        {
+          invoice: body.invoiceCurrency,
+          order: (orderRow as any).currency,
+        },
       );
     }
 
@@ -6764,13 +7056,13 @@ export class ProcurementService {
           ? "The agreement also names money outside the price of the wine: " +
             [
               agreedFees.allowance !== null
-                ? `an allowance of $${agreedFees.allowance.toFixed(2)}`
+                ? `an allowance of ${moneyIn(agreedFees.allowance, agreedLine.currency)}`
                 : null,
               agreedFees.deposit !== null
-                ? `a deposit of $${agreedFees.deposit.toFixed(2)}`
+                ? `a deposit of ${moneyIn(agreedFees.deposit, agreedLine.currency)}`
                 : null,
               agreedFees.freight !== null
-                ? `freight of $${agreedFees.freight.toFixed(2)}`
+                ? `freight of ${moneyIn(agreedFees.freight, agreedLine.currency)}`
                 : null,
             ]
               .filter(Boolean)
@@ -6820,7 +7112,11 @@ export class ProcurementService {
         orderId,
         userId,
         match,
-        orderRow as { provider_id?: string | null; currency?: string | null },
+        orderRow as {
+          provider_id?: string | null;
+          currency?: string | null;
+          inventory_id?: string | null;
+        },
       );
 
     const { data, error } = await this.databaseService.supabase
@@ -6834,6 +7130,54 @@ export class ProcurementService {
     if (error) {
       this.logger.error(`verifyReceipt status update failed: ${error.message}`);
       throw error;
+    }
+
+    // A SECOND SWEEP OF THE SALES FROM THIS DELIVERY (r103). A till sale that
+    // read its cost before revalue_lot and inserted its row after the first
+    // restate keeps the delivery's estimate, and nothing would ever move it.
+    // Running the same idempotent restatement once more, now that the receipt
+    // is verified, catches a sale that landed in that window. It narrows the
+    // window to the few calls between here and the first pass; it does not
+    // close it (that needs the sale insert to read a verified order's cost).
+    // Best effort: the receipt is already verified, so a failure is logged and
+    // never undoes it. A paper in another money is not swept either (r102 F3,
+    // #2531): its unit cost is a different money from the estimate the sales
+    // carry, so the sweep must refuse it exactly as the first pass does. Both
+    // currencies must be stated and differ; an order that states none cannot
+    // tell, and keeps today's behaviour.
+    const sweepInvoiceMoney =
+      (body.invoiceCurrency as string | null | undefined)
+        ?.trim()
+        .toUpperCase() || null;
+    const sweepOrderMoney =
+      ((orderRow as any).currency as string | null | undefined)
+        ?.trim()
+        .toUpperCase() || null;
+    const sweepInForeignMoney =
+      !!sweepInvoiceMoney &&
+      !!sweepOrderMoney &&
+      sweepInvoiceMoney !== sweepOrderMoney;
+    if (
+      match &&
+      match.effectiveUnitCost != null &&
+      (orderRow as any).inventory_id &&
+      !sweepInForeignMoney
+    ) {
+      const { error: sweepError } = await this.databaseService.supabase.rpc(
+        "restate_sale_cost",
+        {
+          p_restaurant_id: restaurantId,
+          p_inventory_id: (orderRow as any).inventory_id,
+          p_source_order_id: orderId,
+          p_unit_cost: match.effectiveUnitCost,
+          p_performed_by: userId ?? null,
+        },
+      );
+      if (sweepError) {
+        this.logger.warn(
+          `verifyReceipt second restatement of sales failed on order ${orderId}: ${sweepError.message}`,
+        );
+      }
     }
 
     // Resolve the pinned notification for every member.
@@ -7704,7 +8048,9 @@ export class ProcurementService {
           gmail_thread_id: (lastInbound as any)?.gmail_thread_id || null,
           email_headers: {
             subject: inHeaders.subject || `Re: Order Request: ${wineName}`,
-            in_reply_to: (lastInbound as any)?.message_id || inHeaders.message_id || null,
+            in_reply_to:
+              canonicalMessageId((lastInbound as any)?.message_id) ||
+              canonicalMessageId(inHeaders.message_id),
             references: inHeaders.references || null,
           },
           // Written out (not `...request`): check_order_capture_contract.py
@@ -7904,7 +8250,7 @@ export class ProcurementService {
     // message_id on an outbound draft, so a value here is always a prior
     // attempt of ours.
     const outboundMessageId =
-      ((conv as any).message_id as string | null) || this.mintRfc822MessageId();
+      canonicalMessageId((conv as any).message_id) || this.mintRfc822MessageId();
     const { data: claimed } = await this.databaseService.supabase
       .from("procurement_conversations")
       .update({ status: "SENDING", message_id: outboundMessageId })
@@ -8414,10 +8760,26 @@ export class ProcurementService {
         ? (await this.inboundAddress.addressFor(params.restaurantId)) ||
           undefined
         : undefined;
+    // Gap G3 (mail software, 2026-11-11): the vendor sees the HOUSE's name in
+    // From, not "Mudavym". The letter still leaves from the deployment's
+    // mailbox: sending order mail through a house's own mailbox is held back
+    // until replies to it are read too.
+    //
+    // The session's call under the 2026-11-07 /goal. Rejected for now:
+    // sending order mail from the house's own connected mailbox (ADR 0118
+    // D1). Vendor replies would then land in that mailbox, and Mudavym reads
+    // it only when the house switched reading on and consented; for every
+    // other house the order's replies would vanish from the negotiation. That
+    // send waits for a house whose placement is `whole_conversation_here`
+    // (HouseSenderService.conversation).
+    const fromName = params.restaurantId
+      ? await houseFromName(this.databaseService.supabase, params.restaurantId)
+      : undefined;
     const result = await this.gmailService.sendEmail({
       to: [params.to],
       cc: params.cc && params.cc.length > 0 ? params.cc : undefined,
       subject: params.subject,
+      fromName,
       html: this.applyEmailPlaceholders(
         params.html,
         params.recipientFirstName,
@@ -8455,7 +8817,8 @@ export class ProcurementService {
     return {
       gmailMessageId: result.messageId,
       gmailThreadId: result.threadId,
-      rfc822MessageId: result.rfc822MessageId,
+      // One stored shape for every door (rfc822-message-id.ts).
+      rfc822MessageId: canonicalMessageId(result.rfc822MessageId) ?? undefined,
     };
   }
 
@@ -8952,7 +9315,9 @@ export class ProcurementService {
     const subject = inHeaders.subject || `Re: Order Request: ${wineName}`;
     const threadId = (lastInbound as any)?.gmail_thread_id || undefined;
     const inReplyTo =
-      (lastInbound as any)?.message_id || inHeaders.message_id || undefined;
+      canonicalMessageId((lastInbound as any)?.message_id) ||
+      canonicalMessageId(inHeaders.message_id) ||
+      undefined;
     const references = inHeaders.references || undefined;
 
     const ids = await this.sendProviderEmail({
@@ -9820,6 +10185,7 @@ export class ProcurementService {
           // assert a unit it has not read, and phase 0's version read the
           // quantity's unit because that was all there was.
           statedPriceUnit,
+          currency: agreedLine.currency,
         });
         const body =
           `Hi ${greetName},\n\n` +
@@ -9827,7 +10193,9 @@ export class ProcurementService {
           `Please send an order confirmation along with the expected delivery date.\n\n` +
           `Thank you!`;
         const inReplyTo: string | undefined =
-          (lastInbound as any)?.message_id || inHeaders.message_id || undefined;
+          canonicalMessageId((lastInbound as any)?.message_id) ||
+          canonicalMessageId(inHeaders.message_id) ||
+          undefined;
         const references: string | undefined =
           inHeaders.references || undefined;
         const ids = await this.sendProviderEmail({
@@ -10360,9 +10728,16 @@ export class ProcurementService {
       // for this exchange" about ten messages whose bodies were recorded.
       // `getActiveConversations` and `getOrderConversations` have always read
       // the pair; this method was the odd one out.
-      draftContent: row.content ?? row.message_text ?? null,
+      // The list ships a CLIPPED body and summary (perf p4 s6): 100 letters
+      // with whole bodies was the heaviest part of this read, and the page only
+      // prints no body from this list. `bodyClipped` says a clip happened; no
+      // whole-letter read exists yet — it comes back with the screen that needs it.
+      draftContent: clipForList(row.content ?? row.message_text ?? null),
+      bodyClipped:
+        isClipped(row.content ?? row.message_text ?? null) ||
+        isClipped(row.rolling_summary ?? null),
       constraintFlags: row.constraint_flags,
-      rollingSummary: row.rolling_summary,
+      rollingSummary: clipForList(row.rolling_summary ?? null),
       // The relay gateway's own sentence for a RELAY_REFUSED row (ADR 0099,
       // founder 2026-09-21). Null for every other status — the column is
       // scoped to that status by

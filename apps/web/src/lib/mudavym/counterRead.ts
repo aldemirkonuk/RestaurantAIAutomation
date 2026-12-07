@@ -35,7 +35,10 @@ export interface CounterOrderRow {
   wine: string | null;
   quantity: number | null;
   unitType: string | null;
+  /** Null when not stated, and null when withheld from this reader. */
   total: number | null;
+  /** The gateway holds the total back: this reader does not hold the house's money. */
+  totalWithheld?: true;
   status: string;
   requestedAt: string | null;
 }
@@ -59,16 +62,20 @@ export interface CounterCreditRow {
   promisedAt: string | null;
 }
 
+/**
+ * A vendor waiting on the house's reply, as Mail counts it (r36 mail gap 7).
+ * No letter text and no price.
+ */
 export interface CounterThreadRow {
+  /** Mail's key for the person (`vendor:<id>`): `?tab=mail&with=` opens it. */
   id: string;
   vendor: string | null;
+  /** The vendor's newest open order, when there is one. */
   orderNumber: string | null;
-  channel: string | null;
-  intent: string | null;
-  aiGenerated: boolean;
-  createdAt: string | null;
-  /** The order the thread is about — the key Communications opens a reply by. */
   orderId: string | null;
+  channel: string | null;
+  /** The oldest letter of theirs the house has not answered. */
+  waitingSince: string | null;
 }
 
 export interface CounterIdentityRow {
@@ -171,7 +178,7 @@ export const REGISTER_WORD: Record<CounterRegisterKey, string> = {
   orders: 'Orders awaiting the seal',
   deliveries: 'Deliveries counted by case',
   credits: 'Credits promised',
-  threads: 'Replies waiting',
+  threads: 'Vendors waiting for a reply',
   identities: 'Identities',
   invitations: 'Invitations',
   proposals: 'Proposals',
@@ -188,7 +195,8 @@ export const REGISTER_ROOM: Record<CounterRegisterKey, { name: string; path: str
   orders: { name: 'Orders', path: '/orders' },
   deliveries: { name: 'Receiving', path: '/receiving' },
   credits: { name: 'Receipts & Credits', path: '/receipts?tab=credits' },
-  threads: { name: 'Communications', path: '/communications' },
+  // Mail, not bare /communications, which opens Letters (r36 mail gap 8).
+  threads: { name: 'Mail', path: '/communications?tab=mail' },
   identities: null,
   invitations: { name: 'Team', path: '/team' },
   proposals: null,
@@ -215,10 +223,9 @@ export function roomForAct(
       return { ...room, path: `/receiving?order=${q((row as CounterDeliveryRow).orderId)}` };
     case 'credits':
       return { ...room, path: `/receipts?tab=credits&credit=${q((row as CounterCreditRow).id)}` };
-    case 'threads': {
-      const orderId = (row as CounterThreadRow).orderId;
-      return orderId ? { ...room, path: `/communications?reply=${q(orderId)}` } : room;
-    }
+    case 'threads':
+      // The vendor's page in Mail: their letters, and the reply act there.
+      return { ...room, path: `/communications?tab=mail&with=${q((row as CounterThreadRow).id)}` };
     default:
       return room;
   }

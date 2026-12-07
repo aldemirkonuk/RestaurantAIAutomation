@@ -1,49 +1,10 @@
-import { lazy, Suspense, ComponentType } from 'react'
+import { Suspense } from 'react'
+import { lazyWithRefresh } from './lib/lazyWithRefresh'
 
-/**
- * Wraps a dynamic import so that stale-chunk errors (after a new deploy)
- * trigger a one-time page reload instead of crashing the app.
- * Covers Chromium ("Failed to fetch dynamically imported module"),
- * Firefox ("error loading dynamically imported module"), and
- * Safari ("Importing a module script failed").
- */
-function isStaleChunkError(err: unknown): boolean {
-  const message = err instanceof Error ? err.message : String(err ?? '')
-  const lower = message.toLowerCase()
-  return (
-    lower.includes('text/html') ||
-    lower.includes('failed to fetch dynamically imported module') ||
-    lower.includes('error loading dynamically imported module') ||
-    lower.includes('importing a module script failed') ||
-    lower.includes('loading chunk') ||
-    lower.includes('chunkloaderror')
-  )
-}
-
-function lazyWithRefresh<T extends ComponentType<any>>(
-  factory: () => Promise<{ default: T }>
-) {
-  return lazy(() =>
-    factory()
-      .then((mod) => {
-        // Successful load after a deploy-recovery reload — allow future recoveries.
-        sessionStorage.removeItem('chunk_reload')
-        return mod
-      })
-      .catch((err: Error) => {
-        if (isStaleChunkError(err) && !sessionStorage.getItem('chunk_reload')) {
-          sessionStorage.setItem('chunk_reload', '1')
-          window.location.reload()
-          // Return a never-resolving promise so React doesn't render anything
-          return new Promise<never>(() => {})
-        }
-
-        throw err
-      })
-  )
-}
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { LazyMotion } from 'framer-motion'
+import { StillWhenMotionFails, recoverMotionFeatures } from './lib/motionRecovery'
 import { AppToaster } from './components/mudavym/AppToaster'
 import { AuthProvider } from './contexts/AuthContext'
 import { GroundChoiceSync } from './lib/mudavym/GroundChoiceSync'
@@ -63,20 +24,32 @@ import { AppOfflineBanner } from './components/mudavym/AppOfflineBanner'
 // Layout
 import { DashboardLayout } from './components/layout/DashboardLayout'
 import { ProtectedRoute } from './components/ProtectedRoute'
+import { HouseSetupOnly } from './components/HouseSetupOnly'
 
-// Critical pages (loaded immediately)
-import { Login } from './pages/Login'
-import { Register } from './pages/Register'
-import { ForgotPassword } from './pages/ForgotPassword'
-import { ResetPassword } from './pages/ResetPassword'
-import { VerifyEmail } from './pages/VerifyEmail'
-import { InviteLanding } from './pages/InviteLanding'
-import { NoAccess } from './pages/NoAccess'
-import { ChooseHouse } from './pages/ChooseHouse'
-import { InventoryCommandPage } from './pages/inventory/command/InventoryCommandPage'
-import { InventoryRoute } from './pages/inventory/next/InventoryRoute'
 import { PageGate } from './components/mudavym'
 import { ShellCatchAll } from './components/mudavym/ShellCatchAll'
+import { loadReports } from './lib/mudavym/routeChunks'
+
+// Sign-in, sign-up and the inventory pages load with their own route, not in
+// the bundle every visitor downloads. They used to be static imports here, and
+// that put the register form's phone library (libphonenumber-js,
+// react-phone-number-input) and the whole inventory desk in the entry chunk a
+// stranger on `/` waits for (2026-11-07 bundle QA, H1). They are named exports,
+// so each factory lifts the one export into the `default` slot React.lazy reads.
+// The r18 bundle walk (2026-11-13) lazy-loaded Register and the inventory pages
+// the same way; `entry-chunk.test.ts` guards the entry chunk as well.
+const Login = lazyWithRefresh(() => import('./pages/Login').then((m) => ({ default: m.Login })))
+const Register = lazyWithRefresh(() => import('./pages/Register').then((m) => ({ default: m.Register })))
+const ForgotPassword = lazyWithRefresh(() => import('./pages/ForgotPassword').then((m) => ({ default: m.ForgotPassword })))
+const ResetPassword = lazyWithRefresh(() => import('./pages/ResetPassword').then((m) => ({ default: m.ResetPassword })))
+const VerifyEmail = lazyWithRefresh(() => import('./pages/VerifyEmail').then((m) => ({ default: m.VerifyEmail })))
+const InviteLanding = lazyWithRefresh(() => import('./pages/InviteLanding').then((m) => ({ default: m.InviteLanding })))
+const NoAccess = lazyWithRefresh(() => import('./pages/NoAccess').then((m) => ({ default: m.NoAccess })))
+const ChooseHouse = lazyWithRefresh(() => import('./pages/ChooseHouse').then((m) => ({ default: m.ChooseHouse })))
+const InventoryCommandPage = lazyWithRefresh(() =>
+  import('./pages/inventory/command/InventoryCommandPage').then((m) => ({ default: m.InventoryCommandPage })),
+)
+const InventoryRoute = lazyWithRefresh(() => import('./pages/inventory/next/InventoryRoute'))
 
 // Onboarding pages (lazy loaded)
 // Mudavym redesign variants (ADR 0044) — reachable only behind their per-page flag
@@ -93,7 +66,7 @@ const CommunicationsNext = lazyWithRefresh(() => import('./pages/communications/
 const TeamNext = lazyWithRefresh(() => import('./pages/team/next/TeamNext'))
 const ReceiptsNext = lazyWithRefresh(() => import('./pages/receipts/next/ReceiptsNext'))
 const DocumentsReportsNext = lazyWithRefresh(() => import('./pages/documents-reports/next/DocumentsReportsNext'))
-const ReportsNext = lazyWithRefresh(() => import('./pages/reports/next/ReportsNext'))
+const ReportsNext = lazyWithRefresh(loadReports)
 const NotificationsNext = lazyWithRefresh(() => import('./pages/notifications/next/NotificationsNext'))
 const RecommendationsNext = lazyWithRefresh(() => import('./pages/recommendations/next/RecommendationsNext'))
 const RecommendationsCatalogView = lazyWithRefresh(() => import('./pages/recommendations/next/CatalogView'))
@@ -102,16 +75,23 @@ const SettingsNext = lazyWithRefresh(() => import('./pages/settings/next/Setting
 const ProfileNext = lazyWithRefresh(() => import('./pages/profile/next/ProfileNext'))
 const ConnectionsNext = lazyWithRefresh(() => import('./pages/connections/next/ConnectionsNext'))
 const CellarNext = lazyWithRefresh(() => import('./pages/cellar/next/CellarNext'))
+const DishesPage = lazyWithRefresh(() => import('./pages/dishes/DishesPage'))
 // A NEW route (ADR 0160 sec110 item 7), not a redesign of a shipping page —
 // no `mudavym_design_*` flag (`LIVE_PAGES` in useMudavymDesign.ts makes
 // it on for every house with no per-house column). It still goes through
 // `PageGate` below, same as every other Mudavym page, so it gets the real
 // house header — bell, search, house switcher — rather than none at all.
 const MenuNext = lazyWithRefresh(() => import('./pages/menu/next/MenuNext'))
+// r110 menu-g3: the current menu laid out for the guests, to print.
+const MenuPrint = lazyWithRefresh(() => import('./pages/menu/next/MenuPrint'))
+// The guest's menu (r111 menu-g1, ADR 0403): public, outside the app shell, no sign-in.
+const MenuGuest = lazyWithRefresh(() => import('./pages/menu/next/MenuGuest'))
 const CanonicalDocumentPage = lazyWithRefresh(() => import('./pages/documents/next/CanonicalDocumentPage'))
 const GetStarted = lazyWithRefresh(() => import('./pages/GetStarted'))
 const HouseContents = lazyWithRefresh(() => import('./pages/HouseContents'))
 const HouseMenu = lazyWithRefresh(() => import('./pages/HouseMenu'))
+const HouseCount = lazyWithRefresh(() => import('./pages/HouseCount'))
+const HouseSheet = lazyWithRefresh(() => import('./pages/HouseSheet'))
 const DeliveryRedirect = lazyWithRefresh(() => import('./pages/receiving/DeliveryRedirect'))
 const SimposTerminalPage = lazyWithRefresh(() => import('./pages/simpos/SimposTerminalPage'))
 const SimposOrderLogPage = lazyWithRefresh(() => import('./pages/simpos/SimposOrderLogPage'))
@@ -137,6 +117,7 @@ const LogsNext = lazyWithRefresh(() => import('./pages/logs/next/LogsNext'))
 const HelpNext = lazyWithRefresh(() => import('./pages/help/next/HelpNext'))
 const Privacy = lazyWithRefresh(() => import('./pages/Privacy'))
 const Terms = lazyWithRefresh(() => import('./pages/Terms'))
+const GmailSession = lazyWithRefresh(() => import('./pages/notes/GmailSession'))
 // Public vendor catalogue — resolved by slug, also served on a vendors.* subdomain.
 const VendorPortal = lazyWithRefresh(() => import('./pages/VendorPortal'))
 // Owner/manager only — vendor pricing is the restaurant's negotiating position.
@@ -168,6 +149,14 @@ const queryClient = new QueryClient({
     },
   },
 })
+
+// The shell animates with `m` components; their features arrive after the
+// first paint instead of riding in the entry chunk (lib/motionFeatures.ts).
+// The fetch starts as this module runs, before the first render asks for it.
+// A failed fetch reloads once if the chunk is stale, else the page is drawn
+// still (lib/motionRecovery.tsx): never left at the components' `initial`.
+const motion = recoverMotionFeatures(import('./lib/motionFeatures').then((mod) => mod.default))
+const loadMotionFeatures = motion.features
 
 function App() {
   return (
@@ -209,6 +198,7 @@ function App() {
                 <Route path="/reset-password" element={<ResetPassword />} />
                 <Route path="/verify-email" element={<VerifyEmail />} />
                 <Route path="/invite/:code" element={<InviteLanding />} />
+                <Route path="/m/:token" element={<MenuGuest />} />
                 <Route path="/no-access" element={<NoAccess />} />
                 <Route path="/choose-house" element={<ChooseHouse />} />
                 {/* Public: linked from the auth screens and the consent page, so
@@ -219,6 +209,9 @@ function App() {
                     data-terms acceptance work; placeholder text per OD-132/
                     OD-124 until a lawyer reviews it (founder Q11, 2026-09-22). */}
                 <Route path="/terms" element={<Terms />} />
+                {/* Public on purpose, unlisted: not in PUBLIC_ROUTES, so noindex,
+                    nofollow, robots-disallowed, no sitemap entry (ADR 0356). */}
+                <Route path="/notes/gmail-session" element={<GmailSession />} />
                 {/* Public vendor catalogue. No auth: this is what a vendor chose
                     to publish, and our own ingester reads it back as structured data. */}
                 <Route path="/v/:slug" element={<VendorPortal />} />
@@ -238,7 +231,9 @@ function App() {
                   path="/house"
                   element={
                     <ProtectedRoute>
-                      <HouseContents />
+                      <HouseSetupOnly>
+                        <HouseContents />
+                      </HouseSetupOnly>
                     </ProtectedRoute>
                   }
                 />
@@ -246,7 +241,25 @@ function App() {
                   path="/house/menu"
                   element={
                     <ProtectedRoute>
-                      <HouseMenu />
+                      <HouseSetupOnly>
+                        <HouseMenu />
+                      </HouseSetupOnly>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/house/count"
+                  element={
+                    <ProtectedRoute>
+                      <HouseCount />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/house/sheet"
+                  element={
+                    <ProtectedRoute>
+                      <HouseSheet />
                     </ProtectedRoute>
                   }
                 />
@@ -428,6 +441,7 @@ function App() {
                   <Route path="/beer" element={<PageGate page="cellar" next={<CellarNext category="beer" />} />} />
                   <Route path="/whiskey" element={<PageGate page="cellar" next={<CellarNext category="whiskey" />} />} />
                   <Route path="/cocktails" element={<PageGate page="cellar" next={<CellarNext category="cocktails" />} />} />
+                  <Route path="/dishes" element={<PageGate page="inventory" next={<DishesPage />} />} />
                   <Route path="/spirits" element={<PageGate page="cellar" next={<CellarNext category="spirits" />} />} />
                   <Route path="/non-alcoholic" element={<PageGate page="cellar" next={<CellarNext category="non_alcoholic" />} />} />
                   <Route path="/soft-drinks" element={<PageGate page="cellar" next={<CellarNext category="soft_drinks" />} />} />
@@ -437,6 +451,7 @@ function App() {
                       linked from) rather than a real fallback — see the
                       `MenuNext` import above for why the flag is always on. */}
                   <Route path="/menu" element={<PageGate page="menu" next={<MenuNext />} />} />
+                  <Route path="/menu/print" element={<PageGate page="menu" next={<MenuPrint />} />} />
                   <Route path="/reports" element={<PageGate page="reports" next={<ReportsNext />} />} />
                   <Route path="/recommendations" element={<PageGate page="recommendations" next={<RecommendationsNext />} />} />
                   <Route
@@ -614,4 +629,14 @@ function App() {
   )
 }
 
-export default App
+function AppWithMotion() {
+  return (
+    <LazyMotion features={loadMotionFeatures}>
+      <StillWhenMotionFails stopped={motion.stopped}>
+        <App />
+      </StillWhenMotionFails>
+    </LazyMotion>
+  )
+}
+
+export default AppWithMotion

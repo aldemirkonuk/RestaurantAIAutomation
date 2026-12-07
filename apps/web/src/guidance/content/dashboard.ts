@@ -16,7 +16,9 @@ export const dashboardTour: TourDefinition = {
       element: '[data-tour="dashboard-kpis"]',
       title: 'Read the day',
       description:
-        'What the cellar holds, what is running low, what waits on you, and what you have paid vendors. Each figure opens its page.',
+        // Staff see Deliveries and Bottles in where owners see Paid to vendors
+        // (DASH-W22, KpiRow.tsx), so the copy names neither money nor counts.
+        'What the cellar holds, what is running low, what waits on you, and the vendor figures for today and the month. Each figure opens its page.',
     },
     {
       element: 'section[aria-label="Waiting on you"]',

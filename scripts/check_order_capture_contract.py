@@ -484,7 +484,20 @@ MIN_TABLES_WITH_COLUMNS = 150
 # `parsed as unknown as Record<string, unknown>` cast, whose comma split the
 # payload parser and made the WHOLE write invisible to this guard. The cast is
 # hoisted to a const; the write is checkable again. Shrink-only, per the header.
-UNREADABLE_WRITE_CEILING = 12
+# Raised to 14 on 2026-12-04 (merge train B2, the menu and drinks lanes), by
+# name. Measured 11 on origin/main a38da2218 and 14 on B2. One main site left
+# (a menus.service.ts menu_items write became readable); four B2 sites came:
+#   - menus.service.ts `restaurant_menus` insert: `...(sourceUrl ? { source_url } : {})`
+#     names the column only for a link read, so a database a step behind the
+#     migration still takes every other read (its own comment; a deliberate spread).
+#   - pos-hub.service.ts `wine_consumption_log` insert: `...snapshot`, the
+#     CostSnapshot a sale keeps (r57 D4), built by snapshotLineCost.
+#   - taste.service.ts `taste_profiles` inserts (house and recipe, two sites):
+#     `[SUBJECT_COLUMN[kind]]: id`, a computed key over a union of columns,
+#     like menus.service.ts's `{ [column]: value }` above.
+# None was rewritten at merge time: each is either deliberate or a money
+# path a merge should not reshape. Lowering it is always fine.
+UNREADABLE_WRITE_CEILING = 14
 
 # KNOWN_BAD_COLUMNS — the shrink-only debt ratchet.
 #

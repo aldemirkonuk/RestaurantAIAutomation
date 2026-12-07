@@ -23,10 +23,12 @@
  * is nothing to insert and nothing to invent.
  */
 
+import type { SendAtChosen } from './SendAtMenu';
 import { useCallback, useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../../../../contexts/AuthContext';
 import { apiClient } from '../../../../services/api/client';
+import { readSignature, signatureKey, type SignatureRead } from '../MailSignature';
 
 export interface SenderIdentity {
   kind: 'house_mailbox' | 'mudavym_subdomain' | 'none' | 'unknown';
@@ -39,6 +41,13 @@ export interface SenderIdentity {
   deployment: { address: string; refusedBecause: string };
   subdomain: { provisioned: boolean; tier: 'paid'; words: string };
   categories: string[];
+  /**
+   * Where the house's conversation lives (HouseSenderService.conversation).
+   * `answerReachesMail` (r36 mail audit, gap 1) is false when a vendor's
+   * answer to a letter written here goes to a mailbox nothing reads; absent
+   * on a gateway that predates it, and null when not known.
+   */
+  conversation?: { where: string; words: string; answerReachesMail?: boolean | null };
   /**
    * Whether THIS person's hold sends (ADR 0175 D10; 2026-09-21): an owner, a
    * manager or a grantee. Absent on a gateway that predates it — the sheet
@@ -103,6 +112,8 @@ export interface QueuedLetter {
   subject: string | null;
   to: string | null;
   dispatchAt: string | null;
+  /** A time on the house's clock (r110 g1); absent on an older gateway. */
+  sendAtChosen?: SendAtChosen | null;
 }
 
 export interface GuardrailHit {
@@ -145,7 +156,12 @@ export function guardrailsFrom(e: unknown): GuardrailHit[] {
   return Array.isArray(hits) ? (hits as GuardrailHit[]) : [];
 }
 
-export function useComposeData() {
+/**
+ * `enabled` is false while the composer is shut: a page that mounts the sheet
+ * closed (Mail does) asks for the sender, the book, the templates and the queue
+ * only when someone opens it (r108 mail-r108-2).
+ */
+export function useComposeData(enabled = true) {
   const { user, activeRestaurantId } = useAuth();
   const restaurantId = activeRestaurantId ?? user?.restaurantId ?? '';
   const queryClient = useQueryClient();
@@ -157,6 +173,22 @@ export function useComposeData() {
       return data;
     },
     staleTime: 60_000,
+    // Ask once the house is known: the key carries it, so a read made before
+    // the session answered was a second request under a new key (perf-p1-5).
+    enabled: enabled && Boolean(restaurantId),
+    // App.tsx's global 'always' would override the staleTime above.
+    refetchOnMount: true,
+  });
+
+  // r110 g3: the signature of the address letters leave from; the server answers owners and managers only.
+  const sigAddress = senderQ.data?.sendable ? (senderQ.data.address ?? '').toLowerCase() : '';
+  const standingBasis = senderQ.data?.sendOrAsk?.readable ? senderQ.data.sendOrAsk.basis : null;
+  const signatureQ = useQuery<SignatureRead>({
+    queryKey: signatureKey(restaurantId, sigAddress),
+    queryFn: () => readSignature(sigAddress),
+    enabled: enabled && Boolean(restaurantId && sigAddress) && (standingBasis === 'owner' || standingBasis === 'manager'),
+    staleTime: 60_000,
+    retry: false,
   });
 
   const bookQ = useQuery<BookEntry[]>({
@@ -168,6 +200,9 @@ export function useComposeData() {
       return data.entries;
     },
     staleTime: 60_000,
+    enabled: enabled && Boolean(restaurantId),
+    // App.tsx's global 'always' would override the staleTime above.
+    refetchOnMount: true,
   });
 
   const templatesQ = useQuery<LetterTemplate[]>({
@@ -179,17 +214,21 @@ export function useComposeData() {
       return data.templates;
     },
     staleTime: 60_000,
+    enabled: enabled && Boolean(restaurantId),
+    // App.tsx's global 'always' would override the staleTime above.
+    refetchOnMount: true,
   });
 
   const queuedQ = useQuery<QueuedLetter[]>({
     queryKey: ['house-letter-queued', restaurantId],
     queryFn: readQueued,
     staleTime: 15_000,
+    enabled: enabled && Boolean(restaurantId),
   });
 
   const insightsQ = useQuery<InsightSentence[]>({
     queryKey: ['house-letter-insights', restaurantId],
-    enabled: Boolean(restaurantId),
+    enabled: enabled && Boolean(restaurantId),
     queryFn: async () => {
       const { data } = await apiClient.get<
         | { insights?: Record<string, unknown>[] }
@@ -243,6 +282,8 @@ export function useComposeData() {
     sender: senderQ.data ?? null,
     senderFailed: senderQ.isError,
     senderError: senderQ.isError ? errText(senderQ.error) : null,
+    /** The signature of the address letters leave from, once read; never another address's. */
+    signature: signatureQ.data && signatureQ.data.address.toLowerCase() === sigAddress ? signatureQ.data : null,
     book: bookQ.data ?? null,
     bookFailed: bookQ.isError,
     bookError: bookQ.isError ? errText(bookQ.error) : null,
@@ -289,6 +330,8 @@ export function useLetterSenderStanding(): {
       return data;
     },
     staleTime: 60_000,
+    // App.tsx's global 'always' would override the staleTime above.
+    refetchOnMount: true,
     enabled: Boolean(restaurantId),
   });
   const standing = senderQ.data?.sendOrAsk;

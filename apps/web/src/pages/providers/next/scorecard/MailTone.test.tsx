@@ -9,6 +9,7 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router-dom';
 import { card } from './scorecard-fixtures';
 import type { MailMessage, MailToneSection } from './scorecard-types';
 
@@ -70,9 +71,11 @@ function renderWith(answer: MailToneSection | Error | 'pending') {
   });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
-    <QueryClientProvider client={client}>
-      <MailTone providerId="p1" />
-    </QueryClientProvider>,
+    <MemoryRouter>
+      <QueryClientProvider client={client}>
+        <MailTone providerId="p1" />
+      </QueryClientProvider>
+    </MemoryRouter>,
   );
 }
 

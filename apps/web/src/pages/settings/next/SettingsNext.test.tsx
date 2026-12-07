@@ -45,6 +45,16 @@ vi.mock('./useSettingsNextData', async () => {
 
 // The staff gate now reads role from AuthContext BEFORE the data hook mounts
 // (PR #419). Mirror `mock.current.role` so existing fixtures keep driving it.
+// Measurement's house pour reads the pricing register (recipes walk G13).
+vi.mock('@/services/api/pricing', () => ({
+  getTargetMargin: () =>
+    Promise.resolve({
+      restaurantId: 'r', bottlePct: null, glassPct: null, bandPct: null,
+      pour: { confirmed: false, ml: null, confirmedAt: null, confirmedBy: null },
+      readable: true, reason: null, statedAt: null, statedBy: null,
+    }),
+  confirmPourSize: vi.fn(),
+}));
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({
     user: { userId: 'u1', role: (mock.current.role as string | null | undefined) ?? 'owner' },
@@ -61,9 +71,12 @@ vi.mock('@/contexts/AuthContext', () => ({
 // suite mounts no QueryClientProvider, and the terms have their own suites.
 vi.mock('../../../hooks/queries/useDataTerms', () => ({
   useDataTerms: () => ({ data: undefined }),
+  useDataTermsSignInBusy: () => false,
   useInvalidateDataTerms: () => vi.fn(),
 }));
-vi.mock('@/components/team/InviteTeamDialog', () => ({ InviteTeamDialog: () => null }));
+vi.mock('@/components/team/InviteTeamDialog', () => ({
+  InviteTeamDialog: ({ open }: { open: boolean }) => (open ? <div data-testid="invite-sheet" /> : null),
+}));
 vi.mock('@/components/team/TeamLaborSettings', () => ({ TeamLaborSettings: () => null }));
 vi.mock('@/components/team/TeamGoalsSettings', () => ({ TeamGoalsSettings: () => null }));
 vi.mock('@/components/locations/AddLocationDialog', () => ({ AddLocationDialog: () => null }));
@@ -700,9 +713,8 @@ describe('SettingsNext — features', () => {
     const alert = screen.getByRole('alert');
     expect(alert).toHaveTextContent(/could not be read/i);
     expect(alert).toHaveTextContent(/this is not an empty register/i);
-    // Scoped: Measurement's "Enable recipes" toggle is a real browser-only
-    // switch that renders regardless of this fixture, since every register is
-    // on the page together now.
+    // Scoped: every register is on the page together, so a switch elsewhere
+    // must not count here.
     expect(within(screen.getByTestId('st-section-features')).queryByRole('switch')).not.toBeInTheDocument();
   });
 
@@ -818,6 +830,16 @@ describe('SettingsNext — provenance and unknowns', () => {
     // The branch with no date on it gets an em dash naming why — never a
     // substituted date, and never the other branch's.
     expect(screen.getByText(/reached your session without one/i)).toBeInTheDocument();
+  });
+
+  it('opens the invite sheet on arrival from the first-menu page (?invite=1), and not otherwise', () => {
+    mount('/settings?tab=team&invite=1');
+    expect(screen.getByTestId('invite-sheet')).toBeInTheDocument();
+  });
+
+  it('leaves the invite sheet shut without ?invite=1', () => {
+    mount('/settings?tab=team');
+    expect(screen.queryByTestId('invite-sheet')).toBeNull();
   });
 
   it('does not fabricate an empty roster out of a failed read', () => {

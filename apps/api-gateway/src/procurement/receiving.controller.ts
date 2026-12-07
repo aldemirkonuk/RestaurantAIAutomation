@@ -4,6 +4,7 @@ import {
   Get,
   HttpException,
   HttpStatus,
+  Optional,
   Param,
   ParseUUIDPipe,
   Post,
@@ -39,6 +40,7 @@ import {
 } from "./receiving.service";
 import { ORDER_UNIT_TYPES } from "./order-units";
 import { LINE_HISTORY_CURSOR_RE } from "./receiving-line-history";
+import { HouseLettersService } from "../communications/letters/house-letters.service";
 
 /**
  * `role` is the role IN THE HOUSE THE TOKEN NAMES (jwt.strategy.ts, ADR
@@ -254,7 +256,10 @@ export class DoorReceiptDto {
 @UseGuards(JwtAuthGuard)
 @Controller("procurement/receiving")
 export class ReceivingController {
-  constructor(private readonly receiving: ReceivingService) {}
+  constructor(
+    private readonly receiving: ReceivingService,
+    @Optional() private readonly letters?: HouseLettersService,
+  ) {}
 
   @Post("orders/:id/door")
   @ApiOperation({
@@ -299,29 +304,10 @@ export class ReceivingController {
         driverName: body.driverName ?? null,
         expectedQtyInCountedUom: body.expectedQtyInCountedUom ?? null,
 
-        // ============================================================
-        // TODO(ADR 0059, L3) — NOT YET FORWARDED. DELIBERATE, NOT AN OVERSIGHT.
-        //
-        //     suggestedQtyInCountedUom: body.suggestedQtyInCountedUom ?? null,
-        //     suggestionAccepted: body.suggestionAccepted ?? null,
-        //
-        // The client sends both (DoorNext.tsx `seal()`), the DTO above accepts
-        // and validates both, and the columns exist
-        // (20260901200000_receiving_preserves_the_pair.sql adds
-        // procurement_receipt_events.suggested_qty / .suggestion_accepted).
-        // The only missing link is `DoorReceiptInput` and the insert in
-        // receiving.service.ts, which was owned by a concurrent session when
-        // this landed and could not be edited without a collision.
-        //
-        // UNTIL THAT IS DONE, THE DOOR'S LABEL IS STILL DISCARDED — it now
-        // reaches the gateway and is dropped there instead of in the browser.
-        // That is a shorter fall, not a fix.
-        //
-        // The remaining work is three lines: two fields on `DoorReceiptInput`
-        // and two columns on the `procurement_receipt_events` insert. The test
-        // that proves it is written and skipped in proposal-preservation-deferred.spec.ts, tagged
-        // "ADR 0059 L3" — un-skip it, and it fails until the insert is added.
-        // ============================================================
+        // ADR 0059 L3 (proposal-receipt row 1.9): what the door's paper
+        // reading suggested, and whether the receiver sealed it unchanged.
+        suggestedQtyInCountedUom: body.suggestedQtyInCountedUom ?? null,
+        suggestionAccepted: body.suggestionAccepted ?? null,
       });
     } catch (error) {
       // A refusal keeps its own body. Re-wrapping it flattened the structured
@@ -412,6 +398,65 @@ export class ReceivingController {
     }
   }
 
+  @Post("unverified/:orderId/invoice-request")
+  @ApiOperation({
+    summary:
+      "Draft a letter asking the vendor for a counted delivery's invoice",
+    description:
+      "r111 invoices g2. Owners and managers only: a letter to a vendor is written by the roles that write to vendors. The facts (vendor, order number, the day it was counted, how much) are read from the door's own list for this house, never from the request. The letter is a DRAFT that waits in Communications; the product never sends it. An order that is not on this house's list, or already has a paper, is refused in words.",
+  })
+  async askForInvoice(
+    @Param("orderId", new ParseUUIDPipe()) orderId: string,
+    @CurrentUser() user: AuthedUser,
+  ) {
+    const role = (user.role ?? "").toLowerCase();
+    if (role !== "owner" && role !== "manager")
+      throw new HttpException(
+        "Only an owner or a manager writes to a vendor. Nothing was drafted.",
+        HttpStatus.FORBIDDEN,
+      );
+    if (!this.letters)
+      throw new HttpException(
+        "The letter book is not wired here, so nothing was drafted.",
+        HttpStatus.SERVICE_UNAVAILABLE,
+      );
+    let row;
+    try {
+      row = (await this.receiving.listUnverified(user.restaurantId)).find(
+        (d) => d.orderId === orderId,
+      );
+    } catch (error) {
+      throw new HttpException(
+        `The door's list could not be read (${(error as Error).message}), so nothing was drafted.`,
+        HttpStatus.INTERNAL_SERVER_ERROR,
+      );
+    }
+    if (!row)
+      throw new HttpException(
+        "This delivery is not on the house's list of counted deliveries waiting for paper. Nothing was drafted.",
+        HttpStatus.NOT_FOUND,
+      );
+    if (row.papers !== 0)
+      throw new HttpException(
+        row.papers === null
+          ? "Whether this delivery already has a paper could not be read, so nothing was drafted."
+          : "This delivery already has a paper attached; it waits in the queue to be checked. Nothing was drafted.",
+        HttpStatus.CONFLICT,
+      );
+    return this.letters.draftInvoiceRequest({
+      restaurantId: user.restaurantId,
+      userId: user.userId,
+      orderId,
+      providerId: row.providerId,
+      facts: {
+        vendorName: row.providerName,
+        orderNumber: row.orderNumber,
+        countedAt: row.countedAt,
+        countedQty: row.countedQtyBottles,
+      },
+    });
+  }
+
   @Get("unverified")
   @ApiOperation({
     summary: "Deliveries counted by case and not yet counted by bottle",
@@ -437,5 +482,4 @@ export class ReceivingController {
       );
     }
   }
-
 }

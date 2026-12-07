@@ -15,6 +15,7 @@ import {
   Delete,
   BadRequestException,
   GoneException,
+  Optional,
 } from "@nestjs/common";
 import { AuthService, LoginCredentials } from "./auth.service";
 import { JwtAuthGuard } from "./guards/jwt-auth.guard";
@@ -25,6 +26,7 @@ import { AllowsTenantChange } from "../common/tenant/allows-tenant-change.decora
 import { AllowsNoHouse } from "../common/tenant/allows-no-house.decorator";
 import { AllowUnverified } from "./decorators/allow-unverified.decorator";
 import { CheckEmailDto } from "./dto/check-email.dto";
+import { ChangeUnverifiedEmailDto } from "./dto/change-unverified-email.dto";
 import { VerifyEmailDto } from "./dto/verify-email.dto";
 import { AcceptHeldMembershipDto } from "./dto/accept-held-membership.dto";
 import { RegisterRestaurantDto } from "./dto/register-restaurant.dto";
@@ -46,6 +48,14 @@ import {
 import { PasswordResetThrottleGuard } from "./guards/password-reset-throttle.guard";
 import { SignInMethodsDto } from "./dto/sign-in-methods.dto";
 import { RateLimit } from "../common/rate-limit";
+import { clientAddress } from "../common/rate-limit/client-address";
+import {
+  foldAccount,
+  issueSignInDevice,
+  readSignInDevice,
+  signInDeviceSecret,
+} from "../common/rate-limit/sign-in-device";
+import { ConfigService } from "@nestjs/config";
 import { Request } from "express";
 import { devBypassAllowed, devBypassEnvEnabled } from "./dev-bypass.util";
 
@@ -53,7 +63,10 @@ import { devBypassAllowed, devBypassEnvEnabled } from "./dev-bypass.util";
 export class AuthController {
   private readonly logger = new Logger(AuthController.name);
 
-  constructor(private readonly authService: AuthService) {}
+  constructor(
+    private readonly authService: AuthService,
+    @Optional() private readonly config?: ConfigService,
+  ) {}
 
   /**
    * Login with email/password
@@ -61,13 +74,29 @@ export class AuthController {
   // Public by DECISION, not by omission (ADR 0096): the caller has no token yet; obtaining one is what this route is for.
   @Public()
   @Post("login")
+  // The /auth/ default (10 a minute per address), plus 10 a minute per
+  // account: an address bucket alone let one password be guessed from as
+  // many addresses as a caller has (QA round 14).
+  @RateLimit({ limit: 10, windowSeconds: 60, accountField: "email" })
   @HttpCode(HttpStatus.OK)
   async login(@Body() credentials: LoginCredentials) {
     this.logger.log(`Login attempt: ${credentials.email}`);
     const tokens = await this.authService.login(credentials);
+    // Known-device token (rate-limit/sign-in-device.ts); a valid one sent in
+    // keeps its device id.
+    const secret = signInDeviceSecret(
+      this.config?.get<string>("JWT_SECRET") ?? process.env.JWT_SECRET,
+    );
+    const folded = foldAccount(String(credentials.email ?? ""));
+    const signInDevice = issueSignInDevice(
+      secret,
+      folded,
+      readSignInDevice(secret, credentials.signInDevice, folded) ?? undefined,
+    );
     return {
       success: true,
       ...tokens,
+      signInDevice,
       message: "Login successful",
     };
   }
@@ -258,6 +287,14 @@ export class AuthController {
    */
   @Get("me")
   @UseGuards(JwtAuthGuard)
+  // A signed-in read of one's own profile, not a credential attempt, so it is
+  // not held to the 10-per-minute-per-IP bucket every other `/auth/` route
+  // gets (DD-r108-14). Under that bucket /verify-email's own load, its waiting
+  // poll, the tab-shown asks and the read after the code all spend one IP's
+  // ten, and the read that follows a verified code came back 429: "verified,
+  // but your account could not be loaded". A house on one NAT shares the same
+  // ten at app load. The JWT guard is the gate here; this keeps a flood bound.
+  @RateLimit({ limit: 100, windowSeconds: 60, keyPrefix: "auth-me" })
   // The web client populates `user` from here and nowhere else. Gate this and
   // an unverified session cannot discover that it is unverified — it just
   // fails to load, which is indistinguishable from a broken login.
@@ -357,7 +394,12 @@ export class AuthController {
     @Body() body: RequestPasswordResetDto,
     @Req() req: Request,
   ) {
-    await this.authService.requestPasswordReset(body.email, req.ip || null);
+    // `req.ip` is the socket peer: without `trust proxy` that is Railway's
+    // edge, the same for every caller (R11-10).
+    await this.authService.requestPasswordReset(
+      body.email,
+      clientAddress(req),
+    );
     return {
       success: true,
       message:
@@ -496,18 +538,25 @@ export class AuthController {
   }
 
   /**
-   * Path B: Register a new restaurant (creates org + restaurant + owner user atomically).
-   * Requires email verification after registration.
+   * Path B: open the first house of an account whose address is verified.
+   * It no longer creates the account (DD-r104-6): sign up at `register/account`,
+   * verify, then open the house here with the password or at `register/house`.
    */
   @Post("register/restaurant")
   @Public()
+  // It checks the account's password (validateUser, as sign-in does), so it
+  // carries sign-in's limit: 10 a minute per address, and 10 a minute per
+  // account however many addresses the tries come from (merge train B2 gate).
+  @RateLimit({ limit: 10, windowSeconds: 60, accountField: "email" })
   async registerRestaurant(@Body() dto: RegisterRestaurantDto) {
-    this.logger.log(`Path B registration attempt: ${dto.email}`);
+    this.logger.log(`Path B house attempt: ${dto.email}`);
     const tokens = await this.authService.registerRestaurant(dto);
+    // `tokens` is the session pair and the `restaurantId` of the house just opened.
+    // There is no `verificationMail`: the address was verified before this door opens.
     return {
       success: true,
       ...tokens,
-      message: "Registration successful. Please verify your email.",
+      message: "Your house is open.",
     };
   }
 
@@ -559,7 +608,9 @@ export class AuthController {
   }
 
   /**
-   * Verify email with the token from the verification email.
+   * Verify email with the token from the verification email, or with the
+   * six-digit code the same email carries (onboarding OB-3, founder /goal
+   * 2026-11-07): `{ token }` or `{ code }`, never both.
    *
    * Signed-in only (ADR 0229 fork 12; the founder, 2026-09-28, item 81, "Link
    * needs sign-in (Recommended)"): the link verifies only for a session of
@@ -582,16 +633,28 @@ export class AuthController {
     @Req() req: Request & { user: any },
     @Body() dto: VerifyEmailDto,
   ) {
-    const tokens = await this.authService.verifyEmail(
-      dto.token,
-      req.user?.userId ?? null,
-      req.user?.restaurantId ?? null,
-    );
+    // The mail's six-digit code (onboarding OB-3) or its link's token; the
+    // DTO admits exactly one. Same session rules, same answer.
+    const tokens =
+      dto.code !== undefined
+        ? await this.authService.verifyEmailWithCode(
+            dto.code,
+            req.user?.userId ?? null,
+            req.user?.restaurantId ?? null,
+          )
+        : await this.authService.verifyEmail(
+            dto.token as string,
+            req.user?.userId ?? null,
+            req.user?.restaurantId ?? null,
+          );
     return { success: true, ...tokens, message: "Email verified" };
   }
 
   /**
-   * Resend verification email — rate-limited to 1 per minute.
+   * Resend verification email — rate-limited to 1 per minute. Answers
+   * `verificationMail: 'sent' | 'not_sent'` as sign-up does (onboarding OB-3,
+   * round 6 #789): `success` means the request was handled, not that a mail
+   * left.
    */
   @Post("resend-verification")
   @UseGuards(JwtAuthGuard)
@@ -603,6 +666,26 @@ export class AuthController {
       req.user.email,
       // Exempt from the fork 8 lapse exactly where a refresh is (fork 10).
       req.user.devBypass === true && devBypassEnvEnabled(),
+    );
+    return { success: true, ...result };
+  }
+
+  /**
+   * Move an unverified account to the address its owner meant (r104 gap 2,
+   * ADR 0390). Session required; the service refuses a verified account.
+   */
+  @Post("change-unverified-email")
+  @UseGuards(JwtAuthGuard)
+  @AllowUnverified() // an unverified person is exactly who needs it
+  @AllowsNoHouse()
+  async changeUnverifiedEmail(
+    @Req() req: Request & { user: any },
+    @Body() dto: ChangeUnverifiedEmailDto,
+  ) {
+    const result = await this.authService.changeUnverifiedEmail(
+      req.user.userId,
+      dto.email,
+      req.user.restaurantId ?? null,
     );
     return { success: true, ...result };
   }

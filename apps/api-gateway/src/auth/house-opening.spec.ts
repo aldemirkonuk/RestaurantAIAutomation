@@ -1,13 +1,15 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   HttpException,
   InternalServerErrorException,
   ServiceUnavailableException,
+  UnauthorizedException,
 } from "@nestjs/common";
 import { plainToInstance } from "class-transformer";
 import { validate } from "class-validator";
-import { AuthService } from "./auth.service";
+import { AuthService, signedInNow } from "./auth.service";
 import { CreateFirstHouseDto } from "./dto/create-first-house.dto";
 import { RegisterRestaurantDto } from "./dto/register-restaurant.dto";
 import {
@@ -119,6 +121,7 @@ function makeService(
   const inserts: { table: string; row: Record<string, unknown> }[] = [];
   const deletes: { table: string; col: string; v: unknown }[] = [];
   const calls: string[] = [];
+  const orFilters: string[] = [];
   const singleDefault: Record<string, Result> = {
     organizations: { data: { id: "org-1" }, error: null },
     restaurants: { data: { id: "rest-1" }, error: null },
@@ -136,6 +139,10 @@ function makeService(
   const maybeSingleDefault: Record<string, Result> = {
     user_restaurant_access: { data: { role: "owner" }, error: null },
   };
+  // createFirstHouse's first read of user_restaurant_access asks whether the
+  // account already belongs to a house (it does not); the token mint's later
+  // read finds the owner row the write made.
+  let accessReads = 0;
   const next = (
     queue: Record<string, Result[]> | undefined,
     table: string,
@@ -179,10 +186,21 @@ function makeService(
         return c;
       },
       is: () => c,
+      or: (filter: string) => {
+        orFilters.push(filter);
+        return c;
+      },
+      limit: () => c,
       maybeSingle: async () => {
         log("maybeSingle");
         if (heldPlace && place === heldPlace)
           return { data: { id: "rest-0" }, error: null };
+        if (
+          table === "user_restaurant_access" &&
+          !queues.maybeSingle?.[table]?.length &&
+          accessReads++ === 0
+        )
+          return { data: null, error: null };
         return next(
           queues.maybeSingle,
           table,
@@ -241,7 +259,16 @@ function makeService(
 
   const restaurantRows = () =>
     inserts.filter((i) => i.table === "restaurants").map((i) => i.row);
-  return { svc, inserts, deletes, calls, logError, logLog, restaurantRows };
+  return {
+    svc,
+    inserts,
+    deletes,
+    calls,
+    orFilters,
+    logError,
+    logLog,
+    restaurantRows,
+  };
 }
 
 /** Another house holds the place HOUSE picks. */
@@ -483,7 +510,12 @@ describe.each([
     for (const [field, max, sentence] of caps) {
       expect(await errorsFor(field, "a".repeat(max))).toBeUndefined();
       expect(await errorsFor(field, "a".repeat(max + 1))).toEqual({
-        maxLength: sentence,
+        // A required field's length rule speaks only of a string (single purpose), so its sentence is said once.
+        [field === "name"
+          ? "nameFitsLength"
+          : ["restaurantName", "city", "country"].includes(field)
+            ? "fitsLength"
+            : "maxLength"]: sentence,
       });
       // `city` and `country` are plain words too; the camelCase names are not.
       if (/[A-Z]/.test(field)) expect(sentence).not.toContain(field);
@@ -491,6 +523,40 @@ describe.each([
     }
   });
 });
+
+describe.each([CreateFirstHouseDto, RegisterRestaurantDto])(
+  "$name a missing field",
+  (dto) => {
+    const base: Record<string, unknown> = {
+      name: "Selin Kaya",
+      email: "selin@example.com",
+      password: "long-enough",
+      restaurantName: "Meyhane",
+      address: "1 House Street",
+      city: "Istanbul",
+      country: "Türkiye",
+    };
+    const messagesFor = async (field: string, value: unknown) => {
+      const body = { ...base };
+      if (value === undefined) delete body[field];
+      else body[field] = value;
+      const errors = await validate(plainToInstance(dto as any, body) as object);
+      return errors
+        .filter((e) => e.property === field)
+        .flatMap((e) => Object.values(e.constraints ?? {}));
+    };
+
+    it.each([
+      ["restaurantName", "The restaurant name is needed, so nothing was recorded."],
+      ["address", "The address is needed, so nothing was recorded."],
+      ["city", "The city is needed, so nothing was recorded."],
+      ["country", "The country is needed, so nothing was recorded."],
+    ])("says %s is needed, once, and never calls it too long (D5)", async (field, sentence) => {
+      expect(await messagesFor(field, undefined)).toEqual([sentence]);
+      expect(await messagesFor(field, 42)).toEqual([sentence]);
+    });
+  },
+);
 
 /** A clock and a free or held place, for the parity tests (E2, F1). */
 const NOW = Date.UTC(2026, 9, 3, 12);
@@ -566,6 +632,36 @@ describe("createFirstHouse", () => {
     expect(run.logError).toHaveBeenCalledWith(
       `createFirstHouse rolled back at place look-up: no code ${NO_ANSWER.message}`,
     );
+  });
+
+  it("refuses an account that already holds a membership, active or held, and opens nothing (r104)", async () => {
+    // A staff invitee who joined with an unproved address: users.restaurant_id
+    // is null and a held user_restaurant_access row waits for them.
+    const run = makeService({
+      maybeSingle: {
+        user_restaurant_access: [{ data: { id: "acc-1" }, error: null }],
+      },
+    });
+    const exception = await refusal(run.svc.createFirstHouse("user-1", HOUSE));
+    expect(exception).toBeInstanceOf(ConflictException);
+    expect((exception.getResponse() as { code: string }).code).toBe(
+      "ALREADY_IN_A_HOUSE",
+    );
+    expect(run.inserts).toEqual([]);
+    expect(run.deletes).toEqual([]);
+    // Only a live or held row counts; one that ended does not.
+    expect(run.orFilters).toEqual(["is_active.eq.true,held_since.not.is.null"]);
+  });
+
+  it("says so, and opens nothing, when the memberships cannot be read (r104)", async () => {
+    const run = makeService({
+      maybeSingle: {
+        user_restaurant_access: [{ data: null, error: NO_ANSWER }],
+      },
+    });
+    const exception = await refusal(run.svc.createFirstHouse("user-1", HOUSE));
+    expect(exception).toBeInstanceOf(ServiceUnavailableException);
+    expect(run.inserts).toEqual([]);
   });
 
   it("looks nothing up when no place was picked (E1d)", async () => {
@@ -715,87 +811,100 @@ describe("createFirstHouse", () => {
   });
 });
 
-describe("registerRestaurant", () => {
+describe("registerRestaurant (DD-r104-6 PR 2: one door, one rule)", () => {
   beforeEach(() => jest.spyOn(Date, "now").mockReturnValue(NOW));
   afterEach(() => jest.restoreAllMocks());
 
-  const userRow = (run: ReturnType<typeof makeService>) =>
-    run.inserts.find((i) => i.table === "users")!.row;
+  const proved = (run: ReturnType<typeof makeService>, verified = true) => {
+    (run.svc as any).validateUser = jest
+      .fn()
+      .mockResolvedValue({ user_id: "user-1", email_verified: verified });
+    return run;
+  };
 
+  it("opens the house of a verified account through createFirstHouse and creates no account", async () => {
+    const run = proved(makeService());
+    const result = await run.svc.registerRestaurant(REGISTRATION);
+    expect(result.restaurantId).toBe("rest-1");
+    const tables = run.inserts.map((i) => i.table);
+    expect(tables).toEqual(
+      expect.arrayContaining([
+        "organizations",
+        "restaurants",
+        "user_onboarding_progress",
+      ]),
+    );
+    expect(tables).not.toContain("users");
+  });
+
+  // The founder, 2026-10-08, F-006 OPEN-1 (verbatim "Refuse, say it exists
+  // (Recommended)"): this door refuses a held place. DD-r104-6 PR 2 routed it
+  // through createFirstHouse, which opens a held place without its id (the
+  // /get-started ruling); these three restore the /register ruling there
+  // (merge train B2, 2026-12-04), through createFirstHouse's refuseHeldPlace.
   it("refuses a held place before writing anything, and says the house exists (F1, OPEN-1)", async () => {
-    const run = makeService({}, HELD);
+    const run = proved(makeService({}, HELD));
     const exception = await refusal(run.svc.registerRestaurant(REGISTRATION));
     expectPlain(exception, ConflictException, HOUSE_ALREADY_AT_PLACE);
     expect(exception.getStatus()).toBe(409);
     expect(run.inserts).toEqual([]);
     expect(run.deletes).toEqual([]);
-    expect(run.calls[0]).toBe("restaurants:select(id):maybeSingle");
     expect(JSON.stringify(exception.getResponse())).not.toContain("ChIJ");
-    expect((run.svc as any).queueEmailVerification).not.toHaveBeenCalled();
   });
 
-  it("opens a free place with its id, looked up first (F1b)", async () => {
-    const run = makeService();
+  it("opens a free place with its id (F1b)", async () => {
+    const run = proved(makeService());
     await run.svc.registerRestaurant(REGISTRATION);
-    expect(run.calls.filter((c) => c.startsWith("restaurants:"))).toEqual([
-      "restaurants:select(id):maybeSingle",
-      "restaurants:insert(id):single",
-    ]);
     expect(run.restaurantRows()).toHaveLength(1);
     expect(run.restaurantRows()[0].google_place_id).toBe("ChIJ-held");
-    expect(userRow(run).restaurant_id).toBe("rest-1");
   });
 
-  it("refuses a place taken after the look-up the same way, and rolls back (F1c)", async () => {
-    const run = makeService({
-      single: { restaurants: [{ error: PLACE_HELD }] },
-    });
+  it("refuses a place taken after the look-up the same way, never re-inserts it, and rolls back (F1c)", async () => {
+    const run = proved(
+      makeService({
+        single: { restaurants: [{ error: PLACE_HELD }] },
+      }),
+    );
     const exception = await refusal(run.svc.registerRestaurant(REGISTRATION));
     expectPlain(exception, ConflictException, HOUSE_ALREADY_AT_PLACE);
     expect(run.restaurantRows()).toHaveLength(1);
-    expect(run.inserts.map((i) => i.table)).not.toContain("users");
     expect(run.deletes).toEqual([
       { table: "organizations", col: "id", v: "org-1" },
     ]);
   });
 
   it("writes nothing when the place cannot be looked up, and says so plainly (F1d)", async () => {
-    const run = makeService({
-      maybeSingle: { restaurants: [{ data: null, error: NO_ANSWER }] },
-    });
+    const run = proved(
+      makeService({
+        maybeSingle: { restaurants: [{ data: null, error: NO_ANSWER }] },
+      }),
+    );
     const exception = await refusal(run.svc.registerRestaurant(REGISTRATION));
     expectPlain(exception, InternalServerErrorException, HOUSE_NOT_OPENED);
     expect(run.inserts).toEqual([]);
   });
 
-  it("does not refuse a slug duplicate as a held place (F1e)", async () => {
-    const run = makeService({
-      single: { restaurants: [{ error: SLUG_TAKEN }] },
-    });
-    const exception = await refusal(run.svc.registerRestaurant(REGISTRATION));
-    expectPlain(exception, InternalServerErrorException, HOUSE_NOT_OPENED);
+  it("refuses an unverified address in the same words as an unknown one, and writes nothing", async () => {
+    const unverified = proved(makeService(), false);
+    const unknown = makeService();
+    (unknown.svc as any).validateUser = jest
+      .fn()
+      .mockRejectedValue(new UnauthorizedException("Invalid credentials"));
+    const a = await refusal(unverified.svc.registerRestaurant(REGISTRATION));
+    const b = await refusal(unknown.svc.registerRestaurant(REGISTRATION));
+    expect(a).toBeInstanceOf(ForbiddenException);
+    expect(b).toBeInstanceOf(ForbiddenException);
+    expect(a.message).toBe(b.message);
+    expect(unverified.inserts).toEqual([]);
+    expect(unknown.inserts).toEqual([]);
   });
 
-  it("rolls the account back and sends no mail when the token mint fails (F5, OPEN-4)", async () => {
-    const run = makeService();
-    const mail = jest.fn().mockResolvedValue(undefined);
-    (run.svc as any).gmailService = { sendOnboardingEmail: mail };
-    (run.svc as any).generateTokens.mockRejectedValue(
-      new ServiceUnavailableException("token store is down"),
+  it("takes the org and the restaurant back when the onboarding row is lost (one unit)", async () => {
+    const run = proved(
+      makeService({
+        then: { user_onboarding_progress: [{ error: ONBOARDING_TAKEN }] },
+      }),
     );
-    const exception = await refusal(run.svc.registerRestaurant(REGISTRATION));
-    expectPlain(exception, InternalServerErrorException, HOUSE_NOT_OPENED);
-    expect((run.svc as any).queueEmailVerification).not.toHaveBeenCalled();
-    expect(mail).not.toHaveBeenCalled();
-    expect(run.deletes).toEqual([
-      { table: "users", col: "user_id", v: "user-1" },
-      { table: "restaurants", col: "id", v: "rest-1" },
-      { table: "organizations", col: "id", v: "org-1" },
-    ]);
-  });
-
-  it("says the loser of a same-email race plainly and leaves no rows (F2, F6)", async () => {
-    const run = makeService({ single: { users: [{ error: EMAIL_TAKEN }] } });
     const exception = await refusal(run.svc.registerRestaurant(REGISTRATION));
     expectPlain(exception, InternalServerErrorException, HOUSE_NOT_OPENED);
     expect(run.deletes).toEqual([
@@ -804,70 +913,35 @@ describe("registerRestaurant", () => {
     ]);
   });
 
-  it("says a too-long detail as a plain 400 (F3, F6)", async () => {
-    const run = makeService({
-      single: { restaurants: [{ error: VALUE_TOO_LONG }] },
-    });
+  // Car 6 (ccd497369) refused here after the org insert and rolled it back;
+  // B2's fix (F1 above) looks the place up before anything is written, so
+  // the held place now leaves nothing to roll back.
+  it("refuses a place another house holds, and says so (F-006 OPEN-1)", async () => {
+    const run = proved(makeService({}, HELD));
     const exception = await refusal(run.svc.registerRestaurant(REGISTRATION));
-    expectPlain(exception, BadRequestException, HOUSE_DETAIL_TOO_LONG);
-  });
-
-  it("keeps the code of the organization and the user rows (F3b, F6)", async () => {
-    const org = makeService({
-      single: { organizations: [{ error: VALUE_TOO_LONG }] },
-    });
-    expectPlain(
-      await refusal(org.svc.registerRestaurant(REGISTRATION)),
-      BadRequestException,
-      HOUSE_DETAIL_TOO_LONG,
-    );
-    expect(org.deletes).toEqual([]);
-
-    const user = makeService({
-      single: { users: [{ error: VALUE_TOO_LONG }] },
-    });
-    expectPlain(
-      await refusal(user.svc.registerRestaurant(REGISTRATION)),
-      BadRequestException,
-      HOUSE_DETAIL_TOO_LONG,
-    );
-    expect(user.logError).toHaveBeenCalledWith(
-      `registerRestaurant rolled back at user: 22001 ${VALUE_TOO_LONG.message}`,
-    );
-    expect(user.deletes).toEqual([
-      { table: "restaurants", col: "id", v: "rest-1" },
-      { table: "organizations", col: "id", v: "org-1" },
-    ]);
-  });
-
-  it("says a network failure plainly (F4, F6)", async () => {
-    const run = makeService({
-      single: { organizations: [{ error: NO_ANSWER }] },
-    });
-    const exception = await refusal(run.svc.registerRestaurant(REGISTRATION));
-    expectPlain(exception, InternalServerErrorException, HOUSE_NOT_OPENED);
+    expectPlain(exception, ConflictException, HOUSE_ALREADY_AT_PLACE);
+    expect(run.restaurantRows()).toEqual([]);
+    expect(run.inserts).toEqual([]);
     expect(run.deletes).toEqual([]);
   });
 
-  it("gives a code the scope does not list the plain 500, with rollback (F7, F6)", async () => {
-    const run = makeService({ single: { users: [{ error: NUL_IN_TEXT }] } });
-    const exception = await refusal(
-      run.svc.registerRestaurant({ ...REGISTRATION, name: "Selin\u0000" }),
+  it("refuses a place taken between the look-up and the insert", async () => {
+    const run = proved(
+      makeService({
+        single: { restaurants: [{ data: null, error: PLACE_HELD }] },
+      }),
     );
-    expectPlain(exception, InternalServerErrorException, HOUSE_NOT_OPENED);
-    expect(run.deletes).toEqual([
-      { table: "restaurants", col: "id", v: "rest-1" },
-      { table: "organizations", col: "id", v: "org-1" },
-    ]);
+    const exception = await refusal(run.svc.registerRestaurant(REGISTRATION));
+    expectPlain(exception, ConflictException, HOUSE_ALREADY_AT_PLACE);
+    expect(run.restaurantRows()).toHaveLength(1);
   });
 
-  it("keeps the slug inside varchar(100) for the longest name (F8)", async () => {
-    const run = makeService();
-    await run.svc.registerRestaurant({
-      ...REGISTRATION,
-      restaurantName: "a".repeat(249),
-    });
-    const slug = run.restaurantRows()[0].slug as string;
-    expect(slug.length).toBeLessThanOrEqual(100);
+  it("mints the pair with auth_time, as sign-in does, so a passkey can follow", async () => {
+    const run = proved(makeService());
+    await run.svc.registerRestaurant(REGISTRATION);
+    const mint = (run.svc as any).generateTokens as jest.Mock;
+    expect(mint).toHaveBeenCalledTimes(1);
+    expect(mint.mock.calls[0][3]).toBe(signedInNow());
+    expect(mint.mock.calls[0][3]).not.toBeNull();
   });
 });

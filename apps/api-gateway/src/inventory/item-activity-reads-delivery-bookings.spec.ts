@@ -69,6 +69,8 @@ describe("item activity reads what the delivery door booked", () => {
       error: null,
     };
     db.answers.inventory_transactions = { data: [], error: null };
+    // The door draws the house's own days (r111 g1); a UTC house keeps "today" as toISOString says it.
+    db.answers.restaurants = { data: { currency: "USD", timezone: "UTC" }, error: null };
     db.rpcAnswers.apply_stock_movement = { data: "txn-1", error: null };
   });
 
@@ -118,5 +120,84 @@ describe("item activity reads what the delivery door booked", () => {
     const activity = await inventory.getItemActivity(REST, ITEM);
     expect(activity.totalOut28d).toBe(2);
     expect(activity.totalIn28d).toBe(0);
+  });
+});
+
+/**
+ * A POUR-HEAVY GOOD PAST THE OLD 2000-ROW CAP (perf p4 s3). The read used to be
+ * `select("*")` ascending with `limit(2000)`, so a good with 2500 movements in
+ * 28 days lost its NEWEST 500 from the 14-day chart. This fake pages like
+ * PostgREST: it honours order and range over a ledger of 2500 rows.
+ */
+describe("item activity reads past 2000 movements", () => {
+  const DAY = 24 * 3600 * 1000;
+  function pagedClient(ledger: Record<string, unknown>[]) {
+    const calls: { select?: string; ranges: [number, number][] } = {
+      ranges: [],
+    };
+    const house = {
+      select: () => ({
+        eq: () => ({
+          maybeSingle: () => Promise.resolve({ data: { timezone: "UTC" }, error: null }),
+        }),
+      }),
+    };
+    const from = (table: string) => {
+      if (table === "restaurants") return house;
+      let asc = true;
+      const chain: any = {
+        select: (cols: string) => {
+          calls.select = cols;
+          return chain;
+        },
+        eq: () => chain,
+        gte: () => chain,
+        order: (c: string, o: { ascending: boolean }) => {
+          if (c !== "id") asc = o.ascending;
+          return chain;
+        },
+        limit: () => chain,
+        range: (a: number, b: number) => {
+          calls.ranges.push([a, b]);
+          const sorted = [...ledger].sort((x, y) =>
+            asc
+              ? String(x.created_at).localeCompare(String(y.created_at))
+              : String(y.created_at).localeCompare(String(x.created_at)),
+          );
+          return Promise.resolve({ data: sorted.slice(a, b + 1), error: null });
+        },
+      };
+      return chain;
+    };
+    return { calls, db: { getClient: () => ({ from }) } };
+  }
+
+  it("keeps the newest 14 days when the ledger holds 2500 rows, and selects only the columns it sums", async () => {
+    const now = Date.now();
+    // 2000 old pours (20 days ago) and 500 pours in the last 3 days.
+    const ledger: Record<string, unknown>[] = [];
+    for (let i = 0; i < 2000; i++)
+      ledger.push({
+        quantity_change: -1,
+        transaction_type: "pour",
+        created_at: new Date(now - 20 * DAY + i * 1000).toISOString(),
+      });
+    for (let i = 0; i < 500; i++)
+      ledger.push({
+        quantity_change: -1,
+        transaction_type: "pour",
+        created_at: new Date(now - 1 * DAY + i * 1000).toISOString(),
+      });
+    const { calls, db } = pagedClient(ledger);
+    const svc = new InventoryService(db as unknown as DatabaseService);
+
+    const activity = await svc.getItemActivity(REST, ITEM);
+
+    expect(activity.totalOut28d).toBe(2500);
+    const last14 = activity.daily.reduce((n, d) => n + d.out, 0);
+    expect(last14).toBe(500);
+    expect(calls.select).toBe("quantity_change, transaction_type, transaction_date, created_at");
+    expect(calls.ranges.length).toBe(3);
+    expect(activity.truncated).toBe(false);
   });
 });

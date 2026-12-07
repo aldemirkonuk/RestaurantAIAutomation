@@ -7,6 +7,7 @@ import { LivenessController } from "./health/liveness.controller";
 import { ReadinessController } from "./health/readiness.controller";
 import { AuthModule } from "./auth/auth.module";
 import { InventoryModule } from "./inventory/inventory.module";
+import { ItemNutritionModule } from "./item-nutrition/item-nutrition.module";
 import { ProcurementModule } from "./procurement/procurement.module";
 import { NotificationsModule } from "./notifications/notifications.module";
 import { ReportsModule } from "./reports/reports.module";
@@ -15,6 +16,7 @@ import { DatabaseModule } from "./database/database.module";
 import { DashboardModule } from "./dashboard/dashboard.module";
 import { AnalyticsModule } from "./analytics/analytics.module";
 import { RecommendationDigestModule } from "./analytics/digest/recommendation-digest.module";
+import { SetupReminderModule } from "./house/setup-reminder.module";
 import { VendorPortalModule } from "./vendor-portal/vendor-portal.module";
 import { SeoModule } from "./seo/seo.module";
 import { VendorIntelModule } from "./vendor-intel/vendor-intel.module";
@@ -42,6 +44,8 @@ import { WinesModule } from "./wines/wines.module";
 import { StorageLocationsModule } from "./storage-locations/storage-locations.module";
 import { CellarModule } from "./cellar/cellar.module";
 import { BeveragesModule } from "./beverages/beverages.module";
+import { RecipesModule } from "./recipes/recipes.module";
+import { TasteModule } from "./taste/taste.module";
 import { ConversationsModule } from "./conversations/conversations.module";
 import { UserPreferencesModule } from "./user-preferences/user-preferences.module";
 import { RestaurantTemplatesModule } from "./restaurant-templates/restaurant-templates.module";
@@ -73,6 +77,7 @@ import { UxOptimizerModule } from "./ux-optimizer/ux-optimizer.module";
 import { AskAiModule } from "./ask-ai/ask-ai.module";
 import { HouseModule } from "./house/house.module";
 
+import { SupportModule } from "./support/support.module";
 @Module({
   imports: [
     // Configuration
@@ -102,6 +107,7 @@ import { HouseModule } from "./house/house.module";
     // Feature modules
     DashboardModule, // Aggregated dashboard endpoint (API Bus pattern)
     AnalyticsModule, // Quantitative analytics engine (finance/stats/risk/forecast)
+    SetupReminderModule, // DD-r108-57
     RecommendationDigestModule, // The recommendations digest sender: opted-in members, house clock, one send per period (ADR 0149 row 26)
     VendorPortalModule, // Public vendor catalogue pages (subdomain-resolved)
     SeoModule, // Sitemaps and the /v/:slug served head (ADR 0158)
@@ -120,6 +126,7 @@ import { HouseModule } from "./house/house.module";
     OneTapActionsModule, // One-tap actions with backend persistence
     ToastModule, // Toast POS API integration
     InventoryModule,
+    ItemNutritionModule, // What a good is made of: nutrition + the 14 allergens
     InventoryLedgerModule, // Immutable inventory transaction ledger
     ProcurementModule,
     NotificationsModule,
@@ -131,6 +138,8 @@ import { HouseModule } from "./house/house.module";
     StorageLocationsModule, // Storage locations and wine-to-location mappings
     CellarModule, // Which cellar registers a house carries (inferred → confirmed)
     BeveragesModule, // Read-only lists over public.beverages / public.cocktails
+    RecipesModule, // A cocktail's versioned recipe over house items, and its cost per serve (ADR 0360)
+    TasteModule, // How a good, cocktail or dish tastes: layered, append-only, fused on read
     CalendarModule, // Calendar with recurrence support
     CommunicationsModule, // Gmail, SMS, and scheduled communications
     ConversationsModule, // Procurement conversation history, threads, summaries
@@ -158,6 +167,7 @@ import { HouseModule } from "./house/house.module";
     PushModule, // Expo push sender for the mobile app
     MobileModule, // Mobile decision feed, today-pulse, device registry, idempotency
     HouseModule, // The house shell's counter: one read, seven registers, each answering for itself (sketch 119 D)
+    SupportModule, // "Stuck? Ask a person": a setup question mailed to a human (r111 onboarding-g4)
 
     // Real-time communication
     WebsocketModule,

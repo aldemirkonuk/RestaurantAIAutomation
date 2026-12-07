@@ -42,6 +42,12 @@ export function orderMoney(total: number | null, read: HouseCounterRead | null):
   return fmtMoney(total, houseCurrencyCode(read));
 }
 
+/** An order's total as this reader may see it: withheld is said, never "not stated". */
+export function orderTotal(o: CounterOrderRow, read: HouseCounterRead | null): string {
+  if (o.totalWithheld) return 'the total is for an owner or a manager';
+  return orderMoney(o.total, read);
+}
+
 export function shortWhen(iso: string | null | undefined, now: Date = new Date()): string {
   if (!iso) return EM;
   const d = new Date(iso);
@@ -64,7 +70,7 @@ function orderLine(o: CounterOrderRow, read: HouseCounterRead | null): ActLine {
   return {
     id: o.id,
     what: `${o.vendor ?? 'Vendor not named'} — ${o.wine ?? `order ${o.orderNumber ?? EM}`}`,
-    detail: `${qty} · ${orderMoney(o.total, read)}`,
+    detail: `${qty} · ${orderTotal(o, read)}`,
     at: shortWhen(o.requestedAt),
   };
 }
@@ -93,11 +99,9 @@ function creditLine(c: CounterCreditRow): ActLine {
 function threadLine(t: CounterThreadRow): ActLine {
   return {
     id: t.id,
-    what: t.vendor ?? 'Vendor not named',
-    detail: `${t.orderNumber ? `order ${t.orderNumber} · ` : ''}${
-      t.aiGenerated ? 'a reply Mudavym drafted' : 'a reply'
-    } · not sent`,
-    at: shortWhen(t.createdAt),
+    what: t.vendor ?? 'A vendor with no name on file',
+    detail: `${t.orderNumber ? `order ${t.orderNumber} · ` : ''}waiting for the house's reply`,
+    at: shortWhen(t.waitingSince),
   };
 }
 

@@ -49,6 +49,7 @@ describe('error tracking — what reaches Sentry', () => {
     it('forwards only opaque identifiers', async () => {
       const { errorTracking } = await freshModule()
       errorTracking.init({ dsn: 'https://key@example.test/1', environment: 'test' })
+      await errorTracking.loadNow()
 
       errorTracking.setUser({
         id: '2f1c6a1e-0000-4000-8000-000000000001',
@@ -66,6 +67,7 @@ describe('error tracking — what reaches Sentry', () => {
     it('drops identity fields a caller smuggles past the type', async () => {
       const { errorTracking } = await freshModule()
       errorTracking.init({ dsn: 'https://key@example.test/1', environment: 'test' })
+      await errorTracking.loadNow()
 
       // TypeScript rejects this shape; JavaScript at runtime does not, and a
       // stale build or a JS caller would sail straight through.
@@ -93,6 +95,7 @@ describe('error tracking — what reaches Sentry', () => {
     it('states sendDefaultPii: false and installs a beforeSend scrubber', async () => {
       const { errorTracking } = await freshModule()
       errorTracking.init({ dsn: 'https://key@example.test/1', environment: 'test' })
+      await errorTracking.loadNow()
 
       const options = initMock.mock.calls[0][0] as Record<string, unknown>
       expect(options.sendDefaultPii).toBe(false)
@@ -102,6 +105,7 @@ describe('error tracking — what reaches Sentry', () => {
     it('the installed beforeSend actually scrubs', async () => {
       const { errorTracking } = await freshModule()
       errorTracking.init({ dsn: 'https://key@example.test/1', environment: 'test' })
+      await errorTracking.loadNow()
 
       const options = initMock.mock.calls[0][0] as {
         beforeSend: (e: Record<string, any>) => Record<string, any>
@@ -205,6 +209,15 @@ describe('request.url never carries a credential (founder ruling 2026-09-21)', (
     ['https://gw/api/v1/calendar/feed/9f3c1a.ics', 'https://gw/api/v1/calendar/feed/<redacted>'],
     // the @Public() one-click unsubscribe token
     ['https://gw/api/v1/recommendations/digest/unsubscribe/TOK', 'https://gw/api/v1/recommendations/digest/unsubscribe/<redacted>'],
+    // merge train B2: the setup-reminder opt-out, the menu's guest link, and the page it opens
+    ['https://gw/api/v1/house/setup-reminder/unsubscribe/TOK', 'https://gw/api/v1/house/setup-reminder/unsubscribe/<redacted>'],
+    // the guest menu's token rides the REAL public route MenuGuest.tsx fetches,
+    // `${API}/public/menus/<token>`; the owner's /menus/guest-link takes no token
+    // and stays legible, as does an ordinary /menus/<house id>
+    ['https://gw/api/v1/public/menus/TOK', 'https://gw/api/v1/public/menus/<redacted>'],
+    ['https://gw/api/v1/menus/guest-link', 'https://gw/api/v1/menus/guest-link'],
+    ['https://gw/api/v1/menus/1111', 'https://gw/api/v1/menus/1111'],
+    ['https://mudavym.com/m/TOK', 'https://mudavym.com/m/<redacted>'],
     // only the ONE segment after the prefix goes, so the route stays legible
     ['https://gw/api/v1/auth/invite/CODE/accept', 'https://gw/api/v1/auth/invite/<redacted>/accept'],
     // the invite-REVOKE route: /invites/ is NOT /invite/, and it carries the SAME

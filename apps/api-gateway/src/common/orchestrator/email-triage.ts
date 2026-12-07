@@ -13,6 +13,8 @@
  * unit-test in isolation.
  */
 
+import { senderAddress } from "../../communications/inbound-headers";
+
 export type EmailClass =
   | "negotiation_reply"
   | "order_confirmation"
@@ -34,6 +36,37 @@ export interface TransportSignals {
   listMail: boolean;
   /** `Auto-Submitted: auto-*` (RFC 3834) or an `X-Autoreply`/`X-Autorespond` header. */
   autoSubmitted: boolean;
+  /**
+   * `Auto-Submitted: auto-replied` exactly (RFC 3834 §5): an out-of-office or
+   * vacation answer the vendor's mail server wrote. Also the older markers an
+   * autoresponder writes in place of RFC 3834 (QA round 24, item 3a): an
+   * `X-Autoreply` or `X-Autorespond` header whose value is not `no`/`false`,
+   * and `Precedence: auto_reply`. Narrower than
+   * `autoSubmitted` on purpose: `auto-generated` is also what a vendor's ERP
+   * stamps on a real order confirmation or invoice, and
+   * `X-Auto-Response-Suppress` is an instruction to the RECIPIENT that
+   * Outlook / Microsoft 365 puts on ordinary person-written mail. The Mail
+   * tab reads this (with `deliveryReport`) to decide a row is not a letter,
+   * so it must never be true for a letter a person wrote.
+   */
+  autoReplied: boolean;
+  /**
+   * `Content-Type: multipart/report; report-type=delivery-status` (RFC 3464):
+   * a delivery status notification, i.e. a bounce, whoever it claims to be from.
+   * Also an `X-Failed-Recipients` header: the mail server's own list of the
+   * addresses it could not deliver to, which Exim and Gmail put on a plain-text
+   * bounce and no person's letter carries (QA round 22 on #946, "bounce
+   * detection is narrow").
+   */
+  deliveryReport: boolean;
+  /**
+   * The PARSED From's local part is `mailer-daemon` or `postmaster` (QA round
+   * 24, item 3b): a bounce a mail server wrote. Read from the one mailbox the
+   * From names (`senderAddress`), never from the raw header, so a display
+   * name such as `"postmaster@x" <ayse@bigdist.com>` on a person's letter
+   * does not make it automatic. False when the From names no single mailbox.
+   */
+  fromMailServer: boolean;
   /** `From` (or `Return-Path`) is a no-reply / marketing / bounce address. */
   noReplyFrom: boolean;
   /** ESP fingerprint (`mailchimp`, `sendgrid`, …) or `null` if none detected. */
@@ -66,15 +99,16 @@ function normalizeHeaders(
   return out;
 }
 
-/** Pull the bare email address out of a `From`/`Return-Path` header value. */
+/**
+ * Pull the bare email address out of a `From`/`Return-Path` header value, or
+ * "" when there is no single unambiguous one. Delegates to the shared parser
+ * (`inbound-headers.ts senderAddress`) — QA round 6 N-1: the first `<...>`
+ * used to win, so a display name carrying an address was read as the sender.
+ */
 export function extractEmailAddress(
   fromHeader: string | null | undefined,
 ): string {
-  const s = (fromHeader ?? "").toString();
-  const angled = s.match(/<([^>]+)>/);
-  const raw = (angled ? angled[1] : s).trim().toLowerCase();
-  const bare = raw.match(/[^\s<>]+@[^\s<>]+/);
-  return bare ? bare[0] : "";
+  return senderAddress(fromHeader) ?? "";
 }
 
 const NO_REPLY_LOCALPART =
@@ -119,6 +153,81 @@ function readAuthMethod(
 }
 
 /**
+ * The sender check a letter came with (r108 mail-gap g8), kept on the row as
+ * `email_headers.auth`: SPF, DKIM and DMARC as pass (true), another verdict
+ * (false) or absent (null), and the domain that signed it when DKIM passed.
+ */
+export interface SenderAuth {
+  spf: boolean | null;
+  dkim: boolean | null;
+  dmarc: boolean | null;
+  signedBy: string | null;
+}
+
+/** The signing domain of every passing DKIM verdict (`header.d=`, else the domain of `header.i=`); null when a clause names none. */
+function dkimSigners(value: string): Array<string | null> {
+  const out: Array<string | null> = [];
+  for (const clause of value.toLowerCase().matchAll(/\bdkim=pass\b([^;]*)/g)) {
+    const d =
+      /\bheader\.d=([a-z0-9.-]+)/.exec(clause[1]) ??
+      /\bheader\.i=[^\s;@]*@([a-z0-9.-]+)/.exec(clause[1]);
+    out.push(d ? d[1].replace(/\.+$/, "") || null : null);
+  }
+  return out;
+}
+
+/**
+ * Whether a DKIM signing domain speaks for the From address: the same domain,
+ * or a parent of it. A signature by some other domain proves nothing about who
+ * the letter says it is from.
+ */
+export function signerSpeaksFor(
+  signer: string | null | undefined,
+  fromAddress: string | null | undefined,
+): boolean {
+  const s = (signer ?? "").trim().toLowerCase().replace(/\.+$/, "");
+  const at = (fromAddress ?? "").lastIndexOf("@");
+  if (!s || at < 0) return false;
+  const d = fromAddress!.slice(at + 1).trim().toLowerCase().replace(/\.+$/, "");
+  return d === s || d.endsWith(`.${s}`);
+}
+
+/**
+ * The receiving server whose verdict is believed. Gmail stamps its own
+ * Authentication-Results above everything the sender wrote, and the header map
+ * keeps that topmost one (`inboundHeaderMap`). ARC-Authentication-Results is
+ * never read: with no forwarder in between, the topmost one is whatever the
+ * sender wrote.
+ */
+const TRUSTED_AUTHSERV_ID = "mx.google.com";
+
+/**
+ * The sender check to keep, or null when there is none to believe: no
+ * Authentication-Results, one some other server wrote, or one with no verdict.
+ * Null reads as "not recorded", never as a failure.
+ */
+export function senderAuthOf(
+  headers: HeaderMap | null | undefined,
+  fromHeader?: string | null,
+): SenderAuth | null {
+  const h = normalizeHeaders(headers);
+  const auth = (h["authentication-results"] || "").trim();
+  if (auth.split(";")[0].trim().toLowerCase() !== TRUSTED_AUTHSERV_ID) return null;
+  const spf = readAuthMethod(auth, "spf");
+  const signers = dkimSigners(auth);
+  // Any passing signature counts as DKIM passing, not only the first clause.
+  const dkim = signers.length ? true : readAuthMethod(auth, "dkim");
+  const dmarc = readAuthMethod(auth, "dmarc");
+  if (spf === null && dkim === null && dmarc === null) return null;
+  // The signer named is the one that speaks for the From domain; failing that,
+  // the first, so the row still records who signed.
+  const from = extractEmailAddress(fromHeader ?? h["from"]);
+  const signedBy =
+    signers.find((d) => signerSpeaksFor(d, from)) ?? signers[0] ?? null;
+  return { spf, dkim, dmarc, signedBy };
+}
+
+/**
  * Derive transport/auth signals from a header map (as published by the inbound pipeline)
  * plus an optional explicit `From` value. Never throws.
  */
@@ -142,10 +251,34 @@ export function deriveTransportSignals(
       h["x-autoreply"] || h["x-autorespond"] || h["x-auto-response-suppress"],
     );
 
+  // The first token only: `auto-replied; owner-email=...` carries parameters.
+  // X-Autoreply / X-Autorespond are written by autoresponders that predate
+  // RFC 3834; a value of "no"/"false" says the opposite. Precedence:
+  // auto_reply is the same marker on older servers (QA round 24, item 3a).
+  // Never X-Auto-Response-Suppress: that is on a person's Outlook letter.
+  const legacyAutoReply = (v: string | undefined) => {
+    if (v === undefined) return false;
+    const t = v.trim().toLowerCase();
+    return t !== "no" && t !== "false";
+  };
+  const autoReplied =
+    autoSub.split(/[\s;]/)[0] === "auto-replied" ||
+    legacyAutoReply(h["x-autoreply"]) ||
+    legacyAutoReply(h["x-autorespond"]) ||
+    precedence.trim() === "auto_reply";
+  const contentType = (h["content-type"] || "").toLowerCase();
+  const deliveryReport =
+    (/^\s*multipart\/report\b/.test(contentType) &&
+      /\breport-type\s*=\s*"?delivery-status"?/.test(contentType)) ||
+    (h["x-failed-recipients"] || "").includes("@");
+
   const fromValue = fromHeaderOverride ?? h["from"] ?? "";
   const fromAddr = extractEmailAddress(fromValue);
   const returnPathAddr = extractEmailAddress(h["return-path"]);
   const localPart = (addr: string) => addr.split("@")[0] || "";
+  const fromMailServer = /^(mailer-daemon|postmaster)$/i.test(
+    localPart(fromAddr),
+  );
   const noReplyFrom =
     (fromAddr !== "" && NO_REPLY_LOCALPART.test(localPart(fromAddr))) ||
     (returnPathAddr !== "" &&
@@ -167,6 +300,9 @@ export function deriveTransportSignals(
     bulk,
     listMail,
     autoSubmitted,
+    autoReplied,
+    deliveryReport,
+    fromMailServer,
     noReplyFrom,
     esp,
     spfPass,

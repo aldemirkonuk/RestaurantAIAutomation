@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi, afterEach } from "vitest";
 import {
   LAST_HOUSE_KEY,
   forgetHouse,
+  goToChooser,
   indexEmail,
   lastHouseFor,
   lastHouseHintFor,
@@ -9,6 +10,8 @@ import {
   orderForChooser,
   readHouseEnded,
   rememberHouse,
+  rememberSignInDevice,
+  signInDeviceFor,
   storeSession,
   tokenHouse,
 } from "./houseMemory";
@@ -187,5 +190,53 @@ describe("houseMemory", () => {
     });
     // Another person's last house marks nothing for this one.
     expect(orderForChooser(houses, V).lastOpenedId).toBeNull();
+  });
+});
+
+describe("goToChooser", () => {
+  const assign = vi.fn();
+  const at = (pathname: string) =>
+    vi.stubGlobal("location", { pathname, assign });
+  beforeEach(() => assign.mockClear());
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("sends a person on a house page to the chooser", () => {
+    at("/inventory");
+    goToChooser();
+    expect(assign).toHaveBeenCalledWith("/choose-house");
+  });
+
+  // r65 F2: a houseless person on the first-house page is refused every
+  // house-scoped read; moving them on each refusal made a loop.
+  it.each(["/get-started", "/choose-house", "/logout", "/no-access", "/login"])(
+    "leaves a person on %s where they are",
+    (path) => {
+      at(path);
+      goToChooser();
+      expect(assign).not.toHaveBeenCalled();
+    },
+  );
+});
+
+describe("sign-in device tokens keyed by an email the page was handed (CodeQL, B5)", () => {
+  it("an email of `__proto__` or `constructor` holds a token like any other, and nothing inherited leaks", () => {
+    // On a plain object `__proto__` read back Object.prototype and was never stored.
+    expect(signInDeviceFor("__proto__")).toBeNull();
+    expect(signInDeviceFor("constructor")).toBeNull();
+    rememberSignInDevice("__proto__", "tok-proto");
+    rememberSignInDevice("Constructor ", "tok-ctor");
+    expect(signInDeviceFor("__proto__")).toBe("tok-proto");
+    expect(signInDeviceFor("constructor")).toBe("tok-ctor");
+    expect(Object.getPrototypeOf({})).toBe(Object.prototype);
+  });
+
+  it("still keeps the newest five, a token used again moving to the newest", () => {
+    for (const n of [1, 2, 3, 4, 5, 6]) rememberSignInDevice(`p${n}@x.com`, `t${n}`);
+    expect(signInDeviceFor("p1@x.com")).toBeNull();
+    rememberSignInDevice("P3@x.com", "t3b");
+    rememberSignInDevice("p7@x.com", "t7");
+    const kept = Object.keys(JSON.parse(localStorage.getItem("mudavym.signInDevices")!));
+    expect(kept).toEqual(["p4@x.com", "p5@x.com", "p6@x.com", "p3@x.com", "p7@x.com"]);
+    expect(signInDeviceFor("p3@x.com")).toBe("t3b");
   });
 });

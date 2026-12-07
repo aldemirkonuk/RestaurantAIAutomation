@@ -37,28 +37,107 @@
  * a place the reader can see.
  */
 
-import { useCallback, useLayoutEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import {
   Responsive,
-  WidthProvider,
   type LayoutItem,
   type ResponsiveLayouts,
 } from 'react-grid-layout/legacy';
 import 'react-grid-layout/css/styles.css';
 import { tuck } from '@/lib/mudavym';
-import { colsForWidth, slotRect } from './rp-arrange';
+import { useAfterPaint } from './rp-draw';
 import {
+  colsForWidth,
+  deflateLayout,
+  inflateCuttings,
+  liftCuttings,
+  projectCuttings,
+  sheetLayouts,
+  slotRect,
+} from './rp-arrange';
+import {
+  ANALYSIS_IDS,
   SHEET_BREAKPOINTS,
   SHEET_BREAKPOINT_COLS,
   SHEET_MARGIN,
-  SHEET_MIN_H,
-  SHEET_MIN_W,
   SHEET_ROW_HEIGHT,
+  TEXT_IDS,
+  isStackedWidth,
+  slotHeightPx,
   type AnalysisId,
   type Slot,
 } from './rp-sheet';
 
-const Grid = WidthProvider(Responsive);
+const Grid = Responsive;
+
+/** The most a held card grows beyond its held height to show content it would clip. */
+const HELD_GROW_MAX_PX = 240;
+
+/**
+ * The phone card that holds a height (the till): the slot plus the compare answer's room, and the room
+ * its own content needs beyond that. The held height was a constant, so a header that wraps to five
+ * lines at 375 pushed "Show the working" out of a clipped body in the default state (r108 walk P1).
+ * The body reports how far its content overflows it (`scrollHeight` over `clientHeight`); the card
+ * grows by that and by no more, so a card whose content fits stands exactly where it did. The growth is
+ * dropped when the hold or the slot changes, and read again.
+ */
+function HeldStackItem({ slotPx, holdPx, children }: { slotPx: number; holdPx: number; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [extra, setExtra] = useState(0);
+  useLayoutEffect(() => {
+    setExtra(0);
+    const body = ref.current?.querySelector<HTMLElement>('.rp-cut__body');
+    if (!body) return;
+    const measure = () => {
+      const over = Math.ceil(body.scrollHeight - body.clientHeight);
+      if (over > 0) setExtra((e) => Math.min(HELD_GROW_MAX_PX, e + over));
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(body);
+    return () => ro.disconnect();
+  }, [slotPx, holdPx]);
+  return (
+    <div
+      ref={ref}
+      className="rp-grid-item rp-stack__item"
+      data-holds
+      style={{ height: slotPx + holdPx + extra }}
+    >
+      {children}
+    </div>
+  );
+}
+
+/**
+ * The width the sheet is laid out at, known BEFORE the first paint (r61, c2).
+ *
+ * `WidthProvider` starts at 1280 and only learns the real width when its
+ * ResizeObserver first fires, a frame or more later: on a 375 px phone the
+ * first paint was the desktop ruling (items 741 px wide, the page 1,296 px
+ * across) and then snapped to one column. The width is read synchronously from
+ * the sheet's own box in a layout effect, so the grid is first drawn at the
+ * ruling it will keep, and the observer only follows later resizes. Until the
+ * box exists nothing is drawn (`data-measured='false'`).
+ */
+function useSheetWidth(el: HTMLElement | null): number {
+  const [width, setWidth] = useState(0);
+  useLayoutEffect(() => {
+    if (!el) return;
+    // A box that is not laid out reads 0 (hidden pane, jsdom): the window's
+    // own width is the nearest honest answer and the observer corrects it.
+    setWidth(el.clientWidth || window.innerWidth);
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver((entries) => {
+      const w = entries[0]?.contentRect?.width;
+      if (w) setWidth(w);
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [el]);
+  return width;
+}
 
 /** Pointer targets that must never begin a drag — the two new selects included. */
 const DRAG_CANCEL =
@@ -67,6 +146,20 @@ const DRAG_CANCEL =
 export interface SheetCutting {
   id: AnalysisId;
   slot: Slot;
+  /** Folded to a strip: it runs the sheet's full width while reading (`flowStrips`). */
+  strip?: boolean;
+  /** Rows the arrange controls add to the card while arranging (r101): drawn on top of the stored slot, never written back. */
+  extraRows?: number;
+  /**
+   * Phone only: px the card holds beyond its slot while its content is taller than the slot by that much
+   * (the till's compare answer). 0 keeps the card's settle ready; undefined opts the card out.
+   */
+  holdPx?: number;
+  /**
+   * Twelve-column sheet only, while it is read: rows the card holds beyond its slot for the same answer (the phone
+   * holds px, the grid holds whole rows). Arranging draws and stores the slot alone.
+   */
+  holdRows?: number;
   /** The whole cutting, already rendered — the sheet only lays paper out. */
   body: ReactNode;
 }
@@ -74,7 +167,10 @@ export interface SheetCutting {
 export interface SheetProps {
   cuttings: SheetCutting[];
   arranging: boolean;
-  onMove: (slots: Partial<Record<AnalysisId, Slot>>) => void;
+  /** `order` is the list order the move leaves the sheet in: on a narrow
+   *  ruling, row-mates are drawn in list order (`liftCuttings`). */
+  /** `moved`: the cutting the drag or resize was of, when the grid names it (the undo's words). */
+  onMove: (slots: Partial<Record<AnalysisId, Slot>>, order?: AnalysisId[], moved?: AnalysisId) => void;
   /** The sheet element, shared with `useArrange` so both measure one ruling. */
   containerRef?: (el: HTMLDivElement | null) => void;
   /** Where a keyboard-held cutting started. Drawn as an outline, not a child. */
@@ -84,26 +180,55 @@ export interface SheetProps {
 export function Sheet({ cuttings, arranging, onMove, containerRef, ghost }: SheetProps) {
   const [el, setEl] = useState<HTMLDivElement | null>(null);
   const [ghostBox, setGhostBox] = useState<CSSProperties | null>(null);
+  const width = useSheetWidth(el);
+  /* Below 768 px the sheet is a plain CSS column, decided here and not by the
+     grid (r74): `window.innerWidth` is known on the very first render, so a
+     phone never waits on a measurement, and react-grid-layout is not mounted
+     there at all. The measured box width takes over as soon as it exists. */
+  const stacked = isStackedWidth(width);
+  /* Entering Arrange: the page answers in its first frame, the drag and resize handles of ten cards a task later (r103). */
+  const handles = useAfterPaint(arranging ? 'arranging' : null);
 
-  const layouts = useMemo((): ResponsiveLayouts => {
-    const lg: LayoutItem[] = cuttings.map((c) => ({
-      i: c.id,
-      ...c.slot,
-      minW: SHEET_MIN_W,
-      minH: SHEET_MIN_H,
-      static: !arranging,
-    }));
-    return { lg, md: lg, sm: lg, xs: lg, xxs: lg };
-  }, [cuttings, arranging]);
+  /* While arranging, a card's controls row is room the card gains, not room the plot gives up (r101): the grid
+     draws the slot plus the rows the controls take, and what the reader moves or resizes is written back without them. */
+  const shown = useMemo(
+    () =>
+      arranging
+        ? inflateCuttings(cuttings, (id) => cuttings.find((c) => c.id === id)?.extraRows ?? 0)
+        : stacked
+          ? cuttings
+          : cuttings.map((c) => (c.holdRows ? { ...c, slot: { ...c.slot, h: c.slot.h + c.holdRows } } : c)),
+    [cuttings, arranging, stacked],
+  );
+  const layouts = useMemo(
+    (): ResponsiveLayouts => sheetLayouts(shown, arranging),
+    [shown, arranging],
+  );
 
+  /* The grid hands back the layout of the ruling it is drawing. On a narrow
+     ruling that is a PROJECTION of the twelve-column sheet, so it is written
+     back through `liftCuttings` — the keyboard's path — rather than saved as
+     is, which left every cutting four twelfths wide on the desktop after one
+     drag on a phone. */
   const handleChange = useCallback(
-    (next: readonly LayoutItem[]) => {
+    // react-grid-layout passes (layout, oldItem, newItem): the third names the cutting that moved.
+    (next: readonly LayoutItem[], _old?: LayoutItem | null, item?: LayoutItem | null) => {
       if (!arranging) return;
+      const cols = colsForWidth(el?.clientWidth ?? 0);
+      const placed = next.map((l) => ({
+        id: l.i as AnalysisId,
+        slot: { x: l.x, y: l.y, w: l.w, h: l.h },
+      }));
+      /* Deflate BEFORE lifting (r101): the grid's y values are inflated and uneven under row-mates, so lifting
+         them re-sorts the list order and saves the gaps. Take the controls rows off, compact again, and lift
+         against the stored, un-inflated sheet. */
+      const flat = deflateLayout(placed, (id) => cuttings.find((c) => c.id === id)?.extraRows ?? 0, cols);
+      const lifted = liftCuttings(cuttings, projectCuttings(cuttings, cols), flat, cols);
       const slots: Partial<Record<AnalysisId, Slot>> = {};
-      for (const l of next) slots[l.i as AnalysisId] = { x: l.x, y: l.y, w: l.w, h: l.h };
-      onMove(slots);
+      for (const c of lifted) slots[c.id] = c.slot;
+      onMove(slots, lifted.map((c) => c.id), (item?.i as AnalysisId | undefined) ?? undefined);
     },
-    [arranging, onMove],
+    [arranging, cuttings, el, onMove],
   );
 
   /* The ghost is positioned from react-grid-layout's OWN `calcGridItemPosition`
@@ -112,7 +237,7 @@ export function Sheet({ cuttings, arranging, onMove, containerRef, ghost }: Shee
      inside `.rp-sheet`, which is `position: relative`, and never a grid child:
      a real child would take part in compaction and push the sheet around. */
   useLayoutEffect(() => {
-    if (!ghost || !el) {
+    if (!ghost || !el || stacked) {
       setGhostBox(null);
       return;
     }
@@ -123,7 +248,7 @@ export function Sheet({ cuttings, arranging, onMove, containerRef, ghost }: Shee
         ? { left: rect.left, top: rect.top, width: rect.width, height: rect.height }
         : null,
     );
-  }, [el, ghost]);
+  }, [el, ghost, stacked]);
 
   const attach = useCallback(
     (node: HTMLDivElement | null) => {
@@ -138,11 +263,42 @@ export function Sheet({ cuttings, arranging, onMove, containerRef, ghost }: Shee
       ref={attach}
       className="rp-sheet"
       data-arranging={arranging}
+      data-measured={stacked || width > 0}
+      data-layout={stacked ? 'stack' : 'grid'}
       style={{ ['--rp-tuck' as keyof CSSProperties]: `${tuck.ms}ms ${tuck.easing}` } as CSSProperties}
     >
       {ghostBox && <div className="rp-ghost" style={ghostBox} aria-hidden />}
+      {/* Not drawn until the sheet's own width is known (`useSheetWidth`). */}
+      {stacked && (
+        <div className="rp-stack">
+          {/* List order IS the narrow reading order (`projectCuttings`). */}
+          {shown.map((c) =>
+            c.holdPx !== undefined && !TEXT_IDS.has(c.id) ? (
+              <HeldStackItem key={c.id} slotPx={slotHeightPx(c.slot.h)} holdPx={c.holdPx}>
+                {c.body}
+              </HeldStackItem>
+            ) : (
+            <div
+              key={c.id}
+              className="rp-grid-item rp-stack__item"
+              data-grows={TEXT_IDS.has(c.id) || undefined}
+              data-holds={c.holdPx !== undefined || undefined}
+              style={
+                TEXT_IDS.has(c.id)
+                  ? { minHeight: slotHeightPx(c.slot.h) }
+                  : { height: slotHeightPx(c.slot.h) + (c.holdPx ?? 0) }
+              }
+            >
+              {c.body}
+            </div>
+            ),
+          )}
+        </div>
+      )}
+      {!stacked && width > 0 && (
       <Grid
         className="layout"
+        width={width}
         layouts={layouts}
         breakpoints={SHEET_BREAKPOINTS}
         cols={SHEET_BREAKPOINT_COLS}
@@ -150,18 +306,24 @@ export function Sheet({ cuttings, arranging, onMove, containerRef, ghost }: Shee
         margin={SHEET_MARGIN}
         containerPadding={[0, 0]}
         compactType="vertical"
-        isDraggable={arranging}
-        isResizable={arranging}
+        isDraggable={handles}
+        isResizable={handles}
         draggableCancel={DRAG_CANCEL}
         onDragStop={handleChange}
         onResizeStop={handleChange}
       >
-        {cuttings.map((c) => (
-          <div key={c.id} className="rp-grid-item">
-            {c.body}
-          </div>
-        ))}
+        {/* A stable DOM order: the list is the narrow reading order and
+            changes under a held cutting, and moving the focused grip's node
+            would drop keyboard focus mid-move. Position comes from the layout. */}
+        {[...cuttings]
+          .sort((a, b) => ANALYSIS_IDS.indexOf(a.id) - ANALYSIS_IDS.indexOf(b.id))
+          .map((c) => (
+            <div key={c.id} className="rp-grid-item">
+              {c.body}
+            </div>
+          ))}
       </Grid>
+      )}
     </div>
   );
 }

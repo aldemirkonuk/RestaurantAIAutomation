@@ -17,6 +17,7 @@ import { GoalReachedProducer } from "./goal-reached.producer";
 import { CeilingHeldProducer } from "./ceiling-held.producer";
 import { DeliveryRecordedProducer } from "./delivery-recorded.producer";
 import { InvoiceConfirmedProducer } from "./invoice-confirmed.producer";
+import { PriceMovedProducer } from "./price-moved.producer";
 import { SaleRecordProducer } from "./sale-record.producer";
 import { MarketPriceProducer } from "./market-price.producer";
 import {
@@ -28,6 +29,8 @@ import { GrantSuspendedProducer } from "./grant-suspended.producer";
 import { AddedToolProducer } from "./added-tool.producer";
 import { ExperimentEndedProducer } from "./experiment-ended.producer";
 import { MailGrantAbsentProducer } from "./mail-grant-absent.producer";
+import { MenuDueProducer } from "./menu-due.producer";
+import { MailWaitingProducer } from "./mail-waiting.producer";
 
 /**
  * The ten notification producers, and the two crons that run them.
@@ -176,6 +179,14 @@ export class NotificationProducersService {
     // The tenth (0160 §111) — the house's own mail-reading declaration with
     // no live grant behind it. Narrows itself to owners/managers; see its header.
     private readonly mailGrantAbsent: MailGrantAbsentProducer,
+    // The eleventh (DD-r108-17): the current menu is due for a newer read by its own cadence.
+    // Owners/managers, once per (menu, state); see its header.
+    private readonly menuDue: MenuDueProducer,
+    // The twelfth (r109 g4) — a price moved on a paper just verified.
+    // Narrows itself to owners/managers; see its header.
+    private readonly priceMoved: PriceMovedProducer,
+    // The thirteenth (r110 mail-gap g4): a letter waiting 24 h brings an owner or a manager to it.
+    private readonly mailWaiting: MailWaitingProducer,
     // Optional for the same reason the ledger's is: the spec constructs this
     // service positionally, and production keeps the wall clock.
     @Optional() @Inject(PRODUCER_CLOCK) clock?: ProducerClock,
@@ -285,6 +296,13 @@ export class NotificationProducersService {
         () =>
           this.invoiceConfirmed.sweepTenant(tenant.id, timeZone, audience, now),
       ),
+      // Narrows to owners and managers itself: a price is the house's money.
+      [PriceMovedProducer.PRODUCER]: await this.runOne(
+        tenant.id,
+        PriceMovedProducer.PRODUCER,
+        now,
+        () => this.priceMoved.sweepTenant(tenant.id, timeZone, audience, now),
+      ),
       // Narrows the audience it is handed to owners and managers itself — the
       // only producer that does, and the reason is in its own header.
       [GrantSuspendedProducer.PRODUCER]: await this.runOne(
@@ -308,6 +326,13 @@ export class NotificationProducersService {
         () =>
           this.mailGrantAbsent.sweepTenant(tenant.id, timeZone, audience, now),
       ),
+      // Owners and managers only, and quiet 23:00-07:00 house time; see its header.
+      [MailWaitingProducer.PRODUCER]: await this.runOne(
+        tenant.id,
+        MailWaitingProducer.PRODUCER,
+        now,
+        () => this.mailWaiting.sweepTenant(tenant.id, timeZone, audience, now),
+      ),
     };
   }
 
@@ -321,7 +346,7 @@ export class NotificationProducersService {
     const out: Record<string, ProducerTally> = {};
 
     // `posConnected` is asked of the one place that decides it. It THROWS on a
-    // failed probe rather than answering false — `hasPosHistory`, reached
+    // failed probe rather than answering false — `firstPosCheck`, reached
     // through `getPosRevenueWindow`, both in `analytics/goals.service.ts`
     // (grep the names; no line number, that file is under concurrent edit and
     // moved twice during this session) — so a
@@ -354,6 +379,14 @@ export class NotificationProducersService {
         () => this.marketPrice.sweepTenant(tenant.id, timeZone, audience, now),
       );
     }
+
+    // Due by the house's calendar day, claimed once per (menu, state): every hourly run may ask.
+    out[MenuDueProducer.PRODUCER] = await this.runOne(
+      tenant.id,
+      MenuDueProducer.PRODUCER,
+      now,
+      () => this.menuDue.sweepTenant(tenant.id, timeZone, audience, now),
+    );
 
     return out;
   }
@@ -508,12 +541,15 @@ export class NotificationProducersService {
       [CeilingHeldProducer.PRODUCER, FAST_CRON, FAST_INTERVAL_MINUTES],
       [DeliveryRecordedProducer.PRODUCER, FAST_CRON, FAST_INTERVAL_MINUTES],
       [InvoiceConfirmedProducer.PRODUCER, FAST_CRON, FAST_INTERVAL_MINUTES],
+      [PriceMovedProducer.PRODUCER, FAST_CRON, FAST_INTERVAL_MINUTES],
       [GrantSuspendedProducer.PRODUCER, FAST_CRON, FAST_INTERVAL_MINUTES],
       [AddedToolProducer.PRODUCER, FAST_CRON, FAST_INTERVAL_MINUTES],
       [MailGrantAbsentProducer.PRODUCER, FAST_CRON, FAST_INTERVAL_MINUTES],
+      [MailWaitingProducer.PRODUCER, FAST_CRON, FAST_INTERVAL_MINUTES],
       [ExperimentEndedProducer.PRODUCER, FAST_CRON, FAST_INTERVAL_MINUTES],
       [SaleRecordProducer.PRODUCER, DAILY_CRON, DAILY_INTERVAL_MINUTES],
       [MarketPriceProducer.PRODUCER, DAILY_CRON, DAILY_INTERVAL_MINUTES],
+      [MenuDueProducer.PRODUCER, DAILY_CRON, DAILY_INTERVAL_MINUTES],
     ];
 
     const armed = this.armed();

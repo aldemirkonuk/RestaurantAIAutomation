@@ -131,10 +131,10 @@ const base = {
   refetchQueued: vi.fn(),
 };
 
-function open() {
+function open(onQueued?: () => void) {
   return render(
     <MemoryRouter initialEntries={['/communications']}>
-      <ComposeSheet open onClose={() => {}} />
+      <ComposeSheet open onClose={() => {}} onQueued={onQueued} />
     </MemoryRouter>,
   );
 }
@@ -219,12 +219,16 @@ describe('the house composer', () => {
             },
       ),
     );
-    open();
+    const onQueued = vi.fn();
+    open(onQueued);
     pickRecipient();
+    expect(onQueued).not.toHaveBeenCalled();
     fireEvent.click(screen.getByTestId('letter-send'));
     await waitFor(() => expect(screen.getByTestId('letter-queued')).toBeInTheDocument());
     expect(screen.getByTestId('letter-queued')).toHaveTextContent('has not been sent');
     expect(screen.getByText(/Pull it back/)).toBeInTheDocument();
+    // r109 g2: the page is told, so a reply held on its thread is let go.
+    expect(onQueued).toHaveBeenCalledTimes(1);
   });
 
   it('renders a refused letter as words, and says nothing was queued', async () => {
@@ -635,5 +639,156 @@ describe('leaving with changed words keeps them (COMMS-W34)', () => {
     await waitFor(() => expect(screen.getByTestId('letter-draft-note')).toHaveTextContent('never sent'));
     fireEvent.click(screen.getByText('Close'));
     expect(onHold).not.toHaveBeenCalled();
+  });
+});
+
+describe('a reply opened from Mail (r28 gap 3)', () => {
+  const REPLY = { providerId: 'p1', subject: 'Re: Standing order', answers: 'm6' };
+  const QUEUED = { id: 'L1', dispatchAt: new Date(Date.now() + 120000).toISOString(), says: 'Queued.', undoMs: 120000, notices: [], insightsRecorded: 0 };
+  const sealThenQueue = () =>
+    mockPost.mockImplementation((path: string) =>
+      Promise.resolve(path === '/communications/letters/seal-challenge' ? { data: { challenge: 'seal-1' } } : { data: QUEUED }),
+    );
+
+  it("is addressed to the vendor's own book address and names the letter it answers", async () => {
+    mockData.current = {
+      ...base,
+      sender: HOUSE_MAILBOX,
+      book: [{ ...BOOK[0], email: 'rep@fikritarim.com', contactName: 'Rep', source: 'contact' as const }, ...BOOK],
+    };
+    sealThenQueue();
+    render(<ComposeSheet open onClose={() => {}} prefill={REPLY} />);
+    expect(screen.getByLabelText('Subject')).toHaveValue('Re: Standing order');
+    fireEvent.change(screen.getByLabelText('The letter'), { target: { value: 'Thursday is fine.' } });
+    await waitFor(() => expect(screen.getByTestId('letter-send')).not.toBeDisabled());
+    fireEvent.click(screen.getByTestId('letter-send'));
+    await waitFor(() => expect(mockPost).toHaveBeenCalledTimes(2));
+    expect(mockPost.mock.calls[1][1]).toEqual(
+      expect.objectContaining({ providerId: 'p1', to: 'fikri@fikritarim.com', answers: 'm6' }),
+    );
+  });
+
+  it('a reply opens with the cursor in the letter, a new letter does not (r109 mail-7b)', () => {
+    const { unmount } = render(<MemoryRouter><ComposeSheet open onClose={() => {}} prefill={REPLY} /></MemoryRouter>);
+    expect(document.activeElement).toBe(screen.getByLabelText('The letter'));
+    unmount();
+    open();
+    expect(document.activeElement).not.toBe(screen.getByLabelText('The letter'));
+  });
+
+  it("a new letter from the vendor's person page is addressed to the vendor's own book address and answers nothing", async () => {
+    mockData.current = {
+      ...base,
+      sender: HOUSE_MAILBOX,
+      book: [{ ...BOOK[0], email: 'rep@fikritarim.com', contactName: 'Rep', source: 'contact' as const }, ...BOOK],
+    };
+    sealThenQueue();
+    render(<ComposeSheet open onClose={() => {}} prefill={{ providerId: 'p1', writeToVendor: true }} />);
+    fireEvent.change(screen.getByLabelText('Subject'), { target: { value: 'Prices for March' } });
+    fireEvent.change(screen.getByLabelText('The letter'), { target: { value: 'Could you send the March list?' } });
+    await waitFor(() => expect(screen.getByTestId('letter-send')).not.toBeDisabled());
+    fireEvent.click(screen.getByTestId('letter-send'));
+    await waitFor(() => expect(mockPost).toHaveBeenCalledTimes(2));
+    const sent = mockPost.mock.calls[1][1];
+    expect(sent).toEqual(expect.objectContaining({ providerId: 'p1', to: 'fikri@fikritarim.com' }));
+    expect(sent.answers).toBeUndefined();
+  });
+
+  it('a guest reply is fixed to the address that wrote, has no book, and sends no vendor (ADR 0396)', async () => {
+    mockData.current = { ...base, sender: HOUSE_MAILBOX };
+    sealThenQueue();
+    const person = { kind: 'guest' as const, address: 'jane@x.example', name: 'Jane Roe' };
+    render(<ComposeSheet open onClose={() => {}} prefill={{ subject: 'Re: A table', answers: 'g1', person }} />);
+    expect(screen.getByTestId('recipient-fixed')).toHaveTextContent('jane@x.example');
+    expect(screen.queryByText('Change')).toBeNull();
+    expect(screen.queryByText('Fikri Tarım Gıda')).toBeNull();
+    fireEvent.change(screen.getByLabelText('The letter'), { target: { value: 'Friday is fine.' } });
+    await waitFor(() => expect(screen.getByTestId('letter-send')).not.toBeDisabled());
+    fireEvent.click(screen.getByTestId('letter-send'));
+    await waitFor(() => expect(mockPost).toHaveBeenCalledTimes(2));
+    const sent = mockPost.mock.calls[1][1];
+    expect(sent).toEqual(expect.objectContaining({ to: 'jane@x.example', answers: 'g1' }));
+    expect(sent.providerId).toBeUndefined();
+  });
+
+  it('written to another vendor instead, it answers nothing', async () => {
+    mockData.current = {
+      ...base,
+      sender: HOUSE_MAILBOX,
+      book: [...BOOK, { providerId: 'p2', providerName: 'Ege Şarap', contactName: 'Ege', email: 'ege@egesarap.com', source: 'provider' as const }],
+    };
+    sealThenQueue();
+    render(<ComposeSheet open onClose={() => {}} prefill={REPLY} />);
+    await waitFor(() => expect(screen.getByText('fikri@fikritarim.com')).toBeInTheDocument());
+    // "Change" frees the recipient; the reply's vendor is not chosen again.
+    fireEvent.click(screen.getByText('Change'));
+    fireEvent.click(await screen.findByText('Ege Şarap'));
+    fireEvent.change(screen.getByLabelText('The letter'), { target: { value: 'Hello.' } });
+    await waitFor(() => expect(screen.getByTestId('letter-send')).not.toBeDisabled());
+    fireEvent.click(screen.getByTestId('letter-send'));
+    await waitFor(() => expect(mockPost).toHaveBeenCalledTimes(2));
+    expect(mockPost.mock.calls[1][1].providerId).toBe('p2');
+    expect(mockPost.mock.calls[1][1].answers).toBeUndefined();
+  });
+
+  it('closed unwritten, a reply holds nothing (so the next new letter is blank)', async () => {
+    mockData.current = { ...base, sender: HOUSE_MAILBOX };
+    const onHold = vi.fn();
+    render(<ComposeSheet open onClose={() => {}} onHold={onHold} prefill={REPLY} />);
+    await waitFor(() => expect(screen.getByText('fikri@fikritarim.com')).toBeInTheDocument());
+    fireEvent.click(screen.getByText('Close'));
+    expect(onHold).not.toHaveBeenCalled();
+  });
+
+  it('closed with words in it, a reply is held still addressed and still answering', async () => {
+    mockData.current = { ...base, sender: HOUSE_MAILBOX };
+    const onHold = vi.fn();
+    render(<ComposeSheet open onClose={() => {}} onHold={onHold} prefill={REPLY} />);
+    await waitFor(() => expect(screen.getByText('fikri@fikritarim.com')).toBeInTheDocument());
+    fireEvent.change(screen.getByLabelText('The letter'), { target: { value: 'Thursday is fine.' } });
+    fireEvent.click(screen.getByText('Close'));
+    expect(onHold).toHaveBeenCalledWith(
+      expect.objectContaining({
+        to: expect.objectContaining({ providerId: 'p1' }),
+        subject: 'Re: Standing order',
+        body: 'Thursday is fine.',
+        answers: 'm6',
+      }),
+    );
+  });
+
+  it('a reply whose subject was edited is held', async () => {
+    mockData.current = { ...base, sender: HOUSE_MAILBOX };
+    const onHold = vi.fn();
+    render(<ComposeSheet open onClose={() => {}} onHold={onHold} prefill={REPLY} />);
+    await waitFor(() => expect(screen.getByText('fikri@fikritarim.com')).toBeInTheDocument());
+    fireEvent.change(screen.getByLabelText('Subject'), { target: { value: 'Re: Standing order, Thursday' } });
+    fireEvent.click(screen.getByText('Close'));
+    expect(onHold).toHaveBeenCalledTimes(1);
+  });
+
+  it('a reply turned to another vendor is held', async () => {
+    mockData.current = {
+      ...base,
+      sender: HOUSE_MAILBOX,
+      book: [...BOOK, { providerId: 'p2', providerName: 'Ege Şarap', contactName: 'Ege', email: 'ege@egesarap.com', source: 'provider' as const }],
+    };
+    const onHold = vi.fn();
+    render(<ComposeSheet open onClose={() => {}} onHold={onHold} prefill={REPLY} />);
+    await waitFor(() => expect(screen.getByText('fikri@fikritarim.com')).toBeInTheDocument());
+    fireEvent.click(screen.getByText('Change'));
+    fireEvent.click(await screen.findByText('Ege Şarap'));
+    fireEvent.click(screen.getByText('Close'));
+    expect(onHold).toHaveBeenCalledWith(expect.objectContaining({ to: expect.objectContaining({ providerId: 'p2' }) }));
+  });
+
+  it('a plain letter names nothing it answers', async () => {
+    mockData.current = { ...base, sender: HOUSE_MAILBOX };
+    sealThenQueue();
+    open();
+    pickRecipient();
+    fireEvent.click(screen.getByTestId('letter-send'));
+    await waitFor(() => expect(mockPost).toHaveBeenCalledTimes(2));
+    expect(mockPost.mock.calls[1][1].answers).toBeUndefined();
   });
 });

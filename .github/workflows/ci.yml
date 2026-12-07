@@ -616,6 +616,9 @@ jobs:
       - name: Every ACTIVE flag's readBy anchor resolves to a real gate
         run: ./scripts/check_flag_readby_anchors.py
 
+      - name: The readBy guard still checks every entry (bad needle fails)
+        run: python3 scripts/test_check_flag_readby_anchors.py
+
       - name: The collision helper still catches what it claims to
         run: python3 ./scripts/_od_collisions.py --self-test
 
@@ -1219,7 +1222,14 @@ jobs:
         run: pnpm run lint
 
       - name: Type check
-        run: pnpm run type-check
+        # 2026-12-05: the gateway tsc died with a V8 heap OOM (exit 134) on
+        # main twice (B1, B2 merges). A red first CI run makes Railway skip
+        # the gateway deploy, and a rerun does not restart it — B2 stayed
+        # off production that way. Give each tsc a 4 GB heap and run at
+        # most two packages at once so the runner's RAM is not the limit.
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+        run: pnpm run type-check --concurrency=2
 
       - name: No dependency directory is tracked in git
         run: ./scripts/check_no_vendored_deps.py
@@ -1360,7 +1370,7 @@ jobs:
       # is extended to pin this flag the same way it already pins the two
       # above, so a silent drift here is caught the same way.
       - name: scripts/ unit tests (simulator, operating hours, FK targets, price-history units, audit gate, jev prompt gate)
-        run: python3 -P -m pytest -c /dev/null --confcutdir=scripts scripts/test_simulate.py scripts/test_simulate_hours.py scripts/test_simulate_scenarios.py scripts/test_synth_identity.py scripts/test_fk_targets_exist.py scripts/test_price_history_reads_group_by_unit.py scripts/test_pr_audit_gate.py scripts/test_require_pr_audit.py scripts/jev/prompt_gate_test.py -q -p no:cacheprovider
+        run: python3 -P -m pytest -c /dev/null --confcutdir=scripts scripts/test_simulate.py scripts/test_simulate_hours.py scripts/test_simulate_scenarios.py scripts/test_synth_identity.py scripts/test_fk_targets_exist.py scripts/test_price_history_reads_group_by_unit.py scripts/test_pr_audit_gate.py scripts/test_require_pr_audit.py scripts/test_sql_outside_union_merge.py scripts/jev/prompt_gate_test.py -q -p no:cacheprovider
 
   # Lint Python code
   lint-python:
@@ -1473,7 +1483,11 @@ jobs:
   # E2E tests (Playwright)
   test-e2e:
     name: Test E2E
-    runs-on: ubuntu-latest
+    # Pinned, not ubuntu-latest: latest moved to ubuntu-26.04, and
+    # @playwright/test 1.58 refuses it ("Playwright does not support chromium
+    # on ubuntu26.04-x64") before a test runs. Unpin with a Playwright bump
+    # that supports 26.04.
+    runs-on: ubuntu-24.04
     needs: [build]
     steps:
       - name: Checkout code

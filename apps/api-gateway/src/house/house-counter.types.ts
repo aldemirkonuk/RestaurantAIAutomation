@@ -69,8 +69,14 @@ export interface CounterOrderRow {
   wine: string | null;
   quantity: number | null;
   unitType: string | null;
-  /** The order's own total. Never a unit price standing in for it. */
+  /**
+   * The order's own total. Never a unit price standing in for it. Null when
+   * not stated, and null for a reader who does not hold the house's money
+   * (`totalWithheld`), so staff never receive it.
+   */
   total: number | null;
+  /** Set when the total exists but this reader may not see it (staff). */
+  totalWithheld?: true;
   status: string;
   requestedAt: string | null;
 }
@@ -95,15 +101,20 @@ export interface CounterCreditRow {
   promisedAt: string | null;
 }
 
+/**
+ * A vendor waiting on the house's reply, as Mail counts it (r36 mail gap 7).
+ * No letter text and no price.
+ */
 export interface CounterThreadRow {
+  /** Mail's key for the person (`vendor:<id>`): `?tab=mail&with=` opens it. */
   id: string;
   vendor: string | null;
+  /** The vendor's newest open order, when there is one. */
   orderNumber: string | null;
-  channel: string | null;
-  intent: string | null;
-  aiGenerated: boolean;
-  createdAt: string | null;
   orderId: string | null;
+  channel: string | null;
+  /** The oldest letter of theirs the house has not answered. */
+  waitingSince: string | null;
 }
 
 export interface CounterIdentityRow {

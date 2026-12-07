@@ -70,6 +70,8 @@ describe("DashboardController", () => {
         todayDeliveries: 2,
         monthBottlesIn: 48,
         timezone: "America/Chicago",
+        itemsInBottles: 150,
+        itemsInOtherUnits: 0,
       };
 
       mockDashboardService.getStats.mockResolvedValue(expectedResponse);

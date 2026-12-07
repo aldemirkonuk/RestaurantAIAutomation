@@ -10,6 +10,8 @@
 
 import { Link, useLocation } from 'react-router-dom';
 import { openAskAi } from '../askai/events';
+import { ROUTE_LOADERS } from '../../lib/mudavym/routeChunks';
+import { SIDEBAR_WAITING_ON, useMailWaiting } from '../../pages/communications/next/useMailWaiting';
 import {
   isCurrentRoom,
   visibleFoot,
@@ -18,10 +20,57 @@ import {
   type ShellRole,
 } from '../../lib/mudavym/rooms';
 
+/**
+ * Fetch a room's chunk on intent (pointer over, keyboard focus, a touch), once
+ * per path, never on mount, never when the person asked to save data.
+ */
+const asked = new Set<string>();
+function warmOnIntent(path: string) {
+  const load = ROUTE_LOADERS[path];
+  if (!load || asked.has(path)) return;
+  const nav = typeof navigator === 'undefined' ? undefined : (navigator as Navigator & { connection?: { saveData?: boolean } });
+  if (nav?.connection?.saveData) return;
+  asked.add(path);
+  void load().catch(() => asked.delete(path));
+}
+const intent = (path: string) => ({
+  onPointerEnter: () => warmOnIntent(path),
+  onFocus: () => warmOnIntent(path),
+  onTouchStart: () => warmOnIntent(path),
+});
+
+/** Test hook: forget which rooms were already asked for. */
+export const __resetIntent = () => asked.clear();
+
 export interface RoomsListProps {
   role: ShellRole;
   flags: RoomFlags;
   onNavigate?: () => void;
+}
+
+/**
+ * The Communications room with the count of people waiting on the house (DD-r108-44:
+ * #2185 drew it only in the legacy Sidebar, which no house sees). The rail and the
+ * phone's Rooms sheet both draw RoomsList, so both carry it. The count's slot is
+ * always there, so a number arriving moves nothing, and it has no motion. Zero, a
+ * failed read or an unread summary draw no number, as the sidebar's does not.
+ */
+function WaitingRoom({ name, path, here, onNavigate }: { name: string; path: string; here: boolean; onNavigate?: () => void }) {
+  const n = useMailWaiting();
+  return (
+    <Link
+      to={path}
+      className="mdv-rail__room"
+      aria-current={here ? 'page' : undefined}
+      aria-label={n > 0 ? `${name}, ${n} waiting on ${SIDEBAR_WAITING_ON}` : undefined}
+      onClick={onNavigate}
+    >
+      {name}
+      <span className="mdv-rail__count" data-testid="rail-waiting" aria-hidden="true">
+        {n > 0 ? n : ''}
+      </span>
+    </Link>
+  );
 }
 
 /** The rooms as a list — the rail's body and the phone sheet's. */
@@ -39,14 +88,19 @@ export function RoomsList({ role, flags, onNavigate }: RoomsListProps) {
               const here = isCurrentRoom(pathname, r);
               return (
                 <li key={r.path}>
-                  <Link
-                    to={r.path}
-                    className="mdv-rail__room"
-                    aria-current={here ? 'page' : undefined}
-                    onClick={onNavigate}
-                  >
-                    {r.name}
-                  </Link>
+                  {r.path === '/communications' ? (
+                    <WaitingRoom name={r.name} path={r.path} here={here} onNavigate={onNavigate} />
+                  ) : (
+                    <Link
+                      to={r.path}
+                      className="mdv-rail__room"
+                      aria-current={here ? 'page' : undefined}
+                      onClick={onNavigate}
+                      {...intent(r.path)}
+                    >
+                      {r.name}
+                    </Link>
+                  )}
                 </li>
               );
             })}
@@ -61,6 +115,7 @@ export function RoomsList({ role, flags, onNavigate }: RoomsListProps) {
               className="mdv-rail__room"
               aria-current={isCurrentRoom(pathname, r) ? 'page' : undefined}
               onClick={onNavigate}
+              {...intent(r.path)}
             >
               {r.name}
             </Link>
@@ -90,7 +145,7 @@ export function HouseRail({ role, flags, tucked, onToggle, mod }: HouseRailProps
   }
   return (
     <nav className="mdv-rail mudavym" aria-label="The rooms">
-      <button type="button" className="mdv-rail__ask" onClick={() => openAskAi()}>
+      <button type="button" className="mdv-rail__ask" data-preload="ask" onClick={() => openAskAi()}>
         Ask Mudavym.
         <kbd className="mdv-kbd">{mod}⇧K</kbd>
       </button>

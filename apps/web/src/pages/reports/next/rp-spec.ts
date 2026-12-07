@@ -7,7 +7,9 @@
  */
 
 import type { AuthContextType } from '@/contexts/AuthContext';
+import type { Grain } from './rp-grain';
 import type { GraphType } from './rp-sheet';
+import type { MoneyIn } from './rp-format';
 import type { AnalysisView } from './rp-view';
 import type { GoalsDesk } from './useGoalsDesk';
 
@@ -17,6 +19,17 @@ export type HouseRole = NonNullable<AuthContextType['activeRole']>;
 export interface ViewCtx {
   /** The till window the reader picked. Only `till` takes one. */
   days: number;
+  /** True when the reader asked to lay the window beside the same-length one just before it (`?compare=prior`). Only `till` takes it. */
+  compare?: boolean;
+  /** Day, week or month bars for the till (`?grain=week`, r109 g3); page state, never written to the sheet. Only `till` takes it. */
+  grain?: Grain;
+  /**
+   * The house's ISO 4217 code from `GET /settings/currency`; null or absent
+   * when it was never stated or could not be read (money then prints bare,
+   * never in `$`); `READING` while the read has not answered (every money
+   * figure is the dash). See `money`, rp-format.ts.
+   */
+  currency?: MoneyIn;
   /**
    * The one register on this sheet that WRITES.
    *
@@ -39,8 +52,15 @@ export interface AnalysisSpec {
   answers: string;
   /** The window it is computed over. Shown under the title, always. */
   window: (ctx: ViewCtx) => string;
-  /** `null` for an analysis with no endpoint — the writing desk. */
+  /** `null` for an analysis with no endpoint of its own — the writing desk, or one read from `sources`. */
   path: ((rid: string, ctx: ViewCtx) => string) | null;
+  /**
+   * A register composed from other registers' endpoints, read instead of
+   * `path`. `select` receives `{ [key]: payload | null }`, null where that
+   * read failed. Each payload is cached under its URL, so a source another
+   * cutting on the sheet already reads is fetched once.
+   */
+  sources?: Record<string, (rid: string, ctx: ViewCtx) => string>;
   /** Truthful drawings, best first. `graphs[0]` is the default. */
   graphs: GraphType[];
   /** One line on what is NOT offered here, and why. */
@@ -55,6 +75,14 @@ export interface AnalysisSpec {
    * a refusal the page walked into.
    */
   readers?: readonly HouseRole[];
+  /**
+   * A second, smaller read taken alongside `path` (the till's compare reads 2N days and
+   * also the N the card shows): its url, or null when there is none. Read under the same
+   * key as the plain view's read, so it is cached when the reader came from there.
+   */
+  shownPath?: (rid: string, ctx: ViewCtx) => string | null;
+  /** Folds the `shownPath` read (null when it failed) into the main one. */
+  withShown?: (data: unknown, shown: unknown | null) => unknown;
   select: (raw: unknown) => unknown;
   view: (data: unknown, ctx: ViewCtx) => AnalysisView;
 }
@@ -66,18 +94,27 @@ export function analysis<T>(spec: {
   answers: string;
   window: (ctx: ViewCtx) => string;
   path: ((rid: string, ctx: ViewCtx) => string) | null;
+  sources?: Record<string, (rid: string, ctx: ViewCtx) => string>;
   graphs: GraphType[];
   graphNote: string;
   takesWindow?: boolean;
   readers?: readonly HouseRole[];
+  shownPath?: (rid: string, ctx: ViewCtx) => string | null;
+  withShown?: (data: T, shown: T | null) => T;
   select: (raw: unknown) => T;
   view: (data: T, ctx: ViewCtx) => AnalysisView;
 }): AnalysisSpec {
   return {
     ...spec,
+    withShown: spec.withShown as ((data: unknown, shown: unknown | null) => unknown) | undefined,
     select: spec.select as (raw: unknown) => unknown,
     view: spec.view as (data: unknown, ctx: ViewCtx) => AnalysisView,
   };
+}
+
+/** True when the analysis reads a register (its own endpoint or `sources`). */
+export function readsRegister(spec: Pick<AnalysisSpec, 'path' | 'sources'>): boolean {
+  return spec.path !== null || !!spec.sources;
 }
 
 /* ────────────────────────────────────────── defensive payload readers ────

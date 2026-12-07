@@ -38,9 +38,16 @@ interface Props {
    * `onChallenge` supplied one; callers that do not seal keep the `() => void`
    * shape and get `null`.
    */
-  onConfirm: (challenge?: string | null) => void;
+  onConfirm: (challenge?: string | null, how?: { viaKeyboard: boolean }) => void;
   /** Mint the proof, at the moment the gesture BEGINS. See the header. */
   onChallenge?: () => Promise<string | null>;
+  /**
+   * True when a gesture begins; false when it is abandoned (released early) or
+   * its seal could not be issued. A completed gesture stays true: the caller's
+   * own write decides what follows. Lets the page hold still what sits above
+   * the handle while it is being held (B5 ci1).
+   */
+  onGesture?: (active: boolean) => void;
 }
 
 export function SwipeToConfirm({
@@ -49,8 +56,14 @@ export function SwipeToConfirm({
   disabled = false,
   onConfirm,
   onChallenge,
+  onGesture,
 }: Props) {
   const reduced = useReducedMotion();
+  // Read through a ref: the caller's callback changes identity on every render it
+  // causes, and a dependency on it would re-run the hold's cleanup (stopHold) and
+  // cancel the very gesture that reported itself.
+  const onGestureRef = useRef(onGesture);
+  onGestureRef.current = onGesture;
   const [progress, setProgress] = useState(0); // 0..1
   const [settling, setSettling] = useState(false);
   const [sealNote, setSealNote] = useState<string | null>(null);
@@ -58,6 +71,12 @@ export function SwipeToConfirm({
   const startY = useRef<number | null>(null);
   const holdTimer = useRef<number | null>(null);
   const holdStart = useRef(0);
+  /**
+   * How THIS gesture was driven, set by the gesture itself. The caller used to
+   * ask `document.activeElement` inside `onConfirm`, but by then completing has
+   * disabled the handle and a real browser has already dropped focus to BODY.
+   */
+  const viaKeyboard = useRef(false);
   /** The in-flight mint, started when the gesture began. */
   const challengeRef = useRef<Promise<string | null> | null>(null);
   /** The pressed seal that lands in the handle when the gesture completes. */
@@ -74,14 +93,20 @@ export function SwipeToConfirm({
       .catch(() => null);
   }, [onChallenge]);
 
-  const complete = useCallback(() => {
+  /*
+   * `how` is read here, at the moment of completion, never from
+   * document.activeElement later: completing disables the handle, and Chromium
+   * blurs a disabled focused button before the (async) challenge resolves.
+   */
+  const complete = useCallback((how: 'keyboard' | 'pointer' = 'pointer') => {
     if (doneRef.current) return;
     doneRef.current = true;
     setProgress(1);
+    const info = { viaKeyboard: how === 'keyboard' };
 
     // No proof was asked for: the original behaviour, unchanged.
     if (!challengeRef.current) {
-      onConfirm(null);
+      onConfirm(null, info);
       return;
     }
 
@@ -90,7 +115,7 @@ export function SwipeToConfirm({
     void pending
       .then((token) => {
         if (!token) throw new Error('no seal');
-        onConfirm(token);
+        onConfirm(token, info);
       })
       .catch(() => {
         // Not sealed, and said so. The gesture completed and the confirmation
@@ -99,6 +124,7 @@ export function SwipeToConfirm({
         doneRef.current = false;
         setProgress(0);
         setSealNote('The seal could not be issued — nothing was confirmed.');
+        onGestureRef.current?.(false);
       });
   }, [onConfirm]);
 
@@ -110,6 +136,7 @@ export function SwipeToConfirm({
       challengeRef.current = null;
       setSettling(true);
       setProgress(0);
+      onGestureRef.current?.(false);
     }
   }, []);
 
@@ -117,9 +144,11 @@ export function SwipeToConfirm({
   const onPointerDown = (e: React.PointerEvent) => {
     if (disabled || doneRef.current) return;
     (e.target as HTMLElement).setPointerCapture(e.pointerId);
+    viaKeyboard.current = false;
     setSettling(false);
     setSealNote(null);
     beginChallenge();
+    onGestureRef.current?.(true);
     startY.current = e.clientY;
   };
   const onPointerMove = (e: React.PointerEvent) => {
@@ -147,16 +176,18 @@ export function SwipeToConfirm({
     if (e.key !== ' ' && e.key !== 'Enter') return;
     e.preventDefault();
     if (holdTimer.current !== null) return; // already holding
+    viaKeyboard.current = true;
     setSettling(false);
     setSealNote(null);
     beginChallenge();
+    onGestureRef.current?.(true);
     holdStart.current = performance.now();
     const tick = () => {
       const p = Math.min((performance.now() - holdStart.current) / pour.ms, 1);
       setProgress(p);
       if (p >= 1) {
         holdTimer.current = null;
-        complete();
+        complete('keyboard');
         return;
       }
       holdTimer.current = window.requestAnimationFrame(tick);
@@ -234,17 +265,22 @@ export function SwipeToConfirm({
           opacity: disabled && !done ? 0.5 : 1,
         }}
       >
-        {/* fill rises with the gesture */}
+        {/* Fill rises with the gesture. A full-height layer scaled from its
+            bottom edge: transform only, never height, so a drag frame is a
+            compositor write and not a layout (r102 motion-1). */}
         <div
           aria-hidden="true"
+          data-testid="swipe-fill"
           style={{
             position: 'absolute',
             left: 0,
             right: 0,
             bottom: 0,
-            height: `${Math.round(progress * 100)}%`,
+            height: '100%',
+            transformOrigin: 'bottom',
+            transform: `scaleY(${progress})`,
             background: done ? 'var(--seal, #1A5E6B)' : 'var(--seal-tint, rgba(26,94,107,.10))',
-            transition: settling && !reduced ? `height ${tuck.ms}ms ${tuck.easing}` : 'none',
+            transition: settling && !reduced ? `transform ${tuck.ms}ms ${tuck.easing}` : 'none',
           }}
         />
         <button
@@ -265,8 +301,10 @@ export function SwipeToConfirm({
           style={{
             position: 'absolute',
             left: '50%',
-            bottom: done ? TRAVEL : progress * TRAVEL,
-            transform: 'translateX(-50%)',
+            bottom: 0,
+            // Rides the finger 1:1 on translateY. On completion it sits at
+            // TRAVEL with no transition: the money moment does not ease.
+            transform: `translateX(-50%) translateY(${-(done ? TRAVEL : progress * TRAVEL)}px)`,
             width: 60,
             height: 40,
             borderRadius: 20,
@@ -278,7 +316,7 @@ export function SwipeToConfirm({
             justifyContent: 'center',
             cursor: disabled || done ? 'default' : 'grab',
             touchAction: 'none',
-            transition: settling && !reduced ? `bottom ${tuck.ms}ms ${tuck.easing}` : 'none',
+            transition: settling && !reduced && !done ? `transform ${tuck.ms}ms ${tuck.easing}` : 'none',
             fontFamily: MONO,
             fontSize: 15,
           }}

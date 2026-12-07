@@ -353,6 +353,12 @@
   .mdv-hdr__btn {
     transition: none;
   }
+  /* The reused theme and branch triggers (and any other header button) still wear Tailwind's transition-colors,
+     a 150 ms background fade; reduced motion has no animation at all (ADR 0112; r111 walk W5). */
+  .mdv-hdr button,
+  .mdv-hdr button * {
+    transition: none;
+  }
 }
 
 /* ── the reused legacy trigger, re-dressed in place ──────────────────── */

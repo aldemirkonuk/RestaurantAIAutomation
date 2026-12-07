@@ -1,0 +1,54 @@
+{
+  "free": {
+    "readable": true,
+    "status": {
+      "gluten": "free",
+      "crustaceans": "free",
+      "eggs": "free",
+      "fish": "free",
+      "peanuts": "free",
+      "soy": "free",
+      "milk": "free",
+      "tree_nuts": "free",
+      "celery": "free",
+      "mustard": "free",
+      "sesame": "free",
+      "sulphites": "free",
+      "lupin": "free",
+      "molluscs": "free"
+    },
+    "unstatedBy": [],
+    "unstatedGoods": []
+  },
+  "partial": {
+    "readable": true,
+    "status": {
+      "gluten": "free",
+      "crustaceans": "not_stated",
+      "eggs": "free",
+      "fish": "not_stated",
+      "peanuts": "not_stated",
+      "soy": "not_stated",
+      "milk": "free",
+      "tree_nuts": "not_stated",
+      "celery": "not_stated",
+      "mustard": "not_stated",
+      "sesame": "not_stated",
+      "sulphites": "not_stated",
+      "lupin": "not_stated",
+      "molluscs": "not_stated"
+    },
+    "unstatedBy": [
+      "Lemon juice"
+    ],
+    "unstatedGoods": [
+      {
+        "name": "Lemon juice",
+        "inventoryId": "a0000000-0000-4000-8000-000000000003"
+      }
+    ]
+  },
+  "unread": {
+    "readable": false
+  }
+}

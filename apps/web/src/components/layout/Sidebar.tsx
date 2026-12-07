@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { NavLink, useLocation } from 'react-router-dom'
-import { motion, AnimatePresence } from 'framer-motion'
+import { m, AnimatePresence } from 'framer-motion'
 import {
   LayoutDashboard,
   Package,
@@ -39,6 +39,7 @@ import { trackGuidance } from '../../guidance/analytics'
 import { useUnreadCount } from '../../hooks/queries/useNotificationQueries'
 import { usePendingOrdersCount } from '../../hooks/queries/useOrderQueries'
 import { useLowStockItems } from '../../hooks/queries/useInventoryQueries'
+import { SIDEBAR_WAITING_ON, useMailWaiting } from '../../pages/communications/next/useMailWaiting'
 import { useUIStore } from '../../stores/uiStore'
 import { useMudavymDesign } from '../../lib/mudavym/useMudavymDesign'
 import { useMudavymShell } from '../../lib/mudavym/shellGround'
@@ -51,6 +52,8 @@ interface NavItem {
   /** Shown in the hover tooltip so users know where a link goes before clicking. */
   description: string
   badge?: number
+  /** What the badge counts, said after the number in the link's name (default: pending). */
+  badgeNoun?: string
   children?: { name: string; href: string }[]
   /**
    * Lowest role that may SEE this entry. Absent means everyone, which is every
@@ -150,7 +153,9 @@ const secondaryNavItems: NavItem[] = [
     name: 'Communications',
     href: '/communications',
     icon: MessageSquare,
-    description: 'Vendor email threads, classified and ready to reply.',
+    description: 'Mail with vendors, your team and guests, and the letters you send.',
+    // The sidebar is every role's: it says who waits, never "on you" (r36 mail gap 14).
+    badgeNoun: `waiting on ${SIDEBAR_WAITING_ON}`,
   },
   {
     name: 'Documents & Reports',
@@ -255,7 +260,7 @@ function NavTooltip({ title, description, badgeLabel, x, y }: NavTooltipState) {
   // all, and the page's ground with it.
   if (shell.on) {
     return createPortal(
-      <motion.div
+      <m.div
         aria-hidden
         initial={{ opacity: 0, x: -4 }}
         animate={{ opacity: 1, x: 0 }}
@@ -269,13 +274,13 @@ function NavTooltip({ title, description, badgeLabel, x, y }: NavTooltipState) {
           {badgeLabel && <span className="mdv-hint__badge">{badgeLabel}</span>}
         </div>
         <p className="mdv-hint__desc">{description}</p>
-      </motion.div>,
+      </m.div>,
       document.body,
     )
   }
 
   return createPortal(
-    <motion.div
+    <m.div
       aria-hidden
       initial={{ opacity: 0, x: -4 }}
       animate={{ opacity: 1, x: 0 }}
@@ -292,7 +297,7 @@ function NavTooltip({ title, description, badgeLabel, x, y }: NavTooltipState) {
         )}
       </div>
       <p className="mt-0.5 text-[11px] leading-relaxed text-gray-500">{description}</p>
-    </motion.div>,
+    </m.div>,
     document.body,
   )
 }
@@ -348,7 +353,7 @@ function SidebarNavItem({
           ? 'border border-wine-100 bg-wine-50 text-wine-700'
           : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900',
       )}
-      aria-label={badgeLabel ? `${item.name}, ${badgeCount} pending` : item.name}
+      aria-label={badgeLabel ? `${item.name}, ${badgeCount} ${item.badgeNoun ?? 'pending'}` : item.name}
       aria-current={isActive ? 'page' : undefined}
     >
       <span className="relative flex shrink-0 items-center justify-center">
@@ -476,6 +481,7 @@ export function Sidebar() {
   const unread = useUnreadCount(user?.userId ?? '')
   const pendingOrders = usePendingOrdersCount()
   const lowStock = useLowStockItems()
+  const mailWaiting = useMailWaiting()
   const num = (v: unknown): number =>
     typeof v === 'number'
       ? v
@@ -488,18 +494,33 @@ export function Sidebar() {
     '/orders': num(pendingOrders.data),
     '/notifications': num(unread.data),
     '/inventory': num(lowStock.data),
+    '/communications': mailWaiting,
   }
 
   const completedCount = progress
-    ? [true, progress.menu_uploaded, progress.vendor_added, progress.team_member_invited].filter(
+    ? [
+        true,
+        progress.menu_current,
+        progress.vendor_added,
+        // "No team yet" settles the team step, as the panel counts it.
+        progress.team_member_invited || progress.no_team_yet === true,
+      ].filter(
         Boolean,
       ).length
     : 1
-  // Always show Get started while activation incomplete (fallback if progress fetch fails)
+  // Get started is the setup of the house, which an owner or a manager runs.
+  // Staff (most invitees) never see it: they get Learn & Help from the first
+  // day, whatever the house's setup says (OB-1, invitees used to see "1/4"
+  // because their progress read was a 404).
+  // Until the role in this house is known (no user yet, or a role still
+  // null), neither entry is drawn: an owner must not see Learn & Help flash
+  // in and then swap to Get started.
+  const roleKnown = user?.role != null
+  const runsSetup = user?.role === 'owner' || user?.role === 'manager'
   const activationComplete = !!(progress?.completed_at)
   const checklistDismissed = !!progress?.checklist_dismissed
-  const showGetStarted = !activationComplete && !checklistDismissed
-  const showLearn = activationComplete || checklistDismissed
+  const showGetStarted = roleKnown && runsSetup && !activationComplete && !checklistDismissed
+  const showLearn = roleKnown && !showGetStarted
 
   const renderNavItem = (item: NavItem) => {
     const badgeCount = item.badge ?? badgeByHref[item.href] ?? 0
@@ -522,7 +543,7 @@ export function Sidebar() {
   }
 
   return (
-    <motion.aside
+    <m.aside
       initial={false}
       animate={{ width: effectiveCollapsed ? 72 : 260 }}
       transition={{ duration: 0.2, ease: [0.4, 0, 0.2, 1] }}
@@ -550,7 +571,7 @@ export function Sidebar() {
           {effectiveCollapsed && <BrandMark variant="mark" size={22} alt="" />}
           <AnimatePresence>
             {!effectiveCollapsed && (
-              <motion.div
+              <m.div
                 initial={{ opacity: 0, width: 0 }}
                 animate={{ opacity: 1, width: 'auto' }}
                 exit={{ opacity: 0, width: 0 }}
@@ -560,7 +581,7 @@ export function Sidebar() {
                   <BrandMark size={24} alt="Mudavym" />
                 </h1>
                 <p className="text-[10px] text-gray-500 mt-0.5 tracking-wide">for restaurants</p>
-              </motion.div>
+              </m.div>
             )}
           </AnimatePresence>
         </NavLink>
@@ -762,6 +783,7 @@ export function Sidebar() {
                 <LearnPanel
                   progress={progress}
                   mode="learn"
+                  showNextSteps={runsSetup}
                   anchorRef={checklistButtonRef}
                   onClose={() => setShowChecklist(false)}
                 />
@@ -853,7 +875,7 @@ export function Sidebar() {
           </div>
           <AnimatePresence>
             {!effectiveCollapsed && (
-              <motion.div
+              <m.div
                 initial={{ opacity: 0, width: 0 }}
                 animate={{ opacity: 1, width: 'auto' }}
                 exit={{ opacity: 0, width: 0 }}
@@ -863,7 +885,7 @@ export function Sidebar() {
                   {user?.name || 'User'}
                 </p>
                 <p className="truncate text-[10px] capitalize text-gray-500">{user?.role || 'Manager'}</p>
-              </motion.div>
+              </m.div>
             )}
           </AnimatePresence>
           {!effectiveCollapsed && (
@@ -892,7 +914,7 @@ export function Sidebar() {
       </button>
 
       {navTooltip && <NavTooltip {...navTooltip} />}
-    </motion.aside>
+    </m.aside>
   )
 }
 
