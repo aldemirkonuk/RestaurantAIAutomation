@@ -791,7 +791,7 @@ export class DishesService {
     const tried: TriedCost = { inventoryId: itemId, unitCost };
     const side = (f: DishFigures | undefined) =>
       f?.cost
-        ? { perServe: f.cost.complete ? f.cost.perServe : null, perServeExact: f.cost.complete ? f.cost.perServeExact : null, complete: f.cost.complete, priced: f.cost.priced, of: f.cost.of }
+        ? { perServe: f.cost.perServe, perServeExact: f.cost.perServeExact, complete: f.cost.complete, priced: f.cost.priced, of: f.cost.of }
         : { perServe: null, perServeExact: null, complete: false, priced: 0, of: 0 };
     const priced = async (kind: "dish" | "cocktail") => {
       const rows = await named(kind);
