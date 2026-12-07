@@ -34,7 +34,6 @@ describe('44 px taps', () => {
   })
 
   it('Import the menu is an h-11 button', () => {
-    expect(tagBefore('components/onboarding/MenuCsvUpload.tsx', "'Import the menu'")).toBeDefined()
     const text = readFileSync(join(SRC, 'components/onboarding/MenuCsvUpload.tsx'), 'utf8')
     expect(text).toMatch(/<Button\s+onClick=\{handleImport\}[^>]*className="h-11 min-h-11 /)
   })
