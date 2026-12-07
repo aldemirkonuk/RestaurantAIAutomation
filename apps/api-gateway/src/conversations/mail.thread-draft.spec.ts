@@ -89,8 +89,9 @@ function build(opts: {
       return { content: [{ type: "text", text: opts.reply ?? "Thank you, Friday works for us." }] };
     }),
   };
-  const svc = new MailThreadDraftService(mail as any, db as any, config as any, model as any);
-  return { svc, db, mail, model };
+  const verdicts = { record: jest.fn() };
+  const svc = new MailThreadDraftService(mail as any, db as any, config as any, model as any, verdicts as any);
+  return { svc, db, mail, model, verdicts };
 }
 
 async function refusal(p: Promise<unknown>): Promise<HttpException> {
@@ -110,6 +111,16 @@ describe("POST /mail/thread/draft (r113 mail, DD-r112-19)", () => {
     expect(model.call).toHaveBeenCalledTimes(1);
     expect(db.touched.filter((t) => /\.(insert|upsert|update|delete)$|^rpc\./.test(t))).toEqual([]);
     expect(db.touched).toContain("restaurant_feature_flags.select");
+  });
+
+  it("grades the call parse_v1: words are a success, an empty answer a failure and a 503", async () => {
+    const ok = build();
+    await ok.svc.draft(HOUSE, USER, "owner", THREAD);
+    expect(ok.verdicts.record).toHaveBeenCalledWith(expect.anything(), "parse_v1", expect.objectContaining({ outcome: "success" }));
+    const empty = build({ reply: "  " });
+    const e = await refusal(empty.svc.draft(HOUSE, USER, "owner", THREAD));
+    expect(e).toBeInstanceOf(ServiceUnavailableException);
+    expect(empty.verdicts.record).toHaveBeenCalledWith(expect.anything(), "parse_v1", expect.objectContaining({ outcome: "failure" }));
   });
 
   it("is 403 for staff, before anything is read", async () => {

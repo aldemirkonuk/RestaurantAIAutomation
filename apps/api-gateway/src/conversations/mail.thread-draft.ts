@@ -13,7 +13,10 @@ import { DatabaseService } from "../database/database.service";
 import {
   ModelClientService,
   ModelSpendCeilingError,
+  NfEventRef,
 } from "../common/model-client/model-client.service";
+import { NfVerdictService } from "../common/model-client/nf-verdict.service";
+import { PARSE_BASIS } from "../common/model-client/verdict-bases";
 import { COMMITMENT_PATTERNS } from "../common/orchestrator/commitment-patterns";
 import { SETTINGS_ROW_FLAG_NAME } from "../settings/feature-flag-registry";
 import { isDecider } from "./mail-holders.service";
@@ -101,6 +104,7 @@ export class MailThreadDraftService {
     private readonly database: DatabaseService,
     private readonly config: ConfigService,
     private readonly model: ModelClientService,
+    private readonly nfVerdicts: NfVerdictService,
   ) {}
 
   async draft(
@@ -147,6 +151,7 @@ export class MailThreadDraftService {
     ].join("\n");
 
     let body: string;
+    const eventRef = new NfEventRef();
     try {
       const payload: any = await this.model.call({
         body: {
@@ -165,9 +170,16 @@ export class MailThreadDraftService {
           stimulus: "person_asked",
           choice: "draft",
           restaurantId: houseId,
+          eventRef,
         },
       });
       body = String(payload?.content?.[0]?.text ?? "").trim();
+      // Graded as parse_v1: a reply with words is a usable artifact; whether it is a GOOD
+      // reply is the person's to judge in the composer, and nothing records that yet.
+      this.nfVerdicts.record(eventRef, PARSE_BASIS, {
+        outcome: body ? "success" : "failure",
+        evidence: { response_chars: body.length, letters: letters.length },
+      });
     } catch (error: any) {
       if (error instanceof ModelSpendCeilingError) {
         throw new ServiceUnavailableException(DRAFT_ALLOWANCE);
