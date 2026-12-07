@@ -72,7 +72,7 @@ export class PublicMenuController {
   @ApiOperation({
     summary: "The house's current menu for a guest: house name, sections, lines, printed marks and prices in the house money",
     description:
-      "Never producer cost, house prices, inventory ids, discarded lines, people or the restaurant id. 404 'This menu is not available right now.' for an unknown or turned-off link or no current menu. state 'updating' and no prices while prices are still being carried to the house.",
+      "Never producer cost, house prices, inventory ids, discarded lines, people or the restaurant id. 404 'This menu is not available right now.' for an unknown or turned-off link or no current menu. state 'updating' and no prices while prices are still being carried to the house. A line's printed options (label, delta_minor in the house money, price_kind; the delta only while the line's prices are sent) are the one other field (r113, ADR 0403 allow-list amended).",
   })
   @ApiResponse({ status: 404, description: "This menu is not available right now." })
   async read(@Param("token") token: string) {
