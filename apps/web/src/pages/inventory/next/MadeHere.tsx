@@ -13,7 +13,7 @@ import { cellMoney, EM, fmtCount, type HouseCurrency } from './useInventoryNextD
 
 const RecipeSheet = lazy(() => import('../../cellar/next/recipe/RecipeSheet'));
 
-export const MADE_NOT_COUNTED = 'Not counted on the shelf: what it is made from is';
+export const MADE_NOT_COUNTED = 'Not counted on the shelf; the goods it is made from are.';
 export const MADE_LIST_UNREAD = 'The made components could not be read just now. That is not a claim that there are none.';
 export const NOT_KNOWN = 'Not known';
 export const UNREAD_CELL = 'Could not be read';
@@ -37,11 +37,17 @@ export function useMadeList(rid: string | null) {
   });
 }
 
-/** One batch's yield in words: 2,000 ml is 2 l. */
+/** The stored base unit (dishes.yield_base_unit CHECK) and what one stored step is, in the unit a person reads. */
+const SHOWN: Record<string, { unit: string; per: number }> = { ml10: { unit: 'ml', per: 10 }, mg: { unit: 'g', per: 1000 }, each_milli: { unit: 'each', per: 1000 } };
+
+/** One batch's yield in words: 20,000 ml10 is 2 l, 800,000 mg is 800 g. */
 export function sayBatch(b: { qtyBase: number; baseUnit: string }): string {
-  if (b.baseUnit === 'ml' && b.qtyBase >= 1000) return `${fmtCount(b.qtyBase / 1000)} l`;
-  if (b.baseUnit === 'g' && b.qtyBase >= 1000) return `${fmtCount(b.qtyBase / 1000)} kg`;
-  return `${fmtCount(b.qtyBase)} ${b.baseUnit}`;
+  const shown = SHOWN[b.baseUnit];
+  if (!shown) return `${fmtCount(b.qtyBase)} ${b.baseUnit}`;
+  const n = b.qtyBase / shown.per;
+  if (shown.unit === 'ml' && n >= 1000) return `${fmtCount(n / 1000)} l`;
+  if (shown.unit === 'g' && n >= 1000) return `${fmtCount(n / 1000)} kg`;
+  return `${fmtCount(n)} ${shown.unit}`;
 }
 
 /** What the allergen cell says: a count of what it contains, or that it is not stated, or that it could not be read. */
