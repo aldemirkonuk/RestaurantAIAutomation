@@ -237,8 +237,11 @@ describe("the guest menu link (r111 menu-g1)", () => {
           ],
         },
         { name: "Su", category: "Ana", bottle_price: 20, printed_options: "add ice" },
+        { name: "Ayran", category: "Ana", bottle_price: 30, printed_options: [{ label: " ", delta_minor: 5, price_kind: "add" }] },
       ];
-      const [köfte, pide, su] = guestSections(rows, true, now)[0].lines;
+      const [köfte, pide, su, ayran] = guestSections(rows, true, now)[0].lines;
+      // A line whose every option drops carries no key, never an empty list.
+      expect("options" in ayran).toBe(false);
       expect(köfte.soldOut).toBe(true);
       expect(köfte.options?.map((o) => [o.label, o.delta_minor])).toEqual([["add chicken", null], ["choice of fries or salad", null]]);
       expect(pide.options).toEqual([
