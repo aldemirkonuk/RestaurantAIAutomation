@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ForbiddenException,
   ServiceUnavailableException,
+  ValidationPipe,
 } from "@nestjs/common";
 import { plainToInstance } from "class-transformer";
 import { validate } from "class-validator";
@@ -111,6 +112,20 @@ describe("POST /auth/invite/batch", () => {
       plainToInstance(InviteBatchDto, { restaurantId: HOUSE, people: [{ role: "superuser" }] }),
     );
     expect(badRole.map((e) => e.property)).toEqual(["people"]);
+  });
+
+  it("one bad address is named by its index, people.N.email, which the web maps to line N+1 (r114-2)", async () => {
+    // The global pipe's options (main.ts). The web never prints this path; it
+    // reads N from it and says "Line N+1 is not an email address."
+    const pipe = new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true });
+    const body = {
+      restaurantId: HOUSE,
+      people: [{ email: "a@x.com", role: "staff" }, { role: "staff" }, { email: "chef@kitchen", role: "staff" }],
+    };
+    const refusal = await pipe
+      .transform(body, { type: "body", metatype: InviteBatchDto })
+      .then(() => null, (e: BadRequestException) => e.getResponse() as { message: string[] });
+    expect(refusal?.message).toEqual(["people.2.email must be an email"]);
   });
 
   it("a duplicate address in one batch is sent once, whatever its case", async () => {

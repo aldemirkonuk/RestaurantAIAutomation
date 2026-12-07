@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { BrandMark } from '../components/brand/BrandMark'
 import { KeepOnPhone } from '../components/onboarding/KeepOnPhone'
 import { HouseCountRow } from '../components/onboarding/HouseCountRow'
+import { HousePeople } from '../components/onboarding/HousePeople'
 import { HouseInvoiceAddress } from '../components/onboarding/HouseInvoiceAddress'
 import { SetupQuestion } from '../components/onboarding/SetupQuestion'
 import {
@@ -766,6 +767,9 @@ export default function HouseContents() {
 
           {/* r109 g3: owner or manager only, as the gateway route is. */}
           {canSkip && <TillHistory houseId={user?.restaurantId} />}
+
+          {/* onboarding-r113-g2: bring your people, several at once. Not one of HOUSE_ROWS. */}
+          {canSkip && <HousePeople houseId={user?.restaurantId} role={user?.role} />}
 
           {/* onboarding-r110-g2: the first stock count, shelf by shelf. */}
           <HouseCountRow />
