@@ -27,7 +27,7 @@ import { useAuth } from '../../../contexts/AuthContext';
 import { apiClient } from '../../../services/api/client';
 import { integrationsApi } from '../../../services/api/integrations';
 import type { SenderIdentity } from './Compose/useComposeData';
-import { useLetterSenderRead } from './letter-sender-read';
+import { letterSenderKey, useLetterSenderRead } from './letter-sender-read';
 import type {
   IntakeRead,
   MailKindFilter,
@@ -443,7 +443,7 @@ export function useCheckNow() {
   return useMutation<CheckNowResult>({
     mutationFn: async () => (await apiClient.post<CheckNowResult>('/communications/letters/reader/check')).data,
     onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ['house-letter-sender', house] });
+      void qc.invalidateQueries({ queryKey: letterSenderKey(house) });
       void qc.invalidateQueries({ queryKey: mailKeys.summary(house) });
       void qc.invalidateQueries({ queryKey: ['mail-people', house] });
     },
