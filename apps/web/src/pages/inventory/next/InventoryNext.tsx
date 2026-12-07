@@ -658,7 +658,7 @@ export default function InventoryNext() {
   const exportCountSheet = () =>
     runExport<InvRow>(
       visible,
-      forHouse(words.one === 'good', [
+      forHouse(!words.bottles, [
         {
           header: 'Location',
           value: (r) => {
@@ -693,7 +693,7 @@ export default function InventoryNext() {
       'Inventory count sheet',
     );
 
-  const valuation = valuationColumns(data.currency.code ?? null, nameHead);
+  const valuation = valuationColumns(data.currency.code ?? null, nameHead, !words.bottles);
 
   const exportValuation = () =>
     runExport(visible, valuation, `inventory-valuation-${today()}`, 'Inventory valuation');
