@@ -59,6 +59,7 @@ import { MenuChanges } from './MenuChanges';
 import { formatMoney } from '@/lib/currency';
 import { PrintedSizes } from './PrintedSizes';
 import { optionsWords } from './printed-options-words';
+import { zoneUsable } from './menu-clock';
 import { housePriceHint } from '@/lib/house-number';
 import { Wordmark } from '@/components/mudavym';
 import { isKitchenLine } from '../../../lib/firstProof';
@@ -113,7 +114,9 @@ export function tillWords(t: TillPrices | undefined, lineId: string): string | n
   const hit: TillPriceLine | undefined = t.lines.find((l) => l.menuItemId === lineId);
   if (!hit) return null;
   const major = (minor: number) => formatMoney(minor / 10 ** (t.exponent as number), t.currency);
-  const since = new Date(hit.firstSale).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  // r113 menu-r113-7: the house's day, never the browser's; said when the device's clock had to stand in.
+  const zone = zoneUsable(t.timezone) ? t.timezone : null;
+  const since = `${new Date(hit.firstSale).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(zone ? { timeZone: zone } : {}) })}${zone ? '' : " on this device's clock"}`;
   const read = t.said ? ` (${t.said})` : '';
   return `The till rang ${major(hit.tillMinor)} on ${hit.sales} of ${hit.of} sales since ${since}${read}; the menu says ${major(hit.menuMinor)}.`;
 }
