@@ -109,6 +109,8 @@ describe('a picture or a PDF opens inside Mail', () => {
     expect(made[0].type).toBe('application/pdf');
     expect(openSpy).not.toHaveBeenCalled();
     expect(fetchSpy).toHaveBeenCalledWith('https://files.test/f1', expect.objectContaining({ credentials: 'omit' }));
+    // The sheet's name is the contract sentence the overlay rule asks for, not a title.
+    expect(screen.getByRole('dialog', { name: 'invoice.pdf, shown here as the letter carried it. Closing it changes nothing.' })).toBeInTheDocument();
   });
 
   it('a JPEG is an <img>, typed by its bytes', async () => {
