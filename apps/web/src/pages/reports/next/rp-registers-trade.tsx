@@ -11,6 +11,7 @@
  * page never writes a basis of its own.
  */
 
+import { unevenWords } from './rp-bridge';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { withStep } from './rp-next-step';
@@ -624,10 +625,7 @@ const till = analysis<TillWindow>({
       // no total in either window leaves the percentage unsaid (r112 reports).
       const priorUnpriced = w.prior.unpriced ?? 0;
       const uneven = unpriced > 0 || priorUnpriced > 0;
-      if (uneven)
-        notes.push(
-          `The change against the prior window is not stated: ${countOf(unpriced, 'check', 'checks')} in this window and ${countOf(priorUnpriced, 'check', 'checks')} in the prior carried no total, so the two takings do not cover the same checks.`,
-        );
+      if (uneven) notes.push(unevenWords(unpriced, priorUnpriced));
       // Today is part-rung, and the prior's matching slot is a whole day: set against each other they read as
       // a fall that has not happened. The percent is worked over the days both windows have complete, so the
       // window's last day and the prior's last day are left out of it. A prior the till only partly covers
