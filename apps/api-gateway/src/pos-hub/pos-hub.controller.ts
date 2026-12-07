@@ -27,6 +27,7 @@ import { PosDayImportService } from "./day-import";
 import { OrganizationsService } from "../organizations/organizations.service";
 import { PosMappingReviewService } from "./pos-mapping-review.service";
 import { PosHistoryImportService } from "./pos-history-import.service";
+import { PosWebhookKeysService } from "./pos-webhook-keys.service";
 import { bellNoteForTill } from "./refused-checks-note";
 import {
   ListSaleUnitReviewQueryDto,
@@ -44,6 +45,7 @@ import {
  *   GET  /pos-hub/providers                      registry + coverage summary
  *   GET  /pos-hub/status/:restaurantId           ingestion stats by source
  *   POST /pos-hub/webhook/:provider/:restaurantId   push path (webhooks/middleware)
+ *   POST /pos-hub/keys/:restaurantId             owner mints (or rotates) the house's till key
  *   POST /pos-hub/import/:restaurantId           batch import (canonical JSON)
  *   GET/POST /pos-hub/mappings/:restaurantId     pos_item_mappings CRUD
  *   GET  /pos-hub/mappings/:restaurantId/sale-unit-review   rows missing a unit, with evidence
@@ -69,6 +71,7 @@ export class PosHubController {
     private readonly history: PosHistoryImportService,
     private readonly dayImport: PosDayImportService,
     private readonly organizations: OrganizationsService,
+    private readonly webhookKeys: PosWebhookKeysService,
   ) {}
 
   @Get("providers")
@@ -136,6 +139,30 @@ export class PosHubController {
         HttpStatus.BAD_REQUEST,
       );
     }
+  }
+
+  /**
+   * r114 onboarding-r114-g1: the owner mints the house's till key, shown
+   * once; a second call replaces it and the old key stops. Owner only
+   * (RolesGuard is exact, ADR 0164), and the house in the path must be the
+   * session's own (JwtAuthGuard's tenant match, checked again here).
+   * Pinned by pos-webhook-keys.spec.ts and route-access.expected.json.
+   */
+  @Post("keys/:restaurantId")
+  @UseGuards(RolesGuard)
+  @Roles("owner")
+  @ApiOperation({ summary: "Mint or replace the house's till signing key (shown once)" })
+  async mintKey(
+    @Param("restaurantId") restaurantId: string,
+    @CurrentUser() user: { userId?: string; restaurantId?: string; role?: string | null },
+  ) {
+    if (user?.role !== "owner") {
+      throw new ForbiddenException("The owner makes the till's key.");
+    }
+    if (!user?.restaurantId || user.restaurantId !== restaurantId) {
+      throw new ForbiddenException("This session is for another house.");
+    }
+    return this.webhookKeys.mint(restaurantId, user.userId ?? null);
   }
 
   @Post("import/:restaurantId/day")
