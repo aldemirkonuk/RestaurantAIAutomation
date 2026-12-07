@@ -14,5 +14,7 @@ import { DrinkPhotoService } from "./drink-photo.service";
   imports: [DatabaseModule, AuthModule],
   controllers: [RecipesController, DishesController, LooseLinesController, DrinkPhotoController],
   providers: [RecipesService, DishesService, LooseLinesService, DrinkPhotoService],
+  // r113: the receipts preview prices a drink through the sheet's own derivation.
+  exports: [RecipesService],
 })
 export class RecipesModule {}
