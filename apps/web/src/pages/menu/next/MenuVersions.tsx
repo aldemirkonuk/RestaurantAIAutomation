@@ -31,6 +31,7 @@ import {
   importMenu,
   importMenuFromUrl,
   listMenuVersions,
+  readLinkAgain,
   removeFailedRead,
   restoreFailedRead,
   readWarningSentence,
@@ -577,7 +578,6 @@ export function ReadMenuForm({ canManage, onRead, onReadStart, onReadEnd, onRead
           </p>
           <ReadWarnings warnings={result.warnings} testId="menu-read-warnings" />
           <MenuReadNotes notes={result.notes} className="cl-note" />
-          {/* A link read cannot be asked again yet: POST /menus/import-url takes no readAgain. */}
           {result.reopened && !read.variables?.link ? (
             <button
               type="button"
@@ -720,6 +720,35 @@ function VersionRow({ v, label, canManage, lastUsedId, planning, onPlan, onRemov
   onStale: () => void
 }) {
   const [linkError, setLinkError] = useState<string | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [checkSaid, setCheckSaid] = useState<string | null>(null);
+  const [checkError, setCheckError] = useState<string | null>(null);
+  // r114 menu-g1: the page this menu was read from, fetched again by the gateway. The same text reopens the
+  // earlier read (nothing kept, nothing billed); a changed page is a new draft that shows in this list.
+  const checkAgain = async () => {
+    setCheckSaid(null);
+    setCheckError(null);
+    setChecking(true);
+    try {
+      const r = await readLinkAgain(v.menuId);
+      if (r.reopened) {
+        setCheckSaid(
+          r.reopened.readAt
+            ? `The page reads the same as when it was read on ${day(r.reopened.readAt, zone)}. Nothing new was kept.`
+            : 'The page reads the same as when it was last read. Nothing new was kept.',
+        );
+      } else {
+        setCheckSaid('The page has changed. It is being read as a new draft, which shows in this list when it is done.');
+        onStale();
+      }
+    } catch (err) {
+      setCheckError(reasonOf(err));
+      const status = (err as { response?: { status?: number } })?.response?.status;
+      if (status === 404) onStale();
+    } finally {
+      setChecking(false);
+    }
+  };
   const [removing, setRemoving] = useState(false);
   const [removeError, setRemoveError] = useState<string | null>(null);
   const remove = async () => {
@@ -792,6 +821,27 @@ function VersionRow({ v, label, canManage, lastUsedId, planning, onPlan, onRemov
         {linkError ? (
           <span role="alert" style={{ display: 'block' }}>
             {linkError}
+          </span>
+        ) : null}
+        {canManage && v.sourceHost && readState !== 'reading' ? (
+          <button
+            type="button"
+            className="mdv-link mdv-link-again cl-focus"
+            disabled={checking}
+            onClick={() => void checkAgain()}
+            data-testid="menu-version-link-again"
+          >
+            {checking ? `Checking ${v.sourceHost}…` : `Check ${v.sourceHost} again`}
+          </button>
+        ) : null}
+        {checkSaid ? (
+          <span role="status" className="cl-note mdv-settle" style={{ display: 'block' }} data-testid="menu-version-link-again-said">
+            {checkSaid}
+          </span>
+        ) : null}
+        {checkError ? (
+          <span role="alert" className="cl-note" style={{ display: 'block' }} data-testid="menu-version-link-again-error">
+            {checkError}
           </span>
         ) : null}
       </td>
