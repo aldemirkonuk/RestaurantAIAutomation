@@ -66,15 +66,18 @@ function makeDb(over: {
   const from = (table: string) => {
     const filters: Array<(r: Row) => boolean> = [];
     let single = false;
+    // A read returns only the columns it names, so a dropped column is seen.
+    let cols: string[] | null = null;
+    const project = (r: Row) => (cols ? Object.fromEntries(cols.map((c) => [c, r[c]])) : r);
     const run = () => {
       if (over.failRead && table === over.failRead) {
         return { data: null, error: { message: "connection refused" } };
       }
-      const rows = (tables[table] ?? []).filter((r) => filters.every((f) => f(r)));
+      const rows = (tables[table] ?? []).filter((r) => filters.every((f) => f(r))).map(project);
       return { data: single ? (rows[0] ?? null) : rows, error: null };
     };
     const q: any = {
-      select: () => q,
+      select: (c?: string) => ((cols = c && c !== "*" ? c.split(",").map((x) => x.trim()) : null), q),
       eq: (col: string, v: any) => (filters.push((r) => r[col] === v), q),
       in: (col: string, vs: any[]) => (filters.push((r) => vs.includes(r[col])), q),
       is: (col: string, v: any) => (filters.push((r) => (r[col] ?? null) === v), q),
