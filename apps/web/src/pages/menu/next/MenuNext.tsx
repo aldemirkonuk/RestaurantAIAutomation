@@ -1097,7 +1097,7 @@ export default function MenuNext() {
               </button>
             </p>
 
-            {q.data?.menuId ? <MenuChanges menuId={q.data.menuId} currency={currency} /> : null}
+            {q.data?.menuId ? <MenuChanges menuId={q.data.menuId} currency={currency} since={q.data.changedSince ?? null} unread={q.data.changedSinceUnread === true} /> : null}
 
             <div style={{ marginTop: 16 }}>
               <AddItemForm

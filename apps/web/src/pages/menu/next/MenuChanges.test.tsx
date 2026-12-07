@@ -6,7 +6,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MenuChanges } from './MenuChanges';
 import { getMenuChanges } from '../../../services/api/menus';
@@ -23,74 +23,105 @@ const DIFF = {
   notCompared: [],
 };
 
-function renderIt() {
+const SINCE = '2026-11-28T10:00:00Z';
+
+function renderIt(props: { since?: string | null; unread?: boolean } = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <MenuChanges menuId="m1" currency="USD" />
+      <MenuChanges menuId="m1" currency="USD" since={props.since === undefined ? SINCE : props.since} unread={props.unread} />
     </QueryClientProvider>,
   );
 }
 
 describe('MenuChanges', () => {
-  it('holds its 44 px and gap from first paint, before the read settles, and keeps them after (r113 menu-r113-4a)', async () => {
-    let settle!: (v: { since: string; diff: typeof DIFF }) => void;
-    vi.mocked(getMenuChanges).mockReturnValue(new Promise((r) => (settle = r)));
+  it('shows the 44 px cue on first paint with no changes read, and holds its room (r113 menu-r113-g7, 4a)', () => {
+    vi.mocked(getMenuChanges).mockReset();
     renderIt();
     const room = screen.getByTestId('menu-changes-room');
     expect(room.style.minHeight).toBe('44px');
     expect(room.style.marginTop).toBe('10px');
-    expect(screen.queryByTestId('menu-changes')).toBeNull();
-    expect(screen.queryByRole('button')).toBeNull();
-    settle({ since: '2026-11-28T10:00:00Z', diff: DIFF });
-    await screen.findByRole('button', { name: /What changed since/ });
-    expect(screen.getByTestId('menu-changes-room')).toBe(room);
-    expect(room.style.minHeight).toBe('44px');
+    const cue = screen.getByRole('button', { name: /What changed since 2026-11-28/ });
+    expect(cue.style.minHeight).toBe('44px');
+    expect(getMenuChanges).not.toHaveBeenCalled();
   });
 
-  it('is shut at first, names the day, and lists the diff when opened', async () => {
-    vi.mocked(getMenuChanges).mockResolvedValue({ since: '2026-11-28T10:00:00Z', diff: DIFF });
+  it('is shut at first, reads the diff on the first open only, and lists it', async () => {
+    vi.mocked(getMenuChanges).mockReset();
+    vi.mocked(getMenuChanges).mockResolvedValue({ since: SINCE, diff: DIFF });
     renderIt();
-    const toggle = await screen.findByRole('button', { name: /What changed since 2026-11-28/ });
+    const toggle = screen.getByRole('button', { name: /What changed since 2026-11-28/ });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    expect(toggle.style.minHeight).toBe('44px');
     expect(screen.queryByText(/New: Baklava/)).toBeNull();
+    expect(getMenuChanges).not.toHaveBeenCalled();
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByText('New: Baklava')).toBeInTheDocument();
+    expect(await screen.findByText('New: Baklava')).toBeInTheDocument();
     expect(screen.getByText('Not on this menu: Pasta')).toBeInTheDocument();
     expect(screen.getByText(/Adana: .*20.* -> .*24/)).toBeInTheDocument();
+    expect(getMenuChanges).toHaveBeenCalledTimes(1);
     expect(getMenuChanges).toHaveBeenCalledWith('m1');
+    fireEvent.click(toggle);
+    fireEvent.click(toggle);
+    expect(getMenuChanges).toHaveBeenCalledTimes(1);
+  });
+
+  it('inside the opened fold, says it is reading, then says a failure in words (ADR 0020)', async () => {
+    vi.mocked(getMenuChanges).mockReset();
+    let fail!: (e: Error) => void;
+    vi.mocked(getMenuChanges).mockReturnValue(new Promise((_, rej) => (fail = rej)));
+    renderIt();
+    fireEvent.click(screen.getByRole('button', { name: /What changed since/ }));
+    expect(screen.getByRole('status')).toHaveTextContent('Reading what changed…');
+    expect(screen.queryByTestId('menu-changes-list')).toBeNull();
+    fail(new Error('500'));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/could not be read/);
+    expect(screen.queryByTestId('menu-changes-list')).toBeNull();
+  });
+
+  it('turns a chevron element, not a glyph, and the glyphs are gone', () => {
+    vi.mocked(getMenuChanges).mockReset();
+    renderIt();
+    const cue = screen.getByRole('button', { name: /What changed since/ });
+    expect(cue.querySelector('.mdv-fold__chev')).not.toBeNull();
+    expect(cue.textContent).not.toMatch(/[▸▾]/);
+    const css = readFileSync(join(__dirname, '../../../components/mudavym/drop-zone.css'), 'utf8');
+    expect(css).toMatch(/\.mdv-fold__chev\s*\{[^}]*transform: rotate\(45deg\)[^}]*transition: transform 220ms cubic-bezier\(0\.16, 1, 0\.3, 1\)/);
+    expect(css).toMatch(/aria-expanded='true'\] \.mdv-fold__chev\s*\{\s*transform: rotate\(225deg\)/);
+    expect(css).toMatch(/prefers-reduced-motion: reduce\)[\s\S]*\.mdv-fold__chev,[\s\S]*transition: none/);
   });
 
   it('is read-only: the only control is the fold itself', async () => {
     vi.mocked(getMenuChanges).mockResolvedValue({ since: '2026-11-28T10:00:00Z', diff: DIFF });
     renderIt();
-    fireEvent.click(await screen.findByRole('button', { name: /What changed since/ }));
+    fireEvent.click(screen.getByRole('button', { name: /What changed since/ }));
+    await screen.findByText('New: Baklava');
     expect(screen.getAllByRole('button')).toHaveLength(1);
   });
 
-  it('shows nothing when the current menu replaced none', async () => {
-    vi.mocked(getMenuChanges).mockResolvedValue({ since: '2026-11-28T10:00:00Z', diff: null });
-    const { container } = renderIt();
-    await waitFor(() => expect(getMenuChanges).toHaveBeenCalled());
+  it('shows nothing, and reads nothing, when the current menu replaced none', async () => {
+    vi.mocked(getMenuChanges).mockReset();
+    const { container } = renderIt({ since: null });
     await new Promise((r) => setTimeout(r, 0));
     expect(container.querySelector('[data-testid="menu-changes"]')).toBeNull();
     expect(screen.getByTestId('menu-changes-room')).toBeEmptyDOMElement();
-    expect(screen.queryByRole('alert')).toBeNull();
+    expect(getMenuChanges).not.toHaveBeenCalled();
   });
 
-  it('says a failed read, never an empty list (ADR 0020)', async () => {
-    vi.mocked(getMenuChanges).mockRejectedValue(new Error('500'));
-    renderIt();
-    expect(await screen.findByRole('alert')).toHaveTextContent(/could not be read/);
+  it('says in words when the gateway could not tell, never nothing (ADR 0020)', () => {
+    vi.mocked(getMenuChanges).mockReset();
+    renderIt({ since: null, unread: true });
+    expect(screen.getByRole('alert')).toHaveTextContent(/could not be read/);
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(getMenuChanges).not.toHaveBeenCalled();
   });
 
   it('opens on the ink arrival only: no height, no transition on the body, none under reduced motion', async () => {
     vi.mocked(getMenuChanges).mockResolvedValue({ since: '2026-11-28T10:00:00Z', diff: DIFF });
     renderIt();
-    fireEvent.click(await screen.findByRole('button', { name: /What changed since/ }));
-    const body = document.getElementById('menu-changes-body')!;
+    fireEvent.click(screen.getByRole('button', { name: /What changed since/ }));
+    const body = await screen.findByTestId('menu-changes-list');
+    expect(document.getElementById('menu-changes-body')).not.toBeNull();
     expect(body.className).toContain('mdv-row');
     expect(body.getAttribute('data-new')).toBe('true');
     const css = readFileSync(join(__dirname, 'menu-rows.css'), 'utf8');
