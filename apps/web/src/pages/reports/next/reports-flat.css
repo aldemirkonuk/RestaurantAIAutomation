@@ -194,11 +194,36 @@
   align-items: center;
   gap: 8px;
 }
+.rp-zoom {
+  min-width: 0;
+  overflow-x: auto;
+}
 .rp-zoom__all,
+.rp-zoom__step,
 .rp-zoom__draw {
   min-height: 44px;
   padding: 0 12px;
   white-space: nowrap;
+}
+/* r113 g4: the whole window as a 6 px track, the zoomed span as a band on it. A mark, not a control: it does not slide. */
+.rp-zoom__track {
+  flex: 1 1 48px;
+  min-width: 48px;
+  height: 6px;
+  position: relative;
+  border-radius: 3px;
+  background: var(--paper-2);
+}
+.rp-zoom__band {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 3px;
+  background: var(--seal);
+}
+.rp-zoom__step:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 .rp-zoom__draw {
   margin-left: auto;
