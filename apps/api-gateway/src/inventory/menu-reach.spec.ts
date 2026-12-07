@@ -147,6 +147,14 @@ describe("menu reach: the current lines that need a good", () => {
     expect(r.lines.filter((l) => l.via === "dish").map((l) => l.menuItemId)).toEqual(["m-salmon"]);
   });
 
+  it("a drink off the menu does not reach a same-named kitchen line: the press must not mark the Margarita pizza", async () => {
+    const pizza = { id: "m-margarita-pizza", menu_id: "menu-1", name: "Margarita", category: "Starters", bottle_price: null, by_glass_price: 15, line_no: 6 };
+    const { svc } = harness({ "menu_items:lines": { data: [...menuRows, pizza], error: null }, owners: { drinks: [{ id: "c-marg", names: ["Margarita"] }], dishes: [], through: [] } });
+    const r = await svc.reach(HOUSE, GIN, NOW);
+    expect(r.lines.map((l) => l.menuItemId)).not.toContain("m-margarita-pizza");
+    expect(r.lines.filter((l) => l.via === "drink")).toEqual([]);
+  });
+
   it("a line reached twice is listed once, by its most direct way", () => {
     const m = mergeReach([
       { menuItemId: "x", name: "Negroni", via: "component", throughName: "Negroni (through Cordial)" },
