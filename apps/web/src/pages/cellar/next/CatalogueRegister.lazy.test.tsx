@@ -5,14 +5,14 @@
 import { Suspense } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import CatalogueRegister, { COCKTAILS_LOAD_FAILED } from './CatalogueRegister';
+import { describe, expect, it, vi } from 'vitest';
+import CatalogueRegister from './CatalogueRegister';
 
-const loaded = vi.hoisted(() => ({ n: 0, fail: false }));
+// Counted across the whole file, never reset: an eager import loads the file at import time, before any test runs.
+const loaded = vi.hoisted(() => ({ n: 0 }));
 
 vi.mock('./CocktailRegister', () => {
   loaded.n += 1;
-  if (loaded.fail) throw new Error('chunk gone');
   return { default: () => <div data-testid="cocktail-register-stub" /> };
 });
 vi.mock('./useCellarNextData', () => ({
@@ -29,11 +29,6 @@ const at = (id: string) =>
       </Suspense>
     </MemoryRouter>,
   );
-
-beforeEach(() => {
-  loaded.n = 0;
-  loaded.fail = false;
-});
 
 describe('the cocktail file loads only for cocktails', () => {
   it.each(['wines', 'beer', 'whiskey'])('%s never requests it', async (id) => {
