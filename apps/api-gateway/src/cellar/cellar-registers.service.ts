@@ -603,6 +603,11 @@ export class CellarRegistersService {
         .select("beverage_type")
         .is("superseded_by", null)
         .is("deleted_at", null)
+        // Offset paging is only sound over a total order: without one,
+        // Postgres may hand back a different row order per page (a
+        // synchronised scan starts mid-table), and a type is counted twice or
+        // not at all. The primary key is that order.
+        .order("id", { ascending: true })
         .range(from, from + BEVERAGE_PAGE - 1);
       if (page.error) {
         beverageError = page.error;
