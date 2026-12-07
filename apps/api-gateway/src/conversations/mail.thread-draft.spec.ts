@@ -38,32 +38,14 @@ function letter(i: number, text = `letter ${i}`) {
 function fakeDb(flagRow: unknown, flagError: unknown = null) {
   const touched: string[] = [];
   const builder = (table: string): any => {
-    const chain: any = {};
-    for (const verb of ["select", "eq", "in", "order", "limit"]) {
-      chain[verb] = jest.fn(() => {
-        touched.push(`${table}.${verb}`);
-        return chain;
-      });
+    const chain: any = { maybeSingle: jest.fn(async () => ({ data: flagRow, error: flagError })) };
+    for (const verb of ["select", "eq", "in", "order", "limit", "insert", "upsert", "update", "delete"]) {
+      chain[verb] = jest.fn(() => (touched.push(`${table}.${verb}`), chain));
     }
-    for (const verb of ["insert", "upsert", "update", "delete"]) {
-      chain[verb] = jest.fn(() => {
-        touched.push(`${table}.${verb}`);
-        return chain;
-      });
-    }
-    chain.maybeSingle = jest.fn(async () => ({ data: flagRow, error: flagError }));
     return chain;
   };
-  return {
-    touched,
-    supabase: {
-      from: jest.fn((t: string) => builder(t)),
-      rpc: jest.fn((fn: string) => {
-        touched.push(`rpc.${fn}`);
-        return Promise.resolve({ data: null, error: null });
-      }),
-    },
-  };
+  const rpc = jest.fn(async (fn: string) => (touched.push(`rpc.${fn}`), { data: null, error: null }));
+  return { touched, supabase: { from: jest.fn((t: string) => builder(t)), rpc } };
 }
 
 function build(opts: {
@@ -123,17 +105,13 @@ describe("POST /mail/thread/draft (r113 mail, DD-r112-19)", () => {
     expect(empty.verdicts.record).toHaveBeenCalledWith(expect.anything(), "parse_v1", expect.objectContaining({ outcome: "failure" }));
   });
 
-  it("is 403 for staff, before anything is read", async () => {
+  it("is 403 for staff, before anything is read; a manager drafts", async () => {
     const { svc, mail, model } = build();
     const e = await refusal(svc.draft(HOUSE, USER, "staff", THREAD));
     expect(e).toBeInstanceOf(ForbiddenException);
     expect(e.message).toBe(DRAFT_NOT_YOURS);
     expect(mail.getThread).not.toHaveBeenCalled();
     expect(model.call).not.toHaveBeenCalled();
-  });
-
-  it("lets a manager draft", async () => {
-    const { svc } = build();
     await expect(svc.draft(HOUSE, USER, "manager", THREAD)).resolves.toMatchObject({ body: expect.any(String) });
   });
 
