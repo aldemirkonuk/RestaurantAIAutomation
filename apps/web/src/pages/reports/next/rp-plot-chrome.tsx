@@ -5,7 +5,7 @@
  * recharts to parse (r104 g4); `rp-plot.tsx` re-exports them unchanged.
  */
 
-import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { turn } from '@/lib/mudavym';
 import { EM, failureLine, type Failure } from './rp-format';
 import { workingLines } from './rp-working-words';
@@ -13,6 +13,7 @@ import type { Fig, MatrixSeries, TableSpec } from './rp-view';
 import { nextSort, sortRows, sortable, unsortedWhy, type TableSort } from './rp-table-sort';
 import { tableBars } from './rp-table-bars';
 import type { RankEnd } from './rp-rank';
+import { heatFit, ROW_HEAD, type HeatFit } from './rp-heat-fit';
 
 /* ───────────────────────────────────────────── the four honest states ──── */
 
@@ -194,9 +195,31 @@ export function HeatGrid({ series }: { series: MatrixSeries }) {
   const byKey = new Map(cells.map((c) => [`${c.row}|${c.col}`, c]));
   const known = cells.map((c) => c.value).filter((v): v is number => v != null);
   const max = known.length > 0 ? Math.max(...known) : 0;
+  // r113 g2: laid flat, the cells fill the slot (rp-heat-fit.ts). On the card nothing is measured or set.
+  const wrap = useRef<HTMLDivElement>(null);
+  const [fit, setFit] = useState<HeatFit | null>(null);
+  const [nCols, nRows] = [cols.length, rows.length];
+  useEffect(() => {
+    const el = wrap.current;
+    if (!el || !el.closest('.rp-flat__slot') || typeof ResizeObserver === 'undefined') return;
+    // offsetWidth/Height include the scrollbars, so one appearing cannot resize what is being measured.
+    const measure = () => setFit(heatFit({ width: el.offsetWidth, height: el.offsetHeight, cols: nCols, rows: nRows }));
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [nCols, nRows]);
+  const fitted = fit
+    ? ({
+        '--rp-heat-w': `${fit.w}px`,
+        '--rp-heat-h': `${fit.h}px`,
+        '--rp-heat-head': `${ROW_HEAD}px`,
+        width: fit.tableWidth,
+      } as CSSProperties)
+    : undefined;
   return (
-    <div className="rp-heat-wrap">
-      <table className="rp-heat">
+    <div className="rp-heat-wrap" ref={wrap}>
+      <table className="rp-heat" data-fitted={fit ? 'true' : undefined} style={fitted}>
         <caption className="rp-cap" style={{ textAlign: 'left', paddingBottom: 4 }}>
           {yLabel} against {xLabel}, in {unit}. A blank cell is a day with nothing recorded, not a
           day of nothing.
@@ -206,9 +229,11 @@ export function HeatGrid({ series }: { series: MatrixSeries }) {
             <th scope="col" className="rp-heat__corner">
               <span className="rp-eyebrow">{yLabel}</span>
             </th>
-            {cols.map((c) => (
+            {cols.map((c, i) => (
               <th key={c} scope="col" className="rp-heat__col">
-                {c}
+                <span className="rp-heat__label" data-thin={fit && i % fit.every !== 0 ? 'true' : undefined}>
+                  {c}
+                </span>
               </th>
             ))}
           </tr>
