@@ -90,6 +90,10 @@
       "destination": "/crawl/heads/terms.html"
     },
     {
+      "source": "/m/:token",
+      "destination": "/guest.html"
+    },
+    {
       "source": "/(admin|ask|authorize|beer|calendar|calendar-classic|cellar|choose-house|cocktails|communications|connections|credits|deliveries|dev|dev-sandbox|dishes|distributors|documents|documents-reports|forgot-password|get-started|help|house|inventory|inventory-legacy|invite|login|logs|m|menu|no-access|non-alcoholic|notes|notifications|onboarding|orders|privacy|profile|promotions|providers|receipts|receiving|recommendations|register|reports|reset-password|services|settings|simpos|soft-drinks|sommelier|spirits|story|studio|team|terms|v|vendor-prices|vendors|verify-email|whiskey|wines)(/.*)?",
       "destination": "/crawl/app.html"
     }
@@ -105,7 +109,7 @@
       ]
     },
     {
-      "source": "/index.html",
+      "source": "/(index|guest).html",
       "headers": [
         {
           "key": "Cache-Control",
