@@ -71,7 +71,7 @@ const heldKind = (menuPrice: number, lockedPrice: number) => ({
   lock: { lockId: "l-1", lockedPrice, lockedBy: { userId: "u-1", name: null }, lockedAt: "2026-12-01T00:00:00Z" },
 });
 
-function setup(opts: { toCarry?: number; planThrows?: boolean; noMenu?: boolean; planLines?: Row[]; getMenuThrows?: boolean } = {}) {
+function setup(opts: { toCarry?: number; planThrows?: boolean; noMenu?: boolean; planLines?: Row[]; getMenuThrows?: boolean; barolo?: Row } = {}) {
   const tables: Record<string, Row[]> = {
     menu_guest_links: [
       { restaurant_id: HOUSE_A, token: TOKEN_A, revoked_at: null, created_at: "2026-12-01T00:00:00Z", created_by: "u-1" },
@@ -93,7 +93,7 @@ function setup(opts: { toCarry?: number; planThrows?: boolean; noMenu?: boolean;
         house === HOUSE_A
           ? [
               line({ name: "Mercimek çorbası", printed_name_alt: "Lentil soup", category: "Çorbalar", bottle_price: 180, kitchen_line: true, description: "Lentil soup", printed_marks: ["V"] }),
-              line({ id: "line-barolo", name: "Barolo", category: "Kırmızı", bottle_price: "90.00", by_glass_price: 18 }),
+              line({ id: "line-barolo", name: "Barolo", category: "Kırmızı", bottle_price: "90.00", by_glass_price: 18, ...opts.barolo }),
             ]
           : [line({ name: "Secret of B", category: "Red", bottle_price: 1 })];
       return { menuId: `menu-${house}`, name: "x", status: "active", items, rawLineWithheld: true };
@@ -181,6 +181,72 @@ describe("the guest menu link (r111 menu-g1)", () => {
           lines: [{ name: "Barolo", nameAlt: null, description: null, marks: [], prices: [{ label: "Glass", amount: 18 }, { label: "Bottle", amount: 90 }] }],
         },
       ],
+    });
+  });
+
+  describe("r113 menu-g2b: a line's printed options", () => {
+    const stored = [
+      { label: "add chicken", delta_minor: 400, price_kind: "add", cost_minor: 120, supplier: "supplier X" },
+      { label: "choice of fries or salad", delta_minor: null, price_kind: null },
+    ];
+
+    it("reach a guest with exactly three keys each, and the allow-list grows by those alone", async () => {
+      const r = await setup({ barolo: { printed_options: stored } }).service.readForGuest(TOKEN_A);
+      const barolo = r.sections[1].lines[0];
+      expect(barolo.options).toEqual([
+        { label: "add chicken", delta_minor: 400, price_kind: "add" },
+        { label: "choice of fries or salad", delta_minor: null, price_kind: null },
+      ]);
+      expect(keyPaths(r).filter((k) => k.includes("options")).sort()).toEqual(
+        [
+          ".sections[].lines[].options",
+          ".sections[].lines[].options[].label",
+          ".sections[].lines[].options[].delta_minor",
+          ".sections[].lines[].options[].price_kind",
+        ].sort(),
+      );
+      expect(JSON.stringify(r)).not.toMatch(/supplier X|cost_minor|120/);
+      // A line that prints none carries no key at all.
+      expect("options" in r.sections[0].lines[0]).toBe(false);
+    });
+
+    it("say labels only while the menu is updating: a delta is a price", async () => {
+      const r = await setup({ toCarry: 1, barolo: { printed_options: stored } }).service.readForGuest(TOKEN_A);
+      expect(r.state).toBe("updating");
+      expect(r.sections[1].lines[0].options).toEqual([
+        { label: "add chicken", delta_minor: null, price_kind: null },
+        { label: "choice of fries or salad", delta_minor: null, price_kind: null },
+      ]);
+    });
+
+    it("say labels only on a sold-out line, and drop a label that is blank, too long or not text", () => {
+      const now = new Date("2026-12-07T12:00:00Z");
+      const rows = [
+        { name: "Köfte", category: "Ana", sold_out_until: "2026-12-08T03:00:00Z", printed_options: stored },
+        {
+          name: "Pide",
+          category: "Ana",
+          bottle_price: 200,
+          printed_options: [
+            { label: "  ", delta_minor: 100, price_kind: "add" },
+            { label: "x".repeat(61), delta_minor: 100, price_kind: "add" },
+            { label: 7, delta_minor: 100, price_kind: "add" },
+            { label: "kaşar", delta_minor: 2.5, price_kind: "add" },
+            { label: "sucuk", delta_minor: -100, price_kind: "add" },
+            { label: "yumurta", delta_minor: 1500, price_kind: "free" },
+          ],
+        },
+        { name: "Su", category: "Ana", bottle_price: 20, printed_options: "add ice" },
+      ];
+      const [köfte, pide, su] = guestSections(rows, true, now)[0].lines;
+      expect(köfte.soldOut).toBe(true);
+      expect(köfte.options?.map((o) => [o.label, o.delta_minor])).toEqual([["add chicken", null], ["choice of fries or salad", null]]);
+      expect(pide.options).toEqual([
+        { label: "kaşar", delta_minor: null, price_kind: null },
+        { label: "sucuk", delta_minor: null, price_kind: null },
+        { label: "yumurta", delta_minor: 1500, price_kind: null },
+      ]);
+      expect(su.options).toBeUndefined();
     });
   });
 
