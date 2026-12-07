@@ -41,7 +41,9 @@ function feed(opts: {
           r = opts.inventoryError
             ? { data: null, error: { message: opts.inventoryError } }
             : { data: opts.inventory, error: null };
-        if (table === "inventory_lot_rollup") r = { data: opts.rollup, error: null };
+        // The cost rollup is read whole with an exact count on every page
+        // (read-view-whole.ts); one page holds every row here.
+        if (table === "inventory_lot_rollup") r = { data: opts.rollup, error: null, count: opts.rollup.length };
         if (table === "house_price_locks") r = { data: opts.locks ?? [], error: null };
         if (table === "restaurant_menus")
           r = opts.menusError ? { data: null, error: { message: opts.menusError } } : { data: opts.menus ?? [], error: null };

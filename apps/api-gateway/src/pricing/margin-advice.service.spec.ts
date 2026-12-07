@@ -35,6 +35,8 @@ function fakeClient(o: FakeOpts) {
   const rpcs: Array<[string, Row]> = [];
   const from = (table: string) => {
     let win: [number, number] | null = null;
+    let counted = false;
+    const orders: string[] = [];
     const filters: Array<[string, unknown]> = [];
     const extra: Array<(r: Row) => boolean> = [];
     let insertRow: Row | null = null;
@@ -68,8 +70,9 @@ function fakeClient(o: FakeOpts) {
       return { data: [], error: null };
     };
     const api: any = {
-      select(cols: string) {
+      select(cols: string, opts?: { count?: string }) {
         selects.push([table, cols]);
+        counted = opts?.count === "exact";
         return api;
       },
       eq(c: string, v: unknown) {
@@ -87,7 +90,8 @@ function fakeClient(o: FakeOpts) {
       gt() {
         return api;
       },
-      order() {
+      order(c: string) {
+        orders.push(c);
         return api;
       },
       range(a: number, b: number) {
@@ -115,7 +119,22 @@ function fakeClient(o: FakeOpts) {
         const r = rows();
         // A read with no window is cut at 1000, as PostgREST cuts it.
         const [a, b] = win ?? [0, 999];
-        resolve(Array.isArray(r.data) ? { ...r, data: r.data.slice(a, b + 1) } : r);
+        if (!Array.isArray(r.data)) return resolve(r);
+        // Postgres promises no order among rows that tie on the ORDER BY: each
+        // page here breaks ties its own way (forward on even pages, backward on
+        // odd ones), so a read whose order is not total can repeat or skip.
+        const page = Math.floor(a / Math.max(1, b - a + 1));
+        const key = (row: Row) => orders.map((c) => String(row[c] ?? ""));
+        const tie = (x: Row, y: Row) => JSON.stringify(x).localeCompare(JSON.stringify(y)) * (page % 2 ? -1 : 1);
+        const data = orders.length
+          ? [...r.data].sort((x: Row, y: Row) => {
+              const kx = key(x);
+              const ky = key(y);
+              for (let i = 0; i < kx.length; i++) if (kx[i] !== ky[i]) return kx[i] < ky[i] ? -1 : 1;
+              return tie(x, y);
+            })
+          : r.data;
+        resolve({ ...r, data: data.slice(a, b + 1), ...(counted ? { count: r.data.length } : {}) });
       },
     };
     return api;
@@ -244,6 +263,58 @@ describe("MarginAdviceService.adviseHouse", () => {
     const { svc } = service({ house: HOUSE_SET, inventory: many, rollup: [] });
     const r = await svc.adviseHouse("rest-1");
     expect(r.wines).toHaveLength(2350);
+  });
+
+  // inventory_lot_rollup has one row per (good, master wine). A good linked to
+  // the library after its first lots were booked has two; its cost is both,
+  // weighted by bottles (inventory.service.ts foldRollupByGood), never the last
+  // row read. Here 6 bottles at 20 and 2 at 30: (120 + 60) / 8 = 22.50.
+  it("a good with two master-wine cost rows is advised on both, weighted by bottles", async () => {
+    const two = [
+      { inventory_id: "inv-a", master_wine_id: "mw-1", live_qty: 6, wac: "20", has_invoice_cost: true, wac_qty: 6 },
+      { inventory_id: "inv-a", master_wine_id: "mw-2", live_qty: 2, wac: "30", has_invoice_cost: true, wac_qty: 2 },
+    ];
+    const { svc } = service({ house: HOUSE_SET, inventory: [WINE_A], rollup: two });
+    const out = await svc.adviseHouse("rest-1");
+    expect(out.wines[0].bottleCost).toBe(22.5);
+  });
+
+  // Past 1,000 cost rows the read pages. Ordered by `inventory_id` alone the two
+  // rows of one good tie, and a tie on the page edge can be read twice while
+  // its twin is never read. Ordered by the view's whole key, it cannot.
+  it("cost rows are paged by the view's whole key: a tie on the page edge is neither repeated nor skipped", async () => {
+    const singles = Array.from({ length: 999 }, (_, i) => ({
+      inventory_id: `inv-${String(i).padStart(4, "0")}`,
+      master_wine_id: "mw-1",
+      live_qty: 1,
+      wac: "10",
+      has_invoice_cost: true,
+      wac_qty: 1,
+    }));
+    const edge = [
+      { inventory_id: "inv-0999", master_wine_id: "mw-1", live_qty: 6, wac: "20", has_invoice_cost: true, wac_qty: 6 },
+      { inventory_id: "inv-0999", master_wine_id: "mw-2", live_qty: 2, wac: "30", has_invoice_cost: true, wac_qty: 2 },
+    ];
+    const wines = [{ ...WINE_A, id: "inv-0999" }, { ...WINE_A, id: "inv-0000" }];
+    const { svc, selects } = service({ house: HOUSE_SET, inventory: wines, rollup: [...singles, ...edge] });
+    const out = await svc.adviseHouse("rest-1");
+    const byId = new Map(out.wines.map((w) => [w.inventoryId, w]));
+    expect(byId.get("inv-0999")!.bottleCost).toBe(22.5);
+    expect(byId.get("inv-0000")!.bottleCost).toBe(10);
+    expect(selects.filter(([t]) => t === "inventory_lot_rollup").length).toBe(2);
+  });
+
+  it("a cost read whose count moves mid-read is an error, not a partial cost list", async () => {
+    const rows = Array.from({ length: 1500 }, (_, i) => ({ inventory_id: `inv-${i}`, master_wine_id: "mw-1", wac: "10", wac_qty: 1, live_qty: 1 }));
+    const f = service({ house: HOUSE_SET, inventory: [WINE_A], rollup: rows });
+    const real = f.client.from;
+    let pages = 0;
+    f.client.from = (t: string) => {
+      const api = real(t);
+      if (t === "inventory_lot_rollup" && ++pages === 2) rows.push({ inventory_id: "inv-new", master_wine_id: "mw-1", wac: "10", wac_qty: 1, live_qty: 1 });
+      return api;
+    };
+    await expect(f.svc.adviseHouse("rest-1")).rejects.toBeInstanceOf(InternalServerErrorException);
   });
 
   it("a page that fails mid-read is an error, not the first 1,000 wines", async () => {

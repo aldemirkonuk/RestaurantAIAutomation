@@ -6,6 +6,8 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { DatabaseService } from "../database/database.service";
+import { foldRollupByGood } from "../inventory/fold-rollup";
+import { readViewWhole } from "../inventory/read-view-whole";
 import {
   COST_BASIS_LABEL,
   type CostBasis,
@@ -282,7 +284,8 @@ export async function readMarginInputs(
     if (inv.error) return { error: `the wines' costs could not be read (${inv.error.message})` };
     if (rollup.error) return { error: `the recorded costs could not be read (${rollup.error.message})` };
     for (const r of (inv.data ?? []) as unknown as InventoryPriceRow[]) rows.set(String(r.id), r);
-    for (const r of (rollup.data ?? []) as Array<Record<string, unknown>>) lots.set(String(r.inventory_id), r);
+    // A good with two master-wine groups has two rows; folded, as /inventory folds them.
+    for (const [id, r] of foldRollupByGood((rollup.data ?? []) as Array<Record<string, any>>)) lots.set(id, r);
   }
   return { terms, rows, lots, error: null };
 }
@@ -307,13 +310,21 @@ export class MarginAdviceService {
           .order("id", { ascending: true })
           .range(a, b),
       ),
-      readEvery((a, b) =>
-        client
-          .from("inventory_lot_rollup")
-          .select(ROLLUP_SELECT)
-          .eq("restaurant_id", restaurantId)
-          .order("inventory_id", { ascending: true })
-          .range(a, b),
+      // The view has no `id`, and one row per (good, master wine): ordered by
+      // `inventory_id` alone, two rows of one good tie, and a tie across a
+      // page edge can be read twice or never. Its whole key is the order
+      // (/inventory reads it the same way, inventory.service.ts fetchLotRollup).
+      readViewWhole<Record<string, unknown>>(
+        "The recorded costs",
+        () =>
+          client
+            .from("inventory_lot_rollup")
+            .select(ROLLUP_SELECT, { count: "exact" })
+            .eq("restaurant_id", restaurantId),
+        ["inventory_id", "master_wine_id"],
+      ).then(
+        (data) => ({ data, error: null }),
+        (err: unknown) => ({ data: [], error: { message: err instanceof Error ? err.message : String(err) } }),
       ),
       readOpenLocks(client, restaurantId),
     ]);
@@ -336,10 +347,9 @@ export class MarginAdviceService {
     }
 
     const t: HouseTerms = { ...targetsFrom(targets.row), pourMl: confirmedPourFrom(targets.row) };
-    const lots = new Map<string, Record<string, unknown>>();
-    for (const r of (rollup.data ?? []) as Array<Record<string, unknown>>) {
-      lots.set(String(r.inventory_id), r);
-    }
+    // One row per good: a good with two master-wine groups is folded (its
+    // quantities add, its WAC weighted by bottles), never the last row read.
+    const lots = foldRollupByGood(rollup.data) as Map<string, Record<string, unknown>>;
 
     // A failed lock read is said (locks.readable false), never taken for "no
     // lock" (L25): every `locked` is then unknown and accept refuses.
