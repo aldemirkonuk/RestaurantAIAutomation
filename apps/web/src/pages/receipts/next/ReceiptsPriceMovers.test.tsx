@@ -97,6 +97,14 @@ describe('price movers on the Verified lane', () => {
     expect(down.textContent).toBe('Gin18.00 → 17.40USD -0.07');
   });
 
+  it('See all is at least 44 wide and 44 tall, with 6 px of side padding', async () => {
+    mount();
+    const b = await screen.findByRole('button', { name: 'See all' });
+    expect(b.style.minWidth).toBe('44px');
+    expect(b.style.minHeight).toBe('44px');
+    expect(b.style.padding).toBe('0px 6px');
+  });
+
   it('See all lists every good, the totals and each line not compared in words', async () => {
     mount();
     fireEvent.click(await screen.findByRole('button', { name: 'See all' }));
