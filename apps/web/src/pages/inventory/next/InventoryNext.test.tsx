@@ -676,15 +676,15 @@ describe('The Tools row offers only what this session can do (INV-W18)', () => {
 });
 
 describe('Count many (inventory r36 gap 6)', () => {
-  it('Tools counts the listed titles, each in its own unit', () => {
+  it('Tools counts the listed goods of a mixed house, each in its own unit', () => {
     mock.data = data({
       canManage: false,
       rows: [row({ id: 'a', name: 'Barolo' }), row({ id: 'f', name: 'Flour', kind: 'food', type: null })],
       rawItems: [{ id: 'f', kind: 'food', uom: 'g' }],
     });
     renderPage();
-    fireEvent.click(screen.getByRole('button', { name: 'Count the listed titles' }));
-    expect(screen.getAllByText('Count the 2 listed titles').length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Count the listed goods' }));
+    expect(screen.getAllByText('Count the 2 listed goods').length).toBeGreaterThan(0);
     expect(screen.getByRole('textbox', { name: /^Barolo/ })).toBeTruthy();
     fireEvent.change(screen.getByRole('textbox', { name: /^Flour/ }), { target: { value: '2.5' } });
     expect(document.body.textContent).toContain('Reads as 2.5 kg.');
@@ -2127,12 +2127,16 @@ describe('a house of goods is not a cellar', () => {
     expect(screen.queryByRole('checkbox', { name: /every listed title/ })).toBeNull();
   });
 
-  it('a house with one drink keeps the drink words on those buttons (the goods words need no drink at all)', () => {
+  it('a mixed house says goods on those buttons, and a house of drinks alone keeps titles (r111 g4)', () => {
     mock.data = data({ rows: [row({ id: 'a', name: 'Ankara Red' }), flour()], rawItems: [goods[0]] });
+    const view = renderPage();
+    expect(screen.getByRole('button', { name: 'Count the listed goods' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Bread Flour' }));
+    expect(screen.getByRole('checkbox', { name: 'Select every listed good' })).toBeTruthy();
+    view.unmount();
+    mock.data = data({ rows: [row({ id: 'a', name: 'Ankara Red' })], rawItems: [] });
     renderPage();
     expect(screen.getByRole('button', { name: 'Count the listed titles' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Bread Flour' }));
-    expect(screen.getByRole('checkbox', { name: 'Select every listed title' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Count the listed goods' })).toBeNull();
   });
 
@@ -2210,13 +2214,21 @@ describe('a house of goods is not a cellar', () => {
     ok.mockRestore();
   });
 
-  it('keeps the cellar words for a house with even one drink', () => {
+  it('says goods for a mixed house, keeps the cellar map, and never adds the food into bottles (r111 g4)', () => {
     mock.data = data({ rows: [row({ id: 'a', name: 'Ankara Red' }), flour()], rawItems: [goods[0]] });
+    renderPage();
+    expect(document.body.textContent).toContain('The stock room · Inventory');
+    expect(screen.getByPlaceholderText('Search goods, producers')).toBeTruthy();
+    expect(screen.getByTestId('inventory-read-sentence').textContent).toMatch(/^2 goods, .*bottles? on the 1 kept in bottles \(1 kept in other units is not added in\)/);
+    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toContain('Good');
+  });
+
+  it('keeps the cellar words for a house of drinks alone', () => {
+    mock.data = data({ rows: [row({ id: 'a', name: 'Ankara Red' }), row({ id: 'b', name: 'Kalecik' })], rawItems: [] });
     renderPage();
     expect(document.body.textContent).toContain('The cellar · Inventory');
     expect(screen.getByPlaceholderText('Search titles, producers, grapes')).toBeTruthy();
     expect(screen.getByTestId('inventory-read-sentence').textContent).toMatch(/^2 titles, .*bottle/);
-    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toContain('Title');
   });
 });
 
@@ -2264,6 +2276,63 @@ describe('readSentence in a house of goods', () => {
     const s = readSentence([food('a', { stock: 5, value: 12 })], cur, true, GOODS_WORDS);
     expect(s).toContain('At cost the stock room holds');
     expect(s).toContain('1 of 1 goods priced');
+  });
+
+  it('a mixed house sums only the bottles: 5,000 g of lamb mince and 12 bottles say 12 bottles (r111 g4)', async () => {
+    const { MIXED_WORDS } = await import('./iv-house-words');
+    const lamb = food('lamb', { stock: 5000, uom: 'g', value: null });
+    const wine = row({ id: 'w', stock: 12, uom: null, value: null });
+    const kinds = (r: InvRow) => (r.id === 'lamb' ? ('food' as const) : ('drink' as const));
+    const s = readSentence([lamb, wine], cur, false, MIXED_WORDS, kinds);
+    expect(s).toContain('2 goods, 12 bottles on the 1 kept in bottles (1 kept in other units is not added in).');
+    expect(s).not.toContain('5,012');
+  });
+
+  it('a keg, a drink kept by measure and the foods are named as not added into the bottles (r111 g4)', async () => {
+    const { MIXED_WORDS } = await import('./iv-house-words');
+    const kinds = (r: InvRow) => (r.id.startsWith('f') ? ('food' as const) : ('drink' as const));
+    const s = readSentence(
+      [
+        row({ id: 'b', stock: 5586, uom: 'bottle', value: null }),
+        row({ id: 'k', stock: 4, uom: 'keg', value: null }),
+        row({ id: 'm', stock: 700, uom: 'ml', value: null }),
+        food('f1', { stock: 2000, uom: 'g', value: null }),
+        food('f2', { stock: 3, uom: 'each', value: null }),
+      ],
+      cur,
+      false,
+      MIXED_WORDS,
+      kinds,
+    );
+    expect(s).toContain('5 goods, 5,586 bottles on the 1 kept in bottles (4 kept in other units are not added in).');
+  });
+
+  it('a house of kegs alone sums no bottles (r111 g4)', async () => {
+    const { DRINK_WORDS } = await import('./iv-house-words');
+    const s = readSentence([row({ id: 'k1', stock: 3, uom: 'keg' }), row({ id: 'k2', stock: 1, uom: 'keg' })], cur, true, DRINK_WORDS);
+    expect(s.startsWith('2 titles, none kept in bottles (2 kept in other units are not added in)')).toBe(true);
+  });
+
+  it("a house of drinks alone reads byte for byte as before #r111 (the bottle sum over every row)", async () => {
+    const { DRINK_WORDS } = await import('./iv-house-words');
+    const rows = [row({ id: 'a', stock: 7, uom: null }), row({ id: 'b', stock: 5, uom: 'bottle' }), row({ id: 'c', stock: null })];
+    const s = readSentence(rows, cur, false, DRINK_WORDS);
+    expect(s.split('.')[0]).toBe('3 titles, 12 bottles on the 2 whose stock was read (1 could not be read)');
+    const all = readSentence(rows.slice(0, 2), cur, false, DRINK_WORDS);
+    expect(all.split('.')[0]).toBe('2 titles, 12 bottles');
+  });
+
+  it('houseWordsFor: drinks alone, goods alone and mixed each get their own words', async () => {
+    const { houseWordsFor, DRINK_WORDS, GOODS_WORDS, MIXED_WORDS } = await import('./iv-house-words');
+    expect(houseWordsFor(['drink', 'drink'])).toBe(DRINK_WORDS);
+    expect(houseWordsFor(['food', 'supply'])).toBe(GOODS_WORDS);
+    expect(houseWordsFor(['drink', 'food'])).toBe(MIXED_WORDS);
+    expect(houseWordsFor([])).toBe(DRINK_WORDS);
+    expect(MIXED_WORDS).toEqual({ place: 'stock room', one: 'good', map: 'Cellar map', many: 'goods', search: 'Search goods, producers', bottles: true });
+    // r112 inventory-8: only a house of drinks promises grapes in the hint.
+    expect(MIXED_WORDS.search).not.toMatch(/grape/);
+    expect(GOODS_WORDS.search).not.toMatch(/grape/);
+    expect(DRINK_WORDS.search).toMatch(/grape/);
   });
 
   it('sortWords says good for a house of goods and title otherwise', async () => {
