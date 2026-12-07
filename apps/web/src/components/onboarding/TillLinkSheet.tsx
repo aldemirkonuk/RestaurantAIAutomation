@@ -29,15 +29,13 @@ export function TillLinkSheet({
   const [rows, setRows] = useState<PosMatchProposal[] | null>(null)
   const [failed, setFailed] = useState(false)
   const [ticked, setTicked] = useState<Set<string>>(new Set())
-  const [sizes, setSizes] = useState<Record<string, { label: 'bottle' | 'glass'; ml: number }>>({})
+  const [sizes, setSizes] = useState<Record<string, 'bottle' | 'glass'>>({})
   const [busy, setBusy] = useState(false)
   const [saying, setSaying] = useState<string | null>(null)
 
   const byId = useMemo(() => {
-    const m = new Map<string, { name: string; bottleMl: number; pourMl: number }>()
-    for (const g of goods) {
-      m.set(g.id, { name: g.wineName || g.wine_name || 'A good', bottleMl: g.bottleSizeMl ?? 750, pourMl: g.pourSizeMl ?? 150 })
-    }
+    const m = new Map<string, { name: string }>()
+    for (const g of goods) m.set(g.id, { name: g.wineName || g.wine_name || 'A good' })
     return m
   }, [goods])
 
@@ -70,8 +68,12 @@ export function TillLinkSheet({
     try {
       const items = rows
         .filter((p) => ticked.has(p.id))
-        // A size left unanswered stays unanswered: a guessed size looks answered.
-        .map((p) => ({ proposal_id: p.id, sale_unit: sizes[p.id]?.label ?? null, sale_volume_ml: sizes[p.id]?.ml ?? null }))
+        // A unit left unanswered stays unanswered: a guess looks answered. The
+        // volume is never sent: the list does not know the good's real bottle
+        // size or whether its pour is confirmed, and an explicit number would
+        // outrank both (a bottle of a good with no size would be read as a
+        // 750 ml pour, a glass as an unconfirmed 150). null lets the good decide.
+        .map((p) => ({ proposal_id: p.id, sale_unit: sizes[p.id] ?? null, sale_volume_ml: null }))
       const out = await approveProposals(items, houseId)
       setSaying(
         `${out.approved} linked.` + (out.failed > 0 ? ` ${out.failed} could not be linked just now. Try again.` : ''),
@@ -100,19 +102,19 @@ export function TillLinkSheet({
     }
   }
 
-  const size = (id: string, label: 'bottle' | 'glass', ml: number) =>
-    setSizes((was) => ({ ...was, [id]: { label, ml } }))
+  const size = (id: string, label: 'bottle' | 'glass') =>
+    setSizes((was) => ({ ...was, [id]: label }))
 
-  const unitButton = (id: string, label: 'bottle' | 'glass', ml: number) => (
+  const unitButton = (id: string, label: 'bottle' | 'glass') => (
     <button
       type="button"
-      aria-pressed={sizes[id]?.label === label}
+      aria-pressed={sizes[id] === label}
       className={`min-h-11 min-w-11 border px-3 text-sm ${
-        sizes[id]?.label === label ? 'border-[#211f1b] bg-[#211f1b] text-white' : 'border-[#211f1b]/30'
+        sizes[id] === label ? 'border-[#211f1b] bg-[#211f1b] text-white' : 'border-[#211f1b]/30'
       }`}
-      onClick={() => size(id, label, ml)}
+      onClick={() => size(id, label)}
     >
-      {label === 'bottle' ? `A bottle, ${ml} ml` : `A glass, ${ml} ml`}
+      {label === 'bottle' ? 'A bottle' : 'A glass'}
     </button>
   )
 
@@ -165,8 +167,8 @@ export function TillLinkSheet({
                   </div>
                   {good && (
                     <div className="flex flex-wrap gap-2">
-                      {unitButton(p.id, 'bottle', good.bottleMl)}
-                      {unitButton(p.id, 'glass', good.pourMl)}
+                      {unitButton(p.id, 'bottle')}
+                      {unitButton(p.id, 'glass')}
                     </div>
                   )}
                   <button type="button" className="min-h-11 min-w-11 px-3 text-sm underline disabled:opacity-40" disabled={busy} onClick={() => void drop(p.id)}>

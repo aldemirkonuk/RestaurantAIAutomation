@@ -95,15 +95,22 @@ describe('Link them sheet', () => {
     expect(await within(sheet).findByText('1 linked.')).toBeInTheDocument()
   })
 
-  it('a size the person chose travels with the link', async () => {
+  it.each([
+    ['A glass', 'glass'],
+    ['A bottle', 'bottle'],
+  ])('the unit the person chose travels with the link, never a guessed volume (%s)', async (name, unit) => {
+    // The list's bottle and pour sizes are defaults, not confirmed facts: an
+    // explicit ml would outrank the good's own size and confirmed pour.
+    h.getInventory.mockResolvedValue([{ id: 'g1', wineName: 'Rioja', bottleSizeMl: null, pourSizeMl: null }])
     const sheet = await open()
     await within(sheet).findByText('Rioja gl')
-    fireEvent.click(within(sheet).getByRole('button', { name: 'A glass, 150 ml' }))
+    fireEvent.click(within(sheet).getByRole('button', { name }))
     fireEvent.click(within(sheet).getByRole('checkbox', { name: 'Link Rioja gl' }))
     fireEvent.click(within(sheet).getByRole('button', { name: 'Link the ticked' }))
     await waitFor(() =>
-      expect(h.approveProposals).toHaveBeenCalledWith([{ proposal_id: 'p1', sale_unit: 'glass', sale_volume_ml: 150 }], 'h1'),
+      expect(h.approveProposals).toHaveBeenCalledWith([{ proposal_id: 'p1', sale_unit: unit, sale_volume_ml: null }], 'h1'),
     )
+    expect(sheet).not.toHaveTextContent(/\d+ ml/)
   })
 
   it('a failed read says it failed, not that nothing waits', async () => {
