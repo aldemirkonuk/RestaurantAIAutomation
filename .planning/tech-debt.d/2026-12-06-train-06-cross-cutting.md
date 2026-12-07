@@ -151,7 +151,7 @@ cleared on a successful features load, and guard the storage calls.
 
 ## The gzip change has no decision record — OPEN — 2026-12-06
 
-B6 (PR #2195's line of perf work) adds `compressionMiddleware` to every gateway
+B6 (PR #2315, perf/p9-gateway-gzip, commit 8204a17db) adds `compressionMiddleware` to every gateway
 answer. No ADR records why gzip lives in the gateway rather than at the edge,
 or what it skips (events, ranges, small and non-text bodies). Record it with the
 post-deploy check above.
