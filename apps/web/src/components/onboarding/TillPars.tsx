@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { PosMappingPanel } from '../inventory/PosMappingPanel'
+import { TillLinkSheet, type LinkGood } from './TillLinkSheet'
 import { getInventory } from '../../services/api/inventory'
 import {
   getHistoryParProposals,
@@ -8,7 +8,7 @@ import {
   type HistoryParProposals,
 } from '../../services/api/posHub'
 
-type Inventory = Array<{ id: string; wineName?: string; wine_name?: string; bottleSizeMl?: number | null; pourSizeMl?: number | null }>
+type Inventory = LinkGood[]
 
 /**
  * r112 onboarding g1: after the till's sales are in, a week of what each good
@@ -16,8 +16,8 @@ type Inventory = Array<{ id: string; wineName?: string; wine_name?: string; bott
  * and presses "Keep these"; a kept par is the house's own (par_stated_at), so
  * the first orders read it as chosen even at 3 or 6. No motion.
  */
-export function TillPars({ houseId }: { houseId: string }) {
-  const [read, setRead] = useState<HistoryParProposals | null>(null)
+export function TillPars({ houseId, initial }: { houseId: string; initial?: HistoryParProposals | null }) {
+  const [read, setRead] = useState<HistoryParProposals | null>(initial ?? null)
   const [failed, setFailed] = useState<string | null>(null)
   const [ticked, setTicked] = useState<Set<string>>(new Set())
   const [saying, setSaying] = useState<string | null>(null)
@@ -34,7 +34,9 @@ export function TillPars({ houseId }: { houseId: string }) {
   }, [houseId])
 
   useEffect(() => {
-    void load()
+    // The page may already hold the read it was opened with.
+    if (!initial) void load()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [load])
 
   const keep = async () => {
@@ -155,10 +157,9 @@ export function TillPars({ houseId }: { houseId: string }) {
       )}
       {saying && <p className="mt-2 text-sm" role="status">{saying}</p>}
       {linking && (
-        <PosMappingPanel
-          isOpen
-          restaurantId={houseId}
-          inventory={linking}
+        <TillLinkSheet
+          houseId={houseId}
+          goods={linking}
           onClose={() => {
             setLinking(null)
             void load()
