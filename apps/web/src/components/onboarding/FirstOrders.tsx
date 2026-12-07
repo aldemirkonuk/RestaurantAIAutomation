@@ -121,7 +121,7 @@ export function FirstOrders({ goods, counted }: { goods: CountGood[]; counted: R
   return (
     <section className="mt-8 border-t border-[#211f1b]/15 pt-6" data-testid="first-orders">
       <p className="font-serif text-2xl">
-        {n} {n === 1 ? 'good is' : 'goods are'} under par.
+        {n} {n === 1 ? 'good is' : 'goods are'} under par from today&apos;s counts.
       </p>
       {leftOut}
       {!allDone ? (
