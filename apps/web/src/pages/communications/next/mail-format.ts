@@ -1473,6 +1473,30 @@ export interface MailAnswer {
   seenThrough?: { id: string; createdAt: string };
   /** The others their letter went to (r112 g1), as the thread page offered them. */
   alsoTo?: string[];
+  /** Words "Draft a reply" wrote (r113): the composer opens holding them, unsent. */
+  drafted?: MailThreadDraft;
+}
+
+/** POST /mail/thread/draft's answer (r113 mail, DD-r112-19). */
+export interface MailThreadDraft {
+  subject: string;
+  body: string;
+  /** Phrases that could read as a promise to buy; shown, never a block. */
+  notices: string[];
+}
+
+/** Why "Draft a reply" wrote nothing, in the house's words. Nothing was sent either way. */
+export function draftFailWords(err: unknown): string {
+  const res = (err as { response?: { status?: unknown; data?: { message?: unknown } } } | null)?.response;
+  const status = res?.status;
+  if (typeof status !== 'number') return 'No answer. Check the connection; no draft was written.';
+  if (status === 403) return "Only the house's owner or a manager can have a reply drafted.";
+  if (status === 404) return "That thread is no longer in this house's mail. No draft was written.";
+  if (status === 409)
+    return 'Drafting is switched off for this house. An owner can switch it on in Settings, under \u201cLet AI handle vendor email\u201d.';
+  if (status === 429) return 'A draft was asked for a moment ago. Wait a few seconds and ask again.';
+  const said = res?.data?.message;
+  return typeof said === 'string' && said.trim() ? said : 'No draft could be written just now. Nothing was sent. Try again.';
 }
 
 export function answerFor(
