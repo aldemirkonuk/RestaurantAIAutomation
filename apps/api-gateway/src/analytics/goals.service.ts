@@ -1570,7 +1570,7 @@ OUTPUT — respond with ONLY valid JSON, no prose, no code fence:
   async getPosRevenueWindow(
     restaurantId: string,
     days = 30,
-    compare?: "prior",
+    compare?: "prior" | "year",
   ): Promise<PosRevenueWindow> {
     const span = Math.min(Math.max(Math.trunc(days) || 30, 1), 365);
     // Both reads are by key and independent; neither error is swallowed.
@@ -1630,13 +1630,23 @@ OUTPUT — respond with ONLY valid JSON, no prose, no code fence:
         pricedChecks: dailyPricedChecks?.[i] ?? 0,
       })),
     };
-    if (compare !== "prior") return window;
+    if (compare !== "prior" && compare !== "year") return window;
 
-    // The same-length window just before: it ends the day before this one
-    // starts and is filed on the same house clock. Sparse like the main
-    // series, so a day with no check stays absent (never a zero).
-    const priorTo = shiftHouseDay(from, -1);
-    const priorFrom = shiftHouseDay(priorTo, -(span - 1));
+    // "The window before": the same-length window just before, ending the day
+    // before this one starts. "Same weeks last year": this window moved back
+    // 364 days, 52 whole weeks, so every day lands on its own weekday (365
+    // would slide a Friday onto a Thursday, and takings are weekday-shaped).
+    // A year window longer than 364 days would reach into this one, so it is
+    // refused, never silently cut. Both are filed on the same house clock and
+    // sparse like the main series: a day with no check stays absent.
+    if (compare === "year" && span > YEAR_COMPARE_MAX_DAYS)
+      return { ...window, priorRefused: YEAR_COMPARE_TOO_LONG };
+    const priorTo =
+      compare === "year" ? shiftHouseDay(to, -YEAR_SHIFT_DAYS) : shiftHouseDay(from, -1);
+    const priorFrom =
+      compare === "year"
+        ? shiftHouseDay(from, -YEAR_SHIFT_DAYS)
+        : shiftHouseDay(priorTo, -(span - 1));
     const before = await this.computeMetricWithSeries(
       restaurantId,
       "pos_revenue",
@@ -1669,6 +1679,13 @@ OUTPUT — respond with ONLY valid JSON, no prose, no code fence:
     };
   }
 }
+
+/** "Same weeks last year" moves a window back 52 whole weeks (reports-r114-g4). */
+export const YEAR_SHIFT_DAYS = 364;
+/** Past this a year window would overlap the window it is compared with. */
+export const YEAR_COMPARE_MAX_DAYS = 364;
+export const YEAR_COMPARE_TOO_LONG =
+  "Same weeks last year reads windows of up to 364 days: a longer one would reach into the window it is set against.";
 
 /** Checks were read, and not one carried a total: the takings are unknown, not $0. */
 function noTotals(priced: number | undefined, rows: number): boolean {
@@ -1737,7 +1754,13 @@ export interface PosRevenueWindow {
    */
   pricedCheckCount: number | null;
   /**
+   * Only with `compare=year` over a window longer than 364 days: why no
+   * `prior` was read (it would overlap this window). Absent otherwise.
+   */
+  priorRefused?: string;
+  /**
    * Only with `compare=prior`: the same-length window just before this one.
+   * With `compare=year`: this window 364 days earlier, weekday for weekday.
    * Absent when not asked for, and when no window could be filed
    * (`posConnected: false`, `zoneUnset`).
    */
