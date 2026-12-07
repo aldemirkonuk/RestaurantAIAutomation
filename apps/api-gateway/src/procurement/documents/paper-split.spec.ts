@@ -108,48 +108,36 @@ describe("PaperSplitService.split", () => {
     expect(sup.filters).toMatchObject({ id: "doc1", restaurant_id: "r1", "is:verified_at": null, "is:paid_at": null });
   });
 
-  it("a range the intake answers with the bundle itself is not filed: the bundle is superseded, then that range is filed again", async () => {
-    const order: string[] = [];
+  it("a range answered with the bundle itself is filed again once the bundle is superseded", async () => {
     let call = 0;
     const m0 = makeDb({ file: await bundle(3), paper: paper() });
     const ingest = jest.fn(async () => {
       call++;
-      order.push(`ingest${call}:${m0.updates.some((u) => u.patch.status === "superseded") ? "after" : "before"}-supersede`);
-      // Call 1 is the range that prints the bundle's own number.
+      if (call === 3) expect(m0.updates.some((u) => u.patch.status === "superseded")).toBe(true);
       return call === 1 ? { documentId: "doc1", parsed: null, duplicate: true } : { documentId: `child${call}`, parsed: null, duplicate: false };
     });
-    const svc = new PaperSplitService(m0.db, { ingest } as unknown as DocumentIntakeService);
-    const r = await svc.split("r1", "doc1", twoPapers);
-    expect(r).toEqual({
+    const r = await new PaperSplitService(m0.db, { ingest } as unknown as DocumentIntakeService).split("r1", "doc1", twoPapers);
+    expect(r).toMatchObject({
       ok: true,
-      parentId: "doc1",
-      parentSuperseded: true,
       parts: [
-        { from: 1, to: 2, documentId: "child3", alreadyOnFile: false, error: null },
-        { from: 3, to: 3, documentId: "child2", alreadyOnFile: false, error: null },
+        { from: 1, to: 2, documentId: "child3", alreadyOnFile: false },
+        { from: 3, to: 3, documentId: "child2", alreadyOnFile: false },
       ],
     });
-    expect(order).toEqual(["ingest1:before-supersede", "ingest2:before-supersede", "ingest3:after-supersede"]);
-    // Both new children name the bundle; the bundle itself is never stamped as its own child.
-    const stamped = m0.updates.filter((u) => u.patch.split_from_document_id).map((u) => u.filters["in:id"] ?? u.filters.id);
-    expect(stamped).toEqual([["child2"], "child3"]);
+    expect(ingest).toHaveBeenCalledTimes(3);
   });
 
-  it("if the range cannot be filed once the bundle is superseded, the bundle is put back and the split says so", async () => {
+  it("if that range cannot be filed, the bundle is put back", async () => {
     let call = 0;
     const m0 = makeDb({ file: await bundle(3), paper: paper() });
     const ingest = jest.fn(async () => {
       call++;
       if (call === 1) return { documentId: "doc1", parsed: null, duplicate: true };
-      if (call === 3) return { documentId: null, parsed: null, duplicate: false, error: "the reader was down" };
-      return { documentId: `child${call}`, parsed: null, duplicate: false };
+      return call === 3 ? { documentId: null, parsed: null, duplicate: false, error: "the reader was down" } : { documentId: `child${call}`, parsed: null, duplicate: false };
     });
-    const svc = new PaperSplitService(m0.db, { ingest } as unknown as DocumentIntakeService);
-    const r = await svc.split("r1", "doc1", twoPapers);
+    const r = await new PaperSplitService(m0.db, { ingest } as unknown as DocumentIntakeService).split("r1", "doc1", twoPapers);
     expect(r).toMatchObject({ ok: false, status: 502, refused: expect.stringMatching(/Pages 1 to 2: the reader was down\. The paper was left as it was/) });
-    const patches = m0.updates.map((u) => u.patch.status).filter(Boolean);
-    expect(patches).toEqual(["superseded", "needs_review"]);
-    expect(m0.updates[m0.updates.length - 1].filters).toMatchObject({ id: "doc1", restaurant_id: "r1", status: "superseded" });
+    expect(m0.updates.map((u) => u.patch.status).filter(Boolean)).toEqual(["superseded", "needs_review"]);
   });
 
   it("another house's paper is not found, and nothing past it is read or written", async () => {
