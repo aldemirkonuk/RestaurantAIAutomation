@@ -50,7 +50,7 @@ import {
   type CounterRowByKey,
   type HouseCounterRead,
 } from '../../lib/mudavym/counterRead';
-import { actLine, orderMoney } from '../../lib/mudavym/counterRows';
+import { actLine, orderTotal } from '../../lib/mudavym/counterRows';
 import { houseSaid } from '../../lib/mudavym/houseSaid';
 
 export interface CounterActTarget {
@@ -92,7 +92,7 @@ function SealFoot({
   return (
     <SealedApproveDie
       orderIds={[order.id]}
-      label={`Hold to seal · ${orderMoney(order.total, read)}`}
+      label={`Hold to seal · ${orderTotal(order, read)}`}
       approvedLabel="Sealed"
       onApproved={() => {
         houseSaid(
@@ -256,7 +256,7 @@ export function CounterActSheet({ target, read, onClose, onChanged }: CounterAct
             </div>
             <div>
               <dt>Total</dt>
-              <dd>{orderMoney(order.total, read)}</dd>
+              <dd>{orderTotal(order, read)}</dd>
             </div>
           </>
         )}

@@ -188,9 +188,7 @@ def _aligned(a: str, b: str) -> bool:
     return a == b or a.endswith("." + b) or b.endswith("." + a)
 
 
-def sender_unconfirmed(
-    ingress_verdict: Optional[str], sender: Optional[str]
-) -> bool:
+def sender_unconfirmed(ingress_verdict: Optional[str], sender: Optional[str]) -> bool:
     """Did the receiving mail server say this letter did not come from the
     domain of ``sender`` (QA round 24, item 2)?
 

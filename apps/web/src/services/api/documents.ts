@@ -60,8 +60,11 @@ export interface SaleCostCoverage {
   partial: string
   estimate: string
   other: string
+  /** Drinks sold with a cost kept: the units rung on each line, not a count of lines. */
   sales: number
+  /** Drinks sold whose cost was not kept (units, as above). */
   notKept: number
+  /** Voided till lines (a count of lines; they rang no units). */
   voided: number
   estimateDeliveries: {
     orderId: string | null
@@ -203,6 +206,18 @@ export interface OrderCurrencyBlock {
   failure: string | null
 }
 
+/** `GET /procurement/documents/:id/held-costs` (r107, DD-r106-23). */
+export interface HeldCostsAnswer {
+  taxBasisKnown: boolean
+  held: Array<{
+    deliveryIds: string[]
+    inventoryId: string
+    why: string
+    /** Why it is held (r108): only `tax_basis` is about the house's tax. */
+    cause: 'tax_basis' | 'currency' | 'lines' | 'other'
+  }>
+}
+
 /** What `POST /procurement/documents` answers that a caller here reads. */
 export interface UploadedPaper {
   documentId: string
@@ -312,6 +327,8 @@ export const documentsApi = {
     document: ProcurementDocument
     lines: ProcurementDocumentLine[]
     links: unknown[]
+    /** Set when this session does not hold the house's money: the paper's and its lines' amounts are left out. */
+    amountsWithheld?: true
   }> {
     const { data } = await apiClient.get(`/procurement/documents/${id}`)
     return data
@@ -496,22 +513,27 @@ export const documentsApi = {
    * Owners and managers only: anyone else gets a refusal, which the page treats
    * as "not shown to you", never as "nothing held".
    */
-  async heldCosts(id: string): Promise<{
-    taxBasisKnown: boolean
-    held: Array<{
-      deliveryIds: string[]
-      inventoryId: string
-      why: string
-      /** Why it is held (r108): only `tax_basis` is about the house's tax. */
-      cause: 'tax_basis' | 'currency' | 'lines' | 'other'
-    }>
-  }> {
+  async heldCosts(id: string): Promise<HeldCostsAnswer> {
+    let data: unknown
     try {
-      const { data } = await apiClient.get(`/procurement/documents/${id}/held-costs`)
-      return data
+      const res = await apiClient.get(`/procurement/documents/${id}/held-costs`)
+      data = res.data
     } catch (error) {
       return rethrowSpoken(error)
     }
+    // An answer without its list is a failed read, never "nothing held" — and
+    // it must not reach the note as data, where `held.length` would take the
+    // whole page down with it.
+    const answer = data as { taxBasisKnown?: unknown; held?: unknown } | null
+    if (
+      !answer ||
+      typeof answer !== 'object' ||
+      typeof answer.taxBasisKnown !== 'boolean' ||
+      !Array.isArray(answer.held)
+    ) {
+      throw new Error('Whether this paper’s cost is held could not be read.')
+    }
+    return answer as HeldCostsAnswer
   },
 
   async mintVerifySeal(id: string): Promise<string | null> {

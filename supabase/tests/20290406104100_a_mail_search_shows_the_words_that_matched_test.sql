@@ -112,9 +112,9 @@ SELECT pg_temp.ok(NOT EXISTS (SELECT 1 FROM aw WHERE key = 'guest:bounced@kitche
 SELECT pg_temp.ok(EXISTS (SELECT 1 FROM aw WHERE key = 'guest:delayed@kitchen.example'), 'D3-a-delayed-letter-is-not-called-undelivered');
 
 -- grants: service_role only
-SELECT pg_temp.ok(has_function_privilege('service_role', 'public.list_mail_people(uuid, boolean, boolean, timestamp with time zone, text, integer, text, text, boolean)', 'EXECUTE')
-  AND NOT has_function_privilege('authenticated', 'public.list_mail_people(uuid, boolean, boolean, timestamp with time zone, text, integer, text, text, boolean)', 'EXECUTE')
-  AND NOT has_function_privilege('anon', 'public.list_mail_people(uuid, boolean, boolean, timestamp with time zone, text, integer, text, text, boolean)', 'EXECUTE')
+SELECT pg_temp.ok(has_function_privilege('service_role', 'public.list_mail_people(uuid, boolean, boolean, timestamp with time zone, text, integer, text, text, boolean, uuid)', 'EXECUTE')
+  AND NOT has_function_privilege('authenticated', 'public.list_mail_people(uuid, boolean, boolean, timestamp with time zone, text, integer, text, text, boolean, uuid)', 'EXECUTE')
+  AND NOT has_function_privilege('anon', 'public.list_mail_people(uuid, boolean, boolean, timestamp with time zone, text, integer, text, text, boolean, uuid)', 'EXECUTE')
   AND has_function_privilege('service_role', 'public.mail_hit_line(text, text)', 'EXECUTE')
   AND NOT has_function_privilege('authenticated', 'public.mail_hit_line(text, text)', 'EXECUTE'), 'H11-regranted-to-service-role-only');
 rollback;

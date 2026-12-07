@@ -198,7 +198,9 @@ describe('the menu offer holds its line while the menu is read', () => {
     expect(room.style.minHeight).toBe('');
     expect(room.textContent).toBe('');
     await act(async () => { release({ data: { currentMenus: 1, drinks: [] } }); });
-    expect(screen.queryByTestId('menu-drinks-offer-room')).toBeNull();
+    // The answer settles through more than one microtask; on a loaded runner the
+    // room is still mounted right after act returns, so wait for it to go.
+    await waitFor(() => expect(screen.queryByTestId('menu-drinks-offer-room')).toBeNull());
   });
 
   it('the line that says no menu is current takes the held room (one is on the page, never both)', async () => {

@@ -44,7 +44,7 @@ export function forwardSendsLine(forward: MailForward | null, to: Recipient | nu
   return `This sends ${forward.writer}'s letter to ${to.providerName || to.email}`;
 }
 
-const NOTE = { fontSize: 12, color: 'var(--ink-3, #7C7365)', margin: 0 } as const;
+const NOTE = { fontSize: 12, color: 'var(--ink-4, #665D50)', margin: 0 } as const;
 
 /**
  * The original's files, copied once per letter when the sheet opens for an

@@ -68,6 +68,15 @@ async function mock(page: Page, counts: number[], detailDelay: number) {
     if (path === '/procurement/documents' && req.method() === 'GET') {
       return json({ items: url.searchParams.get('status') === 'needs_review' ? queue : [] })
     }
+    // The till's cost strip above the lanes (r109 g2) has its own read, and the
+    // detail route below would take `sale-cost-coverage` for a paper id: answer
+    // it in its own shape, a quiet week with nothing to say.
+    if (path === '/procurement/documents/sale-cost-coverage') {
+      return json({
+        days: Number(url.searchParams.get('days') ?? 7), currency: 'EUR', food: '0.00', total: '0.00', checked: '0.00',
+        partial: '0.00', estimate: '0.00', other: '0.00', sales: 0, notKept: 0, voided: 0, estimateDeliveries: [],
+      })
+    }
     const one = path.match(/^\/procurement\/documents\/([^/]+)$/)
     if (one && req.method() === 'GET') {
       await new Promise((r) => setTimeout(r, detailDelay))
@@ -100,55 +109,113 @@ async function mock(page: Page, counts: number[], detailDelay: number) {
  * (r110 walk F1 pinned the collapse to this gap), 1200 ms a slow one. Both must
  * hold the same ceiling, 8 cells each.
  */
+async function sealThenNext(page: Page, width: number, reduced: boolean, counts: number[], delay: number, cpuSlowdown = 1) {
+  await page.setViewportSize({ width, height: width === 375 ? 812 : 900 })
+  await page.emulateMedia({ reducedMotion: reduced ? 'reduce' : 'no-preference' })
+  if (cpuSlowdown > 1) {
+    const cdp = await page.context().newCDPSession(page)
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: cpuSlowdown })
+  }
+  await mockAuthState(page, ['developer'])
+  await mock(page, counts, delay)
+  await page.goto('/receipts')
+  await page.getByRole('button', { name: 'Not now' }).click({ timeout: 8000 }).catch(() => {})
+  await page.locator('button[data-rc-id]', { hasText: 'INV-88' }).click()
+  const swipe = page.getByRole('button', { name: /Swipe up to confirm/ })
+  await expect(swipe).toBeEnabled({ timeout: 15000 })
+  await swipe.focus()
+  await page.evaluate(() => {
+    const w = window as unknown as { __cls: number; __src: string[] }
+    w.__cls = 0
+    w.__src = []
+    new PerformanceObserver((list) => {
+      for (const e of list.getEntries() as unknown as { value: number; hadRecentInput: boolean; sources: { node: Element | null; previousRect: DOMRect; currentRect: DOMRect }[] }[]) {
+        if (e.hadRecentInput) continue
+        w.__cls += e.value
+        for (const s of e.sources) {
+          const n = s.node as HTMLElement | null
+          w.__src.push(`${e.value.toFixed(4)} ${n?.tagName}.${(n?.className || '').toString().slice(0, 24)} ${Math.round(s.previousRect.y)}+${Math.round(s.previousRect.height)} -> ${Math.round(s.currentRect.y)}+${Math.round(s.currentRect.height)}`)
+        }
+      }
+    }).observe({ type: 'layout-shift', buffered: false })
+    // The next paper's wait rows live only as long as its detail read (300 ms
+    // here). Under CPU x6 the two polls below (the pressed row, then the rows)
+    // can straddle that whole life: B5 CI waited 120 s for rows that had come
+    // and gone. So the page itself notes the first moment the next paper is
+    // open with its wait rows on screen, and where the handle stood then.
+    //
+    // Where it stands is its painted top less any translation still running on
+    // it or its ancestors: the opening card settles in from -4 px (rc-settle,
+    // 320 ms, about as long as the wait rows live), and a rect read inside that
+    // entrance measured the entrance, not a shift. At rest this is the plain
+    // rect, to the sub-pixel. The handle must also stay the same element: a
+    // card remounted when its lines land would replay that entrance, and a
+    // measure that sets the entrance aside could no longer see it.
+    const layoutTop = (el: HTMLElement) => {
+      let y = el.getBoundingClientRect().top + window.scrollY
+      for (let n: HTMLElement | null = el; n; n = n.parentElement) {
+        const t = getComputedStyle(n).transform
+        if (t && t !== 'none') y -= new DOMMatrixReadOnly(t).m42
+      }
+      return y
+    }
+    const handle = () => Array.from(document.querySelectorAll('button')).find((el) => /Swipe up to confirm/.test(el.getAttribute('aria-label') ?? '')) ?? null
+    const g = window as unknown as { __layoutTop: (el: HTMLElement) => number; __waitAt?: { top: number }; __waitHandle?: Element }
+    g.__layoutTop = layoutTop
+    const seen = new MutationObserver(() => {
+      const opened = document.querySelector('button[data-rc-id][aria-pressed="true"]')?.textContent?.includes('INV-89')
+      const row = document.querySelector('[data-testid="lines-wait-row"]')
+      const b = handle()
+      if (!opened || !row || row.getBoundingClientRect().height <= 0 || !b) return
+      g.__waitAt = { top: layoutTop(b) }
+      g.__waitHandle = b
+      seen.disconnect()
+    })
+    seen.observe(document.body, { subtree: true, childList: true, attributes: true })
+  })
+  await page.keyboard.down('Space')
+  await expect(page.locator('button[data-rc-id][aria-pressed="true"]')).toContainText('INV-89', { timeout: 15000 })
+  await page.keyboard.up('Space')
+  // The wait rows were on screen (no time limit beyond the test's, as before),
+  // and the handle is measured from the moment they appeared.
+  const { top: topBefore } = (await (await page.waitForFunction(() => (window as unknown as { __waitAt?: { top: number } }).__waitAt)).jsonValue()) as { top: number }
+  const swipeTop = () => swipe.evaluate((el) => (window as unknown as { __layoutTop: (e: HTMLElement) => number }).__layoutTop(el as HTMLElement))
+  await page.getByLabel('Quantity, line 1', { exact: true }).waitFor({ timeout: 10000 })
+  await page.waitForTimeout(1200)
+  const topAfter = await swipeTop()
+  console.log(`SWIPE top ${topBefore} -> ${topAfter}`)
+  const cls = await page.evaluate(() => (window as unknown as { __cls: number }).__cls)
+  console.log((await page.evaluate(() => (window as unknown as { __src: string[] }).__src)).join('\n'))
+  console.log(`CLS seal->next ${reduced ? 'reduced' : 'motion'} ${width} ${counts.join('>')}: ${cls.toFixed(4)}`)
+  expect(cls).toBeLessThan(0.05)
+  // The handle the reader is about to use stays where it was while the lines land.
+  expect(Math.abs(topAfter - topBefore)).toBeLessThanOrEqual(2)
+  expect(await swipe.evaluate((el) => el === (window as unknown as { __waitHandle?: Element }).__waitHandle)).toBe(true)
+}
+
 for (const delay of [300, 1200]) {
 for (const reduced of [false, true]) {
   for (const width of [375, 1440]) {
     for (const counts of [[3, 1, 5], [1, 5, 3]]) {
       test(`seal then next paper, CLS under 0.05: ${reduced ? 'reduced' : 'motion'} ${width} px, ${counts[0]} -> ${counts[1]} lines, detail ${delay} ms`, async ({ page }) => {
         test.setTimeout(90000)
-        await page.setViewportSize({ width, height: width === 375 ? 812 : 900 })
-        await page.emulateMedia({ reducedMotion: reduced ? 'reduce' : 'no-preference' })
-        await mockAuthState(page, ['developer'])
-        await mock(page, counts, delay)
-        await page.goto('/receipts')
-        await page.getByRole('button', { name: 'Not now' }).click({ timeout: 8000 }).catch(() => {})
-        await page.locator('button[data-rc-id]', { hasText: 'INV-88' }).click()
-        const swipe = page.getByRole('button', { name: /Swipe up to confirm/ })
-        await expect(swipe).toBeEnabled({ timeout: 15000 })
-        await swipe.focus()
-        await page.evaluate(() => {
-          const w = window as unknown as { __cls: number; __src: string[] }
-          w.__cls = 0
-          w.__src = []
-          new PerformanceObserver((list) => {
-            for (const e of list.getEntries() as unknown as { value: number; hadRecentInput: boolean; sources: { node: Element | null; previousRect: DOMRect; currentRect: DOMRect }[] }[]) {
-              if (e.hadRecentInput) continue
-              w.__cls += e.value
-              for (const s of e.sources) {
-                const n = s.node as HTMLElement | null
-                w.__src.push(`${e.value.toFixed(4)} ${n?.tagName}.${(n?.className || '').toString().slice(0, 24)} ${Math.round(s.previousRect.y)}+${Math.round(s.previousRect.height)} -> ${Math.round(s.currentRect.y)}+${Math.round(s.currentRect.height)}`)
-              }
-            }
-          }).observe({ type: 'layout-shift', buffered: false })
-        })
-        await page.keyboard.down('Space')
-        await expect(page.locator('button[data-rc-id][aria-pressed="true"]')).toContainText('INV-89', { timeout: 15000 })
-        await page.keyboard.up('Space')
-        await page.getByTestId('lines-wait-row').first().waitFor()
-        const swipeTop = () => swipe.evaluate((el) => el.getBoundingClientRect().top + window.scrollY)
-        const topBefore = await swipeTop()
-        await page.getByLabel('Quantity, line 1', { exact: true }).waitFor({ timeout: 10000 })
-        await page.waitForTimeout(1200)
-        const topAfter = await swipeTop()
-        console.log(`SWIPE top ${topBefore} -> ${topAfter}`)
-        const cls = await page.evaluate(() => (window as unknown as { __cls: number }).__cls)
-        console.log((await page.evaluate(() => (window as unknown as { __src: string[] }).__src)).join('\n'))
-        console.log(`CLS seal->next ${reduced ? 'reduced' : 'motion'} ${width} ${counts.join('>')}: ${cls.toFixed(4)}`)
-        expect(cls).toBeLessThan(0.05)
-        // The handle the reader is about to use stays where it was while the lines land.
-        expect(Math.abs(topAfter - topBefore)).toBeLessThanOrEqual(2)
+        await sealThenNext(page, width, reduced, counts, delay)
       })
     }
   }
 }
+}
+
+/**
+ * The same seal on a slow device (B4 CI, run 47519689199). The router writes
+ * `?doc=` in a transition; under load the queue's refetch committed first, the
+ * pane fell to "not in this house's queue" for a moment, the held sheet lost
+ * its floor, and the swipe went 1361 px down (CLS 0.94 at 375). A fast machine
+ * never shows it, so this cell slows the CPU six times.
+ */
+for (const width of [375, 1440]) {
+  test(`seal then next paper on a slow device (CPU x6), CLS under 0.05: motion ${width} px, 3 -> 1 lines, detail 300 ms`, async ({ page }) => {
+    test.setTimeout(120000)
+    await sealThenNext(page, width, false, [3, 1, 5], 300, 6)
+  })
 }

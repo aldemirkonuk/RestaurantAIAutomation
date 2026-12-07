@@ -124,7 +124,7 @@ const LINK_BUTTON = {
 
 function Glyphs({ channels }: { channels: string[] }) {
   return (
-    <span className="flex items-center gap-1" style={{ color: 'var(--ink-3, #7C7365)' }}>
+    <span className="flex items-center gap-1" style={{ color: 'var(--ink-4, #665D50)' }}>
       {channels.map((c) =>
         c.toLowerCase() === 'whatsapp' ? (
           <MessageCircle key={c} size={12} strokeWidth={1.75} aria-label={channelWords(c)} role="img" />

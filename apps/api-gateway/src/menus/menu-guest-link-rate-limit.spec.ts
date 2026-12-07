@@ -36,7 +36,13 @@ function newGuard() {
   return guard;
 }
 
-type Route = { handler: Function; cls: Function; url: string; path: string };
+// What Nest's ExecutionContext hands the guard: the route method and its controller class.
+type Route = {
+  handler: (...args: any[]) => unknown;
+  cls: new (...args: any[]) => unknown;
+  url: string;
+  path: string;
+};
 
 const GUEST_READ: Route = {
   handler: PublicMenuController.prototype.read,

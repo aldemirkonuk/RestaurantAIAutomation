@@ -20,6 +20,7 @@ import { ConfigService } from "@nestjs/config";
 import { CommunicationsService } from "./communications.service";
 import { GmailService } from "./gmail.service";
 import { SmsService } from "./sms.service";
+import type { gmail_v1 } from "googleapis";
 import { GmailWatchService } from "./gmail-watch.service";
 import { GmailPushAuthService } from "./gmail-push-auth.service";
 // The one Gmail MIME walk, shared with the house-inbox reader. See gmail-mime.ts.
@@ -1326,87 +1327,7 @@ export class CommunicationsController {
         "wineops.ai@gmail.com";
 
       for (const msg of newMessages) {
-        const headers = msg.payload?.headers || [];
-        // Every From header, not the first (QA round 22, N-1).
-        const from = fromHeader(headers);
-        const subject =
-          headers.find((h) => h.name?.toLowerCase() === "subject")?.value || "";
-        const messageId =
-          headers.find((h) => h.name?.toLowerCase() === "message-id")?.value ||
-          "";
-        const inReplyTo =
-          headers.find((h) => h.name?.toLowerCase() === "in-reply-to")?.value ||
-          "";
-        const references =
-          headers.find((h) => h.name?.toLowerCase() === "references")?.value ||
-          "";
-
-        // Skip our own outbound emails
-        if (from.includes(senderEmail)) {
-          continue;
-        }
-
-        this.logger.log(
-          `Inbound email: from=${from}, subject=${subject}, gmailId=${msg.id}`,
-        );
-
-        // Extract body (recursively — the text nests under multipart when an
-        // attachment is present) plus any image/PDF attachments (e.g. a receipt).
-        const { text: extractedText, attachmentRefs } =
-          this.extractEmailContent(msg.payload);
-        let bodyText = extractedText;
-        if (!bodyText && msg.payload?.body?.data) {
-          bodyText = Buffer.from(msg.payload.body.data, "base64url").toString(
-            "utf-8",
-          );
-        }
-        const attachments = attachmentRefs.length
-          ? await this.collectAttachments(msg.id!, attachmentRefs)
-          : [];
-        if (attachments.length) {
-          bodyText =
-            `${bodyText}\n\n[Attachments: ${attachments.map((a) => a.filename).join(", ")}]`.trim();
-        }
-
-        // The house this letter was written to (QA round 25): the shared
-        // mailbox belongs to no house, so the event carries the one
-        // `receivingHouse` finds, or null, and a consumer that gets null
-        // attributes nothing.
-        const house = await receivingHouse(this.databaseService.supabase, {
-          from,
-          gmailThreadId: msg.threadId,
-        });
-
-        // Publish to RabbitMQ for EmailParsingAgent to process
-        try {
-          await this.orchestratorService.publishEvent(
-            "email.events",
-            "email.inbound.received",
-            {
-              restaurant_id: house.restaurantId,
-              house_resolution: house.how,
-              gmail_message_id: msg.id,
-              gmail_thread_id: msg.threadId,
-              from,
-              subject,
-              body: bodyText,
-              attachments,
-              message_id_header: messageId,
-              in_reply_to: inReplyTo,
-              references,
-              received_at: new Date().toISOString(),
-              headers: inboundHeaderMap(headers),
-              // Gmail's own verdict with its authserv-id checked (#996); the map
-              // above keeps the first Authentication-Results line (#2288).
-              ingress_authentication_results:
-                ingressAuthenticationResults(headers),
-            },
-          );
-        } catch (pubErr) {
-          this.logger.error(
-            `Failed to publish inbound email to RabbitMQ: ${pubErr}`,
-          );
-        }
+        await this.relayInboundGmail(msg, senderEmail, "push");
       }
 
       return { status: "processed", messages: newMessages.length } as any;
@@ -1485,80 +1406,12 @@ export class CommunicationsController {
       for (const id of ids) {
         const fullMsg = await this.gmailWatchService.getMessage(id);
         if (!fullMsg) continue;
-
-        const headers = fullMsg.payload?.headers || [];
-        // Every From header, not the first (QA round 22, N-1).
-        const from = fromHeader(headers);
-        const subject =
-          headers.find((h) => h.name?.toLowerCase() === "subject")?.value || "";
-        const messageIdHeader =
-          headers.find((h) => h.name?.toLowerCase() === "message-id")?.value ||
-          "";
-        const inReplyTo =
-          headers.find((h) => h.name?.toLowerCase() === "in-reply-to")?.value ||
-          "";
-        const references =
-          headers.find((h) => h.name?.toLowerCase() === "references")?.value ||
-          "";
-
-        if (senderEmail && from.includes(senderEmail)) continue;
-
-        const { text: extractedText, attachmentRefs } =
-          this.extractEmailContent(fullMsg.payload);
-        let bodyText = extractedText;
-        if (!bodyText && fullMsg.payload?.body?.data) {
-          bodyText = Buffer.from(
-            fullMsg.payload.body.data,
-            "base64url",
-          ).toString("utf-8");
-        }
-        const attachments = attachmentRefs.length
-          ? await this.collectAttachments(fullMsg.id!, attachmentRefs)
-          : [];
-        if (attachments.length) {
-          bodyText =
-            `${bodyText}\n\n[Attachments: ${attachments.map((a) => a.filename).join(", ")}]`.trim();
-        }
-
-        // The same house rule as the push path above (QA round 25). The
-        // caller's own house is not used: whoever recovers the shared
-        // mailbox recovers every house's letters.
-        const house = await receivingHouse(this.databaseService.supabase, {
-          from,
-          gmailThreadId: fullMsg.threadId,
-        });
-
-        try {
-          await this.orchestratorService.publishEvent(
-            "email.events",
-            "email.inbound.received",
-            {
-              restaurant_id: house.restaurantId,
-              house_resolution: house.how,
-              gmail_message_id: fullMsg.id,
-              gmail_thread_id: fullMsg.threadId,
-              from,
-              subject,
-              body: bodyText,
-              attachments,
-              message_id_header: messageIdHeader,
-              in_reply_to: inReplyTo,
-              references,
-              received_at: new Date().toISOString(),
-              headers: inboundHeaderMap(headers),
-              // Gmail's own verdict with its authserv-id checked (#996); the map
-              // above keeps the first Authentication-Results line (#2288).
-              ingress_authentication_results:
-                ingressAuthenticationResults(headers),
-            },
-          );
-          processed++;
-          this.logger.log(
-            `Force-fetched inbound email: from=${from}, subject=${subject}, gmail_id=${fullMsg.id}`,
-          );
-        } catch (pubErr) {
-          this.logger.error(`Failed to publish force-fetched email: ${pubErr}`);
-        }
+        const relayed = await this.relayInboundGmail(
+          fullMsg,
+          senderEmail,
+          "force-fetch",
+        );
+        if (relayed === "published") processed++;
       }
 
       // Update historyId to current so next push notification works correctly
@@ -1568,6 +1421,109 @@ export class CommunicationsController {
     } catch (err: any) {
       this.logger.error(`Force-fetch failed: ${err?.message}`);
       return { status: "error", error: err?.message };
+    }
+  }
+
+  /**
+   * Relay one message fetched from the shared Gmail inbox to the parsing agent,
+   * unless it is our own outbound letter. One body for the Pub/Sub push and the
+   * operator force-fetch (they were two copies of these 80 lines until
+   * 2026-12-06).
+   *
+   * Why a method (CodeQL js/user-controlled-bypass on B5, 2026-12-06, the
+   * session's call): the alert read the push handler's `if (!message?.data)`
+   * as a check that guards `ingressAuthenticationResults`. It is not a check:
+   * the push is admitted by `gmailPushAuthService.verifyPushRequest` (a
+   * Google-signed OIDC token, audience and service account checked server
+   * side, refused when either is unset) before the body is read, and the
+   * headers whose verdict is read here come from Gmail's API, not from the
+   * request. Rejected: renaming or aliasing the verdict reader to slip the
+   * query's name heuristic (hides the signal and fixes nothing), and leaving
+   * the copies (the skip test had already drifted between them).
+   */
+  private async relayInboundGmail(
+    msg: gmail_v1.Schema$Message,
+    senderEmail: string,
+    via: "push" | "force-fetch",
+  ): Promise<"skipped" | "published" | "failed"> {
+    const headers = msg.payload?.headers || [];
+    // Every From header, not the first (QA round 22, N-1).
+    const from = fromHeader(headers);
+    const subject =
+      headers.find((h) => h.name?.toLowerCase() === "subject")?.value || "";
+    const messageId =
+      headers.find((h) => h.name?.toLowerCase() === "message-id")?.value || "";
+    const inReplyTo =
+      headers.find((h) => h.name?.toLowerCase() === "in-reply-to")?.value || "";
+    const references =
+      headers.find((h) => h.name?.toLowerCase() === "references")?.value || "";
+
+    // Skip our own outbound letters. An empty sender skips nothing (an empty
+    // string is in every From).
+    if (senderEmail && from.includes(senderEmail)) return "skipped";
+
+    this.logger.log(
+      `Inbound email (${via}): from=${from}, subject=${subject}, gmailId=${msg.id}`,
+    );
+
+    // Extract body (recursively — the text nests under multipart when an
+    // attachment is present) plus any image/PDF attachments (e.g. a receipt).
+    const { text: extractedText, attachmentRefs } = this.extractEmailContent(
+      msg.payload,
+    );
+    let bodyText = extractedText;
+    if (!bodyText && msg.payload?.body?.data) {
+      bodyText = Buffer.from(msg.payload.body.data, "base64url").toString(
+        "utf-8",
+      );
+    }
+    const attachments = attachmentRefs.length
+      ? await this.collectAttachments(msg.id!, attachmentRefs)
+      : [];
+    if (attachments.length) {
+      bodyText =
+        `${bodyText}\n\n[Attachments: ${attachments.map((a) => a.filename).join(", ")}]`.trim();
+    }
+
+    // The house this letter was written to (QA round 25): the shared mailbox
+    // belongs to no house, so the event carries the one `receivingHouse`
+    // finds, or null, and a consumer that gets null attributes nothing. The
+    // force-fetch caller's own house is not used: whoever recovers the shared
+    // mailbox recovers every house's letters.
+    const house = await receivingHouse(this.databaseService.supabase, {
+      from,
+      gmailThreadId: msg.threadId,
+    });
+
+    try {
+      await this.orchestratorService.publishEvent(
+        "email.events",
+        "email.inbound.received",
+        {
+          restaurant_id: house.restaurantId,
+          house_resolution: house.how,
+          gmail_message_id: msg.id,
+          gmail_thread_id: msg.threadId,
+          from,
+          subject,
+          body: bodyText,
+          attachments,
+          message_id_header: messageId,
+          in_reply_to: inReplyTo,
+          references,
+          received_at: new Date().toISOString(),
+          headers: inboundHeaderMap(headers),
+          // Gmail's own verdict with its authserv-id checked (#996); the map
+          // above keeps the first Authentication-Results line (#2288).
+          ingress_authentication_results: ingressAuthenticationResults(headers),
+        },
+      );
+      return "published";
+    } catch (pubErr) {
+      this.logger.error(
+        `Failed to publish inbound email (${via}) to RabbitMQ: ${pubErr}`,
+      );
+      return "failed";
     }
   }
 

@@ -139,6 +139,19 @@ describe("HouseLettersService signature", () => {
     expect(out.body).toHaveLength(600);
   });
 
+  it("trims a long trailing run of white space in well under a second (CodeQL js/polynomial-redos, B5)", async () => {
+    // The door's MaxLength(600) runs first over HTTP; this is the service alone.
+    const { svc, rows } = world();
+    const started = Date.now();
+    await expect(
+      svc.saveSignature({ restaurantId: HOUSE, userId: ME, address: "me@house.test", body: "x" + " ".repeat(200_000) + "x" }),
+    ).rejects.toMatchObject({ status: 400 });
+    expect(Date.now() - started).toBeLessThan(250);
+    expect(rows).toHaveLength(0);
+    const out = await svc.saveSignature({ restaurantId: HOUSE, userId: ME, address: "me@house.test", body: "Ayşe\u00a0\n \t" });
+    expect(out.body).toBe("Ayşe");
+  });
+
   it("an empty body clears the signature", async () => {
     const { svc, rows } = world();
     await svc.saveSignature({ restaurantId: HOUSE, userId: ME, address: "me@house.test", body: "one" });

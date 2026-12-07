@@ -38,7 +38,9 @@ PASS = (
         pytest.param(f"{G}; dmarc=fail header.from=bigdist.com", True, id="dmarc=fail"),
         pytest.param(FAIL, True, id="the full forged letter"),
         pytest.param(PASS, False, id="a clean pass"),
-        pytest.param(f"{G}; spf=fail smtp.mailfrom={VENDOR}", True, id="spf=fail, no dkim"),
+        pytest.param(
+            f"{G}; spf=fail smtp.mailfrom={VENDOR}", True, id="spf=fail, no dkim"
+        ),
         pytest.param(f"{G}; spf=fail", True, id="spf=fail, no smtp.mailfrom named"),
         pytest.param(
             f"{G}; spf=fail smtp.mailfrom={VENDOR}; dkim=pass header.d=bigdist.com",
@@ -61,7 +63,9 @@ PASS = (
             id="spf=fail for an envelope that is not the vendor's",
         ),
         pytest.param(f"{G}; spf=softfail smtp.mailfrom={VENDOR}", False, id="softfail"),
-        pytest.param(f"{G}; dmarc=none header.from=bigdist.com", False, id="dmarc=none"),
+        pytest.param(
+            f"{G}; dmarc=none header.from=bigdist.com", False, id="dmarc=none"
+        ),
         pytest.param(f"{G}; dmarc=temperror", False, id="dmarc=temperror"),
         pytest.param(None, False, id="no verdict"),
         pytest.param("   ", False, id="empty verdict"),

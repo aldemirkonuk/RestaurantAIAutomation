@@ -544,6 +544,10 @@ export class AuthController {
    */
   @Post("register/restaurant")
   @Public()
+  // It checks the account's password (validateUser, as sign-in does), so it
+  // carries sign-in's limit: 10 a minute per address, and 10 a minute per
+  // account however many addresses the tries come from (merge train B2 gate).
+  @RateLimit({ limit: 10, windowSeconds: 60, accountField: "email" })
   async registerRestaurant(@Body() dto: RegisterRestaurantDto) {
     this.logger.log(`Path B house attempt: ${dto.email}`);
     const tokens = await this.authService.registerRestaurant(dto);

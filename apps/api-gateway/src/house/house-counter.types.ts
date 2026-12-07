@@ -69,8 +69,14 @@ export interface CounterOrderRow {
   wine: string | null;
   quantity: number | null;
   unitType: string | null;
-  /** The order's own total. Never a unit price standing in for it. */
+  /**
+   * The order's own total. Never a unit price standing in for it. Null when
+   * not stated, and null for a reader who does not hold the house's money
+   * (`totalWithheld`), so staff never receive it.
+   */
   total: number | null;
+  /** Set when the total exists but this reader may not see it (staff). */
+  totalWithheld?: true;
   status: string;
   requestedAt: string | null;
 }

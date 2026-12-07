@@ -21,6 +21,16 @@ const auth = vi.hoisted(() => ({
 }));
 vi.mock('../../../contexts/AuthContext', () => ({ useAuth: () => auth.current }));
 
+// The intake route is not served yet (mail-intake-route.ts), so the app does
+// not ask for it. These tests describe the sheet once it is: they turn the
+// read on, and one test below turns it off again to prove nothing is asked.
+const intakeRoute = vi.hoisted(() => ({ live: true }));
+vi.mock('./mail-intake-route', () => ({
+  get MAIL_INTAKE_ROUTE_LIVE() {
+    return intakeRoute.live;
+  },
+}));
+
 // The pull-back itself is proved in QueuedPullBack.test.tsx.
 vi.mock('./QueuedPullBack', () => ({
   QueuedPullBack: ({ id }: { id: string }) => <span data-testid="pull-back" data-id={id} />,
@@ -345,6 +355,20 @@ describe('the intake sheet', () => {
     fireEvent.click(await screen.findByTestId('intake-line'));
     return screen.findByTestId('door-house-mailbox');
   };
+
+  it('[REVERT-FAILS] while the gateway does not serve the intake record, opening the sheet asks for nothing and says not recorded yet', async () => {
+    intakeRoute.live = false;
+    try {
+      mount();
+      await open();
+      expect(screen.getByTestId('held-at-door')).toHaveTextContent(/^Letters held before reaching the house: — not recorded yet\.$/);
+      expect(screen.getByTestId('door-mudavym')).toHaveAttribute('data-state', 'cannot_tell');
+      expect(api.get.mock.calls.map((c) => c[0])).not.toContain('/communications/letters/intake');
+      expect(screen.queryByTestId('read-again')).toBeNull();
+    } finally {
+      intakeRoute.live = true;
+    }
+  });
 
   // Spec (e): a way in with no durable record of its reads says "cannot tell".
   it('a way in with no record of its reads cannot tell; never "reading"', async () => {

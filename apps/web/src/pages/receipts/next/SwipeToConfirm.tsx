@@ -41,6 +41,13 @@ interface Props {
   onConfirm: (challenge?: string | null, how?: { viaKeyboard: boolean }) => void;
   /** Mint the proof, at the moment the gesture BEGINS. See the header. */
   onChallenge?: () => Promise<string | null>;
+  /**
+   * True when a gesture begins; false when it is abandoned (released early) or
+   * its seal could not be issued. A completed gesture stays true: the caller's
+   * own write decides what follows. Lets the page hold still what sits above
+   * the handle while it is being held (B5 ci1).
+   */
+  onGesture?: (active: boolean) => void;
 }
 
 export function SwipeToConfirm({
@@ -49,8 +56,14 @@ export function SwipeToConfirm({
   disabled = false,
   onConfirm,
   onChallenge,
+  onGesture,
 }: Props) {
   const reduced = useReducedMotion();
+  // Read through a ref: the caller's callback changes identity on every render it
+  // causes, and a dependency on it would re-run the hold's cleanup (stopHold) and
+  // cancel the very gesture that reported itself.
+  const onGestureRef = useRef(onGesture);
+  onGestureRef.current = onGesture;
   const [progress, setProgress] = useState(0); // 0..1
   const [settling, setSettling] = useState(false);
   const [sealNote, setSealNote] = useState<string | null>(null);
@@ -111,6 +124,7 @@ export function SwipeToConfirm({
         doneRef.current = false;
         setProgress(0);
         setSealNote('The seal could not be issued — nothing was confirmed.');
+        onGestureRef.current?.(false);
       });
   }, [onConfirm]);
 
@@ -122,6 +136,7 @@ export function SwipeToConfirm({
       challengeRef.current = null;
       setSettling(true);
       setProgress(0);
+      onGestureRef.current?.(false);
     }
   }, []);
 
@@ -133,6 +148,7 @@ export function SwipeToConfirm({
     setSettling(false);
     setSealNote(null);
     beginChallenge();
+    onGestureRef.current?.(true);
     startY.current = e.clientY;
   };
   const onPointerMove = (e: React.PointerEvent) => {
@@ -164,6 +180,7 @@ export function SwipeToConfirm({
     setSettling(false);
     setSealNote(null);
     beginChallenge();
+    onGestureRef.current?.(true);
     holdStart.current = performance.now();
     const tick = () => {
       const p = Math.min((performance.now() - holdStart.current) / pour.ms, 1);

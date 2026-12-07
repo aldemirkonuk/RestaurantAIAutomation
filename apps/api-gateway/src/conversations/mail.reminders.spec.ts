@@ -21,7 +21,7 @@ function book(rows: Record<string, any>[], fail: string | null = null) {
   const from = () => {
     const where: [string, string, unknown][] = [];
     let lim = Infinity;
-    let ord: { col: string; asc: boolean }[] = [];
+    const ord: { col: string; asc: boolean }[] = [];
     let off = 0;
     let upd: any = null;
     const run = () => {

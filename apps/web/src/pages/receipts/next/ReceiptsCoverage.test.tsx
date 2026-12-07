@@ -46,7 +46,7 @@ describe('ReceiptsCoverage (r109 g2)', () => {
 
   it('keeps partly checked as its own figure and says a cost not kept is not in it', () => {
     expect(coverageSentence(cov({ partial: '120', notKept: 3, estimate: '0', estimateDeliveries: [] }))).toBe(
-      "Last 7 days the till's drinks cost $1,240.50: $1,010.20 from checked papers, $120.00 on papers partly checked. 3 sales kept no cost and are not in it.",
+      "Last 7 days the till's drinks cost $1,240.50: $1,010.20 from checked papers, $120.00 on papers partly checked. 3 drinks kept no cost and are not in it.",
     );
   });
 

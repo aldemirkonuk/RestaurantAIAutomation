@@ -12,6 +12,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { PageQualityHint } from './PageQualityHint';
 import type { PageQuality } from '../../lib/pageQuality';
+import { imagePreviewUrl } from '../../lib/imagePreviewUrl';
 import './drop-pages.css';
 
 export type Turn = 0 | 90 | 180 | 270;
@@ -47,13 +48,9 @@ const reduced = () =>
 function PageThumb({ file, turn }: { file: File; turn: Turn }) {
   const [src, setSrc] = useState<string | null>(null);
   useEffect(() => {
-    if (!file.type.startsWith('image/') || typeof URL.createObjectURL !== 'function') {
-      setSrc(null);
-      return undefined;
-    }
-    const url = URL.createObjectURL(file);
+    const url = imagePreviewUrl(file);
     setSrc(url);
-    return () => URL.revokeObjectURL?.(url);
+    return url ? () => URL.revokeObjectURL?.(url) : undefined;
   }, [file]);
   return src ? (
     <img className="mdv-pages__img" src={src} alt="" draggable={false} style={{ transform: `rotate(${turn}deg)` }} />

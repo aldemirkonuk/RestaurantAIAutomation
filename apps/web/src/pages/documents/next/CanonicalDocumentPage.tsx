@@ -533,6 +533,26 @@ export function CanonicalDocumentPage({ documentId, embedded = false }: Canonica
         </p>
       ) : null}
 
+      {/* B4 verify 3: the blank prices below are about who is reading, not
+          about the paper, and the page says so before anyone reads them. */}
+      {res.amountsWithheld ? (
+        <p
+          data-testid="amounts-withheld"
+          style={{
+            fontSize: 10.5,
+            lineHeight: 1.4,
+            color: 'var(--ink-2, #4F473C)',
+            border: '1px dashed var(--paper-2, #EAE4D8)',
+            borderRadius: 8,
+            padding: '6px 10px',
+            marginBottom: 8,
+          }}
+        >
+          Prices, tax and totals on this paper are kept for the house&rsquo;s owners and managers. The goods, the
+          counts and the original are here.
+        </p>
+      ) : null}
+
       {res.failedRead?.length ? (
         <p
           role="alert"
@@ -586,7 +606,7 @@ export function CanonicalDocumentPage({ documentId, embedded = false }: Canonica
       )}
 
       {/* B on top — the verdict, before anything else. */}
-      <VerdictBlock doc={doc} states={states} foreignMoney={foreignMoney} />
+      <VerdictBlock doc={doc} states={states} foreignMoney={foreignMoney} amountsWithheld={!!res.amountsWithheld} />
 
       {/* C's spine — collapsed at ≤ 2 documents, absent at none. */}
       <div style={{ marginTop: 10 }}>
@@ -713,14 +733,25 @@ export function CanonicalDocumentPage({ documentId, embedded = false }: Canonica
               selectedLine={selectedLine}
               onSelectLine={(i) => setSelectedLine(i)}
               corrections={res.corrections}
-              onCorrect={(path, label) => {
-                setWriteError(null)
-                setCorrecting({ path, label })
-              }}
-              onVerify={(path, label) => {
-                setWriteError(null)
-                setTicking({ path, label })
-              }}
+              /* Correcting and ticking a field are an owner's or a manager's
+                 acts (the gateway refuses anyone else in words); a reader the
+                 amounts are withheld from is not offered them. */
+              onCorrect={
+                res.amountsWithheld
+                  ? undefined
+                  : (path, label) => {
+                      setWriteError(null)
+                      setCorrecting({ path, label })
+                    }
+              }
+              onVerify={
+                res.amountsWithheld
+                  ? undefined
+                  : (path, label) => {
+                      setWriteError(null)
+                      setTicking({ path, label })
+                    }
+              }
               onLinkItem={linkItem}
               itemName={itemName}
               itemVintage={itemVintage}

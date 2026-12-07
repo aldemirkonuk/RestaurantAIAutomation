@@ -583,3 +583,37 @@ describe("a sender is matched exactly, never as a LIKE pattern (QA round 24)", (
     expect(stored.every((i) => i.row.provider_id === "prov-K")).toBe(true);
   });
 });
+
+describe("inbound headers stay linear on hostile input (CodeQL, B5, 2026-12-06)", () => {
+  it("a bare domain is read as before: one class, a dot neither first nor last", () => {
+    // The pattern it replaced, kept here only as the oracle for short values.
+    const pattern = /^[^\s@<>()",;:]+\.[^\s@<>()",;:]+$/;
+    const alphabet = ["a", "b", ".", "-", " ", "\t", "(", ";", "!", "%"];
+    let seed = 1206;
+    const next = () => (seed = (seed * 1103515245 + 12345) % 2147483648);
+    for (let n = 0; n < 20000; n++) {
+      let value = "";
+      const length = 1 + (next() % 10);
+      for (let i = 0; i < length; i++)
+        value += alphabet[next() % alphabet.length];
+      const s = value.trim().toLowerCase();
+      const expected = !s ? "" : pattern.test(s) ? s : "";
+      expect([value, senderDomain(value)]).toEqual([value, expected]);
+    }
+  });
+
+  it("100 000 `!.` pairs and a space are refused in well under a second", () => {
+    // The old pattern took 570 ms on 20 000 pairs and grows with the square.
+    const started = Date.now();
+    expect(senderDomain("!.".repeat(100_000) + "! x")).toBe("");
+    expect(Date.now() - started).toBeLessThan(250);
+  });
+
+  it("a From longer than 4096 characters attributes to nobody", () => {
+    const fits = `"${"a".repeat(4000)}" <sales@bigdist.com>`;
+    expect(senderAddress(fits)).toBe("sales@bigdist.com");
+    const over = `"${"a".repeat(5000)}" <sales@bigdist.com>`;
+    expect(senderAddress(over)).toBeNull();
+    expect(senderDomain(over)).toBe("");
+  });
+});

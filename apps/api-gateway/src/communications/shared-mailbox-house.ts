@@ -48,23 +48,19 @@ async function rows(query: any): Promise<any[]> {
 }
 
 /**
- * The one house whose rows `narrow` selects, "many" when two houses have
- * such rows, or null when no row has a house.
+ * The one house whose rows `read` selects, "many" when two houses have such
+ * rows, or null when no row has a house. `read` names its table as a literal
+ * (`supabase.from("providers")`), so scripts/check_queried_tables_exist.py
+ * checks it against the migrations instead of counting it as a blind spot.
  */
-async function oneHouse(
-  supabase: Supabase,
-  table: string,
-  narrow: (q: any) => any,
-): Promise<string | "many" | null> {
+async function oneHouse(read: () => any): Promise<string | "many" | null> {
   const first = await rows(
-    narrow(supabase.from(table).select("restaurant_id"))
-      .not("restaurant_id", "is", null)
-      .limit(1),
+    read().not("restaurant_id", "is", null).limit(1),
   );
   const house: string | undefined = first[0]?.restaurant_id;
   if (!house) return null;
   const other = await rows(
-    narrow(supabase.from(table).select("restaurant_id"))
+    read()
       .not("restaurant_id", "is", null)
       .neq("restaurant_id", house)
       .limit(1),
@@ -81,13 +77,12 @@ export async function receivingHouse(
       // Rows of this mailbox only: a thread id is unique within one Gmail
       // account, and a row a person's mirrored mailbox produced carries the
       // grant that read it (ADR 0118).
-      const thread = await oneHouse(
-        supabase,
-        "procurement_conversations",
-        (q) =>
-          q
-            .eq("gmail_thread_id", letter.gmailThreadId)
-            .is("mirrored_by_grant_id", null),
+      const thread = await oneHouse(() =>
+        supabase
+          .from("procurement_conversations")
+          .select("restaurant_id")
+          .eq("gmail_thread_id", letter.gmailThreadId)
+          .is("mirrored_by_grant_id", null),
       );
       if (thread === "many")
         return { restaurantId: null, how: "thread_in_many_houses" };
@@ -99,8 +94,12 @@ export async function receivingHouse(
       // Live vendors only, the same set tenant_isolation_report's
       // provider_email_cross_tenant counts, so that counter says how many
       // vendor addresses this rule sends to the operator.
-      const vendor = await oneHouse(supabase, "providers", (q) =>
-        q.ilike("contact_email", likeExactly(sender)).is("deleted_at", null),
+      const vendor = await oneHouse(() =>
+        supabase
+          .from("providers")
+          .select("restaurant_id")
+          .ilike("contact_email", likeExactly(sender))
+          .is("deleted_at", null),
       );
       if (vendor === "many")
         return { restaurantId: null, how: "vendor_in_many_houses" };

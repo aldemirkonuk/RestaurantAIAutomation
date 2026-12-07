@@ -43,7 +43,7 @@ function delimiterOf(text: string): string {
 
 /** RFC 4180 records: quoted fields, "" inside quotes, CRLF or LF. */
 export function parseCsv(text: string): string[][] {
-  const src = text.replace(/^﻿/, '')
+  const src = text.replace(/^\uFEFF/, '')
   const delim = delimiterOf(src)
   const records: string[][] = []
   let field = ''

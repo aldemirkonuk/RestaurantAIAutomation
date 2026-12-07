@@ -17,11 +17,13 @@ import { importMenu, type MenuImportResult } from '../services/api/menus'
 import { CURRENCY_CODES, currencyForCountry, currencyLabel, currencyToRecord } from '../lib/currency'
 import { settingsApi } from '../services/api/settings'
 import { getBrowserTimezone } from '../lib/browserTimezone'
-import { countryCodeFor } from '../lib/countries'
+import { countryByName, countryCodeFor } from '../lib/countries'
 import { zoneForPlace } from '../lib/zoneForPlace'
 import { zoneLabel } from '../lib/zoneLabel'
 import { writeProof } from '../lib/firstProof'
 import { fitPhotoForReading } from '../lib/fitPhoto'
+import { readDroppedMenu } from '../lib/menuDrop'
+import { isPhoto } from '../lib/menuPhotos'
 import { readHouseMenuStanding, type HouseMenuStanding } from '../lib/houseMenuStanding'
 import { isMapsConfigured } from '../lib/googleMaps'
 import { houseNotOpened, HOUSE_OPEN_DETAILS_LATER } from '../lib/houseOpeningWords'
@@ -112,6 +114,17 @@ function missingSentence(missing: string[]): string {
   const list =
     named.length === 1 ? named[0] : `${named.slice(0, -1).join(', ')} and ${named[named.length - 1]}`
   return `Add ${list} to open the house.`
+}
+
+/**
+ * A country typed by hand that the country list does not know (B3 walk: a
+ * slip of the keyboard saved "United States12 Test Street" as the country, so
+ * the money stayed empty and the menu read "currency not recorded"). Said
+ * once; a second press keeps it, since the list has no row for every place a
+ * house can stand (Hong Kong, Puerto Rico).
+ */
+function unknownCountrySentence(typed: string): string {
+  return `"${typed}" is not on the country list, so the house cannot take its clock or money from it. Choose the country from the list, or press "This is us" again to keep it as typed.`
 }
 
 /** Enter in a typed field opens the house, as a form would (not the pickers: their Enter chooses). */
@@ -238,6 +251,12 @@ export default function GetStarted() {
   // must not swap a deliberate USD, or "Not set yet", for the country's default.
   const [pickedZone, setPickedZone] = useState(draft?.pickedZone ?? '')
   const [currencyChoice, setCurrencyChoice] = useState<string | null>(draft?.currencyChoice ?? null)
+  // The hand-typed country the owner chose to keep after being told the list
+  // does not know it (unknownCountrySentence). Only that exact text passes.
+  const [keptUnknownCountry, setKeptUnknownCountry] = useState<string | null>(null)
+  // The country text a picked place wrote, as written: it is Google's, not a
+  // slip of the keyboard, so it passes while the box still holds it.
+  const [pickedCountry, setPickedCountry] = useState<string | null>(null)
   const typed = { restaurantName, address, city, country, stateProvince, postalCode, restaurantPhone }
   const draftNow = { ...typed, currencyChoice, pickedZone }
   const typedRef = useRef(typed)
@@ -484,6 +503,7 @@ export default function GetStarted() {
     setAddress(place.streetAddress)
     setCity(place.city)
     setCountry(place.country)
+    setPickedCountry(place.country)
     setStateProvince(place.stateProvince)
     setPostalCode(place.postalCode)
     // The place's own phone fills the field (OB-7); the person can still edit it.
@@ -520,6 +540,15 @@ export default function GetStarted() {
     ].filter((field): field is string => Boolean(field))
     if (missing.length > 0) {
       setError(missingSentence(missing))
+      return
+    }
+    // A country from a picked place passes; one typed by hand must be a
+    // country the list knows, or be kept on purpose.
+    const typedCountry = country.trim()
+    const fromPick = pickedCountry !== null && pickedCountry.trim() === typedCountry
+    if (!fromPick && !countryByName(typedCountry) && keptUnknownCountry !== typedCountry) {
+      setKeptUnknownCountry(typedCountry)
+      setError(unknownCountrySentence(typedCountry))
       return
     }
     if (zone.source === 'pick' && !pickStands) {
@@ -628,10 +657,12 @@ export default function GetStarted() {
   }
 
   /**
-   * One dropped photo is read at once. Anything else dropped (a PDF, a
-   * spreadsheet, a CSV, several files) used to open the file box with the
-   * file thrown away and not a word said (r28 onboarding gap 11); it is now
-   * staged there, named, with "Import the menu", as if picked.
+   * One dropped photo is read at once. Several dropped photos are the pages of
+   * one menu and go up as one read (#2076): the file box would read each as its
+   * own menu, one after another. Anything else dropped (a PDF, a spreadsheet, a
+   * CSV, a mix) used to open the file box with the file thrown away and not a
+   * word said (r28 onboarding gap 11); it is now staged there, named, with
+   * "Import the menu", as if picked.
    */
   const ingestDrop = (files: File[]) => {
     if (files.length === 0) return
@@ -643,9 +674,47 @@ export default function GetStarted() {
       void ingestDroppedImage(files[0])
       return
     }
+    if (files.length > 1 && files.every(isPhoto)) {
+      if (menuMethod === 'file') chooseMethod(null)
+      void ingestDroppedPhotos(files)
+      return
+    }
     setError(null)
     setDroppedFiles(files)
     setMenuMethod('file')
+  }
+
+  /**
+   * Several dropped photos, redrawn and sent as the pages of one menu. When
+   * this browser cannot redraw them (readDroppedMenu says `files`), the file
+   * box takes them, as before, and sends each as it is; a refusal (too many
+   * pages, too heavy together) is said in its own words.
+   */
+  const ingestDroppedPhotos = async (files: File[]) => {
+    setSaving(true)
+    setError(null)
+    try {
+      const out = await readDroppedMenu(files)
+      if (out.kind === 'refused') {
+        setError(out.words)
+        return
+      }
+      if (out.kind === 'files') {
+        setDroppedFiles(out.files)
+        setMenuMethod('file')
+        return
+      }
+      const result = await importMenu(
+        'scan',
+        out.pages.length === 1 ? { imageBase64: out.pages[0] } : { images: out.pages },
+      )
+      // The proof draws a data URL; the pages are bare JPEG base64.
+      menuRead(result, { image: `data:image/jpeg;base64,${out.pages[0]}` })
+    } catch (cause) {
+      setError(photoNotRead(cause))
+    } finally {
+      setSaving(false)
+    }
   }
 
   const ingestDroppedImage = async (file: File) => {
@@ -682,6 +751,8 @@ export default function GetStarted() {
     setAddress('')
     setCity('')
     setCountry('')
+    setPickedCountry(null)
+    setKeptUnknownCountry(null)
     setStateProvince('')
     setPostalCode('')
     setRestaurantPhone('')

@@ -18,6 +18,8 @@
 export interface Answer {
   data: unknown;
   error: { message: string; code?: string } | null;
+  /** A `{ count: "exact", head: true }` read's count, when the fixture names one. */
+  count?: number | null;
 }
 
 export interface MockDb {
@@ -153,6 +155,7 @@ export function makeMockDb(): MockDb {
       return Promise.resolve({
         data: a.error ? null : (a.data ?? null),
         error: a.error,
+        ...(a.count !== undefined ? { count: a.error ? null : a.count } : {}),
       }).then(resolve);
     };
     return chain;

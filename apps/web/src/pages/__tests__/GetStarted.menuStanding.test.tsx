@@ -76,8 +76,9 @@ describe('GetStarted: a house that already has a menu', () => {
     readHouseMenuStanding.mockResolvedValue('none')
     render(page())
     await waitFor(() => expect(readHouseMenuStanding).toHaveBeenCalled())
-    await Promise.resolve()
-    expect(screen.getByRole('heading', { name: 'Your menu' })).toBeInTheDocument()
+    // The step paints once the read's answer is in, a render after the call:
+    // wait for it (one microtask was not always enough on CI, main 2382ed1b8).
+    expect(await screen.findByRole('heading', { name: 'Your menu' })).toBeInTheDocument()
     expect(document.body.textContent).not.toMatch(DRAFT)
     expect(navigate).not.toHaveBeenCalled()
   })
@@ -86,8 +87,9 @@ describe('GetStarted: a house that already has a menu', () => {
     readHouseMenuStanding.mockResolvedValue('unread')
     render(page())
     await waitFor(() => expect(readHouseMenuStanding).toHaveBeenCalled())
-    await Promise.resolve()
-    expect(screen.getByRole('heading', { name: 'Your menu' })).toBeInTheDocument()
+    // The step paints once the read's answer is in, a render after the call:
+    // wait for it (one microtask was not always enough on CI, main 2382ed1b8).
+    expect(await screen.findByRole('heading', { name: 'Your menu' })).toBeInTheDocument()
     expect(document.body.textContent).not.toMatch(DRAFT)
     expect(navigate).not.toHaveBeenCalled()
   })

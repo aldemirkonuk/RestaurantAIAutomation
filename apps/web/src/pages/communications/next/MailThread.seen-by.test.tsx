@@ -154,6 +154,12 @@ describe('who in the house has seen this thread', () => {
     expect(line.querySelector('.mail-fade-in')).toBeNull();
   });
 
+  it('prints when they saw it, and no time at all when the gateway did not say (B5 post-sync walk)', () => {
+    expect(seenByWords([{ name: 'Ayşe', at: null, current: true }])).toBe('Seen by Ayşe');
+    const at = new Date().toISOString();
+    expect(seenByWords([{ name: 'Ayşe', at, current: true }])).toMatch(/^Seen by Ayşe \S+/);
+  });
+
   it('says no one else has opened it, or that it could not be read, never the same', async () => {
     routes['/mail/thread'] = () => ({ ...THREAD, seenBy: [] });
     mount('/communications?thread=gm%3Aabc');

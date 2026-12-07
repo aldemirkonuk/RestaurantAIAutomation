@@ -10,7 +10,7 @@ import { DishesController } from "./dishes.controller";
 import { DishesService, DRINK_CARDS_UNREAD } from "./dishes.service";
 import { RecipesService } from "./recipes.service";
 import { ALLERGENS } from "./recipe-nutrition";
-import { FLOUR, HOUSE_A, HOUSE_B, SOUP, fakeDb, type Row } from "./dishes.testing";
+import { HOUSE_A, HOUSE_B, SOUP, fakeDb, type Row } from "./dishes.testing";
 
 const GIN = "f0000000-0000-4000-8000-0000000000c1";
 const B_GIN = "f0000000-0000-4000-8000-0000000000c2";

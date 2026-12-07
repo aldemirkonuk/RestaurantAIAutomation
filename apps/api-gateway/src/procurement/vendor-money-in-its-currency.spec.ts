@@ -88,9 +88,9 @@ describe("describeAgreedPrice", () => {
 describe("the agreement's working sentences print bare figures, never a dollar sign", () => {
   const fiveCasesOfTwelve = {
     price: 420,
-    stated: { priceUom: "case", pricePackSize: 12 },
+    stated: { priceUom: "case" as const, pricePackSize: 12 },
     quantity: 5,
-    unitType: "case",
+    unitType: "case" as const,
     bottlesTotal: 60,
     opaque: false,
   };

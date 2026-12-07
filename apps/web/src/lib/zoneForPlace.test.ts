@@ -91,11 +91,11 @@ describe('zoneForPlace', () => {
   describe('on a runtime without Intl.supportedValuesOf', () => {
     const original = (Intl as unknown as { supportedValuesOf?: unknown }).supportedValuesOf
     afterEach(() => {
-      ;(Intl as unknown as { supportedValuesOf?: unknown }).supportedValuesOf = original
+      (Intl as unknown as { supportedValuesOf?: unknown }).supportedValuesOf = original
     })
 
     it('a known country still offers its own zones, and an unknown one falls to none', () => {
-      ;(Intl as unknown as { supportedValuesOf?: unknown }).supportedValuesOf = undefined
+      (Intl as unknown as { supportedValuesOf?: unknown }).supportedValuesOf = undefined
       const known = zoneForPlace({ countryCode: 'US', utcOffsetMinutes: -480, browserZone: 'Europe/Istanbul', at: AT })
       expect(known.source).toBe('pick')
       expect(known.choices).toContain('America/Los_Angeles')

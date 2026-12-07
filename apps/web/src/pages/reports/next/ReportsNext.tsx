@@ -88,7 +88,7 @@ import { heldMark, layoutFor } from './rp-readable';
 import { flatAsked, flatVisit, refusedFlatSentence } from './rp-flat-visit';
 import { FLAT_PARAM } from './CuttingFlat';
 import { NextStep } from './rp-next-step';
-import { readingAge } from './rp-registers-trade';
+import { readingAge, withheldSentences, type ReadingRows } from './rp-registers-trade';
 import { FIT_IDS, fittedRows, controlRows, COMPARE_ANSWER_PX, COMPARE_GRID_ROWS } from './rp-fit';
 import { isStrip, sparkOf, SPARK_IDS, STRIP_ROWS, type SparkSeries, drawnRegister, type LastRead } from './rp-strip';
 import { Spark } from './rp-spark';
@@ -644,12 +644,20 @@ export default function ReportsNext({ ground }: ReportsNextProps) {
   const opening = useMemo(() => {
     if (data.reading.failure) return failureLine('insight register', data.reading.failure);
     if (data.reading.loading || !data.reading.data) return 'Reading the registers…';
-    const top = data.reading.data[0];
-    return top ? top.sentence : 'The engine has nothing to say about this restaurant yet.';
+    const rows = data.reading.data as ReadingRows;
+    const top = rows[0];
+    if (top) return top.sentence;
+    // A feed the gateway kept whole from this role is not a quiet house (#2209, r108).
+    const withheld = rows.withheldForRole ?? 0;
+    return withheld > 0 ? withheldSentences(withheld) : 'The engine has nothing to say about this restaurant yet.';
   }, [data.reading]);
-  /** True when the engine answered and has nothing to say: day 1 for a new house (r36 gap 5). */
+  /** True when the engine answered and has nothing to say: day 1 for a new house (r36 gap 5).
+      Not when it has sentences this role is not shown: that house is not on day 1. */
   const openingSilent =
-    !data.reading.failure && Array.isArray(data.reading.data) && data.reading.data.length === 0;
+    !data.reading.failure &&
+    Array.isArray(data.reading.data) &&
+    data.reading.data.length === 0 &&
+    !((data.reading.data as ReadingRows).withheldForRole! > 0);
   /** When the opening sentence was written; it can be a day older than the registers (r36 gap 4). */
   const openingAge = useMemo(() => {
     const top = data.reading.failure ? undefined : data.reading.data?.[0];

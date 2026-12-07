@@ -1,3 +1,7 @@
+import { Logger } from "@nestjs/common";
+
+const logger = new Logger("houseFromName");
+
 /**
  * The name a vendor sees in the From of an order letter (mail software, gap
  * G3, 2026-11-11): the house's display name, else its name.
@@ -17,18 +21,29 @@ export async function houseFromName(
 ): Promise<string | undefined> {
   if (!restaurantId) return undefined;
   try {
-    const { data: branding } = await db
+    // supabase-js resolves with { data, error }; a failed read is not "no
+    // display name". A branding read that failed is logged and the house's own
+    // name is read next: it is still the house's, never a guess. A name read
+    // that failed is unknown, so the caller says "Mudavym" (the doc above).
+    const { data: branding, error: brandingError } = await db
       .from("restaurant_branding")
       .select("display_name")
       .eq("restaurant_id", restaurantId)
       .maybeSingle();
+    if (brandingError) {
+      logger.warn(`the display name of house ${restaurantId} could not be read: ${brandingError.message ?? brandingError}`);
+    }
     const display = String(branding?.display_name ?? "").trim();
-    if (display) return display;
-    const { data: house } = await db
+    if (!brandingError && display) return display;
+    const { data: house, error: houseError } = await db
       .from("restaurants")
       .select("name")
       .eq("id", restaurantId)
       .maybeSingle();
+    if (houseError) {
+      logger.warn(`the name of house ${restaurantId} could not be read: ${houseError.message ?? houseError}`);
+      return undefined;
+    }
     return String(house?.name ?? "").trim() || undefined;
   } catch {
     return undefined;

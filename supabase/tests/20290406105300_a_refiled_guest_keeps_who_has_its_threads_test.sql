@@ -11,6 +11,11 @@
 --       the two stands, and one row is left (no primary-key clash).
 --   H3  another house's hold under the same address, and another guest's
 --       hold, do not move.
+--   S1  a seen mark under the guest (provider_id NULL) moves to the vendor
+--       key WITH its provider_id: the 104600 shape CHECK refuses a vendor key
+--       without one, which would roll back the whole refile.
+--   S2  where the reader already has a vendor mark on the same thread, the
+--       later seen-through stands, one row.
 
 begin;
 
@@ -31,6 +36,13 @@ insert into public.mail_thread_holders (restaurant_id, person_key, thread_key, h
   -- H3: not this house's guest
   ('f7000000-0000-4000-8000-00000000000b', 'guest:ali@ege.example', 'gm:t1', 'f7400000-0000-4000-8000-000000000001', '2026-12-01 09:00+00'),
   ('f7000000-0000-4000-8000-00000000000a', 'guest:jane@guest.example', 'gm:j', 'f7400000-0000-4000-8000-000000000001', '2026-12-01 09:00+00');
+
+insert into public.mail_thread_seen (user_id, restaurant_id, provider_id, person_key, thread_key, seen_through) values
+  -- S1: seen under the guest only
+  ('f7400000-0000-4000-8000-000000000001', 'f7000000-0000-4000-8000-00000000000a', null, 'guest:ali@ege.example', 'gm:t1', '2026-12-01 10:00+00'),
+  -- S2: the same reader, guest mark later than the vendor mark
+  ('f7400000-0000-4000-8000-000000000002', 'f7000000-0000-4000-8000-00000000000a', null, 'guest:ali@ege.example', 'gm:t2', '2026-12-03 10:00+00'),
+  ('f7400000-0000-4000-8000-000000000002', 'f7000000-0000-4000-8000-00000000000a', 'f7100000-0000-4000-8000-00000000000a', 'vendor:f7100000-0000-4000-8000-00000000000a', 'gm:t2', '2026-12-02 10:00+00');
 
 select * from public.mail_refile_guest_as_vendor('f7000000-0000-4000-8000-00000000000a', 'ali@ege.example', 'f7100000-0000-4000-8000-00000000000a');
 
@@ -71,6 +83,29 @@ begin
     raise exception 'H3 FAIL: another house''s or another guest''s hold moved';
   end if;
   raise notice 'H3 PASS: another house and another guest are untouched';
+
+  if (select provider_id::text from public.mail_thread_seen
+       where restaurant_id = 'f7000000-0000-4000-8000-00000000000a' and person_key = v
+         and thread_key = 'gm:t1' and user_id = 'f7400000-0000-4000-8000-000000000001')
+     is distinct from 'f7100000-0000-4000-8000-00000000000a' then
+    raise exception 'S1 FAIL: the seen mark did not move to the vendor with its provider_id';
+  end if;
+  if exists (select 1 from public.mail_thread_seen
+              where restaurant_id = 'f7000000-0000-4000-8000-00000000000a' and person_key = 'guest:ali@ege.example') then
+    raise exception 'S1 FAIL: a seen mark is left under the guest';
+  end if;
+  raise notice 'S1 PASS: a seen mark under the guest is under the vendor, provider_id set';
+
+  if (select count(*) from public.mail_thread_seen
+       where restaurant_id = 'f7000000-0000-4000-8000-00000000000a' and thread_key = 'gm:t2'
+         and user_id = 'f7400000-0000-4000-8000-000000000002') <> 1
+     or (select seen_through from public.mail_thread_seen
+          where restaurant_id = 'f7000000-0000-4000-8000-00000000000a' and person_key = v
+            and thread_key = 'gm:t2' and user_id = 'f7400000-0000-4000-8000-000000000002')
+        is distinct from '2026-12-03 10:00+00'::timestamptz then
+    raise exception 'S2 FAIL: the later seen-through did not stand alone under the vendor';
+  end if;
+  raise notice 'S2 PASS: the later seen-through stands, one row';
 end $$;
 
 rollback;

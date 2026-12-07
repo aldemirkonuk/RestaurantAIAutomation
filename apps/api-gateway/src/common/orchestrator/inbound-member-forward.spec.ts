@@ -7,6 +7,8 @@ import { RabbitMqBridgeService } from "./rabbitmq-bridge.service";
 import { aligned, senderAuthenticated } from "./inbound-member-forward";
 import { MemberForwardIntakeService } from "../../procurement/documents/member-forward-intake.service";
 import { DocumentIntakeService } from "../../procurement/documents/document-intake.service";
+import { InboundEmailController } from "./inbound-email.controller";
+import { createHash } from "crypto";
 
 const HOUSE = "11111111-1111-4111-8111-111111111111";
 const OTHER_HOUSE = "99999999-9999-4999-8999-999999999999";
@@ -37,6 +39,8 @@ const acc = (role: string, house = HOUSE, valid_until: string | null = null) => 
 interface World {
   users: Row[];
   access: Row[];
+  /** Tables whose read resolves with an error, as supabase-js reports one. */
+  failed?: string[];
 }
 
 /** A supabase client that filters rows by the calls the bridge makes. */
@@ -72,7 +76,11 @@ function client(world: World) {
       };
     }
     chain.then = (res: any, rej: any) =>
-      Promise.resolve({ data: rows(), error: null }).then(res, rej);
+      Promise.resolve(
+        world.failed?.includes(table)
+          ? { data: null, error: { message: "statement timeout" } }
+          : { data: rows(), error: null },
+      ).then(res, rej);
     return chain;
   };
   return { from, chains };
@@ -101,8 +109,7 @@ function setup(world: Partial<World> = {}) {
   (bridge as any).persistProspectAttachments = jest.fn(async () => []);
   const seen = new Map<string, string>();
   const ingest = jest.fn(async (input: any) => {
-    const sha = require("crypto")
-      .createHash("sha256")
+    const sha = createHash("sha256")
       .update(input.buffer)
       .digest("hex");
     const dup = seen.has(sha);
@@ -249,6 +256,20 @@ describe("everyone else keeps today's path", () => {
     expect(w.prospects.captureFromColdEmail).toHaveBeenCalledTimes(1);
   });
 
+  // A failed vendor read is not "no such vendor" (ADR 0067): the house's own vendor must not
+  // be captured as a stranger's prospect. The bridge acks every message, so the letter is held
+  // for the operator (naming the house) rather than dropped.
+  it("a vendor read that failed: neither a prospect nor an intake, held for the operator", async () => {
+    const w = setup({ users: [], failed: ["providers"] });
+    await w.deliver();
+    expect(w.ingest).not.toHaveBeenCalled();
+    expect(w.prospects.captureFromColdEmail).not.toHaveBeenCalled();
+    expect(w.prospects.holdUnattributed).toHaveBeenCalledTimes(1);
+    expect(w.prospects.holdUnattributed).toHaveBeenCalledWith(
+      expect.objectContaining({ why: expect.stringMatching(/^vendor_read_failed:/) }),
+    );
+  });
+
   // Train B5 seam: since the mail integ (bed3a9562, "file inbound mail only under the house it
   // was written to"), mail with no receiving house is held unattributed for the operator before
   // the prospect path, so it is neither ingested nor captured under any house.
@@ -322,7 +343,6 @@ describe("intake's own sha256 lookup answers a repeat as a duplicate", () => {
 
 describe("the webhook keeps the receiving server's own verdict", () => {
   it("a Received-SPF the sender wrote further down cannot replace the first", () => {
-    const { InboundEmailController } = require("./inbound-email.controller");
     const c = new InboundEmailController({} as any, {} as any, {} as any);
     const norm = (c as any).normalizePayload({
       From: "owner@gmail.com",
@@ -354,7 +374,6 @@ describe("a sender-written Authentication-Results proves nothing", () => {
     { Name: "Authentication-Results", Value: forged },
   ];
   const norm = (Headers: unknown[]) => {
-    const { InboundEmailController } = require("./inbound-email.controller");
     const c = new InboundEmailController({} as any, {} as any, {} as any);
     return (c as any).normalizePayload({ From: "owner@gmail.com", Headers }).headers;
   };

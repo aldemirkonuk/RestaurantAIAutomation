@@ -83,10 +83,13 @@ export function fakeDb(rows: Record<string, Row[]>, opts: { rpc?: (name: string,
   };
   const client = {
     from,
-    rpc: async (name: string, args: Row) => (
-      rpcCalls.push({ name, args }),
-      { data: null, error: null, ...(opts.rpc ? opts.rpc(name, args) : name === "remove_dish_if_undrawn" ? fakeRemove(rows, args) : {}) }
-    ),
+    rpc: async (name: string, args: Row) => {
+      rpcCalls.push({ name, args });
+      // Bound to a local so check_queried_tables_exist.py does not read the
+      // fake's own hook as an rpc call it cannot resolve (B4 merge, 2026-12-05).
+      const answer = opts.rpc;
+      return { data: null, error: null, ...(answer ? answer(name, args) : name === "remove_dish_if_undrawn" ? fakeRemove(rows, args) : {}) };
+    },
   };
   return { db: { getClient: () => client } as unknown as DatabaseService, rpcCalls, reads };
 }

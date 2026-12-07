@@ -15,7 +15,9 @@ import { resolveJwtSecret } from "../../auth/jwt-secret";
 const MAX_TOKEN_LENGTH = 512;
 const MAX_AGE_MS = 180 * 24 * 60 * 60 * 1000;
 const MAX_FUTURE_MS = 5 * 60 * 1000;
-const ZERO_WIDTH = /[​-‍⁠﻿]/g;
+// ZWSP..ZWJ, WORD JOINER and the BOM, written as escapes so no editor or
+// linter has to see the invisible characters themselves.
+const ZERO_WIDTH = /[\u200B-\u200D\u2060\uFEFF]/g;
 
 /** An account name as one comparable string: NFKC, no zero-width, trimmed, lower-cased. */
 export function foldAccount(raw: string): string {

@@ -274,6 +274,9 @@ export class InventoryController {
     try {
       return await this.inventoryService.getInventoryItem(restaurantId, itemId);
     } catch (error) {
+      // The service's 400 (not an id) and 404 (no such item here) keep their
+      // status; before, every one of them left this route as a 500.
+      if (error instanceof HttpException) throw error;
       throw new HttpException(
         error.message || "Failed to fetch inventory item",
         HttpStatus.INTERNAL_SERVER_ERROR,

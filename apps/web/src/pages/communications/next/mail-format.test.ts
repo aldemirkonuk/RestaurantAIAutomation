@@ -34,6 +34,8 @@ import {
   TODAY_ZONE_UNSET,
   unrecordedDoorStatus,
   unsentWords,
+  unsentChipText,
+  DID_NOT_ARRIVE,
   waitingChipWords,
   waitingOn,
   searchEmptyWords,
@@ -612,6 +614,21 @@ describe("a person's letter that has not left (HARM 1)", () => {
       expect(unsentWords(status)).toBe(words);
       expect(unsentWords(status)).not.toMatch(/[A-Z]{2,}_/);
     }
+  });
+
+  it('says a letter that did not arrive left, under its "Did not arrive" chip, never "not sent" (B5 walk)', () => {
+    expect(unsentChipText(DID_NOT_ARRIVE)).toBe('Did not arrive');
+    expect(unsentWords(DID_NOT_ARRIVE)).toBe('A letter from the house left but did not arrive');
+    expect(unsentWords(DID_NOT_ARRIVE)).not.toMatch(/not (been )?sent/);
+  });
+
+  it('never contradicts its chip: no line for a letter that went, no "not sent" for an unconfirmed one', () => {
+    for (const status of ['SENT', 'AUTO_SENT', 'DELIVERED', 'COMPLETED', 'CLOSED']) {
+      expect(unsentChipText(status)).toBeNull();
+      expect(unsentWords(status)).toBeNull();
+    }
+    expect(unsentChipText('SEND_UNCONFIRMED')).toBe('Sent? Not confirmed');
+    expect(unsentWords('SEND_UNCONFIRMED')).toBe('A letter from the house may have left · sending was not confirmed');
   });
 });
 

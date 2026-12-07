@@ -504,7 +504,7 @@ export interface MailThreadPage {
    * Who else in the house has seen it (r112 g2): current owners and managers, the reader left out.
    * [] for staff; null when it could not be read; absent from an older gateway or an older page.
    */
-  seenBy?: { name: string; at: string; current: boolean }[] | null;
+  seenBy?: { name: string; at: string | null; current: boolean }[] | null;
 }
 
 export interface MailSummary {
@@ -1179,9 +1179,19 @@ export function letterLook(m: MailMessage): LetterLook {
  */
 export function unsentWords(status: string | null): string | null {
   if (status === null) return null;
+  // It LEFT, and a checked notice said it did not arrive (r109 mail-gap g1): never
+  // "not sent", which the chip above it ("Did not arrive") and the thread contradict.
+  if (status === DID_NOT_ARRIVE) return 'A letter from the house left but did not arrive';
   const s = status.toUpperCase();
   if (s === 'SCHEDULED' || s === 'AUTO_SEND_SCHEDULED') return 'A letter from the house is set to go later · not sent yet';
   switch (sendState(s)) {
+    // The chip draws nothing for a letter that went; neither does this line.
+    case 'sent':
+    case 'closed':
+      return null;
+    // The chip says "Sent? Not confirmed": the vendor may have it, so never "not sent".
+    case 'unconfirmed':
+      return 'A letter from the house may have left · sending was not confirmed';
     case 'queued':
       return 'A letter from the house is queued · not sent yet';
     case 'sending':

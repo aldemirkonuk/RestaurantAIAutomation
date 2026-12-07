@@ -155,11 +155,11 @@ export function MailThreadHold({
               Who it can be given to could not be read just now. Nothing was changed.
             </p>
           ) : !people.data ? (
-            <p role="status" style={{ margin: 0, fontSize: 12, color: 'var(--ink-3, #7C7365)' }}>
+            <p role="status" style={{ margin: 0, fontSize: 12, color: 'var(--ink-4, #665D50)' }}>
               Reading who it can be given to…
             </p>
           ) : others.length === 0 ? (
-            <p role="status" style={{ margin: 0, fontSize: 12, color: 'var(--ink-3, #7C7365)' }}>
+            <p role="status" style={{ margin: 0, fontSize: 12, color: 'var(--ink-4, #665D50)' }}>
               Nobody else in the house is an owner or a manager.
             </p>
           ) : (

@@ -37,10 +37,11 @@ function setup(opts: { kind?: string; basis?: Basis | null; routes?: Array<[RegE
   return { svc: new NutritionLookupService(nutrition, fetchImpl), calls, reads };
 }
 
-const OFF_PRODUCT = /openfoodfacts\.org\/api\/v2\/product\//;
-const OFF_SEARCH = /openfoodfacts\.org\/cgi\/search\.pl/;
-const FDC_FOOD = /api\.nal\.usda\.gov\/fdc\/v1\/food\//;
-const FDC_SEARCH = /api\.nal\.usda\.gov\/fdc\/v1\/foods\/search/;
+// Anchored at the scheme and host: a route answers only the host the service
+// is meant to call, so a URL built on any other host fails the test.
+const OFF_PRODUCT = /^https:\/\/world\.openfoodfacts\.org\/api\/v2\/product\//;
+const OFF_SEARCH = /^https:\/\/world\.openfoodfacts\.org\/cgi\/search\.pl\?/;
+const FDC_SEARCH = /^https:\/\/api\.nal\.usda\.gov\/fdc\/v1\/foods\/search\?/;
 
 const savedKey = process.env[FDC_KEY_ENV];
 afterEach(() => {

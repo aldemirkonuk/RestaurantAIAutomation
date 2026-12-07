@@ -62,4 +62,17 @@ DO $$ BEGIN
     'S4 callable by the service role alone');
 END $$;
 
+-- S5: seen_at is when the person was last shown the thread (updated_at), not the
+-- letter's time they were shown through (B5 post-sync walk: "Seen by X 5 Dec").
+UPDATE public.mail_thread_seen SET updated_at = '2027-01-07 08:30+00'
+ WHERE user_id = 'eeeeeeee-0000-4000-8000-000000000001' AND thread_key = 'g:one'
+   AND restaurant_id = '11111111-1111-4111-8111-111111111111';
+DO $$ BEGIN
+  PERFORM pg_temp.ok(
+    (SELECT seen_at = '2027-01-07 08:30+00' AND seen_through = '2027-01-05 12:00+00'
+       FROM public.mail_thread_seen_by('11111111-1111-4111-8111-111111111111', 'guest:ayse@example.com', 'g:one')
+      WHERE user_id = 'eeeeeeee-0000-4000-8000-000000000001'),
+    'S5 seen_at is the last showing, seen_through the letter');
+END $$;
+
 rollback;

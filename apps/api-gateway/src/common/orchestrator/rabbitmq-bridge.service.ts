@@ -721,12 +721,20 @@ export class RabbitMqBridgeService implements OnModuleInit, OnModuleDestroy {
     }
     try {
       if (p.gmailMessageId) {
-        const { data: existing } = await this.databaseService.supabase
+        const { data: existing, error: existingError } = await this.databaseService.supabase
           .from("procurement_conversations")
           .select("id")
           .eq("restaurant_id", p.restaurantId)
           .eq("gmail_message_id", p.gmailMessageId)
           .limit(1);
+        // A failed duplicate check is not "not stored yet": it is said, and the
+        // letter is still filed, because the bridge acks every message and a
+        // letter kept twice can be seen and folded where a dropped one cannot.
+        if (existingError) {
+          this.logger.error(
+            `handleInboundEmail: ${p.kind} duplicate check failed, filing it anyway — ${existingError.message}`,
+          );
+        }
         if (existing?.length) return;
       }
       const { error } = await this.databaseService.supabase
@@ -918,13 +926,34 @@ export class RabbitMqBridgeService implements OnModuleInit, OnModuleDestroy {
 
     try {
       // 1. Find provider by email, in the receiving house only.
-      const { data: providers } = await this.databaseService.supabase
+      const { data: providers, error: providersError } = await this.databaseService.supabase
         .from("providers")
         .select("id, restaurant_id, name")
         .eq("restaurant_id", restaurantId)
         // Exact, never a pattern: a From of `%@%` must not reach a vendor.
         .ilike("contact_email", likeExactly(senderEmail))
         .limit(1);
+      // A failed vendor read is not "no such vendor" (ADR 0067): the path below
+      // would capture the house's own vendor as a stranger's prospect and ring
+      // the house about it. The bridge acks every message, so returning here
+      // would lose the letter for good; it is held for the operator instead,
+      // unattributed and naming the house, like a letter with no house.
+      if (providersError) {
+        this.logger.error(
+          `handleInboundEmail: the vendor read for house ${restaurantId} failed; the letter from ${senderEmail} is held for the operator, not filed — ${providersError.message}`,
+        );
+        await this.holdUnattributed({
+          senderEmail,
+          senderName: displayLabel(sender),
+          subject,
+          body,
+          attachments,
+          gmailMessageId,
+          gmailThreadId,
+          why: `vendor_read_failed:${restaurantId}`,
+        });
+        return;
+      }
       const provider = providers?.[0];
       if (!provider) {
         // onboarding-r110-g1 — the house's own owner or manager forwarded a
@@ -1700,6 +1729,8 @@ export class RabbitMqBridgeService implements OnModuleInit, OnModuleDestroy {
  */
 function rawFromLabel(from: string): string | null {
   const s = (from || "")
+    // Control characters are what this strips.
+    // eslint-disable-next-line no-control-regex
     .replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, " ")
     .replace(/\s+/g, " ")
     .trim();

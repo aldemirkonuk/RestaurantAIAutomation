@@ -35,7 +35,10 @@ export interface CounterOrderRow {
   wine: string | null;
   quantity: number | null;
   unitType: string | null;
+  /** Null when not stated, and null when withheld from this reader. */
   total: number | null;
+  /** The gateway holds the total back: this reader does not hold the house's money. */
+  totalWithheld?: true;
   status: string;
   requestedAt: string | null;
 }

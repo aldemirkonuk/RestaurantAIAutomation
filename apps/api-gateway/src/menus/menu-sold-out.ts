@@ -19,8 +19,6 @@ import { ConflictException, InternalServerErrorException, NotFoundException } fr
 export const SERVICE_DAY_START_HOUR = 5;
 /** Used when the house's clock is unknown. */
 export const NO_ZONE_HOURS = 12;
-/** The guest reply's Cache-Control max-age (menu-guest-link.controller.ts). */
-export const GUEST_CACHE_SECONDS = 60;
 
 type Db = { from: (table: string) => any };
 

@@ -202,6 +202,19 @@ describe('the list', () => {
     expect(within(rows[0]).queryByTestId('person-unsent')).toBeNull();
   });
 
+  it('a person whose newest letter did not arrive says one thing: it left and did not arrive (B5 walk)', async () => {
+    routes['/mail/people'] = () => ({
+      people: [person(3, { lastLine: 'Six cases, as every week.', lastDirection: 'outbound', waiting: false, unsentStatus: 'did_not_arrive' })],
+      next: null,
+      storedKinds: ['vendor'],
+    });
+    mount();
+    const [row] = await screen.findAllByTestId('mail-person');
+    expect(row).toHaveTextContent('Did not arrive');
+    expect(within(row).getByTestId('person-unsent')).toHaveTextContent('A letter from the house left but did not arrive');
+    expect(row).not.toHaveTextContent(/not been sent|not sent/);
+  });
+
   // r21: strangers and held letters are mail too. "Who is writing" sits
   // under the people list, and only there: a person's threads, a thread and
   // the setup are their own views.

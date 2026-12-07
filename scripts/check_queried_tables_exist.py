@@ -201,8 +201,12 @@ HAS_CLIENT_RE = re.compile(
 MIGRATIONS_DIR = "supabase/migrations"
 
 # Test files describe fixtures, not production queries. A spec that mocks
-# `.from("whatever")` is not evidence the schema needs `whatever`.
-TS_SKIP_RE = re.compile(r"(\.spec\.tsx?$|\.test\.tsx?$|/__tests__/|/__mocks__/|/e2e/)")
+# `.from("whatever")` is not evidence the schema needs `whatever`. A
+# `*.testing.ts` file is a spec's shared fake (the gateway names them so, six
+# on 2026-12-05) and is skipped for the same reason: dishes.testing.ts's fake
+# `rpc(name, args)` answering `opts.rpc(name, args)` read as an unresolvable
+# rpc call site.
+TS_SKIP_RE = re.compile(r"(\.spec\.tsx?$|\.test\.tsx?$|\.testing\.tsx?$|/__tests__/|/__mocks__/|/e2e/)")
 PY_SKIP_RE = re.compile(r"(/tests?/|/venv/|/__pycache__/|/site-packages/|_test\.py$|^test_)")
 
 # Sanity floor for the SQL parse. The baseline alone defines 172 tables; if this
@@ -355,7 +359,32 @@ KNOWN_MISSING_FUNCTIONS: dict[str, str] = {}
 # so all twelve are already in the queried set from the map literal itself and
 # are checked against migrations there. The module is dev-only and returns 404
 # under NODE_ENV=production, so if it is ever deleted this should go back to 24.
-DYNAMIC_CEILING = 26
+# 2026-12-04, raised 26 -> 35 for NINE sites the merge train's B2 batch (the
+# menu and drinks lanes) carries. Measured 26 on origin/main a38da2218 and 43
+# on B2; eight of the seventeen were a module-level `const TABLE = "..."` in
+# two files, ambiguous repo-wide (two values for one name), so they were
+# renamed apart (ONBOARDING_PROGRESS_TABLE, SOMMELIER_CONVERSATIONS_TABLE) and
+# now resolve. The nine left each take one of a few literals named in the same
+# file, so every name they can take is already checked there:
+#   - item-use-counts.service.ts `client.from(table)`: a paged reader over a
+#     parameter its callers pass as literals.
+#   - recipe-sale.ts `client.rpc(fn, args)`: the injected reader's rpc pass-through.
+#   - house-ids.ts `client.from(table)`: `table: "providers" | "procurement_orders"`.
+#   - dishes.service.ts `from(o.pointer)` / `from(o.table)`: a loop over a
+#     two-row literal (recipe_current_dish/dishes, recipe_current/cocktails).
+#   - loose-lines.service.ts `from(o.current)` / `from(o.owners)`: the same
+#     drink/dish pair.
+#   - taste.service.ts `from(table)`: restaurant_inventory | cocktails | dishes
+#     by kind; and `from(kind === 'cocktail' ? 'recipe_current' : 'recipe_current_dish')`.
+# 2026-12-05, raised 35 -> 36 for ONE site the merge train's B5 batch carries
+# (measured 37 on B5 at 64cf370d7; the 37th, dishes.testing.ts `.rpc(name)`,
+# was a spec's fake and left the count when `*.testing.ts` joined the skipped
+# test files above):
+#   - pos-hub/day-import.ts `client.from(table)`: a loop over the literal
+#     tuple ["inventory_transactions", "pour_events"] as const, because a
+#     till line drew stock if EITHER table holds its key; both names are
+#     literals in the same statement and are queried literally elsewhere.
+DYNAMIC_CEILING = 36
 
 
 # ---------------------------------------------------------------------------
@@ -662,6 +691,117 @@ DROP_FUNCTION_RE = re.compile(
     r"\bDROP\s+FUNCTION\s+(?:IF\s+EXISTS\s+)?(?:\"?public\"?\.)?\"?([a-zA-Z_][a-zA-Z0-9_]*)\"?",
     re.I,
 )
+# A function is one OVERLOAD per argument list, not one name (B4 merge train,
+# 2026-12-05). The batch first dropped main's 10-argument return_glass_pour
+# overload beside the 6-argument one 20290406100700 creates; read by name
+# alone, that DROP took the 6-argument function with it, and the guard said no
+# migration defines a function the local stack shows defined. (The drop is now
+# deferred past the deploy window, tech-debt.d/2026-12-05-train-04-inventory-
+# invoices.md; it will land as its own migration and hit the same case.) The replay now keeps an argument-type signature
+# per CREATE and resolves a DROP that names an argument list as Postgres does,
+# erring only toward "dropped": see _drop_overload.
+_PG_TYPE_ALIASES = {
+    "int": "integer", "int4": "integer", "int8": "bigint", "int2": "smallint",
+    "bool": "boolean", "float8": "double precision", "float4": "real",
+    "decimal": "numeric", "varchar": "character varying", "char": "character",
+    "timestamptz": "timestamp with time zone",
+    "timestamp": "timestamp without time zone",
+    "timetz": "time with time zone", "time": "time without time zone",
+}
+_PG_MULTIWORD_TYPES = (
+    "double precision", "timestamp with time zone", "timestamp without time zone",
+    "time with time zone", "time without time zone", "character varying", "bit varying",
+)
+_PG_ARG_MODES = ("in", "out", "inout", "variadic")
+
+
+def _split_top_level(text: str) -> list[str]:
+    parts, depth, cur = [], 0, []
+    for ch in text:
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+        if ch == "," and depth == 0:
+            parts.append("".join(cur))
+            cur = []
+        else:
+            cur.append(ch)
+    if "".join(cur).strip():
+        parts.append("".join(cur))
+    return parts
+
+
+def _arg_list_after(stmt: str, pos: int) -> str | None:
+    """The text inside the parentheses that open at or after `pos`, or None."""
+    i = pos
+    while i < len(stmt) and stmt[i] in " \t\r\n\"":
+        i += 1
+    if i >= len(stmt) or stmt[i] != "(":
+        return None
+    depth = 0
+    for j in range(i, len(stmt)):
+        if stmt[j] == "(":
+            depth += 1
+        elif stmt[j] == ")":
+            depth -= 1
+            if depth == 0:
+                return stmt[i + 1 : j]
+    return None
+
+
+def _signature(args: str) -> tuple[str, ...] | None:
+    """The identity argument types of an argument list, normalised; None if unreadable."""
+    sig: list[str] = []
+    for raw in _split_top_level(args):
+        part = re.split(r"\s+(?:default\b|=)", raw.strip(), maxsplit=1, flags=re.I)[0]
+        part = re.sub(r"\s+", " ", part.strip().lower())
+        if not part:
+            return None
+        words = part.split(" ")
+        mode = "in"
+        if words[0] in _PG_ARG_MODES:
+            mode = words.pop(0)
+        if not words:
+            return None
+        rest = " ".join(words)
+        if not any(rest.startswith(t) for t in _PG_MULTIWORD_TYPES) and len(words) > 1:
+            rest = " ".join(words[1:])  # the first word is the argument's name
+        rest = re.sub(r"\s*\([^)]*\)", "", rest).strip().split(".")[-1].strip('"')
+        array = rest.endswith("[]")
+        base = rest[:-2].strip() if array else rest
+        base = _PG_TYPE_ALIASES.get(base, base)
+        if not re.match(r"^[a-z_][a-z0-9_ ]*$", base):
+            return None
+        if mode != "out":
+            sig.append(base + ("[]" if array else ""))
+    return tuple(sig)
+
+
+def _drop_overload(sigs: dict, name: str, args: str | None) -> None:
+    """Replay `DROP FUNCTION name[(args)]` the way Postgres resolves it.
+
+    No argument list, or one this cannot read: every overload goes (the
+    behaviour before overloads were tracked). A list matching a known
+    overload: that one goes. A list whose ARGUMENT COUNT matches no known
+    overload: nothing goes -- no alias normalisation can change a count, so
+    Postgres has no such function either and `IF EXISTS` makes it a no-op.
+    Same count, different types: every overload goes, since an alias this
+    does not normalise could be hiding a real match. Every doubt resolves
+    toward "dropped", so the guard can only ever fail more, never pass more.
+    """
+    known = sigs.get(name)
+    if not known:
+        return
+    sig = _signature(args) if args is not None else None
+    if sig is None:
+        known.clear()
+    elif sig in known:
+        known.discard(sig)
+    elif any(k is None or len(k) == len(sig) for k in known):
+        known.clear()
+
+
 # Non-public schemas are not PostgREST's `public` namespace and are skipped.
 QUALIFIED_OTHER_SCHEMA_RE = re.compile(
     r"\b(auth|storage|extensions|realtime|vault|net|cron)\.", re.I
@@ -682,7 +822,7 @@ def declared_relations(
     undoes them.
     """
     relations: set[str] = set()
-    functions: set[str] = set()
+    sigs: dict[str, set] = {}
     files = sorted(p for p in migrations.glob("*.sql") if p.name not in exclude)
     for f in files:
         text = strip_sql_comments(f.read_text(encoding="utf-8", errors="replace"))
@@ -708,9 +848,13 @@ def declared_relations(
                     if re.match(r"^[a-zA-Z_][a-zA-Z0-9_]*$", name):
                         relations.discard(name.lower())
             for m in CREATE_FUNCTION_RE.finditer(stmt):
-                functions.add(m.group(1).lower())
+                args = _arg_list_after(stmt, m.end())
+                sigs.setdefault(m.group(1).lower(), set()).add(
+                    _signature(args) if args is not None else None
+                )
             for m in DROP_FUNCTION_RE.finditer(stmt):
-                functions.discard(m.group(1).lower())
+                _drop_overload(sigs, m.group(1).lower(), _arg_list_after(stmt, m.end()))
+    functions = {name for name, known in sigs.items() if known}
     return relations, functions, len(files)
 
 
@@ -1106,6 +1250,39 @@ def self_test() -> int:  # noqa: PLR0915  (a flat list of cases reads better her
             and nfiles == SELFTEST_BASE_FILES + 1,
             f"{len(full_rels)} rels, {len(full_fns)} fns, {nfiles} files",
         )
+        # A DROP that names one overload's signature keeps the others.
+        ov = tmp / "overloads"
+        ov.mkdir()
+        (ov / "20260101000000_two.sql").write_text(
+            "create function public.give_back(p_a uuid, p_b text, p_c int default 1, out p_d int) "
+            "returns int as $$ begin p_d := 1; end $$ language plpgsql;\n"
+            "create function public.give_back(uuid, integer, integer, uuid) "
+            "returns void as $$ begin end $$ language plpgsql;\n"
+            "create function public.only_one(p uuid, q numeric(10,2)) "
+            "returns void as $$ begin end $$ language plpgsql;\n",
+            encoding="utf-8",
+        )
+        (ov / "20260101000001_drop.sql").write_text(
+            "drop function if exists public.give_back(uuid, integer, integer, uuid);\n"
+            "drop function public.only_one(uuid, numeric(10,2));\n",
+            encoding="utf-8",
+        )
+        _r, ov_fns, _n = declared_relations(ov)
+        check(
+            "a DROP naming one overload keeps the other; naming the only one drops the name",
+            "give_back" in ov_fns and "only_one" not in ov_fns,
+            f"fns={sorted(ov_fns)}",
+        )
+        (ov / "20260101000002_drop_all.sql").write_text(
+            "drop function public.give_back;\n", encoding="utf-8"
+        )
+        _r, ov_fns, _n = declared_relations(ov)
+        check(
+            "a DROP naming no signature drops every overload",
+            "give_back" not in ov_fns,
+            f"fns={sorted(ov_fns)}",
+        )
+
         rels, fns, used, skipped = introduced_relations(
             mig, [f"{MIGRATIONS_DIR}/20260902190000_pr.sql"]
         )
@@ -1309,6 +1486,44 @@ def self_test() -> int:  # noqa: PLR0915  (a flat list of cases reads better her
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
+    # -- D. a DROP FUNCTION names one overload, not a name (B4, 2026-12-05) ---
+    print("\n== D. function overloads in the migration replay")
+    otmp = pathlib.Path(tempfile.mkdtemp(prefix="cqte-overload-"))
+    try:
+        def fns_after(*sql: str) -> set[str]:
+            for old in otmp.glob("*.sql"):
+                old.unlink()
+            for i, text in enumerate(sql):
+                (otmp / f"2026010100000{i}_m.sql").write_text(text, encoding="utf-8")
+            return declared_relations(otmp)[1]
+
+        two = (
+            "create function public.f(p_a uuid, p_b int default 1) returns void as $$ begin end $$ language plpgsql;\n"
+            "create function public.f(uuid, integer, text) returns void as $$ begin end $$ language plpgsql;\n"
+        )
+        check(
+            "dropping one of two overloads by its argument types keeps the name",
+            "f" in fns_after(two, "drop function if exists public.f(uuid, integer, text);\n"),
+        )
+        check(
+            "dropping both overloads removes the name (the case above discriminates)",
+            "f" not in fns_after(two, "drop function public.f(uuid, integer, text);\ndrop function public.f(uuid, int4);\n"),
+        )
+        check(
+            "a DROP with no argument list removes every overload",
+            "f" not in fns_after(two, "drop function if exists public.f;\n"),
+        )
+        check(
+            "a DROP of an argument count no overload has is a no-op, as in Postgres",
+            "f" in fns_after(two, "drop function if exists public.f(uuid, uuid, uuid, uuid);\n"),
+        )
+        check(
+            "same count, unmatched types: the doubt resolves toward 'dropped'",
+            "f" not in fns_after(two, "drop function if exists public.f(text, text, text);\n"),
+        )
+    finally:
+        shutil.rmtree(otmp, ignore_errors=True)
+
     print()
     if failures:
         print(f"SELF-TEST FAILED — {len(failures)} case(s): {', '.join(failures)}")
@@ -1449,7 +1664,6 @@ def main() -> int:
             print(f"== merge-aware mode against '{args.base}': CANNOT CHECK")
             print(f"   {exc}")
             blocked.append(f"--base '{args.base}': {exc}")
-            pr_files, pr_skipped = [], []
         else:
             print(
                 f"== merge-aware: this PR adds {len(pr_files)} migration file(s) "

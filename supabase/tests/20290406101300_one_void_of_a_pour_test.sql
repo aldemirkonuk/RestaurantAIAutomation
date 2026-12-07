@@ -14,7 +14,8 @@ create function pg_temp.ml() returns bigint language sql as $$
 do $$
 declare r jsonb; before bigint;
 begin
-  -- O1: one definition, the sale-keyed one.
+  -- O1: one definition, the sale-keyed one (strict again since
+  -- 20290406105500 dropped the ml-based overload B4 kept for its deploy window).
   if (select count(*) from pg_proc where proname = 'return_glass_pour') <> 1 then
     raise exception 'O1: expected one return_glass_pour, got %', (select count(*) from pg_proc where proname = 'return_glass_pour');
   end if;

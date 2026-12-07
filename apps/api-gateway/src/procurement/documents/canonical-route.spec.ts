@@ -1,5 +1,7 @@
 import { HttpException } from "@nestjs/common";
 import { DocumentsController } from "./documents.controller";
+import { TR_WINE_INVOICE } from "../canonical/__fixtures__/synthetic-documents";
+import { runInvariants } from "../canonical/canonical-invariants";
 
 /**
  * `GET /procurement/documents/:id/canonical` — ADR 0104 D12 slice 2,
@@ -43,7 +45,8 @@ describe("DocumentsController.canonicalDocument", () => {
   const spine = { forDocument: jest.fn() };
   const corrections = { correctionLog: jest.fn() };
 
-  const user = { userId: "u1", restaurantId: "rest-1" };
+  // An owner: the whole object. The staff half is the describe at the end.
+  const user = { userId: "u1", restaurantId: "rest-1", role: "owner" };
 
   const spineDoc = (id: string, role: string, selected = false) => ({
     documentId: id,
@@ -253,5 +256,64 @@ describe("DocumentsController.canonicalDocument", () => {
     });
     const res: any = await controller.canonicalDocument("doc-1", user);
     expect(res.notes).toHaveLength(1);
+  });
+  /**
+   * B4 merge-train verify 3 (2026-12-05): staff read every price, tax and total
+   * on a paper through this route (₺10.800,00 / ₺1.800,00 in the walk) while
+   * `GET :id` withheld them. The route stays open to staff — the door frame
+   * counts from it — and the amounts are cut.
+   */
+  describe("a session that does not hold the house's money", () => {
+    const PAPER = { ...TR_WINE_INVOICE, layer3: { ...TR_WINE_INVOICE.layer3, verdicts: runInvariants(TR_WINE_INVOICE) } };
+    const moneyLog = {
+      revision: 2,
+      kind: "correction",
+      path: "lines[0].netPrice",
+      label: "Unit price",
+      before: { value: 240, as_printed: "240,00", source: "extracted", confidence: null, revision: 1 },
+      after: { value: 180, as_printed: "180,00", source: "human_corrected", confidence: null, revision: 2 },
+      reason: "re-read",
+      correctedBy: null,
+      correctedByName: null,
+      correctedAt: "2026-12-05T10:00:00Z",
+    };
+    beforeEach(() => {
+      canonical.buildFromDocumentId.mockResolvedValue({ ok: true, value: PAPER });
+      spine.forDocument.mockResolvedValue({
+        ok: true,
+        value: [spineRow("dl-1", [spineDoc("doc-po", "purchase_order"), spineDoc("doc-1", "invoice", true)])],
+      });
+      corrections.correctionLog.mockResolvedValue({ ok: true, value: [moneyLog] });
+    });
+
+    it.each(["staff", null, "sommelier"])("role %s: amounts blanked, shape kept, said at the root", async (role) => {
+      const res: any = await controller.canonicalDocument("doc-1", { ...user, role } as never);
+      expect(res.amountsWithheld).toBe(true);
+      const l1 = res.canonical.layer1;
+      expect(l1.lines.length).toBe(PAPER.layer1.lines.length);
+      for (const l of l1.lines) {
+        expect(l.netPrice.value).toBeNull();
+        expect(l.netAmount.value).toBeNull();
+        expect(l.quantity.value).not.toBeNull();
+      }
+      for (const t of Object.values(l1.totals) as any[]) expect(t.value).toBeNull();
+      for (const v of l1.vatBreakdown) expect(v.taxAmount.value).toBeNull();
+      expect(JSON.stringify(res)).not.toMatch(/4\.392,00|3\.600,00|732,00/);
+      expect(res.siblings[0]).not.toHaveProperty("total");
+      for (const d of res.deliveries[0].documents) expect(d).not.toHaveProperty("total");
+      expect(res.corrections[0].after.value).toBeNull();
+      expect(res.corrections[0].reason).toBe("re-read");
+      // Not money, and the door's: still here.
+      expect(res.original.imageUrl).toBe("https://example.invalid/signed");
+      expect(res.canonical.layer3.tiesOut).toBe(PAPER.layer3.tiesOut);
+    });
+
+    it.each(["owner", "manager", "admin"])("role %s: the whole object, no flag", async (role) => {
+      const res: any = await controller.canonicalDocument("doc-1", { ...user, role } as never);
+      expect(res.amountsWithheld).toBeUndefined();
+      expect(res.canonical).toBe(PAPER);
+      expect(res.siblings[0].total).toBe(170.4);
+      expect(res.corrections[0].after.value).toBe(180);
+    });
   });
 });

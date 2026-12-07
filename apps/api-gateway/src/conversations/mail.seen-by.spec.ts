@@ -25,7 +25,7 @@ const letters = [
   { id: "L1", provider_id: VENDOR, provider_name: "Fikri", direction: "inbound", channel: "email", message_text: "Hello", status: "DELIVERED", received_at: "2027-01-05 09:00:00+00", created_at: "2027-01-05 09:00:00+00", at: "2027-01-05 09:00:00+00", thread_subject: "Prices", thread_waiting: true },
 ];
 const marks = [
-  { user_id: AYSE, seen_through: "2027-01-05 11:00:00+00" },
+  { user_id: AYSE, seen_through: "2027-01-05 11:00:00+00", seen_at: "2027-01-06 14:02:00+00" },
   { user_id: MEHMET, seen_through: "2027-01-05 09:00:00+00" },
   { user_id: STAFF, seen_through: "2027-01-05 11:00:00+00" },
   { user_id: GONE, seen_through: "2027-01-05 11:00:00+00" },
@@ -81,8 +81,10 @@ describe("who in the house has seen a thread", () => {
   it("names the current owners and managers who were shown it, the viewer, staff and the departed left out", async () => {
     const page = await open("owner");
     expect(page.seenBy).toEqual([
-      { name: "Ayşe", at: "2027-01-05 11:00:00+00", current: true },
-      { name: "Mehmet", at: "2027-01-05 09:00:00+00", current: false },
+      // `at` is when they were shown it (seen_at), never the letter's time (seen_through);
+      // a mark without it is named with no time rather than the letter's.
+      { name: "Ayşe", at: "2027-01-06 14:02:00+00", current: true },
+      { name: "Mehmet", at: null, current: false },
     ]);
     expect(queries.find((q) => q.name === "mail_thread_seen_by")?.payload).toEqual({
       p_restaurant_id: HOUSE,

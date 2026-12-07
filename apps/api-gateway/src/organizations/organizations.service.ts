@@ -6,7 +6,6 @@ import {
   InternalServerErrorException,
   Logger,
   NotFoundException,
-  ConflictException,
   Optional,
   ServiceUnavailableException,
 } from "@nestjs/common";

@@ -57,6 +57,8 @@ const SETTLED_PAGE = 1000;
 const SETTLED_READ_PAGES = 5;
 
 const ML_PER_OZ = 29.5735;
+/** A house item id's shape; anything else is refused before it reaches Postgres. */
+const UUID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function roundOz(ml: number): number {
   return Math.round((ml / ML_PER_OZ) * 10) / 10;
@@ -1223,7 +1225,22 @@ export class InventoryService {
     };
   }
 
+  /**
+   * One house item (B4 merge-train verify, 2026-12-05). A missing item was a
+   * 500 ("Cannot coerce the result to a single JSON object", `.single()` on no
+   * row) and a malformed id another ("invalid input syntax for type uuid"),
+   * both measured on the local stack. An id that is not a uuid is now a 400
+   * and an item this house does not hold a 404, each in words; only a failed
+   * read is a 500. The library's `name` is read too, so a titled wine with no
+   * house alias no longer answers `wineName: null`.
+   */
   async getInventoryItem(restaurantId: string, itemId: string) {
+    if (!UUID_SHAPE.test(itemId ?? "")) {
+      throw new HttpException(
+        `"${String(itemId ?? "").slice(0, 40)}" is not an item id, so nothing was read.`,
+        HttpStatus.BAD_REQUEST,
+      );
+    }
     const client = this.dbService.getClient();
 
     const { data, error } = await client
@@ -1231,16 +1248,27 @@ export class InventoryService {
       .select(
         `
         *,
-        master_wine_library (bottle_size_ml),
+        master_wine_library (bottle_size_ml, name),
         restaurants!restaurant_inventory_restaurant_id_fkey (default_pour_ml, measurement_unit)
       `,
       )
       .eq("restaurant_id", restaurantId)
       .eq("id", itemId)
-      .single();
+      .maybeSingle();
 
-    if (error) throw error;
-    return data ? this.mapInventoryItem(data) : null;
+    if (error) {
+      throw new HttpException(
+        `The item could not be read: ${error.message}`,
+        HttpStatus.INTERNAL_SERVER_ERROR,
+      );
+    }
+    if (!data) {
+      throw new HttpException(
+        "This house holds no item with that id.",
+        HttpStatus.NOT_FOUND,
+      );
+    }
+    return this.mapInventoryItem(data);
   }
 
   /**

@@ -22,7 +22,7 @@
  */
 
 import { useEffect, useRef } from 'react';
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData, type QueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData, type QueryClient } from '@tanstack/react-query';
 import { useAuth } from '../../../contexts/AuthContext';
 import { apiClient } from '../../../services/api/client';
 import { integrationsApi } from '../../../services/api/integrations';
@@ -40,6 +40,7 @@ import type {
   SeenMark,
 } from './mail-format';
 import { READ_ALL_ID } from './mail-format';
+import { MAIL_INTAKE_ROUTE_LIVE } from './mail-intake-route';
 import { headWentBack, mergePeopleHead, mergeThreadHead, mergeThreadsHead } from './mail-merge';
 
 export const MAIL_POLL_MS = 30_000;
@@ -191,6 +192,21 @@ export function useMailListsFollowSummary(summary: MailSummary | null | undefine
 }
 
 /**
+ * keepPreviousData, within one kind and one show only (r108 g7): the last list
+ * stands in while a new term is read, and nothing else ever does. Another kind's
+ * pages narrowed to this kind leave nothing, and everyone's list standing in
+ * under "No answer yet" would say all of them owe the house a reply, so across
+ * a kind or a show the read is pending, not a stand-in. The list it lends is a
+ * real earlier read (scripts/check_no_seeded_defaults.py S2), never a seed.
+ */
+function keepPreviousDataWithinShow(kind: MailKindFilter, awaiting: boolean, mine: boolean) {
+  return <T>(previous: T | undefined, previousQuery?: { queryKey: readonly unknown[] }): T | undefined =>
+    previousQuery?.queryKey[4] === kind && previousQuery?.queryKey[5] === awaiting && previousQuery?.queryKey[6] === mine
+      ? keepPreviousData(previous)
+      : undefined;
+}
+
+/**
  * GET /mail/people, cursor-paged; "Show older people" appends the next page.
  * `search` (r28 mail gap 16) is the trimmed term, '' for none: the server
  * searches, so a person past the first page is found too. While a new term
@@ -201,12 +217,7 @@ export function useMailPeople(waitingOnly: boolean, search = '', kind: MailKindF
   return useInfiniteQuery<MailPeoplePage>({
     queryKey: mailKeys.people(house, waitingOnly, search, kind, awaiting, mine),
     initialPageParam: null as string | null,
-    // The last list stands in only within one kind and one show (r108 g7): another kind's pages narrowed to this kind
-    // leave nothing, and everyone's list standing in under "No answer yet" would say all of them owe the house a reply.
-    placeholderData: (previous, previousQuery) =>
-      previousQuery?.queryKey[4] === kind && previousQuery?.queryKey[5] === awaiting && previousQuery?.queryKey[6] === mine
-        ? previous
-        : undefined,
+    placeholderData: keepPreviousDataWithinShow(kind, awaiting, mine),
     queryFn: ({ pageParam }) => fetchPeoplePage(waitingOnly, search, kind, pageParam ? String(pageParam) : null, awaiting, mine),
     getNextPageParam: (last) => last.next ?? undefined,
     enabled: Boolean(house),
@@ -373,8 +384,10 @@ export function useStopReadingAll() {
 const intakeKey = (house: string) => ['mail-intake', house] as const;
 
 /**
- * GET /communications/letters/intake, read only while the intake sheet is open.
- * A 404 or 403 (route not deployed yet, or staff) is `absent`, which the sheet
+ * GET /communications/letters/intake, read only while the intake sheet is open
+ * and only once the gateway serves it (`MAIL_INTAKE_ROUTE_LIVE`; until then
+ * nothing is asked and the record is `absent`).
+ * A 404 or 403 (route not deployed, or staff) is `absent`, which the sheet
  * words as it always did; any other error is `failed`, which it never words as
  * "none". While the read is pending the sheet shows `absent`'s words.
  */
@@ -383,7 +396,7 @@ export function useMailIntake(enabled: boolean): IntakeRead {
   const q = useQuery<MailIntakeResponse>({
     queryKey: intakeKey(house),
     queryFn: async () => (await apiClient.get<MailIntakeResponse>('/communications/letters/intake')).data,
-    enabled: Boolean(house) && enabled,
+    enabled: Boolean(house) && enabled && MAIL_INTAKE_ROUTE_LIVE,
     retry: false,
     staleTime: 15_000,
   });

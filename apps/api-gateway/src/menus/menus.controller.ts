@@ -396,7 +396,7 @@ export class MenuVersionsController {
   @ApiOperation({
     summary: "Mark a line of the current menu sold out for today, or clear the mark - any member of the house",
     description:
-      "r112 menu-g1. Body {soldOut: boolean}. The mark ends at the house's next 05:00 (now + 12 h, said, when the house has no time zone). Setting a live mark again, or clearing no mark, writes nothing (changed: false). 404 for a line that is not this house's; 409 for a line taken off the menu or on a menu that is not current. The guest link says 'Sold out today' within its 60 s cache; the printed menu ignores the mark.",
+      "r112 menu-g1. Body {soldOut: boolean}. The mark ends at the house's next 05:00 (now + 12 h, said, when the house has no time zone). Setting a live mark again, or clearing no mark, writes nothing (changed: false). 404 for a line that is not this house's; 409 for a line taken off the menu or on a menu that is not current. The guest link says 'Sold out today' on its next read (the guest reply is not cached); the printed menu ignores the mark.",
   })
   @ApiResponse({ status: 403, description: "The caller is not a member of this restaurant." })
   @ApiResponse({ status: 409, description: "The line is not on the current menu. Nothing was changed." })
@@ -583,11 +583,15 @@ export class OnboardingController {
   @ApiOperation({
     summary: "The setup of the house this session is in",
     description:
-      "Read from the house's own tables every time: a menu read, a menu made current, a supplier, an invite (or, while there is none, the person's own \"No team yet\": no_team_yet). A GET writes nothing. activated = the house has a current menu with a live line. next_steps (goods_listed, goods_counted = an active good someone has counted, mailbox_connected, mailbox_sends = a live Gmail grant to send, mailbox_reads = a live Gmail reading grant AND the house's reading switch on, invoice: none/waiting/checked, money_set = the house states its money) lead past the menu to the house's costs; they never decide completed_at or activated, and a fact whose read failed is null, not false. 404 when the session is in no house.",
+      "Read from the house's own tables every time: a menu read, a menu made current, a supplier, an invite (or, while there is none, the person's own \"No team yet\": no_team_yet). A GET writes nothing. activated = the house has a current menu with a live line. next_steps (goods_listed, goods_counted = an active good someone has counted, mailbox_connected, mailbox_sends = a live Gmail grant to send, mailbox_reads = a live Gmail reading grant AND the house's reading switch on, invoice: none/waiting/checked, money_set = the house states its money) lead past the menu to the house's costs; they never decide completed_at or activated, and a fact whose read failed is null, not false. A person with no setup row still gets the house's setup (id null). A session in no house gets 200 with an empty body (the web reads it as null): this is asked on every page's cold load, and a 404 there is logged by the browser on every route.",
   })
   async getProgress(
     @CurrentUser() user: { userId: string; restaurantId?: string },
   ) {
+    // No house: no setup to read is an answer, not an error (merge train B2,
+    // onboarding-progress.no-row.http.spec.ts). The service still refuses a
+    // houseless read when called directly; the route answers it here.
+    if (!user.restaurantId) return null;
     return this.menusService.getOnboardingProgress(
       user.userId,
       user.restaurantId,

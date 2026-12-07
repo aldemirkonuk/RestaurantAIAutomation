@@ -45,6 +45,19 @@ function rowsOrThrow(result: PromiseSettledResult<any>, table: string): any[] {
   return result.value.data || [];
 }
 
+/**
+ * A house good whose stock is a count of bottles: a drink (not `food` or
+ * `supply`) whose unit is a bottle, or none recorded (the ledger's own
+ * default, 20260903171000). Grams, millilitres, each, packs, cases and kegs
+ * are not bottles.
+ */
+export function countsAsBottles(row: { kind?: string | null; uom?: string | null }): boolean {
+  const kind = (row.kind ?? "").toLowerCase();
+  if (kind === "food" || kind === "supply") return false;
+  const uom = (row.uom ?? "").toLowerCase();
+  return uom === "" || uom === "bottle";
+}
+
 /** The value of a settled call that is not a Supabase read, or its throw. */
 function valueOrThrow<T>(result: PromiseSettledResult<T>): T {
   if (result.status === "rejected") throw result.reason;
@@ -1171,12 +1184,16 @@ export class DashboardService {
     try {
       const [inventoryResult, lowStockResult, ordersResult, zoneResult] =
         await Promise.allSettled([
-          client
-            .from("restaurant_inventory")
-            .select("id, stock_live, bottle_size_ml")
-            .eq("restaurant_id", restaurantId)
-            .is("deleted_at", null)
-            .eq("is_active", true),
+          // Whole or refused (ADR 0292): a house past 1,000 goods summed its
+          // first thousand. `kind` and `uom` say which rows are bottles.
+          readWholeWindow<any>("The house's goods for the cellar tile", () =>
+            client
+              .from("restaurant_inventory")
+              .select("id, stock_live, bottle_size_ml, kind, uom", { count: "exact" })
+              .eq("restaurant_id", restaurantId)
+              .is("deleted_at", null)
+              .eq("is_active", true),
+          ).then((rows) => ({ data: rows, error: null })),
           client
             .from("v_low_stock_items")
             .select("id")
@@ -1199,11 +1216,18 @@ export class DashboardService {
       const orders = rowsOrThrow(ordersResult, "procurement_orders");
       const zone = valueOrThrow(zoneResult);
       const totalWines = inventory.length;
-      const totalBottles = inventory.reduce(
+      // B4 verify (2026-12-05): "In the cellar" summed every good's stock as
+      // bottles, so a house with 2,000 g of flour and 12 bottles read 2,012.
+      // Only a drink kept in bottles adds (ADR 0070: the unit belongs to the
+      // item; the inventory page's opening sentence uses the same rule, B2);
+      // the rest are counted and named, never summed.
+      const bottled = inventory.filter(countsAsBottles);
+      const itemsInOtherUnits = inventory.length - bottled.length;
+      const totalBottles = bottled.reduce(
         (sum, i) => sum + (i.stock_live || 0),
         0,
       );
-      const totalVolumeMl = inventory.reduce(
+      const totalVolumeMl = bottled.reduce(
         (sum, i) => sum + (i.stock_live || 0) * (i.bottle_size_ml || 750),
         0,
       );
@@ -1250,6 +1274,8 @@ export class DashboardService {
       return {
         totalWines,
         totalBottles,
+        itemsInBottles: bottled.length,
+        itemsInOtherUnits,
         totalVolumeMl,
         totalVolumeOz,
         lowStockItems,

@@ -122,8 +122,12 @@ BEGIN
                     WHERE v.restaurant_id = p_restaurant_id AND v.user_id = g.user_id
                       AND v.person_key = 'vendor:' || p_provider_id::text
                       AND v.thread_key = g.thread_key);
+    -- A vendor key carries its provider_id (mail_thread_seen_person_key_shape,
+    -- 104600); a guest key carries none. Both move together, or the CHECK
+    -- refuses the whole refile.
     UPDATE public.mail_thread_seen s
-       SET person_key = 'vendor:' || p_provider_id::text
+       SET person_key = 'vendor:' || p_provider_id::text,
+           provider_id = p_provider_id
      WHERE s.restaurant_id = p_restaurant_id
        AND s.person_key = 'guest:' || v_address;
   END IF;
