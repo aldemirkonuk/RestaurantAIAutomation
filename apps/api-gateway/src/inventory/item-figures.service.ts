@@ -5,6 +5,7 @@ import { readHouseItem } from "./item-used-in.service";
 import { readOnOrder, type OnOrder } from "./item-on-order";
 import { houseZoneOrRefuse } from "./item-activity-days";
 import { orderByOf, type OrderBy, type StatedTerms } from "./order-by";
+import { CARRY_UNREAD, readRecipeCarry, type ItemCarry } from "./recipe-carry";
 
 /** Whether this caller sees money: owner/manager, anyone else, or a role read that failed. */
 export type MoneyView = "shown" | "staff" | "unread";
@@ -250,7 +251,16 @@ export class ItemFiguresService {
       orderBy = { readable: false, said: `When to order could not be worked out: ${(e as Error).message}` };
     }
 
-    return { waste, countGap, costTrend: COST_TREND_NOT_KEPT, onOrder, orderBy };
+    // What recipe sales drew below a whole unit, still waiting to come off
+    // On hand (r114 inventory-8). A quantity, for every role; its own failure.
+    let carry: ItemCarry;
+    try {
+      carry = await readRecipeCarry(client, restaurantId, itemId);
+    } catch {
+      carry = { readable: false, said: CARRY_UNREAD };
+    }
+
+    return { waste, countGap, costTrend: COST_TREND_NOT_KEPT, onOrder, orderBy, carry };
   }
 
   /**
