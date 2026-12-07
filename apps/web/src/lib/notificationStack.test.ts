@@ -112,14 +112,14 @@ describe("collapseStackedNotifications — low-stock bursts", () => {
 
 describe("bell sublabel for menu items (r113 menu-r113-4c)", () => {
   it("says the message under the title for menu_changed and menu_read", () => {
-    const changed = notif({ type: "menu_changed", title: "The menu changed", message: "4 prices changed" });
-    const read = notif({ type: "menu_read", title: "A menu was read", message: " 12 lines read, 2 need a look " });
+    const changed = notif({ type: "menu_changed" as any, title: "The menu changed", message: "4 prices changed" });
+    const read = notif({ type: "menu_read" as any, title: "A menu was read", message: " 12 lines read, 2 need a look " });
     expect(stackedNotificationLabel(changed)).toBe("4 prices changed");
     expect(stackedNotificationLabel(read)).toBe("12 lines read, 2 need a look");
   });
 
   it("says nothing extra when the message is blank or the type is another", () => {
-    expect(stackedNotificationLabel(notif({ type: "menu_changed", message: "   " }))).toBeNull();
+    expect(stackedNotificationLabel(notif({ type: "menu_changed" as any, message: "   " }))).toBeNull();
     expect(stackedNotificationLabel(notif({ type: "order_pending", message: "3 waiting" }))).toBeNull();
   });
 });
