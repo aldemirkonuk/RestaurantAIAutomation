@@ -1661,6 +1661,7 @@ export function InventoryCommandPage() {
         isOpen={showPosMapping}
         onClose={() => setShowPosMapping(false)}
         inventory={inventory as any}
+        canNameDish={canEditPrice /* owner or manager: the mapping write is refused for staff */}
         onChanged={() => {
           void refetchPosQueue();
           void refetchInventory();

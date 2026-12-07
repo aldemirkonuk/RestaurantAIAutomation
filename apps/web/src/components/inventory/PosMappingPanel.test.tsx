@@ -10,6 +10,8 @@ const approveProposals = vi.hoisted(() => vi.fn());
 const rejectProposal = vi.hoisted(() => vi.fn());
 const runCatalogMatch = vi.hoisted(() => vi.fn());
 const setSaleUnits = vi.hoisted(() => vi.fn());
+const upsertMapping = vi.hoisted(() => vi.fn());
+const listDishes = vi.hoisted(() => vi.fn());
 
 vi.mock("../../services/api/posHub", () => ({
   getMatchProposals,
@@ -19,7 +21,9 @@ vi.mock("../../services/api/posHub", () => ({
   rejectProposal,
   runCatalogMatch,
   setSaleUnits,
+  upsertMapping,
 }));
+vi.mock("../../services/api/recipes", () => ({ dishesApi: { list: listDishes } }));
 vi.mock("sonner", () => ({
   toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
 }));
@@ -67,6 +71,8 @@ beforeEach(() => {
   getMatchProposals.mockResolvedValue([proposal()]);
   getUnresolvedLines.mockResolvedValue(queue());
   getItemMappings.mockResolvedValue([]);
+  listDishes.mockResolvedValue([]);
+  upsertMapping.mockResolvedValue({});
   approveProposals.mockResolvedValue({
     requested: 1,
     approved: 1,
@@ -86,6 +92,12 @@ describe("PosMappingPanel", () => {
     expect(await screen.findByText(/39/)).toBeInTheDocument();
     expect(screen.getByText(/no stock/i)).toBeInTheDocument();
     expect(screen.getByText(/44/)).toBeInTheDocument();
+  });
+
+  it("says a button can be a wine, a drink or a dish, not only a wine", async () => {
+    render(<PosMappingPanel isOpen onClose={() => {}} inventory={inventory} />);
+    expect(await screen.findByText(/Confirm what each POS button sells \(a wine, a drink or a dish\)/)).toBeInTheDocument();
+    expect(screen.queryByText(/which wine each POS button is/)).toBeNull();
   });
 
   it("sends the sale unit AND volume with the approval", async () => {
@@ -142,5 +154,61 @@ describe("PosMappingPanel", () => {
     expect(
       screen.getByText(/not a claim that the\s+queue is empty/i),
     ).toBeInTheDocument();
+  });
+});
+
+describe("a food button names the dish it sells (ADR 0412)", () => {
+  const tart = { source: "simpos", external_item_id: "btn-tart", item_name: "Lemon tart", reason: "unmapped",
+    mapped_inventory_id: null, occurrences: 3, qty_total: 4, revenue_total: 36, first_seen: null, last_seen: null, line_ids: [] };
+  const dishes = [
+    { id: "d-tart", name: "Lemon tart", section: "Desserts", price: 9 },
+    { id: "d-soup", name: "Soup of the day", section: "Starters", price: 7 },
+  ];
+  const open = () => render(<PosMappingPanel isOpen onClose={vi.fn()} restaurantId="r1" inventory={inventory} />);
+
+  it("names the picked dish with is_wine false and no shelf item", async () => {
+    getUnresolvedLines.mockResolvedValue(queue({ items: [tart] }));
+    listDishes.mockResolvedValue(dishes);
+    open();
+    const pick = await screen.findByRole("combobox", { name: "Dish sold by Lemon tart" });
+    const go = screen.getByRole("button", { name: "Name the dish" });
+    expect((go as HTMLButtonElement).disabled).toBe(true);
+    await userEvent.selectOptions(pick, "d-tart");
+    await userEvent.click(go);
+    await waitFor(() => expect(upsertMapping).toHaveBeenCalledTimes(1));
+    expect(upsertMapping).toHaveBeenCalledWith(
+      { source: "simpos", external_item_id: "btn-tart", item_name: "Lemon tart", is_wine: false, inventory_id: null, dish_id: "d-tart" },
+      "r1",
+    );
+    expect(listDishes).toHaveBeenCalledWith("r1");
+  });
+
+  it("a staff session is offered no dish to name: the server refuses the write", async () => {
+    getUnresolvedLines.mockResolvedValue(queue({ items: [tart] }));
+    listDishes.mockResolvedValue(dishes);
+    render(<PosMappingPanel isOpen onClose={vi.fn()} restaurantId="r1" inventory={inventory} canNameDish={false} />);
+    expect(await screen.findByText("Lemon tart")).toBeTruthy();
+    expect(screen.queryByRole("combobox", { name: "Dish sold by Lemon tart" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Name the dish" })).toBeNull();
+  });
+
+  it("a dishes read that fails says so and offers no dish", async () => {
+    getUnresolvedLines.mockResolvedValue(queue({ items: [tart] }));
+    listDishes.mockRejectedValue(new Error("connection reset"));
+    open();
+    expect((await screen.findByTestId("pos-dishes-unread")).textContent).toContain("connection reset");
+    expect(screen.queryByRole("combobox", { name: "Dish sold by Lemon tart" })).toBeNull();
+  });
+
+  it("a button that already names a dish says its sales still queue, and offers no second dish", async () => {
+    getUnresolvedLines.mockResolvedValue(queue({ items: [tart] }));
+    listDishes.mockResolvedValue(dishes);
+    getItemMappings.mockResolvedValue([
+      { id: "m1", source: "simpos", external_item_id: "btn-tart", item_name: "Lemon tart", is_wine: false,
+        inventory_id: null, dish_id: "d-tart", master_wine_id: null, sale_unit: null, sale_volume_ml: null, updated_at: null },
+    ]);
+    open();
+    expect(await screen.findByText(/Sells Lemon tart, but its sales still queue/)).toBeTruthy();
+    expect(screen.queryByRole("combobox", { name: "Dish sold by Lemon tart" })).toBeNull();
   });
 });
