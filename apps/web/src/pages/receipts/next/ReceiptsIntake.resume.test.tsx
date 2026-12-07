@@ -72,6 +72,25 @@ describe('the desk queue on a weak signal', () => {
     expect(await screen.findByText(/filed\./)).toBeTruthy();
   });
 
+  it('papers chosen with no signal all stay listed when the signal returns', async () => {
+    api.upload.mockResolvedValue({ documentId: 'doc-1', duplicate: false, document: null });
+    setOnLine(false);
+    mount();
+    choose(new File(['%PDF-1.4 SYNTHETIC'], 'first.pdf', { type: 'application/pdf' }));
+    expect(await screen.findByText(/first\.pdf/)).toBeTruthy();
+    choose(new File(['%PDF-1.4 SYNTHETIC two'], 'second.pdf', { type: 'application/pdf' }));
+    expect(await screen.findByText(/second\.pdf/)).toBeTruthy();
+    expect(screen.getByText(/first\.pdf/)).toBeTruthy();
+    setOnLine(true);
+    act(() => {
+      window.dispatchEvent(new Event('online'));
+    });
+    await waitFor(() => expect(api.upload).toHaveBeenCalledTimes(2));
+    expect(await screen.findAllByText(/filed\./)).toHaveLength(2);
+    expect(screen.getByText(/first\.pdf/)).toBeTruthy();
+    expect(screen.getByText(/second\.pdf/)).toBeTruthy();
+  });
+
   it('shows sending 62% on a bar with no transition, then reading the paper once sent', async () => {
     let report: (p: number) => void = () => {};
     api.upload.mockImplementation((_p: unknown, onProgress: (p: number) => void) => {
