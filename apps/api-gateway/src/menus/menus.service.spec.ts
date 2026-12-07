@@ -261,6 +261,39 @@ function makeService(
 }
 
 describe("MenusService.getMenu", () => {
+  describe("changedSince (r113 menu-r113-g7)", () => {
+    const NOW = "2026-11-28T10:00:00Z";
+    const active = { id: "menu-1", restaurant_id: "rest-1", name: "Now", status: "active", made_current_at: NOW };
+    const archived = (restaurant: string, retiredAt: string | null) => ({ id: `old-${restaurant}`, restaurant_id: restaurant, status: "archived", retired_at: retiredAt });
+
+    it("names the moment when one archived menu was retired by this choice, in this house only", async () => {
+      const r = await makeService({ restaurant_menus: [active, archived("rest-1", NOW)], menu_items: [] }).getMenu("rest-1");
+      expect(r.changedSince).toBe(NOW);
+      expect(r.changedSinceUnread).toBeUndefined();
+    });
+
+    it("is null for a first menu, for another house's retirement, and for a different moment", async () => {
+      expect((await makeService({ restaurant_menus: [active], menu_items: [] }).getMenu("rest-1")).changedSince).toBeNull();
+      expect((await makeService({ restaurant_menus: [active, archived("rest-2", NOW)], menu_items: [] }).getMenu("rest-1")).changedSince).toBeNull();
+      expect((await makeService({ restaurant_menus: [active, archived("rest-1", "2026-10-01T00:00:00Z")], menu_items: [] }).getMenu("rest-1")).changedSince).toBeNull();
+    });
+
+    it("a lookup that fails says changedSinceUnread, not null alone (ADR 0020)", async () => {
+      const svc = makeService({ restaurant_menus: [active, archived("rest-1", NOW)], menu_items: [] }) as any;
+      const real = svc.dbService.supabase.from;
+      let reads = 0;
+      svc.dbService.supabase.from = (t: string) => {
+        const b = real(t);
+        if (t !== "restaurant_menus" || ++reads < 2) return b;
+        const failing: any = { select: () => failing, eq: () => failing, limit: () => failing, then: (res: any) => res({ data: null, error: { message: "timeout" } }) };
+        return failing;
+      };
+      const r = await svc.getMenu("rest-1");
+      expect(r.changedSince).toBeNull();
+      expect(r.changedSinceUnread).toBe(true);
+    });
+  });
+
   it("returns an empty shape when the restaurant has no active menu", async () => {
     const service = makeService({ restaurant_menus: [], menu_items: [] });
     const result = await service.getMenu("rest-1");
@@ -347,7 +380,7 @@ describe("MenusService line reads — a line's raw line is a holder's (ADR 0145 
     "by_glass_price", "bottle_price", "wine_library_id", "inventory_item_id", "source", "status",
     "price_flag", "price_flag_note", "created_at", "line_no", "description", "printed_marks", "printed_sizes", "printed_page", "printed_name_alt", "sold_out_until", "printed_options",
   ];
-  const ROOT_KEYS = ["menuId", "name", "status", "items"];
+  const ROOT_KEYS = ["menuId", "name", "status", "items", "changedSince"];
 
   function house() {
     const [barolo, tiramisu] = new CsvParserService().parse(CSV);

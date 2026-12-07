@@ -2285,10 +2285,14 @@ export class MenusService {
     status: string | null;
     items: Array<Record<string, unknown>>;
     rawLineWithheld?: true;
+    /** r113 menu-r113-g7: when the current menu replaced an older one (the "what changed" cue), else null. */
+    changedSince?: string | null;
+    /** True when the cue's one id-only lookup failed: the page says so (ADR 0020), it never hides the cue as "none". */
+    changedSinceUnread?: true;
   }> {
     const { data: menu, error: menuErr } = await this.dbService.supabase
       .from("restaurant_menus")
-      .select("id, name, status")
+      .select("id, name, status, made_current_at")
       .eq("restaurant_id", restaurantId)
       .eq("status", "active")
       .maybeSingle();
@@ -2307,11 +2311,30 @@ export class MenusService {
     // rows without saying so, and a long wine list is exactly that long.
     const items = await this.readLines(menu.id, restaurantId, view);
 
+    // r113 menu-r113-g7: whether this menu replaced one is known on first paint from one id-only
+    // read, so the page shows the cue at once; the diff itself is read only when it is opened.
+    const madeCurrentAt = (menu as { made_current_at?: string | null }).made_current_at ?? null;
+    let changedSince: string | null = null;
+    let changedSinceUnread = false;
+    if (madeCurrentAt) {
+      const { data: older, error: olderErr } = await this.dbService.supabase
+        .from("restaurant_menus")
+        .select("id")
+        .eq("restaurant_id", restaurantId)
+        .eq("status", "archived")
+        .eq("retired_at", madeCurrentAt)
+        .limit(1);
+      if (olderErr) changedSinceUnread = true;
+      else if (((older ?? []) as unknown[]).length > 0) changedSince = madeCurrentAt;
+    }
+
     return {
       menuId: menu.id,
       name: menu.name,
       status: menu.status,
       items,
+      changedSince,
+      ...(changedSinceUnread ? { changedSinceUnread: true as const } : {}),
       ...withheld,
     };
   }
