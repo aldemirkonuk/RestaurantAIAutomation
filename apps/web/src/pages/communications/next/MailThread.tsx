@@ -70,6 +70,7 @@ import type { MailForward } from './Compose/ForwardBits';
 import { heldLine, ReplyHoldsContext } from './held-words';
 import { LetterFiles } from './LetterFiles';
 import { LetterText } from './LetterText';
+import { FindableWords } from './FindableWords';
 import { FadeAway, MailMotionStyles, prefersReducedMotion, useArriveFocus, useEnteringKeys } from './mail-motion';
 import { QueuedPullBack } from './QueuedPullBack';
 import { SeenByLine } from './SeenByLine';
@@ -321,7 +322,7 @@ const FOLD_BUTTON = {
 } as const;
 
 /** One earlier letter, folded to a single 44 px row. */
-function FoldedLetter({ m, vendor, onOpen }: { m: MailMessage; vendor: string; onOpen: () => void }) {
+function FoldedLetter({ m, vendor, onOpen, onFound }: { m: MailMessage; vendor: string; onOpen: () => void; onFound: () => void }) {
   return (
     <li data-testid="mail-letter-folded" data-letter-id={m.id} style={{ listStyle: 'none' }}>
       <button type="button" aria-expanded={false} onClick={onOpen} className="flex items-baseline gap-2" style={FOLD_BUTTON}>
@@ -331,6 +332,7 @@ function FoldedLetter({ m, vendor, onOpen }: { m: MailMessage; vendor: string; o
         <span style={{ fontFamily: MONO, fontSize: 12, color: 'var(--ink-4, #665D50)', whiteSpace: 'nowrap' }}>{fmtWhen(letterAt(m))}</span>
         <span style={{ minWidth: 0, flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{foldedLine(m)}</span>
       </button>
+      <FindableWords text={m.text} onMatch={onFound} testId="folded-findable" />
     </li>
   );
 }
@@ -476,6 +478,14 @@ export function MailThread({
   if (shownOpen.current.key !== threadKey) shownOpen.current = { key: threadKey, ids: new Set() };
   const open = new Set([...openLettersOf(letters, head), ...shownOpen.current.ids]);
   open.forEach((id) => shownOpen.current.ids.add(id));
+  // Letters opened because the browser's find landed in them: no fade, and focus stays put,
+  // so the match stays under the highlight.
+  const foundOpen = useRef<{ key: string; ids: Set<string> }>({ key: threadKey, ids: new Set() });
+  if (foundOpen.current.key !== threadKey) foundOpen.current = { key: threadKey, ids: new Set() };
+  const unfoldFound = (ids: string[]) => {
+    ids.forEach((id) => foundOpen.current.ids.add(id));
+    setOpened({ key: threadKey, ids: new Set([...unfoldedIds, ...ids]) });
+  };
   const unfold = (ids: string[]) => {
     focusAfter.current = ids[0] ?? null;
     setOpened({ key: threadKey, ids: new Set([...unfoldedIds, ...ids]) });
@@ -748,7 +758,7 @@ export function MailThread({
                   m={r.m}
                   vendor={vendor}
                   facts={bookFacts?.get(r.m.id)}
-                  unfolded={unfoldedIds.has(r.m.id) || entering.has(r.m.id)}
+                  unfolded={(unfoldedIds.has(r.m.id) && !foundOpen.current.ids.has(r.m.id)) || entering.has(r.m.id)}
                   onTakeBack={r.m.id === undoId ? () => noReply.mutate({ id: r.m.id, marked: false }) : undefined}
                   takingBack={noReply.isPending && noReply.variables?.marked === false}
                   house={house}
@@ -767,7 +777,7 @@ export function MailThread({
                   }
                 />
               ) : r.kind === 'fold' ? (
-                <FoldedLetter key={r.m.id} m={r.m} vendor={vendor} onOpen={() => unfold([r.m.id])} />
+                <FoldedLetter key={r.m.id} m={r.m} vendor={vendor} onOpen={() => unfold([r.m.id])} onFound={() => unfoldFound([r.m.id])} />
               ) : (
                 <li key={`stack-${r.ms[0]!.id}`} data-testid="mail-letter-stack" style={{ listStyle: 'none' }}>
                   <button
@@ -778,6 +788,14 @@ export function MailThread({
                   >
                     {r.ms.length} earlier letters
                   </button>
+                  {r.ms.map((x) => (
+                    <FindableWords
+                      key={x.id}
+                      text={x.text}
+                      testId="stack-findable"
+                      onMatch={() => unfoldFound(r.ms.map((y) => y.id))}
+                    />
+                  ))}
                 </li>
               );
             })}
