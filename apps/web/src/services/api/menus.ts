@@ -486,7 +486,7 @@ export const LINK_NOT_READ = 'That page could not be read. Send a photo, a PDF o
  * the person come from the session on the gateway, so no restaurantId is sent.
  * A read that goes on in the background is waited on as a scan is.
  */
-export async function importMenuFromUrl(url: string, labels: Pick<MenuReadLabels, 'onReading'> = {}): Promise<MenuImportResult> {
+export async function importMenuFromUrl(url: string, labels: Pick<MenuReadLabels, 'onReading' | 'onReadProgress'> = {}): Promise<MenuImportResult> {
   let reply: MenuImportResult & { reading?: true }
   try {
     reply = (await apiClient.post<MenuImportResult & { reading?: true }>('/menus/import-url', { url })).data
@@ -503,7 +503,7 @@ export async function importMenuFromUrl(url: string, labels: Pick<MenuReadLabels
   }
   if (!reply.reading) return reply
   labels.onReading?.(reply.menuId)
-  return waitForRead(reply.menuId)
+  return waitForRead(reply.menuId, { onProgress: labels.onReadProgress })
 }
 
 /**
