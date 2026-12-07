@@ -99,6 +99,15 @@ describe("a paper says which drinks' cost a serve it moves (r113, DD-r111-34)", 
     expect(r.sentence).toBe("Sealing this paper moves the cost a serve of 1 of the 1 drink that use its goods.");
   });
 
+  it("a move under a cent is not a move: no +0.00, and it is not counted", async () => {
+    // 20 units sealed at 100.02 on 100: (1000 + 20 x 100.02) / 30 moves a serve by a third of a hundredth of a cent.
+    const r = await setup({ seal: { ok: true, value: { prices: [{ inventoryId: FLOUR, deliveryId: D1, unitCost: 100.02, provenance: "invoice" }], held: [], deliveryIds: [D1] } } }).read();
+    expect(r.drinks[0].change).toBeGreaterThan(0);
+    expect(r.drinks[0].change).toBeLessThan(0.005);
+    expect(r.drinks[0].sentence).toBe("Drink one: a serve costs 2.50 before and after; this paper does not move it.");
+    expect(r.sentence).toBe("Sealing this paper moves the cost a serve of 0 of the 1 drink that use its goods.");
+  });
+
   it("before is exactly what the drink's own sheet shows", async () => {
     const s = setup();
     const r = await s.read();

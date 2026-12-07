@@ -233,13 +233,13 @@ export async function readRecipeImpact(
       ? `${name}: this paper leaves the cost of a good in it where it is, so the move is not said.`
       : a == null || b == null || change == null
         ? `${name}: not every line of the drink has a price, so its cost a serve is not said before or after.`
-        : change === 0
+        : Math.round(change * 100) === 0
           ? `${name}: a serve costs ${b.toFixed(2)} before and after; this paper does not move it.`
           : `${name}: a serve goes from ${b.toFixed(2)} to ${a.toFixed(2)} (${change > 0 ? "+" : ""}${change.toFixed(2)}).`;
     drinks.push({ cocktailId: c.cocktail_id, name, goods: touched, before: b, after: a, change, sentence });
   }
   drinks.sort((x, y) => Math.abs(y.change ?? 0) - Math.abs(x.change ?? 0) || x.name.localeCompare(y.name));
-  const moved = drinks.filter((d) => d.change != null && d.change !== 0).length;
+  const moved = drinks.filter((d) => d.change != null && Math.round(d.change * 100) !== 0).length;
   return {
     drinks,
     held,
