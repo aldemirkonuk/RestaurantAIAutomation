@@ -20,13 +20,23 @@ import {
  * re-checks the house under its own lock.
  */
 
+/**
+ * What a till button sells: a drink recipe (pos_item_mappings.cocktail_id) or
+ * a dish (dish_id, ADR 0412). Both are recipe_versions; only where the current
+ * version is kept differs (recipe_current / recipe_current_dish).
+ */
+export type RecipeOwner = { kind: "cocktail"; id: string } | { kind: "dish"; id: string };
+
 /** The three things the branch needs from outside. */
 export interface RecipeSaleIo {
-  /** The house's current version of the cocktail, or null when it has none. */
+  /**
+   * The house's current version of the recipe, or null when it has none.
+   * `gone` says why a dish has none: it is not a live dish of this house.
+   */
   readRecipe(
     restaurantId: string,
-    cocktailId: string,
-  ): Promise<{ version: RecipeVersion | null; error: string | null }>;
+    owner: RecipeOwner,
+  ): Promise<{ version: RecipeVersion | null; error: string | null; gone?: boolean }>;
   /** The house-scoped read of the shelf items a recipe names (ADR 0141). */
   readShelf(
     restaurantId: string,
@@ -78,14 +88,14 @@ export async function sellRecipeLine(
   io: RecipeSaleIo,
   args: {
     restaurantId: string;
-    cocktailId: string;
+    owner: RecipeOwner;
     saleKey: string;
     serves: number;
     occurredAt: string | null;
   },
 ): Promise<RecipeSaleOutcome> {
-  const { restaurantId, cocktailId, saleKey, serves, occurredAt } = args;
-  const recipe = await io.readRecipe(restaurantId, cocktailId);
+  const { restaurantId, owner, saleKey, serves, occurredAt } = args;
+  const recipe = await io.readRecipe(restaurantId, owner);
   if (recipe.error) {
     return {
       kind: "queue",
@@ -97,7 +107,11 @@ export async function sellRecipeLine(
     return {
       kind: "queue",
       reason: "unmapped",
-      detail: "the recipe this button sells has no saved version, so no stock was moved",
+      detail: recipe.gone
+        ? "the dish this button sells is not a dish of this house any more, so no stock was moved"
+        : owner.kind === "dish"
+          ? "the dish this button sells has no recipe yet, so no stock was moved"
+          : "the recipe this button sells has no saved version, so no stock was moved",
     };
   }
   const stockedIds = [
@@ -134,7 +148,8 @@ export async function sellRecipeLine(
   }
   const { data, error } = await io.rpc(
     "record_recipe_draw",
-    drawArgs(restaurantId, saleKey, cocktailId, plan, occurredAt),
+    // A dish's draw names no cocktail; its version names the dish (ADR 0412).
+    drawArgs(restaurantId, saleKey, owner.kind === "cocktail" ? owner.id : null, plan, occurredAt),
   );
   if (error) return { kind: "failed", message: error.message ?? "no message" };
   switch (data?.status) {
@@ -207,14 +222,35 @@ export async function voidRecipeLine(
 /** The supabase-backed reads. The database re-checks the house under its lock. */
 export function supabaseRecipeIo(client: any): RecipeSaleIo {
   return {
-    async readRecipe(restaurantId, cocktailId) {
-      const cur = await client
-        .from("recipe_current")
-        .select("version_id")
-        .eq("restaurant_id", restaurantId)
-        .eq("cocktail_id", cocktailId)
-        .maybeSingle();
-      if (cur.error) return { version: null, error: `recipe_current: ${cur.error.message}` };
+    async readRecipe(restaurantId, owner) {
+      if (owner.kind === "dish") {
+        // ADR 0412 D3: a removed dish draws nothing, even with a recipe kept.
+        const dish = await client
+          .from("dishes")
+          .select("id")
+          .eq("restaurant_id", restaurantId)
+          .eq("id", owner.id)
+          .is("deleted_at", null)
+          .maybeSingle();
+        if (dish.error) return { version: null, error: `dishes: ${dish.error.message}` };
+        if (!dish.data) return { version: null, error: null, gone: true };
+      }
+      const cur =
+        owner.kind === "dish"
+          ? await client
+              .from("recipe_current_dish")
+              .select("version_id")
+              .eq("restaurant_id", restaurantId)
+              .eq("dish_id", owner.id)
+              .maybeSingle()
+          : await client
+              .from("recipe_current")
+              .select("version_id")
+              .eq("restaurant_id", restaurantId)
+              .eq("cocktail_id", owner.id)
+              .maybeSingle();
+      const curTable = owner.kind === "dish" ? "recipe_current_dish" : "recipe_current";
+      if (cur.error) return { version: null, error: `${curTable}: ${cur.error.message}` };
       if (!cur.data) return { version: null, error: null };
       const versionId = cur.data.version_id as string;
       const ver = await client

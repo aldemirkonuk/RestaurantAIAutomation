@@ -276,11 +276,11 @@ export class CatalogMatcherService {
   ): Promise<Set<string>> {
     const db = this.dbService.getClient();
     // A button mapped to a drink recipe (cocktail_id, inventory r28 gap 1
-    // slice 2) is mapped too: auto-map must never overwrite it with a shelf
-    // item it happens to match by name. Two reads, one per link, so each keeps
-    // its own server-side filter.
+    // slice 2) or a dish (dish_id, ADR 0412) is mapped too: auto-map must
+    // never overwrite it with a shelf item it happens to match by name. One
+    // read per link, so each keeps its own server-side filter.
     const mapped = new Set<string>();
-    for (const col of ["inventory_id", "cocktail_id"] as const) {
+    for (const col of ["inventory_id", "cocktail_id", "dish_id"] as const) {
       const { data, error } = await db
         .from("pos_item_mappings")
         .select("external_item_id")
