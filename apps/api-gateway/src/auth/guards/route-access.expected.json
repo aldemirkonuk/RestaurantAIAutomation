@@ -589,6 +589,7 @@
   "POST /procurement/documents (DocumentsController.upload)": "open",
   "GET /procurement/documents/arrivals (DocumentsController.arrivals)": "open",
   "GET /procurement/documents/purchases-by-category (DocumentsController.purchasesByCategory)": "open",
+  "GET /procurement/documents/deposits-held (DocumentsController.depositsHeld)": "open",
   "GET /procurement/documents/export/verified.csv/allowed (DocumentsController.exportVerifiedAllowed)": "open",
   "GET /procurement/documents/export/verified.csv (DocumentsController.exportVerified)": "open",
   "GET /procurement/documents (DocumentsController.list)": "open",

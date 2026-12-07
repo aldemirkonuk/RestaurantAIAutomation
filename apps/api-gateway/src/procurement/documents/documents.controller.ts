@@ -36,6 +36,7 @@ import {
   readClassedLines,
   readPurchasesByCategory,
 } from "./purchases-by-category";
+import { houseVendor, readDepositsHeld } from "./deposits-held";
 import {
   ApplyExtractionDto,
   CorrectFieldDto,
@@ -1643,6 +1644,45 @@ export class DocumentsController {
     } catch (e) {
       throw new HttpException(
         `${(e as Error).message}, so no purchases are shown.`,
+        HttpStatus.INTERNAL_SERVER_ERROR,
+      );
+    }
+  }
+
+  /**
+   * r113 invoices-r113-g5: the deposits each vendor holds for the house, one
+   * figure per currency (deposits-held.ts). Owner and manager only, on the
+   * same money rule as the purchases above. `vendorId` narrows to one of this
+   * house's vendors; another house's vendor is a 404, never an empty answer.
+   */
+  @Get("deposits-held")
+  @ApiOperation({
+    summary: "Deposits each vendor holds for the house, per currency (owner/manager)",
+    description:
+      "held = sum over verified invoices and credit memos of sign x deposits, in cents. A credit memo or a negative deposit line for empties returned lowers it. CRV is summed apart (back only if redeemed). Two currencies are never added.",
+  })
+  @ApiQuery({ name: "vendorId", required: false })
+  async depositsHeld(
+    @CurrentUser() user: AuthedUser,
+    @Query("vendorId") vendorId?: string,
+  ) {
+    if (!holdsHouseMoney(user.role ?? null))
+      throw new HttpException(
+        "What the vendors hold is the house's money, so an owner or a manager reads it.",
+        HttpStatus.FORBIDDEN,
+      );
+    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (vendorId !== undefined && !uuid.test(vendorId))
+      throw new HttpException("That vendor is not one of this house's.", HttpStatus.NOT_FOUND);
+    try {
+      const db = this.db.getClient();
+      if (vendorId && !(await houseVendor(db, user.restaurantId, vendorId)))
+        throw new HttpException("That vendor is not one of this house's.", HttpStatus.NOT_FOUND);
+      return await readDepositsHeld(db, user.restaurantId, vendorId);
+    } catch (e) {
+      if (e instanceof HttpException) throw e;
+      throw new HttpException(
+        `${(e as Error).message}, so no deposits are shown.`,
         HttpStatus.INTERNAL_SERVER_ERROR,
       );
     }
