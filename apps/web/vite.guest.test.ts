@@ -32,7 +32,8 @@ function closure(entry: string): { files: Set<string>; bare: Set<string> } {
     if (files.has(file)) return;
     files.add(file);
     const text = readFileSync(file, 'utf8');
-    const from = /^\s*(?:import|export)\b[^;'"]*?\bfrom\s*['"]([^'"]+)['"]|^\s*import\s+['"]([^'"]+)['"]/gm;
+    // `import type` / `export type` are erased at build: they load nothing, so they are not walked.
+    const from = /^\s*(?:import|export)\b(?!\s+type\s+(?!from\b))[^;'"]*?\bfrom\s*['"]([^'"]+)['"]|^\s*import\s+['"]([^'"]+)['"]/gm;
     for (const m of text.matchAll(from)) {
       const spec = m[1] ?? m[2];
       const next = resolveImport(file, spec);
