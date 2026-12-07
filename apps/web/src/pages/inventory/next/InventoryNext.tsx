@@ -658,7 +658,7 @@ export default function InventoryNext() {
   const exportCountSheet = () =>
     runExport<InvRow>(
       visible,
-      forHouse(words.one === 'good', [
+      forHouse(!words.bottles, [
         {
           header: 'Location',
           value: (r) => {
