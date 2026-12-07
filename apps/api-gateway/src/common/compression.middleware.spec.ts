@@ -1,17 +1,18 @@
 import * as http from "http";
 import { AddressInfo } from "net";
 import { gunzipSync } from "zlib";
+import { Logger } from "@nestjs/common";
 import { compressionMiddleware } from "./compression.middleware";
 
 type Handler = (req: http.IncomingMessage, res: http.ServerResponse) => void;
 
-async function call(handler: Handler, acceptEncoding?: string, method = "GET") {
+async function call(handler: Handler, acceptEncoding?: string, method = "GET", path = "/") {
   const server = http.createServer((req, res) => compressionMiddleware(req as never, res, () => handler(req, res)));
   await new Promise<void>((r) => server.listen(0, r));
   const { port } = server.address() as AddressInfo;
   try {
     return await new Promise<{ status: number; headers: http.IncomingHttpHeaders; body: Buffer }>((resolve, reject) => {
-      const req = http.request({ port, method, headers: acceptEncoding ? { "accept-encoding": acceptEncoding } : {} }, (res) => {
+      const req = http.request({ port, method, path, headers: acceptEncoding ? { "accept-encoding": acceptEncoding } : {} }, (res) => {
         const parts: Buffer[] = [];
         res.on("data", (d) => parts.push(d));
         res.on("end", () => resolve({ status: res.statusCode || 0, headers: res.headers, body: Buffer.concat(parts) }));
@@ -116,6 +117,24 @@ describe("compressionMiddleware", () => {
     expect(r.status).toBe(200);
     expect(r.headers["content-encoding"]).toBe("gzip");
     expect(gunzipSync(r.body).toString()).toBe(big);
+  });
+
+  it("a dropped second end logs the path with a link token scrubbed and no query", async () => {
+    const warn = jest.spyOn(Logger.prototype, "warn").mockImplementation(() => undefined);
+    try {
+      await call((_q, res) => {
+        res.setHeader("Content-Type", "application/json");
+        res.end(big);
+        res.end("{}");
+      }, "gzip", "GET", "/api/v1/calendar/feed/SECRETFEEDTOKEN/x.ics?key=SECRETQUERY");
+      const said = warn.mock.calls.map((c) => String(c[0])).join("\n");
+      expect(said).toContain("A second end of one answer was dropped");
+      expect(said).toContain("/calendar/feed/<redacted>/x.ics");
+      expect(said).not.toContain("SECRETFEEDTOKEN");
+      expect(said).not.toContain("SECRETQUERY");
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it("headers that went out while the body encoded get the plain body, not a throw", async () => {

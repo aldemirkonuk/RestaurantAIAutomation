@@ -1,5 +1,6 @@
 import { Logger } from "@nestjs/common";
 import { gzip } from "zlib";
+import { scrubUrl } from "./error-tracking/sentry.service";
 
 /**
  * Gzip for the gateway's JSON answers.
@@ -102,8 +103,10 @@ export function compressionMiddleware(req: Req, res: Res, next: Next): void {
     if (chunk && typeof chunk !== "function") chunks.push(toBuffer(chunk, enc));
     const done = [chunk, enc, cb].find((a) => typeof a === "function");
     const body = Buffer.concat(chunks);
-    // The path only: a query string can carry a token.
-    const where = () => `${req.method ?? "?"} ${(req.url ?? "?").split("?")[0]}`;
+    // The path only, scrubbed as the error tracker scrubs it: a query string
+    // can carry a token, and so can a public link's path (/calendar/feed/,
+    // /public/menus/, the unsubscribe and invite links).
+    const where = () => `${req.method ?? "?"} ${scrubUrl(req.url ?? "?")}`;
 
     // The answer is ended as far as the handler knows. Until the body goes
     // out, a second write or end is the handler's bug: said, and dropped, so

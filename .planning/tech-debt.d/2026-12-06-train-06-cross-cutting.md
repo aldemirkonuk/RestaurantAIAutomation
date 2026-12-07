@@ -113,3 +113,47 @@ those four `AnimatePresence` blocks a still-aware `initial` or swap their `m`
 for plain elements when still.
 
 **Severity:** low (only after a non-stale features failure).
+
+## Accepting a margin advice fails for a good with two master-wine rows — OPEN — 2026-12-06
+
+Gate reviewer A, delta round. The list now folds a good's rollup rows
+(`foldRollupByGood`, B6 gate fix), but the accept path in
+`apps/api-gateway/src/pricing/margin-advice.service.ts` (~429-435) still reads
+one good's rollup with `.maybeSingle()`. For a good with two master-wine rows
+that read errors, and accept answers 500 "The recorded cost could not be read;
+nothing was changed". It fails safe (nothing written) and was failing the same
+way before B6. Fix: read that good's rows and fold them the same way.
+
+**Severity:** low (a refused accept, never a wrong write).
+
+## A folded cost is rounded to cents while the ledger keeps six places — OPEN — 2026-12-06
+
+`foldRollupByGood` (`apps/api-gateway/src/inventory/fold-rollup.ts`) rounds a
+folded weighted-average cost to 2 decimals; the six-places migrations store 6.
+Only a multi-group good with a sub-cent cost differs. Margin advice now
+inherits this through the B6 gate fix, as `/inventory` already did.
+
+**Severity:** low.
+
+## One reload flag serves both stale route chunks and the motion features — OPEN — 2026-12-06
+
+Gate reviewers A and B, delta round. `reloadOnceForStaleChunk`
+(`apps/web/src/lib/lazyWithRefresh.ts`) sets `chunk_reload` before reloading,
+and only a successful lazy route load clears it. So (a) after a motion-triggered
+reload, a later stale route chunk shows an error instead of reloading until a
+route has loaded, and (b) if only the features chunk is missing after a deploy
+and a route chunk loads in the moment before the reload commits, the flag can be
+cleared and the next load reloads again. Also, a throwing `sessionStorage`
+would make the recovery itself reject. Fix: give the features path its own flag,
+cleared on a successful features load, and guard the storage calls.
+
+**Severity:** low (needs a deploy where one specific chunk is missing).
+
+## The gzip change has no decision record — OPEN — 2026-12-06
+
+B6 (PR #2195's line of perf work) adds `compressionMiddleware` to every gateway
+answer. No ADR records why gzip lives in the gateway rather than at the edge,
+or what it skips (events, ranges, small and non-text bodies). Record it with the
+post-deploy check above.
+
+**Severity:** low (a record, not a defect).
