@@ -35,15 +35,19 @@ on both paths, and say a failed restore in the answer.
 
 **Severity:** low (wrong status class; a silent failed restore is the real risk).
 
-## GET procurement/conversations/history/:id: no caller, no role gate, raw DB error — OPEN — 2026-12-06
+## GET procurement/conversations/history: staff read sent credit-claim letters outside ADR 0167 — OPEN — 2026-12-06
 
-`apps/api-gateway/src/procurement/procurement.controller.ts:1375` ships in B6
-with no web caller. Staff can read sent credit-claim letters on both the list
-and this route, outside ADR 0167's ledger refusal for staff (a role gate is
-owed on both), and its 500 forwards the raw database error message to the
-browser. Fix: gate list + route to manager/owner as ADR 0167 does, answer a
-failed read in words without the driver's message, or drop the route until a
-caller exists.
+The Letters list (`GET procurement/conversations/history`,
+`apps/api-gateway/src/procurement/procurement.controller.ts:1354`) has no role
+gate, so staff can read sent credit-claim letters (240-char clipped bodies)
+outside ADR 0167's ledger refusal for staff. This exposure predates B6. Fix:
+gate the list to manager/owner as ADR 0167 does.
+
+B6 also added a single-letter route, `GET procurement/conversations/history/:id`
+(`getConversationLetter`), with no caller, no role gate and a 500 that
+forwarded the raw database error. It was REMOVED before merge (coordinator
+decision, 2026-12-06): a whole-letter read comes back only with the screen
+that prints it, behind the same role gate.
 
 **Severity:** medium (staff read money letters outside the ledger rule).
 

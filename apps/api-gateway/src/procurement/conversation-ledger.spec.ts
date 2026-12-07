@@ -607,21 +607,4 @@ describe("the Letters list clips bodies; one letter opens whole (perf p4 s6)", (
     expect(short.draftContent).toBe("Short one");
     expect(short.bodyClipped).toBe(false);
   });
-
-  it("one letter reads whole by id, scoped to the house", async () => {
-    const { service } = serviceOver(longRows());
-    const letter = await service.getConversationLetter(REST, "long-1");
-    expect(letter.draftContent).toBe(LONG);
-    expect(letter.rollingSummary).toBe(LONG);
-    await expect(
-      service.getConversationLetter(OTHER, "long-1"),
-    ).rejects.toThrow(/not in the book/);
-  });
-
-  it("a house draft does not read through the single-letter route either", async () => {
-    const { service } = serviceOver(longRows());
-    await expect(service.getConversationLetter(REST, "hd-1")).rejects.toThrow(
-      /not in the book/,
-    );
-  });
 });
