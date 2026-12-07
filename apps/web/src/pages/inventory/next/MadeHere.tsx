@@ -13,7 +13,7 @@ import { cellMoney, EM, fmtCount, type HouseCurrency } from './useInventoryNextD
 
 const RecipeSheet = lazy(() => import('../../cellar/next/recipe/RecipeSheet'));
 
-export const MADE_NOT_COUNTED = 'Not counted on the shelf: what it is made from is';
+export const MADE_NOT_COUNTED = 'Not counted on the shelf; the goods it is made from are.';
 export const MADE_LIST_UNREAD = 'The made components could not be read just now. That is not a claim that there are none.';
 export const NOT_KNOWN = 'Not known';
 export const UNREAD_CELL = 'Could not be read';

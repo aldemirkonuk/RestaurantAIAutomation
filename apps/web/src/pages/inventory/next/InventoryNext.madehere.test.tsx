@@ -213,7 +213,7 @@ describe('Made here on /inventory', () => {
     expect(screen.queryByTestId('inventory-table')).toBeNull();
     const syrup = within(screen.getByTestId(`made-row-${SYRUP}`));
     expect(syrup.getByText('House syrup')).toBeTruthy();
-    expect(syrup.getByText('Not counted on the shelf: what it is made from is')).toBeTruthy();
+    expect(syrup.getByText('Not counted on the shelf; the goods it is made from are.')).toBeTruthy();
     expect(within(table).queryByText('Lemon tart')).toBeNull();
     // makes, drawn by, allergens, cost a batch (0.50 a serve x 4 serves = 2)
     expect(screen.getByTestId(`made-row-${SYRUP}`).textContent).toContain('2 l');
