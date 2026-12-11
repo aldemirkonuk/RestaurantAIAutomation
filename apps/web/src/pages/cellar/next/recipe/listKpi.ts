@@ -8,8 +8,9 @@
  * INVARIANT: a drink enters both sums only with a complete cost, a usable price (the SAME `pourCostShare` rule
  * as the table's column, the list tax included) and every one of its till lines read. A serve that fails any of
  * those is never in the ratio and is named in the left-out line, so the card never reads cheaper than the bar
- * poured. Given (comped) serves sit on neither side: they cost the house and brought nothing in, and they are
- * counted on the serves card instead. Unknown is never 0.
+ * poured. Given (comped) serves are poured too: each adds given_i x cost_i to the cost and nothing to the revenue
+ * (they brought nothing in), for a drink with a complete cost and every line read; a given serve that cannot be
+ * costed is named in `given.left`. Unknown is never 0.
  */
 import type { DrinkFigureRow, ListSold } from '../../../../services/api/recipes';
 import { pourCostShare } from './DrinkCards';
@@ -32,6 +33,16 @@ export interface LeftOut {
   unread: number;
 }
 
+/** The comped serves of the list's drinks: those whose cost is in the sums, and those that could not be costed. */
+export interface Given {
+  /** Given serves whose cost is in the pour cost. */
+  serves: number;
+  /** What they cost the house, to the cent. */
+  cost: number;
+  /** Given serves left out of the cost: no complete cost, or a till line unread. */
+  left: number;
+}
+
 export type Weighted =
   | { kind: 'reading' }
   /** The list was read only in part: a total over part of it is not the list's. */
@@ -48,9 +59,10 @@ export type Weighted =
       servesIn: number;
       servesSold: number;
       left: LeftOut;
+      given: Given;
     }
   /** No serve could be weighed (nothing sold, or the sales were not read): the old unweighted mean, said as such. */
-  | { kind: 'average'; pct: number | null; priced: number; why: 'nothingSold' | 'noneWeighed' | 'salesUnread'; servesSold: number; left: LeftOut };
+  | { kind: 'average'; pct: number | null; priced: number; why: 'nothingSold' | 'noneWeighed' | 'salesUnread'; servesSold: number; left: LeftOut; given: Given };
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -83,6 +95,9 @@ export function weightedFor(input: {
   let servesIn = 0;
   let servesSold = 0;
   let costedNoPrice = 0;
+  let givenServes = 0;
+  let givenCost = 0;
+  let givenLeft = 0;
   for (const d of drinks) {
     const f = figures.get(d.id);
     const exact = f?.hasRecipe && f.cost?.complete ? (f.cost.perServeExact ?? f.cost.perServe) : null;
@@ -90,6 +105,15 @@ export function weightedFor(input: {
     if (exact != null && !(share && 'pct' in share)) costedNoPrice += 1;
     if (!sold) continue;
     const s = sold[d.id];
+    // Comped serves cost what they cost: into the cost, never into the revenue.
+    const g = s && s.given > 0 ? s.given : 0;
+    if (g > 0) {
+      if (exact != null && s.unreadLines === 0) {
+        givenServes += g;
+        givenCost += g * exact;
+        costSum += g * exact;
+      } else givenLeft += g;
+    }
     // A drink with no line (or a net of refunds) above zero has no serve to weigh.
     const n = s && s.sold > 0 ? s.sold : 0;
     if (n === 0) continue;
@@ -105,11 +129,12 @@ export function weightedFor(input: {
     }
   }
   if (tax.basis === 'prices_include_tax' && tax.ratePct == null && costedNoPrice > 0) return { kind: 'noTaxRate', costed: costedNoPrice };
+  const given: Given = { serves: r3(givenServes), cost: r2(givenCost), left: r3(givenLeft) };
   const tidy = { noCost: r3(left.noCost), noPrice: r3(left.noPrice), unread: r3(left.unread) };
   if (!sold || servesIn === 0 || !(netSum > 0)) {
     const mean = unweighted(drinks, figures, tax);
     const why = !sold ? 'salesUnread' : servesSold === 0 ? 'nothingSold' : 'noneWeighed';
-    return { kind: 'average', ...mean, why, servesSold: r3(servesSold), left: tidy };
+    return { kind: 'average', ...mean, why, servesSold: r3(servesSold), left: tidy, given };
   }
   return {
     kind: 'weighted',
@@ -118,6 +143,7 @@ export function weightedFor(input: {
     servesIn: r3(servesIn),
     servesSold: r3(servesSold),
     left: tidy,
+    given,
   };
 }
 
@@ -130,6 +156,15 @@ export function leftOutSaid(left: LeftOut, say: (n: number) => string): string {
   ].filter((p): p is string => p !== null);
   const k = r3(left.noCost + left.noPrice + left.unread);
   return parts.length ? `${say(k)} ${k === 1 ? 'serve' : 'serves'} left out (${parts.join(', ')})` : '';
+}
+
+/** "N given, cost X" (plus "M given serves not costed"), or '' when nothing was given. */
+export function givenSaid(g: Given, say: (n: number) => string, sayMoney: (n: number) => string): string {
+  const parts = [
+    g.serves > 0 ? `${say(g.serves)} given, cost ${sayMoney(g.cost)}` : null,
+    g.left > 0 ? `${say(g.left)} given ${g.left === 1 ? 'serve' : 'serves'} not costed` : null,
+  ].filter((p): p is string => p !== null);
+  return parts.join('; ');
 }
 
 /** Fully costed drinks on the list: a recipe and every counted line priced. */

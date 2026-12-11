@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { DrinkFigureRow, ListDrinkSold } from '../../../../services/api/recipes';
-import { weightedFor, leftOutSaid, costedCount } from './listKpi';
+import { weightedFor, leftOutSaid, costedCount, givenSaid, type Given } from './listKpi';
 
 const cost = (perServe: number, complete = true) => ({ perServe, perServeExact: perServe, priced: 1, of: 1, complete, partial: 0 });
 const fig = (id: string, c: ReturnType<typeof cost> | null, hasRecipe = true): DrinkFigureRow =>
@@ -41,9 +41,27 @@ describe('the weighted pour cost', () => {
     expect(leftOutSaid(w.left, say)).toBe('80 serves left out (53 no cost, 20 no price, 7 unread)');
   });
 
-  it('given serves sit on neither side', () => {
-    const w = weightedFor({ drinks: two, figures: twoFigs, figuresUnread: false, tax: ex, sold: { a: s(1, 500), b: s(99, 0) }, truncated: false });
-    expect(w).toMatchObject({ kind: 'weighted', pct: 29.8, margin: 702 });
+  it('given serves are poured: they add their cost and no revenue (100 sold at 30% plus 100 given is 60%, 400)', () => {
+    const one = [{ id: 'b', price: 10 }];
+    const figs = new Map([['b', fig('b', cost(3))]]);
+    const none = weightedFor({ drinks: one, figures: figs, figuresUnread: false, tax: ex, sold: { b: s(100) }, truncated: false });
+    expect(none).toMatchObject({ kind: 'weighted', pct: 30, margin: 700, given: { serves: 0, cost: 0, left: 0 } });
+    const w = weightedFor({ drinks: one, figures: figs, figuresUnread: false, tax: ex, sold: { b: s(100, 100) }, truncated: false });
+    expect(w).toMatchObject({ kind: 'weighted', pct: 60, margin: 400, servesIn: 100, given: { serves: 100, cost: 300, left: 0 } });
+    expect(givenSaid((w as { given: Given }).given, say, (n) => `£${n}`)).toBe('100 given, cost £300');
+  });
+
+  it('given serves with no cost, or with an unread line, are named and never read as free', () => {
+    const drinks = [...two, { id: 'c', price: 10 }, { id: 'e', price: 10 }];
+    const figs = new Map([...twoFigs, ['c', fig('c', null, false)], ['e', fig('e', cost(9))]]);
+    const w = weightedFor({ drinks, figures: figs, figuresUnread: false, tax: ex, sold: { a: s(1), b: s(99), c: s(0, 4), e: s(0, 6, 1) }, truncated: false });
+    expect(w).toMatchObject({ kind: 'weighted', pct: 29.8, margin: 702, given: { serves: 0, cost: 0, left: 10 } });
+    expect(givenSaid((w as { given: Given }).given, say, (n) => `£${n}`)).toBe('10 given serves not costed');
+  });
+
+  it('only comps poured: the cost is there, never "nothing sold"', () => {
+    const w = weightedFor({ drinks: two, figures: twoFigs, figuresUnread: false, tax: ex, sold: { b: s(0, 50) }, truncated: false });
+    expect(w).toMatchObject({ kind: 'average', why: 'nothingSold', given: { serves: 50, cost: 150, left: 0 } });
   });
 
   it('takes the share against the price less tax, the same rule as the table column', () => {
