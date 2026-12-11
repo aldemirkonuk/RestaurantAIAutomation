@@ -71,6 +71,16 @@ describe('HouseSheet vendors', () => {
     expect(sentProviders()).toEqual(['p-1', 'p-1', 'p-2'])
   })
 
+  it('Send waits while the names are being added', async () => {
+    let release: (v: any) => void = () => {}
+    addCustomProvider.mockReturnValue(new Promise((r) => (release = r)))
+    load(['A,750 ml,1,Kuzey Wines'])
+    fireEvent.click(await screen.findByRole('button', { name: 'Add them' }))
+    expect(await screen.findByRole('button', { name: /^Add 1 good$/ })).toBeDisabled()
+    release({ id: 'p-1', name: 'Kuzey Wines' })
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Add 1 good$/ })).toBeEnabled())
+  })
+
   it('a name one edit from a vendor on the book is offered as it, never created', async () => {
     load(['A,750 ml,1,Ege Suply'])
     expect(await screen.findByText(/Ege Suply: is it Ege Supply\?/)).toBeInTheDocument()
