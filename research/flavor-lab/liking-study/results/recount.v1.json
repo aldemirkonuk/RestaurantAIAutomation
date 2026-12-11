@@ -1,11 +1,21 @@
 {
- "what": "Group averages only: half the people set the averages, the other half are ranked. No code shared with the pipeline.",
- "people": 3744,
- "random_halvings": 200,
- "question_used": "roast_level (one question)",
+ "_stamp": {
+  "code": {
+   "/Users/aldemirkonuk/Projects/restaurant-ai-automation/.claude/worktrees/awesome-agnesi-167ac3/research/flavor-lab/liking-study/likinglab/recount.py": "22fff8d4bd79aa6e",
+   "/Users/aldemirkonuk/Projects/restaurant-ai-automation/.claude/worktrees/awesome-agnesi-167ac3/research/flavor-lab/liking-study/likinglab/stamp.py": "7da54d0985a02bc0"
+  },
+  "manifest": "65e811f982310a25",
+  "python": "3.11.0",
+  "seed": null,
+  "upstream": {}
+ },
  "crowd_favourite_score": 0.5584334013513512,
- "one_question_score": 0.6457762450411723,
  "lift": 0.08734284368982098,
+ "lift_highest_halving": 0.10958337640855997,
  "lift_lowest_halving": 0.06976264189886483,
- "lift_highest_halving": 0.10958337640855997
+ "one_question_score": 0.6457762450411723,
+ "people": 3744,
+ "question_used": "roast_level (one question)",
+ "random_halvings": 200,
+ "what": "Group averages only: half the people set the averages, the other half are ranked. No code shared with the pipeline."
 }

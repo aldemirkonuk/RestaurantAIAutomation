@@ -198,7 +198,10 @@ def ridge_mean_function(Z_tr: np.ndarray, D_tr: np.ndarray, Z_te: np.ndarray) ->
     mu, sd = np.nanmean(Z_tr, 0), np.nanstd(Z_tr, 0)
     sd[sd < 1e-12] = 1.0
     std = lambda Z: np.nan_to_num((Z - mu) / sd, nan=0.0)     # a missing covariate = the training mean
-    model = RidgeCV(alphas=RIDGE_ALPHAS).fit(std(Z_tr), D_tr)
+    try:
+        model = RidgeCV(alphas=RIDGE_ALPHAS).fit(std(Z_tr), D_tr)
+    except np.linalg.LinAlgError:   # LAPACK SVD sometimes fails to converge on a fold (seen at 20+ repeats); same ridge, eigen solver
+        model = RidgeCV(alphas=RIDGE_ALPHAS, gcv_mode="eigen").fit(std(Z_tr), D_tr)
     return model.predict(std(Z_tr)), model.predict(std(Z_te))
 
 

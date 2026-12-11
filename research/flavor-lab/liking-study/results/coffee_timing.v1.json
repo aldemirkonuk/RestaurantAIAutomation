@@ -1,39 +1,31 @@
 {
- "what": "Lift over the crowd favourite on the four coffees, by where the questions sit in the survey file.",
- "timing_evidence": "column order of the survey file only",
- "people": 3744,
- "questions_before_tasting": [
-  "cups",
-  "where_drink",
-  "brew",
-  "expertise"
- ],
- "questions_after_tasting": [
-  "wfh",
-  "total_spend",
-  "why_drink",
-  "taste",
-  "know_source",
-  "most_paid",
-  "most_willing",
-  "value_cafe",
-  "spent_equipment",
-  "value_equipment"
- ],
+ "_stamp": {
+  "code": {
+   "/Users/aldemirkonuk/Projects/restaurant-ai-automation/.claude/worktrees/awesome-agnesi-167ac3/research/flavor-lab/liking-study/likinglab/coffee_timing.py": "93c554ac11834095",
+   "/Users/aldemirkonuk/Projects/restaurant-ai-automation/.claude/worktrees/awesome-agnesi-167ac3/research/flavor-lab/liking-study/likinglab/core.py": "b504269a03da007e",
+   "/Users/aldemirkonuk/Projects/restaurant-ai-automation/.claude/worktrees/awesome-agnesi-167ac3/research/flavor-lab/liking-study/likinglab/floor.py": "187d46a5a3062037",
+   "/Users/aldemirkonuk/Projects/restaurant-ai-automation/.claude/worktrees/awesome-agnesi-167ac3/research/flavor-lab/liking-study/likinglab/protocols.py": "a793ec26edf27ddc",
+   "/Users/aldemirkonuk/Projects/restaurant-ai-automation/.claude/worktrees/awesome-agnesi-167ac3/research/flavor-lab/liking-study/likinglab/stamp.py": "7da54d0985a02bc0"
+  },
+  "manifest": "65e811f982310a25",
+  "python": "3.11.0",
+  "seed": null,
+  "upstream": {}
+ },
  "crowd_favourite_score": 0.5586006277271683,
  "lifts": {
-  "habits_before": {
-   "lift": 0.050983694404041935,
-   "range": [
-    0.039755760371867024,
-    0.06351985975191489
-   ]
-  },
   "habits_after": {
    "lift": 0.03896501569317923,
    "range": [
     0.028417820825830938,
     0.05001700895752036
+   ]
+  },
+  "habits_before": {
+   "lift": 0.050983694404041935,
+   "range": [
+    0.039755760371867024,
+    0.06351985975191489
    ]
   },
   "stated": {
@@ -50,5 +42,26 @@
     0.13576401380206532
    ]
   }
- }
+ },
+ "people": 3744,
+ "questions_after_tasting": [
+  "wfh",
+  "total_spend",
+  "why_drink",
+  "taste",
+  "know_source",
+  "most_paid",
+  "most_willing",
+  "value_cafe",
+  "spent_equipment",
+  "value_equipment"
+ ],
+ "questions_before_tasting": [
+  "cups",
+  "where_drink",
+  "brew",
+  "expertise"
+ ],
+ "timing_evidence": "column order of the survey file only",
+ "what": "Lift over the crowd favourite on the four coffees, by where the questions sit in the survey file."
 }
