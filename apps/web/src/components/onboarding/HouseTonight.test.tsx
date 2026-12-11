@@ -74,6 +74,20 @@ describe('HouseTonight', () => {
     expect(screen.queryByText(/has sent no sale/)).toBeNull()
   })
 
+  it('unavailable wins even when the gateway also sent sources', async () => {
+    getPosStatus.mockResolvedValue({ unavailable: true, sources: [{ source: 'simpos', latest: ago(1) }] })
+    page()
+    await waitFor(() => expect(screen.getAllByText('We could not check this just now.').length).toBeGreaterThan(0))
+    expect(screen.queryByText(/The till sent a sale/)).toBeNull()
+  })
+
+  it('a queue answer with no count is a failed read, never "Every till item moves stock"', async () => {
+    getUnresolvedLines.mockResolvedValue({ items: [] })
+    page()
+    await waitFor(() => expect(screen.getAllByText('We could not check this just now.')).toHaveLength(1))
+    expect(screen.queryByText(/Every till item moves stock/)).toBeNull()
+  })
+
   it('a house with no till says so and does not tick the queue', async () => {
     getPosStatus.mockResolvedValue({ sources: [] })
     page()
