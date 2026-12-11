@@ -35,10 +35,10 @@ let signed: string[] = [];
 let signFails: false | "no-url" | "with-url" = false;
 
 const letters = [
-  { id: L1, restaurant_id: HOUSE, status: "RECEIVED" },
-  { id: L2, restaurant_id: HOUSE, status: "SENT" },
-  { id: LD, restaurant_id: HOUSE, status: "HOUSE_DRAFT" },
-  { id: LX, restaurant_id: OTHER, status: "RECEIVED" },
+  { id: L1, kind: "vendor", restaurant_id: HOUSE, status: "RECEIVED" },
+  { id: L2, kind: "vendor", restaurant_id: HOUSE, status: "SENT" },
+  { id: LD, kind: "vendor", restaurant_id: HOUSE, status: "HOUSE_DRAFT" },
+  { id: LX, kind: "vendor", restaurant_id: OTHER, status: "RECEIVED" },
 ];
 const files = [
   { id: F2, conversation_id: L1, filename: "prices.xlsx", mime_type: null, size_bytes: "2048", storage_path: "h/l1/b-prices.xlsx", bytes_deleted_at: null, created_at: "2026-11-06T09:00:01Z" },
