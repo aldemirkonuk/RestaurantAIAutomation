@@ -13,10 +13,11 @@ import { transformWithEsbuild } from 'vite';
 // @ts-expect-error TS6305
 import viteConfig from '../../vite.config';
 
-type ConfigFn = (env: { command: 'build' | 'serve'; mode: string }) => { esbuild?: Record<string, unknown> };
-const resolve = (command: 'build' | 'serve') => {
-  const config = viteConfig as unknown as ConfigFn | { esbuild?: Record<string, unknown> };
-  return typeof config === 'function' ? config({ command, mode: command === 'build' ? 'production' : 'development' }) : config;
+type DropPlugin = { name?: string; apply?: string; config?: () => { esbuild?: Record<string, unknown> } };
+const dropPlugin = () => {
+  const found = ((viteConfig as { plugins?: unknown[] }).plugins ?? []).find((p) => (p as DropPlugin)?.name === 'mudavym-drop-debug-console') as DropPlugin | undefined;
+  expect(found, 'the console-drop plugin is registered in vite.config.ts').toBeDefined();
+  return found!;
 };
 
 const SOURCE = `
@@ -31,7 +32,9 @@ export function handle(payload) {
 
 describe('production build drops debug logging (BC-11)', () => {
   it('removes log/info/debug and keeps error/warn when minifying with the build config', async () => {
-    const { esbuild } = resolve('build');
+    const plugin = dropPlugin();
+    expect(plugin.apply).toBe('build');
+    const { esbuild } = plugin.config!();
     const out = await transformWithEsbuild(SOURCE, 'handler.js', { ...esbuild, minify: true });
     expect(out.code).not.toMatch(/console\.(log|info|debug)/);
     expect(out.code).toContain('console.error');
@@ -39,8 +42,10 @@ describe('production build drops debug logging (BC-11)', () => {
   });
 
   it('leaves development untouched', async () => {
-    const { esbuild } = resolve('serve');
-    const out = await transformWithEsbuild(SOURCE, 'handler.js', { ...esbuild, minify: true });
+    // Vite runs `apply: 'build'` plugins only for `vite build`, so serve and vitest never see the option.
+    expect(dropPlugin().apply).toBe('build');
+    expect((viteConfig as { esbuild?: unknown }).esbuild).toBeUndefined();
+    const out = await transformWithEsbuild(SOURCE, 'handler.js', { minify: true });
     expect(out.code).toContain('console.log');
   });
 });
