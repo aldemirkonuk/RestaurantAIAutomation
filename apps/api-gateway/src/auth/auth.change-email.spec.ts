@@ -4,6 +4,7 @@ import {
   ServiceUnavailableException,
 } from "@nestjs/common";
 import { AuthService } from "./auth.service";
+import { hashResetToken } from "./reset-token";
 
 /**
  * r104 onboarding gap 2: a typo in the sign-up address was a dead end. The
@@ -58,6 +59,8 @@ function makeDb(opts: {
       const q: any = {
         eq: (k: string, v: any) => (filters.push((r) => r[k] === v), q),
         is: (k: string, v: any) => (filters.push((r) => (r[k] ?? null) === v), q),
+        // ISO-8601 timestamps compare as strings (the reset claim, AC-06).
+        gt: (k: string, v: any) => (filters.push((r) => r[k] > v), q),
         select: () => ((returning = true), q),
         maybeSingle: async () => run(),
         single: async () => run(),
@@ -83,7 +86,7 @@ function setup(over: Partial<Parameters<typeof makeDb>[0]> = {}) {
     { id: "v-old", user_id: "u1", email: "selin@typo.test", token: "old-token", verified_at: null },
   ];
   const resets: Row[] = over.resets ?? [
-    { id: "r-old", user_id: "u1", email: "selin@typo.test", token: "reset-old", expires_at: "2999-01-01T00:00:00Z", used_at: null },
+    { id: "r-old", user_id: "u1", email: "selin@typo.test", token_hash: hashResetToken("reset-old"), expires_at: "2999-01-01T00:00:00Z", used_at: null },
   ];
   const sent: any[] = [];
   const service = new AuthService(
@@ -188,7 +191,7 @@ describe("changeUnverifiedEmail", () => {
     const { service, users, resets } = setup();
     users[0].password_hash = "old-hash";
     await service.changeUnverifiedEmail("u1", "selin@house.test");
-    expect(resets.find((r) => r.token === "reset-old")?.used_at).toBeTruthy();
+    expect(resets.find((r) => r.id === "r-old")?.used_at).toBeTruthy();
     await expect(service.resetPassword("reset-old", "NewPassw0rd!x")).rejects.toThrow(
       "already been used",
     );
@@ -204,7 +207,7 @@ describe("changeUnverifiedEmail", () => {
       id: "r-late",
       user_id: "u1",
       email: "selin@typo.test",
-      token: "reset-late",
+      token_hash: hashResetToken("reset-late"),
       expires_at: "2999-01-01T00:00:00Z",
       used_at: null,
     });

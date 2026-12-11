@@ -35,6 +35,9 @@ import {
 } from "./session-version";
 import { cancelPendingInvitesFrom } from "./cancel-house-invites";
 import { endedBySomeoneElse, markMembershipLeft } from "./membership-ended";
+import { LoginBackoff } from "./login-backoff";
+import { newResetToken, hashResetToken } from "./reset-token";
+import { logAuthFailure, AuthFailure } from "./auth-failure-log";
 import * as bcrypt from "bcrypt";
 import * as crypto from "crypto";
 import axios from "axios";
@@ -406,10 +409,28 @@ function oauthSignInRefused(provider: IdentityProviderId): string {
 const LINK_CHECK_UNAVAILABLE =
   "We could not check your sign-in methods just now. Please try again.";
 
+/**
+ * A bcrypt hash of a random string nobody holds, at the cost `SALT_ROUNDS`
+ * uses. An unknown email is compared against it so the refusal takes as long as
+ * a wrong password does (AC-14); it matches no password.
+ */
+const UNKNOWN_USER_HASH =
+  "$2b$10$PbyocaViNosiyVlWCC3ts.cT63yCszPkN5M9Hsfima3BHHT2RhPlG";
+
+/** What `login` may know about the request it serves (never the body). */
+export interface LoginContext {
+  /** The client address (`clientAddress(req)`). */
+  ip?: string | null;
+  /** The device id of a valid sign-in-device token for this account, if any. */
+  deviceId?: string | null;
+}
+
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
   private readonly SALT_ROUNDS = 10;
+  /** Progressive backoff on password sign-in, per account and source (AC-02). */
+  private readonly loginBackoff = new LoginBackoff();
   private readonly jwtSecret: string;
   private readonly jwtRefreshSecret: string;
 
@@ -501,7 +522,20 @@ export class AuthService {
   /**
    * Validate user credentials
    */
-  async validateUser(email: string, password: string): Promise<any> {
+  async validateUser(
+    email: string,
+    password: string,
+    ctx: LoginContext = {},
+  ): Promise<any> {
+    const refuse = (reason: string) =>
+      this.recordAuthFailure({ route: "login", reason, ip: ctx.ip, email });
+
+    // A body that is not two strings is a refusal, not a crash in bcrypt.
+    if (typeof email !== "string" || typeof password !== "string") {
+      refuse("malformed");
+      throw new UnauthorizedException("Invalid credentials");
+    }
+
     const { data: user, error } = await this.databaseService.supabase
       .from("users")
       .select("*")
@@ -509,6 +543,10 @@ export class AuthService {
       .single();
 
     if (error || !user) {
+      // Pay for a compare anyway, so an unknown address does not answer
+      // measurably faster than a wrong password (AC-14, F-06).
+      await bcrypt.compare(password, UNKNOWN_USER_HASH);
+      refuse("unknown_email");
       throw new UnauthorizedException("Invalid credentials");
     }
 
@@ -532,6 +570,7 @@ export class AuthService {
       const linked = await this.resolveLinkedProviderIds(user.user_id);
 
       if (linked.length === 0) {
+        refuse("no_signin_method");
         throw new UnauthorizedException({
           message:
             'This account doesn\'t have a sign-in method set up yet. Use "Forgot password?" below to set a password.',
@@ -547,6 +586,7 @@ export class AuthService {
       const labels = descriptors.map((p) => p.label);
       const usable = descriptors.filter((p) => p.enabled);
 
+      refuse("oauth_only");
       throw new UnauthorizedException({
         message:
           usable.length > 0
@@ -568,17 +608,32 @@ export class AuthService {
       });
     }
 
-    // Verify password
-    const isPasswordValid = await bcrypt.compare(password, user.password_hash);
-    // ADR 0229 fork 8 (the founder, 2026-09-27, item 73, "Expire the
-    // password, 7 days (Recommended)"): an account still unverified more than
-    // seven days after registration keeps its row, but its unproven password
-    // no longer signs in. The compare above runs first either way, and the
-    // refusal is the wrong-password refusal word for word, so neither the
-    // answer nor its timing says the account exists or is unverified. The
-    // emailed code still signs in, and fork 6 then removes this password.
-    if (!isPasswordValid || unprovenPasswordHasLapsed(user, Date.now())) {
-      throw new UnauthorizedException("Invalid credentials");
+    // Verify password. F-05: a refusal from this block is logged on its way
+    // out (the catch), so the block itself stays exactly as ADR 0229 fork 8
+    // wrote it.
+    try {
+      const isPasswordValid = await bcrypt.compare(password, user.password_hash);
+      // ADR 0229 fork 8 (the founder, 2026-09-27, item 73, "Expire the
+      // password, 7 days (Recommended)"): an account still unverified more than
+      // seven days after registration keeps its row, but its unproven password
+      // no longer signs in. The compare above runs first either way, and the
+      // refusal is the wrong-password refusal word for word, so neither the
+      // answer nor its timing says the account exists or is unverified. The
+      // emailed code still signs in, and fork 6 then removes this password.
+      if (!isPasswordValid || unprovenPasswordHasLapsed(user, Date.now())) {
+        throw new UnauthorizedException("Invalid credentials");
+      }
+    } catch (err) {
+      if (err instanceof UnauthorizedException) {
+        // A lapsed password refuses every try, right or wrong; that is the
+        // reason recorded for it.
+        refuse(
+          unprovenPasswordHasLapsed(user, Date.now())
+            ? "password_lapsed"
+            : "bad_password",
+        );
+      }
+      throw err;
     }
 
     // Don't return password
@@ -587,17 +642,85 @@ export class AuthService {
   }
 
   /**
-   * Login with email/password
+   * One structured `auth_failed` line (F-05): route, reason, address, and an
+   * HMAC fingerprint of the email. Never the email, a password or a token.
    */
-  async login(credentials: LoginCredentials): Promise<SignInResult> {
-    const user = await this.validateUser(
-      credentials.email,
-      credentials.password,
+  private recordAuthFailure(failure: AuthFailure): void {
+    logAuthFailure(this.logger, failure, this.jwtSecret);
+  }
+
+  /**
+   * Login with email/password.
+   *
+   * Progressive backoff per account AND source (AC-02 / P-04, see
+   * `LoginBackoff` for exactly what holds): after a few misses for one email
+   * from one source (a known device, else the client address), that source's
+   * next attempt for that email is refused with a 429 and the seconds to
+   * wait, BEFORE the password is looked at. Another source, the owner's own
+   * device or address, is not made to wait by those misses. A wait runs at
+   * most a minute and clears on that source's first correct password. An
+   * email with no account is treated the same, so the wait cannot tell the two
+   * apart.
+   */
+  async login(
+    credentials: LoginCredentials,
+    ctx: LoginContext = {},
+  ): Promise<SignInResult> {
+    const user = await this.passwordCheckWithBackoff(
+      credentials?.email,
+      credentials?.password,
+      ctx,
     );
 
-    this.logger.log(`User logged in: ${user.email}`);
+    this.logger.log(`User logged in: ${user.user_id}`);
 
     return this.signIn(user, false, credentials.lastHouses, signedInNow());
+  }
+
+  /**
+   * `validateUser` behind the backoff (`LoginBackoff`), for every door that
+   * checks a password: POST /auth/login and POST /auth/register/restaurant.
+   * Without the second, a guesser held to a wait on sign-in could carry on at
+   * the house-opening door, which checks the same password.
+   */
+  private async passwordCheckWithBackoff(
+    email: string,
+    password: string,
+    ctx: LoginContext,
+  ): Promise<any> {
+    const key = LoginBackoff.key(email, {
+      deviceId: ctx.deviceId,
+      ip: ctx.ip,
+    });
+    const wait = key ? this.loginBackoff.retryAfterSeconds(key) : 0;
+    if (wait > 0) {
+      this.recordAuthFailure({
+        route: "login",
+        reason: "backoff",
+        ip: ctx.ip,
+        email,
+      });
+      throw new HttpException(
+        {
+          statusCode: HttpStatus.TOO_MANY_REQUESTS,
+          message: `Too many sign-in attempts. Try again in ${wait} seconds.`,
+          retryAfter: wait,
+        },
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+
+    try {
+      const user = await this.validateUser(email, password, ctx);
+      if (key) this.loginBackoff.recordSuccess(key);
+      return user;
+    } catch (err) {
+      // Only a refusal counts. A failed read (503) says nothing about the guess.
+      if (key && err instanceof UnauthorizedException) {
+        this.loginBackoff.recordFailure(key);
+      }
+      throw err;
+    }
   }
 
   /**
@@ -2055,10 +2178,11 @@ export class AuthService {
    */
   async registerRestaurant(
     dto: RegisterRestaurantDto,
+    ctx: LoginContext = {},
   ): Promise<TokenPair & { restaurantId: string }> {
     let user: { user_id: string; email_verified?: boolean } | null = null;
     try {
-      user = await this.validateUser(dto.email, dto.password);
+      user = await this.passwordCheckWithBackoff(dto.email, dto.password, ctx);
     } catch (error) {
       if (!(error instanceof UnauthorizedException)) throw error;
     }
@@ -4321,6 +4445,9 @@ export class AuthService {
       }
     }
 
+    // AC-06: the database keeps sha256(token) only; the token itself exists
+    // in the mailed link and nowhere else.
+    const { token: resetToken, tokenHash } = newResetToken();
     const { data: reset, error: insertErr } =
       await this.databaseService.supabase
         .from("password_resets")
@@ -4328,8 +4455,9 @@ export class AuthService {
           user_id: user.user_id,
           email: normalizedEmail,
           requested_ip: requestIp,
+          token_hash: tokenHash,
         })
-        .select("token")
+        .select("id")
         .single();
 
     if (insertErr || !reset) {
@@ -4345,7 +4473,7 @@ export class AuthService {
     const frontendUrl =
       canonicalOrigin(this.configService.get("FRONTEND_URL")) ||
       "https://mudavym.com";
-    const resetUrl = `${frontendUrl}/reset-password?token=${reset.token}`;
+    const resetUrl = `${frontendUrl}/reset-password?token=${resetToken}`;
 
     try {
       const { passwordResetEmailTemplate } =
@@ -4368,51 +4496,114 @@ export class AuthService {
   }
 
   /**
-   * Consume a password-reset token. Single-use: the row is stamped used_at in
-   * the same request that changes the password, and every other still-live
-   * reset row for that user is invalidated alongside it — a stale link from
-   * an earlier request must not remain a live way into the account after a
-   * newer one succeeded.
+   * Consume a password-reset token. Single-use, and the use is claimed FIRST
+   * (AC-06): one conditional update (`token_hash` matches, `used_at` is null,
+   * not expired) stamps `used_at` and returns the row, and only the request
+   * that gets a row back goes on to write a password. Two requests holding the
+   * same link used to both read it as unused, both write a password, and only
+   * then stamp it; now the database decides, once.
+   *
+   * Every other still-live reset row for the user is retired alongside, so a
+   * stale link from an earlier request cannot be replayed after a newer one
+   * succeeds. If the password write itself fails the claim is given back, so a
+   * transient fault does not burn a link the person has not been able to use.
    */
   async resetPassword(token: string, newPassword: string): Promise<void> {
-    const { data: reset, error } = await this.databaseService.supabase
-      .from("password_resets")
-      .select("id, user_id, email, expires_at, used_at")
-      .eq("token", token)
-      .maybeSingle();
+    const tokenHash = hashResetToken(token);
+    const claimedAt = new Date().toISOString();
 
-    if (error || !reset) {
-      throw new BadRequestException("Invalid or expired reset link");
+    const { data: claimed, error: claimError } =
+      await this.databaseService.supabase
+        .from("password_resets")
+        .update({ used_at: claimedAt })
+        .eq("token_hash", tokenHash)
+        .is("used_at", null)
+        .gt("expires_at", claimedAt)
+        .select("id, user_id, email")
+        .maybeSingle();
+
+    if (claimError) {
+      this.logger.error(
+        `resetPassword could not claim a reset link: ${claimError.message}`,
+      );
+      throw new ServiceUnavailableException(
+        "Could not use this reset link right now. Nothing was done; try again.",
+      );
     }
 
-    if (reset.used_at) {
-      throw new BadRequestException("This reset link has already been used");
+    if (!claimed) {
+      // Not claimed: say WHY, with the three messages it always had. Read-only;
+      // nothing below can spend the link.
+      const { data: reset, error: whyError } =
+        await this.databaseService.supabase
+          .from("password_resets")
+          .select("used_at, expires_at")
+          .eq("token_hash", tokenHash)
+          .maybeSingle();
+      if (whyError) {
+        throw new ServiceUnavailableException(
+          "Could not use this reset link right now. Nothing was done; try again.",
+        );
+      }
+      const refuse = (reason: string, message: string) => {
+        this.recordAuthFailure({ route: "reset-password", reason });
+        return new BadRequestException(message);
+      };
+      if (!reset) {
+        throw refuse("invalid", "Invalid or expired reset link");
+      }
+      if (reset.used_at) {
+        throw refuse("used", "This reset link has already been used");
+      }
+      if (new Date(reset.expires_at).getTime() < Date.now()) {
+        throw refuse("expired", "This reset link has expired");
+      }
+      // Live and unused, yet not claimed: another request holding the same
+      // link won the claim a moment ago and has not finished (or gave it back).
+      throw refuse(
+        "contended",
+        "This reset link is being used right now. Try again in a moment.",
+      );
+    }
+    const reset = claimed;
+
+    try {
+      const passwordHash = await bcrypt.hash(newPassword, this.SALT_ROUNDS);
+
+      // ADR 0225: the new password and the end of every session minted before
+      // it are one write. A reset is made from no session, so none is kept.
+      // The link was mailed to `reset.email`; following it proves that mailbox,
+      // so the write also verifies it when it is still the account's address
+      // (ADR 0229 fork 6, item 67).
+      await this.setPasswordEndingSessions(
+        reset.user_id,
+        passwordHash,
+        "resetPassword",
+        undefined,
+        typeof reset.email === "string" ? reset.email : null,
+      );
+    } catch (err) {
+      // Nothing was changed: give the link back (best effort; the person can
+      // also simply ask for another). A link refused because the account has
+      // since moved address (b69895865) is refused again on every retry by
+      // that same check, so giving it back does not make it usable.
+      const { error: releaseError } = await this.databaseService.supabase
+        .from("password_resets")
+        .update({ used_at: null })
+        .eq("id", reset.id);
+      if (releaseError) {
+        this.logger.warn(
+          `resetPassword could not give a reset link back after a failed write: ${releaseError.message}`,
+        );
+      }
+      throw err;
     }
 
-    if (new Date(reset.expires_at).getTime() < Date.now()) {
-      throw new BadRequestException("This reset link has expired");
-    }
+    const usedAt = claimedAt;
 
-    const passwordHash = await bcrypt.hash(newPassword, this.SALT_ROUNDS);
-
-    // ADR 0225: the new password and the end of every session minted before
-    // it are one write. A reset is made from no session, so none is kept.
-    // The link was mailed to `reset.email`; following it proves that mailbox,
-    // so the write also verifies it when it is still the account's address
-    // (ADR 0229 fork 6, item 67).
-    await this.setPasswordEndingSessions(
-      reset.user_id,
-      passwordHash,
-      "resetPassword",
-      undefined,
-      typeof reset.email === "string" ? reset.email : null,
-    );
-
-    const usedAt = new Date().toISOString();
-
-    // Consume this token and any other still-pending reset for the same user
-    // in one statement, so a second unused link from an earlier request
-    // cannot be replayed after this one succeeds.
+    // Retire any other still-pending reset for the same user in one statement,
+    // so a second unused link from an earlier request cannot be replayed after
+    // this one succeeds.
     await this.databaseService.supabase
       .from("password_resets")
       .update({ used_at: usedAt })
