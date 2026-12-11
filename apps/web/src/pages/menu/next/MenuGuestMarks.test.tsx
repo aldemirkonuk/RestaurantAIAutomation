@@ -129,7 +129,7 @@ describe('the guest filter on /m/:token', () => {
 describe('the marks filter has no motion and is not printed', () => {
   const css = readFileSync(join(__dirname, 'menu-guest-marks.css'), 'utf8');
   it('no transition or animation in either mode', () => {
-    expect(css).not.toMatch(/transition|animation|@keyframes/);
+    expect(css.replace(/\/\*[\s\S]*?\*\//g, '')).not.toMatch(/transition|animation|@keyframes/);
   });
   it('44 px chips; the chips are hidden in print', () => {
     expect(css).toMatch(/\.mdv-gmarks__chip,\s*\.mdv-gmarks__reset \{[^}]*min-height: 44px;/);
