@@ -680,6 +680,10 @@
     "owner",
     "manager"
   ],
+  "GET /recipes/:restaurantId/drinks/poured-vs-counted (PouredVsCountedController.read)": [
+    "owner",
+    "manager"
+  ],
   "POST /recipes/:restaurantId/shelf/match (DishesController.matchShelf)": [
     "owner",
     "manager"

@@ -9,10 +9,12 @@ import { LooseLinesController } from "./loose-lines.controller";
 import { LooseLinesService } from "./loose-lines.service";
 import { DrinkPhotoController } from "./drink-photo.controller";
 import { DrinkPhotoService } from "./drink-photo.service";
+import { PouredVsCountedController } from "./poured-vs-counted.controller";
+import { PouredVsCountedService } from "./poured-vs-counted.service";
 
 @Module({
   imports: [DatabaseModule, AuthModule],
-  controllers: [RecipesController, DishesController, LooseLinesController, DrinkPhotoController],
-  providers: [RecipesService, DishesService, LooseLinesService, DrinkPhotoService],
+  controllers: [RecipesController, DishesController, LooseLinesController, DrinkPhotoController, PouredVsCountedController],
+  providers: [RecipesService, DishesService, LooseLinesService, DrinkPhotoService, PouredVsCountedService],
 })
 export class RecipesModule {}
