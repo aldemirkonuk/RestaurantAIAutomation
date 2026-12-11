@@ -162,12 +162,17 @@ export const READS_ALL_SWITCH_OFF_WORDS =
  * sent neither (an older one): the letter then shows nothing rather than a
  * guess.
  */
-export function addressLine(m: Pick<MailMessage, 'fromAddress' | 'toAddresses'>): string | null {
+export function addressLine(m: Pick<MailMessage, 'fromAddress' | 'toAddresses'> & { ccAddresses?: string[] | null }): string | null {
   const from = (m.fromAddress ?? '').trim();
-  const to = (m.toAddresses ?? []).map((a) => a.trim()).filter(Boolean);
-  if (!from && to.length === 0) return null;
-  if (from && to.length > 0) return `From ${from} to ${to.join(', ')}`;
-  return from ? `From ${from}` : `To ${to.join(', ')}`;
+  const all = (m.toAddresses ?? []).map((a) => a.trim()).filter(Boolean);
+  // To and Cc apart only when the gateway told them apart (null/absent: staff, older rows).
+  const cc = Array.isArray(m.ccAddresses) ? m.ccAddresses.map((a) => a.trim()).filter(Boolean) : [];
+  const copied = new Set(cc.map((a) => a.toLowerCase()));
+  const to = cc.length > 0 ? all.filter((a) => !copied.has(a.toLowerCase())) : all;
+  if (!from && to.length === 0 && cc.length === 0) return null;
+  const head = from && to.length > 0 ? `From ${from} to ${to.join(', ')}` : from ? `From ${from}` : to.length > 0 ? `To ${to.join(', ')}` : '';
+  if (cc.length === 0) return head;
+  return head ? `${head}. Cc ${cc.join(', ')}` : `Cc ${cc.join(', ')}`;
 }
 
 export interface MailPersonRow {
