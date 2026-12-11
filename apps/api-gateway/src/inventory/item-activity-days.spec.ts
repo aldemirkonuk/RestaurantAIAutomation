@@ -4,6 +4,7 @@
  * sums to its totals; a void nets on its own day; Antalya and UTC put a 23:30
  * movement on different days and hours; an unknown zone is refused, never UTC.
  */
+import { HttpException } from "@nestjs/common";
 import { DatabaseService } from "../database/database.service";
 import { InventoryService } from "./inventory.service";
 import {
@@ -178,5 +179,18 @@ describe("a house with no known zone is refused, never drawn in UTC", () => {
     const svc = new InventoryService({ getClient: () => client } as unknown as DatabaseService);
     await expect(svc.getItemActivity("r1", "i1")).rejects.toThrow(/no time zone set/);
     expect(tables).toEqual(["restaurants"]);
+  });
+
+  it("is a 4xx the card can show as 'set the zone', not a 500", async () => {
+    const client = {
+      from: () => ({ select: () => ({ eq: () => ({ maybeSingle: () => Promise.resolve({ data: { timezone: null }, error: null }) }) }) }),
+    };
+    const svc = new InventoryService({ getClient: () => client } as unknown as DatabaseService);
+    const err = await svc.getItemActivity("r1", "i1").catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(HttpException);
+    const status = (err as HttpException).getStatus();
+    expect(status).toBeGreaterThanOrEqual(400);
+    expect(status).toBeLessThan(500);
+    expect((err as HttpException).message).toMatch(/no time zone set/);
   });
 });
