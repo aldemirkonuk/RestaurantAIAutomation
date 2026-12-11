@@ -34,6 +34,8 @@ import { MakeMenuCurrentDto } from "./dto/make-menu-current.dto";
 import { ReplaceSectionsDto } from "./dto/replace-sections.dto";
 import { RepriceMenuDto } from "./dto/reprice-menu.dto";
 import { InboundAddressService } from "../common/orchestrator/inbound-address.service";
+import { RateLimit } from "../common/rate-limit/rate-limit.guard";
+import { AuthedRateLimit, AuthedRateLimitGuard } from "../common/rate-limit/authed-rate-limit.guard";
 
 /** The two fields of a menu line that are prices (ADR 0193). */
 const MENU_PRICE_FIELDS = new Set(["by_glass_price", "bottle_price"]);
@@ -464,6 +466,38 @@ export class MenuVersionsController {
     const house = this.house(restaurantId);
     await this.organizations.assertCanManageRestaurant(userId, house, "take a failed read off the list");
     return this.menusService.removeFailedRead(house, menuId, userId);
+  }
+
+  @Post(":menuId/read-link-again")
+  @HttpCode(HttpStatus.OK)
+  // Two bounds, both 6 in 10 minutes: the global limiter runs before the session is known, so it keys on
+  // the caller's address; the authed one runs after it and bounds the house, which is who a billed read costs.
+  @RateLimit({ limit: 6, windowSeconds: 600, keyPrefix: "menu-link-again" })
+  @UseGuards(AuthedRateLimitGuard)
+  @AuthedRateLimit({
+    limit: 6,
+    windowSeconds: 600,
+    scope: "restaurant",
+    bucket: "menu-link-again",
+    message: "This house has checked its menu pages six times in ten minutes. Wait a few minutes, then check again.",
+  })
+  @ApiOperation({
+    summary: "Check the page a kept menu was read from again (owner or manager)",
+    description:
+      "r114 menu-g1. Fetches the menu's remembered link (source_url) through the SSRF fence again and reads it as POST /menus/import-url does. The same text as a draft or the current menu reopens that read (reopened.readAt): no draft is made and no read is billed. A changed page is a new draft (reading: true). No body. 404 for another house's menu, 403 for staff, 409 for a menu not read from a link, 422 in the fence's words.",
+  })
+  @ApiResponse({ status: 403, description: "The caller is not an owner or manager of this restaurant." })
+  @ApiResponse({ status: 409, description: "This menu was not read from a link." })
+  async readLinkAgain(
+    @CurrentUser("restaurantId") restaurantId: string,
+    @CurrentUser("userId") userId: string,
+    @CurrentUser("role") role: string | null,
+    @Param("menuId", new ParseUUIDPipe()) menuId: string,
+  ) {
+    const house = this.house(restaurantId);
+    await this.organizations.assertCanManageRestaurant(userId, house, "read a menu's page again");
+    const read = await this.menusService.readLinkAgain(house, userId, menuId);
+    return withheldRawText(read, seesRawLine(role));
   }
 
   @Post(":menuId/restore")
