@@ -1478,3 +1478,19 @@ textarea.cl-field {
 @media (max-width: 481px) { .cl-standing-hold { min-height: 50px; } }
 @media (max-width: 481px) { .cl-notes-hold { min-height: 114px; } }
 @media (min-width: 641px) and (max-width: 1000px) { .cl-notes-hold { min-height: 114px; } }
+
+/* "At the bar" (r114 drinks-g2): the spec in large type for the well. The content moves; the Sheet and the footer do not. */
+.cl-bar { position: relative; }
+.cl-bar-body { touch-action: pan-y; }
+.cl-bar-name { margin: 4px 0; font-size: 28px; line-height: 1.15; }
+.cl-bar-lines { margin: 8px 0 0; padding-left: 22px; font-size: 22px; line-height: 1.5; }
+.cl-bar-line { margin: 10px 0 0; font-size: 16px; }
+.cl-bar-method { white-space: pre-wrap; }
+.cl-bar-probe { position: absolute; visibility: hidden; pointer-events: none; left: 0; right: 0; }
+.cl-bar-tools { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+.cl-bar-find { display: flex; flex-direction: column; gap: 4px; }
+.cl-bar-hits { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.cl-bar-foot { display: flex; align-items: center; gap: 12px; }
+.cl-bar-step { width: 44px; height: 44px; min-height: 44px; padding: 0; font-size: 22px; line-height: 1; }
+.cl-bar-end { margin: 0; min-height: 1.5em; }
+.cl-bar .cl-measures .cl-chip, .cl-bar-hits .cl-btn { min-height: 44px; }
