@@ -728,6 +728,7 @@ export const inventoryItemKeys = {
   activity: (restaurantId: string, itemId: string) => ['inventory', 'item', restaurantId, itemId, 'activity'] as const,
   nutritionCoverage: (restaurantId: string) => ['inventory', restaurantId, 'nutrition', 'coverage'] as const,
   allergenReach: (restaurantId: string, itemId: string) => ['inventory', 'item', restaurantId, itemId, 'allergen-reach'] as const,
+  menuReach: (restaurantId: string, itemId: string) => ['inventory', 'item', restaurantId, itemId, 'menu-reach'] as const,
 };
 
 export async function getItemUsedIn(itemId: string, restaurantId?: string): Promise<ItemUsedIn> {
@@ -954,3 +955,24 @@ export const inventoryApi = {
 };
 
 export default inventoryApi;
+
+/** r113 inventory g3: a current menu line that needs this good, and its live sold-out mark. No money. */
+export interface MenuReachLine {
+  menuItemId: string;
+  name: string;
+  via: 'itself' | 'drink' | 'dish' | 'component';
+  throughName: string | null;
+  soldOutUntil: string | null;
+}
+export interface MenuReach {
+  currentMenus: number;
+  lines: MenuReachLine[];
+  readable: Record<'itself' | 'drink' | 'dish' | 'component' | 'soldOut', boolean>;
+  /** One sentence per group that could not be read. */
+  unread: string[];
+}
+
+/** GET /inventory/:rid/item/:id/menu-reach: the current menu lines that need this good. Any member. */
+export async function getItemMenuReach(itemId: string, restaurantId: string): Promise<MenuReach> {
+  return (await apiClient.get<MenuReach>(`${INVENTORY_PATH}/${restaurantId}/item/${encodeURIComponent(itemId)}/menu-reach`)).data;
+}
