@@ -87,6 +87,8 @@ const SOURCE_BUCKET = "vendor-attachments";
 const SOURCE_URL_SECONDS = 300;
 /** PostgREST's max_rows (supabase/config.toml): a page never holds more. */
 const PAGE_ROWS = 1000;
+/** The grouped live-line count is not on this database yet (code ahead of the migration). */
+const LIVE_COUNTS_NOT_DEPLOYED = new Set(["PGRST202", "42883"]);
 /** Wines whose price history is read in one query. */
 const HISTORY_ID_CHUNK = 200;
 /**
@@ -3495,12 +3497,35 @@ export class MenusService {
    * line was discarded still said "1 line"; r104 fix: a menu with an ADDED line
    * and no discard said the old count). `lines_extracted` is what the read found
    * and never moves, so every listed menu that has one is counted again: one
-   * keyset-paged read of the live lines' menu_id per 200 menus, tallied here.
-   * A failed read fails the list in words, never a stale count (ADR 0020).
+   * grouped count per 200 menus (`menu_live_line_counts`, r114 menu-g5: the list
+   * is polled every 5 s while a read is young, and paging every live line's id
+   * was 16 sequential round trips for a 52-menu house). Code deployed before
+   * the migration (PGRST202 / 42883) falls back to the keyset-paged tally; any
+   * other failure fails the list in words, never a stale count (ADR 0020).
    */
   private async liveLineCounts(restaurantId: string, rows: Array<Record<string, any>>): Promise<Map<string, number>> {
     const ids = rows.filter((r) => Number(r.lines_extracted) > 0).map((r) => String(r.id));
     const out = new Map<string, number>(ids.map((id) => [id, 0]));
+    for (let i = 0; i < ids.length; i += 200) {
+      const chunk = ids.slice(i, i + 200);
+      const { data, error } = await this.dbService.supabase.rpc("menu_live_line_counts", {
+        p_restaurant_id: restaurantId,
+        p_menu_ids: chunk,
+      });
+      if (error && LIVE_COUNTS_NOT_DEPLOYED.has(String((error as { code?: string }).code ?? ""))) {
+        await this.liveLineCountsPaged(restaurantId, ids.slice(i), out);
+        return out;
+      }
+      if (error) throw menusUnreadable(error);
+      for (const r of (data ?? []) as Array<{ menu_id: string; live: number | string }>) {
+        out.set(String(r.menu_id), Number(r.live));
+      }
+    }
+    return out;
+  }
+
+  /** The tally before `menu_live_line_counts` existed: every live line's menu_id, keyset-paged. */
+  private async liveLineCountsPaged(restaurantId: string, ids: string[], out: Map<string, number>): Promise<void> {
     for (let i = 0; i < ids.length; i += 200) {
       let after: string | null = null;
       for (;;) {
@@ -3519,7 +3544,6 @@ export class MenusService {
         after = String(page[page.length - 1].id);
       }
     }
-    return out;
   }
 
   private toVersion(r: Record<string, any>, names: Map<string, string | null>, live?: Map<string, number>): MenuVersion {
