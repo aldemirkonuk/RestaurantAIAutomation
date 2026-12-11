@@ -172,7 +172,7 @@ export default function HouseCount() {
   return (
     <div className="min-h-screen bg-[#fbfaf7] text-[#211f1b]">
       <header className="h-14 border-b border-[#211f1b]/15 bg-white px-5 flex items-center justify-between">
-        <Link to="/house" aria-label="Back to your house">
+        <Link className="inline-flex min-h-11 min-w-11 items-center" to="/house" aria-label="Back to your house">
           <BrandMark size={24} alt="" />
         </Link>
         <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-[#6d685f]">The first count</span>
@@ -196,7 +196,7 @@ export default function HouseCount() {
         ) : goods.length === 0 ? (
           <p className="font-serif text-2xl">
             {load.total === 0 ? 'There are no goods on your shelf to count yet.' : 'Every good is counted.'}{' '}
-            <Link to="/house" className="font-sans text-sm underline underline-offset-4">
+            <Link to="/house" className="inline-flex min-h-11 items-center font-sans text-sm underline underline-offset-4">
               Back to your house
             </Link>
           </p>
@@ -207,7 +207,7 @@ export default function HouseCount() {
             </h1>
             <p className="mt-3 text-[#6d685f]">What is left stays not counted until someone counts it.</p>
             <FirstOrders goods={goods} counted={countedQty} />
-            <Link to="/house" className="mt-8 inline-block bg-[#1a5e6b] px-5 py-2.5 text-white">
+            <Link to="/house" className="inline-flex min-h-11 items-center mt-8 bg-[#1a5e6b] px-5 py-2.5 text-white">
               Back to your house
             </Link>
           </div>

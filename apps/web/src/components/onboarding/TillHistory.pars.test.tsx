@@ -132,3 +132,15 @@ describe('a kept par is chosen, even at a default value', () => {
     expect(firstOrderLines([good({})], { g1: 1 }, null, false)).toEqual([])
   })
 })
+
+describe('the till note and the count', () => {
+  it('says the shelf is uncounted only when no good has been counted', () => {
+    const { rerender } = render(<TillHistory houseId="h1" counted={false} />)
+    expect(screen.getByText(/the shelf has not been counted yet/)).toBeTruthy()
+    rerender(<TillHistory houseId="h1" counted={true} />)
+    expect(screen.queryByText(/has not been counted yet/)).toBeNull()
+    expect(screen.getByText(/Stock is not moved\./)).toBeTruthy()
+    rerender(<TillHistory houseId="h1" counted={null} />)
+    expect(screen.queryByText(/has not been counted yet/)).toBeNull()
+  })
+})
