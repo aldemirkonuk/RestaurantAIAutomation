@@ -190,7 +190,7 @@ docker-compose up -d
 
 Access at http://localhost:8080 with:
 - Username: `admin@wineops.ai`
-- Password: `wineops2026`
+- Password: the `LABEL_STUDIO_PASSWORD` you set (none is committed)
 
 ### 3. Create Label Studio Project
 
