@@ -28,11 +28,12 @@ What this module enforces
 4. Responses are size-capped and time-bounded so a hostile endpoint cannot
    stream forever into memory.
 
-The check is done on the addresses the name actually resolves to, immediately
-before the request. That still leaves a DNS-rebinding window; closing it fully
-requires pinning the connection to the validated IP, which httpx cannot express
-per-request. The residual risk is recorded in ADR 0098 rather than left implied
-by silence.
+The check is done on the addresses the name actually resolves to, and
+`fetch_response` then connects to that validated address (Host header and TLS
+SNI/certificate name kept as the original host), so there is no second DNS
+lookup for a rebinding answer to land in. The Playwright route guard still
+validates then lets Chromium resolve for itself; that window is recorded in
+ADR 0098 rather than left implied by silence.
 """
 
 from __future__ import annotations
@@ -53,7 +54,9 @@ __all__ = [
     "SsrfBlocked",
     "assert_url_is_safe",
     "is_url_safe",
+    "fetch_response",
     "fetch_image_bytes",
+    "playwright_route_guard",
 ]
 
 # 10 MiB. Menu photographs from phone cameras land well under this; anything
@@ -107,35 +110,140 @@ def _is_public(ip: ipaddress._BaseAddress) -> bool:
     return ip.is_global
 
 
-def assert_url_is_safe(url: str) -> None:
-    """Raise SsrfBlocked unless `url` is an http(s) URL on a public address."""
+def _validated_addresses(
+    url: str, *, https_only: bool = False
+) -> list[ipaddress._BaseAddress]:
+    """Validate `url` and return the public addresses its host resolves to.
+
+    `https_only` additionally refuses plain http, for callers (the research
+    fetch-verify job) that never accept it.
+    """
     parsed = urlparse(url)
 
-    if parsed.scheme not in ("http", "https"):
+    allowed = ("https",) if https_only else ("http", "https")
+    if parsed.scheme not in allowed:
         raise SsrfBlocked(f"Refusing non-HTTP scheme: {parsed.scheme or '(none)'}")
 
     host = parsed.hostname
     if not host:
         raise SsrfBlocked("Refusing URL with no host")
 
-    for ip in _resolved_addresses(host):
+    addresses = list(_resolved_addresses(host))
+    for ip in addresses:
         if not _is_public(ip):
             raise SsrfBlocked(
                 f"Refusing request to non-public address {ip} (host {host})"
             )
+    return addresses
 
 
-def is_url_safe(url: str) -> bool:
+def assert_url_is_safe(url: str, *, https_only: bool = False) -> None:
+    """Raise SsrfBlocked unless `url` is an http(s) URL on a public address."""
+    _validated_addresses(url, https_only=https_only)
+
+
+def is_url_safe(url: str, *, https_only: bool = False) -> bool:
     """
     Boolean form of `assert_url_is_safe`, for callers that want to branch
     rather than handle an exception (and for the decision-claim check, which
     must express the whole guard as one expression).
     """
     try:
-        assert_url_is_safe(url)
+        assert_url_is_safe(url, https_only=https_only)
         return True
     except SsrfBlocked:
         return False
+
+
+def _pinned_request(url: str, ip: ipaddress._BaseAddress):
+    """(url_for_connection, headers, extensions) that connect to `ip` only.
+
+    The connection goes to the address that was just validated, so a second DNS
+    answer cannot swap in an internal address between check and connect. The
+    original host stays in the Host header and, for https, in SNI and
+    certificate verification (httpcore's ``sni_hostname`` extension).
+    """
+    import httpx
+
+    parsed = httpx.URL(url)
+    host_header = parsed.host if parsed.port is None else f"{parsed.host}:{parsed.port}"
+    pinned = parsed.copy_with(host=str(ip))
+    extensions = {"sni_hostname": parsed.host} if parsed.scheme == "https" else {}
+    return pinned, {"Host": host_header}, extensions
+
+
+async def fetch_response(
+    url: str,
+    *,
+    timeout: float = DEFAULT_TIMEOUT_SECONDS,
+    max_bytes: int = MAX_IMAGE_BYTES,
+    headers: dict | None = None,
+    https_only: bool = False,
+):
+    """
+    Fetch `url` with SSRF and size guards, returning the httpx response.
+
+    Redirects are resolved here (not by httpx) so each hop is validated; a hop
+    to a private, link-local or non-http(s) address raises SsrfBlocked. Each hop
+    connects to the address that was validated (no second resolution), and the
+    body is streamed and aborted the moment it passes `max_bytes`. This is the
+    one guarded fetch for every URL that came from a model or a third-party API
+    (research source_url, image-search results, crawled PDF links).
+    """
+    import httpx
+
+    current = url
+    async with httpx.AsyncClient(timeout=timeout, follow_redirects=False) as client:
+        for _ in range(MAX_REDIRECTS + 1):
+            addresses = _validated_addresses(current, https_only=https_only)
+            target, pin_headers, extensions = _pinned_request(current, addresses[0])
+            request = client.build_request(
+                "GET",
+                target,
+                headers={**(headers or {}), **pin_headers},
+                extensions=extensions,
+            )
+            response = await client.send(request, stream=True)
+            try:
+                if response.is_redirect:
+                    location = response.headers.get("location")
+                    if not location:
+                        raise SsrfBlocked("Redirect without Location header")
+                    # Relative redirects must be resolved against the current
+                    # URL before they can be validated.
+                    current = str(httpx.URL(current).join(location))
+                    continue
+
+                response.raise_for_status()
+                declared = response.headers.get("content-length")
+                if declared and declared.isdigit() and int(declared) > max_bytes:
+                    raise SsrfBlocked(
+                        f"Response exceeds {max_bytes} byte cap (declared {declared} bytes)"
+                    )
+                body = bytearray()
+                async for chunk in response.aiter_bytes():
+                    body.extend(chunk)
+                    if len(body) > max_bytes:
+                        raise SsrfBlocked(
+                            f"Response exceeds {max_bytes} byte cap (aborted while reading)"
+                        )
+                # Already decoded by aiter_bytes: drop the encoding/length
+                # headers so the returned response does not decode twice.
+                kept = [
+                    (k, v)
+                    for k, v in response.headers.multi_items()
+                    if k.lower() not in ("content-encoding", "content-length")
+                ]
+                return httpx.Response(
+                    response.status_code,
+                    headers=kept,
+                    content=bytes(body),
+                    request=response.request,
+                )
+            finally:
+                await response.aclose()
+
+    raise SsrfBlocked(f"Too many redirects (>{MAX_REDIRECTS})")
 
 
 async def fetch_image_bytes(
@@ -144,34 +252,29 @@ async def fetch_image_bytes(
     timeout: float = DEFAULT_TIMEOUT_SECONDS,
     max_bytes: int = MAX_IMAGE_BYTES,
 ) -> bytes:
+    """Fetch `url` with SSRF and size guards, returning the raw body."""
+    response = await fetch_response(url, timeout=timeout, max_bytes=max_bytes)
+    return response.content
+
+
+async def playwright_route_guard(route) -> None:
     """
-    Fetch `url` with SSRF and size guards, returning the raw body.
+    Playwright request interceptor: abort any request (including every redirect
+    hop and sub-resource) that targets a non-public address.
 
-    Redirects are resolved here (not by httpx) so each hop is validated.
+    Install with ``await context.route("**/*", playwright_route_guard)`` (or on
+    a page). Without it Chromium follows redirects to internal hosts unchecked,
+    because the first-URL check never sees the later hops.
     """
-    import httpx
+    import asyncio
 
-    current = url
-    async with httpx.AsyncClient(timeout=timeout, follow_redirects=False) as client:
-        for _ in range(MAX_REDIRECTS + 1):
-            assert_url_is_safe(current)
-            response = await client.get(current)
-
-            if response.is_redirect:
-                location = response.headers.get("location")
-                if not location:
-                    raise SsrfBlocked("Redirect without Location header")
-                # Relative redirects must be resolved against the current URL
-                # before they can be validated.
-                current = str(httpx.URL(current).join(location))
-                continue
-
-            response.raise_for_status()
-            body = response.content
-            if len(body) > max_bytes:
-                raise SsrfBlocked(
-                    f"Image exceeds {max_bytes} byte cap ({len(body)} bytes)"
-                )
-            return body
-
-    raise SsrfBlocked(f"Too many redirects (>{MAX_REDIRECTS})")
+    url = route.request.url
+    scheme = urlparse(url).scheme
+    if scheme in ("data", "blob", "about"):
+        await route.continue_()
+        return
+    # getaddrinfo blocks; keep it off the event loop.
+    if await asyncio.to_thread(is_url_safe, url):
+        await route.continue_()
+    else:
+        await route.abort("blockedbyclient")
