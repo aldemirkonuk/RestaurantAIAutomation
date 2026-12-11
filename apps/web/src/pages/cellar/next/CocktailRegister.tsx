@@ -27,11 +27,13 @@
  * a two-step confirm, no wax (MOTIONS.md, "Deliberate non-motions").
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { useSortFlip } from './useSortFlip';
 import { foldDishText } from '../../dishes/fold';
 import { useSearchParams } from 'react-router-dom';
-import { AlertTriangle, Check, Copy, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { AlertTriangle, Check, Copy, GlassWater, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { lazyWithRefresh } from '../../../lib/lazyWithRefresh';
+import { LoadBoundary } from '../../inventory/next/LazyPanels';
 import {
   BOOK_LABEL,
   BOOK_ORDER,
@@ -74,6 +76,10 @@ import {
   type CocktailInput,
   type RegisterVM,
 } from './useCellarNextData';
+
+// "At the bar" (r114 drinks-g2): its code is fetched the first time it is pressed, not with the list.
+const AtTheBar = lazyWithRefresh(() => import('./recipe/AtTheBar'));
+export const BAR_LOAD_FAILED = 'The bar view could not be opened. Reload the page and try again.';
 
 interface Draft extends Omit<CocktailInput, 'price'> {
   name?: string;
@@ -265,6 +271,9 @@ export default function CocktailRegister({
   };
   const [query, setQuery] = useState('');
   const [allergen, setAllergen] = useState('');
+  const [barOpen, setBarOpen] = useState(false);
+  const barMounted = useRef(false);
+  if (barOpen) barMounted.current = true;
   const [onlyBare, setOnlyBare] = useState(false);
   const [onlyUncosted, setOnlyUncosted] = useState(false);
 
@@ -498,6 +507,14 @@ export default function CocktailRegister({
       {seesCost ? <MenuDrinksOffer /> : null}
       {/* Every drink's lines with no shelf good, in one queue (r108 drinks-g9); owners and managers. */}
       <LooseLines manages={manages} />
+      {/* "At the bar" (r114 drinks-g2): mounted, from its own file, the first time it is pressed; it stays mounted and closed after. */}
+      {barOpen || barMounted.current ? (
+        <LoadBoundary onFail={BAR_LOAD_FAILED}>
+          <Suspense fallback={null}>
+            <AtTheBar open={barOpen} onClose={() => setBarOpen(false)} shownIds={shown.map((c) => c.id)} openId={shownId} />
+          </Suspense>
+        </LoadBoundary>
+      ) : null}
       {/* Swap one good for another in every drink (r108 drinks-g10); owners and managers. */}
       <SwapGood manages={manages} figures={figures.byId && !figures.goodsUnread ? [...figures.byId.values()] : null} />
       {/* A whole spec binder pasted at once (r111 drinks-g4); owners and managers. */}
@@ -780,6 +797,10 @@ export default function CocktailRegister({
               <ExportMenu variant="soft" size="sm" label="Export" count={rows.length} onExport={exportList} title="Export the drinks shown, in the order shown" />
               <RecipeBook />
               <LearnSpecs />
+              <button type="button" className="cl-btn cl-focus" onClick={() => setBarOpen(true)} data-testid="bar-open">
+                <GlassWater size={13} aria-hidden />
+                At the bar
+              </button>
               <PlanPrep />
             </div>
             <div style={{ marginTop: 12, overflowX: 'auto', border: '1px solid var(--paper-2)', borderRadius: 10 }}>
