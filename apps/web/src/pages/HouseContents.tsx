@@ -12,13 +12,13 @@ import {
   type VendorMatchCandidate,
 } from '../services/api/vendors'
 import { getActiveRestaurantId, getErrorStatus, isUnconfirmedWrite } from '../services/api/client'
-import { getOnboardingProgress } from '../services/api/menus'
 import { proofStanding, readProof, type ProofStanding } from '../lib/firstProof'
-import { menuKept, moneySetIn, type MenuStandingRead } from '../lib/menuKept'
-import { HOUSE_ROWS, houseStanding } from '../lib/houseStanding'
+import { HOUSE_ROWS } from '../lib/houseStanding'
+import { useHouseStanding } from '../hooks/useHouseStanding'
+import { dropHouseStandingReads } from '../lib/houseStandingReads'
 import { settingsApi } from '../services/api/settings'
 import { documentsApi } from '../services/api/documents'
-import { readEvidenceRecorded, skipFolio } from '../services/api/arrival'
+import { skipFolio } from '../services/api/arrival'
 import { useAuth } from '../contexts/AuthContext'
 import { countryByName } from '../lib/countries'
 import { readHoursUnsaved } from '../lib/houseHoursNote'
@@ -177,94 +177,6 @@ export default function HouseContents() {
   // already had a vendor, so the page jumped, typed text was lost, and a fast
   // owner could save a second vendor. A failed read still leaves the ask
   // (the gateway refuses the same name twice, 409).
-  const [vendorRead, setVendorRead] = useState<'reading' | 'on-book' | 'ask'>('reading')
-  // The same read answers the menu row when this tab holds no first proof
-  // (r21): "No menu read yet." was said, with nothing to press, to a house
-  // whose menu was read in another tab, and after "Skip for now" the row
-  // had no way back to reading one. Null until the read is in. A menu kept
-  // as a draft is said as not current yet (r36 gap 3), never as done.
-  // r41 onboarding gap 2: a read that FAILED is 'unread', never "No menu
-  // read yet": that sentence sent a house whose menu is current to
-  // /get-started, which saw the current menu and sent it back here.
-  const [menuStanding, setMenuStanding] = useState<MenuStandingRead | null>(null)
-  // r36 gap 6: a house whose money is not set cannot cost an invoice that
-  // names none and comes with no order (invoice-currency.ts withholds its
-  // money). Said only when a read answered that no money is set; a failed
-  // read says nothing, never "not set". r41 onboarding gap 8: the setup read
-  // carries that fact (`next_steps.money_set`, #1593), so the money is asked
-  // on its own only when the setup read did not answer it.
-  // null = not read (or the read failed): never counted as unset (ADR 0020).
-  const [moneySet, setMoneySet] = useState<boolean | null>(null)
-  const moneyUnset = moneySet === false
-  // A read that FAILED is its own state, never a read still in progress and
-  // never "not set" (ADR 0020): the standing line says so and offers a retry.
-  const [moneyFailed, setMoneyFailed] = useState(false)
-  const [progressFailed, setProgressFailed] = useState(false)
-  const [readCount, setReadCount] = useState(0)
-  useEffect(() => {
-    let live = true
-    setMoneyFailed(false)
-    setProgressFailed(false)
-    const askMoney = () =>
-      settingsApi
-        .houseCurrency()
-        .then((money) => {
-          if (!live) return
-          if (money?.readable === true) setMoneySet(money.code != null)
-          else setMoneyFailed(true)
-        })
-        .catch(() => {
-          if (live) setMoneyFailed(true)
-        })
-    getOnboardingProgress()
-      .then((progress) => {
-        if (!live) return
-        setVendorRead(progress?.vendor_added ? 'on-book' : 'ask')
-        setMenuStanding(menuKept(progress))
-        const moneySet = moneySetIn(progress)
-        if (moneySet === null) void askMoney()
-        else setMoneySet(moneySet)
-      })
-      .catch(() => {
-        if (!live) return
-        setProgressFailed(true)
-        setVendorRead((now) => (now === 'on-book' ? now : 'ask'))
-        setMenuStanding('unread')
-        void askMoney()
-      })
-    return () => {
-      live = false
-    }
-  }, [readCount])
-  // The invoice row's own read: the opening book's recorded skip or post, or
-  // any document the house holds. Both answering "none" is "not yet"; either
-  // failing without the other proving it is a failed read.
-  const [invoiceRead, setInvoiceRead] = useState<'reading' | 'set' | 'unset' | 'failed'>('reading')
-  useEffect(() => {
-    let live = true
-    setInvoiceRead('reading')
-    const book = readEvidenceRecorded().then(
-      (recorded) => recorded,
-      () => null,
-    )
-    const held = documentsApi.list({ limit: 1 }).then(
-      (documents) => (Array.isArray(documents) ? documents.length > 0 : null),
-      () => null,
-    )
-    void Promise.all([book, held]).then(([recorded, hasDocument]) => {
-      if (!live) return
-      if (recorded === true || hasDocument === true) setInvoiceRead('set')
-      else setInvoiceRead(recorded === false && hasDocument === false ? 'unset' : 'failed')
-    })
-    return () => {
-      live = false
-    }
-  }, [readCount])
-  const lookAgain = () => {
-    setMenuStanding(null)
-    setReadCount((count) => count + 1)
-  }
-
   // Folio 0 (ADR 0144 §1): the last invoice through the door, dropped here.
   // One upload per paper, with the session's house; a second drop while one is
   // on its way is ignored. Nothing is read back: proposing registers from the
@@ -273,6 +185,18 @@ export default function HouseContents() {
   // r109 g2: the paper kept for this tab and house, so its seller is proposed after a reload.
   const [lastDoc, setLastDoc] = useState(() => readLastInvoice(user?.restaurantId))
   const [paper, setPaper] = useState<PaperState>(() => (lastDoc ? 'sent' : 'ask'))
+  // The four reads (menu, vendor, invoice, money) live in useHouseStanding, shared with the
+  // shell's setup chip. `saved` and `paper` are this visit's own sends, counted ahead of the next
+  // read (r41 gaps 1, 2 and 8 are kept there: the ask waits for its read; a failed read is its own
+  // state and is never "not set").
+  const {
+    standing: standingNow,
+    menuStanding,
+    vendorRead,
+    moneySet,
+    lookAgain,
+  } = useHouseStanding({ fresh: true, vendorSaved: saved, paperDone: paper === 'sent' || paper === 'skipped' })
+  const moneyUnset = moneySet === false
   const paperSending = useRef(false)
   const sendPaper = async (file: File | undefined) => {
     if (!file || paperSending.current) return
@@ -289,6 +213,7 @@ export default function HouseContents() {
         writeLastInvoice(user?.restaurantId, uploaded.documentId)
         setLastDoc(uploaded.documentId)
       }
+      dropHouseStandingReads()
       setPaper('sent')
     } catch (cause) {
       paperSending.current = false
@@ -299,39 +224,12 @@ export default function HouseContents() {
     setPaper('skipped')
     try {
       await skipFolio('evidence')
+      dropHouseStandingReads()
     } catch {
       setPaper('skip-unrecorded')
     }
   }
 
-  // The four the house counts. The invoice is set by this visit's send or skip,
-  // or by what the house's book and documents say.
-  const vendorSet =
-    saved || vendorRead === 'on-book'
-      ? true
-      : progressFailed
-        ? 'failed'
-        : vendorRead === 'reading'
-          ? null
-          : false
-  const menuSet =
-    menuStanding === 'current'
-      ? true
-      : menuStanding === 'draft' || menuStanding === 'none'
-        ? false
-        : menuStanding === 'unread'
-          ? 'failed'
-          : null
-  const invoiceSet =
-    paper === 'sent' || paper === 'skipped' || invoiceRead === 'set'
-      ? true
-      : invoiceRead === 'unset'
-        ? false
-        : invoiceRead === 'failed'
-          ? 'failed'
-          : null
-  const moneyRead = moneySet !== null ? moneySet : moneyFailed ? 'failed' : null
-  const standingNow = houseStanding([menuSet, vendorSet, invoiceSet, moneyRead])
   const houseIsSet = standingNow.kind === 'counted' && standingNow.set === HOUSE_ROWS
 
   const saveSupplier = async () => {
@@ -342,6 +240,7 @@ export default function HouseContents() {
       // One request: creating the provider marks `vendor_added` on the
       // house's onboarding row itself (providers.service.ts createProvider).
       await addCustomProvider(email ? { name: supplier.trim(), email } : { name: supplier.trim() })
+      dropHouseStandingReads()
       setSavedAs({ name: supplier.trim(), email: email ?? '' })
       setSaved(true)
     } catch (cause) {
@@ -357,6 +256,7 @@ export default function HouseContents() {
     setError(null)
     try {
       const provider = await addProviderFromCatalogue(row.id)
+      dropHouseStandingReads()
       setSavedAs({ name: row.name, email: (provider?.email || row.email || '').trim() })
       setSaved(true)
     } catch (cause) {
