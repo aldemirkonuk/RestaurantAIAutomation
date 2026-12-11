@@ -63,6 +63,24 @@ describe('what animates', () => {
     expect(reduce).toMatch(/var\(--dur-fade\) linear/);
   });
 
+  it('fades nothing under reduced motion: no opacity transition and no animation left in the tier (ADR 0112)', () => {
+    const reduce = CSS.slice(CSS.indexOf('@media (prefers-reduced-motion: reduce)'));
+    expect(reduce).not.toMatch(/opacity var\(/);
+    expect(reduce).not.toMatch(/animation-duration/);
+    expect(squash(reduce)).toMatch(/\.mdv-collapse\[data-open='true'\]>\.mdv-collapse__inner\{transition:none;\}/);
+    // colour still eases on the press: it is not motion
+    expect(squash(reduce)).toMatch(/\.mdv-press\.mdv-arrow\{transition:colorvar\(--dur-fade\)linear,background-colorvar\(--dur-fade\)linear;\}/);
+  });
+
+  it('gives the scrim no fade in, with motion on: it appears with its surface (MOTIONS.md "No scrim fade")', () => {
+    expect(CSS).not.toMatch(/@keyframes mdv-scrim-in/);
+    const base = CSS.slice(0, CSS.indexOf('@media (prefers-reduced-motion: reduce)'));
+    const rule = squash(base).match(/\.mdv-ovl\[data-scrim='on'\]\.mdv-ovl__scrim\{([^}]*)\}/);
+    expect(rule).not.toBeNull();
+    expect(rule![1]).not.toMatch(/animation/);
+    expect(rule![1]).toMatch(/backdrop-filter:blur\(6px\)/);
+  });
+
   it('keeps the press at .98 in 90 ms ease-in and the lift at 1 px', () => {
     expect(CSS).toMatch(/\.mdv-press:active[^{]*\{[^}]*scale\(0\.98\)/);
     expect(CSS).toMatch(/transition-duration:\s*var\(--dur-press\)/);
