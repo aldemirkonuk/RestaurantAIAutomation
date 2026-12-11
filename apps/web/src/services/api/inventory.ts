@@ -752,12 +752,21 @@ export async function linkUsedInLine(itemId: string, menuItemId: string, restaur
   return response.data;
 }
 
-/** GET /inventory/:rid/use-counts: how many current recipes use each good. A good no recipe uses is absent. */
+/**
+ * GET /inventory/:rid/use-counts: how many current recipes use each good. A good no recipe uses is absent.
+ * The same read names the recipes (r114 inventory-g4): `recipes` maps an owner key to its name and
+ * `usedBy` maps a good to the owner keys counted for it. Optional: a gateway older than the web omits them.
+ */
+export interface UseCounts {
+  counts: Record<string, number>;
+  recipes?: Record<string, string>;
+  usedBy?: Record<string, string[]>;
+}
 export const inventoryUseCountsKey = (restaurantId: string) => ['inventory', 'use-counts', restaurantId] as const;
-export async function getUseCounts(restaurantId?: string): Promise<{ counts: Record<string, number> }> {
+export async function getUseCounts(restaurantId?: string): Promise<UseCounts> {
   const id = restaurantId || getActiveRestaurantId();
   if (!id) throw new Error('No restaurant ID available');
-  const response = await apiClient.get<{ counts: Record<string, number> }>(`${INVENTORY_PATH}/${id}/use-counts`);
+  const response = await apiClient.get<UseCounts>(`${INVENTORY_PATH}/${id}/use-counts`);
   return response.data;
 }
 
