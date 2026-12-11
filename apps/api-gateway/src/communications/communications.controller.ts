@@ -1364,7 +1364,7 @@ export class CommunicationsController {
   // the PLATFORM's shared inbox, so it is for platform operators, not any member
   // of any house (P-11); no web UI calls it.
   @UseGuards(PlatformOperatorGuard)
-  @Post("/webhooks/gmail/force-fetch")
+  @Post("webhooks/gmail/force-fetch")
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: "Force-fetch recent inbound Gmail messages",
