@@ -63,7 +63,7 @@ const sha = (body: string) => `'sha256-${createHash('sha256').update(body, 'utf8
 
 /** Bodies of the executable inline scripts (JSON-LD and other data blocks are not executed). */
 function inlineScripts(html: string): string[] {
-  return [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)]
+  return [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)]
     .filter(([, attrs]) => !/\bsrc\s*=/.test(attrs) && !/type\s*=\s*["'](?!module|text\/javascript)/.test(attrs))
     .map(([, , body]) => body);
 }
