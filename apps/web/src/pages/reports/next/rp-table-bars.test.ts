@@ -5,6 +5,8 @@
  * Taken with its bars.
  */
 import { createElement } from 'react';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, render } from '@testing-library/react';
 import { barDomain, cellBar, tableBars } from './rp-table-bars';
@@ -101,5 +103,25 @@ describe('on the page', () => {
     expect(risk).toBeGreaterThan(-1);
     expect(t.cols[risk].bar).toBeUndefined();
     expect(tableBars(t).get('w0')?.get(risk)).toBeUndefined();
+  });
+});
+
+describe('where the bar sits (r113-6)', () => {
+  const css = readFileSync(resolve(__dirname, 'reports-next.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const rule = (sel: string) => css.match(new RegExp(`${sel.replace(/[.[\]']/g, '\\$&')}\\s*\\{([^}]*)\\}`))?.[1] ?? '';
+
+  it('[REVERT-FAILS] the bar is a strip under the figure, never a backdrop the number runs over', () => {
+    const bar = rule('.rp-cell-bar');
+    expect(bar).toMatch(/bottom:\s*3px/);
+    expect(bar).toMatch(/height:\s*4px/);
+    expect(bar).not.toMatch(/top:/);
+    // The strip lives in the cell's own bottom padding, taller than the strip and its inset.
+    expect(rule(".rp-table td[data-bar='true']")).toMatch(/padding-bottom:\s*9px/);
+  });
+
+  it('264..303 stay a zero-based scale: the smallest is 87% of the largest, as the figures say', () => {
+    const d = barDomain([264, 280, 303]);
+    expect(cellBar(264, d)!.width).toBeCloseTo(264 / 303, 9);
+    expect(cellBar(264, d)!.left).toBe(0);
   });
 });

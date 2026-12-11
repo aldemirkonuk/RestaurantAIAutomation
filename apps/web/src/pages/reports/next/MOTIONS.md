@@ -47,6 +47,7 @@ to those would put a moving cutting somewhere the announcement says it is not.
 | `rp-prior-draw` | `settle` | `cubic-bezier(.16,1,.3,1)` · 360ms | the compare's prior line (`.rp-prior`, dashed) drawing left to right once when compare is switched on, `clip-path: inset(0 100% 0 0)` to `inset(0)`. A refetch or a window re-read keeps the line in place and does not replay it; shown at once under reduced motion |
 | `rp-stack__item` | `ink` | `cubic-bezier(.16,1,.3,1)` · 160ms | the phone till card's height settling to hold the compare answer's 66px row when compare is switched on or off (`.rp-stack__item[data-holds]`, `height` only); none under reduced motion |
 | `rp-flat-in` | `settle` | `cubic-bezier(.16,1,.3,1)` · 320ms | full screen (`.rp-flat`, `CuttingFlat.tsx`) arriving over the sheet; opacity + 6px rise, transform and opacity only, once on mount from the sheet (a step mounts the neighbour's layer with `data-stepped`, which does not replay it). Never blocks input; focus is placed at once. Exit is instant (ADR 0112); none under reduced motion, the fade included. Rejected: a View Transition card-to-flat morph (large-area zoom, two charts cross-fading) |
+| `rp-glide` | own curve `cubic-bezier(.4,0,.2,1)` · 280ms | a card of the phone stack that a sort or a trade of places moved (r113-6, `Sheet.tsx`, WAAPI via `animate()`): `translateY` from where it stood to `none`, a transform only. Only when the ORDER changed (a hold, a resize or a same-order re-render moves nothing). Under reduced motion it is not run at all: the instant swap, no opacity fade in its place. No overlay or exit animation |
 
 ## Deliberate non-motions
 
@@ -127,6 +128,11 @@ to those would put a moving cutting somewhere the announcement says it is not.
   highlight that fades. A sort is a subject change the reader asked for, and a
   row that travelled would be read as a figure changing. Reduced motion:
   nothing to remove.
+- **Cards that trade places glide; a table's rows do not.** On the phone stack a
+  sort or a trade of places (r113-6) moves each displaced card from where it
+  stood over 280 ms (`rp-glide`), because a card that jumps 48 px reads as a
+  different card. A table's own rows (the sort above) still re-order at once. A
+  cell's bar is a 4 px strip under its figure on a zero-based scale.
 - **A cell's bar does not grow.** Bars inside a table's numeric cells (r112 g4)
   are marks on the paper, painted at their final width from the first frame, like
   a goal's schedule tick: no `rp-grow`, and a sort moves the row, bar and figure

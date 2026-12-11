@@ -44,8 +44,8 @@ import {
   type ResponsiveLayouts,
 } from 'react-grid-layout/legacy';
 import 'react-grid-layout/css/styles.css';
-import { tuck } from '@/lib/mudavym';
-import { useAfterPaint } from './rp-draw';
+import { animate, tuck, type MotionToken } from '@/lib/mudavym';
+import { reducedMotion, useAfterPaint } from './rp-draw';
 import {
   colsForWidth,
   deflateLayout,
@@ -177,6 +177,9 @@ export interface SheetProps {
   ghost?: Slot | null;
 }
 
+/** r113-6: a card the order moved glides to its new place: 280 ms ease-in-out, a transform only. */
+export const GLIDE: MotionToken = { easing: 'cubic-bezier(0.4, 0, 0.2, 1)', ms: 280 };
+
 export function Sheet({ cuttings, arranging, onMove, containerRef, ghost }: SheetProps) {
   const [el, setEl] = useState<HTMLDivElement | null>(null);
   const [ghostBox, setGhostBox] = useState<CSSProperties | null>(null);
@@ -258,6 +261,37 @@ export function Sheet({ cuttings, arranging, onMove, containerRef, ghost }: Shee
     [containerRef],
   );
 
+  /* r113-6: the phone stack's cards glide when a sort or a trade of places moves
+     them (FLIP on the offsetTop the cards had after the last order). Only when
+     the ORDER changed, so a hold or a resize moves nothing; reduced motion is
+     the instant swap, with no fade in its place. */
+  const stackRef = useRef<HTMLDivElement | null>(null);
+  const seen = useRef<{ order: string; tops: Map<string, number> } | null>(null);
+  useLayoutEffect(() => {
+    const root = stackRef.current;
+    if (!stacked || !root) {
+      seen.current = null;
+      return;
+    }
+    const ids = shown.map((c) => c.id as string);
+    const order = ids.join('|');
+    const tops = new Map<string, number>();
+    ids.forEach((id, i) => {
+      const node = root.children[i] as HTMLElement | undefined;
+      if (node) tops.set(id, node.offsetTop);
+    });
+    const before = seen.current;
+    seen.current = { order, tops };
+    if (!before || before.order === order || reducedMotion()) return;
+    ids.forEach((id, i) => {
+      const from = before.tops.get(id);
+      const to = tops.get(id);
+      const node = root.children[i];
+      if (from == null || to == null || from === to || !node) return;
+      animate(node, [{ transform: `translateY(${from - to}px)` }, { transform: 'none' }], GLIDE, { fill: 'none' });
+    });
+  }, [shown, stacked]);
+
   return (
     <div
       ref={attach}
@@ -270,7 +304,7 @@ export function Sheet({ cuttings, arranging, onMove, containerRef, ghost }: Shee
       {ghostBox && <div className="rp-ghost" style={ghostBox} aria-hidden />}
       {/* Not drawn until the sheet's own width is known (`useSheetWidth`). */}
       {stacked && (
-        <div className="rp-stack">
+        <div className="rp-stack" ref={stackRef}>
           {/* List order IS the narrow reading order (`projectCuttings`). */}
           {shown.map((c) =>
             c.holdPx !== undefined && !TEXT_IDS.has(c.id) ? (
