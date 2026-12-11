@@ -4,8 +4,9 @@
    Everything here animates transform, opacity, clip-path or
    grid-template-rows only (no layout thrash, no `transition: all`), and every
    motion has a reduced-motion tier: under `prefers-reduced-motion: reduce`
-   nothing translates, scales or blurs, and what is left is a 120 ms opacity
-   change. The JS tokens in lib/mudavym/motion.ts are the same numbers. */
+   nothing translates, scales, blurs or fades (ADR 0112: no animation at all,
+   not a shorter one). Colour and ground changes still ease; they are not
+   motion. The JS tokens in lib/mudavym/motion.ts are the same numbers. */
 
 :root {
   --ease-house: cubic-bezier(0.16, 1, 0.3, 1);
@@ -146,19 +147,17 @@ html[data-mudavym-ground='charcoal'] .mudavym:not([data-ground]) .mdv-pill__opt[
 .mdv-collapse__inner { min-height: 0; overflow: hidden; opacity: 0; transition: opacity var(--dur-fade) linear; }
 .mdv-collapse[data-open='true'] > .mdv-collapse__inner { opacity: 1; transition-delay: var(--dur-fade); }
 
-/* ── Overlay scrim: 140 ms in with a light blur; the exit (100 ms) is run from
-   Sheet.tsx. ───────────────────────────────────────────────────────────── */
+/* ── Overlay scrim: a light blur. It appears with its surface and leaves with
+   it: MOTIONS.md "No scrim fade" (ADR 0112), so no keyframes here. ───────── */
 .mdv-ovl[data-scrim='on'] .mdv-ovl__scrim {
-  animation: mdv-scrim-in 140ms linear both;
   -webkit-backdrop-filter: blur(6px) saturate(1.1);
   backdrop-filter: blur(6px) saturate(1.1);
 }
-@keyframes mdv-scrim-in { from { opacity: 0; } to { opacity: 1; } }
 
-/* ── Reduced motion (ADR 0112): no translate, scale, blur or scrim fade. ─── */
+/* ── Reduced motion (ADR 0112): no translate, scale, blur or opacity fade. ── */
 @media (prefers-reduced-motion: reduce) {
   .mdv-press,
-  .mdv-press .mdv-arrow { transition: color var(--dur-fade) linear, background-color var(--dur-fade) linear, opacity var(--dur-fade) linear; }
+  .mdv-press .mdv-arrow { transition: color var(--dur-fade) linear, background-color var(--dur-fade) linear; }
   .mdv-press--lift:hover:not(:disabled, [aria-disabled='true']),
   .mdv-press:active:not(:disabled, [aria-disabled='true']),
   .mdv-press:hover:not(:disabled, [aria-disabled='true']) .mdv-arrow { transform: none; }
@@ -167,6 +166,6 @@ html[data-mudavym-ground='charcoal'] .mudavym:not([data-ground]) .mdv-pill__opt[
   .mdv-pill__count { animation: none; }
   .mdv-collapse { transition: none; }
   .mdv-collapse__inner,
-  .mdv-collapse[data-open='true'] > .mdv-collapse__inner { transition: opacity var(--dur-fade) linear; transition-delay: 0s; }
+  .mdv-collapse[data-open='true'] > .mdv-collapse__inner { transition: none; }
   .mdv-ovl[data-scrim='on'] .mdv-ovl__scrim { animation: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
 }

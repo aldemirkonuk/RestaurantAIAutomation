@@ -89,10 +89,10 @@ describe('SetupQuestion', () => {
     await waitFor(() => expect(screen.getByRole('dialog')).toBeTruthy())
   })
 
-  // Under reduced motion the Panel opens with no animation, and leaves on the
-  // plain fade the exit token keeps for reduced motion (motion.ts `reducedMs`;
-  // #1861, Sheet.exit.test): opacity only, never any travel (train B4 seam).
-  it('under reduced motion the Panel opens with no animation and closes with a fade that never travels', async () => {
+  // Under reduced motion the Panel opens and closes with no animation at all:
+  // MOTIONS.md "No exit animation" and ADR 0112 (r114 reports-g5 removed the
+  // 120 ms reduced fade the exit token used to keep; Sheet.exit.test).
+  it('under reduced motion the Panel opens and closes with no animation at all', async () => {
     const elAnimate = vi.fn()
     ;(HTMLElement.prototype as unknown as { animate: unknown }).animate = elAnimate
     render(<SetupQuestion step="house" />)
@@ -102,10 +102,9 @@ describe('SetupQuestion', () => {
     expect(motion.animate).not.toHaveBeenCalled()
     expect(elAnimate).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'Close' }))
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-    for (const [, frames] of motion.animate.mock.calls as unknown as [Element, Keyframe[]][]) {
-      for (const f of frames) expect(f.transform === undefined || f.transform === 'none').toBe(true)
-    }
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(motion.animate).not.toHaveBeenCalled()
+    expect(elAnimate).not.toHaveBeenCalled()
   })
 
   it('three this hour: the page says the limit in its own words, not the gateway\'s; any other failure says it did not leave', async () => {
