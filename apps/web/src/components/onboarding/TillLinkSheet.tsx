@@ -54,6 +54,11 @@ export function TillLinkSheet({
     void load()
   }, [load])
 
+  // r114 onboarding-r114-g5: a linked till item always has its size. A row
+  // linked with no unit moved no stock and gave its good no par, and /house
+  // then said "the sale unit is not set" with nothing to press.
+  const unsized = rows ? rows.filter((p) => ticked.has(p.id) && !sizes[p.id]).length : 0
+
   const toggle = (id: string) =>
     setTicked((was) => {
       const next = new Set(was)
@@ -63,17 +68,17 @@ export function TillLinkSheet({
     })
 
   const link = async () => {
-    if (!rows || busy || ticked.size === 0) return
+    if (!rows || busy || ticked.size === 0 || unsized > 0) return
     setBusy(true)
     try {
       const items = rows
         .filter((p) => ticked.has(p.id))
-        // A unit left unanswered stays unanswered: a guess looks answered. The
+        // Every ticked row has its unit (unsized blocks the press). The
         // volume is never sent: the list does not know the good's real bottle
         // size or whether its pour is confirmed, and an explicit number would
         // outrank both (a bottle of a good with no size would be read as a
         // 750 ml pour, a glass as an unconfirmed 150). null lets the good decide.
-        .map((p) => ({ proposal_id: p.id, sale_unit: sizes[p.id] ?? null, sale_volume_ml: null }))
+        .map((p) => ({ proposal_id: p.id, sale_unit: sizes[p.id], sale_volume_ml: null }))
       const out = await approveProposals(items, houseId)
       setSaying(
         `${out.approved} linked.` + (out.failed > 0 ? ` ${out.failed} could not be linked just now. Try again.` : ''),
@@ -183,11 +188,16 @@ export function TillLinkSheet({
           <button
             type="button"
             className="min-h-11 bg-[#211f1b] px-4 text-sm text-white disabled:opacity-40"
-            disabled={ticked.size === 0 || busy}
+            disabled={ticked.size === 0 || unsized > 0 || busy}
             onClick={() => void link()}
           >
             Link the ticked
           </button>
+          {unsized > 0 && (
+            <p className="text-sm" data-testid="till-link-unsized">
+              Pick bottle or glass for {unsized} ticked
+            </p>
+          )}
           {saying && <p className="text-sm" role="status">{saying}</p>}
         </div>
       </div>

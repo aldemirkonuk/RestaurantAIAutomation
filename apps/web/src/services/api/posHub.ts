@@ -332,7 +332,20 @@ export interface HistoryParProposals {
   said: string;
   proposals: HistoryParProposal[];
   unmapped: Array<{ itemName: string; externalItemId: string }>;
-  noFigure: Array<{ name: string; why: string }>;
+  /**
+   * r114 onboarding-r114-g5: when only the till item's sale unit is missing,
+   * the line carries the mapping to answer and the good's sizes (null = not
+   * set on the good).
+   */
+  noFigure: Array<{
+    name: string;
+    why: string;
+    reason?: "sale_unit";
+    mappingId?: string;
+    itemName?: string;
+    bottleMl?: number | null;
+    pourMl?: number | null;
+  }>;
 }
 
 /** Pars from the till's past sales, for the session's own house. Owner or manager only. */

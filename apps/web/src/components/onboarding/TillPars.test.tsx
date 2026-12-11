@@ -84,13 +84,17 @@ describe('Link them sheet', () => {
     for (const c of within(sheet).getAllByRole('checkbox')) expect(c.closest('label')?.className).toMatch(/min-h-11 min-w-11/)
   })
 
-  it('links only the ticked item, and a size left unanswered stays unanswered', async () => {
+  // r114 onboarding-r114-g5: a ticked row is linked only with its size
+  // (TillLinkSheet.size.test.tsx); r113's "unanswered stays unanswered" left a
+  // link that moved no stock and gave its good no par.
+  it('links only the ticked item, with the size picked for it', async () => {
     const sheet = await open()
     await within(sheet).findByText('Rioja gl')
     fireEvent.click(within(sheet).getByRole('checkbox', { name: 'Link Rioja gl' }))
+    fireEvent.click(within(sheet).getByRole('button', { name: 'A bottle' }))
     fireEvent.click(within(sheet).getByRole('button', { name: 'Link the ticked' }))
     await waitFor(() =>
-      expect(h.approveProposals).toHaveBeenCalledWith([{ proposal_id: 'p1', sale_unit: null, sale_volume_ml: null }], 'h1'),
+      expect(h.approveProposals).toHaveBeenCalledWith([{ proposal_id: 'p1', sale_unit: 'bottle', sale_volume_ml: null }], 'h1'),
     )
     expect(await within(sheet).findByText('1 linked.')).toBeInTheDocument()
   })
