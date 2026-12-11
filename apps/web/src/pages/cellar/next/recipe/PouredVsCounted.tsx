@@ -87,10 +87,10 @@ function MeasuredRow({ g, say }: { g: PouredGood; say: SayMoney }) {
       <td style={{ padding: '8px 8px 8px 0', verticalAlign: 'top', textAlign: 'right' }} data-testid="poured-booked">
         {inUnit(g.booked as number, g.uom)}
       </td>
-      <td style={{ padding: '8px 8px 8px 0', verticalAlign: 'top', textAlign: 'right' }} data-testid="poured-gap">
+      <td style={{ padding: '8px 8px 8px 0', verticalAlign: 'top', textAlign: 'right', whiteSpace: 'nowrap' }} data-testid="poured-gap">
         {signed(gap, (n) => inUnit(n, g.uom))}
       </td>
-      <td style={{ padding: '8px 0', verticalAlign: 'top', textAlign: 'right' }} data-testid="poured-cost">
+      <td style={{ padding: '8px 0', verticalAlign: 'top', textAlign: 'right', whiteSpace: 'nowrap' }} data-testid="poured-cost">
         {g.gapCost != null ? signed(g.gapCost, (n) => say(n)) : <span className="cl-dim">no price yet</span>}
       </td>
     </tr>
@@ -132,7 +132,7 @@ function PouredSheet({ onClose }: { onClose: () => void }) {
           No drink draws a good from your shelf yet.
         </p>
       ) : (
-        <>
+        <div style={{ padding: '12px 16px 16px' }} data-testid="poured-body">
           <p className="cl-note" data-testid="poured-sign">
             {POURED_SIGN}
           </p>
@@ -172,7 +172,7 @@ function PouredSheet({ onClose }: { onClose: () => void }) {
               </ul>
             </>
           ) : null}
-        </>
+        </div>
       )}
     </Sheet>
   );
