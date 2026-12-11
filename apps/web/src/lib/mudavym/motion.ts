@@ -146,12 +146,12 @@ export const leaf: MotionToken = { easing: 'cubic-bezier(0.4, 0, 0.2, 1)', ms: 6
 /** All tokens by 083 name, for data-driven use. */
 /**
  * The clean overlay leave (design critic N-12): ease-in so it accelerates away,
- * 140 ms. Reduced motion keeps it as a 120 ms opacity fade.
+ * 140 ms. Reduced motion has no leave at all (ADR 0112).
  */
-export const exit: MotionToken = { easing: 'cubic-bezier(0.4, 0, 1, 1)', ms: 140, reducedMs: 120 };
+export const exit: MotionToken = { easing: 'cubic-bezier(0.4, 0, 1, 1)', ms: 140 };
 
 /** The scrim's leave, shorter than the panel's so the page is back first. */
-export const scrimOut: MotionToken = { easing: 'linear', ms: 100, reducedMs: 120 };
+export const scrimOut: MotionToken = { easing: 'linear', ms: 100 };
 
 export const motionTokens = { settle, ink, tuck, turn, pour, stamp, tally } as const;
 export type MotionTokenName = keyof typeof motionTokens;

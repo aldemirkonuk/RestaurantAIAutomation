@@ -738,13 +738,14 @@ function OverlayRoot({
   const exitClose = useCallback(() => {
     if (exiting.current) return;
     const panel = panelRef.current;
-    if (shape === 'popover' || !panel || typeof panel.animate !== 'function') {
+    // Reduced motion renders no animation at all (ADR 0112): no fade, no timer.
+    if (reduced || shape === 'popover' || !panel || typeof panel.animate !== 'function') {
       onClose();
       return;
     }
     exiting.current = true;
     const scrim = panel.parentElement?.querySelector('.mdv-ovl__scrim') ?? null;
-    const travel = reduced ? 'none' : bottom ? 'translateY(12px)' : 'translateX(12px)';
+    const travel = bottom ? 'translateY(12px)' : 'translateX(12px)';
     const fx: Animation[] = [];
     const leaving = animate(
       panel,
@@ -757,7 +758,6 @@ function OverlayRoot({
     if (leaving) fx.push(leaving);
     const dim = scrim ? animate(scrim, [{ opacity: 1 }, { opacity: 0 }], scrimOut) : null;
     if (dim) fx.push(dim);
-    const ms = reduced ? (exit.reducedMs ?? exit.ms) : exit.ms;
     exitTimer.current = setTimeout(() => {
       exitTimer.current = null;
       exiting.current = false;
@@ -765,7 +765,7 @@ function OverlayRoot({
       const settle = () => fx.forEach((a) => a.cancel());
       if (typeof requestAnimationFrame === 'function') requestAnimationFrame(settle);
       else settle();
-    }, ms);
+    }, exit.ms);
   }, [onClose, reduced, bottom, shape]);
 
   /* The Close control. A tear already in flight has told the caller (`onTear`)

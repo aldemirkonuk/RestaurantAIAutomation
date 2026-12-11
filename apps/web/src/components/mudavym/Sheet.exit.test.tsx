@@ -1,7 +1,7 @@
 /**
  * The clean leave (design critic N-12): a Close, Esc or scrim click used to
  * cut; it now leaves in 140 ms with 12 px of travel, and under reduced motion
- * as a 120 ms fade with no travel. jsdom has no Web Animations, so the tests
+ * it closes at once with no animation (ADR 0112). jsdom has no Web Animations, so the tests
  * stub `animate` on the elements and read what the primitive scheduled.
  */
 import { useState } from 'react';
@@ -100,17 +100,14 @@ describe('the clean leave', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('under reduced motion it is a 120 ms fade with no travel', () => {
+  it('under reduced motion it closes at once and animates nothing (ADR 0112)', () => {
     setReduced(true);
     render(<Harness />);
     animateSpy.mockClear();
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
-    const [frames, opts] = animateSpy.mock.calls[0] as unknown as [Keyframe[], KeyframeAnimationOptions];
-    expect(frames[1].transform).toBe('none');
-    expect(frames[1].opacity).toBe(0);
-    expect(opts.duration).toBe(120);
-    act(() => void vi.advanceTimersByTime(121));
     expect(onClose).toHaveBeenCalledTimes(1);
+    expect(animateSpy).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it('closes at once where the browser has no Web Animations', () => {
