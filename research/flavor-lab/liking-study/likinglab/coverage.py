@@ -17,6 +17,7 @@ multicat  436 French consumers x 4 categories (chocolate, crisps, guacamole, ice
 from __future__ import annotations
 
 import json
+from . import stamp
 import sys
 from pathlib import Path
 
@@ -279,7 +280,7 @@ def main(fast: bool = False):
     res["multicat:categories"] = run(load_multicat(level="category"), reps, m=2, q_grid=(0, 1, 2))
     for cat in ("Chocolate", "Crisp", "Guacamole", "IceTea"):
         res[f"multicat:{cat}"] = run(load_multicat(category=cat), reps, m=2, q_grid=(0, 1, 2))
-    OUT.write_text(json.dumps(res, indent=1))
+    stamp.write(OUT, res, __file__)
     print("wrote", OUT)
 
 
@@ -287,7 +288,7 @@ if __name__ == "__main__":
     if "--budget-only" in sys.argv:              # re-measure the variance budget, keep the rest of the file
         res = json.loads(OUT.read_text())
         res["multicat_budget"] = multicat_budget()
-        OUT.write_text(json.dumps(res, indent=1))
+        stamp.write(OUT, res, __file__)
         print("wrote", OUT)
     else:
         main("--fast" in sys.argv)

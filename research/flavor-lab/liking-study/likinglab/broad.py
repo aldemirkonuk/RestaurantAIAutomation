@@ -12,6 +12,7 @@ candy    85 candies: composition flags, sugar and price percentiles, and the sha
 from __future__ import annotations
 
 import json
+from . import stamp
 import sys
 from pathlib import Path
 
@@ -195,7 +196,7 @@ def main(fast: bool = False):
          "rank_two_unseen": P.learning_curve(cof, reps=reps, seed=0, m=2, q_grid=(0, 1, 2)).summary("pop"),
          "rank_all_four_stranger": P.learning_curve(cof, reps=reps, seed=1, m=4, q_grid=(0,)).summary("pop")}
     blocks = cof.extra.pop("blocks")
-    r["null_cf_q2"] = P.null_gain(cof, "cf", 2, n_perm=n_perm, reps=1, m=2)
+    r["null_cf_q2"] = P.null_gain(cof, "cf", 2, n_perm=n_perm, reps=reps, m=2)  # reps = the result's (floor.py, ADR 0413)
     cof.extra["blocks"] = blocks
     res["coffee"] = r
     print("coffee done", flush=True)
@@ -205,7 +206,7 @@ def main(fast: bool = False):
                       "P1": learning_curve_sparse(cu, reps=max(reps // 2, 2), seed=0).summary("pop")}
     print("cuisine done", flush=True)
     res["candy"] = candy(reps=20 if fast else 200)
-    OUT.write_text(json.dumps(res, indent=1))
+    stamp.write(OUT, res, __file__)
     print("wrote", OUT)
 
 

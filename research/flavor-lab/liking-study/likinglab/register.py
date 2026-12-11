@@ -310,7 +310,8 @@ def markdown(R: dict) -> str:
 
 def main():
     R = build()
-    (RES / "index_register.v1.json").write_text(json.dumps(R, indent=1) + "\n")
+    from . import stamp
+    stamp.write(RES / "index_register.v1.json", R, __file__, upstream=[RES / "summary.v1.json", RES / "combo_results.v1.json"])
     (ROOT / "INDEX-REGISTER.md").write_text(markdown(R))
     print("wrote INDEX-REGISTER.md and results/index_register.v1.json;", R["counts"])
 

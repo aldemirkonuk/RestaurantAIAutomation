@@ -18,13 +18,14 @@ module tests two other uses of the same scores.
 """
 import itertools
 import json
+from . import stamp
 import sys
 from pathlib import Path
 
 import numpy as np
 from sklearn.model_selection import KFold
 
-from . import broad as B, core as C, coverage as V, protocols as P
+from . import broad as B, core as C, coverage as V, floor as F, protocols as P
 
 OUT = Path(__file__).resolve().parent.parent / "results" / "edge.v1.json"
 
@@ -87,14 +88,18 @@ def who_gains(reps, boot=2000, n_perm=20):
     brng = np.random.default_rng(5)
     out = {}
     # the same split by answer on shuffled scores: every group should sit at a coin flip
-    prng, shuffled = np.random.default_rng(9), {}
     roast = c["roast_level"].fillna("no answer").to_numpy()
-    for i in range(n_perm):
-        nb = P.learning_curve(cof, reps=1, seed=2000 + i, m=4, q_grid=(0,), Y=P.permuted(cof.Y, prng)).d[("pop", 0)]
-        for v in ("Dark", "Medium", "Light"):
-            shuffled.setdefault(v, []).append(nb[roast == v, 0].sum() / nb[roast == v, 1].sum())
-    out["shuffled_scores_crowd_favourite_by_roast_answer"] = {v: {"mean": float(np.mean(x)), "lowest": float(np.min(x)),
-                                                                 "highest": float(np.max(x))} for v, x in shuffled.items()}
+
+    def score(Y, r, s):   # crowd-favourite score per stated-roast group, `r` repeats (floor.py, ADR 0413)
+        nb = P.learning_curve(cof, reps=r, seed=s, m=4, q_grid=(0,), Y=Y).d[("pop", 0)]
+        return ({v: nb[roast == v, 0].sum() / nb[roast == v, 1].sum() for v in ("Dark", "Medium", "Light")},
+                F.design_hash(cof.n_persons, 4, "pop", 0, "roast"))
+
+    fl = F.run_with_floor_multi(score, cof.Y, P.permuted, n_shuffles=n_perm, reps=reps, seed=9)
+    out["shuffled_scores_crowd_favourite_by_roast_answer"] = {
+        v: {"mean": f["mean"], "lowest": f["min"], "highest": f["max"], "_floor": True,
+            "repeats_per_shuffle": f["repeats_per_shuffle"], "pair_set": f["pair_set"]} for v, f in fl["floors"].items()}
+    out["shuffled_scores_result"] = fl["result"]
     for col in ("roast_level", "style"):
         ans = c[col].fillna("no answer").to_numpy()
         rows = {}
@@ -137,7 +142,7 @@ def main(fast: bool = False) -> dict:
     out["who_gains_summary"] = {"people_with_an_answer_counted": int(sum(v["people"] for v in w.values())),
                                 "people_served_worse_than_a_coin_flip_by_the_crowd_favourite": int(below),
                                 "share": float(below / sum(v["people"] for v in w.values()))}
-    OUT.write_text(json.dumps(out, indent=1) + "\n")
+    stamp.write(OUT, out, __file__)
     return out
 
 

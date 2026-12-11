@@ -221,19 +221,42 @@ def checks() -> list:
     return out
 
 
+def _floor_problems(node, ctx) -> list[str]:
+    """Every floor block, at any depth, must sit under a result with the SAME repeat count and pair set."""
+    out = []
+    if isinstance(node, dict):
+        for k, v in node.items():
+            if (k == "result" or k.endswith("_result")) and isinstance(v, dict) and "repeats" in v:
+                ctx = v
+        if node.get("_floor"):
+            if ctx is None:
+                out.append("floor block with no result beside or above it")
+            elif node.get("repeats_per_shuffle") != ctx.get("repeats"):
+                out.append(f"floor repeats {node.get('repeats_per_shuffle')} differ from result repeats {ctx.get('repeats')}")
+            elif node.get("pair_set") != ctx.get("pair_set"):
+                out.append("floor pair set differs from result pair set")
+        for k, v in node.items():
+            if k != "_stamp":
+                out += _floor_problems(v, ctx)
+    return out
+
+
 def harness_checks() -> tuple[list[str], int, int]:
     """Stamp and floor guards (ADR 0413). Returns (problems, files_stamped, files_total) so a
     results folder with no stamps reads as UNCOVERED, never as healthy."""
-    from . import stamp
+    try:
+        from . import stamp
+    except ImportError:  # the claims guard runs this file as a bare script (python3 -I path)
+        import importlib.util
+        sp = importlib.util.spec_from_file_location("_stamp", Path(__file__).resolve().parent / "stamp.py")
+        stamp = importlib.util.module_from_spec(sp); sp.loader.exec_module(stamp)
     problems, stamped, files = [], 0, sorted(R.glob("*.json"))
     for f in files:
         d = json.loads(f.read_text())
         if isinstance(d, dict) and "_stamp" in d:
             stamped += 1
             problems += [f"{f.name}: stale input {s}" for s in stamp.stale(f)]
-        for blk in (d.values() if isinstance(d, dict) else []):
-            if isinstance(blk, dict) and blk.get("_floor") and blk.get("repeats_per_shuffle") != d.get("result", {}).get("repeats"):
-                problems.append(f"{f.name}: floor repeats differ from result repeats")
+        problems += [f"{f.name}: {m}" for m in _floor_problems(d, None)]
     return problems, stamped, len(files)
 
 

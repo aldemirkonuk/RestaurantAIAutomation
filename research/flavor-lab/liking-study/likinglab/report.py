@@ -361,7 +361,8 @@ def markdown(s: dict) -> str:
 
 def main():
     s = build()
-    (RES / "summary.v1.json").write_text(json.dumps(s, indent=1) + "\n")
+    from . import stamp
+    stamp.write(RES / "summary.v1.json", s, __file__, upstream=[RES / n for n in ("dev_results.v1.json", "broad_results.v1.json", "coverage_results.v1.json", "structure_results.v1.json")])
     (RES / "SUMMARY-TABLES.md").write_text(markdown(s))
     print("wrote", RES / "summary.v1.json", "and SUMMARY-TABLES.md")
 

@@ -23,6 +23,7 @@ splits, with the bar divided by the number of named axes tested.
     python3.11 -m likinglab.mechanism [--fast]   -> results/mechanism.v1.json
 """
 import json
+from . import stamp
 import sys
 from pathlib import Path
 
@@ -282,7 +283,7 @@ def main(fast=False):
         tp = r["trait_named"].get("properties", {})
         print(name, r["trait_named"].get("not_testable", {k[:14]: (round(v.get("half_to_half_r", float("nan")), 2),
               round(v.get("share_of_random_directions_at_or_above", float("nan")), 3)) for k, v in tp.items()}), flush=True)
-        OUT.write_text(json.dumps(out, indent=1) + "\n")
+        stamp.write(OUT, out, __file__)
     tested = [(d, k) for d, r in out["datasets"].items() for k, v in r["trait_named"].get("properties", {}).items() if "half_to_half_r" in v]
     bar = 0.05 / max(len(tested), 1)
     for d, k in tested:
@@ -290,7 +291,7 @@ def main(fast=False):
         v["is_a_trait"] = bool(v["beats_shuffled_scores"] and v["share_of_random_directions_at_or_above"] < bar)
     out["trait_summary"] = {"named_axes_tested": len(tested), "bar_per_test": bar,
                             "traits": [f"{d}: {k}" for d, k in tested if out["datasets"][d]["trait_named"]["properties"][k]["is_a_trait"]]}
-    OUT.write_text(json.dumps(out, indent=1) + "\n")
+    stamp.write(OUT, out, __file__)
     print(out["trait_summary"])
     return out
 

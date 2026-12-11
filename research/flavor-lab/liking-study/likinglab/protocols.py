@@ -180,19 +180,24 @@ def permuted(Y: np.ndarray, rng) -> np.ndarray:
 
 def null_gain(ds: C.Dataset, model: str, q: int, base: str = "pop", n_perm: int = 100, reps: int = 4,
               seed: int = 7, protocol: str = "P1", fs: str | None = None, k: int = 2, m: int | None = None) -> dict:
-    rng = np.random.default_rng(seed)
-    gains = []
-    for i in range(n_perm):
-        Yn = permuted(ds.Y, rng)
+    """Gain of `model` over `base` on the real scores and on shuffled scores, BOTH with `reps` repeats
+    (floor.py, ADR 0413). `reps` must be the repeat count of the result this floor is read against;
+    for protocol P2 it is cold_items' own `reps` (no more `*10` scaling)."""
+    from . import floor as F
+
+    def score(Y, r, s):
         if protocol == "P1":
-            acc = learning_curve(ds, (fs,) if fs else (), k=k, reps=reps, seed=1000 + i, Y=Yn, q_grid=(q,), m=m)
+            acc = learning_curve(ds, (fs,) if fs else (), k=k, reps=r, seed=s, Y=Y, q_grid=(q,), m=m)
         else:
-            acc = cold_items(ds, fs, k=k, reps=reps * 10, seed=1000 + i, Y=Yn)
+            acc = cold_items(ds, fs, k=k, reps=r, seed=s, Y=Y)
         a, b = acc.d[(model, q)], acc.d[(base, q)]
-        gains.append(a[:, 0].sum() / a[:, 1].sum() - b[:, 0].sum() / b[:, 1].sum())
-    g = np.array(gains)
-    return {"null_mean": float(g.mean()), "null_sd": float(g.std(ddof=1)), "null_q975": float(np.quantile(g, 0.975)),
-            "null_max": float(g.max()), "n_perm": n_perm}
+        return (a[:, 0].sum() / a[:, 1].sum() - b[:, 0].sum() / b[:, 1].sum(),
+                F.design_hash(ds.n_persons, ds.n_items, model, base, q, protocol, fs, k, m))
+
+    r = F.run_with_floor(score, ds.Y, permuted, n_shuffles=n_perm, reps=reps, seed=seed)
+    f = r["floor"]
+    return {"null_mean": f["mean"], "null_sd": f["sd"], "null_q975": f["q975"], "null_max": f["max"], "n_perm": n_perm,
+            "_floor": True, "repeats_per_shuffle": f["repeats_per_shuffle"], "pair_set": f["pair_set"], "result": r["result"]}
 
 
 # --------------------------------------------------------------- descriptive pieces

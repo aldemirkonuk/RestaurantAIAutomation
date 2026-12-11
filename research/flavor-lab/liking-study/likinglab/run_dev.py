@@ -7,6 +7,7 @@ These six are DEVELOPMENT data: the protocol was designed while looking at them.
 from __future__ import annotations
 
 import json
+from . import stamp
 import sys
 import time
 from pathlib import Path
@@ -32,7 +33,7 @@ def main(fast: bool = False):
         r = {"n_persons": ds.n_persons, "n_items": ds.n_items, "scale": ds.scale, "targets_per_split": m,
              "variance_shares": P.variance_shares(ds.Y)}
         r["P1"] = P.learning_curve(ds, P1_FEATURES[name], reps=reps, seed=0).summary("pop")
-        r["P1_null_cf"] = P.null_gain(ds, "cf", qmax, n_perm=n_perm, reps=max(reps // 10, 2))
+        r["P1_null_cf"] = P.null_gain(ds, "cf", qmax, n_perm=n_perm, reps=reps)
         r["P1_qmax"] = qmax
         r["P2"] = {}
         for fs in P2_FEATURES.get(name, ()):
@@ -41,14 +42,14 @@ def main(fast: bool = False):
                            "vs_others_mean": acc.summary("others_mean")}
             qh = ds.n_items - (3 if ds.n_items >= 12 else 2)
             r["P2"][fs]["null_personal"] = P.null_gain(ds, "unknown+personal", qh, base="unknown", n_perm=n_perm,
-                                                       reps=max(cold_reps // 100, 2), protocol="P2", fs=fs)
+                                                       reps=cold_reps, protocol="P2", fs=fs)
             r["P2"][fs]["q_all"] = qh
         res["datasets"][name] = r
         print(f"{name}: {time.time() - t:.0f}s", flush=True)
     ham = C.load("ham")
     res["datasets"]["ham"] = {"n_persons": ham.n_persons, "n_items": ham.n_items, "scale": ham.scale,
                               "reliability": P.ham_reliability(ham)}
-    OUT.write_text(json.dumps(res, indent=1))
+    stamp.write(OUT, res, __file__)
     print("wrote", OUT)
 
 

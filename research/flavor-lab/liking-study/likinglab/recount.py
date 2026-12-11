@@ -60,7 +60,10 @@ def main(reps: int = 200, seed: int = 7) -> dict:
            "people": int(len(Y)), "random_halvings": reps, "question_used": "roast_level (one question)",
            "crowd_favourite_score": float(r[:, 0].mean()), "one_question_score": float(r[:, 1].mean()),
            "lift": float(lift.mean()), "lift_lowest_halving": float(lift.min()), "lift_highest_halving": float(lift.max())}
-    OUT.write_text(json.dumps(out, indent=1) + "\n")
+    import importlib.util  # load stamp.py by path only: this script shares no ANALYSIS code and runs under -I
+    sp = importlib.util.spec_from_file_location("_stamp", ROOT / "likinglab" / "stamp.py")
+    st = importlib.util.module_from_spec(sp); sp.loader.exec_module(st)
+    st.stamp(OUT, out, [Path(__file__).resolve(), ROOT / "likinglab" / "stamp.py"], ROOT / "data" / "MANIFEST.json")
     return out
 
 

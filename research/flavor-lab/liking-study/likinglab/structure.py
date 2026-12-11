@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import json
+from . import stamp
 import sys
 from pathlib import Path
 
@@ -89,7 +90,7 @@ def main(fast: bool = False):
     res = {"params": {"n_perm": n_perm}, "taste_structure": {k: taste_structure(v, n_perm) for k, v in sets.items()}}
     print("structure done", flush=True)
     res["crowd_size_coffee"] = crowd_size(n_sub=4 if fast else 12, reps=1 if fast else 2)
-    OUT.write_text(json.dumps(res, indent=1))
+    stamp.write(OUT, res, __file__)
     print("wrote", OUT)
 
 
@@ -97,7 +98,7 @@ if __name__ == "__main__":
     if "--crowd-only" in sys.argv:               # re-measure the crowd-size curve, keep the rest of the file
         res = json.loads(OUT.read_text())
         res["crowd_size_coffee"] = crowd_size()
-        OUT.write_text(json.dumps(res, indent=1))
+        stamp.write(OUT, res, __file__)
         print("wrote", OUT)
     else:
         main("--fast" in sys.argv)

@@ -41,3 +41,11 @@ if __name__ == "__main__":
     for p, v in bad.items():
         print(f"STALE {p}: {', '.join(v)}")
     sys.exit(1 if bad else 0)
+
+
+def write(path: Path, payload: dict, module_file: str, seed: int | None = None, upstream: list[Path] = ()) -> None:
+    """The one way a results file is written: stamped with the writing module, the shared analysis
+    code, the data manifest, and (for derived files) the results files it was built from."""
+    here = Path(__file__).resolve().parent
+    code = [Path(module_file).resolve()] + [here / n for n in ("core.py", "protocols.py", "floor.py", "stamp.py")]
+    stamp(Path(path), payload, sorted(set(code)), here.parent / "data" / "MANIFEST.json", list(upstream), seed)

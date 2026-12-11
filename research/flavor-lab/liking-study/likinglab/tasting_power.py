@@ -15,6 +15,7 @@ It assumes the new list behaves like the coffee list: same spread per person, fo
     python3.11 -m likinglab.tasting_power [--fast]   -> results/tasting_power.v1.json
 """
 import json
+from . import stamp
 import sys
 from pathlib import Path
 
@@ -47,7 +48,7 @@ def main(fast: bool = False, sizes=(60, 120, 180, 250, 350, 500), seed: int = 3)
                                 "share_of_draws_showing_an_effect": found / draws,
                                 "smallest_lift_shown_4_times_in_5": 2.8 * sd}
         print(n, out["sizes"][str(n)], flush=True)
-    OUT.write_text(json.dumps(out, indent=1) + "\n")
+    stamp.write(OUT, out, __file__)
     return out
 
 

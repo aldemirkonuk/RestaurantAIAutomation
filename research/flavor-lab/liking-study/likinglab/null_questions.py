@@ -11,6 +11,7 @@ answered, and the whole pipeline is rerun. Any lift that survives is produced by
     python3.11 -m likinglab.null_questions [--fast]   -> results/null_questions.v1.json
 """
 import json
+from . import stamp
 import sys
 from pathlib import Path
 
@@ -22,14 +23,15 @@ CASES = (("pop+stated", 0), ("pop+habits", 0), ("pop+demo", 0), ("pop+stated+hab
 
 def main(fast: bool = False) -> dict:
     n_perm = 10 if fast else 100
+    reps = 3 if fast else 20       # the repeat count of the coffee lifts these floors are read against (broad.py, coffee_timing.py)
     cof = broad.load_coffee()
     out = {"what": "Lift over the crowd favourite when each person's scores are scrambled across the four coffees. "
                    "Questions are left as answered. A method that invents nothing gives about zero.",
-           "people": cof.n_persons, "n_perm": n_perm, "cases": {}}
+           "people": cof.n_persons, "n_perm": n_perm, "reps": reps, "cases": {}}
     for model, q in CASES:
-        out["cases"][f"{model}@{q}"] = P.null_gain(cof, model, q, n_perm=n_perm, reps=1, m=2)
+        out["cases"][f"{model}@{q}"] = P.null_gain(cof, model, q, n_perm=n_perm, reps=reps, m=2)
         print(model, q, out["cases"][f"{model}@{q}"], flush=True)
-    OUT.write_text(json.dumps(out, indent=1) + "\n")
+    stamp.write(OUT, out, __file__)
     return out
 
 
@@ -40,7 +42,7 @@ def others(fast: bool = False) -> dict:
     own tastings used (q = 0). Protocol settings match coverage.py and run_dev.py.
     """
     import numpy as np
-    from . import core as C, coverage as V
+    from . import core as C, coverage as V, floor as F
     n_perm = 10 if fast else 100
     jobs = [("wine", V.load_wine, 2), ("beer", V.load_beer, None), ("rtd", V.load_rtd, 2),
             ("multicat:16 products", V.load_multicat, None), ("multicat:categories", lambda: V.load_multicat(level="category"), 2)]
@@ -49,21 +51,25 @@ def others(fast: bool = False) -> dict:
     out = {"what": "Lift over the crowd favourite from each question block when each person's scores are scrambled "
                    "across the items. Questions are left as answered. No own tastings are used.",
            "n_perm": n_perm, "datasets": {}}
+    reps = 4 if fast else 40       # the repeat count of coverage.py / run_dev.py, which these floors are read against
+    out["reps"] = reps
     for name, load, m in jobs:
         ds = load()
-        rng = np.random.default_rng(7)
-        gains = {}
-        for i in range(n_perm):
-            acc = P.learning_curve(ds, reps=1, seed=1000 + i, Y=P.permuted(ds.Y, rng), q_grid=(0,), m=m)
+
+        def score(Y, r, s, ds=ds, m=m):
+            acc = P.learning_curve(ds, reps=r, seed=s, Y=Y, q_grid=(0,), m=m)
             b = acc.d[("pop", 0)]
-            for (model, q), a in acc.d.items():
-                if model.startswith("pop+"):
-                    gains.setdefault(model[4:], []).append(a[:, 0].sum() / a[:, 1].sum() - b[:, 0].sum() / b[:, 1].sum())
-        out["datasets"][name] = {"people": ds.n_persons, "blocks": {
-            k: {"null_mean": float(np.mean(g)), "null_q975": float(np.quantile(g, 0.975)), "null_max": float(np.max(g))}
-            for k, g in gains.items()}}
+            g = {mod[4:]: a[:, 0].sum() / a[:, 1].sum() - b[:, 0].sum() / b[:, 1].sum()
+                 for (mod, q), a in acc.d.items() if mod.startswith("pop+")}
+            return g, F.design_hash(ds.n_persons, ds.n_items, sorted(g), m)
+
+        r = F.run_with_floor_multi(score, ds.Y, P.permuted, n_shuffles=n_perm, reps=reps, seed=7)
+        out["datasets"][name] = {"people": ds.n_persons, "result": r["result"], "blocks": {
+            k: {"null_mean": f["mean"], "null_q975": f["q975"], "null_max": f["max"], "_floor": True,
+                "repeats_per_shuffle": f["repeats_per_shuffle"], "pair_set": f["pair_set"]}
+            for k, f in r["floors"].items()}}
         print(name, {k: round(v["null_max"], 3) for k, v in out["datasets"][name]["blocks"].items()}, flush=True)
-    (OUT.parent / "null_questions_other.v1.json").write_text(json.dumps(out, indent=1) + "\n")
+    stamp.write(OUT.parent / "null_questions_other.v1.json", out, __file__)
     return out
 
 

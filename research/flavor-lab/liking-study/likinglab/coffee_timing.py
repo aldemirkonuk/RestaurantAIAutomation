@@ -13,6 +13,7 @@ each question was shown was not found. Same people, same splits and same scoring
     python3.11 -m likinglab.coffee_timing [--fast]   -> results/coffee_timing.v1.json
 """
 import json
+from . import stamp
 import sys
 from pathlib import Path
 
@@ -52,7 +53,7 @@ def main(fast: bool = False) -> dict:
            "crowd_favourite_score": d["pop@0"]["concordance"],
            "lifts": {k.split("@")[0][4:]: {"lift": v["gain_vs_pop"], "range": v["gain_ci"]}
                      for k, v in d.items() if k.startswith("pop+")}}
-    OUT.write_text(json.dumps(out, indent=1) + "\n")
+    stamp.write(OUT, out, __file__)
     return out
 
 

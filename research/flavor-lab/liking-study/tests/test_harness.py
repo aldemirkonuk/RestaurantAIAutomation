@@ -35,3 +35,26 @@ def test_open_once(tmp_path):
     with pytest.raises(PermissionError):
         open_once.open_once("t1", "other", log)
     open_once.open_once("t1", "other", log, allow_reuse=True)
+
+
+def test_floor_multi_equal_repeats():
+    Y = np.arange(24.0).reshape(6, 4)
+    sc = lambda y, r, s: ({"a": float(y.mean()), "b": float(y.std())}, "p")
+    r = floor.run_with_floor_multi(sc, Y, lambda y, g: g.permutation(y.ravel()).reshape(y.shape), n_shuffles=4, reps=5)
+    assert all(f["repeats_per_shuffle"] == r["result"]["repeats"] == 5 for f in r["floors"].values())
+
+
+def test_null_gain_floor_uses_result_repeats():
+    from likinglab import core as C, protocols as P
+    ds = C.load("bread")
+    g = P.null_gain(ds, "cf", 2, n_perm=3, reps=2)
+    assert g["_floor"] and g["repeats_per_shuffle"] == g["result"]["repeats"] == 2
+
+
+def test_check_findings_walks_nested_floors():
+    from likinglab import check_findings as K
+    ok = {"x": {"result": {"repeats": 3, "pair_set": "p"}, "blocks": {"b": {"_floor": True, "repeats_per_shuffle": 3, "pair_set": "p"}}}}
+    assert K._floor_problems(ok, None) == []
+    bad = {"x": {"result": {"repeats": 3, "pair_set": "p"}, "blocks": {"b": {"_floor": True, "repeats_per_shuffle": 1, "pair_set": "p"}}}}
+    assert K._floor_problems(bad, None)
+    assert K._floor_problems({"b": {"_floor": True}}, None)

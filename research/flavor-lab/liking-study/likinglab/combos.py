@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import itertools
 import json
+from . import stamp
 import sys
 from math import factorial
 from pathlib import Path
@@ -107,7 +108,7 @@ def main(fast: bool = False):
     acc = B.learning_curve_sparse(cu, reps=max(reps // 2, 2), seed=0, q_grid=(0, 8))
     res["cuisine"] = {"people": cu.n_persons, "items": cu.n_items, **shapley(acc, list(atoms), 8, sparse=True)}
     print("cuisine done", flush=True)
-    OUT.write_text(json.dumps(res, indent=1) + "\n")
+    stamp.write(OUT, res, __file__)
     print("wrote", OUT)
 
 
