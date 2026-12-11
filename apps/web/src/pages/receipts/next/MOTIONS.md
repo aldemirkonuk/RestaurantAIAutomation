@@ -10,6 +10,7 @@ Four motions from `src/lib/mudavym/motion.ts`. The founder named the first:
 | `rc-doc-settle` | `settle` | HOUSE · 320ms | the selected document's panel settling open |
 | `rc-ink` | `ink` | HOUSE · 160ms | queue-row and control hover/focus — one paper step, nothing translates |
 | `rc-close-month` | HoldToApprove `pour` fill at 700ms + `stamp` seal | linear 700ms (scaleX only) · spring 360ms | the owner's "Close <Month>" hold on the Verified lane (r112 invoices-r112-1): the fill is a transform; under reduced motion it is press-then-press and nothing animates; the closed month's words swap in place and the row leaves on refetch with no exit animation |
+| `rc-split-sheet` | enter (translateY 16px to 0, opacity 0 to 1) | HOUSE · 280ms, entry only | the "Split into papers" sheet on an unverified PDF paper (r114 invoices-7): it enters once on open; closing removes it with no exit animation; the scrim is static; the cut toggles and the per-part words swap in place; under reduced motion nothing animates, no fade either. `SplitSheet.test.tsx` pins both |
 
 Deliberate non-motions: tie-out changes after an edit swap TEXT, never
 animate — arithmetic moving smoothly would imply continuity a correction does
