@@ -195,6 +195,14 @@ describe('mail notices on this computer', () => {
     expect(screen.getByTestId('where').textContent).toBe('/communications?tab=mail&with=vendor%3Av1');
   });
 
+  it('keeps reading while the tab is in the background', async () => {
+    mount();
+    await turnOn();
+    const obs = client.getQueryCache().find({ queryKey: mailKeys.summary('rest-1') })?.observers[0];
+    expect(obs?.options.refetchIntervalInBackground).toBe(true);
+    expect(obs?.options.refetchInterval).toBe(30_000);
+  });
+
   it('reads the sidebar’s cache entry', () => {
     expect(mailKeys.summary('rest-1')).toEqual(['mail-summary', 'rest-1']);
   });
