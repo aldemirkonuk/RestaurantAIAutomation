@@ -33,9 +33,13 @@ export interface ListKpiProps {
   seesMoney: boolean;
   sayPct: SayPercent;
   sayMoney: SayMoney;
+  /** Owners and managers: press the left-out sentence to see the drinks behind it. Absent for staff, who see no such sentence. */
+  onLeftOut?: () => void;
+  /** The list is already narrowed to those drinks. */
+  leftOn?: boolean;
 }
 
-export default function ListKpiCards({ drinks, truncated, figures, tax, seesMoney, sayPct, sayMoney }: ListKpiProps) {
+export default function ListKpiCards({ drinks, truncated, figures, tax, seesMoney, sayPct, sayMoney, onLeftOut, leftOn = false }: ListKpiProps) {
   const sold = useListSold(true);
   const loose = useLooseLines(seesMoney);
   const say = useSayServes();
@@ -111,7 +115,8 @@ export default function ListKpiCards({ drinks, truncated, figures, tax, seesMone
       case 'weighted': {
         const left = leftOutSaid(w.left, say);
         const over = `Over ${say(w.servesIn)} of ${say(w.servesSold)} serves sold${left ? `; ${left}` : ''}.`;
-        pour = { id: 'pour', label: pourLabel, figure: sayPct(w.pct), known: true, said: over };
+        const drill = left && onLeftOut ? { text: left, onPress: onLeftOut, pressed: leftOn } : undefined;
+        pour = { id: 'pour', label: pourLabel, figure: sayPct(w.pct), known: true, said: over, drill };
         margin = {
           id: 'margin',
           label: marginLabel,
@@ -123,18 +128,20 @@ export default function ListKpiCards({ drinks, truncated, figures, tax, seesMone
         break;
       }
       case 'average': {
+        const avgLeft = leftOutSaid(w.left, say);
         const why =
           w.why === 'salesUnread'
             ? 'The till’s sales could not be read, so each priced drink counts once'
             : w.why === 'nothingSold'
               ? 'Nothing sold in 30 days, so each priced drink counts once'
-              : `None of the ${say(w.servesSold)} serves sold could be weighed (${leftOutSaid(w.left, say)}), so each priced drink counts once`;
+              : `None of the ${say(w.servesSold)} serves sold could be weighed (${avgLeft}), so each priced drink counts once`;
         pour = {
           id: 'pour',
           label: 'Average across the list',
           figure: w.pct == null ? 'Not known' : sayPct(w.pct),
           known: w.pct != null,
           said: `${why}; ${w.priced} priced ${plural(w.priced, 'drink', 'drinks')}.`,
+          drill: avgLeft && onLeftOut ? { text: avgLeft, onPress: onLeftOut, pressed: leftOn } : undefined,
         };
         margin =
           w.why === 'nothingSold'

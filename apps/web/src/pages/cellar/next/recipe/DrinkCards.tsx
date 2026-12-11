@@ -54,6 +54,11 @@ export interface Card {
    * country is read, so the figure arriving moves nothing.
    */
   std?: { std: string; strength: string };
+  /**
+   * A sentence inside `said` that opens something: the left-out serves open the list of the drinks behind them. `said` still
+   * holds the whole sentence (a screen reads it the same); the button is only that stretch of it, 44 px tall, no animation.
+   */
+  drill?: { text: string; onPress: () => void; pressed: boolean };
 }
 
 /** The house's country and money code, as `/settings/currency` answers it; undefined while it is read. */
@@ -332,12 +337,32 @@ function openNutrition(id: string) {
 const DISH_LABELS: Record<string, string> = { cost: 'Cost per plate', 'pour-cost': 'Food cost', energy: 'Energy a plate' };
 
 /** One card's face; the list's KPI cards (ListKpiCards.tsx) draw the same face. */
+function drilled(said: string, drill: NonNullable<Card['drill']>) {
+  const at = said.indexOf(drill.text);
+  return (
+    <>
+      {said.slice(0, at)}
+      <button
+        type="button"
+        className="cl-btn cl-focus cl-kpi-drill"
+        style={{ minHeight: 44 }}
+        aria-pressed={drill.pressed}
+        data-testid="kpi-left-open"
+        onClick={drill.onPress}
+      >
+        {drill.text}
+      </button>
+      {said.slice(at + drill.text.length)}
+    </>
+  );
+}
+
 export function CardFace({ c }: { c: Card }) {
   return (
     <>
       <span className="cl-rcp-card-label">{c.label}</span>
       <span className="cl-rcp-card-fig cl-num">{c.figure}</span>
-      <span className="cl-rcp-card-said">{c.said}</span>
+      <span className="cl-rcp-card-said">{c.drill && c.said.includes(c.drill.text) ? drilled(c.said, c.drill) : c.said}</span>
       {c.std ? (
         <>
           <span className="cl-rcp-card-std" data-testid="drink-card-std">

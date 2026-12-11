@@ -116,3 +116,41 @@ export function NoCostYet({
     </p>
   );
 }
+
+/** "2 of 20 drinks are costed but have no usable list price…", with a box that shows only those; nothing when none. Beside NoCostYet, never with it. */
+export function NoPriceYet({
+  unpriced,
+  of,
+  only,
+  onOnly,
+  read = true,
+}: {
+  unpriced: number;
+  of: number;
+  only: boolean;
+  onOnly: (v: boolean) => void;
+  /** False when the costs could not be read: with the box ticked it says so, never "every drink has a price". */
+  read?: boolean;
+}) {
+  const id = useId();
+  // Ticked, the box stays even when no drink is left without a price, so the list is never filtered to nothing with no way back.
+  if (unpriced === 0 && !only) return null;
+  const box = (
+    <label htmlFor={`${id}-only`} style={{ whiteSpace: 'nowrap' }}>
+      <input id={`${id}-only`} type="checkbox" className="cl-focus" checked={only} onChange={(e) => onOnly(e.target.checked)} /> Only no price
+    </label>
+  );
+  if (unpriced === 0) {
+    return (
+      <p className="cl-said" style={{ marginTop: 12 }} data-testid="no-price-yet">
+        {read ? 'Every costed drink now has a usable list price.' : 'What the drinks cost could not be read just now, so the list is not narrowed.'} {box}
+      </p>
+    );
+  }
+  return (
+    <p className="cl-said" style={{ marginTop: 12 }} data-testid="no-price-yet">
+      {unpriced} of {of} {of === 1 ? 'drink is' : 'drinks are'} costed but {unpriced === 1 ? 'has' : 'have'} no usable list price, so what{' '}
+      {unpriced === 1 ? 'it earns' : 'they earn'} is not known. {box}
+    </p>
+  );
+}
