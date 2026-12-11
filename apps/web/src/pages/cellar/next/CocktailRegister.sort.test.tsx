@@ -143,7 +143,7 @@ describe('exporting the list', () => {
     await waitFor(() => expect(h.exported).toHaveBeenCalled());
     const o = h.exported.mock.calls[0][0] as { rows: { name: string; numbers: Record<string, number | null> }[]; columns: { header: string; value: (r: unknown) => unknown }[] };
     expect(o.rows.map((r) => r.name)).toEqual(['Alpha', 'Bravo', 'Echo', 'Charlie', 'Delta']);
-    expect(o.columns.map((c) => c.header)).toEqual(['Cocktail', 'Section', 'Method', 'Glass', 'Garnish', 'Price', 'Cost per serve', 'Pour cost %', 'Margin']);
+    expect(o.columns.map((c) => c.header)).toEqual(['Cocktail', 'Section', 'Method', 'Glass', 'Garnish', 'Price', 'Sold, 30 days', 'Cost per serve', 'Pour cost %', 'Margin', 'Earned, 30 days']);
     const cell = (name: string, header: string) => o.columns.find((c) => c.header === header)!.value(o.rows.find((r) => r.name === name));
     expect(cell('Charlie', 'Cost per serve')).toBeNull();
     expect(cell('Delta', 'Pour cost %')).toBeNull();
@@ -161,6 +161,6 @@ describe('exporting the list', () => {
     fireEvent.click(screen.getByText('CSV'));
     await waitFor(() => expect(h.exported).toHaveBeenCalled());
     const o = h.exported.mock.calls[0][0] as { columns: { header: string }[] };
-    expect(o.columns.map((c) => c.header)).toEqual(['Cocktail', 'Section', 'Method', 'Glass', 'Garnish', 'Price']);
+    expect(o.columns.map((c) => c.header)).toEqual(['Cocktail', 'Section', 'Method', 'Glass', 'Garnish', 'Price', 'Sold, 30 days']);
   });
 });
