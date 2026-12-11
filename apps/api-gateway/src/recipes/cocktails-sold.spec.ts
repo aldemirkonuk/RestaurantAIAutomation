@@ -77,6 +77,7 @@ describe("every drink's sales on the list (r113 drinks-g1)", () => {
         ["2026-06-10", -1, 0, 1],
         ["2026-07-01", 2, 1, 0],
       ],
+      buttons: 0,
     });
     expect(out.drinks[SPRITZ]).toMatchObject({ sold: 0.3, added: null });
   });
@@ -84,7 +85,7 @@ describe("every drink's sales on the list (r113 drinks-g1)", () => {
   it("a drink with no sale is on the answer with 0, because the till was read", async () => {
     const out = await readListSold(run(rows(), { data: {} }).client, HOUSE_A, NOW);
     if (!out.readable) throw new Error(out.reason);
-    expect(out.drinks[SPRITZ]).toEqual({ sold: 0, given: 0, unreadLines: 0, added: null, recent: [] });
+    expect(out.drinks[SPRITZ]).toEqual({ sold: 0, given: 0, unreadLines: 0, added: null, recent: [], buttons: 0 });
   });
 
   it("a house with no zone, or an unknown one, is unread and the till is never asked in UTC", async () => {
@@ -131,5 +132,50 @@ describe("every drink's sales on the list (r113 drinks-g1)", () => {
     const names = Object.getOwnPropertyNames(RecipesController.prototype);
     expect(names.indexOf("listSold")).toBeGreaterThan(-1);
     expect(names.indexOf("listSold")).toBeLessThan(names.indexOf("getRecipe"));
+  });
+
+  /* r114 drinks g5 part B: the till buttons that name each drink, so a house no button can count is never "0 sold". */
+  describe("the till buttons that name the drinks (r114 drinks g5)", () => {
+    const withButtons = () => {
+      const r = rows();
+      r.pos_item_mappings = [
+        { id: "m1", restaurant_id: HOUSE_A, cocktail_id: SOUR, item_name: "Sour" },
+        { id: "m2", restaurant_id: HOUSE_A, cocktail_id: SOUR, item_name: "Sour large" },
+        { id: "m3", restaurant_id: HOUSE_A, cocktail_id: null, item_name: "Chips" },
+        { id: "m4", restaurant_id: HOUSE_A, cocktail_id: RETIRED, item_name: "Old one" },
+        { id: "m5", restaurant_id: HOUSE_B, cocktail_id: SPRITZ, item_name: "B's button naming A's drink id" },
+      ];
+      return r;
+    };
+
+    it("counts each drink's buttons and the house total: no mapping is 0, another house's mapping is never counted", async () => {
+      const out = await readListSold(run(withButtons()).client, HOUSE_A, NOW);
+      if (!out.readable) throw new Error(out.reason);
+      expect(out.drinks[SOUR].buttons).toBe(2);
+      expect(out.drinks[SPRITZ].buttons).toBe(0);
+      // The retired drink's button is not on this list; the total is the list's.
+      expect(out.buttons).toBe(2);
+    });
+
+    it("a house with no button naming any drink has a total of 0", async () => {
+      const out = await readListSold(run(rows()).client, HOUSE_A, NOW);
+      if (!out.readable) throw new Error(out.reason);
+      expect(out.buttons).toBe(0);
+    });
+
+    it("a failed button read is a 503 with a sentence, never 0", async () => {
+      const { client } = run(withButtons());
+      const failing = { ...client, from: (t: string) => (t === "pos_item_mappings" ? { select: () => { const q: any = { eq: () => q, not: () => q, order: () => q, range: () => q, then: (ok: (v: unknown) => unknown) => ok({ data: null, error: { message: "down" } }) }; return q; } } : client.from(t)) };
+      await expect(readListSold(failing as any, HOUSE_A, NOW)).rejects.toBeInstanceOf(ServiceUnavailableException);
+    });
+
+    it("reads more than one page of 1,000 buttons, the last one included", async () => {
+      const r = rows();
+      r.pos_item_mappings = Array.from({ length: FAKE_PAGE + 1 }, (_, i) => ({ id: `m${String(i).padStart(5, "0")}`, restaurant_id: HOUSE_A, cocktail_id: i === FAKE_PAGE ? SPRITZ : SOUR }));
+      const out = await readListSold(run(r).client, HOUSE_A, NOW);
+      if (!out.readable) throw new Error(out.reason);
+      expect(out.drinks[SPRITZ].buttons).toBe(1);
+      expect(out.buttons).toBe(FAKE_PAGE + 1);
+    });
   });
 });

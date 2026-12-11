@@ -30,7 +30,13 @@ export interface LeftOut {
   noPrice: number;
   /** Serves of drinks with a till line in the window that could not be read. */
   unread: number;
+  /** DRINKS (not serves: they have none to count) that no till button names and that show nothing in the window (r114 drinks g5). */
+  noButton: number;
 }
+
+/** Said on Serves sold and Margin earned when no till button names any drink on the list (r114 drinks g5): never "nothing sold". */
+export const NOT_COUNTED_LIST =
+  "No till button names any drink on this list, so the till cannot say how many were sold. The till's own lines by name are under What the rest of this house's books say.";
 
 export type Weighted =
   | { kind: 'reading' }
@@ -50,7 +56,7 @@ export type Weighted =
       left: LeftOut;
     }
   /** No serve could be weighed (nothing sold, or the sales were not read): the old unweighted mean, said as such. */
-  | { kind: 'average'; pct: number | null; priced: number; why: 'nothingSold' | 'noneWeighed' | 'salesUnread'; servesSold: number; left: LeftOut };
+  | { kind: 'average'; pct: number | null; priced: number; why: 'nothingSold' | 'noneWeighed' | 'salesUnread' | 'notCounted'; servesSold: number; left: LeftOut };
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -71,13 +77,16 @@ export function weightedFor(input: {
   /** 'reading' while the sales are on their way; null when they could not be read. */
   sold: SoldDrinks | 'reading' | null;
   truncated: boolean;
+  /** The house's till buttons naming a drink on the list (r114 drinks g5); absent is not known, never 0. */
+  buttons?: number;
 }): Weighted {
   const { drinks, figures, tax, sold } = input;
   if (input.truncated) return { kind: 'withheld' };
   if (input.figuresUnread) return { kind: 'figuresUnread' };
   if (!figures || sold === 'reading') return { kind: 'reading' };
 
-  const left: LeftOut = { noCost: 0, noPrice: 0, unread: 0 };
+  const left: LeftOut = { noCost: 0, noPrice: 0, unread: 0, noButton: 0 };
+  let shown = false;
   let costSum = 0;
   let netSum = 0;
   let servesIn = 0;
@@ -90,6 +99,10 @@ export function weightedFor(input: {
     if (exact != null && !(share && 'pct' in share)) costedNoPrice += 1;
     if (!sold) continue;
     const s = sold[d.id];
+    const nothing = !s || (s.sold === 0 && s.given === 0 && s.unreadLines === 0);
+    if (!nothing) shown = true;
+    // No till button names it and the window shows nothing: the till cannot count it, so it is not "sold none" (r114 drinks g5).
+    if (nothing && s && s.buttons === 0) left.noButton += 1;
     // A drink with no line (or a net of refunds) above zero has no serve to weigh.
     const n = s && s.sold > 0 ? s.sold : 0;
     if (n === 0) continue;
@@ -105,10 +118,11 @@ export function weightedFor(input: {
     }
   }
   if (tax.basis === 'prices_include_tax' && tax.ratePct == null && costedNoPrice > 0) return { kind: 'noTaxRate', costed: costedNoPrice };
-  const tidy = { noCost: r3(left.noCost), noPrice: r3(left.noPrice), unread: r3(left.unread) };
+  const tidy = { noCost: r3(left.noCost), noPrice: r3(left.noPrice), unread: r3(left.unread), noButton: left.noButton };
   if (!sold || servesIn === 0 || !(netSum > 0)) {
     const mean = unweighted(drinks, figures, tax);
-    const why = !sold ? 'salesUnread' : servesSold === 0 ? 'nothingSold' : 'noneWeighed';
+    // A house no till button can count, with nothing in the window, is "not counted", never "nothing sold".
+    const why = !sold ? 'salesUnread' : input.buttons === 0 && !shown ? 'notCounted' : servesSold === 0 ? 'nothingSold' : 'noneWeighed';
     return { kind: 'average', ...mean, why, servesSold: r3(servesSold), left: tidy };
   }
   return {
@@ -129,7 +143,11 @@ export function leftOutSaid(left: LeftOut, say: (n: number) => string): string {
     left.unread > 0 ? `${say(left.unread)} unread` : null,
   ].filter((p): p is string => p !== null);
   const k = r3(left.noCost + left.noPrice + left.unread);
-  return parts.length ? `${say(k)} ${k === 1 ? 'serve' : 'serves'} left out (${parts.join(', ')})` : '';
+  const serves = parts.length ? `${say(k)} ${k === 1 ? 'serve' : 'serves'} left out (${parts.join(', ')})` : '';
+  // The fourth reason is counted in drinks: a drink no till button names has no serves to count.
+  const b = left.noButton ?? 0;
+  const noButton = b > 0 ? `${b} ${b === 1 ? 'drink' : 'drinks'} left out (no till button)` : '';
+  return [serves, noButton].filter(Boolean).join('; ');
 }
 
 /** Fully costed drinks on the list: a recipe and every counted line priced. */

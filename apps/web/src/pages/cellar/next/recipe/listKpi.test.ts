@@ -9,7 +9,7 @@ import { weightedFor, leftOutSaid, costedCount } from './listKpi';
 const cost = (perServe: number, complete = true) => ({ perServe, perServeExact: perServe, priced: 1, of: 1, complete, partial: 0 });
 const fig = (id: string, c: ReturnType<typeof cost> | null, hasRecipe = true): DrinkFigureRow =>
   ({ cocktailId: id, price: 10, hasRecipe, yieldServes: 1, lineCount: 1, cost: c }) as DrinkFigureRow;
-const s = (sold: number, given = 0, unreadLines = 0): ListDrinkSold => ({ sold, given, unreadLines, added: null, recent: [] });
+const s = (sold: number, given = 0, unreadLines = 0, buttons = 1): ListDrinkSold => ({ sold, given, unreadLines, added: null, recent: [], buttons });
 const ex = { basis: 'prices_exclude_tax' } as const;
 const say = (n: number) => String(n);
 
@@ -72,5 +72,28 @@ describe('the weighted pour cost', () => {
   it('counts the fully costed drinks', () => {
     expect(costedCount([...two, { id: 'c', price: 1 }], new Map([...twoFigs, ['c', fig('c', cost(1, false))]]))).toBe(2);
     expect(costedCount(two, null)).toBeNull();
+  });
+});
+
+/* r114 drinks g5 part B: no till button is "not counted", never "nothing sold". */
+describe('till buttons (r114 drinks g5)', () => {
+  const none = { a: s(0, 0, 0, 0), b: s(0, 0, 0, 0) };
+  it('a house total of 0 with nothing in the window is notCounted, never nothingSold', () => {
+    const w = weightedFor({ drinks: two, figures: twoFigs, figuresUnread: false, tax: ex, sold: none, truncated: false, buttons: 0 });
+    expect(w).toMatchObject({ kind: 'average', why: 'notCounted' });
+  });
+  it('the same window with buttons on the house is nothingSold', () => {
+    const w = weightedFor({ drinks: two, figures: twoFigs, figuresUnread: false, tax: ex, sold: { a: s(0, 0, 0, 1), b: s(0, 0, 0, 0) }, truncated: false, buttons: 1 });
+    expect(w).toMatchObject({ kind: 'average', why: 'nothingSold' });
+  });
+  it('a house total of 0 whose window still holds sales (a button removed later) keeps its figures', () => {
+    const w = weightedFor({ drinks: two, figures: twoFigs, figuresUnread: false, tax: ex, sold: { a: s(3, 0, 0, 0), b: s(0, 0, 0, 0) }, truncated: false, buttons: 0 });
+    expect(w.kind).toBe('weighted');
+  });
+  it('a drink with no button and no sale is a fourth left-out reason, counted in drinks', () => {
+    const w = weightedFor({ drinks: two, figures: twoFigs, figuresUnread: false, tax: ex, sold: { a: s(4, 0, 0, 1), b: s(0, 0, 0, 0) }, truncated: false, buttons: 1 });
+    if (w.kind !== 'weighted') throw new Error(w.kind);
+    expect(w.left.noButton).toBe(1);
+    expect(leftOutSaid(w.left, (n) => String(n))).toBe('1 drink left out (no till button)');
   });
 });
