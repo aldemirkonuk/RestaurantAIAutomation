@@ -35,7 +35,7 @@ interface Made {
 }
 let made: Made[] = [];
 let permission: NotificationPermission = 'default';
-const requestPermission = vi.fn(async () => {
+const requestPermission = vi.fn(async (): Promise<NotificationPermission> => {
   permission = 'granted';
   return permission;
 });
