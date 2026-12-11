@@ -626,9 +626,12 @@ export class MailService {
       limit?: string | number;
       /** The reader, for "new to you" (r36 mail gap 6). */
       userId?: string | null;
+      /** r114 mail-gap g1: the people search, to say which threads hold its words. */
+      q?: unknown;
     },
   ): Promise<MailThreadsPage> {
     const limit = clampMailLimit(opts.limit);
+    const query = mailSearchOf(opts.q);
     const after = opts.after ? decodeMailCursor(opts.after) : null;
     const providerId = PERSON_KEY_RE.exec(
       (opts.with ?? "").trim(),
@@ -667,7 +670,7 @@ export class MailService {
     };
     // Each function named as a literal, so the schema guard checks both
     // (scripts/check_queried_tables_exist.py).
-    const [personRes, threadsRes] = await Promise.all([
+    const [personRes, threadsRes, hitsRes] = await Promise.all([
       personQuery.limit(1),
       other
         ? this.db.rpc("list_mail_threads_other", {
@@ -679,9 +682,29 @@ export class MailService {
             ...threadArgs,
             p_provider_id: providerId,
           }),
+      // Every thread of the person holding the search, through the list's own
+      // doors and withholding (a_mail_search_names_the_threads_that_hold_the_words).
+      query
+        ? this.db.rpc("mail_thread_hit_keys", {
+            p_restaurant_id: houseId,
+            p_withhold_house_letters: withhold,
+            p_provider_id: other ? null : providerId,
+            p_kind: other?.kind ?? null,
+            p_address: other?.address ?? null,
+            p_query: query,
+          })
+        : Promise.resolve(null),
     ]);
     if (personRes.error) this.failed("person", personRes.error);
     if (threadsRes.error) this.failed("threads", threadsRes.error);
+    // A failed hit read is "not known" (null), never "no thread has the words".
+    const hits: string[] | null | undefined = !query
+      ? undefined
+      : hitsRes && !hitsRes.error && Array.isArray(hitsRes.data)
+        ? (hitsRes.data as unknown[]).filter((k): k is string => typeof k === "string")
+        : null;
+    if (hitsRes?.error) this.logger.error(`mail thread hits failed: ${hitsRes.error.message}`);
+    const hitSet = hits ? new Set(hits) : null;
 
     const first = ((personRes.data ?? []) as any[])[0];
     if (!first) return { person: null, threads: [], next: null };
@@ -734,8 +757,10 @@ export class MailService {
             seen.known,
           ),
           ...notNowOfRow(snoozes.get(`${providerId}|${t.thread_key}`), t.waiting === true),
+          ...(hitSet ? { hit: hitSet.has(String(t.thread_key)) } : {}),
         }),
       ),
+      ...(hits === undefined ? {} : { hits }),
       next:
         rows.length > limit && last
           ? encodeMailCursor(last.last_at, last.thread_key)

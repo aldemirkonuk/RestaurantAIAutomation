@@ -152,12 +152,19 @@ export interface MailThreadRow {
   notNowUntil: string | null;
   /** Its "Not now" time came, the vendor has not written since, and it waits. */
   backFromNotNow: boolean;
+  /** r114 mail-gap g1: with `q=`, whether a letter of it holds the words; absent when unknown. */
+  hit?: boolean;
 }
 
 export interface MailThreadsPage {
   /** Null when `with=` names nobody this house has mail with. */
   person: MailPersonRef | null;
   threads: MailThreadRow[];
+  /**
+   * r114 mail-gap g1: with `q=`, every thread key of the person whose letters hold the
+   * words (all pages, as the reader may read them); null when that read failed.
+   */
+  hits?: string[] | null;
   next: string | null;
 }
 
