@@ -25,28 +25,37 @@ export const PRODUCTION_ORIGINS = [
 export const CORS_EXPOSED_HEADERS = ["Retry-After"];
 
 export function buildCorsOrigins(env: NodeJS.ProcessEnv = process.env) {
+  const production = env.NODE_ENV === "production";
   return [
     // Additional origins may be added by env var, but the production domain
-    // above never depends on it.
-    ...(env.FRONTEND_URL ? env.FRONTEND_URL.split(",") : []),
+    // above never depends on it. This is also how a specific Vercel preview
+    // host is allowed in production: list it exactly, never as a wildcard.
+    ...(env.FRONTEND_URL
+      ? env.FRONTEND_URL.split(",").map((o) => o.trim()).filter(Boolean)
+      : []),
     ...PRODUCTION_ORIGINS,
     /^https:\/\/([a-z0-9-]+\.)*mudavym\.com$/, // dev./preview subdomains
-    "http://localhost:3000",
-    "http://localhost:5173",
-    "http://127.0.0.1:5173",
-    "http://127.0.0.1:3000",
-    /^https:\/\/.*\.vercel\.app$/, // all Vercel preview + production URLs
-    /^http:\/\/192\.168\.\d+\.\d+:\d+$/,
-    /^http:\/\/10\.\d+\.\d+\.\d+:\d+$/,
-    // Vite falls through to the next free port (3001, 3002, …) whenever 3000
-    // is already taken by another local process, which happens often enough in
-    // a dev environment running several projects at once. Without this, that
-    // ordinary port bump presents as a broken CORS preflight with no
-    // indication the actual cause was "the wrong origin isn't allow-listed".
-    // Scoped to non-production only, same as the dev auth bypass.
-    ...(env.NODE_ENV !== "production"
-      ? [/^http:\/\/(localhost|127\.0\.0\.1):\d+$/]
-      : []),
+    // Everything below is for development and previews. With credentials:true
+    // a production API must not hand its allow-header to any `*.vercel.app`
+    // site (anyone can publish one), a LAN address or a local port (P-07).
+    ...(production
+      ? []
+      : [
+          "http://localhost:3000",
+          "http://localhost:5173",
+          "http://127.0.0.1:5173",
+          "http://127.0.0.1:3000",
+          /^https:\/\/.*\.vercel\.app$/, // Vercel preview + production URLs
+          /^http:\/\/192\.168\.\d+\.\d+:\d+$/,
+          /^http:\/\/10\.\d+\.\d+\.\d+:\d+$/,
+          // Vite falls through to the next free port (3001, 3002, …) whenever
+          // 3000 is already taken by another local process, which happens
+          // often enough in a dev environment running several projects at
+          // once. Without this, that ordinary port bump presents as a broken
+          // CORS preflight with no indication the actual cause was "the wrong
+          // origin isn't allow-listed".
+          /^http:\/\/(localhost|127\.0\.0\.1):\d+$/,
+        ]),
   ];
 }
 

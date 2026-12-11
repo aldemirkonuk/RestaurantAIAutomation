@@ -8,7 +8,9 @@ import {
   Post,
   Query,
   ServiceUnavailableException,
+  UnauthorizedException,
 } from "@nestjs/common";
+import { createHash, timingSafeEqual } from "node:crypto";
 import { ConfigService } from "@nestjs/config";
 import { Public } from "../../auth/decorators/public.decorator";
 import { OrchestratorService } from "./orchestrator.service";
@@ -16,6 +18,13 @@ import { InboundAddressService } from "./inbound-address.service";
 import { htmlToText } from "../../communications/gmail-mime";
 import { decodeEncodedWords } from "../../communications/inbound-headers";
 import { canonicalMessageId } from "../../communications/rfc822-message-id";
+
+/** Constant-time equality over SHA-256 digests, so length never leaks either. */
+function secretsMatch(provided: string, configured: string): boolean {
+  const a = createHash("sha256").update(provided).digest();
+  const b = createHash("sha256").update(configured).digest();
+  return timingSafeEqual(a, b);
+}
 
 interface NormalizedInbound {
   from: string;
@@ -74,18 +83,30 @@ export class InboundEmailController {
     const configured = (
       this.configService.get<string>("INBOUND_WEBHOOK_SECRET") || ""
     ).trim();
+    // Both refusals are a plain 401: a 200 with a status word told a prober
+    // whether a secret was configured at all (AI-13). The log tells them apart.
     if (!configured) {
       this.logger.warn(
         "inbound-email webhook hit but INBOUND_WEBHOOK_SECRET is not set — refusing.",
       );
-      return { status: "disabled" };
+      throw new UnauthorizedException();
     }
+    // The header is the supported form. `?secret=` stays only because the
+    // recommended inbound-parse providers (Postmark, Mailgun) cannot attach a
+    // custom header to a webhook; it puts the secret in access logs, so using
+    // it is logged and the header always wins when both are present.
+    const viaQuery = !headerSecret && !!querySecret;
     const provided = (headerSecret || querySecret || "").trim();
-    if (provided !== configured) {
+    if (!secretsMatch(provided, configured)) {
       this.logger.warn(
         "inbound-email webhook: bad or missing secret — rejected.",
       );
-      return { status: "unauthorized" };
+      throw new UnauthorizedException();
+    }
+    if (viaQuery) {
+      this.logger.warn(
+        "inbound-email webhook authenticated via ?secret= (lands in access logs); move the provider to the x-inbound-secret header when it can send one.",
+      );
     }
 
     try {

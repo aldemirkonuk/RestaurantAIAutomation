@@ -53,6 +53,9 @@ import { AgentOperationsController } from "./agent-operations.controller";
     InboundAddressService,
   ],
   exports: [
+    // CommunicationsController guards force-fetch with PlatformOperatorGuard.
+    PlatformOperatorService,
+    PlatformOperatorGuard,
     OrchestratorService,
     RabbitMqBridgeService,
     InboundResponderService,
