@@ -629,6 +629,8 @@ describe('ReportsNext — the drawing is the reader’s, within what is true', (
     expect(Array.from(picker.options).map((o) => o.textContent)).toEqual([
       'Area',
       'Line',
+      // r114 g3: the takings summed day by day; it needs no count of checks.
+      'Running total',
       'Bars',
       // This fixture's days carry no count of checks, so there are no Checks
       // or Average check to draw (r100 M1); at 30 days the 7-day average of a

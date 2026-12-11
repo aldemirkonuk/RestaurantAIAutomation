@@ -206,6 +206,13 @@ export interface AnalysisView {
   points?: PointSeries;
   matrix?: MatrixSeries;
   table?: TableSpec;
+  /**
+   * "Running total" (r114 g3, `rp-running.ts`): one line per measure that sums
+   * (takings, checks), each with the sentences said under it (how far ahead of
+   * the window before, or why the window before is not drawn). Absent: the
+   * drawing is not offered.
+   */
+  running?: Array<{ key: 'takings' | 'checks'; label: string; series: CatSeries; said: string[] }>;
   /** Replaces the table rendering for an analysis whose rows are not a grid. */
   node?: ReactNode;
   figures: Fig[];
