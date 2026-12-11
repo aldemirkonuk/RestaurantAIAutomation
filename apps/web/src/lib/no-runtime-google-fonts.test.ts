@@ -28,7 +28,10 @@ describe('self-hosted faces (BC-03)', () => {
   });
 
   it('no source builds a fonts.googleapis.com / fonts.gstatic.com URL', () => {
-    const offenders = sources(SRC).filter((file) => /https?:\/\/fonts\.(googleapis|gstatic)\.com/.test(readFileSync(file, 'utf8')));
+    const offenders = sources(SRC).filter((file) => {
+      const text = readFileSync(file, 'utf8');
+      return ['fonts.googleapis.com', 'fonts.gstatic.com'].some((host) => text.includes(`://${host}`));
+    });
     expect(offenders.map((f) => f.slice(SRC.length))).toEqual([]);
   });
 });

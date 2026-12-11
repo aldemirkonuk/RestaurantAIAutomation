@@ -63,7 +63,7 @@ const sha = (body: string) => `'sha256-${createHash('sha256').update(body, 'utf8
 
 /** Bodies of the executable inline scripts (JSON-LD and other data blocks are not executed). */
 function inlineScripts(html: string): string[] {
-  return [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)]
+  return [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)]
     .filter(([, attrs]) => !/\bsrc\s*=/.test(attrs) && !/type\s*=\s*["'](?!module|text\/javascript)/.test(attrs))
     .map(([, , body]) => body);
 }
@@ -123,7 +123,7 @@ describe.each(Object.keys(CONFIGS))('Content-Security-Policy in %s', (name) => {
     expect(d.get('default-src')).toEqual(["'self'"]);
     expect(d.get('connect-src')).toEqual(expect.arrayContaining([`https://${gatewayHost}`, `wss://${gatewayHost}`, 'https://exzueerziesmczwlhomd.supabase.co', 'wss://exzueerziesmczwlhomd.supabase.co', 'https://*.ingest.us.sentry.io', 'https://api.stripe.com']));
     expect(d.get('script-src')).toEqual(expect.arrayContaining(['https://accounts.google.com', 'https://js.stripe.com', 'https://*.js.stripe.com', 'https://*.googleapis.com', 'https://*.gstatic.com', 'blob:']));
-    expect(d.get('frame-src')).toEqual(expect.arrayContaining(['https://accounts.google.com', 'https://js.stripe.com', 'https://*.js.stripe.com', 'https://hooks.stripe.com']));
+    expect(d.get('frame-src')).toEqual(expect.arrayContaining(['https://exzueerziesmczwlhomd.supabase.co', 'https://accounts.google.com', 'https://js.stripe.com', 'https://*.js.stripe.com', 'https://hooks.stripe.com']));
     expect(d.get('worker-src')).toEqual(expect.arrayContaining(["'self'", 'blob:']));
     expect(d.get('style-src')).toContain("'unsafe-inline'");
   });
