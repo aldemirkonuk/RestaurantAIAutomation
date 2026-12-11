@@ -25,6 +25,7 @@ import {
   ReconcileResultDto,
 } from "./dto/inventory-ledger.dto";
 import { mapStockCountResult } from "../inventory/stock-count-result";
+import { readWholeWindow } from "../common/read-whole-window";
 
 // ============================================================================
 // DATABASE ROW INTERFACE
@@ -34,7 +35,7 @@ interface TransactionRow {
   id: string;
   restaurant_id: string;
   inventory_id: string;
-  wine_id: string;
+  wine_id: string | null;
   transaction_type: string;
   source: string;
   quantity_change: number;
@@ -57,6 +58,14 @@ interface TransactionRow {
   transaction_date: string;
   created_at: string;
 }
+
+/** The columns `mapTransaction` reads — a list read names them, not `*`. */
+const TRANSACTION_COLUMNS =
+  "id, restaurant_id, inventory_id, wine_id, transaction_type, source, " +
+  "quantity_change, quantity_before, quantity_after, stock_type, " +
+  "reference_type, reference_id, pos_transaction_id, order_id, " +
+  "from_location_id, to_location_id, unit_cost, total_cost, performed_by, " +
+  "performed_by_type, reason, notes, metadata, transaction_date, created_at";
 
 // ============================================================================
 // SERVICE
@@ -249,7 +258,9 @@ export class InventoryLedgerService {
         eventType: EventType.INVENTORY_CHANGE,
         sourcePage: SourcePage.INVENTORY,
         payload: {
-          wineId: dto.wineId,
+          // A food or supply has no library title; the item id names it.
+          wineId: dto.wineId ?? null,
+          inventoryId: dto.inventoryId,
           quantity: dto.quantityChange,
           previousQuantity: transaction.quantityBefore,
           changeType: this.mapTransactionTypeToChangeType(dto.transactionType),
@@ -478,7 +489,7 @@ export class InventoryLedgerService {
 
     let supabaseQuery = this.databaseService.supabase
       .from("inventory_transactions")
-      .select("*", { count: "exact" })
+      .select(TRANSACTION_COLUMNS, { count: "exact" })
       .eq("restaurant_id", restaurantId);
 
     if (query.inventoryId) {
@@ -522,8 +533,9 @@ export class InventoryLedgerService {
       throw error;
     }
 
-    const transactions = (data || []).map((row: TransactionRow) =>
-      this.mapTransaction(row),
+    // A column list in a constant is read as text by the client's typing.
+    const transactions = ((data ?? []) as unknown as TransactionRow[]).map(
+      (row) => this.mapTransaction(row),
     );
     const total = count ?? transactions.length;
 
@@ -609,61 +621,153 @@ export class InventoryLedgerService {
   // SUMMARY & ANALYTICS
   // ==========================================================================
 
+  /**
+   * What moved in a window, summed (B4 merge-train verify, 2026-12-05).
+   *
+   * It answered 500 on a call without its dates ("invalid input syntax for
+   * type timestamp with time zone: \"undefined\"", measured on the local
+   * stack): a caller's missing or unreadable date is now a 400 that says which.
+   * Two more faults rode on the same read:
+   * - It was unranged, so past 1,000 movements PostgREST's cap made it a
+   *   sample wearing a total's name (ADR 0292). It now reads the window whole
+   *   or refuses (`readWholeWindow`).
+   * - It added every good's quantity into one number, so 2,000 g of flour and
+   *   12 bottles read as 2,012 (ADR 0070: the unit belongs to the item). Each
+   *   good's unit is read, the sums are kept per unit in `byUnit`, and the
+   *   single-number totals (and each type's or source's quantity) are given
+   *   only when the whole window is in one unit; otherwise they are null and
+   *   `unit` is null. A good whose unit could not be read counts as "unknown".
+   */
   async getTransactionSummary(
     restaurantId: string,
     startDate: string,
     endDate: string,
   ): Promise<TransactionSummaryResponseDto> {
-    const { data, error } = await this.databaseService.supabase
-      .from("inventory_transactions")
-      .select("transaction_type, source, quantity_change")
-      .eq("restaurant_id", restaurantId)
-      .gte("transaction_date", startDate)
-      .lte("transaction_date", endDate);
-
-    if (error) {
-      throw error;
+    if (!restaurantId) {
+      throw new BadRequestException(
+        "This session is in no house, so there is no ledger to sum.",
+      );
+    }
+    const when = (label: string, raw: unknown): string => {
+      const text = typeof raw === "string" ? raw.trim() : "";
+      if (!text) {
+        throw new BadRequestException(
+          `The summary needs a ${label} (an ISO date such as 2026-12-01), and none was given.`,
+        );
+      }
+      if (Number.isNaN(Date.parse(text))) {
+        throw new BadRequestException(
+          `The ${label} "${text.slice(0, 40)}" is not a date this summary can read; give an ISO date such as 2026-12-01.`,
+        );
+      }
+      return text;
+    };
+    const from = when("startDate", startDate);
+    const to = when("endDate", endDate);
+    if (Date.parse(from) > Date.parse(to)) {
+      throw new BadRequestException(
+        `The startDate ${from} is after the endDate ${to}, so the window holds nothing.`,
+      );
     }
 
-    const transactions = data || [];
+    const client = this.databaseService.supabase;
+    type Movement = {
+      id: string;
+      inventory_id: string | null;
+      transaction_type: string;
+      source: string;
+      quantity_change: number;
+    };
+    const transactions = await readWholeWindow<Movement>(
+      "The ledger's movements for the summary",
+      () =>
+        client
+          .from("inventory_transactions")
+          .select("id, inventory_id, transaction_type, source, quantity_change", {
+            count: "exact",
+          })
+          .eq("restaurant_id", restaurantId)
+          .gte("transaction_date", from)
+          .lte("transaction_date", to),
+    );
 
-    // Calculate summaries
-    let totalIn = 0;
-    let totalOut = 0;
-    const byType: Record<string, { count: number; quantity: number }> = {};
-    const bySource: Record<string, { count: number; quantity: number }> = {};
+    // Each good's unit, read for the goods that moved, 100 ids at a time.
+    const ids = [
+      ...new Set(
+        transactions
+          .map((t) => t.inventory_id)
+          .filter((x): x is string => !!x),
+      ),
+    ];
+    const unitOf = new Map<string, string>();
+    for (let i = 0; i < ids.length; i += 100) {
+      const { data, error } = await client
+        .from("restaurant_inventory")
+        .select("id, uom")
+        .eq("restaurant_id", restaurantId)
+        .in("id", ids.slice(i, i + 100));
+      if (error) {
+        throw new InternalServerErrorException(
+          `The goods' units could not be read, so nothing was summed: ${error.message}`,
+        );
+      }
+      for (const r of (data ?? []) as { id: string; uom: string | null }[]) {
+        if (r.uom) unitOf.set(r.id, r.uom);
+      }
+    }
+    const unit = (t: Movement) =>
+      (t.inventory_id && unitOf.get(t.inventory_id)) || "unknown";
+
+    const byUnit: Record<
+      string,
+      { count: number; totalIn: number; totalOut: number; netChange: number }
+    > = {};
+    const byType: Record<string, { count: number; quantity: number | null }> = {};
+    const bySource: Record<string, { count: number; quantity: number | null }> =
+      {};
+    const typeUnits = new Map<string, Set<string>>();
+    const sourceUnits = new Map<string, Set<string>>();
+    const add = (
+      into: Record<string, { count: number; quantity: number | null }>,
+      units: Map<string, Set<string>>,
+      key: string,
+      u: string,
+      qty: number,
+    ) => {
+      const row = (into[key] ??= { count: 0, quantity: 0 });
+      row.count++;
+      row.quantity = (row.quantity ?? 0) + qty;
+      const seen = units.get(key) ?? new Set<string>();
+      seen.add(u);
+      units.set(key, seen);
+    };
 
     for (const txn of transactions) {
-      const qty = txn.quantity_change;
-
-      if (qty > 0) {
-        totalIn += qty;
-      } else {
-        totalOut += Math.abs(qty);
-      }
-
-      // By type
-      if (!byType[txn.transaction_type]) {
-        byType[txn.transaction_type] = { count: 0, quantity: 0 };
-      }
-      byType[txn.transaction_type].count++;
-      byType[txn.transaction_type].quantity += qty;
-
-      // By source
-      if (!bySource[txn.source]) {
-        bySource[txn.source] = { count: 0, quantity: 0 };
-      }
-      bySource[txn.source].count++;
-      bySource[txn.source].quantity += qty;
+      const qty = Number(txn.quantity_change) || 0;
+      const u = unit(txn);
+      const per = (byUnit[u] ??= { count: 0, totalIn: 0, totalOut: 0, netChange: 0 });
+      per.count++;
+      if (qty > 0) per.totalIn += qty;
+      else per.totalOut += Math.abs(qty);
+      per.netChange = per.totalIn - per.totalOut;
+      add(byType, typeUnits, txn.transaction_type, u, qty);
+      add(bySource, sourceUnits, txn.source, u, qty);
     }
+    // A quantity summed over two units is not a quantity: say null instead.
+    for (const [key, units] of typeUnits) if (units.size > 1) byType[key].quantity = null;
+    for (const [key, units] of sourceUnits) if (units.size > 1) bySource[key].quantity = null;
 
+    const units = Object.keys(byUnit);
+    const one = units.length <= 1 ? byUnit[units[0]] : undefined;
     return {
       restaurantId,
-      period: `${startDate} to ${endDate}`,
-      totalIn,
-      totalOut,
-      netChange: totalIn - totalOut,
+      period: `${from} to ${to}`,
+      unit: units.length === 1 ? units[0] : null,
+      totalIn: units.length === 0 ? 0 : one ? one.totalIn : null,
+      totalOut: units.length === 0 ? 0 : one ? one.totalOut : null,
+      netChange: units.length === 0 ? 0 : one ? one.netChange : null,
       transactionCount: transactions.length,
+      byUnit,
       byType,
       bySource,
     };
@@ -698,7 +802,7 @@ export class InventoryLedgerService {
     restaurantId: string,
     userId: string,
     inventoryId: string,
-    wineId: string,
+    wineId: string | undefined,
     actualCount: number,
     notes?: string,
     clientCountId?: string,

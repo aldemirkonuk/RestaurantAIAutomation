@@ -51,6 +51,16 @@
  */
 
 import {
+  ALSO_TO_NEEDS_ANSWER,
+  ALSO_TO_NOT_THEIRS,
+  ALSO_TO_ROLE,
+  alsoToCandidates,
+  alsoToList,
+  houseOwnAddresses,
+  notAllowed,
+  sameAddress,
+} from "./also-to";
+import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
@@ -59,8 +69,10 @@ import {
   Logger,
   NotFoundException,
   Optional,
+  ServiceUnavailableException,
   UnprocessableEntityException,
 } from "@nestjs/common";
+import { randomUUID } from "node:crypto";
 import { DatabaseService } from "../../database/database.service";
 import { SealChallengeService } from "../../common/seal/seal-challenge.service";
 import {
@@ -78,11 +90,20 @@ import type { IntegrationId } from "../../integrations/integrations-oauth.consta
 import { HouseSenderService } from "./house-sender.service";
 import { composeCreditLetter } from "./credit-letter";
 import {
-  addressListHeader,
+  composeInvoiceRequestLetter,
+  type InvoiceRequestFacts,
+} from "./invoice-request-letter";
+import {
   base64Body,
-  threadingHeader,
-  unstructuredHeader,
+  buildLetterHeaders,
+  MimeHeaderError,
 } from "../mime-headers";
+import { checkedFromSeal, plainLetterWithFiles, type CheckedAttachments, type OutboundAttachment } from "../mime-attachments";
+import { HouseLetterFilesService, type SealedFile } from "./house-letter-files.service";
+import { readHouseZone } from "../../common/house-day";
+import { forwardedBody, houseMembers, memberAt, readForwarded, type ForwardedLetter } from "./forward-letter";
+import { houseClockSendAt, sendAtOutOfBounds, SEND_AT_NO_ZONE, type SendAtChosen } from "./send-at";
+import { houseClockRemind, REMIND_NO_ZONE, REMIND_ROLE, type RemindIfSilent } from "./remind-if-silent";
 import type {
   InsertedInsightDto,
   QueueLetterDto,
@@ -97,16 +118,37 @@ import type {
  */
 export const HOUSE_LETTER_ACT = "queue_house_letter";
 
-/** What the hold was over: the recipient, the vendor, the subject and the words. */
-export function houseLetterSealArgs(dto: {
-  providerId: string;
-  to: string;
-  subject: string;
-  body: string;
-  orderId?: string | null;
-}): Record<string, unknown> {
+/**
+ * What the hold was over: the recipient, the vendor, the subject and the words,
+ * and (g6b, DD-r107-11) each attached file's id, sha-256 and size, read from
+ * the house's own rows. A letter with no files hashes exactly as before.
+ */
+export function houseLetterSealArgs(
+  dto: {
+    providerId?: string | null;
+    to: string;
+    subject: string;
+    body: string;
+    orderId?: string | null;
+    answers?: string | null;
+    alsoTo?: readonly string[] | null;
+    forwardOf?: string | null;
+  },
+  files?: readonly SealedFile[],
+): Record<string, unknown> {
+  // The people copied (r112 g1) are held by the seal; a letter copying no one hashes as before.
+  const cc = alsoToList(dto.alsoTo).map((a) => a.toLowerCase()).sort();
   return {
-    providerId: dto.providerId,
+    ...(cc.length ? { cc } : {}),
+    ...(files?.length ? { files: files.map((f) => ({ id: f.id, sha256: f.sha256, size: f.size })) } : {}),
+    // A forward (r112 g5): the hold is over WHICH letter goes on, so a seal
+    // over the words cannot carry another stored letter. Absent otherwise, so
+    // every other letter's seal is the hash it always was.
+    ...(dto.forwardOf ? { forwardOf: dto.forwardOf } : {}),
+    providerId: dto.providerId ?? null,
+    // A reply to a team or guest letter has no vendor: the hold is over the
+    // letter it answers too (r104 mail-gap g1).
+    ...(dto.providerId ? {} : { answers: dto.answers ?? null }),
     to: (dto.to ?? "").trim().toLowerCase(),
     subject: (dto.subject ?? "").replace(/\s+/g, " ").trim(),
     body: (dto.body ?? "").replace(/\s+/g, " ").trim(),
@@ -130,6 +172,27 @@ export const LETTER_STATUS = {
 } as const;
 
 const OWNER_MANAGER_ROLES = new Set(["owner", "manager"]);
+
+/** An outbound letter that counts as the house having answered (r110 g2). */
+const NEWER_OUTBOUND = new Set<string>([LETTER_STATUS.QUEUED, "SENDING", LETTER_STATUS.SENT, "SEND_UNCONFIRMED"]);
+
+/**
+ * Automatic mail (auto-submitted, or from a mailer-daemon or postmaster), in
+ * the same sense the Mail list's SQL flags it (ADR 0396). Nobody to answer.
+ */
+function isAutomaticLetter(r: Record<string, any>): boolean {
+  const fromHeader = String(r.email_headers?.from ?? "");
+  return (
+    r.email_headers?.transport?.autoSubmitted === true ||
+    r.email_headers?.transport?.autoSubmitted === "true" ||
+    /(^|[<\s"'])(mailer-daemon|postmaster)@/i.test(fromHeader) ||
+    /^(mailer-daemon|postmaster)@/i.test(String(r.from_address ?? ""))
+  );
+}
+
+/** A forward is an owner's or a manager's act (r112 g5), like every file it may carry. */
+const FORWARD_OWNER_MANAGER = (what: "queued" | "asked") =>
+  `Only the house's owner or a manager can forward a letter. Nothing was ${what} and nothing was sent.`;
 
 /** The role ADR 0167 already admits to a credit claim's own figures. */
 function isOwnerOrManager(role: string | null | undefined): boolean {
@@ -168,6 +231,10 @@ export type LetterCategory = (typeof LETTER_CATEGORIES)[number];
  *  with the legacy email/sms workshop rows or with `sender_identity`
  *  (procurement.service.ts:2697-2703 filters on that last one). */
 export const LETTER_TEMPLATE_TYPE = "letter";
+
+/** A sending address's signature (r110 g3): `name` is the lower-cased address. */
+export const MAIL_SIGNATURE_TYPE = "mail_signature";
+export const MAIL_SIGNATURE_MAX = 600;
 
 export type { GuardrailHit } from "./composer-guardrails";
 
@@ -212,7 +279,32 @@ export class HouseLettersService {
     // Staff ask a manager to send a letter (founder answer 3, 2026-09-21).
     // Supplied by VendorSendAuthorityModule; the ask route refuses without it.
     @Optional() private readonly requests?: VendorSendRequestsService,
+    // A letter's files (g6b, r109). Absent: a letter naming files is refused.
+    @Optional() private readonly files?: HouseLetterFilesService,
   ) {}
+
+  /**
+   * The files a letter names, for an owner or a manager only, read by id AND
+   * house (house-letter-files.service.ts). No `fileIds` is no files and no read.
+   */
+  private async lettersFiles(
+    restaurantId: string,
+    role: string | null | undefined,
+    fileIds: readonly string[] | undefined,
+  ): Promise<SealedFile[]> {
+    if (!fileIds?.length) return [];
+    if (!isOwnerOrManager(role)) {
+      throw new ForbiddenException(
+        "Only an owner or a manager can attach files to a letter. Nothing was queued and nothing was sent.",
+      );
+    }
+    if (!this.files) {
+      throw new InternalServerErrorException(
+        "The letter's files could not be checked (not wired into the composer), so nothing was queued and nothing was sent.",
+      );
+    }
+    return this.files.sealedFiles(restaurantId, fileIds);
+  }
 
   private requireGates(): { authority: VendorSendAuthorityService; seal: SealChallengeService } {
     if (!this.authority || !this.seal) {
@@ -263,6 +355,22 @@ export class HouseLettersService {
   }): Promise<{ requestId: string; requestedAt: string; told: number; says: string; notices: GuardrailHit[] }> {
     const { restaurantId, dto } = params;
     const userId = assertNamedActor(params.userId, "asked and nothing was sent");
+    if (dto.sendAt) {
+      throw new BadRequestException(
+        "A request asks a manager to send the letter; when it leaves is theirs to choose. Nothing was asked and nothing was sent.",
+      );
+    }
+    if (dto.fileIds?.length) {
+      throw new UnprocessableEntityException(
+        "A request carries the words only: an owner or a manager attaches files when they write the letter. Nothing was asked and nothing was sent.",
+      );
+    }
+    if (dto.forwardOf) throw new ForbiddenException(FORWARD_OWNER_MANAGER("asked"));
+    if (!dto.providerId) {
+      throw new UnprocessableEntityException(
+        "Only the house's owner or a manager can write to a team member or a guest, so there is nothing to ask a manager about. Nothing was asked and nothing was sent.",
+      );
+    }
     if (!this.requests) {
       throw new InternalServerErrorException(
         "Requests could not be recorded (not wired into the composer), so nothing was asked and nothing was sent.",
@@ -394,7 +502,7 @@ export class HouseLettersService {
   private async checkLetter(
     restaurantId: string,
     dto: QueueLetterDto,
-  ): Promise<{ match: BookEntry; hits: GuardrailHit[]; priorOutbound: number | null }> {
+  ): Promise<{ match: Pick<BookEntry, "email" | "providerName">; hits: GuardrailHit[]; priorOutbound: number | null }> {
     const book = await this.book(restaurantId).catch((err: unknown) => {
       const message = err instanceof Error ? err.message : String(err);
       throw new BadRequestException(
@@ -404,7 +512,7 @@ export class HouseLettersService {
     const forProvider = book.filter((e) => e.providerId === dto.providerId);
     if (forProvider.length === 0) {
       throw new UnprocessableEntityException(
-        `That vendor has no address in this house's book, so there is nowhere to send. Add the contact to the vendor first (POST /providers/${dto.providerId}/contacts) — an address typed into a letter is not a vendor record, and the guardrails, the round count and the conversation book all key on the record.`,
+        `That vendor has no address in this house's book, so there is nowhere to send. Add the contact to the vendor first (POST /providers/${dto.providerId}/contacts) — an address typed into a letter is not a vendor record, and the guardrails, the round count and Mail all key on the record.`,
       );
     }
     const match = forProvider.find((e) => sameAddress(e.email, dto.to));
@@ -413,6 +521,56 @@ export class HouseLettersService {
         `${dto.to} is not in this house's book for that vendor. The addresses on record are: ${forProvider.map((e) => e.email).join(", ")}. Add it to the book first — Mudavym does not write to an address it has no record of.`,
       );
     }
+    return { match, ...(await this.checkWords(dto)) };
+  }
+
+  /**
+   * A forward's first checks (r112 g5), shared by queue and preview: an owner
+   * or a manager; it answers no letter and carries no draft, request, order or
+   * inserted figure; the stored letter is this house's (404 otherwise, the
+   * same as none) and has arrived or left.
+   */
+  private async readForward(
+    restaurantId: string,
+    dto: QueueLetterDto,
+    role: string | null | undefined,
+  ): Promise<ForwardedLetter> {
+    if (!isOwnerOrManager(role)) throw new ForbiddenException(FORWARD_OWNER_MANAGER("queued"));
+    if (dto.answers || dto.draftId || dto.requestId || dto.orderId || (dto.insights?.length ?? 0) > 0) {
+      throw new UnprocessableEntityException(
+        "A forward sends a stored letter on under your words: it answers no letter and carries no draft, request, order or inserted figure. Nothing was queued and nothing was sent.",
+      );
+    }
+    return readForwarded(this.db, restaurantId, dto.forwardOf as string);
+  }
+
+  /**
+   * A forward with no vendor goes to a member of this house, by the account
+   * address they sign in with (ADR 0396 note, r112 g5), and to nobody else.
+   */
+  private async checkMemberLetter(
+    restaurantId: string,
+    dto: QueueLetterDto,
+  ): Promise<Awaited<ReturnType<HouseLettersService["checkLetter"]>>> {
+    const member = await memberAt(this.db, restaurantId, dto.to);
+    return { match: { email: member.email, providerName: member.name ?? "" }, ...(await this.checkWords(dto)) };
+  }
+
+  /** Who a forward may go to besides the book (r112 g5): live members' account addresses. */
+  async forwardMembers(restaurantId: string): Promise<Array<{ name: string | null; email: string }>> {
+    try {
+      return (await houseMembers(this.db, restaurantId)).map((m) => ({ name: m.name, email: m.email }));
+    } catch (err) {
+      throw new ServiceUnavailableException(
+        `Who works in this house could not be read (${err instanceof Error ? err.message : String(err)}).`,
+      );
+    }
+  }
+
+  /** The guardrails over the letter's own words and order; blocking ones refuse it. */
+  private async checkWords(
+    dto: QueueLetterDto,
+  ): Promise<{ hits: GuardrailHit[]; priorOutbound: number | null }> {
     const priorOutbound = dto.orderId ? await this.countOutboundOnOrder(dto.orderId) : null;
     const hits = this.guardrails({
       body: dto.body,
@@ -426,7 +584,7 @@ export class HouseLettersService {
         guardrails: blocking,
       });
     }
-    return { match, hits, priorOutbound };
+    return { hits, priorOutbound };
   }
 
   /**
@@ -438,17 +596,20 @@ export class HouseLettersService {
     restaurantId: string;
     userId: string;
     dto: QueueLetterDto;
+    /** The caller's role: files are owner/manager only (g6b). */
+    role?: string | null;
   }): Promise<{ challenge: string; expiresAt: string; act: string }> {
     const userId = assertNamedActor(params.userId, "sealed and nothing was sent");
     const { authority, seal } = this.requireGates();
     await authority.assertMaySend(userId, params.restaurantId, "send this letter", { canAsk: true });
+    const files = await this.lettersFiles(params.restaurantId, params.role, params.dto.fileIds);
     const issued = await seal.issue({
       restaurantId: params.restaurantId,
       actorUserId: userId,
       subjectKind: "house_letter",
-      subjectId: params.dto.providerId,
+      subjectId: params.dto.providerId ?? params.dto.answers ?? params.dto.forwardOf ?? "",
       action: HOUSE_LETTER_ACT,
-      args: houseLetterSealArgs(params.dto),
+      args: houseLetterSealArgs(params.dto, files),
     });
     return { challenge: issued.challenge, expiresAt: issued.expiresAt, act: issued.action };
   }
@@ -594,6 +755,101 @@ export class HouseLettersService {
   // Queue
   // ==========================================================================
 
+  /**
+   * "See it as it leaves" (r109 mail-gap g6): the letter the composer holds, shown as the header
+   * block and body the send would write. The same steps as `queue` up to the mailbox (WHO may send,
+   * the person gate, the letter it answers, the book, the guardrails, the sending identity) and the
+   * same builder (`buildLetterHeaders`) for the header lines. It queues nothing, redeems no seal,
+   * claims no request and writes no row: it reads, and it says. A header the builder refuses gets
+   * the sentence the send would.
+   */
+  async preview(params: {
+    restaurantId: string;
+    userId: string;
+    dto: QueueLetterDto;
+    role?: string | null;
+  }): Promise<{
+    from: { name: string | null; address: string | null };
+    to: string;
+    /** The people the writer chose to copy (r112 g1); empty when none. */
+    cc: string[];
+    replyTo: string | null;
+    subject: string;
+    inReplyTo: string | null;
+    answersAt: string | null;
+    body: string;
+  }> {
+    const { restaurantId, dto } = params;
+    const userId = assertNamedActor(params.userId, "previewed and nothing was sent");
+    const gates = this.requireGates();
+    await gates.authority.assertMaySend(userId, restaurantId, "send this letter", { canAsk: true });
+    const forward = dto.forwardOf ? await this.readForward(restaurantId, dto, params.role) : null;
+    const person = !dto.providerId && !forward;
+    if (person) {
+      if (!isOwnerOrManager(params.role)) {
+        throw new ForbiddenException(
+          "Only the house's owner or a manager can write to a team member or a guest. Nothing was queued and nothing was sent.",
+        );
+      }
+      if (!dto.answers) {
+        throw new UnprocessableEntityException(
+          "A letter with no vendor can only answer a letter the house received. Nothing was queued and nothing was sent.",
+        );
+      }
+    }
+    let answered: Awaited<ReturnType<HouseLettersService["readAnswered"]>> | null = null;
+    let to: string;
+    if (forward && !dto.providerId) {
+      to = (await this.checkMemberLetter(restaurantId, dto)).match.email;
+    } else if (person) {
+      answered = await this.readAnswered(restaurantId, null, dto.answers as string, dto.to);
+      await this.checkWords(dto);
+      to = answered.address ?? dto.to;
+    } else {
+      const checked = await this.checkLetter(restaurantId, dto);
+      to = checked.match.email;
+      answered = dto.answers
+        ? await this.readAnswered(restaurantId, dto.providerId as string, dto.answers)
+        : null;
+    }
+    const identity = await this.sender.resolve(restaurantId, userId);
+    if (!identity.sendable) {
+      throw new ConflictException(`${identity.words} Nothing was queued and nothing was sent.`);
+    }
+    const address = identity.address ?? identity.grant?.accountEmail ?? "";
+    const cc = await this.checkAlsoTo(restaurantId, dto, params.role, answered, to, address);
+    let lines: string[];
+    try {
+      lines = buildLetterHeaders({
+        from: address,
+        to,
+        ...(cc.length ? { cc } : {}),
+        subject: dto.subject,
+        ...(answered?.inReplyTo ? { inReplyTo: answered.inReplyTo } : {}),
+        ...(answered?.references ? { references: answered.references } : {}),
+      });
+    } catch (err) {
+      if (err instanceof MimeHeaderError) {
+        throw new UnprocessableEntityException(`${err.message} Nothing was queued and nothing was sent.`);
+      }
+      throw err;
+    }
+    const valueOf = (name: string): string | null => {
+      const line = lines.find((l) => l.toLowerCase().startsWith(`${name.toLowerCase()}:`));
+      return line ? line.slice(name.length + 1).trim() : null;
+    };
+    return {
+      from: { name: null, address: address || null },
+      to: valueOf("To") ?? to,
+      cc,
+      replyTo: valueOf("Reply-To"),
+      subject: dto.subject,
+      inReplyTo: valueOf("In-Reply-To"),
+      answersAt: answered?.at ?? null,
+      body: forward ? forwardedBody(dto.body, forward) : dto.body,
+    };
+  }
+
   async queue(params: {
     restaurantId: string;
     userId: string;
@@ -611,6 +867,8 @@ export class HouseLettersService {
     says: string;
     notices: GuardrailHit[];
     insightsRecorded: number;
+    sendAtChosen: SendAtChosen | null;
+    remindIfSilent: RemindIfSilent | null;
   }> {
     const { restaurantId, dto } = params;
     const userId = assertNamedActor(
@@ -627,6 +885,43 @@ export class HouseLettersService {
     const standing = await gates.authority.assertMaySend(userId, restaurantId, "send this letter", {
       canAsk: true,
     });
+
+    // ── 0e. a time on the house's clock (r110 mail-gap g1) ──────────────────
+    // An owner's or a manager's own letter only: a release sends what was
+    // asked for, when it was asked for. Read in the house's zone, never UTC.
+    const chosenAt = dto.sendAt ? await this.chooseSendAt(restaurantId, dto, params.role) : null;
+    // Remind me if silent (r112 g3): refused before anything is read or taken.
+    const remindZone = dto.remindIfSilent ? await this.remindZone(restaurantId, params.role) : null;
+
+    // ── 0c. a reply to a team member or a guest (r104 mail-gap g1) ──────────
+    // No vendor, so no book: the only address is the one that wrote, on the
+    // letter it wrote, for an owner or a manager. Nothing is free-typed.
+    // A forward (r112 g5) has its own rule: its stored letter, read here, and
+    // a recipient in the book or a member of the house (step 1).
+    const forward = dto.forwardOf ? await this.readForward(restaurantId, dto, params.role) : null;
+    const person = !dto.providerId && !forward;
+    if (person) {
+      if (!isOwnerOrManager(params.role)) {
+        throw new ForbiddenException(
+          "Only the house's owner or a manager can write to a team member or a guest. Nothing was queued and nothing was sent.",
+        );
+      }
+      if (!dto.answers || dto.draftId || dto.requestId || dto.orderId || (dto.insights?.length ?? 0) > 0) {
+        throw new UnprocessableEntityException(
+          "A letter with no vendor can only answer a letter the house received: it carries no draft, request, order or inserted figure. Nothing was queued and nothing was sent.",
+        );
+      }
+    }
+
+    // ── 0d. its files (g6b): owner or manager, this house's, unused, in caps ─
+    // A release of a staff request carries the words the request holds; files
+    // go on a letter its writer attaches them to.
+    if (dto.fileIds?.length && dto.requestId) {
+      throw new UnprocessableEntityException(
+        "A released request sends the letter that was asked for, with no files. Attach files to a new letter. Nothing was queued and nothing was sent.",
+      );
+    }
+    const files = await this.lettersFiles(restaurantId, params.role, dto.fileIds);
 
     // ── 0a. a letter sent FROM a draft must still be that house's draft ────
     // Sending a draft is the approval (ADR 0230). It is refused when the row is
@@ -690,7 +985,37 @@ export class HouseLettersService {
 
     // ── 1. the recipient must be in the book; 2. the guardrails ─────────────
     // (`checkLetter`, shared with `ask` so the two cannot disagree.)
-    const { match, hits, priorOutbound } = await this.checkLetter(restaurantId, dto);
+    // A person's reply reads the letter it answers first: its address is the
+    // only one the letter may go to.
+    let answered: Awaited<ReturnType<HouseLettersService["readAnswered"]>> | null = null;
+    let checked: Awaited<ReturnType<HouseLettersService["checkLetter"]>>;
+    const toMember = Boolean(forward && !dto.providerId);
+    if (toMember) {
+      checked = await this.checkMemberLetter(restaurantId, dto);
+    } else if (person) {
+      answered = await this.readAnswered(restaurantId, null, dto.answers as string, dto.to);
+      checked = { match: { email: answered.address ?? dto.to, providerName: "" }, ...(await this.checkWords(dto)) };
+    } else {
+      checked = await this.checkLetter(restaurantId, dto);
+      // ── 2b. a reply names the letter it answers (r28 mail audit, gap 3) ───
+      answered = dto.answers
+        ? await this.readAnswered(restaurantId, dto.providerId as string, dto.answers)
+        : null;
+    }
+    // ── 2c. nothing newer in the thread than the writer saw (r110 g2) ───────
+    // Two managers never send two blind replies: a warning with a way past
+    // it, never a lock. Before the seal, so a 409 spends nothing.
+    if (answered?.threadKey && dto.seenThrough) {
+      await this.assertNothingNewer(
+        restaurantId,
+        userId,
+        answered.threadKey,
+        { providerId: person ? null : (dto.providerId as string), address: answered.address },
+        dto.seenThrough,
+        dto.acknowledged ?? [],
+      );
+    }
+    const { match, hits, priorOutbound } = checked;
 
     // ── 3. the house must have a sending identity ───────────────────────────
     const identity = await this.sender.resolve(restaurantId, userId);
@@ -699,6 +1024,8 @@ export class HouseLettersService {
         `${identity.words} Nothing was queued and nothing was sent.`,
       );
     }
+    // ── 3b. the others on their letter (r112 g1): before the seal ───────────
+    const cc = await this.checkAlsoTo(restaurantId, dto, params.role, answered, match.email, identity.address);
 
     // ── 4. the house must still be using the grant that identity rests on ───
     // ADR 0114: a manager may cut the house off from a member's grant without
@@ -738,9 +1065,9 @@ export class HouseLettersService {
       restaurantId,
       actorUserId: userId,
       subjectKind: "house_letter",
-      subjectId: dto.providerId,
+      subjectId: dto.providerId ?? dto.answers ?? dto.forwardOf ?? "",
       action: HOUSE_LETTER_ACT,
-      args: houseLetterSealArgs(dto),
+      args: houseLetterSealArgs(dto, files),
       challenge: params.challenge,
     });
     // A letter queued under a grant is on the security ledger before the row
@@ -749,7 +1076,7 @@ export class HouseLettersService {
       userId,
       restaurantId,
       act: HOUSE_LETTER_ACT,
-      subject: `house_letter:${dto.providerId}`,
+      subject: `house_letter:${dto.providerId ?? dto.answers ?? dto.forwardOf}`,
     });
 
     // The release takes the request ONCE (two managers releasing together:
@@ -767,16 +1094,31 @@ export class HouseLettersService {
         : null;
 
     const now = Date.now();
-    const dispatchAt = new Date(now + (identity.undoMs ?? 0)).toISOString();
+    if (chosenAt) {
+      const outOfBounds = sendAtOutOfBounds(chosenAt.atMs, now, identity.undoMs);
+      // (A release never gets here: 0e refuses a release with a time.)
+      if (outOfBounds) throw new BadRequestException(outOfBounds);
+    }
+    const dispatchAt = new Date(chosenAt ? chosenAt.atMs : now + (identity.undoMs ?? 0)).toISOString();
 
+    const remind =
+      dto.remindIfSilent && remindZone
+        ? { ...houseClockRemind(dto.remindIfSilent, Date.parse(dispatchAt), remindZone), set_by: userId }
+        : null;
     const letter = {
       order_id: dto.orderId ?? draft?.orderId ?? null,
       restaurant_id: restaurantId,
-      provider_id: dto.providerId,
+      provider_id: dto.providerId ?? null,
+      // A reply to a team member or a guest is filed under that person, the
+      // way their letters are, so the thread shows it without Gmail's sent label.
+      ...(person && answered ? { kind: answered.kind, from_address: answered.address } : {}),
+      // A forward to a member is filed under that member, as their own letters are.
+      ...(toMember ? { kind: "team", from_address: match.email } : {}),
       direction: "outbound",
       channel: "email",
-      content: dto.body,
-      message_text: dto.body,
+      // A forward's body is built from the stored row, never from the client.
+      content: forward ? forwardedBody(dto.body, forward) : dto.body,
+      message_text: forward ? forwardedBody(dto.body, forward) : dto.body,
       ai_generated: false,
       status: LETTER_STATUS.QUEUED,
       scheduled_send_at: dispatchAt,
@@ -786,13 +1128,28 @@ export class HouseLettersService {
       // Who released it, and under which grant (ADR 0175 D9/D10).
       sent_by_user_id: userId,
       sent_under_grant_id: standing.basis === "grant" ? standing.grant.id : null,
+      // To and Cc, as an inbound letter keeps them, so the thread shows who it went to (r112 g1).
+      ...(cc.length ? { to_addresses: [match.email, ...cc] } : {}),
       email_headers: {
         subject: dto.subject,
         to: match.email,
+        ...(cc.length ? { cc } : {}),
         sender_address: identity.address,
         sender_kind: identity.kind,
+        // The grant this letter leaves through, pinned now (QA round 26,
+        // #973): the cron sends through THIS grant or refuses, so a mailbox
+        // chosen during the undo window never changes the From line the
+        // writer approved.
+        sender_connection_id: identity.grant?.connectionId ?? null,
         written_by: userId,
+        // A time on the house's clock (r110 g1): dispatch re-checks the writer.
+        ...(chosenAt ? { send_at_chosen: chosenAt.chosen } : {}),
+        // Remind me if silent (r112 g3): due from the day it leaves; the setter's alone.
+        ...(remind ? { remind_if_silent: remind } : {}),
+        // The files the seal held (g6b): release compares the bytes to these.
+        ...(files.length ? { files } : {}),
         template_id: dto.templateId ?? null,
+        ...(forward ? { forward_of: forward.id } : {}),
         // The staff request this release took, by its id, on the letter
         // itself: a pull-back finds the request from here even when the
         // best-effort `linkConversation` below did not land (founder,
@@ -804,8 +1161,51 @@ export class HouseLettersService {
         // so the credit can still name its letter (ADR 0230).
         ...(draft?.creditId ? { credit_id: draft.creditId } : {}),
         ...(draft ? { drafted_by: draft.draftedBy } : {}),
+        // A reply: the letter it answers, and the threading the vendor's
+        // mail program reads (sent by `dispatchDue`).
+        ...(answered
+          ? {
+              answers: answered.id,
+              in_reply_to: answered.inReplyTo,
+              references: answered.references,
+            }
+          : {}),
       },
+      // A reply joins the thread of the letter it answers, now, whatever the
+      // vendor's mail program does with the headers (the trigger keeps a key
+      // the writer sets).
+      ...(answered?.threadKey ? { thread_key: answered.threadKey } : {}),
     };
+
+    // The files of a letter sent from a draft are tied to the draft's own row
+    // BEFORE it becomes the letter, so a bind that fails leaves the draft a
+    // draft: converting first and failing the row after would destroy the
+    // Mudavym-written draft (and the credit claim it answers) with no copy to
+    // write again from.
+    const tiedToDraft = Boolean(draft && files.length && this.files);
+    const untieDraft = async () => {
+      if (!draft || !this.files) return;
+      try {
+        await this.files.unbind(restaurantId, draft.id, files);
+      } catch (err) {
+        this.logger.error(
+          `Draft ${draft.id}: its files could not be freed after the send stopped (${err instanceof Error ? err.message : String(err)}).`,
+        );
+      }
+    };
+    if (draft && tiedToDraft && this.files) {
+      try {
+        await this.files.bind(restaurantId, draft.id, files);
+      } catch (err) {
+        await untieDraft();
+        if (claimed && dto.requestId && this.requests) {
+          await this.requests.unclaim(restaurantId, dto.requestId, userId);
+        }
+        throw new ConflictException(
+          `The files could not be tied to this letter (${err instanceof Error ? err.message : String(err)}), so it was stopped before it left. The draft is still a draft. Nothing was sent.`,
+        );
+      }
+    }
 
     // From a draft, the draft row BECOMES the letter — conditional on it still
     // being a draft, so a second send of the same draft finds nothing to claim.
@@ -824,6 +1224,7 @@ export class HouseLettersService {
           .select("id")
           .single();
 
+    if (tiedToDraft && (error || !data)) await untieDraft();
     if (draft && !error && !data) {
       // A release that took a staff request gives it back here too: no letter
       // was queued, so the request is still asking (#436 merging main, 2026-09-27).
@@ -839,8 +1240,28 @@ export class HouseLettersService {
         await this.requests.unclaim(restaurantId, dto.requestId, userId);
       }
       throw new BadRequestException(
-        `The letter was NOT queued and NOT sent — the conversation book refused the row (${error?.message ?? "no row returned"}).`,
+        `The letter was NOT queued and NOT sent — it could not be saved (${error?.message ?? "no row returned"}).`,
       );
+    }
+
+    // The files are tied to the letter now that it exists. A file that could
+    // not be tied stops the letter before it leaves: release would refuse it
+    // anyway, and the writer is still looking (DD-r107-11, never a partial letter).
+    if (files.length && this.files && !tiedToDraft) {
+      const letterId = String((data as Record<string, unknown>).id);
+      try {
+        await this.files.bind(restaurantId, letterId, files);
+      } catch (err) {
+        await this.db.client
+          .from("procurement_conversations")
+          .update({ status: LETTER_STATUS.FAILED })
+          .eq("id", letterId)
+          .eq("restaurant_id", restaurantId)
+          .eq("status", LETTER_STATUS.QUEUED);
+        throw new ConflictException(
+          `The files could not be tied to this letter (${err instanceof Error ? err.message : String(err)}), so it was stopped before it left. Nothing was sent; write it again.`,
+        );
+      }
     }
 
     if (claimed && dto.requestId && this.requests) {
@@ -864,13 +1285,64 @@ export class HouseLettersService {
       dispatchAt,
       undoMs: identity.undoMs,
       sender: identity.address,
-      says:
-        identity.ceremony === "undo"
-          ? `Queued to leave from ${identity.address} at ${dispatchAt}. It has not been sent. Until then it can be pulled back, and the conversation book shows it as queued, never as sent.`
-          : `Queued to leave from ${identity.address}. It has not been sent yet; the book will say so when it has.`,
+      says: (chosenAt
+        ? `Queued to leave from ${identity.address} at ${chosenAt.chosen.local} on the house's clock (${chosenAt.chosen.zone}). It has not been sent. Until then it can be pulled back, and Mail in Communications shows it as queued, never as sent.`
+        : identity.ceremony === "undo"
+          ? `Queued to leave from ${identity.address} at ${dispatchAt}. It has not been sent. Until then it can be pulled back, and Mail in Communications shows it as queued, never as sent.`
+          : `Queued to leave from ${identity.address}. It has not been sent yet; Mail in Communications will say so when it has.`) +
+        (remind ? ` If they have not written back by ${remind.local} (${remind.zone}), Mail will remind you.` : ""),
       notices: hits.filter((h) => !h.blocking),
       insightsRecorded: verified.length,
+      sendAtChosen: chosenAt?.chosen ?? null,
+      remindIfSilent: remind,
     };
+  }
+
+  /**
+   * A choice of time read on the house's clock (r110 mail-gap g1). 400 for a
+   * staff member (a grant to send is not a say over when) and for a release;
+   * a house with no zone is refused in words, never read as UTC.
+   */
+  private async chooseSendAt(
+    restaurantId: string,
+    dto: QueueLetterDto,
+    role: string | null | undefined,
+  ): Promise<{ atMs: number; chosen: SendAtChosen }> {
+    if (!isOwnerOrManager(role)) {
+      throw new BadRequestException(
+        "Only the house's owner or a manager can set a letter to leave later. Send it now instead. Nothing was queued and nothing was sent.",
+      );
+    }
+    if (dto.requestId) {
+      throw new BadRequestException(
+        "A released request leaves now, as it was asked for; it cannot be set to leave later. Nothing was queued and nothing was sent.",
+      );
+    }
+    let zone: string | null;
+    try {
+      zone = (await readHouseZone(this.db.client, restaurantId)).zone;
+    } catch (err) {
+      throw new ConflictException(
+        `${err instanceof Error ? err.message : String(err)} So no time on the house's clock could be set. Nothing was queued and nothing was sent.`,
+      );
+    }
+    if (!zone) throw new ConflictException(SEND_AT_NO_ZONE);
+    return houseClockSendAt(dto.sendAt as NonNullable<QueueLetterDto["sendAt"]>, Date.now(), zone);
+  }
+
+  /** The house's zone for a reminder, or the refusal: owner or manager only, never UTC by default. */
+  private async remindZone(restaurantId: string, role: string | null | undefined): Promise<string> {
+    if (!isOwnerOrManager(role)) throw new BadRequestException(REMIND_ROLE);
+    let zone: string | null;
+    try {
+      zone = (await readHouseZone(this.db.client, restaurantId)).zone;
+    } catch (err) {
+      throw new ConflictException(
+        `${err instanceof Error ? err.message : String(err)} So no reminder could be set. Nothing was queued and nothing was sent.`,
+      );
+    }
+    if (!zone) throw new ConflictException(REMIND_NO_ZONE);
+    return zone;
   }
 
   /**
@@ -906,7 +1378,7 @@ export class HouseLettersService {
 
     if (error) {
       throw new BadRequestException(
-        `The letter could not be read (${error.message}), so it was NOT cancelled. Check the conversation book before assuming it was stopped.`,
+        `The letter could not be read (${error.message}), so it was NOT cancelled. Open the letter in Mail in Communications before assuming it was stopped.`,
       );
     }
     if (!data) throw new NotFoundException("No such letter in this house.");
@@ -939,7 +1411,7 @@ export class HouseLettersService {
       : 0;
     if (due <= Date.now()) {
       throw new ConflictException(
-        "That letter's window has closed and the dispatcher may already hold it, so it was NOT cancelled. The conversation book will say what happened to it.",
+        "That letter's window has closed and the dispatcher may already hold it, so it was NOT cancelled. Mail in Communications will say what happened to it.",
       );
     }
 
@@ -968,8 +1440,23 @@ export class HouseLettersService {
     // "pulled back" then would be a claim about a letter that may have gone.
     if (!Array.isArray(cancelled) || cancelled.length === 0) {
       throw new ConflictException(
-        "That letter was claimed by the dispatcher the instant before this reached it, so it was NOT cancelled. The conversation book will say what happened to it.",
+        "That letter was claimed by the dispatcher the instant before this reached it, so it was NOT cancelled. Mail in Communications will say what happened to it.",
       );
+    }
+
+    // Pulled back, the letter leaves its files free: bind ties a file to a
+    // letter for good, and a file still tied would be refused ("already on
+    // another letter") when the writer sends again. Said when it cannot be done.
+    let filesNote = "";
+    if (this.files) {
+      try {
+        await this.files.unbind(params.restaurantId, params.id);
+      } catch (err) {
+        this.logger.error(
+          `Letter ${params.id} was pulled back, but its files could not be freed: ${err instanceof Error ? err.message : String(err)}`,
+        );
+        filesNote = " Its files could not be freed; attach them again.";
+      }
     }
 
     // UNDO RE-WAITS (founder, 2026-09-21, verbatim: "Decline/withdraw; undo
@@ -1018,12 +1505,315 @@ export class HouseLettersService {
     return {
       id: params.id,
       status: LETTER_STATUS.CANCELLED,
-      says: `Pulled back. It was never sent, and the book records it as cancelled rather than deleting it.${requestNote}`,
+      says: `Pulled back. It was never sent, and the book records it as cancelled rather than deleting it.${requestNote}${filesNote}`,
       requestWaitsAgain,
     };
   }
 
+  /**
+   * "Also write to" (r112 g1, ADR 0396 note): an owner's or a manager's reply may
+   * copy the people the answered letter, and the newest letter a person wrote on
+   * that thread, went to, and no one else. The house's own addresses (every live
+   * grant's mailbox, the sending address, the relay domains) and the writer
+   * already in To are never among them. Returns the list to seal, store and send.
+   */
+  private async checkAlsoTo(
+    restaurantId: string,
+    dto: QueueLetterDto,
+    role: string | null | undefined,
+    answered: { stored: unknown[] } | null,
+    to: string,
+    sendingAddress: string | null | undefined,
+  ): Promise<string[]> {
+    const asked = alsoToList(dto.alsoTo);
+    if (!asked.length) return [];
+    if (!isOwnerOrManager(role)) throw new ForbiddenException(ALSO_TO_ROLE);
+    if (!dto.answers || !answered || dto.requestId) throw new UnprocessableEntityException(ALSO_TO_NEEDS_ANSWER);
+    let house: Set<string>;
+    try {
+      house = await houseOwnAddresses(this.db.client, restaurantId);
+    } catch (err) {
+      throw new BadRequestException(
+        `${err instanceof Error ? err.message : String(err)} Nothing was queued and nothing was sent.`,
+      );
+    }
+    if (sendingAddress) house.add(sendingAddress.trim().toLowerCase());
+    const allowed = alsoToCandidates(answered.stored, [to], house);
+    if (notAllowed(asked, allowed).length) throw new UnprocessableEntityException(ALSO_TO_NOT_THEIRS);
+    return asked;
+  }
+
   /** A vendor's name for a notice; null (never a guess) when it cannot be read. */
+  /**
+   * The letter a reply answers (r28 mail audit, gap 3): this house's, from or
+   * to the same vendor, and one that arrived or left (a draft or a queued
+   * letter has nothing to answer). Its thread key, and the threading headers
+   * the reply carries: In-Reply-To is its Message-ID; References is its own
+   * References and then its Message-ID, the last ten. A letter stored with no
+   * Message-ID gives no headers, and the reply still joins its thread.
+   */
+  private async readAnswered(
+    restaurantId: string,
+    providerId: string | null,
+    id: string,
+    personTo?: string,
+  ): Promise<{
+    kind: "team" | "guest" | null;
+    address: string | null;
+    id: string;
+    threadKey: string | null;
+    inReplyTo: string | null;
+    references: string | null;
+    at: string | null;
+    /** The To and Cc stored on the answered letter and on the newest letter a person wrote (r112 g1). */
+    stored: unknown[];
+  }> {
+    const { data, error } = await this.db.client
+      .from("procurement_conversations")
+      .select(
+        "id, restaurant_id, provider_id, kind, from_address, to_addresses, direction, channel, sent_at, received_at, message_id, thread_key, email_headers",
+      )
+      .eq("id", id)
+      .eq("restaurant_id", restaurantId)
+      .maybeSingle();
+    if (error) {
+      throw new BadRequestException(
+        `The letter this answers could not be read (${error.message}). Nothing was queued and nothing was sent.`,
+      );
+    }
+    const row = data as Record<string, any> | null;
+    if (!row || row.restaurant_id !== restaurantId) {
+      throw new UnprocessableEntityException(
+        "The letter this answers is not one of this house's letters. Nothing was queued and nothing was sent.",
+      );
+    }
+    let person: { kind: "team" | "guest"; address: string } | null = null;
+    const stored: unknown[] = [row.to_addresses];
+    if (providerId === null) {
+      // A reply to a team member or a guest: that letter's own address, nothing else.
+      if (
+        row.provider_id ||
+        (row.kind !== "team" && row.kind !== "guest") ||
+        typeof row.from_address !== "string" ||
+        !row.from_address
+      ) {
+        throw new UnprocessableEntityException(
+          "That letter is a vendor's, not a team member's or a guest's, so it is answered to its vendor. Nothing was queued and nothing was sent.",
+        );
+      }
+      if (!personTo || !sameAddress(row.from_address, personTo)) {
+        throw new UnprocessableEntityException(
+          "A reply goes to the address that wrote the letter it answers, and to no other. Write to someone else from the vendor book. Nothing was queued and nothing was sent.",
+        );
+      }
+      // The recipient is the stored sender of this thread's newest inbound letter
+      // that a person wrote (ADR 0396), not whichever letter happened to be
+      // answered: a bounce or auto-reply is no one to write back to, and a
+      // thread that has only those has no one at all.
+      const writer = await this.newestPersonWriter(restaurantId, row);
+      if (!writer) {
+        throw new UnprocessableEntityException(
+          "That thread has no letter a person wrote, only automatic mail, so there is no one to answer. Nothing was queued and nothing was sent.",
+        );
+      }
+      if (!sameAddress(writer.address, personTo)) {
+        throw new UnprocessableEntityException(
+          "A reply goes to the address that wrote the newest letter a person sent on that thread, and to no other. Nothing was queued and nothing was sent.",
+        );
+      }
+      person = writer;
+      stored.push(writer.toAddresses);
+    } else if (row.provider_id !== providerId) {
+      throw new UnprocessableEntityException(
+        "The letter this answers is from a different vendor. A reply goes to the vendor of that letter; write a new letter to write to someone else. Nothing was queued and nothing was sent.",
+      );
+    }
+    // A letter that came another way (WhatsApp) has no mail thread to join.
+    // A row with no channel is from before the column, and those are mail.
+    if (row.channel && String(row.channel).toLowerCase() !== "email") {
+      throw new UnprocessableEntityException(
+        "The letter this answers did not come by mail, so a mail reply cannot answer it. Nothing was queued and nothing was sent.",
+      );
+    }
+    if (String(row.direction).toLowerCase() !== "inbound" && !row.sent_at) {
+      throw new UnprocessableEntityException(
+        "The letter this answers has not left the house, so there is nothing to answer yet. Nothing was queued and nothing was sent.",
+      );
+    }
+    const bracketed = (v: unknown): string[] =>
+      typeof v === "string" ? (v.match(/<[^<>\s]+>/g) ?? []) : [];
+    const own = bracketed(row.message_id)[0] ??
+      (typeof row.message_id === "string" && /^[^<>\s]+$/.test(row.message_id.trim())
+        ? `<${row.message_id.trim()}>`
+        : null);
+    const chain = [
+      ...bracketed(row.email_headers?.references).filter((r) => r !== own),
+      ...(own ? [own] : []),
+    ].slice(-10);
+    return {
+      kind: person?.kind ?? null,
+      address: person?.address ?? null,
+      id: String(row.id),
+      threadKey:
+        typeof row.thread_key === "string" && row.thread_key.trim()
+          ? row.thread_key
+          : null,
+      inReplyTo: own,
+      references: chain.length ? chain.join(" ") : null,
+      stored,
+      at:
+        typeof (row.received_at ?? row.sent_at) === "string"
+          ? String(row.received_at ?? row.sent_at)
+          : null,
+    };
+  }
+
+  /**
+   * 409 NEWER_IN_THREAD when the thread, in this house, holds a letter newer
+   * than the one the writer saw (r110 g2): another member's outbound letter
+   * that is queued, leaving or left, or an inbound letter a person wrote.
+   * A letter the writer was shown and sent past (`acknowledged`) is not asked
+   * about again. Names come from this house's members only.
+   *
+   * A thread is (vendor, key), as everywhere in Mail: one group price request
+   * to two vendors shares one mid:/gm: key, so another vendor's letters, and a
+   * team member's or a guest's filed under the key, are not on this thread. A
+   * reply to a team member or a guest is asked about that address only.
+   */
+  private async assertNothingNewer(
+    restaurantId: string,
+    userId: string,
+    threadKey: string,
+    scope: { providerId: string | null; address: string | null },
+    seen: { id: string; createdAt: string },
+    acknowledged: readonly string[],
+  ): Promise<void> {
+    const base = this.db.client
+      .from("procurement_conversations")
+      .select("id, restaurant_id, provider_id, direction, status, created_at, received_at, sent_at, message_text, from_address, sent_by_user_id, email_headers")
+      .eq("restaurant_id", restaurantId)
+      .eq("thread_key", threadKey);
+    const { data, error } = await (scope.providerId ? base.eq("provider_id", scope.providerId) : base.is("provider_id", null))
+      .gt("created_at", seen.createdAt)
+      .order("created_at", { ascending: true })
+      .limit(20);
+    if (error) {
+      throw new BadRequestException(
+        `Whether someone wrote on this thread since it was opened could not be read (${error.message}). Nothing was queued and nothing was sent.`,
+      );
+    }
+    const skip = new Set([seen.id, ...acknowledged]);
+    const seenAt = Date.parse(seen.createdAt);
+    const writerOf = (r: Record<string, any>): string | null =>
+      (typeof r.email_headers?.written_by === "string" && r.email_headers.written_by) || r.sent_by_user_id || null;
+    const newer = ((data as Record<string, any>[] | null) ?? []).filter((r) => {
+      if (r.restaurant_id !== restaurantId || skip.has(String(r.id))) return false;
+      if ((r.provider_id ?? null) !== scope.providerId) return false;
+      if (!(Date.parse(String(r.created_at)) > seenAt)) return false;
+      const direction = String(r.direction).toLowerCase();
+      if (direction === "inbound") {
+        if (scope.providerId === null && scope.address && !sameAddress(String(r.from_address ?? ""), scope.address)) return false;
+        return !isAutomaticLetter(r);
+      }
+      return direction === "outbound" && NEWER_OUTBOUND.has(String(r.status)) && writerOf(r) !== userId;
+    });
+    if (newer.length === 0) return;
+    const names = await this.houseMemberNames(restaurantId, newer.map(writerOf));
+    const firstLine = (t: unknown) =>
+      (String(t ?? "").split(/\r?\n/).map((l) => l.trim()).find(Boolean) ?? "").slice(0, 120);
+    const items = newer.map((r) => {
+      const inbound = String(r.direction).toLowerCase() === "inbound";
+      const writer = writerOf(r);
+      return {
+        id: String(r.id),
+        who: inbound ? null : (writer && names.get(writer)) || null,
+        at: String((inbound ? r.received_at : r.sent_at) ?? r.created_at),
+        direction: inbound ? "inbound" : "outbound",
+        status: String(r.status ?? ""),
+        firstLine: firstLine(r.message_text),
+      };
+    });
+    throw new ConflictException({
+      code: "NEWER_IN_THREAD",
+      message:
+        "Someone wrote on this thread after you opened it. Read it first, or send yours as well. Nothing was queued and nothing was sent.",
+      items,
+    });
+  }
+
+  /** Names of these people who are this house's members; anyone else is left out. */
+  private async houseMemberNames(restaurantId: string, ids: Array<string | null>): Promise<Map<string, string>> {
+    const want = [...new Set(ids.filter((i): i is string => !!i))];
+    const out = new Map<string, string>();
+    if (want.length === 0) return out;
+    const [access, users] = await Promise.all([
+      this.db.client.from("user_restaurant_access").select("user_id, restaurant_id").eq("restaurant_id", restaurantId).in("user_id", want),
+      this.db.client.from("users").select("user_id, name, restaurant_id").in("user_id", want),
+    ]);
+    if (access.error || users.error) {
+      // The warning still stands; the sheet says "someone in the house" instead.
+      this.logger.warn(`Who answered could not be named (${(access.error ?? users.error)?.message}).`);
+      return out;
+    }
+    const members = new Set<string>(
+      ((access.data ?? []) as Record<string, any>[])
+        .filter((a) => a.restaurant_id === restaurantId)
+        .map((a) => String(a.user_id)),
+    );
+    for (const u of (users.data ?? []) as Record<string, any>[]) {
+      if (u.restaurant_id === restaurantId) members.add(String(u.user_id));
+    }
+    for (const u of (users.data ?? []) as Record<string, any>[]) {
+      if (members.has(String(u.user_id)) && typeof u.name === "string" && u.name.trim()) out.set(String(u.user_id), u.name.trim());
+    }
+    return out;
+  }
+
+  /**
+   * The stored sender of the newest inbound letter on a team or guest thread
+   * that a person wrote (ADR 0396): automatic mail (auto-submitted, or from a
+   * mailer-daemon or postmaster) never counts, in the same sense the Mail
+   * list's SQL flags it. A thread with no thread key is the one letter. Null
+   * when no such letter exists, or the newest one is not a team or guest's.
+   */
+  private async newestPersonWriter(
+    restaurantId: string,
+    answered: Record<string, any>,
+  ): Promise<{ kind: "team" | "guest"; address: string; toAddresses: unknown } | null> {
+    let rows: Record<string, any>[] = [answered];
+    if (typeof answered.thread_key === "string" && answered.thread_key.trim()) {
+      const { data, error } = await this.db.client
+        .from("procurement_conversations")
+        .select("id, restaurant_id, provider_id, kind, from_address, to_addresses, direction, email_headers")
+        .eq("restaurant_id", restaurantId)
+        .eq("thread_key", answered.thread_key)
+        .eq("direction", "inbound")
+        .order("received_at", { ascending: false })
+        .limit(50);
+      if (error) {
+        throw new BadRequestException(
+          `The thread this answers could not be read (${error.message}). Nothing was queued and nothing was sent.`,
+        );
+      }
+      rows = ((data as Record<string, any>[] | null) ?? []).filter(
+        (r) => r.restaurant_id === restaurantId,
+      );
+    }
+    const newest = rows.find(
+      (r) => String(r.direction).toLowerCase() === "inbound" && !isAutomaticLetter(r),
+    );
+    if (
+      !newest ||
+      newest.provider_id ||
+      (newest.kind !== "team" && newest.kind !== "guest") ||
+      typeof newest.from_address !== "string" ||
+      !newest.from_address
+    ) {
+      return null;
+    }
+    return { kind: newest.kind, address: newest.from_address, toAddresses: newest.to_addresses ?? null };
+  }
+
   private async vendorNameOf(restaurantId: string, providerId: string | null): Promise<string | null> {
     if (!providerId) return null;
     const { data, error } = await this.db.client
@@ -1063,6 +1853,8 @@ export class HouseLettersService {
         subject: (headers.subject as string | null) ?? null,
         to: (headers.to as string | null) ?? null,
         dispatchAt: (row.scheduled_send_at as string | null) ?? null,
+        // A time on the house's clock (r110 g1), so the row can say "Leaves Mon 08:00".
+        sendAtChosen: (headers.send_at_chosen as SendAtChosen | undefined) ?? null,
       };
     });
   }
@@ -1170,13 +1962,120 @@ export class HouseLettersService {
     }
     if (!data) {
       throw new ConflictException(
-        "That draft stopped being a draft before it could be discarded — it may have been sent. The conversation book says what happened to it.",
+        "That draft stopped being a draft before it could be discarded — it may have been sent. Mail in Communications says what happened to it.",
       );
     }
     return {
       id: params.id,
       status: LETTER_STATUS.CANCELLED,
       says: "Discarded. It was never sent, and the book keeps it as cancelled rather than deleting it.",
+    };
+  }
+
+  /**
+   * Draft the letter that asks a vendor for a delivery's invoice (r111 g2).
+   * The caller has already checked the role (owner or manager) and that the
+   * order is this house's and on the door's list; the facts come from that
+   * list, never from the browser.
+   *
+   * It DRAFTS, like `draftForCredit`: the row is HOUSE_DRAFT, which no cron
+   * reads, and it leaves only when a person sends it from Communications. An
+   * unsent draft for the same order is returned instead of a second one.
+   * Two calls racing past that check can both draft; neither is ever sent
+   * on its own, and the second is visible in the drafts list to discard.
+   */
+  async draftInvoiceRequest(params: {
+    restaurantId: string;
+    userId: string;
+    orderId: string;
+    providerId: string | null;
+    facts: InvoiceRequestFacts;
+  }): Promise<CreditLetter> {
+    const { restaurantId, orderId, providerId } = params;
+    const userId = assertNamedActor(params.userId, "drafted");
+    if (!providerId)
+      return {
+        state: "no_vendor",
+        id: null,
+        to: null,
+        says: "This order names no vendor, so there is nobody to write to and no letter was drafted.",
+      };
+
+    const { data: drafts, error: draftsError } = await this.db.client
+      .from("procurement_conversations")
+      .select("id, email_headers")
+      .eq("restaurant_id", restaurantId)
+      .eq("order_id", orderId)
+      .eq("status", LETTER_STATUS.DRAFT)
+      .limit(1000);
+    if (draftsError)
+      throw new BadRequestException(
+        `The drafts for this order could not be read (${draftsError.message}), so no letter was drafted.`,
+      );
+    const open = ((drafts ?? []) as Array<{ id: string; email_headers: Record<string, unknown> | null }>).find(
+      (d) => d.email_headers?.invoice_request_order_id === orderId,
+    );
+    if (open)
+      return {
+        state: "existing",
+        id: String(open.id),
+        to: (open.email_headers?.to as string | null) ?? null,
+        says: "This order already has a drafted invoice request that has not been sent. That draft is the one to open; no second one was made.",
+      };
+
+    let to: string | null = null;
+    let bookRead = true;
+    try {
+      const book = await this.book(restaurantId);
+      to = book.find((e) => e.providerId === providerId)?.email ?? null;
+    } catch {
+      bookRead = false;
+    }
+
+    const letter = composeInvoiceRequestLetter(params.facts);
+    const { data, error } = await this.db.client
+      .from("procurement_conversations")
+      .insert({
+        order_id: orderId,
+        restaurant_id: restaurantId,
+        provider_id: providerId,
+        direction: "outbound",
+        channel: "email",
+        content: letter.body,
+        message_text: letter.body,
+        ai_generated: false,
+        status: LETTER_STATUS.DRAFT,
+        scheduled_send_at: null,
+        outbound_email_type: "HOUSE_LETTER",
+        email_headers: {
+          subject: letter.subject,
+          to,
+          category: letter.category,
+          invoice_request_order_id: orderId,
+          drafted_by: userId,
+        },
+      })
+      .select("id")
+      .single();
+    if (error || !data)
+      throw new BadRequestException(
+        `The letter was NOT drafted — it could not be saved (${error?.message ?? "no row returned"}).`,
+      );
+    const id = String((data as Record<string, unknown>).id);
+    if (!to)
+      return {
+        state: "drafted_no_address",
+        id,
+        to: null,
+        says: bookRead
+          ? "Drafted, not sent. This vendor has no address in the house's book, so the letter cannot go until one is added to the vendor."
+          : "Drafted, not sent. The vendor book could not be read, so the letter has no recipient yet; open it in Communications to choose one.",
+      };
+    return {
+      state: "drafted",
+      id,
+      to,
+      says: `Drafted to ${to}, not sent. It waits in Communications until someone here sends it.`,
     };
   }
 
@@ -1327,7 +2226,7 @@ export class HouseLettersService {
       .single();
     if (error || !data) {
       throw new BadRequestException(
-        `The letter was NOT drafted — the conversation book refused the row (${error?.message ?? "no row returned"}). The claim still records that it was asked for.`,
+        `The letter was NOT drafted — it could not be saved (${error?.message ?? "no row returned"}). The claim still records that it was asked for.`,
       );
     }
     const id = String((data as Record<string, unknown>).id);
@@ -1564,6 +2463,83 @@ export class HouseLettersService {
     return { id: String((data as Record<string, unknown>).id), saved: true };
   }
 
+  // ==========================================================================
+  // A signature per sending address (r110 g3)
+  // ==========================================================================
+
+  /** The address, lower case, when this house sends from it; else 404 in words. */
+  private async ownSendingAddress(restaurantId: string, userId: string, address: string): Promise<string> {
+    const want = (address ?? "").trim().toLowerCase();
+    let ours: Set<string>;
+    try {
+      ours = await this.sender.sendsFrom(restaurantId, userId);
+    } catch (err) {
+      throw new BadRequestException(`${err instanceof Error ? err.message : String(err)} Nothing was read or saved.`);
+    }
+    if (!want || !ours.has(want)) {
+      throw new NotFoundException(`This house does not send from ${want || "that address"}, so it has no signature there.`);
+    }
+    return want;
+  }
+
+  private async readSignatureRow(restaurantId: string, name: string) {
+    const { data, error } = await this.db.client
+      .from("communication_templates")
+      .select("id, body, updated_at")
+      .eq("restaurant_id", restaurantId)
+      .eq("type", MAIL_SIGNATURE_TYPE)
+      .eq("name", name)
+      .maybeSingle();
+    if (error) throw new BadRequestException(`The signature could not be read (${error.message}).`);
+    return data as { id: string; body: string; updated_at: string | null } | null;
+  }
+
+  /** GET /communications/letters/signature?address= (owner or manager). */
+  async signature(restaurantId: string, userId: string, address: string) {
+    const name = await this.ownSendingAddress(restaurantId, userId, address);
+    const row = await this.readSignatureRow(restaurantId, name);
+    return { address: name, body: row?.body ?? null, updatedAt: row?.updated_at ?? null };
+  }
+
+  /**
+   * PUT /communications/letters/signature (owner or manager). One row per
+   * house and address: read, then update or insert; an insert that loses a
+   * race to the unique index updates the winner. An empty body clears it.
+   * Answers with the row as stored, read back.
+   */
+  async saveSignature(params: { restaurantId: string; userId: string; address: string; body: string }) {
+    const { restaurantId } = params;
+    const userId = assertNamedActor(params.userId, "saved");
+    const name = await this.ownSendingAddress(restaurantId, userId, params.address);
+    // trimEnd strips exactly `\s`; `/\s+$/` retried from every space of a run
+    // and took time quadratic in the body (CodeQL js/polynomial-redos, B5).
+    const body = (params.body ?? "").trimEnd();
+    if (body.length > MAIL_SIGNATURE_MAX) {
+      throw new BadRequestException(`A signature is at most ${MAIL_SIGNATURE_MAX} characters. Nothing was saved.`);
+    }
+    const table = () => this.db.client.from("communication_templates");
+    let row = await this.readSignatureRow(restaurantId, name);
+    if (!body) {
+      if (row) {
+        const { error } = await table().delete().eq("id", row.id).eq("restaurant_id", restaurantId);
+        if (error) throw new BadRequestException(`The signature was NOT cleared (${error.message}).`);
+      }
+      return { address: name, body: null, updatedAt: null, saved: true };
+    }
+    const payload = { body, updated_by: userId, updated_at: new Date().toISOString() };
+    if (!row) {
+      const { error } = await table().insert({ restaurant_id: restaurantId, type: MAIL_SIGNATURE_TYPE, name, subject: null, ...payload });
+      if (error && error.code !== "23505") throw new BadRequestException(`The signature was NOT saved (${error.message}).`);
+      if (error) row = await this.readSignatureRow(restaurantId, name);
+    }
+    if (row) {
+      const { error } = await table().update(payload).eq("id", row.id).eq("restaurant_id", restaurantId);
+      if (error) throw new BadRequestException(`The signature was NOT saved (${error.message}).`);
+    }
+    const stored = await this.readSignatureRow(restaurantId, name);
+    return { address: name, body: stored?.body ?? null, updatedAt: stored?.updated_at ?? null, saved: true };
+  }
+
   private async stampTemplateUse(restaurantId: string, templateId: string) {
     const { error } = await this.db.client
       .from("communication_templates")
@@ -1659,23 +2635,68 @@ export class HouseLettersService {
       // let a manager release the same letter again.
       let leftTheHouse = false;
       try {
-        const identity = await this.sender.resolve(restaurantId, writer);
+        // A letter set for a time on the house's clock (r110 g1) can wait
+        // days: the writer may have left the house since. Their standing is
+        // read again now, and a writer who can no longer send sends nothing.
+        if (headers.send_at_chosen) await this.writerMayStillSend(restaurantId, writer);
+        // A letter pinned at queue time leaves through that grant or not at
+        // all (QA round 26, #973). Only a letter queued before pins existed
+        // still follows the house's rule as it stands now.
+        const pin =
+          typeof headers.sender_connection_id === "string" && headers.sender_connection_id
+            ? headers.sender_connection_id
+            : null;
+        const identity = pin
+          ? {
+              sendable: true,
+              words: "",
+              ...(await this.sender.pinned(
+                restaurantId,
+                pin,
+                typeof headers.sender_address === "string" ? headers.sender_address : null,
+              )),
+            }
+          : await this.sender.resolve(restaurantId, writer);
         // Each failure in its own words: the reason is now shown to the
         // manager and to the person who asked (founder, 2026-09-22).
         if (!identity.sendable) throw new Error(identity.words || "the house's mailbox cannot send");
         if (!identity.grant) throw new Error("the house's mailbox holds no grant to send with");
         if (!to) throw new Error("the queued letter has no recipient recorded");
+        // g6b step 2 (DD-r107-11): the files are re-read and re-hashed here,
+        // after the claim and before the token; any difference refuses the
+        // whole letter (the catch below records it as failed, in words).
+        // Unwired (unit wiring only; CommunicationsModule always provides it),
+        // a letter that sealed files is refused rather than sent without them.
+        if (!this.files && headers.files !== undefined) {
+          throw new Error("its files could not be checked (not wired into the dispatcher), so nothing of it was sent");
+        }
+        const attachments = this.files ? await this.files.releaseFiles(restaurantId, id, headers.files) : checkedFromSeal([]);
         const token = await this.oauth.getAccessToken(
           identity.grant.personUserId,
           restaurantId,
           identity.grant.integrationId as IntegrationId,
         );
+        // Our own Message-ID, stored on the row, so a delivery notice about
+        // this letter finds it (r109 mail-gap g1), as order letters do
+        // (procurement.service.ts mintRfc822MessageId).
+        const rfc822MessageId = `<mudavym-${randomUUID()}@wineops.ai>`;
         const messageId = await sendThroughGrant({
           token,
+          messageId: rfc822MessageId,
           from: identity.address ?? identity.grant.accountEmail ?? "",
           to,
+          // The people the writer copied, as the seal held them (r112 g1).
+          ...(ccOf(headers.cc).length ? { cc: ccOf(headers.cc) } : {}),
           subject,
           text: String(row.message_text ?? ""),
+          // A reply from Mail carries the letter it answers (queue, step 2b).
+          ...(typeof headers.in_reply_to === "string" && headers.in_reply_to
+            ? { inReplyTo: headers.in_reply_to }
+            : {}),
+          ...(typeof headers.references === "string" && headers.references
+            ? { references: headers.references }
+            : {}),
+          ...(attachments.length ? { attachments } : {}),
         });
         leftTheHouse = true;
         const { error: sentWriteError } = await this.db.client
@@ -1685,6 +2706,7 @@ export class HouseLettersService {
             sent_at: new Date().toISOString(),
             delivery_status: "sent",
             gmail_message_id: messageId,
+            message_id: rfc822MessageId,
             scheduled_send_at: null,
           })
           .eq("id", id);
@@ -1725,6 +2747,27 @@ export class HouseLettersService {
     }
 
     return { considered: rows.length, sent, failed, skipped, rewaited };
+  }
+
+  /** Throws, in words, when the writer of a letter set for later can no longer send. */
+  private async writerMayStillSend(restaurantId: string, writer: string): Promise<void> {
+    if (!this.authority) {
+      throw new Error(
+        "the writer's standing could not be checked (not wired into the dispatcher), so a letter set for a chosen time did not leave; nothing was sent",
+      );
+    }
+    try {
+      await this.authority.assertMaySend(writer, restaurantId, "send this letter", { canAsk: false });
+    } catch (err) {
+      if (err instanceof ForbiddenException) {
+        throw new Error(
+          "the person who wrote it can no longer send for this house, so it did not leave at the time chosen; nothing was sent",
+        );
+      }
+      throw new Error(
+        `the writer's standing could not be read (${err instanceof Error ? err.message : String(err)}), so it did not leave at the time chosen; nothing was sent`,
+      );
+    }
   }
 
   /**
@@ -1883,9 +2926,12 @@ export class HouseLettersService {
   }
 }
 
-/** Case- and whitespace-insensitive address comparison. */
-export function sameAddress(a: string, b: string): boolean {
-  return a.trim().toLowerCase() === b.trim().toLowerCase();
+// Case- and whitespace-insensitive address comparison; one rule with "also write to" (r112 g1).
+export { sameAddress };
+
+/** A queued letter's stored Cc (r112 g1): strings only, anything else is no one. */
+function ccOf(v: unknown): string[] {
+  return Array.isArray(v) ? v.filter((a): a is string => typeof a === "string" && a.trim() !== "") : [];
 }
 
 /** The merge fields a template body actually declares, in order of appearance. */
@@ -1954,6 +3000,10 @@ export async function sendThroughGrant(params: {
   threadId?: string;
   inReplyTo?: string;
   references?: string;
+  /** Our own Message-ID (r109 g1), so a delivery notice can name the letter. */
+  messageId?: string;
+  /** g6a: files that passed `assertMayAttach` (role, at most 3, 5 MB together). */
+  attachments?: CheckedAttachments;
   fetchImpl?: typeof fetch;
 }): Promise<string | null> {
   // `From` is emitted only when we actually know the address. The `gmail_send`
@@ -1969,26 +3019,21 @@ export async function sendThroughGrant(params: {
   // The person door's cc/bcc/reply-to and threading go through the same
   // encoder (see the doc comment above); a threading value with no usable
   // <msg-id> writes no header, and the reply is still sent.
-  const from = params.from.trim();
-  const to = Array.isArray(params.to) ? params.to : [params.to];
-  const inReplyTo = threadingHeader("In-Reply-To", params.inReplyTo);
-  const references = threadingHeader("References", params.references);
+  const letter = params.attachments?.length
+    ? plainLetterWithFiles(params.text, params.attachments)
+    : null;
+  // The header block is built by the one builder "See it as it leaves" also calls (r109 mail-gap g6).
   const mime = [
-    ...(from ? [addressListHeader("From", [from])] : []),
-    addressListHeader("To", to),
-    ...(params.cc?.length ? [addressListHeader("Cc", params.cc)] : []),
-    ...(params.bcc?.length ? [addressListHeader("Bcc", params.bcc)] : []),
-    unstructuredHeader("Subject", params.subject),
-    ...(params.replyTo
-      ? [addressListHeader("Reply-To", [params.replyTo])]
-      : []),
-    ...(inReplyTo ? [inReplyTo] : []),
-    ...(references ? [references] : []),
+    ...buildLetterHeaders(params),
     "MIME-Version: 1.0",
-    'Content-Type: text/plain; charset="UTF-8"',
-    "Content-Transfer-Encoding: base64",
-    "",
-    base64Body(params.text),
+    ...(letter
+      ? [letter.contentTypeHeader, "", letter.body]
+      : [
+          'Content-Type: text/plain; charset="UTF-8"',
+          "Content-Transfer-Encoding: base64",
+          "",
+          base64Body(params.text),
+        ]),
   ].join("\r\n");
 
   const doFetch = params.fetchImpl ?? fetch;

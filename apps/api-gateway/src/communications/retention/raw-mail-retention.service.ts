@@ -83,6 +83,40 @@ export const RETENTION_SWEEP_CRON = "30 3 * * *";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const ATTACHMENT_BUCKET = "vendor-attachments";
+/** Rows read per page, at the API cap (supabase/config.toml max_rows). */
+const REPLIES_PAGE = 1000;
+/** Ids per `.in()` call: one response is capped at max_rows and a long list makes a URL too long. */
+const ID_CHUNK = 50;
+
+/**
+ * PostgREST caps an unranged read at max_rows = 1000 (supabase/config.toml), and
+ * an `.in()` list rides in the URL. A deletion that reads or writes a whole set
+ * in one call therefore stops at the cap without an error: ids past it are not
+ * returned, and a row nobody returned looks like a row that was not there. Every
+ * read of an unbounded set is paged, and every `.in()` list is chunked.
+ */
+const IN_CHUNK = 100;
+const PAGE_ROWS = 1000;
+
+function chunksOf<T>(items: readonly T[], size = IN_CHUNK): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
+  return out;
+}
+
+/** Read every page of a query ordered by id; the first error stops it and is returned. */
+async function readAllPages<T>(
+  page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>,
+): Promise<{ data: T[]; error: { message: string } | null }> {
+  const all: T[] = [];
+  for (let from = 0; ; from += PAGE_ROWS) {
+    const { data, error } = await page(from, from + PAGE_ROWS - 1);
+    if (error) return { data: all, error };
+    const got = data ?? [];
+    all.push(...got);
+    if (got.length < PAGE_ROWS) return { data: all, error: null };
+  }
+}
 
 export interface DerivedWindow {
   restaurantId: string;
@@ -544,12 +578,16 @@ export class RawMailRetentionService {
     // the row was written. The window is about the MAIL, so received_at is the
     // clock, and a row with no received_at falls back to created_at rather than
     // being skipped silently.
-    const { data: rows, error: rowsError } = await this.db.supabase
-      .from("procurement_conversations")
-      .select("id, received_at, created_at")
-      .eq("restaurant_id", restaurantId)
-      .not("mirrored_by_grant_id", "is", null)
-      .is("raw_deleted_at", null);
+    const { data: rows, error: rowsError } = await readAllPages<Record<string, unknown>>((from, to) =>
+      this.db.supabase
+        .from("procurement_conversations")
+        .select("id, received_at, created_at, kind, message_id")
+        .eq("restaurant_id", restaurantId)
+        .not("mirrored_by_grant_id", "is", null)
+        .is("raw_deleted_at", null)
+        .order("id", { ascending: true })
+        .range(from, to),
+    );
     if (rowsError) {
       return this.recordSweep({
         restaurantId,
@@ -567,11 +605,49 @@ export class RawMailRetentionService {
       });
     }
 
-    const candidates = rows ?? [];
+    const candidates = [...(rows ?? [])];
     const expired = candidates.filter((r) => {
       const at = (r.received_at as string | null) ?? (r.created_at as string | null);
       return typeof at === "string" && at < cutoff;
     });
+
+    // THE HOUSE'S OWN REPLIES TO A TEAM MEMBER OR A GUEST RUN OUT WITH THE
+    // WINDOW TOO, while the house has a wide reading on. They carry no grant
+    // stamp (revocation reaches them by house, ownRepliesToPeople), so the
+    // stamped read above never lists them, and the consent page says a team or
+    // guest message "is deleted whole ... when the window runs out". The clock
+    // is the letter's own: when it was sent, else when it was written. Without
+    // a live wide reading there is no consent for the window to be counted
+    // against, and the revoke sweep already took them.
+    const standing = await this.houseHasLiveWideGrant(restaurantId);
+    let standingNote: string | null = null;
+    if (standing.unreadable) {
+      standingNote = `Whether this house has a wide reading on could not be read (${standing.unreadable}), so its replies to team members and guests were not looked at in this run.`;
+    }
+    if (standing.live) {
+      const replies = await this.readOwnRepliesToPeople(restaurantId);
+      if (replies.error) {
+        return this.recordSweep({
+          restaurantId,
+          reason: "window_expired",
+          connectionId: null,
+          considered: candidates.length,
+          deleted: 0,
+          attachmentsDeleted: 0,
+          windowDays: figureDays,
+          notice: null,
+          archiveMode: archive.mode,
+          heldForExport: null,
+          error: `The house's replies to team members and guests could not be read: ${replies.error}`,
+          says: `Nothing was swept for this house: its replies to team members and guests could not be read (${replies.error}). No mail was deleted.`,
+        });
+      }
+      for (const r of replies.rows) {
+        const at = r.sent_at ?? r.created_at;
+        candidates.push({ id: r.id, received_at: r.sent_at, created_at: r.created_at });
+        if (typeof at === "string" && at < cutoff) expired.push({ id: r.id, received_at: r.sent_at, created_at: r.created_at });
+      }
+    }
 
     const expiredIds = expired.map((r) => String(r.id));
 
@@ -605,6 +681,35 @@ export class RawMailRetentionService {
       }
     }
 
+    // A TEAM OR GUEST LETTER IS DELETED WHOLE, AND THE HOUSE'S OWN REPLIES TO IT
+    // GO IN THE SAME PASS (r107). A reply names its letter only through
+    // `email_headers.answers` / `in_reply_to`; once the letter row is gone nothing
+    // can find the reply again, and the revoke that follows would leave a body
+    // that quotes the guest. Same provenance helper as the revoke. When the
+    // replies cannot be read the letter is HELD, not deleted, so the next sweep
+    // can still name them: a read that failed is said, and it is not a yes.
+    let repliesError: string | null = null;
+    let repliesWent = 0;
+    const wholeLetters = candidates.filter(
+      (r) => deletable.includes(String(r.id)) && (r.kind === "team" || r.kind === "guest"),
+    );
+    if (wholeLetters.length) {
+      const own = await this.repliesToLettersRead(
+        restaurantId,
+        wholeLetters.map((r) => ({ id: String(r.id), messageId: (r.message_id as string | null) ?? null })),
+        false,
+      );
+      repliesError = own.error;
+      if (own.failed) {
+        const held = new Set(wholeLetters.map((r) => String(r.id)));
+        deletable = deletable.filter((id) => !held.has(id));
+      } else {
+        const before = deletable.length;
+        deletable = [...new Set([...deletable, ...own.ids])];
+        repliesWent = deletable.length - before;
+      }
+    }
+
     const outcome = await this.deleteRawFor(deletable, "window_expired");
 
     const heldSentence =
@@ -625,8 +730,8 @@ export class RawMailRetentionService {
       notice: null,
       archiveMode: archive.mode,
       heldForExport,
-      error: outcome.error,
-      says: `${candidates.length} mirrored repl${candidates.length === 1 ? "y" : "ies"} still holding raw mail were looked at against a ${figureDays}-day window; ${outcome.deleted} were past it and had their body, headers and attachment bytes deleted.${heldSentence} The order's own facts on all ${candidates.length} are untouched.`,
+      error: [outcome.error, standingNote, repliesError].filter(Boolean).join(" ") || null,
+      says: `${candidates.length} mirrored repl${candidates.length === 1 ? "y" : "ies"} still holding raw mail were looked at against a ${figureDays}-day window; ${outcome.deleted} were past it and had their body, headers and attachment bytes deleted.${repliesWent ? ` ${repliesWent} of the house's own sent repl${repliesWent === 1 ? "y" : "ies"} to those letters went with them.` : ""}${repliesError ? ` ${repliesError}` : ""}${heldSentence} The order's own facts on all ${candidates.length} are untouched.`,
     });
   }
 
@@ -644,12 +749,22 @@ export class RawMailRetentionService {
     /** May be empty: a grant made before a tenant was on the token has none. */
     restaurantId: string | null;
     ownerUserId: string | null;
+    /**
+     * Which grant this was. Only the wide reading (`gmail_read_all`) changes
+     * what the sweep does: its vendor rows stay when the house still has the
+     * vendor-only reading consented. Absent means "treat as vendor-only".
+     */
+    integrationId?: string;
   }): Promise<SweepRun> {
-    const { data: rows, error: rowsError } = await this.db.supabase
-      .from("procurement_conversations")
-      .select("id, restaurant_id")
-      .eq("mirrored_by_grant_id", params.connectionId)
-      .is("raw_deleted_at", null);
+    const { data: rows, error: rowsError } = await readAllPages<Record<string, unknown>>((from, to) =>
+      this.db.supabase
+        .from("procurement_conversations")
+        .select("id, restaurant_id, message_id, kind")
+        .eq("mirrored_by_grant_id", params.connectionId)
+        .is("raw_deleted_at", null)
+        .order("id", { ascending: true })
+        .range(from, to),
+    );
     if (rowsError) {
       return this.recordSweep({
         restaurantId: params.restaurantId || null,
@@ -668,13 +783,40 @@ export class RawMailRetentionService {
     }
 
     const found = rows ?? [];
-    const ids = found.map((r) => String(r.id));
+    let ids = found.map((r) => String(r.id));
     // The house comes from the grant when it has one, and otherwise from the
     // rows themselves — a grant recorded before a tenant was on the token still
     // mirrored mail into some restaurant's book, and that mail must still go.
     const restaurantId =
       params.restaurantId ||
       ((found[0]?.restaurant_id as string | null) ?? null);
+
+    // THE HOUSE'S OWN REPLIES TO A LETTER THIS GRANT READ GO WITH IT (r107,
+    // DD-r106-6 / DD-r107-9). A reply the house wrote is filed under the person
+    // it answered but was never mirrored, so no grant stamp finds it. It goes
+    // by provenance: its `email_headers.answers` (the id of the letter it
+    // answers) or its `email_headers.in_reply_to` (that letter's Message-ID)
+    // names a letter whose `mirrored_by_grant_id` is THIS grant. Read here,
+    // before those letters are cleared. Rejected: deleting by thread kind
+    // (kind is a derived label, so a mislabel would delete a vendor's mail) and
+    // writing the grant onto the reply (the column means "this grant read it").
+    // A second live wide grant does not save a reply to a letter this grant read.
+    let repliesError: string | null = null;
+    let repliesKept = 0;
+    // Only a TEAM or GUEST letter is a key. A vendor letter the wide grant also
+    // read keeps its thread: the house's reply to it is a vendor-kind row that
+    // revoking the wide reading never touched (DD-r108-5: a vendor-filed row is
+    // never deleted here), and joining `ids` would restamp or tombstone it.
+    const keyLetters = found.filter((r) => r.kind === "team" || r.kind === "guest");
+    if (params.integrationId === "gmail_read_all" && restaurantId && keyLetters.length > 0) {
+      const own = await this.repliesToLettersRead(
+        restaurantId,
+        keyLetters.map((r) => ({ id: String(r.id), messageId: (r.message_id as string | null) ?? null })),
+      );
+      repliesError = own.error;
+      repliesKept = own.kept;
+      ids = [...new Set([...ids, ...own.ids])];
+    }
 
     // ONE LAST EXPORT, AND THE DELETION HAPPENS EITHER WAY.
     //
@@ -715,7 +857,53 @@ export class RawMailRetentionService {
         " Whether this house keeps its own copy could not be checked: the archive service was not available in this injector. The deletion still happened, because a revocation does not wait.";
     }
 
-    const outcome = await this.deleteRawFor(ids, "grant_revoked");
+    // REVOKING THE WIDE READING KEEPS THE VENDOR ROWS WHILE THE HOUSE STILL HAS
+    // THE VENDOR-ONLY READING CONSENTED (decision 2026-11-19): the vendor-only
+    // reader would have stored those same letters anyway, so deleting them
+    // takes away mail the house agreed to keep. Every non-vendor row still
+    // goes. Only when all mail reading is revoked do the vendor rows go too.
+    // A failed read of that standing is not a yes: the vendor rows are then
+    // swept as before, because a revocation errs toward deleting.
+    let keepVendorRows = false;
+    let vendorOnlyGrantId: string | null = null;
+    if (params.integrationId === "gmail_read_all" && restaurantId && ids.length) {
+      const { data: vendorOnly, error: vendorOnlyError } = await this.db.supabase
+        .from("integration_oauth_connections")
+        .select("id")
+        .eq("restaurant_id", restaurantId)
+        .eq("integration_id", "gmail_read")
+        .is("revoked_at", null)
+        .limit(1);
+      keepVendorRows = !vendorOnlyError && (vendorOnly ?? []).length > 0;
+      vendorOnlyGrantId = keepVendorRows ? String(vendorOnly![0].id) : null;
+    }
+
+    const outcome = await this.deleteRawFor(ids, "grant_revoked", keepVendorRows);
+
+    // THE KEPT VENDOR ROWS MOVE TO THE VENDOR-ONLY GRANT (r83 walk w1). Both
+    // readers read the same mailbox, so a vendor letter is stamped by whichever
+    // stored it first. One stamped by the wide grant that was just revoked would
+    // otherwise belong to no live grant: disconnecting the vendor-only reading
+    // later sweeps `mirrored_by_grant_id = <it>` and would never find the row,
+    // and its raw mail would outlive "when all mail reading is disconnected, the
+    // vendor raw mail is deleted straight away too" (the consent page's words).
+    let restampError: string | null = null;
+    if (vendorOnlyGrantId && outcome.keptVendorIds?.length) {
+      let restamp: { message: string } | null = null;
+      for (const part of chunksOf(outcome.keptVendorIds)) {
+        const { error } = await this.db.supabase
+          .from("procurement_conversations")
+          .update({ mirrored_by_grant_id: vendorOnlyGrantId })
+          .in("id", part);
+        if (error) {
+          restamp = error;
+          break;
+        }
+      }
+      if (restamp) {
+        restampError = `The ${outcome.keptVendorIds.length} vendor repl${outcome.keptVendorIds.length === 1 ? "y" : "ies"} kept could NOT be handed to the vendor-only connection (${restamp.message}), so disconnecting it later will not delete ${outcome.keptVendorIds.length === 1 ? "that reply" : "those replies"}.`;
+      }
+    }
 
     const notice = restaurantId
       ? await this.tellTheOwner({
@@ -737,9 +925,138 @@ export class RawMailRetentionService {
       notice,
       archiveMode,
       heldForExport: null,
-      error: outcome.error,
-      says: `The grant was disconnected. ${ids.length} mirrored repl${ids.length === 1 ? "y" : "ies"} still held raw mail; ${outcome.deleted} had their body, headers and attachment bytes deleted immediately.${archiveSays} Every order fact those replies produced stays on this restaurant's own record.`,
+      error: [outcome.error, restampError, repliesError].filter(Boolean).join(" ") || null,
+      says: `The grant was disconnected. ${ids.length} mirrored repl${ids.length === 1 ? "y" : "ies"} still held raw mail; ${outcome.deleted} had their body, headers and attachment bytes deleted immediately.${outcome.vendorKept ? ` ${outcome.vendorKept} vendor repl${outcome.vendorKept === 1 ? "y was" : "ies were"} kept, because this house still has the vendor-only reading connected and it would have stored them anyway.` : ""}${restampError ? ` ${restampError}` : ""}${repliesKept ? ` ${repliesKept} sent repl${repliesKept === 1 ? "y" : "ies"} to a team member or a guest name no letter they answer, so ${repliesKept === 1 ? "it was" : "they were"} kept.` : ""}${archiveSays} Every order fact those replies produced stays on this restaurant's own record.`,
     });
+  }
+
+  /** One live wide grant is enough: its reading is what these replies belong to. */
+  private async houseHasLiveWideGrant(
+    restaurantId: string,
+  ): Promise<{ live: boolean; unreadable: string | null }> {
+    const { data: wide, error: wideError } = await this.db.supabase
+      .from("integration_oauth_connections")
+      .select("id")
+      .eq("restaurant_id", restaurantId)
+      .eq("integration_id", "gmail_read_all")
+      .is("revoked_at", null)
+      .limit(1);
+    if (wideError) return { live: false, unreadable: wideError.message };
+    return { live: (wide ?? []).length > 0, unreadable: null };
+  }
+
+  /**
+   * Every reply this house wrote to a team member or a guest, whatever state
+   * the letter is in. The rows are read a page at a time and the loop stops on
+   * an empty page: the API caps one response (supabase/config.toml max_rows),
+   * and an unpaged read past the cap returns the first rows with no error.
+   */
+  private async readOwnRepliesToPeople(
+    restaurantId: string,
+  ): Promise<{
+    rows: Array<{ id: string; sent_at: string | null; created_at: string | null }>;
+    error: string | null;
+  }> {
+    const rows: Array<{ id: string; sent_at: string | null; created_at: string | null }> = [];
+    const seen = new Set<string>();
+    for (let from = 0; ; ) {
+      const { data, error } = await this.db.supabase
+        .from("procurement_conversations")
+        .select("id, sent_at, created_at")
+        .eq("restaurant_id", restaurantId)
+        .in("kind", ["team", "guest"])
+        .eq("direction", "outbound")
+        .is("raw_deleted_at", null)
+        .is("mirrored_by_grant_id", null)
+        .order("id")
+        .range(from, from + REPLIES_PAGE - 1);
+      if (error) return { rows, error: error.message };
+      const page = (data ?? []).filter((r) => !seen.has(String(r.id)));
+      if (!page.length) break;
+      for (const r of page) {
+        seen.add(String(r.id));
+        rows.push({
+          id: String(r.id),
+          sent_at: (r.sent_at as string | null) ?? null,
+          created_at: (r.created_at as string | null) ?? null,
+        });
+      }
+      from += REPLIES_PAGE;
+    }
+    return { rows, error: null };
+  }
+
+  /**
+   * The house's own replies to the letters one grant read: every outbound row of
+   * the house whose `email_headers.answers` is one of those letters' ids, or whose
+   * `email_headers.in_reply_to` is one of their Message-IDs, with any status that
+   * holds a body. Paged past PostgREST's 1,000-row cap. A failed read is said,
+   * not skipped (ADR 0020), and deletes nothing it could not name. `kept` counts
+   * the house's team or guest replies that name no answered letter at all.
+   */
+  private async repliesToLettersRead(
+    restaurantId: string,
+    letters: Array<{ id: string; messageId: string | null }>,
+    countStray = true,
+  ): Promise<{ ids: string[]; kept: number; error: string | null; failed: boolean }> {
+    const out = new Set<string>();
+    const CHUNK = 100;
+    const PAGE = 1000;
+    const keys: Array<[string, string[]]> = [
+      ["email_headers->>answers", letters.map((l) => l.id)],
+      [
+        "email_headers->>in_reply_to",
+        [...new Set(letters.map((l) => l.messageId).filter((m): m is string => Boolean(m)))],
+      ],
+    ];
+    for (const [column, values] of keys) {
+      for (let i = 0; i < values.length; i += CHUNK) {
+        const chunk = values.slice(i, i + CHUNK);
+        for (let from = 0; ; from += PAGE) {
+          const { data, error } = await this.db.supabase
+            .from("procurement_conversations")
+            .select("id")
+            .eq("restaurant_id", restaurantId)
+            .eq("direction", "outbound")
+            .is("raw_deleted_at", null)
+            .in(column, chunk)
+            .order("id", { ascending: true })
+            .range(from, from + PAGE - 1);
+          if (error) {
+            return {
+              ids: [],
+              kept: 0,
+              failed: true,
+              error: `The house's replies to the letters this connection read could NOT be read (${error.message}), so they were not deleted. They are still in the book.`,
+            };
+          }
+          const page = data ?? [];
+          page.forEach((r) => out.add(String(r.id)));
+          if (page.length < PAGE) break;
+        }
+      }
+    }
+    // The window sweep has no sentence about kept replies, so it does not count them.
+    if (!countStray) return { ids: [...out], kept: 0, failed: false, error: null };
+    const { data: stray, error: strayError } = await this.db.supabase
+      .from("procurement_conversations")
+      .select("id")
+      .eq("restaurant_id", restaurantId)
+      .eq("direction", "outbound")
+      .in("kind", ["team", "guest"])
+      .is("raw_deleted_at", null)
+      .is("email_headers->>answers", null)
+      .is("email_headers->>in_reply_to", null);
+    // A failed count is said, not turned into "none kept" (ADR 0020): the
+    // sentence would otherwise tell the owner nothing was left when it could not look.
+    return {
+      ids: [...out],
+      kept: strayError ? 0 : (stray ?? []).length,
+      failed: false,
+      error: strayError
+        ? `Which of the house's sent replies to a team member or a guest name no letter could NOT be read (${strayError.message}), so how many were kept is not known.`
+        : null,
+    };
   }
 
   // =========================================================================
@@ -759,14 +1076,127 @@ export class RawMailRetentionService {
   private async deleteRawFor(
     conversationIds: string[],
     reason: SweepReason,
+    keepVendorRows = false,
   ): Promise<{
     deleted: number;
     attachmentsDeleted: number;
     error: string | null;
+    vendorKept?: number;
+    keptVendorIds?: string[];
+  }> {
+    // A few ids at a time: a house with hundreds of replies would otherwise
+    // hit the response cap on the kind read (an id it did not return is then
+    // treated as a vendor's) and a request URL too long for `.in()`.
+    const total = {
+      deleted: 0,
+      attachmentsDeleted: 0,
+      errors: [] as string[],
+      vendorKept: 0,
+      keptVendorIds: [] as string[],
+    };
+    for (let i = 0; i < conversationIds.length; i += ID_CHUNK) {
+      const one = await this.deleteRawChunk(
+        conversationIds.slice(i, i + ID_CHUNK),
+        reason,
+        keepVendorRows,
+      );
+      total.deleted += one.deleted;
+      total.attachmentsDeleted += one.attachmentsDeleted;
+      if (one.error) total.errors.push(one.error);
+      total.vendorKept += one.vendorKept ?? 0;
+      total.keptVendorIds.push(...(one.keptVendorIds ?? []));
+    }
+    return {
+      deleted: total.deleted,
+      attachmentsDeleted: total.attachmentsDeleted,
+      error: total.errors.length ? [...new Set(total.errors)].join(" ") : null,
+      ...(total.vendorKept ? { vendorKept: total.vendorKept, keptVendorIds: total.keptVendorIds } : {}),
+    };
+  }
+
+  private async deleteRawChunk(
+    conversationIds: string[],
+    reason: SweepReason,
+    keepVendorRows: boolean,
+  ): Promise<{
+    deleted: number;
+    attachmentsDeleted: number;
+    error: string | null;
+    vendorKept?: number;
+    keptVendorIds?: string[];
   }> {
     if (!conversationIds.length) {
       return { deleted: 0, attachmentsDeleted: 0, error: null };
     }
+
+    // THE WIDER GRANT'S ROWS GO WHOLE. A vendor row keeps its place as a
+    // tombstone because the order it answered keeps the facts. A team or guest
+    // row (`gmail_read_all`) has no order and no vendor, so there is nothing of
+    // it that is the house's own record: it is deleted, row and all, with its
+    // attachment rows (ON DELETE CASCADE).
+    const kindRows: Array<{ id: unknown; kind: unknown }> = [];
+    let kindError: { message: string } | null = null;
+    for (const part of chunksOf(conversationIds)) {
+      const { data, error } = await this.db.supabase
+        .from("procurement_conversations")
+        .select("id, kind")
+        .in("id", part);
+      if (error) {
+        kindError = error;
+        break;
+      }
+      kindRows.push(...(data ?? []));
+    }
+    if (kindError) {
+      return {
+        deleted: 0,
+        attachmentsDeleted: 0,
+        error: `The raw mail was NOT deleted: which rows were a vendor's and which a team member's or guest's could not be read (${kindError.message}).`,
+      };
+    }
+    const strangerIds = kindRows
+      .filter((r) => r.kind === "team" || r.kind === "guest")
+      .map((r) => String(r.id));
+    let strangersDeleted = 0;
+    let strangerAttachments = 0;
+    if (strangerIds.length) {
+      const stamp = new Date().toISOString();
+      const bytes = await this.deleteAttachmentBytes(strangerIds, stamp);
+      strangerAttachments = bytes.deleted;
+      for (const part of chunksOf(strangerIds)) {
+        const { data: gone, error: goneError } = await this.db.supabase
+          .from("procurement_conversations")
+          .delete()
+          .in("id", part)
+          .select("id");
+        if (goneError) {
+          return {
+            deleted: strangersDeleted,
+            attachmentsDeleted: strangerAttachments,
+            error: `The team and guest messages were NOT all deleted (${strangersDeleted} of ${strangerIds.length} were): ${goneError.message}`,
+          };
+        }
+        strangersDeleted += (gone ?? []).length;
+      }
+    }
+    const vendorIds = conversationIds.filter((id) => !strangerIds.includes(id));
+    if (keepVendorRows && vendorIds.length) {
+      return {
+        deleted: strangersDeleted,
+        attachmentsDeleted: strangerAttachments,
+        error: null,
+        vendorKept: vendorIds.length,
+        keptVendorIds: vendorIds,
+      };
+    }
+    if (!vendorIds.length) {
+      return {
+        deleted: strangersDeleted,
+        attachmentsDeleted: strangerAttachments,
+        error: null,
+      };
+    }
+    conversationIds = vendorIds;
 
     const at = new Date().toISOString();
     const tombstone =
@@ -776,29 +1206,32 @@ export class RawMailRetentionService {
 
     const attachments = await this.deleteAttachmentBytes(conversationIds, at);
 
-    const { data: updated, error } = await this.db.supabase
-      .from("procurement_conversations")
-      .update({
-        message_text: tombstone,
-        content: null,
-        email_headers: {},
-        raw_deleted_at: at,
-        raw_deleted_reason: reason,
-      })
-      .in("id", conversationIds)
-      .select("id");
-
-    if (error) {
-      return {
-        deleted: 0,
-        attachmentsDeleted: attachments.deleted,
-        error: `The raw mail was NOT deleted: ${error.message}`,
-      };
+    let tombstoned = 0;
+    for (const part of chunksOf(conversationIds)) {
+      const { data: updated, error } = await this.db.supabase
+        .from("procurement_conversations")
+        .update({
+          message_text: tombstone,
+          content: null,
+          email_headers: {},
+          raw_deleted_at: at,
+          raw_deleted_reason: reason,
+        })
+        .in("id", part)
+        .select("id");
+      if (error) {
+        return {
+          deleted: tombstoned + strangersDeleted,
+          attachmentsDeleted: attachments.deleted + strangerAttachments,
+          error: `The raw mail was NOT all deleted (${tombstoned} of ${conversationIds.length} vendor rows were): ${error.message}`,
+        };
+      }
+      tombstoned += (updated ?? []).length;
     }
 
     return {
-      deleted: (updated ?? []).length,
-      attachmentsDeleted: attachments.deleted,
+      deleted: tombstoned + strangersDeleted,
+      attachmentsDeleted: attachments.deleted + strangerAttachments,
       error: attachments.error,
     };
   }
@@ -807,11 +1240,29 @@ export class RawMailRetentionService {
     conversationIds: string[],
     at: string,
   ): Promise<{ deleted: number; error: string | null }> {
-    const { data: rows, error } = await this.db.supabase
-      .from("conversation_attachments")
-      .select("id, storage_path")
-      .in("conversation_id", conversationIds)
-      .is("bytes_deleted_at", null);
+    let deleted = 0;
+    const errors: string[] = [];
+    for (const part of chunksOf(conversationIds)) {
+      const one = await this.deleteAttachmentBytesFor(part, at);
+      deleted += one.deleted;
+      if (one.error) errors.push(one.error);
+    }
+    return { deleted, error: errors.length ? errors.join(" ") : null };
+  }
+
+  private async deleteAttachmentBytesFor(
+    conversationIds: string[],
+    at: string,
+  ): Promise<{ deleted: number; error: string | null }> {
+    const { data: rows, error } = await readAllPages<Record<string, unknown>>((from, to) =>
+      this.db.supabase
+        .from("conversation_attachments")
+        .select("id, storage_path")
+        .in("conversation_id", conversationIds)
+        .is("bytes_deleted_at", null)
+        .order("id", { ascending: true })
+        .range(from, to),
+    );
     if (error) {
       return {
         deleted: 0,
@@ -827,9 +1278,14 @@ export class RawMailRetentionService {
       .filter((p): p is string => Boolean(p));
 
     if (paths.length) {
-      const { error: removeError } = await this.db.supabase.storage
-        .from(ATTACHMENT_BUCKET)
-        .remove(paths);
+      let removeError: { message: string } | null = null;
+      for (const part of chunksOf(paths)) {
+        const { error: failed } = await this.db.supabase.storage.from(ATTACHMENT_BUCKET).remove(part);
+        if (failed) {
+          removeError = failed;
+          break;
+        }
+      }
       if (removeError) {
         return {
           deleted: 0,
@@ -838,22 +1294,23 @@ export class RawMailRetentionService {
       }
     }
 
-    const { data: stamped, error: stampError } = await this.db.supabase
-      .from("conversation_attachments")
-      .update({ bytes_deleted_at: at })
-      .in(
-        "id",
-        items.map((r) => String(r.id)),
-      )
-      .select("id");
-    if (stampError) {
-      return {
-        deleted: paths.length,
-        error: `The attachment bytes were removed but the rows were not stamped, so a later sweep will try again: ${stampError.message}`,
-      };
+    let stampedCount = 0;
+    for (const part of chunksOf(items.map((r) => String(r.id)))) {
+      const { data: stamped, error: stampError } = await this.db.supabase
+        .from("conversation_attachments")
+        .update({ bytes_deleted_at: at })
+        .in("id", part)
+        .select("id");
+      if (stampError) {
+        return {
+          deleted: Math.max(paths.length, stampedCount),
+          error: `The attachment bytes were removed but the rows were not stamped, so a later sweep will try again: ${stampError.message}`,
+        };
+      }
+      stampedCount += (stamped ?? []).length;
     }
 
-    return { deleted: (stamped ?? []).length, error: null };
+    return { deleted: stampedCount, error: null };
   }
 
   // =========================================================================
@@ -980,7 +1437,7 @@ export class RawMailRetentionService {
       revocation: RETENTION_DISCLOSURE_COPY.revocation,
       windowIntro: RETENTION_DISCLOSURE_COPY.windowIntro,
       archive: await this.archiveDisclosure(restaurantId, live.jurisdiction),
-      appliesTo: ["gmail_read"],
+      appliesTo: ["gmail_read", "gmail_read_all"],
     };
   }
 
@@ -1036,7 +1493,7 @@ export class RawMailRetentionService {
     const { data: grants, error: grantError } = await this.db.supabase
       .from("integration_oauth_connections")
       .select("restaurant_id")
-      .eq("integration_id", "gmail_read")
+      .in("integration_id", ["gmail_read", "gmail_read_all"])
       .is("revoked_at", null);
     if (grantError) {
       throw new ServiceUnavailableException(

@@ -5,7 +5,7 @@ import { START } from './landing/doors'
 import { useAuth, LoginError } from '../contexts/AuthContext'
 import { Button } from '../components/ui'
 import { Mail, Lock, AlertCircle, ArrowRight, KeyRound, Fingerprint } from 'lucide-react'
-import { motion } from 'framer-motion'
+import { m } from 'framer-motion'
 import { AuthShell, AuthCard } from '../components/brand/AuthShell'
 import { EndpaperShell } from '../components/brand/EndpaperShell'
 import '../components/brand/auth-house.css'
@@ -23,6 +23,7 @@ import {
   type IdentityProviderDescriptor,
   type SignInMethodsResult,
 } from '../lib/identityProviders'
+import { Pending } from '@/components/onboarding/Pending'
 
 const fieldClass =
   'block w-full pl-11 pr-3 py-3 rounded-xl border border-gray-200 bg-white text-gray-900 placeholder:text-gray-400 shadow-sm transition-all focus:outline-none focus:border-wine-600 focus:ring-4 focus:ring-wine-600/10 disabled:opacity-60'
@@ -74,7 +75,7 @@ function signInNote(refusal: Refusal, message: string): { pause: boolean; title:
     return {
       pause: true,
       title: 'Too many tries — wait a moment.',
-      detail: 'This connection has made too many sign-in attempts. Try again in a few minutes.',
+      detail: 'Password sign-in is paused for a few minutes after too many tries. To get in now, email yourself a sign-in code below.',
     }
   }
   return { pause: false, title: 'Sign-in didn’t go through.', detail: message }
@@ -307,7 +308,7 @@ export function Login() {
         )
       })()}
       {(error || authError) && !on && (
-        <motion.div
+        <m.div
           initial={{ opacity: 0, y: -8 }}
           animate={{ opacity: 1, y: 0 }}
           className="mb-6 p-4 bg-red-50 border border-red-100 rounded-xl flex items-start gap-3"
@@ -317,7 +318,7 @@ export function Login() {
             <p className={on ? 'text-sm font-medium !text-red-900' : 'text-sm font-medium text-red-900'}>Login Failed</p>
             <p className={on ? 'text-sm !text-red-700' : 'text-sm text-red-700'}>{error || authError}</p>
           </div>
-        </motion.div>
+        </m.div>
       )}
 
       {/* ── Step 1: who are you? ─────────────────────────────────── */}
@@ -348,10 +349,7 @@ export function Login() {
 
             <Button type="submit" variant="default" size="lg" className={on ? `w-full ${HOUSE_BUTTON}` : 'w-full'} disabled={resolving}>
               {resolving ? (
-                <span className="flex items-center justify-center gap-2">
-                  <span className={on ? 'w-4 h-4 border-2 border-paper-0 opacity-80 border-t-transparent rounded-full animate-spin' : 'w-4 h-4 border-2 border-white/80 border-t-transparent rounded-full animate-spin'} />
-                  Checking...
-                </span>
+                <Pending className={on ? 'text-paper-0' : 'text-white'} label="Checking..." />
               ) : (
                 <span className="flex items-center justify-center gap-2">
                   Continue
@@ -544,10 +542,7 @@ export function Login() {
 
                 <Button type="submit" variant="default" size="lg" className={on ? `w-full ${HOUSE_BUTTON}` : 'w-full'} disabled={loading}>
                   {loading ? (
-                    <span className="flex items-center justify-center gap-2">
-                      <span className={on ? 'w-4 h-4 border-2 border-paper-0 opacity-80 border-t-transparent rounded-full animate-spin' : 'w-4 h-4 border-2 border-white/80 border-t-transparent rounded-full animate-spin'} />
-                      Signing in...
-                    </span>
+                    <Pending className={on ? 'text-paper-0' : 'text-white'} label="Signing in..." />
                   ) : (
                     'Sign In'
                   )}

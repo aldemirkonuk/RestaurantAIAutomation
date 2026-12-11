@@ -337,31 +337,163 @@ describe("InventoryLedgerService", () => {
   describe("getTransactionSummary", () => {
     const restaurantId = "restaurant-123";
 
-    it("should calculate summary correctly", async () => {
-      const mockData = [
-        { transaction_type: "sale", source: "pos", quantity_change: -5 },
-        { transaction_type: "sale", source: "pos", quantity_change: -3 },
-        { transaction_type: "purchase", source: "order", quantity_change: 24 },
-        { transaction_type: "waste", source: "manual", quantity_change: -1 },
-      ];
-
-      mockSupabaseClient.lte.mockResolvedValue({
-        data: mockData,
-        error: null,
-      });
-
-      const result = await service.getTransactionSummary(
-        restaurantId,
-        "2024-01-01",
-        "2024-01-31",
+    /**
+     * A fake client for the two reads the summary makes: the window's
+     * movements (paged by readWholeWindow: order id, gt cursor, limit, exact
+     * count) and each moved good's unit. Filters are honoured, so a movement
+     * of another house or outside the window is not counted.
+     */
+    function summaryWith(
+      movements: Array<Record<string, unknown>>,
+      units: Record<string, string>,
+      opts: { unitsError?: string } = {},
+    ) {
+      const calls: Array<{ table: string; filters: Array<[string, string, unknown]> }> = [];
+      const from = (table: string) => {
+        const filters: Array<[string, string, unknown]> = [];
+        calls.push({ table, filters });
+        let limitTo = Infinity;
+        const b: any = {
+          select: () => b,
+          eq: (c: string, v: unknown) => (filters.push(["eq", c, v]), b),
+          gte: (c: string, v: unknown) => (filters.push(["gte", c, v]), b),
+          lte: (c: string, v: unknown) => (filters.push(["lte", c, v]), b),
+          gt: (c: string, v: unknown) => (filters.push(["gt", c, v]), b),
+          in: (c: string, v: unknown) => (filters.push(["in", c, v]), b),
+          order: () => b,
+          limit: (n: number) => ((limitTo = n), b),
+          then: (res: any, rej: any) => {
+            if (table === "restaurant_inventory") {
+              if (opts.unitsError) return Promise.resolve({ data: null, error: { message: opts.unitsError } }).then(res, rej);
+              const ids = (filters.find((f) => f[0] === "in")?.[2] as string[]) ?? [];
+              return Promise.resolve({
+                data: ids.filter((id) => units[id]).map((id) => ({ id, uom: units[id] })),
+                error: null,
+              }).then(res, rej);
+            }
+            const keep = (r: Record<string, unknown>) =>
+              filters.every(([op, c, v]) =>
+                op === "eq" ? r[c] === v
+                : op === "gte" ? String(r[c]) >= String(v)
+                : op === "lte" ? String(r[c]) <= String(v)
+                : op === "gt" ? String(r[c]) > String(v)
+                : true,
+              );
+            const all = movements
+              .filter(keep)
+              .sort((a, b) => String(a.id).localeCompare(String(b.id)));
+            return Promise.resolve({ data: all.slice(0, limitTo), error: null, count: all.length }).then(res, rej);
+          },
+        };
+        return b;
+      };
+      const svc = new InventoryLedgerService(
+        { supabase: { from } } as any,
+        mockEventsService as any,
       );
+      return { svc, calls };
+    }
 
+    const mv = (id: string, inventory_id: string | null, transaction_type: string, source: string, quantity_change: number, extra: Record<string, unknown> = {}) => ({
+      id,
+      restaurant_id: restaurantId,
+      transaction_date: "2024-01-10T12:00:00Z",
+      inventory_id,
+      transaction_type,
+      source,
+      quantity_change,
+      ...extra,
+    });
+
+    it("sums one unit's movements, by type and by source", async () => {
+      const { svc } = summaryWith(
+        [
+          mv("t1", "wine-a", "sale", "pos", -5),
+          mv("t2", "wine-a", "sale", "pos", -3),
+          mv("t3", "wine-b", "purchase", "order", 24),
+          mv("t4", "wine-b", "waste", "manual", -1),
+          // Another house's movement and one outside the window are not counted.
+          mv("t5", "wine-a", "sale", "pos", -99, { restaurant_id: "other" }),
+          mv("t6", "wine-a", "sale", "pos", -99, { transaction_date: "2024-02-15T00:00:00Z" }),
+        ],
+        { "wine-a": "bottle", "wine-b": "bottle" },
+      );
+      const result = await svc.getTransactionSummary(restaurantId, "2024-01-01", "2024-01-31");
+      expect(result.unit).toBe("bottle");
       expect(result.totalIn).toBe(24);
       expect(result.totalOut).toBe(9); // 5 + 3 + 1
       expect(result.netChange).toBe(15);
       expect(result.transactionCount).toBe(4);
-      expect(result.byType.sale.count).toBe(2);
-      expect(result.byType.sale.quantity).toBe(-8);
+      expect(result.byType.sale).toEqual({ count: 2, quantity: -8 });
+      expect(result.bySource.pos).toEqual({ count: 2, quantity: -8 });
+      expect(result.byUnit).toEqual({ bottle: { count: 4, totalIn: 24, totalOut: 9, netChange: 15 } });
+    });
+
+    it("never adds grams to bottles: a mixed window gives per-unit sums and null totals", async () => {
+      const { svc } = summaryWith(
+        [
+          mv("t1", "wine-a", "sale", "pos", -2),
+          mv("t2", "flour", "sale", "pos", -500),
+          mv("t3", "flour", "purchase", "order", 1000),
+        ],
+        { "wine-a": "bottle", flour: "g" },
+      );
+      const result = await svc.getTransactionSummary(restaurantId, "2024-01-01", "2024-01-31");
+      expect(result.unit).toBeNull();
+      expect(result.totalIn).toBeNull();
+      expect(result.totalOut).toBeNull();
+      expect(result.netChange).toBeNull();
+      expect(result.byUnit).toEqual({
+        bottle: { count: 1, totalIn: 0, totalOut: 2, netChange: -2 },
+        g: { count: 2, totalIn: 1000, totalOut: 500, netChange: 500 },
+      });
+      // The sale group holds bottles and grams: its quantity is not a quantity.
+      expect(result.byType.sale).toEqual({ count: 2, quantity: null });
+      expect(result.byType.purchase).toEqual({ count: 1, quantity: 1000 });
+      expect(result.transactionCount).toBe(3);
+    });
+
+    it("reads past PostgREST's 1000-row page: every movement is summed", async () => {
+      const many = Array.from({ length: 2345 }, (_, i) =>
+        mv(`t${String(i).padStart(5, "0")}`, "wine-a", "sale", "pos", -1),
+      );
+      const { svc } = summaryWith(many, { "wine-a": "bottle" });
+      const result = await svc.getTransactionSummary(restaurantId, "2024-01-01", "2024-01-31");
+      expect(result.transactionCount).toBe(2345);
+      expect(result.totalOut).toBe(2345);
+    });
+
+    it("an empty window is zero in no unit", async () => {
+      const { svc } = summaryWith([], {});
+      const result = await svc.getTransactionSummary(restaurantId, "2024-01-01", "2024-01-31");
+      expect(result).toMatchObject({ unit: null, totalIn: 0, totalOut: 0, netChange: 0, transactionCount: 0, byUnit: {} });
+    });
+
+    it.each([
+      ["no startDate", undefined, "2024-01-31", /needs a startDate/],
+      ["no endDate", "2024-01-01", undefined, /needs a endDate/],
+      ["an unreadable date", "yesterday", "2024-01-31", /not a date/],
+      ["a start after the end", "2024-02-01", "2024-01-31", /after the endDate/],
+    ])("[REVERT-FAILS] %s is a 400 in words, before any read", async (_label, start, end, words) => {
+      const { svc, calls } = summaryWith([], {});
+      await expect(
+        svc.getTransactionSummary(restaurantId, start as any, end as any),
+      ).rejects.toThrow(words);
+      await expect(
+        svc.getTransactionSummary(restaurantId, start as any, end as any),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(calls).toEqual([]);
+    });
+
+    it("a session in no house is a 400, never a read of every house", async () => {
+      const { svc, calls } = summaryWith([], {});
+      await expect(svc.getTransactionSummary("", "2024-01-01", "2024-01-31")).rejects.toBeInstanceOf(BadRequestException);
+      expect(calls).toEqual([]);
+    });
+
+    it("refuses when the goods' units cannot be read, rather than summing blind", async () => {
+      const { svc } = summaryWith([mv("t1", "wine-a", "sale", "pos", -1)], {}, { unitsError: "boom" });
+      await expect(svc.getTransactionSummary(restaurantId, "2024-01-01", "2024-01-31")).rejects.toThrow(/units could not be read/);
     });
   });
 

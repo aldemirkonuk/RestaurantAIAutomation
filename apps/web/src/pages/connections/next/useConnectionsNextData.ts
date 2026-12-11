@@ -46,6 +46,7 @@ import { AuthContext } from '../../../contexts/AuthContext';
 import { apiClient } from '../../../services/api/client';
 import { stripePublishableKey } from '../../../components/mudavym/stripe-js';
 import { readError } from './cx-format';
+import { mailSetupKey, type MailSetupView } from '../../communications/next/useMailSetup';
 import {
   connectMyCalendar,
   getMyCalendarLink,
@@ -112,6 +113,9 @@ export interface SenderIdentityVM {
   configuredBy: string;
   resolvedFromProfile: boolean;
   perHouse: { supported: boolean; reason: string };
+  /** Where ORDER letters leave from, and the name a vendor sees (gap G3/G12).
+   *  Optional: an older gateway does not send it. */
+  orderMail?: { address: string; fromName: string; words: string };
 }
 
 /**
@@ -498,6 +502,8 @@ export interface CatalogEntryVM {
    */
   scopes?: Array<{ scope: string; label: string; reason?: string }> | null;
   notRequested?: string[] | null;
+  /** The catalogue's data-handling words; only `notices` is read here (r110 item 4). Absent from an older gateway. */
+  dataHandling?: { notices?: string } | null;
 }
 
 /** A query as this page consumes it: never "empty" when it means "unread". */
@@ -593,6 +599,19 @@ export function useConnectionsNextData() {
     },
     enabled: on,
     staleTime: 300_000,
+  });
+
+  /* read 3d — which of the house's own mailboxes its letters leave from: the
+     mail setup page's own read, under the same cache entry, so a choice saved
+     there is what the sender row here says (audit follow-up on #981: the row
+     used to say "Cannot be changed by this house" beside the button that
+     changes it). */
+  const mailSetupQ = useQuery({
+    queryKey: mailSetupKey(rid ?? ''),
+    queryFn: async (): Promise<MailSetupView> =>
+      (await apiClient.get<MailSetupView>('/communications/mail-setup')).data,
+    enabled: on,
+    staleTime: 60_000,
   });
 
   /* read 3c — whether vendor-mail reading still has a live grant. Separate
@@ -711,12 +730,12 @@ export function useConnectionsNextData() {
     queryFn: async (): Promise<ArchiveVM> => {
       const { data } = await apiClient.get<{ archive: ArchiveVM }>(
         '/communications/archive',
-      )
-      return data.archive
+      );
+      return data.archive;
     },
     enabled: on,
     staleTime: 60_000,
-  })
+  });
 
   /* read 9 — the distributors measured for THIS house's own state (ADR 0126).
      `/me` rather than `/catalog`: the register holds entries for jurisdictions
@@ -890,6 +909,8 @@ export function useConnectionsNextData() {
       documentId: string | null;
       duplicate: boolean;
       document: { docType?: string; warnings?: string[] } | null;
+      /** Set when this vendor's same-numbered paper is already on file. */
+      duplicateOf?: { documentId: string; docNumber: string };
       catalog?: CatalogueAdmissionVM;
     }> => {
       const { data } = await apiClient.post('/procurement/documents', {
@@ -1306,6 +1327,8 @@ export function useConnectionsNextData() {
     provider: toRegister(providerQ),
     payments: toRegister(paymentsQ),
     sender: toRegister(senderQ),
+    /** Which connected mailbox the house chose to send from (the mail setup page). */
+    mailSetup: toRegister(mailSetupQ),
     /** Receive-half grant status — see MailReaderStatusVM. */
     mailReader: toRegister(mailReaderQ),
     textSenders: toRegister(textQ),

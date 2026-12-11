@@ -19,8 +19,8 @@
  *    new gateway route and the recomputed tie-out lands in the same response.
  */
 
-import { useMemo } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useMutation, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
 import { documentsApi, type ProcurementDocument } from '../../../services/api/documents';
 import { receivingApi, type UnverifiedDelivery } from '../../../services/api/receiving';
@@ -92,11 +92,43 @@ export interface ReceiptsNextData {
   cleanCapped: boolean;
   verified: ProcurementDocument[];
   verifiedKnown: boolean;
+  /**
+   * A lane's read is on its way: asked, not answered, not failed. The page
+   * holds that lane's place with an outline so the lanes under it do not jump
+   * as the reads land in any order (r41 invoices gap P8). A failed read is NOT
+   * reading, so the outline never stands in for the failure sentence, and with
+   * no house selected nothing is asked, so nothing is reading.
+   */
+  queueReading: boolean;
+  cleanReading: boolean;
+  verifiedReading: boolean;
+  /**
+   * At least one of the three reads is still on its way. A lane that answered
+   * EMPTY keeps its outline while this is true and lets go of it once, when the
+   * last read lands: collapsing as each one answered moved the page on two of
+   * four 375px cold loads (r103 walk, CLS 0.709). Failed reads do not count.
+   */
+  lanesSettling: boolean;
   verifiedCount: number | null;
   verifiedCapped: boolean;
+  /** The search applied to the verified lane ('' = none). */
+  verifiedTerm: string;
+  /** Why the verified read failed, in words; null when it did not. */
+  verifiedError: string | null;
+  setVerifiedTerm: (term: string) => void;
+  /** More, older verified papers exist that are not on the page yet. */
+  verifiedHasOlder: boolean;
+  loadOlderVerified: () => void;
+  olderBusy: boolean;
+  /** The reason the last Older read failed, in words; null when it did not. */
+  olderError: string | null;
   /** null until the uncounted list answers — `[]` would read as "all clear". */
   deliveriesWithoutPaper: UnverifiedDelivery[] | null;
+  /** The door read FAILED (not merely pending); a pending read must not draw a line above the grid. */
+  deliveriesFailed: boolean;
   deliveriesKnown: boolean;
+  /** The list failed. Only a failure says "unknown"; a pending read says nothing. */
+  deliveriesError: boolean;
   isError: boolean;
   /** One sentence per query that failed, so a dead endpoint is never silent. */
   failures: string[];
@@ -151,13 +183,43 @@ export function useReceiptsNextData(): ReceiptsNextData {
     enabled,
     staleTime: 30_000,
   });
+  // The verified lane can be searched and walked back past its first window
+  // (r104 g2): a house with a year of deliveries must be able to reach, and
+  // check for, a paper older than the newest 100.
+  const [verifiedTerm, setVerifiedTerm] = useState('');
+  const [older, setOlder] = useState<{
+    rows: ProcurementDocument[];
+    /** The server's answer after the last older page; null until one was read. */
+    hasMore: boolean | null;
+    busy: boolean;
+    error: string | null;
+  }>({ rows: [], hasMore: null, busy: false, error: null });
   const verifiedQ = useQuery<ProcurementDocument[]>({
-    queryKey: ['receipts-next', 'verified', rid],
+    queryKey: ['receipts-next', 'verified', rid, verifiedTerm || null],
     queryFn: () =>
-      documentsApi.list({ status: 'verified', limit: RECEIPTS_SERVER_WINDOWS.VERIFIED_ITEMS }),
+      documentsApi.list({
+        status: 'verified',
+        limit: RECEIPTS_SERVER_WINDOWS.VERIFIED_ITEMS,
+        q: verifiedTerm || undefined,
+      }),
     enabled,
     staleTime: 60_000,
+    // A new term changes the key. Without this the answer vanished while the
+    // search read, and the whole lane, search form included, unmounted with it.
+    placeholderData: keepPreviousData,
   });
+  // Older pages belong to ONE (house, search, first window). Any change drops
+  // what was loaded and any read still in flight: an answer for the old scope
+  // would otherwise be drawn under the new one (another house's papers, papers
+  // unfiltered by the search), and a first window that moved (a paper sealed
+  // into it) would leave the paper it pushed out in neither list (r106).
+  const firstKey = (verifiedQ.data ?? []).map((d) => d.id).join(',');
+  const scope = `${rid ?? ''}\u0000${verifiedTerm}\u0000${firstKey}`;
+  const scopeRef = useRef(scope);
+  scopeRef.current = scope;
+  useEffect(() => {
+    setOlder({ rows: [], hasMore: null, busy: false, error: null });
+  }, [scope]);
   const cleanQ = useQuery<ProcurementDocument[]>({
     queryKey: ['receipts-next', 'clean', rid],
     queryFn: () =>
@@ -211,7 +273,34 @@ export function useReceiptsNextData(): ReceiptsNextData {
   const unread = failed.filter((f) => !f.read);
 
   const queue = queueQ.data ?? [];
-  const verified = verifiedQ.data ?? [];
+  const firstWindow = verifiedQ.data ?? [];
+  const verified = useMemo(() => [...firstWindow, ...older.rows], [firstWindow, older.rows]);
+  // The first window carries no server flag, so a full window is the hint;
+  // every older page carries the server's own answer.
+  const verifiedHasOlder =
+    older.hasMore ?? firstWindow.length >= RECEIPTS_SERVER_WINDOWS.VERIFIED_ITEMS;
+  const loadOlderVerified = useCallback(() => {
+    const last = verified[verified.length - 1];
+    if (!last?.created_at) return;
+    const asked = scopeRef.current;
+    setOlder((o) => ({ ...o, busy: true, error: null }));
+    documentsApi
+      .listPage({
+        status: 'verified',
+        limit: RECEIPTS_SERVER_WINDOWS.VERIFIED_ITEMS,
+        q: verifiedTerm || undefined,
+        before: last.created_at,
+        beforeId: last.id,
+      })
+      .then((page) => {
+        if (scopeRef.current !== asked) return;
+        setOlder((o) => ({ rows: [...o.rows, ...page.items], hasMore: page.hasMore, busy: false, error: null }));
+      })
+      .catch((e) => {
+        if (scopeRef.current !== asked) return;
+        setOlder((o) => ({ ...o, busy: false, error: msg(e) }));
+      });
+  }, [verified, verifiedTerm]);
   // `direction` comes back from the list's `select("*")` but is not on the
   // shared client type, so it is read here rather than widened there (W44).
   const cleanRows = cleanQ.data ?? [];
@@ -229,10 +318,25 @@ export function useReceiptsNextData(): ReceiptsNextData {
     cleanCapped: cleanRows.length >= RECEIPTS_SERVER_WINDOWS.QUEUE_ITEMS,
     verified,
     verifiedKnown: verifiedQ.data !== undefined,
-    verifiedCount: verifiedQ.data === undefined ? null : verifiedQ.data.length,
-    verifiedCapped: verified.length >= RECEIPTS_SERVER_WINDOWS.VERIFIED_ITEMS,
+    lanesSettling:
+      enabled &&
+      [queueQ, cleanQ, verifiedQ].some((q) => q.data === undefined && !q.isError),
+    queueReading: enabled && queueQ.data === undefined && !queueQ.isError,
+    cleanReading: enabled && cleanQ.data === undefined && !cleanQ.isError,
+    verifiedReading: enabled && verifiedQ.data === undefined && !verifiedQ.isError,
+    verifiedCount: verifiedQ.data === undefined ? null : verified.length,
+    verifiedCapped: verifiedHasOlder,
+    verifiedTerm,
+    verifiedError: verifiedQ.isError ? msg(verifiedQ.error) : null,
+    setVerifiedTerm,
+    verifiedHasOlder,
+    loadOlderVerified,
+    olderBusy: older.busy,
+    olderError: older.error,
     deliveriesWithoutPaper: unverifiedQ.data === undefined ? null : unverifiedQ.data.items ?? [],
     deliveriesKnown: unverifiedQ.data !== undefined,
+    deliveriesFailed: unverifiedQ.isError,
+    deliveriesError: unverifiedQ.isError,
     isError: failures.length > 0,
     failures,
     errorMessage: failures.join('; ') || 'unknown error',
@@ -296,6 +400,41 @@ function httpStatus(e: unknown): number | null {
   return typeof s === 'number' ? s : null;
 }
 
+// The three reads the Credits tab draws from, defined once so the tab's own read and the read the
+// tab's hover or focus starts are the same key, the same function and the same fresh window: the
+// press then finds the answer already in the cache (walk p12-6). House-scoped by the key.
+const creditClaimsQuery = (rid: string | null) => ({
+  queryKey: ['receipts-next', 'credits', rid] as const,
+  queryFn: () => creditsApi.list(),
+  staleTime: 30_000,
+});
+const creditStatsQuery = (rid: string | null) => ({
+  queryKey: ['receipts-next', 'credit-stats', rid] as const,
+  queryFn: () => creditsApi.stats(),
+  staleTime: 30_000,
+});
+const creditMemosQuery = (rid: string | null) => ({
+  queryKey: ['receipts-next', 'credit-memos', rid] as const,
+  queryFn: () =>
+    documentsApi.list({ docType: 'credit_memo', limit: RECEIPTS_SERVER_WINDOWS.CREDIT_MEMOS }),
+  staleTime: 60_000,
+});
+
+/**
+ * Start the Credits tab's three reads before it is pressed (hover, focus or touch on the tab).
+ * Nothing is shown from it; a failed warm is swallowed here and the tab's own read says it failed.
+ */
+export function useWarmReceiptsCredits(): () => void {
+  const rid = useActiveRestaurantId();
+  const qc = useQueryClient();
+  return () => {
+    if (rid === null) return;
+    void qc.prefetchQuery(creditClaimsQuery(rid));
+    void qc.prefetchQuery(creditStatsQuery(rid));
+    void qc.prefetchQuery(creditMemosQuery(rid));
+  };
+}
+
 /**
  * The ledger's three reads. `enabled` is false for anyone the tab is not
  * offered to, so a staff session never spends a request the gateway refuses.
@@ -304,25 +443,9 @@ export function useReceiptsCreditsData(enabled: boolean): ReceiptsCreditsData {
   const rid = useActiveRestaurantId();
   const on = enabled && rid !== null;
 
-  const claimsQ = useQuery<ProcurementCredit[]>({
-    queryKey: ['receipts-next', 'credits', rid],
-    queryFn: () => creditsApi.list(),
-    enabled: on,
-    staleTime: 30_000,
-  });
-  const statsQ = useQuery<CreditStats>({
-    queryKey: ['receipts-next', 'credit-stats', rid],
-    queryFn: () => creditsApi.stats(),
-    enabled: on,
-    staleTime: 30_000,
-  });
-  const memosQ = useQuery<ProcurementDocument[]>({
-    queryKey: ['receipts-next', 'credit-memos', rid],
-    queryFn: () =>
-      documentsApi.list({ docType: 'credit_memo', limit: RECEIPTS_SERVER_WINDOWS.CREDIT_MEMOS }),
-    enabled: on,
-    staleTime: 60_000,
-  });
+  const claimsQ = useQuery<ProcurementCredit[]>({ ...creditClaimsQuery(rid), enabled: on });
+  const statsQ = useQuery<CreditStats>({ ...creditStatsQuery(rid), enabled: on });
+  const memosQ = useQuery<ProcurementDocument[]>({ ...creditMemosQuery(rid), enabled: on });
 
   const refused = [claimsQ.error, statsQ.error].some((e) => httpStatus(e) === 403);
 

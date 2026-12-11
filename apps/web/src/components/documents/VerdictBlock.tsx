@@ -152,9 +152,24 @@ export interface VerdictBlockProps {
   doc: CanonicalDocument
   /** The delivery states this document's event is in, for the clock chip. */
   states?: string[]
+  /**
+   * The sentence that says why prices were not compared against earlier costs
+   * when the paper is in another money than the house costs in. It is its own
+   * line under the heading and never replaces it: the heading's fact (no order
+   * or door count, or N lines differ) is a different fact from the money one,
+   * and a paper paired with an order still needs this line, or silence reads
+   * as "nothing moved".
+   */
+  foreignMoney?: string | null
+  /**
+   * The gateway withheld the amounts from this reader (B4 verify 3): every
+   * figure below came back null because of WHO reads, so the block names no
+   * amount and never says one is "not yet computed".
+   */
+  amountsWithheld?: boolean
 }
 
-export function VerdictBlock({ doc, states = [] }: VerdictBlockProps) {
+export function VerdictBlock({ doc, states = [], foreignMoney = null, amountsWithheld = false }: VerdictBlockProps) {
   const currency = doc.layer1.currency.value
   const exceptions = exceptionSentences(doc)
   const atRisk = exceptions.reduce((sum, e) => sum + (e.money ?? 0), 0)
@@ -232,6 +247,15 @@ export function VerdictBlock({ doc, states = [] }: VerdictBlockProps) {
         </p>
       )}
 
+      {foreignMoney && (
+        <p
+          data-testid="foreign-money-note"
+          style={{ margin: '3px 0 0', fontSize: 11.5, lineHeight: 1.35 }}
+        >
+          {foreignMoney}
+        </p>
+      )}
+
       {nothingCompared && (
         <p
           data-testid="not-compared-note"
@@ -256,21 +280,27 @@ export function VerdictBlock({ doc, states = [] }: VerdictBlockProps) {
         {!clean && !nothingRead && !nothingCompared && (
           <>
             <span data-testid="money-at-risk">
-              {anyMoneyKnown
-                ? `${fmtMoney(atRisk, currency)} at risk`
-                : 'the amount at risk is not yet computed'}
+              {amountsWithheld
+                ? 'the amount at risk is for owners and managers'
+                : anyMoneyKnown
+                  ? `${fmtMoney(atRisk, currency)} at risk`
+                  : 'the amount at risk is not yet computed'}
             </span>
-            {' · '}
+            {!amountsWithheld && ' · '}
           </>
         )}
         {/* Not "0.00 at risk", and not "nothing is being claimed" either: the
             note above already says no amount is claimed (W26). */}
-        <span>
-          billed {fmtMoney(doc.layer1.totals.taxInclusiveAmount.value, currency)}
-        </span>
+        {!amountsWithheld && (
+          <span>
+            billed {fmtMoney(doc.layer1.totals.taxInclusiveAmount.value, currency)}
+          </span>
+        )}
         {states.length > 0 && (
           <>
-            {' · '}
+            {/* Under withheld amounts the billed figure is gone, so the
+                separator stands only where something precedes it. */}
+            {(!amountsWithheld || (!clean && !nothingRead && !nothingCompared)) && ' · '}
             <span data-testid="clock-chip">{states.join(' · ')}</span>
           </>
         )}
@@ -291,7 +321,10 @@ export function VerdictBlock({ doc, states = [] }: VerdictBlockProps) {
               ? 'The document states no total, so the arithmetic could not be checked. That is untested, not correct.'
               : doc.layer3.tiesOut
                 ? 'The lines add up to the stated total.'
-                : `The lines do not add up to the stated total (off by ${fmtMoney((doc.layer3.tieOutDeltaCents ?? 0) / 100, currency)}).`}
+                : doc.layer3.tieOutDeltaCents == null
+                  ? // Withheld, or never measured: no figure, never "off by 0,00".
+                    'The lines do not add up to the stated total.'
+                  : `The lines do not add up to the stated total (off by ${fmtMoney(doc.layer3.tieOutDeltaCents / 100, currency)}).`}
       </p>
 
       {/* With no line compared, a card per line would say the heading again

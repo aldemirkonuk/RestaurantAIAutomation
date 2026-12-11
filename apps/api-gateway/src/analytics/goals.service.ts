@@ -16,13 +16,22 @@ import {
   shiftHouseDay,
   type HouseZone,
 } from "../common/house-day";
-import { localMidnight } from "../notifications/producers/service-day";
+import { goalReadingWithheldFor, isSalesGatedGoal } from "./sales-gated-goals";
+import { goalsForRole } from "./report-registers-role";
+import {
+  figureOrNull,
+  goalSchedule,
+  goalShape,
+  presentStoredReading,
+  scoreGoal,
+} from "./goal-score";
 import {
   UncountedConsumptionError,
   UnitsLabel,
   bottlesOf,
   unitsLabel,
 } from "./consumption-units";
+import { UncostedOrdersError, orderCostOrNull } from "./order-cost";
 import {
   ModelClientService,
   NfEventRef,
@@ -160,14 +169,123 @@ export class GoalsService {
   // ==========================================================================
 
   /**
-   * `_gate` is the caller's sales gate (ADR 0298 decision 9). The goal
-   * methods a route calls take it so that every caller already hands it on;
-   * none reads it yet, so every caller is answered as before.
+   * The goal rows a caller without sales may read (ADR 0298 decision 9).
+   *
+   * A days-of-stock goal is scored from the till, so `getGoalProgress` refuses
+   * it without sales. Its STORED `current_value` and `baseline_value` are the
+   * same ratio, written when an owner or manager last read it, and the row
+   * went back to staff unchanged on every route that returns a goal: the
+   * refusal's number, read beside it (cost-math walk 2026-11-11: staff saw
+   * `current_value` 312.07 under "cannot be read here"). With cellar at cost
+   * on the stock routes, days of stock gives the cost of what sold. So both
+   * are withheld (null) for such a caller; the target and the dates are the
+   * house's own setting and stay.
+   *
+   * ADR 0348 item 3 widened it from days of stock to every goal whose reading
+   * is money, the till or what was paid to suppliers
+   * (`goalReadingWithheldFor`): a revenue, spend, checks, average-check or
+   * attach-rate goal reached staff with its stored reading (walk r33 R-F4).
+   * A bottles-sold goal is a volume and is answered as before. The goal
+   * producers still skip only `isSalesGatedGoal`; they read as a sales holder.
+   */
+  static withholdTillGoalValues<T extends Record<string, any> | null>(
+    row: T,
+    gate: SalesGate = {},
+  ): T {
+    if (!row || gate.withSales === true) return row;
+    if (goalReadingWithheldFor(row.metric_key, gate).length === 0) return row;
+    return { ...row, current_value: null, baseline_value: null };
+  }
+
+  /**
+   * A goal's progress for a caller its reading is withheld from (ADR 0348
+   * item 3, the withhold shape: the route stays, the figures do not). The
+   * name, the metric, the target, the direction and the dates are the
+   * house's own setting and stay; the title a person typed often carries the
+   * target anyway, so hiding the target too would hide nothing. The reading
+   * and everything scored from it (progress, pace, projection) are null, and
+   * `withheldForRole` names the classes, so the page says the reading is
+   * written for owners and managers rather than "could not be scored".
+   * Nothing is read for such a caller and nothing is recorded: the refusal is
+   * about the caller, not the goal. The levers (stored insights) are not sent
+   * either; they are sentences about the same money.
+   */
+  static withheldProgress(
+    goal: Record<string, any>,
+    withheldForRole: string[],
+    gate: SalesGate = {},
+  ) {
+    const spec = GoalsService.SUPPORTED_METRICS[goal.metric_key];
+    return {
+      goal: GoalsService.presentGoalRow(goal, gate),
+      metricLabel: spec?.label ?? goal.metric_key,
+      unit: spec?.unit ?? "count",
+      current: null,
+      target: figureOrNull(goal.target_value),
+      progressPct: null,
+      met: null,
+      expectedByNow: null,
+      onTrack: null,
+      daysLeft: null,
+      paceUnread: null,
+      projectedAtDeadline: null,
+      projectionHitsTarget: null,
+      units: null,
+      suggestedActions: [],
+      withheldForRole,
+      generatedAt: new Date().toISOString(),
+    };
+  }
+
+  /** `goal-score.ts` `presentStoredReading`, where the insight feed reads it too. */
+  static presentStoredReading<T extends Record<string, any> | null>(row: T): T {
+    return presentStoredReading(row);
+  }
+
+  /** Both rules a stored row goes out under: the refusal, then the sales gate. */
+  static presentGoalRow<T extends Record<string, any> | null>(
+    row: T,
+    gate: SalesGate = {},
+  ): T {
+    return GoalsService.withholdTillGoalValues(
+      GoalsService.presentStoredReading(row),
+      gate,
+    );
+  }
+
+  /**
+   * Store what the latest live reading found. Scoped to the house as well as
+   * the id. A failed write is logged and never fails the read: the reader
+   * still gets the live answer, and the stored row stays as it was.
+   */
+  private async recordReading(
+    restaurantId: string,
+    goalId: string,
+    patch: Record<string, unknown>,
+  ): Promise<void> {
+    try {
+      const { error } = await this.dbService
+        .getClient()
+        .from("analytics_goals")
+        .update(patch)
+        .eq("restaurant_id", restaurantId)
+        .eq("id", goalId);
+      if (error)
+        this.logger.warn(`goal reading not stored for ${goalId}: ${error.message}`);
+    } catch (err: any) {
+      this.logger.warn(`goal reading not stored for ${goalId}: ${err?.message ?? err}`);
+    }
+  }
+
+  /**
+   * `gate` is the caller's sales gate (ADR 0298 decision 9). Without sales a
+   * days-of-stock goal's stored values are withheld
+   * (`withholdTillGoalValues`); every other row is answered as before.
    */
   async listGoals(
     restaurantId: string,
     status = "active",
-    _gate: SalesGate = {},
+    gate: SalesGate = {},
   ) {
     const q = this.dbService
       .getClient()
@@ -178,7 +296,26 @@ export class GoalsService {
     const { data, error } =
       status === "all" ? await q : await q.eq("status", status);
     if (error) throw new Error(error.message);
-    return data || [];
+    // Each goal carries its metric's unit (r28 gap 6), so the bench and its
+    // export print a baseline as money, a percent or days rather than a bare
+    // number. The bench used to read the overview's `activeGoals`, which
+    // carried it; since it reads this list (audit G9) the list must. A key
+    // outside the catalogue says no unit (null) instead of borrowing one.
+    const rows = (data || []).map((g: any) => ({
+      ...GoalsService.presentGoalRow(g, gate),
+      unit: GoalsService.SUPPORTED_METRICS[g?.metric_key]?.unit ?? null,
+    }));
+    // A role that may not read a goal's metric (`goalSees`, the caller's
+    // ROLE_POLICY row, set on every role-facing route) is handed the goal's
+    // id and the fact that it is withheld, never its name, target or reading:
+    // a name can carry an amount (r108, #2204). `listGoalsWithProgress` and
+    // the recommendations feed (#2837) count and drop these stubs. A caller
+    // with only a sales gate (the producers, the exports) is answered by
+    // `presentGoalRow` above, as before. Restored at the B1 train: the
+    // integ union kept the stub's readers and dropped this writer.
+    if (!gate.goalSees) return rows;
+    const { readable, withheld } = goalsForRole(rows, gate.goalSees);
+    return withheld.length === 0 ? rows : [...readable, ...withheld];
   }
 
   /**
@@ -229,6 +366,19 @@ export class GoalsService {
     );
   }
 
+  /**
+   * A percent measure is scored as a 0-1 share (`wine_attach_rate`: the share
+   * of checks that carry a wine), so a target above 1 is more than the whole.
+   * The goals form sent "50" as typed and the goal then read "5000.0%" (r31
+   * walk w3, F1); the form now sends 0.5, and the writer refuses the rest.
+   */
+  static percentTargetRefusal(metricKey: string, target: number): string | null {
+    if (GoalsService.SUPPORTED_METRICS[metricKey]?.unit !== "percent") return null;
+    return target > 1
+      ? `A ${GoalsService.SUPPORTED_METRICS[metricKey].label.toLowerCase()} target is a share of the whole, from 0 to 1: 50% is 0.5, and ${target} is more than the whole.`
+      : null;
+  }
+
   async createGoal(
     restaurantId: string,
     input: {
@@ -246,7 +396,7 @@ export class GoalsService {
        */
       sourceRuleKey?: string | null;
     },
-    _gate: SalesGate = {},
+    gate: SalesGate = {},
   ) {
     if (!GoalsService.SUPPORTED_METRICS[input.metricKey]) {
       throw new Error(
@@ -255,6 +405,8 @@ export class GoalsService {
     }
     if (!(Number(input.targetValue) > 0))
       throw new Error("targetValue must be > 0");
+    const overWhole = GoalsService.percentTargetRefusal(input.metricKey, Number(input.targetValue));
+    if (overWhole) throw new Error(overWhole);
     const sourceRuleKey =
       input.sourceRuleKey === undefined || input.sourceRuleKey === null
         ? null
@@ -271,12 +423,26 @@ export class GoalsService {
     // zone, a windowed metric refuses with the zone sentence rather than
     // writing a baseline measured on UTC days.
     const house = await readHouseZone(this.dbService.getClient(), restaurantId);
-    const baseline = await this.computeMetric(
-      restaurantId,
-      input.metricKey,
-      house.zone ? this.periodStart(input.period, house.zone) : null,
-      house.zone,
-    );
+    // A purchases goal is a running total from its first day: the scorer
+    // never reads its baseline (goal-score.ts), and the baseline window is
+    // the period before the goal existed. An uncosted order there stores the
+    // goal unread with the reason; the first live reading scores it. Every
+    // other refusal still refuses here.
+    let baseline: number | null;
+    let baselineUnread: string | null = null;
+    try {
+      baseline = await this.computeMetric(
+        restaurantId,
+        input.metricKey,
+        house.zone ? this.periodStart(input.period, house.zone) : null,
+        house.zone,
+        gate,
+      );
+    } catch (err) {
+      if (!(err instanceof UncostedOrdersError)) throw err;
+      baseline = null;
+      baselineUnread = err.message;
+    }
     const { data, error } = await this.dbService
       .getClient()
       .from("analytics_goals")
@@ -287,6 +453,11 @@ export class GoalsService {
         target_value: input.targetValue,
         baseline_value: baseline,
         current_value: baseline,
+        // Why the reading at creation was refused, so no reader of the stored
+        // row takes the null for $0 (`presentStoredReading`).
+        current_unread: baselineUnread,
+        // The baseline is a live reading too, taken now.
+        current_read_at: new Date().toISOString(),
         direction: input.direction ?? "at_least",
         period: input.period ?? "custom",
         deadline: input.deadline ?? null,
@@ -296,10 +467,19 @@ export class GoalsService {
       .select()
       .single();
     if (error) throw new Error(error.message);
-    return data;
+    // The baseline is stored for the house, and goes back to the caller under
+    // the same rules as every other route that returns a goal: a staff login
+    // that sets a revenue goal is not answered the house's revenue (ADR 0348
+    // item 3, "POST goals ... a baseline revenue, spend or average check").
+    return GoalsService.presentGoalRow(data, gate);
   }
 
-  async updateGoalStatus(restaurantId: string, goalId: string, status: string) {
+  async updateGoalStatus(
+    restaurantId: string,
+    goalId: string,
+    status: string,
+    gate: SalesGate = {},
+  ) {
     const allowed = ["active", "achieved", "missed", "archived"];
     if (!allowed.includes(status)) throw new Error("Invalid status");
     const { data, error } = await this.dbService
@@ -311,7 +491,7 @@ export class GoalsService {
       .select()
       .single();
     if (error) throw new Error(error.message);
-    return data;
+    return GoalsService.presentGoalRow(data, gate);
   }
 
   /**
@@ -338,6 +518,7 @@ export class GoalsService {
       direction?: "at_least" | "at_most";
       period?: string;
     },
+    gate: SalesGate = {},
   ) {
     const patch: Record<string, unknown> = {};
 
@@ -349,6 +530,19 @@ export class GoalsService {
     if (input.targetValue !== undefined) {
       const target = Number(input.targetValue);
       if (!(target > 0)) throw new Error("targetValue must be > 0");
+      if (target > 1) {
+        // Only a target above the whole needs the goal's measure: read it then.
+        const { data: kept, error: keptError } = await this.dbService
+          .getClient()
+          .from("analytics_goals")
+          .select("metric_key")
+          .eq("restaurant_id", restaurantId)
+          .eq("id", goalId)
+          .maybeSingle();
+        if (keptError) throw new Error(keptError.message);
+        const overWhole = kept ? GoalsService.percentTargetRefusal(String(kept.metric_key), target) : null;
+        if (overWhole) throw new Error(overWhole);
+      }
       patch.target_value = target;
     }
     if (input.deadline !== undefined) {
@@ -394,7 +588,7 @@ export class GoalsService {
     if (error) throw new Error(error.message);
     if (!data)
       throw new Error("No goal with that id belongs to this restaurant.");
-    return data;
+    return GoalsService.presentGoalRow(data, gate);
   }
 
   // ==========================================================================
@@ -427,7 +621,11 @@ export class GoalsService {
       this.listGoals(restaurantId, status, gate),
       readHouseZone(this.dbService.getClient(), restaurantId),
     ]);
-    const computed = goals.slice(0, GoalsService.MAX_PROGRESS_GOALS);
+    // Withheld stubs are not computed: no query reads a purchase for a role
+    // that may not see it, and they do not use up the screenful.
+    const held = goals.filter((g: any) => g?.withheldForRole === true);
+    const readableGoals = goals.filter((g: any) => g?.withheldForRole !== true);
+    const computed = readableGoals.slice(0, GoalsService.MAX_PROGRESS_GOALS);
     const progress = await Promise.all(
       computed.map(async (g: any) => {
         try {
@@ -442,8 +640,10 @@ export class GoalsService {
           // `zoneUnset` says the reason is the house's missing zone, so the
           // reports goal card can link it to Settings, as it does the pace
           // reason (ADR 0296 §5), without matching the sentence's words.
+          // The reading was just refused, so the stored number is not where
+          // the goal stands (presentStoredReading).
           return {
-            goal: g,
+            goal: { ...g, current_value: null },
             unreadable: true,
             reason: String(err?.message ?? ""),
             zoneUnset: err?.message === HOUSE_ZONE_UNSET,
@@ -453,10 +653,14 @@ export class GoalsService {
     );
     return {
       status,
-      goals: progress,
+      goals: [
+        ...progress,
+        ...held.map((g: any) => ({ goal: g, withheldForRole: true })),
+      ],
       total: goals.length,
       computed: computed.length,
-      truncated: goals.length > computed.length,
+      truncated: readableGoals.length > computed.length,
+      ...(held.length > 0 ? { withheldForRole: held.length } : {}),
       supportedMetrics: Object.entries(GoalsService.SUPPORTED_METRICS).map(
         ([key, m]) => ({ key, label: m.label, unit: m.unit }),
       ),
@@ -467,6 +671,8 @@ export class GoalsService {
           "no other restaurant's books are in this comparison: every figure here is this house against its own baseline, schedule and projection",
         units:
           "Bottles sold counts bottles by each line's own mode: a bottle line is its quantity, a glass line is its millilitres over the item's stated bottle size, or over the 750 ml stand-in the stock moves by when no size is stated; each Bottles sold goal's `units` counts the lines and items in its window resting on that stand-in; a goal whose window holds a line with no bottle figure is not scored (ADR 0297)",
+        spend:
+          "Purchasing spend sums each delivered order's recorded cost; an order with no recorded cost is not counted as $0, and a goal whose window holds one is not scored until its cost is recorded",
       },
       generatedAt: new Date().toISOString(),
     };
@@ -483,7 +689,7 @@ export class GoalsService {
     restaurantId: string,
     goalId: string,
     known?: HouseZone,
-    _gate: SalesGate = {},
+    gate: SalesGate = {},
   ) {
     const [{ data: goal, error }, house] = await Promise.all([
       this.dbService
@@ -498,6 +704,16 @@ export class GoalsService {
         : readHouseZone(this.dbService.getClient(), restaurantId),
     ]);
     if (error || !goal) throw new Error(error?.message || "Goal not found");
+    // A goal whose metric this role may not read is answered as withheld
+    // before any figure is computed, with no name or target (r108, #2204;
+    // the same stub `listGoals` hands such a role).
+    if (gate.goalSees && goalsForRole([goal], gate.goalSees).withheld.length > 0)
+      return { goal: { id: goal.id, withheldForRole: true }, withheldForRole: true };
+    // ADR 0348 item 3: a reading this caller may not read is not computed,
+    // not recorded and not sent (`withheldProgress`).
+    const withheldForRole = goalReadingWithheldFor(goal.metric_key, gate);
+    if (withheldForRole.length > 0)
+      return GoalsService.withheldProgress(goal, withheldForRole, gate);
 
     const spec = GoalsService.SUPPORTED_METRICS[goal.metric_key];
     // The goal's window opens on the house date it was created (ADR 0296),
@@ -507,58 +723,78 @@ export class GoalsService {
       ? (houseDayOf(goal.created_at, zone) ??
         this.periodStart(goal.period, zone))
       : null;
-    const { current, dailySeries, units } = await this.computeMetricWithSeries(
-      restaurantId,
-      goal.metric_key,
-      periodStart,
-      undefined,
-      zone,
-    );
-
-    // Refresh stored current_value (cheap side effect, keeps insights honest).
-    await this.dbService
-      .getClient()
-      .from("analytics_goals")
-      .update({ current_value: current, updated_at: new Date().toISOString() })
-      .eq("id", goalId);
+    // The live reading, and what the stored row records about it (reports
+    // lane r2). A reading refused because of the house's data (no zone, a
+    // good without a cost, a read that failed) is recorded as refused, so no
+    // reader of the stored row shows the last good number as where the goal
+    // stands now (`presentStoredReading`). A refusal that is about this
+    // caller (days of stock for someone without sales) says nothing about the
+    // goal and records nothing.
+    const callerRefused =
+      isSalesGatedGoal(goal.metric_key) && gate.withSales !== true;
+    let reading: Awaited<ReturnType<GoalsService["computeMetricWithSeries"]>>;
+    try {
+      reading = await this.computeMetricWithSeries(
+        restaurantId,
+        goal.metric_key,
+        periodStart,
+        undefined,
+        zone,
+        gate,
+      );
+    } catch (err: any) {
+      if (!callerRefused)
+        await this.recordReading(restaurantId, goalId, {
+          current_unread: String(err?.message ?? "the reading failed"),
+          current_read_at: new Date().toISOString(),
+        });
+      throw err;
+    }
+    const { current, dailySeries, units } = reading;
+    const readAt = new Date();
+    await this.recordReading(restaurantId, goalId, {
+      current_value: current,
+      current_unread: null,
+      current_read_at: readAt.toISOString(),
+      updated_at: readAt.toISOString(),
+    });
 
     const target = Number(goal.target_value) || 0;
-    const progressPct = target > 0 ? current / target : 0;
 
-    // Pace vs linear schedule.
-    let daysLeft: number | null = null;
-    let expectedByNow: number | null = null;
-    let onTrack: boolean | null = null;
-    let projected: number | null = null;
-    let paceUnread: string | null = null;
-    // The schedule runs from the midnight that opened the goal's first day to
-    // the midnight that opens its deadline day — both on the house's clock
-    // (ADR 0296), as both were on UTC's before. With no zone the deadline has
-    // no midnight to count to, so the pace is not computed and `paceUnread`
+    // Pace vs schedule, by the one scorer every goal reader shares
+    // (goal-score.ts): it reads the direction, and a level's schedule runs
+    // from its baseline, not from 0. The schedule runs from the midnight that
+    // opened the goal's first day to the midnight that opens its deadline day,
+    // both on the house's clock (ADR 0296). With no zone the deadline has no
+    // midnight to count to, so the pace is not computed and `paceUnread`
     // carries the reason: the reports desk prints it, the goals export
     // withholds the pace with it, and the recommendations margin says "Pace
     // unknown" rather than "No deadline". Only days of stock gets here with no
     // zone; every other metric has already thrown HOUSE_ZONE_UNSET.
+    let paceUnread: string | null = null;
     if (goal.deadline && !zone) paceUnread = HOUSE_ZONE_UNSET_PACE;
-    if (goal.deadline && zone && periodStart) {
-      const start = localMidnight(periodStart, zone).getTime();
-      const end = localMidnight(
-        String(goal.deadline).slice(0, 10),
-        zone,
-      ).getTime();
-      const totalDays = Math.max(1, (end - start) / 86400000);
-      const elapsed = Math.min(
-        totalDays,
-        Math.max(0, (Date.now() - start) / 86400000),
-      );
-      daysLeft = Math.max(0, Math.ceil((end - Date.now()) / 86400000));
-      expectedByNow = target * (elapsed / totalDays);
-      onTrack =
-        goal.direction === "at_most"
-          ? current <= expectedByNow * 1.1
-          : current >= expectedByNow * 0.9;
-
-      // Projection: Holt trend on the cumulative series → deadline.
+    // The one schedule every goal reader passes (goal-score.ts
+    // `goalSchedule`); the feed and the recommendations rule reach it through
+    // `storedGoalSchedule`, which opens the goal on the same house day.
+    const schedule = goalSchedule(periodStart, goal.deadline, zone);
+    const scheduled = schedule.start !== null && schedule.end !== null;
+    const score = scoreGoal({
+      direction: goal.direction,
+      shape: goalShape(goal.metric_key),
+      current,
+      target,
+      baseline: figureOrNull(goal.baseline_value),
+      start: schedule.start,
+      end: schedule.end,
+      at: readAt.getTime(),
+    });
+    // An unknown target is no progress, never 0% (the desk draws no bar).
+    const progressPct = score.progressPct;
+    const { daysLeft, expectedByNow, onTrack } = score;
+    let projected: number | null = null;
+    if (scheduled && daysLeft !== null) {
+      // Projection: Holt trend on the cumulative series → deadline. Levels
+      // carry no daily series, so none is drawn for them.
       if (dailySeries.length >= 7) {
         const cumulative: number[] = [];
         let acc = 0;
@@ -579,12 +815,19 @@ export class GoalsService {
     });
 
     return {
-      goal: { ...goal, current_value: current },
+      goal: {
+        ...goal,
+        current_value: current,
+        current_unread: null,
+        current_read_at: readAt.toISOString(),
+      },
       metricLabel: spec?.label ?? goal.metric_key,
       unit: spec?.unit ?? "count",
       current,
       target,
       progressPct,
+      /** Whether the reading meets the target, by the goal's direction. */
+      met: score.met,
       expectedByNow,
       onTrack,
       daysLeft,
@@ -884,6 +1127,7 @@ OUTPUT — respond with ONLY valid JSON, no prose, no code fence:
     metricKey: string,
     sinceDate: string | null,
     zone: string | null,
+    gate: SalesGate = {},
   ): Promise<number> {
     const { current } = await this.computeMetricWithSeries(
       restaurantId,
@@ -891,6 +1135,7 @@ OUTPUT — respond with ONLY valid JSON, no prose, no code fence:
       sinceDate,
       undefined,
       zone,
+      gate,
     );
     return current;
   }
@@ -911,11 +1156,31 @@ OUTPUT — respond with ONLY valid JSON, no prose, no code fence:
     sinceDate: string | null,
     untilDate: string | undefined,
     zone: string | null,
+    /**
+     * The caller's sales gate (ADR 0298 d9). Days of stock is the cost of
+     * what the till sold over today's stock at cost (cost-math lane 3.1), so
+     * it is read only for a caller who sees sales; anyone else gets the
+     * withheld sentence below.
+     */
+    gate: SalesGate = {},
   ): Promise<{
     current: number;
     dailySeries: number[];
     dailyDates: string[];
     rowCount: number;
+    /**
+     * `pos_revenue` only: the checks filed on each of `dailyDates` (same
+     * index), counted off the very rows the revenue is summed from.
+     */
+    dailyChecks?: number[];
+    /**
+     * `pos_revenue` only: of those checks, the ones that carry a total (same
+     * index). `pos_checks.total` is nullable and revenue counts a null as 0, so
+     * a day's takings are only an average over THESE (ADR 0020).
+     */
+    dailyPricedChecks?: number[];
+    /** Rows that carried a figure; `rowCount` for every metric but pos_revenue. */
+    pricedRowCount?: number;
     /** Bottles sold only: the bottle basis of the window (ADR 0297). */
     units?: UnitsLabel;
   }> {
@@ -927,8 +1192,8 @@ OUTPUT — respond with ONLY valid JSON, no prose, no code fence:
      * `0` — the shape that lets a failed query read as "this house bought
      * nothing". The other six metrics have lived with it since before this
      * change and repairing them is its own piece of work (since ADR 0292 the
-     * check and consumption reads refuse through it with `WholeReadError`;
-     * `purchase_spend` still falls through); what must not happen
+     * check, consumption and, since reports lane r3, order reads refuse
+     * through it with `WholeReadError`); what must not happen
      * is a NEW metric inheriting it, because a days-of-stock goal reading
      * "0 days" is not a light cellar, it is an unread one.
      *
@@ -948,14 +1213,42 @@ OUTPUT — respond with ONLY valid JSON, no prose, no code fence:
     if (metricKey === "days_of_inventory") {
       const financial: any = await this.analyticsService.getFinancialSummary(
         restaurantId,
+        0,
+        { withSales: gate.withSales === true },
       );
       const dio = financial?.daysInventoryOutstanding;
       if (typeof dio !== "number" || !Number.isFinite(dio)) {
+        // Still a refusal, not a number: a days-of-stock built on the costed
+        // part of what sold would be a guess under the goal's name. It is
+        // caught per goal (listGoalsWithProgress) and shown as "could not be
+        // scored (<reason>)", so the reason names which input is missing
+        // (batch review 2026-11-11, finding 2).
+        const missing: string[] = [];
+        const cov = financial?.cogsCoverage;
+        if (financial?.cogs == null && cov && cov.itemsMoved > 0)
+          missing.push(
+            `the cost of what the till sold is known for ${cov.itemsCosted} of ${cov.itemsMoved} items sold`,
+          );
+        const stock = financial?.tillStock;
+        if (stock && stock.uncostedOnTill > 0)
+          missing.push(
+            `${stock.uncostedOnTill} of the ${stock.goodsOnTill} goods on hand the till sells ${stock.uncostedOnTill === 1 ? "has" : "have"} no recorded cost`,
+          );
+        else if (stock && stock.goodsOnTill === 0)
+          missing.push("no good on hand is one the till sells");
+        else if (!stock && financial?.inventoryValue == null)
+          missing.push("a good on hand has no recorded cost");
+        const span = financial?.cogsWindow?.spanDays;
+        if (typeof span === "number" && span < 28)
+          missing.push(`the till covers ${span} of the 28 days it needs`);
         throw new Error(
-          "Days of stock cannot be read for this restaurant yet: it is cost of goods over inventory value, and inventory value is only known when every bottle on hand carries a recorded cost.",
+          gate.withSales === true
+            ? "Days of stock cannot be read for this restaurant yet: it is today's stock at cost of the goods the till sells over the cost of what the till sold, so it is only known when every such good on hand has a recorded cost, every bottle sold carries its cost, and the till covers 28 days." +
+              (missing.length ? ` Here ${missing.join("; ")}.` : "")
+            : "Days of stock cannot be read here: it is read from the till's sales, which reach owners and managers only.",
         );
       }
-      return { current: dio, dailySeries: [], dailyDates: [], rowCount: 1 };
+      return { current: dio, dailySeries: [], dailyDates: [], rowCount: 1, pricedRowCount: 1 };
     }
 
     // No zone, no house days: thrown HERE, outside the try below, whose catch
@@ -996,29 +1289,54 @@ OUTPUT — respond with ONLY valid JSON, no prose, no code fence:
     };
 
     const daily = new Map<string, number>();
+    const dailyChecksByDay = new Map<string, number>();
+    const dailyPricedByDay = new Map<string, number>();
     let rowCount = 0;
+    // Checks that carried a total (pos_revenue only; the others count every row).
+    let pricedRows: number | null = null;
     let units: UnitsLabel | undefined;
     const add = (date: string, v: number) => {
       daily.set(date, (daily.get(date) || 0) + v);
     };
+    const checksByDay = new Map<string, number>();
 
     try {
       if (metricKey === "purchase_spend") {
-        let q = client
-          .from("procurement_orders")
-          .select("total_cost, final_price, delivered_at, created_at, status")
-          .eq("restaurant_id", restaurantId)
-          .in("status", ORDER_SPEND_STATUSES)
-          .gte("delivered_at", sinceIso);
-        if (untilIso) q = q.lte("delivered_at", untilIso);
-        const { data } = await q;
+        // Read whole or refused (ADR 0292, reports lane r3). This read kept
+        // neither the cap nor its error: a failed read summed no orders, and
+        // a "keep purchases under" goal then read as met.
+        const data = await readWholeWindow<any>(
+          "The delivered orders in this window",
+          () => {
+            let q = client
+              .from("procurement_orders")
+              .select(
+                "id, total_cost, final_price, delivered_at, created_at, status",
+                { count: "exact" },
+              )
+              .eq("restaurant_id", restaurantId)
+              .in("status", ORDER_SPEND_STATUSES)
+              .gte("delivered_at", sinceIso);
+            if (untilIso) q = q.lte("delivered_at", untilIso);
+            return q;
+          },
+        );
         const orders = fileByHouseDay(
-          (data || []) as any[],
+          data,
           (o) => o.delivered_at || o.created_at,
         );
         rowCount = orders.length;
-        for (const { row: o, day } of orders)
-          add(day, o.total_cost || o.final_price || 0);
+        // An order with no recorded cost is unknown, never $0: summed as 0 it
+        // made a "keep purchases under" goal read lower than the truth, and
+        // so read as met (order-cost.ts). The whole window refuses instead,
+        // and the goal says how many orders wait on a cost.
+        const costed = orders.map(({ row, day }) => ({
+          day,
+          cost: orderCostOrNull(row),
+        }));
+        const uncosted = costed.filter((o) => o.cost == null).length;
+        if (uncosted > 0) throw new UncostedOrdersError(uncosted, orders.length);
+        for (const o of costed) add(o.day, o.cost as number);
       } else if (metricKey === "bottles_sold") {
         // Read whole or refused (ADR 0292): an unranged select stopped at
         // PostgREST's 1,000 rows and reported the first thousand lines as
@@ -1100,19 +1418,35 @@ OUTPUT — respond with ONLY valid JSON, no prose, no code fence:
           // The whole check total — the tender the restaurant actually booked,
           // which is the denominator a COGS ratio needs. `wine_revenue` below
           // deliberately sums only itemised wine lines and is NOT a substitute.
-          for (const { row: c, day } of checks) add(day, Number(c.total) || 0);
+          // A check with no total is unpriced, not $0: it adds nothing to the
+          // takings, but its day stays in the series with its check counted, so
+          // a day is never drawn with a revenue and no count (integ 2026-11-28 +
+          // r112 reports).
+          pricedRows = 0;
+          for (const { row: c, day } of checks) {
+            const t = recordedTotal(c.total);
+            const priced = Number.isFinite(t);
+            add(day, priced ? t : 0);
+            dailyChecksByDay.set(day, (dailyChecksByDay.get(day) || 0) + 1);
+            if (priced) {
+              pricedRows++;
+              dailyPricedByDay.set(day, (dailyPricedByDay.get(day) || 0) + 1);
+            }
+          }
         } else if (metricKey === "checks") {
           for (const { day } of checks) add(day, 1);
         } else if (metricKey === "avg_check") {
-          const total = checks.reduce(
-            (s: number, { row: c }) => s + (c.total || 0),
-            0,
-          );
+          // Over the checks that carry a total: an unpriced check is no $0 sale.
+          const totals = checks
+            .map(({ row: c }) => recordedTotal(c.total))
+            .filter((t) => !Number.isNaN(t));
+          const total = totals.reduce((s: number, t) => s + t, 0);
           return {
-            current: checks.length ? total / checks.length : 0,
+            current: totals.length ? total / totals.length : 0,
             dailySeries: [],
             dailyDates: [],
             rowCount: checks.length,
+            pricedRowCount: totals.length,
           };
         } else if (metricKey === "wine_attach_rate") {
           const withWine = checks.filter(({ row: c }) =>
@@ -1149,13 +1483,28 @@ OUTPUT — respond with ONLY valid JSON, no prose, no code fence:
       if (err instanceof WholeReadError) throw err;
       // Same for a total that would rest on a line with no bottle figure.
       if (err instanceof UncountedConsumptionError) throw err;
+      // And for a spend that would rest on an order with no recorded cost.
+      if (err instanceof UncostedOrdersError) throw err;
       this.logger.warn(`computeMetric(${metricKey}) failed: ${err?.message}`);
     }
 
     const dates = Array.from(daily.keys()).sort();
     const dailySeries = dates.map((d) => daily.get(d) || 0);
     const current = dailySeries.reduce((a, b) => a + b, 0);
-    return { current, dailySeries, dailyDates: dates, rowCount, units };
+    return {
+      current,
+      dailySeries,
+      dailyDates: dates,
+      rowCount,
+      pricedRowCount: pricedRows ?? rowCount,
+      units,
+      ...(metricKey === "pos_revenue"
+        ? {
+            dailyChecks: dates.map((d) => dailyChecksByDay.get(d) || 0),
+            dailyPricedChecks: dates.map((d) => dailyPricedByDay.get(d) || 0),
+          }
+        : {}),
+    };
   }
 
   // ==========================================================================
@@ -1174,16 +1523,35 @@ OUTPUT — respond with ONLY valid JSON, no prose, no code fence:
    * which is the pattern that lets a broken query masquerade as "no sales";
    * here a failure must reach the caller so the UI can say "couldn't load"
    * rather than "no POS connected".
+   *
+   * It answers with the house's FIRST check (earliest opened, voided or not),
+   * so the window can also say on which house day the till began: a sparse
+   * series cannot tell a day that rang nothing from a day before the POS was
+   * wired, and a prior window cut from before the first check is not a window
+   * the house traded in.
    */
   private async hasPosHistory(restaurantId: string): Promise<boolean> {
+    return (await this.firstPosCheck(restaurantId)) !== null;
+  }
+
+  /**
+   * The restaurant's earliest POS check (by when it opened), or null when it
+   * has never had one. The same unwindowed, unfiltered read `hasPosHistory`
+   * always made, ordered so its one row also says when the till began: a
+   * prior window that starts before that day is not a whole window.
+   */
+  private async firstPosCheck(
+    restaurantId: string,
+  ): Promise<{ opened_at?: string | null; closed_at?: string | null } | null> {
     const { data, error } = await this.dbService
       .getClient()
       .from("pos_checks")
-      .select("id")
+      .select("id, opened_at, closed_at")
       .eq("restaurant_id", restaurantId)
+      .order("opened_at", { ascending: true })
       .limit(1);
     if (error) throw new Error(error.message);
-    return (data || []).length > 0;
+    return (data || [])[0] ?? null;
   }
 
   /**
@@ -1202,14 +1570,17 @@ OUTPUT — respond with ONLY valid JSON, no prose, no code fence:
   async getPosRevenueWindow(
     restaurantId: string,
     days = 30,
+    compare?: "prior",
   ): Promise<PosRevenueWindow> {
     const span = Math.min(Math.max(Math.trunc(days) || 30, 1), 365);
     // Both reads are by key and independent; neither error is swallowed.
-    const [connected, house] = await Promise.all([
-      this.hasPosHistory(restaurantId),
+    const [first, house] = await Promise.all([
+      this.firstPosCheck(restaurantId),
       readHouseZone(this.dbService.getClient(), restaurantId),
     ]);
+    const connected = first !== null;
     const zone = house.zone;
+    const firstCheckDay = zone && first ? houseDayOf(first, zone) : null;
     const to = zone ? houseToday(zone) : null;
     const from = to ? shiftHouseDay(to, -(span - 1)) : null;
     const unread = {
@@ -1219,15 +1590,17 @@ OUTPUT — respond with ONLY valid JSON, no prose, no code fence:
       days: span,
       timezone: zone,
       zoneUnset: zone === null,
+      firstCheckDay,
       revenue: null,
       checkCount: null,
+      pricedCheckCount: null,
       dailySeries: [],
     };
 
     if (!connected) return { ...unread, posConnected: false };
     if (!zone || !from || !to) return { ...unread, posConnected: true };
 
-    const { current, dailySeries, dailyDates, rowCount } =
+    const { current, dailySeries, dailyDates, rowCount, pricedRowCount, dailyChecks, dailyPricedChecks } =
       await this.computeMetricWithSeries(
         restaurantId,
         "pos_revenue",
@@ -1236,7 +1609,7 @@ OUTPUT — respond with ONLY valid JSON, no prose, no code fence:
         zone,
       );
 
-    return {
+    const window: PosRevenueWindow = {
       restaurantId,
       from,
       to,
@@ -1244,14 +1617,62 @@ OUTPUT — respond with ONLY valid JSON, no prose, no code fence:
       timezone: zone,
       zoneUnset: false,
       posConnected: true,
-      revenue: current,
+      firstCheckDay,
+      // Checks rang and none carried a total: the sum of nothing is not a $0
+      // day, it is takings the till did not state (r112 reports).
+      revenue: noTotals(pricedRowCount, rowCount) ? null : current,
       checkCount: rowCount,
+      pricedCheckCount: pricedRowCount ?? rowCount,
       dailySeries: dailyDates.map((date, i) => ({
         date,
         revenue: dailySeries[i] ?? 0,
+        checks: dailyChecks?.[i] ?? 0,
+        pricedChecks: dailyPricedChecks?.[i] ?? 0,
       })),
     };
+    if (compare !== "prior") return window;
+
+    // The same-length window just before: it ends the day before this one
+    // starts and is filed on the same house clock. Sparse like the main
+    // series, so a day with no check stays absent (never a zero).
+    const priorTo = shiftHouseDay(from, -1);
+    const priorFrom = shiftHouseDay(priorTo, -(span - 1));
+    const before = await this.computeMetricWithSeries(
+      restaurantId,
+      "pos_revenue",
+      priorFrom,
+      priorTo,
+      zone,
+    );
+    // The till's first check says where its history begins. A prior window
+    // that starts before that day was never wholly rung, so its sum is a
+    // partial one dressed as the window's: it is withheld (revenue and count
+    // null, `since` set) and the days that do exist stay in the series.
+    const since = houseDayOf(first, zone);
+    const partial = since !== null && since > priorFrom;
+    return {
+      ...window,
+      prior: {
+        from: priorFrom,
+        to: priorTo,
+        revenue: partial || noTotals(before.pricedRowCount, before.rowCount) ? null : before.current,
+        checkCount: partial ? null : before.rowCount,
+        pricedCheckCount: partial ? null : (before.pricedRowCount ?? before.rowCount),
+        ...(partial ? { since } : {}),
+        dailySeries: before.dailyDates.map((date, i) => ({
+          date,
+          revenue: before.dailySeries[i] ?? 0,
+          checks: before.dailyChecks?.[i] ?? 0,
+          pricedChecks: before.dailyPricedChecks?.[i] ?? 0,
+        })),
+      },
+    };
   }
+}
+
+/** Checks were read, and not one carried a total: the takings are unknown, not $0. */
+function noTotals(priced: number | undefined, rows: number): boolean {
+  return rows > 0 && (priced ?? rows) === 0;
 }
 
 /**
@@ -1264,6 +1685,16 @@ export function stripFence(text: string): string {
     .replace(/^\s*```(?:json)?\s*/i, "")
     .replace(/\s*```\s*$/, "")
     .trim();
+}
+
+/**
+ * A check's total as a number, or NaN when the till sent none. `Number(null)`
+ * is 0, which filed a check with no total as a $0 sale: it sank the average
+ * and drew an all-unpriced day as a $0 bar. A recorded $0 (a comp) is a 0.
+ */
+function recordedTotal(v: unknown): number {
+  if (v === null || v === undefined || v === "") return NaN;
+  return Number(v);
 }
 
 /** Sales revenue for one restaurant over one closed day range. */
@@ -1280,10 +1711,45 @@ export interface PosRevenueWindow {
   zoneUnset: boolean;
   /** False when this restaurant has never had a POS check. */
   posConnected: boolean;
+  /**
+   * The house day of the house's first POS check, YYYY-MM-DD, voided or not;
+   * null when there is none or the house has no zone. A day before it is not a
+   * day the till rang nothing: there was no till.
+   */
+  firstCheckDay: string | null;
   /** Sum of non-voided `pos_checks.total`. `null` when `posConnected` is false or `zoneUnset`. */
   revenue: number | null;
   /** Non-voided checks filed in the window. `null` when `posConnected` is false or `zoneUnset`. */
   checkCount: number | null;
-  /** Sparse — only days that actually had revenue appear. */
-  dailySeries: Array<{ date: string; revenue: number }>;
+  /**
+   * Sparse — only days that actually had a check appear. `checks` is that
+   * house day's count of the non-voided checks `revenue` is summed from, so a
+   * day is never drawn with a revenue and no count (the till's "Bars and a
+   * line" needs both on every day). `pricedChecks` is how many of them carry
+   * a total (never more than `checks`): `pos_checks.total` is nullable and
+   * `revenue` counts a null as 0, so an average check divides by THIS count.
+   */
+  dailySeries: Array<{ date: string; revenue: number; checks: number; pricedChecks: number }>;
+  /**
+   * Of `checkCount`, the checks that carried a total. `revenue` is the sum of
+   * these alone, so an average check divides by this, not by `checkCount`.
+   * `revenue` is null when checks were read and not one carried a total.
+   */
+  pricedCheckCount: number | null;
+  /**
+   * Only with `compare=prior`: the same-length window just before this one.
+   * Absent when not asked for, and when no window could be filed
+   * (`posConnected: false`, `zoneUnset`).
+   */
+  prior?: {
+    from: string;
+    to: string;
+    /** `null` when the till began inside this window (`since`): a partial sum is not the window's. */
+    revenue: number | null;
+    checkCount: number | null;
+    pricedCheckCount: number | null;
+    /** The house day of the till's first check, set only when it falls after `from`. */
+    since?: string;
+    dailySeries: Array<{ date: string; revenue: number; checks: number; pricedChecks: number }>;
+  };
 }

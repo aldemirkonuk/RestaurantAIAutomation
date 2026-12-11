@@ -247,6 +247,11 @@
   transition: border-color 160ms cubic-bezier(0.16, 1, 0.3, 1),
     color 160ms cubic-bezier(0.16, 1, 0.3, 1);
 }
+/* A thumb target: on a phone or a coarse pointer Close is 44 px tall (walk r110 L5: 53x26 at 375 on every sheet).
+   The word keeps its 12 px size; only the target grows, and the 53 px width already clears 44. */
+@media (max-width: 719px), (pointer: coarse) {
+  .mdv-ovl__close { min-height: 44px; min-width: 44px; }
+}
 .mdv-ovl__close:hover {
   border-color: var(--seal-ring);
   color: var(--ink-1);

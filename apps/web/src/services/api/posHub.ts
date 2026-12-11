@@ -275,3 +275,87 @@ export async function upsertMapping(
   );
   return data;
 }
+
+/** What `POST /pos-hub/import/:restaurantId/history` answers (r109 onboarding g3). */
+export interface TillHistoryAnswer {
+  daysRead: number;
+  salesSaved: number;
+  rowsRead: number;
+  refused: string[];
+  refusedCount: number;
+  netDropped: boolean;
+  /** Rows whose net was written in another currency than the house's (left out, quantity kept). Absent on an older gateway. */
+  netForeign?: string[];
+  netForeignCount?: number;
+  /** Days the till's own checks already hold: their history was not brought in. Absent on an older gateway. */
+  daysHeldByChecks?: string[];
+  daysHeldByChecksCount?: number;
+  /** The gateway's own sentence for those days, or null when there are none. */
+  daysHeldByChecksSaid?: string | null;
+  stockMoved: false;
+  fileRefused: string | null;
+  errors: string[];
+}
+
+/**
+ * The till's item-sales export, sent as text. Saved as past sales per day and
+ * item, never as checks, and it moves no stock. Owner or manager only.
+ */
+export async function importTillHistory(
+  restaurantId: string,
+  csv: string,
+): Promise<TillHistoryAnswer> {
+  const { data } = await apiClient.post<TillHistoryAnswer>(
+    `/pos-hub/import/${encodeURIComponent(restaurantId)}/history`,
+    { csv },
+  );
+  return data;
+}
+
+/** One good's par, proposed from the till's past sales (r112 onboarding g1). */
+export interface HistoryParProposal {
+  inventoryId: string;
+  name: string;
+  /** Bottles sold per 7 days, one decimal. */
+  soldPerWeek: number;
+  proposedPar: number;
+  currentPar: number | null;
+  tillNames: string[];
+}
+
+export interface HistoryParProposals {
+  /** D: days of till history the figures were read over. */
+  days: number;
+  firstDay: string | null;
+  lastDay: string | null;
+  /** The gateway's own sentence: "A week of what you sold over D days." or why none. */
+  said: string;
+  proposals: HistoryParProposal[];
+  unmapped: Array<{ itemName: string; externalItemId: string }>;
+  noFigure: Array<{ name: string; why: string }>;
+}
+
+/** Pars from the till's past sales, for the session's own house. Owner or manager only. */
+export async function getHistoryParProposals(restaurantId: string): Promise<HistoryParProposals> {
+  const { data } = await apiClient.get<HistoryParProposals>(
+    `/pos-hub/history/${encodeURIComponent(restaurantId)}/par-proposals`,
+  );
+  return data;
+}
+
+/** "Keep these": the ticked pars, stamped as the house's own. */
+export async function keepHistoryPars(
+  restaurantId: string,
+  items: Array<{ inventoryId: string; par: number }>,
+): Promise<{ kept: number; failed: Array<{ inventoryId: string; why: string }> }> {
+  const { data } = await apiClient.post(
+    `/pos-hub/history/${encodeURIComponent(restaurantId)}/pars`,
+    { items },
+  );
+  return data;
+}
+
+/** The till's past item names no good is linked to become match proposals. */
+export async function matchHistoryItems(restaurantId: string): Promise<void> {
+  await apiClient.post(`/pos-hub/history/${encodeURIComponent(restaurantId)}/match`, {});
+}

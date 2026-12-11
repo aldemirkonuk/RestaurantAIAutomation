@@ -64,14 +64,16 @@ describe('the room register (ADR 0303)', () => {
       hiddenTables: 2,
       checksInWindow: 20,
       tables: [
-        { tableId: 't1', label: 'T1', zone: null, seats: null, checks: 12, revenue: 900, covers: 20, avgCheck: 75, wineAttachRate: 0.5 },
+        // Every check priced (r111 g1), so the running share is drawn and adds no note of its own.
+        { tableId: 't1', label: 'T1', zone: null, seats: null, checks: 12, revenue: 900, covers: 20, avgCheck: 75, wineAttachRate: 0.5, unpricedChecks: 0 },
       ],
     });
     expect(v.notes).toEqual([
       '3 checks have no table: counted in takings, not in the room.',
       '5 checks were at 2 hidden tables: counted in takings, not shown here.',
     ]);
-    expect((v.basis ?? []).join(' ')).toContain('the till attributed to a shown table');
+    // The house's words since r109-5: the till "put" a check at a table.
+    expect((v.basis ?? []).join(' ')).toContain('the till put at a shown table');
   });
 });
 

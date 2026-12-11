@@ -113,6 +113,8 @@ export interface OrderRowVM {
   wineName: string | null;
   producer: string | null;
   providerName: string | null;
+  /** The vendor's id, for the way into their mail (r111 mail-gap g6); absent on a hand-made row. */
+  providerId?: string | null;
   quantity: number | null;
   /**
    * The AGREED price, stated per `priceUom` — not necessarily per bottle. Read
@@ -369,6 +371,7 @@ export function toRow(o: OrderWire, providerNameById: Map<string, string>): Orde
     // from the house's providers list, so the list alone printed "—" for a
     // vendor the order names. The list stays as the fallback for a route that
     // did not join (the key absent).
+    providerId: typeof o.providerId === 'string' && o.providerId ? o.providerId : null,
     providerName:
       (typeof o.providerName === 'string' && o.providerName.trim() ? o.providerName : null) ??
       providerNameById.get(o.providerId) ??

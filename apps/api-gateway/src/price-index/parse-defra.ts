@@ -142,13 +142,12 @@ export function parseCsv(text: string): Record<string, string>[] {
   return rows
     .slice(1)
     .filter((r) => r.some((v) => v.trim() !== ""))
-    .map((r) => {
-      const o: Record<string, string> = {};
-      header.forEach((h, i) => {
-        o[h] = (r[i] ?? "").trim();
-      });
-      return o;
-    });
+    // fromEntries defines each column as an own property, so a header cell
+    // named "__proto__" is a column, never the record's prototype.
+    .map(
+      (r): Record<string, string> =>
+        Object.fromEntries(header.map((h, i) => [h, (r[i] ?? "").trim()])),
+    );
 }
 
 /**

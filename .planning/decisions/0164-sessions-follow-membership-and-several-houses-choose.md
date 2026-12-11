@@ -693,6 +693,20 @@ constraint, backfill reasons; two migration mutants red. CLAIMS row
 `ADR-0164-SELF-ENDED-GOES-TO-GET-STARTED` (two mutants red), and
 `ADR-0164-ZERO-HOUSES-NEVER-VS-ENDED` amended in place.
 
+## 2026-12-03 — the route census count is a floor (DD-r111-9)
+
+The claim pinned `route-access.expected.json` at exactly 208 rows, so each PR
+that added a route to a `@Roles` controller had to edit the same frozen row
+(`CLAIMS.jsonl:582`), and any two such PRs conflicted. The count is now a
+floor, at least 208, in `claims.d/feat-r112-census-floor.jsonl`; row 582 no
+longer pins it. The pin on access is still the per-row comparison in
+`route-access.spec.ts`, which fails on any row added, removed or changed
+without the table. The Consequences line above still holds: a new route needs
+its row, and only its row. Rejected: an exact count per PR (two route PRs
+always conflict) and a second fixture file (dodges the census). Approved as
+DD-r111-9 (r111 panel), built in r112 by the session under the founder's
+2026-11-07 delegation.
+
 ## Open items for the founder (not decided here)
 
 **(a) Should an organisation owner removed from every house of their

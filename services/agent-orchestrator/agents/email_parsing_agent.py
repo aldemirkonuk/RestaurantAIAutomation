@@ -36,6 +36,218 @@ except ImportError:
     logger.warning("google-generativeai not installed — LLM summarization disabled")
 
 
+# ── Sender attribution (QA round 22, N-1, 2026-11-07) ──────────────────
+#
+# The same rule as the gateway's ``apps/api-gateway/src/communications/
+# inbound-headers.ts parseSender``: a message is attributed by the addr-spec
+# of exactly one From mailbox, and a From that is not shaped like exactly one
+# mailbox is attributed to NOBODY. This used to take the first ``<...>`` in
+# the header, so ``"Sales <sales@bigdist.com>" <attacker@evil.example>`` was
+# filed against the vendor's provider and orders.
+#
+# WHAT THIS TRUSTS: the syntax of the From header and nothing else. SPF, DKIM,
+# DMARC and ARC are not consulted, so a plain ``From: sales@bigdist.com``
+# sent from any server is read as sales@bigdist.com. The gap is recorded in
+# ``.planning/tech-debt.d/2026-11-07-fix-mail-sender-fail-closed.md``.
+
+# RFC 5322 folding: CRLF (or a bare LF) followed by white space.
+_FOLD = re.compile(r"\r?\n(?=[ \t])")
+# Any C0 control except TAB, and DEL — left after unfolding, it is injection.
+_CONTROL = re.compile(r"[\x00-\x08\x0a-\x1f\x7f]")
+# `%` and `*` are refused in the domain (QA round 24): no mail host is named
+# with them, and they are the LIKE / PostgREST wildcards a forged `%@%` uses.
+_ADDR_SPEC = re.compile(r'^[^\s@<>()",;]+@[^\s@<>()",;%*]+$')
+_LIKE_META = re.compile(r"[\\%_*]")
+
+
+def like_exactly(address: str) -> str:
+    """A sender address as a PostgREST ``ilike`` value that matches that
+    address and nothing else (QA round 24: ``%@%`` was read as a pattern and
+    resolved to another house's provider). Backslash, ``%``, ``_`` and ``*``
+    are escaped. PostgREST rewrites every ``*`` to ``%`` before Postgres sees
+    the value, escaped or not, so ``\\*`` arrives as ``\\%``, a literal percent
+    sign (QA round 25, measured live): an address with a ``*`` in it is matched
+    as if that ``*`` were a ``%``. It never becomes a wildcard, but it can match
+    the vendor ``a%b@x.com`` and miss the vendor ``a*b@x.com``. (This docstring
+    used to promise an escaped ``*`` could only miss.) ilike, not eq:
+    ``providers.contact_email`` keeps the case a manager typed (unique on
+    ``lower(contact_email)``), so eq on the folded address would stop matching
+    ``Sales@BigDist.com``."""
+    return _LIKE_META.sub(lambda m: "\\" + m.group(0), address)
+
+
+def _scan(value: str) -> Tuple[str, bool]:
+    """The header with each quoted string reduced to ``"`` and each comment to
+    a space, and whether it is
+    simple enough to believe: every quote and comment closed and no comment
+    nested in another (the gateway's parser does not nest them, so a nested
+    comment is a shape the two services could read differently)."""
+    out: List[str] = []
+    quoted = False
+    depth = 0
+    nested = False
+    i = 0
+    while i < len(value):
+        ch = value[i]
+        if ch == "\\" and (quoted or depth > 0):
+            i += 2
+            continue
+        if quoted:
+            if ch == '"':
+                quoted = False
+        elif ch == "(":
+            if depth == 0:
+                out.append(" ")  # a comment reads as one space
+            depth += 1
+            nested = nested or depth > 1
+        elif ch == ")" and depth > 0:
+            depth -= 1
+        elif depth == 0:
+            if ch == '"':
+                quoted = True
+            out.append(ch)  # a quoted string leaves one '"' behind
+        i += 1
+    return "".join(out), (not quoted and depth == 0 and not nested)
+
+
+def sender_address(from_header: Optional[str]) -> Optional[str]:
+    """The addr-spec of the single mailbox a From header names, lower-cased,
+    or None — attribute to nobody.
+
+    None when, after unfolding, a control character remains (CR/LF or NUL
+    injection); a quote or comment is unclosed or a comment nested; the syntax outside quotes and
+    comments holds ``:`` ``;`` or ``,`` (group syntax, a source route, an
+    injected header name, a list); there is more than one ``<`` or ``>``; an
+    ``@`` precedes the ``<`` (an address used as a display name); anything
+    follows the ``>`` (an angle then a bare address); a bare form holds white
+    space; or what is left is not one addr-spec (a quoted local part is not).
+    """
+    value = _FOLD.sub("", str(from_header or "")).strip()
+    if not value or _CONTROL.search(value):
+        return None
+    syntax, simple = _scan(value)
+    if not simple or re.search(r"[:;,]", syntax):
+        return None
+    lt, gt = syntax.count("<"), syntax.count(">")
+    if lt == 0 and gt == 0:
+        address = syntax.strip()
+    elif lt == 1 and gt == 1:
+        start, end = syntax.index("<"), syntax.index(">")
+        if end < start or "@" in syntax[:start] or syntax[end + 1 :].strip():
+            return None
+        address = syntax[start + 1 : end].strip()
+    else:
+        return None
+    if not _ADDR_SPEC.match(address):
+        return None
+    return address.lower()
+
+
+def _strip_comments_and_quotes(value: str) -> str:
+    """Comments and quoted strings out, so ``(dmarc=fail)`` is not a result."""
+    out: List[str] = []
+    depth = 0
+    quoted = False
+    i = 0
+    while i < len(value):
+        ch = value[i]
+        if ch == "\\" and (quoted or depth > 0):
+            i += 2
+            continue
+        if quoted:
+            if ch == '"':
+                quoted = False
+        elif ch == "(":
+            depth += 1
+        elif ch == ")" and depth > 0:
+            depth -= 1
+        elif depth > 0:
+            pass
+        elif ch == '"':
+            quoted = True
+        else:
+            out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+_RESULT_HEAD = re.compile(r"^([a-z0-9-]+)=([a-z]+)$")
+
+
+def _domain_of_prop(value: Optional[str]) -> str:
+    """The domain a ``header.d=``, ``header.i=@x`` or ``smtp.mailfrom=a@x`` names."""
+    s = (value or "").strip().lower()
+    s = s.rsplit("@", 1)[-1] if "@" in s else s
+    return s[:-1] if s.endswith(".") else s
+
+
+def _aligned(a: str, b: str) -> bool:
+    """Relaxed alignment: one domain is the other or a subdomain of it."""
+    if not a or not b:
+        return False
+    return a == b or a.endswith("." + b) or b.endswith("." + a)
+
+
+def sender_unconfirmed(ingress_verdict: Optional[str], sender: Optional[str]) -> bool:
+    """Did the receiving mail server say this letter did not come from the
+    domain of ``sender`` (QA round 24, item 2)?
+
+    ``ingress_verdict`` is the event's ``ingress_authentication_results``: the
+    receiving server's OWN Authentication-Results, which the gateway publisher
+    picked as the topmost one with Gmail's authserv-id. The header map is never
+    read for this: it keeps the last value of a repeated header, the sender's.
+
+    True on ``dmarc=fail``, or on ``spf=fail`` for an envelope aligned with the
+    sender's domain with no ``dkim=pass`` aligned with it. Anything else,
+    including no verdict at all, decides nothing: a vendor that publishes no
+    SPF or DMARC can still be imitated. Mirrors ``senderUnconfirmed`` in
+    ``apps/api-gateway/src/communications/sender-authentication.ts``; the two
+    share their test table by hand.
+    """
+    verdict = str(ingress_verdict or "")
+    if not verdict.strip():
+        return False
+    address = sender_address(sender) or ""
+    from_domain = address.rsplit("@", 1)[-1] if "@" in address else ""
+    results = []
+    for part in _strip_comments_and_quotes(verdict).split(";")[1:]:
+        tokens = part.split()
+        if not tokens:
+            continue
+        m = _RESULT_HEAD.match(tokens[0].lower())
+        if not m:
+            continue
+        props = {}
+        for t in tokens[1:]:
+            eq = t.find("=")
+            if eq > 0:
+                props[t[:eq].lower()] = t[eq + 1 :]
+        results.append((m.group(1), m.group(2), props))
+    if any(meth == "dmarc" and res == "fail" for meth, res, _p in results):
+        return True
+    spf_fail = any(
+        meth == "spf"
+        and res == "fail"
+        and (
+            "smtp.mailfrom" not in props
+            or _aligned(_domain_of_prop(props["smtp.mailfrom"]), from_domain)
+        )
+        for meth, res, props in results
+    )
+    if not spf_fail:
+        return False
+    dkim_aligned = any(
+        meth == "dkim"
+        and res == "pass"
+        and _aligned(
+            _domain_of_prop(props.get("header.d", props.get("header.i"))),
+            from_domain,
+        )
+        for meth, res, props in results
+    )
+    return not dkim_aligned
+
+
 class EmailParsingAgent(BaseAgent):
     """
     Subscribes to email.events / email.inbound.received
@@ -94,14 +306,10 @@ class EmailParsingAgent(BaseAgent):
         did, only because it was also missing from the orchestrator's registry:
         two defects hiding each other.
 
-        Only one routing key is subscribed, so the payload IS the message.
+        Files nothing: the gateway bridge is the one writer. The pipeline below
+        read ``self.db``, never set; wired, it would file each letter twice.
         """
-        payload = message
-
-        # Our own upstream classifier re-publishes OPERATIONAL mail to this same
-        # key with this flag set. Parsing it here is correct and intended — the
-        # flag exists to stop EmailIntelAgent reprocessing it, not this agent.
-        await self._process_inbound_email(payload)
+        return None
 
     # ── Core Processing ──────────────────────────────────────────────
 
@@ -118,12 +326,55 @@ class EmailParsingAgent(BaseAgent):
         received_at = payload.get("received_at", datetime.utcnow().isoformat())
         payload.get("headers", {})
 
-        self.logger.info(f"Processing inbound email: from={sender}, subject={subject}")
+        self.logger.info(
+            f"Processing inbound email: from={sender!r}, subject={subject!r}"
+        )
 
-        # Extract sender email address from "Name <email>" format
+        # The parsed sender, never "the first <...>" (QA round 22, N-1). A From
+        # that names no single unambiguous mailbox is attributed to nobody:
+        # nothing is filed against a provider or an order on its strength.
         sender_email = self._extract_email(sender)
         if not sender_email:
-            self.logger.warning(f"Could not extract email from sender: {sender}")
+            # QA round 24, item 1: not dropped. The gateway bridge consumes the
+            # same event and holds the letter, filed under no vendor, in the
+            # house's "Who is writing" list; this agent files nothing for it.
+            self.logger.warning(
+                "From names no single unambiguous address; held by the gateway "
+                f"bridge, not filed here: {sender!r}"
+            )
+            return
+
+        # QA round 24, item 2: the receiving server said this letter did not
+        # come from the sender's domain (dmarc=fail, or an aligned spf=fail
+        # with no aligned dkim=pass). It is not filed as the vendor's, not
+        # threaded into an order and not routed: a forged invoice must not
+        # reach the order it names. When the address is one of the house's
+        # vendors, the gateway bridge holds it in the house as "could not
+        # confirm it came from <address>"; a stranger's letter stays a
+        # prospect there. Read before any thread match: a forged letter can
+        # carry a real thread id.
+        if sender_unconfirmed(
+            payload.get("ingress_authentication_results"), sender_email
+        ):
+            self.logger.warning(
+                f"Receiving server could not confirm {sender_email} sent this "
+                "(ingress authentication results); held by the gateway bridge, "
+                "not filed here"
+            )
+            return
+
+        # The house the letter was written to, decided by the gateway that
+        # received it and carried on the event (QA round 25, cross-tenant
+        # BLOCKER). Two houses may list one vendor address, so neither the
+        # sender, nor an order, nor `default_restaurant_id` may decide it. An
+        # event with no house is attributed to no house here: the gateway
+        # bridge keeps it for the operator, unattributed.
+        restaurant_id = str(payload.get("restaurant_id") or "").strip()
+        if not restaurant_id:
+            self.logger.warning(
+                "Inbound email carries no house; not attributed "
+                f"(house_resolution={payload.get('house_resolution')!r})"
+            )
             return
 
         # Step 1: Try thread matching (gmail_thread_id first, then headers)
@@ -135,7 +386,9 @@ class EmailParsingAgent(BaseAgent):
 
         # Step 1a: Match by Gmail thread ID — most reliable since we store it on send
         if gmail_thread_id:
-            match_result = await self._match_by_gmail_thread_id(gmail_thread_id)
+            match_result = await self._match_by_gmail_thread_id(
+                gmail_thread_id, restaurant_id
+            )
             if match_result:
                 matched_order_id = match_result["order_id"]
                 matched_thread_id = match_result["thread_id"]
@@ -148,7 +401,9 @@ class EmailParsingAgent(BaseAgent):
 
         # Step 1b: Fall back to In-Reply-To / References header matching
         if not matched_order_id and (in_reply_to or references):
-            match_result = await self._match_by_headers(in_reply_to, references)
+            match_result = await self._match_by_headers(
+                in_reply_to, references, restaurant_id
+            )
             if match_result:
                 matched_order_id = match_result["order_id"]
                 matched_thread_id = match_result["thread_id"]
@@ -161,7 +416,9 @@ class EmailParsingAgent(BaseAgent):
 
         # Step 2: If no header match, try LLM context matching
         if not matched_order_id:
-            match_result = await self._match_by_context(sender_email, subject, body)
+            match_result = await self._match_by_context(
+                sender_email, subject, body, restaurant_id
+            )
             if match_result:
                 matched_order_id = match_result["order_id"]
                 confidence = match_result["confidence"]
@@ -171,7 +428,7 @@ class EmailParsingAgent(BaseAgent):
                 )
 
         # Step 3: Determine provider
-        provider_id = await self._find_provider_by_email(sender_email)
+        provider_id = await self._find_provider_by_email(sender_email, restaurant_id)
 
         # Step 4: Assign thread_id
         if not matched_thread_id:
@@ -184,9 +441,6 @@ class EmailParsingAgent(BaseAgent):
                     matched_thread_id = str(uuid.uuid4())
             else:
                 matched_thread_id = str(uuid.uuid4())
-
-        # Step 5: Determine restaurant_id from provider or order
-        restaurant_id = await self._get_restaurant_id(matched_order_id, provider_id)
 
         # Step 6: Detect intent
         detected_intent = await self._detect_intent(subject, body)
@@ -298,13 +552,14 @@ class EmailParsingAgent(BaseAgent):
     # ── Header-Based Thread Matching ──────────────────────────────────
 
     async def _match_by_gmail_thread_id(
-        self, gmail_thread_id: str
+        self, gmail_thread_id: str, restaurant_id: str
     ) -> Optional[Dict[str, Any]]:
-        """Match by Gmail thread ID stored on the outbound conversation row"""
+        """Match by Gmail thread ID stored on this house's conversation rows"""
         try:
             result = (
                 await self.db.supabase.table("procurement_conversations")
                 .select("id, order_id, thread_id")
+                .eq("restaurant_id", restaurant_id)
                 .eq("gmail_thread_id", gmail_thread_id)
                 .limit(1)
                 .execute()
@@ -321,9 +576,9 @@ class EmailParsingAgent(BaseAgent):
         return None
 
     async def _match_by_headers(
-        self, in_reply_to: str, references: str
+        self, in_reply_to: str, references: str, restaurant_id: str
     ) -> Optional[Dict[str, Any]]:
-        """Match by In-Reply-To or References headers"""
+        """Match by In-Reply-To or References headers, in this house's rows"""
         # Parse reference IDs
         ref_ids = []
         if in_reply_to:
@@ -340,6 +595,7 @@ class EmailParsingAgent(BaseAgent):
                 result = (
                     await self.db.supabase.table("procurement_conversations")
                     .select("id, order_id, thread_id")
+                    .eq("restaurant_id", restaurant_id)
                     .eq("message_id", ref_id)
                     .limit(1)
                     .execute()
@@ -399,15 +655,17 @@ class EmailParsingAgent(BaseAgent):
             pass
 
     async def _match_by_context(
-        self, sender_email: str, subject: str, body: str
+        self, sender_email: str, subject: str, body: str, restaurant_id: str
     ) -> Optional[Dict[str, Any]]:
-        """Use LLM to match a new email to an existing order by context"""
+        """Use LLM to match a new email to one of this house's open orders"""
         if not self.gemini_model:
             # Fallback: try simple keyword matching
-            return await self._simple_keyword_match(sender_email, subject, body)
+            return await self._simple_keyword_match(
+                sender_email, subject, body, restaurant_id
+            )
 
-        # Load active orders for this sender's provider
-        provider_id = await self._find_provider_by_email(sender_email)
+        # Load this house's active orders with this sender's provider
+        provider_id = await self._find_provider_by_email(sender_email, restaurant_id)
         if not provider_id:
             return None
 
@@ -415,6 +673,7 @@ class EmailParsingAgent(BaseAgent):
             orders_result = (
                 await self.db.supabase.table("procurement_orders")
                 .select("id, wine_name, quantity, status, notes, created_at")
+                .eq("restaurant_id", restaurant_id)
                 .eq("provider_id", provider_id)
                 .in_("status", ["pending", "approved", "ordered", "negotiating"])
                 .order("created_at", desc=True)
@@ -478,13 +737,15 @@ Which order is this email most likely about? Respond with ONLY valid JSON:
 
         except Exception as e:
             self.logger.error(f"LLM context matching failed: {e}")
-            return await self._simple_keyword_match(sender_email, subject, body)
+            return await self._simple_keyword_match(
+                sender_email, subject, body, restaurant_id
+            )
 
     async def _simple_keyword_match(
-        self, sender_email: str, subject: str, body: str
+        self, sender_email: str, subject: str, body: str, restaurant_id: str
     ) -> Optional[Dict[str, Any]]:
-        """Fallback: match by wine name keywords in subject/body"""
-        provider_id = await self._find_provider_by_email(sender_email)
+        """Fallback: match this house's orders by wine name keywords"""
+        provider_id = await self._find_provider_by_email(sender_email, restaurant_id)
         if not provider_id:
             return None
 
@@ -492,6 +753,7 @@ Which order is this email most likely about? Respond with ONLY valid JSON:
             orders = (
                 await self.db.supabase.table("procurement_orders")
                 .select("id, wine_name")
+                .eq("restaurant_id", restaurant_id)
                 .eq("provider_id", provider_id)
                 .in_("status", ["pending", "approved", "ordered", "negotiating"])
                 .execute()
@@ -648,17 +910,22 @@ Respond with ONLY valid JSON:
     # ── Helper Methods ───────────────────────────────────────────────
 
     def _extract_email(self, from_header: str) -> Optional[str]:
-        """Extract email address from 'Name <email>' format"""
-        match = re.search(r"<([^>]+)>", from_header)
-        if match:
-            return match.group(1).lower()
-        if "@" in from_header:
-            return from_header.strip().lower()
-        return None
+        """The sender's address, or None when the From names no single one.
 
-    async def _find_provider_by_email(self, email: str) -> Optional[str]:
+        See ``sender_address`` (module level) for the rule and what it trusts.
         """
-        Find provider ID by contact email.
+        return sender_address(from_header)
+
+    async def _find_provider_by_email(
+        self, email: str, restaurant_id: Optional[str]
+    ) -> Optional[str]:
+        """
+        Find this house's provider ID by contact email.
+
+        QA round 25: both searches are scoped to the house the letter was
+        written to. Two houses may list one address (unique per
+        ``(restaurant_id, lower(contact_email))``), and the unscoped search
+        answered with the first row of any house. No house: no provider.
 
         OD-99: this used to call an RPC named `find_provider_by_email` first.
         No CREATE FUNCTION for it exists anywhere in this repository and
@@ -676,7 +943,8 @@ Respond with ONLY valid JSON:
           1. `contact_email` -- the plain column, matched case-insensitively.
           2. `primary_contact->>email` -- the JSONB the RPC was named for.
         """
-        if not email:
+        restaurant_id = (restaurant_id or "").strip()
+        if not email or not restaurant_id:
             return None
 
         normalized = email.strip().lower()
@@ -685,7 +953,8 @@ Respond with ONLY valid JSON:
             result = (
                 await self.db.supabase.table("providers")
                 .select("id, contact_email")
-                .ilike("contact_email", normalized)
+                .eq("restaurant_id", restaurant_id)
+                .ilike("contact_email", like_exactly(normalized))
                 .limit(1)
                 .execute()
             )
@@ -698,6 +967,7 @@ Respond with ONLY valid JSON:
             result = (
                 await self.db.supabase.table("providers")
                 .select("id")
+                .eq("restaurant_id", restaurant_id)
                 .eq("primary_contact->>email", normalized)
                 .limit(1)
                 .execute()
@@ -725,26 +995,6 @@ Respond with ONLY valid JSON:
             return None
         except Exception:
             return None
-
-    async def _get_restaurant_id(
-        self, order_id: Optional[str], provider_id: Optional[str]
-    ) -> Optional[str]:
-        """Get restaurant_id from order or provider"""
-        if order_id:
-            try:
-                result = (
-                    await self.db.supabase.table("procurement_orders")
-                    .select("restaurant_id")
-                    .eq("id", order_id)
-                    .limit(1)
-                    .execute()
-                )
-                if result.data:
-                    return result.data[0].get("restaurant_id")
-            except Exception:
-                pass
-        # Fallback to config
-        return self.raw_config.get("default_restaurant_id")
 
     async def _detect_intent(self, subject: str, body: str) -> str:
         """Intent detection with scarcity/urgency awareness"""

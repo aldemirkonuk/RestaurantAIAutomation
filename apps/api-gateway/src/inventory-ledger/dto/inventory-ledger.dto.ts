@@ -59,9 +59,19 @@ export class CreateInventoryTransactionDto {
   @IsUUID()
   inventoryId: string;
 
-  @ApiProperty({ description: "Wine ID" })
+  /**
+   * The library title, when the house item has one. Optional: the movement is
+   * keyed on the house item (`apply_stock_movement` reads the wine from the
+   * item itself), and a food or supply has no library title (ADR 0115). It is
+   * only carried into the change event.
+   */
+  @ApiPropertyOptional({
+    description:
+      "Library title of the item, when it has one. Not needed: the stock movement is keyed on inventoryId, and a food or supply has none.",
+  })
+  @IsOptional()
   @IsUUID()
-  wineId: string;
+  wineId?: string;
 
   @ApiProperty({ enum: TransactionType })
   @IsEnum(TransactionType)
@@ -188,6 +198,8 @@ export class GetTransactionsQueryDto {
   page?: number;
 
   @ApiPropertyOptional({ default: 50 })
+  // A query string arrives as text; without this a `limit=3` is refused.
+  @Type(() => Number)
   @IsInt()
   @Min(1)
   @Max(500)
@@ -220,8 +232,9 @@ export class InventoryTransactionResponseDto {
   @ApiProperty()
   inventoryId: string;
 
-  @ApiProperty()
-  wineId: string;
+  /** Null for a house item with no library title (a food or a supply). */
+  @ApiProperty({ nullable: true, type: String })
+  wineId: string | null;
 
   @ApiProperty({ enum: TransactionType })
   transactionType: TransactionType;
@@ -325,23 +338,36 @@ export class TransactionSummaryResponseDto {
   @ApiProperty()
   period: string;
 
-  @ApiProperty()
-  totalIn: number;
+  /** The one unit every movement in the window is in; null when they differ. */
+  @ApiProperty({ nullable: true, type: String })
+  unit: string | null;
 
-  @ApiProperty()
-  totalOut: number;
+  /** Null when the window holds more than one unit (see `byUnit`). */
+  @ApiProperty({ nullable: true, type: Number })
+  totalIn: number | null;
 
-  @ApiProperty()
-  netChange: number;
+  @ApiProperty({ nullable: true, type: Number })
+  totalOut: number | null;
+
+  @ApiProperty({ nullable: true, type: Number })
+  netChange: number | null;
 
   @ApiProperty()
   transactionCount: number;
 
+  /** The sums per unit (house item `uom`; "unknown" when it could not be read). */
   @ApiProperty()
-  byType: Record<string, { count: number; quantity: number }>;
+  byUnit: Record<
+    string,
+    { count: number; totalIn: number; totalOut: number; netChange: number }
+  >;
+
+  /** `quantity` is null for a type whose movements are in more than one unit. */
+  @ApiProperty()
+  byType: Record<string, { count: number; quantity: number | null }>;
 
   @ApiProperty()
-  bySource: Record<string, { count: number; quantity: number }>;
+  bySource: Record<string, { count: number; quantity: number | null }>;
 }
 
 // ============================================================================

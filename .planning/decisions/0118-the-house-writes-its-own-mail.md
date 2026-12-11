@@ -1656,3 +1656,24 @@ Validation: procurement gateway 74 suites / 1,423 passing tests (3 skipped), gat
 > either is outside one lane's worktree and was not done here. Not run this
 > pass either: a native/Expo build, the simulator, a vite build,
 > browser/visual checks, `pr-audit-gate`.
+
+## Amendment, 2026-12-03 (r111 mail-gap g1): a reply leaves from the mailbox their letter came to
+
+The session's call under the 2026-11-07 /goal. The one-sender rule stands for fresh letters and for
+released staff requests. A reply to a letter that came in through one of this house's own mailboxes
+(`procurement_conversations.mirrored_by_grant_id`) leaves through the sending grant of the person who
+connected that mailbox (`HouseSenderService.forGrant`): the grant itself when it can send, else that
+person's one live send grant in this house. The writer can choose "Send from the house's address
+instead" (`fromHouseChoice`). The house's choice stands, and the composer says why, when the letter
+came through the shared address, the mailbox no longer reads for this house, the person has no live
+send grant, the person has two unrecorded send grants (`ambiguous`), or the grants cannot be read.
+The hold is over the From: the seal args carry the address, or `grant:<id>` when none is recorded.
+
+A `gmail_send` grant records no address, so a send grant is called the same mailbox (`their_letter`)
+only when it is the reading grant or records the same address. Otherwise it is `same_person`, and the
+address their letter came to is never printed as its From line.
+
+Rejected: a free From picker, which reopens the one-sender rule for every letter; and always the
+house's choice, because the vendor then sees a stranger's address and the thread splits.
+Not done: proving a send grant and a read grant are one Google account (fetch the sent message id
+through the read grant); until then `same_person` is said as such.

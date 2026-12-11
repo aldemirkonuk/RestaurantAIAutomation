@@ -2,13 +2,23 @@ import {
   Injectable,
   Logger,
   HttpException,
+  BadRequestException,
   ConflictException,
   HttpStatus,
   Optional,
   Inject,
   forwardRef,
 } from "@nestjs/common";
+import { bucketActivity, houseZoneOrRefuse, readLedgerPages, type LedgerRow } from "./item-activity-days";
+import { readHouseThresholdMin } from "./house-par";
+import { readHouseMoneyCode } from "./house-stated-cost";
 import { DatabaseService } from "../database/database.service";
+import { readViewWhole } from "./read-view-whole";
+import { foldRollupByGood } from "./fold-rollup";
+
+// Kept importable from here for existing callers; it lives in its own module
+// so the pricing reads can use it without loading this service's graph.
+export { foldRollupByGood };
 import { OrchestratorService } from "../common/orchestrator/orchestrator.service";
 import { LowStockAlertsService } from "../notifications/low-stock-alerts.service";
 import { WineSubmissionsService } from "../wines/wine-submissions.service";
@@ -28,6 +38,16 @@ import {
   type HouseItemResearchView,
 } from "./house-item-research";
 import { classifyStock } from "../common/stock-status";
+import { seesHouseAmounts } from "../dashboard/amounts-for-role";
+import {
+  SETTLED_PRICES,
+  settledMovesFrom,
+  type SettledMove,
+  type SettledLot,
+  type SettledRow,
+} from "./settled-price-moves";
+
+import { POUR_MAX_ML, POUR_MIN_ML } from "../pricing/target-margin.service";
 import {
   CreateInventoryItemDto,
   UpdateInventoryItemDto,
@@ -37,7 +57,13 @@ import {
   BulkInventoryLineDto,
 } from "./dto/inventory.dto";
 
+/** Settled-price rows read per page, and pages (newest first) read for the list. */
+const SETTLED_PAGE = 1000;
+const SETTLED_READ_PAGES = 5;
+
 const ML_PER_OZ = 29.5735;
+/** A house item id's shape; anything else is refused before it reaches Postgres. */
+const UUID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function roundOz(ml: number): number {
   return Math.round((ml / ML_PER_OZ) * 10) / 10;
@@ -83,7 +109,12 @@ export class InventoryService {
     rollup?: Record<string, any>,
     locations?: any[],
     analytics?: Record<string, any>,
+    // G15: omitted = never read; false = read failed, so not 0 or [].
+    reads?: { rollup?: boolean; locations?: boolean },
+    settled?: SettledMove,
   ): Record<string, any> {
+    const rollupFailed = reads?.rollup === false;
+    const locationsFailed = reads?.locations === false;
     const wineBottleMl = row.master_wine_library?.bottle_size_ml ?? 750;
     const defaultPourMl = row.restaurants?.default_pour_ml ?? 150;
     const effectiveBottleSizeMl = row.bottle_size_ml ?? wineBottleMl;
@@ -115,6 +146,13 @@ export class InventoryService {
       row.master_wine_library?.retail_price_avg ?? null;
     const markupRatio: number | null = row.markup_ratio ?? null;
 
+    // The library's wine style, grape, drink kind, producer and vintage, so the
+    // list page need not ask /wines a second time for them. A column the join did not select is
+    // left undefined (and so off the wire); null means the library has none.
+    const lib: Record<string, any> | null = row.master_wine_library ?? null;
+    const libraryField = (column: string): string | null | undefined =>
+      lib && column in lib ? (lib[column] ?? null) : undefined;
+
     const result = { ...row };
     if (row.master_wine_library) delete result.master_wine_library;
     if (row.restaurants) delete result.restaurants;
@@ -126,6 +164,14 @@ export class InventoryService {
       // The library's own name, for search only. `wineName` stays the one
       // displayed value so no surface has to choose.
       libraryName,
+      libraryType: libraryField("primary_type"),
+      libraryGrape: libraryField("grape_variety"),
+      libraryKind: libraryField("beverage_kind"),
+      // The rest of what the page took from /wines: the producer and vintage
+      // (the inventory row has neither) and the library's own display name.
+      libraryProducer: libraryField("producer"),
+      libraryVintage: libraryField("vintage"),
+      libraryDisplayName: libraryField("display_name"),
       // Whether the house has actually set an alias, told apart from the
       // fallback: `wineName` is non-null either way, so without this a caller
       // cannot see that a name is the library's rather than the house's.
@@ -160,7 +206,7 @@ export class InventoryService {
       lotLiveQty: rollup?.live_qty ?? undefined,
       lotLocationCount: rollup?.live_location_count ?? undefined,
       // Phase 2 (2c) by-the-glass: total open-bottle ml across live lots.
-      openMl: rollup?.open_ml ?? 0,
+      openMl: rollupFailed ? undefined : (rollup?.open_ml ?? 0),
       // Phase 2 (2d/2e): velocity / days-of-cover / reorder / ABC / dead-stock.
       velocityPerDay: analytics?.velocity_per_day ?? undefined,
       daysOfCover: analytics?.days_of_cover ?? undefined,
@@ -169,52 +215,218 @@ export class InventoryService {
       abcClass: analytics?.abc_class ?? undefined,
       deadStock: analytics?.dead_stock ?? false,
       daysSinceSale: analytics?.days_since_sale ?? undefined,
+      // Where velocityPerDay comes from (days_of_stock_from_real_use):
+      // "sales" (the till drew it), "counts" (two counts and what moved
+      // between them; a food or supply the till never draws), or undefined
+      // (neither, so velocity is 0 and there is no cover). usageQty is what
+      // was used between usageSince and usageUntil, in the item's own unit.
+      usageSource: analytics?.usage_source ?? undefined,
+      usageSince: analytics?.usage_since ?? undefined,
+      usageUntil: analytics?.usage_until ?? undefined,
+      usageQty:
+        analytics?.usage_qty === null || analytics?.usage_qty === undefined
+          ? undefined
+          : Number(analytics.usage_qty),
+      // r104 g3: what the last two settled deliveries cost per unit (the
+      // "Price signals" chip). Absent = fewer than two settled deliveries.
+      // Cost figures: they travel with `wac` and leave with it.
+      lastSettledCost: settled?.last ?? undefined,
+      previousSettledCost: settled?.previous ?? undefined,
+      // r108 inventory-1: whether both settled costs hold tax the same way
+      // (net | gross_cost). Absent = mixed or not stated: not compared.
+      settledCostTaxBasis: settled?.basis ?? undefined,
       // Phase 2 multi-location: per-location live quantities ([{locationId, qty, wac}]).
-      locations: locations ?? [],
+      locations: locationsFailed ? undefined : (locations ?? []),
+      ...(reads?.rollup !== undefined ? { rollupReadable: reads.rollup } : {}),
+      ...(reads?.locations !== undefined
+        ? { locationsReadable: reads.locations }
+        : {}),
     };
   }
 
-  /** Phase 2: per-inventory WAC / on-hand / location spread derived from inventory_lots. */
+  /**
+   * r104 g3: each good's last two settled delivery costs, one house. Newest
+   * first, in pages, up to SETTLED_READ_PAGES of them (a house past that reads
+   * its newest rows, and the oldest goods' moves may be missing: `capped`).
+   * `ok: false` is a FAILED read, never an empty one (ADR 0020).
+   */
+  private async fetchSettledMoves(
+    restaurantId: string,
+  ): Promise<{ map: Map<string, SettledMove>; ok: boolean; capped: boolean }> {
+    try {
+      const client = this.dbService.getClient();
+      const pages = async <T,>(
+        page: (from: number, to: number) => PromiseLike<{ data: any; error: any; count?: number | null }>,
+      ) => {
+        const out: T[] = [];
+        let capped = false;
+        for (let n = 0; n < SETTLED_READ_PAGES; n += 1) {
+          const { data, error, count } = await page(out.length, out.length + SETTLED_PAGE - 1);
+          if (error) throw error;
+          const got = (data ?? []).length;
+          out.push(...((data ?? []) as T[]));
+          // The end is the exact count, not a short page: a server that caps a
+          // response below SETTLED_PAGE would otherwise stop the read at page 1.
+          if (typeof count === "number" ? out.length >= count : got < SETTLED_PAGE) break;
+          if (got === 0) break;
+          if (n === SETTLED_READ_PAGES - 1) capped = true;
+        }
+        return { rows: out, capped };
+      };
+      // Lots that settled at the door (a delivery finalised) and revaluations of
+      // lots since spent: a lot is deleted once used up, the revaluation stays.
+      const [revals, lots] = await Promise.all([
+        pages<SettledRow>((from, to) =>
+          client
+            .from("inventory_lot_revaluations")
+            .select("inventory_id, lot_id, source_order_id, new_unit_cost, new_cost_provenance, created_at, cost_tax_basis", {
+              count: "exact",
+            })
+            .eq("restaurant_id", restaurantId)
+            .in("new_cost_provenance", [...SETTLED_PRICES])
+            .order("created_at", { ascending: false })
+            .order("id", { ascending: false })
+            .range(from, to),
+        ),
+        // A cost booked final straight away (a manual receipt, a bulk receive,
+        // add-to-inventory) has no revaluation row: the lot is its only record.
+        pages<SettledLot>((from, to) =>
+          client
+            .from("inventory_lots")
+            .select("id, inventory_id, source_order_id, delivery_id, unit_cost, cost_provenance, received_at, cost_tax_basis", {
+              count: "exact",
+            })
+            .eq("restaurant_id", restaurantId)
+            .eq("cost_state", "final")
+            .in("cost_provenance", [...SETTLED_PRICES])
+            .order("received_at", { ascending: false })
+            .order("id", { ascending: false })
+            .range(from, to),
+        ),
+      ]);
+      const capped = revals.capped || lots.capped;
+      return { map: settledMovesFrom(revals.rows, lots.rows), ok: true, capped };
+    } catch (err: any) {
+      this.logger.warn(`fetchSettledMoves failed: ${err?.message}`);
+      return { map: new Map(), ok: false, capped: false };
+    }
+  }
+
+  /**
+   * Keys of the MAPPED list row that are dropped from the lean reply after the
+   * derived figures are computed (glassesPerBottle reads
+   * glasses_per_bottle_override, markupRatio reads markup_ratio, so these cannot
+   * go before mapping). Two kinds, both audited against apps/web/src and
+   * apps/mobile on 2026-11-27:
+   *  - LIST_DEAD_KEYS: no reader at all, dropped always. beverage_id is not here:
+   *    LIST_UNREAD_COLUMNS (#2241) owns it, and drops it before mapping.
+   *  - LIST_NULL_OMITTED_KEYS: the raw column is only ever read through
+   *    `normalizeInventoryItem` (`?? undefined`) or not at all, so absent and
+   *    null read the same; dropped only when null, so a house that fills
+   *    sku / provider_id still receives them.
+   * `lastCountedAt` is NOT here: four web readers compare it `=== null`.
+   */
+  static readonly LIST_DEAD_KEYS = [
+    "glasses_per_bottle_override",
+    "expected_delivery_date",
+    "storage_location_id",
+    "max_price",
+  ] as const;
+
+  static readonly LIST_NULL_OMITTED_KEYS = [
+    "negotiated_price",
+    "last_alerted_at",
+    "toast_item_guid",
+    "last_counted_at",
+    "physical_stock",
+    "threshold_max",
+    "last_sold_at",
+    "menu_section",
+    "target_price",
+    "markup_ratio",
+    "provider_id",
+    "identity_id",
+    "sku",
+  ] as const;
+
+  private withoutEmptyListKeys(item: Record<string, any>): Record<string, any> {
+    for (const k of InventoryService.LIST_DEAD_KEYS) delete item[k];
+    for (const k of InventoryService.LIST_NULL_OMITTED_KEYS) {
+      if (item[k] === null) delete item[k];
+    }
+    return item;
+  }
+
+  private withoutUnreadColumns(row: Record<string, any>): Record<string, any> {
+    const kept = { ...row };
+    for (const col of InventoryService.LIST_UNREAD_COLUMNS) delete kept[col];
+    return kept;
+  }
+
+  /** Phase 2: per-inventory WAC / on-hand / location spread. `ok: false` = failed read (G15). */
   private async fetchLotRollup(
     restaurantId: string,
-  ): Promise<Map<string, any>> {
+  ): Promise<{ ok: boolean; data: Map<string, any> }> {
     const map = new Map<string, any>();
     try {
       const client = this.dbService.getClient();
-      const { data } = await client
-        .from("inventory_lot_rollup")
-        .select(
-          "inventory_id, live_qty, shadow_qty, wac, has_invoice_cost, live_location_count, open_ml",
-        )
-        .eq("restaurant_id", restaurantId);
-      for (const r of data || []) map.set(r.inventory_id, r);
+      // Paged to the end (H-1): one unranged read stopped at 1,000 goods. The
+      // order is the view's whole grouping key (inventory_id, restaurant_id,
+      // master_wine_id; the restaurant is filtered), so a tie across a page
+      // edge cannot skip or repeat a row. The view has no `id` to order by.
+      const data = await readViewWhole(
+        "The lot rollup",
+        () =>
+          client
+            .from("inventory_lot_rollup")
+            .select(
+              "inventory_id, live_qty, shadow_qty, wac, wac_qty, has_invoice_cost, live_location_count, open_ml",
+              { count: "exact" },
+            )
+            .eq("restaurant_id", restaurantId),
+        ["inventory_id", "master_wine_id"],
+      );
+      // The view has one row per (good, master wine): a good linked to the
+      // library after it already held lots has two. Fold them to one row per
+      // good, or the last one read stands for all of them.
+      for (const [id, r] of foldRollupByGood(data)) map.set(id, r);
+      return { ok: true, data: map };
     } catch (err: any) {
       this.logger.warn(`fetchLotRollup failed: ${err?.message}`);
+      return { ok: false, data: new Map() };
     }
-    return map;
   }
 
   /** Phase 2 multi-location: per-inventory live lot quantities by location. */
   private async fetchLocationBreakdown(
     restaurantId: string,
-  ): Promise<Map<string, any[]>> {
+  ): Promise<{ ok: boolean; data: Map<string, any[]> }> {
     const map = new Map<string, any[]>();
     try {
       const client = this.dbService.getClient();
-      const { data } = await client
-        .from("inventory_location_breakdown")
-        .select("inventory_id, location_id, qty, wac")
-        .eq("restaurant_id", restaurantId)
-        .eq("stock_state", "live");
-      for (const r of data || []) {
+      // Paged to the end (H-1): one row per good per place, so one unranged
+      // read stopped at about 333 goods held in three places. The order is
+      // the view's whole grouping key, so every offset lands on the same row.
+      const data = await readViewWhole(
+        "The stock-by-place breakdown",
+        () =>
+          client
+            .from("inventory_location_breakdown")
+            .select("inventory_id, location_id, qty, wac", { count: "exact" })
+            .eq("restaurant_id", restaurantId)
+            .eq("stock_state", "live"),
+        ["inventory_id", "location_id", "master_wine_id"],
+      );
+      for (const r of data) {
         const arr = map.get(r.inventory_id) ?? [];
         arr.push({ locationId: r.location_id, qty: r.qty, wac: r.wac });
         map.set(r.inventory_id, arr);
       }
+      return { ok: true, data: map };
     } catch (err: any) {
       this.logger.warn(`fetchLocationBreakdown failed: ${err?.message}`);
+      return { ok: false, data: new Map() };
     }
-    return map;
   }
 
   /**
@@ -236,14 +448,21 @@ export class InventoryService {
     const map = new Map<string, any>();
     try {
       const client = this.dbService.getClient();
-      const { data, error } = await client
-        .from("inventory_analytics")
-        .select(
-          "inventory_id, velocity_per_day, days_of_cover, reorder_point, reorder_suggested, abc_class, dead_stock, days_since_sale",
-        )
-        .eq("restaurant_id", restaurantId);
-      if (error) throw error;
-      for (const r of data || []) map.set(r.inventory_id, r);
+      // Paged to the end (H-1); a read that cannot be made whole throws into
+      // the catch below and says `ok: false`, never a part read as the whole.
+      const data = await readViewWhole(
+        "The sales pace read",
+        () =>
+          client
+            .from("inventory_analytics")
+            .select(
+              "inventory_id, velocity_per_day, days_of_cover, reorder_point, reorder_suggested, abc_class, dead_stock, days_since_sale, usage_source, usage_since, usage_until, usage_qty",
+              { count: "exact" },
+            )
+            .eq("restaurant_id", restaurantId),
+        ["inventory_id"],
+      );
+      for (const r of data) map.set(r.inventory_id, r);
       return { map, ok: true };
     } catch (err: any) {
       this.logger.warn(`fetchAnalytics failed: ${err?.message}`);
@@ -251,26 +470,101 @@ export class InventoryService {
     }
   }
 
-  async getRestaurantInventory(restaurantId: string) {
+  /**
+   * Columns of `restaurant_inventory` that no web or mobile surface reads
+   * (re-checked by grep over apps/web/src and apps/mobile on 2026-11-25: zero
+   * references to either spelling). The agents read these straight from the
+   * database, never through this list. The house list leaves them out because
+   * most are null on every row and together they were about half of the
+   * 745 KB the page waits on. The MCP reader keeps the whole row.
+   */
+  static readonly LIST_UNREAD_COLUMNS = [
+    "expected_stock",
+    "in_transit_quantity",
+    "validation_max",
+    "buffer_window_minutes",
+    "inventory_state",
+    "last_alert_level",
+    "alert_count",
+    "last_manual_edit_at",
+    "last_manual_edit_by",
+    "manual_edit_reason",
+    "custom_price",
+    "last_purchase_price",
+    "margin_percentage",
+    "sales_velocity_30d",
+    "sales_velocity_7d",
+    "last_delivery_date",
+    "menu_position",
+    "deleted_at",
+    "is_optional_tracking",
+    "current_volume_ml",
+    "is_generic_bucket",
+    "velocity_weight",
+    "toast_menu_item_id",
+    "square_item_id",
+    "clover_item_id",
+    "internal_sku",
+    "pos_sku",
+    "sku_aliases",
+    "markup_classification",
+    "pour_size_confirmed_at",
+    "pour_size_confirmed_by",
+    "shelf_life_basis",
+    "shelf_life_days",
+    "shelf_life_days_set_at",
+    "shelf_life_days_set_by",
+    // r108-8: carried from #2193's audit (grep over apps/web/src, apps/mobile,
+    // packages/ui/src, 2026-11-27: no reader of either spelling).
+    "beverage_id",
+    "identity_provenance",
+  ] as const;
+
+  /**
+   * `viewer` is the caller's role when a person asked (the controller always
+   * passes it). A role whose policy does not see `money` gets no settled-cost
+   * figures and the gateway does not read them (ADR 0360 d9). A caller with no
+   * `viewer` is the gateway itself.
+   * `opts.lean` (the house list) leaves out LIST_UNREAD_COLUMNS.
+   */
+  async getRestaurantInventory(
+    restaurantId: string,
+    viewer?: { role?: string | null },
+    opts: { lean?: boolean } = {},
+  ) {
     this.logger.log(`Fetching inventory for restaurant: ${restaurantId}`);
-    const [data, rollup, locations, analytics] = await Promise.all([
+    const money = viewer === undefined || seesHouseAmounts(viewer.role);
+    const [data, rollup, locations, analytics, settled] = await Promise.all([
       this.dbService.getRestaurantInventory(restaurantId),
       this.fetchLotRollup(restaurantId),
       this.fetchLocationBreakdown(restaurantId),
       this.fetchAnalytics(restaurantId),
+      money
+        ? this.fetchSettledMoves(restaurantId)
+        : { map: new Map<string, SettledMove>(), ok: true, capped: false },
     ]);
-    return (data || []).map((row) => ({
-      ...this.mapInventoryItem(
-        row,
-        rollup.get(row.id),
-        locations.get(row.id),
+    return (data || []).map((row): Record<string, any> => {
+      const mapped = this.mapInventoryItem(
+        opts.lean ? this.withoutUnreadColumns(row) : row,
+        rollup.data.get(row.id),
+        locations.data.get(row.id),
         analytics.map.get(row.id),
-      ),
-      // Additive: every existing reader that does not know this field simply
-      // ignores it. `false` means the analytics join itself could not be
-      // read for this batch — not that this row has no analytics row.
-      analyticsReadable: analytics.ok,
-    }));
+        { rollup: rollup.ok, locations: locations.ok },
+        settled.map.get(row.id),
+      );
+      return {
+        ...(opts.lean ? this.withoutEmptyListKeys(mapped) : mapped),
+        // Additive: every existing reader that does not know this field simply
+        // ignores it. `false` means the analytics join itself could not be
+        // read for this batch — not that this row has no analytics row.
+        analyticsReadable: analytics.ok,
+        // r104 g3: false = the settled-price read failed, so "no price move" is
+        // unknown, not "none"; `settledCostsCapped` = only the newest rows were read.
+        ...(money
+          ? { settledCostsReadable: settled.ok, settledCostsCapped: settled.capped }
+          : {}),
+      };
+    });
   }
 
   /**
@@ -323,7 +617,7 @@ export class InventoryService {
       client
         .from("restaurant_inventory")
         .select(
-          `*, master_wine_library (*), restaurants (default_pour_ml, measurement_unit)`,
+          `*, master_wine_library (*), restaurants!restaurant_inventory_restaurant_id_fkey (default_pour_ml, measurement_unit)`,
         )
         .eq("restaurant_id", restaurantId)
         .eq("id", inventoryId)
@@ -334,8 +628,10 @@ export class InventoryService {
     return row.data
       ? this.mapInventoryItem(
           row.data,
-          rollup.get(inventoryId),
-          locations.get(inventoryId),
+          rollup.data.get(inventoryId),
+          locations.data.get(inventoryId),
+          undefined,
+          { rollup: rollup.ok, locations: locations.ok },
         )
       : null;
   }
@@ -361,15 +657,28 @@ export class InventoryService {
     performedBy?: string | null,
   ) {
     const client = this.dbService.getClient();
-    // pour_events.idempotency_key is now mandatory (spine repair, decision
-    // A12): a full unique constraint on a nullable column meant every
-    // key-less manual pour after the first collided on a duplicate NULL.
-    // Prefer the caller's key (stable across an offline retry); fall back to
-    // a server-generated one so this endpoint never 500s for a caller that
-    // hasn't been updated to send one yet — it simply loses retry-dedupe.
+    // pour_events.idempotency_key is mandatory (spine repair, decision A12),
+    // and only the CALLER's key survives a retry: a key minted here was new on
+    // every attempt, so a retried pour poured twice (recipes walk G19). A pour
+    // without one is refused before anything moves. Every in-repo caller sends
+    // one (apps/web services/api/inventory.ts recordPour mints it client-side).
     const idempotencyKey =
-      dto.idempotencyKey ??
-      `pour:${inventoryId}:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
+      typeof dto.idempotencyKey === "string" ? dto.idempotencyKey.trim() : "";
+    if (!idempotencyKey) {
+      throw new BadRequestException(
+        "A pour needs an idempotencyKey so a retry cannot pour twice. Nothing was poured.",
+      );
+    }
+    // Call F12: a pour is 10 to 500 ml, the house pour's own bounds. 10 lets a
+    // 20-25 ml spirit measure through and stops a 1 ml typo.
+    if (dto.pourMl !== undefined && dto.pourMl !== null) {
+      const ml = dto.pourMl;
+      if (!Number.isInteger(ml) || ml < POUR_MIN_ML || ml > POUR_MAX_ML) {
+        throw new BadRequestException(
+          `A pour is a whole number of ml between ${POUR_MIN_ML} and ${POUR_MAX_ML}; ${String(ml)} is not. Nothing was poured.`,
+        );
+      }
+    }
     // ADR 0141, Correction 2026-09-12. This path takes an inventory id from
     // the URL and hands it to a SQL wrapper that derives the house from the
     // item itself, so without this check a caller could move another
@@ -414,7 +723,7 @@ export class InventoryService {
       client
         .from("restaurant_inventory")
         .select(
-          `*, master_wine_library (*), restaurants (default_pour_ml, measurement_unit)`,
+          `*, master_wine_library (*), restaurants!restaurant_inventory_restaurant_id_fkey (default_pour_ml, measurement_unit)`,
         )
         .eq("restaurant_id", restaurantId)
         .eq("id", inventoryId)
@@ -436,8 +745,10 @@ export class InventoryService {
       item: row.data
         ? this.mapInventoryItem(
             row.data,
-            rollup.get(inventoryId),
-            locations.get(inventoryId),
+            rollup.data.get(inventoryId),
+            locations.data.get(inventoryId),
+            undefined,
+            { rollup: rollup.ok, locations: locations.ok },
           )
         : null,
     };
@@ -596,7 +907,7 @@ export class InventoryService {
       client
         .from("restaurant_inventory")
         .select(
-          `*, master_wine_library (*), restaurants (default_pour_ml, measurement_unit)`,
+          `*, master_wine_library (*), restaurants!restaurant_inventory_restaurant_id_fkey (default_pour_ml, measurement_unit)`,
         )
         .eq("restaurant_id", restaurantId)
         .eq("id", inventoryId)
@@ -615,8 +926,10 @@ export class InventoryService {
       item: row.data
         ? this.mapInventoryItem(
             row.data,
-            rollup.get(inventoryId),
-            locations.get(inventoryId),
+            rollup.data.get(inventoryId),
+            locations.data.get(inventoryId),
+            undefined,
+            { rollup: rollup.ok, locations: locations.ok },
           )
         : null,
       // ADR 0078: the count itself, including the case that used to be invisible
@@ -786,104 +1099,107 @@ export class InventoryService {
   }
 
   /**
-   * Activity for one inventory item, powering the row-expansion insight cards:
-   *   - daily: depletion per day for the last 14 days (velocity chart)
-   *   - heat:  7x8 matrix (Mon..Sun x 4pm..11pm) of depletion counts over the
-   *            last 28 days (busy-hours heatmap)
-   * Sourced from the inventory_transactions ledger; only outbound movements
-   * (sales, pours, negative adjustments) count as depletion.
+   * Activity for one inventory item, powering the row-expansion insight cards
+   * and the Usage card's 30-day evidence:
+   *   - daily:  depletion per house day for the last 14 days (velocity chart)
+   *   - heat:   7x8 matrix (Mon..Sun x 4pm..11pm, house clock) of depletion
+   *             over the last 28 days (busy-hours heatmap)
+   *   - days30: the last 30 house days, what left the shelf split by cause
+   *             (sold, written off, given away, found short, found over, other)
+   * Days and hours are the HOUSE's (restaurants.timezone, r111 g1); a house
+   * with no known zone is refused in words, never drawn in UTC.
    */
   async getItemActivity(restaurantId: string, itemId: string) {
     const client = this.dbService.getClient();
-    const since = new Date();
-    since.setDate(since.getDate() - 28);
 
-    const { data, error } = await client
-      .from("inventory_transactions")
-      .select("*")
-      .eq("restaurant_id", restaurantId)
-      .eq("inventory_id", itemId)
-      .gte("created_at", since.toISOString())
-      .order("created_at", { ascending: true })
-      .limit(2000);
+    const { data: house, error: houseError } = await client
+      .from("restaurants")
+      .select("timezone")
+      .eq("id", restaurantId)
+      .maybeSingle();
+    if (houseError) {
+      throw new Error(
+        `this house's time zone could not be read (${houseError.message}), so the days of item ${itemId}'s movements cannot be drawn.`,
+      );
+    }
+    const timeZone = houseZoneOrRefuse((house as { timezone?: unknown } | null)?.timezone);
+
+    const now = new Date();
+    // 31 days back covers the first of the 30 house days in any zone.
+    const since = new Date(now.getTime() - 31 * 24 * 3600 * 1000);
+
+    // Newest first, in pages, until the window is spent. One read capped at
+    // 2000 ascending rows silently dropped the NEWEST days of a pour-heavy
+    // good. Only the columns the sums use travel; id breaks ties so a page
+    // edge never repeats or skips a row that shares its moment.
+    const PAGE = 1000;
+    const MAX_PAGES = 50; // 50,000 movements in 31 days; past it the door says so.
+    const read = await readLedgerPages<LedgerRow>(
+      async (from, to) => {
+        const { data, error } = await client
+          .from("inventory_transactions")
+          .select("quantity_change, transaction_type, transaction_date, created_at")
+          .eq("restaurant_id", restaurantId)
+          .eq("inventory_id", itemId)
+          .gte("transaction_date", since.toISOString())
+          .order("transaction_date", { ascending: false })
+          .order("id", { ascending: false })
+          .range(from, to);
+        return { data: (data as LedgerRow[]) ?? null, error };
+      },
+      PAGE,
+      MAX_PAGES,
+    );
 
     // A FAILED READ IS NOT AN EMPTY LEDGER (ADR 0067). Returning zeroes here
     // made an outage indistinguishable from a shelf nothing had moved on.
-    if (error) {
-      this.logger.error(`getItemActivity ledger query failed: ${error.message}`);
+    if (read.error) {
+      this.logger.error(`getItemActivity ledger query failed: ${read.error.message}`);
       throw new Error(
-        `the movement history of item ${itemId} could not be read (${error.message}). Nothing is claimed about this shelf — an empty chart here would mean "nothing moved", which is not what we know.`,
+        `the movement history of item ${itemId} could not be read (${read.error.message}). Nothing is claimed about this shelf — an empty chart here would mean "nothing moved", which is not what we know.`,
       );
     }
 
-    const dayKey = (d: Date) => d.toISOString().slice(0, 10);
-    const outMap = new Map<string, number>();
-    const inMap = new Map<string, number>();
-    // heat[dow][slot]: dow 0=Mon..6=Sun, slot 0..7 = 16:00..23:00. Depletion
-    // only — the heatmap answers "when do we pour this", and a truck arriving
-    // at 17:00 is not a busy hour.
-    const heat: number[][] = Array.from({ length: 7 }, () => Array(8).fill(0));
-    let totalOut = 0;
-    let totalIn = 0;
-
-    const fourteenDaysAgo = new Date();
-    fourteenDaysAgo.setDate(fourteenDaysAgo.getDate() - 14);
-
-    for (const row of (data as any[]) || []) {
-      const qty = Number(row.quantity_change ?? row.quantity ?? 0);
-      if (!Number.isFinite(qty) || qty === 0) continue;
-      const type = String(row.transaction_type || "").toLowerCase();
-      // Sign is the classifier. The type list stays only because some depletion
-      // writers record a positive magnitude; dropping it would move numbers
-      // that were already being reported correctly.
-      const isOut = qty < 0 || ["sale", "pour", "glass_pour"].includes(type);
-      const magnitude = Math.abs(qty);
-      const ts = new Date(row.created_at);
-      const k = dayKey(ts);
-
-      if (isOut) {
-        totalOut += magnitude;
-        if (ts >= fourteenDaysAgo)
-          outMap.set(k, (outMap.get(k) ?? 0) + magnitude);
-        const dow = (ts.getDay() + 6) % 7; // Mon=0
-        const slot = ts.getHours() - 16;
-        if (slot >= 0 && slot < 8) heat[dow][slot] += magnitude;
-      } else {
-        // EVERY inbound writer, named or not: a delivery booking
-        // (`reference_type = 'delivery'`, `transaction_type = 'purchase'`), a
-        // manual adjustment, a transfer in. Before 2026-09-06 this branch did
-        // not exist and a booked delivery left no trace on this door at all.
-        totalIn += magnitude;
-        if (ts >= fourteenDaysAgo)
-          inMap.set(k, (inMap.get(k) ?? 0) + magnitude);
-      }
-    }
-
-    // Dense 14-day series (zero-filled) so the chart has a stable x-axis.
-    const daily: Array<{ date: string; out: number; in: number }> = [];
-    for (let i = 13; i >= 0; i--) {
-      const d = new Date();
-      d.setDate(d.getDate() - i);
-      const k = dayKey(d);
-      daily.push({ date: k, out: outMap.get(k) ?? 0, in: inMap.get(k) ?? 0 });
-    }
-
+    const b = bucketActivity(read.rows, timeZone, now);
     return {
-      daily,
-      heat,
-      totalOut28d: totalOut,
-      totalIn28d: totalIn,
+      daily: b.daily,
+      heat: b.heat,
+      totalOut28d: b.totalOut28d,
+      totalIn28d: b.totalIn28d,
+      days30: b.days30,
+      timeZone,
+      // True only past 50,000 movements in 31 days: the oldest ones are then
+      // missing from the totals, and the door says so rather than staying quiet.
+      truncated: read.truncated,
       // The door SAYS what it counted. A zeroed series means "these movements
       // did not happen", never "this kind of movement is not looked at".
       includes: {
         out: "movements off the shelf: any negative quantity_change, plus sale/pour/glass_pour rows recorded as a positive magnitude",
         in: "movements onto the shelf: any other positive quantity_change, including deliveries booked at the door (reference_type 'delivery'), manual adjustments and transfers in",
-        window: "28 days for the totals, the last 14 days for the daily series",
+        window: "28 days for the totals, the last 14 house days for the daily series, the last 30 house days for days30",
+        days30:
+          "sale = sold (voids net on their own day, so a day may be negative); waste = written off; comp = given away; adjustment, correction and reconciliation = found short or found over by sign; purchase, return, transfer and initial are not drawn",
+        other: b.otherTypes,
       },
     };
   }
 
+  /**
+   * One house item (B4 merge-train verify, 2026-12-05). A missing item was a
+   * 500 ("Cannot coerce the result to a single JSON object", `.single()` on no
+   * row) and a malformed id another ("invalid input syntax for type uuid"),
+   * both measured on the local stack. An id that is not a uuid is now a 400
+   * and an item this house does not hold a 404, each in words; only a failed
+   * read is a 500. The library's `name` is read too, so a titled wine with no
+   * house alias no longer answers `wineName: null`.
+   */
   async getInventoryItem(restaurantId: string, itemId: string) {
+    if (!UUID_SHAPE.test(itemId ?? "")) {
+      throw new HttpException(
+        `"${String(itemId ?? "").slice(0, 40)}" is not an item id, so nothing was read.`,
+        HttpStatus.BAD_REQUEST,
+      );
+    }
     const client = this.dbService.getClient();
 
     const { data, error } = await client
@@ -891,16 +1207,27 @@ export class InventoryService {
       .select(
         `
         *,
-        master_wine_library (bottle_size_ml),
-        restaurants (default_pour_ml, measurement_unit)
+        master_wine_library (bottle_size_ml, name),
+        restaurants!restaurant_inventory_restaurant_id_fkey (default_pour_ml, measurement_unit)
       `,
       )
       .eq("restaurant_id", restaurantId)
       .eq("id", itemId)
-      .single();
+      .maybeSingle();
 
-    if (error) throw error;
-    return data ? this.mapInventoryItem(data) : null;
+    if (error) {
+      throw new HttpException(
+        `The item could not be read: ${error.message}`,
+        HttpStatus.INTERNAL_SERVER_ERROR,
+      );
+    }
+    if (!data) {
+      throw new HttpException(
+        "This house holds no item with that id.",
+        HttpStatus.NOT_FOUND,
+      );
+    }
+    return this.mapInventoryItem(data);
   }
 
   /**
@@ -973,7 +1300,7 @@ export class InventoryService {
           })
           .eq("id", existing.id)
           .select(
-            `*, master_wine_library (name, bottle_size_ml), restaurants (default_pour_ml, measurement_unit)`,
+            `*, master_wine_library (name, bottle_size_ml), restaurants!restaurant_inventory_restaurant_id_fkey (default_pour_ml, measurement_unit)`,
           )
           .single();
 
@@ -1023,14 +1350,17 @@ export class InventoryService {
         const { data: freshReact } = await client
           .from("restaurant_inventory")
           .select(
-            `*, master_wine_library (*), restaurants (default_pour_ml, measurement_unit)`,
+            `*, master_wine_library (*), restaurants!restaurant_inventory_restaurant_id_fkey (default_pour_ml, measurement_unit)`,
           )
           .eq("id", existing.id)
           .single();
         const reactRollup = await this.fetchLotRollup(restaurantId);
         const reactMapped = this.mapInventoryItem(
           freshReact ?? reactivated,
-          reactRollup.get(existing.id),
+          reactRollup.data.get(existing.id),
+          undefined,
+          undefined,
+          { rollup: reactRollup.ok },
         );
         return reactPrice ? { ...reactMapped, priceChange: reactPrice } : reactMapped;
       }
@@ -1051,8 +1381,13 @@ export class InventoryService {
       master_wine_id: dto.wineId,
       provider_id: dto.providerId || null,
       stock_live: 0, // initial stock applied as a lot via apply_stock_movement below (lots = source of truth)
-      threshold_min: dto.thresholdMin || 6,
-      threshold_max: dto.thresholdMax || 24,
+      // `??`, not `||`: a par of 0 is the house saying "do not stock this"
+      // (a garnish, a wine being run down), and `|| 6` turned it into 6 (QA
+      // round 2, U-3). Only a par the caller left out gets the default.
+      threshold_min:
+        dto.thresholdMin ??
+        (await readHouseThresholdMin(this.dbService.getClient(), restaurantId)),
+      threshold_max: dto.thresholdMax ?? 24,
       toast_item_guid: dto.toastItemGuid || null,
       is_active: true,
       wine_name: masterWineName,
@@ -1078,7 +1413,7 @@ export class InventoryService {
         `
         *,
         master_wine_library (name, bottle_size_ml),
-        restaurants (default_pour_ml, measurement_unit)
+        restaurants!restaurant_inventory_restaurant_id_fkey (default_pour_ml, measurement_unit)
       `,
       )
       .single();
@@ -1126,12 +1461,18 @@ export class InventoryService {
     const { data: fresh } = await client
       .from("restaurant_inventory")
       .select(
-        `*, master_wine_library (*), restaurants (default_pour_ml, measurement_unit)`,
+        `*, master_wine_library (*), restaurants!restaurant_inventory_restaurant_id_fkey (default_pour_ml, measurement_unit)`,
       )
       .eq("id", data.id)
       .single();
     const rollup = await this.fetchLotRollup(restaurantId);
-    const mapped = this.mapInventoryItem(fresh ?? data, rollup.get(data.id));
+    const mapped = this.mapInventoryItem(
+      fresh ?? data,
+      rollup.data.get(data.id),
+      undefined,
+      undefined,
+      { rollup: rollup.ok },
+    );
     return price ? { ...mapped, priceChange: price } : mapped;
   }
 
@@ -1197,6 +1538,21 @@ export class InventoryService {
     const source = dto.source || "bulk_receive";
     const results: Array<Record<string, any>> = [];
 
+    // The house's par is read ONCE, before any line resolves, and only if some
+    // line states none of its own. Read per line and after resolveBulkLineWine
+    // had upserted a library row, a failed read orphaned that row under a
+    // message saying nothing was added, and cost one pooler round trip per
+    // line. A failed read refuses the whole request here (r102 review).
+    const housePar = dto.items.some((l) => l.thresholdMin == null)
+      ? await readHouseThresholdMin(this.dbService.getClient(), restaurantId)
+      : undefined;
+    // ADR 0405: the money a sheet's cost is kept in, read once and only when a
+    // createOnly line states a cost. A failed read refuses the whole request.
+    const houseMoney =
+      dto.createOnly === true && dto.items.some((l) => l.statedCost != null)
+        ? await readHouseMoneyCode(this.dbService.getClient(), restaurantId)
+        : null;
+
     for (let index = 0; index < dto.items.length; index++) {
       const line = dto.items[index];
       const wineName =
@@ -1211,6 +1567,9 @@ export class InventoryService {
           resolved.masterWineId,
           source,
           dto.reason,
+          housePar,
+          dto.createOnly === true,
+          houseMoney,
         );
         // A NEW row's price goes through the one writer, by the person
         // (receiveBulkLine no longer puts it in the insert). An existing
@@ -1244,6 +1603,9 @@ export class InventoryService {
           // library, so it became this venue's own wine. Reported so the
           // receiving screen can say that rather than implying a library hit.
           venueProvisional: resolved.provisional,
+          ...(dto.createOnly === true && line.statedCost != null
+            ? { costKept: outcome.costKept === true }
+            : {}),
         });
       } catch (error: any) {
         const message =
@@ -1269,6 +1631,7 @@ export class InventoryService {
       stockAdded: tally("stock_added"),
       reactivated: tally("reactivated"),
       failed: tally("failed"),
+      skipped: tally("skipped_existing") + tally("skipped_removed"),
       results,
     };
 
@@ -1356,6 +1719,12 @@ export class InventoryService {
   /**
    * Applies one resolved line: creates the inventory row, revives a soft-deleted
    * one, or tops up an active one, then books the bottles as a lot.
+   *
+   * createOnly (onboarding-r111-g2, a house's own sheet): an existing row,
+   * active or removed (`skipped_removed`), is returned as `skipped_existing` before any write, and
+   * no lot is booked for a new one. The resolve step can map a differently
+   * spelt sheet name onto a wine the house already keeps, so this is the only
+   * place "never overwritten" can be kept; a client-side name check cannot.
    */
   private async receiveBulkLine(
     restaurantId: string,
@@ -1363,9 +1732,12 @@ export class InventoryService {
     masterWineId: string,
     source: string,
     reason?: string,
-  ): Promise<{ status: string; inventoryId: string }> {
+    housePar?: number,
+    createOnly = false,
+    houseMoney: string | null = null,
+  ): Promise<{ status: string; inventoryId: string; costKept?: boolean }> {
     const client = this.dbService.getClient();
-    const qty = line.stockLive ?? 0;
+    const qty = createOnly ? 0 : (line.stockLive ?? 0);
 
     const { data: existing } = await client
       .from("restaurant_inventory")
@@ -1376,6 +1748,16 @@ export class InventoryService {
 
     let inventoryId: string;
     let status: string;
+    let costKept = false;
+
+    if (existing?.id && createOnly) {
+      // A removed good is told apart from a kept one: the sheet page says
+      // "removed; bring it back on Inventory" rather than "already on your list".
+      return {
+        status: existing.is_active ? "skipped_existing" : "skipped_removed",
+        inventoryId: existing.id,
+      };
+    }
 
     if (existing?.id) {
       const patch: Record<string, any> = {};
@@ -1406,7 +1788,10 @@ export class InventoryService {
         master_wine_id: masterWineId,
         provider_id: line.providerId || null,
         stock_live: 0, // lots are the source of truth; booked via the RPC below
-        threshold_min: line.thresholdMin ?? 6,
+        threshold_min:
+          line.thresholdMin ??
+          housePar ??
+          (await readHouseThresholdMin(client, restaurantId)),
         threshold_max: line.thresholdMax ?? 24,
         is_active: true,
       };
@@ -1419,6 +1804,14 @@ export class InventoryService {
       // writes them through set_house_menu_price by the person (priceOnAdd).
       if (line.storageLocationId !== undefined)
         insertData.storage_location_id = line.storageLocationId;
+      // ADR 0405: a sheet's cost, kept on the good it creates, in the house's
+      // money. Not a lot: the first count books it, once.
+      const keepsCost =
+        createOnly && line.statedCost != null && houseMoney !== null;
+      if (keepsCost) {
+        insertData.stated_cost = line.statedCost;
+        insertData.stated_cost_currency = houseMoney;
+      }
 
       // The venue's own label wins (ADR 0130). This used to read the library
       // row's name and store THAT, which is how "House White Wine" came back
@@ -1452,6 +1845,7 @@ export class InventoryService {
 
       inventoryId = created.id;
       status = "created";
+      costKept = keepsCost;
     }
 
     if (qty > 0) {
@@ -1487,14 +1881,16 @@ export class InventoryService {
       }
     }
 
-    return { status, inventoryId };
+    return { status, inventoryId, costKept };
   }
 
   async getInventorySummary(restaurantId: string) {
-    const rawInventory =
-      await this.dbService.getRestaurantInventory(restaurantId);
+    // Neither read needs the other's answer, so they are asked together.
+    const [rawInventory, rawLowStock] = await Promise.all([
+      this.dbService.getRestaurantInventory(restaurantId),
+      this.dbService.getLowStockItems(restaurantId),
+    ]);
     const inventory = rawInventory ?? [];
-    const rawLowStock = await this.dbService.getLowStockItems(restaurantId);
     const lowStock = rawLowStock ?? [];
 
     const totalItems = inventory.length;
@@ -1723,7 +2119,7 @@ export class InventoryService {
         `
         *,
         master_wine_library (*),
-        restaurants (default_pour_ml, measurement_unit)
+        restaurants!restaurant_inventory_restaurant_id_fkey (default_pour_ml, measurement_unit)
       `,
       )
       .eq("restaurant_id", restaurantId)
@@ -1794,11 +2190,15 @@ export class InventoryService {
             restaurant_id: restaurantId,
             inventory_id: itemId,
             wine_id: oldItem?.master_wine_id || null,
-            old_stock_live: oldItem?.stock_live ?? 0,
+            // Unread old row: null, not 0 -- a made-up old count is as wrong
+            // as a made-up par.
+            old_stock_live: oldItem?.stock_live ?? null,
             new_stock_live: dto.stockLive,
-            old_shadow_stock: oldItem?.shadow_stock ?? 0,
+            old_shadow_stock: oldItem?.shadow_stock ?? null,
             new_shadow_stock: dto.shadowStock ?? oldItem?.shadow_stock ?? 0,
-            threshold_min: oldItem?.threshold_min ?? 6,
+            // r104 (ADR 0372): the old row can be unread; a made-up 6 here told
+            // the Buffer Manager a par nobody set. Unknown goes out as null.
+            threshold_min: oldItem?.threshold_min ?? null,
             source: "manual_override",
             timestamp: new Date().toISOString(),
           },
@@ -1838,7 +2238,13 @@ export class InventoryService {
     }
 
     const rollup = await this.fetchLotRollup(restaurantId);
-    const mapped = this.mapInventoryItem(data, rollup.get(itemId));
+    const mapped = this.mapInventoryItem(
+      data,
+      rollup.data.get(itemId),
+      undefined,
+      undefined,
+      { rollup: rollup.ok },
+    );
     // Said, not implied: "unchanged" and "stale" are different answers from
     // "changed", and the page tells the manager which one happened.
     return priceChange ? { ...mapped, priceChange } : mapped;
@@ -1920,7 +2326,7 @@ export class InventoryService {
         `
         *,
         master_wine_library (bottle_size_ml),
-        restaurants (default_pour_ml, measurement_unit)
+        restaurants!restaurant_inventory_restaurant_id_fkey (default_pour_ml, measurement_unit)
       `,
       )
       .single();
@@ -2024,7 +2430,7 @@ export class InventoryService {
           vintage,
           bottle_size_ml
         ),
-        restaurants (default_pour_ml, measurement_unit)
+        restaurants!restaurant_inventory_restaurant_id_fkey (default_pour_ml, measurement_unit)
       `,
       )
       .eq("restaurant_id", restaurantId)
@@ -2117,7 +2523,7 @@ export class InventoryService {
         `
         *,
         master_wine_library (bottle_size_ml),
-        restaurants (default_pour_ml, measurement_unit)
+        restaurants!restaurant_inventory_restaurant_id_fkey (default_pour_ml, measurement_unit)
       `,
       )
       .single();

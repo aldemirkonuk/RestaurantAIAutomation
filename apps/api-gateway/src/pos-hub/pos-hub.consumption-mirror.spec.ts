@@ -27,6 +27,12 @@ function makeDb(insertResult: (row: Row) => { error: any }) {
         select: () => q,
         eq: () => q,
         in: () => q,
+        // the sale-cost lots read is filtered, ordered and limited at the source
+        gt: () => q,
+        not: () => q,
+        neq: () => q,
+        order: () => q,
+        limit: () => q,
         upsert: async (row: Row) => {
           if (table === "wine_consumption_log") upserts.push(row);
           return { error: null };
@@ -102,7 +108,7 @@ describe("PosHubService — the consumption mirror against the real index (ADR 0
       consumption_type: "bottle",
       quantity: 2,
       source: "pos",
-      notes: "pos:generic_webhook:chk-mirror-1:item-1:0",
+      notes: "pos:generic_webhook:chk-mirror-1:item-1||90.0000:#0",
     });
     expect(errorSpy).not.toHaveBeenCalled();
   });

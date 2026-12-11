@@ -21,10 +21,11 @@ import React, {
   useMemo,
   type ReactNode,
 } from 'react'
-import { io, Socket } from 'socket.io-client'
+import type { Socket } from 'socket.io-client'
 import { toast } from 'sonner'
 import { useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../contexts/AuthContext'
+import { errorTracking } from './error-tracking'
 import { queryKeys } from './query-keys'
 import { onSessionRenewed } from './sessionRenewed'
 
@@ -460,11 +461,19 @@ export function WebSocketProvider({
   useEffect(() => {
     console.log('🔌 Initializing WebSocket connection...')
     
-    if (!authToken || !resolvedUserId) {
+    // No house, no socket: the house's room is what a socket is for, and a
+    // session in no house (a first sign-in, before the first house exists) has
+    // nothing to listen to. Opening one anyway was refused at the gateway and
+    // re-opened on every reload (r65 F2). It opens when a house does.
+    if (!authToken || !resolvedUserId || !resolvedRestaurantId) {
       setConnectionState(ConnectionState.DISCONNECTED)
       return
     }
 
+    // The socket client (about 90 KB of source) is fetched only here, once a
+    // signed-in person in a house needs a socket; a signed-out visit, the
+    // landing and /register never download it.
+    const open = (io: typeof import('socket.io-client').io) => {
     const newSocket = io(`${config.url}/ws`, {
       auth: { token: authToken },
       transports: ['websocket', 'polling'],
@@ -893,6 +902,29 @@ export function WebSocketProvider({
       stopHeartbeat()
       newSocket.removeAllListeners()
       newSocket.close()
+    }
+    }
+
+    let cancelled = false
+    let close: (() => void) | undefined
+    import('socket.io-client').then(
+      ({ io }) => {
+        if (!cancelled) close = open(io)
+      },
+      (err: unknown) => {
+        // No socket client, no live updates; never an unhandled rejection.
+        // Pages still read over HTTP. A new token, person or house runs this
+        // effect again, and that run fetches the client again.
+        const error = err instanceof Error ? err : new Error(String(err))
+        errorTracking.captureException(error, { type: 'socket_client_unavailable' })
+        if (cancelled) return
+        setConnectionState(ConnectionState.ERROR)
+        setLastError(`The live connection could not load: ${error.message}`)
+      },
+    )
+    return () => {
+      cancelled = true
+      close?.()
     }
   }, [config.url, resolvedUserId, authToken, resolvedRestaurantId, queryClient])
 

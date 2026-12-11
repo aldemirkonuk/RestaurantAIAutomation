@@ -30,7 +30,9 @@ function feed(opts: {
   const client: any = {
     from: (table: string) => {
       const b: any = {};
-      for (const m of ["select", "order", "limit", "insert", "eq", "gte", "in", "is", "gt", "neq"]) b[m] = () => b;
+      // "range": /pricing/advice reads the house a page at a time (perf p3 s7); one page under
+      // 1,000 rows ends the read, so answering every page with the whole table is one page.
+      for (const m of ["select", "order", "limit", "range", "insert", "eq", "gte", "in", "is", "gt", "neq"]) b[m] = () => b;
       b.maybeSingle = async () =>
         table === "restaurants" ? { data: opts.house, error: null } : { data: null, error: null };
       b.then = (resolve: any, reject: any) => {
@@ -39,7 +41,9 @@ function feed(opts: {
           r = opts.inventoryError
             ? { data: null, error: { message: opts.inventoryError } }
             : { data: opts.inventory, error: null };
-        if (table === "inventory_lot_rollup") r = { data: opts.rollup, error: null };
+        // The cost rollup is read whole with an exact count on every page
+        // (read-view-whole.ts); one page holds every row here.
+        if (table === "inventory_lot_rollup") r = { data: opts.rollup, error: null, count: opts.rollup.length };
         if (table === "house_price_locks") r = { data: opts.locks ?? [], error: null };
         if (table === "restaurant_menus")
           r = opts.menusError ? { data: null, error: { message: opts.menusError } } : { data: opts.menus ?? [], error: null };
@@ -115,6 +119,17 @@ describe("the recommendations feed advises toward the house's target margin (ADR
       expect.objectContaining({ inventoryId: "inv-a", kind: "bottle", state: "raise", price: 50, advisedPrice: 57.14, targetPct: 65, gapPct: expect.closeTo(-12.5, 6) }),
     ]);
     expect(out.priceAdviceReadable).toBe(true);
+  });
+
+  it("[REVERT-FAILS] withMargin: false never reads the price advice: no margin_to_target card, no price beside a margin, and the feed says it was not read", async () => {
+    const svc = feed({ house: SET, inventory: [WINE], rollup: ROLLUP }) as any;
+    const adviseHouse = jest.spyOn(svc.marginAdvice, "adviseHouse");
+    const out = await svc.getRecommendations("r-1", { withMargin: false });
+    expect(adviseHouse).not.toHaveBeenCalled();
+    expect(out.recommendations.find((r: any) => r.ruleKey === "margin_to_target")).toBeUndefined();
+    expect(JSON.stringify(out)).not.toContain("currentMarginPct");
+    expect(out.priceAdviceReadable).toBe(false);
+    expect(out.sourcesUnread).toEqual(expect.arrayContaining(["price advice", "menu engineering"]));
   });
 
   it("says the cost gap out loud rather than implying those wines are fine", async () => {

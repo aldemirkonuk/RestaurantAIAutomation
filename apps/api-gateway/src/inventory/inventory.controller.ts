@@ -10,6 +10,7 @@ import {
   HttpException,
   HttpStatus,
   UseGuards,
+  UseInterceptors,
 } from "@nestjs/common";
 import { ApiTags, ApiOperation, ApiResponse, ApiParam } from "@nestjs/swagger";
 import { InventoryService } from "./inventory.service";
@@ -28,12 +29,17 @@ import {
   UnmappedToastItemResponseDto,
   CreateAuctionLotRecordDto,
   AuctionLotRecordResponseDto,
+  RecordPourDto,
 } from "./dto/inventory.dto";
 import { AuctionLotRecordsService } from "./auction-lot-records.service";
+import { WithholdCostFromStaffInterceptor } from "./inventory-cost-for-role";
 
 @ApiTags("inventory")
 @Controller("inventory")
 @UseGuards(JwtAuthGuard)
+// Staff read stock, not cost: every answer here reaches a role that does not
+// see money with its cost fields null (inventory-cost-for-role.ts).
+@UseInterceptors(WithholdCostFromStaffInterceptor)
 export class InventoryController {
   constructor(
     private readonly inventoryService: InventoryService,
@@ -148,9 +154,16 @@ export class InventoryController {
   @Get(":restaurantId")
   @ApiOperation({ summary: "Get all inventory items for a restaurant" })
   @ApiResponse({ status: 200, description: "Returns all inventory items" })
-  async getRestaurantInventory(@Param("restaurantId") restaurantId: string) {
+  async getRestaurantInventory(
+    @Param("restaurantId") restaurantId: string,
+    @CurrentUser() user?: { role?: string },
+  ) {
     try {
-      return await this.inventoryService.getRestaurantInventory(restaurantId);
+      return await this.inventoryService.getRestaurantInventory(
+        restaurantId,
+        { role: user?.role },
+        { lean: true },
+      );
     } catch (error) {
       const msg =
         error?.message || String(error) || "Failed to fetch inventory";
@@ -261,6 +274,9 @@ export class InventoryController {
     try {
       return await this.inventoryService.getInventoryItem(restaurantId, itemId);
     } catch (error) {
+      // The service's 400 (not an id) and 404 (no such item here) keep their
+      // status; before, every one of them left this route as a 500.
+      if (error instanceof HttpException) throw error;
       throw new HttpException(
         error.message || "Failed to fetch inventory item",
         HttpStatus.INTERNAL_SERVER_ERROR,
@@ -489,15 +505,7 @@ export class InventoryController {
   async recordPour(
     @Param("restaurantId") restaurantId: string,
     @Param("itemId") itemId: string,
-    @Body()
-    dto: {
-      pours?: number;
-      pourMl?: number | null;
-      locationId?: string | null;
-      source?: string;
-      reason?: string;
-      idempotencyKey?: string | null;
-    },
+    @Body() dto: RecordPourDto,
     @CurrentUser() user?: { userId?: string },
   ) {
     try {

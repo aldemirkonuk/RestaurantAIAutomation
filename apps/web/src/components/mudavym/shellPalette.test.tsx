@@ -11,6 +11,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 vi.mock('../../services/api/client', () => ({
   apiClient: { get: vi.fn(() => Promise.reject(new Error('not in this test'))) },
@@ -109,7 +110,7 @@ describe('counterPaletteRows — the counter as palette rows', () => {
     expect(rows.map((r) => r.id)).toEqual(['counter-orders-o-1', 'counter-unread-threads']);
     expect(rows[0].title).toBe('Kermit Lynch — Chablis');
     expect(rows[0].subtitle).toContain('Seal');
-    expect(rows[1].title).toBe('Replies waiting · not read');
+    expect(rows[1].title).toBe('Vendors waiting for a reply · not read');
     // Never a zero for the register that did not answer.
     expect(rows[1].title).not.toMatch(/\b0\b/);
 
@@ -159,12 +160,16 @@ describe('roomPaletteRows — the one rooms table', () => {
 
 function mountPalette(value: ShellPaletteValue | null) {
   const onClose = vi.fn();
+  // The palette reads the inventory list for its goods (usePaletteGoods), so it needs a query client.
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
-    <MemoryRouter initialEntries={['/orders']}>
-      <ShellPaletteContext.Provider value={value}>
-        <CommandPalette open onClose={onClose} />
-      </ShellPaletteContext.Provider>
-    </MemoryRouter>,
+    <QueryClientProvider client={qc}>
+      <MemoryRouter initialEntries={['/orders']}>
+        <ShellPaletteContext.Provider value={value}>
+          <CommandPalette open onClose={onClose} />
+        </ShellPaletteContext.Provider>
+      </MemoryRouter>
+    </QueryClientProvider>,
   );
   return { onClose };
 }
@@ -185,7 +190,7 @@ describe('the palette under the shell', () => {
     });
     const options = screen.getAllByRole('option');
     expect(options[0].textContent).toContain('Kermit Lynch — Chablis');
-    expect(options[1].textContent).toContain('Replies waiting · not read');
+    expect(options[1].textContent).toContain('Vendors waiting for a reply · not read');
     expect(screen.getByText('On the counter')).toBeTruthy();
     expect(screen.getByText('Rooms')).toBeTruthy();
     // The rooms are the table's words, not the legacy list's.

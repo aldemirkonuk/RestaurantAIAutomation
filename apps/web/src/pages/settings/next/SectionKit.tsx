@@ -266,6 +266,9 @@ export function CertaintyTag({ value }: { value: Certainty }) {
   );
 }
 
+/** The least width a settings question keeps beside its control (see Row). */
+export const ROW_LABEL_MIN = '12rem';
+
 export function Row({
   label, consequence, provenance, control, children, tone, cert,
 }: {
@@ -282,12 +285,17 @@ export function Row({
     <div
       data-cert={cert}
       style={{
-        display: 'flex', alignItems: 'flex-start', gap: 16, padding: '13px 0',
+        // Wraps (merge train B5, 375 px walk): with the control column unable
+        // to shrink, a wide control (the digest's hour, urgency, address and
+        // Record) pushed past the row's right edge and squeezed the question
+        // to 0 px. The question now keeps at least ROW_LABEL_MIN, and a
+        // control that does not fit beside it moves under it, kept right.
+        display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', columnGap: 16, rowGap: 8, padding: '13px 0',
         borderTop: '1px solid var(--paper-2)',
         background: tone === 'grave' ? 'var(--seal-tint)' : undefined,
       }}
     >
-      <div style={{ flex: 1, minWidth: 0 }}>
+      <div style={{ flex: `1 1 ${ROW_LABEL_MIN}`, minWidth: 0 }}>
         <p style={{ fontFamily: SANS, fontSize: 13.5, fontWeight: 600, color: 'var(--ink-1)', margin: 0 }}>
           {cert && <CertaintyTag value={cert} />} {label}
         </p>
@@ -297,7 +305,7 @@ export function Row({
         {provenance && <ProvenanceLine {...provenance} />}
         {children}
       </div>
-      {control && <div style={{ flexShrink: 0, paddingTop: 2 }}>{control}</div>}
+      {control && <div style={{ flexShrink: 0, maxWidth: '100%', marginLeft: 'auto', paddingTop: 2 }}>{control}</div>}
     </div>
   );
 }

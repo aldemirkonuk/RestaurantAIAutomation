@@ -13,21 +13,26 @@ import {
   BadRequestException,
   UnauthorizedException,
   UseGuards,
+  Optional,
 } from "@nestjs/common";
 import { ApiTags, ApiOperation, ApiResponse, ApiHeader } from "@nestjs/swagger";
 import { ConfigService } from "@nestjs/config";
 import { CommunicationsService } from "./communications.service";
 import { GmailService } from "./gmail.service";
 import { SmsService } from "./sms.service";
+import type { gmail_v1 } from "googleapis";
 import { GmailWatchService } from "./gmail-watch.service";
 import { GmailPushAuthService } from "./gmail-push-auth.service";
 // The one Gmail MIME walk, shared with the house-inbox reader. See gmail-mime.ts.
 import {
   extractEmailContent as extractGmailContent,
+  fromHeader,
   MAX_ATTACHMENTS_PER_MESSAGE,
   MAX_ATTACHMENT_B64_LEN,
+  inboundHeaderMap,
 } from "./gmail-mime";
 import { OrchestratorService } from "../common/orchestrator/orchestrator.service";
+import { receivingHouse } from "./shared-mailbox-house";
 import { DatabaseService } from "../database/database.service";
 import {
   LowStockAlertDto,
@@ -41,7 +46,47 @@ import { Public } from "../auth/decorators/public.decorator";
 import { CurrentUser } from "../auth/decorators/current-user.decorator";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
 import { NonProductionGuard } from "./guards/non-production.guard";
+import { ingressAuthenticationResults } from "./sender-authentication";
 import { assertInventoryBelongsToRestaurant } from "../common/tenant/assert-inventory-belongs-to-restaurant";
+import { houseFromName } from "./house-from-name";
+import {
+  HouseSenderService,
+  type HouseSenderIdentity,
+} from "./letters/house-sender.service";
+
+/**
+ * `perHouse` for one house, from its resolved sender (batch review of #1050):
+ * true only when a letter written in Communications may actually leave from a
+ * line of the house's own. The order-mail clause is the same on every branch.
+ */
+export function perHouseSender(
+  identity: Pick<HouseSenderIdentity, "kind" | "sendable" | "address"> | null,
+): { supported: boolean; reason: string } {
+  const orders =
+    "Order letters leave from this shared address either way, so the vendor's reply comes back to a mailbox Mudavym always reads.";
+  if (!identity || identity.kind === "unknown") {
+    return {
+      supported: false,
+      reason: `Whether this house has a mailbox of its own that letters may leave from could not be read just now. ${orders}`,
+    };
+  }
+  if (identity.sendable && identity.kind === "mudavym_subdomain") {
+    return {
+      supported: true,
+      reason: `Letters this house writes in Communications leave from ${identity.address}, the house's own line on Mudavym's sending domain. ${orders}`,
+    };
+  }
+  if (identity.sendable) {
+    return {
+      supported: true,
+      reason: `Letters this house writes in Communications leave from ${identity.address ?? "a mailbox a member of this house connected (its address was not recorded)"}, the house's own connected mailbox chosen on the mail setup page. ${orders}`,
+    };
+  }
+  return {
+    supported: false,
+    reason: `This house has no connected mailbox that may send, so a letter written in Communications cannot leave yet: connect one on the mail setup page. ${orders}`,
+  };
+}
 
 @ApiTags("Communications")
 /**
@@ -88,6 +133,9 @@ export class CommunicationsController {
     private readonly configService: ConfigService,
     private readonly databaseService: DatabaseService,
     private readonly gmailPushAuthService: GmailPushAuthService,
+    // Optional only for the specs that build the controller by hand; Nest
+    // always provides it (CommunicationsModule). It answers `perHouse`.
+    @Optional() private readonly houseSender?: HouseSenderService,
   ) {
     // Parse comma-separated emails from MANAGER_EMAIL
     const emailConfig = this.configService.get<string>("MANAGER_EMAIL") || "";
@@ -119,10 +167,21 @@ export class CommunicationsController {
    * nobody's, but one setting shared by every house here.
    *
    * The founder settled the direction on 2026-09-03 — a house gets its own
-   * mailbox, or a Mudavym subdomain — and neither is built: there is no
-   * per-restaurant sender column, no domain, and no DNS. `perHouse.supported`
-   * is therefore `false` with the reason, and the page's control is disabled
-   * carrying that sentence rather than a hopeful one of its own.
+   * mailbox, or a Mudavym subdomain. The own-mailbox half is built: a letter
+   * written in /communications leaves from the mailbox chosen on the mail
+   * setup page (`HouseSenderService`, `GET communications/mail-setup`). Until
+   * 2026-11-11 this route still said `perHouse.supported: false`, "no
+   * per-restaurant sender exists" (gap G12) — false since that shipped. It
+   * now reads the asking house's own sender (`perHouseSender`): `supported`
+   * is true only when a letter may really leave from a line of the house's
+   * own, and a house with no sending mailbox, or one whose grants could not
+   * be read, is told so rather than told it has one.
+   *
+   * What stays on the shared address is ORDER mail (the procurement sender):
+   * it leaves from here, with the house's name in From (gap G3), because its
+   * replies must come back to a mailbox Mudavym always reads. `orderMail`
+   * says that, with the exact name a vendor sees, so a page never implies
+   * every letter leaves from the house's own mailbox.
    */
   @Get("sender-identity")
   @ApiOperation({
@@ -133,13 +192,16 @@ export class CommunicationsController {
     description:
       "`scope: \"deployment\"` means one mailbox shared by every restaurant on this deployment. No credential is returned in any shape.",
   })
-  senderIdentity(): {
+  async senderIdentity(
+    @CurrentUser() user?: { restaurantId?: string; userId?: string },
+  ): Promise<{
     address: string | null;
     scope: "deployment" | "house";
     configuredBy: string;
     resolvedFromProfile: boolean;
     perHouse: { supported: boolean; reason: string };
-  } {
+    orderMail: { address: string; fromName: string; words: string };
+  }> {
     // The RESOLVED address where one exists (Gmail reports the profile's own
     // address at init), falling back to the variable, falling back to the
     // hardcoded default the service itself uses. Three steps, because a page
@@ -148,15 +210,39 @@ export class CommunicationsController {
     const resolved = this.gmailService.getSenderEmail();
     const configured =
       this.configService.get<string>("GMAIL_SENDER_EMAIL") ?? null;
+    const address = resolved || configured || "notifications@mudavym.com";
+    // The name in an order letter's From. A failed or missing read is the
+    // service's own default, said as such, never a guess.
+    const houseName = user?.restaurantId
+      ? await houseFromName(this.databaseService.supabase, user.restaurantId)
+      : undefined;
+    const fromName = houseName ?? "Mudavym";
+    // Whether THIS house has a line of its own (gap G12, batch review of
+    // #1050): read from its grants, never asserted. A failed read is said as
+    // unknown, not as "supported".
+    let identity: HouseSenderIdentity | null = null;
+    if (this.houseSender && user?.restaurantId) {
+      identity = await this.houseSender
+        .resolve(user.restaurantId, user.userId ?? "")
+        .catch((err: any) => {
+          this.logger.warn(
+            `sender-identity: the house sender could not be resolved (${err?.message ?? err})`,
+          );
+          return null;
+        });
+    }
     return {
-      address: resolved || configured || "notifications@mudavym.com",
+      address,
       scope: "deployment",
       configuredBy: "GMAIL_SENDER_EMAIL",
       resolvedFromProfile: Boolean(resolved),
-      perHouse: {
-        supported: false,
-        reason:
-          "No per-restaurant sender exists: there is no sender column on any table, no verified domain, and no DNS. The direction is decided (a house's own mailbox, or a Mudavym subdomain) and neither is built, so this house's letters leave from the deployment's shared address.",
+      perHouse: perHouseSender(identity),
+      orderMail: {
+        address,
+        fromName,
+        words: houseName
+          ? `Order letters leave from ${address}, shared by every restaurant here, and a vendor sees them as from "${houseName}".`
+          : `Order letters leave from ${address}, shared by every restaurant here, and a vendor sees them as from "Mudavym": this house's name could not be read.`,
       },
     };
   }
@@ -1241,76 +1327,7 @@ export class CommunicationsController {
         "wineops.ai@gmail.com";
 
       for (const msg of newMessages) {
-        const headers = msg.payload?.headers || [];
-        const from =
-          headers.find((h) => h.name?.toLowerCase() === "from")?.value || "";
-        const subject =
-          headers.find((h) => h.name?.toLowerCase() === "subject")?.value || "";
-        const messageId =
-          headers.find((h) => h.name?.toLowerCase() === "message-id")?.value ||
-          "";
-        const inReplyTo =
-          headers.find((h) => h.name?.toLowerCase() === "in-reply-to")?.value ||
-          "";
-        const references =
-          headers.find((h) => h.name?.toLowerCase() === "references")?.value ||
-          "";
-
-        // Skip our own outbound emails
-        if (from.includes(senderEmail)) {
-          continue;
-        }
-
-        this.logger.log(
-          `Inbound email: from=${from}, subject=${subject}, gmailId=${msg.id}`,
-        );
-
-        // Extract body (recursively — the text nests under multipart when an
-        // attachment is present) plus any image/PDF attachments (e.g. a receipt).
-        const { text: extractedText, attachmentRefs } =
-          this.extractEmailContent(msg.payload);
-        let bodyText = extractedText;
-        if (!bodyText && msg.payload?.body?.data) {
-          bodyText = Buffer.from(msg.payload.body.data, "base64url").toString(
-            "utf-8",
-          );
-        }
-        const attachments = attachmentRefs.length
-          ? await this.collectAttachments(msg.id!, attachmentRefs)
-          : [];
-        if (attachments.length) {
-          bodyText =
-            `${bodyText}\n\n[Attachments: ${attachments.map((a) => a.filename).join(", ")}]`.trim();
-        }
-
-        // Publish to RabbitMQ for EmailParsingAgent to process
-        try {
-          await this.orchestratorService.publishEvent(
-            "email.events",
-            "email.inbound.received",
-            {
-              gmail_message_id: msg.id,
-              gmail_thread_id: msg.threadId,
-              from,
-              subject,
-              body: bodyText,
-              attachments,
-              message_id_header: messageId,
-              in_reply_to: inReplyTo,
-              references,
-              received_at: new Date().toISOString(),
-              headers: Object.fromEntries(
-                headers
-                  .filter((h) => h.name && h.value)
-                  .map((h) => [h.name!.toLowerCase(), h.value]),
-              ),
-            },
-          );
-        } catch (pubErr) {
-          this.logger.error(
-            `Failed to publish inbound email to RabbitMQ: ${pubErr}`,
-          );
-        }
+        await this.relayInboundGmail(msg, senderEmail, "push");
       }
 
       return { status: "processed", messages: newMessages.length } as any;
@@ -1389,70 +1406,12 @@ export class CommunicationsController {
       for (const id of ids) {
         const fullMsg = await this.gmailWatchService.getMessage(id);
         if (!fullMsg) continue;
-
-        const headers = fullMsg.payload?.headers || [];
-        const from =
-          headers.find((h) => h.name?.toLowerCase() === "from")?.value || "";
-        const subject =
-          headers.find((h) => h.name?.toLowerCase() === "subject")?.value || "";
-        const messageIdHeader =
-          headers.find((h) => h.name?.toLowerCase() === "message-id")?.value ||
-          "";
-        const inReplyTo =
-          headers.find((h) => h.name?.toLowerCase() === "in-reply-to")?.value ||
-          "";
-        const references =
-          headers.find((h) => h.name?.toLowerCase() === "references")?.value ||
-          "";
-
-        if (senderEmail && from.includes(senderEmail)) continue;
-
-        const { text: extractedText, attachmentRefs } =
-          this.extractEmailContent(fullMsg.payload);
-        let bodyText = extractedText;
-        if (!bodyText && fullMsg.payload?.body?.data) {
-          bodyText = Buffer.from(
-            fullMsg.payload.body.data,
-            "base64url",
-          ).toString("utf-8");
-        }
-        const attachments = attachmentRefs.length
-          ? await this.collectAttachments(fullMsg.id!, attachmentRefs)
-          : [];
-        if (attachments.length) {
-          bodyText =
-            `${bodyText}\n\n[Attachments: ${attachments.map((a) => a.filename).join(", ")}]`.trim();
-        }
-
-        try {
-          await this.orchestratorService.publishEvent(
-            "email.events",
-            "email.inbound.received",
-            {
-              gmail_message_id: fullMsg.id,
-              gmail_thread_id: fullMsg.threadId,
-              from,
-              subject,
-              body: bodyText,
-              attachments,
-              message_id_header: messageIdHeader,
-              in_reply_to: inReplyTo,
-              references,
-              received_at: new Date().toISOString(),
-              headers: Object.fromEntries(
-                headers
-                  .filter((h) => h.name && h.value)
-                  .map((h) => [h.name!.toLowerCase(), h.value]),
-              ),
-            },
-          );
-          processed++;
-          this.logger.log(
-            `Force-fetched inbound email: from=${from}, subject=${subject}, gmail_id=${fullMsg.id}`,
-          );
-        } catch (pubErr) {
-          this.logger.error(`Failed to publish force-fetched email: ${pubErr}`);
-        }
+        const relayed = await this.relayInboundGmail(
+          fullMsg,
+          senderEmail,
+          "force-fetch",
+        );
+        if (relayed === "published") processed++;
       }
 
       // Update historyId to current so next push notification works correctly
@@ -1462,6 +1421,109 @@ export class CommunicationsController {
     } catch (err: any) {
       this.logger.error(`Force-fetch failed: ${err?.message}`);
       return { status: "error", error: err?.message };
+    }
+  }
+
+  /**
+   * Relay one message fetched from the shared Gmail inbox to the parsing agent,
+   * unless it is our own outbound letter. One body for the Pub/Sub push and the
+   * operator force-fetch (they were two copies of these 80 lines until
+   * 2026-12-06).
+   *
+   * Why a method (CodeQL js/user-controlled-bypass on B5, 2026-12-06, the
+   * session's call): the alert read the push handler's `if (!message?.data)`
+   * as a check that guards `ingressAuthenticationResults`. It is not a check:
+   * the push is admitted by `gmailPushAuthService.verifyPushRequest` (a
+   * Google-signed OIDC token, audience and service account checked server
+   * side, refused when either is unset) before the body is read, and the
+   * headers whose verdict is read here come from Gmail's API, not from the
+   * request. Rejected: renaming or aliasing the verdict reader to slip the
+   * query's name heuristic (hides the signal and fixes nothing), and leaving
+   * the copies (the skip test had already drifted between them).
+   */
+  private async relayInboundGmail(
+    msg: gmail_v1.Schema$Message,
+    senderEmail: string,
+    via: "push" | "force-fetch",
+  ): Promise<"skipped" | "published" | "failed"> {
+    const headers = msg.payload?.headers || [];
+    // Every From header, not the first (QA round 22, N-1).
+    const from = fromHeader(headers);
+    const subject =
+      headers.find((h) => h.name?.toLowerCase() === "subject")?.value || "";
+    const messageId =
+      headers.find((h) => h.name?.toLowerCase() === "message-id")?.value || "";
+    const inReplyTo =
+      headers.find((h) => h.name?.toLowerCase() === "in-reply-to")?.value || "";
+    const references =
+      headers.find((h) => h.name?.toLowerCase() === "references")?.value || "";
+
+    // Skip our own outbound letters. An empty sender skips nothing (an empty
+    // string is in every From).
+    if (senderEmail && from.includes(senderEmail)) return "skipped";
+
+    this.logger.log(
+      `Inbound email (${via}): from=${from}, subject=${subject}, gmailId=${msg.id}`,
+    );
+
+    // Extract body (recursively — the text nests under multipart when an
+    // attachment is present) plus any image/PDF attachments (e.g. a receipt).
+    const { text: extractedText, attachmentRefs } = this.extractEmailContent(
+      msg.payload,
+    );
+    let bodyText = extractedText;
+    if (!bodyText && msg.payload?.body?.data) {
+      bodyText = Buffer.from(msg.payload.body.data, "base64url").toString(
+        "utf-8",
+      );
+    }
+    const attachments = attachmentRefs.length
+      ? await this.collectAttachments(msg.id!, attachmentRefs)
+      : [];
+    if (attachments.length) {
+      bodyText =
+        `${bodyText}\n\n[Attachments: ${attachments.map((a) => a.filename).join(", ")}]`.trim();
+    }
+
+    // The house this letter was written to (QA round 25): the shared mailbox
+    // belongs to no house, so the event carries the one `receivingHouse`
+    // finds, or null, and a consumer that gets null attributes nothing. The
+    // force-fetch caller's own house is not used: whoever recovers the shared
+    // mailbox recovers every house's letters.
+    const house = await receivingHouse(this.databaseService.supabase, {
+      from,
+      gmailThreadId: msg.threadId,
+    });
+
+    try {
+      await this.orchestratorService.publishEvent(
+        "email.events",
+        "email.inbound.received",
+        {
+          restaurant_id: house.restaurantId,
+          house_resolution: house.how,
+          gmail_message_id: msg.id,
+          gmail_thread_id: msg.threadId,
+          from,
+          subject,
+          body: bodyText,
+          attachments,
+          message_id_header: messageId,
+          in_reply_to: inReplyTo,
+          references,
+          received_at: new Date().toISOString(),
+          headers: inboundHeaderMap(headers),
+          // Gmail's own verdict with its authserv-id checked (#996); the map
+          // above keeps the first Authentication-Results line (#2288).
+          ingress_authentication_results: ingressAuthenticationResults(headers),
+        },
+      );
+      return "published";
+    } catch (pubErr) {
+      this.logger.error(
+        `Failed to publish inbound email (${via}) to RabbitMQ: ${pubErr}`,
+      );
+      return "failed";
     }
   }
 

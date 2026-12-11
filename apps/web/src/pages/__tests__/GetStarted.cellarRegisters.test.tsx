@@ -20,6 +20,9 @@ vi.mock('../../services/api/client', () => ({
 vi.mock('../../components/brand/BrandMark', () => ({
   BrandMark: () => <span>Mudavym</span>,
 }))
+// The setup-question line (r111 onboarding-g4) has its own suite; it reads
+// the data-terms query, which this suite renders without a QueryClient.
+vi.mock('../../components/onboarding/SetupQuestion', () => ({ SetupQuestion: () => null }))
 
 import GetStarted from '../GetStarted'
 
@@ -30,7 +33,7 @@ describe('GetStarted — cellar registers left onboarding (ADR 0213)', () => {
         <GetStarted />
       </MemoryRouter>,
     )
-    expect(screen.getByRole('heading', { name: /Welcome, Selin/ })).toBeInTheDocument()
+    expect(screen.getByText(/Welcome, Selin\./)).toBeInTheDocument()
     expect(screen.queryByTestId('onboarding-cellar-registers')).toBeNull()
     expect(screen.queryByTestId('activate-cellar-registers')).toBeNull()
     expect(screen.queryByLabelText('Wines register')).toBeNull()

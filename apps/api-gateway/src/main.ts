@@ -4,8 +4,9 @@ import { SwaggerModule, DocumentBuilder } from "@nestjs/swagger";
 import { NestExpressApplication } from "@nestjs/platform-express";
 import * as fs from "fs";
 import { AppModule } from "./app.module";
-import { buildCorsOrigins } from "./cors-origins";
+import { buildCorsOrigins, CORS_EXPOSED_HEADERS } from "./cors-origins";
 import { maybeExportOpenApi } from "./openapi-export";
+import { compressionMiddleware } from "./common/compression.middleware";
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
@@ -20,6 +21,7 @@ async function bootstrap() {
     cors: {
       origin: buildCorsOrigins(),
       credentials: true,
+      exposedHeaders: CORS_EXPOSED_HEADERS,
     },
   });
 
@@ -47,6 +49,9 @@ async function bootstrap() {
   const bodyLimit = process.env.MAX_REQUEST_BODY_SIZE || "15mb";
   app.useBodyParser("json", { limit: bodyLimit });
   app.useBodyParser("urlencoded", { limit: bodyLimit, extended: true });
+
+  // Gzip the big JSON answers (an inventory read is ~760 KB, ~19 KB gzipped).
+  app.use(compressionMiddleware);
 
   // Global validation pipe
   app.useGlobalPipes(

@@ -1,10 +1,12 @@
-## A line with no price is written as a price of 0 — OPEN — 2026-11-01
+## A line with no price is written as a price of 0 — CLOSED 2026-12-04 (r57 D5, 730d00559, train B2) — 2026-11-01
 
 Filed by `fix/pos-lines-carry-unit-price`, found while answering PR #712's CI gate at `07cbda755` (comment 6552434159, correctness: what `price` means on a line).
 
 **What is true.** Every adapter writes `price: … ?? 0` (`apps/api-gateway/src/pos-hub/pos-adapters.ts`), and `CanonicalItem.price` is a `number` (`pos-types.ts:18`). So a line whose POS gave no price is stored as one that sold for nothing, and `public.pos_item_sales` (PR #712) adds it to sales as 0 rather than counting it unreadable. Measured on production 2026-11-01: 0 of 40,732 lines carry a zero or non-numeric price (`csv_import` 40,133, `generic_webhook` 599), so no figure is wrong today. Re-run: `select count(*) filter (where jsonb_typeof(l->'price') <> 'number' or l->'price' = '0'::jsonb) from pos_checks c, jsonb_array_elements(c.items) l`; a claims row cannot, since the claims runner is static and has no production read.
 
 **What closes it.** `CanonicalItem.price` becomes `number | null`, the adapters write null for an absent price, and every reader of `pos_checks.items` is checked to treat null as unknown. Claim `POS-LINE-PRICE-MAY-BE-UNKNOWN` (open) fails the build once the type allows null, so this entry is struck when it does.
+
+**Closed 2026-12-04.** r57 D5 (`730d00559`, carried by merge-train batch B2) made `CanonicalItem.price` `number | null` and the adapters read an absent price as null (`num`/`cents` in `pos-adapters.ts`); `pos_item_sales` counts a null price unreadable. The claim is now resolved.
 
 ## A Square or Clover line's sale leaves out its modifiers and line discounts — OPEN — 2026-11-01
 

@@ -1,0 +1,145 @@
+import { NotFoundException, ServiceUnavailableException } from "@nestjs/common";
+import { resolveZone } from "../calendar/zoned-time";
+
+/**
+ * A drink's till sales over the last 30 house days (r112 inventory g2), for
+ * the 'Sold (30 days)' card on its sheet.
+ *
+ * The figures are the database's: `recipe_sales_by_day` (migration
+ * a_drinks_sales_are_read_by_house_day) sums pos_checks.items by the
+ * cocktail_id stamped at ingest, closed and unvoided checks of this house
+ * only, comped lines as given, a negative qty netted on its own day. It
+ * returns ONE jsonb value for every drink, so no read here is cut at 1,000
+ * rows. Quantities only: every role that reads the sheet may read this.
+ *
+ * The days are the HOUSE's (restaurants.timezone, the rule #2756 uses for a
+ * good's Usage days). A house with no known zone is unread, never drawn in
+ * UTC. A failed read is `{ readable: false, reason }`, never zero.
+ */
+
+export const SOLD_DAYS = 30;
+export const SOLD_SOURCE =
+  "Counted from the till as each sale was rung: closed checks only, voided checks left out, comped serves counted as given.";
+export const DRINK_NOT_THIS_HOUSE = "That drink is not one of this house's.";
+export const SOLD_UNREAD = "This drink could not be read just now. Try again in a moment.";
+
+type Client = { from: (t: string) => any; rpc: (name: string, args: Record<string, unknown>) => any };
+
+/** [sold, given, unread lines] for one house day. */
+export type DayCell = [number, number, number];
+/** cocktail_id -> yyyy-mm-dd -> cell, as the database returns it. */
+export type SalesByDay = Map<string, Map<string, DayCell>>;
+
+export interface SoldDay {
+  day: string;
+  sold: number;
+  given: number;
+  unread: number;
+}
+
+export type RecipeSold =
+  | {
+      readable: true;
+      zone: string;
+      from: string;
+      to: string;
+      days: SoldDay[];
+      totals: { sold: number; given: number; unread: number };
+      source: string;
+    }
+  | { readable: false; reason: string };
+
+/** The calendar date `instant` falls on in `zone`, as yyyy-mm-dd. */
+export function houseDate(instant: Date, zone: string): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).format(instant);
+}
+
+/** yyyy-mm-dd plus `n` calendar days (a date, not an instant: no zone, no DST). */
+export function addDays(day: string, n: number): string {
+  const d = new Date(`${day}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+/** The house's zone, or a sentence saying why its days cannot be cut. */
+export async function readHouseZone(client: Client, restaurantId: string): Promise<{ zone: string } | { reason: string }> {
+  const { data, error } = await client.from("restaurants").select("timezone").eq("id", restaurantId).maybeSingle();
+  if (error) return { reason: `This house's time zone could not be read (${error.message}).` };
+  const raw = (data as { timezone?: unknown } | null)?.timezone;
+  const zone = resolveZone(typeof raw === "string" ? raw : null);
+  if (zone) return { zone };
+  return {
+    reason:
+      typeof raw === "string" && raw.trim()
+        ? `"${raw.trim()}" is not a time zone this server knows, so the house's days cannot be cut. Set the house's time zone in Settings.`
+        : "This house has no time zone set, so its days are not guessed as UTC. Set the house's time zone in Settings.",
+  };
+}
+
+const num = (v: unknown): number => {
+  const n = typeof v === "number" ? v : Number(v);
+  return Number.isFinite(n) ? n : 0;
+};
+
+/** Every drink's sales by house day between two house dates, inclusive. Throws a sentence on a failed read. */
+export async function readSalesByDay(client: Client, restaurantId: string, zone: string, from: string, to: string): Promise<SalesByDay> {
+  const { data, error } = await client.rpc("recipe_sales_by_day", { p_restaurant: restaurantId, p_zone: zone, p_from: from, p_to: to });
+  if (error) throw new Error(`The till's sales could not be read (${error.message}).`);
+  if (data === null || typeof data !== "object" || Array.isArray(data)) throw new Error("The till's sales came back in a shape this server does not read.");
+  const out: SalesByDay = new Map();
+  for (const [drink, days] of Object.entries(data as Record<string, unknown>)) {
+    const m = new Map<string, DayCell>();
+    for (const [day, cell] of Object.entries((days ?? {}) as Record<string, unknown>)) {
+      const c = Array.isArray(cell) ? cell : [];
+      m.set(day, [num(c[0]), num(c[1]), num(c[2])]);
+    }
+    out.set(drink, m);
+  }
+  return out;
+}
+
+/** The last 30 house days ending today, every day present (a day with no sale is 0, because it was read). */
+export async function readRecipeSold(client: Client, restaurantId: string, cocktailId: string, now: Date = new Date()): Promise<RecipeSold> {
+  const own = await client
+    .from("cocktails")
+    .select("id")
+    .eq("id", cocktailId)
+    .eq("restaurant_id", restaurantId)
+    .is("deleted_at", null)
+    .maybeSingle();
+  if (own.error) throw new ServiceUnavailableException(SOLD_UNREAD);
+  if (!own.data) throw new NotFoundException(DRINK_NOT_THIS_HOUSE);
+
+  const z = await readHouseZone(client, restaurantId);
+  if ("reason" in z) return { readable: false, reason: z.reason };
+  const to = houseDate(now, z.zone);
+  const from = addDays(to, -(SOLD_DAYS - 1));
+  let sales: SalesByDay;
+  try {
+    sales = await readSalesByDay(client, restaurantId, z.zone, from, to);
+  } catch (e) {
+    return { readable: false, reason: e instanceof Error ? e.message : String(e) };
+  }
+  const mine = sales.get(cocktailId) ?? new Map<string, DayCell>();
+  const days: SoldDay[] = [];
+  const totals = { sold: 0, given: 0, unread: 0 };
+  for (let i = 0; i < SOLD_DAYS; i++) {
+    const day = addDays(from, i);
+    const [sold, given, unread] = mine.get(day) ?? [0, 0, 0];
+    days.push({ day, sold, given, unread });
+    totals.sold += sold;
+    totals.given += given;
+    totals.unread += unread;
+  }
+  // Sums of fractional serves are kept to the thousandth, never drift (0.1 + 0.2).
+  const r = (n: number) => Math.round(n * 1000) / 1000;
+  return {
+    readable: true,
+    zone: z.zone,
+    from,
+    to,
+    days,
+    totals: { sold: r(totals.sold), given: r(totals.given), unread: totals.unread },
+    source: SOLD_SOURCE,
+  };
+}

@@ -115,17 +115,22 @@ export function computeMatch(input: MatchInput): MatchResult {
   const creditDue =
     rejectedQty > 0 || overbilledVsShip || (hasInvoice && (invoiceQty as number) > billableReceived)
 
-  const unitsOwed = hasInvoice
-    ? Math.max(0, (invoiceQty as number) - (billableReceived - rejectedQty))
-    : 0
+  // The gateway's engine, line for line (api-gateway invoice-match.ts; #1427, #1395):
+  // the units owed back are the billed ones not kept as billed goods, so
+  // 0 <= unitsOwed <= invoiceQty and a credit is never more than the bill.
+  const usableBilled = Math.max(0, acceptedQty - freeGoodsQty)
+  const unitsOwed = hasInvoice ? Math.max(0, (invoiceQty as number) - usableBilled) : 0
   const creditAmount =
     hasInvoice && invoiceUnitPrice != null && unitsOwed > 0
       ? Math.round(unitsOwed * invoiceUnitPrice * 100) / 100
       : null
 
+  // A bottle claimed back is not also a cost (r28 G6, #1395): the good bottles
+  // carry the bill and the charges less what is claimed back.
+  const claimedBack = hasInvoice && invoiceUnitPrice != null ? unitsOwed * invoiceUnitPrice : 0
   const effectiveUnitCost =
     hasInvoice && invoiceUnitPrice != null && acceptedQty > 0
-      ? ((invoiceQty as number) * invoiceUnitPrice + allocatedCharges) / acceptedQty
+      ? ((invoiceQty as number) * invoiceUnitPrice + allocatedCharges - claimedBack) / acceptedQty
       : null
 
   const summary = (() => {

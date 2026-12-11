@@ -10,6 +10,8 @@ import {
   SwitchCamera,
 } from 'lucide-react'
 import { SCAN_ACCEPT, isScannable, resetFileInput } from '../../lib/uploadAccept'
+import { assessSource, type FrameFlag } from '../../lib/frame-quality'
+import { FrameQualityRow } from './FrameQualityRow'
 
 const ORCHESTRATOR_URL =
   import.meta.env?.VITE_AGENT_ORCHESTRATOR_URL ||
@@ -51,6 +53,21 @@ interface CameraCaptureProps {
   onFileUpload: (imageBase64: string) => void
   enableLiveDetection?: boolean
   useCameraModal?: boolean
+  /**
+   * The start panel's words. The defaults are the wine-menu scanner's; an
+   * owner's first menu (MenuScanUpload) says its own, with no engineering
+   * note and no "AI" (r33 walk: /get-started showed "Scan Wine Menu", "live AI
+   * detection" and the OCR model list to a new owner).
+   */
+  heading?: string
+  intro?: string
+  showPipeline?: boolean
+  /**
+   * 'spread' draws the start panel in the onboarding spread's paper and seal
+   * (mdv-* classes) instead of the scanner's indigo; r111: a failed menu
+   * read left an indigo card beside the page's own drop box.
+   */
+  tone?: 'default' | 'spread'
 }
 
 export function CameraCapture({
@@ -58,6 +75,10 @@ export function CameraCapture({
   onFileUpload,
   enableLiveDetection = true,
   useCameraModal = false,
+  heading = 'Scan Wine Menu',
+  intro = 'Use your camera for live AI detection, or upload a menu photo or PDF for full analysis.',
+  showPipeline = true,
+  tone = 'default',
 }: CameraCaptureProps) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -74,6 +95,13 @@ export function CameraCapture({
   const [boundingBoxes, setBoundingBoxes] = useState<BoundingBox[]>([])
   const [facingMode, setFacingMode] = useState<'user' | 'environment'>('environment')
   const [isCapturing, setIsCapturing] = useState(false)
+  // A photo the quality check flagged waits here for Retake or Send anyway.
+  // The check never blocks: it holds the send for one tap, nothing more.
+  const [held, setHeld] = useState<{
+    base64: string
+    cause: FrameFlag
+    source: 'camera' | 'file'
+  } | null>(null)
   const [wsConnected, setWsConnected] = useState(false)
   const [cameraModalOpen, setCameraModalOpen] = useState(false)
   const [isStartingCamera, setIsStartingCamera] = useState(false)
@@ -374,6 +402,13 @@ export function CameraCapture({
 
       const base64 = canvas.toDataURL('image/jpeg', 0.9).split(',')[1]
 
+      const verdict = assessSource(canvas, canvas.width, canvas.height)
+      if (verdict?.cause) {
+        // Keep the camera running so Retake is one tap.
+        setHeld({ base64, cause: verdict.cause, source: 'camera' })
+        return
+      }
+
       stopCamera()
       if (useCameraModal) setCameraModalOpen(false)
       onCapture(base64)
@@ -403,7 +438,20 @@ export function CameraCapture({
     reader.onload = () => {
       const result = reader.result as string
       const base64 = result.includes(',') ? result.split(',')[1] : result
-      onFileUpload(base64)
+      if (!file.type.startsWith('image/')) {
+        onFileUpload(base64)
+        return
+      }
+      // Images only: a PDF has no pixels to judge here. A photo that cannot
+      // be decoded is sent as before; the check never blocks.
+      const img = new Image()
+      img.onload = () => {
+        const verdict = assessSource(img, img.naturalWidth, img.naturalHeight)
+        if (verdict?.cause) setHeld({ base64, cause: verdict.cause, source: 'file' })
+        else onFileUpload(base64)
+      }
+      img.onerror = () => onFileUpload(base64)
+      img.src = result
     }
     reader.onerror = () => setCameraError(`Could not read "${file.name}". Try another file.`)
     reader.readAsDataURL(file)
@@ -411,6 +459,29 @@ export function CameraCapture({
     // selection fires no change event at all.
     resetFileInput(input)
   }
+
+  const retakeHeld = () => {
+    const was = held?.source
+    setHeld(null)
+    if (was === 'file') fileInputRef.current?.click()
+  }
+
+  const sendHeldAnyway = () => {
+    if (!held) return
+    const { base64, source } = held
+    setHeld(null)
+    if (source === 'camera') {
+      stopCamera()
+      if (useCameraModal) setCameraModalOpen(false)
+      onCapture(base64)
+    } else {
+      onFileUpload(base64)
+    }
+  }
+
+  const qualityRow = (
+    <FrameQualityRow cause={held?.cause ?? null} onRetake={retakeHeld} onSendAnyway={sendHeldAnyway} />
+  )
 
   const cameraLiveView = (
     <div className="flex-1 flex flex-col">
@@ -478,6 +549,8 @@ export function CameraCapture({
           )}
         </AnimatePresence>
       </div>
+
+      {qualityRow}
 
       {/* Camera controls */}
       <div className="px-4 py-4">
@@ -547,30 +620,40 @@ export function CameraCapture({
         /* Camera not active - show start options */
         <div className="flex-1 flex flex-col items-center justify-center p-8">
           <div className="text-center max-w-md">
-            <div className="w-20 h-20 bg-indigo-100 rounded-2xl mx-auto mb-4 flex items-center justify-center">
-              <Camera className="w-10 h-10 text-indigo-600" />
-            </div>
-            <h3 className="text-xl font-semibold text-gray-900 mb-2">Scan Wine Menu</h3>
-            <p className="text-gray-500 mb-6">
-              Use your camera for live AI detection, or upload a menu photo or PDF for full analysis.
-            </p>
+            {tone === 'default' && (
+              <div className="w-20 h-20 bg-indigo-100 rounded-2xl mx-auto mb-4 flex items-center justify-center">
+                <Camera className="w-10 h-10 text-indigo-600" />
+              </div>
+            )}
+            <h3 className={tone === 'spread' ? 'mdv-spread-drop-title mb-2' : 'text-xl font-semibold text-gray-900 mb-2'}>{heading}</h3>
+            <p className={tone === 'spread' ? 'mdv-spread-drop-sub mb-6' : 'text-gray-500 mb-6'}>{intro}</p>
 
             <div className="flex flex-col gap-3">
               <button
                 onClick={openCameraModal}
-                className="w-full px-6 py-3 bg-indigo-600 text-white font-medium rounded-xl hover:bg-indigo-700 shadow-lg shadow-indigo-600/30 transition-all flex items-center justify-center gap-2"
+                className={
+                  tone === 'spread'
+                    ? 'mdv-btn mdv-btn--seal w-full min-h-11'
+                    : 'w-full px-6 py-3 bg-indigo-600 text-white font-medium rounded-xl hover:bg-indigo-700 shadow-lg shadow-indigo-600/30 transition-all flex items-center justify-center gap-2'
+                }
               >
-                <Camera className="w-5 h-5" />
+                {tone === 'default' && <Camera className="w-5 h-5" />}
                 Open Camera
               </button>
               <button
                 onClick={() => fileInputRef.current?.click()}
-                className="w-full px-6 py-3 bg-white text-gray-700 font-medium rounded-xl border-2 border-gray-200 hover:border-indigo-300 hover:bg-indigo-50 transition-all flex items-center justify-center gap-2"
+                className={
+                  tone === 'spread'
+                    ? 'mdv-btn w-full min-h-11'
+                    : 'w-full px-6 py-3 bg-white text-gray-700 font-medium rounded-xl border-2 border-gray-200 hover:border-indigo-300 hover:bg-indigo-50 transition-all flex items-center justify-center gap-2'
+                }
               >
-                <Upload className="w-5 h-5" />
+                {tone === 'default' && <Upload className="w-5 h-5" />}
                 Upload Image or PDF
               </button>
             </div>
+
+            <div className="mt-2 -mx-4">{qualityRow}</div>
 
             {cameraError && (
               <div className="mt-4 p-3 bg-red-50 border border-red-200 rounded-xl text-sm text-red-700">
@@ -579,6 +662,7 @@ export function CameraCapture({
               </div>
             )}
 
+            {showPipeline && (
             <div className="mt-6 p-4 bg-purple-50 border border-purple-100 rounded-xl text-left">
               <div className="flex items-start gap-3">
                 <Zap className="w-5 h-5 text-purple-600 flex-shrink-0 mt-0.5" />
@@ -591,6 +675,7 @@ export function CameraCapture({
                 </div>
               </div>
             </div>
+            )}
           </div>
         </div>
       ) : useCameraModal ? null : (

@@ -333,9 +333,21 @@ export interface CanonicalDocumentResponse {
    * would render a broken query as "this document has never been touched".
    */
   corrections: CorrectionLogEntry[] | null;
+  /**
+   * The paper's and the house's money codes, role-free (r110 F2). NULL is not
+   * known or not read; never read as a match.
+   */
+  money?: { paperCurrency: string | null; houseCurrency: string | null };
   /** True of the READ, not of the document (e.g. a schema lag). */
   notes?: string[];
   failedRead?: string[];
+  /**
+   * The session does not hold the house's money (B4 verify 3, 2026-12-05):
+   * every amount on the sheet came back blanked (`value: null`), the spine's
+   * documents without `total`, money verdicts without their figures. A null
+   * amount under this flag is about the READER, never "the paper printed none".
+   */
+  amountsWithheld?: true;
 }
 
 export const canonicalApi = {

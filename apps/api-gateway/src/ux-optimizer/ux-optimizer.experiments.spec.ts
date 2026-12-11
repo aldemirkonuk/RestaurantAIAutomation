@@ -2,6 +2,19 @@ import { NotFoundException } from "@nestjs/common";
 import { UxOptimizerService } from "./ux-optimizer.service";
 import { NOTE_CLOSE_CONTROL } from "./experiments";
 
+// The fixtures are dated as if today fell inside the first quarter
+// (2026-09-05 to 2026-12-05). The service reads the window against Date.now(),
+// so on the real calendar RUNNING_WINDOW ended at 2026-12-05 12:00Z and every
+// "still running" case turned red that day. Pin the clock where the fixtures live.
+const FIXTURE_NOW_MS = Date.parse("2026-10-01T12:00:00.000Z");
+let fixtureClock: jest.SpyInstance<number, []>;
+beforeEach(() => {
+  fixtureClock = jest.spyOn(Date, "now").mockReturnValue(FIXTURE_NOW_MS);
+});
+afterEach(() => {
+  fixtureClock.mockRestore();
+});
+
 /**
  * The experiment half of the UX optimizer: assign, record, report.
  *
@@ -464,7 +477,10 @@ const RUNNING_WINDOW = {
   experiment_key: "note_close_control",
   first_exposure_at: "2026-09-05T12:00:00.000Z",
   quarter_days: 91,
-  ends_at: "2026-12-05T12:00:00.000Z",
+  // A running window must end after the test runs: the service compares it with
+  // the wall clock. The real stamp (first exposure + 91 days) ended at
+  // 2026-12-05T12:00Z and turned this suite red on every branch at that hour.
+  ends_at: "2099-12-05T12:00:00.000Z",
   winner_arm: null,
   winner_named_at: null,
   winner_words: null,
@@ -872,7 +888,7 @@ describe("naming the winner — the sealed admin act", () => {
         experimentKey: "note_close_control",
         arm: "plain",
       }),
-    ).rejects.toThrow(/still running until 2026-12-05/);
+    ).rejects.toThrow(/still running until 2099-12-05/);
     expect(calls.filter((c) => c.op === "update")).toHaveLength(0);
   });
 

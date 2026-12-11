@@ -186,8 +186,10 @@ function figuresFor(
   // Every other register is a shared catalogue today — `restaurant_inventory`
   // is keyed on the wine library, so nothing of the kind can be stock yet. The
   // label says "in the catalogue", never "on hand".
+  const list = readout?.evidence.listRows;
   return [
     ['Titles in the catalogue', readout?.evidence.catalogueRows ?? null],
+    ...(list !== undefined ? ([['On this house’s list', list]] as [string, number | null][]) : []),
     ['Named on this menu', readout?.evidence.menuRows ?? null],
   ];
 }
@@ -272,7 +274,7 @@ export default function Registers({ data }: { data: CellarData }) {
 
         {/* The founder's one line: how this was decided, and where to change it. */}
         {data.registersLoading ? (
-          <p className="cl-said" role="status">
+          <p className="cl-said cl-said-hold" role="status">
             Working out which registers this house carries…
           </p>
         ) : unread ? (
@@ -284,12 +286,37 @@ export default function Registers({ data }: { data: CellarData }) {
             that answer — the rest are unread, not absent.
           </p>
         ) : (
-          <p className="cl-said" data-testid="registers-decided">
+          <p className="cl-said cl-said-hold" data-testid="registers-decided">
             {decidedLine(registers?.decidedBy ?? 'unknown')}
           </p>
         )}
 
-        <div className="cl-grid" style={{ marginTop: 12 }}>
+        <div className="cl-grid" style={{ marginTop: 12 }} data-testid="registers-grid">
+          {/* While the readout is on its way the grid is empty, and the
+              cards arriving moved the page below them by two cards' height
+              (CLS 0.709 at 375, perf-p1-4). Two static frames hold that room:
+              the wine card (three figure rows) and one catalogue card (two).
+              No shimmer, no fade (ADR 0112). */}
+          {data.registersLoading && shown.length === 0
+            ? [3, 2].map((rows) => (
+                <div
+                  key={rows}
+                  className="cl-register"
+                  aria-hidden="true"
+                  data-held="true"
+                  data-testid="register-held"
+                >
+                  <span style={{ display: 'block', fontSize: 21, lineHeight: '26px' }}>&nbsp;</span>
+                  <span style={{ display: 'block', marginTop: 12 }}>
+                    {Array.from({ length: rows }, (_, i) => (
+                      <span key={i} style={{ display: 'block', fontSize: 13, lineHeight: '18px' }}>
+                        &nbsp;
+                      </span>
+                    ))}
+                  </span>
+                </div>
+              ))
+            : null}
           {shown.map((id) => (
             <RegisterCard
               key={id}
@@ -366,7 +393,7 @@ export default function Registers({ data }: { data: CellarData }) {
             gateway used to drop before it reached the browser. It is a
             catalogue figure and is labelled as one: none of it is stock, and
             none of it moves which registers this house carries. */}
-        {data.libraryByKind && data.libraryByKind.size > 0 ? (
+        {!data.registersLoading && data.libraryByKind && data.libraryByKind.size > 0 ? (
           <p className="cl-note" data-testid="library-by-kind">
             This read of the wine library classifies its titles as{' '}
             {[...data.libraryByKind.entries()]
@@ -385,6 +412,13 @@ export default function Registers({ data }: { data: CellarData }) {
         ) : null}
       </section>
 
+      {/* Everything below the registers waits for the registers' readout. While
+          it is read the section above is a held frame of a guessed height, and
+          whatever sat under it was pushed down when the real cards arrived
+          (CLS 0.254 at 375, perf-p4-4: the tiles moved 762 -> 0, the footer
+          268 -> 0). Mounted after, they are new, not moved. No fade (ADR 0112). */}
+      {data.registersLoading ? null : (
+        <>
       <section style={{ marginTop: 26 }}>
         <h2 className="cl-sec">In the building tonight</h2>
         {settings.loading ? (
@@ -448,6 +482,8 @@ export default function Registers({ data }: { data: CellarData }) {
         carried={unread || unknown ? null : shown.filter((r) => r !== 'wines')}
         defaultOpen={parentView(unread ? null : registers).whole}
       />
+        </>
+      )}
     </>
   );
 }

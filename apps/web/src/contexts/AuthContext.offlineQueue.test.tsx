@@ -40,6 +40,7 @@ import { AuthProvider, useAuth, type AuthContextType } from "./AuthContext";
 import { offlineStorage } from "../lib/offline-storage";
 import { syncManager } from "../lib/sync-manager";
 import { signOutWarning } from "../lib/queue-owner";
+import { draftKey, keepDraft, takeDraft, forgetDrafts } from "../pages/cellar/next/recipe/drafts";
 
 const U1 = "11111111-1111-4111-8111-111111111111";
 const U2 = "22222222-2222-4222-8222-222222222222";
@@ -248,6 +249,26 @@ describe("OD-203 (c) — signing out warns, then clears; a session that ends kee
   });
 });
 
+describe("QA round 21 - an unsaved recipe draft is the signed-out person's, not the next one's", () => {
+  it("sign-out forgets the drafts, and the leave warning goes with them", async () => {
+    forgetDrafts();
+    const auth = await mountAs(U1, H1);
+    const key = draftKey(U1, H1, "c1");
+    keepDraft(key, { rows: [], openedFrom: null, dirty: true, setAside: null });
+    const ev = () => {
+      const e = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(e);
+      return e.defaultPrevented;
+    };
+    expect(ev()).toBe(true);
+    await act(async () => {
+      await auth().logout();
+    });
+    expect(takeDraft(key)).toBeNull();
+    expect(ev()).toBe(false);
+  });
+});
+
 describe("founder storage ruling 2026-09-29 — sign-out clears the read cache, and never hangs on it", () => {
   it("clears the read cache on a confirmed sign-out", async () => {
     signInAs(U1, H1);
@@ -259,6 +280,20 @@ describe("founder storage ruling 2026-09-29 — sign-out clears the read cache, 
     });
     expect(out).toBe(true);
     expect(clear).toHaveBeenCalledTimes(1);
+  });
+
+  it("lets go of every half-written Mail reply held in this tab (r109 g2)", async () => {
+    signInAs(U1, H1);
+    vi.spyOn(offlineStorage, "clearEntityCache").mockResolvedValue(undefined);
+    sessionStorage.setItem("mail-reply:u1:h1:gm:t1", "{}");
+    sessionStorage.setItem("mail-people-height:h1:wide", "300");
+    const auth = await mountAs(U1, H1);
+    await act(async () => {
+      await auth().logout();
+    });
+    expect(sessionStorage.getItem("mail-reply:u1:h1:gm:t1")).toBeNull();
+    expect(sessionStorage.getItem("mail-people-height:h1:wide")).toBe("300");
+    sessionStorage.clear();
   });
 
   it("finishes signing out even when the cache clear never settles", async () => {

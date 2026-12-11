@@ -19,8 +19,69 @@ import { apiClient } from './client'
  */
 import { sealed, rethrowSpoken } from './seal'
 
+export interface SealedChanges {
+  stockValueDelta: string
+  bottles: number
+  salesCostDelta: string
+  sales: number
+  notKnown: number
+  status: string
+  currency: string | null
+  orders: string[]
+  /** How many deliveries the paper is linked to: a door delivery has lots but no order. */
+  deliveries: number
+  otherPapers: number
+  /** r109 g3: the sales it re-costed, by table, newest first; latest event per sale, exact text. */
+  salesList?: SettledSale[]
+  /** Sales in the total that cannot be named (a delivery-path settlement carries no check). */
+  salesUnnamed?: number
+}
+
+export interface SettledSale {
+  id: string
+  at: string | null
+  wine: string | null
+  quantity: number
+  unit: string | null
+  volumeMl: number
+  voided: boolean
+  table: string
+  before: string | null
+  after: string
+}
+
+/** r109 g2: how much of the till's drinks cost is exact, by basis, as exact decimal text. */
+export interface SaleCostCoverage {
+  days: number
+  currency: string | null
+  food: string
+  total: string
+  checked: string
+  partial: string
+  estimate: string
+  other: string
+  /** Drinks sold with a cost kept: the units rung on each line, not a count of lines. */
+  sales: number
+  /** Drinks sold whose cost was not kept (units, as above). */
+  notKept: number
+  /** Voided till lines (a count of lines; they rang no units). */
+  voided: number
+  estimateDeliveries: {
+    orderId: string | null
+    vendor: string | null
+    deliveredAt: string | null
+    cost: string
+    sales: number
+    paper: { state: 'in_review' | 'checked' | 'none'; documentId: string | null }
+  }[]
+}
+
 export interface ProcurementDocument {
   id: string
+  /** The rate the paper was filed at (newest conversion on its audit trail); null when never converted. */
+  filedAt?: { from: string; to: string; rate: number; rateDate: string; sentence: string } | null
+  /** Says so when that rate could not be read; a failed read is not "never converted". */
+  filedAtReason?: string | null
   doc_type:
     | 'invoice'
     | 'packing_slip'
@@ -71,6 +132,12 @@ export interface ProcurementDocument {
   imageUrl?: string | null
   provider_id?: string | null
   order_id?: string | null
+  /**
+   * How many lines the paper has, from the list read. Null when the count did
+   * not come back (unknown, not zero). Lets the page hold room for the lines
+   * before they arrive.
+   */
+  line_count?: number | null
   filename?: string | null
 }
 
@@ -87,6 +154,13 @@ export interface ProcurementDocumentLine {
   free_goods_qty: number
   unit_price: number | null
   line_total: number | null
+  /**
+   * What `unit_price` is quoted per, when the paper printed a basis: the price
+   * is for `price_base_qty` of `price_base_uom` (e.g. 142 per 12 bottles).
+   * Null or 1 means per invoiced unit.
+   */
+  price_base_qty?: number | null
+  price_base_uom?: string | null
   allowance: number | null
   order_line_id: string | null
   /**
@@ -132,7 +206,87 @@ export interface OrderCurrencyBlock {
   failure: string | null
 }
 
+/** `GET /procurement/documents/:id/held-costs` (r107, DD-r106-23). */
+export interface HeldCostsAnswer {
+  taxBasisKnown: boolean
+  held: Array<{
+    deliveryIds: string[]
+    inventoryId: string
+    why: string
+    /** Why it is held (r108): only `tax_basis` is about the house's tax. */
+    cause: 'tax_basis' | 'currency' | 'lines' | 'other'
+  }>
+}
+
+/** What `POST /procurement/documents` answers that a caller here reads. */
+export interface UploadedPaper {
+  documentId: string
+  duplicate?: boolean
+  storageError?: string
+}
+
+export interface ListOpts {
+  status?: string
+  docType?: string
+  limit?: number
+  /** Part of a vendor's name or a document number (r104 g2). */
+  q?: string
+  /** Only papers created before this time: the older page (r104 g2). */
+  before?: string
+  /** The last row's id, to break a tie on `before` (r106). */
+  beforeId?: string
+}
+
+export interface DocumentsPage {
+  items: ProcurementDocument[]
+  hasMore: boolean
+}
+
+async function fetchDocumentsPage(opts: ListOpts): Promise<DocumentsPage> {
+  const { data } = await apiClient.get('/procurement/documents', {
+    params: {
+      status: opts.status,
+      docType: opts.docType,
+      limit: opts.limit ?? 100,
+      // SUMMARY rows (r41 invoices gap 2): no `extracted` / `raw_payload`; the
+      // gateway derives verdict, vendor name and money state first. `forOrder`
+      // keeps the full rows for the receiving workspace's pre-fill.
+      view: 'summary',
+      q: opts.q || undefined,
+      before: opts.before,
+      beforeId: opts.beforeId,
+    },
+  })
+  return { items: data.items ?? [], hasMore: data.hasMore === true }
+}
+
 export const documentsApi = {
+  /**
+   * The one web upload of a paper (DD-r108-24; /house's folio 0 reuses it,
+   * DD-r108-10). `POST /procurement/documents` stores it for review against
+   * the SESSION's house, which the gateway reads from the token, never from
+   * the body. It writes no stock, cost or order. Identical bytes are kept once
+   * per house.
+   *
+   * The desk (proposal-receipt row 3.1 surface) files a photo, a PDF, or an
+   * e-invoice (UBL-TR XML, or the zip it came in) through this same call. The
+   * reply is passed through whole, so the strip can say every outcome the
+   * gateway names: filed, already on file (with the earlier paper), or a link
+   * it refused to make.
+   */
+  async upload(params: {
+    contentBase64: string
+    filename?: string
+    mimeType?: string
+    source?: 'upload' | 'photo'
+  }): Promise<DeskUploadReply & Pick<UploadedPaper, 'storageError'>> {
+    const { data } = await apiClient.post('/procurement/documents', {
+      ...params,
+      source: params.source ?? 'upload',
+    })
+    return data
+  },
+
   /** Documents linked to one order. Empty when none are attached yet. */
   async forOrder(orderId: string): Promise<ProcurementDocument[]> {
     const { data } = await apiClient.get('/procurement/documents', {
@@ -160,28 +314,179 @@ export const documentsApi = {
   },
 
   /** All documents for the restaurant, optionally filtered by status (needs_review / verified). */
-  async list(opts: {
-    status?: string
-    docType?: string
-    limit?: number
-  } = {}): Promise<ProcurementDocument[]> {
-    const { data } = await apiClient.get('/procurement/documents', {
-      params: {
-        status: opts.status,
-        docType: opts.docType,
-        limit: opts.limit ?? 100,
-      },
-    })
-    return data.items ?? []
+  async list(opts: ListOpts = {}): Promise<ProcurementDocument[]> {
+    return (await fetchDocumentsPage(opts)).items
+  },
+
+  /** One page with the server's own answer to "are there older ones" (r106): never guessed from a full page. */
+  async listPage(opts: ListOpts = {}): Promise<DocumentsPage> {
+    return fetchDocumentsPage(opts)
   },
 
   async detail(id: string): Promise<{
     document: ProcurementDocument
     lines: ProcurementDocumentLine[]
     links: unknown[]
+    /** Set when this session does not hold the house's money: the paper's and its lines' amounts are left out. */
+    amountsWithheld?: true
   }> {
     const { data } = await apiClient.get(`/procurement/documents/${id}`)
     return data
+  },
+
+  /**
+   * What sealing this paper changed (r108 g17): stock value and the till's
+   * cost of sales, as exact decimal text in the house's money. Owners and
+   * managers only; anyone else is refused in words.
+   */
+  async saleCostCoverage(days: 7 | 30): Promise<SaleCostCoverage> {
+    try {
+      const { data } = await apiClient.get('/procurement/documents/sale-cost-coverage', { params: { days } })
+      return data
+    } catch (error) {
+      return rethrowSpoken(error)
+    }
+  },
+
+  async sealedChanges(id: string): Promise<SealedChanges> {
+    try {
+      const { data } = await apiClient.get(`/procurement/documents/${id}/changes`)
+      return data
+    } catch (error) {
+      return rethrowSpoken(error)
+    }
+  },
+
+  /**
+   * Lines whose price moved against the good's last other verified paper (r104 g4, r108 g15).
+   * Information only: it never blocks a verification and never changes a cost.
+   */
+  async priceMoves(id: string): Promise<{
+    thresholdPct: number
+    paperCurrency?: string | null
+    houseCurrency?: string | null
+    lines: Array<
+      | { lineId: string; lineNo: number; description: string | null; compared: false; reason: string }
+      | {
+          lineId: string
+          lineNo: number
+          description: string | null
+          compared: true
+          moved: boolean
+          pct: number
+          sentence: string | null
+        }
+    >
+  }> {
+    try {
+      const { data } = await apiClient.get(`/procurement/documents/${id}/price-moves`)
+      return data
+    } catch (error) {
+      return rethrowSpoken(error)
+    }
+  },
+
+  /**
+   * Every verified paper of this house as one CSV (r108). Fetched through the
+   * client because the route needs the bearer token a plain link would not
+   * carry. A refusal (403) or an unreadable book arrives in the gateway's own
+   * words, never as an empty file.
+   */
+  async verifiedCsv(opts: { lines?: boolean } = {}): Promise<string> {
+    try {
+      // `lines` (r110 g4): one row per line with its category, rate, net,
+      // tax and deposit, and a total per money.
+      const url = `/procurement/documents/export/verified.csv${opts.lines ? '?lines=1' : ''}`
+      const { data } = await apiClient.get<string>(url, {
+        responseType: 'text',
+        transformResponse: [(raw: unknown) => raw],
+      })
+      if (typeof data !== 'string') throw new Error('the gateway answered without the file')
+      return data
+    } catch (error) {
+      // The body was asked for as text, so a refusal's JSON arrives as a
+      // string; read it back so the gateway's own sentence reaches the page
+      // instead of "refused and gave no reason".
+      const res = (error as { response?: { data?: unknown } } | null)?.response
+      if (res && typeof res.data === 'string') {
+        try {
+          res.data = JSON.parse(res.data)
+        } catch {
+          /* not JSON: leave the body as it came */
+        }
+      }
+      return rethrowSpoken(error)
+    }
+  },
+
+  /**
+   * Another vendor's last price for each paired line (r108 g14). Owner and
+   * manager only: the gateway answers anyone else with a 403 in words.
+   */
+  async vendorPrices(id: string): Promise<{
+    paperCurrency: string | null
+    providerId: string | null
+    notCompared: 'currency_unknown' | 'vendor_unknown' | null
+    lines: Array<
+      | { lineId: string; lineNo: number; description: string | null; compared: false; reason: string }
+      | {
+          lineId: string
+          lineNo: number
+          description: string | null
+          compared: true
+          cheaper: boolean
+          thisPaper: number
+          sentence: string | null
+        }
+    >
+  }> {
+    try {
+      const { data } = await apiClient.get(`/procurement/documents/${id}/vendor-prices`)
+      return data
+    } catch (error) {
+      return rethrowSpoken(error)
+    }
+  },
+
+  /**
+   * What the house bought in a period, by category, per money (r110 g4,
+   * #2661). Owner and manager only; a refusal (403) and a missing period (400)
+   * arrive in the gateway's own words. Amounts are integer cents.
+   */
+  async purchasesByCategory(from: string, to: string): Promise<PurchasesByCategory> {
+    try {
+      const { data } = await apiClient.get<PurchasesByCategory>('/procurement/documents/purchases-by-category', {
+        params: { from, to },
+      })
+      return data
+    } catch (error) {
+      return rethrowSpoken(error)
+    }
+  },
+
+  /**
+   * Whether this session may take the verified CSV, in the gateway's own
+   * money-role answer (r108). Anything but a plain yes reads as no, so a
+   * failed or older gateway shows no link rather than one that refuses.
+   */
+  async verifiedCsvAllowed(): Promise<boolean> {
+    const { data } = await apiClient.get<{ allowed?: unknown }>(
+      '/procurement/documents/export/verified.csv/allowed',
+    )
+    return data?.allowed === true
+  },
+
+  /**
+   * A vendor's statement against this house's papers (r109 g5): matched by
+   * document number, never by amount alone. Owner and manager only.
+   */
+  async statementTieout(id: string): Promise<StatementTieout> {
+    try {
+      const { data } = await apiClient.get(`/procurement/documents/${id}/statement-tieout`)
+      return data
+    } catch (error) {
+      return rethrowSpoken(error)
+    }
   },
 
   /**
@@ -202,6 +507,35 @@ export const documentsApi = {
    * guarantees the timing, and a mint that fails or returns null does NOT
    * verify.
    */
+  /**
+   * Which items on this paper could not be costed (their lots stay provisional),
+   * and whether the house has said how it treats tax (r107, DD-r106-23).
+   * Owners and managers only: anyone else gets a refusal, which the page treats
+   * as "not shown to you", never as "nothing held".
+   */
+  async heldCosts(id: string): Promise<HeldCostsAnswer> {
+    let data: unknown
+    try {
+      const res = await apiClient.get(`/procurement/documents/${id}/held-costs`)
+      data = res.data
+    } catch (error) {
+      return rethrowSpoken(error)
+    }
+    // An answer without its list is a failed read, never "nothing held" — and
+    // it must not reach the note as data, where `held.length` would take the
+    // whole page down with it.
+    const answer = data as { taxBasisKnown?: unknown; held?: unknown } | null
+    if (
+      !answer ||
+      typeof answer !== 'object' ||
+      typeof answer.taxBasisKnown !== 'boolean' ||
+      !Array.isArray(answer.held)
+    ) {
+      throw new Error('Whether this paper’s cost is held could not be read.')
+    }
+    return answer as HeldCostsAnswer
+  },
+
   async mintVerifySeal(id: string): Promise<string | null> {
     try {
       const { data } = await apiClient.post<{ challenge?: string }>(
@@ -254,6 +588,12 @@ export const documentsApi = {
     currency: string,
     reason?: string,
     challenge?: string | null,
+    /**
+     * A CONVERSION (r104 g1): the paper's own currency, the manager's rate
+     * (house units per one unit of it) and the day it is from. All three or
+     * none; the gateway refuses half of them in words.
+     */
+    fx?: { fromCurrency: string; rate: number; rateDate: string } | null,
   ): Promise<{
     currency: string
     previousCurrency: string | null
@@ -261,16 +601,33 @@ export const documentsApi = {
     moneyRefiled: boolean
     linesRefiled: number
     lineFailures: string[]
+    filedAt?: { sentence: string } | null
   }> {
     try {
       const { data } = await apiClient.patch(
         `/procurement/documents/${id}/currency`,
-        { currency, reason },
+        { currency, reason, ...(fx ?? {}) },
         sealed(challenge),
       )
       return data
     } catch (error) {
       return rethrowSpoken(error)
+    }
+  },
+
+  /**
+   * The house's own currency code, for the rate field. `null` when it is not
+   * stated or could not be read: the rate field is then not offered, and the
+   * restatement stays the plain relabel.
+   */
+  async houseCurrency(): Promise<string | null> {
+    try {
+      const { data } = await apiClient.get<{ code?: string | null; readable?: boolean }>(
+        '/settings/currency',
+      )
+      return data?.readable !== false && data?.code ? data.code : null
+    } catch {
+      return null
     }
   },
 
@@ -328,7 +685,7 @@ export const documentsApi = {
       Pick<
         ProcurementDocumentLine,
         'qty' | 'description' | 'vintage' | 'uom'
-      > & { unitPrice: number | null; lineTotal: number | null }
+      > & { unitPrice: number | null; lineTotal: number | null; packSize: number }
     >,
     challenge?: string | null,
   ): Promise<{
@@ -397,6 +754,214 @@ export const documentsApi = {
       orderLineId,
     })
   },
+
+  /**
+   * What became of each file that arrived by email (proposal-receipt row 1.2):
+   * the gateway records an outcome per attachment, so a file that was not
+   * filed is named with its reason instead of simply being absent.
+   */
+  async arrivals(limit = 30): Promise<{ items: EmailArrival[]; more: boolean }> {
+    const { data } = await apiClient.get('/procurement/documents/arrivals', {
+      params: { limit },
+    })
+    return { items: data.items ?? [], more: Boolean(data.more) }
+  },
+
+  /**
+   * MONTH CLOSE (r112 invoices-r112-1, gateway #2804). Owners and managers
+   * read; the gateway refuses staff in words. Money is six places rounded once
+   * to a decimal string server-side, so it is printed as sent, never summed.
+   */
+  async costPeriods(from?: string, to?: string): Promise<CostPeriods> {
+    try {
+      const { data } = await apiClient.get<CostPeriods>('/procurement/cost-periods', {
+        params: { from, to },
+      })
+      return data
+    } catch (error) {
+      return rethrowSpoken(error)
+    }
+  },
+
+  /**
+   * PRICE MOVERS (r112 invoices-r112-2, gateway #2794 + #2833): what each
+   * price change cost the house over a window (from/to YYYY-MM-DD). Owners and
+   * managers; the gateway refuses staff in words. Money is exact decimal
+   * strings: print them as sent, never parseFloat and add them.
+   */
+  async priceMovers(from: string, to: string): Promise<PriceMovers> {
+    try {
+      const { data } = await apiClient.get<PriceMovers>('/procurement/documents/price-movers', {
+        params: { from, to },
+      })
+      return data
+    } catch (error) {
+      return rethrowSpoken(error)
+    }
+  },
+  /** The owner closes a month (YYYY-MM). A 403 or 409 keeps the gateway's words. */
+  async closeMonth(month: string): Promise<{
+    month: string
+    closed: true
+    salesCost: string | null
+    salesUncosted: number
+    goodsCounted: number
+  }> {
+    try {
+      const { data } = await apiClient.post('/procurement/cost-periods/close', { month })
+      return data
+    } catch (error) {
+      return rethrowSpoken(error)
+    }
+  },
+
+  /** The owner reopens the latest closed month (YYYY-MM). */
+  async reopenMonth(
+    month: string,
+  ): Promise<{ month: string; closed: false; correctionsFoldedBack: number }> {
+    try {
+      const { data } = await apiClient.post('/procurement/cost-periods/reopen', { month })
+      return data
+    } catch (error) {
+      return rethrowSpoken(error)
+    }
+  },
+
+  /**
+   * Split a mixed-case line into the goods it holds (r111 invoices-r111-g5).
+   * The parts must hold exactly the line's bottles; an empty list clears the
+   * split. The answer carries each part's money, shared to the cent.
+   */
+  async setLineParts(documentId: string, lineId: string, parts: LinePartRequest[]): Promise<{ lineNo: number; parts: LinePart[] }> {
+    const { data } = await apiClient.put(`/procurement/documents/${documentId}/lines/${lineId}/parts`, { parts })
+    return data
+  },
+
+  /** Every split line of this paper, by line then part. */
+  async lineParts(documentId: string): Promise<{ parts: LinePart[] }> {
+    const { data } = await apiClient.get(`/procurement/documents/${documentId}/parts`)
+    return data
+  },
+
+  /** The order lines a split may name: every line of every order linked to the paper. */
+  async splitChoices(documentId: string): Promise<{ orderLines: SplitChoice[] }> {
+    const { data } = await apiClient.get(`/procurement/documents/${documentId}/split-choices`)
+    return data
+  },
+}
+
+/** The gateway's answer to one desk upload (`POST /procurement/documents`). */
+export interface DeskUploadReply {
+  documentId: string | null
+  duplicate: boolean
+  document: {
+    docType?: string
+    docNumber?: string | null
+    warnings?: string[]
+    einvoice?: { kind: string; signed: boolean; signatureChecked: false } | null
+  } | null
+  duplicateOf?: { documentId: string; docNumber: string; reason: string }
+  linkRefused?: string[]
+  amountsWithheld?: true
+}
+
+/** One emailed attachment and what became of it. */
+export interface EmailArrival {
+  id: string
+  filename: string | null
+  mimeType: string | null
+  sizeBytes: number | null
+  arrivedAt: string
+  state: 'pending' | 'ingested' | 'duplicate' | 'failed' | 'not_a_document' | 'backlog'
+  documentId: string | null
+  reason: string | null
+  attempts: number
+}
+
+/** One month of GET /procurement/cost-periods; money as exact decimal strings. */
+export interface CostPeriodMonth {
+  month: string
+  closed: boolean
+  closedAt: string | null
+  closedBy: string | null
+  salesCost: string | null
+  adjustments: string | null
+  corrections: number
+  costOfGoods: string | null
+  salesUncosted: number
+  /** "includes N corrections to closed months", else null. */
+  note: string | null
+}
+
+export interface CostPeriods {
+  /** True when the house has no usable clock; `message` says so in words. */
+  timeZoneMissing: boolean
+  message?: string
+  timeZone?: string
+  months: CostPeriodMonth[]
+  latestClosed: string | null
+  nextToClose: string | null
+  canClose: boolean
+  canReopen: boolean
+}
+
+export type PriceMoverCause = 'no_currency' | 'no_tax_basis' | 'no_price' | 'unit_differs'
+
+export interface PriceMover {
+  inventoryId: string
+  formatMl: number | null
+  name: string
+  currency: string
+  taxBasis: 'inclusive' | 'exclusive'
+  /** Exact decimal strings, e.g. "12.40" and "-3.10". */
+  first: string
+  last: string
+  impact: string
+  lines: number
+}
+
+export interface PriceMovers {
+  from: string
+  to: string
+  increases: PriceMover[]
+  decreases: PriceMover[]
+  all: PriceMover[]
+  hiddenUnderThreshold: number
+  totals: { currency: string; taxBasis: 'inclusive' | 'exclusive'; impact: string }[]
+  notCompared: { lineId: string; goodName: string; cause: PriceMoverCause }[]
+  papers?: number
+  lines?: number
+  unmapped?: number
+  creditsNotApplied?: number
+}
+
+
+/** One part of a split line, as the gateway sends it. Money is a string to the cent. */
+export interface LinePart {
+  lineNo: number
+  partNo: number
+  inventoryId: string | null
+  orderLineId: string | null
+  qtyBottles: number
+  amount: string | null
+  amountSource: 'printed' | 'shared' | null
+  allowance: string | null
+  deposit: string | null
+}
+
+export interface LinePartRequest {
+  inventoryId?: string | null
+  orderLineId?: string | null
+  qtyBottles: number
+  printedAmount?: string | null
+}
+
+export interface SplitChoice {
+  orderLineId: string
+  inventoryId: string | null
+  name: string | null
+  vintage: number | null
+  bottles: number | null
 }
 
 /**
@@ -445,3 +1010,49 @@ export function allocatedChargesFor(doc: ProcurementDocument | null): number {
 }
 
 export default documentsApi
+
+/** r109 g5: one statement row against the house's paper of that number. */
+export interface StatementTieoutRow {
+  docNumber: string | null
+  docDate: string | null
+  kind: 'invoice' | 'credit'
+  amount: string | null
+  verdict: 'checked_same' | 'on_file_not_checked' | 'amount_differs' | 'never_received' | 'not_compared'
+  /** Statement minus paper; only for amount_differs. */
+  differsBy: string | null
+  reason: string | null
+  paperId: string | null
+}
+
+export interface StatementTieout {
+  currency: string | null
+  providerId: string | null
+  notCompared: 'vendor_unknown' | null
+  entriesRead: number
+  rows: StatementTieoutRow[]
+  /** Only papers in the statement's money; each row says its own money (r110 F3). */
+  notOnStatement: { id: string; docNumber: string | null; docDate: string | null; total: string | null; currency: string | null; kind: 'invoice' | 'credit' }[]
+  /** Papers left out of notOnStatement because their money is another or not known. */
+  notOnStatementOtherMoney?: number
+  paymentsIgnored: number
+}
+
+/** One money's purchases (gateway `purchases-by-category.ts`). Cents. */
+export interface CurrencyPurchases {
+  currency: string
+  papers: number
+  /** Every class, 0 when none bought; charges and paper tax spread in. */
+  classes: Record<string, number>
+  /** Deposits, kept out of cost. */
+  deposits: number
+  /** Σ classes + deposits: the papers' totals to the cent. */
+  total: number
+  vat: Array<{ rate: string; net: number }>
+  taxPrinted: number
+}
+export interface PurchasesByCategory {
+  currencies: CurrencyPurchases[]
+  papersWithoutCurrency: number
+  /** Checked papers with no date: they fall in no period (gateway `papersWithoutDate`). */
+  papersWithoutDate?: number
+}

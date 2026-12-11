@@ -8,11 +8,13 @@
  * driven by its keyboard path (Enter arms it, Enter again completes it).
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import type { InvRow } from './useInventoryNextData';
+import type { OnOrderLoad } from './OnOrder';
+import type { ItemOnOrder, ItemOpenOrder } from '../../../services/api/inventory';
 import type { Provider } from '../../../services/api/providers';
 
 const api = vi.hoisted(() => ({
@@ -74,6 +76,10 @@ function row(over: Partial<InvRow> = {}): InvRow {
     runway: null,
     daysSinceSale: null,
     deadStock: false,
+    usageSource: null,
+    usageSince: null,
+    usageUntil: null,
+    usageQty: null,
     bottle: null,
     glass: null,
     pourMl: null,
@@ -81,7 +87,9 @@ function row(over: Partial<InvRow> = {}): InvRow {
     costProvenance: null,
     value: null,
     lastCountedAt: null,
+    rollupReadable: true,
     openMl: null,
+    locationsReadable: true,
     zones: [{ locationId: null, qty: 2 }],
     providerId: 'p1',
     providerName: 'Enoteca Rossi',
@@ -195,6 +203,28 @@ describe('OrderSheet (INV-W20, INV-W21)', () => {
     expect(document.body.textContent).not.toMatch(/Order sent|Send it\?/);
   });
 
+  it('says how many orders are already open above the hold, and which one the hold changes (r109 g1)', () => {
+    const o = (id: string, status: string, providerId: string | null) =>
+      ({ id, orderNumber: id, status, openQty: 6, unit: 'bottle', expected: null, inBookUnit: 6, providerId }) as never;
+    const place = (openOrders: never[]) =>
+      mount(<OrderSheet row={row()} onClose={() => {}} providers={ROSSI} providersError={null} restaurantId="r1" openOrders={openOrders} />);
+    place([]);
+    expect(screen.queryByTestId('iv-order-already-open')).toBeNull();
+    cleanup();
+    // A sent order from the same vendor is NOT changed by the hold: a second order is placed.
+    place([o('w2', 'IN_TRANSIT', 'p1')]);
+    const sent = screen.getByTestId('iv-order-already-open').textContent ?? '';
+    expect(sent).toContain('1 already open for it.');
+    expect(sent).not.toContain('changed by this hold');
+    expect(sent).toContain('1 is on its way or with another vendor; this hold places a new order.');
+    cleanup();
+    place([o('w3', 'PENDING', 'p1'), o('w4', 'PENDING', 'p9')]);
+    const text = screen.getByTestId('iv-order-already-open').textContent ?? '';
+    expect(text).toContain('2 already open for it.');
+    expect(text).toContain('1 with Enoteca Rossi is changed by this hold, not placed again.');
+    expect(text).toContain('The other 1 is on its way or with another vendor');
+  });
+
   it('offers no made-up quantity when the title is at or above par', () => {
     mount(<OrderSheet row={row({ stock: 10, par: 5 })} onClose={() => {}} providers={ROSSI} providersError={null} restaurantId="r1" />);
     expect((screen.getByRole('textbox', { name: 'Bottles' }) as HTMLInputElement).value).toBe('');
@@ -264,6 +294,117 @@ describe('OrderSheet (INV-W20, INV-W21)', () => {
   });
 });
 
+describe('Order more suggests par less what is already on its way (r110 g5)', () => {
+  const o = (id: string, status: string, openQty: number, unit: string | null, inBookUnit: number | null): ItemOpenOrder => ({
+    id, orderNumber: null, status, openQty, unit, expected: null, inBookUnit,
+  });
+  const ready = (sent: ItemOpenOrder[], unsent: ItemOpenOrder[], arrivingInBookUnit: number | null): ItemOnOrder => ({
+    readable: true, source: 'x', sent, unsent, arrivingInBookUnit,
+  });
+  const gin = () => row({ name: 'Gin', stock: 4, par: 10 });
+  const walk = ready([o('a', 'IN_TRANSIT', 3, 'bottle', 3)], [o('b', 'PENDING', 6, 'bottle', 6)], 3);
+  const field = () => (screen.getByRole('textbox', { name: 'Bottles' }) as HTMLInputElement).value;
+  const said = () => screen.getByTestId('iv-order-to-par').textContent;
+  const sheet = (onOrder: OnOrderLoad) => (
+    <OrderSheet row={gin()} onClose={() => {}} providers={ROSSI} providersError={null} restaurantId="r1" onOrder={onOrder} />
+  );
+
+  it('3 IN_TRANSIT and 6 PENDING: suggests 3, and names what was taken off and what was not', () => {
+    mount(sheet(walk));
+    expect(field()).toBe('3');
+    expect(said()).toBe('3 bring it to par (10): 3 more are on their way on 1 order; 6 not yet sent are not counted.');
+  });
+
+  it('a part delivery is taken off as the gateway nets it: 6 ordered, 3 counted in, 3 still coming', () => {
+    // The gateway has already taken the 3 received off the order (item-on-order.ts), so 3 is what is on its way.
+    mount(sheet(ready([o('a', 'PARTIALLY_RECEIVED', 3, 'bottle', 3)], [], 3)));
+    expect(field()).toBe('3');
+    expect(said()).toBe('3 bring it to par (10): 3 more are on their way on 1 order.');
+  });
+
+  it('an order in another unit leaves par - stock and says that order is not counted', () => {
+    mount(sheet(ready([o('a', 'IN_TRANSIT', 2, 'case', null)], [], null)));
+    expect(field()).toBe('6');
+    expect(said()).toBe('6 bring it to par (10): 2 cases on their way are not counted: one is in a unit the book does not count.');
+  });
+
+  it('5 bottles in transit and 1 case confirmed: says none of it is taken off, naming both', () => {
+    mount(sheet(ready([o('a', 'IN_TRANSIT', 5, 'bottle', 5), o('b', 'CONFIRMED', 1, 'case', null)], [], null)));
+    expect(field()).toBe('6');
+    expect(said()).toBe('6 bring it to par (10): 5 bottles + 1 case on their way are not counted: one is in a unit the book does not count.');
+  });
+
+  it('an unread onOrder says so, and the suggestion stays par - stock', () => {
+    mount(sheet('failed'));
+    expect(field()).toBe('6');
+    expect(said()).toBe('6 bring it to par (10): what is on order could not be read, so nothing on its way is taken off.');
+  });
+
+  it('is empty while the orders read, and fills once they answer', () => {
+    const qc = new QueryClient();
+    const wrap = (node: ReactNode) => (
+      <QueryClientProvider client={qc}>
+        <MemoryRouter>{node}</MemoryRouter>
+      </QueryClientProvider>
+    );
+    const { rerender } = render(wrap(sheet('reading')));
+    expect(field()).toBe('');
+    expect(said()).toBe('Reading what is on order\u2026');
+    rerender(wrap(sheet(walk)));
+    expect(field()).toBe('3');
+  });
+
+  it('never overwrites a typed value, while reading or on a later reread', () => {
+    const qc = new QueryClient();
+    const wrap = (node: ReactNode) => (
+      <QueryClientProvider client={qc}>
+        <MemoryRouter>{node}</MemoryRouter>
+      </QueryClientProvider>
+    );
+    const { rerender } = render(wrap(sheet('reading')));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Bottles' }), { target: { value: '5' } });
+    rerender(wrap(sheet(walk)));
+    expect(field()).toBe('5');
+    expect(said()).toContain('3 bring it to par (10)');
+  });
+
+  it('an untouched field follows a later reread, so it never disagrees with the sentence', () => {
+    const qc = new QueryClient();
+    const wrap = (node: ReactNode) => (
+      <QueryClientProvider client={qc}>
+        <MemoryRouter>{node}</MemoryRouter>
+      </QueryClientProvider>
+    );
+    // opens on a failed read (field 6), then a reread finds 3 on its way
+    const { rerender } = render(wrap(sheet('failed')));
+    expect(field()).toBe('6');
+    rerender(wrap(sheet(walk)));
+    expect(field()).toBe('3');
+    expect(said()).toBe('3 bring it to par (10): 3 more are on their way on 1 order; 6 not yet sent are not counted.');
+    rerender(wrap(sheet(ready([o('a', 'IN_TRANSIT', 5, 'bottle', 5)], [], 5))));
+    expect(field()).toBe('1');
+  });
+
+  it('a typed value is never moved by a later reread', () => {
+    const qc = new QueryClient();
+    const wrap = (node: ReactNode) => (
+      <QueryClientProvider client={qc}>
+        <MemoryRouter>{node}</MemoryRouter>
+      </QueryClientProvider>
+    );
+    const { rerender } = render(wrap(sheet('failed')));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Bottles' }), { target: { value: '4' } });
+    rerender(wrap(sheet(walk)));
+    expect(field()).toBe('4');
+  });
+
+  it('says when what is on its way already reaches par, and suggests nothing', () => {
+    mount(sheet(ready([o('a', 'CONFIRMED', 6, 'bottle', 6)], [], 6)));
+    expect(field()).toBe('');
+    expect(said()).toBe('With what is on its way (6 on 1 order), it reaches par (10), so there is no suggested quantity.');
+  });
+});
+
 describe('CountSheet (INV-W22, blind count)', () => {
   it('starts empty and does not show the book\'s figure before the seal', () => {
     mount(<CountSheet row={row({ stock: 7 })} onClose={() => {}} />);
@@ -306,10 +447,126 @@ describe('TransferSheet (INV-W24)', () => {
 });
 
 describe('WriteOffSheet words (INV-W30)', () => {
-  it('names the house library, not "a library wine", when a row has no library item', () => {
+  it('a row with no library item is written off by its house item, with no wineId sent', async () => {
+    api.post.mockResolvedValue({ data: { id: 't1' } });
     mount(<WriteOffSheet row={row({ wineId: null })} onClose={() => {}} />);
-    expect(document.body.textContent).toContain('This row is not tied to an item in the house’s library, and the ledger needs one');
+    expect(document.body.textContent).not.toContain('the ledger needs one');
     expect(document.body.textContent).not.toContain('library wine');
+    fireEvent.change(screen.getByRole('combobox', { name: 'Why they left' }), { target: { value: 'breakage' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Bottles' }), { target: { value: '1' } });
+    holdByKeyboard(screen.getByRole('button', { name: 'Hold to write off 1' }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
+    const body = api.post.mock.calls[0][1] as Record<string, unknown>;
+    expect(body).toEqual(expect.objectContaining({ inventoryId: 'i1', quantityChange: -1, transactionType: 'waste' }));
+    expect('wineId' in body).toBe(false);
+  });
+});
+
+/* Every good in its own unit: flour is weighed in kg and booked in whole grams (ADR 0070). */
+describe('a good kept in grams, millilitres or items (all goods, foods included)', () => {
+  const flour = () => row({ wineId: null, name: 'Un', kind: 'food', stock: 12_400, par: 5_000, bottleSizeMl: null });
+
+  it('a count of flour is typed in kg and sent as whole grams, and the gap is said in kg', async () => {
+    api.submit.mockResolvedValue({ synced: true });
+    mount(<CountSheet row={flour()} uom="g" onClose={() => {}} />);
+    expect(screen.queryByRole('button', { name: 'Count from a photo' })).toBeNull();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Weight counted, in kg' }), { target: { value: '11,75' } });
+    expect(screen.getByTestId('iv-amount-echo').textContent).toBe('Reads as 11.75 kg.');
+    holdByKeyboard(screen.getByRole('button', { name: 'Hold to record 11.75 kg' }));
+    await waitFor(() => expect(api.submit).toHaveBeenCalledTimes(1));
+    expect(api.submit.mock.calls[0][0].body.countedQty).toBe(11_750);
+    await waitFor(() =>
+      expect(document.body.textContent).toContain('Counted 11.75 kg; the book said 12.4 kg, so the shelf is 650 g short. Un now reads 11.75 kg.'),
+    );
+  });
+
+  it('half a gram is refused, never rounded into the book', () => {
+    mount(<CountSheet row={flour()} uom="g" onClose={() => {}} />);
+    fireEvent.change(screen.getByRole('textbox', { name: 'Weight counted, in kg' }), { target: { value: '2.5 g' } });
+    expect(screen.getByTestId('iv-amount-echo').textContent).toContain('Not an amount this book can hold.');
+    expect(screen.getByRole('button', { name: 'Type the count first' })).toBeDisabled();
+  });
+
+  it('a write-off of flour is sent in grams with no wineId, and said in kg', async () => {
+    api.post.mockResolvedValue({ data: { id: 't1' } });
+    mount(<WriteOffSheet row={flour()} uom="g" onClose={() => {}} />);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Why they left' }), { target: { value: 'breakage' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Weight, in kg' }), { target: { value: '2.25' } });
+    holdByKeyboard(screen.getByRole('button', { name: 'Hold to write off 2.25 kg' }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
+    const body = api.post.mock.calls[0][1] as Record<string, unknown>;
+    expect(body).toEqual(expect.objectContaining({ inventoryId: 'i1', quantityChange: -2250 }));
+    expect('wineId' in body).toBe(false);
+    await waitFor(() => expect(document.body.textContent).toContain('Written off: 2.25 kg of Un, as breakage.'));
+  });
+
+  it('a write-off above what the book holds is refused in the good\u2019s own unit', () => {
+    mount(<WriteOffSheet row={flour()} uom="g" onClose={() => {}} />);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Why they left' }), { target: { value: 'breakage' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Weight, in kg' }), { target: { value: '13 kg' } });
+    expect(document.body.textContent).toContain('The book holds 12.4 kg; a write-off cannot take it below zero.');
+  });
+
+  it('a bare 500 for a weighed good is asked about, never booked as 500 kg', () => {
+    mount(<CountSheet row={flour()} uom="g" onClose={() => {}} />);
+    fireEvent.change(screen.getByRole('textbox', { name: 'Weight counted, in kg' }), { target: { value: '500' } });
+    expect(screen.getByTestId('iv-amount-echo').textContent).toBe('Say which: 500 g or 500 kg.');
+    expect(screen.getByRole('button', { name: 'Type the count first' })).toBeDisabled();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Weight counted, in kg' }), { target: { value: '500 g' } });
+    expect(screen.getByRole('button', { name: 'Hold to record 500 g' })).toBeTruthy();
+  });
+
+  it('a write-off of a weighed good starts empty, not at an ambiguous 1', () => {
+    mount(<WriteOffSheet row={flour()} uom="g" onClose={() => {}} />);
+    expect((screen.getByRole('textbox', { name: 'Weight, in kg' }) as HTMLInputElement).value).toBe('');
+  });
+
+  it('a transfer of flour reads its zones in kg and sends grams', async () => {
+    api.transfer.mockResolvedValue({});
+    mount(
+      <TransferSheet
+        row={{ ...flour(), zones: [{ locationId: 'z1', qty: 5_000 }] }}
+        uom="g"
+        onClose={() => {}}
+        locations={[{ id: 'z1', name: 'Dry store' }, { id: 'z2', name: 'Line' }] as never}
+        locationsUnavailable={false}
+      />,
+    );
+    const from = screen.getByRole('combobox', { name: 'From' }) as HTMLSelectElement;
+    expect([...from.options].map((o) => o.textContent)).toContain('Dry store · 5 kg');
+    fireEvent.change(from, { target: { value: 'z1' } });
+    fireEvent.change(screen.getByRole('combobox', { name: 'To' }), { target: { value: 'z2' } });
+    expect(screen.queryByRole('textbox', { name: 'Bottles' })).toBeNull();
+    const field = screen.getByRole('textbox', { name: 'Weight, in kg' });
+    fireEvent.change(field, { target: { value: '2' } });
+    expect(document.body.textContent).toContain('Say which: 2 g or 2 kg.');
+    fireEvent.change(field, { target: { value: '6 kg' } });
+    expect(document.body.textContent).toContain('That zone holds 5 kg.');
+    fireEvent.change(field, { target: { value: '2 kg' } });
+    holdByKeyboard(screen.getByRole('button', { name: 'Hold to move 2 kg' }));
+    await waitFor(() => expect(api.transfer).toHaveBeenCalledTimes(1));
+    expect(api.transfer.mock.calls[0][1]).toEqual(expect.objectContaining({ qty: 2000 }));
+    await waitFor(() => expect(document.body.textContent).toContain('Moved 2 kg from Dry store to Line.'));
+    expect(document.body.textContent).not.toMatch(/bottle/i);
+  });
+
+  it('a good kept in grams is not ordered in bottles from here', () => {
+    mount(<OrderSheet row={flour()} uom="g" onClose={() => {}} providers={ROSSI} providersError={null} restaurantId="r1" />);
+    expect(document.body.textContent).toContain('This good is kept in grams, and an order from here is placed in bottles, kegs or items');
+    // No form it could never use: no vendor picker, no amount box, no hold.
+    expect(screen.queryByRole('combobox')).toBeNull();
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Hold to place|Not ready to place/ })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Go to Orders' }).getAttribute('href')).toBe('/orders');
+  });
+
+  it('a good kept as items is ordered as items', async () => {
+    api.post.mockResolvedValue({ data: { id: 'o1', status: 'pending', quantity: 4, requestedAt: new Date().toISOString() } });
+    mount(<OrderSheet row={row({ wineId: null, name: 'Napkins', par: null })} uom="each" onClose={() => {}} providers={ROSSI} providersError={null} restaurantId="r1" />);
+    fireEvent.change(screen.getByRole('textbox', { name: 'Items' }), { target: { value: '4' } });
+    holdByKeyboard(screen.getByRole('button', { name: /Hold to place 4/ }));
+    await waitFor(() => expect(api.post).toHaveBeenCalled());
+    expect(api.post.mock.calls[0][1]).toEqual(expect.objectContaining({ unitType: 'each', quantity: 4 }));
   });
 });
 

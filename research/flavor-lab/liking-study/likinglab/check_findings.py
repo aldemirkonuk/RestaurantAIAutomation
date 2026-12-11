@@ -224,7 +224,13 @@ def checks() -> list:
 def harness_checks() -> tuple[list[str], int, int]:
     """Stamp and floor guards (ADR 0413). Returns (problems, files_stamped, files_total) so a
     results folder with no stamps reads as UNCOVERED, never as healthy."""
-    from . import stamp
+    # Loaded by path: the claims guard runs this file as `python3 -I script`, where a package
+    # import (relative or absolute) has no parent and fails.
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("_lab_stamp", Path(__file__).with_name("stamp.py"))
+    stamp = importlib.util.module_from_spec(spec)
+    sys.modules["_lab_stamp"] = stamp
+    spec.loader.exec_module(stamp)
     problems, stamped, files = [], 0, sorted(R.glob("*.json"))
     for f in files:
         d = json.loads(f.read_text())

@@ -281,8 +281,16 @@ export interface ProcurementHistoryItem {
   roundCount: number
   createdAt: string
   sentAt: string
-  /** `content ?? message_text ?? null` — the gateway may genuinely have none. */
+  /**
+   * `content ?? message_text ?? null` — the gateway may genuinely have none.
+   * CLIPPED to 240 characters in this list when `bodyClipped` is true. No
+   * screen prints a body from this list today (the Letters tab counts rows); a
+   * screen that does needs a whole-letter route built with it (none exists
+   * yet), and must never print this one.
+   */
   draftContent: string | null
+  /** True when `draftContent` or `rollingSummary` was cut short in this list. */
+  bodyClipped?: boolean
   constraintFlags: {
     hard: string[]
     annotating: string[]
@@ -330,7 +338,7 @@ export const procurementHistoryKeys = {
  * the new tenant's name, with no banner. The key literal is the only thing
  * separating the two.
  */
-export function useProcurementConversationHistory() {
+export function useProcurementConversationHistory(options: { enabled?: boolean } = {}) {
   const { user, activeRestaurantId } = useAuth()
   // Prefer the runtime-updated activeRestaurantId: user.restaurantId comes
   // from the JWT and is stale for the whole window between a switch and a
@@ -343,5 +351,7 @@ export function useProcurementConversationHistory() {
         .get<ProcurementHistoryItem[]>('/api/v1/procurement/conversations/history')
         .then((r) => r.data),
     staleTime: 30_000,
+    // r107 mail-gap g6: a page that does not draw the book yet does not read it.
+    enabled: options.enabled ?? true,
   })
 }

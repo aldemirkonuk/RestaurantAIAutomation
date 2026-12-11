@@ -280,6 +280,26 @@ describe('VerdictBlock (ADR 0104 D4)', () => {
     expect(container.textContent).toMatch(/no arithmetic to check/)
   })
 
+  it('names no amount to a reader the amounts are withheld from, and never says "off by 0,00" (B4 verify 3)', () => {
+    const d = doc()
+    d.layer3.lines = [adjudicated({ verdict: 'short_ship', received: 10, billed: 12, moneyAtRisk: null })]
+    d.layer1.totals = { ...totals(), taxInclusiveAmount: env<number>(null) }
+    d.layer3.tiesOut = false
+    d.layer3.tieOutDeltaCents = null
+    const { container, getByTestId } = render(<VerdictBlock doc={d} states={['RECONCILING']} amountsWithheld />)
+    const text = container.textContent ?? ''
+    expect(text).toMatch(/billed 12 bottles, received 10 bottles/)
+    expect(getByTestId('money-at-risk').textContent).toBe('the amount at risk is for owners and managers')
+    expect(text).not.toMatch(/not yet computed/)
+    expect(text).not.toMatch(/\bbilled —/)
+    expect(text).not.toMatch(/· ·/)
+    expect(getByTestId('tie-out-sentence').textContent).toBe('The lines do not add up to the stated total.')
+    // And a reader who holds the money but whose delta was never measured is
+    // not told "off by ₺0,00" either.
+    const { getAllByTestId } = render(<VerdictBlock doc={d} />)
+    expect(getAllByTestId('tie-out-sentence')[1].textContent).not.toMatch(/off by/)
+  })
+
   it('keeps the untestable tie-out separate from a passing one', () => {
     const d = doc()
     d.layer3.tiesOut = null
@@ -553,6 +573,45 @@ describe('VerdictBlock — not compared is not a difference (finding 1, ADR 0103
     // ADJUDICATED asserts something was judged. Nothing was.
     expect(container.textContent?.toLowerCase()).not.toMatch(/adjudicated/)
     expect(container.textContent?.match(/not compared/gi)).toHaveLength(1)
+  })
+
+  it('the foreign-money sentence is its own line under an unchanged heading, once (r107)', () => {
+    const sentence = 'Prices are in TRY and the house costs in USD, so none were compared against earlier costs.'
+    const { container, getByTestId } = render(<VerdictBlock doc={uncompared()} foreignMoney={sentence} />)
+    expect(container.querySelector('h2')?.textContent).toMatch(/no order or door count/)
+    expect(getByTestId('foreign-money-note').textContent).toBe(sentence)
+    expect(container.textContent?.match(/Prices are in TRY/g)).toHaveLength(1)
+    // The true "not a discrepancy" note is not dropped for it.
+    expect(getByTestId('not-compared-note')).toBeTruthy()
+  })
+
+  it('a foreign paper that HAS a comparison source still says the sentence, once, and the heading counts its lines', () => {
+    const sentence = 'Prices are in TRY and the house costs in USD, so none were compared against earlier costs.'
+    const d = uncompared()
+    d.layer3.lines[2] = adjudicated({
+      lineIndex: 2,
+      ordered: 12,
+      shipped: 12,
+      received: 10,
+      billed: 12,
+      verdict: 'short_ship',
+      moneyAtRisk: 840,
+    })
+    const { container, getByTestId } = render(<VerdictBlock doc={d} foreignMoney={sentence} />)
+    expect(container.querySelector('h2')?.textContent).toMatch(/1 line differs from the delivery/)
+    expect(getByTestId('foreign-money-note').textContent).toBe(sentence)
+    expect(container.textContent?.match(/Prices are in TRY/g)).toHaveLength(1)
+  })
+
+  it('a clean compared paper in a foreign money does not read as "nothing moved" (r107)', () => {
+    const sentence = 'Prices are in TRY and the house costs in USD, so none were compared against earlier costs.'
+    const d = uncompared()
+    d.layer3.lines = [0, 1, 2, 3].map((i) =>
+      adjudicated({ lineIndex: i, ordered: 12, shipped: 12, received: 12, billed: 12, verdict: 'ok' }),
+    )
+    const { container, getByTestId } = render(<VerdictBlock doc={d} foreignMoney={sentence} />)
+    expect(container.querySelector('h2')?.textContent).toMatch(/Nothing on this document differs from the delivery/)
+    expect(getByTestId('foreign-money-note').textContent).toBe(sentence)
   })
 
   it('claims no amount, and does not print a zero at risk', () => {
@@ -1181,6 +1240,43 @@ describe('CanonicalSheet — what the reader kept, said as such (W41)', () => {
     d.layer3.lines = [adjudicated({ billed: 12 })]
     const { container } = render(<CanonicalSheet doc={d} />)
     expect(billedCell(container)).toBe('12')
+  })
+
+  describe('a case line says what its unit price is per', () => {
+    const caseDoc = (base: boolean) => {
+      const d = doc()
+      d.layer1.lines = [
+        line({
+          quantity: env(2),
+          unit: env('case'),
+          netPrice: env(1800, { as_printed: null }),
+          priceBaseQuantity: base ? env(12, { as_printed: 'KS(12)' }) : env(1),
+          priceBaseUnit: env('bottle'),
+          netAmount: env(3600),
+        }),
+      ]
+      d.layer2.lines = [{ lineIndex: 0, packSize: 6 } as (typeof d.layer2.lines)[number]]
+      d.layer3.lines = [adjudicated({ billed: 12 })]
+      return d
+    }
+
+    it('names the cases behind the bottle count and the unit the price is per', () => {
+      const { getByTestId } = render(<CanonicalSheet doc={caseDoc(false)} />)
+      expect(getByTestId('billed-as-printed').textContent).toBe('2 cases of 6')
+      expect(getByTestId('price-unit').textContent).toBe('per case of 6')
+    })
+
+    it('says neither on a bottle line', () => {
+      const { queryByTestId } = render(<CanonicalSheet doc={doc()} />)
+      expect(queryByTestId('billed-as-printed')).toBeNull()
+      expect(queryByTestId('price-unit')).toBeNull()
+    })
+
+    it('leaves price-unit to the printed price base when the paper printed one', () => {
+      const { queryByTestId, getByTestId } = render(<CanonicalSheet doc={caseDoc(true)} />)
+      expect(getByTestId('price-base').textContent).toMatch(/per 12 bottles$/)
+      expect(queryByTestId('price-unit')).toBeNull()
+    })
   })
 
   it('leaves the count bare when the unit was not read — never a guessed unit', () => {

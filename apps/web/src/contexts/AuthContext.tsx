@@ -23,17 +23,31 @@ import {
   clearHouseEnded,
   goToChooser,
   lastHouseHintFor,
+  rememberSignInDevice,
+  signInDeviceFor,
   storeSession,
   tokenClaims,
   tokenHouse,
 } from "../lib/houseMemory";
 import { doRefresh } from "../lib/sessionRefresh";
+import { clearSignUpMail, noteSignUpMail } from "../lib/verificationMail";
+import {
+  BUSY_RETRY_TRIES,
+  busyRetrySeconds,
+  isHouseBusy,
+  shareMeRead,
+} from "../lib/authMe";
+import { clearFlagSeeds } from "../lib/mudavym/flagSeed";
 import { syncManager } from "../lib/sync-manager";
 import { flushDoorOutbox } from "../lib/doorOutbox";
 import { flushSpotCountOutbox } from "../lib/spotCountOutbox";
+import { forgetDrafts } from "../pages/cellar/next/recipe/drafts";
 import { currentQueueOwner, signOutWarning } from "../lib/queue-owner";
+import { clearRegisterDraft } from "../lib/registerDraft";
 import { offlineStorage } from "../lib/offline-storage";
+import { forgetReplyHolds } from "../pages/communications/next/held-words";
 import { ensurePersisted } from "../lib/deviceStorage";
+import { forgetWarm } from "@/pages/reports/next/rp-warm";
 
 /** How long sign-out waits for the read-cache clear before finishing anyway. */
 export const SIGN_OUT_CACHE_CLEAR_MAX_MS = 2000;
@@ -55,6 +69,10 @@ export const SIGN_OUT_CACHE_CLEAR_MAX_MS = 2000;
  * provider bare) there is no cache to forget.
  */
 export function forgetHouseReads(client: QueryClient | undefined): void {
+  // The reports page's warm start keeps this session's reads in sessionStorage
+  // (r108 g8): they are the last house's and the last person's too.
+  forgetWarm();
+  clearFlagSeeds(); // the page-design answers were this house's too (perf-p10-2)
   if (!client) return;
   const cache = client.getQueryCache();
   notifyManager.batch(() => {
@@ -207,9 +225,26 @@ export interface HouseOpened {
   detailsLoaded: boolean;
 }
 
+/**
+ * An account that was created. `detailsLoaded` is false when the account and
+ * its tokens are in place but the `/auth/me` read after them failed.
+ */
+export interface AccountCreated {
+  detailsLoaded: boolean;
+}
+
+/**
+ * The session read is waiting out a busy gateway (429 or no answer): the
+ * route stays, the person is not signed out, and a calm line says so.
+ * `retryAt` is when the next retry fires; `gaveUp` is after the last retry failed too.
+ */
+export type MeBusy = { retryAt: number } | { gaveUp: true };
+
 export interface AuthContextType {
   user: User | null;
   loading: boolean;
+  /** Set while `loading` waits on a busy gateway; null otherwise. */
+  meBusy?: MeBusy | null;
   error: string | null;
   clearError: () => void;
   activeRestaurantId: string | null;
@@ -225,8 +260,8 @@ export interface AuthContextType {
   setActiveRestaurantId: (restaurantId: string) => Promise<boolean>;
   login: (email: string, password: string) => Promise<void>;
   register: (data: RegisterData) => Promise<void>;
-  registerAccount: (data: RegisterAccountData) => Promise<void>;
-  registerAccountWithGoogle: (token: string) => Promise<void>;
+  registerAccount: (data: RegisterAccountData) => Promise<AccountCreated>;
+  registerAccountWithGoogle: (token: string) => Promise<AccountCreated>;
   createFirstHouse: (data: CreateFirstHouseData) => Promise<HouseOpened>;
   registerRestaurant: (data: RegisterRestaurantData) => Promise<void>;
   joinViaInvite: (data: JoinViaInviteData) => Promise<void>;
@@ -252,6 +287,13 @@ export interface AuthContextType {
    */
   logout: () => Promise<boolean>;
   refreshToken: () => Promise<void>;
+  /**
+   * Read `/auth/me` again for the session already stored, and set the user.
+   * True when it read; false when there is no stored session or the read
+   * failed again (429, network). For a page that holds a session whose first
+   * read failed, e.g. /verify-email after an account was created.
+   */
+  refreshUser: () => Promise<boolean>;
   refreshBranches: () => Promise<void>;
   isAuthenticated: boolean;
 }
@@ -360,6 +402,7 @@ function userFrom(
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const [meBusy, setMeBusy] = useState<MeBusy | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [activeRestaurantId, setActiveRestaurantIdState] = useState<
     string | null
@@ -406,6 +449,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   // Load user from token on mount
   useEffect(() => {
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const loadUser = async () => {
       const token = localStorage.getItem("accessToken");
       if (!token) {
@@ -420,73 +465,110 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return;
       }
 
-      try {
-        const response = await api.get("/api/v1/auth/me");
-        // Studio roles come from the JWT itself (app_metadata.roles), and the
-        // session's house from the token when /auth/me names none.
-        setUser(
-          userFrom(response.data.user, localStorage.getItem("accessToken")),
-        );
-      } catch (err) {
-        console.error("Failed to load user:", err);
-        // Only a 401 means the token is invalid (POS lens, absence-as-health 9).
-        //
-        // This used to delete BOTH tokens on ANY error from GET /auth/me. A 429
-        // after ordinary use — measured live on the lens run — therefore sent
-        // five page loads to /login and destroyed the refresh token, so the
-        // session could not be recovered even once the limit cleared. A rate
-        // limit, a 500, and a dropped connection all say "ask again later";
-        // none of them says "you are not who you said you were".
-        //
-        // 403 is deliberately NOT included: a token that authenticates but is
-        // not allowed here is still a valid token, and throwing it away turns
-        // a permissions problem into a login problem.
-        const status = (err as { response?: { status?: number } })?.response
-          ?.status;
-        if (status === 401) {
-          // ADR 0164, item 2/3 (round 2, 2026-09-19): by the time this catch
-          // runs, the response interceptor above has ALREADY awaited
-          // `doRefresh()` for this exact 401 — it sits between the request
-          // and this catch in the same promise chain, on this same `api`
-          // instance. `doRefresh` removes the stored refresh token only on a
-          // genuine sign-out (the refresh token itself was rejected); a
-          // `houseAccessEnded` refresh stores a fresh, no-house pair and
-          // sends the person to the chooser, and a 503 or a dropped
-          // connection while refreshing leaves the original pair untouched —
-          // both keep a session on disk. This used to delete both tokens
-          // whenever the ORIGINAL request 401'd, with no such check, which
-          // silently discarded whichever of those two `doRefresh` had just
-          // decided to keep — the ordinary way anyone reloads a page after
-          // their house access ended, not just the tab-stayed-open case.
-          if (!localStorage.getItem("refreshToken")) {
-            localStorage.removeItem("accessToken");
-            localStorage.removeItem("refreshToken");
+      // One `/auth/me` per page load: the auth store asks the same question
+      // as it is imported, and `shareMeRead` hands both the one answer.
+      let retries = 0;
+      for (;;) {
+        try {
+          const response = await shareMeRead(
+            () => api.get("/api/v1/auth/me"),
+            "context",
+          );
+          if (cancelled) return;
+          // Studio roles come from the JWT itself (app_metadata.roles), and the
+          // session's house from the token when /auth/me names none.
+          setUser(
+            userFrom(response.data.user, localStorage.getItem("accessToken")),
+          );
+          setMeBusy(null);
+          setLoading(false);
+          return;
+        } catch (err) {
+          if (cancelled) return;
+          // A busy gateway (429) or no answer at all says "ask again", never
+          // "sign in again": keep the route and the tokens, say so, and ask
+          // again after the gateway's own Retry-After (else 3 s), up to three times. Only a
+          // 401 that the refresh could not mend ends the session.
+          if (isHouseBusy(err)) {
+            console.warn("/auth/me is busy; keeping the session.", err);
+            if (retries >= BUSY_RETRY_TRIES) {
+              setMeBusy({ gaveUp: true });
+              return; // `loading` stays true: the guards keep the route.
+            }
+            retries += 1;
+            const wait = busyRetrySeconds(err);
+            setMeBusy({ retryAt: Date.now() + wait * 1000 });
+            await new Promise<void>((resolve) => {
+              timer = setTimeout(resolve, wait * 1000);
+            });
+            if (cancelled) return;
+            continue;
+          }
+          console.error("Failed to load user:", err);
+          // Only a 401 means the token is invalid (POS lens, absence-as-health 9).
+          //
+          // This used to delete BOTH tokens on ANY error from GET /auth/me. A 429
+          // after ordinary use — measured live on the lens run — therefore sent
+          // five page loads to /login and destroyed the refresh token, so the
+          // session could not be recovered even once the limit cleared. A rate
+          // limit, a 500, and a dropped connection all say "ask again later";
+          // none of them says "you are not who you said you were".
+          //
+          // 403 is deliberately NOT included: a token that authenticates but is
+          // not allowed here is still a valid token, and throwing it away turns
+          // a permissions problem into a login problem.
+          const status = (err as { response?: { status?: number } })?.response
+            ?.status;
+          if (status === 401) {
+            // ADR 0164, item 2/3 (round 2, 2026-09-19): by the time this catch
+            // runs, the response interceptor above has ALREADY awaited
+            // `doRefresh()` for this exact 401 — it sits between the request
+            // and this catch in the same promise chain, on this same `api`
+            // instance. `doRefresh` removes the stored refresh token only on a
+            // genuine sign-out (the refresh token itself was rejected); a
+            // `houseAccessEnded` refresh stores a fresh, no-house pair and
+            // sends the person to the chooser, and a 503 or a dropped
+            // connection while refreshing leaves the original pair untouched —
+            // both keep a session on disk. This used to delete both tokens
+            // whenever the ORIGINAL request 401'd, with no such check, which
+            // silently discarded whichever of those two `doRefresh` had just
+            // decided to keep — the ordinary way anyone reloads a page after
+            // their house access ended, not just the tab-stayed-open case.
+            if (!localStorage.getItem("refreshToken")) {
+              localStorage.removeItem("accessToken");
+              localStorage.removeItem("refreshToken");
+            } else {
+              console.warn(
+                "Keeping the session: the shared refresh kept a session on " +
+                  "disk (houseAccessEnded, or a transient refresh failure), " +
+                  "not a sign-out.",
+              );
+            }
           } else {
             console.warn(
-              "Keeping the session: the shared refresh kept a session on " +
-                "disk (houseAccessEnded, or a transient refresh failure), " +
-                "not a sign-out.",
+              `Keeping the session: /auth/me failed with ${status}, ` +
+                "which is not an authentication failure.",
             );
           }
-        } else {
-          console.warn(
-            `Keeping the session: /auth/me failed with ${status ?? "no status (network)"}, ` +
-              "which is not an authentication failure.",
-          );
+          setMeBusy(null);
+          setLoading(false);
+          return;
         }
-      } finally {
-        setLoading(false);
       }
     };
 
-    loadUser();
+    void loadUser();
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
   }, []);
 
   // Centralized branch fetch — reused by initial load and refreshBranches()
   // IMPORTANT: preserves activeRestaurantId via the validSaved check below.
   // Do NOT reset activeRestaurantId on refresh — the validSaved check handles it correctly.
   const fetchAndSetBranches = useCallback(
-    async (fallbackRestaurantId?: string) => {
+    async (fallbackRestaurantId?: string, readList = true) => {
       const requestId = ++branchFetchSeq.current;
       const resolveJwtRestaurantId = (): string | null => {
         try {
@@ -541,29 +623,36 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
       };
 
-      try {
-        const response = await api.get("/api/v1/organizations/branches");
-        if (requestId !== branchFetchSeq.current) return;
+      // An address not yet verified is refused the list (403
+      // EMAIL_NOT_VERIFIED: the route is not one of the unverified escape
+      // hatches, ADR 0229 fork 6), so such a session does not ask: the
+      // refusal was a console error on every /verify-email load (merge train
+      // B3 walk). It takes the same fallback a failed read takes, below.
+      if (readList) {
+        try {
+          const response = await api.get("/api/v1/organizations/branches");
+          if (requestId !== branchFetchSeq.current) return;
 
-        const raw = response.data;
-        const branches: RestaurantBranch[] = Array.isArray(raw)
-          ? raw
-          : Array.isArray(raw?.data)
-            ? raw.data
-            : [];
+          const raw = response.data;
+          const branches: RestaurantBranch[] = Array.isArray(raw)
+            ? raw
+            : Array.isArray(raw?.data)
+              ? raw.data
+              : [];
 
-        if (branches.length > 0) {
-          applyBranches(branches);
-          return;
+          if (branches.length > 0) {
+            applyBranches(branches);
+            return;
+          }
+        } catch (err) {
+          console.warn(
+            "Failed to fetch branches, falling back to single restaurant:",
+            err,
+          );
         }
-      } catch (err) {
-        console.warn(
-          "Failed to fetch branches, falling back to single restaurant:",
-          err,
-        );
-      }
 
-      if (requestId !== branchFetchSeq.current) return;
+        if (requestId !== branchFetchSeq.current) return;
+      }
 
       // Prefer a previously fetched multi-location list over inventing a single stub.
       const cached = readCachedBranches();
@@ -600,8 +689,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [],
   );
 
+  // Keyed on the person's id, not the `user` object: creating a house swaps
+  // the object (same person) in the same breath as the active house changes,
+  // and each swap re-ran this read (two `/auth/me/role` per new house).
+  const signedInUserId = user?.userId ?? null;
+  // What `/auth/me` said about the token's house, as plain values, so this read
+  // still re-runs only when the person, the house or that answer changes.
+  const meHouseId = user?.restaurantId ?? null;
+  const meHouseRole = (user?.role as string | null | undefined) ?? null;
   useEffect(() => {
-    if (!user) {
+    if (!signedInUserId) {
       setActiveRole(null);
       return;
     }
@@ -609,6 +706,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const token = localStorage.getItem("accessToken");
     if (!tid || !token || !isUuid(tid)) {
       setActiveRole(null);
+      return;
+    }
+    // `/auth/me` already says the role in the token's house (ADR 0164). When
+    // the active house is that house, take it from there and skip the second
+    // call; ask only for a house the token is not in.
+    if (
+      meHouseId === tid &&
+      meHouseRole &&
+      ["owner", "manager", "staff"].includes(meHouseRole)
+    ) {
+      setActiveRole(meHouseRole as "owner" | "manager" | "staff");
       return;
     }
     let cancelled = false;
@@ -629,12 +737,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [user, activeRestaurantId]);
+  }, [signedInUserId, activeRestaurantId, meHouseId, meHouseRole]);
 
   // Public refresh — can be called after chain/location changes to update the branch switcher
   const refreshBranches = useCallback(async () => {
     if (!user?.userId) return;
-    await fetchAndSetBranches(user.restaurantId);
+    await fetchAndSetBranches(user.restaurantId, user.emailVerified !== false);
   }, [user, fetchAndSetBranches]);
 
   // Sync restaurant context when user changes
@@ -646,7 +754,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    fetchAndSetBranches(user.restaurantId);
+    fetchAndSetBranches(user.restaurantId, user.emailVerified !== false);
   }, [user, fetchAndSetBranches]);
 
   // Two quick switches race: only the LAST one may land, or an earlier
@@ -688,6 +796,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         api.defaults.headers.common["Authorization"] = `Bearer ${accessToken}`;
         if (house !== restaurantId) return false;
         clearHouseEnded();
+        forgetReplyHolds();
 
         // The token now names the new house: forget the last house's reads
         // before anything renders under the new name (PROCURE-04, MENU-01,
@@ -741,13 +850,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // submitted is ever sent, never any other account this device
       // remembers (item 8, 2026-09-19).
       const hint = lastHouseHintFor(email);
+      // The known-device token this device was given at its last login for
+      // THIS email; it earns the device its own rate-limit bucket (QA round
+      // 19). Never sent for another email.
+      const signInDevice = signInDeviceFor(email);
       const response = await api.post("/api/v1/auth/login", {
         email,
         password,
         lastHouses: hint ? [hint] : [],
+        ...(signInDevice ? { signInDevice } : {}),
       });
 
       const { accessToken, refreshToken: refresh } = response.data;
+      rememberSignInDevice(email, response.data.signInDevice);
 
       storeSession(accessToken, refresh);
       api.defaults.headers.common["Authorization"] = `Bearer ${accessToken}`;
@@ -841,6 +956,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         });
         const { accessToken, refreshToken: refresh } = response.data;
         storeSession(accessToken, refresh);
+        // What became of the verification mail, kept for /verify-email, where
+        // Register.tsx sends the owner next: a send that did not leave is said
+        // there in words, never as "check your inbox" (as registerAccount).
+        noteSignUpMail(response.data?.verificationMail, data.email);
         api.defaults.headers.common["Authorization"] = `Bearer ${accessToken}`;
         const userResponse = await api.get("/api/v1/auth/me");
         setUser(userFrom(userResponse.data.user, accessToken));
@@ -862,8 +981,30 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // on this device left in `activeRestaurantId`.
     storeSession(accessToken, refresh);
     api.defaults.headers.common["Authorization"] = `Bearer ${accessToken}`;
-    const userResponse = await api.get("/api/v1/auth/me");
-    setUser(userFrom(userResponse.data.user, accessToken));
+    // The account exists and its tokens are stored once the POST answered, so
+    // a failed session read (429, network) must not read as a failed sign-up:
+    // the page would stay on /register and the next press would meet the new
+    // row as "already registered". /verify-email reads /auth/me again.
+    try {
+      const userResponse = await api.get("/api/v1/auth/me");
+      setUser(userFrom(userResponse.data.user, accessToken));
+      return { detailsLoaded: true };
+    } catch {
+      return { detailsLoaded: false };
+    }
+  }, []);
+
+  const refreshUser = useCallback(async () => {
+    if (!localStorage.getItem("accessToken")) return false;
+    try {
+      const userResponse = await api.get("/api/v1/auth/me");
+      setUser(
+        userFrom(userResponse.data.user, localStorage.getItem("accessToken")),
+      );
+      return true;
+    } catch {
+      return false;
+    }
   }, []);
 
   const registerAccount = useCallback(
@@ -871,9 +1012,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       try {
         setError(null);
         setLoading(true);
-        await establishSession(
-          await api.post("/api/v1/auth/register/account", data),
-        );
+        const response = await api.post("/api/v1/auth/register/account", data);
+        // What became of the verification mail (onboarding OB-6), kept for
+        // /verify-email, where Register.tsx sends the new account next: a
+        // send that did not leave, or did not confirm, is said there in words
+        // and never as "check your inbox".
+        noteSignUpMail(response.data?.verificationMail, data.email);
+        return await establishSession(response);
       } catch (err: any) {
         const message = err.response?.data?.message || "Registration failed";
         setError(message);
@@ -890,7 +1035,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       try {
         setError(null);
         setLoading(true);
-        await establishSession(
+        return await establishSession(
           await api.post("/api/v1/auth/register/google", { token }),
         );
       } catch (err: any) {
@@ -962,6 +1107,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const response = await api.post("/api/v1/auth/join", data);
       const { accessToken, refreshToken: refresh } = response.data;
       storeSession(accessToken, refresh);
+      // Present only when this join mailed a verification link.
+      noteSignUpMail(response.data?.verificationMail, data.email);
       api.defaults.headers.common["Authorization"] = `Bearer ${accessToken}`;
       const userResponse = await api.get("/api/v1/auth/me");
       setUser(userFrom(userResponse.data.user, accessToken));
@@ -1080,6 +1227,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // only ids and times, and it is what lets this person go straight back
       // into their house tomorrow.
       clearHouseEnded();
+      // The sign-up's mail note (OB-6) was this account's: on a shared device
+      // the next person's /verify-email must not say a send of theirs failed.
+      clearSignUpMail();
+      // A half-written Mail reply is this person's, in this house (r109 g2).
+      forgetReplyHolds();
       // The read cache was this session's: the next person on a shared device
       // must not see it. Cache only — unsent work is ADR 0241's to decide.
       // Bounded: IndexedDB's open has no timeout and has hung on WebKit, and a
@@ -1097,6 +1249,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // it is the next person's to see.
       forgetHouseReads(queryClient);
       queryClient?.getMutationCache().clear();
+      // Unsaved recipe lines are the signed-out person's, not the next one's.
+      forgetDrafts();
       delete api.defaults.headers.common["Authorization"];
       delete api.defaults.headers.common["X-Restaurant-Id"];
       setUser(null);
@@ -1123,6 +1277,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
       if (unsent > 0 && !window.confirm(signOutWarning(unsent))) return false;
     }
+    clearRegisterDraft();
     await endSession();
     if (who) {
       try {
@@ -1166,6 +1321,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const clearError = useCallback(() => setError(null), []);
 
   const value: AuthContextType = {
+    refreshUser,
     user,
     loading,
     error,
@@ -1189,6 +1345,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     refreshToken: refreshTokenFn,
     refreshBranches,
     isAuthenticated: !!user,
+    meBusy,
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

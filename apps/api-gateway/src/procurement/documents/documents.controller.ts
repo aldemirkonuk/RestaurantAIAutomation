@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Header,
   Headers,
   HttpException,
   HttpStatus,
@@ -12,6 +13,7 @@ import {
   UseGuards,
   Logger,
 } from "@nestjs/common";
+import { leaveOutThePaper, wantsSummary } from "./list-summary";
 import {
   ApiBearerAuth,
   ApiOperation,
@@ -19,9 +21,21 @@ import {
   ApiTags,
 } from "@nestjs/swagger";
 import { JwtAuthGuard } from "../../auth/guards/jwt-auth.guard";
+import { RolesGuard } from "../../auth/guards/roles.guard";
+import { Roles } from "../../auth/decorators/roles.decorator";
 import { CurrentUser } from "../../auth/decorators/current-user.decorator";
 import { DatabaseService } from "../../database/database.service";
 import { DocumentIntakeService } from "./document-intake.service";
+import { houseIdsFor } from "./house-ids";
+import {
+  verifiedCsv,
+  verifiedLinesCsv,
+  type ExportRow,
+} from "./documents-export";
+import {
+  readClassedLines,
+  readPurchasesByCategory,
+} from "./purchases-by-category";
 import {
   ApplyExtractionDto,
   CorrectFieldDto,
@@ -36,17 +50,33 @@ import {
 import { DeliverySpineService } from "../canonical/delivery-spine.service";
 import { DocumentCorrectionService } from "../canonical/document-correction.service";
 import { createHash } from "node:crypto";
+import { composePages, ComposePagesError } from "./compose-pages";
 import { looksLikeEdi832 } from "../../distributor-feed/parse-edi832";
 import { DISTRIBUTORS } from "../../distributor-feed/distributor-feed.registry";
 import { CatalogIngestService } from "../../distributor-feed/catalog-ingest.service";
 import { OrganizationsService } from "../../organizations/organizations.service";
 import { isIso4217, notACurrencyBecause } from "../../common/iso-4217";
 import { documentMoneyState } from "./invoice-currency";
+import { filedAtSentence, rateProblem, roundRate } from "./fx-convert";
 import { DeliveryService } from "../canonical/delivery.service";
-import { DeliveryStockService } from "../canonical/delivery-stock.service";
+import { CorrectionRecost, DeliveryStockService } from "../canonical/delivery-stock.service";
+import { movesCost } from "../canonical/correction-overlay";
 import { LineMappingService } from "../canonical/line-mapping.service";
 import { DoorCountDto } from "../dto/deliveries.dto";
+import { paperForTheDoor, PaperForDoor } from "./door-count-paper";
 import { SealChallengeService } from "../../common/seal/seal-challenge.service";
+import {
+  DEFAULT_MOVE_THRESHOLD_PCT,
+  addPerBottle,
+  money,
+  perBottlePrinted,
+  printedPriceMove,
+  type PrintedLine,
+} from "./price-move";
+import { latestPerSale, readEveryPage, settledSales, summariseChanges, checkOfNotes, type CheckRow, type RestatementRow, type RevaluationRow, type SaleRow, type SettlementRow, type SettledSale, type TableRow } from "./sealed-changes";
+import { summariseCoverage, type CoverageRow, type EstimateDelivery } from "./sale-cost-coverage";
+import { readLastPrintedPrices, type Earlier } from "./last-printed-prices";
+import { MoversReadError, readPriceMovers, serializeMovers, windowProblem } from "./price-movers.reader";
 import {
   DOCUMENT_SEAL_SUBJECT_KIND,
   DocumentSealAct,
@@ -58,10 +88,17 @@ import {
   documentVerifySealArgs,
 } from "./document-seal";
 import { CORRECTABLE_PATHS, splitPath } from "../canonical/correctable-paths";
+import { tieOutStatement, overlayHeaderCorrections, HeaderCorrection, TieOutPaper } from "./statement-tieout";
+import type { ParsedStatementEntry } from "./parsed-document";
 import {
   assertHoldsHouseMoney,
   doorEchoOf,
   holdsHouseMoney,
+  withholdCanonicalAmounts,
+  withholdCorrectionAmounts,
+  withholdLineAmounts,
+  withholdListedAmounts,
+  withholdSpineDocumentAmounts,
 } from "./document-money-gate";
 
 /**
@@ -136,6 +173,10 @@ function requireUuid(value: string, label: string): void {
   );
 }
 
+/** Another vendor's price counts for this long (r108 g14). */
+const OTHER_VENDOR_DAYS = 180;
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
 /**
  * Vendor documents — upload, review, and the four-way match's evidence base.
  *
@@ -162,6 +203,11 @@ function requireUuid(value: string, label: string): void {
  * (`assertHoldsHouseMoney`, `document-money-gate.ts`) before any seal is
  * minted, redeemed or read. The upload answers a non-holder with the door's
  * keys only and `amountsWithheld: true`.
+ *
+ * One read is refused on the route itself: `GET :id/price-moves` answers the
+ * house's landed lot cost, so it carries `RolesGuard` + `@Roles("owner",
+ * "manager")` on the method, the receiving queue's pattern. The class guard
+ * is still `JwtAuthGuard` alone.
  *
  * NOT COVERED, for every caller staff included:
  * - The upload still pairs. `ingest` → `linkAndMatch` links the document to a
@@ -530,7 +576,8 @@ export class DocumentsController {
     summary: "One document as the canonical Mudavym document (ADR 0104)",
     description:
       "The three-layer canonical object, the delivery spine it sits on, the other documents on those deliveries, and a one-hour signed link to the original. READ-ONLY: no corrections, no claims, no writes of any kind. " +
-      "A read that FAILED is reported in `failedRead` and the affected field is null — never an empty array, which would render as 'this document is on no delivery' (ADR 0067). `deliveries: []` is a real answer and means exactly that.",
+      "A read that FAILED is reported in `failedRead` and the affected field is null — never an empty array, which would render as 'this document is on no delivery' (ADR 0067). `deliveries: []` is a real answer and means exactly that. " +
+      "Open to every signed-in person at the house, because the door frame counts a paper's lines from it. A session that does not hold the house's money gets every amount blanked (`value: null`, no `as_printed`) with the shape kept, the spine documents without `total`, correction-log values on amounts blanked, money verdicts without their figures, and `amountsWithheld: true` at the root.",
   })
   async canonicalDocument(
     @Param("id") id: string,
@@ -539,6 +586,7 @@ export class DocumentsController {
     const built = await this.canonical.buildFromDocumentId(
       user.restaurantId,
       id,
+      { door: true },
     );
     if (!built.ok) {
       // "not found" is a 404; anything else is a read that broke.
@@ -547,7 +595,7 @@ export class DocumentsController {
       throw new HttpException(built.error, HttpStatus.INTERNAL_SERVER_ERROR);
     }
 
-    const [{ data: row, error: rowErr }, spine, log] = await Promise.all([
+    const [{ data: row, error: rowErr }, spine, log, { data: house, error: houseErr }] = await Promise.all([
       this.db
         .getClient()
         .from("procurement_documents")
@@ -561,17 +609,23 @@ export class DocumentsController {
          * put it.
          */
         .select(
-          "storage_path, content_type, status, intake_verdict, intake_reason, source_channel, extraction_model, sha256, created_at",
+          "storage_path, content_type, status, intake_verdict, intake_reason, source_channel, extraction_model, sha256, created_at, currency",
         )
         .eq("id", id)
         .eq("restaurant_id", user.restaurantId)
         .maybeSingle(),
       this.spine.forDocument(user.restaurantId, id),
       this.corrections.correctionLog(user.restaurantId, id),
+      // The house's money, ROLE-FREE (r110 F2): a code is not money, and the
+      // sheet needs it to say a foreign-money paper's real cause to staff, who
+      // may not read /price-moves. Same column that route compares against.
+      this.db.getClient().from("restaurants").select("currency").eq("id", user.restaurantId).maybeSingle(),
     ]);
 
     const failedRead: string[] = [];
     if (rowErr) failedRead.push(`document metadata: ${rowErr.message}`);
+    if (houseErr) failedRead.push(`the house's money: ${houseErr.message}`);
+    const code = (v: unknown) => (typeof v === "string" ? v.trim().toUpperCase() : "") || null;
     if (!spine.ok) failedRead.push(spine.error);
     if (!log.ok) failedRead.push(log.error);
 
@@ -602,13 +656,38 @@ export class DocumentsController {
         )
       : null;
 
+    /**
+     * B4 verify 3 (2026-12-05): this read sent staff every price, tax and total
+     * on the paper while `GET :id` withheld them. Same rule as that route and
+     * the list (`holdsHouseMoney`), cut in `document-money-gate.ts`: the
+     * canonical object keeps its shape with the amounts blanked, the spine's
+     * documents lose their totals, a correction on an amount loses its values,
+     * and the root says `amountsWithheld: true`. The read stays open to staff,
+     * because the door frame counts a paper's lines from it (r24).
+     */
+    const holder = holdsHouseMoney(user?.role ?? null);
+    const spineFor = (rows: typeof deliveries) =>
+      holder || !rows
+        ? rows
+        : rows.map((d) => ({ ...d, documents: d.documents.map(withholdSpineDocumentAmounts) }));
+    const shownSiblings = holder || !siblings ? siblings : siblings.map(withholdSpineDocumentAmounts);
+    const shownLog = log.ok ? (holder ? log.value : log.value.map(withholdCorrectionAmounts)) : null;
+
     return {
-      canonical: built.value,
+      canonical: holder ? built.value : withholdCanonicalAmounts(built.value),
+      /**
+       * The paper's and the house's money codes, as /price-moves compares them
+       * (trimmed, upper-cased). NULL is "not known or not read", never a match.
+       */
+      money: {
+        paperCurrency: rowErr ? null : code((row as { currency?: unknown } | null)?.currency),
+        houseCurrency: houseErr ? null : code((house as { currency?: unknown } | null)?.currency),
+      },
       // NULL means the read failed and `failedRead` says so. An empty array
       // means the reads succeeded and this document is on no delivery — the
       // page then collapses the spine and shows the sheet alone.
-      deliveries,
-      siblings,
+      deliveries: spineFor(deliveries),
+      siblings: shownSiblings,
       /**
        * ADR 0104 D5. NULL means the log could not be read and `failedRead` says
        * so; `[]` means the reads succeeded and nobody has corrected or verified
@@ -616,7 +695,7 @@ export class DocumentsController {
        * render as "this document has never been touched", which is the sentence
        * a vendor dispute gets argued from.
        */
-      corrections: log.ok ? log.value : null,
+      corrections: shownLog,
       original: {
         ...original,
         contentType: (row?.content_type as string) ?? null,
@@ -639,6 +718,7 @@ export class DocumentsController {
       // a schema lag, a partial failure. Absent when there is nothing to say.
       ...(built.notes?.length ? { notes: built.notes } : {}),
       ...(failedRead.length ? { failedRead } : {}),
+      ...(holder ? {} : { amountsWithheld: true as const }),
     };
   }
 
@@ -770,7 +850,24 @@ export class DocumentsController {
       { path: body.path, value: body.value ?? null, reason: body.reason },
     );
     if (!result.ok) throw new HttpException(result.error, result.status);
-    return result.value;
+    if (!movesCost(body.path)) return result.value;
+    // r109 (DD-r108-20): a correction to the paper's money re-costs the lots
+    // it settled. The revision has landed and stands whatever happens here, so
+    // a failure comes back in words beside it, never as a failed correction.
+    let recost: { ok: true; value: CorrectionRecost } | { ok: false; error: string };
+    try {
+      const r = await this.deliveryStock.recostAfterCorrection(
+        user.restaurantId,
+        id,
+        result.value.revision,
+        user.userId,
+        body.path,
+      );
+      recost = r.ok ? r : { ok: false, error: r.error };
+    } catch (e) {
+      recost = { ok: false, error: `the correction stands, but its cost could not be re-run: ${(e as Error).message}` };
+    }
+    return { ...result.value, recost };
   }
 
   /**
@@ -865,7 +962,7 @@ export class DocumentsController {
     summary:
       "Record a door count as a receiving_advice document (ADR 0104 D11)",
     description:
-      "Writes the count as OUR document, with the lines somebody actually counted and, optionally, one photograph as evidence. `createDelivery` makes the commercial event in the same call and attaches the count to it with the `door_count` role; `deliveryId` attaches it to an existing one. Nothing here writes stock — a count is a record (ADR 0078), not a booking.",
+      "Writes the count as OUR document, with the lines somebody actually counted and, optionally, one photograph as evidence. `createDelivery` makes the commercial event in the same call and attaches the count to it with the `door_count` role; `deliveryId` attaches it to an existing one. `forDocumentId` counts a paper: each line names the paper's line, takes its item, unit and size from it, and the delivery carries the paper and its one order. A counted line that names an item is booked on the delivery as provisional stock (ADR 0103 A1); `booking.notBooked` says why any other line was not.",
   })
   async doorCount(@Body() body: DoorCountDto, @CurrentUser() user: AuthedUser) {
     let photo: {
@@ -895,15 +992,59 @@ export class DocumentsController {
       };
     }
 
+    // Row 1.3 at the door too: the count and the delivery it creates carry a
+    // vendor and an order only when they are this house's.
+    const ids =
+      body.providerId || body.orderId
+        ? await houseIdsFor(this.db.getClient(), user.restaurantId, {
+            providerId: body.providerId ?? null,
+            orderId: body.orderId ?? null,
+          })
+        : { providerId: null, orderId: null, refused: [] as string[] };
+
+    /**
+     * A COUNT OF A PAPER BOOKS BY THE PAPER (r24). Each line takes its item,
+     * unit and size from the paper's own line; the delivery carries the paper
+     * (so the vendor's side is on it and VERIFIED has a price) and the paper's
+     * order. A paper already on one open delivery is counted onto THAT one, so
+     * two receivers on a stale page do not make two deliveries of one truck.
+     * Every refusal here comes before anything is written.
+     */
+    let paper: PaperForDoor | null = null;
+    let targetDeliveryId = body.deliveryId ?? null;
+    if (body.forDocumentId) {
+      const read = await paperForTheDoor(
+        this.db.getClient(),
+        user.restaurantId,
+        body.forDocumentId,
+        body.lines,
+        // The house-checked order, never the body's raw id: a paper with no
+        // linked order takes this one as its own, so another house's order
+        // id would otherwise land on this house's delivery (row 1.3).
+        ids.orderId,
+      );
+      if (!read.ok) throw new HttpException(read.error, read.status);
+      paper = read.value;
+      if (!targetDeliveryId && body.createDelivery) {
+        if (paper.openDeliveryIds.length > 1)
+          throw new HttpException(
+            `This paper is on ${paper.openDeliveryIds.length} open deliveries, so which truck this count is for cannot be told. Open the delivery and count there; nothing was recorded.`,
+            HttpStatus.CONFLICT,
+          );
+        targetDeliveryId = paper.openDeliveryIds[0] ?? null;
+      }
+    }
+
     const result = await this.intake.recordDoorCount({
       restaurantId: user.restaurantId,
-      providerId: body.providerId ?? null,
+      providerId: ids.providerId,
       countedBy: user.userId,
       countedAt: body.countedAt ?? null,
-      lines: body.lines,
+      lines: paper ? paper.lines : body.lines,
       signedBy: body.signedBy ?? null,
       note: body.note ?? null,
       photo,
+      countedFor: paper?.documentId ?? null,
     });
     /**
      * THE SAME COUNT TWICE IS A CONFLICT, AND IT NAMES THE DOCUMENT.
@@ -929,10 +1070,10 @@ export class DocumentsController {
     let delivery: unknown = null;
     let differsOnLines: number | null = null;
     let deliveryId: string | null = null;
-    if (body.deliveryId) {
+    if (targetDeliveryId) {
       const linked = await this.deliveries.linkDocument(
         user.restaurantId,
-        body.deliveryId,
+        targetDeliveryId,
         result.documentId,
         "door_count",
       );
@@ -940,21 +1081,39 @@ export class DocumentsController {
         throw new HttpException(
           // The COUNT landed. Saying "the door count failed" would send a
           // receiver to type it again on top of a document that already exists.
-          `The door count was recorded as ${result.documentId} but could not be attached to delivery ${body.deliveryId}: ${linked.error}`,
+          `The door count was recorded as ${result.documentId} but could not be attached to delivery ${targetDeliveryId}: ${linked.error}`,
           linked.status,
         );
       delivery = linked.value.delivery;
-      deliveryId = body.deliveryId;
+      deliveryId = targetDeliveryId;
+      if (paper) {
+        // Already there is the usual case (the paper's own delivery).
+        const carried = await this.deliveries.linkDocument(
+          user.restaurantId,
+          targetDeliveryId,
+          paper.documentId,
+          paper.role,
+        );
+        if (!carried.ok)
+          throw new HttpException(
+            `The door count was recorded as ${result.documentId} on delivery ${targetDeliveryId}, but the paper could not be put on it: ${carried.error}. Nothing was booked; count again once it is.`,
+            carried.status,
+          );
+        delivery = carried.value.delivery;
+      }
     } else if (body.createDelivery) {
       const created = await this.deliveries.create(
         user.restaurantId,
         user.userId,
         {
-          orderId: body.orderId ?? null,
-          providerId: body.providerId ?? null,
+          orderId: paper ? paper.orderId : ids.orderId,
+          providerId: ids.providerId,
           jurisdiction: body.jurisdiction ?? null,
           deliveredAt: body.countedAt ?? null,
-          documents: [{ documentId: result.documentId, role: "door_count" }],
+          documents: [
+            { documentId: result.documentId, role: "door_count" },
+            ...(paper ? [{ documentId: paper.documentId, role: paper.role }] : []),
+          ],
         },
       );
       if (!created.ok)
@@ -1032,7 +1191,10 @@ export class DocumentsController {
       // NULL = no comparison was possible (no order, or the read failed).
       // 0 = compared, and nothing differed. The two are never the same answer.
       differsOnLines,
+      // The paper this count was of, and the order its delivery names.
+      ...(paper ? { countedFor: { documentId: paper.documentId, orderId: paper.orderId } } : {}),
       ...(result.storageError ? { storageError: result.storageError } : {}),
+      ...(ids.refused.length ? { linkRefused: ids.refused } : {}),
     };
   }
 
@@ -1040,7 +1202,7 @@ export class DocumentsController {
   @ApiOperation({
     summary: "Upload or photograph a vendor document",
     description:
-      "Accepts base64 content for a PDF, image or EDI file. Classifies it (invoice / packing slip / credit memo / EDI 832 price list), extracts lines, and stores it for review. Writes no stock, cost or orders. Identical content is deduplicated per restaurant, so the same invoice arriving by email and by photo is one document. " +
+      "Accepts base64 content for a PDF, image, EDI file, or e-invoice (UBL-TR XML, or a zip holding one, read field by field and kept once per ETTN). Classifies it (invoice / packing slip / credit memo / EDI 832 price list), extracts lines, and stores it for review. Writes no stock, cost or orders. Identical content is deduplicated per restaurant, so the same invoice arriving by email and by photo is one document. " +
       "AN EDI 832 PRICE CATALOGUE IS ALSO ADMITTED HERE (ADR 0126, batch 56) rather than at a door of its own: it is stored as a `price_list`, and when `distributorKey` names a measured distributor its lines are read against the price-code meanings a manager of this house has stated. The per-line outcome comes back in `catalog` — what was priced, and for each refused line the reason and the code that refused it. There is never a bare row count. The upload is open to every signed-in person at the house, because it is the delivery door. A session that does not hold the house's money gets `document` cut down to the keys the door reads (`docType`, `docNumber`, and per line `lineNo`, `qty`, `uom`, `packSize`, `qtyBottles`) and `amountsWithheld: true` at the root; owners and managers get the whole parse.",
   })
   async upload(
@@ -1048,25 +1210,60 @@ export class DocumentsController {
     @CurrentUser() user: AuthedUser,
   ) {
     let buffer: Buffer;
-    try {
-      buffer = Buffer.from(body.contentBase64, "base64");
-    } catch {
-      throw new HttpException(
-        "contentBase64 is not valid base64",
-        HttpStatus.BAD_REQUEST,
-      );
+    let filename = body.filename ?? null;
+    let mimeType = body.mimeType ?? null;
+    if (body.pages !== undefined) {
+      // ONE PAPER, MANY PAGES (r108 g13): the pages become one PDF here, so the
+      // extractor and the dedup index see one paper, not one per photograph.
+      if (body.contentBase64 !== undefined)
+        throw new HttpException(
+          "Send either contentBase64 or pages, not both.",
+          HttpStatus.BAD_REQUEST,
+        );
+      try {
+        buffer = await composePages(
+          body.pages.map((p) => Buffer.from(p, "base64")),
+        );
+      } catch (e) {
+        if (e instanceof ComposePagesError)
+          throw new HttpException(e.message, HttpStatus.BAD_REQUEST);
+        throw e;
+      }
+      filename = filename ?? "paper.pdf";
+      mimeType = "application/pdf";
+    } else {
+      try {
+        buffer = Buffer.from(body.contentBase64 ?? "", "base64");
+      } catch {
+        throw new HttpException(
+          "contentBase64 is not valid base64",
+          HttpStatus.BAD_REQUEST,
+        );
+      }
     }
     if (!buffer.length)
       throw new HttpException("Document is empty", HttpStatus.BAD_REQUEST);
 
+    // Proposal-receipt row 1.3: a vendor or order id from the body is kept
+    // only when it is this house's. A foreign one is dropped and said; the
+    // paper itself is never refused for it (`house-ids.ts`).
+    const ids =
+      body.providerId || body.orderId
+        ? await houseIdsFor(this.db.getClient(), user.restaurantId, {
+            providerId: body.providerId ?? null,
+            orderId: body.orderId ?? null,
+          })
+        : { providerId: null, orderId: null, refused: [] as string[] };
+
     const result = await this.intake.ingest({
       restaurantId: user.restaurantId,
-      providerId: body.providerId ?? null,
-      orderId: body.orderId ?? null,
-      source: body.source ?? "upload",
+      providerId: ids.providerId,
+      orderId: ids.orderId,
+      source: body.source ?? (body.pages ? "photo" : "upload"),
+
       buffer,
-      filename: body.filename ?? null,
-      mimeType: body.mimeType ?? null,
+      filename,
+      mimeType,
       sourceRef: `user:${user.userId}`,
     });
 
@@ -1112,6 +1309,14 @@ export class DocumentsController {
       // included. Omitting a refusal would leave the caller unable to tell
       // `unresolved` from "resolution never ran".
       ...(result.vendor ? { vendor: result.vendor } : {}),
+      // Proposal-receipt §3 row 1.4: a paper whose number this vendor already
+      // has on file names the earlier paper, beside `duplicate: true`; a stamp
+      // that did not land says so. Never "vendor matched, duplicate false".
+      ...(result.duplicateOf ? { duplicateOf: result.duplicateOf } : {}),
+      ...(result.vendorStampError
+        ? { vendorStampError: result.vendorStampError }
+        : {}),
+      ...(ids.refused.length ? { linkRefused: ids.refused } : {}),
     };
   }
 
@@ -1220,29 +1425,52 @@ export class DocumentsController {
     if (!ids.length) return out;
 
     // Paged, because PostgREST caps a response at its max-rows setting and a
-    // capped page is indistinguishable from "these are all the lines".
+    // capped page is indistinguishable from "these are all the lines". The ids
+    // are cut into slices that are read together (at most SLICE_WORKERS at once),
+    // each slice paged on its own, so a long list no longer waits on one page
+    // after another. A document sits in exactly one slice and each slice is
+    // ordered by (document_id, line_no), so every paper's lines arrive complete
+    // and in order, as the serial read gave them.
     const PAGE = 1000;
-    const lineRows: Record<string, unknown>[] = [];
-    for (let from = 0; ; from += PAGE) {
-      const { data, error } = await this.db
-        .getClient()
-        .from("procurement_document_lines")
-        .select(
-          "document_id, line_no, vendor_sku, description, vintage, format_ml, qty, uom, pack_size, qty_bottles, free_goods_qty, unit_price, line_total, allowance, deposit, price_base_qty, price_base_uom",
-        )
-        .in("document_id", ids)
-        .order("document_id", { ascending: true })
-        .order("line_no", { ascending: true })
-        .range(from, from + PAGE - 1);
-      if (error) {
-        this.logger.warn(
-          `list: the lines could not be read (${error.message}), so every row keeps its stored tie-out verdict`,
-        );
-        return out;
+    const SLICE_IDS = 25;
+    const SLICE_WORKERS = 4;
+    const slices: string[][] = [];
+    for (let i = 0; i < ids.length; i += SLICE_IDS) slices.push(ids.slice(i, i + SLICE_IDS));
+    const sliceLines: Record<string, unknown>[][] = slices.map(() => []);
+    let failed: string | null = null;
+    let next = 0;
+    const worker = async () => {
+      while (failed === null) {
+        const at = next++;
+        if (at >= slices.length) return;
+        for (let from = 0; ; from += PAGE) {
+          const { data, error } = await this.db
+            .getClient()
+            .from("procurement_document_lines")
+            .select(
+              "document_id, line_no, vendor_sku, description, vintage, format_ml, qty, uom, pack_size, qty_bottles, free_goods_qty, unit_price, line_total, allowance, deposit, price_base_qty, price_base_uom",
+            )
+            .in("document_id", slices[at])
+            .order("document_id", { ascending: true })
+            .order("line_no", { ascending: true })
+            .range(from, from + PAGE - 1);
+          if (error) {
+            failed = error.message;
+            return;
+          }
+          sliceLines[at].push(...((data ?? []) as Record<string, unknown>[]));
+          if (!data || data.length < PAGE) break;
+        }
       }
-      lineRows.push(...((data ?? []) as Record<string, unknown>[]));
-      if (!data || data.length < PAGE) break;
+    };
+    await Promise.all(Array.from({ length: Math.min(SLICE_WORKERS, slices.length) }, worker));
+    if (failed !== null) {
+      this.logger.warn(
+        `list: the lines could not be read (${failed}), so every row keeps its stored tie-out verdict`,
+      );
+      return out;
     }
+    const lineRows = sliceLines.flat();
 
     const byDoc = new Map<string, Record<string, unknown>[]>();
     for (const l of lineRows) {
@@ -1278,6 +1506,7 @@ export class DocumentsController {
    */
   private async vendorNamesFor(
     rows: Record<string, unknown>[],
+    restaurantId: string,
   ): Promise<Map<string, string | null>> {
     const providerIds = [
       ...new Set(
@@ -1292,7 +1521,11 @@ export class DocumentsController {
         .getClient()
         .from("providers")
         .select("id, name, company_name")
-        .in("id", providerIds);
+        .in("id", providerIds)
+        // Only this house's vendor rows name a row (row 1.3): a provider id a
+        // paper carries from before the house check never prints another
+        // house's vendor name.
+        .eq("restaurant_id", restaurantId);
       if (error)
         this.logger.warn(
           `List: vendors could not be read (${error.message}); rows name the vendor the paper carried.`,
@@ -1317,6 +1550,206 @@ export class DocumentsController {
     return out;
   }
 
+  /**
+   * WHAT BECAME OF EACH EMAILED FILE (proposal-receipt rows 1.2 and 3.6).
+   *
+   * One row per attachment that reached this house's mail, newest first, with
+   * the outcome the intake sweep recorded: added (a document), already on
+   * file (the paper that holds it), not a paper, could not be read (why), or
+   * waiting. Declared before `:id` so "arrivals" is never read as an id.
+   *
+   * No money is on it: a file name, when it came, and what happened to it.
+   * The list is capped and says so (`more`), never a silent 1,000-row cut.
+   */
+  @Get("arrivals")
+  @ApiOperation({
+    summary: "What became of each file emailed to this house",
+  })
+  @ApiQuery({ name: "limit", required: false })
+  async arrivals(
+    @CurrentUser() user: AuthedUser,
+    @Query("limit") limit?: string,
+  ) {
+    const n = Math.min(Math.max(Number(limit) || 50, 1), 200);
+    const { data, error } = await this.db
+      .getClient()
+      .from("conversation_attachments")
+      .select(
+        "id, filename, mime_type, size_bytes, created_at, ingest_state, ingested_document_id, last_ingest_reason, ingest_attempts, provider_id",
+      )
+      .eq("restaurant_id", user.restaurantId)
+      .order("created_at", { ascending: false })
+      .limit(n + 1);
+    if (error)
+      throw new HttpException(
+        `The emailed files could not be read: ${error.message}`,
+        HttpStatus.SERVICE_UNAVAILABLE,
+      );
+    const rows = (data ?? []) as Record<string, unknown>[];
+    return {
+      items: rows.slice(0, n).map((r) => ({
+        id: r.id,
+        filename: r.filename,
+        mimeType: r.mime_type ?? null,
+        sizeBytes: r.size_bytes ?? null,
+        arrivedAt: r.created_at,
+        state: r.ingest_state,
+        documentId: r.ingested_document_id ?? null,
+        reason: r.last_ingest_reason ?? null,
+        attempts: r.ingest_attempts ?? 0,
+      })),
+      more: rows.length > n,
+    };
+  }
+
+  /**
+   * MAY THIS SESSION TAKE THE VERIFIED CSV (r108, DD-r108-22)? The web shows
+   * the export link only on this answer, so the rule lives once, here, in
+   * `holdsHouseMoney` (the `money` row of ROLE_POLICY), and the web keeps no
+   * role list of its own. The export itself still refuses on the same rule.
+   */
+  @Get("purchases-by-category")
+  @ApiOperation({
+    summary:
+      "Verified purchases of a period by kind, one result per currency (owner/manager)",
+    description:
+      "Every verified paper dated in [from, to], its lines classed by the good each is linked to (Wine, Beer, Spirits, Cider/Sake, N/A drinks, Food, Other; unlinked = Not classed). Deposits stand apart. A paper's charges and paper-level tax are spread over its classes by line-net share, so classes plus deposits equal the papers' totals to the cent. Two currencies are never added.",
+  })
+  @ApiQuery({ name: "from", required: true, description: "YYYY-MM-DD" })
+  @ApiQuery({ name: "to", required: true, description: "YYYY-MM-DD" })
+  async purchasesByCategory(
+    @CurrentUser() user: AuthedUser,
+    @Query("from") from: string,
+    @Query("to") to: string,
+  ) {
+    if (!holdsHouseMoney(user.role ?? null))
+      throw new HttpException(
+        "What the house bought is the house's money, so an owner or a manager reads it.",
+        HttpStatus.FORBIDDEN,
+      );
+    const day = /^\d{4}-\d{2}-\d{2}$/;
+    if (!day.test(from ?? "") || !day.test(to ?? "") || from > to)
+      throw new HttpException(
+        "Say the period as two dates, from and to, as YYYY-MM-DD with from on or before to.",
+        HttpStatus.BAD_REQUEST,
+      );
+    try {
+      return await readPurchasesByCategory(
+        this.db.getClient(),
+        user.restaurantId,
+        from,
+        to,
+      );
+    } catch (e) {
+      throw new HttpException(
+        `${(e as Error).message}, so no purchases are shown.`,
+        HttpStatus.INTERNAL_SERVER_ERROR,
+      );
+    }
+  }
+
+  @Get("export/verified.csv/allowed")
+  @ApiOperation({
+    summary: "Whether this session may take the verified-papers CSV",
+  })
+  exportVerifiedAllowed(@CurrentUser() user: AuthedUser): {
+    allowed: boolean;
+  } {
+    return { allowed: holdsHouseMoney(user.role ?? null) };
+  }
+
+  @Get("export/verified.csv")
+  @Header("Content-Type", "text/csv; charset=utf-8")
+  @Header("Content-Disposition", 'attachment; filename="verified-papers.csv"')
+  @ApiOperation({
+    summary:
+      "Every verified paper of this house as one CSV (managers: money roles only)",
+  })
+  @ApiQuery({
+    name: "lines",
+    required: false,
+    description:
+      "1 = one row per line, with its category, VAT rate, net, tax share and deposit (r110 g4)",
+  })
+  async exportVerified(
+    @CurrentUser() user: AuthedUser,
+    @Query("lines") lines?: string,
+  ): Promise<string> {
+    // The role before any read: a person who may not see house money gets a
+    // refusal in words, not an empty file.
+    if (!holdsHouseMoney(user.role ?? null))
+      throw new HttpException(
+        "The papers' money is for the people who keep the books here; ask a manager for the export.",
+        HttpStatus.FORBIDDEN,
+      );
+    // Paged past the list's 200-row cap so the file holds the whole book.
+    // Keyset on (created_at, id): an offset page shifts when a paper is verified
+    // mid-read and writes the boundary row twice. The cursor is the raw
+    // timestamptz string the database gave, never a JS Date (milliseconds only).
+    const PAGE = 1000;
+    const rows: Record<string, unknown>[] = [];
+    let after: { at: string; id: string } | null = null;
+    for (;;) {
+      let q = this.db
+        .getClient()
+        .from("procurement_documents")
+        .select("*")
+        .eq("restaurant_id", user.restaurantId)
+        .eq("status", "verified")
+        .order("created_at", { ascending: true })
+        .order("id", { ascending: true });
+      if (after)
+        q = q.or(
+          `created_at.gt."${after.at}",and(created_at.eq."${after.at}",id.gt."${after.id}")`,
+        );
+      const { data, error } = await q.limit(PAGE);
+      if (error)
+        throw new HttpException(
+          `The verified papers could not be read, so no file was made: ${error.message}`,
+          HttpStatus.INTERNAL_SERVER_ERROR,
+        );
+      const page = (data ?? []) as Record<string, unknown>[];
+      rows.push(...page);
+      if (page.length < PAGE) break;
+      const last = page[page.length - 1];
+      after = { at: String(last.created_at), id: String(last.id) };
+    }
+    const names = await this.vendorNamesFor(rows, user.restaurantId);
+    const out: ExportRow[] = rows.map((r) => ({
+      doc_number: (r.doc_number as string | null) ?? null,
+      doc_date: (r.doc_date as string | null) ?? null,
+      doc_type: (r.doc_type as string | null) ?? null,
+      vendor: names.get(r.id as string) ?? null,
+      currency: (r.currency as string | null) ?? null,
+      subtotal: (r.subtotal as number | null) ?? null,
+      freight: (r.freight as number | null) ?? null,
+      tax: (r.tax as number | null) ?? null,
+      total: (r.total as number | null) ?? null,
+    }));
+    if (lines !== "1") return verifiedCsv(out);
+    let classed: Awaited<ReturnType<typeof readClassedLines>>;
+    try {
+      classed = await readClassedLines(
+        this.db.getClient(),
+        user.restaurantId,
+        rows.map((r) => r.id as string),
+      );
+    } catch (e) {
+      throw new HttpException(
+        `${(e as Error).message}, so no file was made.`,
+        HttpStatus.INTERNAL_SERVER_ERROR,
+      );
+    }
+    return verifiedLinesCsv(
+      out.map((o, i) => ({
+        ...o,
+        lines: (classed.get(rows[i].id as string) ?? [])
+          .slice()
+          .sort((a, b) => (a.line_no ?? 0) - (b.line_no ?? 0)),
+      })),
+    );
+  }
+
   @Get()
   @ApiOperation({ summary: "List vendor documents, newest first" })
   @ApiQuery({ name: "status", required: false })
@@ -1328,16 +1761,84 @@ export class DocumentsController {
       "Only documents linked to this order. Resolved through procurement_document_links, which is many-to-many because one distributor invoice routinely covers several POs.",
   })
   @ApiQuery({ name: "limit", required: false })
+  @ApiQuery({
+    name: "view",
+    required: false,
+    description:
+      "summary: each row leaves out the parsed paper (extracted) and the EDI text (raw_payload). The derived fields are computed before they are left out.",
+  })
+  @ApiQuery({
+    name: "q",
+    required: false,
+    description:
+      "Find papers by vendor name or document number (part of either, any case).",
+  })
+  @ApiQuery({
+    name: "before",
+    required: false,
+    description:
+      "ISO time: only papers created before it. Pass the last row's `nextBefore` (and `beforeId`) to read the next older page.",
+  })
+  @ApiQuery({
+    name: "beforeId",
+    required: false,
+    description:
+      "With `before`: the id of the last row read. Papers filed in the same instant share a time, so the next page starts after that exact row. Pass the last page's `nextBeforeId`.",
+  })
   async list(
     @CurrentUser() user: AuthedUser,
     @Query("status") status?: string,
     @Query("docType") docType?: string,
     @Query("orderId") orderId?: string,
     @Query("limit") limit?: string,
+    @Query("view") view?: string,
+    @Query("q") q?: string,
+    @Query("before") before?: string,
+    @Query("beforeId") beforeId?: string,
   ) {
     const n = Math.min(200, Math.max(1, parseInt(limit ?? "50", 10) || 50));
+    const beforeAt = before ? new Date(before) : null;
+    if (before && (!beforeAt || Number.isNaN(beforeAt.getTime())))
+      throw new HttpException(
+        "`before` has to be a date and time, such as 2026-11-01T00:00:00Z.",
+        HttpStatus.BAD_REQUEST,
+      );
+    // Papers filed in one transaction share a created_at, so a time alone skips
+    // the ones that tie with the page's last row (r105). The cursor is the pair
+    // (created_at, id). The time is passed through as the database wrote it
+    // (microseconds): a Date would cut it to milliseconds and move the cursor.
+    if (
+      beforeId &&
+      (!before ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(beforeId) ||
+        !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?(Z|[+-]\d{2}(:?\d{2})?)?$/.test(before))
+    )
+      throw new HttpException(
+        "`beforeId` goes with `before` and has to be the id of a paper, with `before` its exact time.",
+        HttpStatus.BAD_REQUEST,
+      );
+    // Letters, digits, space and . - # / only: the rest would break the filter
+    // grammar below, and no paper is found by a comma.
+    const term = (q ?? "").replace(/[^\p{L}\p{N} .\-#/]/gu, "").trim().slice(0, 60);
 
     let documentIds: string[] | null = null;
+    // The order read needs only orderId, so it starts WITH the links read
+    // (p6 s6): three round trips for the answer, not four. Both reads are
+    // awaited below, so a failed one is named exactly as before.
+    // A query builder only fires when awaited, so it is wrapped in a promise
+    // to start now.
+    const orderRead = orderId
+      ? Promise.resolve(
+          this.db
+            .getClient()
+            .from("procurement_orders")
+            .select("order_number, currency, currency_source")
+            .eq("id", orderId)
+            .eq("restaurant_id", user.restaurantId)
+            .maybeSingle(),
+        )
+      : null;
+    orderRead?.catch(() => undefined); // read below; no unhandled rejection if the links read throws first
     if (orderId) {
       const { data: links, error: linkErr } = await this.db
         .getClient()
@@ -1357,20 +1858,67 @@ export class DocumentsController {
       if (!documentIds.length) return { items: [] };
     }
 
-    let q = this.db
+    // One more than asked for, so "there are older papers" is KNOWN, not
+    // guessed from a full page.
+    let query = this.db
       .getClient()
       .from("procurement_documents")
-      .select("*")
+      // `procurement_document_lines(count)`: how many lines each paper has, on
+      // this same read, so the page can hold room for them before they arrive.
+      .select("*, procurement_document_lines(count)")
       .eq("restaurant_id", user.restaurantId)
       .order("created_at", { ascending: false })
-      .limit(n);
-    if (status) q = q.eq("status", status);
-    if (docType) q = q.eq("doc_type", docType);
-    if (documentIds) q = q.in("id", documentIds);
+      .order("id", { ascending: false })
+      .limit(n + 1);
+    if (status) query = query.eq("status", status);
+    if (docType) query = query.eq("doc_type", docType);
+    if (documentIds) query = query.in("id", documentIds);
+    // The cursor is the row's own created_at string. Round-tripping it through a
+    // JS Date cut it to milliseconds, and rows between the cut and the stored
+    // microseconds fell out of the next page. A well-formed ISO time is passed
+    // through untouched; anything else is normalised (r104b). Ties on that
+    // instant are broken by id (r105), so a page never splits one moment.
+    const cursorAt = beforeAt
+      ? /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?(Z|[+-]\d{2}:\d{2})$/.test(before as string)
+        ? (before as string)
+        : beforeAt.toISOString()
+      : null;
+    if (cursorAt && beforeId)
+      query = query.or(`created_at.lt."${cursorAt}",and(created_at.eq."${cursorAt}",id.lt."${beforeId}")`);
+    else if (cursorAt) query = query.lt("created_at", cursorAt);
+    if (term) {
+      // A vendor is named by the provider row or by what the paper itself
+      // carried (`vendorNamesFor` reads both), so the search reads both.
+      const { data: found, error: findErr } = await this.db
+        .getClient()
+        .from("providers")
+        .select("id")
+        .eq("restaurant_id", user.restaurantId)
+        .or(`name.ilike.%${term}%,company_name.ilike.%${term}%`)
+        .limit(200);
+      if (findErr)
+        throw new HttpException(
+          `The vendors could not be searched, so no papers were filtered: ${findErr.message}`,
+          HttpStatus.INTERNAL_SERVER_ERROR,
+        );
+      const ids = ((found ?? []) as { id: string }[]).map((p) => p.id);
+      query = query.or(
+        [
+          `doc_number.ilike.%${term}%`,
+          `extracted->>vendorName.ilike.%${term}%`,
+          ...(ids.length ? [`provider_id.in.(${ids.join(",")})`] : []),
+        ].join(","),
+      );
+    }
 
-    const { data, error } = await q;
+    const { data: fetched, error } = await query;
     if (error)
       throw new HttpException(error.message, HttpStatus.INTERNAL_SERVER_ERROR);
+    const hasMore = (fetched ?? []).length > n;
+    const data = (fetched ?? []).slice(0, n);
+    const lastRow = data[data.length - 1] as { created_at?: string; id?: string } | undefined;
+    const nextBefore = hasMore ? (lastRow?.created_at ?? null) : null;
+    const nextBeforeId = hasMore ? (lastRow?.id ?? null) : null;
 
     /*
      * B4 — THE INVOICE AND ITS ORDER, SIDE BY SIDE (founder, 2026-09-06 batch
@@ -1398,32 +1946,49 @@ export class DocumentsController {
      */
     const [verdicts, vendorNames] = await Promise.all([
       this.tieOutsAsRuledNow((data ?? []) as Record<string, unknown>[]),
-      this.vendorNamesFor((data ?? []) as Record<string, unknown>[]),
-    ]);
-    const items = (data ?? []).map((row) => ({
-      ...(row as Record<string, unknown>),
-      ...(verdicts.get((row as { id: string }).id) ?? {}),
-      vendorName: vendorNames.get((row as { id: string }).id) ?? null,
-      moneyState: documentMoneyState(
-        row as { currency?: string | null; extracted?: unknown },
+      this.vendorNamesFor(
+        (data ?? []) as Record<string, unknown>[],
+        user.restaurantId,
       ),
-    }));
+    ]);
+    const items = (data ?? []).map((raw) => {
+      // The embed is read into `line_count` and not passed on as itself. A
+      // count that did not come back is null: unknown, not zero lines.
+      const { procurement_document_lines: counted, ...row } = raw as Record<string, unknown> & {
+        procurement_document_lines?: Array<{ count?: number | string | null }> | null;
+      };
+      const rawCount = counted?.[0]?.count;
+      const lineCount = rawCount == null ? NaN : Number(rawCount);
+      return {
+        ...(row as Record<string, unknown>),
+        line_count: Number.isFinite(lineCount) && lineCount >= 0 ? lineCount : null,
+        ...(verdicts.get((row as { id: string }).id) ?? {}),
+        vendorName: vendorNames.get((row as { id: string }).id) ?? null,
+        moneyState: documentMoneyState(
+          row as { currency?: string | null; extracted?: unknown },
+        ),
+      };
+    });
+    // r41 gap 2: the summary view leaves the paper off each row, after every
+    // field above was derived from it (list-summary.ts).
+    if (wantsSummary(view)) items.forEach(leaveOutThePaper);
+    // B4 verify (2026-12-05): staff saw every paper's total in /receipts'
+    // lanes. A session that does not hold the house's money gets each row
+    // without its amounts, and the list says so at its root.
+    const holder = holdsHouseMoney(user?.role ?? null);
+    if (!holder) items.forEach((row) => withholdListedAmounts(row as Record<string, unknown>));
+    const withheld = holder ? {} : { amountsWithheld: true as const };
 
-    if (!orderId) return { items };
+    if (!orderId) return { items, hasMore, nextBefore, nextBeforeId, ...withheld };
 
-    const { data: order, error: orderError } = await this.db
-      .getClient()
-      .from("procurement_orders")
-      .select("order_number, currency, currency_source")
-      .eq("id", orderId)
-      .eq("restaurant_id", user.restaurantId)
-      .maybeSingle();
+    const { data: order, error: orderError } = await orderRead!;
     // A FAILED READ IS NOT AN ORDER WITHOUT A CURRENCY (ADR 0067). The screen
     // must not print "the order names no currency" because the read broke, so
     // the failure is named and the comparison says it could not be made.
     if (orderError)
       return {
         items,
+        ...withheld,
         order: {
           id: orderId,
           currency: null,
@@ -1440,6 +2005,7 @@ export class DocumentsController {
     } | null;
     return {
       items,
+      ...withheld,
       order: {
         id: orderId,
         currency: orderRow?.currency ?? null,
@@ -1447,6 +2013,690 @@ export class DocumentsController {
         orderNumber: orderRow?.order_number ?? null,
         failure: null,
       },
+    };
+  }
+
+  @Get("sale-cost-coverage")
+  @ApiOperation({
+    summary: "How much of the till's drinks cost is exact: from checked papers, partly checked, on an estimate, not kept (r109 g2)",
+    description:
+      "Pages the house's wine_consumption_log for the last 7 or 30 days in 1000s and sums cost_at_sale in integer micro-units by basis. A null cost is counted, never read as 0; voided lines are left out. The estimate figure lists its deliveries. Two currencies are refused in words. Owners and managers only.",
+  })
+  @ApiQuery({ name: "days", required: false })
+  async saleCostCoverage(@CurrentUser() user: AuthedUser, @Query("days") daysQ?: string) {
+    if (!holdsHouseMoney(user?.role ?? null)) {
+      const role = user?.role ? String(user.role).trim() : "";
+      throw new HttpException(
+        `What the till's cost of sales is read from is the house's money, so an owner or a manager reads it. ` +
+          `${role ? `You are signed in as ${role} at this house` : "This session could not be shown to hold any role at this house"}, so nothing was read.`,
+        HttpStatus.FORBIDDEN,
+      );
+    }
+    const days = daysQ === "30" ? 30 : 7;
+    const client = this.db.getClient();
+    const rid = user.restaurantId;
+    const fail = (what: string, e: { message: string }) =>
+      new HttpException(`${what} could not be read, so no cost is shown: ${e.message}`, HttpStatus.INTERNAL_SERVER_ERROR);
+    const since = new Date(Date.now() - days * 86_400_000).toISOString();
+    const CHUNK = 100;
+    const chunks = <T,>(xs: T[]) => Array.from({ length: Math.ceil(xs.length / CHUNK) }, (_, i) => xs.slice(i * CHUNK, (i + 1) * CHUNK));
+    const { data: house, error: houseErr } = await client.from("restaurants").select("currency").eq("id", rid).maybeSingle();
+    if (houseErr) throw fail("The house", houseErr);
+    const currency = ((house as { currency?: string | null } | null)?.currency ?? "").trim().toUpperCase() || null;
+    let rows: CoverageRow[];
+    try {
+      rows = await readEveryPage<CoverageRow>((from, to) =>
+        client
+          .from("wine_consumption_log")
+          .select("id, cost_at_sale, cost_basis, cost_source_order_id, quantity, volume_ml")
+          .eq("restaurant_id", rid)
+          .gte("recorded_at", since)
+          .order("recorded_at", { ascending: true })
+          .order("id", { ascending: true })
+          .range(from, to),
+      );
+    } catch (e) {
+      throw fail("The till's sales", e as Error);
+    }
+    const orderIds = [...new Set(rows.map((r) => r.cost_source_order_id).filter((x): x is string => !!x))];
+    type O = { id: string; provider_id: string | null; delivered_at: string | null; currency: string | null };
+    let orders: O[] = [];
+    let names = new Map<string, string>();
+    const papers = new Map<string, { state: "in_review" | "checked"; documentId: string }>();
+    try {
+      orders = (await Promise.all(chunks(orderIds).map((xs) => readEveryPage<O>((f, t) => client.from("procurement_orders").select("id, provider_id, delivered_at, currency").eq("restaurant_id", rid).in("id", xs).order("id", { ascending: true }).range(f, t))))).flat();
+      const providerIds = [...new Set(orders.map((o) => o.provider_id).filter((x): x is string => !!x))];
+      const provs = (await Promise.all(chunks(providerIds).map((xs) => readEveryPage<{ id: string; name: string | null }>((f, t) => client.from("providers").select("id, name").in("id", xs).order("id", { ascending: true }).range(f, t))))).flat();
+      names = new Map(provs.map((p) => [p.id, p.name ?? ""]));
+      const links = (await Promise.all(chunks(orderIds).map((xs) => readEveryPage<{ order_id: string; document_id: string }>((f, t) => client.from("procurement_document_links").select("order_id, document_id").eq("restaurant_id", rid).in("order_id", xs).order("document_id", { ascending: true }).range(f, t))))).flat();
+      const docIds = [...new Set(links.map((l) => l.document_id))];
+      const docs = (await Promise.all(chunks(docIds).map((xs) => readEveryPage<{ id: string; status: string }>((f, t) => client.from("procurement_documents").select("id, status").eq("restaurant_id", rid).in("id", xs).order("id", { ascending: true }).range(f, t))))).flat();
+      const status = new Map(docs.map((d) => [d.id, d.status]));
+      for (const l of links) {
+        const st = status.get(l.document_id);
+        if (!st || st === "rejected" || st === "superseded") continue;
+        const had = papers.get(l.order_id);
+        const state = st === "verified" ? "checked" : "in_review";
+        if (!had || (had.state === "in_review" && state === "checked")) papers.set(l.order_id, { state, documentId: l.document_id });
+      }
+    } catch (e) {
+      throw fail("The deliveries those costs came from", e as Error);
+    }
+    // Nothing is converted: a figure read from two monies is not one figure.
+    const monies = [...new Set([currency, ...orders.map((o) => (o.currency ?? "").trim().toUpperCase() || null)].filter((x): x is string => !!x))];
+    if (monies.length > 1)
+      throw new HttpException(
+        `The till's drinks cost for the last ${days} days was read from deliveries in ${monies.join(" and ")}, and nothing here converts one into the other, so no total is shown.`,
+        HttpStatus.CONFLICT,
+      );
+    const orderBy = new Map(orders.map((o) => [o.id, o]));
+    const describe = (id: string | null): Omit<EstimateDelivery, "orderId" | "cost" | "sales"> => {
+      const o = id ? orderBy.get(id) : undefined;
+      const p = id ? papers.get(id) : undefined;
+      return {
+        vendor: o?.provider_id ? names.get(o.provider_id) || null : null,
+        deliveredAt: o?.delivered_at ?? null,
+        paper: p ?? { state: "none", documentId: null },
+      };
+    };
+    return { days, currency, food: "Food costs are not drawn yet.", ...summariseCoverage(rows, describe) };
+  }
+
+  @Get(":id/changes")
+  @ApiOperation({
+    summary: "What sealing this paper changed: stock value and the till's cost of sales (r108 g17)",
+    description:
+      "Read from the revaluation and restatement receipts of the order(s) the paper is linked to, every page, summed in integer micro-units. A prior cost that was not known is counted and left out of the figure. Owners and managers only.",
+  })
+  async sealedChanges(@Param("id") id: string, @CurrentUser() user: AuthedUser) {
+    if (!holdsHouseMoney(user?.role ?? null)) {
+      const role = user?.role ? String(user.role).trim() : "";
+      throw new HttpException(
+        `What sealing a paper changed is the house's money, so an owner or a manager reads it. ` +
+          `${role ? `You are signed in as ${role} at this house` : "This session could not be shown to hold any role at this house"}, so nothing was read.`,
+        HttpStatus.FORBIDDEN,
+      );
+    }
+    const client = this.db.getClient();
+    const rid = user.restaurantId;
+    const fail = (what: string, e: { message: string }) =>
+      new HttpException(`${what} could not be read, so no change is shown: ${e.message}`, HttpStatus.INTERNAL_SERVER_ERROR);
+    const { data: paper, error: paperErr } = await client
+      .from("procurement_documents")
+      .select("id, status")
+      .eq("id", id)
+      .eq("restaurant_id", rid)
+      .maybeSingle();
+    if (paperErr) throw fail("The paper", paperErr);
+    if (!paper)
+      throw new HttpException("This paper is not one of this house's, so no change is shown.", HttpStatus.NOT_FOUND);
+    // Lot and sale costs are the house's money; the figures are spoken in it.
+    // B4 merge verify: a failed read is said, never spoken as "no currency".
+    const { data: house, error: houseErr } = await client.from("restaurants").select("currency").eq("id", rid).maybeSingle();
+    if (houseErr) throw fail("The house's currency", houseErr);
+    const currency = ((house as { currency?: string | null } | null)?.currency ?? "").trim().toUpperCase() || null;
+    const { data: links, error: linkErr } = await client
+      .from("procurement_document_links")
+      .select("order_id")
+      .eq("document_id", id)
+      .eq("restaurant_id", rid);
+    if (linkErr) throw fail("The paper's orders", linkErr);
+    const orders = [...new Set(((links ?? []) as { order_id: string | null }[]).map((l) => l.order_id).filter((x): x is string => !!x))];
+    // The deliveries the paper is linked to, and the lots they booked: a door
+    // delivery with no order books its lots with a null source_order_id, so the
+    // order is not the only way to a lot (and its revaluations and settlements).
+    const { data: dd, error: ddErr } = await client.from("document_deliveries").select("delivery_id").eq("document_id", id);
+    if (ddErr) throw fail("The paper's deliveries", ddErr);
+    const deliveries = [...new Set(((dd ?? []) as { delivery_id: string }[]).map((r) => r.delivery_id))];
+    const empty = summariseChanges([], []);
+    // "No order" is only said when there is no delivery either.
+    if (!orders.length && !deliveries.length)
+      return { status: (paper as { status: string }).status, currency, orders, deliveries: 0, otherPapers: 0, ...empty, salesList: [], salesUnnamed: 0 };
+    // The receipts carry an order, not a paper: an order another paper also
+    // priced shows the order's figures, and says how many papers share them.
+    let otherPapers = 0;
+    if (orders.length) {
+      const { data: shared, error: sharedErr } = await client
+        .from("procurement_document_links")
+        .select("document_id")
+        .eq("restaurant_id", rid)
+        .in("order_id", orders)
+        .neq("document_id", id);
+      if (sharedErr) throw fail("The order's other papers", sharedErr);
+      otherPapers = new Set(((shared ?? []) as { document_id: string }[]).map((l) => l.document_id)).size;
+    }
+    const CHUNK = 100;
+    const chunks = <T,>(xs: T[]) => Array.from({ length: Math.ceil(xs.length / CHUNK) }, (_, i) => xs.slice(i * CHUNK, (i + 1) * CHUNK));
+    let revaluations: RevaluationRow[] = [];
+    let restatements: RestatementRow[] = [];
+    let settlements: SettlementRow[] = [];
+    try {
+      const lotRows = deliveries.length
+        ? (
+            await Promise.all(
+              chunks(deliveries).map((ds) =>
+                readEveryPage<{ id: string }>((from, to) =>
+                  client.from("inventory_lots").select("id").eq("restaurant_id", rid).in("delivery_id", ds).order("id", { ascending: true }).range(from, to),
+                ),
+              ),
+            )
+          ).flat()
+        : [];
+      const lotIds = [...new Set(lotRows.map((l) => l.id))];
+      const byOrder = orders.length
+        ? await Promise.all([
+            readEveryPage<RevaluationRow>((from, to) =>
+              client
+                .from("inventory_lot_revaluations")
+                .select("id, qty_at_revaluation, prior_unit_cost, new_unit_cost, created_at")
+                .eq("restaurant_id", rid)
+                .in("source_order_id", orders)
+                .order("created_at", { ascending: true })
+                .order("id", { ascending: true })
+                .range(from, to),
+            ),
+            readEveryPage<RestatementRow>((from, to) =>
+              client
+                .from("wine_consumption_cost_restatements")
+                .select("id, consumption_id, prior_cost_at_sale, new_cost_at_sale, created_at")
+                .eq("restaurant_id", rid)
+                .in("source_order_id", orders)
+                .order("created_at", { ascending: true })
+                .order("id", { ascending: true })
+                .range(from, to),
+            ),
+          ])
+        : ([[], []] as [RevaluationRow[], RestatementRow[]]);
+      const byLot = await Promise.all(
+        chunks(lotIds).map((ls) =>
+          Promise.all([
+            readEveryPage<RevaluationRow>((from, to) =>
+              client
+                .from("inventory_lot_revaluations")
+                .select("id, qty_at_revaluation, prior_unit_cost, new_unit_cost, created_at")
+                .eq("restaurant_id", rid)
+                .in("lot_id", ls)
+                .order("created_at", { ascending: true })
+                .order("id", { ascending: true })
+                .range(from, to),
+            ),
+            readEveryPage<SettlementRow>((from, to) =>
+              client
+                .from("inventory_lot_draw_settlements")
+                .select("id, txn_id, prior_total, difference")
+                .eq("restaurant_id", rid)
+                .in("lot_id", ls)
+                .order("seq", { ascending: true })
+                .order("id", { ascending: true })
+                .range(from, to),
+            ),
+          ]),
+        ),
+      );
+      // A revaluation reached by both its order and its lot is one row.
+      const seen = new Map<string, RevaluationRow>();
+      for (const r of [...byOrder[0], ...byLot.flatMap(([v]) => v)]) seen.set(r.id ?? `${seen.size}`, r);
+      revaluations = [...seen.values()];
+      restatements = byOrder[1];
+      settlements = byLot.flatMap(([, st]) => st);
+    } catch (e) {
+      throw fail("The cost receipts", e as Error);
+    }
+    // r109 g3: the sales it re-costed, by table. Every read is this house's.
+    let salesList: SettledSale[] = [];
+    const ids = latestPerSale(restatements).map((r) => r.consumption_id);
+    try {
+      const sales = (
+        await Promise.all(
+          chunks(ids).map((xs) =>
+            readEveryPage<SaleRow>((from, to) =>
+              client.from("wine_consumption_log").select("id, wine_name, quantity, volume_ml, consumption_type, recorded_at, notes").eq("restaurant_id", rid).in("id", xs).order("id", { ascending: true }).range(from, to),
+            ),
+          ),
+        )
+      ).flat();
+      const checkIds = [...new Set(sales.map((x) => checkOfNotes(x.notes)?.check).filter((x): x is string => !!x))];
+      const checks = (
+        await Promise.all(
+          chunks(checkIds).map((xs) =>
+            readEveryPage<CheckRow>((from, to) =>
+              client.from("pos_checks").select("source, external_check_id, table_id, table_ref").eq("restaurant_id", rid).in("external_check_id", xs).order("id", { ascending: true }).range(from, to),
+            ),
+          ),
+        )
+      ).flat();
+      const tableIds = [...new Set(checks.map((x) => x.table_id).filter((x): x is string => !!x))];
+      const tables = (
+        await Promise.all(
+          chunks(tableIds).map((xs) =>
+            readEveryPage<TableRow>((from, to) =>
+              client.from("restaurant_tables").select("id, label").eq("restaurant_id", rid).in("id", xs).order("id", { ascending: true }).range(from, to),
+            ),
+          ),
+        )
+      ).flat();
+      salesList = settledSales(restatements, sales, checks, tables);
+    } catch (e) {
+      throw fail("The sales it re-costed", e as Error);
+    }
+    const summary = summariseChanges(revaluations, restatements, settlements);
+    return {
+      status: (paper as { status: string }).status,
+      currency,
+      orders,
+      deliveries: deliveries.length,
+      otherPapers,
+      ...summary,
+      salesList,
+      // Counted in the total, not named: a settlement on the delivery path
+      // carries no check, and a restatement whose sale row is gone.
+      salesUnnamed: new Set(settlements.map((x) => x.txn_id)).size + (ids.length - salesList.length),
+    };
+  }
+
+  /**
+   * r111 invoices-r111-g4: what each price change cost the house over a window
+   * (MarginEdge "Impact $"). Declared before `@Get(":id")`, which would
+   * otherwise take "price-movers" as a paper id. Owner and manager only: the
+   * house's buying money is not staff's to read (a 403 in words, not the
+   * guard's bare "Forbidden resource").
+   */
+  @Get("price-movers")
+  @ApiOperation({
+    summary: "What each price change cost the house over a window",
+    description:
+      "impact = sum over a good's verified lines of (price - first price in the window) x bottles. Compared only within one currency and one stated tax basis; every other line is listed as not compared, with the reason.",
+  })
+  @ApiQuery({ name: "from", required: true })
+  @ApiQuery({ name: "to", required: true })
+  async priceMoversInWindow(
+    @CurrentUser() user: AuthedUser,
+    @Query("from") from?: string,
+    @Query("to") to?: string,
+  ) {
+    const role = String(user.role ?? "").toLowerCase();
+    if (role !== "owner" && role !== "manager")
+      throw new HttpException(
+        "What price changes cost the house is for the owner and managers; ask one of them to read it.",
+        HttpStatus.FORBIDDEN,
+      );
+    const problem = windowProblem(from, to);
+    if (problem) throw new HttpException(problem, HttpStatus.BAD_REQUEST);
+    try {
+      const read = await readPriceMovers(this.db.getClient(), user.restaurantId, from as string, to as string);
+      return { from, to, ...serializeMovers(read) };
+    } catch (e) {
+      if (e instanceof MoversReadError) throw new HttpException(e.message, HttpStatus.INTERNAL_SERVER_ERROR);
+      throw e;
+    }
+  }
+
+  /**
+   * The answer carries the house's landed lot cost (`inventory_lots.unit_cost`)
+   * for every mapped good on the paper, so it is an owner's or a manager's
+   * read, refused on the server, not only hidden on the page (PR 2981 seam
+   * gate, 2026-12-04). Before this the route carried only the class
+   * `JwtAuthGuard`, and both web callers asked for it whatever the role.
+   * `RolesGuard` is exact (ADR 0164): staff, a role-less session and `admin`
+   * get 403 before the handler reads anything. Pinned by
+   * `price-moves-needs-a-manager.spec.ts` and `route-access.expected.json`.
+   */
+  @Get(":id/price-moves")
+  @UseGuards(RolesGuard)
+  @Roles("owner", "manager")
+  @ApiOperation({
+    summary: "Lines whose printed price per bottle moved against the good's last other verified paper",
+    description:
+      "Owners and managers only (403 in words otherwise). Information only: it never blocks a verification and never changes a cost. A line is compared only when it is mapped to a good, its printed total can be counted per bottle, and another verified paper of this house in the same currency priced that good per bottle (r108 g15); every other line is listed as not compared, with the reason.",
+  })
+  @ApiQuery({ name: "thresholdPct", required: false })
+  async priceMoves(
+    @Param("id") id: string,
+    @CurrentUser() user: AuthedUser,
+    @Query("thresholdPct") thresholdPct?: string,
+  ) {
+    // r109 (DD-r109-8a): both prices and the percent are the house's money, so
+    // the same rule as another vendor's prices, before any read. Rejected:
+    // leaving the r104 behaviour open to staff. The first statement of the
+    // route, with the role trimmed, so it is THE gate: another change that
+    // guards this route lands on the same lines and is resolved to one gate
+    // rather than merging cleanly into a second one that can never speak.
+    if (!holdsHouseMoney(user?.role ? String(user.role).trim() : null))
+      throw new HttpException(
+        "A line's price moves are shown to the owner and managers of the house.",
+        HttpStatus.FORBIDDEN,
+      );
+    const parsed = Number(thresholdPct);
+    const threshold =
+      thresholdPct != null && Number.isFinite(parsed) && parsed >= 0
+        ? parsed
+        : DEFAULT_MOVE_THRESHOLD_PCT;
+    const client = this.db.getClient();
+    // A paper that is not this house's is a 404 in words, never an empty list
+    // that reads as "nothing moved" (ADR 0020).
+    const { data: paper, error: paperErr } = await client
+      .from("procurement_documents")
+      .select("id, currency, status, doc_date, verified_at")
+      .eq("id", id)
+      .eq("restaurant_id", user.restaurantId)
+      .maybeSingle();
+    if (paperErr)
+      throw new HttpException(
+        `The paper could not be read, so no price was compared: ${paperErr.message}`,
+        HttpStatus.INTERNAL_SERVER_ERROR,
+      );
+    if (!paper)
+      throw new HttpException(
+        "This paper is not one of this house's, so no price was compared.",
+        HttpStatus.NOT_FOUND,
+      );
+    // A lot's cost is in the house's money. A paper priced in another money is
+    // not compared unconverted: 25 percent "up" between TRY and USD is no move.
+    const { data: house, error: houseErr } = await client
+      .from("restaurants")
+      .select("currency")
+      .eq("id", user.restaurantId)
+      .maybeSingle();
+    if (houseErr)
+      throw new HttpException(
+        `The house's own currency could not be read, so no price was compared: ${houseErr.message}`,
+        HttpStatus.INTERNAL_SERVER_ERROR,
+      );
+    const paperCurrency = ((paper as { currency?: string | null }).currency ?? "").trim().toUpperCase();
+    const houseCurrency = ((house as { currency?: string | null } | null)?.currency ?? "").trim().toUpperCase();
+    const currencyReason: "currency_differs" | "currency_unknown" | null =
+      !paperCurrency || !houseCurrency
+        ? "currency_unknown"
+        : paperCurrency !== houseCurrency
+          ? "currency_differs"
+          : null;
+    const { data: lines, error } = await client
+      .from("procurement_document_lines")
+      .select("id, line_no, description, uom, unit_price, inventory_id, line_total, qty, pack_size, qty_bottles, format_ml")
+      .eq("document_id", id)
+      .eq("restaurant_id", user.restaurantId)
+      .order("line_no", { ascending: true });
+    if (error)
+      throw new HttpException(
+        `The lines could not be read, so no price was compared: ${error.message}`,
+        HttpStatus.INTERNAL_SERVER_ERROR,
+      );
+    type Line = PrintedLine & {
+      id: string;
+      line_no: number;
+      description: string | null;
+      inventory_id: string | null;
+      format_ml?: number | null;
+    };
+    const rows = (lines ?? []) as Line[];
+    const goods = [...new Set(rows.map((l) => l.inventory_id).filter((x): x is string => !!x))];
+    // r108 g15: against the newest OTHER verified paper's printed price, not a
+    // lot cost (landed, tax basis, FX and revaluations; maybe this paper's own).
+    const last = currencyReason ? new Map<string, Earlier>() : await this.lastPrintedPrices(id, paperCurrency, goods, user.restaurantId, paper);
+    return {
+      thresholdPct: threshold,
+      // Carried so the page can say WHY nothing was compared (r106): the two
+      // codes are the whole reason when the reason is currency_differs.
+      paperCurrency: paperCurrency || null,
+      houseCurrency: houseCurrency || null,
+      lines: rows.map((l) => {
+        const head = { lineId: l.id, lineNo: l.line_no, description: l.description };
+        if (currencyReason) return { ...head, compared: false as const, reason: currencyReason };
+        const next = perBottlePrinted(l);
+        if (typeof next === "string") return { ...head, compared: false as const, reason: next };
+        const prev = l.inventory_id ? last.get(l.inventory_id) : undefined;
+        // A 375 ml bottle is not the same unit as a 750 ml one of the good.
+        if (prev && prev.formatMl != null && l.format_ml != null && Number(prev.formatMl) !== Number(l.format_ml))
+          return { ...head, compared: false as const, reason: "unit_differs" as const };
+        return { ...head, ...printedPriceMove(prev?.price, next, threshold) };
+      }),
+    };
+  }
+
+  /** The last other paper's printed price per good (last-printed-prices.ts). */
+  private lastPrintedPrices(
+    paperId: string,
+    currency: string,
+    goods: string[],
+    restaurantId: string,
+    paper: { status?: string | null; doc_date?: string | null; verified_at?: string | null },
+    other?: { providerId: string; sinceIso: string },
+  ): Promise<Map<string, Earlier>> {
+    return readLastPrintedPrices(this.db.getClient(), paperId, currency, goods, restaurantId, paper, other);
+  }
+
+  @Get(":id/vendor-prices")
+  @ApiOperation({
+    summary: "Another vendor's last price for each good on this paper",
+    description:
+      "Owner and manager only. Per paired line: the newest line on a verified paper of a DIFFERENT vendor, same money, within 180 days, never this paper, counted per bottle by the price-moves rule (r108 g14). `cheaper` only when the other price is lower, and only then a `sentence`. Information only; it never changes a cost.",
+  })
+  async vendorPrices(@Param("id") id: string, @CurrentUser() user: AuthedUser) {
+    if (!holdsHouseMoney(user.role ?? null))
+      throw new HttpException(
+        "Another vendor's prices are shown to the owner and managers of the house.",
+        HttpStatus.FORBIDDEN,
+      );
+    const client = this.db.getClient();
+    const { data: paper, error: paperErr } = await client
+      .from("procurement_documents")
+      .select("id, currency, provider_id")
+      .eq("id", id)
+      .eq("restaurant_id", user.restaurantId)
+      .maybeSingle();
+    if (paperErr)
+      throw new HttpException(
+        `The paper could not be read, so no vendor was compared: ${paperErr.message}`,
+        HttpStatus.INTERNAL_SERVER_ERROR,
+      );
+    if (!paper)
+      throw new HttpException(
+        "This paper is not one of this house's, so no vendor was compared.",
+        HttpStatus.NOT_FOUND,
+      );
+    const paperCurrency = ((paper as { currency?: string | null }).currency ?? "").trim().toUpperCase();
+    const providerId = (paper as { provider_id?: string | null }).provider_id ?? null;
+    const none = (notCompared: "currency_unknown" | "vendor_unknown") => ({
+      paperCurrency: paperCurrency || null,
+      providerId,
+      notCompared,
+      lines: [] as never[],
+    });
+    if (!paperCurrency) return none("currency_unknown");
+    if (!providerId) return none("vendor_unknown");
+
+    const { data: lines, error } = await client
+      .from("procurement_document_lines")
+      .select("id, line_no, description, uom, inventory_id, line_total, qty, pack_size, qty_bottles, format_ml")
+      .eq("document_id", id)
+      .eq("restaurant_id", user.restaurantId)
+      .not("inventory_id", "is", null)
+      .order("line_no", { ascending: true });
+    if (error)
+      throw new HttpException(
+        `The lines could not be read, so no vendor was compared: ${error.message}`,
+        HttpStatus.INTERNAL_SERVER_ERROR,
+      );
+    type Line = PrintedLine & { id: string; line_no: number; description: string | null; inventory_id: string; format_ml?: number | null };
+    const rows = (lines ?? []) as Line[];
+    const goods = [...new Set(rows.map((l) => l.inventory_id))];
+    const sinceIso = new Date(Date.now() - OTHER_VENDOR_DAYS * 86_400_000).toISOString();
+    const last = await this.lastPrintedPrices(
+      id,
+      paperCurrency,
+      goods,
+      user.restaurantId,
+      // Another vendor's price is not bounded by this paper's date (#2269 as
+      // built); only the price-move "was" is (#2370).
+      {},
+      { providerId, sinceIso },
+    );
+    const vendorIds = [...new Set([...last.values()].map((e) => e.providerId).filter((x): x is string => !!x))];
+    const names = new Map<string, string>();
+    if (vendorIds.length) {
+      const { data, error: nameErr } = await client
+        .from("providers")
+        .select("id, name, company_name")
+        .in("id", vendorIds);
+      if (nameErr)
+        throw new HttpException(
+          `The other vendors could not be named, so no vendor was compared: ${nameErr.message}`,
+          HttpStatus.INTERNAL_SERVER_ERROR,
+        );
+      for (const v of (data ?? []) as { id: string; name: string | null; company_name: string | null }[]) {
+        const n = (v.name ?? v.company_name ?? "").trim();
+        if (n) names.set(v.id, n);
+      }
+    }
+    const day = (iso: string | null | undefined) => {
+      const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso ?? "");
+      return m ? `${Number(m[3])} ${MONTHS[Number(m[2]) - 1]}` : null;
+    };
+    return {
+      paperCurrency,
+      providerId,
+      notCompared: null as null,
+      lines: rows.map((l) => {
+        const head = { lineId: l.id, lineNo: l.line_no, description: l.description };
+        const mine = perBottlePrinted(l);
+        if (typeof mine === "string") return { ...head, compared: false as const, reason: mine };
+        const o = last.get(l.inventory_id);
+        if (!o) return { ...head, compared: false as const, reason: "no_other_vendor" as const };
+        // A 375 ml bottle is not the same unit as a 750 ml one of the good.
+        if (o.formatMl != null && l.format_ml != null && Number(o.formatMl) !== Number(l.format_ml))
+          return { ...head, compared: false as const, reason: "unit_differs" as const };
+        const vendor = (o.providerId && names.get(o.providerId)) || null;
+        const cheaper = o.price.cents * mine.milliBottles < mine.cents * o.price.milliBottles;
+        const on = day(o.on);
+        return {
+          ...head,
+          compared: true as const,
+          cheaper,
+          thisPaper: mine.value,
+          other: { providerId: o.providerId ?? null, vendor, price: o.price.value, on },
+          sentence:
+            cheaper && vendor
+              ? `Bought for ${money(o.price.value)} a bottle from ${vendor}${on ? ` on ${on}` : ""} (this paper ${money(mine.value)})`
+              : null,
+        };
+      }),
+    };
+  }
+
+  /**
+   * The header corrections of some papers, read in a total order (document,
+   * revision, id) a page at a time, ids in chunks so no URL grows past a limit.
+   * A failed read stops the tie-out in words: a paper that may have been
+   * corrected is not compared as first read (ADR 0020).
+   */
+  private async headerCorrectionsOf(
+    client: ReturnType<DatabaseService["getClient"]>,
+    ids: string[],
+  ): Promise<Map<string, HeaderCorrection[]>> {
+    const out = new Map<string, HeaderCorrection[]>();
+    for (let i = 0; i < ids.length; i += 100) {
+      const chunk = ids.slice(i, i + 100);
+      for (let from = 0; ; from += 1000) {
+        const { data, error } = await client
+          .from("document_corrections")
+          .select("id, document_id, revision, kind, field_path, after")
+          .in("document_id", chunk)
+          .in("field_path", ["documentNumber", "totals.taxInclusiveAmount", "currency"])
+          .order("document_id", { ascending: true })
+          .order("revision", { ascending: true })
+          .order("id", { ascending: true })
+          .range(from, from + 999);
+        if (error)
+          throw new HttpException(
+            `The corrections to these papers could not be read, so nothing was tied out: ${error.message}`,
+            HttpStatus.INTERNAL_SERVER_ERROR,
+          );
+        for (const r of (data ?? []) as (HeaderCorrection & { document_id: string })[])
+          out.set(r.document_id, [...(out.get(r.document_id) ?? []), r]);
+        if (!data || data.length < 1000) break;
+      }
+    }
+    return out;
+  }
+
+  @Get(":id/statement-tieout")
+  @ApiOperation({
+    summary: "A vendor's statement against this house's papers",
+    description:
+      "Owner and manager only. Each invoice or credit row the statement lists is matched to this house's paper from the same vendor by document number, never by amount alone, and compared in cents in one money: checked_same, on_file_not_checked, amount_differs (differsBy), never_received, or not_compared (with a reason). notOnStatement lists the vendor's papers dated inside the statement's span that it does not list, in the statement's money only; notOnStatementOtherMoney counts those left out because their money is another or not known (r110). Payments are ignored and nothing is marked paid (r109 g5).",
+  })
+  async statementTieout(@Param("id") id: string, @CurrentUser() user: AuthedUser) {
+    if (!holdsHouseMoney(user.role ?? null))
+      throw new HttpException(
+        `A vendor's statement is tied out for the owner and managers of the house. You are signed in as ${user.role ?? "no role"}.`,
+        HttpStatus.FORBIDDEN,
+      );
+    const client = this.db.getClient();
+    const { data: paper, error: paperErr } = await client
+      .from("procurement_documents")
+      .select("id, doc_type, currency, provider_id, extracted")
+      .eq("id", id)
+      .eq("restaurant_id", user.restaurantId)
+      .maybeSingle();
+    if (paperErr)
+      throw new HttpException(
+        `The statement could not be read, so nothing was tied out: ${paperErr.message}`,
+        HttpStatus.INTERNAL_SERVER_ERROR,
+      );
+    if (!paper)
+      throw new HttpException(
+        "This paper is not one of this house's, so nothing was tied out.",
+        HttpStatus.NOT_FOUND,
+      );
+    const p = paper as { doc_type?: string | null; currency?: string | null; provider_id?: string | null; extracted?: unknown };
+    if (p.doc_type !== "statement")
+      throw new HttpException(
+        `This paper was read as ${p.doc_type ?? "no kind"}, not a vendor's statement, so there is nothing to tie out.`,
+        HttpStatus.CONFLICT,
+      );
+    const raw = (p.extracted as { statementEntries?: unknown } | null)?.statementEntries;
+    const entries = (Array.isArray(raw) ? raw : []).filter(
+      (e): e is ParsedStatementEntry =>
+        !!e && typeof e === "object" && ["invoice", "credit", "payment"].includes((e as { kind?: string }).kind ?? ""),
+    );
+    const providerId = p.provider_id ?? null;
+    const papers: TieOutPaper[] = [];
+    if (providerId && entries.length) {
+      const PAGE = 1000;
+      for (let from = 0; ; from += PAGE) {
+        const { data, error } = await client
+          .from("procurement_documents")
+          .select("id, doc_type, doc_number, doc_date, total, currency, status")
+          .eq("restaurant_id", user.restaurantId)
+          .eq("provider_id", providerId)
+          .in("doc_type", ["invoice", "credit_memo"])
+          .order("id", { ascending: true })
+          .range(from, from + PAGE - 1);
+        if (error)
+          throw new HttpException(
+            `The vendor's papers could not be read, so nothing was tied out: ${error.message}`,
+            HttpStatus.INTERNAL_SERVER_ERROR,
+          );
+        papers.push(...((data ?? []) as TieOutPaper[]));
+        if (!data || data.length < PAGE) break;
+      }
+    }
+    // The papers as corrected, not as first read (a correction never writes these columns).
+    const fixes = providerId
+      ? await this.headerCorrectionsOf(client, [id, ...papers.map((x) => x.id)])
+      : new Map<string, HeaderCorrection[]>();
+    const corrected = papers.map((x) => overlayHeaderCorrections(x, fixes.get(x.id) ?? []));
+    const money = overlayHeaderCorrections(
+      { doc_number: null, total: null, currency: p.currency ?? null },
+      fixes.get(id) ?? [],
+    ).currency;
+    const out = tieOutStatement(entries, corrected, { vendorNamed: !!providerId, currency: money });
+    return {
+      currency: (money ?? "").trim().toUpperCase() || null,
+      providerId,
+      notCompared: providerId ? null : ("vendor_unknown" as const),
+      entriesRead: entries.length,
+      ...out,
     };
   }
 
@@ -1464,7 +2714,14 @@ export class DocumentsController {
       throw new HttpException(error.message, HttpStatus.INTERNAL_SERVER_ERROR);
     if (!doc) throw new HttpException("Not found", HttpStatus.NOT_FOUND);
 
-    const [{ data: lines }, { data: links }] = await Promise.all([
+    // The signing needs only the document's own storage_path, so it runs in
+    // the same wave as the lines and links reads — one storage round trip off
+    // every receipt open. signOriginal never throws (it returns the reason).
+    const [
+      { data: lines, error: linesErr },
+      { data: links, error: linksErr },
+      signedOriginal,
+    ] = await Promise.all([
       this.db
         .getClient()
         .from("procurement_document_lines")
@@ -1476,7 +2733,22 @@ export class DocumentsController {
         .from("procurement_document_links")
         .select("*")
         .eq("document_id", id),
+      this.signOriginal(doc.storage_path ?? null),
     ]);
+
+    // ADR 0020: a read that failed is not a paper with no lines. Answering
+    // `lines: []` made the card read "no lines on this paper" for a database
+    // that was only unreachable, and the sheet below it offered a verify.
+    if (linesErr)
+      throw new HttpException(
+        `The lines on this paper could not be read: ${linesErr.message}`,
+        HttpStatus.INTERNAL_SERVER_ERROR,
+      );
+    if (linksErr)
+      throw new HttpException(
+        `The orders this paper is linked to could not be read: ${linksErr.message}`,
+        HttpStatus.INTERNAL_SERVER_ERROR,
+      );
 
     // Decision E48 — the receipts page renders the stored photo/PDF beside
     // the extracted lines. storage_path is a private-bucket object path, not
@@ -1490,15 +2762,78 @@ export class DocumentsController {
     // there and signing failed" and "the bucket is unreachable" all reached the
     // screen as the same `null` — the canonical route has carried the reason
     // since slice 2 and this one had not (ADR 0067).
-    const { imageUrl, reason: imageUrlReason } = await this.signOriginal(
-      doc.storage_path ?? null,
-    );
+    const { imageUrl, reason: imageUrlReason } = signedOriginal;
 
-    return {
-      document: { ...doc, imageUrl, imageUrlReason },
-      lines: lines ?? [],
+    // The rate a manager filed this paper at, so the card still says "filed at
+    // ..." after a reload. It is read from the NEWEST restatement only: a rate
+    // from an older conversion, with a relabel after it, is a conversion into a
+    // money the paper is no longer filed in (r105). A failed read says so; it is
+    // never read as "filed at no rate" (ADR 0020).
+    const { data: fxRows, error: fxError } = await this.db
+      .getClient()
+      .from("procurement_document_currency_changes")
+      .select("paper_currency, new_currency, exchange_rate, rate_date")
+      .eq("document_id", id)
+      .eq("restaurant_id", user.restaurantId)
+      .eq("change_kind", "restated")
+      .limit(1)
+      .order("changed_at", { ascending: false });
+    const newest = ((fxRows ?? []) as {
+      paper_currency: string | null;
+      new_currency: string;
+      exchange_rate: number | string | null;
+      rate_date: string | null;
+    }[])[0] ?? null;
+    const fxFiled =
+      newest &&
+      newest.exchange_rate != null &&
+      newest.paper_currency &&
+      newest.rate_date &&
+      (newest.new_currency ?? "").trim().toUpperCase() ===
+        ((doc as { currency?: string | null }).currency ?? "").trim().toUpperCase()
+        ? (newest as {
+            paper_currency: string;
+            new_currency: string;
+            exchange_rate: number | string;
+            rate_date: string;
+          })
+        : null;
+    const filedAt = fxFiled
+      ? {
+          from: fxFiled.paper_currency,
+          to: fxFiled.new_currency,
+          rate: Number(fxFiled.exchange_rate),
+          rateDate: fxFiled.rate_date,
+          sentence: filedAtSentence(
+            fxFiled.paper_currency,
+            fxFiled.new_currency,
+            Number(fxFiled.exchange_rate),
+            fxFiled.rate_date,
+          ),
+        }
+      : null;
+
+    const out = {
+      document: {
+        ...doc,
+        imageUrl,
+        imageUrlReason,
+        filedAt,
+        filedAtReason: fxError
+          ? `The rate this paper was filed at could not be read (${fxError.message}).`
+          : null,
+      } as Record<string, unknown>,
+      lines: (lines ?? []) as Record<string, unknown>[],
       links: links ?? [],
     };
+    // B4 verify 2 (2026-12-05): the list withholds a paper's amounts from a
+    // session that does not hold the house's money, and this read by id gave
+    // them all back. Same rule, same columns, and the lines' prices with them;
+    // the answer says so at its root, as the list does.
+    if (holdsHouseMoney(user?.role ?? null)) return out;
+    withholdListedAmounts(out.document);
+    out.lines.forEach(withholdLineAmounts);
+    return { ...out, amountsWithheld: true as const };
   }
 
   /**
@@ -1557,6 +2892,10 @@ export class DocumentsController {
       revision: applied.revision,
       // ADR 0104 D15 — what resolving the vendor answered on this read.
       ...(applied.vendor ? { vendor: applied.vendor } : {}),
+      ...(applied.duplicateOf ? { duplicateOf: applied.duplicateOf } : {}),
+      ...(applied.vendorStampError
+        ? { vendorStampError: applied.vendorStampError }
+        : {}),
     };
   }
 
@@ -1622,6 +2961,24 @@ export class DocumentsController {
         );
       throw new HttpException(msg, HttpStatus.INTERNAL_SERVER_ERROR);
     }
+  }
+
+  @Get(":id/held-costs")
+  @ApiOperation({
+    summary: "Which items on this paper could not be costed, and whether the house's tax basis is why",
+    description:
+      "The items whose landed cost the delivery holds (the lot stays provisional), each with its sentence, and `taxBasisKnown`: false when the house has not said how it treats the tax it pays. Owners and managers only: a cost is desk work. A document that is not this house's is a 404, the same as one that does not exist; an unreadable step is a 500 in words, never an empty list.",
+  })
+  async heldCosts(@Param("id") id: string, @CurrentUser() user: AuthedUser) {
+    requireUuid(id, "document id");
+    if (!holdsHouseMoney(user?.role ? String(user.role).trim() : null))
+      throw new HttpException(
+        "What a paper's cost is held for is desk work, so it is an owner's or a manager's to read. Ask a manager or an owner of this house.",
+        HttpStatus.FORBIDDEN,
+      );
+    const read = await this.deliveryStock.heldCostsOfDocument(user.restaurantId, id);
+    if (!read.ok) throw new HttpException(read.error, read.status);
+    return read.value;
   }
 
   @Get(":id/line-mappings")
@@ -1932,11 +3289,18 @@ export class DocumentsController {
     summary:
       "Restate what currency this invoice's money is in, behind a redeemed seal",
     description:
-      "The house's deliberate change (founder, 2026-09-06). Managers and owners only; staff are refused in words. Takes a one-time seal in `X-Seal-Challenge`, minted by `POST :id/currency-seal-challenge` when the hold begins and redeemed exactly once here. Writes an append-only row naming who, when and the previous value, then re-files the document's money — including money rules 1 and 2 withheld — under the currency named, and returns a sentence saying what moved. NOTHING IS CONVERTED: there is no exchange rate in this system, so the vendor's own figures are restored and only their denomination changes.",
+      "The house's deliberate change (founder, 2026-09-06). Managers and owners only; staff are refused in words. Takes a one-time seal in `X-Seal-Challenge`, minted by `POST :id/currency-seal-challenge` when the hold begins and redeemed exactly once here. Writes an append-only row naming who, when and the previous value, then re-files the document's money — including money rules 1 and 2 withheld — under the currency named, and returns a sentence saying what moved. Without a rate nothing is converted and only the denomination changes. With `fromCurrency`, `rate` and `rateDate` (all three) every line and charge is converted, to the cent, and the rate is kept on the audit row.",
   })
   async restateCurrency(
     @Param("id") id: string,
-    @Body() body: { currency?: string; reason?: string },
+    @Body()
+    body: {
+      currency?: string;
+      reason?: string;
+      fromCurrency?: string;
+      rate?: number;
+      rateDate?: string;
+    },
     @CurrentUser() user: AuthedUser,
     @Headers("x-seal-challenge") challenge?: string,
   ) {
@@ -1953,6 +3317,73 @@ export class DocumentsController {
         `${notACurrencyBecause(body?.currency)} Nothing was changed: this route re-files an invoice's money under the code it is given, and money cannot be denominated in something that is not a currency.`,
         HttpStatus.BAD_REQUEST,
       );
+
+    // A conversion carries three answers, all or none (r104 g1); a missing rate is never read as 1.
+    const asked =
+      body?.fromCurrency != null || body?.rate != null || body?.rateDate != null;
+    let fx: { rate: number; from: string; rateDate: string } | null = null;
+    if (asked) {
+      const from = String(body?.fromCurrency ?? "").trim().toUpperCase();
+      // Said as what it is: a rate or a day without the paper's own currency is
+      // a half-stated conversion, not "no currency was sent" when one was.
+      if (body?.fromCurrency == null || String(body.fromCurrency).trim() === "")
+        throw new HttpException(
+          "A conversion has to say which currency the paper's own figures are in (fromCurrency), together with the rate and the day it is from. Nothing was changed.",
+          HttpStatus.BAD_REQUEST,
+        );
+      if (!isIso4217(from))
+        throw new HttpException(
+          `${notACurrencyBecause(body?.fromCurrency)} Nothing was changed: a conversion has to say which currency the paper's own figures are in.`,
+          HttpStatus.BAD_REQUEST,
+        );
+      if (from === next)
+        throw new HttpException(
+          `The paper's currency and the currency it is being filed in are both ${next}, so there is nothing to convert. Nothing was changed.`,
+          HttpStatus.BAD_REQUEST,
+        );
+      const rate = typeof body?.rate === "string" ? Number(body.rate) : body?.rate;
+      const bad = rateProblem(rate);
+      if (bad)
+        throw new HttpException(`${bad} Nothing was changed.`, HttpStatus.BAD_REQUEST);
+      const rateDate = String(body?.rateDate ?? "").trim();
+      const day = /^\d{4}-\d{2}-\d{2}$/.test(rateDate)
+        ? new Date(`${rateDate}T00:00:00Z`)
+        : null;
+      if (!day || Number.isNaN(day.getTime()) || day.toISOString().slice(0, 10) !== rateDate)
+        throw new HttpException(
+          "The day the exchange rate is from has to be a real date, written YYYY-MM-DD. Nothing was changed.",
+          HttpStatus.BAD_REQUEST,
+        );
+      if (day.getTime() > Date.now() + 24 * 3600 * 1000)
+        throw new HttpException(
+          "The exchange rate cannot be from a day that has not come yet. Nothing was changed.",
+          HttpStatus.BAD_REQUEST,
+        );
+      // The money a paper is costed in is the house's own. The screen only
+      // offers that target; the gateway holds it too (r105).
+      const { data: houseRow, error: houseError } = await this.db
+        .getClient()
+        .from("restaurants")
+        .select("currency")
+        .eq("id", user.restaurantId)
+        .maybeSingle();
+      if (houseError)
+        throw new HttpException(
+          `The house's own currency could not be read, so nothing was converted and nothing was changed: ${houseError.message}`,
+          HttpStatus.INTERNAL_SERVER_ERROR,
+        );
+      const houseCode = String(
+        (houseRow as { currency?: string | null } | null)?.currency ?? "",
+      )
+        .trim()
+        .toUpperCase();
+      if (houseCode && houseCode !== next)
+        throw new HttpException(
+          `A paper is costed in the house's own money, ${houseCode}, and ${next} is not that. Nothing was converted and nothing was changed.`,
+          HttpStatus.BAD_REQUEST,
+        );
+      fx = { rate: roundRate(rate as number), from, rateDate };
+    }
 
     /*
      * ROLE FIRST, THEN THE SEAL.
@@ -2024,8 +3455,92 @@ export class DocumentsController {
      * is nothing there to agree with — that is a restatement from nothing, and
      * it is what the `previous === null` branch below produces.
      */
+    /*
+     * ONE CONVERSION PER PAPER (r105). A conversion rewrites every figure, so a
+     * paper that already holds a rate row is in the house's money; converting it
+     * again converts money that is already converted, and the card would say
+     * "costed at 1 TRY = 0.0310 USD" over a 9.30 that should be 310. Refused in
+     * words before anything is written. A failed read says it failed.
+     */
+    if (fx) {
+      const { data: prior, error: priorError } = await this.db
+        .getClient()
+        .from("procurement_document_currency_changes")
+        .select("paper_currency, new_currency, exchange_rate, rate_date")
+        .eq("document_id", id)
+        .eq("restaurant_id", user.restaurantId)
+        .not("exchange_rate", "is", null)
+        .limit(1);
+      if (priorError)
+        throw new HttpException(
+          `Whether this paper was already converted could not be read, so nothing was changed: ${priorError.message}`,
+          HttpStatus.INTERNAL_SERVER_ERROR,
+        );
+      const was = ((prior ?? []) as {
+        paper_currency: string | null;
+        new_currency: string;
+        exchange_rate: number | string;
+        rate_date: string | null;
+      }[])[0];
+      if (was)
+        throw new HttpException(
+          `This paper was already converted${
+            was.paper_currency && was.rate_date
+              ? ` (${filedAtSentence(was.paper_currency, was.new_currency, Number(was.exchange_rate), was.rate_date)})`
+              : ""
+          }. Converting it again would convert money that is already converted. Nothing was changed.`,
+          HttpStatus.CONFLICT,
+        );
+    }
+
     const kind: "restated" | "confirmed" =
-      previous !== null && previous === next ? "confirmed" : "restated";
+      previous !== null && previous === next && !fx ? "confirmed" : "restated";
+    // `pdcc_kind_matches_the_codes` refuses a 'restated' row with equal codes.
+    if (fx && previous !== null && previous === next)
+      throw new HttpException(
+        `This paper is already filed in ${next}. If its figures are really in ${fx.from} and were never converted, restate it as ${fx.from} first (no rate), then convert. Nothing was changed.`,
+        HttpStatus.CONFLICT,
+      );
+    // A CONVERSION MULTIPLIES WHATEVER FIGURES STAND ON THE ROWS (r104 reviewer).
+    // Naming a "from" other than the currency the paper is filed in would
+    // multiply figures that are not in that currency.
+    if (fx && previous !== null && fx.from !== previous)
+      throw new HttpException(
+        `This paper is filed in ${previous}, so it cannot be converted from ${fx.from}. Nothing was changed.`,
+        HttpStatus.CONFLICT,
+      );
+    // ... AND AFTER ONE CONVERSION THE ROWS HOLD CONVERTED FIGURES. Relabelling
+    // them back, or converting them again, would file USD figures under a TRY
+    // label and multiply them a second time (120.00 -> 3.60 -> 0.11). So a
+    // paper whose latest change is a conversion is not changed again here.
+    // A failed read says so (ADR 0020): it is never "no earlier conversion".
+    if (kind === "restated") {
+      const { data: lastChange, error: lastError } = await this.db
+        .getClient()
+        .from("procurement_document_currency_changes")
+        .select("paper_currency, exchange_rate, rate_date, new_currency")
+        .eq("document_id", id)
+        .eq("restaurant_id", user.restaurantId)
+        .order("changed_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (lastError)
+        throw new HttpException(
+          `This paper's earlier currency changes could not be read, so nothing was changed: ${lastError.message}`,
+          HttpStatus.INTERNAL_SERVER_ERROR,
+        );
+      const last = lastChange as {
+        paper_currency?: string | null;
+        exchange_rate?: number | string | null;
+        rate_date?: string | null;
+        new_currency?: string | null;
+      } | null;
+      if (last && last.exchange_rate != null)
+        throw new HttpException(
+          `This paper's figures were already converted from ${last.paper_currency ?? "another currency"} to ${last.new_currency ?? previous ?? "its current currency"} at ${last.exchange_rate}${last.rate_date ? ` (rate of ${last.rate_date})` : ""}. Changing its currency again would treat converted figures as if they were the paper's own. Nothing was changed.`,
+          HttpStatus.CONFLICT,
+        );
+    }
 
     /*
      * WHAT THE RE-FILING WILL MOVE, computed but NOT written here.
@@ -2060,6 +3575,7 @@ export class DocumentsController {
       const planned = await this.intake.planRefileForCurrency(
         id,
         user.restaurantId,
+        fx,
       );
       preview = planned.plan;
       previousTotal = planned.previousTotal;
@@ -2122,6 +3638,10 @@ export class DocumentsController {
           source_said: preview?.sourceSaid ?? null,
         },
         reason: body?.reason?.trim() || null,
+        // The conversion's rate, kept so it can be re-checked; NULL on a relabel.
+        paper_currency: fx ? fx.from : null,
+        exchange_rate: fx ? fx.rate : null,
+        rate_date: fx ? fx.rateDate : null,
       });
     if (logError)
       throw new HttpException(
@@ -2166,6 +3686,7 @@ export class DocumentsController {
         id,
         user.restaurantId,
         next,
+        fx,
       );
     } catch (err: any) {
       const msg: string = err?.message ?? "unknown error";
@@ -2189,6 +3710,15 @@ export class DocumentsController {
       moneyRefiled: refile.snapshotReadable,
       linesRefiled: refile.linesRefiled,
       lineFailures: refile.lineFailures,
+      filedAt: fx
+        ? {
+            from: fx.from,
+            to: next,
+            rate: fx.rate,
+            rateDate: fx.rateDate,
+            sentence: filedAtSentence(fx.from, next, fx.rate, fx.rateDate),
+          }
+        : null,
     };
   }
 

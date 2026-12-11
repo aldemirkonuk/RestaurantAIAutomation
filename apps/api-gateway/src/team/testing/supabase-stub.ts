@@ -68,6 +68,9 @@ function matches(row: Row, filters: Filter[]): boolean {
         return actual <= f.value;
       case "gt":
         return actual > f.value;
+      case "or":
+        // PostgREST `.or("a.eq.1,b.not.is.null")`: one term must hold.
+        return (f.value as Filter[]).some((term) => matches(row, [term]));
       case "ilike":
         return (
           typeof actual === "string" &&
@@ -126,6 +129,7 @@ class Builder implements PromiseLike<any> {
   private headOnly = false;
   private orderBy: { column: string; ascending: boolean } | null = null;
   private limitTo: number | null = null;
+  private offsetFrom = 0;
   private recorded: RecordedOp | null = null;
   private upsertOpts: {
     onConflict?: string;
@@ -213,6 +217,21 @@ class Builder implements PromiseLike<any> {
     this.filters.push({ kind: "notis", column, value });
     return this;
   }
+  or(expression: string) {
+    const parse = (raw: string): any =>
+      raw === "null" ? null : raw === "true" ? true : raw === "false" ? false : raw;
+    const terms: Filter[] = expression.split(",").map((term) => {
+      const [column, ...rest] = term.trim().split(".");
+      const value = parse(rest[rest.length - 1]);
+      const op = rest.slice(0, -1).join(".");
+      if (op === "eq") return { kind: "eq", column, value } as Filter;
+      if (op === "is") return { kind: "is", column, value } as Filter;
+      if (op === "not.is") return { kind: "notis", column, value } as Filter;
+      throw new Error(`supabase-stub: unhandled .or(${term})`);
+    });
+    this.filters.push({ kind: "or", column: "", value: terms });
+    return this;
+  }
   gte(column: string, value: any) {
     this.filters.push({ kind: "gte", column, value });
     return this;
@@ -235,6 +254,16 @@ class Builder implements PromiseLike<any> {
   }
   limit(n: number) {
     this.limitTo = n;
+    return this;
+  }
+  /**
+   * PostgREST's `Range: from-to`, both ends inclusive, as supabase-js sends
+   * it. Without it a paged read (`corrections-read.ts`) threw a TypeError in
+   * the stub, which a route answers as a bare 500.
+   */
+  range(from: number, to: number) {
+    this.offsetFrom = from;
+    this.limitTo = to - from + 1;
     return this;
   }
 
@@ -381,6 +410,7 @@ class Builder implements PromiseLike<any> {
           : (a[column] > b[column] ? 1 : -1) * (ascending ? 1 : -1),
       );
     }
+    if (this.offsetFrom) out = out.slice(this.offsetFrom);
     if (this.limitTo != null) out = out.slice(0, this.limitTo);
     const cap = this.db.rowCap?.[this.table];
     if (cap != null) out = out.slice(0, cap);

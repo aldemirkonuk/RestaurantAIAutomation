@@ -1,10 +1,12 @@
 import { ConfigService } from "@nestjs/config";
 import {
   DocumentExtractorService,
+  SYSTEM_PROMPT,
   settledEventId,
   stripJsonFence,
 } from "./document-extractor.service";
 import { isDocumentLike } from "./document-intake.service";
+import { snapshotLineRates } from "../canonical/paper-tax-facts";
 import { NfEventRef } from "../../common/model-client/model-client.service";
 
 const svc = new DocumentExtractorService(
@@ -169,7 +171,14 @@ describe("isDocumentLike", () => {
   });
 
   it("rejects unrelated file types", () => {
-    expect(isDocumentLike("application/zip", "archive.zip")).toBe(false);
+    // A zip is no longer judged by its name (PR 1043 review): what is inside
+    // decides, and the sweep records a zip with no e-invoice as not a paper.
+    expect(
+      isDocumentLike(
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "prices.xlsx",
+      ),
+    ).toBe(false);
     expect(isDocumentLike("text/calendar", "invite.ics")).toBe(false);
   });
 });
@@ -305,6 +314,16 @@ describe("DocumentExtractorService — printed price base (BT-149/BT-150)", () =
     );
     expect(d.lines[0].priceBaseUom).toBeNull();
     expect(d.warnings.join(" ")).toMatch(/magnum/);
+    // Audit D1: the glyph stays on the line, so the cost seam can refuse it.
+    expect(d.lines[0].printed?.priceBaseUom).toBe("magnum");
+  });
+
+  it("keeps an unmapped unit's glyph beside the `each` it counts as (audit D1)", () => {
+    const line = { qty: 2, uom: "kutu", packSize: 12, unitPrice: 264, lineTotal: 528 };
+    const d = svc.normalize(json({ docType: "invoice", lines: [line, { ...line, printed: { uom: "KUTU" } }] }), "test");
+    expect(d.lines.map((l) => [l.uom, l.printed?.uom])).toEqual([["each", "kutu"], ["each", "KUTU"]]);
+    // A unit that maps keeps no invented glyph.
+    expect(svc.normalize(json({ docType: "invoice", lines: [{ ...line, uom: "case" }] }), "test").lines[0].printed).toBeUndefined();
   });
 });
 
@@ -723,5 +742,101 @@ describe("the contract carries what the paper prints (findings 3, 4, 6, 7)", () 
     expect(doc.computedLinesTotal).toBe(1704);
     expect(doc.tieOutDelta).toBe(0);
     expect(doc.tiesOut).toBe(true);
+  });
+});
+
+describe("DocumentExtractorService.normalize — the tax rate printed beside a line (r35)", () => {
+  it("keeps a line's own rate as printed, reads '%01' as 1, and drops a figure that is not a rate, saying so", () => {
+    const d = svc.normalize(
+      json({
+        ...INVOICE,
+        lines: [
+          { ...INVOICE.lines[0], vatRatePercent: 10 },
+          { ...INVOICE.lines[1], vatRatePercent: "%01" },
+          { ...INVOICE.lines[0], vatRatePercent: 120 },
+          { ...INVOICE.lines[0] },
+        ],
+      }),
+      "test",
+    );
+    expect(d.lines.map((l) => l.vatRatePercent)).toEqual([10, 1, undefined, undefined]);
+    expect("vatRatePercent" in d.lines[3]).toBe(false);
+    expect(d.warnings).toContain("Line 3: a tax rate of 120 % is not a rate — it was not kept.");
+    // What intake stores as `extracted` is what the landed cost reads back.
+    expect([...snapshotLineRates(JSON.parse(JSON.stringify(d))).entries()]).toEqual([
+      [1, 10],
+      [2, 1],
+    ]);
+  });
+
+  it("asks the model for the rate printed on the line, and never for one worked out", () => {
+    const prompt = SYSTEM_PROMPT;
+    expect(prompt).toContain('"vatRatePercent":null');
+    expect(prompt).toMatch(/vatRatePercent: the tax rate printed ON THE LINE ITSELF/);
+    expect(prompt).toMatch(/never work one out from the amounts/);
+  });
+});
+
+describe("DocumentExtractorService.extract — a long paper is held with a word, never half-booked (r106 g1)", () => {
+  const mk = (payload: any) =>
+    new DocumentExtractorService(
+      { get: (k: string) => (k === "ANTHROPIC_API_KEY" ? "k" : undefined) } as unknown as ConfigService,
+      { call: jest.fn().mockResolvedValue(payload) } as any,
+      { record: jest.fn(), recordVerdict: jest.fn() } as any,
+    );
+  const PNG = Buffer.from("89504e470d0a1a0a00000000", "hex").toString("base64");
+  const whole = { docType: "invoice", currency: "USD", total: 10, lines: [] };
+
+  it("a reply cut at max_tokens comes back unknown, empty, and names the cut", async () => {
+    const doc = await mk({
+      stop_reason: "max_tokens",
+      content: [{ type: "text", text: JSON.stringify(whole) }],
+    }).extract(PNG, "image/png", null);
+    expect(doc.docType).toBe("unknown");
+    expect(doc.lines).toEqual([]);
+    expect(doc.total).toBeNull();
+    expect(doc.warnings.join(" ")).toMatch(/too long to read in one pass/);
+  });
+
+  it("a finished reply (end_turn) is read as before", async () => {
+    const doc = await mk({
+      stop_reason: "end_turn",
+      content: [{ type: "text", text: JSON.stringify(whole) }],
+    }).extract(PNG, "image/png", null);
+    expect(doc.docType).toBe("invoice");
+    expect(doc.total).toBe(10);
+  });
+});
+
+describe("DocumentExtractorService — a statement's rows (r109 g5)", () => {
+  it("keeps invoice, credit and payment rows with the number as printed, unsigned, ISO day only", () => {
+    const d = svc.normalize(
+      json({
+        docType: "statement",
+        lines: [],
+        statementEntries: [
+          { docNumber: "INV-00123", docDate: "2026-11-02", amount: 312.4, kind: "invoice" },
+          { docNumber: "CR-7", docDate: "2026-11-05T00:00:00Z", amount: -40, kind: "credit" },
+          { docNumber: null, docDate: "Nov 9", amount: 500, kind: "payment" },
+          { docNumber: "X", amount: 9, kind: "balance" },
+          { docNumber: null, amount: null, kind: "invoice" },
+        ],
+      }),
+      "test",
+    );
+    expect(d.statementEntries).toEqual([
+      { docNumber: "INV-00123", docDate: "2026-11-02", amount: 312.4, kind: "invoice" },
+      { docNumber: "CR-7", docDate: "2026-11-05", amount: 40, kind: "credit" },
+      { docNumber: null, docDate: null, amount: 500, kind: "payment" },
+    ]);
+    expect(d.warnings.join(" ")).toMatch(/Dropped 2 statement row/);
+  });
+
+  it("carries no statement rows on an invoice, whatever the model returned", () => {
+    const d = svc.normalize(
+      json({ docType: "invoice", lines: [], statementEntries: [{ docNumber: "1", amount: 1, kind: "invoice" }] }),
+      "test",
+    );
+    expect(d.statementEntries).toBeUndefined();
   });
 });
