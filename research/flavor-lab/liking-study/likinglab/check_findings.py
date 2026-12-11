@@ -221,9 +221,31 @@ def checks() -> list:
     return out
 
 
+def harness_checks() -> tuple[list[str], int, int]:
+    """Stamp and floor guards (ADR 0413). Returns (problems, files_stamped, files_total) so a
+    results folder with no stamps reads as UNCOVERED, never as healthy."""
+    from . import stamp
+    problems, stamped, files = [], 0, sorted(R.glob("*.json"))
+    for f in files:
+        d = json.loads(f.read_text())
+        if isinstance(d, dict) and "_stamp" in d:
+            stamped += 1
+            problems += [f"{f.name}: stale input {s}" for s in stamp.stale(f)]
+        for blk in (d.values() if isinstance(d, dict) else []):
+            if isinstance(blk, dict) and blk.get("_floor") and blk.get("repeats_per_shuffle") != d.get("result", {}).get("repeats"):
+                problems.append(f"{f.name}: floor repeats differ from result repeats")
+    return problems, stamped, len(files)
+
+
 def main() -> int:
     text = (ROOT / "FINDINGS.md").read_text()
     bad = [(name, want) for name, want in checks() if want not in text]
+    probs, stamped, total = harness_checks()
+    for pr in probs:
+        print(f"HARNESS   {pr}")
+    print(f"harness check: {stamped} of {total} results files stamped; {len(probs)} problems"
+          + ("  (UNCOVERED: none stamped yet)" if stamped == 0 else ""))
+    bad += [(pr, "") for pr in probs]
     for name, want in bad:
         print(f"MISMATCH  {name}: the results say {want!r}, FINDINGS.md does not")
     print(f"findings check: {len(checks()) - len(bad)} of {len(checks())} quoted numbers match the results")
