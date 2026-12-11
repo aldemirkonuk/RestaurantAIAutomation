@@ -11,7 +11,7 @@ Architecture:
 Enable learning loops by setting ENABLE_SELF_EVOLUTION=true in .env
 """
 
-from fastapi import Depends, FastAPI, BackgroundTasks, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from typing import Optional, List, Dict, Any

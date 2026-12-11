@@ -30,9 +30,9 @@ from dataclasses import dataclass, field
 from enum import Enum
 
 import httpx
+from PIL import Image
 
 from utils.safe_fetch import fetch_response
-from PIL import Image
 
 logger = logging.getLogger(__name__)
 
