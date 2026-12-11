@@ -24,10 +24,10 @@ vi.mock('../../../services/api/settings', async () => {
 
 const DIFF = {
   changed: [
+    { name: 'Çay', section: 'main', priceKind: 'glass' as const, wasMinor: 3000, nowMinor: null, how: 'no_longer_priced' as const },
     { name: 'Rakı', section: 'spirits', priceKind: 'bottle' as const, wasMinor: 125000, nowMinor: 140000, how: 'moved' as const },
     { name: 'Adana', section: 'main', priceKind: 'bottle' as const, wasMinor: 20000, nowMinor: 24000, how: 'moved' as const },
     { name: 'Ayran', section: 'main', priceKind: 'bottle' as const, wasMinor: null, nowMinor: 5000, how: 'now_priced' as const },
-    { name: 'Çay', section: 'main', priceKind: 'glass' as const, wasMinor: 3000, nowMinor: null, how: 'no_longer_priced' as const },
   ],
   added: [{ name: 'Baklava', section: 'dessert' }, { name: 'Ezme', section: null }],
   gone: [{ name: 'Pasta', section: 'main' }],
@@ -93,6 +93,14 @@ describe('the changes printed', () => {
     mount();
     await waitFor(() => expect(print).toHaveBeenCalled());
     expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['Key these prices into the till']);
+  });
+
+  it('says so when the menus differ in nothing, and prints that', async () => {
+    mockReads({ changed: [], added: [], gone: [], notCompared: [] });
+    mount();
+    await waitFor(() => expect(print).toHaveBeenCalled());
+    expect(screen.getByTestId('menu-changes-print-empty')).toHaveTextContent('Nothing on the menu differs from the last one.');
+    expect(screen.queryAllByRole('heading', { level: 2 })).toHaveLength(0);
   });
 
   it('says the first menu has nothing to compare, and prints that', async () => {
