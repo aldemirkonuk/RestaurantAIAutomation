@@ -9,7 +9,7 @@
 
 import { ranked } from "./rp-rank";
 import { CATALOGUE, graphOrDefault } from "./rp-catalogue";
-import { readsRegister, type ViewCtx } from "./rp-spec";
+import { compareMode, readsRegister, type Compare, type ViewCtx } from "./rp-spec";
 import type { AnalysisId, GraphType } from "./rp-sheet";
 import type { AnalysisView } from "./rp-view";
 import type { Register } from "./useReportsNextData";
@@ -136,7 +136,7 @@ export function sparkOf(
 export type LastRead = {
   data: unknown;
   days: number;
-  compare: boolean;
+  compare: Compare;
   /** The house the read was for: a stand-in is only ever the same house's drawing (#2542). */
   house?: string | null;
 } | null;
@@ -168,7 +168,7 @@ export function drawnRegister(
     last.current = {
       data: register.data,
       days: kept?.shownDays ?? ctx.days,
-      compare: kept ? !!kept.compare : !!ctx.compare,
+      compare: kept ? (kept.compare ?? false) : (ctx.compare ?? false),
       house,
     };
   const standIn =
@@ -179,11 +179,11 @@ export function drawnRegister(
     last.current &&
     // A house switch does not remount the card: house A's last drawing never stands in on house B's page (#2542).
     (last.current.house ?? null) === (house ?? null) &&
-    (last.current.days !== ctx.days || last.current.compare !== !!ctx.compare)
+    (last.current.days !== ctx.days || compareMode(last.current.compare) !== compareMode(ctx.compare))
       ? last.current
       : null;
   const shown = kept
-    ? { days: kept.shownDays, compare: !!kept.compare }
+    ? { days: kept.shownDays, compare: kept.compare ?? false }
     : standIn
       ? { days: standIn.days, compare: standIn.compare }
       : null;
