@@ -98,6 +98,7 @@ import {
   writeThreadNote,
 } from "./mail.thread-notes";
 import { refileGuestAsVendor, type RefileResult } from "./mail.refile";
+import { beatWriting, writersNow, type MailWritersAnswer } from "./mail.writing";
 
 function emptyThread(key: string): MailThreadPage {
   return {
@@ -1130,6 +1131,22 @@ export class MailService {
    * house under a vendor whose book now holds their address. Owners and
    * managers only (mail.refile.ts).
    */
+  /** "Is writing a reply" (r114 mail-gap g3): the composer's heartbeat, or its end. */
+  writingBeat(
+    houseId: string,
+    role: string | null | undefined,
+    userId: unknown,
+    key: unknown,
+    stop: boolean,
+  ): Promise<{ key: string; since: string | null }> {
+    return beatWriting(this.db, houseId, role, userId, key, stop);
+  }
+
+  /** The others writing a reply on a thread now, named; null when not known. */
+  writers(houseId: string, userId: unknown, key: unknown): Promise<MailWritersAnswer> {
+    return writersNow(this.db, houseId, userId, key);
+  }
+
   refileGuest(
     houseId: string,
     callerRole: string | null | undefined,
