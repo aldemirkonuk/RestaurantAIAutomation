@@ -1892,7 +1892,7 @@ function DocView({
         </CardPart>
       )}
       {doc.doc_type === 'statement' && <StatementTieoutPart docId={doc.id} />}
-      {doc.doc_type === 'sales_report' && <SalesReportPart doc={doc} />}
+      {doc.doc_type === 'sales_report' && <SalesReportPart doc={shownDoc} />}
 
       {/*
         The paper is no longer beside these lines: the sheet above brings it on

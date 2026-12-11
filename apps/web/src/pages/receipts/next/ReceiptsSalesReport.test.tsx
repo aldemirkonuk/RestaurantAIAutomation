@@ -20,7 +20,9 @@ vi.mock('../../../services/api/documents', async (importOriginal) => {
     ...mod,
     documentsApi: {
       ...mod.documentsApi,
-      list: (opts: { status?: string }) => Promise.resolve(opts.status === 'needs_review' ? [DOC_REF.current] : []),
+      // The real list is view=summary: a row carries no `extracted`; only the detail read does.
+      list: (opts: { status?: string }) =>
+        Promise.resolve(opts.status === 'needs_review' ? [{ ...DOC_REF.current, extracted: undefined }] : []),
       detail: () => Promise.resolve({ document: DOC_REF.current, lines: [], links: [] }),
       priceMoves: () => Promise.resolve({ thresholdPct: 10, lines: [] }),
       vendorPrices: () => Promise.resolve({ paperCurrency: 'TRY', providerId: 'v', notCompared: null, lines: [] }),
