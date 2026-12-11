@@ -9,6 +9,14 @@ export const USE_COUNTS_UNREAD =
 
 type Row = Record<string, any>;
 
+export interface UseCounts {
+  counts: Record<string, number>;
+  /** Owner key ("cocktail_id:<id>" / "dish_id:<id>") to the recipe's name, for the owners some good counts. */
+  recipes: Record<string, string>;
+  /** Good id to the owner keys counted for it, by the same rule as `counts`. */
+  usedBy: Record<string, string[]>;
+}
+
 /**
  * How many recipes use each good, for the whole house, for the list's "Used
  * in" column and its "Unused" chip. Same rule as where-used (ADR 0366): a
@@ -19,12 +27,18 @@ type Row = Record<string, any>;
  * A failed read throws. It never returns an empty map, because the web would
  * read "no recipe uses it" and call a good dead stock that no read looked at.
  * Scoped by `restaurant_id` on every read.
+ *
+ * The same read also names the recipes (r114 inventory-g4), so the list's
+ * search finds a good by the drink or dish that uses it: `recipes` maps an
+ * owner key ("cocktail_id:<id>" / "dish_id:<id>") to its name, and `usedBy`
+ * maps a good to the owner keys that `counts` counted, by the same rule.
+ * Names are not money, so any member gets them.
  */
 @Injectable()
 export class ItemUseCountsService {
   constructor(private readonly db: DatabaseService) {}
 
-  async counts(restaurantId: string): Promise<{ counts: Record<string, number> }> {
+  async counts(restaurantId: string): Promise<UseCounts> {
     const client = this.db.supabase;
     try {
       const lines = await this.paged(client, "recipe_lines", "id, version_id, inventory_id", restaurantId, (q) =>
@@ -40,12 +54,18 @@ export class ItemUseCountsService {
       }
 
       const live = new Set<string>();
-      for (const [table, owner] of [
-        ["cocktails", "cocktail_id"],
-        ["dishes", "dish_id"],
+      const names = new Map<string, string>();
+      for (const [table, owner, columns] of [
+        ["cocktails", "cocktail_id", "id, name, display_name"],
+        ["dishes", "dish_id", "id, name"],
       ] as const) {
-        const rows = await this.paged(client, table, "id", restaurantId, (q) => q.is("deleted_at", null));
-        for (const r of rows) live.add(`${owner}:${r.id}`);
+        const rows = await this.paged(client, table, columns, restaurantId, (q) => q.is("deleted_at", null));
+        for (const r of rows) {
+          live.add(`${owner}:${r.id}`);
+          // A drink is shown by its display name when it has one (allergen-reach.ts drinkNames).
+          const name = (typeof r.display_name === "string" && r.display_name.trim()) || (typeof r.name === "string" && r.name.trim());
+          if (name) names.set(`${owner}:${r.id}`, name);
+        }
       }
 
       const owners = new Map<string, Set<string>>();
@@ -99,8 +119,17 @@ export class ItemUseCountsService {
         add(String(l.inventory_id), owner);
       }
       const counts: Record<string, number> = {};
-      for (const [id, set] of owners) counts[id] = set.size;
-      return { counts };
+      const usedBy: Record<string, string[]> = {};
+      const recipes: Record<string, string> = {};
+      for (const [id, set] of owners) {
+        counts[id] = set.size;
+        usedBy[id] = [...set].sort();
+        for (const o of set) {
+          const name = names.get(o);
+          if (name !== undefined) recipes[o] = name;
+        }
+      }
+      return { counts, recipes, usedBy };
     } catch {
       throw new ServiceUnavailableException(USE_COUNTS_UNREAD);
     }
