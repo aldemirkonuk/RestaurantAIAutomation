@@ -44,7 +44,9 @@ describe('.rp-hit', () => {
 
   it('is on Back, the compare chip and the working toggle', () => {
     expect(read('CuttingFlat.tsx')).toMatch(/rp-flat__back rp-hit"/);
+    // Both compare chips (r114 g4: the window before, and the same weeks last year).
     expect(read('Cutting.tsx')).toMatch(/rp-no-drag rp-hit"\s+aria-pressed=\{mode === 'prior'\}/);
+    expect(read('Cutting.tsx')).toMatch(/rp-no-drag rp-hit"\s+aria-pressed=\{mode === 'year'\}/);
     // The working toggle lives in the chart-free chrome on the integ tree (#2041).
     expect(read('rp-plot-chrome.tsx')).toMatch(/rp-working-toggle rp-hit"/);
   });

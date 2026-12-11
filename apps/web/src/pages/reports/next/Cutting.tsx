@@ -60,7 +60,7 @@ import { CatPlot, ComboPlot, FlatCats, PointPlot } from './rp-plot-lazy';
 import { CATALOGUE, graphOrDefault, type ViewCtx } from './rp-catalogue';
 import { DrawKey, useArrangeControls } from './rp-draw';
 import { readsRegister } from './rp-spec';
-import { compareOffered } from './rp-registers-trade';
+import { compareOffered, yearOffered } from './rp-registers-trade';
 import { compareMode, type Compare } from './rp-spec';
 import { grainOf, grainsOffered, type Grain } from './rp-grain';
 import { cannotDraw, drawnRegister, type LastRead } from './rp-strip';
@@ -109,6 +109,7 @@ export const DAYS_PARAM = 'days';
 /** The page link's name for laying the till beside the window just before it: `/reports?compare=prior`. */
 export const COMPARE_PARAM = 'compare';
 export const COMPARE_PRIOR = 'prior';
+export const COMPARE_YEAR = 'year';
 
 /** The till window a link names, or the default when it names none we offer. */
 export function tillDaysOf(raw: string | null): number {
@@ -138,7 +139,7 @@ export function TillWindowPicker({
   onChange: (d: number) => void;
   /** `true` is the window before, as callers wrote it before last year was offered (r114 g4). */
   compare?: Compare;
-  onCompare?: (on: boolean) => void;
+  onCompare?: (on: Compare) => void;
   /** Called when a chip is hovered, focused or touched, before any click. */
   onWarm?: (d: number) => void;
   /** Day, week or month bars (r109 g3); the pill shows only where the window offers more than days. */
@@ -178,7 +179,7 @@ export function TillWindowPicker({
       ))}
     </div>
     {onGrain && <TillGrainPicker days={days} grain={grain} onGrain={onGrain} />}
-    {onCompare && !compareOffered(days) && (
+    {onCompare && !compareOffered(days) && !yearOffered(days) && (
       <span className="rp-note rp-no-drag" role="note">
         A year has no year before it to read against, so no compare is offered at {days} days.
       </span>
@@ -191,6 +192,17 @@ export function TillWindowPicker({
         onClick={() => onCompare(mode !== 'prior')}
       >
         Against the prior {days} days
+      </button>
+    )}
+    {/* r114 g4: one of the two at a time; pressing the one held lets go. */}
+    {onCompare && yearOffered(days) && (
+      <button
+        type="button"
+        className="rp-mini rp-ink rp-focus rp-no-drag rp-hit"
+        aria-pressed={mode === 'year'}
+        onClick={() => onCompare(mode === 'year' ? false : 'year')}
+      >
+        Same weeks last year
       </button>
     )}
     </>
@@ -445,8 +457,8 @@ export interface CuttingProps {
    * view's window line says it is not on their sheet.
    */
   flatOnly?: boolean;
-  /** Lays the till beside the same-length window just before it; absent where the page does not offer it. */
-  onCompare?: (on: boolean) => void;
+  /** Lays the till beside the window just before it, or last year's same weeks (r114 g4); absent where the page does not offer it. */
+  onCompare?: (on: Compare) => void;
   /** Day, week or month bars for the till (`ctx.grain`); absent where the page does not offer it. */
   onGrain?: (g: Grain) => void;
   /** Reports the height this card's content needs (`rp-fit.ts`), so the sheet can draw its slot to fit. */
