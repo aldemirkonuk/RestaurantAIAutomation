@@ -5127,6 +5127,22 @@ describe("MenusService.importMenuFromUrl -- a menu read from a link (r110 menu-r
       expect(asked).toEqual([]);
     });
 
+    it("a link that now points into a private network is refused 422 in the fence's words, nothing kept", async () => {
+      const { MenuLinkRefused } = jest.requireActual("./menu-url-fetch");
+      const { tables, service } = rewire([PAGE]);
+      const first = await service.importMenuFromUrl("rest-1", "user-1", "https://menu.example/wines");
+      await service.whenRead(first.menuId);
+      const rows = tables.restaurant_menus.length;
+      service.linkFetcher = async () => {
+        throw new MenuLinkRefused("That link points into a private network, so it was not read.");
+      };
+      await expect(service.readLinkAgain("rest-1", "user-1", first.menuId)).rejects.toMatchObject({
+        status: 422,
+        message: "That link points into a private network, so it was not read.",
+      });
+      expect(tables.restaurant_menus).toHaveLength(rows);
+    });
+
     it("another house's menu is a 404, its link never fetched", async () => {
       const { tables, service, asked } = rewire([PAGE]);
       tables.restaurant_menus.push({ id: "m-other", restaurant_id: "rest-2", status: "active", source_url: "https://other.example/" });
