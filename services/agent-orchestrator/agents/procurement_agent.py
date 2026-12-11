@@ -989,8 +989,14 @@ class ProcurementAgent(BaseAgent):
         r"\b(?:confirm(?:ed|s)?|approved|agreed|accept(?:ed|s)?|deal|"
         r"order confirmed)\b"
     )
-    _REJECT_WORDS = re.compile(r"\b(?:cancel\w*|reject\w*|unable|sorry|cannot)\b")
-    _UNAVAILABLE_WORDS = re.compile(r"\b(?:unavailable|out of stock|sold out)\b")
+    _REJECT_WORDS = re.compile(
+        r"\b(?:cancel\w*|reject\w*|declin\w*|unable|sorry|cannot)\b"
+    )
+    _UNAVAILABLE_WORDS = re.compile(
+        r"\b(?:unavailable|out of stock|sold out|"
+        r"(?:not|no longer|isn't|aren't|is not|are not|currently not|n't)\s+"
+        r"(?:\w+\s+)?(?:available|in stock))\b"
+    )
 
     @classmethod
     def _classify_vendor_email_intent(cls, text: str) -> str:

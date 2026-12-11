@@ -25,6 +25,52 @@ def test_vendor_email_refusals_are_never_read_as_confirmation(text):
 
 
 @pytest.mark.parametrize(
+    "text",
+    [
+        "we decline this order",
+        "I have to decline, sorry",
+        "Declined: the vendor cannot take the order",
+        "we are declining the request",
+    ],
+)
+def test_vendor_email_decline_phrasings_are_rejections(text):
+    from agents.procurement_agent import ProcurementAgent
+
+    assert ProcurementAgent._classify_vendor_email_intent(text) == "rejection"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "that wine is not available",
+        "this vintage is no longer available",
+        "the item isn't available this month",
+        "currently not in stock",
+        "the case is not available until March",
+    ],
+)
+def test_vendor_email_not_available_phrasings_are_unavailable(text):
+    from agents.procurement_agent import ProcurementAgent
+
+    assert ProcurementAgent._classify_vendor_email_intent(text) == "unavailable"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "order confirmed for the Barolo but we decline the Chianti",
+        "we confirm the Barolo, the Chianti is not available",
+        "agreed on the price, however the second case is out of stock",
+        "confirmed. Sorry, the Chianti is sold out",
+    ],
+)
+def test_vendor_email_mixed_confirm_and_refusal_never_confirms(text):
+    from agents.procurement_agent import ProcurementAgent
+
+    assert ProcurementAgent._classify_vendor_email_intent(text) != "confirmed"
+
+
+@pytest.mark.parametrize(
     "text", ["order confirmed, thank you", "we accept the offer", "agreed"]
 )
 def test_vendor_email_plain_confirmation_still_confirms(text):
