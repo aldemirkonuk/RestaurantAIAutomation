@@ -142,6 +142,7 @@ describe('At the bar', () => {
       document.dispatchEvent(new Event('visibilitychange'));
     });
     await waitFor(() => expect(wake.request).toHaveBeenCalledTimes(2));
+    wake.release.mockClear();
     rerender(<AtTheBar open={false} onClose={() => {}} shownIds={['a']} openId={null} />);
     await waitFor(() => expect(wake.release).toHaveBeenCalled());
   });
