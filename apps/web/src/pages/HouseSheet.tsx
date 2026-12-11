@@ -126,7 +126,7 @@ export default function HouseSheet() {
     return (
       <Page>
         <p className="font-serif text-2xl">An owner or a manager brings the house&apos;s list.</p>
-        <Link to="/house" className="mt-6 inline-block font-sans text-sm underline underline-offset-4">
+        <Link to="/house" className="inline-flex min-h-11 items-center mt-6 font-sans text-sm underline underline-offset-4">
           Back to your house
         </Link>
       </Page>
@@ -467,10 +467,10 @@ export default function HouseSheet() {
             </button>
           )}
           <p className="mt-6 flex gap-6 text-sm">
-            <Link to="/inventory" className="underline underline-offset-4">
+            <Link to="/inventory" className="inline-flex min-h-11 items-center underline underline-offset-4">
               See them on Inventory
             </Link>
-            <Link to="/house" className="underline underline-offset-4">
+            <Link to="/house" className="inline-flex min-h-11 items-center underline underline-offset-4">
               Back to your house
             </Link>
           </p>
@@ -484,7 +484,7 @@ function Page({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-screen bg-[#fbfaf7] text-[#211f1b]">
       <header className="h-14 border-b border-[#211f1b]/15 bg-white px-5 flex items-center justify-between">
-        <Link to="/" aria-label="Mudavym, the desk">
+        <Link className="inline-flex min-h-11 min-w-11 items-center" to="/" aria-label="Mudavym, the desk">
           <BrandMark size={24} alt="" />
         </Link>
         <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-[#6d685f]">The house</span>

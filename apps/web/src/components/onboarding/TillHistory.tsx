@@ -30,7 +30,14 @@ const daysSaid = (n: number) => `${n} ${n === 1 ? 'day' : 'days'} read; stock wa
  * anyone else). The sales are kept per day and item, not as checks, and no
  * stock moves. A second drop while one is on its way is ignored.
  */
-export function TillHistory({ houseId }: { houseId: string | null | undefined }) {
+export function TillHistory({
+  houseId,
+  counted,
+}: {
+  houseId: string | null | undefined
+  /** An active good has been counted. false = none yet; null/absent = not read, so nothing is claimed. */
+  counted?: boolean | null
+}) {
   const [state, setState] = useState<TillState>({ kind: 'ask' })
   // The last export's answer stays on the page under the drop: a month at a
   // time is the page's own advice, so a second export must have somewhere to go.
@@ -157,7 +164,7 @@ export function TillHistory({ houseId }: { houseId: string | null | undefined })
           </label>
           {!answer && (
             <p className="mt-2 font-sans text-sm text-[#6d685f]">
-              Sales are kept by day and item. Stock is not moved: the shelf has not been counted yet.
+              Sales are kept by day and item. Stock is not moved{counted === false ? ': the shelf has not been counted yet' : ''}.
             </p>
           )}
           {state.kind === 'refused' && (
