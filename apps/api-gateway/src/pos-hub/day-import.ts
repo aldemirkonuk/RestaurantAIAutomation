@@ -304,7 +304,15 @@ export class PosDayImportService {
       lines,
       drawn,
       notMatched,
-      said: `${plural(lines, "line")}, ${drawn} drawn, ${notMatched} not matched to a shelf item${extra.length ? `; ${extra.join(", ")}` : ""}`,
+      said: `${
+        // r114 N-3: "2 lines, 0 drawn, 0 not matched" read as success when no
+        // line was a shelf item. Said plainly only when that is the whole
+        // reason: a line that failed, or one waiting for its pour size, is a
+        // shelf item and keeps the counted sentence.
+        drawn === 0 && lines > 0 && t.failed === 0 && t.queued.no_sale_volume === 0
+          ? `${plural(lines, "line")}; none of these lines is a shelf item here, so nothing was drawn`
+          : `${plural(lines, "line")}, ${drawn} drawn, ${notMatched} not matched to a shelf item`
+      }${extra.length ? `; ${extra.join(", ")}` : ""}`,
       zeroRows: reading.zeroQty,
       unpricedLines: built.checks.reduce((n, c) => n + c.items.filter((i) => i.price === null).length, 0),
       ingest,

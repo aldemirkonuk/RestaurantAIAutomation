@@ -60,7 +60,7 @@ import { DatabaseService } from "../../database/database.service";
 import { SealChallengeService } from "../../common/seal/seal-challenge.service";
 import { OrganizationsService } from "../../organizations/organizations.service";
 import { DocumentIntakeService } from "./document-intake.service";
-import { DocumentsController } from "./documents.controller";
+import { DOCUMENT_SEAL_DOC_COLUMNS, DocumentsController } from "./documents.controller";
 
 const HOUSE = "11111111-1111-4111-8111-111111111111";
 const MANAGER = "22222222-2222-4222-8222-222222222222";
@@ -363,6 +363,20 @@ describe("DocumentsController — the five write acts carry a redeemed seal", ()
       /must be proven rather than asserted/i,
     );
     expect(statusOf(h)).toBe("needs_review");
+  });
+
+  it("r114 N-4: refuses to mint or spend a verify seal on a till report, in words, and verifies nothing", async () => {
+    const h = build();
+    (h.tables.procurement_documents[0] as Row).doc_type = "sales_report";
+    await expect(h.controller.mintVerifySeal(DOC, manager as never)).rejects.toThrow(/till's report of a day's sales, not a bill/);
+    await expect(h.controller.verify(DOC, manager as never, "any")).rejects.toMatchObject({ status: 409 });
+    expect(statusOf(h)).toBe("needs_review");
+    // This double returns whole rows; the real read returns only the columns
+    // named, so the refusal needs doc_type among them.
+    expect(DOCUMENT_SEAL_DOC_COLUMNS.split(", ")).toContain("doc_type");
+    // An invoice beside it still mints.
+    (h.tables.procurement_documents[0] as Row).doc_type = "invoice";
+    await expect(mintVerify(h)).resolves.toBeTruthy();
   });
 
   it("refuses a line correction with no seal, and does not edit the line", async () => {
