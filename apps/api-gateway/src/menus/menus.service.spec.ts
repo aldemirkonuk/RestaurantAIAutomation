@@ -5241,6 +5241,15 @@ describe("MenusService.importMenuFromUrl -- a menu read from a link (r110 menu-r
         expect(Number(tables.menu_items.find((l) => l.menu_id === again.menuId)!.bottle_price)).toBe(1300);
       });
 
+      it("a sheet whose earlier read was retired is read again as a new draft, never reopened", async () => {
+        const { tables, service } = sheet([{ bytes: RAKI_1254, contentType: "text/csv", charset: "windows-1254" }]);
+        const first = await service.importMenuFromUrl("rest-1", "user-1", PUB);
+        tables.restaurant_menus.find((m) => m.id === first.menuId)!.status = "archived";
+        const again = await service.readLinkAgain("rest-1", "user-1", first.menuId);
+        expect(again.reopened).toBeUndefined();
+        expect(again.menuId).not.toBe(first.menuId);
+      });
+
       it("an upload of the same file is still read again (a choice the house may mean), only a link reopens", async () => {
         const { tables, service } = sheet([{ bytes: Buffer.from("Name;Bottle\nA;10\n"), contentType: "text/csv" }]);
         await service.importMenuFromUrl("rest-1", "user-1", PUB);

@@ -1158,8 +1158,8 @@ export class MenusService {
 
   /**
    * A sheet read from a link (r114 menu-g2): the sheet reader reads it, no model
-   * call. A CSV is decoded by its charset (UTF-8 when none is stated; a BOM is
-   * dropped; windows-1254 and any label the platform knows are read); letters
+   * call. A CSV is decoded by its charset (UTF-8 when none is stated; the
+   * decoder drops a BOM; windows-1254 and any label the platform knows are read); letters
    * that do not decode are a 422, never mojibake prices. An XLSX goes as the
    * file. Either way it is a csv read that remembers its link.
    */
@@ -1174,7 +1174,8 @@ export class MenusService {
       } catch {
         throw new UnprocessableEntityException(SHEET_LETTERS_UNREADABLE);
       }
-      dto.data.csvContent = text.replace(/^\uFEFF/, "");
+      // A UTF-8 BOM is dropped by the decoder itself (ignoreBOM is false).
+      dto.data.csvContent = text;
     }
     return this.importMenu(dto, userId, { url: keptUrl });
   }
