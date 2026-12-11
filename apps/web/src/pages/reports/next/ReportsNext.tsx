@@ -56,9 +56,10 @@ import { Seal, Wordmark } from '@/components/mudavym';
 import { openStack } from '@/components/mudavym/overlayState';
 import { animate, settle } from '@/lib/mudavym';
 import AskTheBook from './AskTheBook';
-import { compareOffered, tillAnswersCompare } from './rp-registers-trade';
+import { compareOffered, tillAnswersCompare, yearOffered } from './rp-registers-trade';
+import { compareMode, type Compare } from './rp-spec';
 import { GRAIN_PARAM, grainOf, type Grain } from './rp-grain';
-import Cutting, { COMPARE_PARAM, COMPARE_PRIOR, DAYS_PARAM, DEFAULT_TILL_DAYS, tillDaysOf } from './Cutting';
+import Cutting, { COMPARE_PARAM, COMPARE_PRIOR, COMPARE_YEAR, DAYS_PARAM, DEFAULT_TILL_DAYS, tillDaysOf } from './Cutting';
 import { ArrangeAnnouncer, ArrangeHelp } from './Placing';
 import { projectCuttings, tradePlaces, tradedWords, useArrange } from './rp-arrange';
 import { isUndoKey, pushStep, undoLabel, undoneWords, type UndoStep } from './rp-undo';
@@ -171,15 +172,23 @@ export default function ReportsNext({ ground }: ReportsNextProps) {
       ),
     [setParams],
   );
-  // Laying the till beside the window just before it lives in the link too
-  // (`?compare=prior`), for the same reasons the window does.
-  const tillCompare = params.get(COMPARE_PARAM) === COMPARE_PRIOR && compareOffered(tillDays);
+  // Laying the till beside the window just before it, or the same weeks last
+  // year (r114 g4), lives in the link too (`?compare=prior|year`), for the same
+  // reasons the window does. A link from before `year` reads as it always did.
+  const asked = params.get(COMPARE_PARAM);
+  const tillCompare: Compare =
+    asked === COMPARE_PRIOR && compareOffered(tillDays)
+      ? 'prior'
+      : asked === COMPARE_YEAR && yearOffered(tillDays)
+        ? 'year'
+        : false;
   const setTillCompare = useCallback(
-    (on: boolean) =>
+    (on: Compare) =>
       setParams(
         (prev) => {
           const next = new URLSearchParams(prev);
-          if (on) next.set(COMPARE_PARAM, COMPARE_PRIOR);
+          const mode = compareMode(on);
+          if (mode) next.set(COMPARE_PARAM, mode === 'year' ? COMPARE_YEAR : COMPARE_PRIOR);
           else next.delete(COMPARE_PARAM);
           return next;
         },

@@ -5,7 +5,9 @@
  * today and its matching day are left out, uneven coverage states no change, a
  * year the till only partly covers is held back.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { TillWindowPicker } from './Cutting';
 import { daysBetween, till, tillAnswersCompare, yearOffered } from './rp-registers-trade';
 
 const FROM = '2026-09-02';
@@ -86,5 +88,29 @@ describe('till: the same weeks last year', () => {
     const off = view(payload(), false);
     expect(off.cats!.data.every((d) => d.prior === undefined)).toBe(true);
     expect(off.figures.some((f) => f.label.startsWith('Same') || f.label.startsWith('Against'))).toBe(false);
+  });
+});
+
+describe('the compare chips: the window before, or the same weeks last year', () => {
+  it('[REVERT-FAILS] offers both up to 90 days, one at a time; pressing the one held lets go', () => {
+    const onCompare = vi.fn();
+    const { rerender } = render(<TillWindowPicker days={30} onChange={() => {}} compare="year" onCompare={onCompare} />);
+    const year = screen.getByRole('button', { name: 'Same weeks last year' });
+    const prior = screen.getByRole('button', { name: 'Against the prior 30 days' });
+    expect(year.getAttribute('aria-pressed')).toBe('true');
+    expect(prior.getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(year);
+    expect(onCompare).toHaveBeenLastCalledWith(false);
+    fireEvent.click(prior);
+    expect(onCompare).toHaveBeenLastCalledWith(true);
+    rerender(<TillWindowPicker days={30} onChange={() => {}} compare="prior" onCompare={onCompare} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Same weeks last year' }));
+    expect(onCompare).toHaveBeenLastCalledWith('year');
+  });
+
+  it('[REVERT-FAILS] at 365 days neither is offered, and it says why', () => {
+    render(<TillWindowPicker days={365} onChange={() => {}} onCompare={() => {}} />);
+    expect(screen.queryByRole('button', { name: 'Same weeks last year' })).toBeNull();
+    expect(screen.getByRole('note').textContent).toMatch(/no compare is offered at 365 days/);
   });
 });
