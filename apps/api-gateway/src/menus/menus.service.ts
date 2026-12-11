@@ -3518,7 +3518,7 @@ export class MenusService {
       }
       if (error) throw menusUnreadable(error);
       for (const r of (data ?? []) as Array<{ menu_id: string; live: number | string }>) {
-        if (out.has(String(r.menu_id))) out.set(String(r.menu_id), Number(r.live));
+        out.set(String(r.menu_id), Number(r.live));
       }
     }
     return out;
