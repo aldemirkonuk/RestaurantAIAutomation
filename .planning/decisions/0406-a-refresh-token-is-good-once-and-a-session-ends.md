@@ -91,8 +91,11 @@ row moved past more than 30 s ago revokes the session (`reuse`); a session never
 `auth_time` + 30 days; logout revokes the row its access token names; a password write
 revokes every row of the person (the session version already refuses their tokens — this
 keeps the table truthful); a pre-0406 refresh token is adopted once. The websocket handshake
-checks the logout blacklist exactly as `JwtAuthGuard` does, refusing when the check throws.
-The Redis blacklist stays as it is: fail-open when unconfigured, by the red team's ruling.
+refuses an access token whose `fid` row is revoked, past its limit, missing or unreadable
+(`RefreshFamilies.isLive`) -- Postgres is the source of truth there, so this holds with no
+Redis -- and also checks the logout blacklist exactly as `JwtAuthGuard` does, refusing when
+that check throws. The Redis blacklist stays as it is: fail-open when unconfigured, by the red
+team's ruling.
 
 ## Consequences
 
@@ -104,6 +107,15 @@ The Redis blacklist stays as it is: fail-open when unconfigured, by the red team
   migration) every sign-in answers 503. The migration must apply first.
 - A refresh write that fails is a 503 and uses nothing up. A response lost *after* the row
   moved, retried more than 30 s later, reads as reuse and signs that device out.
+- **The limit that remains (Redis-less deployments).** With `REDIS_URL` unset or Redis down,
+  the blacklist holds nothing, so after logout the *access* token keeps answering **HTTP**
+  requests for the rest of its 15 minutes (`JwtAuthGuard` reads only the blacklist), and a
+  socket opened with a pre-0406 access token (no `fid`) is not refused. A socket opened with
+  any token signed since 0406 is refused from the family row either way, and the refresh
+  token is dead at once. Checking the family row on every HTTP request would close the first
+  gap at one Postgres read per request; not done here (scope, and the cost wants a decision).
+  The second gap closes by itself 15 minutes after deploy, when the last pre-0406 access
+  token expires.
 - **Not covered:** mobile logout is best-effort with a possibly expired access token
   (`apps/mobile/src/state/session.ts:330`), so it may not reach the server — clients should
   send the refresh token to a logout route (client work, not in this lane). Other
@@ -120,3 +132,4 @@ The Redis blacklist stays as it is: fail-open when unconfigured, by the red team
 | Date | Reviewer | Outcome |
 |---|---|---|
 | 2026-12-04 | — | Created (sec-audit lane gw-sessions, branch `fix/sec-refresh-token-families`, unpushed) |
+| 2026-12-11 | — | Rebased on main; migration renumbered to `20290601140000`; the websocket handshake now reads the family row (Postgres), closing the audit note that its revocation check failed open without Redis; the limit that remains on HTTP is stated above. ADR-0164 and ADR-0229 CLAIMS rows re-pinned to the changed `refreshAccessToken`/`switchRestaurant` text, invariants unchanged. |

@@ -21,7 +21,7 @@ import {
   MessageBody,
   WsException,
 } from "@nestjs/websockets";
-import { Logger, Injectable, Optional, UseGuards } from "@nestjs/common";
+import { Logger, Injectable, Optional } from "@nestjs/common";
 import { Namespace, Server, Socket } from "socket.io";
 import { Interval } from "@nestjs/schedule";
 import { JwtService } from "@nestjs/jwt";
@@ -29,6 +29,7 @@ import { ConfigService } from "@nestjs/config";
 import { resolveJwtSecret } from "../auth/jwt-secret";
 import { DatabaseService } from "../database/database.service";
 import { TokenBlacklistService } from "../auth/services/token-blacklist.service";
+import { RefreshFamilies, familyIdOf } from "../auth/refresh-families";
 import { sessionIsCurrent, tokenSessionVersion } from "../auth/session-version";
 import {
   houseMembersInRoles,
@@ -248,18 +249,45 @@ export class WebsocketGateway
   }
 
   async handleConnection(client: Socket): Promise<void> {
-    const { userId, restaurantId: claimedRestaurantId, sessionVersion } =
-      this.extractAuthContext(client);
+    const {
+      userId,
+      restaurantId: claimedRestaurantId,
+      sessionVersion,
+      familyId,
+    } = this.extractAuthContext(client);
     if (!userId) {
       client.emit("error", "Unauthorized");
       client.disconnect(true);
       return;
     }
 
-    // A token logout blacklisted opens no socket either, by the same check
-    // JwtAuthGuard makes on every HTTP request (ADR 0406; red-team note on
-    // AC-01: until now a logged-out token still opened a socket for the rest
-    // of its 15 minutes). A failed check refuses, as the guard's does.
+    // ADR 0406 (red-team note on AC-01: until now a logged-out token still
+    // opened a socket for the rest of its 15 minutes). A token that names a
+    // session is checked against that session's row in Postgres -- revoked
+    // at logout, on reuse or by a password change, or past its 30-day limit
+    // opens no socket. That row is the source of truth, so this holds on a
+    // deployment with no Redis. A read that fails refuses.
+    if (familyId !== null) {
+      let live: boolean;
+      try {
+        live = await this.refreshFamilies.isLive(userId, familyId);
+      } catch (error) {
+        this.logger.error(
+          `⚠️ Connect could not read ${userId}'s session ${familyId}, refusing: ${error?.message || error}`,
+        );
+        live = false;
+      }
+      if (!live) {
+        client.emit("error", "Unauthorized");
+        client.disconnect(true);
+        return;
+      }
+    }
+
+    // The logout blacklist too, by the same check JwtAuthGuard makes on every
+    // HTTP request. It is what refuses a token signed before ADR 0406, which
+    // names no session; it needs Redis, and without it holds nothing. A
+    // failed check refuses, as the guard's does.
     if (await this.tokenIsBlacklisted(client)) {
       client.emit("error", "Unauthorized");
       client.disconnect(true);
@@ -375,6 +403,11 @@ export class WebsocketGateway
   // =========================================================================
   // SESSIONS (ADR 0225)
   // =========================================================================
+
+  /** The session rows of `auth_refresh_families` (ADR 0406). */
+  private get refreshFamilies(): RefreshFamilies {
+    return new RefreshFamilies(this.databaseService.supabase, this.logger);
+  }
 
   /** Whether the handshake's token was blacklisted at logout. */
   private async tokenIsBlacklisted(client: Socket): Promise<boolean> {
@@ -950,6 +983,8 @@ export class WebsocketGateway
     userId: string | null;
     restaurantId: string | null;
     sessionVersion: number | null;
+    /** The session (refresh family) the token names; null before ADR 0406. */
+    familyId: string | null;
   } {
     const token = this.extractAuthToken(client);
     if (token) {
@@ -958,12 +993,13 @@ export class WebsocketGateway
           secret: resolveJwtSecret(
             this.configService.get<string>("JWT_SECRET"),
           ),
-        }) as { sub?: string; restaurantId?: string; sv?: number };
+        }) as { sub?: string; restaurantId?: string; sv?: number; fid?: string };
 
         return {
           userId: payload?.sub || null,
           restaurantId: payload?.restaurantId || null,
           sessionVersion: tokenSessionVersion(payload),
+          familyId: familyIdOf(payload),
         };
       } catch (error) {
         this.logger.warn(
@@ -981,10 +1017,16 @@ export class WebsocketGateway
         userId: fallbackUserId,
         restaurantId: null,
         sessionVersion: null,
+        familyId: null,
       };
     }
 
-    return { userId: null, restaurantId: null, sessionVersion: null };
+    return {
+      userId: null,
+      restaurantId: null,
+      sessionVersion: null,
+      familyId: null,
+    };
   }
 
   private extractAuthToken(client: Socket): string | null {

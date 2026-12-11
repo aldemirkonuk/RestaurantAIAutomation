@@ -175,6 +175,24 @@ export class RefreshFamilies {
   }
 
   /**
+   * Whether the session is still live: its row exists, is the person's, is
+   * not revoked and is inside its 30-day limit. Throws when the row cannot be
+   * read, so a caller that refuses on a throw fails closed. The websocket
+   * handshake asks this for an access token that names a family, so a
+   * logged-out token opens no socket whether or not the Redis blacklist is
+   * there (ADR 0406).
+   */
+  async isLive(userId: string, familyId: string): Promise<boolean> {
+    const row = await this.read(userId, familyId);
+    return (
+      !!row &&
+      row.user_id === userId &&
+      !row.revoked_at &&
+      toSeconds(row.absolute_expires_at) > nowSeconds()
+    );
+  }
+
+  /**
    * A refresh token signed before ADR 0406 names no family. It is adopted
    * into a new one keyed by its SHA-256, at most once: presenting it again is
    * a reuse, except inside the grace window right after the adoption.

@@ -367,6 +367,76 @@ describe("a logged-out access token opens no socket", () => {
     expect(socket.disconnect).toHaveBeenCalledWith(true);
   });
 
+  it("with no Redis, the session's row still refuses a logged-out token", async () => {
+    // CacheService with no REDIS_URL: every write is dropped, every read is
+    // empty -- the blacklist holds nothing.
+    const noRedis = () =>
+      new TokenBlacklistService({
+        get: async () => null,
+        set: async () => undefined,
+      } as any);
+    const db = world();
+    const pair = await signIn(db);
+    await service(db, noRedis()).logout(U, pair.accessToken);
+
+    for (const blacklist of [noRedis(), undefined]) {
+      const gateway = new WebsocketGateway(
+        jwt,
+        config,
+        asDatabaseService(db),
+        blacklist,
+      );
+      const socket: any = {
+        id: "s4",
+        handshake: { auth: { token: pair.accessToken }, headers: {}, query: {} },
+        emit: jest.fn(),
+        join: jest.fn(),
+        disconnect: jest.fn(),
+      };
+      await gateway.handleConnection(socket);
+      expect(socket.disconnect).toHaveBeenCalledWith(true);
+      expect(socket.join).not.toHaveBeenCalled();
+    }
+  });
+
+  it("a session past its 30-day limit opens no socket", async () => {
+    const db = world();
+    const pair = await signIn(db);
+    rows(db)[0].absolute_expires_at = ago(1);
+    const gateway = new WebsocketGateway(jwt, config, asDatabaseService(db));
+    const socket: any = {
+      id: "s5",
+      handshake: { auth: { token: pair.accessToken }, headers: {}, query: {} },
+      emit: jest.fn(),
+      join: jest.fn(),
+      disconnect: jest.fn(),
+    };
+    await gateway.handleConnection(socket);
+    expect(socket.disconnect).toHaveBeenCalledWith(true);
+  });
+
+  it("a session row that cannot be read refuses the socket", async () => {
+    const db = world();
+    const pair = await signIn(db);
+    db.errors[`${REFRESH_FAMILIES}:select`] = { message: "down" };
+    const gateway = new WebsocketGateway(
+      jwt,
+      config,
+      asDatabaseService(db),
+      memoryBlacklist(),
+    );
+    const socket: any = {
+      id: "s6",
+      handshake: { auth: { token: pair.accessToken }, headers: {}, query: {} },
+      emit: jest.fn(),
+      join: jest.fn(),
+      disconnect: jest.fn(),
+    };
+    await gateway.handleConnection(socket);
+    expect(socket.disconnect).toHaveBeenCalledWith(true);
+    expect(socket.join).not.toHaveBeenCalled();
+  });
+
   it("a live token still connects", async () => {
     const db = world();
     const pair = await signIn(db);
