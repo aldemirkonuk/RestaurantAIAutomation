@@ -23,14 +23,14 @@ vi.mock('./useListTax', () => ({ useListTax: () => ({ basis: 'prices_exclude_tax
 vi.mock('./RecipeSheet', () => ({ default: () => <div /> }));
 vi.mock('./LooseLines', () => ({ default: () => null }));
 
-const IDS = ['a', 'b', 'c', 'd', 'e', 'f'];
+const IDS = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
 const base = { display_name: null, menu_section: null, method: null, glass: null, garnish: null };
-const priceOf = (id: string) => (id === 'c' ? null : 10);
+const priceOf = (id: string) => (id === 'c' || id === 'g' ? null : 10);
 vi.mock('../useCellarNextData', () => ({
   useCocktailRegister: () => ({
     data: {
-      rows: ['a', 'b', 'c', 'd', 'e', 'f'].map((id) => ({ id, name: `Drink ${id}`, ...base, price: id === 'c' ? null : 10 })),
-      count: 6, truncated: false, referenceRows: 0, recipesAvailable: true, scopeNote: '',
+      rows: ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((id) => ({ id, name: `Drink ${id}`, ...base, price: id === 'c' || id === 'g' ? null : 10 })),
+      count: 7, truncated: false, referenceRows: 0, recipesAvailable: true, scopeNote: '',
     },
     loading: false,
     error: null,
@@ -43,10 +43,11 @@ import CocktailRegister from '../CocktailRegister';
 const cost = (perServe: number) => ({ perServe, perServeExact: perServe, priced: 1, of: 1, complete: true, partial: 0 });
 const fig = (id: string, hasRecipe: boolean): DrinkFigureRow =>
   ({ cocktailId: id, price: priceOf(id), hasRecipe, yieldServes: 1, lineCount: 1, cost: hasRecipe ? cost(3) : null, goods: [] }) as unknown as DrinkFigureRow;
-// a weighs; b and e have no recipe (no cost); c is costed with no price; d has an unread till line; f sold nothing.
-const figs = IDS.map((id) => fig(id, id !== 'b' && id !== 'e'));
+// a weighs; b and e have no recipe (no cost); c is costed with no price; d has an unread till line; f sold nothing;
+// g has neither a recipe nor a price: no cost comes before no price.
+const figs = IDS.map((id) => fig(id, id !== 'b' && id !== 'e' && id !== 'g'));
 const s = (sold: number, unreadLines = 0): ListDrinkSold => ({ sold, given: 0, unreadLines, added: null, recent: [] });
-const SOLD = { a: s(10), b: s(5), c: s(20), d: s(7, 1), e: s(3), f: s(0) };
+const SOLD = { a: s(10), b: s(5), c: s(20), d: s(7, 1), e: s(3), f: s(0), g: s(4) };
 
 let search = '';
 function Where() {
@@ -73,7 +74,7 @@ beforeEach(() => {
   h.role = 'owner';
   search = '';
   window.matchMedia = ((q: string) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} })) as never;
-  h.soldBody = { readable: true, zone: 'UTC', from: '2026-11-08', to: '2026-12-07', drinks: SOLD, totals: { sold: 45, given: 0, unreadLines: 1 }, source: '' };
+  h.soldBody = { readable: true, zone: 'UTC', from: '2026-11-08', to: '2026-12-07', drinks: SOLD, totals: { sold: 49, given: 0, unreadLines: 1 }, source: '' };
   h.get.mockReset().mockImplementation(async (url: string) => {
     if (url === '/settings/currency') return { data: { restaurantId: RID, code: 'GBP', country: null, readable: true, reason: null, statedAt: null } };
     if (url === `/recipes/${RID}/drinks/figures`) return { data: { drinks: figs, costsUnread: false, goodsUnread: false } };
@@ -87,14 +88,15 @@ describe('the left-out sentence opens the drinks behind it', () => {
   it('pressing it sets ?left=1; each row shows its reason; the most serves first; they sum to the card', async () => {
     await mount();
     const press = await screen.findByTestId('kpi-left-open');
-    expect(press.textContent).toBe('35 serves left out (8 no cost, 20 no price, 7 unread)');
-    expect(rowIds()).toHaveLength(6);
+    expect(press.textContent).toBe('39 serves left out (12 no cost, 20 no price, 7 unread)');
+    expect(rowIds()).toHaveLength(7);
     fireEvent.click(press);
     await waitFor(() => expect(search).toBe('?left=1'));
-    await waitFor(() => expect(rowIds()).toEqual(['c', 'd', 'b', 'e']));
+    await waitFor(() => expect(rowIds()).toEqual(['c', 'd', 'b', 'g', 'e']));
     expect(screen.getByTestId('drink-left-c').textContent).toBe('No price · 20 serves');
     expect(screen.getByTestId('drink-left-d').textContent).toBe('Unread lines · 7 serves');
     expect(screen.getByTestId('drink-left-b').textContent).toBe('No cost · 5 serves');
+    expect(screen.getByTestId('drink-left-g').textContent).toBe('No cost · 4 serves');
     expect(screen.getByTestId('drink-left-e').textContent).toBe('No cost · 3 serves');
     // The same fixture through the card's own sum.
     const w = weightedFor({
@@ -106,18 +108,18 @@ describe('the left-out sentence opens the drinks behind it', () => {
       truncated: false,
     });
     if (w.kind !== 'weighted') throw new Error(w.kind);
-    const shown = [20, 7, 5, 3].reduce((a, b) => a + b, 0);
+    const shown = [20, 7, 5, 4, 3].reduce((a, b) => a + b, 0);
     expect(shown).toBe(w.left.noCost + w.left.noPrice + w.left.unread);
-    expect(within(screen.getByTestId('cocktails-left')).getByTestId('cocktails-left-note').textContent).toContain('4 drinks have serves left out');
+    expect(within(screen.getByTestId('cocktails-left')).getByTestId('cocktails-left-note').textContent).toContain('5 drinks have serves left out');
   });
 
   it('Clear lets go of the filter and the whole list returns', async () => {
     await mount('/cocktails?left=1');
-    await waitFor(() => expect(rowIds()).toEqual(['c', 'd', 'b', 'e']));
+    await waitFor(() => expect(rowIds()).toEqual(['c', 'd', 'b', 'g', 'e']));
     fireEvent.click(screen.getByTestId('cocktails-left-clear'));
     await waitFor(() => expect(screen.queryByTestId('cocktails-left')).toBeNull());
     expect(search).toBe('');
-    expect(rowIds()).toHaveLength(6);
+    expect(rowIds()).toHaveLength(7);
     expect(screen.queryByTestId('drink-left-c')).toBeNull();
   });
 
@@ -125,14 +127,14 @@ describe('the left-out sentence opens the drinks behind it', () => {
     h.soldBody = { readable: false, reason: 'The till is not connected.' };
     await mount('/cocktails?left=1');
     await waitFor(() => expect(screen.getByTestId('cocktails-left-note')).toHaveTextContent('could not be read just now, so every drink is shown.'));
-    expect(rowIds()).toHaveLength(6);
+    expect(rowIds()).toHaveLength(7);
   });
 
   it('staff never see the button, and ?left=1 does nothing to their list', async () => {
     h.manages = false;
     h.role = 'staff';
     await mount('/cocktails?left=1');
-    await waitFor(() => expect(rowIds()).toHaveLength(6));
+    await waitFor(() => expect(rowIds()).toHaveLength(7));
     expect(screen.queryByTestId('kpi-left-open')).toBeNull();
     expect(screen.queryByTestId('cocktails-left')).toBeNull();
   });
@@ -140,11 +142,11 @@ describe('the left-out sentence opens the drinks behind it', () => {
   it('"Only no price" shows the costed drinks with no price, and excludes the other switches', async () => {
     await mount();
     const room = await screen.findByTestId('no-price-room');
-    await waitFor(() => expect(within(room).getByTestId('no-price-yet').textContent).toContain('1 of 6 drinks'));
+    await waitFor(() => expect(within(room).getByTestId('no-price-yet').textContent).toContain('1 of 7 drinks'));
     fireEvent.click(within(room).getByRole('checkbox'));
     await waitFor(() => expect(rowIds()).toEqual(['c']));
     fireEvent.click(within(screen.getByTestId('no-recipe-room')).getByRole('checkbox'));
-    await waitFor(() => expect(rowIds()).toEqual(['b', 'e']));
+    await waitFor(() => expect(rowIds()).toEqual(['b', 'e', 'g']));
     expect((within(screen.getByTestId('no-price-room')).getByRole('checkbox') as HTMLInputElement).checked).toBe(false);
   });
 });
