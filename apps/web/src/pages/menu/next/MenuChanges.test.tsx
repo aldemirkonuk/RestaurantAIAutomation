@@ -91,6 +91,16 @@ describe('MenuChanges', () => {
     expect(css).toMatch(/prefers-reduced-motion: reduce\)[\s\S]*\.mdv-fold__chev,[\s\S]*transition: none/);
   });
 
+  it('r114 g3: inside the open fold, a 44 px "Print these changes" link goes to the print page; shut, there is none', async () => {
+    vi.mocked(getMenuChanges).mockResolvedValue({ since: SINCE, diff: DIFF });
+    renderIt();
+    expect(screen.queryByTestId('menu-changes-print-link')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /What changed since/ }));
+    const link = await screen.findByRole('link', { name: 'Print these changes' });
+    expect(link).toHaveAttribute('href', '/menu/changes/print');
+    expect(link).toHaveStyle({ minHeight: '44px' });
+  });
+
   it('is read-only: the only control is the fold itself', async () => {
     vi.mocked(getMenuChanges).mockResolvedValue({ since: '2026-11-28T10:00:00Z', diff: DIFF });
     renderIt();
