@@ -164,7 +164,7 @@ environment:
   - POSTGRE_HOST=postgres  # Not POSTGRESQL_HOST
   - POSTGRE_PORT=5432
   - POSTGRE_USER=labelstudio
-  - POSTGRE_PASSWORD=labelstudio_pass
+  - POSTGRE_PASSWORD=${LS_POSTGRES_PASSWORD}
   - POSTGRE_NAME=labelstudio
 ```
 

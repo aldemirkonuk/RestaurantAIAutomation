@@ -34,7 +34,7 @@ echo ""
 echo "3️⃣  Access Information:"
 echo "   URL: $LABEL_STUDIO_URL"
 echo "   Username: admin@wineops.ai"
-echo "   Password: wineops2026"
+echo "   Password: the LABEL_STUDIO_PASSWORD you set"
 
 echo ""
 echo "✅ Label Studio is ready!"

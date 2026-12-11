@@ -162,6 +162,35 @@ def test_sc09_no_committed_default_passwords():
                 assert ":?" in ln or ":-}" in ln, f"{rel}: a password variable has a default: {ln.strip()}"
 
 
+def test_sc09_no_removed_default_credential_survives_in_scripts_or_docs():
+    # The compose files were not the only place the removed values lived: shell helpers printed or
+    # sent them and the docker docs and the root completion note repeated them.
+    banned = ("wineops_secret", "wineops2026", "labelstudio_pass")
+    roots = ["scripts", "docker"]
+    files = [f for f in os.listdir(str(ROOT)) if f.endswith((".md", ".sh", ".yml", ".env", ".example"))]
+    this = os.path.abspath(__file__)
+    paths = [os.path.join(str(ROOT), f) for f in files]
+    for r in roots:
+        for dp, dns, fns in os.walk(os.path.join(str(ROOT), r)):
+            dns[:] = [d for d in dns if d not in ("node_modules", "__pycache__", ".git")]
+            paths += [os.path.join(dp, f) for f in fns]
+    for path in paths:
+        if os.path.abspath(path) == this or not os.path.isfile(path):
+            continue
+        try:
+            text = open(path, encoding="utf-8").read()
+        except (UnicodeDecodeError, OSError):
+            continue
+        for b in banned:
+            assert b not in text, f"{os.path.relpath(path, str(ROOT))} still carries the removed value {b!r}"
+
+
+def test_sc09_health_check_reads_rabbitmq_credentials_from_the_environment():
+    text = _read("scripts/health-check.sh")
+    assert "RABBITMQ_USER" in text and "RABBITMQ_PASS" in text
+    assert "-u wineops" not in text
+
+
 # --- SC-10: build scripts ---------------------------------------------------------
 
 

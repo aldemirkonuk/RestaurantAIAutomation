@@ -29,7 +29,7 @@ if command -v docker &> /dev/null && command -v docker-compose &> /dev/null; the
     echo ""
     echo "📍 Access at: http://localhost:8080"
     echo "👤 Username: admin@wineops.ai"
-    echo "🔑 Password: wineops2026"
+    echo "🔑 Password: the LABEL_STUDIO_PASSWORD you set"
     echo ""
     echo "📊 View logs: cd docker/label-studio && docker-compose logs -f"
     echo "🛑 Stop: cd docker/label-studio && docker-compose down"
