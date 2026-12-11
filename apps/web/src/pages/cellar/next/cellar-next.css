@@ -1316,6 +1316,10 @@ textarea.cl-field {
   .cl-print-book .cl-print-method { white-space: pre-wrap; }
 }
 
+/* Where the drinks money goes (r114 drinks g1): nothing here animates; rows hold one height so 'Reading…' (3 rows) does not jump. */
+.cl-spend .cl-table tbody > tr:not(.cl-spend-drawn) > * { height: 36px; }
+.cl-spend-open { min-width: 24px; min-height: 24px; border: 0; background: none; font: inherit; cursor: pointer; }
+.cl-spend-drawn ul { margin: 0; padding-left: 18px; font-size: 13px; }
 /* Plan prep (r109 drinks-g3): nothing here animates. */
 .cl-prep { display: grid; gap: 10px; }
 .cl-prep-drinks { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
