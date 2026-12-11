@@ -13,6 +13,7 @@
  * on a bottle list it is as often the menu's sell price.
  */
 import type { BulkInventoryLine } from '../services/api/types'
+import { vendorKey } from './sheetVendors'
 
 /** A sheet over this many goods is refused in words (the bulk door takes 500). */
 export const SHEET_MAX_ROWS = 500
@@ -253,7 +254,7 @@ export function buildGoods(
   }
   const goods: SheetGood[] = []
   if (mapping.name === null) return { goods, notes }
-  const vendorByName = new Map(vendors.map((v) => [v.name.trim().toLowerCase(), v.id]))
+  const vendorByName = new Map(vendors.map((v) => [vendorKey(v.name), v.id]))
   const seen = new Map<string, number | null>()
   rows.forEach((cells, i) => {
     const row = i + 2
@@ -272,7 +273,7 @@ export function buildGoods(
     if (parRead.stated && parRead.par === null) notes.parUnread.push({ row, value: parText })
 
     const vendorText = cell(mapping.vendor)
-    const providerId = vendorText ? (vendorByName.get(vendorText.toLowerCase()) ?? null) : null
+    const providerId = vendorText ? (vendorByName.get(vendorKey(vendorText)) ?? null) : null
     if (vendorText && providerId === null) notes.vendorUnknown.push({ row, value: vendorText })
 
     const costText = cell(mapping.cost)
