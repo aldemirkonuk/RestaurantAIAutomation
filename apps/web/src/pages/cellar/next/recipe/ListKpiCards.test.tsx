@@ -20,7 +20,7 @@ import ListKpiCards, { KPI_WITHHELD } from './ListKpiCards';
 const cost = (perServe: number, complete = true) => ({ perServe, perServeExact: perServe, priced: 1, of: 1, complete, partial: 0 });
 const fig = (id: string, c: ReturnType<typeof cost> | null, hasRecipe = true): DrinkFigureRow =>
   ({ cocktailId: id, price: 10, hasRecipe, yieldServes: 1, lineCount: 1, cost: c }) as DrinkFigureRow;
-const s = (sold: number, given = 0, unreadLines = 0): ListDrinkSold => ({ sold, given, unreadLines, added: null, recent: [] });
+const s = (sold: number, given = 0, unreadLines = 0, buttons = 1): ListDrinkSold => ({ sold, given, unreadLines, added: null, recent: [], buttons });
 const ex = { basis: 'prices_exclude_tax' } as const;
 
 // A: 10% pour cost, 1 serve. B: 30%, 99 serves.
@@ -54,7 +54,7 @@ function mount(seesMoney: boolean, over: Partial<Parameters<typeof ListKpiCards>
 beforeEach(() => {
   h.get.mockReset().mockImplementation(async (url: string) => {
     if (url === `/recipes/${RID}/cocktails/sold`) {
-      return { data: { readable: true, zone: 'UTC', from: '2026-11-08', to: '2026-12-07', drinks: { a: s(1, 2), b: s(99) }, totals: { sold: 100, given: 2, unreadLines: 0 }, source: '' } };
+      return { data: { readable: true, zone: 'UTC', from: '2026-11-08', to: '2026-12-07', drinks: { a: s(1, 2), b: s(99) }, totals: { sold: 100, given: 2, unreadLines: 0 }, buttons: 2, source: '' } };
     }
     if (url === `/recipes/${RID}/drinks/loose-lines`) return { data: { lineCount: 3, drinkCount: 1, groups: [], drinks: [] } };
     if (url === '/settings/currency') return { data: { readable: false, reason: 'x' } };
@@ -97,5 +97,40 @@ describe('the cards', () => {
     await waitFor(() => expect(screen.getByTestId('kpi-sold').textContent).toContain('100'));
     expect(screen.getByTestId('kpi-pour').textContent).toContain(KPI_WITHHELD);
     expect(screen.getByTestId('kpi-margin').textContent).toContain('Withheld');
+  });
+});
+
+/* r114 drinks g5 part B: a house no till button can count never reads "0 sold" or "£0 earned". */
+describe('no till button names any drink (r114 drinks g5)', () => {
+  const answer = (over: Record<string, unknown>) =>
+    h.get.mockImplementation(async (url: string) => {
+      if (url === `/recipes/${RID}/cocktails/sold`) {
+        return { data: { readable: true, zone: 'UTC', from: '2026-11-08', to: '2026-12-07', drinks: { a: s(0, 0, 0, 0), b: s(0, 0, 0, 0) }, totals: { sold: 0, given: 0, unreadLines: 0 }, buttons: 0, source: '', ...over } };
+      }
+      if (url === `/recipes/${RID}/drinks/loose-lines`) return { data: { lineCount: 0, drinkCount: 0, groups: [], drinks: [] } };
+      if (url === '/settings/currency') return { data: { readable: false, reason: 'x' } };
+      throw new Error(`unexpected GET ${url}`);
+    });
+
+  it('Serves sold and Margin earned read Not counted with the reason, never 0', async () => {
+    answer({});
+    mount(true);
+    await waitFor(() => expect(screen.getByTestId('kpi-sold').textContent).toContain('Not counted'));
+    expect(screen.getByTestId('kpi-sold').textContent).toContain('No till button names any drink on this list');
+    expect(screen.getByTestId('kpi-margin').textContent).toContain('Not counted');
+    expect(screen.getByTestId('kpi-margin').textContent).not.toContain('£0.00');
+    expect(screen.getByTestId('kpi-pour').textContent).toContain('No till button names any drink, so each priced drink counts once');
+  });
+
+  it('staff read Not counted too', async () => {
+    answer({});
+    mount(false);
+    await waitFor(() => expect(screen.getByTestId('kpi-sold').textContent).toContain('Not counted'));
+  });
+
+  it('an answer with no button count is unread, never 0', async () => {
+    answer({ buttons: undefined });
+    mount(true);
+    await waitFor(() => expect(screen.getByTestId('kpi-sold').textContent).toContain('Not read'));
   });
 });
