@@ -253,6 +253,14 @@ export class DishesController {
     return this.dishes.soldThrough(restaurantId, "dish", dishId, user?.role);
   }
 
+  @Get(":restaurantId/drinks/spend-by-good")
+  @UseGuards(RolesGuard)
+  @Roles("owner", "manager")
+  @ApiOperation({ summary: "Where the drinks money goes: goods ranked by what the drinks that poured them cost over 30 house days (owner/manager)" })
+  drinkSpendByGood(@Param("restaurantId", ParseUUIDPipe) restaurantId: string, @CurrentUser() user: { role?: string } | undefined) {
+    return this.dishes.drinkSpendByGood(restaurantId, user?.role);
+  }
+
   @Get(":restaurantId/cocktails/:cocktailId/sold")
   @ApiOperation({ summary: "A drink's till sales over the last 30 house days: serves sold and given by day, quantities only" })
   drinkSold(
