@@ -1,4 +1,5 @@
 import {
+  ForbiddenException,
   HttpException,
   ServiceUnavailableException,
   UnauthorizedException,
@@ -94,50 +95,166 @@ describe("login: failed sign-ins are logged, structured, without secrets (F-05)"
   });
 });
 
-describe("login: progressive per-account backoff, never a lockout (AC-02 / P-04)", () => {
+describe("login: progressive backoff per account and source, never a lockout (AC-02 / P-04)", () => {
   let now = 1_700_000_000_000;
   beforeEach(() => {
     now = 1_700_000_000_000;
     jest.spyOn(Date, "now").mockImplementation(() => now);
+    (bcrypt.compare as jest.Mock).mockClear();
   });
   afterEach(() => jest.restoreAllMocks());
 
-  async function miss(svc: AuthService, email = OWNER) {
-    await expect(svc.login({ email, password: "nope-nope" })).rejects.toBeInstanceOf(
-      UnauthorizedException,
-    );
+  const ATTACKER = { ip: "203.0.113.9" };
+  const OWNER_ADDR = { ip: "198.51.100.20" };
+
+  async function miss(svc: AuthService, email = OWNER, ctx: any = ATTACKER) {
+    await expect(
+      svc.login({ email, password: "nope-nope" }, ctx),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
   }
 
-  it("after a few misses the next attempt waits, even with the right password, with a 429 and Retry-After", async () => {
+  it("after a few misses the same source waits, even with the right password, with a 429 and retryAfter", async () => {
     const { svc, warn } = makeService();
     for (let i = 0; i < 5; i++) await miss(svc);
 
-    const err: any = await svc.login({ email: OWNER, password: GOOD }).catch((e) => e);
+    const err: any = await svc
+      .login({ email: OWNER, password: GOOD }, ATTACKER)
+      .catch((e) => e);
     expect(err).toBeInstanceOf(HttpException);
     expect(err.getStatus()).toBe(429);
     expect(err.getResponse()).toMatchObject({ retryAfter: 2 });
     expect(warned(warn).pop()).toMatchObject({ route: "login", reason: "backoff" });
   });
 
-  it("a refused attempt does not extend the wait, and the account answers again once it passes (no lockout)", async () => {
+  // (a) The owner's correct password succeeds while the account is in backoff.
+  it("the owner's correct password succeeds from another address while the guesser's source is waiting", async () => {
+    const { svc } = makeService();
+    for (let i = 0; i < 9; i++) {
+      await miss(svc);
+      now += 61_000; // the guesser waits each wait out
+    }
+    await miss(svc);
+    const blocked: any = await svc
+      .login({ email: OWNER, password: "nope-nope" }, ATTACKER)
+      .catch((e) => e);
+    expect(blocked.getStatus?.()).toBe(429);
+
+    await expect(
+      svc.login({ email: OWNER, password: GOOD }, OWNER_ADDR),
+    ).resolves.toBeDefined();
+  });
+
+  it("the owner's known device succeeds even from the guesser's own address", async () => {
+    const { svc } = makeService();
+    for (let i = 0; i < 8; i++) {
+      await svc
+        .login({ email: OWNER, password: "nope-nope" }, ATTACKER)
+        .catch(() => undefined);
+    }
+    const blocked: any = await svc
+      .login({ email: OWNER, password: GOOD }, ATTACKER)
+      .catch((e) => e);
+    expect(blocked.getStatus?.()).toBe(429);
+
+    await expect(
+      svc.login(
+        { email: OWNER, password: GOOD },
+        { ...ATTACKER, deviceId: "0123456789abcdef0123456789abcdef" },
+      ),
+    ).resolves.toBeDefined();
+  });
+
+  // (b) Wrong guesses are still slowed: refused unevaluated during the wait,
+  // and the wait doubles.
+  it("a guess sent during the wait is refused without a bcrypt compare, and the waits double", async () => {
+    const { svc } = makeService();
+    const waits: number[] = [];
+    for (let i = 0; i < 9; i++) {
+      await miss(svc);
+      (bcrypt.compare as jest.Mock).mockClear();
+      const err: any = await svc
+        .login({ email: OWNER, password: "another-guess" }, ATTACKER)
+        .catch((e) => e);
+      if (err instanceof UnauthorizedException) {
+        waits.push(0);
+        continue;
+      }
+      expect(err.getStatus()).toBe(429);
+      expect((bcrypt.compare as jest.Mock).mock.calls.length).toBe(0);
+      const wait = err.getResponse().retryAfter;
+      waits.push(wait);
+      now += wait * 1000;
+    }
+    expect(waits.filter((w) => w > 0)).toEqual([2, 4, 8, 16, 32, 60, 60]);
+  });
+
+  // (c) The sustained one-guess-a-minute attacker never blocks the owner.
+  it("a guess a minute for three hours never makes the owner wait", async () => {
+    const { svc } = makeService();
+    for (let minute = 0; minute < 180; minute++) {
+      await svc
+        .login({ email: OWNER, password: `guess-${minute}` }, ATTACKER)
+        .catch(() => undefined);
+      if (minute % 15 === 7) {
+        await expect(
+          svc.login({ email: OWNER, password: GOOD }, OWNER_ADDR),
+        ).resolves.toBeDefined();
+      }
+      now += 60_000;
+    }
+    // And the guesser is, at that pace, held at the cap.
+    await svc
+      .login({ email: OWNER, password: "nope-nope" }, ATTACKER)
+      .catch(() => undefined);
+    const err: any = await svc
+      .login({ email: OWNER, password: "x" }, ATTACKER)
+      .catch((e) => e);
+    expect(err.getStatus?.()).toBe(429);
+  });
+
+  it("the house-opening door checks the same password behind the same wait, so it is no way around it", async () => {
+    const { svc } = makeService();
+    const dto = { email: OWNER, password: "nope-nope", restaurantName: "H" } as any;
+    for (let i = 0; i < 5; i++) {
+      await expect(svc.registerRestaurant(dto, ATTACKER)).rejects.toBeInstanceOf(
+        ForbiddenException,
+      );
+    }
+    (bcrypt.compare as jest.Mock).mockClear();
+    const viaLogin: any = await svc
+      .login({ email: OWNER, password: "x" }, ATTACKER)
+      .catch((e) => e);
+    expect(viaLogin.getStatus?.()).toBe(429);
+    const viaHouse: any = await svc
+      .registerRestaurant({ ...dto, password: "y" }, ATTACKER)
+      .catch((e) => e);
+    expect(viaHouse.getStatus?.()).toBe(429);
+    expect((bcrypt.compare as jest.Mock).mock.calls.length).toBe(0);
+  });
+
+  it("a refused attempt does not extend the wait, and the source answers again once it passes (no lockout)", async () => {
     const { svc } = makeService();
     for (let i = 0; i < 5; i++) await miss(svc);
     for (let i = 0; i < 20; i++) {
-      await expect(svc.login({ email: OWNER, password: GOOD })).rejects.toBeInstanceOf(HttpException);
+      await expect(
+        svc.login({ email: OWNER, password: GOOD }, ATTACKER),
+      ).rejects.toBeInstanceOf(HttpException);
     }
     now += 2_001;
-    await expect(svc.login({ email: OWNER, password: GOOD })).resolves.toBeDefined();
+    await expect(
+      svc.login({ email: OWNER, password: GOOD }, ATTACKER),
+    ).resolves.toBeDefined();
   });
 
-  it("keys on the normalised email, so case and padding do not buy a fresh budget", async () => {
+  it("keys on the folded email, so case, padding and zero-width characters do not buy a fresh budget", async () => {
     const { svc } = makeService();
-    const variants = [OWNER, OWNER.toUpperCase(), ` ${OWNER} `, OWNER, OWNER];
+    const variants = [OWNER, OWNER.toUpperCase(), ` ${OWNER} `, `own\u200Ber@house.test`, OWNER];
     for (const e of variants) {
-      await expect(svc.login({ email: e, password: "nope-nope" })).rejects.toBeInstanceOf(
-        UnauthorizedException,
-      );
+      await svc.login({ email: e, password: "nope-nope" }, ATTACKER).catch(() => undefined);
     }
-    const err: any = await svc.login({ email: OWNER.toUpperCase(), password: GOOD }).catch((e) => e);
+    const err: any = await svc
+      .login({ email: OWNER.toUpperCase(), password: GOOD }, ATTACKER)
+      .catch((e) => e);
     expect(err.getStatus?.()).toBe(429);
   });
 
@@ -145,7 +262,7 @@ describe("login: progressive per-account backoff, never a lockout (AC-02 / P-04)
     const { svc } = makeService();
     for (let i = 0; i < 5; i++) await miss(svc, "ghost@nowhere.test");
     const err: any = await svc
-      .login({ email: "ghost@nowhere.test", password: "x" })
+      .login({ email: "ghost@nowhere.test", password: "x" }, ATTACKER)
       .catch((e) => e);
     expect(err.getStatus?.()).toBe(429);
     expect(err.getResponse()).toMatchObject({ retryAfter: 2 });
@@ -159,8 +276,12 @@ describe("login: progressive per-account backoff, never a lockout (AC-02 / P-04)
       },
     });
     for (let i = 0; i < 5; i++) await miss(svc);
-    await expect(svc.login({ email: OWNER, password: GOOD })).rejects.toBeInstanceOf(HttpException);
-    await expect(svc.login({ email: "b@house.test", password: GOOD })).resolves.toBeDefined();
+    await expect(
+      svc.login({ email: OWNER, password: GOOD }, ATTACKER),
+    ).rejects.toBeInstanceOf(HttpException);
+    await expect(
+      svc.login({ email: "b@house.test", password: GOOD }, ATTACKER),
+    ).resolves.toBeDefined();
   });
 
   it("a malformed email field is a refusal, not a crash", async () => {
@@ -177,9 +298,9 @@ describe("login: progressive per-account backoff, never a lockout (AC-02 / P-04)
     const { svc } = makeService();
     jest.spyOn(svc, "validateUser").mockRejectedValue(new ServiceUnavailableException("db"));
     for (let i = 0; i < 8; i++) {
-      await expect(svc.login({ email: OWNER, password: GOOD })).rejects.toBeInstanceOf(
-        ServiceUnavailableException,
-      );
+      await expect(
+        svc.login({ email: OWNER, password: GOOD }, ATTACKER),
+      ).rejects.toBeInstanceOf(ServiceUnavailableException);
     }
   });
 });
@@ -215,7 +336,7 @@ describe("AuthController: failed sign-in and refresh are logged; the email is no
     );
     expect(login).toHaveBeenCalledWith(
       { email: OWNER, password: GOOD },
-      { ip: "198.51.100.7" },
+      { ip: "198.51.100.7", deviceId: null },
     );
     expect(JSON.stringify(log.mock.calls)).not.toContain("house.test");
   });

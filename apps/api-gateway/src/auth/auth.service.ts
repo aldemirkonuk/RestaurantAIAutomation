@@ -419,14 +419,17 @@ const UNKNOWN_USER_HASH =
 
 /** What `login` may know about the request it serves (never the body). */
 export interface LoginContext {
+  /** The client address (`clientAddress(req)`). */
   ip?: string | null;
+  /** The device id of a valid sign-in-device token for this account, if any. */
+  deviceId?: string | null;
 }
 
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
   private readonly SALT_ROUNDS = 10;
-  /** Per-account progressive backoff on password sign-in (AC-02). */
+  /** Progressive backoff on password sign-in, per account and source (AC-02). */
   private readonly loginBackoff = new LoginBackoff();
   private readonly jwtSecret: string;
   private readonly jwtRefreshSecret: string;
@@ -605,18 +608,32 @@ export class AuthService {
       });
     }
 
-    // Verify password
-    const isPasswordValid = await bcrypt.compare(password, user.password_hash);
-    // ADR 0229 fork 8 (the founder, 2026-09-27, item 73, "Expire the
-    // password, 7 days (Recommended)"): an account still unverified more than
-    // seven days after registration keeps its row, but its unproven password
-    // no longer signs in. The compare above runs first either way, and the
-    // refusal is the wrong-password refusal word for word, so neither the
-    // answer nor its timing says the account exists or is unverified. The
-    // emailed code still signs in, and fork 6 then removes this password.
-    if (!isPasswordValid || unprovenPasswordHasLapsed(user, Date.now())) {
-      refuse(isPasswordValid ? "password_lapsed" : "bad_password");
-      throw new UnauthorizedException("Invalid credentials");
+    // Verify password. F-05: a refusal from this block is logged on its way
+    // out (the catch), so the block itself stays exactly as ADR 0229 fork 8
+    // wrote it.
+    try {
+      const isPasswordValid = await bcrypt.compare(password, user.password_hash);
+      // ADR 0229 fork 8 (the founder, 2026-09-27, item 73, "Expire the
+      // password, 7 days (Recommended)"): an account still unverified more than
+      // seven days after registration keeps its row, but its unproven password
+      // no longer signs in. The compare above runs first either way, and the
+      // refusal is the wrong-password refusal word for word, so neither the
+      // answer nor its timing says the account exists or is unverified. The
+      // emailed code still signs in, and fork 6 then removes this password.
+      if (!isPasswordValid || unprovenPasswordHasLapsed(user, Date.now())) {
+        throw new UnauthorizedException("Invalid credentials");
+      }
+    } catch (err) {
+      if (err instanceof UnauthorizedException) {
+        // A lapsed password refuses every try, right or wrong; that is the
+        // reason recorded for it.
+        refuse(
+          unprovenPasswordHasLapsed(user, Date.now())
+            ? "password_lapsed"
+            : "bad_password",
+        );
+      }
+      throw err;
     }
 
     // Don't return password
@@ -635,26 +652,53 @@ export class AuthService {
   /**
    * Login with email/password.
    *
-   * Per-account progressive backoff (AC-02 / P-04, see `LoginBackoff`): after a
-   * few misses the next attempt for that normalised email is refused with a 429
-   * and the seconds to wait, BEFORE the password is looked at, so a guess made
-   * during the wait is never evaluated. It is a wait, never a lock: the
-   * longest it runs is a minute, and it clears on the first correct password.
-   * The same applies to an email that has no account, so the wait cannot be
-   * used to tell the two apart.
+   * Progressive backoff per account AND source (AC-02 / P-04, see
+   * `LoginBackoff` for exactly what holds): after a few misses for one email
+   * from one source (a known device, else the client address), that source's
+   * next attempt for that email is refused with a 429 and the seconds to
+   * wait, BEFORE the password is looked at. Another source, the owner's own
+   * device or address, is not made to wait by those misses. A wait runs at
+   * most a minute and clears on that source's first correct password. An
+   * email with no account is treated the same, so the wait cannot tell the two
+   * apart.
    */
   async login(
     credentials: LoginCredentials,
     ctx: LoginContext = {},
   ): Promise<SignInResult> {
-    const key = LoginBackoff.key(credentials?.email);
+    const user = await this.passwordCheckWithBackoff(
+      credentials?.email,
+      credentials?.password,
+      ctx,
+    );
+
+    this.logger.log(`User logged in: ${user.user_id}`);
+
+    return this.signIn(user, false, credentials.lastHouses, signedInNow());
+  }
+
+  /**
+   * `validateUser` behind the backoff (`LoginBackoff`), for every door that
+   * checks a password: POST /auth/login and POST /auth/register/restaurant.
+   * Without the second, a guesser held to a wait on sign-in could carry on at
+   * the house-opening door, which checks the same password.
+   */
+  private async passwordCheckWithBackoff(
+    email: string,
+    password: string,
+    ctx: LoginContext,
+  ): Promise<any> {
+    const key = LoginBackoff.key(email, {
+      deviceId: ctx.deviceId,
+      ip: ctx.ip,
+    });
     const wait = key ? this.loginBackoff.retryAfterSeconds(key) : 0;
     if (wait > 0) {
       this.recordAuthFailure({
         route: "login",
         reason: "backoff",
         ip: ctx.ip,
-        email: credentials.email,
+        email,
       });
       throw new HttpException(
         {
@@ -666,13 +710,10 @@ export class AuthService {
       );
     }
 
-    let user: any;
     try {
-      user = await this.validateUser(
-        credentials?.email,
-        credentials?.password,
-        ctx,
-      );
+      const user = await this.validateUser(email, password, ctx);
+      if (key) this.loginBackoff.recordSuccess(key);
+      return user;
     } catch (err) {
       // Only a refusal counts. A failed read (503) says nothing about the guess.
       if (key && err instanceof UnauthorizedException) {
@@ -680,11 +721,6 @@ export class AuthService {
       }
       throw err;
     }
-    if (key) this.loginBackoff.recordSuccess(key);
-
-    this.logger.log(`User logged in: ${user.user_id}`);
-
-    return this.signIn(user, false, credentials.lastHouses, signedInNow());
   }
 
   /**
@@ -2142,10 +2178,11 @@ export class AuthService {
    */
   async registerRestaurant(
     dto: RegisterRestaurantDto,
+    ctx: LoginContext = {},
   ): Promise<TokenPair & { restaurantId: string }> {
     let user: { user_id: string; email_verified?: boolean } | null = null;
     try {
-      user = await this.validateUser(dto.email, dto.password);
+      user = await this.passwordCheckWithBackoff(dto.email, dto.password, ctx);
     } catch (error) {
       if (!(error instanceof UnauthorizedException)) throw error;
     }
@@ -4475,7 +4512,7 @@ export class AuthService {
     const tokenHash = hashResetToken(token);
     const claimedAt = new Date().toISOString();
 
-    const { data: reset, error: claimError } =
+    const { data: claimed, error: claimError } =
       await this.databaseService.supabase
         .from("password_resets")
         .update({ used_at: claimedAt })
@@ -4494,9 +4531,10 @@ export class AuthService {
       );
     }
 
-    if (!reset) {
-      // Not claimed: say WHY, as the three messages always have. Read-only.
-      const { data: why, error: whyError } =
+    if (!claimed) {
+      // Not claimed: say WHY, with the three messages it always had. Read-only;
+      // nothing below can spend the link.
+      const { data: reset, error: whyError } =
         await this.databaseService.supabase
           .from("password_resets")
           .select("used_at, expires_at")
@@ -4507,16 +4545,27 @@ export class AuthService {
           "Could not use this reset link right now. Nothing was done; try again.",
         );
       }
-      const reason = !why ? "invalid" : why.used_at ? "used" : "expired";
-      this.recordAuthFailure({ route: "reset-password", reason });
-      throw new BadRequestException(
-        reason === "invalid"
-          ? "Invalid or expired reset link"
-          : reason === "used"
-            ? "This reset link has already been used"
-            : "This reset link has expired",
+      const refuse = (reason: string, message: string) => {
+        this.recordAuthFailure({ route: "reset-password", reason });
+        return new BadRequestException(message);
+      };
+      if (!reset) {
+        throw refuse("invalid", "Invalid or expired reset link");
+      }
+      if (reset.used_at) {
+        throw refuse("used", "This reset link has already been used");
+      }
+      if (new Date(reset.expires_at).getTime() < Date.now()) {
+        throw refuse("expired", "This reset link has expired");
+      }
+      // Live and unused, yet not claimed: another request holding the same
+      // link won the claim a moment ago and has not finished (or gave it back).
+      throw refuse(
+        "contended",
+        "This reset link is being used right now. Try again in a moment.",
       );
     }
+    const reset = claimed;
 
     try {
       const passwordHash = await bcrypt.hash(newPassword, this.SALT_ROUNDS);

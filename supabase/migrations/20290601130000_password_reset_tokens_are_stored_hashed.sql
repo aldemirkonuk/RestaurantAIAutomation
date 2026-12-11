@@ -17,8 +17,9 @@
 --   2. drops the default on token and makes it nullable, so a new row can no
 --      longer carry a clear token;
 --   3. nulls the clear token on every existing row. Reset links live one hour
---      (expires_at default), so the only cost is that a link mailed in the
---      minutes around the deploy must be requested again.
+--      (the column default from 20260805115406, untouched here), so the only
+--      cost is that a link mailed in the minutes around the deploy must be
+--      requested again.
 --
 -- DEPLOY SKEW (read before merging): the gateway and this migration do not land
 -- in one instant. Old gateway + this migration: reset links fail until the new

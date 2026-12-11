@@ -7,11 +7,49 @@ function clock(start = 1_000_000) {
 }
 
 describe("LoginBackoff", () => {
-  it("normalises the key so case and padding do not mint a new account", () => {
-    expect(LoginBackoff.key("  Owner@House.TEST ")).toBe("owner@house.test");
+  it("folds the account so case, padding and zero-width characters do not mint a new one", () => {
+    const k = LoginBackoff.key("owner@house.test", { ip: "203.0.113.9" });
+    expect(LoginBackoff.key("  Owner@House.TEST ", { ip: "203.0.113.9" })).toBe(k);
+    expect(LoginBackoff.key("own\u200Ber@house.test", { ip: "203.0.113.9" })).toBe(k);
     expect(LoginBackoff.key(undefined)).toBeNull();
     expect(LoginBackoff.key({ $ne: "" })).toBeNull();
     expect(LoginBackoff.key("   ")).toBeNull();
+    expect(LoginBackoff.key("a".repeat(321))).toBeNull();
+  });
+
+  it("never holds the typed email in the key", () => {
+    const k = LoginBackoff.key("owner@house.test", { ip: "203.0.113.9" })!;
+    expect(k).not.toContain("house.test");
+    expect(k).toMatch(/^[0-9a-f]{64}\|addr:203\.0\.113\.9$/);
+  });
+
+  it("keys on the source: a known device, else the address (IPv6 as its /64)", () => {
+    const email = "owner@house.test";
+    const a = LoginBackoff.key(email, { ip: "203.0.113.9" });
+    const b = LoginBackoff.key(email, { ip: "198.51.100.20" });
+    const dev = LoginBackoff.key(email, {
+      ip: "203.0.113.9",
+      deviceId: "0123456789abcdef0123456789abcdef",
+    });
+    expect(new Set([a, b, dev]).size).toBe(3);
+    expect(LoginBackoff.key(email, { ip: "2001:db8:1:2::1" })).toBe(
+      LoginBackoff.key(email, { ip: "2001:db8:1:2:ffff::9" }),
+    );
+    expect(LoginBackoff.key(email, {})).toMatch(/\|addr:unknown$/);
+  });
+
+  it("one source's misses never put a wait on another source for the same account", () => {
+    const c = clock();
+    const b = new LoginBackoff({ now: c.now, freeFailures: 0 });
+    const guesser = LoginBackoff.key("owner@house.test", { ip: "203.0.113.9" })!;
+    const owner = LoginBackoff.key("owner@house.test", { ip: "198.51.100.20" })!;
+    for (let i = 0; i < 50; i++) {
+      b.recordFailure(guesser);
+      c.advance(60_000);
+    }
+    b.recordFailure(guesser);
+    expect(b.retryAfterSeconds(guesser)).toBe(60);
+    expect(b.retryAfterSeconds(owner)).toBe(0);
   });
 
   it("lets the first few misses through with no wait, then doubles up to a cap, and never locks", () => {
