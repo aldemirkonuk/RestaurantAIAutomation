@@ -6,10 +6,8 @@ import { getActiveRestaurantId } from '../services/api/client'
 import { menuKept, moneySetIn, type MenuStandingRead } from './menuKept'
 
 /**
- * The reads behind the house's standing (onboarding-r114-g3): the same two
- * answers /house and the shell's chip count from. A read held here is shared
- * for a minute, so the chip costs no request /house did not already make, and a
- * route change makes none. A read that failed is never kept (ADR 0020).
+ * The reads behind the house's standing (onboarding-r114-g3), shared by /house and the shell's chip and
+ * held for a minute, so the chip makes no request of its own. A failed read is never kept (ADR 0020).
  */
 export interface ProgressReads {
   vendorRead: 'on-book' | 'ask'

@@ -7,14 +7,10 @@ import { useHouseStanding } from '../../hooks/useHouseStanding'
 import { HOUSE_ROWS } from '../../lib/houseStanding'
 
 /**
- * The house's setup, following the owner around the app (onboarding-r114-g3).
- *
- * "k of 4 set", a hairline filled k/4, linking to /house, while the standing is counted and below
- * four. Owner or manager only. Not on /house (it is the page), not while the finish-setup banner shows,
- * and not while the four are being read or a read failed: a failed read never says "0 of 4" (ADR 0020).
- * It reads what /house reads (the same hook), held for a minute, so it adds no request of its own.
- * Motion: nothing moves on a route change; the hairline tweens scaleX only when the number changes
- * while the chip is on screen (240 ms; reduced motion: none).
+ * The house's setup follows the owner around the app (onboarding-r114-g3): "k of 4 set" and a hairline,
+ * linking to /house, for an owner or a manager while the counted standing is below four. Hidden on /house,
+ * while the finish-setup banner shows, and while reading or after a failed read (never "0 of 4", ADR 0020).
+ * It shares /house's reads (held a minute), so it adds no request. The hairline tweens only on a change.
  */
 function Gated() {
   const auth = useContext(AuthContext)

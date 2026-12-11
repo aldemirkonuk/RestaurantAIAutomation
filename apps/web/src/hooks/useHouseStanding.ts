@@ -11,11 +11,8 @@ import {
 } from '../lib/houseStandingReads'
 
 /**
- * The house's four facts, read once for /house and for the shell's chip
- * (onboarding-r114-g3): the menu is current, a vendor is on the book, the last
- * invoice is sent or skipped, the money is set. `vendorSaved` and `paperDone`
- * are what this visit just did, ahead of what the next read will say.
- * `enabled: false` reads nothing.
+ * The house's four facts (menu current, vendor on the book, last invoice sent or skipped, money set),
+ * read once for /house and the shell's chip. `vendorSaved` and `paperDone` are this visit's own sends.
  */
 export function useHouseStanding({
   enabled = true,
@@ -23,8 +20,7 @@ export function useHouseStanding({
   vendorSaved = false,
   paperDone = false,
 }: { enabled?: boolean; fresh?: boolean; vendorSaved?: boolean; paperDone?: boolean } = {}) {
-  // /house reads afresh when it opens (a visit starts from what the house says now); the chip then
-  // shares that read for a minute. Before the first state below, so nothing stale is picked up.
+  // /house reads afresh when it opens; the chip then shares that read.
   const dropped = useRef(false)
   if (fresh && !dropped.current) {
     dropped.current = true

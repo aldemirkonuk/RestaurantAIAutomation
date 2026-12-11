@@ -185,10 +185,8 @@ export default function HouseContents() {
   // r109 g2: the paper kept for this tab and house, so its seller is proposed after a reload.
   const [lastDoc, setLastDoc] = useState(() => readLastInvoice(user?.restaurantId))
   const [paper, setPaper] = useState<PaperState>(() => (lastDoc ? 'sent' : 'ask'))
-  // The four reads (menu, vendor, invoice, money) live in useHouseStanding, shared with the
-  // shell's setup chip. `saved` and `paper` are this visit's own sends, counted ahead of the next
-  // read (r41 gaps 1, 2 and 8 are kept there: the ask waits for its read; a failed read is its own
-  // state and is never "not set").
+  // The four reads live in useHouseStanding, shared with the shell's chip (r41 gaps 1, 2, 8 kept:
+  // the ask waits for its read; a failed read is its own state, never "not set").
   const {
     standing: standingNow,
     menuStanding,
