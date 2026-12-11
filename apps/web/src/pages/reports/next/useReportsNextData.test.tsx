@@ -891,3 +891,28 @@ describe('useReportsNextData — a till window is read on hover, not on the clic
     expect(warmRead(OWNER, keyOf(90))).toBeUndefined();
   });
 });
+
+describe('useReportsNextData — the same weeks last year is its own read (r114 reports-g4)', () => {
+  beforeEach(() => {
+    auth.rid = 'r1';
+    auth.role = 'owner';
+    forgetWarm();
+    api.get.mockReset();
+    api.get.mockImplementation(async (path: string) => {
+      if (path === READING) return { data: { insights: [] } };
+      if (path.startsWith('/analytics/pos-revenue/r1?')) return { data: { posConnected: true, days: 30, dailySeries: [], path } };
+      throw new Error(`unexpected GET ${path}`);
+    });
+  });
+
+  it('[REVERT-FAILS] reads ?compare=year once, and switching to the window before reads 2N under its own key', async () => {
+    const { result, rerender } = renderHook(
+      ({ c }: { c: 'year' | 'prior' }) => useReportsNextData(30, () => {}, ['till'], undefined, null, c),
+      { wrapper: wrapper(), initialProps: { c: 'year' as 'year' | 'prior' } },
+    );
+    await waitFor(() => expect(result.current.registers.till?.loading).toBe(false));
+    expect(paths().filter((p) => p.startsWith('/analytics/pos-revenue/'))).toEqual(['/analytics/pos-revenue/r1?days=30&compare=year']);
+    rerender({ c: 'prior' });
+    await waitFor(() => expect(paths()).toContain('/analytics/pos-revenue/r1?days=60'));
+  });
+});
