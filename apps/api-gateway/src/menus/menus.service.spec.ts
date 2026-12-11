@@ -5161,6 +5161,117 @@ describe("MenusService.importMenuFromUrl -- a menu read from a link (r110 menu-r
       expect((await service.getVersion("rest-1", first.menuId)).version.sourceHost).toBe("menu.example");
     });
 
+    describe("a sheet published to the web is read by the sheet reader (r114 menu-g2)", () => {
+      const PUB = "https://docs.google.com/spreadsheets/d/e/2PACX-abc/pub?output=csv";
+      const SIGNED = "https://doc-0s-sheets.googleusercontent.com/pub/xyz?temp=1";
+      // "Rakı;1.250,00" as a Turkish Excel saves it: windows-1254, ı = 0xFD.
+      const RAKI_1254 = Buffer.concat([Buffer.from("Name;Bottle\r\nRak"), Buffer.from([0xfd]), Buffer.from(";1.250,00\r\n")]);
+      function sheet(answers: Array<{ bytes: Buffer; contentType: string; charset?: string | null; kind?: "sheet" | "html"; finalUrl?: string }>) {
+        const tables = base();
+        const scan = { parseWithWarnings: jest.fn(), parseTextWithWarnings: jest.fn() };
+        const csvParser = new CsvParserService();
+        const service = makeService(tables, { wineSubmissions, scanParser: scan, csvParser });
+        let n = 0;
+        service.linkFetcher = async (url: string) => {
+          const a = answers[Math.min(n++, answers.length - 1)];
+          return { bytes: a.bytes, kind: a.kind ?? "sheet", contentType: a.contentType, charset: a.charset ?? null, finalUrl: a.finalUrl ?? url, host: "docs.google.com" };
+        };
+        return { tables, scan, csvParser, service };
+      }
+
+      it("windows-1254 'Rak\u0131;1.250,00' is one line at 1250.00, read with no model call, and keeps the link as pasted", async () => {
+        const { tables, scan, service } = sheet([{ bytes: RAKI_1254, contentType: "text/csv", charset: "windows-1254", finalUrl: SIGNED }]);
+        const r = await service.importMenuFromUrl("rest-1", "user-1", PUB);
+        expect(r.reading).toBeUndefined();
+        expect(r.itemsExtracted).toBe(1);
+        const version = tables.restaurant_menus.find((m) => m.id === r.menuId)!;
+        expect(version).toMatchObject({ source_method: "csv", source_url: PUB, status: "draft", name: "Menu from docs.google.com" });
+        const line = tables.menu_items.find((l) => l.menu_id === r.menuId)!;
+        expect(line.name).toBe("Rak\u0131");
+        expect(Number(line.bottle_price)).toBe(1250);
+        expect(scan.parseWithWarnings).not.toHaveBeenCalled();
+        expect(scan.parseTextWithWarnings).not.toHaveBeenCalled();
+      });
+
+      it("a UTF-8 sheet with a BOM reads its first header, and no charset means UTF-8", async () => {
+        const { tables, service } = sheet([{ bytes: Buffer.from("\uFEFFName;Bottle\nRak\u0131;450\n", "utf8"), contentType: "text/csv" }]);
+        const r = await service.importMenuFromUrl("rest-1", "user-1", PUB);
+        expect(tables.menu_items.filter((l) => l.menu_id === r.menuId).map((l) => [l.name, Number(l.bottle_price)])).toEqual([["Rak\u0131", 450]]);
+      });
+
+      it("letters that do not decode are a 422 in words, and nothing is kept", async () => {
+        const { tables, service } = sheet([{ bytes: RAKI_1254, contentType: "text/csv" }]);
+        const rows = tables.restaurant_menus.length;
+        await expect(service.importMenuFromUrl("rest-1", "user-1", PUB)).rejects.toMatchObject({
+          status: 422,
+          message: "The sheet's letters could not be read; save it as UTF-8 CSV.",
+        });
+        expect(tables.restaurant_menus).toHaveLength(rows);
+      });
+
+      it("a charset the platform does not know is the same 422", async () => {
+        const { service } = sheet([{ bytes: Buffer.from("Name;Bottle\nA;1\n"), contentType: "text/csv", charset: "x-nonsense" }]);
+        await expect(service.importMenuFromUrl("rest-1", "user-1", PUB)).rejects.toMatchObject({ status: 422 });
+      });
+
+      it("checked again unchanged, the sheet reopens its read: no second draft", async () => {
+        const { tables, service } = sheet([{ bytes: RAKI_1254, contentType: "text/csv", charset: "windows-1254" }]);
+        const first = await service.importMenuFromUrl("rest-1", "user-1", PUB);
+        const rows = tables.restaurant_menus.length;
+        const lines = tables.menu_items.length;
+        const again = await service.readLinkAgain("rest-1", "user-1", first.menuId);
+        expect(again.menuId).toBe(first.menuId);
+        expect(again.reopened).toEqual({ readAt: expect.any(String) });
+        expect(again.items.map((i) => i.name)).toEqual(["Rak\u0131"]);
+        expect(tables.restaurant_menus).toHaveLength(rows);
+        expect(tables.menu_items).toHaveLength(lines);
+      });
+
+      it("checked again after the sheet changed, it is a new draft that remembers the same link", async () => {
+        const changed = Buffer.from("Name;Bottle\nRak\u0131;1.300,00\n", "utf8");
+        const { tables, service } = sheet([
+          { bytes: RAKI_1254, contentType: "text/csv", charset: "windows-1254" },
+          { bytes: changed, contentType: "text/csv; charset=utf-8" },
+        ]);
+        const first = await service.importMenuFromUrl("rest-1", "user-1", PUB);
+        const again = await service.readLinkAgain("rest-1", "user-1", first.menuId);
+        expect(again.reopened).toBeUndefined();
+        expect(again.menuId).not.toBe(first.menuId);
+        expect(tables.restaurant_menus.find((m) => m.id === again.menuId)).toMatchObject({ source_url: PUB, source_method: "csv" });
+        expect(Number(tables.menu_items.find((l) => l.menu_id === again.menuId)!.bottle_price)).toBe(1300);
+      });
+
+      it("an upload of the same file is still read again (a choice the house may mean), only a link reopens", async () => {
+        const { tables, service } = sheet([{ bytes: Buffer.from("Name;Bottle\nA;10\n"), contentType: "text/csv" }]);
+        await service.importMenuFromUrl("rest-1", "user-1", PUB);
+        const rows = tables.restaurant_menus.length;
+        const up = await service.importMenu({ method: "csv", restaurantId: "rest-1", data: { csvContent: "Name;Bottle\nA;10\n" } } as any, "user-1");
+        expect(up.reopened).toBeUndefined();
+        expect(tables.restaurant_menus).toHaveLength(rows + 1);
+      });
+
+      it("an XLSX answer is read as the workbook by the sheet reader", async () => {
+        const { csvParser, service } = sheet([{ bytes: Buffer.from("PK\u0003\u0004xlsx"), contentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }]);
+        const readExcel = jest.spyOn(csvParser, "readExcel").mockResolvedValue({ items: [{ name: "Opus One", bottle_price: 62 }] as any, issues: [] });
+        const r = await service.importMenuFromUrl("rest-1", "user-1", PUB);
+        expect(readExcel).toHaveBeenCalledWith(Buffer.from("PK\u0003\u0004xlsx").toString("base64"));
+        expect(r.itemsExtracted).toBe(1);
+      });
+
+      it("a Google sheet link that answers a web page is not published: refused in words, nothing read", async () => {
+        const { tables, scan, service } = sheet([
+          { bytes: Buffer.from("<html><body>Sign in to continue to Sheets ".repeat(20) + "</body></html>"), contentType: "text/html", kind: "html", finalUrl: "https://accounts.google.com/v3/signin" },
+        ]);
+        const rows = tables.restaurant_menus.length;
+        await expect(service.importMenuFromUrl("rest-1", "user-1", "https://docs.google.com/spreadsheets/d/abc/edit#gid=0")).rejects.toMatchObject({
+          status: 422,
+          message: "This sheet is not published to the web. In Sheets: File, Share, Publish to web, CSV, then paste that link.",
+        });
+        expect(tables.restaurant_menus).toHaveLength(rows);
+        expect(scan.parseTextWithWarnings).not.toHaveBeenCalled();
+      });
+    });
+
     it("a database with no source_url column still lists the menus, and no row offers a check", async () => {
       const { tables, service } = rewire([PAGE]);
       const first = await service.importMenuFromUrl("rest-1", "user-1", "https://menu.example/wines");
