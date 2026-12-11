@@ -891,3 +891,34 @@ describe('useReportsNextData — a till window is read on hover, not on the clic
     expect(warmRead(OWNER, keyOf(90))).toBeUndefined();
   });
 });
+
+describe('useReportsNextData — the till by hour shares the till’s read (r114 reports-gap g1)', () => {
+  const T = (d: number) => `/analytics/pos-revenue/r1?days=${d}`;
+
+  beforeEach(() => {
+    auth.rid = 'r1';
+    auth.role = 'owner';
+    forgetWarm();
+    api.get.mockReset();
+    api.get.mockImplementation(async (path: string) => {
+      if (path === READING) return { data: { insights: [] } };
+      const m = /^\/analytics\/pos-revenue\/r1\?days=(\d+)$/.exec(path);
+      if (m) return { data: { posConnected: true, days: Number(m[1]), dailySeries: [], hourGrid: [], tradingDays: [0, 0, 0, 0, 0, 0, 0] } };
+      throw new Error(`unexpected GET ${path}`);
+    });
+  });
+
+  it('[REVERT-FAILS] the till and the hours on one sheet cost one GET, and a window switch re-reads the hours', async () => {
+    const { result, rerender } = renderHook(({ d }) => useReportsNextData(d, () => {}, ['till', 'hours']), {
+      wrapper: wrapper(),
+      initialProps: { d: 30 },
+    });
+    await waitFor(() => expect(result.current.registers.hours?.loading).toBe(false));
+    await waitFor(() => expect(result.current.registers.till?.loading).toBe(false));
+    expect(paths().filter((p) => p === T(30))).toHaveLength(1);
+    expect((result.current.registers.hours!.data as { days: number }).days).toBe(30);
+    rerender({ d: 7 });
+    await waitFor(() => expect((result.current.registers.hours!.data as { days: number } | undefined)?.days).toBe(7));
+    expect(paths().filter((p) => p === T(7))).toHaveLength(1);
+  });
+});

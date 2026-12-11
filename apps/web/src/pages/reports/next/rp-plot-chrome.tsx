@@ -223,7 +223,7 @@ export function HeatGrid({ series }: { series: MatrixSeries }) {
 
   const words = (r: number, c: number): string => {
     const cell = byKey.get(`${rows[r]}|${cols[c]}`);
-    return heatCellWords(cell ? cell.title : `${rows[r]}, ${xLabel} ${cols[c]}`, cell?.value ?? null, format, unit);
+    return heatCellWords(cell ? cell.title : `${rows[r]}, ${xLabel} ${cols[c]}`, cell?.value ?? null, format, unit, cell?.absent);
   };
   const cellAt = (r: number, c: number) =>
     tableRef.current?.querySelector<HTMLElement>(`td[data-r="${r}"][data-c="${c}"]`) ?? null;

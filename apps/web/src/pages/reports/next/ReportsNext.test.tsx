@@ -724,9 +724,9 @@ describe('ReportsNext — the subject is the reader’s too', () => {
       'Show instead of Margin against movement',
     ) as HTMLSelectElement;
     const options = Array.from(swap.options);
-    // Thirteen since the fourth pass: the goals desk and the benchmark joined.
-    expect(options).toHaveLength(13);
-    expect(options.map((o) => o.value)).toEqual(expect.arrayContaining(['goals', 'bench']));
+    // Fourteen since r114: the goals desk and the benchmark joined, then the till by hour.
+    expect(options).toHaveLength(14);
+    expect(options.map((o) => o.value)).toEqual(expect.arrayContaining(['goals', 'bench', 'hours']));
     const already = options.find((o) => o.value === 'till');
     expect(already?.disabled).toBe(false);
     expect(already?.textContent).toBe('Through the till: trade places');

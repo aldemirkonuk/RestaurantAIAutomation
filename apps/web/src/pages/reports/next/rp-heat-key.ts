@@ -53,8 +53,9 @@ export function heatCellWords(
   v: number | null,
   format: (n: number) => string,
   unit: string,
+  absent?: string,
 ): string {
-  if (v == null) return `${name}, nothing recorded`;
+  if (v == null) return `${name}, ${absent ?? 'nothing recorded'}`;
   return heatNetNegative(v) ? `${name}, ${format(v)} ${unit}, net refunds` : `${name}, ${format(v)} ${unit}`;
 }
 
