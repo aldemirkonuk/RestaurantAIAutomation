@@ -317,9 +317,8 @@ export default function CocktailRegister({
   const costsRead = listFiguresRead && !figures.costsUnread;
   // Costed but with no usable list price: said only once the costs are read (the same rule as the Pour cost card's "no price").
   const unpricedIds = costsRead ? (data?.rows ?? []).filter((c) => costedWithoutPrice({ id: c.id, price: c.price ?? null }, figures.byId?.get(c.id), tax)).map((c) => c.id) : [];
-  // /cocktails?left=1 (r114 drinks-g4), owners and managers: only the drinks whose serves the pour-cost card leaves out, each with
-  // its reason (the card's own `leftOutReason`, so the two cannot disagree). Only on a read answer: with the costs or the sales
-  // unread or still being read, the list stays whole and says why.
+  // /cocktails?left=1 (r114 drinks-g4), owners and managers: only the drinks the pour-cost card leaves serves out of, each with its
+  // reason (the card's own leftOutReason). Only on a read answer; unread, the list stays whole and says why.
   const sold = useListSold(seesCost);
   const sayServes = useSayServes();
   const leftAsked = seesCost && params.get('left') === '1';

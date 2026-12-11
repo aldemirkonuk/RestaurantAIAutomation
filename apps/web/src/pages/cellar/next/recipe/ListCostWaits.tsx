@@ -117,7 +117,7 @@ export function NoCostYet({
   );
 }
 
-/** "2 of 20 drinks are costed but have no usable list price…", with a box that shows only those; nothing when none. Beside NoCostYet, never with it. */
+/** "2 of 20 drinks are costed but have no usable list price…", with a box that shows only those; nothing when none. */
 export function NoPriceYet({
   unpriced,
   of,
@@ -133,7 +133,6 @@ export function NoPriceYet({
   read?: boolean;
 }) {
   const id = useId();
-  // Ticked, the box stays even when no drink is left without a price, so the list is never filtered to nothing with no way back.
   if (unpriced === 0 && !only) return null;
   const box = (
     <label htmlFor={`${id}-only`} style={{ whiteSpace: 'nowrap' }}>

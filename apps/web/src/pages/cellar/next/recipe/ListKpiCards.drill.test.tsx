@@ -1,8 +1,4 @@
-/**
- * r114 drinks-g4: the pour-cost card's left-out sentence opens the drinks behind it. ?left=1 narrows the list to exactly the
- * drinks whose serves the card leaves out, each with its reason, the most serves first; Clear lets go; staff never see it.
- * The reasons are the card's own `leftOutReason`, so the serves under the filter sum to the card's left-out figure.
- */
+/** r114 drinks-g4: the left-out sentence opens the drinks behind it (?left=1), each with its reason, most serves first. */
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, useLocation } from 'react-router-dom';
@@ -43,8 +39,7 @@ import CocktailRegister from '../CocktailRegister';
 const cost = (perServe: number) => ({ perServe, perServeExact: perServe, priced: 1, of: 1, complete: true, partial: 0 });
 const fig = (id: string, hasRecipe: boolean): DrinkFigureRow =>
   ({ cocktailId: id, price: priceOf(id), hasRecipe, yieldServes: 1, lineCount: 1, cost: hasRecipe ? cost(3) : null, goods: [] }) as unknown as DrinkFigureRow;
-// a weighs; b and e have no recipe (no cost); c is costed with no price; d has an unread till line; f sold nothing;
-// g has neither a recipe nor a price: no cost comes before no price.
+// b, e: no recipe; c: no price; d: an unread line; f: none sold; g: no recipe and no price (no cost comes first).
 const figs = IDS.map((id) => fig(id, id !== 'b' && id !== 'e' && id !== 'g'));
 const s = (sold: number, unreadLines = 0): ListDrinkSold => ({ sold, given: 0, unreadLines, added: null, recent: [] });
 const SOLD = { a: s(10), b: s(5), c: s(20), d: s(7, 1), e: s(3), f: s(0), g: s(4) };
@@ -98,7 +93,6 @@ describe('the left-out sentence opens the drinks behind it', () => {
     expect(screen.getByTestId('drink-left-b').textContent).toBe('No cost · 5 serves');
     expect(screen.getByTestId('drink-left-g').textContent).toBe('No cost · 4 serves');
     expect(screen.getByTestId('drink-left-e').textContent).toBe('No cost · 3 serves');
-    // The same fixture through the card's own sum.
     const w = weightedFor({
       drinks: IDS.map((id) => ({ id, price: priceOf(id) })),
       figures: new Map(figs.map((f) => [f.cocktailId, f])),
@@ -108,8 +102,7 @@ describe('the left-out sentence opens the drinks behind it', () => {
       truncated: false,
     });
     if (w.kind !== 'weighted') throw new Error(w.kind);
-    const shown = [20, 7, 5, 4, 3].reduce((a, b) => a + b, 0);
-    expect(shown).toBe(w.left.noCost + w.left.noPrice + w.left.unread);
+    expect(20 + 7 + 5 + 4 + 3).toBe(w.left.noCost + w.left.noPrice + w.left.unread);
     expect(within(screen.getByTestId('cocktails-left')).getByTestId('cocktails-left-note').textContent).toContain('5 drinks have serves left out');
   });
 

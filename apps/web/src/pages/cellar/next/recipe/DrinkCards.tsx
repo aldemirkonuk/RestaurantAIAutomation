@@ -54,10 +54,7 @@ export interface Card {
    * country is read, so the figure arriving moves nothing.
    */
   std?: { std: string; strength: string };
-  /**
-   * A sentence inside `said` that opens something: the left-out serves open the list of the drinks behind them. `said` still
-   * holds the whole sentence (a screen reads it the same); the button is only that stretch of it, 44 px tall, no animation.
-   */
+  /** The stretch of `said` that opens something (a button, 44 px, no animation); `said` still holds the whole sentence. */
   drill?: { text: string; onPress: () => void; pressed: boolean };
 }
 
