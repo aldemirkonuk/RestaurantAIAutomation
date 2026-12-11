@@ -41,8 +41,11 @@ def redirecting_network(monkeypatch):
     hits: list[str] = []
 
     async def handle(self, request):
-        hits.append(str(request.url))
-        if request.url.host == "public.example":
+        # The connection is pinned to the validated IP; the logical host is the
+        # Host header.
+        host = request.headers["host"]
+        hits.append(host)
+        if host == "public.example":
             return httpx.Response(
                 302,
                 headers={"location": "https://internal.example/latest/meta-data/"},
@@ -151,3 +154,90 @@ def test_crawler_no_longer_disables_certificate_verification():
     source = (ORCH_ROOT / "services" / "web_crawler.py").read_text()
     assert "CERT_NONE" not in source
     assert "check_hostname = False" not in source
+
+
+# ---------------------------------------------------------------------------
+# Audit notes: real body cap, connection pinned to the validated address
+# ---------------------------------------------------------------------------
+
+
+class _EndlessStream(httpx.AsyncByteStream):
+    """A hostile body that never ends; counts what was pulled from it."""
+
+    def __init__(self):
+        self.pulled = 0
+
+    async def __aiter__(self):
+        while True:
+            self.pulled += 1024
+            yield b"x" * 1024
+            if self.pulled > 50 * 1024 * 1024:  # runaway guard for the test itself
+                return
+
+
+async def test_body_cap_aborts_the_read_instead_of_buffering_everything(monkeypatch):
+    monkeypatch.setattr(socket, "getaddrinfo", _fake_getaddrinfo)
+    stream = _EndlessStream()
+
+    async def handle(self, request):
+        return httpx.Response(200, stream=stream, request=request)
+
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", handle)
+    with pytest.raises(SsrfBlocked):
+        await fetch_response("https://public.example/big", max_bytes=10_000)
+    # Aborted just past the cap, not after reading the whole (endless) body.
+    assert stream.pulled <= 10_000 + 2048
+
+
+async def test_declared_content_length_over_cap_is_refused_before_reading(monkeypatch):
+    monkeypatch.setattr(socket, "getaddrinfo", _fake_getaddrinfo)
+    stream = _EndlessStream()
+
+    async def handle(self, request):
+        return httpx.Response(
+            200, headers={"content-length": "999999"}, stream=stream, request=request
+        )
+
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", handle)
+    with pytest.raises(SsrfBlocked):
+        await fetch_response("https://public.example/big", max_bytes=10_000)
+    assert stream.pulled == 0
+
+
+async def test_body_under_cap_is_returned_whole(monkeypatch):
+    monkeypatch.setattr(socket, "getaddrinfo", _fake_getaddrinfo)
+
+    async def handle(self, request):
+        return httpx.Response(200, content=b"hello", request=request)
+
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", handle)
+    resp = await fetch_response("https://public.example/ok", max_bytes=10_000)
+    assert resp.content == b"hello"
+
+
+async def test_connection_is_pinned_to_the_validated_ip_not_resolved_again(
+    monkeypatch,
+):
+    """A DNS answer that changes after validation must not be what we connect to."""
+    calls = {"n": 0}
+
+    def rebinding_getaddrinfo(host, *args, **kwargs):
+        calls["n"] += 1
+        ip = PUBLIC_IP if calls["n"] == 1 else METADATA_IP
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (ip, 0))]
+
+    monkeypatch.setattr(socket, "getaddrinfo", rebinding_getaddrinfo)
+    seen = {}
+
+    async def handle(self, request):
+        seen["url_host"] = request.url.host
+        seen["host_header"] = request.headers["host"]
+        seen["sni"] = request.extensions.get("sni_hostname")
+        return httpx.Response(200, content=b"ok", request=request)
+
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", handle)
+    await fetch_response("https://rebind.example/x")
+    assert seen["url_host"] == PUBLIC_IP
+    assert seen["host_header"] == "rebind.example"
+    assert seen["sni"] == "rebind.example"
+    assert calls["n"] == 1
