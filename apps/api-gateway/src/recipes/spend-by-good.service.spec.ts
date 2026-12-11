@@ -82,6 +82,10 @@ describe("where the drinks money goes: the service (r114 drinks g1)", () => {
     const out = await dishes.drinkSpendByGood(HOUSE_A, "owner", NOW);
     expect(JSON.stringify(out)).not.toMatch(/B-SECRET|c0000000-0000-4000-8000-0000000000b9/);
     expect(fake.rpcCalls[0].args).toMatchObject({ p_restaurant: HOUSE_A });
+    // B's drink is not even counted as a drink with no recipe: it was never read.
+    if (!out.readable) throw new Error("expected a read");
+    expect(out.leftOut.noRecipe).toEqual({ drinks: 0, serves: 0 });
+    expect(out.counted).toEqual({ drinks: 1, serves: 12 });
   });
 
   it("staff are refused: money is the owner's and the manager's", async () => {
