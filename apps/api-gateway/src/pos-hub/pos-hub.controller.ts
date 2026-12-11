@@ -181,13 +181,6 @@ export class PosHubController {
     }
   }
 
-  /**
-   * r114 onboarding-r114-g1: the owner mints the house's till key, shown
-   * once; a second call replaces it and the old key stops. Owner only
-   * (RolesGuard is exact, ADR 0164), and the house in the path must be the
-   * session's own (JwtAuthGuard's tenant match, checked again here).
-   * Pinned by pos-webhook-keys.spec.ts and route-access.expected.json.
-   */
   @Get("keys/:restaurantId")
   @UseGuards(RolesGuard)
   @Roles("owner")
@@ -202,6 +195,13 @@ export class PosHubController {
     return this.webhookKeys.describe(restaurantId);
   }
 
+  /**
+   * r114 onboarding-r114-g1: the owner mints the house's till key, shown
+   * once; a second call replaces it and the old key stops. Owner only
+   * (RolesGuard is exact, ADR 0164), and the house in the path must be the
+   * session's own (JwtAuthGuard's tenant match, checked again here).
+   * Pinned by pos-webhook-keys.spec.ts and route-access.expected.json.
+   */
   @Post("keys/:restaurantId")
   @UseGuards(RolesGuard)
   @Roles("owner")

@@ -680,7 +680,6 @@ function scopedSignedPayload(
   return `${providerKey}:${restaurantId}.${body}`;
 }
 
-/** Identity the webhook route claims, and which this must bind the key to. */
 /** r114 onboarding-r114-g1: a signed test payload, read and never written. */
 export interface PosDryRun {
   checks: number;
@@ -697,6 +696,7 @@ export interface PosDryRun {
 /** Sources the status walk reads at most (the registry holds about 27). */
 const STATUS_MAX_SOURCES = 40;
 
+/** Identity the webhook route claims, and which this must bind the key to. */
 export interface WebhookContext {
   provider: string;
   restaurantId: string;

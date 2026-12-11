@@ -93,8 +93,11 @@ describe('TillLive', () => {
   it('[REVERT-FAILS] stops asking after 15 minutes and offers Look again', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] })
     await makeKey()
+    // A literal 15 minutes and 10 s, not the exported constants: a longer
+    // wait or a slower ask must fail here.
+    expect([TILL_WAIT_MS, TILL_POLL_MS]).toEqual([15 * 60_000, 10_000])
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(TILL_WAIT_MS)
+      await vi.advanceTimersByTimeAsync(15 * 60_000)
     })
     expect(screen.getByTestId('house-till-first-sale').textContent).toBe('No sale has arrived in 15 minutes.')
     const asked = h.getPosStatus.mock.calls.length
