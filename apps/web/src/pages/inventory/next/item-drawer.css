@@ -359,6 +359,18 @@ button.ivd-card:active {
   color: var(--ink-4);
   cursor: default;
 }
+.ivd-steppos {
+  margin-left: auto;
+  align-self: center;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+}
+.ivd-stepleft {
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
 .ivd-stepbody[data-step='next'] {
   animation: ivd-step-next 160ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
