@@ -25,6 +25,10 @@ import { isDecider, MailHoldersService } from "./mail-holders.service";
 import { IsBoolean, IsOptional, IsString, IsUUID, MaxLength } from "class-validator";
 import type { RefileResult } from "./mail.refile";
 import type {
+  MailPeopleNoReplyAnswer,
+  MailPeopleUndoAnswer,
+} from "./mail.people-no-reply";
+import type {
   MailAttachmentLink,
   MailNoReplyAnswer,
   MailNotNowAnswer,
@@ -332,6 +336,31 @@ export class MailController {
     @Body() body?: { address?: unknown; providerId?: unknown },
   ): Promise<RefileResult> {
     return this.mail.refileGuest(houseOf(user), role, body ?? {});
+  }
+
+  // Clear many waiting people at once (r114 mail-gap g4).
+  @Post("people/no-reply-needed")
+  @HttpCode(200)
+  @ApiOperation({
+    summary:
+      "Say up to 50 chosen people need no reply: every waiting thread of each stops waiting; answers the letter ids marked, for Undo",
+  })
+  markPeopleNoReply(
+    @CurrentUser() user: AuthUser,
+    @CurrentUser("role") role: string | null,
+    @Body() body?: { keys?: unknown },
+  ): Promise<MailPeopleNoReplyAnswer> {
+    return this.mail.markPeopleNoReply(houseOf(user), role, user?.userId, body ?? {});
+  }
+
+  @Delete("people/no-reply-needed")
+  @ApiOperation({ summary: "Undo: take back the \"needs no reply\" marks named by id (this house's only)" })
+  unmarkPeopleNoReply(
+    @CurrentUser() user: AuthUser,
+    @CurrentUser("role") role: string | null,
+    @Body() body?: { ids?: unknown },
+  ): Promise<MailPeopleUndoAnswer> {
+    return this.mail.unmarkPeopleNoReply(houseOf(user), role, body ?? {});
   }
 
   @Post("thread/seen")

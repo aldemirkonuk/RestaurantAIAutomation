@@ -98,6 +98,12 @@ import {
   writeThreadNote,
 } from "./mail.thread-notes";
 import { refileGuestAsVendor, type RefileResult } from "./mail.refile";
+import {
+  markPeopleNoReply,
+  unmarkPeopleNoReply,
+  type MailPeopleNoReplyAnswer,
+  type MailPeopleUndoAnswer,
+} from "./mail.people-no-reply";
 
 function emptyThread(key: string): MailThreadPage {
   return {
@@ -1130,6 +1136,25 @@ export class MailService {
    * house under a vendor whose book now holds their address. Owners and
    * managers only (mail.refile.ts).
    */
+  /** "No reply needed" for many chosen people at once (r114 mail-gap g4). */
+  markPeopleNoReply(
+    houseId: string,
+    callerRole: string | null | undefined,
+    userId: string | null | undefined,
+    body: { keys?: unknown },
+  ): Promise<MailPeopleNoReplyAnswer> {
+    return markPeopleNoReply(this.db, houseId, callerRole, userId, body);
+  }
+
+  /** Undo of the above: takes back exactly the marks named, this house's only. */
+  unmarkPeopleNoReply(
+    houseId: string,
+    callerRole: string | null | undefined,
+    body: { ids?: unknown },
+  ): Promise<MailPeopleUndoAnswer> {
+    return unmarkPeopleNoReply(this.db, houseId, callerRole, body);
+  }
+
   refileGuest(
     houseId: string,
     callerRole: string | null | undefined,
