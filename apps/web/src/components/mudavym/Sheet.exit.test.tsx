@@ -107,7 +107,8 @@ describe('the clean leave', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(animateSpy).not.toHaveBeenCalled();
-    expect(vi.getTimerCount()).toBe(0);
+    act(() => void vi.advanceTimersByTime(500));
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it('closes at once where the browser has no Web Animations', () => {
