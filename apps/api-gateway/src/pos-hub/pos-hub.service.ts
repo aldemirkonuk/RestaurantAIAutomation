@@ -28,6 +28,8 @@ import {
   snapshotLineCost,
   type SaleLedgerRow,
 } from "./sale-cost";
+import { checkFactsFrom, checkIdOf, underCost, type PosCheckRow, type UnderCostDays } from "./under-cost";
+import { houseDayBounds, houseDayOf, houseToday, readHouseZone, shiftHouseDay } from "../common/house-day";
 import {
   PROVIDER_BY_KEY,
   POS_PROVIDERS,
@@ -61,6 +63,15 @@ const MIN_PLAUSIBLE_SALE_ML = 10;
 const MAX_PLAUSIBLE_SALE_ML = 30000;
 
 /** The inventory facts a depletion needs. Nulls are real: see ADR 0011. */
+/** The house has no time zone, so its days have no edges (r114 invoices-g4). */
+export class NoHouseZone extends Error {
+  constructor() {
+    super(
+      "This house's time zone isn't set, so its days have no edges and no till line can be filed on one. An owner or manager can set it in Settings, under Time zone.",
+    );
+  }
+}
+
 export interface InventoryVolumes {
   bottleMl: number | null;
   pourMl: number | null;
@@ -2413,32 +2424,112 @@ export class PosHubService {
       basis === "prices_include_tax" || basis === "prices_exclude_tax"
         ? basis
         : null;
-    const found = (check.data ?? []) as any[];
-    // Two tills with the same check id: which subtotal is this one's is not
-    // known, so none is used.
-    if (found.length !== 1)
-      return { subtotal: null, rungTotal: null, statedTax: null, taxBasis };
-    const c = found[0];
-    const S = c.subtotal == null ? null : Number(c.subtotal);
-    let G: number | null = 0;
-    if (c.voided === true) G = 0;
-    else
-      for (const it of Array.isArray(c.items) ? c.items : []) {
-        if (it?.comped === true) continue;
-        const price = it?.price == null ? null : Number(it.price);
-        const qty = Number(it?.qty);
-        if (price === null || !Number.isFinite(price) || !Number.isFinite(qty)) {
-          G = null;
-          break;
-        }
-        G += price * qty;
-      }
-    return {
-      subtotal: S !== null && Number.isFinite(S) ? S : null,
-      rungTotal: G,
-      statedTax: null,
+    // The facts maths lives in under-cost.ts so the under-cost list reads
+    // every check exactly as this one is read (r114 invoices-g4).
+    return checkFactsFrom((check.data ?? []) as PosCheckRow[], taxBasis);
+  }
+
+  /**
+   * RUNG UNDER COST (r114 invoices-g4): the till buttons that took less than
+   * they cost over the last 7 or 30 house days, every check read with the
+   * check margin's own maths (`underCost`). Throws `HOUSE_ZONE_UNSET`-style
+   * words as `NoHouseZone` when the house has no time zone, so the caller can
+   * answer 422 rather than cut the days on UTC.
+   *
+   * Reads, every one with this house's id: the house (zone, tax basis,
+   * currency), its pos consumption lines dated in the window and its checks
+   * closed in it (both keyset-paged by (instant, id) past 1000, never one
+   * read per check), and the lots' cost tax basis in chunks of 200.
+   */
+  async getUnderCost(restaurantId: string, days: UnderCostDays, now: Date = new Date()) {
+    const db = this.dbService.getClient();
+    const { zone } = await readHouseZone(db, restaurantId);
+    if (!zone) throw new NoHouseZone();
+    const house = await db.from("restaurants").select("tax_basis, currency").eq("id", restaurantId);
+    if (house.error && house.error.code !== "42703")
+      throw new Error(`The house could not be read (${house.error.message}); no list is shown.`);
+    const h = house.error ? null : (house.data ?? [])[0];
+    const taxBasis: HouseTaxBasis =
+      h?.tax_basis === "prices_include_tax" || h?.tax_basis === "prices_exclude_tax" ? h.tax_basis : null;
+    const to = houseToday(zone, now);
+    const from = shiftHouseDay(to, -(days - 1));
+    const b = houseDayBounds(from, to, zone);
+    const inWindow = (d: string | null) => d !== null && d >= from && d <= to;
+
+    const lines = (
+      await this.keysetRead(
+        "wine_consumption_log",
+        "created_at",
+        "id, wine_name, quantity, volume_ml, total_revenue, cost_at_sale, cost_basis, cost_source_order_id, notes, cost_source_lot_id, created_at",
+        restaurantId,
+        b.startIso,
+        b.endIso,
+        (q) => q.eq("source", "pos"),
+        "The till's lines",
+      )
+    ).filter((r) => inWindow(houseDayOf(r.created_at as string, zone)));
+    // A check opened the night before and closed inside the window is read
+    // by its close; a check with no close sold nothing yet.
+    const checkRows = await this.keysetRead(
+      "pos_checks",
+      "closed_at",
+      "id, external_check_id, subtotal, items, voided, closed_at",
+      restaurantId,
+      b.readFromIso,
+      b.endIso,
+      (q) => q,
+      "The checks",
+    );
+    const checks = new Map<string, PosCheckRow[]>();
+    for (const c of checkRows) {
+      const id = String(c.external_check_id);
+      checks.set(id, [...(checks.get(id) ?? []), c as unknown as PosCheckRow]);
+    }
+    if (taxBasis) await this.readCostTaxBasis(restaurantId, lines);
+    const known = new Set(checks.keys());
+    const folded = underCost(
+      lines.map((r) => ({ ...(r as any), checkId: checkIdOf(r.notes as string, known) })),
+      checks,
       taxBasis,
-    };
+    );
+    return { days, from, to, currency: (h?.currency as string | null) ?? null, ...folded };
+  }
+
+  /** Every row of `table` for this house with `at` in [fromIso, toIso), keyset on (at, id). */
+  private async keysetRead(
+    table: string,
+    at: string,
+    columns: string,
+    restaurantId: string,
+    fromIso: string,
+    toIso: string,
+    narrow: (q: any) => any,
+    what: string,
+  ): Promise<Record<string, unknown>[]> {
+    const PAGE = 1000;
+    const out: Record<string, unknown>[] = [];
+    let after: { at: string; id: string } | null = null;
+    for (;;) {
+      let q = narrow(
+        this.dbService
+          .getClient()
+          .from(table)
+          .select(columns)
+          .eq("restaurant_id", restaurantId)
+          .gte(at, fromIso)
+          .lt(at, toIso),
+      )
+        .order(at, { ascending: true })
+        .order("id", { ascending: true });
+      if (after) q = q.or(`${at}.gt."${after.at}",and(${at}.eq."${after.at}",id.gt."${after.id}")`);
+      const { data, error } = await q.limit(PAGE);
+      if (error) throw new Error(`${what} could not be read (${error.message}); no list is shown.`);
+      const page = (data ?? []) as Record<string, unknown>[];
+      out.push(...page);
+      if (page.length < PAGE) return out;
+      const last = page[page.length - 1];
+      after = { at: String(last[at]), id: String(last.id) };
+    }
   }
 
   /** Each costed line's lot cost_tax_basis (F3); 42703 = not stated anywhere. */
@@ -2447,19 +2538,21 @@ export class PosHubService {
       ...new Set(rows.map((r) => r.cost_source_lot_id).filter(Boolean)),
     ];
     if (!ids.length) return;
-    const { data, error } = await this.dbService
-      .getClient()
-      .from("inventory_lots")
-      .select("id, cost_tax_basis")
-      .eq("restaurant_id", restaurantId)
-      .in("id", ids);
-    if (error && error.code !== "42703")
-      throw new Error(
-        `The lots' cost tax basis could not be read (${error.message}); no margin is shown.`,
-      );
-    const byId = new Map(
-      ((error ? [] : data) ?? []).map((l: any) => [l.id, l.cost_tax_basis]),
-    );
+    const byId = new Map<unknown, unknown>();
+    // Chunks of 200: the under-cost list hands in a month of lots at once.
+    for (let i = 0; i < ids.length; i += 200) {
+      const { data, error } = await this.dbService
+        .getClient()
+        .from("inventory_lots")
+        .select("id, cost_tax_basis")
+        .eq("restaurant_id", restaurantId)
+        .in("id", ids.slice(i, i + 200));
+      if (error && error.code !== "42703")
+        throw new Error(
+          `The lots' cost tax basis could not be read (${error.message}); no margin is shown.`,
+        );
+      for (const l of ((error ? [] : data) ?? []) as any[]) byId.set(l.id, l.cost_tax_basis);
+    }
     for (const r of rows) r.cost_tax_basis = byId.get(r.cost_source_lot_id) ?? null;
   }
 

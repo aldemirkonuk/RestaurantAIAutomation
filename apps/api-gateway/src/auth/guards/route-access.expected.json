@@ -528,6 +528,10 @@
     "owner",
     "manager"
   ],
+  "GET /pos-hub/under-cost/:restaurantId (PosHubController.underCost)": [
+    "owner",
+    "manager"
+  ],
   "GET /price-index/status (PriceIndexController.status)": [
     "owner",
     "manager"
