@@ -24,6 +24,7 @@ import { CommunicationsModule } from "../communications/communications.module";
 import { WebsocketModule } from "../websocket/websocket.module";
 import { NotificationsModule } from "../notifications/notifications.module";
 import { DocumentsController } from "./documents/documents.controller";
+import { BillsExportController } from "./documents/bills-export.controller";
 import { CostPeriodsController } from "./documents/cost-periods.controller";
 import { DocumentIntakeService } from "./documents/document-intake.service";
 import { MemberForwardIntakeService } from "./documents/member-forward-intake.service";
@@ -92,6 +93,9 @@ import { DeliveryClockService } from "./canonical/delivery-clock.service";
     ProcurementController,
     RecurringOrdersController,
     OrderRecurrenceController,
+    // r114 invoices-g1: bills for the books; before DocumentsController so
+    // export/* is never read as a paper id.
+    BillsExportController,
     DocumentsController,
     // r111 invoices-r111-g5: a mixed-case line split into its goods.
     LinePartsController,
