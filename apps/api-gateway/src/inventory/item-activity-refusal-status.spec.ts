@@ -8,7 +8,7 @@ import { InventoryController } from "./inventory.controller";
  */
 describe("GET inventory/:rid/item/:id/activity keeps the service's refusal status", () => {
   const controllerWith = (getItemActivity: () => Promise<unknown>) =>
-    new InventoryController({ getItemActivity } as never);
+    new InventoryController({ getItemActivity } as never, {} as never, {} as never);
 
   it("a house with no time zone answers 422 with the sentence", async () => {
     const said = "The days of this good's movements cannot be drawn: this house has no time zone set.";
