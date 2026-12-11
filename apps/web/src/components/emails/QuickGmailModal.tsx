@@ -11,6 +11,7 @@ import {
 } from 'lucide-react'
 import { SavedTemplate } from '../documents/GmailTemplateBuilder'
 import { defaultTemplates } from '../../data/emailTemplateCategories'
+import { escapeHtml } from '../../lib/seo/escape'
 
 interface QuickGmailModalProps {
   onClose: () => void
@@ -112,7 +113,7 @@ export function QuickGmailModal({
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>${selectedTemplate.subject}</title>
+  <title>${escapeHtml(String(selectedTemplate.subject))}</title>
 </head>
 <body style="margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f3f4f6;">
   <div style="max-width: 600px; margin: 0 auto; background-color: #ffffff;">
@@ -124,11 +125,11 @@ export function QuickGmailModal({
 
     <!-- Content -->
     <div style="padding: 40px 30px;">
-      <h2 style="color: #1f2937; font-size: 24px; margin: 0 0 20px 0; font-weight: 600;">${selectedTemplate.name}</h2>
+      <h2 style="color: #1f2937; font-size: 24px; margin: 0 0 20px 0; font-weight: 600;">${escapeHtml(String(selectedTemplate.name))}</h2>
       
       ${panels.map(panel => `
         <div style="margin-bottom: 30px; padding: 20px; background-color: #f9fafb; border-radius: 12px; border-left: 4px solid #7c2d12;">
-          <p style="color: #374151; font-size: 16px; line-height: 1.6; margin: 0;">${panel.content}</p>
+          <p style="color: #374151; font-size: 16px; line-height: 1.6; margin: 0;">${escapeHtml(String(panel.content))}</p>
         </div>
       `).join('')}
       

@@ -13,7 +13,23 @@ export default defineConfig({
   // llms.txt and each public route's served head from the built shell (ADR
   // 0158), reading dist/index.html AFTER Vite has already written it with the
   // commit tag in place (see build-provenance.ts's own note on hook order).
-  plugins: [react(), buildProvenancePlugin(), landingPreloadPlugin(), crawlSurface()],
+  // BC-11: lib/websocket.tsx and contexts/RealtimeContext.tsx console.log whole
+  // socket payloads (orders, stock, report download_url). `pure` lets the
+  // production minifier drop log/info/debug calls and keeps console.error and
+  // console.warn, which error paths rely on (`drop: ['console']` would not).
+  // A build-only plugin carries it so this file stays a plain object (the
+  // vite.*.test.ts specs read it as one); dev and test keep every call.
+  plugins: [
+    react(),
+    buildProvenancePlugin(),
+    landingPreloadPlugin(),
+    crawlSurface(),
+    {
+      name: 'mudavym-drop-debug-console',
+      apply: 'build',
+      config: () => ({ esbuild: { pure: ['console.log', 'console.info', 'console.debug'] } }),
+    },
+  ],
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),

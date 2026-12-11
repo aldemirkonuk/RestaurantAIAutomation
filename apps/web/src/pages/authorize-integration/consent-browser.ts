@@ -32,12 +32,12 @@ export function forgetConsentBrowser(requestId: string) {
   try { sessionStorage.removeItem(PREFIX + requestId) } catch { /* Navigation need not depend on cleanup. */ }
 }
 
-export function sameSiteReturnPath(value: string | null) {
+export function sameSiteReturnPath(value: string | null, fallback = '/settings') {
   // Control characters are the point of the check: a path carrying one is refused.
   // eslint-disable-next-line no-control-regex
-  if (!value || !value.startsWith('/') || value.startsWith('//') || /[\\\x00-\x20\x7f]/.test(value)) return '/settings'
+  if (!value || !value.startsWith('/') || value.startsWith('//') || /[\\\x00-\x20\x7f]/.test(value)) return fallback
   try {
     const url = new URL(value, window.location.origin)
-    return url.origin === window.location.origin ? `${url.pathname}${url.search}${url.hash}` : '/settings'
-  } catch { return '/settings' }
+    return url.origin === window.location.origin ? `${url.pathname}${url.search}${url.hash}` : fallback
+  } catch { return fallback }
 }
