@@ -11,10 +11,12 @@ written to data/FETCH-LOG.json. Nothing here logs in, creates an account or read
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import sys
 import subprocess
 import tarfile
+import zipfile
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -29,6 +31,8 @@ EXCLUDED_HOSTS = ("alko.fi", "archive-api.open-meteo.com", "open-meteo.com", "da
                   "kaggle.com", "vivino.com", "x-wines", "beeradvocate.com", "ratebeer.com",
                   "cellartracker.com", "ukbiobank.ac.uk")
 ALLOWED_HOSTS = {"cran.r-project.org", "raw.githubusercontent.com", "zenodo.org", "data.mendeley.com"}
+# Mendeley's official bulk-zip endpoint redirects to its own signed-URL cache bucket; allowed as a redirect target only.
+REDIRECT_ONLY_HOSTS = {"prod-dcd-datasets-cache-zipfiles.s3.eu-west-1.amazonaws.com"}
 
 GH = "https://raw.githubusercontent.com"
 CRAN = "https://cran.r-project.org/src/contrib/"
@@ -54,10 +58,11 @@ MENDELEY = {"mendeley_bordeaux_rioja": ("f9wtj7s9b8", 1), "mendeley_spirits_mexi
             "mendeley_chuhai": ("729tsts8ng", 2), "mendeley_multicategory": ("fshtbhffth", 2)}
 
 
-def check_host(url: str) -> None:
+def check_host(url: str, redirect: bool = False) -> None:
     host = (urlparse(url).hostname or "").lower()
-    if any(x in host for x in EXCLUDED_HOSTS) or host not in ALLOWED_HOSTS:
-        raise SystemExit(f"REFUSED (excluded or unlisted host): {url}")
+    ok = ALLOWED_HOSTS | (REDIRECT_ONLY_HOSTS if redirect else set())
+    if any(x in host for x in EXCLUDED_HOSTS) or host not in ok:
+        raise SystemExit(f"REFUSED (excluded or unlisted host): {host}")
 
 
 def get(url: str) -> bytes:
@@ -69,7 +74,7 @@ def get(url: str) -> bytes:
     if r.returncode:
         raise SystemExit(f"curl failed ({r.returncode}) for {url}: {r.stderr.decode()[:200]}")
     body, _, final = r.stdout.rpartition(b"\n")
-    check_host(final.decode())
+    check_host(final.decode(), redirect=True)
     return body
 
 
@@ -82,14 +87,14 @@ def resolve(ds_id: str, name: str, cache: dict) -> str:
         return URLS[(ds_id, name)]
     if ds_id in ZENODO:
         return f"https://zenodo.org/api/records/{ZENODO[ds_id]}/files/{name}/content"
-    if ds_id in MENDELEY:
+    if ds_id in MENDELEY:   # the per-file download URL answers 403; the dataset's own bulk zip works
         did, ver = MENDELEY[ds_id]
-        if ds_id not in cache:
-            cache[ds_id] = json.loads(get(f"https://data.mendeley.com/public-api/datasets/{did}/files?folder_id=root&version={ver}"))
-        for f in cache[ds_id]:
-            if f["filename"] == name:
-                return f["content_details"]["download_url"]
+        return f"https://data.mendeley.com/public-api/zip/{did}/download/{ver}"
     raise SystemExit(f"no source URL for {ds_id}/{name}")
+
+
+def ds_id_is_zip(ds_id: str) -> bool:
+    return ds_id in MENDELEY
 
 
 def extract(path: Path) -> None:
@@ -116,6 +121,14 @@ def main(argv: list[str]) -> int:
             if not ok and not verify_only:
                 url = resolve(d["id"], p.name, cache)
                 body = get(url)
+                if ds_id_is_zip(d["id"]):   # take the manifest-named member out of the dataset zip
+                    with zipfile.ZipFile(io.BytesIO(body)) as z:
+                        names = [n for n in z.namelist() if Path(n).name == p.name]
+                        if not names:   # renamed inside the zip: match on the manifest size; the sha256 check still decides
+                            names = [i.filename for i in z.infolist() if i.file_size == f["bytes"]]
+                        if len(names) != 1:
+                            raise SystemExit(f"{p.name}: {len(names)} matches in zip")
+                        body = z.read(names[0])
                 if total + len(body) > cap:
                     raise SystemExit("cap exceeded")
                 p.parent.mkdir(parents=True, exist_ok=True)
