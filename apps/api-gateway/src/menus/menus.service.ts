@@ -513,6 +513,11 @@ export interface MenuVersion {
   retiredAt: string | null;
   retiredBy: { userId: string; name: string | null } | null;
   createdAt: string | null;
+  /**
+   * The host of the link this menu was read from (r114 menu-g1), null when it was not read from
+   * a link or the column is not there yet. Only the host: the link stays on the gateway.
+   */
+  sourceHost: string | null;
 }
 
 export type MenuReadState = "reading" | "done" | "failed";
@@ -620,21 +625,36 @@ function failureWords(err: unknown): string {
 export const SOURCE_NOT_TAKEN = "the file store did not take it";
 
 const VERSION_SELECT =
-  "id, name, status, cadence, menu_date, menu_date_precision, source_method, source_path, source_mime, source_bytes, source_failure, lines_extracted, read_warnings, read_state, read_failure, extracted_at, extracted_by, made_current_at, made_current_by, retired_at, retired_by, created_at";
+  "id, name, status, cadence, menu_date, menu_date_precision, source_method, source_path, source_mime, source_bytes, source_failure, source_url, lines_extracted, read_warnings, read_state, read_failure, extracted_at, extracted_by, made_current_at, made_current_by, retired_at, retired_by, created_at";
 
 /**
- * The same list without `read_warnings`: a gateway that is deployed before the
- * migration that adds the column (#776) still shows the house's menus, and the
- * lines' notes read as unknown (null), never as "none".
+ * The same list without `read_warnings` or `source_url`: a gateway that is
+ * deployed before the migrations that add them (#776; 20280116000000) still
+ * shows the house's menus. The lines' notes read as unknown (null), never as
+ * "none", and no row offers to check its link again.
  */
-const VERSION_SELECT_WITHOUT_WARNINGS = VERSION_SELECT.replace(" read_warnings,", "");
+const VERSION_SELECT_WITHOUT_LINK = VERSION_SELECT.replace(" source_url,", "");
+const VERSION_SELECT_WITHOUT_WARNINGS = VERSION_SELECT_WITHOUT_LINK.replace(" read_warnings,", "");
 
 /** What the house is told when the kept menus cannot be read; the cause rides in `detail`. */
 export const MENUS_UNREADABLE = "The menus could not be read just now. Try again.";
 
 function lacksReadWarnings(error: { code?: string; message?: string }): boolean {
-  return error.code === "42703" && /read_warnings/.test(String(error.message ?? ""));
+  return error.code === "42703" && /read_warnings|source_url/.test(String(error.message ?? ""));
 }
+
+/** The host a kept link names, for the "Check <host> again" button; the link itself never leaves the gateway. */
+export function sourceHostOf(url: unknown): string | null {
+  if (typeof url !== "string" || url.trim() === "") return null;
+  try {
+    return new URL(url).hostname || null;
+  } catch {
+    return null;
+  }
+}
+
+/** A menu with no kept link cannot be checked again (POST /menu-versions/:id/read-link-again). */
+export const NOT_FROM_A_LINK = "This menu was not read from a link.";
 
 /**
  * A failed read of the kept menus is said in plain words. The database's own
@@ -1077,6 +1097,28 @@ export class MenusService {
     const text = htmlToMenuText(fetched.bytes.toString("utf8"));
     if (text.length < MIN_PAGE_TEXT) throw new UnprocessableEntityException(THIN_PAGE_REFUSAL);
     return this.beginScan(dto, userId, null, { url: keptUrl, text });
+  }
+
+  /**
+   * Check a kept menu's page again (r114 menu-g1): fetch the link it remembers
+   * (`source_url`) through the same fence and read it as any link read. The
+   * same text as a draft or the current menu reopens that read (`sameFileRead`):
+   * no draft is made and no read is billed. A changed page is a new draft. The
+   * caller has checked the role; the house is the session's, so another house's
+   * menu is a 404. A menu not read from a link is a 409.
+   */
+  async readLinkAgain(restaurantId: string, userId: string, menuId: string): Promise<MenuImportReply> {
+    const { data, error } = await this.dbService.supabase
+      .from("restaurant_menus")
+      .select("id, source_url")
+      .eq("id", menuId)
+      .eq("restaurant_id", restaurantId)
+      .maybeSingle();
+    if (error) throw menusUnreadable(error);
+    if (!data) throw new NotFoundException("No menu of this restaurant by that id.");
+    const url = (data as { source_url?: unknown }).source_url;
+    if (typeof url !== "string" || url.trim() === "") throw new ConflictException(NOT_FROM_A_LINK);
+    return this.importMenuFromUrl(restaurantId, userId, url);
   }
 
   /** Background reads this process is running, by menu id (the sweep spares them). */
@@ -3472,7 +3514,7 @@ export class MenusService {
   private async withVersionColumns<T extends { error: any }>(run: (full: boolean) => PromiseLike<T>): Promise<T> {
     const first = await run(true);
     if (!first.error || !lacksReadWarnings(first.error)) return first;
-    this.logger.warn(`restaurant_menus has no read_warnings column yet; reading the menus without it: ${first.error.message}`);
+    this.logger.warn(`restaurant_menus lacks read_warnings or source_url; reading the menus without them: ${first.error.message}`);
     return run(false);
   }
 
@@ -3554,6 +3596,7 @@ export class MenusService {
       retiredAt: r.retired_at ?? null,
       retiredBy: who(r.retired_by),
       createdAt: r.created_at ?? null,
+      sourceHost: sourceHostOf(r.source_url),
     };
   }
 
