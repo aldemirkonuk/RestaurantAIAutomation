@@ -154,11 +154,17 @@ drop policy if exists vendor_promotions_restaurant_isolation on public.vendor_pr
 -- 4. DB-03 -- functions: no EXECUTE for PUBLIC, anon or authenticated, and a
 --    fixed search_path on every function that lacks one.
 --
--- Production: 181 non-extension functions in public, all owned by postgres;
--- 113 executable by authenticated (112 by anon), all SECURITY INVOKER. Every
--- one of the 113 carries an explicit service_role grant, so revoking PUBLIC
--- takes nothing from the gateway; the loop still grants service_role first
--- wherever it can execute today, so a database that differs keeps it too.
+-- No list of functions is written here: the loop reads pg_proc when it runs, so
+-- it covers every function the corpus has created by then, and the default
+-- privilege below covers the ones created after it. For scale only (counts
+-- go stale; the loop does not depend on them): production on 2026-12-04 had
+-- 181 non-extension functions in public, all owned by postgres, 113 executable
+-- by authenticated (112 by anon), all SECURITY INVOKER, every one of the 113
+-- with an explicit service_role grant. A PGlite build of origin/main b13c9091d
+-- (2026-12-11, every migration) had 264 such functions; this block closed 127 and
+-- pinned the search_path of 112. Revoking PUBLIC takes nothing from the
+-- gateway; the loop still grants service_role first wherever it can execute
+-- today, so a database that differs keeps it too.
 --
 -- Extension members are skipped: supabase_admin owns all 973 in production and
 -- postgres cannot revoke on them (PostGIS, vector, pg_trgm, ltree are pure
@@ -221,11 +227,45 @@ begin
 end
 $$;
 
--- Future functions postgres creates get no EXECUTE for PUBLIC. It must be the
--- GLOBAL form: a per-schema default can only undo a per-schema grant, never the
--- built-in PUBLIC EXECUTE (ADR 0159). postgres's per-schema default for public
--- already grants service_role, so the gateway keeps new functions.
+-- Functions postgres creates from now on. What PostgreSQL does (docs, ALTER
+-- DEFAULT PRIVILEGES; measured in PGlite, ADR 0159 option 2b):
+--   * A function gets its owner's GLOBAL default ACL (pg_default_acl row with
+--     defaclnamespace = 0), or the built-in one (owner + PUBLIC EXECUTE) when
+--     there is no such row; then the per-schema row for its schema, if any, is
+--     ADDED on top. A per-schema row can only add -- `... in schema public
+--     revoke execute on functions from public` is a no-op (ADR 0159, measured).
+--   * So the only statement that takes PUBLIC EXECUTE away is the global one,
+--     and by itself it reaches every schema postgres ever creates a function in.
+--
+-- Scope chosen: closed in `public` (the schema PostgREST serves) and in any
+-- schema created later; the built-in default kept in `extensions`. Concretely,
+-- for a function postgres creates after this file:
+--   * in public: EXECUTE for postgres plus the per-schema grants -- on Supabase
+--     that is service_role (production's postgres/public row is
+--     {postgres=X,service_role=X}; OD-72 removed anon/authenticated from it),
+--     so the gateway keeps new functions and clients get none;
+--   * in extensions: PUBLIC EXECUTE, exactly as before, through the per-schema
+--     GRANT below. That covers `create extension ... with schema extensions`
+--     where the role running it is a superuser postgres (a local or CI
+--     database), so those builds do not diverge from production. In production
+--     supautils creates extension members as supabase_admin, whose defaults this
+--     file does not and cannot touch (973 members, all supabase_admin-owned);
+--   * in any other schema, existing or new: owner-only plus that schema's own
+--     per-schema grants. The corpus creates functions only in public (every
+--     `create [or replace] function` in supabase/migrations, measured on
+--     origin/main 2026-12-11), so this changes nothing today; a migration that
+--     adds a function elsewhere must GRANT what its caller needs.
+--   * Not covered: functions created by any other role, and CREATE OR REPLACE
+--     of a function that already exists (its ACL is kept -- every existing
+--     public function was closed by the loop above).
 alter default privileges for role postgres revoke execute on functions from public;
+do $$
+begin
+  if exists (select 1 from pg_namespace where nspname = 'extensions') then
+    execute 'alter default privileges for role postgres in schema extensions grant execute on functions to public';
+  end if;
+end
+$$;
 
 -- ---------------------------------------------------------------------------
 -- 5. Assert the outcome -- by behaviour where the behaviour can be tried.
@@ -328,6 +368,15 @@ begin
                     where a.defaclrole = 'postgres'::regrole and a.defaclnamespace = 0
                       and a.defaclobjtype = 'f') then
     raise exception 'DB-03 not closed: postgres''s global default still grants EXECUTE to PUBLIC';
+  end if;
+  if exists (select 1 from pg_namespace where nspname = 'extensions')
+     and not exists (select 1 from pg_default_acl a
+                     where a.defaclrole = 'postgres'::regrole
+                       and a.defaclnamespace = 'extensions'::regnamespace
+                       and a.defaclobjtype = 'f'
+                       and exists (select 1 from aclexplode(a.defaclacl) x
+                                   where x.grantee = 0 and x.privilege_type = 'EXECUTE')) then
+    raise exception 'DB-03 scope: schema extensions lost the built-in PUBLIC EXECUTE default';
   end if;
 
   raise notice 'client roles: spatial_ref_sys refuses client writes; sommelier_conversations, '

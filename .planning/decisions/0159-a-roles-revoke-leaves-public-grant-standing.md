@@ -1035,6 +1035,51 @@ built. What holds now:
   `p4-scratch/pglite-probe/audit-391-defacl.mjs`: the mechanism this bullet watches was a
   no-op. The live revisit triggers are in the corrected block above.]**
 
+## Amendment 2026-12-11 — option 2b adopted, scoped to leave `extensions` as built in
+
+The session's call, under the founder's 2026-11-07 /goal delegation ("I approve you
+decide them all"); founder lock still pending, as for the rest of this ADR.
+
+**Decision.** `20290601120000_client_roles_keep_only_what_the_browser_uses.sql`
+(PR #2978, DB-03) closes EXECUTE for PUBLIC, `anon` and `authenticated` on every
+non-extension `public` function and, for functions `postgres` creates later, runs
+the global `alter default privileges for role postgres revoke execute on functions
+from public` (option 2b) plus `... in schema extensions grant execute on functions
+to public`. Net default for a new `postgres`-created function: `public` and any
+other schema, existing or new, gets owner + that schema's per-schema grants (on
+Supabase, `service_role` in `public`); `extensions` keeps the built-in PUBLIC
+EXECUTE. Option 3 (the end-state definer check) stays; 2b is the second layer this
+ADR said would need its own decision.
+
+**Why now, against reason (i) above.** DB-03 measured 113 client-executable
+invoker functions in production; without a default change every new function
+reopens the class, and the end-state check judges definers only. Reason (i)'s cost
+is bounded by measurement: every `create [or replace] function` in the corpus
+targets `public`, and a PGlite build of origin/main b13c9091d has 0 `postgres`-owned
+non-extension functions outside `public`/platform schemas. The one real collateral,
+extension members created by a superuser `postgres` (local, CI, vanilla Postgres)
+in `extensions`, is what the per-schema re-grant keeps, so those builds do not
+diverge from production (where supautils creates members as `supabase_admin`).
+
+**Rejected.** (a) Global revoke alone, the PR's first draft: closes `extensions`
+too, so `create extension ... with schema extensions` on a superuser-`postgres`
+database yields members `service_role` cannot call, a local/production split.
+(b) Per-schema revoke in `public`: a no-op (measured, above). (c) Re-grant PUBLIC
+in every existing non-`public` schema by a loop: preserves more, but writes a
+default row per platform schema for a role that creates nothing there, and must
+still exclude `graphql_public` (PostgREST-served); more surface, no measured
+benefit. (d) An event trigger revoking on `CREATE FUNCTION` in `public`: needs
+superuser/supautils support we cannot rely on, and is not testable in PGlite.
+(e) No default change, guard only: leaves each new invoker function client-callable
+until someone extends the definer check to invokers.
+
+**Holds and does not.** Covers functions `postgres` creates; not other roles'
+functions, and not `CREATE OR REPLACE` of an existing function (ACL kept; the
+migration's loop closed all existing ones). Pinned by the migration's own section-5
+assertions and by `supabase/tests/20290601120000_..._test.sql` (public closed,
+`service_role` kept where the platform default grants it, `extensions` open, a
+`create extension hstore` member callable by `service_role`, a new schema closed).
+
 ## Review trail
 
 | Date | Reviewer | Outcome |

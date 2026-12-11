@@ -4,52 +4,55 @@
 -- Runs as a superuser inside a transaction that is rolled back.
 begin;
 
--- Production's shape for spatial_ref_sys (owner supabase_admin grants anon and
--- authenticated full DML; the local bootstrap revokes it). Re-grant it so the
--- write probes below meet the trigger, not a missing grant.
-grant select, insert, update, delete, truncate on public.spatial_ref_sys to anon, authenticated;
+-- Production's shape for spatial_ref_sys: its owner supabase_admin granted
+-- anon, authenticated and service_role full DML (a local bootstrap may not).
+-- Grant it here so every write probe below gets past the ACL and can only be
+-- stopped by the guard trigger -- and the probe checks that it WAS the trigger
+-- (its own message), not a missing grant, since both raise SQLSTATE 42501.
+grant select, insert, update, delete, truncate on public.spatial_ref_sys to anon, authenticated, service_role;
 
 do $$
 declare
   fails text[] := '{}';
   probe int;
   r name;
+  op text;
+  msg text;
   bad text;
   h_after text;
 begin
   select min(srid) into probe from public.spatial_ref_sys;
 
-  -- DB-01: a client role cannot change, delete, add or truncate SRID rows ...
+  -- DB-01: a client role cannot change, delete, add or truncate SRID rows, and
+  --        it is the guard that refuses each one ...
   foreach r in array array['anon', 'authenticated', 'service_role']::name[] loop
-    begin
-      execute format('set local role %I', r);
-      update public.spatial_ref_sys set auth_name = 'x' where srid = probe;
-      fails := fails || format('DB-01: %s updated spatial_ref_sys', r);
-      raise exception using errcode = 'P0001', message = 'undo';
-    exception when insufficient_privilege then null; when raise_exception then null;
-    end;
-    begin
-      execute format('set local role %I', r);
-      delete from public.spatial_ref_sys where srid = probe;
-      fails := fails || format('DB-01: %s deleted from spatial_ref_sys', r);
-      raise exception using errcode = 'P0001', message = 'undo';
-    exception when insufficient_privilege then null; when raise_exception then null;
-    end;
-    begin
-      execute format('set local role %I', r);
-      insert into public.spatial_ref_sys (srid, auth_name, auth_srid, srtext, proj4text)
-        values (990001, 'x', 990001, 'x', 'x');
-      fails := fails || format('DB-01: %s inserted into spatial_ref_sys', r);
-      raise exception using errcode = 'P0001', message = 'undo';
-    exception when insufficient_privilege then null; when raise_exception then null;
-    end;
-    begin
-      execute format('set local role %I', r);
-      truncate public.spatial_ref_sys;
-      fails := fails || format('DB-01: %s truncated spatial_ref_sys', r);
-      raise exception using errcode = 'P0001', message = 'undo';
-    exception when insufficient_privilege then null; when raise_exception then null;
-    end;
+    if not (has_table_privilege(r, 'public.spatial_ref_sys', 'UPDATE')
+            and has_table_privilege(r, 'public.spatial_ref_sys', 'DELETE')
+            and has_table_privilege(r, 'public.spatial_ref_sys', 'INSERT')
+            and has_table_privilege(r, 'public.spatial_ref_sys', 'TRUNCATE')) then
+      fails := fails || format('DB-01 fixture: %s lacks a write grant, so a refusal would prove nothing', r);
+    end if;
+    foreach op in array array['update', 'delete', 'insert', 'truncate'] loop
+      begin
+        execute format('set local role %I', r);
+        execute case op
+          when 'update' then format('update public.spatial_ref_sys set auth_name = %L where srid = %s', 'x', probe)
+          when 'delete' then format('delete from public.spatial_ref_sys where srid = %s', probe)
+          when 'insert' then 'insert into public.spatial_ref_sys (srid, auth_name, auth_srid, srtext, proj4text) '
+                             'values (990001, ''x'', 990001, ''x'', ''x'')'
+          else 'truncate public.spatial_ref_sys'
+        end;
+        fails := fails || format('DB-01: %s could %s spatial_ref_sys', r, op);
+        raise exception using errcode = 'P0001', message = 'undo';
+      exception
+        when insufficient_privilege then
+          get stacked diagnostics msg = message_text;
+          if msg is distinct from format('public.spatial_ref_sys is read-only for role %s', r) then
+            fails := fails || format('DB-01: %s %s was refused, but not by the guard: %s', r, op, msg);
+          end if;
+        when raise_exception then null;
+      end;
+    end loop;
   end loop;
   -- ... while the owner side still can (kept behaviour; the extension needs it).
   begin
@@ -90,13 +93,20 @@ begin
     and (has_function_privilege('anon', p.oid, 'EXECUTE')
       or has_function_privilege('authenticated', p.oid, 'EXECUTE'));
   if bad is not null then fails := fails || ('DB-03: client-executable: ' || left(bad, 300)); end if;
-  -- ... and the client really is refused (not only the catalog).
+  -- ... and the client really is refused (not only the catalog) -- at the
+  --     function's door, not by a table its body reads (both are 42501).
   begin
     set local role anon;
     perform public.tenant_isolation_report();
     fails := fails || 'DB-03: anon executed tenant_isolation_report()'::text;
     raise exception using errcode = 'P0001', message = 'undo';
-  exception when insufficient_privilege then null; when raise_exception then null;
+  exception
+    when insufficient_privilege then
+      get stacked diagnostics msg = message_text;
+      if msg is distinct from 'permission denied for function tenant_isolation_report' then
+        fails := fails || ('DB-03: anon reached tenant_isolation_report() and was stopped inside it: ' || msg);
+      end if;
+    when raise_exception then null;
   end;
   -- ... none is left with a mutable search_path ...
   select string_agg(p.oid::regprocedure::text, ', ') into bad
@@ -127,13 +137,48 @@ begin
   if h_after is null or h_after !~ '^[0-9a-f]{64}$' then
     fails := fails || ('DB-03: wine_signature_hash gave service_role ' || coalesce(h_after, 'NULL'));
   end if;
-  -- ... and a function created from now on is not PUBLIC-executable. (Its
-  --     service_role grant comes from the platform's per-schema default, which
-  --     this local model does not carry, so it is not asserted here.)
+  -- ... and the default for functions postgres creates from now on has the
+  --     scope the migration states (its section 4, last block):
+  --     public -> no PUBLIC EXECUTE; extensions -> PUBLIC EXECUTE as built in;
+  --     a schema created later -> no PUBLIC EXECUTE. The probes are created as
+  --     postgres, the role whose default the migration changed.
+  set local role postgres;
   create function public.zz_client_roles_probe() returns int language sql as 'select 1';
-  if has_function_privilege('anon', 'public.zz_client_roles_probe()', 'EXECUTE') then
-    fails := fails || 'DB-03: a new function is still EXECUTE-able by PUBLIC'::text;
+  if has_function_privilege('anon', 'public.zz_client_roles_probe()', 'EXECUTE')
+     or has_function_privilege('authenticated', 'public.zz_client_roles_probe()', 'EXECUTE') then
+    fails := fails || 'DB-03: a new function in public is still EXECUTE-able by a client role'::text;
   end if;
+  -- Where the platform's per-schema default grants service_role (Supabase does;
+  -- a bare local bootstrap may not), the gateway still gets new functions.
+  if exists (select 1 from pg_default_acl a, aclexplode(a.defaclacl) x
+             where a.defaclrole = 'postgres'::regrole and a.defaclnamespace = 'public'::regnamespace
+               and a.defaclobjtype = 'f' and x.grantee = 'service_role'::regrole)
+     and not has_function_privilege('service_role', 'public.zz_client_roles_probe()', 'EXECUTE') then
+    fails := fails || 'DB-03: a new function in public is not EXECUTE-able by service_role'::text;
+  end if;
+  if exists (select 1 from pg_namespace where nspname = 'extensions') then
+    create function extensions.zz_client_roles_probe() returns int language sql as 'select 1';
+    if not has_function_privilege('authenticated', 'extensions.zz_client_roles_probe()', 'EXECUTE')
+       or not has_function_privilege('service_role', 'extensions.zz_client_roles_probe()', 'EXECUTE') then
+      fails := fails || 'DB-03 scope: a new function in extensions lost the built-in PUBLIC EXECUTE'::text;
+    end if;
+    -- An extension created by postgres (a superuser postgres: local, CI) keeps
+    -- its members callable. hstore is a stand-in that no migration installs.
+    if exists (select 1 from pg_available_extensions where name = 'hstore' and installed_version is null) then
+      create extension hstore with schema extensions;
+      if not has_function_privilege('service_role', 'extensions.akeys(extensions.hstore)', 'EXECUTE') then
+        fails := fails || 'DB-03 scope: create extension in extensions gave service_role no EXECUTE'::text;
+      end if;
+    else
+      raise notice 'hstore not available or already installed: extension-member probe not run';
+    end if;
+  end if;
+  create schema zz_client_roles_probe;
+  create function zz_client_roles_probe.f() returns int language sql as 'select 1';
+  if has_function_privilege('anon', 'zz_client_roles_probe.f()', 'EXECUTE') then
+    fails := fails || 'DB-03 scope: a new function in a new schema is EXECUTE-able by PUBLIC'::text;
+  end if;
+  reset role;
 
   if cardinality(fails) > 0 then
     raise exception 'FAIL (% of them): %', cardinality(fails), array_to_string(fails, ' | ');
