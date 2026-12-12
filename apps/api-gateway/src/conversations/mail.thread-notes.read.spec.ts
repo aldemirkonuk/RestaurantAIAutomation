@@ -49,12 +49,12 @@ describe("GET /mail/thread carries the notes", () => {
     };
   const notesRead = () => named("mail_thread_notes")[0];
 
-  it("staff read the notes of a vendor thread, oldest first, with who wrote them and which are theirs", async () => {
+  it("a manager reads the notes of a vendor thread, oldest first, with who wrote them and which are theirs", async () => {
     fake.answer = thread(
       [letterRow(1, "2026-11-27 12:00:00+00"), letterRow(0, "2026-11-27 09:00:00+00")],
       [stored(), stored({ id: "f0000000-0000-4000-8000-000000000002", written_by: MEHMET, body: "Done" })],
     );
-    const res = await call("GET", `/thread?key=gm%3At1&with=vendor%3A${VENDOR}`, { role: "staff", user: MEHMET });
+    const res = await call("GET", `/thread?key=gm%3At1&with=vendor%3A${VENDOR}`, { role: "manager", user: MEHMET });
     expect(res.status).toBe(200);
     expect(res.body.notesRead).toBe(true);
     expect(res.body.notes).toEqual([
@@ -122,7 +122,7 @@ describe("GET /mail/thread carries the notes", () => {
 
   it("a thread whose letters are all gone still shows its notes, under the person", async () => {
     fake.answer = thread([], [stored()]);
-    const res = await call("GET", `/thread?key=gm%3At1&with=vendor%3A${VENDOR}`, { role: "staff" });
+    const res = await call("GET", `/thread?key=gm%3At1&with=vendor%3A${VENDOR}`, { role: "manager" });
     expect(res.status).toBe(200);
     expect(res.body.messages).toEqual([]);
     expect(res.body.person).toEqual({ key: `vendor:${VENDOR}`, kind: "vendor", providerId: VENDOR, name: "Ali Balık" });
@@ -135,6 +135,26 @@ describe("GET /mail/thread carries the notes", () => {
     const res = await call("GET", `/thread?key=gm%3At1&with=vendor%3A${VENDOR}`);
     expect(res.body.person).toBeNull();
     expect(named("providers")).toHaveLength(0);
+  });
+
+  it("staff read none of the house's notes, on a vendor thread with letters (DD-r114-10)", async () => {
+    fake.answer = thread([letterRow(0, "2026-11-27 09:00:00+00")], [stored()]);
+    const res = await call("GET", `/thread?key=gm%3At1&with=vendor%3A${VENDOR}`, { role: "staff", user: MEHMET });
+    expect(res.status).toBe(200);
+    expect(res.body.messages).toHaveLength(1);
+    expect(res.body.notes).toEqual([]);
+    expect(res.body.notesRead).toBe(true);
+    expect(named("mail_thread_notes")).toHaveLength(0);
+  });
+
+  it("staff open a note-only vendor thread to the empty page, the list's 'never for staff'", async () => {
+    fake.answer = thread([], [stored()]);
+    const res = await call("GET", `/thread?key=gm%3At1&with=vendor%3A${VENDOR}`, { role: "staff" });
+    expect(res.body.messages).toEqual([]);
+    expect(res.body.person).toBeNull();
+    expect(res.body.notes).toEqual([]);
+    expect(res.body.notesRead).toBe(true);
+    expect(named("mail_thread_notes")).toHaveLength(0);
   });
 
   it("a caller who may not read a team thread reads none of its notes", async () => {

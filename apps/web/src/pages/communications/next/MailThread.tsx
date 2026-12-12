@@ -531,10 +531,14 @@ export function MailThread({
     setCleared({ key: threadKey, ids: new Set([...clearedIds, ...arrived.map((m) => m.id)]) });
   };
   // The house's notes, oldest page first like the letters; a new one fades in.
-  const notes = pages
-    .slice()
-    .reverse()
-    .flatMap((p) => p.notes ?? []);
+  // The house's notes are not for staff (DD-r114-10): none is drawn for them,
+  // whatever an older gateway served.
+  const notes = canReply
+    ? pages
+        .slice()
+        .reverse()
+        .flatMap((p) => p.notes ?? [])
+    : [];
   const enteringNotes = useEnteringKeys(notes.map((n) => n.id), threadKey, Boolean(head));
   const addNote = useAddNote(threadKey, withKey);
   const deleteNote = useDeleteNote(threadKey);
