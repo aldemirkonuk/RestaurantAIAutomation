@@ -104,6 +104,27 @@ export class PosWebhookKeysService {
     return key;
   }
 
+  /** Whether the house holds a key, and since when. Never the secret. */
+  async describe(
+    restaurantId: string,
+  ): Promise<{ exists: boolean; provider: string | null; createdAt: string | null; rotatedAt: string | null }> {
+    const { data, error } = await this.db
+      .getClient()
+      .from("pos_webhook_keys")
+      .select("provider, created_at, rotated_at")
+      .eq("restaurant_id", restaurantId)
+      .maybeSingle();
+    if (error) {
+      throw new ServiceUnavailableException("The house's till key could not be read.");
+    }
+    return {
+      exists: !!data,
+      provider: data?.provider ?? null,
+      createdAt: data?.created_at ?? null,
+      rotatedAt: data?.rotated_at ?? null,
+    };
+  }
+
   /** Mint the house's key, or replace it. The secret is returned this once. */
   async mint(restaurantId: string, userId: string | null): Promise<MintedHouseKey> {
     if (!this.crypto.isConfigured) {

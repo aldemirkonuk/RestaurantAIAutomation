@@ -511,6 +511,9 @@
   "POST /pos-hub/keys/:restaurantId (PosHubController.mintKey)": [
     "owner"
   ],
+  "GET /pos-hub/keys/:restaurantId (PosHubController.describeKey)": [
+    "owner"
+  ],
   "POST /pos-hub/import/:restaurantId/day (PosHubController.importDay)": "open",
   "POST /pos-hub/import/:restaurantId (PosHubController.importChecks)": "open",
   "POST /pos-hub/import/:restaurantId/history (PosHubController.importHistory)": "open",

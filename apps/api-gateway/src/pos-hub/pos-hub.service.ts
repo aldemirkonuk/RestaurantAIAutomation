@@ -682,7 +682,6 @@ function scopedSignedPayload(
   return `${providerKey}:${restaurantId}${purpose === "dry-run" ? ":dry-run" : ""}.${body}`;
 }
 
-/** Identity the webhook route claims, and which this must bind the key to. */
 /** r114 onboarding-r114-g1: a signed test payload, read and never written. */
 export interface PosDryRun {
   checks: number;
@@ -702,6 +701,7 @@ const STATUS_MAX_SOURCES = 40;
 /** What a signature is for: `write` books the check, `dry-run` only reads it and signs a different message. */
 export type WebhookPurpose = "write" | "dry-run";
 
+/** Identity the webhook route claims, and which this must bind the key to. */
 export interface WebhookContext {
   provider: string;
   restaurantId: string;
