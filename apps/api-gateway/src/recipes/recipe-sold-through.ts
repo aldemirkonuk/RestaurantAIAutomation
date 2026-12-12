@@ -44,6 +44,10 @@ export interface TillPlace {
   itemName: string;
   category: string | null;
   saleUnit: string | null;
+  /** r115 drinks-g1: serves of the recipe one sale is; null means 1. */
+  servesPerSale: number | null;
+  /** When servesPerSale was set; sales before it counted 1 serve each. */
+  servesPerSaleFrom: string | null;
 }
 
 export type AtTill = { readable: true; lines: TillPlace[]; why?: string } | Unread;
@@ -71,7 +75,7 @@ export async function readTillButtons(client: Client, restaurantId: string, cock
   for (;;) {
     let q = client
       .from("pos_item_mappings")
-      .select("id, source, item_name, category, sale_unit")
+      .select("id, source, item_name, category, sale_unit, serves_per_sale, serves_per_sale_set_at")
       .eq("restaurant_id", restaurantId)
       .eq("cocktail_id", cocktailId);
     if (after) q = q.gt("id", after);
@@ -85,6 +89,8 @@ export async function readTillButtons(client: Client, restaurantId: string, cock
         itemName: String(r.item_name ?? ""),
         category: r.category ?? null,
         saleUnit: r.sale_unit ?? null,
+        servesPerSale: r.serves_per_sale == null ? null : Number(r.serves_per_sale),
+        servesPerSaleFrom: r.serves_per_sale_set_at ?? null,
       });
     }
     if (rows.length < PAGE) break;
