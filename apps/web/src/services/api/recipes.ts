@@ -723,7 +723,21 @@ export interface SoldThrough {
       }
     | SoldGroupUnread;
   atTill:
-    | { readable: true; lines: Array<{ id: string; source: string; itemName: string; category: string | null; saleUnit: string | null }>; why?: string }
+    | {
+        readable: true;
+        lines: Array<{
+          id: string;
+          source: string;
+          itemName: string;
+          category: string | null;
+          saleUnit: string | null;
+          /** r115 drinks-g1: serves of the recipe one sale of the button is; null (or absent on an older gateway) means 1. */
+          servesPerSale?: number | null;
+          /** When servesPerSale was set; sales the till sent before kept what they counted then. */
+          servesPerSaleFrom?: string | null;
+        }>;
+        why?: string;
+      }
     | SoldGroupUnread;
   drawnBy: { component: true } | null;
 }
