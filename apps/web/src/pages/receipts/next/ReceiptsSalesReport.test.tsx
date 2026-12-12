@@ -23,7 +23,7 @@ vi.mock('../../../services/api/documents', async (importOriginal) => {
       // The real list is view=summary: a row carries no `extracted`; only the detail read does.
       list: (opts: { status?: string }) =>
         Promise.resolve(opts.status === 'needs_review' ? [{ ...DOC_REF.current, extracted: undefined }] : []),
-      detail: () => Promise.resolve({ document: DOC_REF.current, lines: [], links: [] }),
+      detail: () => DETAIL.current(),
       priceMoves: () => Promise.resolve({ thresholdPct: 10, lines: [] }),
       vendorPrices: () => Promise.resolve({ paperCurrency: 'TRY', providerId: 'v', notCompared: null, lines: [] }),
       houseCurrency: () => Promise.resolve(null),
@@ -60,6 +60,7 @@ const DOC = {
   extracted: { salesReport: REPORT },
 } as unknown as ProcurementDocument;
 const DOC_REF = vi.hoisted(() => ({ current: null as unknown as ProcurementDocument }));
+const DETAIL = vi.hoisted(() => ({ current: (() => Promise.resolve({})) as () => Promise<unknown> }));
 
 function wrapper({ children }: { children: ReactNode }) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -79,6 +80,7 @@ async function openFirstDoc() {
 let post: MockInstance;
 beforeEach(() => {
   DOC_REF.current = DOC;
+  DETAIL.current = () => Promise.resolve({ document: DOC_REF.current, lines: [], links: [] });
   api.role.current = 'owner';
   post = vi.spyOn(apiClient, 'post');
 });
@@ -135,6 +137,28 @@ describe('the till report card', () => {
     fireEvent.click(button);
     expect(post).not.toHaveBeenCalled();
     expect(screen.getByTestId('till-report').textContent).toMatch(/do not tie/);
+  });
+
+  it('while the reading is pending the card states nothing about the report, and holds its height', async () => {
+    const { extracted: _e, ...summary } = DOC as unknown as Record<string, unknown>;
+    DOC_REF.current = summary as unknown as ProcurementDocument;
+    DETAIL.current = () => new Promise(() => {});
+    render(<ReceiptsNext />, { wrapper });
+    await openFirstDoc();
+    const pending = await screen.findByTestId('till-report-pending');
+    expect(pending.style.minHeight).toBe('220px');
+    expect(document.body.textContent).not.toMatch(/holds no till report/);
+    expect(screen.queryByRole('button', { name: 'Bring this day in' })).toBeNull();
+  });
+
+  it('a failed read is said as a failed read, not as a paper with no report', async () => {
+    const { extracted: _e, ...summary } = DOC as unknown as Record<string, unknown>;
+    DOC_REF.current = summary as unknown as ProcurementDocument;
+    DETAIL.current = () => Promise.reject(new Error('boom'));
+    render(<ReceiptsNext />, { wrapper });
+    await openFirstDoc();
+    expect(await screen.findByText(/till report could not be read/)).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/holds no till report/);
   });
 
   it('staff see no till report card', async () => {
