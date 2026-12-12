@@ -130,6 +130,12 @@ to those would put a moving cutting somewhere the announcement says it is not.
   are marks on the paper, painted at their final width from the first frame, like
   a goal's schedule tick: no `rp-grow`, and a sort moves the row, bar and figure
   together at once. Reduced motion: nothing to remove.
+- **A running total paints settled.** The till's "Running total" (r114 g3) is
+  a line, so by the house line rule it is drawn at its final shape from the first
+  frame: no `rp-grow`, no sweep. Its compared prior is the same `.rp-prior` dashed
+  line and draws once by `rp-prior-draw` when compare is switched on; a re-read
+  does not replay it. Switching Takings and Checks swaps the line outright, and so
+  does today's dashed part point. Reduced motion: the prior is shown at once.
 - **Reduced motion**: the ruling, the lift, the ink states and the working
   expansion have their transitions removed outright; the skeleton sheen stops
   and the static bar remains; the two WAAPI motions land on their end state

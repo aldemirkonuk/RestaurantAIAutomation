@@ -32,7 +32,8 @@ import {
   weekdayIndex,
 } from './rp-format';
 import { analysis, arr, compareMode, obj, str, type Compare } from './rp-spec';
-import type { Cat, CatSeries, Cell, MatrixSeries, Measure, TableSpec } from './rp-view';
+import type { AnalysisView, Cat, CatSeries, Cell, MatrixSeries, Measure, TableSpec } from './rp-view';
+import { gapAtLastWholeDay, gapWords, runningOf } from './rp-running';
 import { halfWords, readStretch, stretchWords } from './rp-stretch';
 import { TRAIL_DAYS, startsLate, trailingAverage, trendTip } from './rp-till-trend';
 import { bucketPrior, bucketTill, grainOf } from './rp-grain';
@@ -430,7 +431,7 @@ export function splitTill(w: TillWindow, days: number): TillWindow {
       from: before[0],
       to: before[before.length - 1],
       revenue: sumKnown(was.map((d) => d.revenue)),
-      dailySeries: was.map((d) => ({ date: d.date, revenue: d.revenue })),
+      dailySeries: was.map((d) => ({ date: d.date, revenue: d.revenue, checks: d.checks })),
       unpriced: priorUnpriced,
     },
   };
@@ -514,7 +515,8 @@ const till = analysis<TillWindow>({
   // The till's takings are a sales figure (ADR 0298 decision 9, ADR 0348):
   // staff keep the page, and this register is held back for them, never asked.
   readers: ['owner', 'manager'],
-  graphs: ['area', 'line', 'bars', 'combo', 'heatmap', 'table', 'figure'],
+  // 'running' (r114 g3): always by day, so the card hides the grain pill for it (Cutting.tsx).
+  graphs: ['area', 'line', 'running', 'bars', 'combo', 'heatmap', 'table', 'figure'],
   graphNote:
     'This is the one register with a date on every row, so it is the one that can be a heat map: weekday against week. Bars and a line put each day’s takings beside its checks or its average check, each on its own axis, or beside the average trading day of the 7 days to it, on the takings’ own axis. No scatter — a day’s checks and its takings move together by construction, so a scatter would only draw that.',
   // With compare on, the card's Checks and Average come from the N-day read it shows
@@ -824,12 +826,88 @@ const till = analysis<TillWindow>({
             ? `${w.dailySeries.length} of the ${w.days} days in the window rang up a check; the rest are absent rather than zero.`
             : undefined,
       }));
+    // "Running total" (r114 g3): by day whatever the grain, and only measures that sum. The prior is
+    // laid slot for slot; across uneven coverage its takings would not cover the same checks, so that
+    // line is left out and said, as is a prior the till only partly covers (`priorBeganAt`).
+    const getRunning = once((): NonNullable<AnalysisView['running']> => {
+      const nowDays = new Map(w.dailySeries.map((d) => [d.date, d]));
+      const priorDays = new Map((w.prior?.dailySeries ?? []).map((d) => [d.date, d]));
+      const priorSpan = ctx.compare && w.prior ? daysBetween(w.prior.from, w.prior.to) : null;
+      const began =
+        ctx.compare && w.priorBeganAt
+          ? `The window before is not drawn: the till's first check is on ${shortDay(w.priorBeganAt)}, inside it.`
+          : null;
+      const last = shown.length - 1;
+      type Day = { revenue: number | null; checks?: number | null } | undefined;
+      const line = (
+        key: 'takings' | 'checks',
+        label: string,
+        unit: string,
+        format: (v: number) => string,
+        of: (d: Day) => number | null | undefined,
+        priorWhy: string | null,
+      ) => {
+        // Only the line drawn is built: offering the drawing reads the keys alone (Cutting.tsx `offered`).
+        const built = once(() => {
+          const r = runningOf(shown, (date) => of(nowDays.get(date)), priorWhy ? null : priorSpan, (date) => of(priorDays.get(date)));
+          const gap = gapAtLastWholeDay(r);
+          const series: CatSeries = {
+            data: shown.map((date, i) => ({
+              label: shortDay(date),
+              value: r.now[i],
+              ...(r.prior ? { prior: r.prior[i] } : {}),
+              full: i === last ? `${shortDay(date)} · so far today` : shortDay(date),
+              // Today is still trading: its point rides the dashed part segment, never the solid line.
+              ...(i === last && last > 0 ? { part: true } : {}),
+            })),
+            ...(r.prior ? { priorLabel: `the prior ${w.days} days, summed the same way` } : {}),
+            xLabel: 'day',
+            yLabel: unit,
+            unit,
+            format,
+          };
+          return { series, said: [...(priorWhy ? [priorWhy] : []), ...(gap ? [gapWords(gap, format)] : [])] };
+        });
+        return {
+          key,
+          label,
+          get series() {
+            return built().series;
+          },
+          get said() {
+            return built().said;
+          },
+        };
+      };
+      const uneven = unpriced > 0 || (w.prior?.unpriced ?? 0) > 0;
+      const takingsWhy =
+        began ??
+        (priorSpan && uneven
+          ? `The window before is not drawn: ${countOf(unpriced, 'check', 'checks')} in this window and ${countOf(w.prior?.unpriced ?? 0, 'check', 'checks')} in the prior carried no total, so the two lines would not cover the same checks.`
+          : priorSpan && w.prior?.revenue == null
+            ? 'The window before is not drawn: none of its days could be stated.'
+            : null);
+      const checksWhy =
+        began ??
+        (priorSpan && [...priorDays.values()].some((d) => d.checks == null)
+          ? 'The window before is not drawn: its days carry no check count.'
+          : null);
+      const lines: NonNullable<AnalysisView['running']> = [];
+      if (w.revenue != null)
+        lines.push(line('takings', 'Takings', 'taken so far', (v) => money(v, 'compact'), (d) => d?.revenue, takingsWhy));
+      if (counted && w.dailySeries.length > 0)
+        lines.push(line('checks', 'Checks', 'checks so far', (v) => figure(v), (d) => d?.checks, checksWhy));
+      return lines;
+    });
     return {
       get cats() {
         return getCats();
       },
       get matrix() {
         return getMatrix();
+      },
+      get running() {
+        return getRunning();
       },
       get table() {
         return getTable();
