@@ -5415,6 +5415,17 @@ describe("MenusService.importMenuFromUrl -- a menu read from a link (r110 menu-r
         expect(tables.restaurant_menus).toHaveLength(rows);
         expect(scan.parseTextWithWarnings).not.toHaveBeenCalled();
       });
+
+      it("a sheet published as a Web page (/pubhtml) answers a table of lines: it is read as page text, not refused", async () => {
+        const PUBHTML = "https://docs.google.com/spreadsheets/d/e/2PACX-abc/pubhtml";
+        const table = "<html><body><table>" + "<tr><td>Opus One 2019</td><td>420</td></tr>".repeat(40) + "</table></body></html>";
+        const { tables, service } = sheet([{ bytes: Buffer.from(table), contentType: "text/html", kind: "html", finalUrl: PUBHTML }]);
+        const rows = tables.restaurant_menus.length;
+        const r = await service.importMenuFromUrl("rest-1", "user-1", PUBHTML);
+        expect(r.reading).toBe(true);
+        expect(tables.restaurant_menus).toHaveLength(rows + 1);
+        await service.whenRead(r.menuId);
+      });
     });
 
     it("a database with no source_url column still lists the menus, and no row offers a check", async () => {
