@@ -282,6 +282,8 @@ export interface MailThreadRow {
   subject: string | null;
   /** With no subject, the first letter's words (r114 mail-r113-3); absent from an older gateway. */
   firstWords?: string | null;
+  /** With `q=`: whether a letter of this thread holds the words (r114 mail-gap g1); absent when unknown. */
+  hit?: boolean;
   /** The house has notes on this thread and no letter (r114 mail-r113-3); never sent to staff. */
   notesOnly?: boolean;
   messageCount: number;
@@ -311,6 +313,11 @@ export interface MailThreadRow {
 export interface MailThreadsPage {
   person: MailPersonRef | null;
   threads: MailThreadRow[];
+  /**
+   * With `q=`: every thread key of the person whose letters hold the words, over all pages (r114 mail-gap g1).
+   * Null when that read failed, which is not "no thread holds them"; absent with no `q=`.
+   */
+  hits?: string[] | null;
   next: string | null;
 }
 
