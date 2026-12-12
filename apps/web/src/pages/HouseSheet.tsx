@@ -257,7 +257,7 @@ export default function HouseSheet() {
         <input
           type="file"
           accept=".csv,text/csv"
-          className="mt-2 block w-full text-sm"
+          className="mt-2 block min-h-11 w-full text-sm"
           onChange={(e) => void pick(e.target.files?.[0])}
         />
       </label>
@@ -484,7 +484,7 @@ function Page({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-screen bg-[#fbfaf7] text-[#211f1b]">
       <header className="h-14 border-b border-[#211f1b]/15 bg-white px-5 flex items-center justify-between">
-        <Link to="/" aria-label="Mudavym, the desk">
+        <Link className="inline-flex min-h-11 min-w-11 items-center" to="/" aria-label="Mudavym, the desk">
           <BrandMark size={24} alt="" />
         </Link>
         <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-[#6d685f]">The house</span>
