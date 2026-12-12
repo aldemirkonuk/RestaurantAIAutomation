@@ -823,7 +823,7 @@ function Desk({
                     <div className="rp-row" style={{ gap: 4 }}>
                       <button
                         type="button"
-                        className="rp-mini rp-ink rp-focus rp-no-drag"
+                        className="rp-mini rp-ink rp-focus rp-no-drag rp-hit"
                         aria-label={`Ask the book which analysis shows ${g.name}`}
                         disabled={desk.asking === g.id}
                         onClick={() => desk.ask(g.id, g.name)}
@@ -833,7 +833,7 @@ function Desk({
                       </button>
                       <button
                         type="button"
-                        className="rp-mini rp-ink rp-focus rp-no-drag"
+                        className="rp-mini rp-ink rp-focus rp-no-drag rp-hit"
                         aria-label={`Edit ${g.name}`}
                         onClick={() => setEditing(g.id)}
                       >
@@ -842,7 +842,7 @@ function Desk({
                       </button>
                       <button
                         type="button"
-                        className="rp-mini rp-ink rp-focus rp-no-drag"
+                        className="rp-mini rp-ink rp-focus rp-no-drag rp-hit"
                         aria-label={`Archive ${g.name}`}
                         disabled={desk.busy === g.id}
                         onClick={() => desk.archive(g.id)}
