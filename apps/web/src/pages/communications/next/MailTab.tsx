@@ -26,6 +26,7 @@
  * `?senders=open` opens that register, which is where those notices link.
  */
 
+import { MailNoticeAct } from '../../../components/notifications/MailNoticeAct';
 import { type CSSProperties, lazy, type ReactNode, Suspense, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { MailForward } from './Compose/ForwardBits';
 import { ReplyHoldsContext } from './held-words';
@@ -1267,6 +1268,7 @@ export function MailTab({
               Mail setup
             </button>
           )}
+          <MailNoticeAct />
         </p>
         {!setup && (
           // A fixed-height slot, there before it is used, so a polite reader hears it and nothing below moves.
