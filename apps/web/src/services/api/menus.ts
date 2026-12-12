@@ -681,6 +681,10 @@ export interface TillCoverage {
   judgedKinds: Array<'kitchen' | 'drink'>
   unjudgedKinds: Array<'kitchen' | 'drink'>
   notRungWhy: string | null
+  /** Lines of a judged kind on the menu 14 days or more; 0 means none could be called not rung. */
+  judgedLines: number
+  /** Lines of a judged kind whose start is not known. */
+  unknownAge: number
 }
 
 export async function getTillCoverage(restaurantId: string): Promise<TillCoverage> {

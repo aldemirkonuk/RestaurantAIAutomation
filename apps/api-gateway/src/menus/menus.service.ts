@@ -1920,11 +1920,13 @@ export class MenusService {
         judgedKinds: [],
         unjudgedKinds: [],
         notRungWhy: null,
+        judgedLines: 0,
+        unknownAge: 0,
       };
     }
     const { data, error } = await this.dbService.supabase
       .from("restaurant_menus")
-      .select("made_current_at")
+      .select("made_current_at, created_at")
       .eq("id", menu.menuId)
       .eq("restaurant_id", restaurantId)
       .maybeSingle();
@@ -1936,7 +1938,10 @@ export class MenusService {
       read = await readTillCoverage(this.dbService.supabase, restaurantId, now);
       this.coverageCache.set(restaurantId, { at: now.getTime(), value: read });
     }
-    const madeCurrentAt = (data as { made_current_at?: unknown } | null)?.made_current_at;
+    // made_current_at was never backfilled (migration 20260922230700), so a menu that was
+    // current before ADR 0193 has none: its own created_at is when it began.
+    const row = data as { made_current_at?: unknown; created_at?: unknown } | null;
+    const madeCurrentAt = row?.made_current_at ?? row?.created_at;
     return {
       menuId: menu.menuId,
       ...zone,

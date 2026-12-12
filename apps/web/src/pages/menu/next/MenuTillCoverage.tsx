@@ -51,7 +51,9 @@ export function coverageWords(t: TillCoverage): string[] {
     out.push(
       shown.length > 0
         ? `Not rung since ${since}: ${shown.join(', ')}${more(t.notRung.length - shown.length)}.`
-        : `Every line on the menu for 14 days or more rang since ${since}.`,
+        : t.judgedLines === 0
+          ? 'No line has been on the menu 14 days yet (or its start is not known), so none is called not rung.'
+          : `Every line on the menu for 14 days or more rang since ${since}.`,
     );
   }
   for (const k of t.unjudgedKinds) {
