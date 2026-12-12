@@ -85,14 +85,10 @@ import {
   type RegisterVM,
 } from './useCellarNextData';
 
-<<<<<<< HEAD
 const LEFT_WORDS: Record<LeftOutReason, string> = { noCost: 'No cost', noPrice: 'No price', unread: 'Unread lines' };
-||||||| b13c9091d
-=======
 // "At the bar" (r114 drinks-g2): its code is fetched the first time it is pressed, not with the list.
 const AtTheBar = lazyWithRefresh(() => import('./recipe/AtTheBar'));
 export const BAR_LOAD_FAILED = 'The bar view could not be opened. Reload the page and try again.';
->>>>>>> fa7daf88fb252791d4dbee07b7983cfc12815578
 
 interface Draft extends Omit<CocktailInput, 'price'> {
   name?: string;
@@ -917,15 +913,11 @@ export default function CocktailRegister({
               <ExportMenu variant="soft" size="sm" label="Export" count={rows.length} onExport={exportList} title="Export the drinks shown, in the order shown" />
               <RecipeBook />
               <LearnSpecs />
-<<<<<<< HEAD
               <SpendByGood />
-||||||| b13c9091d
-=======
               <button type="button" className="cl-btn cl-focus" onClick={() => setBarOpen(true)} data-testid="bar-open">
                 <GlassWater size={13} aria-hidden />
                 At the bar
               </button>
->>>>>>> fa7daf88fb252791d4dbee07b7983cfc12815578
               <PlanPrep />
             </div>
             <div style={{ marginTop: 12, overflowX: 'auto', border: '1px solid var(--paper-2)', borderRadius: 10 }}>
