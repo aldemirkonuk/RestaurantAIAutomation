@@ -90,3 +90,17 @@ describe('Start from another of your houses', () => {
     expect(goodsOnly[0]).toBe('Started from A: 14 goods, 0 menus (0 lines) and 1 vendor.')
   })
 })
+
+describe('r115 onb-6 F3: focus follows the pressed button', () => {
+  it('[REVERT-FAILS] lands on the result once the offer is gone, not on the body', async () => {
+    render(<StartFromHouse houseId={NEW} role="owner" empty onStarted={() => {}} />)
+    const button = await screen.findByRole('button', { name: 'Start from Ege Kadıköy' })
+    button.focus()
+    await act(async () => {
+      fireEvent.click(button)
+    })
+    const done = screen.getByTestId('start-from-done')
+    expect(done.getAttribute('role')).toBe('status')
+    expect(document.activeElement).toBe(done)
+  })
+})

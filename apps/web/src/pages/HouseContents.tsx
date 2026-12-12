@@ -417,14 +417,6 @@ export default function HouseContents() {
           </div>
         )}
 
-        {/* r114-4: an empty house can start from another of the owner's. */}
-        <StartFromHouse
-          houseId={user?.restaurantId || getActiveRestaurantId()}
-          role={user?.role}
-          empty={menuStanding === 'none'}
-          onStarted={lookAgain}
-        />
-
         <div className="mt-12 divide-y divide-[#211f1b]/15 border-y border-[#211f1b]/15">
           <div className="py-6">
             <p className="text-xs uppercase tracking-wider text-[#6d685f]">Menu</p>
@@ -798,6 +790,16 @@ export default function HouseContents() {
             </>
           )}
         </div>
+
+        {/* r114-4: an empty house can start from another of the owner's. r115 onb-6: below the rows, because
+            it mounts after GET /organizations/branches answers; above them it pushed every row down
+            (CLS 0.2438 at 375), and a first-house owner, for whom it never shows, would see a gap. */}
+        <StartFromHouse
+          houseId={user?.restaurantId || getActiveRestaurantId()}
+          role={user?.role}
+          empty={menuStanding === 'none'}
+          onStarted={lookAgain}
+        />
 
         {vendorRead !== 'reading' && (
         <Link

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { apiClient, getErrorMessage } from '../../services/api/client'
 
 /** What POST /organizations/locations/:newId/start-from/:sourceId answered (StartedHouse). */
@@ -65,6 +65,13 @@ export function StartFromHouse({
   const [sending, setSending] = useState(false)
   const [refusal, setRefusal] = useState<string | null>(null)
   const [started, setStarted] = useState<{ source: string; result: StartedHouse } | null>(null)
+  const done = useRef<HTMLElement>(null)
+
+  // The button that was pressed unmounts with the offer; focus would fall to the body. It lands on the
+  // result instead, which is a status, so a screen reader reads it.
+  useEffect(() => {
+    if (started) done.current?.focus()
+  }, [started])
 
   useEffect(() => {
     if (!offered) return
@@ -86,7 +93,7 @@ export function StartFromHouse({
 
   if (started) {
     return (
-      <section className="mt-8" data-testid="start-from-done" role="status">
+      <section ref={done} tabIndex={-1} className="mt-8 outline-none" data-testid="start-from-done" role="status">
         {sayStarted(started.source, started.result).map((line, i) => (
           <p key={i} className={i === 0 ? 'font-serif text-xl' : 'mt-1 text-sm text-[#6d685f]'}>
             {line}
