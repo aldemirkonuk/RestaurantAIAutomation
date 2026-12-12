@@ -412,7 +412,9 @@ export default function ItemCards({ row, uom, kind, canManage, currency, figures
         figure={
           unsold
             ? 'Not known'
-            : row.runway !== null
+            : row.coverUncounted
+              ? 'Not counted yet'
+              : row.runway !== null
               ? `${fmtCount(Math.round(row.runway))} days`
               : counted
                 ? 'Not running down'
@@ -421,7 +423,9 @@ export default function ItemCards({ row, uom, kind, canManage, currency, figures
         source={
           (unsold
             ? 'On hand divided by usage a day; its use is measured once it has been counted twice.'
-            : counted
+            : row.coverUncounted
+              ? 'On hand divided by usage a day, once its stock has been counted or received at the door.'
+              : counted
               ? `On hand less what was used since the last count${row.usageUntil ? ` (${shortDate(row.usageUntil)})` : ''}, at its usage a day between its last counts.`
               : 'On hand divided by usage a day.') +
           (withArriving ? ` ${withArriving}` : '') +
