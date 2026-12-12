@@ -30,7 +30,7 @@ export const DRINK_WORDS: HouseWords = {
   one: 'title',
   map: 'Cellar map',
   many: 'titles',
-  search: 'Search titles, producers, grapes',
+  search: 'Search titles, producers, grapes, recipes',
   bottles: true,
 };
 
@@ -39,7 +39,7 @@ export const GOODS_WORDS: HouseWords = {
   one: 'good',
   map: 'Stock room map',
   many: 'goods',
-  search: 'Search goods',
+  search: 'Search goods, recipes',
   bottles: false,
 };
 

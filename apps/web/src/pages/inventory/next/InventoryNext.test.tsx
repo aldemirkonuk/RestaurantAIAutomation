@@ -287,7 +287,7 @@ describe('search ignores accents and folds the Turkish i', () => {
       rows: [row({ id: 'a', name: 'Château Musar' }), row({ id: 'b', name: 'İstanbul Kırmızı' })],
     });
     renderPage();
-    fireEvent.change(screen.getByPlaceholderText('Search titles, producers, grapes'), { target: { value: 'istanbul' } });
+    fireEvent.change(screen.getByPlaceholderText('Search titles, producers, grapes, recipes'), { target: { value: 'istanbul' } });
     expect(screen.queryByTestId('inv-row-a')).toBeNull();
     expect(screen.getByTestId('inv-row-b')).toBeTruthy();
   });
@@ -1192,7 +1192,7 @@ describe('counts read with grouped digits, as money does (INV-W33)', () => {
     expect(ok).toHaveBeenLastCalledWith('Exported 1,001 rows');
     fireEvent.click(within(chips).getByRole('button', { name: /^Out 1,000$/ }));
     expect(screen.getByTestId('inventory-footer').textContent).toContain('1,000 of 1,001 titles are listed (Out)');
-    fireEvent.change(screen.getByPlaceholderText('Search titles, producers, grapes'), { target: { value: 'zzzz' } });
+    fireEvent.change(screen.getByPlaceholderText('Search titles, producers, grapes, recipes'), { target: { value: 'zzzz' } });
     expect(document.body.textContent).toContain('1,001 titles are on the books.');
     ok.mockRestore();
   }, 20000);
@@ -1303,7 +1303,7 @@ describe('INV-W38 — the view is the URL', () => {
     const seen = renderAt('/inventory?wine=istanbul');
     expect(screen.queryByTestId('inv-row-a')).toBeNull();
     expect(screen.getByTestId('inv-row-b')).toBeTruthy();
-    expect((screen.getByPlaceholderText('Search titles, producers, grapes') as HTMLInputElement).value).toBe('istanbul');
+    expect((screen.getByPlaceholderText('Search titles, producers, grapes, recipes') as HTMLInputElement).value).toBe('istanbul');
     fireEvent.click(screen.getByTestId('inv-row-b').querySelector('button[aria-expanded]')!);
     expect(new URLSearchParams(seen.search).get('q')).toBe('istanbul');
     expect(new URLSearchParams(seen.search).has('wine')).toBe(false);
@@ -1582,11 +1582,11 @@ describe('INV-W38 — the view is the URL', () => {
   it('keeps what a person narrowed to in the URL, and drops it again at the default', () => {
     mock.data = data({ rows: two() });
     const seen = renderAt('/inventory');
-    fireEvent.change(screen.getByPlaceholderText('Search titles, producers, grapes'), { target: { value: 'ankara' } });
+    fireEvent.change(screen.getByPlaceholderText('Search titles, producers, grapes, recipes'), { target: { value: 'ankara' } });
     fireEvent.click(screen.getByRole('button', { name: 'Cellar map' }));
     expect(Object.fromEntries(new URLSearchParams(seen.search))).toEqual({ q: 'ankara', view: 'map' });
     fireEvent.click(screen.getByRole('button', { name: 'Table' }));
-    fireEvent.change(screen.getByPlaceholderText('Search titles, producers, grapes'), { target: { value: '' } });
+    fireEvent.change(screen.getByPlaceholderText('Search titles, producers, grapes, recipes'), { target: { value: '' } });
     expect(seen.search).toBe('');
   });
 
@@ -1746,7 +1746,7 @@ describe('row selection, ported from the legacy table (re-gate 2026-10-31)', () 
   it('select-all ticks only the titles listed now, and a second press clears them', () => {
     mock.data = data({ rows: three() });
     renderPage();
-    fireEvent.change(screen.getByPlaceholderText('Search titles, producers, grapes'), { target: { value: 'gamma' } });
+    fireEvent.change(screen.getByPlaceholderText('Search titles, producers, grapes, recipes'), { target: { value: 'gamma' } });
     fireEvent.click(screen.getByRole('checkbox', { name: 'Select every listed title' }));
     expect(screen.getByTestId('inventory-selbar').textContent).toContain('1 selected');
     expect((screen.getByRole('checkbox', { name: 'Select Gamma' }) as HTMLInputElement).checked).toBe(true);
@@ -1885,7 +1885,7 @@ describe('row selection, ported from the legacy table (re-gate 2026-10-31)', () 
     mock.data = data({ rows: three() });
     renderPage();
     tick('Alpha');
-    fireEvent.change(screen.getByPlaceholderText('Search titles, producers, grapes'), { target: { value: 'alpha' } });
+    fireEvent.change(screen.getByPlaceholderText('Search titles, producers, grapes, recipes'), { target: { value: 'alpha' } });
     expect(screen.queryByTestId('inventory-selbar')).toBeNull();
   });
 });
@@ -1945,7 +1945,7 @@ describe('the rest of the census: keys, realtime, POS queue, count-sheet notes (
   it('Cmd/Ctrl+A selects every listed title and Escape clears them, never while typing', () => {
     mock.data = data({ rows: three() });
     renderPage();
-    fireEvent.keyDown(screen.getByPlaceholderText('Search titles, producers, grapes'), { key: 'a', metaKey: true });
+    fireEvent.keyDown(screen.getByPlaceholderText('Search titles, producers, grapes, recipes'), { key: 'a', metaKey: true });
     expect(screen.queryByTestId('inventory-selbar')).toBeNull();
     fireEvent.keyDown(document.body, { key: 'a', ctrlKey: true });
     expect(screen.getByTestId('inventory-selbar').textContent).toContain('2 selected');
@@ -2108,7 +2108,7 @@ describe('a house of goods is not a cellar', () => {
     expect(text).toContain('The stock room · Inventory');
     expect(screen.getByTestId('inventory-read-sentence').textContent).toMatch(/^2 goods\./);
     expect(screen.getByTestId('inventory-read-sentence').textContent).not.toMatch(/bottle|title/);
-    expect(screen.getByPlaceholderText('Search goods')).toBeTruthy();
+    expect(screen.getByPlaceholderText('Search goods, recipes')).toBeTruthy();
     expect(screen.getByTestId('inventory-footer').textContent).toContain('All 2 of 2 goods are listed');
     expect(text).not.toMatch(/cellar|titles|every title/i);
     expect(screen.getByRole('table', { name: 'The book: every good on hand' })).toBeTruthy();
@@ -2143,7 +2143,7 @@ describe('a house of goods is not a cellar', () => {
   it('says the no-match line in goods', () => {
     mock.data = data({ rows: [flour(), sugar()], rawItems: goods });
     renderPage();
-    fireEvent.change(screen.getByPlaceholderText('Search goods'), { target: { value: 'zzzz' } });
+    fireEvent.change(screen.getByPlaceholderText('Search goods, recipes'), { target: { value: 'zzzz' } });
     expect(document.body.textContent).toContain('No good matches this search and these filters; 2 goods are on the books.');
   });
 
@@ -2239,7 +2239,7 @@ describe('a house of goods is not a cellar', () => {
     mock.data = data({ rows: [row({ id: 'a', name: 'Ankara Red' }), row({ id: 'b', name: 'Kalecik' })], rawItems: [] });
     renderPage();
     expect(document.body.textContent).toContain('The cellar · Inventory');
-    expect(screen.getByPlaceholderText('Search titles, producers, grapes')).toBeTruthy();
+    expect(screen.getByPlaceholderText('Search titles, producers, grapes, recipes')).toBeTruthy();
     expect(screen.getByTestId('inventory-read-sentence').textContent).toMatch(/^2 titles, .*bottle/);
   });
 });
@@ -2471,5 +2471,45 @@ describe('the table css', () => {
     expect(phone).toMatch(/\.iv-table tbody tr\s*\{[^}]*content-visibility:\s*auto;[^}]*contain-intrinsic-size:\s*auto 56px/);
     // and nowhere outside it
     expect(css.slice(0, head) + css.slice(end)).not.toMatch(/content-visibility/);
+  });
+});
+
+describe('search finds goods by the recipe that uses them (r114 inventory-g4)', () => {
+  const gin = () => row({ id: 'gin', wineId: null, name: 'London Dry Gin', producer: null, vintage: null, type: null, kind: null });
+  const lime = () => row({ id: 'lime', wineId: null, name: 'Lime', producer: null, vintage: null, type: null, kind: null });
+  const goods = [
+    { id: 'gin', kind: 'drink', uom: 'ml', display_name: 'London Dry Gin' },
+    { id: 'lime', kind: 'food', uom: 'each', display_name: 'Lime' },
+  ];
+  const names: Record<string, string[]> = { gin: ['Negroni', 'Gin Sour'] };
+
+  it("typing 'negroni' lists the gin with 'In Negroni' under its name, and not the lime", () => {
+    mock.data = data({ rows: [gin(), lime()], rawItems: goods, recipeNamesOf: (id: string) => names[id] ?? [], recipesRead: 'ready' });
+    renderPage();
+    fireEvent.change(screen.getByPlaceholderText('Search titles, producers, grapes, recipes'), { target: { value: 'negroni' } });
+    const notes = screen.getAllByTestId('inv-recipe-note');
+    expect(notes.map((n) => n.textContent)).toEqual(['In Negroni']);
+    expect(screen.queryByRole('checkbox', { name: 'Select Lime' })).toBeNull();
+    expect(screen.getByRole('checkbox', { name: 'Select London Dry Gin' })).toBeTruthy();
+    expect(screen.queryByTestId('inv-search-recipes-unread')).toBeNull();
+  });
+
+  it('a row found by its own name carries no recipe note', () => {
+    mock.data = data({ rows: [gin(), lime()], rawItems: goods, recipeNamesOf: (id: string) => names[id] ?? [], recipesRead: 'ready' });
+    renderPage();
+    fireEvent.change(screen.getByPlaceholderText('Search titles, producers, grapes, recipes'), { target: { value: 'london' } });
+    expect(screen.queryByTestId('inv-recipe-note')).toBeNull();
+  });
+
+  it('an unread use-counts says so once, and the no-match line names its own-name search, never an empty match', () => {
+    mock.data = data({ rows: [gin(), lime()], rawItems: goods, recipeNamesOf: null, recipesRead: 'unread', useCountsRead: 'unread' });
+    renderPage();
+    expect(screen.queryByTestId('inv-search-recipes-unread')).toBeNull(); // nothing typed: nothing to say
+    fireEvent.change(screen.getByPlaceholderText('Search titles, producers, grapes, recipes'), { target: { value: 'negroni' } });
+    expect(screen.getAllByTestId('inv-search-recipes-unread').map((n) => n.textContent)).toEqual([
+      'Recipes could not be read, so search finds goods by their own names.',
+    ]);
+    expect(document.body.textContent).toContain('No title matches this search by its own names and these filters');
+    expect(screen.queryByTestId('inv-recipe-note')).toBeNull();
   });
 });

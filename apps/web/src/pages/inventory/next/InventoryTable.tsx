@@ -190,6 +190,11 @@ const TableRow = memo(function TableRow(p: TableRowProps) {
                           {[row.producer, row.vintage === null ? null : String(row.vintage)].filter(Boolean).join(' · ')}
                         </span>
                       ) : null}
+                      {row.recipeNote ? (
+                        <span className="iv-producer" data-testid="inv-recipe-note">
+                          {row.recipeNote}
+                        </span>
+                      ) : null}
                     </button>
                     <NameHint inventoryId={row.id} />
                   </td>

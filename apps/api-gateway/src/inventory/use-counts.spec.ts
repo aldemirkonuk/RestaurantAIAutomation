@@ -53,7 +53,7 @@ function seed() {
 describe("ItemUseCountsService (r105 g5)", () => {
   it("counts each current recipe once, and leaves out old versions and deleted drinks", async () => {
     const { svc } = seed();
-    expect(await svc.counts(A)).toEqual({ counts: { gin: 2, campari: 1 } });
+    expect((await svc.counts(A)).counts).toEqual({ gin: 2, campari: 1 });
   });
 
   it("a legacy row of a cocktail that has a current version is superseded, not counted (recipe sheet rule)", async () => {
@@ -105,7 +105,7 @@ describe("ItemUseCountsService (r105 g5)", () => {
       q.then = (res: any, rej: any) => then((r: any) => { read += Array.isArray(r.data) ? r.data.length : 0; return res(r); }, rej);
       return q;
     };
-    expect(await svc.counts(A)).toEqual({ counts: { gin: 2, campari: 1 } });
+    expect((await svc.counts(A)).counts).toEqual({ gin: 2, campari: 1 });
     // house A's live cocktail c-sour has two rows (i1, i2); nothing of the 1,200 catalogue rows is read.
     expect(read).toBe(2);
   });
@@ -224,5 +224,67 @@ describe("the list's count is the drawer's Used in (r110 inventory-6)", () => {
     const { counts, drawer } = await bothWays(db, svc);
     expect(drawer.tonic).toBeUndefined();
     expect(counts).toEqual(drawer);
+  });
+});
+
+describe("ItemUseCountsService names the recipes, for search by recipe (r114 inventory-g4)", () => {
+  function named() {
+    const { db, svc } = seed();
+    const nameOf: Record<string, Record<string, unknown>> = {
+      "c-sour": { name: "Gin Sour" },
+      "c-old": { name: "negroni_v1", display_name: "Negroni" },
+      "c-gone": { name: "Gimlet" },
+      "c-b": { name: "House B Martini" },
+    };
+    db.tables.cocktails = db.tables.cocktails.map((c: any) => ({ ...c, ...nameOf[c.id] }));
+    db.tables.dishes = db.tables.dishes.map((d: any) => ({ ...d, name: "Gin-cured salmon" }));
+    return { db, svc };
+  }
+
+  /** Records, per table, the columns selected and the eq filters of every read. */
+  function spy(db: FakeDb) {
+    const reads: Array<{ table: string; columns: string; eqs: Array<[string, unknown]> }> = [];
+    const real = db.from.bind(db);
+    (db as any).from = (t: string) => {
+      const q: any = real(t);
+      const read = { table: t, columns: "", eqs: [] as Array<[string, unknown]> };
+      reads.push(read);
+      const select = q.select.bind(q);
+      q.select = (cols: string, ...rest: any[]) => ((read.columns = cols), select(cols, ...rest));
+      const eq = q.eq.bind(q);
+      q.eq = (c: string, v: unknown) => (read.eqs.push([c, v]), eq(c, v));
+      return q;
+    };
+    return reads;
+  }
+
+  it("returns each counted recipe's name and the goods it uses, by the same rule as the counts", async () => {
+    const { svc } = named();
+    const r = await svc.counts(A);
+    expect(r.counts).toEqual({ gin: 2, campari: 1 });
+    expect(r.usedBy).toEqual({ gin: ["cocktail_id:c-sour", "dish_id:d-plate"], campari: ["cocktail_id:c-old"] });
+    // A drink is named by its display name when it has one.
+    expect(r.recipes).toEqual({ "cocktail_id:c-sour": "Gin Sour", "dish_id:d-plate": "Gin-cured salmon", "cocktail_id:c-old": "Negroni" });
+  });
+
+  it("leaves out a deleted recipe's name and never names another house's recipe", async () => {
+    const { svc } = named();
+    const r = await svc.counts(A);
+    const all = Object.values(r.recipes);
+    expect(all).not.toContain("Gimlet");
+    expect(all).not.toContain("House B Martini");
+    expect(Object.keys(r.usedBy)).not.toContain("lime"); // lime is only in the deleted Gimlet
+    expect(Object.keys(r.usedBy)).not.toContain("vodka"); // vodka is only in house B
+  });
+
+  it("reads the names with the house's restaurant_id on every house-owned read", async () => {
+    const { db, svc } = named();
+    const reads = spy(db);
+    await svc.counts(A);
+    const nameReads = reads.filter((r) => r.table === "cocktails" || r.table === "dishes");
+    expect(nameReads.map((r) => r.columns)).toEqual(["id, name, display_name", "id, name"]);
+    for (const r of reads.filter((x) => x.table !== "cocktail_ingredients")) {
+      expect([r.table, r.eqs]).toEqual([r.table, expect.arrayContaining([["restaurant_id", A]])]);
+    }
   });
 });

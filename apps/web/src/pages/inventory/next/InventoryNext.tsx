@@ -80,7 +80,8 @@ import {
   inZone,
   latestCount,
   noZoneWord,
-  matchesSearch,
+  searchHit,
+  recipeNoteOf,
   ofType,
   ALL_WINE,
   typeLabel,
@@ -386,6 +387,8 @@ export default function InventoryNext() {
   }, [rows, data.libraryAnswered]);
 
   const words = useMemo(() => houseWordsFor((rows ?? []).map(goodOf)), [rows, goodOf]);
+  const recipeNamesOf = data.recipeNamesOf ?? null;
+  const recipesUnread = data.recipesRead === 'unread';
   // The exported files head the name column the way the page does.
   const nameHead = words.one === 'good' ? 'Good' : 'Title';
   const carriesGoods = kind !== '' || (rows ?? []).some((r) => goodOf(r) !== 'drink');
@@ -393,18 +396,18 @@ export default function InventoryNext() {
     if (!rows) return [];
     const now = Date.now();
     const zn = (id: string | null) => (id === null ? 'Unassigned' : (locs.list.find((l) => l.id === id)?.name ?? null));
-    return sortRows(
-      rows.filter(
-        (r) =>
-          chipMatch(r, activeChip, now, recorded, goodOf(r)) &&
-          (kind === '' || goodOf(r) === kind) &&
-          inZone(r, zone) &&
-          ofType(r, type) &&
-          matchesSearch(r, query, zn),
-      ),
-      sort,
-    );
-  }, [rows, activeChip, kind, goodOf, zone, type, query, sort, locs.list, recorded]);
+    const listed: InvRow[] = [];
+    for (const r of rows) {
+      if (!(chipMatch(r, activeChip, now, recorded, goodOf(r)) && (kind === '' || goodOf(r) === kind) && inZone(r, zone) && ofType(r, type)))
+        continue;
+      // A row found only through a recipe that uses it says which (r114 g4): "In Negroni".
+      const hit = searchHit(r, query, zn, recipeNamesOf);
+      if (!hit) continue;
+      const note = recipeNoteOf(hit.via);
+      listed.push(note ? { ...r, recipeNote: note } : r);
+    }
+    return sortRows(listed, sort);
+  }, [rows, activeChip, kind, goodOf, zone, type, query, sort, locs.list, recorded, recipeNamesOf]);
 
   // ── Row selection, ported from the legacy page (NEW-064, InventoryCommandPage.tsx:507-531).
   // Keyed by restaurant_inventory id. A house switch or a filter change empties
@@ -837,6 +840,11 @@ export default function InventoryNext() {
       <span className="iv-hint">
         accents ignored<span className="iv-key"> · /</span>
       </span>
+      {recipesUnread && query.trim() !== '' ? (
+        <span className="iv-note" role="status" data-testid="inv-search-recipes-unread">
+          Recipes could not be read, so search finds goods by their own names.
+        </span>
+      ) : null}
     </label>
   );
   const controlsEl = (
@@ -1138,7 +1146,7 @@ export default function InventoryNext() {
             ) : visible.length === 0 ? (
               <div className="iv-none" data-testid="inventory-none-match">
                 <p className="iv-said">
-                  No {words.one} matches {filtered ? 'this search and these filters' : 'here'}; {fmtCount(rows.length)}{' '}
+                  No {words.one} matches {filtered ? `this search${recipesUnread && query.trim() !== '' ? ' by its own names' : ''} and these filters` : 'here'}; {fmtCount(rows.length)}{' '}
                   {rows.length === 1 ? `${words.one} is` : `${words.many} are`} on the books.
                 </p>
                 {filtered ? (
