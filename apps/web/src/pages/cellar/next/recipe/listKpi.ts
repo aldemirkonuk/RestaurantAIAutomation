@@ -148,7 +148,9 @@ export function weightedFor(input: {
   if (!sold || servesIn === 0 || !(netSum > 0)) {
     const mean = unweighted(drinks, figures, tax);
     // A house no till button can count, with nothing in the window, is "not counted", never "nothing sold".
-    const why = !sold ? 'salesUnread' : input.buttons === 0 && !shown ? 'notCounted' : servesSold === 0 ? 'nothingSold' : 'noneWeighed';
+    // Unread lines hide serves: with none readable the window is not "nothing sold" and Margin is not 0 (r114 drinks).
+    const unreadAny = tidy.unread > 0 || tidy.unreadDrinks > 0;
+    const why = !sold ? 'salesUnread' : input.buttons === 0 && !shown ? 'notCounted' : servesSold === 0 && !unreadAny ? 'nothingSold' : 'noneWeighed';
     return { kind: 'average', ...mean, why, servesSold: r3(servesSold), left: tidy };
   }
   return {

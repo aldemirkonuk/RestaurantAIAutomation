@@ -134,3 +134,25 @@ describe('no till button names any drink (r114 drinks g5)', () => {
     await waitFor(() => expect(screen.getByTestId('kpi-sold').textContent).toContain('Not read'));
   });
 });
+
+/* r114 drinks: when every till line is unreadable the cards say so, never "Nothing sold" and never 0 earned. */
+describe('every till line unreadable (r114 drinks)', () => {
+  it('Margin is Not known and the pour card does not say nothing sold', async () => {
+    h.get.mockImplementation(async (url: string) => {
+      if (url === `/recipes/${RID}/cocktails/sold`) {
+        return { data: { readable: true, zone: 'UTC', from: '2026-11-08', to: '2026-12-07', drinks: { a: s(0, 0, 3), b: s(0) }, totals: { sold: 0, given: 0, unreadLines: 3 }, buttons: 2, source: '' } };
+      }
+      if (url === `/recipes/${RID}/drinks/loose-lines`) return { data: { lineCount: 0, drinkCount: 0, groups: [], drinks: [] } };
+      if (url === '/settings/currency') return { data: { readable: false, reason: 'x' } };
+      throw new Error(`unexpected GET ${url}`);
+    });
+    mount(true);
+    await waitFor(() => expect(screen.getByTestId('kpi-margin').textContent).toContain('Not known'));
+    expect(screen.getByTestId('kpi-margin').getAttribute('data-known')).toBe('false');
+    expect(screen.getByTestId('kpi-margin').textContent).not.toContain('£0.00');
+    expect(screen.getByTestId('kpi-margin').textContent).toContain('Till lines could not be read');
+    expect(screen.getByTestId('kpi-pour').textContent).not.toContain('Nothing sold');
+    expect(screen.getByTestId('kpi-pour').textContent).not.toContain('None of the 0 serves');
+    expect(screen.getByTestId('kpi-pour').textContent).toContain('no serve could be counted');
+  });
+});
