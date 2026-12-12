@@ -75,6 +75,7 @@ import { tipMotion, useAfterPaint, useDrawIn } from './rp-draw';
 import { EM, MONO } from './rp-format';
 import { choose, planCombo, type ComboPick, type ComboPlan, type ComboRow } from './rp-combo';
 import type { CatSeries, Point, PointSeries } from './rp-view';
+import type { Bridge, BridgeBar } from './rp-bridge';
 import { NO_STRETCH, stretchSpan, stretchStep } from './rp-stretch';
 import { zoomAllLabel, zoomKey, zoomNote, zoomOffered, zoomSeries, zoomSpan } from './rp-zoom';
 
@@ -1853,5 +1854,111 @@ function MatrixWords({
         </g>
       )}
     </g>
+  );
+}
+
+/* ─────────────────────────────────────────── what moved it (r114 g2) ─── */
+
+/** The class each bridge bar's shape carries: its sign sets where it grows from (reports-next.css). */
+export const BRIDGE_CLASS: Record<BridgeBar['kind'], string> = {
+  end: 'rp-bridge__end',
+  up: 'rp-bridge__step--up',
+  down: 'rp-bridge__step--down',
+  flat: 'rp-bridge__step--flat',
+};
+
+const BRIDGE_FILL: Record<BridgeBar['kind'], string> = {
+  end: 'var(--ink-3)',
+  up: 'var(--seal)',
+  down: 'var(--seal-deep)',
+  flat: 'var(--ink-4)',
+};
+
+function BridgeTip({
+  active,
+  payload,
+  format,
+}: {
+  active?: boolean;
+  payload?: Array<{ payload?: unknown }>;
+  format: (v: number) => string;
+}) {
+  const bar = payload?.[0]?.payload as BridgeBar | undefined;
+  const model: TipModel | null =
+    !active || !bar
+      ? null
+      : {
+          head: bar.full,
+          lines: [
+            {
+              value: bar.kind === 'end' ? format(bar.value) : `${bar.value > 0 ? '+' : bar.value < 0 ? '−' : ''}${format(Math.abs(bar.value))}`,
+              tail: bar.kind === 'end' ? ' taken' : ' against before',
+            },
+          ],
+          ...(bar.note ? { note: bar.note } : {}),
+        };
+  const hidden = useSpoken(model);
+  if (!model || hidden) return null;
+  return (
+    <div className="rp-tip">
+      <span className="rp-tip__head">{model.head}</span>
+      {model.lines.map((l, i) => (
+        <span key={i} className="rp-tip__row">
+          <b>{l.value}</b>
+          {l.tail}
+        </span>
+      ))}
+      {model.note && <span className="rp-tip__row">{model.note}</span>}
+    </div>
+  );
+}
+
+/**
+ * "What moved it": the compared window's takings, seven weekday steps in fixed
+ * Monday-to-Sunday order, then this window's takings (rp-bridge.ts). Each step
+ * is a visible bar stacked on a transparent one that holds it at its start
+ * level. Motion (MOTIONS.md, `rp-grow`): the ends rise from 0, a gain grows
+ * upward from where the last bar left off, and a loss grows DOWNWARD from it
+ * (`rp-bridge__step--down`, origin at its top), so a fall never reads as a rise.
+ * One left-to-right sweep inside the 160 ms stagger, once per cutting and
+ * drawing (`useDrawIn`); a re-read paints settled, and reduced motion paints still.
+ */
+export function BridgePlot({ bridge }: { bridge: Bridge }) {
+  const { bars, format } = bridge;
+  const gutter = gutterFor(tickLabels(bars.map((b) => b.base + b.size), format));
+  const moved = bridge.now - bridge.before;
+  const steps = bars.filter((b) => b.kind !== 'end');
+  const words = `From ${format(bridge.before)} to ${format(bridge.now)}, ${moved >= 0 ? 'up' : 'down'} ${format(Math.abs(moved))}: ${steps
+    .map((b) => `${b.full} ${b.value > 0 ? '+' : b.value < 0 ? '−' : '±'}${format(Math.abs(b.value))}`)
+    .join(', ')}. Whole days only; today and its matching day before are left out.`;
+  return (
+    <>
+      <Plot label={`What moved the takings. ${words}`} keys={false} caption="Taken, whole days: before, each weekday's change, now">
+        <BarChart data={bars} margin={{ ...MARGIN, top: 20 }}>
+          <CartesianGrid vertical={false} {...GRID} />
+          <XAxis dataKey="label" {...AXIS} interval={0} />
+          <YAxis {...AXIS} width={gutter} tickFormatter={(v: number) => format(v)} />
+          <Tooltip
+            wrapperStyle={tipWrapper(gutter)}
+            {...tipMotion()}
+            cursor={{ fill: 'var(--seal-tint)' }}
+            content={<BridgeTip format={format} /> as unknown as never}
+          />
+          <Bar dataKey="base" stackId="bridge" fill="transparent" isAnimationActive={false} />
+          <Bar dataKey="size" stackId="bridge" isAnimationActive={false}>
+            {bars.map((b, i) => (
+              <Cell
+                key={b.key}
+                fill={BRIDGE_FILL[b.kind]}
+                className={BRIDGE_CLASS[b.kind]}
+                data-kind={b.kind}
+                style={stagger(i, bars.length)}
+              />
+            ))}
+          </Bar>
+        </BarChart>
+      </Plot>
+      <p className="rp-cap">{words}</p>
+    </>
   );
 }

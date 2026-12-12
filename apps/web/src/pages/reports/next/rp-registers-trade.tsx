@@ -11,6 +11,7 @@
  * page never writes a basis of its own.
  */
 
+import { bridgeOf, unevenWords } from './rp-bridge';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { withStep } from './rp-next-step';
@@ -516,7 +517,8 @@ const till = analysis<TillWindow>({
   // staff keep the page, and this register is held back for them, never asked.
   readers: ['owner', 'manager'],
   // 'running' (r114 g3): always by day, so the card hides the grain pill for it (Cutting.tsx).
-  graphs: ['area', 'line', 'running', 'bars', 'combo', 'heatmap', 'table', 'figure'],
+  // 'bridge' ("What moved it", r114 g2) is offered only while compare is on (Cutting.tsx `offered`).
+  graphs: ['area', 'line', 'running', 'bars', 'combo', 'bridge', 'heatmap', 'table', 'figure'],
   graphNote:
     'This is the one register with a date on every row, so it is the one that can be a heat map: weekday against week. Bars and a line put each day’s takings beside its checks or its average check, each on its own axis, or beside the average trading day of the 7 days to it, on the takings’ own axis. No scatter — a day’s checks and its takings move together by construction, so a scatter would only draw that.',
   // With compare on, the card's Checks and Average come from the N-day read it shows
@@ -694,10 +696,7 @@ const till = analysis<TillWindow>({
       // no total in either window leaves the percentage unsaid (r112 reports).
       const priorUnpriced = w.prior.unpriced ?? 0;
       const uneven = unpriced > 0 || priorUnpriced > 0;
-      if (uneven)
-        notes.push(
-          `The change against ${yearly ? 'the same weeks last year' : 'the prior window'} is not stated: ${countOf(unpriced, 'check', 'checks')} in this window and ${countOf(priorUnpriced, 'check', 'checks')} in ${yearly ? 'last year’s' : 'the prior'} carried no total, so the two takings do not cover the same checks.`,
-        );
+      if (uneven) notes.push(unevenWords(unpriced, priorUnpriced));
       // Today is part-rung, and the prior's matching slot is a whole day: set against each other they read as
       // a fall that has not happened. The percent is worked over the days both windows have complete, so the
       // window's last day and the prior's last day are left out of it. A prior the till only partly covers
@@ -899,6 +898,8 @@ const till = analysis<TillWindow>({
         lines.push(line('checks', 'Checks', 'checks so far', (v) => figure(v), (d) => d?.checks, checksWhy));
       return lines;
     });
+    // "What moved it" (r114 g2): the same whole days and the same refusals as "Against the prior window".
+    const bridge = ctx.compare && compareOffered(ctx.days) ? bridgeOf(w, unpriced, (v) => money(v, 'compact')) : undefined;
     return {
       get cats() {
         return getCats();
@@ -909,6 +910,7 @@ const till = analysis<TillWindow>({
       get running() {
         return getRunning();
       },
+      ...(bridge ? { bridge } : {}),
       get table() {
         return getTable();
       },

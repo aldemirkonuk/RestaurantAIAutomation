@@ -414,6 +414,11 @@ html[data-mudavym-ground='charcoal'] .rp-tip {
 .rp-plot .recharts-bar-rectangle > path.rp-bar--neg {
   transform-origin: 50% 0%;
 }
+/* What moved it (r114 g2): a loss grows DOWNWARD from the level the bar before it left (its box top), so a fall
+   never reads as a rise. The ends rise from 0 and a gain grows upward from its start level: the origin above. */
+.rp-plot .recharts-bar-rectangle > path.rp-bridge__step--down {
+  transform-origin: 50% 0%;
+}
 .rp-plot[data-draw='pending'] .recharts-bar-rectangle > path {
   transform: scaleY(0);
 }

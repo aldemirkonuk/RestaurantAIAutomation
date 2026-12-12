@@ -59,6 +59,14 @@ to those would put a moving cutting somewhere the announcement says it is not.
   the aria-pressed state changes at once. The slot change is a resize, not a new
   drawing, so the plot stays mounted: `data-draw` stays `settled` and no
   `rp-grow` replays (DD-r99-2). Nothing is left to remove under reduced motion.
+- **"What moved it" sweeps once, and a loss falls (r114 g2).** The bridge's bars
+  are `rp-grow`, nothing new: one left-to-right sweep inside the same 160 ms
+  stagger, once per cutting and drawing. The two ends rise from 0; a gain grows
+  upward from the level the bar before it left (`transform-origin` bottom); a
+  loss grows DOWNWARD from that level (`.rp-bridge__step--down`, origin at its
+  top), so a fall is drawn falling. The transparent bar under each step is its
+  footing and is never seen. A compare re-read paints `settled` (no replay), and
+  under reduced motion the bars are painted where they are.
 - **The legend's hide and show does not animate.** A series hidden from the
   legend is gone at once and a series shown again is painted where it belongs:
   no `rp-grow` for its bars and no `rp-prior-draw` for its dashed line
