@@ -6,10 +6,12 @@
  *
  * - `origin`: mudavym.com is canonical; www already 308s to the apex, and the
  *   old vercel.app production alias 308s here too (ADR 0158).
- * - `sentence`: the founder's pick on 2026-09-17 over "AI-powered wine
- *   inventory and procurement automation". Every clause is built today
- *   (beverage registers, orders, the invoice match); it carries no price
- *   (ADR 0039), no customer count and no strength claim.
+ * - `sentence`: the public one-line form of ADR 0431's statement (2026-12-12),
+ *   superseding the founder's 2026-09-17 pick. Every clause is built today
+ *   (registers, vendor mail, the invoice match, orders, tables learned from
+ *   the till, /team, /menu, the POS bridge); waiter reports join it when
+ *   /floor ships. It carries no price (ADR 0039), no customer count, no
+ *   strength claim, and no food prediction (ADR 0431: repo only).
  * - `supportEmail`: ADR 0149 row "contact = support@mudavym.com everywhere".
  * - `logo`: the A+M interlock mark (ADR 0047), the only locked visual. A
  *   1200x630 share card would be new landing art, which ADR 0039 holds.
@@ -20,7 +22,7 @@ export const SITE = {
   name: 'Mudavym',
   lang: 'en',
   sentence:
-    'Restaurant back-office software for beverage inventory, purchasing, and checking vendor invoices against what was delivered.',
+    'AI-native restaurant backend with deep analytics: stock, vendors, invoices, orders, tables, team, menu and POS, run as one system.',
   supportEmail: 'support@mudavym.com',
   logo: { path: '/icon-512.png', width: 512, height: 512, alt: 'The Mudavym mark' },
 } as const;

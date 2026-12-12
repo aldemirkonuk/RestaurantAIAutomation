@@ -11,6 +11,8 @@ This document is the canonical futures contract. Other plans (`INVENTORY_SOTA_PL
 
 ## 1. Ultimate goal (do not dilute)
 
+The current statement of what Mudavym is: [ADR 0431](decisions/0431-what-is-mudavym.md).
+
 Mudavym is **not** a wine app that grew side features. It is an autonomous restaurant operations platform whose first vertical was wine because wine has deep structured identity (producer, vintage, region, critic scores, cellar placement).
 
 Every expansion must still serve:
