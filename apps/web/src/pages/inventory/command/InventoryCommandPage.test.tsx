@@ -24,7 +24,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
@@ -46,14 +46,17 @@ vi.mock('@/services/api/client', () => ({
   getErrorMessage: (e: unknown) => (e as { message?: string })?.message ?? 'unknown error',
 }));
 
+/** The caller's role in the house; owner unless a case says otherwise. */
+const who = vi.hoisted(() => ({ role: 'owner' }));
+
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({
-    user: { userId: 'user-1', restaurantId: 'rest-A', name: 'Ada Konuk', email: 'ada@sim.test', role: 'owner' },
+    user: { userId: 'user-1', restaurantId: 'rest-A', name: 'Ada Konuk', email: 'ada@sim.test', role: who.role },
     loading: false,
     error: null,
     clearError: vi.fn(),
     activeRestaurantId: 'rest-A',
-    activeRole: 'owner',
+    activeRole: who.role,
     availableRestaurants: [{ id: 'rest-A', name: 'Test House', city: null, chain_id: null, chain_name: null }],
     setActiveRestaurantId: vi.fn().mockResolvedValue(undefined),
     login: vi.fn(),
@@ -181,6 +184,7 @@ function mount() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  who.role = 'owner';
 });
 
 
@@ -548,5 +552,32 @@ describe('InventoryCommandPage — the empty table says which of three facts it 
     expect(order()).toBe('readable first');
     fireEvent.click(screen.getByRole('button', { name: /^Value/ }));
     expect(order()).toBe('readable first');
+  });
+});
+
+describe('InventoryCommandPage — linking till buttons is an owner or manager act (r113 onboarding-r113-7)', () => {
+  const openLines = { ...unresolvedLinesBody, summary: { ...unresolvedLinesBody.summary, open_lines: 3 } };
+
+  it.each(['owner', 'manager'])('%s is offered the till lines that move no stock', async (role) => {
+    who.role = role;
+    routeGets({ 'pos-unresolved': openLines });
+    mount();
+    expect(await screen.findByRole('button', { name: /POS lines moving no stock/ })).toBeInTheDocument();
+  });
+
+  it('staff are not offered a panel the gateway refuses, read or unread', async () => {
+    who.role = 'staff';
+    routeGets({ 'pos-unresolved': openLines });
+    mount();
+    expect(await screen.findByText('No wines on the books yet.')).toBeInTheDocument();
+    // The queue itself was read and answered before the button is looked for.
+    await waitFor(() =>
+      expect(api.get.mock.calls.some(([url]) => String(url).includes('/pos-hub/unresolved/'))).toBe(true),
+    );
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    expect(screen.queryByRole('button', { name: /POS lines moving no stock/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /POS queue unreadable/ })).not.toBeInTheDocument();
   });
 });
