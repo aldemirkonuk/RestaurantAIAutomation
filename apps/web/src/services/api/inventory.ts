@@ -14,6 +14,7 @@ import type {
   BulkMappingResult,
   BulkCreateInventoryRequest,
   BulkCreateInventoryResult,
+  GoodsImportTakeBack,
 } from './types';
 
 const INVENTORY_PATH = '/inventory';
@@ -231,6 +232,18 @@ export async function bulkCreateInventoryItems(
   const response = await apiClient.post<BulkCreateInventoryResult>(
     `${INVENTORY_PATH}/${id}/items/bulk`,
     data
+  );
+  return response.data;
+}
+
+/**
+ * r115 (DD-r114-21): take back a sheet of goods within 7 days. Owner or
+ * manager; the house is the session's. Removes only the goods nothing has
+ * touched and names the ones it kept.
+ */
+export async function takeBackGoodsImport(importId: string): Promise<GoodsImportTakeBack> {
+  const response = await apiClient.post<GoodsImportTakeBack>(
+    `/goods-imports/${encodeURIComponent(importId)}/take-back`
   );
   return response.data;
 }
