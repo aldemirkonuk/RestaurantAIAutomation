@@ -77,6 +77,8 @@ import { latestPerSale, readEveryPage, settledSales, summariseChanges, checkOfNo
 import { summariseCoverage, type CoverageRow, type EstimateDelivery } from "./sale-cost-coverage";
 import { readLastPrintedPrices, type Earlier } from "./last-printed-prices";
 import { MoversReadError, readPriceMovers, serializeMovers, windowProblem } from "./price-movers.reader";
+import { RecipeImpactError, readRecipeImpact } from "./recipe-impact.reader";
+import { RecipesService } from "../../recipes/recipes.service";
 import {
   DOCUMENT_SEAL_SUBJECT_KIND,
   DocumentSealAct,
@@ -248,6 +250,10 @@ export class DocumentsController {
     // `ProcurementModule` import for the order seal, so this adds no edge to
     // the module graph. See `document-seal.ts` for what each act binds.
     private readonly seals: SealChallengeService,
+    // r113 (DD-r111-34): the receipts preview prices a drink through the
+    // sheet's own derivation. RecipesModule imports Database and Auth only,
+    // so this adds no cycle.
+    private readonly recipes: RecipesService,
   ) {}
 
   /**
@@ -2960,6 +2966,39 @@ export class DocumentsController {
           HttpStatus.NOT_FOUND,
         );
       throw new HttpException(msg, HttpStatus.INTERNAL_SERVER_ERROR);
+    }
+  }
+
+  /**
+   * r113 (DD-r111-34): before a paper is sealed, which drinks' cost a serve it
+   * moves, priced through the drink sheet's own derivation with this paper's
+   * delivered units at the price the seal would post. Writes nothing. Owner
+   * and manager only, by `RolesGuard` and in words (a cost is house money).
+   */
+  @Get(":id/recipe-impact")
+  @UseGuards(RolesGuard)
+  @Roles("owner", "manager")
+  @ApiOperation({
+    summary: "Which drinks' cost a serve sealing this paper would move",
+    description:
+      "Owners and managers only (403 in words otherwise). Information only: it never changes a cost. Each drink whose current recipe names a good on this paper, with its cost a serve now and after the seal, priced as /cocktails prices it. A good the seal would leave provisional is listed in `held` with the reason, and its drinks' move is not said. A paper that is not this house's is a 404.",
+  })
+  async recipeImpact(@Param("id") id: string, @CurrentUser() user: AuthedUser) {
+    requireUuid(id, "document id");
+    if (!holdsHouseMoney(user?.role ? String(user.role).trim() : null))
+      throw new HttpException(
+        "Which drinks a paper moves is shown to the owner and managers of the house.",
+        HttpStatus.FORBIDDEN,
+      );
+    try {
+      return await readRecipeImpact(
+        { db: this.db, deliveryStock: this.deliveryStock, recipes: this.recipes },
+        user.restaurantId,
+        id,
+      );
+    } catch (e) {
+      if (e instanceof RecipeImpactError) throw new HttpException(e.message, e.status);
+      throw e;
     }
   }
 
