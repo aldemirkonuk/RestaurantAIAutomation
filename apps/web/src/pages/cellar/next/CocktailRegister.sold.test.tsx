@@ -111,6 +111,14 @@ describe('Sold and Earned on the cocktail list (r114 drinks g3)', () => {
     expect(screen.getByTestId(`drink-earned-${id(5)}`).textContent).toBe('Not knowna till line could not be read');
   });
 
+  it('a drink with readable serves and unread lines names the lines under the figure (r114 drinks)', async () => {
+    h.sold = () => ({ data: { ...SALES, drinks: { ...SALES.drinks, [id(1)]: sale(12, 0, 1, 3) } } });
+    mount();
+    await ready();
+    expect(screen.getByTestId(`drink-sold-${id(1)}`).textContent).toBe('123 lines unread');
+    expect(screen.getByTestId(`drink-sold-partial-${id(1)}`).textContent).toBe('3 lines unread');
+  });
+
   it("a drink no till button names says Not counted in Sold and Earned, never 0", async () => {
     mount();
     await ready();
@@ -160,6 +168,10 @@ describe('Sold and Earned on the cocktail list (r114 drinks g3)', () => {
     expect(value(owner, 'Earned, 30 days', row(12, 96.004))).toBe(96);
     expect(value(owner, 'Sold, 30 days', row(null, null))).toBeNull();
     expect(value(owner, 'Earned, 30 days', row(null, null))).toBeNull();
+    // Readable serves over unread lines: the file says how many lines are missing from the Sold figure.
+    const partial = { id: 'x', name: 'X', ...base, numbers: { price: 10, cost: null, share: null, margin: null, hasRecipe: true, sold: 12, unread: 3, earned: null } } as never;
+    expect(value(owner, 'Till lines unread, 30 days', partial)).toBe(3);
+    expect(value(owner, 'Till lines unread, 30 days', row(12, 96))).toBeNull();
     expect(exportColumns(false).map((c) => c.header)).toContain('Sold, 30 days');
     expect(exportColumns(false).map((c) => c.header)).not.toContain('Earned, 30 days');
   });

@@ -27,6 +27,8 @@ export interface DrinkNumbers {
   hasRecipe: boolean | null;
   /** Net serves sold over 30 house days (r114 drinks g3); null when not read or not counted. */
   sold?: number | null;
+  /** Till lines in the window that could not be read: the Sold figure is then only what was readable (r114 drinks). Null when none or not read. */
+  unread?: number | null;
   /** What those serves earned, exact (`earnedFor`); null when not known. Owners and managers only. */
   earned?: number | null;
 }
@@ -122,6 +124,8 @@ export function exportColumns(seesCost: boolean): TableExportColumn<ExportRow>[]
     { header: 'Price', value: (r) => r.numbers.price },
     // Every role: a count, not money; blank when not read or not counted, never 0.
     { header: 'Sold, 30 days', value: (r) => r.numbers.sold ?? null },
+    // A Sold figure over unread lines is only the readable part: the file says how many lines are missing from it.
+    { header: 'Till lines unread, 30 days', value: (r) => r.numbers.unread ?? null },
   ];
   if (!seesCost) return base;
   return [
