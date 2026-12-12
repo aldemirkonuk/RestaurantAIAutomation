@@ -4,6 +4,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render } from '@testing-library/react';
+import { createRoot } from 'react-dom/client';
 import { HeatGrid } from './rp-plot-chrome';
 import type { MatrixSeries } from './rp-view';
 
@@ -64,5 +65,31 @@ describe('HeatGrid in full screen', () => {
     expect(table.getAttribute('style')).toBeNull();
     expect(container.querySelectorAll('[data-thin]').length).toBe(0);
     expect(observed).toBe(0);
+  });
+
+  it('[REVERT-FAILS] a mount that is not a discrete input is fitted in the commit that draws it, never at card size first', async () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    const was = env.IS_REACT_ACT_ENVIRONMENT;
+    env.IS_REACT_ACT_ENVIRONMENT = false; // outside act: a default-lane render, passive effects after the paint
+    const seen: Array<string | undefined> = [];
+    const mo = new MutationObserver(() => {
+      const t = host.querySelector('table.rp-heat') as HTMLElement | null;
+      if (t) seen.push(t.dataset.fitted);
+    });
+    mo.observe(host, { childList: true, subtree: true });
+    const root = createRoot(host);
+    root.render(
+      <div className="rp-flat__slot">
+        <HeatGrid series={series} />
+      </div>,
+    );
+    await new Promise((r) => setTimeout(r, 50));
+    mo.disconnect();
+    root.unmount();
+    host.remove();
+    env.IS_REACT_ACT_ENVIRONMENT = was;
+    expect(seen[0]).toBe('true');
   });
 });

@@ -6,7 +6,6 @@
  */
 
 import {
-  useEffect,
   useId,
   useLayoutEffect,
   useMemo,
@@ -252,7 +251,8 @@ export function HeatGrid({ series }: { series: MatrixSeries }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tip?.r, tip?.c, rows.length]);
 
-  useEffect(() => {
+  // A layout effect: the first fit lands before the first paint, so the grid is never seen at card size.
+  useLayoutEffect(() => {
     const el = wrapRef.current;
     if (!el || !el.closest('.rp-flat__slot') || typeof ResizeObserver === 'undefined') return;
     // offsetWidth/Height include the scrollbars, so one appearing cannot resize what is being measured.
