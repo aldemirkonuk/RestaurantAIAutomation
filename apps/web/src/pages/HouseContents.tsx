@@ -25,6 +25,7 @@ import { readHoursUnsaved } from '../lib/houseHoursNote'
 import { InvoiceProposal } from '../components/onboarding/InvoiceProposal'
 import { readLastInvoice, writeLastInvoice } from '../lib/houseLastInvoice'
 import { TillHistory } from '../components/onboarding/TillHistory'
+import { HouseTonight } from '../components/onboarding/HouseTonight'
 import { readMenuReading } from '../lib/houseMenuReading'
 import { MenuReadingLine } from '../components/onboarding/MenuReadingLine'
 
@@ -313,6 +314,8 @@ export default function HouseContents() {
             </div>
           </div>
         )}
+
+        {houseIsSet && canSkip && user?.restaurantId && <HouseTonight houseId={user.restaurantId} />}
 
         <div className="mt-12 divide-y divide-[#211f1b]/15 border-y border-[#211f1b]/15">
           <div className="py-6">
