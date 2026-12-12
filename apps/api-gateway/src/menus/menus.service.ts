@@ -1077,7 +1077,7 @@ export class MenusService {
    * words. A PDF or a photo is read exactly as an upload of it; a web page is
    * read as its visible text. Either way it is a scan read in the background
    * (`reading: true`), kept as its own draft version that remembers the link
-   * it came from (`source_url`, after redirects).
+   * it came from (`source_url`, as pasted).
    */
   async importMenuFromUrl(restaurantId: string, userId: string, url: string): Promise<MenuImportReply> {
     let fetched: FetchedMenuLink;
@@ -1088,8 +1088,10 @@ export class MenusService {
       throw err;
     }
     const dto = { method: "scan", restaurantId, data: {} } as ImportMenuDto;
-    // The column holds 2048 characters (as the route takes); a longer redirect keeps the link as pasted.
-    const keptUrl = fetched.finalUrl.length <= 2048 ? fetched.finalUrl : url;
+    // The link is kept as pasted, never the address after redirects: a Dropbox ?dl=1 or a Drive
+    // download redirects to a short-lived signed address that "Check again" could not read hours later.
+    // The fence re-validates the pasted link (and every redirect hop) on each fetch.
+    const keptUrl = url;
     if (fetched.kind !== "html") {
       dto.data.imageBase64 = fetched.bytes.toString("base64");
       return this.beginScan(dto, userId, null, { url: keptUrl });

@@ -5012,7 +5012,7 @@ describe("MenusService.importMenuFromUrl -- a menu read from a link (r110 menu-r
     return { tables, reads, service };
   }
 
-  it("a web page is read as its visible text, kept as text, and the version remembers the link after redirects", async () => {
+  it("a web page is read as its visible text, kept as text, and the version remembers the link as pasted", async () => {
     const { tables, reads, service } = wire({ bytes: Buffer.from(PAGE), kind: "html", finalUrl: "https://menu.example/wines" });
     const r = await service.importMenuFromUrl("rest-1", "user-1", "https://menu.example/");
     expect(r.reading).toBe(true);
@@ -5020,7 +5020,7 @@ describe("MenusService.importMenuFromUrl -- a menu read from a link (r110 menu-r
     expect(version).toMatchObject({
       restaurant_id: "rest-1",
       source_method: "scan",
-      source_url: "https://menu.example/wines",
+      source_url: "https://menu.example/",
       source_mime: "text/plain",
       name: "Menu from menu.example",
     });
@@ -5063,6 +5063,20 @@ describe("MenusService.importMenuFromUrl -- a menu read from a link (r110 menu-r
       message: "That link points into a private network, so it was not read.",
     });
     expect(tables.restaurant_menus).toEqual([]);
+  });
+
+  it("a link that redirects to a short-lived signed address keeps the link as pasted, and Check again fetches that", async () => {
+    const PASTED = "https://www.dropbox.com/s/abc/menu.pdf?dl=1";
+    const SIGNED = "https://uc123.dl.dropboxusercontent.com/cd/0/get/token-expires-in-hours/file";
+    const { tables, service } = wire({ bytes: Buffer.from("%PDF-1.7 fake"), kind: "pdf", finalUrl: SIGNED });
+    const asked: string[] = [];
+    const inner = service.linkFetcher;
+    service.linkFetcher = async (u: string) => (asked.push(u), inner(u));
+    const r = await service.importMenuFromUrl("rest-1", "user-1", PASTED);
+    await service.whenRead(r.menuId);
+    expect(tables.restaurant_menus.find((m) => m.id === r.menuId)).toMatchObject({ source_url: PASTED });
+    await service.readLinkAgain("rest-1", "user-1", r.menuId);
+    expect(asked).toEqual([PASTED, PASTED]);
   });
 
   it("an upload keeps no source_url: the column is named only by a link read", async () => {
