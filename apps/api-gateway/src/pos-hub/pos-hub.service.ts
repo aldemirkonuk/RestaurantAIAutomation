@@ -679,6 +679,9 @@ function scopedSignedPayload(
 }
 
 /** Identity the webhook route claims, and which this must bind the key to. */
+/** Sources the status walk reads at most (the registry holds about 27). */
+const STATUS_MAX_SOURCES = 40;
+
 export interface WebhookContext {
   provider: string;
   restaurantId: string;
@@ -2662,15 +2665,57 @@ export class PosHubService {
   async getStatus(restaurantId: string) {
     const client = this.dbService.getClient();
     const since30 = new Date(Date.now() - 30 * 86400000).toISOString();
-    const { data, error } = await client
-      .from("pos_checks")
-      .select("source, opened_at, closed_at")
-      .eq("restaurant_id", restaurantId)
-      .gte("opened_at", since30);
-    if (error) {
+    // r114 onboarding-r114-g1: counted by the database and the newest read
+    // with order + limit 1, never from the rows: a row read is capped at
+    // max_rows = 1000 (supabase/config.toml), so a busy house read 1000 checks
+    // and a `latest` from an unordered subset. Sources are walked newest first,
+    // one per step, each excluded from the next read.
+    const inWindow = (cols: string, head = false) =>
+      client
+        .from("pos_checks")
+        .select(cols, head ? { count: "exact", head: true } : undefined)
+        .eq("restaurant_id", restaurantId)
+        .gte("opened_at", since30);
+    try {
+      const total = await inWindow("id", true);
+      if (total.error) throw total.error;
+      const sources: Array<{ source: string; providerName: string; checks: number; open: number; latest: string | null }> = [];
+      const seen: string[] = [];
+      for (let step = 0; step < STATUS_MAX_SOURCES; step++) {
+        let next = inWindow("source, opened_at");
+        if (seen.length)
+          next = next.not("source", "in", `(${seen.map((v) => JSON.stringify(v)).join(",")})`);
+        const top = await next.order("opened_at", { ascending: false }).limit(1);
+        if (top.error) throw top.error;
+        const row = (top.data as any[] | null)?.[0];
+        if (!row) break;
+        const source = String(row.source);
+        seen.push(source);
+        const [all, open] = await Promise.all([
+          inWindow("id", true).eq("source", source),
+          inWindow("id", true).eq("source", source).is("closed_at", null),
+        ]);
+        if (all.error) throw all.error;
+        if (open.error) throw open.error;
+        sources.push({
+          source,
+          providerName: PROVIDER_BY_KEY[source]?.name ?? source,
+          checks: all.count ?? 0,
+          open: open.count ?? 0,
+          latest: row.opened_at ?? null,
+        });
+      }
+      return {
+        windowDays: 30,
+        unavailable: false as const,
+        totalChecks: total.count ?? 0,
+        sources,
+        generatedAt: new Date().toISOString(),
+      };
+    } catch (error: any) {
       this.logger.error(
         `pos_checks status read failed for r=${restaurantId} — reporting ` +
-          `UNAVAILABLE rather than "0 checks": ${error.code ?? "?"} ${error.message}`,
+          `UNAVAILABLE rather than "0 checks": ${error?.code ?? "?"} ${error?.message}`,
       );
       return {
         windowDays: 30,
@@ -2680,28 +2725,5 @@ export class PosHubService {
         generatedAt: new Date().toISOString(),
       };
     }
-    const rows = data || [];
-    const bySource = new Map<
-      string,
-      { checks: number; open: number; latest: string | null }
-    >();
-    for (const r of rows) {
-      const s = bySource.get(r.source) || { checks: 0, open: 0, latest: null };
-      s.checks++;
-      if (!r.closed_at) s.open++;
-      if (!s.latest || r.opened_at > s.latest) s.latest = r.opened_at;
-      bySource.set(r.source, s);
-    }
-    return {
-      windowDays: 30,
-      unavailable: false as const,
-      totalChecks: rows.length,
-      sources: Array.from(bySource.entries()).map(([source, s]) => ({
-        source,
-        providerName: PROVIDER_BY_KEY[source]?.name ?? source,
-        ...s,
-      })),
-      generatedAt: new Date().toISOString(),
-    };
   }
 }

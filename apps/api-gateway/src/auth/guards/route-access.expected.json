@@ -507,6 +507,9 @@
   "GET /pos-hub/providers (PosHubController.getProviders)": "open",
   "GET /pos-hub/status/:restaurantId (PosHubController.getStatus)": "open",
   "POST /pos-hub/webhook/:provider/:restaurantId (PosHubController.webhook)": "open",
+  "POST /pos-hub/keys/:restaurantId (PosHubController.mintKey)": [
+    "owner"
+  ],
   "POST /pos-hub/import/:restaurantId/day (PosHubController.importDay)": "open",
   "POST /pos-hub/import/:restaurantId (PosHubController.importChecks)": "open",
   "POST /pos-hub/import/:restaurantId/history (PosHubController.importHistory)": "open",
