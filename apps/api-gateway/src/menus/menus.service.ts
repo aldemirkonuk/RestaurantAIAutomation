@@ -42,6 +42,7 @@ import { menuDiff, type MenuDiff } from "./menu-diff";
 import { keepDescription, keepPrintedMarks } from "./parsers/printed-marks";
 import { copyIntoDraft, houseDayWords } from "./menu-copy";
 import { keepPrintedSizes, type PrintedSize } from "./parsers/printed-sizes";
+import { planMisreads, type MisreadPrice } from "./price-misread";
 import { replaceSections } from "./menu-replace-sections";
 import {
   setHouseMenuPrice,
@@ -362,6 +363,13 @@ export interface MenuPlan {
    * one already is).
    */
   kitchenChanges: MenuDiff | null;
+  /**
+   * r115 menu-g1: prices on this menu that look misread (a decimal point read
+   * in the wrong place, or 3 times or more from the house's price now; for a
+   * dish, from the current menu's). Said FIRST, never decided: added after the
+   * fingerprint, so it never refuses a make-current (price-misread.ts).
+   */
+  misread?: MisreadPrice[];
 }
 
 /**
@@ -2589,6 +2597,9 @@ export class MenusService {
         }
       }
     }
+    // r115 menu-g1: prices that look misread, after the fingerprint was made
+    // (computePlan), like the margins. Prices, not costs: every reader sees them.
+    const misread = planMisreads(plan);
     // Names are for reading the plan; they never decide it (the fingerprint
     // leaves them out). A failed read is said.
     const ids = new Set<string>();
@@ -2613,6 +2624,7 @@ export class MenusService {
       namesReadable: error === null,
       namesReason: error === null ? null : `the people named in this plan could not be named: ${error}`,
       marginReason,
+      misread,
       ...(await this.houseZone(restaurantId)),
     };
   }

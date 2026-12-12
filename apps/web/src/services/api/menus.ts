@@ -840,6 +840,27 @@ export interface PlanLine {
   vintageMismatch: boolean
 }
 
+/** r115 menu-g1: one price that looks misread (price-misread.ts in the gateway). */
+export interface MisreadPrice {
+  /** The plan row's line, for a wine; null for a dish. */
+  menuItemId: string | null
+  name: string
+  section: string | null
+  line: 'wine' | 'dish'
+  kind: 'bottle' | 'glass'
+  /** What this menu reads, integer minor units. */
+  menuMinor: number
+  /** The house's price now (a wine) or the current menu's (a dish), integer minor units. */
+  baseMinor: number
+  how: 'decimal' | 'far'
+  /** 10, 100 or 1000 for a decimal slip; null when far. */
+  factor: number | null
+  /** Larger over smaller, one decimal place. */
+  times: number
+  /** The menu reads lower than the price it is held against. */
+  lower: boolean
+}
+
 export interface MenuPlan {
   menuId: string
   current: boolean
@@ -890,6 +911,12 @@ export interface MenuPlan {
     gone: Array<{ name: string; section: string | null }>
     notCompared: Array<{ name: string; section: string | null; why: 'twice' | 'other_money' }>
   } | null
+  /**
+   * r115 menu-g1: prices on this menu that look misread (a decimal point read in
+   * the wrong place, or 3 times or more away). Prices in integer minor units. Said
+   * first, never part of the fingerprint, never a refusal. Absent from an older gateway.
+   */
+  misread?: MisreadPrice[]
   /**
    * Wines on the menu being replaced that this menu does not carry ("not on this
    * file"). Shown only: choosing the menu leaves their price, row and locks as

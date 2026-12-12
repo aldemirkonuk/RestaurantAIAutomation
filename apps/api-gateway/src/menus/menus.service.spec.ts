@@ -1887,6 +1887,18 @@ describe("MenusService — every menu read is kept as its own version", () => {
       await expect(x.service.makeCurrent("rest-1", x.read.menuId, "user-2", before.fingerprint)).resolves.toMatchObject({ outcome: "made_current" });
     });
 
+    it("r115 menu-g1: a misread price is said on the plan, never fingerprinted, and never refuses the choice", async () => {
+      // The house has 60; the menu reads 0.60: a decimal point two places off.
+      const x = await readThenChoose([{ name: "Opus One", bottle_price: 0.6 }]);
+      const plan = await x.service.planFor("rest-1", x.read.menuId);
+      expect(plan.misread).toEqual([
+        expect.objectContaining({ name: "Opus One", line: "wine", kind: "bottle", menuMinor: 60, baseMinor: 6000, how: "decimal", factor: 100, lower: true }),
+      ]);
+      // makeCurrent recomputes the plan WITHOUT the misread list and compares fingerprints:
+      // the choice going through proves the list is not in the fingerprint.
+      await expect(x.service.makeCurrent("rest-1", x.read.menuId, "user-2", plan.fingerprint)).resolves.toMatchObject({ outcome: "made_current" });
+    });
+
     it("a kitchen line stays on the menu and is carried nowhere: not in the plan's prices, no house row, no price", async () => {
       const { calls, tables, service, read } = await readThenChoose([
         { name: "Opus One", bottle_price: 64, by_glass_price: 15 },
