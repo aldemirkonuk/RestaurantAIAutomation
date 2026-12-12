@@ -209,9 +209,10 @@ describe('the guest menu at /m/:token', () => {
         const bar = await screen.findByTestId('menu-guest-bar');
         expect(bar).toHaveAttribute('data-fade-right', 'true');
         expect(bar).not.toHaveAttribute('data-fade-left');
+        const scroller = screen.getByTestId('menu-guest-bar-scroll');
         act(() => {
-          bar.scrollLeft = 225;
-          bar.dispatchEvent(new Event('scroll'));
+          scroller.scrollLeft = 225;
+          scroller.dispatchEvent(new Event('scroll'));
         });
         expect(bar).toHaveAttribute('data-fade-left', 'true');
         expect(bar).not.toHaveAttribute('data-fade-right');
@@ -226,6 +227,51 @@ describe('the guest menu at /m/:token', () => {
         else delete (HTMLElement.prototype as unknown as Record<string, unknown>).scrollWidth;
         if (cw) Object.defineProperty(HTMLElement.prototype, 'clientWidth', cw);
         else delete (HTMLElement.prototype as unknown as Record<string, unknown>).clientWidth;
+      }
+    });
+
+    // r114 menu-7 (c), walk finding 2: the guest page swaps DM Sans in after the first measure, so the
+    // chips change width with no scroll or resize; the fade and the underline must be measured again.
+    it('measures the fade and the underline again when the chips change width (a font swap)', async () => {
+      stubs(false);
+      const dims = { scrollWidth: 600, clientWidth: 375, chip: 80 };
+      const watchers: Array<() => void> = [];
+      class FakeResizeObserver {
+        constructor(cb: () => void) {
+          watchers.push(cb);
+        }
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      }
+      vi.stubGlobal('ResizeObserver', FakeResizeObserver);
+      const sw = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollWidth');
+      const cw = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth');
+      const ow = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetWidth');
+      Object.defineProperty(HTMLElement.prototype, 'scrollWidth', { configurable: true, get: () => dims.scrollWidth });
+      Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => dims.clientWidth });
+      Object.defineProperty(HTMLElement.prototype, 'offsetWidth', { configurable: true, get: () => dims.chip });
+      try {
+        openGuest(200, three);
+        const bar = await screen.findByTestId('menu-guest-bar');
+        const rule = screen.getByTestId('menu-guest-bar-line');
+        expect(bar).toHaveAttribute('data-fade-right', 'true');
+        expect(rule.style.transform).toContain('scaleX(80)');
+        // Fonts arrive: every chip fits, and each is a little narrower.
+        dims.scrollWidth = 371;
+        dims.clientWidth = 371;
+        dims.chip = 76;
+        act(() => watchers.forEach((w) => w()));
+        expect(bar).not.toHaveAttribute('data-fade-right');
+        expect(rule.style.transform).toContain('scaleX(76)');
+      } finally {
+        vi.unstubAllGlobals();
+        if (sw) Object.defineProperty(HTMLElement.prototype, 'scrollWidth', sw);
+        else delete (HTMLElement.prototype as unknown as Record<string, unknown>).scrollWidth;
+        if (cw) Object.defineProperty(HTMLElement.prototype, 'clientWidth', cw);
+        else delete (HTMLElement.prototype as unknown as Record<string, unknown>).clientWidth;
+        if (ow) Object.defineProperty(HTMLElement.prototype, 'offsetWidth', ow);
+        else delete (HTMLElement.prototype as unknown as Record<string, unknown>).offsetWidth;
       }
     });
   });
