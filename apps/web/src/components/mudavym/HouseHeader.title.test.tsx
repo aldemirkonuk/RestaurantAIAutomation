@@ -24,6 +24,7 @@ vi.mock('../../contexts/AuthContext', async () => {
 });
 vi.mock('./HouseBell', () => ({ HouseBell: () => null }));
 vi.mock('./HouseUserMenu', () => ({ HouseUserMenu: () => null }));
+vi.mock('./HouseStandingChip', () => ({ HouseStandingChip: () => null }));
 vi.mock('../layout/RestaurantBranchSwitcher', () => ({ RestaurantBranchSwitcher: () => null }));
 
 import { AuthContext } from '../../contexts/AuthContext';
