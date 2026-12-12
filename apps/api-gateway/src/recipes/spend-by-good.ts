@@ -92,8 +92,11 @@ export interface SpendTotals {
   };
 }
 
-/** Serves a drink poured in the window: a net below zero adds none. */
-export const servesOf = (s: DrinkSales): number => Math.max(0, s.sold) + s.given;
+/** Comped serves in the window: a net below zero (a comped line refunded after close) takes none off a good. */
+export const givenOf = (s: DrinkSales): number => Math.max(0, s.given);
+
+/** Serves a drink poured in the window: a net below zero, sold or given, adds none. */
+export const servesOf = (s: DrinkSales): number => Math.max(0, s.sold) + givenOf(s);
 
 const keyOf = (l: SpendLine): { key: string; kind: SpendRow["kind"] } =>
   l.componentId
@@ -160,13 +163,13 @@ export function spendByGood(drinks: SpendDrink[], sales: Map<string, DrinkSales>
       if (!touched.has(key)) {
         touched.add(key);
         row.serves += serves;
-        row.givenServes += s.given;
-        mine = { cocktailId: d.id, name: d.name, serves, given: s.given, spendExact: priced ? 0 : null };
+        row.givenServes += givenOf(s);
+        mine = { cocktailId: d.id, name: d.name, serves, given: givenOf(s), spendExact: priced ? 0 : null };
         row.drinks.push(mine);
       }
       if (priced) {
         const spend = serves * (l.exact as number);
-        const given = s.given * (l.exact as number);
+        const given = givenOf(s) * (l.exact as number);
         row.spendExact = (row.spendExact as number) + spend;
         row.givenExact = (row.givenExact as number) + given;
         mine!.spendExact = (mine!.spendExact as number) + spend;
