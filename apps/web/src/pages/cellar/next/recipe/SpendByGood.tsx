@@ -117,7 +117,7 @@ export default function SpendByGood() {
                 <tr>
                   <th scope="col">Good</th>
                   <th scope="col" className="cl-num">Spend</th>
-                  <th scope="col" className="cl-num">Share</th>
+                  <th scope="col" className="cl-num">{ok && ok.leftOut.unpriced.lines > 0 ? 'Share of priced spend' : 'Share'}</th>
                   <th scope="col" className="cl-num">of which given</th>
                 </tr>
               </thead>
@@ -140,7 +140,9 @@ export default function SpendByGood() {
             {ok ? (
               <>
                 <p className="cl-note" data-testid="spend-total">
-                  {`${money(ok.totalExact)} across ${ok.counted.drinks} ${ok.counted.drinks === 1 ? 'drink' : 'drinks'} and ${servesWords(ok.counted.serves)}, ${ok.from} to ${ok.to}. Shares are rounded.`}
+                  {ok.leftOut.unpriced.lines > 0
+                    ? `${money(ok.totalExact)} on priced lines across ${ok.counted.drinks} ${ok.counted.drinks === 1 ? 'drink' : 'drinks'} and ${servesWords(ok.counted.serves)}, ${ok.from} to ${ok.to}; ${ok.leftOut.unpriced.lines} ${ok.leftOut.unpriced.lines === 1 ? 'line' : 'lines'} (${servesWords(ok.leftOut.unpriced.serves)}) have no price yet. Shares are rounded.`
+                    : `${money(ok.totalExact)} across ${ok.counted.drinks} ${ok.counted.drinks === 1 ? 'drink' : 'drinks'} and ${servesWords(ok.counted.serves)}, ${ok.from} to ${ok.to}. Shares are rounded.`}
                 </p>
                 <LeftOut read={ok} />
                 <p className="cl-dim">{ok.source}</p>
