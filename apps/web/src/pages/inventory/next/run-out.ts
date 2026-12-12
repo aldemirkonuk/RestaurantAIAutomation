@@ -29,6 +29,8 @@ export const NOT_ENOUGH_WEEKS = 'Not enough weeks of sales to see its days';
 /** Fewer sale days than this in the 28 cannot show a weekday shape. */
 const MIN_SALE_DAYS = 8;
 const DAYS = 28;
+/** A weekday seen fewer times than this in the days the good was carried has no shape yet. */
+const MIN_WEEKDAY_DAYS = 3;
 
 export type ShapedRunOut =
   /** Nothing to say: no runway, no pace, or no house zone. */
@@ -102,14 +104,23 @@ export function weekdayWeights(days30: ReadonlyArray<ItemActivityDay>, today: st
   const total = complete.reduce((n, d) => n + d.sold, 0);
   const saleDays = complete.filter((d) => d.sold > 0).length;
   if (total <= 0 || saleDays < MIN_SALE_DAYS) return null;
+  // A day before the good was first carried is not a day it sold nothing: read each
+  // weekday only over the days from its first movement in the window, and only when
+  // every weekday has been seen enough times to speak for itself.
+  const moved = (d: ItemActivityDay) => d.sold !== 0 || d.wasted !== 0 || d.given !== 0 || d.short !== 0 || d.over !== 0 || d.other !== 0;
+  const first = complete.findIndex(moved);
+  const observed = first < 0 ? [] : complete.slice(first);
   const sums = [0, 0, 0, 0, 0, 0, 0];
   const counts = [0, 0, 0, 0, 0, 0, 0];
-  for (const d of complete) {
+  for (const d of observed) {
     const wd = weekdayOf(d.date);
     sums[wd] += d.sold;
     counts[wd] += 1;
   }
-  const overall = total / complete.length;
+  if (counts.some((c) => c < MIN_WEEKDAY_DAYS)) return null;
+  const observedTotal = observed.reduce((n, d) => n + d.sold, 0);
+  if (observedTotal <= 0) return null;
+  const overall = observedTotal / observed.length;
   // Net voids can leave a weekday below zero; a day cannot add stock back.
   const raw = sums.map((s, i) => Math.max(0, counts[i] > 0 ? s / counts[i] / overall : 0));
   const sum = raw.reduce((a, b) => a + b, 0);

@@ -88,6 +88,30 @@ describe('shapedRunOut (r114 inventory-g2)', () => {
     expect(r).toEqual({ kind: 'thin', line: NOT_ENOUGH_WEEKS });
   });
 
+  it('a flat seller carried only the last 10 days says nothing wrong: days before it was carried are not zero demand (r114 review)', () => {
+    // Sold a flat 2 on each of the last 10 complete days (i = 1..10), nothing before it was carried.
+    const d = days('2025-12-10', (_wd, i) => (i >= 1 && i <= 10 ? 2 : 0));
+    expect(weekdayWeights(d, '2025-12-10')).toBeNull();
+    for (const runway of [1, 2, 3, 4, 9, 10]) {
+      const r = shapedRunOut({ days30: d, velocity: 2, runway, timeZone: NY, now: WED_NOON });
+      expect(r.kind).toBe('thin');
+    }
+  });
+
+  it('a good carried the whole 28 days with a real weekday pattern still shapes', () => {
+    const d = days('2025-12-10', (wd) => (wd === 4 || wd === 5 ? 4 : 2));
+    const ws = weekdayWeights(d, '2025-12-10');
+    expect(ws).not.toBeNull();
+  });
+
+  it('a flat seller carried 24 of the 28 days (3+ of each weekday) reads flat, not a false shape', () => {
+    // i = 1..24 complete days sold a flat 2; the 4 days before were not carried.
+    const d = days('2025-12-10', (_wd, i) => (i >= 1 && i <= 24 ? 2 : 0));
+    const ws = weekdayWeights(d, '2025-12-10');
+    expect(ws).not.toBeNull();
+    for (const w of ws as number[]) expect(w).toBeCloseTo(1, 10);
+  });
+
   it('a null runway, no pace or no house zone says nothing', () => {
     const d = days('2025-12-10', () => 2);
     expect(shapedRunOut({ days30: d, velocity: 2, runway: null, timeZone: NY, now: WED_NOON })).toEqual({ kind: 'none' });
