@@ -110,6 +110,33 @@ describe('price movers on the Verified lane', () => {
     expect(screen.getByText(/3 more moved by under a cent/)).toBeTruthy();
   });
 
+  it('the sheet says how many credits in another money were not taken off these prices', async () => {
+    api.data = movers({ creditsNotApplied: 2 });
+    mount();
+    fireEvent.click(await screen.findByRole('button', { name: 'See all' }));
+    expect((await screen.findByTestId('credits-not-applied')).textContent).toBe(
+      '2 credits are in another money and are not taken off these prices.',
+    );
+  });
+
+  it('one credit is said in the singular, and none is said nowhere', async () => {
+    api.data = movers({ creditsNotApplied: 1 });
+    const one = mount();
+    fireEvent.click(await screen.findByRole('button', { name: 'See all' }));
+    expect((await screen.findByTestId('credits-not-applied')).textContent).toBe(
+      '1 credit is in another money and is not taken off these prices.',
+    );
+    one.unmount();
+    for (const none of [{ creditsNotApplied: 0 }, {}]) {
+      api.data = movers(none);
+      const r = mount();
+      fireEvent.click(await screen.findByRole('button', { name: 'See all' }));
+      await screen.findByRole('list', { name: 'Totals' });
+      expect(screen.queryByTestId('credits-not-applied')).toBeNull();
+      r.unmount();
+    }
+  });
+
   it('staff render nothing and make no call', async () => {
     api.role = 'staff';
     const { container } = mount();
