@@ -6,6 +6,7 @@ import * as E from "./engine";
 import { InsightGeneratorService } from "./insights/insight-generator.service";
 import { ORDER_SPEND_STATUSES } from "../procurement/order-status";
 import { WholeReadError, readWholeWindow } from "../common/read-whole-window";
+import { checkSizes, type PosCheckSizes } from "./pos-check-sizes";
 import {
   HOUSE_ZONE_UNSET,
   HOUSE_ZONE_UNSET_PACE,
@@ -1170,8 +1171,11 @@ OUTPUT — respond with ONLY valid JSON, no prose, no code fence:
      * date. The till passes its today: a day still trading would count as a
      * whole one of its weekday and pull that weekday's later hours down.
      * Goal sweeps never ask, so they never pay for it.
+     *
+     * `sizes` (reports-r115-g3) bands every priced check in the window by
+     * size (`checkSizes`); only the till window asks.
      */
-    opts: { hoursBefore?: string } = {},
+    opts: { hoursBefore?: string; sizes?: boolean } = {},
   ): Promise<{
     current: number;
     dailySeries: number[];
@@ -1196,6 +1200,8 @@ OUTPUT — respond with ONLY valid JSON, no prose, no code fence:
     hourGrid?: PosHourCell[];
     /** Only with `opts.hoursBefore`: see `PosRevenueWindow.tradingDays`. */
     tradingDays?: number[];
+    /** Only with `opts.sizes`: see `PosRevenueWindow.sizes`. */
+    sizes?: PosCheckSizes;
   }> {
     /**
      * Days of stock, before everything else, and deliberately OUTSIDE the
@@ -1317,6 +1323,11 @@ OUTPUT — respond with ONLY valid JSON, no prose, no code fence:
       daily.set(date, (daily.get(date) || 0) + v);
     };
     const checksByDay = new Map<string, number>();
+    // The totals the till stated, for "How big the checks run" (pos_revenue
+    // with opts.sizes only). Unpriced checks are never pushed: no total is
+    // not a $0 check.
+    const pricedTotals: number[] | null =
+      metricKey === "pos_revenue" && opts.sizes ? [] : null;
 
     try {
       if (metricKey === "purchase_spend") {
@@ -1449,6 +1460,7 @@ OUTPUT — respond with ONLY valid JSON, no prose, no code fence:
             if (priced) {
               pricedRows++;
               dailyPricedByDay.set(day, (dailyPricedByDay.get(day) || 0) + 1);
+              pricedTotals?.push(t);
             }
             // The same check, on the same instant, by hour (ADR 0296): its
             // slot's day IS `day`, so the grid sums to the days it covers.
@@ -1547,6 +1559,7 @@ OUTPUT — respond with ONLY valid JSON, no prose, no code fence:
             tradingDays: tradedOn.map((s) => s.size),
           }
         : {}),
+      ...(pricedTotals ? { sizes: checkSizes(pricedTotals) } : {}),
     };
   }
 
@@ -1653,6 +1666,7 @@ OUTPUT — respond with ONLY valid JSON, no prose, no code fence:
       dailyPricedChecks,
       hourGrid,
       tradingDays,
+      sizes,
     } = await this.computeMetricWithSeries(
       restaurantId,
       "pos_revenue",
@@ -1661,8 +1675,9 @@ OUTPUT — respond with ONLY valid JSON, no prose, no code fence:
       zone,
       {},
       // The weekday x hour grid ("When the till rings") over the window's
-      // whole days: today is still trading.
-      { hoursBefore: to },
+      // whole days: today is still trading. The size bands read the whole
+      // window, today included, so they sum to `pricedCheckCount`.
+      { hoursBefore: to, sizes: true },
     );
 
     const window: PosRevenueWindow = {
@@ -1687,6 +1702,7 @@ OUTPUT — respond with ONLY valid JSON, no prose, no code fence:
       })),
       hourGrid: hourGrid ?? [],
       tradingDays: tradingDays ?? [0, 0, 0, 0, 0, 0, 0],
+      ...(sizes ? { sizes } : {}),
     };
     if (compare !== "prior" && compare !== "year") return window;
 
@@ -1841,6 +1857,14 @@ export interface PosRevenueWindow {
    * day in the window, which is not a weekday that sold nothing.
    */
   tradingDays?: number[];
+  /**
+   * "How big the checks run" (reports-r115-g3): the window's priced checks
+   * banded by size, in integer cents, today included, so its bands + `zero`
+   * + `refunds` count `pricedCheckCount` and its band and refund takings sum
+   * to `revenue`. Absent on an unread window and never sent to staff (the
+   * withheld reply is built without reading a check). See `checkSizes`.
+   */
+  sizes?: PosCheckSizes;
   /**
    * Only with `compare=year` over a window longer than 364 days: why no
    * `prior` was read (it would overlap this window). Absent otherwise.
