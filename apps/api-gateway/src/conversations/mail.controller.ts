@@ -205,12 +205,14 @@ export class MailController {
   })
   @ApiQuery({ name: "after", required: false })
   @ApiQuery({ name: "limit", required: false })
+  @ApiQuery({ name: "q", required: false, description: "The people search: rows say `hit`, the page names every hit thread" })
   threads(
     @CurrentUser() user: AuthUser,
     @CurrentUser("role") role: string | null,
     @Query("with") withKey?: string,
     @Query("after") after?: string,
     @Query("limit") limit?: string,
+    @Query("q") q?: string,
   ): Promise<MailThreadsPage> {
     const houseId = houseOf(user);
     return this.mail
@@ -218,6 +220,7 @@ export class MailController {
         with: withKey,
         after,
         limit,
+        q,
         userId: user?.userId ?? null,
       })
       .then((page) => (this.holders ? this.holders.onThreads(houseId, user?.userId, page) : page));
