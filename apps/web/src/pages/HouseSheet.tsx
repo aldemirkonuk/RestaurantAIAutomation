@@ -10,6 +10,7 @@ import {
   buildGoods,
   chunks,
   guessMapping,
+  readPastedSheet,
   readSheet,
   SHEET_MAX_ROWS,
   toBulkLines,
@@ -17,6 +18,8 @@ import {
   type SheetMapping,
   type SheetRead,
 } from '../lib/goodsSheet'
+import { distinctUnknownVendors } from '../lib/sheetVendors'
+import { SheetVendorsAsk } from '../components/onboarding/SheetVendorsAsk'
 
 /**
  * /house/sheet: a house brings the bottle list it already keeps (onboarding-r111-g2).
@@ -70,6 +73,7 @@ function sheetRefused(read: Exclude<SheetRead, { ok: true }>): string {
   if (read.reason === 'too-many') {
     return `This sheet has ${read.rows} rows. Bring up to ${SHEET_MAX_ROWS} at a time: split it into smaller sheets.`
   }
+  if (read.reason === 'one-column') return 'Nothing here is split into columns: copy the header row too, then paste again.'
   if (read.reason === 'no-rows') return 'This sheet has a heading row and nothing under it.'
   return 'This file is empty.'
 }
@@ -115,9 +119,23 @@ export default function HouseSheet() {
     }
   }, [canBring, houseId])
 
+  // Spellings the sheet used for a vendor on the book, after the owner pressed (onboarding-r114-g2).
+  const [spellings, setSpellings] = useState<Array<{ id: string; name: string }>>([])
+  const [vendorsSkipped, setVendorsSkipped] = useState(false)
+  const [addingVendors, setAddingVendors] = useState(false)
   const built = useMemo(
-    () => (sheet ? buildGoods(sheet.rows, mapping, Array.isArray(vendors) ? vendors : [], houseMoney) : null),
-    [sheet, mapping, vendors, houseMoney],
+    () =>
+      sheet
+        ? buildGoods(sheet.rows, mapping, Array.isArray(vendors) ? [...vendors, ...spellings] : [], houseMoney)
+        : null,
+    [sheet, mapping, vendors, spellings, houseMoney],
+  )
+  const unknownVendors = useMemo(
+    () =>
+      built && Array.isArray(vendors) && !vendorsSkipped
+        ? distinctUnknownVendors(built.notes.vendorUnknown, vendors)
+        : [],
+    [built, vendors, vendorsSkipped],
   )
 
   if (!canBring) {
@@ -138,7 +156,7 @@ export default function HouseSheet() {
     if (!file) return
     setFileName(file.name)
     if (/\.(xlsx|xls|numbers|ods)$/i.test(file.name)) {
-      setRefused('This is a spreadsheet file, not a CSV. Save it as CSV first, then choose that file.')
+      setRefused('This is a spreadsheet file, not a CSV. Save it as CSV first, then choose that file, or copy the cells and paste them below.')
       return
     }
     let text: string
@@ -154,6 +172,23 @@ export default function HouseSheet() {
       return
     }
     setSheet({ header: read.header, rows: read.rows })
+    setVendorsSkipped(false)
+    setMapping(guessMapping(read.header))
+  }
+
+  function paste(text: string) {
+    setOutcome(null)
+    setRefused(null)
+    setSheet(null)
+    if (text.trim() === '') return
+    setFileName('pasted cells')
+    const read = readPastedSheet(text)
+    if (!read.ok) {
+      setRefused(sheetRefused(read))
+      return
+    }
+    setSheet({ header: read.header, rows: read.rows })
+    setVendorsSkipped(false)
     setMapping(guessMapping(read.header))
   }
 
@@ -242,6 +277,15 @@ export default function HouseSheet() {
           accept=".csv,text/csv"
           className="mt-2 block w-full text-sm"
           onChange={(e) => void pick(e.target.files?.[0])}
+        />
+      </label>
+      <label className="mt-6 block">
+        <span className="text-xs uppercase tracking-wider text-[#6d685f]">Or paste the cells</span>
+        <textarea
+          rows={4}
+          className="mt-2 block w-full border border-[#211f1b]/20 bg-white p-2 text-sm"
+          placeholder="Copy the cells in your spreadsheet, header row included, and paste them here."
+          onChange={(e) => paste(e.target.value)}
         />
       </label>
       {refused && (
@@ -372,10 +416,29 @@ export default function HouseSheet() {
             </ul>
           )}
 
+          {!outcome && unknownVendors.length > 0 && houseId && Array.isArray(vendors) && (
+            <SheetVendorsAsk
+              houseId={houseId}
+              names={unknownVendors}
+              vendors={vendors}
+              disabled={sending}
+              onBusy={setAddingVendors}
+              onSkip={() => setVendorsSkipped(true)}
+              onResolved={(done) => {
+                setVendors((cur) => {
+                  const list = Array.isArray(cur) ? cur : []
+                  const have = new Set(list.map((v) => v.id))
+                  return [...list, ...done.map((d) => d.vendor).filter((v) => !have.has(v.id))]
+                })
+                setSpellings((cur) => [...cur, ...done.map((d) => ({ id: d.vendor.id, name: d.spelling }))])
+              }}
+            />
+          )}
+
           {!outcome && (
             <button
               type="button"
-              disabled={sending || goods.length === 0 || (mapping.vendor !== null && vendors === null)}
+              disabled={sending || addingVendors || goods.length === 0 || (mapping.vendor !== null && vendors === null)}
               onClick={() => void send(goods)}
               className="mt-8 min-h-[44px] bg-[#1a5e6b] px-5 py-2.5 text-white disabled:opacity-50"
             >
