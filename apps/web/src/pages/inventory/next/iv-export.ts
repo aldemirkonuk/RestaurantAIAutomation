@@ -68,10 +68,10 @@ export async function runExport<T>(rows: T[], columns: TableExportColumn<T>[], f
 /**
  * `nameHead` is the name column's head: "Title" for a drink, "Good" in a house of goods.
  * A house of goods has no producer, bottle price or glass price to write, so those
- * columns are left out of its file rather than sent empty.
+ * columns are left out of its file rather than sent empty. `goods` says it outright:
+ * a MIXED house heads the column "Good" yet has wines, so the head cannot decide it.
  */
-export function valuationColumns(currencyCode: string | null, nameHead = 'Title'): TableExportColumn<InvRow>[] {
-  const goods = nameHead === 'Good';
+export function valuationColumns(currencyCode: string | null, nameHead = 'Title', goods = nameHead === 'Good'): TableExportColumn<InvRow>[] {
   const cols: TableExportColumn<InvRow>[] = [
     { header: nameHead, value: (r) => r.name ?? '' },
     { header: 'Producer', value: (r) => r.producer ?? '' },
