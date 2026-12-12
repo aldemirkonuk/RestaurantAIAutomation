@@ -23,6 +23,7 @@ import { Sheet } from '../../../../components/mudavym/Sheet';
 import { useAuth } from '../../../../contexts/AuthContext';
 import { recipesApi, type PouredGood, type PouredWithheld } from '../../../../services/api/recipes';
 import { useHouseMoney, type SayMoney } from '../useHouseMoney';
+import { useHouseZone } from './useHouseDate';
 
 export const POURED_UNREAD = 'What the drinks poured against what was counted could not be read just now.';
 export const POURED_SIGN =
@@ -31,7 +32,15 @@ export const POURED_SIGN =
 export const pouredKey = (rid: string | null | undefined) => ['recipes', 'poured-vs-counted', rid ?? null] as const;
 
 const NUM = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
-const DAY = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+/** A count's day in the HOUSE's zone: a 22:30 close in Detroit is 03:30Z the next day, and is the earlier day. No zone yet: no day, never a UTC one. */
+function dayIn(iso: string, zone: string | undefined): string | null {
+  if (!zone) return null;
+  try {
+    return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: zone }).format(new Date(iso));
+  } catch {
+    return null;
+  }
+}
 
 /** An amount in the good's own unit. */
 export function inUnit(n: number, uom: string | null): string {
@@ -57,16 +66,16 @@ export function withheldSentence(g: Pick<PouredGood, 'withheld' | 'dishes' | 'wa
   return g.withheld ? why[g.withheld] : '';
 }
 
-function MeasuredRow({ g, say }: { g: PouredGood; say: SayMoney }) {
+function MeasuredRow({ g, say, zone }: { g: PouredGood; say: SayMoney; zone: string | undefined }) {
   const gap = g.gap as number;
   const drawn = g.byDrink.filter((d) => d.qty > 0);
   return (
     <tr data-testid={`poured-row-${g.inventoryId}`}>
       <td style={{ padding: '8px 8px 8px 0', verticalAlign: 'top' }}>
         <strong>{g.name}</strong>
-        {g.since && g.until ? (
-          <span className="cl-dim" style={{ display: 'block' }}>
-            Counted {DAY.format(new Date(g.since))} and {DAY.format(new Date(g.until))}
+        {g.since && g.until && dayIn(g.since, zone) && dayIn(g.until, zone) ? (
+          <span className="cl-dim" style={{ display: 'block' }} data-testid="poured-counted-days">
+            Counted {dayIn(g.since, zone)} and {dayIn(g.until, zone)}
           </span>
         ) : null}
         {drawn.length ? (
@@ -100,6 +109,7 @@ function MeasuredRow({ g, say }: { g: PouredGood; say: SayMoney }) {
 function PouredSheet({ onClose }: { onClose: () => void }) {
   const { activeRestaurantId } = useAuth();
   const say = useHouseMoney();
+  const zone = useHouseZone();
   const q = useQuery({
     queryKey: pouredKey(activeRestaurantId),
     queryFn: () => recipesApi.pouredVsCounted(activeRestaurantId as string),
@@ -149,7 +159,7 @@ function PouredSheet({ onClose }: { onClose: () => void }) {
               </thead>
               <tbody>
                 {measured.map((g) => (
-                  <MeasuredRow key={g.inventoryId} g={g} say={say} />
+                  <MeasuredRow key={g.inventoryId} g={g} say={say} zone={zone} />
                 ))}
               </tbody>
             </table>

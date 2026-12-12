@@ -38,6 +38,11 @@ function mount(manages = true) {
 
 afterEach(() => h.get.mockReset());
 
+/** The poured answer, and the house's zone (null: none stated). */
+function answer(body: Answer, zone: string | null) {
+  h.get.mockImplementation(async (url: string) => (url === '/settings/time-zone' ? { data: { zone, readable: zone !== null } } : { data: body }));
+}
+
 describe('PouredVsCounted', () => {
   it('reads nothing until the sheet opens, and only for an owner or manager', async () => {
     const { unmount } = mount(false);
@@ -52,9 +57,7 @@ describe('PouredVsCounted', () => {
   });
 
   it('says the gap in the unit and at cost, signed, with the sign said once', async () => {
-    h.get.mockResolvedValue({
-      data: { goods: [good('gin'), good('lime', { name: 'Lime', gap: -40, booked: 1540, gapCost: null, unitCost: null, byDrink: [] })] },
-    });
+    answer({ goods: [good('gin'), good('lime', { name: 'Lime', gap: -40, booked: 1540, gapCost: null, unitCost: null, byDrink: [] })] }, 'UTC');
     mount();
     fireEvent.click(screen.getByTestId('poured-open'));
     const gin = await screen.findByTestId('poured-row-gin');
@@ -116,5 +119,23 @@ describe('PouredVsCounted', () => {
   it('is mounted on the drinks list for those who manage it', () => {
     const src = readFileSync(resolve(__dirname, '../CocktailRegister.tsx'), 'utf8');
     expect(src).toContain('<PouredVsCounted manages={manages} />');
+  });
+
+  it("writes the counts' days in the house's zone, never UTC, and no day while the zone is unknown", async () => {
+    // 22:30 on 3 Dec in Detroit (UTC-5) is 03:30Z on 4 Dec.
+    const late = { since: '2026-11-17T22:30:00-05:00', until: '2026-12-03T22:30:00-05:00' };
+    answer({ goods: [good('gin', late)] }, 'America/Detroit');
+    const { unmount } = mount();
+    fireEvent.click(screen.getByTestId('poured-open'));
+    const gin = await screen.findByTestId('poured-row-gin');
+    await screen.findByTestId('poured-counted-days');
+    expect(gin.textContent).toContain('Counted 17 Nov and 3 Dec');
+    expect(gin.textContent).not.toContain('4 Dec');
+    unmount();
+    answer({ goods: [good('gin', late)] }, null);
+    mount();
+    fireEvent.click(screen.getByTestId('poured-open'));
+    const bare = await screen.findByTestId('poured-row-gin');
+    expect(within(bare).queryByTestId('poured-counted-days')).toBeNull();
   });
 });
