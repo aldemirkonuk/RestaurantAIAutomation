@@ -28,6 +28,7 @@ import {
   houseMailboxStatus,
   heldAtDoorWords,
   lastStoredWords,
+  pushCadence,
   senderLine,
   sharedMailboxDoor,
   unrecordedDoorStatus,
@@ -153,6 +154,7 @@ export function IntakeHealthSheet({
     }
   };
   const reading = reader?.granted === true && reader.enabled;
+  const cadence = pushCadence(reader?.push, now);
   const [offered, setOffered] = useState<string | null>(null);
   const waiting = intake.kind === 'known' ? (intake.data.intake?.waiting ?? 0) : 0;
   const runReadAgain = async () => {
@@ -204,9 +206,9 @@ export function IntakeHealthSheet({
           />
           {reading && (
             <div className="flex flex-wrap items-center gap-2">
-              {/* HOUSE_INBOX_INTERVAL_MINUTES on the gateway (house-inbox.service.ts). */}
+              {/* HOUSE_INBOX_INTERVAL_MINUTES on the gateway (house-inbox.service.ts); push: mail-r115-7. */}
               <span data-testid="read-cadence" style={{ ...CELL }}>
-                Read every 5 minutes.
+                {cadence.cadence}
               </span>
               {canCheck && (
                 <button
@@ -228,6 +230,11 @@ export function IntakeHealthSheet({
                 >
                   {checkNow.isPending ? 'Checking…' : 'Check now'}
                 </button>
+              )}
+              {cadence.line && (
+                <span data-testid="push-line" style={{ fontSize: 11, color: 'var(--ink-4, #665D50)', flexBasis: '100%' }}>
+                  {cadence.line}
+                </span>
               )}
               {checked && (
                 <span role="status" data-testid="check-now-result" style={{ fontSize: 11, color: 'var(--ink-4, #665D50)' }}>
