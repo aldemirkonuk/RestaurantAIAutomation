@@ -211,7 +211,7 @@ export default function HouseCount() {
   return (
     <div className="min-h-screen bg-[#fbfaf7] text-[#211f1b]">
       <header className="h-14 border-b border-[#211f1b]/15 bg-white px-5 flex items-center justify-between">
-        <Link to="/house" aria-label="Back to your house">
+        <Link className="inline-flex min-h-11 min-w-11 items-center" to="/house" aria-label="Back to your house">
           <BrandMark size={24} alt="" />
         </Link>
         <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-[#6d685f]">
@@ -237,7 +237,7 @@ export default function HouseCount() {
         ) : load.kind === 'foreign' ? (
           <p className="font-serif text-2xl" data-testid="house-count-foreign">
             This shelf is not in your house.{' '}
-            <Link to="/house/count" className="font-sans text-sm underline underline-offset-4">
+            <Link to="/house/count" className="inline-flex min-h-11 items-center font-sans text-sm underline underline-offset-4">
               Count your house
             </Link>
           </p>
@@ -274,7 +274,7 @@ export default function HouseCount() {
             ) : fresh ? (
               <TodaysOrders goods={fresh} />
             ) : null}
-            <Link to="/house" className="mt-8 inline-block bg-[#1a5e6b] px-5 py-2.5 text-white">
+            <Link to="/house" className="mt-8 inline-flex min-h-11 items-center bg-[#1a5e6b] px-5 py-2.5 text-white">
               Back to your house
             </Link>
           </div>
