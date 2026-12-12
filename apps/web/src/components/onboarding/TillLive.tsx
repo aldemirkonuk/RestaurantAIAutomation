@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { HoldToApprove } from '../mudavym/HoldToApprove'
 import { isUnconfirmedWrite } from '../../services/api/client'
 import {
@@ -15,18 +15,25 @@ export const TILL_POLL_MS = 10_000
 export const TILL_WAIT_MS = 15 * 60_000
 const SOURCE = 'generic_webhook'
 
-export const SAMPLE_CHECK = JSON.stringify(
-  [
-    {
-      externalCheckId: 'T-1001',
-      openedAt: '2029-10-10T19:40:00Z',
-      closedAt: '2029-10-10T20:14:00Z',
-      items: [{ name: 'House Red, glass', qty: 2, price: 9 }],
-    },
-  ],
-  null,
-  2,
-)
+/**
+ * A test sale, dated when it is shown and named so no till could mistake it for its own: it goes to the
+ * dry-run address (read, never written), never to the live one.
+ */
+export function sampleCheck(now: Date): string {
+  const closed = now.toISOString()
+  return JSON.stringify(
+    [
+      {
+        externalCheckId: `MUDAVYM-TEST-${now.getTime()}`,
+        openedAt: new Date(now.getTime() - 34 * 60_000).toISOString(),
+        closedAt: closed,
+        items: [{ name: 'House Red, glass', qty: 2, price: 9 }],
+      },
+    ],
+    null,
+    2,
+  )
+}
 
 const hhmm = (d: Date) => d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
 const tap = 'inline-flex min-h-11 min-w-11 items-center font-sans text-sm underline underline-offset-4'
@@ -65,6 +72,7 @@ export function TillLive({ houseId }: { houseId: string }) {
   const [line, setLine] = useState<Line>({ kind: 'waiting' })
   const [round, setRound] = useState(0)
   const baseline = useRef<number | null>(null)
+  const sample = useMemo(() => sampleCheck(new Date()), [minted])
 
   useEffect(() => {
     getTillKey(houseId).then(setKey, () => setFailed("We could not read whether the till has a key. Try again later."))
@@ -166,11 +174,14 @@ export function TillLive({ houseId }: { houseId: string }) {
             {minted.secret}
           </p>
           <CopyButton text={minted.secret} what="key" />
+          <p className="mt-2 text-sm text-[#6d685f]">Sign each sale: {minted.signing}.</p>
           <p className="mt-2 text-sm text-[#6d685f]">
-            Sign each sale: {minted.signing}. A sale looks like this:
+            To try it first, send this test sale to the same address ending in /dry-run. Sign it over &quot;
+            {minted.provider}:{houseId}:dry-run.&quot; followed by the body. It is read and never written, and
+            moves no stock:
           </p>
-          <pre className="mt-1 overflow-x-auto text-xs">{SAMPLE_CHECK}</pre>
-          <CopyButton text={SAMPLE_CHECK} what="sample" />
+          <pre className="mt-1 overflow-x-auto text-xs">{sample}</pre>
+          <CopyButton text={sample} what="sample" />
           <p className="mt-2 min-h-6 text-sm" role="status" data-testid="house-till-first-sale">
             {line.kind === 'waiting' && 'Waiting for the first sale'}
             {line.kind === 'arrived' && `First sale arrived ${line.at}`}

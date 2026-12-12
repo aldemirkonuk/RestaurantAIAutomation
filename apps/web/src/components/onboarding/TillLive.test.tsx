@@ -15,7 +15,7 @@ vi.mock('../../services/api/posHub', () => ({
   tillWebhookUrl: (path: string) => `https://gw.test/api/v1${path}`,
 }))
 
-import { TILL_POLL_MS, TILL_WAIT_MS, TillLive } from './TillLive'
+import { TILL_POLL_MS, TILL_WAIT_MS, TillLive, sampleCheck } from './TillLive'
 
 const HOUSE = 'h1'
 const MINTED = {
@@ -63,7 +63,7 @@ describe('TillLive', () => {
     }
     fireEvent.click(screen.getByRole('button', { name: 'Copy the key' }))
     await waitFor(() => expect(navigator.clipboard.writeText).toHaveBeenCalledWith(MINTED.secret))
-    expect(screen.getByText(/"externalCheckId": "T-1001"/)).toBeTruthy()
+    expect(screen.getByText(/"externalCheckId": "MUDAVYM-TEST-\d+"/)).toBeTruthy()
   })
 
   it('[REVERT-FAILS] says Waiting, then First sale arrived HH:MM when a check comes in; no spinner, no tween', async () => {
@@ -139,5 +139,19 @@ describe('TillLive', () => {
     fireEvent.click(await screen.findByRole('button', { name: "Make the till's key" }))
     expect((await screen.findByRole('alert')).textContent).toBe('The key was not made. Nothing changed; try again.')
     expect(screen.queryByTestId('house-till-secret')).toBeNull()
+  })
+
+  it('[REVERT-FAILS] the sample is a test sale for the dry-run address: dated now, never a real-looking check', async () => {
+    const now = new Date('2026-12-12T10:00:00Z')
+    const [check] = JSON.parse(sampleCheck(now))
+    expect(check.externalCheckId).toBe(`MUDAVYM-TEST-${now.getTime()}`)
+    expect(check.closedAt).toBe('2026-12-12T10:00:00.000Z')
+    expect(Date.parse(check.openedAt)).toBeLessThan(now.getTime())
+    await makeKey()
+    const text = document.body.textContent ?? ''
+    expect(text).toContain('/dry-run')
+    expect(text).toContain(`generic_webhook:${HOUSE}:dry-run.`)
+    expect(text).not.toContain('T-1001')
+    expect(text).not.toContain('2029')
   })
 })
