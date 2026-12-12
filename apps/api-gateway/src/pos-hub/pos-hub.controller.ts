@@ -7,6 +7,7 @@ import {
   HttpException,
   HttpStatus,
   Param,
+  Patch,
   Post,
   Query,
   Req,
@@ -352,6 +353,32 @@ export class PosHubController {
         HttpStatus.BAD_REQUEST,
       );
     }
+  }
+
+  /**
+   * r115 drinks-g1: how many serves of its recipe one sale of a till button
+   * is (a pitcher 4, a half pour 0.5). It changes what every later sale of
+   * the button draws from stock and counts as sold, so it is an owner's or a
+   * manager's write: RolesGuard is exact (ADR 0164), staff get 403 before
+   * any read. The house is JwtAuthGuard's tenant match on :restaurantId, and
+   * the service refuses a mapping of another house (403) and a button that
+   * sells no recipe (422).
+   */
+  @Patch("mappings/:restaurantId/:mappingId/serves")
+  @UseGuards(RolesGuard)
+  @Roles("owner", "manager")
+  @ApiOperation({
+    summary: "Set how many serves of its drink recipe one sale of a till button is",
+    description:
+      "Body: { serves_per_sale: number | null } — 0.25 to 50 in quarter steps, null for 1. Only on a button that names a recipe. Sales already booked keep the number they were stamped with.",
+  })
+  @ApiParam({ name: "mappingId", description: "pos_item_mappings.id" })
+  async setServesPerSale(
+    @Param("restaurantId") restaurantId: string,
+    @Param("mappingId") mappingId: string,
+    @Body() body: { serves_per_sale?: unknown },
+  ) {
+    return this.posHub.setServesPerSale(restaurantId, mappingId, body?.serves_per_sale ?? null);
   }
 
   @Post("mappings/:restaurantId/:mappingId/sale-unit")
