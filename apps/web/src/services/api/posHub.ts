@@ -135,6 +135,8 @@ export interface PosItemMapping {
   item_name: string | null;
   is_wine: boolean;
   inventory_id: string | null;
+  /** The dish this button sells (ADR 0412); absent on an older gateway. */
+  dish_id?: string | null;
   master_wine_id: string | null;
   sale_unit: string | null;
   sale_volume_ml: number | null;
@@ -262,6 +264,8 @@ export async function upsertMapping(
     item_name?: string;
     is_wine: boolean;
     inventory_id?: string | null;
+    /** A dish button (ADR 0412): send with is_wine false and no inventory_id. */
+    dish_id?: string | null;
     master_wine_id?: string | null;
     sale_unit?: string | null;
     sale_volume_ml?: number | null;

@@ -42,11 +42,13 @@ import {
   rejectProposal,
   runCatalogMatch,
   setSaleUnits,
+  upsertMapping,
   type PosItemMapping,
   type PosMatchProposal,
   type UnresolvedLineGroup,
   type UnresolvedLinesResponse,
 } from "../../services/api/posHub";
+import { dishesApi, type DishListRow } from "../../services/api/recipes";
 import { cn } from "../../lib/utils";
 
 interface Props {
@@ -63,6 +65,11 @@ interface Props {
   }>;
   /** Called after any write that could have moved stock into a mappable state. */
   onChanged?: () => void;
+  /**
+   * False for a staff session: the mapping write is an owner's or a manager's
+   * (the server refuses it), so the panel offers no dish to name. Defaults to true.
+   */
+  canNameDish?: boolean;
 }
 
 /**
@@ -101,6 +108,7 @@ export function PosMappingPanel({
   restaurantId,
   inventory,
   onChanged,
+  canNameDish = true,
 }: Props) {
   const [proposals, setProposals] =
     useState<LoadState<PosMatchProposal[]>>(emptyState);
@@ -108,6 +116,9 @@ export function PosMappingPanel({
     useState<LoadState<UnresolvedLinesResponse>>(emptyState);
   const [mappings, setMappings] =
     useState<LoadState<PosItemMapping[]>>(emptyState);
+  // The house's dishes, so a food button can name the dish it sells (ADR 0412).
+  const [dishes, setDishes] = useState<LoadState<DishListRow[]>>(emptyState);
+  const [dishPick, setDishPick] = useState<Record<string, string>>({});
   const [answers, setAnswers] = useState<Record<string, UnitAnswer>>({});
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
@@ -135,11 +146,19 @@ export function PosMappingPanel({
 
     // Each read reports its own outcome. One failing must not blank the others,
     // and none of them may report a failure as "nothing here".
-    const [p, u, m] = await Promise.allSettled([
+    const [p, u, m, d] = await Promise.allSettled([
       getMatchProposals(restaurantId, "pending"),
       getUnresolvedLines(restaurantId),
       getItemMappings(restaurantId),
+      restaurantId
+        ? dishesApi.list(restaurantId)
+        : Promise.reject(new Error("No house is open")),
     ]);
+    setDishes(
+      d.status === "fulfilled"
+        ? { data: d.value, error: null, loading: false }
+        : { data: null, error: errText(d.reason), loading: false },
+    );
     setProposals(
       p.status === "fulfilled"
         ? { data: p.value, error: null, loading: false }
@@ -276,6 +295,34 @@ export function PosMappingPanel({
     }
   };
 
+  /** Name the dish a till button sells: its next sale draws the dish's foods (ADR 0412). */
+  const mapToDish = async (g: UnresolvedLineGroup, dishId: string) => {
+    setBusy(true);
+    try {
+      await upsertMapping(
+        {
+          source: g.source,
+          external_item_id: g.external_item_id ?? undefined,
+          item_name: g.item_name,
+          is_wine: false,
+          inventory_id: null,
+          dish_id: dishId,
+        },
+        restaurantId,
+      );
+      const name = dishes.data?.find((x) => x.id === dishId)?.name ?? "the dish";
+      toast.success(
+        `${g.item_name} now sells ${name}: its next sale draws the dish's foods. Sales already rung up stay as they are.`,
+      );
+      await load();
+      onChanged?.();
+    } catch (e) {
+      toast.error(`Could not name the dish: ${errText(e)}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const reject = async (proposalId: string) => {
     setBusy(true);
     try {
@@ -304,8 +351,8 @@ export function PosMappingPanel({
               POS buttons → stock
             </h2>
             <p className="text-xs text-gray-500 mt-0.5">
-              Confirm which wine each POS button is, and how much one sale
-              removes. Both are needed before a sale can move a bottle.
+              Confirm what each POS button sells (a wine, a drink or a dish), and
+              how much one sale removes. Both are needed before a sale can move stock.
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -563,22 +610,68 @@ export function PosMappingPanel({
                 Not recognised — {stillUnmapped.length} button(s)
               </h3>
               <p className="text-[11px] text-gray-500 mb-2">
-                These rang up and matched nothing in inventory. Food and drinks
-                that are not wine belong here and are safe to ignore; a wine
-                here needs adding to inventory first, then "Re-read POS
-                catalog".
+                These rang up and moved no stock. A dish button can name its
+                dish here, so its next sale draws the dish's foods; a wine here
+                needs adding to inventory first, then "Re-read POS catalog".
               </p>
-              <div className="flex flex-wrap gap-1.5">
-                {stillUnmapped.map((g) => (
-                  <span
-                    key={`${g.source}:${g.external_item_id}:${g.item_name}`}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-gray-200 bg-white px-3 py-1 text-[11px] text-gray-600"
-                    title={`${g.occurrences} line(s), ${g.qty_total} unit(s)`}
-                  >
-                    {g.item_name}
-                    <b className="font-mono text-gray-400">{g.qty_total}</b>
-                  </span>
-                ))}
+              {dishes.error ? (
+                <p className="text-[11px] font-semibold text-amber-700 mb-2" data-testid="pos-dishes-unread">
+                  The house's dishes could not be read here, so no button can be given a dish: {dishes.error}
+                </p>
+              ) : null}
+              <div className="space-y-1.5">
+                {stillUnmapped.map((g) => {
+                  const key = `${g.source}:${g.external_item_id}:${g.item_name}`;
+                  const named = mappingForQueued(g)?.dish_id ?? null;
+                  const namedDish = named ? dishes.data?.find((x) => x.id === named) : undefined;
+                  const pick = dishPick[key] ?? "";
+                  return (
+                    <div
+                      key={key}
+                      className="flex items-center gap-3 flex-wrap rounded-lg border border-gray-200 bg-white px-3 py-2"
+                      data-testid="pos-unmapped-row"
+                    >
+                      <div className="flex-1 min-w-[200px]">
+                        <div className="text-sm font-semibold text-gray-900">{g.item_name}</div>
+                        <div className="text-[11px] text-gray-500">
+                          {g.occurrences} sale(s), {g.qty_total} unit(s), none removed from stock
+                        </div>
+                        {named ? (
+                          <div className="text-[11px] font-semibold text-amber-700">
+                            Sells {namedDish?.name ?? "a dish no longer on the list"}, but its sales still queue: the
+                            dish needs a recipe on Dishes.
+                          </div>
+                        ) : null}
+                      </div>
+                      {canNameDish && dishes.data && dishes.data.length > 0 && !named ? (
+                        <div className="flex items-center gap-1">
+                          <select
+                            aria-label={`Dish sold by ${g.item_name}`}
+                            value={pick}
+                            disabled={busy}
+                            onChange={(e) => setDishPick((m) => ({ ...m, [key]: e.target.value }))}
+                            className="h-7 rounded-md border border-gray-200 bg-white px-1.5 text-[11px] text-gray-700"
+                          >
+                            <option value="">Sells a dish…</option>
+                            {dishes.data.map((x) => (
+                              <option key={x.id} value={x.id}>
+                                {x.name}
+                              </option>
+                            ))}
+                          </select>
+                          <button
+                            type="button"
+                            onClick={() => void mapToDish(g, pick)}
+                            disabled={busy || !pick}
+                            className="h-7 px-2.5 rounded-md text-[11px] font-bold border border-gray-200 bg-white text-gray-600 hover:border-gray-300 disabled:opacity-50"
+                          >
+                            Name the dish
+                          </button>
+                        </div>
+                      ) : null}
+                    </div>
+                  );
+                })}
               </div>
             </section>
           )}
