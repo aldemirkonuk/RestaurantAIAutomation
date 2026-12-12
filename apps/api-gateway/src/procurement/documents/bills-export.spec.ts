@@ -167,6 +167,25 @@ describe("bills for the books: one paper", () => {
     expect(xeroTotals(f.csv)).toEqual(new Map([["CM-9", -12100], ["EU-1", 12100]]));
   });
 
+  it("a credit memo read negative is the same credit note, never a +110 bill", () => {
+    const neg = paper({ doc_type: "credit_memo", doc_number: "CM-1", total: "-110.00", tax: "0.00" });
+    const f = billsFile([neg], new Map([["p1", [line("Wine", "-110.00")]]]), CODES, "xero");
+    expect([f.bills, f.creditNotes, f.held]).toEqual([0, 1, []]);
+    expect(f.csv.trim().split("\r\n")[1]).toBe("Kavaklidere,CM-1,2026-11-03,,Wine · 1 line · CM-1,-1,110.00,500,INPUT2,0.00,TRY");
+    expect(xeroTotals(f.csv).get("CM-1")).toBe(-11000);
+    const taxed = paper({ doc_type: "credit_memo", doc_number: "CM-2", total: "-121.00", tax: "-11.00" });
+    const g = billsFile([taxed], new Map([["p1", [line("Wine", "-110.00")]]]), CODES, "xero");
+    expect(g.held).toEqual([]);
+    expect(xeroTotals(g.csv).get("CM-2")).toBe(-12100);
+  });
+
+  it("a credit memo that prints a negative total with a positive line is held, in words", () => {
+    const mixed = paper({ doc_type: "credit_memo", doc_number: "CM-3", total: "-110.00", tax: "0.00" });
+    const f = billsFile([mixed], new Map([["p1", [line("Wine", "-200.00"), line("Wine", "90.00", { line_no: 2 })]]]), CODES, "xero");
+    expect([f.creditNotes, f.held.length]).toEqual([0, 1]);
+    expect(f.held[0].reason).toContain("which way it runs is not read");
+  });
+
   it("a vendor name that starts like a formula cannot run in a spreadsheet", () => {
     const f = billsFile([paper({ vendor: "=HYPERLINK(1)" })], new Map([["p1", [line("Wine", "110.00")]]]), CODES, "qbo");
     expect(f.csv.split("\r\n")[1]).toContain(",'=HYPERLINK(1),");
@@ -192,16 +211,19 @@ describe("bills for the books: 2000 seeds, every exported paper ties to the cent
       const dep = shape === 2 ? int(2000) : 0;
       const G = shape === 1 ? L + C - D : L + C - D + dep + T;
       const credit = r() < 0.2;
+      const printedNeg = credit && int(2) === 1; // credit notes may print negative
+      const sg = (c: number) => (printedNeg ? -c : c);
       const missingCode = shape === 3 && r() < 0.5;
+      if (printedNeg) for (const l of lines) l.line_total = m(-Math.round(Number(l.line_total) * 100));
       const p = paper({
         id: `s${seed}`,
         doc_number: `N-${seed}`,
         doc_type: credit ? "credit_memo" : "invoice",
-        total: m(shape === 3 && !missingCode ? G + 1 + int(50) : G),
-        tax: m(T),
-        freight: C ? m(C) : null,
+        total: m(sg(shape === 3 && !missingCode ? G + 1 + int(50) : G)),
+        tax: m(sg(T)),
+        freight: C ? m(sg(C)) : null,
         discount_total: D ? m(D) : null,
-        deposit_total: dep ? m(dep) : null,
+        deposit_total: dep ? m(sg(dep)) : null,
         tax_breakdown: shape === 1 ? [{ rate: 10, taxableBase: (G - T) / 100, amount: T / 100 }] : undefined,
       });
       const codes = missingCode ? CODES.filter((c) => c.class !== lines[0].cls) : CODES;

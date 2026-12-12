@@ -119,6 +119,66 @@ const CHARGE_FIELDS = [
 const c0 = (v: unknown) => toCents(v as number | string | null) ?? 0;
 const money = (c: number) => formatCents(c);
 
+const NEG_PAPER_FIELDS = [
+  "total",
+  "tax",
+  "freight",
+  "fuel_surcharge",
+  "split_case_fee",
+  "delivery_fee",
+  "other_charges",
+  "deposit_total",
+] as const;
+
+const flip = <V extends number | string | null | undefined>(v: V): V | string => {
+  const c = toCents(v);
+  return c === null ? v : formatCents(-c);
+};
+
+/**
+ * A credit memo whose figures were read negative (credit notes print negative)
+ * is the same credit as one read positive: the doc type already gives the
+ * direction. Flip every figure to its magnitude so the file does not write a
+ * -1 x -110.00 line, which Xero files as a +110 bill. A paper that mixes
+ * signs is not a clean credit, so it is held rather than guessed at.
+ */
+function creditMagnitudes(
+  paper: BillPaper,
+  lines: LineIn[],
+): { paper: BillPaper; lines: LineIn[] } | { reason: string } | null {
+  const G = toCents(paper.total as number | string | null);
+  if (paper.doc_type !== "credit_memo" || G === null || G >= 0) return null;
+  const positive = [
+    ...NEG_PAPER_FIELDS.filter((f) => f !== "total").map((f) => paper[f]),
+    ...lines.flatMap((l) => [l.line_total, l.deposit]),
+  ].some((v) => (toCents(v as number | string | null) ?? 0) > 0);
+  if (positive)
+    return {
+      reason:
+        "it is a credit memo that prints a negative total but carries a positive line or charge, so which way it runs is not read",
+    };
+  const out: BillPaper = { ...paper };
+  for (const f of NEG_PAPER_FIELDS) if (paper[f] != null && paper[f] !== "") (out as unknown as Record<string, unknown>)[f] = flip(paper[f]);
+  if (Array.isArray(paper.tax_breakdown))
+    out.tax_breakdown = paper.tax_breakdown.map((b) =>
+      b && typeof b === "object"
+        ? Object.fromEntries(
+            Object.entries(b as Record<string, unknown>).map(([k, v]) =>
+              (k === "taxableBase" || k === "amount") && typeof v === "number" ? [k, Math.abs(v)] : [k, v],
+            ),
+          )
+        : b,
+    );
+  return {
+    paper: out,
+    lines: lines.map((l) => ({
+      ...l,
+      line_total: l.line_total == null || l.line_total === "" ? l.line_total : flip(l.line_total),
+      deposit: l.deposit == null || l.deposit === "" ? l.deposit : flip(l.deposit),
+    })),
+  };
+}
+
 /** One paper as a bill, or the reason it is held. Pure. */
 export function billOf(
   paper: BillPaper,
@@ -126,6 +186,11 @@ export function billOf(
   codes: Map<BillClass, AccountCode>,
   format: BillFormat,
 ): PaperBill {
+  const flipped = creditMagnitudes(paper, lines);
+  if (flipped) {
+    if ("reason" in flipped) return { ok: false, reason: flipped.reason };
+    return billOf(flipped.paper, flipped.lines, codes, format);
+  }
   const why: string[] = [];
   const credit = paper.doc_type === "credit_memo";
   if (!(PURCHASE_DOC_TYPES as readonly string[]).includes(String(paper.doc_type ?? "")))
