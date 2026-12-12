@@ -65,6 +65,7 @@ export interface CopyInput {
    * An expired mark is never copied.
    */
   keepLiveSoldOut?: Date;
+  /**
    * r115: called once after every line is read and transformed, before anything
    * is written. It may throw to refuse (a caller whose transform found nothing
    * to change); then no draft row and no line is made.
