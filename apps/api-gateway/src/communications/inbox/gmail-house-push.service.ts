@@ -53,6 +53,17 @@ export interface HousePushAnswer {
 
 type Fresh = { connectionId: string; restaurantId: string };
 
+/**
+ * What the mailbox door says about push (mail-r115-7 3/3). `off`: the
+ * deployment has push off, and the page makes no claim. Every other state but
+ * `on` keeps the 5-minute read as the cadence and says why in words.
+ */
+export interface HousePushStatus {
+  state: "off" | "not_watched" | "on" | "lapsed" | "failing" | "unknown";
+  lastPushAt: string | null;
+  says: string | null;
+}
+
 @Injectable()
 export class HouseInboxPushService {
   private readonly logger = new Logger(HouseInboxPushService.name);
@@ -66,6 +77,34 @@ export class HouseInboxPushService {
 
   enabled(): boolean {
     return String(this.config.get<string>(GMAIL_HOUSE_PUSH_FLAG) ?? "").trim() === "true";
+  }
+
+  /** The weakest watched mailbox of this house speaks: a failing one, then a lapsed one. */
+  async statusFor(restaurantId: string, nowMs = Date.now()): Promise<HousePushStatus> {
+    if (!this.enabled()) return { state: "off", lastPushAt: null, says: null };
+    const { data, error } = await this.db.client
+      .from("house_inbox_watches")
+      .select("connection_id, watch_expires_at, last_push_at, push_error")
+      .eq("restaurant_id", restaurantId);
+    if (error) {
+      return {
+        state: "unknown",
+        lastPushAt: null,
+        says: "Whether new letters reach the house as they arrive could not be read. The mailbox is still read every 5 minutes.",
+      };
+    }
+    const rows = (data ?? []) as Record<string, unknown>[];
+    if (rows.length === 0) {
+      return { state: "not_watched", lastPushAt: null, says: "This mailbox is not watched for new letters yet, so it is read every 5 minutes." };
+    }
+    const pushes = rows.map((r) => (typeof r.last_push_at === "string" ? r.last_push_at : null)).filter((x): x is string => x !== null);
+    const lastPushAt = pushes.length ? pushes.reduce((a, b) => (Date.parse(a) >= Date.parse(b) ? a : b)) : null;
+    const failing = rows.find((r) => typeof r.push_error === "string" && r.push_error.trim());
+    if (failing) return { state: "failing", lastPushAt, says: String(failing.push_error) };
+    if (rows.some((r) => !(Date.parse(String(r.watch_expires_at ?? "")) > nowMs))) {
+      return { state: "lapsed", lastPushAt, says: "The watch on this mailbox has lapsed, so it is read every 5 minutes until the watch is renewed." };
+    }
+    return { state: "on", lastPushAt, says: null };
   }
 
   /** The answer for Pub/Sub, and the reads it started (awaited by tests, never by the route). */
