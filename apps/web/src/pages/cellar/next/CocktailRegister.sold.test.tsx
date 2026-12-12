@@ -103,6 +103,14 @@ describe('Sold and Earned on the cocktail list (r114 drinks g3)', () => {
     expect(screen.getByTestId(`drink-sold-${id(1)}`).textContent).toBe('12+2 given');
   });
 
+  it('a drink whose only till lines are unreadable says Not known and N lines unread, never 0', async () => {
+    h.sold = () => ({ data: { ...SALES, drinks: { ...SALES.drinks, [id(5)]: sale(0, 0, 1, 3) } } });
+    mount();
+    await ready();
+    expect(screen.getByTestId(`drink-sold-${id(5)}`).textContent).toBe('Not known3 lines unread');
+    expect(screen.getByTestId(`drink-earned-${id(5)}`).textContent).toBe('Not knowna till line could not be read');
+  });
+
   it("a drink no till button names says Not counted in Sold and Earned, never 0", async () => {
     mount();
     await ready();
