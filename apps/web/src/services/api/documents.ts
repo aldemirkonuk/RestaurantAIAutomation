@@ -260,6 +260,22 @@ async function fetchDocumentsPage(opts: ListOpts): Promise<DocumentsPage> {
   return { items: data.items ?? [], hasMore: data.hasMore === true }
 }
 
+/** `GET /procurement/documents/:id/recipe-impact` (recipe-impact.reader.ts `RecipeImpact`). */
+export interface RecipeImpact {
+  drinks: Array<{
+    cocktailId: string
+    name: string
+    goods: string[]
+    before: number | null
+    after: number | null
+    change: number | null
+    sentence: string
+  }>
+  held: Array<{ inventoryId: string; why: string }>
+  sentence: string
+  scope: string
+}
+
 export const documentsApi = {
   /**
    * The one web upload of a paper (DD-r108-24; /house's folio 0 reuses it,
@@ -351,6 +367,20 @@ export const documentsApi = {
   async sealedChanges(id: string): Promise<SealedChanges> {
     try {
       const { data } = await apiClient.get(`/procurement/documents/${id}/changes`)
+      return data
+    } catch (error) {
+      return rethrowSpoken(error)
+    }
+  },
+
+  /**
+   * Which drinks' cost a serve sealing this paper would move (r113 invoices-r113-3a,
+   * gateway #3010). Owners and managers only; anyone else is refused (403). Every
+   * sentence is the server's: the page does no arithmetic on these figures.
+   */
+  async recipeImpact(id: string): Promise<RecipeImpact> {
+    try {
+      const { data } = await apiClient.get(`/procurement/documents/${id}/recipe-impact`)
       return data
     } catch (error) {
       return rethrowSpoken(error)
