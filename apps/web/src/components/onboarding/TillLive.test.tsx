@@ -7,11 +7,13 @@ const h = vi.hoisted(() => ({
   getTillKey: vi.fn(),
   mintTillKey: vi.fn(),
   getPosStatus: vi.fn(),
+  dryRunTill: vi.fn(),
 }))
 vi.mock('../../services/api/posHub', () => ({
   getTillKey: h.getTillKey,
   mintTillKey: h.mintTillKey,
   getPosStatus: h.getPosStatus,
+  dryRunTill: h.dryRunTill,
   tillWebhookUrl: (path: string) => `https://gw.test/api/v1${path}`,
 }))
 
@@ -153,5 +155,74 @@ describe('TillLive', () => {
     expect(text).toContain(`generic_webhook:${HOUSE}:dry-run.`)
     expect(text).not.toContain('T-1001')
     expect(text).not.toContain('2029')
+  })
+})
+
+describe('TillLive: what a reload says about sales (r115 onb-5)', () => {
+  const keyed = { exists: true, provider: 'generic_webhook', createdAt: '2026-12-01T10:00:00Z', rotatedAt: null }
+
+  it('[REVERT-FAILS] reads the status on load and names the last sale', async () => {
+    h.getTillKey.mockResolvedValue(keyed)
+    const at = new Date(2026, 11, 11, 17, 59)
+    h.getPosStatus.mockResolvedValue({
+      unavailable: false,
+      windowDays: 30,
+      sources: [{ source: 'generic_webhook', checks: 3, open: 0, latest: at.toISOString() }],
+    })
+    render(<TillLive houseId={HOUSE} />)
+    await waitFor(() => expect(screen.getByTestId('house-till-standing').textContent).toBe('Last sale 12/11 17:59'))
+    expect(h.getPosStatus).toHaveBeenCalledWith(HOUSE)
+  })
+
+  it('says no sale yet, with the window it read, when none has arrived', async () => {
+    h.getTillKey.mockResolvedValue(keyed)
+    render(<TillLive houseId={HOUSE} />)
+    await waitFor(() =>
+      expect(screen.getByTestId('house-till-standing').textContent).toBe('No sale yet in the last 30 days.'),
+    )
+  })
+
+  it('a sale from another source is not this till\'s last sale', async () => {
+    h.getTillKey.mockResolvedValue(keyed)
+    h.getPosStatus.mockResolvedValue({
+      unavailable: false,
+      sources: [{ source: 'toast', checks: 9, open: 0, latest: '2026-12-10T10:00:00Z' }],
+    })
+    render(<TillLive houseId={HOUSE} />)
+    await waitFor(() => expect(screen.getByTestId('house-till-standing').textContent).toMatch(/^No sale yet/))
+  })
+
+  it.each([
+    ['a failed read', () => h.getPosStatus.mockRejectedValue(new Error('down'))],
+    ['an unavailable read', () => h.getPosStatus.mockResolvedValue({ unavailable: true, sources: null })],
+  ])('%s says it could not read, never "No sale yet"', async (_name, arrange) => {
+    h.getTillKey.mockResolvedValue(keyed)
+    arrange()
+    render(<TillLive houseId={HOUSE} />)
+    await waitFor(() =>
+      expect(screen.getByTestId('house-till-standing').textContent).toMatch(/could not read whether a sale/),
+    )
+    expect(screen.getByTestId('house-till-standing').textContent).not.toMatch(/No sale yet/)
+  })
+})
+
+describe('TillLive: the dry-run button (r115 onb-5)', () => {
+  it('[REVERT-FAILS] signs the sample with the key on screen and says what was read, writing nothing', async () => {
+    h.dryRunTill.mockResolvedValue({ checks: 1, lines: 1, linked: 0, unlinked: 1 })
+    await makeKey()
+    fireEvent.click(screen.getByRole('button', { name: 'Try the sample here' }))
+    await waitFor(() =>
+      expect(screen.getByTestId('house-till-dry').textContent).toBe(
+        'Read 1 sale, 1 line: 0 matched to goods, 1 not matched yet. Nothing was written.',
+      ),
+    )
+    expect(h.dryRunTill).toHaveBeenCalledWith(MINTED.path, MINTED.secret, MINTED.provider, HOUSE, expect.stringContaining('MUDAVYM-TEST-'))
+  })
+
+  it('says a refused sample was not read', async () => {
+    h.dryRunTill.mockRejectedValue(new Error('401'))
+    await makeKey()
+    fireEvent.click(screen.getByRole('button', { name: 'Try the sample here' }))
+    await waitFor(() => expect(screen.getByTestId('house-till-dry').textContent).toMatch(/not accepted/))
   })
 })
