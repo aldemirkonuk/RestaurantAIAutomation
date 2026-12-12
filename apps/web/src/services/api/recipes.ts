@@ -728,7 +728,32 @@ export interface SoldThrough {
   drawnBy: { component: true } | null;
 }
 
+/** GET .../drinks/menu-class (owner/manager): each till drink's class, or why there is none. */
+export type MenuClassName = 'star' | 'plowhorse' | 'puzzle' | 'dog';
+export type MenuClass =
+  | {
+      readable: true;
+      from: string;
+      to: string;
+      drinks: number;
+      sold: number;
+      popularAt: number;
+      marginAt: number;
+      taxSaid: string;
+      unreadLines: number;
+      rows: Array<{ cocktailId: string; name: string; sold: number; share: number; popular: boolean; margin: number | null; cls: MenuClassName | null; notClassed: string | null }>;
+      source: string;
+    }
+  | { readable: false; reason: string };
+
 export const dishesApi = {
+  /** Each till drink classed by the house's own 30 days; owner/manager only. */
+  async menuClass(restaurantId: string): Promise<MenuClass> {
+    const r = await apiClient.get<MenuClass>(`${base(restaurantId)}/drinks/menu-class`);
+    if (r.data?.readable === true && !Array.isArray(r.data.rows)) throw new Error('The classes came back without their drinks.');
+    if (typeof r.data?.readable !== 'boolean') throw new Error('The classes came back in a shape this page does not read.');
+    return r.data;
+  },
   /** A drink's till sales over the last 30 house days; quantities only. */
   async drinkSold(restaurantId: string, cocktailId: string): Promise<RecipeSold> {
     const r = await apiClient.get<RecipeSold>(`${base(restaurantId)}/cocktails/${encodeURIComponent(cocktailId)}/sold`);
