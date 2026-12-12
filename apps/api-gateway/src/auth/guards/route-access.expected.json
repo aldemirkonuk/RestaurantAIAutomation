@@ -61,6 +61,10 @@
   ],
   "GET /analytics/consultants/:restaurantId (AnalyticsController.getConsultants)": "open",
   "GET /recipes/:restaurantId/items/:itemId/drinks (DishesController.drinksUsingItem)": "open",
+  "GET /recipes/:restaurantId/items/:itemId/try-cost (DishesController.tryCost)": [
+    "owner",
+    "manager"
+  ],
   "PUT /analytics/consultants/:restaurantId/toggle (AnalyticsController.toggleConsultants)": "open",
   "POST /analytics/consult/:restaurantId (AnalyticsController.consult)": "open",
   "GET /analytics/menu-engineering/:restaurantId (AnalyticsController.getMenuEngineering)": "open",
