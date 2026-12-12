@@ -675,9 +675,11 @@ function scopedSignedPayload(
   providerKey: string,
   restaurantId: string,
   rawBody: Buffer | string,
+  purpose: WebhookPurpose = "write",
 ): string {
   const body = Buffer.isBuffer(rawBody) ? rawBody.toString("utf8") : rawBody;
-  return `${providerKey}:${restaurantId}.${body}`;
+  // The test route signs its own domain, so a signature captured from a dry run is not a write.
+  return `${providerKey}:${restaurantId}${purpose === "dry-run" ? ":dry-run" : ""}.${body}`;
 }
 
 /** Identity the webhook route claims, and which this must bind the key to. */
@@ -697,9 +699,13 @@ export interface PosDryRun {
 /** Sources the status walk reads at most (the registry holds about 27). */
 const STATUS_MAX_SOURCES = 40;
 
+/** What a signature is for: `write` books the check, `dry-run` only reads it and signs a different message. */
+export type WebhookPurpose = "write" | "dry-run";
+
 export interface WebhookContext {
   provider: string;
   restaurantId: string;
+  purpose?: WebhookPurpose;
 }
 
 /**
@@ -1089,11 +1095,15 @@ export class PosHubService {
 
     if (!signature || !rawBody) return false;
 
+    // The legacy key signs the raw body alone, so a dry-run signature under it could not be told
+    // from a write signature and could be replayed to /webhook. The test route never opens on it.
+    if (context.purpose === "dry-run" && resolved.source === "legacy_global") return false;
+
     try {
       const signedPayload =
         resolved.source === "legacy_global"
           ? rawBody
-          : scopedSignedPayload(providerKey, restaurantId, rawBody);
+          : scopedSignedPayload(providerKey, restaurantId, rawBody, context.purpose);
 
       const expected = crypto
         .createHmac("sha256", resolved.secret)
