@@ -59,6 +59,7 @@ import AskTheBook from './AskTheBook';
 import { compareOffered, tillAnswersCompare, yearOffered } from './rp-registers-trade';
 import { compareMode, type Compare } from './rp-spec';
 import { GRAIN_PARAM, grainOf, type Grain } from './rp-grain';
+import { WD_PARAM, parseWeekdays, weekdaysOffered, writeWeekdays } from './rp-weekdays';
 import Cutting, { COMPARE_PARAM, COMPARE_PRIOR, COMPARE_YEAR, DAYS_PARAM, DEFAULT_TILL_DAYS, tillDaysOf } from './Cutting';
 import { ArrangeAnnouncer, ArrangeHelp } from './Placing';
 import { projectCuttings, tradePlaces, tradedWords, useArrange } from './rp-arrange';
@@ -190,6 +191,24 @@ export default function ReportsNext({ ground }: ReportsNextProps) {
           const mode = compareMode(on);
           if (mode) next.set(COMPARE_PARAM, mode === 'year' ? COMPARE_YEAR : COMPARE_PRIOR);
           else next.delete(COMPARE_PARAM);
+          return next;
+        },
+        { replace: true },
+      ),
+    [setParams],
+  );
+  // "Only these weekdays" (`?wd=fri,sat`, r115 g1): in the link like the grain, page state, written with
+  // replace. Offered by day at 30+ days; elsewhere the link's pick is kept but not applied.
+  const tillWeekdaysRaw = params.get(WD_PARAM);
+  const tillWeekdays = useMemo(() => parseWeekdays(tillWeekdaysRaw), [tillWeekdaysRaw]);
+  const setTillWeekdays = useCallback(
+    (picked: number[]) =>
+      setParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          const v = writeWeekdays(picked);
+          if (v) next.set(WD_PARAM, v);
+          else next.delete(WD_PARAM);
           return next;
         },
         { replace: true },
@@ -779,7 +798,8 @@ export default function ReportsNext({ ground }: ReportsNextProps) {
   );
   // The grain is the till card's alone: the sparklines and strips keep their days.
   // Built on windowCtx, so a goals or currency change does not redraw the till (perf-p4-5).
-  const tillCtx = useMemo(() => ({ ...windowCtx, grain: tillGrain }), [windowCtx, tillGrain]);
+  const tillWd = weekdaysOffered(tillDays, tillGrain) ? tillWeekdays : null;
+  const tillCtx = useMemo(() => ({ ...windowCtx, grain: tillGrain, weekdays: tillWd }), [windowCtx, tillGrain, tillWd]);
   // Said once for the whole sheet, never beside each figure (audit G5).
   const moneyLine =
     data.currency?.state === 'unstated'
@@ -887,6 +907,7 @@ export default function ReportsNext({ ground }: ReportsNextProps) {
         onCompare={data.salesKept ? undefined : setTillCompare}
         onWarmDays={data.warmTillWindow}
         onGrain={setTillGrain}
+        onWeekdays={setTillWeekdays}
       />
     ),
     };

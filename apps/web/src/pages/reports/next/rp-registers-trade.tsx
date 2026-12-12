@@ -38,6 +38,7 @@ import { gapAtLastWholeDay, gapWords, runningOf } from './rp-running';
 import { halfWords, readStretch, stretchWords } from './rp-stretch';
 import { TRAIL_DAYS, startsLate, trailingAverage, trendTip } from './rp-till-trend';
 import { bucketPrior, bucketTill, grainOf } from './rp-grain';
+import { filterSlots, filteredFigures, weekdaysSaid } from './rp-weekdays';
 
 /* ───────────────────────────────────────────────────── 1. the reading ──── */
 
@@ -724,6 +725,16 @@ const till = analysis<TillWindow>({
     const grain = grainOf(ctx.grain, ctx.days);
     const priorWords = yearly ? `the same ${w.days} days last year` : `the prior ${w.days} days`;
     const grained = grain !== 'day' && span.length > 0 ? bucketTill(span, w.dailySeries, grain) : null;
+    // "Only these weekdays" (r115 g1): by day, 30 days or more. Slot k of the drawing is shown[keep[k]].
+    const picked = grain === 'day' && ctx.days >= 30 && ctx.weekdays?.length ? ctx.weekdays : null;
+    const keep = picked ? filterSlots(shown, picked) : null;
+    const slots = keep ? keep.map((i) => shown[i]) : shown;
+    // The window before is a window-length back (30 % 7 = 2), so its slot i is another weekday: only the
+    // 364-day year lays a weekday on its own, so only it is drawn while filtering.
+    const priorHeld = picked != null && prior != null && !yearly;
+    const slotPrior = prior && !priorHeld ? (keep ? keep.map((i) => prior[i]) : prior) : null;
+    if (picked && keep)
+      notes.push(...weekdaysSaid(picked, filteredFigures(w.dailySeries, shown, keep, picked), (v) => money(v, 'table'), priorHeld));
     const grainedCats = (b: NonNullable<typeof grained>): CatSeries => {
       const priorB =
         ctx.compare && w.prior ? bucketPrior(b, span, daysBetween(w.prior.from, w.prior.to), w.prior.dailySeries) : null;
@@ -759,26 +770,28 @@ const till = analysis<TillWindow>({
       return () => (built ??= { v: build() }).v;
     };
     const getCats = once((): CatSeries => (grained ? grainedCats(grained) : {
-        data: shown.map((date, i) => ({
+        data: slots.map((date, i) => ({
           label: shortDay(date),
           value: byDate.get(date) ?? null,
-          ...(prior ? { prior: prior[i] } : {}),
+          ...(slotPrior ? { prior: slotPrior[i] } : {}),
           full: byDate.has(date) ? shortDay(date) : `${shortDay(date)} · no check`,
           noCheck: !byDate.has(date),
         })),
-        ...(prior ? { priorLabel: priorWords } : {}),
+        ...(slotPrior ? { priorLabel: priorWords } : {}),
         xLabel: 'day',
         yLabel: 'taken',
         unit: 'taken',
         format: (v) => money(v, 'compact'),
         measureLabel: 'Taken',
-        measures: tillMeasures(w, shown, money, read, ctx.days),
-        // Read a stretch (r108 g3): the shown window's own days, as the gateway keyed them.
+        // Filtering hides the 7-day trail (no `read`): its points average every weekday.
+        measures: tillMeasures(w, slots, money, picked ? undefined : read, ctx.days),
+        // Read a stretch (r108 g3): the drawn days, as the gateway keyed them; filtered, the picked ones only.
         stretch: (a, b) => {
-          const r = readStretch(w, shown, a, b, prior && w.prior ? daysBetween(w.prior.from, w.prior.to) : null);
+          const priorDays = slotPrior && w.prior ? daysBetween(w.prior.from, w.prior.to) : null;
+          const r = readStretch(w, slots, a, b, priorDays && keep ? keep.map((i) => priorDays[i]) : priorDays);
           return r ? stretchWords(r, money) : undefined;
         },
-        stretchFrom: (a) => halfWords(shown[a] ?? ''),
+        stretchFrom: (a) => halfWords(slots[a] ?? ''),
       }));
     const getMatrix = once((): MatrixSeries => {
       const cols = weekColumns(w.from, w.to);
@@ -808,7 +821,7 @@ const till = analysis<TillWindow>({
           { key: 'taken', label: 'Taken', numeric: true, bar: true as const },
           ...(counted ? [{ key: 'checks', label: 'Checks', numeric: true, bar: true as const }] : []),
         ],
-        rows: w.dailySeries.map((d) => ({
+        rows: (picked ? w.dailySeries.filter((d) => picked.includes(weekdayIndex(d.date))) : w.dailySeries).map((d) => ({
           key: d.date,
           cells: [
             shortDay(d.date),
@@ -820,8 +833,9 @@ const till = analysis<TillWindow>({
         })),
         // Every day that rang up a check: `more` says the rest are absent, not that rows were cut.
         whole: true,
-        more:
-          w.dailySeries.length < w.days
+        more: picked
+          ? undefined
+          : w.dailySeries.length < w.days
             ? `${w.dailySeries.length} of the ${w.days} days in the window rang up a check; the rest are absent rather than zero.`
             : undefined,
       }));
@@ -904,13 +918,14 @@ const till = analysis<TillWindow>({
       get cats() {
         return getCats();
       },
+      // Filtered, the heat map, the running total and the bridge are not offered: each reads every weekday.
       get matrix() {
-        return getMatrix();
+        return picked ? undefined : getMatrix();
       },
       get running() {
-        return getRunning();
+        return picked ? undefined : getRunning();
       },
-      ...(bridge ? { bridge } : {}),
+      ...(bridge && !picked ? { bridge } : {}),
       get table() {
         return getTable();
       },

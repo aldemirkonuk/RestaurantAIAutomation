@@ -32,6 +32,8 @@ export interface ViewCtx {
   compare?: Compare;
   /** Day, week or month bars for the till (`?grain=week`, r109 g3); page state, never written to the sheet. Only `till` takes it. */
   grain?: Grain;
+  /** "Only these weekdays" (`?wd=fri,sat`, r115 g1): 0 = Monday, sorted; page state. Only `till` takes it, by day at 30+ days. */
+  weekdays?: number[] | null;
   /**
    * The house's ISO 4217 code from `GET /settings/currency`; null or absent
    * when it was never stated or could not be read (money then prints bare,

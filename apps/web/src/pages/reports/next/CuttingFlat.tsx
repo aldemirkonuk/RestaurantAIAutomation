@@ -88,10 +88,10 @@ let landscapeHeld = false;
 export const ONLY_PARAM = 'only';
 
 /** The only parts of the page address a shared link carries: what is open and how it is read. */
-const SHARE_PARAMS = [FLAT_PARAM, 'days', 'compare', 'grain', ONLY_PARAM] as const;
+const SHARE_PARAMS = [FLAT_PARAM, 'days', 'compare', 'grain', 'wd', ONLY_PARAM] as const;
 
 /**
- * The link to this view: origin + /reports + flat, days, compare and grain,
+ * The link to this view: origin + /reports + flat, days, compare, grain and wd,
  * and nothing else. No house id and no figure: the recipient's own active
  * house and role decide what they read (a staff reader gets the withheld body).
  */
