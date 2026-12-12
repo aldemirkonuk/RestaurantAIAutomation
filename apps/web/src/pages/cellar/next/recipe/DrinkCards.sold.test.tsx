@@ -111,6 +111,22 @@ describe("DrinkCards: 'Sold (30 days)'", () => {
     await waitFor(() => expect(document.activeElement).toBe(box));
   });
 
+  it('a second press closes the days, unmounts them, and focus stays on the card', async () => {
+    const sold: SoldState = { status: 'read', data: days({ '2026-11-10': [6, 2] }) };
+    render(<DrinkCards data={drink()} sayMoney={null} unsaved={false} sold={sold} saySold={say1} nutritionId="rcp-whatisin-c1" />);
+    const btn = screen.getByTestId('drink-card-sold-open');
+    fireEvent.click(btn);
+    const box = screen.getByTestId('drink-sold-days');
+    await waitFor(() => expect(document.activeElement).toBe(box));
+    fireEvent.click(btn);
+    expect(btn.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByTestId('drink-sold-days')).toBeNull();
+    expect(document.activeElement).toBe(btn);
+    // and it opens again
+    fireEvent.click(btn);
+    expect(screen.getByTestId('drink-sold-days')).toBeTruthy();
+  });
+
   it('a dish sheet never asks the till', async () => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     let seen: SoldState | null = null;
