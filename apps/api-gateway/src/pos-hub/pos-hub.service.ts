@@ -1,8 +1,12 @@
 import {
+  ForbiddenException,
   Inject,
   Injectable,
   Logger,
+  NotFoundException,
   Optional,
+  ServiceUnavailableException,
+  UnprocessableEntityException,
   forwardRef,
 } from "@nestjs/common";
 import * as crypto from "crypto";
@@ -2607,6 +2611,59 @@ export class PosHubService {
       .single();
     if (error) throw new Error(error.message);
     return data;
+  }
+
+  /**
+   * r115 drinks-g1: set how many serves of its recipe one sale of a till
+   * button is (PATCH /pos-hub/mappings/:restaurantId/:mappingId/serves,
+   * owner or manager). The mapping is read by id first so a mapping of
+   * another house is a 403 that names it, not a silent no-op; a button that
+   * names no recipe is a 422. Sales already booked keep the number they were
+   * stamped with.
+   */
+  async setServesPerSale(restaurantId: string, mappingId: string, value: unknown) {
+    const servesPerSale = servesPerSaleOf(value);
+    const client = this.dbService.getClient();
+    const { data: found, error: readError } = await client
+      .from("pos_item_mappings")
+      .select("id, restaurant_id, cocktail_id")
+      .eq("id", mappingId)
+      .maybeSingle();
+    if (readError) {
+      throw new ServiceUnavailableException(
+        "The till button could not be read just now, so its serves were not changed.",
+      );
+    }
+    if (!found) throw new NotFoundException("No till button has that id.");
+    if (found.restaurant_id !== restaurantId) {
+      throw new ForbiddenException("This till button is another house's.");
+    }
+    if (!found.cocktail_id) {
+      throw new UnprocessableEntityException(
+        "This till button sells no drink recipe, so it has no serves to set.",
+      );
+    }
+    const { data, error } = await client
+      .from("pos_item_mappings")
+      .update({
+        serves_per_sale: servesPerSale,
+        serves_per_sale_set_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", mappingId)
+      .eq("restaurant_id", restaurantId)
+      .select("id, serves_per_sale, serves_per_sale_set_at")
+      .single();
+    if (error) {
+      throw new ServiceUnavailableException(
+        `The till button's serves could not be saved (${error.message}).`,
+      );
+    }
+    return {
+      id: String(data.id),
+      servesPerSale: data.serves_per_sale == null ? null : Number(data.serves_per_sale),
+      servesPerSaleFrom: data.serves_per_sale_set_at ?? null,
+    };
   }
 
   async listItemMappings(restaurantId: string) {
