@@ -150,9 +150,11 @@ describe("checkSizes, the bands themselves", () => {
   });
 
   it("sums in cents, so a band never drifts from the takings", () => {
-    const totals = Array.from({ length: 1000 }, () => 0.1);
+    // 19.99 * 100 is 1998.9999999999998 in a float.
+    const totals = Array.from({ length: 1000 }, () => 19.99);
     const s = checkSizes(totals);
-    expect(sum(s.bands.map((b) => b.revenueCents))).toBe(10000);
+    expect(sum(s.bands.map((b) => b.revenueCents))).toBe(1_999_000);
+    expect(s.medianCents).toBe(1999);
   });
 
   it("answers no bands, no median, for a window with no sale", () => {
