@@ -34,6 +34,7 @@ import {
   registrySummary,
 } from "./pos-provider.registry";
 import { NotificationsService } from "../notifications/notifications.service";
+import type { HouseWebhookKey } from "./pos-webhook-keys.service";
 import { AreaRoutingService } from "../areas/area-routing.service";
 import {
   fileRefusedChecksNote,
@@ -625,6 +626,7 @@ export function resolveSaleVolume(
  * the only rung that is NOT bound to a provider or a tenant.
  */
 export type WebhookSecretSource =
+  | "per_house_db"
   | "per_connection"
   | "per_provider"
   | "legacy_global";
@@ -673,18 +675,37 @@ function scopedSignedPayload(
   providerKey: string,
   restaurantId: string,
   rawBody: Buffer | string,
+  purpose: WebhookPurpose = "write",
 ): string {
   const body = Buffer.isBuffer(rawBody) ? rawBody.toString("utf8") : rawBody;
-  return `${providerKey}:${restaurantId}.${body}`;
+  // The test route signs its own domain, so a signature captured from a dry run is not a write.
+  return `${providerKey}:${restaurantId}${purpose === "dry-run" ? ":dry-run" : ""}.${body}`;
 }
 
 /** Identity the webhook route claims, and which this must bind the key to. */
+/** r114 onboarding-r114-g1: a signed test payload, read and never written. */
+export interface PosDryRun {
+  checks: number;
+  lines: number;
+  /** Lines whose till item names a good or a drink (they would move stock). */
+  linked: number;
+  unlinked: number;
+  /** Up to 10 till item names that link to nothing yet. */
+  unlinkedItems: string[];
+  errors: string[];
+  wrote: false;
+}
+
 /** Sources the status walk reads at most (the registry holds about 27). */
 const STATUS_MAX_SOURCES = 40;
+
+/** What a signature is for: `write` books the check, `dry-run` only reads it and signs a different message. */
+export type WebhookPurpose = "write" | "dry-run";
 
 export interface WebhookContext {
   provider: string;
   restaurantId: string;
+  purpose?: WebhookPurpose;
 }
 
 /**
@@ -938,6 +959,9 @@ export class PosHubService {
   /**
    * Resolve the HMAC key for one (provider, restaurant), most specific first:
    *
+   *   0. the house's own key (pos_webhook_keys, minted from /house, r114
+   *      onboarding-r114-g1), for the provider it was minted for. A key that
+   *      exists but cannot be read shuts the door: it never falls through.
    *   1. `POS_WEBHOOK_SECRET_<PROVIDER>__<RESTAURANT_ID>` — per connection.
    *   2. `POS_WEBHOOK_SECRET_<PROVIDER>`                  — per provider.
    *   3. `POS_HUB_WEBHOOK_SECRET`                         — legacy, global.
@@ -953,7 +977,19 @@ export class PosHubService {
   private resolveWebhookSecret(
     providerKey: string,
     restaurantId: string,
+    house: HouseWebhookKey | null = null,
   ): ResolvedWebhookSecret | null {
+    if (house && (house.provider === providerKey || house.provider === "*")) {
+      if (!house.secret) {
+        this.logSecretResolutionOnce(`house-unreadable:${restaurantId}`, () =>
+          this.logger.error(
+            `POS webhook r=${restaurantId}: the house's own till key could not be read, so its door is shut (no env fallback).`,
+          ),
+        );
+        return null;
+      }
+      return { secret: house.secret, source: "per_house_db", envVar: "pos_webhook_keys" };
+    }
     const { perConnection, perProvider } = webhookSecretEnvVars(
       providerKey,
       restaurantId,
@@ -1015,6 +1051,7 @@ export class PosHubService {
     rawBody: Buffer | string | undefined,
     signature: string | null | undefined,
     context: WebhookContext,
+    house: HouseWebhookKey | null = null,
   ): boolean {
     const providerKey = context?.provider?.trim();
     const restaurantId = context?.restaurantId?.trim();
@@ -1038,7 +1075,7 @@ export class PosHubService {
       return false;
     }
 
-    const resolved = this.resolveWebhookSecret(providerKey, restaurantId);
+    const resolved = this.resolveWebhookSecret(providerKey, restaurantId, house);
     if (!resolved) {
       const { perConnection, perProvider } = webhookSecretEnvVars(
         providerKey,
@@ -1058,11 +1095,15 @@ export class PosHubService {
 
     if (!signature || !rawBody) return false;
 
+    // The legacy key signs the raw body alone, so a dry-run signature under it could not be told
+    // from a write signature and could be replayed to /webhook. The test route never opens on it.
+    if (context.purpose === "dry-run" && resolved.source === "legacy_global") return false;
+
     try {
       const signedPayload =
         resolved.source === "legacy_global"
           ? rawBody
-          : scopedSignedPayload(providerKey, restaurantId, rawBody);
+          : scopedSignedPayload(providerKey, restaurantId, rawBody, context.purpose);
 
       const expected = crypto
         .createHmac("sha256", resolved.secret)
@@ -1097,6 +1138,44 @@ export class PosHubService {
       );
 
     return this.ingestChecks(restaurantId, providerKey, adapter.normalize(payload));
+  }
+
+  /**
+   * r114 onboarding-r114-g1: what a signed payload WOULD do, writing nothing.
+   * The adapter reads it and the house's till links are read; no check, stock
+   * move, consumption row or bell note is written, because a test sale that
+   * wrote would draw the house's stock down.
+   */
+  async dryRun(
+    restaurantId: string,
+    providerKey: string,
+    payload: unknown,
+  ): Promise<PosDryRun> {
+    const adapter = ADAPTERS[providerKey];
+    if (!PROVIDER_BY_KEY[providerKey] || !adapter)
+      throw new Error(`Provider '${providerKey}' has no adapter to read this with.`);
+    const checks = adapter.normalize(payload);
+    const { rows, error } = await this.loadItemMappings(restaurantId, providerKey);
+    let lines = 0;
+    let linked = 0;
+    const names: string[] = [];
+    for (const check of checks) {
+      for (const it of check.items) {
+        lines++;
+        const m = this.resolveWine(it.name, it.externalItemId, rows);
+        if (m.inventoryId || m.cocktailId) linked++;
+        else if (names.length < 10 && !names.includes(it.name)) names.push(it.name);
+      }
+    }
+    return {
+      checks: checks.length,
+      lines,
+      linked,
+      unlinked: lines - linked,
+      unlinkedItems: names,
+      errors: error ? [error] : [],
+      wrote: false,
+    };
   }
 
   /**

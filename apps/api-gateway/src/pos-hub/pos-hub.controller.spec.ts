@@ -109,6 +109,7 @@ describe("PosHubController — sale-unit review routes", () => {
         req.rawBody,
         "sig",
         { provider: "generic_webhook", restaurantId: "rest-1" },
+        null,
       );
     });
 

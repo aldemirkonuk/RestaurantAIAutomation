@@ -15,6 +15,8 @@ import { TokenCryptoService } from "../common/crypto/token-crypto.service";
 export const HOUSE_KEY_PROVIDER = "generic_webhook";
 /** How long a house key (or its absence) is believed before it is read again. */
 export const HOUSE_KEY_CACHE_MS = 60_000;
+/** Houses held at once (and read failures remembered): a route open to the internet must not grow without bound. */
+export const HOUSE_KEY_CACHE_MAX = 500;
 
 /**
  * What the per-house rung found. `secret: null` means a key exists but cannot
@@ -50,10 +52,21 @@ export class PosWebhookKeysService {
     { at: number; key: HouseWebhookKey | null }
   >();
 
+  private readonly loggedFailures = new Set<string>();
+
   constructor(
     private readonly db: DatabaseService,
     private readonly crypto: TokenCryptoService,
   ) {}
+
+  /** Keep a house's answer, dropping what has expired and then the oldest, so the map stays at the cap. */
+  private remember(restaurantId: string, key: HouseWebhookKey | null, now: number): void {
+    if (this.cache.size >= HOUSE_KEY_CACHE_MAX && !this.cache.has(restaurantId)) {
+      for (const [id, hit] of this.cache) if (now - hit.at >= HOUSE_KEY_CACHE_MS) this.cache.delete(id);
+      while (this.cache.size >= HOUSE_KEY_CACHE_MAX) this.cache.delete(this.cache.keys().next().value as string);
+    }
+    this.cache.set(restaurantId, { at: now, key });
+  }
 
   /** The per-house rung, cached for a minute (negatives too; a mint clears it). */
   async houseKey(
@@ -71,9 +84,14 @@ export class PosWebhookKeysService {
     if (error) {
       // Not cached: the next request reads again. Shut, because a house that
       // holds a key must never be let in by a key it stepped away from.
-      this.logger.error(
-        `pos_webhook_keys read failed for r=${restaurantId}: ${error.message}`,
-      );
+      // Once per house (bounded), as the route's other refusals are: a failing read repeats per request.
+      if (!this.loggedFailures.has(restaurantId)) {
+        if (this.loggedFailures.size >= HOUSE_KEY_CACHE_MAX) this.loggedFailures.clear();
+        this.loggedFailures.add(restaurantId);
+        this.logger.error(
+          `pos_webhook_keys read failed for r=${restaurantId}: ${error.message}`,
+        );
+      }
       return { provider: "*", secret: null };
     }
     const key: HouseWebhookKey | null = data
@@ -82,7 +100,7 @@ export class PosWebhookKeysService {
           secret: this.crypto.tryDecrypt(data.secret_enc),
         }
       : null;
-    this.cache.set(restaurantId, { at: now, key });
+    this.remember(restaurantId, key, now);
     return key;
   }
 
