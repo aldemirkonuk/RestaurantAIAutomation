@@ -100,6 +100,8 @@ function house(opts: { taxBasis?: string | null; timezone?: string | null; butto
   for (let i = 0; i < (opts.buttons ?? 1200); i++) pos_item_mappings.push({ id: `a${String(i).padStart(6, "0")}`, restaurant_id: HOUSE_A, cocktail_id: id(1) });
   for (const n of [2, 3, 4, 5, 6, 7]) pos_item_mappings.push({ id: `b${n}`, restaurant_id: HOUSE_A, cocktail_id: id(n) });
   pos_item_mappings.push({ id: "c9", restaurant_id: HOUSE_B, cocktail_id: id(9) });
+  // A stray house-A button stamped with house B's drink: only the drink read's own house filter keeps it out.
+  pos_item_mappings.push({ id: "c8", restaurant_id: HOUSE_A, cocktail_id: id(9) });
   pos_item_mappings.push({ id: "d0", restaurant_id: HOUSE_A, cocktail_id: null });
   const restaurants = [
     { id: HOUSE_A, timezone: opts.timezone === undefined ? "Europe/Istanbul" : opts.timezone, tax_basis: opts.taxBasis ?? null },
