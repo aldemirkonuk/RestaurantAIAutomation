@@ -41,6 +41,7 @@ import {
   ChartNoAxesCombined,
   ChartScatter,
   ChartSpline,
+  ChartColumnStacked,
   Grid3x3,
   Hash,
   Maximize2,
@@ -57,7 +58,7 @@ import {
   RegisterBody,
   Working,
 } from './rp-plot-chrome';
-import { CatPlot, ComboPlot, FlatCats, PointPlot } from './rp-plot-lazy';
+import { BridgePlot, CatPlot, ComboPlot, FlatCats, PointPlot } from './rp-plot-lazy';
 import { CATALOGUE, graphOrDefault, type ViewCtx } from './rp-catalogue';
 import { DrawKey, useArrangeControls } from './rp-draw';
 import { readsRegister } from './rp-spec';
@@ -91,6 +92,7 @@ const GRAPH_ICON: Record<GraphType, typeof ChartLine> = {
   table: Table,
   figure: Hash,
   running: ChartSpline,
+  bridge: ChartColumnStacked,
 };
 
 function GraphIcon({ graph }: { graph: GraphType }) {
@@ -302,6 +304,11 @@ export function Drawing({
       return <HeatGrid series={view.matrix!} />;
     case 'running':
       return <RunningDrawing lines={view.running!} flat={flat} />;
+    case 'bridge': {
+      // Refused in its own words (uneven coverage, a partial window): said, never an empty frame.
+      const b = view.bridge!;
+      return 'refused' in b ? <Nothing>{b.refused}</Nothing> : <BridgePlot bridge={b.bridge} />;
+    }
     case 'figure':
       return <BigFigure fig={view.figures[0]} window={windowLine} />;
     case 'table':
@@ -593,7 +600,8 @@ function CuttingBody({
     if (!readsRegister(spec) || answer === undefined) return spec.graphs;
     const v = viewOf(answer);
     if (v.say) return spec.graphs;
-    return spec.graphs.filter((g) => !((g === 'combo' || g === 'running') && cannotDraw(v, g)));
+    // "What moved it" only while something is compared (r114 g2).
+    return spec.graphs.filter((g) => !((g === 'combo' || g === 'running' || g === 'bridge') && cannotDraw(v, g)));
   })();
   // A withheld till is not compared: there is no window to lay a prior beside.
   const withheld = spec.takesWindow && (answer as { salesWithheld?: boolean } | undefined)?.salesWithheld === true;
