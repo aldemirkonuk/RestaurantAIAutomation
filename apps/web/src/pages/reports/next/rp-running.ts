@@ -5,7 +5,9 @@
  *
  * - Only measures that sum are offered (takings, checks). An average check
  *   summed day on day means nothing, so it is never a running total.
- * - A day with no check adds 0: the line stays flat, which is the truth.
+ * - A day with no check adds 0: the line stays flat, which is the truth. A day
+ *   whose checks carried no total (null, not absent) is not a quiet day: when
+ *   `stopAtUnknown`, the line is null from that day to the end.
  * - The last point is the window's own total; the prior's last point is the
  *   prior's total. Nothing is rounded or re-filed on the way.
  * - The window's last day is today, still trading, so how far ahead or
@@ -14,13 +16,17 @@
 
 /** One running line, and the prior's beside it slot for slot (null: not drawn). */
 export interface Running {
-  now: number[];
-  prior: number[] | null;
+  now: Array<number | null>;
+  prior: Array<number | null> | null;
 }
 
-const add = (vals: Array<number | null | undefined>): number[] => {
+const add = (vals: Array<number | null | undefined>, stopAtUnknown: boolean): Array<number | null> => {
   let sum = 0;
-  return vals.map((v) => (sum += v ?? 0));
+  let dark = false;
+  return vals.map((v) => {
+    if (stopAtUnknown && v === null) dark = true;
+    return dark ? null : (sum += v ?? 0);
+  });
 };
 
 /**
@@ -32,9 +38,10 @@ export function runningOf(
   valueOf: (date: string) => number | null | undefined,
   priorSpan: string[] | null,
   priorOf: ((date: string) => number | null | undefined) | null,
+  stopAtUnknown = false,
 ): Running {
-  const now = add(shown.map(valueOf));
-  const prior = priorSpan && priorOf && priorSpan.length === shown.length ? add(priorSpan.map(priorOf)) : null;
+  const now = add(shown.map(valueOf), stopAtUnknown);
+  const prior = priorSpan && priorOf && priorSpan.length === shown.length ? add(priorSpan.map(priorOf), stopAtUnknown) : null;
   return { now, prior };
 }
 
@@ -45,7 +52,8 @@ export function runningOf(
 export function gapAtLastWholeDay(r: Running): { day: number; gap: number } | null {
   const k = r.now.length - 2;
   if (!r.prior || k < 0) return null;
-  return { day: k + 1, gap: r.now[k] - r.prior[k] };
+  const [a, b] = [r.now[k], r.prior[k]];
+  return a == null || b == null ? null : { day: k + 1, gap: a - b };
 }
 
 /** "Ahead of the window before by $1.2K on day 29 (today is left out, still trading)." */
