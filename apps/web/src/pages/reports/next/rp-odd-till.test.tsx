@@ -1,9 +1,4 @@
-/**
- * Days out of the ordinary on the till (r115 reports-g2): the till's day
- * series carries `odd` and the tip's sentence, CatPlot rings those days on
- * bars, line and area, the legend can hide the rings, and the caption counts
- * them. Only by day: a week or month bar is not judged.
- */
+/** Days out of the ordinary on the till (r115 reports-g2): carried, ringed, hidden, counted; by day only. */
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { readFileSync } from 'node:fs';

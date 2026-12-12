@@ -8,19 +8,16 @@
  * absolute deviation MAD, the modified z-score (Iglewicz and Hoaglin) is
  * 0.6745 * (v - m) / MAD, and d is out of the ordinary when |z| > 3.5.
  *
- * Why median/MAD and not mean/sd: one booth-sized night inflates the sd and
- * hides itself (engine/comparisons.ts notes the same), and two such nights in
- * a window hide each other. Leave-one-out, because a day counted in its own
- * baseline pulls the baseline toward itself.
+ * Median/MAD, not mean/sd: one booth-sized night inflates the sd and hides
+ * itself. Leave-one-out: a day in its own baseline pulls it toward itself.
  *
  * WHAT IS NEVER JUDGED, and is never a peer:
  *  - today (the window's last day): still trading, so it would read low;
  *  - a day with no check: a closed day is not a $0 trading day;
  *  - a day whose checks did not all carry a total (`pricedChecks < checks`):
  *    its takings are a floor, not a figure (ADR 0020).
- * A day is judged only with at least ODD_MIN_PEERS such peers, so a 30-day
- * window (4 or 5 of each weekday) judges nothing, and MAD = 0 (the peers all
- * took the same) judges nothing: no spread means no scale to be far on.
+ * A day needs ODD_MIN_PEERS such peers (a 30-day window judges nothing), and
+ * MAD = 0 judges nothing: no spread, no scale to be far on.
  */
 
 import { weekdayIndex } from './rp-format';

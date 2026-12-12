@@ -432,8 +432,7 @@ html[data-mudavym-ground='charcoal'] .rp-tip {
 .rp-plot[data-draw='drawn'] .rp-bar-value {
   animation: rp-value-in 160ms ease-out 360ms both;
 }
-/* Days out of the ordinary (r115 g2): the ring waits for the bars as their figures do, and is painted at once on
-   a 'settled' or 'still' drawing (reduced motion), which no rule here names. */
+/* r115 g2: the ring waits for the bars as their figures do; 'settled' and 'still' paint it at once. */
 .rp-plot[data-draw='pending'] .rp-odd {
   opacity: 0;
 }
