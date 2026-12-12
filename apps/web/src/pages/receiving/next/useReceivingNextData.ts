@@ -94,8 +94,8 @@ export const SERVER_WINDOWS = {
   UNVERIFIED: 500,
   /** receiving.service.ts:384 — credits linked to queue rows. No `.order()`. */
   LINKED_CREDITS: 200,
-  /** credits.controller.ts:137 — every figure on the owner ledger. No `.order()`. */
-  RECOVERY_STATS: 5000,
+  /** credits.controller.ts — every figure on the owner ledger: 50 pages of 1,000 claims in id order. */
+  RECOVERY_STATS: 50000,
   /** credits.controller.ts:113 — `/credits` list, oldest-first. */
   CREDITS_LIST: 200,
 } as const;
@@ -625,10 +625,11 @@ export interface RecoveryData {
   trendIsError: boolean;
   trendFailure: FailureVM | null;
   /**
-   * Every stats figure is computed behind `.limit(5000)` with no `.order()`
-   * (credits.controller.ts:137), and the trend behind `.limit(200)` ordered
-   * OLDEST-first (:112) — so a restaurant past either cap has its most recent
-   * settlements outside the window entirely. Both are lower bounds.
+   * The stats figures are read page by page in id order and the route says
+   * itself whether it stopped at its budget (`capped`); they are a floor when
+   * it says so or does not say (an older gateway). The trend is computed
+   * behind `.limit(200)` ordered OLDEST-first, so a house past it has its most
+   * recent settlements outside the window: a lower bound.
    */
   statsAtFloor: boolean;
   trendAtFloor: boolean;
@@ -677,10 +678,9 @@ export function useOwnerRecovery(): RecoveryData {
       creditedLastMonth: lastMonth,
       trendIsError: creditedQ.isError,
       trendFailure: failureOf(creditedQ.isError, creditedQ.error),
-      // Not observable from the payload — /credits/stats returns aggregates,
-      // not the 5000 rows behind them — so this is unconditional whenever
-      // there is anything to bound.
-      statsAtFloor: !!statsQ.data,
+      // The route reads every claim and says `capped` when it stopped at its
+      // budget; only an explicit false is a whole figure.
+      statsAtFloor: !!statsQ.data && statsQ.data.capped !== false,
       trendAtFloor: Array.isArray(creditedQ.data) && creditedQ.data.length > 0,
       hasData: !!statsQ.data,
       isLoading: statsQ.isLoading,
