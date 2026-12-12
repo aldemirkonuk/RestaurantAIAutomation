@@ -1674,7 +1674,7 @@ describe("GET /analytics/pos-revenue/:restaurantId", () => {
     expect(wantsConsumption("no-consumption")).toBe(false);
   });
 
-  it("passes compare=prior through, and ignores any other compare value", async () => {
+  it("passes compare=prior and compare=year through, and ignores any other compare value", async () => {
     goals.getPosRevenueWindow.mockResolvedValue({
       from: "a",
       to: "b",
@@ -1686,7 +1686,10 @@ describe("GET /analytics/pos-revenue/:restaurantId", () => {
     });
     await controller.getPosRevenue("r1", "30", "prior", OWNER);
     expect(goals.getPosRevenueWindow).toHaveBeenLastCalledWith("r1", 30, "prior");
+    // r114 reports-g4: "year" is now a mode (same weeks last year).
     await controller.getPosRevenue("r1", "30", "year", OWNER);
+    expect(goals.getPosRevenueWindow).toHaveBeenLastCalledWith("r1", 30, "year");
+    await controller.getPosRevenue("r1", "30", "decade", OWNER);
     expect(goals.getPosRevenueWindow).toHaveBeenLastCalledWith("r1", 30);
   });
 
