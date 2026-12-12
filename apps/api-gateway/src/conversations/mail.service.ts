@@ -1182,14 +1182,21 @@ export class MailService {
     role: string | null | undefined,
     userId: unknown,
     key: unknown,
+    withKey: unknown,
     stop: boolean,
   ): Promise<{ key: string; since: string | null }> {
-    return beatWriting(this.db, houseId, role, userId, key, stop);
+    return beatWriting(this.db, houseId, role, userId, key, withKey, stop);
   }
 
   /** The others writing a reply on a thread now, named; null when not known. */
-  writers(houseId: string, userId: unknown, key: unknown): Promise<MailWritersAnswer> {
-    return writersNow(this.db, houseId, userId, key);
+  writers(
+    houseId: string,
+    role: string | null | undefined,
+    userId: unknown,
+    key: unknown,
+    withKey: unknown,
+  ): Promise<MailWritersAnswer> {
+    return writersNow(this.db, houseId, role, userId, key, withKey);
   }
 
   /**

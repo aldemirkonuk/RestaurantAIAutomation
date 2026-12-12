@@ -15,6 +15,10 @@
 -- a send. Each beat also clears the house's rows older than an hour, so the
 -- table holds only the last hour of one house's composers.
 --
+-- A Mail thread is (person, key): one gm: or mid: key sent to two vendors is
+-- two threads, so a writer is keyed by the person too (the key alone told Ali,
+-- on vendor B's thread, that Mia was writing on vendor A's).
+--
 -- Session's calls (founder delegated 2026-11-07):
 -- - A polled table, not Supabase Realtime presence: the app runs no live
 --   channel for mail and a second one for one line is not worth it; 20 s
@@ -27,11 +31,13 @@
 CREATE TABLE public.mail_thread_writers (
   restaurant_id uuid NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
   thread_key text NOT NULL,
+  -- The person the thread is with, as the Mail list keys it: vendor:<uuid> or team|guest:<address>.
+  person_key text NOT NULL,
   -- public.users.id from the token; no foreign key, as for the no-reply marks.
   user_id uuid NOT NULL,
   since timestamptz NOT NULL DEFAULT now(),
   at timestamptz NOT NULL DEFAULT now(),
-  PRIMARY KEY (restaurant_id, thread_key, user_id)
+  PRIMARY KEY (restaurant_id, thread_key, person_key, user_id)
 );
 COMMENT ON TABLE public.mail_thread_writers IS
   'Who has a reply composer open on a Mail thread, by heartbeat (r114 mail-gap g3). Written only '
@@ -43,6 +49,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.mail_thread_writers TO serv
 CREATE FUNCTION public.mail_thread_writing_beat(
   p_restaurant_id uuid,
   p_thread_key text,
+  p_person_key text,
   p_user_id uuid
 ) RETURNS timestamptz
     LANGUAGE plpgsql VOLATILE SECURITY INVOKER
@@ -51,15 +58,16 @@ CREATE FUNCTION public.mail_thread_writing_beat(
 DECLARE
   v_since timestamptz;
 BEGIN
-  IF p_restaurant_id IS NULL OR p_user_id IS NULL OR NULLIF(btrim(COALESCE(p_thread_key, '')), '') IS NULL THEN
-    RAISE EXCEPTION 'name the house, the thread and the person' USING ERRCODE = '22023';
+  IF p_restaurant_id IS NULL OR p_user_id IS NULL OR NULLIF(btrim(COALESCE(p_thread_key, '')), '') IS NULL
+     OR NULLIF(btrim(COALESCE(p_person_key, '')), '') IS NULL THEN
+    RAISE EXCEPTION 'name the house, the thread, the person it is with and the writer' USING ERRCODE = '22023';
   END IF;
   DELETE FROM public.mail_thread_writers w
   WHERE w.restaurant_id = p_restaurant_id
     AND w.at < now() - interval '1 hour';
-  INSERT INTO public.mail_thread_writers AS w (restaurant_id, thread_key, user_id, since, at)
-  VALUES (p_restaurant_id, p_thread_key, p_user_id, now(), now())
-  ON CONFLICT (restaurant_id, thread_key, user_id) DO UPDATE
+  INSERT INTO public.mail_thread_writers AS w (restaurant_id, thread_key, person_key, user_id, since, at)
+  VALUES (p_restaurant_id, p_thread_key, p_person_key, p_user_id, now(), now())
+  ON CONFLICT (restaurant_id, thread_key, person_key, user_id) DO UPDATE
     SET since = CASE WHEN w.at < now() - interval '45 seconds' THEN now() ELSE w.since END,
         at = now()
   RETURNING w.since INTO v_since;
@@ -70,6 +78,7 @@ $$;
 CREATE FUNCTION public.mail_thread_writing_stop(
   p_restaurant_id uuid,
   p_thread_key text,
+  p_person_key text,
   p_user_id uuid
 ) RETURNS boolean
     LANGUAGE sql VOLATILE SECURITY INVOKER
@@ -79,6 +88,7 @@ WITH gone AS (
   DELETE FROM public.mail_thread_writers w
   WHERE w.restaurant_id = p_restaurant_id
     AND w.thread_key = p_thread_key
+    AND w.person_key = p_person_key
     AND w.user_id = p_user_id
   RETURNING 1
 )
@@ -89,6 +99,7 @@ $$;
 CREATE FUNCTION public.mail_thread_writers_now(
   p_restaurant_id uuid,
   p_thread_key text,
+  p_person_key text,
   p_user_id uuid
 ) RETURNS TABLE(user_id uuid, since timestamptz, at timestamptz)
     LANGUAGE sql STABLE SECURITY INVOKER
@@ -98,16 +109,17 @@ SELECT w.user_id, w.since, w.at
 FROM public.mail_thread_writers w
 WHERE w.restaurant_id = p_restaurant_id
   AND w.thread_key = p_thread_key
+  AND w.person_key = p_person_key
   AND w.user_id IS DISTINCT FROM p_user_id
   AND w.at > now() - interval '45 seconds'
 ORDER BY w.since ASC, w.user_id ASC;
 $$;
 
-REVOKE ALL ON FUNCTION public.mail_thread_writing_beat(uuid, text, uuid),
-  public.mail_thread_writing_stop(uuid, text, uuid),
-  public.mail_thread_writers_now(uuid, text, uuid)
+REVOKE ALL ON FUNCTION public.mail_thread_writing_beat(uuid, text, text, uuid),
+  public.mail_thread_writing_stop(uuid, text, text, uuid),
+  public.mail_thread_writers_now(uuid, text, text, uuid)
   FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.mail_thread_writing_beat(uuid, text, uuid),
-  public.mail_thread_writing_stop(uuid, text, uuid),
-  public.mail_thread_writers_now(uuid, text, uuid)
+GRANT EXECUTE ON FUNCTION public.mail_thread_writing_beat(uuid, text, text, uuid),
+  public.mail_thread_writing_stop(uuid, text, text, uuid),
+  public.mail_thread_writers_now(uuid, text, text, uuid)
   TO service_role;
