@@ -12,11 +12,12 @@ import { menuHits, menuIndex, menuPriceFor, type MenuLine, type MenuPrice } from
  *             list and the price comparison can never disagree. A role that
  *             sees money also gets that comparison (`price`); any other role's
  *             payload carries no price key at all.
- *   atTill  - the till buttons mapped to the drink (pos_item_mappings.cocktail_id,
- *             migration 20271015100000), both filters (house and drink), keyset
- *             paged by id past the 1,000-row cap. No money. A dish has no till
- *             link yet (pos_item_mappings has no dish_id; DD-r102-31 is unbuilt),
- *             and the group says so instead of an empty list.
+ *   atTill  - the till buttons mapped to the recipe: pos_item_mappings.cocktail_id
+ *             for a drink (migration 20271015100000), .dish_id for a dish
+ *             (20290615113000, ADR 0412), both filters (house and recipe),
+ *             keyset paged by id past the 1,000-row cap. No money. An empty
+ *             list is "no till button sells it", which is now true or false
+ *             for a dish exactly as for a drink (r114 inventory-2).
  *   drawnBy - for a house-made component (a dish with a yield, ADR 0371) only:
  *             a pointer to the sheet's own Drawn by block, not a second copy.
  *
@@ -46,7 +47,7 @@ export interface TillPlace {
   saleUnit: string | null;
 }
 
-export type AtTill = { readable: true; lines: TillPlace[]; why?: string } | Unread;
+export type AtTill = { readable: true; lines: TillPlace[] } | Unread;
 
 export interface SoldThrough {
   kind: "drink" | "dish";
@@ -58,14 +59,18 @@ export interface SoldThrough {
 
 export const SOLD_THROUGH_UNREAD = "Where this is sold could not be read just now. Try again in a moment.";
 export const NOT_THIS_HOUSE = "That recipe is not one of this house's.";
-export const DISH_NO_TILL = "A till button cannot sell a dish yet";
 
 const PAGE = 1000;
 type Client = { from: (t: string) => any };
 const reason = (what: string, e: unknown) => `${what} could not be read (${(e as { message?: string })?.message ?? String(e)}).`;
 
-/** The till buttons that sell this drink, every page. */
-export async function readTillButtons(client: Client, restaurantId: string, cocktailId: string): Promise<AtTill> {
+/** The till buttons that sell this drink or dish, every page. */
+export async function readTillButtons(
+  client: Client,
+  restaurantId: string,
+  recipeId: string,
+  link: "cocktail_id" | "dish_id" = "cocktail_id",
+): Promise<AtTill> {
   const lines: TillPlace[] = [];
   let after: string | null = null;
   for (;;) {
@@ -73,7 +78,7 @@ export async function readTillButtons(client: Client, restaurantId: string, cock
       .from("pos_item_mappings")
       .select("id, source, item_name, category, sale_unit")
       .eq("restaurant_id", restaurantId)
-      .eq("cocktail_id", cocktailId);
+      .eq(link, recipeId);
     if (after) q = q.gt("id", after);
     const { data, error } = await q.order("id", { ascending: true }).limit(PAGE);
     if (error) return { readable: false, reason: reason("The till buttons", error) };
@@ -168,11 +173,14 @@ export async function readSoldThrough(
     ]);
     return { kind, onMenu, atTill, drawnBy: null };
   }
-  const onMenu = await readMenuPlaces(client, restaurantId, [row.name], "dish", row.price, money);
+  const [onMenu, atTill] = await Promise.all([
+    readMenuPlaces(client, restaurantId, [row.name], "dish", row.price, money),
+    readTillButtons(client, restaurantId, id, "dish_id"),
+  ]);
   return {
     kind,
     onMenu,
-    atTill: { readable: true, lines: [], why: DISH_NO_TILL },
+    atTill,
     drawnBy: row.yield_qty_base != null ? { component: true } : null,
   };
 }
