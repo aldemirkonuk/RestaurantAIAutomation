@@ -1,12 +1,10 @@
 // r114: its own line, so it merges beside #3089's SKIP_ITEMS import.
-import { SKIP_MOVED } from "./till-price-draft";
+import { NOTHING_TAKES_IT, SKIP_MOVED } from "./till-price-draft";
 import { BadRequestException, ConflictException, ForbiddenException, NotFoundException, ValidationPipe } from "@nestjs/common";
 import { MenuVersionsController } from "./menus.controller";
 import { OrganizationsService } from "../organizations/organizations.service";
 import { NOT_COPIED } from "./menu-copy";
 import { SKIP_AGREES, SKIP_GONE, SKIP_SIZES, SKIP_TWO_PRICES, SKIP_UNPAIRED, tillPricesIntoDraft } from "./till-price-draft";
-// r115: its own line too, for the same merge reason.
-import { NOTHING_TAKES_IT } from "./till-price-draft";
 import { TillPriceDraftDto } from "./dto/till-price-draft.dto";
 import type { TillPriceLine, TillPrices } from "./till-price-check";
 
