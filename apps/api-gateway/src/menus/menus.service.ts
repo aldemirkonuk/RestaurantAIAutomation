@@ -631,7 +631,7 @@ function failureWords(err: unknown): string {
 export const SOURCE_NOT_TAKEN = "the file store did not take it";
 
 const VERSION_SELECT =
-  "id, name, status, cadence, menu_date, menu_date_precision, source_method, source_path, source_mime, source_bytes, source_failure, lines_extracted, read_warnings, read_state, read_failure, extracted_at, extracted_by, made_current_at, made_current_by, retired_at, retired_by, created_at";
+  "id, name, status, cadence, menu_date, menu_date_precision, source_method, source_path, source_mime, source_bytes, source_failure, lines_extracted, read_warnings, read_state, read_failure, extracted_at, extracted_by, made_current_at, made_current_by, retired_at, retired_by, created_at, reread_started_at";
 
 /**
  * The same list without `read_warnings`: a gateway that is deployed before the
@@ -3239,6 +3239,13 @@ export class MenusService {
     // A read still going on, or one that failed (an empty scan is kept as a
     // failed read), is refused in its own words first (r103 menu-2).
     assertReadFinished(version);
+    // A re-read of the missed pages inserts pending lines and then checks the draft is still a
+    // draft; made current in that window, the lines would be carried and then deleted from the
+    // current menu, leaving inventory seeds and price moves behind. Refused until it ends.
+    const rereadStarted = typeof version.reread_started_at === "string" ? Date.parse(version.reread_started_at) : NaN;
+    if (Number.isFinite(rereadStarted) && rereadStarted >= Date.now() - REREAD_STALE_MS) {
+      throw new ConflictException("This menu's missed pages are being read again. Make it current once that is done; nothing was changed.");
+    }
     // A finished menu with no live line (every one discarded, or a sheet
     // emptied) would retire the house's real menu and put nothing in its place
     // (r102 menu-func-3). Said in words; nothing is changed.
