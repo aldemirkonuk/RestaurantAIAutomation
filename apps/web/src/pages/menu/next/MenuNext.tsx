@@ -58,7 +58,7 @@ import { useHouseCurrency } from './house-currency';
 import { MenuChanges } from './MenuChanges';
 import { formatMoney } from '@/lib/currency';
 import { PrintedSizes } from './PrintedSizes';
-import { optionsWords } from './printed-options-words';
+import { optionsBeside } from './printed-options-words';
 import { housePriceHint } from '@/lib/house-number';
 import { Wordmark } from '@/components/mudavym';
 import { isKitchenLine } from '../../../lib/firstProof';
@@ -466,6 +466,12 @@ function MenuRow({ line, currency, onDiscard, discarding, isNew = false, testId 
     }
   };
   const cplan = correcting ? planCorrection(line, cdraft, isKitchenMenuLine(line)) : null;
+  // r115: the row shows a price in its Glass or Bottle cell, or in its printed sizes (two or more).
+  const showsPrice =
+    (line.by_glass_price !== null && line.by_glass_price !== undefined) ||
+    (line.bottle_price !== null && line.bottle_price !== undefined) ||
+    (line.printed_sizes?.length ?? 0) >= 2;
+  const options = optionsBeside(line.printed_options, showsPrice, currency);
   const firstBox = useRef<HTMLInputElement>(null);
   const changeButton = useRef<HTMLButtonElement>(null);
   const wasEditing = useRef(editing);
@@ -551,10 +557,11 @@ function MenuRow({ line, currency, onDiscard, discarding, isNew = false, testId 
             {line.description}
           </span>
         ) : null}
-        {/* r113 menu-g2b: the options the menu prints, read-only, in one line. */}
-        {optionsWords(line.printed_options, currency) ? (
+        {/* r113 menu-g2b: the options the menu prints, read-only, in one line. r115: a delta only
+            beside a price this row shows (ADR 0403 item 5), else the labels alone. */}
+        {options ? (
           <span className="cl-note mdv-line-desc" data-testid="menu-line-options">
-            {optionsWords(line.printed_options, currency)}
+            {options}
           </span>
         ) : null}
         {line.printed_marks && line.printed_marks.length > 0 ? (

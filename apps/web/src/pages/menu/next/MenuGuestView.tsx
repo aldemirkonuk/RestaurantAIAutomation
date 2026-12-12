@@ -13,7 +13,7 @@ import { useEffect, useState } from 'react';
 import { formatMoney } from '@/lib/currency';
 import { MenuSheetLayout, type SheetSection } from './MenuSheetLayout';
 import { guestHeading } from './menu-heading';
-import { optionsWords } from './printed-options-words';
+import { optionsBeside } from './printed-options-words';
 import type { PrintedOption } from '../../../services/api/menus';
 
 const API = `${import.meta.env.VITE_API_GATEWAY_URL || 'http://localhost:4000'}/api/v1`;
@@ -53,7 +53,7 @@ export function sheetOf(menu: GuestMenu): SheetSection[] {
         description: line.description,
         // r113 menu-g2b, r114: an option's delta is a price, so it shows only beside a price the
         // line shows (ADR 0403 item 5). Updating, sold out, or a line with no printed price: labels.
-        options: optionsWords(prices.length > 0 ? line.options : line.options?.map((o) => ({ ...o, delta_minor: null })), menu.currency),
+        options: optionsBeside(line.options, prices.length > 0, menu.currency),
       };
     }),
   }));
