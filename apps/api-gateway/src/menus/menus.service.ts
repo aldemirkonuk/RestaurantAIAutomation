@@ -669,6 +669,26 @@ function isGoogleSheetLink(raw: string): boolean {
   }
 }
 
+/**
+ * A sheet that is not published answers Google's sign-in page, or its editor/viewer page. A sheet
+ * published as a Web page (/pubhtml) also answers html, but a server-rendered table the page reader
+ * can read, so html alone is no proof of "not published".
+ */
+function isSheetSignInOrEditor(requested: string, finalUrl: string): boolean {
+  try {
+    if (new URL(finalUrl).hostname === "accounts.google.com") return true;
+  } catch {
+    /* an unreadable address is not a sign-in answer */
+  }
+  return [requested, finalUrl].some((raw) => {
+    try {
+      return isGoogleSheetLink(raw) && /\/(edit|view)\/?$/.test(new URL(raw).pathname);
+    } catch {
+      return false;
+    }
+  });
+}
+
 /** A menu with no kept link cannot be checked again (POST /menu-versions/:id/read-link-again). */
 export const NOT_FROM_A_LINK = "This menu was not read from a link.";
 
@@ -1122,7 +1142,7 @@ export class MenusService {
     // on googleusercontent.com, which "Check again" could not read a day later.
     if (fetched.kind === "sheet") return this.importSheetLink(restaurantId, userId, fetched, url);
     // A Google sheet that is not published answers a sign-in page, not the sheet.
-    if (fetched.kind === "html" && [url, fetched.finalUrl].some(isGoogleSheetLink)) {
+    if (fetched.kind === "html" && [url, fetched.finalUrl].some(isGoogleSheetLink) && isSheetSignInOrEditor(url, fetched.finalUrl)) {
       throw new UnprocessableEntityException(SHEET_NOT_PUBLISHED);
     }
     if (fetched.kind !== "html") {
