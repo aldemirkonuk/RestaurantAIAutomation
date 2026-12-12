@@ -78,6 +78,27 @@ describe('PouredVsCounted', () => {
     expect(within(gin).getByTestId('poured-cost').style.whiteSpace).toBe('nowrap');
   });
 
+  it('under 480 px each good is a stacked row: name, then labelled figures; the signed figures never break', async () => {
+    const mm = window.matchMedia;
+    window.matchMedia = ((q: string) => ({ matches: q.includes('max-width: 479px'), media: q, addEventListener() {}, removeEventListener() {} })) as never;
+    try {
+      answer({ goods: [good('gin'), good('lime', { name: 'Lime', gap: -40, booked: 1540, gapCost: null, unitCost: null, byDrink: [] })] }, 'UTC');
+      mount();
+      fireEvent.click(screen.getByTestId('poured-open'));
+      const gin = await screen.findByTestId('poured-row-gin');
+      expect(document.querySelector('table')).toBeNull();
+      expect(gin.tagName).toBe('LI');
+      expect(Array.from(gin.querySelectorAll('dt')).map((d) => d.textContent)).toEqual(['Counted use', 'Booked', 'Gap', 'At cost']);
+      expect(within(gin).getByTestId('poured-gap').textContent).toBe('+290 ml');
+      expect(within(gin).getByTestId('poured-gap').style.whiteSpace).toBe('nowrap');
+      expect(within(gin).getByTestId('poured-cost').style.whiteSpace).toBe('nowrap');
+      expect(within(gin).getByTestId('poured-by-drink').textContent).toBe('Drawn by Negroni 1,020.5 ml');
+      expect(within(screen.getByTestId('poured-row-lime')).getByTestId('poured-cost').textContent).toBe('no price yet');
+    } finally {
+      window.matchMedia = mm;
+    }
+  });
+
   it('lists a withheld good with its reason and no figure', async () => {
     h.get.mockResolvedValue({
       data: {
