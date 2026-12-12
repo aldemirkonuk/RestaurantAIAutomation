@@ -72,7 +72,12 @@ const FIELD = 'input, select, textarea, [contenteditable="true"], [data-noswipe]
 /** True when the start is inside something that scrolls sideways, between `target` and the body. */
 function insideSideScroll(target: Element | null, body: HTMLElement): boolean {
   for (let n: Element | null = target; n && n !== body.parentElement; n = n.parentElement) {
-    if (n.scrollWidth > n.clientWidth) return true;
+    // Only a box that scrolls on X counts: clipped text (overflow hidden, an ellipsis) is wider than
+    // its box but nothing under the finger moves sideways.
+    if (n.scrollWidth > n.clientWidth) {
+      const ox = window.getComputedStyle(n).overflowX;
+      if (ox === 'auto' || ox === 'scroll') return true;
+    }
   }
   return false;
 }
@@ -96,6 +101,7 @@ export function useStepSwipe(opts: StepSwipeOptions): (el: HTMLElement | null) =
     let samples: Array<{ t: number; x: number }> = [];
     let dragged = false;
     let settle: number | null = null;
+    let dragClear: number | null = null;
 
     const clear = () => {
       el.style.transform = '';
@@ -128,7 +134,17 @@ export function useStepSwipe(opts: StepSwipeOptions): (el: HTMLElement | null) =
       return dt >= 16 ? (last.x - first.x) / dt : 0;
     };
 
+    // A touch swipe that springs back fires no click, so `dragged` would outlive its drag and eat
+    // the next tap's click. A click that follows a drag arrives at once; give it 400 ms.
+    const expireDrag = () => {
+      if (dragClear !== null) window.clearTimeout(dragClear);
+      dragClear = window.setTimeout(() => {
+        dragged = false;
+        dragClear = null;
+      }, 400);
+    };
     const onDown = (e: PointerEvent) => {
+      dragged = false;
       if (pointer !== null) {
         // A second finger: this is no swipe.
         springBack();
@@ -182,6 +198,7 @@ export function useStepSwipe(opts: StepSwipeOptions): (el: HTMLElement | null) =
         reset();
         return;
       }
+      if (dragged) expireDrag();
       const width = el.getBoundingClientRect().width || el.clientWidth || 1;
       const v = velocity();
       const d: 'next' | 'prev' = dx < 0 ? 'next' : 'prev';
@@ -200,6 +217,7 @@ export function useStepSwipe(opts: StepSwipeOptions): (el: HTMLElement | null) =
     };
     const onCancel = (e: PointerEvent) => {
       if (pointer === null || e.pointerId !== pointer) return;
+      if (dragged) expireDrag();
       springBack();
       reset();
     };
@@ -223,6 +241,7 @@ export function useStepSwipe(opts: StepSwipeOptions): (el: HTMLElement | null) =
       el.removeEventListener('pointercancel', onCancel);
       el.removeEventListener('click', onClick, true);
       if (settle !== null) window.clearTimeout(settle);
+      if (dragClear !== null) window.clearTimeout(dragClear);
       clear();
     };
   }, [el, opts.enabled]);

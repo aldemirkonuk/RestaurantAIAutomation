@@ -191,10 +191,56 @@ describe('swiping between goods on a phone (r114 g3)', () => {
     const wide = document.createElement('div');
     Object.defineProperty(wide, 'scrollWidth', { value: 900 });
     Object.defineProperty(wide, 'clientWidth', { value: 280 });
+    wide.style.overflowX = 'auto';
     body().appendChild(wide);
     const seen = swipe(200, [185, 140, 80], wide);
     expect(seen.every((s) => s === '')).toBe(true);
     expect(onStep).not.toHaveBeenCalled();
+  });
+
+  it('clipped text wider than its box (overflow hidden) does not block a swipe; only a box that scrolls on X does (r114 review)', () => {
+    mount('b');
+    const clip = document.createElement('div');
+    Object.defineProperty(clip, 'scrollWidth', { value: 900 });
+    Object.defineProperty(clip, 'clientWidth', { value: 280 });
+    clip.style.overflowX = 'hidden';
+    body().appendChild(clip);
+    swipe(200, [185, 140, 80], clip);
+    expect(onStep).toHaveBeenCalledWith('c');
+  });
+
+  it('a sprung-back swipe does not swallow the next tap, even when that tap\'s pointerdown returns early (r114 review)', () => {
+    mount('b');
+    const tapped = vi.fn();
+    const btn = document.createElement('button');
+    btn.addEventListener('click', tapped);
+    body().appendChild(btn);
+    swipe(200, [185, 160]); // dx -40: past the axis lock, short of a step, springs back with no click
+    expect(onStep).not.toHaveBeenCalled();
+    ptr(btn, 'pointerdown', 10); // inside the 24 px edge: onDown returns before the old reset
+    ptr(btn, 'pointerup', 10);
+    fireEvent.click(btn);
+    expect(tapped).toHaveBeenCalledTimes(1);
+  });
+
+  it('the click that follows a real drag is still swallowed, and a stale drag expires after 400 ms (r114 review)', () => {
+    vi.useFakeTimers();
+    try {
+      mount('b');
+      const tapped = vi.fn();
+      const btn = document.createElement('button');
+      btn.addEventListener('click', tapped);
+      body().appendChild(btn);
+      swipe(200, [185, 160], btn);
+      fireEvent.click(btn); // the drag's own click
+      expect(tapped).not.toHaveBeenCalled();
+      swipe(200, [185, 160], btn); // springs back, no click comes
+      vi.advanceTimersByTime(401);
+      fireEvent.click(btn);
+      expect(tapped).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('a mostly vertical move is a scroll: the axis locks to y and nothing follows', () => {
