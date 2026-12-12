@@ -504,6 +504,10 @@
     "admin",
     "null"
   ],
+  "POST /goods-imports/:importId/take-back (GoodsImportsController.takeBack)": [
+    "owner",
+    "manager"
+  ],
   "GET /pos-hub/providers (PosHubController.getProviders)": "open",
   "GET /pos-hub/status/:restaurantId (PosHubController.getStatus)": "open",
   "POST /pos-hub/webhook/:provider/:restaurantId (PosHubController.webhook)": "open",
