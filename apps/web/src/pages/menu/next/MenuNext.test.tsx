@@ -1460,6 +1460,33 @@ describe('MenuNext — the till\'s price beside the menu\'s (r112 menu-g3)', () 
     expect(mockTill).toHaveBeenCalledWith('r1');
   });
 
+  it('holds the rows until the till read settles, so its sentence never pushes a painted row down (r115 menu-6)', async () => {
+    role = 'manager';
+    mockTill.mockClear();
+    let release: (t: TillPrices) => void = () => {};
+    mockTill.mockReturnValueOnce(new Promise<TillPrices>((r) => { release = r; }));
+    mockGetMenu.mockResolvedValue(menu({ items: [line({ id: 'a', name: 'Kuzu incik', bottle_price: 210 })] }));
+    mount();
+    await waitFor(() => expect(mockTill).toHaveBeenCalledWith('r1'));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(mockGetMenu).toHaveBeenCalled();
+    expect(screen.queryAllByTestId('menu-row')).toHaveLength(0);
+    expect(screen.getByText('Reading the menu…')).toBeInTheDocument();
+    release(till());
+    const said = await screen.findByTestId('menu-till-price');
+    expect(screen.getAllByTestId('menu-row')).toHaveLength(1);
+    expect(said).toBeInTheDocument();
+  });
+
+  it('a till read that fails does not hold the rows back', async () => {
+    role = 'manager';
+    mockTill.mockClear();
+    mockTill.mockRejectedValueOnce(new Error('Request failed with status code 500'));
+    mockGetMenu.mockResolvedValue(menu({ items: [line({ id: 'a', name: 'Kuzu incik', bottle_price: 210 })] }));
+    mount();
+    expect(await screen.findAllByTestId('menu-row')).toHaveLength(1);
+  });
+
   it('staff are not shown what the till rang and make no till call: it counts the house\'s sales, which staff do not see', async () => {
     role = 'staff';
     mockTill.mockClear();
