@@ -6,6 +6,7 @@
  */
 
 import { apiClient, getActiveRestaurantId } from './client'
+import type { GuestMenu } from '../../pages/menu/next/MenuGuestView'
 
 export interface WineExtractItem {
   name: string
@@ -908,6 +909,16 @@ export interface MenuPlan {
     /** False when the house deleted or set inactive its row; null with no row. Optional for an older gateway. */
     active?: boolean | null
   }>
+}
+
+/**
+ * r115 menu-g2: a kept menu as a guest would see it once it is made current
+ * (state always 'ready', the house's held locks applied). Any member of the
+ * house. 404 for a menu that is not this house's. Nothing is written.
+ */
+export async function getMenuGuestPreview(menuId: string): Promise<GuestMenu> {
+  const response = await apiClient.get<GuestMenu>(`/menu-versions/${menuId}/guest-preview`)
+  return response.data
 }
 
 /** What choosing this menu would do. Nothing is written. A failed read throws. */

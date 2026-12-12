@@ -576,6 +576,18 @@ export function MenuReviewScreen({ result, onConfirm, onSkip, embedded = false, 
           <button onClick={onSkip} className="text-sm text-inkm-3 hover:text-inkm-2 max-sm:min-h-[44px]">
             Skip review
           </button>
+          {/* r115 menu-g2: a new tab, so this review keeps its state. Any reader; never once it is current. */}
+          {!madeNote ? (
+            <a
+              href={`/menu/preview/${result.menuId}`}
+              target="_blank"
+              rel="noopener"
+              className="inline-flex items-center min-h-[44px] text-sm text-seal hover:text-seal-deep font-medium"
+              data-testid="menu-review-preview"
+            >
+              See it as guests will
+            </a>
+          ) : null}
           {madeNote ? (
             <Button onClick={() => onConfirm(true)} className="bg-seal hover:bg-seal-deep text-white">
               Continue
