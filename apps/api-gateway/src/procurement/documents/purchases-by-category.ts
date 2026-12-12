@@ -134,6 +134,30 @@ const c0 = (v: unknown) => toCents(v as number | string | null) ?? 0;
 const emptyClasses = () =>
   Object.fromEntries(CLASSES.map((k) => [k, 0])) as Record<PurchaseClass, number>;
 
+/**
+ * Which way a paper's money runs. A credit memo lowers purchases (-1) when its
+ * figures are positive magnitudes; credit notes also print negative
+ * (lot-unit-cost.ts:251), and flipping a negative figure again would add the
+ * credit to purchases. A credit memo whose total is negative and that carries
+ * no positive figure is already signed, so its sign is +1. A mixed one keeps
+ * the doc type's direction.
+ */
+export function paperDirection(paper: PaperIn, lines: LineIn[]): 1 | -1 {
+  const sign = paperSign(paper.doc_type);
+  if (sign === 1 || (toCents(paper.total as number | string | null) ?? 0) >= 0) return sign;
+  const figures = [
+    paper.tax,
+    paper.freight,
+    paper.fuel_surcharge,
+    paper.split_case_fee,
+    paper.delivery_fee,
+    paper.other_charges,
+    paper.deposit_total,
+    ...lines.flatMap((l) => [l.line_total, l.deposit]),
+  ];
+  return figures.some((v) => (toCents(v as number | string | null) ?? 0) > 0) ? sign : 1;
+}
+
 /** One paper's cents by class, deposits apart. Σ classes + deposits = its total. */
 export function foldPaper(
   paper: PaperIn,
@@ -145,7 +169,7 @@ export function foldPaper(
   vat: Map<string, number>;
   linesWithoutTotal: number;
 } {
-  const sign = paperSign(paper.doc_type);
+  const sign = paperDirection(paper, lines);
   const classes = emptyClasses();
   const vat = new Map<string, number>();
   let lineNet = 0;
@@ -234,7 +258,7 @@ export function purchasesByCategory(
     acc.deposits += f.deposits;
     acc.linesWithoutTotal += f.linesWithoutTotal;
     acc.total += f.total;
-    acc.taxPrinted += c0(p.tax) * paperSign(p.doc_type);
+    acc.taxPrinted += c0(p.tax) * paperDirection(p, linesByPaper.get(p.id) ?? []);
     for (const [k, v] of f.vat) acc.vatMap.set(k, (acc.vatMap.get(k) ?? 0) + v);
     by.set(cur, acc);
   }
