@@ -98,8 +98,35 @@ export class GmailPushAuthService {
    * token from the configured Pub/Sub push service account.
    */
   async verifyPushRequest(authorizationHeader?: string): Promise<boolean> {
-    const audience = this.readConfig("GMAIL_PUBSUB_AUDIENCE");
-    const serviceAccount = this.readConfig("GMAIL_PUBSUB_SERVICE_ACCOUNT");
+    return this.verifyWith(
+      authorizationHeader,
+      this.readConfig("GMAIL_PUBSUB_AUDIENCE"),
+      this.readConfig("GMAIL_PUBSUB_SERVICE_ACCOUNT"),
+      "GMAIL_PUBSUB_AUDIENCE and GMAIL_PUBSUB_SERVICE_ACCOUNT",
+    );
+  }
+
+  /**
+   * The house-mailbox push (DD-r115-11, POST /communications/webhooks/gmail-house):
+   * the same checks against its OWN subscription's audience and push account,
+   * so a token minted for the shared mailbox's subscription is refused here and
+   * the reverse. Half-configured is unconfigured, exactly as above.
+   */
+  async verifyHousePushRequest(authorizationHeader?: string): Promise<boolean> {
+    return this.verifyWith(
+      authorizationHeader,
+      this.readConfig("GMAIL_HOUSE_PUSH_AUDIENCE"),
+      this.readConfig("GMAIL_HOUSE_PUSH_SERVICE_ACCOUNT"),
+      "GMAIL_HOUSE_PUSH_AUDIENCE and GMAIL_HOUSE_PUSH_SERVICE_ACCOUNT",
+    );
+  }
+
+  private async verifyWith(
+    authorizationHeader: string | undefined,
+    audience: string | undefined,
+    serviceAccount: string | undefined,
+    configNames: string,
+  ): Promise<boolean> {
 
     // Half-configured is unconfigured. An audience alone proves nothing about
     // WHO sent the token, and a service account alone proves nothing about who
@@ -109,7 +136,7 @@ export class GmailPushAuthService {
       this.logger.error(
         `Gmail push REFUSED — not configured to verify it ` +
           `(${this.unconfiguredRefusalCount} refused since boot). ` +
-          "Set GMAIL_PUBSUB_AUDIENCE and GMAIL_PUBSUB_SERVICE_ACCOUNT from the " +
+          `Set ${configNames} from the ` +
           "Pub/Sub push subscription to resume inbound email. Until then this " +
           "endpoint admits nobody, which is deliberate: a verifier that cannot " +
           "verify must not admit.",
