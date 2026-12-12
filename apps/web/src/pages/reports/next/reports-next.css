@@ -106,10 +106,11 @@
   border: 1px solid var(--paper-2);
   border-radius: 10px;
   background: var(--paper-1);
+  /* No box-shadow here: entering Arrange gave every cutting its hairline, and ten shadows tweened at once on a
+     compositor-free property. The lift is animated only where it is the lift (below). */
   transition:
     border-color 160ms cubic-bezier(0.16, 1, 0.3, 1),
-    background-color 160ms cubic-bezier(0.16, 1, 0.3, 1),
-    box-shadow var(--rp-tuck, 300ms cubic-bezier(0.16, 1, 0.3, 1));
+    background-color 160ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .rp-cut:hover {
   border-color: var(--seal-ring);
@@ -140,6 +141,11 @@
 .rp-sheet[data-arranging='true'] .react-draggable-dragging.rp-grid-item .rp-cut {
   cursor: grabbing;
   box-shadow: 0 6px 18px -8px var(--seal-ring);
+  /* The lift rises on the `tuck` token; letting go snaps back, as the grid item itself does. */
+  transition:
+    border-color 160ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 160ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow var(--rp-tuck, 300ms cubic-bezier(0.16, 1, 0.3, 1));
 }
 .rp-cut__head {
   display: flex;
@@ -712,6 +718,7 @@ html[data-mudavym-ground='charcoal'] .rp-tip {
   }
   .rp-sheet::before,
   .rp-cut,
+  .rp-sheet[data-arranging='true'] .react-draggable-dragging.rp-grid-item .rp-cut,
   .rp-ink,
   .rp-working {
     transition: none !important;
@@ -1011,6 +1018,10 @@ html[data-mudavym-ground='charcoal'] .rp-tip {
   border-style: solid;
   border-color: var(--seal);
   box-shadow: 0 6px 18px -8px var(--seal-ring);
+  transition:
+    border-color 160ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 160ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow var(--rp-tuck, 300ms cubic-bezier(0.16, 1, 0.3, 1));
 }
 
 /* ── the placing bar: the single-pointer path (WCAG 2.2 SC 2.5.7) ───────── */
@@ -1332,9 +1343,10 @@ html[data-mudavym-ground='charcoal'] .rp-tip {
 .rp-sheet[data-layout='stack']::before {
   display: none;
 }
-/* r107 g5: the till card on a phone settles to the compare answer's room, never snaps (160 ms, `ink`). */
+/* r115 reports-8: the till card on a phone takes the compare answer's room at once. A `height` tween re-laid the
+   page on every frame (a layout property); the snap is one shift the reader caused, and the card's content is
+   already in place. */
 .rp-stack__item[data-holds] {
-  transition: height 160ms cubic-bezier(0.16, 1, 0.3, 1);
   /* The hold is what the card is set to, never less than its content: a line the hold fell short of would be
      cut off by the card's overflow (r108 walk 4: "Show the working" hidden at 375 with compare off). */
   min-height: min-content;
@@ -1352,10 +1364,6 @@ html[data-mudavym-ground='charcoal'] .rp-tip {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  /* Same selector as the rule it switches off: a bare .rp-stack__item loses to [data-holds] on specificity. */
-  .rp-stack__item[data-holds] {
-    transition: none;
-  }
   .rp-prior {
     animation: none;
   }

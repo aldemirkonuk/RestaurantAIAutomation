@@ -1874,6 +1874,11 @@ const BRIDGE_FILL: Record<BridgeBar['kind'], string> = {
   flat: 'var(--ink-4)',
 };
 
+/** A bridge bar's figure: an end's takings, or a step's signed change. The tip and the bar's label say it alike. */
+export function bridgeFigure(bar: BridgeBar, format: (v: number) => string): string {
+  return bar.kind === 'end' ? format(bar.value) : `${bar.value > 0 ? '+' : bar.value < 0 ? '−' : ''}${format(Math.abs(bar.value))}`;
+}
+
 function BridgeTip({
   active,
   payload,
@@ -1891,7 +1896,7 @@ function BridgeTip({
           head: bar.full,
           lines: [
             {
-              value: bar.kind === 'end' ? format(bar.value) : `${bar.value > 0 ? '+' : bar.value < 0 ? '−' : ''}${format(Math.abs(bar.value))}`,
+              value: bridgeFigure(bar, format),
               tail: bar.kind === 'end' ? ' taken' : ' against before',
             },
           ],
@@ -1926,6 +1931,8 @@ function BridgeTip({
 export function BridgePlot({ bridge }: { bridge: Bridge }) {
   const { bars, format } = bridge;
   const gutter = gutterFor(tickLabels(bars.map((b) => b.base + b.size), format));
+  // Eight or nine bars always fit a figure each; a step of $0.7K over a $96K baseline is a sliver, so the number carries it.
+  const labelled = bars.map((b) => ({ ...b, shown: bridgeFigure(b, format) }));
   const moved = bridge.now - bridge.before;
   const steps = bars.filter((b) => b.kind !== 'end');
   const words = `From ${format(bridge.before)} to ${format(bridge.now)}, ${moved >= 0 ? 'up' : 'down'} ${format(Math.abs(moved))}: ${steps
@@ -1934,7 +1941,7 @@ export function BridgePlot({ bridge }: { bridge: Bridge }) {
   return (
     <>
       <Plot label={`What moved the takings. ${words}`} keys={false} caption="Taken, whole days: before, each weekday's change, now">
-        <BarChart data={bars} margin={{ ...MARGIN, top: 20 }}>
+        <BarChart data={labelled} margin={{ ...MARGIN, top: 20 }}>
           <CartesianGrid vertical={false} {...GRID} />
           <XAxis dataKey="label" {...AXIS} interval={0} />
           <YAxis {...AXIS} width={gutter} tickFormatter={(v: number) => format(v)} />
@@ -1955,6 +1962,12 @@ export function BridgePlot({ bridge }: { bridge: Bridge }) {
                 style={stagger(i, bars.length)}
               />
             ))}
+            <LabelList
+              dataKey="shown"
+              position="top"
+              className="rp-bar-value"
+              style={{ fontFamily: MONO, fontSize: TICK_PX, fontVariantNumeric: 'tabular-nums', fill: 'var(--ink-2)' }}
+            />
           </Bar>
         </BarChart>
       </Plot>
