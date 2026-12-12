@@ -406,6 +406,21 @@ function oauthSignInRefused(provider: IdentityProviderId): string {
 const LINK_CHECK_UNAVAILABLE =
   "We could not check your sign-in methods just now. Please try again.";
 
+/** One line's answer from `POST /auth/invite/batch` (onboarding-r113-g2). */
+export type InviteBatchOutcome =
+  | {
+      line: number;
+      email: string | null;
+      status: "invited";
+      code: string;
+      inviteUrl: string;
+      expiresAt: string;
+      invitationEmail: unknown;
+    }
+  | { line: number; email: string | null; status: "duplicate"; sameAsLine: number }
+  | { line: number; email: string | null; status: "already_member" }
+  | { line: number; email: string | null; status: "refused" | "failed"; reason: string };
+
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
@@ -2238,6 +2253,181 @@ export class AuthService {
   }
 
   /**
+   * The inviter's role in this house, read as `generateInvite` has always read
+   * it (see the comment there): the active access row decides when it exists;
+   * with none, a `users` row naming this house is read at `users.role ||
+   * "staff"`; anything else is null. Either read failing is a 503.
+   */
+  private async inviterRoleIn(
+    userId: string,
+    restaurantId: string,
+  ): Promise<string | null> {
+    const { data: inviterAccess, error: accessError } =
+      await this.databaseService.supabase
+        .from("user_restaurant_access")
+        .select("role")
+        .eq("user_id", userId)
+        .eq("restaurant_id", restaurantId)
+        .eq("is_active", true)
+        .maybeSingle();
+    if (accessError) {
+      throw new ServiceUnavailableException(
+        "Could not read your role in this house, so no invite was made.",
+      );
+    }
+
+    let inviterRole: string | null;
+    if (inviterAccess) {
+      inviterRole = inviterAccess.role ?? null;
+    } else {
+      const { data: inviter, error: inviterError } =
+        await this.databaseService.supabase
+          .from("users")
+          .select("restaurant_id, role")
+          .eq("user_id", userId)
+          .maybeSingle();
+      if (inviterError) {
+        throw new ServiceUnavailableException(
+          "Could not read your role in this house, so no invite was made.",
+        );
+      }
+      inviterRole =
+        inviter && inviter.restaurant_id === restaurantId
+          ? inviter.role || "staff"
+          : null;
+    }
+    return inviterRole;
+  }
+
+  /**
+   * `POST /auth/invite/batch` (onboarding-r113-g2): bring several people from
+   * /house at once, 1 to 20 lines, each `{ email?, role }`.
+   *
+   * The house is checked against the caller's membership first, exactly as
+   * `generateInvite` reads it: no role in this house refuses the whole batch
+   * (403) before anything is written. ADR 0162 then applies PER LINE: every
+   * line is minted by `generateInvite`, whose own check refuses a role the
+   * caller may not grant; that line answers "refused" with its words and the
+   * other lines still go. Each line gets its own outcome.
+   * A duplicate address in one batch is sent once (the later line says which
+   * line it repeats); an address that is already an active member of this
+   * house is reported, not invited. Mail allowances and the single-use link
+   * are `generateInvite`'s, unchanged.
+   */
+  async generateInviteBatch(
+    userId: string,
+    restaurantId: string,
+    people: Array<{ email?: string | null; role: string }>,
+  ): Promise<{ results: InviteBatchOutcome[] }> {
+    if (!Array.isArray(people) || people.length < 1 || people.length > 20) {
+      throw new BadRequestException("Invite 1 to 20 people at a time.");
+    }
+    const inviterRole = await this.inviterRoleIn(userId, restaurantId);
+    if (inviterRole === null) {
+      throw new ForbiddenException(
+        "Only an owner or a manager of this house can invite someone.",
+      );
+    }
+    const members = await this.memberEmailsOf(restaurantId);
+
+    const firstLineOf = new Map<string, number>();
+    const results: InviteBatchOutcome[] = [];
+    for (let line = 0; line < people.length; line++) {
+      const person = people[line] ?? ({} as { role: string });
+      const email = normalizeEmail(person.email ?? undefined) || null;
+      if (email !== null) {
+        const first = firstLineOf.get(email);
+        if (first !== undefined) {
+          results.push({ line, email, status: "duplicate", sameAsLine: first });
+          continue;
+        }
+        firstLineOf.set(email, line);
+      }
+      if (email !== null && members.has(email)) {
+        results.push({ line, email, status: "already_member" });
+        continue;
+      }
+      try {
+        const minted = (await this.generateInvite(userId, restaurantId, {
+          restaurantId,
+          role: person.role,
+          ...(email !== null ? { targetEmail: email } : {}),
+        })) as {
+          code: string;
+          inviteUrl: string;
+          expiresAt: string;
+          invitationEmail: unknown;
+        };
+        results.push({
+          line,
+          email,
+          status: "invited",
+          code: minted.code,
+          inviteUrl: minted.inviteUrl,
+          expiresAt: minted.expiresAt,
+          invitationEmail: minted.invitationEmail,
+        });
+      } catch (e: any) {
+        results.push({
+          line,
+          email,
+          status: e instanceof ForbiddenException ? "refused" : "failed",
+          reason:
+            typeof e?.message === "string" && e.message
+              ? e.message
+              : "This invite was not made.",
+        });
+      }
+    }
+    return { results };
+  }
+
+  /**
+   * The addresses of this house's active members: an active access row, or a
+   * `users` row naming the house (the setup-era fallback `inviterRoleIn` also
+   * reads). A failed read refuses the batch, so nobody already in the house
+   * is sent a second way in by mistake.
+   */
+  private async memberEmailsOf(restaurantId: string): Promise<Set<string>> {
+    const unread = () =>
+      new ServiceUnavailableException(
+        "Could not read who is already in this house, so no invite was made.",
+      );
+    const db = this.databaseService.supabase;
+    const { data: access, error: accessError } = await db
+      .from("user_restaurant_access")
+      .select("user_id")
+      .eq("restaurant_id", restaurantId)
+      .eq("is_active", true);
+    if (accessError) throw unread();
+    const { data: setupEra, error: setupError } = await db
+      .from("users")
+      .select("email")
+      .eq("restaurant_id", restaurantId);
+    if (setupError) throw unread();
+    const ids = [
+      ...new Set((access ?? []).map((r: any) => r.user_id).filter(Boolean)),
+    ];
+    const emails = new Set<string>();
+    for (const u of setupEra ?? []) {
+      const e = normalizeEmail(u?.email ?? undefined);
+      if (e) emails.add(e);
+    }
+    if (ids.length > 0) {
+      const { data: rows, error } = await db
+        .from("users")
+        .select("email")
+        .in("user_id", ids);
+      if (error) throw unread();
+      for (const u of rows ?? []) {
+        const e = normalizeEmail(u?.email ?? undefined);
+        if (e) emails.add(e);
+      }
+    }
+    return emails;
+  }
+
+  /**
    * Generate an invite code for a restaurant. An owner of the house may invite
    * any role, a manager a manager or staff, staff nobody (ADR 0162).
    * Produces 8-char code from unambiguous charset (no 0/O/1/I).
@@ -2276,40 +2466,7 @@ export class AuthService {
     // retire in a follow-up, with the same fallback in `assertMembership`,
     // `resolveRestaurantRole` and `assertAccess` (v3.0-TECH-DEBT 44.1i); not
     // before, or that manager loses the house.
-    const { data: inviterAccess, error: accessError } =
-      await this.databaseService.supabase
-        .from("user_restaurant_access")
-        .select("role")
-        .eq("user_id", userId)
-        .eq("restaurant_id", restaurantId)
-        .eq("is_active", true)
-        .maybeSingle();
-    if (accessError) {
-      throw new ServiceUnavailableException(
-        "Could not read your role in this house, so no invite was made.",
-      );
-    }
-
-    let inviterRole: string | null;
-    if (inviterAccess) {
-      inviterRole = inviterAccess.role ?? null;
-    } else {
-      const { data: inviter, error: inviterError } =
-        await this.databaseService.supabase
-          .from("users")
-          .select("restaurant_id, role")
-          .eq("user_id", userId)
-          .maybeSingle();
-      if (inviterError) {
-        throw new ServiceUnavailableException(
-          "Could not read your role in this house, so no invite was made.",
-        );
-      }
-      inviterRole =
-        inviter && inviter.restaurant_id === restaurantId
-          ? inviter.role || "staff"
-          : null;
-    }
+    const inviterRole = await this.inviterRoleIn(userId, restaurantId);
 
     const grantedRole = dto.role || "manager";
     const refusal = grantRefusal(inviterRole, grantedRole, "invite");

@@ -10,6 +10,7 @@ import {
   buildGoods,
   chunks,
   guessMapping,
+  readPastedSheet,
   readSheet,
   SHEET_MAX_ROWS,
   toBulkLines,
@@ -70,6 +71,7 @@ function sheetRefused(read: Exclude<SheetRead, { ok: true }>): string {
   if (read.reason === 'too-many') {
     return `This sheet has ${read.rows} rows. Bring up to ${SHEET_MAX_ROWS} at a time: split it into smaller sheets.`
   }
+  if (read.reason === 'one-column') return 'Nothing here is split into columns: copy the header row too, then paste again.'
   if (read.reason === 'no-rows') return 'This sheet has a heading row and nothing under it.'
   return 'This file is empty.'
 }
@@ -138,7 +140,7 @@ export default function HouseSheet() {
     if (!file) return
     setFileName(file.name)
     if (/\.(xlsx|xls|numbers|ods)$/i.test(file.name)) {
-      setRefused('This is a spreadsheet file, not a CSV. Save it as CSV first, then choose that file.')
+      setRefused('This is a spreadsheet file, not a CSV. Save it as CSV first, then choose that file, or copy the cells and paste them below.')
       return
     }
     let text: string
@@ -149,6 +151,21 @@ export default function HouseSheet() {
       return
     }
     const read = readSheet(text)
+    if (!read.ok) {
+      setRefused(sheetRefused(read))
+      return
+    }
+    setSheet({ header: read.header, rows: read.rows })
+    setMapping(guessMapping(read.header))
+  }
+
+  function paste(text: string) {
+    setOutcome(null)
+    setRefused(null)
+    setSheet(null)
+    if (text.trim() === '') return
+    setFileName('pasted cells')
+    const read = readPastedSheet(text)
     if (!read.ok) {
       setRefused(sheetRefused(read))
       return
@@ -242,6 +259,15 @@ export default function HouseSheet() {
           accept=".csv,text/csv"
           className="mt-2 block w-full text-sm"
           onChange={(e) => void pick(e.target.files?.[0])}
+        />
+      </label>
+      <label className="mt-6 block">
+        <span className="text-xs uppercase tracking-wider text-[#6d685f]">Or paste the cells</span>
+        <textarea
+          rows={4}
+          className="mt-2 block w-full border border-[#211f1b]/20 bg-white p-2 text-sm"
+          placeholder="Copy the cells in your spreadsheet, header row included, and paste them here."
+          onChange={(e) => paste(e.target.value)}
         />
       </label>
       {refused && (
