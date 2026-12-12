@@ -607,6 +607,9 @@ export interface MenuImportReply {
   notes?: CsvRowIssue[];
 }
 
+/** A sentence this re-read wrote for the house itself; it alone is passed through to the reply. Any other error is logged, not said. */
+class RereadSaid extends Error {}
+
 /** The sentence a failed background read is kept with. A refusal keeps its own words. */
 function failureWords(err: unknown): string {
   if (err instanceof HttpException) {
@@ -1648,14 +1651,20 @@ export class MenusService {
     const notDraft = "the menu stopped being a draft while its pages were read, so the lines read were not kept";
     const stillDraft = async () => {
       const { data, error } = await sb.from("restaurant_menus").select("status").eq("id", menuId).eq("restaurant_id", restaurantId).maybeSingle();
-      if (error) throw new Error(`whether the menu is still a draft could not be read (${error.message})`);
-      if (data?.status !== "draft") throw new Error(notDraft);
+      if (error) {
+        this.logger.error(`Re-read of menu ${menuId}: draft status could not be read: ${error.message}`);
+        throw new RereadSaid("whether the menu is still a draft could not be read just now");
+      }
+      if (data?.status !== "draft") throw new RereadSaid(notDraft);
     };
     let outcome: Record<string, unknown>;
     let patch: Record<string, unknown> = {};
     try {
       const { data: file, error: fileError } = await sb.storage.from(SOURCE_BUCKET).download(row.path);
-      if (fileError || !file) throw new Error(`the kept file could not be fetched (${fileError?.message ?? "nothing came back"})`);
+      if (fileError || !file) {
+        this.logger.error(`Re-read of menu ${menuId}: kept file could not be fetched: ${fileError?.message ?? "nothing came back"}`);
+        throw new RereadSaid("the kept file could not be fetched just now");
+      }
       const base64 = Buffer.from(await file.arrayBuffer()).toString("base64");
 
       const read: PageRange[] = [];
@@ -1690,7 +1699,10 @@ export class MenusService {
           .eq("restaurant_id", restaurantId)
           .order("id")
           .range(from, from + 999);
-        if (error) throw new Error(`the draft's lines could not be read (${error.message})`);
+        if (error) {
+          this.logger.error(`Re-read of menu ${menuId}: the draft's lines could not be read: ${error.message}`);
+          throw new RereadSaid("the draft's lines could not be read just now");
+        }
         kept.push(...((data ?? []) as Array<Record<string, unknown>>));
         if (!data || data.length < 1000) break;
       }
@@ -1709,11 +1721,13 @@ export class MenusService {
         pages: read,
         added: added.length,
         same,
-        failure: read.length < ranges.length ? `Some pages could not be read again: ${(lastError as Error)?.message ?? "no reason was given"}.` : null,
+        failure: read.length < ranges.length ? (lastError instanceof HttpException ? `Some pages could not be read again: ${failureWords(lastError)}.` : "Some pages could not be read again just now.") : null,
       };
     } catch (err) {
       await this.dropRereadLines(menuId, restaurantId, added);
-      const said = err instanceof HttpException ? failureWords(err) : (err as Error)?.message || "no reason was given";
+      // Only a refusal's own words or a sentence written here reaches the reply; any other error stays in the log.
+      if (!(err instanceof HttpException) && !(err instanceof RereadSaid)) this.logger.error(`Re-read of menu ${menuId} failed: ${(err as Error)?.message ?? err}`);
+      const said = err instanceof HttpException ? failureWords(err) : err instanceof RereadSaid ? err.message : "something went wrong just now";
       outcome = { state: "failed", at: new Date().toISOString(), pages: ranges, added: 0, same: 0, failure: `The missed pages were not read again: ${said}. The draft's lines are as they were.` };
     }
     // Only while this call still holds the re-read (a takeover after half an hour writes its own end).
