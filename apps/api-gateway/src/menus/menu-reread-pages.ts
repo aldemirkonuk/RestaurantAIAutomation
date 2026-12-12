@@ -109,14 +109,49 @@ export function sameLineKey(line: Record<string, unknown>): string {
   return [fold(line.name), fold(line.producer), String(line.vintage ?? "").trim(), priceKey(line.bottle_price), priceKey(line.by_glass_price)].join("|");
 }
 
-/** The re-read's lines that the draft does not already have, each once. */
-export function newLinesOnly(read: WineExtractItem[], kept: Array<Record<string, unknown>>): { add: WineExtractItem[]; same: number } {
+/** Folded name and printed page: the same printed line on the same page, whatever its price or producer now reads. */
+function pageKey(line: Record<string, unknown>): string | null {
+  const p = line.printed_page;
+  const name = fold(line.name);
+  return wholePage(p) && name !== "" ? `${name}|${p}` : null;
+}
+
+/**
+ * The re-read's lines that the draft does not already have, each once.
+ *
+ * `earlier` is the first read of the file (its stored extraction, never hand
+ * edited) and the page ranges now read again. A truncated range keeps the lines
+ * salvaged before the cut, so the re-read returns them again; a line the owner
+ * corrected in review, or one the second pass reads differently (a producer now
+ * filled in), no longer matches on price and producer. For a re-read line whose
+ * page is inside a re-read range, a line of the same folded name on that page,
+ * in the first read or on the draft, is the same line. A vintage printed on
+ * both sides and different keeps them apart (two vintages of one wine).
+ */
+export function newLinesOnly(
+  read: WineExtractItem[],
+  kept: Array<Record<string, unknown>>,
+  earlier?: { lines: Array<Record<string, unknown>>; ranges: PageRange[] },
+): { add: WineExtractItem[]; same: number } {
   const seen = new Set(kept.map(sameLineKey));
+  const onPage = new Map<string, string[]>();
+  if (earlier) {
+    for (const l of [...earlier.lines, ...kept]) {
+      const k = pageKey(l);
+      if (!k || !earlier.ranges.some((r) => (l.printed_page as number) >= r.first && (l.printed_page as number) <= r.last)) continue;
+      const v = String(l.vintage ?? "").trim();
+      onPage.set(k, [...(onPage.get(k) ?? []), v]);
+    }
+  }
   const add: WineExtractItem[] = [];
   let same = 0;
   for (const it of read) {
-    const key = sameLineKey(it as unknown as Record<string, unknown>);
-    if (seen.has(key)) {
+    const rec = it as unknown as Record<string, unknown>;
+    const key = sameLineKey(rec);
+    const pk = pageKey(rec);
+    const vintage = String(rec.vintage ?? "").trim();
+    const onEarlierPage = pk !== null && (onPage.get(pk) ?? []).some((v) => v === "" || vintage === "" || v === vintage);
+    if (seen.has(key) || onEarlierPage) {
       same++;
       continue;
     }
