@@ -29,11 +29,24 @@
 --     carry a remainder (W1 in a_recipe_draw_keeps_its_remainder), and a till
 --     button sold as itself draws no recipe.
 --
+-- BY THE GLASS (r115 drinks-r115-3). A good a drink pours by the glass
+-- (recipe_draw_route says 'pour', or a 'pour' draw in 90 days) is kept in
+-- whole containers: its uom is 'bottle' or 'keg', a count is of sealed ones
+-- (stock_counts.expected_qty is SUM(inventory_lots.qty); the open bottle's ml
+-- is inventory_lots.open_bottle_ml), and record_glass_pour books one 'sale'
+-- row of the bottles a pour OPENED. Both sides are whole sealed containers,
+-- so the same figure holds, coarser: sealed bottles gone against bottles the
+-- book opened. An over-pour or a bottle that walked shows once a bottle is
+-- opened that the book did not open. `by_the_glass` says so; no ml is
+-- converted and the gateway prices the gap per container, the inventory
+-- list's one unit cost. Rejected: withholding every such good (a normal bar
+-- then measured almost nothing), and an ml figure from pour_events (no count
+-- records the open bottle's ml, so counted use in ml does not exist).
+--
 -- WITHHELD (a reason, no figure), first that applies:
---   by_the_glass  a drink pours the good by the glass (recipe_draw_route says
---                 'pour', or a 'pour' draw in 90 days): record_glass_pour
---                 books a 'sale' row only per bottle opened, so the book holds
---                 bottles opened, not what was poured.
+--   by_the_glass  poured by the glass but kept in a unit that is not a whole
+--                 container (its unit changed): the counts and the book's
+--                 bottles opened are not in one unit.
 --   few_counts    fewer than two qualifying counts.
 --   found_more    the counts found more than arrived (an unbooked delivery).
 --   on_a_dish     the good is on a live dish's current recipe, which the till
@@ -176,7 +189,7 @@ with drinks as (
      ) bd ON true
 ), judged as (
   select m.*,
-         case when m.by_the_glass then 'by_the_glass'
+         case when m.by_the_glass and coalesce(m.uom, '') not in ('bottle', 'keg') then 'by_the_glass'
               when m.since is null then 'few_counts'
               when m.counted_use < 0 then 'found_more'
               when m.dishes > 0 then 'on_a_dish'
@@ -191,6 +204,7 @@ select jsonb_build_object(
       'name', j.name,
       'uom', j.uom,
       'withheld', j.withheld,
+      'by_the_glass', j.by_the_glass,
       'dishes', j.dishes,
       'waiting', j.waiting,
       'since', case when j.withheld is null then j.since end,
@@ -208,7 +222,7 @@ select jsonb_build_object(
 $fn$;
 
 comment on function public.drinks_poured_vs_counted(uuid) is
-  'Per good a live drink''s current recipe draws: counted use between two live counts (inventory_analytics'' pair and arrival rule, any kind) against booked (sale less return, plus waste and comp), and the gap; or why it is withheld (by_the_glass, few_counts, found_more, on_a_dish, till_waiting). Read by the gateway only.';
+  'Per good a live drink''s current recipe draws: counted use between two live counts (inventory_analytics'' pair and arrival rule, any kind) against booked (sale less return, plus waste and comp), and the gap (a good poured by the glass in whole sealed containers, by_the_glass); or why it is withheld (by_the_glass when not kept in containers, few_counts, found_more, on_a_dish, till_waiting). Read by the gateway only.';
 
 revoke all on function public.drinks_poured_vs_counted(uuid) from public, anon, authenticated;
 grant execute on function public.drinks_poured_vs_counted(uuid) to service_role;

@@ -6,6 +6,11 @@
  * and the gap in the good's unit and at cost when its cost is known. A good
  * that cannot be measured says why and carries no figure.
  *
+ * BY THE GLASS (r115 drinks-r115-3). A spirit or wine poured by the glass is
+ * kept in whole bottles, and the till books a bottle when a pour opens one, so
+ * its row is in bottles: sealed bottles gone against bottles the till opened.
+ * The row says so; the sheet says how many goods it measured of how many.
+ *
  * The figure is the database's (drinks_poured_vs_counted); the cost is the
  * inventory list's one unit cost, priced by the gateway. Nothing here adds,
  * prices or rounds a figure of its own.
@@ -42,9 +47,17 @@ function dayIn(iso: string, zone: string | undefined): string | null {
   }
 }
 
-/** An amount in the good's own unit. */
+const WHOLE = new Set(['bottle', 'keg']);
+/** An amount in the good's own unit; a whole container is said in the plural past one ("4 bottles"). */
 export function inUnit(n: number, uom: string | null): string {
-  return uom ? `${NUM.format(n)} ${uom}` : NUM.format(n);
+  if (!uom) return NUM.format(n);
+  return `${NUM.format(n)} ${uom}${WHOLE.has(uom) && n !== 1 ? 's' : ''}`;
+}
+
+/** A by-the-glass row's note: its figures are in whole containers, and what that can and cannot show. */
+export function byTheGlassNote(uom: string | null): string {
+  const unit = uom === 'keg' ? 'kegs' : 'bottles';
+  return `Poured by the glass, so counted in whole ${unit}: sealed ones gone against the ones the till opened. An over-pour shows once a ${unit.slice(0, -1)} runs out early.`;
 }
 
 /** A signed gap: + above 0, a true minus below, a bare 0. */
@@ -57,7 +70,7 @@ export function signed(n: number, say: (abs: number) => string): string {
 /** Why a good carries no figure, in the house's words. */
 export function withheldSentence(g: Pick<PouredGood, 'withheld' | 'dishes' | 'waiting'>): string {
   const why: Record<PouredWithheld, string> = {
-    by_the_glass: 'Poured by the glass: the book holds bottles opened, not what was poured.',
+    by_the_glass: 'Poured by the glass but not kept in whole bottles: set its unit to bottle to measure it.',
     few_counts: 'Needs two counts at least 3 days apart, the later one in the last 30 days.',
     found_more: 'The counts found more than arrived: a delivery may not be booked.',
     on_a_dish: `Also in ${g.dishes === 1 ? '1 dish' : `${g.dishes} dishes`}, which the till does not draw.`,
@@ -76,6 +89,11 @@ function MeasuredRow({ g, say, zone }: { g: PouredGood; say: SayMoney; zone: str
         {g.since && g.until && dayIn(g.since, zone) && dayIn(g.until, zone) ? (
           <span className="cl-dim" style={{ display: 'block' }} data-testid="poured-counted-days">
             Counted {dayIn(g.since, zone)} and {dayIn(g.until, zone)}
+          </span>
+        ) : null}
+        {g.byTheGlass ? (
+          <span className="cl-dim" style={{ display: 'block' }} data-testid="poured-by-glass">
+            {byTheGlassNote(g.uom)}
           </span>
         ) : null}
         {drawn.length ? (
@@ -145,6 +163,9 @@ function PouredSheet({ onClose }: { onClose: () => void }) {
         <div style={{ padding: '12px 16px 16px' }} data-testid="poured-body">
           <p className="cl-note" data-testid="poured-sign">
             {POURED_SIGN}
+          </p>
+          <p className="cl-dim" data-testid="poured-tally">
+            Measured {measured.length} of {goods.length} {goods.length === 1 ? 'good' : 'goods'}.
           </p>
           {measured.length ? (
             <table style={{ width: '100%', borderCollapse: 'collapse' }} data-testid="poured-measured">
