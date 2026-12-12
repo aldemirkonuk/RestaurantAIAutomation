@@ -1447,7 +1447,7 @@ OUTPUT — respond with ONLY valid JSON, no prose, no code fence:
             add(day, priced ? t : 0);
             dailyChecksByDay.set(day, (dailyChecksByDay.get(day) || 0) + 1);
             if (priced) {
-              pricedRows;
+              pricedRows++;
               dailyPricedByDay.set(day, (dailyPricedByDay.get(day) || 0) + 1);
             }
             // The same check, on the same instant, by hour (ADR 0296): its
@@ -1459,10 +1459,10 @@ OUTPUT — respond with ONLY valid JSON, no prose, no code fence:
               const cell =
                 hours.get(key) ??
                 { weekday: slot.weekday, hour: slot.hour, revenue: 0, checks: 0, pricedChecks: 0 };
-              cell.checks;
+              cell.checks++;
               if (priced) {
                 cell.revenue += t;
-                cell.pricedChecks;
+                cell.pricedChecks++;
               }
               hours.set(key, cell);
               tradedOn[slot.weekday].add(day);
