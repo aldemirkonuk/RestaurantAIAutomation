@@ -70,8 +70,6 @@ import { AllergenCell, AllergenCheck, keptFor } from './recipe/ListAllergens';
 import AllergenChartButton from './recipe/AllergenChart';
 import { CostWaits, NoCostYet, NoPriceYet, NoRecipeYet, costNotKnown } from './recipe/ListCostWaits';
 import { costedWithoutPrice, leftOutReason, type LeftOutReason } from './recipe/listKpi';
-import { useListSold } from './recipe/listSold';
-import { useSayServes } from './recipe/DrinkSold';
 import { MENU_PRICES_UNREAD, MenuPriceCell } from './recipe/MenuPriceCell';
 import UseMenuPrice from './recipe/UseMenuPrice';
 import { useHousePercent, type SayPercent } from './recipe/useHousePercent';
@@ -333,8 +331,7 @@ export default function CocktailRegister({
   // Costed but no usable list price: said only once the costs are read.
   const unpricedIds = costsRead ? (data?.rows ?? []).filter((c) => costedWithoutPrice({ id: c.id, price: c.price ?? null }, figures.byId?.get(c.id), tax)).map((c) => c.id) : [];
   // /cocktails?left=1, owners and managers: only the drinks the pour-cost card leaves serves out of, each with its reason. Unread, the list stays whole.
-  const sold = useListSold(seesCost);
-  const sayServes = useSayServes();
+  const sold = listSold; // one till read for the Sold column and the left-out list (walk merge of #3174 and #3245)
   const leftAsked = seesCost && params.get('left') === '1';
   const leftRead = costsRead && sold.status === 'read';
   const leftReasons = new Map<string, { why: LeftOutReason; serves: number }>();

@@ -143,7 +143,7 @@ export function weightedFor(input: {
     const nothing = !s || (s.sold === 0 && s.given === 0 && s.unreadLines === 0);
     if (!nothing) shown = true;
     // The per-drink term is earnedFor's, the same as the list's Earned column (r114 drinks g3).
-    const e = earnedFor(d, f, s, tax);
+    const e = earnedFor(d, figures.get(d.id), s, tax);
     // No till button names it and the window shows nothing: the till cannot count it, so it is not "sold none" (r114 drinks g5).
     if (e.kind === 'notCounted') {
       left.noButton += 1;
