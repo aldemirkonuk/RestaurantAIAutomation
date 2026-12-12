@@ -259,27 +259,35 @@ export class MailController {
   writingBeat(
     @CurrentUser() user: AuthUser,
     @CurrentUser("role") role: string | null,
-    @Body() body?: { key?: unknown },
+    @Body() body?: { key?: unknown; with?: unknown },
   ) {
-    return this.mail.writingBeat(houseOf(user), role, user?.userId, body?.key, false);
+    return this.mail.writingBeat(houseOf(user), role, user?.userId, body?.key, body?.with, false);
   }
 
   @Delete("thread/writing")
   @ApiOperation({ summary: "The reply composer on this thread closed or sent" })
   @ApiQuery({ name: "key", required: true })
+  @ApiQuery({ name: "with", required: true, description: "The thread's person, as GET /mail/thread takes it" })
   writingStop(
     @CurrentUser() user: AuthUser,
     @CurrentUser("role") role: string | null,
     @Query("key") key?: string,
+    @Query("with") withKey?: string,
   ) {
-    return this.mail.writingBeat(houseOf(user), role, user?.userId, key, true);
+    return this.mail.writingBeat(houseOf(user), role, user?.userId, key, withKey, true);
   }
 
   @Get("thread/writing")
   @ApiOperation({ summary: "Who else is writing a reply on this thread now (a beat under 45 s old)" })
   @ApiQuery({ name: "key", required: true })
-  writers(@CurrentUser() user: AuthUser, @Query("key") key?: string): Promise<MailWritersAnswer> {
-    return this.mail.writers(houseOf(user), user?.userId, key);
+  @ApiQuery({ name: "with", required: true, description: "The thread's person, as GET /mail/thread takes it" })
+  writers(
+    @CurrentUser() user: AuthUser,
+    @CurrentUser("role") role: string | null,
+    @Query("key") key?: string,
+    @Query("with") withKey?: string,
+  ): Promise<MailWritersAnswer> {
+    return this.mail.writers(houseOf(user), role, user?.userId, key, withKey);
   }
 
   @Post("thread/hold")
