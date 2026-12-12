@@ -850,6 +850,8 @@ export interface MenuVersion {
   retiredAt: string | null
   retiredBy: MenuPerson | null
   createdAt: string | null
+  /** The host of the link it was read from (r114 menu-g1); null or absent = not read from a link. */
+  sourceHost?: string | null
 }
 
 export interface MenuVersions {
@@ -1181,6 +1183,16 @@ export async function replaceSections(menuId: string, sections: string[]): Promi
  */
 export async function removeFailedRead(menuId: string): Promise<{ menuId: string; removed: true }> {
   const response = await apiClient.post<{ menuId: string; removed: true }>(`/menu-versions/${menuId}/remove`)
+  return response.data
+}
+
+/**
+ * Check a kept menu's page again (r114 menu-g1, owner or manager). The gateway fetches the link the menu
+ * remembers; the same text answers `reopened` (nothing new kept, nothing billed), a changed page answers
+ * `reading` with the new draft's id. 409 = the menu was not read from a link.
+ */
+export async function readLinkAgain(menuId: string): Promise<MenuImportResult & { reading?: true }> {
+  const response = await apiClient.post<MenuImportResult & { reading?: true }>(`/menu-versions/${menuId}/read-link-again`)
   return response.data
 }
 

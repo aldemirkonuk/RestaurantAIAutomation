@@ -23,3 +23,11 @@
     animation: none;
   }
 }
+
+/* r114 menu-g1: "Check <host> again" on a kept row is a link-styled button with a 44 px tap, no motion of its
+   own; the sentence it brings settles with .mdv-settle above (none under reduced motion). */
+.mdv-link-again {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
