@@ -113,6 +113,8 @@ describe('an owner or a manager sets it', () => {
     mount();
     const box = await screen.findByTestId('till-serves-box-b-pitcher');
     fireEvent.blur(box);
+    // A mutation runs a tick later: wait it out before saying nothing was sent.
+    await new Promise((r) => setTimeout(r, 30));
     expect(api.setServes).not.toHaveBeenCalled();
   });
 
@@ -123,6 +125,7 @@ describe('an owner or a manager sets it', () => {
     fireEvent.change(box, { target: { value: '0.3' } });
     fireEvent.blur(box);
     expect(screen.getByTestId('till-serves-refused-b-pitcher').textContent).toContain(SERVES_REFUSED);
+    await new Promise((r) => setTimeout(r, 30));
     expect(api.setServes).not.toHaveBeenCalled();
   });
 
