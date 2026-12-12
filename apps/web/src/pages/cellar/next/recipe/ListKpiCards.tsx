@@ -134,7 +134,9 @@ export default function ListKpiCards({ drinks, truncated, figures, tax, seesMone
               ? 'No till button names any drink, so each priced drink counts once'
               : w.why === 'nothingSold'
               ? 'Nothing sold in 30 days, so each priced drink counts once'
-              : `None of the ${say(w.servesSold)} serves sold could be weighed (${leftOutSaid(w.left, say)}), so each priced drink counts once`;
+              : w.servesSold === 0
+                ? `Till lines could not be read, so no serve could be counted (${leftOutSaid(w.left, say)}), and each priced drink counts once`
+                : `None of the ${say(w.servesSold)} serves sold could be weighed (${leftOutSaid(w.left, say)}), so each priced drink counts once`;
         pour = {
           id: 'pour',
           label: 'Average across the list',
@@ -152,7 +154,12 @@ export default function ListKpiCards({ drinks, truncated, figures, tax, seesMone
                 label: marginLabel,
                 figure: 'Not known',
                 known: false,
-                said: w.why === 'salesUnread' ? 'The till’s sales could not be read.' : 'No serve sold could be weighed.',
+                said:
+                  w.why === 'salesUnread'
+                    ? 'The till’s sales could not be read.'
+                    : w.servesSold === 0
+                      ? 'Till lines could not be read, so what the drinks earned is not known.'
+                      : 'No serve sold could be weighed.',
               };
         break;
       }

@@ -152,3 +152,15 @@ describe('Earned of a drink with only unread lines', () => {
     expect(leftOutSaid(w.left, (n) => String(n))).toBe('1 drink left out (till lines unread)');
   });
 });
+
+/* r114 drinks: unread lines hide serves, so a window with none readable is never "nothing sold". */
+describe('every till line unreadable (r114 drinks)', () => {
+  it('never nothingSold: the unread-only drink makes it noneWeighed', () => {
+    const w = weightedFor({ drinks: two, figures: twoFigs, figuresUnread: false, tax: ex, sold: { a: s(0, 0, 3), b: s(0) }, truncated: false });
+    expect(w).toMatchObject({ kind: 'average', why: 'noneWeighed', servesSold: 0, left: { unreadDrinks: 1 } });
+  });
+  it('a window with really nothing sold stays nothingSold', () => {
+    const w = weightedFor({ drinks: two, figures: twoFigs, figuresUnread: false, tax: ex, sold: { a: s(0), b: s(0) }, truncated: false });
+    expect(w).toMatchObject({ kind: 'average', why: 'nothingSold' });
+  });
+});
