@@ -47,7 +47,7 @@ export function MenuLinkRead({ reading, disabled, onRead }: {
     // ("meyhane.com.tr") in silence (0b7362473); httpsAddress is the check.
     <form onSubmit={submit} noValidate data-testid="menu-link-read" style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 12 }}>
       <label htmlFor={id} className="cl-said">
-        Or read it from a link (the menu page on your website, or a PDF)
+        Or read it from a link (the menu page on your website, a PDF, or a sheet published as CSV)
       </label>
       <input
         id={id}

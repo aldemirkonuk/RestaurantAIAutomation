@@ -35,7 +35,7 @@ import {
   type RereadStatus,
 } from "./menu-reread-pages";
 import { pagesToOneFile } from "./parsers/pages-to-pdf";
-import { fetchMenuLink, htmlToMenuText, MenuLinkRefused, type FetchedMenuLink } from "./menu-url-fetch";
+import { fetchMenuLink, htmlToMenuText, MenuLinkRefused, XLSX_TYPE, type FetchedMenuLink } from "./menu-url-fetch";
 import { WineSubmissionsService } from "../wines/wine-submissions.service";
 import { ImportMenuDto, type MenuCadence } from "./dto/import-menu.dto";
 import { AddMenuItemDto } from "./dto/add-menu-item.dto";
@@ -669,6 +669,22 @@ export function sourceHostOf(url: unknown): string | null {
   }
 }
 
+/** A Google sheet link whose answer is a web page: it is not published (r114 menu-g2). */
+export const SHEET_NOT_PUBLISHED =
+  "This sheet is not published to the web. In Sheets: File, Share, Publish to web, CSV, then paste that link.";
+
+/** A CSV whose letters do not decode in the charset it states (UTF-8 when none). */
+export const SHEET_LETTERS_UNREADABLE = "The sheet's letters could not be read; save it as UTF-8 CSV.";
+
+function isGoogleSheetLink(raw: string): boolean {
+  try {
+    const u = new URL(raw);
+    return u.hostname === "docs.google.com" && u.pathname.startsWith("/spreadsheets/");
+  } catch {
+    return false;
+  }
+}
+
 /** A menu with no kept link cannot be checked again (POST /menu-versions/:id/read-link-again). */
 export const NOT_FROM_A_LINK = "This menu was not read from a link.";
 
@@ -978,6 +994,7 @@ export class MenusService {
   async importMenu(
     dto: ImportMenuDto,
     userId: string,
+    link: { url: string } | null = null,
   ): Promise<MenuImportReply> {
     const { restaurantId } = dto;
     // Checked before the billed read: a date that is not on the calendar
@@ -1030,6 +1047,15 @@ export class MenusService {
       });
     }
 
+    // 1c. A sheet read from a link (r114 menu-g2) whose bytes are a draft or the
+    // current menu already is that read reopened: no second draft. An upload of
+    // the same file is still read again (2b), a choice the house may mean.
+    if (link && sourceBytes) {
+      const sha256 = crypto.createHash("sha256").update(sourceBytes).digest("hex");
+      const earlier = await this.sameSheetRead(restaurantId, sha256);
+      if (earlier) return earlier;
+    }
+
     // 2. Keep the source, or say why it was not kept.
     const kept =
       sourceBytes && sourceMime
@@ -1052,6 +1078,8 @@ export class MenusService {
       warnings,
       kept,
       menuDate,
+      "done",
+      link?.url ?? null,
     );
 
     // 4-6: resolve against the wine library, insert menu_items, and create the
@@ -1106,6 +1134,13 @@ export class MenusService {
     const dto = { method: "scan", restaurantId, data: {} } as ImportMenuDto;
     // The column holds 2048 characters (as the route takes); a longer redirect keeps the link as pasted.
     const keptUrl = fetched.finalUrl.length <= 2048 ? fetched.finalUrl : url;
+    // A sheet keeps the link as pasted: a published Google sheet redirects to a short-lived signed address
+    // on googleusercontent.com, which "Check again" could not read a day later.
+    if (fetched.kind === "sheet") return this.importSheetLink(restaurantId, userId, fetched, url);
+    // A Google sheet that is not published answers a sign-in page, not the sheet.
+    if (fetched.kind === "html" && [url, fetched.finalUrl].some(isGoogleSheetLink)) {
+      throw new UnprocessableEntityException(SHEET_NOT_PUBLISHED);
+    }
     if (fetched.kind !== "html") {
       dto.data.imageBase64 = fetched.bytes.toString("base64");
       return this.beginScan(dto, userId, null, { url: keptUrl });
@@ -1135,6 +1170,63 @@ export class MenusService {
     const url = (data as { source_url?: unknown }).source_url;
     if (typeof url !== "string" || url.trim() === "") throw new ConflictException(NOT_FROM_A_LINK);
     return this.importMenuFromUrl(restaurantId, userId, url);
+  }
+
+  /**
+   * A sheet read from a link (r114 menu-g2): the sheet reader reads it, no model
+   * call. A CSV is decoded by its charset (UTF-8 when none is stated; the
+   * decoder drops a BOM; windows-1254 and any label the platform knows are read); letters
+   * that do not decode are a 422, never mojibake prices. An XLSX goes as the
+   * file. Either way it is a csv read that remembers its link.
+   */
+  private async importSheetLink(restaurantId: string, userId: string, fetched: FetchedMenuLink, keptUrl: string): Promise<MenuImportReply> {
+    const dto = { method: "csv", restaurantId, data: {} } as ImportMenuDto;
+    if (fetched.contentType === XLSX_TYPE) {
+      dto.data.fileBase64 = fetched.bytes.toString("base64");
+    } else {
+      let text: string;
+      try {
+        text = new TextDecoder(fetched.charset ?? "utf-8", { fatal: true }).decode(fetched.bytes);
+      } catch {
+        throw new UnprocessableEntityException(SHEET_LETTERS_UNREADABLE);
+      }
+      // A UTF-8 BOM is dropped by the decoder itself (ignoreBOM is false).
+      dto.data.csvContent = text;
+    }
+    return this.importMenu(dto, userId, { url: keptUrl });
+  }
+
+  /** The newest draft or current menu read from these exact sheet bytes, reopened as it stands now; null when none. */
+  private async sameSheetRead(restaurantId: string, sha256: string): Promise<MenuImportReply | null> {
+    const { data, error } = await this.dbService.supabase
+      .from("restaurant_menus")
+      .select("id, status, read_state, extracted_at, lines_extracted, source_path, source_failure, made_current_at")
+      .eq("restaurant_id", restaurantId)
+      .eq("source_sha256", sha256)
+      .eq("source_method", "csv")
+      .in("status", ["draft", "active"]);
+    if (error) {
+      // Not knowing costs one more free sheet read, never a lost one.
+      this.logger.warn(`Could not look for an earlier read of the same sheet: ${error.message}`);
+      return null;
+    }
+    const rows = ((data ?? []) as Array<Record<string, any>>)
+      .filter((r) => !isRemovedFailedRead(r) && (r.read_state ?? "done") === "done")
+      .sort((a, b) => String(b.extracted_at ?? "").localeCompare(String(a.extracted_at ?? "")));
+    for (const row of rows) {
+      const reply: MenuImportReply = {
+        menuId: row.id,
+        current: row.status === "active",
+        itemsExtracted: Number(row.lines_extracted ?? 0),
+        submissionsCreated: 0,
+        items: [],
+        source: { kept: !!row.source_path, failure: row.source_failure ?? null },
+        warnings: [],
+      };
+      const reopened = await this.reopenedReply({ ...row, read_reply: reply }, restaurantId);
+      if (reopened) return reopened;
+    }
+    return null;
   }
 
   /** Background reads this process is running, by menu id (the sweep spares them). */
