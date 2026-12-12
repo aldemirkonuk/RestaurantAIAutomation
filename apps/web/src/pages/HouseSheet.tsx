@@ -20,6 +20,7 @@ import {
 } from '../lib/goodsSheet'
 import { distinctUnknownVendors } from '../lib/sheetVendors'
 import { SheetVendorsAsk } from '../components/onboarding/SheetVendorsAsk'
+import { TakeBackSheet } from '../components/onboarding/TakeBackSheet'
 
 /**
  * /house/sheet: a house brings the bottle list it already keeps (onboarding-r111-g2).
@@ -50,6 +51,8 @@ interface Outcome {
   notSent: SheetGood[]
   /** The refusal was the gateway not knowing createOnly yet. */
   oldGateway: boolean
+  /** r115: each part of the sheet the gateway kept as a sheet, to take back. */
+  importIds: string[]
 }
 
 function readText(file: File): Promise<string> {
@@ -207,6 +210,7 @@ export default function HouseSheet() {
       failed: [],
       notSent: [],
       oldGateway: false,
+      importIds: [...(prior?.importIds ?? [])],
     }
     const parts = chunks(goods)
     // Goods this run created: a later line the gateway resolves onto one of
@@ -220,9 +224,11 @@ export default function HouseSheet() {
             items: toBulkLines(part),
             source: 'sheet',
             createOnly: true,
+            ...(fileName ? { fileName } : {}),
           },
           houseId,
         )
+        if (answer.importId) result.importIds.push(answer.importId)
         const answered = new Set<number>()
         for (const line of answer.results) {
           answered.add(line.index)
@@ -503,6 +509,7 @@ export default function HouseSheet() {
               {sending ? 'Adding…' : 'Try those again'}
             </button>
           )}
+          {outcome.created > 0 && outcome.importIds.length > 0 && <TakeBackSheet importIds={outcome.importIds} />}
           <p className="mt-6 flex gap-6 text-sm">
             <Link to="/inventory" className="underline underline-offset-4">
               See them on Inventory

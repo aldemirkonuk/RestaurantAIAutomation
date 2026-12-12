@@ -219,6 +219,8 @@ export interface BulkCreateInventoryRequest {
   reason?: string;
   /** onboarding-r111-g2: create new goods only; a kept good is skipped untouched and no stock is booked. */
   createOnly?: boolean;
+  /** r115: the sheet's file name, kept with the sheet so it can be taken back by name. */
+  fileName?: string;
 }
 
 export interface BulkInventoryLineResult {
@@ -245,7 +247,15 @@ export interface BulkCreateInventoryResult {
   failed: number;
   /** createOnly lines left alone; absent from a gateway before onboarding-r111-g2. */
   skipped?: number;
+  /** r115 (DD-r114-21): createOnly only, the sheet's id for taking it back within 7 days. */
+  importId?: string;
   results: BulkInventoryLineResult[];
+}
+
+/** r115: what taking back a sheet removed, and what it kept and why. */
+export interface GoodsImportTakeBack {
+  removed: Array<{ id: string; name: string | null }>;
+  kept: Array<{ id: string; name: string | null; why: string }>;
 }
 
 export interface ToastMappingRequest {
