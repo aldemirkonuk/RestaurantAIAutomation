@@ -28,8 +28,8 @@ import type { ExportDesk } from './useReportExports';
 import { REPORT_EXPORTS_PAGE_LIMIT, type ReportExport } from '@/services/api/reports';
 import { useState } from 'react';
 
-/** The one analysis on the catalogue that reads no register, so has nothing to write up. */
-const UNEXPORTABLE: ReadonlySet<AnalysisId> = new Set<AnalysisId>(['writing']);
+/** Analyses with nothing to write up: the writing desk reads no register; the hours map has no gateway writer yet. */
+const UNEXPORTABLE: ReadonlySet<AnalysisId> = new Set<AnalysisId>(['writing', 'hours']);
 
 export interface ExportsShelfProps {
   desk: ExportDesk;
