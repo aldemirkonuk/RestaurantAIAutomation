@@ -217,6 +217,22 @@ function makeFakeSupabase(
       }
       return { data: out, error: null };
     }
+    if (fn === "menu_live_line_counts" && !rpcImpl) {
+      // The grouped count (migration 20291101100000) as the SQL runs it: this
+      // house's lines of the menus asked for, discarded left out, one row per
+      // menu with any live line. `tables.__liveCounts = "missing"` answers as a
+      // database without the function; a menu_items read failure fails it too.
+      if ((tables as any).__liveCounts === "missing") return { data: null, error: { code: "PGRST202", message: "Could not find the function public.menu_live_line_counts" } };
+      const fails = ((tables as any).__readFails?.[0] ?? {}).menu_items;
+      if (fails) return { data: null, error: { message: String(fails) } };
+      const asked = new Set((args.p_menu_ids as string[]).map(String));
+      const tally = new Map<string, number>();
+      for (const l of tables.menu_items ?? []) {
+        if (l.restaurant_id !== args.p_restaurant_id || l.status === "discarded" || !asked.has(String(l.menu_id))) continue;
+        tally.set(String(l.menu_id), (tally.get(String(l.menu_id)) ?? 0) + 1);
+      }
+      return { data: [...tally].map(([menu_id, live]) => ({ menu_id, live })), error: null };
+    }
     return rpcImpl ? rpcImpl(fn, args) : { data: null, error: { message: `no rpc ${fn} in this fake` } };
   };
   // The private bucket the menu read keeps its source in. Uploads land in
