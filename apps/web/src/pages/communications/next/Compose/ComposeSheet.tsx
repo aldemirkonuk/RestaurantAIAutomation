@@ -234,9 +234,11 @@ export interface ComposeSheetProps {
    * (r109 mail-gap g3); the primitive gives the page's width back on a phone.
    */
   layout?: 'overlay' | 'compress';
+  /** Each keystroke in the letter: a reply's "is writing" beat (r114 g3). Never given the words. */
+  onTyping?: () => void;
 }
 
-export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDiscarded, onReadNewer, layout = 'overlay' }: ComposeSheetProps) {
+export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDiscarded, onReadNewer, layout = 'overlay', onTyping }: ComposeSheetProps) {
   const data = useComposeData(open);
   const person = prefill?.person ?? null;
   const forward = prefill?.forward ?? null;
@@ -796,7 +798,10 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
             id="cmp-body"
             ref={bodyRef}
             value={body}
-            onChange={(e) => setBody(e.target.value)}
+            onChange={(e) => {
+              setBody(e.target.value);
+              onTyping?.();
+            }}
             rows={12}
             style={{
               width: '100%',
