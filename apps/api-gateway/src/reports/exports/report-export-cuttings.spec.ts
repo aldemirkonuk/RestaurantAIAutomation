@@ -46,12 +46,20 @@ function webAnalysisIds(): string[] {
   return Array.from(block[1].matchAll(/'([a-z_]+)'/g), (m) => m[1]);
 }
 
+/** Analyses on the sheet with no writer: the writing desk reads no register; the hours map has none yet. */
+const SHELF_UNEXPORTABLE = ["writing", "hours"];
+
 describe("the exportable cuttings (OD-81)", () => {
   it("are exactly the sheet's analyses, less the writing desk that reads no register", () => {
     const web = webAnalysisIds();
     expect(web.length).toBeGreaterThan(10);
-    expect([...EXPORTABLE_CUTTINGS].sort()).toEqual(web.filter((id) => id !== "writing").sort());
+    expect([...EXPORTABLE_CUTTINGS].sort()).toEqual(web.filter((id) => !SHELF_UNEXPORTABLE.includes(id)).sort());
+    // The shelf must leave out exactly those, or it offers a cutting the gateway answers with a 400.
+    const shelf = readFileSync(join(WEB_REGISTERS, "ExportsShelf.tsx"), "utf8");
+    const set = /const UNEXPORTABLE[^=]*=\s*new Set<AnalysisId>\(\[([^\]]*)\]\)/.exec(shelf);
+    expect(Array.from((set?.[1] ?? "").matchAll(/'([a-z_]+)'/g), (m) => m[1]).sort()).toEqual([...SHELF_UNEXPORTABLE].sort());
     expect(isExportableCutting("writing")).toBe(false);
+    expect(isExportableCutting("hours")).toBe(false);
     expect(isExportableCutting("ledger")).toBe(true);
     expect(isExportableCutting(null)).toBe(false);
   });
