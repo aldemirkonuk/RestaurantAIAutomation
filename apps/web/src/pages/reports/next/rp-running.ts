@@ -48,9 +48,9 @@ export function gapAtLastWholeDay(r: Running): { day: number; gap: number } | nu
   return { day: k + 1, gap: r.now[k] - r.prior[k] };
 }
 
-/** "Ahead of the window before by $1.2K on day 29 (today is left out, still trading)." */
-export function gapWords(g: { day: number; gap: number }, format: (v: number) => string): string {
+/** "Ahead of the window before by $1.2K on day 29 (today is left out, still trading)." `before` names what it is set against. */
+export function gapWords(g: { day: number; gap: number }, format: (v: number) => string, before = 'the window before'): string {
   const tail = `on day ${g.day} (today is left out, still trading)`;
-  if (g.gap === 0) return `Level with the window before ${tail}.`;
-  return `${g.gap > 0 ? 'Ahead of' : 'Behind'} the window before by ${format(Math.abs(g.gap))} ${tail}.`;
+  if (g.gap === 0) return `Level with ${before} ${tail}.`;
+  return `${g.gap > 0 ? 'Ahead of' : 'Behind'} ${before} by ${format(Math.abs(g.gap))} ${tail}.`;
 }
