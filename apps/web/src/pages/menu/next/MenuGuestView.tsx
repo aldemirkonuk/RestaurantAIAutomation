@@ -8,7 +8,9 @@
  * sends no cookie and no token, and shows the house's current menu through the same layout
  * the printed menu uses. While the house is still carrying prices the gateway sends none,
  * and the page says the menu is being updated. Its one motion is the section bar's underline
- * (MenuGuestBar, r113 menu-r113-g4).
+ * (MenuGuestBar, r113 menu-r113-g4). The marks filter (MenuGuestMarks, r114 menu-g4) shows only
+ * the lines carrying the printed marks a guest picks; the section bar then lists only the sections
+ * it leaves, and its own three-section rule applies.
  */
 import { useEffect, useState } from 'react';
 import { formatMoney } from '@/lib/currency';
@@ -16,6 +18,7 @@ import { MenuSheetLayout, type SheetSection } from './MenuSheetLayout';
 import { optionsWords } from './printed-options-words';
 import type { PrintedOption } from '../../../services/api/menus';
 import { MenuGuestBar } from './MenuGuestBar';
+import { MenuGuestMarks, linesMarked, markChoices } from './MenuGuestMarks';
 import { guestHeading } from './menu-heading';
 
 const ANCHOR = 'mdv-gsec';
@@ -64,6 +67,7 @@ export function sheetOf(menu: GuestMenu): SheetSection[] {
 
 export function MenuGuestView({ token }: { token: string | undefined }) {
   const [read, setRead] = useState<Read>({ kind: 'loading' });
+  const [chosen, setChosen] = useState<string[]>([]);
 
   useEffect(() => {
     let live = true;
@@ -92,22 +96,39 @@ export function MenuGuestView({ token }: { token: string | undefined }) {
           The menu could not be reached just now. Try again in a moment.
         </p>
       ) : (
-        <>
-          {read.menu.house.name ? <h1 className="mdv-menu-print__heading">{read.menu.house.name}</h1> : null}
-          {read.menu.state === 'updating' ? (
-            <p role="status" className="cl-said" data-testid="menu-guest-updating">
-              The menu is being updated, so prices are not shown just now. Ask your server for a price.
-            </p>
-          ) : null}
-          <MenuGuestBar headings={sheetOf(read.menu).map((s) => s.heading)} prefix={ANCHOR} />
-          <MenuSheetLayout
-            anchorPrefix={ANCHOR}
-            label="The menu"
-            sections={sheetOf(read.menu)}
-            foot={`Menu of ${read.menu.house.name ?? 'this house'}. It is the house's current menu.`}
-          />
-        </>
+        <GuestSheet menu={read.menu} chosen={chosen} onChoose={setChosen} />
       )}
     </main>
+  );
+}
+
+function GuestSheet({ menu, chosen, onChoose }: { menu: GuestMenu; chosen: string[]; onChoose: (c: string[]) => void }) {
+  const all = sheetOf(menu);
+  const choices = markChoices(all);
+  // A choice the menu no longer offers is dropped, never left filtering out of sight.
+  const live = chosen.filter((k) => choices.some((c) => c.key === k));
+  const sections = linesMarked(all, live);
+  return (
+    <>
+      {menu.house.name ? <h1 className="mdv-menu-print__heading">{menu.house.name}</h1> : null}
+      {menu.state === 'updating' ? (
+        <p role="status" className="cl-said" data-testid="menu-guest-updating">
+          The menu is being updated, so prices are not shown just now. Ask your server for a price.
+        </p>
+      ) : null}
+      <MenuGuestMarks
+        choices={choices}
+        chosen={live}
+        shown={sections.reduce((n, s) => n + s.lines.length, 0)}
+        onChange={onChoose}
+      />
+      <MenuGuestBar headings={sections.map((s) => s.heading)} prefix={ANCHOR} />
+      <MenuSheetLayout
+        anchorPrefix={ANCHOR}
+        label="The menu"
+        sections={sections}
+        foot={`Menu of ${menu.house.name ?? 'this house'}. It is the house's current menu.`}
+      />
+    </>
   );
 }
