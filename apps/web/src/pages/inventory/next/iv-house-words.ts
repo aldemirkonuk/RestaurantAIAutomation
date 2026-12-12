@@ -48,8 +48,8 @@ export const MIXED_WORDS: HouseWords = {
   one: 'good',
   map: 'Cellar map',
   many: 'goods',
-  // No "grapes": a house that is mostly food has no grapes to search for.
-  search: 'Search goods, producers',
+  // No "grapes": a house that is mostly food has no grapes to search for. "recipes": the box finds goods by the recipe that uses them.
+  search: 'Search goods, producers, recipes',
   bottles: true,
 };
 
