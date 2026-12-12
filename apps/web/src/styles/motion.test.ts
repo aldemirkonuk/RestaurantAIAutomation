@@ -105,6 +105,24 @@ describe('the press on every other control', () => {
     expect(CSS).not.toMatch(/\.mudavym :is\(button[^{]*\):active[^{]*\{[^}]*transform/);
   });
 
+  it('runs no animation on the scrim under reduced motion (ADR 0112: no opacity fade either)', () => {
+    const reduce = CSS.slice(CSS.indexOf('@media (prefers-reduced-motion: reduce)'));
+    expect(squash(reduce)).toMatch(/\.mdv-ovl\[data-scrim='on'\]\.mdv-ovl__scrim\{animation:none;/);
+    expect(reduce).not.toMatch(/mdv-ovl__scrim[^}]*animation-duration/);
+  });
+
+  it('every reduced rule for the scrim and the collapse inner animates nothing (ADR 0112)', () => {
+    const start = CSS.indexOf('@media (prefers-reduced-motion: reduce)');
+    const reduce = CSS.slice(start);
+    const rules = [...reduce.matchAll(/([^{}]+)\{([^}]*)\}/g)].filter(([, sel]) => /mdv-ovl__scrim|mdv-collapse__inner/.test(sel));
+    expect(rules.length).toBeGreaterThanOrEqual(2);
+    for (const [, sel, body] of rules) {
+      const motion = body.split(';').map((d) => d.trim()).filter((d) => /^(animation|transition)[a-z-]*\s*:/.test(d) && !/-delay|-duration|-timing/.test(d));
+      expect(motion.length, sel).toBeGreaterThan(0);
+      for (const d of motion) expect(d, sel).toMatch(/:\s*none$/);
+    }
+  });
+
   it('drops the scale under reduced motion', () => {
     const reduce = CSS.slice(CSS.indexOf('@media (prefers-reduced-motion: reduce)'));
     expect(squash(reduce)).toMatch(/:active:not\([^)]*\)\{scale:none;\}/);

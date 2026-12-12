@@ -258,7 +258,7 @@ export class DishesService {
     const dishes = await this.all<any>("dish list read", DISHES_UNREAD, (from, to) =>
       client
         .from("dishes")
-        .select("id, name, menu_section, price")
+        .select("id, name, menu_section, price, yield_qty_base, yield_base_unit")
         .eq("restaurant_id", restaurantId)
         .is("deleted_at", null)
         .order("id", { ascending: true })
@@ -270,6 +270,12 @@ export class DishesService {
         name: d.name as string,
         section: (d.menu_section ?? null) as string | null,
         price: money && d.price != null ? Number(d.price) : null,
+        // What one batch makes, for a house-made component (a dish with a yield); null for a plate.
+        // A quantity, not money: every role reads it, as every role reads the drawn-by list.
+        madeBatch:
+          d.yield_qty_base != null && Number(d.yield_qty_base) > 0 && d.yield_base_unit
+            ? { qtyBase: Number(d.yield_qty_base), baseUnit: d.yield_base_unit as string }
+            : null,
       }))
       .sort((a, b) => a.name.localeCompare(b.name));
   }

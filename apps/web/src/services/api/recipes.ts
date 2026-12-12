@@ -501,6 +501,8 @@ export interface DishListRow {
   name: string;
   section: string | null;
   price: number | null;
+  /** What one batch makes, for a house-made component (a dish with a yield); null for a plate. A quantity, never money. */
+  madeBatch?: { qtyBase: number; baseUnit: string } | null;
 }
 
 /** A dish on the house's list with its figures (GET /recipes/:rid/dishes/figures). */
