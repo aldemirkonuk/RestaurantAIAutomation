@@ -562,7 +562,7 @@ export class PosHubController {
   @ApiOperation({
     summary: "Till buttons that rang under their cost, over 7 or 30 house days",
     description:
-      "Each check read as its check margin reads it (like with like, cost kept at sale). Comps are 'given', apart; tax-withheld and uncosted lines are counted apart.",
+      "Each check read as its check margin reads it (like with like, cost kept at sale). Comps are 'given', apart; tax-withheld, uncosted and discount-not-stated lines are counted apart.",
   })
   @ApiParam({ name: "restaurantId", description: "Restaurant UUID" })
   async underCost(

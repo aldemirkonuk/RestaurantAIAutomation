@@ -34,6 +34,27 @@ describe("rung under cost: one line at a time", () => {
     expect(underCost([line("c9", "Malbec", 40, 35)], new Map(), null).linesUnder).toBe(0);
   });
 
+  it("a check whose discount is not stated is counted apart, never dropped", () => {
+    const wine = line("c1", "Malbec", 40, 35);
+    const items = [{ qty: 1, price: 40 }];
+    // subtotal not sent
+    const noSubtotal = underCost([wine], new Map([check("c1", null, items)]), null);
+    expect(noSubtotal.linesUnder).toBe(0);
+    expect(noSubtotal.apart.discountNotStated).toBe(1);
+    // two till rows share the check id
+    const twoRows = underCost([wine], new Map([["c1", [check("c1", 30, items)[1][0], check("c1", 30, items)[1][0]]]]), null);
+    expect(twoRows.apart.discountNotStated).toBe(1);
+    // wine above the check's lines
+    const above = underCost([wine], new Map([check("c1", 30, [{ qty: 1, price: 20 }])]), null);
+    expect(above.apart.discountNotStated).toBe(1);
+    // rung already below cost: listed, even with the discount unknown
+    const under = underCost([line("c1", "Malbec", 30, 35)], new Map([check("c1", null, [{ qty: 1, price: 30 }])]), null);
+    expect(under.linesUnder).toBe(1);
+    expect(under.apart.discountNotStated).toBe(0);
+    // stated discount: unchanged, listed 5.00 under
+    expect(underCost([wine], new Map([check("c1", 30, items)]), null).underCents).toBe(500);
+  });
+
   it("equal is not under; one cent below is", () => {
     const r = underCost(
       [line("c1", "Rosé", 20, 20), line("c1", "Rosé", 19.99, 20)],
