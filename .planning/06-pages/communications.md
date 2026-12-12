@@ -700,6 +700,8 @@ chrome per dashboard.md §7.
   with Pub/Sub push would be lower-latency and cheaper per tick. **Why not yet:**
   a topic per grant with an IAM binding, a 7-day renewal and a per-house push
   endpoint is Google Cloud plumbing nobody has been asked to buy. §13.
+  [changed 2026-12-12: a dark push exists beside the poll. It is off by flag and
+  waits on the founder's topic. §13 item 13.]
 - **NOT MEASURED LIVE — no mailbox has been read.** Every claim above is proved by
   spec with a stubbed `fetch`, plus read-only curls of the catalogue and the
   sender route. **Why not measured live:** consenting a real Google account
@@ -1114,6 +1116,20 @@ been asked to choose yet, only floated.
     `messages.list` at 5 — but `history.list` takes no `q`, so the book bound
     would have to move from the query into a post-filter over the whole mail flow,
     which is a weaker promise. Worth doing only if the latency is felt.
+    **UPDATED 2026-12-12 (DD-r115-11, mail-r115-7): built dark, without the weaker
+    promise.** One topic serves every grant, not one per grant. The push only
+    triggers the poll's own book-bounded `messages.list` read
+    (`HouseInboxService.readPushed`). `history.list` is never used, so the book
+    bound is unchanged. `house_inbox_watches` keeps each watched mailbox's
+    address, expiry and highest pushed historyId; `house_inbox_push_seen` drops
+    replays. `POST /communications/webhooks/gmail-house` is off unless
+    `GMAIL_HOUSE_PUSH=true`. It verifies its own subscription's OIDC token
+    (`GMAIL_HOUSE_PUSH_AUDIENCE` and `GMAIL_HOUSE_PUSH_SERVICE_ACCOUNT`) and
+    refuses an unknown mailbox with 404. A daily job watches each reading
+    house's grants when `GMAIL_HOUSE_PUSH_TOPIC` names the topic. The poll
+    stays. **Founder steps, never a session's:** create the topic, grant
+    `gmail-api-push@system.gserviceaccount.com` Publisher on it, create the push
+    subscription with an OIDC token to the route, then set the four env vars.
 14. **The house's text sender** — [ADR 0121](../decisions/0121-the-houses-text-sender.md),
     survey in [`07-reference/messaging-senders.md`](../07-reference/messaging-senders.md).
     **UPDATED 2026-09-05: ACCEPTED IN THREE PARTS AND BUILT TO THE EDGE OF A
