@@ -1,6 +1,6 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { getErrorStatus, isUnconfirmedWrite } from '../../services/api/client'
-import { importTillHistory, type TillHistoryAnswer } from '../../services/api/posHub'
+import { getHistoryParProposals, importTillHistory, type HistoryParProposals, type TillHistoryAnswer } from '../../services/api/posHub'
 import { TillPars } from './TillPars'
 
 /** The gateway's limit for a till export (history-import.ts HISTORY_MAX_BYTES). */
@@ -37,6 +37,26 @@ export function TillHistory({ houseId }: { houseId: string | null | undefined })
   const [answer, setAnswer] = useState<TillHistoryAnswer | null>(null)
   const sending = useRef(false)
   const [reads, setReads] = useState(0)
+  // r113 F4: the days the server already holds, read on mount, so a reload
+  // does not forget a till that was read. `null` = not read yet.
+  const [held, setHeld] = useState<HistoryParProposals | null>(null)
+  const [heldFailed, setHeldFailed] = useState(false)
+
+  useEffect(() => {
+    if (!houseId) return
+    let live = true
+    getHistoryParProposals(houseId).then(
+      (read) => {
+        if (live) setHeld(read)
+      },
+      () => {
+        if (live) setHeldFailed(true)
+      },
+    )
+    return () => {
+      live = false
+    }
+  }, [houseId])
 
   const send = async (file: File | undefined) => {
     if (!file || sending.current || !houseId) return
@@ -74,6 +94,17 @@ export function TillHistory({ houseId }: { houseId: string | null | undefined })
     <div className="py-6 font-serif text-2xl" data-testid="house-till-history">
       <span className="block text-xs uppercase tracking-[0.12em] text-[#1a5e6b]">Optional · for your counts and pars</span>
       <span className="mt-2 block">Your till&apos;s last 90 days</span>
+      {!answer && heldFailed && (
+        <p className="mt-2 font-sans text-sm text-[#6d685f]" role="status" data-testid="house-till-held-failed">
+          What the till already holds could not be read just now. That does not mean it holds nothing.
+        </p>
+      )}
+      {!answer && held && held.days > 0 && houseId && state.kind !== 'reading' && (
+        <div className="mt-2 font-sans text-base" role="status">
+          <p>{daysSaid(held.days)}</p>
+          <TillPars key="held" houseId={houseId} initial={held} />
+        </div>
+      )}
       {answer && state.kind !== 'reading' && (
         <div className="mt-2 font-sans text-base" role="status">
           <p>{daysSaid(answer.daysRead)}</p>

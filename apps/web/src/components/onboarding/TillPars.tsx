@@ -1,14 +1,29 @@
 import { useCallback, useEffect, useState } from 'react'
-import { PosMappingPanel } from '../inventory/PosMappingPanel'
+import { TillLinkSheet, type LinkGood } from './TillLinkSheet'
 import { getInventory } from '../../services/api/inventory'
 import {
   getHistoryParProposals,
   keepHistoryPars,
   matchHistoryItems,
+  setSaleUnits,
   type HistoryParProposals,
 } from '../../services/api/posHub'
 
-type Inventory = Array<{ id: string; wineName?: string; wine_name?: string; bottleSizeMl?: number | null; pourSizeMl?: number | null }>
+type Inventory = LinkGood[]
+type NoFigure = HistoryParProposals['noFigure'][number]
+
+/**
+ * r114 onboarding-r114-g5: the words on a sale-unit button. A bottle and a
+ * glass differ about 5x in the par, so the ml the good holds is named. A good
+ * with no size says so: the gateway stands no 750 or 150 in for it (a bottle
+ * is one bottle whatever its size; a glass needs the good's own pour), so the
+ * button never shows a figure the par would not use.
+ */
+export function unitWords(unit: 'bottle' | 'glass', ml: number | null | undefined): string {
+  const noun = unit === 'bottle' ? 'A bottle' : 'A glass'
+  if (ml != null && ml > 0) return `${noun}, ${ml} ml`
+  return `${noun} (${unit === 'bottle' ? 'size' : 'pour'} not set on the good)`
+}
 
 /**
  * r112 onboarding g1: after the till's sales are in, a week of what each good
@@ -16,13 +31,33 @@ type Inventory = Array<{ id: string; wineName?: string; wine_name?: string; bott
  * and presses "Keep these"; a kept par is the house's own (par_stated_at), so
  * the first orders read it as chosen even at 3 or 6. No motion.
  */
-export function TillPars({ houseId }: { houseId: string }) {
-  const [read, setRead] = useState<HistoryParProposals | null>(null)
+export function TillPars({ houseId, initial }: { houseId: string; initial?: HistoryParProposals | null }) {
+  const [read, setRead] = useState<HistoryParProposals | null>(initial ?? null)
   const [failed, setFailed] = useState<string | null>(null)
   const [ticked, setTicked] = useState<Set<string>>(new Set())
   const [saying, setSaying] = useState<string | null>(null)
   const [keeping, setKeeping] = useState(false)
   const [linking, setLinking] = useState<Inventory | null>(null)
+  const [answering, setAnswering] = useState<string | null>(null)
+
+  const answerUnit = async (n: NoFigure, unit: 'bottle' | 'glass') => {
+    if (!n.mappingId || answering) return
+    setAnswering(n.mappingId)
+    try {
+      const out = await setSaleUnits([{ mapping_id: n.mappingId, sale_unit: unit }], houseId)
+      const ok = out.results?.find((r) => r.mapping_id === n.mappingId)?.ok === true
+      setSaying(
+        ok
+          ? `${n.itemName ?? n.name} sells by the ${unit}.`
+          : `${n.itemName ?? n.name} could not be set just now. Try again.`,
+      )
+      if (ok) await load()
+    } catch {
+      setSaying(`${n.itemName ?? n.name} could not be set just now. Try again.`)
+    } finally {
+      setAnswering(null)
+    }
+  }
 
   const load = useCallback(async () => {
     try {
@@ -34,7 +69,9 @@ export function TillPars({ houseId }: { houseId: string }) {
   }, [houseId])
 
   useEffect(() => {
-    void load()
+    // The page may already hold the read it was opened with.
+    if (!initial) void load()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [load])
 
   const keep = async () => {
@@ -140,7 +177,25 @@ export function TillPars({ houseId }: { houseId: string }) {
           <p>No par for these, because a figure is missing:</p>
           <ul className="mt-1 list-disc pl-5">
             {read.noFigure.map((n) => (
-              <li key={n.name}>{n.name} ({n.why})</li>
+              <li key={n.name}>
+                {n.name} ({n.why})
+                {n.reason === 'sale_unit' && n.mappingId && (
+                  <span className="mt-1 flex flex-wrap gap-2 text-[#211f1b]">
+                    {(['bottle', 'glass'] as const).map((unit) => (
+                      <button
+                        key={unit}
+                        type="button"
+                        className="min-h-11 min-w-11 border border-[#211f1b]/30 px-3 text-sm disabled:opacity-40"
+                        disabled={answering !== null}
+                        aria-label={`${n.itemName ?? n.name}: ${unitWords(unit, unit === 'bottle' ? n.bottleMl : n.pourMl)}`}
+                        onClick={() => void answerUnit(n, unit)}
+                      >
+                        {unitWords(unit, unit === 'bottle' ? n.bottleMl : n.pourMl)}
+                      </button>
+                    ))}
+                  </span>
+                )}
+              </li>
             ))}
           </ul>
         </div>
@@ -155,10 +210,9 @@ export function TillPars({ houseId }: { houseId: string }) {
       )}
       {saying && <p className="mt-2 text-sm" role="status">{saying}</p>}
       {linking && (
-        <PosMappingPanel
-          isOpen
-          restaurantId={houseId}
-          inventory={linking}
+        <TillLinkSheet
+          houseId={houseId}
+          goods={linking}
           onClose={() => {
             setLinking(null)
             void load()

@@ -132,6 +132,20 @@ describe("r112 onboarding g1: the service reads sums and pages", () => {
     });
   });
 
+  it("[REVERT-FAILS] r114 g5: reads each link's id, so a missing sale unit can be answered on its line", async () => {
+    const { svc, calls } = service(
+      {
+        pos_item_mappings: [link("Rioja carafe", "g1", { id: "m-1", sale_unit: null, source: "history", external_item_id: historyItemId("rioja carafe") })],
+        restaurant_inventory: [{ id: "g1", wine_name: "Rioja", bottle_size_ml: 750, threshold_min: 3, uom: "bottle" }],
+      },
+      usage(30, [["Rioja carafe", 60]]),
+    );
+    const out = await svc.parProposals("u1", HOUSE);
+    const cols = calls.find((c) => c.table === "pos_item_mappings" && c.op === "select")?.args[0] as string;
+    expect(cols.split(",").map((c) => c.trim())).toContain("id");
+    expect(out.noFigure[0]).toMatchObject({ reason: "sale_unit", mappingId: "m-1", bottleMl: 750 });
+  });
+
   it("pages the mappings past the 1,000-row cap", async () => {
     const many = Array.from({ length: 1001 }, (_, i) => link(`x${i}`, "nope"));
     many[1000] = link("Rioja", "g1");

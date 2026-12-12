@@ -14,6 +14,8 @@ import { resolveSaleVolume } from "./pos-hub.service";
 
 /** Fewer days than this is too little to say what a week looks like. */
 export const PAR_MIN_HISTORY_DAYS = 14;
+/** The container a sale is checked against when the good has no bottle size (pos-hub.service). */
+const DEFAULT_BOTTLE_ML = 750;
 /** A par covers this many days of sales. */
 export const PAR_COVER_DAYS = 7;
 
@@ -62,6 +64,8 @@ export function foldUsageItems(
 }
 
 export interface UsageMapping {
+  /** pos_item_mappings.id: what a sale-unit answer is written to. */
+  id?: string | null;
   source: string | null;
   external_item_id: string | null;
   item_name: string | null;
@@ -105,7 +109,25 @@ export interface ParProposalsAnswer {
   /** Till items linked to no good of this house. */
   unmapped: Array<{ itemName: string; externalItemId: string }>;
   /** Goods that sold but whose figure is not known, each with why. */
-  noFigure: Array<{ name: string; why: string }>;
+  noFigure: NoFigure[];
+}
+
+/**
+ * A good with no figure. When the one thing missing is the till item's sale
+ * unit (r114 onboarding-r114-g5), it carries the mapping to answer and the
+ * good's own sizes, so /house can offer "A bottle, 750 ml" / "A glass,
+ * 125 ml" right on that line: the two pars differ about 5x, so the button
+ * names the ml. null size = not set on the good.
+ */
+export interface NoFigure {
+  name: string;
+  why: string;
+  reason?: "sale_unit";
+  mappingId?: string;
+  /** The till item the answer is for. */
+  itemName?: string;
+  bottleMl?: number | null;
+  pourMl?: number | null;
 }
 
 /** Round off float dust before a ceiling, so 14.000000001 is 14. */
@@ -132,11 +154,30 @@ export function bottlesPerSale(
     }
     return { bottles: volume.ml / size };
   }
-  const unit = mapping.sale_unit?.trim().toLowerCase();
-  if (unit === "glass" && mapping.sale_volume_ml == null && good.pour_size_ml == null) {
-    return { why: "its pour is not confirmed, so a glass cannot be read as part of a bottle" };
+  return { why: whyUnresolved(mapping, good) };
+}
+
+/** What the house must set, said per case (resolveSaleVolume's own reason is for logs). */
+function whyUnresolved(
+  mapping: Pick<UsageMapping, "sale_unit" | "sale_volume_ml">,
+  good: UsageGood,
+): string {
+  const unit = mapping.sale_unit?.trim().toLowerCase() || null;
+  if (mapping.sale_volume_ml != null) {
+    const ml = Number(mapping.sale_volume_ml);
+    if (!Number.isFinite(ml) || ml <= 0) return "its sale volume is not a usable amount";
+    const size = Number(good.bottle_size_ml);
+    if (Number.isFinite(size) && size > 0 && ml > size) {
+      return `its sale volume (${ml} ml) is larger than the bottle (${size} ml)`;
+    }
+    if (ml > DEFAULT_BOTTLE_ML && !(Number.isFinite(size) && size > 0)) {
+      return `its bottle size is not set, so a sale of ${ml} ml cannot be checked against it`;
+    }
+    return "its sale volume is not a usable amount";
   }
-  return { why: "the till item's sale unit is not set (a bottle or a glass)" };
+  if (unit === "glass") return "its pour is not confirmed, so a glass cannot be read as part of a bottle";
+  if (unit) return `the till item's sale unit "${unit}" has no volume; give it one`;
+  return "the till item's sale unit is not set (a bottle or a glass)";
 }
 
 /**
@@ -206,7 +247,7 @@ export function proposePars(
 
   const bottles = new Map<string, number>();
   const names = new Map<string, string[]>();
-  const blocked = new Map<string, string>();
+  const blocked = new Map<string, NoFigure>();
   for (const item of foldUsageItems(usage.items)) {
     const sold = Number(item.sold);
     if (!Number.isFinite(sold) || sold <= 0) continue;
@@ -214,7 +255,7 @@ export function proposePars(
     if (disagree) {
       for (const id of disagree.goodIds) {
         names.set(id, [...(names.get(id) ?? []), item.item_name]);
-        if (!blocked.has(id)) blocked.set(id, `${item.item_name}: ${disagree.why}`);
+        if (!blocked.has(id)) blocked.set(id, { name: goods.get(id)!.name, why: `${item.item_name}: ${disagree.why}` });
       }
       continue;
     }
@@ -227,15 +268,33 @@ export function proposePars(
     const per = bottlesPerSale(mapping, good);
     if ("why" in per) {
       // One item with no figure leaves the whole good unknown: the rest would understate it.
-      if (!blocked.has(good.id)) blocked.set(good.id, `${item.item_name}: ${per.why}`);
+      if (!blocked.has(good.id)) {
+        const entry: NoFigure = { name: good.name, why: `${item.item_name}: ${per.why}` };
+        // Only the unit is missing (no volume either, a bottle-counted good):
+        // the house can answer it on this line.
+        const unitMissing =
+          !mapping.sale_unit?.trim() && mapping.sale_volume_ml == null && (good.uom === null || good.uom === "bottle");
+        // Only a history link (hist-item:) is answered here: no live check reads it. A live link
+        // (a webhook or a till) is read by ingest from the good's own pour, so an answer given
+        // here would deplete by a figure the par was not built on.
+        const isHistoryLink = !!mapping.external_item_id && mapping.external_item_id.startsWith("hist-item:");
+        if (unitMissing && mapping.id && isHistoryLink) {
+          Object.assign(entry, {
+            reason: "sale_unit" as const,
+            mappingId: mapping.id,
+            itemName: item.item_name,
+            bottleMl: good.bottle_size_ml ?? null,
+            pourMl: good.pour_size_ml ?? null,
+          });
+        }
+        blocked.set(good.id, entry);
+      }
       continue;
     }
     bottles.set(good.id, (bottles.get(good.id) ?? 0) + sold * per.bottles);
   }
 
-  for (const [id, why] of blocked) {
-    answer.noFigure.push({ name: goods.get(id)!.name, why });
-  }
+  for (const entry of blocked.values()) answer.noFigure.push(entry);
   for (const [id, total] of bottles) {
     if (blocked.has(id) || total <= 0) continue;
     const good = goods.get(id)!;

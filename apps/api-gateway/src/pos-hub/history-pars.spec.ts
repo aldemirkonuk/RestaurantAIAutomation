@@ -90,6 +90,38 @@ describe("r112 onboarding g1: the till's past sales propose pars", () => {
     expect(out.noFigure[0].why).toMatch(/sale unit is not set/);
   });
 
+  describe("each reason a good has no figure says what to fix", () => {
+    const why = (mapping: Partial<UsageMapping>, g: Partial<UsageGood> = {}) =>
+      proposePars(usage(30, [["Item", 60]]), [link("Item", "g1", mapping)], goodsOf(good("g1", g))).noFigure[0].why;
+
+    it("a glass on a good with no confirmed pour: confirm the pour, not 'set the unit'", () => {
+      const w = why({ sale_unit: "glass" }, { pour_size_ml: null });
+      expect(w).toMatch(/pour is not confirmed/);
+      expect(w).not.toMatch(/sale unit is not set/);
+    });
+
+    it("a unit like carafe with no volume: set a volume", () => {
+      const w = why({ sale_unit: "carafe" });
+      expect(w).toMatch(/carafe/);
+      expect(w).toMatch(/volume/);
+      expect(w).not.toMatch(/sale unit is not set/);
+    });
+
+    it("a volume larger than the bottle: says so, with both sizes", () => {
+      const w = why({ sale_unit: "glass", sale_volume_ml: 1000 });
+      expect(w).toMatch(/1000 ml/);
+      expect(w).toMatch(/larger than the bottle \(750 ml\)/);
+    });
+
+    it("a volume that is not a usable amount", () => {
+      expect(why({ sale_unit: "glass", sale_volume_ml: 0.5 })).toMatch(/not a usable amount/);
+    });
+
+    it("a till item with no unit at all still says the unit is not set", () => {
+      expect(why({ sale_unit: null })).toMatch(/sale unit is not set/);
+    });
+  });
+
   it(`fewer than ${PAR_MIN_HISTORY_DAYS} days proposes nothing`, () => {
     const out = proposePars(usage(13, [["Rioja", 60]]), [link("Rioja", "g1")], goodsOf(good("g1")));
     expect(out.proposals).toEqual([]);
@@ -122,6 +154,74 @@ describe("r112 onboarding g1: the till's past sales propose pars", () => {
       goodsOf(good("g1"), good("g2")),
     );
     expect(out.proposals.map((p) => p.inventoryId)).toEqual(["g2"]);
+  });
+});
+
+describe("r114 onboarding-r114-g5: a missing sale unit can be answered on its line", () => {
+  it("[REVERT-FAILS] carries the mapping to answer and the good's sizes", () => {
+    const out = proposePars(
+      usage(30, [["Rioja carafe", 10]]),
+      [link("Rioja carafe", "g1", { id: "m-1", sale_unit: null, external_item_id: historyItemId("rioja carafe") })],
+      goodsOf(good("g1", { bottle_size_ml: 750, pour_size_ml: 125 })),
+    );
+    expect(out.noFigure).toEqual([
+      {
+        name: "g1",
+        why: expect.stringMatching(/^Rioja carafe: .*sale unit is not set/),
+        reason: "sale_unit",
+        mappingId: "m-1",
+        itemName: "Rioja carafe",
+        bottleMl: 750,
+        pourMl: 125,
+      },
+    ]);
+  });
+
+  it("a good with no size says so (null), never a 750 or 150 stood in for it", () => {
+    const out = proposePars(
+      usage(30, [["Rioja carafe", 10]]),
+      [link("Rioja carafe", "g1", { id: "m-1", sale_unit: null, external_item_id: historyItemId("rioja carafe") })],
+      goodsOf(good("g1", { bottle_size_ml: null, pour_size_ml: null })),
+    );
+    expect(out.noFigure[0]).toMatchObject({ reason: "sale_unit", bottleMl: null, pourMl: null });
+  });
+
+  it("[REVERT-FAILS] a LIVE link (webhook, toast) with no unit is never answered on this line", () => {
+    // Ingest reads the good's own pour_size_ml (DEFAULT 150), not the house's confirmed 125: an
+    // answer here would deplete 150 against a par built on 125.
+    for (const source of ["generic_webhook", "toast"]) {
+      const out = proposePars(
+        usage(30, [["Rioja carafe", 10]]),
+        [link("Rioja carafe", "g1", { id: "map-live-1", source, sale_unit: null })],
+        goodsOf(good("g1", { bottle_size_ml: 750, pour_size_ml: 125 })),
+      );
+      expect(out.noFigure).toHaveLength(1);
+      expect(out.noFigure[0].why).toMatch(/sale unit is not set/);
+      expect(out.noFigure[0].reason).toBeUndefined();
+      expect(out.noFigure[0].mappingId).toBeUndefined();
+    }
+  });
+
+  it("no answer is offered when the unit is not what is missing", () => {
+    const glass = proposePars(
+      usage(30, [["Rioja glass", 90]]),
+      [link("Rioja glass", "g1", { id: "m-1", sale_unit: "glass" })],
+      goodsOf(good("g1", { pour_size_ml: null })),
+    );
+    expect(glass.noFigure[0].reason).toBeUndefined();
+    expect(glass.noFigure[0].mappingId).toBeUndefined();
+    const cases = proposePars(
+      usage(30, [["Beer", 90]]),
+      [link("Beer", "g1", { id: "m-1", sale_unit: null })],
+      goodsOf(good("g1", { uom: "case" })),
+    );
+    expect(cases.noFigure[0].reason).toBeUndefined();
+    const volume = proposePars(
+      usage(30, [["Rioja", 9]]),
+      [link("Rioja", "g1", { id: "m-1", sale_unit: null, sale_volume_ml: 0 })],
+      goodsOf(good("g1")),
+    );
+    expect(volume.noFigure[0].reason).toBeUndefined();
   });
 });
 

@@ -181,8 +181,59 @@ describe("CatalogMatcherService.pullAndMatch", () => {
     expect(summary.autoMapped).toHaveLength(0);
     expect(summary.proposed).toHaveLength(1);
     expect(summary.proposed[0].method).toBe("trigram");
-    expect(summary.proposed[0].confidence).toBeCloseTo(0.88);
+    // r113: an exact normalised name is a full match; it is still only a proposal.
+    expect(summary.proposed[0].confidence).toBe(0.89);
     expect(upsertItemMapping).not.toHaveBeenCalled();
+  });
+
+  it("an exact name beats a near-name sibling, in either row order (r113 walk F3)", async () => {
+    const sibling = inv({ id: "m1", wine_name: "Walk Rioja Reserva", master_wine_library: { producer: null, vintage: null } });
+    const exact = inv({ id: "m3", wine_name: "Walk Rioja", master_wine_library: { producer: null, vintage: null } });
+    for (const rows of [[sibling, exact], [exact, sibling]]) {
+      const { service, upsertItemMapping } = makeService(
+        rows,
+        [posItem({ wine_name: "Walk Rioja", producer: null, vintage: null })],
+      );
+      const summary = await service.pullAndMatch(RESTAURANT_ID, "simpos");
+      expect(summary.proposed).toHaveLength(1);
+      expect(summary.proposed[0].confidence).toBe(0.89);
+      expect(upsertItemMapping).not.toHaveBeenCalled();
+      expect(summary.autoMapped).toHaveLength(0);
+    }
+  });
+
+  it.each([
+    ["pos_sku", { pos_sku: "ext-1" }, "external_id"],
+    ["vendor sku", { sku: "ext-1" }, "sku"],
+  ])(
+    "the till's own %s beats a good named exactly like the item (decision 33 tier order)",
+    async (_label, ids, _tier) => {
+      const byId = inv({ id: "inv-a", wine_name: "Cellar Pick", master_wine_library: { producer: null, vintage: null }, ...ids });
+      const byName = inv({ id: "inv-b", wine_name: "Walk Rioja", master_wine_library: { producer: null, vintage: null } });
+      for (const rows of [[byId, byName], [byName, byId]]) {
+        const { service, upsertItemMapping } = makeService(
+          rows,
+          [posItem({ wine_name: "Walk Rioja", producer: null, vintage: null })],
+        );
+        const summary = await service.pullAndMatch(RESTAURANT_ID, "simpos");
+        expect(summary.proposed).toHaveLength(0);
+        expect(summary.autoMapped).toHaveLength(1);
+        expect(summary.autoMapped[0].inventoryId).toBe("inv-a");
+        expect(upsertItemMapping).toHaveBeenCalledWith(
+          RESTAURANT_ID,
+          expect.objectContaining({ inventory_id: "inv-a" }),
+        );
+      }
+    },
+  );
+
+  it("an exact name of a different vintage is a substitution, not 100", async () => {
+    const { service } = makeService(
+      [inv({ master_wine_library: { producer: "Opus One Winery", vintage: 2015 } })],
+      [posItem({ vintage: 2018 })],
+    );
+    const summary = await service.pullAndMatch(RESTAURANT_ID, "simpos");
+    expect(summary.proposed[0].confidence).toBeLessThan(0.9);
   });
 
   it("never auto-maps a vintage substitution — queues it as a proposal instead", async () => {
