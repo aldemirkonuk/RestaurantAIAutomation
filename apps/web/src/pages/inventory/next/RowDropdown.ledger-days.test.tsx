@@ -5,7 +5,7 @@
  * first frame, and reduced motion has no animation (ADR 0112). Harness copied
  * from RowDropdown.reads.test.tsx with getItemActivity stubbed.
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -260,5 +260,45 @@ describe('the stock book\'s 30 days on the Usage card (r111 g1)', () => {
     expect(frames).not.toMatch(/opacity/);
     expect(css).not.toMatch(/\.iv-ldays[^{]*(i|b)\s*\{[^}]*(animation|transition)/);
     expect(css).toMatch(/\.iv-ldays-box \{\s*height: 56px;/);
+  });
+});
+
+describe('the day it runs out by its weekdays, beside the flat runway (r114 inventory-g2)', () => {
+  const dec = (soldBy: (wd: number) => number) =>
+    Array.from({ length: 30 }, (_, i) => {
+      const d = new Date(Date.UTC(2025, 11, 10 - 29 + i));
+      return day(d.toISOString().slice(0, 10), { sold: soldBy((d.getUTCDay() + 6) % 7) });
+    });
+  const answer = (days30: ReturnType<typeof dec>) => ({
+    daily: [],
+    heat: [],
+    totalOut28d: 0,
+    totalIn28d: 0,
+    timeZone: 'America/New_York',
+    days30,
+    includes: { out: '', in: '', window: '' },
+  });
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2025-12-10T17:00:00Z')); // Wed noon in New York
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it('a Friday and Saturday heavy good names its earlier day, from the one activity read', async () => {
+    inv.activity.mockResolvedValue(answer(dec((wd) => (wd === 4 || wd === 5 ? 4 : 2))));
+    renderDrop({ row: row({ velocity: 18 / 7, runway: 4 }), sections: ['pace'] });
+    await waitFor(() =>
+      expect(screen.getByTestId('run-out-weekday').textContent).toBe('Runs out about Sat 13 Dec (Fri and Sat use about 2x a Mon).'),
+    );
+    // The card figure stays the flat runway; the line rides the evidence the Usage card already reads.
+    expect(inv.activity).toHaveBeenCalledTimes(1);
+  });
+
+  it('flat weeks say nothing beyond the runway', async () => {
+    inv.activity.mockResolvedValue(answer(dec(() => 2)));
+    renderDrop({ row: row({ velocity: 2, runway: 4 }), sections: ['pace'] });
+    await screen.findByRole('img', { name: /What left the shelf each day/ });
+    expect(screen.queryByTestId('run-out-weekday')).toBeNull();
   });
 });
