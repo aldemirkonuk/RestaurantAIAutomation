@@ -73,6 +73,8 @@ import type { ArrangeApi } from './rp-arrange';
 import type { ComboPick } from './rp-combo';
 import { ranked, type RankEnd } from './rp-rank';
 import { GRAPH_LABEL, type AnalysisId, type GraphType } from './rp-sheet';
+import { createPortal } from 'react-dom';
+import { BESIDE_PARAM, besideOptions, useBesideSlot } from './rp-beside';
 import type { AnalysisView } from './rp-view';
 import { TILL_WINDOWS, type Register } from './useReportsNextData';
 export { TILL_WINDOWS };
@@ -524,6 +526,10 @@ interface CuttingBodyProps extends CuttingProps {
   flatFocus?: 'prev' | 'next';
   /** Some card lies flat: a step closed this one and opened a neighbour, so focus must not come back here. */
   flatAny?: boolean;
+  /** What "Lay beside" offers while this card lies flat (r113 g5). */
+  flatBeside?: Array<{ id: AnalysisId; title: string }>;
+  /** Another card lies flat with this one beside it: this card portals its body into the pane (rp-beside.ts). */
+  besideOn?: boolean;
 }
 
 function CuttingBody({
@@ -553,6 +559,8 @@ function CuttingBody({
   flatStep,
   flatFocus,
   flatAny = false,
+  flatBeside,
+  besideOn = false,
   house,
 }: CuttingBodyProps) {
   const spec = CATALOGUE[id];
@@ -687,6 +695,17 @@ function CuttingBody({
   const canLayFlat = readsRegister(spec);
   const flat = canLayFlat && !arranging && flatAsked;
   const openerRef = useRef<HTMLButtonElement | null>(null);
+  // Laid beside another flat cutting: the same register, its own window, drawn as on the card; no second read.
+  const besideSlot = useBesideSlot(canLayFlat && !arranging && besideOn);
+  const besideView =
+    besideSlot &&
+    createPortal(
+      <>
+        <p className="rp-cut__window">{headLine}</p>
+        {bodyFor(drawn, true)}
+      </>,
+      besideSlot,
+    );
   const flatLabel = `Show ${spec.title} full screen`;
 
   // A fitted card tells the sheet what its content needs, now and whenever a
@@ -763,6 +782,7 @@ function CuttingBody({
       onClose={closeFlat}
       step={flatStep}
       initialFocus={flatFocus}
+      besideOptions={flatBeside}
     />
   );
 
@@ -889,6 +909,7 @@ function CuttingBody({
       <div className="rp-cut__body">{body}</div>
 
       {flatView}
+      {besideView}
     </section>
   );
 }
@@ -929,8 +950,9 @@ export default function Cutting(props: CuttingProps) {
     }
     const next = new URLSearchParams(r.params);
     next.delete(FLAT_PARAM);
-    // `&only=drawing` belongs to the flat view; it does not outlive it on the sheet's address.
+    // `&only=drawing` and `&beside=` belong to the flat view; they do not outlive it on the sheet's address.
     next.delete(ONLY_PARAM);
+    next.delete(BESIDE_PARAM);
     r.setParams(next, { replace: true });
   }, [id]);
   // Previous and Next in the sheet's read order (#2297). A step replaces this entry, never adds one, so Back
@@ -957,11 +979,18 @@ export default function Cutting(props: CuttingProps) {
         const r = router.current;
         const next = new URLSearchParams(r.params);
         next.set(FLAT_PARAM, to);
+        // Stepping onto the cutting laid beside it would show it twice: the pane goes.
+        if (next.get(BESIDE_PARAM) === to) next.delete(BESIDE_PARAM);
         const ours = (r.location.state as { rpFlat?: unknown } | null)?.rpFlat === id;
         r.setParams(next, { replace: true, state: ours ? { rpFlat: to, rpStep: dir } : { rpStep: dir } });
       },
     };
   }, [orderKey, id]);
+  const flatBeside = useMemo(
+    () => (orderKey ? besideOptions(orderKey.split(',') as AnalysisId[], id) : undefined),
+    [orderKey, id],
+  );
+  const besideOn = params.get(BESIDE_PARAM) === id && params.has(FLAT_PARAM) && !flat;
   return (
     <CuttingBodyMemo
       {...bodyProps}
@@ -971,6 +1000,8 @@ export default function Cutting(props: CuttingProps) {
       flatStep={flatStep}
       flatFocus={flatFocus}
       flatAny={params.has(FLAT_PARAM)}
+      flatBeside={flatBeside}
+      besideOn={besideOn}
     />
   );
 }

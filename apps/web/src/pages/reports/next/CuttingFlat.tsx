@@ -75,7 +75,8 @@ import { AuthContext } from '@/contexts/AuthContext';
 import { lockBodyScroll, openStack } from '@/components/mudavym/overlayState';
 import { readGroundFromDom, type MudavymGround } from '@/lib/mudavym/shellGround';
 import type { ComboPick } from './rp-combo';
-import { GRAPH_LABEL, type GraphType } from './rp-sheet';
+import { GRAPH_LABEL, type AnalysisId, type GraphType } from './rp-sheet';
+import { BESIDE_PARAM, besideDroppedSentence, setBesideSlot } from './rp-beside';
 import './reports-flat.css';
 
 /** The search parameter that lays a cutting flat: `/reports?flat=till`. */
@@ -88,7 +89,7 @@ let landscapeHeld = false;
 export const ONLY_PARAM = 'only';
 
 /** The only parts of the page address a shared link carries: what is open and how it is read. */
-const SHARE_PARAMS = [FLAT_PARAM, 'days', 'compare', 'grain', ONLY_PARAM] as const;
+const SHARE_PARAMS = [FLAT_PARAM, 'days', 'compare', 'grain', ONLY_PARAM, BESIDE_PARAM] as const;
 
 /**
  * The link to this view: origin + /reports + flat, days, compare and grain,
@@ -178,6 +179,8 @@ export interface CuttingFlatProps {
   step?: FlatStep;
   /** A step lands with focus on the button it came by; any other opening on Back. */
   initialFocus?: 'prev' | 'next';
+  /** The other cuttings on the sheet that "Lay beside" offers (r113 g5, `rp-beside.ts`); absent offers none. */
+  besideOptions?: Array<{ id: AnalysisId; title: string }>;
 }
 
 export default function CuttingFlat({
@@ -192,6 +195,7 @@ export default function CuttingFlat({
   onClose,
   step,
   initialFocus,
+  besideOptions = [],
 }: CuttingFlatProps) {
   const [picked, setGraph] = useState<GraphType>(initialGraph);
   // Whether this dialog arrived by a step, latched at mount. The page's window, compare and grain setters
@@ -222,6 +226,25 @@ export default function CuttingFlat({
     // replace + the entry's own state: `rpFlat` must survive, or Back would no longer leave in one press.
     setParams(next, { replace: true, state: locationState });
   };
+  // `&beside=<id>`: a second cutting's own body is portalled into the pane below (rp-beside.ts).
+  const besideAsked = new URLSearchParams(search).get(BESIDE_PARAM);
+  const beside = besideOptions.find((o) => o.id === besideAsked) ?? null;
+  const [besideGone, setBesideGone] = useState<string | null>(null);
+  const setBeside = (id: string) => {
+    const next = new URLSearchParams(search);
+    if (id) next.set(BESIDE_PARAM, id);
+    else next.delete(BESIDE_PARAM);
+    setBesideGone(null);
+    setParams(next, { replace: true, state: locationState });
+  };
+  // A link naming a cutting this sheet does not have (or this one) is dropped in place, and said.
+  useEffect(() => {
+    if (besideAsked === null || beside) return;
+    setBesideGone(besideDroppedSentence(besideAsked, title));
+    const next = new URLSearchParams(search);
+    next.delete(BESIDE_PARAM);
+    setParams(next, { replace: true, state: locationState });
+  }, [besideAsked, beside, search, title, setParams, locationState]);
   const auth = useContext(AuthContext);
   const houseName =
     auth?.availableRestaurants?.find((r) => r.id === auth.activeRestaurantId)?.name ?? null;
@@ -253,6 +276,7 @@ export default function CuttingFlat({
     wrote.then(
       () => {
         setManual(false);
+        setBesideGone(null);
         setSaid(true);
       },
       () => setManual(true),
@@ -443,6 +467,7 @@ export default function CuttingFlat({
       // screen, not for a subject change inside it (MOTIONS.md).
       data-stepped={stepped ? 'true' : undefined}
       data-only={only ? 'drawing' : undefined}
+      data-beside={beside ? 'true' : undefined}
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
@@ -524,6 +549,24 @@ export default function CuttingFlat({
               </label>
             )}
             {windowControl}
+            {besideOptions.length > 0 && (
+              <label className="rp-field">
+                <span className="rp-eyebrow">Lay beside</span>
+                <select
+                  className="rp-select rp-focus"
+                  aria-label={`Lay beside ${title}`}
+                  value={beside?.id ?? ''}
+                  onChange={(e) => setBeside(e.target.value)}
+                >
+                  <option value="">Nothing</option>
+                  {besideOptions.map((o) => (
+                    <option key={o.id} value={o.id}>
+                      {o.title}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             <button type="button" className="rp-btn rp-ink rp-focus rp-flat__fill" onClick={copyLink}>
               <Link2 size={14} strokeWidth={1.8} aria-hidden />
               <span>Copy link</span>
@@ -565,8 +608,18 @@ export default function CuttingFlat({
           />
         </label>
       )}
-      <div className="rp-flat__body">
-        {renderBody(graph, { pick: comboPick, onPick: setComboPick })}
+      {/* One tree with or without a pane beside, so the main drawing never remounts (CSS: display: contents). */}
+      <div className="rp-flat__pair">
+        <div className="rp-flat__body">
+          {renderBody(graph, { pick: comboPick, onPick: setComboPick })}
+        </div>
+        {beside && (
+          // Appears at once: it is a subject change (MOTIONS.md). Its own card fills the slot (rp-beside.ts).
+          <section className="rp-flat__body rp-flat__beside" aria-label={`Beside: ${beside.title}`}>
+            <h3 className="rp-cut__title">{beside.title}</h3>
+            <div className="rp-flat__beside-slot" ref={setBesideSlot} />
+          </section>
+        )}
       </div>
       <p className="rp-cap rp-flat__note">
         {only
@@ -577,7 +630,7 @@ export default function CuttingFlat({
           : ''}
       </p>
       <p className="rp-cap rp-flat__said" role="status" aria-live="polite">
-        {said ? 'Link copied.' : ''}
+        {said ? 'Link copied.' : (besideGone ?? '')}
       </p>
     </div>,
     document.body,
