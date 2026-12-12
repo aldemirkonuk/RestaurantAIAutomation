@@ -359,3 +359,50 @@ export async function keepHistoryPars(
 export async function matchHistoryItems(restaurantId: string): Promise<void> {
   await apiClient.post(`/pos-hub/history/${encodeURIComponent(restaurantId)}/match`, {});
 }
+
+// ===========================================================================
+// RUNG UNDER COST (r115 invoices-r115-6, gateway #3177/#3231)
+// ===========================================================================
+
+/** One till button that took less than it cost, as the gateway folded it. */
+export interface UnderCostButton {
+  button: string;
+  lines: number;
+  /** Cost minus revenue over this button's under-cost lines, in cents. */
+  underCents: number;
+  worst: { checkId: string; underCents: number };
+}
+
+/** GET /pos-hub/under-cost/:restaurantId?days=7|30, verbatim. */
+export interface UnderCostResponse {
+  days: 7 | 30;
+  from: string;
+  to: string;
+  currency: string | null;
+  buttons: UnderCostButton[];
+  linesUnder: number;
+  underCents: number;
+  given: { lines: number; costCents: number };
+  apart: {
+    taxWithheld: number;
+    costNotKept: number;
+    priceNotKept: number;
+    voided: number;
+    notOnACheck: number;
+    /** #3231: rung at or above cost, but the check's discount was not stated. */
+    discountNotStated?: number;
+  };
+  checks: number;
+}
+
+export async function getUnderCost(
+  days: 7 | 30,
+  restaurantId?: string,
+): Promise<UnderCostResponse> {
+  const id = requireRestaurant(restaurantId);
+  const { data } = await apiClient.get<UnderCostResponse>(
+    `/pos-hub/under-cost/${encodeURIComponent(id)}`,
+    { params: { days } },
+  );
+  return data;
+}
