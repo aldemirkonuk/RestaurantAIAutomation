@@ -1,0 +1,99 @@
+/**
+ * r113 drinks-g1: the list's sums. Pour cost and margin are weighted by what sold, over only the drinks with a
+ * complete cost, a usable price and every till line read.
+ */
+import { describe, expect, it } from 'vitest';
+import type { DrinkFigureRow, ListDrinkSold } from '../../../../services/api/recipes';
+import { weightedFor, leftOutSaid, costedCount } from './listKpi';
+
+const cost = (perServe: number, complete = true) => ({ perServe, perServeExact: perServe, priced: 1, of: 1, complete, partial: 0 });
+const fig = (id: string, c: ReturnType<typeof cost> | null, hasRecipe = true): DrinkFigureRow =>
+  ({ cocktailId: id, price: 10, hasRecipe, yieldServes: 1, lineCount: 1, cost: c }) as DrinkFigureRow;
+const s = (sold: number, given = 0, unreadLines = 0, buttons = 1): ListDrinkSold => ({ sold, given, unreadLines, added: null, recent: [], buttons });
+const ex = { basis: 'prices_exclude_tax' } as const;
+const say = (n: number) => String(n);
+
+// A: 10% pour cost, 1 serve. B: 30%, 99 serves.
+const two = [
+  { id: 'a', price: 10 },
+  { id: 'b', price: 10 },
+];
+const twoFigs = new Map([
+  ['a', fig('a', cost(1))],
+  ['b', fig('b', cost(3))],
+]);
+
+describe('the weighted pour cost', () => {
+  it('weights each drink by what it sold: 1 serve at 10% and 99 at 30% is 29.8%, not the mean 20%', () => {
+    const w = weightedFor({ drinks: two, figures: twoFigs, figuresUnread: false, tax: ex, sold: { a: s(1), b: s(99) }, truncated: false });
+    expect(w).toMatchObject({ kind: 'weighted', pct: 29.8, servesIn: 100, servesSold: 100 });
+    // 1 x (10 - 1) + 99 x (10 - 3)
+    expect(w.kind === 'weighted' && w.margin).toBe(702);
+  });
+
+  it('an unknown cost, a missing price and an unread line never enter the ratio; each is named', () => {
+    const drinks = [...two, { id: 'c', price: 10 }, { id: 'd', price: null }, { id: 'e', price: 10 }, { id: 'f', price: 10 }];
+    const figs = new Map([...twoFigs, ['c', fig('c', cost(9, false))], ['d', fig('d', cost(1))], ['e', fig('e', cost(9))], ['f', fig('f', null, false)]]);
+    const sold = { a: s(1), b: s(99), c: s(50), d: s(20), e: s(7, 0, 1), f: s(3) };
+    const w = weightedFor({ drinks, figures: figs, figuresUnread: false, tax: ex, sold, truncated: false });
+    expect(w).toMatchObject({ kind: 'weighted', pct: 29.8, servesIn: 100, servesSold: 180, left: { noCost: 53, noPrice: 20, unread: 7 } });
+    if (w.kind !== 'weighted') throw new Error(w.kind);
+    expect(leftOutSaid(w.left, say)).toBe('80 serves left out (53 no cost, 20 no price, 7 unread)');
+  });
+
+  it('given serves sit on neither side', () => {
+    const w = weightedFor({ drinks: two, figures: twoFigs, figuresUnread: false, tax: ex, sold: { a: s(1, 500), b: s(99, 0) }, truncated: false });
+    expect(w).toMatchObject({ kind: 'weighted', pct: 29.8, margin: 702 });
+  });
+
+  it('takes the share against the price less tax, the same rule as the table column', () => {
+    const tax = { basis: 'prices_include_tax', ratePct: 25 } as const;
+    // net 8; (1 + 3 x 99) / (8 x 100) = 37.25%
+    const w = weightedFor({ drinks: two, figures: twoFigs, figuresUnread: false, tax, sold: { a: s(1), b: s(99) }, truncated: false });
+    expect(w).toMatchObject({ kind: 'weighted', pct: 37.3 });
+  });
+
+  it('with nothing sold, falls back to the unweighted mean and says why', () => {
+    const w = weightedFor({ drinks: two, figures: twoFigs, figuresUnread: false, tax: ex, sold: {}, truncated: false });
+    expect(w).toMatchObject({ kind: 'average', pct: 20, priced: 2, why: 'nothingSold' });
+    const unread = weightedFor({ drinks: two, figures: twoFigs, figuresUnread: false, tax: ex, sold: null, truncated: false });
+    expect(unread).toMatchObject({ kind: 'average', why: 'salesUnread' });
+  });
+
+  it('a list read only in part is withheld, never a total over part of it', () => {
+    expect(weightedFor({ drinks: two, figures: twoFigs, figuresUnread: false, tax: ex, sold: { a: s(1), b: s(99) }, truncated: true }).kind).toBe('withheld');
+  });
+
+  it('prices including tax with no rate say so rather than weigh', () => {
+    const tax = { basis: 'prices_include_tax', ratePct: null } as const;
+    expect(weightedFor({ drinks: two, figures: twoFigs, figuresUnread: false, tax, sold: { a: s(1) }, truncated: false })).toEqual({ kind: 'noTaxRate', costed: 2 });
+  });
+
+  it('counts the fully costed drinks', () => {
+    expect(costedCount([...two, { id: 'c', price: 1 }], new Map([...twoFigs, ['c', fig('c', cost(1, false))]]))).toBe(2);
+    expect(costedCount(two, null)).toBeNull();
+  });
+});
+
+/* r114 drinks g5 part B: no till button is "not counted", never "nothing sold". */
+describe('till buttons (r114 drinks g5)', () => {
+  const none = { a: s(0, 0, 0, 0), b: s(0, 0, 0, 0) };
+  it('a house total of 0 with nothing in the window is notCounted, never nothingSold', () => {
+    const w = weightedFor({ drinks: two, figures: twoFigs, figuresUnread: false, tax: ex, sold: none, truncated: false, buttons: 0 });
+    expect(w).toMatchObject({ kind: 'average', why: 'notCounted' });
+  });
+  it('the same window with buttons on the house is nothingSold', () => {
+    const w = weightedFor({ drinks: two, figures: twoFigs, figuresUnread: false, tax: ex, sold: { a: s(0, 0, 0, 1), b: s(0, 0, 0, 0) }, truncated: false, buttons: 1 });
+    expect(w).toMatchObject({ kind: 'average', why: 'nothingSold' });
+  });
+  it('a house total of 0 whose window still holds sales (a button removed later) keeps its figures', () => {
+    const w = weightedFor({ drinks: two, figures: twoFigs, figuresUnread: false, tax: ex, sold: { a: s(3, 0, 0, 0), b: s(0, 0, 0, 0) }, truncated: false, buttons: 0 });
+    expect(w.kind).toBe('weighted');
+  });
+  it('a drink with no button and no sale is a fourth left-out reason, counted in drinks', () => {
+    const w = weightedFor({ drinks: two, figures: twoFigs, figuresUnread: false, tax: ex, sold: { a: s(4, 0, 0, 1), b: s(0, 0, 0, 0) }, truncated: false, buttons: 1 });
+    if (w.kind !== 'weighted') throw new Error(w.kind);
+    expect(w.left.noButton).toBe(1);
+    expect(leftOutSaid(w.left, (n) => String(n))).toBe('1 drink left out (no till button)');
+  });
+});

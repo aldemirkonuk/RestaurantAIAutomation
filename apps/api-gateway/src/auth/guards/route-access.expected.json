@@ -680,6 +680,7 @@
     "owner",
     "manager"
   ],
+  "GET /recipes/:restaurantId/cocktails/sold (RecipesController.listSold)": "open",
   "GET /recipes/:restaurantId/drinks/loose-lines (LooseLinesController.looseLines)": [
     "owner",
     "manager"

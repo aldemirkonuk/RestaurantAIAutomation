@@ -143,3 +143,135 @@ export async function readRecipeSold(client: Client, restaurantId: string, cockt
     source: SOLD_SOURCE,
   };
 }
+
+/** One drink's 30 house days on the list (r113 drinks-g1). `recent` holds only the days with a sale, a gift or an unread line. */
+export interface ListDrinkSold {
+  sold: number;
+  given: number;
+  unreadLines: number;
+  /** The house day the drink was added (cocktails.created_at in the house's zone); null when it has none. */
+  added: string | null;
+  /** [day, sold, given, unread lines], oldest first; a day not here was read and is 0. */
+  recent: Array<[string, number, number, number]>;
+  /** This house's till buttons that name the drink (r114 drinks g5): 0 means the till cannot count it. */
+  buttons: number;
+}
+
+export type ListSold =
+  | {
+      readable: true;
+      zone: string;
+      from: string;
+      to: string;
+      drinks: Record<string, ListDrinkSold>;
+      totals: { sold: number; given: number; unreadLines: number };
+      /** This house's till buttons naming a drink on the list; 0 means the till can count none of them (r114 drinks g5). */
+      buttons: number;
+      source: string;
+    }
+  | { readable: false; reason: string };
+
+export const LIST_SOLD_UNREAD = "The till's sales for the list could not be read just now. Try again in a moment.";
+const LIST_PAGE = 1000;
+
+/**
+ * Every drink on the house's list with its last 30 house days (r113 drinks-g1, the list's KPI cards and g3's
+ * prep from what sold). The SAME reader as one drink's card (`readHouseZone` + `readSalesByDay`): one
+ * `recipe_sales_by_day` call returns every drink as one jsonb, so no sale is cut at 1,000 rows; the list's
+ * own drinks are read page by page. Only this house's drinks that are not retired are answered, so a sale
+ * stamped with a drink since retired (or any id the house does not hold) is never counted.
+ *
+ * No zone is `{ readable: false }`, never UTC. A database read that fails is a 503 with a sentence, never 0.
+ */
+export async function readListSold(client: Client, restaurantId: string, now: Date = new Date()): Promise<ListSold> {
+  const z = await readHouseZone(client, restaurantId);
+  if ("reason" in z) return { readable: false, reason: z.reason };
+  const to = houseDate(now, z.zone);
+  const from = addDays(to, -(SOLD_DAYS - 1));
+
+  const list: Array<{ id: string; created_at: string | null }> = [];
+  for (let at = 0; ; at += LIST_PAGE) {
+    const { data, error } = await client
+      .from("cocktails")
+      .select("id, created_at")
+      .eq("restaurant_id", restaurantId)
+      .is("deleted_at", null)
+      .order("id", { ascending: true })
+      .range(at, at + LIST_PAGE - 1);
+    if (error) throw new ServiceUnavailableException(LIST_SOLD_UNREAD);
+    const rows = (data ?? []) as Array<{ id: string; created_at: string | null }>;
+    list.push(...rows);
+    if (rows.length < LIST_PAGE) break;
+  }
+
+  let sales: SalesByDay;
+  try {
+    sales = await readSalesByDay(client, restaurantId, z.zone, from, to);
+  } catch {
+    throw new ServiceUnavailableException(LIST_SOLD_UNREAD);
+  }
+
+  // The till buttons that name a drink (r114 drinks g5): ingest stamps a till line with a drink only through one,
+  // so a drink no button names can never show a sale. This house's only, paged; a failed read is a 503, never 0.
+  const buttonsOf = new Map<string, number>();
+  for (let at = 0; ; at += LIST_PAGE) {
+    const { data, error } = await client
+      .from("pos_item_mappings")
+      .select("id, cocktail_id")
+      .eq("restaurant_id", restaurantId)
+      .not("cocktail_id", "is", null)
+      .order("id", { ascending: true })
+      .range(at, at + LIST_PAGE - 1);
+    if (error || !Array.isArray(data)) throw new ServiceUnavailableException(LIST_SOLD_UNREAD);
+    for (const m of data as Array<{ cocktail_id: string | null }>) {
+      if (m.cocktail_id) buttonsOf.set(m.cocktail_id, (buttonsOf.get(m.cocktail_id) ?? 0) + 1);
+    }
+    if (data.length < LIST_PAGE) break;
+  }
+
+  const r = (n: number) => Math.round(n * 1000) / 1000;
+  const drinks: Record<string, ListDrinkSold> = {};
+  const totals = { sold: 0, given: 0, unreadLines: 0 };
+  let buttons = 0;
+  for (const row of list) {
+    const mine = sales.get(row.id) ?? new Map<string, DayCell>();
+    const recent: ListDrinkSold["recent"] = [];
+    let sold = 0;
+    let given = 0;
+    let unread = 0;
+    // Only the window's days: a day the database answered outside it is not this card's.
+    for (let i = 0; i < SOLD_DAYS; i++) {
+      const day = addDays(from, i);
+      const cell = mine.get(day);
+      if (!cell || (cell[0] === 0 && cell[1] === 0 && cell[2] === 0)) continue;
+      recent.push([day, cell[0], cell[1], cell[2]]);
+      sold += cell[0];
+      given += cell[1];
+      unread += cell[2];
+    }
+    const created = row.created_at ? new Date(row.created_at) : null;
+    drinks[row.id] = {
+      sold: r(sold),
+      given: r(given),
+      unreadLines: unread,
+      added: created && Number.isFinite(created.getTime()) ? houseDate(created, z.zone) : null,
+      recent,
+      buttons: buttonsOf.get(row.id) ?? 0,
+    };
+    // A button naming a retired drink, or any id not on the list, counts nothing here.
+    buttons += buttonsOf.get(row.id) ?? 0;
+    totals.sold += sold;
+    totals.given += given;
+    totals.unreadLines += unread;
+  }
+  return {
+    readable: true,
+    zone: z.zone,
+    from,
+    to,
+    drinks,
+    totals: { sold: r(totals.sold), given: r(totals.given), unreadLines: totals.unreadLines },
+    buttons,
+    source: SOLD_SOURCE,
+  };
+}
