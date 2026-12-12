@@ -12,7 +12,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import Cutting from './Cutting';
-import { BridgePlot } from './rp-plot';
+import { BridgePlot, bridgeFigure } from './rp-plot';
 import { ANALYSIS_IDS } from './rp-sheet';
 import type { ArrangeApi } from './rp-arrange';
 import { bridgeOf, unevenWords } from './rp-bridge';
@@ -160,6 +160,38 @@ describe('the bridge grows the way the money moved', () => {
       'rp-bridge__step--up',
       'rp-bridge__end',
     ]);
+  });
+});
+
+describe('every bar of "What moved it" says its figure (r115 reports-8)', () => {
+  const all = payload().dailySeries;
+  const b = bridgeOf(
+    {
+      from: W_FROM,
+      to: W_TO,
+      dailySeries: all.filter((d) => d.date >= W_FROM),
+      prior: { from: P_FROM, to: P_TO, dailySeries: all.filter((d) => d.date <= P_TO), unpriced: 0 },
+    },
+    0,
+    (v) => `USD ${v}`,
+  );
+
+  it('[REVERT-FAILS] writes each end takings and each step signed change over its bar, in the till money', () => {
+    if (!('bridge' in b)) throw new Error('refused');
+    const { container } = render(<BridgePlot bridge={b.bridge} />);
+    const said = Array.from(container.querySelectorAll('.rp-bar-value text, text.rp-bar-value')).map((t) => t.textContent);
+    expect(said).toEqual(b.bridge.bars.map((bar) => bridgeFigure(bar, b.bridge.format)));
+    expect(said.filter((t) => t?.startsWith('+')).length).toBeGreaterThan(0);
+    expect(said.filter((t) => t?.startsWith('−')).length).toBeGreaterThan(0);
+  });
+
+  it('the label is the tip figure: an end unsigned, a rise plus, a fall minus', () => {
+    const f = (v: number) => `$${v}`;
+    const bar = { key: 'k', label: 'l', full: 'f', base: 0, size: 1 } as const;
+    expect(bridgeFigure({ ...bar, kind: 'end', value: 900 }, f)).toBe('$900');
+    expect(bridgeFigure({ ...bar, kind: 'up', value: 7 }, f)).toBe('+$7');
+    expect(bridgeFigure({ ...bar, kind: 'down', value: -7 }, f)).toBe('−$7');
+    expect(bridgeFigure({ ...bar, kind: 'flat', value: 0 }, f)).toBe('$0');
   });
 });
 

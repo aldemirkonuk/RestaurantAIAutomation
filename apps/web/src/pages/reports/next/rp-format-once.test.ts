@@ -31,7 +31,9 @@ describe('the formatters say what they said before (r111 reports-3)', () => {
             style: 'currency',
             currency: code,
             currencyDisplay: 'narrowSymbol',
-            ...(mode === 'compact'
+            ...(mode === 'compact' && Math.abs(v) >= 1 && Math.abs(v) < 1000
+              ? { minimumFractionDigits: 0, maximumFractionDigits: 0 } // r115 reports-8: whole units under a thousand
+              : mode === 'compact'
               ? { notation: 'compact', minimumFractionDigits: 0, maximumFractionDigits: 1 }
               : mode === 'table'
                 ? { minimumFractionDigits: 2, maximumFractionDigits: 2 }

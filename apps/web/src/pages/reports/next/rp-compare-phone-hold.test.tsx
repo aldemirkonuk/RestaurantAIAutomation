@@ -1,7 +1,7 @@
 /**
  * r107 g5: the compare answer stays on the phone card, and the prior line draws once.
  * jsdom has no layout, so the seams are pinned: the sheet adds the answer row's 66 px to the
- * till's stack slot (settling over 160 ms, none when reduced), the prior's line carries the
+ * till's stack slot (taken at once, no height transition), the prior's line carries the
  * class the stylesheet draws with a clip-path over 360 ms, and a re-read keeps that line's node.
  */
 import { cloneElement, type ReactElement, type ReactNode } from 'react';
@@ -80,11 +80,11 @@ describe('the phone till card holds the compare answer', () => {
     expect(item(other.container).hasAttribute('data-holds')).toBe(false);
   });
 
-  it('[REVERT-FAILS] settles over 160 ms on the house curve, and not at all when motion is reduced', () => {
-    expect(css).toMatch(/\.rp-stack__item\[data-holds\]\s*\{[^}]*transition:\s*height 160ms cubic-bezier\(0\.16, 1, 0\.3, 1\)/);
-    const reduced = css.split('@media (prefers-reduced-motion: reduce)').slice(1).join('\n');
-    // the reduced rule must be as specific as the rule it switches off ([data-holds]), or it never wins (walk r107)
-    expect(reduced).toMatch(/\.rp-stack__item\[data-holds\]\s*\{\s*transition:\s*none/);
+  it('[REVERT-FAILS] takes the answer room at once: no height transition, in motion or out of it (r115 reports-8)', () => {
+    const rule = /\.rp-stack__item\[data-holds\]\s*\{[^}]*\}/.exec(css)?.[0] ?? '';
+    expect(rule).toMatch(/min-height:\s*min-content/);
+    expect(rule).not.toMatch(/transition/);
+    expect(css).not.toMatch(/transition:\s*height/);
   });
 
   it('answers compare only when the read draws the prior and its change', () => {
