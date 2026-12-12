@@ -138,11 +138,34 @@ describe("where a recipe is sold (r112 inventory g1)", () => {
     expect(JSON.stringify(out)).not.toContain("B-SECRET");
   });
 
+  it("says a pitcher button's serves per sale and the day it applies from (r115 drinks-g1)", async () => {
+    const r = rows();
+    r.pos_item_mappings.push(
+      mapping(9, HOUSE_A, SOUR, { item_name: "SOUR PITCHER", serves_per_sale: "4", serves_per_sale_set_at: "2026-12-01T09:00:00Z" }),
+    );
+    const out = await read(r, "drink", SOUR);
+    expect(out.atTill.readable && out.atTill.lines.find((l) => l.itemName === "SOUR PITCHER")).toMatchObject({
+      servesPerSale: 4,
+      servesPerSaleFrom: "2026-12-01T09:00:00Z",
+    });
+  });
+
   it("never returns another house's button, menu or recipe", async () => {
     const out = await read(rows(), "drink", SOUR);
     expect(out.atTill).toEqual({
       readable: true,
-      lines: [{ id: expect.any(String), source: "square", itemName: "GIN SOUR", category: "Bar", saleUnit: "serve" }],
+      lines: [
+        {
+          id: expect.any(String),
+          source: "square",
+          itemName: "GIN SOUR",
+          category: "Bar",
+          saleUnit: "serve",
+          // r115 drinks-g1: no serves per sale set means 1, said as null.
+          servesPerSale: null,
+          servesPerSaleFrom: null,
+        },
+      ],
     });
     expect(JSON.stringify(out)).not.toMatch(/B-SECRET|777/);
     await expect(read(rows(), "drink", B_DRINK)).rejects.toBeInstanceOf(NotFoundException);

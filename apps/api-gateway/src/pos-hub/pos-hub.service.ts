@@ -10,6 +10,7 @@ import { DatabaseService } from "../database/database.service";
 import {
   assertCocktailBelongsToRestaurant,
   cocktailIdOf,
+  servesPerSaleOf,
 } from "./cocktail-link";
 import { assertInventoryBelongsToRestaurant } from "../common/tenant/assert-inventory-belongs-to-restaurant";
 import { LowStockAlertsService } from "../notifications/low-stock-alerts.service";
@@ -1205,6 +1206,10 @@ export class PosHubService {
             master_wine_id: it.master_wine_id ?? mapped.masterWineId ?? null,
             inventory_id: mapped.inventoryId,
             cocktail_id: mapped.cocktailId,
+            // r115 drinks-g1: how many serves of the recipe one sale of this
+            // button is, stamped on the line so a later change to the
+            // button never rewrites what this sale drew or counted.
+            serves_per_sale: mapped.servesPerSale,
             sale_unit: mapped.saleUnit,
             sale_volume_ml: mapped.saleVolumeMl,
           };
@@ -1407,7 +1412,7 @@ export class PosHubService {
       .getClient()
       .from("pos_item_mappings")
       .select(
-        "external_item_id, item_name, category, is_wine, master_wine_id, inventory_id, cocktail_id, sale_unit, sale_volume_ml",
+        "external_item_id, item_name, category, is_wine, master_wine_id, inventory_id, cocktail_id, serves_per_sale, sale_unit, sale_volume_ml",
       )
       .eq("restaurant_id", restaurantId)
       .in("source", [source, "*"]);
@@ -1485,6 +1490,7 @@ export class PosHubService {
     category: string | null;
     inventoryId: string | null;
     cocktailId: string | null;
+    servesPerSale: number | null;
     saleUnit: string | null;
     saleVolumeMl: number | null;
   } {
@@ -1506,6 +1512,10 @@ export class PosHubService {
         category: byName.category ?? null,
         inventoryId: byName.inventory_id ?? null,
         cocktailId: byName.cocktail_id ?? null,
+        servesPerSale:
+          byName.cocktail_id && byName.serves_per_sale != null
+            ? Number(byName.serves_per_sale)
+            : null,
         saleUnit: (byName.sale_unit as string | null) ?? null,
         saleVolumeMl:
           byName.sale_volume_ml == null ? null : Number(byName.sale_volume_ml),
@@ -1518,6 +1528,7 @@ export class PosHubService {
       category: null,
       inventoryId: null,
       cocktailId: null,
+      servesPerSale: null,
       saleUnit: null,
       saleVolumeMl: null,
     };
@@ -1542,6 +1553,7 @@ export class PosHubService {
       is_wine: boolean;
       inventory_id: string | null;
       cocktail_id?: string | null;
+      serves_per_sale?: number | null;
       sale_unit: string | null;
       sale_volume_ml: number | null;
     }>,
@@ -1908,6 +1920,7 @@ export class PosHubService {
       price: number | null;
       comped?: boolean;
       cocktail_id: string;
+      serves_per_sale?: number | null;
     },
     saleKey: string,
     isVoid: boolean,
@@ -1940,6 +1953,11 @@ export class PosHubService {
         cocktailId: it.cocktail_id,
         saleKey,
         serves: it.qty,
+        // r115 drinks-g1: a pitcher button draws its serves, not one. The
+        // stamp is the line's own (a line booked before it was set has
+        // none and draws 1 a sale). A void needs nothing here: it gives
+        // back what this sale key booked (I3).
+        servesPerSale: it.serves_per_sale ?? 1,
         occurredAt,
       });
       if (out.kind === "booked") {
@@ -2522,6 +2540,21 @@ export class PosHubService {
     // (inventory r28 gap 1, slice 2): one or the other, never both.
     const cocktailId = cocktailIdOf(mapping);
 
+    // r115 drinks-g1: serves_per_sale goes into the row ONLY when the caller
+    // sent the key. The catalog auto-map and the sale-unit review come
+    // through here too and never send it, so they can never wipe a pitcher's
+    // 4 to null. A row that names no recipe has no serves (the column's
+    // check; the trigger does the same on the database side).
+    const serves: { serves_per_sale?: number | null; serves_per_sale_set_at?: string | null } =
+      !cocktailId
+        ? { serves_per_sale: null, serves_per_sale_set_at: null }
+        : Object.prototype.hasOwnProperty.call(mapping, "serves_per_sale")
+          ? {
+              serves_per_sale: servesPerSaleOf(mapping.serves_per_sale),
+              serves_per_sale_set_at: new Date().toISOString(),
+            }
+          : {};
+
     const row = {
       restaurant_id: restaurantId,
       source: mapping.source || "*",
@@ -2532,6 +2565,7 @@ export class PosHubService {
       master_wine_id: mapping.master_wine_id ?? null,
       inventory_id: mapping.inventory_id ?? null,
       cocktail_id: cocktailId,
+      ...serves,
       sale_unit: saleUnit,
       sale_volume_ml: saleVolumeMl,
       updated_at: new Date().toISOString(),

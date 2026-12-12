@@ -81,10 +81,13 @@ export async function sellRecipeLine(
     cocktailId: string;
     saleKey: string;
     serves: number;
+    /** r115 drinks-g1: serves of the recipe per sale of the button (1 when unset). */
+    servesPerSale?: number;
     occurredAt: string | null;
   },
 ): Promise<RecipeSaleOutcome> {
   const { restaurantId, cocktailId, saleKey, serves, occurredAt } = args;
+  const servesPerSale = args.servesPerSale ?? 1;
   const recipe = await io.readRecipe(restaurantId, cocktailId);
   if (recipe.error) {
     return {
@@ -118,7 +121,7 @@ export async function sellRecipeLine(
       detail: `could not confirm the shelf items of this recipe belong to this restaurant, so no stock was moved: ${shelfRead.error}`,
     };
   }
-  const plan = planRecipeDraw(recipe.version, serves, shelfRead.shelf);
+  const plan = planRecipeDraw(recipe.version, serves, shelfRead.shelf, servesPerSale);
   if (plan.kind === "wait") {
     return {
       kind: "queue",
