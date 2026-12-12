@@ -337,6 +337,7 @@ export default function CocktailRegister({
     return {
       ...drinkNumbers(c.price ?? null, figures.byId?.get(c.id), figuresRead, tax),
       sold: countedSold(c.id),
+      unread: (soldOf(c.id)?.unreadLines ?? 0) > 0 ? (soldOf(c.id)?.unreadLines as number) : null,
       earned: e && e.kind === 'known' ? e.earned : null,
     };
   };
@@ -358,6 +359,8 @@ export default function CocktailRegister({
     return (
       <>
         {sayServes(s.sold)}
+        {/* Readable serves with unread lines beside them: the figure is a floor, and the cell says so (r114 drinks). */}
+        {s.unreadLines > 0 ? <span className="cl-dim cl-sub" data-testid={`drink-sold-partial-${cid}`}>{s.unreadLines} {s.unreadLines === 1 ? 'line' : 'lines'} unread</span> : null}
         {s.given > 0 ? <span className="cl-dim cl-sub">+{sayServes(s.given)} given</span> : null}
       </>
     );
