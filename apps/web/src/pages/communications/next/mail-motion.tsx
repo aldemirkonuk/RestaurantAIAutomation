@@ -16,6 +16,9 @@ export const MAIL_MOTION_CSS = `
   .mail-note-in { animation: mail-fade-in 180ms cubic-bezier(0.16, 1, 0.3, 1) both }
   .mail-leave { animation: mail-fade-out 120ms ease-in both; pointer-events: none }
   .mail-chip { transition: background-color ${INK_MS}ms ease-out, border-color ${INK_MS}ms ease-out, color ${INK_MS}ms ease-out }
+  .mail-act { display: inline-flex; align-items: center; min-height: 24px }
+  .mail-act.mail-act-inline { display: inline; min-height: 0; padding-block: 10px; margin-block: -10px }
+  @media (pointer: coarse) { .mail-act:not(.mail-act-inline) { min-height: 44px } }
   @media (prefers-reduced-motion: reduce) {
     .mail-fade-in, .mail-fade-out, .mail-arrive, .mail-note-in, .mail-leave { animation: none !important }
     .mail-chip { transition: none !important }

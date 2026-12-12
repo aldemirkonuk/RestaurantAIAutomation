@@ -65,6 +65,7 @@ export function CopyThreadLink({ threadKey, vendorKey = null }: { threadKey: str
       <button
         type="button"
         data-testid="thread-copy-link"
+        className="mail-act"
         onClick={() => void copy()}
         style={{ background: 'none', border: 0, padding: 0, cursor: 'pointer', fontSize: 12, fontWeight: 600, color: 'var(--seal-deep, #14515C)' }}
       >
