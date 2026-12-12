@@ -33,6 +33,29 @@ describe("re-read helpers", () => {
     expect(add).toEqual([{ name: "Rakı", bottle_price: 41 }]);
     expect(same).toBe(2);
   });
+
+  it("a line the first read had on a re-read page is the same line, though review changed its price or the second pass read its producer", () => {
+    const range = [{ first: 8, last: 8 }];
+    const firstRead = [
+      { name: "Wine 2", bottle_price: 202, printed_page: 8 },
+      { name: "Barolo", vintage: 2016, bottle_price: 480, printed_page: 8 },
+    ];
+    // The live draft: price corrected by hand, and the owner renamed the other line.
+    const live = [
+      { name: "Wine 2", bottle_price: 250, printed_page: 8 },
+      { name: "Barolo 2016", vintage: 2016, bottle_price: 480, printed_page: 8 },
+    ];
+    const read = [
+      { name: "Wine 2", bottle_price: 202, printed_page: 8 },
+      { name: "Barolo", producer: "Conterno", vintage: 2016, bottle_price: 480, printed_page: 8 },
+      { name: "Brunello", bottle_price: 300, printed_page: 9 },
+    ] as any[];
+    const { add, same } = newLinesOnly(read, live, firstRead, range);
+    expect(add.map((l) => l.name)).toEqual(["Brunello"]);
+    expect(same).toBe(2);
+    // A page outside the re-read range is no evidence: the same name there is a new line.
+    expect(newLinesOnly([{ name: "Wine 2", bottle_price: 202, printed_page: 8 } as any], [], [{ name: "Wine 2", printed_page: 30 }], range).add).toHaveLength(1);
+  });
 });
 
 describe("ScanParserService.parsePagesWithWarnings", () => {

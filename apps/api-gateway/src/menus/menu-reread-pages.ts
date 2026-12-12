@@ -109,14 +109,41 @@ export function sameLineKey(line: Record<string, unknown>): string {
   return [fold(line.name), fold(line.producer), String(line.vintage ?? "").trim(), priceKey(line.bottle_price), priceKey(line.by_glass_price)].join("|");
 }
 
-/** The re-read's lines that the draft does not already have, each once. */
-export function newLinesOnly(read: WineExtractItem[], kept: Array<Record<string, unknown>>): { add: WineExtractItem[]; same: number } {
+/** A line's place on the page: folded name and whole-file page, only for a page inside a re-read range. */
+function pageKey(line: Record<string, unknown>, ranges: PageRange[]): string | null {
+  const p = line.printed_page;
+  if (!wholePage(p) || !inside({ first: p, last: p }, ranges)) return null;
+  const name = fold(line.name);
+  return name === "" ? null : `${name}|${p}`;
+}
+
+/**
+ * The re-read's lines that the draft does not already have, each once.
+ * A truncated range keeps the lines read before the cut, so the re-read returns
+ * them again; review may have changed their price or name, and the second pass
+ * may read more of them. So a line is also the same when the draft's live lines
+ * or the first read (`earlier`, kept unedited) hold its name on the same page
+ * inside a re-read range, whatever the price or producer.
+ */
+export function newLinesOnly(
+  read: WineExtractItem[],
+  kept: Array<Record<string, unknown>>,
+  earlier: Array<Record<string, unknown>> = [],
+  ranges: PageRange[] = [],
+): { add: WineExtractItem[]; same: number } {
   const seen = new Set(kept.map(sameLineKey));
+  const onPage = new Set<string>();
+  for (const l of [...earlier, ...kept]) {
+    const k = pageKey(l, ranges);
+    if (k) onPage.add(k);
+  }
   const add: WineExtractItem[] = [];
   let same = 0;
   for (const it of read) {
-    const key = sameLineKey(it as unknown as Record<string, unknown>);
-    if (seen.has(key)) {
+    const line = it as unknown as Record<string, unknown>;
+    const key = sameLineKey(line);
+    const pk = pageKey(line, ranges);
+    if (seen.has(key) || (pk !== null && onPage.has(pk))) {
       same++;
       continue;
     }
