@@ -27,6 +27,7 @@ import { readLastInvoice, writeLastInvoice } from '../lib/houseLastInvoice'
 import { TillHistory } from '../components/onboarding/TillHistory'
 import { readMenuReading } from '../lib/houseMenuReading'
 import { MenuReadingLine } from '../components/onboarding/MenuReadingLine'
+import { StartFromHouse } from '../components/onboarding/StartFromHouse'
 
 /** The web's per-file limit for a paper (main.ts body limit carries 10 MB). */
 const PAPER_MAX_BYTES = 10 * 1024 * 1024
@@ -789,6 +790,16 @@ export default function HouseContents() {
             </>
           )}
         </div>
+
+        {/* r114-4: an empty house can start from another of the owner's. r115 onb-6: below the rows, because
+            it mounts after GET /organizations/branches answers; above them it pushed every row down
+            (CLS 0.2438 at 375), and a first-house owner, for whom it never shows, would see a gap. */}
+        <StartFromHouse
+          houseId={user?.restaurantId || getActiveRestaurantId()}
+          role={user?.role}
+          empty={menuStanding === 'none'}
+          onStarted={lookAgain}
+        />
 
         {vendorRead !== 'reading' && (
         <Link
