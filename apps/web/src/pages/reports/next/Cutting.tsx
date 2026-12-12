@@ -608,6 +608,13 @@ function CuttingBody({
   const compareFor = withheld ? undefined : onCompare;
   const stored = graphOrDefault(id, graph);
   const drawn: GraphType = offered.includes(stored) ? stored : (offered[0] ?? 'table');
+  // Held from this reader (ADR 0348): never asked for this role, refused by the gateway, or a till
+  // answered salesWithheld. Every drawing says that one sentence, so "Draw as", compare and grain
+  // are not offered: a choice that cannot draw is no choice (r115 reports-7). `drawn` is kept, so
+  // the card keeps its slot and the reader's stored drawing is not overwritten.
+  const heldFromReader =
+    !!register?.failure?.forbidden || (readsRegister(spec) && answer !== undefined && !!viewOf(answer).withheld);
+  const pickable = heldFromReader ? [] : offered;
 
   // One body, two places: the sheet, and the flat view (working open).
   // The flat view passes its own bars-and-line choice (view-only, kept across
@@ -667,7 +674,7 @@ function CuttingBody({
       />
     );
   // A till kept from this reader's role has nothing to lay beside a prior.
-  const compareHeld = spec.takesWindow && readsRegister(spec) && answer !== undefined && !!viewOf(answer).withheld;
+  const compareHeld = spec.takesWindow && heldFromReader;
   const compareOn = compareHeld ? undefined : compareFor;
   // A withheld till draws nothing, so it offers no grain either.
   // The running total is always by day (r114 g3): a grain pill beside it would change nothing.
@@ -735,7 +742,7 @@ function CuttingBody({
       windowLine={[headLine, flatOnly ? NOT_ON_SHEET : null]
         .filter(Boolean)
         .join(' ')}
-      graphs={offered}
+      graphs={pickable}
       initialGraph={drawn}
       initialComboPick={comboPick}
       renderBody={(g, combo) => bodyFor(g, true, combo)}
@@ -852,7 +859,7 @@ function CuttingBody({
               ))}
             </select>
           </label>
-          {offered.length > 0 ? (
+          {pickable.length > 0 ? (
             <label className="rp-field">
               <span className="rp-eyebrow">
                 <GraphIcon graph={drawn} /> Draw as
@@ -863,14 +870,14 @@ function CuttingBody({
                 value={drawn}
                 onChange={(e) => onGraph(e.target.value as GraphType)}
               >
-                {offered.map((g) => (
+                {pickable.map((g) => (
                   <option key={g} value={g}>
                     {GRAPH_LABEL[g]}
                   </option>
                 ))}
               </select>
             </label>
-          ) : (
+          ) : heldFromReader ? null : (
             <p className="rp-cap">Not drawn — this cutting has no register behind it.</p>
           )}
           <p className="rp-cap">
