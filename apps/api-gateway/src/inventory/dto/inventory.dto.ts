@@ -504,6 +504,14 @@ export class BulkCreateInventoryItemsDto {
   @IsOptional()
   @IsBoolean()
   createOnly?: boolean;
+
+  // r115 (DD-r114-21): the sheet's file name, kept on its goods_imports row so
+  // the house can tell which sheet it is taking back.
+  @ApiPropertyOptional({ description: "The sheet's file name (createOnly only)" })
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  fileName?: string;
 }
 
 export class BulkInventoryLineResultDto {
@@ -557,6 +565,11 @@ export class BulkCreateInventoryResultDto {
 
   @ApiProperty({ description: "Lines that failed" })
   failed: number;
+
+  @ApiPropertyOptional({
+    description: "createOnly: the sheet's id, for POST /goods-imports/:importId/take-back (7 days)",
+  })
+  importId?: string;
 
   @ApiProperty({
     description: "createOnly lines left alone because the house already keeps the good",

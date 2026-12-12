@@ -48,7 +48,8 @@ describe("bulk receive, createOnly: the sheet's stated cost (ADR 0405)", () => {
             return { eq: async () => ({ error: null }) };
           },
           insert: (payload: Record<string, any>) => {
-            inserts.push(payload);
+            // r115: the sheet's goods_imports row is pinned in goods-imports-take-back.spec.
+            if (table !== "goods_imports") inserts.push(payload);
             return {
               select: () => ({
                 single: async () => ({ data: { id: "inv-new" }, error: null }),

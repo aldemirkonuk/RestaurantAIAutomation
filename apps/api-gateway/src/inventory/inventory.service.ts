@@ -1553,6 +1553,31 @@ export class InventoryService {
         ? await readHouseMoneyCode(this.dbService.getClient(), restaurantId)
         : null;
 
+    // r115 (DD-r114-21): a sheet is one goods_imports row, so the goods it
+    // creates can be taken back together. Written before any line, and a
+    // failed write refuses the whole request: a good the house could not take
+    // back with its sheet is never made.
+    let importId: string | null = null;
+    if (dto.createOnly === true) {
+      const { data: imp, error: impError } = await this.dbService
+        .getClient()
+        .from("goods_imports")
+        .insert({
+          restaurant_id: restaurantId,
+          actor_user_id: actorUserId,
+          file_name: dto.fileName ?? null,
+        })
+        .select("id")
+        .single();
+      if (impError || !imp?.id) {
+        throw new HttpException(
+          "The sheet could not be started just now, so nothing was added. Try again.",
+          HttpStatus.SERVICE_UNAVAILABLE,
+        );
+      }
+      importId = imp.id;
+    }
+
     for (let index = 0; index < dto.items.length; index++) {
       const line = dto.items[index];
       const wineName =
@@ -1570,6 +1595,7 @@ export class InventoryService {
           housePar,
           dto.createOnly === true,
           houseMoney,
+          importId,
         );
         // A NEW row's price goes through the one writer, by the person
         // (receiveBulkLine no longer puts it in the insert). An existing
@@ -1632,6 +1658,7 @@ export class InventoryService {
       reactivated: tally("reactivated"),
       failed: tally("failed"),
       skipped: tally("skipped_existing") + tally("skipped_removed"),
+      ...(importId ? { importId } : {}),
       results,
     };
 
@@ -1735,6 +1762,7 @@ export class InventoryService {
     housePar?: number,
     createOnly = false,
     houseMoney: string | null = null,
+    importId: string | null = null,
   ): Promise<{ status: string; inventoryId: string; costKept?: boolean }> {
     const client = this.dbService.getClient();
     const qty = createOnly ? 0 : (line.stockLive ?? 0);
@@ -1812,6 +1840,9 @@ export class InventoryService {
         insertData.stated_cost = line.statedCost;
         insertData.stated_cost_currency = houseMoney;
       }
+      // r115: the sheet that made it, so it can be taken back with the sheet.
+      // Only a created good carries it; a skipped one returned above.
+      if (createOnly && importId) insertData.import_id = importId;
 
       // The venue's own label wins (ADR 0130). This used to read the library
       // row's name and store THAT, which is how "House White Wine" came back
