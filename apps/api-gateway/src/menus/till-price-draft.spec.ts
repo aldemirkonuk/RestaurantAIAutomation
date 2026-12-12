@@ -5,6 +5,8 @@ import { MenuVersionsController } from "./menus.controller";
 import { OrganizationsService } from "../organizations/organizations.service";
 import { NOT_COPIED } from "./menu-copy";
 import { SKIP_AGREES, SKIP_GONE, SKIP_SIZES, SKIP_TWO_PRICES, SKIP_UNPAIRED, tillPricesIntoDraft } from "./till-price-draft";
+// r115: its own line too, for the same merge reason.
+import { NOTHING_TAKES_IT } from "./till-price-draft";
 import { TillPriceDraftDto } from "./dto/till-price-draft.dto";
 import type { TillPriceLine, TillPrices } from "./till-price-check";
 
@@ -235,6 +237,44 @@ describe("tillPricesIntoDraft", () => {
     ]);
     // The current menu is not written.
     expect(f.tables.menu_items.filter((r) => r.menu_id === CURRENT).map((r) => r.bottle_price)).toEqual([230, 210]);
+  });
+
+  it("r115: when every planned line moved or left between the plan and the copy, it refuses in words (409) and makes nothing", async () => {
+    const f = fakeDb({ restaurant_menus: [menuRow()], menu_items: [line(1), line(2)] });
+    // Concurrent writers: right after the plan's read, Wine 1's bottle moves 210 -> 230 and Wine 2 leaves the menu.
+    const from = f.db.from.bind(f.db);
+    let reads = 0;
+    (f.db as { from: (t: string) => any }).from = (table: string) => {
+      const q = from(table);
+      if (table !== "menu_items") return q;
+      const then = q.then.bind(q);
+      q.then = (resolve: (v: unknown) => unknown) =>
+        then((v: unknown) => {
+          if (++reads === 1) f.tables.menu_items = [{ ...f.tables.menu_items[0], bottle_price: 230 }];
+          return resolve(v);
+        });
+      return q;
+    };
+    const err = await tillPricesIntoDraft(f.db, {
+      restaurantId: HOUSE,
+      userId: "u-1",
+      menuId: CURRENT,
+      lineIds: [id(1), id(2)],
+      till: till([tillLine(1, 22050), tillLine(2, 22050)]),
+      probe: null,
+      timezone: "Europe/Istanbul",
+      now: new Date("2026-12-07T09:00:00Z"),
+    }).catch((e) => e);
+    expect(reads).toBeGreaterThanOrEqual(2);
+    expect(err).toBeInstanceOf(ConflictException);
+    expect(err.getResponse().message).toBe(NOTHING_TAKES_IT);
+    expect(err.getResponse().skipped).toEqual([
+      { menuItemId: id(1), name: "Wine 1", why: SKIP_MOVED },
+      { menuItemId: id(2), name: "Wine 2", why: SKIP_GONE },
+    ]);
+    // No draft row and no line: nothing was written anywhere.
+    expect(f.writes).toEqual([]);
+    expect(f.tables.restaurant_menus.map((m) => m.id)).toEqual([CURRENT]);
   });
 
   it("another house's menu is 404, and nothing is made", async () => {
