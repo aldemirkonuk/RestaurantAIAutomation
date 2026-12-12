@@ -4,7 +4,8 @@
  * file, and that includes two writers racing on one drink. Role (staff 403) and the EXIF strip are pinned in
  * drink-photo.spec.ts; here every stored object is checked for GPS as well.
  */
-import { DrinkPhotoService, PHOTO_BUCKET, PHOTO_NOT_STORED, SWAP_TRIES, photoUrlsOf } from "./drink-photo.service";
+import { posix } from "path";
+import { DrinkPhotoService, PHOTO_BUCKET, PHOTO_NOT_STORED, SWAP_TRIES, isOwnPhotoPath, photoUrlsOf } from "./drink-photo.service";
 import { hasGps, jpegWithGps, pngWithGps, webpWithGps } from "./drink-photo.testing";
 
 const HOUSE = "8f2b6a52-7c1e-4d0b-9a8e-2b9d7c1e4a10";
@@ -14,7 +15,8 @@ const B_DRINK = "1c0ffee0-0000-4000-8000-000000000002";
 const B_PATH = `${OTHER}/${B_DRINK}/b.webp`;
 
 type Row = { id: string; restaurant_id: string; photo_path: string | null; deleted_at: string | null };
-type Hooks = { beforeUpload?: () => Promise<void>; failUpdates?: number; failRemove?: boolean; alwaysMoved?: boolean };
+/** resolvesDots: a backend that resolves `..` in a key (a file store), so `A/x/../../B/y` IS B's object. */
+type Hooks = { beforeUpload?: () => Promise<void>; failUpdates?: number; failRemove?: boolean; alwaysMoved?: boolean; resolvesDots?: boolean };
 
 /** A service-key client over rows and a bucket of objects. */
 function store(hooks: Hooks = {}) {
@@ -51,6 +53,7 @@ function store(hooks: Hooks = {}) {
     };
     return q;
   };
+  const key = (p: string) => (hooks.resolvesDots ? posix.normalize(p) : p);
   const client: any = {
     from: () => query(),
     storage: {
@@ -65,11 +68,11 @@ function store(hooks: Hooks = {}) {
           },
           remove: async (paths: string[]) => {
             if (hooks.failRemove) return { data: null, error: { message: "storage down" } };
-            for (const p of paths) objects.delete(p);
+            for (const p of paths) objects.delete(key(p));
             return { data: [], error: null };
           },
           createSignedUrls: async (paths: string[]) => ({
-            data: paths.filter((p) => objects.has(p)).map((p) => ({ path: p, signedUrl: `https://signed/${p}` })),
+            data: paths.filter((p) => objects.has(key(p))).map((p) => ({ path: p, signedUrl: `https://signed/${key(p)}` })),
             error: null,
           }),
         };
@@ -188,5 +191,30 @@ describe("drink photo against a real-shaped bucket: no orphan, no lost photo", (
     expect(s.rows[1].photo_path).toBe(B_PATH);
     expect(s.objects.has(B_PATH)).toBe(true);
     expect([...(await photoUrlsOf(s.client, HOUSE, [DRINK, B_DRINK])).keys()]).toEqual([]);
+  });
+  // r113 drinks-r113-6, step 6: a row naming another house's file through `..` (the CHECK's `like house/drink/%` admits it)
+  // is never signed onto this house's read, and a replace or DELETE never removes that file, even on a store that resolves `..`.
+  it("a row path that climbs out of its drink is never signed, and the file it names is never removed", async () => {
+    const climb = `${HOUSE}/${DRINK}/../../${B_PATH}`;
+    const s = store({ resolvesDots: true });
+    s.rows[0].photo_path = climb;
+    // the fake really does resolve it to B's object, so only the shape test stands between A's read and B's file
+    expect(posix.normalize(climb)).toBe(B_PATH);
+    expect([...(await photoUrlsOf(s.client, HOUSE, [DRINK])).keys()]).toEqual([]);
+    await s.svc.put(HOUSE, DRINK, b64(webpWithGps()));
+    expect(s.objects.has(B_PATH)).toBe(true);
+    expect(s.drink()).toMatch(new RegExp(`^${HOUSE}/${DRINK}/[0-9a-f-]{36}\\.webp$`));
+    s.rows[0].photo_path = climb;
+    await s.svc.remove(HOUSE, DRINK);
+    expect(s.objects.has(B_PATH)).toBe(true);
+    expect(s.drink()).toBeNull();
+  });
+
+  it("only <house>/<this drink>/<one plain name>.<jpg|png|webp> is the drink's own path", () => {
+    const own = (p: unknown) => isOwnPhotoPath(p, HOUSE, DRINK);
+    expect(own(`${HOUSE}/${DRINK}/0b1e2c3d-0000-4000-8000-000000000009.jpg`)).toBe(true);
+    expect(own(`${HOUSE}/${DRINK}/a.png`)).toBe(true);
+    for (const bad of [null, 7, `${HOUSE}/${DRINK}/../../${B_PATH}`, `${HOUSE}/${DRINK}/x/../a.webp`, `${HOUSE}/${B_DRINK}/a.webp`, `${OTHER}/${DRINK}/a.webp`, `${HOUSE}/${DRINK}/a.gif`, `${HOUSE}/${DRINK}/.webp`, `${HOUSE}/${DRINK}/a.webp/`, `${HOUSE}/${DRINK}/`])
+      expect(own(bad)).toBe(false);
   });
 });

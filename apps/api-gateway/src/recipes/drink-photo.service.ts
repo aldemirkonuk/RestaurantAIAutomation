@@ -39,6 +39,17 @@ export const DRINK_NOT_THIS_HOUSE = "This drink is not on this house's list.";
 
 const logger = new Logger("DrinkPhoto");
 
+/**
+ * Only the shape put() writes is ever signed: `<house>/<this drink>/<name>.<ext>`, one plain file name, whatever the row says
+ * (r113 drinks-r113-6). A prefix test alone let `<house>/<drink>/../../<other house>/...` through, and the column's CHECK
+ * (`like restaurant_id/id/%`) does too; a storage backend that resolves `..` would then sign another house's file.
+ */
+export function isOwnPhotoPath(path: unknown, restaurantId: string, cocktailId: string): path is string {
+  if (typeof path !== "string") return false;
+  const head = `${restaurantId}/${cocktailId}/`;
+  return path.startsWith(head) && /^[A-Za-z0-9-]+\.(jpg|png|webp)$/.test(path.slice(head.length));
+}
+
 /** One drink's photo URL, or null when it has none or the read failed. */
 export async function photoUrlOf(client: SupabaseClient, restaurantId: string, cocktailId: string): Promise<string | null> {
   return (await photoUrlsOf(client, restaurantId, [cocktailId])).get(cocktailId) ?? null;
@@ -57,8 +68,7 @@ export async function photoUrlsOf(client: SupabaseClient, restaurantId: string, 
         .not("photo_path", "is", null);
       if (error) throw error;
       const rows = ((data ?? []) as Array<{ id: string; photo_path: string | null }>).filter(
-        // A path not under this house is never signed, whatever the row says.
-        (r) => typeof r.photo_path === "string" && r.photo_path.startsWith(`${restaurantId}/`),
+        (r) => isOwnPhotoPath(r.photo_path, restaurantId, r.id),
       );
       if (rows.length === 0) continue;
       const signed = await client.storage.from(PHOTO_BUCKET).createSignedUrls(
@@ -97,9 +107,16 @@ export class DrinkPhotoService {
     return data as { id: string; photo_path: string | null };
   }
 
-  /** The old file goes once the new one is the drink's; a failure there leaves an unreferenced file, never a lost photo. */
-  private async dropFile(path: string | null) {
+  /**
+   * The old file goes once the new one is the drink's; a failure there leaves an unreferenced file, never a lost photo.
+   * A path not of the drink's own shape is never removed (it could name another house's file).
+   */
+  private async dropFile(path: string | null, restaurantId: string, cocktailId: string) {
     if (!path) return;
+    if (!isOwnPhotoPath(path, restaurantId, cocktailId)) {
+      logger.warn(`drink photo path not of its own shape, left in storage (${cocktailId})`);
+      return;
+    }
     const { error } = await this.db.getClient().storage.from(PHOTO_BUCKET).remove([path]);
     if (error) logger.warn(`old drink photo not removed (${path}): ${error.message}`);
   }
@@ -134,17 +151,17 @@ export class DrinkPhotoService {
     try {
       old = await this.swap(restaurantId, cocktailId, path, read);
     } catch (err) {
-      await this.dropFile(path);
+      await this.dropFile(path, restaurantId, cocktailId);
       throw err;
     }
-    await this.dropFile(old);
+    await this.dropFile(old, restaurantId, cocktailId);
     return { photoUrl: await photoUrlOf(client, restaurantId, cocktailId) };
   }
 
   /** DELETE: the drink has no photo, and its file goes. */
   async remove(restaurantId: string, cocktailId: string): Promise<{ photoUrl: null }> {
     const read = (await this.houseDrink(restaurantId, cocktailId)).photo_path;
-    await this.dropFile(await this.swap(restaurantId, cocktailId, null, read));
+    await this.dropFile(await this.swap(restaurantId, cocktailId, null, read), restaurantId, cocktailId);
     return { photoUrl: null };
   }
 }
