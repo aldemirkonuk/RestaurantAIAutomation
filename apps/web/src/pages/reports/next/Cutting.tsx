@@ -63,6 +63,7 @@ import { CATALOGUE, graphOrDefault, type ViewCtx } from './rp-catalogue';
 import { DrawKey, useArrangeControls } from './rp-draw';
 import { readsRegister } from './rp-spec';
 import { compareOffered } from './rp-registers-trade';
+import { compareMode, type Compare } from './rp-spec';
 import { grainOf, grainsOffered, type Grain } from './rp-grain';
 import { cannotDraw, drawnRegister, type LastRead } from './rp-strip';
 import { naturalPx } from './rp-fit';
@@ -139,7 +140,8 @@ export function TillWindowPicker({
 }: {
   days: number;
   onChange: (d: number) => void;
-  compare?: boolean;
+  /** `true` is the window before, as callers wrote it before last year was offered (r114 g4). */
+  compare?: Compare;
   onCompare?: (on: boolean) => void;
   /** Called when a chip is hovered, focused or touched, before any click. */
   onWarm?: (d: number) => void;
@@ -151,6 +153,7 @@ export function TillWindowPicker({
   // gateway already allows 1–365 house days (`analytics.controller.ts`).
   const options = TILL_WINDOWS;
   const at = options.findIndex((d) => d === days);
+  const mode = compareMode(compare);
   // One thumb slides under the pressed window (transform only), so the window
   // changes with a movement the reader can follow instead of a hard swap. The
   // segments are equal-width so the thumb needs no measuring.
@@ -188,8 +191,8 @@ export function TillWindowPicker({
       <button
         type="button"
         className="rp-mini rp-ink rp-focus rp-no-drag rp-hit"
-        aria-pressed={compare}
-        onClick={() => onCompare(!compare)}
+        aria-pressed={mode === 'prior'}
+        onClick={() => onCompare(mode !== 'prior')}
       >
         Against the prior {days} days
       </button>

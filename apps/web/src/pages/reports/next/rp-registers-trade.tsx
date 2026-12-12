@@ -32,7 +32,7 @@ import {
   weekStart,
   weekdayIndex,
 } from './rp-format';
-import { analysis, arr, obj, str } from './rp-spec';
+import { analysis, arr, compareMode, obj, str, type Compare } from './rp-spec';
 import type { AnalysisView, Cat, CatSeries, Cell, MatrixSeries, Measure, TableSpec } from './rp-view';
 import { gapAtLastWholeDay, gapWords, runningOf } from './rp-running';
 import { halfWords, readStretch, stretchWords } from './rp-stretch';
@@ -218,6 +218,12 @@ export interface TillWindow {
   } | null;
   /** Set by `splitTill` when it held the prior back because the till's first check falls inside it: that day. */
   priorBeganAt?: string | null;
+  /**
+   * Only on a `compare=year` read (r114 g4): last year's same weeks as the gateway
+   * answered them, kept apart from `prior` (which `yearTill` fills from it), so a
+   * read drawn without compare never shows them. `refused`: the gateway's words.
+   */
+  year?: { prior: NonNullable<TillWindow['prior']>; since: string | null } | { refused: string } | null;
 }
 
 /**
@@ -447,9 +453,52 @@ export function priorSlots(w: TillWindow, shown: string[]): Array<number | null>
 }
 
 /** True when the till's card is drawing the compare answer ("Against the prior window") for this read. */
-export function tillAnswersCompare(data: unknown, ctx: { days: number; compare?: boolean }): boolean {
+export function tillAnswersCompare(data: unknown, ctx: { days: number; compare?: Compare }): boolean {
   if (!ctx.compare || data === undefined || data === null) return false;
-  return till.view(data as TillWindow, ctx).figures.some((f) => f.label === 'Against the prior window');
+  return till.view(data as TillWindow, ctx).figures.some((f) => f.label === AGAINST[compareMode(ctx.compare) ?? 'prior']);
+}
+
+/** The compare answer's label, by what the window is laid beside. */
+const AGAINST = { prior: 'Against the prior window', year: 'Against the same weeks last year' } as const;
+
+/**
+ * "Same weeks last year" (r114 g4) is one read, `?days=N&compare=year`, never a
+ * doubled one: the gateway moves the window back 364 days, 52 whole weeks, so
+ * every day meets its own weekday. Past 364 days the two would overlap, so the
+ * year is offered for windows up to that (7, 30 and 90 of the page's windows).
+ */
+export function yearOffered(days: number): boolean {
+  return days > 0 && days <= 364;
+}
+
+/** The read laid beside last year's same weeks: its `prior` is the gateway's, and a partly rung year is held back. */
+export function yearTill(w: TillWindow): TillWindow {
+  const y = w.year;
+  if (!y || 'refused' in y) return { ...w, prior: null };
+  if (y.since) return { ...w, prior: null, priorBeganAt: y.since };
+  return { ...w, prior: y.prior };
+}
+
+/** A `compare=year` answer's `prior` (and its `since`), or the gateway's refusal; null when it sent neither. */
+function yearOf(d: Record<string, unknown>): TillWindow['year'] {
+  if (typeof d.priorRefused === 'string') return { refused: d.priorRefused };
+  if (d.prior == null) return null;
+  const p = obj(d.prior);
+  const checks = num(p.checkCount);
+  return {
+    since: str(p.since) || null,
+    prior: {
+      from: str(p.from),
+      to: str(p.to),
+      revenue: num(p.revenue),
+      dailySeries: arr(p.dailySeries).map((r) => {
+        const n = num(r.checks);
+        // A day whose checks all came with no total stays unknown, as in the window (r112 reports).
+        return { date: str(r.date), revenue: n != null && n > 0 && num(r.pricedChecks) === 0 ? null : num(r.revenue), checks: n };
+      }),
+      unpriced: checks != null ? checks - (num(p.pricedCheckCount) ?? checks) : null,
+    },
+  };
 }
 
 const till = analysis<TillWindow>({
@@ -459,8 +508,11 @@ const till = analysis<TillWindow>({
   window: (ctx) => `the last ${ctx.days} days of POS checks`,
   // Comparing asks for twice the window and splits it here (DD-r104-22): no
   // gateway parameter, and a window that cannot be doubled offers no compare.
-  path: (rid, ctx) =>
-    `/analytics/pos-revenue/${rid}?days=${ctx.compare && compareOffered(ctx.days) ? ctx.days * 2 : ctx.days}`,
+  path: (rid, ctx) => {
+    const mode = compareMode(ctx.compare);
+    if (mode === 'year' && yearOffered(ctx.days)) return `/analytics/pos-revenue/${rid}?days=${ctx.days}&compare=year`;
+    return `/analytics/pos-revenue/${rid}?days=${mode === 'prior' && compareOffered(ctx.days) ? ctx.days * 2 : ctx.days}`;
+  },
   // The till's takings are a sales figure (ADR 0298 decision 9, ADR 0348):
   // staff keep the page, and this register is held back for them, never asked.
   readers: ['owner', 'manager'],
@@ -472,7 +524,7 @@ const till = analysis<TillWindow>({
   // With compare on, the card's Checks and Average come from the N-day read it shows
   // when compare is off (same key, so cached), never from the doubled read's days.
   shownPath: (rid, ctx) =>
-    ctx.compare && compareOffered(ctx.days) ? `/analytics/pos-revenue/${rid}?days=${ctx.days}` : null,
+    compareMode(ctx.compare) === 'prior' && compareOffered(ctx.days) ? `/analytics/pos-revenue/${rid}?days=${ctx.days}` : null,
   // Checks come from the N read only when it is the same read as the split's window: same
   // dates and same takings (the two reads are cached apart, up to a minute old). Otherwise a
   // dash, never a count for other days than the line's.
@@ -517,10 +569,13 @@ const till = analysis<TillWindow>({
         return { date: str(r.date), revenue: unpricedDay ? null : num(r.revenue), checks, pricedChecks };
       }),
       prior: null,
+      year: yearOf(d),
     };
   },
   view: (read, ctx) => {
-    const w = ctx.compare ? splitTill(read, ctx.days) : read;
+    const mode = compareMode(ctx.compare);
+    const w = mode === 'prior' ? splitTill(read, ctx.days) : mode === 'year' ? yearTill(read) : read;
+    const yearly = mode === 'year';
     const money = moneyIn(ctx.currency);
     // A role the page took for a manager, which the gateway reads as staff
     // (a demotion mid-session): the answer carries no figure, and saying "no
@@ -618,18 +673,30 @@ const till = analysis<TillWindow>({
     const shown = span.length > 0 ? span : w.dailySeries.map((d) => d.date);
     const prior = ctx.compare ? priorSlots(w, shown) : null;
     const notes: string[] = [];
+    const against = AGAINST[yearly ? 'year' : 'prior'];
+    // Last year is one read the gateway answers (r114 g4): said when it refused it, or did not send it.
+    if (yearly && !w.prior && !w.priorBeganAt)
+      notes.push(
+        read.year && 'refused' in read.year
+          ? read.year.refused
+          : 'The till answered without last year’s same weeks, so nothing is set against this window.',
+      );
+    if (yearly && w.prior)
+      notes.push(
+        `Set against ${shortDay(w.prior.from)} to ${shortDay(w.prior.to)} last year: 364 days back, so each weekday meets its own weekday. Holidays move, so one that fell in either span may have no match in the other.`,
+      );
     if (ctx.compare && w.priorBeganAt)
       figures.push({
-        label: 'Against the prior window',
+        label: against,
         value: EM,
-        note: `The till's first check is on ${shortDay(w.priorBeganAt)}, inside the window before this one, so there is no whole window to read against`,
+        note: `The till's first check is on ${shortDay(w.priorBeganAt)}, inside ${yearly ? 'the same weeks last year' : 'the window before this one'}, so there is no whole window to read against`,
       });
     if (ctx.compare && w.prior) {
       // Two sums over different coverage are not a rise or a fall: a check with
       // no total in either window leaves the percentage unsaid (r112 reports).
       const priorUnpriced = w.prior.unpriced ?? 0;
       const uneven = unpriced > 0 || priorUnpriced > 0;
-      if (uneven) notes.push(unevenWords(unpriced, priorUnpriced));
+      if (uneven) notes.push(unevenWords(unpriced, priorUnpriced, yearly));
       // Today is part-rung, and the prior's matching slot is a whole day: set against each other they read as
       // a fall that has not happened. The percent is worked over the days both windows have complete, so the
       // window's last day and the prior's last day are left out of it. A prior the till only partly covers
@@ -640,9 +707,13 @@ const till = analysis<TillWindow>({
       const before = w.prior.revenue != null ? w.prior.revenue - lastOf(w.prior.dailySeries, w.prior.to) : null;
       const pct = !uneven && now != null && before != null && before > 0 ? ((now - before) / before) * 100 : null;
       figures.push(
-        { label: `Prior ${w.days} days`, value: money(w.prior.revenue), note: 'No POS revenue recorded' },
         {
-          label: 'Against the prior window',
+          label: yearly ? `Same ${w.days} days last year` : `Prior ${w.days} days`,
+          value: money(w.prior.revenue),
+          note: 'No POS revenue recorded',
+        },
+        {
+          label: against,
           value: pct == null ? EM : `${pct > 0 ? '+' : ''}${pct.toFixed(1)}%`,
           note: 'Whole days only (today and its matching prior day are left out), and it needs takings in both windows',
         },
@@ -651,6 +722,7 @@ const till = analysis<TillWindow>({
     // Week or month bars (r109 g3): every day of the window inside its bucket,
     // so a long window is no longer drawn as the highest of each stretch.
     const grain = grainOf(ctx.grain, ctx.days);
+    const priorWords = yearly ? `the same ${w.days} days last year` : `the prior ${w.days} days`;
     const grained = grain !== 'day' && span.length > 0 ? bucketTill(span, w.dailySeries, grain) : null;
     const grainedCats = (b: NonNullable<typeof grained>): CatSeries => {
       const priorB =
@@ -663,7 +735,7 @@ const till = analysis<TillWindow>({
           ...(x.whole ? {} : { part: true }),
           ...(priorB ? { prior: priorB[i] } : {}),
         })),
-        ...(priorB ? { priorLabel: `the prior ${w.days} days, in the same ${grain}s` } : {}),
+        ...(priorB ? { priorLabel: `${priorWords}, in the same ${grain}s` } : {}),
         xLabel: grain,
         yLabel: 'taken',
         unit: 'taken',
@@ -694,7 +766,7 @@ const till = analysis<TillWindow>({
           full: byDate.has(date) ? shortDay(date) : `${shortDay(date)} · no check`,
           noCheck: !byDate.has(date),
         })),
-        ...(prior ? { priorLabel: `the prior ${w.days} days` } : {}),
+        ...(prior ? { priorLabel: priorWords } : {}),
         xLabel: 'day',
         yLabel: 'taken',
         unit: 'taken',

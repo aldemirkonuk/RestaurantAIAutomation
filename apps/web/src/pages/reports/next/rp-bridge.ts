@@ -93,8 +93,8 @@ const spanWords = (head: string, days: string[]): string =>
   days.length === 0 ? `${head}: no whole day` : `${head}: ${shortDay(days[0])} to ${shortDay(days[days.length - 1])}`;
 
 /** The sentence the till's figures give when two windows' checks are not covered alike. One wording, both places. */
-export function unevenWords(unpriced: number, priorUnpriced: number): string {
-  return `The change against the prior window is not stated: ${countOf(unpriced, 'check', 'checks')} in this window and ${countOf(priorUnpriced, 'check', 'checks')} in the prior carried no total, so the two takings do not cover the same checks.`;
+export function unevenWords(unpriced: number, priorUnpriced: number, yearly = false): string {
+  return `The change against ${yearly ? 'the same weeks last year' : 'the prior window'} is not stated: ${countOf(unpriced, 'check', 'checks')} in this window and ${countOf(priorUnpriced, 'check', 'checks')} in ${yearly ? 'last year’s' : 'the prior'} carried no total, so the two takings do not cover the same checks.`;
 }
 
 /** The weekday steps, or why there are none. `unpriced`: this window's checks with no total. */
