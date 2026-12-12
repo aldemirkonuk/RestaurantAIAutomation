@@ -63,6 +63,8 @@ const api = vi.hoisted(() => ({
   mintCurrencySeal: vi.fn(() => Promise.resolve('seal-currency' as string | null)),
   /** r109 g2: the coverage strip's read; held open so it says nothing in these tests. */
   saleCostCoverage: vi.fn(() => new Promise(() => {})),
+  /** r115-6: the under-cost row's read; held open the same way. */
+  getUnderCost: vi.fn(() => new Promise(() => {})),
 }));
 
 vi.mock('@/contexts/AuthContext', () => ({
@@ -120,6 +122,7 @@ vi.mock('../../../services/api/documents', async (importOriginal) => {
     },
   };
 });
+vi.mock('../../../services/api/posHub', () => ({ getUnderCost: api.getUnderCost }));
 vi.mock('../../../services/api/receiving', () => ({
   receivingApi: {
     listUnverified: () =>
@@ -307,13 +310,19 @@ describe('ReceiptsNext', () => {
     const { unmount } = render(<ReceiptsNext />, { wrapper });
     expect(await screen.findByTestId('sale-cost-coverage')).toBeTruthy();
     expect(api.saleCostCoverage).toHaveBeenCalledWith(7);
+    // r115-6: the under-cost row sits under it, for the same readers.
+    expect(screen.getByTestId('under-cost')).toBeTruthy();
+    expect(api.getUnderCost).toHaveBeenCalledWith(7, api.restaurantId);
     unmount();
     api.saleCostCoverage.mockClear();
+    api.getUnderCost.mockClear();
     api.role = 'staff';
     render(<ReceiptsNext />, { wrapper });
     await openFirstDoc();
     expect(screen.queryByTestId('sale-cost-coverage')).toBeNull();
     expect(api.saleCostCoverage).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('under-cost')).toBeNull();
+    expect(api.getUnderCost).not.toHaveBeenCalled();
   });
 
   it('edits a line in place and shows the recomputed tie-out immediately', async () => {

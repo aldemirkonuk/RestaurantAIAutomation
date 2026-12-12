@@ -79,6 +79,7 @@ import { ReceiptsSalesReport } from './ReceiptsSalesReport';
 import { SealedChangesPart } from './ReceiptsSealedChanges';
 import { RecipeImpactNote, recipeImpactKey } from './ReceiptsRecipeImpact';
 import { ReceiptsCoverage } from './ReceiptsCoverage';
+import { ReceiptsUnderCost } from './ReceiptsUnderCost';
 import { PurchasesByCategoryRow } from './ReceiptsPurchasesByCategory';
 import { DepositsHeldRow } from './ReceiptsDepositsHeld';
 import { readLaneRows, writeLaneRows } from './laneMemory';
@@ -2787,6 +2788,7 @@ export default function ReceiptsNext() {
 
         {/* r109 g2: how much of the till's drinks cost is exact; owners and managers only. */}
         {creditsOffered && <ReceiptsCoverage onOpen={select} />}
+        {creditsOffered && <ReceiptsUnderCost />}
 
         {/*
           AN OPEN DOCUMENT TAKES THE WIDTH (walk-through W3, 2026-10-01). Beside

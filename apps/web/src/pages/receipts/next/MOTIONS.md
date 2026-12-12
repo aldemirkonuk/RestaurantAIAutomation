@@ -10,6 +10,7 @@ Four motions from `src/lib/mudavym/motion.ts`. The founder named the first:
 | `rc-doc-settle` | `settle` | HOUSE · 320ms | the selected document's panel settling open |
 | `rc-ink` | `ink` | HOUSE · 160ms | queue-row and control hover/focus — one paper step, nothing translates |
 | `rc-close-month` | HoldToApprove `pour` fill at 700ms + `stamp` seal | linear 700ms (scaleX only) · spring 360ms | the owner's "Close <Month>" hold on the Verified lane (r112 invoices-r112-1): the fill is a transform; under reduced motion it is press-then-press and nothing animates; the closed month's words swap in place and the row leaves on refetch with no exit animation |
+| `rc-under-cost-rows` | WAAPI enter, house curve | cubic-bezier(0.16, 1, 0.3, 1) 180ms, 30ms stagger over the first 3 | the under-cost row's buttons opening on See (r115 invoices-r115-6): each 44 px row enters translateY -4 to 0 and opacity 0 to 1; entry only, they close with no exit; the figures snap (arithmetic never animates); reduced motion animates nothing, no opacity either. `ReceiptsUnderCost.test.tsx` pins both |
 
 Deliberate non-motions: tie-out changes after an edit swap TEXT, never
 animate — arithmetic moving smoothly would imply continuity a correction does
