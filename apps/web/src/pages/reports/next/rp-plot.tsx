@@ -1072,7 +1072,7 @@ function AcrossTick(props: {
       dy="0.32em"
       textAnchor="end"
       className="rp-across-tick"
-      fill="var(--ink-3)"
+      fill="var(--ink-4)"
       fontSize={TICK_PX}
       fontFamily={MONO}
     >
