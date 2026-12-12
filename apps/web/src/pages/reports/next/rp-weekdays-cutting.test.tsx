@@ -1,7 +1,7 @@
 /**
  * "Only these weekdays" on the till (r115 reports-g1): the till's view draws
- * only the picked days on line, bars, area, bars-and-a-line and table; the
- * heat map, running total and bridge are not offered; the 7-day trail is
+ * only the picked days on line, bars, area, bars-and-a-line, table and the
+ * heat map's rows; running total and bridge are not offered; the 7-day trail is
  * hidden; the prior is drawn only against last year's same weeks; the chips
  * sit in the till controls and the link carries wd.
  */
@@ -68,13 +68,15 @@ describe('the till draws only the picked weekdays', () => {
     expect(JSON.stringify(s)).toContain(taken.toLocaleString('en-US'));
   });
 
-  it('[REVERT-FAILS] the heat map, running total and bridge are not offered; the table keeps the picked days', () => {
+  it('[REVERT-FAILS] the running total is not offered; the heat map and the table keep the picked days', () => {
     const view = till.view(read(raw()), { days: 90, currency: 'USD', weekdays: FRI_SAT });
-    expect(cannotDraw(view, 'heatmap')).toBe(true);
     expect(cannotDraw(view, 'running')).toBe(true);
+    expect(view.matrix!.rows).toEqual(['Fri', 'Sat']);
+    expect(view.matrix!.cells).toHaveLength(25);
     expect(view.table!.rows).toHaveLength(25);
     const off = till.view(read(raw()), { days: 90, currency: 'USD' });
-    expect(cannotDraw(off, 'heatmap')).toBe(false);
+    expect(cannotDraw(off, 'running')).toBe(false);
+    expect(off.matrix!.rows).toHaveLength(7);
   });
 
   it('[REVERT-FAILS] the window before is said, not drawn: its slot i is another weekday', () => {

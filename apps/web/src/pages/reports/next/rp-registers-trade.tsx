@@ -918,9 +918,13 @@ const till = analysis<TillWindow>({
       get cats() {
         return getCats();
       },
-      // Filtered, the heat map, the running total and the bridge are not offered: each reads every weekday.
+      // Filtered (r115 g1): the heat map keeps only the picked weekdays' rows; the running total and the
+      // bridge sum every weekday, so they are not offered.
       get matrix() {
-        return picked ? undefined : getMatrix();
+        const m = getMatrix();
+        if (!picked) return m;
+        const rows = picked.map((i) => WEEKDAY_SHORT[i] as string);
+        return { ...m, rows, cells: m.cells.filter((c) => rows.includes(c.row)) };
       },
       get running() {
         return picked ? undefined : getRunning();

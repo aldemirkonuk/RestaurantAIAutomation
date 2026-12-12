@@ -658,10 +658,7 @@ function CuttingBody({
     const v = viewOf(answer);
     if (v.say) return spec.graphs;
     // "What moved it" only while something is compared (r114 g2).
-    // The heat map is not offered while the till draws only some weekdays (r115 g1).
-    return spec.graphs.filter(
-      (g) => !((g === 'combo' || g === 'running' || g === 'bridge' || g === 'heatmap') && cannotDraw(v, g)),
-    );
+    return spec.graphs.filter((g) => !((g === 'combo' || g === 'running' || g === 'bridge') && cannotDraw(v, g)));
   })();
   // A withheld till is not compared: there is no window to lay a prior beside.
   const withheld = spec.takesWindow && (answer as { salesWithheld?: boolean } | undefined)?.salesWithheld === true;
