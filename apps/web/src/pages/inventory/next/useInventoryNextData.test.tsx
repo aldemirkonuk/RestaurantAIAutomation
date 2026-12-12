@@ -25,6 +25,7 @@ const m = vi.hoisted(() => ({
   docs: vi.fn(),
   deliveries: vi.fn(),
   providers: { data: [], isError: false } as Record<string, unknown>,
+  useCounts: vi.fn(),
 }));
 
 vi.mock('../../../contexts/AuthContext', () => ({
@@ -64,11 +65,16 @@ vi.mock('../../../services/api/orders', async (orig) => ({
   ...(await orig<Record<string, unknown>>()),
   fetchDeliveriesToName: m.deliveries,
 }));
+vi.mock('../../../services/api/inventory', async (orig) => ({
+  ...(await orig<Record<string, unknown>>()),
+  getUseCounts: (...args: unknown[]) => m.useCounts(...args),
+}));
 vi.mock('../../../lib/spotCountOutbox', () => ({
   pendingSpotCountCount: vi.fn(async () => 0),
   watchSpotCountOutbox: () => () => undefined,
 }));
 
+import { matchesSearch, recipeNoteOf, searchHit } from './useInventoryNextData';
 import { chipMatch, countedArriving, priceBasisUnstated, priceMovePct, priceSignalsHaveBasis, priceSignalsReadable, readSentence, suggestedToPar, toRow, useInventoryNextData, type InvRow } from './useInventoryNextData';
 import type { ItemOnOrder, ItemOpenOrder } from '../../../services/api/inventory';
 import { toParNote } from './OnOrder';
@@ -89,7 +95,8 @@ beforeEach(() => {
   m.role = 'owner';
   m.items = [];
   m.providers = { data: [], isError: false };
-  for (const f of [m.winesRefetch, m.listRefetch, m.currency, m.advice, m.docs, m.deliveries]) f.mockReset();
+  for (const f of [m.winesRefetch, m.listRefetch, m.currency, m.advice, m.docs, m.deliveries, m.useCounts]) f.mockReset();
+  m.useCounts.mockResolvedValue({ counts: {} });
   m.currency.mockResolvedValue({ readable: true, code: 'EUR' });
   m.advice.mockResolvedValue({ wines: [], target: { set: false }, locks: { readable: true } });
   m.docs.mockResolvedValue([]);
@@ -455,5 +462,73 @@ describe('suggestedToPar takes off what is already on its way (r110 g5)', () => 
     expect(suggestedToPar(gin, ready([o('a', 'CONFIRMED', 5, 'bottle', 5)], [], 5))).toBe(1);
     expect(suggestedToPar({ stock: 4, par: null } as InvRow, ready([], [], 0))).toBeNull();
     expect(suggestedToPar({ stock: null, par: 10 } as InvRow, ready([], [], 0))).toBeNull();
+  });
+});
+
+describe('search finds goods by the recipe that uses them (r114 inventory-g4)', () => {
+  const good = (id: string, name: string, over: Partial<InvRow> = {}) =>
+    ({ id, name, libraryName: null, producer: null, grape: null, type: null, kind: null, vintage: null, zones: [], ...over }) as unknown as InvRow;
+  const zn = () => null;
+  const used: Record<string, string[]> = { gin: ['Negroni', 'Gin Sour'], campari: ['Negroni'], anise: ['Rakı Buzlu'], lime: [] };
+  const names = (id: string) => used[id] ?? [];
+
+  it("'negroni' matches the gin row through its recipe, and says which", () => {
+    expect(matchesSearch(good('gin', 'London Dry Gin'), 'negroni', zn, names)).toBe(true);
+    expect(searchHit(good('gin', 'London Dry Gin'), 'negroni', zn, names)).toEqual({ via: ['Negroni'] });
+    expect(matchesSearch(good('lime', 'Lime'), 'negroni', zn, names)).toBe(false);
+  });
+
+  it("'raki' matches a recipe named 'Rakı', by the same fold as a good's own name", () => {
+    expect(searchHit(good('anise', 'Anise seed'), 'raki', zn, names)).toEqual({ via: ['Rakı Buzlu'] });
+  });
+
+  it('a row its own fields match carries no recipe note', () => {
+    expect(searchHit(good('gin', 'London Dry Gin'), 'gin', zn, names)).toEqual({ via: [] });
+    expect(recipeNoteOf([])).toBeUndefined();
+  });
+
+  it('every word must be found, in its own fields or its recipes: "gin negroni" finds gin, "lime negroni" finds nothing', () => {
+    expect(searchHit(good('gin', 'London Dry Gin'), 'gin negroni', zn, names)).toEqual({ via: ['Negroni'] });
+    expect(matchesSearch(good('lime', 'Lime'), 'lime negroni', zn, names)).toBe(false);
+  });
+
+  it('names the first matching recipe and +N for more', () => {
+    expect(searchHit(good('gin', 'Gordon'), 'r', zn, names)).toEqual({ via: [] }); // its own name holds the r
+    expect(searchHit(good('gin', 'Plymouth'), 'r', zn, names)).toEqual({ via: ['Negroni', 'Gin Sour'] });
+    expect(recipeNoteOf(['Negroni'])).toBe('In Negroni');
+    expect(recipeNoteOf(['Negroni', 'Gin Sour', 'Martinez'])).toBe('In Negroni +2');
+  });
+
+  it('an unread recipe map matches only the good\'s own fields', () => {
+    expect(matchesSearch(good('gin', 'London Dry Gin'), 'negroni', zn, null)).toBe(false);
+    expect(matchesSearch(good('gin', 'London Dry Gin'), 'negroni', zn)).toBe(false);
+    expect(matchesSearch(good('gin', 'London Dry Gin'), 'london', zn, null)).toBe(true);
+  });
+
+  it('the hook names each good\'s recipes from the one use-counts read', async () => {
+    m.useCounts.mockResolvedValue({
+      counts: { gin: 2, campari: 1 },
+      recipes: { 'cocktail_id:n': 'Negroni', 'dish_id:s': 'Gin-cured salmon' },
+      usedBy: { gin: ['cocktail_id:n', 'dish_id:s'], campari: ['cocktail_id:n'] },
+    });
+    const { result } = mount();
+    await waitFor(() => expect(result.current.recipesRead).toBe('ready'));
+    expect(result.current.recipeNamesOf!('gin')).toEqual(['Negroni', 'Gin-cured salmon']);
+    expect(result.current.recipeNamesOf!('lime')).toEqual([]);
+    expect(m.useCounts).toHaveBeenCalledTimes(1);
+  });
+
+  it('a failed use-counts read is unread for the search, never an empty map', async () => {
+    m.useCounts.mockRejectedValue(new Error('503'));
+    const { result } = mount();
+    await waitFor(() => expect(result.current.recipesRead).toBe('unread'));
+    expect(result.current.recipeNamesOf).toBeNull();
+  });
+
+  it('a gateway that sends counts without names is unread for the search', async () => {
+    m.useCounts.mockResolvedValue({ counts: { gin: 2 } });
+    const { result } = mount();
+    await waitFor(() => expect(result.current.recipesRead).toBe('unread'));
+    expect(result.current.recipeNamesOf).toBeNull();
   });
 });
