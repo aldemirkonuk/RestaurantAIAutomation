@@ -94,15 +94,14 @@ describe('a note on a thread', () => {
     expect(first!.closest('[data-letter-id]')).toBeNull();
   });
 
-  it('staff read the notes, write none, and delete none but their own', async () => {
+  it('staff see no note at all, even when a gateway still serves them (DD-r114-10)', async () => {
     auth.current = { user: { role: 'staff', restaurantId: 'r1' }, activeRestaurantId: 'r1', activeRole: 'staff' };
-    (thread.page.notes as MailThreadNote[])[1] = note('n2', '2026-11-27T12:00:00Z', { mine: true });
     mount();
-    const notes = await screen.findAllByTestId('mail-note');
-    expect(notes).toHaveLength(2);
+    await screen.findByText(/Friday order/);
+    expect(screen.queryAllByTestId('mail-note')).toHaveLength(0);
+    expect(document.querySelectorAll('[data-note-id]')).toHaveLength(0);
     expect(screen.queryByTestId('mail-note-writer')).toBeNull();
-    expect(within(notes[0]!).queryByTestId('mail-note-delete')).toBeNull();
-    expect(within(notes[1]!).getByTestId('mail-note-delete')).toBeInTheDocument();
+    expect(order()).toEqual(['in1', 'o1']);
   });
 
   it('an owner keeps a note under the thread and its person; it shows at once and fades in', async () => {
