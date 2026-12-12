@@ -42,6 +42,9 @@ export default function ListKpiCards({ drinks, truncated, figures, tax, seesMone
   const reading = (id: string, label: string): Card => ({ id, label, figure: READING, said: '', known: false });
 
   // (3) Serves sold, every role: the house's own sum of its list, given on its own line.
+  const perDrink = sold.status === 'read' ? Object.values(sold.data.drinks) : [];
+  const servesCounted = Math.round(perDrink.reduce((n, d) => n + Math.max(0, d.sold), 0) * 1000) / 1000;
+  const refundsNet = perDrink.some((d) => d.sold < 0);
   const servesCard: Card =
     sold.status === 'reading'
       ? reading('sold', 'Serves sold, 30 days')
@@ -53,10 +56,13 @@ export default function ListKpiCards({ drinks, truncated, figures, tax, seesMone
           : {
             id: 'sold',
             label: 'Serves sold, 30 days',
-            figure: say(sold.data.totals.sold),
+            // One rule with the pour and margin cards ("Over X of Y serves sold"): each drink counts at least 0, so a
+            // refund nets within its own drink and never takes a serve off another's (r114 drinks).
+            figure: say(servesCounted),
             known: true,
             said: [
               `${say(sold.data.totals.given)} given`,
+              refundsNet ? 'refunds net within each drink' : null,
               sold.data.totals.unreadLines > 0
                 ? `${sold.data.totals.unreadLines} till ${plural(sold.data.totals.unreadLines, 'line', 'lines')} could not be read`
                 : null,

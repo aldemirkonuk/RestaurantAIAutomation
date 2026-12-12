@@ -156,3 +156,23 @@ describe('every till line unreadable (r114 drinks)', () => {
     expect(screen.getByTestId('kpi-pour').textContent).toContain('no serve could be counted');
   });
 });
+
+/* r114 drinks: the Serves sold card and the pour card's "Over X of Y serves sold" are one number. */
+describe('a drink that nets negative (r114 drinks)', () => {
+  it('Serves sold clamps each drink at 0 like the other cards, and says refunds net per drink', async () => {
+    h.get.mockImplementation(async (url: string) => {
+      if (url === `/recipes/${RID}/cocktails/sold`) {
+        return { data: { readable: true, zone: 'UTC', from: '2026-11-08', to: '2026-12-07', drinks: { a: s(-1), b: s(100) }, totals: { sold: 99, given: 0, unreadLines: 0 }, buttons: 2, source: '' } };
+      }
+      if (url === `/recipes/${RID}/drinks/loose-lines`) return { data: { lineCount: 0, drinkCount: 0, groups: [], drinks: [] } };
+      if (url === '/settings/currency') return { data: { readable: false, reason: 'x' } };
+      throw new Error(`unexpected GET ${url}`);
+    });
+    mount(true);
+    await waitFor(() => expect(screen.getByTestId('kpi-pour').textContent).toContain('Over 100 of 100 serves sold'));
+    const sold = screen.getByTestId('kpi-sold').textContent ?? '';
+    expect(sold).toContain('100');
+    expect(sold).not.toContain('99');
+    expect(sold).toContain('refunds net within each drink');
+  });
+});
