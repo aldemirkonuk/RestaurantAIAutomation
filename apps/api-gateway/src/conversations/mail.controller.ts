@@ -24,6 +24,7 @@ import { MailService } from "./mail.service";
 import { isDecider, MailHoldersService } from "./mail-holders.service";
 import { IsBoolean, IsOptional, IsString, IsUUID, MaxLength } from "class-validator";
 import type { RefileResult } from "./mail.refile";
+import type { MailWritersAnswer } from "./mail.writing";
 import type {
   MailPeopleNoReplyAnswer,
   MailPeopleUndoAnswer,
@@ -256,6 +257,36 @@ export class MailController {
         userId: user?.userId ?? null,
       })
       .then((page) => (this.holders ? this.holders.onThread(houseId, user?.userId, page) : page));
+  }
+
+  // "Mia is writing a reply" (r114 mail-gap g3). A warning, never a lock.
+  @Post("thread/writing")
+  @HttpCode(200)
+  @ApiOperation({ summary: "The reply composer is open on this thread: beat every 20 s (owner or manager)" })
+  writingBeat(
+    @CurrentUser() user: AuthUser,
+    @CurrentUser("role") role: string | null,
+    @Body() body?: { key?: unknown },
+  ) {
+    return this.mail.writingBeat(houseOf(user), role, user?.userId, body?.key, false);
+  }
+
+  @Delete("thread/writing")
+  @ApiOperation({ summary: "The reply composer on this thread closed or sent" })
+  @ApiQuery({ name: "key", required: true })
+  writingStop(
+    @CurrentUser() user: AuthUser,
+    @CurrentUser("role") role: string | null,
+    @Query("key") key?: string,
+  ) {
+    return this.mail.writingBeat(houseOf(user), role, user?.userId, key, true);
+  }
+
+  @Get("thread/writing")
+  @ApiOperation({ summary: "Who else is writing a reply on this thread now (a beat under 45 s old)" })
+  @ApiQuery({ name: "key", required: true })
+  writers(@CurrentUser() user: AuthUser, @Query("key") key?: string): Promise<MailWritersAnswer> {
+    return this.mail.writers(houseOf(user), user?.userId, key);
   }
 
   @Post("thread/hold")

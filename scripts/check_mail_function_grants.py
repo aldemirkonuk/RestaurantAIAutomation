@@ -168,7 +168,7 @@ for k, v in sorted(created.items()):
 # Mail TABLES the browser must never reach (r111 mail-gap g2): row level
 # security on, every privilege revoked from PUBLIC, anon and authenticated,
 # and never granted back to them by a later migration.
-MAIL_TABLES = ("mail_thread_holders",)
+MAIL_TABLES = ("mail_thread_holders", "mail_thread_writers")
 alltext = {os.path.basename(f)[:14]: strip(Path(f).read_text()) for f in files}
 for table in MAIL_TABLES:
     made = [v for v, t in alltext.items() if re.search(rf"CREATE\s+TABLE(?:\s+IF\s+NOT\s+EXISTS)?\s+public\.{table}\b", t, re.I)]
