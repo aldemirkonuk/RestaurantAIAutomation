@@ -139,6 +139,32 @@ describe("rereadMissedPages", () => {
     expect((await svc.rereadStatus(HOUSE, DRAFT)).state).toBe("done");
   });
 
+  it("a line the first read had, since corrected in review or read with more by the second pass, is not added again", async () => {
+    // The first read (kept unedited in `extraction`) had Wine 2 at 202 and a Barolo with no producer, both on page 8.
+    const extraction = [
+      { name: "Wine 2", bottle_price: 202, printed_page: 8 },
+      { name: "Barolo", vintage: 2016, bottle_price: 480, printed_page: 8 },
+    ];
+    // Review changed the price of one and the name of the other.
+    const lines = [kept(2, { bottle_price: 250, printed_page: 8 }), kept(3, { name: "Barolo 2016", vintage: 2016, bottle_price: 480, printed_page: 8 })];
+    const { svc, f, persist, settle } = setup({
+      menus: [draft({ extraction })],
+      lines,
+      read: async () => ({
+        items: [
+          { name: "Wine 2", bottle_price: 202, printed_page: 2 },
+          { name: "Barolo", producer: "Conterno", vintage: 2016, bottle_price: 480, printed_page: 2 },
+        ],
+        warnings: [],
+      }),
+    });
+    await svc.rereadMissedPages(HOUSE, "u-1", DRAFT);
+    await settle();
+    expect(persist).not.toHaveBeenCalled();
+    expect(f.tables.menu_items).toHaveLength(2);
+    expect(f.tables.restaurant_menus[0].reread_outcome).toMatchObject({ state: "done", added: 0, same: 2 });
+  });
+
   it("a failed re-read leaves every reviewed line and warning as it was, and never sets read_state", async () => {
     const { svc, s, f, settle } = setup({ read: async () => Promise.reject(new Error("model refused")) });
     const before = JSON.parse(JSON.stringify(f.tables.menu_items));
