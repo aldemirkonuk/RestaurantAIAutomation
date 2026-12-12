@@ -5148,7 +5148,7 @@ describe("MenusService.importMenuFromUrl -- a menu read from a link (r110 menu-r
     return { tables, reads, service };
   }
 
-  it("a web page is read as its visible text, kept as text, and the version remembers the link after redirects", async () => {
+  it("a web page is read as its visible text, kept as text, and the version remembers the link as pasted", async () => {
     const { tables, reads, service } = wire({ bytes: Buffer.from(PAGE), kind: "html", finalUrl: "https://menu.example/wines" });
     const r = await service.importMenuFromUrl("rest-1", "user-1", "https://menu.example/");
     expect(r.reading).toBe(true);
@@ -5156,7 +5156,7 @@ describe("MenusService.importMenuFromUrl -- a menu read from a link (r110 menu-r
     expect(version).toMatchObject({
       restaurant_id: "rest-1",
       source_method: "scan",
-      source_url: "https://menu.example/wines",
+      source_url: "https://menu.example/",
       source_mime: "text/plain",
       name: "Menu from menu.example",
     });
@@ -5178,6 +5178,14 @@ describe("MenusService.importMenuFromUrl -- a menu read from a link (r110 menu-r
     await service.whenRead(r.menuId);
     expect(reads.text).toEqual([]);
     expect(reads.file).toEqual([pdf.toString("base64")]);
+  });
+
+  it("a link that redirects to a short-lived signed address keeps the link as pasted, so 'Check again' never fetches the dead token", async () => {
+    const pasted = "https://www.dropbox.com/s/abc/menu.pdf?dl=1";
+    const signed = "https://uc123.dl.dropboxusercontent.com/cd/0/get/token-1/file";
+    const { tables, service } = wire({ bytes: Buffer.from("%PDF-1.7 fake"), kind: "pdf", finalUrl: signed });
+    const r = await service.importMenuFromUrl("rest-1", "user-1", pasted);
+    expect(tables.restaurant_menus.find((m) => m.id === r.menuId)).toMatchObject({ source_url: pasted });
   });
 
   it("a page that shows no menu text is refused with its sentence, and nothing is kept or read", async () => {

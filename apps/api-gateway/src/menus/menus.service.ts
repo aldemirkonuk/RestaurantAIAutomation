@@ -1152,8 +1152,11 @@ export class MenusService {
       throw err;
     }
     const dto = { method: "scan", restaurantId, data: {} } as ImportMenuDto;
-    // The column holds 2048 characters (as the route takes); a longer redirect keeps the link as pasted.
-    const keptUrl = fetched.finalUrl.length <= 2048 ? fetched.finalUrl : url;
+    // The link is kept as pasted, for every kind of link: after redirects it can be a short-lived signed
+    // address (a Dropbox ?dl=1, a Drive download) that "Check again" could not read hours later. The fence
+    // still re-validates it on every fetch. The column holds 2048 characters; a longer paste keeps the
+    // address it landed on when that fits.
+    const keptUrl = url.length <= 2048 || fetched.finalUrl.length > 2048 ? url : fetched.finalUrl;
     // A sheet keeps the link as pasted: a published Google sheet redirects to a short-lived signed address
     // on googleusercontent.com, which "Check again" could not read a day later.
     if (fetched.kind === "sheet") return this.importSheetLink(restaurantId, userId, fetched, url);
