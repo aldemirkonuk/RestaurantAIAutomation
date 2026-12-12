@@ -48,6 +48,7 @@ import LearnSpecs from './recipe/LearnSpecs';
 import PlanPrep from './recipe/PlanPrep';
 import { COPY_CANNOT_CARRY, COPY_RECIPE_FAILED, copyFields, copyRefused, copySaid, type CopySource } from './recipe/copyDrink';
 import MenuDrinksOffer from './MenuDrinksOffer';
+import MenuClassCard from './recipe/MenuClassCard';
 import LooseLines from './recipe/LooseLines';
 import ListKpiCards from './recipe/ListKpiCards';
 import SwapGood from './recipe/SwapGood';
@@ -505,6 +506,8 @@ export default function CocktailRegister({
       {said ? <p className="cl-note" role="status" data-testid="cocktail-said">{said}</p> : null}
 
       {seesCost ? <MenuDrinksOffer /> : null}
+      {/* Star, Plowhorse, Puzzle, Dog from the till's 30 days (DD-r114-52); owners and managers. */}
+      <MenuClassCard seesCost={seesCost} />
       {/* Every drink's lines with no shelf good, in one queue (r108 drinks-g9); owners and managers. */}
       <LooseLines manages={manages} />
       {/* "At the bar" (r114 drinks-g2): mounted, from its own file, the first time it is pressed; it stays mounted and closed after. */}
