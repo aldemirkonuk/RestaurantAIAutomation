@@ -180,6 +180,10 @@
     "owner",
     "manager"
   ],
+  "GET /recipes/:restaurantId/drinks/menu-class (DishesController.drinkMenuClass)": [
+    "owner",
+    "manager"
+  ],
   "GET /auth/verify (AuthController.verifyToken)": "open",
   "POST /auth/register/restaurant (AuthController.registerRestaurant)": "open",
   "GET /auth/invite/:code (AuthController.getInvitePreview)": "open",

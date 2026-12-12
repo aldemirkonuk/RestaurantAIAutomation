@@ -227,6 +227,14 @@ export class DishesController {
     return this.dishes.drinkFigures(restaurantId, user?.role);
   }
 
+  @Get(":restaurantId/drinks/menu-class")
+  @UseGuards(RolesGuard)
+  @Roles("owner", "manager")
+  @ApiOperation({ summary: "Each till drink classed Star, Plowhorse, Puzzle or Dog from the last 30 days (owner/manager); every unknown is said, never classed" })
+  drinkMenuClass(@Param("restaurantId", ParseUUIDPipe) restaurantId: string) {
+    return this.dishes.drinkMenuClass(restaurantId);
+  }
+
   @Get(":restaurantId/drinks/cards")
   @ApiOperation({ summary: "Every drink with a current recipe as one printable card, for the spec book; carries no money for any role" })
   drinkCards(@Param("restaurantId", ParseUUIDPipe) restaurantId: string) {
