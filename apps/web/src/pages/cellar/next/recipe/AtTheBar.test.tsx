@@ -169,6 +169,17 @@ describe('At the bar', () => {
     expect(await screen.findByTestId('bar-unread')).toBeTruthy();
   });
 
+  it('a reopen whose read fails shows the unread alert and none of the last open\'s cards', async () => {
+    const view = await open();
+    expect(screen.getByTestId('bar-foot')).toBeInTheDocument();
+    view.rerender(<AtTheBar open={false} onClose={() => {}} shownIds={['a', 'b', 'c', 'd']} openId={null} />);
+    h.get.mockReset().mockRejectedValue(new Error('down'));
+    view.rerender(<AtTheBar open onClose={() => {}} shownIds={['a', 'b', 'c', 'd']} openId={null} />);
+    await screen.findByTestId('bar-unread');
+    expect(screen.queryByTestId('bar-sheet')).toBeNull();
+    expect(screen.queryByTestId('bar-foot')).toBeNull();
+  });
+
   it('under reduced motion nothing animates: Next swaps at once and getAnimations() is empty', async () => {
     reduced = true;
     await open();

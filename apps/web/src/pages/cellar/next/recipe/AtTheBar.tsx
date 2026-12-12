@@ -91,6 +91,10 @@ export default function AtTheBar({ open, onClose, shownIds, openId }: AtTheBarPr
     if (!open) return;
     if (!activeRestaurantId) return;
     const mine = ++ask.current;
+    // A reopen starts empty: the last open's cards (maybe another house's) never stand in for this read.
+    setCards([]);
+    setAt(0);
+    goal.current = 0;
     setRead('reading');
     setQuery('');
     dishesApi
@@ -213,7 +217,7 @@ export default function AtTheBar({ open, onClose, shownIds, openId }: AtTheBarPr
       eyebrow="The house’s own cards"
       title="At the bar"
       footer={
-        cards.length > 0 ? (
+        read === 'done' && cards.length > 0 ? (
           <div className="cl-bar-foot" data-testid="bar-foot">
             <button type="button" className="cl-btn cl-focus cl-bar-step" onClick={() => go('prev')} disabled={!canPrev} aria-label="Previous drink" data-testid="bar-prev">‹</button>
             <span className="cl-dim cl-num" data-testid="bar-count">{at + 1} of {cards.length}</span>
@@ -227,7 +231,7 @@ export default function AtTheBar({ open, onClose, shownIds, openId }: AtTheBarPr
       {read === 'unread' ? <p className="cl-note" role="alert" data-testid="bar-unread">{BAR_UNREAD}</p> : null}
       {read === 'done' && cards.length === 0 ? <p className="cl-note" data-testid="bar-empty">{BAR_EMPTY}</p> : null}
       {dims && read === 'done' ? <p className="cl-note" data-testid="bar-dim">{WAKE_DIM}</p> : null}
-      {cards.length > 0 && card ? (
+      {read === 'done' && cards.length > 0 && card ? (
         <div className="cl-bar" data-testid="bar-sheet">
           <div className="cl-bar-tools" data-noswipe>
             <MeasureChips value={measure} onChange={setMeasure} testId="bar-measure" />
