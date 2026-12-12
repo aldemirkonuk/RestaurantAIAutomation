@@ -280,6 +280,10 @@ export function threadHeading(
 export interface MailThreadRow {
   key: string;
   subject: string | null;
+  /** With no subject, the first letter's words (r114 mail-r113-3); absent from an older gateway. */
+  firstWords?: string | null;
+  /** The house has notes on this thread and no letter (r114 mail-r113-3); never sent to staff. */
+  notesOnly?: boolean;
   messageCount: number;
   /**
    * Letters that came or went (r28 mail gap 14): a draft or a queued letter
@@ -1307,6 +1311,11 @@ export function lastWriterWords(
   if (direction === 'outbound') return 'The house wrote last';
   return 'Nothing on it has been sent or received yet';
 }
+
+/** Line two of a thread the house has only notes on (r114 mail-r113-3). */
+/** Line one of that thread: it has no subject and no letter, so no title may claim a letter. */
+export const NOTES_ONLY_TITLE = 'Notes on this thread';
+export const NOTES_ONLY_WORDS = 'Only the house\u2019s notes \u2014 no letter on it yet';
 
 /**
  * What a person is called when the gateway sent no name (r104 mail-gap g3): a

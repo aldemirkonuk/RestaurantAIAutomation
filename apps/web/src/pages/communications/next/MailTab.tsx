@@ -67,6 +67,9 @@ import {
   waitingOn,
   type WaitingOn,
   lastWriterWords,
+  NOTES_ONLY_TITLE,
+  NOTES_ONLY_WORDS,
+  firstWords,
   houseMailboxStatus,
   MAIL_SEARCH_MAX,
   MAIL_HEADER_RESERVE,
@@ -85,7 +88,7 @@ import {
   unsentWords,
   unsentChipRefused,
   unsentChipText,
-  threadTitle,
+  threadHeading,
   type MailAnswer,
   type MailboxReader,
   type MailPersonRow,
@@ -603,7 +606,7 @@ function PersonThreads({
                     {t.waiting && <WaitingDot on={on} />}
                     <NewChip on={t.newToYou} />
                     <span style={{ fontWeight: 600, fontSize: 13, color: 'var(--ink-1, #211C16)', overflowWrap: 'anywhere' }}>
-                      {threadTitle(t.subject, person.name)}
+                      <ThreadRowTitle subject={t.subject} name={person.name} words={t.firstWords} notesOnly={t.notesOnly === true} />
                     </span>
                     {t.orderNumber && (
                       <span style={{ fontFamily: MONO, fontSize: 11, color: 'var(--ink-2, #4F473C)' }}>order {t.orderNumber}</span>
@@ -614,7 +617,7 @@ function PersonThreads({
                   </span>
                   <span data-testid="mail-thread-count" style={{ fontSize: 12, color: 'var(--ink-2, #4F473C)' }}>
                     {threadCountWords(t) && <>{threadCountWords(t)} · </>}
-                    {lastWriterWords(t.lastDirection, person.name, t.messageCount, mailKindOf(person))}
+                    {t.notesOnly ? NOTES_ONLY_WORDS : lastWriterWords(t.lastDirection, person.name, t.messageCount, mailKindOf(person))}
                     {t.backFromNotNow ? (
                       <span data-testid="thread-back-from-not-now"> · {BACK_FROM_NOT_NOW}</span>
                     ) : t.notNowUntil ? (
@@ -1491,5 +1494,35 @@ export function MailTab({
         canCheck={canReply}
       />
     </div>
+  );
+}
+
+/**
+ * A thread row's title (r114 mail-r113-3): the subject, or the first letter's
+ * words with a quiet "no subject line", as the thread's own header (#2683).
+ */
+function ThreadRowTitle({
+  subject,
+  name,
+  words,
+  notesOnly = false,
+}: {
+  subject: string | null;
+  name: string | null;
+  words?: string | null;
+  notesOnly?: boolean;
+}) {
+  const bare = !(subject ?? '').trim() && !firstWords(words);
+  // A note-only thread has no letter: the person-based title would say there is one.
+  const heading = notesOnly && bare ? { title: NOTES_ONLY_TITLE, quiet: null } : threadHeading(subject, name, words);
+  return (
+    <>
+      {heading.title}
+      {heading.quiet && (
+        <span data-testid="thread-row-no-subject" style={{ fontSize: 12, fontWeight: 400, color: 'var(--ink-4, #665D50)', marginLeft: 6 }}>
+          {heading.quiet}
+        </span>
+      )}
+    </>
   );
 }
