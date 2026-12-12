@@ -229,6 +229,9 @@ describe("GET pos-hub/check-margin reads the check's own facts", () => {
           eq: (k: string, v: unknown) => ((seen[table][k] = v), q),
           like: () => q,
           in: () => q,
+          order: () => q,
+          gt: () => q,
+          limit: () => q,
           then: (res: any, rej: any) =>
             Promise.resolve(t[table] ?? { data: [], error: null }).then(res, rej),
         };
@@ -286,5 +289,47 @@ describe("GET pos-hub/check-margin reads the check's own facts", () => {
     expect(m.margin).toBeNull();
     expect(m.lines[0].costNote).toBe(`${TAX_NOT_KNOWN}; ${COST_TAX_BASIS_NOT_STATED}`);
     expect(seen.inventory_lots).toEqual({ restaurant_id: "house-a" });
+  });
+});
+
+describe("GET pos-hub/check-margin reads every line of a check past one page (r115-6)", () => {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const { PosHubService } = require("./pos-hub.service");
+  it("a day-import check with 1001 wine lines is margined on all 1001, keyset on id, never the first 1000", async () => {
+    const lines = Array.from({ length: 1001 }, (_, i) => ({
+      ...row({ total_revenue: 3, cost_at_sale: 4 }),
+      id: `wl${String(i).padStart(5, "0")}`,
+      notes: `pos:square:day:h:2026-11-19:l|${i}:#0`,
+    }));
+    const reads: Array<string | null> = [];
+    const client = {
+      from(table: string) {
+        let after: string | null = null;
+        const q: any = {
+          select: () => q,
+          eq: () => q,
+          like: () => q,
+          in: () => q,
+          order: () => q,
+          gt: (_k: string, v: string) => ((after = v), q),
+          // PostgREST returns at most 1000 rows, whatever was asked.
+          limit: (n: number) => {
+            reads.push(after);
+            const rest = lines.filter((l) => after === null || l.id > after);
+            return Promise.resolve({ data: rest.slice(0, Math.min(n, 1000)), error: null });
+          },
+          then: (res: any, rej: any) =>
+            Promise.resolve(
+              table === "pos_checks"
+                ? { data: [{ subtotal: 3003, items: lines.map(() => ({ qty: 1, price: 3 })), voided: false }], error: null }
+                : { data: [], error: null },
+            ).then(res, rej),
+        };
+        return q;
+      },
+    };
+    const m = await new PosHubService({ getClient: () => client }).getCheckMargin("h", "day:h:2026-11-19");
+    expect(m.lines).toHaveLength(1001);
+    expect(reads).toEqual([null, "wl00999"]);
   });
 });
