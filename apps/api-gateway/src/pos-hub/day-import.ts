@@ -88,6 +88,30 @@ export interface StoredDayLine {
 
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
+/**
+ * What the owner reads. r114 N-3: "2 lines, 0 drawn, 0 not matched" read as
+ * success when no line was a shelf item. The plain "none is a shelf item" is
+ * said only when the tally proves it (every line was not stock); a line that
+ * failed, waits for its pour size, or whose button is not linked yet is
+ * stock, and a day that did not store has lines the tally never saw: those
+ * keep the counted sentence, or say what to do.
+ */
+function saidOf(
+  lines: number,
+  drawn: number,
+  notMatched: number,
+  t: { notStock: number; failed: number; queued: { unmapped: number; no_sale_volume: number } },
+  allStored: boolean,
+): string {
+  const counted = `${plural(lines, "line")}, ${drawn} drawn, ${notMatched} not matched to a shelf item`;
+  if (drawn !== 0 || lines === 0 || t.failed > 0 || t.queued.no_sale_volume > 0 || !allStored) return counted;
+  if (t.notStock === lines) return `${plural(lines, "line")}; none of these lines is a shelf item here, so nothing was drawn`;
+  const u = t.queued.unmapped;
+  if (u > 0)
+    return `${plural(lines, "line")}; ${u} of them ${u === 1 ? "is" : "are"} not linked to a shelf item yet, so nothing was drawn; link ${u === 1 ? "it" : "them"} in Map POS buttons`;
+  return counted;
+}
+
 /** The house's local 00:00:00 and 23:59:59 of `day`, as instants. */
 export function dayWindow(day: string, zone: string): { openedAt: string; closedAt: string } {
   const start = zonedWallClockToUtc(day, "00:00", zone);
@@ -304,15 +328,7 @@ export class PosDayImportService {
       lines,
       drawn,
       notMatched,
-      said: `${
-        // r114 N-3: "2 lines, 0 drawn, 0 not matched" read as success when no
-        // line was a shelf item. Said plainly only when that is the whole
-        // reason: a line that failed, or one waiting for its pour size, is a
-        // shelf item and keeps the counted sentence.
-        drawn === 0 && lines > 0 && t.failed === 0 && t.queued.no_sale_volume === 0
-          ? `${plural(lines, "line")}; none of these lines is a shelf item here, so nothing was drawn`
-          : `${plural(lines, "line")}, ${drawn} drawn, ${notMatched} not matched to a shelf item`
-      }${extra.length ? `; ${extra.join(", ")}` : ""}`,
+      said: `${saidOf(lines, drawn, notMatched, t, ingest.upserted >= built.checks.length)}${extra.length ? `; ${extra.join(", ")}` : ""}`,
       zeroRows: reading.zeroQty,
       unpricedLines: built.checks.reduce((n, c) => n + c.items.filter((i) => i.price === null).length, 0),
       ingest,
