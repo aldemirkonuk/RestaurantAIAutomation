@@ -295,6 +295,13 @@ describe('the day it runs out by its weekdays, beside the flat runway (r114 inve
     expect(inv.activity).toHaveBeenCalledTimes(1);
   });
 
+  it('a cover not counted yet names no day, though its pace and shape are read (DD-r115-39)', async () => {
+    inv.activity.mockResolvedValue(answer(dec((wd) => (wd === 4 || wd === 5 ? 4 : 2))));
+    renderDrop({ row: row({ velocity: 18 / 7, runway: 4, coverUncounted: true }), sections: ['pace'] });
+    await screen.findByRole('img', { name: /What left the shelf each day/ });
+    expect(screen.queryByTestId('run-out-weekday')).toBeNull();
+  });
+
   it('flat weeks say nothing beyond the runway', async () => {
     inv.activity.mockResolvedValue(answer(dec(() => 2)));
     renderDrop({ row: row({ velocity: 2, runway: 4 }), sections: ['pace'] });

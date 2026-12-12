@@ -288,6 +288,9 @@ export function usageSaid(row: InvRow, uom: string | null): string | null {
     : `${fmtQty(row.usageQty, uom)} sold in the last ${n} days, from the stock ledger, less voids.`;
 }
 
+/** Said on a cover that is not counted yet, in place of a run-out date and an order day. */
+export const COVER_WITHHELD = 'Until then no run-out date or order day is given.';
+
 export default function ItemCards({ row, uom, kind, canManage, currency, figures, inside, open, onOpen }: ItemCardsProps) {
   sayHouseNumbers(currency);
   const pace = row.analyticsReadable;
@@ -306,10 +309,13 @@ export default function ItemCards({ row, uom, kind, canManage, currency, figures
   const onOrderLoad = figures.status === 'ready' ? figures.data.onOrder : figures.status;
   const onOrder = onOrderCard(onOrderLoad, uom);
   // coverWithArriving itself refuses an unread pace: the one guard.
-  const withArriving = unsold ? null : coverWithArriving(row, onOrderLoad);
+  // A good no lot holds shows 'Not counted yet' (#3115): no date, no 'with what
+  // is on its way' and no order day is given from a cover the card withholds
+  // (WALK-inventory-r114 finding 4, DD-r115-39).
+  const withArriving = unsold || row.coverUncounted ? null : coverWithArriving(row, onOrderLoad);
   // When to order (r113 g2): the gateway's sentence from the vendor's STATED
   // terms, cut in the house's zone. No motion; absent from an older gateway.
-  const orderBySaid = unsold || !f?.orderBy?.said ? null : f.orderBy.said;
+  const orderBySaid = unsold || row.coverUncounted || !f?.orderBy?.said ? null : f.orderBy.said;
 
   const onHand =
     row.stock === null ? null : (
@@ -424,7 +430,7 @@ export default function ItemCards({ row, uom, kind, canManage, currency, figures
           (unsold
             ? 'On hand divided by usage a day; its use is measured once it has been counted twice.'
             : row.coverUncounted
-              ? 'On hand divided by usage a day, once its stock has been counted or received at the door.'
+              ? `On hand divided by usage a day, once its stock has been counted or received at the door. ${COVER_WITHHELD}`
               : counted
               ? `On hand less what was used since the last count${row.usageUntil ? ` (${shortDate(row.usageUntil)})` : ''}, at its usage a day between its last counts.`
               : 'On hand divided by usage a day.') +
