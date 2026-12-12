@@ -2,13 +2,19 @@
  * "Mia is writing a reply" (r114 mail-gap g3): who else has a reply composer
  * open on a Mail thread, by a 20 s heartbeat. A warning, never a lock.
  *
- * - POST /mail/thread/writing {key}: the composer beats (owners and managers,
+ * A thread is (person, key): one gm: or mid: key sent to two vendors is two
+ * threads, so every call names the person too (`with`, parsed as GET
+ * /mail/thread parses it) and a writer is only ever seen on that person's thread.
+ *
+ * - POST /mail/thread/writing {key, with}: the composer beats (owners and managers,
  *   who are the only ones who can reply; staff 403 before any write).
- * - DELETE /mail/thread/writing?key=: closed or sent.
- * - GET /mail/thread/writing?key=: the others whose beat is under 45 s old
+ * - DELETE /mail/thread/writing?key=&with=: closed or sent.
+ * - GET /mail/thread/writing?key=&with=: the others whose beat is under 45 s old
  *   (mail_thread_writers_now), named from the house's CURRENT owners and
  *   managers (live membership, read now). Any reader of the house may ask:
- *   staff read the same threads. A failed read is `writers: null` ("not
+ *   staff read the same vendor threads, and a team or guest person's thread
+ *   is withheld from them as GET /mail/thread withholds it (an empty answer).
+ *   A failed read is `writers: null` ("not
  *   known"), never "nobody", so the page can stay quiet rather than reassure.
  *
  * The house and the person are always the token's.
@@ -20,9 +26,11 @@ import {
 } from "@nestjs/common";
 import { houseMembersInRoles, OWNER_AND_MANAGER } from "../common/tenant/live-membership";
 import { UUID_RE, withholdsHouseLetters } from "./mail.read-rules";
+import { notePersonKeyOf } from "./mail.thread-notes";
 
 export const WRITING_NOT_YOURS = "Only the house's owner or a manager writes replies from Mail.";
 export const WRITING_NO_THREAD = "Name the thread.";
+export const WRITING_NO_THREAD_PERSON = "Name the person the thread is with.";
 export const WRITING_NO_PERSON = "This session names no person.";
 export const WRITING_FAILED = "Could not say you are writing just now.";
 
@@ -45,6 +53,12 @@ function threadKeyOf(raw: unknown): string {
   return key;
 }
 
+function threadPersonOf(raw: unknown): string {
+  const person = notePersonKeyOf(raw);
+  if (!person) throw new BadRequestException(WRITING_NO_THREAD_PERSON);
+  return person;
+}
+
 function personOf(userId: unknown): string {
   if (typeof userId !== "string" || !UUID_RE.test(userId)) throw new BadRequestException(WRITING_NO_PERSON);
   return userId;
@@ -56,14 +70,17 @@ export async function beatWriting(
   role: string | null | undefined,
   userId: unknown,
   rawKey: unknown,
+  rawWith: unknown,
   stop: boolean,
 ): Promise<{ key: string; since: string | null }> {
   if (withholdsHouseLetters(role)) throw new ForbiddenException(WRITING_NOT_YOURS);
   const key = threadKeyOf(rawKey);
+  const withKey = threadPersonOf(rawWith);
   const user = personOf(userId);
   const { data, error } = await db.rpc(stop ? "mail_thread_writing_stop" : "mail_thread_writing_beat", {
     p_restaurant_id: houseId,
     p_thread_key: key,
+    p_person_key: withKey,
     p_user_id: user,
   });
   if (error) throw new ServiceUnavailableException(WRITING_FAILED);
@@ -73,15 +90,21 @@ export async function beatWriting(
 export async function writersNow(
   db: Db,
   houseId: string,
+  role: string | null | undefined,
   userId: unknown,
   rawKey: unknown,
+  rawWith: unknown,
 ): Promise<MailWritersAnswer> {
   const key = threadKeyOf(rawKey);
+  const withKey = threadPersonOf(rawWith);
+  // Staff read vendor threads only; a team or guest thread is not theirs to learn about.
+  if (withholdsHouseLetters(role) && !withKey.startsWith("vendor:")) return { writers: [] };
   const viewer = typeof userId === "string" && UUID_RE.test(userId) ? userId : null;
   try {
     const { data, error } = await db.rpc("mail_thread_writers_now", {
       p_restaurant_id: houseId,
       p_thread_key: key,
+      p_person_key: withKey,
       p_user_id: viewer,
     });
     if (error) throw new Error(error.message);

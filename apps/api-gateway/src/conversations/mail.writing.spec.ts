@@ -17,6 +17,9 @@ const HOUSE_A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const ME = "d0000000-0000-4000-8000-0000000000aa";
 const MIA = "d0000000-0000-4000-8000-0000000000b1";
 const GONE = "d0000000-0000-4000-8000-0000000000b2";
+const VENDOR = "vendor:11111111-1111-4111-8111-111111111111";
+const V2 = "vendor:22222222-2222-4222-8222-222222222222";
+const WITH = `with=${encodeURIComponent(VENDOR)}`;
 const SINCE = "2026-12-11T14:02:00.000000+00:00";
 
 type Read = { kind: "rpc" | "from"; name: string; payload?: any };
@@ -110,37 +113,37 @@ beforeEach(() => {
 
 describe("POST/DELETE /mail/thread/writing", () => {
   it.each(["owner", "manager"])("%s beats in the token's house as the token's person", async (role) => {
-    const res = await call("POST", "/thread/writing", role, { key: " gm:t1 " });
+    const res = await call("POST", "/thread/writing", role, { key: " gm:t1 ", with: VENDOR });
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ key: "gm:t1", since: SINCE });
-    expect(rpc("mail_thread_writing_beat")[0].payload).toEqual({ p_restaurant_id: HOUSE_A, p_thread_key: "gm:t1", p_user_id: ME });
+    expect(rpc("mail_thread_writing_beat")[0].payload).toEqual({ p_restaurant_id: HOUSE_A, p_thread_key: "gm:t1", p_person_key: VENDOR, p_user_id: ME });
   });
 
   it.each(["staff", "server"])("%s is refused before any write", async (role) => {
-    expect((await call("POST", "/thread/writing", role, { key: "gm:t1" })).status).toBe(403);
-    expect((await call("DELETE", "/thread/writing?key=gm:t1", role)).status).toBe(403);
+    expect((await call("POST", "/thread/writing", role, { key: "gm:t1", with: VENDOR })).status).toBe(403);
+    expect((await call("DELETE", `/thread/writing?key=gm:t1&${WITH}`, role)).status).toBe(403);
     expect(reads).toEqual([]);
   });
 
   it("closing ends it for the token's person", async () => {
-    const res = await call("DELETE", "/thread/writing?key=gm%3At1", "owner");
+    const res = await call("DELETE", `/thread/writing?key=gm%3At1&${WITH}`, "owner");
     expect(res.status).toBe(200);
-    expect(rpc("mail_thread_writing_stop")[0].payload).toEqual({ p_restaurant_id: HOUSE_A, p_thread_key: "gm:t1", p_user_id: ME });
+    expect(rpc("mail_thread_writing_stop")[0].payload).toEqual({ p_restaurant_id: HOUSE_A, p_thread_key: "gm:t1", p_person_key: VENDOR, p_user_id: ME });
   });
 
   it("no key, or one too long, is a 400", async () => {
-    expect((await call("POST", "/thread/writing", "owner", {})).status).toBe(400);
-    expect((await call("POST", "/thread/writing", "owner", { key: "x".repeat(501) })).status).toBe(400);
+    expect((await call("POST", "/thread/writing", "owner", { with: VENDOR })).status).toBe(400);
+    expect((await call("POST", "/thread/writing", "owner", { key: "x".repeat(501), with: VENDOR })).status).toBe(400);
     expect(reads).toEqual([]);
   });
 });
 
 describe("GET /mail/thread/writing", () => {
   it("names the others writing now, for staff too, asking for the token's house without the reader", async () => {
-    const res = await call("GET", "/thread/writing?key=gm:t1", "staff");
+    const res = await call("GET", `/thread/writing?key=gm:t1&${WITH}`, "staff");
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ writers: [{ name: "Mia", since: SINCE }] });
-    expect(rpc("mail_thread_writers_now")[0].payload).toEqual({ p_restaurant_id: HOUSE_A, p_thread_key: "gm:t1", p_user_id: ME });
+    expect(rpc("mail_thread_writers_now")[0].payload).toEqual({ p_restaurant_id: HOUSE_A, p_thread_key: "gm:t1", p_person_key: VENDOR, p_user_id: ME });
   });
 
   it("never names the reader, nor someone who is no longer an owner or manager here", async () => {
@@ -148,14 +151,39 @@ describe("GET /mail/thread/writing", () => {
       { user_id: ME, since: SINCE },
       { user_id: GONE, since: SINCE },
     ];
-    const res = await call("GET", "/thread/writing?key=gm:t1", "owner");
+    const res = await call("GET", `/thread/writing?key=gm:t1&${WITH}`, "owner");
     expect(res.body).toEqual({ writers: [] });
   });
 
   it("a failed read is not known (null), never nobody", async () => {
     writersError = { message: "boom" };
-    const res = await call("GET", "/thread/writing?key=gm:t1", "owner");
+    const res = await call("GET", `/thread/writing?key=gm:t1&${WITH}`, "owner");
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ writers: null });
+  });
+
+  it("one key to two vendors is two threads: the person goes to SQL on every call", async () => {
+    await call("POST", "/thread/writing", "owner", { key: "gm:t1", with: V2 });
+    await call("GET", "/thread/writing?key=gm:t1&with=" + V2, "owner");
+    expect(rpc("mail_thread_writing_beat")[0].payload.p_person_key).toBe(V2);
+    expect(rpc("mail_thread_writers_now")[0].payload.p_person_key).toBe(V2);
+  });
+
+  it("no person, or one that names nobody, is a 400 before any read or write", async () => {
+    expect((await call("POST", "/thread/writing", "owner", { key: "gm:t1" })).status).toBe(400);
+    expect((await call("POST", "/thread/writing", "owner", { key: "gm:t1", with: "nobody" })).status).toBe(400);
+    expect((await call("DELETE", "/thread/writing?key=gm:t1", "owner")).status).toBe(400);
+    expect((await call("GET", "/thread/writing?key=gm:t1", "staff")).status).toBe(400);
+    expect(reads).toEqual([]);
+  });
+
+  it("staff learn nothing on a team or guest person's thread; an owner does", async () => {
+    const guest = "with=guest%3Adana%40x.example";
+    const staff = await call("GET", `/thread/writing?key=gm:t1&${guest}`, "staff");
+    expect(staff.body).toEqual({ writers: [] });
+    expect(rpc("mail_thread_writers_now")).toEqual([]);
+    const owner = await call("GET", `/thread/writing?key=gm:t1&${guest}`, "owner");
+    expect(owner.body).toEqual({ writers: [{ name: "Mia", since: SINCE }] });
+    expect(rpc("mail_thread_writers_now")[0].payload.p_person_key).toBe("guest:dana@x.example");
   });
 });
