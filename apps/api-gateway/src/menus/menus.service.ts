@@ -1634,6 +1634,21 @@ export class MenusService {
     return { menuId, state: o?.state === "done" || o?.state === "failed" ? o.state : "none", missed: ranges, unranged, outcome };
   }
 
+  /** 409 while a re-read of this draft's missed pages is running (one nobody has heard from for REREAD_STALE_MS is not). */
+  private async assertNotBeingReread(restaurantId: string, menuId: string): Promise<void> {
+    const { data, error } = await this.dbService.supabase
+      .from("restaurant_menus")
+      .select("reread_started_at")
+      .eq("id", menuId)
+      .eq("restaurant_id", restaurantId)
+      .maybeSingle();
+    if (error) throw menusUnreadable(error);
+    const started = typeof data?.reread_started_at === "string" ? Date.parse(data.reread_started_at) : NaN;
+    if (Number.isFinite(started) && started >= Date.now() - REREAD_STALE_MS) {
+      throw new ConflictException("Its missed pages are being read again. Choose it as the current menu once that is done; nothing was changed.");
+    }
+  }
+
   /** The background half of a re-read. Never rejects; removes only the lines IT added, and only on failure. */
   private async runReread(
     restaurantId: string,
@@ -3239,6 +3254,11 @@ export class MenusService {
     // A read still going on, or one that failed (an empty scan is kept as a
     // failed read), is refused in its own words first (r103 menu-2).
     assertReadFinished(version);
+    // A draft whose missed pages are being read again is still being filled:
+    // made current now, the re-read's own check would delete the lines it added
+    // from the current menu after they were carried (inventory seeded, prices
+    // moved, the floor told). Refused in words until it ends or goes stale.
+    if (version.status !== "active") await this.assertNotBeingReread(restaurantId, menuId);
     // A finished menu with no live line (every one discarded, or a sheet
     // emptied) would retire the house's real menu and put nothing in its place
     // (r102 menu-func-3). Said in words; nothing is changed.
