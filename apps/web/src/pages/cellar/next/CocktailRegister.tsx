@@ -62,7 +62,10 @@ import type { ListTax } from './recipe/listTax';
 import { useCanEditRecipe, useDrinkFigures, useHouseMoney, useMenuPrices } from './recipe/useRecipe';
 import { AllergenCell, AllergenCheck, keptFor } from './recipe/ListAllergens';
 import AllergenChartButton from './recipe/AllergenChart';
-import { CostWaits, NoCostYet, NoRecipeYet, costNotKnown } from './recipe/ListCostWaits';
+import { CostWaits, NoCostYet, NoPriceYet, NoRecipeYet, costNotKnown } from './recipe/ListCostWaits';
+import { costedWithoutPrice, leftOutReason, type LeftOutReason } from './recipe/listKpi';
+import { useListSold } from './recipe/listSold';
+import { useSayServes } from './recipe/DrinkSold';
 import { MENU_PRICES_UNREAD, MenuPriceCell } from './recipe/MenuPriceCell';
 import UseMenuPrice from './recipe/UseMenuPrice';
 import { useHousePercent, type SayPercent } from './recipe/useHousePercent';
@@ -75,6 +78,8 @@ import {
   type CocktailInput,
   type RegisterVM,
 } from './useCellarNextData';
+
+const LEFT_WORDS: Record<LeftOutReason, string> = { noCost: 'No cost', noPrice: 'No price', unread: 'Unread lines' };
 
 interface Draft extends Omit<CocktailInput, 'price'> {
   name?: string;
@@ -268,6 +273,7 @@ export default function CocktailRegister({
   const [allergen, setAllergen] = useState('');
   const [onlyBare, setOnlyBare] = useState(false);
   const [onlyUncosted, setOnlyUncosted] = useState(false);
+  const [onlyNoPrice, setOnlyNoPrice] = useState(false);
 
   // A link to a drink this house's list does not hold is said, not ignored.
   const linkedRow = openParam ? (data?.rows ?? []).find((c) => c.id === openParam) ?? null : null;
@@ -309,13 +315,31 @@ export default function CocktailRegister({
   // A switch narrows the list only while what it narrows by is read: unread, the list stays whole and the switch says so.
   const listFiguresRead = Boolean(figures.byId);
   const costsRead = listFiguresRead && !figures.costsUnread;
+  // Costed but no usable list price: said only once the costs are read.
+  const unpricedIds = costsRead ? (data?.rows ?? []).filter((c) => costedWithoutPrice({ id: c.id, price: c.price ?? null }, figures.byId?.get(c.id), tax)).map((c) => c.id) : [];
+  // /cocktails?left=1, owners and managers: only the drinks the pour-cost card leaves serves out of, each with its reason. Unread, the list stays whole.
+  const sold = useListSold(seesCost);
+  const sayServes = useSayServes();
+  const leftAsked = seesCost && params.get('left') === '1';
+  const leftRead = costsRead && sold.status === 'read';
+  const leftReasons = new Map<string, { why: LeftOutReason; serves: number }>();
+  if (leftAsked && leftRead && figures.byId && sold.status === 'read') {
+    for (const c of data?.rows ?? []) {
+      const why = leftOutReason({ id: c.id, price: c.price ?? null }, figures.byId, sold.data.drinks, tax);
+      if (why) leftReasons.set(c.id, { why, serves: sold.data.drinks[c.id].sold });
+    }
+  }
+  const leftOn = leftAsked && leftRead;
+  const byLeft = leftOn ? byAllergen.filter((c) => leftReasons.has(c.id)) : byAllergen;
   const rows = !seesCost
     ? byAllergen
     : onlyBare && listFiguresRead
-      ? byAllergen.filter((c) => bareIds.includes(c.id))
+      ? byLeft.filter((c) => bareIds.includes(c.id))
       : onlyUncosted && !onlyBare && costsRead
-        ? byAllergen.filter((c) => uncostedIds.includes(c.id))
-        : byAllergen;
+        ? byLeft.filter((c) => uncostedIds.includes(c.id))
+        : onlyNoPrice && !onlyBare && !onlyUncosted && costsRead
+          ? byLeft.filter((c) => unpricedIds.includes(c.id))
+          : byLeft;
   const figuresRead = Boolean(figures.byId) && !figures.costsUnread;
   const numbersOf = (c: (typeof rows)[number]) => drinkNumbers(c.price ?? null, figures.byId?.get(c.id), figuresRead, tax);
   const [sort, setSort] = useState<{ key: SortKey; dir: SortDir } | null>(null);
@@ -332,7 +356,8 @@ export default function CocktailRegister({
       return null;
     });
   };
-  const shown = sortDrinks(rows, sort?.key ?? null, sort?.dir ?? 'asc', numbersOf);
+  // Opened from the card, the list runs from the most serves left out down until a sort is chosen.
+  const shown = leftOn && !sort ? [...rows].sort((a, b) => (leftReasons.get(b.id)?.serves ?? 0) - (leftReasons.get(a.id)?.serves ?? 0)) : sortDrinks(rows, sort?.key ?? null, sort?.dir ?? 'asc', numbersOf);
   const sortHead = (key: SortKey, label: string) => (
     <th scope="col" style={{ textAlign: 'right' }} aria-sort={sort?.key === key ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
       <button type="button" className="cl-sort cl-focus" onClick={() => pressSort(key)} data-testid={`sort-${key}`}>
@@ -579,6 +604,8 @@ export default function CocktailRegister({
           seesMoney={seesCost}
           sayPct={sayPct}
           sayMoney={money}
+          onLeftOut={seesCost ? () => { flip.before(); setParams((prev) => { const next = new URLSearchParams(prev); next.set('left', '1'); return next; }); } : undefined}
+          leftOn={leftOn}
         />
       ) : null}
 
@@ -676,13 +703,18 @@ export default function CocktailRegister({
                 // The line lands when the figures do (about 225 ms in), so its room is held from the first paint:
                 // empty while they load and for a house where every drink has a recipe, never given back (r104 FAIL 14).
                 <div className="cl-said cl-norecipe-room" data-testid="no-recipe-room">
-                  <NoRecipeYet bare={bareIds.length} of={data.rows.length} noun="drinks" only={onlyBare} read={listFiguresRead} onOnly={(v) => { flip.before(); setOnlyBare(v); if (v) setOnlyUncosted(false); }} />
+                  <NoRecipeYet bare={bareIds.length} of={data.rows.length} noun="drinks" only={onlyBare} read={listFiguresRead} onOnly={(v) => { flip.before(); setOnlyBare(v); if (v) { setOnlyUncosted(false); setOnlyNoPrice(false); } }} />
                 </div>
               ) : null}
               {seesCost ? (
                 // Lands with the figures like the no-recipe line, so its room is held the same way (r107 walk F2: 31 px table shift at 1440).
                 <div className="cl-norecipe-room" data-testid="no-cost-room">
-                  <NoCostYet unknown={uncostedIds.length} of={data.rows.length} noun="drinks" only={onlyUncosted} read={costsRead} onOnly={(v) => { flip.before(); setOnlyUncosted(v); if (v) setOnlyBare(false); }} />
+                  <NoCostYet unknown={uncostedIds.length} of={data.rows.length} noun="drinks" only={onlyUncosted} read={costsRead} onOnly={(v) => { flip.before(); setOnlyUncosted(v); if (v) { setOnlyBare(false); setOnlyNoPrice(false); } }} />
+                </div>
+              ) : null}
+              {seesCost ? (
+                <div className="cl-norecipe-room" data-testid="no-price-room">
+                  <NoPriceYet unpriced={unpricedIds.length} of={data.rows.length} only={onlyNoPrice} read={costsRead} onOnly={(v) => { flip.before(); setOnlyNoPrice(v); if (v) { setOnlyBare(false); setOnlyUncosted(false); } }} />
                 </div>
               ) : null}
               <AllergenCheck value={allergen} onChange={slid(setAllergen)} hidden={byGone.length - byAllergen.length} noun="drinks" />
@@ -724,6 +756,37 @@ export default function CocktailRegister({
                     : !goodName
                       ? 'That good is in no drink here.'
                       : ''}
+              </span>
+            </div>
+          ) : null}
+
+          {leftAsked ? (
+            <div className="cl-said" style={{ marginTop: 12, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }} data-testid="cocktails-left">
+              <button
+                type="button"
+                className="cl-btn cl-focus"
+                style={{ minHeight: 44 }}
+                data-testid="cocktails-left-clear"
+                aria-label="Remove the filter: drinks with serves left out of the pour cost"
+                onClick={() => {
+                  flip.before();
+                  setParams((prev) => {
+                    const kept = new URLSearchParams(prev);
+                    kept.delete('left');
+                    return kept;
+                  });
+                }}
+              >
+                Clear
+              </button>
+              <span data-testid="cocktails-left-note">
+                {!leftRead
+                  ? sold.status === 'reading' || (!figures.byId && !figures.error)
+                    ? 'Reading which drinks are left out.'
+                    : 'Which drinks are left out of the pour cost could not be read just now, so every drink is shown.'
+                  : leftReasons.size === 0
+                    ? 'No serves are left out of the pour cost.'
+                    : `${leftReasons.size} ${leftReasons.size === 1 ? 'drink has' : 'drinks have'} serves left out of the pour cost, the most first.`}
               </span>
             </div>
           ) : null}
@@ -834,6 +897,11 @@ export default function CocktailRegister({
                         {matchedGoods(c.id)[0] ? (
                           <span className="cl-dim" style={{ display: 'block', fontSize: 12 }} data-testid={`drink-good-${c.id}`}>
                             {sayPour(matchedGoods(c.id))}
+                          </span>
+                        ) : null}
+                        {leftReasons.get(c.id) ? (
+                          <span className="cl-dim" style={{ display: 'block', fontSize: 12 }} data-testid={`drink-left-${c.id}`}>
+                            {LEFT_WORDS[leftReasons.get(c.id)!.why]} · {sayServes(leftReasons.get(c.id)!.serves)} {leftReasons.get(c.id)!.serves === 1 ? 'serve' : 'serves'}
                           </span>
                         ) : null}
                         {goneOn && goneIn(goodsOf(c.id)).length ? (

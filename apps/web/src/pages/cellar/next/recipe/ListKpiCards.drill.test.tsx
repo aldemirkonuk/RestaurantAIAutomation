@@ -1,0 +1,136 @@
+/** r114 drinks-g4: the left-out sentence opens the drinks behind it (?left=1), each with its reason, most serves first. */
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter, useLocation } from 'react-router-dom';
+import type { ReactNode } from 'react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { DrinkFigureRow, ListDrinkSold } from '../../../../services/api/recipes';
+import { weightedFor } from './listKpi';
+
+const RID = '11111111-1111-4111-8111-111111111111';
+const h = vi.hoisted(() => ({ get: vi.fn(), manages: true, role: 'owner', soldBody: null as unknown, priceOf: (id: string) => (id === 'c' || id === 'g' ? null : 10) }));
+
+vi.mock('../../../../services/api/client', async (orig) => ({
+  ...(await orig<typeof import('../../../../services/api/client')>()),
+  apiClient: { get: h.get, put: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() },
+}));
+vi.mock('../../../../contexts/AuthContext', () => ({ useAuth: () => ({ activeRestaurantId: RID, activeRole: h.role, user: { role: h.role } }) }));
+vi.mock('./useListTax', () => ({ useListTax: () => ({ basis: 'prices_exclude_tax' }) }));
+vi.mock('./RecipeSheet', () => ({ default: () => <div /> }));
+vi.mock('./LooseLines', () => ({ default: () => null }));
+
+const IDS = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
+const base = { display_name: null, menu_section: null, method: null, glass: null, garnish: null };
+const { priceOf } = h;
+vi.mock('../useCellarNextData', () => ({
+  useCocktailRegister: () => ({
+    data: {
+      rows: ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((id) => ({ id, name: `Drink ${id}`, ...base, price: h.priceOf(id) })),
+      count: 7, truncated: false, referenceRows: 0, recipesAvailable: true, scopeNote: '',
+    },
+    loading: false,
+    error: null,
+  }),
+  useCocktailManages: () => h.manages,
+  useCocktailWrites: () => ({ create: { mutateAsync: vi.fn(), isPending: false }, amend: { mutateAsync: vi.fn(), isPending: false }, retire: { mutateAsync: vi.fn(), isPending: false } }),
+}));
+import CocktailRegister from '../CocktailRegister';
+
+const cost = (perServe: number) => ({ perServe, perServeExact: perServe, priced: 1, of: 1, complete: true, partial: 0 });
+const fig = (id: string, hasRecipe: boolean): DrinkFigureRow =>
+  ({ cocktailId: id, price: priceOf(id), hasRecipe, yieldServes: 1, lineCount: 1, cost: hasRecipe ? cost(3) : null, goods: [] }) as unknown as DrinkFigureRow;
+// b, e: no recipe; c: no price; d: an unread line; f: none sold; g: no recipe and no price (no cost comes first).
+const figs = IDS.map((id) => fig(id, id !== 'b' && id !== 'e' && id !== 'g'));
+const s = (sold: number, unreadLines = 0): ListDrinkSold => ({ sold, given: 0, unreadLines, added: null, recent: [], buttons: 1 });
+const SOLD = { a: s(10), b: s(5), c: s(20), d: s(7, 1), e: s(3), f: s(0), g: s(4) };
+
+let search = '';
+function Where() {
+  search = useLocation().search;
+  return null;
+}
+async function mount(entry = '/cocktails') {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const wrap = ({ children }: { children: ReactNode }) => (
+    <MemoryRouter initialEntries={[entry]}>
+      <QueryClientProvider client={qc}>
+        {children}
+        <Where />
+      </QueryClientProvider>
+    </MemoryRouter>
+  );
+  render(<CocktailRegister register={null} registerLoading={false} />, { wrapper: wrap });
+  await waitFor(() => expect(h.get).toHaveBeenCalledWith(`/recipes/${RID}/drinks/figures`));
+}
+const rowIds = () => Array.from(document.querySelectorAll('tr[data-row]')).map((r) => (r as HTMLElement).dataset.row);
+
+beforeEach(() => {
+  h.manages = true;
+  h.role = 'owner';
+  search = '';
+  window.matchMedia = ((q: string) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {} })) as never;
+  h.soldBody = { readable: true, zone: 'UTC', from: '2026-11-08', to: '2026-12-07', drinks: SOLD, buttons: 7, totals: { sold: 49, given: 0, unreadLines: 1 }, source: '' };
+  h.get.mockReset().mockImplementation(async (url: string) => {
+    if (url === '/settings/currency') return { data: { restaurantId: RID, code: 'GBP', country: null, readable: true, reason: null, statedAt: null } };
+    if (url === `/recipes/${RID}/drinks/figures`) return { data: { drinks: figs, costsUnread: false, goodsUnread: false } };
+    if (url === `/recipes/${RID}/cocktails/sold`) return { data: h.soldBody };
+    if (url === `/recipes/${RID}/drinks/loose-lines`) return { data: { lineCount: 0, drinkCount: 0, groups: [], drinks: [] } };
+    throw new Error(`unexpected GET ${url}`);
+  });
+});
+
+describe('the left-out sentence opens the drinks behind it', () => {
+  it('pressing it sets ?left=1; each row shows its reason; the most serves first; they sum to the card', async () => {
+    await mount();
+    const press = await screen.findByTestId('kpi-left-open');
+    expect(press.textContent).toBe('39 serves left out (12 no cost, 20 no price, 7 unread)');
+    expect(rowIds()).toHaveLength(7);
+    fireEvent.click(press);
+    await waitFor(() => expect(search).toBe('?left=1'));
+    await waitFor(() => expect(rowIds()).toEqual(['c', 'd', 'b', 'g', 'e']));
+    const said = (id: string) => screen.getByTestId(`drink-left-${id}`).textContent;
+    expect(['c', 'd', 'b', 'g', 'e'].map(said)).toEqual(['No price · 20 serves', 'Unread lines · 7 serves', 'No cost · 5 serves', 'No cost · 4 serves', 'No cost · 3 serves']);
+    const drinks = IDS.map((id) => ({ id, price: priceOf(id) }));
+    const w = weightedFor({ drinks, figures: new Map(figs.map((f) => [f.cocktailId, f])), figuresUnread: false, tax: { basis: 'prices_exclude_tax' } as never, sold: SOLD, truncated: false });
+    if (w.kind !== 'weighted') throw new Error(w.kind);
+    expect(20 + 7 + 5 + 4 + 3).toBe(w.left.noCost + w.left.noPrice + w.left.unread);
+    expect(within(screen.getByTestId('cocktails-left')).getByTestId('cocktails-left-note').textContent).toContain('5 drinks have serves left out');
+  });
+
+  it('Clear lets go of the filter and the whole list returns', async () => {
+    await mount('/cocktails?left=1');
+    await waitFor(() => expect(rowIds()).toEqual(['c', 'd', 'b', 'g', 'e']));
+    fireEvent.click(screen.getByTestId('cocktails-left-clear'));
+    await waitFor(() => expect(screen.queryByTestId('cocktails-left')).toBeNull());
+    expect(search).toBe('');
+    expect(rowIds()).toHaveLength(7);
+    expect(screen.queryByTestId('drink-left-c')).toBeNull();
+  });
+
+  it('with the till unread the list stays whole and says why', async () => {
+    h.soldBody = { readable: false, reason: 'The till is not connected.' };
+    await mount('/cocktails?left=1');
+    await waitFor(() => expect(screen.getByTestId('cocktails-left-note')).toHaveTextContent('could not be read just now, so every drink is shown.'));
+    expect(rowIds()).toHaveLength(7);
+  });
+
+  it('staff never see the button, and ?left=1 does nothing to their list', async () => {
+    h.manages = false;
+    h.role = 'staff';
+    await mount('/cocktails?left=1');
+    await waitFor(() => expect(rowIds()).toHaveLength(7));
+    expect(screen.queryByTestId('kpi-left-open')).toBeNull();
+    expect(screen.queryByTestId('cocktails-left')).toBeNull();
+  });
+
+  it('"Only no price" shows the costed drinks with no price, and excludes the other switches', async () => {
+    await mount();
+    const room = await screen.findByTestId('no-price-room');
+    await waitFor(() => expect(within(room).getByTestId('no-price-yet').textContent).toContain('1 of 7 drinks'));
+    fireEvent.click(within(room).getByRole('checkbox'));
+    await waitFor(() => expect(rowIds()).toEqual(['c']));
+    fireEvent.click(within(screen.getByTestId('no-recipe-room')).getByRole('checkbox'));
+    await waitFor(() => expect(rowIds()).toEqual(['b', 'e', 'g']));
+    expect((within(screen.getByTestId('no-price-room')).getByRole('checkbox') as HTMLInputElement).checked).toBe(false);
+  });
+});

@@ -68,6 +68,29 @@ function unweighted(drinks: KpiDrink[], figures: Map<string, DrinkFigureRow>, ta
   return { pct: s.averageShare, priced: s.priced };
 }
 
+/** A drink's cost per serve to the exact figure, or null when it has no recipe or a cost not complete. */
+function costOf(f: DrinkFigureRow | undefined): number | null {
+  return f?.hasRecipe && f.cost?.complete ? (f.cost.perServeExact ?? f.cost.perServe) : null;
+}
+
+/** True for a drink with a complete cost and no usable list price (none, 0, or a tax rate missing): its earnings are not known. */
+export function costedWithoutPrice(d: KpiDrink, f: DrinkFigureRow | undefined, tax: ListTax): boolean {
+  const share = f?.hasRecipe ? pourCostShare(f.cost, d.price, tax) : null;
+  return costOf(f) != null && !(share && 'pct' in share);
+}
+
+export type LeftOutReason = 'noCost' | 'noPrice' | 'unread';
+
+/** Why a drink's serves are left out of the pour cost (null: none are). The ONE precedence (no cost, no price, unread line), shared by the sums and the list. */
+export function leftOutReason(d: KpiDrink, figures: Map<string, DrinkFigureRow>, sold: SoldDrinks | null, tax: ListTax): LeftOutReason | null {
+  const s = sold?.[d.id];
+  if (!s || !(s.sold > 0)) return null;
+  const f = figures.get(d.id);
+  if (costOf(f) == null) return 'noCost';
+  if (costedWithoutPrice(d, f, tax)) return 'noPrice';
+  return s.unreadLines > 0 ? 'unread' : null;
+}
+
 export function weightedFor(input: {
   drinks: KpiDrink[];
   /** null while reading; the figures' own unread flags make `figuresUnread`. */
@@ -93,10 +116,7 @@ export function weightedFor(input: {
   let servesSold = 0;
   let costedNoPrice = 0;
   for (const d of drinks) {
-    const f = figures.get(d.id);
-    const exact = f?.hasRecipe && f.cost?.complete ? (f.cost.perServeExact ?? f.cost.perServe) : null;
-    const share = f?.hasRecipe ? pourCostShare(f.cost, d.price, tax) : null;
-    if (exact != null && !(share && 'pct' in share)) costedNoPrice += 1;
+    if (costedWithoutPrice(d, figures.get(d.id), tax)) costedNoPrice += 1;
     if (!sold) continue;
     const s = sold[d.id];
     const nothing = !s || (s.sold === 0 && s.given === 0 && s.unreadLines === 0);
@@ -107,10 +127,10 @@ export function weightedFor(input: {
     const n = s && s.sold > 0 ? s.sold : 0;
     if (n === 0) continue;
     servesSold += n;
-    if (exact == null) left.noCost += n;
-    else if (!(share && 'pct' in share)) left.noPrice += n;
-    else if (s.unreadLines > 0) left.unread += n;
+    const why = leftOutReason(d, figures, sold, tax);
+    if (why) left[why] += n;
     else {
+      const exact = costOf(figures.get(d.id)) as number;
       const net = (priceForShare(d.price as number, tax) as { price: number }).price;
       costSum += n * exact;
       netSum += n * net;

@@ -90,6 +90,8 @@ vi.mock('./recipe/RecipeSheet', () => ({
 vi.mock('./recipe/RecipeBook', () => ({ default: () => null }));
 vi.mock('./recipe/LearnSpecs', () => ({ default: () => null })); // own test: recipe/LearnSpecs.test.tsx
 vi.mock('./recipe/PlanPrep', () => ({ default: () => null }));
+vi.mock('./recipe/DrinkSold', async (orig) => ({ ...(await orig<typeof import('./recipe/DrinkSold')>()), useSayServes: () => (n: number) => String(n) }));
+vi.mock('./recipe/listSold', () => ({ useListSold: () => ({ status: 'reading' }) })); // the left-out list reads the till too (r114 drinks-g4)
 vi.mock('./recipe/ListKpiCards', () => ({ default: () => null })); // own test: recipe/ListKpiCards.test.tsx (reads the till through useAuth)
 // The cocktail list prints through the house's money (`useHouseMoney`), which
 // reads the signed-in house; this page suite mounts no AuthProvider, so the
