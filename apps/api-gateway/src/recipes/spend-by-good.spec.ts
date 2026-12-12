@@ -124,3 +124,17 @@ describe("where the drinks money goes: the rule (r114 drinks g1)", () => {
     expect(shareOf(priced[0], out.totalExact)).toBe(Math.round((10.65 / 19.5725) * 100));
   });
 });
+
+describe("a negative given net takes nothing off a good (r114 drinks g1 fix)", () => {
+  it("sold 10 with given -1 is 10 serves and given 0, never 9 and a negative given figure", () => {
+    const drinks: SpendDrink[] = [{ id: "x", name: "Refund", lines: [good("gin", "Gin", 0.5)] }];
+    const s: DrinkSales = { sold: 10, given: -1, unread: 0 };
+    expect(servesOf(s)).toBe(10);
+    const out = spendByGood(drinks, new Map([["x", s]]), new Map());
+    expect(out.rows[0]).toMatchObject({ serves: 10, givenServes: 0, givenExact: 0 });
+    expect(out.rows[0].spendExact).toBeCloseTo(5, 6);
+    expect(out.totalExact).toBeCloseTo(5, 6);
+    expect(out.givenExact).toBe(0);
+    expect(out.rows[0].drinks[0].given).toBe(0);
+  });
+});
