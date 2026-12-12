@@ -252,6 +252,27 @@ describe("readPurchasesByCategory — only invoices and credit memos are purchas
   });
 });
 
+describe("foldPaper — a credit memo printed negative still lowers purchases", () => {
+  const credit = (total: string, tax: string, lineTotal: string): [PaperIn, LineIn[]] => [
+    { id: "c", doc_type: "credit_memo", currency: "USD", total, tax },
+    [{ document_id: "c", line_total: lineTotal, cls: "Wine" }],
+  ];
+  it("-110.00 printed negative and 110.00 printed positive fold to the same -110.00", () => {
+    const neg = foldPaper(...credit("-110.00", "0.00", "-110.00"));
+    const pos = foldPaper(...credit("110.00", "0.00", "110.00"));
+    expect(neg.total).toBe(-11000);
+    expect(neg.classes.Wine).toBe(-11000);
+    expect(pos.total).toBe(-11000);
+  });
+  it("the month's total and printed tax follow the same direction", () => {
+    const [p, l] = credit("-121.00", "-11.00", "-110.00");
+    const inv: PaperIn = { id: "i", doc_type: "invoice", currency: "USD", total: "500.00", tax: "0.00" };
+    const r = purchasesByCategory([p, inv], new Map([["c", l], ["i", [{ document_id: "i", line_total: "500.00", cls: "Wine" }]]]));
+    expect(r.currencies[0].total).toBe(37900);
+    expect(r.currencies[0].taxPrinted).toBe(-1100);
+  });
+});
+
 describe("foldPaper — a line with no total is not filed under a class", () => {
   it("the unknown line's money lands in Not classed and the lines are counted", () => {
     const paper: PaperIn = { id: "p", doc_type: "invoice", currency: "USD", total: "150.00", tax: null };
