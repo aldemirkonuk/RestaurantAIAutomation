@@ -4,10 +4,14 @@
  * page. It does nothing until the person pressed "Tell me on this computer" in
  * Mail's header AND the browser granted it. Then it reads the same summary Mail
  * reads (same cache entry as useMailWaiting), also while the tab is in the
- * background, and when the number of people waiting rises it names who (the
- * newest waiting people, three at most). The summary is also read once for the
- * baseline, so the first read never notifies. A failed head read still tells
- * the person a letter is waiting, without a name. Silent while Mail is on screen.
+ * background, and when the count of letters in today rises it names who (the
+ * newest waiting people, three at most). Only an arrival notifies: the waiting
+ * count also moves on Not now, Undo and no-reply marks, which are no letter.
+ * A house with no zone has no count of letters in; it falls back to the waiting
+ * rise in neutral words. The summary is also read once for the baseline, so the
+ * first read never notifies, and a read for another house or another house day
+ * is a new baseline. A failed head read still tells the person a letter
+ * arrived, without a name. Silent while Mail is on screen.
  */
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -20,12 +24,28 @@ import {
   mailLinkFor,
   noticeWords,
   noticesSupported,
+  houseDay,
   readMailNoticePref,
+  waitingWords,
   type WaitingHead,
 } from './mail-notice-pref';
 
 const POLL_MS = 30_000;
 const HEAD_LIMIT = 3;
+
+interface SummaryRead {
+  waitingPeople?: number | null;
+  inToday?: number | null;
+  zone?: { zone?: string | null } | null;
+}
+
+/** What the last read counted: letters in today ('in') or, without a zone, people waiting. */
+interface Seen {
+  house: string;
+  mode: 'in' | 'waiting';
+  day: string;
+  n: number;
+}
 
 export function MailNotices() {
   const { user, activeRestaurantId } = useAuth();
@@ -56,17 +76,17 @@ export function MailNotices() {
   const granted = noticesSupported() && window.Notification.permission === 'granted' && version >= 0;
   const on = Boolean(house && userId && wanted && granted);
 
-  const q = useQuery<{ waitingPeople?: number | null }>({
+  const q = useQuery<SummaryRead>({
     queryKey: ['mail-summary', house],
-    queryFn: async () => (await apiClient.get<{ waitingPeople?: number | null }>('/mail/summary')).data,
+    queryFn: async () => (await apiClient.get<SummaryRead>('/mail/summary')).data,
     enabled: on,
     staleTime: 15_000,
     refetchInterval: on ? POLL_MS : false,
     refetchIntervalInBackground: true,
   });
-  const waiting = q.data?.waitingPeople;
+  const read = q.data;
 
-  const prev = useRef<number | null>(null);
+  const prev = useRef<Seen | null>(null);
   const where = useRef({ pathname: location.pathname, search: location.search });
   where.current = { pathname: location.pathname, search: location.search };
   const goTo = useRef(navigate);
@@ -74,20 +94,31 @@ export function MailNotices() {
 
   useEffect(() => {
     if (!on) prev.current = null;
-  }, [on, house]);
+  }, [on]);
 
   useEffect(() => {
-    if (!on || typeof waiting !== 'number') return;
+    if (!on || !read) return;
+    const hasZone = typeof read.zone?.zone === 'string' && read.zone.zone !== '';
+    const count = hasZone ? read.inToday : read.waitingPeople;
+    if (typeof count !== 'number') return;
+    const now: Seen = {
+      house,
+      mode: hasZone ? 'in' : 'waiting',
+      day: hasZone ? houseDay(read.zone?.zone ?? null) : '',
+      n: count,
+    };
     const before = prev.current;
-    prev.current = waiting;
-    if (before === null || waiting <= before) return;
-    const rise = waiting - before;
+    prev.current = now;
+    // A read for another house, another count or another house day is a new baseline.
+    if (!before || before.house !== now.house || before.mode !== now.mode || before.day !== now.day) return;
+    if (now.n <= before.n) return;
+    const rise = now.n - before.n;
     const visible = document.visibilityState === 'visible';
     if (isLookingAtMail(where.current.pathname, where.current.search, visible)) return;
 
     const show = (person: WaitingHead | null) => {
       const n = new window.Notification('Mail', {
-        body: noticeWords(person, role),
+        body: now.mode === 'waiting' ? waitingWords() : noticeWords(person, role),
         tag: person ? `mail-${person.key}` : 'mail-waiting',
       });
       n.onclick = () => {
@@ -96,6 +127,11 @@ export function MailNotices() {
         n.close();
       };
     };
+
+    if (now.mode === 'waiting') {
+      show(null);
+      return;
+    }
 
     let live = true;
     void (async () => {
@@ -113,7 +149,7 @@ export function MailNotices() {
     return () => {
       live = false;
     };
-  }, [on, waiting, role]);
+  }, [on, read, house, role]);
 
   return null;
 }

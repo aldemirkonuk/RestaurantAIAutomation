@@ -62,3 +62,18 @@ export function noticeWords(person: WaitingHead | null, role: string | null): st
 export function mailLinkFor(key: string): string {
   return `/communications?tab=mail&with=${encodeURIComponent(key)}`;
 }
+
+/** The neutral words when only the waiting count moved (a house with no zone): no claim of a letter. */
+export function waitingWords(): string {
+  return 'Someone is waiting on the house';
+}
+
+/** The house's calendar day in its own zone; '' when the zone is unknown to this browser. */
+export function houseDay(zone: string | null, at: Date = new Date()): string {
+  if (!zone) return '';
+  try {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at);
+  } catch {
+    return '';
+  }
+}
