@@ -170,7 +170,7 @@ describe('the whole-house end', () => {
     await waitFor(() => expect(screen.getByTestId('house-count-end')).toBeTruthy())
     expect(await screen.findByText("4 goods are under par from today's counts.")).toBeTruthy()
     await press('Draft the orders')
-    await waitFor(() => expect(screen.getByText('4 drafted.')).toBeTruthy())
+    await waitFor(() => expect(screen.getByText('4 drafted: 4 to the vendor on file.')).toBeTruthy())
     const qty = Object.fromEntries(apiPost.mock.calls.map((c) => [c[1].inventoryId, c[1].quantity]))
     expect(qty).toEqual({ 'g-a': 1, 'g-b': 2, 'g-c': 5, 'g-d': 5 })
   })
