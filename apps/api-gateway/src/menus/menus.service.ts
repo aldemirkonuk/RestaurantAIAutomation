@@ -1685,7 +1685,7 @@ export class MenusService {
         // Every line, discarded ones too (a line left out stays out), past the 1000-row cap.
         const { data, error } = await sb
           .from("menu_items")
-          .select("id, name, producer, vintage, bottle_price, by_glass_price")
+          .select("id, name, producer, vintage, bottle_price, by_glass_price, printed_page")
           .eq("menu_id", menuId)
           .eq("restaurant_id", restaurantId)
           .order("id")
@@ -1694,7 +1694,11 @@ export class MenusService {
         kept.push(...((data ?? []) as Array<Record<string, unknown>>));
         if (!data || data.length < 1000) break;
       }
-      const { add, same } = newLinesOnly(items, kept);
+      // The first read, unedited: a truncated range kept lines from before the cut, and this read returns them again.
+      const { data: first, error: firstError } = await sb.from("restaurant_menus").select("extraction").eq("id", menuId).eq("restaurant_id", restaurantId).maybeSingle();
+      if (firstError) throw new Error(`the first read's lines could not be read (${firstError.message})`);
+      const earlier = Array.isArray(first?.extraction) ? (first.extraction as Array<Record<string, unknown>>) : [];
+      const { add, same } = newLinesOnly(items, kept, { lines: earlier, ranges: read });
       if (add.length > 0) {
         await stillDraft();
         const review = await this.resolveAndPersistItems(add, restaurantId, menuId, userId, "scan", false, await this.nextLineNo(menuId, restaurantId));

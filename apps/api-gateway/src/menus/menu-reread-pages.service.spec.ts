@@ -171,6 +171,32 @@ describe("rereadMissedPages", () => {
     expect(f.tables.restaurant_menus[0].reread_outcome.failure).toMatch(/stopped being a draft/);
   });
 
+  it("a truncated range returns the lines salvaged before the cut: a corrected price or a newly filled producer is not added again", async () => {
+    const first = [
+      { name: "Wine 2", bottle_price: 202, printed_page: 8 },
+      { name: "Barolo Riserva", vintage: 2016, bottle_price: 480, printed_page: 9 },
+    ];
+    const { svc, f, settle } = setup({
+      menus: [draft({ extraction: first })],
+      lines: [kept(1), kept(2, { bottle_price: 250, printed_page: 8 }), kept(3, { name: "Barolo Riserva", vintage: 2016, bottle_price: 480, printed_page: 9 })],
+      read: async () => ({
+        items: [
+          { name: "Wine 2", bottle_price: 202, printed_page: 2 },
+          { name: "Barolo Riserva", producer: "Conterno", vintage: 2016, bottle_price: 480, printed_page: 3 },
+          { name: "Brunello", vintage: 2015, bottle_price: 300, printed_page: 3 },
+          // Same name and page as a kept line but another vintage: a different bottle.
+          { name: "Barolo Riserva", vintage: 2010, bottle_price: 520, printed_page: 3 },
+        ],
+        warnings: [],
+      }),
+    });
+    await svc.rereadMissedPages(HOUSE, "u-1", DRAFT);
+    await settle();
+    expect(f.tables.menu_items.slice(3).map((l) => `${l.name} ${l.vintage}`)).toEqual(["Brunello 2015", "Barolo Riserva 2010"]);
+    expect(f.tables.menu_items.find((l) => l.id === "line-2")?.bottle_price).toBe(250);
+    expect(f.tables.restaurant_menus[0].reread_outcome).toMatchObject({ added: 2, same: 2 });
+  });
+
   it("a line past the 1000-row cap is still found, so it is not added twice", async () => {
     const lines = Array.from({ length: 1001 }, (_, i) => kept(i + 1));
     const { svc, f, settle } = setup({ lines, read: async () => ({ items: [{ name: "Wine 1001", bottle_price: 1201 }], warnings: [] }) });
