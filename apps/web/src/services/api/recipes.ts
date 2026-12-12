@@ -716,7 +716,7 @@ export type DrinkSpend =
       totalExact: number;
       givenExact: number;
       counted: { drinks: number; serves: number };
-      leftOut: { unread: { drinks: number; serves: number; lines: number }; noRecipe: { drinks: number; serves: number }; untrackedLines: number };
+      leftOut: { unread: { drinks: number; serves: number; lines: number }; noRecipe: { drinks: number; serves: number }; untrackedLines: number; unpriced: { lines: number; serves: number } };
     }
   | { readable: false; reason: string };
 
