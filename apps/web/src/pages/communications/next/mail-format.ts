@@ -1302,6 +1302,8 @@ export function lastWriterWords(
 }
 
 /** Line two of a thread the house has only notes on (r114 mail-r113-3). */
+/** Line one of that thread: it has no subject and no letter, so no title may claim a letter. */
+export const NOTES_ONLY_TITLE = 'Notes on this thread';
 export const NOTES_ONLY_WORDS = 'Only the house\u2019s notes \u2014 no letter on it yet';
 
 /**

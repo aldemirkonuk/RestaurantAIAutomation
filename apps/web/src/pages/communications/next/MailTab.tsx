@@ -67,7 +67,9 @@ import {
   waitingOn,
   type WaitingOn,
   lastWriterWords,
+  NOTES_ONLY_TITLE,
   NOTES_ONLY_WORDS,
+  firstWords,
   houseMailboxStatus,
   MAIL_SEARCH_MAX,
   MAIL_HEADER_RESERVE,
@@ -597,7 +599,7 @@ function PersonThreads({
                     {t.waiting && <WaitingDot on={on} />}
                     <NewChip on={t.newToYou} />
                     <span style={{ fontWeight: 600, fontSize: 13, color: 'var(--ink-1, #211C16)', overflowWrap: 'anywhere' }}>
-                      <ThreadRowTitle subject={t.subject} name={person.name} words={t.firstWords} />
+                      <ThreadRowTitle subject={t.subject} name={person.name} words={t.firstWords} notesOnly={t.notesOnly === true} />
                     </span>
                     {t.orderNumber && (
                       <span style={{ fontFamily: MONO, fontSize: 11, color: 'var(--ink-2, #4F473C)' }}>order {t.orderNumber}</span>
@@ -1482,8 +1484,20 @@ export function MailTab({
  * A thread row's title (r114 mail-r113-3): the subject, or the first letter's
  * words with a quiet "no subject line", as the thread's own header (#2683).
  */
-function ThreadRowTitle({ subject, name, words }: { subject: string | null; name: string | null; words?: string | null }) {
-  const heading = threadHeading(subject, name, words);
+function ThreadRowTitle({
+  subject,
+  name,
+  words,
+  notesOnly = false,
+}: {
+  subject: string | null;
+  name: string | null;
+  words?: string | null;
+  notesOnly?: boolean;
+}) {
+  const bare = !(subject ?? '').trim() && !firstWords(words);
+  // A note-only thread has no letter: the person-based title would say there is one.
+  const heading = notesOnly && bare ? { title: NOTES_ONLY_TITLE, quiet: null } : threadHeading(subject, name, words);
   return (
     <>
       {heading.title}

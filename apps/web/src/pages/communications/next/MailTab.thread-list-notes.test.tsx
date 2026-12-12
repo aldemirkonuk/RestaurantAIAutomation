@@ -16,7 +16,7 @@ vi.mock('../../../contexts/AuthContext', () => ({
 vi.mock('./QueuedPullBack', () => ({ QueuedPullBack: () => null }));
 
 import { MailTab } from './MailTab';
-import { NOTES_ONLY_WORDS } from './mail-format';
+import { NOTES_ONLY_TITLE, NOTES_ONLY_WORDS } from './mail-format';
 
 const SUMMARY = {
   waitingPeople: 0, oldestWaitAt: null, inToday: 0, outToday: 0, heldAtDoor: null,
@@ -81,6 +81,9 @@ describe('thread rows name a subject-less thread and a note-only one', () => {
     const rows = await screen.findAllByTestId('mail-thread-row');
     expect(within(rows[0]).getByTestId('mail-thread-count')).toHaveTextContent(NOTES_ONLY_WORDS);
     expect(rows[0]).not.toHaveTextContent('Only automatic mail');
+    // Line one claims no letter either: not "A letter from X, with no subject line".
+    expect(rows[0]).toHaveTextContent(NOTES_ONLY_TITLE);
+    expect(rows[0]).not.toHaveTextContent('A letter from');
     expect(within(rows[1]).getByTestId('mail-thread-count')).not.toHaveTextContent(NOTES_ONLY_WORDS);
   });
 });
