@@ -162,6 +162,13 @@ describe("PosDayImportService.importDayFromReport", () => {
     return { svc: new PosDayImportService(db, hub as unknown as PosHubService), hub, calls };
   };
 
+  it("r114 N-3: a report whose lines are no shelf item here says nothing was drawn, in words", async () => {
+    const m = make({ paper: paper() });
+    m.hub.ingestChecks.mockResolvedValueOnce({ ...ingestResult(), stock: { ...ingestResult().stock, notStock: 3, booked: 0 } });
+    const r = await m.svc.importDayFromReport("r1", "doc1");
+    expect(r).toMatchObject({ ok: true, drawn: 0, said: "3 lines; none of these lines is a shelf item here, so nothing was drawn" });
+  });
+
   it("a report that ties is brought in as the day the same CSV would make", async () => {
     const m = make({ paper: paper() });
     const r = await m.svc.importDayFromReport("r1", "doc1");

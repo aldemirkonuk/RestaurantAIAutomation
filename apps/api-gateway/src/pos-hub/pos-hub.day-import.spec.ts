@@ -221,6 +221,30 @@ describe("PosDayImportService.importDay", () => {
     return { svc: new PosDayImportService(db, hub as unknown as PosHubService), hub, calls, keyReads };
   };
 
+  it.each([
+    ["no line names a shelf item", { notStock: 3, booked: 0, alreadyBooked: 0, queued: { unmapped: 0, no_sale_volume: 0 } }],
+    ["no line is matched", { notStock: 0, booked: 0, alreadyBooked: 0, queued: { unmapped: 3, no_sale_volume: 0 } }],
+    ["some are not stock and some unmatched", { notStock: 2, booked: 0, alreadyBooked: 0, queued: { unmapped: 1, no_sale_volume: 0 } }],
+  ])("r114 N-3: when %s, nothing drawn is said in words, never as a count of 0", async (_c, stock) => {
+    const { svc, hub } = make({});
+    hub.ingestChecks.mockResolvedValueOnce(ingestResult(stock as any));
+    const r = await svc.importDay("r1", csv);
+    if (!r.ok) throw new Error("refused");
+    expect(r.drawn).toBe(0);
+    expect(r.said).toBe("3 lines; none of these lines is a shelf item here, so nothing was drawn");
+  });
+
+  it.each([
+    ["a line failed", { failed: 1, notStock: 2 }, "3 lines, 0 drawn, 0 not matched to a shelf item; 1 could not be drawn"],
+    ["a line waits for its pour size", { notStock: 2, queued: { unmapped: 0, no_sale_volume: 1 } }, "3 lines, 0 drawn, 1 not matched to a shelf item"],
+  ])("r114 N-3: when %s with nothing drawn, the counted sentence stays, because that line is a shelf item", async (_c, stock, said) => {
+    const { svc, hub } = make({});
+    hub.ingestChecks.mockResolvedValueOnce(ingestResult({ booked: 0, alreadyBooked: 0, queued: { unmapped: 0, no_sale_volume: 0 }, ...stock } as any));
+    const r = await svc.importDay("r1", csv);
+    if (r.ok) expect(r.said).toBe(said);
+    else throw new Error("refused");
+  });
+
   it("brings a day in as one closed check through ingestChecks, and says N lines, M drawn, K not matched", async () => {
     const { svc, hub } = make({});
     const r = await svc.importDay("r1", csv);

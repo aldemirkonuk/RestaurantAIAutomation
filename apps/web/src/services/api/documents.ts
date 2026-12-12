@@ -89,6 +89,7 @@ export interface ProcurementDocument {
     | 'credit_memo'
     | 'purchase_order'
     | 'statement'
+    | 'sales_report'
     | 'unknown'
   source_channel: string
   doc_number: string | null
