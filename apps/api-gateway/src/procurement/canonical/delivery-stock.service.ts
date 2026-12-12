@@ -1808,6 +1808,81 @@ export class DeliveryStockService {
     return { ok: true, value: { taxBasisKnown, held: [...byItem.values()] } };
   }
 
+  /**
+   * r113 (DD-r111-34): the price each good on THIS paper would be sealed at,
+   * per delivery, worked by verify's own `agreedPrices` and `pickPrice`, so a
+   * preview of what the seal moves uses the very figure the seal posts.
+   * Writes nothing. A good the seal would leave provisional is in `held` with
+   * verify's own sentence; a delivery with nothing counted at the door adds
+   * nothing (the seal has no lot to re-cost). House-scoped like
+   * `heldCostsOfDocument`: another house's paper is a 404.
+   */
+  async sealPricesOfDocument(
+    restaurantId: string,
+    documentId: string,
+  ): Promise<
+    StockResult<{
+      prices: { inventoryId: string; deliveryId: string; unitCost: number; provenance: "invoice" | "manual" }[];
+      held: { inventoryId: string; why: string }[];
+      deliveryIds: string[];
+    }>
+  > {
+    const client = this.db.getClient();
+    const doc = await client
+      .from("procurement_documents")
+      .select("id")
+      .eq("restaurant_id", restaurantId)
+      .eq("id", documentId)
+      .maybeSingle();
+    if (doc.error) return { ok: false, status: 500, error: `the document could not be read: ${doc.error.message}` };
+    if (!doc.data) return { ok: false, status: 404, error: "Document not found" };
+    const own = await client
+      .from("procurement_document_lines")
+      .select("document_id, inventory_id")
+      .eq("restaurant_id", restaurantId)
+      .eq("document_id", documentId);
+    if (own.error)
+      return { ok: false, status: 500, error: `the lines of this document could not be read: ${own.error.message}` };
+    const onPaper = new Set(
+      ((own.data ?? []) as unknown as { document_id: string; inventory_id: string | null }[])
+        .filter((r) => r.document_id === documentId && r.inventory_id)
+        .map((r) => r.inventory_id as string),
+    );
+    const joins = await client.from("document_deliveries").select("delivery_id").eq("document_id", documentId);
+    if (joins.error)
+      return { ok: false, status: 500, error: `the deliveries of this document could not be read: ${joins.error.message}` };
+    const deliveryIds = [
+      ...new Set(((joins.data ?? []) as unknown as { delivery_id: string }[]).map((r) => r.delivery_id)),
+    ];
+    const prices: { inventoryId: string; deliveryId: string; unitCost: number; provenance: "invoice" | "manual" }[] = [];
+    const held = new Map<string, string>();
+    for (const deliveryId of deliveryIds) {
+      const delivery = await this.deliveryFor(restaurantId, deliveryId);
+      if (!delivery.ok) return delivery;
+      const booked = await this.bookedSoFar(deliveryId);
+      if (!booked.ok) return booked;
+      const items = [...booked.value.entries()].filter(([, qty]) => qty !== 0);
+      if (!items.length) continue;
+      const priced = await this.agreedPrices(restaurantId, deliveryId, booked.value);
+      if (!priced.ok) return priced;
+      for (const [inventoryId] of items) {
+        if (!onPaper.has(inventoryId)) continue;
+        const price = pickPrice(inventoryId, items.length, priced.value);
+        if (price) prices.push({ inventoryId, deliveryId, unitCost: price.unitCost, provenance: price.provenance });
+        else if (!held.has(inventoryId))
+          held.set(
+            inventoryId,
+            priced.value.held.get(inventoryId) ??
+              "no agreed price reaches this item, so sealing leaves its lot provisional and its cost where it is.",
+          );
+      }
+    }
+    return {
+      ok: true,
+      value: { prices, held: [...held].map(([inventoryId, why]) => ({ inventoryId, why })), deliveryIds },
+    };
+  }
+
   private async deliveryFor(
     restaurantId: string,
     deliveryId: string,
