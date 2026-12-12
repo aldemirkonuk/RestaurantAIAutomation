@@ -98,6 +98,16 @@ export interface LandedCostLineInput {
    * and the line's cost stays open.
    */
   credit?: number | null;
+  /**
+   * r115 (DD-r115-22): what the CREDIT MEMO that settled `credit` proves about
+   * its own tax, read from the memo itself. Absent: no memo was read, and the
+   * credit stays in the line's printed terms (D-r110-3e). Null: the memo was
+   * read and does not prove it. For a VAT house that has answered, a memo on
+   * the other basis is put in the line's terms at the line's rate, and an
+   * unproven one holds the line ("tax basis unknown"). A house that charges no
+   * VAT (a US house) and an unset house are never moved by it.
+   */
+  credit_tax_basis?: PrintedTaxBasis | null;
   /** Lines with the same key are one item: their cost per bottle is pooled. */
   item_key?: string | null;
   /**
@@ -619,6 +629,9 @@ export function landedCost(input: LandedCostInput): LandedCostResult {
         line: LandedCostLineInput;
         kind: "value";
         net: number;
+        /** The credit in the line's printed terms (r115), and how it got there. */
+        credit: number;
+        creditSaid: string | null;
         how: string;
         tax: Extract<TaxTreated, { ok: true }>;
       }
@@ -649,10 +662,42 @@ export function landedCost(input: LandedCostInput): LandedCostResult {
     }
     const r = reconcileLineValue(line);
     if (!r.ok) return { line, kind: "unresolved", sentence: r.sentence };
-    const credit = line.credit ?? 0;
+    let credit = line.credit ?? 0;
+    let creditSaid: string | null = null;
     if (credit !== 0) {
       if (!isNum(credit) || credit < 0)
         return { line, kind: "unresolved", sentence: `Line ${line.line_no} has a credit that is not an amount, so its cost cannot be said.` };
+      // r115 (DD-r115-22): the memo's own tax basis, for a VAT house that has
+      // answered, on a line whose own basis is proven and whose tax is not 0.
+      // The house's answer then decides net or gross, as for the line itself.
+      const memo = line.credit_tax_basis;
+      if (
+        memo !== undefined &&
+        house.tax_basis !== "not_vat_charging" &&
+        reclaim.reclaims != null &&
+        paperShowsTax &&
+        line.price_tax_basis != null &&
+        line.vat_rate_percent !== 0 &&
+        memo !== line.price_tax_basis
+      ) {
+        if (memo === null)
+          return {
+            line,
+            kind: "unresolved",
+            cause: "tax_basis",
+            sentence: `Line ${line.line_no} was credited ${m(credit)}: tax basis unknown. The credit memo does not say whether its amount includes tax, so this line's cost stays open until someone reads the memo.`,
+          };
+        if (line.vat_rate_percent == null || !isNum(line.vat_rate_percent))
+          return {
+            line,
+            kind: "unresolved",
+            sentence: `Line ${line.line_no} was credited ${m(credit)} on a memo that ${memo === "includes_tax" ? "includes" : "leaves out"} tax, and the line's tax rate is not known, so the credit cannot be put in the line's terms and its cost stays open.`,
+          };
+        const rate = line.vat_rate_percent / 100;
+        const printed = credit;
+        credit = memo === "includes_tax" ? printed / (1 + rate) : printed * (1 + rate);
+        creditSaid = `The credit memo prints ${m(printed)} ${memo === "includes_tax" ? "with" : "before"} tax; at ${Number(line.vat_rate_percent.toFixed(3))} % that is ${m(credit)} in this line's terms.`;
+      }
       // DD-r104-12: a credit never exceeds what the line billed.
       if (credit > r.net + 0.005)
         return {
@@ -724,7 +769,7 @@ export function landedCost(input: LandedCostInput): LandedCostResult {
       `Line ${line.line_no}`,
     );
     if (!t.ok) return { line, kind: "unresolved", sentence: t.sentence };
-    return { line, kind: "value", net: r.net, how: r.how, tax: t };
+    return { line, kind: "value", net: r.net, how: r.how, tax: t, credit, creditSaid };
   });
 
   // The tax the paper prints must agree with its lines' rates, when every
@@ -850,7 +895,7 @@ export function landedCost(input: LandedCostInput): LandedCostResult {
     const charge_share = Math.round((truck_share + value_charge_share) * 100) / 100;
     // The credit, in cost terms: the same tax treatment as the line's value.
     // It comes off after the shares, which stay as the paper billed them.
-    const credit = x.line.credit ?? 0;
+    const credit = x.credit;
     const credit_cost = credit > 0 && x.net > 0 ? (credit * cost_value) / x.net : 0;
     const landed_value = cost_value + discount_share + charge_share - credit_cost;
     const listed = x.line.listed_bottles as number;
@@ -890,7 +935,9 @@ export function landedCost(input: LandedCostInput): LandedCostResult {
       );
     }
     if (credit_cost > 0)
-      said.push(`The vendor credited ${m(credit)} on this line, which comes off its cost: ${m(credit_cost)}.`);
+      said.push(
+        `${x.creditSaid ? `${x.creditSaid} ` : ""}The vendor credited ${m(credit)} on this line, which comes off its cost: ${m(credit_cost)}.`,
+      );
     if ((x.line.deposit ?? 0) > 0)
       said.push(`Its deposit of ${m(x.line.deposit as number)} is not cost.`);
     if (accepted < listed) {
