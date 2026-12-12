@@ -1337,20 +1337,21 @@ export class DishesService {
     const to = houseDate(now, z.zone);
     const from = addDays(to, -(SOLD_DAYS - 1));
     let byDay: Awaited<ReturnType<typeof readSalesByDay>>;
-    let buttons: number | null;
+    let buttons: number;
     try {
-      const [s, b] = await Promise.all([
+      const listed = new Set(drinks.map((d) => d.id as string));
+      const [s, maps] = await Promise.all([
         readSalesByDay(client as any, restaurantId, z.zone, from, to),
-        client.from("pos_item_mappings").select("id", { count: "exact", head: true }).eq("restaurant_id", restaurantId).not("cocktail_id", "is", null),
+        // Paged: only a button naming a drink on this list can count a serve; one naming a retired drink counts nothing (as the list's KPI).
+        this.all<any>("spend button read", SPEND_UNREAD, (a, b) =>
+          client.from("pos_item_mappings").select("id, cocktail_id").eq("restaurant_id", restaurantId).not("cocktail_id", "is", null).order("id", { ascending: true }).range(a, b),
+        ),
       ]);
-      if (b.error) throw new Error(`the till buttons could not be read (${b.error.message})`);
       byDay = s;
-      buttons = typeof b.count === "number" ? b.count : null;
+      buttons = maps.filter((m) => listed.has(m.cocktail_id as string)).length;
     } catch (e) {
       this.failed("spend sales read", e, SPEND_UNREAD);
     }
-    if (buttons === null) this.failed("spend button count", new Error("no count came back"), SPEND_UNREAD);
-    if (buttons === 0 && byDay.size === 0) return { readable: false, reason: NO_TILL_BUTTON_ANY };
 
     const sales = new Map<string, DrinkSales>();
     for (const [id, days] of byDay) {
@@ -1365,6 +1366,8 @@ export class DishesService {
     }
     // Only drinks that poured something are priced: one read per table, chunked and paged.
     const poured = drinks.filter((d) => sales.has(d.id) && (sales.get(d.id)!.unread > 0 || sales.get(d.id)!.sold > 0 || sales.get(d.id)!.given > 0));
+    // No button names a listed drink and nothing on the list poured: the till could not have counted, so never an empty "nothing poured".
+    if (buttons === 0 && poured.length === 0) return { readable: false, reason: NO_TILL_BUTTON_ANY };
     // A drink with an unreadable till line is left out whole, so it is never priced.
     const priceable = poured.filter((d) => sales.get(d.id)!.unread === 0).map((d) => d.id);
     const figures = await this.figures(restaurantId, priceable, true, SPEND_UNREAD, "cocktail", { goods: true, lineCosts: true });
