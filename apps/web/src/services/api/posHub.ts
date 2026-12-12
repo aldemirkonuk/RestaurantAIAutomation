@@ -391,3 +391,42 @@ export async function keepHistoryPars(
 export async function matchHistoryItems(restaurantId: string): Promise<void> {
   await apiClient.post(`/pos-hub/history/${encodeURIComponent(restaurantId)}/match`, {});
 }
+
+export interface TillDryRun {
+  checks: number;
+  lines: number;
+  linked: number;
+  unlinked: number;
+}
+
+/**
+ * Sends the sample sale to the house's dry-run address, signed here with the
+ * key still on screen (the same hex HMAC-SHA256 the till would send). The
+ * gateway reads it and writes nothing.
+ */
+export async function dryRunTill(
+  path: string,
+  secret: string,
+  provider: string,
+  restaurantId: string,
+  body: string,
+): Promise<TillDryRun> {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    "raw",
+    enc.encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const mac = await crypto.subtle.sign(
+    "HMAC",
+    key,
+    enc.encode(`${provider}:${restaurantId}:dry-run.${body}`),
+  );
+  const signature = Array.from(new Uint8Array(mac), (b) => b.toString(16).padStart(2, "0")).join("");
+  const { data } = await apiClient.post<TillDryRun>(`${path}/dry-run`, body, {
+    headers: { "Content-Type": "application/json", "X-Pos-Hub-Signature": signature },
+  });
+  return data;
+}

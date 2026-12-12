@@ -3,10 +3,12 @@ import { HoldToApprove } from '../mudavym/HoldToApprove'
 import { isUnconfirmedWrite } from '../../services/api/client'
 import {
   getPosStatus,
+  dryRunTill,
   getTillKey,
   mintTillKey,
   tillWebhookUrl,
   type MintedTillKey,
+  type TillDryRun,
   type TillKeyState,
 } from '../../services/api/posHub'
 
@@ -36,6 +38,13 @@ export function sampleCheck(now: Date): string {
 }
 
 const hhmm = (d: Date) => d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
+/** "12/11 17:59": the day and the time a sale was opened, in the house's reader's clock. */
+const dayAndTime = (d: Date) => `${d.getMonth() + 1}/${d.getDate()} ${hhmm(d)}`
+
+/** What a reload says about sales: never a guess (ADR 0020). null = still reading. */
+type Standing = { kind: 'last'; at: string } | { kind: 'none'; days: number } | { kind: 'unread' }
+
+type Dry = { kind: 'idle' } | { kind: 'sending' } | { kind: 'read'; result: TillDryRun } | { kind: 'refused' }
 const tap = 'inline-flex min-h-11 min-w-11 items-center font-sans text-sm underline underline-offset-4'
 
 function CopyButton({ text, what }: { text: string; what: string }) {
@@ -71,6 +80,8 @@ export function TillLive({ houseId }: { houseId: string }) {
   const [failed, setFailed] = useState<string | null>(null)
   const [line, setLine] = useState<Line>({ kind: 'waiting' })
   const [round, setRound] = useState(0)
+  const [standing, setStanding] = useState<Standing | null>(null)
+  const [dry, setDry] = useState<Dry>({ kind: 'idle' })
   const baseline = useRef<number | null>(null)
   const sample = useMemo(() => sampleCheck(new Date()), [minted])
 
@@ -78,11 +89,44 @@ export function TillLive({ houseId }: { houseId: string }) {
     getTillKey(houseId).then(setKey, () => setFailed("We could not read whether the till has a key. Try again later."))
   }, [houseId])
 
+  // Once the row is known to hold a key: whether a sale has arrived through it. The first-sale line below
+  // lives only in the session that minted; this is what a reload says. A house with no key yet asks nothing.
+  const keyed = key?.exists === true
+  useEffect(() => {
+    if (!keyed) return
+    let live = true
+    getPosStatus(houseId).then(
+      (status) => {
+        if (!live) return
+        if (status.unavailable || !Array.isArray(status.sources)) return setStanding({ kind: 'unread' })
+        const latest = status.sources.find((s) => s.source === SOURCE)?.latest
+        const at = latest ? new Date(latest) : null
+        if (at && !Number.isNaN(at.getTime())) setStanding({ kind: 'last', at: dayAndTime(at) })
+        else setStanding({ kind: 'none', days: typeof status.windowDays === 'number' ? status.windowDays : 30 })
+      },
+      () => live && setStanding({ kind: 'unread' }),
+    )
+    return () => {
+      live = false
+    }
+  }, [houseId, keyed])
+
+  const tryTheSample = useCallback(async () => {
+    if (!minted) return
+    setDry({ kind: 'sending' })
+    try {
+      setDry({ kind: 'read', result: await dryRunTill(minted.path, minted.secret, minted.provider, houseId, sample) })
+    } catch {
+      setDry({ kind: 'refused' })
+    }
+  }, [minted, houseId, sample])
+
   const mint = useCallback(async () => {
     setFailed(null)
     try {
       const made = await mintTillKey(houseId)
       baseline.current = null
+      setDry({ kind: 'idle' })
       setLine({ kind: 'waiting' })
       setMinted(made)
       setRound((n) => n + 1)
@@ -162,6 +206,11 @@ export function TillLive({ houseId }: { houseId: string }) {
             The till has its own key since {new Date(key.rotatedAt ?? key.createdAt ?? '').toLocaleDateString()}. We
             keep only a locked copy. Lost it? Make a new one; the old one stops within a minute.
           </p>
+          <p className="mt-2 min-h-6 text-sm" role="status" data-testid="house-till-standing">
+            {standing?.kind === 'last' && `Last sale ${standing.at}`}
+            {standing?.kind === 'none' && `No sale yet in the last ${standing.days} days.`}
+            {standing?.kind === 'unread' && 'We could not read whether a sale has arrived. Reload to try again.'}
+          </p>
           <div className="mt-2">{hold}</div>
         </div>
       )}
@@ -182,6 +231,14 @@ export function TillLive({ houseId }: { houseId: string }) {
           </p>
           <pre className="mt-1 overflow-x-auto text-xs">{sample}</pre>
           <CopyButton text={sample} what="sample" />
+          <button type="button" className={tap} disabled={dry.kind === 'sending'} onClick={() => void tryTheSample()}>
+            {dry.kind === 'sending' ? 'Trying the sample…' : 'Try the sample here'}
+          </button>
+          <p className="min-h-6 text-sm" role="status" data-testid="house-till-dry">
+            {dry.kind === 'read' &&
+              `Read ${dry.result.checks} ${dry.result.checks === 1 ? 'sale' : 'sales'}, ${dry.result.lines} ${dry.result.lines === 1 ? 'line' : 'lines'}: ${dry.result.linked} matched to goods, ${dry.result.unlinked} not matched yet. Nothing was written.`}
+            {dry.kind === 'refused' && 'The sample was not accepted, so nothing was read. Nothing was written.'}
+          </p>
           <p className="mt-2 min-h-6 text-sm" role="status" data-testid="house-till-first-sale">
             {line.kind === 'waiting' && 'Waiting for the first sale'}
             {line.kind === 'arrived' && `First sale arrived ${line.at}`}
