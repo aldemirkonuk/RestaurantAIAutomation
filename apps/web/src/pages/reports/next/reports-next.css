@@ -432,6 +432,14 @@ html[data-mudavym-ground='charcoal'] .rp-tip {
 .rp-plot[data-draw='drawn'] .rp-bar-value {
   animation: rp-value-in 160ms ease-out 360ms both;
 }
+/* Days out of the ordinary (r115 g2): the ring waits for the bars as their figures do, and is painted at once on
+   a 'settled' or 'still' drawing (reduced motion), which no rule here names. */
+.rp-plot[data-draw='pending'] .rp-odd {
+  opacity: 0;
+}
+.rp-plot[data-draw='drawn'] .rp-odd {
+  animation: rp-value-in 160ms ease-out 360ms both;
+}
 .rp-tip__head {
   font-family: var(--rp-mono);
   font-size: 9px;
@@ -789,6 +797,7 @@ html[data-mudavym-ground='charcoal'] .rp-tip {
   }
   .rp-tip,
   .rp-plot .recharts-bar-rectangle > path,
+  .rp-plot .rp-odd,
   .rp-plot .rp-bar-value {
     animation: none !important;
     transform: none !important;
@@ -1787,6 +1796,12 @@ html[data-mudavym-ground='charcoal'] .rp-tip {
 .rp-legend__swatch[data-swatch='dash'] {
   height: 0;
   border-top: 2px dashed var(--ink-3);
+}
+.rp-legend__swatch[data-swatch='ring'] {
+  width: 9px;
+  height: 9px;
+  border: 2px solid var(--ink-1);
+  border-radius: 50%;
 }
 .rp-legend__swatch[data-swatch='hollow'] {
   border: 1px dashed var(--seal-deep);

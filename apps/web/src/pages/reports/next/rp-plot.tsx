@@ -185,7 +185,7 @@ interface LegendItem {
   key: string;
   /** The series said as a phrase: "the prior 30 days". */
   name: string;
-  swatch: 'bar' | 'line' | 'dash' | 'hollow';
+  swatch: 'bar' | 'line' | 'dash' | 'hollow' | 'ring';
 }
 
 function useLegend(scope: string, keys: ReadonlyArray<string>) {
@@ -774,6 +774,48 @@ function MarkTicks(props: {
   );
 }
 
+/**
+ * Days out of the ordinary (r115 g2): a 2 px ring on the bar's top or the
+ * line's point, from the chart's own scales. Like the tick it is a mark on the
+ * paper, so it never rises; on a drawing that rises it waits for the bars
+ * (`rp-value-in`, 360 ms in) and shows at once on a settled or still one.
+ */
+function OddRings(props: {
+  xAxisMap?: Record<string, { scale?: ((v: unknown) => number) & { bandwidth?: () => number } }>;
+  yAxisMap?: Record<string, { scale?: (v: number) => number }>;
+  data?: Array<{ label: string; value?: number | null; shown?: number | null; odd?: { dir: string } }>;
+  bars?: boolean;
+}) {
+  const xs = props.xAxisMap ? Object.values(props.xAxisMap)[0]?.scale : undefined;
+  const ys = props.yAxisMap ? Object.values(props.yAxisMap)[0]?.scale : undefined;
+  if (!xs || !ys) return null;
+  const half = typeof xs.bandwidth === 'function' ? xs.bandwidth() / 2 : 0;
+  return (
+    <g className="rp-odds">
+      {(props.data ?? []).map((r, i) => {
+        const v = props.bars ? r.shown : r.value;
+        if (!r.odd || v == null || !Number.isFinite(v)) return null;
+        const x = xs(r.label) + half;
+        const y = ys(v);
+        if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+        return (
+          <circle
+            key={i}
+            className="rp-odd"
+            data-odd={r.odd.dir}
+            cx={x}
+            cy={y}
+            r={4.5}
+            fill="var(--paper-0)"
+            stroke="var(--ink-1)"
+            strokeWidth={2}
+          />
+        );
+      })}
+    </g>
+  );
+}
+
 /* ─────────────────────────────────────────────────────── the charts ────── */
 
 /**
@@ -845,7 +887,7 @@ export const drawable = (d: { value?: number | null; projected?: number | null; 
  * at arbitrary days, so an equal prior would read as a fall (r104 review).
  */
 export function thinCats<
-  T extends { label: string; value?: number | null; projected?: number | null; prior?: number | null },
+  T extends { label: string; value?: number | null; projected?: number | null; prior?: number | null; odd?: unknown },
 >(
   data: readonly T[],
   refs: ReadonlyArray<{ x?: string | number | null }> = [],
@@ -856,7 +898,8 @@ export function thinCats<
   const must = new Set<number>([live[0], live[live.length - 1]]);
   const named = new Set(refs.map((r) => r.x).filter((x) => x != null).map(String));
   data.forEach((d, i) => {
-    if (named.has(d.label)) must.add(i);
+    // A day out of the ordinary (r115 g2) is never thinned away: a low one is not a stretch's highest.
+    if (named.has(d.label) || (d.odd && drawable(d))) must.add(i);
   });
   // The seam, in drawing order: a drawable row whose drawable neighbour is measured where it is not, and only
   // where measurement hands over to the projection. A plain closed day is an ordinary row: counting every
@@ -944,19 +987,24 @@ export function CatPlot({
   // The window just before, dashed beside the measured one. Drawn only when
   // some day of it is known; a day that is not stays a gap, never a zero.
   const hasPrior = all.some((d) => d.prior != null);
+  // Days out of the ordinary (r115 g2), counted on the days that have a figure to ring.
+  const oddCount = all.filter((d) => d.odd && d.value != null).length;
   // r109 g4: the series a reader may hide. Only a drawing with two or more has a legend.
-  const keys = ['value', ...(hasProjection ? ['projected'] : []), ...(hasPrior ? ['prior'] : [])];
+  const keys = ['value', ...(hasProjection ? ['projected'] : []), ...(hasPrior ? ['prior'] : []), ...(oddCount > 0 ? ['odd'] : [])];
   const lg = useLegend(kind, keys);
+  const ringed = oddCount > 0 && lg.on('odd') && lg.on('value');
+  const oddWords = `${oddCount} ${oddCount === 1 ? 'day' : 'days'} out of the ordinary, ringed`;
   const priorName = priorLabel ?? 'the prior window';
   const names: Record<string, string> = {
     value: hasProjection ? 'the measured days' : yLabel.toLowerCase(),
     projected: `the ${projectedLabel ?? 'projected'} part`,
     prior: priorName,
+    odd: 'days out of the ordinary',
   };
   const items: LegendItem[] = keys.map((k) => ({
     key: k,
     name: names[k],
-    swatch: k === 'prior' ? 'dash' : k === 'projected' ? 'hollow' : kind === 'bars' ? 'bar' : 'line',
+    swatch: k === 'odd' ? 'ring' : k === 'prior' ? 'dash' : k === 'projected' ? 'hollow' : kind === 'bars' ? 'bar' : 'line',
   }));
   const legend = keys.length >= 2 ? <PlotLegend items={items} hidden={lg.hidden} onToggle={lg.toggle} /> : undefined;
   const hiddenWords = lg.hidden.length > 0 ? `, ${lg.hidden.map((k) => names[k]).join(' and ')} hidden` : '';
@@ -967,7 +1015,7 @@ export function CatPlot({
   const partWords = hasPart ? (kind === 'bars' ? `part ${xLabel}s lighter` : `part ${xLabel}s dashed`) : '';
   const label = `${KIND_WORDS[kind]} of ${yLabel} by ${xLabel}${hasPart ? `, ${partWords}` : ''}${
     hasProjection ? `, the ${projectedLabel ?? 'projected'} part dashed` : ''
-  }${hasPrior ? `, ${priorName} dashed beside it` : ''}${hiddenWords}${
+  }${hasPrior ? `, ${priorName} dashed beside it` : ''}${ringed ? `, ${oddWords}` : ''}${hiddenWords}${
     thinned ? `, ${drawnOf} of ${liveOf} drawn, ${THINNED_SAID}` : ''
   }${
     series.markLabel ? `, a tick on each bar ${series.markLabel}` : ''
@@ -981,7 +1029,7 @@ export function CatPlot({
   // The caption keeps only the count (#2654); "the highest of each stretch; the table has every one" rides the
   // drawing's label for a screen reader and the caption's title for a pointer.
   const drawnWords = `${drawnOf} of ${liveOf}${xLabel === 'day' ? ' days' : ''} drawn`;
-  const captionText = `${titled(yLabel, unit)} · by ${xLabel}${zoom?.note ? ` · ${zoom.note}` : ''}${markLabel ? ` · the tick is ${markLabel}` : ''}${
+  const captionText = `${titled(yLabel, unit)} · by ${xLabel}${zoom?.note ? ` · ${zoom.note}` : ''}${markLabel ? ` · the tick is ${markLabel}` : ''}${ringed ? ` · ${oddWords}` : ''}${
     thinned ? ` · ${drawnWords}` : ''
   }`;
   const captionLine = thinned ? <span title={THINNED_SAID}>{captionText}</span> : captionText;
@@ -1127,6 +1175,7 @@ export function CatPlot({
             />
           )}
           {markLabel && <Customized component={MarkTicks as never} />}
+          {ringed && <Customized component={(<OddRings bars />) as never} />}
         </BarChart>
       </Plot>
     );
@@ -1205,6 +1254,7 @@ export function CatPlot({
               dot={false}
             />
           )}
+          {ringed && <Customized component={(<OddRings />) as never} />}
         </AreaChart>
       </Plot>
     );
@@ -1263,6 +1313,7 @@ export function CatPlot({
             connectNulls={false}
           />
         )}
+        {ringed && <Customized component={(<OddRings />) as never} />}
       </LineChart>
     </Plot>
   );
