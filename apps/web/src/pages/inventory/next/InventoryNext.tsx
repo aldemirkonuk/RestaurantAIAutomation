@@ -59,6 +59,7 @@ import { CountBar, PhoneFilter, activeFilterCount, nextToCount } from './PhoneBo
 import { useIsPhone } from '../../../hooks/useIsPhone';
 import CarryThis from './CarryThis';
 import { LooseFoodsChip, LooseFoodsSheet, useLooseFoods } from './LooseFoods';
+import MadeHere, { MADE_LIST_UNREAD, useMadeList } from './MadeHere';
 import CountMany from './CountMany';
 import CarryMany from './CarryMany';
 import { removeBlocked, removeTarget } from './RowDropdown';
@@ -388,6 +389,10 @@ export default function InventoryNext() {
   const words = useMemo(() => houseWordsFor((rows ?? []).map(goodOf)), [rows, goodOf]);
   // The exported files head the name column the way the page does.
   const nameHead = words.one === 'good' ? 'Good' : 'Title';
+  // r113 g4: the house's made components, apart from the goods: their own chip and table, never rows.
+  const made = useMadeList(data.rid);
+  const [madeOpen, setMadeOpen] = useState<string | null>(null);
+  const carriesMade = made.isError || (made.data?.length ?? 0) > 0;
   const carriesGoods = kind !== '' || (rows ?? []).some((r) => goodOf(r) !== 'drink');
   const visible = useMemo(() => {
     if (!rows) return [];
@@ -826,9 +831,9 @@ export default function InventoryNext() {
         </button>
       </p>
     ) : null;
-  const kindsEl = carriesGoods ? (
+  const kindsEl = carriesGoods || carriesMade ? (
     <div className="iv-chips" role="group" aria-label="Kind" data-testid="inventory-kinds">
-        {[{ id: '' as const, label: 'Every kind' }, ...KIND_CHIPS].map((k) => (
+        {[{ id: '' as const, label: 'Every kind' }, ...KIND_CHIPS.filter((k) => k.id !== 'made' || carriesMade || kind === 'made')].map((k) => (
           <button
             key={k.id || 'all'}
             type="button"
@@ -1129,7 +1134,32 @@ export default function InventoryNext() {
               </>
             )}
 
-            {view === 'map' ? (
+            {kind === 'made' ? (
+              made.isError ? (
+                <p className="iv-note" data-testid="made-unread">
+                  {MADE_LIST_UNREAD}{' '}
+                  <button type="button" className="iv-linkish iv-focus" onClick={() => void made.refetch()}>
+                    Read again
+                  </button>
+                </p>
+              ) : made.isPending ? (
+                <p className="iv-said">Reading what is made here…</p>
+              ) : made.data.length === 0 ? (
+                <p className="iv-said" data-testid="made-none">
+                  Nothing is made here yet: no dish has a yield.
+                </p>
+              ) : (
+                <MadeHere
+                  rid={data.rid}
+                  dishes={made.data}
+                  canManage={data.canManage}
+                  currency={data.currency}
+                  openId={madeOpen}
+                  onOpen={setMadeOpen}
+                  onClose={() => setMadeOpen(null)}
+                />
+              )
+            ) : view === 'map' ? (
               <div className="iv-map">
                 <MapSuspense>
                   <CellarMapView
@@ -1250,7 +1280,7 @@ export default function InventoryNext() {
               />
               </>
             )}
-            {countMode && view !== 'map' && visible.length > 0 ? (
+            {countMode && kind !== 'made' && view !== 'map' && visible.length > 0 ? (
               <CountBar
                 next={nextToCount(visible)}
                 onCount={(r) => {

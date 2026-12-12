@@ -79,8 +79,8 @@ describe("/dishes: the names come in one read, before any cost", () => {
     const { dishes } = measured(twoHouses());
     const out = await dishes.listDishes(HOUSE_A, "owner");
     expect(out).toEqual([
-      { id: SOUP, name: "Bread soup", section: null, price: null },
-      { id: TART, name: "Lemon tart", section: "Desserts", price: 9 },
+      { id: SOUP, name: "Bread soup", section: null, price: null, madeBatch: null },
+      { id: TART, name: "Lemon tart", section: "Desserts", price: 9, madeBatch: null },
     ]);
   });
 

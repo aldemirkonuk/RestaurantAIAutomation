@@ -34,9 +34,10 @@
  * read answers, or when it fails, the drink is the used-in read's one line,
  * and a failed read says its cards could not be read, with Read again.
  */
-import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, Fragment, useContext, useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { Link, useInRouterContext } from 'react-router-dom';
 import HeldReading from './HeldReading';
+import RecipePeek, { isPlainClick } from './RecipePeek';
 import type { ItemMenuLine, ItemTillButton, ItemUsedIn as UsedIn, ItemUsedInGroup } from '../../../services/api/inventory';
 import {
   dishHref,
@@ -68,15 +69,30 @@ export type DrinksLoad = { status: 'reading' } | { status: 'failed'; reason: str
 /** Where a drink opens: its own card on /cocktails, with its recipe. */
 export const drinkHref = (cocktailId: string) => `/cocktails?open=${encodeURIComponent(cocktailId)}`;
 
+/** A recipe line's plain click opens its recipe over the drawer (r114 g5); a modified click keeps the link. */
+type Peek = { kind: 'dish' | 'drink'; id: string; name: string; href: string };
+const PeekCtx = createContext<((p: Peek) => void) | null>(null);
+const PEEKABLE = /^\/(dishes|cocktails)\?open=([^&#]+)$/;
+
 /** A line that leads somewhere: a router link inside the app, a plain link outside it (tests, a bare mount). */
-function LineLink({ to, children }: { to: string; children: string }) {
+function LineLink({ to, children, name }: { to: string; children: string; name?: string }) {
   const routed = useInRouterContext();
+  const peek = useContext(PeekCtx);
+  const m = PEEKABLE.exec(to);
+  const onClick =
+    peek && m
+      ? (e: MouseEvent<HTMLAnchorElement>) => {
+          if (e.defaultPrevented || !isPlainClick(e)) return;
+          e.preventDefault();
+          peek({ kind: m[1] === 'dishes' ? 'dish' : 'drink', id: decodeURIComponent(m[2]), name: name ?? children, href: to });
+        }
+      : undefined;
   return routed ? (
-    <Link to={to} className="iv-linkish iv-focus">
+    <Link to={to} className="iv-linkish iv-focus" onClick={onClick}>
       {children}
     </Link>
   ) : (
-    <a href={to} className="iv-linkish iv-focus">
+    <a href={to} className="iv-linkish iv-focus" onClick={onClick}>
       {children}
     </a>
   );
@@ -358,7 +374,7 @@ function Group<T>({
   title: string;
   group: ItemUsedInGroup<T>;
   note?: string;
-  line: (l: T, i: number) => { key: string; text: string; side?: string; tag?: string; to?: string };
+  line: (l: T, i: number) => { key: string; text: string; side?: string; tag?: string; to?: string; name?: string };
   testid: string;
   /** Only the "named, not linked" group: nothing to link is nothing to say. */
   hideWhenEmpty?: boolean;
@@ -396,7 +412,7 @@ function Group<T>({
           const v = line(l, i);
           return (
             <li key={v.key}>
-              {v.to ? <LineLink to={v.to}>{v.text}</LineLink> : <span>{v.text}</span>}
+              {v.to ? <LineLink to={v.to} name={v.name}>{v.text}</LineLink> : <span>{v.text}</span>}
               {v.side || v.tag ? <span className="ivd-dim">{[v.side, v.tag].filter(Boolean).join(' · ')}</span> : null}
               {act ? act(l) : null}
 
@@ -555,6 +571,7 @@ export default function ItemUsedIn({
   onRetryDrinks,
   onLink,
   onMapTill,
+  onOpenGood,
   good,
 }: {
   load: UsedInLoad;
@@ -572,6 +589,8 @@ export default function ItemUsedIn({
   onLink?: (menuItemId: string) => Promise<void>;
   /** Open the house's Map POS buttons (managers only; the drawer closes first). */
   onMapTill?: () => void;
+  /** A recipe line inside the peek opens a good: the drawer steps to it (the peek has closed). */
+  onOpenGood?: (inventoryId: string) => void;
   /** The good this drawer shows: an owner or manager can replace it in every recipe (r110 g4). */
   good?: ShelfItem;
 }) {
@@ -579,6 +598,7 @@ export default function ItemUsedIn({
   // the height they had for the one frame the move is drawn in, so the dish
   // recipes under them are not pulled up under the reader, then let go (#2284).
   const holdRef = useRef<HTMLDivElement | null>(null);
+  const [peeked, setPeeked] = useState<Peek | null>(null);
   const data = load.status === 'ready' ? load.data : null;
   useEffect(() => {
     const el = holdRef.current;
@@ -694,6 +714,7 @@ export default function ItemUsedIn({
             key: `${d.cocktailId}-${i}`,
             text: `${d.name} — ${fmtRecipeQty(d.qtyEntered, currency.code)} ${d.unitCode} (${d.label})`,
             to: drinkHref(d.cocktailId),
+            name: d.name,
           })}
         />
         {drinksFailed}
@@ -714,6 +735,7 @@ export default function ItemUsedIn({
   }
 
   return (
+    <PeekCtx.Provider value={setPeeked}>
     <section
       id="ivd-used"
       className="ivd-used"
@@ -734,6 +756,16 @@ export default function ItemUsedIn({
         </p>
       ) : null}
       {replacing && good ? <SwapSheet initialFrom={good} onClose={() => setReplacing(false)} /> : null}
+      {peeked ? (
+        <RecipePeek
+          target={peeked.kind === 'dish' ? { dishId: peeked.id } : { cocktailId: peeked.id }}
+          name={peeked.name}
+          eyebrow={peeked.kind === 'dish' ? 'Dish' : 'Drink'}
+          pageHref={peeked.href}
+          onClose={() => setPeeked(null)}
+          onOpenGood={onOpenGood}
+        />
+      ) : null}
       <div ref={holdRef} data-testid="ivd-used-hold">
         {body}
       </div>
@@ -776,5 +808,6 @@ export default function ItemUsedIn({
         )}
       </section>
     </section>
+    </PeekCtx.Provider>
   );
 }
