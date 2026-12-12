@@ -389,11 +389,37 @@ button.ivd-card:active {
     transform: translateY(-12px);
   }
 }
+/* The phone form steps on the X axis (r114 g3): the next good comes in from the right, as a swipe left brings it.
+   Same 160 ms and curve; the old body has no exit tween. A swipeable body leaves vertical panning to the page. */
+.ivd-stepbody[data-step-axis='x'][data-step='next'] {
+  animation-name: ivd-step-next-x;
+}
+.ivd-stepbody[data-step-axis='x'][data-step='prev'] {
+  animation-name: ivd-step-prev-x;
+}
+@keyframes ivd-step-next-x {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+}
+@keyframes ivd-step-prev-x {
+  from {
+    opacity: 0;
+    transform: translateX(-24px);
+  }
+}
+.ivd-stepbody[data-swipe] {
+  touch-action: pan-y;
+}
 @media (prefers-reduced-motion: reduce) {
   .ivd-hold .iv-skel-bar {
     animation: none;
   }
   .ivd-stepbody[data-step] {
+    animation: none;
+  }
+  .ivd-stepbody[data-step-axis][data-step] {
     animation: none;
   }
 }
