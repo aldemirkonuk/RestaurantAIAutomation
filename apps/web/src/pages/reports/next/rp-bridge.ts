@@ -93,8 +93,8 @@ const spanWords = (head: string, days: string[]): string =>
   days.length === 0 ? `${head}: no whole day` : `${head}: ${shortDay(days[0])} to ${shortDay(days[days.length - 1])}`;
 
 /** The sentence the till's figures give when two windows' checks are not covered alike. One wording, both places. */
-export function unevenWords(unpriced: number, priorUnpriced: number): string {
-  return `The change against the prior window is not stated: ${countOf(unpriced, 'check', 'checks')} in this window and ${countOf(priorUnpriced, 'check', 'checks')} in the prior carried no total, so the two takings do not cover the same checks.`;
+export function unevenWords(unpriced: number, priorUnpriced: number, yearly = false): string {
+  return `The change against ${yearly ? 'the same weeks last year' : 'the prior window'} is not stated: ${countOf(unpriced, 'check', 'checks')} in this window and ${countOf(priorUnpriced, 'check', 'checks')} in ${yearly ? 'last year’s' : 'the prior'} carried no total, so the two takings do not cover the same checks.`;
 }
 
 /** The weekday steps, or why there are none. `unpriced`: this window's checks with no total. */
@@ -102,6 +102,7 @@ export function bridgeOf(
   w: BridgeInput,
   unpriced: number,
   format: (v: number) => string = (v) => v.toFixed(2),
+  yearly = false,
 ): BridgeAnswer {
   if (w.priorBeganAt)
     return {
@@ -109,7 +110,7 @@ export function bridgeOf(
     };
   if (!w.prior) return { refused: 'There is no window to set this one against, so there is no change to break down.' };
   const priorUnpriced = w.prior.unpriced ?? 0;
-  if (unpriced > 0 || priorUnpriced > 0) return { refused: unevenWords(unpriced, priorUnpriced) };
+  if (unpriced > 0 || priorUnpriced > 0) return { refused: unevenWords(unpriced, priorUnpriced, yearly) };
 
   // Whole days only: today and the compared window's matching last day are left out.
   const nowSum = Array(7).fill(0) as number[];
@@ -127,7 +128,7 @@ export function bridgeOf(
   const before = beforeSum.reduce((a, v) => a + v, 0);
   const now = nowSum.reduce((a, v) => a + v, 0);
   const bars: BridgeBar[] = [
-    { key: 'before', label: 'Before', full: spanWords('Before', beforeDays), kind: 'end', base: 0, size: before / 100, value: before / 100 },
+    { key: 'before', label: yearly ? 'Last year' : 'Before', full: spanWords(yearly ? 'Same weeks last year' : 'Before', beforeDays), kind: 'end', base: 0, size: before / 100, value: before / 100 },
   ];
   let level = before;
   for (let k = 0; k < 7; k++) {
