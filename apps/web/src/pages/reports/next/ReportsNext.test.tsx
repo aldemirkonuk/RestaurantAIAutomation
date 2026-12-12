@@ -3237,6 +3237,25 @@ describe('ReportsNext — no compare for a reader who is not sent the takings (r
   });
 });
 
+describe('ReportsNext — the same weeks last year lives in the link (r114 reports-g4)', () => {
+  const tillCard = () => screen.getByRole('region', { name: 'Through the till' });
+  const link = () => screen.getByTestId('link').textContent;
+
+  it('[REVERT-FAILS] writes ?compare=year, lets go on a second press, and an old ?compare=prior link reads as it did', () => {
+    hook.current = { ...withRegister('till', pending), salesKept: false };
+    paint('/reports');
+    fireEvent.click(within(tillCard()).getByRole('button', { name: 'Same weeks last year' }));
+    expect(link()).toBe('?compare=year');
+    expect(within(tillCard()).getByRole('button', { name: 'Same weeks last year' }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(within(tillCard()).getByRole('button', { name: 'Same weeks last year' }));
+    expect(link()).toBe('');
+    cleanup();
+    paint('/reports?compare=prior');
+    expect(within(tillCard()).getByRole('button', { name: /Against the prior/ }).getAttribute('aria-pressed')).toBe('true');
+    expect(within(tillCard()).getByRole('button', { name: 'Same weeks last year' }).getAttribute('aria-pressed')).toBe('false');
+  });
+});
+
 describe('ReportsNext — the phone till card holds the compare answer (r107 g5)', () => {
   const TWO_N = {
     posConnected: true, revenue: 5000, checkCount: 90, from: '2026-08-03', to: '2026-10-01', days: 60,
