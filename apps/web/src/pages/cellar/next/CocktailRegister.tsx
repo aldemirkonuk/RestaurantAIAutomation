@@ -328,7 +328,9 @@ export default function CocktailRegister({
     listSold.status === 'read' && figuresRead ? earnedFor({ id: c.id, price: c.price ?? null }, figures.byId?.get(c.id), soldOf(c.id), tax) : null;
   const countedSold = (cid: string): number | null => {
     const s = soldOf(cid);
-    return s && !(s.buttons === 0 && s.sold === 0 && s.given === 0 && s.unreadLines === 0) ? s.sold : null;
+    if (!s || (s.buttons === 0 && s.sold === 0 && s.given === 0 && s.unreadLines === 0)) return null;
+    // Unread lines and nothing readable above zero: "0 sold" would be a guess (listKpi earnedFor).
+    return s.sold <= 0 && s.unreadLines > 0 ? null : s.sold;
   };
   const numbersOf = (c: (typeof rows)[number]) => {
     const e = seesCost ? earnedOf(c) : null;
@@ -344,6 +346,14 @@ export default function CocktailRegister({
     if (listSold.status === 'unread') return <span className="cl-dim" title={listSold.reason}>Not read</span>;
     const s = soldOf(cid);
     if (!s) return <span className="cl-dim">Not read</span>;
+    if (s.sold <= 0 && s.unreadLines > 0) {
+      return (
+        <>
+          <span className="cl-dim" data-testid={`drink-sold-unread-${cid}`}>Not known</span>
+          <span className="cl-dim cl-sub">{s.unreadLines} {s.unreadLines === 1 ? 'line' : 'lines'} unread</span>
+        </>
+      );
+    }
     if (countedSold(cid) === null) return <span className="cl-dim" title={NOT_COUNTED_LIST} data-testid={`drink-not-counted-${cid}`}>Not counted</span>;
     return (
       <>
