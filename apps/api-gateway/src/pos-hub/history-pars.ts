@@ -14,6 +14,8 @@ import { resolveSaleVolume } from "./pos-hub.service";
 
 /** Fewer days than this is too little to say what a week looks like. */
 export const PAR_MIN_HISTORY_DAYS = 14;
+/** The container a sale is checked against when the good has no bottle size (pos-hub.service). */
+const DEFAULT_BOTTLE_ML = 750;
 /** A par covers this many days of sales. */
 export const PAR_COVER_DAYS = 7;
 
@@ -132,11 +134,30 @@ export function bottlesPerSale(
     }
     return { bottles: volume.ml / size };
   }
-  const unit = mapping.sale_unit?.trim().toLowerCase();
-  if (unit === "glass" && mapping.sale_volume_ml == null && good.pour_size_ml == null) {
-    return { why: "its pour is not confirmed, so a glass cannot be read as part of a bottle" };
+  return { why: whyUnresolved(mapping, good) };
+}
+
+/** What the house must set, said per case (resolveSaleVolume's own reason is for logs). */
+function whyUnresolved(
+  mapping: Pick<UsageMapping, "sale_unit" | "sale_volume_ml">,
+  good: UsageGood,
+): string {
+  const unit = mapping.sale_unit?.trim().toLowerCase() || null;
+  if (mapping.sale_volume_ml != null) {
+    const ml = Number(mapping.sale_volume_ml);
+    if (!Number.isFinite(ml) || ml <= 0) return "its sale volume is not a usable amount";
+    const size = Number(good.bottle_size_ml);
+    if (Number.isFinite(size) && size > 0 && ml > size) {
+      return `its sale volume (${ml} ml) is larger than the bottle (${size} ml)`;
+    }
+    if (ml > DEFAULT_BOTTLE_ML && !(Number.isFinite(size) && size > 0)) {
+      return `its bottle size is not set, so a sale of ${ml} ml cannot be checked against it`;
+    }
+    return "its sale volume is not a usable amount";
   }
-  return { why: "the till item's sale unit is not set (a bottle or a glass)" };
+  if (unit === "glass") return "its pour is not confirmed, so a glass cannot be read as part of a bottle";
+  if (unit) return `the till item's sale unit "${unit}" has no volume; give it one`;
+  return "the till item's sale unit is not set (a bottle or a glass)";
 }
 
 /**
