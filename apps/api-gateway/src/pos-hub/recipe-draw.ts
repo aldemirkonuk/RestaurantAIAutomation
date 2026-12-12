@@ -53,7 +53,7 @@ export type BaseUnit = "ml10" | "mg" | "each_milli";
 
 export interface RecipeLine {
   position: number;
-  role: "stocked" | "untracked";
+  role: "stocked" | "untracked" | "made";
   /** null on a stocked line means "not linked yet" (ADR 0360 F2/F6). */
   inventoryId: string | null;
   label: string;
@@ -106,7 +106,9 @@ export type WaitReason =
   | "not_this_house"
   | "no_unit"
   | "measure_mismatch"
-  | "no_container_size";
+  | "no_container_size"
+  /** A house-made component is not exploded yet: the line waits rather than draw the plate part-way (ADR 0412). */
+  | "made_component";
 
 export interface LineWait {
   position: number | null;
@@ -177,8 +179,12 @@ export function planRecipeDraw(
   const waits: LineWait[] = [];
   const merged = new Map<string, PlannedDraw>();
   for (const line of version.lines) {
-    if (line.role !== "stocked") continue;
     const wait = (reason: WaitReason) => waits.push({ position: line.position, label: line.label, reason });
+    if (line.role === "made") {
+      wait("made_component");
+      continue;
+    }
+    if (line.role !== "stocked") continue;
     if (line.inventoryId === null) {
       wait("unlinked");
       continue;
