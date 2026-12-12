@@ -5,7 +5,11 @@ import { RecipesService } from "./recipes.service";
 
 export const POURED_UNREAD = "What the drinks poured against what was counted could not be read just now.";
 
-/** Why a good carries no figure (drinks_poured_vs_counted, in the order it checks). */
+/**
+ * Why a good carries no figure (drinks_poured_vs_counted, in the order it
+ * checks). by_the_glass withholds only a good poured by the glass that is not
+ * kept in whole containers; one kept in bottles or kegs is measured (byTheGlass).
+ */
 export type PouredWithheld = "by_the_glass" | "few_counts" | "found_more" | "on_a_dish" | "till_waiting";
 const WITHHELD = new Set<PouredWithheld>(["by_the_glass", "few_counts", "found_more", "on_a_dish", "till_waiting"]);
 
@@ -15,6 +19,12 @@ export interface PouredGood {
   name: string;
   uom: string | null;
   withheld: PouredWithheld | null;
+  /**
+   * Poured by the glass and kept in whole sealed containers (r115
+   * drinks-r115-3): every figure is in bottles (or kegs), sealed ones gone
+   * against the ones the book opened, priced per container by the one unit cost.
+   */
+  byTheGlass: boolean;
   /** Live dishes whose current recipe holds the good (on_a_dish). */
   dishes: number;
   /** Till lines still waiting for a drink that pours it (till_waiting). */
@@ -83,6 +93,7 @@ export class PouredVsCountedService {
         name: String(g.name ?? ""),
         uom: g.uom ?? null,
         withheld,
+        byTheGlass: g.by_the_glass === true,
         dishes: Number(g.dishes ?? 0),
         waiting: Number(g.waiting ?? 0),
         since: withheld ? null : (g.since ?? null),
