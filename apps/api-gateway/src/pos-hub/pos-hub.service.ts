@@ -2366,19 +2366,31 @@ export class PosHubService {
    * a check with no cost (ADR 0020).
    */
   async getCheckMargin(restaurantId: string, externalCheckId: string) {
-    const { data, error } = await this.dbService
-      .getClient()
-      .from("wine_consumption_log")
-      .select(
-        "wine_name, quantity, volume_ml, total_revenue, cost_at_sale, cost_basis, cost_source_order_id, notes, cost_source_lot_id",
-      )
-      .eq("restaurant_id", restaurantId)
-      .eq("source", "pos")
-      .like("notes", `pos:%:${externalCheckId.replace(/[\\%_]/g, "\\$&")}:%`);
-    if (error)
-      throw new Error(
-        `The check's wine lines could not be read (${error.message}); no margin is shown.`,
-      );
+    // Keyset-paged on id past PostgREST's 1000 rows (r115-6): a day import's
+    // `day:<house>:<date>` check can hold more wine lines than one page, and a
+    // margin over the first 1000 alone disagreed with the under-cost list.
+    const data: any[] = [];
+    for (let after: string | null = null; ; ) {
+      let q = this.dbService
+        .getClient()
+        .from("wine_consumption_log")
+        .select(
+          "id, wine_name, quantity, volume_ml, total_revenue, cost_at_sale, cost_basis, cost_source_order_id, notes, cost_source_lot_id",
+        )
+        .eq("restaurant_id", restaurantId)
+        .eq("source", "pos")
+        .like("notes", `pos:%:${externalCheckId.replace(/[\\%_]/g, "\\$&")}:%`)
+        .order("id", { ascending: true });
+      if (after) q = q.gt("id", after);
+      const { data: page, error } = await q.limit(1000);
+      if (error)
+        throw new Error(
+          `The check's wine lines could not be read (${error.message}); no margin is shown.`,
+        );
+      data.push(...(page ?? []));
+      if ((page ?? []).length < 1000) break;
+      after = String(page![page!.length - 1].id);
+    }
     // The like narrows; the prefix decides. `pos:<source>:<check id>:`.
     const rows = (data || []).filter((r: any) => {
       const n = String(r.notes ?? "");
@@ -2473,20 +2485,36 @@ export class PosHubService {
     const checkRows = await this.keysetRead(
       "pos_checks",
       "closed_at",
-      "id, external_check_id, subtotal, items, voided, closed_at",
+      "id, external_check_id, closed_at",
       restaurantId,
       b.readFromIso,
       b.endIso,
       (q) => q,
       "The checks",
     );
+    const known = new Set(checkRows.map((c) => String(c.external_check_id)));
+    // A check's facts come from EVERY row with its id, as the check margin
+    // reads them (two tills may share an id; then neither subtotal is used),
+    // not only the row that closed in the window (r115-6, measured on a real
+    // PostgREST: the list said 1.00 under where the margin said not stated).
     const checks = new Map<string, PosCheckRow[]>();
-    for (const c of checkRows) {
-      const id = String(c.external_check_id);
-      checks.set(id, [...(checks.get(id) ?? []), c as unknown as PosCheckRow]);
+    const ids = [...known];
+    for (let i = 0; i < ids.length; i += 100) {
+      const { data, error } = await db
+        .from("pos_checks")
+        .select("external_check_id, subtotal, items, voided")
+        .eq("restaurant_id", restaurantId)
+        .in("external_check_id", ids.slice(i, i + 100));
+      if (error) throw new Error(`The checks could not be read (${error.message}); no list is shown.`);
+      // 100 ids can only fill a page if ten tills share every one: say so, never cut.
+      if ((data ?? []).length >= 1000)
+        throw new Error("Too many checks share their ids to read their facts whole; no list is shown.");
+      for (const c of (data ?? []) as unknown as PosCheckRow[]) {
+        const id = String(c.external_check_id);
+        checks.set(id, [...(checks.get(id) ?? []), c]);
+      }
     }
     if (taxBasis) await this.readCostTaxBasis(restaurantId, lines);
-    const known = new Set(checks.keys());
     const folded = underCost(
       lines.map((r) => ({ ...(r as any), checkId: checkIdOf(r.notes as string, known) })),
       checks,
