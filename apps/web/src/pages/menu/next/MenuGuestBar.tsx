@@ -23,7 +23,7 @@ export const sectionAnchor = (prefix: string, index: number) => `${prefix}-${ind
 export function MenuGuestBar({ headings, prefix }: { headings: Array<string | null>; prefix: string }) {
   const chips = headings.flatMap((h, i) => (h ? [{ heading: h, index: i }] : []));
   const [active, setActive] = useState(0);
-  const bar = useRef<HTMLElement>(null);
+  const bar = useRef<HTMLDivElement>(null);
   const line = useRef<HTMLSpanElement>(null);
   const refs = useRef<Array<HTMLButtonElement | null>>([]);
   const [edges, setEdges] = useState({ left: false, right: false });
@@ -56,7 +56,9 @@ export function MenuGuestBar({ headings, prefix }: { headings: Array<string | nu
       scrolled.current = true;
       setActive(
         sectionAtMiddle(
-          chips.map((c) => document.getElementById(sectionAnchor(prefix, c.index))?.getBoundingClientRect().top ?? null),
+          chips.map(
+            (c) => document.getElementById(sectionAnchor(prefix, c.index))?.getBoundingClientRect().top ?? null,
+          ),
           window.innerHeight / 2,
         ),
       );
@@ -94,15 +96,23 @@ export function MenuGuestBar({ headings, prefix }: { headings: Array<string | nu
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shown, key, prefix]);
 
-  useLayoutEffect(() => {
+  // The underline sits under the active chip; measured again whenever a chip changes width (a font swap).
+  const place = () => {
     const chip = refs.current[active];
     const rule = line.current;
-    const scroller = bar.current;
-    if (!chip || !rule || !scroller) return;
+    if (!chip || !rule) return;
     rule.style.transform = `translateX(${chip.offsetLeft}px) scaleX(${chip.offsetWidth})`;
+  };
+
+  useLayoutEffect(() => {
+    const chip = refs.current[active];
+    const scroller = bar.current;
+    if (!chip || !scroller) return;
+    place();
     // Bring the active chip into view inside the bar only; the page itself is not scrolled.
     const delta = centreDelta(chip.getBoundingClientRect(), scroller.getBoundingClientRect());
     if (delta !== null) scroller.scrollLeft += delta;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active, key]);
 
   useLayoutEffect(() => {
@@ -120,10 +130,28 @@ export function MenuGuestBar({ headings, prefix }: { headings: Array<string | nu
     read();
     scroller.addEventListener('scroll', read, { passive: true });
     window.addEventListener('resize', read);
+    // The page swaps its font in after the first measure, so the chips change width with no scroll or
+    // resize: watch the chips and the track, and measure the fade and the underline again.
+    const again = () => {
+      read();
+      place();
+    };
+    let watcher: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      watcher = new ResizeObserver(again);
+      watcher.observe(scroller);
+      refs.current.forEach((c) => c && watcher?.observe(c));
+    }
+    const fonts = typeof document !== 'undefined' ? document.fonts : undefined;
+    let live = true;
+    fonts?.ready?.then(() => live && again());
     return () => {
+      live = false;
+      watcher?.disconnect();
       scroller.removeEventListener('scroll', read);
       window.removeEventListener('resize', read);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shown, key, active]);
 
   if (!shown) return null;
@@ -132,7 +160,10 @@ export function MenuGuestBar({ headings, prefix }: { headings: Array<string | nu
     hold(at);
     setActive(at);
     const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-    document.getElementById(sectionAnchor(prefix, index))?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+    document.getElementById(sectionAnchor(prefix, index))?.scrollIntoView({
+      behavior: reduced ? 'auto' : 'smooth',
+      block: 'start',
+    });
   };
   return (
     <nav
@@ -141,24 +172,25 @@ export function MenuGuestBar({ headings, prefix }: { headings: Array<string | nu
       data-testid="menu-guest-bar"
       data-fade-left={edges.left ? 'true' : undefined}
       data-fade-right={edges.right ? 'true' : undefined}
-      ref={bar}
     >
-      <div className="mdv-gbar__track">
-        {chips.map((c, at) => (
-          <button
-            key={c.index}
-            type="button"
-            className="mdv-gbar__chip"
-            ref={(el) => {
-              refs.current[at] = el;
-            }}
-            aria-current={at === active ? 'true' : undefined}
-            onClick={() => go(at, c.index)}
-          >
-            {c.heading}
-          </button>
-        ))}
-        <span className="mdv-gbar__line" ref={line} aria-hidden="true" data-testid="menu-guest-bar-line" />
+      <div className="mdv-gbar__scroll" ref={bar} data-testid="menu-guest-bar-scroll">
+        <div className="mdv-gbar__track">
+          {chips.map((c, at) => (
+            <button
+              key={c.index}
+              type="button"
+              className="mdv-gbar__chip"
+              ref={(el) => {
+                refs.current[at] = el;
+              }}
+              aria-current={at === active ? 'true' : undefined}
+              onClick={() => go(at, c.index)}
+            >
+              {c.heading}
+            </button>
+          ))}
+          <span className="mdv-gbar__line" ref={line} aria-hidden="true" data-testid="menu-guest-bar-line" />
+        </div>
       </div>
     </nav>
   );
