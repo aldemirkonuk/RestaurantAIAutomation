@@ -1044,7 +1044,11 @@ export default function MenuNext() {
       </tr>
     </thead>
   );
-  const settled = !(authLoading || q.isLoading);
+  // r115 menu-6: an owner's or a manager's rows wait for the till read too. Its sentence and tick arrive
+  // inside a row, so rows that painted first grew by ~82 px when it landed (CLS 0.019 at 1440). A till
+  // read that fails settles as well (retry is off), and its words show as before. No motion: the rows
+  // simply appear once, the same under reduced motion.
+  const settled = !(authLoading || q.isLoading || tillQ.isLoading);
 
   return (
     <div
