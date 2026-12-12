@@ -59,7 +59,14 @@ export function MailNoticeAct() {
 
   return (
     <>
-      <button type="button" data-testid="mail-notice-act" aria-pressed={on} onClick={() => void press()} style={LINK}>
+      <button
+        type="button"
+        data-testid="mail-notice-act"
+        aria-pressed={on}
+        onClick={() => void press()}
+        className="max-md:min-h-[44px] [@media(pointer:coarse)]:min-h-[44px]"
+        style={LINK}
+      >
         {on ? 'Stop telling me on this computer' : 'Tell me on this computer'}
       </button>
       {blocked && !on && (
