@@ -5,7 +5,9 @@
 
 ## What This Is
 
-Mudavym is a full autonomous backend system for restaurants — inventory, procurement, communications, POS integration, and intelligent agents. Wine is the first vertical and the **quality bar** for deep extraction (producer, vintage, region, ontology, images). The platform expands in locked order: **wine → full beverages → bakery (first food) → rest of kitchen**.
+**Mudavym is an AI-native restaurant backend platform with intelligent, deep analytics.** From counting your stock to communicating with your vendors, from getting your tables to getting your waiter reports, it runs the back of house as one system: stock, buying and invoices, vendors, floor, team, menu and kitchen, wine and the bar, analytics, and the POS bridge, with food prediction last. The canonical statement, and a line on every small software, is [ADR 0431](decisions/0431-what-is-mudavym.md); answer "what is Mudavym" from it.
+
+Wine is the first vertical and the **quality bar** for deep extraction (producer, vintage, region, ontology, images). The platform expands in locked order: **wine → full beverages → bakery (first food) → rest of kitchen**.
 
 The current codebase and milestone naming may still say WineOps; identity migrates gradually. The ultimate goal does **not** change: kitchen-grade autonomous restaurant operations.
 
