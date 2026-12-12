@@ -34,6 +34,13 @@ export function FirstOrders({ goods, counted }: { goods: CountGood[]; counted: R
   const [busy, setBusy] = useState(false)
   const [outcome, setOutcome] = useState<Outcome | null>(null)
   const flying = useRef(false)
+  const outcomeNode = useRef<HTMLDivElement>(null)
+  // When every order is drafted the pressed button unmounts and focus would fall to the body (r114 F3): it
+  // lands on the outcome, which is a status. While a button stays ("Draft the rest") it keeps focus.
+  const focusOutcome = useRef(false)
+  useEffect(() => {
+    if (outcome && focusOutcome.current) outcomeNode.current?.focus()
+  }, [outcome])
   // goodId -> the vendor it was drafted to.
   const drafted = useRef<Map<string, string>>(new Map())
   const [book, setBook] = useState<BookVendor[]>([])
@@ -111,6 +118,7 @@ export function FirstOrders({ goods, counted }: { goods: CountGood[]; counted: R
           failed.push(line.name)
         }
       }
+      focusOutcome.current = !lines.some((l) => !drafted.current.has(l.goodId) && vendorOf(l) !== null)
       setOutcome({ failed, noVendor })
     } finally {
       flying.current = false
@@ -205,7 +213,13 @@ export function FirstOrders({ goods, counted }: { goods: CountGood[]; counted: R
       ) : null}
       <p className="mt-2 text-sm text-[#6d685f]">Nothing is sent. They wait on Orders for you.</p>
       {/* Held open: the answer lands without moving the page. */}
-      <div className="mt-3 min-h-[3rem] text-sm" role="status" data-testid="first-orders-outcome">
+      <div
+        ref={outcomeNode}
+        tabIndex={-1}
+        className="mt-3 min-h-[3rem] text-sm outline-none"
+        role="status"
+        data-testid="first-orders-outcome"
+      >
         {outcome ? (
           <>
             {sent.length > 0 ? <p>{sent.length} drafted: {perVendor.join(", ")}.</p> : null}

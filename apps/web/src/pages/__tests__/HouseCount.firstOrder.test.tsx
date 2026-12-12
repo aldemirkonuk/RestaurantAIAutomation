@@ -119,6 +119,30 @@ describe('the first count end screen drafts the first orders', () => {
     expect(screen.getByRole('link', { name: 'Open Orders' }).getAttribute('href')).toBe('/orders')
   })
 
+  it('[REVERT-FAILS] r115 F3: focus lands on the outcome when every order is drafted and the button is gone', async () => {
+    page('manager')
+    await walk()
+    await useTheOne()
+    await press('Draft the orders')
+    await waitFor(() => expect(screen.getByText('2 drafted: 1 to the vendor on file, 1 to The one vendor.')).toBeTruthy())
+    expect(screen.queryByRole('button', { name: /Draft the/ })).toBeNull()
+    expect(document.activeElement).toBe(screen.getByTestId('first-orders-outcome'))
+  })
+
+  it('r115 F3: focus is not taken from "Draft the rest" while that button stays', async () => {
+    apiPost.mockImplementation(async (_url: string, body: { inventoryId: string }) => {
+      if (body.inventoryId === 'g-a') throw new Error('503')
+      return { data: {} }
+    })
+    page('owner')
+    await walk()
+    await useTheOne()
+    await press('Draft the orders')
+    await waitFor(() => expect(screen.getByText('Alpha did not draft.')).toBeTruthy())
+    expect(screen.getByRole('button', { name: 'Draft the rest' })).toBeTruthy()
+    expect(document.activeElement).not.toBe(screen.getByTestId('first-orders-outcome'))
+  })
+
   it('never fills a vendor by guess: with one vendor on the book, Draft alone leaves the good for Orders', async () => {
     page('owner')
     await walk()
