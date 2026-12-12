@@ -27,6 +27,7 @@ import { Popover } from '@/components/mudavym';
 import { RemoveFromInventoryModal } from '../../../components/inventory/RemoveFromInventoryModal';
 import { reconcileItem, updateInventoryItem, type ItemActivityDay } from '../../../services/api/inventory';
 import { activityQuery } from './item-queries';
+import { shapedRunOut } from './run-out';
 import { queryKeys } from '../../../lib/query-keys';
 import type { InventoryItem } from '../useInventoryPage';
 import type { ProcurementDocument } from '../../../services/api/documents';
@@ -767,6 +768,31 @@ export function LedgerDays({ restaurantId, id, uom, thing }: { restaurantId: str
   );
 }
 
+/**
+ * The day the good runs out by its weekday pattern (r114 inventory-g2),
+ * beside the flat runway the card shows. It reads the same activity the
+ * Usage evidence draws (one cached key), says nothing while that read is
+ * pending or failed (LedgerDays speaks for an unread book), and says nothing
+ * when the shape lands on the flat date. No money, so every member sees it.
+ */
+function RunOutByWeekday({ restaurantId, row }: { restaurantId: string; row: InvRow }) {
+  const q = useQuery(activityQuery(restaurantId, row.id));
+  const [now] = useState(() => new Date());
+  const r = useMemo(
+    () =>
+      q.data
+        ? shapedRunOut({ days30: q.data.days30, velocity: row.velocity, runway: row.runway, timeZone: q.data.timeZone, now })
+        : null,
+    [q.data, row.velocity, row.runway, now],
+  );
+  if (!r || (r.kind !== 'shaped' && r.kind !== 'thin')) return null;
+  return (
+    <p className="iv-note" data-testid="run-out-weekday">
+      {r.line}.
+    </p>
+  );
+}
+
 /* ── column 2 ──────────────────────────────────────────────────────────── */
 
 function HowFastItPours({
@@ -822,6 +848,9 @@ function HowFastItPours({
     <section className="iv-col">
       <h4 className="iv-sec">How fast it pours</h4>
       <p className="iv-said">{sentence}</p>
+      {row.analyticsReadable && row.runway !== null && restaurantId ? (
+        <RunOutByWeekday restaurantId={restaurantId} row={row} />
+      ) : null}
       {record.loading ? (
         <p className="iv-note">Reading the till…</p>
       ) : record.error ? (
