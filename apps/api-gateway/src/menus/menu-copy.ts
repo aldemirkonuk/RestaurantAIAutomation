@@ -56,6 +56,12 @@ export interface CopyInput {
    * silently (r111 menu-g4). It can only list more prices, never fewer.
    */
   readAt?: string | null;
+  /**
+   * r115: called once after every line is read and transformed, before anything
+   * is written. It may throw to refuse (a caller whose transform found nothing
+   * to change); then no draft row and no line is made.
+   */
+  beforeWrite?: () => void;
 }
 
 export async function copyIntoDraft(
@@ -106,6 +112,8 @@ export async function copyIntoDraft(
     for (const [k, v] of Object.entries({ ...line, ...transform(line) })) if (!NOT_COPIED.has(k)) copy[k] = v;
     return { ...copy, restaurant_id: restaurantId };
   });
+
+  input.beforeWrite?.();
 
   const copiedAt = new Date().toISOString();
   const readMs = input.extraLines?.length && input.readAt ? Date.parse(input.readAt) : NaN;

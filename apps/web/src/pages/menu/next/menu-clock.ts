@@ -78,6 +78,16 @@ export function houseMoment(iso: string, zone: string | null | undefined, second
   return `${p.y}-${p.m}-${p.d} ${p.h}:${p.min}${second ? `:${p.s}` : ''}`;
 }
 
+/** The device's own IANA zone, or undefined when it reports none usable (r114: names a till draft on the page's clock). */
+export function deviceZone(): string | undefined {
+  try {
+    const zone = new Intl.DateTimeFormat().resolvedOptions().timeZone;
+    return zoneUsable(zone) ? zone : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * One sentence for a page whose dates fell back to the device's clock, or null
  * when they are on the house's. `reason` is the gateway's (timezoneReason).

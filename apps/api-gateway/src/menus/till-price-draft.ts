@@ -23,6 +23,7 @@ export const SKIP_AGREES = "no longer differs: the till's price is one the menu 
 export const SKIP_UNPAIRED = "no longer paired: the till has not rung it at one price often enough to say one";
 export const SKIP_GONE = "no longer on the current menu";
 export const SKIP_MOVED = "its prices changed while the draft was made; change it by hand";
+export const NOTHING_TAKES_IT = "None of the chosen lines can take the till's price now, so no draft was made.";
 
 type Db = { from: (table: string) => any };
 
@@ -114,6 +115,8 @@ export async function tillPricesIntoDraft(
     till: TillPrices & { menuId: string | null };
     probe: ((lines: MenuLineIn[]) => TillPriceLine[]) | null;
     timezone: string | null;
+    /** r114: the device's zone, only for the draft's name when the house has none (the page then says it uses the device clock). */
+    deviceZone?: string | null;
     now?: Date;
   },
   log: { error: (m: string) => void } = { error: () => undefined },
@@ -142,12 +145,14 @@ export async function tillPricesIntoDraft(
   if (error) throw new InternalServerErrorException(`The chosen lines could not be read just now, so no draft was made (${error.message}).`);
   const plan = planTillDraft({ chosen: input.lineIds, lines: (data ?? []) as Array<Record<string, unknown>>, till: till.lines, exponent: till.exponent, probe: input.probe });
   if (plan.updates.size === 0) {
-    throw new ConflictException({ statusCode: 409, message: "None of the chosen lines can take the till's price now, so no draft was made.", skipped: plan.skipped });
+    throw new ConflictException({ statusCode: 409, message: NOTHING_TAKES_IT, skipped: plan.skipped });
   }
 
   const changed: TillDraftChange[] = [];
   const skipped = [...plan.skipped];
-  const day = houseDayWords(input.now ?? new Date(), input.timezone);
+  // r114: with no house zone the page says its dates are on this device's clock, so the name's
+  // day is on that clock too, never a UTC day beside it. No usable zone at all still says UTC.
+  const day = houseDayWords(input.now ?? new Date(), input.timezone ?? input.deviceZone ?? null);
   const made = await copyIntoDraft(
     sb,
     {
@@ -156,6 +161,17 @@ export async function tillPricesIntoDraft(
       userId: input.userId,
       name: () => `Till prices, ${day}`,
       notCurrent: "This is no longer the current menu, so nothing was made. Read the page again to see the till against the current menu.",
+      // r115: the copy reads the lines again, so a planned line may have moved (SKIP_MOVED) or left
+      // the menu since the plan. When no planned line still takes the till's price, a draft would
+      // change nothing: refuse in words before anything is written, saying each line.
+      beforeWrite: () => {
+        for (const [id, u] of plan.updates) {
+          if (!changed.some((c) => c.menuItemId === id) && !skipped.some((s) => s.menuItemId === id)) skipped.push({ menuItemId: id, name: u.name, why: SKIP_GONE });
+        }
+        if (changed.length === 0) {
+          throw new ConflictException({ statusCode: 409, message: NOTHING_TAKES_IT, skipped });
+        }
+      },
     },
     (line) => {
       const id = String(line.id);

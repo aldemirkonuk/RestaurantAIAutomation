@@ -624,7 +624,7 @@ export interface TillPriceDraft {
  * r113 menu-g2: the ticked lines' till prices into a new draft. Only ids are
  * sent: the server reads the till's prices again and never takes one from here.
  */
-export async function tillPricesIntoDraft(restaurantId: string, body: { menuId: string; lineIds: string[] }): Promise<TillPriceDraft> {
+export async function tillPricesIntoDraft(restaurantId: string, body: { menuId: string; lineIds: string[]; deviceZone?: string }): Promise<TillPriceDraft> {
   const response = await apiClient.post<TillPriceDraft>(`/menu-versions/${restaurantId}/till-prices/draft`, body)
   return response.data
 }

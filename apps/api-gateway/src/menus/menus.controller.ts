@@ -567,7 +567,7 @@ export class MenuVersionsController {
     const house = this.house(restaurantId);
     if (pathHouse !== house) throw new ForbiddenException("That is not this session's restaurant.");
     await this.organizations.assertCanManageRestaurant(userId, house, "put the till's prices into a draft");
-    return this.menusService.tillPricesIntoDraft(house, userId, { menuId: dto.menuId, lineIds: dto.lineIds });
+    return this.menusService.tillPricesIntoDraft(house, userId, { menuId: dto.menuId, lineIds: dto.lineIds, deviceZone: dto.deviceZone ?? null });
   }
 
   @Post(":menuId/replace-sections")
