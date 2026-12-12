@@ -24,7 +24,8 @@ import { DRAWN_BY_DEPTH, DRAWN_BY_UNREAD, drawnByOf, drawnMeanwhile, drawnRefusa
 import { THROUGH_DEPTH, THROUGH_UNREAD, throughOf, type GraphLine, type ThroughComponent, type ThroughGraph } from "./used-in-through-a-component";
 import { menuIndex, menuPriceFor, type MenuLine } from "./menu-price-match";
 import { readSoldThrough } from "./recipe-sold-through";
-import { readRecipeSold } from "./recipe-sold";
+import { addDays, houseDate, readHouseZone, readRecipeSold, readSalesByDay } from "./recipe-sold";
+import { MENU_CLASS_DAYS, MENU_CLASS_UNREAD, classifyMenu, listTaxOf, type MenuClassReadout } from "./menu-class";
 import { menuDishesNotListed, type MenuDish } from "./menu-dishes";
 import { menuDrinksNotListed, type MenuDrink } from "./menu-drinks";
 
@@ -1289,6 +1290,83 @@ export class DishesService {
   /** A drink's till sales over the last 30 house days, quantities only (recipe-sold.ts). */
   drinkSold(restaurantId: string, cocktailId: string) {
     return readRecipeSold(this.db.getClient() as any, restaurantId, cocktailId);
+  }
+
+  /**
+   * The menu-class card (menu-class.ts): every live drink with a till button,
+   * its 30-day sales from the Sold card's own read, its cost a serve from the
+   * drink figures (one cost rule) and the price before tax by the house's
+   * answer. Owners and managers only (the route's guard). Every read is this
+   * house's and pages past the 1,000-row cap; a failed read refuses the card
+   * in words, never classes on what was read.
+   */
+  async drinkMenuClass(restaurantId: string, now: Date = new Date()): Promise<MenuClassReadout> {
+    const client = this.db.getClient();
+    const [drinks, buttons, house] = await Promise.all([
+      this.all<any>("menu-class drink read", MENU_CLASS_UNREAD, (from, to) =>
+        client
+          .from("cocktails")
+          .select("id, name, display_name, price")
+          .eq("restaurant_id", restaurantId)
+          .is("deleted_at", null)
+          .order("id", { ascending: true })
+          .range(from, to),
+      ),
+      this.all<any>("menu-class till read", MENU_CLASS_UNREAD, (from, to) =>
+        client
+          .from("pos_item_mappings")
+          .select("id, cocktail_id")
+          .eq("restaurant_id", restaurantId)
+          .not("cocktail_id", "is", null)
+          .order("id", { ascending: true })
+          .range(from, to),
+      ),
+      client.from("restaurants").select("tax_basis").eq("id", restaurantId).maybeSingle(),
+    ]);
+    const z = await readHouseZone(client as any, restaurantId);
+    if ("reason" in z) return { readable: false, reason: z.reason };
+    const to = houseDate(now, z.zone);
+    const from = addDays(to, -(MENU_CLASS_DAYS - 1));
+    let sales: Awaited<ReturnType<typeof readSalesByDay>>;
+    try {
+      sales = await readSalesByDay(client as any, restaurantId, z.zone, from, to);
+    } catch (e) {
+      return { readable: false, reason: e instanceof Error ? e.message : String(e) };
+    }
+    let costsUnread = false;
+    const figures = await this.figures(restaurantId, drinks.map((d) => d.id), true, MENU_CLASS_UNREAD, "cocktail", {
+      pricingUnread: () => {
+        costsUnread = true;
+      },
+    });
+    if (costsUnread) return { readable: false, reason: "Your drinks' costs could not be read just now, so no drink is classed." };
+    const atTill = new Set(buttons.map((b) => b.cocktail_id as string));
+    const sold = new Map<string, { sold: number; unread: number }>();
+    for (const [id, days] of sales) {
+      let s = 0;
+      let u = 0;
+      for (const [day, cell] of days) {
+        if (day < from || day > to) continue;
+        s += cell[0];
+        u += cell[2];
+      }
+      sold.set(id, { sold: Math.round(s * 1000) / 1000, unread: u });
+    }
+    return classifyMenu({
+      drinks: drinks.map((d) => {
+        const c = figures.get(d.id)?.cost;
+        return {
+          cocktailId: d.id,
+          name: String(d.display_name || d.name || ""),
+          price: d.price != null && Number.isFinite(Number(d.price)) ? Number(d.price) : null,
+          costExact: c?.complete ? (c.perServeExact ?? c.perServe) : null,
+          atTill: atTill.has(d.id),
+        };
+      }),
+      sold,
+      tax: listTaxOf(house.data as { tax_basis?: unknown } | null, Boolean(house.error)),
+      window: { from, to, zone: z.zone },
+    });
   }
 
   /**
