@@ -140,6 +140,14 @@ export interface InvRow {
   velocity: number | null;
   /** Days of cover. Null at zero velocity: a title nobody buys has no runway. */
   runway: number | null;
+  /**
+   * True when the card shows stock on hand (stock_live) but no live lot holds
+   * any (r114 inventory-6): days of cover is the LOTS' on hand over the pace
+   * (inventory_analytics.on_hand = inventory_lot_rollup.live_qty,
+   * 20270802100000:64), so it read 0 days beside "5 on hand". Runway is then
+   * null and the cover card says the good is not counted yet.
+   */
+  coverUncounted?: boolean;
   daysSinceSale: number | null;
   deadStock: boolean;
   /**
@@ -281,12 +289,26 @@ export function toRow(item: ApiItem, wine?: ApiWine | null): InvRow {
   const analyticsReadable = r.analyticsReadable !== false;
   const settledCostsReadable = r.settledCostsReadable !== false;
   const velocity = analyticsReadable ? num(r.velocityPerDay) : null;
-  const cover = analyticsReadable ? num(r.daysOfCover) : null;
-  const runway =
-    cover !== null ? cover : velocity !== null && velocity > 0 && stock !== null ? stock / velocity : null;
   // G15: the lot rollup carries the cost too (inventory.service.ts:174-179), so
   // when it failed the cost is unread, never "no cost yet".
   const rollupReadable = r.rollupReadable !== false;
+  const lotQty = num(r.lotLiveQty);
+  // Only on a rollup the gateway SAYS it read (every mapper call passes it): an
+  // absent flag is not evidence that no lot holds the good.
+  const coverUncounted = r.rollupReadable === true && stock !== null && stock > 0 && !(lotQty !== null && lotQty > 0);
+  const cover = analyticsReadable ? num(r.daysOfCover) : null;
+  // A good whose stock no lot holds has no counted cover, but it still runs out
+  // at its pace: the urgency signals (status word, dry tomorrow, sort, notes) read
+  // the stock_live basis. Only the cover CARD says "Not counted yet" (coverUncounted).
+  const runway = coverUncounted
+    ? velocity !== null && velocity > 0 && stock !== null
+      ? stock / velocity
+      : null
+    : cover !== null
+      ? cover
+      : velocity !== null && velocity > 0 && stock !== null
+        ? stock / velocity
+        : null;
   const wac = rollupReadable ? num(r.wac) : null;
   // `wineName` is the house's alias when it set one; `libraryName` is the
   // library's own name, carried beside it (inventory.service.ts:95-103).
@@ -334,6 +356,7 @@ export function toRow(item: ApiItem, wine?: ApiWine | null): InvRow {
     settledCostsCapped: settledCostsReadable && r.settledCostsCapped === true,
     velocity,
     runway,
+    ...(coverUncounted ? { coverUncounted } : {}),
     daysSinceSale: num(r.daysSinceSale),
     deadStock: r.deadStock === true,
     usageSource: analyticsReadable && (r.usageSource === 'sales' || r.usageSource === 'counts') ? r.usageSource : null,
