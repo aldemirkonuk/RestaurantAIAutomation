@@ -728,6 +728,32 @@ export type RecipeSold =
       source: string;
     }
   | { readable: false; reason: string };
+/** One drink's 30 house days on the list (GET .../cocktails/sold; r113 drinks-g1). `recent`: [day, sold, given, unread lines]. */
+export interface ListDrinkSold {
+  sold: number;
+  given: number;
+  unreadLines: number;
+  /** The house day the drink was added; null when not known. */
+  added: string | null;
+  recent: Array<[string, number, number, number]>;
+  /** This house's till buttons that name the drink (r114 drinks g5); 0 means the till cannot count it. */
+  buttons: number;
+}
+
+/** Every drink on the list with its till sales over the last 30 house days; quantities only. */
+export type ListSold =
+  | {
+      readable: true;
+      zone: string;
+      from: string;
+      to: string;
+      drinks: Record<string, ListDrinkSold>;
+      totals: { sold: number; given: number; unreadLines: number };
+      /** Till buttons naming a drink on the list; 0 means the till can count none of them (r114 drinks g5). */
+      buttons: number;
+      source: string;
+    }
+  | { readable: false; reason: string };
 /** One recipe that draws a component: per serve, or per batch when it is itself a component; `why` when the amount is not known. */
 export interface Drawer {
   kind: 'dish' | 'cocktail';
@@ -768,6 +794,17 @@ export interface SoldThrough {
 }
 
 export const dishesApi = {
+  /** Every drink on the list with its till sales over the last 30 house days; quantities only (r113 drinks-g1). */
+  async listSold(restaurantId: string): Promise<ListSold> {
+    const r = await apiClient.get<ListSold>(`${base(restaurantId)}/cocktails/sold`);
+    if (typeof r.data?.readable !== 'boolean') throw new Error('The sales came back in a shape this page does not read.');
+    // A read answer without its drinks is unread, never a list that sold nothing.
+    if (r.data.readable && (r.data.drinks === null || typeof r.data.drinks !== 'object')) throw new Error('The sales came back without their drinks.');
+    // Without the till buttons a 0 could be "sold none" or "the till cannot count it": unread, never 0 (r114 drinks g5).
+    if (r.data.readable && typeof r.data.buttons !== 'number') throw new Error('The sales came back without their till buttons.');
+    return r.data;
+  },
+
   /** A drink's till sales over the last 30 house days; quantities only. */
   async drinkSold(restaurantId: string, cocktailId: string): Promise<RecipeSold> {
     const r = await apiClient.get<RecipeSold>(`${base(restaurantId)}/cocktails/${encodeURIComponent(cocktailId)}/sold`);

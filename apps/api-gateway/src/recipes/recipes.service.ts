@@ -16,6 +16,7 @@ import { PreviewCostDto, SaveRecipeDto, StateWeightsDto } from "./dto/recipes.dt
 import { FIGURE_COLUMN, FIGURE_KEYS, ItemFigures, MadeComponent, ServeNutrition, serveNutrition } from "./recipe-nutrition";
 import { madeLineNutrition, toInput } from "./made-line-nutrition";
 import { shelfSearchPattern } from "./name-fold";
+import { readListSold } from "./recipe-sold";
 
 export const NOT_THIS_HOUSE = "This drink is not on this house's list.";
 export const STALE_SAVE = "Someone saved this recipe after you opened it. Nothing was changed.";
@@ -106,6 +107,11 @@ export class RecipesService {
   private readonly logger = new Logger(RecipesService.name);
 
   constructor(private readonly db: DatabaseService) {}
+
+  /** Every drink on the list with its last 30 house days, quantities only (recipe-sold.ts, r113 drinks-g1). */
+  listSold(restaurantId: string) {
+    return readListSold(this.db.getClient() as any, restaurantId);
+  }
 
   private failed(what: string, error: unknown, sentence = READ_FAILED): never {
     this.logger.error(`recipes: ${what} failed: ${(error as { message?: string })?.message ?? String(error)}`);
