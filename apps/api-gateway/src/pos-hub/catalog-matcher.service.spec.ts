@@ -1,6 +1,8 @@
 import { CatalogMatcherService } from "./catalog-matcher.service";
 import { DatabaseService } from "../database/database.service";
 import { PosHubService } from "./pos-hub.service";
+import { PosHubController } from "./pos-hub.controller";
+import { HttpException } from "@nestjs/common";
 
 /**
  * Catalog matcher (SimPOS testbed plan, decisions D32-39).
@@ -462,9 +464,40 @@ describe("CatalogMatcherService.approveProposal — the unit travels with the ap
     );
   });
 
-  it("passes null rather than a guess when the approver did not answer", async () => {
+  // r115 (DD-r114-25): a bottle-counted good is never linked without its size.
+  const good = (uom: string | null): Row => ({ id: "inv-1", restaurant_id: RESTAURANT_ID, uom });
+  const SIZE_WORDS = /Opus One is not linked yet: say whether it sells by the bottle or by the glass\. A bottle draws about five times the stock of a glass/;
+
+  it.each([["bottle"], [null], [" "]])(
+    "refuses a link with neither unit nor volume to a good counted in bottles (uom %p), in words",
+    async (uom) => {
+      const { service, upsertItemMapping, tables } = makeService([], [], {
+        pos_catalog_match_proposals: [pending("prop-u2", "ext-u2", "Opus One")],
+        restaurant_inventory: [good(uom)],
+      });
+
+      await expect(service.approveProposal(RESTAURANT_ID, "prop-u2")).rejects.toThrow(SIZE_WORDS);
+      await expect(
+        service.approveProposal(RESTAURANT_ID, "prop-u2", { sale_unit: "  ", sale_volume_ml: null }),
+      ).rejects.toThrow(SIZE_WORDS);
+      expect(upsertItemMapping).not.toHaveBeenCalled();
+      expect(tables.pos_catalog_match_proposals[0].status).toBe("pending");
+    },
+  );
+
+  it("reads the good in this house only: another house's row with the same id does not decide", async () => {
     const { service, upsertItemMapping } = makeService([], [], {
       pos_catalog_match_proposals: [pending("prop-u2", "ext-u2", "Opus One")],
+      restaurant_inventory: [{ id: "inv-1", restaurant_id: "other-house", uom: "kg" }, good("bottle")],
+    });
+    await expect(service.approveProposal(RESTAURANT_ID, "prop-u2")).rejects.toThrow(SIZE_WORDS);
+    expect(upsertItemMapping).not.toHaveBeenCalled();
+  });
+
+  it("links a good counted in another unit with null, not a guess (the bottle-or-glass question does not apply)", async () => {
+    const { service, upsertItemMapping } = makeService([], [], {
+      pos_catalog_match_proposals: [pending("prop-u2", "ext-u2", "Opus One")],
+      restaurant_inventory: [good("kg")],
     });
 
     await service.approveProposal(RESTAURANT_ID, "prop-u2");
@@ -472,6 +505,48 @@ describe("CatalogMatcherService.approveProposal — the unit travels with the ap
     const mapping = upsertItemMapping.mock.calls[0][1];
     expect(mapping.sale_unit).toBeNull();
     expect(mapping.sale_volume_ml).toBeNull();
+  });
+
+  it.each([
+    [{ sale_unit: "glass" }],
+    [{ sale_unit: "bottle" }],
+    [{ sale_volume_ml: 150 }],
+  ])("a bottle-counted good links when the answer comes with it (%p)", async (answer) => {
+    const { service, upsertItemMapping } = makeService([], [], {
+      pos_catalog_match_proposals: [pending("prop-u2", "ext-u2", "Opus One")],
+      restaurant_inventory: [good("bottle")],
+    });
+    await expect(service.approveProposal(RESTAURANT_ID, "prop-u2", answer)).resolves.toEqual({
+      approved: true,
+      proposalId: "prop-u2",
+    });
+    expect(upsertItemMapping).toHaveBeenCalledTimes(1);
+  });
+
+  it("a batch reports the size-less row in words and links the others", async () => {
+    const { service, upsertItemMapping } = makeService([], [], {
+      pos_catalog_match_proposals: [pending("prop-b1", "ext-b1", "Akakies"), pending("prop-u2", "ext-u2", "Opus One")],
+      restaurant_inventory: [good("bottle")],
+    });
+    const out = await service.approveProposalsBatch(RESTAURANT_ID, [
+      { proposal_id: "prop-b1", sale_unit: "bottle" },
+      { proposal_id: "prop-u2" },
+    ]);
+    expect(out).toMatchObject({ requested: 2, approved: 1, failed: 1 });
+    expect(out.results[1].error).toMatch(SIZE_WORDS);
+    expect(upsertItemMapping).toHaveBeenCalledTimes(1);
+  });
+
+  it("the one-proposal route answers 400 with the same words", async () => {
+    const { service } = makeService([], [], {
+      pos_catalog_match_proposals: [pending("prop-u2", "ext-u2", "Opus One")],
+      restaurant_inventory: [good("bottle")],
+    });
+    const controller = new (PosHubController as any)({}, service, {}, {}, {}, {});
+    const err = await controller.approveProposal(RESTAURANT_ID, "prop-u2", {}).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(HttpException);
+    expect((err as HttpException).getStatus()).toBe(400);
+    expect((err as HttpException).message).toMatch(SIZE_WORDS);
   });
 
   it("approves many proposals in ONE request, reporting per-entry ok/error", async () => {
