@@ -274,7 +274,11 @@ export function proposePars(
         // the house can answer it on this line.
         const unitMissing =
           !mapping.sale_unit?.trim() && mapping.sale_volume_ml == null && (good.uom === null || good.uom === "bottle");
-        if (unitMissing && mapping.id) {
+        // Only a history link (hist-item:) is answered here: no live check reads it. A live link
+        // (a webhook or a till) is read by ingest from the good's own pour, so an answer given
+        // here would deplete by a figure the par was not built on.
+        const isHistoryLink = !!mapping.external_item_id && mapping.external_item_id.startsWith("hist-item:");
+        if (unitMissing && mapping.id && isHistoryLink) {
           Object.assign(entry, {
             reason: "sale_unit" as const,
             mappingId: mapping.id,

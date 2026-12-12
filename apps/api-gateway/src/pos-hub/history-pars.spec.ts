@@ -161,7 +161,7 @@ describe("r114 onboarding-r114-g5: a missing sale unit can be answered on its li
   it("[REVERT-FAILS] carries the mapping to answer and the good's sizes", () => {
     const out = proposePars(
       usage(30, [["Rioja carafe", 10]]),
-      [link("Rioja carafe", "g1", { id: "m-1", sale_unit: null })],
+      [link("Rioja carafe", "g1", { id: "m-1", sale_unit: null, external_item_id: historyItemId("rioja carafe") })],
       goodsOf(good("g1", { bottle_size_ml: 750, pour_size_ml: 125 })),
     );
     expect(out.noFigure).toEqual([
@@ -180,10 +180,26 @@ describe("r114 onboarding-r114-g5: a missing sale unit can be answered on its li
   it("a good with no size says so (null), never a 750 or 150 stood in for it", () => {
     const out = proposePars(
       usage(30, [["Rioja carafe", 10]]),
-      [link("Rioja carafe", "g1", { id: "m-1", sale_unit: null })],
+      [link("Rioja carafe", "g1", { id: "m-1", sale_unit: null, external_item_id: historyItemId("rioja carafe") })],
       goodsOf(good("g1", { bottle_size_ml: null, pour_size_ml: null })),
     );
     expect(out.noFigure[0]).toMatchObject({ reason: "sale_unit", bottleMl: null, pourMl: null });
+  });
+
+  it("[REVERT-FAILS] a LIVE link (webhook, toast) with no unit is never answered on this line", () => {
+    // Ingest reads the good's own pour_size_ml (DEFAULT 150), not the house's confirmed 125: an
+    // answer here would deplete 150 against a par built on 125.
+    for (const source of ["generic_webhook", "toast"]) {
+      const out = proposePars(
+        usage(30, [["Rioja carafe", 10]]),
+        [link("Rioja carafe", "g1", { id: "map-live-1", source, sale_unit: null })],
+        goodsOf(good("g1", { bottle_size_ml: 750, pour_size_ml: 125 })),
+      );
+      expect(out.noFigure).toHaveLength(1);
+      expect(out.noFigure[0].why).toMatch(/sale unit is not set/);
+      expect(out.noFigure[0].reason).toBeUndefined();
+      expect(out.noFigure[0].mappingId).toBeUndefined();
+    }
   });
 
   it("no answer is offered when the unit is not what is missing", () => {
