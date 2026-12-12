@@ -1,0 +1,141 @@
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { PouredGood, PouredVsCounted as Answer } from '../../../../services/api/recipes';
+import PouredVsCounted, { POURED_SIGN, POURED_UNREAD, withheldSentence } from './PouredVsCounted';
+
+const RID = '11111111-1111-4111-8111-111111111111';
+const h = vi.hoisted(() => ({ get: vi.fn() }));
+
+vi.mock('../../../../services/api/client', async (orig) => ({
+  ...(await orig<typeof import('../../../../services/api/client')>()),
+  apiClient: { get: h.get, put: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() },
+}));
+vi.mock('../../../../contexts/AuthContext', () => ({ useAuth: () => ({ activeRestaurantId: RID, activeRole: 'manager', user: { role: 'manager' } }) }));
+vi.mock('../useHouseMoney', () => ({ useHouseMoney: () => (n: number | null | undefined) => (n == null ? '—' : `₺${n.toFixed(2)}`) }));
+
+const good = (id: string, over: Partial<PouredGood> = {}): PouredGood => ({
+  inventoryId: id, name: `Good ${id}`, uom: 'ml', withheld: null, dishes: 0, waiting: 0,
+  since: '2026-11-17T10:00:00Z', until: '2026-12-05T10:00:00Z',
+  countedUse: 1500, sold: 1200, voidedBack: 100, wasted: 50, comped: 60, booked: 1210, gap: 290,
+  unitCost: 0.03, costBasis: 'last_purchase_price', gapCost: 8.7,
+  byDrink: [{ cocktailId: 'c-neg', name: 'Negroni', qty: 1020.5 }], ...over,
+});
+const held = (id: string, withheld: PouredGood['withheld'], over: Partial<PouredGood> = {}) =>
+  good(id, { withheld, since: null, until: null, countedUse: null, sold: null, voidedBack: null, wasted: null, comped: null,
+    booked: null, gap: null, unitCost: null, costBasis: null, gapCost: null, byDrink: [], ...over });
+
+function mount(manages = true) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={qc}>
+      <PouredVsCounted manages={manages} />
+    </QueryClientProvider>,
+  );
+}
+
+afterEach(() => h.get.mockReset());
+
+/** The poured answer, and the house's zone (null: none stated). */
+function answer(body: Answer, zone: string | null) {
+  h.get.mockImplementation(async (url: string) => (url === '/settings/time-zone' ? { data: { zone, readable: zone !== null } } : { data: body }));
+}
+
+describe('PouredVsCounted', () => {
+  it('reads nothing until the sheet opens, and only for an owner or manager', async () => {
+    const { unmount } = mount(false);
+    expect(screen.queryByTestId('poured-open')).toBeNull();
+    unmount();
+    mount();
+    expect(h.get).not.toHaveBeenCalled();
+    h.get.mockResolvedValue({ data: { goods: [] } satisfies Answer });
+    fireEvent.click(screen.getByTestId('poured-open'));
+    await screen.findByTestId('poured-none');
+    expect(h.get).toHaveBeenCalledWith(`/recipes/${RID}/drinks/poured-vs-counted`);
+  });
+
+  it('says the gap in the unit and at cost, signed, with the sign said once', async () => {
+    answer({ goods: [good('gin'), good('lime', { name: 'Lime', gap: -40, booked: 1540, gapCost: null, unitCost: null, byDrink: [] })] }, 'UTC');
+    mount();
+    fireEvent.click(screen.getByTestId('poured-open'));
+    const gin = await screen.findByTestId('poured-row-gin');
+    expect(within(gin).getByTestId('poured-counted').textContent).toBe('1,500 ml');
+    expect(within(gin).getByTestId('poured-booked').textContent).toBe('1,210 ml');
+    expect(within(gin).getByTestId('poured-gap').textContent).toBe('+290 ml');
+    expect(within(gin).getByTestId('poured-cost').textContent).toBe('+₺8.70');
+    expect(within(gin).getByTestId('poured-by-drink').textContent).toBe('Drawn by Negroni 1,020.5 ml');
+    expect(gin.textContent).toContain('Counted 17 Nov and 5 Dec');
+    const lime = screen.getByTestId('poured-row-lime');
+    expect(within(lime).getByTestId('poured-gap').textContent).toBe('−40 ml');
+    // An unknown cost is said, never 0.
+    expect(within(lime).getByTestId('poured-cost').textContent).toBe('no price yet');
+    expect(screen.getAllByText(POURED_SIGN)).toHaveLength(1);
+    // The sheet body carries no inset of its own (sheet.css): the page insets it, and a figure never breaks at its sign.
+    expect(screen.getByTestId('poured-body').style.padding).toBe('12px 16px 16px');
+    expect(within(gin).getByTestId('poured-gap').style.whiteSpace).toBe('nowrap');
+    expect(within(gin).getByTestId('poured-cost').style.whiteSpace).toBe('nowrap');
+  });
+
+  it('lists a withheld good with its reason and no figure', async () => {
+    h.get.mockResolvedValue({
+      data: {
+        goods: [
+          held('verm', 'by_the_glass', { name: 'Vermouth' }),
+          held('soda', 'on_a_dish', { name: 'Soda', dishes: 2 }),
+          held('bit', 'till_waiting', { name: 'Bitters', waiting: 1 }),
+        ],
+      },
+    });
+    mount();
+    fireEvent.click(screen.getByTestId('poured-open'));
+    await screen.findByTestId('poured-held');
+    expect(screen.queryByTestId('poured-measured')).toBeNull();
+    expect(screen.getByTestId('poured-none-measured')).toBeTruthy();
+    expect(screen.getByTestId('poured-held-verm').textContent).toBe(
+      'Vermouth Poured by the glass: the book holds bottles opened, not what was poured.',
+    );
+    expect(screen.getByTestId('poured-held-soda').textContent).toContain('Also in 2 dishes, which the till does not draw.');
+    expect(screen.getByTestId('poured-held-bit').textContent).toContain('1 till line for its drinks is waiting to be matched.');
+    expect(screen.queryByText(/ml/)).toBeNull();
+  });
+
+  it('says a failed read in the house\'s words, never an empty list', async () => {
+    h.get.mockRejectedValue(Object.assign(new Error('503'), { response: { status: 503 } }));
+    mount();
+    fireEvent.click(screen.getByTestId('poured-open'));
+    expect((await screen.findByTestId('poured-unread')).textContent).toBe(POURED_UNREAD);
+    expect(screen.queryByTestId('poured-none')).toBeNull();
+  });
+
+  it('words every reason', () => {
+    for (const w of ['by_the_glass', 'few_counts', 'found_more', 'on_a_dish', 'till_waiting'] as const) {
+      expect(withheldSentence({ withheld: w, dishes: 1, waiting: 3 })).not.toBe('');
+    }
+    expect(withheldSentence({ withheld: 'till_waiting', dishes: 0, waiting: 3 })).toBe('3 till lines for its drinks are waiting to be matched.');
+  });
+
+  it('is mounted on the drinks list for those who manage it', () => {
+    const src = readFileSync(resolve(__dirname, '../CocktailRegister.tsx'), 'utf8');
+    expect(src).toContain('<PouredVsCounted manages={manages} />');
+  });
+
+  it("writes the counts' days in the house's zone, never UTC, and no day while the zone is unknown", async () => {
+    // 22:30 on 3 Dec in Detroit (UTC-5) is 03:30Z on 4 Dec.
+    const late = { since: '2026-11-17T22:30:00-05:00', until: '2026-12-03T22:30:00-05:00' };
+    answer({ goods: [good('gin', late)] }, 'America/Detroit');
+    const { unmount } = mount();
+    fireEvent.click(screen.getByTestId('poured-open'));
+    const gin = await screen.findByTestId('poured-row-gin');
+    await screen.findByTestId('poured-counted-days');
+    expect(gin.textContent).toContain('Counted 17 Nov and 3 Dec');
+    expect(gin.textContent).not.toContain('4 Dec');
+    unmount();
+    answer({ goods: [good('gin', late)] }, null);
+    mount();
+    fireEvent.click(screen.getByTestId('poured-open'));
+    const bare = await screen.findByTestId('poured-row-gin');
+    expect(within(bare).queryByTestId('poured-counted-days')).toBeNull();
+  });
+});

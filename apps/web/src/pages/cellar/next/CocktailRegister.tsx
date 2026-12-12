@@ -47,6 +47,7 @@ import PlanPrep from './recipe/PlanPrep';
 import { COPY_CANNOT_CARRY, COPY_RECIPE_FAILED, copyFields, copyRefused, copySaid, type CopySource } from './recipe/copyDrink';
 import MenuDrinksOffer from './MenuDrinksOffer';
 import LooseLines from './recipe/LooseLines';
+import PouredVsCounted from './recipe/PouredVsCounted';
 import SwapGood from './recipe/SwapGood';
 import { goneIn, sayGone } from './recipe/goneGoods';
 import ImportBinder from './recipe/ImportBinder';
@@ -498,6 +499,8 @@ export default function CocktailRegister({
       {seesCost ? <MenuDrinksOffer /> : null}
       {/* Every drink's lines with no shelf good, in one queue (r108 drinks-g9); owners and managers. */}
       <LooseLines manages={manages} />
+      {/* What the drinks poured against what was counted, per good (r114 drinks-r114-1); owners and managers. */}
+      <PouredVsCounted manages={manages} />
       {/* Swap one good for another in every drink (r108 drinks-g10); owners and managers. */}
       <SwapGood manages={manages} figures={figures.byId && !figures.goodsUnread ? [...figures.byId.values()] : null} />
       {/* A whole spec binder pasted at once (r111 drinks-g4); owners and managers. */}
