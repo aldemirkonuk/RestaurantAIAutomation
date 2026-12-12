@@ -809,6 +809,20 @@ function VersionRow({ v, label, canManage, lastUsedId, planning, onPlan, onRemov
             {planning ? 'See below' : v.current ? `Finish carrying ${toCarry} ${toCarry === 1 ? 'price' : 'prices'}` : 'Make current'}
           </button>
         ) : null}
+        {/* r115 menu-g2: any member may see a kept menu as guests will, in a new tab (the list keeps its state). */}
+        {!v.current && readState === 'done' ? (
+          <a
+            href={`/menu/preview/${v.menuId}`}
+            target="_blank"
+            rel="noopener"
+            className="cl-btn cl-focus"
+            style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44 }}
+            aria-label={`See ${label} as guests will (opens a new tab)`}
+            data-testid="menu-version-preview"
+          >
+            See it as guests will
+          </a>
+        ) : null}
         {readState === 'failed' && canManage ? (
           <>
             <button
