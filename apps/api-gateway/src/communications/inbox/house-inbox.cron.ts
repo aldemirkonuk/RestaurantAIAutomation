@@ -14,6 +14,10 @@
  * it needs no infrastructure, it cannot silently stop (the run record says when
  * it last ran), and its cost is stated in `HOUSE_INBOX_CRON`'s own arithmetic.
  * The upgrade is filed in `communications.md` §13 rather than pretended at.
+ * [2026-12-12, DD-r115-11] The push now exists dark beside this poll
+ * (`gmail-house-push.service.ts`). It is off unless GMAIL_HOUSE_PUSH=true and
+ * waits on the founder's Pub/Sub topic. It only makes this same read happen
+ * sooner, so this schedule stays the floor and is not retired.
  *
  * WHAT IT DOES WHEN NOBODY HAS CONSENTED
  * --------------------------------------
