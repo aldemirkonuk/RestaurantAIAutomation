@@ -132,6 +132,15 @@ describe('when it cannot be said', () => {
   });
 });
 
+describe('the reserve (MOTION: no shift without a job)', () => {
+  it('holds the common answer: a sentence, two drinks and a scope line are 4 lines, about 84 px, not 36', () => {
+    // 3 lines at 11.5 px + 1 at 10.5 px, line-height 1.5, plus two 4 px gaps.
+    const need = Math.round(3 * 11.5 * 1.5 + 10.5 * 1.5 + 8);
+    expect(need).toBeLessThanOrEqual(RECIPE_IMPACT_RESERVE);
+    expect(RECIPE_IMPACT_RESERVE).toBe(84);
+  });
+});
+
 describe('motion (ADR 0112)', () => {
   it('holds its height while it reads and moves nothing, under reduced motion too', async () => {
     const mm = vi.spyOn(window, 'matchMedia').mockImplementation(

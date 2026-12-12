@@ -18,10 +18,13 @@ import { useActiveRestaurantId } from './useReceiptsNextData';
  * other failure says the server's words.
  *
  * Motion (MOTIONS.md, ADR 0112): none, under any setting. The figures arrive
- * as a text swap with no tween, and the reserve holds the height while it reads
- * so nothing below moves (CLS 0), as ReceiptsSealedChanges does.
+ * as a text swap with no tween, and the reserve holds the height of the common
+ * answer (a sentence, two drinks, the scope line: 4 lines at 11.5 / 10.5 px plus
+ * the list's and scope's 4 px gaps, about 84 px) while it reads. An answer with
+ * more drinks or a held good is taller and moves what is below by the
+ * difference; the reserve is not a claim of CLS 0 for every paper.
  */
-export const RECIPE_IMPACT_RESERVE = 36;
+export const RECIPE_IMPACT_RESERVE = 84;
 
 export const recipeImpactKey = (rid: string | null, docId: string) => ['receipts-next', 'recipe-impact', rid, docId] as const;
 
