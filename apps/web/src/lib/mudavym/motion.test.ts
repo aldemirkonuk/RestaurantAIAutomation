@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import * as motion from './motion';
 import {
+  animate,
   ink,
   leaf,
   motionTokens,
@@ -88,5 +90,35 @@ describe('motion tokens carry the 083 names and numbers verbatim', () => {
   it('leaf is ADR 0349\'s token and stays out of the seven', () => {
     expect(leaf).toEqual({ easing: 'cubic-bezier(0.4, 0, 0.2, 1)', ms: 600 });
     expect(Object.keys(motionTokens)).not.toContain('leaf');
+  });
+});
+
+describe('reduced motion renders no animation at all (ADR 0112, r114 reports-g5)', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  function element() {
+    const spy = vi.fn();
+    return { el: { animate: spy } as unknown as Element, spy };
+  }
+
+  it('animate() runs every token, the tear\'s tuck included, at duration 0 under reduced motion', () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('prefers-reduced-motion') }));
+    for (const token of [settle, ink, tuck, turn, pour, stamp, tally, leaf]) {
+      const { el, spy } = element();
+      animate(el, [{ opacity: 0 }, { opacity: 1 }], token);
+      expect(spy.mock.calls[0][1]).toMatchObject({ duration: 0 });
+    }
+  });
+
+  it('and at the token\'s own length with motion on', () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    const { el, spy } = element();
+    animate(el, [{ opacity: 0 }, { opacity: 1 }], tuck);
+    expect(spy.mock.calls[0][1]).toMatchObject({ duration: tuck.ms });
+  });
+
+  it('has no exit or scrim-out token left to buy a leave back', () => {
+    expect(Object.keys(motion)).not.toContain('exit');
+    expect(Object.keys(motion)).not.toContain('scrimOut');
   });
 });
