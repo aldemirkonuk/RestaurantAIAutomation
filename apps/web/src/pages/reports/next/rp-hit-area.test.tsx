@@ -12,15 +12,24 @@ const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, '');
 const next = strip(read('reports-next.css'));
 const flat = strip(read('reports-flat.css'));
 
-/** The body of the `@media (pointer: coarse)` block. */
+/**
+ * The body of the `@media (pointer: coarse)` block that holds the `.rp-hit` rule. Not simply the first: another
+ * coarse block earlier in the sheet (a merge can add one) would hide the rule from a first-block read (r113).
+ */
 function coarse(): string {
-  const at = next.indexOf('@media (pointer: coarse)');
-  if (at < 0) return '';
-  const open = next.indexOf('{', at);
-  let depth = 0;
-  for (let i = open; i < next.length; i++) {
-    if (next[i] === '{') depth++;
-    if (next[i] === '}' && --depth === 0) return next.slice(open + 1, i);
+  let at = next.indexOf('@media (pointer: coarse)');
+  while (at >= 0) {
+    const open = next.indexOf('{', at);
+    let depth = 0;
+    for (let i = open; i < next.length; i++) {
+      if (next[i] === '{') depth++;
+      if (next[i] === '}' && --depth === 0) {
+        const body = next.slice(open + 1, i);
+        if (/\.rp-hit\s*\{/.test(body)) return body;
+        break;
+      }
+    }
+    at = next.indexOf('@media (pointer: coarse)', at + 1);
   }
   return '';
 }
