@@ -89,6 +89,65 @@ afterEach(() => {
   delete (Element.prototype as { animate?: unknown }).animate;
 });
 
+const zero = (month: string) => ({
+  month, closed: false, closedAt: null, closedBy: null, salesCost: '0.00',
+  adjustments: '0.00', corrections: 0, costOfGoods: '0.00', salesUncosted: 0, note: null,
+});
+const emptyHouse = () =>
+  open({
+    months: [
+      { month: '2026-06', closed: true, closedAt: '2026-07-02T09:00:00Z', closedBy: 'u1', salesCost: '10.00',
+        adjustments: '0.00', corrections: 0, costOfGoods: '10.00', salesUncosted: 0, note: null },
+      ...['2026-07', '2026-08', '2026-09', '2026-10', '2026-11'].map(zero),
+    ],
+    canClose: false,
+  });
+
+describe('the empty months fold into one line (r113 invoices g8)', () => {
+  it('a closed month stays listed; five zero open months fold into one 44 px line; Show reveals 5 rows', async () => {
+    api.periods = emptyHouse();
+    mount();
+    const list = await screen.findByRole('list', { name: 'Cost of goods by month' });
+    expect(list.querySelectorAll('li')).toHaveLength(2);
+    expect(screen.getByText(/June 2026 · closed/)).toBeTruthy();
+    const fold = screen.getByRole('button', { name: /5 earlier months with no cost of goods · Show/ });
+    expect(fold.style.minHeight).toBe('44px');
+    fireEvent.click(fold);
+    expect(list.querySelectorAll('li')).toHaveLength(6);
+    expect(screen.queryByRole('button', { name: /earlier months/ })).toBeNull();
+  });
+
+  it('revealed rows fade opacity only, 30 ms apart, the first 6; reduced motion animates nothing', async () => {
+    api.periods = emptyHouse();
+    mount();
+    fireEvent.click(await screen.findByRole('button', { name: /earlier months/ }));
+    const rows = Array.from(screen.getByRole('list', { name: 'Cost of goods by month' }).querySelectorAll('li'));
+    expect(rows[0].style.animation).toBe('');
+    expect(rows[1].style.animation).toContain('rc-month-in 160ms cubic-bezier(0.16, 1, 0.3, 1) 0ms both');
+    expect(rows[2].style.animation).toContain('30ms both');
+    expect(document.body.innerHTML).not.toMatch(/translate/);
+  });
+
+  it('under reduced motion nothing animates, opacity included', async () => {
+    setReduced(true);
+    api.periods = emptyHouse();
+    mount();
+    fireEvent.click(await screen.findByRole('button', { name: /earlier months/ }));
+    const rows = Array.from(screen.getByRole('list', { name: 'Cost of goods by month' }).querySelectorAll('li'));
+    rows.forEach((r) => expect(r.style.animation).toBe(''));
+  });
+
+  it('an open month with cost, or a correction, is never folded', async () => {
+    api.periods = open({ months: [zero('2026-07'), { ...zero('2026-08'), costOfGoods: '5.00' }, { ...zero('2026-09'), adjustments: '1.10', costOfGoods: '1.10' }, { ...zero('2026-10'), salesUncosted: 2 }] });
+    mount();
+    await screen.findByRole('list', { name: 'Cost of goods by month' });
+    expect(screen.getByRole('button', { name: /1 earlier month with no cost of goods · Show/ })).toBeTruthy();
+    expect(screen.getByText(/August 2026 · open/)).toBeTruthy();
+    expect(screen.getByText(/September 2026 · open/)).toBeTruthy();
+    expect(screen.getByText(/October 2026 · open/)).toBeTruthy();
+  });
+});
+
 describe('month close on the Verified lane', () => {
   it('names the month in words', () => {
     expect(monthWords('2026-10')).toBe('October 2026');
