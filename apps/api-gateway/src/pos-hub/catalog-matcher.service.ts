@@ -476,10 +476,15 @@ export class CatalogMatcherService {
    * Measured on Sim Meyhouse: 107 approvals, 0 bottles moved, a second
    * invisible queue behind the first.
    *
-   * Absent `opts` the mapping is still written with explicit nulls, not a
-   * default: an unanswered unit depletes NOTHING and is visible in the
-   * sale-unit review queue, which is the honest state. Nothing here infers a
-   * unit from a name or a price (decision B36).
+   * r115 (DD-r114-25): a link to a good counted in bottles (uom 'bottle' or
+   * unset) is REFUSED when neither a sale unit nor a sale volume comes with
+   * it. Until then such a link was written with nulls: it moved no stock and
+   * gave the good no par, and a bottle and a glass differ about 5x in both.
+   * The refusal is said in the house's words, per row in a batch. Nothing
+   * here infers a unit from a name or a price (decision B36), and a good
+   * counted in another unit (kg, each) is linked as before: the bottle-or-
+   * glass question does not apply to it. A good not found in this house is
+   * left to upsertItemMapping, which refuses it (ADR 0141).
    */
   async approveProposal(
     restaurantId: string,
@@ -496,6 +501,24 @@ export class CatalogMatcherService {
     if (error || !proposal) throw new Error("Proposal not found");
     if (!proposal.candidate_inventory_id)
       throw new Error("Proposal has no candidate inventory item to approve");
+
+    const unitAnswered =
+      typeof opts.sale_unit === "string" && opts.sale_unit.trim() !== "";
+    if (!unitAnswered && opts.sale_volume_ml == null) {
+      const { data: good, error: goodError } = await db
+        .from("restaurant_inventory")
+        .select("id, uom")
+        .eq("id", proposal.candidate_inventory_id)
+        .eq("restaurant_id", restaurantId)
+        .maybeSingle();
+      if (goodError) throw new Error(goodError.message);
+      const uom = typeof good?.uom === "string" ? good.uom.trim() : "";
+      if (good && (uom === "" || uom === "bottle")) {
+        throw new Error(
+          `${proposal.item_name || "This till item"} is not linked yet: say whether it sells by the bottle or by the glass. A bottle draws about five times the stock of a glass, so its par would be wrong.`,
+        );
+      }
+    }
 
     await this.posHub.upsertItemMapping(restaurantId, {
       source: salesSourceFor(proposal.source),
