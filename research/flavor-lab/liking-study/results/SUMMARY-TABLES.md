@@ -172,33 +172,33 @@ Complete stranger, rank all four coffees:
 
 | What the system knows | Score | Lift | Top pick |
 |---|--:|---|--:|
-| pop@0 | 0.557 | +0.000 | 0.12 |
-| pop+stated@0 | 0.680 | +0.123 [+0.110, +0.136] | 0.40 |
-| pop+habits@0 | 0.616 | +0.058 [+0.048, +0.069] | 0.26 |
 | pop+demo@0 | 0.582 | +0.024 [+0.015, +0.034] | 0.18 |
+| pop+habits@0 | 0.616 | +0.058 [+0.048, +0.069] | 0.26 |
 | pop+stated+habits+demo@0 | 0.679 | +0.121 [+0.109, +0.134] | 0.41 |
+| pop+stated@0 | 0.680 | +0.123 [+0.110, +0.136] | 0.40 |
+| pop@0 | 0.557 | +0.000 | 0.12 |
 
 No model, just a count — people who say they prefer a roast, and what they scored blind:
 
 | Says they prefer | People | Scored the light coffees above the dark one | Tied | Average gap (points, 1–5 scale) |
 |---|--:|--:|--:|--:|
+| Dark roast | 385 | 21.0% | 8.1% | -1.00 |
 | Light roast | 1686 | 72.3% | 9.6% | +1.09 |
 | Medium roast | 1481 | 36.3% | 9.6% | -0.35 |
-| Dark roast | 385 | 21.0% | 8.1% | -1.00 |
 
-Shuffled-data check (each person's scores scrambled across coffees, 100 times): lift from two tastings averaged -0.000, largest +0.011 — so the real lift is not an artefact of the method.
+Shuffled-data check (each person's scores scrambled across coffees, 100 times): lift from two tastings averaged +0.000, largest +0.009 — so the real lift is not an artefact of the method.
 
 ## 5. How many past guests the crowd needs (coffee, 4 styles)
 
 | Guests the system learned from | Crowd favourite | + what they say | Two tastings only | What they say + two tastings | Sub-samples |
 |--:|--:|--:|--:|--:|--:|
-| 50 | 0.514 | 0.592 | 0.608 | 0.613 | 12 |
 | 100 | 0.547 | 0.625 | 0.636 | 0.643 | 12 |
-| 200 | 0.538 | 0.638 | 0.640 | 0.662 | 12 |
-| 400 | 0.559 | 0.666 | 0.659 | 0.686 | 12 |
-| 800 | 0.553 | 0.679 | 0.667 | 0.700 | 8 |
 | 1600 | 0.556 | 0.663 | 0.652 | 0.682 | 8 |
+| 200 | 0.538 | 0.638 | 0.640 | 0.662 | 12 |
 | 3744 | 0.560 | 0.685 | 0.668 | 0.705 | 8 |
+| 400 | 0.559 | 0.666 | 0.659 | 0.686 | 12 |
+| 50 | 0.514 | 0.592 | 0.608 | 0.613 | 12 |
+| 800 | 0.553 | 0.679 | 0.667 | 0.700 | 8 |
 
 ## 6. The typical list, where items are close to each other
 
@@ -227,24 +227,24 @@ Ham tasted twice by the same 81 people: second tasting agrees with the first on 
 
 | Dataset (what is known about the item) | Score from product features alone [range] | Score once the crowd has tasted it |
 |---|---|--:|
-| cocktail (compo) | 0.558 [0.538, 0.578] | 0.715 |
-| cocktail (senso) | 0.645 [0.622, 0.668] | 0.715 |
-| cocktail (compo+senso) | 0.643 [0.619, 0.666] | 0.715 |
-| chocolate (senso) | 0.528 [0.505, 0.552] | 0.498 |
-| carrot (senso) | 0.623 [0.594, 0.654] | 0.640 |
 | apple (senso) | 0.593 [0.556, 0.631] | 0.622 |
+| carrot (senso) | 0.623 [0.594, 0.654] | 0.640 |
+| chocolate (senso) | 0.528 [0.505, 0.552] | 0.498 |
+| cocktail (compo) | 0.558 [0.538, 0.578] | 0.715 |
+| cocktail (compo+senso) | 0.643 [0.619, 0.666] | 0.715 |
+| cocktail (senso) | 0.645 [0.622, 0.668] | 0.715 |
 | coffee27 (brew measurements) | 0.538 [0.522, 0.555] | 0.531 |
 
 Candy, 85 items, predicting which candy the crowd prefers from what it is made of (held-out):
 
 | Known about the candy | Explained share of popularity | Pairs ranked right |
 |---|--:|--:|
-| composition | 0.37 | 0.695 |
-| form | 0.15 | 0.599 |
-| sugar | -0.02 | 0.530 |
-| price | 0.06 | 0.601 |
-| composition+form+sugar | 0.34 | 0.704 |
 | all | 0.33 | 0.700 |
+| composition | 0.37 | 0.695 |
+| composition+form+sugar | 0.34 | 0.704 |
+| form | 0.15 | 0.599 |
+| price | 0.06 | 0.601 |
+| sugar | -0.02 | 0.530 |
 
 ## 10. Three single measurements
 
@@ -264,9 +264,9 @@ Results whose range excludes zero but which fail both corrections:
 | Carrots: 12 | cf@8 | -0.018 [-0.033, -0.003] | 0.0159 |
 | Guacamole: 4 | cf+habit+demo@2 | +0.014 [+0.003, +0.025] | 0.0161 |
 | Iced tea: 4 | cf+demo@1 | +0.011 [+0.002, +0.019] | 0.0166 |
-| 4 categories (average per category) | pop+habit@0 | +0.013 [+0.003, +0.024] | 0.0169 |
+| 4 categories (average per category) | cf+habit@0 | +0.013 [+0.003, +0.024] | 0.0169 |
 | Guacamole: 4 | cf+demo@2 | +0.014 [+0.002, +0.026] | 0.0194 |
-| 4 categories (average per category) | pop+habit+demo@0 | +0.015 [+0.002, +0.027] | 0.0205 |
+| 4 categories (average per category) | cf+habit+demo@0 | +0.015 [+0.002, +0.027] | 0.0205 |
 | 4 categories (average per category) | cf+habit+demo@2 | +0.016 [+0.002, +0.030] | 0.0214 |
 | Carrots: 12 | cf@2 | -0.006 [-0.012, -0.001] | 0.0215 |
 | 4 categories (average per category) | cf+habit+demo@1 | +0.015 [+0.002, +0.028] | 0.0238 |
@@ -274,12 +274,12 @@ Results whose range excludes zero but which fail both corrections:
 | Apples: 12 | content:senso@8 | +0.033 [+0.006, +0.065] | 0.0282 |
 | Coffee: 27 brews of one coffee | content:compo@4 | +0.008 [+0.001, +0.014] | 0.0282 |
 | Carrots: 12 | cf+demo@8 | -0.016 [-0.030, -0.001] | 0.0307 |
-| Red wine: 2 Bordeaux, 2 Rioja | pop+involvement@0 | -0.027 [-0.052, -0.003] | 0.0308 |
+| Red wine: 2 Bordeaux, 2 Rioja | cf+involvement@0 | -0.027 [-0.052, -0.003] | 0.0308 |
 | Carrots: 12 | cf+demo@3 | -0.008 [-0.015, -0.001] | 0.0308 |
 | Red wine: 2 Bordeaux, 2 Rioja | cf+involvement@1 | -0.029 [-0.057, -0.002] | 0.0352 |
 | Chocolate: 6 | content:senso@3 | +0.028 [+0.001, +0.053] | 0.0374 |
 | Carrots: 12 | cf+demo@4 | -0.009 [-0.017, -0.000] | 0.0378 |
-| Beer: 6 | pop+traits@0 | +0.016 [+0.001, +0.030] | 0.0381 |
+| Beer: 6 | cf+traits@0 | +0.016 [+0.001, +0.030] | 0.0381 |
 | Carrots: 12 | cf@4 | -0.009 [-0.018, -0.000] | 0.0412 |
 | Guacamole: 4 | cf@1 | +0.005 [+0.000, +0.010] | 0.0435 |
 | Coffee: 27 brews of one coffee | content:compo@2 | +0.005 [+0.000, +0.010] | 0.0446 |
@@ -291,7 +291,7 @@ Results that survive Benjamini-Hochberg but not Holm:
 
 | Dataset | Method | Lift | p |
 |---|---|---|---|
-| 16 products across 4 categories | pop+habit+demo@0 | +0.006 [+0.003, +0.009] | 0.0002 |
+| 16 products across 4 categories | cf+habit+demo@0 | +0.006 [+0.003, +0.009] | 0.0002 |
 | 40 national cuisines | pop+demo@8 | +0.007 [+0.003, +0.011] | 0.0005 |
 | Chocolate: 4 | cf+habit@2 | +0.035 [+0.014, +0.055] | 0.0009 |
 | Iced tea: 4 | cf@1 | +0.014 [+0.005, +0.022] | 0.0010 |
@@ -302,21 +302,21 @@ Results that survive Benjamini-Hochberg but not Holm:
 | 16 products across 4 categories | cf+demo@2 | +0.006 [+0.002, +0.009] | 0.0014 |
 | Fruit-juice blends: 16 | cf@1 | -0.003 [-0.005, -0.001] | 0.0014 |
 | Coffee: 27 brews of one coffee | content:compo@22 | +0.022 [+0.009, +0.036] | 0.0015 |
-| 40 national cuisines | pop+demo@0 | +0.006 [+0.002, +0.010] | 0.0015 |
+| 40 national cuisines | cf+demo@0 | +0.006 [+0.002, +0.010] | 0.0015 |
 | Coffee: 27 brews of one coffee | blend:compo@16 | +0.020 [+0.008, +0.033] | 0.0017 |
 | Coffee: 27 brews of one coffee | blend:compo@22 | +0.021 [+0.009, +0.035] | 0.0019 |
 | Chocolate: 4 | cf+habit@1 | +0.016 [+0.006, +0.027] | 0.0021 |
 | Iced tea: 4 | cf+habit@1 | +0.014 [+0.005, +0.023] | 0.0023 |
-| 16 products across 4 categories | pop+habit@0 | +0.003 [+0.001, +0.005] | 0.0024 |
+| 16 products across 4 categories | cf+habit@0 | +0.003 [+0.001, +0.005] | 0.0024 |
 | Chocolate: 4 | cf+demo@2 | +0.030 [+0.010, +0.050] | 0.0025 |
 | Guacamole: 4 | cf+demo@1 | +0.014 [+0.005, +0.023] | 0.0027 |
 | Chocolate: 4 | cf@2 | +0.030 [+0.010, +0.049] | 0.0031 |
-| 16 products across 4 categories | pop+demo@0 | +0.005 [+0.002, +0.008] | 0.0031 |
+| 16 products across 4 categories | cf+demo@0 | +0.005 [+0.002, +0.008] | 0.0031 |
 | Fruit-juice blends: 16 | cf@2 | -0.005 [-0.008, -0.002] | 0.0031 |
 | Iced tea: 4 | cf+demo@2 | +0.020 [+0.006, +0.033] | 0.0036 |
 | 16 products across 4 categories | cf@1 | +0.002 [+0.001, +0.004] | 0.0037 |
 | Coffee: 27 brews of one coffee | content:compo@12 | +0.016 [+0.006, +0.028] | 0.0041 |
-| Guacamole: 4 | pop+demo@0 | +0.013 [+0.004, +0.022] | 0.0041 |
+| Guacamole: 4 | cf+demo@0 | +0.013 [+0.004, +0.022] | 0.0041 |
 | Chocolate: 4 | cf+demo@1 | +0.013 [+0.004, +0.023] | 0.0050 |
 | Coffee: 27 brews of one coffee | blend:compo@12 | +0.016 [+0.005, +0.028] | 0.0051 |
 | Chocolate: 4 | cf@1 | +0.012 [+0.004, +0.021] | 0.0052 |
@@ -324,7 +324,7 @@ Results that survive Benjamini-Hochberg but not Holm:
 | Carrots: 12 | cf@3 | -0.009 [-0.016, -0.003] | 0.0070 |
 | Iced tea: 4 | cf+habit@2 | +0.018 [+0.005, +0.032] | 0.0084 |
 | Carrots: 12 | cf@6 | -0.015 [-0.026, -0.004] | 0.0086 |
-| Guacamole: 4 | pop+habit+demo@0 | +0.011 [+0.003, +0.020] | 0.0088 |
+| Guacamole: 4 | cf+habit+demo@0 | +0.011 [+0.003, +0.020] | 0.0088 |
 | 16 products across 4 categories | cf@2 | +0.003 [+0.001, +0.005] | 0.0112 |
 | Coffee: 27 brews of one coffee | blend:compo@8 | +0.011 [+0.003, +0.020] | 0.0114 |
 | Carrots: 12 | cf+demo@6 | -0.015 [-0.026, -0.003] | 0.0133 |

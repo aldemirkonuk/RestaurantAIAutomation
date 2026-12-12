@@ -14,7 +14,7 @@ Each index's share of everything gained over a coin flip, when all indexes are u
 
 | Situation | Score with everything | Split |
 |---|--:|---|
-| A list where guests split: coffee, 4 styles (tasted blind) | 0.700 | crowd favourite 29%; what they say they like 32%; how often they have it 10%; who they are 4%; their own ratings of other items 25% |
+| A list where guests split: coffee, 4 styles (tasted blind) | 0.700 | crowd favourite 29%; who they are 4%; how often they have it 10%; their own ratings of other items 25%; what they say they like 32% |
 | A typical list of similar items: median of 14 tasted sets (shares set from the median lift of zero, not measured as a split) | 0.624 | crowd favourite 100%; everything personal 0% |
 | A wide menu: 40 cuisines (recalled liking, not tasted) | 0.742 | crowd favourite 84%; who they are 1%; interest in / knowledge of the category 4%; their own ratings of other items 12% |
 
@@ -49,40 +49,40 @@ Each index's share of everything gained over a coin flip, when all indexes are u
 
 | Dataset | People | Crowd favourite → everything | Index | Credit [range] | Alone | Added last, after all others [range] |
 |---|--:|---|---|---|--:|---|
-| Coffee: 4 very different styles | 3744 | 0.559 → 0.700 | what they say they like | +0.063 [+0.056, +0.071] | +0.121 | +0.027 [+0.021, +0.033] |
-| Coffee: 4 very different styles | 3744 | 0.559 → 0.700 | how often they have it | +0.019 [+0.015, +0.024] | +0.058 | +0.001 [-0.003, +0.005] |
-| Coffee: 4 very different styles | 3744 | 0.559 → 0.700 | who they are | +0.008 [+0.004, +0.012] | +0.028 | +0.001 [-0.002, +0.004] |
-| Coffee: 4 very different styles | 3744 | 0.559 → 0.700 | their own ratings of other items (2) | +0.051 [+0.044, +0.058] | +0.103 | +0.021 [+0.016, +0.027] |
-| Red wine: 2 Bordeaux, 2 Rioja | 251 | 0.556 → 0.562 | expected liking from the label | +0.019 [-0.001, +0.039] | +0.025 | +0.011 [-0.006, +0.030] |
-| Red wine: 2 Bordeaux, 2 Rioja | 251 | 0.556 → 0.562 | interest in / knowledge of the category | -0.007 [-0.017, +0.002] | -0.027 | +0.000 [-0.007, +0.007] |
-| Red wine: 2 Bordeaux, 2 Rioja | 251 | 0.556 → 0.562 | how often they have it | -0.000 [-0.014, +0.014] | -0.001 | -0.002 [-0.018, +0.015] |
-| Red wine: 2 Bordeaux, 2 Rioja | 251 | 0.556 → 0.562 | who they are | +0.001 [-0.013, +0.015] | +0.002 | -0.001 [-0.020, +0.018] |
-| Red wine: 2 Bordeaux, 2 Rioja | 251 | 0.556 → 0.562 | their own ratings of other items (2) | -0.006 [-0.025, +0.014] | -0.009 | -0.007 [-0.026, +0.011] |
 | Beer: 6 | 150 | 0.574 → 0.578 | who they are | +0.001 [-0.008, +0.010] | -0.000 | +0.001 [-0.010, +0.012] |
-| Beer: 6 | 150 | 0.574 → 0.578 | general traits | +0.011 [+0.003, +0.018] | +0.016 | +0.006 [-0.000, +0.012] |
 | Beer: 6 | 150 | 0.574 → 0.578 | interest in / knowledge of the category | -0.003 [-0.014, +0.008] | -0.012 | +0.002 [-0.007, +0.012] |
 | Beer: 6 | 150 | 0.574 → 0.578 | their own ratings of other items (3) | -0.005 [-0.017, +0.008] | -0.004 | -0.007 [-0.018, +0.004] |
-| 16 products across 4 categories | 422 | 0.653 → 0.673 | how often they have it | +0.002 [+0.000, +0.003] | +0.003 | +0.001 [-0.000, +0.003] |
-| 16 products across 4 categories | 422 | 0.653 → 0.673 | who they are | +0.002 [+0.000, +0.005] | +0.005 | +0.001 [-0.001, +0.003] |
-| 16 products across 4 categories | 422 | 0.653 → 0.673 | their own ratings of other items (11) | +0.015 [+0.009, +0.021] | +0.017 | +0.014 [+0.007, +0.020] |
-| 4 categories (average per category) | 422 | 0.584 → 0.600 | how often they have it | +0.015 [+0.006, +0.025] | +0.013 | +0.018 [+0.007, +0.029] |
-| 4 categories (average per category) | 422 | 0.584 → 0.600 | who they are | +0.002 [-0.004, +0.009] | -0.001 | +0.006 [-0.003, +0.014] |
-| 4 categories (average per category) | 422 | 0.584 → 0.600 | their own ratings of other items (2) | -0.001 [-0.006, +0.004] | -0.004 | +0.001 [-0.005, +0.007] |
-| Chocolate: 4 | 424 | 0.622 → 0.657 | how often they have it | +0.004 [-0.002, +0.009] | +0.004 | +0.005 [-0.002, +0.012] |
-| Chocolate: 4 | 424 | 0.622 → 0.657 | who they are | -0.001 [-0.005, +0.003] | -0.001 | +0.000 [-0.006, +0.007] |
-| Chocolate: 4 | 424 | 0.622 → 0.657 | their own ratings of other items (2) | +0.033 [+0.013, +0.052] | +0.030 | +0.037 [+0.016, +0.058] |
-| Crisps: 4 | 427 | 0.760 → 0.760 | how often they have it | +0.000 [-0.001, +0.001] | +0.000 | +0.000 [-0.002, +0.003] |
-| Crisps: 4 | 427 | 0.760 → 0.760 | who they are | +0.001 [-0.003, +0.005] | +0.000 | +0.001 [-0.004, +0.006] |
-| Crisps: 4 | 427 | 0.760 → 0.760 | their own ratings of other items (2) | -0.001 [-0.005, +0.003] | -0.002 | +0.000 [-0.005, +0.005] |
-| Guacamole: 4 | 436 | 0.666 → 0.680 | how often they have it | -0.000 [-0.002, +0.001] | +0.000 | -0.000 [-0.003, +0.003] |
-| Guacamole: 4 | 436 | 0.666 → 0.680 | who they are | +0.008 [+0.001, +0.014] | +0.013 | +0.003 [-0.002, +0.008] |
-| Guacamole: 4 | 436 | 0.666 → 0.680 | their own ratings of other items (2) | +0.006 [-0.004, +0.016] | +0.010 | +0.002 [-0.007, +0.012] |
-| Iced tea: 4 | 436 | 0.666 → 0.683 | how often they have it | -0.002 [-0.005, +0.002] | +0.000 | -0.002 [-0.007, +0.002] |
-| Iced tea: 4 | 436 | 0.666 → 0.683 | who they are | -0.001 [-0.003, -0.000] | -0.001 | -0.001 [-0.003, +0.001] |
-| Iced tea: 4 | 436 | 0.666 → 0.683 | their own ratings of other items (2) | +0.020 [+0.007, +0.032] | +0.022 | +0.019 [+0.006, +0.032] |
+| Beer: 6 | 150 | 0.574 → 0.578 | general traits | +0.011 [+0.003, +0.018] | +0.016 | +0.006 [-0.000, +0.012] |
+| Coffee: 4 very different styles | 3744 | 0.559 → 0.700 | who they are | +0.008 [+0.004, +0.012] | +0.028 | +0.001 [-0.002, +0.004] |
+| Coffee: 4 very different styles | 3744 | 0.559 → 0.700 | how often they have it | +0.019 [+0.015, +0.024] | +0.058 | +0.001 [-0.003, +0.005] |
+| Coffee: 4 very different styles | 3744 | 0.559 → 0.700 | their own ratings of other items (2) | +0.051 [+0.044, +0.058] | +0.103 | +0.021 [+0.016, +0.027] |
+| Coffee: 4 very different styles | 3744 | 0.559 → 0.700 | what they say they like | +0.063 [+0.056, +0.071] | +0.121 | +0.027 [+0.021, +0.033] |
 | 40 national cuisines | 1138 | 0.702 → 0.742 | who they are | +0.002 [-0.001, +0.005] | +0.007 | -0.002 [-0.006, +0.001] |
 | 40 national cuisines | 1138 | 0.702 → 0.742 | interest in / knowledge of the category | +0.009 [+0.006, +0.013] | +0.020 | -0.000 [-0.003, +0.003] |
 | 40 national cuisines | 1138 | 0.702 → 0.742 | their own ratings of other items (8) | +0.029 [+0.023, +0.035] | +0.038 | +0.021 [+0.014, +0.027] |
+| 16 products across 4 categories | 422 | 0.653 → 0.673 | who they are | +0.002 [+0.000, +0.005] | +0.005 | +0.001 [-0.001, +0.003] |
+| 16 products across 4 categories | 422 | 0.653 → 0.673 | how often they have it | +0.002 [+0.000, +0.003] | +0.003 | +0.001 [-0.000, +0.003] |
+| 16 products across 4 categories | 422 | 0.653 → 0.673 | their own ratings of other items (11) | +0.015 [+0.009, +0.021] | +0.017 | +0.014 [+0.007, +0.020] |
+| Chocolate: 4 | 424 | 0.622 → 0.657 | who they are | -0.001 [-0.005, +0.003] | -0.001 | +0.000 [-0.006, +0.007] |
+| Chocolate: 4 | 424 | 0.622 → 0.657 | how often they have it | +0.004 [-0.002, +0.009] | +0.004 | +0.005 [-0.002, +0.012] |
+| Chocolate: 4 | 424 | 0.622 → 0.657 | their own ratings of other items (2) | +0.033 [+0.013, +0.052] | +0.030 | +0.037 [+0.016, +0.058] |
+| Crisps: 4 | 427 | 0.760 → 0.760 | who they are | +0.001 [-0.003, +0.005] | +0.000 | +0.001 [-0.004, +0.006] |
+| Crisps: 4 | 427 | 0.760 → 0.760 | how often they have it | +0.000 [-0.001, +0.001] | +0.000 | +0.000 [-0.002, +0.003] |
+| Crisps: 4 | 427 | 0.760 → 0.760 | their own ratings of other items (2) | -0.001 [-0.005, +0.003] | -0.002 | +0.000 [-0.005, +0.005] |
+| Guacamole: 4 | 436 | 0.666 → 0.680 | who they are | +0.008 [+0.001, +0.014] | +0.013 | +0.003 [-0.002, +0.008] |
+| Guacamole: 4 | 436 | 0.666 → 0.680 | how often they have it | -0.000 [-0.002, +0.001] | +0.000 | -0.000 [-0.003, +0.003] |
+| Guacamole: 4 | 436 | 0.666 → 0.680 | their own ratings of other items (2) | +0.006 [-0.004, +0.016] | +0.010 | +0.002 [-0.007, +0.012] |
+| Iced tea: 4 | 436 | 0.666 → 0.683 | who they are | -0.001 [-0.003, -0.000] | -0.001 | -0.001 [-0.003, +0.001] |
+| Iced tea: 4 | 436 | 0.666 → 0.683 | how often they have it | -0.002 [-0.005, +0.002] | +0.000 | -0.002 [-0.007, +0.002] |
+| Iced tea: 4 | 436 | 0.666 → 0.683 | their own ratings of other items (2) | +0.020 [+0.007, +0.032] | +0.022 | +0.019 [+0.006, +0.032] |
+| 4 categories (average per category) | 422 | 0.584 → 0.600 | who they are | +0.002 [-0.004, +0.009] | -0.001 | +0.006 [-0.003, +0.014] |
+| 4 categories (average per category) | 422 | 0.584 → 0.600 | how often they have it | +0.015 [+0.006, +0.025] | +0.013 | +0.018 [+0.007, +0.029] |
+| 4 categories (average per category) | 422 | 0.584 → 0.600 | their own ratings of other items (2) | -0.001 [-0.006, +0.004] | -0.004 | +0.001 [-0.005, +0.007] |
+| Red wine: 2 Bordeaux, 2 Rioja | 251 | 0.556 → 0.562 | who they are | +0.001 [-0.013, +0.015] | +0.002 | -0.001 [-0.020, +0.018] |
+| Red wine: 2 Bordeaux, 2 Rioja | 251 | 0.556 → 0.562 | expected liking from the label | +0.019 [-0.001, +0.039] | +0.025 | +0.011 [-0.006, +0.030] |
+| Red wine: 2 Bordeaux, 2 Rioja | 251 | 0.556 → 0.562 | how often they have it | -0.000 [-0.014, +0.014] | -0.001 | -0.002 [-0.018, +0.015] |
+| Red wine: 2 Bordeaux, 2 Rioja | 251 | 0.556 → 0.562 | interest in / knowledge of the category | -0.007 [-0.017, +0.002] | -0.027 | +0.000 [-0.007, +0.007] |
+| Red wine: 2 Bordeaux, 2 Rioja | 251 | 0.556 → 0.562 | their own ratings of other items (2) | -0.006 [-0.025, +0.014] | -0.009 | -0.007 [-0.026, +0.011] |
 
 ## 4. Each index in detail
 
@@ -118,7 +118,7 @@ Studies:
 
 Measured in this study:
 - Score across the 17 tasted datasets: lowest 0.527 (Chocolate: 6), highest 0.760 (Crisps: 4); median 0.624 over the 14 separate sets other than the four-style coffee.
-- Crowd size (coffee, 4 styles): score with 50 guests 0.514, 100 guests 0.547, 200 guests 0.538, 400 guests 0.559, 800 guests 0.553, 1600 guests 0.556, 3744 guests 0.560.
+- Crowd size (coffee, 4 styles): score with 100 guests 0.547, 1600 guests 0.556, 200 guests 0.538, 3744 guests 0.560, 400 guests 0.559, 50 guests 0.514, 800 guests 0.553.
 
 #### 1b · What the item is made of or tastes like
 
@@ -134,7 +134,7 @@ Studies:
 - `F3-18` Odor molecule chemistry to pleasantness, individual-level vs population-level — Pleasantness: individual-level r 0.41, population-level r 0.71. Intensity: individual 0.56, population 0.78. (n: 49 individuals; 476 molecules (338 train, 69 leaderboard,…). Keller A, Gerkin RC, Guan Y, et al., Vosshall LB, Meyer P (2017) Predicting human olfactory perception from… **Re-checked: confirmed.**
 
 Measured in this study:
-- New item nobody has rated — score from features alone against the score once the crowd has tasted it: cocktail (compo) 0.558 vs 0.715; cocktail (senso) 0.645 vs 0.715; cocktail (compo+senso) 0.643 vs 0.715; chocolate (senso) 0.528 vs 0.498; carrot (senso) 0.623 vs 0.640; apple (senso) 0.593 vs 0.622; coffee27 (brew measurements) 0.538 vs 0.531.
+- New item nobody has rated — score from features alone against the score once the crowd has tasted it: apple (senso) 0.593 vs 0.622; carrot (senso) 0.623 vs 0.640; chocolate (senso) 0.528 vs 0.498; cocktail (compo) 0.558 vs 0.715; cocktail (compo+senso) 0.643 vs 0.715; cocktail (senso) 0.645 vs 0.715; coffee27 (brew measurements) 0.538 vs 0.531.
 - Candy (85 items): what it is made of explains 37% of which candy the crowd prefers, held out.
 
 #### 1c · Price, expert scores, medals

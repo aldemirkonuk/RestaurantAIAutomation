@@ -1,42 +1,96 @@
 {
- "what": "Lift over the crowd favourite when each person's scores are scrambled across the four coffees. Questions are left as answered. A method that invents nothing gives about zero.",
- "people": 3744,
- "n_perm": 100,
- "cases": {
-  "pop+stated@0": {
-   "null_mean": -0.001057692307692305,
-   "null_sd": 0.006007402083626839,
-   "null_q975": 0.010149572649572725,
-   "null_max": 0.011217948717948678,
-   "n_perm": 100
+ "_stamp": {
+  "code": {
+   "/Users/aldemirkonuk/Projects/restaurant-ai-automation/.claude/worktrees/awesome-agnesi-167ac3/research/flavor-lab/liking-study/likinglab/core.py": "e84d064df05a9e7d",
+   "/Users/aldemirkonuk/Projects/restaurant-ai-automation/.claude/worktrees/awesome-agnesi-167ac3/research/flavor-lab/liking-study/likinglab/floor.py": "187d46a5a3062037",
+   "/Users/aldemirkonuk/Projects/restaurant-ai-automation/.claude/worktrees/awesome-agnesi-167ac3/research/flavor-lab/liking-study/likinglab/null_questions.py": "2633761b7ccef8f2",
+   "/Users/aldemirkonuk/Projects/restaurant-ai-automation/.claude/worktrees/awesome-agnesi-167ac3/research/flavor-lab/liking-study/likinglab/protocols.py": "a793ec26edf27ddc",
+   "/Users/aldemirkonuk/Projects/restaurant-ai-automation/.claude/worktrees/awesome-agnesi-167ac3/research/flavor-lab/liking-study/likinglab/stamp.py": "7da54d0985a02bc0"
   },
-  "pop+habits@0": {
-   "null_mean": -0.0009642094017093983,
-   "null_sd": 0.005900531118719623,
-   "null_q975": 0.010443376068376075,
-   "null_max": 0.01602564102564108,
-   "n_perm": 100
+  "manifest": "65e811f982310a25",
+  "python": "3.11.0",
+  "seed": null,
+  "upstream": {}
+ },
+ "cases": {
+  "cf+stated@2": {
+   "_floor": true,
+   "n_perm": 100,
+   "null_max": 0.003685897435897423,
+   "null_mean": -0.001500534188034184,
+   "null_q975": 0.0028735977564102563,
+   "null_sd": 0.0020751539261068363,
+   "pair_set": "192383457bbe34bb",
+   "repeats_per_shuffle": 20,
+   "result": {
+    "pair_set": "192383457bbe34bb",
+    "repeats": 20,
+    "value": 0.12969267503658632
+   }
   },
   "pop+demo@0": {
-   "null_mean": -0.0007932692307692313,
-   "null_sd": 0.005544880086159204,
-   "null_q975": 0.011258012820512878,
-   "null_max": 0.014155982905982856,
-   "n_perm": 100
+   "_floor": true,
+   "n_perm": 100,
+   "null_max": 0.0031250000000000444,
+   "null_mean": -0.0006796207264957276,
+   "null_q975": 0.0027023237179487083,
+   "null_sd": 0.00196605829589278,
+   "pair_set": "eb2274422df864ad",
+   "repeats_per_shuffle": 20,
+   "result": {
+    "pair_set": "eb2274422df864ad",
+    "repeats": 20,
+    "value": 0.020380497573750267
+   }
+  },
+  "pop+habits@0": {
+   "_floor": true,
+   "n_perm": 100,
+   "null_max": 0.0049011752136751685,
+   "null_mean": -0.0012621527777777774,
+   "null_q975": 0.0023247195512820285,
+   "null_sd": 0.001909480710151241,
+   "pair_set": "372f6853f4b5add6",
+   "repeats_per_shuffle": 20,
+   "result": {
+    "pair_set": "372f6853f4b5add6",
+    "repeats": 20,
+    "value": 0.05083570823384431
+   }
   },
   "pop+stated+habits+demo@0": {
-   "null_mean": -0.0019604700854700865,
-   "null_sd": 0.005856072202081882,
-   "null_q975": 0.009107905982906053,
-   "null_max": 0.017094017094017144,
-   "n_perm": 100
+   "_floor": true,
+   "n_perm": 100,
+   "null_max": 0.004567307692307621,
+   "null_mean": -0.001442174145299141,
+   "null_q975": 0.002745058760683722,
+   "null_sd": 0.002255482460915397,
+   "pair_set": "b82b21a5d278df4b",
+   "repeats_per_shuffle": 20,
+   "result": {
+    "pair_set": "b82b21a5d278df4b",
+    "repeats": 20,
+    "value": 0.10957405838404066
+   }
   },
-  "cf+stated@2": {
-   "null_mean": -0.0014236111111111138,
-   "null_sd": 0.005870554062023839,
-   "null_q975": 0.009628739316239277,
-   "null_max": 0.010683760683760646,
-   "n_perm": 100
+  "pop+stated@0": {
+   "_floor": true,
+   "n_perm": 100,
+   "null_max": 0.004700854700854684,
+   "null_mean": -0.0010868055555555544,
+   "null_q975": 0.0028135016025640494,
+   "null_sd": 0.001971314380441804,
+   "pair_set": "73b58a9ad501dee2",
+   "repeats_per_shuffle": 20,
+   "result": {
+    "pair_set": "73b58a9ad501dee2",
+    "repeats": 20,
+    "value": 0.11077562966956789
+   }
   }
- }
+ },
+ "n_perm": 100,
+ "people": 3744,
+ "reps": 20,
+ "what": "Lift over the crowd favourite when each person's scores are scrambled across the four coffees. Questions are left as answered. A method that invents nothing gives about zero."
 }

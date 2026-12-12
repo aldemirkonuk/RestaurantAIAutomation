@@ -235,7 +235,7 @@ def build() -> dict:
                                             for k in sorted({v["verdict"] for v in verdicts.values()})},
                        "studies_cited_here": sum(len(e["studies"]) for e in entries), "cited_and_rechecked": n_checked},
             "labels": {r["key"]: r["label"] for r in s["per_dataset"]},
-            "measured_weights": weights, "credit_split": {k: v for k, v in combo.items() if k != "params"},
+            "measured_weights": weights, "credit_split": {k: v for k, v in combo.items() if k not in ("params", "_stamp")},
             "indexes": entries,
             "prior_art": [{"id": i, "about": _trim(ev[i]["index_name"], 110), "finding": _trim(ev[i]["value"] or "nothing published", 160),
                            "recheck": verdicts.get(i, {}).get("verdict")} for i in PRIOR_ART]}
