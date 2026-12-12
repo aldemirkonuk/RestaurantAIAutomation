@@ -105,6 +105,33 @@ describe('ReceiptsIntake', () => {
     expect(onOpen).toHaveBeenCalledWith('doc-0');
   });
 
+  it('gives the door controls a 44 px hit area', async () => {
+    api.upload
+      .mockResolvedValueOnce({ documentId: 'doc-1', duplicate: false, document: null })
+      .mockResolvedValueOnce({
+        documentId: 'doc-0',
+        duplicate: true,
+        document: null,
+        duplicateOf: { documentId: 'doc-0', docNumber: 'SYN1', reason: 'SYNTHETIC already on file as SYN1.' },
+      });
+    mount();
+    const add = screen.getByRole('button', { name: 'Add papers' });
+    expect(add.style.minHeight).toBe('44px');
+    const email = screen.getByRole('button', { name: 'Arrived by email' });
+    expect(email.style.minHeight).toBe('44px');
+    expect(email.style.fontSize).toBe('11px');
+    fireEvent.drop(add.parentElement as HTMLElement, {
+      dataTransfer: { files: [file('a.pdf', 'application/pdf'), file('b.pdf', 'application/pdf')] },
+    });
+    const openIt = await screen.findByRole('button', { name: 'Open it' });
+    const openFile = await screen.findByRole('button', { name: 'Open the paper on file' });
+    for (const b of [openIt, openFile]) {
+      // 13 + 13 of padding around a 12 px line is 44; the margin pays it back.
+      expect(b.style.padding).toBe('13px 8px');
+      expect(b.style.margin).toBe('-13px 0px');
+    }
+  });
+
   it('files dropped while a batch is filing wait their turn, and are filed, never dropped', async () => {
     let release!: () => void;
     api.upload

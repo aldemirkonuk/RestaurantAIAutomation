@@ -338,6 +338,7 @@ export function ReceiptsIntake(props: {
             fontSize: 12.5,
             fontWeight: 600,
             padding: '6px 12px',
+            minHeight: 44,
             borderRadius: 8,
             border: '1px solid var(--seal, #1A5E6B)',
             background: 'transparent',
@@ -367,7 +368,8 @@ export function ReceiptsIntake(props: {
           onClick={() => setShowArrivals((v) => !v)}
           style={{
             fontFamily: MONO,
-            fontSize: 10,
+            fontSize: 11,
+            minHeight: 44,
             fontWeight: 600,
             letterSpacing: '0.14em',
             textTransform: 'uppercase',
@@ -505,7 +507,7 @@ export function ReceiptsIntake(props: {
               {o.kind === 'filed' && (
                 <>
                   filed.{' '}
-                  <button type="button" className="rc-ink" onClick={() => onOpen(o.documentId)} style={linkStyle}>
+                  <button type="button" className="rc-ink" onClick={() => onOpen(o.documentId)} style={openStyle}>
                     Open it
                   </button>
                   {o.note && <span style={quiet}> {o.note}</span>}
@@ -515,7 +517,7 @@ export function ReceiptsIntake(props: {
                 <>
                   {o.reason}{' '}
                   {o.documentId && (
-                    <button type="button" className="rc-ink" onClick={() => onOpen(o.documentId as string)} style={linkStyle}>
+                    <button type="button" className="rc-ink" onClick={() => onOpen(o.documentId as string)} style={openStyle}>
                       Open the paper on file
                     </button>
                   )}
@@ -585,6 +587,10 @@ const linkStyle = {
   textDecoration: 'underline',
   cursor: 'pointer',
 } as const;
+
+// 44 px hit area with the row's line height unchanged: the padding is paid back
+// by a negative margin.
+const openStyle = { ...linkStyle, padding: '13px 8px', margin: '-13px 0' } as const;
 
 const actionStyle = {
   fontFamily: SANS,
