@@ -423,6 +423,25 @@ export default function InventoryNext() {
     setSelected(new Set());
   }, [data.rid, activeChip, zone, type, query, view]);
   const visibleIds = useMemo(() => visible.map((r) => r.id), [visible]);
+  // The drawer steps through the order it was opened in (r114 g1). A count from the drawer refetches
+  // the list and re-sorts it, and on a chip the counted good leaves it; stepping the live list skipped
+  // the rest of Out or lost the buttons. The snapshot is taken when the drawer opens (or while the open
+  // good is not in it, as a link opened before the rows came) and dropped when the drawer closes. Filters,
+  // sort and search cannot change under an open drawer, so they re-take it by closing.
+  const stepSnap = useRef<string[] | null>(null);
+  if (openId === null) stepSnap.current = null;
+  else if (stepSnap.current === null || !stepSnap.current.includes(openId)) stepSnap.current = visibleIds;
+  const liveIds = new Set((rows ?? []).map((r) => r.id));
+  const stepIds = (stepSnap.current ?? visibleIds).filter((id) => liveIds.has(id));
+  // Said under the steps when the open good no longer matches what the list was narrowed to.
+  const leftList = useMemo(() => {
+    const open = rows?.find((r) => r.id === openId);
+    if (!open || visibleIds.includes(open.id) || !stepSnap.current?.includes(open.id)) return null;
+    if (!chipMatch(open, activeChip, Date.now(), recorded, goodOf(open))) {
+      return `No longer in ${CHIPS.find((c) => c.id === activeChip)?.label ?? 'this list'} after the last change`;
+    }
+    return 'No longer in this list after the last change';
+  }, [rows, openId, visibleIds, activeChip, recorded, goodOf]);
   const selectedRows = useMemo(() => visible.filter((r) => selected.has(r.id)), [visible, selected]);
   const toggleSelect = useCallback((id: string) => {
     setSelected((prev) => {
@@ -1495,7 +1514,7 @@ export default function InventoryNext() {
           providersError={data.providers.error}
           restaurantId={data.rid}
           onClose={closeItem}
-          steps={{ ids: visibleIds, onStep: stepGood }}
+          steps={{ ids: stepIds, onStep: stepGood, leftList }}
           startWith={countFirst ? 'count' : undefined}
           scrollToUsed={usedFirst}
           // One overlay at a time: the drawer closes, then the house's mapping panel opens.
