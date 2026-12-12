@@ -55,11 +55,12 @@ export const RECEIPTS_SERVER_WINDOWS = {
    */
   CREDITS_LIST: 200,
   /**
-   * credits.controller.ts:137 — every recovery figure is computed behind this.
-   * The route says itself whether it hit the cap (`capped`); an older gateway
-   * that does not say is read as a floor.
+   * credits.controller.ts — every recovery figure is computed behind this:
+   * 50 pages of 1,000 claims, read in id order. The route says itself whether
+   * it stopped there (`capped`); an older gateway that does not say is read as
+   * a floor.
    */
-  RECOVERY_STATS: 5000,
+  RECOVERY_STATS: 50000,
   /** documents.controller.ts:117 — the credit memos a settlement can name. */
   CREDIT_MEMOS: 100,
   /**
