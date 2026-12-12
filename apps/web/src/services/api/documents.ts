@@ -260,6 +260,24 @@ async function fetchDocumentsPage(opts: ListOpts): Promise<DocumentsPage> {
   return { items: data.items ?? [], hasMore: data.hasMore === true }
 }
 
+/** GET/PUT procurement/documents/export/account-codes (gateway #3171). */
+export interface BillAccountCodes {
+  classes: string[]
+  codes: Array<{ class: string; account_code: string; tax_type: string | null }>
+}
+
+/** GET procurement/documents/export/bills (gateway #3171). */
+export interface BillsForBooks {
+  format: 'xero' | 'qbo'
+  csv: string
+  bills: number
+  creditNotes: number
+  held: Array<{ documentId: string; docNumber: string | null; vendor: string | null; reason: string }>
+  from: string
+  to: string
+  filename: string
+}
+
 export const documentsApi = {
   /**
    * The one web upload of a paper (DD-r108-24; /house's folio 0 reuses it,
@@ -457,6 +475,49 @@ export const documentsApi = {
     try {
       const { data } = await apiClient.get<PurchasesByCategory>('/procurement/documents/purchases-by-category', {
         params: { from, to },
+      })
+      return data
+    } catch (error) {
+      return rethrowSpoken(error)
+    }
+  },
+
+  /**
+   * The account each bill row class posts to (r115 invoices-r115-5, gateway
+   * #3171). Owner and manager only: anyone else gets a 403 in words.
+   */
+  async billAccountCodes(): Promise<BillAccountCodes> {
+    try {
+      const { data } = await apiClient.get<BillAccountCodes>('/procurement/documents/export/account-codes')
+      return data
+    } catch (error) {
+      return rethrowSpoken(error)
+    }
+  },
+
+  /**
+   * Set the codes, one entry per class; an empty code clears that class. The
+   * gateway checks every class before it writes any, and answers the codes as
+   * they now stand.
+   */
+  async setBillAccountCodes(codes: Array<{ class: string; accountCode: string; taxType: string }>): Promise<BillAccountCodes> {
+    try {
+      const { data } = await apiClient.put<BillAccountCodes>('/procurement/documents/export/account-codes', { codes })
+      return data
+    } catch (error) {
+      return rethrowSpoken(error)
+    }
+  },
+
+  /**
+   * The house's checked papers in a period as bills for Xero: the file, its
+   * counts and every paper held with the gateway's reason. Nothing is summed
+   * here; the gateway ties each bill to its paper to the cent or holds it.
+   */
+  async billsForXero(from: string, to: string): Promise<BillsForBooks> {
+    try {
+      const { data } = await apiClient.get<BillsForBooks>('/procurement/documents/export/bills', {
+        params: { format: 'xero', from, to },
       })
       return data
     } catch (error) {
