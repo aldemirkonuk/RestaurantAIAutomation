@@ -508,6 +508,7 @@
   "GET /pos-hub/status/:restaurantId (PosHubController.getStatus)": "open",
   "POST /pos-hub/webhook/:provider/:restaurantId (PosHubController.webhook)": "open",
   "POST /pos-hub/import/:restaurantId/day (PosHubController.importDay)": "open",
+  "POST /pos-hub/import/:restaurantId/day-report/:documentId (PosHubController.importDayReport)": "open",
   "POST /pos-hub/import/:restaurantId (PosHubController.importChecks)": "open",
   "POST /pos-hub/import/:restaurantId/history (PosHubController.importHistory)": "open",
   "GET /pos-hub/history/:restaurantId/par-proposals (PosHubController.historyParProposals)": "open",
