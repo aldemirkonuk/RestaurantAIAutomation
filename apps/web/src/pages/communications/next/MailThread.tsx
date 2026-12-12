@@ -35,6 +35,7 @@ import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { type InfiniteData, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { MailThreadHold } from './MailThreadHold';
+import { useThreadWriters, writersLine } from './useMailWriters';
 import { Stub } from '@/components/mudavym';
 import { ArrowLeft } from 'lucide-react';
 import { EM, MONO, SANS, SERIF, failedReadWords, fmtWhen, heldBecause } from './cm-format';
@@ -87,6 +88,29 @@ export const MAIL_THREAD_PAGE_CSS =
   '.mudavym[data-sheet-open=compress] .mail-thread { padding-right: var(--sheet-width) }';
 
 const QUIET = { fontSize: 12, color: 'var(--ink-4, #665D50)' } as const;
+
+/**
+ * "Mia is writing a reply" (r114 mail-gap g3): owners and managers only, who
+ * are the ones who reply; staff never ask. Shown at once, never animated. A
+ * read that failed says so instead of reading as "nobody".
+ */
+function ThreadWriters({ threadKey, personKey, enabled }: { threadKey: string; personKey: string | null; enabled: boolean }) {
+  const writers = useThreadWriters(threadKey, personKey, enabled);
+  if (!enabled || writers === undefined) return null;
+  if (writers === null) {
+    return (
+      <p data-testid="thread-writers-unknown" style={{ ...QUIET, margin: 0 }}>
+        Whether anyone else is writing a reply is not known just now.
+      </p>
+    );
+  }
+  if (writers.length === 0) return null;
+  return (
+    <p data-testid="thread-writers" role="status" style={{ ...QUIET, margin: 0 }}>
+      {writersLine(writers)}.
+    </p>
+  );
+}
 
 /**
  * Why a letter was held or refused. GET /mail/thread does not carry these
@@ -864,6 +888,8 @@ export function MailThread({
           )}
 
           <MailThreadHold threadKey={threadKey} personKey={head?.person?.key ?? withKey} heldBy={head?.heldBy} canDecide={canReply} />
+
+          <ThreadWriters threadKey={threadKey} personKey={head?.person?.key ?? withKey} enabled={canReply && Boolean(head)} />
 
           {putOffUntil && vendorWith && head && (
             <p data-testid="thread-not-now" className="flex flex-wrap items-baseline gap-2" style={{ ...QUIET, margin: 0 }}>
