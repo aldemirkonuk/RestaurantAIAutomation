@@ -105,3 +105,4 @@ The product-layer catalogue is [SOFTWARE-MAP](../08-softwares/SOFTWARE-MAP.md); 
 | Date | Reviewer | Outcome |
 |---|---|---|
 | 2026-12-12 | Claude (thread session) | Drafted from the founder's message and a read of the repo at `b13c9091d`; Proposed pending his yes |
+| 2026-12-12 | Aldemir (founder) | Told the repo is public on GitHub, he picked *"Keep it in the repo"*: food prediction stays last in the repo statement, and public copy keeps leaving it out. Not yet a yes to merge. |
