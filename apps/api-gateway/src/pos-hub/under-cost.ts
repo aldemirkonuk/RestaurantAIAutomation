@@ -13,6 +13,8 @@
  *       would move a closed check),
  *   (c) it was neither comped nor voided, and
  *   (d) cents(revenue) < cents(cost). Equal is not under.
+ * A line whose check's discount is not stated is read at the price rung: it is
+ * listed when even that is under cost, else counted apart as discountNotStated.
  * A comp (or any line rung at zero) took nothing on purpose: it is "given",
  * a figure of its own, never under cost. A line whose tax inside the price is
  * not known, and a line with no kept cost or price, are counted apart, in
@@ -88,7 +90,15 @@ export interface UnderCost {
   /** Comped (rung at zero): what they cost, apart. */
   given: { lines: number; costCents: number };
   /** Counted apart, never in the list. */
-  apart: { taxWithheld: number; costNotKept: number; priceNotKept: number; voided: number; notOnACheck: number };
+  apart: {
+    taxWithheld: number;
+    costNotKept: number;
+    priceNotKept: number;
+    voided: number;
+    notOnACheck: number;
+    /** Rung at or above cost, but the check's discount was not stated: it may be under. */
+    discountNotStated: number;
+  };
   checks: number;
 }
 
@@ -113,7 +123,7 @@ export function underCost(
   }
   const out = new Map<string, { lines: number; underCents: number; per: Map<string, number> }>();
   const given = { lines: 0, costCents: 0 };
-  const apart = { taxWithheld: 0, costNotKept: 0, priceNotKept: 0, voided: 0, notOnACheck };
+  const apart = { taxWithheld: 0, costNotKept: 0, priceNotKept: 0, voided: 0, notOnACheck, discountNotStated: 0 };
   for (const [checkId, mine] of byCheck) {
     const found = checks.get(checkId) ?? [];
     // A voided check sold nothing, whatever its lines say.
@@ -142,7 +152,11 @@ export function underCost(
         continue;
       }
       const gap = cents(l.cost as number) - cents(l.revenue);
-      if (gap <= 0) continue;
+      if (gap <= 0) {
+        // The rung is an upper bound when the discount is not stated: say so.
+        if (l.discountUnknown) apart.discountNotStated++;
+        continue;
+      }
       const button = (l.wine ?? "").trim() || "A line the till did not name";
       const b = out.get(button) ?? { lines: 0, underCents: 0, per: new Map<string, number>() };
       b.lines++;
