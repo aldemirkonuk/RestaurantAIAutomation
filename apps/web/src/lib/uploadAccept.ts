@@ -237,3 +237,17 @@ export function fittedWords(paper: Pick<FittedPaper, 'fitted' | 'fromBytes' | 't
     ? `sent as a smaller photo (${formatBytes(paper.fromBytes)} \u2192 ${formatBytes(paper.toBytes)})`
     : null
 }
+
+/** The long edge of one page of a many-photo paper; the gateway composes at 1600 (compose-pages.ts MAX_SIDE_PT). */
+export const PAGE_LONG_EDGE = 1600
+
+/** One page of one paper: bare base64, a JPEG or PNG, fitted to PAGE_LONG_EDGE where the browser can draw. */
+export async function fitPaperPage(file: File): Promise<string> {
+  const base64 = await fileToBase64(file)
+  const mime = resolveMimeType(file)
+  const out = await fitPhotoForReading(`data:${mime};base64,${base64}`, undefined, {
+    longEdge: PAGE_LONG_EDGE,
+    jpegPngOnly: true,
+  })
+  return out.fitted ? out.base64 : base64
+}
