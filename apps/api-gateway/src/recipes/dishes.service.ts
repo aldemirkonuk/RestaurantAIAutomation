@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   InternalServerErrorException,
   Logger,
@@ -24,7 +25,8 @@ import { DRAWN_BY_DEPTH, DRAWN_BY_UNREAD, drawnByOf, drawnMeanwhile, drawnRefusa
 import { THROUGH_DEPTH, THROUGH_UNREAD, throughOf, type GraphLine, type ThroughComponent, type ThroughGraph } from "./used-in-through-a-component";
 import { menuIndex, menuPriceFor, type MenuLine } from "./menu-price-match";
 import { readSoldThrough } from "./recipe-sold-through";
-import { readRecipeSold } from "./recipe-sold";
+import { SOLD_DAYS, addDays, houseDate, readHouseZone, readRecipeSold, readSalesByDay } from "./recipe-sold";
+import { NO_TILL_BUTTON_ANY, SPEND_SOURCE, SPEND_UNREAD, spendByGood, type DrinkSales, type SpendDrink, type SpendLine, type SpendTotals } from "./spend-by-good";
 import { menuDishesNotListed, type MenuDish } from "./menu-dishes";
 import { menuDrinksNotListed, type MenuDrink } from "./menu-drinks";
 
@@ -202,6 +204,8 @@ export interface DishFigures {
   } | null;
   /** Only when the caller asked for allergens. */
   allergens?: RowAllergens;
+  /** Every line's own cost a serve, in recipe order; only when the caller asked for lineCosts (r114 drinks g1). */
+  lineCosts?: SpendLine[];
   /** Only when the caller asked for goods. */
   goods?: DrinkGood[];
   /** Each stocked line's exact cost per serve, for a role that sees money only; never sent as is. */
@@ -352,6 +356,8 @@ export class DishesService {
        * recipes, the allergens or the costs that were read.
        */
       goodsUnread?: () => void;
+      /** Each line's own exact cost a serve, from the same recipeCost (Where the drinks money goes). */
+      lineCosts?: boolean;
     } = {},
   ): Promise<Map<string, DishFigures>> {
     const client = this.db.getClient();
@@ -495,6 +501,7 @@ export class DishesService {
       const yieldServes = v.yieldServes;
       let cost: DishFigures["cost"] = null;
       let pricedLines: PricedLine[] | null = null;
+      let lineCosts: SpendLine[] | null = null;
       if (priced) {
         const figured = recipeCost(
           rows.map((l) => ({
@@ -512,6 +519,19 @@ export class DishesService {
         pricedLines = rows.flatMap((l, i) =>
           figured.lines[i].status === "untracked" ? [] : [{ inventoryId: l.inventory_id ?? null, exact: figured.lines[i].costPerServeExact }],
         );
+        if (opts.lineCosts) {
+          lineCosts = rows.map((l, i) => {
+            const c = figured.lines[i];
+            const componentId = (l.component_dish_id as string | null) ?? null;
+            return {
+              inventoryId: componentId ? null : ((l.inventory_id as string | null) ?? null),
+              componentId,
+              name: (componentId && components.get(componentId)?.name) || ((l.label as string | null) ?? ""),
+              status: c.status === "untracked" ? "untracked" : c.costPerServeExact === null ? "unpriced" : "priced",
+              exact: c.status === "untracked" ? null : c.costPerServeExact,
+            };
+          });
+        }
         cost = {
           perServe: figured.perServe,
           perServeExact: figured.perServeExact,
@@ -523,6 +543,7 @@ export class DishesService {
       }
       const figures: DishFigures = { versionId: p.versionId, yieldServes, lineCount: rows.length, cost };
       if (pricedLines) figures.pricedLines = pricedLines;
+      if (lineCosts) figures.lineCosts = lineCosts;
       if (opts.allergens) figures.allergens = rowAllergens(rows, yieldServes, allergenRows, madeAllergens);
       if (goodsOf) figures.goods = goodsOf.get(p.versionId) ?? [];
       out.set(p.ownerId, figures);
@@ -1289,6 +1310,75 @@ export class DishesService {
   /** A drink's till sales over the last 30 house days, quantities only (recipe-sold.ts). */
   drinkSold(restaurantId: string, cocktailId: string) {
     return readRecipeSold(this.db.getClient() as any, restaurantId, cocktailId);
+  }
+
+  /**
+   * Where the drinks money goes (r114 drinks g1): the house's goods ranked by
+   * what they cost through the drinks that poured them over the last 30 house
+   * days (spend-by-good.ts holds the rule and its invariant). Owners and
+   * managers only: it is money. The drinks are paged; their lines are priced
+   * by the SAME `figures` path as the list (one cost source, DD-r106-28); the
+   * sales are recipe_sales_by_day over the house's own 30 days, the window
+   * of a drink's 'Sold (30 days)'. A house with no zone is unread; a failed
+   * read is a 503; a house no till button can count for any drink says so.
+   */
+  async drinkSpendByGood(
+    restaurantId: string,
+    role: string | null | undefined,
+    now: Date = new Date(),
+  ): Promise<({ readable: true; zone: string; from: string; to: string; days: number; source: string } & SpendTotals) | { readable: false; reason: string }> {
+    if (!seesHouseAmounts(role)) throw new ForbiddenException("Where the drinks money goes is for the house's owners and managers.");
+    const client = this.db.getClient();
+    const drinks = await this.all<any>("spend drink read", SPEND_UNREAD, (from, to) =>
+      client.from("cocktails").select("id, name").eq("restaurant_id", restaurantId).is("deleted_at", null).order("id", { ascending: true }).range(from, to),
+    );
+    const z = await readHouseZone(client as any, restaurantId);
+    if ("reason" in z) return { readable: false, reason: z.reason };
+    const to = houseDate(now, z.zone);
+    const from = addDays(to, -(SOLD_DAYS - 1));
+    let byDay: Awaited<ReturnType<typeof readSalesByDay>>;
+    let buttons: number | null;
+    try {
+      const [s, b] = await Promise.all([
+        readSalesByDay(client as any, restaurantId, z.zone, from, to),
+        client.from("pos_item_mappings").select("id", { count: "exact", head: true }).eq("restaurant_id", restaurantId).not("cocktail_id", "is", null),
+      ]);
+      if (b.error) throw new Error(`the till buttons could not be read (${b.error.message})`);
+      byDay = s;
+      buttons = typeof b.count === "number" ? b.count : null;
+    } catch (e) {
+      this.failed("spend sales read", e, SPEND_UNREAD);
+    }
+    if (buttons === null) this.failed("spend button count", new Error("no count came back"), SPEND_UNREAD);
+    if (buttons === 0 && byDay.size === 0) return { readable: false, reason: NO_TILL_BUTTON_ANY };
+
+    const sales = new Map<string, DrinkSales>();
+    for (const [id, days] of byDay) {
+      const t = { sold: 0, given: 0, unread: 0 };
+      for (const [day, [sold, given, unread]] of days) {
+        if (day < from || day > to) continue;
+        t.sold += sold;
+        t.given += given;
+        t.unread += unread;
+      }
+      sales.set(id, t);
+    }
+    // Only drinks that poured something are priced: one read per table, chunked and paged.
+    const poured = drinks.filter((d) => sales.has(d.id) && (sales.get(d.id)!.unread > 0 || sales.get(d.id)!.sold > 0 || sales.get(d.id)!.given > 0));
+    // A drink with an unreadable till line is left out whole, so it is never priced.
+    const priceable = poured.filter((d) => sales.get(d.id)!.unread === 0).map((d) => d.id);
+    const figures = await this.figures(restaurantId, priceable, true, SPEND_UNREAD, "cocktail", { goods: true, lineCosts: true });
+    const madeGoods = new Map<string, string[]>();
+    const input: SpendDrink[] = poured.map((d) => {
+      const f = figures.get(d.id);
+      const lines = f?.lineCosts ?? null;
+      for (const l of lines ?? []) {
+        if (!l.componentId || madeGoods.has(l.componentId)) continue;
+        madeGoods.set(l.componentId, [...new Set((f?.goods ?? []).filter((g) => g.via === l.name).map((g) => g.name))]);
+      }
+      return { id: d.id, name: (d.name as string) ?? "", lines: f ? (lines ?? []) : null };
+    });
+    return { readable: true, zone: z.zone, from, to, days: SOLD_DAYS, source: SPEND_SOURCE, ...spendByGood(input, sales, madeGoods) };
   }
 
   /**

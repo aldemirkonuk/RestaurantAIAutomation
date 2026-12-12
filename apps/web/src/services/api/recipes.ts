@@ -677,6 +677,49 @@ export interface TakeOffMenuAnswer {
   skipped: Array<{ id: string; name: string; why: string }>;
 }
 
+/** One drink that drew a good in Where the drinks money goes. */
+export interface SpendRowDrink {
+  cocktailId: string;
+  name: string;
+  serves: number;
+  given: number;
+  /** Null for a 'Not priced' row: never 0. */
+  spendExact: number | null;
+}
+
+/** One good (or made component, or unlinked line) ranked by what the drinks that poured it cost (r114 drinks g1). */
+export interface SpendRow {
+  key: string;
+  kind: 'good' | 'made' | 'line';
+  priced: boolean;
+  inventoryId: string | null;
+  componentId: string | null;
+  name: string;
+  spendExact: number | null;
+  givenExact: number | null;
+  serves: number;
+  givenServes: number;
+  drinks: SpendRowDrink[];
+  goods?: string[];
+}
+
+/** GET .../drinks/spend-by-good (owner/manager): goods ranked by 30-day drink spend. */
+export type DrinkSpend =
+  | {
+      readable: true;
+      zone: string;
+      from: string;
+      to: string;
+      days: number;
+      source: string;
+      rows: SpendRow[];
+      totalExact: number;
+      givenExact: number;
+      counted: { drinks: number; serves: number };
+      leftOut: { unread: { drinks: number; serves: number; lines: number }; noRecipe: { drinks: number; serves: number }; untrackedLines: number };
+    }
+  | { readable: false; reason: string };
+
 /** A drink's till sales over the last 30 house days (GET .../cocktails/:id/sold; r112 inventory g2). */
 export type RecipeSold =
   | {
@@ -738,6 +781,15 @@ export const dishesApi = {
     return r.data;
   },
 
+
+  /** Where the drinks money goes: the house's goods by 30-day drink spend; owners and managers only. */
+  async drinkSpendByGood(restaurantId: string): Promise<DrinkSpend> {
+    const r = await apiClient.get<DrinkSpend>(`${base(restaurantId)}/drinks/spend-by-good`);
+    if (typeof r.data?.readable !== 'boolean') throw new Error('The spend came back in a shape this page does not read.');
+    // A read answer without its rows is unread, never an empty ranking.
+    if (r.data.readable && (!Array.isArray(r.data.rows) || typeof r.data.totalExact !== 'number')) throw new Error('The spend came back without its rows.');
+    return r.data;
+  },
 
   /** Where one drink or dish is sold: current menus, till buttons, and for a component its Drawn by. */
   async soldThrough(restaurantId: string, kind: 'drink' | 'dish', id: string): Promise<SoldThrough> {
