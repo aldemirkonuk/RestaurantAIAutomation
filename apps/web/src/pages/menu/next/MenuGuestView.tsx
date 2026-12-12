@@ -17,6 +17,7 @@ import { formatMoney } from '@/lib/currency';
 import { MenuSheetLayout, type SheetSection } from './MenuSheetLayout';
 import { MenuGuestBar } from './MenuGuestBar';
 import { MenuGuestMarks, linesMarked, markChoices } from './MenuGuestMarks';
+import { FIND_MIN_LINES, MenuGuestFind, findLines, findSentence, linesOnMenu } from './MenuGuestFind';
 import { guestHeading } from './menu-heading';
 
 const ANCHOR = 'mdv-gsec';
@@ -121,7 +122,13 @@ export function GuestSheet({
   const choices = markChoices(all);
   // A choice the menu no longer offers is dropped, never left filtering out of sight.
   const live = chosen.filter((k) => choices.some((c) => c.key === k));
-  const sections = linesMarked(all, live);
+  // r115 menu-g3: the find narrows first, the marks then narrow what it left (AND).
+  const [query, setQuery] = useState('');
+  const canFind = linesOnMenu(all) >= FIND_MIN_LINES;
+  const q = canFind ? query : '';
+  const found = findLines(all, q);
+  const sections = linesMarked(found, live);
+  const shown = linesOnMenu(sections);
   return (
     <>
       {note ? (
@@ -140,10 +147,13 @@ export function GuestSheet({
           The menu is being updated, so prices are not shown just now. Ask your server for a price.
         </p>
       ) : null}
+      {canFind ? (
+        <MenuGuestFind query={query} onChange={setQuery} said={findSentence(q, shown, linesOnMenu(found))} />
+      ) : null}
       <MenuGuestMarks
         choices={choices}
         chosen={live}
-        shown={sections.reduce((n, s) => n + s.lines.length, 0)}
+        shown={shown}
         onChange={onChoose}
       />
       <MenuGuestBar headings={sections.map((s) => s.heading)} prefix={ANCHOR} />

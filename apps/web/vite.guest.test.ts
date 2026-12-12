@@ -73,6 +73,8 @@ describe('the diner page stays light', () => {
     const names = [...files].map((f) => f.slice(here.length + 1));
     expect(names).toContain('pages/menu/next/MenuGuestView.tsx');
     expect(names).toContain('pages/menu/next/menu-heading.ts');
+    // r115 menu-r115-g3: the find is inside the closure, so a diner pays for no more than its own file.
+    expect(names).toContain('pages/menu/next/MenuGuestFind.tsx');
     expect([...bare].sort()).toEqual(['react', 'react-dom/client']);
     expect(names.filter((n) => /AuthContext|App\.tsx|globals\.css|mudavym\.css|MenuGuest\.tsx$/.test(n))).toEqual([]);
     const view = readFileSync(join(here, 'pages/menu/next/MenuGuestView.tsx'), 'utf8');
