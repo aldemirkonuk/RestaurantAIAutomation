@@ -58,12 +58,32 @@ interface DayAnswer {
 
 const ROW = { minHeight: 44, display: 'flex', alignItems: 'center', gap: 8, borderTop: '1px solid var(--paper-2, #EAE4D8)', fontSize: 12.5 } as const;
 const TEXT = { fontSize: 12.5, lineHeight: 1.55, color: 'var(--ink-2, #4F473C)', margin: '8px 0 0' } as const;
+/** Room for the day, a few lines, the total and the button, held while the reading arrives. */
+const PENDING_HEIGHT = 220;
 const cell = (n: number | null, digits: number) => (n === null ? '' : n.toFixed(digits));
 
-export function ReceiptsSalesReport({ docId, extracted, restaurantId }: { docId: string; extracted: unknown; restaurantId: string | null }) {
+export function ReceiptsSalesReport({
+  docId,
+  extracted,
+  restaurantId,
+  ready = true,
+  failed = false,
+}: {
+  docId: string;
+  extracted: unknown;
+  restaurantId: string | null;
+  /** The paper's own reading has arrived; before it, the list row holds no report and absence is not a fact. */
+  ready?: boolean;
+  /** The read failed: said as a failed read, never as a paper with no report. */
+  failed?: boolean;
+}) {
   const [busy, setBusy] = useState(false);
   const [line, setLine] = useState('');
   const r = readTillReport(extracted);
+  if (!ready && failed)
+    return <p style={{ ...TEXT, marginTop: 0, minHeight: PENDING_HEIGHT }}>This paper's till report could not be read, so nothing can be brought in. Close it and open it again to retry.</p>;
+  // A pending read states nothing: a fixed-height blank, no words of absence.
+  if (!ready) return <div data-testid="till-report-pending" aria-busy="true" style={{ minHeight: PENDING_HEIGHT }} />;
   if (!r) return <p style={{ ...TEXT, marginTop: 0 }}>This paper holds no till report as read, so there is nothing to bring in.</p>;
   const ties = tillReportTies(r);
 

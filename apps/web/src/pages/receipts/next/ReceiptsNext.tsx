@@ -1194,7 +1194,7 @@ function StatementTieoutPart({ docId }: { docId: string }) {
  * r114 invoices-5: a paper read as the till's report brings its day in. Owners
  * and managers only, like the route; staff never see it.
  */
-function SalesReportPart({ doc }: { doc: ProcurementDocument }) {
+function SalesReportPart({ doc, ready, failed }: { doc: ProcurementDocument; ready: boolean; failed: boolean }) {
   const { activeRole, activeRestaurantId, user } = useAuth();
   if (!canSeeCreditLedger(activeRole, user?.role)) return null;
   return (
@@ -1203,6 +1203,8 @@ function SalesReportPart({ doc }: { doc: ProcurementDocument }) {
         docId={doc.id}
         extracted={(doc as { extracted?: unknown }).extracted}
         restaurantId={activeRestaurantId ?? null}
+        ready={ready}
+        failed={failed}
       />
     </CardPart>
   );
@@ -1892,7 +1894,7 @@ function DocView({
         </CardPart>
       )}
       {doc.doc_type === 'statement' && <StatementTieoutPart docId={doc.id} />}
-      {doc.doc_type === 'sales_report' && <SalesReportPart doc={shownDoc} />}
+      {doc.doc_type === 'sales_report' && <SalesReportPart doc={shownDoc} ready={!!detailDoc} failed={detailQ.isError} />}
 
       {/*
         The paper is no longer beside these lines: the sheet above brings it on
