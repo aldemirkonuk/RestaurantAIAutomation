@@ -171,6 +171,21 @@ describe("rereadMissedPages", () => {
     expect(f.tables.restaurant_menus[0].reread_outcome.failure).toMatch(/stopped being a draft/);
   });
 
+  it("a draft cannot be made current while its missed pages are being read again, and can once that is stale or done", async () => {
+    const fresh = new Date(NOW - 60 * 1000).toISOString();
+    const stale = new Date(NOW - 31 * 60 * 1000).toISOString();
+    const { s, f } = setup({ menus: [draft({ reread_started_at: fresh })] });
+    s.readLines = jest.fn(async () => [kept(1)]);
+    const compute = jest.spyOn(s, "computePlan").mockRejectedValue(new Error("reached the plan"));
+    await expect(s.makeCurrent(HOUSE, DRAFT, "u-1", "fp")).rejects.toThrow(ConflictException);
+    await expect(s.makeCurrent(HOUSE, DRAFT, "u-1", "fp")).rejects.toThrow(/being read again/);
+    expect(compute).not.toHaveBeenCalled();
+    for (const at of [stale, null]) {
+      f.tables.restaurant_menus[0].reread_started_at = at;
+      await expect(s.makeCurrent(HOUSE, DRAFT, "u-1", "fp")).rejects.toThrow("reached the plan");
+    }
+  });
+
   it("a line past the 1000-row cap is still found, so it is not added twice", async () => {
     const lines = Array.from({ length: 1001 }, (_, i) => kept(i + 1));
     const { svc, f, settle } = setup({ lines, read: async () => ({ items: [{ name: "Wine 1001", bottle_price: 1201 }], warnings: [] }) });
