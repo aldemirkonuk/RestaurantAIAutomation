@@ -22,7 +22,18 @@ import {
   CsvParserService,
   type CsvRowIssue,
 } from "./parsers/csv-parser.service";
-import { ScanParserService } from "./parsers/scan-parser.service";
+import { MenuReadWaitingException, ScanParserService } from "./parsers/scan-parser.service";
+import {
+  REREAD_MAX_PAGES,
+  REREAD_STALE_MS,
+  newLinesOnly,
+  onWholeFile,
+  pagesIn,
+  rereadRanges,
+  warningsAfter,
+  type PageRange,
+  type RereadStatus,
+} from "./menu-reread-pages";
 import { pagesToOneFile } from "./parsers/pages-to-pdf";
 import { fetchMenuLink, htmlToMenuText, MenuLinkRefused, type FetchedMenuLink } from "./menu-url-fetch";
 import { WineSubmissionsService } from "../wines/wine-submissions.service";
@@ -1084,6 +1095,8 @@ export class MenusService {
 
   /** Background reads this process is running, by menu id (the sweep spares them). */
   private readonly reading = new Map<string, Promise<void>>();
+  /** Re-reads of missed pages under way in this process (r114), by menu id. */
+  private readonly rereads = new Map<string, Promise<void>>();
 
   /** Resolves when this process's read of `menuId` has ended (tests, shutdown). */
   async whenRead(menuId: string): Promise<void> {
@@ -1516,6 +1529,221 @@ export class MenusService {
       await this.dropUnfinishedRead(row.id, restaurantId);
       await this.tellReadEnded(row.id, restaurantId, { state: "failed" });
     }
+  }
+
+  /**
+   * Reads a draft's missed pages again, into the same draft (r114 menu,
+   * DD-r113-26). Only the page ranges its missed-page warnings name are sent,
+   * from the kept file. The draft's `read_state` is never touched (a version
+   * in 'reading' is swept, and a failed read drops EVERY line of it): the
+   * re-read holds `reread_started_at` instead, won by a conditional update.
+   * Runs in the background; GET .../read-pages says where it stands.
+   */
+  async rereadMissedPages(restaurantId: string, userId: string, menuId: string): Promise<RereadStatus> {
+    const sb = this.dbService.supabase;
+    const { data: row, error } = await sb
+      .from("restaurant_menus")
+      .select("id, status, read_state, read_warnings, source_path")
+      .eq("id", menuId)
+      .eq("restaurant_id", restaurantId)
+      .maybeSingle();
+    if (error) throw new InternalServerErrorException(`This menu could not be read just now, so no page was read again (${error.message}).`);
+    if (!row) throw new NotFoundException("Menu not found");
+    if (row.status !== "draft") {
+      throw new ConflictException(
+        row.status === "active"
+          ? "This is the current menu. Missed pages are read again on a draft: copy it into a new draft first. Nothing was read."
+          : "This menu is put away. Bring it back as a draft to read its missed pages again. Nothing was read.",
+      );
+    }
+    const state = (row.read_state as string | null) ?? "done";
+    if (state !== "done") {
+      throw new ConflictException(
+        state === "reading"
+          ? "This menu is still being read. Wait for the read to finish, then read its missed pages again. Nothing was read."
+          : "This menu's read failed, so it has no pages to read again. Read the file again instead. Nothing was read.",
+      );
+    }
+    const { ranges, unranged } = rereadRanges(row.read_warnings);
+    if (ranges.length === 0) {
+      throw new ConflictException(
+        unranged > 0
+          ? "The read missed part of this menu but did not say which pages, so they cannot be read again by page. Read the whole file again instead. Nothing was read."
+          : "This menu has no missed pages to read again.",
+      );
+    }
+    if (pagesIn(ranges) > REREAD_MAX_PAGES) {
+      throw new ConflictException(`The missed pages come to more than ${REREAD_MAX_PAGES}, more than one read sends. Divide the file and read it again. Nothing was read.`);
+    }
+    if (!row.source_path) throw new ConflictException("This menu's file was not kept, so its pages cannot be read again. Nothing was read.");
+    const busy = "The missed pages of this menu are being read again already. Wait for that read. Nothing new was started.";
+    if (this.rereads.has(menuId)) throw new ConflictException(busy);
+
+    // The one call that sets reread_started_at runs the re-read; a start older
+    // than half an hour is a gateway that died mid-read, so it may be taken.
+    const startedAt = new Date().toISOString();
+    const stale = new Date(Date.now() - REREAD_STALE_MS).toISOString();
+    let lock = sb
+      .from("restaurant_menus")
+      .update({ reread_started_at: startedAt })
+      .eq("id", menuId)
+      .eq("restaurant_id", restaurantId)
+      .eq("status", "draft");
+    if (row.read_state != null) lock = lock.eq("read_state", "done");
+    const { data: won, error: lockError } = await lock.or(`reread_started_at.is.null,reread_started_at.lt.${stale}`).select("id");
+    if (lockError) {
+      if (lockError.code === "42703") throw new ConflictException("Reading missed pages again is not ready on this server yet. Nothing was read.");
+      throw new InternalServerErrorException(`The re-read could not begin just now (${lockError.message}). Nothing was read.`);
+    }
+    if (!Array.isArray(won) || won.length === 0) throw new ConflictException(busy);
+
+    // Detached; must never reject (an unhandled rejection ends the process).
+    const run = this.runReread(restaurantId, userId, menuId, { warnings: row.read_warnings, path: row.source_path as string }, ranges, startedAt)
+      .catch((err) => this.logger.error(`Re-read of menu ${menuId} could not record how it ended: ${(err as Error)?.message ?? err}`))
+      .finally(() => this.rereads.delete(menuId));
+    this.rereads.set(menuId, run);
+    return { menuId, state: "reading", missed: ranges, unranged, outcome: null };
+  }
+
+  /** Where the re-read of a draft's missed pages stands (`GET /menu-versions/:menuId/read-pages`). */
+  async rereadStatus(restaurantId: string, menuId: string): Promise<RereadStatus> {
+    const { data: row, error } = await this.dbService.supabase
+      .from("restaurant_menus")
+      .select("id, read_warnings, reread_started_at, reread_outcome")
+      .eq("id", menuId)
+      .eq("restaurant_id", restaurantId)
+      .maybeSingle();
+    if (error) throw new InternalServerErrorException(`Where this menu's re-read stands could not be read just now (${error.message}).`);
+    if (!row) throw new NotFoundException("Menu not found");
+    const { ranges, unranged } = rereadRanges(row.read_warnings);
+    const o = row.reread_outcome && typeof row.reread_outcome === "object" ? (row.reread_outcome as Record<string, unknown>) : null;
+    const outcome = o
+      ? {
+          at: typeof o.at === "string" ? o.at : null,
+          pages: Array.isArray(o.pages) ? (o.pages as PageRange[]) : [],
+          added: typeof o.added === "number" ? o.added : 0,
+          same: typeof o.same === "number" ? o.same : 0,
+          failure: typeof o.failure === "string" ? o.failure : null,
+        }
+      : null;
+    const started = typeof row.reread_started_at === "string" ? Date.parse(row.reread_started_at) : NaN;
+    if (Number.isFinite(started)) {
+      if (started >= Date.now() - REREAD_STALE_MS) return { menuId, state: "reading", missed: ranges, unranged, outcome };
+      // Nobody has heard from it for half an hour: it stopped. Its lines, if any, are kept.
+      return {
+        menuId,
+        state: "failed",
+        missed: ranges,
+        unranged,
+        outcome: { at: null, pages: ranges, added: 0, same: 0, failure: "The re-read stopped without finishing. Read the missed pages again." },
+      };
+    }
+    return { menuId, state: o?.state === "done" || o?.state === "failed" ? o.state : "none", missed: ranges, unranged, outcome };
+  }
+
+  /** The background half of a re-read. Never rejects; removes only the lines IT added, and only on failure. */
+  private async runReread(
+    restaurantId: string,
+    userId: string,
+    menuId: string,
+    row: { warnings: unknown; path: string },
+    ranges: PageRange[],
+    startedAt: string,
+  ): Promise<void> {
+    const sb = this.dbService.supabase;
+    const added: string[] = [];
+    const notDraft = "the menu stopped being a draft while its pages were read, so the lines read were not kept";
+    const stillDraft = async () => {
+      const { data, error } = await sb.from("restaurant_menus").select("status").eq("id", menuId).eq("restaurant_id", restaurantId).maybeSingle();
+      if (error) throw new Error(`whether the menu is still a draft could not be read (${error.message})`);
+      if (data?.status !== "draft") throw new Error(notDraft);
+    };
+    let outcome: Record<string, unknown>;
+    let patch: Record<string, unknown> = {};
+    try {
+      const { data: file, error: fileError } = await sb.storage.from(SOURCE_BUCKET).download(row.path);
+      if (fileError || !file) throw new Error(`the kept file could not be fetched (${fileError?.message ?? "nothing came back"})`);
+      const base64 = Buffer.from(await file.arrayBuffer()).toString("base64");
+
+      const read: PageRange[] = [];
+      const items: WineExtractItem[] = [];
+      const fresh: MenuReadWarning[] = [];
+      let lastError: unknown = null;
+      for (const range of ranges) {
+        try {
+          const got = await this.scanParser.parsePagesWithWarnings(base64, range, restaurantId);
+          if (!got) throw new Error(`pages ${range.first}-${range.last} are not in the kept file`);
+          const moved = onWholeFile(got.items, got.warnings, range);
+          items.push(...moved.items);
+          fresh.push(...moved.warnings);
+          read.push(range);
+        } catch (err) {
+          // A spend limit or a busy reader stops the whole re-read; one range's
+          // own failure keeps that range's warning and goes on to the next.
+          if ((err instanceof HttpException && err.getStatus() === 429) || err instanceof MenuReadWaitingException) throw err;
+          lastError = err;
+          this.logger.error(`Re-read of menu ${menuId} pages ${range.first}-${range.last} failed: ${(err as Error)?.message ?? err}`);
+        }
+      }
+      if (read.length === 0) throw lastError ?? new Error("no page range could be read");
+
+      const kept: Array<Record<string, unknown>> = [];
+      for (let from = 0; ; from += 1000) {
+        // Every line, discarded ones too (a line left out stays out), past the 1000-row cap.
+        const { data, error } = await sb
+          .from("menu_items")
+          .select("id, name, producer, vintage, bottle_price, by_glass_price")
+          .eq("menu_id", menuId)
+          .eq("restaurant_id", restaurantId)
+          .order("id")
+          .range(from, from + 999);
+        if (error) throw new Error(`the draft's lines could not be read (${error.message})`);
+        kept.push(...((data ?? []) as Array<Record<string, unknown>>));
+        if (!data || data.length < 1000) break;
+      }
+      const { add, same } = newLinesOnly(items, kept);
+      if (add.length > 0) {
+        await stillDraft();
+        const review = await this.resolveAndPersistItems(add, restaurantId, menuId, userId, "scan", false, await this.nextLineNo(menuId, restaurantId));
+        added.push(...review.map((r) => r.menuItemId).filter((id): id is string => typeof id === "string"));
+        // Made current or put away while the lines went in: they were never planned, so they go.
+        await stillDraft();
+      }
+      patch = { read_warnings: warningsAfter(row.warnings, read, fresh) };
+      outcome = {
+        state: "done",
+        at: new Date().toISOString(),
+        pages: read,
+        added: added.length,
+        same,
+        failure: read.length < ranges.length ? `Some pages could not be read again: ${(lastError as Error)?.message ?? "no reason was given"}.` : null,
+      };
+    } catch (err) {
+      await this.dropRereadLines(menuId, restaurantId, added);
+      const said = err instanceof HttpException ? failureWords(err) : (err as Error)?.message || "no reason was given";
+      outcome = { state: "failed", at: new Date().toISOString(), pages: ranges, added: 0, same: 0, failure: `The missed pages were not read again: ${said}. The draft's lines are as they were.` };
+    }
+    // Only while this call still holds the re-read (a takeover after half an hour writes its own end).
+    const { error } = await sb
+      .from("restaurant_menus")
+      .update({ ...patch, reread_started_at: null, reread_outcome: outcome })
+      .eq("id", menuId)
+      .eq("restaurant_id", restaurantId)
+      .eq("reread_started_at", startedAt);
+    if (error) this.logger.error(`Re-read of menu ${menuId} ended but could not say so: ${error.message}`);
+  }
+
+  /** The lines one re-read added, and their library submissions; never any other line. */
+  private async dropRereadLines(menuId: string, restaurantId: string, ids: string[]): Promise<void> {
+    if (ids.length === 0) return;
+    const sb = this.dbService.supabase;
+    const { data: lines } = await sb.from("menu_items").select("id, submission_id").eq("menu_id", menuId).eq("restaurant_id", restaurantId).in("id", ids);
+    const subs = ((lines ?? []) as Array<{ submission_id?: string | null }>).map((l) => l.submission_id).filter((s): s is string => typeof s === "string" && s !== "");
+    const { error } = await sb.from("menu_items").delete().eq("menu_id", menuId).eq("restaurant_id", restaurantId).in("id", ids);
+    if (error) return void this.logger.error(`Lines a failed re-read of ${menuId} added were not removed: ${error.message}`);
+    if (subs.length === 0) return;
+    const { error: subError } = await sb.from("master_wine_library_submissions").delete().eq("restaurant_id", restaurantId).in("id", subs);
+    if (subError) this.logger.error(`Submissions a failed re-read of ${menuId} made were not removed: ${subError.message}`);
   }
 
   /** Where one read stands, and what it found once it is done (`GET /menu-versions/:id/read`). */
