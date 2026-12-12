@@ -848,7 +848,8 @@ function HowFastItPours({
     <section className="iv-col">
       <h4 className="iv-sec">How fast it pours</h4>
       <p className="iv-said">{sentence}</p>
-      {row.analyticsReadable && row.runway !== null && restaurantId ? (
+      {/* No date from a cover the card says is not counted yet (DD-r115-39). */}
+      {row.analyticsReadable && row.runway !== null && !row.coverUncounted && restaurantId ? (
         <RunOutByWeekday restaurantId={restaurantId} row={row} />
       ) : null}
       {record.loading ? (
