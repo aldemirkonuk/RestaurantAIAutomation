@@ -35,6 +35,8 @@ function closure(entry: string): { files: Set<string>; bare: Set<string> } {
     // `import type` / `export type` are erased at build: they load nothing, so they are not walked.
     const from = /^\s*(?:import|export)\b(?!\s+type\s+(?!from\b))[^;'"]*?\bfrom\s*['"]([^'"]+)['"]|^\s*import\s+['"]([^'"]+)['"]/gm;
     for (const m of text.matchAll(from)) {
+      // A type-only import is erased by the build: it puts nothing in the diner's page.
+      if (/^\s*(?:import|export)\s+type\b/.test(m[0])) continue;
       const spec = m[1] ?? m[2];
       const next = resolveImport(file, spec);
       if (next) walk(next);
