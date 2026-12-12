@@ -81,11 +81,7 @@ export function costedWithoutPrice(d: KpiDrink, f: DrinkFigureRow | undefined, t
 
 export type LeftOutReason = 'noCost' | 'noPrice' | 'unread';
 
-/**
- * Why a drink's serves are left out of the pour cost, or null when none are: no serve sold, or every one is weighed. The ONE
- * precedence (no cost, then no price, then an unread till line), used by the sums AND by the list the card opens, so the two
- * cannot disagree about a drink.
- */
+/** Why a drink's serves are left out of the pour cost (null: none are). The ONE precedence (no cost, no price, unread line), shared by the sums and the list. */
 export function leftOutReason(d: KpiDrink, figures: Map<string, DrinkFigureRow>, sold: SoldDrinks | null, tax: ListTax): LeftOutReason | null {
   const s = sold?.[d.id];
   if (!s || !(s.sold > 0)) return null;

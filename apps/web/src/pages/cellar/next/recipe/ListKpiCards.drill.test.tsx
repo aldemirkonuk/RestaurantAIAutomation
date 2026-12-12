@@ -8,7 +8,7 @@ import type { DrinkFigureRow, ListDrinkSold } from '../../../../services/api/rec
 import { weightedFor } from './listKpi';
 
 const RID = '11111111-1111-4111-8111-111111111111';
-const h = vi.hoisted(() => ({ get: vi.fn(), manages: true, role: 'owner', soldBody: null as unknown }));
+const h = vi.hoisted(() => ({ get: vi.fn(), manages: true, role: 'owner', soldBody: null as unknown, priceOf: (id: string) => (id === 'c' || id === 'g' ? null : 10) }));
 
 vi.mock('../../../../services/api/client', async (orig) => ({
   ...(await orig<typeof import('../../../../services/api/client')>()),
@@ -21,11 +21,11 @@ vi.mock('./LooseLines', () => ({ default: () => null }));
 
 const IDS = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
 const base = { display_name: null, menu_section: null, method: null, glass: null, garnish: null };
-const priceOf = (id: string) => (id === 'c' || id === 'g' ? null : 10);
+const { priceOf } = h;
 vi.mock('../useCellarNextData', () => ({
   useCocktailRegister: () => ({
     data: {
-      rows: ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((id) => ({ id, name: `Drink ${id}`, ...base, price: id === 'c' || id === 'g' ? null : 10 })),
+      rows: ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((id) => ({ id, name: `Drink ${id}`, ...base, price: h.priceOf(id) })),
       count: 7, truncated: false, referenceRows: 0, recipesAvailable: true, scopeNote: '',
     },
     loading: false,
@@ -41,7 +41,7 @@ const fig = (id: string, hasRecipe: boolean): DrinkFigureRow =>
   ({ cocktailId: id, price: priceOf(id), hasRecipe, yieldServes: 1, lineCount: 1, cost: hasRecipe ? cost(3) : null, goods: [] }) as unknown as DrinkFigureRow;
 // b, e: no recipe; c: no price; d: an unread line; f: none sold; g: no recipe and no price (no cost comes first).
 const figs = IDS.map((id) => fig(id, id !== 'b' && id !== 'e' && id !== 'g'));
-const s = (sold: number, unreadLines = 0): ListDrinkSold => ({ sold, given: 0, unreadLines, added: null, recent: [] });
+const s = (sold: number, unreadLines = 0): ListDrinkSold => ({ sold, given: 0, unreadLines, added: null, recent: [], buttons: 1 });
 const SOLD = { a: s(10), b: s(5), c: s(20), d: s(7, 1), e: s(3), f: s(0), g: s(4) };
 
 let search = '';
@@ -68,8 +68,8 @@ beforeEach(() => {
   h.manages = true;
   h.role = 'owner';
   search = '';
-  window.matchMedia = ((q: string) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} })) as never;
-  h.soldBody = { readable: true, zone: 'UTC', from: '2026-11-08', to: '2026-12-07', drinks: SOLD, totals: { sold: 49, given: 0, unreadLines: 1 }, source: '' };
+  window.matchMedia = ((q: string) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {} })) as never;
+  h.soldBody = { readable: true, zone: 'UTC', from: '2026-11-08', to: '2026-12-07', drinks: SOLD, buttons: 7, totals: { sold: 49, given: 0, unreadLines: 1 }, source: '' };
   h.get.mockReset().mockImplementation(async (url: string) => {
     if (url === '/settings/currency') return { data: { restaurantId: RID, code: 'GBP', country: null, readable: true, reason: null, statedAt: null } };
     if (url === `/recipes/${RID}/drinks/figures`) return { data: { drinks: figs, costsUnread: false, goodsUnread: false } };
@@ -88,19 +88,10 @@ describe('the left-out sentence opens the drinks behind it', () => {
     fireEvent.click(press);
     await waitFor(() => expect(search).toBe('?left=1'));
     await waitFor(() => expect(rowIds()).toEqual(['c', 'd', 'b', 'g', 'e']));
-    expect(screen.getByTestId('drink-left-c').textContent).toBe('No price · 20 serves');
-    expect(screen.getByTestId('drink-left-d').textContent).toBe('Unread lines · 7 serves');
-    expect(screen.getByTestId('drink-left-b').textContent).toBe('No cost · 5 serves');
-    expect(screen.getByTestId('drink-left-g').textContent).toBe('No cost · 4 serves');
-    expect(screen.getByTestId('drink-left-e').textContent).toBe('No cost · 3 serves');
-    const w = weightedFor({
-      drinks: IDS.map((id) => ({ id, price: priceOf(id) })),
-      figures: new Map(figs.map((f) => [f.cocktailId, f])),
-      figuresUnread: false,
-      tax: { basis: 'prices_exclude_tax' } as never,
-      sold: SOLD,
-      truncated: false,
-    });
+    const said = (id: string) => screen.getByTestId(`drink-left-${id}`).textContent;
+    expect(['c', 'd', 'b', 'g', 'e'].map(said)).toEqual(['No price · 20 serves', 'Unread lines · 7 serves', 'No cost · 5 serves', 'No cost · 4 serves', 'No cost · 3 serves']);
+    const drinks = IDS.map((id) => ({ id, price: priceOf(id) }));
+    const w = weightedFor({ drinks, figures: new Map(figs.map((f) => [f.cocktailId, f])), figuresUnread: false, tax: { basis: 'prices_exclude_tax' } as never, sold: SOLD, truncated: false });
     if (w.kind !== 'weighted') throw new Error(w.kind);
     expect(20 + 7 + 5 + 4 + 3).toBe(w.left.noCost + w.left.noPrice + w.left.unread);
     expect(within(screen.getByTestId('cocktails-left')).getByTestId('cocktails-left-note').textContent).toContain('5 drinks have serves left out');
