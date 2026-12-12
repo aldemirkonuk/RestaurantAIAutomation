@@ -412,7 +412,7 @@ export function MenuCsvUpload({ onSuccess, droppedFiles }: MenuCsvUploadProps) {
           <Button
             onClick={handleImport}
             disabled={loading}
-            className="w-full bg-[#1A5E6B] hover:bg-[#14515C] text-white"
+            className="h-11 min-h-11 w-full bg-[#1A5E6B] hover:bg-[#14515C] text-white"
           >
             {loading ? (
               <Pending

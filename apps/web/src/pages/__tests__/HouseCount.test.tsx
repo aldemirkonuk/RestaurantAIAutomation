@@ -168,7 +168,7 @@ describe('/house/count walks the shelf', () => {
     expect(readTypedCount('3000000000')).toEqual({ kind: 'unreadable' })
   })
 
-  it('a resumed walk leaves out what is counted: the counter reads what is left', async () => {
+  it('a resumed walk leaves out what is counted: the counter still counts it (r114 W9)', async () => {
     getInventory.mockResolvedValue([
       good('a', 'Ayran', { lastCountedAt: '2026-11-27T09:00:00Z' }),
       good('b', 'Bira'),
@@ -177,7 +177,7 @@ describe('/house/count walks the shelf', () => {
     page()
     await screen.findByTestId('house-count-card')
     expect(cardName()).toBe('Bira')
-    expect(screen.getByTestId('house-count-counter')).toHaveTextContent('1 of 2')
+    expect(screen.getByTestId('house-count-counter')).toHaveTextContent('2 of 3')
     type('3')
     await press('Next')
     await press('Skip')
@@ -216,7 +216,8 @@ describe('/house/count walks the shelf', () => {
     const hairline = screen.getByTestId('house-count-hairline')
     expect(hairline.className).toMatch(/motion-reduce:transition-none/)
     expect(hairline.className).not.toMatch(/(^|\s)transition-transform/)
-    expect(hairline.style.transform).toBe('scaleX(0.2)')
+    // one good was counted before this walk: 2 of 6 (r114 W9)
+    expect(parseFloat(hairline.style.transform.replace('scaleX(', ''))).toBeCloseTo(2 / 6, 5)
     expect(document.activeElement).toBe(field())
   })
 
@@ -278,14 +279,14 @@ describe('the house comes from the session', () => {
     stored.id = null
     getInventory.mockResolvedValue([good('a', 'A')])
     render(<MemoryRouter><HouseCountRow /></MemoryRouter>)
-    expect(await screen.findByRole('link')).not.toHaveTextContent('could not count')
+    expect(await screen.findByRole('link', { name: /Count what is on the shelf/ })).not.toHaveTextContent('could not count')
     expect(getInventory).toHaveBeenCalledWith('r1')
   })
 
   it('a stale foreign key is never asked by the row either', async () => {
     stored.id = 'other-account-house'
     render(<MemoryRouter><HouseCountRow /></MemoryRouter>)
-    await screen.findByRole('link')
+    await screen.findByRole('link', { name: /Count what is on the shelf/ })
     expect(JSON.stringify(getInventory.mock.calls)).not.toContain('other-account-house')
     expect(getInventory).toHaveBeenCalledWith('r1')
   })
@@ -293,7 +294,7 @@ describe('the house comes from the session', () => {
   it('the row says it could not count the goods when the read failed, and reads the session house', async () => {
     getInventory.mockRejectedValueOnce(new Error('503'))
     render(<MemoryRouter><HouseCountRow /></MemoryRouter>)
-    expect(await screen.findByRole('link')).toHaveTextContent('We could not count your goods just now')
+    expect(await screen.findByRole('link', { name: /Count what is on the shelf/ })).toHaveTextContent('We could not count your goods just now')
     expect(getInventory).toHaveBeenCalledWith('r1')
   })
 })
@@ -301,7 +302,7 @@ describe('the house comes from the session', () => {
 describe('the /house row', () => {
   it('names the goods not counted yet and opens /house/count', async () => {
     render(<MemoryRouter><HouseCountRow /></MemoryRouter>)
-    const link = await screen.findByRole('link')
+    const link = await screen.findByRole('link', { name: /Count what is on the shelf/ })
     expect(link).toHaveTextContent('Count what is on the shelf · 5 goods, not counted yet')
     expect(link).toHaveAttribute('href', '/house/count')
   })

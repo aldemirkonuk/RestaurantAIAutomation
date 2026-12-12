@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { TillLinkSheet, type LinkGood } from './TillLinkSheet'
 import { getInventory } from '../../services/api/inventory'
 import {
@@ -24,6 +24,9 @@ export function unitWords(unit: 'bottle' | 'glass', ml: number | null | undefine
   if (ml != null && ml > 0) return `${noun}, ${ml} ml`
   return `${noun} (${unit === 'bottle' ? 'size' : 'pour'} not set on the good)`
 }
+
+/** The gateway words a reason "Item: why"; under the good's own name that item name is said twice. */
+const whyWithout = (good: string, why: string) => (why.startsWith(`${good}: `) ? why.slice(good.length + 2) : why)
 
 /**
  * r112 onboarding g1: after the till's sales are in, a week of what each good
@@ -58,6 +61,16 @@ export function TillPars({ houseId, initial }: { houseId: string; initial?: Hist
       setAnswering(null)
     }
   }
+  // r114: the sheet closes on a link; focus goes back to the pars' own line.
+  const lead = useRef<HTMLParagraphElement | null>(null)
+  const wasLinking = useRef(false)
+  useEffect(() => {
+    if (linking !== null) wasLinking.current = true
+    else if (wasLinking.current) {
+      wasLinking.current = false
+      lead.current?.focus()
+    }
+  }, [linking])
 
   const load = useCallback(async () => {
     try {
@@ -120,7 +133,7 @@ export function TillPars({ houseId, initial }: { houseId: string; initial?: Hist
 
   return (
     <div className="mt-4 font-sans text-base" data-testid="house-till-pars">
-      <p className="text-sm text-[#6d685f]">{read.said}</p>
+      <p ref={lead} tabIndex={-1} className="text-sm text-[#6d685f] outline-none">{read.said}</p>
       {read.proposals.length > 0 && (
         <>
           <table className="mt-2 w-full text-left text-sm">
@@ -136,14 +149,17 @@ export function TillPars({ houseId, initial }: { houseId: string; initial?: Hist
             <tbody>
               {read.proposals.map((p) => (
                 <tr key={p.inventoryId} className="border-t border-[#211f1b]/10">
-                  <td className="py-1 pr-2">
-                    <input
-                      type="checkbox"
-                      className="h-5 w-5"
-                      aria-label={`Keep a par of ${p.proposedPar} for ${p.name}`}
-                      checked={ticked.has(p.inventoryId)}
-                      onChange={() => toggle(p.inventoryId)}
-                    />
+                  <td className="py-0 pr-2">
+                    {/* The label is the 44 px tap; the box inside keeps its size. */}
+                    <label className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center">
+                      <input
+                        type="checkbox"
+                        className="h-5 w-5"
+                        aria-label={`Keep a par of ${p.proposedPar} for ${p.name}`}
+                        checked={ticked.has(p.inventoryId)}
+                        onChange={() => toggle(p.inventoryId)}
+                      />
+                    </label>
                   </td>
                   <td className="py-1">{p.name}</td>
                   <td className="py-1 text-right tabular-nums">{p.soldPerWeek}</td>
@@ -178,7 +194,7 @@ export function TillPars({ houseId, initial }: { houseId: string; initial?: Hist
           <ul className="mt-1 list-disc pl-5">
             {read.noFigure.map((n) => (
               <li key={n.name}>
-                {n.name} ({n.why})
+                {n.name} ({whyWithout(n.name, n.why)})
                 {n.reason === 'sale_unit' && n.mappingId && (
                   <span className="mt-1 flex flex-wrap gap-2 text-[#211f1b]">
                     {(['bottle', 'glass'] as const).map((unit) => (
@@ -202,7 +218,9 @@ export function TillPars({ houseId, initial }: { houseId: string; initial?: Hist
       )}
       {read.unmapped.length > 0 && (
         <p className="mt-3 text-sm">
-          {read.unmapped.length} of the till&apos;s items are linked to no good yet.{' '}
+          {read.unmapped.length === 1
+            ? "1 of the till's items is linked to no good yet."
+            : `${read.unmapped.length} of the till's items are linked to no good yet.`}{' '}
           <button type="button" className="min-h-11 underline" onClick={() => void link()}>
             Link them
           </button>
@@ -213,7 +231,8 @@ export function TillPars({ houseId, initial }: { houseId: string; initial?: Hist
         <TillLinkSheet
           houseId={houseId}
           goods={linking}
-          onClose={() => {
+          onClose={(said) => {
+            if (said) setSaying(said)
             setLinking(null)
             void load()
           }}
