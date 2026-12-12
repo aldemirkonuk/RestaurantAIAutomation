@@ -128,6 +128,23 @@ describe('the menu printed for the guests', () => {
     expect(within(raki).queryByTestId('menu-print-options')).toBeNull();
   });
 
+  it('r115: a line the sheet prints no price for prints its options as labels, never a delta beside no price (ADR 0403 item 5)', async () => {
+    const options = [{ label: 'extra glass', delta_minor: 900, price_kind: 'add' as const }];
+    vi.mocked(getMenu).mockResolvedValue({
+      menuId: 'm1', name: null, status: 'active',
+      items: [
+        line({ id: 'a', name: 'Chianti', bottle_price: null, by_glass_price: null, printed_options: options }),
+        line({ id: 'b', name: 'Barolo', printed_options: options }),
+      ],
+    });
+    mount();
+    await waitFor(() => expect(print).toHaveBeenCalled());
+    const [chianti, barolo] = screen.getAllByTestId('menu-print-line');
+    expect(within(chianti).queryByTestId('menu-print-price')).toBeNull();
+    expect(within(chianti).getByTestId('menu-print-options').textContent).toBe('Options: extra glass');
+    expect(within(barolo).getByTestId('menu-print-options').textContent).toBe(`Options: extra glass +${formatMoney(9, 'TRY')}`);
+  });
+
   it("r111 menu-g3: prints a line's second printed name as 'Name · Alt', and nothing for a line without one", async () => {
     vi.mocked(getMenu).mockResolvedValue({
       menuId: 'm1', name: null, status: 'active',

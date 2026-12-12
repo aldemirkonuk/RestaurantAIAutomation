@@ -35,6 +35,8 @@ function closure(entry: string): { files: Set<string>; bare: Set<string> } {
     // `import type` / `export type` are erased at build: they load nothing, so they are not walked.
     const from = /^\s*(?:import|export)\b(?!\s+type\s+(?!from\b))[^;'"]*?\bfrom\s*['"]([^'"]+)['"]|^\s*import\s+['"]([^'"]+)['"]/gm;
     for (const m of text.matchAll(from)) {
+      // A type-only import is erased by the build: it puts nothing in the diner's page.
+      if (/^\s*(?:import|export)\s+type\b/.test(m[0])) continue;
       const spec = m[1] ?? m[2];
       const next = resolveImport(file, spec);
       if (next) walk(next);
@@ -74,6 +76,8 @@ describe('the diner page stays light', () => {
     const names = [...files].map((f) => f.slice(here.length + 1));
     expect(names).toContain('pages/menu/next/MenuGuestView.tsx');
     expect(names).toContain('pages/menu/next/menu-heading.ts');
+    expect(names).toContain('pages/menu/next/printed-options-words.ts');
+    expect(names, 'a type-only import loads nothing').not.toContain('services/api/menus.ts');
     expect([...bare].sort()).toEqual(['react', 'react-dom/client']);
     expect(names.filter((n) => /AuthContext|App\.tsx|globals\.css|mudavym\.css|MenuGuest\.tsx$/.test(n))).toEqual([]);
     const view = readFileSync(join(here, 'pages/menu/next/MenuGuestView.tsx'), 'utf8');

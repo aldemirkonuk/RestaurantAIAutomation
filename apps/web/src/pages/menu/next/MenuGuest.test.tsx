@@ -82,6 +82,18 @@ describe('the guest menu at /m/:token', () => {
     expect(screen.getByTestId('menu-guest')).not.toHaveTextContent(formatMoney(4, 'TRY'));
   });
 
+  it('r114: a line that prints no price shows its options without a delta (ADR 0403 item 5)', async () => {
+    const options = [{ label: 'extra glass', delta_minor: 900, price_kind: 'add' }];
+    const lines = [
+      { name: 'Chianti', description: null, marks: [], prices: [], options },
+      { name: 'Barolo', description: null, marks: [], options },
+    ];
+    openGuest(200, { ...ready, sections: [{ heading: 'Red', lines }] });
+    await screen.findByTestId('menu-print-foot');
+    expect(screen.getAllByTestId('menu-print-options').map((p) => p.textContent)).toEqual(['Options: extra glass', 'Options: extra glass']);
+    expect(screen.getByTestId('menu-guest')).not.toHaveTextContent(formatMoney(9, 'TRY'));
+  });
+
   it('while the menu updates, says so and prints no price', async () => {
     openGuest(200, { ...ready, state: 'updating', sections: [{ heading: 'Çorbalar', lines: [{ name: 'Mercimek çorbası', description: null, marks: [], prices: [{ label: null, amount: 180 }] }] }] });
     await screen.findByTestId('menu-guest-updating');

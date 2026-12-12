@@ -15,11 +15,11 @@
 import { useEffect, useState } from 'react';
 import { formatMoney } from '@/lib/currency';
 import { MenuSheetLayout, type SheetSection } from './MenuSheetLayout';
-import { optionsWords } from './printed-options-words';
-import type { PrintedOption } from '../../../services/api/menus';
 import { MenuGuestBar } from './MenuGuestBar';
 import { MenuGuestMarks, linesMarked, markChoices } from './MenuGuestMarks';
 import { guestHeading } from './menu-heading';
+import { optionsBeside } from './printed-options-words';
+import type { PrintedOption } from '../../../services/api/menus';
 
 const ANCHOR = 'mdv-gsec';
 
@@ -44,24 +44,25 @@ type Read = { kind: 'loading' } | { kind: 'gone' } | { kind: 'failed' } | { kind
 export function sheetOf(menu: GuestMenu): SheetSection[] {
   return menu.sections.map((section, si) => ({
     heading: guestHeading(section.heading, menu.currency),
-    lines: section.lines.map((line, li) => ({
-      key: `${si}-${li}`,
-      name: line.name,
-      nameAlt: line.nameAlt ?? null,
-      marks: line.marks,
-      // r112 menu-g1: a line sold out today stays on the menu and says so in place of its prices.
-      soldOut: line.soldOut === true,
-      prices:
+    lines: section.lines.map((line, li) => {
+      const prices =
         menu.state === 'ready' && line.soldOut !== true
           ? (line.prices ?? []).map((p) => `${p.label ? `${p.label} ` : ''}${formatMoney(p.amount, menu.currency)}`)
-          : [],
-      description: line.description,
-      // r113 menu-g2b: the gateway sends a delta only while the line's prices go; say none otherwise too.
-      options: optionsWords(
-        menu.state === 'ready' && line.soldOut !== true ? line.options : line.options?.map((o) => ({ ...o, delta_minor: null })),
-        menu.currency,
-      ),
-    })),
+          : [];
+      return {
+        key: `${si}-${li}`,
+        name: line.name,
+        nameAlt: line.nameAlt ?? null,
+        marks: line.marks,
+        // r112 menu-g1: a line sold out today stays on the menu and says so in place of its prices.
+        soldOut: line.soldOut === true,
+        prices,
+        description: line.description,
+        // r113 menu-g2b, r114: an option's delta is a price, so it shows only beside a price the
+        // line shows (ADR 0403 item 5). Updating, sold out, or a line with no printed price: labels.
+        options: optionsBeside(line.options, prices.length > 0, menu.currency),
+      };
+    }),
   }));
 }
 
