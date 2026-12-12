@@ -33,6 +33,7 @@ import { HouseLettersCron } from "./letters/house-letters.cron";
 import { HouseSenderService } from "./letters/house-sender.service";
 import { HouseInboxService } from "./inbox/house-inbox.service";
 import { HouseInboxCron } from "./inbox/house-inbox.cron";
+import { HouseInboxPushService } from "./inbox/gmail-house-push.service";
 import { MailSetupController } from "./mail-setup/mail-setup.controller";
 import { MailSetupService } from "./mail-setup/mail-setup.service";
 import { RelayEmailController } from "./relay/relay-email.controller";
@@ -133,6 +134,7 @@ import { OrganizationsService } from "../organizations/organizations.service";
      */
     HouseInboxService,
     HouseInboxCron,
+    HouseInboxPushService,
     // Founder /goal 2026-11-07 — which mailbox sends, the Mudavym address, the
     // test letter. InboundAddressService comes from OrchestratorModule above.
     MailSetupService,

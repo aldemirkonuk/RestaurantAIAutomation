@@ -508,6 +508,25 @@ export class HouseInboxService {
   }
 
   /**
+   * A verified Gmail push named this grant's mailbox (DD-r115-11): read THIS
+   * grant now, by the 5-minute run's rules (same scope rule, same book bound,
+   * same lease, no press floor). A grant revoked or switched to another house
+   * since the push is not read; that is said, never skipped.
+   */
+  async readPushed(connectionId: string, restaurantId: string, nowMs = Date.now()): Promise<GrantReadOutcome[]> {
+    const { data, error } = await this.db.client
+      .from("integration_oauth_connections")
+      .select("id, user_id, restaurant_id, integration_id, scopes, revoked_at")
+      .eq("id", connectionId)
+      .eq("restaurant_id", restaurantId)
+      .in("integration_id", [...READING_INTEGRATION_IDS])
+      .is("revoked_at", null);
+    if (error) throw new Error(`the pushed grant could not be read (${error.message})`);
+    const rows = (data ?? []) as unknown as Record<string, unknown>[];
+    return this.readGrants(rows, nowMs, 0);
+  }
+
+  /**
    * The rules every read applies to a list of grants, the run's and a press's.
    * `floorSeconds` 0 is the 5-minute run; above 0 is a person's press.
    */

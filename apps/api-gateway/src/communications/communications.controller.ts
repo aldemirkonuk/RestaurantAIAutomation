@@ -12,6 +12,7 @@ import {
   Headers,
   BadRequestException,
   UnauthorizedException,
+  NotFoundException,
   UseGuards,
   Optional,
 } from "@nestjs/common";
@@ -53,6 +54,7 @@ import {
   HouseSenderService,
   type HouseSenderIdentity,
 } from "./letters/house-sender.service";
+import { HouseInboxPushService, PUSH_OFF } from "./inbox/gmail-house-push.service";
 
 /**
  * `perHouse` for one house, from its resolved sender (batch review of #1050):
@@ -136,6 +138,8 @@ export class CommunicationsController {
     // Optional only for the specs that build the controller by hand; Nest
     // always provides it (CommunicationsModule). It answers `perHouse`.
     @Optional() private readonly houseSender?: HouseSenderService,
+    // DD-r115-11: the house-mailbox push. Optional for the hand-built specs.
+    @Optional() private readonly housePush?: HouseInboxPushService,
   ) {
     // Parse comma-separated emails from MANAGER_EMAIL
     const emailConfig = this.configService.get<string>("MANAGER_EMAIL") || "";
@@ -1335,6 +1339,27 @@ export class CommunicationsController {
       this.logger.error(`Error processing Gmail webhook: ${error}`);
       return { status: "error" };
     }
+  }
+
+  /**
+   * Gmail push for a HOUSE mailbox (DD-r115-11), on its own subscription and
+   * token, never the shared one's. Every rule is in gmail-house-push.service.ts.
+   */
+  @Public() // Authenticated by the house subscription's Google-signed OIDC token, not by JWT.
+  @Post("/webhooks/gmail-house")
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: "Gmail Pub/Sub push for a house mailbox (dark unless GMAIL_HOUSE_PUSH=true)",
+    description:
+      "Requires the house push subscription's Google-signed OIDC token: aud must equal GMAIL_HOUSE_PUSH_AUDIENCE and the email claim GMAIL_HOUSE_PUSH_SERVICE_ACCOUNT; either unset refuses every push with 401. Only a verified push for a mailbox a house watches triggers a read; an unknown mailbox is refused with 404 and never read.",
+  })
+  @ApiHeader({ name: "Authorization", description: "Bearer <Google-signed Pub/Sub OIDC token>", required: true })
+  async handleGmailHousePush(@Body() body: any, @Headers("authorization") authorization?: string) {
+    if (!this.housePush) throw new NotFoundException(PUSH_OFF);
+    const { answer, reads } = await this.housePush.handle(authorization, body);
+    // The read runs after the answer, so Pub/Sub is not kept waiting on Gmail.
+    void reads.catch((err) => this.logger.error(`house push read failed: ${err instanceof Error ? err.message : String(err)}`));
+    return answer;
   }
 
   /**

@@ -118,10 +118,12 @@ describe("CommunicationsController test routes (ADR 0019 D2)", () => {
     ).filter((n) => n !== "constructor" && isPublic(n as any) === true);
     // The one exception is authenticated — just not by a user JWT:
     //   handleGmailWebhook  Google-signed Pub/Sub OIDC token (D3)
+    //   handleGmailHousePush  the house subscription's own OIDC token
+    //                         (verifyHousePushRequest, DD-r115-11; gmail-house-push.spec.ts)
     // `sendEmail` was the second (X-Admin-Key, ADR 0099) until 2026-09-17, when
     // POST /communications/email moved to RelayEmailController with two locked
     // doors (ADR 0149 #19). It is asserted on that controller below.
-    expect(stillPublic.sort()).toEqual(["handleGmailWebhook"]);
+    expect(stillPublic.sort()).toEqual(["handleGmailHousePush", "handleGmailWebhook"]);
   });
 
   it("every @Public() route names the thing that authenticates it instead", () => {
