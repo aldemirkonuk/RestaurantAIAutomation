@@ -439,3 +439,8 @@
     transform: none;
   }
 }
+
+/* r115 menu-r115-g4: what a paste took. Empty it takes no room (and no flex gap) but stays in the tree, so the
+   announcement is heard when it fills. No motion. */
+.mdv-drop__pasted { margin: 0; }
+.mdv-drop__pasted:empty { position: absolute; width: 1px; height: 1px; overflow: hidden; }
