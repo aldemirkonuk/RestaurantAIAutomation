@@ -77,6 +77,9 @@ const CHECK = JSON.stringify([
 const sign = (secret: string, house: string, body = CHECK) =>
   crypto.createHmac("sha256", secret).update(`generic_webhook:${house}.${body}`).digest("hex");
 
+const signDry = (secret: string, house: string, body = CHECK) =>
+  crypto.createHmac("sha256", secret).update(`generic_webhook:${house}:dry-run.${body}`).digest("hex");
+
 beforeAll(async () => {
   process.env.JWT_SECRET = SECRET;
   db = makeStubDb({
@@ -261,7 +264,7 @@ describe("the dry run reads and writes nothing", () => {
   it("[REVERT-FAILS] answers checks, lines, linked, unlinked; no check is ingested, no row written", async () => {
     const { secret } = (await mint("owner")).body;
     const before = db.ops.length;
-    const res = await post(`${HOUSE_A}/dry-run`, sign(secret, HOUSE_A));
+    const res = await post(`${HOUSE_A}/dry-run`, signDry(secret, HOUSE_A));
     expect(res.status).toBe(201);
     expect(res.body).toMatchObject({ checks: 1, lines: 2, linked: 1, unlinked: 1, unlinkedItems: ["Unlinked Spritz"], wrote: false });
     expect(ingest).not.toHaveBeenCalled();
@@ -269,8 +272,57 @@ describe("the dry run reads and writes nothing", () => {
     expect(writes).toEqual([]);
   });
 
+  it("[REVERT-FAILS] a captured dry-run signature is not a write signature, nor the reverse", async () => {
+    const { secret } = (await mint("owner")).body;
+    expect((await post(HOUSE_A, signDry(secret, HOUSE_A))).status).toBe(401);
+    expect(ingest).not.toHaveBeenCalled();
+    expect((await post(`${HOUSE_A}/dry-run`, sign(secret, HOUSE_A))).status).toBe(401);
+  });
+
+  it("[REVERT-FAILS] the legacy process-wide key never opens the test route", async () => {
+    process.env.POS_HUB_WEBHOOK_SECRET = "legacy-secret";
+    try {
+      const raw = crypto.createHmac("sha256", "legacy-secret").update(CHECK).digest("hex");
+      expect((await post(`${HOUSE_A}/dry-run`, raw)).status).toBe(401);
+      expect((await post(HOUSE_A, raw)).status).toBe(201);
+    } finally {
+      delete process.env.POS_HUB_WEBHOOK_SECRET;
+    }
+  });
+
   it("an unsigned dry run is refused", async () => {
     await mint("owner");
     expect((await post(`${HOUSE_A}/dry-run`, "00")).status).toBe(401);
+  });
+});
+
+describe("an unsigned or malformed request costs no key read, and the cache is bounded", () => {
+  it("[REVERT-FAILS] no signature, a non-UUID house, or another provider never reads pos_webhook_keys", async () => {
+    const read = jest.spyOn(keys, "houseKey");
+    try {
+      const noSig = await fetch(`${base}/pos-hub/webhook/generic_webhook/${HOUSE_A}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: CHECK,
+      });
+      expect(noSig.status).toBe(401);
+      expect((await post("not-a-uuid", "00")).status).toBe(401);
+      const other = await fetch(`${base}/pos-hub/webhook/toast/${HOUSE_A}`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-pos-hub-signature": "00" },
+        body: CHECK,
+      });
+      expect(other.status).toBe(401);
+      expect(read).not.toHaveBeenCalled();
+      expect((await post(HOUSE_A, "00")).status).toBe(401);
+      expect(read).toHaveBeenCalledTimes(1);
+    } finally {
+      read.mockRestore();
+    }
+  });
+
+  it("[REVERT-FAILS] 700 distinct houses leave at most 500 held", async () => {
+    for (let i = 0; i < 700; i += 1) await keys.houseKey(`00000000-0000-4000-8000-${String(i).padStart(12, "0")}`);
+    expect((keys as any).cache.size).toBeLessThanOrEqual(500);
   });
 });
