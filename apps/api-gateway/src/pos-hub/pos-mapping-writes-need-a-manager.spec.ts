@@ -47,6 +47,7 @@ import { PosMappingReviewService } from "./pos-mapping-review.service";
 import { PosHistoryImportService } from "./pos-history-import.service";
 import { PosDayImportService } from "./day-import";
 import { OrganizationsService } from "../organizations/organizations.service";
+import { PosWebhookKeysService } from "./pos-webhook-keys.service";
 
 const SECRET = "test-secret-for-pos-mapping-writes-need-a-manager";
 const HOUSE_A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
@@ -184,6 +185,8 @@ beforeAll(async () => {
       { provide: PosHistoryImportService, useValue: {} },
       { provide: PosDayImportService, useValue: {} },
       { provide: OrganizationsService, useValue: {} },
+      // r115: #3138 gives the controller the house webhook keys; these routes never read them.
+      { provide: PosWebhookKeysService, useValue: {} },
     ],
   }).compile();
   app = moduleRef.createNestApplication({ logger: false });
