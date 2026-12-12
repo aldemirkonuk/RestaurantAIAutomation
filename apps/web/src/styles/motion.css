@@ -155,7 +155,7 @@ html[data-mudavym-ground='charcoal'] .mudavym:not([data-ground]) .mdv-pill__opt[
 }
 @keyframes mdv-scrim-in { from { opacity: 0; } to { opacity: 1; } }
 
-/* ── Reduced motion: no translate, scale or blur; opacity at 120 ms. ────── */
+/* ── Reduced motion (ADR 0112): no translate, scale, blur, scrim or collapse fade. ─── */
 @media (prefers-reduced-motion: reduce) {
   .mdv-press,
   .mdv-press .mdv-arrow { transition: color var(--dur-fade) linear, background-color var(--dur-fade) linear, opacity var(--dur-fade) linear; }
@@ -167,6 +167,6 @@ html[data-mudavym-ground='charcoal'] .mudavym:not([data-ground]) .mdv-pill__opt[
   .mdv-pill__count { animation: none; }
   .mdv-collapse { transition: none; }
   .mdv-collapse__inner,
-  .mdv-collapse[data-open='true'] > .mdv-collapse__inner { transition: opacity var(--dur-fade) linear; transition-delay: 0s; }
-  .mdv-ovl[data-scrim='on'] .mdv-ovl__scrim { animation-duration: var(--dur-fade); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .mdv-collapse[data-open='true'] > .mdv-collapse__inner { transition: none; }
+  .mdv-ovl[data-scrim='on'] .mdv-ovl__scrim { animation: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
