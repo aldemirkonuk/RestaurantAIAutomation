@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { DrinkFigureRow, ListDrinkSold } from '../../../../services/api/recipes';
-import { weightedFor, leftOutSaid, costedCount, earnedFor } from './listKpi';
+import { weightedFor, leftOutSaid, costedCount, earnedFor, leftOutReason } from './listKpi';
 
 const cost = (perServe: number, complete = true) => ({ perServe, perServeExact: perServe, priced: 1, of: 1, complete, partial: 0 });
 const fig = (id: string, c: ReturnType<typeof cost> | null, hasRecipe = true): DrinkFigureRow =>
@@ -138,5 +138,47 @@ describe('Earned per drink sums to the card (r114 drinks g3)', () => {
     expect(e('e')).toEqual({ kind: 'left', why: 'unread', serves: 2 });
     expect(e('f')).toEqual({ kind: 'known', serves: 0, cost: 0, net: 0, earned: 0 });
     expect(earnedFor({ id: 'z', price: 10 }, figs.get('a'), s(0, 0, 0, 0), ex)).toEqual({ kind: 'notCounted' });
+  });
+});
+
+/* r115 drinks walk: the Earned column (g3), the left-out drill (g4) and the "Not counted" rule (g5) came from three PRs.
+ * They must say one thing about a drink, or the card, the column and the list disagree. */
+describe('Earned column, left-out list and Not counted agree on every drink (r115 drinks walk)', () => {
+  const drinks = [
+    { id: 'a', price: 10 }, // known
+    { id: 'c', price: 10 }, // no cost
+    { id: 'd', price: null }, // no price
+    { id: 'e', price: 10 }, // unread line
+    { id: 'n', price: 10 }, // no till button names it, nothing in the window
+    { id: 'z', price: 10 }, // a button names it, sold 0
+  ];
+  const figs = new Map([
+    ['a', fig('a', cost(1))],
+    ['c', fig('c', cost(2, false))],
+    ['d', fig('d', cost(2))],
+    ['e', fig('e', cost(2))],
+    ['n', fig('n', cost(2))],
+    ['z', fig('z', cost(2))],
+  ]);
+  const sold = { a: s(3), c: s(2), d: s(4), e: s(2, 0, 1), n: s(0, 0, 0, 0), z: s(0) };
+
+  it('a left-out serve has the same reason in the list as in the Earned column', () => {
+    for (const d of drinks) {
+      const e = earnedFor(d, figs.get(d.id), sold[d.id as keyof typeof sold], ex);
+      const why = leftOutReason(d, figs, sold, ex);
+      expect(why, d.id).toBe(e.kind === 'left' ? e.why : null);
+    }
+  });
+
+  it('a drink no till button names is "Not counted", never 0, and is not in the left-out list', () => {
+    expect(earnedFor(drinks[4], figs.get('n'), sold.n, ex)).toEqual({ kind: 'notCounted' });
+    expect(leftOutReason(drinks[4], figs, sold, ex)).toBeNull();
+    // ...whereas a drink a button names that sold nothing is a true 0.
+    expect(earnedFor(drinks[5], figs.get('z'), sold.z, ex)).toEqual({ kind: 'known', serves: 0, cost: 0, net: 0, earned: 0 });
+    const w = weightedFor({ drinks, figures: figs, figuresUnread: false, tax: ex, sold, truncated: false, buttons: 5 });
+    if (w.kind !== 'weighted') throw new Error(w.kind);
+    expect(w.left.noButton).toBe(1);
+    expect(w.servesSold).toBe(11); // a 3 + c 2 + d 4 + e 2; n and z add none
+    expect(w.margin).toBe(27); // 3 x (10 - 1): the only fully known drink
   });
 });
