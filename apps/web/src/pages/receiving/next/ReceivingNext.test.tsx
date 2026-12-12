@@ -520,7 +520,7 @@ describe('F5 — a windowed figure renders as a floor (ADR 0051 clause 2)', () =
     expect(await screen.findByText('≥1')).toBeInTheDocument()
   })
 
-  it('marks every owner figure as a floor — stats read at most 5000 unordered rows', async () => {
+  it('marks every owner figure as a floor when the gateway does not say it read every claim', async () => {
     get.mockImplementation(async (url: string) =>
       url.endsWith('/stats')
         ? {
@@ -537,6 +537,40 @@ describe('F5 — a windowed figure renders as a floor (ADR 0051 clause 2)', () =
     expect(screen.getByText('≥$400.00')).toBeInTheDocument()
     expect(screen.getByText('≥$250.00')).toBeInTheDocument()
     expect(screen.getByText(/≥3 open claims/)).toBeInTheDocument()
+  })
+
+  // r115 invoices-r115-4: /credits/stats pages through every claim and says
+  // `capped` itself, so a whole read is printed whole.
+  const statsWith = (capped: boolean) =>
+    get.mockImplementation(async (url: string) =>
+      url.endsWith('/stats')
+        ? {
+            data: {
+              recovered: 900, outstanding: 400, promised: 100, rejected: 250,
+              openClaims: 3, oldestOpenDays: 12, settlementRate: 0.5, selfEvidencedOpen: 0,
+              rowsCounted: 2500, capped,
+            },
+          }
+        : { data: { items: [] } },
+    )
+
+  it('prints the owner figures whole when the gateway read every claim (capped false)', async () => {
+    statsWith(false)
+    harness(OwnerBody)
+    expect(await screen.findByText('$400.00')).toBeInTheDocument()
+    expect(screen.getByText('$250.00')).toBeInTheDocument()
+    expect(screen.getByText(/^3 open claims/)).toBeInTheDocument()
+    expect(screen.queryByText('≥$400.00')).toBeNull()
+    expect(screen.getByText('$400.00').closest('[title]')).toBeNull()
+  })
+
+  it('a capped read is a floor and says it stopped at 50,000 claims', async () => {
+    statsWith(true)
+    harness(OwnerBody)
+    const owed = await screen.findByText('≥$400.00')
+    expect(owed.closest('[title]')?.getAttribute('title')).toBe(
+      'At least this much. Mudavym read the first 50,000 claims and stopped, so a house past that has claims outside the figure.',
+    )
   })
 })
 
