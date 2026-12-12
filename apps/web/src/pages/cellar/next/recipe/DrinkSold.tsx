@@ -8,6 +8,13 @@
  * yet), a failed read and a read still on its way each say so with no
  * figure. A drink read with no sale is 0, because the till was read.
  *
+ * Not counted (r114 drinks g5): ingest stamps a till line with a drink only
+ * through a till button that names it. With no such button and no sale,
+ * gift or unreadable line in the window, the till cannot say how many were
+ * sold, so the figure is 'Not counted' with the reason, never '0 a day', and
+ * no days are drawn. A window that holds sales from a button removed since
+ * keeps its figures and says the drink has no button now.
+ *
  * The days reuse the Usage card's 56 px box (#2757 .iv-ldays): 44 px of
  * bars (sold), a 2 px gap, a 10 px strip (given), drawn from the first frame
  * so nothing shifts. One 200 ms container entrance with `backwards` fill (the
@@ -22,12 +29,21 @@ import { formatHouseNumber } from '../../../../lib/house-number';
 
 export const DISH_SALES_NOT_READ = 'A dish’s sales are not read from the till yet.';
 export const SOLD_UNREAD_WORDS = 'The till’s sales could not be read';
+export const NO_TILL_BUTTON =
+  'No till button names this drink, so the till cannot say how many were sold. The till’s own lines by name are under What the rest of this house’s books say.';
+export const NO_TILL_BUTTON_NOW = 'No till button names this drink now, so sales from here on are not counted.';
 
 export type SoldState =
   | { status: 'dish' }
   | { status: 'reading' }
   | { status: 'unread'; reason: string }
+  | { status: 'notCounted' }
   | { status: 'read'; data: Extract<RecipeSold, { readable: true }> };
+
+/** True when no till button names the drink and the window holds nothing the till stamped with it. */
+export function tillCannotCount(data: Extract<RecipeSold, { readable: true }>): boolean {
+  return data.buttons === 0 && data.days.every((d) => d.sold === 0 && d.given === 0 && d.unread === 0);
+}
 
 export function useDrinkSold(kind: 'cocktail' | 'dish', id: string): SoldState {
   const { activeRestaurantId } = useAuth();
@@ -42,6 +58,7 @@ export function useDrinkSold(kind: 'cocktail' | 'dish', id: string): SoldState {
   if (q.isError) return { status: 'unread', reason: q.error instanceof Error ? q.error.message : String(q.error) };
   if (!q.data) return { status: 'reading' };
   if (!q.data.readable) return { status: 'unread', reason: q.data.reason };
+  if (tillCannotCount(q.data)) return { status: 'notCounted' };
   return { status: 'read', data: q.data };
 }
 
@@ -74,15 +91,18 @@ export function soldFace(state: SoldState, say: (n: number) => string): SoldFace
       return { figure: 'Reading…', said: 'Reading the till’s sales.', known: false };
     case 'unread':
       return { figure: 'Not read', said: `${SOLD_UNREAD_WORDS}: ${state.reason}`, known: false };
+    case 'notCounted':
+      return { figure: 'Not counted', said: NO_TILL_BUTTON, known: false };
     case 'read': {
       const { sold, given, unread } = state.data.totals;
       const days = state.data.days.length || 30;
       const parts = [`${say(sold)} in ${days} days`];
       if (given !== 0) parts.push(`${say(given)} given`);
       if (unread > 0) parts.push(`${unread} ${unread === 1 ? 'line' : 'lines'} with no readable quantity, not counted`);
+      const note = state.data.buttons === 0 ? ` ${NO_TILL_BUTTON_NOW}` : '';
       return {
         figure: `${say(sold / days)} a day`,
-        said: `${parts.join('; ')}. ${state.data.source}`,
+        said: `${parts.join('; ')}. ${state.data.source}${note}`,
         known: true,
       };
     }

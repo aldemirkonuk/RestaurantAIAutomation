@@ -1,7 +1,7 @@
 import { NotFoundException } from "@nestjs/common";
 import { DishesService } from "./dishes.service";
 import { RecipesService } from "./recipes.service";
-import { SOLD_DAYS, SOLD_SOURCE, addDays, houseDate, readRecipeSold } from "./recipe-sold";
+import { BUTTONS_UNREAD, SOLD_DAYS, SOLD_SOURCE, addDays, houseDate, readRecipeSold } from "./recipe-sold";
 import { HOUSE_A, HOUSE_B, fakeDb, twoHouses, type Row } from "./dishes.testing";
 
 /**
@@ -105,5 +105,53 @@ describe("a drink's sales over 30 house days (r112 inventory g2)", () => {
     const out = await new DishesService(fake.db, new RecipesService(fake.db)).drinkSold(HOUSE_A, SPRITZ);
     expect(out.readable).toBe(true);
     expect(JSON.stringify(out)).not.toMatch(/price|cost|revenue/i);
+  });
+  describe("the till buttons that name the drink (r114 drinks g5)", () => {
+    const withButtons = () => {
+      const r = rows();
+      r.pos_item_mappings = [
+        { id: "m1", restaurant_id: HOUSE_A, cocktail_id: SOUR, item_name: "Gin Sour" },
+        { id: "m2", restaurant_id: HOUSE_A, cocktail_id: SOUR, item_name: "Gin Sour (large)" },
+        { id: "m3", restaurant_id: HOUSE_A, cocktail_id: SPRITZ, item_name: "Spritz" },
+        { id: "m4", restaurant_id: HOUSE_A, cocktail_id: null, inventory_id: "i1", item_name: "Gin" },
+        // Another house's button naming this id is never this house's count.
+        { id: "m5", restaurant_id: HOUSE_B, cocktail_id: SOUR, item_name: "Gin Sour" },
+      ];
+      return r;
+    };
+
+    it("no button and no sale is buttons 0, with the days still read", async () => {
+      const out = await readRecipeSold(run(rows(), { data: {} }).client, HOUSE_A, SOUR, NOW);
+      if (!out.readable) throw new Error(out.reason);
+      expect(out.buttons).toBe(0);
+      expect(out.totals).toEqual({ sold: 0, given: 0, unread: 0 });
+    });
+
+    it("counts only this house's buttons for this drink", async () => {
+      const out = await readRecipeSold(run(withButtons()).client, HOUSE_A, SOUR, NOW);
+      expect(out.readable && out.buttons).toBe(2);
+      const spritz = await readRecipeSold(run(withButtons()).client, HOUSE_A, SPRITZ, NOW);
+      expect(spritz.readable && spritz.buttons).toBe(1);
+    });
+
+    it("a failed count is unread with its reason, never 0 buttons", async () => {
+      const { client } = run();
+      const broken = {
+        ...client,
+        from: (t: string) =>
+          t === "pos_item_mappings"
+            ? { select: () => ({ eq: () => ({ eq: async () => ({ count: null, error: { message: "denied" } }) }) }) }
+            : client.from(t),
+      };
+      const out = await readRecipeSold(broken, HOUSE_A, SOUR, NOW);
+      expect(out).toEqual({ readable: false, reason: `${BUTTONS_UNREAD} (denied).` });
+      const noCount = {
+        ...client,
+        from: (t: string) =>
+          t === "pos_item_mappings" ? { select: () => ({ eq: () => ({ eq: async () => ({ count: null, error: null }) }) }) } : client.from(t),
+      };
+      const out2 = await readRecipeSold(noCount, HOUSE_A, SOUR, NOW);
+      expect(out2.readable).toBe(false);
+    });
   });
 });
