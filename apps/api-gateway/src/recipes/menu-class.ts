@@ -1,27 +1,19 @@
 /**
- * The menu-class card (DD-r114-52, DD-r115-37): each drink the till sells,
- * classed Star, Plowhorse, Puzzle or Dog by the Kasavana-Smith rule on the
- * house's own 30 days. Owners and managers only; staff get no card.
+ * The menu-class card (DD-r114-52, DD-r115-37): each till drink classed Star,
+ * Plowhorse, Puzzle or Dog by the Kasavana-Smith rule on the house's own 30
+ * days. Owners and managers only.
  *
- *   population N  live drinks (not deleted) with at least one till button
- *                 (pos_item_mappings.cocktail_id), whether or not they sold
- *   sold          the 30-house-day net from `readSalesByDay`, the SAME read and
- *                 the same days as the drink's own 'Sold (30 days)' card, so the
- *                 two can never give a drink two counts. Voids are netted there,
- *                 in SQL (voided checks left out, a negative line netted on its
- *                 own day). Comped serves are not sales and do not count.
- *   popular       sold / S >= 0.70 x 1/N   (S = the population's sold)
- *   margin        price before tax less the complete cost a serve; the price
- *                 before tax is DrinkCards' own rule (`priceForShare`, ported)
- *   margin line   the sales-weighted margin of the drinks whose margin is known
- *   class         popular & margin >= line Star; popular & below Plowhorse;
- *                 not popular & >= line Puzzle; not popular & below Dog
+ *   N        live drinks with at least one till button, sold or not
+ *   sold     30-day net from `readSalesByDay`: the Sold card's own read, so a
+ *            drink has one count. Voids are netted there in SQL; comps are out.
+ *   popular  sold / S >= 0.70 x 1/N
+ *   margin   price before tax (DrinkCards' `priceForShare`) less complete cost
+ *   line     the sales-weighted margin of the drinks whose margin is known
  *
- * Every unknown is a refusal, never a class: a drink with no complete cost or no
- * price counts in N and S but reads 'Not classed' with the reason; a drink whose
- * voids outran its sales reads 'Not classed' and adds nothing to S; fewer than 5
- * drinks, no sales, a failed read or a tax-inclusive list with no rate refuse
- * the whole card in words.
+ * Every unknown is a refusal, never a class: no complete cost or price reads
+ * 'Not classed' (still in N and S); voids past sales read 'Not classed' and add
+ * nothing to S; under 5 drinks, no sales, a failed read or a tax-inclusive list
+ * with no rate refuse the card in words.
  */
 
 export const MENU_CLASS_DAYS = 30;
