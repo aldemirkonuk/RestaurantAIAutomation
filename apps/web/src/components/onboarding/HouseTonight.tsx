@@ -6,12 +6,16 @@ import { getPosStatus, getUnresolvedLines } from '../../services/api/posHub'
  * "Will the house run tonight?" (onboarding-r114-g4): what the house is set up to do once it is set.
  * Shown to an owner or a manager when the four rows are done. Each line comes from a read that
  * exists, and links to where it is fixed. A read that failed says so and never ticks (ADR 0020).
- * Counts are the server's own totals. Motion: none; a tick is a swap of the glyph.
+ * Counts are the server's own totals. The queue holds wine lines only (ingest skips the rest), so
+ * its empty line speaks of wine, never of every item. Motion: none; a tick is a swap of the glyph.
  *
  * Two of the four lines the brief asked for are not here: goods with no par and vendors with no
  * email have no read that gives an exact server total (see the PR).
  */
 const TWO_DAYS_MS = 2 * 24 * 60 * 60 * 1000
+/** A day uploaded by hand is not a till: only a source the till pushes says the till is live. */
+const UPLOAD_SOURCE = 'csv_import'
+const CLOCK_SKEW_MS = 5 * 60 * 1000
 
 type Read<T> = { kind: 'reading' } | { kind: 'failed' } | { kind: 'ok'; value: T }
 
@@ -39,9 +43,13 @@ export function HouseTonight({ houseId }: { houseId: string }) {
         if (!live) return
         const sources = Array.isArray(s?.sources) ? s.sources : null
         if (s?.unavailable === true || sources === null) return setStatus({ kind: 'failed' })
-        const times = sources.map((x) => (x.latest ? Date.parse(x.latest) : NaN)).filter((t) => Number.isFinite(t))
+        const pushed = sources.filter((x) => x.source !== UPLOAD_SOURCE)
+        // A sale dated in the future (a clock set wrong, a test) is not a sale in the last 2 days.
+        const times = pushed
+          .map((x) => (x.latest ? Date.parse(x.latest) : NaN))
+          .filter((t) => Number.isFinite(t) && t <= Date.now() + CLOCK_SKEW_MS)
         const latest = times.length ? new Date(Math.max(...times)).toISOString() : null
-        setStatus({ kind: 'ok', value: { sources: sources.length, latest } })
+        setStatus({ kind: 'ok', value: { sources: pushed.length, latest } })
       },
       () => live && setStatus({ kind: 'failed' }),
     )
@@ -72,7 +80,7 @@ export function HouseTonight({ houseId }: { houseId: string }) {
           <Line glyph="–">{CANNOT}</Line>
         ) : till!.sources === 0 ? (
           <Line glyph="○">
-            No till has sent a sale yet.{' '}
+            No sale from the till in the last 30 days.{' '}
             <Link to="/connections#till" className="underline underline-offset-4">
               Connect the till
             </Link>
@@ -92,7 +100,7 @@ export function HouseTonight({ houseId }: { houseId: string }) {
         ) : queue.kind === 'failed' ? (
           <Line glyph="–">{CANNOT}</Line>
         ) : queue.value.items === 0 ? (
-          <Line glyph="✓">Every till item moves stock.</Line>
+          <Line glyph="✓">Every wine on the till moves stock.</Line>
         ) : (
           <Line glyph="○">
             {queue.value.atLeast ? 'At least ' : ''}

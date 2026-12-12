@@ -33,7 +33,7 @@ const lines = () => screen.getAllByRole('listitem').map((li) => li.textContent)
 describe('HouseTonight', () => {
   it('ticks a till that sent a sale in the last 2 days and a queue that is empty', async () => {
     page()
-    await waitFor(() => expect(lines()).toEqual(['✓The till sent a sale in the last 2 days.', '✓Every till item moves stock.']))
+    await waitFor(() => expect(lines()).toEqual(['✓The till sent a sale in the last 2 days.', '✓Every wine on the till moves stock.']))
     expect(getPosStatus).toHaveBeenCalledWith('house-1')
   })
 
@@ -81,18 +81,46 @@ describe('HouseTonight', () => {
     expect(screen.queryByText(/The till sent a sale/)).toBeNull()
   })
 
-  it('a queue answer with no count is a failed read, never "Every till item moves stock"', async () => {
+  it('a queue answer with no count is a failed read, never "Every wine on the till moves stock"', async () => {
     getUnresolvedLines.mockResolvedValue({ items: [] })
     page()
     await waitFor(() => expect(screen.getAllByText('We could not check this just now.')).toHaveLength(1))
-    expect(screen.queryByText(/Every till item moves stock/)).toBeNull()
+    expect(screen.queryByText(/Every wine on the till moves stock/)).toBeNull()
   })
 
   it('a house with no till says so and does not tick the queue', async () => {
     getPosStatus.mockResolvedValue({ sources: [] })
     page()
     expect(await screen.findByRole('link', { name: 'Connect the till' })).toBeInTheDocument()
-    expect(screen.queryByText(/Every till item moves stock/)).toBeNull()
+    expect(screen.queryByText(/Every wine on the till moves stock/)).toBeNull()
     expect(lines()).toHaveLength(1)
+  })
+
+  it('[REVERT-FAILS] a day uploaded by hand (csv_import) is not a till that sent a sale', async () => {
+    getPosStatus.mockResolvedValue({ sources: [{ source: 'csv_import', latest: ago(5) }] })
+    page()
+    expect(await screen.findByText(/No sale from the till in the last 30 days\./)).toBeInTheDocument()
+    expect(screen.queryByText(/The till sent a sale/)).toBeNull()
+    expect(lines()).toHaveLength(1)
+  })
+
+  it('[REVERT-FAILS] a push source still ticks beside an upload; the empty queue speaks of wine only', async () => {
+    getPosStatus.mockResolvedValue({
+      sources: [
+        { source: 'csv_import', latest: ago(1) },
+        { source: 'simpos', latest: ago(60) },
+      ],
+    })
+    page()
+    await waitFor(() =>
+      expect(lines()).toEqual(['○The till has sent no sale in the last 2 days. Look at the till', '✓Every wine on the till moves stock.']),
+    )
+  })
+
+  it('[REVERT-FAILS] a sale dated in the future is not a sale in the last 2 days', async () => {
+    getPosStatus.mockResolvedValue({ sources: [{ source: 'simpos', latest: new Date(NOW + 3 * 365 * 86400_000).toISOString() }] })
+    page()
+    expect(await screen.findByText(/The till has sent no sale in the last 2 days\./)).toBeInTheDocument()
+    expect(screen.queryByText(/The till sent a sale/)).toBeNull()
   })
 })
