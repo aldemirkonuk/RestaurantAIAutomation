@@ -45,6 +45,11 @@ export interface Cat {
   mark?: number | null;
   /** One more sentence for the tooltip: why there is no tick, the projection, the figures behind the bar. */
   note?: string;
+  /**
+   * A day out of the ordinary for its weekday in this window (r115 g2, `rp-odd`): ringed on the drawing.
+   * `usual` is the median of the `n` other same-weekday trading days it was judged against.
+   */
+  odd?: { dir: 'high' | 'low'; usual: number; n: number };
 }
 
 /** A rule drawn across a plot, and the words for why it is there. */

@@ -38,6 +38,7 @@ import { gapAtLastWholeDay, gapWords, runningOf } from './rp-running';
 import { halfWords, readStretch, stretchWords } from './rp-stretch';
 import { TRAIL_DAYS, startsLate, trailingAverage, trendTip } from './rp-till-trend';
 import { bucketPrior, bucketTill, grainOf } from './rp-grain';
+import { oddDays, oddTip } from './rp-odd';
 
 /* ───────────────────────────────────────────────────── 1. the reading ──── */
 
@@ -758,14 +759,28 @@ const till = analysis<TillWindow>({
       let built: { v: T } | null = null;
       return () => (built ??= { v: build() }).v;
     };
-    const getCats = once((): CatSeries => (grained ? grainedCats(grained) : {
-        data: shown.map((date, i) => ({
-          label: shortDay(date),
-          value: byDate.get(date) ?? null,
-          ...(prior ? { prior: prior[i] } : {}),
-          full: byDate.has(date) ? shortDay(date) : `${shortDay(date)} · no check`,
-          noCheck: !byDate.has(date),
-        })),
+    const getCats = once((): CatSeries => {
+      if (grained) return grainedCats(grained);
+      // Days out of the ordinary (r115 g2): each judged against its own weekday in this window, by day only.
+      const odd = oddDays(w.dailySeries, shown, w.to || null);
+      return {
+        data: shown.map((date, i) => {
+          const o = odd[i];
+          const v = byDate.get(date) ?? null;
+          return {
+            label: shortDay(date),
+            value: v,
+            ...(prior ? { prior: prior[i] } : {}),
+            full: byDate.has(date) ? shortDay(date) : `${shortDay(date)} · no check`,
+            noCheck: !byDate.has(date),
+            ...(o && v != null
+              ? {
+                  odd: o,
+                  note: oddTip(`${WEEKDAY_SHORT[weekdayIndex(date)]} ${shortDay(date)}`, date, money(v, 'compact'), o, (x) => money(x, 'compact')),
+                }
+              : {}),
+          };
+        }),
         ...(prior ? { priorLabel: priorWords } : {}),
         xLabel: 'day',
         yLabel: 'taken',
@@ -779,7 +794,8 @@ const till = analysis<TillWindow>({
           return r ? stretchWords(r, money) : undefined;
         },
         stretchFrom: (a) => halfWords(shown[a] ?? ''),
-      }));
+      };
+    });
     const getMatrix = once((): MatrixSeries => {
       const cols = weekColumns(w.from, w.to);
       const cells: Cell[] = [];
