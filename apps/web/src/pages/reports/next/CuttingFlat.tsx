@@ -181,6 +181,12 @@ export interface CuttingFlatProps {
   initialFocus?: 'prev' | 'next';
   /** The other cuttings on the sheet that "Lay beside" offers (r113 g5, `rp-beside.ts`); absent offers none. */
   besideOptions?: Array<{ id: AnalysisId; title: string }>;
+  /**
+   * False while this cutting is held from the reader (r115 reports-7): its own pane says one sentence,
+   * so "Lay beside" is not offered. A pane a link already laid is still honoured, and the select
+   * stays while it is open so the reader can take it off.
+   */
+  offerBeside?: boolean;
 }
 
 export default function CuttingFlat({
@@ -196,6 +202,7 @@ export default function CuttingFlat({
   step,
   initialFocus,
   besideOptions = [],
+  offerBeside = true,
 }: CuttingFlatProps) {
   const [picked, setGraph] = useState<GraphType>(initialGraph);
   // Whether this dialog arrived by a step, latched at mount. The page's window, compare and grain setters
@@ -549,7 +556,7 @@ export default function CuttingFlat({
               </label>
             )}
             {windowControl}
-            {besideOptions.length > 0 && (
+            {besideOptions.length > 0 && (offerBeside || beside) && (
               <label className="rp-field">
                 <span className="rp-eyebrow">Lay beside</span>
                 <select
