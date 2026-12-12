@@ -18,6 +18,7 @@ const ME = "d0000000-0000-4000-8000-0000000000aa";
 const MIA = "d0000000-0000-4000-8000-0000000000b1";
 const GONE = "d0000000-0000-4000-8000-0000000000b2";
 const VENDOR = "vendor:11111111-1111-4111-8111-111111111111";
+const V2 = "vendor:22222222-2222-4222-8222-222222222222";
 const WITH = `with=${encodeURIComponent(VENDOR)}`;
 const SINCE = "2026-12-11T14:02:00.000000+00:00";
 
@@ -162,10 +163,10 @@ describe("GET /mail/thread/writing", () => {
   });
 
   it("one key to two vendors is two threads: the person goes to SQL on every call", async () => {
-    await call("POST", "/thread/writing", "owner", { key: "gm:t1", with: "vendor:22222222-2222-4222-8222-222222222222" });
-    await call("GET", "/thread/writing?key=gm:t1&with=vendor:22222222-2222-4222-8222-222222222222", "owner");
-    expect(rpc("mail_thread_writing_beat")[0].payload.p_person_key).toBe("vendor:22222222-2222-4222-8222-222222222222");
-    expect(rpc("mail_thread_writers_now")[0].payload.p_person_key).toBe("vendor:22222222-2222-4222-8222-222222222222");
+    await call("POST", "/thread/writing", "owner", { key: "gm:t1", with: V2 });
+    await call("GET", "/thread/writing?key=gm:t1&with=" + V2, "owner");
+    expect(rpc("mail_thread_writing_beat")[0].payload.p_person_key).toBe(V2);
+    expect(rpc("mail_thread_writers_now")[0].payload.p_person_key).toBe(V2);
   });
 
   it("no person, or one that names nobody, is a 400 before any read or write", async () => {
