@@ -28,6 +28,8 @@ import { CostPeriodsController } from "./documents/cost-periods.controller";
 import { DocumentIntakeService } from "./documents/document-intake.service";
 import { MemberForwardIntakeService } from "./documents/member-forward-intake.service";
 import { LinePartsController } from "./documents/line-parts.controller";
+import { PaperSplitController } from "./documents/paper-split.controller";
+import { PaperSplitService } from "./documents/paper-split.service";
 import { LinePartsService } from "./documents/line-parts.service";
 import { DocumentExtractorService } from "./documents/document-extractor.service";
 import { ReceivingController } from "./receiving.controller";
@@ -95,6 +97,7 @@ import { DeliveryClockService } from "./canonical/delivery-clock.service";
     DocumentsController,
     // r111 invoices-r111-g5: a mixed-case line split into its goods.
     LinePartsController,
+    PaperSplitController,
     ReceivingController,
     CreditsController,
     // r111 invoices-r111-g1: the owner closes a month (#2761).
@@ -112,6 +115,7 @@ import { DeliveryClockService } from "./canonical/delivery-clock.service";
     // onboarding-r110-g1: a house lead's forwarded invoice reaches intake.
     MemberForwardIntakeService,
     LinePartsService,
+    PaperSplitService,
     DocumentExtractorService,
     ReceivingService,
     // ADR 0104 D12 slice 2. Slice 1 shipped these unregistered — the class
