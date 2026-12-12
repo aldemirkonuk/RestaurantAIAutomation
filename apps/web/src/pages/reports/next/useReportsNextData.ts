@@ -533,7 +533,7 @@ export function useReportsNextData(
 
   const warmKeyOf = (id: AnalysisId, days: number) => {
     const spec = CATALOGUE[id];
-    return JSON.stringify([id, spec.takesWindow ? days : null, spec.takesWindow ? compareMode(tillCompare) : null]);
+    return JSON.stringify([id, spec.takesWindow || spec.followsWindow ? days : null, spec.takesWindow ? compareMode(tillCompare) : null]);
   };
 
   /** One cutting's read for one till window — shared by the cutting and the warm-up (perf-p6-4). */
@@ -553,7 +553,7 @@ export function useReportsNextData(
         };
       const spec = CATALOGUE[id];
       return {
-        queryKey: [ROOT, id, rid, spec.takesWindow ? days : null, spec.takesWindow ? compareMode(compare) : null],
+        queryKey: [ROOT, id, rid, spec.takesWindow || spec.followsWindow ? days : null, spec.takesWindow ? compareMode(compare) : null],
         staleTime: REGISTER_FRESH_MS,
         queryFn: async () => {
           // The owner is captured when the read starts, not when it lands (#2353).

@@ -149,9 +149,9 @@ export interface FlatStep {
   go: (dir: 'prev' | 'next') => void;
 }
 
-/** Where Left and Right are the control's own, not a step. */
+/** Where Left and Right are the control's own, not a step. The heat map walks its cells with them (r113 g3). */
 const OWN_ARROWS =
-  'select,input,textarea,[contenteditable="true"],[role="radiogroup"],[role="tablist"],[role="slider"],[role="listbox"],.rp-plot';
+  'select,input,textarea,[contenteditable="true"],[role="radiogroup"],[role="tablist"],[role="slider"],[role="listbox"],.rp-plot,.rp-heat';
 
 export interface CuttingFlatProps {
   title: string;

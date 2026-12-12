@@ -32,6 +32,7 @@
  *     type the reader chose. See `rp-view.ts`.
  */
 
+import { hours } from './rp-registers-hours';
 import type { AnalysisId, GraphType } from './rp-sheet';
 import type { AnalysisSpec } from './rp-spec';
 import { ahead, pacing, reading, till, week } from './rp-registers-trade';
@@ -84,6 +85,7 @@ export const CATALOGUE: Record<AnalysisId, AnalysisSpec> = {
   service,
   restock,
   writing,
+  hours,
 };
 
 /** The drawing a cutting falls back to when its stored one is no longer true. */
