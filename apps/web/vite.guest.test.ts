@@ -32,7 +32,8 @@ function closure(entry: string): { files: Set<string>; bare: Set<string> } {
     if (files.has(file)) return;
     files.add(file);
     const text = readFileSync(file, 'utf8');
-    const from = /^\s*(?:import|export)\b[^;'"]*?\bfrom\s*['"]([^'"]+)['"]|^\s*import\s+['"]([^'"]+)['"]/gm;
+    // `import type` / `export type` are erased at build: they load nothing, so they are not walked.
+    const from = /^\s*(?:import|export)\b(?!\s+type\s+(?!from\b))[^;'"]*?\bfrom\s*['"]([^'"]+)['"]|^\s*import\s+['"]([^'"]+)['"]/gm;
     for (const m of text.matchAll(from)) {
       const spec = m[1] ?? m[2];
       const next = resolveImport(file, spec);
@@ -73,6 +74,8 @@ describe('the diner page stays light', () => {
     const names = [...files].map((f) => f.slice(here.length + 1));
     expect(names).toContain('pages/menu/next/MenuGuestView.tsx');
     expect(names).toContain('pages/menu/next/menu-heading.ts');
+    expect(names).toContain('pages/menu/next/printed-options-words.ts');
+    expect(names, 'a type-only import loads nothing').not.toContain('services/api/menus.ts');
     expect([...bare].sort()).toEqual(['react', 'react-dom/client']);
     expect(names.filter((n) => /AuthContext|App\.tsx|globals\.css|mudavym\.css|MenuGuest\.tsx$/.test(n))).toEqual([]);
     const view = readFileSync(join(here, 'pages/menu/next/MenuGuestView.tsx'), 'utf8');
