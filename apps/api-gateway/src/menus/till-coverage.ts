@@ -10,8 +10,10 @@ import { mappingKey, readMappings, readTillChecks, type CheckRow, type Mappings,
  *   by its good or by its name. Said as "no current line has that name or its
  *   good", never "missing from the menu": a till name is often an
  *   abbreviation ("BAROLO GL"), so this is an audit list, not a correction.
- * - `notCompared`: a name that is ambiguous on either side (two till items, or
- *   two current lines, under one folded name). It is never called missing.
+ * - `notCompared`: a name that is ambiguous against a current line (two till
+ *   items under one name that a line has, or two current lines under one
+ *   folded name). A name no line has is `tillOnly` however many till items
+ *   carry it. It is never called missing.
  * - `notRung`: current lines that paired with no ring. Judged per kind
  *   (kitchen or drink, the menu's own rule, isKitchenItem) only when the till
  *   rang at least one paired line of that kind: a till that rings only drinks
@@ -162,7 +164,8 @@ export function tillCoverage(input: {
     }
     for (const l of on) touched.add(String(l.id));
     if (g.rings < COVER_MIN_RINGS) continue;
-    if (on.length > 1 || g.items.size > 1) notCompared.set(name, { name: shown, rings: g.rings });
+    // Ambiguity on the till side cannot pair a line that does not exist: no line, so tillOnly.
+    if (on.length > 1 || (on.length === 1 && g.items.size > 1)) notCompared.set(name, { name: shown, rings: g.rings });
     else tillOnly.set(name, { name: shown, rings: g.rings });
   }
 
