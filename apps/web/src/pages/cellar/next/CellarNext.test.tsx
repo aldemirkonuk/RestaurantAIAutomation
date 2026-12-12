@@ -92,6 +92,9 @@ vi.mock('./recipe/LearnSpecs', () => ({ default: () => null })); // own test: re
 vi.mock('./recipe/PlanPrep', () => ({ default: () => null }));
 vi.mock('./recipe/SpendByGood', () => ({ default: () => null })); // own test: recipe/SpendByGood.test.tsx
 vi.mock('./recipe/ListKpiCards', () => ({ default: () => null })); // own test: recipe/ListKpiCards.test.tsx (reads the till through useAuth)
+// r114 drinks g3 columns read through useAuth; own test: CocktailRegister.sold.test.tsx.
+vi.mock('./recipe/listSold', async (orig) => ({ ...(await orig<object>()), useListSold: () => ({ status: 'reading' }) }));
+vi.mock('./recipe/DrinkSold', async (orig) => ({ ...(await orig<object>()), useSayServes: () => (n: number) => String(n) }));
 // The cocktail list prints through the house's money (`useHouseMoney`), which
 // reads the signed-in house; this page suite mounts no AuthProvider, so the
 // house is a lira one here. Its own behaviour is CocktailRegister.recipe.test.

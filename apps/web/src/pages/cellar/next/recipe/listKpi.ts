@@ -11,7 +11,7 @@
  * poured. Given (comped) serves sit on neither side: they cost the house and brought nothing in, and they are
  * counted on the serves card instead. Unknown is never 0.
  */
-import type { DrinkFigureRow, ListSold } from '../../../../services/api/recipes';
+import type { DrinkFigureRow, ListDrinkSold, ListSold } from '../../../../services/api/recipes';
 import { pourCostShare } from './DrinkCards';
 import { priceForShare, type ListTax } from './listTax';
 import { drinkNumbers, stripFor } from '../registerFigures';
@@ -58,6 +58,27 @@ export type Weighted =
   /** No serve could be weighed (nothing sold, or the sales were not read): the old unweighted mean, said as such. */
   | { kind: 'average'; pct: number | null; priced: number; why: 'nothingSold' | 'noneWeighed' | 'salesUnread' | 'notCounted'; servesSold: number; left: LeftOut };
 
+/** One drink's 30-day earnings (r114 drinks g3), weightedFor's own term so the Earned column and the card agree:
+ * sold x (net price - exact cost), given on neither side; sold 0 earns 0; unknown is 'left' or 'notCounted', never 0. */
+export type Earned =
+  | { kind: 'known'; serves: number; cost: number; net: number; earned: number }
+  | { kind: 'left'; why: 'noCost' | 'noPrice' | 'unread'; serves: number }
+  | { kind: 'notCounted' };
+
+export function earnedFor(drink: KpiDrink, f: DrinkFigureRow | undefined, s: ListDrinkSold | undefined, tax: ListTax): Earned {
+  if (s && s.buttons === 0 && s.sold === 0 && s.given === 0 && s.unreadLines === 0) return { kind: 'notCounted' };
+  // A drink with no line (or a net of refunds) above zero has no serve to weigh.
+  const n = s && s.sold > 0 ? s.sold : 0;
+  if (n === 0) return { kind: 'known', serves: 0, cost: 0, net: 0, earned: 0 };
+  const exact = f?.hasRecipe && f.cost?.complete ? (f.cost.perServeExact ?? f.cost.perServe) : null;
+  const share = f?.hasRecipe ? pourCostShare(f.cost, drink.price, tax) : null;
+  if (exact == null) return { kind: 'left', why: 'noCost', serves: n };
+  if (!(share && 'pct' in share)) return { kind: 'left', why: 'noPrice', serves: n };
+  if (s!.unreadLines > 0) return { kind: 'left', why: 'unread', serves: n };
+  const net = (priceForShare(drink.price as number, tax) as { price: number }).price;
+  return { kind: 'known', serves: n, cost: n * exact, net: n * net, earned: n * (net - exact) };
+}
+
 const r1 = (n: number) => Math.round(n * 10) / 10;
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const r3 = (n: number) => Math.round(n * 1000) / 1000;
@@ -101,20 +122,19 @@ export function weightedFor(input: {
     const s = sold[d.id];
     const nothing = !s || (s.sold === 0 && s.given === 0 && s.unreadLines === 0);
     if (!nothing) shown = true;
+    // The per-drink term is earnedFor's, the same as the list's Earned column (r114 drinks g3).
+    const e = earnedFor(d, f, s, tax);
     // No till button names it and the window shows nothing: the till cannot count it, so it is not "sold none" (r114 drinks g5).
-    if (nothing && s && s.buttons === 0) left.noButton += 1;
-    // A drink with no line (or a net of refunds) above zero has no serve to weigh.
-    const n = s && s.sold > 0 ? s.sold : 0;
-    if (n === 0) continue;
-    servesSold += n;
-    if (exact == null) left.noCost += n;
-    else if (!(share && 'pct' in share)) left.noPrice += n;
-    else if (s.unreadLines > 0) left.unread += n;
+    if (e.kind === 'notCounted') {
+      left.noButton += 1;
+      continue;
+    }
+    servesSold += e.serves;
+    if (e.kind === 'left') left[e.why] += e.serves;
     else {
-      const net = (priceForShare(d.price as number, tax) as { price: number }).price;
-      costSum += n * exact;
-      netSum += n * net;
-      servesIn += n;
+      costSum += e.cost;
+      netSum += e.net;
+      servesIn += e.serves;
     }
   }
   if (tax.basis === 'prices_include_tax' && tax.ratePct == null && costedNoPrice > 0) return { kind: 'noTaxRate', costed: costedNoPrice };
