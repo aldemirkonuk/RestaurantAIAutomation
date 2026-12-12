@@ -24,7 +24,7 @@ No menu entry uses `linear` or `ease-in-out`.
 
 ## Deliberate non-motions
 
-- The guest page (`/m/:token`) has one motion, the section bar's underline (`mdv-gbar-line`).
+- The guest page (`/m/:token`) has one motion, the section bar's underline (`mdv-gbar-line`). The bar's edge fade (r114 menu-7) is a still gradient mask, not a motion: no transition, nothing to turn off under reduced motion.
   The printed menu, the guest-link box and the sold-out toggle have no motion, and the bar
   is hidden when printed.
 - Under 600 px the cards (`.mdv-cards`) are layout only: no animation or transition.
