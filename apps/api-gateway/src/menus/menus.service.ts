@@ -660,6 +660,16 @@ export const SHEET_NOT_PUBLISHED =
 /** A CSV whose letters do not decode in the charset it states (UTF-8 when none). */
 export const SHEET_LETTERS_UNREADABLE = "The sheet's letters could not be read; save it as UTF-8 CSV.";
 
+/** A published sheet's web page ("Publish to web, Web page"): a server-rendered table, read as page text. */
+function isPublishedSheetPage(raw: string): boolean {
+  try {
+    const u = new URL(raw);
+    return u.hostname === "docs.google.com" && /^\/spreadsheets\/d\/e\/[^/]+\/pub(html)?\/?$/.test(u.pathname);
+  } catch {
+    return false;
+  }
+}
+
 function isGoogleSheetLink(raw: string): boolean {
   try {
     const u = new URL(raw);
@@ -1121,8 +1131,9 @@ export class MenusService {
     // A sheet keeps the link as pasted: a published Google sheet redirects to a short-lived signed address
     // on googleusercontent.com, which "Check again" could not read a day later.
     if (fetched.kind === "sheet") return this.importSheetLink(restaurantId, userId, fetched, url);
-    // A Google sheet that is not published answers a sign-in page, not the sheet.
-    if (fetched.kind === "html" && [url, fetched.finalUrl].some(isGoogleSheetLink)) {
+    // A Google sheet that is not published answers a sign-in page or the editor, not the sheet.
+    // A sheet published as a Web page (/pubhtml) answers its table as html and is read as page text.
+    if (fetched.kind === "html" && [url, fetched.finalUrl].some(isGoogleSheetLink) && !isPublishedSheetPage(fetched.finalUrl)) {
       throw new UnprocessableEntityException(SHEET_NOT_PUBLISHED);
     }
     if (fetched.kind !== "html") {

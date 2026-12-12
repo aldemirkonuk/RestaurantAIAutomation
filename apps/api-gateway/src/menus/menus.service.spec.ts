@@ -5279,6 +5279,16 @@ describe("MenusService.importMenuFromUrl -- a menu read from a link (r110 menu-r
         expect(tables.restaurant_menus).toHaveLength(rows);
         expect(scan.parseTextWithWarnings).not.toHaveBeenCalled();
       });
+      it("a sheet published as a Web page (/pubhtml) answers a table as html and is read as page text, not refused", async () => {
+        const HTML = "https://docs.google.com/spreadsheets/d/e/2PACX-abc/pubhtml";
+        const table = "<html><body><table>" + "<tr><td><p>Opus One red wine bottle 62</p></td></tr>".repeat(5) + "</table></body></html>";
+        const { tables, scan, service } = sheet([{ bytes: Buffer.from(table), contentType: "text/html", kind: "html" }]);
+        scan.parseTextWithWarnings.mockResolvedValue({ items: [{ name: "Opus One", bottle_price: 62 }], warnings: [] });
+        const r = await service.importMenuFromUrl("rest-1", "user-1", HTML);
+        await service.whenRead(r.menuId);
+        expect(scan.parseTextWithWarnings).toHaveBeenCalled();
+        expect(tables.restaurant_menus.find((m) => m.id === r.menuId)).toMatchObject({ source_url: HTML, status: "draft" });
+      });
     });
 
     it("a database with no source_url column still lists the menus, and no row offers a check", async () => {
