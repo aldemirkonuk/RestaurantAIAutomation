@@ -280,6 +280,29 @@ describe("CatalogMatcherService.pullAndMatch", () => {
     expect(upsertItemMapping).not.toHaveBeenCalled();
   });
 
+  it("skips a button mapped to a dish: auto-map never overwrites it with a shelf item (ADR 0412)", async () => {
+    const { service, upsertItemMapping } = makeService(
+      [inv({ pos_sku: "ext-1" })],
+      [posItem()],
+      {
+        pos_item_mappings: [
+          {
+            restaurant_id: RESTAURANT_ID,
+            source: "simpos",
+            external_item_id: "ext-1",
+            inventory_id: null,
+            cocktail_id: null,
+            dish_id: "d0d0d0d0-0000-4000-8000-000000000001",
+          },
+        ],
+      },
+    );
+    const summary = await service.pullAndMatch(RESTAURANT_ID, "simpos");
+
+    expect(summary.alreadyMapped).toBe(1);
+    expect(upsertItemMapping).not.toHaveBeenCalled();
+  });
+
   it("still maps a button whose row names neither an item nor a recipe", async () => {
     const { service, upsertItemMapping } = makeService(
       [inv({ pos_sku: "ext-1" })],

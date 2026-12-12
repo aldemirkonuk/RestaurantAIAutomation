@@ -77,3 +77,57 @@ export async function assertCocktailBelongsToRestaurant(
     );
   }
 }
+
+/**
+ * A till button's dish (ADR 0412). The same two checks as a drink recipe's:
+ * `dishIdOf` reads the body's `dish_id` (a uuid, or null/absent for none) and
+ * refuses a button that would also name a shelf item or a drink recipe; and
+ * `assertDishBelongsToRestaurant` refuses a dish of another house, a removed
+ * one (403), and a read that failed (422). The composite FK of migration
+ * 20290615113000 says "same house" too; this says it in words first.
+ */
+export function dishIdOf(mapping: Record<string, unknown>): string | null {
+  const raw = mapping.dish_id ?? null;
+  if (raw === null) return null;
+  if (typeof raw !== "string" || !UUID.test(raw.trim())) {
+    throw new BadRequestException(
+      `dish_id must be the id of one of this house's dishes, or null — got ${JSON.stringify(raw)}`,
+    );
+  }
+  if (mapping.inventory_id || mapping.cocktail_id) {
+    throw new BadRequestException(
+      "A till button draws one shelf item, one drink recipe or one dish, never two: send dish_id, and null for inventory_id and cocktail_id.",
+    );
+  }
+  if (mapping.is_wine === true) {
+    throw new BadRequestException("A dish is not a wine pour: send is_wine false with a dish_id.");
+  }
+  return raw.trim().toLowerCase();
+}
+
+export async function assertDishBelongsToRestaurant(
+  client: SupabaseClient,
+  restaurantId: string,
+  dishId: string,
+  logger?: { error: (m: string) => void; warn: (m: string) => void },
+): Promise<void> {
+  const { data, error } = await client
+    .from("dishes")
+    .select("id")
+    .eq("restaurant_id", restaurantId)
+    .eq("id", dishId)
+    .is("deleted_at", null)
+    .maybeSingle();
+  if (error) {
+    logger?.error(`upsertItemMapping dish check failed for ${dishId}: ${error.message}`);
+    throw new UnprocessableEntityException(
+      `Could not confirm that dish ${dishId} belongs to this restaurant, so the till button was not mapped: ${error.message}`,
+    );
+  }
+  if (!data) {
+    logger?.warn(`upsertItemMapping rejected a dish not of this house: ${dishId}`);
+    throw new ForbiddenException(
+      `Dish ${dishId} is not one of this restaurant's dishes, so the till button was not mapped.`,
+    );
+  }
+}
