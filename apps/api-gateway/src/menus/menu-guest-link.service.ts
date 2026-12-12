@@ -167,6 +167,35 @@ export function withHeldPrices(
   });
 }
 
+/** The plan's line shape the held-lock rule reads (MenuPlan lines, or a stand-in). */
+interface HeldPlanLine {
+  menuItemId: unknown;
+  bottle?: { result?: string; menuPrice: number | null; lock: { lockedPrice: number } | null } | null;
+  glass?: { result?: string; menuPrice: number | null; lock: { lockedPrice: number } | null } | null;
+}
+
+/**
+ * The held-lock rule (ADR 0403 item 5), one function for the live guest read
+ * and the preview (r115 menu-g2), so a preview can never show a price the live
+ * page would not: a kind a lock holds at a price other than the menu's is
+ * shown at the lock's price. Pure.
+ */
+export function heldFromPlan(plan: { lines?: HeldPlanLine[] | null }): Map<string, { bottle?: number; glass?: number }> {
+  const held = new Map<string, { bottle?: number; glass?: number }>();
+  for (const l of plan.lines ?? []) {
+    for (const kind of ["bottle", "glass"] as const) {
+      const k = l[kind];
+      if (k?.result !== "held_by_lock" || !k.lock || k.menuPrice === null) continue;
+      if (Math.abs(k.lock.lockedPrice - k.menuPrice) < 0.005) continue;
+      held.set(String(l.menuItemId), { ...held.get(String(l.menuItemId)), [kind]: k.lock.lockedPrice });
+    }
+  }
+  return held;
+}
+
+/** The sentence a preview that could not be made says; the cause follows it. */
+export const PREVIEW_FAILED = "The preview could not be made just now. Nothing was changed. Try again";
+
 @Injectable()
 export class MenuGuestLinkService {
   private readonly logger = new Logger(MenuGuestLinkService.name);
@@ -278,6 +307,32 @@ export class MenuGuestLinkService {
   }
 
   /**
+   * "See it as guests will" for a kept menu that is not current yet (r115
+   * menu-g2), for any member of the house. The version row is read with the
+   * JWT house (another house's id is the 404) and its live lines keyset-paged
+   * (getVersion; no discarded line, no raw line). The house's held locks are
+   * applied by the live read's own rule (heldFromPlan), and the state is always
+   * "ready": a preview shows the prices this menu would carry. Nothing is
+   * written, the live guest link and its memo are not touched, and a read that
+   * fails is a 5xx in words, never a menu with a hole in it.
+   */
+  async previewFor(house: string, menuId: string): Promise<GuestMenu> {
+    const version = await this.menus.getVersion(house, menuId, { rawLine: false });
+    const plan = await this.menus.planFor(house, menuId);
+    const { data: r, error } = await this.db.supabase.from("restaurants").select("name, currency").eq("id", house).maybeSingle();
+    if (error) throw new InternalServerErrorException(`${PREVIEW_FAILED} (${error.message}).`);
+    const restaurant = (r ?? {}) as { name?: unknown; currency?: unknown };
+    // readLines already leaves discarded lines out; said again so a preview never shows one.
+    const live = (version.items ?? []).filter((row) => row.status !== "discarded");
+    return {
+      state: "ready",
+      house: { name: text(restaurant.name) },
+      currency: text(restaurant.currency),
+      sections: guestSections(withHeldPrices(live, heldFromPlan(plan)), true),
+    };
+  }
+
+  /**
    * #2636's rule: while a price is still to carry to the house, the menu's
    * price may not be the till's, so no price is shown. A check that could not
    * be made is treated the same way, never as "all carried". A price a lock
@@ -291,16 +346,7 @@ export class MenuGuestLinkService {
     let check: CarryCheck = { updating: true, held: new Map() };
     try {
       const plan = await this.menus.planFor(house, menuId);
-      const held = new Map<string, { bottle?: number; glass?: number }>();
-      for (const l of plan.lines ?? []) {
-        for (const kind of ["bottle", "glass"] as const) {
-          const k = l[kind];
-          if (k?.result !== "held_by_lock" || !k.lock || k.menuPrice === null) continue;
-          if (Math.abs(k.lock.lockedPrice - k.menuPrice) < 0.005) continue;
-          held.set(String(l.menuItemId), { ...held.get(String(l.menuItemId)), [kind]: k.lock.lockedPrice });
-        }
-      }
-      check = { updating: (plan.counts.change ?? 0) + (plan.counts.new_wine ?? 0) > 0, held };
+      check = { updating: (plan.counts.change ?? 0) + (plan.counts.new_wine ?? 0) > 0, held: heldFromPlan(plan) };
     } catch (e) {
       this.logger.warn(`guest menu carry check failed: ${(e as Error)?.message}`);
     }
