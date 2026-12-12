@@ -39,6 +39,8 @@ import {
   type MenuCadence,
   type MenuImportResult,
   type MenuReadProgress,
+  readMenuStatus,
+  readProgressOf,
   type MenuReadWarning,
   type MenuVersion,
   // Integration 2026-11-27: #2508 dropped this import (its setQueryData was its only use); DueSentence (r104) still names it.
@@ -401,7 +403,11 @@ export function ReadMenuForm({ canManage, onRead, onReadStart, onReadEnd, onRead
       if (link) {
         // r111 menu-r111-6: a link is read by the gateway (POST /menus/import-url); labels are a file's.
         setReadingId(null);
-        return importMenuFromUrl(link, { onReading: (menuId: string) => { setReadingId(menuId); onRead(); } });
+        setReadPages(null);
+        return importMenuFromUrl(link, {
+          onReading: (menuId: string) => { setReadingId(menuId); onRead(); },
+          onReadProgress: (p: MenuReadProgress | null) => setReadPages(p),
+        });
       }
       if (shape.problem) throw new Error(shape.problem);
       setReadingId(null);
@@ -537,7 +543,7 @@ export function ReadMenuForm({ canManage, onRead, onReadStart, onReadEnd, onRead
           {read.isPending ? 'Reading…' : files.length > 1 ? `Read these ${files.length} pages as one menu` : 'Read this menu'}
         </button>
       </form>
-      {canManage ? <MenuLinkRead reading={viaLink} disabled={read.isPending} onRead={readLink} /> : null}
+      {canManage ? <MenuLinkRead reading={viaLink} disabled={read.isPending} onRead={readLink} pages={readPages} /> : null}
       {files.length > 0 && shape.problem ? (
         <p role="alert" className="cl-note" data-testid="menu-read-shape">
           {shape.problem}
@@ -804,6 +810,14 @@ function VersionRow({ v, label, canManage, lastUsedId, planning, onPlan, onRemov
   // r114: once offered, the re-read stays on the row, so what it did is still said after its warnings go.
   const [rereadKept, setRereadKept] = useState(false);
   if (!rereadKept && canManage && v.status === 'draft' && hasMissedPages(v.readWarnings)) setRereadKept(true);
+  // A reload, or another device, has no page of its own waiting on the read: the server holds the count, so the row asks (r114 menu-6).
+  const pagesQ = useQuery({
+    queryKey: ['menu', 'read-pages', v.menuId],
+    queryFn: () => readMenuStatus(v.menuId),
+    enabled: readState === 'reading' && v.menuId !== READING_NOW,
+    refetchInterval: (query) => (query.state.data && query.state.data.state !== 'reading' ? false : 3000),
+  });
+  const pages = pagesQ.data?.state === 'reading' ? readProgressOf(pagesQ.data.progress) : null;
   const standing = readState === 'reading'
     ? 'being read now'
     : readState === 'failed'
@@ -816,7 +830,15 @@ function VersionRow({ v, label, canManage, lastUsedId, planning, onPlan, onRemov
   return (
     <tr data-testid="menu-version-row">
       <td>{label}</td>
-      <td className="cl-dim">{standing}</td>
+      <td className="cl-dim">
+        {standing}
+        {readState === 'reading' && pages ? (
+          <span style={{ display: 'block' }} data-testid="menu-version-pages">{pagesReadWords(pages.pagesDone, pages.pagesTotal)}</span>
+        ) : null}
+        {readState === 'reading' && pagesQ.isError ? (
+          <span style={{ display: 'block' }} data-testid="menu-version-pages-failed">The page count could not be read just now.</span>
+        ) : null}
+      </td>
       <td className="cl-dim">
         {v.linesExtracted === null ? EM : `${v.linesExtracted} line${v.linesExtracted === 1 ? '' : 's'}`}
         {v.extractedBy?.name ? `, read by ${v.extractedBy.name}` : ''}

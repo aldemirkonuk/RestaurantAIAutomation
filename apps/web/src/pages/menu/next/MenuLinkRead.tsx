@@ -1,4 +1,5 @@
 import { useId, useState, type FormEvent } from 'react';
+import { pagesReadWords } from '../../../components/mudavym/DropZone';
 
 /**
  * Read a menu from a link (r111 menu-r111-6): the web half of #2252, rebuilt on
@@ -25,9 +26,11 @@ export function httpsAddress(raw: string): { url: string; domain: string } | nul
   return { url: parsed.toString(), domain: parsed.hostname.replace(/^www\./, '') };
 }
 
-export function MenuLinkRead({ reading, disabled, onRead }: {
+export function MenuLinkRead({ reading, disabled, onRead, pages = null }: {
   /** This box's read is under way. */
   reading: boolean
+  /** The pages the server has read of a long file at the link, once it says its count (r114 menu-6). */
+  pages?: { pagesDone: number; pagesTotal: number } | null
   /** Another read is under way: one read at a time. */
   disabled: boolean
   onRead: (url: string) => void
@@ -63,7 +66,7 @@ export function MenuLinkRead({ reading, disabled, onRead }: {
       <div style={{ minHeight: 44, display: 'flex', alignItems: 'center' }}>
         {reading ? (
           <p role="status" className="cl-said" style={{ margin: 0 }} data-testid="menu-link-reading">
-            Reading the menu from {target?.domain ?? 'the link'}…
+            Reading the menu from {target?.domain ?? 'the link'}…{pages ? ` ${pagesReadWords(pages.pagesDone, pages.pagesTotal)}.` : ''}
           </p>
         ) : target ? (
           <button type="submit" className="mdv-link" style={{ minHeight: 44 }} disabled={disabled}>
