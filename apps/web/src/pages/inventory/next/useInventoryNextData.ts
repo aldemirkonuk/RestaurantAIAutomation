@@ -297,8 +297,13 @@ export function toRow(item: ApiItem, wine?: ApiWine | null): InvRow {
   // absent flag is not evidence that no lot holds the good.
   const coverUncounted = r.rollupReadable === true && stock !== null && stock > 0 && !(lotQty !== null && lotQty > 0);
   const cover = analyticsReadable ? num(r.daysOfCover) : null;
+  // A good whose stock no lot holds has no counted cover, but it still runs out
+  // at its pace: the urgency signals (status word, dry tomorrow, sort, notes) read
+  // the stock_live basis. Only the cover CARD says "Not counted yet" (coverUncounted).
   const runway = coverUncounted
-    ? null
+    ? velocity !== null && velocity > 0 && stock !== null
+      ? stock / velocity
+      : null
     : cover !== null
       ? cover
       : velocity !== null && velocity > 0 && stock !== null
