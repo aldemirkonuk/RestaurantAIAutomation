@@ -43,6 +43,8 @@ vi.mock('./Sidebar', () => ({ Sidebar: () => <nav data-testid="legacy-sidebar" /
 // The data-terms gate (ADR 0207 q19) mounts beside both shells; it has its
 // own suites, and this one is about which shell renders.
 vi.mock('../settings/DataTermsSignInGate', () => ({ DataTermsSignInGate: () => null }));
+// The mail notice (r114 mail-gap g6) has its own suite; this one is about which shell renders.
+vi.mock('../notifications/MailNotices', () => ({ MailNotices: () => null }));
 vi.mock('../command/CommandProvider', () => ({
   CommandProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
