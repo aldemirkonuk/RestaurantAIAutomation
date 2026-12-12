@@ -19,6 +19,7 @@ export const MAIL_MOTION_CSS = `
   .mail-act { display: inline-flex; align-items: center; min-height: 24px }
   .mail-act.mail-act-inline { display: inline; min-height: 0; padding-block: 10px; margin-block: -10px }
   @media (pointer: coarse) { .mail-act:not(.mail-act-inline) { min-height: 44px } }
+  @media (max-width: 767px) { .mail-act:not(.mail-act-inline) { min-height: 44px } }
   @media (prefers-reduced-motion: reduce) {
     .mail-fade-in, .mail-fade-out, .mail-arrive, .mail-note-in, .mail-leave { animation: none !important }
     .mail-chip { transition: none !important }
