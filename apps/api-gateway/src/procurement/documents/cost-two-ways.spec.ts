@@ -1,7 +1,7 @@
 /** r114 invoices-r114-3 (DD-r113-35): a closed month's cost of goods two ways. */
 import { HttpException } from "@nestjs/common";
 import { CostPeriodsController } from "./cost-periods.controller";
-import { microToCents, toMicro } from "./cost-two-ways";
+import { costTwoWays, microToCents, toMicro, type Count } from "./cost-two-ways";
 
 const HOUSE = "house-a";
 type Row = Record<string, unknown>;
@@ -162,7 +162,8 @@ describe("a closed month's cost of goods two ways (r114 invoices-r114-3)", () =>
     const r = await c.twoWays(as("manager"), "2026-10");
     expect(r.books?.closing).toBe("1001.00");
     expect(r.counts.closing.goodsNotWine).toBe(1001);
-    for (const rd of reads.filter((x) => x.table !== "beverages" && x.table !== "restaurants"))
+    // document_corrections has no restaurant_id: it hangs off the house's own papers by document id (#3040).
+    for (const rd of reads.filter((x) => x.table !== "beverages" && x.table !== "document_corrections" && x.table !== "restaurants"))
       expect(rd.eq).toContainEqual(["restaurant_id", HOUSE]);
     expect(reads.find((x) => x.table === "restaurants")?.eq).toContainEqual(["id", HOUSE]);
   });
@@ -178,5 +179,27 @@ describe("a closed month's cost of goods two ways (r114 invoices-r114-3)", () =>
     expect(microToCents(toMicro("-0.004999")!)).toBe("0.00");
     expect(toMicro(1.5)).toBe(1_500_000n);
     expect(toMicro(null)).toBeNull();
+  });
+});
+
+describe("r115 invoices-7: the withheld sentences", () => {
+  const count = (countedAt: string, unpricedQty: bigint): Count => ({ countedAt, value: 0n, unpricedQty, goods: 1, goodsNotWine: 1 });
+  const base = (opening: Count, closing: Count) => ({
+    month: "2026-11", timeZone: "UTC", houseCurrency: "USD", monthEndsAt: "2026-12-01T00:00:00Z", monthStartsAt: "2026-11-01T00:00:00Z",
+    opening, closing, till: { salesCost: 0n, adjustments: 0n, costOfGoods: 0n, salesNoCost: 0, corrections: 0 },
+    purchasesCents: 0, purchasePapers: 0, papersOtherMoney: [], papersWithoutCurrency: 0, taxPrintedCents: 0,
+    afterEnd: { cost: 0n, noCost: 0 }, beforeOpening: null,
+  });
+
+  it("F-5: an opening and a closing count in the same minute with the same unpriced units say it once", () => {
+    const r = costTwoWays(base(count("2026-12-11T18:06:10Z", 12_000_000n), count("2026-12-11T18:06:50Z", 12_000_000n)));
+    expect(r.withheld.filter((w) => /holds 12 units with no cost/.test(w))).toHaveLength(1);
+  });
+
+  it("F-5: counts at different minutes, or with different units, each keep their own sentence", () => {
+    const r = costTwoWays(base(count("2026-10-31T21:00:00Z", 12_000_000n), count("2026-11-30T21:00:00Z", 12_000_000n)));
+    expect(r.withheld.filter((w) => /units with no cost/.test(w))).toHaveLength(2);
+    const q = costTwoWays(base(count("2026-12-11T18:06:10Z", 3_000_000n), count("2026-12-11T18:06:50Z", 12_000_000n)));
+    expect(q.withheld.filter((w) => /units with no cost/.test(w))).toHaveLength(2);
   });
 });

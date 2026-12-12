@@ -114,9 +114,12 @@ export function costTwoWays(i: TwoWaysIn) {
     );
   if (!i.opening)
     withheld.push(`There is no count from the start of ${i.month}: the month before it was never closed, so the books way has no opening stock.`);
-  for (const c of [i.opening, i.closing])
-    if (c && c.unpricedQty > 0n)
-      withheld.push(`The count taken ${whenSaid(c.countedAt, i.timeZone)} holds ${microText(c.unpricedQty).replace(/\.?0+$/, "")} units with no cost, so its value is not whole.`);
+  for (const c of [i.opening, i.closing]) {
+    if (!c || c.unpricedQty <= 0n) continue;
+    // Two counts that share a minute and a quantity say one sentence, once.
+    const said = `The count taken ${whenSaid(c.countedAt, i.timeZone)} holds ${microText(c.unpricedQty).replace(/\.?0+$/, "")} units with no cost, so its value is not whole.`;
+    if (!withheld.includes(said)) withheld.push(said);
+  }
   if (!i.houseCurrency) withheld.push("The house states no currency, so no paper's money can be added to its stock.");
   for (const o of i.papersOtherMoney)
     withheld.push(`${plural(o.papers, "paper", "papers")} dated in ${i.month} ${o.papers === 1 ? "is" : "are"} in ${o.currency}, not ${i.houseCurrency ?? "the house's money"}; two currencies are never added.`);
