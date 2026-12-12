@@ -26,11 +26,13 @@ const ROLE_WORDS: Record<Role, string> = { owner: 'Owner', manager: 'Manager', s
 export const NOT_EMAILED = 'Not emailed. Send this link yourself.'
 
 /**
- * The address check before Send, kept as close to the gateway's `@IsEmail`
- * as a pattern can be: one @, no spaces, a dotted domain ending in two or
- * more letters. A line the gateway still refuses is mapped back by number.
+ * The address check before Send, deliberately LOOSER than the gateway's
+ * `@IsEmail` (validator.js), never stricter: one @, no spaces, a dotted
+ * domain. Letters are not limited to a-z, because the gateway accepts
+ * internationalised hosts (ali@şirket.com.tr) and punycode tlds
+ * (x@mail.xn--p1ai). A line the gateway still refuses is mapped back by number.
  */
-const EMAIL_SHAPE = /^[^\s@]+@(?:[a-z0-9-]+\.)+[a-z]{2,}$/i
+const EMAIL_SHAPE = /^[^\s@]+@(?:[^\s@.]+\.)+[^\s@.]{2,}$/u
 export function badLines(people: { email: string }[]): number[] {
   return people.flatMap((p, i) => (p.email.trim() && !EMAIL_SHAPE.test(p.email.trim()) ? [i] : []))
 }
