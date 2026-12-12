@@ -97,6 +97,10 @@ describe('Your people tells the truth about each line', () => {
     expect(sayBadLines([0, 2, 3])).toBe('Lines 1, 3 and 4 are not email addresses.')
   })
 
+  it('[REVERT-FAILS] an address the gateway accepts is never blocked here (IDN host, punycode tld)', () => {
+    expect(badLines([{ email: 'ali@şirket.com.tr' }, { email: 'x@mail.xn--p1ai' }, { email: 'a@@b.co' }, { email: 'a@.co' }])).toEqual([2, 3])
+  })
+
   it("the gateway's field path is mapped to a line number, never printed", async () => {
     apiPost.mockRejectedValue(
       Object.assign(new Error('people.2.email must be an email'), {
