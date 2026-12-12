@@ -14,6 +14,7 @@ import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { tillPricesIntoDraft, type TillDraftSkip, type TillPriceDraft } from '../../../services/api/menus';
 import { MenuPlan } from './MenuPlan';
+import { deviceZone } from './menu-clock';
 import './menu-settle.css';
 
 function refusal(err: unknown): { words: string; skipped: TillDraftSkip[] } {
@@ -50,7 +51,8 @@ export function MenuTillDraft({ restaurantId, menuId, picked, onMade }: { restau
     setRefused(null);
     setSaid(null);
     try {
-      const reply = await tillPricesIntoDraft(restaurantId, { menuId, lineIds: picked });
+      // The device's zone names the draft only when the house has none, the clock this page then says it uses.
+      const reply = await tillPricesIntoDraft(restaurantId, { menuId, lineIds: picked, deviceZone: deviceZone() });
       setMade(reply);
       onMade();
       void queryClient.invalidateQueries({ queryKey: ['menu', 'versions'] });
