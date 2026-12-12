@@ -7,6 +7,7 @@
  */
 import { useMemo, useState, type CSSProperties } from 'react';
 import { FindableWords } from './FindableWords';
+import { markedParts } from './mail-format';
 import { LINKS_PER_LETTER, tokenizeLetter, type LetterPiece } from './letter-links';
 import { quotedToggleWords, splitQuotedHistory } from './quoted-history';
 
@@ -34,12 +35,36 @@ const TOGGLE: CSSProperties = {
 
 const HOST_NOTE: CSSProperties = { color: 'var(--ink-4, #665D50)', fontSize: 11 };
 
-function Pieces({ pieces }: { pieces: LetterPiece[] }) {
+/** The words a search found, marked in a letter (r115 mail-r115-4). The bar in MailThread steps through them. */
+export const HIT_MARK: CSSProperties = {
+  background: 'var(--seal-tint, rgba(26,94,107,.14))',
+  color: 'var(--ink-1, #211C16)',
+  borderRadius: 2,
+};
+
+function Words({ text, term }: { text: string; term: string }) {
+  if (term === '') return <>{text}</>;
+  return (
+    <>
+      {markedParts(text, term).map((part, i) =>
+        part.hit ? (
+          <mark key={i} data-mail-hit="" style={HIT_MARK}>
+            {part.text}
+          </mark>
+        ) : (
+          part.text
+        ),
+      )}
+    </>
+  );
+}
+
+function Pieces({ pieces, term }: { pieces: LetterPiece[]; term: string }) {
   return (
     <>
       {pieces.map((p, i) =>
         p.kind === 'text' ? (
-          p.text
+          <Words key={i} text={p.text} term={term} />
         ) : (
           <span key={i}>
             <a
@@ -64,7 +89,7 @@ function Pieces({ pieces }: { pieces: LetterPiece[] }) {
   );
 }
 
-export function LetterText({ text }: { text: string }) {
+export function LetterText({ text, term = '' }: { text: string; term?: string }) {
   const split = useMemo(() => splitQuotedHistory(text), [text]);
   // One cap for the whole letter: the quoted part only gets what the words left.
   const said = useMemo(() => tokenizeLetter(split.said), [split.said]);
@@ -73,18 +98,19 @@ export function LetterText({ text }: { text: string }) {
       split.quoted === null ? null : tokenizeLetter(split.quoted, LINKS_PER_LETTER - said.links),
     [split.quoted, said.links],
   );
-  const [open, setOpen] = useState(false);
+  // A search that found its words in the quoted history opens it, so the words can be seen.
+  const [open, setOpen] = useState(() => term !== '' && split.quoted !== null && markedParts(split.quoted, term).some((x) => x.hit));
   if (split.quoted === null) {
     return (
       <p style={WORDS}>
-        <Pieces pieces={said.pieces} />
+        <Pieces pieces={said.pieces} term={term} />
       </p>
     );
   }
   return (
     <>
       <p style={WORDS}>
-        <Pieces pieces={said.pieces} />
+        <Pieces pieces={said.pieces} term={term} />
       </p>
       <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} style={TOGGLE}>
         {quotedToggleWords(open, split.quotedLines)}
@@ -94,7 +120,7 @@ export function LetterText({ text }: { text: string }) {
       )}
       {open && (
         <p data-testid="letter-quoted" style={{ ...WORDS, color: 'var(--ink-4, #665D50)' }}>
-          <Pieces pieces={quoted?.pieces ?? []} />
+          <Pieces pieces={quoted?.pieces ?? []} term={term} />
         </p>
       )}
     </>
