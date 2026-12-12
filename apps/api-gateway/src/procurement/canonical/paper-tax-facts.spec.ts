@@ -267,7 +267,7 @@ describe("DeliveryStockService at VERIFIED — the paper's tax reaches the poste
     db.answers.restaurants = { data: { currency: "TRY", tax_basis: "prices_include_tax", reclaims_input_tax: true }, error: null };
     const service = new DeliveryStockService(db.client as unknown as DatabaseService);
     const r = await service.finaliseAtVerified(REST, DEL, "u1");
-    expect(asked[0]).toContain("total, extracted_lines:extracted->lines, tax_breakdown:extracted->taxBreakdown, einvoice:extracted->einvoice");
+    expect(asked[0]).toContain("total, charge_share_rule, extracted_lines:extracted->lines, tax_breakdown:extracted->taxBreakdown, einvoice:extracted->einvoice");
     const calls = db.rpcCalls.filter((c) => c.fn !== "apply_stock_movement");
     expect(calls.map((c) => [c.fn, c.args.p_unit_cost, c.args.p_cost_tax_basis])).toEqual([
       ["finalise_delivery_cost", 100, undefined],
