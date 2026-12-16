@@ -35,7 +35,7 @@ beforeAll(() => {
 afterAll(() => rect.mockRestore());
 afterEach(cleanup);
 
-const money = (v: number) => `$${v}`;
+const money = (v: number) => `€${v}`;
 const ranked = (values: number[]): CatSeries => ({
   data: values.map((v, i) => ({ label: `T${i + 1}`, full: `Table ${i + 1}`, value: v })),
   xLabel: 'table',
@@ -92,11 +92,11 @@ describe('ranked bars draw across', () => {
     const tip = num(neg, 'x') + num(neg, 'width');
     const plotLeft = num(container.querySelector('.recharts-cartesian-grid-vertical line')!, 'x');
     const figure = [...container.querySelectorAll('text.rp-bar-value, .rp-bar-value text')].find(
-      (t) => t.textContent === '$-50',
+      (t) => t.textContent === '€-50',
     )!;
     expect(figure).toBeTruthy();
     // The figure is anchored 'end' at the tip and runs left by its own width (a glyph is TICK_PX * 0.62).
-    const written = num(figure, 'x') - '$-50'.length * 11 * 0.62;
+    const written = num(figure, 'x') - '€-50'.length * 11 * 0.62;
     expect(tip).toBeGreaterThanOrEqual(plotLeft);
     expect(written, 'the figure starts left of the plot, over the axis names').toBeGreaterThanOrEqual(plotLeft);
   });
@@ -135,13 +135,13 @@ describe('ranked bars draw across', () => {
     const surface = container.querySelector('.recharts-surface') as SVGElement;
     const live = () => screen.getByTestId('rp-plot-live').textContent;
     fireEvent.focus(surface);
-    expect(live()).toBe('Table 1. $1400 taken');
+    expect(live()).toBe('Table 1. €1400 taken');
     fireEvent.keyDown(surface, { key: 'ArrowDown' });
-    expect(live()).toBe('Table 2. $1310 taken');
+    expect(live()).toBe('Table 2. €1310 taken');
     fireEvent.keyDown(surface, { key: 'ArrowRight' });
-    expect(live()).toBe('Table 3. $1220 taken');
+    expect(live()).toBe('Table 3. €1220 taken');
     fireEvent.keyDown(surface, { key: 'ArrowUp' });
-    expect(live()).toBe('Table 2. $1310 taken');
+    expect(live()).toBe('Table 2. €1310 taken');
   });
 });
 

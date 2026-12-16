@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { KEY_STOPS, heatCellWords, heatKey, heatMax, heatNetNegative, heatOpacity, heatStep, heatT } from './rp-heat-key';
 
-const money = (n: number) => `$${n}`;
+const money = (n: number) => `€${n}`;
 
 describe('the ramp', () => {
   it('[-50, 0, 100] gives t of 0, 0 and 1, and only the -50 day is marked', () => {
@@ -28,8 +28,8 @@ describe('the key', () => {
   it('runs Less to More over five stops, from format(0) to format(max)', () => {
     expect(heatKey([-50, null, 0, 100], money, 'taken')).toEqual({
       shown: true,
-      low: '$0',
-      high: '$100',
+      low: '€0',
+      high: '€100',
       stops: [0, 0.25, 0.5, 0.75, 1],
     });
     expect(KEY_STOPS.map(heatOpacity)).toEqual([0.1, 0.325, 0.55, 0.775, 1]);
@@ -39,7 +39,7 @@ describe('the key', () => {
     const none = heatKey([0, -20, null], money, 'taken');
     expect(none).toEqual({
       shown: false,
-      why: 'No key: no recorded day came to more than $0 taken, so every recorded day is drawn at the palest shade.',
+      why: 'No key: no recorded day came to more than €0 taken, so every recorded day is drawn at the palest shade.',
     });
     expect(heatKey([null, null], money, 'taken')).toEqual({
       shown: false,
@@ -50,8 +50,8 @@ describe('the key', () => {
 
 describe("a cell's words", () => {
   it('says the figure, a refund day says so, and a blank says nothing recorded', () => {
-    expect(heatCellWords('Aug 3', 120, money, 'taken')).toBe('Aug 3, $120 taken');
-    expect(heatCellWords('Aug 4', -50, money, 'taken')).toBe('Aug 4, $-50 taken, net refunds');
+    expect(heatCellWords('Aug 3', 120, money, 'taken')).toBe('Aug 3, €120 taken');
+    expect(heatCellWords('Aug 4', -50, money, 'taken')).toBe('Aug 4, €-50 taken, net refunds');
     expect(heatCellWords('Aug 5', null, money, 'taken')).toBe('Aug 5, nothing recorded');
   });
 });

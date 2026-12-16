@@ -21,7 +21,7 @@ const series = (values: Record<string, number | null>): MatrixSeries => ({
   xLabel: 'week beginning',
   yLabel: 'weekday',
   unit: 'taken',
-  format: (v) => `$${v}`,
+  format: (v) => `€${v}`,
 });
 const SERIES = series({ 'Mon|Aug 3': -50, 'Mon|Aug 10': 0, 'Mon|Aug 17': 100, 'Tue|Aug 3': null });
 
@@ -63,7 +63,7 @@ describe('the heat grid', () => {
     fireEvent.focus(all[0]);
     expect(tip(container)).toHaveClass('rp-tip');
     expect(tip(container)?.textContent).toBe(all[0].getAttribute('aria-label'));
-    expect(tip(container)?.textContent).toBe('Mon Aug 3, $-50 taken, net refunds');
+    expect(tip(container)?.textContent).toBe('Mon Aug 3, €-50 taken, net refunds');
     fireEvent.click(all[2]);
     expect(tip(container)?.textContent).toBe(all[2].getAttribute('aria-label'));
     fireEvent.pointerOver(all[1], { pointerType: 'mouse' });
@@ -95,12 +95,12 @@ describe('the heat grid', () => {
   it('draws the key Less to More with its end figures, a Nothing recorded swatch, and Net refunds when a day has them', () => {
     const { container } = render(<HeatGrid series={SERIES} />);
     const key = container.querySelector('.rp-heat-key__row') as HTMLElement;
-    expect(key.textContent).toBe('Less$0$100MoreNothing recordedNet refunds');
+    expect(key.textContent).toBe('Less€0€100MoreNothing recordedNet refunds');
     expect(key.querySelectorAll('.rp-heat-key__sw[data-t]')).toHaveLength(5);
     expect(key.querySelector('.rp-heat-key__sw[data-blank="true"]')).not.toBeNull();
     expect(key.querySelector('.rp-heat-key__sw[data-net-negative="true"]')).not.toBeNull();
     expect(screen.getByRole('grid')).toHaveAccessibleDescription(
-      'Shading runs from $0 taken, palest, to $100 taken, darkest. A pale dashed square is a day with nothing recorded; a dashed square with a coloured edge is a day when refunds outran takings.',
+      'Shading runs from €0 taken, palest, to €100 taken, darkest. A pale dashed square is a day with nothing recorded; a dashed square with a coloured edge is a day when refunds outran takings.',
     );
     const css = readFileSync(resolve(__dirname, 'reports-next.css'), 'utf8');
     expect(css).toMatch(/\.rp-heat-key__sw\[data-net-negative='true'\] \{[^}]*border: 1px dashed var\(--seal\);/);
@@ -111,17 +111,17 @@ describe('the heat grid', () => {
       <HeatGrid series={series({ 'Mon|Aug 3': 0, 'Mon|Aug 17': 100, 'Tue|Aug 3': null })} />,
     );
     const key = container.querySelector('.rp-heat-key__row') as HTMLElement;
-    expect(key.textContent).toBe('Less$0$100MoreNothing recorded');
+    expect(key.textContent).toBe('Less€0€100MoreNothing recorded');
     expect(key.querySelector('[data-net-negative]')).toBeNull();
     expect(screen.getByRole('grid')).toHaveAccessibleDescription(
-      'Shading runs from $0 taken, palest, to $100 taken, darkest. A dashed square is a day with nothing recorded.',
+      'Shading runs from €0 taken, palest, to €100 taken, darkest. A dashed square is a day with nothing recorded.',
     );
   });
 
   it('withholds the key and says why when nothing is above 0', () => {
     const { container } = render(<HeatGrid series={series({ 'Mon|Aug 3': 0, 'Mon|Aug 10': -5 })} />);
     expect(container.querySelector('.rp-heat-key__row')).toBeNull();
-    expect(screen.getByText(/^No key: no recorded day came to more than \$0 taken/)).toBeInTheDocument();
+    expect(screen.getByText(/^No key: no recorded day came to more than \€0 taken/)).toBeInTheDocument();
   });
 });
 
