@@ -58,6 +58,19 @@ describe("menu class: the Kasavana-Smith rule on the house's own 30 days", () =>
     expect(classOf(out, "F")).toMatchObject({ cls: null, share: 0, popular: false, notClassed: "More were voided than sold in the last 30 days." });
   });
 
+  it("a drink with a till line that could not be read is not classed, whatever was read of it (r115 review)", () => {
+    const five = ["a", "b", "c", "d", "e"].map((n) => drink(n, 12, 3));
+    const counts = sold({ a: 50, b: 40, c: 30, d: 20 }).set("e", { sold: 0, unread: 45 });
+    const none = classifyMenu({ drinks: five, sold: counts, tax: UNSET, window: WINDOW });
+    expect(classOf(none, "e")).toMatchObject({ sold: 0, cls: null, notClassed: "Not classed: some of its till lines could not be read." });
+    expect(classOf(none, "a").cls).toBe("star");
+    // A popular count with one line missing is not whole either, and so are voids past sales.
+    for (const part of [50, -2]) {
+      const some = classifyMenu({ drinks: five, sold: new Map(counts).set("e", { sold: part, unread: 1 }), tax: UNSET, window: WINDOW });
+      expect(classOf(some, "e")).toMatchObject({ cls: null, notClassed: "Not classed: some of its till lines could not be read." });
+    }
+  });
+
   it("a drink with no till button is not in the population N", () => {
     const out = classifyMenu({ drinks: [...SIX, drink("OFF", 10, 1, false)], sold: sold({ A: 40, B: 30, C: 5, D: 5, E: 20, F: 0, OFF: 50 }), tax: UNSET, window: WINDOW });
     if (!out.readable) throw new Error(out.reason);

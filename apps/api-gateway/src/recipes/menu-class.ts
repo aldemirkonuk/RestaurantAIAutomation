@@ -11,8 +11,9 @@
  *   line     the sales-weighted margin of the drinks whose margin is known
  *
  * Every unknown is a refusal, never a class: no complete cost or price reads
- * 'Not classed' (still in N and S); voids past sales read 'Not classed' and add
- * nothing to S; under 5 drinks, no sales, a failed read or a tax-inclusive list
+ * 'Not classed' (still in N and S); a drink with a till line that could not be
+ * read is 'Not classed', since its count is not whole (what was read stays in
+ * S); voids past sales read 'Not classed' and add nothing to S; under 5 drinks, no sales, a failed read or a tax-inclusive list
  * with no rate refuse the card in words.
  */
 
@@ -21,6 +22,7 @@ export const MENU_CLASS_MIN_DRINKS = 5;
 /** The popularity line is 70% of an equal share (Kasavana and Smith, 1982). */
 export const POPULAR_SHARE = 0.7;
 export const MENU_CLASS_UNREAD = "Your drinks' classes could not be read just now. Try again in a moment.";
+export const MENU_CLASS_LINES_UNREAD = "Not classed: some of its till lines could not be read.";
 export const MENU_CLASS_SOURCE =
   "From the till's last 30 days, closed checks only, voids netted and comped serves left out (the same count as each drink's Sold card), and each drink's cost a serve at today's prices.";
 
@@ -181,6 +183,7 @@ export function classifyMenu(input: {
     // sold / S >= 0.70 / N, kept in whole numbers so 0.7 never rounds a drink across the line.
     const popular = s > 0 && s * N * 10 >= POPULAR_SHARE * 10 * S;
     const base = { cocktailId: d.cocktailId, name: d.name, sold: s, share: s > 0 ? four(s / S) : 0, popular, margin };
+    if ((input.sold.get(d.cocktailId)?.unread ?? 0) > 0) return { ...base, cls: null, notClassed: MENU_CLASS_LINES_UNREAD };
     if (s < 0) return { ...base, cls: null, notClassed: `More were voided than sold in the last ${MENU_CLASS_DAYS} days.` };
     if (!("margin" in m)) return { ...base, cls: null, notClassed: `Not classed: ${m.missing}.` };
     const high = m.margin >= line;
