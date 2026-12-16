@@ -21,7 +21,8 @@
  *     Nothing is stored, so a corrected link moves the figure.
  *  4. VAT is summed per printed rate (vat_rate_percent, #1501). A line with
  *     no rate goes to 'rate not printed'; a rate is never assumed.
- *  5. A credit memo's figures are negative within their class.
+ *  5. A credit memo's figures are negative within their class, however its
+ *     minus was stored (`asCredited`, the rule of `creditedCents`).
  *  6. Only invoices and credit memos are purchases. A statement, packing slip,
  *     delivery receipt, PO or price list that was checked repeats money an
  *     invoice already holds, so it is left out and counted by type
@@ -210,13 +211,55 @@ export function lineKindsOf(
   }
   return kinds;
 }
+const HEADER_MONEY = [
+  "freight",
+  "fuel_surcharge",
+  "split_case_fee",
+  "delivery_fee",
+  "other_charges",
+  "discount_total",
+  "deposit_total",
+  "tax",
+] as const;
+
+/**
+ * A credit memo's figures as amounts credited (positive), so paperSign turns
+ * them once; any other paper is returned as it is. The same rule as
+ * `creditedCents` in documents-export.ts, which says why the stored sign is
+ * not one convention: the total, the header's other figures and the lines each
+ * say their own way by their first figure that is not 0. Turning twice changes
+ * nothing.
+ */
+export function asCredited(paper: PaperIn, lines: LineIn[]): { paper: PaperIn; lines: LineIn[] } {
+  if (paperSign(paper.doc_type) === 1) return { paper, lines };
+  type Money = number | string | null | undefined;
+  const turn = (...says: number[]) => {
+    const minus = (says.find((c) => c) ?? 0) < 0;
+    return (v: Money): Money => {
+      const c = toCents(v as number | string | null);
+      return c !== null && minus ? (0 - c) / 100 : v;
+    };
+  };
+  const total = c0(paper.total);
+  const nets = lines.reduce((a, l) => a + c0(l.line_total), 0);
+  const deps = lines.reduce((a, l) => a + c0(l.deposit), 0);
+  const part = turn(c0(paper.tax), total, nets, ...HEADER_MONEY.map((k) => c0(paper[k])));
+  const line = turn(nets, deps, total);
+  const turned: PaperIn = { ...paper, total: turn(total)(paper.total) ?? null };
+  for (const k of HEADER_MONEY) if (paper[k] != null) turned[k] = part(paper[k]) as number | string;
+  return {
+    paper: turned,
+    lines: lines.map((l) => ({ ...l, line_total: line(l.line_total) ?? null, deposit: line(l.deposit) ?? null })),
+  };
+}
+
 const emptyClasses = () =>
   Object.fromEntries(CLASSES.map((k) => [k, 0])) as Record<PurchaseClass, number>;
 
 /** One paper's cents by class, deposits apart. Σ classes + deposits = its total. */
 export function foldPaper(
-  paper: PaperIn,
-  lines: LineIn[],
+  asStored: PaperIn,
+  storedLines: LineIn[],
 ): {
   classes: Record<PurchaseClass, number>;
   deposits: number;
@@ -224,6 +267,7 @@ export function foldPaper(
   vat: Map<string, number>;
   linesWithoutTotal: number;
 } {
+  const { paper, lines } = asCredited(asStored, storedLines);
   const sign = paperSign(paper.doc_type);
   const classes = emptyClasses();
   const vat = new Map<string, number>();
@@ -309,7 +353,7 @@ export function purchasesByCategory(
     acc.deposits += f.deposits;
     acc.linesWithoutTotal += f.linesWithoutTotal;
     acc.total += f.total;
-    acc.taxPrinted += c0(p.tax) * paperSign(p.doc_type);
+    acc.taxPrinted += c0(asCredited(p, linesByPaper.get(p.id) ?? []).paper.tax) * paperSign(p.doc_type);
     for (const [k, v] of f.vat) acc.vatMap.set(k, (acc.vatMap.get(k) ?? 0) + v);
     by.set(cur, acc);
   }
