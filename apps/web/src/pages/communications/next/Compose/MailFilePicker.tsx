@@ -30,9 +30,12 @@ import { errText } from './useComposeData';
 export interface LetterFile {
   id: string;
   name: string;
-  contentType: string;
+  /** Absent on a file a held letter brought back: only its id leaves with the letter. */
+  contentType?: string;
   size: number;
-  sha256: string;
+  sha256?: string;
+  /** When this sheet got it (ms, this device's clock), so a held letter knows if the house still keeps it. */
+  uploadedAt?: number;
 }
 
 export const MAX_LETTER_FILES = 3;

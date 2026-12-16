@@ -64,6 +64,7 @@ import { AlsoToField, othersOnTheirLetter } from './AlsoToField';
 import { InsightPicker } from './InsightPicker';
 import { MailMotionStyles } from '../mail-motion';
 import { SenderLine } from './SenderLine';
+import { type HeldFile, keptCopies, keptFiles } from '../held-words';
 import { type LetterFile, MailFilePicker } from './MailFilePicker';
 import {
   ForwardBelow,
@@ -75,10 +76,12 @@ import {
   type MailForward,
 } from './ForwardBits';
 import { leavesAt, type SendAtChoice, type SendAtChosen, SendAtMenu } from './SendAtMenu';
-import { RemindField, type RemindChoice } from './RemindField';
+import { REMIND_LABELS, RemindField, type RemindChoice } from './RemindField';
 import { NEWER_CSS, newerFrom, type NewerItem, newerLine, type SeenThrough } from './newer-in-thread';
 
 const ICON = { size: 13, strokeWidth: 1.75 } as const;
+/** What a held letter could not bring back, said where it was. */
+const HELD_GONE = { margin: 0, fontSize: 12, lineHeight: 1.5, color: 'var(--alarm-deep, #8C3322)', overflowWrap: 'anywhere' } as const;
 
 /** Why the preview is off: the first thing missing, said as what to do (r110 mail-gap g6). */
 function seeItWhy(subject: string, body: string): string | null {
@@ -160,6 +163,12 @@ export interface HeldLetter {
   answerContext?: AnsweredLetter;
   /** A held forward comes back still a forward of that letter (r112 g5). */
   forward?: MailForward;
+  /** The files it carried, by id (r115 mail-gap g4): the bytes stay with the house. */
+  files?: HeldFile[];
+  /** The people chosen to be copied. On Resume each returns only if the thread still offers it. */
+  copied?: string[];
+  /** "Remind me if no answer", as chosen. */
+  remind?: RemindChoice;
 }
 
 export interface ComposeSheetProps {
@@ -224,6 +233,10 @@ export interface ComposeSheetProps {
      * writes it below the words; its files are copied for an owner or a manager.
      */
     forward?: MailForward;
+    /** What a held letter carried besides its words (r115 mail-gap g4). */
+    files?: HeldFile[];
+    copied?: string[];
+    remind?: RemindChoice;
   } | null;
   /** "Read it first" (r110 g2): the page brings that letter into view. */
   onReadNewer?: (letterId: string) => void;
@@ -272,8 +285,12 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
     setTo({ providerId: hit.providerId, providerName: hit.providerName, email: hit.email });
   }, [to, replyVendor, data.book]);
   // r112 g1: off by default; on, every offered person is kept until taken off.
-  const [copyOthers, setCopyOthers] = useState(false);
-  const [dropped, setDropped] = useState<string[]>([]);
+  // A held letter copies who it copied before (r115 g4), as far as the thread still offers them.
+  const [copies] = useState(() => keptCopies(prefill?.copied, prefill?.alsoTo));
+  const [copyOthers, setCopyOthers] = useState(copies.kept.length > 0);
+  const [dropped, setDropped] = useState<string[]>(() =>
+    copies.kept.length ? (prefill?.alsoTo ?? []).filter((a) => !copies.kept.includes(a)) : [],
+  );
   const answering = !!answers && (to?.providerId ?? null) === (prefill?.providerId ?? null);
   const others = answering && !draftId ? othersOnTheirLetter(prefill?.alsoTo, to?.email) : [];
   const alsoTo = others.filter((a) => !dropped.includes(a));
@@ -288,9 +305,26 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
   const [templateId, setTemplateId] = useState<string>(prefill?.templateId ?? '');
   const [send, setSend] = useState<SendState>({ kind: 'idle' });
   // Remind me if silent (r112 g3): a key on the house's clock, not part of the seal.
-  const [remind, setRemind] = useState<RemindChoice | null>(null);
+  const [remind, setRemind] = useState<RemindChoice | null>(
+    () => REMIND_LABELS.find((o) => o.choice === prefill?.remind)?.choice ?? null,
+  );
   // g6b step 3: the files this letter carries (uploaded, by id) and whether an upload is in flight.
-  const [files, setFiles] = useState<LetterFile[]>([]);
+  // A held letter's come back while the house still keeps them; one it does not is named (r115 g4).
+  const [heldFiles] = useState(() => keptFiles(prefill?.files));
+  const [files, setFiles] = useState<LetterFile[]>(heldFiles.kept);
+  const takeFiles = useCallback(
+    (next: LetterFile[]) => setFiles(next.map((f) => (f.uploadedAt ? f : { ...f, uploadedAt: Date.now() }))),
+    [],
+  );
+  // What a forward carried by itself; null until the gateway answered.
+  const [carried, setCarried] = useState<string[] | null>(null);
+  const takeForwarded = useCallback(
+    (next: LetterFile[]) => {
+      takeFiles(next);
+      setCarried(next.map((f) => f.id));
+    },
+    [takeFiles],
+  );
   const [uploading, setUploading] = useState(false);
   const [tick, setTick] = useState(0);
   const bodyRef = useRef<HTMLTextAreaElement | null>(null);
@@ -340,7 +374,7 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
   // read from the gateway's own standing, never from a grant: a staff grantee sends words only.
   const mayAttach = maySend && (standing?.basis === 'owner' || standing?.basis === 'manager');
   // A forward (r112 g5): the original's files, and the members it may go to.
-  const forwardFilesNote = useForwardFiles(forward, mayAttach, setFiles);
+  const forwardFilesNote = useForwardFiles(forward, mayAttach && !prefill?.files, takeForwarded);
   const forwardMembers = useForwardMembers(Boolean(forward) && mayAttach);
   const sendsLine = forwardSendsLine(forward, to);
   const canAsk =
@@ -385,7 +419,9 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
   // vendor, so closing it unwritten writes nothing and holds nothing (r31 walk:
   // the held "Re:" stub then came back as "Write a letter"). Its vendor is
   // compared by id: the address is only chosen once the book is read.
-  const changed = person
+  // A file is something to lose, with or without words (r115 g4). What a forward brought is not the person's.
+  const filesChanged = files.length !== (carried?.length ?? 0) || files.some((f) => !carried?.includes(f.id));
+  const written = person
     ? subject.trim() !== (prefill?.subject ?? '').trim() || words.trim() !== ''
     : replyVendor
     ? (to !== null && to.providerId !== replyVendor) ||
@@ -394,7 +430,10 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
     : (to !== null && to.email.toLowerCase() !== (base.to ?? '').toLowerCase()) ||
       subject.trim() !== base.subject.trim() ||
       words.trim() !== base.body.trim();
+  const changed = written || filesChanged;
   const dirty = !gone && changed;
+  // Closed before the book was read, the copies a resumed letter chose are still its copies.
+  const copiedNow = !copyOthers ? [] : to ? alsoTo : (prefill?.alsoTo ?? []).filter((a) => !dropped.includes(a));
   const leave = () => {
     if (dirty) onHold?.({
         to,
@@ -406,6 +445,12 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
         ...(person ? { person } : {}),
         ...(answers && prefill?.answerContext ? { answerContext: prefill.answerContext } : {}),
         ...(forward ? { forward } : {}),
+        // A forward whose files were not read yet says nothing of them, so Resume asks again.
+        ...(files.length || carried || prefill?.files
+          ? { files: files.map(({ id, name, size, uploadedAt }) => ({ id, name, size, uploadedAt: uploadedAt ?? Date.now() })) }
+          : {}),
+        ...(copiedNow.length ? { copied: copiedNow } : {}),
+        ...(remind ? { remind } : {}),
       });
     onClose();
   };
@@ -679,6 +724,11 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
           onToggle={setCopyOthers}
           onRemove={(a) => setDropped((d) => [...d, a])}
         />
+        {copies.gone.map((a) => (
+          <p key={a} role="status" data-testid="held-copy-gone" style={HELD_GONE}>
+            {a} is not offered as a copy on this thread now, so it is not copied.
+          </p>
+        ))}
 
         {/* the house's templates */}
         <div>
@@ -817,11 +867,18 @@ export function ComposeSheet({ open, onClose, onHold, onQueued, prefill, onDisca
         {mayAttach && (
           <MailFilePicker
             files={files}
-            onChange={setFiles}
+            onChange={takeFiles}
             onBusy={setUploading}
             disabled={send.kind === 'queueing' || send.kind === 'queued'}
           />
         )}
+        {heldFiles.gone
+          .filter((name) => !files.some((f) => f.name === name))
+          .map((name, i) => (
+            <p key={`${name}-${i}`} role="status" data-testid="held-file-gone" style={HELD_GONE}>
+              {name} is no longer kept. Attach it again.
+            </p>
+          ))}
 
         <InsightPicker
           insights={data.insights}

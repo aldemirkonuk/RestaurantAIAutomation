@@ -91,6 +91,80 @@ export function changedLine(
 }
 
 /* ------------------------------------------------------------------------ *
+ * A letter is held whole (r115 mail-gap g4): its files, the people copied and
+ * its reminder stay with its words. A file is held as its id, name, size and
+ * time of upload, never its bytes: the house keeps an unsent file for a day
+ * (UNSENT_FILE_KEPT_HOURS, house-letter-files.service.ts), so one older than
+ * that is named on Resume instead of restored. The server's own file and
+ * recipient checks are unchanged.
+ * ------------------------------------------------------------------------ */
+
+export interface HeldFile {
+  id: string;
+  name: string;
+  size: number;
+  uploadedAt: number;
+}
+
+/** The gateway refuses an unsent file older than this, and an hour later clears it. */
+export const HELD_FILE_KEPT_MS = 24 * 60 * 60 * 1000;
+
+/** The held files the house still keeps, and the names of those it does not. */
+export function keptFiles(files: readonly HeldFile[] | undefined, now = Date.now()): { kept: HeldFile[]; gone: string[] } {
+  const kept = (files ?? []).filter((f) => now - f.uploadedAt < HELD_FILE_KEPT_MS);
+  return { kept, gone: (files ?? []).filter((f) => !kept.includes(f)).map((f) => f.name) };
+}
+
+/**
+ * The held copies this thread still offers (ADR 0396), in the thread's own spelling, and the ones it
+ * does not. An address is only ever taken from the offer: the hold says which of them were chosen.
+ */
+export function keptCopies(copied: readonly string[] | undefined, offered: readonly string[] | undefined): { kept: string[]; gone: string[] } {
+  const norm = (a: string) => a.trim().toLowerCase();
+  const chosen = new Set((copied ?? []).map(norm));
+  const kept = (offered ?? []).filter((a) => chosen.has(norm(a)));
+  const still = new Set(kept.map(norm));
+  return { kept, gone: (copied ?? []).filter((a) => !still.has(norm(a))) };
+}
+
+/**
+ * The answer a held reply resumes on: the letter it was written to, with what the thread says NOW
+ * about newer letters (r110 g2) and about who may be copied. When the thread would answer a newer
+ * letter than the held one, only people offered on both stay offered: the gateway checks the held
+ * letter's own list. With no reading of the thread, nobody is offered.
+ */
+export function resumedAnswer(held: MailAnswer, now: MailAnswer | null): MailAnswer {
+  const then = held.alsoTo ?? [];
+  const alsoTo =
+    now?.answers === held.answers ? now.alsoTo : now?.alsoTo?.filter((a) => keptCopies([a], then).kept.length > 0);
+  return { ...held, seenThrough: now?.seenThrough ?? held.seenThrough, alsoTo: alsoTo?.length ? alsoTo : undefined };
+}
+
+/** A held letter's quoted line, with its files said: a letter may be nothing but a file. */
+export function heldLetterLine(h: Pick<HeldLetter, 'subject' | 'body' | 'files'>, line = heldLine(h.subject, h.body)): string {
+  const n = h.files?.length ?? 0;
+  return [line, n ? `${n} ${n === 1 ? 'file' : 'files'} attached` : ''].filter(Boolean).join(' · ');
+}
+
+const isHeldFile = (f: unknown): f is HeldFile => {
+  const v = f as Partial<HeldFile> | null;
+  return !!v && typeof v.id === 'string' && !!v.id && typeof v.name === 'string' && Number.isFinite(v.size) && Number.isFinite(v.uploadedAt);
+};
+
+/** Words read back from storage, with a misshapen file, copy or reminder left out. A hold from before they were kept is untouched. */
+function soundWords<W>(words: W): W {
+  const { files, copied, remind, ...rest } = words as Record<string, unknown>;
+  return {
+    ...rest,
+    ...(Array.isArray(files)
+      ? { files: files.filter(isHeldFile).map(({ id, name, size, uploadedAt }) => ({ id, name, size, uploadedAt })) }
+      : {}),
+    ...(Array.isArray(copied) ? { copied: copied.filter((a) => typeof a === 'string') } : {}),
+    ...(typeof remind === 'string' ? { remind } : {}),
+  } as W;
+}
+
+/* ------------------------------------------------------------------------ *
  * A half-written reply stays on its own thread (r109 mail-gap g2).
  *
  * "Write a letter" holds its words under 'new'. A reply used to land there too,
@@ -146,7 +220,7 @@ export function readReplyHolds<W, A>(userId: string, restaurantId: string, now =
       if (k.startsWith(mine) && k.length > mine.length) {
         try {
           const v = JSON.parse(s.getItem(k) ?? 'null') as ReplyHold<W, A> | null;
-          if (v && typeof v.at === 'number' && now - v.at < REPLY_HOLD_MS && v.at <= now && v.words && v.answer) keep = v;
+          if (v && typeof v.at === 'number' && now - v.at < REPLY_HOLD_MS && v.at <= now && v.words && v.answer) keep = { ...v, words: soundWords(v.words) };
         } catch {
           keep = null;
         }
