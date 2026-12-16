@@ -303,6 +303,14 @@ export class InventoryController {
     }
   }
 
+  @Get(":restaurantId/readiness")
+  @ApiOperation({
+    summary: "Goods with no par and vendors with no email (exact counts)",
+  })
+  async getHouseReadiness(@Param("restaurantId") restaurantId: string) {
+    return this.inventoryService.getHouseReadiness(restaurantId);
+  }
+
   @Get(":restaurantId/summary")
   @ApiOperation({ summary: "Get inventory summary statistics" })
   @ApiResponse({ status: 200, type: InventorySummaryResponseDto })

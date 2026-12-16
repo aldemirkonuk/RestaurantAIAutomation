@@ -1,3 +1,4 @@
+import { readHouseReadiness } from "./house-readiness";
 import {
   Injectable,
   Logger,
@@ -1882,6 +1883,11 @@ export class InventoryService {
     }
 
     return { status, inventoryId, costKept };
+  }
+
+  /** r115 onb-7: goods with no par and vendors with no address, for "Will the house run tonight?". */
+  async getHouseReadiness(restaurantId: string) {
+    return readHouseReadiness(this.dbService.getClient(), restaurantId);
   }
 
   async getInventorySummary(restaurantId: string) {

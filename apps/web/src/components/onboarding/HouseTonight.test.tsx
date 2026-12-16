@@ -6,14 +6,19 @@ import { render, screen, waitFor, cleanup } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { getPosStatus, getUnresolvedLines } = vi.hoisted(() => ({ getPosStatus: vi.fn(), getUnresolvedLines: vi.fn() }))
-vi.mock('../../services/api/posHub', () => ({ getPosStatus, getUnresolvedLines }))
+const { getPosStatus, getUnresolvedLines, getHouseReadiness } = vi.hoisted(() => ({
+  getPosStatus: vi.fn(),
+  getUnresolvedLines: vi.fn(),
+  getHouseReadiness: vi.fn(),
+}))
+vi.mock('../../services/api/posHub', () => ({ getPosStatus, getUnresolvedLines, getHouseReadiness }))
 
 import { HouseTonight } from './HouseTonight'
 
 const NOW = Date.parse('2026-12-11T12:00:00Z')
 const ago = (h: number) => new Date(NOW - h * 3600_000).toISOString()
 const queue = (distinct_items: number, truncated = false) => ({ summary: { distinct_items, open_lines: 9999, truncated }, items: [] })
+const ready = (over: Record<string, number> = {}) => ({ goodsWithoutPar: 0, vendorsWithoutEmail: 0, goodsOnThoseVendors: 0, ...over })
 const status = (latest: string | null) => ({ sources: [{ source: 'simpos', latest }] })
 
 beforeEach(() => {
@@ -21,6 +26,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: NOW })
   getPosStatus.mockResolvedValue(status(ago(5)))
   getUnresolvedLines.mockResolvedValue(queue(0))
+  getHouseReadiness.mockResolvedValue(ready())
 })
 afterEach(() => {
   cleanup()
@@ -28,7 +34,9 @@ afterEach(() => {
 })
 
 const page = () => render(<MemoryRouter><HouseTonight houseId="house-1" /></MemoryRouter>)
-const lines = () => screen.getAllByRole('listitem').map((li) => li.textContent)
+const everyLine = () => screen.getAllByRole('listitem').map((li) => li.textContent)
+// The first two lines are the till's; the pars and emails lines are tested on their own below.
+const lines = () => everyLine().slice(0, 2)
 
 describe('HouseTonight', () => {
   it('ticks a till that sent a sale in the last 2 days and a queue that is empty', async () => {
@@ -122,5 +130,54 @@ describe('HouseTonight', () => {
     page()
     expect(await screen.findByText(/The till has sent no sale in the last 2 days\./)).toBeInTheDocument()
     expect(screen.queryByText(/The till sent a sale/)).toBeNull()
+  })
+})
+
+describe('HouseTonight lines 3 and 4 (r115 onb-7)', () => {
+  it('[REVERT-FAILS] ticks every good has a par and every vendor has an email when the server counts none', async () => {
+    page()
+    await waitFor(() => expect(everyLine().slice(2)).toEqual(['✓Every good has a par.', '✓Every vendor your goods come from has an email.']))
+    expect(getHouseReadiness).toHaveBeenCalledWith('house-1')
+  })
+
+  it('[REVERT-FAILS] says how many goods have no par and links to Inventory; the count is the server total', async () => {
+    getHouseReadiness.mockResolvedValue(ready({ goodsWithoutPar: 17 }))
+    page()
+    await screen.findByText(/17 goods have no par/)
+    expect(screen.getByRole('link', { name: 'Set the pars' })).toHaveAttribute('href', '/inventory')
+    expect(everyLine()[2]).toMatch(/^○/)
+  })
+
+  it('[REVERT-FAILS] says how many vendors have no email, with the goods behind them, and links to Vendors', async () => {
+    getHouseReadiness.mockResolvedValue(ready({ vendorsWithoutEmail: 2, goodsOnThoseVendors: 5 }))
+    page()
+    await screen.findByText(/2 vendors have no email, so an order to them cannot be sent \(5 goods\)\./)
+    expect(screen.getByRole('link', { name: 'Add the emails' })).toHaveAttribute('href', '/vendors')
+  })
+
+  it('says it in the singular for one', async () => {
+    getHouseReadiness.mockResolvedValue(ready({ goodsWithoutPar: 1, vendorsWithoutEmail: 1, goodsOnThoseVendors: 1 }))
+    page()
+    await screen.findByText(/1 good has no par, so it is never called low\./)
+    expect(screen.getByText(/1 vendor has no email, so an order to it cannot be sent \(1 good\)\./)).toBeTruthy()
+  })
+
+  it('a failed read says it could not check, on both lines, and ticks neither', async () => {
+    getHouseReadiness.mockRejectedValue(new Error('503'))
+    page()
+    await waitFor(() => expect(everyLine().slice(2)).toEqual(['–We could not check this just now.', '–We could not check this just now.']))
+  })
+
+  it('an answer that is not counts is a failed read, never a tick', async () => {
+    getHouseReadiness.mockResolvedValue({ goodsWithoutPar: null, vendorsWithoutEmail: 'x' })
+    page()
+    await waitFor(() => expect(everyLine().slice(2)).toEqual(['–We could not check this just now.', '–We could not check this just now.']))
+  })
+
+  it('a house with no till still sees them', async () => {
+    getPosStatus.mockResolvedValue({ sources: [] })
+    getHouseReadiness.mockResolvedValue(ready({ goodsWithoutPar: 3 }))
+    page()
+    await screen.findByText(/3 goods have no par/)
   })
 })
