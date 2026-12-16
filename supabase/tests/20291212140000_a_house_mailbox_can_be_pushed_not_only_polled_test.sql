@@ -10,6 +10,10 @@
 --   P4  a revoked grant is never named, even for its own mailbox.
 --   P5  one mailbox watched by two houses' grants names both, each its own house.
 --   P7  a watch row whose house is not its grant's house names nothing.
+--   P8  a watch written over with another address starts with no pushes seen; a
+--       renewal of the same mailbox keeps them.
+--   P9  a new consent, a revoke and a house change each end the grant's watch; a
+--       token refresh does not.
 --   P6  a mixed-case address is refused by the table; anon cannot call the function.
 
 begin;
@@ -64,11 +68,11 @@ begin
   if n <> 0 then raise exception 'P4 FAIL: a revoked grant was named'; end if;
   raise notice 'P4 PASS';
 
-  insert into public.house_inbox_watches (connection_id, restaurant_id, account_email)
-    values ('f8500000-0000-4000-8000-000000000003', 'f8000000-0000-4000-8000-00000000000a', 'x@y.test')
-    on conflict (connection_id) do nothing;
+  -- Coming back from revoked takes the old watch row with it (P9), so it is made again.
   update public.integration_oauth_connections set revoked_at = null where id = 'f8500000-0000-4000-8000-000000000003';
-  update public.house_inbox_watches set account_email = 'shared@both.test' where connection_id = 'f8500000-0000-4000-8000-000000000003';
+  insert into public.house_inbox_watches (connection_id, restaurant_id, account_email)
+    values ('f8500000-0000-4000-8000-000000000003', 'f8000000-0000-4000-8000-00000000000a', 'shared@both.test')
+    on conflict (connection_id) do update set account_email = excluded.account_email;
   select count(*) into n from public.house_inbox_push_seen('shared@both.test', 200);
   if n <> 2 then raise exception 'P5 FAIL: two houses watching one mailbox gave %', n; end if;
   if exists (select 1 from public.house_inbox_push_seen('shared@both.test', 201) s
@@ -95,6 +99,42 @@ begin
     raise exception 'P6 FAIL: anon may call house_inbox_push_seen';
   end if;
   raise notice 'P6 PASS';
+
+  -- P8: house A's grant, seen up to 130 (P3). Renewed for the same mailbox, then for another.
+  insert into public.house_inbox_watches as w (connection_id, restaurant_id, account_email, watch_history_id, watch_expires_at)
+    values ('f8500000-0000-4000-8000-000000000001', 'f8000000-0000-4000-8000-00000000000a', 'orders@house-a.test', 131, now() + interval '7 days')
+    on conflict (connection_id) do update set account_email = excluded.account_email, watch_history_id = excluded.watch_history_id;
+  select fresh into r from public.house_inbox_push_seen('orders@house-a.test', 130);
+  if r.fresh is not false then raise exception 'P8 FAIL: a renewal forgot the pushes seen'; end if;
+  insert into public.house_inbox_watches as w (connection_id, restaurant_id, account_email, watch_history_id, watch_expires_at)
+    values ('f8500000-0000-4000-8000-000000000001', 'f8000000-0000-4000-8000-00000000000a', 'new@house-a.test', 5, now() + interval '7 days')
+    on conflict (connection_id) do update set account_email = excluded.account_email, watch_history_id = excluded.watch_history_id;
+  if (select last_push_at from public.house_inbox_watches where connection_id = 'f8500000-0000-4000-8000-000000000001') is not null then
+    raise exception 'P8 FAIL: another mailbox kept the last push';
+  end if;
+  select fresh into r from public.house_inbox_push_seen('new@house-a.test', 6);
+  if r.fresh is not true then raise exception 'P8 FAIL: another mailbox''s first push was a replay'; end if;
+  raise notice 'P8 PASS';
+
+  -- P9
+  update public.integration_oauth_connections set access_token_encrypted = 'x', token_expires_at = now(), updated_at = now()
+   where id = 'f8500000-0000-4000-8000-000000000001';
+  if not exists (select 1 from public.house_inbox_watches where connection_id = 'f8500000-0000-4000-8000-000000000001') then
+    raise exception 'P9 FAIL: a token refresh ended the watch';
+  end if;
+  insert into public.mcp_seal_challenges (id, actor_user_id, restaurant_id, tool_name, subject_kind, subject_id, args_hash, token_hash, expires_at)
+    values ('f8600000-0000-4000-8000-000000000001', 'f8400000-0000-4000-8000-000000000001', 'f8000000-0000-4000-8000-00000000000a',
+            'push-test', 'integration_grant', 'f8600000-0000-4000-8000-000000000002', repeat('a', 64), 'push-test-token', now() + interval '1 minute');
+  insert into public.integration_consent_receipts (seal_id, user_id, restaurant_id, integration_id, disclosure_digest, disclosure_snapshot)
+    values ('f8600000-0000-4000-8000-000000000001', 'f8400000-0000-4000-8000-000000000001', 'f8000000-0000-4000-8000-00000000000a', 'gmail_read', repeat('a', 64), '{}');
+  update public.integration_oauth_connections set consent_receipt_id = 'f8600000-0000-4000-8000-000000000001'
+   where id = 'f8500000-0000-4000-8000-000000000001';
+  update public.integration_oauth_connections set revoked_at = now() where id = 'f8500000-0000-4000-8000-000000000003';
+  update public.integration_oauth_connections set restaurant_id = 'f8000000-0000-4000-8000-00000000000a'
+   where id = 'f8500000-0000-4000-8000-000000000002';
+  select string_agg(connection_id::text, ', ') into r from public.house_inbox_watches where connection_id::text like 'f8500000%';
+  if r.string_agg is not null then raise exception 'P9 FAIL: a watch outlived its grant: %', r; end if;
+  raise notice 'P9 PASS';
 end $$;
 
 rollback;

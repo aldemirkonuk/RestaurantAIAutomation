@@ -92,6 +92,48 @@ $$;
 REVOKE ALL ON FUNCTION public.house_inbox_push_seen(TEXT, BIGINT) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.house_inbox_push_seen(TEXT, BIGINT) TO service_role;
 
+-- A history id and an expiry belong to ONE mailbox's watch. When a grant is
+-- revoked, consented again (which may be another Google account: a read grant
+-- stores no address, but every consent writes a new receipt) or moved to another
+-- house, its watch row goes, so nothing of the old mailbox judges the new one and
+-- the gateway registers a fresh watch. A token refresh changes none of these.
+CREATE OR REPLACE FUNCTION public.house_inbox_watch_ends_with_its_grant()
+RETURNS trigger LANGUAGE plpgsql SECURITY INVOKER SET search_path = public, pg_temp
+AS $$
+BEGIN
+  DELETE FROM public.house_inbox_watches w WHERE w.connection_id = NEW.id;
+  RETURN NULL;
+END $$;
+DROP TRIGGER IF EXISTS house_inbox_watch_ends_with_its_grant ON public.integration_oauth_connections;
+CREATE TRIGGER house_inbox_watch_ends_with_its_grant
+  AFTER UPDATE ON public.integration_oauth_connections
+  FOR EACH ROW
+  WHEN (OLD.revoked_at IS DISTINCT FROM NEW.revoked_at
+     OR OLD.restaurant_id IS DISTINCT FROM NEW.restaurant_id
+     OR OLD.consent_receipt_id IS DISTINCT FROM NEW.consent_receipt_id)
+  EXECUTE FUNCTION public.house_inbox_watch_ends_with_its_grant();
+
+-- The same rule on the row itself: a watch written over with another address or
+-- house starts with no pushes seen. A renewal of the same mailbox keeps them.
+CREATE OR REPLACE FUNCTION public.house_inbox_watch_restarts_for_another_mailbox()
+RETURNS trigger LANGUAGE plpgsql SECURITY INVOKER SET search_path = public, pg_temp
+AS $$
+BEGIN
+  NEW.push_history_id := NULL;
+  NEW.last_push_at := NULL;
+  RETURN NEW;
+END $$;
+DROP TRIGGER IF EXISTS house_inbox_watch_restarts_for_another_mailbox ON public.house_inbox_watches;
+CREATE TRIGGER house_inbox_watch_restarts_for_another_mailbox
+  BEFORE UPDATE ON public.house_inbox_watches
+  FOR EACH ROW
+  WHEN (OLD.account_email IS DISTINCT FROM NEW.account_email
+     OR OLD.restaurant_id IS DISTINCT FROM NEW.restaurant_id)
+  EXECUTE FUNCTION public.house_inbox_watch_restarts_for_another_mailbox();
+
+REVOKE ALL ON FUNCTION public.house_inbox_watch_ends_with_its_grant() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.house_inbox_watch_restarts_for_another_mailbox() FROM PUBLIC, anon, authenticated;
+
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_class WHERE oid = 'public.house_inbox_watches'::regclass AND relrowsecurity) THEN
