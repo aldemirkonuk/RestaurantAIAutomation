@@ -27,6 +27,12 @@
  * - the lines that leave any allergen unstated are named (allergensUnstatedBy),
  *   so a sheet can say which ingredients stop "free of" being said, instead of
  *   saying nothing and reading as allergen-free;
+ * - through a made line, the good inside it that states nothing is named, not
+ *   the batch (r111 inventory g5): allergensUnstatedGoods carries
+ *   {name, via, inventoryId} for the deepest good, via the made line on this
+ *   recipe; allergensUnstatedBy keeps the plain words ("Gin (in House infused
+ *   gin)") for older callers. A batch that could not be read is named itself,
+ *   `unread`; a batch with no lines is named itself, as before;
  * - a made line (r110 g2) counts `qtyBase / yield` of its component's batch,
  *   in the batch's unit only; its allergens are the batch's, no yield needed.
  */
@@ -104,12 +110,30 @@ export interface ServeFigure {
   missing: string[];
 }
 
+/** A good that leaves at least one allergen not stated; `via` is the made line on this recipe it sits in. */
+export interface UnstatedGood {
+  name: string;
+  via?: string;
+  /** The good to open; absent when it is not linked to the shelf. */
+  inventoryId?: string;
+  /** True when what the made line holds could not be read (a loop, too deep, or not this house's). */
+  unread?: true;
+}
+
+/** The plain words for one unstated good, as older callers read them. */
+export function unstatedWords(g: UnstatedGood): string {
+  const said = [g.via ? `in ${g.via}` : null, g.unread ? "could not be read" : null].filter(Boolean);
+  return said.length ? `${g.name} (${said.join(", ")})` : g.name;
+}
+
 export interface ServeNutrition {
   figures: Record<FigureKey, ServeFigure>;
   notCounted: Array<{ label: string; why: string }>;
   allergens: Record<Allergen, AllergenStatus>;
-  /** Labels of the lines that leave at least one allergen not stated, in recipe order. */
+  /** unstatedWords of each allergensUnstatedGoods entry, in recipe order: the plain form. */
   allergensUnstatedBy: string[];
+  /** The goods that leave at least one allergen not stated, the deepest through a made line, in recipe order. */
+  allergensUnstatedGoods: UnstatedGood[];
   /** Lines counted in at least one figure, of all lines. */
   counted: number;
   of: number;
@@ -183,6 +207,16 @@ function leavesAllergenUnstated(l: NutritionLineInput): boolean {
     const s = l.allergens.find((x) => x.allergen === a)?.status;
     return s !== "contains" && s !== "may_contain" && s !== "free";
   });
+}
+
+/** Who a line's unstated allergens come from: the good itself, or the goods inside its batch. */
+function unstatedGoodsOf(l: NutritionLineInput): UnstatedGood[] {
+  if (l.role !== "made") return [{ name: l.label, ...(l.role === "stocked" && l.inventoryId ? { inventoryId: l.inventoryId } : {}) }];
+  const batch = l.component?.batch;
+  if (!batch) return [{ name: l.label, unread: true }];
+  const inner = batch.allergensUnstatedGoods ?? [];
+  // A batch with no lines states nothing, yet names no good: the batch is the one to fill.
+  return inner.length ? inner.map((g) => ({ ...g, via: l.label })) : [{ name: l.label }];
 }
 
 function allergenOf(lines: NutritionLineInput[], a: Allergen): AllergenStatus {
@@ -267,9 +301,14 @@ export function serveNutrition(lines: NutritionLineInput[], yieldServes: number)
     Allergen,
     AllergenStatus
   >;
-  const allergensUnstatedBy = [...new Set(lines.filter(leavesAllergenUnstated).map((l) => l.label))];
+  const seen = new Set<string>();
+  const allergensUnstatedGoods = lines.filter(leavesAllergenUnstated).flatMap(unstatedGoodsOf).filter((g) => {
+    const key = unstatedWords(g);
+    return seen.has(key) ? false : (seen.add(key), true);
+  });
+  const allergensUnstatedBy = allergensUnstatedGoods.map(unstatedWords);
   const through = lines
     .filter((l) => l.role === "made" && l.component && l.component.batch)
     .map((l) => ({ label: l.label, componentName: l.component!.name }));
-  return { figures, notCounted, allergens, allergensUnstatedBy, counted: usedLines.size, of: lines.length, through };
+  return { figures, notCounted, allergens, allergensUnstatedBy, allergensUnstatedGoods, counted: usedLines.size, of: lines.length, through };
 }

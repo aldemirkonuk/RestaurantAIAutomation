@@ -115,12 +115,16 @@ describe("a made line carries its component's nutrition (r110 inventory g2)", ()
     rows.recipe_lines.push(line("s2", V_SYRUP, HOUSE_A, 2, "Lemon juice", null, { role: "untracked", qty_base: 1000, base_unit: "ml10" }));
     const w = await sheet(rows);
     expect(w.figures.sugarsG).toEqual({ value: 28.57, atLeast: true, missing: ["Lemon juice in Simple syrup"] });
-    expect(w.allergensUnstatedBy).toEqual(["House syrup"]);
+    expect(w.allergensUnstatedBy).toEqual(["Lemon juice (in House syrup)"]);
+    expect(w.allergensUnstatedGoods).toEqual([{ name: "Lemon juice", via: "House syrup" }]);
     expect(w.allergens.gluten).toBe("not_stated");
   });
 
   it("the list's allergen column says exactly what the sheet says", async () => {
-    for (const rows of [house(), takes(house(), { component_dish_id: ORGEAT, label: "House orgeat" }), takes(house(), { component_dish_id: BATCH, label: "Sour batch", qty_base: 1000 })]) {
+    const lemon = house();
+    lemon.recipe_lines.push(line("s2", V_SYRUP, HOUSE_A, 2, "Lemon juice", null, { role: "untracked", qty_base: 1000, base_unit: "ml10" }));
+    expect((await listRow(lemon)).unstatedBy).toEqual(["Lemon juice (in House syrup)"]);
+    for (const rows of [lemon, house(), takes(house(), { component_dish_id: ORGEAT, label: "House orgeat" }), takes(house(), { component_dish_id: BATCH, label: "Sour batch", qty_base: 1000 })]) {
       const w = await sheet(rows);
       const row = await listRow(rows);
       expect(row).toEqual({ readable: true, status: w.allergens, unstatedBy: w.allergensUnstatedBy });
@@ -151,7 +155,7 @@ describe("a made line carries its component's nutrition (r110 inventory g2)", ()
     const w = await sheet(rows);
     expect(w.readable).toBe(true);
     expect(w.allergens.tree_nuts).toBe("contains");
-    expect(w.allergensUnstatedBy).toEqual(["House syrup"]);
+    expect(w.allergensUnstatedBy).toEqual(["Syrup (in House syrup, could not be read)"]);
   });
 
   it("a failed component read makes the sheet and the list row unread, never free", async () => {

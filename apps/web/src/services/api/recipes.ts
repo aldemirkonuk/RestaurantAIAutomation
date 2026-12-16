@@ -134,6 +134,14 @@ export interface ServeFigure {
   missing: string[];
 }
 
+/** recipe-nutrition.ts UnstatedGood. */
+export interface UnstatedGood {
+  name: string;
+  via?: string;
+  inventoryId?: string;
+  unread?: true;
+}
+
 /** recipes.service.ts WhatIsIn. */
 export type WhatIsIn =
   | {
@@ -145,8 +153,14 @@ export type WhatIsIn =
       figures: Record<ServeFigureKey, ServeFigure> & { alcoholMl?: ServeFigure };
       notCounted: Array<{ label: string; why: string }>;
       allergens: Record<string, 'contains' | 'may_contain' | 'free' | 'not_stated'>;
-      /** Lines that leave an allergen unstated; absent from an older gateway. */
+      /** Lines that leave an allergen unstated, in plain words; absent from an older gateway. */
       allergensUnstatedBy?: string[];
+      /**
+       * The goods behind allergensUnstatedBy: through a made line, the good
+       * inside it, `via` that line (r111 inventory g5). Absent from an older
+       * gateway, and then the plain words are said.
+       */
+      allergensUnstatedGoods?: UnstatedGood[];
     }
   | { readable: false; sentence: string };
 
