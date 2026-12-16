@@ -417,6 +417,8 @@ describe("AuthService#resetPassword — hashed token, atomic single use (AC-06)"
     const { svc, db, gmail } = world();
     db.tables.password_resets = [];
     await svc.requestPasswordReset("ada@x.com", "1.2.3.4");
+    // R11-04: the row and the mail are written after the answer returns.
+    await flushMail();
     expect(db.tables.password_resets).toHaveLength(1);
     const row = db.tables.password_resets[0];
     // The column default (now() + 1 hour) is the database's, not the stub's.
