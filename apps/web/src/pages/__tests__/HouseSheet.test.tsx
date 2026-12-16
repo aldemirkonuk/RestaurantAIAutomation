@@ -15,12 +15,13 @@ const { bulkCreateInventoryItems, fetchProviders } = vi.hoisted(() => ({
 
 vi.mock('../../contexts/AuthContext', () => ({ useAuth: () => ({ user: { role: auth.role, restaurantId: auth.houseId } }) }))
 vi.mock('../../components/brand/BrandMark', () => ({ BrandMark: () => <span>Mudavym</span> }))
-vi.mock('../../services/api/inventory', () => ({ bulkCreateInventoryItems }))
+vi.mock('../../services/api/inventory', () => ({ bulkCreateInventoryItems, fetchRecentSheets: async () => [] }))
 vi.mock('../../hooks/queries/useHouseCurrencyCode', () => ({ useHouseCurrencyCode: () => money.code }))
 vi.mock('../../services/api/providers', () => ({ fetchProviders }))
 vi.mock('../../services/api/client', () => ({
   getActiveRestaurantId: () => auth.stored,
   getErrorStatus: (e: any) => e?.response?.status ?? null,
+  isUnconfirmedWrite: () => false,
 }))
 vi.mock('../../services/api/vendors', () => ({
   addCustomProvider: vi.fn(),

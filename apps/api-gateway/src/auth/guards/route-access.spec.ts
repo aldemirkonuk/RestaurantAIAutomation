@@ -189,6 +189,7 @@ describe("no route's access changed except as decided (ADR 0164)", () => {
       "house/house-counter.controller.ts",
       "house/house-day.controller.ts",
       "inventory-ledger/inventory-ledger.controller.ts",
+      "inventory/goods-imports.controller.ts",
       "pos-hub/pos-hub.controller.ts",
       "price-index/price-index.controller.ts",
       "procurement/documents/credits.controller.ts",
