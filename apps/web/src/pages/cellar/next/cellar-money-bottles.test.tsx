@@ -133,8 +133,8 @@ describe("a bottle's leaf says whose money each price is", () => {
       }),
     );
     const facts = screen.getByTestId('bottle-leaf-fact-set');
-    await waitFor(() => expect(within(facts).getByText('₺650.00')).toBeInTheDocument());
-    expect(within(facts).getByText('₺140.00')).toBeInTheDocument();
+    await waitFor(() => expect(within(facts).getByText('₺650,00')).toBeInTheDocument());
+    expect(within(facts).getByText('₺140,00')).toBeInTheDocument();
     const avg = within(facts).getByText('Market average (bottle)').nextElementSibling!;
     expect(avg).toHaveTextContent('62.00 (currency not stated)');
     expect(document.body.textContent).toContain('70.00 (currency not stated)');
