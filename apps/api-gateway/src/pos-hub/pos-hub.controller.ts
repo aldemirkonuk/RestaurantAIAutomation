@@ -352,7 +352,7 @@ export class PosHubController {
   @ApiOperation({
     summary: "Record sale units for many mappings in one pass",
     description:
-      "Body: { items: [{ mapping_id, sale_unit }] }. Each entry is applied independently — one bad id does not discard the rest — and the response reports per-entry ok/error. Only 'glass' and 'bottle' are accepted; the value written is the one sent, never derived.",
+      "Body: { items: [{ mapping_id, sale_unit, sale_volume_ml? }] }. sale_volume_ml is 10 to 30000 ml, null clears it, and leaving it out keeps what is stored. Each entry is applied independently — one bad id does not discard the rest — and the response reports per-entry ok/error. Only 'glass' and 'bottle' are accepted; the value written is the one sent, never derived.",
   })
   async setSaleUnitBatch(
     @Param("restaurantId") restaurantId: string,

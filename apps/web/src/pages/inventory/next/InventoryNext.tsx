@@ -1520,12 +1520,7 @@ export default function InventoryNext() {
             isOpen
             onClose={() => setPanel(null)}
             restaurantId={data.rid ?? undefined}
-            inventory={(rows ?? []).map((r) => ({
-              id: r.id,
-              wineName: r.name ?? undefined,
-              bottleSizeMl: r.bottleSizeMl,
-              pourSizeMl: r.pourMl,
-            }))}
+            inventory={data.rawItems}
             onChanged={refreshStock}
           />
         </PanelSuspense>
