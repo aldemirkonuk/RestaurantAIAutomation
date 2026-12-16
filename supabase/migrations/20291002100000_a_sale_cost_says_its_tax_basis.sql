@@ -19,8 +19,16 @@
 -- states, and only when:
 --   * cost_at_sale > 0 (a void is zeroed and states nothing);
 --   * cost_basis is a paper's word: invoice_lot_wac, pour_lot_wac,
---     invoice_restated, costed_after_sale. A partial, agreed, last-purchase or
---     ledger-draw cost was not read from a paper, so it states nothing;
+--     invoice_restated, costed_after_sale. A partial, agreed or last-purchase
+--     cost was not read from a paper, so it states nothing;
+--   * a whole bottle priced from its ledger row (ledger_lot_draw) states the
+--     stamp of the one order it names, and only when its unit cost IS the cost
+--     that order's paper settled (within 0.0001, ledgerUnitCost's own rounding).
+--     restate_sale_cost never touches a draw, so without this no bottle sale
+--     could ever say its basis (r115 inventory-1);
+--   * a shelf average (invoice_lot_wac, pour_lot_wac) with no parts kept (booked
+--     before r109, or over more than 20 lots) states nothing: the order it
+--     names is the lot drawn first, not the only one in the average;
 --   * every part is invoiced, and every order has a stated stamp, all equal.
 -- Anything else is NULL, "not stated". Mixed bases are NULL, never a guess.
 --
@@ -67,7 +75,8 @@ CREATE OR REPLACE FUNCTION public.sale_cost_tax_basis_of(
   p_cost_at_sale numeric,
   p_cost_basis text,
   p_cost_parts jsonb,
-  p_source_order_id uuid
+  p_source_order_id uuid,
+  p_cost_unit_at_sale numeric
 ) RETURNS text
 LANGUAGE sql
 STABLE
@@ -80,6 +89,7 @@ AS $$
     UNION ALL
     SELECT p_source_order_id, true
      WHERE p_cost_parts IS NULL
+       AND p_cost_basis IN ('invoice_restated', 'costed_after_sale', 'ledger_lot_draw')
   ), stamped AS (
     SELECT o.order_id, o.invoiced,
            (SELECT r.cost_tax_basis
@@ -88,13 +98,15 @@ AS $$
                AND r.inventory_id = p_inventory_id
                AND r.source_order_id = o.order_id
                AND r.new_cost_provenance = 'invoice'
+               AND (p_cost_basis <> 'ledger_lot_draw'
+                    OR abs(r.new_unit_cost - p_cost_unit_at_sale) < 0.0001)
              ORDER BY r.created_at DESC, r.id DESC
              LIMIT 1) AS basis
       FROM orders o
   )
   SELECT CASE
            WHEN coalesce(p_cost_at_sale, 0) > 0
-            AND p_cost_basis IN ('invoice_lot_wac', 'pour_lot_wac', 'invoice_restated', 'costed_after_sale')
+            AND p_cost_basis IN ('invoice_lot_wac', 'pour_lot_wac', 'invoice_restated', 'costed_after_sale', 'ledger_lot_draw')
             AND count(*) > 0
             AND bool_and(order_id IS NOT NULL AND invoiced AND basis IS NOT NULL)
             AND count(DISTINCT basis) = 1
@@ -103,7 +115,7 @@ AS $$
     FROM stamped;
 $$;
 
-COMMENT ON FUNCTION public.sale_cost_tax_basis_of(uuid, uuid, numeric, text, jsonb, uuid) IS
+COMMENT ON FUNCTION public.sale_cost_tax_basis_of(uuid, uuid, numeric, text, jsonb, uuid, numeric) IS
   'r114 inventory-3: the one tax basis every order a sale was costed over states on its newest invoice settlement of the good, or NULL.';
 
 CREATE OR REPLACE FUNCTION public.sale_cost_says_its_tax_basis()
@@ -114,7 +126,7 @@ AS $$
 BEGIN
   NEW.cost_tax_basis := public.sale_cost_tax_basis_of(
     NEW.restaurant_id, NEW.inventory_id, NEW.cost_at_sale, NEW.cost_basis,
-    NEW.cost_parts, NEW.cost_source_order_id);
+    NEW.cost_parts, NEW.cost_source_order_id, NEW.cost_unit_at_sale);
   RETURN NEW;
 END;
 $$;
@@ -122,7 +134,7 @@ $$;
 DROP TRIGGER IF EXISTS sale_cost_says_its_tax_basis ON public.wine_consumption_log;
 CREATE TRIGGER sale_cost_says_its_tax_basis
   BEFORE INSERT OR UPDATE OF cost_at_sale, cost_basis, cost_parts, cost_source_order_id,
-                             inventory_id, restaurant_id, cost_tax_basis
+                             cost_unit_at_sale, inventory_id, restaurant_id, cost_tax_basis
   ON public.wine_consumption_log
   FOR EACH ROW EXECUTE FUNCTION public.sale_cost_says_its_tax_basis();
 
@@ -155,7 +167,7 @@ CREATE TRIGGER settled_stamp_reaches_its_sales
   AFTER INSERT OR UPDATE OF cost_tax_basis ON public.inventory_lot_revaluations
   FOR EACH ROW EXECUTE FUNCTION public.settled_stamp_reaches_its_sales();
 
-REVOKE ALL ON FUNCTION public.sale_cost_tax_basis_of(uuid, uuid, numeric, text, jsonb, uuid) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.sale_cost_tax_basis_of(uuid, uuid, numeric, text, jsonb, uuid, numeric) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.sale_cost_says_its_tax_basis() FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.settled_stamp_reaches_its_sales() FROM PUBLIC, anon, authenticated;
 

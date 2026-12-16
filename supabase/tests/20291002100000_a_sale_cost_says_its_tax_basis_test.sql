@@ -104,6 +104,29 @@ update public.wine_consumption_log
  where id = '00000000-0000-4000-8000-000000000004';
 insert into _t select 'T10', pg_temp.basis(4) = 'net', coalesce(pg_temp.basis(4), 'null');
 
+-- r115 inventory-1. Here o1's paper settled 10 net, o2's 12 net; o3's 11 is unstamped.
+insert into public.wine_consumption_log (id, restaurant_id, inventory_id, cost_at_sale, cost_unit_at_sale, cost_basis, cost_parts, cost_parts_capped, cost_source_order_id) values
+  -- two bottles drawn at o1's settled cost, from the one lot they name
+  ('00000000-0000-4000-8000-000000000009', pg_temp.fx('a'), pg_temp.fx('gin'), 20, 10, 'ledger_lot_draw', null, false, pg_temp.fx('o1')),
+  -- drawn at the estimate, before o1's paper: not the paper's figure
+  ('00000000-0000-4000-8000-000000000010', pg_temp.fx('a'), pg_temp.fx('gin'), 9.5, 9.5, 'ledger_lot_draw', null, false, pg_temp.fx('o1')),
+  -- split across lots: names no order
+  ('00000000-0000-4000-8000-000000000011', pg_temp.fx('a'), pg_temp.fx('gin'), 22, 11, 'ledger_lot_draw', null, false, null),
+  -- an average over more than 20 lots, naming only the first one drawn
+  ('00000000-0000-4000-8000-000000000012', pg_temp.fx('a'), pg_temp.fx('gin'), 10, 10, 'invoice_lot_wac', null, true, pg_temp.fx('o1')),
+  -- drawn at o3's settled cost, whose paper has not said
+  ('00000000-0000-4000-8000-000000000013', pg_temp.fx('a'), pg_temp.fx('gin'), 11, 11, 'ledger_lot_draw', null, false, pg_temp.fx('o3'));
+
+-- T12: a bottle priced from its ledger row at the paper's own cost states the paper's basis.
+insert into _t select 'T12', pg_temp.basis(9) = 'net', coalesce(pg_temp.basis(9), 'null');
+-- T13: an estimate's draw, a split draw and a capped average state nothing.
+insert into _t select 'T13', pg_temp.basis(10) is null and pg_temp.basis(11) is null and pg_temp.basis(12) is null,
+  concat_ws(',', coalesce(pg_temp.basis(10), 'null'), coalesce(pg_temp.basis(11), 'null'), coalesce(pg_temp.basis(12), 'null'));
+-- T14: the draw waits for its paper's word and takes it when it comes.
+insert into _t select 'T14a', pg_temp.basis(13) is null, coalesce(pg_temp.basis(13), 'null');
+update public.inventory_lots set cost_tax_basis = 'gross_cost' where id = pg_temp.fx('l3');
+insert into _t select 'T14b', pg_temp.basis(13) = 'gross_cost', coalesce(pg_temp.basis(13), 'null');
+
 do $$
 declare r record; bad int := 0;
 begin
