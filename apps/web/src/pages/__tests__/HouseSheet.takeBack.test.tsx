@@ -286,3 +286,57 @@ describe('take back a sheet', () => {
     expect(keptWhy('procurement_order_items')).toBe('on an order')
   })
 })
+
+describe('sheets from the last 7 days', () => {
+  const open = () => render(<MemoryRouter><HouseSheet /></MemoryRouter>)
+
+  it('a sheet brought in earlier is found and taken back after the page was left', async () => {
+    fetchRecentSheets.mockResolvedValue([
+      sheet({ id: 'old', fileName: 'wrong.csv', createdAt: at(3), goods: 5, names: ['Rioja', 'Cava', 'Barolo'] }),
+      sheet({ id: 'gone', fileName: 'before.csv', createdAt: at(5), goods: 2, removed: 9, takenBackAt: at(1), open: false }),
+    ])
+    takeBackGoodsImport.mockResolvedValue({ removed: [{ id: 'g1', name: 'Rioja' }], kept: [] })
+    open()
+    const rows = await screen.findAllByTestId('recent-sheet')
+    expect(rows[0]).toHaveTextContent('wrong.csv, 3 days ago5 goods: Rioja, Cava, Barolo, and 2 more')
+    expect(rows[1]).toHaveTextContent('before.csv, 5 days agoTaken back yesterday: 9 goods went, 2 stay on your list.')
+    fireEvent.click(screen.getByRole('button', { name: /^Take back wrong\.csv/ }))
+    holdToTakeBack()
+    await waitFor(() => expect(takeBackGoodsImport).toHaveBeenCalledWith('old'))
+    expect(await screen.findByText('1 good was taken off your list.')).toBeInTheDocument()
+  })
+
+  it('a part whose answer never came is offered, and is not called "not sent"', async () => {
+    const created = bulkCreateInventoryItems.getMockImplementation()!
+    bulkCreateInventoryItems.mockImplementation((req: any) =>
+      bulkCreateInventoryItems.mock.calls.length === 1 ? created(req) : Promise.reject(new Error('timeout')))
+    open()
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement
+    const rows = Array.from({ length: 101 }, (_, i) => `Wine ${i + 1}`)
+    fireEvent.change(input, { target: { files: [new File([['Wine', ...rows].join('\n')], 'goods.csv', { type: 'text/csv' })] } })
+    const add = await screen.findByRole('button', { name: 'Add 101 goods' })
+    fetchRecentSheets.mockResolvedValue([sheet({ id: 'lost', names: ['Wine 101'] }), sheet({ id: 'imp-1', goods: 100 })])
+    fireEvent.click(add)
+    expect(await screen.findByTestId('sheet-not-sent')).toHaveTextContent(/^No answer came, so some of these may be on your list already: Wine 101\./)
+    // the answered part is offered above; only the lost one is in the list
+    const shown = await screen.findAllByTestId('recent-sheet')
+    expect(shown).toHaveLength(1)
+    expect(shown[0]).toHaveTextContent('1 good: Wine 101')
+  })
+
+  it('a list that cannot be read says so, and Look again reads it', async () => {
+    fetchRecentSheets.mockRejectedValueOnce(new Error('down'))
+    open()
+    expect(await screen.findByText(/could not be read just now/)).toBeInTheDocument()
+    fetchRecentSheets.mockResolvedValue([sheet({ id: 'old' })])
+    fireEvent.click(screen.getByRole('button', { name: 'Look again' }))
+    expect(await screen.findByTestId('recent-sheet')).toBeInTheDocument()
+    expect(screen.queryByText(/could not be read just now/)).toBeNull()
+  })
+
+  it('a house with no recent sheet sees no list', async () => {
+    open()
+    await waitFor(() => expect(fetchRecentSheets).toHaveBeenCalled())
+    expect(screen.queryByText('Sheets from the last 7 days')).toBeNull()
+  })
+})

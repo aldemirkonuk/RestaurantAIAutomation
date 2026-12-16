@@ -4,7 +4,7 @@ import { BrandMark } from '../components/brand/BrandMark'
 import { useAuth } from '../contexts/AuthContext'
 import { bulkCreateInventoryItems } from '../services/api/inventory'
 import { fetchProviders } from '../services/api/providers'
-import { getErrorStatus } from '../services/api/client'
+import { getErrorStatus, isUnconfirmedWrite } from '../services/api/client'
 import { useHouseCurrencyCode } from '../hooks/queries/useHouseCurrencyCode'
 import {
   buildGoods,
@@ -21,6 +21,7 @@ import {
 import { distinctUnknownVendors } from '../lib/sheetVendors'
 import { SheetVendorsAsk } from '../components/onboarding/SheetVendorsAsk'
 import { TakeBackSheet } from '../components/onboarding/TakeBackSheet'
+import { RecentSheets } from '../components/onboarding/RecentSheets'
 
 /**
  * /house/sheet: a house brings the bottle list it already keeps (onboarding-r111-g2).
@@ -51,6 +52,8 @@ interface Outcome {
   notSent: SheetGood[]
   /** The refusal was the gateway not knowing createOnly yet. */
   oldGateway: boolean
+  /** r115: a request went out and no answer came: some of its goods may be in. */
+  unanswered: boolean
   /** r115: each part of the sheet the gateway kept as a sheet, to take back. */
   importIds: string[]
 }
@@ -214,6 +217,7 @@ export default function HouseSheet() {
       failed: [],
       notSent: [],
       oldGateway: false,
+      unanswered: false,
       importIds: [...(prior?.importIds ?? [])],
     }
     const parts = chunks(goods)
@@ -254,6 +258,7 @@ export default function HouseSheet() {
         // Stop here: the next request would meet the same refusal. A retry is
         // safe, since a good that did go in is skipped the second time.
         result.oldGateway = getErrorStatus(cause) === 400
+        result.unanswered = isUnconfirmedWrite(cause)
         result.notSent = parts.slice(i).flat()
         break
       }
@@ -500,8 +505,11 @@ export default function HouseSheet() {
             <p className="mt-2 text-red-700" data-testid="sheet-not-sent">
               {outcome.oldGateway
                 ? 'The house could not take a sheet just now, so these were not sent: '
-                : 'The connection dropped, so these were not sent: '}
+                : outcome.unanswered
+                  ? 'No answer came, so some of these may be on your list already: '
+                  : 'The connection dropped, so these were not sent: '}
               {namesOf(outcome.notSent)}.
+              {outcome.unanswered && ' What did go in is under "Sheets from the last 7 days" below.'}
             </p>
           )}
           {outcome.failed.length + outcome.notSent.length > 0 && (
@@ -527,6 +535,10 @@ export default function HouseSheet() {
           </p>
         </section>
       )}
+      <RecentSheets
+        refresh={outcome}
+        heldAbove={outcome && outcome.created > 0 ? outcome.importIds : []}
+      />
     </Page>
   )
 }

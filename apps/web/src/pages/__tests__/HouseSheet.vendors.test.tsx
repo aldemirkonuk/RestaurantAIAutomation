@@ -17,7 +17,7 @@ const { bulkCreateInventoryItems, fetchProviders, addCustomProvider, addProvider
 
 vi.mock('../../contexts/AuthContext', () => ({ useAuth: () => ({ user: { role: 'owner', restaurantId: 'house-1' } }) }))
 vi.mock('../../components/brand/BrandMark', () => ({ BrandMark: () => <span>Mudavym</span> }))
-vi.mock('../../services/api/inventory', () => ({ bulkCreateInventoryItems }))
+vi.mock('../../services/api/inventory', () => ({ bulkCreateInventoryItems, fetchRecentSheets: async () => [] }))
 vi.mock('../../hooks/queries/useHouseCurrencyCode', () => ({ useHouseCurrencyCode: () => 'EUR' }))
 vi.mock('../../services/api/providers', () => ({ fetchProviders }))
 vi.mock('../../services/api/client', () => ({
