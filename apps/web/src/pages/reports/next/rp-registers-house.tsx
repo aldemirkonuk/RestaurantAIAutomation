@@ -319,7 +319,7 @@ const ledger = analysis<LedgerRegister>({
       {
         label: 'Sold, net (365d)',
         value: money(f.revenue),
-        note: f.salesWithheld ? withheld : 'No closed check, or a till line could not be read',
+        note: f.salesWithheld ? withheld : 'No closed check, no till line names a stocked item, or a till line could not be read',
       },
       {
         label: 'What it cost (365d)',

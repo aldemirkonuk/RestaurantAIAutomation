@@ -179,6 +179,37 @@ describe("cost of goods is what the till sold", () => {
     expect(run({ sales: { ...SALES, checks: 0 } }).revenue).toBeNull();
   });
 
+  // r114 reports-1: the walk's house rang 3,765 checks whose lines named no
+  // stocked item (and whose totals were nulled): "Sold, net" read $0.
+  it("says net sales are not known when checks closed and no line names a stocked item, never $0", () => {
+    const t = run({
+      sales: {
+        items: [
+          { inventory_id: "a", sales: 0, mapped: true, in_house: true },
+          { inventory_id: "b", sales: 0, mapped: true, in_house: true },
+        ],
+        checks: 3765,
+        lines: 7000,
+        unmapped_lines: 7000,
+        unreadable_lines: 0,
+      },
+    });
+    expect(t.revenue).toBeNull();
+    expect(t.basis.revenue).toContain("3765 checks closed and no till line names a stocked item");
+    expect(t.grossMarginDollars).toBeNull();
+    expect(t.grossMargin).toBeNull();
+    expect(t.cogsRatio).toBeNull();
+  });
+
+  it("keeps a stocked line rung at 0 as a sale of 0, and an older read without a line count as its sum", () => {
+    const comped = run({
+      sales: { items: [{ inventory_id: "a", sales: 0, in_house: true }], checks: 1, lines: 2, unmapped_lines: 1, unreadable_lines: 0 },
+    });
+    expect(comped.revenue).toBe(0);
+    const older = run({ sales: { ...SALES, lines: undefined } });
+    expect(older.revenue).toBe(500);
+  });
+
   it("leaves another house's item out of both totals", () => {
     const t = run({
       sales: { ...SALES, items: [...SALES.items!, { inventory_id: "z", sales: 999, in_house: false }] },
