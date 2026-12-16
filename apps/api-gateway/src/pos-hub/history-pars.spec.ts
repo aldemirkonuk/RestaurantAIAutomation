@@ -187,8 +187,7 @@ describe("r114 onboarding-r114-g5: a missing sale unit can be answered on its li
   });
 
   it("[REVERT-FAILS] a LIVE link (webhook, toast) with no unit is never answered on this line", () => {
-    // Ingest reads the good's own pour_size_ml (DEFAULT 150), not the house's confirmed 125: an
-    // answer here would deplete 150 against a par built on 125.
+    // Its answer moves stock on the next sale, so it belongs to the sale-unit review.
     for (const source of ["generic_webhook", "toast"]) {
       const out = proposePars(
         usage(30, [["Rioja carafe", 10]]),

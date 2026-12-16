@@ -1,6 +1,8 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { DatabaseService } from "../database/database.service";
+import { confirmedPourFrom, readHouseTargetMargin } from "../pricing/target-margin.service";
 import {
+  glassPour,
   inventoryVolumesFromRow,
   PosHubService,
   resolveSaleVolume,
@@ -446,13 +448,16 @@ export class PosMappingReviewService {
     );
     const byId = new Map<string, InventoryEvidence>();
     if (ids.length === 0) return byId;
+    const house = await readHouseTargetMargin(this.dbService.getClient(), restaurantId);
+    if (house.error !== null) throw new Error(house.error);
+    const housePour = confirmedPourFrom(house.row);
 
     for (let i = 0; i < ids.length; i += INVENTORY_IN_CHUNK) {
       const { data, error } = await this.dbService
         .getClient()
         .from("restaurant_inventory")
         .select(
-          "id, wine_name, bottle_size_ml, pour_size_ml, menu_price_current, menu_price_glass",
+          "id, wine_name, bottle_size_ml, pour_size_ml, pour_size_confirmed_by, pour_size_confirmed_at, menu_price_current, menu_price_glass",
         )
         .eq("restaurant_id", restaurantId)
         .in("id", ids.slice(i, i + INVENTORY_IN_CHUNK));
@@ -463,7 +468,8 @@ export class PosMappingReviewService {
           id: row.id,
           wine_name: row.wine_name ?? null,
           bottle_size_ml: toNumberOrNull(row.bottle_size_ml),
-          pour_size_ml: toNumberOrNull(row.pour_size_ml),
+          // What a glass draws, read exactly as the import reads it (ADR 0281).
+          pour_size_ml: glassPour(row, housePour).ml,
           menu_price_current: toNumberOrNull(row.menu_price_current),
           menu_price_glass: toNumberOrNull(row.menu_price_glass),
         });

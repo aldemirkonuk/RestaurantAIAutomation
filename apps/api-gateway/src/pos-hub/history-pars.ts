@@ -79,9 +79,9 @@ export interface UsageGood {
   name: string;
   bottle_size_ml: number | null;
   /**
-   * The good's CONFIRMED pour (its own, else the house's), never the raw column:
-   * `restaurant_inventory.pour_size_ml` DEFAULTs to 150, so an unconfirmed value
-   * says nothing the house stated. null = no confirmed pour.
+   * What a live sale of a glass draws (glassPour), when somebody stated it:
+   * `restaurant_inventory.pour_size_ml` DEFAULTs to 150, so an unconfirmed 150
+   * says nothing. null = no stated pour.
    */
   pour_size_ml: number | null;
   threshold_min: number | null;
@@ -281,8 +281,8 @@ export function proposePars(
         const unitMissing =
           !mapping.sale_unit?.trim() && mapping.sale_volume_ml == null && countedInBottles(good.uom);
         // Only a history link (hist-item:) is answered here: no live check reads it. A live link
-        // (a webhook or a till) is read by ingest from the good's own pour, so an answer given
-        // here would deplete by a figure the par was not built on.
+        // (a webhook or a till) moves stock on its next sale, so it is answered on the sale-unit
+        // review, which says what that sale will draw.
         const isHistoryLink = !!mapping.external_item_id && mapping.external_item_id.startsWith("hist-item:");
         if (unitMissing && mapping.id && isHistoryLink) {
           Object.assign(entry, {

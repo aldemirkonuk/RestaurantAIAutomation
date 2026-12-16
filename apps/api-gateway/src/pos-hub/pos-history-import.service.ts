@@ -14,9 +14,9 @@ import {
   type UsageGood,
   type UsageMapping,
 } from "./history-pars";
+import { glassPour } from "./pos-hub.service";
 import {
   confirmedPourFrom,
-  confirmedWinePourFrom,
   readHouseTargetMargin,
 } from "../pricing/target-margin.service";
 
@@ -268,8 +268,8 @@ export class PosHistoryImportService {
       if (!data || data.length < PAGE) break;
     }
     const ids = [...new Set(mappings.map((m) => m.inventory_id).filter((id): id is string => !!id))];
-    // A pour counts only when an owner or manager confirmed it (the wine's own, else the
-    // house's), as the margin advice reads it: the column DEFAULTs to 150 (ADR 0193 F7).
+    // The pour a live sale draws (glassPour), and only when somebody stated it: the column
+    // DEFAULTs to 150 (ADR 0193 F7).
     const house = await readHouseTargetMargin(client, restaurantId);
     if (house.error !== null) {
       throw new ServiceUnavailableException("The house's confirmed pour could not be read just now, so no par is proposed.");
@@ -286,11 +286,12 @@ export class PosHistoryImportService {
         throw new ServiceUnavailableException("Your goods could not be read just now, so no par is proposed.");
       }
       for (const g of data ?? []) {
+        const pour = glassPour(g, housePour);
         goods.set(g.id, {
           id: g.id,
           name: g.wine_name ?? "",
           bottle_size_ml: g.bottle_size_ml ?? null,
-          pour_size_ml: confirmedWinePourFrom(g) ?? housePour,
+          pour_size_ml: pour.stated ? pour.ml : null,
           threshold_min: g.threshold_min ?? null,
           uom: g.uom ?? null,
         });

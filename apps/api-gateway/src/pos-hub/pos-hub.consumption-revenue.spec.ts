@@ -34,6 +34,8 @@ function makeDb(opts: { bottleMl?: number; pourMl?: number; menu?: number }) {
           filters[k] = v;
           return q;
         },
+        // The house's confirmed pour (r115): none here, so the good's own 150 is drawn.
+        maybeSingle: async () => ({ data: null, error: null }),
         in: () => q,
         // the sale-cost lots read is filtered, ordered and limited at the source
         gt: () => q,

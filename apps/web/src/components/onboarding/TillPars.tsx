@@ -22,7 +22,8 @@ type NoFigure = HistoryParProposals['noFigure'][number]
 export function unitWords(unit: 'bottle' | 'glass', ml: number | null | undefined): string {
   const noun = unit === 'bottle' ? 'A bottle' : 'A glass'
   if (ml != null && ml > 0) return `${noun}, ${ml} ml`
-  return `${noun} (${unit === 'bottle' ? 'size' : 'pour'} not set on the good)`
+  // The good may hold the database's 150: what is missing is somebody's word for it.
+  return `${noun} (${unit === 'bottle' ? 'size not set on the good' : 'pour not confirmed'})`
 }
 
 /**

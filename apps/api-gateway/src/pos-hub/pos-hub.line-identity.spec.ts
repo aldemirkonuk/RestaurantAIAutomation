@@ -28,6 +28,8 @@ function makeDb(opts: { unit?: string; menu?: number; failRpc?: string } = {}) {
       let patch: Row | null = null;
       const q: any = {
         select: () => q,
+        // The house's confirmed pour (r115): none here, so the good's own 150 is drawn.
+        maybeSingle: async () => ({ data: null, error: null }),
         eq: () => q,
         upsert: async () => ({ error: null }),
         update: (p: Row) => {

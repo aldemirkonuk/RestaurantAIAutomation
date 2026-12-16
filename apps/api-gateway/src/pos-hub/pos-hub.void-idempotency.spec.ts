@@ -49,6 +49,8 @@ function makeIdempotentDb(opening: number) {
         _table: table,
         select: () => q,
         eq: () => q,
+        // The house's confirmed pour (r115): none here, so the good's own 150 is drawn.
+        maybeSingle: async () => ({ data: null, error: null }),
         in: () => q,
         upsert: async () => ({ error: null }),
         insert: async () => ({ error: null }),

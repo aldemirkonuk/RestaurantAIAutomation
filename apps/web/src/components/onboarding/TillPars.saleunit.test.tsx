@@ -64,7 +64,7 @@ describe('the sale unit is answered where /house says it is missing', () => {
     h.getHistoryParProposals.mockResolvedValue(read([unitLine({ bottleMl: null, pourMl: null })]))
     render(<TillPars houseId="h1" />)
     expect(await screen.findByRole('button', { name: 'Rioja carafe: A bottle (size not set on the good)' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Rioja carafe: A glass (pour not set on the good)' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Rioja carafe: A glass (pour not confirmed)' })).toBeInTheDocument()
     expect(document.body.textContent).not.toMatch(/750|150/)
   })
 
@@ -87,6 +87,6 @@ describe('the sale unit is answered where /house says it is missing', () => {
 
   it('unitWords names a real size and says when there is none', () => {
     expect(unitWords('bottle', 700)).toBe('A bottle, 700 ml')
-    expect(unitWords('glass', 0)).toBe('A glass (pour not set on the good)')
+    expect(unitWords('glass', 0)).toBe('A glass (pour not confirmed)')
   })
 })

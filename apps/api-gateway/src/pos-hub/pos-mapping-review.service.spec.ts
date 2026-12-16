@@ -104,6 +104,12 @@ function makeDb(opts: {
         return q;
       }
 
+      // The house's confirmed pour (r115): none here, so the good's own is read.
+      if (table === "restaurants") {
+        const q: any = { select: () => q, eq: () => q, maybeSingle: async () => ({ data: null, error: null }) };
+        return q;
+      }
+
       throw new Error(`unexpected table ${table}`);
     },
   };

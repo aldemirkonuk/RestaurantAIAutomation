@@ -34,6 +34,12 @@ import {
   registrySummary,
 } from "./pos-provider.registry";
 import { NotificationsService } from "../notifications/notifications.service";
+import {
+  confirmedPourFrom,
+  confirmedWinePourFrom,
+  readHouseTargetMargin,
+  type WinePourRow,
+} from "../pricing/target-margin.service";
 import { AreaRoutingService } from "../areas/area-routing.service";
 import {
   fileRefusedChecksNote,
@@ -88,6 +94,31 @@ export function inventoryVolumesFromRow(row: {
     pourMl: positive(row?.pour_size_ml),
     menuPrice: positive(row?.menu_price_current),
   };
+}
+
+/** `restaurant_inventory.pour_size_ml` DEFAULTs to this, so an unconfirmed 150 is a number nobody gave. */
+export const COLUMN_DEFAULT_POUR_ML = 150;
+
+/**
+ * What one glass of this good draws, and whether anybody said so (r115).
+ *
+ * The one rule for the import, the sale-unit review, the pars and the "A glass,
+ * N ml" button, so a par is never worked out from one pour while the stock
+ * leaves by another (125 against 150 is a fifth more wine than the par knows):
+ * the good's confirmed pour, else its own number when it is not the column's
+ * default, else the house's confirmed pour, else the default, which is drawn
+ * but not `stated` -- no par and no button quotes it (ADR 0193 F7).
+ */
+export function glassPour(
+  row: WinePourRow,
+  housePourMl: number | null,
+): { ml: number | null; stated: boolean } {
+  const own = confirmedWinePourFrom(row);
+  if (own !== null) return { ml: own, stated: true };
+  const raw = inventoryVolumesFromRow(row).pourMl;
+  if (raw !== null && raw !== COLUMN_DEFAULT_POUR_ML) return { ml: raw, stated: true };
+  if (housePourMl !== null) return { ml: housePourMl, stated: true };
+  return { ml: raw, stated: false };
 }
 
 /**
@@ -1432,6 +1463,8 @@ export class PosHubService {
   private async loadInventoryVolumes(
     restaurantId: string,
     inventoryIds: string[],
+    /** The goods of this check sold as "a glass" with no volume of their own. */
+    byTheGlass: Set<string>,
   ): Promise<{ volumes: Map<string, InventoryVolumes>; error: string | null }> {
     const out = new Map<string, InventoryVolumes>();
     if (!inventoryIds.length) return { volumes: out, error: null };
@@ -1443,7 +1476,7 @@ export class PosHubService {
     const { data, error } = await this.dbService
       .getClient()
       .from("restaurant_inventory")
-      .select("id, bottle_size_ml, pour_size_ml, menu_price_current")
+      .select("id, bottle_size_ml, pour_size_ml, pour_size_confirmed_by, pour_size_confirmed_at, menu_price_current")
       .eq("restaurant_id", restaurantId)
       .in("id", inventoryIds);
     // An empty map is the safe degrade — resolveSaleVolume queues the line
@@ -1456,8 +1489,21 @@ export class PosHubService {
           `id(s) — every wine line on this check will queue as unresolved ` +
           `rather than deplete by a guessed volume: ${error.message}`,
       );
+    // The house's pour is read only when a glass of this check leaves it to the house.
+    const asks = (data || []).some((row) => byTheGlass.has(row.id) && !glassPour(row, null).stated);
+    const house = asks
+      ? await readHouseTargetMargin(this.dbService.getClient(), restaurantId)
+      : { row: null, error: null };
+    if (house.error !== null)
+      this.logger.error(
+        `the house's pour could not be read, so a glass of a good with no pour ` +
+          `of its own queues rather than drawing a guessed ${COLUMN_DEFAULT_POUR_ML}ml: ${house.error}`,
+      );
+    const housePour = confirmedPourFrom(house.row);
     for (const row of data || []) {
-      out.set(row.id, inventoryVolumesFromRow(row));
+      const pour = glassPour(row, housePour);
+      const unread = house.error !== null && !pour.stated;
+      out.set(row.id, inventoryVolumesFromRow({ ...row, pour_size_ml: unread ? null : pour.ml }));
     }
     return { volumes: out, error: error ? error.message : null };
   }
@@ -1575,13 +1621,21 @@ export class PosHubService {
 
     // One read for the whole check (ADR 0011): resolving a sale volume needs
     // the inventory row's bottle/pour sizes before any RPC is issued.
-    const inventoryRead = await this.loadInventoryVolumes(restaurantId, [
-      ...new Set(
+    const inventoryRead = await this.loadInventoryVolumes(
+      restaurantId,
+      [
+        ...new Set(
+          items
+            .filter((it) => it.is_wine && it.inventory_id)
+            .map((it) => it.inventory_id as string),
+        ),
+      ],
+      new Set(
         items
-          .filter((it) => it.is_wine && it.inventory_id)
+          .filter((it) => it.sale_volume_ml == null && it.sale_unit?.trim().toLowerCase() === "glass")
           .map((it) => it.inventory_id as string),
       ),
-    ]);
+    );
     const inventories = inventoryRead.volumes;
     // r57 D4: what each wine costs now, read once per check, so each line's
     // consumption row can keep the cost it sold at.
