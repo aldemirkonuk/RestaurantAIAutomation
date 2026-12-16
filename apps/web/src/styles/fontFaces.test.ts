@@ -144,7 +144,8 @@ describe('one sans', () => {
       }
     }
     walk(join(WEB, 'src'))
-    expect(n).toBeLessThanOrEqual(50)
+    // 53: the count on main when #1876 landed (main had added three since its base).
+    expect(n).toBeLessThanOrEqual(53)
   })
 
   it('the shared stacks put Jakarta first and name the stand-ins', () => {

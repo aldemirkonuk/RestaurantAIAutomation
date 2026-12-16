@@ -6,7 +6,8 @@ import { describe, it, expect } from 'vitest';
  * `pages/reports/next`, and nothing imports it. It is taken out in three
  * steps so each diff stays readable; this test keeps what has been taken out
  * from coming back, where it would be dead code a reader takes for the live
- * page. Only `./preview` (the letter template builder's overlay) is live here.
+ * page. `./preview` (the letter template builder's overlay) left with the
+ * builder itself (#1785), so nothing of the old grid is live here.
  */
 const GONE = ['EditLayoutPanel', 'WidgetSelector', 'ChartArrangementModal', 'DashboardGrid', 'ChartConfigModal'];
 
@@ -16,7 +17,7 @@ describe('components/reports', () => {
     expect(files.filter((f) => GONE.includes(f))).toEqual([]);
   });
 
-  it('keeps the preview overlay the template builder uses', () => {
-    expect(Object.keys(import.meta.glob('./preview/index.ts'))).toEqual(['./preview/index.ts']);
+  it('holds no preview overlay once the template builder that used it is gone', () => {
+    expect(Object.keys(import.meta.glob('./preview/*'))).toEqual([]);
   });
 });
