@@ -100,6 +100,9 @@ ALLOWLIST = {
 MAPPING_WRITERS = {
     ("pos-hub/pos-hub.service.ts", "upsertItemMapping", "pos_item_mappings"): (
         "assert", "the ONE writer of pos_item_mappings.inventory_id: asserts a named item before the upsert"),
+    ("pos-hub/pos-hub.service.ts", "setServesPerSale", "pos_item_mappings"): (
+        "scoped", "writes only serves_per_sale, serves_per_sale_set_at and updated_at, never inventory_id; "
+                  "reads the row first and refuses another house's, then updates by id AND restaurant_id (r115 drinks-g1)"),
 }
 
 KEYWORDS = {"if", "for", "while", "switch", "catch", "return", "function", "else", "do", "try",
