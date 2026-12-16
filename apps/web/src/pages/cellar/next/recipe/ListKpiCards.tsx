@@ -12,7 +12,13 @@
 import type { DrinkFigureRow } from '../../../../services/api/recipes';
 import { CardFace, type Card } from './DrinkCards';
 import { useSayServes } from './DrinkSold';
+<<<<<<< HEAD
 import { NOT_COUNTED_LIST, leftOutSaid, costedCount, weightedFor, type KpiDrink } from './listKpi';
+||||||| 15b996597
+import { leftOutSaid, costedCount, weightedFor, type KpiDrink } from './listKpi';
+=======
+import { leftOutSaid, givenSaid, costedCount, weightedFor, type KpiDrink } from './listKpi';
+>>>>>>> origin/fix/r113-drinks-serves-total
 import { useListSold } from './listSold';
 import { useLooseLines } from './linkLines';
 import type { ListTax } from './listTax';
@@ -20,6 +26,8 @@ import type { SayPercent } from './useHousePercent';
 import type { SayMoney } from '../useHouseMoney';
 
 const READING = 'Reading…';
+/** The margin is today's list price and cost times 30 days of serves; the till's own prices are not read (a happy hour, a discount or a price changed in the window do not show). */
+const AT_LIST = 'At today’s price and cost times the serves sold, not what the till charged.';
 export const KPI_WITHHELD = 'Withheld: the list was read only in part, so a total over it would not be the list’s.';
 
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
@@ -94,7 +102,7 @@ export default function ListKpiCards({ drinks, truncated, figures, tax, seesMone
         })
       : ({ kind: 'reading' } as const);
     const pourLabel = 'Pour cost, 30 days';
-    const marginLabel = 'Margin earned, 30 days';
+    const marginLabel = 'Margin at list prices, 30 days';
     let pour: Card;
     let margin: Card;
     switch (w.kind) {
@@ -118,16 +126,26 @@ export default function ListKpiCards({ drinks, truncated, figures, tax, seesMone
       }
       case 'weighted': {
         const left = leftOutSaid(w.left, say);
+<<<<<<< HEAD
         const over = `Over ${say(w.servesIn)} of ${say(w.servesSold)} serves sold${left ? `; ${left}` : ''}.`;
         const drill = left && onLeftOut ? { text: left, onPress: onLeftOut, pressed: leftOn } : undefined;
         pour = { id: 'pour', label: pourLabel, figure: sayPct(w.pct), known: true, said: over, drill };
+||||||| 15b996597
+        const over = `Over ${say(w.servesIn)} of ${say(w.servesSold)} serves sold${left ? `; ${left}` : ''}.`;
+        pour = { id: 'pour', label: pourLabel, figure: sayPct(w.pct), known: true, said: over };
+=======
+        const gave = givenSaid(w.given, say, sayMoney);
+        const retired = sold.status === 'read' && sold.data.retiredSold > 0 ? `${say(sold.data.retiredSold)} ${sold.data.retiredSold === 1 ? 'serve' : 'serves'} of retired drinks left out` : '';
+        const over = `Over ${say(w.servesIn)} of ${say(w.servesSold)} serves sold${left ? `; ${left}` : ''}${retired ? `; ${retired}` : ''}${gave ? `; ${gave}` : ''}.`;
+        pour = { id: 'pour', label: pourLabel, figure: sayPct(w.pct), known: true, said: over };
+>>>>>>> origin/fix/r113-drinks-serves-total
         margin = {
           id: 'margin',
           label: marginLabel,
           figure: w.margin < 0 ? `−${sayMoney(-w.margin)}` : sayMoney(w.margin),
           known: true,
           warn: w.margin < 0,
-          said: over,
+          said: `${over} ${AT_LIST}`,
         };
         break;
       }
@@ -149,12 +167,28 @@ export default function ListKpiCards({ drinks, truncated, figures, tax, seesMone
           said: `${why}; ${w.priced} priced ${plural(w.priced, 'drink', 'drinks')}.`,
           drill: avgLeft && onLeftOut ? { text: avgLeft, onPress: onLeftOut, pressed: leftOn } : undefined,
         };
+        const gave = givenSaid(w.given, say, sayMoney);
+        // Nothing sold but drinks poured for nothing: the margin is what those cost, never 0.
         margin =
+<<<<<<< HEAD
           w.why === 'notCounted'
             ? { id: 'margin', label: marginLabel, figure: 'Not counted', known: false, said: NOT_COUNTED_LIST }
             : w.why === 'nothingSold'
             ? { id: 'margin', label: marginLabel, figure: sayMoney(0), known: true, said: 'Nothing sold in 30 days.' }
             : {
+||||||| 15b996597
+          w.why === 'nothingSold'
+            ? { id: 'margin', label: marginLabel, figure: sayMoney(0), known: true, said: 'Nothing sold in 30 days.' }
+            : {
+=======
+          w.why === 'nothingSold' && w.given.serves > 0
+            ? { id: 'margin', label: marginLabel, figure: `−${sayMoney(w.given.cost)}`, known: true, warn: true, said: `Nothing sold in 30 days; ${gave}. ${AT_LIST}` }
+            : w.why === 'nothingSold' && w.given.left > 0
+              ? { id: 'margin', label: marginLabel, figure: 'Not known', known: false, said: `Nothing sold in 30 days; ${gave}.` }
+              : w.why === 'nothingSold'
+                ? { id: 'margin', label: marginLabel, figure: sayMoney(0), known: true, said: 'Nothing sold in 30 days.' }
+                : {
+>>>>>>> origin/fix/r113-drinks-serves-total
                 id: 'margin',
                 label: marginLabel,
                 figure: 'Not known',
