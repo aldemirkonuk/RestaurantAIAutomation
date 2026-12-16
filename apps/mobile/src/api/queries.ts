@@ -4,12 +4,14 @@ import type {
   AppNotification,
   CalendarEvent,
   FeedResponse,
+  HouseCurrency,
   InventoryItem,
   NotificationPage,
   ProcurementOrder,
   TodayPulse,
 } from "./types";
 import { useSession } from "@/state/session";
+import { weekStartOf } from "@/lib/weekStart";
 
 export const feedKey = ["mobile", "feed"] as const;
 export const pulseKey = ["mobile", "pulse"] as const;
@@ -29,6 +31,28 @@ export function useFeed() {
     queryFn: () => api<FeedResponse>("/mobile/feed"),
     enabled,
     refetchInterval: 60_000,
+  });
+}
+
+/**
+ * The house's reporting currency (`GET /settings/currency`, open to every
+ * signed-in role). A failed read resolves to `readable: false` so screens say
+ * so instead of guessing; that answer is never kept (stale at once).
+ */
+export function useHouseCurrency() {
+  const { enabled, restaurantId } = useAuthed();
+  return useQuery({
+    queryKey: ["settings", "currency", restaurantId],
+    queryFn: async (): Promise<HouseCurrency> => {
+      try {
+        const r = await api<{ code?: string | null; readable?: boolean }>("/settings/currency");
+        return { code: r?.code ?? null, readable: r?.readable !== false };
+      } catch {
+        return { code: null, readable: false };
+      }
+    },
+    enabled,
+    staleTime: (q) => (q.state.data?.readable === false ? 0 : 60 * 60_000),
   });
 }
 
@@ -163,11 +187,7 @@ export function useUpcomingSchedule() {
 
 /** Monday of the current week, YYYY-MM-DD (the Team domain's week key). */
 export function currentWeekStart(): string {
-  const d = new Date();
-  const day = d.getDay();
-  const diff = day === 0 ? -6 : 1 - day;
-  d.setDate(d.getDate() + diff);
-  return d.toISOString().slice(0, 10);
+  return weekStartOf(new Date());
 }
 
 export function useTeamWeek() {

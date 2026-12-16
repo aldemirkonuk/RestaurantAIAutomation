@@ -119,6 +119,16 @@ export interface ShelfReceived {
   countedNotBookedBottles: number | null;
 }
 
+/**
+ * The house's reporting currency, as `GET /settings/currency` states it.
+ * `code: null` = nobody has stated one; `readable: false` = the row could not
+ * be read (a different state, and it says so in words).
+ */
+export interface HouseCurrency {
+  code: string | null;
+  readable: boolean;
+}
+
 export interface ProcurementOrder {
   id: string;
   orderNumber?: string;
@@ -153,6 +163,12 @@ export interface ProcurementOrder {
   negotiatedPrice?: number;
   finalPrice?: number;
   totalCost?: number;
+  /**
+   * The order's own ISO code (`procurement_orders.currency`): a code, `null`
+   * (the row names none), or the key absent (the route did not read it).
+   * Its prices are in it; nothing converts.
+   */
+  currency?: string | null;
   status: string;
   requestedAt?: string;
   approvedAt?: string;
