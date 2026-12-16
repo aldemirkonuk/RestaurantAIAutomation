@@ -16,6 +16,7 @@ import type {
   MailAttachment,
   MailAttachmentLink,
   MailFiledFromHeld,
+  MailHouseAddresses,
   MailDelivery,
   MailMessage,
   MailNoReplyAnswer,
@@ -273,6 +274,8 @@ export class MailService {
       skipStoredKinds?: boolean;
       /** r112 "Mine": only the people one of whose threads this person has, in this house. */
       heldBy?: string | null;
+      /** r115 g6: only the people with a letter that came to this address; from houseAddressOf, never the query. */
+      houseAddress?: string | null;
     },
   ): Promise<MailPeoplePage> {
     const limit = clampMailLimit(opts.limit);
@@ -297,6 +300,7 @@ export class MailService {
       ...(opts.awaiting === true ? { p_awaiting: true } : {}),
       // Inside the SQL page, before its LIMIT, so paging holds (r112 "Mine").
       ...(opts.heldBy ? { p_held_by: opts.heldBy } : {}),
+      ...(opts.houseAddress ? { p_house_address: opts.houseAddress } : {}),
     });
     if (error) this.failed("people", error);
     let rows = (data ?? []) as any[];
@@ -325,6 +329,7 @@ export class MailService {
             ...(opts.awaiting === true ? { p_awaiting: true } : {}),
             // A name found by search is still only "mine" when it is.
             ...(opts.heldBy ? { p_held_by: opts.heldBy } : {}),
+            ...(opts.houseAddress ? { p_house_address: opts.houseAddress } : {}),
           });
           if (res.error) this.failed("people", res.error);
           const want = `${n.kind}:${n.address}`;
@@ -1242,6 +1247,33 @@ export class MailService {
       );
       return null;
     }
+  }
+
+  /** The addresses of this house a letter has come to (r115 mail-gap g6). The caller checks the role. */
+  async houseAddresses(houseId: string): Promise<MailHouseAddresses> {
+    const { data, error } = await this.db.rpc("mail_house_addresses", { p_restaurant_id: houseId });
+    if (error) this.failed("addresses", error);
+    return { addresses: ((data ?? []) as any[]).map((r) => ({ address: String(r.address), lastAt: String(r.last_at) })) };
+  }
+
+  /**
+   * The address a reader asked for, when it is one of THIS house's: a mailbox
+   * connected to it now or before (its letters stay), or its Mudavym address.
+   * Anything else is refused in words; another house's address gets the same
+   * words, so the answer never says whose it is.
+   */
+  async houseAddressOf(houseId: string, asked: unknown): Promise<string> {
+    const want = typeof asked === "string" ? asked.trim().toLowerCase() : "";
+    const [grants, doors] = await Promise.all([
+      this.db.from("integration_oauth_connections").select("account_email").eq("restaurant_id", houseId),
+      this.db.from("restaurant_inbound_addresses").select("address").eq("restaurant_id", houseId),
+    ]);
+    if (grants.error) this.failed("house addresses", grants.error);
+    if (doors.error) this.failed("house addresses", doors.error);
+    const own = [...(grants.data ?? []).map((r: any) => r.account_email), ...(doors.data ?? []).map((r: any) => r.address)];
+    if (!want || !own.some((a) => typeof a === "string" && a.trim().toLowerCase() === want))
+      throw new BadRequestException("That address is not one of this house's. Nothing was listed.");
+    return want;
   }
 
   /**

@@ -29,6 +29,7 @@ import type {
   MailNoReplyAnswer,
   MailNotNowAnswer,
   MailReminder,
+  MailHouseAddresses,
   MailPeoplePage,
   MailSeenAnswer,
   MailSummary,
@@ -38,6 +39,8 @@ import type {
 } from "./mail.types";
 
 type AuthUser = { userId: string; restaurantId: string };
+
+const ADDRESSES_ROLE = "Only an owner or a manager sees which of the house's addresses a letter came to.";
 
 /**
  * The caller's house, from the verified token and nowhere else. A
@@ -156,6 +159,12 @@ export class MailController {
     required: false,
     description: "1 = only the people one of whose threads the caller has (owner or manager; staff 403)",
   })
+  @ApiQuery({
+    name: "address",
+    required: false,
+    description:
+      "Only the people with a letter that came to this address of the house (owner or manager; staff 403; 400 when it is not one of this house's)",
+  })
   people(
     @CurrentUser() user: AuthUser,
     @CurrentUser("role") role: string | null,
@@ -166,24 +175,45 @@ export class MailController {
     @Query("kind") kind?: unknown,
     @Query("awaiting") awaiting?: string,
     @Query("mine") mine?: string,
+    @Query("address") address?: unknown,
   ): Promise<MailPeoplePage> {
     const houseId = houseOf(user);
     // "Mine" (r112 mail-fix): the people one of whose threads the caller has.
     // Only an owner or a manager can have a thread, so staff are refused, not
     // shown an empty list that reads as "nothing is yours".
     const heldBy = mine === "1" || mine === "true" ? this.mineOf(user, role) : null;
-    return this.mail
-      .listPeople(houseId, role, {
-        heldBy,
-        waitingOnly: waiting === "1" || waiting === "true",
-        awaiting: awaiting === "1" || awaiting === "true",
-        after,
-        limit,
-        query: q,
-        userId: user?.userId ?? null,
-        kind,
-      })
-      .then((page) => (this.holders ? this.holders.onPeople(houseId, user?.userId, page, heldBy !== null) : page));
+    // One of the house's addresses (r115 mail-gap g6). Which mailbox a letter came to is told only
+    // to an owner or a manager, so staff are refused rather than shown everyone as if filtered.
+    const list = (houseAddress: string | null) =>
+      this.mail
+        .listPeople(houseId, role, {
+          heldBy,
+          houseAddress,
+          waitingOnly: waiting === "1" || waiting === "true",
+          awaiting: awaiting === "1" || awaiting === "true",
+          after,
+          limit,
+          query: q,
+          userId: user?.userId ?? null,
+          kind,
+        })
+        .then((page) => (this.holders ? this.holders.onPeople(houseId, user?.userId, page, heldBy !== null) : page));
+    return address === undefined || address === "" ? list(null) : this.addressOf(houseId, role, address).then(list);
+  }
+
+  @Get("addresses")
+  @ApiOperation({
+    summary: "The addresses of this house that a letter has come to, newest letter first (owner or manager; staff 403)",
+  })
+  async addresses(@CurrentUser() user: AuthUser, @CurrentUser("role") role: string | null): Promise<MailHouseAddresses> {
+    const houseId = houseOf(user);
+    if (!isDecider(role)) throw new ForbiddenException(ADDRESSES_ROLE);
+    return this.mail.houseAddresses(houseId);
+  }
+
+  private async addressOf(houseId: string, role: string | null, address: unknown): Promise<string> {
+    if (!isDecider(role)) throw new ForbiddenException(ADDRESSES_ROLE);
+    return this.mail.houseAddressOf(houseId, address);
   }
 
   private mineOf(user: AuthUser, role: string | null): string {

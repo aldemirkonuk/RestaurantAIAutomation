@@ -115,6 +115,11 @@ export interface MailPeoplePage {
   storedKinds: MailPersonKind[];
 }
 
+/** GET /mail/addresses (r115 mail-gap g6): where letters come in, newest letter first. */
+export interface MailHouseAddresses {
+  addresses: Array<{ address: string; lastAt: string }>;
+}
+
 export interface MailPersonRef {
   key: string;
   kind: MailPersonKind;
