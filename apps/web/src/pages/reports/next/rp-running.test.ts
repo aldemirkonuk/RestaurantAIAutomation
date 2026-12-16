@@ -43,7 +43,7 @@ function payload(
 }
 
 const running = (raw: unknown, compare: boolean) =>
-  till.view(till.select(raw), { days: 30, compare, currency: 'USD' }).running!;
+  till.view(till.select(raw), { days: 30, compare, currency: 'EUR' }).running!;
 const line = (raw: unknown, compare: boolean, key: 'takings' | 'checks') =>
   running(raw, compare).find((l) => l.key === key)!;
 const last = <T>(xs: T[]) => xs[xs.length - 1];
@@ -73,9 +73,9 @@ describe('rp-running (pure)', () => {
     expect(gapAtLastWholeDay({ now: [10, 20, 90], prior: [5, 25, 30] })).toEqual({ day: 2, gap: -5 });
     expect(gapAtLastWholeDay({ now: [10], prior: [5] })).toBeNull();
     expect(gapAtLastWholeDay({ now: [10, 20], prior: null })).toBeNull();
-    const f = (v: number) => `$${v}`;
+    const f = (v: number) => `€${v}`;
     expect(gapWords({ day: 2, gap: -5 }, f)).toBe(
-      'Behind the window before by $5 on day 2 (today is left out, still trading).',
+      'Behind the window before by €5 on day 2 (today is left out, still trading).',
     );
     expect(gapWords({ day: 4, gap: 0 }, f)).toMatch(/^Level with the window before on day 4/);
   });
@@ -109,7 +109,7 @@ describe('till: the running total (r114 g3)', () => {
     // Day 29: 29 x 130 = 3,770 against 28 x 100 = 2,800 (the prior’s day 5 rang nothing); checks 87 against 56.
     const said = line(payload(), true, 'takings').said;
     expect(said).toHaveLength(1);
-    expect(said[0]).toMatch(/^Ahead of the window before by \$970 on day 29 /);
+    expect(said[0]).toMatch(/^Ahead of the window before by €970 on day 29 /);
     expect(line(payload(), true, 'checks').said[0]).toMatch(/^Ahead of the window before by 31 on day 29 /);
   });
 
