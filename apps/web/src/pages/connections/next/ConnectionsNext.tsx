@@ -123,6 +123,7 @@ import type { MailSetupView } from '../../communications/next/useMailSetup';
 import { grantHolds, wouldAskFor } from './cx-permissions';
 import { HouseServerControls } from './HouseServerControls';
 import { DistributorFeedPanel } from './DistributorFeedPanel';
+import { DayImportRow } from './DayImportRow';
 import { StripeCardPanel } from '../../../components/mudavym/StripeCardPanel';
 import {
   DASH,
@@ -605,6 +606,12 @@ export default function ConnectionsNext({ ground }: ConnectionsNextProps) {
               stopNote="The till cannot be disconnected from this page yet. Ask Mudavym to stop the feed."
             />
           )}
+          {/* A day's sales from the till's export (r114 invoices-r114-1): it
+              lived in Settings › POS, which this page replaced, so it could
+              not be reached. Owner or manager only, the till-tables predicate. */}
+          {d.isManager && d.restaurantId ? (
+            <DayImportRow restaurantId={d.restaurantId} onImported={d.refetchPos} />
+          ) : null}
 
           {/* — the payment provider — */}
           {d.provider.loading ? (

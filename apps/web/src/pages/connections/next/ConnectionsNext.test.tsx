@@ -19,7 +19,7 @@
  */
 
 import type { ReactElement } from 'react';
-import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { render as rtlRender, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 
@@ -2309,5 +2309,119 @@ describe('a reading grant says how delivery notices are asked for (r110 item 4)'
     const shown = screen.getAllByTestId('cx-grant-notices');
     expect(shown).toHaveLength(1);
     expect(shown[0].textContent?.trim()).toBe(words);
+  });
+});
+
+/* ── the till: Import a day's sales (r114 invoices-r114-1) ───────────────
+ * Moved from Settings › POS (#3017), which this page replaced: `?tab=pos`
+ * lands on `/connections#till`, so the row lives under the till register. */
+describe("the till register: Import a day's sales", () => {
+  const CSV = 'date,item,qty,net\n2026-12-01,House red,3,24.00\n';
+  let post: ReturnType<typeof vi.fn>;
+  let refetchPos: ReturnType<typeof vi.fn>;
+
+  beforeEach(async () => {
+    const { apiClient } = await import('../../../services/api/client');
+    post = vi.spyOn(apiClient, 'post') as unknown as ReturnType<typeof vi.fn>;
+    refetchPos = vi.fn();
+    mockData.current = { ...base(), refetchPos };
+  });
+  afterEach(() => {
+    post.mockRestore();
+  });
+
+  const atTill = () =>
+    rtlRender(
+      <MemoryRouter initialEntries={['/connections#till']}>
+        <ConnectionsNext />
+      </MemoryRouter>,
+    );
+  const pick = () => {
+    const input = screen.getByLabelText("Import a day's sales") as HTMLInputElement;
+    fireEvent.change(input, { target: { files: [new File([CSV], 'day.csv', { type: 'text/csv' })] } });
+    return input;
+  };
+  const status = () => screen.getByTestId('day-import-status');
+
+  it('an owner or a manager sees the row at /connections#till, a .csv input of 44 px, a polite live line', () => {
+    atTill();
+    const input = screen.getByLabelText("Import a day's sales") as HTMLInputElement;
+    expect(input.type).toBe('file');
+    expect(input.accept).toContain('.csv');
+    expect(input.style.minHeight).toBe('44px');
+    expect(status().getAttribute('aria-live')).toBe('polite');
+    // Under the till register: after the #till anchor, before the payment provider.
+    const till = document.getElementById('till')!;
+    const row = screen.getByTestId('day-import');
+    expect(till.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(row.compareDocumentPosition(screen.getByText('Payment provider')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('staff do not see it', () => {
+    mockData.current = { ...base(), isManager: false, role: 'staff', refetchPos };
+    atTill();
+    expect(screen.queryByLabelText("Import a day's sales")).toBeNull();
+  });
+
+  it('nothing is offered with no house open', () => {
+    mockData.current = { ...base(), restaurantId: null, refetchPos };
+    atTill();
+    expect(screen.queryByLabelText("Import a day's sales")).toBeNull();
+  });
+
+  it('posts {csv} (the file text, nothing else) to the house day route', async () => {
+    post.mockResolvedValue({ data: { said: '1 line, 1 drawn, 0 not matched to a shelf item', zeroRows: 0 } });
+    atTill();
+    pick();
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+    expect(post).toHaveBeenCalledWith('/pos-hub/import/r1/day', { csv: CSV });
+    expect(Object.keys(post.mock.calls[0][1] as object)).toEqual(['csv']);
+  });
+
+  it('success shows the server words verbatim and re-reads the till register (Checks received)', async () => {
+    post.mockResolvedValue({ data: { said: '4 lines, 3 drawn, 1 not matched to a shelf item', zeroRows: 0 } });
+    atTill();
+    pick();
+    await waitFor(() => expect(status().textContent).toBe('4 lines, 3 drawn, 1 not matched to a shelf item'));
+    expect(refetchPos).toHaveBeenCalledTimes(1);
+  });
+
+  it('success names the rows of 0 left out, once', async () => {
+    post.mockResolvedValue({ data: { said: '2 lines, 2 drawn, 0 not matched to a shelf item', zeroRows: 3 } });
+    atTill();
+    pick();
+    await waitFor(() =>
+      expect(status().textContent).toBe('2 lines, 2 drawn, 0 not matched to a shelf item · 3 rows with a count of 0 left out'),
+    );
+  });
+
+  it('a 409 shows the refusal message verbatim and re-reads nothing', async () => {
+    const msg = '2026-12-01 already has checks from the till, and one day never carries both the till’s checks and an imported day.';
+    post.mockImplementation(async () => {
+      throw Object.assign(new Error('Request failed with status code 409'), {
+        isAxiosError: true,
+        response: { status: 409, data: { message: msg } },
+      });
+    });
+    atTill();
+    pick();
+    await waitFor(() => expect(status().textContent).toBe(msg));
+    expect(refetchPos).not.toHaveBeenCalled();
+  });
+
+  it('the input is held while the file is being read, and freed after', async () => {
+    let answer: (v: unknown) => void = () => {};
+    post.mockReturnValue(new Promise((r) => { answer = r; }));
+    atTill();
+    const input = pick();
+    await waitFor(() => expect(status().textContent).toBe('Reading the file…'));
+    expect(input.disabled).toBe(true);
+    answer({ data: { said: '1 line, 1 drawn, 0 not matched to a shelf item', zeroRows: 0 } });
+    await waitFor(() => expect(input.disabled).toBe(false));
+  });
+
+  it('the rows-of-0 clause is singular for one row', async () => {
+    const { dayImportLine } = await import('./DayImportRow');
+    expect(dayImportLine({ said: 'x', zeroRows: 1 })).toBe('x · 1 row with a count of 0 left out');
   });
 });

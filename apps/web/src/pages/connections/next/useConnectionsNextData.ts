@@ -866,6 +866,9 @@ export function useConnectionsNextData() {
     invalidate('connections-next-mcp-runtime');
   }, [invalidate]);
 
+  /** Re-read the till register after a day's sales were imported (r114 invoices-r114-1). */
+  const refetchPos = useCallback(() => invalidate('connections-next-pos'), [invalidate]);
+
   /**
    * The reader's own calendar link: connect, get a new one, stop. Each
    * answer that made a secret carries the address ONCE in `data.issued`; the
@@ -1389,6 +1392,7 @@ export function useConnectionsNextData() {
      */
     stripePublishableKey: stripePublishableKey(),
     refetchMcp,
+    refetchPos,
   };
 }
 
