@@ -14,5 +14,7 @@ import { DrinkPhotoService } from "./drink-photo.service";
   imports: [DatabaseModule, AuthModule],
   controllers: [RecipesController, DishesController, LooseLinesController, DrinkPhotoController],
   providers: [RecipesService, DishesService, LooseLinesService, DrinkPhotoService],
+  // r113 inventory g3: the item drawer's menu reach reads which recipes use a good.
+  exports: [DishesService],
 })
 export class RecipesModule {}
