@@ -67,6 +67,7 @@ function harness(
     tripwire("DeliveryStockService"),
     tripwire("LineMappingService"),
     tripwire("SealChallengeService"),
+    {} as never, // RecipesService: no route under test prices a drink
   );
   return { controller, reached };
 }

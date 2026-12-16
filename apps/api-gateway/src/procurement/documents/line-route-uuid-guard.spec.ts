@@ -54,6 +54,7 @@ describe("documents: :id and :lineId must be uuids before any read", () => {
     forbidden("DeliveryStockService"),
     forbidden("LineMappingService"),
     forbidden("SealChallengeService"),
+    {} as never, // RecipesService: no route under test prices a drink
   );
 
   const BAD = "not-a-uuid";

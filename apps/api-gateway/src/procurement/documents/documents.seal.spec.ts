@@ -322,6 +322,7 @@ function build(
     // tsc -p tsconfig.spec.json counts the arguments.
     {} as any,
     new SealChallengeService(db),
+    {} as never, // RecipesService: no route under test prices a drink
   );
 
   return {

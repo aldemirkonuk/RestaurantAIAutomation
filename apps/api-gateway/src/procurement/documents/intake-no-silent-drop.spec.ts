@@ -210,6 +210,7 @@ describe("row 1.3 — the vendor and order a paper names are this house's", () =
       unused,
       unused,
       unused,
+      {} as never, // RecipesService: no route under test prices a drink
     );
     const res = (await controller.upload(
       {
