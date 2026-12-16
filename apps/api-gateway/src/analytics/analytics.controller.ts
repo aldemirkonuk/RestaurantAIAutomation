@@ -1332,7 +1332,9 @@ export class AnalyticsController {
     name: "compare",
     required: false,
     description:
-      "`prior` also answers the same-length window just before this one, as `prior`. Any other value is ignored.",
+      "`prior` also answers the same-length window just before this one, as `prior`. `year` answers this window " +
+      "364 days earlier (the same weeks last year, weekday for weekday), as `prior`; over 364 days it answers " +
+      "`priorRefused` instead. Any other value is ignored.",
   })
   @ApiResponse({ status: 200, description: "POS revenue window" })
   async getPosRevenue(
@@ -1352,14 +1354,11 @@ export class AnalyticsController {
     if (!salesGateFor(user).withSales)
       return withheldPosRevenue(restaurantId, span);
     try {
-      const window =
-        compare === "prior"
-          ? await this.goalsService.getPosRevenueWindow(
-              restaurantId,
-              span,
-              "prior",
-            )
-          : await this.goalsService.getPosRevenueWindow(restaurantId, span);
+      const mode =
+        compare === "prior" || compare === "year" ? compare : undefined;
+      const window = mode
+        ? await this.goalsService.getPosRevenueWindow(restaurantId, span, mode)
+        : await this.goalsService.getPosRevenueWindow(restaurantId, span);
       // The breakdown is a whole-window read of the consumption log (every
       // page of it, in sequence, after every page of the checks). No reader
       // of this route draws it: /reports' till reads the figures and the
