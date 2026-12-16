@@ -1,12 +1,11 @@
 /**
  * Gmail push for the house inbox (DD-r115-11, mail-r115-7 2/3). Pins: only a
- * verified push for a watched mailbox reads; the refusals are 4xx in words and
- * read nothing; a redelivery reads nothing; a fresh push reads that grant only,
+ * verified push for a watched mailbox reads; what can never succeed is
+ * answered 200 and logged without its contents; a redelivery reads nothing; a fresh push reads that grant only,
  * under its own house; the house subscription's token is not the shared one's.
  * The SQL half (house_inbox_push_seen) is pinned by its pgtest.
  */
 import {
-  BadRequestException,
   NotFoundException,
   ServiceUnavailableException,
   UnauthorizedException,
@@ -84,6 +83,7 @@ function make(opts: {
 }
 
 const rpcCalls = (db: ReturnType<typeof fakeDb>) => db.calls.filter((c) => c.fn);
+const warned = (svc: HouseInboxPushService) => jest.spyOn((svc as any).logger, "warn").mockImplementation(() => undefined);
 const watchUpdates = (db: ReturnType<typeof fakeDb>) =>
   db.calls.filter((c) => c.table === "house_inbox_watches" && c.ops.some(([o]) => o === "update"));
 
@@ -103,18 +103,22 @@ describe("POST /communications/webhooks/gmail-house refuses before it reads", ()
     expect(inbox.readPushed).not.toHaveBeenCalled();
   });
 
-  it("a verified push naming no mailbox or no history: 400, nothing read", async () => {
+  it("a verified push naming no mailbox or no history: 200 'malformed', logged without its contents", async () => {
     for (const body of [{}, envelope({ historyId: 1 }), envelope({ emailAddress: "x@y.test" }), envelope({ emailAddress: "x@y.test", historyId: "1; drop" }), { message: { data: "%%%" } }]) {
       const { svc, inbox, db } = make({});
-      await expect(svc.handle("Bearer t", body)).rejects.toEqual(new BadRequestException(PUSH_NO_MAILBOX));
+      const logged = warned(svc);
+      expect((await svc.handle("Bearer t", body)).answer).toEqual({ outcome: "malformed", grants: 0, says: PUSH_NO_MAILBOX });
+      expect(logged.mock.calls).toEqual([["house push acknowledged, not read: malformed"]]);
       expect(rpcCalls(db)).toHaveLength(0);
       expect(inbox.readPushed).not.toHaveBeenCalled();
     }
   });
 
-  it("a mailbox no house watches: 404, never read", async () => {
+  it("a mailbox no house watches: 200 'unknown_mailbox', never read or named in the log", async () => {
     const { svc, inbox, db } = make({ rpc: { data: [], error: null } });
-    await expect(svc.handle("Bearer t", PUSH)).rejects.toEqual(new NotFoundException(PUSH_UNKNOWN_MAILBOX));
+    const logged = warned(svc);
+    expect((await svc.handle("Bearer t", PUSH)).answer).toEqual({ outcome: "unknown_mailbox", grants: 0, says: PUSH_UNKNOWN_MAILBOX });
+    expect(logged.mock.calls).toEqual([["house push acknowledged, not read: unknown_mailbox"]]);
     expect(rpcCalls(db)[0].args).toEqual({ p_account_email: "orders@house.test", p_history_id: "12345" });
     expect(inbox.readPushed).not.toHaveBeenCalled();
   });
