@@ -140,3 +140,27 @@ describe('Earned per drink sums to the card (r114 drinks g3)', () => {
     expect(earnedFor({ id: 'z', price: 10 }, figs.get('a'), s(0, 0, 0, 0), ex)).toEqual({ kind: 'notCounted' });
   });
 });
+
+/* r114 drinks g3 fix: a drink whose only till lines are unreadable is not known, never 0. */
+describe('Earned of a drink with only unread lines', () => {
+  const figs = new Map([['u', fig('u', cost(1))]]);
+  const d = { id: 'u', price: 10 };
+  it('is left (unread), not known 0, and the card names the drink', () => {
+    expect(earnedFor(d, figs.get('u'), s(0, 0, 2), ex)).toEqual({ kind: 'left', why: 'unread', serves: 0 });
+    const w = weightedFor({ drinks: [d, { id: 'k', price: 10 }], figures: new Map([...figs, ['k', fig('k', cost(1))]]), figuresUnread: false, tax: ex, sold: { u: s(0, 0, 2), k: s(4) }, truncated: false, buttons: 2 });
+    if (w.kind !== 'weighted') throw new Error(w.kind);
+    expect(leftOutSaid(w.left, (n) => String(n))).toBe('1 drink left out (till lines unread)');
+  });
+});
+
+/* r114 drinks: unread lines hide serves, so a window with none readable is never "nothing sold". */
+describe('every till line unreadable (r114 drinks)', () => {
+  it('never nothingSold: the unread-only drink makes it noneWeighed', () => {
+    const w = weightedFor({ drinks: two, figures: twoFigs, figuresUnread: false, tax: ex, sold: { a: s(0, 0, 3), b: s(0) }, truncated: false });
+    expect(w).toMatchObject({ kind: 'average', why: 'noneWeighed', servesSold: 0, left: { unreadDrinks: 1 } });
+  });
+  it('a window with really nothing sold stays nothingSold', () => {
+    const w = weightedFor({ drinks: two, figures: twoFigs, figuresUnread: false, tax: ex, sold: { a: s(0), b: s(0) }, truncated: false });
+    expect(w).toMatchObject({ kind: 'average', why: 'nothingSold' });
+  });
+});
