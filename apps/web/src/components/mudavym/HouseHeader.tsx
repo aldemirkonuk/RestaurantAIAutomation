@@ -80,6 +80,7 @@ import { useDocumentTitle } from '../../lib/seo/RouteHead';
 import { useMailWaiting } from '../../pages/communications/next/useMailWaiting';
 import { HouseBell } from './HouseBell';
 import { HouseUserMenu } from './HouseUserMenu';
+import { HouseStandingChip } from './HouseStandingChip';
 // `.mdv-kbd`, `.mdv-item`, `.mdv-link`, `.mdv-quiet` and `.mdv-note` are the
 // primitive's vocabulary; the header borrows them rather than re-deriving a
 // second one. DashboardLayout already loads this file — the import makes the
@@ -271,6 +272,7 @@ export function HouseHeader({ page, ground, name, trailing, shell = false }: Hou
         </button>
 
         <div className="mdv-hdr__right">
+          <HouseStandingChip />
           <HouseOfRecord />
           {trailing}
           <HouseBell />
