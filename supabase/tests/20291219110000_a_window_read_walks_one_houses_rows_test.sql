@@ -1,5 +1,5 @@
 -- A window read walks one house's rows (migration
--- 20271119103700_a_window_read_walks_one_houses_rows.sql, r41 /reports gap 3).
+-- 20291219110000_a_window_read_walks_one_houses_rows.sql, r41 /reports gap 3).
 --
 -- Run against a database built from supabase/migrations. Everything it writes
 -- is inside one transaction that is ROLLED BACK at the end. It prints one row

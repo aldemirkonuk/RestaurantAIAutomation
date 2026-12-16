@@ -1,5 +1,5 @@
 -- A house's vendors are read by the house (r41 onboarding gap 6; migration
--- 20271121093000_a_houses_vendors_are_read_by_house.sql).
+-- 20291219110100_a_houses_vendors_are_read_by_house.sql).
 --
 -- Run against a database built from supabase/migrations. Everything it writes
 -- is inside one transaction that is ROLLED BACK at the end. It prints one row
