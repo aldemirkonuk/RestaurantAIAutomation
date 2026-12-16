@@ -26,6 +26,7 @@ import {
   type HouseTaxBasis,
   pickSaleCostSource,
   snapshotLineCost,
+  soleSettlementOf,
   type SaleLedgerRow,
 } from "./sale-cost";
 import {
@@ -2355,21 +2356,25 @@ export class PosHubService {
    * a check with no cost (ADR 0020).
    */
   async getCheckMargin(restaurantId: string, externalCheckId: string) {
-    const { data, error } = await this.dbService
-      .getClient()
-      .from("wine_consumption_log")
-      .select(
-        "wine_name, quantity, volume_ml, total_revenue, cost_at_sale, cost_basis, cost_source_order_id, notes, cost_source_lot_id",
-      )
-      .eq("restaurant_id", restaurantId)
-      .eq("source", "pos")
-      .like("notes", `pos:%:${externalCheckId.replace(/[\\%_]/g, "\\$&")}:%`);
+    const read = (columns: string) =>
+      this.dbService
+        .getClient()
+        .from("wine_consumption_log")
+        .select(columns)
+        .eq("restaurant_id", restaurantId)
+        .eq("source", "pos")
+        .like("notes", `pos:%:${externalCheckId.replace(/[\\%_]/g, "\\$&")}:%`);
+    const columns =
+      "wine_name, quantity, volume_ml, total_revenue, cost_at_sale, cost_basis, cost_source_order_id, notes, inventory_id, cost_unit_at_sale, cost_parts";
+    let { data, error } = await read(`${columns}, cost_tax_basis`);
+    // Before 20291002100000 no sale states its own basis; the margin still reads.
+    if (error?.code === "42703") ({ data, error } = await read(columns));
     if (error)
       throw new Error(
         `The check's wine lines could not be read (${error.message}); no margin is shown.`,
       );
     // The like narrows; the prefix decides. `pos:<source>:<check id>:`.
-    const rows = (data || []).filter((r: any) => {
+    const rows = ((data ?? []) as any[]).filter((r) => {
       const n = String(r.notes ?? "");
       const at = n.indexOf(":", 4);
       return at > 0 && n.startsWith(`${externalCheckId}:`, at + 1);
@@ -2441,26 +2446,47 @@ export class PosHubService {
     };
   }
 
-  /** Each costed line's lot cost_tax_basis (F3); 42703 = not stated anywhere. */
+  /**
+   * A sale says its own cost_tax_basis; a stated one is never overwritten. Only
+   * a sale booked before that column, costed over one order, is read here, from
+   * the order's newest invoice settlement of the good: the row the sale's own
+   * stamp is derived from, never the lot (a used-up lot is deleted, and a lot's
+   * stamp is not always copied to its settlement). 42703 = not stated anywhere.
+   */
   private async readCostTaxBasis(restaurantId: string, rows: any[]) {
-    const ids = [
-      ...new Set(rows.map((r) => r.cost_source_lot_id).filter(Boolean)),
-    ];
-    if (!ids.length) return;
-    const { data, error } = await this.dbService
-      .getClient()
-      .from("inventory_lots")
-      .select("id, cost_tax_basis")
-      .eq("restaurant_id", restaurantId)
-      .in("id", ids);
-    if (error && error.code !== "42703")
-      throw new Error(
-        `The lots' cost tax basis could not be read (${error.message}); no margin is shown.`,
-      );
-    const byId = new Map(
-      ((error ? [] : data) ?? []).map((l: any) => [l.id, l.cost_tax_basis]),
-    );
-    for (const r of rows) r.cost_tax_basis = byId.get(r.cost_source_lot_id) ?? null;
+    const asks = rows.map((row) => ({ row, ask: soleSettlementOf(row) })).filter((a) => a.ask);
+    const orderIds = [...new Set(asks.map((a) => a.ask!.orderId))];
+    const settled: any[] = [];
+    const PAGE = 1000;
+    for (let i = 0; i < orderIds.length; i += 100) {
+      for (let from = 0; ; from += PAGE) {
+        const { data, error } = await this.dbService
+          .getClient()
+          .from("inventory_lot_revaluations")
+          .select("inventory_id, source_order_id, new_unit_cost, cost_tax_basis")
+          .eq("restaurant_id", restaurantId)
+          .eq("new_cost_provenance", "invoice")
+          .in("source_order_id", orderIds.slice(i, i + 100))
+          .order("created_at", { ascending: false })
+          .order("id", { ascending: false })
+          .range(from, from + PAGE - 1);
+        if (error?.code === "42703") return;
+        if (error)
+          throw new Error(
+            `The sales' cost tax basis could not be read (${error.message}); no margin is shown.`,
+          );
+        settled.push(...(data ?? []));
+        if ((data ?? []).length < PAGE) break;
+      }
+    }
+    for (const { row, ask } of asks)
+      row.cost_tax_basis =
+        settled.find(
+          (s) =>
+            s.source_order_id === ask!.orderId &&
+            s.inventory_id === ask!.inventoryId &&
+            (ask!.unitCost === null || Math.abs(Number(s.new_unit_cost) - ask!.unitCost) < 0.0001),
+        )?.cost_tax_basis ?? null;
   }
 
   async upsertItemMapping(restaurantId: string, mapping: any) {
