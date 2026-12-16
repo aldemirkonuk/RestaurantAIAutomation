@@ -127,6 +127,13 @@ export function stockLineKeys(
 }
 
 /**
+ * Serves of its recipe one sale of a line is: a number, or null for 1.
+ * "not_known": the line drew, and the stored check cannot say how much (the
+ * migration's K5). "not_read": the stored check could not be read back.
+ */
+type LineServes = number | null | "not_known" | "not_read";
+
+/**
  * A sale older than this when it reaches the hub is counted as back-dated in
  * the import result (`stock.backdatedOver72h`). It is still dated by its
  * check, at any age: the founder ruled that C02's "older needs a manager",
@@ -1192,7 +1199,7 @@ export class PosHubService {
           }
           continue;
         }
-        const items = check.items.map((it) => {
+        const built = check.items.map((it) => {
           const mapped = this.resolveWine(it.name, it.externalItemId, mappings);
           const is_wine =
             typeof it.is_wine === "boolean" ? it.is_wine : mapped.isWine;
@@ -1211,13 +1218,18 @@ export class PosHubService {
             inventory_id: mapped.inventoryId,
             cocktail_id: mapped.cocktailId,
             // r115 drinks-g1: how many serves of the recipe one sale of this
-            // button is, stamped on the line so a later change to the
-            // button never rewrites what this sale drew or counted.
+            // button is NOW. The database keeps the number a line was first
+            // counted with (pos_checks_lines_keep_their_serves), so a check
+            // sent again never rewrites what its sale drew or counted.
             serves_per_sale: mapped.servesPerSale,
             sale_unit: mapped.saleUnit,
             sale_volume_ml: mapped.saleVolumeMl,
           };
         });
+        // The key each line's stock is booked under, by which the database
+        // finds the same line on the stored check and its draw.
+        const keys = stockLineKeys(restaurantId, providerKey, check.externalCheckId, built);
+        const items = built.map((it, i) => ({ ...it, sale_key: keys[i] }));
 
         const row = {
           restaurant_id: restaurantId,
@@ -1260,7 +1272,7 @@ export class PosHubService {
               restaurantId,
               providerKey,
               check,
-              items,
+              await this.linesAsStored(restaurantId, providerKey, check, items),
               stock,
               when,
             );
@@ -1311,6 +1323,40 @@ export class PosHubService {
       historyReplaced: await this.historyReplacedBy(restaurantId, historyDays, historyBefore),
       refusedImportedDay,
     };
+  }
+
+  /**
+   * The lines with the recipe and serves the stored check holds, read back
+   * after the write. The draw uses these, never the mapping, so what is drawn
+   * is what is counted, also when two deliveries of one check run at once. A
+   * line whose stored number could not be read draws nothing ("not_read") and
+   * is said as failed; the next delivery draws it.
+   */
+  private async linesAsStored<
+    T extends { sale_key: string; cocktail_id: string | null; serves_per_sale: number | null },
+  >(
+    restaurantId: string,
+    source: string,
+    check: CanonicalCheck,
+    items: T[],
+  ): Promise<Array<Omit<T, "serves_per_sale"> & { serves_per_sale: LineServes }>> {
+    if (items.length === 0) return [];
+    const read = await this.dbService
+      .getClient()
+      .from("pos_checks")
+      .select("items")
+      .eq("restaurant_id", restaurantId)
+      .eq("source", source)
+      .in("external_check_id", [check.externalCheckId]);
+    const lines = read?.error ? null : read?.data?.[0]?.items;
+    const stored = new Map<string, any>(
+      (Array.isArray(lines) ? lines : []).map((l: any) => [l?.sale_key, l]),
+    );
+    return items.map((it) => {
+      const l = stored.get(it.sale_key);
+      if (!l) return it.cocktail_id ? { ...it, serves_per_sale: "not_read" as const } : it;
+      return { ...it, cocktail_id: l.cocktail_id ?? null, serves_per_sale: l.serves_per_sale ?? null };
+    });
   }
 
   /**
@@ -1557,7 +1603,7 @@ export class PosHubService {
       is_wine: boolean;
       inventory_id: string | null;
       cocktail_id?: string | null;
-      serves_per_sale?: number | null;
+      serves_per_sale?: LineServes;
       sale_unit: string | null;
       sale_volume_ml: number | null;
     }>,
@@ -1924,7 +1970,7 @@ export class PosHubService {
       price: number | null;
       comped?: boolean;
       cocktail_id: string;
-      serves_per_sale?: number | null;
+      serves_per_sale?: LineServes;
     },
     saleKey: string,
     isVoid: boolean,
@@ -1952,15 +1998,23 @@ export class PosHubService {
         return;
       }
       if (!(it.qty > 0)) return;
+      if (it.serves_per_sale === "not_known") {
+        // Only a line that has drawn is ever stored so, and a key draws once.
+        report.tally.alreadyBooked++;
+        return;
+      }
+      if (it.serves_per_sale === "not_read") {
+        this.noteRecipeFailure(report, check, it.name, "the serves this line counts could not be read back, so no stock was moved; send the check again");
+        return;
+      }
       const out = await sellRecipeLine(io, {
         restaurantId,
         cocktailId: it.cocktail_id,
         saleKey,
         serves: it.qty,
-        // r115 drinks-g1: a pitcher button draws its serves, not one. The
-        // stamp is the line's own (a line booked before it was set has
-        // none and draws 1 a sale). A void needs nothing here: it gives
-        // back what this sale key booked (I3).
+        // r115 drinks-g1: a pitcher button draws its serves, not one, and
+        // none set is 1. A void needs nothing here: it gives back what this
+        // sale key booked (I3).
         servesPerSale: it.serves_per_sale ?? 1,
         occurredAt,
       });
