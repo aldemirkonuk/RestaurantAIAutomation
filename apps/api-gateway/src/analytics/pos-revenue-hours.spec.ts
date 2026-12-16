@@ -11,6 +11,8 @@
  * house-day.ts fails.
  */
 import "reflect-metadata";
+import { readFileSync } from "fs";
+import { join } from "path";
 import { GoalsService } from "./goals.service";
 import { InsightGeneratorService } from "./insights/insight-generator.service";
 import { DatabaseService } from "../database/database.service";
@@ -222,7 +224,7 @@ describe("the till's weekday x hour grid (reports-r114-g1)", () => {
   });
 
   it("goal sweeps never build it: the grid is asked for by the till window alone", () => {
-    const src = require("fs").readFileSync(require("path").join(__dirname, "goals.service.ts"), "utf8");
+    const src = readFileSync(join(__dirname, "goals.service.ts"), "utf8");
     expect(src.match(/hoursBefore: /g)?.length).toBe(1);
   });
 
