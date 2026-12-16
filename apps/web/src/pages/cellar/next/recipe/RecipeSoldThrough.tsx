@@ -89,8 +89,10 @@ function ServesBox({ line, queryKey }: { line: TillLine; queryKey: readonly unkn
           disabled={save.isPending}
           data-testid={`till-serves-box-${line.id}`}
           onChange={(e) => setText(e.target.value)}
-          onBlur={() => {
-            const v = readServes(text);
+          onBlur={(e) => {
+            // A number box hands over '' for text it cannot read ('-', '4e'),
+            // which would save as "no number": ask the box, never guess.
+            const v = e.target.validity.badInput ? 'bad' : readServes(text);
             if (v === 'bad') {
               setRefused(SERVES_REFUSED);
               return;
@@ -115,7 +117,9 @@ function ServesBox({ line, queryKey }: { line: TillLine; queryKey: readonly unkn
       <span className="cl-note" data-testid={`till-serves-from-${line.id}`} style={{ display: 'block' }}>
         {saved != null && from
           ? `Counts from ${from}. A sale the till sent before then kept what it counted then (1 serve each before any number was set).`
-          : 'Each sale counts 1 serve until a number is set. A number counts from the day it is saved; earlier sales keep 1 serve each.'}
+          : from
+            ? `Counts 1 serve from ${from}. A sale the till sent before then kept what it counted then.`
+            : 'Each sale counts 1 serve until a number is set. A number counts from the day it is saved; earlier sales keep 1 serve each.'}
       </span>
     </span>
   );

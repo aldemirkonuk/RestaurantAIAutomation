@@ -129,6 +129,28 @@ describe('an owner or a manager sets it', () => {
     expect(api.setServes).not.toHaveBeenCalled();
   });
 
+  it('text the number box cannot read is refused, never saved as 1 (r115 review)', async () => {
+    api.sold.mockResolvedValue(answer([PITCHER]));
+    api.setServes.mockResolvedValue({ id: 'b-pitcher', servesPerSale: null, servesPerSaleFrom: null });
+    mount();
+    const box = await screen.findByTestId('till-serves-box-b-pitcher');
+    // What Chromium gives for '4e' and '-': value '' and badInput true.
+    fireEvent.change(box, { target: { value: '' } });
+    Object.defineProperty(box, 'validity', { configurable: true, value: { badInput: true } });
+    fireEvent.blur(box);
+    expect(screen.getByTestId('till-serves-refused-b-pitcher').textContent).toContain(SERVES_REFUSED);
+    await new Promise((r) => setTimeout(r, 30));
+    expect(api.setServes).not.toHaveBeenCalled();
+  });
+
+  it('a button whose number was cleared says from when, and never that earlier sales were 1 (r115 review)', async () => {
+    api.sold.mockResolvedValue(answer([{ ...PITCHER, servesPerSale: null }]));
+    mount();
+    expect((await screen.findByTestId('till-serves-from-b-pitcher')).textContent).toBe(
+      'Counts 1 serve from day(2026-12-01). A sale the till sent before then kept what it counted then.',
+    );
+  });
+
   it('emptying the box sets it back to 1 (null)', async () => {
     api.sold.mockResolvedValue(answer([PITCHER]));
     api.setServes.mockResolvedValue({ id: 'b-pitcher', servesPerSale: null, servesPerSaleFrom: null });
