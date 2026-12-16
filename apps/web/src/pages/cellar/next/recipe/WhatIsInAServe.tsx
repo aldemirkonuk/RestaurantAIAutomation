@@ -9,7 +9,10 @@
  * Allergens: a line that states nothing is named, so the card never reads as
  * allergen-free because nothing was recorded (the round-20 rule).
  */
-import type { CocktailRecipe, ServeFigure, ServeFigureKey } from '../../../../services/api/recipes';
+import { Fragment } from 'react';
+import { Link, useInRouterContext } from 'react-router-dom';
+import type { CocktailRecipe, ServeFigure, ServeFigureKey, UnstatedGood } from '../../../../services/api/recipes';
+import { goodHref } from './LineRow';
 
 const ROWS: Array<[ServeFigureKey, string, string]> = [
   ['energyKcal', 'Energy', 'kcal'],
@@ -25,6 +28,37 @@ const ROWS: Array<[ServeFigureKey, string, string]> = [
 export const ETHANOL_G_PER_ML = 0.789;
 
 export const names = (list: string[]) => [...new Set(list)].join(', ');
+
+/** How many goods an allergen sentence names before "and N more" (r111 inventory g5). */
+export const NAMED_AT_MOST = 2;
+
+/** "A, B and 3 more": the sheet's and the list's words for who states nothing. */
+export function fewNames(list: string[]): string {
+  const all = [...new Set(list)];
+  const shown = all.slice(0, NAMED_AT_MOST).join(', ');
+  return all.length > NAMED_AT_MOST ? `${shown} and ${all.length - NAMED_AT_MOST} more` : shown;
+}
+
+/** "Gin (in House infused gin)", the gateway's plain words (recipe-nutrition.ts unstatedWords). */
+export function unstatedWords(g: UnstatedGood): string {
+  const said = [g.via ? `in ${g.via}` : null, g.unread ? 'could not be read' : null].filter(Boolean);
+  return said.length ? `${g.name} (${said.join(', ')})` : g.name;
+}
+
+/** One unstated good; for a role that edits nutrition, its name opens the good to fill. */
+function UnstatedName({ g, link }: { g: UnstatedGood; link: boolean }) {
+  const routed = useInRouterContext();
+  const rest = unstatedWords(g).slice(g.name.length);
+  if (!link || !g.inventoryId || g.unread) return <>{unstatedWords(g)}</>;
+  const props = { className: 'cl-focus', 'aria-label': `Open ${g.name} in inventory to say what it contains`, 'data-testid': 'recipe-whatisin-unstated-good' };
+  const to = goodHref(g.inventoryId);
+  return (
+    <>
+      {routed ? <Link to={to} {...props}>{g.name}</Link> : <a href={to} {...props}>{g.name}</a>}
+      {rest}
+    </>
+  );
+}
 /**
  * One decimal, but two under one gram: the gateway sums to the hundredth
  * (recipe-nutrition.ts round2), and 0.06 g of salt read as "0.1 g" was a
@@ -66,9 +100,12 @@ function alcoholWords(f: ServeFigure): string {
   return unknown ? `${said}, ${unknown}` : said;
 }
 
-function Allergens({ w }: { w: Extract<NonNullable<CocktailRecipe['whatIsIn']>, { readable: true }> }) {
+function Allergens({ w, link }: { w: Extract<NonNullable<CocktailRecipe['whatIsIn']>, { readable: true }>; link: boolean }) {
   const stated = Object.entries(w.allergens).filter(([, s]) => s === 'contains' || s === 'may_contain');
-  const unstatedBy = w.allergensUnstatedBy ?? [];
+  // An older gateway sends the plain words only: each is said as it came.
+  const goods: UnstatedGood[] = w.allergensUnstatedGoods ?? (w.allergensUnstatedBy ?? []).map((name) => ({ name }));
+  const shown = goods.slice(0, NAMED_AT_MOST);
+  const more = goods.length - shown.length;
   return (
     <>
       {stated.length > 0 ? (
@@ -79,10 +116,17 @@ function Allergens({ w }: { w: Extract<NonNullable<CocktailRecipe['whatIsIn']>, 
           .
         </p>
       ) : null}
-      {unstatedBy.length > 0 ? (
+      {goods.length > 0 ? (
         <p className="cl-note cl-rcp-note-warn" data-testid="recipe-whatisin-allergens-unstated">
-          No allergen can be ruled out: {names(unstatedBy)} {unstatedBy.length === 1 ? 'does' : 'do'} not say what{' '}
-          {unstatedBy.length === 1 ? 'it contains' : 'they contain'}.
+          No allergen can be ruled out:{' '}
+          {shown.map((g, i) => (
+            <Fragment key={unstatedWords(g)}>
+              {i > 0 ? ', ' : null}
+              <UnstatedName g={g} link={link} />
+            </Fragment>
+          ))}
+          {more > 0 ? ` and ${more} more` : null} {goods.length === 1 ? 'does' : 'do'} not say what{' '}
+          {goods.length === 1 ? 'it contains' : 'they contain'}.
         </p>
       ) : w.allergensUnstatedBy && stated.length === 0 ? (
         <p className="cl-note" data-testid="recipe-whatisin-allergens-free">Every ingredient states it is free of the 14 allergens.</p>
@@ -98,7 +142,18 @@ function Allergens({ w }: { w: Extract<NonNullable<CocktailRecipe['whatIsIn']>, 
  * ring shows whether the card was opened by key or by mouse (`cl-rcp-target`,
  * r39 walk: a click moved the focus with no ring to show where it went).
  */
-export default function WhatIsInAServe({ data, unsaved, id }: { data: CocktailRecipe; unsaved: boolean; id?: string }) {
+export default function WhatIsInAServe({
+  data,
+  unsaved,
+  id,
+  linkGoods = false,
+}: {
+  data: CocktailRecipe;
+  unsaved: boolean;
+  id?: string;
+  /** A role that edits nutrition: an unstated good's name opens it in inventory. */
+  linkGoods?: boolean;
+}) {
   if (!data.current) return null;
   const dish = data.kind === 'dish';
   const unit = dish ? 'plate' : 'serve';
@@ -118,7 +173,7 @@ export default function WhatIsInAServe({ data, unsaved, id }: { data: CocktailRe
     <section className={id ? 'cl-rcp-nutrition cl-rcp-target' : 'cl-rcp-nutrition'} data-testid="recipe-whatisin" aria-label={title} id={id} tabIndex={id ? -1 : undefined}>
       <h5 className="cl-sec" style={{ margin: '0 0 4px' }}>{title}</h5>
       {unsaved ? <p className="cl-note">This is the saved recipe. Save to count your changes.</p> : null}
-      <Allergens w={w} />
+      <Allergens w={w} link={linkGoods} />
       <dl style={{ margin: '6px 0 0', fontSize: 12.5, lineHeight: 1.7 }}>
         {ROWS.map(([k, label, unit]) => (
           <div key={k} data-testid={`recipe-whatisin-${k}`}>

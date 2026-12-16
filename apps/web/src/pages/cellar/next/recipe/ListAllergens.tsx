@@ -13,7 +13,7 @@
 import { useId } from 'react';
 import type { RowAllergens } from '../../../../services/api/recipes';
 import { EM } from '../cellar-format';
-import { names } from './WhatIsInAServe';
+import { fewNames } from './WhatIsInAServe';
 
 /** EU 1169/2011 Annex II, in the gateway's order (recipe-nutrition.ts ALLERGENS). */
 export const ALLERGEN_KEYS = [
@@ -47,7 +47,8 @@ export function allergenSentence(a: RowAllergens | null | undefined): string | n
   if (contains.length) parts.push(`Contains ${contains.join(', ')}`);
   if (may.length) parts.push(`May contain ${may.join(', ')}`);
   if (a.unstatedBy.length) {
-    parts.push(parts.length ? `not known for ${names(a.unstatedBy)}` : `Not known: ${names(a.unstatedBy)} say${a.unstatedBy.length === 1 ? 's' : ''} nothing`);
+    // The sheet's words: the good inside a made line, at most two, then "and N more".
+    parts.push(parts.length ? `not known for ${fewNames(a.unstatedBy)}` : `Not known: ${fewNames(a.unstatedBy)} say${a.unstatedBy.length === 1 ? 's' : ''} nothing`);
   } else if (!parts.length) {
     parts.push(ALLERGEN_KEYS.every((k) => a.status[k] === 'free') ? 'Free of all 14' : 'Not known');
   }

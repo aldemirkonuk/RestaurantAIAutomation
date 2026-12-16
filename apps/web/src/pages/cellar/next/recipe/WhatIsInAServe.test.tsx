@@ -1,7 +1,9 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { CocktailRecipe, WhatIsIn } from '../../../../services/api/recipes';
-import WhatIsInAServe from './WhatIsInAServe';
+import WhatIsInAServe, { unstatedWords } from './WhatIsInAServe';
+import { allergenSentence } from './ListAllergens';
+import type { UnstatedGood } from '../../../../services/api/recipes';
 
 const fig = (value: number | null, missing: string[] = [], atLeast = false) => ({ value, atLeast, missing });
 const readable = (over: Partial<Extract<WhatIsIn, { readable: true }>> = {}): WhatIsIn => ({
@@ -100,5 +102,52 @@ describe('WhatIsInAServe', () => {
     render(<WhatIsInAServe data={recipe(readable({ allergens: { milk: 'free' }, allergensUnstatedBy: [] }))} unsaved={false} />);
     expect(screen.getByTestId('recipe-whatisin-allergens-free')).toBeInTheDocument();
     expect(screen.queryByTestId('recipe-whatisin-allergens-unstated')).toBeNull();
+  });
+});
+
+/** r111 inventory g5: through a made line, the good inside it is named, and opens for a role that fills it. */
+describe('WhatIsInAServe: the good inside a made line', () => {
+  const gin: UnstatedGood = { name: 'House London Dry Gin', via: 'House infused gin', inventoryId: 'gin-1' };
+  const withGoods = (goods: UnstatedGood[]) =>
+    recipe(readable({ allergens: {}, allergensUnstatedGoods: goods, allergensUnstatedBy: goods.map(unstatedWords) }));
+  const said = () => screen.getByTestId('recipe-whatisin-allergens-unstated').textContent;
+
+  it('names the gin via the batch, and for a role that edits nutrition it opens the gin', () => {
+    render(<WhatIsInAServe data={withGoods([gin])} unsaved={false} linkGoods />);
+    expect(said()).toBe('No allergen can be ruled out: House London Dry Gin (in House infused gin) does not say what it contains.');
+    const link = screen.getByTestId('recipe-whatisin-unstated-good');
+    expect(link.getAttribute('href')).toBe('/inventory?open=gin-1');
+    expect(link.textContent).toBe('House London Dry Gin');
+  });
+
+  it('staff read the same words with no link', () => {
+    render(<WhatIsInAServe data={withGoods([gin])} unsaved={false} />);
+    expect(said()).toBe('No allergen can be ruled out: House London Dry Gin (in House infused gin) does not say what it contains.');
+    expect(screen.queryByTestId('recipe-whatisin-unstated-good')).toBeNull();
+  });
+
+  it('a batch that could not be read says so, and has nothing to open', () => {
+    render(<WhatIsInAServe data={withGoods([{ name: 'House lamb stock', unread: true, inventoryId: 'x' }])} unsaved={false} linkGoods />);
+    expect(said()).toBe('No allergen can be ruled out: House lamb stock (could not be read) does not say what it contains.');
+    expect(screen.queryByTestId('recipe-whatisin-unstated-good')).toBeNull();
+  });
+
+  it('names two, then how many more', () => {
+    render(<WhatIsInAServe data={withGoods([gin, { name: 'Lemons' }, { name: 'Ice' }, { name: 'Salt' }])} unsaved={false} linkGoods />);
+    expect(said()).toBe('No allergen can be ruled out: House London Dry Gin (in House infused gin), Lemons and 2 more do not say what they contain.');
+  });
+
+  it('the /dishes column names the same goods as the sheet', () => {
+    const goods = [gin, { name: 'Lamb bones', via: 'House lamb stock' }, { name: 'Ice' }];
+    render(<WhatIsInAServe data={withGoods(goods)} unsaved={false} />);
+    const cell = allergenSentence({ readable: true, status: { milk: 'not_stated' }, unstatedBy: goods.map(unstatedWords) } as never);
+    expect(cell).toBe('Not known: House London Dry Gin (in House infused gin), Lamb bones (in House lamb stock) and 1 more say nothing');
+    expect(said()).toContain('House London Dry Gin (in House infused gin), Lamb bones (in House lamb stock) and 1 more do not say');
+  });
+
+  it('an older gateway with plain words only is said as it came', () => {
+    render(<WhatIsInAServe data={recipe(readable({ allergens: {}, allergensUnstatedBy: ['House syrup'] }))} unsaved={false} linkGoods />);
+    expect(said()).toBe('No allergen can be ruled out: House syrup does not say what it contains.');
+    expect(screen.queryByTestId('recipe-whatisin-unstated-good')).toBeNull();
   });
 });
