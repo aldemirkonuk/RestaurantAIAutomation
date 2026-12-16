@@ -1,95 +1,93 @@
 # Handoff to Duet, 2026-12-16
 
-First version, written while round r115 was still running. The last section says
-what to check before relying on it.
+Replaces the earlier versions of this note. Counts are from 2026-12-16, 07:00Z.
 
 ## Where things stand
 
 - `main` is what runs in production. Vercel and Railway deploy on every push to it.
-- About 1,000 pull requests are open, almost all drafts. Many have heads that are
-  already in `main`. Check before using one:
-  `git merge-base --is-ancestor <head> origin/main`.
-- Nothing from round r115 is merged.
+- Live today: batch #3316 (56 pull requests), then the batch that carries this
+  note: #3311, #3317, #3279, a credit note fix and a test fix.
+- 984 pull requests are open, 899 of them drafts; 274 are based on `main`, the
+  rest are stacked. About 726 of the older ones were not compared for duplicates.
+- Round r115 is paused, not finished. No further round was started.
 
-## Branches pushed from the founder's Mac
+## Waiting, and in which order
+
+None of these is live. CI runs only on pull requests based on `main`, so most
+of the stacked ones have never had a CI run. Retarget and run CI first.
+
+| Work | Order | What to know |
+|---|---|---|
+| Taking back an onboarding sheet | database: #3241, #3303, #3312. App: #3241, #3244, #3253, #3304, #3313, #3314 | Merge the whole app chain together. Before #3253's three follow-ups, take-back removes nothing after about two minutes and can delete a good a menu line uses |
+| Gmail push | #3242, #3248, #3250, #3254 | Review faults fixed and pushed. Never run against a live Gmail account. Give the migration a new number when merging |
+| Serves from a pitcher | #3265, #3268, #3270, #3273, then #3218 with #3310, and #3239 | Faults fixed, tests pass locally. No browser check |
+| Reports cards trading places | #3065, #3290, #3318 | #3318 fixes the size mismatch and an endless redraw. Not checked in a real browser. Its browser test is unfinished |
+| Average-check goals | #3246, then #3280. #3256, then #3309 | Rounding fixed |
+| Menu paste box | #3308 | Base `main` |
+| Outlook mailbox decision | #3267 | Edits `decisions/README.md`, which the audit gate owns, so the founder must approve it |
+| Fails the database parity check | #3177 | Not looked into further |
+
+Overlap to expect: #3228 (on #3122) and `main` both make purchases by category
+take a negative credit note off. `main` also covers a note where only the total is
+negative. When the #3122 chain lands, keep `asCredited` from `main` and drop
+`paperDirection`.
+
+## Duplicates
+
+Closed after comparing their diffs, branches kept: #3061, #3174, #3182, #3191,
+#3196, #3199, #3201, #3202, #3203, #3204, #3214, #3215, #3216, #3219. Each has a
+comment naming the pull request that covers it. #3106 is covered by #3015, live.
+
+#1306 is replaced by #3317. #3156 sends a glass with no size, which the gateway
+turns into 150 ml; compare it with #3317 before merging.
+
+## Known faults left in live code
+
+- A link between a till button and a good with no size still assumes 750 ml or
+  150 ml in three places: the glass-pour SQL, the consumption log, and a glass link
+  with no volume. Sizes the old panel invented and saved cannot be told from real ones.
+- After a glass size is saved, the till panel says "Glass: size not set" until the
+  waiting sales are processed. The size itself is saved.
+- `/settings` (vendor terms table) and `/calendar` scroll sideways a little at 375 px.
+- GitHub lists 541 dependency alerts on `main`, 29 of them critical. Not assessed.
+
+## Built but not connected. Fix before connecting
+
+- `bills-export.ts` ignores a line's deposit kind, so a deposit can be filed as goods.
+- `split_from_document_id` does not check that both papers belong to the same house.
+- `drinks_poured_vs_counted`: no CI job runs its SQL test in `supabase/tests`.
+
+## Saved from the founder's Mac
 
 | Branches | What they are |
 |---|---|
-| `wip/mac-2026-12-16/*` (25) | 18 snapshots of uncommitted work, 6 local branches whose name GitHub already had, 1 loose commit |
-| 112 others, original names | commits that had never been pushed; many are old or replaced by later work |
+| `wip/mac-2026-12-16b/*` (22) | r115 pieces stopped halfway, plus one safety copy of #3318 |
+| `wip/mac-2026-12-16/*` (25) | older uncommitted work |
+| 112 others, original names | commits that had never been pushed; many are old |
 
-Cautions:
+None was built, tested or reviewed as a whole. `wip/mac-2026-12-16/dg-kpi` has
+conflict markers. `wip/mac-2026-12-16/main-checkout` sits on an old `main`: take
+files from it, do not merge it.
 
-- None of the snapshots was built, tested or reviewed as a whole.
-- `wip/mac-2026-12-16/dg-kpi` was stopped mid-merge and has conflict markers.
-- `wip/mac-2026-12-16/main-checkout` sits on an old `main`. Take files from it; do not merge it.
-- `public-pages`, `page-ports`, `page-finalization`, `page-actions` and
-  `token-efficiency-ci` are September work, far behind `main`.
+## Never checked
 
-## Round r115
+- The migration in #3103 has not been run anywhere.
+- Reports at 375 px, days of cover with a real number, a drink card with a till
+  button, desktop notices with permission granted.
+- gzip on the live site. The nightly production check with its new gateway job.
+- Follow-ups listed in #2988.
 
-One pass over seven areas: reports, mail, onboarding, menu, invoices, drinks, inventory.
-Its branches contain `r115`. To list its pull requests:
+## Common failures
 
-    gh pr list --state open --search "r115 in:title,body" --limit 200
-    git branch -r | grep r115
-
-The round was restarted once, and the restart planned some items again, so two pull
-requests may cover the same thing. Compare before merging either.
-
-## Not done
-
-- No separate review pass over r115. Earlier rounds each had one, and it found real faults.
-- Pull request 3103: its migration has not been run anywhere.
-- Browser checks of the latest fixes, and the gzip check with curl.
-- Follow-ups listed in pull request 2988.
-- The nightly production check has not yet been seen running with its new gateway job.
+- "Code queries only schema that exists", with "file(s) appeared outside
+  supabase/migrations": the branch lacks a line for its SQL test. 28 older pull
+  requests based on `main` have this.
+- Two migrations with the same number: number them at merge, past everything on `main`.
 
 ## Setting up
 
 - Copy `env.example` to `.env`. The real values are not in the repo; ask the founder.
 - `CLAUDE.md` has the working rules, `.planning/decisions/README.md` the decisions,
-  and `.planning/v3.0-TECH-DEBT.md` the known defects.
-- Changes to the audit gate or `.github/workflows/` need the founder's own approval.
-
-## Check before relying on this
-
-Counts are from 2026-12-16 and move quickly. Run the commands above for current ones.
-
-## Update, 2026-12-16 04:50Z (round still running)
-
-Weekly usage is at 91 %, so this section is written early. If nothing newer
-follows it, the round stopped here. Nothing below is merged.
-
-**Merge first: both faults are on `main` today**
-
-- #3275: a credit note printed with a minus is added to spend in the CSV
-  exports instead of taken off.
-- `PosMappingPanel` invents 750 ml bottle and 150 ml pour sizes and saves them.
-  Older fix: #1306, stranded on a closed base. A re-cut on `main` is being
-  finished on `fix/pos-panel-states-no-size`.
-
-**Do not merge until the named fix is in**
-
-| PRs | Why | State at 04:50Z |
-|---|---|---|
-| #3241, #3244, #3253 | taking back a sheet removes nothing after about two minutes, and can delete a good a menu line uses | being fixed; #3303 and #3304 cover part |
-| #3242, #3248, #3250, #3254 | Gmail push: a reconnected account, wrong "on" status, endless retries | #3242 and #3248 have fixes pushed; #3250 and #3254 not yet |
-| #3265, #3268, #3270, #3273 | a re-sent check is re-stamped with today's serves while stock keeps the old draw | being fixed |
-| #3256 | average-check goals are rounded to whole units | being fixed |
-| #3218, #3239 | small wording and class faults | being fixed |
-| #3280 | second half of #3246 | only after #3246, whose rounding fix is pushed |
-
-**Merge only one of each:** #3245 over #3182. #3282 and #3283 replace #3174, but
-check that #3196, #3215, #3216 and #3219 are carried. #3258 over #3191. These
-pairs fix the same code in different ways: #3201/#3213, #3202/#3217,
-#3203/#3221, #3199/#3209, #3204/#3229, #3208/#3214.
-
-**CI:** it runs only on PRs whose base is `main`. At 04:15Z, 36 of 57 open r115
-PRs had no CI result. Retarget and run CI before trusting a stacked PR.
-
-**Review:** 42 r115 PRs had an adversarial review. PRs from #3276 up did not.
-
-**Unfinished work with no PR**, saved under `wip/mac-2026-12-16/`: `menu-g5`
-(guest menu tag), `dg-kpi` (drinks cards, has conflict markers) and
-`onb-r115-tonight`. Do not take the one-line edit in `mail-fix-r115`.
+  `.planning/v3.0-TECH-DEBT.md` the known defects.
+- Merging needs green CI and the audit in `.claude/skills/pr-audit-gate/`. Changes
+  to that gate or to `.github/workflows/` need the founder's own approval.
