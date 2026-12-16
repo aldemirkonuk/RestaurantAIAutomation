@@ -255,10 +255,13 @@ export class DoorReceiptDto {
  */
 @ApiTags("procurement-receiving")
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard)
 // Every `orders/:id` route answers an id that names no order of this house
-// with one 404 in words (order-in-house.interceptor.ts).
+// with one 404 in words (order-in-house.interceptor.ts). Guards run before
+// interceptors whatever the decorator order; this one sits above the guard so
+// ADR-0167-RECEIVING-CREDITS-REFUSE-STAFF still reads the guard next to
+// @Controller.
 @UseInterceptors(OrderInHouseInterceptor)
+@UseGuards(JwtAuthGuard)
 @Controller("procurement/receiving")
 export class ReceivingController {
   constructor(
