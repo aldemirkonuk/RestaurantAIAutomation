@@ -6,7 +6,7 @@
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
-import ItemCards from './ItemCards';
+import ItemCards, { COVER_WITHHELD } from './ItemCards';
 import type { InvRow } from './useInventoryNextData';
 import type { ItemOrderBy } from '../../../services/api/inventory';
 
@@ -73,5 +73,43 @@ describe('Days of cover says when to order (r113 g2)', () => {
     draw(plan);
     const animated = cover().querySelectorAll('[class*="anim"], [style*="animation"], [style*="transition"]');
     expect(animated.length).toBe(0);
+  });
+});
+
+describe('a cover not counted yet gives no date and no order day (WALK-inventory-r114 finding 4, DD-r115-39)', () => {
+  const walkSaid = "It runs out about Sun 13 Dec. It runs out before Walk Spirits Co's next delivery (Mon 14 Dec).";
+  const arriving = { ...base.onOrder, arrivingInBookUnit: 6 };
+  function drawUncounted(coverUncounted: boolean) {
+    cleanup();
+    render(
+      <ItemCards
+        row={row({ coverUncounted, stock: 5, velocity: 1.4, runway: 5 / 1.4 })}
+        uom="bottle"
+        kind="food"
+        canManage
+        currency={{ code: 'USD' } as never}
+        figures={{ status: 'ready', data: { ...base, onOrder: arriving, orderBy: { ...plan, runOutDate: '2026-12-13', basis: 'weekdays', said: walkSaid } } } as never}
+        inside={{ status: 'reading' } as const}
+        open={null}
+        onOpen={() => {}}
+      />,
+    );
+    return cover().textContent ?? '';
+  }
+
+  it('withholds the run-out date, the delivery comparison and the arriving cover, and says so', () => {
+    const text = drawUncounted(true);
+    expect(text).toContain('Not counted yet');
+    expect(text).toContain(COVER_WITHHELD);
+    expect(text).not.toContain('Sun 13 Dec');
+    expect(text).not.toContain('next delivery');
+    expect(text).not.toContain('With what is on its way');
+  });
+
+  it('the same good once counted says all three again', () => {
+    const text = drawUncounted(false);
+    expect(text).toContain(walkSaid);
+    expect(text).toContain('With what is on its way');
+    expect(text).not.toContain(COVER_WITHHELD);
   });
 });

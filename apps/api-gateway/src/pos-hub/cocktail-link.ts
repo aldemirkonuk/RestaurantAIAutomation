@@ -51,6 +51,31 @@ export function cocktailIdOf(mapping: Record<string, unknown>): string | null {
   return id;
 }
 
+/**
+ * r115 drinks-g1: how many serves of its recipe one sale of a till button is.
+ * null (or absent) means 1. Otherwise a number from 0.25 to 50 in quarter
+ * steps (a half pour 0.5, a carafe 2, a pitcher 4), the column's own band.
+ * A string is refused, not parsed: the box sends a number.
+ */
+export const SERVES_PER_SALE_MIN = 0.25;
+export const SERVES_PER_SALE_MAX = 50;
+
+export function servesPerSaleOf(raw: unknown): number | null {
+  if (raw === null || raw === undefined) return null;
+  if (
+    typeof raw !== "number" ||
+    !Number.isFinite(raw) ||
+    raw < SERVES_PER_SALE_MIN ||
+    raw > SERVES_PER_SALE_MAX ||
+    !Number.isInteger(raw * 4)
+  ) {
+    throw new BadRequestException(
+      `serves_per_sale must be a number of serves from ${SERVES_PER_SALE_MIN} to ${SERVES_PER_SALE_MAX} in quarter steps, or null for 1 — got ${JSON.stringify(raw)}`,
+    );
+  }
+  return raw;
+}
+
 export async function assertCocktailBelongsToRestaurant(
   client: SupabaseClient,
   restaurantId: string,

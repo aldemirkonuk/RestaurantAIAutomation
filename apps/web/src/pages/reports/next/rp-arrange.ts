@@ -110,6 +110,7 @@ import {
   SHEET_MIN_W,
   SHEET_ROW_HEIGHT,
   isStackedWidth,
+  slotHeightPx,
   type AnalysisId,
   type Cutting,
   type Slot,
@@ -164,6 +165,22 @@ export function slotRect(
     slot.h,
   );
   return { left: p.left, top: p.top, width: p.width, height: p.height };
+}
+
+/**
+ * The boxes the grid will draw for a layout handed to it at this width: its own bounds and compaction, then its
+ * own position maths. `height` is the grid's. Null when the width is not known.
+ */
+export function gridBoxes(layouts: Partial<Record<string, readonly LayoutItem[]>>, width: number) {
+  if (!Number.isFinite(width) || width <= 0) return null;
+  const bp = getBreakpointFromWidth(SHEET_BREAKPOINTS, width);
+  const cols = getColsFromBreakpoint(bp, SHEET_BREAKPOINT_COLS);
+  const items = COMPACTOR.compact(correctBounds((layouts[bp] ?? []).map((l) => ({ ...l })), { cols }), cols);
+  const rows = items.reduce((n, l) => Math.max(n, l.y + l.h), 0);
+  return {
+    height: slotHeightPx(rows),
+    boxes: items.map((l) => ({ i: l.i, ...slotRect({ x: l.x, y: l.y, w: l.w, h: l.h }, width, cols)! })),
+  };
 }
 
 /* ─────────────────────────────────────────────── the layout arithmetic ── */

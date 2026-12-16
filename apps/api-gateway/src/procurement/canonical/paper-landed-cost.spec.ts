@@ -101,6 +101,26 @@ describe("landDelivery", () => {
     });
   });
 
+  it("(a2) a paper stamped bottles shares its freight by bottles: 65 and 45 (r112 g5)", () => {
+    const r = run({ freight: 100, charge_share_rule: "bottles" }, two(), {
+      [A]: 10,
+      [B]: 10,
+    });
+    // 10 bottles each: 50.00 of freight each, 5.00 a bottle.
+    expect([cost(r, A), cost(r, B)]).toEqual([65, 45]);
+    expect(r.byItem.get(A)?.landed).toMatchObject({ chargeShare: 50 });
+  });
+
+  it("(a3) a paper with no stamp, or stamped value, keeps sharing by value (r112 g5)", () => {
+    for (const charge_share_rule of [undefined, null, "value", "nonsense"]) {
+      const r = run({ freight: 100, charge_share_rule }, two(), {
+        [A]: 10,
+        [B]: 10,
+      });
+      expect([cost(r, A), cost(r, B)]).toEqual([66, 44]);
+    }
+  });
+
   it("(d) pools two lines of one item by value: 11.00", () => {
     const r = run(
       {},

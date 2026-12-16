@@ -16,6 +16,7 @@
  * undo window.
  */
 
+import { HouseInboxPushService } from "../inbox/gmail-house-push.service";
 import {
   Body,
   Controller,
@@ -69,6 +70,8 @@ export class HouseLettersController {
     private readonly inboxCron: HouseInboxCron,
     private readonly inbox: HouseInboxService,
     @Optional() private readonly files?: HouseLetterFilesService,
+    // mail-r115-7 3/3: whether the mailbox is pushed, for the door's cadence line.
+    @Optional() private readonly housePush?: HouseInboxPushService,
   ) {}
 
   @Get("sender")
@@ -103,6 +106,7 @@ export class HouseLettersController {
       reader: {
         lastRun: this.inboxCron.lastRun(),
         ...(await this.inbox.statusFor(restaurantId)),
+        push: this.housePush ? await this.housePush.statusFor(restaurantId) : null,
       },
       categories: LETTER_CATEGORIES,
     };

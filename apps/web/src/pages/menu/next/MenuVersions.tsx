@@ -488,6 +488,8 @@ export function ReadMenuForm({ canManage, onRead, onReadStart, onReadEnd, onRead
           accept="image/*,application/pdf,.csv,.xlsx,.xls"
           multiple
           inputLabel="Menu to read"
+          // r115 menu-r115-g4: a screenshot or a copied page can be pasted while the form waits for a file.
+          pasteTarget={read.isPending ? undefined : 'document'}
         />
         <div>
           <button

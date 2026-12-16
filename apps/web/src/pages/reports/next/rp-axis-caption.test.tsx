@@ -10,16 +10,19 @@ import { cloneElement, type ReactElement } from 'react';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { render } from '@testing-library/react';
+import { cleanup, fireEvent, render } from '@testing-library/react';
 import { CatPlot, ComboPlot, PointPlot, gutterFor, readingOf, tipWrapper } from './rp-plot';
+import { money as houseMoney } from './rp-format';
 import type { CatSeries, PointSeries } from './rp-view';
 
+/** The drawing's height: a card's, or a full screen's, where two close ticks both have room. */
+const size = vi.hoisted(() => ({ height: 160 }));
 vi.mock('recharts', async () => {
   const actual = await vi.importActual<typeof import('recharts')>('recharts');
   return {
     ...actual,
     ResponsiveContainer: ({ children }: { children: ReactElement }) =>
-      cloneElement(children, { width: 320, height: 160 } as never),
+      cloneElement(children, { width: 320, height: size.height } as never),
   };
 });
 
@@ -142,5 +145,57 @@ describe('the caption is 11 px at 60% ink', () => {
     const rule = /\.rp-plot-cap\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
     expect(rule).toMatch(/font-size:\s*11px/);
     expect(rule).toMatch(/var\(--ink-1\)\s*60%/);
+  });
+});
+
+describe('neighbouring ticks never read the same (r115)', () => {
+  const ticks = (c: HTMLElement) =>
+    Array.from(c.querySelectorAll('.recharts-yAxis .recharts-cartesian-axis-tick-value')).map((t) => t.textContent ?? '');
+  const repeats = (t: string[]) => t.some((x, i) => i > 0 && x === t[i - 1]);
+  const taken = (top: number, currency: string | null): CatSeries => ({
+    data: [{ label: 'Mon', value: top, prior: top / 2 }, { label: 'Tue', value: top / 3, prior: top / 4 }],
+    xLabel: 'day',
+    yLabel: 'taken',
+    unit: 'taken',
+    format: (v, d) => houseMoney(v, 'compact', currency, d),
+  });
+
+  it('[REVERT-FAILS] an axis up to 1.3 reads its own steps', () => {
+    expect(ticks(render(<CatPlot series={taken(1.3, 'USD')} kind="bars" />).container)).toEqual(['$0.00', '$0.35', '$0.70', '$1.05', '$1.40']);
+  });
+
+  it('an axis of whole steps keeps whole units', () => {
+    expect(ticks(render(<CatPlot series={taken(7.7, 'USD')} kind="bars" />).container)).toEqual(['$0', '$2', '$4', '$6', '$8']);
+  });
+
+  it.each([['USD', 160], [null, 160], ['USD', 700], [null, 700]])('[REVERT-FAILS] currency %s at %s px: tops from 0.01 to 12.5, with both series drawn and with one hidden', (currency, height) => {
+    size.height = height as number;
+    const bad: string[] = [];
+    const tops = [0.01, 0.13, 0.4502, 4.0004, 12.1, ...Array.from({ length: 62 }, (_, i) => 0.1 + i * 0.2)];
+    for (const top of tops) {
+      const { container } = render(<CatPlot series={taken(top, currency as string | null)} kind="bars" />);
+      const all = ticks(container);
+      if (all.length < 3 || repeats(all)) bad.push(`${top}: ${all.join(' ')}`);
+      fireEvent.click(container.querySelectorAll('button[aria-pressed]')[1]);
+      const one = ticks(container);
+      if (one.length < 3 || repeats(one)) bad.push(`${top}, one hidden: ${one.join(' ')}`);
+      cleanup();
+    }
+    size.height = 160;
+    expect(bad).toEqual([]);
+  });
+
+  it('[REVERT-FAILS] the right-hand axis of bars and a line, and the points, do the same', () => {
+    const s: CatSeries = {
+      ...taken(40, 'USD'),
+      measureLabel: 'Taken',
+      measures: [{ key: 'avg', label: 'Average check', unit: 'a check', format: (v, d) => houseMoney(v, 'compact', 'USD', d), values: [1.3, 0.9] }],
+    };
+    const t = ticks(render(<ComboPlot series={s} />).container);
+    expect(t).toEqual(expect.arrayContaining(['$0.35', '$1.05', '$1.40']));
+    expect(repeats(t)).toBe(false);
+    cleanup();
+    const p = { ...points, data: [{ name: 'Rakı', x: 1, y: 1.3 }], formatY: (v: number, d?: number) => houseMoney(v, 'compact', 'USD', d) };
+    expect(repeats(ticks(render(<PointPlot series={p} />).container))).toBe(false);
   });
 });
