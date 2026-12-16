@@ -150,6 +150,8 @@ export interface ItemActivityDay {
   short: number;
   over: number;
   other: number;
+  /** Live stock when the day ended; null or absent = not known. */
+  closing?: number | null;
 }
 
 /**

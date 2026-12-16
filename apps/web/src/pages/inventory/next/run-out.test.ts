@@ -112,6 +112,81 @@ describe('shapedRunOut (r114 inventory-g2)', () => {
     for (const w of ws as number[]) expect(w).toBeCloseTo(1, 10);
   });
 
+  describe('a shelf that closed empty is not zero demand (r115 inventory-7)', () => {
+    const TODAY = '2025-12-10';
+    const weekend = days(TODAY, (wd) => (wd === 4 || wd === 5 ? 4 : 2));
+    const dated = (...dates: string[]) => (d: ItemActivityDay) => dates.includes(d.date);
+    /** The days in `out` closed at 0 having sold `left`; every other day closed on 6. */
+    const emptied = (d30: ItemActivityDay[], out: (d: ItemActivityDay) => boolean, left = 0) =>
+      d30.map((d) => (out(d) ? { ...d, sold: left, closing: 0 } : { ...d, closing: 6 }));
+    const say = (d30: ItemActivityDay[], velocity: number, runway: number) =>
+      shapedRunOut({ days30: d30, velocity, runway, timeZone: NY, now: WED_NOON });
+
+    it('days closed at 0 are skipped, so the pattern is the one seen while it was in stock', () => {
+      const full = weekdayWeights(weekend, TODAY)!;
+      const out = dated('2025-11-21', '2025-11-22', '2025-11-23'); // one Fri, Sat and Sun
+      const skipped = weekdayWeights(emptied(weekend, out), TODAY)!;
+      full.forEach((w, i) => expect(skipped[i]).toBeCloseTo(w, 10));
+      // Read as zero demand, the same Friday would weigh three quarters of itself.
+      const read = weekdayWeights(emptied(weekend, out).map((d) => ({ ...d, closing: null })), TODAY)!;
+      expect(read[4]).toBeLessThan(full[4] * 0.85);
+    });
+
+    it('a flat seller that ran out stays flat, the day it sold its last included', () => {
+      const d30 = emptied(days(TODAY, () => 4), dated('2025-11-28', '2025-11-29'), 1);
+      expect(weekdayWeights(d30, TODAY)).toEqual([1, 1, 1, 1, 1, 1, 1]);
+      for (let runway = 0.25; runway <= 25; runway += 0.25) expect(say(d30, 4, runway).kind).toBe('same');
+    });
+
+    it('a weekday in stock fewer than 3 times, or under 8 sale days in stock, names no day', () => {
+      const twoFridays = dated('2025-11-21', '2025-11-28');
+      expect(say(emptied(weekend, twoFridays), 18 / 7, 4)).toEqual({ kind: 'thin', line: NOT_ENOUGH_WEEKS });
+      // Sells Fri and Sat only, 8 sale days; one of them emptied the shelf.
+      const eight = days(TODAY, (wd) => (wd === 4 || wd === 5 ? 4 : 0));
+      expect(say(emptied(eight, () => false), 8 / 7, 4).kind).not.toBe('thin');
+      expect(say(emptied(eight, dated('2025-11-21'), 4), 8 / 7, 4).kind).toBe('thin');
+    });
+
+    it('a closing that is not known is read as before', () => {
+      const base = weekdayWeights(weekend, TODAY);
+      expect(weekdayWeights(weekend.map((d) => ({ ...d, closing: null })), TODAY)).toEqual(base);
+    });
+  });
+
+  describe('a flat pace booked in whole units names no weekday (r115 inventory-7)', () => {
+    const booked = (pace: number, carry: number) =>
+      days('2025-12-10', (_wd, i) => Math.floor(pace * (30 - i) + carry) - Math.floor(pace * (29 - i) + carry));
+
+    it('600 g a day booked in whole kg is a flat week, though its weekdays do not add up the same', () => {
+      const d30 = booked(0.6, 0);
+      const fridays = d30.filter((d) => d.date < '2025-12-10' && weekdayOf(d.date) === 4).reduce((n, d) => n + d.sold, 0);
+      const mondays = d30.filter((d) => d.date < '2025-12-10' && weekdayOf(d.date) === 0).reduce((n, d) => n + d.sold, 0);
+      expect(new Set([fridays, mondays]).size).toBe(2);
+      expect(weekdayWeights(d30, '2025-12-10')).toEqual([1, 1, 1, 1, 1, 1, 1]);
+    });
+
+    it('no flat pace, carry or runway ever prints a line, with or without days out of stock', () => {
+      let walked = 0;
+      for (let pace = 0.25; pace < 5; pace += 0.037)
+        for (const carry of [0, 0.35, 0.9])
+          for (const gap of [0, 3]) {
+            const d30 = booked(pace, carry).map((d, i) => (i >= 12 && i < 12 + gap ? { ...d, sold: 0, closing: 0 } : { ...d, closing: 9 }));
+            for (const runway of [0.4, 1.5, 3, 5, 6.2, 11, 25]) {
+              const r = shapedRunOut({ days30: d30, velocity: pace, runway, timeZone: NY, now: WED_NOON });
+              expect(r.kind === 'shaped' ? `${pace} ${carry} ${gap} ${runway}: ${r.line}` : '').toBe('');
+              if (r.kind === 'same') walked += 1;
+            }
+          }
+      expect(walked).toBeGreaterThan(2000);
+    });
+
+    it('one bottle every Friday and Saturday is still a pattern: no flat pace books two days running, then five of none', () => {
+      const ws = weekdayWeights(days('2025-12-10', (wd) => (wd === 4 || wd === 5 ? 1 : 0)), '2025-12-10')!;
+      expect(ws[4]).toBeCloseTo(3.5, 10);
+      expect(ws[0]).toBe(0);
+    });
+  });
+
   it('a null runway, no pace or no house zone says nothing', () => {
     const d = days('2025-12-10', () => 2);
     expect(shapedRunOut({ days30: d, velocity: 2, runway: null, timeZone: NY, now: WED_NOON })).toEqual({ kind: 'none' });

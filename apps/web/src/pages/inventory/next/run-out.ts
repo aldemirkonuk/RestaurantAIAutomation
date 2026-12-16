@@ -12,6 +12,14 @@
  *     week uses 7 x velocity, exactly what the flat runway assumes.
  *   - Weights come from `sold` only (sales less voids), as the Usage card
  *     counts sales; a weekday whose voids outweigh its sales is clamped to 0.
+ *   - A day that closed with an empty shelf is not read at all, not even for
+ *     what it sold first: it shows the stock running out, not the demand. A day
+ *     whose closing is not known is read (r115 inventory-7).
+ *   - A good drawn by the gram is booked in whole units, the rest carried, so a
+ *     flat pace books 0, 1, 1, 0, 1. When one flat pace explains every unbroken
+ *     run of days to within a unit, there is no pattern: every weight is 1.
+ *   - The gateway's inventory/run-out.ts walks the same way for Order by.
+ *     Change one, change the other.
  *   - Stock = runway x velocity, the card's own basis, counted or not.
  *   - Days are house dates, not 24-hour spans, so a 23- or 25-hour DST day
  *     is one day; today counts only its remaining share of the house day.
@@ -31,6 +39,7 @@ const MIN_SALE_DAYS = 8;
 const DAYS = 28;
 /** A weekday seen fewer times than this in the days the good was carried has no shape yet. */
 const MIN_WEEKDAY_DAYS = 3;
+const FLAT = [1, 1, 1, 1, 1, 1, 1];
 
 export type ShapedRunOut =
   /** Nothing to say: no runway, no pace, or no house zone. */
@@ -95,21 +104,39 @@ function houseMidnight(date: string, tz: string): number {
 }
 
 /**
+ * Could one flat pace, booked in whole units with the rest carried, give these
+ * days? Such a pace books within one unit of pace x n over any n days in a row, so
+ * every such stretch bounds the pace, and the bounds must meet.
+ */
+function flatInWholeUnits(days: ReadonlyArray<ItemActivityDay>): boolean {
+  let low = -Infinity;
+  let high = Infinity;
+  for (let i = 0; i < days.length; i++) {
+    let sold = 0;
+    for (let j = i; j < days.length && days[j].date === addDays(days[i].date, j - i); j++) {
+      sold += days[j].sold;
+      low = Math.max(low, (sold - 1) / (j - i + 1));
+      high = Math.min(high, (sold + 1) / (j - i + 1));
+    }
+  }
+  return low <= high + 1e-9;
+}
+
+/**
  * Weekday weights from the last 28 complete house days before `today`
  * (oldest first in days30). Null when the days cannot show a shape.
  */
 export function weekdayWeights(days30: ReadonlyArray<ItemActivityDay>, today: string): number[] | null {
   const complete = days30.filter((d) => d.date < today).slice(-DAYS);
   if (complete.length < DAYS) return null;
-  const total = complete.reduce((n, d) => n + d.sold, 0);
-  const saleDays = complete.filter((d) => d.sold > 0).length;
-  if (total <= 0 || saleDays < MIN_SALE_DAYS) return null;
   // A day before the good was first carried is not a day it sold nothing: read each
   // weekday only over the days from its first movement in the window, and only when
   // every weekday has been seen enough times to speak for itself.
   const moved = (d: ItemActivityDay) => d.sold !== 0 || d.wasted !== 0 || d.given !== 0 || d.short !== 0 || d.over !== 0 || d.other !== 0;
   const first = complete.findIndex(moved);
-  const observed = first < 0 ? [] : complete.slice(first);
+  if (first < 0) return null;
+  const observed = complete.slice(first).filter((d) => d.closing !== 0);
+  if (observed.filter((d) => d.sold > 0).length < MIN_SALE_DAYS) return null;
   const sums = [0, 0, 0, 0, 0, 0, 0];
   const counts = [0, 0, 0, 0, 0, 0, 0];
   for (const d of observed) {
@@ -120,6 +147,7 @@ export function weekdayWeights(days30: ReadonlyArray<ItemActivityDay>, today: st
   if (counts.some((c) => c < MIN_WEEKDAY_DAYS)) return null;
   const observedTotal = observed.reduce((n, d) => n + d.sold, 0);
   if (observedTotal <= 0) return null;
+  if (flatInWholeUnits(observed)) return FLAT;
   const overall = observedTotal / observed.length;
   // Net voids can leave a weekday below zero; a day cannot add stock back.
   const raw = sums.map((s, i) => Math.max(0, counts[i] > 0 ? s / counts[i] / overall : 0));
@@ -186,7 +214,7 @@ export function shapedRunOut({ days30, velocity, runway, timeZone, now }: Shaped
   const share = end > start ? Math.min(1, Math.max(0, (end - nowMs) / (end - start))) : 1;
   const stock = runway * velocity;
   const date = walk(stock, velocity, weights, today, share);
-  const flat = walk(stock, velocity, [1, 1, 1, 1, 1, 1, 1], today, share);
+  const flat = walk(stock, velocity, FLAT, today, share);
   if (date === flat) return { kind: 'same', date, weights };
   return { kind: 'shaped', date, flat, weights, line: `Runs out about ${dayWords(date)} (${shapeWords(weights)})` };
 }
