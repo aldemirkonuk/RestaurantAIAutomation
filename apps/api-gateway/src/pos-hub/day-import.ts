@@ -44,6 +44,8 @@ const SOURCE = "csv_import";
 const NAMED = 5;
 /** Draw keys asked of the database in one read. */
 const KEY_CHUNK = 100;
+/** A recipe line has one row per good it drew, at most 40, so 25 lines fit one 1000-row read. */
+const RECIPE_KEY_CHUNK = 25;
 
 export type DayImportRefusal = {
   ok: false;
@@ -280,6 +282,16 @@ export class PosDayImportService {
         if (moved.error) return refuse(422, `What the earlier import drew could not be read: ${moved.error.message}`);
         for (const r of (moved.data ?? []) as Array<{ idempotency_key: string }>) drawnKeys.add(r.idempotency_key);
       }
+    }
+    // A line that sold a recipe has its key on recipe_draws only (r115 review).
+    for (let i = 0; i < keys.length; i += RECIPE_KEY_CHUNK) {
+      const drew = await client
+        .from("recipe_draws")
+        .select("sale_key")
+        .eq("restaurant_id", restaurantId)
+        .in("sale_key", keys.slice(i, i + RECIPE_KEY_CHUNK));
+      if (drew.error) return refuse(422, `What the earlier import drew could not be read: ${drew.error.message}`);
+      for (const r of (drew.data ?? []) as Array<{ sale_key: string }>) drawnKeys.add(r.sale_key);
     }
     const built = buildDayChecks(reading.sales, zone, prior, (day, _l, i) => { const k = keyOf(day, i); return k !== undefined && drawnKeys.has(k); });
     if ("refused" in built) return refuse(409, built.refused);
