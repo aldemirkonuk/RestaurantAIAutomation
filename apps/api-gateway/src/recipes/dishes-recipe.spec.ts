@@ -19,7 +19,7 @@ import { B_DISH, GONE, HOUSE_A, HOUSE_B, SOUP, TART, V_TART_1, V_TART_2, fakeDb,
 
 /** Every route the controller declares, and which of them write. */
 const DECLARED = [
-  "addMenuDishes", "addMenuDrinks", "cocktailSoldThrough", "createDish", "dishesUsingItem", "dishFigures", "dishSoldThrough", "drawnBy", "drinkCards", "drinkFigures", "drinkSold", "drinksUsingItem", "getDishRecipe", "listDishes", "listDishVersions", "matchShelf", "menuDishes", "menuDrinks", "menuPrices", "previewDishCost", "readDishVersion", "removeDish", "saveDishRecipe", "setYield", "takeMenuPrices", "takeOffMenu", "tryCost", "updateDish",
+  "addMenuDishes", "addMenuDrinks", "cocktailSoldThrough", "createDish", "dishesUsingItem", "dishFigures", "dishSoldThrough", "drawnBy", "drinkCards", "drinkFigures", "drinkMenuClass", "drinkSold", "drinksUsingItem", "getDishRecipe", "listDishes", "listDishVersions", "matchShelf", "menuDishes", "menuDrinks", "menuPrices", "previewDishCost", "readDishVersion", "removeDish", "saveDishRecipe", "setYield", "takeMenuPrices", "takeOffMenu", "tryCost", "updateDish",
 ];
 const WRITES = ["addMenuDishes", "addMenuDrinks", "createDish", "matchShelf", "previewDishCost", "removeDish", "saveDishRecipe", "setYield", "takeMenuPrices", "takeOffMenu", "updateDish"];
 /**
@@ -28,7 +28,7 @@ const WRITES = ["addMenuDishes", "addMenuDrinks", "createDish", "matchShelf", "p
  * the cocktails' twin, r36 recipes gap 3). Try a cost (r113 g4) reads costs
  * and margins, so it is the owner's and manager's too.
  */
-const GATED_READS = ["menuDishes", "menuDrinks", "tryCost"];
+const GATED_READS = ["menuDishes", "menuDrinks", "tryCost", "drinkMenuClass"];
 
 type Route = { handler: string; method: number; path: string };
 const proto = DishesController.prototype as unknown as Record<string, object>;
