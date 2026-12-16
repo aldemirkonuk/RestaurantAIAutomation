@@ -9,13 +9,13 @@ declare
   h uuid; imp uuid; w uuid; g uuid; unused uuid; other uuid; v uuid; p uuid;
   out jsonb; bare text; n int;
 begin
-  -- G1: every uuid column that names a good with no foreign key has the guard,
-  -- one added later included (read from the catalogue, not a list).
+  -- G1: every column that names a good with no foreign key has the guard, one
+  -- added later included (goods_reference_columns reads the catalogue).
   select string_agg(c.relname || '.' || a.attname, ', ') into bare
-    from pg_attribute a join pg_class c on c.oid = a.attrelid
-   where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p') and not c.relispartition
-     and a.attnum > 0 and not a.attisdropped and a.atttypid = 'uuid'::regtype
-     and (a.attname ~ '(^|_)inventory_id$' or a.attname in ('good_id', 'house_item_id'))
+    from public.goods_reference_columns() r
+    join pg_class c on c.relname = r.tbl and c.relnamespace = 'public'::regnamespace
+    join pg_attribute a on a.attrelid = c.oid and a.attname = r.col
+   where r.typ not like '%[]'
      and not exists (select 1 from pg_constraint k where k.contype = 'f' and k.conrelid = a.attrelid
                         and a.attnum = any(k.conkey) and k.confrelid = 'public.restaurant_inventory'::regclass)
      and not exists (select 1 from pg_trigger t where t.tgrelid = a.attrelid and t.tgenabled <> 'D'
@@ -24,7 +24,7 @@ begin
                         and a.attnum = any(t.tgattr::int2[]));
   if bare is not null then raise exception 'G1: no guard on %', bare; end if;
   select count(*) into n from pg_trigger where tgfoid = 'public.refuse_a_taken_back_good()'::regprocedure;
-  if n < 10 then raise exception 'G1: expected at least 10 guarded columns, got %', n; end if;
+  if n < 17 then raise exception 'G1: expected at least 17 guarded columns, got %', n; end if;
 
   insert into public.restaurants (name, slug) values ('Gone house', 'r115-gone-house') returning id into h;
   insert into public.goods_imports (restaurant_id, file_name) values (h, 'goods.csv') returning id into imp;
@@ -61,6 +61,14 @@ begin
   exception when foreign_key_violation then null;
   end;
 
+  -- a text column too: a good put in a storage zone.
+  insert into public.storage_locations (restaurant_id, name, capacity_bottles) values (h, 'Gone rack', 12) returning id into v;
+  begin
+    insert into public.wine_location_mappings (restaurant_id, location_id, wine_id) values (h, v, g::text);
+    raise exception 'G3: a taken-back good was put in a storage zone';
+  exception when foreign_key_violation then null;
+  end;
+
   -- G4: nothing else is refused: a good from no sheet, and an id that no
   -- sheet removed (the ledgers accept those today).
   insert into public.master_wine_library (wine_id, name, primary_type) values ('r115-plain', 'Plain wine', 'wine') returning id into w;
@@ -69,6 +77,8 @@ begin
   unused := gen_random_uuid();
   insert into public.inventory_events (restaurant_id, inventory_id, event_type, idempotency_key)
     values (h, other, 'note', 'r115-g4a'), (h, unused, 'note', 'r115-g4b'), (h, null, 'note', 'r115-g4c');
+
+  insert into public.wine_location_mappings (restaurant_id, location_id, wine_id) values (h, v, 'a-library-code');
 
   raise notice 'a taken-back good stays gone: G1-G4 passed';
 end $$;
