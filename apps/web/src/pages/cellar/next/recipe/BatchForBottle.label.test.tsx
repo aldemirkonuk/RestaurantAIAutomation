@@ -12,7 +12,7 @@ const zone = vi.hoisted(() => ({ state: 'read' as 'reading' | 'read' | 'unread' 
 vi.mock('./useHouseDate', () => ({ useHouseDateForm: () => ({ timeZone: zone.state === 'read' ? 'Europe/Istanbul' : undefined, locale: 'tr-TR', zoneState: zone.state }) }));
 import BatchForBottle, { BATCH_START, ZONE_UNREAD, type BatchState } from './BatchForBottle';
 import { cardAllergens } from './RecipeCard';
-import type { Measure } from './measureDialect';
+import { US_FL_OZ_ML as US_OZ, type Measure } from './measureDialect';
 
 const v = {
   versionId: 'v1', version: 1, yieldServes: 1, method: null, glass: null, garnish: null, createdAt: '2026-11-07T10:00:00Z',
@@ -145,6 +145,45 @@ describe('Print a label', () => {
     const contents = eighthsIn(box.slice(head.length).replace(/[^.]*spare\./, '')).reduce((a, b) => a + b, 0);
     expect(contents).toBe(257);
     expect(serves * pour).toBeLessThanOrEqual(contents);
+  });
+
+  // r113 drinks-r113-1: the ml pour floors like the parts. 63.6 ml in 700 ml once read "11 serves, pour 64 ml": 704 ml
+  // against the 699 ml printed beside it.
+  const one = (ml: number) => ({ ...v, lines: [{ ...v.lines[0], qtyEntered: ml, qtyBase: Math.round(ml * 10) }] }) as unknown as RecipeVersion;
+  const mlIn = (text: string) => Array.from(text.matchAll(/(\d+(?:\.\d+)?) ml/g), (m) => Number(m[1]));
+  it('63.6 ml in a 700 ml bottle: the label says 11 serves of a 63 ml pour, inside the 699 ml it prints', () => {
+    render(<Harness version={one(63.6)} />);
+    fireEvent.change(screen.getByLabelText('Bottle ml'), { target: { value: '700' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Print a label' }));
+    expect(screen.getByTestId('batch-label').querySelectorAll('p')[2].textContent).toBe('70 cl bottle: 11 serves, pour 63 ml.');
+    expect(screen.getByTestId('recipe-batch-said').textContent).toContain('Plymouth gin 699 ml. 1 ml spare.');
+  });
+
+  it('over a loop of pours and bottles, in ml and US oz: serves x the printed pour never passes the printed contents', () => {
+    for (const measure of ['ml', 'oz'] as const) {
+      for (const pour of [63.6, 44.4, 33.3, 22.5, 74.3, 105.7, 0.6]) {
+        for (const bottle of ['700', '750', '1000']) {
+          render(<Harness version={one(pour)} measure={measure} />);
+          fireEvent.change(screen.getByLabelText('Bottle ml'), { target: { value: bottle } });
+          fireEvent.click(screen.getByRole('button', { name: 'Print a label' }));
+          const head = screen.getByTestId('batch-label').querySelectorAll('p')[2].textContent ?? '';
+          const box = screen.getByTestId('recipe-batch-said').querySelector('.cl-rcp-batch-head')?.textContent ?? '';
+          const at = `${measure} ${pour} ml in ${bottle}: ${box}`;
+          expect(box.startsWith(head), at).toBe(true);
+          const serves = Number(/: (\d+) serves?,/.exec(head)?.[1]);
+          const rest = box.slice(head.length).replace(/[^.]*spare\./, '');
+          // An oz figure under an eighth stays in ml, so each sentence is read in both units.
+          const said = (t: string) => mlIn(t).reduce((a, b) => a + b, 0) + eighthsIn(t).reduce((a, b) => a + b, 0) * (US_OZ / 8);
+          const printedPour = said(head.slice(head.indexOf('pour')));
+          expect(serves, at).toBeGreaterThan(0);
+          expect(printedPour, at).toBeGreaterThan(0);
+          expect(printedPour, at).toBeLessThanOrEqual(pour + 1e-9);
+          expect(serves * printedPour, at).toBeLessThanOrEqual(said(rest) + 1e-6);
+          expect(serves * printedPour, at).toBeLessThanOrEqual(Number(bottle));
+          cleanup();
+        }
+      }
+    }
   });
 
   it('paper: only the label, on its own 62 x 40 mm page, 44 px on touch, with no animation', async () => {
