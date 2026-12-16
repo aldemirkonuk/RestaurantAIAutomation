@@ -22,7 +22,6 @@ import {
 } from "./insights/insight-verbalizer";
 import { GoalsService } from "./goals.service";
 import { DatabaseService } from "../database/database.service";
-import { readHouseZone } from "../common/house-day";
 import {
   RecommendationActionsService,
   RecommendationStatus,

@@ -37,7 +37,6 @@ import {
   scoreGoal,
   storedGoalSchedule,
 } from "../goal-score";
-import { readHouseZone } from "../../common/house-day";
 import {
   SuppressionScope,
   buildSuppressionKey,
