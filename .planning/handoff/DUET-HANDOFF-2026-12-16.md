@@ -53,7 +53,7 @@ turns into 150 ml; compare it with #3317 before merging.
   note shapes: a lone minus on the subtotal or tax; a restocking fee stored as plus
   with no subtotal or tax; and no printed total, with the lines and the deposit
   stored with opposite signs. The grand total stays right only when the paper prints
-  one. The code is `asCredited` in `purchases-by-category.ts`. No fix has been tried.
+  one. The code is `asCredited` in `purchases-by-category.ts`. It is not fixed.
 - Setting a glass size through the sale-unit review API drops the button's drink
   link: `setSaleUnit` in `pos-mapping-review.service.ts` does not pass `cocktail_id`.
 - `/settings` (vendor terms table) and `/calendar` scroll sideways a little at 375 px.
@@ -84,9 +84,9 @@ files from it, do not merge it.
   button, desktop notices with permission granted.
 - gzip on the live site (the pages are served with br).
 - Signed-in production pages. In the nightly check of 2026-12-16 the new gateway
-  job passed and the page tests failed. The saved test account's sign-in was refused (401), so nothing
-  behind the sign-in was checked: set `E2E_TEST_EMAIL` and `E2E_TEST_PASSWORD`
-  again. Three public pages failed too. `/get-started` and `/onboarding` show the new
+  job passed and the page tests failed. The saved test account's sign-in was
+  refused (401), so nothing behind the sign-in was checked: set `E2E_TEST_EMAIL`
+  and `E2E_TEST_PASSWORD` again. Three public pages failed too. `/get-started` and `/onboarding` show the new
   design while `apps/web/e2e/nightly/manifest.json` (`public_pages`) says they have
   no switch, so that list looks out of date. `/register` shows the new design even
   with its switch forced off, which may be a real fault. Nobody has confirmed either.
