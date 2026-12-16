@@ -208,24 +208,26 @@ describe("password reset throttle (survivors of #906)", () => {
 });
 
 describe("POST /auth/login returns the known-device token", () => {
+  // The handler reads the caller's address for the sign-in backoff (AC-02).
+  const REQ = { headers: {}, socket: { remoteAddress: "203.0.113.5" } } as any;
   const service = { login: async () => ({ accessToken: "a", refreshToken: "r" }) } as any;
   const controller = new AuthController(service, { get: () => JWT } as any);
 
   it("issues one, and a valid token sent back keeps its device id", async () => {
-    const first: any = await controller.login({ email: " Owner@x.com", password: "pw" });
+    const first: any = await controller.login({ email: " Owner@x.com", password: "pw" }, REQ);
     expect(typeof first.signInDevice).toBe("string");
     const again: any = await controller.login({
       email: OWNER,
       password: "pw",
       signInDevice: first.signInDevice,
-    });
+    }, REQ);
     const id = (t: string) => JSON.parse(Buffer.from(t.split(".")[0], "base64url").toString()).d;
     expect(id(again.signInDevice)).toBe(id(first.signInDevice));
     const stranger: any = await controller.login({
       email: "other@x.com",
       password: "pw",
       signInDevice: first.signInDevice,
-    });
+    }, REQ);
     expect(id(stranger.signInDevice)).not.toBe(id(first.signInDevice));
   });
 });

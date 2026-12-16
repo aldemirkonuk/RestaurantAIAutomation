@@ -7,6 +7,7 @@ import { SESSION_ENDED } from "../auth/session-version";
 import { SignInController } from "./sign-in.controller";
 import { SignInCodesService } from "./sign-in-codes.service";
 import { FakeDb } from "./testing/passkey-harness";
+import { hashResetToken } from "../auth/reset-token";
 
 /**
  * ADR 0229 fork 6 -- the pre-account-takeover through an emailed code. The
@@ -287,7 +288,7 @@ describe("fork 6: a reset link proves the mailbox too", () => {
     w.db.tables.password_resets = [
       {
         id: "r1",
-        token: TOKEN,
+        token_hash: hashResetToken(TOKEN),
         user_id: w.account().user_id,
         email,
         expires_at: new Date(Date.now() + 60 * 60_000).toISOString(),
