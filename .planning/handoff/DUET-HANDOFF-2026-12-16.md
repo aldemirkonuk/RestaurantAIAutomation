@@ -102,6 +102,12 @@ files from it, do not merge it.
 ## Setting up
 
 - Copy `env.example` to `.env`. The real values are not in the repo; ask the founder.
+- Work with stub logins for outside services until the founder supplies real ones.
+  Leave the three `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET` and `GMAIL_REFRESH_TOKEN`
+  lines empty, so the gateway never contacts Gmail; a send is then refused, not
+  faked. Keep `TOAST_MOCK_MODE=true`. Without a real `GOOGLE_API_KEY` (gateway) and
+  `GEMINI_API_KEY` (agents), expect AI reading to be unavailable.
+- Do not change the logins set on Railway. The live services depend on them.
 - `CLAUDE.md` has the working rules, `.planning/decisions/README.md` the decisions,
   `.planning/v3.0-TECH-DEBT.md` the known defects.
 - Merging needs green CI and the audit in `.claude/skills/pr-audit-gate/`. Changes
