@@ -4447,6 +4447,11 @@ export class AuthService {
       this.logger.error(
         `resetPassword could not spend the reset links of ${reset.user_id}: ${spendErr.message}`,
       );
+      // The password is already reset and every session ended, so the
+      // account is told now (NIST SP 800-63B-4 §4.2), before the 503: a
+      // person who never retries must not leave the owner unwarned. A retry
+      // sends a second notice, which is the safe side. Never throws.
+      await this.mailPasswordChangedNotice(reset.user_id, "reset");
       throw new ServiceUnavailableException(PASSWORD_FAULT);
     }
 

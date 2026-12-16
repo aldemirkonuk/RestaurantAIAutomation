@@ -422,6 +422,34 @@ describe("AuthService#resetPassword", () => {
     expect(String(err.message)).not.toContain("db down");
   });
 
+  it("still mails the account that its password was reset when the link could not be spent", async () => {
+    // The password is saved and every session ended before the spend, so the
+    // 503 must not swallow the recovery notice (NIST SP 800-63B-4 §4.2).
+    const svc = makeResetPasswordService(
+      {
+        id: "r1",
+        user_id: "u1",
+        email: "ada@x.com",
+        expires_at: new Date(Date.now() + 60_000).toISOString(),
+        used_at: null,
+      },
+      null,
+      null,
+      { message: "db down" },
+    );
+    const sendEmail = (svc as any).gmailService.sendEmail as jest.Mock;
+    sendEmail.mockResolvedValue({ success: true });
+    const err = await svc
+      .resetPassword("good-token", "newpassword1")
+      .catch((e) => e);
+    expect(err).toBeInstanceOf(ServiceUnavailableException);
+    expect(sendEmail).toHaveBeenCalledTimes(1);
+    expect(sendEmail.mock.calls[0][0]).toMatchObject({
+      to: ["ada@x.com"],
+      subject: "Your Mudavym password was reset",
+    });
+  });
+
   it("says a failed read of the account row is a fault to retry", async () => {
     const svc = makeResetPasswordService(
       {
