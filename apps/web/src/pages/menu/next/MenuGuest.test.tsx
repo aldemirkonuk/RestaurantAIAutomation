@@ -6,6 +6,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { formatMoney } from '@/lib/currency';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import MenuGuest, { NOT_AVAILABLE, guestHeading } from './MenuGuest';
 import { MenuGuestLink } from './MenuGuestLink';
 
@@ -39,6 +41,36 @@ function openGuest(status: number, body: unknown = null) {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+});
+
+describe('the guest menu tags what is new (r115 menu-r115-g5)', () => {
+  const withNew = {
+    ...ready,
+    sections: [
+      { heading: 'Kırmızı', lines: [
+        { name: 'Barolo', description: null, marks: ['GF'], isNew: true, prices: [{ label: null, amount: 90 }] },
+        { name: 'Chianti', description: null, marks: [], prices: [{ label: null, amount: 40 }] },
+      ] },
+    ],
+  };
+
+  it('prints a text "New" after the name of a line the gateway says is new, and on no other', async () => {
+    openGuest(200, withNew);
+    const tags = await screen.findAllByTestId('menu-print-new');
+    expect(tags).toHaveLength(1);
+    expect(tags[0].textContent).toBe('New');
+    const lines = screen.getAllByTestId('menu-print-line');
+    expect(lines[0]).toHaveTextContent('Barolo GF New');
+    expect(lines[1]).not.toHaveTextContent('New');
+  });
+
+  it('says New in words, is not hidden in print, and has no motion', () => {
+    const css = readFileSync(join(__dirname, 'menu-print.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const rule = css.match(/\.mdv-menu-print__new\s*{([^}]*)}/)?.[1] ?? '';
+    expect(rule).toMatch(/border:/);
+    expect(rule).not.toMatch(/transition|animation|display:\s*none/);
+    expect(css).not.toMatch(/@media print[^{]*{[^}]*__new[^}]*{[^}]*display:\s*none/);
+  });
 });
 
 describe('the guest menu at /m/:token', () => {

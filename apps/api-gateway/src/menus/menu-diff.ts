@@ -73,6 +73,35 @@ export function diffKey(line: DiffLine): string {
   return `${base}|${foldMenuName(line.producer)}|${line.vintage === null || line.vintage === undefined ? "" : String(line.vintage).trim()}`;
 }
 
+/**
+ * The key a guest's line is matched on to what a menu added (r115 menu-r115-g5): its folded name and
+ * section. A DiffEntry carries no producer or vintage, so this is coarser than `diffKey`.
+ */
+export function entryKey(name: unknown, section: unknown): string {
+  return `${foldMenuName(name)}|${foldMenuName(section)}`;
+}
+
+/**
+ * The guest lines a menu added. A line is new only when EVERY line sharing its name and section was added:
+ * a vintage that was already on the old menu beside a new one is not told apart by an entry, so neither is
+ * tagged. A line printed twice is `notCompared`, never `added`, so it is never tagged either.
+ */
+export function newKeys(added: DiffEntry[], rows: Array<{ name?: unknown; category?: unknown }>): Set<string> {
+  const addedBy = new Map<string, number>();
+  for (const e of added) {
+    const k = entryKey(e.name, e.section);
+    addedBy.set(k, (addedBy.get(k) ?? 0) + 1);
+  }
+  const rowsBy = new Map<string, number>();
+  for (const r of rows) {
+    const k = entryKey(r.name, r.category);
+    rowsBy.set(k, (rowsBy.get(k) ?? 0) + 1);
+  }
+  const out = new Set<string>();
+  for (const [k, n] of addedBy) if (rowsBy.get(k) === n) out.add(k);
+  return out;
+}
+
 function sectionOf(line: DiffLine): string | null {
   return typeof line.category === "string" && line.category.trim() ? line.category.trim() : null;
 }

@@ -1,6 +1,7 @@
 import { ForbiddenException, NotFoundException } from "@nestjs/common";
 import { HEADERS_METADATA, MODULE_METADATA } from "@nestjs/common/constants";
 import { MenuGuestLinkService, NOT_AVAILABLE, guestSections, newGuestToken } from "./menu-guest-link.service";
+import { newKeys } from "./menu-diff";
 import { MenuGuestLinkController, PublicMenuController } from "./menu-guest-link.controller";
 import { MenusController } from "./menus.controller";
 import { MenusModule } from "./menus.module";
@@ -71,7 +72,7 @@ const heldKind = (menuPrice: number, lockedPrice: number) => ({
   lock: { lockId: "l-1", lockedPrice, lockedBy: { userId: "u-1", name: null }, lockedAt: "2026-12-01T00:00:00Z" },
 });
 
-function setup(opts: { toCarry?: number; planThrows?: boolean; noMenu?: boolean; planLines?: Row[]; getMenuThrows?: boolean } = {}) {
+function setup(opts: { toCarry?: number; planThrows?: boolean; noMenu?: boolean; planLines?: Row[]; getMenuThrows?: boolean; changes?: Row | Error } = {}) {
   const tables: Record<string, Row[]> = {
     menu_guest_links: [
       { restaurant_id: HOUSE_A, token: TOKEN_A, revoked_at: null, created_at: "2026-12-01T00:00:00Z", created_by: "u-1" },
@@ -84,7 +85,13 @@ function setup(opts: { toCarry?: number; planThrows?: boolean; noMenu?: boolean;
   };
   const menusRead: string[] = [];
   const planCalls: string[] = [];
+  const changesCalls: Array<[string, string]> = [];
   const menus = {
+    changesFor: async (house: string, menuId: string) => {
+      changesCalls.push([house, menuId]);
+      if (opts.changes instanceof Error) throw opts.changes;
+      return opts.changes ?? { since: null, diff: null };
+    },
     getMenu: async (house: string) => {
       menusRead.push(house);
       if (opts.getMenuThrows) throw new Error("JSON object requested, multiple (or no) rows returned");
@@ -105,7 +112,7 @@ function setup(opts: { toCarry?: number; planThrows?: boolean; noMenu?: boolean;
     },
   };
   const service = new MenuGuestLinkService(fakeDb(tables), menus as any);
-  return { tables, service, menusRead, planCalls };
+  return { tables, service, menusRead, planCalls, changesCalls };
 }
 
 /** Every key path in a value, arrays folded to []. */
@@ -281,5 +288,62 @@ describe("the guest menu link (r111 menu-g1)", () => {
     const headers = Reflect.getMetadata(HEADERS_METADATA, PublicMenuController.prototype.read) as Array<{ name: string; value: string }>;
     const cache = headers.filter((h) => h.name.toLowerCase() === "cache-control");
     expect(cache).toEqual([{ name: "Cache-Control", value: "no-store" }]);
+  });
+});
+
+describe("the guest menu tags what the menu added as New (r115 menu-r115-g5)", () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const ago = (days: number) => new Date(Date.now() - days * DAY).toISOString();
+  const added = (...names: Array<[string, string]>) => ({
+    since: "",
+    diff: { changed: [], gone: [], notCompared: [], added: names.map(([name, section]) => ({ name, section })) },
+  });
+  const newOnes = (r: any) => r.sections.flatMap((s: any) => s.lines).filter((l: any) => l.isNew).map((l: any) => l.name);
+
+  it("tags an added line at day 13 and not at day 15", async () => {
+    const day13 = await setup({ changes: { ...added(["Barolo", "Kırmızı"]), since: ago(13) } }).service.readForGuest(TOKEN_A);
+    expect(newOnes(day13)).toEqual(["Barolo"]);
+    const day15 = await setup({ changes: { ...added(["Barolo", "Kırmızı"]), since: ago(15) } }).service.readForGuest(TOKEN_A);
+    expect(newOnes(day15)).toEqual([]);
+    expect(JSON.stringify(day15)).not.toContain("isNew");
+  });
+
+  it("matches on the folded name and section, and tags nothing else", async () => {
+    const r = await setup({ changes: { ...added(["BAROLO", "kırmızı"]), since: ago(1) } }).service.readForGuest(TOKEN_A);
+    expect(newOnes(r)).toEqual(["Barolo"]);
+  });
+
+  it("tags nothing on a first menu (no diff)", async () => {
+    const r = await setup({ changes: { since: ago(1), diff: null } }).service.readForGuest(TOKEN_A);
+    expect(newOnes(r)).toEqual([]);
+  });
+
+  it("never tags a line the menu holds twice", async () => {
+    const twice = { since: ago(1), diff: { changed: [], gone: [], added: [], notCompared: [{ name: "Barolo", section: "Kırmızı", why: "twice" }] } };
+    expect(newOnes(await setup({ changes: twice }).service.readForGuest(TOKEN_A))).toEqual([]);
+  });
+
+  it("tags nothing when an old line shares the new one's name and section", () => {
+    const rows = [{ name: "Barolo", category: "Kırmızı" }, { name: "Barolo", category: "Kırmızı" }];
+    expect([...newKeys([{ name: "Barolo", section: "Kırmızı" }], rows)]).toEqual([]);
+    expect(newKeys([{ name: "Barolo", section: "Kırmızı" }, { name: "Barolo", section: "Kırmızı" }], rows).size).toBe(1);
+  });
+
+  it("still serves the menu, untagged, when the history cannot be read", async () => {
+    const { service } = setup({ changes: new Error("db down") });
+    const r = await service.readForGuest(TOKEN_A);
+    expect(r.state).toBe("ready");
+    expect(r.sections.flatMap((s) => s.lines)).toHaveLength(2);
+    expect(newOnes(r)).toEqual([]);
+  });
+
+  it("reads only the link's own house's history", async () => {
+    const a = setup({ changes: { ...added(["Barolo", "Kırmızı"]), since: ago(1) } });
+    await a.service.readForGuest(TOKEN_A);
+    expect(a.changesCalls).toEqual([[HOUSE_A, `menu-${HOUSE_A}`]]);
+    const b = setup({ changes: { ...added(["Barolo", "Kırmızı"]), since: ago(1) } });
+    const r = await b.service.readForGuest(TOKEN_B);
+    expect(b.changesCalls).toEqual([[HOUSE_B, `menu-${HOUSE_B}`]]);
+    expect(newOnes(r)).toEqual([]);
   });
 });
