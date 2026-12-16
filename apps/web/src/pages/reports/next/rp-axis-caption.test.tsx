@@ -63,6 +63,12 @@ describe('the plot names its axes in one caption, not on the ticks (N-03)', () =
     expect(container.querySelector('text[transform*="rotate"]')).toBeNull();
   });
 
+  it('[REVERT-FAILS] a unit that opens by repeating the name does not say it twice ("Taken, taken, a usual day")', () => {
+    const hours: CatSeries = { ...till, unit: 'taken, a usual day', measures: undefined };
+    const { container } = render(<CatPlot series={hours} kind="bars" />);
+    expect(container.querySelector('.rp-plot-cap')?.textContent).toBe('Taken, a usual day · by day');
+  });
+
   it('[REVERT-FAILS] says what is drawn once above the plot, before the plot in the document', () => {
     const { container } = render(<CatPlot series={till} kind="bars" />);
     const cap = container.querySelector('.rp-plot-cap');

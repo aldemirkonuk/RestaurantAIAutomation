@@ -166,8 +166,11 @@ export function tipWrapper(gutter: number): CSSProperties {
 /** "taken" and "₺ a day" read as "Taken, ₺ a day"; a unit that only repeats the name is left out. */
 function titled(name: string, unit?: string): string {
   const head = name.charAt(0).toUpperCase() + name.slice(1);
-  const u = (unit ?? '').trim();
-  if (!u || u.toLowerCase() === name.trim().toLowerCase()) return head;
+  let u = (unit ?? '').trim();
+  const n = name.trim().toLowerCase();
+  // "taken" over "taken, a usual day" reads "Taken, a usual day", not "Taken, taken, a usual day".
+  if (u.toLowerCase().startsWith(`${n},`)) u = u.slice(n.length + 1).trim();
+  if (!u || u.toLowerCase() === n) return head;
   return `${head}, ${u}`;
 }
 
