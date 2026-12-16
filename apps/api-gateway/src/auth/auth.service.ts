@@ -1455,8 +1455,13 @@ export class AuthService {
    */
   private async verifyGoogleToken(token: string): Promise<any> {
     try {
-      const tokenInfoUrl = `https://oauth2.googleapis.com/tokeninfo?id_token=${token}`;
-      const response = await axios.get(tokenInfoUrl);
+      // The token goes in `params` so axios encodes it (a `&` or `#` in a
+      // hostile token must not rewrite the query Google sees), and a stalled
+      // Google must not hold the sign-in request open (P-12).
+      const response = await axios.get("https://oauth2.googleapis.com/tokeninfo", {
+        params: { id_token: token },
+        timeout: 8000,
+      });
       const data = response.data;
 
       const expectedClientId = (

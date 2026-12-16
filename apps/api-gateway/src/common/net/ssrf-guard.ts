@@ -24,7 +24,12 @@ import { isIP } from "node:net";
  * DNS rebinding (a TTL-0 record that answers public here and private at connect
  * time) is NOT closed by this and cannot be without pinning the socket to the
  * validated address. That is a real residual risk, recorded rather than implied
- * away: it needs a custom agent, and is out of scope for OD-54.
+ * away: it needs a custom agent (undici is not a gateway dependency), and is
+ * out of scope for OD-54 and for the P-01 fix.
+ *
+ * IPv6 addresses are judged on their parsed 16 bytes, never their text: the URL
+ * parser normalises `[::ffff:127.0.0.1]` to `[::ffff:7f00:1]`, and IPv4 also
+ * hides inside NAT64 (64:ff9b::/96), 6to4 (2002::/16) and Teredo (2001::/32).
  */
 
 /** Blocked IPv4 ranges, as [network, prefix-length]. */
@@ -68,22 +73,77 @@ function isBlockedV4(ip: string): boolean {
   });
 }
 
+/**
+ * Parse an IPv6 literal (already known to satisfy `isIP(...) === 6`) into its
+ * eight 16-bit groups. Handles `::` compression, a dotted-v4 tail and a zone
+ * index. Returns null if it cannot be parsed, which callers treat as blocked.
+ *
+ * Matching on the TEXT of an address is what let `::ffff:7f00:1` through: the
+ * WHATWG URL parser rewrites `[::ffff:127.0.0.1]` to that hex form, and a
+ * pattern written for the dotted form never sees it. Bytes have one spelling.
+ */
+function parseV6(ip: string): number[] | null {
+  let a = ip.toLowerCase().split("%")[0];
+  const dotted = a.match(/^(.*:)(\d+\.\d+\.\d+\.\d+)$/);
+  if (dotted) {
+    const v4 = v4ToInt(dotted[2]);
+    if (v4 === null) return null;
+    a = `${dotted[1]}${(v4 >>> 16).toString(16)}:${(v4 & 0xffff).toString(16)}`;
+  }
+  const halves = a.split("::");
+  if (halves.length > 2) return null;
+  const head = halves[0] ? halves[0].split(":") : [];
+  const tail = halves.length === 2 && halves[1] ? halves[1].split(":") : [];
+  let groups: string[];
+  if (halves.length === 2) {
+    const fill = 8 - head.length - tail.length;
+    if (fill < 1) return null;
+    groups = [...head, ...Array(fill).fill("0"), ...tail];
+  } else {
+    groups = head;
+  }
+  if (groups.length !== 8) return null;
+  const out = groups.map((g) => (/^[0-9a-f]{1,4}$/.test(g) ? parseInt(g, 16) : NaN));
+  return out.some(Number.isNaN) ? null : out;
+}
+
+/** The IPv4 address held in two 16-bit groups, as dotted text. */
+function v4FromGroups(hi: number, lo: number): string {
+  return `${hi >> 8}.${hi & 0xff}.${lo >> 8}.${lo & 0xff}`;
+}
+
 function isBlockedV6(ip: string): boolean {
-  const a = ip.toLowerCase().split("%")[0]; // strip any zone index
-  if (a === "::" || a === "::1") return true; // unspecified, loopback
-  // IPv4-mapped (::ffff:a.b.c.d) and IPv4-compatible — judge by the v4 address,
-  // or a private v4 sails through wearing a v6 costume.
-  const mapped = a.match(/^::(?:ffff:)?(\d+\.\d+\.\d+\.\d+)$/);
-  if (mapped) return isBlockedV4(mapped[1]);
+  const g = parseV6(ip);
+  if (g === null) return true; // unparseable is not provably public
+
+  const firstFiveZero = g.slice(0, 5).every((x) => x === 0);
+
+  // ::/96 — unspecified, loopback and the deprecated IPv4-compatible range.
+  // Nothing legitimate lives here, so refuse the whole block.
+  if (firstFiveZero && g[5] === 0) return true;
+  // ::ffff:0:0/96 — IPv4-mapped. Judged by the v4 address it wraps.
+  if (firstFiveZero && g[5] === 0xffff) return isBlockedV4(v4FromGroups(g[6], g[7]));
+  // 64:ff9b::/96 — NAT64. Judged by the v4 address it wraps.
   if (
-    a.startsWith("fe8") ||
-    a.startsWith("fe9") ||
-    a.startsWith("fea") ||
-    a.startsWith("feb")
-  )
-    return true; // fe80::/10 link-local
-  if (a.startsWith("fc") || a.startsWith("fd")) return true; // fc00::/7 unique-local
-  if (a.startsWith("ff")) return true; // ff00::/8 multicast
+    g[0] === 0x64 && g[1] === 0xff9b &&
+    g.slice(2, 6).every((x) => x === 0)
+  ) {
+    return isBlockedV4(v4FromGroups(g[6], g[7]));
+  }
+  // 64:ff9b:1::/48 — local-use NAT64, never public.
+  if (g[0] === 0x64 && g[1] === 0xff9b && g[2] === 1) return true;
+  // 2002::/16 — 6to4. Judged by the v4 address in bits 16..48.
+  if (g[0] === 0x2002) return isBlockedV4(v4FromGroups(g[1], g[2]));
+  // 2001::/32 — Teredo embeds an obfuscated v4 (server and client); refuse.
+  if (g[0] === 0x2001 && g[1] === 0) return true;
+  // 2001:db8::/32 — documentation.
+  if (g[0] === 0x2001 && g[1] === 0x0db8) return true;
+  // 100::/64 — discard-only.
+  if (g[0] === 0x100 && g[1] === 0 && g[2] === 0 && g[3] === 0) return true;
+  if ((g[0] & 0xffc0) === 0xfe80) return true; // fe80::/10 link-local
+  if ((g[0] & 0xffc0) === 0xfec0) return true; // fec0::/10 deprecated site-local
+  if ((g[0] & 0xfe00) === 0xfc00) return true; // fc00::/7 unique-local
+  if ((g[0] & 0xff00) === 0xff00) return true; // ff00::/8 multicast
   return false;
 }
 

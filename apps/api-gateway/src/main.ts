@@ -7,6 +7,7 @@ import { AppModule } from "./app.module";
 import { buildCorsOrigins, CORS_EXPOSED_HEADERS } from "./cors-origins";
 import { maybeExportOpenApi } from "./openapi-export";
 import { compressionMiddleware } from "./common/compression.middleware";
+import { securityHeaders, shouldServeApiDocs } from "./http-hardening";
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
@@ -24,6 +25,10 @@ async function bootstrap() {
       exposedHeaders: CORS_EXPOSED_HEADERS,
     },
   });
+
+  // `x-powered-by: Express` names the framework to anyone probing the host.
+  app.disable("x-powered-by");
+  app.use(securityHeaders());
 
   // Body size limit.
   //
@@ -160,21 +165,25 @@ Events:
     log: (message) => console.log(message),
   });
 
-  SwaggerModule.setup("api/docs", app, document, {
-    customSiteTitle: "Mudavym API Documentation",
-    customfavIcon: "/favicon.ico",
-    customCss: `
-      .swagger-ui .topbar { display: none }
-      .swagger-ui .info { margin: 20px 0 }
-      .swagger-ui .info .title { font-size: 2em }
-    `,
-    swaggerOptions: {
-      persistAuthorization: true,
-      docExpansion: "none",
-      filter: true,
-      showRequestDuration: true,
-    },
-  });
+  // Not served in production (AC-04); see `shouldServeApiDocs`. The document
+  // above is still built so `openapi:export` keeps working.
+  if (shouldServeApiDocs()) {
+    SwaggerModule.setup("api/docs", app, document, {
+      customSiteTitle: "Mudavym API Documentation",
+      customfavIcon: "/favicon.ico",
+      customCss: `
+        .swagger-ui .topbar { display: none }
+        .swagger-ui .info { margin: 20px 0 }
+        .swagger-ui .info .title { font-size: 2em }
+      `,
+      swaggerOptions: {
+        persistAuthorization: true,
+        docExpansion: "none",
+        filter: true,
+        showRequestDuration: true,
+      },
+    });
+  }
 
   // Start server
   const port = process.env.PORT || 4000;
