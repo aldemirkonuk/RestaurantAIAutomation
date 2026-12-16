@@ -11,6 +11,7 @@
  * page never writes a basis of its own.
  */
 
+import { bridgeOf, unevenWords } from './rp-bridge';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { withStep } from './rp-next-step';
@@ -32,7 +33,8 @@ import {
   weekdayIndex,
 } from './rp-format';
 import { analysis, arr, obj, str } from './rp-spec';
-import type { Cat, CatSeries, Cell, MatrixSeries, Measure, TableSpec } from './rp-view';
+import type { AnalysisView, Cat, CatSeries, Cell, MatrixSeries, Measure, TableSpec } from './rp-view';
+import { gapAtLastWholeDay, gapWords, runningOf } from './rp-running';
 import { halfWords, readStretch, stretchWords } from './rp-stretch';
 import { TRAIL_DAYS, startsLate, trailingAverage, trendTip } from './rp-till-trend';
 import { bucketPrior, bucketTill, grainOf } from './rp-grain';
@@ -209,7 +211,8 @@ export interface TillWindow {
     from: string;
     to: string;
     revenue: number | null;
-    dailySeries: Array<{ date: string; revenue: number | null }>;
+    /** `checks` (r114 g3): the day's count, so the running total of checks has a prior too; absent from an older split. */
+    dailySeries: Array<{ date: string; revenue: number | null; checks?: number | null }>;
     /** Checks of the prior half with no total (the doubled read less the shown read); null when the shown read is missing. */
     unpriced?: number | null;
   } | null;
@@ -258,7 +261,7 @@ export function tillMeasures(
         key: 'avg',
         label: 'Average check',
         unit: 'a check',
-        format: (v) => money(v, 'compact'),
+        format: (v, d) => money(v, 'compact', d),
         values: shown.map((date) => {
           const r = taken.get(date);
           const c = priced.get(date);
@@ -273,7 +276,7 @@ export function tillMeasures(
       key: 'trail7',
       label: 'Average a trading day, last 7',
       unit: 'taken',
-      format: (v) => money(v, 'compact'),
+      format: (v, d) => money(v, 'compact', d),
       values: points.map((p) => p.value),
       tips: points.map(trendTip),
       ...(startsLate(points)
@@ -423,7 +426,7 @@ export function splitTill(w: TillWindow, days: number): TillWindow {
       from: before[0],
       to: before[before.length - 1],
       revenue: sumKnown(was.map((d) => d.revenue)),
-      dailySeries: was.map((d) => ({ date: d.date, revenue: d.revenue })),
+      dailySeries: was.map((d) => ({ date: d.date, revenue: d.revenue, checks: d.checks })),
       unpriced: priorUnpriced,
     },
   };
@@ -461,7 +464,9 @@ const till = analysis<TillWindow>({
   // The till's takings are a sales figure (ADR 0298 decision 9, ADR 0348):
   // staff keep the page, and this register is held back for them, never asked.
   readers: ['owner', 'manager'],
-  graphs: ['area', 'line', 'bars', 'combo', 'heatmap', 'table', 'figure'],
+  // 'running' (r114 g3): always by day, so the card hides the grain pill for it (Cutting.tsx).
+  // 'bridge' ("What moved it", r114 g2) is offered only while compare is on (Cutting.tsx `offered`).
+  graphs: ['area', 'line', 'running', 'bars', 'combo', 'bridge', 'heatmap', 'table', 'figure'],
   graphNote:
     'This is the one register with a date on every row, so it is the one that can be a heat map: weekday against week. Bars and a line put each day’s takings beside its checks or its average check, each on its own axis, or beside the average trading day of the 7 days to it, on the takings’ own axis. No scatter — a day’s checks and its takings move together by construction, so a scatter would only draw that.',
   // With compare on, the card's Checks and Average come from the N-day read it shows
@@ -624,10 +629,7 @@ const till = analysis<TillWindow>({
       // no total in either window leaves the percentage unsaid (r112 reports).
       const priorUnpriced = w.prior.unpriced ?? 0;
       const uneven = unpriced > 0 || priorUnpriced > 0;
-      if (uneven)
-        notes.push(
-          `The change against the prior window is not stated: ${countOf(unpriced, 'check', 'checks')} in this window and ${countOf(priorUnpriced, 'check', 'checks')} in the prior carried no total, so the two takings do not cover the same checks.`,
-        );
+      if (uneven) notes.push(unevenWords(unpriced, priorUnpriced));
       // Today is part-rung, and the prior's matching slot is a whole day: set against each other they read as
       // a fall that has not happened. The percent is worked over the days both windows have complete, so the
       // window's last day and the prior's last day are left out of it. A prior the till only partly covers
@@ -665,14 +667,14 @@ const till = analysis<TillWindow>({
         xLabel: grain,
         yLabel: 'taken',
         unit: 'taken',
-        format: (v) => money(v, 'compact'),
+        format: (v, d) => money(v, 'compact', d),
         measureLabel: 'Taken',
         // Bucket sums only. The 7-day average (tillMeasures) is a daily trail and
         // is never offered at Week or Month (r110 reports-r110-2).
         measures: counted
           ? [
               { key: 'checks', label: 'Checks', unit: 'checks', format: (v) => figure(v), values: b.map((x) => x.checks) },
-              { key: 'avg', label: 'Average check', unit: 'a check', format: (v) => money(v, 'compact'), values: b.map((x) => x.avg) },
+              { key: 'avg', label: 'Average check', unit: 'a check', format: (v, d) => money(v, 'compact', d), values: b.map((x) => x.avg) },
             ]
           : undefined,
       };
@@ -696,7 +698,7 @@ const till = analysis<TillWindow>({
         xLabel: 'day',
         yLabel: 'taken',
         unit: 'taken',
-        format: (v) => money(v, 'compact'),
+        format: (v, d) => money(v, 'compact', d),
         measureLabel: 'Taken',
         measures: tillMeasures(w, shown, money, read, ctx.days),
         // Read a stretch (r108 g3): the shown window's own days, as the gateway keyed them.
@@ -751,6 +753,81 @@ const till = analysis<TillWindow>({
             ? `${w.dailySeries.length} of the ${w.days} days in the window rang up a check; the rest are absent rather than zero.`
             : undefined,
       }));
+    // "Running total" (r114 g3): by day whatever the grain, and only measures that sum. The prior is
+    // laid slot for slot; across uneven coverage its takings would not cover the same checks, so that
+    // line is left out and said, as is a prior the till only partly covers (`priorBeganAt`).
+    const getRunning = once((): NonNullable<AnalysisView['running']> => {
+      const nowDays = new Map(w.dailySeries.map((d) => [d.date, d]));
+      const priorDays = new Map((w.prior?.dailySeries ?? []).map((d) => [d.date, d]));
+      const priorSpan = ctx.compare && w.prior ? daysBetween(w.prior.from, w.prior.to) : null;
+      const began =
+        ctx.compare && w.priorBeganAt
+          ? `The window before is not drawn: the till's first check is on ${shortDay(w.priorBeganAt)}, inside it.`
+          : null;
+      const last = shown.length - 1;
+      type Day = { revenue: number | null; checks?: number | null } | undefined;
+      const line = (
+        key: 'takings' | 'checks',
+        label: string,
+        unit: string,
+        format: CatSeries['format'],
+        of: (d: Day) => number | null | undefined,
+        priorWhy: string | null,
+      ) => {
+        // Only the line drawn is built: offering the drawing reads the keys alone (Cutting.tsx `offered`).
+        const built = once(() => {
+          const r = runningOf(shown, (date) => of(nowDays.get(date)), priorWhy ? null : priorSpan, (date) => of(priorDays.get(date)));
+          const gap = gapAtLastWholeDay(r);
+          const series: CatSeries = {
+            data: shown.map((date, i) => ({
+              label: shortDay(date),
+              value: r.now[i],
+              ...(r.prior ? { prior: r.prior[i] } : {}),
+              full: i === last ? `${shortDay(date)} · so far today` : shortDay(date),
+              // Today is still trading: its point rides the dashed part segment, never the solid line.
+              ...(i === last && last > 0 ? { part: true } : {}),
+            })),
+            ...(r.prior ? { priorLabel: `the prior ${w.days} days, summed the same way` } : {}),
+            xLabel: 'day',
+            yLabel: unit,
+            unit,
+            format,
+          };
+          return { series, said: [...(priorWhy ? [priorWhy] : []), ...(gap ? [gapWords(gap, format)] : [])] };
+        });
+        return {
+          key,
+          label,
+          get series() {
+            return built().series;
+          },
+          get said() {
+            return built().said;
+          },
+        };
+      };
+      const uneven = unpriced > 0 || (w.prior?.unpriced ?? 0) > 0;
+      const takingsWhy =
+        began ??
+        (priorSpan && uneven
+          ? `The window before is not drawn: ${countOf(unpriced, 'check', 'checks')} in this window and ${countOf(w.prior?.unpriced ?? 0, 'check', 'checks')} in the prior carried no total, so the two lines would not cover the same checks.`
+          : priorSpan && w.prior?.revenue == null
+            ? 'The window before is not drawn: none of its days could be stated.'
+            : null);
+      const checksWhy =
+        began ??
+        (priorSpan && [...priorDays.values()].some((d) => d.checks == null)
+          ? 'The window before is not drawn: its days carry no check count.'
+          : null);
+      const lines: NonNullable<AnalysisView['running']> = [];
+      if (w.revenue != null)
+        lines.push(line('takings', 'Takings', 'taken so far', (v, d) => money(v, 'compact', d), (d) => d?.revenue, takingsWhy));
+      if (counted && w.dailySeries.length > 0)
+        lines.push(line('checks', 'Checks', 'checks so far', (v) => figure(v), (d) => d?.checks, checksWhy));
+      return lines;
+    });
+    // "What moved it" (r114 g2): the same whole days and the same refusals as "Against the prior window".
+    const bridge = ctx.compare && compareOffered(ctx.days) ? bridgeOf(w, unpriced, (v, d) => money(v, 'compact', d)) : undefined;
     return {
       get cats() {
         return getCats();
@@ -758,6 +835,10 @@ const till = analysis<TillWindow>({
       get matrix() {
         return getMatrix();
       },
+      get running() {
+        return getRunning();
+      },
+      ...(bridge ? { bridge } : {}),
       get table() {
         return getTable();
       },
@@ -920,7 +1001,7 @@ const pacing = analysis<PacingRegister>({
         xLabel: 'window',
         yLabel: 'paid out',
         unit: 'paid out',
-        format: (v) => money(v, 'compact'),
+        format: (v, d) => money(v, 'compact', d),
       },
       table: {
         cols: [

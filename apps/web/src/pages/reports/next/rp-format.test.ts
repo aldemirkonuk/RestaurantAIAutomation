@@ -43,6 +43,19 @@ describe('money — in the house’s currency, never an assumed $ (audit G5)', (
     expect(money(4.5, 'table', 'GBP')).toBe('£4.50');
   });
 
+  it('[REVERT-FAILS] compact money is whole units under a thousand, and one decimal from it', () => {
+    expect(money(902.2, 'compact', 'USD')).toBe('$902');
+    expect(money(7.7, 'compact', 'USD')).toBe('$8');
+    expect(money(-902.2, 'compact', 'USD')).toBe('-$902');
+    expect(money(999.4, 'compact', 'USD')).toBe('$999');
+    expect(money(999.6, 'compact', 'USD')).toBe('$1,000');
+    expect(money(1000, 'compact', 'USD')).toBe('$1K');
+    expect(money(9612, 'compact', 'USD')).toBe('$9.6K');
+    expect(money(0, 'compact', 'USD')).toBe('$0');
+    expect(money(0.4, 'compact', 'USD')).toBe('$0.4');
+    expect(money(902.2, 'full', 'USD')).toBe('$902.2');
+  });
+
   it('prints a bare number when no currency is recorded or read', () => {
     expect(money(1234, 'full', undefined)).toBe('1,234');
     expect(money(1234, 'full', null)).toBe('1,234');

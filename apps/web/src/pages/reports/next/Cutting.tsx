@@ -32,7 +32,7 @@
  * (`CuttingFlat.tsx`, `?flat=<id>`), drawn here over the same register.
  */
 
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
@@ -41,6 +41,8 @@ import {
   ChartLine,
   ChartNoAxesCombined,
   ChartScatter,
+  ChartSpline,
+  ChartColumnStacked,
   Grid3x3,
   Hash,
   Maximize2,
@@ -57,7 +59,7 @@ import {
   RegisterBody,
   Working,
 } from './rp-plot-chrome';
-import { CatPlot, ComboPlot, FlatCats, PointPlot } from './rp-plot-lazy';
+import { BridgePlot, CatPlot, ComboPlot, FlatCats, PointPlot } from './rp-plot-lazy';
 import { CATALOGUE, graphOrDefault, type ViewCtx } from './rp-catalogue';
 import { DrawKey, useArrangeControls } from './rp-draw';
 import { readsRegister } from './rp-spec';
@@ -92,6 +94,8 @@ const GRAPH_ICON: Record<GraphType, typeof ChartLine> = {
   scatter: ChartScatter,
   table: Table,
   figure: Hash,
+  running: ChartSpline,
+  bridge: ChartColumnStacked,
 };
 
 function GraphIcon({ graph }: { graph: GraphType }) {
@@ -301,6 +305,13 @@ export function Drawing({
       return <PointPlot series={view.points!} flat={flat} />;
     case 'heatmap':
       return <HeatGrid series={view.matrix!} />;
+    case 'running':
+      return <RunningDrawing lines={view.running!} flat={flat} />;
+    case 'bridge': {
+      // Refused in its own words (uneven coverage, a partial window): said, never an empty frame.
+      const b = view.bridge!;
+      return 'refused' in b ? <Nothing>{b.refused}</Nothing> : <BridgePlot bridge={b.bridge} />;
+    }
     case 'figure':
       return <BigFigure fig={view.figures[0]} window={windowLine} />;
     case 'table':
@@ -308,6 +319,48 @@ export function Drawing({
       if (view.node) return <>{view.node}</>;
       return <DataTable table={view.table!} />;
   }
+}
+
+/**
+ * "Running total" (r114 g3): one line at a time, Takings or Checks, each with
+ * its own sentences (ahead or behind at the last whole day, or why the window
+ * before is not drawn). The pick is view-only, like the flat view's bars-and-line.
+ */
+function RunningDrawing({ lines, flat }: { lines: NonNullable<AnalysisView['running']>; flat: boolean }) {
+  const [key, setKey] = useState(lines[0].key);
+  const i = Math.max(0, lines.findIndex((l) => l.key === key));
+  const on = lines[i];
+  return (
+    <>
+      {lines.length > 1 && (
+        <div className="rp-row rp-no-drag rp-rank" style={{ gap: 8, alignItems: 'center' }}>
+          <div
+            className="rp-seg"
+            role="group"
+            aria-label="What is summed"
+            style={{ '--rp-n': lines.length, '--rp-i': i } as CSSProperties}
+          >
+            <span className="rp-seg__thumb" aria-hidden="true" />
+            {lines.map((l) => (
+              <button
+                key={l.key}
+                type="button"
+                className="rp-seg__btn rp-focus"
+                aria-pressed={l.key === on.key}
+                onClick={() => setKey(l.key)}
+              >
+                {l.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      {flat ? <FlatCats series={on.series} kind="line" /> : <CatPlot series={on.series} kind="line" />}
+      {on.said.map((n, j) => (
+        <Note key={j} note={n} />
+      ))}
+    </>
+  );
 }
 
 /** The register answered, and this particular answer has nothing of that
@@ -556,7 +609,8 @@ function CuttingBody({
     if (!readsRegister(spec) || answer === undefined) return spec.graphs;
     const v = viewOf(answer);
     if (v.say) return spec.graphs;
-    return spec.graphs.filter((g) => !(g === 'combo' && cannotDraw(v, 'combo')));
+    // "What moved it" only while something is compared (r114 g2).
+    return spec.graphs.filter((g) => !((g === 'combo' || g === 'running' || g === 'bridge') && cannotDraw(v, g)));
   })();
   // A withheld till is not compared: there is no window to lay a prior beside.
   const withheld = spec.takesWindow && (answer as { salesWithheld?: boolean } | undefined)?.salesWithheld === true;
@@ -625,7 +679,8 @@ function CuttingBody({
   const compareHeld = spec.takesWindow && readsRegister(spec) && answer !== undefined && !!viewOf(answer).withheld;
   const compareOn = compareHeld ? undefined : compareFor;
   // A withheld till draws nothing, so it offers no grain either.
-  const grainOn = compareHeld ? undefined : onGrain;
+  // The running total is always by day (r114 g3): a grain pill beside it would change nothing.
+  const grainOn = compareHeld || drawn === 'running' ? undefined : onGrain;
   const body = bodyFor(drawn);
 
   const held = arrange.picked === id;
