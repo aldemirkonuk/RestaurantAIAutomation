@@ -39,6 +39,11 @@
  *     ml or l, or pours from a bottle or keg of known size. Weight (mg)
  *     draws from mg, g or kg. A count (thousandths of an each) draws from
  *     each or from a count of containers. Anything else waits.
+ *  I8 Serves per sale (r115 drinks-g1). A till button may be several serves
+ *     of its recipe (a pitcher 4, a half pour 0.5): `n` sales of a button of
+ *     `s` serves take `n * s * qty_base / Y`. `n` stays a whole number of
+ *     sales (a fractional till qty still waits); `s` is a quarter step from
+ *     0.25 to 50, carried as whole quarters so the draw stays exact.
  *  I7 Exact arithmetic. Draws are carried as integer millionths of a base
  *     unit in BigInt, so `n * qty_base * 10^6` never loses a digit. The
  *     division by the yield truncates by under one millionth of a base unit
@@ -166,9 +171,15 @@ export function planRecipeDraw(
   version: RecipeVersion,
   serves: number,
   shelf: ReadonlyMap<string, ShelfItem>,
+  servesPerSale = 1,
 ): DrawPlan {
   const versionId = version.id;
   if (!Number.isSafeInteger(serves) || serves <= 0) {
+    return { kind: "wait", versionId, waits: [{ position: null, label: null, reason: "bad_quantity" }] };
+  }
+  // I8: whole quarters of a serve per sale, 1..200 (0.25..50).
+  const quarters = servesPerSale * 4;
+  if (!Number.isSafeInteger(quarters) || quarters < 1 || quarters > 200) {
     return { kind: "wait", versionId, waits: [{ position: null, label: null, reason: "bad_quantity" }] };
   }
   if (!Number.isSafeInteger(version.yieldServes) || version.yieldServes <= 0) {
@@ -197,7 +208,11 @@ export function planRecipeDraw(
       wait(r.wait);
       continue;
     }
-    const exactMicro = (BigInt(line.qtyBase) * BigInt(serves) * MICRO) / BigInt(version.yieldServes);
+    // I8: n * (q / 4) * qty_base / Y, with the 4 moved under the yield so
+    // a whole-serve button (q = 4) truncates exactly as before.
+    const exactMicro =
+      (BigInt(line.qtyBase) * BigInt(serves) * BigInt(quarters) * MICRO) /
+      (BigInt(version.yieldServes) * 4n);
     // One item reaches one unit per `via` (route is a function of uom), so
     // this is the drawKey's own grain (I4).
     const key = `${line.inventoryId}:${r.via}`;
