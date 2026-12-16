@@ -84,6 +84,41 @@ const MONEY_COLUMNS = ["subtotal", "freight", "tax", "total"] as const;
 export const paperSign = (docType: string | null): 1 | -1 => (docType === "credit_memo" ? -1 : 1);
 
 /**
+ * A paper's figures in cents, a credit memo's as amounts credited (positive),
+ * so paperSign turns them once. INVARIANT: a credit memo's total comes off by
+ * its magnitude, however its minus was stored.
+ *
+ * The stored sign is not one convention: the EDI 812 reader files magnitudes
+ * (x12-credit.ts), the photo and PDF reader files what the paper prints, and
+ * credit notes print a minus on every figure or only on the total. So the
+ * total, the header's other figures and the lines each say their own way by
+ * their first figure that is not 0. Within a group the signs are kept: freight
+ * withheld from a credit stays opposite to the goods. Only a credit memo is
+ * turned; any other paper's minus is the paper's own.
+ */
+export function creditedCents(
+  p: ExportRow,
+  lines: Array<{ line_total: number | string | null; deposit?: number | string | null }> = [],
+): { header: Array<number | null>; nets: Array<number | null>; deposits: Array<number | null> } {
+  const [subtotal, freight, tax, total] = [p.subtotal, p.freight, p.tax, p.total].map(toCents);
+  const nets = lines.map((l) => toCents(l.line_total));
+  const deposits = lines.map((l) => toCents(l.deposit));
+  if (paperSign(p.doc_type) === 1) return { header: [subtotal, freight, tax, total], nets, deposits };
+  const turn = (...says: Array<number | null>) => {
+    const minus = (says.find((c) => c) ?? 0) < 0;
+    return (c: number | null) => (c !== null && minus ? 0 - c : c);
+  };
+  const sum = (xs: Array<number | null>) => xs.reduce<number>((a, c) => a + (c ?? 0), 0);
+  const part = turn(subtotal, tax, total, freight);
+  const line = turn(sum(nets), sum(deposits), total);
+  return {
+    header: [part(subtotal), part(freight), part(tax), turn(total)(total)],
+    nets: nets.map(line),
+    deposits: deposits.map(line),
+  };
+}
+
+/**
  * One total per (currency, money kind). INVARIANTS: two amounts are added only
  * when both papers state the same currency (r109, DD-r109-8b) AND carry the
  * same kind of money. Invoices and credit memos are the money owed: they share
@@ -107,10 +142,7 @@ export function verifiedCsv(rows: ExportRow[]): string {
     const type = (r.doc_type ?? "").trim();
     // A credit memo comes off (r111 invoices-r111-2): its row and the Total are signed.
     const sign = paperSign(r.doc_type);
-    const cents = [r.subtotal, r.freight, r.tax, r.total].map((v) => {
-      const c = toCents(v);
-      return c === null ? null : sign * c || 0;
-    });
+    const cents = creditedCents(r).header.map((c) => (c === null ? null : sign * c || 0));
     if (!cur) unstated += 1;
     else {
       // Invoices and credit memos are one money (owed); every other type keeps its own.
@@ -230,8 +262,8 @@ export function verifiedLinesCsv(papers: LineExportPaper[]): string {
   for (const p of papers) {
     const cur = (p.currency ?? "").trim().toUpperCase();
     const sign = paperSign(p.doc_type);
-    const nets = p.lines.map((l) => toCents(l.line_total));
-    const taxCents = toCents(p.tax);
+    const { header, nets, deposits } = creditedCents(p, p.lines);
+    const [, , taxCents, total] = header;
     // A line whose net was not read has no tax share: its share is unknown, not
     // 0.00. When no line has a net, none has a share and the paper's tax stays
     // in the paper's own row below.
@@ -243,7 +275,7 @@ export function verifiedLinesCsv(papers: LineExportPaper[]): string {
     p.lines.forEach((l, i) => {
       const net = nets[i] === null ? null : sign * (nets[i] as number) || 0;
       const tax = shares[i] === null ? null : sign * (shares[i] as number) || 0;
-      const dc = toCents(l.deposit);
+      const dc = deposits[i];
       const dep = dc === null ? null : sign * dc || 0;
       const r = l.vat_rate_percent;
       const rate =
@@ -276,8 +308,7 @@ export function verifiedLinesCsv(papers: LineExportPaper[]): string {
     // and any tax or line money that was not read. Without this row the lines'
     // Total would disagree with the papers file for the same papers (r110 F11).
     // A paper with no lines is one row saying so, with its total.
-    const total = toCents(p.total);
-    const knownDeposits = p.lines.reduce((a, l) => a + (toCents(l.deposit) ?? 0), 0);
+    const knownDeposits = deposits.reduce<number>((a, d) => a + (d ?? 0), 0);
     const knownNet = nets.reduce<number>((a, n) => a + (n ?? 0), 0);
     const knownTax = shares.reduce<number>((a, t) => a + (t ?? 0), 0);
     const rest =
