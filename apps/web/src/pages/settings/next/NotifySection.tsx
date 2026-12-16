@@ -49,7 +49,9 @@
  *                 (below critical is dropped) but on the HOUSE's clock; the
  *                 agent reads `datetime.now()`, the server's clock
  *                 (notification_agent.py:1539; ADR 0109 records the split).
- *                 The three direct pushes above ignore the window too.     READ
+ *                 The three direct pushes above ignore the window too, and so
+ *                 does the crew broadcast's own push (team.controller.ts
+ *                 `wants()` reads the push switch only).                     READ
  *   categories  → written at notifications.service.ts:1144-1145; no reader in
  *                 any of the four trees                                       DEAD
  *
@@ -233,8 +235,9 @@ export default function NotifySection({ data }: { data: SettingsNextData }) {
                   house’s clock. The alerting agent sends them on no channel either, but it judges
                   the window on its server’s clock, not yet on this house’s, so its quiet hours can
                   start and end at other times here. What lands in your in-app inbox stays there.
-                  Critical still goes out. A note from your manager, a shift offer and the notice
-                  that someone left the team are still pushed inside the window. The gateway’s own
+                  Critical still goes out. A crew broadcast from your manager, a note from your
+                  manager, a shift offer and the notice that someone left the team are still pushed
+                  inside the window. The gateway’s own
                   scheduled mail — the weekly report and order reminders — does{' '}
                   <strong>not</strong> consult this window and sends on its own clock.
                 </>

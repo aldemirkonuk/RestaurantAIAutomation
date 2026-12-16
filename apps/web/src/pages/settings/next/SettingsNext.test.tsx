@@ -821,13 +821,16 @@ describe('SettingsNext — provenance and unknowns', () => {
     // Audit follow-up: only the phone leg reads the window on the house's
     // clock; the agent reads `datetime.now()` (notification_agent.py:1539).
     // The copy must not claim the whole window is on the house's clock, and
-    // it names the direct pushes that ignore the window.
+    // it names the direct pushes that ignore the window, the crew broadcast
+    // included (team.controller.ts `wants()` reads the push switch only).
     expect(screen.queryByText(/Read on this house’s clock/i)).not.toBeInTheDocument();
     expect(
       screen.getByText(/judges the window on its server’s clock, not yet on this house’s/i),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/a shift offer and the notice that someone left the team are still pushed inside the window/i),
+      screen.getByText(
+        /A crew broadcast from your manager, a note from your manager, a shift offer and the notice that someone left the team are still pushed\s+inside the window/i,
+      ),
     ).toBeInTheDocument();
   });
 
