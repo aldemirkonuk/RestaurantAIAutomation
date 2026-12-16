@@ -108,12 +108,18 @@ vi.mock('./recipe/LooseLines', () => ({ default: () => null }));
 vi.mock('./recipe/SwapGood', () => ({ default: () => null }));
 // The cocktail register is its own file in the app (CatalogueRegister.lazy.test pins that); these tests draw it in one
 // synchronous pass, so the lazy wrapper hands back the register itself.
+// The register itself is read at render time, not inside this factory: CocktailRegister imports lazyWithRefresh
+// too (for "At the bar"), so importing it here would wait on this very mock and never settle.
+const cocktailRegister = vi.hoisted(() => ({ current: null as unknown }));
 vi.mock('../../../lib/lazyWithRefresh', async (orig) => {
   const actual = await orig<typeof import('../../../lib/lazyWithRefresh')>();
-  const register = (await import('./CocktailRegister')).default;
+  const Register = (props: Record<string, unknown>) => {
+    const R = cocktailRegister.current as (p: Record<string, unknown>) => JSX.Element;
+    return <R {...props} />;
+  };
   return {
     ...actual,
-    lazyWithRefresh: (factory: () => Promise<unknown>) => (String(factory).includes('CocktailRegister') ? register : actual.lazyWithRefresh(factory as never)),
+    lazyWithRefresh: (factory: () => Promise<unknown>) => (String(factory).includes('CocktailRegister') ? Register : actual.lazyWithRefresh(factory as never)),
   };
 });
 vi.mock('./recipe/useHousePercent', () => ({ useHousePercent: () => (p: number) => `%${p}` }));
@@ -165,6 +171,8 @@ vi.mock('./useHouseMoney', async (orig) => {
 });
 
 import CellarNext from './CellarNext';
+import CocktailRegisterForTheMock from './CocktailRegister';
+cocktailRegister.current = CocktailRegisterForTheMock as never;
 import type { CellarNextProps } from './CellarNext';
 
 function bottle(over: Partial<BottleVM> = {}): BottleVM {
