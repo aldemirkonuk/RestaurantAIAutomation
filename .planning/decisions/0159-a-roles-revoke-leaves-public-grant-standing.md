@@ -1040,7 +1040,7 @@ built. What holds now:
 The session's call, under the founder's 2026-11-07 /goal delegation ("I approve you
 decide them all"); founder lock still pending, as for the rest of this ADR.
 
-**Decision.** `20290601120000_client_roles_keep_only_what_the_browser_uses.sql`
+**Decision.** `20291217100000_client_roles_keep_only_what_the_browser_uses.sql`
 (PR #2978, DB-03) closes EXECUTE for PUBLIC, `anon` and `authenticated` on every
 non-extension `public` function and, for functions `postgres` creates later, runs
 the global `alter default privileges for role postgres revoke execute on functions
@@ -1076,7 +1076,7 @@ until someone extends the definer check to invokers.
 **Holds and does not.** Covers functions `postgres` creates; not other roles'
 functions, and not `CREATE OR REPLACE` of an existing function (ACL kept; the
 migration's loop closed all existing ones). Pinned by the migration's own section-5
-assertions and by `supabase/tests/20290601120000_..._test.sql` (public closed,
+assertions and by `supabase/tests/20291217100000_..._test.sql` (public closed,
 `service_role` kept where the platform default grants it, `extensions` open, a
 `create extension hstore` member callable by `service_role`, a new schema closed).
 
