@@ -176,6 +176,8 @@ export interface ParsedSalesReport {
   lines: ParsedSalesReportLine[];
   /** The total the report prints for these item lines, or null. */
   printedTotal: number | null;
+  /** The item count the report prints (units sold), or null when it prints none. */
+  printedQtyTotal?: number | null;
 }
 
 export interface ParsedDocument {
