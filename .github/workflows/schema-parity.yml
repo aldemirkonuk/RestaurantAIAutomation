@@ -222,7 +222,7 @@ jobs:
       - name: Taking a sheet back knows every column that names a good
         run: |
           set -euo pipefail
-          for t in every_column_that_names_a_good_test 20290406113700_a_sheet_can_be_taken_back_test a_house_lists_its_recent_sheets_test 20290406113800_a_taken_back_good_stays_gone_test; do
+          for t in every_column_that_names_a_good_test 20290916100000_a_sheet_can_be_taken_back_test a_house_lists_its_recent_sheets_test 20290916100100_a_taken_back_good_stays_gone_test; do
             out="$(psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -v ON_ERROR_STOP=1 -q -f "supabase/tests/$t.sql" 2>&1)" || { printf '%s\n' "$out"; exit 1; }
             printf '%s\n' "$out"
             printf '%s\n' "$out" | grep -q ' passed$' || { echo "::error::$t did not say it passed"; exit 1; }
