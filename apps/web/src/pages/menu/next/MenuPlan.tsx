@@ -33,6 +33,7 @@ import {
   type PlanKind,
   type PlanLine,
   type PlanKindMargin,
+  type MisreadPrice,
 } from '../../../services/api/menus';
 import { lockPrice, releasePriceLock } from '../../../services/api/pricing';
 import { countByKind, oneNounFor } from './menu-line-kind';
@@ -309,6 +310,33 @@ export function kitchenChangeWords(changes: Plan['kitchenChanges'], currency: st
 }
 
 /**
+ * r115 menu-g1: one misread price in the house's own money, split so the name
+ * can be the link to its plan row. "Rakı Yeni, bottle: the menu reads ₺12.50;
+ * the house has ₺1,250.00 now. That is 100 times lower: a decimal point may
+ * have been read in the wrong place." A dish is held against the current menu.
+ */
+export function misreadWords(m: MisreadPrice, currency: string | null = null): { name: string; rest: string } {
+  const at = (minor: number) => money(minor / 100, currency);
+  const kind = m.line === 'wine' ? `, ${m.kind}` : m.kind === 'glass' ? ', glass' : '';
+  const base = m.line === 'wine' ? `the house has ${at(m.baseMinor)} now` : `the current menu has ${at(m.baseMinor)}`;
+  const n = m.how === 'decimal' && m.factor !== null ? m.factor : m.times;
+  const tail = m.how === 'decimal' ? ': a decimal point may have been read in the wrong place.' : '.';
+  return {
+    name: m.name,
+    rest: `${kind}: the menu reads ${at(m.menuMinor)}; ${base}. That is ${n} times ${m.lower ? 'lower' : 'higher'}${tail}`,
+  };
+}
+
+/** Move focus to a misread price's plan row, opening "Every line" when it is folded. No motion: focus scrolls at once. */
+function goToRow(id: string): void {
+  const el = typeof document === 'undefined' ? null : document.getElementById(id);
+  if (!el) return;
+  const fold = el.closest('details');
+  if (fold && !fold.open) fold.open = true;
+  el.focus();
+}
+
+/**
  * The move that matters most when a menu is chosen: how many prices move, the
  * largest one (by the size of the change, in the house's money) and how many
  * locked prices stay. Null when no price moves (r102 menu-critic-3).
@@ -559,13 +587,47 @@ function MenuPlanSheet({ menuId, canManage, onDone, onCancel }: MenuPlanProps) {
       <h3 id={`plan-h-${menuId}`} ref={heading} tabIndex={-1} className="cl-crumb" style={{ margin: 0 }}>
         Before it becomes current
       </h3>
+      {(plan.misread ?? []).length > 0 ? (
+        <div
+          role="note"
+          aria-labelledby={`plan-misread-h-${menuId}`}
+          style={{ marginTop: 8, borderLeft: '3px solid var(--warn)', paddingLeft: 10 }}
+          data-testid="menu-plan-misread"
+        >
+          <p id={`plan-misread-h-${menuId}`} className="cl-said" style={{ margin: 0 }}>
+            Check these prices before you make it current
+          </p>
+          <ul className="cl-note" style={{ margin: '4px 0 0', paddingLeft: 18 }}>
+            {(plan.misread ?? []).map((m, i) => {
+              const w = misreadWords(m, currency);
+              const target = m.line === 'wine' && m.menuItemId ? `plan-line-${m.menuItemId}` : `plan-dishes-${menuId}`;
+              return (
+                <li key={`${m.menuItemId ?? m.name}:${m.kind}:${i}`} data-testid="menu-plan-misread-line">
+                  <a
+                    href={`#${target}`}
+                    className="cl-focus"
+                    style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44 }}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      goToRow(target);
+                    }}
+                  >
+                    {w.name}
+                  </a>
+                  {w.rest}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ) : null}
       <p className="cl-standing" style={{ marginTop: 6 }} data-testid="menu-plan-sentence">
         {planSentence(plan)}
       </p>
       {(() => {
         const words = kitchenChangeWords(plan.kitchenChanges, currency);
         return words.length > 0 ? (
-          <div style={{ marginTop: 8 }} data-testid="menu-plan-dish-changes">
+          <div id={`plan-dishes-${menuId}`} tabIndex={-1} style={{ marginTop: 8 }} data-testid="menu-plan-dish-changes">
             <p className="cl-said" style={{ margin: 0 }}>What changes for the dishes</p>
             <ul className="cl-note" style={{ margin: '4px 0 0', paddingLeft: 18 }}>
               {words.map((w, i) => (
