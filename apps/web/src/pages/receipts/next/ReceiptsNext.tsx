@@ -2270,6 +2270,7 @@ export default function ReceiptsNext() {
   // reads have landed.
   const remembered = useMemo(() => readLaneRows(laneRid), [laneRid]);
   const allLanesKnown = data.queueKnown && data.cleanKnown && data.verifiedKnown;
+  const holdBelowQueue = data.queueReading && !remembered?.queue;
   const rememberedQueue = data.queue.length;
   const rememberedClean = data.clean.length;
   // The verified lane opens COLLAPSED to one header line (showVerified starts
@@ -2822,7 +2823,12 @@ export default function ReceiptsNext() {
             {/* The lanes below the queue hold their place while their own reads
                 are on the way, so a lane landing late does not push the lane
                 under it (r41 invoices gap P8). A failed read draws none. */}
-            {(data.cleanReading || (data.lanesSettling && data.cleanKnown && data.clean.length === 0)) && (
+            {/* The lanes under the queue wait while the queue's own height is not
+                known (a cold load: no remembered count): a lane that landed
+                first sat where three rows would be and was pushed down by the
+                eight that came (r114 walk F-3, CLS 0.009 to 0.09 at 375). They
+                draw once the queue has landed, below it, where nothing moves. */}
+            {!holdBelowQueue && (data.cleanReading || (data.lanesSettling && data.cleanKnown && data.clean.length === 0)) && (
               <div style={{ marginTop: 16 }}>
                 <LaneOutline rows={remembered?.clean || 1} heading slot="clean" />
               </div>
@@ -2833,7 +2839,7 @@ export default function ReceiptsNext() {
                 as `received` and never listed here, so nobody stood behind
                 it. Listed after the papers that need a look, under their own
                 heading, so every vendor paper reaches a person's swipe. */}
-            {data.cleanKnown && data.clean.length > 0 && (
+            {!holdBelowQueue && data.cleanKnown && data.clean.length > 0 && (
               <div style={{ marginTop: 16 }}>
                 <h3
                   style={{
@@ -2856,7 +2862,7 @@ export default function ReceiptsNext() {
               </div>
             )}
 
-            {(data.verifiedReading || (data.lanesSettling && data.verifiedKnown && data.verified.length === 0)) && (
+            {!holdBelowQueue && (data.verifiedReading || (data.lanesSettling && data.verifiedKnown && data.verified.length === 0)) && (
               <div style={{ marginTop: 16 }}>
                 <LaneOutline rows={0} heading slot="verified" />
               </div>
@@ -2865,7 +2871,7 @@ export default function ReceiptsNext() {
             {/* the verified lane — the record, one click away, read-only
                 (opus-fidelity R-1: "everything from all of the orders" must
                 not shrink the verified book to a header integer) */}
-            {(data.verifiedTerm !== '' || (data.verifiedKnown && data.verified.length > 0)) && (
+            {!holdBelowQueue && (data.verifiedTerm !== '' || (data.verifiedKnown && data.verified.length > 0)) && (
               <div style={{ marginTop: 16 }} data-testid="verified-lane">
                 <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 16 }}>
                 <button
