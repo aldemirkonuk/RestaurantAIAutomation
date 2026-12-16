@@ -1,7 +1,7 @@
 # Handoff to Duet, 2026-12-16
 
-Replaces the earlier versions of this note. The faults were last
-checked against `main` at `9d35995a3`.
+Replaces the earlier versions of this note. The code behind the listed faults was
+read again on `main` at `9d35995a3`. The screens were not looked at again.
 
 ## Where things stand
 
