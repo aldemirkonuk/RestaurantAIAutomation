@@ -103,9 +103,10 @@ files from it, do not merge it.
 
 - Copy `env.example` to `.env`. The real values are not in the repo; ask the founder.
 - Work with stub logins for outside services until the founder supplies real ones.
-  Leave the three `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET` and `GMAIL_REFRESH_TOKEN`
-  lines empty, so the gateway never contacts Gmail; a send is then refused, not
-  faked. Keep `TOAST_MOCK_MODE=true`. Without a real `GOOGLE_API_KEY` (gateway) and
+  In your `.env`, clear the values of `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET` and
+  `GMAIL_REFRESH_TOKEN`: `env.example` fills them with placeholder text, and the
+  gateway would try Gmail with it. Empty, it never contacts Gmail, and a send is
+  refused, not faked. Keep `TOAST_MOCK_MODE=true`. Without a real `GOOGLE_API_KEY` (gateway) and
   `GEMINI_API_KEY` (agents), expect AI reading to be unavailable.
 - Do not change the logins set on Railway. The live services depend on them.
 - `CLAUDE.md` has the working rules, `.planning/decisions/README.md` the decisions,
