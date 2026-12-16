@@ -183,19 +183,39 @@ describe("htmlToMenuText -- the visible text only", () => {
 
   // r110 review R1: a lazy back-reference rescanned to the end of the page for every opening tag with no close.
   // Measured before the fix: 16k unclosed <nav> 213 ms, 64k 3.5 s; a 5 MB page would block the gateway for minutes.
-  const quick = (html: string, ms: number) => {
-    const t0 = Date.now();
-    htmlToMenuText(html);
-    expect(Date.now() - t0).toBeLessThan(ms);
+  // The work is counted, not timed: a 100 ms bound failed on a busy CI runner (106 ms) with the code unchanged.
+  const searchedPerCharacter = (html: string) => {
+    const real = String.prototype.indexOf;
+    let searched = 0;
+    // Every forward search over the page (its lower-cased copy has the same length) adds the characters it passed.
+    String.prototype.indexOf = function (this: string, needle: string, from = 0) {
+      const at = real.call(this, needle, from);
+      if (this.length === html.length) searched += (at === -1 ? this.length : at + 1) - from;
+      if (searched > 50 * html.length) throw new Error("searched the page more than 50 times over");
+      return at;
+    };
+    try {
+      htmlToMenuText(html);
+    } finally {
+      String.prototype.indexOf = real;
+    }
+    return searched / html.length;
   };
-  it("200 KB of unclosed <nav> reads in well under 100 ms", () => quick("<nav>".repeat(40_000), 100));
-  it("200 KB of unclosed comments, bare '<' and unfinished tags read in well under 100 ms", () => {
-    quick("<!--".repeat(20_000), 100);
-    quick("<nav ".repeat(20_000), 100);
-    quick("<b".repeat(50_000), 100);
-    quick("</nav".repeat(20_000) + "<nav>".repeat(20_000), 100);
+  it.each<[string, string]>([
+    ["200 KB of unclosed <nav>", "<nav>".repeat(40_000)],
+    ["unclosed comments", "<!--".repeat(20_000)],
+    ["unclosed comments that hold a '>'", "<!-- >".repeat(20_000)],
+    ["unfinished <nav tags", "<nav ".repeat(20_000)],
+    ["bare '<b'", "<b".repeat(50_000)],
+    ["unfinished </nav before unclosed <nav>", "</nav".repeat(20_000) + "<nav>".repeat(20_000)],
+    ["a 5 MB page of unclosed <nav>", "<nav>".repeat(1_000_000)],
+  ])("%s is searched a fixed number of times, not once per tag", (_name, html) => {
+    const passes = searchedPerCharacter(html);
+    // Under one pass means the reader no longer searches with indexOf. A regular expression's own rescans cannot be
+    // seen here, so a return to one (the pre-fix code counts 0) fails rather than reads as fast.
+    expect(passes).toBeGreaterThan(0.9);
+    expect(passes).toBeLessThan(5);
   });
-  it("a 5 MB page of unclosed <nav> reads in under a second", () => quick("<nav>".repeat(1_000_000), 1000));
   it("the menu text after an unclosed <nav> is still kept", () => {
     expect(htmlToMenuText("<nav><p>Rosé 45</p><nav><p>Rakı 90</p>")).toBe("Rosé 45\nRakı 90");
   });

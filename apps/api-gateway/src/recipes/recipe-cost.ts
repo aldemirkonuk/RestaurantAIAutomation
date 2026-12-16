@@ -31,7 +31,20 @@ export type LineCostBasis =
   // A line made in the house (ADR 0397): priced through its component, or the
   // component has no price yet (its own recipe is not whole, or is not readable).
   | "component"
-  | "component_not_priced";
+  | "component_not_priced"
+  // Priced at a cost the owner is trying, not one the house paid (r113 g4,
+  // DD-r112-62). Never stored; only GET .../try-cost answers it.
+  | "tried";
+
+/**
+ * A cost to try for one good (DD-r112-62): what one of the good's own units
+ * (its uom: a bottle, a kg, an each) would cost. Every line linked to the good
+ * is priced at it instead of the house's lots; nothing else changes.
+ */
+export interface TriedCost {
+  inventoryId: string;
+  unitCost: number;
+}
 
 export interface CostItem extends InventoryCostRow {
   uom: string;
@@ -295,7 +308,7 @@ export function boughtPerUsed(usablePct: number | string | null | undefined): nu
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const round6 = (n: number) => Math.round(n * 1e6) / 1e6;
 
-export function recipeCost(lines: CostLineInput[], yieldServes: number): RecipeCost {
+export function recipeCost(lines: CostLineInput[], yieldServes: number, tried?: TriedCost | null): RecipeCost {
   const serves = Number.isInteger(yieldServes) && yieldServes > 0 ? yieldServes : NaN;
   let priced = 0;
   let of = 0;
@@ -339,7 +352,11 @@ export function recipeCost(lines: CostLineInput[], yieldServes: number): RecipeC
     if (!line.inventoryId || !line.item) {
       return { status: "not_linked", costPerServe: null, costPerServeExact: null, costBasis: null };
     }
-    const { unitCost, costBasis } = resolveUnitCost(line.item, line.lot);
+    // A tried cost stands in for the lots of its good only; the unit rules below still apply.
+    const { unitCost, costBasis } =
+      tried && line.inventoryId === tried.inventoryId
+        ? { unitCost: tried.unitCost, costBasis: "tried" as const }
+        : resolveUnitCost(line.item, line.lot);
     if (unitCost == null) return { status: "linked", costPerServe: null, costPerServeExact: null, costBasis };
     const base = baseUnitCost(line.item, unitCost, line.baseUnit);
     if ("why" in base) {

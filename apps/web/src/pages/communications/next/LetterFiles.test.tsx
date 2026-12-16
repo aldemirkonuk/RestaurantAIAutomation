@@ -135,10 +135,19 @@ describe('a letter names the files it carried', () => {
   });
 });
 
+// A picture or a PDF now opens in a sheet inside Mail (r113 mail-gap g6, LetterFiles.preview.test.tsx);
+// every other file still opens in a new tab, as these pin, with a spreadsheet.
+const PRICES = { id: 'f1', filename: 'prices.csv', mimeType: 'text/csv', sizeBytes: 2_048, removedAt: null };
+
 describe('Open', () => {
+  beforeEach(() => {
+    page = { ...page, messages: [letter({ id: 'm1', attachments: [PRICES] })] };
+    link = () => ({ id: 'f1', filename: 'prices.csv', mimeType: 'text/csv', url: 'https://files.test/f1', expiresInSeconds: 300 });
+  });
+
   it('opens a tab in the click, then points it at the address, cut from the app', async () => {
     mount();
-    fireEvent.click(await screen.findByRole('button', { name: 'Open invoice.pdf' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Open prices.csv' }));
     expect(openSpy).toHaveBeenCalledWith('', '_blank');
     await waitFor(() => expect(tab!.location.href).toBe('https://files.test/f1'));
     expect(tab!.opener).toBeNull();
@@ -156,7 +165,7 @@ describe('Open', () => {
       });
     };
     mount();
-    fireEvent.click(await screen.findByRole('button', { name: 'Open invoice.pdf' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Open prices.csv' }));
     expect(await screen.findByTestId('letter-file-failed')).toHaveTextContent(
       "This file was removed under the house's mail retention rule. Its name is kept with the letter.",
     );
@@ -166,9 +175,9 @@ describe('Open', () => {
   it('a blocked pop-up shows the address as a link to click', async () => {
     tab = null;
     mount();
-    fireEvent.click(await screen.findByRole('button', { name: 'Open invoice.pdf' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Open prices.csv' }));
     const blocked = await screen.findByTestId('letter-file-blocked');
-    const a = within(blocked).getByRole('link', { name: 'Open invoice.pdf' });
+    const a = within(blocked).getByRole('link', { name: 'Open prices.csv' });
     expect(a).toHaveAttribute('href', 'https://files.test/f1');
     expect(a).toHaveAttribute('rel', 'noopener noreferrer');
     expect(a).toHaveAttribute('target', '_blank');

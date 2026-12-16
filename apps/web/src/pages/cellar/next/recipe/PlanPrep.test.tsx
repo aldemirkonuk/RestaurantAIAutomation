@@ -63,7 +63,7 @@ describe('Plan prep', () => {
     mount('staff');
     fireEvent.click(screen.getByTestId('prep-open'));
     fireEvent.change(await screen.findByLabelText('Negroni'), { target: { value: '20' } });
-    expect(screen.getByTestId('prep-pull')).toHaveTextContent('2 each Orange, for 20 pieces');
+    expect(screen.getByTestId('prep-pull')).toHaveTextContent('2 each Orange, for 20 serves at 1 of 12');
   });
 
   it('an owner or manager gets a link into the drink to link the line', async () => {

@@ -625,7 +625,25 @@ export interface WasteEntry {
 }
 
 /** GET /inventory/:rid/item/:id/figures. Money fields are null for anyone but an owner or manager. */
+/**
+ * When to order (r113 g2), from the terms the house STATED for the good's usual
+ * vendor, cut in the house's zone. Never a default lead time. No money field.
+ */
+export type ItemOrderBy =
+  | {
+      readable: true;
+      vendorName: string | null;
+      runOutDate: string | null;
+      orderBy: string | null;
+      deliveryDate: string | null;
+      basis: 'weekdays' | 'lead' | 'none';
+      said: string | null;
+    }
+  | { readable: false; said: string };
+
 export interface ItemFigures {
+  /** Absent from an older gateway. */
+  orderBy?: ItemOrderBy;
   waste: {
     readable: boolean;
     qty30d: number | null;
@@ -752,12 +770,21 @@ export async function linkUsedInLine(itemId: string, menuItemId: string, restaur
   return response.data;
 }
 
-/** GET /inventory/:rid/use-counts: how many current recipes use each good. A good no recipe uses is absent. */
+/**
+ * GET /inventory/:rid/use-counts: how many current recipes use each good. A good no recipe uses is absent.
+ * The same read names the recipes (r114 inventory-g4): `recipes` maps an owner key to its name and
+ * `usedBy` maps a good to the owner keys counted for it. Optional: a gateway older than the web omits them.
+ */
+export interface UseCounts {
+  counts: Record<string, number>;
+  recipes?: Record<string, string>;
+  usedBy?: Record<string, string[]>;
+}
 export const inventoryUseCountsKey = (restaurantId: string) => ['inventory', 'use-counts', restaurantId] as const;
-export async function getUseCounts(restaurantId?: string): Promise<{ counts: Record<string, number> }> {
+export async function getUseCounts(restaurantId?: string): Promise<UseCounts> {
   const id = restaurantId || getActiveRestaurantId();
   if (!id) throw new Error('No restaurant ID available');
-  const response = await apiClient.get<{ counts: Record<string, number> }>(`${INVENTORY_PATH}/${id}/use-counts`);
+  const response = await apiClient.get<UseCounts>(`${INVENTORY_PATH}/${id}/use-counts`);
   return response.data;
 }
 

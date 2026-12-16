@@ -450,8 +450,8 @@ describe('full screen steps through the sheet (r108 g1)', () => {
       fireEvent.keyDown(el, { key: 'ArrowRight' });
       expect(where()).toBe('/reports?flat=week');
     }
-    const select = within(dialog).queryByRole('combobox');
-    if (select) {
+    // Draw as, and Lay beside (r113 g5).
+    for (const select of within(dialog).queryAllByRole('combobox')) {
       fireEvent.keyDown(select, { key: 'ArrowRight' });
       expect(where()).toBe('/reports?flat=week');
     }
@@ -866,6 +866,15 @@ describe('just the drawing (r112 g5)', () => {
     expect(flatShareUrl('https://x.test', '?flat=week&only=drawing&house=h1')).toBe(
       'https://x.test/reports?flat=week&only=drawing',
     );
+  });
+
+  it('[REVERT-FAILS] the till window travels as days, and a window param is neither read nor shared (r114 reports-7)', () => {
+    // The page link names the till window `days` (DAYS_PARAM); `?window=90` was never a param, so full screen
+    // rightly opens at the default. The share link carries `days` and drops anything else.
+    expect(flatShareUrl('https://x.test', '?flat=till&days=90&compare=prior&grain=week&window=90&house=h1')).toBe(
+      'https://x.test/reports?flat=till&days=90&compare=prior&grain=week',
+    );
+    expect(flatShareUrl('https://x.test', '?flat=till&window=90')).toBe('https://x.test/reports?flat=till');
   });
 
   it('[REVERT-FAILS] the resize leaves the plot mounted and settled: no rp-grow replay (DD-r99-2)', async () => {

@@ -48,6 +48,7 @@ function days(cells: Record<string, [number, number]>): Extract<RecipeSold, { re
     to: out[29].day,
     days: out,
     totals: { sold: sum('sold'), given: sum('given'), unread: 0 },
+    buttons: 1,
     source: 'Counted from the till as each sale was rung.',
   };
 }

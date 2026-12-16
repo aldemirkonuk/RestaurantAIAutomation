@@ -90,6 +90,38 @@ describe("r112 onboarding g1: the till's past sales propose pars", () => {
     expect(out.noFigure[0].why).toMatch(/sale unit is not set/);
   });
 
+  describe("each reason a good has no figure says what to fix", () => {
+    const why = (mapping: Partial<UsageMapping>, g: Partial<UsageGood> = {}) =>
+      proposePars(usage(30, [["Item", 60]]), [link("Item", "g1", mapping)], goodsOf(good("g1", g))).noFigure[0].why;
+
+    it("a glass on a good with no confirmed pour: confirm the pour, not 'set the unit'", () => {
+      const w = why({ sale_unit: "glass" }, { pour_size_ml: null });
+      expect(w).toMatch(/pour is not confirmed/);
+      expect(w).not.toMatch(/sale unit is not set/);
+    });
+
+    it("a unit like carafe with no volume: set a volume", () => {
+      const w = why({ sale_unit: "carafe" });
+      expect(w).toMatch(/carafe/);
+      expect(w).toMatch(/volume/);
+      expect(w).not.toMatch(/sale unit is not set/);
+    });
+
+    it("a volume larger than the bottle: says so, with both sizes", () => {
+      const w = why({ sale_unit: "glass", sale_volume_ml: 1000 });
+      expect(w).toMatch(/1000 ml/);
+      expect(w).toMatch(/larger than the bottle \(750 ml\)/);
+    });
+
+    it("a volume that is not a usable amount", () => {
+      expect(why({ sale_unit: "glass", sale_volume_ml: 0.5 })).toMatch(/not a usable amount/);
+    });
+
+    it("a till item with no unit at all still says the unit is not set", () => {
+      expect(why({ sale_unit: null })).toMatch(/sale unit is not set/);
+    });
+  });
+
   it(`fewer than ${PAR_MIN_HISTORY_DAYS} days proposes nothing`, () => {
     const out = proposePars(usage(13, [["Rioja", 60]]), [link("Rioja", "g1")], goodsOf(good("g1")));
     expect(out.proposals).toEqual([]);

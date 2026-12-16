@@ -39,6 +39,13 @@
   }
 }
 
+/* r113 menu-r113-4b: the row's action cell holds one height, so the second line of
+   text arriving in a neighbour never grows it by 3 px (CLS 0.021-0.0455 at 1440). The
+   stacked card below sizes itself. Layout only, no motion. */
+.mdv-acts {
+  height: 62px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .mdv-row {
     transition: none;
@@ -93,6 +100,7 @@
   }
 
   .mdv-cards .mdv-acts {
+    height: auto;
     display: flex;
     flex-wrap: wrap;
     gap: 8px;

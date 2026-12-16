@@ -11,11 +11,12 @@ import { photoUrlOf } from "./drink-photo.service";
 import { DatabaseService } from "../database/database.service";
 import { seesHouseAmounts } from "../dashboard/amounts-for-role";
 import { mergeAgreedLotCost, mergeInvoiceLotCost } from "../analytics/inventory-cost";
-import { BaseUnit, BASE_UNIT_WORDS, CostItem, componentPerBase, recipeCost } from "./recipe-cost";
+import { BaseUnit, BASE_UNIT_WORDS, CostItem, TriedCost, componentPerBase, recipeCost } from "./recipe-cost";
 import { PreviewCostDto, SaveRecipeDto, StateWeightsDto } from "./dto/recipes.dto";
 import { FIGURE_COLUMN, FIGURE_KEYS, ItemFigures, MadeComponent, ServeNutrition, serveNutrition } from "./recipe-nutrition";
 import { madeLineNutrition, toInput } from "./made-line-nutrition";
 import { shelfSearchPattern } from "./name-fold";
+import { readListSold } from "./recipe-sold";
 
 export const NOT_THIS_HOUSE = "This drink is not on this house's list.";
 export const STALE_SAVE = "Someone saved this recipe after you opened it. Nothing was changed.";
@@ -106,6 +107,11 @@ export class RecipesService {
   private readonly logger = new Logger(RecipesService.name);
 
   constructor(private readonly db: DatabaseService) {}
+
+  /** Every drink on the list with its last 30 house days, quantities only (recipe-sold.ts, r113 drinks-g1). */
+  listSold(restaurantId: string) {
+    return readListSold(this.db.getClient() as any, restaurantId);
+  }
 
   private failed(what: string, error: unknown, sentence = READ_FAILED): never {
     this.logger.error(`recipes: ${what} failed: ${(error as { message?: string })?.message ?? String(error)}`);
@@ -353,6 +359,8 @@ export class RecipesService {
     componentIds: string[],
     money: boolean,
     depth: number,
+    /** A cost to try for one good, carried down every level (r113 g4); absent: the house's own costs. */
+    tried?: TriedCost | null,
   ): Promise<Map<string, { name: string; perBase: number | null; partial?: boolean; baseUnit?: string | null }>> {
     const out = new Map<string, { name: string; perBase: number | null; partial?: boolean; baseUnit?: string | null }>();
     if (!componentIds.length) return out;
@@ -410,7 +418,7 @@ export class RecipesService {
     const inner =
       depth >= 3
         ? new Map<string, { name: string; perBase: number | null; partial?: boolean; baseUnit?: string | null }>()
-        : await this.componentRates(restaurantId, [...new Set(rows.map((l) => l.component_dish_id).filter(Boolean))] as string[], money, depth + 1);
+        : await this.componentRates(restaurantId, [...new Set(rows.map((l) => l.component_dish_id).filter(Boolean))] as string[], money, depth + 1, tried);
     for (const d of dishRows) {
       const lines = linesOf.get(versionOf.get(d.id) ?? "") ?? [];
       const batch = recipeCost(
@@ -425,6 +433,7 @@ export class RecipesService {
           usablePct: l.usable_pct ?? null,
         })),
         1,
+        tried,
       );
       out.set(d.id, {
         name: d.name,

@@ -1,6 +1,6 @@
 /** r111 drinks-r111-4: the batch box follows the card's measure; the plan, the bottle and the saved spec do not change. */
 import { describe, expect, it } from 'vitest';
-import { batchAtService, batchConverts, batchHead, batchMl, batchParts, batchServes, planBatch, type BatchPlan } from './recipeBatch';
+import { batchAtService, batchConverts, batchHead, batchMl, batchParts, batchPourMl, batchServes, planBatch, type BatchPlan } from './recipeBatch';
 import { US_FL_OZ_ML } from './measureDialect';
 
 const ml = (id: string, name: string, qty: number) => ({ id, name, qtyEntered: qty, unitCode: 'ml', qtyBase: qty * 10, baseUnit: 'ml10' });
@@ -18,10 +18,10 @@ const eighthsOf = (s: string) => {
 };
 
 describe('the batch box in the bar\'s measure', () => {
-  it('As written and ml read exactly as before', () => {
+  it('As written and ml read alike; the pour is what the printed contents hold 9 times (r113: 944 ml printed, so 104, not 105)', () => {
     const p = negroni();
     for (const m of ['as_written', 'ml'] as const) {
-      expect(batchHead(p, m)).toBe('1 l bottle: 9 serves, pour 105 ml.');
+      expect(batchHead(p, m)).toBe('1 l bottle: 9 serves, pour 104 ml.');
       expect(batchParts(p, m)).toBe('House London Dry Gin 270 ml, Campari 270 ml, Vermouth 247 ml, Water 157 ml. 56 ml spare.');
       expect(batchConverts(p, m)).toBe(false);
     }
@@ -88,9 +88,15 @@ describe('the batch box in the bar\'s measure', () => {
       expect(n * pour, `${parts} @${pct}% in ${bottle}`).toBeLessThanOrEqual(held + 1e-6);
       expect(n).toBeLessThanOrEqual(p.serves);
       expect(batchHead(p, 'oz')).toContain(`${n} ${n === 1 ? 'serve' : 'serves'}`);
-      // ml readings are the plan's own.
+      // ml readings keep the plan's serves; the ml pour fits the printed ml (r113 drinks-r113-1) and is at most a ml or so under.
       expect(batchServes(p, 'ml')).toBe(p.serves);
       expect(batchServes(p)).toBe(p.serves);
+      const heldMl = p.parts.reduce((t, x) => t + x.ml, 0) + p.waterMl;
+      const pourMl = batchPourMl(p);
+      expect(p.serves * pourMl, `ml ${parts} @${pct}% in ${bottle}`).toBeLessThanOrEqual(heldMl);
+      expect(pourMl).toBeLessThanOrEqual(p.pourMl);
+      expect(pourMl).toBeGreaterThanOrEqual(Math.floor(p.pourMl) - Math.ceil((p.parts.length + 1) / p.serves));
+      expect(batchHead(p, 'ml')).toContain(`${p.serves} ${p.serves === 1 ? 'serve' : 'serves'}, pour ${pourMl} ml.`);
     }
   });
 

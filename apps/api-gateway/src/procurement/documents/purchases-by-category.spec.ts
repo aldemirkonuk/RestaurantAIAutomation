@@ -2,6 +2,7 @@ import { DocumentsController } from "./documents.controller";
 import {
   CLASSES,
   allocateSigned,
+  depositsOfPaper,
   classOf,
   foldPaper,
   purchasesByCategory,
@@ -200,7 +201,9 @@ describe("readPurchasesByCategory — every hop names the house", () => {
     expect(usd.classes.Beer).toBe(2000);
     expect(usd.classes["Not classed"]).toBe(1000);
     expect(out.papersWithoutDate).toBe(1);
-    for (const s of seen.filter((x) => x.table !== "beverages"))
+    // beverages is the shared catalogue; document_corrections has no house
+    // column and is read only by this house's paper ids
+    for (const s of seen.filter((x) => x.table !== "beverages" && x.table !== "document_corrections"))
       expect(s.eq.restaurant_id).toBe("house-a");
   });
 });
@@ -289,5 +292,107 @@ describe("GET procurement/documents/purchases-by-category — the money gate", (
     await expect(c.purchasesByCategory(as("owner"), "2026-11-30", "2026-11-01")).rejects.toMatchObject({
       status: 400,
     });
+  });
+});
+
+describe("foldPaper — a deposit-kind line is deposits, never goods (r113 g5)", () => {
+  const paper = (extra: Partial<PaperIn> = {}): PaperIn => ({
+    id: "p", doc_type: "invoice", currency: "TRY", total: "124.00", tax: null, ...extra,
+  });
+  const goods: LineIn = { document_id: "p", line_no: 1, line_total: "100.00", cls: "Beer" };
+  const keg: LineIn = { document_id: "p", line_no: 2, description: "Keg deposit", line_total: "24.00", cls: null, kind: "deposit" };
+
+  it("the deposit line's total goes to deposits and no class holds it", () => {
+    const f = foldPaper(paper(), [goods, keg]);
+    expect(f.deposits).toBe(2400);
+    expect(f.classes.Beer).toBe(10000);
+    expect(f.classes["Not classed"]).toBe(0);
+    expect(sumClasses(f.classes) + f.deposits).toBe(f.total);
+    expect(f.total).toBe(12400);
+  });
+
+  it("a deposit printed as a line and as the header subtotal is counted once", () => {
+    const f = foldPaper(paper({ deposit_total: "24.00" }), [goods, keg]);
+    expect(f.deposits).toBe(2400);
+    expect(f.classes.Beer).toBe(10000);
+    expect(f.total).toBe(12400);
+  });
+
+  it("a negative deposit line (empties back on the same paper) lowers deposits", () => {
+    const back: LineIn = { ...keg, line_no: 3, description: "Empties returned", line_total: "-10.00" };
+    const f = foldPaper(paper({ total: "114.00" }), [goods, keg, back]);
+    expect(f.deposits).toBe(1400);
+    expect(f.classes.Beer).toBe(10000);
+  });
+
+  it("per-line deposit columns and a deposit line are different money and add", () => {
+    const d = depositsOfPaper({ deposit_total: "99.00" }, [
+      { line_total: "100.00", deposit: "6.00" },
+      { line_total: "24.00", deposit: null, kind: "deposit" },
+    ]);
+    expect(d.deposits).toBe(3000);
+  });
+
+  it("CRV on a deposit line is named apart", () => {
+    const d = depositsOfPaper({ deposit_total: null }, [
+      { line_total: "1.20", kind: "deposit", description: "CA CRV 24 x 0.05" },
+      { line_total: "30.00", kind: "deposit", description: "Keg deposit" },
+    ]);
+    expect(d).toEqual({ deposits: 3120, crv: 120 });
+  });
+
+  it("P1 still holds to the cent with deposit lines mixed in", () => {
+    const r = rng(113);
+    for (let t = 0; t < 300; t++) {
+      const n = 1 + Math.floor(r() * 6);
+      const lines: LineIn[] = Array.from({ length: n }, (_, i) => ({
+        document_id: "p",
+        line_no: i + 1,
+        line_total: money(Math.floor(r() * 50000) - (r() < 0.1 ? 2000 : 0)),
+        kind: r() < 0.25 ? "deposit" : "goods",
+        cls: CLASSES[Math.floor(r() * 6)],
+      }));
+      const net = lines.reduce((a, l) => a + Math.round(Number(l.line_total) * 100), 0);
+      const charges = Math.floor(r() * 3000);
+      const p: PaperIn = { id: "p", doc_type: r() < 0.2 ? "credit_memo" : "invoice", currency: "USD", total: money(net + charges), tax: null };
+      const f = foldPaper(p, lines);
+      expect(sumClasses(f.classes) + f.deposits).toBe(f.total);
+      const kindCents = lines.filter((l) => l.kind === "deposit").reduce((a, l) => a + Math.round(Number(l.line_total) * 100), 0);
+      expect(Math.abs(f.deposits)).toBe(Math.abs(kindCents));
+    }
+  });
+});
+
+describe("readPurchasesByCategory — the line kind comes from the snapshot and its corrections", () => {
+  it("reads lineKind by line_no and lays a person's kind correction over it", async () => {
+    const t: Record<string, Record<string, unknown>[]> = {
+      procurement_documents: [
+        {
+          id: "p1", doc_type: "invoice", currency: "TRY", total: "130.00", tax: null, doc_date: "2026-11-10",
+          extracted: { lines: [{ lineNo: 1, lineKind: "goods" }, { lineNo: 2, lineKind: "deposit" }, { lineNo: 3, lineKind: "goods" }] },
+        },
+      ],
+      procurement_document_lines: [
+        { document_id: "p1", line_no: 1, line_total: "100.00", inventory_id: "g1" },
+        { document_id: "p1", line_no: 2, line_total: "24.00", inventory_id: null },
+        { document_id: "p1", line_no: 3, description: "Crate deposit", line_total: "6.00", inventory_id: null },
+      ],
+      restaurant_inventory: [{ id: "g1", kind: "beer", beverage_id: null }],
+      // lines[2] is the third line by line_no: a person said it is a deposit
+      document_corrections: [
+        { id: "c1", document_id: "p1", revision: 2, kind: "correction", field_path: "lines[2].lineKind", after: { value: "deposit" } },
+        { id: "c0", document_id: "p1", revision: 1, kind: "correction", field_path: "lines[2].BT-131", after: { value: "6.00" } },
+      ],
+    };
+    const q = (table: string): any => {
+      const r: any = { select: () => r, eq: () => r, in: () => r, order: () => r, range: async () => ({ data: t[table] ?? [], error: null }) };
+      return r;
+    };
+    const out = await readPurchasesByCategory({ from: q }, "h", "2026-11-01", "2026-11-30");
+    const tr = out.currencies[0];
+    expect(tr.deposits).toBe(3000);
+    expect(tr.classes.Beer).toBe(10000);
+    expect(tr.classes["Not classed"]).toBe(0);
+    expect(tr.total).toBe(13000);
   });
 });

@@ -3,6 +3,7 @@ import { Injectable, InternalServerErrorException, Logger, NotFoundException } f
 import { DatabaseService } from "../database/database.service";
 import { MenusService, keepNameAlt } from "./menus.service";
 import { soldOutLive } from "./menu-sold-out";
+import { MAX_OPTION_LABEL_CHARS, MAX_PRINTED_OPTIONS } from "./parsers/printed-options";
 
 /**
  * The house's guest link for its current menu (r111 menu-g1, ADR 0403).
@@ -46,6 +47,16 @@ export interface GuestLine {
   prices?: GuestPrice[];
   /** r112 menu-g1: true while the line is sold out today; then no prices are sent. Absent otherwise. */
   soldOut?: true;
+  /** r113 menu-g2b: the options the line prints, three keys each. Absent when it prints none. */
+  options?: GuestOption[];
+}
+
+/** One printed option as a guest is sent it: a delta only while the line's prices are sent. */
+export interface GuestOption {
+  label: string;
+  /** Integer minor units of the house money; null when none is printed or prices are not sent. */
+  delta_minor: number | null;
+  price_kind: "add" | "replace" | null;
 }
 
 export interface GuestMenu {
@@ -83,6 +94,27 @@ export function guestPrices(line: Record<string, unknown>): GuestPrice[] {
   if (glass !== null) out.push({ label: "Glass", amount: glass });
   if (bottle !== null) out.push({ label: glass !== null ? "Bottle" : null, amount: bottle });
   return out;
+}
+
+/**
+ * A line's printed options for a guest, built key by key (label, delta_minor,
+ * price_kind; nothing else on the stored option reaches a guest). With no
+ * prices sent (the menu is updating, or the line is sold out) only the labels
+ * go: an option's delta is a price, and a guest is never shown a price the
+ * line itself is not showing.
+ */
+export function guestOptions(v: unknown, withPrices: boolean): GuestOption[] | undefined {
+  if (!Array.isArray(v)) return undefined;
+  const out: GuestOption[] = [];
+  for (const o of v.slice(0, MAX_PRINTED_OPTIONS)) {
+    const label = text((o as Record<string, unknown> | null)?.label);
+    if (!label || label.length > MAX_OPTION_LABEL_CHARS) continue;
+    const raw = (o as Record<string, unknown>).delta_minor;
+    const delta = withPrices && typeof raw === "number" && Number.isSafeInteger(raw) && raw > 0 ? raw : null;
+    const kind = (o as Record<string, unknown>).price_kind;
+    out.push({ label, delta_minor: delta, price_kind: delta !== null && (kind === "add" || kind === "replace") ? kind : null });
+  }
+  return out.length > 0 ? out : undefined;
 }
 
 function marksOf(v: unknown): string[] {
@@ -124,8 +156,12 @@ export function guestSections(
     // Built field by field: nothing on the row reaches a guest unless named here.
     const line: GuestLine = { name, nameAlt: keepNameAlt(name, row.printed_name_alt), description: text(row.description), marks: marksOf(row.printed_marks) };
     // r112 menu-g1: a sold-out line stays on the menu, saying so where its prices go.
-    if (soldOutLive(row.sold_out_until, now)) line.soldOut = true;
+    const soldOut = soldOutLive(row.sold_out_until, now);
+    if (soldOut) line.soldOut = true;
     else if (withPrices) line.prices = guestPrices(row);
+    // r113 menu-g2b: a sold-out line keeps its options' labels, never their prices.
+    const options = guestOptions(row.printed_options, withPrices && !soldOut);
+    if (options) line.options = options;
     section.lines.push(line);
   }
   return out;

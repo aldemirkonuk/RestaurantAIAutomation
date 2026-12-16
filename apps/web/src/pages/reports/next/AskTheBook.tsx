@@ -1,5 +1,5 @@
 /**
- * "Ask the book" — the ⌘K palette, and the one thing it is careful never to do.
+ * "Ask the book" — the page's question box, and the one thing it is careful never to do.
  *
  * The palette this page inherits once answered free-text questions from
  * `generateMockAnswer`: a hand-written switch returning confident, specific

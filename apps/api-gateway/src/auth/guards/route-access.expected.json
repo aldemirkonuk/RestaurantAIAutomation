@@ -61,6 +61,10 @@
   ],
   "GET /analytics/consultants/:restaurantId (AnalyticsController.getConsultants)": "open",
   "GET /recipes/:restaurantId/items/:itemId/drinks (DishesController.drinksUsingItem)": "open",
+  "GET /recipes/:restaurantId/items/:itemId/try-cost (DishesController.tryCost)": [
+    "owner",
+    "manager"
+  ],
   "PUT /analytics/consultants/:restaurantId/toggle (AnalyticsController.toggleConsultants)": "open",
   "POST /analytics/consult/:restaurantId (AnalyticsController.consult)": "open",
   "GET /analytics/menu-engineering/:restaurantId (AnalyticsController.getMenuEngineering)": "open",
@@ -514,15 +518,36 @@
   "POST /pos-hub/history/:restaurantId/pars (PosHubController.keepHistoryPars)": "open",
   "POST /pos-hub/history/:restaurantId/match (PosHubController.matchHistoryItems)": "open",
   "GET /pos-hub/mappings/:restaurantId (PosHubController.listMappings)": "open",
-  "POST /pos-hub/mappings/:restaurantId (PosHubController.upsertMapping)": "open",
+  "POST /pos-hub/mappings/:restaurantId (PosHubController.upsertMapping)": [
+    "owner",
+    "manager"
+  ],
   "GET /pos-hub/mappings/:restaurantId/sale-unit-review (PosHubController.saleUnitReview)": "open",
-  "POST /pos-hub/mappings/:restaurantId/sale-unit (PosHubController.setSaleUnitBatch)": "open",
-  "POST /pos-hub/mappings/:restaurantId/:mappingId/sale-unit (PosHubController.setSaleUnit)": "open",
-  "POST /pos-hub/catalog-match/:restaurantId (PosHubController.catalogMatch)": "open",
+  "POST /pos-hub/mappings/:restaurantId/sale-unit (PosHubController.setSaleUnitBatch)": [
+    "owner",
+    "manager"
+  ],
+  "POST /pos-hub/mappings/:restaurantId/:mappingId/sale-unit (PosHubController.setSaleUnit)": [
+    "owner",
+    "manager"
+  ],
+  "POST /pos-hub/catalog-match/:restaurantId (PosHubController.catalogMatch)": [
+    "owner",
+    "manager"
+  ],
   "GET /pos-hub/catalog-match/:restaurantId/proposals (PosHubController.listProposals)": "open",
-  "POST /pos-hub/catalog-match/:restaurantId/proposals/approve (PosHubController.approveProposals)": "open",
-  "POST /pos-hub/catalog-match/:restaurantId/proposals/:proposalId/approve (PosHubController.approveProposal)": "open",
-  "POST /pos-hub/catalog-match/:restaurantId/proposals/:proposalId/reject (PosHubController.rejectProposal)": "open",
+  "POST /pos-hub/catalog-match/:restaurantId/proposals/approve (PosHubController.approveProposals)": [
+    "owner",
+    "manager"
+  ],
+  "POST /pos-hub/catalog-match/:restaurantId/proposals/:proposalId/approve (PosHubController.approveProposal)": [
+    "owner",
+    "manager"
+  ],
+  "POST /pos-hub/catalog-match/:restaurantId/proposals/:proposalId/reject (PosHubController.rejectProposal)": [
+    "owner",
+    "manager"
+  ],
   "GET /pos-hub/unresolved/:restaurantId (PosHubController.listUnresolved)": "open",
   "GET /pos-hub/check-margin/:restaurantId/:checkId (PosHubController.checkMargin)": [
     "owner",
@@ -676,6 +701,7 @@
   "GET /recipes/:restaurantId/cocktails/:cocktailId/sold-through (DishesController.cocktailSoldThrough)": "open",
   "GET /recipes/:restaurantId/dishes/:dishId/sold-through (DishesController.dishSoldThrough)": "open",
   "GET /recipes/:restaurantId/cocktails/:cocktailId/sold (DishesController.drinkSold)": "open",
+  "GET /recipes/:restaurantId/cocktails/sold (RecipesController.listSold)": "open",
   "GET /recipes/:restaurantId/drinks/loose-lines (LooseLinesController.looseLines)": [
     "owner",
     "manager"

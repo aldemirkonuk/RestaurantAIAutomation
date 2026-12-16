@@ -8,13 +8,15 @@
  * reminder; the letter is untouched.
  *
  * Motion (MOTIONS.md, ADR 0112): the block appears with `mail-fade-in` (160 ms
- * ease-out, opacity only) when the read lands, and a dropped row leaves at
+ * ease-out, opacity only) only when the read lands after the view was drawn, and a dropped row leaves at
  * once; under reduced motion nothing animates.
  */
+import { useRef } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../../../services/api/client';
 import { useHouse } from './useMailData';
 import { leavesAt } from './Compose/SendAtMenu';
+import { prefersReducedMotion } from './mail-motion';
 
 export interface MailReminder {
   letterId: string;
@@ -44,16 +46,28 @@ const BUTTON = {
   color: 'var(--seal-deep, #14515C)',
 } as const;
 
+/**
+ * One read shared by the block, the warm on the No answer chip and the hold in
+ * the people list (r113 mail-gap g8). No retry: a failed read says so at once,
+ * so the list is never held behind a backoff.
+ */
+export const remindersQueryOptions = (house: string | null | undefined) => ({
+  queryKey: ['mail-reminders', house] as const,
+  enabled: Boolean(house),
+  queryFn: async () => (await apiClient.get<MailReminder[]>('/mail/reminders')).data,
+  staleTime: 30_000,
+  retry: false as const,
+});
+
 export function RemindersDue({ onOpenPerson }: { onOpenPerson: (key: string) => void }) {
   const house = useHouse();
   const client = useQueryClient();
-  const key = ['mail-reminders', house] as const;
-  const q = useQuery({
-    queryKey: key,
-    enabled: Boolean(house),
-    queryFn: async () => (await apiClient.get<MailReminder[]>('/mail/reminders')).data,
-    staleTime: 30_000,
-  });
+  const opts = remindersQueryOptions(house);
+  const key = opts.queryKey;
+  const q = useQuery(opts);
+  // Fade only a block that arrives after the view was first drawn; one already read (warmed) is simply there.
+  const lateRef = useRef<boolean | null>(null);
+  if (lateRef.current === null) lateRef.current = q.isPending;
   const drop = useMutation({
     mutationFn: async (id: string) => apiClient.delete(`/mail/reminders/${id}`),
     onSuccess: (_r, id) => client.setQueryData<MailReminder[]>(key, (old) => (old ?? []).filter((r) => r.letterId !== id)),
@@ -68,7 +82,7 @@ export function RemindersDue({ onOpenPerson }: { onOpenPerson: (key: string) => 
   const due = (q.data ?? []).filter((r) => r.due);
   if (!due.length) return null;
   return (
-    <section aria-label="You asked to hear back" data-testid="reminders-due" className="mail-fade-in" style={{ display: 'grid', gap: 4 }}>
+    <section aria-label="You asked to hear back" data-testid="reminders-due" className={lateRef.current && !prefersReducedMotion() ? 'mail-fade-in' : undefined} style={{ display: 'grid', gap: 4 }}>
       <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 4 }}>
         {due.map((r) => (
           <li

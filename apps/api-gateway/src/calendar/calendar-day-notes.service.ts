@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable, Logger } from "@nestjs/common";
 import { DatabaseService } from "../database/database.service";
+import { readWholeWindow } from "../common/read-whole-window";
 import {
   CalendarDayNoteDocType,
   CalendarDayNoteResponseDto,
@@ -151,26 +152,43 @@ export class CalendarDayNotesService {
       );
     }
 
-    const { data, error } = await this.databaseService.supabase
-      .from("calendar_day_notes")
-      .select(SELECT_COLUMNS)
-      .eq("restaurant_id", restaurantId)
-      .gte("business_date", start)
-      .lte("business_date", end)
-      .order("business_date", { ascending: true });
-
-    if (error) {
+    // Read WHOLE (ADR 0292). This was an unranged select, so PostgREST cut it
+    // at 1,000 rows without saying so; the /reports till asks for a whole
+    // year, and a busy day book could lose its last notes in silence. The
+    // read pages on `id` and refuses with a 503 sentence rather than return a
+    // prefix; the day order is restored here, after the whole window is in.
+    let rows: CalendarDayNoteRow[];
+    try {
+      rows = await readWholeWindow<CalendarDayNoteRow>(
+        "The day notes in this range",
+        () =>
+          this.databaseService.supabase
+            .from("calendar_day_notes")
+            .select(SELECT_COLUMNS, { count: "exact" })
+            .eq("restaurant_id", restaurantId)
+            .gte("business_date", start)
+            .lte("business_date", end),
+      );
+    } catch (error) {
       this.logger.error({
         message: "Failed to read calendar day notes for a range",
         restaurantId,
         from: start,
         to: end,
-        error: error.message,
+        error: (error as Error).message,
       });
       throw error;
     }
 
-    return (data || []).map((row) => this.mapRow(row as CalendarDayNoteRow));
+    return rows
+      .slice()
+      .sort(
+        (a, b) =>
+          a.business_date.localeCompare(b.business_date) ||
+          a.created_at.localeCompare(b.created_at) ||
+          a.id.localeCompare(b.id),
+      )
+      .map((row) => this.mapRow(row));
   }
 
   /** Every note for one house's day, newest first. A failed read is an error — never an empty list. */

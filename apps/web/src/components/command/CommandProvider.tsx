@@ -30,6 +30,7 @@ import { RecentlyViewed } from "./RecentlyViewed";
 import { GOTO_MAP, routeLabel } from "./commands";
 import { ASK_AI_OPEN_EVENT } from "../askai/events";
 import { recordView } from "./recents-store";
+import { openStack } from "../mudavym/overlayState";
 
 /** localStorage key for the default landing route (NEW-518 / NEW-681). */
 export const LANDING_KEY = "wineops.defaultLanding";
@@ -68,6 +69,9 @@ export function CommandProvider({ children }: { children: ReactNode }) {
   const [recentOpen, setRecentOpen] = useState(false);
   const gPending = useRef<number | null>(null);
   const overlayOpen = paletteOpen || shortcutsOpen || recentOpen;
+  // Read by the capture listener below, which is registered once.
+  const overlayOpenRef = useRef(overlayOpen);
+  overlayOpenRef.current = overlayOpen;
 
   // Track visited routes for the recently-viewed switcher (NEW-034).
   useEffect(() => {
@@ -125,6 +129,11 @@ export function CommandProvider({ children }: { children: ReactNode }) {
       } else if (key === "k") {
         e.preventDefault();
         e.stopPropagation();
+        // Only the topmost overlay acts (openStack, overlayState.ts). With
+        // another overlay up (a full-screen cutting, a sheet) the palette
+        // would open beneath it, unseen, and take its keys and its focus.
+        // One of this file's own overlays is replaced by the palette as before.
+        if (!overlayOpenRef.current && openStack.length > 0) return;
         setPaletteOpen((o) => !o);
       } else if (key === "o" && e.shiftKey) {
         // ⌘⇧O — recently-viewed switcher (NEW-034).

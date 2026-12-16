@@ -347,8 +347,7 @@ describe("getThread", () => {
       "rpc:mail_thread_letters",
       "from:conversation_attachments",
       "from:procurement_conversations",
-      // The house's notes on the thread (r110 mail-gap g5), never letters.
-      "from:mail_thread_notes",
+      // Staff: no read of the house's notes at all (DD-r114-10); owners and managers get one.
     ]);
     expect(queries[0].payload).toEqual({
       p_restaurant_id: HOUSE,

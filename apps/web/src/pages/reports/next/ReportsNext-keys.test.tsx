@@ -3,10 +3,21 @@
  * Grafana's panel `v`). The page is rendered with a small stub of its data layer;
  * ReportsNext.test.tsx owns the page's own contract.
  */
+import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, useLocation, useNavigationType } from 'react-router-dom';
 import { CATALOGUE } from './rp-catalogue';
+import { DataTermsAcceptSheet } from '@/components/settings/DataTermsAcceptSheet';
+
+const terms = vi.hoisted(() => ({
+  accept: vi.fn(async () => ({ accepted: true, version: 1, switchTurnedOn: true, audited: true, auditReason: null })),
+}));
+vi.mock('@/services/api/dataTerms', () => ({
+  issueDataTermsSealChallenge: async () => 'terms-seal-token',
+  acceptDataTerms: () => terms.accept(),
+}));
+vi.mock('@/hooks/queries/useDataTerms', () => ({ useInvalidateDataTerms: () => async () => {} }));
 
 const hook = vi.hoisted(() => ({ current: {} as Record<string, unknown> }));
 vi.mock('./useReportsNextData', async () => {
@@ -14,6 +25,12 @@ vi.mock('./useReportsNextData', async () => {
   return { ...actual, useReportsNextData: () => hook.current };
 });
 import ReportsNext from './ReportsNext';
+import { CommandProvider } from '@/components/command/CommandProvider';
+
+vi.mock('@/components/command/LazyCommandPalette', () => ({
+  LazyCommandPalette: ({ open }: { open: boolean }) => (open ? <div role="dialog" aria-label="Command palette" /> : null),
+}));
+vi.mock('@/components/command/RecentlyViewed', () => ({ RecentlyViewed: () => null }));
 
 const ok = <T,>(data: T) => ({ data, loading: false, failure: null, refetch: vi.fn() });
 const TILL = {
@@ -161,10 +178,10 @@ describe('V: a cutting full screen', () => {
     expect(where()).toBe('POP /reports');
   });
 
-  it('[REVERT-FAILS] V in the cmd-K input does nothing', () => {
+  it('[REVERT-FAILS] V in the Ask-the-book input does nothing', () => {
     paint();
     fireEvent(section('Through the till'), new Event('pointerenter'));
-    fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Ask the book' }));
     const input = screen.getAllByRole('textbox')[0];
     input.focus();
     press(input);
@@ -187,5 +204,113 @@ describe('V: a cutting full screen', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(where()).toBe('POP /reports'); // one history step back, not a second entry
     expect(opener('Through the till')).toHaveFocus();
+  });
+});
+
+describe('⌘K on /reports is the house palette (r113 g6)', () => {
+  const paintInHouse = () => {
+    hook.current = stub(['till', 'week']);
+    return render(
+      <MemoryRouter initialEntries={['/reports']}>
+        <CommandProvider>
+          <ReportsNext />
+        </CommandProvider>
+      </MemoryRouter>,
+    );
+  };
+
+  it('[REVERT-FAILS] the button says Ask the book and carries no key the page cannot answer to', () => {
+    paintInHouse();
+    const b = screen.getByRole('button', { name: 'Ask the book' });
+    expect(b.textContent).not.toMatch(/⌘|Ctrl/);
+    expect(b.getAttribute('aria-keyshortcuts')).toBeNull();
+  });
+
+  it('[REVERT-FAILS] inside a CommandProvider, ⌘K opens the global palette and never Ask the book', () => {
+    paintInHouse();
+    // A real key lands on the body, where the provider's window capture listener takes it.
+    fireEvent.keyDown(document.body, { key: 'k', metaKey: true });
+    expect(screen.getByRole('dialog', { name: 'Command palette' })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Ask the book' })).toBeNull();
+    fireEvent.keyDown(document.body, { key: 'k', metaKey: true });
+    expect(screen.queryByRole('dialog', { name: 'Command palette' })).toBeNull();
+    // At the window itself the capture and bubble listeners both run: the page must keep none of its own.
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+    expect(screen.getByRole('dialog', { name: 'Command palette' })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Ask the book' })).toBeNull();
+  });
+
+  it('[REVERT-FAILS] the button still opens Ask the book', () => {
+    paintInHouse();
+    fireEvent.click(screen.getByRole('button', { name: 'Ask the book' }));
+    expect(screen.getByRole('dialog', { name: 'Ask the book' })).toBeInTheDocument();
+  });
+});
+
+// r114 reports-8: the sign-in gate puts a non-dismissable terms sheet on the overlay stack over /reports.
+// V (and D, inside full screen) must do nothing under it, must not accept it, and must work once it is accepted.
+describe('V and D with the data-terms sheet over the page (owner, first visit)', () => {
+  const READOUT = {
+    readable: true,
+    reason: null,
+    version: 1,
+    digest: 'a'.repeat(64),
+    statements: [{ key: 'responsibility', kind: 'term', text: 'The house remains responsible for its own records.', evidence: [] }],
+    subprocessors: [],
+    changedSince: {},
+    acceptance: null,
+    current: false,
+    jev: { enabled: false, effective: false, pausedBecause: null },
+  };
+  function GatedPage() {
+    const [accepted, setAccepted] = useState(false);
+    return (
+      <>
+        <ReportsNext />
+        {!accepted && (
+          <DataTermsAcceptSheet
+            readout={READOUT as never}
+            dismissable={false}
+            onClose={() => {}}
+            onAccepted={() => setAccepted(true)}
+          />
+        )}
+        <Probe />
+      </>
+    );
+  }
+  const holdAccept = () => {
+    const btn = screen.getByRole('button', { name: /hold to accept/i });
+    fireEvent.keyDown(btn, { key: 'Enter' });
+    fireEvent.keyDown(btn, { key: 'Enter' });
+  };
+
+  it('[REVERT-FAILS] V does nothing while the sheet is up, then opens full screen once it is accepted, and D works inside', async () => {
+    hook.current = stub(['till', 'week']);
+    terms.accept.mockClear();
+    render(
+      <MemoryRouter initialEntries={['/reports']}>
+        <GatedPage />
+      </MemoryRouter>,
+    );
+    // A target exists (the last hover), so only the overlay stack can be what stops V: the sheet keeps focus.
+    fireEvent(section('Through the till'), new Event('pointerenter'));
+    press(document.body);
+    expect(where()).toBe('POP /reports');
+    // V did not accept the terms, and the sheet is still the one thing in front.
+    expect(terms.accept).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: /hold to accept/i })).toBeInTheDocument();
+
+    holdAccept();
+    await vi.waitFor(() => expect(screen.queryByRole('button', { name: /hold to accept/i })).toBeNull());
+    expect(terms.accept).toHaveBeenCalledTimes(1);
+
+    press(document.body);
+    expect(where()).toBe('PUSH /reports?flat=till');
+    const dialog = screen.getByRole('dialog', { name: 'Through the till' });
+    fireEvent.keyDown(dialog, { key: 'd' });
+    expect(where()).toMatch(/only=drawing/);
+    fireEvent.keyDown(dialog, { key: 'v' });
+    expect(screen.queryByRole('dialog', { name: 'Through the till' })).toBeNull();
   });
 });

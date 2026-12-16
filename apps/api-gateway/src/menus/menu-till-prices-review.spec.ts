@@ -13,6 +13,7 @@ import { tillPrices } from "./till-price-check";
  *   number scaled from a feed that divides every amount by 100.
  */
 const HOUSE = "11111111-1111-4111-8111-111111111111";
+const OTHER_HOUSE = "22222222-2222-4222-8222-222222222222";
 const AT = "2026-12-01T20:00:00.000Z";
 const NOW = new Date("2026-12-03T12:00:00.000Z");
 
@@ -45,7 +46,7 @@ describe("GET /menu-versions/:restaurantId/till-prices is an owner's or a manage
 });
 
 describe("MenusService.tillPrices: the till's reads are cached, the menu is not", () => {
-  function setup() {
+  function setup(zone: string | null = "Europe/Istanbul") {
     const reads: string[] = [];
     const checks = Array.from({ length: 6 }, (_, i) => ({ id: `c${i}`, restaurant_id: HOUSE, source: "square", voided: false, closed_at: AT, items: [{ name: "Kuzu incik", qty: 1, price: 220, externalItemId: null }] }));
     const from = (table: string) => {
@@ -56,7 +57,7 @@ describe("MenusService.tillPrices: the till's reads are cached, the menu is not"
         gte: () => q,
         order: () => q,
         range: () => q,
-        maybeSingle: async () => ({ data: { currency: "TRY" }, error: null }),
+        maybeSingle: async () => ({ data: { currency: "TRY", timezone: zone }, error: null }),
         then: (res: (v: unknown) => unknown) => Promise.resolve({ data: table === "pos_checks" ? checks : [], error: null }).then(res),
       };
       return q;
@@ -82,6 +83,27 @@ describe("MenusService.tillPrices: the till's reads are cached, the menu is not"
     await svc.tillPrices(HOUSE, NOW);
     await svc.tillPrices(HOUSE, new Date(NOW.getTime() + 11 * 60_000));
     expect(reads.filter((t) => t === "pos_checks")).toHaveLength(2);
+  });
+
+  it("r113: one minute short of ten is still the kept read; ten minutes on is a new one", async () => {
+    const { svc, reads } = setup();
+    await svc.tillPrices(HOUSE, NOW);
+    await svc.tillPrices(HOUSE, new Date(NOW.getTime() + 9 * 60_000 + 59_000));
+    expect(reads.filter((t) => t === "pos_checks")).toHaveLength(1);
+    await svc.tillPrices(HOUSE, new Date(NOW.getTime() + 10 * 60_000));
+    expect(reads.filter((t) => t === "pos_checks")).toHaveLength(2);
+  });
+
+  it("r113: the kept read is one house's: another house inside the ten minutes reads its own till", async () => {
+    const { svc, reads } = setup();
+    await svc.tillPrices(HOUSE, NOW);
+    await svc.tillPrices(OTHER_HOUSE, new Date(NOW.getTime() + 60_000));
+    expect(reads.filter((t) => t === "pos_checks")).toHaveLength(2);
+  });
+
+  it("r113: the reply carries the house's zone, so 'since' is said on the house's day; a missing zone is said", async () => {
+    expect(await setup().svc.tillPrices(HOUSE, NOW)).toMatchObject({ timezone: "Europe/Istanbul", timezoneReason: null });
+    expect(await setup(null).svc.tillPrices(HOUSE, NOW)).toMatchObject({ timezone: null, timezoneReason: "the house has no time zone set" });
   });
 });
 

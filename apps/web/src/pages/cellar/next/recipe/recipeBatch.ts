@@ -28,6 +28,19 @@
  * in ounces too; a figure under ⅛ oz stays in ml. The bottle keeps its own
  * size ("1 l bottle"), the way it is sold. A line added at service is one
  * serve, so it reads at the jigger like the card. Nothing saved changes.
+ *
+ * The pour in ml (r113 drinks-r113-1, the session's call): Math.round said
+ * 63.6 ml in 700 ml as "11 serves, pour 64 ml", 704 ml against the 699 printed.
+ * The serves stay the plan's, and the pour printed is the largest whole ml the
+ * printed contents hold that many times, never above the figured pour (batchPourMl),
+ * so serves x the printed pour <= the printed contents <= the bottle. It is the
+ * figured pour floored unless the parts' own flooring ate into the last serve;
+ * then it is a ml under (30/30/27.5 at 20 % in a litre: 9 x 104, not 9 x 105 = 945
+ * against 944 printed). Rejected: the oz rule of re-deriving the serves from the
+ * printed figures (in ml it drops a serve for a 1 ml loss: 8 serves, not 9, in
+ * 11 of 80 common specs); flooring the pour alone (still 1 ml over the printed
+ * contents in those specs); a pour in tenths (a jug is not read in tenths). A
+ * pour under 1 ml floors to the thousandth instead, since a whole ml would print 0.
  */
 import { amountWithUnit, qtyText } from './units';
 import { US_FL_OZ_ML, inMeasure, inMlFamily, ozText, type Measure } from './measureDialect';
@@ -175,9 +188,17 @@ export function batchServes(p: BatchPlan, m: Measure = 'as_written'): number {
   return Math.min(p.serves, Math.floor(held / printedMl(p.pourMl, m) + EPS));
 }
 
+/** The pour said in ml: the largest whole ml (a thousandth under 1 ml) that is <= the figured pour and that the printed contents hold the plan's serves times. */
+export function batchPourMl(p: BatchPlan): number {
+  const held = p.parts.reduce((s, x) => s + x.ml, 0) + p.waterMl;
+  // Each printed part is floored, so held <= serves x the figured pour, and x is never above it.
+  const x = held / p.serves;
+  return x >= 1 ? Math.floor(x + EPS) : Math.floor(x * 1000 + EPS) / 1000;
+}
+
 /** "1 l bottle: 9 serves, pour 108 ml." */
 export function batchHead(p: BatchPlan, m: Measure = 'as_written'): string {
-  const pour = m === 'oz' ? batchMl(p.pourMl, m) : `${qtyText(Math.round(p.pourMl))} ml`;
+  const pour = m === 'oz' ? batchMl(p.pourMl, m) : `${qtyText(batchPourMl(p))} ml`;
   const n = batchServes(p, m);
   return `${bottleWords(p.bottleMl)} bottle: ${n} ${n === 1 ? 'serve' : 'serves'}, pour ${pour}.`;
 }

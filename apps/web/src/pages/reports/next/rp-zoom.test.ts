@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { daysBetween, till, type TillWindow } from './rp-registers-trade';
-import { zoomAllLabel, zoomKey, zoomNote, zoomOffered, zoomSeries, zoomSpan } from './rp-zoom';
+import { zoomAllLabel, zoomKey, zoomNote, zoomOffered, zoomSeries, zoomSpan, zoomStep } from './rp-zoom';
 
 const DAYS = daysBetween('2025-11-28', '2026-11-27');
 /** 60 days and the 60 before them: a compare read. */
@@ -100,5 +100,23 @@ describe('zoom words and offers', () => {
     expect(zoomKey(all, 'line')).not.toBe(k);
     expect(zoomKey({ ...all, xLabel: 'week' }, 'bars')).not.toBe(k);
     expect(zoomKey({ ...all, data: all.data.slice(-90) }, 'bars')).not.toBe(k);
+  });
+});
+
+describe('zoomStep (r113 g4)', () => {
+  it('[REVERT-FAILS] shifts by the span\'s own length, keeping the length at an edge', () => {
+    const all = year();
+    expect(all.data.length).toBe(365);
+    expect(zoomStep(all, 300, 340, 1)).toEqual([324, 364]); // 41 days later would pass the end: clamped, still 41 days
+    expect(zoomStep(all, 100, 140, 1)).toEqual([141, 181]);
+    expect(zoomStep(all, 100, 140, -1)).toEqual([59, 99]);
+    expect(zoomStep(all, 10, 50, -1)).toEqual([0, 40]);
+  });
+
+  it('[REVERT-FAILS] is null where the span already sits on that edge', () => {
+    const all = year();
+    expect(zoomStep(all, 0, 40, -1)).toBeNull();
+    expect(zoomStep(all, 324, 364, 1)).toBeNull();
+    expect(zoomStep(all, 0, 40, 1)).toEqual([41, 81]);
   });
 });

@@ -56,7 +56,7 @@ import {
   type DroppedDoorReceipt,
 } from '@/lib/doorOutbox';
 import { useActiveRestaurantId } from './useReceivingNextData';
-import { SCAN_ACCEPT, resolveMimeType } from '@/lib/uploadAccept';
+import { SCAN_ACCEPT, fitPaperPhoto, resolveMimeType } from '@/lib/uploadAccept';
 import {
   composeDoorNotes,
   creditDraft,
@@ -368,11 +368,11 @@ export default function DoorNext() {
     }
     setUploading(true);
     try {
-      const base64 = await toBase64(file);
+      const paper = await fitPaperPhoto(file);
       const res = await receivingApi.uploadDocument({
-        contentBase64: base64,
-        filename: file.name,
-        mimeType: resolveMimeType(file),
+        contentBase64: paper.base64,
+        filename: paper.filename,
+        mimeType: paper.mimeType ?? resolveMimeType(file),
         orderId,
         source: 'photo',
       });
@@ -927,14 +927,3 @@ function Panel({
 }
 
 /** File to bare base64 (no data: prefix, which the API does not want). */
-function toBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = String(reader.result);
-      resolve(result.slice(result.indexOf(',') + 1));
-    };
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(file);
-  });
-}

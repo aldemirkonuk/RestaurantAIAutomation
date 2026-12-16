@@ -3,8 +3,8 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const h = vi.hoisted(() => ({ importTillHistory: vi.fn(), role: 'owner' as string }))
-vi.mock('../../services/api/posHub', () => ({ importTillHistory: h.importTillHistory }))
+const h = vi.hoisted(() => ({ importTillHistory: vi.fn(), getHistoryParProposals: vi.fn(), role: 'owner' as string }))
+vi.mock('../../services/api/posHub', () => ({ importTillHistory: h.importTillHistory, getHistoryParProposals: h.getHistoryParProposals }))
 vi.mock('../../services/api/documents', () => ({ documentsApi: { upload: vi.fn(), list: vi.fn().mockResolvedValue([]) } }))
 vi.mock('../../services/api/arrival', () => ({ skipFolio: vi.fn(), readEvidenceRecorded: vi.fn().mockResolvedValue(false) }))
 vi.mock('../../services/api/vendors', () => ({ addCustomProvider: vi.fn() }))
@@ -43,6 +43,7 @@ beforeEach(() => {
   sessionStorage.clear()
   h.role = 'owner'
   h.importTillHistory.mockResolvedValue(answer())
+  h.getHistoryParProposals.mockResolvedValue({ days: 0, firstDay: null, lastDay: null, said: '', proposals: [], unmapped: [], noFigure: [] })
 })
 
 describe("/house: the till's last 90 days", () => {

@@ -104,7 +104,17 @@ export function MailThreadHold({
   const others = (people.data ?? []).filter((p) => p.userId !== heldBy?.by);
 
   return (
-    <div data-testid="thread-hold" className="flex flex-wrap items-center gap-2">
+    <div
+      data-testid="thread-hold"
+      className="flex flex-wrap items-center gap-2"
+      onKeyDown={(e) => {
+        // Escape closes the open "Give to…" list wherever focus is inside the hold area, and only that list.
+        if (e.key === 'Escape' && giving) {
+          e.stopPropagation();
+          closeList();
+        }
+      }}
+    >
       {line}
       {!heldBy && (
         <button type="button" data-testid="thread-take" className="max-sm:min-h-[44px]" style={ACT} disabled={busy} onClick={() => hold.mutate({ kind: 'take' })}>
@@ -169,12 +179,6 @@ export function MailThreadHold({
               aria-label="Give this thread to"
               className="flex flex-wrap gap-2"
               style={{ listStyle: 'none', margin: 0, padding: 0 }}
-              onKeyDown={(e) => {
-                if (e.key === 'Escape') {
-                  e.stopPropagation();
-                  closeList();
-                }
-              }}
             >
               {others.map((p) => (
                 <li key={p.userId}>
@@ -194,6 +198,9 @@ export function MailThreadHold({
               ))}
             </ul>
           )}
+          <button type="button" data-testid="thread-give-cancel" className="max-sm:min-h-[44px]" style={{ ...ACT, marginTop: 8 }} onClick={closeList}>
+            Cancel
+          </button>
         </div>
       )}
       {hold.isError && (
