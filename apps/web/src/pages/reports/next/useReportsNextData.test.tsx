@@ -946,4 +946,12 @@ describe('useReportsNextData — the till by hour shares the till’s read (r114
     await waitFor(() => expect((result.current.registers.hours!.data as { days: number } | undefined)?.days).toBe(7));
     expect(paths().filter((p) => p === T(7))).toHaveLength(1);
   });
+
+  it('[REVERT-FAILS] the till, the hours and the check sizes on one sheet still cost one GET (r115 g3)', async () => {
+    const { result } = renderHook(() => useReportsNextData(30, () => {}, ['till', 'hours', 'sizes']), { wrapper: wrapper() });
+    await waitFor(() => expect(result.current.registers.sizes?.loading).toBe(false));
+    await waitFor(() => expect(result.current.registers.till?.loading).toBe(false));
+    expect((result.current.registers.sizes!.data as { days: number }).days).toBe(30);
+    expect(paths().filter((p) => p.includes('/pos-revenue/'))).toEqual([T(30)]);
+  });
 });
