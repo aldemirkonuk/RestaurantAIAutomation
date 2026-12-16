@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { collapseStackedNotifications } from "./notificationStack";
+import { collapseStackedNotifications, stackedNotificationLabel } from "./notificationStack";
 import type { Notification } from "../services/api/notifications";
 
 /**
@@ -107,5 +107,19 @@ describe("collapseStackedNotifications — low-stock bursts", () => {
     const { items } = collapseStackedNotifications([d1, d2]);
 
     expect(items).toHaveLength(1);
+  });
+});
+
+describe("bell sublabel for menu items (r113 menu-r113-4c)", () => {
+  it("says the message under the title for menu_changed and menu_read", () => {
+    const changed = notif({ type: "menu_changed" as any, title: "The menu changed", message: "4 prices changed" });
+    const read = notif({ type: "menu_read" as any, title: "A menu was read", message: " 12 lines read, 2 need a look " });
+    expect(stackedNotificationLabel(changed)).toBe("4 prices changed");
+    expect(stackedNotificationLabel(read)).toBe("12 lines read, 2 need a look");
+  });
+
+  it("says nothing extra when the message is blank or the type is another", () => {
+    expect(stackedNotificationLabel(notif({ type: "menu_changed" as any, message: "   " }))).toBeNull();
+    expect(stackedNotificationLabel(notif({ type: "order_pending", message: "3 waiting" }))).toBeNull();
   });
 });
