@@ -24,6 +24,8 @@ import RowDropdown, { type EvidenceSection, type SheetId } from './RowDropdown';
 import { failureReason } from './iv-failure';
 import { dishesQuery, drinksQuery, figuresQuery, nutritionQuery, usedInQuery } from './item-queries';
 import { holdsContents, noZoneWord, typeLabel, type HouseCurrency, type InvRow } from './useInventoryNextData';
+import { COARSE_QUERY, SHEET_PHONE_QUERY, useMedia, useStepSwipe } from './useStepSwipe';
+import { useReducedMotion } from '../../../lib/mudavym/motion';
 import './item-drawer.css';
 
 const KIND_WORDS: Record<string, string> = {
@@ -491,6 +493,19 @@ export default function ItemDrawer(props: ItemDrawerProps) {
     steppedTo.current = to;
     steps.onStep(to);
   };
+  // On a phone the body also follows a sideways finger and steps through the same stepRef (r114 g3); in the phone
+  // form every step enters on the X axis, so the form has one direction language. Desktop keeps J/K and the buttons.
+  const phoneForm = useMedia(SHEET_PHONE_QUERY);
+  const coarse = useMedia(COARSE_QUERY);
+  const reduced = useReducedMotion();
+  const swipeOn = Boolean(steps) && at >= 0 && phoneForm && coarse;
+  const swipeRef = useStepSwipe({
+    enabled: swipeOn,
+    reduced,
+    canPrev: prevId !== null,
+    canNext: nextId !== null,
+    onStep: (d) => stepRef.current(d),
+  });
   useEffect(() => {
     if (!steps) return;
     const onKey = (e: KeyboardEvent) => {
@@ -551,7 +566,15 @@ export default function ItemDrawer(props: ItemDrawerProps) {
           </button>
         </div>
       ) : null}
-      <div key={row.id} className="ivd-stepbody" data-step={dir ?? undefined} data-testid="ivd-stepbody">
+      <div
+        key={row.id}
+        ref={swipeRef}
+        className="ivd-stepbody"
+        data-step={dir ?? undefined}
+        data-step-axis={phoneForm ? 'x' : undefined}
+        data-swipe={swipeOn ? 'true' : undefined}
+        data-testid="ivd-stepbody"
+      >
         <DrawerBody {...props} row={row} evidence={shownEvidence} setEvidence={setEvidence} />
       </div>
     </Sheet>
