@@ -6,7 +6,7 @@
  * from RowDropdown.reads.test.tsx with getItemActivity stubbed.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { MemoryRouter } from 'react-router-dom';
@@ -293,6 +293,18 @@ describe('the day it runs out by its weekdays, beside the flat runway (r114 inve
     );
     // The card figure stays the flat runway; the line rides the evidence the Usage card already reads.
     expect(inv.activity).toHaveBeenCalledTimes(1);
+  });
+
+  it('a cover not counted yet names no day, though its pace and shape are read (DD-r115-39)', async () => {
+    inv.activity.mockResolvedValue(answer(dec((wd) => (wd === 4 || wd === 5 ? 4 : 2))));
+    renderDrop({ row: row({ velocity: 18 / 7, runway: 4, coverUncounted: true }), sections: ['pace'] });
+    await screen.findByRole('img', { name: /What left the shelf each day/ });
+    expect(screen.queryByTestId('run-out-weekday')).toBeNull();
+    // The pace stands; how long the good lasts does not, until it is counted.
+    expect(screen.getByText(/^About 2\.6 a day \(/).textContent).not.toContain('it lasts');
+    cleanup();
+    renderDrop({ row: row({ velocity: 18 / 7, runway: 4 }), sections: ['pace'] });
+    expect((await screen.findByText(/^About 2\.6 a day \(/)).textContent).toContain('it lasts 4 days.');
   });
 
   it('flat weeks say nothing beyond the runway', async () => {
