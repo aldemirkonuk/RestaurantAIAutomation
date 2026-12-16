@@ -664,6 +664,8 @@ export function landedCost(input: LandedCostInput): LandedCostResult {
     if (!r.ok) return { line, kind: "unresolved", sentence: r.sentence };
     let credit = line.credit ?? 0;
     let creditSaid: string | null = null;
+    // What the credit may pass the bill by and still be the bill: half a cent of rounding.
+    let creditTol = 0.005;
     if (credit !== 0) {
       if (!isNum(credit) || credit < 0)
         return { line, kind: "unresolved", sentence: `Line ${line.line_no} has a credit that is not an amount, so its cost cannot be said.` };
@@ -696,15 +698,19 @@ export function landedCost(input: LandedCostInput): LandedCostResult {
         const rate = line.vat_rate_percent / 100;
         const printed = credit;
         credit = memo === "includes_tax" ? printed / (1 + rate) : printed * (1 + rate);
-        creditSaid = `The credit memo prints ${m(printed)} ${memo === "includes_tax" ? "with" : "before"} tax; at ${Number(line.vat_rate_percent.toFixed(3))} % that is ${m(credit)} in this line's terms.`;
+        // The memo is printed to the cent, so adding the tax grows its half cent too.
+        if (memo === "excludes_tax") creditTol *= 1 + rate;
+        creditSaid = `The credit memo prints ${m(printed)} ${memo === "includes_tax" ? "with" : "before"} tax; at ${Number(line.vat_rate_percent.toFixed(3))} % that is ${m(Math.min(credit, r.net))} in this line's terms.`;
       }
-      // DD-r104-12: a credit never exceeds what the line billed.
-      if (credit > r.net + 0.005)
+      // DD-r104-12: a credit never exceeds what the line billed. Past the bill by
+      // rounding alone it IS the bill, and no more than the bill comes off.
+      if (credit > r.net + creditTol + 1e-9)
         return {
           line,
           kind: "unresolved",
           sentence: `Line ${line.line_no} was credited ${m(credit)}, more than the ${m(r.net)} it billed, so its cost cannot be said.`,
         };
+      credit = Math.min(credit, r.net);
       // Whether the credit is before or after tax follows the house's answer.
       if (reclaim.reclaims == null)
         return {
