@@ -20,7 +20,7 @@
  *      whatever its currency; this lane prints `byCurrency`, one group per code,
  *      and each claim in its own code. Nothing is converted.
  *   4. A WINDOW IS NOT A TOTAL (ADR 0051 clause 2). The list is the oldest 200
- *      and the figures are computed behind 5,000 rows; either at its cap is a
+ *      and the figures are computed behind 50,000 rows; either at its cap is a
  *      floor and carries `≥`.
  *   5. ABSENCE IS NOT HEALTH. An unanswered list is "reaching the gateway", a
  *      failed one says which source failed and in whose words, and a refusal
