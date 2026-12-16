@@ -113,7 +113,8 @@ export interface ItemDrawerProps {
    * The visible rows, in the order the list shows them (after the filter and the sort), and what stepping to one
    * does. Absent: the drawer has no step buttons (a drawer opened from anywhere that has no list behind it).
    */
-  steps?: { ids: readonly string[]; onStep: (id: string) => void };
+  /** `leftList`: a line said under the steps when this good no longer matches the list it was opened from. */
+  steps?: { ids: readonly string[]; onStep: (id: string) => void; leftList?: string | null };
 }
 
 /** How long the evidence takes to open: its 200 ms tween, or none when the person asked for reduced motion. */
@@ -564,6 +565,7 @@ export default function ItemDrawer(props: ItemDrawerProps) {
           <button type="button" className="ivd-step iv-focus" data-testid="ivd-next" aria-keyshortcuts="J" disabled={nextId === null} onClick={() => stepRef.current('next')}>
             Next good
           </button>
+          <span className="ivd-steppos" data-testid="ivd-steppos">{at + 1} of {steps.ids.length}</span>
         </div>
       ) : null}
       <div
@@ -575,6 +577,7 @@ export default function ItemDrawer(props: ItemDrawerProps) {
         data-swipe={swipeOn ? 'true' : undefined}
         data-testid="ivd-stepbody"
       >
+        {steps && at >= 0 && steps.leftList ? <p className="ivd-stepleft" data-testid="ivd-stepleft">{steps.leftList}</p> : null}
         <DrawerBody {...props} row={row} evidence={shownEvidence} setEvidence={setEvidence} />
       </div>
     </Sheet>
