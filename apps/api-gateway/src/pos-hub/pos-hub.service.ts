@@ -2458,7 +2458,7 @@ export class PosHubService {
 
     const lines = (
       await this.keysetRead(
-        "wine_consumption_log",
+        (c) => c.from("wine_consumption_log"),
         "created_at",
         "id, wine_name, quantity, volume_ml, total_revenue, cost_at_sale, cost_basis, cost_source_order_id, notes, cost_source_lot_id, created_at",
         restaurantId,
@@ -2471,7 +2471,7 @@ export class PosHubService {
     // A check opened the night before and closed inside the window is read
     // by its close; a check with no close sold nothing yet.
     const checkRows = await this.keysetRead(
-      "pos_checks",
+      (c) => c.from("pos_checks"),
       "closed_at",
       "id, external_check_id, subtotal, items, voided, closed_at",
       restaurantId,
@@ -2495,9 +2495,12 @@ export class PosHubService {
     return { days, from, to, currency: (h?.currency as string | null) ?? null, ...folded };
   }
 
-  /** Every row of `table` for this house with `at` in [fromIso, toIso), keyset on (at, id). */
+  /**
+   * Every row of one table for this house with `at` in [fromIso, toIso), keyset on (at, id).
+   * The caller names the table as a literal `.from("…")` so the schema guard can read it.
+   */
   private async keysetRead(
-    table: string,
+    table: (client: any) => any,
     at: string,
     columns: string,
     restaurantId: string,
@@ -2511,9 +2514,7 @@ export class PosHubService {
     let after: { at: string; id: string } | null = null;
     for (;;) {
       let q = narrow(
-        this.dbService
-          .getClient()
-          .from(table)
+        table(this.dbService.getClient())
           .select(columns)
           .eq("restaurant_id", restaurantId)
           .gte(at, fromIso)
