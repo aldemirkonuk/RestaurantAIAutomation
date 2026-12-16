@@ -78,6 +78,7 @@ import {
   VERIFY_EMAIL_SUBJECT,
   verifyEmailTemplate,
 } from "../communications/email-templates/verify-email.template";
+import { isFreshSignIn, STEP_UP_REQUIRED } from "../passkeys/passkeys.service";
 import {
   ORG_ROW_INSERT_ONLY,
   orgRoleForHouseGrant,
@@ -816,6 +817,25 @@ export class AuthService {
   }
 
   /**
+   * The refresh route's way in (R11-07): a refresh token its holder signed out
+   * with mints nothing, then the usual checks run. Kept apart from
+   * refreshAccessToken, whose body ADR 0164's claim pins word for word; the
+   * controller calls only this, and a claim keeps it the one caller.
+   */
+  async refreshSession(refreshToken: string): Promise<RefreshResult> {
+    if (
+      typeof refreshToken === "string" &&
+      (await this.tokenBlacklistService.isBlacklisted(refreshToken))
+    ) {
+      throw new UnauthorizedException({
+        message: "This session was signed out. Sign in again.",
+        code: SESSION_ENDED,
+      });
+    }
+    return this.refreshAccessToken(refreshToken);
+  }
+
+  /**
    * Refresh a session, re-checking membership (ADR 0164, "Membership only";
    * v3.0-TECH-DEBT 44.1r).
    *
@@ -928,8 +948,22 @@ export class AuthService {
 
   /**
    * Logout (invalidate tokens)
+   *
+   * QA round 11, R11-07: only the 15-minute access token was refused after a
+   * sign-out; the 7-day refresh token on the same device went on minting
+   * pairs. The refresh token this device holds is now refused too, until it
+   * would have expired. It is checked against the refresh secret and must
+   * belong to the person signing out, so a caller cannot use this route to
+   * end somebody else's session. What this does NOT end: refresh tokens
+   * minted earlier on the device (every refresh issues a new one) or copied
+   * off it, and open sockets -- ending those needs a server-side session
+   * record, which is the founder's call (see the PR).
    */
-  async logout(userId: string, accessToken?: string): Promise<void> {
+  async logout(
+    userId: string,
+    accessToken?: string,
+    refreshToken?: unknown,
+  ): Promise<void> {
     if (accessToken) {
       const decoded = this.jwtService.decode(accessToken) as {
         exp?: number;
@@ -937,6 +971,22 @@ export class AuthService {
       if (decoded?.exp) {
         const expiresAt = new Date(decoded.exp * 1000);
         await this.tokenBlacklistService.blacklistToken(accessToken, expiresAt);
+      }
+    }
+    if (typeof refreshToken === "string" && refreshToken.length > 0) {
+      let payload: { sub?: string; exp?: number } | null = null;
+      try {
+        payload = this.jwtService.verify(refreshToken, {
+          secret: this.jwtRefreshSecret,
+        });
+      } catch {
+        payload = null; // expired or not ours: nothing to end
+      }
+      if (payload?.sub === userId && typeof payload.exp === "number") {
+        await this.tokenBlacklistService.blacklistToken(
+          refreshToken,
+          new Date(payload.exp * 1000),
+        );
       }
     }
     this.logger.log(`User logged out: ${userId}`);
@@ -4219,6 +4269,18 @@ export class AuthService {
       if (!valid) {
         throw new UnauthorizedException("Current password is incorrect");
       }
+    } else if (!isFreshSignIn(session.authTime)) {
+      // QA round 11, R11-08: with no password to prove, ADDING one asked for
+      // nothing but a live access token -- a stolen one bought a durable
+      // email+password sign-in that outlived it. The passkey enrolment gate
+      // (passkeys.service.ts assertProvedItIsYou, founder 2026-09-25 item 29)
+      // applies: a sign-in in the last ten minutes, else sign in again. 403,
+      // never 401, so the web does not refresh and retry it silently.
+      throw new ForbiddenException({
+        code: STEP_UP_REQUIRED,
+        message:
+          "You signed in more than ten minutes ago. Sign in again, then add your password. Nothing was changed.",
+      });
     }
 
     const passwordHash = await bcrypt.hash(newPassword, this.SALT_ROUNDS);
@@ -4267,8 +4329,10 @@ export class AuthService {
    * whether the email matches an account — enumeration resistance is the
    * point. The only branch that differs is entirely internal: no row is
    * inserted and no email is sent for an unknown address, but the caller
-   * cannot observe that from the response or the response time (the lookup
-   * runs either way).
+   * cannot observe that from the response or the response time: the answer is
+   * returned before any database round trip, and everything that depends on
+   * the account (lookup, cooldown read, insert, mail) runs in the background
+   * in requestPasswordResetInBackground (QA round 18, R11-04).
    *
    * Per-email throttling lives here as a DB timestamp check, same pattern as
    * resendVerification() above. Per-IP throttling is a separate, coarser
@@ -4283,6 +4347,23 @@ export class AuthService {
   ): Promise<{ sent: true }> {
     const normalizedEmail = email.trim().toLowerCase();
 
+    void this.requestPasswordResetInBackground(
+      normalizedEmail,
+      requestIp,
+    ).catch((err) =>
+      this.logger.error(
+        `Password reset request failed for ${normalizedEmail}: ${err?.message}`,
+      ),
+    );
+
+    return { sent: true };
+  }
+
+  /** The account-dependent part of requestPasswordReset, off the request's clock. */
+  private async requestPasswordResetInBackground(
+    normalizedEmail: string,
+    requestIp: string | null,
+  ): Promise<void> {
     const { data: user } = await this.databaseService.supabase
       .from("users")
       .select("user_id, name, email")
@@ -4295,7 +4376,7 @@ export class AuthService {
       this.logger.log(
         `Password reset requested for unknown email (no-op): ${normalizedEmail}`,
       );
-      return { sent: true };
+      return;
     }
 
     const { data: recent } = await this.databaseService.supabase
@@ -4317,7 +4398,7 @@ export class AuthService {
         this.logger.log(
           `Password reset re-requested within cooldown for ${normalizedEmail} — suppressing duplicate email`,
         );
-        return { sent: true };
+        return;
       }
     }
 
@@ -4337,7 +4418,7 @@ export class AuthService {
         `Failed to create password reset row for ${normalizedEmail}: ${insertErr?.message}`,
       );
       // Do not leak the failure to the caller — same reasoning as above.
-      return { sent: true };
+      return;
     }
 
     // FRONTEND_URL is a comma-separated CORS allow-list; canonicalOrigin()
@@ -4347,24 +4428,35 @@ export class AuthService {
       "https://mudavym.com";
     const resetUrl = `${frontendUrl}/reset-password?token=${reset.token}`;
 
+    // Not awaited (QA round 11, R11-04): the send took ~300 ms that an
+    // unknown address never spent, so the response time said whether the
+    // account exists -- what the doc comment above says it must not. The
+    // emailed sign-in code already sends this way (sign-in-codes.service.ts).
+    void this.sendPasswordResetMail(normalizedEmail, user.name, resetUrl);
+  }
+
+  /** The reset mail, sent off the request's clock; failures are logged only. */
+  private async sendPasswordResetMail(
+    to: string,
+    name: string,
+    resetUrl: string,
+  ): Promise<void> {
     try {
       const { passwordResetEmailTemplate } =
         await import("../communications/email-templates");
       const result = await this.gmailService.sendEmail({
-        to: [normalizedEmail],
+        to: [to],
         subject: "Reset your Mudavym password",
-        html: passwordResetEmailTemplate({ name: user.name, resetUrl }),
+        html: passwordResetEmailTemplate({ name, resetUrl }),
       });
       if (!result.success) {
         this.logger.warn(
-          `Password reset email not delivered to ${normalizedEmail}: ${result.error}`,
+          `Password reset email not delivered to ${to}: ${result.error}`,
         );
       }
     } catch (err) {
       this.logger.error(`Failed to send password reset email: ${err.message}`);
     }
-
-    return { sent: true };
   }
 
   /**
