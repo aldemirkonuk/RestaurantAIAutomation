@@ -121,12 +121,13 @@ export interface GoalsRegister {
 /**
  * A figure in its own unit — a percent is not a count is not money. Money is
  * the house's (`currency`), bare when the house has none recorded, and the
- * dash while the house's currency is still being read.
+ * dash while the house's currency is still being read. An average check keeps
+ * its cents: 24.6 against a target of 25 is short, and "$25 of $25" hides why.
  */
-export function inUnit(v: number | null, unit: string, currency?: MoneyIn): string {
+export function inUnit(v: number | null, unit: string, currency: MoneyIn, metricKey: string): string {
   if (v === null) return EM;
   if (unit === 'percent') return ratioPct(v);
-  if (unit === 'currency') return money(v, 'compact', currency);
+  if (unit === 'currency') return money(v, metricKey === 'avg_check' ? 'table' : 'compact', currency);
   if (unit === 'days') return `${figure(v, 'compact')} ${v === 1 ? 'day' : 'days'}`;
   return figure(v, 'compact');
 }
@@ -178,7 +179,7 @@ export function paceCaption(g: GoalRow, currency?: MoneyIn): string {
     const disagree =
       g.onTrack !== null && g.projectionHitsTarget !== null && g.onTrack !== g.projectionHitsTarget;
     const trend = disagree ? 'The recent trend, read apart from the schedule, projects' : 'The trend projects';
-    return `${pace} ${trend} ${inUnit(g.projected, g.unit, currency)} by the deadline${verdict}`;
+    return `${pace} ${trend} ${inUnit(g.projected, g.unit, currency, g.metricKey)} by the deadline${verdict}`;
   }
   return g.deadline && g.onTrack !== null
     ? `${pace} There is not enough history to project the deadline, so none is drawn.`
@@ -238,8 +239,8 @@ export function scheduleMark(g: GoalRow): number | null {
 export function bulletWords(g: GoalRow, currency?: Parameters<typeof paceCaption>[1]): string {
   const pace = paceCaption(g, currency);
   if (g.current === null || g.target === null) return pace;
-  const now = inUnit(g.current, g.unit, currency);
-  const target = inUnit(g.target, g.unit, currency);
+  const now = inUnit(g.current, g.unit, currency, g.metricKey);
+  const target = inUnit(g.target, g.unit, currency, g.metricKey);
   if (LEVEL_METRICS.has(g.metricKey)) {
     const ceiling = g.direction === 'at_most';
     const met = ceiling ? g.current <= g.target : g.current >= g.target;
@@ -248,7 +249,7 @@ export function bulletWords(g: GoalRow, currency?: Parameters<typeof paceCaption
       : met ? 'At or above the target.' : 'Short of the target.';
     return `${now} of ${ceiling ? 'a limit' : 'a target'} of ${target}${ceiling ? ' used' : ''}. This is a reading, not a running total, so it is read against its ${ceiling ? 'limit' : 'target'}, not a schedule. ${verdict}`;
   }
-  const due = scheduleMark(g) !== null ? inUnit(g.expectedByNow, g.unit, currency) : null;
+  const due = scheduleMark(g) !== null ? inUnit(g.expectedByNow, g.unit, currency, g.metricKey) : null;
   if (g.direction === 'at_most') {
     const over =
       due !== null && g.onTrack === false
@@ -857,7 +858,7 @@ function Desk({
                 {g.withheld ? (
                   <>
                     <p className="rp-goal__line">
-                      Target <span className="rp-mono">{inUnit(g.target, g.unit, currency)}</span> ·{' '}
+                      Target <span className="rp-mono">{inUnit(g.target, g.unit, currency, g.metricKey)}</span> ·{' '}
                       {g.metricLabel} · {g.direction === 'at_most' ? 'keep at most' : 'reach at least'}
                       {g.deadline ? ` · by ${deadlineWords(g.deadline)}` : ' · no deadline'}
                     </p>
@@ -881,8 +882,8 @@ function Desk({
                 ) : (
                   <>
                     <p className="rp-goal__line">
-                      <span className="rp-mono">{inUnit(g.current, g.unit, currency)}</span> of{' '}
-                      <span className="rp-mono">{inUnit(g.target, g.unit, currency)}</span> ·{' '}
+                      <span className="rp-mono">{inUnit(g.current, g.unit, currency, g.metricKey)}</span> of{' '}
+                      <span className="rp-mono">{inUnit(g.target, g.unit, currency, g.metricKey)}</span> ·{' '}
                       {g.metricLabel} · {g.direction === 'at_most' ? 'keep at most' : 'reach at least'}
                       {g.deadline ? ` · by ${deadlineWords(g.deadline)}` : ' · no deadline'}
                     </p>
@@ -1104,8 +1105,8 @@ export const goals = analysis<GoalsRegister>({
           key: g.id,
           cells: [
             g.name,
-            g.unreadable ? EM : inUnit(g.current, g.unit, ctx.currency),
-            inUnit(g.target, g.unit, ctx.currency),
+            g.unreadable ? EM : inUnit(g.current, g.unit, ctx.currency, g.metricKey),
+            inUnit(g.target, g.unit, ctx.currency, g.metricKey),
             g.deadline ? deadlineWords(g.deadline) : EM,
           ],
         })),

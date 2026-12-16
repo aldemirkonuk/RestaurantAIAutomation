@@ -268,9 +268,9 @@ export const bench = analysis<BenchRegister>({
         key: `goal-${g.name}`,
         cells: [
           `${g.name} — since it was set`,
-          inUnit(g.baseline, g.unit, ctx.currency),
-          inUnit(g.current, g.unit, ctx.currency),
-          inUnit(g.target, g.unit, ctx.currency),
+          inUnit(g.baseline, g.unit, ctx.currency, g.metricKey),
+          inUnit(g.current, g.unit, ctx.currency, g.metricKey),
+          inUnit(g.target, g.unit, ctx.currency, g.metricKey),
         ],
       });
 
