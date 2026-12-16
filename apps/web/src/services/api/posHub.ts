@@ -242,7 +242,12 @@ export async function rejectProposal(
 
 /** Answer the sale unit for a mapping that already exists (the `no_sale_volume` queue). */
 export async function setSaleUnits(
-  items: Array<{ mapping_id: string; sale_unit: "glass" | "bottle" }>,
+  items: Array<{
+    mapping_id: string;
+    sale_unit: "glass" | "bottle";
+    /** null clears the saved volume, left out keeps it. */
+    sale_volume_ml?: number | null;
+  }>,
   restaurantId?: string,
 ): Promise<{
   results: Array<{ mapping_id: string; ok: boolean; error?: string }>;

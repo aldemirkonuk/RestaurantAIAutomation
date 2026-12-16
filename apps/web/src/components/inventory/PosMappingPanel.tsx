@@ -47,20 +47,17 @@ import {
   type UnresolvedLineGroup,
   type UnresolvedLinesResponse,
 } from "../../services/api/posHub";
+import { updateInventoryItem } from "../../services/api/inventory";
+import { getTargetMargin } from "../../services/api/pricing";
 import { cn } from "../../lib/utils";
+import { SaleSizeChoice, type LinkGood } from "./SaleSizeChoice";
 
 interface Props {
   isOpen: boolean;
   onClose: () => void;
   restaurantId?: string;
-  /** Inventory rows, so a proposal's candidate can be named rather than shown as a uuid. */
-  inventory: Array<{
-    id: string;
-    wineName?: string;
-    wine_name?: string;
-    bottleSizeMl?: number | null;
-    pourSizeMl?: number | null;
-  }>;
+  /** As the gateway sent them: the candidate's name and its stated sizes. */
+  inventory: LinkGood[];
   /** Called after any write that could have moved stock into a mappable state. */
   onChanged?: () => void;
 }
@@ -112,21 +109,21 @@ export function PosMappingPanel({
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const [matching, setMatching] = useState(false);
+  const [housePourMl, setHousePourMl] = useState<number | null>(null);
+  /** Sizes saved here: the list handed in may not be read again. */
+  const [savedBottles, setSavedBottles] = useState<Record<string, number>>({});
 
   const invById = useMemo(() => {
-    const m = new Map<
-      string,
-      { name: string; bottleMl: number | null; pourMl: number | null }
-    >();
+    const m = new Map<string, LinkGood & { name: string }>();
     for (const i of inventory || []) {
       m.set(i.id, {
-        name: i.wineName || i.wine_name || "Unnamed row",
-        bottleMl: i.bottleSizeMl ?? null,
-        pourMl: i.pourSizeMl ?? null,
+        ...i,
+        name: i.wineName || i.display_name || "Unnamed row",
+        bottle_size_ml: savedBottles[i.id] ?? i.bottle_size_ml,
       });
     }
     return m;
-  }, [inventory]);
+  }, [inventory, savedBottles]);
 
   const load = useCallback(async () => {
     setProposals((s) => ({ ...s, loading: true }));
@@ -135,11 +132,16 @@ export function PosMappingPanel({
 
     // Each read reports its own outcome. One failing must not blank the others,
     // and none of them may report a failure as "nothing here".
-    const [p, u, m] = await Promise.allSettled([
+    const [p, u, m, t] = await Promise.allSettled([
       getMatchProposals(restaurantId, "pending"),
       getUnresolvedLines(restaurantId),
       getItemMappings(restaurantId),
+      getTargetMargin(),
     ]);
+    // This reads the signed-in house, which may not be the panel's.
+    const house = t.status === "fulfilled" ? t.value : null;
+    const ours = !restaurantId || house?.restaurantId === restaurantId;
+    setHousePourMl(ours && house?.pour?.confirmed ? house.pour.ml : null);
     setProposals(
       p.status === "fulfilled"
         ? { data: p.value, error: null, loading: false }
@@ -183,6 +185,22 @@ export function PosMappingPanel({
   const setAnswer = (id: string, label: string, ml: number | null) =>
     setAnswers((a) => ({ ...a, [id]: { label, ml } }));
 
+  // A glass is poured out of the good's own bottle size, so it is kept there.
+  const saveBottleSize = async (id: string, ml: number) => {
+    setBusy(true);
+    try {
+      await updateInventoryItem(id, { bottleSizeMl: ml }, restaurantId);
+      setSavedBottles((was) => ({ ...was, [id]: ml }));
+      onChanged?.();
+      return true;
+    } catch (e) {
+      toast.error(`The bottle size was not saved: ${errText(e)}`);
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const toggle = (id: string) =>
     setSelected((s) => {
       const next = new Set(s);
@@ -224,7 +242,7 @@ export function PosMappingPanel({
     setBusy(true);
     try {
       const res = await approveProposals(items, restaurantId);
-      const unanswered = items.filter((i) => i.sale_volume_ml == null).length;
+      const unanswered = items.filter((i) => i.sale_unit == null).length;
       if (res.failed > 0) {
         // Partial failure is reported per row, never rounded to "done".
         toast.error(
@@ -254,18 +272,20 @@ export function PosMappingPanel({
   const answerQueuedUnit = async (
     mappingId: string,
     unit: "glass" | "bottle",
+    ml: number | null,
   ) => {
     setBusy(true);
     try {
       const res = await setSaleUnits(
-        [{ mapping_id: mappingId, sale_unit: unit }],
+        // Always sent: a volume saved before outranks the unit.
+        [{ mapping_id: mappingId, sale_unit: unit, sale_volume_ml: ml }],
         restaurantId,
       );
       const bad = res.results.find((r) => !r.ok);
       if (bad) toast.error(`Could not record the unit: ${bad.error}`);
       else
         toast.success(
-          `Recorded — sales of this button now remove one ${unit}.`,
+          `Recorded — sales of this button now remove ${ml ? `${ml} ml` : "one"}.`,
         );
       await load();
       onChanged?.();
@@ -409,9 +429,6 @@ export function PosMappingPanel({
                 const cand = p.candidate_inventory_id
                   ? invById.get(p.candidate_inventory_id)
                   : null;
-                const a = answers[p.id];
-                const bottleMl = cand?.bottleMl ?? 750;
-                const pourMl = cand?.pourMl ?? null;
                 return (
                   <div
                     key={p.id}
@@ -457,29 +474,16 @@ export function PosMappingPanel({
                       )}
                     </div>
                     {/* the second question, asked here */}
-                    <div className="flex items-center gap-1">
-                      <button
-                        onClick={() => setAnswer(p.id, "bottle", bottleMl)}
-                        className={cn(
-                          "h-7 px-2.5 rounded-md text-[11px] font-bold border",
-                          a?.label === "bottle"
-                            ? "border-wine-600 bg-wine-600 text-white"
-                            : "border-gray-200 bg-white text-gray-600 hover:border-gray-300",
-                        )}
-                      >
-                        Bottle {bottleMl}ml
-                      </button>
-                      <button
-                        onClick={() => setAnswer(p.id, "glass", pourMl ?? 150)}
-                        className={cn(
-                          "h-7 px-2.5 rounded-md text-[11px] font-bold border",
-                          a?.label === "glass"
-                            ? "border-wine-600 bg-wine-600 text-white"
-                            : "border-gray-200 bg-white text-gray-600 hover:border-gray-300",
-                        )}
-                      >
-                        Glass {pourMl ?? 150}ml
-                      </button>
+                    <div className="flex items-center gap-1 flex-wrap">
+                      <SaleSizeChoice
+                        name={p.item_name}
+                        good={cand}
+                        housePourMl={housePourMl}
+                        answer={answers[p.id]}
+                        busy={busy}
+                        onAnswer={(unit, ml) => setAnswer(p.id, unit, ml)}
+                        onBottleSize={saveBottleSize}
+                      />
                       <button
                         onClick={() => reject(p.id)}
                         disabled={busy}
@@ -526,21 +530,15 @@ export function PosMappingPanel({
                         </div>
                       </div>
                       {m ? (
-                        <div className="flex items-center gap-1">
-                          <button
-                            onClick={() => answerQueuedUnit(m.id, "bottle")}
-                            disabled={busy}
-                            className="h-7 px-2.5 rounded-md text-[11px] font-bold border border-gray-200 bg-white text-gray-600 hover:border-gray-300 disabled:opacity-50"
-                          >
-                            One bottle
-                          </button>
-                          <button
-                            onClick={() => answerQueuedUnit(m.id, "glass")}
-                            disabled={busy}
-                            className="h-7 px-2.5 rounded-md text-[11px] font-bold border border-gray-200 bg-white text-gray-600 hover:border-gray-300 disabled:opacity-50"
-                          >
-                            One glass
-                          </button>
+                        <div className="flex items-center gap-1 flex-wrap">
+                          <SaleSizeChoice
+                            name={g.item_name}
+                            good={invById.get(m.inventory_id ?? "")}
+                            housePourMl={housePourMl}
+                            busy={busy}
+                            onAnswer={(u, ml) => answerQueuedUnit(m.id, u, ml)}
+                            onBottleSize={saveBottleSize}
+                          />
                         </div>
                       ) : (
                         <span className="text-[11px] font-semibold text-amber-700">

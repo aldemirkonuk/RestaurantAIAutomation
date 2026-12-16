@@ -1,5 +1,8 @@
 import { PosMappingReviewService } from "./pos-mapping-review.service";
 import { PosHubService } from "./pos-hub.service";
+import { SaleUnitAnswerDto } from "./dto/pos-mapping-review.dto";
+import { plainToInstance } from "class-transformer";
+import { validateSync } from "class-validator";
 import { DatabaseService } from "../database/database.service";
 
 /**
@@ -662,6 +665,18 @@ describe("PosMappingReviewService.setSaleUnit — write validation", () => {
 });
 
 describe("PosMappingReviewService.setSaleUnitBatch", () => {
+  it("takes a volume, null to clear it, or neither to keep it", async () => {
+    const id = "a0000000-0000-4000-8000-000000000001";
+    const mappings = [mapping({ id, sale_volume_ml: 750 })];
+    const { service, calls } = makeService({ inventory: HOUSE_ITEMS, mappings });
+    for (const extra of [{ sale_volume_ml: 180 }, { sale_volume_ml: null }, {}]) {
+      const answer = plainToInstance(SaleUnitAnswerDto, { mapping_id: id, sale_unit: "glass", ...extra });
+      expect(validateSync(answer, { whitelist: true, forbidNonWhitelisted: true })).toEqual([]);
+      await service.setSaleUnitBatch(RESTAURANT, [answer]);
+    }
+    expect(calls.upserts.map((u) => u.sale_volume_ml)).toEqual([180, null, 750]);
+  });
+
   it("applies each answer independently and reports per-entry outcomes", async () => {
     const { service, calls } = makeService({
       inventory: HOUSE_ITEMS,
