@@ -28,8 +28,15 @@
 -- insert names a column that is not there and fails the same way. Both are
 -- bounded by the deploy window and neither exposes anything.
 --
--- The token column is kept (nullable, unused) rather than dropped so a revert of
--- the gateway does not need a schema change; a later migration can drop it.
+-- ROLLBACK: reverting only the gateway is NOT enough. The old gateway inserts
+-- without token_hash and relies on token's default, but after this migration
+-- token has no default and token_hash is NOT NULL, so a reverted gateway fails
+-- every reset request (the caller still sees the generic "sent"). Rolling back
+-- needs a schema change too: put DEFAULT gen_random_uuid() back on token and
+-- drop NOT NULL on token_hash (or give it a default). Links mailed before the
+-- rollback stay dead either way, since their clear tokens are nulled below.
+-- The token column is kept (nullable, unused) only so that rollback can reuse
+-- it; a later migration can drop it.
 
 ALTER TABLE public.password_resets
     ADD COLUMN IF NOT EXISTS token_hash text;
