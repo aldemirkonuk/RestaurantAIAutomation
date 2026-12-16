@@ -128,6 +128,16 @@ export interface MailThreadRow {
   /** The `key=` value of GET /mail/thread. */
   key: string;
   subject: string | null;
+  /**
+   * With no subject, the first letter's words the caller may read, spaces
+   * folded, at most 80 characters (r114 mail-r113-3). Null with a subject.
+   */
+  firstWords: string | null;
+  /**
+   * The house has notes on this thread key and no letter (r114 mail-r113-3):
+   * no counts, no direction, timed by its newest note. Never for staff.
+   */
+  notesOnly: boolean;
   /** Every row on the thread that is not automatic mail, drafts included. */
   messageCount: number;
   /**

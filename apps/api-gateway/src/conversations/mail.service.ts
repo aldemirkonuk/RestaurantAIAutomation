@@ -714,10 +714,17 @@ export class MailService {
             ),
           )
         : personRef(providerId!, provider?.name),
-      threads: page.map(
+      // A note-only thread (r114 mail-r113-3) is the house's own words: the
+      // SQL never lists one for a withheld caller, and neither does this.
+      threads: page.filter((t) => !(withhold && t.notes_only === true)).map(
         (t): MailThreadRow => ({
           key: t.thread_key,
           subject: t.subject ?? null,
+          firstWords:
+            typeof t.first_words === "string" && t.first_words.trim()
+              ? t.first_words
+              : null,
+          notesOnly: t.notes_only === true,
           messageCount: Number(t.message_count ?? 0),
           // A database without letter_count (older than gap 14) falls back to
           // the old count rather than claiming a thread has no letters.
