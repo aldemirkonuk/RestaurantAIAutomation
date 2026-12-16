@@ -74,7 +74,8 @@ import {
 import { tipMotion, useAfterPaint, useDrawIn } from './rp-draw';
 import { EM, MONO } from './rp-format';
 import { choose, planCombo, type ComboPick, type ComboPlan, type ComboRow } from './rp-combo';
-import type { CatSeries, Point, PointSeries } from './rp-view';
+import type { Cat, CatSeries, Point, PointSeries } from './rp-view';
+import { countNotes } from './rp-day-notes';
 import type { Bridge, BridgeBar } from './rp-bridge';
 import { NO_STRETCH, stretchSpan, stretchStep } from './rp-stretch';
 import { zoomAllLabel, zoomKey, zoomNote, zoomOffered, zoomSeries, zoomSpan } from './rp-zoom';
@@ -684,7 +685,7 @@ function Tip({
   priorLabel?: string;
 }) {
   const row = payload?.[0]?.payload as
-    | { full?: string; isProjected?: boolean; noCheck?: boolean; partWord?: string; note?: string }
+    | { full?: string; isProjected?: boolean; noCheck?: boolean; partWord?: string; note?: string; noted?: Cat['noted'] }
     | undefined;
   const numeric = (payload ?? []).filter((p) => typeof p.value === 'number');
   const model: TipModel | null =
@@ -692,7 +693,7 @@ function Tip({
       ? null
       : {
           head: row?.full ?? String(label ?? ''),
-          ...(row?.note ? { note: row.note } : {}),
+          ...(row?.note || row?.noted ? { note: [row.note, row.noted?.words].filter(Boolean).join(' ') } : {}),
           // A day with no figure says so; it is never drawn as 0 (ADR 0020).
           lines:
             numeric.length === 0
@@ -774,6 +775,39 @@ function MarkTicks(props: {
   );
 }
 
+/**
+ * The house's day notes (r115 g4): a 6 px tick on the axis under each noted
+ * slot, in the room recharts keeps for a tick line (the page draws none), so
+ * nothing moves when the notes land after the bars. A mark on the paper, like
+ * `MarkTicks`: `rp-grow` never lifts it, under any motion setting.
+ */
+function NoteTicks(props: {
+  xAxisMap?: Record<string, { scale?: ((v: unknown) => number) & { bandwidth?: () => number } }>;
+  offset?: { top?: number; height?: number };
+  data?: Array<{ label: string; noted?: Cat['noted'] }>;
+}) {
+  const xs = props.xAxisMap ? Object.values(props.xAxisMap)[0]?.scale : undefined;
+  if (!xs || props.offset?.top == null || props.offset.height == null) return null;
+  const y = props.offset.top + props.offset.height;
+  const half = typeof xs.bandwidth === 'function' ? xs.bandwidth() / 2 : 0;
+  return (
+    <g className="rp-note-ticks">
+      {(props.data ?? []).map((r, i) => {
+        const x = r.noted ? xs(r.label) + half : NaN;
+        return Number.isFinite(x) ? (
+          <line key={i} className="rp-note-tick" data-at={r.label} data-n={r.noted?.n} x1={x} x2={x} y1={y} y2={y + 6} stroke="var(--ink-1)" strokeWidth={2} />
+        ) : null;
+      })}
+    </g>
+  );
+}
+
+/** ", 3 day notes ticked under the axis" for the drawing's name; empty with none. */
+const notedWords = (data: ReadonlyArray<{ noted?: Cat['noted'] }>): string => {
+  const n = data.reduce((sum, d) => sum + (d.noted?.n ?? 0), 0);
+  return n > 0 ? `, ${countNotes(n)} ticked under the axis` : '';
+};
+
 /* ─────────────────────────────────────────────────────── the charts ────── */
 
 /**
@@ -845,7 +879,7 @@ export const drawable = (d: { value?: number | null; projected?: number | null; 
  * at arbitrary days, so an equal prior would read as a fall (r104 review).
  */
 export function thinCats<
-  T extends { label: string; value?: number | null; projected?: number | null; prior?: number | null },
+  T extends { label: string; value?: number | null; projected?: number | null; prior?: number | null; noted?: unknown },
 >(
   data: readonly T[],
   refs: ReadonlyArray<{ x?: string | number | null }> = [],
@@ -856,7 +890,8 @@ export function thinCats<
   const must = new Set<number>([live[0], live[live.length - 1]]);
   const named = new Set(refs.map((r) => r.x).filter((x) => x != null).map(String));
   data.forEach((d, i) => {
-    if (named.has(d.label)) must.add(i);
+    // A noted day (r115 g4) is never thinned away, a closed one included: its tick would go with it.
+    if (named.has(d.label) || d.noted) must.add(i);
   });
   // The seam, in drawing order: a drawable row whose drawable neighbour is measured where it is not, and only
   // where measurement hands over to the projection. A plain closed day is an ordinary row: counting every
@@ -971,7 +1006,7 @@ export function CatPlot({
     thinned ? `, ${drawnOf} of ${liveOf} drawn, ${THINNED_SAID}` : ''
   }${
     series.markLabel ? `, a tick on each bar ${series.markLabel}` : ''
-  }${readingOf(
+  }${notedWords(all)}${readingOf(
     all.map((d) => ({ label: d.full ?? d.label, v: d.value ?? d.projected })),
     format,
     unit,
@@ -1040,6 +1075,7 @@ export function CatPlot({
       />
       {band}
       {tip}
+      {data.some((d) => d.noted) && <Customized component={NoteTicks as never} />}
       {(refs ?? []).map((r) => (
         <ReferenceLine
           key={r.label}
@@ -1380,7 +1416,7 @@ export function ComboPlot({
           all.map((r) => ({ label: r.full ?? r.label, v: r.bar })),
           bars.format,
           bars.unit,
-        )}${lg.hidden.length > 0 ? `, ${lg.hidden.map((k) => (k === 'bars' ? 'the bars' : 'the line')).join(' and ')} hidden` : ''}`}
+        )}${lg.hidden.length > 0 ? `, ${lg.hidden.map((k) => (k === 'bars' ? 'the bars' : 'the line')).join(' and ')} hidden` : ''}${notedWords(all)}`}
         caption={caption}
         stretch={stretch}
         legend={
@@ -1422,6 +1458,7 @@ export function ComboPlot({
             />
           )}
           {stretchBand(stretch, rows, 'bars')}
+          {rows.some((r) => r.noted) && <Customized component={NoteTicks as never} />}
           <Tooltip
             wrapperStyle={tipWrapper(barGutter)}
             {...tipMotion()}
@@ -1495,6 +1532,7 @@ function ComboTip({
   const model: TipModel | null = row
     ? {
         head: row.full ?? '',
+        ...(row.noted ? { note: row.noted.words } : {}),
         lines: (
           [
             [row.bar, plan.bars, row.barTip],
@@ -1522,6 +1560,7 @@ function ComboTip({
           {l.tail}
         </span>
       ))}
+      {model.note && <span className="rp-tip__row">{model.note}</span>}
     </div>
   );
 }

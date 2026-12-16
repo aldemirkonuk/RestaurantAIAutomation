@@ -38,6 +38,7 @@ import { gapAtLastWholeDay, gapWords, runningOf } from './rp-running';
 import { halfWords, readStretch, stretchWords } from './rp-stretch';
 import { TRAIL_DAYS, startsLate, trailingAverage, trendTip } from './rp-till-trend';
 import { bucketPrior, bucketTill, grainOf } from './rp-grain';
+import { layNotes, notesSaid, type LaidNotes } from './rp-day-notes';
 import { filterSlots, filteredFigures, weekdaysSaid } from './rp-weekdays';
 
 /* ───────────────────────────────────────────────────── 1. the reading ──── */
@@ -375,6 +376,18 @@ const sumKnown = (rows: Array<number | null>): number | null => {
   const known = rows.filter((v): v is number => v != null);
   return known.length === 0 ? null : known.reduce((a, v) => a + v, 0);
 };
+
+/**
+ * The house days a till read is SHOWING under this compare: the half
+ * `splitTill` keeps of a doubled read, else the read's own window. Null when
+ * the till has no days to lay anything on (withheld, no POS, no time zone).
+ */
+export function tillShownRange(data: unknown, days: number, compare: Compare | undefined): { from: string; to: string } | null {
+  const r = data as TillWindow | null | undefined;
+  if (!r || r.salesWithheld || !r.posConnected || r.zoneUnset) return null;
+  const w = compareMode(compare) === 'prior' ? splitTill(r, days) : r;
+  return w.from && w.to ? { from: w.from, to: w.to } : null;
+}
 
 /**
  * One read of 2N house days, split at the house-clock day boundary into the
@@ -735,6 +748,18 @@ const till = analysis<TillWindow>({
     const slotPrior = prior && !priorHeld ? (keep ? keep.map((i) => prior[i]) : prior) : null;
     if (picked && keep)
       notes.push(...weekdaysSaid(picked, filteredFigures(w.dailySeries, shown, keep, picked), (v) => money(v, 'table'), priorHeld));
+    // The house's day notes on the drawn slots (r115 g4); null until they are read, and for a failed read.
+    const laid: LaidNotes | null = Array.isArray(ctx.dayNotes)
+      ? layNotes(
+          ctx.dayNotes,
+          grained
+            ? grained.map((b) => ({ label: b.label, days: b.slots.map((i) => span[i]) }))
+            : slots.map((date) => ({ label: shortDay(date), days: [date] })),
+          grained !== null,
+        )
+      : null;
+    const noted = (i: number) => (laid?.bySlot.has(i) ? { noted: laid.bySlot.get(i) } : {});
+    notes.push(...notesSaid(ctx.dayNotes ?? null));
     const grainedCats = (b: NonNullable<typeof grained>): CatSeries => {
       const priorB =
         ctx.compare && w.prior ? bucketPrior(b, span, daysBetween(w.prior.from, w.prior.to), w.prior.dailySeries) : null;
@@ -745,6 +770,7 @@ const till = analysis<TillWindow>({
           full: x.full,
           ...(x.whole ? {} : { part: true }),
           ...(priorB ? { prior: priorB[i] } : {}),
+          ...noted(i),
         })),
         ...(priorB ? { priorLabel: `${priorWords}, in the same ${grain}s` } : {}),
         xLabel: grain,
@@ -776,6 +802,7 @@ const till = analysis<TillWindow>({
           ...(slotPrior ? { prior: slotPrior[i] } : {}),
           full: byDate.has(date) ? shortDay(date) : `${shortDay(date)} · no check`,
           noCheck: !byDate.has(date),
+          ...noted(i),
         })),
         ...(slotPrior ? { priorLabel: priorWords } : {}),
         xLabel: 'day',
@@ -934,6 +961,7 @@ const till = analysis<TillWindow>({
         return getTable();
       },
       figures,
+      ...(laid ? { dayNotes: { rows: laid.rows, last: w.to } } : {}),
       notes: [...notes, ...pricedWords],
       basis,
     };

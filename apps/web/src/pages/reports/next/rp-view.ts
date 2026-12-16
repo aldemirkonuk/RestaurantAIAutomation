@@ -25,6 +25,7 @@
  */
 
 import type { BridgeAnswer } from './rp-bridge';
+import type { DayNoteRow, Noted } from './rp-day-notes';
 import type { ReactNode } from 'react';
 
 /** One point of a categorical or dated series. `null` is a gap, never a zero. */
@@ -45,6 +46,8 @@ export interface Cat {
   mark?: number | null;
   /** One more sentence for the tooltip: why there is no tick, the projection, the figures behind the bar. */
   note?: string;
+  /** The house's day notes on this slot (r115 g4): a tick under the axis, and their words in the tooltip. */
+  noted?: Noted;
 }
 
 /** A rule drawn across a plot, and the words for why it is there. */
@@ -222,6 +225,8 @@ export interface AnalysisView {
    * is compared, and then the drawing is not offered.
    */
   bridge?: BridgeAnswer;
+  /** The day notes of the window, listed in full screen (r115 g4); `last` is its last house day. Absent: not read. */
+  dayNotes?: { rows: DayNoteRow[]; last: string };
   /** Replaces the table rendering for an analysis whose rows are not a grid. */
   node?: ReactNode;
   figures: Fig[];

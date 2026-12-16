@@ -20,7 +20,7 @@
  * drawing says it cannot be drawn this way, like every other missing shape.
  */
 
-import type { CatSeries, Measure } from './rp-view';
+import type { Cat, CatSeries, Measure } from './rp-view';
 
 /** The key of the series' own measure (`Cat.value`), named by `yLabel`/`unit`. */
 export const PRIMARY_KEY = 'value';
@@ -42,6 +42,8 @@ export interface ComboRow {
   lineTip: string | null;
   /** An edge week or month that is not whole (`Cat.part`): its bar is drawn lighter. */
   part: boolean;
+  /** The day notes on this slot (`Cat.noted`). */
+  noted?: Cat['noted'];
 }
 
 export interface ComboPlan {
@@ -107,6 +109,7 @@ export function planCombo(series: CatSeries, want?: Partial<ComboPick>): ComboPl
       barTip: bars.tips?.[i] ?? null,
       lineTip: line.tips?.[i] ?? null,
       part: d.part === true,
+      ...(d.noted ? { noted: d.noted } : {}),
     })),
   };
 }

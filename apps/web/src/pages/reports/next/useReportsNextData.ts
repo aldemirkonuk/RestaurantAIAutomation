@@ -34,12 +34,16 @@ import { useAuth } from '@/contexts/AuthContext';
 import { apiClient } from '@/services/api/client';
 import { settingsApi } from '@/services/api/settings';
 import { useUserPreferences } from '@/hooks/useUserPreferences';
+import { useDayNotesInRange } from '@/hooks/queries/useCalendarQueries';
+import { queryKeys } from '@/lib/query-keys';
 import { useAuthStore } from '@/stores/authStore';
 import { failureOf, failureReason, heldBackFailure, num, type Failure } from './rp-format';
 import { CATALOGUE, defaultGraph, graphOrDefault, type ReadingRow } from './rp-catalogue';
 import { compareMode, readsRegister, type Compare, type HouseRole } from './rp-spec';
 import { defaultIdsFor } from './rp-readable';
 import type { ComboPick } from './rp-combo';
+import { tillShownRange } from './rp-registers-trade';
+import type { DayNotesRead } from './rp-day-notes';
 import { useGoalsDesk, type GoalsDesk } from './useGoalsDesk';
 import { useReportExports, type ExportDesk } from './useReportExports';
 import { sameOwner, warmRead, warmWrite, type WarmOwner } from './rp-warm';
@@ -386,6 +390,8 @@ export interface ReportsNextData {
    * `sheetUnread`.
    */
   sheetStale: string | null;
+  /** The house's day notes over the till's shown days (r115 g4); null while unread or not this reader's to ask for. */
+  dayNotes?: DayNotesRead;
   refetchAll: () => void;
 }
 
@@ -790,6 +796,24 @@ export function useReportsNextData(
     return { state: 'unread', code: null, pending: currencyQuery.isPending };
   }, [currencyRead, currencyQuery.isPending]);
 
+  /**
+   * The house's day notes over the days the till is showing (r115 g4): asked
+   * for only beside a till that answered with its days, by an owner or a
+   * manager, so a staff reader or a withheld till sends no request. The key
+   * carries the house, so a switch never shows one house's notes on another's
+   * till. While the read is out nothing is said; a failed one is said.
+   */
+  const tillReg = registers.till;
+  const range = useMemo(
+    () =>
+      activeRole === 'owner' || activeRole === 'manager'
+        ? tillShownRange(tillReg?.data, tillReg?.standIn?.shownDays ?? tillDays, tillReg?.standIn ? tillReg.standIn.compare : tillCompare)
+        : null,
+    [activeRole, tillReg, tillDays, tillCompare],
+  );
+  const notesRead = useDayNotesInRange(range);
+  const dayNotes: DayNotesRead = !range ? null : (notesRead.data ?? (notesRead.isError ? 'unread' : null));
+
   /** The oldest kept read still on screen, while its register reads again; null with none. */
   const warmAt = active.reduce<number | null>((oldest, id) => {
     const at = registers[id]?.kept?.at;
@@ -814,6 +838,7 @@ export function useReportsNextData(
 
   const refetchAll = useCallback(() => {
     void qc.invalidateQueries({ queryKey: [ROOT] });
+    void qc.invalidateQueries({ queryKey: [...queryKeys.calendar.all, 'day-notes'] });
   }, [qc]);
 
   const goalsDesk = useGoalsDesk({ place: placeCutting, queryRoot: ROOT });
@@ -837,6 +862,7 @@ export function useReportsNextData(
     sheetUnread,
     sheetStale,
     currency,
+    dayNotes,
     refetchAll,
     warmAt,
   };

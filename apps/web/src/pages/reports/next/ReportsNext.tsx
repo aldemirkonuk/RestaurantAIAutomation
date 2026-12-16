@@ -799,7 +799,7 @@ export default function ReportsNext({ ground }: ReportsNextProps) {
   // The grain is the till card's alone: the sparklines and strips keep their days.
   // Built on windowCtx, so a goals or currency change does not redraw the till (perf-p4-5).
   const tillWd = weekdaysOffered(tillDays, tillGrain) ? tillWeekdays : null;
-  const tillCtx = useMemo(() => ({ ...windowCtx, grain: tillGrain, weekdays: tillWd }), [windowCtx, tillGrain, tillWd]);
+  const tillCtx = useMemo(() => ({ ...windowCtx, grain: tillGrain, weekdays: tillWd, dayNotes: data.dayNotes }), [windowCtx, tillGrain, tillWd, data.dayNotes]);
   // Said once for the whole sheet, never beside each figure (audit G5).
   const moneyLine =
     data.currency?.state === 'unstated'

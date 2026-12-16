@@ -7,6 +7,7 @@
  */
 
 import type { AuthContextType } from '@/contexts/AuthContext';
+import type { DayNotesRead } from './rp-day-notes';
 import type { Grain } from './rp-grain';
 import type { GraphType } from './rp-sheet';
 import type { MoneyIn } from './rp-format';
@@ -34,6 +35,8 @@ export interface ViewCtx {
   grain?: Grain;
   /** "Only these weekdays" (`?wd=fri,sat`, r115 g1): 0 = Monday, sorted; page state. Only `till` takes it, by day at 30+ days. */
   weekdays?: number[] | null;
+  /** The house's day notes over the shown window (r115 g4), owners and managers only. Only `till` takes it. */
+  dayNotes?: DayNotesRead;
   /**
    * The house's ISO 4217 code from `GET /settings/currency`; null or absent
    * when it was never stated or could not be read (money then prints bare,
