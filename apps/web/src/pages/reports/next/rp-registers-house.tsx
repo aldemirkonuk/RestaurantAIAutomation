@@ -135,7 +135,7 @@ const quadrants = analysis<QuadrantRegister>({
         xLabel: 'bottles/day',
         yLabel: 'margin/bottle',
         formatX: (v) => figure(v),
-        formatY: (v) => money(v, 'compact'),
+        formatY: (v, d) => money(v, 'compact', d),
         refX: q.medians.velocityPerDay,
         refY: q.medians.marginPerBottle,
         ...(bothRules
@@ -152,7 +152,7 @@ const quadrants = analysis<QuadrantRegister>({
         xLabel: 'wine',
         yLabel: 'margin/bottle',
         unit: 'margin per bottle',
-        format: (v) => money(v, 'compact'),
+        format: (v, d) => money(v, 'compact', d),
         refs:
           q.medians.marginPerBottle != null
             ? [{ y: q.medians.marginPerBottle, label: 'median margin' }]
@@ -654,7 +654,7 @@ const seats = analysis<SeatsRegister>({
         xLabel: 'table',
         yLabel: 'taken',
         unit: 'taken',
-        format: (v) => money(v, 'compact'),
+        format: (v, d) => money(v, 'compact', d),
         measureLabel: 'Taken',
         measures: [
           {
@@ -668,7 +668,7 @@ const seats = analysis<SeatsRegister>({
             key: 'avg',
             label: 'Average check',
             unit: 'per check',
-            format: (v) => money(v, 'compact'),
+            format: (v, d) => money(v, 'compact', d),
             values: shownTables.map((t) => t.avgCheck),
           },
           ...shareMeasure,
@@ -683,7 +683,7 @@ const seats = analysis<SeatsRegister>({
         xLabel: 'seats',
         yLabel: 'average check',
         formatX: (v) => figure(v),
-        formatY: (v) => money(v, 'compact'),
+        formatY: (v, d) => money(v, 'compact', d),
         refX: null,
         refY: null,
       },
@@ -854,7 +854,7 @@ const service = analysis<ServiceRegister>({
         xLabel: 'server',
         yLabel: 'taken',
         unit: 'taken',
-        format: (v) => money(v, 'compact'),
+        format: (v, d) => money(v, 'compact', d),
         measureLabel: 'Taken',
         measures: [
           {
@@ -868,7 +868,7 @@ const service = analysis<ServiceRegister>({
             key: 'avg',
             label: 'Average check',
             unit: 'per check',
-            format: (v) => money(v, 'compact'),
+            format: (v, d) => money(v, 'compact', d),
             values: shownServers.map((w) => w.avgCheck),
           },
         ],

@@ -23,6 +23,7 @@
  * 30- or 90-day window does not hold every weekday equally often.
  */
 import { countOf, shortDay, WEEKDAY_SHORT, weekdayIndex } from './rp-format';
+import type { AxisFormat } from './rp-view';
 
 /** The till's window as the bridge reads it: the split window and its prior. */
 export interface BridgeInput {
@@ -62,7 +63,7 @@ export interface Bridge {
   before: number;
   now: number;
   /** The till's money, for the axis, the tips and the drawing's words. */
-  format: (v: number) => string;
+  format: AxisFormat;
 }
 
 export type BridgeAnswer = { bridge: Bridge } | { refused: string };
@@ -101,7 +102,7 @@ export function unevenWords(unpriced: number, priorUnpriced: number): string {
 export function bridgeOf(
   w: BridgeInput,
   unpriced: number,
-  format: (v: number) => string = (v) => v.toFixed(2),
+  format: AxisFormat = (v) => v.toFixed(2),
 ): BridgeAnswer {
   if (w.priorBeganAt)
     return {

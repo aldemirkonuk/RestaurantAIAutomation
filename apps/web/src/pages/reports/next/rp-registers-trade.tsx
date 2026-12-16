@@ -261,7 +261,7 @@ export function tillMeasures(
         key: 'avg',
         label: 'Average check',
         unit: 'a check',
-        format: (v) => money(v, 'compact'),
+        format: (v, d) => money(v, 'compact', d),
         values: shown.map((date) => {
           const r = taken.get(date);
           const c = priced.get(date);
@@ -276,7 +276,7 @@ export function tillMeasures(
       key: 'trail7',
       label: 'Average a trading day, last 7',
       unit: 'taken',
-      format: (v) => money(v, 'compact'),
+      format: (v, d) => money(v, 'compact', d),
       values: points.map((p) => p.value),
       tips: points.map(trendTip),
       ...(startsLate(points)
@@ -667,14 +667,14 @@ const till = analysis<TillWindow>({
         xLabel: grain,
         yLabel: 'taken',
         unit: 'taken',
-        format: (v) => money(v, 'compact'),
+        format: (v, d) => money(v, 'compact', d),
         measureLabel: 'Taken',
         // Bucket sums only. The 7-day average (tillMeasures) is a daily trail and
         // is never offered at Week or Month (r110 reports-r110-2).
         measures: counted
           ? [
               { key: 'checks', label: 'Checks', unit: 'checks', format: (v) => figure(v), values: b.map((x) => x.checks) },
-              { key: 'avg', label: 'Average check', unit: 'a check', format: (v) => money(v, 'compact'), values: b.map((x) => x.avg) },
+              { key: 'avg', label: 'Average check', unit: 'a check', format: (v, d) => money(v, 'compact', d), values: b.map((x) => x.avg) },
             ]
           : undefined,
       };
@@ -698,7 +698,7 @@ const till = analysis<TillWindow>({
         xLabel: 'day',
         yLabel: 'taken',
         unit: 'taken',
-        format: (v) => money(v, 'compact'),
+        format: (v, d) => money(v, 'compact', d),
         measureLabel: 'Taken',
         measures: tillMeasures(w, shown, money, read, ctx.days),
         // Read a stretch (r108 g3): the shown window's own days, as the gateway keyed them.
@@ -770,7 +770,7 @@ const till = analysis<TillWindow>({
         key: 'takings' | 'checks',
         label: string,
         unit: string,
-        format: (v: number) => string,
+        format: CatSeries['format'],
         of: (d: Day) => number | null | undefined,
         priorWhy: string | null,
       ) => {
@@ -821,13 +821,13 @@ const till = analysis<TillWindow>({
           : null);
       const lines: NonNullable<AnalysisView['running']> = [];
       if (w.revenue != null)
-        lines.push(line('takings', 'Takings', 'taken so far', (v) => money(v, 'compact'), (d) => d?.revenue, takingsWhy));
+        lines.push(line('takings', 'Takings', 'taken so far', (v, d) => money(v, 'compact', d), (d) => d?.revenue, takingsWhy));
       if (counted && w.dailySeries.length > 0)
         lines.push(line('checks', 'Checks', 'checks so far', (v) => figure(v), (d) => d?.checks, checksWhy));
       return lines;
     });
     // "What moved it" (r114 g2): the same whole days and the same refusals as "Against the prior window".
-    const bridge = ctx.compare && compareOffered(ctx.days) ? bridgeOf(w, unpriced, (v) => money(v, 'compact')) : undefined;
+    const bridge = ctx.compare && compareOffered(ctx.days) ? bridgeOf(w, unpriced, (v, d) => money(v, 'compact', d)) : undefined;
     return {
       get cats() {
         return getCats();
@@ -1001,7 +1001,7 @@ const pacing = analysis<PacingRegister>({
         xLabel: 'window',
         yLabel: 'paid out',
         unit: 'paid out',
-        format: (v) => money(v, 'compact'),
+        format: (v, d) => money(v, 'compact', d),
       },
       table: {
         cols: [

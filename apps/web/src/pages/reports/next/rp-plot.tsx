@@ -72,9 +72,9 @@ import {
   ZAxis,
 } from 'recharts';
 import { tipMotion, useAfterPaint, useDrawIn } from './rp-draw';
-import { EM, MONO } from './rp-format';
+import { EM, MONO, axisDigits } from './rp-format';
 import { choose, planCombo, type ComboPick, type ComboPlan, type ComboRow } from './rp-combo';
-import type { CatSeries, Point, PointSeries } from './rp-view';
+import type { AxisFormat, CatSeries, Point, PointSeries } from './rp-view';
 import type { Bridge, BridgeBar } from './rp-bridge';
 import { NO_STRETCH, stretchSpan, stretchStep } from './rp-stretch';
 import { zoomAllLabel, zoomKey, zoomNote, zoomOffered, zoomSeries, zoomSpan } from './rp-zoom';
@@ -139,6 +139,12 @@ function tickLabels(values: ReadonlyArray<number | null | undefined>, format: (v
   const hi = Math.max(...real);
   const lo = Math.min(...real);
   return [format(0), format(lo), format(hi), format(Math.ceil(hi * 1.2))];
+}
+
+/** A value axis's own formatter: the series', with the decimals a small axis needs (`axisDigits`). */
+function axisFormat(values: ReadonlyArray<number | null | undefined>, format: AxisFormat): (v: number) => string {
+  const digits = axisDigits(values);
+  return (v) => format(v, digits);
 }
 
 /** Room above and beside the drawing; the titles live in the caption now, so the bottom is tight. */
@@ -998,12 +1004,9 @@ export function CatPlot({
   const markTop = markLabel
     ? Math.max(...all.map((d) => d.mark ?? -Infinity), ...(refs ?? []).map((r) => r.y ?? -Infinity))
     : -Infinity;
-  const gutter = gutterFor(
-    tickLabels(
-      [...all.map((d) => d.value), ...all.map((d) => d.projected), ...all.map((d) => d.prior), ...(refs ?? []).map((r) => r.y)],
-      format,
-    ),
-  );
+  const reach = [...all.map((d) => d.value), ...all.map((d) => d.projected), ...all.map((d) => d.prior)];
+  const tickFormat = axisFormat(reach, format);
+  const gutter = gutterFor(tickLabels([...reach, ...(refs ?? []).map((r) => r.y)], tickFormat));
   // Hiding never rescales: once any series is hidden the domain is fixed from all of them.
   const domain = fixedDomain(
     [...all.map((d) => d.value ?? d.projected), ...all.map((d) => d.prior)],
@@ -1033,7 +1036,7 @@ export function CatPlot({
       <YAxis
         {...AXIS}
         width={gutter}
-        tickFormatter={(v: number) => format(v)}
+        tickFormatter={(v: number) => tickFormat(v)}
         {...(Number.isFinite(markTop)
           ? { domain: [(lo: number) => Math.min(0, lo), (hi: number) => Math.max(hi, markTop, domain.domain?.[1] ?? -Infinity)] as [never, never] }
           : domain)}
@@ -1321,8 +1324,11 @@ export function ComboPlot({
   const rows = thinCats(all.map((r) => ({ ...r, value: r.bar })));
   const thinned = rows.length < all.length;
   const shared = split ? null : bars.unit;
-  const barGutter = gutterFor(tickLabels(rows.map((r) => r.bar), bars.format));
-  const lineGutter = split ? gutterFor(tickLabels(rows.map((r) => r.line), line.format)) : 0;
+  const barReach = rows.flatMap((r) => (split ? [r.bar] : [r.bar, r.line]));
+  const barFormat = axisFormat(barReach, bars.format);
+  const lineFormat = axisFormat(rows.map((r) => r.line), line.format);
+  const barGutter = gutterFor(tickLabels(barReach, barFormat));
+  const lineGutter = split ? gutterFor(tickLabels(rows.map((r) => r.line), lineFormat)) : 0;
   const zoomed = zoom?.note ? ` · ${zoom.note}` : '';
   const caption =
     (split
@@ -1408,7 +1414,7 @@ export function ComboPlot({
             yAxisId="bars"
             {...AXIS}
             width={barGutter}
-            tickFormatter={(v: number) => bars.format(v)}
+            tickFormatter={(v: number) => barFormat(v)}
             {...barsDomain}
           />
           {split && (
@@ -1417,7 +1423,7 @@ export function ComboPlot({
               orientation="right"
               {...AXIS}
               width={lineGutter}
-              tickFormatter={(v: number) => line.format(v)}
+              tickFormatter={(v: number) => lineFormat(v)}
               {...lineDomain}
             />
           )}
@@ -1534,7 +1540,8 @@ function ComboTip({
  */
 export function PointPlot({ series, flat = false }: { series: PointSeries; flat?: boolean }) {
   const { data, xLabel, yLabel, formatX, formatY, refX, refY, corners } = series;
-  const gutter = gutterFor(tickLabels(data.map((d) => d.y), formatY));
+  const tickFormat = axisFormat(data.map((d) => d.y), formatY);
+  const gutter = gutterFor(tickLabels(data.map((d) => d.y), tickFormat));
   // Names beside the points (r111 g3): full screen only, and only while the
   // plot is sparse enough for a name to belong to one point.
   const named = flat && data.length <= NAMED_POINTS_MAX;
@@ -1552,7 +1559,7 @@ export function PointPlot({ series, flat = false }: { series: PointSeries; flat?
           dataKey="y"
           {...AXIS}
           width={gutter}
-          tickFormatter={(v: number) => formatY(v)}
+          tickFormatter={(v: number) => tickFormat(v)}
         />
         <ZAxis range={[36, 36]} />
         <Tooltip
@@ -1930,7 +1937,8 @@ function BridgeTip({
  */
 export function BridgePlot({ bridge }: { bridge: Bridge }) {
   const { bars, format } = bridge;
-  const gutter = gutterFor(tickLabels(bars.map((b) => b.base + b.size), format));
+  const tickFormat = axisFormat(bars.map((b) => b.base + b.size), format);
+  const gutter = gutterFor(tickLabels(bars.map((b) => b.base + b.size), tickFormat));
   // Eight or nine bars always fit a figure each; a step of $0.7K over a $96K baseline is a sliver, so the number carries it.
   const labelled = bars.map((b) => ({ ...b, shown: bridgeFigure(b, format) }));
   const moved = bridge.now - bridge.before;
@@ -1944,7 +1952,7 @@ export function BridgePlot({ bridge }: { bridge: Bridge }) {
         <BarChart data={labelled} margin={{ ...MARGIN, top: 20 }}>
           <CartesianGrid vertical={false} {...GRID} />
           <XAxis dataKey="label" {...AXIS} interval={0} />
-          <YAxis {...AXIS} width={gutter} tickFormatter={(v: number) => format(v)} />
+          <YAxis {...AXIS} width={gutter} tickFormatter={(v: number) => tickFormat(v)} />
           <Tooltip
             wrapperStyle={tipWrapper(gutter)}
             {...tipMotion()}

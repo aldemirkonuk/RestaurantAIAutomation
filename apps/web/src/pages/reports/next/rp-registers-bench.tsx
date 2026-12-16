@@ -284,7 +284,7 @@ export const bench = analysis<BenchRegister>({
             xLabel: 'window',
             yLabel: 'paid to vendors',
             unit: 'paid to vendors',
-            format: (v: number) => money(v, 'compact'),
+            format: (v: number, d?: number) => money(v, 'compact', d),
           }
         : undefined,
       table: {

@@ -54,6 +54,9 @@ export interface Ref {
   label: string;
 }
 
+/** A figure in words. `digits` is sent by a small value axis only, so its ticks never read alike (`axisDigits`). */
+export type AxisFormat = (v: number, digits?: number) => string;
+
 /**
  * A second (or third) thing measured at the very same points as `data`, for
  * the bars-and-line drawing. `values[i]` belongs to `data[i]`; `null` is a gap
@@ -66,7 +69,7 @@ export interface Measure {
   label: string;
   /** The noun after the number. Two measures share an axis only when this is identical. */
   unit: string;
-  format: (v: number) => string;
+  format: AxisFormat;
   values: Array<number | null>;
   /** Words a tooltip puts after `values[i]` ("over 5 trading days"); a gap's reason when it is null. */
   tips?: Array<string | null>;
@@ -93,7 +96,7 @@ export interface CatSeries {
   /** The noun a tooltip puts after the number — "taken", "bottles/day". */
   unit: string;
   /** How a value is written out in the tooltip. */
-  format: (v: number) => string;
+  format: AxisFormat;
   /** Reference lines the SERVER produced. Never one we computed here. */
   refs?: Ref[];
   /** The words for `Cat.mark` ("where the schedule says it should be by now"); present when ticks are drawn. */
@@ -138,7 +141,7 @@ export interface PointSeries {
   xLabel: string;
   yLabel: string;
   formatX: (v: number) => string;
-  formatY: (v: number) => string;
+  formatY: AxisFormat;
   refX?: number | null;
   refY?: number | null;
   /**
