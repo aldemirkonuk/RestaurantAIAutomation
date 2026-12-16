@@ -199,13 +199,16 @@ export function changesOf(before: ReachedRecipe[], after: ReachedRecipe[]): { ch
 
 /**
  * What one save-impact preview showed, as a short token (r112 inventory-7):
- * the changes in a fixed order, the unread count and how many recipes. The
- * save sends it back; a different answer at save time means a recipe or the
- * stored allergens changed while the person was editing.
+ * the changes in a fixed order, the unread count, how many recipes, and the
+ * statements the item holds now. The save sends it back; a different answer at
+ * save time means a recipe or the stored allergens changed while the person was
+ * editing. The stored statements are in it because a good no recipe uses has no
+ * change to show, yet another manager's statement of it must still be a 409.
  */
-export function previewToken(p: { changes: ReachChange[]; unread: number; recipes: number }): string {
+export function previewToken(p: { changes: ReachChange[]; unread: number; recipes: number; stored?: Statement[] }): string {
   const changes = [...p.changes]
     .map((c) => [c.kind, c.recipeId, c.allergen, c.before, c.after].join(":"))
     .sort();
-  return createHash("sha256").update(JSON.stringify({ changes, unread: p.unread, recipes: p.recipes })).digest("hex").slice(0, 32);
+  const stored = (p.stored ?? []).map((s) => `${s.allergen}:${s.status}`).sort();
+  return createHash("sha256").update(JSON.stringify({ changes, unread: p.unread, recipes: p.recipes, stored })).digest("hex").slice(0, 32);
 }

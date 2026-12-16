@@ -114,6 +114,20 @@ describe("the save re-checks the preview the person saw", () => {
     expect(saves(rpcCalls)).toBe(0);
   });
 
+  it("a good no recipe uses: someone else stating it after the preview is a 409 too (the token holds the stored statements)", async () => {
+    const rows = house();
+    const LONE = "f1000000-0000-4000-8000-0000000000e1";
+    rows.restaurant_inventory.push({ id: LONE, restaurant_id: HOUSE_A, name: "Sesame oil" });
+    rows.item_allergens.push(...states(LONE, HOUSE_A, { sesame: "contains" }));
+    const { svc, rpcCalls } = service(rows);
+    const seen = await svc.previewReach(HOUSE_A, LONE, allFree());
+    expect(seen).toMatchObject({ changes: [], recipes: 0 });
+    // Manager B states sesame free; manager A saves from the older sheet.
+    for (const r of rows.item_allergens) if (r.inventory_id === LONE && r.allergen === "sesame") r.status = "free";
+    await expect(svc.save(HOUSE_A, LONE, "u1", "Ayla", saveBody(seen.token))).rejects.toBeInstanceOf(ConflictException);
+    expect(saves(rpcCalls)).toBe(0);
+  });
+
   it("nothing changed: the save goes", async () => {
     const { svc, rpcCalls } = service(house());
     const seen = await svc.previewReach(HOUSE_A, FLOUR, allFree());
