@@ -1,4 +1,6 @@
 // @vitest-environment node
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { landingPreloadFiles, landingPreloadPlugin, landingPreloadScript, LANDING_FONT } from './src/lib/landing-preload'
 import viteConfig from './vite.config'
@@ -39,6 +41,11 @@ describe('the Landing preload written into the built shell', () => {
     expect(f.scripts.sort()).toEqual(['assets/Landing-L.js', 'assets/coins-C.js'])
     expect(f.styles).toEqual(['assets/landing-X.css'])
     expect(f.fonts).toEqual([LANDING_FONT])
+  })
+
+  it('preloads a font file that really ships under public/', () => {
+    expect(LANDING_FONT).toMatch(/^\/fonts\/[^/]+\.woff2$/)
+    expect(existsSync(join(__dirname, 'public', LANDING_FONT))).toBe(true)
   })
 
   it('writes nothing when the build has no Landing chunk', () => {

@@ -425,6 +425,19 @@ export interface LoginContext {
   deviceId?: string | null;
 }
 
+/** What a person is told when the password could not be saved or the link closed; the database's own words stay in the log. */
+const PASSWORD_FAULT =
+  "Could not save the new password right now. Please try again.";
+
+/**
+ * What a reset is told when the new password IS saved (and this link spent) but
+ * the user's other pending reset links could not be closed. Not PASSWORD_FAULT:
+ * that would say the password was not saved, and a retry of this link is now
+ * refused as already used.
+ */
+const RESET_LINKS_FAULT =
+  "Your new password is saved, but older reset links could not be closed just now. Sign in with the new password.";
+
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
@@ -1394,6 +1407,9 @@ export class AuthService {
           `${caller} could not read ${userId} before the password write: ` +
             `${readErr?.message ?? "no row"}`,
         );
+        // A read that failed is a fault to retry; only a missing row is the
+        // caller's own mistake.
+        if (readErr) throw new ServiceUnavailableException(PASSWORD_FAULT);
         throw new BadRequestException("Failed to update password");
       }
 
@@ -1461,7 +1477,7 @@ export class AuthService {
       );
       if (writeErr) {
         this.logger.error(`${caller} failed: ${writeErr.message}`);
-        throw new BadRequestException("Failed to update password");
+        throw new ServiceUnavailableException(PASSWORD_FAULT);
       }
       if (Array.isArray(written) && written.length === 1) {
         const row = written[0];
@@ -2903,7 +2919,13 @@ export class AuthService {
         .from("organization_invites")
         .update({ used_at: null, used_by_email: null })
         .eq("id", invite.id);
-      throw new ConflictException("already_member");
+      // Names the house so the person lands in it: they are a member there
+      // already, and the page used to leave them in whichever house they
+      // had open.
+      throw new ConflictException({
+        message: "already_member",
+        restaurantId: invite.restaurant_id,
+      });
     }
 
     const { error: uraErr } = await this.databaseService.supabase
@@ -4546,6 +4568,9 @@ export class AuthService {
           .eq("token_hash", tokenHash)
           .maybeSingle();
       if (whyError) {
+        // A failed read is a fault to retry, never "invalid link" (the
+        // database's own words stay in the log).
+        this.logger.error(`Reset link read failed: ${whyError.message}`);
         throw new ServiceUnavailableException(
           "Could not use this reset link right now. Nothing was done; try again.",
         );
@@ -4609,11 +4634,26 @@ export class AuthService {
     // Retire any other still-pending reset for the same user in one statement,
     // so a second unused link from an earlier request cannot be replayed after
     // this one succeeds.
-    await this.databaseService.supabase
+    const { error: spendErr } = await this.databaseService.supabase
       .from("password_resets")
       .update({ used_at: usedAt })
       .eq("user_id", reset.user_id)
       .is("used_at", null);
+    if (spendErr) {
+      // supabase-js resolves `{ error }`; ignoring it left the other links
+      // live after the password changed, and told the person it was all done.
+      // This link was claimed (spent) before the write, so a retry of it is
+      // refused as used; the message says the password is saved.
+      this.logger.error(
+        `resetPassword could not spend the reset links of ${reset.user_id}: ${spendErr.message}`,
+      );
+      // The password is already reset and every session ended, so the
+      // account is told now (NIST SP 800-63B-4 §4.2), before the 503: a
+      // person who never retries must not leave the owner unwarned. A retry
+      // sends a second notice, which is the safe side. Never throws.
+      await this.mailPasswordChangedNotice(reset.user_id, "reset");
+      throw new ServiceUnavailableException(RESET_LINKS_FAULT);
+    }
 
     // ADR 0229 (founder 2026-09-26, round 7, item 44, superseding item 37's
     // "reset RETIRES every passkey"): a reset keeps every passkey -- what

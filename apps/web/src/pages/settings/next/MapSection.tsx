@@ -11,7 +11,7 @@
  */
 
 import { Choice, Register, Row, SaveFailure } from './SectionKit';
-import { MONO, PROVENANCE_UNKNOWN, SANS } from './st-format';
+import { PROVENANCE_UNKNOWN, SANS } from './st-format';
 import type { SettingsNextData } from './useSettingsNextData';
 
 const SCOPES = [
@@ -31,7 +31,8 @@ export function MapSection({ data }: { data: SettingsNextData }) {
             label="Default view"
             provenance={{
               kept: 'account', when: reg.updatedAt, whenUnknown: PROVENANCE_UNKNOWN.neverWritten,
-              readBy: <code style={{ fontFamily: MONO }}>pages/distributors/command/DistributorMapPage.tsx:36</code>,
+              // pages/distributors/command/DistributorMapPage.tsx:36
+              readBy: 'the vendor map, each time it opens',
             }}
             consequence="How wide vendor discovery frames your restaurant when it opens. Zooming on the map never changes this — it is the frame you come back to."
             control={
@@ -45,8 +46,8 @@ export function MapSection({ data }: { data: SettingsNextData }) {
           />
           <SaveFailure failed={writer.failed} what="The frame above is still the server’s." />
           <p style={{ fontFamily: SANS, fontSize: 11.5, lineHeight: 1.5, color: 'var(--ink-4)', margin: '12px 0 0' }}>
-            That date belongs to your whole preference record, not to this one field — the gateway dates the row
-            (<code>user_preferences.updated_at</code>), and every setting kept on your account shares it.
+            That date belongs to your whole preference record, not to this one field: it moves when any setting
+            kept on your account is saved.
           </p>
         </>
       )}

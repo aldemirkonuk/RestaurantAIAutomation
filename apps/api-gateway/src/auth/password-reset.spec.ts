@@ -1,7 +1,10 @@
 import * as bcrypt from "bcrypt";
 import { JwtService } from "@nestjs/jwt";
 import { AuthService } from "./auth.service";
-import { BadRequestException } from "@nestjs/common";
+import {
+  BadRequestException,
+  ServiceUnavailableException,
+} from "@nestjs/common";
 import {
   asDatabaseService,
   makeStubDb,
@@ -374,8 +377,9 @@ describe("AuthService#resetPassword — hashed token, atomic single use (AC-06)"
   it("gives the link back when the password write fails, so a transient fault does not burn it", async () => {
     const { svc, db } = world();
     db.errors["users:update"] = { message: "db down" };
+    // A failed write is a fault to retry (503), not a bad request.
     await expect(svc.resetPassword(TOKEN, "newpassword1")).rejects.toThrow(
-      BadRequestException,
+      ServiceUnavailableException,
     );
     delete db.errors["users:update"];
     expect(db.tables.password_resets[0].used_at).toBeNull();
@@ -412,5 +416,80 @@ describe("AuthService#resetPassword — hashed token, atomic single use (AC-06)"
     expect(hashResetToken(mailed!)).toBe(row.token_hash);
     // And that mailed token works end to end.
     await expect(svc.resetPassword(mailed!, "newpassword1")).resolves.toBeUndefined();
+  });
+
+  // #3335 (ported onto the stub database): a fault is a 503 to retry, never
+  // a bad request, and the database's own words stay in the log.
+  it("says a failed claim of the link is a fault to retry, not an invalid link", async () => {
+    const { svc, db } = world();
+    db.errors["password_resets:update"] = { message: "db down" };
+    const err = await svc.resetPassword(TOKEN, "newpassword1").catch((e) => e);
+    expect(err).toBeInstanceOf(ServiceUnavailableException);
+    expect(err).not.toBeInstanceOf(BadRequestException);
+    expect(String(err.message)).not.toContain("db down");
+  });
+
+  it("says a failed read of why a link was refused is a fault to retry, not an invalid link", async () => {
+    const { svc, db } = world({ used_at: new Date().toISOString() });
+    db.errors["password_resets:select"] = { message: "db down" };
+    const err = await svc.resetPassword(TOKEN, "newpassword1").catch((e) => e);
+    expect(err).toBeInstanceOf(ServiceUnavailableException);
+    expect(String(err.message)).not.toContain("db down");
+  });
+
+  it("says a failed password write is a fault to retry, not a bad request", async () => {
+    const { svc, db } = world();
+    db.errors["users:update"] = { message: "db down" };
+    const err = await svc.resetPassword(TOKEN, "newpassword1").catch((e) => e);
+    expect(err).toBeInstanceOf(ServiceUnavailableException);
+    expect(err).not.toBeInstanceOf(BadRequestException);
+    expect(String(err.message)).not.toContain("db down");
+  });
+
+  it("says a failed read of the account row is a fault to retry", async () => {
+    const { svc, db } = world();
+    db.errors["users:select"] = { message: "db down" };
+    await expect(svc.resetPassword(TOKEN, "newpassword1")).rejects.toThrow(
+      ServiceUnavailableException,
+    );
+  });
+
+  /** Fail the retire of the user's other links, after the claim and the write. */
+  function failTheRetire(svc: AuthService, db: ReturnType<typeof makeStubDb>) {
+    const real = (svc as any).setPasswordEndingSessions.bind(svc);
+    jest
+      .spyOn(svc as any, "setPasswordEndingSessions")
+      .mockImplementation(async (...args: any[]) => {
+        const out = await real(...args);
+        db.errors["password_resets:update"] = { message: "db down" };
+        return out;
+      });
+  }
+
+  it("does not report a reset done when the other links could not be spent", async () => {
+    const { svc, db } = world();
+    failTheRetire(svc, db);
+    const err = await svc.resetPassword(TOKEN, "newpassword1").catch((e) => e);
+    expect(err).toBeInstanceOf(ServiceUnavailableException);
+    expect(String(err.message)).not.toContain("db down");
+    // The password is saved, and the message says so.
+    expect(
+      bcrypt.compareSync("newpassword1", db.tables.users[0].password_hash),
+    ).toBe(true);
+    expect(String(err.message)).toContain("new password is saved");
+  });
+
+  it("still mails the account that its password was reset when the other links could not be spent", async () => {
+    // The password is saved and every session ended before the spend, so the
+    // 503 must not swallow the recovery notice (NIST SP 800-63B-4 §4.2).
+    const { svc, db, gmail } = world();
+    failTheRetire(svc, db);
+    const err = await svc.resetPassword(TOKEN, "newpassword1").catch((e) => e);
+    expect(err).toBeInstanceOf(ServiceUnavailableException);
+    expect(gmail.sendEmail).toHaveBeenCalledTimes(1);
+    expect((gmail.sendEmail.mock.calls[0] as any)[0]).toMatchObject({
+      to: ["ada@x.com"],
+      subject: "Your Mudavym password was reset",
+    });
   });
 });

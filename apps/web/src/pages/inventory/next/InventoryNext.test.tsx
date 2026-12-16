@@ -1146,7 +1146,17 @@ describe('counts read with grouped digits, as money does (INV-W33)', () => {
       true,
     );
     expect(half).toContain('on the 1,001 whose stock was read (1,200 could not be read)');
-    expect(half).toContain('the 1,200 without a cost');
+    expect(half).toContain('the 1,200 without a cost show —, never 0');
+  });
+
+  it('says one title without a cost in the singular (r33 w2 F10)', () => {
+    const cur = { state: 'recorded', code: 'EUR' } as const;
+    const s = readSentence([row({ id: 'a', value: 10 }), row({ id: 'b', value: null })], cur, true);
+    expect(s).toContain('with 1 of 2 titles priced; the one without a cost shows —, never 0.');
+    const two = readSentence([row({ id: 'a', value: 10 }), row({ id: 'b', value: null }), row({ id: 'c', value: null })], cur, true);
+    expect(two).toContain('with 1 of 3 titles priced; the 2 without a cost show —, never 0.');
+    const none = readSentence([row({ id: 'a', value: 10 })], cur, true);
+    expect(none).toContain('with 1 of 1 titles priced.');
   });
 
   it('groups the out, below-par and dry-tomorrow counts', () => {
@@ -2003,6 +2013,14 @@ describe('the rest of the census: keys, realtime, POS queue, count-sheet notes (
     });
     renderPage();
     expect((await screen.findByTestId('inv-pos-queue')).textContent).toContain('could not be read');
+  });
+
+  it('says a capped POS queue as a floor, never the total', async () => {
+    pos.lines.mockImplementation(async () => ({ summary: { open_lines: 2000, truncated: true } }));
+    mock.data = data({ rows: three() });
+    renderPage();
+    const line = (await screen.findByTestId('inv-pos-queue')).textContent ?? '';
+    expect(line).toContain('At least 2,000 POS lines rang up and moved no stock');
   });
 
   it('says nothing about POS when the queue is read empty', async () => {

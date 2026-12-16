@@ -933,7 +933,11 @@ export function readSentence(
     const missing = n - priced.length;
     parts.push(
       `At cost the ${words.place} holds ${cellMoney(total, currency)}, with ${fmtCount(priced.length)} of ${fmtCount(n)} ${words.many} priced${
-        missing > 0 ? `; the ${fmtCount(missing)} without a cost show —, never 0` : ''
+        missing === 1
+          ? '; the one without a cost shows —, never 0'
+          : missing > 1
+            ? `; the ${fmtCount(missing)} without a cost show —, never 0`
+            : ''
       }${costUnread > 0 ? `, ${fmtCount(costUnread)} of them because their lot costs could not be read` : ''}.`,
     );
   }
