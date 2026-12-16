@@ -257,7 +257,9 @@ describe("removing a vendor on /vendors", () => {
       openOrders: 0,
       message: "m",
     });
-    const controller = new (ProvidersController as any)({ softDeleteProvider });
+    // Main's controller asks the caller's role before removing (B1's gate).
+    const organizations = { resolveRestaurantRole: jest.fn().mockResolvedValue("owner") };
+    const controller = new (ProvidersController as any)({ softDeleteProvider }, organizations);
     const res = await controller.deleteProvider(VENDOR, { userId: PERSON, restaurantId: HOUSE });
     expect(res).toEqual({ success: true, standingOrdersPaused: 1, schedulesPaused: 0, openOrders: 0, message: "m" });
     expect(softDeleteProvider).toHaveBeenCalledWith(VENDOR, HOUSE, PERSON);
