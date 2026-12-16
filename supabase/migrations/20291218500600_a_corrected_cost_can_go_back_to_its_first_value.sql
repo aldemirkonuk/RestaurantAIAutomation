@@ -35,6 +35,8 @@ CREATE OR REPLACE FUNCTION public.sale_cost_base(
 )
 LANGUAGE sql
 STABLE
+-- Pinned like #3330's DB-03 sweep: CREATE OR REPLACE would otherwise drop the pin.
+SET search_path = public, extensions, pg_temp
 AS $$
   SELECT CASE WHEN r.prior_cost_at_sale IS NULL THEN r.new_cost_at_sale ELSE r.prior_cost_at_sale END,
          CASE WHEN r.prior_cost_at_sale IS NULL THEN r.new_unit_cost ELSE r.prior_unit_cost END
@@ -56,6 +58,8 @@ CREATE OR REPLACE FUNCTION public.restate_sale_cost(
   p_delivery_id uuid DEFAULT NULL
 ) RETURNS jsonb
 LANGUAGE plpgsql
+-- Keeps #3330's DB-03 pin (20291217100000): CREATE OR REPLACE resets proconfig.
+SET search_path = public, extensions, pg_temp
 AS $$
 DECLARE
   v_row record;
