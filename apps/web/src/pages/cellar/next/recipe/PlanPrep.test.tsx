@@ -162,7 +162,8 @@ describe('Plan prep', () => {
       await act(async () => {});
       fireEvent.click(screen.getByTestId('prep-open'));
       expect(((await screen.findByLabelText('Negroni')) as HTMLInputElement).value).toBe('6');
-      expect(window.localStorage.getItem(`mudavym.prepPlan.v1:${RID}:2026-11-28`)).toContain('6');
+      // The move is written after the value paints, so it is waited for (failed once in CI on #3317).
+      await waitFor(() => expect(window.localStorage.getItem(`mudavym.prepPlan.v1:${RID}:2026-11-28`) ?? '').toContain('6'));
       if (!old.endsWith('2026-11-28')) expect(window.localStorage.getItem(old)).toBeNull();
     });
   });
