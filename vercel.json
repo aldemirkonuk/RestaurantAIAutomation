@@ -97,6 +97,28 @@
         {
           "key": "Permissions-Policy",
           "value": "camera=(self), microphone=(self), geolocation=(), usb=(), serial=(), hid=(), bluetooth=(), midi=(), accelerometer=(), gyroscope=(), magnetometer=(), display-capture=(), browsing-topics=()"
+        },
+        {
+          "key": "Content-Security-Policy",
+          "value": "object-src 'self' blob: https:; base-uri 'self'; frame-ancestors 'self'"
+        }
+      ]
+    },
+    {
+      "source": "/((?!l/).*)",
+      "headers": [
+        {
+          "key": "Content-Security-Policy-Report-Only",
+          "value": "default-src 'self'; script-src 'self' 'sha256-IDG6ArpDxWj/jjLjU8W9/i6g6RerlPa7+xD89D2PP9A=' https://accounts.google.com https://js.stripe.com https://*.js.stripe.com https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.ggpht.com https://*.googleusercontent.com blob:; style-src 'self' 'unsafe-inline' https://accounts.google.com https://fonts.googleapis.com; img-src 'self' data: blob: https:; font-src 'self' https://fonts.gstatic.com; connect-src 'self' https://wineopsapi-gateway-production.up.railway.app wss://wineopsapi-gateway-production.up.railway.app https://exzueerziesmczwlhomd.supabase.co wss://exzueerziesmczwlhomd.supabase.co https://*.ingest.us.sentry.io https://api.stripe.com https://*.googleapis.com https://*.google.com https://*.gstatic.com data: blob:; frame-src https://exzueerziesmczwlhomd.supabase.co https://accounts.google.com https://js.stripe.com https://*.js.stripe.com https://hooks.stripe.com; worker-src 'self' blob:; manifest-src 'self'; media-src 'self' blob:; object-src 'self' blob: https:; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
+        }
+      ]
+    },
+    {
+      "source": "/l/(.*)",
+      "headers": [
+        {
+          "key": "Content-Security-Policy-Report-Only",
+          "value": "default-src 'self'; script-src 'self' 'sha256-lD/b+HqlcQOxbgcHMaP6iqJtTCCjAgRKGQ+vDZmY0VI=' 'sha256-MhMnLrR+IckNJ/Me25/Xq1rxtXvSS0A8ymqeQxtt+ek='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
         }
       ]
     },

@@ -70,11 +70,20 @@ describe("htmlToText", () => {
       // The old /<style[^>]*>[\s\S]*?<\/style>/ rescanned to end-of-input from
       // every '<style'. Assert the growth curve, not absolute time, so this is
       // not a machine-speed benchmark.
+      // Best of three runs per size: one wall-clock sample on a shared CI
+      // runner (jest workers in parallel, GC) read 54ms against the 50ms floor
+      // on 2026-12-04 (run 47286963573) for linear code. A pause inflates one
+      // sample; a quadratic regex is slow on every run, so the minimum still
+      // shows it.
       const time = (n: number) => {
         const input = "<style".repeat(n);
-        const start = Date.now();
-        htmlToText(input);
-        return Date.now() - start;
+        let best = Infinity;
+        for (let i = 0; i < 3; i += 1) {
+          const start = Date.now();
+          htmlToText(input);
+          best = Math.min(best, Date.now() - start);
+        }
+        return best;
       };
       const small = time(20000);
       const large = time(80000);

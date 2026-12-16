@@ -78,7 +78,11 @@ export function RcOwnerLedger({ data }: { data: RecoveryData }) {
   const trendKnown = creditedThisMonth !== null && creditedLastMonth !== null;
   const trendDelta = trendKnown ? creditedThisMonth! - creditedLastMonth! : null;
 
-  const statsFloorNote = `At least this much. /credits/stats reads at most ${SERVER_WINDOWS.RECOVERY_STATS} credit rows with no ordering, so a restaurant past that cap has claims outside the figure entirely.`;
+  const statsFloorNote = statsAtFloor
+    ? stats?.capped
+      ? `At least this much. Mudavym read the first ${SERVER_WINDOWS.RECOVERY_STATS.toLocaleString()} claims and stopped, so a house past that has claims outside the figure.`
+      : `At least this much. Mudavym did not say whether it read every claim (it reads at most ${SERVER_WINDOWS.RECOVERY_STATS.toLocaleString()}).`
+    : undefined;
 
   return (
     <section aria-label="Money recovered from vendors" style={{ fontFamily: SANS }}>
@@ -214,7 +218,7 @@ export function RcOwnerLedger({ data }: { data: RecoveryData }) {
                 label="Still owed"
                 title={statsFloorNote}
                 value={statsAtFloor ? `${GE}${fmtMoney(stats.outstanding)}` : fmtMoney(stats.outstanding)}
-                hint={`${GE}${stats.openClaims} open claim${stats.openClaims === 1 ? '' : 's'}${
+                hint={`${statsAtFloor ? GE : ''}${stats.openClaims} open claim${stats.openClaims === 1 ? '' : 's'}${
                   stats.oldestOpenDays != null ? `, oldest ${stats.oldestOpenDays}d` : ''
                 }`}
               />

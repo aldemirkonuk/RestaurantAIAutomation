@@ -59,6 +59,7 @@ updated: 2026-08-24
   - [[access-control-tenant-isolation-charter|Access Control & Tenant Isolation]]
   - [[perimeter-ingress-integrity-charter|Perimeter & Ingress Integrity]]
   - [[ai-surface-security-charter|AI Surface Security]]
+  - Audits: [2026-12-04 security audit, findings register](../01-org/intelligence/security/audits/2026-12-04-security-audit.md)
 - **[[analytics-bi-charter|analytics-bi]]** — 3 teams
   - [[analytics-engine-charter|Analytics Engine (Decision Science)]]
   - [[insight-narrative-generation-charter|Insight & Narrative Generation]]

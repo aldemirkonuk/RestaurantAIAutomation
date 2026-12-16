@@ -26,7 +26,6 @@ import hashlib
 import json
 import logging
 import re
-import ssl
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from enum import Enum
@@ -35,11 +34,10 @@ from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import urljoin, urlparse
 from urllib.robotparser import RobotFileParser
 
-import aiohttp
-
 from services.vlm_extraction_service import get_gemini_crawler_extractor
 from services.claude_vision_extractor import get_claude_vision_extractor
 from services.log_safety import sanitize_for_log
+from utils.safe_fetch import fetch_response, playwright_route_guard
 
 try:
     from playwright.async_api import async_playwright
@@ -47,6 +45,9 @@ except ImportError:
     async_playwright = None  # type: ignore[assignment]
 
 logger = logging.getLogger(__name__)
+
+# Menu PDFs: generous, but bounded so a hostile link cannot exhaust memory.
+_MAX_PDF_BYTES = 25 * 1024 * 1024
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 CRAWL_CACHE_DIR = PROJECT_ROOT / "datasets" / "scraped" / "menus"
@@ -205,6 +206,9 @@ class WebCrawlerService:
                     "Chrome/120.0.0.0 Safari/537.36"
                 ),
             )
+            # Crawled links are attacker-influenced: refuse private/link-local
+            # targets on every request and redirect hop (AI-05).
+            await context.route("**/*", playwright_route_guard)
             page = await context.new_page()
 
             try:
@@ -871,7 +875,7 @@ class WebCrawlerService:
         result.image_menu_detected = True
 
     async def _download_pdf(self, context, pdf_url: str) -> Optional[bytes]:
-        """Download a PDF file. Tries Playwright first, falls back to aiohttp."""
+        """Download a PDF file. Tries Playwright first, falls back to a guarded direct fetch."""
         # Try Playwright inline navigation
         try:
             page = await context.new_page()
@@ -884,24 +888,23 @@ class WebCrawlerService:
         except Exception as e:
             logger.debug(f"PDF Playwright download failed for {pdf_url}: {e}")
 
-        # Fallback: aiohttp direct download (handles Content-Disposition: attachment)
+        # Fallback: direct download (handles Content-Disposition: attachment).
+        # Goes through the SSRF guard with normal TLS verification; the old
+        # path disabled certificate checks entirely (AI-05).
         try:
-            ssl_ctx = ssl.create_default_context()
-            ssl_ctx.check_hostname = False
-            ssl_ctx.verify_mode = ssl.CERT_NONE
-            headers = {
-                "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36"
-            }
-            async with aiohttp.ClientSession(headers=headers) as session:
-                async with session.get(
-                    pdf_url, ssl=ssl_ctx, timeout=aiohttp.ClientTimeout(total=20)
-                ) as resp:
-                    if resp.status == 200:
-                        body = await resp.read()
-                        if body[:4] == b"%PDF":
-                            return body
+            resp = await fetch_response(
+                pdf_url,
+                timeout=20.0,
+                max_bytes=_MAX_PDF_BYTES,
+                headers={
+                    "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36"
+                },
+            )
+            body = resp.content
+            if body[:4] == b"%PDF":
+                return body
         except Exception as e:
-            logger.debug(f"PDF aiohttp download failed for {pdf_url}: {e}")
+            logger.debug(f"PDF direct download failed for {pdf_url}: {e}")
 
         return None
 

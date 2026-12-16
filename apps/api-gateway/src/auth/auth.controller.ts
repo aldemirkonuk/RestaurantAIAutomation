@@ -16,6 +16,7 @@ import {
   BadRequestException,
   GoneException,
   Optional,
+  UnauthorizedException,
 } from "@nestjs/common";
 import { AuthService, LoginCredentials } from "./auth.service";
 import { JwtAuthGuard } from "./guards/jwt-auth.guard";
@@ -56,6 +57,7 @@ import {
   signInDeviceSecret,
 } from "../common/rate-limit/sign-in-device";
 import { ConfigService } from "@nestjs/config";
+import { logAuthFailure } from "./auth-failure-log";
 import { Request } from "express";
 import { devBypassAllowed, devBypassEnvEnabled } from "./dev-bypass.util";
 
@@ -79,19 +81,32 @@ export class AuthController {
   // many addresses as a caller has (QA round 14).
   @RateLimit({ limit: 10, windowSeconds: 60, accountField: "email" })
   @HttpCode(HttpStatus.OK)
-  async login(@Body() credentials: LoginCredentials) {
-    this.logger.log(`Login attempt: ${credentials.email}`);
-    const tokens = await this.authService.login(credentials);
-    // Known-device token (rate-limit/sign-in-device.ts); a valid one sent in
-    // keeps its device id.
+  async login(@Body() credentials: LoginCredentials, @Req() req: Request) {
+    // No "Login attempt: <email>" line any more (F-05): it put every typed
+    // address in stdout in clear and said nothing about failure. The service
+    // logs each refusal, structured, with a fingerprint instead.
+    //
+    // Known-device token (rate-limit/sign-in-device.ts): read once, here, and
+    // handed to the service too, so a device that has signed in before has a
+    // backoff of its own (login-backoff.ts) as well as a rate bucket of its own.
     const secret = signInDeviceSecret(
       this.config?.get<string>("JWT_SECRET") ?? process.env.JWT_SECRET,
     );
-    const folded = foldAccount(String(credentials.email ?? ""));
+    const folded = foldAccount(String(credentials?.email ?? ""));
+    const knownDevice = readSignInDevice(
+      secret,
+      credentials?.signInDevice,
+      folded,
+    );
+    const tokens = await this.authService.login(credentials, {
+      ip: clientAddress(req),
+      deviceId: knownDevice,
+    });
+    // A valid one sent in keeps its device id.
     const signInDevice = issueSignInDevice(
       secret,
       folded,
-      readSignInDevice(secret, credentials.signInDevice, folded) ?? undefined,
+      knownDevice ?? undefined,
     );
     return {
       success: true,
@@ -251,8 +266,28 @@ export class AuthController {
   // the person's; the new pair then names no house (ADR 0164, R5).
   @Public()
   @Post("refresh")
-  async refresh(@Body() body: { refreshToken: string }) {
-    const tokens = await this.authService.refreshAccessToken(body.refreshToken);
+  async refresh(@Body() body: { refreshToken: string }, @Req() req: Request) {
+    let tokens;
+    try {
+      tokens = await this.authService.refreshAccessToken(body.refreshToken);
+    } catch (err) {
+      // F-05: a refused refresh left no line. Logged here, not in the service,
+      // so the session logic of refreshAccessToken stays untouched. Only a 401
+      // is an auth failure; a read that failed (503) is not.
+      if (err instanceof UnauthorizedException) {
+        const r: any = err.getResponse();
+        logAuthFailure(
+          this.logger,
+          {
+            route: "refresh",
+            reason: typeof r === "string" ? r : (r?.code ?? r?.message ?? "refused"),
+            ip: clientAddress(req),
+          },
+          "",
+        );
+      }
+      throw err;
+    }
 
     return {
       success: true,
@@ -548,9 +583,16 @@ export class AuthController {
   // carries sign-in's limit: 10 a minute per address, and 10 a minute per
   // account however many addresses the tries come from (merge train B2 gate).
   @RateLimit({ limit: 10, windowSeconds: 60, accountField: "email" })
-  async registerRestaurant(@Body() dto: RegisterRestaurantDto) {
-    this.logger.log(`Path B house attempt: ${dto.email}`);
-    const tokens = await this.authService.registerRestaurant(dto);
+  async registerRestaurant(
+    @Body() dto: RegisterRestaurantDto,
+    @Req() req: Request,
+  ) {
+    // No typed email in the log (F-05, as on /auth/login); a refusal is logged
+    // by the service, fingerprinted. The password check here shares sign-in's
+    // backoff (AuthService#passwordCheckWithBackoff).
+    const tokens = await this.authService.registerRestaurant(dto, {
+      ip: clientAddress(req),
+    });
     // `tokens` is the session pair and the `restaurantId` of the house just opened.
     // There is no `verificationMail`: the address was verified before this door opens.
     return {

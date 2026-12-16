@@ -8,7 +8,6 @@
  * stylesheet, not two.
  */
 
-const LINK_ID = 'mudavym-fraunces';
 
 export const SERIF = '"Fraunces", Georgia, "Times New Roman", serif';
 export const SANS = '"DM Sans", "Plus Jakarta Sans", system-ui, sans-serif';
@@ -16,16 +15,8 @@ export const MONO = '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, mono
 
 export const EM = '—';
 
-export function ensureFraunces(): void {
-  if (typeof document === 'undefined') return;
-  if (document.getElementById(LINK_ID)) return;
-  const link = document.createElement('link');
-  link.id = LINK_ID;
-  link.rel = 'stylesheet';
-  link.href =
-    'https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..680;1,9..144,300..680&display=swap';
-  document.head.appendChild(link);
-}
+/** Fraunces is self-hosted (mudavym.css @font-face, decision 0149 row 9); nothing is fetched here. Kept so callers need no change. */
+export function ensureFraunces(): void {}
 
 /**
  * "3 minutes ago" / "yesterday, 14:02" / "9 Sep" — a relative-enough reading
