@@ -35,6 +35,7 @@ import { useAuth } from '../../../contexts/AuthContext';
 import { EM, MONO, SANS, failedReadWords, fmtWhen, managesHouse } from './cm-format';
 import { IntakeHealthSheet } from './IntakeHealthSheet';
 import { FadeAway, MailMotionStyles, enterDelay, prefersReducedMotion, useArriveFocus, useEnteringKeys, useViewPlace } from './mail-motion';
+import { MailAddressFilter, addressEmptyWords } from './MailAddressFilter';
 import { PersonHeldBy } from './PersonHeldBy';
 import type { LetterFacts } from './MailThread';
 import { CODE_HOLD_PANEL_PX, CodeHold, loaders, warmMailSetup, warmMailThread, whoSlotPx } from './mail-code';
@@ -92,6 +93,7 @@ import {
   type TestArrival,
 } from './mail-format';
 import {
+  useMailAddresses,
   useMailIntake,
   useMailListsFollowSummary,
   useMailLookAhead,
@@ -644,6 +646,7 @@ function People({
   waitingOnly,
   awaiting = false,
   mine = false,
+  address = '',
   kind,
   readsEverything,
   canReply,
@@ -667,6 +670,8 @@ function People({
   awaiting?: boolean;
   /** Only the people one of whose threads the reader has (r112 mail-fix, g2). */
   mine?: boolean;
+  /** Only the people who wrote to this address of the house, '' for every address (r115 g6). */
+  address?: string;
   /** Which kind of conversation the list is narrowed to. */
   kind: MailKindFilter;
   /** The house said yes to reading every conversation. */
@@ -687,12 +692,12 @@ function People({
   /** Which kinds the house holds stored mail from, so the scope line can speak for the rows. */
   onStoredKinds: (kinds: string[] | null) => void;
 }) {
-  const q = useMailPeople(waitingOnly, search, kind, awaiting, mine);
+  const q = useMailPeople(waitingOnly, search, kind, awaiting, mine, address);
   const lookAhead = useMailLookAhead();
   const pages = q.data?.pages ?? [];
   // The gateway filters by kind; the same narrowing here keeps an older gateway, which ignores `kind`, right.
   const people = pages.flatMap((p) => p.people).filter((p) => kind === 'all' || mailKindOf(p) === kind);
-  const listIdentity = `${kind}|${waitingOnly ? 'w' : awaiting ? 'n' : mine ? 'm' : 'a'}|${search}`;
+  const listIdentity = `${kind}|${waitingOnly ? 'w' : awaiting ? 'n' : mine ? 'm' : 'a'}|${address}|${search}`;
   const ready = Boolean(q.data) && !q.isPlaceholderData;
   const entering = useEnteringKeys(
     people.map((p) => p.key),
@@ -709,7 +714,7 @@ function People({
   }, [storedKey, onStoredKinds]);
   const house = useHouse();
   // Remember the unfiltered first-page count so the next cold load draws that many bars: a kind's page is shorter.
-  const settled = Boolean(q.data) && !q.isPlaceholderData && !waitingOnly && !awaiting && !mine && !search && kind === 'all';
+  const settled = Boolean(q.data) && !q.isPlaceholderData && !waitingOnly && !awaiting && !mine && !address && !search && kind === 'all';
   const firstPageCount = pages[0]?.people.length ?? 0;
   useEffect(() => {
     if (settled) rememberRowCount(house, firstPageCount);
@@ -741,6 +746,10 @@ function People({
         </p>
       ) : !q.data ? (
         <PeoplePlaceholder rows={readLastRowCount(house)} heldHeight={readLastListHeight(house)} />
+      ) : people.length === 0 && address && !(kind !== 'all' && q.hasNextPage) ? (
+        <p data-testid="people-empty-address" role="status" style={{ margin: 0, fontSize: 12.5, color: 'var(--ink-2, #4F473C)', maxWidth: '68ch', overflowWrap: 'anywhere' }}>
+          {addressEmptyWords(address, { search, narrowed: waitingOnly || awaiting || mine || kind !== 'all' })}
+        </p>
       ) : people.length === 0 && search ? (
         <p data-testid="search-empty" role="status" style={{ margin: 0, fontSize: 12.5, color: 'var(--ink-2, #4F473C)', maxWidth: '68ch', overflowWrap: 'anywhere' }}>
           {searchEmptyWords(search, { waitingOnly, on })}{' '}
@@ -1020,6 +1029,10 @@ export function MailTab({
   const awaiting = show === 'awaiting' && canReply;
   // r112 mail-fix (g2): staff hold no threads, and the gateway refuses them Mine (403).
   const mine = show === 'mine' && canReply;
+  // r115 g6: one of the house's addresses. Held to the list just read, so another house's never carries over.
+  const addressesQ = useMailAddresses(canReply);
+  const [chosenAddress, setChosenAddress] = useState('');
+  const address = canReply && addressesQ.data?.addresses.some((a) => a.address === chosenAddress) ? chosenAddress : '';
   const [storedKinds, setStoredKinds] = useState<string[] | null>(null);
   const [kind, setKind] = useState<MailKindFilter>('all');
   const readAll = useReadAllGrants(canReply);
@@ -1409,6 +1422,7 @@ export function MailTab({
                 {f.label}
               </Chip>
             ))}
+            {canReply && <MailAddressFilter q={addressesQ} address={address} onAddress={setChosenAddress} />}
           </div>
           <ReadScope canAnswer={canReply} inboxSwitchedOff={mailboxDoor.state === 'switched_off'} storedKinds={storedKinds} />
           {/* r112 g3: the caller's own due reminders top the "No answer yet" view. */}
@@ -1430,6 +1444,7 @@ export function MailTab({
             waitingOnly={waitingOnly}
             awaiting={awaiting}
             mine={mine}
+            address={address}
             kind={kind}
             readsEverything={readAll.reads}
             canReply={canReply}

@@ -60,8 +60,8 @@ export function useHouse(): string {
 
 export const mailKeys = {
   summary: (house: string) => ['mail-summary', house] as const,
-  people: (house: string, waitingOnly: boolean, search = '', kind: MailKindFilter = 'all', awaiting = false, mine = false) =>
-    ['mail-people', house, waitingOnly, search, kind, awaiting, mine] as const,
+  people: (house: string, waitingOnly: boolean, search = '', kind: MailKindFilter = 'all', awaiting = false, mine = false, address = '') =>
+    ['mail-people', house, waitingOnly, search, kind, awaiting, mine, address] as const,
   threads: (house: string, withKey: string) => ['mail-threads', house, withKey] as const,
   thread: (house: string, key: string, withKey: string) => ['mail-thread', house, key, withKey] as const,
 };
@@ -85,8 +85,11 @@ async function fetchPeoplePage(
   after: string | null,
   awaiting = false,
   mine = false,
+  address = '',
 ) {
   const params: Record<string, string> = {};
+  // r115 g6: only the people with a letter that came to this address of the house; also filtered in SQL.
+  if (address) params.address = address;
   // r112 mail-fix (g2): only the people one of whose threads the reader has; the gateway filters in SQL.
   if (mine) params.mine = '1';
   if (waitingOnly) params.waiting = '1';
@@ -119,14 +122,14 @@ async function fetchThreadPage(key: string, withKey: string | null | undefined, 
  * letters leave a gap is marked stale and read whole when next shown, as before.
  */
 async function refreshHead(qc: QueryClient, queryKey: readonly unknown[]): Promise<void> {
-  const [root, , a, b, c, d] = queryKey as [string, string, unknown, unknown, unknown, unknown];
+  const [root, , a, b, c, d, , address] = queryKey as [string, string, unknown, unknown, unknown, unknown, unknown, unknown];
   const stale = () => void qc.invalidateQueries({ queryKey, exact: true });
   const cur = qc.getQueryData<InfiniteData<unknown, string | null>>(queryKey);
   if (!cur || cur.pages.length === 0) return stale();
   if (root === 'mail-people') {
-    // A page 1 of a filtered list (waiting, a search, a kind, or awaiting an answer, r108 g7) cannot be
+    // A page 1 of a filtered list (waiting, a search, a kind, awaiting an answer, r108 g7, or one address, r115 g6) cannot be
     // folded in: a row that stopped matching is absent from it and would stay. Only the unfiltered list merges.
-    if (a === true || b !== '' || (c ?? 'all') !== 'all' || d === true) return stale();
+    if (a === true || b !== '' || (c ?? 'all') !== 'all' || d === true || Boolean(address)) return stale();
     const fresh = await fetchPeoplePage(a as boolean, b as string, (c as MailKindFilter) ?? 'all', null, false);
     if (headWentBack(cur as InfiniteData<MailPeoplePage, string | null>, fresh)) return stale();
     qc.setQueryData<InfiniteData<MailPeoplePage, string | null>>(queryKey, (now) => (now ? mergePeopleHead(now, fresh) : now));
@@ -199,9 +202,10 @@ export function useMailListsFollowSummary(summary: MailSummary | null | undefine
  * a kind or a show the read is pending, not a stand-in. The list it lends is a
  * real earlier read (scripts/check_no_seeded_defaults.py S2), never a seed.
  */
-function keepPreviousDataWithinShow(kind: MailKindFilter, awaiting: boolean, mine: boolean) {
+function keepPreviousDataWithinShow(kind: MailKindFilter, awaiting: boolean, mine: boolean, address: string) {
   return <T>(previous: T | undefined, previousQuery?: { queryKey: readonly unknown[] }): T | undefined =>
-    previousQuery?.queryKey[4] === kind && previousQuery?.queryKey[5] === awaiting && previousQuery?.queryKey[6] === mine
+    previousQuery?.queryKey[4] === kind && previousQuery?.queryKey[5] === awaiting && previousQuery?.queryKey[6] === mine &&
+    previousQuery?.queryKey[7] === address
       ? keepPreviousData(previous)
       : undefined;
 }
@@ -212,17 +216,28 @@ function keepPreviousDataWithinShow(kind: MailKindFilter, awaiting: boolean, min
  * searches, so a person past the first page is found too. While a new term
  * is read, the last list stays on screen instead of "Reading the mail…".
  */
-export function useMailPeople(waitingOnly: boolean, search = '', kind: MailKindFilter = 'all', awaiting = false, mine = false) {
+export function useMailPeople(waitingOnly: boolean, search = '', kind: MailKindFilter = 'all', awaiting = false, mine = false, address = '') {
   const house = useHouse();
   return useInfiniteQuery<MailPeoplePage>({
-    queryKey: mailKeys.people(house, waitingOnly, search, kind, awaiting, mine),
+    queryKey: mailKeys.people(house, waitingOnly, search, kind, awaiting, mine, address),
     initialPageParam: null as string | null,
-    placeholderData: keepPreviousDataWithinShow(kind, awaiting, mine),
-    queryFn: ({ pageParam }) => fetchPeoplePage(waitingOnly, search, kind, pageParam ? String(pageParam) : null, awaiting, mine),
+    placeholderData: keepPreviousDataWithinShow(kind, awaiting, mine, address),
+    queryFn: ({ pageParam }) => fetchPeoplePage(waitingOnly, search, kind, pageParam ? String(pageParam) : null, awaiting, mine, address),
     getNextPageParam: (last) => last.next ?? undefined,
     enabled: Boolean(house),
     staleTime: 15_000,
     refetchInterval: MAIL_LIST_FALLBACK_MS,
+  });
+}
+
+/** GET /mail/addresses: the house's addresses a letter has come to (r115 g6). Owners and managers only. */
+export function useMailAddresses(enabled: boolean) {
+  const house = useHouse();
+  return useQuery<{ addresses: Array<{ address: string; lastAt: string }> }>({
+    queryKey: ['mail-addresses', house],
+    queryFn: async () => (await apiClient.get<{ addresses: Array<{ address: string; lastAt: string }> }>('/mail/addresses')).data,
+    enabled: Boolean(house) && enabled,
+    staleTime: 60_000,
   });
 }
 
