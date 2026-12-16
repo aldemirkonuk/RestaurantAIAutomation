@@ -18,6 +18,8 @@ declare
   out jsonb;
   kept jsonb;
   n int;
+  r text;
+  w text;
 begin
   -- P1: browser roles cannot run it, PUBLIC included; the gateway can.
   if has_function_privilege('anon', f, 'EXECUTE') or has_function_privilege('authenticated', f, 'EXECUTE') then
@@ -132,8 +134,10 @@ begin
   if (select count(*) from public.master_wine_library where id = any(mw)) <> 7 then
     raise exception 'T3: a library wine was removed';
   end if;
-  if (select taken_back_by from public.goods_imports where id = imp) is distinct from who then
-    raise exception 'T3: the sheet does not say who took it back';
+  if (select taken_back_by from public.goods_imports where id = imp) is distinct from who
+     or (select removed_goods from public.goods_imports where id = imp) is distinct from
+        array(select x from unnest(array[g[1], g[7]]) x order by x) then
+    raise exception 'T3: the sheet does not say who took it back, or which goods went';
   end if;
 
   -- T4: a sheet is taken back once.
@@ -173,7 +177,63 @@ begin
     raise exception 'T7: a later reference did not keep the good: %', out;
   end if;
 
-  raise notice 'take_back_goods_import: P1-P3 M1 T1-T7 passed';
+  if (select taken_back_at from public.goods_imports where id = imp) is not null then
+    raise exception 'T7: a sheet from which nothing was removed is marked as taken back';
+  end if;
+  -- and once the cause is gone the same sheet can be taken back.
+  delete from public.r115_later_reference;
+  out := public.take_back_goods_import(imp, h_a, who);
+  if jsonb_array_length(out -> 'removed') <> 1 then
+    raise exception 'T7: the sheet could not be taken back once nothing used its good: %', out;
+  end if;
+
+  -- T8: nine goods, each met by a link with no foreign key or by a row only
+  -- the system writes. `w` is why it stays, or 'gone'.
+  insert into public.goods_imports (restaurant_id, actor_user_id, file_name) values (h_a, who, 'third.csv') returning id into imp;
+  g := '{}';
+  for i in 1..9 loop
+    insert into public.master_wine_library (wine_id, name, primary_type)
+      values ('r115-t8-' || i, 'T8 wine ' || i, 'wine') returning id into other;
+    insert into public.restaurant_inventory (restaurant_id, master_wine_id, stock_live, threshold_min, is_active, wine_name, import_id)
+      values (h_a, other, 0, 2, true, 'T8 wine ' || i, imp) returning id into other;
+    g := g || other;
+  end loop;
+  -- 1: the low-stock sweep noted it.
+  insert into public.inventory_alert_state (inventory_id, restaurant_id) values (g[1], h_a);
+  -- 2: a menu line is made of it.
+  insert into public.restaurant_menus (restaurant_id, name) values (h_a, 'T8 menu') returning id into other;
+  insert into public.menu_items (menu_id, restaurant_id, name, inventory_item_id) values (other, h_a, 'T8 line', g[2]);
+  -- 3: put in a storage zone (a text column called wine_id).
+  insert into public.storage_locations (restaurant_id, name, capacity_bottles) values (h_a, 'T8 rack', 12) returning id into other;
+  insert into public.wine_location_mappings (restaurant_id, location_id, wine_id) values (h_a, other, g[3]::text);
+  -- 4: linked to a till item on its own row.
+  update public.restaurant_inventory set toast_item_guid = 'toast-t8' where id = g[4];
+  -- 5-7: the till matcher's guess is waiting, refused, applied.
+  insert into public.pos_catalog_match_proposals (restaurant_id, source, external_item_id, item_name, candidate_inventory_id, match_method, status)
+    values (h_a, 'simpos', 't8-5', 'T8 5', g[5], 'trigram', 'pending'), (h_a, 'simpos', 't8-6', 'T8 6', g[6], 'trigram', 'rejected'),
+           (h_a, 'simpos', 't8-7', 'T8 7', g[7], 'trigram', 'auto_applied');
+  -- 8: the sweep noted it AND a line uses it. 9: nothing.
+  insert into public.inventory_alert_state (inventory_id, restaurant_id) values (g[8], h_a);
+  insert into public.menu_items (menu_id, restaurant_id, name, inventory_item_id)
+    select m.id, h_a, 'T8 line 8', g[8] from public.restaurant_menus m where m.name = 'T8 menu' and m.restaurant_id = h_a;
+
+  out := public.take_back_goods_import(imp, h_a, who);
+  for i in 1..9 loop
+    w := (array['gone', 'menu_items', 'wine_location_mappings', 'till', 'gone', 'gone',
+                'pos_catalog_match_proposals', 'menu_items', 'gone'])[i];
+    select coalesce((select k ->> 'why' from jsonb_array_elements(out -> 'kept') k where k ->> 'id' = g[i]::text),
+                    (select 'gone' from jsonb_array_elements(out -> 'removed') k where k ->> 'id' = g[i]::text), 'neither') into r;
+    if r is distinct from w then raise exception 'T8: good % expected %, got %', i, w, r; end if;
+    if exists (select 1 from public.restaurant_inventory where id = g[i]) <> (w <> 'gone') then
+      raise exception 'T8: good % is not where the answer says', i;
+    end if;
+  end loop;
+  if exists (select 1 from public.inventory_alert_state where inventory_id = g[1])
+     or not exists (select 1 from public.inventory_alert_state where inventory_id = g[8]) then
+    raise exception 'T8: the sweep''s note must go with a removed good and stay with a kept one';
+  end if;
+
+  raise notice 'take_back_goods_import: P1-P3 M1 T1-T8 passed';
 end $$;
 
 rollback;
