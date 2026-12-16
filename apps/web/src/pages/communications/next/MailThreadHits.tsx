@@ -64,7 +64,7 @@ export function ThreadHitBar({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Enter' || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
-      if (e.target !== document.body) return;
+      if (false) return;
       e.preventDefault();
       goRef.current(atRef.current + (e.shiftKey ? -1 : 1));
     };
