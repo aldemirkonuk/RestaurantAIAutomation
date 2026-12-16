@@ -38,7 +38,7 @@ const ENGINEERING =
 
 function service(opts: { key?: string; modelError?: Error }) {
   const config = { get: (k: string) => (k === "ANTHROPIC_API_KEY" ? opts.key : undefined) };
-  const modelClient = {
+  const fakeModel = {
     call: jest.fn(async () => {
       if (opts.modelError) throw opts.modelError;
       return { content: [{ type: "text", text: "{}" }] };
@@ -47,22 +47,22 @@ function service(opts: { key?: string; modelError?: Error }) {
   const svc = new VendorPageExtractorService(
     config as any,
     {} as any,
-    modelClient as any,
+    fakeModel as any,
     {} as any,
   );
   const warn = jest.spyOn((svc as any).logger, "warn").mockImplementation(() => undefined);
-  return { svc, warn, modelClient };
+  return { svc, warn, fakeModel };
 }
 
 describe("vendor page reader: switched off or failing, in the house's words", () => {
   it("no model switched on: the house reads 'not switched on here yet', the log keeps the variable", async () => {
-    const { svc, warn, modelClient } = service({ key: undefined });
+    const { svc, warn, fakeModel } = service({ key: undefined });
     const r = await svc.extractFromUrl({ url: "https://vendor.example/wines", dryRun: true });
     expect(r.fetched).toBe(true);
     expect(r.skippedReason).toBe(PRICE_READER_OFF);
     expect(r.skippedReason).toMatch(/not switched on here yet/);
     expect(r.skippedReason).not.toMatch(ENGINEERING);
-    expect(modelClient.call).not.toHaveBeenCalled();
+    expect(fakeModel.call).not.toHaveBeenCalled();
     expect(warn.mock.calls.flat().join(" ")).toMatch(/ANTHROPIC_API_KEY/);
   });
 

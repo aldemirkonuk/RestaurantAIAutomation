@@ -12,11 +12,11 @@ import {
  */
 describe("inbound responder: no model switched on, in the house's words", () => {
   it("returns REPLY_DRAFTER_OFF, logs the variable, and never calls a model", async () => {
-    const modelClient = { call: jest.fn() };
+    const fakeModel = { call: jest.fn() };
     const service = new InboundResponderService(
       { get: () => undefined } as any,
       {} as any,
-      modelClient as any,
+      fakeModel as any,
       {} as any,
       {} as any,
     );
@@ -36,6 +36,6 @@ describe("inbound responder: no model switched on, in the house's words", () => 
     expect(r.reason).toMatch(/not switched on here yet/);
     expect(r.reason).not.toMatch(/ANTHROPIC|API[\s_-]?KEY|not configured/i);
     expect(warn.mock.calls.flat().join(" ")).toMatch(/ANTHROPIC_API_KEY/);
-    expect(modelClient.call).not.toHaveBeenCalled();
+    expect(fakeModel.call).not.toHaveBeenCalled();
   });
 });
