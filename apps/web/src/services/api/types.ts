@@ -258,6 +258,22 @@ export interface GoodsImportTakeBack {
   kept: Array<{ id: string; name: string | null; why: string }>;
 }
 
+/** r115: one sheet of the last 7 days, as GET /goods-imports lists it. */
+export interface RecentSheet {
+  id: string;
+  fileName: string | null;
+  createdAt: string;
+  /** Goods of this sheet still on the house's list. */
+  goods: number;
+  /** The first three of them. */
+  names: Array<string | null>;
+  takenBackAt: string | null;
+  /** How many goods went when it was taken back. */
+  removed: number;
+  /** Whether it can be taken back now. */
+  open: boolean;
+}
+
 export interface ToastMappingRequest {
   inventoryId: string;
   toastItemGuid: string;

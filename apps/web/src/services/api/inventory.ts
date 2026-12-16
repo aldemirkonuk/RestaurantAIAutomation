@@ -15,6 +15,7 @@ import type {
   BulkCreateInventoryRequest,
   BulkCreateInventoryResult,
   GoodsImportTakeBack,
+  RecentSheet,
 } from './types';
 
 const INVENTORY_PATH = '/inventory';
@@ -246,6 +247,16 @@ export async function takeBackGoodsImport(importId: string): Promise<GoodsImport
     `/goods-imports/${encodeURIComponent(importId)}/take-back`
   );
   return response.data;
+}
+
+/**
+ * r115: the sheets this house brought in over the last 7 days, newest first.
+ * An answer that is not a list throws: it is a failed read, not "no sheets".
+ */
+export async function fetchRecentSheets(): Promise<RecentSheet[]> {
+  const response = await apiClient.get<{ sheets?: RecentSheet[] }>('/goods-imports');
+  if (!Array.isArray(response.data?.sheets)) throw new Error('The sheets could not be read');
+  return response.data.sheets;
 }
 
 /**

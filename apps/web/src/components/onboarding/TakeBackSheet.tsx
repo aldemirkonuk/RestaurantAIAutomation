@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { HoldToApprove } from '../mudavym/HoldToApprove'
-import { takeBackGoodsImport } from '../../services/api/inventory'
+import { fetchRecentSheets, takeBackGoodsImport } from '../../services/api/inventory'
 import { getErrorMessage, getErrorStatus } from '../../services/api/client'
 import type { GoodsImportTakeBack } from '../../services/api/types'
 
@@ -11,11 +11,13 @@ import type { GoodsImportTakeBack } from '../../services/api/types'
  * named with why. Hold to confirm (HoldToApprove: under reduced motion it is
  * a two-step confirm with no fill). Motion here: none; nothing animates out.
  *
- * r115 walk: a refusal that holding again cannot change (already taken back,
- * too old, not this account's to do) is said in the gateway's words and the
- * control goes. A dropped connection is never told as "nothing was removed":
- * the sheet may have gone. Vendors added from the sheet are not goods, so the
- * take-back leaves them, and says so.
+ * r115 walk: a refusal that holding again cannot change (too old, not this
+ * account's to do) is said in the gateway's words and the control goes. When
+ * the answer is lost, the house's list of recent sheets is read: it says
+ * whether the sheet went, and only what it cannot say is called unknown. The
+ * hold then sends only what is left. A sheet from which nothing went can be
+ * tried again. Vendors added from the sheet are not goods, so the take-back
+ * leaves them, and says so.
  */
 
 /** A kept good's reason, in the house's words. Unknown tables say "in use". */
@@ -30,10 +32,15 @@ export function keptWhy(why: string): string {
     case 'inventory_transactions':
     case 'inventory_events':
       return 'holds stock'
+    case 'menu_items':
+      return 'on the menu'
+    case 'wine_location_mappings':
+      return 'placed in a storage zone'
     case 'on the menu':
     case 'house_price_locks':
     case 'pricing_analyses':
       return 'its price was set since'
+    case 'till':
     case 'pos_item_mappings':
     case 'toast_item_mappings':
     case 'sku_mappings':
@@ -64,66 +71,99 @@ const ALREADY = /already taken back/i
 /** An answer that holding again cannot change; anything else may be tried again. */
 const SETTLED = [403, 404, 409]
 
+/** What became of one sheet. `kept` is null when only the list could say, and it gives no reasons. */
+interface Went {
+  removed: number
+  stay: number
+  kept: GoodsImportTakeBack['kept'] | null
+}
+
 export function TakeBackSheet({ importIds, vendorsAdded = [] }: { importIds: string[]; vendorsAdded?: string[] }) {
-  const [done, setDone] = useState<GoodsImportTakeBack | null>(null)
-  const [notes, setNotes] = useState<string[]>([])
-  const [refused, setRefused] = useState<string | null>(null)
+  const [went, setWent] = useState<Record<string, Went>>({})
+  /** Sheets there is nothing more to ask about. The hold sends only the others. */
+  const [settled, setSettled] = useState<string[]>([])
+  const [refused, setRefused] = useState<string[]>([])
+  const [alert, setAlert] = useState<string | null>(null)
+  const [turn, setTurn] = useState(0)
   const answerRef = useRef<HTMLDivElement | null>(null)
-  // The hold goes when nothing is left to hold for, so its focus moves to the answer.
-  const ended = refused !== null || (done !== null && done.removed.length === 0)
+  const left = importIds.filter((id) => !settled.includes(id))
+  const answers = importIds.flatMap((id) => went[id] ?? [])
+  const gone = answers.reduce((n, a) => n + a.removed, 0)
+  const sealed = left.length === 0 && gone > 0 && refused.length === 0
+  // A hold seals for good, so one that did not finish the job is put back
+  // fresh (`turn` is its key) and the focus goes to what is said about it.
   useEffect(() => {
-    if (ended) answerRef.current?.focus()
-  }, [ended])
+    if (turn > 0) answerRef.current?.focus()
+  }, [turn])
 
   const takeBack = async () => {
-    const all: GoodsImportTakeBack = { removed: [], kept: [] }
-    let went = 0
-    let already: string | null = null
-    let no: string | null = null
-    let lost = false
-    for (const id of importIds) {
+    const answered: Record<string, Went> = {}
+    const closed: string[] = []
+    const no: string[] = []
+    /** No answer, or "already": the list of sheets says which it was. */
+    const ask: Array<{ id: string; already: string | null; said: string | null }> = []
+    for (const id of left) {
       try {
         const out = await takeBackGoodsImport(id)
-        all.removed.push(...out.removed)
-        all.kept.push(...out.kept)
-        went += 1
+        answered[id] = { removed: out.removed.length, stay: out.kept.length, kept: out.kept }
+        // Nothing went, so the gateway did not mark it: it can be tried again.
+        if (out.removed.length > 0) closed.push(id)
       } catch (cause) {
         const status = getErrorStatus(cause)
-        if (status === 409 && ALREADY.test(getErrorMessage(cause))) already ??= getErrorMessage(cause)
-        else if (status !== null && SETTLED.includes(status)) no ??= getErrorMessage(cause)
-        else lost = true
+        const words = getErrorMessage(cause)
+        if (status === 409 && ALREADY.test(words)) ask.push({ id, already: words, said: null })
+        else if (status !== null && SETTLED.includes(status)) {
+          closed.push(id)
+          no.push(words)
+        } else ask.push({ id, already: null, said: status === 503 || status === 429 ? words : null })
       }
     }
-    if (went === 0) {
-      // Unknown, or a server fault: the hold stays, and holding again finds out.
-      if (lost) throw new Error('not confirmed')
-      setRefused(no ?? already ?? 'This sheet could not be taken back.')
-      return
+    let said: string | null = null
+    if (ask.length > 0) {
+      const sheets = await fetchRecentSheets().catch(() => null)
+      const part = importIds.length > 1
+      const the = part ? 'part of the sheet' : 'the sheet'
+      for (const { id, already, said: words } of ask) {
+        const sheet = sheets?.find((s) => s.id === id)
+        if (sheet && !sheet.open) {
+          answered[id] = { removed: sheet.removed, stay: sheet.goods, kept: null }
+          closed.push(id)
+        } else if (already) {
+          closed.push(id)
+          no.push(already)
+        } else if (sheet?.takenBackAt) {
+          answered[id] = { removed: sheet.removed, stay: 0, kept: null }
+          said ??= 'More goods of it came in after it was taken back. Hold again to take those back too.'
+        } else if (sheet) {
+          said ??= `So far ${the} has not been taken back.${words ? ` ${words}` : ''} Hold again to take it back.`
+        } else {
+          said = `We could not tell whether ${the} was taken back. Hold again: if it already was, this will say so.`
+        }
+      }
     }
-    setNotes([
-      ...(already ? ['Part of the sheet had already been taken back.'] : []),
-      ...(no ? [`Part of the sheet could not be taken back (${no}). Its goods stay; remove them on Inventory.`] : []),
-      ...(lost ? ['We could not tell whether part of the sheet was taken back. Look on Inventory.'] : []),
-    ])
-    setDone(all)
+    const allGone = { ...went, ...answered }
+    const done = left.every((id) => closed.includes(id)) && no.length + refused.length === 0
+    setWent(allGone)
+    setSettled((cur) => [...cur, ...closed])
+    setRefused((cur) => [...new Set([...cur, ...no])])
+    setAlert(said)
+    if (!done) setTurn((t) => t + 1)
   }
 
+  const kept = answers.flatMap((a) => a.kept ?? [])
+  const unnamed = answers.reduce((n, a) => n + (a.kept === null ? a.stay : 0), 0)
   return (
     <div className="mt-8 border-t border-[#211f1b]/15 pt-6" data-testid="sheet-take-back">
-      {!done && !refused && (
+      {answers.length === 0 && refused.length === 0 && (
         <p className="text-sm text-[#4a463f]">
           Wrong sheet? You can take it back for 7 days. A good you have counted, stocked, priced or linked since stays
           on your list.{vendorsAdded.length > 0 && ' The vendors you added from it stay too.'}
         </p>
       )}
-      {refused && (
-        <div ref={answerRef} tabIndex={-1} role="alert" className="text-sm" data-testid="sheet-take-back-refused">
-          {refused}
-        </div>
-      )}
-      {!ended && (
+      {(sealed || left.length > 0) && (
         <div className="mt-3 max-w-xs">
           <HoldToApprove
+            key={turn}
             onApprove={takeBack}
             label="Hold to take back this sheet"
             approvedLabel="Sheet taken back"
@@ -131,38 +171,50 @@ export function TakeBackSheet({ importIds, vendorsAdded = [] }: { importIds: str
               armed: 'Enter again to take it back',
               armedHint: 'Press Enter again to take back the sheet. Esc cancels.',
               pending: 'Taking the sheet back…',
-              unconfirmed:
-                'We could not tell whether the sheet was taken back. Hold again: if it already was, this will say so.',
             }}
           />
         </div>
       )}
-      {done && (
-        <div ref={answerRef} tabIndex={-1} role="status" className="mt-4 space-y-2 text-sm">
-          <p>
-            {done.removed.length === 0
-              ? 'Nothing was taken off your list.'
-              : `${plural(done.removed.length, 'good was', 'goods were')} taken off your list.`}
+      <div ref={answerRef} tabIndex={-1} className="mt-4 space-y-2 text-sm outline-none">
+        {alert && (
+          <p role="alert" className="text-[#a3342b]">
+            {alert}
           </p>
-          {done.kept.length > 0 && (
-            <p data-testid="sheet-take-back-kept">
-              {plural(done.kept.length, 'good stays', 'goods stay')}:{' '}
-              {done.kept.map((k) => `${k.name ?? 'a good'} (${keptWhy(k.why)})`).join(', ')}.
+        )}
+        {refused.map((words) => (
+          <p key={words} role="alert" data-testid="sheet-take-back-refused">
+            {answers.length > 0 && 'Part of the sheet stays: '}
+            {words}
+          </p>
+        ))}
+        {answers.length > 0 && (
+          <div role="status" className="space-y-2">
+            <p>
+              {gone === 0
+                ? 'Nothing was taken off your list.'
+                : `${plural(gone, 'good was', 'goods were')} taken off your list.`}
             </p>
-          )}
-          {vendorsAdded.length > 0 && (
-            <p data-testid="sheet-take-back-vendors">
-              {vendorsAdded.length === 1 ? 'The vendor' : 'The vendors'} you added from it{' '}
-              {vendorsAdded.length === 1 ? 'stays' : 'stay'} on your vendors: {vendorsAdded.join(', ')}.
-            </p>
-          )}
-          {notes.map((n) => (
-            <p key={n} className="text-[#a3342b]">
-              {n}
-            </p>
-          ))}
-        </div>
-      )}
+            {kept.length > 0 && (
+              <p data-testid="sheet-take-back-kept">
+                {plural(kept.length, 'good stays', 'goods stay')}:{' '}
+                {kept.map((k) => `${k.name ?? 'a good'} (${keptWhy(k.why)})`).join(', ')}.
+              </p>
+            )}
+            {unnamed > 0 && (
+              <p data-testid="sheet-take-back-unnamed">
+                {plural(unnamed, 'good of it was', 'goods of it were')} in use and {unnamed === 1 ? 'stays' : 'stay'} on
+                your list.
+              </p>
+            )}
+            {gone > 0 && vendorsAdded.length > 0 && (
+              <p data-testid="sheet-take-back-vendors">
+                {vendorsAdded.length === 1 ? 'The vendor' : 'The vendors'} you added from it{' '}
+                {vendorsAdded.length === 1 ? 'stays' : 'stay'} on your vendors: {vendorsAdded.join(', ')}.
+              </p>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   )
 }
