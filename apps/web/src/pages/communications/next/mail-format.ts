@@ -546,6 +546,40 @@ export interface MailboxReader {
    */
   mailbox?: string | null;
   mailboxes?: number | null;
+  /** Gmail push (mail-r115-7). Absent or null (an older gateway) or `off`: no claim. */
+  push?: MailboxPush | null;
+}
+
+export interface MailboxPush {
+  state: 'off' | 'not_watched' | 'on' | 'lapsed' | 'failing' | 'unknown';
+  lastPushAt: string | null;
+  says: string | null;
+}
+
+/**
+ * The mailbox door's cadence, push included (mail-r115-7 3/3). Only `on` says
+ * letters are read as they arrive; every other state keeps the 5-minute read
+ * and says why. Push off, or a gateway that does not say, changes nothing.
+ */
+export function pushCadence(push: MailboxPush | null | undefined, now: number): { cadence: string; line: string | null } {
+  const plain = 'Read every 5 minutes.';
+  if (!push || push.state === 'off') return { cadence: plain, line: null };
+  if (push.state === 'on') {
+    const t = at(push.lastPushAt);
+    return {
+      cadence: 'Read as letters arrive, and every 5 minutes.',
+      line: t === null ? 'Gmail has not signalled a new letter yet.' : `Gmail last signalled a new letter ${shortSpan(now - t)} ago.`,
+    };
+  }
+  const fallback =
+    push.state === 'unknown'
+      ? 'Whether new letters reach the house as they arrive could not be read.'
+      : push.state === 'not_watched'
+        ? 'This mailbox is not watched for new letters yet.'
+        : push.state === 'lapsed'
+          ? 'The watch on this mailbox has lapsed.'
+          : 'New letters are not reaching the house as they arrive.';
+  return { cadence: plain, line: push.says?.trim() || fallback };
 }
 
 /**

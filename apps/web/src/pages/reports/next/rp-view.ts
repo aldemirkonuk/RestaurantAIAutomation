@@ -24,6 +24,7 @@
  *     than resting them on the floor at zero.
  */
 
+import type { BridgeAnswer } from './rp-bridge';
 import type { ReactNode } from 'react';
 
 /** One point of a categorical or dated series. `null` is a gap, never a zero. */
@@ -53,6 +54,9 @@ export interface Ref {
   label: string;
 }
 
+/** A figure in words. `digits` is sent by a small value axis only, so its ticks never read alike (`axisDigits`). */
+export type AxisFormat = (v: number, digits?: number) => string;
+
 /**
  * A second (or third) thing measured at the very same points as `data`, for
  * the bars-and-line drawing. `values[i]` belongs to `data[i]`; `null` is a gap
@@ -65,7 +69,7 @@ export interface Measure {
   label: string;
   /** The noun after the number. Two measures share an axis only when this is identical. */
   unit: string;
-  format: (v: number) => string;
+  format: AxisFormat;
   values: Array<number | null>;
   /** Words a tooltip puts after `values[i]` ("over 5 trading days"); a gap's reason when it is null. */
   tips?: Array<string | null>;
@@ -92,7 +96,7 @@ export interface CatSeries {
   /** The noun a tooltip puts after the number — "taken", "bottles/day". */
   unit: string;
   /** How a value is written out in the tooltip. */
-  format: (v: number) => string;
+  format: AxisFormat;
   /** Reference lines the SERVER produced. Never one we computed here. */
   refs?: Ref[];
   /** The words for `Cat.mark` ("where the schedule says it should be by now"); present when ticks are drawn. */
@@ -137,7 +141,7 @@ export interface PointSeries {
   xLabel: string;
   yLabel: string;
   formatX: (v: number) => string;
-  formatY: (v: number) => string;
+  formatY: AxisFormat;
   refX?: number | null;
   refY?: number | null;
   /**
@@ -206,6 +210,19 @@ export interface AnalysisView {
   points?: PointSeries;
   matrix?: MatrixSeries;
   table?: TableSpec;
+  /**
+   * "Running total" (r114 g3, `rp-running.ts`): one line per measure that sums
+   * (takings, checks), each with the sentences said under it (how far ahead of
+   * the window before, or why the window before is not drawn). Absent: the
+   * drawing is not offered.
+   */
+  running?: Array<{ key: 'takings' | 'checks'; label: string; series: CatSeries; said: string[] }>;
+  /**
+   * "What moved it" (r114 g2): the change against the compared window, weekday by
+   * weekday, or the sentence saying why it is not broken down. Absent when nothing
+   * is compared, and then the drawing is not offered.
+   */
+  bridge?: BridgeAnswer;
   /** Replaces the table rendering for an analysis whose rows are not a grid. */
   node?: ReactNode;
   figures: Fig[];

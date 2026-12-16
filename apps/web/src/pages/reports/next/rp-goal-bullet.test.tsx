@@ -143,3 +143,23 @@ describe('goals as bullet bars', () => {
     expect(screen.getByTestId('rp-plot-live').textContent).toContain('the schedule says 15 by now');
   });
 });
+
+describe('an average check keeps its cents (r115)', () => {
+  const avg = (current: number, target: number, direction = 'at_least') =>
+    view([entry('avg', { metricLabel: 'Average check', unit: 'currency', current, target, progressPct: current / target }, { metric_key: 'avg_check', direction })]);
+
+  it('[REVERT-FAILS] 24.6 against 25 never reads "$25 of a target of $25 ... Short of the target."', () => {
+    const v = avg(24.6, 25);
+    expect(cat(v, 'Goal avg').note).toMatch(/^\$24\.60 of a target of \$25\.00\. .*Short of the target\.$/);
+    expect(v.table!.rows[0].cells.slice(1, 3)).toEqual(['$24.60', '$25.00']);
+  });
+
+  it('[REVERT-FAILS] 25.4 against a limit of 25 says both figures', () => {
+    expect(cat(avg(25.4, 25, 'at_most'), 'Goal avg').note).toMatch(/^\$25\.40 of a limit of \$25\.00 used\. .*Over the limit\.$/);
+  });
+
+  it('a running total of money still reads in whole units', () => {
+    const v = view([entry('r', { unit: 'currency', current: 902.2, target: 950 }, { metric_key: 'wine_revenue' })]);
+    expect(cat(v, 'Goal r').note).toMatch(/^\$902 of a target of \$950/);
+  });
+});

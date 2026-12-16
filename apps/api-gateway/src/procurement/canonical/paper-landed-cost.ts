@@ -40,6 +40,7 @@ import {
   LandedCostHeader,
   LandedCostLineInput,
   LandedCostResult,
+  PrintedTaxBasis,
   unitNoun,
   landedCost,
 } from "../landed-cost";
@@ -105,6 +106,11 @@ export interface PaperHeaderRow {
   currency?: string | null;
   /** `extracted->lines`: the intake snapshot, read for each line's kind and printed tax rate. */
   extracted_lines?: unknown;
+  /**
+   * `procurement_documents.charge_share_rule` (r112 g5): `bottles` shares the
+   * per-truck charges by bottles; anything else (absent, `value`) by value.
+   */
+  charge_share_rule?: string | null;
 }
 
 /** The columns of one `procurement_document_lines` row this file reads. */
@@ -125,6 +131,8 @@ export interface PaperLineRow {
   in_item_unit?: boolean;
   /** r110: credited price claims on this line, in its printed terms. */
   credit?: number | null;
+  /** r115: what the memo behind `credit` proves about its tax; absent when none was read. */
+  credit_tax_basis?: PrintedTaxBasis | null;
   /** r112: the line of one good of a split mixed case; never the one-line pairing. */
   part_no?: number | null;
 }
@@ -366,6 +374,7 @@ function feed(line: PaperLine, kind: LineKind | null, key: string | null): Fed {
     allowance: num(r.allowance),
     deposit: num(r.deposit),
     credit: num(r.credit),
+    ...(r.credit_tax_basis === undefined ? {} : { credit_tax_basis: r.credit_tax_basis }),
     price_tax_basis: null,
     vat_rate_percent: null,
     item_key: key,
@@ -681,6 +690,7 @@ export function landDelivery(input: {
       })),
     );
     const result = landedCost({
+      charge_share_rule: row.charge_share_rule === "bottles" ? "bottles" : "value",
       header: {
         ...header(row),
         charges_tax_basis: facts.basis,

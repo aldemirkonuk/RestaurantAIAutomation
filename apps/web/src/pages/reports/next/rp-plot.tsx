@@ -72,9 +72,10 @@ import {
   ZAxis,
 } from 'recharts';
 import { tipMotion, useAfterPaint, useDrawIn } from './rp-draw';
-import { EM, MONO } from './rp-format';
+import { EM, MONO, axisDigits } from './rp-format';
 import { choose, planCombo, type ComboPick, type ComboPlan, type ComboRow } from './rp-combo';
-import type { CatSeries, Point, PointSeries } from './rp-view';
+import type { AxisFormat, CatSeries, Point, PointSeries } from './rp-view';
+import type { Bridge, BridgeBar } from './rp-bridge';
 import { NO_STRETCH, stretchSpan, stretchStep } from './rp-stretch';
 import { zoomAllLabel, zoomKey, zoomNote, zoomOffered, zoomSeries, zoomSpan, zoomStep } from './rp-zoom';
 
@@ -138,6 +139,12 @@ function tickLabels(values: ReadonlyArray<number | null | undefined>, format: (v
   const hi = Math.max(...real);
   const lo = Math.min(...real);
   return [format(0), format(lo), format(hi), format(Math.ceil(hi * 1.2))];
+}
+
+/** A value axis's own formatter: the series', with the decimals a small axis needs (`axisDigits`). */
+function axisFormat(values: ReadonlyArray<number | null | undefined>, format: AxisFormat): (v: number) => string {
+  const digits = axisDigits(values);
+  return (v) => format(v, digits);
 }
 
 /** Room above and beside the drawing; the titles live in the caption now, so the bottom is tight. */
@@ -1042,12 +1049,9 @@ export function CatPlot({
   const markTop = markLabel
     ? Math.max(...all.map((d) => d.mark ?? -Infinity), ...(refs ?? []).map((r) => r.y ?? -Infinity))
     : -Infinity;
-  const gutter = gutterFor(
-    tickLabels(
-      [...all.map((d) => d.value), ...all.map((d) => d.projected), ...all.map((d) => d.prior), ...(refs ?? []).map((r) => r.y)],
-      format,
-    ),
-  );
+  const reach = [...all.map((d) => d.value), ...all.map((d) => d.projected), ...all.map((d) => d.prior)];
+  const tickFormat = axisFormat(reach, format);
+  const gutter = gutterFor(tickLabels([...reach, ...(refs ?? []).map((r) => r.y)], tickFormat));
   // Hiding never rescales: once any series is hidden the domain is fixed from all of them.
   const domain = fixedDomain(
     [...all.map((d) => d.value ?? d.projected), ...all.map((d) => d.prior)],
@@ -1077,7 +1081,7 @@ export function CatPlot({
       <YAxis
         {...AXIS}
         width={gutter}
-        tickFormatter={(v: number) => format(v)}
+        tickFormatter={(v: number) => tickFormat(v)}
         {...(Number.isFinite(markTop)
           ? { domain: [(lo: number) => Math.min(0, lo), (hi: number) => Math.max(hi, markTop, domain.domain?.[1] ?? -Infinity)] as [never, never] }
           : domain)}
@@ -1365,8 +1369,11 @@ export function ComboPlot({
   const rows = thinCats(all.map((r) => ({ ...r, value: r.bar })));
   const thinned = rows.length < all.length;
   const shared = split ? null : bars.unit;
-  const barGutter = gutterFor(tickLabels(rows.map((r) => r.bar), bars.format));
-  const lineGutter = split ? gutterFor(tickLabels(rows.map((r) => r.line), line.format)) : 0;
+  const barReach = rows.flatMap((r) => (split ? [r.bar] : [r.bar, r.line]));
+  const barFormat = axisFormat(barReach, bars.format);
+  const lineFormat = axisFormat(rows.map((r) => r.line), line.format);
+  const barGutter = gutterFor(tickLabels(barReach, barFormat));
+  const lineGutter = split ? gutterFor(tickLabels(rows.map((r) => r.line), lineFormat)) : 0;
   const zoomed = zoom?.note ? ` · ${zoom.note}` : '';
   const caption =
     (split
@@ -1452,7 +1459,7 @@ export function ComboPlot({
             yAxisId="bars"
             {...AXIS}
             width={barGutter}
-            tickFormatter={(v: number) => bars.format(v)}
+            tickFormatter={(v: number) => barFormat(v)}
             {...barsDomain}
           />
           {split && (
@@ -1461,7 +1468,7 @@ export function ComboPlot({
               orientation="right"
               {...AXIS}
               width={lineGutter}
-              tickFormatter={(v: number) => line.format(v)}
+              tickFormatter={(v: number) => lineFormat(v)}
               {...lineDomain}
             />
           )}
@@ -1578,7 +1585,8 @@ function ComboTip({
  */
 export function PointPlot({ series, flat = false }: { series: PointSeries; flat?: boolean }) {
   const { data, xLabel, yLabel, formatX, formatY, refX, refY, corners } = series;
-  const gutter = gutterFor(tickLabels(data.map((d) => d.y), formatY));
+  const tickFormat = axisFormat(data.map((d) => d.y), formatY);
+  const gutter = gutterFor(tickLabels(data.map((d) => d.y), tickFormat));
   // Names beside the points (r111 g3): full screen only, and only while the
   // plot is sparse enough for a name to belong to one point.
   const named = flat && data.length <= NAMED_POINTS_MAX;
@@ -1596,7 +1604,7 @@ export function PointPlot({ series, flat = false }: { series: PointSeries; flat?
           dataKey="y"
           {...AXIS}
           width={gutter}
-          tickFormatter={(v: number) => formatY(v)}
+          tickFormatter={(v: number) => tickFormat(v)}
         />
         <ZAxis range={[36, 36]} />
         <Tooltip
@@ -1898,5 +1906,125 @@ function MatrixWords({
         </g>
       )}
     </g>
+  );
+}
+
+/* ─────────────────────────────────────────── what moved it (r114 g2) ─── */
+
+/** The class each bridge bar's shape carries: its sign sets where it grows from (reports-next.css). */
+export const BRIDGE_CLASS: Record<BridgeBar['kind'], string> = {
+  end: 'rp-bridge__end',
+  up: 'rp-bridge__step--up',
+  down: 'rp-bridge__step--down',
+  flat: 'rp-bridge__step--flat',
+};
+
+const BRIDGE_FILL: Record<BridgeBar['kind'], string> = {
+  end: 'var(--ink-3)',
+  up: 'var(--seal)',
+  down: 'var(--seal-deep)',
+  flat: 'var(--ink-4)',
+};
+
+/** A bridge bar's figure: an end's takings, or a step's signed change. The tip and the bar's label say it alike. */
+export function bridgeFigure(bar: BridgeBar, format: (v: number) => string): string {
+  return bar.kind === 'end' ? format(bar.value) : `${bar.value > 0 ? '+' : bar.value < 0 ? '−' : ''}${format(Math.abs(bar.value))}`;
+}
+
+function BridgeTip({
+  active,
+  payload,
+  format,
+}: {
+  active?: boolean;
+  payload?: Array<{ payload?: unknown }>;
+  format: (v: number) => string;
+}) {
+  const bar = payload?.[0]?.payload as BridgeBar | undefined;
+  const model: TipModel | null =
+    !active || !bar
+      ? null
+      : {
+          head: bar.full,
+          lines: [
+            {
+              value: bridgeFigure(bar, format),
+              tail: bar.kind === 'end' ? ' taken' : ' against before',
+            },
+          ],
+          ...(bar.note ? { note: bar.note } : {}),
+        };
+  const hidden = useSpoken(model);
+  if (!model || hidden) return null;
+  return (
+    <div className="rp-tip">
+      <span className="rp-tip__head">{model.head}</span>
+      {model.lines.map((l, i) => (
+        <span key={i} className="rp-tip__row">
+          <b>{l.value}</b>
+          {l.tail}
+        </span>
+      ))}
+      {model.note && <span className="rp-tip__row">{model.note}</span>}
+    </div>
+  );
+}
+
+/**
+ * "What moved it": the compared window's takings, seven weekday steps in fixed
+ * Monday-to-Sunday order, then this window's takings (rp-bridge.ts). Each step
+ * is a visible bar stacked on a transparent one that holds it at its start
+ * level. Motion (MOTIONS.md, `rp-grow`): the ends rise from 0, a gain grows
+ * upward from where the last bar left off, and a loss grows DOWNWARD from it
+ * (`rp-bridge__step--down`, origin at its top), so a fall never reads as a rise.
+ * One left-to-right sweep inside the 160 ms stagger, once per cutting and
+ * drawing (`useDrawIn`); a re-read paints settled, and reduced motion paints still.
+ */
+export function BridgePlot({ bridge }: { bridge: Bridge }) {
+  const { bars, format } = bridge;
+  const tickFormat = axisFormat(bars.map((b) => b.base + b.size), format);
+  const gutter = gutterFor(tickLabels(bars.map((b) => b.base + b.size), tickFormat));
+  // Eight or nine bars always fit a figure each; a step of $0.7K over a $96K baseline is a sliver, so the number carries it.
+  const labelled = bars.map((b) => ({ ...b, shown: bridgeFigure(b, format) }));
+  const moved = bridge.now - bridge.before;
+  const steps = bars.filter((b) => b.kind !== 'end');
+  const words = `From ${format(bridge.before)} to ${format(bridge.now)}, ${moved >= 0 ? 'up' : 'down'} ${format(Math.abs(moved))}: ${steps
+    .map((b) => `${b.full} ${b.value > 0 ? '+' : b.value < 0 ? '−' : '±'}${format(Math.abs(b.value))}`)
+    .join(', ')}. Whole days only; today and its matching day before are left out.`;
+  return (
+    <>
+      <Plot label={`What moved the takings. ${words}`} keys={false} caption="Taken, whole days: before, each weekday's change, now">
+        <BarChart data={labelled} margin={{ ...MARGIN, top: 20 }}>
+          <CartesianGrid vertical={false} {...GRID} />
+          <XAxis dataKey="label" {...AXIS} interval={0} />
+          <YAxis {...AXIS} width={gutter} tickFormatter={(v: number) => tickFormat(v)} />
+          <Tooltip
+            wrapperStyle={tipWrapper(gutter)}
+            {...tipMotion()}
+            cursor={{ fill: 'var(--seal-tint)' }}
+            content={<BridgeTip format={format} /> as unknown as never}
+          />
+          <Bar dataKey="base" stackId="bridge" fill="transparent" isAnimationActive={false} />
+          <Bar dataKey="size" stackId="bridge" isAnimationActive={false}>
+            {bars.map((b, i) => (
+              <Cell
+                key={b.key}
+                fill={BRIDGE_FILL[b.kind]}
+                className={BRIDGE_CLASS[b.kind]}
+                data-kind={b.kind}
+                style={stagger(i, bars.length)}
+              />
+            ))}
+            <LabelList
+              dataKey="shown"
+              position="top"
+              className="rp-bar-value"
+              style={{ fontFamily: MONO, fontSize: TICK_PX, fontVariantNumeric: 'tabular-nums', fill: 'var(--ink-2)' }}
+            />
+          </Bar>
+        </BarChart>
+      </Plot>
+      <p className="rp-cap">{words}</p>
+    </>
   );
 }

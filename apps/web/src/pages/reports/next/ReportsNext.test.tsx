@@ -629,6 +629,8 @@ describe('ReportsNext — the drawing is the reader’s, within what is true', (
     expect(Array.from(picker.options).map((o) => o.textContent)).toEqual([
       'Area',
       'Line',
+      // r114 g3: the takings summed day by day; it needs no count of checks.
+      'Running total',
       'Bars',
       // This fixture's days carry no count of checks, so there are no Checks
       // or Average check to draw (r100 M1); at 30 days the 7-day average of a
@@ -3409,7 +3411,7 @@ describe('ReportsNext — arranging keeps an undo history (r108 g4)', () => {
     act(() => frames.splice(0).forEach((f) => f(0)));
     raf.mockRestore();
     expect(document.activeElement).toBe(select);
-    expect(scroll).toHaveBeenCalledWith({ block: 'nearest' });
+    expect(scroll).toHaveBeenCalledWith({ block: 'nearest', behavior: 'instant' });
     expect(undoButton()).toHaveAccessibleName('Undo: The reading and through the till back where they were');
     await ruleItOff();
     const traded = savedCuttings();

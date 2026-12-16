@@ -184,6 +184,10 @@
     "owner",
     "manager"
   ],
+  "GET /recipes/:restaurantId/drinks/menu-class (DishesController.drinkMenuClass)": [
+    "owner",
+    "manager"
+  ],
   "GET /auth/verify (AuthController.verifyToken)": "open",
   "POST /auth/register/restaurant (AuthController.registerRestaurant)": "open",
   "GET /auth/invite/:code (AuthController.getInvitePreview)": "open",
@@ -535,6 +539,10 @@
     "owner",
     "manager"
   ],
+  "PATCH /pos-hub/mappings/:restaurantId/:mappingId/serves (PosHubController.setServesPerSale)": [
+    "owner",
+    "manager"
+  ],
   "POST /pos-hub/mappings/:restaurantId/:mappingId/sale-unit (PosHubController.setSaleUnit)": [
     "owner",
     "manager"
@@ -558,6 +566,10 @@
   ],
   "GET /pos-hub/unresolved/:restaurantId (PosHubController.listUnresolved)": "open",
   "GET /pos-hub/check-margin/:restaurantId/:checkId (PosHubController.checkMargin)": [
+    "owner",
+    "manager"
+  ],
+  "GET /pos-hub/under-cost/:restaurantId (PosHubController.underCost)": [
     "owner",
     "manager"
   ],

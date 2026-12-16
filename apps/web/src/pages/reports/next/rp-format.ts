@@ -70,7 +70,10 @@ function plain(n: number, mode: 'compact' | 'full'): string {
   return mode === 'full' ? PLAIN.format(n) : formatNumber(n, 'compact');
 }
 
-function moneyFormat(code: string, mode: 'compact' | 'full' | 'table'): Intl.NumberFormat {
+/** Money in compact form under a thousand: whole units ("$902", never "$902.2"). A separate mode key, never a figure. */
+type FormatMode = 'compact' | 'full' | 'table' | 'whole' | number;
+
+function moneyFormat(code: string, mode: FormatMode): Intl.NumberFormat {
   const key = `${code}|${mode}`;
   let f = MONEY_FORMATS.get(key);
   if (!f) {
@@ -79,11 +82,15 @@ function moneyFormat(code: string, mode: 'compact' | 'full' | 'table'): Intl.Num
       style: 'currency',
       currency: code,
       currencyDisplay: 'narrowSymbol',
-      ...(mode === 'compact'
+      ...(typeof mode === 'number'
+        ? { minimumFractionDigits: mode, maximumFractionDigits: mode }
+        : mode === 'compact'
         ? { notation: 'compact', minimumFractionDigits: 0, maximumFractionDigits: 1 }
         : mode === 'table'
           ? { minimumFractionDigits: 2, maximumFractionDigits: 2 }
-          : { minimumFractionDigits: 0, maximumFractionDigits: 2 }),
+          : mode === 'whole'
+            ? { minimumFractionDigits: 0, maximumFractionDigits: 0 }
+            : { minimumFractionDigits: 0, maximumFractionDigits: 2 }),
     });
     MONEY_FORMATS.set(key, f);
   }
@@ -94,23 +101,41 @@ export function money(
   v: unknown,
   mode: 'compact' | 'full' | 'table',
   currency: MoneyIn,
+  /** Exact decimals, for a small value axis whose ticks would otherwise read alike (`axisDigits`). */
+  digits?: number,
 ): string {
   const n = num(v);
   if (n === null) return EM;
   if (typeof currency === 'object' && currency !== null) return EM;
   const code = isoCode(currency);
-  if (!code) return mode === 'table' ? TABLE_PLAIN.format(n) : plain(n, mode);
+  const exact = () => n.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  if (!code) return digits !== undefined ? exact() : mode === 'table' ? TABLE_PLAIN.format(n) : plain(n, mode);
   try {
-    return moneyFormat(code, mode).format(n);
+    // Compact drops a digit under a thousand ("$902.2", "$7.7" beside "$9.6K" reads as cents): whole units there.
+    // A sum under one unit keeps the compact form ("$0.4").
+    const whole = mode === 'compact' && Math.abs(n) >= 1 && Math.abs(n) < 1000;
+    return moneyFormat(code, digits ?? (whole ? 'whole' : mode)).format(n);
   } catch {
     // A well-formed code this runtime does not know: the number is still true.
-    return `${formatNumber(n, mode === 'compact' ? 'compact' : 'full')} ${code}`;
+    return `${digits !== undefined ? exact() : formatNumber(n, mode === 'compact' ? 'compact' : 'full')} ${code}`;
   }
 }
 
 /** `money` bound to one house's currency — what every register view uses. */
 export function moneyIn(currency: MoneyIn) {
-  return (v: unknown, mode: 'compact' | 'full' | 'table' = 'full') => money(v, mode, currency);
+  return (v: unknown, mode: 'compact' | 'full' | 'table' = 'full', digits?: number) => money(v, mode, currency, digits);
+}
+
+/**
+ * The decimals a value axis from zero needs so that no two neighbouring ticks
+ * read alike, or undefined when its ticks are whole. recharts cuts an axis in
+ * four; a quarter under one gives a step of two figures (0.35, 0.035), and a
+ * quarter of one or more gives a whole step.
+ */
+export function axisDigits(values: ReadonlyArray<number | null | undefined>): number | undefined {
+  const real = values.filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+  const quarter = (Math.max(0, ...real) - Math.min(0, ...real)) / 4;
+  return quarter > 0 && quarter < 1 ? Math.min(20, 1 - Math.floor(Math.log10(quarter))) : undefined;
 }
 
 /** Plain figure, or the dash. */

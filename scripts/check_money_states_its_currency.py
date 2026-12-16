@@ -130,6 +130,8 @@ ALLOWLIST: dict[str, str] = {
     "apps/web/src/pages/reports/next/rp-tick-origin.test.tsx": "a test-local axis formatter for a plot primitive that takes its format from the caller",
     "apps/web/src/pages/reports/next/rp-till-withheld.test.tsx": "a view context that states the house's currency, so the cutting's money can be asserted to print the stated code",
     "apps/web/src/pages/reports/next/rp-unpriced-rows.test.ts": "a view context that states the house's currency, so the cutting's money can be asserted to print the stated code",
+    "apps/web/src/pages/reports/next/rp-bridge-cutting.test.tsx": "a view context that states the house's currency, plus a test-local formatter the bridge figure takes from its caller (r114 reports-g2, landed 2026-12-16)",
+    "apps/web/src/pages/reports/next/rp-running.test.ts": "a view context that states the house's currency, plus a test-local formatter the running-total sentence takes from its caller (r114 reports-g3, landed 2026-12-16)",
     "apps/web/src/pages/reports/next/rp-zoom.test.ts": "a view context that states the house's currency, so the cutting's money can be asserted to print the stated code",
     "apps/web/src/pages/reports/next/useReportsNextData.test.tsx": "the mocked /settings/currency answer: the house states its currency, so the hook's stated branch is exercised",
     # The inventory and invoices lanes' receipts tests (merge-train B4,

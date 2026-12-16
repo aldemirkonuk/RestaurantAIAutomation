@@ -37,7 +37,7 @@
  * a place the reader can see.
  */
 
-import { useCallback, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { Fragment, useCallback, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import {
   Responsive,
   type LayoutItem,
@@ -49,6 +49,7 @@ import { useAfterPaint } from './rp-draw';
 import {
   colsForWidth,
   deflateLayout,
+  gridBoxes,
   inflateCuttings,
   liftCuttings,
   projectCuttings,
@@ -143,6 +144,28 @@ function useSheetWidth(el: HTMLElement | null): number {
 const DRAG_CANCEL =
   '.react-resizable-handle,button,a,input,textarea,select,option,label,[role="button"],.rp-no-drag';
 
+/**
+ * The grid's own name for the square each cutting lies in: its id, until "Show instead" changes the subject. Then
+ * the newcomer takes over the name, because the grid draws nothing for a name it has not laid out yet: the square
+ * stood empty for a painted frame (r115).
+ */
+function useSquares(cuttings: SheetCutting[]): Map<AnalysisId, string> {
+  const held = useRef(new Map<AnalysisId, string>());
+  const was = held.current;
+  const gone = [...was.keys()].filter((id) => !cuttings.some((c) => c.id === id));
+  const come = cuttings.filter((c) => !was.has(c.id));
+  if (gone.length === 0 && come.length === 0) return was;
+  const now = new Map([...was].filter(([id]) => !gone.includes(id)));
+  for (const c of come) {
+    let name: string = c.id;
+    if (gone.length === 1 && come.length === 1) name = was.get(gone[0])!;
+    else while ([...now.values()].includes(name)) name += '+';
+    now.set(c.id, name);
+  }
+  held.current = now;
+  return now;
+}
+
 export interface SheetCutting {
   id: AnalysisId;
   slot: Slot;
@@ -200,10 +223,34 @@ export function Sheet({ cuttings, arranging, onMove, containerRef, ghost }: Shee
           : cuttings.map((c) => (c.holdRows ? { ...c, slot: { ...c.slot, h: c.slot.h + c.holdRows } } : c)),
     [cuttings, arranging, stacked],
   );
-  const layouts = useMemo(
-    (): ResponsiveLayouts => sheetLayouts(shown, arranging),
-    [shown, arranging],
-  );
+  const squares = useSquares(cuttings);
+  const placeOf = (id: AnalysisId) => ANALYSIS_IDS.indexOf((squares.get(id) ?? id).replace(/\++$/, '') as AnalysisId);
+  const layouts = useMemo((): ResponsiveLayouts => {
+    const named = Object.entries(sheetLayouts(shown, arranging)).map(([bp, items]) => [
+      bp,
+      items.map((l) => ({ ...l, i: squares.get(l.i as AnalysisId) ?? l.i })),
+    ]);
+    return Object.fromEntries(named) as ResponsiveLayouts;
+  }, [shown, arranging, squares]);
+
+  /* react-grid-layout copies a new `layouts` into its own state in a passive effect, so it draws a move a task
+     later: one painted frame with the cards still in the old squares, and a grip that could not be scrolled to
+     because it was not there yet (r115). The boxes it is about to draw are written before the paint, from its own
+     maths; its commit then writes the same values. Never under a pointer, which holds the boxes itself. */
+  useLayoutEffect(() => {
+    const grid = el?.querySelector<HTMLElement>('.react-grid-layout');
+    if (!arranging || stacked || !grid || grid.querySelector('.react-grid-placeholder')) return;
+    const next = gridBoxes(layouts, width);
+    if (!next) return;
+    grid.style.height = `${next.height}px`;
+    for (const b of next.boxes) {
+      const item = Array.from(grid.children).find((n) => (n as HTMLElement).dataset.square === b.i) as HTMLElement | undefined;
+      if (!item) continue;
+      item.style.transform = `translate(${b.left}px,${b.top}px)`;
+      item.style.width = `${b.width}px`;
+      item.style.height = `${b.height}px`;
+    }
+  }, [arranging, el, layouts, stacked, width]);
 
   /* The grid hands back the layout of the ruling it is drawing. On a narrow
      ruling that is a PROJECTION of the twelve-column sheet, so it is written
@@ -215,8 +262,9 @@ export function Sheet({ cuttings, arranging, onMove, containerRef, ghost }: Shee
     (next: readonly LayoutItem[], _old?: LayoutItem | null, item?: LayoutItem | null) => {
       if (!arranging) return;
       const cols = colsForWidth(el?.clientWidth ?? 0);
+      const idOf = (i: string) => [...squares].find(([, name]) => name === i)?.[0] ?? (i as AnalysisId);
       const placed = next.map((l) => ({
-        id: l.i as AnalysisId,
+        id: idOf(l.i),
         slot: { x: l.x, y: l.y, w: l.w, h: l.h },
       }));
       /* Deflate BEFORE lifting (r101): the grid's y values are inflated and uneven under row-mates, so lifting
@@ -226,9 +274,9 @@ export function Sheet({ cuttings, arranging, onMove, containerRef, ghost }: Shee
       const lifted = liftCuttings(cuttings, projectCuttings(cuttings, cols), flat, cols);
       const slots: Partial<Record<AnalysisId, Slot>> = {};
       for (const c of lifted) slots[c.id] = c.slot;
-      onMove(slots, lifted.map((c) => c.id), (item?.i as AnalysisId | undefined) ?? undefined);
+      onMove(slots, lifted.map((c) => c.id), item ? idOf(item.i) : undefined);
     },
-    [arranging, cuttings, el, onMove],
+    [arranging, cuttings, el, onMove, squares],
   );
 
   /* The ghost is positioned from react-grid-layout's OWN `calcGridItemPosition`
@@ -314,12 +362,15 @@ export function Sheet({ cuttings, arranging, onMove, containerRef, ghost }: Shee
       >
         {/* A stable DOM order: the list is the narrow reading order and
             changes under a held cutting, and moving the focused grip's node
-            would drop keyboard focus mid-move. Position comes from the layout. */}
+            would drop keyboard focus mid-move. Position comes from the layout.
+            The order goes by the square's name, not the cutting's: reordering the same
+            names in the commit that changes the layout set the grid's two layout states
+            answering each other without end (r115, the page hung). */}
         {[...cuttings]
-          .sort((a, b) => ANALYSIS_IDS.indexOf(a.id) - ANALYSIS_IDS.indexOf(b.id))
+          .sort((a, b) => placeOf(a.id) - placeOf(b.id))
           .map((c) => (
-            <div key={c.id} className="rp-grid-item">
-              {c.body}
+            <div key={squares.get(c.id)} data-square={squares.get(c.id)} className="rp-grid-item">
+              <Fragment key={c.id}>{c.body}</Fragment>
             </div>
           ))}
       </Grid>

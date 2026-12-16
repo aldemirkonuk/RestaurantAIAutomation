@@ -16,6 +16,7 @@ import { digestsMatch, hashSealToken } from "../common/seal/seal-token";
 import { PRODUCTION_ORIGINS } from "../cors-origins";
 import { DatabaseService } from "../database/database.service";
 import { TokenCryptoService } from "../common/crypto/token-crypto.service";
+import { connectionStored } from "./connection-stored";
 // The SERVICE file, not `retention.module`. Importing the module here would put
 // `AuthModule` on this file's require chain twice over; the service itself
 // imports only DatabaseService and NotificationsService, so requiring it
@@ -629,6 +630,7 @@ export class IntegrationsOauthService {
         account,
         consentReceiptId: stateRow.consent_receipt_id,
       });
+      connectionStored({ userId: stateRow.user_id, integrationId: definition.id });
       return { destination: this.resultUrl(returnBase, "connected", undefined, definition.id) };
     } catch (err) {
       if (err instanceof ConsentMembershipRefusal) {
