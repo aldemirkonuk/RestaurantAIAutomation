@@ -47,7 +47,7 @@ import {
   type SettledRow,
 } from "./settled-price-moves";
 
-import { POUR_MAX_ML, POUR_MIN_ML } from "../pricing/target-margin.service";
+import { confirmedWinePourFrom, POUR_MAX_ML, POUR_MIN_ML } from "../pricing/target-margin.service";
 import {
   CreateInventoryItemDto,
   UpdateInventoryItemDto,
@@ -552,8 +552,11 @@ export class InventoryService {
         { rollup: rollup.ok, locations: locations.ok },
         settled.map.get(row.id),
       );
+      // `pourSizeMl` ends at the 150 default; this one somebody confirmed.
+      const statedPourMl = confirmedWinePourFrom(row);
       return {
         ...(opts.lean ? this.withoutEmptyListKeys(mapped) : mapped),
+        ...(statedPourMl === null ? {} : { statedPourMl }),
         // Additive: every existing reader that does not know this field simply
         // ignores it. `false` means the analytics join itself could not be
         // read for this batch — not that this row has no analytics row.

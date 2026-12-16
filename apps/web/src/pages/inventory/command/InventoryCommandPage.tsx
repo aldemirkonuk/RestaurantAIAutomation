@@ -1660,7 +1660,7 @@ export function InventoryCommandPage() {
       <PosMappingPanel
         isOpen={showPosMapping}
         onClose={() => setShowPosMapping(false)}
-        inventory={inventory as any}
+        inventory={page.apiInventory}
         onChanged={() => {
           void refetchPosQueue();
           void refetchInventory();

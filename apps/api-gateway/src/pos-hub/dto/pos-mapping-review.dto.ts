@@ -7,6 +7,7 @@ import {
   IsBoolean,
   IsIn,
   IsInt,
+  IsNumber,
   IsOptional,
   IsUUID,
   Max,
@@ -84,6 +85,16 @@ export class SaleUnitAnswerDto {
   @ApiProperty({ enum: SALE_UNITS })
   @IsIn(SALE_UNITS)
   sale_unit: SaleUnit;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    description: "Ml one sale removes. null clears it, omitted keeps it (ADR 0281).",
+  })
+  @IsOptional()
+  @IsNumber()
+  @Min(10) // the approve route's bounds
+  @Max(30000)
+  sale_volume_ml?: number | null;
 }
 
 export class SetSaleUnitBatchDto {

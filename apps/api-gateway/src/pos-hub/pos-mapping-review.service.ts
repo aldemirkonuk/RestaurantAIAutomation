@@ -594,6 +594,8 @@ export class PosMappingReviewService {
     restaurantId: string,
     mappingId: string,
     saleUnit: SaleUnit,
+    /** undefined keeps the saved volume, null clears it. */
+    saleVolumeMl?: number | null,
   ): Promise<SetSaleUnitResult> {
     const existing = await this.loadMapping(restaurantId, mappingId);
     if (!existing) {
@@ -616,6 +618,8 @@ export class PosMappingReviewService {
       // handed, so leaving it out wiped the volume the import reads first:
       // answering "glass" on a 150ml button made its next sale queue.
       sale_volume_ml: existing.sale_volume_ml ?? null,
+      // It outranks the unit (ADR 0011), so "one bottle" must be able to clear it.
+      ...(saleVolumeMl === undefined ? {} : { sale_volume_ml: saleVolumeMl }),
     });
 
     return {
@@ -648,6 +652,7 @@ export class PosMappingReviewService {
             restaurantId,
             answer.mapping_id,
             answer.sale_unit,
+            answer.sale_volume_ml,
           ),
         );
       } catch (error: any) {

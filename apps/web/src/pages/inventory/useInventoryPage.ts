@@ -482,6 +482,8 @@ export function useInventoryPage(options: UseInventoryPageOptions = {}) {
 
     // Data
     inventory,
+    // As read: `inventory` above is keyed by wine and fills in 750 ml.
+    apiInventory: visibleApiInventory,
     serverInventoryRowIds,
     inventorySummary,
     lowStockItems: apiLowStock,
