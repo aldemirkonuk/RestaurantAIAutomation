@@ -7,10 +7,12 @@ import {
   HttpException,
   HttpStatus,
   Param,
+  Patch,
   Post,
   Query,
   Req,
   RawBodyRequest,
+  UnprocessableEntityException,
   UseGuards,
 } from "@nestjs/common";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
@@ -22,7 +24,7 @@ import { holdsHouseMoney } from "../procurement/documents/document-money-gate";
 import { ApiHeader, ApiOperation, ApiParam, ApiTags } from "@nestjs/swagger";
 import { Request } from "express";
 import { CatalogMatcherService, HISTORY_SOURCE } from "./catalog-matcher.service";
-import { PosHubService } from "./pos-hub.service";
+import { NoHouseZone, PosHubService } from "./pos-hub.service";
 import { PosDayImportService } from "./day-import";
 import { OrganizationsService } from "../organizations/organizations.service";
 import { PosMappingReviewService } from "./pos-mapping-review.service";
@@ -51,6 +53,7 @@ import {
  *   POST /pos-hub/mappings/:restaurantId/:mappingId/sale-unit   one answer
  *   GET  /pos-hub/unresolved/:restaurantId       the open queue of lines that moved no stock
  *   GET  /pos-hub/check-margin/:restaurantId/:checkId   a check's cost and margin, from the cost kept at sale
+ *   GET  /pos-hub/under-cost/:restaurantId?days=7|30   till buttons that took less than they cost
  *   POST /pos-hub/catalog-match/:restaurantId/proposals/approve   confirm many, with their units
  */
 @ApiTags("pos-hub")
@@ -371,6 +374,32 @@ export class PosHubController {
     }
   }
 
+  /**
+   * r115 drinks-g1: how many serves of its recipe one sale of a till button
+   * is (a pitcher 4, a half pour 0.5). It changes what every later sale of
+   * the button draws from stock and counts as sold, so it is an owner's or a
+   * manager's write: RolesGuard is exact (ADR 0164), staff get 403 before
+   * any read. The house is JwtAuthGuard's tenant match on :restaurantId, and
+   * the service refuses a mapping of another house (403) and a button that
+   * sells no recipe (422).
+   */
+  @Patch("mappings/:restaurantId/:mappingId/serves")
+  @UseGuards(RolesGuard)
+  @Roles("owner", "manager")
+  @ApiOperation({
+    summary: "Set how many serves of its drink recipe one sale of a till button is",
+    description:
+      "Body: { serves_per_sale: number | null } — 0.25 to 50 in quarter steps, null for 1. Only on a button that names a recipe. Sales already booked keep the number they were stamped with.",
+  })
+  @ApiParam({ name: "mappingId", description: "pos_item_mappings.id" })
+  async setServesPerSale(
+    @Param("restaurantId") restaurantId: string,
+    @Param("mappingId") mappingId: string,
+    @Body() body: { serves_per_sale?: unknown },
+  ) {
+    return this.posHub.setServesPerSale(restaurantId, mappingId, body?.serves_per_sale ?? null);
+  }
+
   @Post("mappings/:restaurantId/:mappingId/sale-unit")
   @UseGuards(RolesGuard)
   @Roles("owner", "manager")
@@ -568,6 +597,47 @@ export class PosHubController {
     } catch (error) {
       throw new HttpException(
         error.message || "Check margin read failed",
+        HttpStatus.BAD_GATEWAY,
+      );
+    }
+  }
+
+  /**
+   * RUNG UNDER COST (r114 invoices-g4): the till buttons that took less than
+   * they cost over the last 7 or 30 house days, with the worst check of each.
+   * The house's money, so owner and manager (RolesGuard, exact) and the same
+   * holdsHouseMoney refusal as the check margin, before any read. The house
+   * is JwtAuthGuard's assertTenantMatch (path :restaurantId against the
+   * token). No time zone is a 422 in words: the days would have no edges.
+   */
+  @Get("under-cost/:restaurantId")
+  @UseGuards(RolesGuard)
+  @Roles("owner", "manager")
+  @ApiOperation({
+    summary: "Till buttons that rang under their cost, over 7 or 30 house days",
+    description:
+      "Each check read as its check margin reads it (like with like, cost kept at sale). Comps are 'given', apart; tax-withheld and uncosted lines are counted apart.",
+  })
+  @ApiParam({ name: "restaurantId", description: "Restaurant UUID" })
+  async underCost(
+    @Param("restaurantId") restaurantId: string,
+    @Query("days") days: string | undefined,
+    @CurrentUser() user: { role?: string | null },
+  ) {
+    if (!holdsHouseMoney(user?.role ?? null)) {
+      throw new ForbiddenException(
+        "What the till took against what it cost is the house's money, so an owner or a manager reads it.",
+      );
+    }
+    const n = days === undefined || days === "" ? 30 : Number(days);
+    if (n !== 7 && n !== 30)
+      throw new HttpException("Ask for days=7 or days=30.", HttpStatus.BAD_REQUEST);
+    try {
+      return await this.posHub.getUnderCost(restaurantId, n);
+    } catch (error) {
+      if (error instanceof NoHouseZone) throw new UnprocessableEntityException(error.message);
+      throw new HttpException(
+        (error as Error).message || "The under-cost read failed",
         HttpStatus.BAD_GATEWAY,
       );
     }

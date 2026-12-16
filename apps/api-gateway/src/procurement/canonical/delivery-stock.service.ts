@@ -17,7 +17,8 @@ import {
   notHouseMoney,
   currencyOf,
 } from "./paper-landed-cost";
-import { CostTaxBasis, HouseTax, houseReclaims } from "../landed-cost";
+import { CostTaxBasis, HouseTax, houseReclaims, PrintedTaxBasis } from "../landed-cost";
+import { creditedTaxBasis, CreditMemoLineRow, CreditMemoRow } from "./credit-memo-basis";
 import { splitPath } from "./correctable-paths";
 import { CorrectionRowLite, movesCost, overlayCorrections } from "./correction-overlay";
 import { partRows, StoredPart } from "../documents/line-parts";
@@ -188,6 +189,8 @@ interface LineRow {
   id?: string;
   /** r110: credited price claims on this line, in its printed terms. */
   credit?: number | null;
+  /** r115: whether that credit has its tax inside, when its memo was read. */
+  credit_tax_basis?: PrintedTaxBasis | null;
   /** r112: set on the line of one good of a split mixed case (`partRows`). */
   part_no?: number | null;
 }
@@ -452,6 +455,13 @@ export interface CorrectionRecost {
     /** Why nothing moved on this delivery, when nothing did. */
     note?: string;
   }[];
+}
+
+/** The credited price claims on one invoice line (r110), and the memo behind each (r115). */
+interface CreditedLine {
+  amount: number;
+  currencies: Set<string>;
+  claims: { amount: number; memoId: string | null }[];
 }
 
 interface AgreedPrice {
@@ -1072,14 +1082,14 @@ export class DeliveryStockService {
   private async creditedPriceClaims(
     restaurantId: string,
     documentIds: string[],
-  ): Promise<StockResult<Map<string, { amount: number; currencies: Set<string> }>>> {
-    const out = new Map<string, { amount: number; currencies: Set<string> }>();
+  ): Promise<StockResult<Map<string, CreditedLine>>> {
+    const out = new Map<string, CreditedLine>();
     if (!documentIds.length) return { ok: true, value: out };
     for (let from = 0; ; from += 1000) {
       const read = await this.db
         .getClient()
         .from("procurement_credits")
-        .select("id, document_line_id, credited_amount, currency")
+        .select("id, document_line_id, credited_amount, credit_document_id, currency")
         .eq("restaurant_id", restaurantId)
         .in("document_id", documentIds)
         .eq("state", "credited")
@@ -1088,17 +1098,94 @@ export class DeliveryStockService {
         .range(from, from + 999);
       if (read.error)
         return { ok: false, status: 500, error: `the credits on the invoices could not be read (${read.error.message}), so no cost is posted on a paper that may have been credited. Retry is safe.` };
-      const rows = (read.data ?? []) as { document_line_id: string | null; credited_amount: number | string | null; currency: string | null }[];
+      const rows = (read.data ?? []) as { document_line_id: string | null; credited_amount: number | string | null; credit_document_id?: string | null; currency: string | null }[];
       for (const r of rows) {
         if (!r.document_line_id || r.credited_amount == null) continue;
-        const was = out.get(r.document_line_id) ?? { amount: 0, currencies: new Set<string>() };
+        const was = out.get(r.document_line_id) ?? { amount: 0, currencies: new Set<string>(), claims: [] };
         // Cents, so two credits of 0.10 and 0.20 are 0.30 and not 0.30000000000000004.
         was.amount = Math.round(was.amount * 100 + Number(r.credited_amount) * 100) / 100;
         const money = currencyOf(r.currency);
         if (money) was.currencies.add(money);
+        was.claims.push({ amount: Number(r.credited_amount), memoId: r.credit_document_id ?? null });
         out.set(r.document_line_id, was);
       }
       if (rows.length < 1000) break;
+    }
+    return { ok: true, value: out };
+  }
+
+  /**
+   * r115 (DD-r114-35): by invoice line, what its credit memos prove about the
+   * tax in the credit (`creditedTaxBasis`). Null when one of them proves
+   * nothing or two disagree; no entry when no claim names a memo. A memo is
+   * read as corrected, like an invoice (r109). A read that FAILED is an error,
+   * never "unknown": unknown holds a cost and says the memo does not say, which
+   * nobody read. A memo that is not this house's is not read, so it proves
+   * nothing.
+   */
+  private async creditMemoBases(
+    restaurantId: string,
+    credited: Map<string, CreditedLine>,
+  ): Promise<StockResult<Map<string, PrintedTaxBasis | null>>> {
+    const out = new Map<string, PrintedTaxBasis | null>();
+    const ids = [...new Set([...credited.values()].flatMap((c) => c.claims.map((x) => x.memoId)).filter((id): id is string => !!id))];
+    if (!ids.length) return { ok: true, value: out };
+    const failed = (message: string) =>
+      ({ ok: false as const, status: 500, error: `the credit memos behind the credits on the invoices could not be read (${message}), so whether those credits include tax is not known and no cost is posted. Retry is safe.` });
+    const memos: CreditMemoRow[] = [];
+    for (let from = 0; ; from += 1000) {
+      const read = await this.db
+        .getClient()
+        .from("procurement_documents")
+        .select(
+          "id, discount_total, freight, fuel_surcharge, split_case_fee, delivery_fee, other_charges, deposit_total, tax, total, extracted_lines:extracted->lines, tax_breakdown:extracted->taxBreakdown, einvoice:extracted->einvoice",
+        )
+        .eq("restaurant_id", restaurantId)
+        .in("id", ids)
+        .order("id", { ascending: true })
+        .range(from, from + 999);
+      if (read.error) return failed(read.error.message);
+      const rows = (read.data ?? []) as unknown as CreditMemoRow[];
+      memos.push(...rows);
+      if (rows.length < 1000) break;
+    }
+    const lines: CreditMemoLineRow[] = [];
+    for (let from = 0; ; from += 1000) {
+      const read = await this.db
+        .getClient()
+        .from("procurement_document_lines")
+        .select("id, document_id, line_no, qty, qty_bottles, unit_price, uom, pack_size, price_base_qty, price_base_uom, line_total, allowance, deposit, printed")
+        .eq("restaurant_id", restaurantId)
+        .in("document_id", ids)
+        .order("document_id", { ascending: true })
+        .order("line_no", { ascending: true })
+        .order("id", { ascending: true })
+        .range(from, from + 999);
+      if (read.error) return failed(read.error.message);
+      const rows = (read.data ?? []) as unknown as CreditMemoLineRow[];
+      lines.push(...rows);
+      if (rows.length < 1000) break;
+    }
+    const corrections = await this.correctionsOf(ids);
+    if (!corrections.ok) return corrections;
+    const byMemo = new Map<string, { memo: CreditMemoRow; lines: CreditMemoLineRow[] }>();
+    for (const m of memos) {
+      const laid = overlayCorrections(
+        m as unknown as Record<string, unknown>,
+        lines.filter((l) => l.document_id === m.id) as unknown as Record<string, unknown>[],
+        corrections.value.get(m.id) ?? [],
+      );
+      byMemo.set(m.id, { memo: laid.header as unknown as CreditMemoRow, lines: laid.lines as unknown as CreditMemoLineRow[] });
+    }
+    for (const [lineId, c] of credited) {
+      if (!c.claims.some((x) => x.memoId)) continue;
+      const proven = new Set(
+        c.claims.map((x) => {
+          const m = x.memoId ? byMemo.get(x.memoId) : undefined;
+          return m ? creditedTaxBasis(m.memo, m.lines, x.amount) : null;
+        }),
+      );
+      out.set(lineId, proven.size === 1 ? [...proven][0] : null);
     }
     return { ok: true, value: out };
   }
@@ -1941,7 +2028,7 @@ export class DeliveryStockService {
         .getClient()
         .from("procurement_documents")
         .select(
-          "id, doc_number, currency, subtotal, discount_total, freight, fuel_surcharge, split_case_fee, delivery_fee, other_charges, deposit_total, tax, total, extracted_lines:extracted->lines, tax_breakdown:extracted->taxBreakdown, einvoice:extracted->einvoice",
+          "id, doc_number, currency, subtotal, discount_total, freight, fuel_surcharge, split_case_fee, delivery_fee, other_charges, deposit_total, tax, total, charge_share_rule, extracted_lines:extracted->lines, tax_breakdown:extracted->taxBreakdown, einvoice:extracted->einvoice",
         )
         .eq("restaurant_id", restaurantId)
         .in("id", invoiceIds);
@@ -2021,6 +2108,11 @@ export class DeliveryStockService {
       const foreignCredit = new Map<string, string>();
       const credited = await this.creditedPriceClaims(restaurantId, invoiceIds);
       if (!credited.ok) return credited;
+      // r115: the memo's own tax basis, read only where it can move a cost: a
+      // house that charges no VAT, or has not answered, is costed without it.
+      const asks = houseTax.tax_basis !== "not_vat_charging" && houseReclaims(houseTax).reclaims != null;
+      const memoBases = asks ? await this.creditMemoBases(restaurantId, credited.value) : null;
+      if (memoBases && !memoBases.ok) return memoBases;
       const paperMoney = new Map(papers.map((h) => [h.id, currencyOf(h.currency)]));
       for (const line of rows) {
         const c = line.id ? credited.value.get(line.id) : undefined;
@@ -2035,6 +2127,8 @@ export class DeliveryStockService {
           continue;
         }
         line.credit = c.amount;
+        const basis = line.id ? memoBases?.value.get(line.id) : undefined;
+        if (basis !== undefined) line.credit_tax_basis = basis;
       }
       // r112 (invoices-r112-8): a MIXED CASE SPLIT INTO ITS GOODS is costed as
       // the lines of its goods, after its credit is known, so the credit, the

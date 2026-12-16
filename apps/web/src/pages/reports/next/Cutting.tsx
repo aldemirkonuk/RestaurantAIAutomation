@@ -32,7 +32,8 @@
  * (`CuttingFlat.tsx`, `?flat=<id>`), drawn here over the same register.
  */
 
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ChartArea,
@@ -40,6 +41,8 @@ import {
   ChartLine,
   ChartNoAxesCombined,
   ChartScatter,
+  ChartSpline,
+  ChartColumnStacked,
   Grid3x3,
   Hash,
   Maximize2,
@@ -56,7 +59,7 @@ import {
   RegisterBody,
   Working,
 } from './rp-plot-chrome';
-import { CatPlot, ComboPlot, FlatCats, PointPlot } from './rp-plot-lazy';
+import { BridgePlot, CatPlot, ComboPlot, FlatCats, PointPlot } from './rp-plot-lazy';
 import { CATALOGUE, graphOrDefault, type ViewCtx } from './rp-catalogue';
 import { DrawKey, useArrangeControls } from './rp-draw';
 import { readsRegister } from './rp-spec';
@@ -91,6 +94,8 @@ const GRAPH_ICON: Record<GraphType, typeof ChartLine> = {
   scatter: ChartScatter,
   table: Table,
   figure: Hash,
+  running: ChartSpline,
+  bridge: ChartColumnStacked,
 };
 
 function GraphIcon({ graph }: { graph: GraphType }) {
@@ -300,6 +305,13 @@ export function Drawing({
       return <PointPlot series={view.points!} flat={flat} />;
     case 'heatmap':
       return <HeatGrid series={view.matrix!} />;
+    case 'running':
+      return <RunningDrawing lines={view.running!} flat={flat} />;
+    case 'bridge': {
+      // Refused in its own words (uneven coverage, a partial window): said, never an empty frame.
+      const b = view.bridge!;
+      return 'refused' in b ? <Nothing>{b.refused}</Nothing> : <BridgePlot bridge={b.bridge} />;
+    }
     case 'figure':
       return <BigFigure fig={view.figures[0]} window={windowLine} />;
     case 'table':
@@ -307,6 +319,48 @@ export function Drawing({
       if (view.node) return <>{view.node}</>;
       return <DataTable table={view.table!} />;
   }
+}
+
+/**
+ * "Running total" (r114 g3): one line at a time, Takings or Checks, each with
+ * its own sentences (ahead or behind at the last whole day, or why the window
+ * before is not drawn). The pick is view-only, like the flat view's bars-and-line.
+ */
+function RunningDrawing({ lines, flat }: { lines: NonNullable<AnalysisView['running']>; flat: boolean }) {
+  const [key, setKey] = useState(lines[0].key);
+  const i = Math.max(0, lines.findIndex((l) => l.key === key));
+  const on = lines[i];
+  return (
+    <>
+      {lines.length > 1 && (
+        <div className="rp-row rp-no-drag rp-rank" style={{ gap: 8, alignItems: 'center' }}>
+          <div
+            className="rp-seg"
+            role="group"
+            aria-label="What is summed"
+            style={{ '--rp-n': lines.length, '--rp-i': i } as CSSProperties}
+          >
+            <span className="rp-seg__thumb" aria-hidden="true" />
+            {lines.map((l) => (
+              <button
+                key={l.key}
+                type="button"
+                className="rp-seg__btn rp-focus"
+                aria-pressed={l.key === on.key}
+                onClick={() => setKey(l.key)}
+              >
+                {l.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      {flat ? <FlatCats series={on.series} kind="line" /> : <CatPlot series={on.series} kind="line" />}
+      {on.said.map((n, j) => (
+        <Note key={j} note={n} />
+      ))}
+    </>
+  );
 }
 
 /** The register answered, and this particular answer has nothing of that
@@ -555,7 +609,8 @@ function CuttingBody({
     if (!readsRegister(spec) || answer === undefined) return spec.graphs;
     const v = viewOf(answer);
     if (v.say) return spec.graphs;
-    return spec.graphs.filter((g) => !(g === 'combo' && cannotDraw(v, 'combo')));
+    // "What moved it" only while something is compared (r114 g2).
+    return spec.graphs.filter((g) => !((g === 'combo' || g === 'running' || g === 'bridge') && cannotDraw(v, g)));
   })();
   // A withheld till is not compared: there is no window to lay a prior beside.
   const withheld = spec.takesWindow && (answer as { salesWithheld?: boolean } | undefined)?.salesWithheld === true;
@@ -624,7 +679,8 @@ function CuttingBody({
   const compareHeld = spec.takesWindow && readsRegister(spec) && answer !== undefined && !!viewOf(answer).withheld;
   const compareOn = compareHeld ? undefined : compareFor;
   // A withheld till draws nothing, so it offers no grain either.
-  const grainOn = compareHeld ? undefined : onGrain;
+  // The running total is always by day (r114 g3): a grain pill beside it would change nothing.
+  const grainOn = compareHeld || drawn === 'running' ? undefined : onGrain;
   const body = bodyFor(drawn);
 
   const held = arrange.picked === id;
@@ -670,19 +726,22 @@ function CuttingBody({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fits, id, register?.data]);
 
-  // The arrange controls are room the card gains: tell the sheet how tall they are, now and as they rewrap.
-  useEffect(() => {
+  /* The arrange controls are room the card gains: tell the sheet how tall they are, now and as they rewrap. Both
+     before the paint (r115): a card that takes another's square rewraps its controls to the new width, and telling
+     the sheet a frame late drew every card below in the wrong row once, then moved it 48 px. */
+  useLayoutEffect(() => {
     const controls = controlsOn ? rootRef.current?.querySelector<HTMLElement>(':scope > .rp-cut__controls') : null;
-    if (!controls) {
-      onControls?.(id, null);
-      return;
-    }
+    if (!controls) return;
     const report = () => onControls?.(id, Math.ceil(controls.offsetHeight));
     report();
     if (typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(report);
+    const ro = new ResizeObserver(() => flushSync(report));
     ro.observe(controls);
     return () => ro.disconnect();
+  }, [controlsOn, id, onControls]);
+  // Clearing waits for the passive phase: clearing before the paint hung the page (r115).
+  useEffect(() => {
+    if (!controlsOn) onControls?.(id, null);
   }, [controlsOn, id, onControls]);
 
   // Focus goes back to the control that opened the view, however it closed.
@@ -804,7 +863,8 @@ function CuttingBody({
                 if (trade)
                   requestAnimationFrame(() => {
                     if (document.activeElement !== el) el.focus({ preventScroll: true });
-                    el.scrollIntoView?.({ block: 'nearest' });
+                    // 'instant' is said outright: the page's root is `scroll-smooth`, reduced motion or not.
+                    el.scrollIntoView?.({ block: 'nearest', behavior: 'instant' });
                   });
               }}
             >

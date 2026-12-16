@@ -12,6 +12,11 @@
  * On a touch device the camera is the first thing offered: a full-width 56 px
  * primary button, and photos taken add to the pages already held.
  *
+ * Paste (r115 menu-r115-g4, opt-in by `pasteTarget`): a screenshot or a copied page pasted while
+ * the target is not a text field is held as the next page, like a camera shot. It takes images
+ * and PDFs only and names them "Pasted page N". The existing shape and size refusals apply.
+ * No motion of its own (the page strip's rise stays). Without the prop nothing listens.
+ *
  * The box holds files and tells its host; it reads nothing and decides
  * nothing. The real `<input type="file">` stays in the tree (visually hidden,
  * still labelled), so assistive technology and the browser's own picker work
@@ -53,6 +58,44 @@ export interface DropZoneProps {
   /** A page's quarter turns, by its index, drawn on the thumbnail and applied when the pages are sent. */
   turns?: Record<number, Turn>;
   onTurn?: (index: number, turn: Turn) => void;
+  /**
+   * Opt in to paste (r115 menu-r115-g4): `document` listens anywhere on the page, `zone` only
+   * inside this box. Left out, the box listens to nothing. A paste into a text field, or one
+   * with no file in it, is never taken.
+   */
+  pasteTarget?: 'document' | 'zone';
+}
+
+const PASTE_EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/svg+xml': 'svg', 'application/pdf': 'pdf' };
+
+/** The ext a pasted file keeps: from its type, since a pasted screenshot is named "image.png" or nothing. */
+function pastedExt(file: File): string {
+  return PASTE_EXT[file.type] ?? (file.type.split('/')[1] || 'png').replace(/[^a-z0-9]/gi, '').toLowerCase();
+}
+
+/** Is the paste going into something a person types in? Then it is theirs. */
+function isEditable(target: EventTarget | null): boolean {
+  const el = target instanceof Element ? target : null;
+  if (!el) return false;
+  if ((el as HTMLElement).isContentEditable) return true;
+  return el.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]') !== null;
+}
+
+/** The image and PDF files on the clipboard, in order. */
+function clipboardFiles(data: DataTransfer | null): File[] {
+  if (!data) return [];
+  const fromItems = Array.from(data.items ?? [])
+    .filter((i) => i.kind === 'file')
+    .map((i) => i.getAsFile())
+    .filter((f): f is File => f !== null);
+  const all = fromItems.length > 0 ? fromItems : Array.from(data.files ?? []);
+  return all.filter((f) => f.type.startsWith('image/') || f.type === 'application/pdf');
+}
+
+function useFinePointer(): boolean {
+  return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    ? window.matchMedia('(pointer: fine)').matches
+    : false;
 }
 
 /** Is the primary pointer a finger? Read once and followed. */
@@ -104,6 +147,7 @@ export function DropZone({
   disabled = false,
   turns,
   onTurn,
+  pasteTarget,
 }: DropZoneProps) {
   const pickRef = useRef<HTMLInputElement>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
@@ -112,6 +156,28 @@ export function DropZone({
   const [dragging, setDragging] = useState(false);
   const coarse = useCoarsePointer();
   const quality = usePageQuality(files);
+  const zoneRef = useRef<HTMLDivElement>(null);
+  const [pasted, setPasted] = useState(0);
+  const fine = useFinePointer();
+  // The handler always sees the latest props; the listener is added once per target.
+  const onPaste = useRef<(e: ClipboardEvent) => void>(() => {});
+  onPaste.current = (e) => {
+    if (disabled || reading || isEditable(e.target)) return;
+    const taken = clipboardFiles(e.clipboardData);
+    if (taken.length === 0) return;
+    e.preventDefault();
+    const named = taken.map((f, i) => new File([f], `Pasted page ${files.length + i + 1}.${pastedExt(f)}`, { type: f.type }));
+    setPasted(named.length);
+    onFiles(named, 'add');
+  };
+  useEffect(() => {
+    if (!pasteTarget) return;
+    const target: EventTarget | null = pasteTarget === 'document' ? document : zoneRef.current;
+    if (!target) return;
+    const on = (e: Event) => onPaste.current(e as ClipboardEvent);
+    target.addEventListener('paste', on);
+    return () => target.removeEventListener('paste', on);
+  }, [pasteTarget]);
 
   const held = files.length > 0;
   // More pages only join photos: a PDF or sheet held makes any further file a dead end (uploadShapeOf refuses the pair).
@@ -184,6 +250,7 @@ export function DropZone({
         }}
       />
       <div
+        ref={zoneRef}
         className="mdv-drop"
         data-state={state}
         data-disabled={disabled ? 'true' : undefined}
@@ -294,10 +361,17 @@ export function DropZone({
           >
             <EmptyArt name="menu" size={56} />
             <span className="mdv-drop__prompt">{dragging ? 'Let go to keep it' : prompt}</span>
-            <span className="mdv-drop__hint">{hint ?? 'or choose a file'}</span>
+            <span className="mdv-drop__hint">
+              {hint ?? (pasteTarget && fine ? 'or choose a file, or paste a screenshot' : 'or choose a file')}
+            </span>
           </div>
         )}
       </div>
+      {pasteTarget ? (
+        <p role="status" className="cl-said mdv-drop__pasted" data-testid="drop-pasted">
+          {held && pasted > 0 ? `Pasted ${pasted} ${pasted === 1 ? 'page' : 'pages'}.` : ''}
+        </p>
+      ) : null}
       {files.length === 1 && first && !reading ? (
         <PageQualityHint
           wide

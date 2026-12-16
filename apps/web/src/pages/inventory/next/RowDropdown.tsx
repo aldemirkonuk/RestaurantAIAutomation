@@ -819,9 +819,10 @@ function HowFastItPours({
   const maxHour = Math.max(1, ...hours.buckets.map((b) => b.qty));
 
   // A counted good's runway is read from what is left after the use since
-  // its last count (inventory_analytics), so the sentence says so.
+  // its last count (inventory_analytics), so the sentence says so. A cover the
+  // card says is not counted yet gives no days here either (DD-r115-39).
   const lasts =
-    row.runway === null
+    row.runway === null || row.coverUncounted
       ? '.'
       : `; at that pace${row.usageSource === 'counts' ? ', counting the use since the last count,' : ''} it lasts ${fmtCount(Math.round(row.runway))} day${Math.round(row.runway) === 1 ? '' : 's'}.`;
   const between =
@@ -848,7 +849,8 @@ function HowFastItPours({
     <section className="iv-col">
       <h4 className="iv-sec">How fast it pours</h4>
       <p className="iv-said">{sentence}</p>
-      {row.analyticsReadable && row.runway !== null && restaurantId ? (
+      {/* No date from a cover the card says is not counted yet (DD-r115-39). */}
+      {row.analyticsReadable && row.runway !== null && !row.coverUncounted && restaurantId ? (
         <RunOutByWeekday restaurantId={restaurantId} row={row} />
       ) : null}
       {record.loading ? (
