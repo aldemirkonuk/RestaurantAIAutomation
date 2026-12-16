@@ -92,6 +92,6 @@ SELECT pg_temp.ok(NOT has_function_privilege('authenticated',
                   AND has_function_privilege('service_role',
                     'public.list_mail_people(uuid, boolean, boolean, timestamp with time zone, text, integer, text, text, boolean, uuid)', 'EXECUTE')
                   AND NOT has_function_privilege('anon',
-                    'public.list_mail_vendors(uuid, boolean, boolean, timestamp with time zone, text, integer, text, boolean, uuid)', 'EXECUTE'),
+                    'public.list_mail_vendors(uuid, boolean, boolean, timestamp with time zone, text, integer, text, boolean, uuid, text)', 'EXECUTE'),
                   'M7b service_role only');
 rollback;
