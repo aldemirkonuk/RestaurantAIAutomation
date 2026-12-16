@@ -123,11 +123,18 @@ describe("the kept-menus list counts live lines in one grouped call (r114 menu-g
     expect(lineReads.length).toBeGreaterThan(0);
   });
 
-  it("any other failure of the grouped count fails the list in words, never a stale or paged count", async () => {
+  // 42501 = the role may not call it: a lost grant is said, never hidden behind the slow tally.
+  it.each([
+    ["57014", "canceling statement due to statement timeout"],
+    ["42501", "permission denied for function menu_live_line_counts"],
+    ["PGRST203", "Could not choose the best candidate function"],
+    ["42P01", "relation \"public.menu_items\" does not exist"],
+    [undefined, "fetch failed"],
+  ])("any other failure of the grouped count (%s) fails the list in words, never a stale or paged count", async (code, message) => {
     const { service, lineReads } = fake({
       menus: [menu("m1")],
       lines: [{ id: "i1", restaurant_id: "rest-1", menu_id: "m1", status: "approved" }],
-      rpc: () => ({ data: null, error: { code: "57014", message: "canceling statement due to statement timeout" } }),
+      rpc: () => ({ data: null, error: { code, message } }),
     });
     await expect(service.listVersions("rest-1")).rejects.toThrow("The menus could not be read just now");
     expect(lineReads).toEqual([]);
