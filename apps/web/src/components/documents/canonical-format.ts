@@ -178,6 +178,7 @@ export const DOC_TYPE_LABELS: Record<string, string> = {
   price_list: 'Price list',
   portal_export: 'Portal export',
   informal_note: 'Informal note',
+  sales_report: 'Till report',
   unknown: 'Document',
 }
 

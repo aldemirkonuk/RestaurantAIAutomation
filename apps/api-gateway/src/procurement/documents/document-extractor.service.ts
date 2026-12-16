@@ -14,6 +14,7 @@ import {
   ParsedDocument,
   ParsedLine,
   ParsedTaxBreakdownRow,
+  ParsedSalesReport,
   ParsedStatementEntry,
 } from "./parsed-document";
 import {
@@ -77,7 +78,7 @@ export async function settledEventId(
 
 export const SYSTEM_PROMPT = `You are reading a beverage distributor's delivery paperwork for a restaurant's back office.
 
-CLASSIFY the document first. It is exactly one of these twelve:
+CLASSIFY the document first. It is exactly one of these thirteen:
 - "invoice": states prices and an amount owed. A Turkish e-Fatura or fatura is an invoice.
 - "packing_slip": lists what shipped, usually WITHOUT prices. Often titled packing slip or ASN.
 - "delivery_note": a despatch advice that travels WITH the goods and carries no money — a Turkish irsaliye or e-İrsaliye, a bordro, a European delivery note. If it names quantities and a vehicle or a driver and prints no prices, it is this, not a packing_slip.
@@ -89,7 +90,8 @@ CLASSIFY the document first. It is exactly one of these twelve:
 - "portal_export": a CSV, spreadsheet or PDF pulled out of a distributor portal (Sysco/MOXē, Dot, Provi and the like). Machine-laid-out columns, often several documents' worth of rows, and usually an export header or a filename banner rather than a letterhead.
 - "purchase_order": what WE asked for, before anything shipped.
 - "informal_note": a handwritten slip, a photographed scrap of paper, or a note from an unregistered supplier (a farmer, a market stall). It is a legally normal transaction, not a broken document — classify it as itself so it does not sit in review ageing.
-- "unknown": anything else. Use this when you genuinely cannot tell; do not stretch one of the eleven to fit.
+- "sales_report": the restaurant's OWN till report of what it SOLD on one day: a Z report, an X report, a PLU or item-sales report, an end-of-day print-out. Item names with quantities sold and sales amounts, no vendor and nothing owed. It is never an invoice.
+- "unknown": anything else. Use this when you genuinely cannot tell; do not stretch one of the twelve to fit.
 
 A document with no prices is almost certainly a packing_slip or a delivery_note, NOT an invoice. This distinction matters more than any other field: a shipping document is the distributor's own statement of what shipped, and mislabelling one as an invoice destroys that evidence.
 
@@ -124,6 +126,7 @@ RULES
 - vendorTaxId / buyerTaxId: transcribe, NEVER construct. If the page prints no tax number, return null — a resolved vendor keyed on a number you assembled would put a guess under every price we ever record for them. If you cannot tell which of two printed numbers belongs to the seller, return null for both and say so in "unreadable".
 - Anything illegible: null, and say so in "unreadable".
 - "statementEntries": ONLY when docType is "statement", one row per document the statement lists: {"docNumber": the invoice or credit number exactly as printed (keep leading zeros), "docDate": ISO, "amount": the amount printed for that row as a plain unsigned number, "kind": "invoice", "credit" or "payment"}. A balance, an ageing bucket or a total is not a row. Omit the key on every other document type.
+- "salesReport": ONLY when docType is "sales_report", {"reportDate": the business day the report covers as ISO YYYY-MM-DD (null if not printed), "lines": one row per item or PLU line, {"name": the item name exactly as printed, "qty": the quantity sold as printed, "net": that line's sales amount as printed}, "printedTotal": the total the report prints FOR THESE ITEM LINES (an item or PLU total), not a grand total that adds tax, tips, discounts or payments, null if none is printed}. Transcribe only; a value you cannot read is null and the row stays. A department, category, tax, payment or total row is not an item line. For a sales_report, "lines" is an empty array. Omit the key on every other document type.
 
 OUTPUT only valid JSON:
 {"docType":"invoice","docNumber":null,"docDate":null,"deliveredDate":null,"poNumber":null,"referencesDocNumber":null,"vendorName":null,"vendorTaxId":null,"vendorTaxOffice":null,"vendorAddress":null,"vendorCountry":null,"buyerName":null,"buyerTaxId":null,"currency":null,"currencySeen":null,"subtotal":null,"freight":null,"fuelSurcharge":null,"splitCaseFee":null,"deliveryFee":null,"depositTotal":null,"tax":null,"otherCharges":null,"discountTotal":null,"total":null,"taxBreakdown":[],"statementEntries":[],"printed":{},"lines":[{"vendorSku":null,"description":null,"vintage":null,"formatMl":null,"qty":0,"uom":"bottle","packSize":null,"unitPrice":null,"priceBaseQty":null,"priceBaseUom":null,"lineTotal":null,"allowance":null,"deposit":null,"lineKind":"goods","vatRatePercent":null,"printed":{}}],"unreadable":[]}`;
@@ -358,7 +361,9 @@ export class DocumentExtractorService {
 
     const docType = this.coerceDocType(parsed.docType, warnings);
 
-    const lines: ParsedLine[] = Array.isArray(parsed.lines)
+    // A till report's item lines are sales, not purchases: they never become
+    // purchase lines, whatever the reader put there (r113 invoices-r113-7).
+    const lines: ParsedLine[] = docType !== "sales_report" && Array.isArray(parsed.lines)
       ? parsed.lines.map((l: any, i: number) => {
           const rawUom = l?.uom ? String(l.uom) : null;
           const uom = normalizeUom(rawUom);
@@ -504,6 +509,7 @@ export class DocumentExtractorService {
       ...(docType === "statement"
         ? { statementEntries: normalizeStatementEntries(parsed.statementEntries, warnings) }
         : {}),
+      ...(docType === "sales_report" ? { salesReport: normalizeSalesReport(parsed.salesReport, warnings) } : {}),
       lines,
       ...docPrinted,
       computedLinesTotal: null,
@@ -839,4 +845,21 @@ function normalizeStatementEntries(v: unknown, warnings: string[]): ParsedStatem
   if (dropped)
     warnings.push(`Dropped ${dropped} statement row(s) that named no document and no amount, or no kind of invoice, credit or payment.`);
   return out;
+}
+
+/**
+ * r113 invoices-r113-7: the till report as read. Nothing is dropped and nothing
+ * is filled in: an unread name, count or amount stays null on its row, so the
+ * day import can refuse the report with words instead of bringing in less.
+ */
+export function normalizeSalesReport(v: unknown, warnings: string[]): ParsedSalesReport {
+  const o = v && typeof v === "object" ? (v as Record<string, unknown>) : {};
+  const day = str(o.reportDate);
+  const reportDate = day && /^\d{4}-\d{2}-\d{2}$/.test(day.slice(0, 10)) ? day.slice(0, 10) : null;
+  if (day && !reportDate) warnings.push(`The report's day "${day}" is not an ISO date, so no day was read.`);
+  const lines = (Array.isArray(o.lines) ? o.lines : []).map((raw) => {
+    const row = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+    return { name: str(row.name), qty: num(row.qty), net: num(row.net) };
+  });
+  return { reportDate, lines, printedTotal: num(o.printedTotal) };
 }
