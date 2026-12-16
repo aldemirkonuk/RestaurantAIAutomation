@@ -65,7 +65,7 @@ function db(tables: Record<string, Row[]>) {
 }
 
 /** 10 bottles, 1,000.00 before 10 % tax; a credit of 110.00 settled by memo cm-1. */
-function given(o: { memo?: Row; memoLines?: Row[]; claims?: Row[]; house?: Row; corrections?: Row[]; memo2?: Row } = {}) {
+function given(o: { memo?: Row; memoLines?: Row[]; claims?: Row[]; house?: Row; corrections?: Row[]; memo2?: Row; invoice?: Row } = {}) {
   const line = (doc: string, over: Row) => ({
     id: `${doc}-${over.line_no ?? 1}`, restaurant_id: REST, document_id: doc, line_no: 1, inventory_id: null,
     qty: null, qty_bottles: null, unit_price: null, uom: "bottle", pack_size: 1, ...over,
@@ -76,7 +76,7 @@ function given(o: { memo?: Row; memoLines?: Row[]; claims?: Row[]; house?: Row; 
     restaurants: [{ id: REST, currency: "EUR", tax_basis: "prices_exclude_tax", reclaims_input_tax: true, ...o.house }],
     inventory_transactions: [{ inventory_id: ITEM, quantity_change: 10 }],
     procurement_documents: [
-      { id: "inv-1", restaurant_id: REST, currency: "EUR", tax: 100, total: 1100, tax_breakdown: [{ rate: 10, taxableBase: 1000, amount: 100 }] },
+      { id: "inv-1", restaurant_id: REST, currency: "EUR", tax: 100, total: 1100, tax_breakdown: [{ rate: 10, taxableBase: 1000, amount: 100 }], ...o.invoice },
       // Printed with its tax inside: 110.00 of which 10.00, on a base of 100.00.
       { id: "cm-1", restaurant_id: REST, currency: "EUR", tax: 10, total: 110, tax_breakdown: [{ rate: 10, taxableBase: 100, amount: 10 }], ...o.memo },
       // Before tax: 100.00 and 10.00 of tax make its total.
@@ -121,6 +121,17 @@ describe("P: the credit comes off at its pre-tax amount, as its memo proves it",
     const { posted, r } = await settle(given(o));
     expect(r.ok).toBe(true);
     expect(posted).toEqual([90]);
+  });
+
+  // Freight 50.00 shared by bottles (#2884), the credit (#2989) and its memo's
+  // tax, on one line: freight is billed whole, the credit comes off after it.
+  const FREIGHT = { freight: 50, charge_share_rule: "bottles", tax: 105, total: 1155, tax_breakdown: [{ rate: 10, taxableBase: 1050, amount: 105 }] };
+  it.each<[string, Row, number]>([
+    ["reclaims: 1,050.00 less 100.00", {}, 95],
+    ["does not: 1,155.00 less 110.00", { tax_basis: "prices_include_tax", reclaims_input_tax: false }, 104.5],
+  ])("with freight by bottles, a house that %s", async (_n, house, per) => {
+    const { posted } = await settle(given({ invoice: FREIGHT, house }));
+    expect(posted).toEqual([per]);
   });
 
   it("a memo whose sums prove nothing holds the cost and says so", async () => {
