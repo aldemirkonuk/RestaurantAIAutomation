@@ -1342,8 +1342,7 @@ export class CommunicationsController {
   }
 
   /**
-   * Gmail push for a HOUSE mailbox (DD-r115-11), on its own subscription and
-   * token, never the shared one's. Every rule is in gmail-house-push.service.ts.
+   * Gmail push for a HOUSE mailbox (DD-r115-11). Every rule is in gmail-house-push.service.ts.
    */
   @Public() // Authenticated by the house subscription's Google-signed OIDC token, not by JWT.
   @Post("/webhooks/gmail-house")
@@ -1351,7 +1350,7 @@ export class CommunicationsController {
   @ApiOperation({
     summary: "Gmail Pub/Sub push for a house mailbox (dark unless GMAIL_HOUSE_PUSH=true)",
     description:
-      "Requires the house push subscription's Google-signed OIDC token: aud must equal GMAIL_HOUSE_PUSH_AUDIENCE and the email claim GMAIL_HOUSE_PUSH_SERVICE_ACCOUNT; either unset refuses every push with 401. Only a verified push for a mailbox a house watches triggers a read; an unknown mailbox is refused with 404 and never read.",
+      "Requires a Google-signed OIDC token: aud GMAIL_HOUSE_PUSH_AUDIENCE, email GMAIL_HOUSE_PUSH_SERVICE_ACCOUNT; either unset refuses every push with 401. Only a verified push for a mailbox a house watches triggers a read; an unknown mailbox or a malformed push is answered 200 and never read.",
   })
   @ApiHeader({ name: "Authorization", description: "Bearer <Google-signed Pub/Sub OIDC token>", required: true })
   async handleGmailHousePush(@Body() body: any, @Headers("authorization") authorization?: string) {

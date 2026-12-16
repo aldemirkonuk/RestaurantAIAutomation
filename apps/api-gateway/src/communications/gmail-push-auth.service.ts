@@ -107,10 +107,8 @@ export class GmailPushAuthService {
   }
 
   /**
-   * The house-mailbox push (DD-r115-11, POST /communications/webhooks/gmail-house):
-   * the same checks against its OWN subscription's audience and push account,
-   * so a token minted for the shared mailbox's subscription is refused here and
-   * the reverse. Half-configured is unconfigured, exactly as above.
+   * The house-mailbox push (DD-r115-11): the same checks against its OWN
+   * subscription, so the shared mailbox's token is refused here and the reverse.
    */
   async verifyHousePushRequest(authorizationHeader?: string): Promise<boolean> {
     return this.verifyWith(

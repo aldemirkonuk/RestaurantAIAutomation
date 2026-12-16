@@ -509,9 +509,8 @@ export class HouseInboxService {
 
   /**
    * A verified Gmail push named this grant's mailbox (DD-r115-11): read THIS
-   * grant now, by the 5-minute run's rules (same scope rule, same book bound,
-   * same lease, no press floor). A grant revoked or switched to another house
-   * since the push is not read; that is said, never skipped.
+   * grant now, by the 5-minute run's rules (scope, book bound, lease). A grant
+   * revoked or moved to another house since the push is not read.
    */
   async readPushed(connectionId: string, restaurantId: string, nowMs = Date.now()): Promise<GrantReadOutcome[]> {
     const { data, error } = await this.db.client

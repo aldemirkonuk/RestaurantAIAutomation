@@ -1,31 +1,28 @@
 /**
  * Gmail push for the house inbox (DD-r114-11 / DD-r115-11, mail-r115-7 2/3).
  *
- * The 5-minute poll (house-inbox.cron.ts) stays the floor. Push only makes a
- * read happen sooner: Gmail's users.watch publishes {emailAddress, historyId}
- * to a Pub/Sub topic, and its push subscription POSTs that here.
+ * The 5-minute poll (house-inbox.cron.ts) stays the floor; push only makes a
+ * read happen sooner. Gmail's users.watch publishes {emailAddress, historyId}
+ * to a Pub/Sub topic, whose push subscription POSTs it here.
  *
- * What a push may do, in order, and what each refusal says:
- *  1. GMAIL_HOUSE_PUSH is not "true" on this deployment: 404, nothing verified,
- *     nothing read. Default OFF.
+ * What a push may do, in order:
+ *  1. GMAIL_HOUSE_PUSH is not "true" (the default): 404, nothing verified or read.
  *  2. The bearer token is not a Google-signed OIDC token for THIS subscription
- *     (GMAIL_HOUSE_PUSH_AUDIENCE + GMAIL_HOUSE_PUSH_SERVICE_ACCOUNT, unset =
- *     refuse): 401. Only a verified push may trigger a read.
- *  3. The envelope names no mailbox or no historyId: 400.
- *  4. house_inbox_push_seen names no live grant watching that mailbox: 404.
- *     An unknown mailbox is never read and never matched loosely.
- *  5. Every named grant has seen this historyId or a newer one (a Pub/Sub
- *     redelivery): 200 "replay", nothing read.
- *  6. Otherwise each fresh grant is read by the poll's own rules
- *     (HouseInboxService.readPushed): same scope, same vendor-book bound, same
- *     lease, so a push and a poll never read one mailbox at once. The read runs
- *     after the answer; its failure is kept in words on the watch row.
- *
- * The watch itself is registered and renewed by HouseInboxWatchService (the
- * next PR in this stack); until a watch exists no push can name a mailbox.
+ *     (GMAIL_HOUSE_PUSH_AUDIENCE + GMAIL_HOUSE_PUSH_SERVICE_ACCOUNT; unset =
+ *     refuse): 401.
+ *  3. The envelope names no mailbox or no historyId: 200 "malformed".
+ *  4. house_inbox_push_seen names no live grant watching that mailbox: 200
+ *     "unknown_mailbox". It is never read and never matched loosely.
+ *     Neither can succeed later and Pub/Sub resends all but a 2xx, so both are
+ *     acknowledged, and logged without their contents.
+ *  5. Every named grant has seen this historyId or a newer one: 200
+ *     "replay", nothing read.
+ *  6. Otherwise each fresh grant is read by the poll's own rules and lease
+ *     (HouseInboxService.readPushed), so a push and a poll never read one
+ *     mailbox at once. The read runs after the answer; a failure is kept in
+ *     words on the watch row.
  */
 import {
-  BadRequestException,
   Injectable,
   Logger,
   NotFoundException,
@@ -46,7 +43,7 @@ export const PUSH_NOT_RECORDED =
   "The push could not be recorded, so nothing was read now. The 5-minute read still runs.";
 
 export interface HousePushAnswer {
-  outcome: "reading" | "replay";
+  outcome: "reading" | "replay" | "malformed" | "unknown_mailbox";
   grants: number;
   says: string;
 }
@@ -107,14 +104,15 @@ export class HouseInboxPushService {
     return { state: "on", lastPushAt, says: null };
   }
 
-  /** The answer for Pub/Sub, and the reads it started (awaited by tests, never by the route). */
+  /** The answer for Pub/Sub, and the reads it started (the route never awaits them). */
   async handle(authorization: string | undefined, body: unknown): Promise<{ answer: HousePushAnswer; reads: Promise<void> }> {
     if (!this.enabled()) throw new NotFoundException(PUSH_OFF);
     if (!(await this.auth.verifyHousePushRequest(authorization))) throw new UnauthorizedException(PUSH_UNVERIFIED);
-    const { email, historyId } = parseEnvelope(body);
+    const named = parseEnvelope(body);
+    if (!named) return this.notRead("malformed", PUSH_NO_MAILBOX);
     const { data, error } = await this.db.client.rpc("house_inbox_push_seen", {
-      p_account_email: email,
-      p_history_id: historyId,
+      p_account_email: named.email,
+      p_history_id: named.historyId,
     });
     if (error) {
       this.logger.error(`house push not recorded: ${error.message}`);
@@ -123,15 +121,12 @@ export class HouseInboxPushService {
     const rows = ((data ?? []) as Record<string, unknown>[]).filter(
       (r) => typeof r.connection_id === "string" && typeof r.restaurant_id === "string",
     );
-    if (rows.length === 0) throw new NotFoundException(PUSH_UNKNOWN_MAILBOX);
+    if (rows.length === 0) return this.notRead("unknown_mailbox", PUSH_UNKNOWN_MAILBOX);
     const fresh: Fresh[] = rows
       .filter((r) => r.fresh === true)
       .map((r) => ({ connectionId: String(r.connection_id), restaurantId: String(r.restaurant_id) }));
     if (fresh.length === 0) {
-      return {
-        answer: { outcome: "replay", grants: 0, says: "This push was seen before, so nothing was read again." },
-        reads: Promise.resolve(),
-      };
+      return { answer: { outcome: "replay", grants: 0, says: "This push was seen before, so nothing was read again." }, reads: Promise.resolve() };
     }
     return {
       answer: {
@@ -141,6 +136,11 @@ export class HouseInboxPushService {
       },
       reads: this.readAll(fresh),
     };
+  }
+
+  private notRead(outcome: "malformed" | "unknown_mailbox", says: string) {
+    this.logger.warn(`house push acknowledged, not read: ${outcome}`);
+    return { answer: { outcome, grants: 0, says }, reads: Promise.resolve() };
   }
 
   private async readAll(fresh: Fresh[]): Promise<void> {
@@ -167,20 +167,20 @@ export class HouseInboxPushService {
   }
 }
 
-/** The Pub/Sub envelope: message.data is base64 JSON {emailAddress, historyId}. */
-export function parseEnvelope(body: unknown): { email: string; historyId: string } {
+/** The Pub/Sub envelope: message.data is base64 JSON {emailAddress, historyId}. Null when it names neither. */
+export function parseEnvelope(body: unknown): { email: string; historyId: string } | null {
   const data = (body as { message?: { data?: unknown } } | null)?.message?.data;
-  if (typeof data !== "string" || !data || data.length > 4096) throw new BadRequestException(PUSH_NO_MAILBOX);
+  if (typeof data !== "string" || !data || data.length > 4096) return null;
   let decoded: { emailAddress?: unknown; historyId?: unknown };
   try {
     decoded = JSON.parse(Buffer.from(data, "base64").toString("utf-8"));
   } catch {
-    throw new BadRequestException(PUSH_NO_MAILBOX);
+    return null;
   }
   const email = typeof decoded?.emailAddress === "string" ? decoded.emailAddress.trim().toLowerCase() : "";
   const historyId = String(decoded?.historyId ?? "");
   if (!email || email.length > 320 || email.indexOf("@") < 1 || !/^\d{1,18}$/.test(historyId)) {
-    throw new BadRequestException(PUSH_NO_MAILBOX);
+    return null;
   }
   return { email, historyId };
 }
