@@ -4,11 +4,14 @@
  * table, by drawing only the picked weekdays' days.
  *
  * Offered at Day grain for windows of 30 days or more: a week or month bar
- * already sums every weekday, and 7 days hold one of each. The heat map lays
- * every weekday as its own row, so it is not filtered.
+ * already sums every weekday, and 7 days hold one of each. The heat map keeps
+ * the picked weekdays' rows; a running total and "What moved it" sum every
+ * weekday, so they are not offered while filtering.
  *
  * INVARIANTS (rp-weekdays.test.ts)
  *  - the caption's takings are the sum of the drawn days' known takings;
+ *  - the caption says the card's figures (Taken, Checks, Average check) still
+ *    cover every day, so no filtered drawing sits under an unmarked total;
  *  - a picked day whose checks carried no total is named, never a $0;
  *  - a picked weekday with no trading day in the window gets a sentence;
  *  - slot k of the filtered drawing is `shown[keep[k]]`, so a stretch read
@@ -127,7 +130,7 @@ export function weekdaysSaid(
   priorHeld: boolean,
 ): string[] {
   const out = [
-    `${pickedWords(picked)}: ${f.drawn} of ${f.of} days drawn, ${f.taken == null ? 'nothing known' : money(f.taken)} taken on them.`,
+    `${pickedWords(picked)}: ${f.drawn} of ${f.of} days drawn, ${f.taken == null ? 'nothing known' : money(f.taken)} taken on them. The figures above cover every day.`,
   ];
   if (f.unpriced.length > 0)
     out.push(
