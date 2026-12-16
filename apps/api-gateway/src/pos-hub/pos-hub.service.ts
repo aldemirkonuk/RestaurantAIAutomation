@@ -1,8 +1,12 @@
 import {
+  ForbiddenException,
   Inject,
   Injectable,
   Logger,
+  NotFoundException,
   Optional,
+  ServiceUnavailableException,
+  UnprocessableEntityException,
   forwardRef,
 } from "@nestjs/common";
 import * as crypto from "crypto";
@@ -10,6 +14,7 @@ import { DatabaseService } from "../database/database.service";
 import {
   assertCocktailBelongsToRestaurant,
   cocktailIdOf,
+  servesPerSaleOf,
 } from "./cocktail-link";
 import { assertInventoryBelongsToRestaurant } from "../common/tenant/assert-inventory-belongs-to-restaurant";
 import { LowStockAlertsService } from "../notifications/low-stock-alerts.service";
@@ -120,6 +125,13 @@ export function stockLineKeys(
 ): string[] {
   return saleLineKeys(source, stockCheckId(restaurantId, externalCheckId), items);
 }
+
+/**
+ * Serves of its recipe one sale of a line is: a number, or null for 1.
+ * "not_known": the line drew, and the stored check cannot say how much (the
+ * migration's K5). "not_read": the stored check could not be read back.
+ */
+type LineServes = number | null | "not_known" | "not_read";
 
 /**
  * A sale older than this when it reaches the hub is counted as back-dated in
@@ -1187,7 +1199,7 @@ export class PosHubService {
           }
           continue;
         }
-        const items = check.items.map((it) => {
+        const built = check.items.map((it) => {
           const mapped = this.resolveWine(it.name, it.externalItemId, mappings);
           const is_wine =
             typeof it.is_wine === "boolean" ? it.is_wine : mapped.isWine;
@@ -1205,10 +1217,19 @@ export class PosHubService {
             master_wine_id: it.master_wine_id ?? mapped.masterWineId ?? null,
             inventory_id: mapped.inventoryId,
             cocktail_id: mapped.cocktailId,
+            // r115 drinks-g1: how many serves of the recipe one sale of this
+            // button is NOW. The database keeps the number a line was first
+            // counted with (pos_checks_lines_keep_their_serves), so a check
+            // sent again never rewrites what its sale drew or counted.
+            serves_per_sale: mapped.servesPerSale,
             sale_unit: mapped.saleUnit,
             sale_volume_ml: mapped.saleVolumeMl,
           };
         });
+        // The key each line's stock is booked under, by which the database
+        // finds the same line on the stored check and its draw.
+        const keys = stockLineKeys(restaurantId, providerKey, check.externalCheckId, built);
+        const items = built.map((it, i) => ({ ...it, sale_key: keys[i] }));
 
         const row = {
           restaurant_id: restaurantId,
@@ -1251,7 +1272,7 @@ export class PosHubService {
               restaurantId,
               providerKey,
               check,
-              items,
+              await this.linesAsStored(restaurantId, providerKey, check, items),
               stock,
               when,
             );
@@ -1302,6 +1323,40 @@ export class PosHubService {
       historyReplaced: await this.historyReplacedBy(restaurantId, historyDays, historyBefore),
       refusedImportedDay,
     };
+  }
+
+  /**
+   * The lines with the recipe and serves the stored check holds, read back
+   * after the write. The draw uses these, never the mapping, so what is drawn
+   * is what is counted, also when two deliveries of one check run at once. A
+   * line whose stored number could not be read draws nothing ("not_read") and
+   * is said as failed; the next delivery draws it.
+   */
+  private async linesAsStored<
+    T extends { sale_key: string; cocktail_id: string | null; serves_per_sale: number | null },
+  >(
+    restaurantId: string,
+    source: string,
+    check: CanonicalCheck,
+    items: T[],
+  ): Promise<Array<Omit<T, "serves_per_sale"> & { serves_per_sale: LineServes }>> {
+    if (items.length === 0) return [];
+    const read = await this.dbService
+      .getClient()
+      .from("pos_checks")
+      .select("items")
+      .eq("restaurant_id", restaurantId)
+      .eq("source", source)
+      .in("external_check_id", [check.externalCheckId]);
+    const lines = read?.error ? null : read?.data?.[0]?.items;
+    const stored = new Map<string, any>(
+      (Array.isArray(lines) ? lines : []).map((l: any) => [l?.sale_key, l]),
+    );
+    return items.map((it) => {
+      const l = stored.get(it.sale_key);
+      if (!l) return it.cocktail_id ? { ...it, serves_per_sale: "not_read" as const } : it;
+      return { ...it, cocktail_id: l.cocktail_id ?? null, serves_per_sale: l.serves_per_sale ?? null };
+    });
   }
 
   /**
@@ -1407,7 +1462,7 @@ export class PosHubService {
       .getClient()
       .from("pos_item_mappings")
       .select(
-        "external_item_id, item_name, category, is_wine, master_wine_id, inventory_id, cocktail_id, sale_unit, sale_volume_ml",
+        "external_item_id, item_name, category, is_wine, master_wine_id, inventory_id, cocktail_id, serves_per_sale, sale_unit, sale_volume_ml",
       )
       .eq("restaurant_id", restaurantId)
       .in("source", [source, "*"]);
@@ -1485,6 +1540,7 @@ export class PosHubService {
     category: string | null;
     inventoryId: string | null;
     cocktailId: string | null;
+    servesPerSale: number | null;
     saleUnit: string | null;
     saleVolumeMl: number | null;
   } {
@@ -1506,6 +1562,10 @@ export class PosHubService {
         category: byName.category ?? null,
         inventoryId: byName.inventory_id ?? null,
         cocktailId: byName.cocktail_id ?? null,
+        servesPerSale:
+          byName.cocktail_id && byName.serves_per_sale != null
+            ? Number(byName.serves_per_sale)
+            : null,
         saleUnit: (byName.sale_unit as string | null) ?? null,
         saleVolumeMl:
           byName.sale_volume_ml == null ? null : Number(byName.sale_volume_ml),
@@ -1518,6 +1578,7 @@ export class PosHubService {
       category: null,
       inventoryId: null,
       cocktailId: null,
+      servesPerSale: null,
       saleUnit: null,
       saleVolumeMl: null,
     };
@@ -1542,6 +1603,7 @@ export class PosHubService {
       is_wine: boolean;
       inventory_id: string | null;
       cocktail_id?: string | null;
+      serves_per_sale?: LineServes;
       sale_unit: string | null;
       sale_volume_ml: number | null;
     }>,
@@ -1908,6 +1970,7 @@ export class PosHubService {
       price: number | null;
       comped?: boolean;
       cocktail_id: string;
+      serves_per_sale?: LineServes;
     },
     saleKey: string,
     isVoid: boolean,
@@ -1935,11 +1998,24 @@ export class PosHubService {
         return;
       }
       if (!(it.qty > 0)) return;
+      if (it.serves_per_sale === "not_known") {
+        // Only a line that has drawn is ever stored so, and a key draws once.
+        report.tally.alreadyBooked++;
+        return;
+      }
+      if (it.serves_per_sale === "not_read") {
+        this.noteRecipeFailure(report, check, it.name, "the serves this line counts could not be read back, so no stock was moved; send the check again");
+        return;
+      }
       const out = await sellRecipeLine(io, {
         restaurantId,
         cocktailId: it.cocktail_id,
         saleKey,
         serves: it.qty,
+        // r115 drinks-g1: a pitcher button draws its serves, not one, and
+        // none set is 1. A void needs nothing here: it gives back what this
+        // sale key booked (I3).
+        servesPerSale: it.serves_per_sale ?? 1,
         occurredAt,
       });
       if (out.kind === "booked") {
@@ -2522,6 +2598,21 @@ export class PosHubService {
     // (inventory r28 gap 1, slice 2): one or the other, never both.
     const cocktailId = cocktailIdOf(mapping);
 
+    // r115 drinks-g1: serves_per_sale goes into the row ONLY when the caller
+    // sent the key. The catalog auto-map and the sale-unit review come
+    // through here too and never send it, so they can never wipe a pitcher's
+    // 4 to null. A row that names no recipe has no serves (the column's
+    // check; the trigger does the same on the database side).
+    const serves: { serves_per_sale?: number | null; serves_per_sale_set_at?: string | null } =
+      !cocktailId
+        ? { serves_per_sale: null, serves_per_sale_set_at: null }
+        : Object.prototype.hasOwnProperty.call(mapping, "serves_per_sale")
+          ? {
+              serves_per_sale: servesPerSaleOf(mapping.serves_per_sale),
+              serves_per_sale_set_at: new Date().toISOString(),
+            }
+          : {};
+
     const row = {
       restaurant_id: restaurantId,
       source: mapping.source || "*",
@@ -2532,6 +2623,7 @@ export class PosHubService {
       master_wine_id: mapping.master_wine_id ?? null,
       inventory_id: mapping.inventory_id ?? null,
       cocktail_id: cocktailId,
+      ...serves,
       sale_unit: saleUnit,
       sale_volume_ml: saleVolumeMl,
       updated_at: new Date().toISOString(),
@@ -2573,6 +2665,59 @@ export class PosHubService {
       .single();
     if (error) throw new Error(error.message);
     return data;
+  }
+
+  /**
+   * r115 drinks-g1: set how many serves of its recipe one sale of a till
+   * button is (PATCH /pos-hub/mappings/:restaurantId/:mappingId/serves,
+   * owner or manager). The mapping is read by id first so a mapping of
+   * another house is a 403 that names it, not a silent no-op; a button that
+   * names no recipe is a 422. Sales already booked keep the number they were
+   * stamped with.
+   */
+  async setServesPerSale(restaurantId: string, mappingId: string, value: unknown) {
+    const servesPerSale = servesPerSaleOf(value);
+    const client = this.dbService.getClient();
+    const { data: found, error: readError } = await client
+      .from("pos_item_mappings")
+      .select("id, restaurant_id, cocktail_id")
+      .eq("id", mappingId)
+      .maybeSingle();
+    if (readError) {
+      throw new ServiceUnavailableException(
+        "The till button could not be read just now, so its serves were not changed.",
+      );
+    }
+    if (!found) throw new NotFoundException("No till button has that id.");
+    if (found.restaurant_id !== restaurantId) {
+      throw new ForbiddenException("This till button is another house's.");
+    }
+    if (!found.cocktail_id) {
+      throw new UnprocessableEntityException(
+        "This till button sells no drink recipe, so it has no serves to set.",
+      );
+    }
+    const { data, error } = await client
+      .from("pos_item_mappings")
+      .update({
+        serves_per_sale: servesPerSale,
+        serves_per_sale_set_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", mappingId)
+      .eq("restaurant_id", restaurantId)
+      .select("id, serves_per_sale, serves_per_sale_set_at")
+      .single();
+    if (error) {
+      throw new ServiceUnavailableException(
+        `The till button's serves could not be saved (${error.message}).`,
+      );
+    }
+    return {
+      id: String(data.id),
+      servesPerSale: data.serves_per_sale == null ? null : Number(data.serves_per_sale),
+      servesPerSaleFrom: data.serves_per_sale_set_at ?? null,
+    };
   }
 
   async listItemMappings(restaurantId: string) {
