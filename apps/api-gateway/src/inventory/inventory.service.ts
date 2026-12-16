@@ -1812,6 +1812,14 @@ export class InventoryService {
         insertData.stated_cost = line.statedCost;
         insertData.stated_cost_currency = houseMoney;
       }
+      // onboarding-r113-1: a par the house's own sheet states is the house's
+      // (par_stated_at), so the first count drafts orders from it even at 3
+      // or 6. A sheet sends a par it did not read as 0 (goodsSheet.ts
+      // toBulkLines), and the door's fallback par is the system's: neither is
+      // stamped, so an unstated par stays NULL.
+      if (createOnly && line.thresholdMin != null && line.thresholdMin > 0) {
+        insertData.par_stated_at = new Date().toISOString();
+      }
 
       // The venue's own label wins (ADR 0130). This used to read the library
       // row's name and store THAT, which is how "House White Wine" came back
