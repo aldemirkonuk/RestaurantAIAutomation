@@ -31,6 +31,7 @@ vi.mock('../../services/api/vendors', () => ({
 }))
 
 import HouseSheet from '../HouseSheet'
+import { addCustomProvider } from '../../services/api/vendors'
 import { keptWhy } from '../../components/onboarding/TakeBackSheet'
 
 /** Every line created; the gateway names the sheet part `imp-<n>`. */
@@ -183,6 +184,36 @@ describe('take back a sheet', () => {
     expect(await screen.findByTestId('sheet-take-back-vendors')).toHaveTextContent(
       'The vendor you added from it stays on your vendors: Ege Supply.',
     )
+  })
+
+  it('a vendor the house already held is not named as added from the sheet', async () => {
+    vi.mocked(addCustomProvider).mockRejectedValueOnce(
+      Object.assign(new Error('held'), { response: { status: 409, data: { existingName: 'Ege Supply' } } }),
+    )
+    fetchProviders
+      .mockResolvedValueOnce([])
+      .mockResolvedValue([{ id: 'held-1', name: 'Ege Supply' }])
+    render(<MemoryRouter><HouseSheet /></MemoryRouter>)
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement
+    fireEvent.change(input, { target: { files: [new File(['Wine,Vendor\nRioja,Ege Supply'], 'goods.csv', { type: 'text/csv' })] } })
+    fireEvent.click(await screen.findByRole('button', { name: 'Add them' }))
+    await waitFor(() => expect(screen.queryByTestId('sheet-vendors-ask')).toBeNull())
+    fireEvent.click(await screen.findByRole('button', { name: 'Add 1 good' }))
+    await screen.findByText(/1 good added to your list/)
+    expect(screen.getByTestId('sheet-take-back')).not.toHaveTextContent(/vendor/i)
+  })
+
+  it('a vendor added from a sheet that was swapped for another is not named on the second one', async () => {
+    render(<MemoryRouter><HouseSheet /></MemoryRouter>)
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement
+    fireEvent.change(input, { target: { files: [new File(['Wine,Vendor\nRioja,Ege Supply'], 'a.csv', { type: 'text/csv' })] } })
+    fireEvent.click(await screen.findByRole('button', { name: 'Add them' }))
+    await waitFor(() => expect(screen.queryByTestId('sheet-vendors-ask')).toBeNull())
+    fireEvent.change(input, { target: { files: [new File(['Wine\nCava'], 'b.csv', { type: 'text/csv' })] } })
+    await screen.findByText('Cava')
+    fireEvent.click(await screen.findByRole('button', { name: 'Add 1 good' }))
+    await screen.findByText(/1 good added to your list/)
+    expect(screen.getByTestId('sheet-take-back')).not.toHaveTextContent(/vendor/i)
   })
 
   it('a sheet that added no vendor says nothing about vendors', async () => {
