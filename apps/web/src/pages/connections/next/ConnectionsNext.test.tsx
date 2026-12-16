@@ -2311,3 +2311,14 @@ describe('a reading grant says how delivery notices are asked for (r110 item 4)'
     expect(shown[0].textContent?.trim()).toBe(words);
   });
 });
+
+describe('the page says how it reads in the owner\'s words (r58 N-04)', () => {
+  it('folds the page note behind a disclosure and keeps developer talk out of it', () => {
+    render(<ConnectionsNext />);
+    const note = document.querySelector('details.cx-foot') as HTMLDetailsElement | null;
+    expect(note).not.toBeNull();
+    expect(note?.open).toBe(false);
+    expect(note?.querySelector('summary')?.textContent).toBe('How this page reads');
+    expect(note?.textContent).not.toMatch(/row component|em dash|a save could write back/i);
+  });
+});
