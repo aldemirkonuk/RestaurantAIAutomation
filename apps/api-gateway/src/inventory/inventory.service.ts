@@ -9,7 +9,7 @@ import {
   Inject,
   forwardRef,
 } from "@nestjs/common";
-import { bucketActivity, houseZoneOrRefuse, readLedgerPages, type LedgerRow } from "./item-activity-days";
+import { bucketActivity, houseZoneOrRefuse, LEDGER_DAY_COLUMNS, readLedgerPages, type LedgerRow } from "./item-activity-days";
 import { readHouseThresholdMin } from "./house-par";
 import { readHouseMoneyCode } from "./house-stated-cost";
 import { DatabaseService } from "../database/database.service";
@@ -1106,6 +1106,7 @@ export class InventoryService {
    *             over the last 28 days (busy-hours heatmap)
    *   - days30: the last 30 house days, what left the shelf split by cause
    *             (sold, written off, given away, found short, found over, other)
+   *             and the stock each day closed on
    * Days and hours are the HOUSE's (restaurants.timezone, r111 g1); a house
    * with no known zone is refused in words, never drawn in UTC.
    */
@@ -1124,6 +1125,20 @@ export class InventoryService {
     }
     const timeZone = houseZoneOrRefuse((house as { timezone?: unknown } | null)?.timezone);
 
+    // The stock the days roll back from. Read before the ledger, see bucketActivity.
+    const { data: good, error: stockError } = await client
+      .from("restaurant_inventory")
+      .select("stock_live")
+      .eq("id", itemId)
+      .eq("restaurant_id", restaurantId)
+      .maybeSingle();
+    if (stockError) {
+      throw new Error(
+        `the stock of item ${itemId} could not be read (${stockError.message}), so which days its shelf was empty is not known and its days are not drawn.`,
+      );
+    }
+    const stockNow = (good as { stock_live?: number | null } | null)?.stock_live ?? null;
+
     const now = new Date();
     // 31 days back covers the first of the 30 house days in any zone.
     const since = new Date(now.getTime() - 31 * 24 * 3600 * 1000);
@@ -1138,14 +1153,14 @@ export class InventoryService {
       async (from, to) => {
         const { data, error } = await client
           .from("inventory_transactions")
-          .select("quantity_change, transaction_type, transaction_date, created_at")
+          .select(LEDGER_DAY_COLUMNS)
           .eq("restaurant_id", restaurantId)
           .eq("inventory_id", itemId)
           .gte("transaction_date", since.toISOString())
           .order("transaction_date", { ascending: false })
           .order("id", { ascending: false })
           .range(from, to);
-        return { data: (data as LedgerRow[]) ?? null, error };
+        return { data: (data as unknown as LedgerRow[]) ?? null, error };
       },
       PAGE,
       MAX_PAGES,
@@ -1160,7 +1175,7 @@ export class InventoryService {
       );
     }
 
-    const b = bucketActivity(read.rows, timeZone, now);
+    const b = bucketActivity(read.rows, timeZone, now, read.truncated ? null : stockNow);
     return {
       daily: b.daily,
       heat: b.heat,
@@ -1178,7 +1193,7 @@ export class InventoryService {
         in: "movements onto the shelf: any other positive quantity_change, including deliveries booked at the door (reference_type 'delivery'), manual adjustments and transfers in",
         window: "28 days for the totals, the last 14 house days for the daily series, the last 30 house days for days30",
         days30:
-          "sale = sold (voids net on their own day, so a day may be negative); waste = written off; comp = given away; adjustment, correction and reconciliation = found short or found over by sign; purchase, return, transfer and initial are not drawn",
+          "sale = sold (voids net on their own day, so a day may be negative); waste = written off; comp = given away; adjustment, correction and reconciliation = found short or found over by sign; purchase, return, transfer and initial are not drawn; closing = live stock when the day ended, null when not known",
         other: b.otherTypes,
       },
     };

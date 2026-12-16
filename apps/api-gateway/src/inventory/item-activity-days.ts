@@ -18,6 +18,11 @@
  *   adjustment, correction, reconciliation -> short (negative) / over (positive)
  *   purchase, return, transfer, initial -> not on the out chart
  *   anything else                       -> other, and its type is named
+ * `closing` is the good's live stock when the house day ended: stock now, rolled
+ * back through the live movements dated after that day. Never a row's own
+ * `quantity_after`: a transfer's is one location's count, and a late-booked sale
+ * carries the count of the day it was typed in. Null = not known (the stock was
+ * not read, or the ledger rolls back below zero, so it does not explain the shelf).
  * A day is keyed on `transaction_date` (when the movement happened, e.g. a POS
  * sale dated by its check), falling back to `created_at`.
  */
@@ -28,7 +33,12 @@ export type LedgerRow = {
   transaction_type?: unknown;
   transaction_date?: string | null;
   created_at?: string | null;
+  /** 'live' (the column's default) or 'shadow'; only live stock is on the shelf. */
+  stock_type?: string | null;
 };
+
+/** The columns a good's days are cut from, so both doors that cut them read the same. */
+export const LEDGER_DAY_COLUMNS = "quantity_change, transaction_type, transaction_date, created_at, stock_type";
 
 export type DayBar = {
   date: string;
@@ -38,9 +48,11 @@ export type DayBar = {
   short: number;
   over: number;
   other: number;
+  /** Live stock when the day ended (today: now); null when it is not known. */
+  closing: number | null;
 };
 
-type Cause = Exclude<keyof DayBar, "date">;
+type Cause = Exclude<keyof DayBar, "date" | "closing">;
 
 const OFF_CHART = new Set(["purchase", "return", "transfer", "initial"]);
 const COUNT_FIX = new Set(["adjustment", "correction", "reconciliation"]);
@@ -147,20 +159,29 @@ const DAY_MS = 24 * 3600 * 1000;
  * Buckets ledger rows in the house's zone. `daily`, `heat` and the 28-day
  * totals keep their old meaning (sign is the classifier) so the legacy row
  * expansion reads them unchanged; only their days and hours move to the house.
+ * `stockNow` is the good's live stock, read BEFORE the rows (a sale landing
+ * between the two then rolls back high, never to a false empty shelf); null
+ * when it was not read or the rows are cut short.
  */
-export function bucketActivity(rows: LedgerRow[], timeZone: string, now: Date): BucketedActivity {
+export function bucketActivity(
+  rows: LedgerRow[],
+  timeZone: string,
+  now: Date,
+  stockNow: number | null = null,
+): BucketedActivity {
   const clock = houseClock(timeZone);
   const today = clock(now).date;
   const keys30 = lastHouseDays(today, 30);
   const keys14 = new Set(keys30.slice(-14));
   const bars = new Map<string, DayBar>(
-    keys30.map((date) => [date, { date, sold: 0, wasted: 0, given: 0, short: 0, over: 0, other: 0 }]),
+    keys30.map((date) => [date, { date, sold: 0, wasted: 0, given: 0, short: 0, over: 0, other: 0, closing: null }]),
   );
   const outMap = new Map<string, number>();
   const inMap = new Map<string, number>();
   const heat: number[][] = Array.from({ length: 7 }, () => Array(8).fill(0));
   const since28 = now.getTime() - 28 * DAY_MS;
   const otherTypes = new Set<string>();
+  const liveMoved = new Map<string, number>();
   let totalOut = 0;
   let totalIn = 0;
 
@@ -172,6 +193,7 @@ export function bucketActivity(rows: LedgerRow[], timeZone: string, now: Date): 
     const type = String(row.transaction_type || "").toLowerCase();
     const at = clock(ts);
 
+    if ((row.stock_type ?? "live") === "live") liveMoved.set(at.date, (liveMoved.get(at.date) ?? 0) + qty);
     const bar = bars.get(at.date);
     if (bar) {
       const cause = causeOf(type, qty);
@@ -193,6 +215,14 @@ export function bucketActivity(rows: LedgerRow[], timeZone: string, now: Date): 
     } else {
       if (in28) totalIn += magnitude;
       if (keys14.has(at.date)) inMap.set(at.date, (inMap.get(at.date) ?? 0) + magnitude);
+    }
+  }
+
+  if (stockNow !== null) {
+    let stock = stockNow;
+    for (const key of [...keys30].reverse()) {
+      bars.get(key)!.closing = stock < 0 ? null : stock;
+      stock -= liveMoved.get(key) ?? 0;
     }
   }
 

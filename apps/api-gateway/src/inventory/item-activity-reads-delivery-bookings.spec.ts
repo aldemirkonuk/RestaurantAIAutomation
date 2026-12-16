@@ -131,9 +131,13 @@ describe("item activity reads what the delivery door booked", () => {
  */
 describe("item activity reads past 2000 movements", () => {
   const DAY = 24 * 3600 * 1000;
-  function pagedClient(ledger: Record<string, unknown>[]) {
-    const calls: { select?: string; ranges: [number, number][] } = {
+  function pagedClient(
+    ledger: Record<string, unknown>[],
+    shelfAnswer: { data: unknown; error: unknown } = { data: { stock_live: 7 }, error: null },
+  ) {
+    const calls: { select?: string; ranges: [number, number][]; shelf: string[] } = {
       ranges: [],
+      shelf: [],
     };
     const house = {
       select: () => ({
@@ -142,8 +146,14 @@ describe("item activity reads past 2000 movements", () => {
         }),
       }),
     };
+    const shelfRead: any = {
+      eq: (c: string, v: string) => (calls.shelf.push(`${c}=${v}`), shelfRead),
+      maybeSingle: () => Promise.resolve(shelfAnswer),
+    };
+    const shelf = { select: (cols: string) => (calls.shelf.push(cols), shelfRead) };
     const from = (table: string) => {
       if (table === "restaurants") return house;
+      if (table === "restaurant_inventory") return shelf;
       let asc = true;
       const chain: any = {
         select: (cols: string) => {
@@ -196,8 +206,28 @@ describe("item activity reads past 2000 movements", () => {
     expect(activity.totalOut28d).toBe(2500);
     const last14 = activity.daily.reduce((n, d) => n + d.out, 0);
     expect(last14).toBe(500);
-    expect(calls.select).toBe("quantity_change, transaction_type, transaction_date, created_at");
+    expect(calls.select).toBe("quantity_change, transaction_type, transaction_date, created_at, stock_type");
     expect(calls.ranges.length).toBe(3);
     expect(activity.truncated).toBe(false);
+    // The days roll back from this house's own stock of this good (r115 inventory-7).
+    expect(calls.shelf).toEqual(["stock_live", `id=${ITEM}`, `restaurant_id=${REST}`]);
+    expect(activity.days30[29].closing).toBe(7);
+    expect(activity.days30[0].closing).toBe(2507);
+  });
+
+  it("a stock that cannot be read is said; the days are not drawn as if the shelf were full", async () => {
+    const { db } = pagedClient([], { data: null, error: { message: "down" } });
+    const svc = new InventoryService(db as unknown as DatabaseService);
+    await expect(svc.getItemActivity(REST, ITEM)).rejects.toThrow(/stock of item .* could not be read \(down\)/);
+  });
+
+  it("a ledger cut short at the page cap claims no closing stock", async () => {
+    const { db } = pagedClient([]);
+    const page = Array.from({ length: 1000 }, () => ({ quantity_change: -1, transaction_type: "sale", created_at: new Date().toISOString() }));
+    const real = db.getClient().from;
+    const endless = { ...db, getClient: () => ({ from: (t: string) => (t === "inventory_transactions" ? { ...real(t), range: () => Promise.resolve({ data: page, error: null }), select() { return this; }, eq() { return this; }, gte() { return this; }, order() { return this; } } : real(t)) }) };
+    const activity = await new InventoryService(endless as unknown as DatabaseService).getItemActivity(REST, ITEM);
+    expect(activity.truncated).toBe(true);
+    expect(activity.days30.every((d) => d.closing === null)).toBe(true);
   });
 });

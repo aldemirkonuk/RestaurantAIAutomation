@@ -11,6 +11,12 @@
  *     7 x velocity. A weekday whose voids outweigh its sales is clamped to 0.
  *   - Too few sale days (under 8), or a weekday seen fewer than 3 times since
  *     the good first moved, shows no pattern: the flat walk, every weight 1.
+ *   - A day that closed with an empty shelf is not read at all, not even for
+ *     what it sold first: it shows the stock running out, not the demand. A day
+ *     whose closing is not known is read (r115 inventory-7).
+ *   - A good drawn by the gram is booked in whole units, the rest carried, so a
+ *     flat pace books 0, 1, 1, 0, 1. When one flat pace explains every unbroken
+ *     run of days to within a unit, there is no pattern: every weight is 1.
  *   - Days are house dates, never 24-hour spans, so a 23- or 25-hour DST day is
  *     one day; today counts only the share of it still ahead.
  */
@@ -32,23 +38,45 @@ export function addDays(date: string, n: number): string {
 /** Monday-first weekday (0 = Mon) of a YYYY-MM-DD house date. */
 const weekdayOf = (date: string): number => (new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7;
 
+/**
+ * Could one flat pace, booked in whole units with the rest carried, give these
+ * days? Such a pace books within one unit of pace x n over any n days in a row, so
+ * every such stretch bounds the pace, and the bounds must meet.
+ */
+function flatInWholeUnits(days: ReadonlyArray<DayBar>): boolean {
+  let low = -Infinity;
+  let high = Infinity;
+  for (let i = 0; i < days.length; i++) {
+    let sold = 0;
+    for (let j = i; j < days.length && days[j].date === addDays(days[i].date, j - i); j++) {
+      sold += days[j].sold;
+      low = Math.max(low, (sold - 1) / (j - i + 1));
+      high = Math.min(high, (sold + 1) / (j - i + 1));
+    }
+  }
+  return low <= high + 1e-9;
+}
+
 /** Monday-first weights summing to 7, or null when the days cannot show a pattern. */
 export function weekdayWeights(days30: ReadonlyArray<DayBar>, today: string): number[] | null {
   const complete = days30.filter((d) => d.date < today).slice(-DAYS);
   if (complete.length < DAYS) return null;
-  if (complete.filter((d) => d.sold > 0).length < MIN_SALE_DAYS) return null;
   // A day before the good was first carried is not a day it sold nothing.
   const first = complete.findIndex(
     (d) => d.sold !== 0 || d.wasted !== 0 || d.given !== 0 || d.short !== 0 || d.over !== 0 || d.other !== 0,
   );
+  if (first < 0) return null;
+  const observed = complete.slice(first).filter((d) => d.closing !== 0);
+  if (observed.filter((d) => d.sold > 0).length < MIN_SALE_DAYS) return null;
   const sums = [0, 0, 0, 0, 0, 0, 0];
   const counts = [0, 0, 0, 0, 0, 0, 0];
-  for (const d of complete.slice(first)) {
+  for (const d of observed) {
     sums[weekdayOf(d.date)] += d.sold;
     counts[weekdayOf(d.date)] += 1;
   }
   if (counts.some((c) => c < MIN_WEEKDAY_DAYS)) return null;
   if (sums.reduce((a, b) => a + b, 0) <= 0) return null;
+  if (flatInWholeUnits(observed)) return FLAT;
   // Net voids can leave a weekday below zero; a day cannot add stock back.
   const raw = sums.map((s, i) => Math.max(0, s / counts[i]));
   const sum = raw.reduce((a, b) => a + b, 0);

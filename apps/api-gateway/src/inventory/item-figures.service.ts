@@ -3,7 +3,7 @@ import { DatabaseService } from "../database/database.service";
 import { readPeople } from "../pricing/price-locks";
 import { readHouseItem } from "./item-used-in.service";
 import { readOnOrder, type OnOrder } from "./item-on-order";
-import { bucketActivity, houseZoneOrRefuse, readLedgerPages, type DayBar, type LedgerRow } from "./item-activity-days";
+import { bucketActivity, houseZoneOrRefuse, LEDGER_DAY_COLUMNS, readLedgerPages, type DayBar, type LedgerRow } from "./item-activity-days";
 import { orderByOf, type OrderBy, type StatedTerms } from "./order-by";
 
 /** Whether this caller sees money: owner/manager, anyone else, or a role read that failed. */
@@ -269,7 +269,7 @@ export class ItemFiguresService {
     const fail = (what: string, e: { message: string }) => new Error(`${what} could not be read (${e.message}).`);
     const item = await client
       .from("restaurant_inventory")
-      .select("provider_id")
+      .select("provider_id, stock_live")
       .eq("id", itemId)
       .eq("restaurant_id", restaurantId)
       .maybeSingle();
@@ -325,17 +325,17 @@ export class ItemFiguresService {
       const read = await readLedgerPages<LedgerRow>(async (from, to) => {
         const { data, error } = await client
           .from("inventory_transactions")
-          .select("quantity_change, transaction_type, transaction_date, created_at")
+          .select(LEDGER_DAY_COLUMNS)
           .eq("restaurant_id", restaurantId)
           .eq("inventory_id", itemId)
           .gte("transaction_date", since)
           .order("transaction_date", { ascending: false })
           .order("id", { ascending: false })
           .range(from, to);
-        return { data: (data as LedgerRow[]) ?? null, error };
+        return { data: (data as unknown as LedgerRow[]) ?? null, error };
       });
       if (read.error) throw fail("the good's daily sales", read.error);
-      days30 = bucketActivity(read.rows, timeZone, now).days30;
+      days30 = bucketActivity(read.rows, timeZone, now, read.truncated ? null : num(item.data?.stock_live)).days30;
     }
     return orderByOf({ now, timeZone, runwayDays: runway, vendorName, terms, arrivingCounted, days30 });
   }

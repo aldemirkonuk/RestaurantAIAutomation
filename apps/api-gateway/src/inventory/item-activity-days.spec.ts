@@ -147,12 +147,46 @@ describe("days30 in the house's own day", () => {
       "UTC",
       new Date("2026-11-21T12:00:00Z"),
     );
-    expect(bar(b.days30, "2026-11-20")).toEqual({ date: "2026-11-20", sold: 0, wasted: 0, given: 0, short: 2, over: 3, other: 1 });
+    expect(bar(b.days30, "2026-11-20")).toEqual({ date: "2026-11-20", sold: 0, wasted: 0, given: 0, short: 2, over: 3, other: 1, closing: null });
     expect(b.otherTypes).toEqual(["mystery"]);
   });
 
   it("lastHouseDays counts back by the calendar, across a month end", () => {
     expect(lastHouseDays("2026-03-02", 3)).toEqual(["2026-02-28", "2026-03-01", "2026-03-02"]);
+  });
+});
+
+describe("closing: the stock each house day ended on (r115 inventory-7)", () => {
+  const now = new Date("2026-11-21T12:00:00Z");
+  const closings = (rows: LedgerRow[], stock: number | null) => {
+    const b = bucketActivity(rows, "Europe/Istanbul", now, stock).days30;
+    return (date: string) => bar(b, date)?.closing;
+  };
+  const sale = (n: number, at: string): LedgerRow => ({ quantity_change: -n, transaction_type: "sale", transaction_date: at, stock_type: "live" });
+
+  it("rolls stock now back through each day's live movements, in the house's day", () => {
+    const at = closings(
+      [
+        sale(1, "2026-11-21T09:00:00Z"),
+        { quantity_change: 6, transaction_type: "purchase", transaction_date: "2026-11-20T10:00:00Z", stock_type: "live" },
+        sale(3, "2026-11-17T22:30:00Z"), // 01:30 on the 18th in Istanbul
+      ],
+      5,
+    );
+    expect(["17", "18", "19", "20", "21"].map((d) => at(`2026-11-${d}`))).toEqual([3, 0, 0, 6, 5]);
+    expect(at("2026-10-23")).toBe(3);
+  });
+
+  it("a move between two places is not a change of stock, and neither is shadow stock", () => {
+    const leg = (q: number): LedgerRow => ({ quantity_change: q, transaction_type: "transfer", transaction_date: "2026-11-19T10:00:00Z", stock_type: "live" });
+    const at = closings([leg(-4), leg(4), { ...leg(9), transaction_type: "purchase", stock_type: "shadow" }], 4);
+    expect([at("2026-11-18"), at("2026-11-19")]).toEqual([4, 4]);
+  });
+
+  it("is not known when the stock was not read, and on days the ledger rolls back below zero", () => {
+    expect(closings([sale(1, "2026-11-20T10:00:00Z")], null)("2026-11-19")).toBeNull();
+    const at = closings([{ quantity_change: 6, transaction_type: "purchase", transaction_date: "2026-11-20T10:00:00Z" }], 4);
+    expect([at("2026-11-19"), at("2026-11-20")]).toEqual([null, 4]);
   });
 });
 

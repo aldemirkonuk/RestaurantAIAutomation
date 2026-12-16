@@ -133,6 +133,7 @@ function days(today: string, soldOn: (dow: number) => number, from = ""): DayBar
     short: 0,
     over: 0,
     other: 0,
+    closing: null,
   }));
 }
 /** A bar whose week is mostly Friday and Saturday: 10 each against 1 a day. */
@@ -177,6 +178,31 @@ describe("the run-out day is walked by house days and weekdays (r115 inventory-2
   it("weeks past the first use exactly the card's pace: 7n more days of cover is n weeks later", () => {
     const d = days("2026-12-10", weekend);
     expect(order({ now, timeZone: IST, runwayDays: 5 + 70, days30: d }).runOutDate).toBe("2027-02-20");
+  });
+
+  it("days the shelf closed empty are not read: a weekend bar that ran out one weekend keeps its day (r115 inventory-7)", () => {
+    // 4 on Fri and Sat, 2 otherwise; nothing left to sell on Fri 20 and Sat 21 Nov.
+    const out = (d: DayBar) => d.date === "2026-11-20" || d.date === "2026-11-21";
+    const bar = days("2026-12-10", (d) => (d === 5 || d === 6 ? 4 : 2));
+    const sold = bar.map((d) => (out(d) ? { ...d, sold: 0 } : d));
+    const day = (days30: DayBar[]) => order({ now, timeZone: IST, runwayDays: 3.1, days30 }).runOutDate;
+    expect(day(bar)).toBe("2026-12-12");
+    // Read as zero demand, the weekend looks like any other day and the order would be planned a day late.
+    expect(day(sold)).toBe("2026-12-13");
+    expect(day(sold.map((d) => ({ ...d, closing: out(d) ? 0 : 5 })))).toBe("2026-12-12");
+  });
+
+  it("a flat pace booked in whole units is the flat walk, whatever the pace and the carry", () => {
+    for (let pace = 0.3; pace < 4; pace += 0.037)
+      for (const carry of [0, 0.4, 0.9]) {
+        const ends = lastHouseDays("2026-12-10", 30);
+        const booked = days("2026-12-10", () => 0).map((d) => {
+          const i = ends.indexOf(d.date);
+          return { ...d, sold: Math.floor(pace * (i + 1) + carry) - Math.floor(pace * i + carry) };
+        });
+        for (const runwayDays of [1.5, 3, 5, 6.2, 11])
+          expect(order({ now, timeZone: IST, runwayDays, days30: booked }).runOutDate).toBe(order({ now, timeZone: IST, runwayDays }).runOutDate);
+      }
   });
 
   it("a weekday whose voids outweigh its sales uses nothing, it never adds stock back", () => {
@@ -254,8 +280,25 @@ describe("figures() reads the house's stated terms, never providers.lead_time_da
     expect((await run([])).o).toMatchObject({ runOutDate: "2026-12-15", orderBy: "2026-12-13" });
     const { o, reads } = await run(sales);
     expect(o).toMatchObject({ runOutDate: "2026-12-12", orderBy: "2026-12-10" });
-    const ledger = reads.find((r) => r.select === "quantity_change, transaction_type, transaction_date, created_at");
+    const ledger = reads.find((r) => r.select === "quantity_change, transaction_type, transaction_date, created_at, stock_type");
     expect(ledger?.eq).toEqual([["restaurant_id", "r1"], ["inventory_id", "i1"]]);
+  });
+
+  it("rolls the closing stock back from the good's own live stock: days it was empty do not bring the day forward", async () => {
+    // 4 on Fri and Sat, 2 otherwise, out of stock Fri 20 and Sat 21 Nov, restocked with 60 on the Sunday.
+    const out = (date: string) => date === "2026-11-20" || date === "2026-11-21";
+    const row = (type: string, q: number, date: string) => ({ transaction_type: type, quantity_change: q, transaction_date: `${date}T12:00:00Z`, created_at: null, stock_type: "live" });
+    const sold = days("2026-12-10", (d) => (d === 5 || d === 6 ? 4 : 2)).filter((d) => !out(d.date) && d.date < "2026-12-10");
+    const rows = [...sold.map((d) => row("sale", -d.sold, d.date)), row("purchase", 60, "2026-11-22")];
+    const left = 60 - sold.filter((d) => d.date > "2026-11-21").reduce((n, d) => n + d.sold, 0);
+    const run = async (stock_live: number | null) => {
+      const { s, reads } = svc({ ...base, restaurant_inventory: { data: { id: "i1", kind: "food", provider_id: "p1", stock_live }, error: null }, inventory_analytics: { data: { days_of_cover: 3.1, velocity_per_day: 2 }, error: null }, inventory_transactions: { data: rows, error: null }, restaurant_vendor_terms: LEAD2 });
+      const f = (await s.figures("r1", "i1", "staff", new Date("2026-12-10T09:00:00Z"))) as { orderBy: { runOutDate: string } };
+      expect(reads.find((r) => r.select === "provider_id, stock_live")?.eq).toEqual([["id", "i1"], ["restaurant_id", "r1"]]);
+      return f.orderBy.runOutDate;
+    };
+    expect(await run(left)).toBe("2026-12-12");
+    expect(await run(null)).toBe("2026-12-13");
   });
 
   it("a ledger that cannot be read is said, never walked flat", async () => {
