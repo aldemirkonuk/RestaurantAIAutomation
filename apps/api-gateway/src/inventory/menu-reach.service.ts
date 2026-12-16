@@ -9,8 +9,10 @@
  *              does not draw its foods yet, but the plate still needs them);
  *   component  a recipe that draws it through something the house makes.
  * Recipes are matched to lines by readCurrentMenuLines + menuHits, the same
- * index recipe-sold-through.ts uses, so the two can never disagree on whether
- * a recipe is on the menu. Each group is read on its own: an unread group is
+ * index recipe-sold-through.ts uses, but on the recipe's OWN side only (a
+ * dish to a kitchen line, a drink to a bar line): this list decides which
+ * lines "Mark these sold out today" writes to, so a same-named line of the
+ * other side (a "Margarita" pizza for a Margarita cocktail) is not borrowed. Each group is read on its own: an unread group is
  * said (readable:false), never "none". No money: any member reads it.
  *
  * Session's call: nothing here marks anything. The book can be wrong (the
@@ -86,7 +88,7 @@ export class MenuReachService {
 
     const owners = await this.dishes.ownersOfItem(restaurantId, itemId);
     const lineHits = (names: string[], side: "dish" | "drink", via: ReachVia, throughName: string) => {
-      for (const { line } of menuHits(names, side, index))
+      for (const { line } of menuHits(names, side, index, true))
         hits.push({ menuItemId: String(line.id), name: String(line.name), via, throughName });
     };
     if (owners.drinks === null) readable.drink = false;
