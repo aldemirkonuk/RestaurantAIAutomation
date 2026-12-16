@@ -392,6 +392,15 @@ describe('CalendarNext — the KEEP', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it('[REVERT-FAILS] a bare ?date= opens the book on that day, with no sheet; a day that is not one is ignored (r115 g4)', () => {
+    const { unmount } = draw('/calendar?date=2026-07-09');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('July 2026');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    unmount();
+    draw('/calendar?date=2026-13-45');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('September 2026');
+  });
+
   it('deep-links into create from the command palette, including date=today', () => {
     draw('/calendar?openModal=true&date=today');
     const sheet = screen.getByRole('dialog');

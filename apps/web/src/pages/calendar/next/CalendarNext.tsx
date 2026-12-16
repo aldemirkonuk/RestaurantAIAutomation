@@ -279,8 +279,21 @@ export default function CalendarNext({ ground }: CalendarNextProps) {
       );
       return;
     }
-    if (params.get('openModal') !== 'true') return;
     const raw = params.get('date');
+    if (params.get('openModal') !== 'true') {
+      // A bare `?date=` (the till's "Write one in the calendar", r115 g4) opens the book on that day and nothing else.
+      if (!raw || !/^\d{4}-\d{2}-\d{2}$/.test(raw) || Number.isNaN(Date.parse(raw))) return;
+      setCursor(parseDayKey(raw));
+      setSelected(raw);
+      setParams(
+        (prev) => {
+          prev.delete('date');
+          return prev;
+        },
+        { replace: true },
+      );
+      return;
+    }
     // `date=today` is what quickActions.ts:81 and Dashboard.tsx:778 actually
     // send; the legacy page feeds it to `new Date()` and gets Invalid Date.
     const day =

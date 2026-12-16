@@ -214,6 +214,30 @@
   margin: 8px 0 0;
 }
 
+/* Notes in this window (r115 g4): after the slot, so a list that lands late never moves the drawing. */
+.rp-notes__list {
+  list-style: none;
+  margin: 4px 0;
+  padding: 0;
+}
+.rp-notes__row {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+  padding: 12px 0;
+  text-align: left;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+button.rp-notes__row {
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
 /* A landscape phone: a one-row head, and the slot takes the rest of the viewport. */
 @media (max-height: 500px) {
   .rp-flat {

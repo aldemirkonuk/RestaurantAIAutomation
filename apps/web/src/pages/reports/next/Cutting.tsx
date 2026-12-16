@@ -70,6 +70,7 @@ import { cannotDraw, drawnRegister, type LastRead } from './rp-strip';
 import { naturalPx } from './rp-fit';
 import { Grip, PlacingBar } from './Placing';
 import RuledOff from './RuledOff';
+import NotesInWindow from './NotesInWindow';
 import CuttingFlat, { FLAT_PARAM, ONLY_PARAM, type FlatStep } from './CuttingFlat';
 import type { ArrangeApi } from './rp-arrange';
 import type { ComboPick } from './rp-combo';
@@ -493,6 +494,7 @@ function Body({
       {notes.map((n, i) => (
         <Note key={i} note={n} />
       ))}
+      {flat && view.dayNotes && <NotesInWindow {...view.dayNotes} graph={graph} />}
       <Working lines={view.basis} defaultOpen={workingOpen} />
     </>
   );

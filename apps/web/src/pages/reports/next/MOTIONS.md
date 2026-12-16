@@ -149,7 +149,8 @@ to those would put a moving cutting somewhere the announcement says it is not.
 - **A day note's tick is settled.** The till's noted days (r115 g4) carry a 6 px
   tick under the x axis. It is a mark on the paper: it appears where it is when
   the notes are read, with no fade and no `rp-grow`, and the bars above it do not
-  replay. Reduced motion: nothing to remove.
+  replay. A row of "Notes in this window" moves the hover detail to its day by
+  the same `tipMotion` a pointer gets. Reduced motion: nothing to remove.
 - **A running total paints settled.** The till's "Running total" (r114 g3) is
   a line, so by the house line rule it is drawn at its final shape from the first
   frame: no `rp-grow`, no sweep. Its compared prior is the same `.rp-prior` dashed
